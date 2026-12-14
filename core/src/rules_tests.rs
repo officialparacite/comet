@@ -5702,9 +5702,15 @@ fn run_in<'a>(c: &'a Value, key: &str) -> &'a Value {
     c["runs"].as_array().unwrap_or_else(|| panic!("no runs: {c}")).iter().find(|r| r["key"] == key).unwrap_or_else(|| panic!("no run {key} in {}", c["runs"]))
 }
 
-/// Circle `c`'s runs' keys, as listed.
+/// Circle `c`'s shown runs' keys, as listed.
 fn run_keys(c: &Value) -> Vec<String> {
-    c["runs"].as_array().unwrap_or_else(|| panic!("no runs: {c}")).iter().map(|r| r["key"].as_str().unwrap().to_string()).collect()
+    c["runs"].as_array().unwrap_or_else(|| panic!("no runs: {c}")).iter().filter(|r| r["shown"] != false).map(|r| r["key"].as_str().unwrap().to_string()).collect()
+}
+
+/// Circle `c`'s runs no circle shows any more (part ENG-2C9: `"shown":
+/// false`), their keys as listed.
+fn gone_keys(c: &Value) -> Vec<String> {
+    c["runs"].as_array().into_iter().flatten().filter(|r| r["shown"] == false).map(|r| r["key"].as_str().unwrap().to_string()).collect()
 }
 
 /// A who row's run (`[id, did, count, last, kinds?, run, kind runs?]`) and
@@ -5772,6 +5778,9 @@ fn eng2c8_a_build_cargo_version_and_the_next_build_each_name_their_own_touches()
     let p = s.pic(9_100);
     let (cargo, rustc) = (child_circle(&p, "cargo"), child_circle(&p, "rustc"));
     assert_eq!((run_keys(cargo), run_keys(rustc)), (vec!["3101@4900".to_string(), "3201@6000".into()], vec!["3202@6300".to_string()]));
+    // (Part ENG-2C9) The rows still name them: each is listed as a run no
+    // circle shows, in its own circle.
+    assert_eq!((gone_keys(cargo), gone_keys(rustc)), (vec!["3001@1000".to_string()], vec!["3002@1300".to_string()]));
     assert_eq!(row_run(&who_of(file(&p, "target/debug/b.rlib"), &rustc["id"])).0, "3002@1300");
     assert_eq!(row_run(&who_of(file(&p, "Cargo.lock"), &cargo["id"])), (serde_json::json!("3201@6000"), serde_json::json!({"read": "3001@1000"})));
 }
@@ -5861,11 +5870,12 @@ fn eng2c8_an_agents_backgrounded_build_writes_after_its_next_tool_call() {
 
 #[test]
 fn eng2c8_a_circles_runs_are_capped_with_a_count_and_their_keys_bounded() {
-    // Seventy rustcs of one build at once: the circle lists the newest RUNS
-    // (64) and counts the other 6; its `count` says all 70. They run side by
-    // side, each writing its own object file and reading a.rs, the newest
-    // first: each file names its own run, and a.rs the oldest run (its last
-    // reader, past the cap: a row's run may be one the circle doesn't list).
+    // Seventy rustcs of one build at once, its `count` saying all 70. They
+    // run side by side, each writing its own object file and reading a.rs,
+    // the newest first: each file names its own run, and a.rs the oldest
+    // run (its last reader). Every run a sent row names is listed (part
+    // ENG-2C9, REV-ENG-2C's finding 1: the newest RUNS alone cut 6 the rows
+    // named, a.rs's among them), so none is left out here.
     let mut s = S::new();
     s.runs = true;
     let sh = proc(20, 1, "/bin/zsh");
@@ -5879,15 +5889,16 @@ fn eng2c8_a_circles_runs_are_capped_with_a_count_and_their_keys_bounded() {
     }
     let p = s.pic(2_000);
     let rustc = child_circle(&p, "rustc");
-    let want: Vec<String> = (6..70).map(|k| format!("{}@{}", 4_000 + k, 1_100 + 5 * k)).collect();
-    assert_eq!((run_keys(rustc), &rustc["runs_left"], &rustc["count"]), (want, &serde_json::json!(6), &serde_json::json!(70)), "{rustc}");
+    let want: Vec<String> = (0..70).map(|k| format!("{}@{}", 4_000 + k, 1_100 + 5 * k)).collect();
+    assert_eq!((run_keys(rustc), rustc.get("runs_left"), &rustc["count"]), (want, None, &serde_json::json!(70)), "{rustc}");
     for k in [0, 5, 6, 69] {
         assert_eq!(row_run(&who_of(file(&p, &format!("target/{k}.o")), &rustc["id"])).0, format!("{}@{}", 4_000 + k, 1_100 + 5 * k).as_str(), "target/{k}.o");
     }
     assert_eq!(row_run(&who_of(file(&p, "src/a.rs"), &rustc["id"])).0, "4000@1100");
     // Two hundred more runs, one after another, each reading b.rs and
     // ending: an upkeep keeps only the keys rows name (each object file's
-    // run, b.rs's newest reader), however many runs came and went.
+    // run, b.rs's newest reader) and the ones that started them (the build,
+    // the shell: part ENG-2C9), however many runs came and went.
     for k in 0..200 {
         let r = run_of(&mut s, &cargo, 5_000 + k, 3_000 + 10 * k as i64, "/usr/bin/rustc", &["rustc"]);
         s.open(3_002 + 10 * k as i64, &r, "/w/p/src/b.rs", false);
@@ -5895,8 +5906,271 @@ fn eng2c8_a_circles_runs_are_capped_with_a_count_and_their_keys_bounded() {
     }
     upkeep(&mut s, 6_000);
     let held = s.e.watched[0].run_keys.len();
-    assert_eq!(held, 71, "the keys the rows name: the seventy object files' (a.rs's among them), b.rs's");
+    assert_eq!(held, 73, "the keys the rows name: the seventy object files' (a.rs's among them), b.rs's; their build's and its shell's");
     let p = s.pic(6_000);
     assert_eq!(row_run(&who_of(file(&p, "src/b.rs"), &child_circle(&p, "rustc")["id"])).0, "5199@4990");
     assert_eq!(row_run(&who_of(file(&p, "src/a.rs"), &child_circle(&p, "rustc")["id"])).0, "4000@1100");
+}
+
+// ---------------------------------------------------------------- part ENG-2C9: REV-ENG-2C's findings
+//
+// So the close-by-hand rule can be decided from what a picture sends, every
+// time: every run a sent row names is listed past RUNS, with the runs on the
+// way up from each run listed; a run no circle shows any more (a row names
+// its run for as long as it's kept) is listed as such, with its starter, its
+// end and its first words.
+
+/// Every run picture `p` lists, shown or not, by key: the run and its circle
+/// (one entry a run in the whole picture).
+fn all_runs(p: &Value) -> std::collections::HashMap<String, (Value, Value)> {
+    let mut m = std::collections::HashMap::new();
+    for c in p["procs"].as_array().unwrap() {
+        for r in c["runs"].as_array().into_iter().flatten() {
+            let had = m.insert(r["key"].as_str().unwrap().to_string(), (r.clone(), c.clone()));
+            assert!(had.is_none(), "one entry a run: {r}");
+        }
+    }
+    m
+}
+
+/// The contract's walk (changes-protocol.md, part ENG-2C9): from run `key`
+/// up through the picture's entries, shown or not, while there is one;
+/// stopping below a terminal's shell (a family's root: no `parent`, a
+/// terminal) or an agent's tool shell (`…/kiro-cli/zsh`) or an agent's own
+/// circle (Kiro's `kiro-cli` here), and at an agent's own circle. A key the
+/// picture has no entry for is its own top.
+fn top_of(p: &Value, key: &str) -> String {
+    let runs = all_runs(p);
+    let agent = |c: &Value| c["name"] == "kiro-cli";
+    let below = |c: &Value| (c["parent"].is_null() && !c["terminal"].is_null()) || c["id"].as_str().is_some_and(|id| id.ends_with("/kiro-cli/zsh")) || agent(c);
+    let mut top = key.to_string();
+    for _ in 0..64 {
+        let Some((r, c)) = runs.get(&top) else { break };
+        let Some(up) = r["up"].as_str() else { break };
+        let Some((_, uc)) = runs.get(up) else { break };
+        if agent(c) || below(uc) {
+            break;
+        }
+        top = up.to_string();
+    }
+    top
+}
+
+/// Each row of picture `p` names runs it has an entry for (its run, its
+/// kinds' runs).
+fn every_rows_run_has_an_entry(p: &Value) {
+    let runs = all_runs(p);
+    for list in ["files", "outside"] {
+        for e in p[list].as_array().into_iter().flatten() {
+            for w in e["who"].as_array().into_iter().flatten() {
+                let (run, kinds) = row_run(w);
+                let named = std::iter::once(&run).chain(kinds.as_object().into_iter().flat_map(|o| o.values()));
+                for k in named {
+                    assert!(k.as_str().is_some_and(|k| runs.contains_key(k)), "{}'s row {w}: no entry for {k}", e["path"]);
+                }
+            }
+        }
+    }
+}
+
+/// Picture `p`'s circle `id`.
+fn circle_by_id<'a>(p: &'a Value, id: &str) -> &'a Value {
+    p["procs"].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap_or_else(|| panic!("no circle {id} in {}", p["procs"]))
+}
+
+#[test]
+fn eng2c9_past_the_cap_every_run_a_row_names_and_each_listed_runs_starter_are_listed() {
+    // (REV-ENG-2C's finding 1, his `cargo test` of rift: the git circle
+    // stood for 106 runs and listed the newest 64, cutting 28 that rows
+    // touched within 0.5 s named, among them the starter of a listed `git
+    // maintenance run`.) The test binary runs 100 gits one after another:
+    // each writes the index (its row names the newest writer alone), the
+    // last 80 each their own object too; the first starts `git maintenance
+    // run`, which goes on. Every run a sent row names is listed, past RUNS,
+    // and so is the first git, the maintenance run's starter: the 19 others
+    // are counted. Seventy `cc` runs read one file, the newest first: its
+    // row names the oldest, listed with the newest others, 64 in all.
+    let mut s = listed(&["repo/index", "repo/maint.lock", "src/a.rs"]);
+    s.runs = true;
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let t = run_of(&mut s, &sh, 3001, 900, "/w/p/target/debug/deps/rift-1", &["rift-1"]);
+    let mut maint = None;
+    for k in 0..100 {
+        let at = 1_000 + 5 * k as i64;
+        let g = run_of(&mut s, &t, 5_000 + k, at, "/usr/bin/git", &["git", "add", "x"]);
+        s.open(at + 2, &g, "/w/p/repo/index", true);
+        if k >= 20 {
+            s.open(at + 3, &g, &format!("/w/p/repo/objects/{k}"), true);
+        }
+        if k == 0 {
+            maint = Some(run_of(&mut s, &g, 6_000, at + 3, "/usr/bin/git", &["git", "maintenance", "run", "--auto"]));
+        }
+        s.exit(at + 4, &g);
+    }
+    let cc: Vec<Proc> = (0..70).map(|j| run_of(&mut s, &t, 7_000 + j, 1_500 + 2 * j as i64, "/usr/bin/cc", &["cc"])).collect();
+    s.open(1_650, &maint.unwrap(), "/w/p/repo/maint.lock", true);
+    for (j, c) in cc.iter().enumerate().rev() {
+        s.open(1_700 + (69 - j as i64), c, "/w/p/src/a.rs", false);
+    }
+    let p = s.pic(1_800);
+    let git = circle_by_id(&p, "20@20/rift-1/git");
+    let want: Vec<String> = std::iter::once(0).chain(20..100).map(|k| format!("{}@{}", 5_000 + k, 1_000 + 5 * k)).collect();
+    assert_eq!((run_keys(git), &git["runs_left"], &git["count"]), (want, &serde_json::json!(19), &serde_json::json!(100)), "{git}");
+    assert_eq!(run_in(circle_by_id(&p, "20@20/rift-1/git/git"), "6000@1003")["up"], "5000@1000", "the maintenance run's starter, listed");
+    let c = circle_by_id(&p, "20@20/rift-1/cc");
+    let want: Vec<String> = std::iter::once(0).chain(7..70).map(|j| format!("{}@{}", 7_000 + j, 1_500 + 2 * j)).collect();
+    assert_eq!((run_keys(c), &c["runs_left"], &c["count"]), (want, &serde_json::json!(6), &serde_json::json!(70)), "{c}");
+    assert_eq!(row_run(&who_of(file(&p, "src/a.rs"), &c["id"])).0, "7000@1500");
+    every_rows_run_has_an_entry(&p);
+    assert_eq!(top_of(&p, "6000@1003"), "3001@900", "the walk from the maintenance run reaches the test binary");
+}
+
+#[test]
+fn eng2c9_p1_a_late_picture_lists_each_rows_run_and_its_starter() {
+    // (REV-ENG-2C's probe P1, its finding 2) serve builds a picture at its
+    // own wall clock: an engine 5.5 s behind applies a rustc's write and
+    // its exit, then the prompt's starship read, and the picture comes past
+    // the 5 s a circle shows an ended run. Each row's run is listed anyway,
+    // as a run no circle shows: the rustc's in its circle, under its build
+    // (the walk's top); starship's with its first words (the prompt's own
+    // program: the mod tells it by them) and how many it had.
+    let mut s = listed(&["Cargo.toml", "target/debug/a.rlib"]);
+    s.runs = true;
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let b = run_of(&mut s, &sh, 3001, 1_000, "/usr/bin/cargo", &["cargo", "build"]);
+    let r = run_of(&mut s, &b, 3002, 1_100, "/usr/bin/rustc", &["rustc", "--crate-name", "a", "--edition=2021"]);
+    s.open(1_200, &r, "/w/p/target/debug/a.rlib", true);
+    s.exit(1_300, &r);
+    let st = run_of(&mut s, &sh, 2401, 1_400, "/opt/homebrew/bin/starship", &["starship", "prompt", "--status=0"]);
+    s.open(1_410, &st, "/w/p/Cargo.toml", false);
+    s.exit(1_450, &st);
+    let p = s.pic(7_000);
+    let rustc = child_circle(&p, "rustc");
+    assert_eq!((run_keys(rustc), gone_keys(rustc)), (Vec::<String>::new(), vec!["3002@1100".to_string()]), "{rustc}");
+    let want = serde_json::json!({"key": "3002@1100", "up": "3001@1000", "ended": 1_300, "argc": 4, "argv": ["rustc", "--crate-name"], "shown": false});
+    assert_eq!(run_in(rustc, "3002@1100"), &want);
+    assert_eq!(top_of(&p, "3002@1100"), "3001@1000", "the rustc's touch is its build's");
+    let starship = child_circle(&p, "starship");
+    let want = serde_json::json!({"key": "2401@1400", "up": "20@20", "ended": 1_450, "argc": 3, "argv": ["starship", "prompt"], "shown": false});
+    assert_eq!(run_in(starship, "2401@1400"), &want);
+    assert_eq!(top_of(&p, "2401@1400"), "2401@1400", "the prompt's program is its own top");
+    every_rows_run_has_an_entry(&p);
+}
+
+#[test]
+fn eng2c9_p2_an_ended_starter_below_a_running_command_keeps_the_walk() {
+    // (REV-ENG-2C's probe P2, its finding 2) `make dev` (running) starts
+    // `sh -c './server &'`, which starts the server and ends at 1.2 s. At
+    // 9.1 s no circle shows sh (it ended 7.9 s ago) while the server's write
+    // names the server, whose `up` is sh: sh is listed as a run no circle
+    // shows, in its own circle, so the walk's top is make at 9.1 s as at 2 s.
+    let mut s = listed(&["logs/a.log", "logs/b.log"]);
+    s.runs = true;
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let mk = run_of(&mut s, &sh, 4001, 1_000, "/usr/bin/make", &["make", "dev"]);
+    let shc = run_of(&mut s, &mk, 4002, 1_100, "/bin/sh", &["sh", "-c", "./server &"]);
+    let sv = run_of(&mut s, &shc, 4003, 1_150, "/w/p/server", &["./server"]);
+    s.exit(1_200, &shc);
+    s.open(1_300, &sv, "/w/p/logs/a.log", true);
+    let p1 = s.pic(2_000);
+    s.open(9_000, &sv, "/w/p/logs/b.log", true);
+    let p2 = s.pic(9_100);
+    assert_eq!((top_of(&p1, "4003@1150"), top_of(&p2, "4003@1150")), ("4001@1000".to_string(), "4001@1000".to_string()));
+    let want = serde_json::json!({"key": "4002@1100", "up": "4001@1000", "ended": 1_200, "argc": 3, "argv": ["sh", "-c"], "shown": false});
+    assert_eq!(run_in(child_circle(&p2, "sh"), "4002@1100"), &want);
+    every_rows_run_has_an_entry(&p2);
+}
+
+#[test]
+fn eng2c9_a_run_let_go_keeps_what_a_picture_says_of_it() {
+    // Three builds one after another. 30 s after the first two end the
+    // upkeep lets their runs go (each circle keeps its newest as its
+    // record), while the rows still name them: what the space kept of each
+    // (its starter, its end, its first words, as the upkeep before it was
+    // let go found it) is listed, and the walk up from build 1's rustc still
+    // reaches build 1. The rustc circle, a record, lists its named runs.
+    let mut s = listed(&["target/a.rlib", "target/b.rlib", "target/c.rlib"]);
+    s.runs = true;
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    for (k, name) in [(0, "a"), (1, "b"), (2, "c")] {
+        let at = 1_000 + 1_000 * k as i64;
+        let b = run_of(&mut s, &sh, 3001 + 100 * k, at, "/usr/bin/cargo", &["cargo", "build"]);
+        let r = run_of(&mut s, &b, 3002 + 100 * k, at + 100, "/usr/bin/rustc", &["rustc", "--crate-name", name]);
+        s.open(at + 200, &r, &format!("/w/p/target/{name}.rlib"), true);
+        s.exit(at + 300, &r);
+        if k < 2 {
+            s.exit(at + 400, &b);
+        }
+    }
+    upkeep(&mut s, 40_000);
+    let kept = |s: &S, key: &str| s.e.procs.list.iter().any(|p| !p.free && p.key == key);
+    assert_eq!(["3001@1000", "3002@1100", "3102@2100"].map(|k| kept(&s, k)), [false; 3], "let go");
+    let p = s.pic(40_000);
+    let (cargo, rustc) = (child_circle(&p, "cargo"), child_circle(&p, "rustc"));
+    assert_eq!((run_keys(cargo), gone_keys(cargo)), (vec!["3201@3000".to_string()], vec!["3001@1000".to_string(), "3101@2000".into()]), "{cargo}");
+    assert_eq!((rustc["count"].as_u64(), gone_keys(rustc)), (Some(0), vec!["3002@1100".to_string(), "3102@2100".into(), "3202@3100".into()]), "{rustc}");
+    let want = serde_json::json!({"key": "3002@1100", "up": "3001@1000", "ended": 1_300, "argc": 3, "argv": ["rustc", "--crate-name"], "shown": false});
+    assert_eq!(run_in(rustc, "3002@1100"), &want);
+    let want = serde_json::json!({"key": "3001@1000", "up": "20@20", "ended": 1_400, "argc": 2, "argv": ["cargo", "build"], "shown": false});
+    assert_eq!(run_in(cargo, "3001@1000"), &want);
+    for (rustc, build) in [("3002@1100", "3001@1000"), ("3102@2100", "3101@2000"), ("3202@3100", "3201@3000")] {
+        assert_eq!(top_of(&p, rustc), build, "{rustc}'s build");
+    }
+    every_rows_run_has_an_entry(&p);
+}
+
+#[test]
+fn eng2c9_a_run_a_left_behind_row_names_is_listed_in_its_own_circle() {
+    // (REV-ENG-2C's nit 8) A process that becomes another program takes its
+    // touches to its new circle, and leaves its old circle's rows naming it
+    // where another run touched the file too. Once no circle shows it, it's
+    // listed in the circle it's in now: macOS's /bin/sh hands `sh -c y` over
+    // to bash after reading x.txt, which another sh read too.
+    let mut s = listed(&["x.txt", "y.txt"]);
+    s.runs = true;
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let j = run_of(&mut s, &sh, 2001, 1_000, "/bin/sh", &["sh", "-c", "x"]);
+    s.open(1_010, &j, "/w/p/x.txt", false);
+    s.exit(1_020, &j);
+    let k = run_of(&mut s, &sh, 2002, 1_100, "/bin/sh", &["sh", "-c", "y"]);
+    s.open(1_110, &k, "/w/p/x.txt", false);
+    s.exec(1_120, &k, "/bin/bash", &["sh", "-c", "y"]);
+    let kb = proc_at(2002, 20, "/bin/bash", 1_100);
+    s.open(1_130, &kb, "/w/p/y.txt", false);
+    s.exit(1_140, &kb);
+    let p = s.pic(8_000);
+    let (shc, bash) = (child_circle(&p, "sh"), child_circle(&p, "bash"));
+    assert_eq!(row_run(&who_of(file(&p, "x.txt"), &shc["id"])).0, "2002@1100", "the row it left behind names it");
+    assert_eq!((gone_keys(bash), gone_keys(shc)), (vec!["2002@1100".to_string()], Vec::<String>::new()), "{bash} {shc}");
+    every_rows_run_has_an_entry(&p);
+}
+
+#[test]
+fn eng2c9_the_upkeep_keeps_the_runs_outside_boxes_rows_name() {
+    // (REV-ENG-2C: no planted bug made the upkeep skip the outside boxes'
+    // rows) zoxide's database outside the project is the only file its run
+    // touched. An upkeep after the run ended keeps its key, which that row
+    // names, so the next run's touch takes a handle of its own: the outside
+    // row still names zoxide's run, listed as a run no circle shows.
+    let mut s = listed(&["src/a.rs"]);
+    s.runs = true;
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let z = run_of(&mut s, &sh, 2303, 1_000, "/opt/homebrew/bin/zoxide", &["zoxide", "add", "--", "/w/p"]);
+    s.open(1_010, &z, "/Users/o/.zoxide/db.zo", true);
+    s.exit(1_020, &z);
+    upkeep(&mut s, 9_000);
+    let c = run_of(&mut s, &sh, 2401, 9_100, "/bin/cat", &["cat", "src/a.rs"]);
+    s.open(9_110, &c, "/w/p/src/a.rs", false);
+    let p = s.pic(9_200);
+    let zc = child_circle(&p, "zoxide");
+    let db = outside_box(&p, "~/.zoxide/db.zo").expect("the database's box");
+    assert_eq!(row_run(&who_of(db, &zc["id"])).0, "2303@1000");
+    assert_eq!(gone_keys(zc), ["2303@1000"]);
+    assert_eq!(row_run(&who_of(file(&p, "src/a.rs"), &child_circle(&p, "cat")["id"])).0, "2401@9100");
 }

@@ -1573,6 +1573,73 @@ impl Watched {
         c
     }
 
+    /// The circle process `p` stands for here now, if any.
+    pub fn circle_now(&self, p: Pidx) -> Option<usize> {
+        self.pcircle.get(&p).copied()
+    }
+
+    /// The handle of process `p`'s run (part ENG-2C8), given one if it has
+    /// none, with what a picture says of it once no circle shows it (part
+    /// ENG-2C9: `RunInfo`): its starters up the chain get theirs first (64
+    /// at most, as `place` goes), so its `up` is one.
+    pub fn run_of(&mut self, procs: &Procs, p: Pidx) -> Run {
+        if let Some(r) = self.run_keys.find(&procs.list[p].key) {
+            return r;
+        }
+        let mut chain = vec![p];
+        let mut at = p;
+        while let Some(up) = procs.list[at].parent {
+            if chain.len() >= 64 || self.run_keys.find(&procs.list[up].key).is_some() {
+                break;
+            }
+            chain.push(up);
+            at = up;
+        }
+        let mut r = crate::touch::NO_RUN;
+        for &q in chain.iter().rev() {
+            let info = self.run_info(procs, q, None);
+            r = self.run_keys.give(&procs.list[q].key, info);
+        }
+        r
+    }
+
+    /// Process `p`'s run as a picture says it once no circle shows it (part
+    /// ENG-2C9), as the process is now: its start and end, its starter's
+    /// handle, its command line (Whole Mac: as kept), the circle it's in
+    /// (else `was`'s, the one it was in last).
+    fn run_info(&self, procs: &Procs, p: Pidx, was: Option<&crate::touch::RunInfo>) -> crate::touch::RunInfo {
+        let pr = &procs.list[p];
+        let argv = self.kept.get(&p).map_or(pr.argv.as_slice(), |k| k.argv.as_slice());
+        crate::touch::RunInfo {
+            p,
+            start: pr.start,
+            ended: pr.ended,
+            up: pr.parent.and_then(|u| self.run_keys.find(&procs.list[u].key)).unwrap_or(crate::touch::NO_RUN),
+            argc: argv.len(),
+            argv: crate::picture::run_args(argv),
+            circle: self.pcircle.get(&p).copied().or(was.and_then(|w| w.circle)),
+        }
+    }
+
+    /// Each run a row names, as its process is now while the process is
+    /// kept (part ENG-2C9): the upkeep's last word on it before the engine
+    /// lets the process go (engine.rs `maintain` lets go only after every
+    /// space's upkeep). A starter found since (its fork's line after the
+    /// process's own) gets a handle.
+    fn runs_as_now(&mut self, procs: &Procs) {
+        let key = |p: usize| procs.list.get(p).filter(|pr| !pr.free).map(|pr| pr.key.as_str());
+        let live: Vec<(Run, Pidx)> = self.run_keys.held().filter(|&(r, _)| self.run_keys.live(r, key).is_some()).collect();
+        for (r, p) in live {
+            if let Some(up) = procs.list[p].parent {
+                self.run_of(procs, up);
+            }
+            let info = self.run_info(procs, p, self.run_keys.info(r));
+            if self.run_keys.info(r) != Some(&info) {
+                self.run_keys.set(r, info);
+            }
+        }
+    }
+
     /// The circle process `p` belongs in now, by its name and its parent's
     /// circle (which it gives the parent if it had none).
     /// With Settings › Show › Every run its own comet on, each process placed
@@ -1640,7 +1707,7 @@ impl Watched {
         self.circles[new].procs.push(p);
         self.circles[new].first = self.circles[new].first.min(procs.list[p].start);
         // (Its rows take its touches as its run's: part ENG-2C8.)
-        let run = self.run_keys.of(&procs.list[p].key);
+        let run = self.run_of(procs, p);
         if let Some(share) = self.shares.get_mut(&p) {
             share.circle = new;
             let files: Vec<(Spot, Mine)> = share.files.iter().map(|(&s, &v)| (s, v)).collect();
@@ -2255,7 +2322,7 @@ impl Watched {
         let half = ctx.half_life_ns;
         let fresh = self.state(spot).is_none();
         // The run that made it (part ENG-2C8).
-        let run = self.run_keys.of(&procs.list[p].key);
+        let run = self.run_of(procs, p);
         let circles = &self.circles;
         let group = |k: usize| group_of(circles, k);
         let state = state_in(&mut self.listing, &mut self.out, spot, did, at);
@@ -3326,7 +3393,7 @@ impl Watched {
             return;
         }
         let c = self.circle_of(procs, p, family);
-        let run = self.run_keys.of(&procs.list[p].key);
+        let run = self.run_of(procs, p);
         self.folder_read(ctx, p, (c, run), Spot::In(n), lib, details, at);
         if sensitive && !details {
             self.alert(Spot::In(n), c, p, at, None);
@@ -3361,7 +3428,7 @@ impl Watched {
         // Listed: it's there (crossed out before, it was made again).
         f.gone = None;
         let c = self.circle_of(procs, p, true);
-        let run = self.run_keys.of(&procs.list[p].key);
+        let run = self.run_of(procs, p);
         self.folder_read(ctx, p, (c, run), Spot::Out(o), lib, details, at);
         if sensitive && !details {
             self.alert(Spot::Out(o), c, p, at, None);
@@ -3928,6 +3995,7 @@ impl Watched {
             self.free_circle(c);
         }
         let circles = &self.circles;
+        self.run_keys.circles_gone(|c| circles[c].dead);
         self.runs.retain(|&c| !circles[c].dead && circles[c].run.is_some());
         self.dirty = true;
     }
@@ -4049,6 +4117,9 @@ impl Watched {
             }
             used.extend(l.pasts.iter().map(|(c, _)| *c));
         }
+        // (Each run kept as its process is now, and its starters with it:
+        // part ENG-2C9.)
+        self.runs_as_now(procs);
         self.run_keys.keep(&runs);
         used.extend(self.alerts.iter().map(|a| a.circle));
         used.extend(self.shares.values().map(|s| s.circle));
@@ -4073,6 +4144,8 @@ impl Watched {
             self.free_circle(c);
         }
         let circles = &self.circles;
+        // (A run's circle let go is none of its: part ENG-2C9.)
+        self.run_keys.circles_gone(|c| circles[c].dead);
         self.runs.retain(|&c| !circles[c].dead && circles[c].run.is_some());
     }
 

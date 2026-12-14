@@ -219,7 +219,8 @@ open at once).
   (its pipe behind the exit's) still finds the opening, kept for the 2 s the engine waits for
   closes (its finding 2). A row whose kinds changed is a changed entry in a changes answer
   (its `v` moves). `run` (part ENG-2C8) is the key (`pid@ms`, as a family root's circle id
-  spells it) of the run of its circle that made its newest touch, a string after the kinds object
+  spells it) of the run that made its newest touch, whatever circle it's in now (a process that
+  became another program left its old rows naming it), a string after the kinds object
   (null if not known); `kind runs`, sent only when a kind's newest touch was another run's, is an
   object of those kinds, each that run's key (`{"read": "3001@1796731731000"}`: build 1 read
   Cargo.lock, build 2 wrote it). A touch keeps its run's key while its row is kept, after the run
@@ -230,14 +231,22 @@ open at once).
   start: on the Mac since 1970 (the kernel's own start, the same in every run), on Linux on the
   boot clock (part ENG-2C9), so a process keeps its key across engine restarts within one boot on
   both systems whatever the wall clock did; read it as a name, not a time.
-- **A circle's runs** (part ENG-2C8): a circle stands for every run of its name under its parent
-  (named by its newest, dated by its earliest shown), so each proc entry also lists its shown runs,
-  `"runs": [{"key", "up", "started", "ended", "argc", "argv", "exe", "real", "script"}, ...]`: each
-  process it stands for now (running, or ended within 5 s: the ones `count` counts), oldest
-  first, the newest 64 (`"runs_left": N` past them, sent only when N > 0); `up` is the key of the
-  process that started it, `ended` only once it ended, the command line cut as the circle's, the
-  program's files as the circle's (each left out when not known). A record (`count` 0) and an
-  idle terminal's entry send none.
+- **A circle's runs** (parts ENG-2C8 and ENG-2C9): a circle stands for every run of its name under
+  its parent (named by its newest, dated by its earliest shown), so each proc entry also lists its
+  runs, `"runs": [RUN, ...]`. First its shown runs, `{"key", "up", "started", "ended", "argc",
+  "argv", "exe", "real", "script"}`: processes it stands for now (running, or ended within 5 s:
+  the ones `count` counts), oldest first: every one a sent row names, the newest others with them
+  up to 64, and every one on the way up from a run the picture lists (past 64 if need be;
+  `"runs_left": N` the rest, sent only when N > 0); `up` is the key of the process that started
+  it, `ended` only once it ended, the command line cut as the circle's, the program's files as the
+  circle's (each left out when not known). Then the runs no circle shows any more that a sent row
+  names, or that started a run listed, oldest first: `{"key", "up", "ended", "argc", "argv",
+  "shown": false}`, `argv` its first two words (each cut at 256 characters with `…`), `argc` all
+  it had: in the circle its process is in or was in last (else the circle of the first row naming
+  it, or the one above its child's; none when the picture has no such circle: a family root's own
+  starter). So every key a row names has an entry somewhere in the picture's circles, and the walk
+  up from it goes through them. An idle terminal's entry sends none; a record (`count` 0) lists
+  only runs not shown.
 - **Settings › Show** (part SHOW-E, Dec 12 2026; the owner: "We can't lie to users. We can have sane
   defaults but should not hide things from user"): six switches, each off at first (off is the
   rule as it was), each showing what one of the engine's rules holds back. settings.json's `show`

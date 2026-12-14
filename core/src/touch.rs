@@ -473,33 +473,74 @@ impl Who {
 /// lowest free handle; the upkeep lets go of each run no row names any more
 /// (`keep`, with the walk that keeps circles: space.rs `sweep_circles`), so
 /// it holds what the rows name and no more, however many runs came and went.
+///
+/// Beside each key, what a picture says of a run no circle shows any more
+/// (part ENG-2C9, REV-ENG-2C's finding 2: rows name runs for up to 35
+/// minutes, a circle lists a run for 5 s after its end): `RunInfo`, filled
+/// when the handle is given (its starters up the chain get theirs first),
+/// kept as its process is at each upkeep while the process is kept (the
+/// upkeep before the engine lets a process go: engine.rs `maintain`), and
+/// the handles on a kept handle's `up` chain are kept with it.
 #[derive(Debug, Default)]
 pub struct RunKeys {
-    keys: Vec<Option<std::sync::Arc<str>>>,
+    keys: Vec<Option<(std::sync::Arc<str>, RunInfo)>>,
     by: HashMap<std::sync::Arc<str>, Run>,
     free: std::collections::BinaryHeap<std::cmp::Reverse<Run>>,
 }
 
+/// A run as its space keeps it beside its key (part ENG-2C9): what a
+/// picture sends of it once no circle shows it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunInfo {
+    /// The process's slot in Procs: that process while the slot has this
+    /// key (`RunKeys::live`).
+    pub p: usize,
+    /// Its start (ns since 1970: runs not shown come oldest first) and
+    /// its end.
+    pub start: i64,
+    pub ended: Option<i64>,
+    /// The handle of the process that started it (NO_RUN: not known).
+    pub up: Run,
+    /// Its command line's words, and the first RUN_ARGS of them, each cut
+    /// at ARG_CHARS (picture.rs `run_args`).
+    pub argc: usize,
+    pub argv: Vec<String>,
+    /// The circle it is in, or was in last (None: not known, or that
+    /// circle let go since: `circles_gone`).
+    pub circle: Option<usize>,
+}
+
 impl RunKeys {
-    /// The handle of the run keyed `key` (`pid@start_ms`), given one if it
-    /// has none.
-    pub fn of(&mut self, key: &str) -> Run {
+    /// The handle of the run keyed `key` (`pid@start_ms`), if it has one.
+    pub fn find(&self, key: &str) -> Option<Run> {
+        self.by.get(key).copied()
+    }
+
+    /// Gives the run keyed `key` a handle, with `info` (space.rs `run_of`).
+    pub fn give(&mut self, key: &str, info: RunInfo) -> Run {
         if let Some(&r) = self.by.get(key) {
             return r;
         }
         let k: std::sync::Arc<str> = std::sync::Arc::from(key);
         let r = match self.free.pop() {
             Some(std::cmp::Reverse(r)) => {
-                self.keys[r as usize - 1] = Some(k.clone());
+                self.keys[r as usize - 1] = Some((k.clone(), info));
                 r
             }
             None => {
-                self.keys.push(Some(k.clone()));
+                self.keys.push(Some((k.clone(), info)));
                 self.keys.len() as Run
             }
         };
         self.by.insert(k, r);
         r
+    }
+
+    /// (Tests) The handle of the run keyed `key`, given one with nothing
+    /// known of it if it has none.
+    #[cfg(test)]
+    pub fn of(&mut self, key: &str) -> Run {
+        self.give(key, RunInfo::default())
     }
 
     /// Run `r`'s key (None: NO_RUN, or let go).
@@ -509,16 +550,64 @@ impl RunKeys {
 
     /// Run `r`'s key as kept (a picture's rows share it).
     pub fn shared(&self, r: Run) -> Option<&std::sync::Arc<str>> {
+        self.slot(r).map(|s| &s.0)
+    }
+
+    /// What run `r`'s space keeps of it.
+    pub fn info(&self, r: Run) -> Option<&RunInfo> {
+        self.slot(r).map(|s| &s.1)
+    }
+
+    fn slot(&self, r: Run) -> Option<&(std::sync::Arc<str>, RunInfo)> {
         let i = (r as usize).checked_sub(1)?;
         self.keys.get(i)?.as_ref()
     }
 
-    /// Lets go of every run but those `used` names: their handles go to
-    /// the next runs.
+    /// Run `r`'s process while it's kept: its slot still holds it (`key`
+    /// says which process a slot holds: `keys` gives each process's).
+    pub fn live<'k>(&self, r: Run, key: impl Fn(usize) -> Option<&'k str>) -> Option<usize> {
+        let (k, info) = self.slot(r)?;
+        (key(info.p) == Some(&**k)).then_some(info.p)
+    }
+
+    /// Every handle held, and its process's slot.
+    pub fn held(&self) -> impl Iterator<Item = (Run, usize)> + '_ {
+        self.keys.iter().enumerate().filter_map(|(i, s)| s.as_ref().map(|s| (i as Run + 1, s.1.p)))
+    }
+
+    /// Run `r`'s `RunInfo` is `info` now (its process as it is).
+    pub fn set(&mut self, r: Run, info: RunInfo) {
+        if let Some(Some(s)) = (r as usize).checked_sub(1).and_then(|i| self.keys.get_mut(i)) {
+            s.1 = info;
+        }
+    }
+
+    /// The circles `gone` says were let go are no run's any more (their
+    /// slots go to other circles).
+    pub fn circles_gone(&mut self, gone: impl Fn(usize) -> bool) {
+        for (_, info) in self.keys.iter_mut().flatten() {
+            if info.circle.is_some_and(&gone) {
+                info.circle = None;
+            }
+        }
+    }
+
+    /// Lets go of every run but those `used` names and the ones that
+    /// started them, up the chain (a picture lists a run's `up` chain:
+    /// part ENG-2C9): their handles go to the next runs.
     pub fn keep(&mut self, used: &std::collections::HashSet<Run>) {
+        let mut kept = used.clone();
+        let mut todo: Vec<Run> = used.iter().copied().collect();
+        while let Some(r) = todo.pop() {
+            if let Some(up) = self.info(r).map(|i| i.up).filter(|&u| u != NO_RUN) {
+                if kept.insert(up) {
+                    todo.push(up);
+                }
+            }
+        }
         for (i, k) in self.keys.iter_mut().enumerate() {
-            if k.is_some() && !used.contains(&(i as Run + 1)) {
-                if let Some(k) = k.take() {
+            if k.is_some() && !kept.contains(&(i as Run + 1)) {
+                if let Some((k, _)) = k.take() {
                     self.by.remove(&k);
                 }
             }
@@ -1455,5 +1544,22 @@ mod tests {
         k.keep(&[2].into_iter().collect());
         assert_eq!((k.key(2), k.len(), k.key(NO_RUN)), (Some("4@4"), 1, None));
         assert_eq!((k.of("5@5"), k.of("6@6")), (1, 3));
+    }
+
+    #[test]
+    fn eng2c9_run_keys_keep_their_starters_and_forget_the_circles_let_go() {
+        // (Part ENG-2C9) A run kept keeps the runs up its chain (a picture
+        // lists the way up from it), and a circle let go is no run's any
+        // more (its slot goes to another circle).
+        let mut k = RunKeys::default();
+        let info = |up: Run, circle: Option<usize>| RunInfo { up, circle, ..RunInfo::default() };
+        let a = k.give("1@1", info(NO_RUN, Some(3)));
+        let b = k.give("2@2", info(a, Some(5)));
+        let c = k.give("3@3", info(b, Some(3)));
+        let d = k.give("4@4", info(NO_RUN, None));
+        k.keep(&[c].into_iter().collect());
+        assert_eq!((k.key(a), k.key(b), k.key(c), k.key(d), k.len()), (Some("1@1"), Some("2@2"), Some("3@3"), None, 3));
+        k.circles_gone(|x| x == 3);
+        assert_eq!([a, b, c].map(|r| k.info(r).unwrap().circle), [None, Some(5), None]);
     }
 }

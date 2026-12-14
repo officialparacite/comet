@@ -1066,3 +1066,94 @@ fn merge_a_deleted_folded_folders_gone_in_a_replay_is_its_time_in_ms_as_a_files(
 fn file_entry<'a>(pic: &'a Value, path: &str) -> &'a Value {
     pic["files"].as_array().unwrap().iter().find(|f| f["path"] == path).unwrap_or_else(|| panic!("no {path} in {pic}"))
 }
+
+// ---------------------------------------------------------------- part ENG-2C9: the runs rows name, listed
+
+/// Every run picture `pic` lists, shown or not (`"shown": false`), by key:
+/// whether it's shown, and its circle's id. One entry a run.
+fn runs_listed(pic: &Value) -> std::collections::HashMap<String, (bool, String)> {
+    let mut m = std::collections::HashMap::new();
+    for c in pic["procs"].as_array().unwrap() {
+        for r in c["runs"].as_array().into_iter().flatten() {
+            let had = m.insert(r["key"].as_str().unwrap().to_string(), (r["shown"] != false, c["id"].as_str().unwrap().to_string()));
+            assert!(had.is_none(), "one entry a run: {r}");
+        }
+    }
+    m
+}
+
+/// Every key a row of `pic` names (its run, its kinds' runs) has an entry:
+/// how many rows, and how many keys they name.
+fn every_rows_run_listed(pic: &Value) -> (usize, usize) {
+    let runs = runs_listed(pic);
+    let (mut rows, mut keys) = (0, std::collections::HashSet::new());
+    for list in ["files", "outside"] {
+        for e in pic[list].as_array().into_iter().flatten() {
+            for w in e["who"].as_array().into_iter().flatten() {
+                rows += 1;
+                let a = w.as_array().unwrap();
+                let at = if a.get(4).is_some_and(Value::is_object) { 5 } else { 4 };
+                let named = a.get(at).into_iter().chain(a.get(at + 1).and_then(Value::as_object).into_iter().flat_map(|o| o.values()));
+                for k in named {
+                    let k = k.as_str().unwrap_or_else(|| panic!("{}: a row naming no run: {w}", e["path"]));
+                    assert!(runs.contains_key(k), "{}: its row {w} names {k}, which the picture has no entry for", e["path"]);
+                    keys.insert(k.to_string());
+                }
+            }
+        }
+    }
+    (rows, keys.len())
+}
+
+#[test]
+fn eng2c9_the_cargo_tests_runs_rows_name_are_listed_past_the_cap() {
+    // (REV-ENG-2C's finding 1) His `cargo test` of rift: in the second
+    // picture the git circle under the test binary stood for 106 runs and
+    // listed the newest 64; 157 rows touched in its last 0.5 s named 28 of
+    // the 42 it cut, 46147 among them, the starter of a listed `git
+    // maintenance run`. Each is listed now, shown, in the git circle.
+    let p = run_replay(&["mac-cargo-test.jsonl.gz", "--herdr", "mac-cargo-test.herdr.json", "--files", "rift-acdc3be.files.json", "--at", "+1.5", "--at", "+3.3"]);
+    let end = &p[1];
+    let runs = runs_listed(end);
+    let git = "46060@1796723347683/rift-da8eb0929db5d4cf/git";
+    let cut = [
+        "46102@1796723350467", "46103@1796723350467", "46104@1796723350467", "46105@1796723350467", "46106@1796723350467", "46107@1796723350467",
+        "46108@1796723350467", "46109@1796723350467", "46110@1796723350467", "46111@1796723350467", "46112@1796723350475", "46114@1796723350482",
+        "46120@1796723350485", "46122@1796723350488", "46124@1796723350492", "46127@1796723350500", "46128@1796723350508", "46129@1796723350512",
+        "46131@1796723350517", "46132@1796723350517", "46133@1796723350521", "46136@1796723350536", "46137@1796723350545", "46139@1796723350559",
+        "46142@1796723350565", "46143@1796723350571", "46145@1796723350585", "46147@1796723350592",
+    ];
+    for k in cut {
+        assert_eq!(runs.get(k), Some(&(true, git.to_string())), "{k}");
+    }
+    let maint = end["procs"].as_array().unwrap().iter().flat_map(|c| c["runs"].as_array().into_iter().flatten()).find(|r| r["key"] == "46169@1796723350742").expect("the maintenance run");
+    assert_eq!(maint["up"], "46147@1796723350592");
+    let c = proc_by_id(end, git);
+    let listed = c["runs"].as_array().unwrap().iter().filter(|r| r["shown"] != false).count() as u64;
+    assert_eq!((c["count"].as_u64(), listed + c["runs_left"].as_u64().unwrap_or(0)), (Some(106), 106), "{}", c["runs_left"]);
+    let (rows, keys) = every_rows_run_listed(end);
+    assert!(rows > 1_000 && keys > 40, "{rows} rows, {keys} keys");
+}
+
+#[test]
+fn eng2c9_the_scenes_last_picture_lists_every_run_its_rows_name() {
+    // (REV-ENG-2C's finding 2) In mac-scene's last picture 2,137 of the
+    // 4,743 rows touched within 30 s named runs no circle listed (a circle
+    // lists a run 5 s past its end, a row names it for as long as it's
+    // kept): each has an entry now, a run no circle shows listed as such.
+    let p = run_replay(&[
+        "mac-scene.jsonl.gz",
+        "--herdr",
+        "mac-scene.herdr.json",
+        "--files",
+        "rift-acdc3be.files.json",
+        "--settings",
+        "mac-scene.settings.json",
+        "--at",
+        SCENE_END,
+    ]);
+    let end = p.last().unwrap();
+    let (rows, keys) = every_rows_run_listed(end);
+    let gone = runs_listed(end).values().filter(|r| !r.0).count();
+    assert!(rows > 4_000 && gone > 100, "{rows} rows naming {keys} runs, {gone} of them listed as no circle's shown");
+}

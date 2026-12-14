@@ -9,7 +9,7 @@ use crate::procs::{Pidx, Procs};
 use crate::settings::Show;
 use crate::space::{display, Spot, Watched, What, GONE_NS, KEEP_NS, LAST30};
 use crate::time::{ms, NS_PER_S};
-use crate::touch::{Did, Kinds, RunKeys, Touched, Who, WHO};
+use crate::touch::{Did, Kinds, Run, RunKeys, Touched, Who, NO_RUN, WHO};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -21,12 +21,18 @@ pub const PROC_FILES: usize = 50;
 /// there were.
 pub const ARGS: usize = 16;
 pub const ARG_CHARS: usize = 256;
-/// A circle's runs in the picture, the newest this many (part ENG-2C8):
-/// in the owner's captured load (1,190 pictures of his space) a circle
-/// showed 54 at once at most (in 9 pictures; 26 at most in the others), 34
-/// in a whole picture at the median; so none of his was ever cut, and the
-/// mod finds each listed run's `up`. `runs_left` counts the rest.
+/// A circle's runs in the picture (part ENG-2C8): every shown run a sent
+/// row names and the runs on the way up from each one listed (part ENG-2C9,
+/// REV-ENG-2C's finding 1: the newest 64 alone cut 42 of the git circle's
+/// 106 runs in his `cargo test` of rift, 28 of them named by rows touched in
+/// its last 0.5 s, and the `up` of a listed `git maintenance run`), then the
+/// newest others, this many in all at most. `runs_left` counts the rest.
 pub const RUNS: usize = 64;
+/// A run no circle shows any more (part ENG-2C9): its first this many words
+/// are sent (each cut at ARG_CHARS), and how many it had, so the mod can
+/// tell a prompt's program (`starship prompt`, `mise hook-env`, `zoxide
+/// add`) and say how many words it didn't get.
+pub const RUN_ARGS: usize = 2;
 /// A picture's touched entries, `files` and `outside` together, at most
 /// (the review of E8, its finding 1: a picture was the whole record, and
 /// 40,000 files made in a node_modules made again while watched passed
@@ -59,6 +65,12 @@ pub fn short_args(argv: &[String]) -> Vec<String> {
             None => a.clone(),
         })
         .collect()
+}
+
+/// A run's first RUN_ARGS words as a run no circle shows sends them (part
+/// ENG-2C9), each cut as `short_args` cuts one.
+pub fn run_args(argv: &[String]) -> Vec<String> {
+    short_args(&argv[..argv.len().min(RUN_ARGS)])
 }
 
 #[derive(Debug, Serialize)]
@@ -374,15 +386,45 @@ pub struct ProcEntry {
     /// A `#!` script it runs (`./run.sh`'s file), spelled the same.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
-    /// Its runs shown (part ENG-2C8): each process it stands for now,
-    /// running or ended within KEEP_NS (the ones `count` counts), oldest
-    /// first, the newest RUNS. Not sent for a record (its own fields name
-    /// its run: `pid@started`) nor an idle terminal's entry.
+    /// Its runs (part ENG-2C8): each process it stands for now, running or
+    /// ended within KEEP_NS (the ones `count` counts), oldest first, those
+    /// listed (RUNS); then (part ENG-2C9) the runs no circle shows any more
+    /// that a sent row names, or that started a run listed, oldest first,
+    /// each marked `"shown": false`. None for an idle terminal's entry.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub runs: Vec<RunEntry>,
+    pub runs: Vec<RunItem>,
     /// How many more it stands for now than `runs` lists.
     #[serde(skip_serializing_if = "is_zero")]
     pub runs_left: usize,
+}
+
+/// One of a circle's runs as sent (part ENG-2C9): one it shows, or one no
+/// circle shows any more.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum RunItem {
+    Shown(RunEntry),
+    Gone(GoneRun),
+}
+
+/// A run no circle shows any more (ended over KEEP_NS ago) that a sent row
+/// names, or that started a run the picture lists (part ENG-2C9,
+/// REV-ENG-2C's finding 2): its starter, its end and its first words, so
+/// the mod's walk up from a touch's run reaches the command it belongs to.
+/// It is in the circle its process is in, or was in last; else in the
+/// circle of the first sent row naming it, or the one above its child's.
+#[derive(Debug, Serialize)]
+pub struct GoneRun {
+    pub key: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub up: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ended: Option<i64>,
+    pub argc: usize,
+    /// Its first RUN_ARGS words.
+    pub argv: Vec<String>,
+    /// Always false: not among the runs `count` counts.
+    pub shown: bool,
 }
 
 /// One run of a circle (part ENG-2C8): a process it stands for, as the
@@ -479,6 +521,9 @@ struct Build<'a> {
     now: i64,
     /// Circles a box or an alert names: the picture lists them.
     named: HashSet<usize>,
+    /// The runs the sent rows name (their run and their kinds' runs), each
+    /// with the circle of the first row naming it (part ENG-2C9).
+    runs_named: HashMap<Run, usize>,
     /// The boxes the picture has, by spot (what trails and circles point at).
     paths: HashMap<Spot, String>,
     /// Folded folders the monitor unfolded (`next --unfold`): drawn entry by
@@ -558,6 +603,9 @@ impl Build<'_> {
                 .take(WHO)
                 .map(|x| {
                     self.named.insert(x.circle);
+                    for r in std::iter::once(x.run()).chain(x.kind_runs().map(|(_, r)| r)).filter(|&r| r != NO_RUN) {
+                        self.runs_named.entry(r).or_insert(x.circle);
+                    }
                     WhoRow::of(self.w.circles[x.circle].id.clone(), x, &self.w.run_keys)
                 })
                 .collect(),
@@ -983,6 +1031,7 @@ pub fn build(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> (Picture
         inp,
         now,
         named: HashSet::new(),
+        runs_named: HashMap::new(),
         paths: HashMap::new(),
         open,
         in_box: HashMap::new(),
@@ -1118,6 +1167,7 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
         }
     }
     let mut out = Vec::new();
+    let mut lists = run_lists(b, w, inp, now, &seen);
     for c in seen {
         let circle = &w.circles[c];
         let shown: Vec<Pidx> = circle.procs.iter().copied().filter(|&p| ps.shown(p, now, KEEP_NS)).collect();
@@ -1204,12 +1254,8 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
             counts,
         };
         let (places, skipped) = src.since(since(w.seq, inp.after));
-        // Its runs (part ENG-2C8): those `count` counts, oldest first, the
-        // newest RUNS of them.
-        let mut ran = shown.clone();
-        ran.sort_by(|&a, &b| (ps.list[a].start, &ps.list[a].key).cmp(&(ps.list[b].start, &ps.list[b].key)));
-        let runs_left = ran.len().saturating_sub(RUNS);
-        let runs: Vec<RunEntry> = ran[runs_left..].iter().map(|&p| run_entry(w, inp, p)).collect();
+        // Its runs (parts ENG-2C8 and ENG-2C9: `run_lists`).
+        let (runs, runs_left) = lists.take(c, w, inp);
         out.push((
             ProcEntry {
                 id: circle.id.clone(),
@@ -1256,6 +1302,176 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
     out.sort_by(|a, b| a.0.started.cmp(&b.0.started).then_with(|| a.0.id.encode_utf16().cmp(b.0.id.encode_utf16())));
     let (procs, srcs) = out.into_iter().unzip();
     (procs, srcs, idle)
+}
+
+/// The runs each circle of a picture lists (parts ENG-2C8 and ENG-2C9):
+/// its shown runs listed (oldest first) and how many it leaves out, and the
+/// runs no circle shows that it lists (oldest first).
+struct RunLists {
+    shown: HashMap<usize, (Vec<Pidx>, usize)>,
+    gone: HashMap<usize, Vec<(i64, GoneRun)>>,
+}
+
+impl RunLists {
+    /// Circle `c`'s runs as sent, and its `runs_left`.
+    fn take(&mut self, c: usize, w: &Watched, inp: &Inputs) -> (Vec<RunItem>, usize) {
+        let (listed, left) = self.shown.remove(&c).unwrap_or_default();
+        let mut runs: Vec<RunItem> = listed.into_iter().map(|p| RunItem::Shown(run_entry(w, inp, p))).collect();
+        runs.extend(self.gone.remove(&c).unwrap_or_default().into_iter().map(|(_, g)| RunItem::Gone(g)));
+        (runs, left)
+    }
+}
+
+/// A run on a picture's walk: its process while kept, else what its space
+/// kept of it (RunKeys).
+#[derive(Clone, Copy)]
+enum RunAt {
+    P(Pidx),
+    R(Run),
+}
+
+/// Run `x`'s key.
+fn run_key<'a>(ps: &'a Procs, keys: &'a RunKeys, x: RunAt) -> Option<&'a str> {
+    match x {
+        RunAt::P(p) => Some(ps.list[p].key.as_str()),
+        RunAt::R(r) => keys.key(r),
+    }
+}
+
+/// Which runs each circle of a picture lists (`seen`, its circles). Shown
+/// ones (`count` counts them): every one a sent row names, then the newest
+/// others up to RUNS in all (REV-ENG-2C's finding 1). Then the runs on the
+/// way up from each run listed, and from each run a sent row names that no
+/// circle shows (its finding 2: a row names its run for as long as it's
+/// kept, up to 35 minutes, and a circle shows a run 5 s past its end): a
+/// shown one is listed in its circle past RUNS; one not shown is listed
+/// marked so (`GoneRun`) in the circle its process is in, or was in last,
+/// else in the circle of the first sent row naming it, or the one above its
+/// child's; with no such circle in the picture (a family's root's own
+/// starter, launchd) it isn't sent, and the walk stops at its child.
+fn run_lists(b: &Build, w: &Watched, inp: &Inputs, now: i64, seen: &HashSet<usize>) -> RunLists {
+    let ps = inp.procs;
+    let keys = &w.run_keys;
+    let mut circles: Vec<usize> = seen.iter().copied().collect();
+    circles.sort_unstable();
+    // Each circle's shown runs, oldest first, and the circle showing each.
+    let mut shows: HashMap<Pidx, usize> = HashMap::new();
+    let mut ran: HashMap<usize, Vec<Pidx>> = HashMap::new();
+    for &c in &circles {
+        let mut r: Vec<Pidx> = w.circles[c].procs.iter().copied().filter(|&p| ps.shown(p, now, KEEP_NS)).collect();
+        r.sort_by(|&a, &b| (ps.list[a].start, &ps.list[a].key).cmp(&(ps.list[b].start, &ps.list[b].key)));
+        shows.extend(r.iter().map(|&p| (p, c)));
+        ran.insert(c, r);
+    }
+    let named = |p: Pidx| keys.find(&ps.list[p].key).is_some_and(|r| b.runs_named.contains_key(&r));
+    let mut listed: HashSet<Pidx> = HashSet::new();
+    for &c in &circles {
+        let r = &ran[&c];
+        let mut room = RUNS.saturating_sub(r.iter().filter(|&&p| named(p)).count());
+        for &p in r.iter().rev() {
+            if named(p) {
+                listed.insert(p);
+            } else if room > 0 {
+                room -= 1;
+                listed.insert(p);
+            }
+        }
+    }
+    let slot_key = |p: usize| ps.list.get(p).filter(|x| !x.free).map(|x| x.key.as_str());
+    let at_of = |r: Run| keys.live(r, slot_key).map_or(RunAt::R(r), RunAt::P);
+    // Where a run not shown is listed: its process's circle, else the one
+    // it was in last, else `or`.
+    let circle_of = |x: RunAt, or: Option<usize>| -> Option<usize> {
+        let live = match x {
+            RunAt::P(p) => w.circle_now(p),
+            RunAt::R(_) => None,
+        };
+        let last = run_key(ps, keys, x).and_then(|k| keys.find(k)).and_then(|r| keys.info(r)).and_then(|i| i.circle);
+        [live, last, or].into_iter().flatten().find(|c| seen.contains(c))
+    };
+    let gone_of = |x: RunAt| -> (i64, GoneRun) {
+        match x {
+            RunAt::P(p) => {
+                let pr = &ps.list[p];
+                let argv = w.kept.get(&p).map_or(pr.argv.as_slice(), |k| k.argv.as_slice());
+                let up = pr.parent.map(|u| ps.list[u].key.clone());
+                (pr.start, GoneRun { key: pr.key.clone(), up, ended: pr.ended.map(ms), argc: argv.len(), argv: run_args(argv), shown: false })
+            }
+            RunAt::R(r) => {
+                let i = keys.info(r).cloned().unwrap_or_default();
+                let up = (i.up != NO_RUN).then(|| keys.key(i.up)).flatten().map(str::to_string);
+                (i.start, GoneRun { key: keys.key(r).unwrap_or_default().to_string(), up, ended: i.ended.map(ms), argc: i.argc, argv: i.argv, shown: false })
+            }
+        }
+    };
+    let mut gone: HashMap<usize, Vec<(i64, GoneRun)>> = HashMap::new();
+    let mut done: HashSet<&str> = HashSet::new();
+    let mut todo: VecDeque<(RunAt, usize)> = VecDeque::new();
+    for &c in &circles {
+        for &p in ran[&c].iter().filter(|p| listed.contains(p)) {
+            done.insert(ps.list[p].key.as_str());
+            todo.push_back((RunAt::P(p), c));
+        }
+    }
+    // The runs sent rows name that no circle shows, oldest first.
+    let mut unshown: Vec<(i64, &str, RunAt, usize)> = Vec::new();
+    for (&r, &row) in &b.runs_named {
+        let x = at_of(r);
+        if matches!(x, RunAt::P(p) if shows.contains_key(&p)) {
+            continue;
+        }
+        let start = match x {
+            RunAt::P(p) => ps.list[p].start,
+            RunAt::R(r) => keys.info(r).map_or(0, |i| i.start),
+        };
+        if let Some(k) = run_key(ps, keys, x) {
+            unshown.push((start, k, x, row));
+        }
+    }
+    unshown.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+    for (_, k, x, row) in unshown {
+        let Some(c) = circle_of(x, Some(row)) else { continue };
+        if done.insert(k) {
+            gone.entry(c).or_default().push(gone_of(x));
+            todo.push_back((x, c));
+        }
+    }
+    // Up from each, the way the mod's walk goes.
+    while let Some((x, below)) = todo.pop_front() {
+        let up = match x {
+            RunAt::P(p) => ps.list[p].parent.map(RunAt::P),
+            RunAt::R(r) => keys.info(r).map(|i| i.up).filter(|&u| u != NO_RUN).map(at_of),
+        };
+        let Some(u) = up else { continue };
+        let Some(k) = run_key(ps, keys, u) else { continue };
+        if done.contains(k) {
+            continue;
+        }
+        match u {
+            RunAt::P(q) if shows.contains_key(&q) => {
+                done.insert(k);
+                listed.insert(q);
+                todo.push_back((u, shows[&q]));
+            }
+            _ => {
+                let Some(c) = circle_of(u, w.circles[below].parent) else { continue };
+                done.insert(k);
+                gone.entry(c).or_default().push(gone_of(u));
+                todo.push_back((u, c));
+            }
+        }
+    }
+    let mut out = RunLists { shown: HashMap::new(), gone };
+    for (c, r) in ran {
+        let n = r.len();
+        let l: Vec<Pidx> = r.into_iter().filter(|p| listed.contains(p)).collect();
+        let left = n - l.len();
+        out.shown.insert(c, (l, left));
+    }
+    for g in out.gone.values_mut() {
+        g.sort_by(|a, b| (a.0, &a.1.key).cmp(&(b.0, &b.1.key)));
+    }
+    out
 }
 
 /// Run `p` of a circle as a picture lists it (part ENG-2C8): its key, the
