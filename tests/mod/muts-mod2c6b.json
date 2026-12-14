@@ -1,0 +1,50 @@
+[
+ [
+  "M2C6B-0 (comment only, must survive) historyStep's words",
+  "look.js",
+  "// ({s}, {secs} or {value} too) as the nearest of HISTORY_STEPS (the longer at a tie), 10 s at least, 30 min at most.)\n",
+  "// ({s}, {secs} or {value} too) as the nearest of HISTORY_STEPS (the longer one at a tie), 10 s at least, 30 min at most.)\n"
+ ],
+ [
+  "M2C6-3a (MOD-2C6 item 3) Settings reads comet.history by its steps alone again (a saved 45 or \"5 min\" off while the monitor keeps it)",
+  "chips.js",
+  "export const historyOf = historyStep;\n",
+  "export const historyOf = v => HISTORY_STEPS.includes(Number(v)) && v !== null && v !== \"\" ? Number(v) : HISTORY;\n"
+ ],
+ [
+  "M2C6-3b (item 3) the monitor reads any seconds again (a saved 45 kept as 45 s while Settings says 1 min)",
+  "history.js",
+  "export const historyOf = historyStep;\n",
+  "export const historyOf = v => secsOf(v && typeof v === \"object\" ? v.s ?? v.secs ?? v.value : v, HISTORY_DEFAULT);\n"
+ ],
+ [
+  "M2C6-3c (item 3) a tie goes to the shorter step",
+  "look.js",
+  "  for (const x of HISTORY_STEPS) if (x > 0 && Math.abs(x - s) <= Math.abs(best - s)) best = x;\n",
+  "  for (const x of HISTORY_STEPS) if (x > 0 && Math.abs(x - s) < Math.abs(best - s)) best = x;\n"
+ ],
+ [
+  "M2C6-3d (item 3) off is a step a saved value can snap to (a saved 3 s reads off)",
+  "look.js",
+  "  for (const x of HISTORY_STEPS) if (x > 0 && Math.abs(x - s) <= Math.abs(best - s)) best = x;\n",
+  "  for (const x of HISTORY_STEPS) if (Math.abs(x - s) <= Math.abs(best - s)) best = x;\n"
+ ],
+ [
+  "M2C6-3e (item 3) minutes not read (\"5 min\" as 5 s)",
+  "look.js",
+  "  return u === \"h\" ? n * 3600 : u === \"min\" || u === \"m\" ? n * 60 : n;\n",
+  "  return u === \"h\" ? n * 3600 : u === \"m\" ? n * 60 : n;\n"
+ ],
+ [
+  "M2C6-3f (item 3) Settings › Map › History takes the saved value as a number, past the parser",
+  "settings.js",
+  "hist = historyOf(shared(HISTORY_KEY))",
+  "hist = Number(shared(HISTORY_KEY)) || 0"
+ ],
+ [
+  "M2C6-3g (item 3) the monitor takes the saved value as a number, past the parser",
+  "main.js",
+  "  histSecs() { return historyOf(shared(HISTORY)); }\n",
+  "  histSecs() { return Number(shared(HISTORY)) || 0; }\n"
+ ]
+]

@@ -249,16 +249,21 @@ export function kindTimesOf(e, out) {
 const SLOT = Object.freeze({ read: 0, write: 1, new: 2, gone: 3 });
 
 /** The processes behind lens entry E's touches (its kept `who` rows' ids; a deletion's: the last toucher of ORIG, the
- * entry E was made from) no older than SINCE (ms), added to OUT: the ids a row of E in the tree now owes to them. */
-export function lensTouchers(e, since, out, orig = e) {
-  for (const w of Array.isArray(e?.who) ? e.who : []) if (Array.isArray(w) && typeof w[0] === "string" && (Number(w[3]) || 0) >= since) out.add(w[0]);
-  if (typeof e?.gone === "number" && e.gone >= since) {
+ * entry E was made from) no older than SINCE (ms), added to OUT: the ids a row of E in the tree now owes to them.
+ * ((MOD-2C6b, REV-MOD-2C6's Medium) LIT given (the tree's light rule, main.js litFn), an older touch too while its light
+ * (LIT(E's path, its time)) is SINCE or later and the touch is past FLOOR (Row life's floor, by the touch): its row lives
+ * its Row life from its light, its toucher bright with it.) */
+export function lensTouchers(e, since, out, orig = e, lit = null, floor = -Infinity) {
+  for (const w of Array.isArray(e?.who) ? e.who : []) if (Array.isArray(w) && typeof w[0] === "string" && inLife(Number(w[3]) || 0, since, e.path, lit, floor)) out.add(w[0]);
+  if (typeof e?.gone === "number" && inLife(e.gone, since, e.path, lit, floor)) {
     let last = null;
     for (const w of Array.isArray(orig?.who) ? orig.who : []) if (Array.isArray(w) && typeof w[0] === "string" && (!last || (Number(w[3]) || 0) >= (Number(last[3]) || 0))) last = w;
     if (last) out.add(last[0]);
   }
   return out;
 }
+// ((MOD-2C6b) A touch at T within Row life by lensTouchers' rule: SINCE or later, or (LIT given) past FLOOR with its light then.)
+const inLife = (t, since, p, lit, floor) => t >= since || (lit !== null && t > floor && lit(p, t) >= since);
 
 // ((SHOW-M5) How a part the chips leave out dims, as the video's (r3v4_view.py DIM_TO, OUT_T, IN_T): a program with no row of
 // a kind on in the tree now to 0.28 in the process Inspector (its live row and its history row), linear, 0.25 s out and

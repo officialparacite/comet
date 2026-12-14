@@ -148,7 +148,10 @@ if (on(2)) {
   await chip("write");
   assert.deepEqual(livePaths(m, ALL), ["src/a.rs", "src/b.rs", "src/m.rs", "src/c.rs", "target/y", "deps/z.rs", "target/old.o", SECRET], "read and written (target/old.o was written 2 s ago: a write row, its deletion out)");
   assert(!live(m, "target/old.o").gone, "target/old.o's row isn't a deleted one while deleted is off");
-  assert.equal(live(m, "src/m.rs").ends, T - 1000 + 10_000, "src/m.rs's life from its newest touch of the two");
+  // ((MOD-2C6b) Its newest touch's Row life from that touch's light (flow.js lit: its ripple's arrival), as every row's now,
+  // a lens's too; a light still to come counts from the layout's own time, as tree.js has it.)
+  const lw = m.flow.lit?.get("src/m.rs"), from = lw && T - 1000 >= lw.t && lw.at > T - 1000 ? lw.at : T - 1000;
+  assert.equal(live(m, "src/m.rs").ends, Math.min(m.L.now, from) + 10_000, "src/m.rs's life from its newest touch of the two");
   assert.deepEqual(m.list.kindsOf(live(m, "src/m.rs")).map(x => x.k), ["write", "read"], "its row's two kinds");
   await chip("read");
   assert.deepEqual(livePaths(m, ALL), ["src/b.rs", "src/m.rs", "src/c.rs", "target/y", "target/old.o"], `only written: the alert's file (read) is out too (${livePaths(m, ALL)})`);

@@ -8,7 +8,7 @@
 // and the tree's lights read them); a history file keeps who touched it (hover lights and words). Pure: no Herdr calls.
 import { timesOf, foldedTimes, kindsDone, ownCount, alarmOf, movedAway, markRow, unlistedOf } from "./lens.js";
 import { movedTimes } from "./changes.js";
-import { ago, num, ROWLIFE_MOST } from "./look.js";
+import { ago, num, ROWLIFE_MOST, secsOf, historyStep, HISTORY_STEPS as STEPS } from "./look.js";
 // ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back, nor takes a let-go row back (rowlife.js).)
 import { endOf, floorOf, ruleAt } from "./rowlife.js";
 
@@ -16,7 +16,8 @@ export const HISTORY = "comet.history", ROW_LIFE = "comet.rowlife";
 // The History setting's steps (seconds; 0 is off) and its default; Row life's default (T2's setting, seconds).
 // ((MERGE-2M2c1, DESIGN-2C's C1) History is off by default (was 5 min) until comet-core keeps it: a settings file with no
 // comet.history reads off here, in Settings (chips.js HISTORY) and in History.take's keep; a saved value still wins.)
-export const HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY_DEFAULT = 0, ROW_LIFE_DEFAULT = 10;
+// ((MOD-2C6) Its steps and its parser look.js's, shared with Settings (chips.js).)
+export const HISTORY_STEPS = STEPS, HISTORY_DEFAULT = 0, ROW_LIFE_DEFAULT = 10;
 // Caps: a history process's files kept (the rest counted), a space's history processes and files, the view's paths in
 // all (each process's files and every file; past it the oldest go first). ((CRASH, Dec 12 2026) The view's paths in all
 // 6,000 (was 20,000) and a process's 600 (was 2,000): History is a view's biggest keep in the VM every mod of Herdr's
@@ -28,17 +29,8 @@ export const HIST_PATHS = 600, HIST_PROCS = 1000, HIST_FILES = 2000, HIST_TOTAL 
 // The kinds a row shows, left to right (files.js FILES_KINDS).
 export const HIST_KINDS = ["read", "write", "new", "gone"];
 
-// Seconds from a value as the settings window may write it: off/false/0, a number of seconds, "30 s", "5 min".
-function secsOf(v, fallback) {
-  if (v === false || v === "off" || v === 0) return 0;
-  if (typeof v === "number") return Number.isFinite(v) && v >= 0 ? v : fallback;
-  const m = typeof v === "string" ? /^\s*(\d+(?:\.\d+)?)\s*(s|sec|min|m|h)?\s*$/.exec(v) : null;
-  if (!m) return fallback;
-  const n = Number(m[1]), u = m[2] ?? "s";
-  return u === "h" ? n * 3600 : u === "min" || u === "m" ? n * 60 : n;
-}
-/** The History setting in seconds (0: off). */
-export const historyOf = v => secsOf(v && typeof v === "object" ? v.s ?? v.secs ?? v.value : v, HISTORY_DEFAULT);
+/** The History setting in seconds (0: off): look.js historyStep, the one parser (a step, its nearest for any other value). */
+export const historyOf = historyStep;
 /** Row life in seconds (at least 1). */
 // ((SHOW-M2) Halves too: Row life's steps are 0.5 s to 10 s.)
 export const rowLifeOf = v => Math.max(0.5, secsOf(v && typeof v === "object" ? v.s ?? v.value : v, ROW_LIFE_DEFAULT) || ROW_LIFE_DEFAULT);

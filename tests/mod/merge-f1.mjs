@@ -189,11 +189,14 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   // (One world at a time: the stub's host is the newest world's.)
   const tw = await treeWorld();
   await tw.frame(700);
-  const inTree = springsIn(tw), m = tw.monitor();
+  const m = tw.monitor();
   // (Phase 2 fades rows by their divs' opacity: each row keeps its id across renders, and so do the layers around it.)
   const ids = w => w.ids(x => x.startsWith("row:") || x === "tree-rows" || x === "tree-meters").sort().join("|");
   // ((M5) F2's ripples run out first: the rows they keep back (list.js hidden) are placed as they pass.)
   for (let k = 0; k < 400 && m.flow?.moving?.(m.flow.now); k++) await tw.frame(16);
+  // ((MOD-2C6b) The springs once the ripples have run out: a folder's meter (the project row's, a still one) waits for the
+  // first row under it that lights, which the first picture's replay brings up to 1.4 s in.)
+  const inTree = springsIn(tw);
   const before = ids(tw);
   S.call(tw.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true }, cx); });
   await tw.frame();

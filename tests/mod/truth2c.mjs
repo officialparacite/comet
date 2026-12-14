@@ -54,8 +54,24 @@
 //      layout never keeps that row as it was (its own light's end kept, the life timer's next layout the same).
 //  22. (part MOD-2C5: MERGE-2M2d1's found case) the death that takes the index's last live place (`/` off with it) is laid
 //      out whole: no row of what died left drawn live (every field the same with the shortcuts off and on).
+//  23. (part MOD-2C6: the lead's call, Dec 14 18:55) Row life counts from the light: at 0.5, 1 and 10 s a new program's rows
+//      are drawn lit for their whole Row life from their light, 👁, ⚠ and the files Inspector with them.
+//   (Part MOD-2C6b, REV-MOD-2C6's Medium: 23 on the tree's whole path too, under 👁 alone, Dead boxes "gray" and 👁's click;
+//   its Low 1: each lit row's ticks from its light, pictures coming after the light, 👁 on and off within a picture.)
+//  24. (part MOD-2C6b: REV-MOD-2C6's Low 3, the lead's call of Dec 14 20:28) a folder's hue and meter change with the first
+//      row under it that lights, never before its program's cable lands.
+//   (Part MOD-2C6c, REV-MOD-2C6b's issue 1: 24 under a live alert, red folders' meters waiting too; its issue 2: each folder
+//   meter judged by its width as drawn; its issue 3: 23 under 👁 with pictures coming, the kept index's lit paths dropped two
+//   pictures on; its nit: lookWaits' early stop against the whole walk.)
+//   (Part MOD-2C6d: 24's rule for every folder meter, never moving for a touch before that touch's row lights: the same
+//   program again (its row lit, its cable landed or after its rest), a second alert under a red folder, a red folder held
+//   whole while its alert lights again; each running folder meter rises with the first row under it that lights; a meter
+//   drawn first after its row's light runs down from then, with an alert or a plain row alone.)
+//   (Part MOD-2C6e, REV-MOD-2C6d's Lows and nit: 24's meters judged frame by frame, either way, before their row lights;
+//   the meters drawn no more than their layouts and new meters ask; a meter held before its run-down render, in a stream
+//   of pictures and with a take right after a light; the project row lit by its own touch well before its file.)
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy;
-//   T2C_PART: one part of 17; T2C_WAITING: 12's waiting cases)
+//   T2C_PART: one part of 17, 19 or 24; T2C_WAITING: 12's waiting cases)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, opv, text, loadMod, modFile } from "./harness.mjs";
@@ -1942,49 +1958,68 @@ if (on(19)) {
   // cat reads .env (sensitive, an unseen alert) and eza three files, both new cables, after a quiet picture; frame by frame
   // (16 ms), from the take on, the .env row is drawn red exactly when ⚠ counts it and the files Inspector lists it, and
   // red from the frame its light comes (never later): c83c6466 drew it red at the take, ⚠ and the Inspector a second on.
-  // Touched again by a new program, it stays red while its new light waits.
+  // Touched again by a new program, it stays red while its new light waits. ((MOD-2C6, REV-MERGE-2C-B's Medium) Every row
+  // drawn red is held to ⚠, frame by frame: the folders above the file too (tree.js sensIn: the project row; cfg/ when it's
+  // cfg/.env, cfg/ drawn already), which 97ff15e3 drew red at the take, ⚠ 0 for 62 frames.) ((MOD-2C6b, REV-MOD-2C6's Low 2)
+  // Their meters too, each its own element in the meters' layer: 97ff15e3 drew 62 frames of red meters before ⚠.)
   if (part("b")) {
     // (Drawn as a sensitive row: the red card's own fill, treedraw.js listColors' SENS_BG; a lit row in red's hue isn't one.)
     const bad = [], SBG = "#1a0e0e", CT = `${B}/cat`;
     const reddish = el => walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && v.toLowerCase() === SBG)));
+    // ((MOD-2C6) Any red: RED's frame, icon or meter (with its alpha), or the sensitive card's fill.)
+    const anyRed = el => walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && (v.toLowerCase().startsWith("#ff6b6b") || v.toLowerCase() === SBG))));
     const ahead = (m, DT) => { if (!DT) return; const F = m.flow, st = F.step.bind(F); F.step = now => { st(now); m.got -= DT; }; };
-    const look = (w, m, seq) => {
-      const el = w.byId("row:.env");
-      const sw = m.flow?.waiting?.get?.(".env");
-      return { seq: m.pic?.seq, drawn: Boolean(el), unshown: sw > m.flow.now, red: Boolean(el) && reddish(el), alert: Number(chip(w, "alert") || 0), listed: (m.F?.rows ?? []).some(r => r.path === ".env"), waits: m.pic?.seq === seq && Boolean(m.flow?.lightWaits(m.flow.now).has(".env")) };
+    const look = (w, m, seq, EK) => {
+      const el = w.byId(`row:${EK}`);
+      const sw = m.flow?.waiting?.get?.(EK);
+      const reds = (m.L?.rows ?? []).filter(r => { const x = w.byId(`row:${r.key}`); return Boolean(x) && anyRed(x); }).map(r => r.key);
+      // ((MOD-2C6b, REV-MOD-2C6's Low 2) And every meter drawn red: the meters' layer, a row's meter its own element there.)
+      const meters = w.tree().all.filter(n => String(S.idOf(n) ?? "").startsWith("meter:") && anyRed(n)).map(n => S.idOf(n));
+      return { seq: m.pic?.seq, meters, drawn: Boolean(el), unshown: sw > m.flow.now, red: Boolean(el) && reddish(el), alert: Number(chip(w, "alert") || 0), listed: (m.F?.rows ?? []).some(r => r.path === EK), waits: m.pic?.seq === seq && Boolean(m.flow?.lightWaits(m.flow.now).has(EK)), reds };
     };
-    for (const DT of [0, 12]) {
+    for (const [DT, EK] of [[0, ".env"], [12, ".env"], [0, "cfg/.env"]]) {
       const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, keys = ["b1.txt", "b2.txt", "b3.txt"], bash = proc(B, "bash", [], { started: T1 - 60_000 });
-      await show(w, picture(1, T1, [bash], []));
+      // ((MOD-2C6) For cfg/.env, less reads cfg/a.txt first, so cfg/ is drawn (lit, not red) before the alert.)
+      const LS = `${B}/less`, sub = EK !== ".env", first = sub ? [entry("cfg/a.txt", [[LS, "read", 1, T1 - 30]])] : [];
+      await show(w, picture(1, T1, sub ? [bash, proc(LS, "less", [["cfg/a.txt", "read", T1 - 30]], { parent: B, started: T1 - 40 })] : [bash], first));
       for (let i = 0; i < 20; i++) await w.frame(16);
       ahead(m, DT);
+      // ((MOD-2C6) The rows drawn again as lights come, not every frame while the red parents wait (flowRowsShow: 4 times
+      // before ⚠ here; 62, every frame, with the parents in rowsWait, the review's prototype).)
+      let shows = 0, showsBefore = null;
+      const rs = m.flowRowsShow.bind(m);
+      m.flowRowsShow = cx => { shows++; return rs(cx); };
       const T = H().clock + 50;
-      w.core.push(picture(2, T, [bash, proc(E, "eza", keys.map((p, i) => [p, "read", T - 200 + 40 * i]), { parent: B, started: T - 220 }), proc(CT, "cat", [[".env", "read", T - 30]], { parent: B, started: T - 40 })],
-        [...keys.map((p, i) => entry(p, [[E, "read", 1, T - 200 + 40 * i]])), entry(".env", [[CT, "read", 1, T - 30]], { sensitive: true })], { alerts: [{ path: ".env", proc: CT, at: T - 30 }], unseen: 1 }));
+      w.core.push(picture(2, T, [bash, proc(E, "eza", keys.map((p, i) => [p, "read", T - 200 + 40 * i]), { parent: B, started: T - 220 }), proc(CT, "cat", [[EK, "read", T - 30]], { parent: B, started: T - 40 })],
+        [...first, ...keys.map((p, i) => entry(p, [[E, "read", 1, T - 200 + 40 * i]])), entry(EK, [[CT, "read", 1, T - 30]], { sensitive: true })], { alerts: [{ path: EK, proc: CT, at: T - 30 }], unseen: 1 }));
       const fr = [];
       for (let i = 0; i < 260; i++) {
         await w.frame(16);
-        fr.push({ i, ...look(w, m, 2) });
+        fr.push({ i, ...look(w, m, 2, EK) });
+        if (showsBefore === null && fr.at(-1).alert >= 1) showsBefore = shows;
         if (m.pic?.seq === 2 && i > 12 && !m.flow.moving(m.flow.now) && !m.flow.lightWaits(m.flow.now).size) break;
       }
       // (Drawn before its light as any new row is, plain: placed once its ripple's front reaches it (the flow's waiting; list.js
       // hidden), never before.)
-      const off = fr.filter(f => f.red !== (f.alert >= 1) || f.red !== f.listed || (f.drawn && f.unshown)), late = fr.filter(f => f.seq === 2 && !f.waits && !f.red), end = fr.at(-1);
+      const off = fr.filter(f => f.red !== (f.alert >= 1) || f.red !== f.listed || (f.drawn && f.unshown) || ((f.reds.length || f.meters.length) && f.alert < 1)), late = fr.filter(f => f.seq === 2 && !f.waits && !f.red), end = fr.at(-1);
       const took = fr.findIndex(f => f.seq === 2), lit = fr.findIndex(f => f.red);
-      if (off.length || late.length || !(end.red && end.alert === 1 && end.listed) || !(lit > took)) bad.push(`DT ${DT}: ${JSON.stringify({ off: off[0] ?? null, late: late[0] ?? null, end, took, lit })}`);
+      // ((MOD-2C6) At rest, the folders above the file red with it: the project row, and cfg/ for cfg/.env.)
+      const parents = sub ? ["", "cfg"] : [""], led = parents.every(k => end.reds.includes(k));
+      if (off.length || late.length || !(end.red && end.alert === 1 && end.listed) || !(lit > took) || !led || !(showsBefore <= 10)) bad.push(`DT ${DT} ${EK}: ${JSON.stringify({ off: off[0] ?? null, early: off.filter(f => f.reds.length && f.alert < 1).length, meters: off.filter(f => f.meters.length && f.alert < 1).length, late: late[0] ?? null, end, took, lit, showsBefore })}`);
       // (Then head, a new program, reads .env again (a new cable): the row red before stays red at every frame while its new
       // light waits, ⚠ and the files Inspector with it (treedraw.js asBefore: its red as last drawn).)
       const HD = `${B}/head`, T3 = H().clock + 50;
-      w.core.push(picture(3, T3, [bash, proc(HD, "head", [[".env", "read", T3 - 30]], { parent: B, started: T3 - 40 })],
-        [...keys.map((p, i) => entry(p, [[E, "read", 1, T - 200 + 40 * i]])), entry(".env", [[CT, "read", 1, T - 30], [HD, "read", 1, T3 - 30]], { sensitive: true })],
-        { alerts: [{ path: ".env", proc: CT, at: T - 30 }, { path: ".env", proc: HD, at: T3 - 30 }], unseen: 2 }));
+      w.core.push(picture(3, T3, [bash, proc(HD, "head", [[EK, "read", T3 - 30]], { parent: B, started: T3 - 40 })],
+        [...first, ...keys.map((p, i) => entry(p, [[E, "read", 1, T - 200 + 40 * i]])), entry(EK, [[CT, "read", 1, T - 30], [HD, "read", 1, T3 - 30]], { sensitive: true })],
+        { alerts: [{ path: EK, proc: CT, at: T - 30 }, { path: EK, proc: HD, at: T3 - 30 }], unseen: 2 }));
       const f3 = [];
-      for (let i = 0; i < 200; i++) { await w.frame(16); f3.push({ i, ...look(w, m, 3) }); if (m.pic?.seq === 3 && i > 12 && !m.flow.moving(m.flow.now) && !m.flow.lightWaits(m.flow.now).size) break; }
-      const waited = f3.filter(f => f.seq === 3 && f.waits).length, gap = f3.filter(f => !(f.red && f.alert >= 1 && f.listed));
-      if (!waited || gap.length) bad.push(`DT ${DT}, touched again: ${JSON.stringify({ waited, gap: gap[0] ?? null })}`);
+      for (let i = 0; i < 200; i++) { await w.frame(16); f3.push({ i, ...look(w, m, 3, EK) }); if (m.pic?.seq === 3 && i > 12 && !m.flow.moving(m.flow.now) && !m.flow.lightWaits(m.flow.now).size) break; }
+      // ((MOD-2C6) The folders above it stay red too while its new light waits.)
+      const waited = f3.filter(f => f.seq === 3 && f.waits).length, gap = f3.filter(f => !(f.red && f.alert >= 1 && f.listed) || !parents.every(k => f.reds.includes(k)));
+      if (!waited || gap.length) bad.push(`DT ${DT} ${EK}, touched again: ${JSON.stringify({ waited, gap: gap[0] ?? null })}`);
       noErrors(w);
     }
-    assert(!bad.length, `an alert's row waits for its light: drawn red with ⚠ and the files Inspector in the same frame, at its light (c83c6466: red at the take, ⚠ and the Inspector a second later) (${bad.join(" | ")})`);
+    assert(!bad.length, `an alert's row waits for its light: drawn red with ⚠ and the files Inspector in the same frame, at its light, and no row or meter drawn red before ⚠ (c83c6466: red at the take, ⚠ and the Inspector a second later; 97ff15e3: its red parents and their meters at the take) (${bad.join(" | ")})`);
   }
   pass("19 (MERGE-2M2c2): the pointer's rest and leave run a frame's follow-up after their flow step (👁 and the files Inspector take a row in at the draw it's drawn lit); an alert's row waits for its light (red with ⚠ and the files Inspector in one frame)");
 }
@@ -2044,7 +2079,38 @@ if (on(20)) {
   const okQ = !seen.quiet.hid && !seen.quiet.frameless && !seen.one.hid && !seen.one.frameless && seen.one.seq === seen.one.newest, okD = !seen.drawn.hid && seen.drawn.asks >= 12 && seen.drawn.seq === seen.drawn.newest;
   const okS = !seen.at25.hid && seen.at35.hid && seen.spell.hid && seen.spell.asks <= 4 && seen.spell.taken, okB = !seen.back.hid && !seen.back.frameless && seen.after.seq === seen.after.newest;
   assert(okQ && okD && okS && okB, `a draw asked for and not done within 3 s counts as hidden: no spell while nothing new or while drawn, the hidden path by 3.5 s of no frames (an ask every 2 s, pictures still taken), the first frame back ends it and draws the newest picture (c83c6466: asked on at its pace for a window that drew nothing) (${JSON.stringify(seen)})`);
-  pass(`20 (MERGE-2M2c2): a draw asked for and not done within 3 s counts as hidden (${seen.drawn.asks} asks in 5 s drawn, ${seen.spell.asks} in 6 s with no frames), the first frame back ends it`);
+  // ((MOD-2C6, REV-MERGE-2C-B's Nit) The draw asked for is marked where it's asked, at the picture's commit: a staging chain
+  // that runs on past its commit (here a relayout wanted then that draws nothing new, its stages held while a gesture
+  // settles) with the commit's render drawn meanwhile leaves no mark when it ends, so the next picture, 3.5 s later with
+  // nothing drawn in between, isn't frameless (97ff15e3 marked it once the chain returned, after that render: the next
+  // picture took the hidden path).)
+  {
+    const w2 = await treeWorld(), m2 = w2.monitor(), T0 = H().clock + 50;
+    await show(w2, picture(1, T0, [bash], []));
+    for (let i = 0; i < 20; i++) await w2.frame(16);
+    let hold = false, once = true;
+    const sc = m2.stageCommit.bind(m2), gl = m2.gestureLeft.bind(m2);
+    m2.stageCommit = (St, cx) => { sc(St, cx); if (once) { once = false; hold = true; m2.relayWant = { what: {}, by: null, vis: undefined }; } };
+    m2.gestureLeft = () => hold ? 50 : gl();
+    // (Staged: the picture before took long.)
+    m2.workWas = 1e6;
+    const Ta = H().clock;
+    w2.core.push(picture(2, Ta, [bash, proc(CT, "cat", [["a.txt", "read", Ta - 5]], { parent: B, started: Ta - 10 })], [entry("a.txt", [[CT, "read", 1, Ta - 5]])]));
+    let held = 0;
+    for (let i = 0; i < 400 && held < 10; i++) { await S.advance(16); await S.settle(); w2.draw(); if (hold) held++; }
+    const mid = { seq: m2.pic?.seq, staging: m2.staging === true, asked: m2.drawAsked != null };
+    hold = false;
+    for (let t = 0; t < 3500; t += 50) { await S.advance(50); await S.settle(); }
+    const end = { staging: m2.staging === true, asked: m2.drawAsked != null }, Tb = H().clock;
+    w2.core.push(picture(3, Tb, [bash, proc(CT, "cat", [["a.txt", "read", Ta - 5], ["b.txt", "read", Tb - 5]], { parent: B, started: Ta - 10 })], [entry("a.txt", [[CT, "read", 1, Ta - 5]]), entry("b.txt", [[CT, "read", 1, Tb - 5]])]));
+    for (let t = 0; t < 3000 && m2.pic?.seq !== 3; t += 50) { await S.advance(50); await S.settle(); }
+    let hid = false;
+    for (let t = 0; t < 200; t += 50) { await S.advance(50); await S.settle(); if (m2.hidSpell) hid = true; }
+    const got = { mid, end, seq: m2.pic?.seq, hid, frameless: m2.frameless() };
+    assert(mid.seq === 2 && mid.staging && !mid.asked && !end.staging && !end.asked && got.seq === 3 && !hid && !got.frameless, `a draw asked for is marked at the picture's commit: a chain running on past its commit, its render drawn meanwhile, leaves no mark, and the next picture 3.5 s later with nothing drawn between isn't frameless (97ff15e3: marked after the chain, the hidden path) (${JSON.stringify(got)})`);
+    noErrors(w2);
+  }
+  pass(`20 (MERGE-2M2c2): a draw asked for and not done within 3 s counts as hidden (${seen.drawn.asks} asks in 5 s drawn, ${seen.spell.asks} in 6 s with no frames), the first frame back ends it; (MOD-2C6) marked at the picture's commit, not after its chain`);
 }
 
 // ---- 21. (part MERGE-2M2d1) deaths in `/`'s tree while the space's row is lit by its own touch -------------------------
@@ -2164,6 +2230,421 @@ if (on(22)) {
   assert.deepEqual(lit.slice(3), [`${LAST}: 0/0 live of 4`, "later: 0/0 live of 4"], `22: from the last live places' death on no row live, the whole layout's 4 rows in both worlds (${lit.join("; ")})`);
   assert.deepEqual(timer.slice(3), [`${LAST}: none`, "later: none"], `22: from the last live places' death on nothing left for the life timer (${timer.join("; ")})`);
   pass("22 (MOD-2C5, MERGE-2M2d1's found case): the death that takes the index's last live place (`/` off with it) is laid out whole, no row of what died left drawn live: every layout the same with the shortcuts off and on, every field, the life timer's next layout too; y.txt's death before it (/vol/sub with it, /vol live) still the death's layout's");
+}
+
+// ---- 23. (part MOD-2C6, the lead's call, Dec 14 18:55) Row life counts from the light ---------------------------------
+// With the cable first, a new program's rows wait up to about a second for their cable; at Row life 0.5 or 1 s they died
+// before they lit (97ff15e3: b.txt never drawn lit nor counted by 👁; at 0.5 s .env never red while ⚠ counted it). A row now
+// lives its Row life from the moment it's drawn lit (flow.js lit, tree.js LIT, tabs.js kindEnds, main.js litEnds). On a
+// quiet map eza reads b.txt (a plain read) and cat reads .env (an alert), both new cables, at Row life 0.5, 1 and 10 s; .env
+// alone at 0.5 s (no other row's death lays the map out); and eza alone reading 7 files at 0.5 s (the 6th and 7th past the
+// ripple cap light with the 5th, no ripple of their own). Frame by frame: each row is drawn lit (or red) from its light for
+// its whole Row life (two frames either way), never before its own cable has landed (the order: the cable, `/`, the ripple,
+// the rows), 👁 counts the rows drawn lit, the files Inspector lists them, ⚠ counts .env while it's red, no death's layout
+// comes before the rows' end (the death timer knows the lights), and all go at their light plus Row life (no ⚠ hold here).
+// ((MOD-2C6b, REV-MOD-2C6's Medium) The same on the tree's whole path (a search, a chip's lens, tracking, held rows, Dead
+// boxes "gray"), which f85e894c counted from the touch while 👁 and the death timer counted from the light: under 👁 alone
+// (the read chip clicked first) at 0.5 and 10 s, eza bright in the process Inspector at every frame b.txt is drawn lit (the
+// lens's bright set by the light too); with Dead boxes "gray" at 0.5 and 10 s (b.txt alone: there .env stays red past its
+// life); and at 10 s 👁 clicked on between the touch's end and the light's (the click's own frame: LiveCounts.brightUnder).)
+// ((MOD-2C6b, REV-MOD-2C6's Low 1) Each lit row's ticks at every frame are its layout's count from its light. At 10 s, the
+// stream: vim writes notes.txt every 500 ms, so pictures keep coming after b.txt's light (the layouts' second look at the
+// lights, tree.js relit, and the take's prune, flow.js LIT_KEEP_MS, both run); and 👁 clicked on and off within the
+// picture, right after its take (f85e894c: the lens's layout took the lit paths, so b.txt's ticks counted from its touch).)
+if (on(23)) {
+  const B = "1@1", E = "1@1/eza", CT = `${B}/cat`, SBG = "#1a0e0e", bad = [], TV = await import(modFile("treevis"));
+  const card = el => walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && v.toLowerCase() === SBG)));
+  for (const [life, how, view = null] of [[0.5, "both"], [1, "both"], [10, "both"], [0.5, "env"], [0.5, "cap"], [0.5, "both", "eye"], [10, "both", "eye"], [0.5, "b", "gray"], [10, "b", "gray"], [10, "b", "click"], [10, "b", "stream"], [10, "b", "toggle"], [10, "b", "eye stream"]]) {
+    const w = await treeWorld({ shared: { "comet.rowlife": life, ...(view === "gray" ? { "comet.dead": "gray" } : {}) } }), m = w.monitor(), T1 = H().clock + 50, bash = proc(B, "bash", [], { started: T1 - 60_000 });
+    // ((MOD-2C6b) The stream's vim, writing notes.txt every 500 ms from the first picture on.)
+    const VM = `${B}/vim`, stream = view === "stream" || view === "eye stream", vimAt = t => proc(VM, "vim", [["notes.txt", "write", t]], { parent: B, started: T1 - 5000 }), notesAt = t => entry("notes.txt", [[VM, "write", 1, t]]);
+    await show(w, picture(1, T1, stream ? [bash, vimAt(T1 - 30)] : [bash], stream ? [notesAt(T1 - 30)] : []));
+    for (let i = 0; i < 20; i++) await w.frame(16);
+    if (view === "eye" || view === "eye stream") { await w.click("top-kind:read"); await w.frame(); await settle(w); }
+    const T = H().clock + 50, keys = how === "cap" ? Array.from({ length: 7 }, (_, i) => `b${i + 1}.txt`) : how === "both" || how === "b" ? ["b.txt"] : [], env = how === "both" || how === "env";
+    const eza = keys.length ? proc(E, "eza", keys.map((p, i) => [p, "read", T - 300 + 40 * i]), { parent: B, started: T - 320 }) : null;
+    const procs = [bash, ...(eza ? [eza] : []), ...(env ? [proc(CT, "cat", [[".env", "read", T - 30]], { parent: B, started: T - 40 })] : []), ...(stream ? [vimAt(T - 20)] : [])];
+    const files = [...keys.map((p, i) => entry(p, [[E, "read", 1, T - 300 + 40 * i]])), ...(env ? [entry(".env", [[CT, "read", 1, T - 30]], { sensitive: true })] : []), ...(stream ? [notesAt(T - 20)] : [])];
+    w.core.push(picture(2, T, procs, files, env ? { alerts: [{ path: ".env", proc: CT, at: T - 30 }], unseen: 1 } : {}));
+    for (let i = 0; i < 300 && m.pic?.seq !== 2; i++) await w.frame(16);
+    assert.equal(m.pic?.seq, 2, `(23: Row life ${life} s, ${how}: the picture taken)`);
+    const fr = [], landed = id => Boolean(m.flow.byId.get(id)?.grown), d0 = m.deathAt;
+    let click = null, seq = 2, next = H().clock + 500;
+    const ats = new Map();
+    for (let i = 0; i < Math.ceil((life * 1000 + 2500) / 16); i++) {
+      // ((MOD-2C6b) The stream's next picture: vim's write again, eza's read of b.txt as it was (no touch of its own since).)
+      if (view === "toggle" && (i === 2 || i === 6)) S.call(w.root, "event", cx => m.act.chip("read", cx));
+      if (stream && H().clock >= next) { const t = H().clock + 50; w.core.push(picture(++seq, t, [bash, { ...eza, places: [] }, vimAt(t - 20)], [...files.filter(e => e.path !== "notes.txt"), notesAt(t - 20)])); next += 500; }
+      // ((MOD-2C6b) 👁 clicked on (read alone) past the touch's Row life, inside the light's: the click's own turn's bright set.)
+      if (view === "click" && click === null && m.now() >= T + life * 1000 + 300) { S.call(w.root, "event", cx => m.act.chip("read", cx)); const N = m.lensNow; click = { t: Math.round(m.now() - T), turn: Boolean(N), bright: Boolean(N?.bright?.has(E)) }; }
+      await w.frame(16);
+      const W = m.rowsWait, el = w.byId("row:.env"), F = new Set((m.F?.rows ?? []).map(r => r.path)), D = m.lensDim?.() ?? null;
+      const lit = keys.filter(k => { const r = m.L?.row?.get(k); return Boolean(w.byId(`row:${k}`)) && !W?.has(k) && Boolean(r?.live && !r.gray && r.color); });
+      const er = Boolean(el) && card(el) && !W?.has(".env");
+      // ((MOD-2C6b) Each lit row's ticks as its layout counts them from its light (flow.js lit, kept as first seen).)
+      for (const k of keys) { const at = m.flow.lit?.get(k)?.at; if (Number.isFinite(at) && !ats.has(k)) ats.set(k, at); }
+      const tk = lit.filter(k => { const r = m.L.row.get(k), at = ats.get(k); return !(at > 0) || r.ticks !== Math.ceil(Math.min(life * 1000, at + life * 1000 - m.L.now) / 1000); }).map(k => [k, m.L.row.get(k).ticks, Math.round(m.L.now - T)]);
+      // ((MOD-2C6c, REV-MOD-2C6b's issue 3) The quick index a lens's layout keeps (L.ix0): how many pictures the log has moved
+      // on from that index's own (null: another index's log), and how many lit paths it keeps for the layout that resumes it.)
+      const K = m.L?.ix0?.ix ?? null, lg = K && m.L.seq === m.pic?.seq ? TV.logOf(m.pic) : null, kept = lg ? { on: lg.ix === K.lid ? lg.n - K.ln : null, relit: K.relit?.size ?? 0 } : null;
+      fr.push({ tk, t: m.now(), lit, er, eye: Number(chip(w, "read") || 0), alert: Number(chip(w, "alert") || 0), listed: keys.filter(k => F.has(k)), le: F.has(".env"), eza: landed(E), cat: landed(CT), death: m.deathAt !== d0 ? m.deathAt : null, dim: D ? D(E) : 1, kept });
+    }
+    const span = has => { const a = fr.filter(has); return a.length ? { life: Math.round(a.at(-1).t - a[0].t), frames: a.length, gaps: fr.indexOf(a.at(-1)) - fr.indexOf(a[0]) + 1 - a.length, from: a[0].t } : null; };
+    const whole = s => Boolean(s) && !s.gaps && Math.abs(s.life - life * 1000) <= 40;
+    const spans = keys.map(k => span(f => f.lit.includes(k))), se = env ? span(f => f.er) : null;
+    const eyeOff = fr.filter(f => f.eye !== f.lit.length + (f.er ? 1 : 0)), listOff = fr.filter(f => f.listed.length !== f.lit.length || f.listed.some(k => !f.lit.includes(k)) || f.le !== f.er);
+    // (Its cable landed by the frame each row first lights (it rests and goes later, while the row lives on).)
+    const fb = fr.find(f => f.lit.length), fe = fr.find(f => f.er), early = (fb && !fb.eza ? 1 : 0) + (fe && !fe.cat ? 1 : 0), unseen = fr.filter(f => f.er && f.alert < 1).length, end = fr.at(-1);
+    // (No death's layout before the first row's light plus Row life: the death timer counts from the lights too.)
+    const first = Math.min(...[...spans, se].filter(Boolean).map(s => s.from)), soon = fr.filter(f => f.death !== null && f.t < first + life * 1000 - 40).length;
+    // ((MOD-2C6b) Under a lens, eza bright (undimmed) at every frame its row is drawn lit; the click's own turn found it bright.)
+    const dimOff = fr.filter(f => f.lit.length && f.dim !== 1).length, clickOff = view === "click" && !(click?.turn && click.bright);
+    // ((MOD-2C6b) Every lit row's ticks at every frame are its layout's count from its light: ceil((light + Row life - its now) / 1 s).)
+    const tickOff = fr.filter(f => f.tk.length);
+    // ((MOD-2C6c) Under 👁 with pictures coming, the kept index holds no lit path once the log is two pictures on (tree.js
+    // keep0: the lights of two pictures' takes at most, however long the lens stays on), and the scene gets that far.)
+    const kf = fr.filter(f => f.kept), keptOff = view === "eye stream" ? kf.filter(f => (f.kept.on === null || f.kept.on >= 2) && f.kept.relit > 0) : [];
+    const keptShort = view === "eye stream" && !kf.some(f => f.kept.on >= 2);
+    if (!spans.every(whole) || (env && !whole(se)) || eyeOff.length || listOff.length || early || unseen || soon || end.lit.length || end.er || dimOff || clickOff || tickOff.length || keptOff.length || keptShort) bad.push(`Row life ${life} s, ${how}${view ? `, ${view}` : ""}: ${JSON.stringify({ rows: spans, env: se, eyeOff: eyeOff.length, eyeFrom: eyeOff[0] ? Math.round(eyeOff[0].t - T) : null, listOff: listOff.length, early, unseen, soon, end: { lit: end.lit, er: end.er }, dimOff, click, tickOff: tickOff.length, ticks: tickOff[0]?.tk ?? null, pics: seq, ...(view === "eye stream" ? { kept: { off: keptOff.length, first: keptOff[0] ? [Math.round(keptOff[0].t - T), keptOff[0].kept] : null, most: Math.max(-1, ...kf.map(f => f.kept.on ?? -1)), short: keptShort } } : {}) })}`);
+    noErrors(w);
+  }
+  assert(!bad.length, `a row lives its Row life from its light: a new program's rows drawn lit, and .env red, for their whole Row life (0.5, 1 and 10 s) from the frame they light, after their cables landed, 👁, ⚠ and the files Inspector with them, no death's layout before, all gone at light plus Row life, under 👁 alone and with Dead boxes "gray" too, the lens's bright processes with them, each lit row's ticks from its light (97ff15e3: at 0.5 and 1 s b.txt never lit, at 0.5 s .env never red; f85e894c: under a lens or Dead boxes "gray" counted from the touch, while 👁 counted from the light) (${bad.join(" | ")})`);
+  pass("23 (MOD-2C6, MOD-2C6b): Row life counts from the light: at 0.5, 1 and 10 s a new program's plain rows (past the ripple cap too) and its alert row are drawn lit (red) for their whole Row life from their light, counted and listed with them, after their cable lands; the same under 👁 alone, with Dead boxes \"gray\" and across 👁's click, its program bright meanwhile; every lit row's ticks from its light, with pictures coming after it and across 👁 on and off");
+}
+
+// ---- 24. (part MOD-2C6b: REV-MOD-2C6's Low 3; the lead's call, Dec 14 20:28: cable first for a folder's hue too) -------
+// A folder's hue and meter change with the first row under it that lights, never before its program's cable lands. less
+// reads cfg/a.txt (its cable lands, cfg/ drawn in less's hue), then eza, a new program, reads in cfg/: "one" cfg/b.txt;
+// "burst" cfg/b1..b3.txt 40 ms apart (cfg/ changes with b1's light); "deep" cfg/sub/c.txt where less read cfg/sub/a.txt
+// first (cfg/sub/ and cfg/ wait for c.txt). Frame by frame from the take: no row or meter but eza's own rows' shows eza's
+// hue before the first of them is drawn lit (f85e894c: cfg/ and the project row's meter took it at the take, 600 ms before
+// eza's cable landed), no folder meter above them rises before then, eza's cable has landed by then, and cfg/ takes eza's
+// hue in that frame (the order on screen stays: the cable, `/`, the ripple, the rows).
+// ((MOD-2C6c, REV-MOD-2C6b's issue 1) "red": cat's cfg/.env lit, ⚠ 1, then eza reads cfg/b.txt: cfg/ and the project row stay
+// red, and their meters (eza's toucher's, not RED's) don't rise until b.txt lights (7e55f377: cfg/'s at the take, a second
+// before). "red again": cat itself reads cfg/b.txt after resting, its cable growing again: the alert's own lit row doesn't
+// let them go (a way up from a sensitive row stops at red folders, redWaits' own). "red fresh": less's cfg/a.txt lit, then
+// in one picture cat reads cfg/.env and eza other/x.txt, then cfg/b.txt 300 ms later: cfg/ and the project row turn red
+// with .env, their meters too, and cfg/'s keeps its level until b.txt lights (the review's version held cfg/ whole: unlit
+// from .env's light to b.txt's, about 300 ms with ⚠ 1, as in merge-f1's real scene). In the red cases every folder's row
+// and meter is drawn red exactly while .env is. (Its issue 2) A meter is also judged by its width as drawn (p4's model of
+// its transition), so a held one, a still bar whose id carries no end, can't rise unseen: none wider than before the
+// take, by more than a pixel, until then.)
+// ((MOD-2C6d: the rule for every folder meter; DESIGN-2Cb's C38, MOD-2C6c's open items) A folder's meter never moves for a
+// touch before that touch's row lights. "again": less itself reads cfg/b.txt with its cable landed and a.txt lit (3bbfa5e0:
+// cfg/'s and the project row's meters at the take, 0.4 s before b.txt lit). "rest": the same after its rest, its cable
+// growing again (at the take, 1 s before b.txt and 0.6 s before the cable landed). "red second": eza reads cfg/.secret, a
+// second alert, under cat's lit .env (cfg/'s at the take, 1 s before .secret lit). "red renewed": cat reads .env again after
+// its rest, redWaits holding cfg/ whole: its meter keeps running as drawn, not a still bar at its layout's goal (wider
+// once meters run down with an alert alone). In every case each running folder meter also rises with the first of the new
+// touch's rows under it that lights, two frames at most ("burst": with b1, not b3), and in "self" the project row's own
+// meter runs from its own light. (Part b) A meter drawn first after its row's light starts its run-down within 120 ms:
+// 3bbfa5e0 asked for that render at the layout alone, so with an alert alone cfg/'s and .env's stayed at their first width
+// until the alert's flicker, and with a plain row alone until the next second's layout. (Part c) lookWaits' meters' hold
+// against its whole walk, with the memo carried over three looks.)
+// ((MOD-2C6e, REV-MOD-2C6d's Lows and nit) Part a's folder meters frame by frame from before the take: none moves over
+// 3 px in one frame, either way, before the first of the new touch's rows under it lights (90e04f72's 24 passed held still
+// bars at half their goal). "self apart": the project row lit by its own touch 600 ms before b.txt, so a meters' way up
+// through it shows. Part b also counts the meters' renders from 2.5 s to 8 s (a run-down render asked at every draw of a
+// running meter passed). Part d: a meter held before its run-down render keeps running as drawn, in a stream of pictures
+// and with a take right after a light (90e04f72: a still bar at its layout's goal, 70 px lower, until a row under it lit).)
+if (on(24)) {
+  // ((MOD-2C6d) T2C_PART: "a" the scenes, "b" a meter drawn after its light, "c" lookWaits against the whole walk;
+  // (MOD-2C6e) "d" a meter held before its run-down render.)
+  const P24 = process.env.T2C_PART ?? null, part24 = x => P24 === null || P24 === x;
+  const B = "1@1", E = "1@1/eza", LS = "1@1/less", CT = `${B}/cat`, SBG = "#1a0e0e", bad = [];
+  const hasHue = (n, hue) => Boolean(n) && walk(n).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && v.toLowerCase().startsWith(hue))));
+  // (Drawn red as 19(b) has it: RED's frame, icon or meter, or the sensitive card's fill.)
+  const anyRed = el => Boolean(el) && walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && (v.toLowerCase().startsWith("#ff6b6b") || v.toLowerCase() === SBG))));
+  const endOf = id => { const m = /~list~(-?\d+)$/.exec(id); return m ? Number(m[1]) : null; };
+  const under = (k, f) => f === "" ? k !== "" : k.startsWith(`${f}/`);
+  // ((MOD-2C6c) Each row meter's width as drawn, from the world's first frame on (every frame goes through w.frame): a width
+  // transition runs linearly from where it is to its target, a new element or a still one's new width shows at once (its
+  // spring taken at its target). widthOf(K): folder K's meter now, its widest element (0 with none).)
+  const widths = w => {
+    const st = new Map(), at = (s, t) => s.dur ? s.from + (s.to - s.from) * Math.max(0, Math.min(1, (t - s.at) / s.dur)) : s.to;
+    const f0 = w.frame;
+    w.frame = async (...a) => {
+      const tr = await f0(...a), t = w.h.clock, ids = new Set();
+      for (const n of tr.all) {
+        const id = String(S.idOf(n) ?? ""), to = id.startsWith("meter:row:") ? opv(n, "w") : null;
+        if (!Number.isFinite(to)) continue;
+        ids.add(id);
+        const s = st.get(id), dur = (n.ops ?? []).find(o => o[0] === "transition" && o[1] === "width")?.[2]?.duration ?? 0;
+        if (!s) st.set(id, { from: to, to, at: t, dur: 0 }); else if (to !== s.to) st.set(id, { from: at(s, t), to, at: t, dur });
+      }
+      for (const id of [...st.keys()]) if (!ids.has(id)) st.delete(id);
+      return tr;
+    };
+    return k => { let most = 0; for (const [id, s] of st) if (id.startsWith(`meter:row:${k}~list`)) most = Math.max(most, at(s, w.h.clock)); return most; };
+  };
+  for (const how of part24("a") ? ["one", "burst", "deep", "self", "self apart", "red", "red again", "red fresh", "again", "rest", "red second", "red renewed"] : []) {
+    const w = await treeWorld({ shared: { "comet.rowlife": 10 } }), m = w.monitor(), T1 = H().clock + 50, bash = proc(B, "bash", [], { started: T1 - 60_000 }), widthOf = widths(w);
+    const red = how.startsWith("red"), fresh = how === "red fresh", sec = how === "red second", pre = how === "deep" ? ["cfg/a.txt", "cfg/sub/a.txt"] : red && !fresh ? ["cfg/.env"] : ["cfg/a.txt"], renew = how === "red renewed", mine = how === "burst" ? ["cfg/b1.txt", "cfg/b2.txt", "cfg/b3.txt"] : how === "deep" ? ["cfg/sub/c.txt"] : sec ? ["cfg/.secret"] : renew ? ["cfg/.env"] : ["cfg/b.txt"];
+    // ("self": eza lists the project's own folder too (its entry at ""), so the project row is lit by its own touch.)
+    // ((MOD-2C6e, REV-MOD-2C6d's nit) "self apart": eza lists it 600 ms before it reads cfg/b.txt, and cfg/ itself 300 ms
+    // before: cfg/'s own touch, waiting under b.txt's way, holds the meters above it until it lights, so a meters' way up
+    // through the project row (M2C6d-1c) held the project row's meter past its own light.)
+    const self = how.startsWith("self"), apart = how === "self apart", folders = how === "deep" ? ["cfg/sub", "cfg", ""] : self ? ["cfg"] : ["cfg", ""], own = self ? [...mine, ""] : fresh ? [...mine, "other/x.txt"] : mine;
+    // ("red": cat's read of cfg/.env, an alert not yet seen, in place of less's. "red again": then cat itself reads cfg/b.txt,
+    // after resting (REST_MS: its cable grows again), in place of eza. "red fresh": cat's read comes with eza's, below.)
+    // ((MOD-2C6d) "again" (C38) and "rest": less itself reads cfg/b.txt, its cable landed and a.txt lit (within REST_MS), or
+    // after its rest (its cable grows again). "red second": eza, new, reads cfg/.secret, a second alert, under cat's lit .env.
+    // "red renewed": cat reads cfg/.env again after its rest: redWaits holds cfg/ and the project row whole, as last drawn.)
+    const old = red && !fresh, who = old ? CT : LS, al = old ? { alerts: [{ path: "cfg/.env", proc: CT, at: T1 - 30 }], unseen: 1 } : {}, NEW = how === "red again" || renew ? CT : how === "again" || how === "rest" ? LS : E, same = NEW === who;
+    const P1 = proc(who, old ? "cat" : "less", pre.map(p => [p, "read", T1 - 30]), { parent: B, started: T1 - 40 }), first = pre.map(p => entry(p, [[who, "read", 1, T1 - 30]], old ? { sensitive: true } : {}));
+    if (how === "again") { w.core.push(picture(1, T1, [bash, P1], first, al)); for (let i = 0; i < 300 && m.pic?.seq !== 1; i++) await w.frame(16); for (let i = 0; i < 80; i++) await w.frame(16); }
+    else { await show(w, picture(1, T1, [bash, P1], first, al)); for (let i = 0; i < 40; i++) await w.frame(16); }
+    if (how === "again") assert(m.flow.byId.get(LS)?.grown && !m.rowsWait?.size && H().clock - T1 < 2500, `(24 again: less's cable landed, a.txt lit, within REST_MS of its touch, before the take)`);
+    if (old) assert(anyRed(w.byId("row:cfg/.env")) && Number(chip(w, "alert") || 0) === 1, `(24 ${how}: cfg/.env drawn red, ⚠ 1, before the take)`);
+    // (The folders' meters' ends as drawn before the take: a meter id carries its end in list mode; and their widths.)
+    const preEnd = new Map(folders.map(k => [k, w.ids(id => id.startsWith(`meter:row:${k}~list~`)).map(endOf).find(Number.isFinite) ?? null]));
+    const preW = new Map(folders.map(k => [k, widthOf(k)]));
+    const T = H().clock + 50, reads = fresh ? [["other/x.txt", "read", T - 330], ["cfg/b.txt", "read", T - 30]] : mine.map((p, i) => [p, "read", T - 200 + 40 * i]);
+    const toucher = NEW === CT ? proc(CT, "cat", renew ? reads : [...pre.map(p => [p, "read", T1 - 30]), ...reads], { parent: B, started: T1 - 40, pid: P1.pid }) : NEW === LS ? proc(LS, "less", reads, { parent: B, started: T1 - 40, pid: P1.pid }) : proc(E, "eza", reads, { parent: B, started: fresh ? T - 340 : apart ? T - 820 : T - 220 });
+    // ("red fresh": cat, new, reads cfg/.env with eza's first read, an alert not yet seen.)
+    const cat2 = fresh ? [proc(CT, "cat", [["cfg/.env", "read", T - 330]], { parent: B, started: T - 340 })] : [], al2 = fresh ? { alerts: [{ path: "cfg/.env", proc: CT, at: T - 330 }], unseen: 1 } : sec ? { alerts: [...al.alerts, { path: "cfg/.secret", proc: E, at: T - 200 }], unseen: 2 } : renew ? { alerts: [...al.alerts, { path: "cfg/.env", proc: CT, at: T - 200 }], unseen: 2 } : al;
+    w.core.push(picture(2, T, [bash, ...(same ? [] : [P1]), ...cat2, toucher],
+      [...(renew ? [] : first), ...reads.map(([p, , t]) => entry(p, renew ? [[CT, "read", 1, T1 - 30], [CT, "read", 1, t]] : [[NEW, "read", 1, t]], sec || renew ? { sensitive: true } : {})), ...(fresh ? [entry("cfg/.env", [[CT, "read", 1, T - 330]], { sensitive: true })] : []), ...(self ? [folder("", [[E, "read", 1, apart ? T - 800 : T - 210]])] : []), ...(apart ? [folder("cfg", [[E, "read", 1, T - 500]])] : [])], al2));
+    // ((MOD-2C6e, REV-MOD-2C6d's issue 2) And each folder meter's width frame by frame from before the take: a change of
+    // over 3 px in one frame, either way, before the first of the new touch's rows under it lights (90e04f72: a held still
+    // bar at half its goal passed, the project row 458 -> 229 px at 16 ms).)
+    const pw = new Map(preW), litK = new Set(), jumps = [];
+    const look = () => { for (const k of folders) { const v = widthOf(k); if (!litK.has(k) && Math.abs(v - pw.get(k)) > 3) jumps.push([Math.round(m.now() - T), k, Math.round(pw.get(k)), Math.round(v)]); pw.set(k, v); } };
+    for (let i = 0; i < 300 && m.pic?.seq !== 2; i++) { await w.frame(16); look(); }
+    assert.equal(m.pic?.seq, 2, `(24 ${how}: the picture taken)`);
+    const fr = [];
+    for (let i = 0; i < 150; i++) {
+      await w.frame(16);
+      const t = w.tree(), hue = m.L?.row?.get(mine[0])?.color?.toLowerCase() ?? null, el = k => t.all.find(n => S.idOf(n) === `row:${k}`) ?? null;
+      // (Drawn in eza's hue: each of eza's own rows, and every other row or meter.)
+      // ((MOD-2C6d) Not while its light waits: a row touched again is drawn as before until then, "red renewed"'s .env red.)
+      const ownLit = own.filter(k => hue !== null && hasHue(el(k), hue) && !m.rowsWait?.has(k));
+      for (const k of folders) if (ownLit.some(o => under(o, k))) litK.add(k);
+      look();
+      const others = hue === null ? [] : t.all.filter(n => { const id = String(S.idOf(n) ?? ""); if (!(id.startsWith("row:") || id.startsWith("meter:"))) return false; const rid = id.startsWith("meter:") ? id.slice(6).split("~")[0] : id; return !own.includes(rid.slice(4)) && hasHue(n, hue); }).map(n => String(S.idOf(n)));
+      // (A row or meter in eza's hue with none of eza's rows under it drawn so; a folder's meter risen with none: its end
+      // later, or ((MOD-2C6c) its width as drawn more than a pixel over its width before the take.)
+      // ((MOD-2C6d) The hue's part not for less again (its hue cfg/'s already) nor an alert's (RED's: cfg/'s already).)
+      const early = same && NEW === LS || sec || renew ? [] : others.filter(id => { const k = (id.startsWith("meter:") ? id.slice(6).split("~")[0] : id).slice(4); return !ownLit.some(o => under(o, k)); });
+      const wide = folders.filter(k => !ownLit.some(o => under(o, k)) && widthOf(k) > preW.get(k) + 1).map(k => [k, Math.round(preW.get(k)), Math.round(widthOf(k))]);
+      const rose = folders.filter(k => !ownLit.some(o => under(o, k)) && ((preEnd.get(k) !== null && w.ids(id => id.startsWith(`meter:row:${k}~list~`), t).map(endOf).some(e => e > preEnd.get(k) + 50)) || wide.some(x => x[0] === k)));
+      // ((MOD-2C6d) And each running folder meter's rise (its end later, or wider), with a row under it lit or not.)
+      const up = folders.filter(k => preEnd.get(k) !== null && (w.ids(id => id.startsWith(`meter:row:${k}~list~`), t).map(endOf).some(e => e > preEnd.get(k) + 50) || widthOf(k) > preW.get(k) + 1));
+      fr.push({ t: Math.round(m.now() - T), ownLit, early, rose, wide, up, selfRun: self && w.ids(id => id.startsWith("meter:row:~list~"), t).length > 0, waits: own.filter(k => m.rowsWait?.has(k)), landed: Boolean(m.flow.byId.get(NEW)?.grown), cfg: hue !== null && hasHue(el("cfg"), hue), red: folders.filter(k => anyRed(el(k))).length,
+        // ((MOD-2C6c) The red cases: .env drawn red, and the folders with a meter drawn not red.)
+        env: anyRed(el("cfg/.env")), pale: folders.filter(k => w.ids(id => id.startsWith(`meter:row:${k}~list`), t).some(id => !anyRed(w.byId(id, t)))).length });
+    }
+    const off = fr.filter(f => f.early.length || f.rose.length), unlanded = fr.filter(f => f.ownLit.length && !f.landed).length;
+    // (cfg/ takes eza's hue in the frame the first of eza's rows under it is drawn in it, and keeps it; the red cases: cfg/ and
+    // the project row, their meters too, drawn red exactly while .env is, never before ("red fresh": .env red from its light).)
+    const atCfg = fr.findIndex(f => f.ownLit.some(o => under(o, "cfg"))), cfgLate = red ? atCfg < 0 || !fr.at(-1).env || fr.some(f => f.red !== (f.env ? folders.length : 0) || (f.env && f.pale)) : atCfg < 0 || !fr[atCfg].cfg || !fr.at(-1).cfg;
+    // ("self": the project row, lit by its own touch, drawn in eza's hue from the frame its own light comes, not held for its rows.)
+    // ((MOD-2C6d) Its meter too, its own touch's, running from then (two frames at most): never held for the rows under it.)
+    const selfAt = fr.findIndex(f => !f.waits.includes("")), selfLate = self && (selfAt < 0 || !fr[selfAt].ownLit.includes("") || !fr.slice(selfAt, selfAt + 3).some(f => f.selfRun));
+    // ((MOD-2C6e, REV-MOD-2C6d's nit) "self apart": the project row lights by its own touch well before b.txt (in "self"
+    // both light in one frame, so a hold of its meter till then showed nothing there).)
+    const fileAt = fr.findIndex(f => f.ownLit.includes(mine[0])), together = apart && !(selfAt >= 0 && fileAt - selfAt >= 10);
+    // ((MOD-2C6d) A running folder meter rises with the first row under it that lights (two frames at most): held no longer.)
+    const slow = folders.filter(k => preEnd.get(k) !== null).map(k => [k, fr.findIndex(f => f.ownLit.some(o => under(o, k))), fr.findIndex(f => f.up.includes(k))]).filter(([, a, b]) => a >= 0 && (b < 0 || b > a + 2)).map(([k, a, b]) => [k, fr[a].t, b < 0 ? null : fr[b].t]);
+    if (off.length || jumps.length || unlanded || cfgLate || selfLate || together || slow.length) bad.push(`${how}: ${JSON.stringify({ off: off.length, first: off[0] ?? null, moved: jumps.length, firstMove: jumps[0] ?? null, unlanded, cfgAt: atCfg < 0 ? null : fr[atCfg].t, cfgLate, selfAt: selfAt < 0 ? null : fr[selfAt]?.t, selfLate, ...(apart ? { fileAt: fileAt < 0 ? null : fr[fileAt].t, together } : {}), slow })}`);
+    noErrors(w);
+  }
+  assert(!bad.length, `a folder's hue and meter change with the first row under it that lights, never before its program's cable lands, the meter moving no more than 3 px a frame either way till then (f85e894c: cfg/ and the project row's meter in eza's hue at the take, 600 ms before its cable landed; 7e55f377: under a live alert cfg/'s meter at the take; 3bbfa5e0: the same program again, before or after its rest, and a second alert: cfg/'s meter at the take) (${bad.join(" | ")})`);
+  // ((MOD-2C6d, MOD-2C6c's open item 2) A meter drawn first after its row's light (the flow's waits held it) runs down from
+  // then: its run-down render was asked at the layout (rowmove.js meterDue), long before, so with an alert alone (no layout
+  // comes: no box loses ticks) cfg/'s and .env's meters stayed at their first width, 698 and 682 of 700 px, until the
+  // alert's flicker (3bbfa5e0), and with a plain row alone until the next second's layout (320 ms). Frame by frame for
+  // 2.5 s, every running meter (its id carries its end) starts its run-down, a width transition, within 120 ms of its first
+  // draw, unless it's gone by then or within 1.5 s of its end.)
+  // ((MOD-2C6e, REV-MOD-2C6d's issue 3) And the meters aren't drawn more than their changes ask, so a run-down render
+  // asked again at every draw of a running meter (one every LATER_MS, 16 a second for its whole Row life) fails: from 2.5 s
+  // to 8 s, quiet (no picture, no death), this monitor's meters renders (listMetersNow) are at most two a layout (its own
+  // and its run-down's, rowmove.js meterDue) and one a meter drawn new (its run-down's), and two more. The same with "26
+  // meters": less reads 20 files in 5 folders, 4 pictures 500 ms apart. (90e04f72 there: none with the alert alone, 6 for
+  // 6 layouts with the plain row, 16 for 6 layouts and 31 new meters with 26; that loop: 86, 91 and 95.)
+  if (part24("b")) {
+    const slow = [], busy = [];
+    for (const alone of ["an alert", "a plain row", "26 meters"]) {
+      const w = await treeWorld({ shared: { "comet.rowlife": 10 } }), m = w.monitor(), T1 = H().clock + 50, al = alone === "an alert", many = alone === "26 meters", P0 = al ? "cfg/.env" : "cfg/a.txt", WHO = al ? CT : LS;
+      const st = new Map(), f0 = w.frame, bash = proc(B, "bash", [], { started: T1 - 60_000 });
+      let calls = 0, lays = 0, fresh = 0, drawn = new Set();
+      const LMN = m.listMetersNow, TL = m.treeLay;
+      m.listMetersNow = function (...a) { calls++; return LMN.apply(this, a); };
+      m.treeLay = function (...a) { lays++; return TL.apply(this, a); };
+      w.frame = async (...a) => {
+        const tr = await f0(...a), t = w.h.clock, ids = new Set(), all = new Set();
+        for (const n of tr.all) {
+          const id = String(S.idOf(n) ?? ""), e = /^meter:row:.*~list~(-?\d+)$/.exec(id);
+          if (id.startsWith("meter:row:")) { all.add(id); if (!drawn.has(id)) fresh++; }
+          if (!e) continue;
+          ids.add(id);
+          const dur = (n.ops ?? []).find(o => o[0] === "transition" && o[1] === "width")?.[2]?.duration ?? 0, s0 = st.get(id);
+          if (!s0) st.set(id, { born: t, ran: dur > 1 ? t : null, end: Number(e[1]), gone: null });
+          else if (s0.ran === null && dur > 1) s0.ran = t;
+        }
+        for (const [id, s0] of st) if (!ids.has(id) && s0.gone === null) s0.gone = t;
+        drawn = all;
+        return tr;
+      };
+      const pics = [];
+      if (many) {
+        const rs = [];
+        for (let k = 0; k < 4; k++) {
+          const T = T1 + 500 * k;
+          for (let i = 0; i < 5; i++) rs.push([`${["cfg", "src", "docs", "lib", "app"][i]}/f${k}.txt`, "read", T - 400 + 70 * i]);
+          pics.push(picture(k + 1, T, [bash, proc(LS, "less", rs.slice(), { parent: B, started: T1 - 600, pid: 777 })], rs.map(([p, , t]) => entry(p, [[LS, "read", 1, t]]))));
+        }
+      } else pics.push(picture(1, T1, [bash, proc(WHO, al ? "cat" : "less", [[P0, "read", T1 - 30]], { parent: B, started: T1 - 40 })],
+        [entry(P0, [[WHO, "read", 1, T1 - 30]], al ? { sensitive: true } : {})], al ? { alerts: [{ path: P0, proc: CT, at: T1 - 30 }], unseen: 1 } : {}));
+      for (let i = 0; i < 160; i++) { while (pics.length && H().clock >= pics[0].at - 50) w.core.push(pics.shift()); await w.frame(16); }
+      assert(st.size >= 2 && !pics.length && (!al || Number(chip(w, "alert") || 0) === 1), `(24, ${alone} alone: its meters drawn: ${st.size}${al ? `, ⚠ ${chip(w, "alert")}` : ""})`);
+      const c0 = calls, l0 = lays, n0 = fresh;
+      while (H().clock < T1 + 8000) await w.frame(16);
+      const got = { renders: calls - c0, layouts: lays - l0, fresh: fresh - n0 };
+      if (got.renders > 2 * got.layouts + got.fresh + 2) busy.push(`${alone}: ${JSON.stringify(got)}`);
+      for (const [id, s0] of st) {
+        if (s0.end - s0.born < 1500 || (s0.gone ?? w.h.clock) - s0.born < 120 || (s0.ran !== null && s0.ran - s0.born <= 120)) continue;
+        slow.push(`${alone} alone: ${id.slice(10).split("~")[0]}'s drawn at ${Math.round(s0.born - T1)} ms, its run-down ${s0.ran === null ? "never" : `at ${Math.round(s0.ran - T1)} ms`}${s0.gone !== null ? ` (gone at ${Math.round(s0.gone - T1)} ms)` : ""}`);
+      }
+      noErrors(w);
+    }
+    assert(!slow.length, `a meter drawn first after its row's light runs down from then, with an alert alone or a plain row alone (3bbfa5e0: cfg/'s and .env's never with the alert, until the next second's layout with the plain row) (${slow.join(" | ")})`);
+    assert(!busy.length, `the meters drawn no more than their layouts and new meters ask, from 2.5 s to 8 s after an alert alone, a plain row alone and 26 meters (a run-down render asked at every draw of a running meter: 16 a second) (${busy.join(" | ")})`);
+  }
+  // ((MOD-2C6c, REV-MOD-2C6b's nit) lookWaits' way up ends at a folder already in the set it would join, sensitive rows'
+  // ways last: the same held folders as the whole walk (7e55f377's, with the way up stopping at red folders only from a
+  // sensitive row), on a crafted layout in both orders (a sensitive row's way ends below a red folder that a plain row's way,
+  // through the same folder, goes on through) and on 5,000 random ones (a random tree and order, toucher, live, sens,
+  // sensIn, self and waits; no memo carried over). ((MOD-2C6d) And the meters' hold, with a second look at fewer waits (a
+  // memo carried over: the rows seen waiting, those lit since letting go): the same toucher's way up through red folders
+  // from any row, less the ways from the rows lit since, less the row hold.)
+  if (part24("c")) {
+    const wholeWalk = (L, wait, seen) => {
+      const R = L.row, up = (r, s) => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self && !(s && p.sensIn) ? p : null; };
+      const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self ? p : null; };
+      if (![...wait.keys()].some(k => { const r = R.get(k); return r?.live && r.by != null && upM(r); })) return null;
+      const below = new Set();
+      for (const r of L.rows) if (r.live && r.by != null && up(r, r.sens)) below.add(r.parent);
+      let held = null, lit = null;
+      for (const r of L.rows) {
+        if (!r.live || r.by == null || below.has(r.key)) continue;
+        for (let p = up(r, r.sens); p; p = up(p, r.sens)) if (wait.has(r.key)) (held ??= new Set()).add(p.key); else (lit ??= new Set()).add(p.key);
+      }
+      if (held && lit) for (const p of lit) held.delete(p);
+      const rows = held ? [...held].filter(k => !R.get(k).sensIn) : [];
+      let mh = null, ml = null;
+      for (const k of new Set([...seen, ...wait.keys()])) {
+        const r = R.get(k);
+        if (!r?.live || r.by == null) continue;
+        for (let p = upM(r); p; p = upM(p)) (wait.has(k) ? (mh ??= new Set()) : (ml ??= new Set())).add(p.key);
+      }
+      return { rows, meters: mh ? [...mh].filter(k => !ml?.has(k) && !rows.includes(k)) : [] };
+    };
+    const sig = s => s ? [...s].sort().join(",") : "-", odd = [];
+    // (Looked at with each wait in WAITS in turn, as frames do (one memo, the flow's clock on): the row hold, and lookMeter.)
+    const one = (rows, waits, what) => {
+      const L = { rows, row: new Map(rows.map(r => [r.key, r])) }, me = { L, flow: { now: 0 } }, seen = new Set();
+      for (const [i, wait] of waits.entries()) {
+        me.flow.now++; me.lookMeter = null;
+        const got = main.Monitor.prototype.lookWaits.call(me, wait), want = wholeWalk(L, wait, seen);
+        if (want !== null) for (const k of wait.keys()) seen.add(k);
+        const rowsWant = want?.rows.length ? want.rows : null, metersWant = want?.meters.length ? want.meters : null;
+        if (sig(got) !== sig(rowsWant) || sig(me.lookMeter) !== sig(metersWant)) odd.push(`${what}${i ? `, look ${i + 1}` : ""}: ${sig(got)} and ${sig(me.lookMeter)} (the whole walk: ${sig(rowsWant)} and ${sig(metersWant)})`);
+      }
+    };
+    const mk = (key, parent, o = {}) => ({ key, parent, by: "x", live: true, sens: false, sensIn: false, self: false, ...o });
+    const q = mk("q", null, { sensIn: true }), p = mk("p", "q"), r1 = mk("r1", "p", { sens: true }), r2 = mk("r2", "p"), both = new Map([["r1", 1], ["r2", 1]]);
+    one([q, p, r1, r2], [both], "the sensitive row first");
+    one([q, p, r2, r1], [both], "the sensitive row last");
+    // ((MOD-2C6d) C38: c's row f1 lit before, f2 waiting: c's meter held; then f1 and f2 waiting, f1 lit: let go.)
+    const c = mk("c", null), f1 = mk("f1", "c"), f2 = mk("f2", "c");
+    one([c, f1, f2], [new Map([["f2", 1]])], "a row lit before the take");
+    one([c, f1, f2], [new Map([["f1", 1], ["f2", 1]]), new Map([["f2", 1]])], "a row lit since");
+    // (mulberry32, seeded: the same layouts on every node.)
+    let seed = 24;
+    const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    // ((MOD-2C6d) The second look's waits from a second generator: the same 5,000 layouts as MOD-2C6c's.)
+    let seed2 = 2406;
+    const rnd2 = () => { seed2 = (seed2 + 0x6D2B79F5) | 0; let t = Math.imul(seed2 ^ (seed2 >>> 15), 1 | seed2); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    for (let c = 0; c < 5000; c++) {
+      const rows = [], n = 2 + Math.floor(rnd() * 40);
+      for (let i = 0; i < n; i++) rows.push({ key: `k${i}`, parent: i ? `k${Math.floor(rnd() * i)}` : null, by: ["a", "b", "c", null][Math.floor(rnd() * 4)], live: rnd() < 0.8, sens: rnd() < 0.15, sensIn: rnd() < 0.3, self: rnd() < 0.1 });
+      for (let i = rows.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [rows[i], rows[j]] = [rows[j], rows[i]]; }
+      const wait = new Map(rows.filter(() => rnd() < 0.4).map(r => [r.key, 1]));
+      // (A second look at some of the first's waits and a few new ones, a third at some of the second's.)
+      const w0 = wait.size ? wait : new Map([[rows[0].key, 1]]), w1 = new Map(rows.filter(r => w0.has(r.key) ? rnd2() < 0.5 : rnd2() < 0.1).map(r => [r.key, 1])), w2 = new Map([...w1].filter(() => rnd2() < 0.5));
+      one(rows, [w0, ...(w1.size ? [w1] : []), ...(w1.size && w2.size ? [w2] : [])], `random layout ${c}`);
+    }
+    assert(!odd.length, `lookWaits' early stop holds the folders the whole walk does (${odd.length}: ${odd.slice(0, 3).join(" | ")})`);
+  }
+  // ((MOD-2C6e, REV-MOD-2C6d's issue 1) A meter held before its run-down render (LATER_MS after its first draw) keeps
+  // running as drawn: 90e04f72 drew it as a still bar at its layout's goal, 70 px lower, until a row under it lit. less
+  // reads cfg/a.txt, then eza, new, reads a new file in cfg/ every 100 or 170 ms, a picture every 500 ms, for 6 s (90e04f72:
+  // cfg/ dropped 700 -> 630 px once, and three times); "edge": eza reads cfg/b.txt, and in the frame b.txt lights a picture
+  // comes with cfg/c.txt too, its take inside those 60 ms (90e04f72: cfg/ 700 -> 630 px). Frame by frame, cfg/'s meter as
+  // drawn never drops over 3 px in one frame while it's held (a busy fold draws none; a layout's new element with a new end
+  // may), and every meter's run-down runs to the end its id carries (a kept one's too: the new layout's end isn't its).)
+  if (part24("d")) {
+    const odd = [];
+    for (const how of ["a stream, 100 ms", "a stream, 170 ms", "edge"]) {
+      const w = await treeWorld({ shared: { "comet.rowlife": 10 } }), m = w.monitor(), T1 = H().clock + 50, bash = proc(B, "bash", [], { started: T1 - 60_000 }), widthOf = widths(w);
+      // (Each meter id's run-down, its first width transition over 1 ms: where it ends against the end in its id.)
+      const runEnd = new Map(), f1 = w.frame;
+      w.frame = async (...a) => {
+        const tr = await f1(...a);
+        for (const n of tr.all) {
+          const id = String(S.idOf(n) ?? ""), e = /^meter:row:.*~list~(-?\d+)$/.exec(id);
+          if (!e || runEnd.has(id)) continue;
+          const dur = (n.ops ?? []).find(o => o[0] === "transition" && o[1] === "width")?.[2]?.duration ?? 0;
+          if (dur > 1) runEnd.set(id, Math.round(m.now() + dur - Number(e[1])));
+        }
+        return tr;
+      };
+      const P1 = proc(LS, "less", [["cfg/a.txt", "read", T1 - 30]], { parent: B, started: T1 - 40 }), first = [entry("cfg/a.txt", [[LS, "read", 1, T1 - 30]])];
+      await show(w, picture(1, T1, [bash, P1], first));
+      for (let i = 0; i < 40; i++) await w.frame(16);
+      const T0 = H().clock + 50, drops = [], eza = rs => proc(E, "eza", rs, { parent: B, started: T0 - 220, pid: 555 });
+      // (Held: in any of the holds rowWaits worked out for this frame's draw. Its drops: over 3 px in a frame while held.)
+      let prev = widthOf("cfg"), held = 0;
+      const step = async () => {
+        await w.frame(16);
+        const v = widthOf("cfg"), r = m.L?.row?.get("cfg"), on = Boolean(m.rowsWait?.has("cfg") || m.redWait?.has("cfg") || m.lookWait?.has("cfg") || m.lookMeter?.has("cfg"));
+        if (on) held++;
+        if (on && r && !r.busy && v < prev - 3) drops.push([Math.round(H().clock - T0), Math.round(prev), Math.round(v)]);
+        prev = v;
+      };
+      if (how === "edge") {
+        const lit = k => { const hue = m.L?.row?.get(k)?.color?.toLowerCase() ?? null; return hue !== null && hasHue(w.byId(`row:${k}`), hue) && !m.rowsWait?.has(k); };
+        const b = ["cfg/b.txt", "read", T0 - 200], eb = entry(b[0], [[E, "read", 1, b[2]]]);
+        w.core.push(picture(2, T0, [bash, P1, eza([b])], [...first, eb]));
+        let pushed = null;
+        for (let i = 0; i < 200; i++) {
+          await step();
+          if (pushed === null && m.pic?.seq === 2 && lit(b[0])) { const T3 = H().clock + 50, c = ["cfg/c.txt", "read", T3 - 40]; w.core.push(picture(3, T3, [bash, P1, eza([b, c])], [...first, eb, entry(c[0], [[E, "read", 1, c[2]]])])); pushed = Math.round(H().clock - T0); }
+        }
+        if (pushed === null || m.pic?.seq !== 3) odd.push(`edge: b.txt lit at ${pushed} ms, picture ${m.pic?.seq} taken`);
+      } else {
+        const GAP = how === "a stream, 100 ms" ? 100 : 170, reads = [];
+        let seq = 2, next = T0;
+        while (H().clock < T0 + 6000) {
+          if (H().clock >= next - 50) {
+            while (reads.length < Math.floor((next - T0) / GAP) + 1) reads.push([`cfg/s${reads.length}.txt`, "read", T0 - 200 + GAP * reads.length]);
+            const rs = reads.filter(r => r[2] <= next - 30);
+            w.core.push(picture(seq++, next, [bash, P1, eza(rs)], [...first, ...rs.map(([p, , t]) => entry(p, [[E, "read", 1, t]]))]));
+            next += 500;
+          }
+          await step();
+        }
+        if (m.pic?.seq !== seq - 1) odd.push(`${how}: picture ${m.pic?.seq} taken of ${seq - 1}`);
+      }
+      const far = [...runEnd].filter(([, d]) => Math.abs(d) > 40).map(([id, d]) => `${id.slice(10).split("~")[0]} ${d} ms`);
+      if (drops.length || far.length || held < 10) odd.push(`${how}: ${JSON.stringify({ drops, held, runs: runEnd.size, far: far.slice(0, 4) })}`);
+      noErrors(w);
+    }
+    assert(!odd.length, `a meter held before its run-down render keeps running as drawn, in a stream of pictures and with a take right after a light, and runs down to the end its id carries (90e04f72: a still bar at its layout's goal, cfg/ 700 -> 630 px until a row under it lit) (${odd.join(" | ")})`);
+  }
+  pass("24 (MOD-2C6b, MOD-2C6c, MOD-2C6d, MOD-2C6e): a new program's hue and meter reach the folders above its rows with the first of them that lights, after its cable lands (one row, a burst, a deeper folder, red folders above a live alert; a row lit by its own touch not held for its rows, lit with them or well before), each folder meter judged by its end and its width as drawn, frame by frame either way; a folder's meter never moves for a touch before its row lights (the same program again, after its rest, a second alert, an alert again) and rises with it; a meter drawn after its light runs down from then, the meters drawn no more than their layouts and new meters ask; a meter held before its run-down render keeps running as drawn, to the end its id carries (a stream of pictures, a take right after a light); lookWaits' early stop holds what the whole walk does");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

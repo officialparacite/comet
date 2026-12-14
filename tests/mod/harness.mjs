@@ -130,7 +130,7 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   if (!Object.prototype.hasOwnProperty.call(shared, "comet.mark")) { const id = props.space ?? spaces.find(s => s.active)?.id; if (id) h.shared.set("comet.mark", { space: id, at: 1 }); }
   // ((H2) The checks written before round 2's history look at the Inspectors' lists as they were (one list each, an ended
   // process listed until it leaves the map): History off (shared comet.history), unless a check gives its own (history:
-  // a value, or null to leave comet.history absent: 5 min, the default).)
+  // a value, or null to leave comet.history absent: off, the default since MERGE-2M2c1).)
   if (history !== null && !h.shared.has("comet.history")) h.shared.set("comet.history", history);
   // ((M6b) The safety limit (shared comet.safety, on unless false) off, unless a check gives its own (comet.safety in
   // SHARED: true, or null for on as at first): since R2F-d its clock counts a picture's reading and take() as a whole, so

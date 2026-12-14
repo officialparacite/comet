@@ -1052,11 +1052,9 @@ export class Monitor {
           this.parseMs = Number.isFinite(a.ms) ? a.ms : 0;
           this.parseWall = Number.isFinite(a.wall) ? a.wall : 0;
           // ((S2A) Its work in stages, each on its own turn (takeStaged): the loop asks again once it's drawn.)
-          const seq0 = this.seq;
+          // ((MOD-2C6) A new picture's draw asked for at its commit (stageCommit), no longer here once the chain returns.)
           await idle(this.takeStaged(a.answer, cx), "chain");
           if (stale()) return;
-          // ((MERGE-2M2c2) A new picture taken (not the same one sent again after the engine's wait): a draw asked for.)
-          if (this.seq !== seq0) this.drawWanted();
           this.paceFrom = answered;
           this.paceOn = (this.workWas ?? 0) >= PACE_WORK_MS;
           continue;
@@ -1592,6 +1590,11 @@ export class Monitor {
     // layout: a new picture in tree mode is laid out as a tree here too, treeLay, not as boxes until the next relayout).)
     this.flowTake(base, St.vis);
     this.histTickSoon(cx);
+    // ((MERGE-2M2c2) A new picture taken (not the same one sent again after the engine's wait): a draw asked for. ((MOD-2C6,
+    // REV-MERGE-2C-B's Nit) Here, as the refresh below asks it: the loop marked it once the staging chain returned, and the
+    // chain runs on past the commit (a relayout's or a queued picture's stages), so the commit's render could come first
+    // and the mark then wait for a render nothing asked: the next picture 3 s on read frameless and took the hidden path.)
+    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) this.drawWanted();
     this.seq = Number(pic.seq) || 0;
     this.run = runOf(pic);
     // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)
@@ -1791,10 +1794,14 @@ export class Monitor {
     const sid = this.space?.id ?? null;
     return { width: this.layWidth(), now, ...this.nav.opts(), tries: T, visible: vis, open: this.treeOpen(),
       group: groupOf(shared("comet.try")), rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))), floor: shared(FLOOR_KEY), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
+      // ((MOD-2C6) Row life from the light: flow.js litOf, and the paths lit since the layout before.)
+      lit: this.litFn(), relit: this.flow?.takeRelit?.() ?? null,
       cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined, busyOpen: showOn(shared(SHOW_BUSY)) };
   }
   // ((S2A) Whether staged picture St's tree is a cold one worth two turns: no layout of its space to work from,
   // COLD_SPLIT entries or more.)
+  // ((MOD-2C6, the lead's call, Dec 14 18:55) The time a touch lives its Row life from: its row's light (flow.js litOf).)
+  litFn() { return this.litBound ??= (p, t) => (this.flow ? this.flow.litOf(p, t) : t); }
   splitsCold(St) {
     const B = this.L?.held ? this.treeReal : this.L, sid = St.pic?.space?.id ?? null;
     if (B?.mode === "tree" && B.spaceId === sid) return false;
@@ -2375,7 +2382,7 @@ export class Monitor {
     // to `/`, its ripple on its way: flow.js lightWaits) is counted when it lights (LiveCounts holds its change back until
     // then; due: the next such time, when the counts are worked out again and the chips drawn: flowFrame).)
     const p = this.pic ?? null, V = this.filters?.last ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.countsFor;
-    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p), L.floor) : kindCounts(p, V), took: undefined, shown: null, next: Infinity };
+    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p), L.floor) : kindCounts(p, V), took: undefined, shown: null, next: Infinity };
     const k = this.countsFor;
     if (!L) return k.n;
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them: a file whose row's light waits (its cable growing
@@ -3803,7 +3810,7 @@ export class Monitor {
   listMetersNow(cx) {
     const P = this.list.places(), fade = this.fadeHook(), life = this.lifeUi("meters", cx);
     const meters = listMeters(this.L, this.list.geo(), P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,
-      built: this.list.built ?? this.list.window(), pinned: this.list.pinned() });
+      built: this.list.built ?? this.list.window(), pinned: this.list.pinned(), goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null });
     pruneWas(this.metersWas, this.L);
     this.list.moveNext(cx);
     // (The meters in their scrolling layer, and the pinned `/` with its pointing level and life: list.js metersEl.)
@@ -4010,11 +4017,121 @@ export class Monitor {
   // ((FXJ) Travelling comets: a row also waits while a comet is on its way there (flow.js waits: its queued places' rows,
   // Infinity), and lights once it has got there and its ripple has arrived; drawn or not before (outside the region).)
   // ((F2) Round 2: each ripple's row until it arrives, and each row not shown yet (flow.js lightWaits).)
+  // ((MOD-2C6, REV-MERGE-2C-B's Medium) And a red parent (tree.js sensIn: the project row, a folder between it and the
+  // file) while every red row it leads to still waits: drawn as last drawn, so its red comes with the alert's own row, ⚠
+  // and the files Inspector (redWaits). Kept apart (redWait): rowsWait is the flow's waits alone, whose ends flowRowsDue
+  // looks for each frame, and one of those ending is what lets these go.)
   rowWaits() {
     const F = this.flow;
     const wait = F?.lightWaits ? F.lightWaits(F.now) : null;
     this.rowsWait = wait?.size ? wait : null;
-    return wait?.size ? key => wait.has(key) : null;
+    const red = this.redWait = wait?.size ? this.redWaits(wait) : null;
+    // ((MOD-2C6b) And a folder whose new hue and meter wait for the first row under it that lights (lookWaits).)
+    // ((MOD-2C6c) Not a red folder's row: lookWaits keeps those apart (lookMeter), the meters' goalOnly, their level alone held.)
+    this.lookMeter = null;
+    const look = this.lookWait = wait?.size ? this.lookWaits(wait) : null;
+    return wait?.size ? red || look ? key => wait.has(key) || (red !== null && red.has(key)) || (look !== null && look.has(key)) : key => wait.has(key) : null;
+  }
+  // ((MOD-2C6) The red parents WAIT (the flow's waits) holds: above each red row with no red row under it (a live sensitive
+  // row; a red folder whose file isn't a row of its own, folded), the sensIn rows up to the first that isn't, those with
+  // every such row under them waiting; null for none. Worked out once a layout and flow step, only while a red row waits.)
+  redWaits(wait) {
+    const L = this.L, R = L?.row, F = this.flow;
+    if (!(R instanceof Map) || !F) return null;
+    const red = r => Boolean(r) && ((r.sens && r.live) || r.sensIn);
+    let any = false;
+    for (const k of wait.keys()) if (red(R.get(k))) { any = true; break; }
+    if (!any) return null;
+    const M = this.redFor ??= new WeakMap(), got = M.get(L);
+    if (got && got.now === F.now && got.n === wait.size) return got.set;
+    const under = new Set();
+    for (const r of L.rows ?? []) if (r.parent != null && red(r)) under.add(r.parent);
+    let held = null, lit = null;
+    for (const r of L.rows ?? []) {
+      if (!(r.sens && r.live) && !(r.sensIn && !under.has(r.key))) continue;
+      const w = wait.has(r.key);
+      for (let p = r.parent; p != null; p = R.get(p)?.parent ?? null) {
+        if (!R.get(p)?.sensIn) break;
+        if (w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);
+      }
+    }
+    if (held && lit) for (const p of lit) held.delete(p);
+    const set = held?.size ? held : null;
+    M.set(L, { now: F.now, n: wait.size, set });
+    return set;
+  }
+  // ((MOD-2C6b, REV-MOD-2C6's Low 3; the lead's call, Dec 14 20:28: cable first for a folder's hue too) The folders WAIT (the
+  // flow's waits) holds as last drawn while their new look waits: a folder row's hue and meter are its newest entry's
+  // toucher's (tree.js lightOf: `by`), so an existing folder took a new program's hue and meter at the take, 600 ms before
+  // that program's cable landed and a second before its row lit. Above each row lit by `by` itself (none under it lit by
+  // the same), the rows that share its `by` (not one lit by its own touch, `self`: `/` and a space's row light as the cable
+  // lands; nor, on the way up from a sensitive row, a red one (sensIn), whose red redWaits holds), those with every such row
+  // under them waiting: so a folder changes with the first row under it that lights.
+  // ((MOD-2C6c, REV-MOD-2C6b's issue 1) From a plain row the way goes on through a red folder: drawn RED whatever its `by`,
+  // its meter is still its newest toucher's, so under a live alert a new program's meter reached cfg/ at the take, a second
+  // before its row lit.)
+  // ((MOD-2C6d, the 20:28 rule's meter: a folder's meter never moves for a touch before that touch's row lights) And a
+  // folder's meter alone (lookMeter) on the way up from each waiting row through the folders that share its `by` (not
+  // `self`), red ones too from any row, until a row on such a way under it lights after L was laid out (SEEN: the rows
+  // waiting at some look since; one that waits no more lit since). A row lit before doesn't let it go: its light is in
+  // the meter as drawn. So the same program touching again where its row is lit (C38: the meter at the take, 0.4 s before
+  // the new row lit), after its cable's rest (a second before, before the regrown cable landed), and a second alert under
+  // a red folder (eza's cfg/.secret under cat's lit .env: cfg/'s at the take) all wait for their row's light.
+  // Null for none. Worked out once a layout and flow step, only while a waiting row's folder shares its `by`.)
+  lookWaits(wait) {
+    const L = this.L, R = L?.row, F = this.flow;
+    if (!(R instanceof Map) || !F) return null;
+    // (S: the way started at a sensitive row.)
+    const up = (r, s) => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self && !(s && p.sensIn) ? p : null; };
+    // ((MOD-2C6d) A meter's way up: red folders too, from any row.)
+    const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self ? p : null; };
+    let any = false;
+    for (const k of wait.keys()) { const r = R.get(k); if (r?.live && r.by != null && upM(r)) { any = true; break; } }
+    if (!any) return null;
+    const M = this.lookFor ??= new WeakMap(), got = M.get(L);
+    if (got && got.now === F.now && got.n === wait.size) { this.lookMeter = got.meter; return got.set; }
+    // (SEEN: the first look's waits (the flow's map, made for it), copied only once a row waits that it doesn't hold.)
+    let seen = got?.seen ?? wait;
+    if (got) for (const k of wait.keys()) if (!seen.has(k)) { if (!(seen instanceof Set)) seen = new Set(seen.keys()); seen.add(k); }
+    const under = new Set();
+    for (const r of L.rows ?? []) if (r.live && r.by != null && up(r, r.sens)) under.add(r.parent);
+    let held = null, lit = null, sens = null, more = null;
+    // ((MOD-2C6c, REV-MOD-2C6b's nit) A way up ends at a folder already in the set it would join: the rest of the way is in it
+    // already (3,000 rows under shared folders walked the same ways again). A sensitive row's way stops sooner (at red
+    // folders), so those go last: a plain row's way never ends at a folder only a sensitive row's way reached.)
+    const walk = (r, s) => {
+      const w = wait.has(r.key);
+      for (let p = up(r, s); p; p = up(p, s)) { const set = w ? (held ??= new Set()) : (lit ??= new Set()); if (set.has(p.key)) break; set.add(p.key); }
+    };
+    for (const r of L.rows ?? []) {
+      if (!r.live || r.by == null) continue;
+      // ((MOD-2C6d) One under another (a folder's own touch) that waits holds its folders' meters: walked below.)
+      if (under.has(r.key)) { if (wait.has(r.key)) (more ??= []).push(r); continue; }
+      if (r.sens) (sens ??= []).push(r); else walk(r, false);
+    }
+    // ((MOD-2C6d) The meters' hold (MH): the ways up from the waiting rows, red folders too. A plain row's is the way up it has
+    // walked (up without S is upM), so the folders held so far start it, each with its whole way.)
+    let mh = held !== null ? new Set(held) : null, ml = null;
+    if (sens !== null) for (const r of sens) walk(r, true);
+    if (held && lit) for (const p of lit) held.delete(p);
+    // ((MOD-2C6c) A red folder held here keeps its meter alone (lookMeter: listMeters' goalOnly, in its colour now; (MOD-2C6d)
+    // by the meters' hold below, its way up there too). Its row, RED whatever its `by`, shows its red with its alert as
+    // redWaits says: held as last drawn, a red folder whose alert lit while a plain row under it still waited stayed unlit
+    // with ⚠ lit (merge-f1's real scene, truth2c 24's "red fresh").)
+    if (held) for (const k of [...held]) if (R.get(k)?.sensIn) held.delete(k);
+    // ((MOD-2C6d) Then the sensitive rows' and the ones under others that wait, and (ML) the ways up from the rows lit since
+    // (SEEN, waiting no more), whose folders go; the folders held whole (their row) aside. A meter's way doesn't hang on where
+    // it starts, so it ends at a folder already in its set.)
+    const walkM = (r, set) => { for (let p = upM(r); p; p = upM(p)) { if (set.has(p.key)) break; set.add(p.key); } };
+    if (sens !== null) for (const r of sens) if (wait.has(r.key)) walkM(r, mh ??= new Set());
+    if (more !== null) for (const r of more) walkM(r, mh ??= new Set());
+    if (mh !== null && seen.size > wait.size) for (const k of seen.keys()) { if (wait.has(k)) continue; const r = R.get(k); if (r?.live && r.by != null) walkM(r, ml ??= new Set()); }
+    let meter = null;
+    if (mh) for (const k of mh) if (!(ml !== null && ml.has(k)) && !(held !== null && held.has(k))) (meter ??= new Set()).add(k);
+    const set = held?.size ? held : null;
+    M.set(L, { now: F.now, n: wait.size, set, meter, seen });
+    this.lookMeter = meter;
+    return set;
   }
   // ((LF) The rows' life in tree mode (life.js): what one layer's render of it needs (LAYER "rows", "meters" or "files":
   // each keeps the targets it drew last, so a fall glides, a rise is at once and a dying row's div new there starts its
@@ -4036,7 +4153,7 @@ export class Monitor {
     this.lifeWas[layer] = put;
     const held = this.lifeHolds();
     let soon = false;
-    const u = { now: this.now(), ends: this.lifeFn ? endsOf(L, this.lifeFn) : null, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)),
+    const u = { now: this.now(), ends: this.lifeFn ? this.litEnds(L, endsOf(L, this.lifeFn)) : null, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)),
       holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(),
       later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } },
       // ((FP2) A dying row's next loop joins at its window's middle: the rows drawn again then (the one life timer).)
@@ -4044,6 +4161,29 @@ export class Monitor {
     if (layer === "rows") { this.lifeHeldDrawn = held.tree; this.lifeU = u; if (cx) this.lifeNext(cx, u); }
     if (layer === "files") this.lifeFilesHeld = held.files;
     return u;
+  }
+  // ((MOD-2C6, the lead's call, Dec 14 18:55) Layout L's rows' ENDS with the lights the flow took after L was laid out
+  // (flow.js lit): a live path's row, and the folders above it, no sooner than its light plus Row life, so the death's
+  // layout and the dying bulb wait for it (that layout then lays the row out from its light). Kept a layout and lights.)
+  litEnds(L, ends) {
+    const F = this.flow, lit = F?.lit, rowOf = L?.rowOf, R = L?.row;
+    if (!ends || !lit?.size || !(rowOf instanceof Map) || !(R instanceof Map)) return ends;
+    const M = this.litEndsFor ??= new WeakMap(), k = M.get(L);
+    if (k && k.ends === ends && k.n === F.litN) return k.out;
+    const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000;
+    let out = null;
+    for (const [p, r] of lit) {
+      const key = rowOf.get(p);
+      if (key == null) continue;
+      const end = r.at + life;
+      for (let q = key; q != null; q = R.get(q)?.parent ?? null) {
+        const e = (out ?? ends).get(q);
+        if (e === undefined || !(e < end)) break;
+        (out ??= new Map(ends)).set(q, end);
+      }
+    }
+    M.set(L, { ends, n: F.litN, out: out ?? ends });
+    return out ?? ends;
   }
   // ((LF, the lead's 10-minute CPU run on the PC, Dec 11: after the last picture nothing changed on screen from +9 s to
   // +32 s while the boxes' 30 s fade by age kept the warm loop laying out and drawing each second) In tree mode a row's

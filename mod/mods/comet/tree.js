@@ -388,6 +388,9 @@ function classOf(id, mine, X, cls) {
 export function treeLayout(pic, o = {}) {
   const V = o.visible ?? null, now = o.now ?? pic?.at ?? 0, T = o.tries ?? tries(null);
   const life = rowLifeOf(o.rowlife) * 1000, foldto = foldToOf(o.foldto), group = o.group !== false, LF = { rowlife: life / 1000, floor: floorFor(o.floor, now) };
+  // ((MOD-2C6, the lead's call, Dec 14 18:55) O.lit(path, t): the time a touch lives its Row life from (its light, main.js
+  // from flow.js litOf); O.relit: paths whose light came since (looked at again).)
+  const LIT = typeof o.lit === "function" ? o.lit : null;
   const mapIn = v => v instanceof Map ? v : new Map(Object.entries(v && typeof v === "object" ? v : {}));
   const open = new Map(mapIn(o.open)), listed = mapIn(o.listed);
   const cap = Number.isFinite(o.cap) && o.cap >= 1 ? Math.floor(o.cap) : Infinity;
@@ -623,13 +626,14 @@ export function treeLayout(pic, o = {}) {
       const p = e.path;
       let x = recs.get(p);
       if (x !== undefined && x.s === w0) return;
-      const t = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, sens = alarmOf(e, alerted);
+      // ((MOD-2C6) Its Row life from its light (LIT); the floor by the touch's own time.)
+      const t0 = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, t = t0 === null || LIT === null ? t0 : LIT(p, t0), sens = alarmOf(e, alerted);
       // ((MOD-2C4) A folder's own entry counts once it has a touch (foOf), as a file's.)
       const fo = foOf(e), counts = (fo || !(e.folder && !e.folded)) && (sens || ownOut.size === 0 || !ownOut.has(p));
       if (!counts) { if (x !== undefined) { off(x, p); tally(x, -1); recs.delete(p); } return; }
       // ((ROWLIFE-2C2, the review's finding F) rowlife.js alive() written out (LF.floor is floorFor's already): it ran for
       // every entry of every layout, about a quarter of the whole entries' way in an interpreter.)
-      const show = t !== null && t > LF.floor && life - (now - t) > 0;
+      const show = t !== null && t0 > LF.floor && life - (now - t) > 0;
       // ((R2F-c, E9) Every entry weighs 1, an engine's folded folder too (its own listing's touch: its touched files are
       // entries of their own since E8, so weighing it by its count counted them twice, the review of E8's finding 2:
       // target read 3,103 for 1,675 files); one with no touch time is never a row and weighs nothing in a +N.)
@@ -676,6 +680,9 @@ export function treeLayout(pic, o = {}) {
       if (ownOut !== own0) { for (const p of ownOut) if (!own0.has(p)) again(p); for (const p of own0) if (!ownOut.has(p)) again(p); }
       for (const p of alerted) if (!A0.has(p)) again(p);
       for (const p of A0) if (!alerted.has(p)) again(p);
+      if (o.relit instanceof Set) for (const p of o.relit) again(p);
+      // ((MOD-2C6b) And those a whole-path layout kept for this index meanwhile (keep0 below).)
+      if (ix.relit) for (const p of ix.relit) again(p);
       while (ix.hk.length && ix.hk[0] <= now) { const x = heapPop(ix); if (x.on && x.t + life <= now && recs.get(x.e.path) === x) see(x.e); }
     } else {
       for (const e of pic?.files ?? []) see(e);
@@ -687,7 +694,7 @@ export function treeLayout(pic, o = {}) {
       ix.hk = K; ix.hv = Vh;
       for (let i = (K.length >> 1) - 1; i >= 0; i--) heapDown(ix, i);
     }
-    Object.assign(ix, { lid: log?.ix ?? null, ln: log?.n ?? null, now, own: ownOut, alerted });
+    Object.assign(ix, { lid: log?.ix ?? null, ln: log?.n ?? null, now, own: ownOut, alerted, relit: null });
     // ((SPEED-3) Each record that came on, went off or changed its kind: the kept lists of the folders it's in follow.)
     for (const x of chg) {
       const k1 = x.on ? kindOf(x.e) : null;
@@ -735,9 +742,13 @@ export function treeLayout(pic, o = {}) {
       if (unlit && !whole) return;
       // ((SHOW-M5) Through the lens: its touches of the kinds on (none: the whole space's untouched row).)
       const le = LENS && (!folder || fo) ? lensEntry(e0, LENS) : e0, e = le ?? e0;
-      const t = LENS && (le === null || unlit) ? null : lastOf(e), left = t === null || (folder && !fo) || !(t > LF.floor) ? 0 : Math.min(life, life - (now - t));
+      // ((MOD-2C6b, REV-MOD-2C6's Medium) Its Row life from its light (LIT), the floor by the touch's own time, as the index
+      // path has it: a search, a chip's lens, tracking, held rows and Dead boxes "gray" counted from the touch, 👁 and the
+      // death timer from the light. Its touchers bright by the same rule (lens.js lensTouchers' LIT).)
+      const t0 = LENS && (le === null || unlit) ? null : lastOf(e), t = t0 === null || LIT === null ? t0 : LIT(e.path, t0);
+      const left = t === null || (folder && !fo) || !(t0 > LF.floor) ? 0 : Math.min(life, life - (now - t));
       const live = left > 0;
-      if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0);
+      if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0, LIT, LF.floor);
       const isHeld = !live && held.size > 0 && held.has(e.path);
       if (!live && !isHeld && !(whole && mine)) return;
       let a = ABS.get(e.path);
@@ -1679,6 +1690,12 @@ export function treeLayout(pic, o = {}) {
     if (k !== undefined) return row.get(k) ?? null;
     for (let a = PL.abs(p); ; a = upA(a)) { const r = row.get(PL.key(a)); if (r) return r; if (a === "/") return null; }
   };
+  // ((MOD-2C6b, REV-MOD-2C6's Low 1) The kept quick index (ix0, below) takes the paths lit since the layout before (O.relit:
+  // read once, by whichever layout comes next) while its change log can still be followed (this picture its own or the
+  // next), so the quick layout that resumes it looks at them again: a chip's lens on and off within one picture left a
+  // row's ticks and meter counting from its touch until its heap end.)
+  const keep0 = ix === null && LENSIX.on && samePlaces && KI !== null && LENS !== null && V?.lensOnly === true && !whole ? KI : null;
+  if (keep0 !== null) { const k = keep0.ix, lg = o.log ?? null; if (lg !== null && !lg.dup && k.lid === lg.ix && (lg.n === k.ln || lg.n === k.ln + 1)) { if (o.relit instanceof Set) for (const p of o.relit) (k.relit ??= new Set()).add(p); } else k.relit = null; }
   const L = {
     mode: "tree", rows: rowsL, row, rowOf, byPath, prism, pillar, tree: { x: TX, w: treeW, right: RX },
     root: row.get("/") ?? null, spaces: spaces.map(s => ({ id: s.id, name: s.name, key: s.key, folder: s.folder, joined: s.joined, row: row.get(s.key) ?? null })),
@@ -1689,7 +1706,7 @@ export function treeLayout(pic, o = {}) {
     // layout of the same places: untouched here (its own node tree is another map).) ((LAYOUT-2C3, the review of
     // LAYOUT-2C2's issue 3: memory is tight) A chip's lens's alone (rows held under the pointer meanwhile too), not a search,
     // a tracked terminal, a comet count or the whole space, which can stay on for a session.)
-    ix0: ix === null && LENSIX.on && samePlaces && KI !== null && LENS !== null && V?.lensOnly === true && !whole ? KI : null,
+    ix0: keep0,
     // ((SPEED-3) Its rowOf's state (lid: one per layout) and what changed in it from the layout before's (rowLog: from that
     // state, the paths, the Map they're in), for files.js deltaRows.)
     lid: ++LAYOUT_N, rowLog: rlog === null ? null : { from: B.lid, paths: rlog, map: rowOf },

@@ -83,7 +83,9 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   m.flowFollow = () => {};
   // ((P2, item 2) `/` and a space's row are plain rows, never dimmed by their life (p2.mjs 2, l2.mjs): every other lit row is.)
   assert(m.L.root && opv(rowLife(w, m.L.root.key) ?? w.byId(`life:${m.L.root.key}`), "opacity") === 1, "/: its life div at full, a plain row");
-  const lit = m.L.rows.filter(r => r.color && !r.sens && r.ticks > 0 && !r.pinned && r.space == null && w.byId(r.id));
+  // ((MOD-2C6) Not a row drawn as before while its light waits (the flow's waits, or a red parent's: main.js rowWaits):
+  // its last drawn level, while its life, counted from its light since the lead's call of Dec 14 18:55, moved on.)
+  const lit = m.L.rows.filter(r => r.color && !r.sens && r.ticks > 0 && !r.pinned && r.space == null && w.byId(r.id) && !m.rowsWait?.has(r.key) && !m.redWait?.has(r.key));
   assert(lit.length >= 5, `lit rows drawn: ${lit.length}`);
   for (const r of lit) {
     const row = w.byId(r.id), life = rowLife(w, r.key);
@@ -169,7 +171,8 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   const onRows = m.pic.procs.filter(pr => m.filters.last.procs.has(pr.id) && typeof pr.at === "string" && m.L.rowOf.has(pr.at)).map(pr => m.L.rowOf.get(pr.at));
   // ((R2F-c) Round 2: a comet's head stays at the root (F2), no row is a comet's own box: the rows its process touched last
   // end by their row life too.)
-  assert(onRows.length > 0 && onRows.every(k => m.L.row.get(k)?.kind !== "file" || ends.get(k) === m.L.row.get(k).ends), `rows a comet was last on end by their row life (${onRows.length})`);
+  // ((MOD-2C6) By their row life from their light: no sooner than the layout's end, later when their light came after it.)
+  assert(onRows.length > 0 && onRows.every(k => m.L.row.get(k)?.kind !== "file" || (Number.isFinite(ends.get(k)) && ends.get(k) >= m.L.row.get(k).ends)), `rows a comet was last on end by their row life (${onRows.length})`);
   assert(m.lifeDue != null && near(m.lifeDue - Date.now(), Math.round(end - F - m.now()), 20), `one timer, due at its window's start (${m.lifeDue - Date.now()} ms)`);
   // Just before its window: no loops.
   await w.frame(Math.max(0, Math.round(end - F - m.now()) - 30));
