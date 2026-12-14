@@ -11,7 +11,8 @@
 //       or another part's doesn't; a render that throws is no cut.
 //    3. A picture's entries by path (list.js picIndex) made as it's committed, before any render of it.
 //    4. The chips' counts (main.js counts, alertCount) worked out in a relayout's or a commit's turn, never in a render.
-//    5. A pump that took a collection gets a turn of its own (the answer's apply, the stage after it go a turn on).
+//    5. A pump that took a collection gets a turn of its own (the answer's apply, the stage after it go a turn on); a
+//       space's first big picture's tree is laid out over 4 turns (a quarter, a half, three quarters, the whole).
 //   node tests/mod/rendercut.mjs        (RC_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-rendercut.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -280,10 +281,11 @@ if (on(4)) {
   pass(`4: the chips' counts never worked out in a render (${takes} in relayouts and commits)`);
 }
 
-// ---- 5. a collection gets a turn of its own ---------------------------------------------------------------------------------
+// ---- 5. a collection gets a turn of its own; a cold tree over four turns --------------------------------------------------
 // (plant-rc1: Herdr cut the first big picture's tree stage, 514 ms with a collection inside the whole laid out from the half.
 // A pump that took a collection (slow: the buffer's allocation made to wait 3 ms here) is followed by another turn before
-// the stage's work, and before an answer's apply.)
+// the stage's work, and before an answer's apply; a space's first big picture's tree is laid out over COLD_TREE_PARTS turns:
+// a quarter, a half, three quarters, then the whole.)
 if (on(5)) {
   if (!P?.PUMP) assert.fail("5: no collection pump (pump.js)");
   const STm = await import(modFile("stage"));
@@ -310,8 +312,10 @@ if (on(5)) {
   const i0 = t.indexOf("answer"), iw = t.indexOf("whole"), g0 = t.indexOf("gap"), g1 = t.indexOf("gap", g0 + 1), v = t.indexOf("visible");
   const okAnswer = i0 >= 0 && iw > i0 && t.slice(i0 + 1, iw).includes("sleep");
   const okGap = g0 >= 0 && g1 > g0 && v > g1 && t.slice(g0 + 1, g1).includes("sleep") && !t.slice(g0 + 1, g1).includes("visible");
-  assert(okAnswer && okGap && m.pic?.seq === 1, `a collection in the answer's pump: its apply in a later turn; in a stage gap's pump: the stage in a later turn (97ff15e3: no pump) (answer ${okAnswer}, gap ${okGap}; ${JSON.stringify(t.slice(0, 24))})`);
-  pass("5: a collection gets a turn of its own (the answer's apply and the stage after a slow pump go a turn on)");
+  const trees = t.filter(x => x === "tree").length, parts = (STm.COLD_TREE_PARTS ?? 2);
+  const okCold = m.pic?.seq === 1 && parts === 4 && trees === parts && halves === parts - 1;
+  assert(okAnswer && okGap && okCold, `a collection in the answer's pump: its apply in a later turn; in a stage gap's pump: the stage in a later turn; a space's first big picture's tree over 4 turns, 3 parts before the whole (97ff15e3: no pump; its tree over 2 turns) (answer ${okAnswer}, gap ${okGap}, tree turns ${trees} of ${parts}, parts ${halves}; ${JSON.stringify(t.slice(0, 24))})`);
+  pass(`5: a collection gets a turn of its own (the answer's apply and the stage after a slow pump go a turn on); the cold tree over ${trees} turns, ${halves} parts before the whole`);
 }
 
 console.log(`rendercut: ${passed} passed`);

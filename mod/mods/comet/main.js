@@ -139,7 +139,7 @@ import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
 // ((S2A) A picture's work in stages on separate turns, the loop's pace, the safety limit's clock, the list's scroll as a gesture.)
-import { STAGES, COLD_SPLIT, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, PACE_MIN_MS, PACE_SHARE, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageOut, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
+import { STAGES, COLD_SPLIT, COLD_TREE_PARTS, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, PACE_MIN_MS, PACE_SHARE, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageOut, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
 // ((P4) The safety words' width on the hint line.)
 import { textW } from "./look.js";
 // ((MD) Pictures of what changed: the held picture each loop applies them to.)
@@ -1430,7 +1430,7 @@ export class Monitor {
   chainOn(St) { if (St.run === undefined || St.run === this.chainRun) { this.chainWork = St.run ?? this.chainRun; this.chainBack = null; this.chainWorkAt = Date.now(); } }
   // (A relayout came between two stages: this picture's stages begin again from the visible set, from what's drawn now.)
   stageAgain(St) {
-    St.again = false; St.v = { pic: St.pic }; St.f = {}; St.vis = null; St.hues = null; St.bar = null; St.half = null; St.restarts = (St.restarts ?? 0) + 1;
+    St.again = false; St.v = { pic: St.pic }; St.f = {}; St.vis = null; St.hues = null; St.bar = null; St.half = null; St.coldT = 0; St.restarts = (St.restarts ?? 0) + 1;
     // ((M7) The cold parts and the warm begun again too (the parts fed already leave the Health's index made: the whole
     // picture's pass then makes the rest at once).)
     St.coldI = 0; St.cold = null; St.warm = 0;
@@ -1604,7 +1604,10 @@ export class Monitor {
         // ((S2A) The first layout of a big picture (no layout of its space before it: cold, ~30 ms in Herdr's engine) over
         // two turns: half its entries first (a layout no one draws: treeHalf), then the whole from it (T2's index takes the
         // rest as changes).)
-        if (St.copy && !St.half && this.splitsCold(St)) { St.half = this.treeHalf(St, T); St.repeat = true; return; }
+        // ((RENDERCUT-2C) Over COLD_TREE_PARTS turns (stage.js): the first quarter, the half and three quarters, each from the
+        // one before, then the whole: the whole from the half alone took 300-405 ms on the Cloud Desktop, 514 with a
+        // collection inside (Herdr cut it: plant-rc1 at 55.6 s).)
+        if (St.copy && (St.coldT ?? 0) < COLD_TREE_PARTS - 1 && ((St.coldT ?? 0) > 0 || this.splitsCold(St))) { St.coldT = (St.coldT ?? 0) + 1; St.half = this.treeHalf(St, T, St.coldT / COLD_TREE_PARTS); St.repeat = true; return; }
         // ((S2A) A staged picture's tree from a copy of the drawn layout's rows (treeLay: stage.js beforeOf), or from its
         // first half.)
         this.layCopy = Boolean(St.copy);
@@ -1866,10 +1869,11 @@ export class Monitor {
   }
   // ((S2A) St's picture's first half laid out (its files and outside entries' first halves; nobody draws it), as the
   // layout before its whole: its fold-back memory and busy folders let go, so the whole is laid out as from none.)
-  treeHalf(St, T) {
+  // ((RENDERCUT-2C) SHARE of its entries (a half before, now a quarter, a half, three quarters), each from the part before.)
+  treeHalf(St, T, share = 0.5) {
     const pic = St.pic;
-    const half = l => Array.isArray(l) ? l.slice(0, Math.ceil(l.length / 2)) : l;
-    const L1 = treeLayout({ ...pic, files: half(pic.files), outside: half(pic.outside) }, { before: null, ...this.treeOpts(St.base, T, St.vis) });
+    const half = l => Array.isArray(l) ? l.slice(0, Math.ceil(l.length * share)) : l;
+    const L1 = treeLayout({ ...pic, files: half(pic.files), outside: half(pic.outside) }, { before: St.half ?? null, ...this.treeOpts(St.base, T, St.vis) });
     L1.clearKept?.();
     L1.busyKeys = new Set();
     return L1;

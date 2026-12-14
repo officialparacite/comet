@@ -196,5 +196,11 @@
   "engine.js",
   "  const gc = pump(\"answer\") >= PUMP_GC_MS;",
   "  const gc = pump(\"answer\") < 0;"
+ ],
+ [
+  "RC-6d (plant-rc1) the cold tree over two turns again",
+  "stage.js",
+  "export const COLD_TREE_PARTS = 4;",
+  "export const COLD_TREE_PARTS = 2;"
  ]
 ]

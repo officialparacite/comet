@@ -264,7 +264,10 @@ if (on(3)) {
   };
   const bigOut = await both(big);
   same(bigOut, "a big first picture, then live ones");
-  assert.equal(bigOut.halves, 1, `its cold layout made over two turns, once (${bigOut.halves})`);
+  // ((RENDERCUT-2C) Its parts before the whole: stage.js COLD_TREE_PARTS - 1 of them (a quarter, a half, three quarters; one,
+  // the half, before).)
+  const COLD_PARTS_BEFORE = ((await import(modFile("stage"))).COLD_TREE_PARTS ?? 2) - 1;
+  assert.equal(bigOut.halves, COLD_PARTS_BEFORE, `its cold layout made over ${COLD_PARTS_BEFORE + 1} turns, once (${bigOut.halves})`);
   // (A folder whose entries the two halves share (busy only as a whole), old rows folding back to 3 levels: the first
   // half's rows leave no fold-back memory behind.)
   const across = async (w, look) => {
@@ -279,7 +282,7 @@ if (on(3)) {
   };
   const acrossOut = await both(across, { shared: { "comet.foldto": 3 } });
   same(acrossOut, "a big first picture with a folder across its halves, old rows folding back to 3 levels");
-  assert.equal(acrossOut.halves, 1, "(its cold layout over two turns)");
+  assert.equal(acrossOut.halves, COLD_PARTS_BEFORE, `(its cold layout over ${COLD_PARTS_BEFORE + 1} turns)`);
   // (The engine's scene: E8's fixture, its pictures 3-5 s apart; and the replay's when COMET_S2A_REPLAY names its lines.)
   const scene = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
   const real = list => async (w, look) => { let t = list[0].at; for (const p of list) { await w.frame(Math.max(0, p.at - t)); t = p.at; w.core.push({ ...JSON.parse(JSON.stringify(p)), comet: 1, kind: "picture" }); await look(); } };

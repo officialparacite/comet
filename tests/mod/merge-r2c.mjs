@@ -84,7 +84,8 @@ if (on()) {
   await until(w, 10);
   const names = sg.seen.filter(x => x.seq === 10).map(x => x.name), count = k => names.filter(x => x === k).length;
   assert.equal(count("visible"), ST.COLD_PARTS, `its visible set over ${ST.COLD_PARTS} turns (${names})`);
-  assert.equal(count("tree"), 2, `its tree over two turns, half and whole (${names})`);
+  // ((RENDERCUT-2C) Over ST.COLD_TREE_PARTS turns now (a quarter, a half, three quarters, the whole), two before it.)
+  assert.equal(count("tree"), ST.COLD_TREE_PARTS ?? 2, `its tree over ${ST.COLD_TREE_PARTS ?? 2} turns, its parts and the whole (${names})`);
   assert(count("files") >= 3, `its files rows warmed over turns, then made (${count("files")}: ${names})`);
   const turns = sg.seen.filter(x => x.seq === 10 && x.name !== "commit").map(x => x.at);
   assert(turns.every((x, i) => !i || x > turns[i - 1]), "each a turn of its own (a later stub ms each)");
