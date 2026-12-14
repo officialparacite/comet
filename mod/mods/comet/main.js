@@ -1503,6 +1503,7 @@ export class Monitor {
     stageSet(this, St);
     this.alertsMoved();
     this.flowTake(St.base, St.vis);
+    this.countsReady();
     this.refresh(St.what, cx);
     St.times.push(["commit", clockMs() - t0, Date.now() - w0]);
     this.safeTurn(Date.now() - w0);
@@ -1643,6 +1644,8 @@ export class Monitor {
     // ((FF) In tree mode the flow's cables and heads, and the new picture's ripples and sparks: flowTake ((M1) after the tree's
     // layout: a new picture in tree mode is laid out as a tree here too, treeLay, not as boxes until the next relayout).)
     this.flowTake(base, St.vis);
+    // ((RENDERCUT-2C) The chips' counts and the ⚠ chip's for the drawn picture here, not in the bar's render (countsReady).)
+    this.countsReady();
     this.histTickSoon(cx);
     this.seq = Number(pic.seq) || 0;
     this.run = runOf(pic);
@@ -1800,6 +1803,8 @@ export class Monitor {
     this.flowTake(now, vis);
     // ((H2) Rows whose life ran out since: their files below the files Inspector's line.)
     this.histTake(this.pic, now);
+    // ((RENDERCUT-2C) The chips' counts for the new layout here, not in the bar's render (countsReady).)
+    this.countsReady();
     this.safeTurn(Date.now() - w0);
     // ((S2C) Its work, whether the next relayout from a timer or a setting is made in stages: relaySoon.)
     this.layWas = Date.now() - w0;
@@ -2451,6 +2456,12 @@ export class Monitor {
     }
     return this.countsShown = k.shown ?? k.n;
   }
+  // ((RENDERCUT-2C) The chips' counts (counts) and the ⚠ chip's (alertCount) worked out in the turn that changed the layout
+  // or the picture (a relayout, a commit), after the flow has taken it, so the bar's and the chips' renders find them made:
+  // with the counts' log out of step (a relayout's own visible set, a Row life change) LiveCounts counts afresh, 40-50 ms in
+  // Herdr's engine on the Cloud Desktop, and 11 of the 22 render cuts at 97ff15e3 (plant-rc0) were the bar's or the chips'
+  // render inside counts or alertCount. The same values the render would work out: the same memo, the flow's clock.)
+  countsReady() { this.counts(); this.alertCount(); }
   // ((MOD-2C4e) When path P's row lights, for layout L's paths (null: nothing waits): its row's light in the flow's waits
   // (flow.js lightWaits: its ripple on its way, its cable growing, a row not shown yet), by its row's key (L.where, T2's
   // rule; else L.rowOf); null when it doesn't wait. Only once the flow has taken L (before, its waits are another layout's).)

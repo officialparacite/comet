@@ -10,6 +10,7 @@
 //       again, the cut render still a frame; the same part cut twice within 10 s steps the safety limit up one, a lone cut
 //       or another part's doesn't; a render that throws is no cut.
 //    3. A picture's entries by path (list.js picIndex) made as it's committed, before any render of it.
+//    4. The chips' counts (main.js counts, alertCount) worked out in a relayout's or a commit's turn, never in a render.
 //   node tests/mod/rendercut.mjs        (RC_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-rendercut.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -234,6 +235,42 @@ if (on(3)) {
   noErrors(w);
   assert(taken && before === true && walked === 0, `a picture's entries by path made as it's committed, before any render of it, and no render walks its entries (97ff15e3: built by the first render of the rows) (taken ${taken}, made before a render ${before}, entry lists walked in renders ${walked})`);
   pass("3: the picture's index made in its commit, before any render");
+}
+
+// ---- 4. the chips' counts out of render -----------------------------------------------------------------------------------
+// (main.js counts and alertCount: the live files by kind (tabs.js LiveCounts) and the ⚠ chip's files. 97ff15e3 left them to
+// the bar's and the chips' next render after a relayout made at once, where a Row life change or a relayout's own visible
+// set counts afresh: 40-50 ms of the render in Herdr's engine on the cloud, 11 of plant-rc0's 22 cuts.)
+if (on(4)) {
+  const TM = await import(modFile("tabs"));
+  const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50;
+  // (Each of LiveCounts' passes over the files: take (from the log, or afresh), shown (as the rows show them), livesShown
+  // (the ⚠ chip's lives).)
+  let inRender = 0, takes = 0;
+  const LP = TM.LiveCounts.prototype, was = {};
+  for (const k of ["take", "shown", "livesShown"]) { const f = was[k] = LP[k]; LP[k] = function (...a) { takes++; if (w.h.phase === "render") inRender++; return f.apply(this, a); }; }
+  await show(w, busy(1, 8, T1, true));
+  await show(w, busy(2, 10, T1, true));
+  // (A relayout made at once (a setting's), then Row life a step down and back (each counted afresh: another life).)
+  // (With the bar drawn again (a Show switch's or a Dead boxes change's relayout: top, map, insp, hint).)
+  const ALL = { top: true, map: true, insp: true, hint: true };
+  S.call(w.root, "event", cx => m.relaySoon(cx, ALL));
+  for (let i = 0; i < 6; i++) await w.frame(16);
+  // (A relayout in stages, as one after a heavy layout is (layWas: STAGE_WORK_MS or more): its commit, relayCommit.)
+  m.layWas = 50;
+  const st0 = takes;
+  S.call(w.root, "event", cx => m.relaySoon(cx, ALL));
+  for (let i = 0; i < 20; i++) await w.frame(16);
+  const staged = takes - st0;
+  S.call(w.root, "event", cx => m.rowLifeStep(-1, cx));
+  for (let i = 0; i < 6; i++) await w.frame(16);
+  S.call(w.root, "event", cx => m.rowLifeStep(1, cx));
+  for (let i = 0; i < 6; i++) await w.frame(16);
+  await show(w, busy(3, 12, T1, true));
+  Object.assign(LP, was);
+  noErrors(w);
+  assert(takes > 0 && staged > 0 && inRender === 0, `the chips' live counts worked out in the relayout's or the commit's turn, never in a render (97ff15e3: the bar's render after a relayout or a Row life change counted them, afresh) (${inRender} of ${takes} passes over the counts in a render; ${staged} in a staged relayout)`);
+  pass(`4: the chips' counts never worked out in a render (${takes} in relayouts and commits)`);
 }
 
 console.log(`rendercut: ${passed} passed`);

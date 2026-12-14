@@ -148,5 +148,29 @@
   "list.js",
   "export const indexPic = pic => { picIndex(pic); };",
   "export const indexPic = pic => { void pic; };"
+ ],
+ [
+  "RC-4a (RENDERCUT-2C, the bar's cuts) a commit leaves the chips' counts to the bar's render",
+  "main.js",
+  "    // ((RENDERCUT-2C) The chips' counts and the ⚠ chip's for the drawn picture here, not in the bar's render (countsReady).)\n    this.countsReady();\n",
+  "\n"
+ ],
+ [
+  "RC-4b (the bar's cuts) a relayout made at once leaves them to the bar's render",
+  "main.js",
+  "    // ((RENDERCUT-2C) The chips' counts for the new layout here, not in the bar's render (countsReady).)\n    this.countsReady();\n",
+  "\n"
+ ],
+ [
+  "RC-4c (the bar's cuts) a staged relayout's commit leaves them to the bar's render",
+  "main.js",
+  "    this.flowTake(St.base, St.vis);\n    this.countsReady();\n    this.refresh(St.what, cx);",
+  "    this.flowTake(St.base, St.vis);\n    this.refresh(St.what, cx);"
+ ],
+ [
+  "RC-4d (the bar's cuts) countsReady works out only the ⚠ chip's",
+  "main.js",
+  "  countsReady() { this.counts(); this.alertCount(); }",
+  "  countsReady() { this.alertsFor = null; }"
  ]
 ]
