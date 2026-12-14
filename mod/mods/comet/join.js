@@ -109,7 +109,17 @@ export function joinPics(shown, added = []) {
       into.push({ ...e, path, space: sid });
       byPath.set(path, [into === files ? "files" : "outside", into.length - 1]);
     }
-    for (const p of pic.procs ?? []) { if (!p || seen.has(String(p.id))) continue; seen.add(String(p.id)); procs.push({ ...p, space: sid }); }
+    // ((MOD-2C4g, REV-MOD-2C4f: an added space's touches rippled into the shown space's project row) Its processes' places,
+    // trail, files and `at` re-spelled as its files are, so flow.js finds their rows (rowFor: an added space's `b.txt` was
+    // the shown space's `b.txt`, or its "" row): their ripples run to the added space's own rows. One that can't be made
+    // absolute (no home or temp folder to spell it by) is left out.)
+    const at0 = p => { const q = typeof p === "string" ? respell(p) : null; return q === null ? undefined : q; };
+    const steps = list => Array.isArray(list) ? list.flatMap(x => { if (!Array.isArray(x) || typeof x[0] !== "string") return [x]; const q = at0(x[0]); return q === undefined ? [] : [[q, ...x.slice(1)]]; }) : list;
+    for (const p of pic.procs ?? []) {
+      if (!p || seen.has(String(p.id))) continue;
+      seen.add(String(p.id));
+      procs.push({ ...p, space: sid, places: steps(p.places), trail: steps(p.trail), files: steps(p.files), at: typeof p.at === "string" ? at0(p.at) ?? null : p.at ?? null });
+    }
     for (const x of pic.alerts ?? []) {
       const path = x && typeof x.path === "string" ? respell(x.path) : null, k = `${path}\u0000${x?.proc}\u0000${x?.at}`;
       if (path === null || alertSeen.has(k)) continue;

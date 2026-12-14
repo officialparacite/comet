@@ -1274,7 +1274,7 @@ if (on(16)) {
 // writes on), 6 ("read 1×" for a stat), 8 (joined spaces merged a content read into a details read).)
 if (on(17)) {
   const B = "1@1", E = "1@1/eza", P17 = process.env.T2C_PART ?? null, part = x => P17 === null || P17 === x;
-  // (T2C_PART=a|a2|a3|a4|a5|a6|b|c|d|e|f|g|h|i|j: that part alone, to see each fail on the mod before it.)
+  // (T2C_PART=a|a2|a3|a4|a5|a6|b|c|d|e|f|g|h|i|j|k: that part alone, to see each fail on the mod before it.)
   // ((MOD-2C4g) The rows drawn lit, what the files Inspector lists of KEYS and the chips' counts, frame by frame (16 ms, as
   // Herdr draws them) to the end of the flow's motion. A row is drawn lit once it's drawn and its light has come (not among
   // the rows the last render drew waiting: main.js rowWaits, rowsWait), and stays so while a newer touch's light waits
@@ -1720,6 +1720,39 @@ if (on(17)) {
     }
     w.h.errors = w.h.errors.filter(e => !/cut \(truth2c/.test(String(e)));
     assert(cut && off.length <= 2 && keys.every(k => (m.F?.rows ?? []).some(r => r.path === k)), `a cut inside filesFollow: the files Inspector lists the rows drawn lit within two frames (5518df17: 38 frames short) (${JSON.stringify({ cut, framesShort: off.length })})`);
+    noErrors(w);
+  }
+  // (k) (Part MOD-2C4g, REV-MOD-2C4f: an added space's touches rippled into the shown space's project row, older than its
+  // range) beta added to the view (its tab's +), then a new process in beta reads four new files: its ripples run to beta's
+  // own rows (~/w/beta/b-f*.txt), none to the shown space's; none of them lit, listed or counted before its cable lands;
+  // 👁 and the files Inspector with the rows at every frame (rv-sync.mjs RV_SCEN=joined; 5518df17: one ripple, to "", and
+  // beta's rows lit, listed and counted at the take).
+  if (part("k")) {
+    main.forgetHistories?.();
+    const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: `${HOME}/w/beta`, machine: null, branch: null, active: false, status: null, tabs: [{ id: "tb2", index: 1, name: "1", active: true }] };
+    const SPB = { id: "sp2", name: "beta", folder: BETA.folder, home: HOME, tmp: `${HOME}/T`, always: false, open: true };
+    const w = await world({ spaces: [SP, BETA], pics: [], history: 300, size: [2100, 1300], shared: { "comet.safety": false }, opened: ["sp", "sp2"] });
+    w.core.bySpace = { sp2: [{ ...picture(1, H().clock - 2000, [proc("2@2", "bash", [], { started: H().clock - 60_000 })], []), space: SPB }] };
+    await w.frame(5);
+    const m = w.monitor(), T1 = H().clock + 50, Q = "2@2/rd2", names = Array.from({ length: 4 }, (_, i) => `b-f${i}.txt`), keys = names.map(n => `~/w/beta/${n}`);
+    w.core.push(picture(1, T1, [proc(B, "bash", [], { started: T1 - 60_000 })], []));
+    for (let i = 0; i < 60 && m.pic?.seq !== 1; i++) await w.frame(50);
+    for (let i = 0; i < 20; i++) await w.frame(16);
+    await w.hover("top-tab:sp2");
+    await w.click("top-tab-join:sp2");
+    for (let i = 0; i < 20 && !(m.pic?.spaces?.length === 2 && m.pic.space?.joined?.[0]?.seq === 1); i++) await w.frame(60);
+    assert(m.pic?.spaces?.length === 2, `(beta added to the view: ${JSON.stringify(m.pic?.spaces?.map(x => x.id))})`);
+    for (let i = 0; i < 40; i++) await w.frame(16);
+    const T = H().clock + 50;
+    w.core.pushTo("sp2", { ...picture(2, T, [proc("2@2", "bash", [], { started: T - 60_000 }), proc(Q, "rd2", names.map((p, i) => [p, "read", T - 50 + i]), { parent: "2@2", pid: 955, started: T - 60 })], names.map((p, i) => entry(p, [[Q, "read", 1, T - 50 + i]]))), space: SPB });
+    let rip = null, land = null, early = [];
+    const ever = new Set();
+    for (let i = 0; i < 300 && !(m.pic?.outside ?? []).some(e => e.path.endsWith("b-f0.txt")); i++) await w.frame(16);
+    { const F = m.flow, c = F.byId.get(Q); land = c ? c.born + FL.GROW_MS : null; rip = F.ripples.filter(r => r.by === Q).map(r => r.key); }
+    const fr = await framesOf(w, keys, { ever });
+    early = fr.filter(r => land !== null && r.t < land && (r.lit || r.listed));
+    const off = fr.filter(r => r.off.length || r.lit !== r.listed);
+    assert(rip.length === 4 && rip.every(k => keys.includes(k)) && land !== null && !early.length && !off.length && fr.at(-1).lit === 4, `an added space's new process: its ripples run to its own rows, none lit or listed before its cable lands, the files Inspector with the rows at every frame (5518df17: one ripple, to "", its rows lit at the take) (${JSON.stringify({ rip, early: early[0] ?? null, off: off[0] ?? null, end: fr.at(-1) })})`);
     noErrors(w);
   }
   pass("17 (MOD-2C4e): a new cable's ripples wait for it to land at / (/ lights then, its rows as their ripples arrive), the files Inspector and the 👁 chip follow the rows; fresh folders on a ripple's way show as its front reaches them; the close rule looks each toucher up once and passes over touches older than the close; a details read is said \"details read N×\" (History: \"read the details of\"); joined spaces merge a row's kinds key by key");

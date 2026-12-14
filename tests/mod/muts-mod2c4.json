@@ -1150,5 +1150,17 @@
 "main.js",
 "    let by = null, out = null, moved = false, back = false, keys = null;\n",
 "    this.filesHeldBack = false; this.filesHeldKeys = null;\n    let by = null, out = null, moved = false, back = false, keys = this.filesHeldKeys;\n"
+],
+[
+"MOD2C4-192 (MOD-2C4g) an added space's processes as it sent them (their places spelled from their own folder: ripples into the shown space's rows)",
+"join.js",
+"procs.push({ ...p, space: sid, places: steps(p.places), trail: steps(p.trail), files: steps(p.files), at: typeof p.at === \"string\" ? at0(p.at) ?? null : p.at ?? null });",
+"procs.push({ ...p, space: sid });"
+],
+[
+"MOD2C4-193 (MOD-2C4g) an added space's processes' places alone left as sent",
+"join.js",
+"places: steps(p.places), trail:",
+"places: p.places, trail:"
 ]
 ]
