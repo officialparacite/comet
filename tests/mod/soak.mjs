@@ -228,6 +228,9 @@ if (on(6)) {
   assert(kept instanceof Map && kept.size > 0, `the views' histories are on globalThis["comet.histories"] (${kept && kept.size}; f135b06: in module scope only)`);
   assert(parts instanceof Map && parts.get(m.pk) === m, "the build's Monitors in its PARTS");
   // The module loaded again into the same VM, as Herdr does on a hot deploy (QuickJS keeps the old one's scope).
+  // ((RENDERCUT-2Cc) main.js alone, so it shares this build's other modules and their registry of caches (build.js), where
+  // its own render mark registers (keep): let go again below, so the sections after this one count this build's own.)
+  const reg0 = new Set(globalThis["comet.build"]?.caches ?? []);
   const next = await import(`${modFile("main")}?deploy=${Date.now()}`);
   // ((CRASH2, the review's L8) Loaded, the new build lets go of nothing yet: a reload that fails after its modules load
   // keeps the last good build's views going, their History whole.)
@@ -245,6 +248,7 @@ if (on(6)) {
   assert(globalThis["comet.histories"] instanceof Map && globalThis["comet.histories"] !== kept, "the new build's own map");
   assert(parts.size === 0 && globalThis["comet.parts"] === next.PARTS && next.PARTS.size === 1, `the build before's Monitors let go (its PARTS ${parts.size}; the new build's ${next.PARTS?.size}, on globalThis["comet.parts"]: ${globalThis["comet.parts"] === next.PARTS})`);
   await S.closeCopy(v);
+  { const reg = globalThis["comet.build"]?.caches; for (const c of [...(reg ?? [])]) if (!reg0.has(c)) reg.delete(c); }
   pass("(CRASH) a hot deploy (the module loaded again into the same VM) lets go of the build before's histories; ((CRASH2)) and of its Monitors (PARTS), both at the new build's first Monitor, so a reload failing after its modules load keeps the views' History");
   // ((CRASH3, the crash-fix2 review's L3) A reload whose first Monitor throws while it's made (Herdr then keeps the last good
   // views): the views drawn before keep their Monitors, History and polls. b447a67 took over as the Monitor was made, so its
@@ -299,6 +303,9 @@ if (on(6)) {
     const held = { timer: PA.pumpTimer().m === m3, mark: mod.main.renderingNow?.()?.m === m3 };
     assert(cut && held.timer && held.mark, `(the build before's copy on screen: its pump timer and a cut render's mark hold its Monitor: ${JSON.stringify({ cut, ...held })})`);
     const ref = new WeakRef(m3);
+    // (This build's registry of caches, for the sections after this one: their worlds are this build's again, which a newer
+    // build never hands back to in Herdr, and the new build's take-over empties the registry.)
+    const meA = globalThis["comet.build"], keptA = [...(meA?.caches ?? [])];
     const dir = dirname(fileURLToPath(modFile("main"))), d = `${dir}-reload`;
     mkdirSync(d, { recursive: true });
     for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(d, f));
@@ -320,6 +327,7 @@ if (on(6)) {
     for (let i = 0; i < 4; i++) { await S.settle(); gc(); }
     const gone = ref.deref() === undefined;
     await S.closeCopy(v);
+    for (const c of keptA) meA?.caches?.add(c);
     assert(after.timer === null && after.mark === null && gone, `the build before's pump timer and render mark let go at the new build's first render, and its Monitor collected (timer ${after.timer ? "held" : "null"}, mark ${after.mark ? "held" : "null"}, Monitor ${gone ? "collected" : "STILL ALIVE"}; 91210e63: its PT.m kept it for the VM's life)`);
     pass("((RENDERCUT-2Cc)) a hot reload with every module its own: the build before's pump timer and cut render mark let go at the new build's first render, its Monitor collected");
   }
