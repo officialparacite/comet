@@ -51,6 +51,13 @@ pub struct Proc {
     pub auid: u32,
     /// The program it runs (`executable.path`).
     pub exe: String,
+    /// Linux: its START, the boot clock's nanoseconds when it started
+    /// (CLOCK_BOOTTIME), which every serve of one boot reads the same, so its
+    /// key (`pid@ms`) is made from it and stays one across engine restarts
+    /// whatever the wall clock did meanwhile (part ENG-2C9, REV-ENG-2C's
+    /// nit 9: `start` comes through each serve's own wall − boot offset).
+    /// None (the Mac): `start_time` is the kernel's own, the same in every run.
+    pub boot_start: Option<i64>,
 }
 
 /// What kind of thing a path is, from its `stat` when eslogger gave one.
@@ -227,6 +234,7 @@ fn proc_of(p: Option<RawProc>) -> Result<Proc> {
         euid: t.euid,
         auid: t.auid,
         exe: p.executable.map(|f| f.path.into_owned()).unwrap_or_default(),
+        boot_start: None,
     })
 }
 

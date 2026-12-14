@@ -56,7 +56,7 @@ pub(crate) struct S {
 }
 
 pub(crate) fn proc(pid: i32, ppid: i32, exe: &str) -> Proc {
-    Proc { pid, start: pid as i64 * NS_PER_MS, ppid, ruid: UID, euid: UID, auid: UID, exe: exe.into() }
+    Proc { pid, start: pid as i64 * NS_PER_MS, ppid, ruid: UID, euid: UID, auid: UID, exe: exe.into(), boot_start: None }
 }
 
 impl S {
@@ -5685,7 +5685,7 @@ fn eng2c7_an_exchange_below_a_listed_file_lands_in_a_folder() {
 
 /// Process `pid` of parent `ppid` running `exe`, started at `ms`.
 fn proc_at(pid: i32, ppid: i32, exe: &str, ms: i64) -> Proc {
-    Proc { pid, start: ms * NS_PER_MS, ppid, ruid: UID, euid: UID, auid: UID, exe: exe.into() }
+    Proc { pid, start: ms * NS_PER_MS, ppid, ruid: UID, euid: UID, auid: UID, exe: exe.into(), boot_start: None }
 }
 
 /// `parent` forks `pid` at `ms`, which execs `exe` with `args` a

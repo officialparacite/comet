@@ -222,7 +222,9 @@ impl Procs {
         let process = Process {
             pid: p.pid,
             start: p.start,
-            key: format!("{}@{}", p.pid, crate::time::ms(p.start)),
+            // (Linux: from its start on the boot clock, the same in every
+            // serve of one boot: part ENG-2C9.)
+            key: format!("{}@{}", p.pid, crate::time::ms(p.boot_start.unwrap_or(p.start))),
             parent,
             name,
             exe: p.exe.clone(),
@@ -395,7 +397,7 @@ mod tests {
     use super::*;
 
     fn p(pid: i32, start: i64, ppid: i32, exe: &str) -> event::Proc {
-        event::Proc { pid, start, ppid, ruid: 503, euid: 503, auid: 503, exe: exe.into() }
+        event::Proc { pid, start, ppid, ruid: 503, euid: 503, auid: 503, exe: exe.into(), boot_start: None }
     }
 
     fn terminal(shell: i32, front: Option<i32>) -> Terminal {
@@ -472,6 +474,24 @@ mod tests {
         assert_ne!(a, b);
         assert_eq!(ps.list[a].key, "300@1");
         assert_eq!(ps.list[b].key, "300@3");
+    }
+
+    #[test]
+    fn eng2c9_a_linux_processs_key_is_its_start_on_the_boot_clock() {
+        // (Part ENG-2C9, REV-ENG-2C's nit 9) Linux's start is the boot
+        // clock's, made wall time through each serve's own reading of the two
+        // clocks: a wall clock set between two serves moved it, and the key
+        // with it. The key is the boot clock's start, the same in both; the
+        // start shown stays wall time.
+        let at = |wall: i64| event::Proc { boot_start: Some(5_000_000_000), ..p(300, wall, 1, "/bin/cat") };
+        let (mut a, mut b) = (Procs::new(&[]), Procs::new(&[]));
+        let (x, y) = (a.get(&at(1_765_000_000_000_000_000)), b.get(&at(1_765_003_600_000_000_000)));
+        assert_eq!((a.list[x].key.as_str(), b.list[y].key.as_str()), ("300@5000", "300@5000"));
+        assert_eq!(b.list[y].start - a.list[x].start, 3_600_000_000_000);
+        // A fork's child too.
+        let child = event::Proc { boot_start: Some(6_000_000_000), ..p(301, 1_765_003_601_000_000_000, 300, "/bin/cat") };
+        let c = b.fork(y, &child).0;
+        assert_eq!(b.list[c].key, "301@6000");
     }
 
     #[test]

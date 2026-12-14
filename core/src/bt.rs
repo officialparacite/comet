@@ -1121,7 +1121,7 @@ impl Reader {
                 name
             }
         };
-        let proc = Proc { pid, start: sh.wall(start), ppid, ruid: uid, euid, auid: luid, exe };
+        let proc = Proc { pid, start: sh.wall(start), ppid, ruid: uid, euid, auid: luid, exe, boot_start: Some(start) };
         let mut give = |me: &mut Reader, what: What| {
             out.push(Event { time, mono, seq: me.next, proc: proc.clone(), what });
             me.next += 1;
@@ -1217,7 +1217,7 @@ impl Reader {
             Body::Forked(child, cstart, cppid) => {
                 let exe = proc.exe.clone();
                 sh.keep((child, cstart), exe.clone());
-                let child = Proc { pid: child, start: sh.wall(cstart), ppid: cppid, ruid: uid, euid, auid: luid, exe };
+                let child = Proc { pid: child, start: sh.wall(cstart), ppid: cppid, ruid: uid, euid, auid: luid, exe, boot_start: Some(cstart) };
                 give(self, What::Fork { child });
             }
             Body::Ran(how, exe, argc, arglen, args) => {
@@ -1488,7 +1488,7 @@ mod tests {
         let (ev, r) = read(t.as_bytes());
         let what: Vec<What> = ev.iter().map(|e| e.what.clone()).collect();
         let st = |x: &str| x.to_string();
-        let child = Proc { pid: 8, start: OFF + 4_100_000_000, ppid: 7, ruid: 1000, euid: 1000, auid: 1000, exe: st("bash") };
+        let child = Proc { pid: 8, start: OFF + 4_100_000_000, ppid: 7, ruid: 1000, euid: 1000, auid: 1000, exe: st("bash"), boot_start: Some(4_100_000_000) };
         assert_eq!(
             what,
             vec![

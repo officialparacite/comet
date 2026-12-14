@@ -181,7 +181,7 @@ mod tests {
     use crate::event::{Proc, What};
 
     fn ev(time: i64, seq: u64) -> Event {
-        let proc = Proc { pid: 1, start: 0, ppid: 0, ruid: 0, euid: 0, auid: 0, exe: String::new() };
+        let proc = Proc { pid: 1, start: 0, ppid: 0, ruid: 0, euid: 0, auid: 0, exe: String::new(), boot_start: None };
         Event { time, mono: None, seq, proc, what: What::Exit }
     }
 

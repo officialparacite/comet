@@ -60,7 +60,7 @@ struct S {
 }
 
 fn proc(pid: i32, ppid: i32, exe: &str) -> Proc {
-    Proc { pid, start: pid as i64 * NS_PER_MS, ppid, ruid: UID, euid: UID, auid: UID, exe: exe.into() }
+    Proc { pid, start: pid as i64 * NS_PER_MS, ppid, ruid: UID, euid: UID, auid: UID, exe: exe.into(), boot_start: None }
 }
 
 impl S {

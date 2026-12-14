@@ -218,7 +218,7 @@ open at once).
   twice: the review of SHOW-E6, its finding 1), and a close that comes after its program's exit
   (its pipe behind the exit's) still finds the opening, kept for the 2 s the engine waits for
   closes (its finding 2). A row whose kinds changed is a changed entry in a changes answer
-  (its `v` moves). `run` (part ENG-2C8) is the key (`pid@start_ms`, as a family root's circle id
+  (its `v` moves). `run` (part ENG-2C8) is the key (`pid@ms`, as a family root's circle id
   spells it) of the run of its circle that made its newest touch, a string after the kinds object
   (null if not known); `kind runs`, sent only when a kind's newest touch was another run's, is an
   object of those kinds, each that run's key (`{"read": "3001@1796731731000"}`: build 1 read
@@ -226,7 +226,10 @@ open at once).
   ended and its process was let go; the engine keeps each key while a row names it (the upkeep
   lets go of the others), and a touch's run goes with its time through every way rows and kinds
   move (a rename's history, a save's way home, a run joining its name's circle, a process
-  becoming another program, an opening a close said changed the file).
+  becoming another program, an opening a close said changed the file). A key is `pid@ms`, ms its
+  start: on the Mac since 1970 (the kernel's own start, the same in every run), on Linux on the
+  boot clock (part ENG-2C9), so a process keeps its key across engine restarts within one boot on
+  both systems whatever the wall clock did; read it as a name, not a time.
 - **A circle's runs** (part ENG-2C8): a circle stands for every run of its name under its parent
   (named by its newest, dated by its earliest shown), so each proc entry also lists its shown runs,
   `"runs": [{"key", "up", "started", "ended", "argc", "argv", "exe", "real", "script"}, ...]`: each

@@ -1205,3 +1205,48 @@ fn a_closing_spaces_answer_says_how_far_behind_the_engine_is() {
     }
     f.stop();
 }
+
+#[test]
+fn eng2c9_a_processs_key_stays_the_same_across_a_clock_set_between_two_serves() {
+    // (Part ENG-2C9, REV-ENG-2C's nit 9) Each serve turns the boot clock into
+    // wall time through its own reading of the two clocks, so a wall clock
+    // set between two serves (an NTP step after a resume) moved the start of
+    // every process older than it, and the key made from it: a close the mod
+    // kept across the restart no longer matched. The key is made from the
+    // start on the boot clock, the same in both serves of one boot; the start
+    // shown (`started`) follows the wall clock.
+    let mut f = Fake::new("e2c9-keys");
+    let clock = f.root.join("clock-ms");
+    f.env.push(("COMET_CLOCK_FILE", clock.display().to_string()));
+    let shell_start = f.boot0 - 30_000_000_000;
+    let kid = f.boot0 - 1_000_000_000;
+    let a_rs = format!("{}/src/a.rs", f.proj.display());
+    let serve = |f: &mut Fake, shift_ms: i64| -> (String, String, i64) {
+        std::fs::write(&clock, shift_ms.to_string()).unwrap();
+        f.start();
+        f.run_ok(&["open", "--space", "sp1"]);
+        wait_for("events.pipe read", Duration::from_secs(8), || f.want("events").exists() && read_end(&f.run.join("events.pipe")));
+        // (The header's own wall time is set too: elsewhere serve reads it.)
+        let b = boot_ns();
+        let t = comet_core::time::fmt_ms(f.wall(b) / 1_000_000 + shift_ms);
+        let mut text = format!("# comet 2 kind=events uid={} wide=0 boot_ns={b} wall={}000+0000\n", comet_core::paths::current_uid(), &t[..t.len() - 1]);
+        text += &f.line('f', SHELL, shell_start, 1, &format!("4243 {kid} {SHELL}"));
+        text += &f.line('x', 4243, kid, SHELL, &format!("1 {} 1 4 \\x63\\x61\\x74\\x00", s("/usr/bin/cat")));
+        text += &f.line('o', 4243, kid, SHELL, &format!("1 100644 {}", s(&a_rs)));
+        f.write("events.pipe", &text);
+        let mut pic = Value::Null;
+        wait_for("a.rs read", Duration::from_secs(10), || {
+            pic = f.run_ok(&["next", "--space", "sp1"]);
+            pic["files"].as_array().is_some_and(|a| a.iter().any(|x| x["path"] == "src/a.rs" && x["who"].is_array()))
+        });
+        let row = pic["files"].as_array().unwrap().iter().find(|x| x["path"] == "src/a.rs").unwrap()["who"][0].clone();
+        let cat = pic["procs"].as_array().unwrap().iter().find(|c| c["id"] == row[0]).unwrap().clone();
+        f.stop();
+        (row[4].as_str().unwrap_or_default().to_string(), cat["parent"].as_str().unwrap_or_default().to_string(), cat["started"].as_i64().unwrap())
+    };
+    let (key1, shell1, started1) = serve(&mut f, 0);
+    let (key2, shell2, started2) = serve(&mut f, 3_600_000);
+    assert!(key1.starts_with("4243@") && shell1.starts_with(&format!("{SHELL}@")), "{key1} {shell1}");
+    assert_eq!((&key2, &shell2), (&key1, &shell1), "the cat's run and the shell's circle keep their keys");
+    assert!((started2 - started1 - 3_600_000).abs() <= 5, "the start shown follows the wall clock: {started1} then {started2}");
+}
