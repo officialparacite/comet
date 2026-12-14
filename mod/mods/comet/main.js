@@ -131,7 +131,7 @@ import { STAGES, COLD_SPLIT, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STA
 // ((P4) The safety words' width on the hint line.)
 import { textW } from "./look.js";
 // ((MD) Pictures of what changed: the held picture each loop applies them to.)
-import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT, lateStore, lateRest, sharesTakeOver } from "./changes.js";
+import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT, lateStore, lateRest, lateQuiet, sharesTakeOver } from "./changes.js";
 // ((SHOW-M) Settings › Show: the monitor's own switches.)
 import { SHOW_BUSY, SHOW_WRAPPERS, showOn } from "./look.js";
 
@@ -351,7 +351,8 @@ export const forgetLates = () => LATES.clear();
 // store let go first is the one used longest ago, not the one whose Book was made longest ago.)
 const lateUsed = B => { const id = B?.space, L = id == null ? undefined : LATES.get(id); if (L !== undefined && L === B.late) { LATES.delete(id); LATES.set(id, L); } };
 // ((MOD-2C3b, finding 5) The stores the live views' Books hold (PARTS: this build's views; a closed one has left it).)
-const lateHeld = () => { const S = new Set(); for (const m of PARTS.values()) if (m?.book?.late) S.add(m.book.late); return S; };
+// ((MOD-2C3c) BUT's left out, when given: the stores the other live views hold.)
+const lateHeld = (but = null) => { const S = new Set(); for (const m of PARTS.values()) if (m !== but && m?.book?.late) S.add(m.book.late); return S; };
 // ((FRAMES-B1) TEST-ONLY switches, on in the app: keys, the flow's frames draw only the parts whose key changed (cut 4);
 // chips, the kind chips a part of their own, a count change or a flash step drawing them alone (cut 5). A check turns
 // one off to draw as before and compares what's drawn.)
@@ -1126,6 +1127,14 @@ export class Monitor {
     // ((MOD-2C3b, REV-MOD-2C3 finding 5) Past LATE_SPACES the oldest let go, but never a store a live view's Book holds: a
     // new view of its space got an empty one beside it (no seen, no clock: dead rows back).)
     if (M.size > LATE_SPACES) { const held = lateHeld(); for (const [k, S] of M) { if (M.size <= LATE_SPACES) break; if (S !== L && !held.has(S)) M.delete(k); } }
+    // ((MOD-2C3c, REV-MOD-2C3b finding 4) Every store no other live view holds (the one this view leaves among them) keeps
+    // its newest LEFT_MOST pairs of seen (changes.js lateQuiet). So the build's stores hold at most H x SEEN_MOST +
+    // (LATE_SPACES - H) x LEFT_MOST pairs, H the stores live views hold (one view: 45,056, ~17 MB of node heap at 377
+    // bytes a pair, QuickJS about half; whole, 8 x 16,384 = 131,072, ~47 MB), past LATE_SPACES only while more spaces are
+    // held (a view holds its store from its Book's making to its close()). Measured (node, eight rested stores after
+    // heavy builds, the review's probe r5): 8.3 MB, was 21.0.)
+    const others = lateHeld(this);
+    for (const S of M.values()) if (S !== L && !others.has(S)) lateQuiet(S);
     return L;
   }
   // The engine's picture: always the newest it has (an engine started again
@@ -2618,6 +2627,8 @@ export class Monitor {
     // switch away: lateOf): kept for the build, a closed view's late copies stayed to its end (~5 MB in node for 4,000). A
     // view of the space still open makes its copies again once.)
     lateRest(this.book?.late);
+    // ((MOD-2C3c, REV-MOD-2C3b finding 4) And, held by no other live view, its seen trimmed (lateQuiet: as at a Book made).)
+    if (this.book?.late && !lateHeld().has(this.book.late)) lateQuiet(this.book.late);
     // ((M5) Its added spaces no longer keep them recorded (comet.joined: this copy's entry dropped).) ((R2F-a) Unless the
     // view keeps them: joinsClose.)
     this.joinsClose();

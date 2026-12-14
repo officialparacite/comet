@@ -151,7 +151,8 @@ export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new M
 // picture's worth), 10,000 files written in 2 s let 6,000 go while still in the window, and when the engine's budget
 // brought 4,000 of them back 10 s on with comet-core behind, 3,500 rows drawn on time and dead were handed on late. Each
 // pair is a key (its path, NUL and its time: 60-90 characters) and a number: at 16,384 the node heap holds 5.9 MB
-// (377 bytes a pair, a store whose Book has gone); QuickJS about half that (flat strings, numbers inline in its values).)
+// (377 bytes a pair, a store whose Book has gone); QuickJS about half that (flat strings, numbers inline in its values).
+// ((MOD-2C3c) A store no live view holds keeps LEFT_MOST (lateQuiet): the build's bound is in main.js lateOf.)
 export const SEEN_SLACK_MS = 10_000, SEEN_MOST = 16_384, LIFE_MOST_MS = 10_000, LEFT_MOST = 4096;
 // ((MOD-2C3b) A (path, time) pair's key in seen: an entry's touch, or a place's (placeKey; not put when the entry's is in).)
 const seenKey = (p, t) => `${p}\u0000${t}`, placeKey = (p, t) => `${p}\u0000${t}\u0000p`;
@@ -171,6 +172,23 @@ const touchOf = e => { const t = typeof e?.last === "number" ? e.last : e?.gone;
 // (A store for a space not shown: its copies let go, each path's arrival kept (copies are made again from it).)
 // ((MOD-2C3b) A record that holds none (a left path's {t, at}) left as it is.)
 export const lateRest = L => { if (L) for (const m of L.came.values()) if (m.src != null || m.copy != null) { m.src = null; m.copy = null; } };
+// ((MOD-2C3c, REV-MOD-2C3b finding 4) A store no live view holds (main.js lateOf, close()): its seen with the last hand's
+// touches put in, then its newest LEFT_MOST pairs kept (the last picture's among them: a view of the space back while
+// comet-core is still behind finds those handed, so they stay dead). Kept whole, eight spaces after heavy builds held
+// 8 x 16,384 pairs, ~47 MB of node heap. What it can bring back: a space left mid-build while comet-core is stuck, then
+// shown again while it's still behind, where the engine's budget brings back older touches of its build (more than
+// LEFT_MOST pairs back, drawn on time and dead by then): those are handed on late again, each a late row for its Row life.)
+// (A new Map, so the table a heavy build grew goes too; set whole, so a cut leaves the store's seen as it was.)
+export const lateQuiet = L => {
+  if (!L) return;
+  seenTake(L, -Infinity);
+  const M = L.seen;
+  if (M.size <= LEFT_MOST) return;
+  const kept = new Map();
+  let skip = M.size - LEFT_MOST;
+  for (const [k, t] of M) { if (skip > 0) { skip--; continue; } kept.set(k, t); }
+  L.seen = kept;
+};
 const clockMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
 // ((CRASH4) One copy of what didn't change for every view of a space: each view's Book parsed and kept its own copy of
 // every entry (the owner's picture: ~4,150 entries, 1.2-1.5 MB of JSON; the pictures were half of what two views kept).

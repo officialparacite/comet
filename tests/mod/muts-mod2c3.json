@@ -290,8 +290,8 @@
  [
   "MOD2C3B-17 (REV-MOD-2C3 7) a closed view's late store keeps its copies (to the build's end)",
   "main.js",
-  "    lateRest(this.book?.late);\n    // ((M5) Its added spaces",
-  "    // ((M5) Its added spaces"
+  "    lateRest(this.book?.late);\n    // ((MOD-2C3c, REV-MOD-2C3b finding 4) And, held by no other live view",
+  "    // ((MOD-2C3c, REV-MOD-2C3b finding 4) And, held by no other live view"
  ],
  [
   "MOD2C3B-18 (REV-MOD-2C3 8) a cut's drop keeps the picture handed last again (read by nothing, held to the next whole picture)",
@@ -388,5 +388,35 @@
   "changes.js",
   "LIFE_MOST_MS = 10_000, LEFT_MOST = 4096;",
   "LIFE_MOST_MS = 10_000, LEFT_MOST = 8192;"
+ ],
+ [
+  "MOD2C3C-15 (REV-MOD-2C3b 4) a store left by a switch keeps its whole seen (no trim at a Book made)",
+  "main.js",
+  "    for (const S of M.values()) if (S !== L && !others.has(S)) lateQuiet(S);",
+  ""
+ ],
+ [
+  "MOD2C3C-16 (REV-MOD-2C3b 4) a closed view's store keeps its whole seen",
+  "main.js",
+  "    if (this.book?.late && !lateHeld().has(this.book.late)) lateQuiet(this.book.late);",
+  ""
+ ],
+ [
+  "MOD2C3C-17 (REV-MOD-2C3b 4) a store another live view holds trimmed too (its next hand can hand dead rows on late)",
+  "main.js",
+  "if (S !== L && !others.has(S)) lateQuiet(S);",
+  "if (S !== L) lateQuiet(S);"
+ ],
+ [
+  "MOD2C3C-18 (REV-MOD-2C3b 4) a rested store's last hand's touches left out of the count (LEFT_MOST plus a hand's)",
+  "changes.js",
+  "  if (!L) return;\n  seenTake(L, -Infinity);\n  const M = L.seen;",
+  "  if (!L) return;\n  const M = L.seen;"
+ ],
+ [
+  "MOD2C3C-19 (REV-MOD-2C3b 4) a rested store keeps its oldest pairs (the last picture's let go: dead rows back late)",
+  "changes.js",
+  "for (const [k, t] of M) { if (skip > 0) { skip--; continue; } kept.set(k, t); }",
+  "for (const [k, t] of M) { if (kept.size >= LEFT_MOST) break; kept.set(k, t); }"
  ]
 ]
