@@ -662,7 +662,10 @@ export class Monitor {
     // from another job: cut off (or thrown). Once LOOP_BACK_MS old, as the others: a relayout that throws each time is laid
     // out again at most once a check, not at every render.)
     const lay = (this.layWork > 0 && now - this.layWork >= LOOP_BACK_MS) || (this.turnWork > 0 && now - this.turnWork >= LOOP_BACK_MS);
-    return { chain, loop, lay };
+    // ((LAYOUT-2C7, the review of LAYOUT-2C6's issue 1) And a picture taken at once (take(): taking, one job, no wait inside),
+    // counted as those: whatever job took it, a take() cut outside its stages' swaps leaves no other mark.)
+    const took = this.taking > 0 && now - this.taking >= LOOP_BACK_MS;
+    return { chain, loop, lay: lay || took };
   }
   // ((CRASH4) In every render of the copy and its parts (render must not start tasks or notify): a stage's swap left behind
   // put back at once (stageOut: only fields), so nothing half applied is drawn; the rest of the undoing a turn on (cutOff).)
@@ -717,13 +720,13 @@ export class Monitor {
     // as that very object; with the chip clicked on again before the cache was taken back, it held them until the lens went
     // off (2.7-11 MB on the real scene). (Its own statement, so a planted bug on the busy line above still parses.)
     if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, pic: null, wL: null });
-    this.layWork = 0; this.turnWork = 0;
+    this.layWork = 0; this.turnWork = 0; this.taking = 0;
     this.layCopy = false; this.layHalf = null;
-    // ((LAYOUT-2C, finding 8) Only a relayout or a click's turn cut (no stage, chain or loop job): the drawn picture laid out
-    // again and drawn; the loop and a staged job going on are theirs.)
+    // ((LAYOUT-2C, finding 8) Only a relayout or a click's turn cut (no stage, chain or loop job) ((LAYOUT-2C7) or a take()
+    // cut between two stages or in its commit): the drawn picture laid out again and drawn; the loop and a staged job going
+    // on are theirs.)
     if (!was && !c.chain && !c.loop) { this.liveCounts = null; if (this.pic) { this.refresh({ top: true, map: true, insp: true, hint: true }, cx); this.relaySoon(cx); } return true; }
     this.liveCounts = null;
-    this.taking = false;
     const waits = this.looping && this.loopOn === "chain";
     if (this.staging) { this.staging = false; this.stage = null; if (this.relayWant) this.relayWant.by = null; this.chainRun = (this.chainRun ?? 0) + 1; this.stuckStages = (this.stuckStages ?? 0) + 1; }
     this.chainWork = 0; this.chainBack = null;
@@ -1092,12 +1095,19 @@ export class Monitor {
   take(pic, cx) {
     const St = this.stageBegin(pic, cx);
     if (!St) return;
-    // ((CRASH5, REV-CRASH4 finding 5) At work on the drawn fields' own files cache till its commit: a cut here leaves the
-    // mark, and only then (or a cut stage that wasn't a copy) cutOff makes the files rows anew.)
-    this.taking = true;
-    for (const name of STAGES) this.stageRun(St, name, cx);
-    this.stageCommit(St, cx);
-    this.taking = false;
+    // ((CRASH5, REV-CRASH4 finding 5) At work on the drawn fields' own files cache till its commit.)
+    // ((LAYOUT-2C7, the review of LAYOUT-2C6's issue 1) Marked (taking: its start) from its first stage to its commit's end,
+    // as a relayout and a click's turns are (layWork, turnWork), and counted by cutMark as theirs: a take() Herdr cut off
+    // outside its stages' swaps (between two stages, or in its commit) in a job no other mark names (takeSoon's task: a
+    // held picture let go, the spaces joined again) left nothing to see, so cutOff never ran: a cache aside its files stage
+    // had taken back and written held that picture's layout and picture until the lens went off (3.25 MB on the real
+    // scene). Put back in a finally, as theirs: a take() that throws isn't a cut. An earlier job's mark kept through it.)
+    const t0 = this.taking;
+    this.taking = t0 || Date.now();
+    try {
+      for (const name of STAGES) this.stageRun(St, name, cx);
+      this.stageCommit(St, cx);
+    } finally { this.taking = t0; }
   }
   // ((S2A) PIC taken in stages, each on its own turn (STAGE_GAP_MS apart, so Herdr can draw a frame between them); a
   // render between two draws the picture before, whole. A newer picture (rejoin, a held one let go) waits for the commit

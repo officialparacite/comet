@@ -652,5 +652,35 @@
   "files.js",
   "  C.recs = all; C.out = all.map(x => x.row);\n  C.busy = false;\n",
   "  C.recs = all; C.out = all.map(x => x.row);\n"
+ ],
+ [
+  "L2C7-1 cutMark doesn't count take()'s mark (230b4e4: a take() cut between two stages or in its commit by an unmarked job never seen; the cache aside it wrote holds its layout and picture until the lens goes off)",
+  "main.js",
+  "    const took = this.taking > 0 && now - this.taking >= LOOP_BACK_MS;\n",
+  "    const took = false;\n"
+ ],
+ [
+  "L2C7-2 cutOff leaves take()'s mark (cutOff again at every render and check: the drawn picture refreshed and laid out again over and over, 29 times in 3 s)",
+  "main.js",
+  "    this.layWork = 0; this.turnWork = 0; this.taking = 0;\n",
+  "    this.layWork = 0; this.turnWork = 0;\n"
+ ],
+ [
+  "L2C7-3 take()'s mark let go before its commit (a commit cut halfway never seen)",
+  "main.js",
+  "      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.stageCommit(St, cx);\n    } finally { this.taking = t0; }\n",
+  "      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.taking = t0;\n      this.stageCommit(St, cx);\n    } finally { this.taking = t0; }\n"
+ ],
+ [
+  "L2C7-4 take()'s mark not put back in a finally (a take() that throws taken for a cut: undone, the drawn picture laid out again)",
+  "main.js",
+  "    try {\n      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.stageCommit(St, cx);\n    } finally { this.taking = t0; }\n",
+  "    for (const name of STAGES) this.stageRun(St, name, cx);\n    this.stageCommit(St, cx);\n    this.taking = t0;\n"
+ ],
+ [
+  "L2C7-5 take() marked only from its commit (a cut between two stages never seen)",
+  "main.js",
+  "    this.taking = t0 || Date.now();\n    try {\n      for (const name of STAGES) this.stageRun(St, name, cx);\n",
+  "    try {\n      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.taking = t0 || Date.now();\n"
  ]
 ]

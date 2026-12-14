@@ -10,8 +10,8 @@
 //       each staged one, once committed, the same as the layout made in turn, a few rows copied (57b3d06: every one);
 //    4. a chip click's second turn cut off by Herdr: the new chips' tree laid out within a check (57b3d06: not until
 //       the next layout).
-//   (LAYOUT-2C2's 5-9, LAYOUT-2C3's 10-12, LAYOUT-2C5's 13 and LAYOUT-2C6's 13e-13f say what they check, and on which build
-//   they fail, at their heads.)
+//   (LAYOUT-2C2's 5-9, LAYOUT-2C3's 10-12, LAYOUT-2C5's 13, LAYOUT-2C6's 13e-13f and LAYOUT-2C7's 13e gap, 13f merge and
+//   13g say what they check, and on which build they fail, at their heads.)
 //   node tests/mod/layout2c.mjs        (LAYOUT2C_ONLY=n: one section; n,m: those)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -1742,15 +1742,21 @@ if (on(13)) {
   // the real scene). Cut inside the files stage's quick way, the cache aside is busy: cutOff lets it go (collected, the lens
   // on), and once the lens goes off every file is listed, no busy cache taken back (planted bugs L2C4-10, -11 and -13: that
   // busy cache held until the lens went off, its rows then made again from scratch).
+  // ((LAYOUT-2C7, the review of LAYOUT-2C6's issue 1: its probe q3-gap) "gap": the same picture taken from a job no mark
+  // names (an event's, as takeSoon's task), cut between its files stage and its counts stage's stageIn: no stage's swap is
+  // left, and the cache aside, put back by the files stage itself, holds that picture's layout and picture. Only take()'s
+  // own mark (taking, counted by cutMark once LOOP_BACK_MS old) shows the cut: undone once during the click's turns, the
+  // cache aside then holds neither (both collected, the lens on), and once the lens goes off its rows come back (230b4e4:
+  // the cut never seen, both held until the lens went off, 3.25 MB on the real scene).
   v8.setFlagsFromString("--expose-gc");
   const gc = vm.runInNewContext("gc");
   // (A WeakRef's target is kept to the end of the job that made or read it: a few turns first.)
   const collect = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); gc(); gc(); };
   const pins = C => Object.entries(C).filter(([, v]) => v && typeof v === "object" && (v.mode === "tree" || v.kind === "picture" || (v instanceof FR.FilesCache && v !== C))).map(([k]) => k);
-  for (const where of ["counts", "files"]) {
+  for (const where of ["counts", "files", "gap"]) {
     main.forgetHistories?.();
-    const { sp, SPACE } = spaceOf(where === "counts" ? "sp2c0000000000000000000000000000033" : "sp2c0000000000000000000000000000022");
-    const seq0 = where === "counts" ? 9711 : 9721;
+    const { sp, SPACE } = spaceOf(where === "counts" ? "sp2c0000000000000000000000000000033" : where === "files" ? "sp2c0000000000000000000000000000022" : "sp2c0000000000000000000000000000011");
+    const seq0 = where === "counts" ? 9711 : where === "files" ? 9721 : 9731;
     const w = await world({ spaces: [SPACE], pics: [picOf(sp, seq0, 0, AT0)], size: [1800, 1100] }), m = w.monitor(), Hh = globalThis.__cometHost;
     await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
     m.keepFading = () => {};
@@ -1765,7 +1771,7 @@ if (on(13)) {
     S.call(w.root, "event", cx => m.act.chip("read", cx));
     assert(m.clickRest && m.L.lens?.key === "read", "(the chip-off click's second turn waits)");
     const hold = { p1: picOf(sp, seq0 + 1, 1, Hh.clock - 10), Lt: null };
-    const WR = { pic: new WeakRef(hold.p1) }, fl = m.filesLens.bind(m), fd = m.filesDescribe.bind(m), ct = m.counts.bind(m);
+    const WR = { pic: new WeakRef(hold.p1) }, fl = m.filesLens.bind(m), fd = m.filesDescribe.bind(m), ct = m.counts.bind(m), sr = m.stageRun.bind(m);
     let t = null, spun = 0;
     m.filesLens = L => {
       const C = fl(L);
@@ -1779,39 +1785,48 @@ if (on(13)) {
     };
     m.filesDescribe = (...a) => { const r = fd(...a); if (m.pic === hold.p1 && m.filesCache === own.K) hold.Lt = m.L; return r; };
     m.counts = (...a) => { if (where === "counts" && hold.Lt && spun === 0) { spun++; for (;;) { /* past its budget */ } } return ct(...a); };
+    // ("gap": the cut before the counts stage's stageIn, its files stage's own put-back done.)
+    m.stageRun = (St, name, cx) => { if (where === "gap" && name === "counts" && hold.Lt && St.pic === hold.p1 && spun === 0) { spun++; for (;;) { /* past its budget, between two stages */ } } return sr(St, name, cx); };
     S.call(w.root, "event", cx => cutIn(() => m.take(hold.p1, cx)));
-    m.filesLens = fl; m.filesDescribe = fd; m.counts = ct;
+    m.filesLens = fl; m.filesDescribe = fd; m.counts = ct; m.stageRun = sr;
     if (t) trapOff(t);
     if (where === "counts") assert(hold.Lt && !hold.Lt.lens && spun === 1 && m.swap && !own.K.busy, `(the picture taken at once cut in its counts stage, its files stage done on the cache aside: ${Boolean(hold.Lt)}, ${spun}, the swap left ${Boolean(m.swap)})`);
+    else if (where === "gap") assert(hold.Lt && !hold.Lt.lens && spun === 1 && !m.swap && !own.K.busy && own.K.L === hold.Lt && own.K.pic === hold.p1 && m.filesKept === own.K, `(the picture taken at once cut between its files and counts stages: ${Boolean(hold.Lt)}, ${spun}, no swap left ${!m.swap}, the cache aside put back holding its layout and picture ${own.K.L === hold.Lt && own.K.pic === hold.p1})`);
     else assert(t?.hit === 1 && m.swap && own.K.busy, `(the picture taken at once cut in its files stage's quick way on the cache aside: trap ${t?.hit}, the swap left ${Boolean(m.swap)}, busy ${own.K.busy})`);
     WR.L = hold.Lt ? new WeakRef(hold.Lt) : null;
     // (A render: the drawn values back, that very cache aside again; the chip on again before cutOff's turn.)
     w.draw();
-    assert(m.filesKept === own.K && m.cutDue && (where === "files" || (own.K.L === hold.Lt && own.K.pic === hold.p1)), `(the drawn values back: the cache aside the one the cut take wrote${where === "counts" ? ", holding its layout and picture" : ", busy"}; cutOff due ${Boolean(m.cutDue)})`);
+    // ("gap": nothing to put back, and the mark too young yet for cutMark.)
+    assert(m.filesKept === own.K && (where === "gap" ? !m.cutDue : m.cutDue) && (where === "files" || (own.K.L === hold.Lt && own.K.pic === hold.p1)), `(the drawn values back: the cache aside the one the cut take wrote${where === "files" ? ", busy" : ", holding its layout and picture"}; cutOff due ${Boolean(m.cutDue)})`);
     hold.p1 = null; hold.Lt = null;
     S.call(w.root, "event", cx => m.act.chip("read", cx));
     await S.advance(0);
-    assert(m.cuts === 1 && m.L.lens?.key === "read", `(the cut undone with the lens on again: ${m.cuts}, ${m.L.lens?.key})`);
+    assert((m.cuts ?? 0) === (where === "gap" ? 0 : 1) && m.L.lens?.key === "read", `(the cut undone with the lens on again (gap: not seen yet): ${m.cuts}, ${m.L.lens?.key})`);
     if (where === "counts") {
       assert(m.filesKept === own.K && !own.K.busy, "13e: after cutOff the whole cache aside kept (its rows to come back)");
       assert.deepEqual(pins(own.K), [], "13e: after cutOff the cache aside holds no layout, picture or other cache (3fd922f: the cut take's)");
-    } else delete own.K;
+    } else if (where === "files") delete own.K;
     // (The click's turns, 3 s, and a picture under the lens.)
     for (let s = 0; s < 3000; s += 50) { await w.frame(50); await S.advance(0); }
+    if (where === "gap") {
+      assert(m.cuts === 1 && !(m.taking > 0), `13e: the take() cut between two stages seen by its own mark once LOOP_BACK_MS old and undone once, the mark let go (cuts ${m.cuts ?? 0}, mark ${m.taking}; 230b4e4: never seen)`);
+      assert(m.filesKept === own.K && !own.K.busy, "13e: after cutOff the whole cache aside kept (its rows to come back)");
+      assert.deepEqual(pins(own.K), [], "13e: after cutOff the cache aside holds no layout, picture or other cache (230b4e4: the cut take's, no cutOff)");
+    }
     await take(w, m, picOf(sp, seq0 + 2, 2, Hh.clock - 10));
     assert(m.L.lens?.key === "read" && !m.clickRest && !m.filesRest, "(the lens still on, nothing waiting)");
-    if (where === "counts") assert(m.filesKept === own.K && pins(own.K).length === 0, `13e: the cache aside still holds none under the lens (${pins(own.K)})`);
+    if (where !== "files") assert(m.filesKept === own.K && pins(own.K).length === 0, `13e: the cache aside still holds none under the lens (${pins(own.K)})`);
     await collect();
-    if (where === "counts") {
+    if (where !== "files") {
       const left = ["L", "pic"].filter(k => WR[k].deref() !== undefined);
-      assert(left.length === 0, `13e: the cut take's layout and picture collected with the lens on (kept: ${left.join(", ") || "none"}; 3fd922f: both, by the cache aside)`);
+      assert(left.length === 0, `13e: the cut take's layout and picture collected with the lens on (kept: ${left.join(", ") || "none"}; ${where === "gap" ? "230b4e4" : "3fd922f"}: both, by the cache aside)`);
     } else assert(WK.deref() === undefined, "13e: cutOff lets the busy cache aside go: collected with the lens on (planted bugs L2C4-10, -11, -13: held until the lens went off, then its rows made again from scratch)");
     // (The lens off at last: the cache aside taken back, its rows back.)
     const KR = own.K ? new Map([...own.K.rows].map(([p, x]) => [p, x])) : null;
     await click(); await w.frame(300);
     assert(!m.L.lens && !m.filesKept && !m.clickRest && !m.filesRest, "(the lens off, nothing aside or waiting)");
     const n = listed(w, m, `e (${where}) the lens off`);
-    if (where === "counts") {
+    if (where !== "files") {
       assert(m.filesCache === own.K, "13e: the lens off: the cache aside taken back");
       let same = 0, kept = 0;
       for (const r of m.F.rows) { const x = KR.get(r.path), e = m.pic.files.find(y => y.path === r.path); if (x && e && x.e.last === e.last && x.e.did === e.did) { same++; if (x.row === r) kept++; } }
@@ -1821,7 +1836,8 @@ if (on(13)) {
     await S.closeCopy(w.root);
     pass(where === "counts"
       ? `13e: a picture taken at once between a chip-off click's turns, cut past its files stage, the chip on again before cutOff: the cache aside kept whole holding no layout or picture (the cut take's both collected with the lens on), its rows back once the lens went off, all ${n} files listed`
-      : `13e: the same picture cut in its files stage's quick way (the cache aside busy): that cache let go at cutOff (collected with the lens on), all ${n} files listed once the lens went off, none made again as busy`);
+      : where === "files" ? `13e: the same picture cut in its files stage's quick way (the cache aside busy): that cache let go at cutOff (collected with the lens on), all ${n} files listed once the lens went off, none made again as busy`
+      : `13e: the same picture taken from an unmarked job, cut between its files and counts stages (no swap left), the chip on again: the cut seen by take()'s own mark and undone once, the cache aside kept whole holding no layout or picture (both collected with the lens on), its rows back once the lens went off, all ${n} files listed (230b4e4: never seen, both held)`);
   }
   // ((13f) LAYOUT-2C6, the review of LAYOUT-2C5's issue 2 (its probe q1-warm-busy): files.js filesWarm, a space's first rows
   // over several turns, writes its cache in place. It runs on a staged picture's copy of the drawn cache, which copies a busy
@@ -1905,6 +1921,42 @@ if (on(13)) {
     assert(outB >= 1000 && keptB === outB && BUSY.n === b0 && !m.filesCache.busy, `13f: the committed rows the ones its warm made from a busy drawn cache's copy (${keptB} of ${outB}), none made again as busy (${BUSY.n - b0}; 3fd922f: all made again)`);
     await S.closeCopy(w.root);
     pass(`13f: a space's first big picture staged on a copy of a busy drawn cache: its files rows warmed over ${turnsB.length} turns and kept, all ${nB} listed`);
+  }
+  // ((13g) LAYOUT-2C7, the review of LAYOUT-2C6's issue 1: take()'s mark (taking) from its first stage to its commit's end,
+  // put back in a finally, as a relayout's and a click turn's. A picture taken at once from a job no other mark names, cut in
+  // its commit once its fields are set (stage.js stageSet; here in the flow's take): seen once the mark is LOOP_BACK_MS old,
+  // undone once, the drawn picture laid out again (230b4e4: never seen, nothing laid out for it). A take() that throws (in
+  // its counts stage) is no cut: nothing undone or laid out again for it.
+  {
+    main.forgetHistories?.();
+    const { sp, SPACE } = spaceOf("sp2c00000000000000000000000000000bb");
+    const w = await world({ spaces: [SPACE], pics: [picOf(sp, 9871, 0, AT0)], size: [1800, 1100] }), m = w.monitor(), Hh = globalThis.__cometHost;
+    await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
+    m.keepFading = () => {};
+    const p1 = picOf(sp, 9872, 1, Hh.clock - 10), ft = m.flowTake.bind(m), rl = m.relayout.bind(m), co = m.cutOff.bind(m), lays = [], undo = [];
+    let spun = 0, Lcut = null;
+    m.flowTake = (...a) => { if (m.pic === p1 && spun === 0) { spun++; Lcut = m.L; for (;;) { /* past its budget */ } } return ft(...a); };
+    S.call(w.root, "event", cx => cutIn(() => m.take(p1, cx)));
+    m.flowTake = ft;
+    assert(spun === 1 && m.pic === p1 && m.L === Lcut && !m.swap && Number(m.seq) !== p1.seq && !m.cuts, `(the picture taken at once cut in its commit, its fields set, no swap: ${spun}, drawn ${m.pic?.seq}, seq ${m.seq}, cuts ${m.cuts})`);
+    // (What cutOff undid, and the layouts it made.)
+    m.relayout = (...a) => { const r = rl(...a); lays.push(m.L); return r; };
+    m.cutOff = cx => { const n = lays.length, r = co(cx); if (r) undo.push(lays.length - n); return r; };
+    for (let s = 0; s < 2500; s += 50) { await w.frame(50); await S.advance(0); }
+    assert(undo.length === 1 && undo[0] >= 1 && m.cuts === 1 && !(m.taking > 0) && m.pic === p1, `13g: a take() cut in its commit seen by its own mark and undone once, the drawn picture laid out again by cutOff (undone ${undo.length}, its layouts ${undo}, mark ${m.taking}; 230b4e4: never seen)`);
+    listed(w, m, "g after the commit's cut");
+    const p2 = picOf(sp, 9873, 2, Hh.clock - 10), ct = m.counts.bind(m), u0 = undo.length;
+    let thrown = null;
+    m.counts = (...a) => { if (m.pic === p2) throw new Error("13g's own"); return ct(...a); };
+    S.call(w.root, "event", cx => { try { m.take(p2, cx); } catch (err) { thrown = err; } });
+    m.counts = ct;
+    assert(thrown?.message === "13g's own" && m.pic === p1 && !m.swap, `(the take() threw in its counts stage, the drawn picture kept: ${thrown?.message}, ${m.pic?.seq})`);
+    for (let s = 0; s < 2500; s += 50) { await w.frame(50); await S.advance(0); }
+    assert(undo.length === u0 && !(m.taking > 0), `13g: a take() that throws is no cut: nothing undone or laid out again for it (undone ${undo.length - u0} more, mark ${m.taking})`);
+    m.relayout = rl; m.cutOff = co;
+    listed(w, m, "g after the throw");
+    await S.closeCopy(w.root);
+    pass("13g: a picture taken at once from an unmarked job, cut in its commit: seen by take()'s own mark and undone once, the drawn picture laid out again; a take() that throws is no cut (nothing undone or laid out again)");
   }
 }
 
