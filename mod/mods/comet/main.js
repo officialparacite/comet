@@ -3876,6 +3876,12 @@ export class Monitor {
     // (its Task cx's bare notify has no such rule): its render, in this copy's scope, starts the timer that asks (cutRun).
     // A root that renders now (the finder) runs cutRun itself.)
     if (view !== now) { const ent = this.partEntity(view); if (ent) (this.cutAsks ??= new Set()).add(ent); }
+    // ((COUNTS-2C, REV-MERGE-2M2e's finding 2) A cut meters render: the run records it wrote for the meters new in it
+    // (treedraw.js listMeters' `run:<id>` with no `dur` yet, a running meter's first draw) let go. Herdr never showed that
+    // render, so the render asked again found them and drew those meters run down already (a new element takes its first
+    // value at once): a renewed file's meter a dot for its whole Row life. Without them it draws them at their level
+    // first, then runs them down, as a render that wasn't cut does.)
+    if (view?.constructor === MetersPart && this.metersWas) for (const [k, r] of [...this.metersWas]) if (typeof k === "string" && k.startsWith("run:") && r && r.dur == null) this.metersWas.delete(k);
     if (twice) this.cutTwice = true;
     if ((view !== now || twice) && now !== this.root) this.root?.cutAsk(cx);
   }

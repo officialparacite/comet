@@ -358,5 +358,23 @@
   "main.js",
   "    if ((view !== now || twice) && now !== this.root) this.root?.cutAsk(cx);\n",
   "    if (view !== now && now !== this.root) this.root?.cutAsk(cx);\n"
+ ],
+ [
+  "RC-12a (COUNTS-2C, REV-MERGE-2M2e's finding 2) a cut meters render's new run records kept (the render asked again draws a renewed meter run down already)",
+  "main.js",
+  "    if (view?.constructor === MetersPart && this.metersWas) for (const [k, r] of [...this.metersWas]) if (typeof k === \"string\" && k.startsWith(\"run:\") && r && r.dur == null) this.metersWas.delete(k);\n",
+  ""
+ ],
+ [
+  "RC-12b (finding 2) the started run-downs let go instead of the new ones (`dur` set, not null)",
+  "main.js",
+  "r && r.dur == null) this.metersWas.delete(k);\n",
+  "r && r.dur != null) this.metersWas.delete(k);\n"
+ ],
+ [
+  "RC-12c (finding 2) another part's cut lets go of the meters' records, the meters' own doesn't",
+  "main.js",
+  "    if (view?.constructor === MetersPart && this.metersWas)",
+  "    if (view?.constructor === WorldPart && this.metersWas)"
  ]
 ]
