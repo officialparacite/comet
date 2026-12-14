@@ -1614,3 +1614,56 @@ fn two_lone_late_lines_with_a_beat_between_make_no_late_watcher() {
     assert!(longest <= 30, "a reading over 1.5 s for {longest} of the 10 ms caller's answers in a second ({spans} stretches): the late flag's second");
     assert!(m.lags.iter().all(|l| l.is_some()), "a probe write never shown: {:?}", m.lags);
 }
+
+#[test]
+fn eng2c9_an_answer_slow_to_build_says_the_lag_as_it_goes_out() {
+    // (Part ENG-2C9, REV-ENG-2C's issue 4) serve read the lag once, then
+    // built the answers due and stamped each with that reading: an answer
+    // whose build took seconds (a big picture while a build starves the
+    // engine) said the lag from before it, and the badge showed less lag
+    // than there was. Each answer here takes 2.5 s more to build
+    // (COMET_SLOW_ANSWER_MS) while the probe's program writes every 100 ms:
+    // it goes out 2.5 s behind those lines, and says so.
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut f = Fake::new("e2c9-slow-answer");
+    f.start_with(&[("COMET_SLOW_ANSWER_MS", "2500")]);
+    let sock = f.state.join("sock");
+    let ask = |sock: &Path| -> Value {
+        let req = Request::Next { space: "sp1".into(), after: None, run: None, wait: 0.0, unfold: vec![], changes: false, lag_drawn: 0 };
+        serde_json::from_str(&proto::ask(sock, &req, Duration::from_secs(30)).unwrap()).unwrap()
+    };
+    // The space opened (its folder listed): the watcher's pipe has a reader.
+    wait_for("the first picture", Duration::from_secs(20), || ask(&sock)["kind"] == "picture");
+    let stop = Arc::new(AtomicBool::new(false));
+    let writer = {
+        let (pipe, stop, probe) = (f.run.join("events.pipe"), stop.clone(), format!("{}/probe.txt", f.proj.display()));
+        let shell_start = f.shell_start;
+        std::thread::spawn(move || {
+            let uid = comet_core::paths::current_uid();
+            let mut w = std::fs::OpenOptions::new().write(true).open(pipe).unwrap();
+            let ps = now_ms() - 1_000;
+            let at = || (now_ms(), mono_ms());
+            let mut seq = 0;
+            let mut put = |w: &mut std::fs::File, pid: i32, ppid: i32, start: i64, exe: &str, ev: Value| {
+                seq += 1;
+                w.write_all(format!("{}\n", line(seq, uid, pid, ppid, start, exe, at(), ev)).as_bytes()).unwrap();
+            };
+            put(&mut w, SHELL, 1, shell_start, "/bin/zsh", fork(uid, PROBE, SHELL, ps, "/bin/zsh"));
+            put(&mut w, PROBE, SHELL, ps, "/bin/zsh", exec(PROBE, ps, "/bin/sh", &["sh", "probe.sh"]));
+            while !stop.load(Ordering::Relaxed) {
+                put(&mut w, PROBE, SHELL, ps, "/bin/sh", open(&probe, true));
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        })
+    };
+    std::thread::sleep(Duration::from_millis(1_500));
+    let asked = Instant::now();
+    let a = ask(&sock);
+    let took = asked.elapsed();
+    stop.store(true, Ordering::Relaxed);
+    let _ = writer.join();
+    f.stop();
+    assert!(took >= Duration::from_millis(2_500), "the answer's build was slowed: {took:?}");
+    let behind = a["behind_ms"].as_i64().unwrap_or(-1);
+    assert!(behind >= 2_000, "said {behind} ms behind as it went out {took:?} after it was asked, the lines of those seconds unapplied");
+}

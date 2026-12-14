@@ -151,7 +151,8 @@ const LOCK: &str = "serve.lock";
 /// `$COMET_IDLE_MS`, `$COMET_MAINTAIN_MS`, `$COMET_LISTING_MS` and
 /// `$COMET_WIDE_SWITCH_MS`, and make a
 /// space's listing slow with `$COMET_SLOW_LISTING_MS`, the engine slow with
-/// `$COMET_SLOW_BATCH_MS` and a folder's lookup slow with `$COMET_SLOW_FOLDER`
+/// `$COMET_SLOW_BATCH_MS`, each `next` answer's build slow with
+/// `$COMET_SLOW_ANSWER_MS` and a folder's lookup slow with `$COMET_SLOW_FOLDER`
 /// and `$COMET_SLOW_FOLDER_MS` (folders.rs).
 #[derive(Debug, Clone)]
 pub struct Timing {
@@ -173,6 +174,9 @@ pub struct Timing {
     pub slow_listing: Duration,
     /// Tests: each batch of a pipe's lines takes this much longer (a busy engine).
     pub slow_batch: Duration,
+    /// Tests: each `next` answer takes this much longer to build (a big
+    /// picture while a build starves the engine: part ENG-2C9).
+    pub slow_answer: Duration,
     /// How often the first terminals of the spaces watched are read again
     /// (`hc get`): their folders follow where they are.
     pub firsts: Duration,
@@ -201,6 +205,7 @@ impl Timing {
             listing: ms("COMET_LISTING_MS", 5_000),
             slow_listing: Duration::from_millis(std::env::var("COMET_SLOW_LISTING_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
             slow_batch: Duration::from_millis(std::env::var("COMET_SLOW_BATCH_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
+            slow_answer: Duration::from_millis(std::env::var("COMET_SLOW_ANSWER_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
             firsts: ms("COMET_FIRSTS_MS", 3_000),
             folder_hold: ms("COMET_FOLDER_HOLD_MS", crate::herdr::FOLDER_HOLD.as_millis() as u64),
             wide_switch: ms("COMET_WIDE_SWITCH_MS", 10_000),
@@ -1890,10 +1895,15 @@ impl Server {
         if self.waiting.is_empty() {
             return;
         }
-        // Every answer says how far behind the engine is as it's made (the
+        // Every answer says how far behind the engine is as it goes out (the
         // reading itself: the mod's late copies go by it, the third review
         // of ENG-LAG's finding K) and the badge's seconds (0 until the lag
-        // counts as over the line: LAG_RISE).
+        // counts as over the line: LAG_RISE): read again right before each
+        // send (`lag_now`), since its own build and the answers built before
+        // it in this pass are lag too (part ENG-2C9, REV-ENG-2C's issue 4:
+        // one reading here stamped them all, and an answer whose build a
+        // stop straddled said 781 ms of a true 3.8 s). This one decides the
+        // hold and what's due.
         let (behind, backlog, _) = self.lag_seen(now);
         let lag_s = self.lag_line.lag_s(behind);
         let engine_behind = backlog > self.merger.len() as u64 && self.queued >= BUSY_BEHIND_MS * NS_PER_MS;
@@ -1953,6 +1963,7 @@ impl Server {
             let lag = w.changes && lag_due(lag_s, w.drawn, w.asked, now);
             if (newer && !hold) || (lag && !newer) || now >= w.deadline {
                 if let Some(line) = self.next_line(i, &w, after) {
+                    let (behind, backlog, lag_s) = self.lag_now();
                     let _ = w.reply.send(with_lag(line, behind, backlog, lag_s));
                     // Only a newer picture starts the hold's second: an
                     // answer at the wait's end is paced by its caller's
@@ -1964,6 +1975,7 @@ impl Server {
             } else if let Some(line) = lag.then(|| self.engine.changes_kept(i, now_ns(), &w.unfold, w.after, w.run)).flatten() {
                 // A newer picture held: the lag alone from the picture the
                 // caller's series keeps, nothing built (the events go first).
+                let (behind, backlog, lag_s) = self.lag_now();
                 let _ = w.reply.send(with_lag(line, behind, backlog, lag_s));
             } else {
                 self.waiting.push(w);
@@ -2640,13 +2652,13 @@ impl Server {
         if self.waiting.iter().any(|w| w.changes && self.engine.herdr.space(&w.id) == Some(i)) {
             self.engine.count_now(i, now_ns());
         }
-        let (behind, backlog, _) = self.lag_seen(Instant::now());
-        let lag_s = self.lag_line.lag_s(behind);
         let mut left = Vec::new();
         for w in std::mem::take(&mut self.waiting) {
             if self.engine.herdr.space(&w.id) == Some(i) {
                 let after = self.engine.picture_seen(i, w.after, w.run);
                 if let Some(line) = self.next_line(i, &w, after) {
+                    // (As it goes out: `lag_now`, part ENG-2C9.)
+                    let (behind, backlog, lag_s) = self.lag_now();
                     let _ = w.reply.send(with_lag(line, behind, backlog, lag_s));
                     continue;
                 }
@@ -2693,14 +2705,26 @@ impl Server {
         (behind, backlog, over)
     }
 
+    /// The lag as an answer goes out (part ENG-2C9): how far behind the
+    /// engine is now, its backlog, and the badge's seconds (`lag_seen`, a
+    /// look at the lag's line too).
+    fn lag_now(&mut self) -> (i64, u64, u64) {
+        let (behind, backlog, _) = self.lag_seen(Instant::now());
+        (behind, backlog, self.lag_line.lag_s(behind))
+    }
+
     /// A `next` call's answer line now: its record's series' picture for a
     /// `--changes` call (changes.rs), else a picture built for it (`after`
     /// as `picture_seen` takes the call's). None: the space isn't watched.
     fn next_line(&mut self, i: usize, w: &Waiting, after: Option<u64>) -> Option<String> {
-        match w.changes {
+        let line = match w.changes {
             true => self.engine.changes_line(i, now_ns(), &w.unfold, w.after, w.run),
             false => self.engine.picture_after(i, now_ns(), &w.unfold, after).map(|p| picture_line(&p)),
+        };
+        if !self.timing.slow_answer.is_zero() {
+            std::thread::sleep(self.timing.slow_answer);
         }
+        line
     }
 
     /// Open spaces Herdr no longer has (or no longer on this machine) are
