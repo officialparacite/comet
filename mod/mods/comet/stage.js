@@ -13,6 +13,9 @@ export const STAGES = ["visible", "tree", "history", "files", "counts"];
 // A staged picture's first layout (no layout of its space to work from) with this many entries or more takes two turns:
 // half its entries, then the whole from them (main.js treeHalf).
 export const COLD_SPLIT = 1000;
+// ((RENDERCUT-2C) Over this many turns: its first quarter, half and three quarters, each laid out from the one before
+// (main.js treeHalf), then the whole from the three quarters.)
+export const COLD_TREE_PARTS = 4;
 // ((M7) SPEED-2b's cold parts in the stages: a space's first big picture's visible set over COLD_PARTS turns (treevis.js
 // coldParts), its first files rows WARM_MAX a turn (files.js filesWarm), for WARM_TURNS turns at the most (past them
 // filesRows makes the rest at once).

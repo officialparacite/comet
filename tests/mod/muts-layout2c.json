@@ -282,10 +282,10 @@
   "    this.filters.changed(null, cx, R ? { filesLater: R } : null); this.turnWork = w0;"
  ],
  [
-  "L2C2-32 a relayout at once that throws leaves its mark (no finally)",
+  "L2C2-32 a relayout at once that throws leaves its mark (no finally) (re-aimed RENDERCUT-2C: its line moved)",
   "main.js",
-  "try { this.relayout(vis); this.refresh(what, cx); } finally { this.turnWork = w0; } return; }",
-  "this.relayout(vis); this.refresh(what, cx); this.turnWork = w0; return; }"
+  "try { pump(\"relayout\"); this.relayout(vis); this.refresh(what, cx); } finally { this.turnWork = w0; } return; }",
+  "pump(\"relayout\"); this.relayout(vis); this.refresh(what, cx); this.turnWork = w0; return; }"
  ],
  [
   "L2C2-33 a cut relayout or click turn keeps the chips' counts it cut (the review's issue 4: cutOff's liveCounts = null)",
@@ -294,10 +294,10 @@
   "    if (!was && !c.chain && !c.loop) { if (this.pic) {"
  ],
  [
-  "L2C2-34 a relayout at once lets an earlier cut's mark go",
+  "L2C2-34 a relayout at once lets an earlier cut's mark go (re-aimed RENDERCUT-2C: its line moved)",
   "main.js",
-  "{ const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);",
-  "{ const w0 = 0; this.turnWork = w0 || Date.now(); try { this.relayout(vis);"
+  "{ const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { pump(\"relayout\"); this.relayout(vis);",
+  "{ const w0 = 0; this.turnWork = w0 || Date.now(); try { pump(\"relayout\"); this.relayout(vis);"
  ],
  [
   "L2C2-40 a layout keeps a death's layout's inputs without Busy folders open (the review's issue 6)",
@@ -668,8 +668,8 @@
  [
   "L2C7-3 take()'s mark let go before its commit (a commit cut halfway never seen)",
   "main.js",
-  "      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.stageCommit(St, cx);\n",
-  "      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.taking = t0;\n      this.stageCommit(St, cx);\n"
+  "      for (const name of STAGES) { pump(name); this.stageRun(St, name, cx); }\n      pump(\"commit\");\n      this.stageCommit(St, cx);\n",
+  "      for (const name of STAGES) { pump(name); this.stageRun(St, name, cx); }\n      pump(\"commit\");\n      this.taking = t0;\n      this.stageCommit(St, cx);\n"
  ],
  [
   "L2C7-4 take()'s mark not put back in a finally (a take() that throws taken for a cut: undone, the drawn picture laid out again)",
@@ -680,8 +680,8 @@
  [
   "L2C7-5 take() marked only from its commit (a cut between two stages never seen)",
   "main.js",
-  "    this.taking = t0 || Date.now();\n    try {\n      for (const name of STAGES) this.stageRun(St, name, cx);\n",
-  "    try {\n      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.taking = t0 || Date.now();\n"
+  "    this.taking = t0 || Date.now();\n    try {\n      // ((RENDERCUT-2C) The pump before each stage and the commit, outside their time (pump.js): a collection due lands here,\n      // not in a stage's work or the render after it. ((RENDERCUT-2Cc, REV-RENDERCUT-2C's nit) Here, in the one turn of them\n      // all: a staged picture's or relayout's gap pumps in the stage's own turn (stageGap), so stageRun's own came right after\n      // it, with nothing made between, and could take no collection that one hadn't.)\n      for (const name of STAGES) { pump(name); this.stageRun(St, name, cx); }\n",
+  "    try {\n      // ((RENDERCUT-2C) The pump before each stage and the commit, outside their time (pump.js): a collection due lands here,\n      // not in a stage's work or the render after it. ((RENDERCUT-2Cc, REV-RENDERCUT-2C's nit) Here, in the one turn of them\n      // all: a staged picture's or relayout's gap pumps in the stage's own turn (stageGap), so stageRun's own came right after\n      // it, with nothing made between, and could take no collection that one hadn't.)\n      for (const name of STAGES) { pump(name); this.stageRun(St, name, cx); }\n      this.taking = t0 || Date.now();\n"
  ],
  [
   "RV6-A filesWarm clears its mark before its place is written (REV-LAYOUT-2C6's: C.wr, C.wm, the merge, C.recs and C.out unmarked; a warm cut off in its merge reads as whole: the rows that turn wrote missing for good)",

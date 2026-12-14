@@ -819,6 +819,36 @@ if (on(8)) {
     pass(`8c: a chip click's second turn cut off inside the counts, another click within the second: the mark kept, seen ${seen} ms on, the counts counted again whole`);
     await S.closeCopy(w.root);
   }
+  // ((RENDERCUT-2Cb) 8d: a relayout at once (relaySoon's own turn: a timer's or a setting's) cut off after its layout, in
+  // what it draws (refresh), then another relayout at once within the second: the cut's mark (turnWork; relayout's own,
+  // layWork, went back in its finally) kept through it, seen and undone within a check. Since RENDERCUT-2C the chips'
+  // counts are worked out inside relayout() (countsReady), so 8's trap cuts relayout itself, whose layWork no relayout at
+  // once can let go; this cut leaves turnWork alone, as 8's click turn did at 97ff15e3: let go, cutOff never runs (the
+  // picture not laid out and drawn again whole, the top bar with it, the cut not counted).)
+  {
+    const w = await world({ spaces: [SPACE], pics: [JSON.parse(JSON.stringify(pic))], size: [1800, 1100] }), m = w.monitor();
+    await w.frame(); await w.frame(100);
+    m.keepFading = () => {};
+    await w.frame(1100);
+    const spin = { on: false, hit: 0 }, refresh = m.refresh;
+    m.refresh = function (...a) { if (spin.on) { spin.hit++; for (;;) { /* past its budget */ } } return refresh.apply(this, a); };
+    const cuts0 = m.cuts ?? 0;
+    S.call(w.root, "event", cx => cutIn(spin, () => m.relaySoon(cx)));
+    delete m.refresh;
+    const mark = m.turnWork;
+    assert(spin.hit >= 1 && mark > 0 && !m.layWork, `(the relayout at once cut off in what it draws: the trap hit ${spin.hit}, its mark ${mark}, the layout's ${m.layWork})`);
+    // (Another relayout at once within the second, not cut.)
+    await w.frame(100);
+    S.call(w.root, "event", cx => m.relaySoon(cx));
+    assert.equal(m.turnWork, mark, `8d: another relayout at once within the second keeps the cut's mark (${m.turnWork}; the mark let go: never undone)`);
+    let seen = null;
+    for (let t = 100; t <= 4000 && seen === null; t += 100) { await w.frame(100); if ((m.cuts ?? 0) > cuts0) seen = t; }
+    assert(seen !== null && seen <= 2200, `8d: the cut relayout at once seen and undone ${seen} ms on`);
+    assert(!m.layWork && !m.turnWork, "8d: no mark left after the recovery");
+    if (w.h.errors.length) throw w.h.errors[0];
+    pass(`8d: a relayout at once cut off in what it draws, another within the second: the cut's mark kept, seen and undone ${seen} ms on`);
+    await S.closeCopy(w.root);
+  }
 }
 
 // ---- 9. (LAYOUT-2C2, the review of LAYOUT-2C's issue 6) a death's layout's inputs kept only while Busy folders open is on --

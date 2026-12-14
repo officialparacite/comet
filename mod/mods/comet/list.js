@@ -101,6 +101,9 @@ const NO_HIDDEN = Object.freeze({ set: new Set(), sig: "" });
 const NO_ENTRIES = Object.freeze([]);
 const ENTRIES = new WeakMap();
 // (A picture's entries by path, and its processes by id, made once a picture.)
+// ((RENDERCUT-2C, RENDER-PROBE's plan item 3a) Made as the picture is committed (main.js stageCommit: indexPic), so the
+// first render after a picture no longer builds it: 6-10 ms of that render on the Cloud Desktop, up to 17, for his
+// 4,305 entries (renderprobe-report.md section 6).)
 function picIndex(pic) {
   if (!pic || typeof pic !== "object") return null;
   let ix = ENTRIES.get(pic);
@@ -113,6 +116,9 @@ function picIndex(pic) {
   ENTRIES.set(pic, ix);
   return ix;
 }
+export const indexPic = pic => { picIndex(pic); };
+// (TEST-ONLY: whether picture PIC's index is made.)
+export const indexed = pic => ENTRIES.has(pic);
 const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
 const whoLast = e => { let b = null; for (const w of e?.who ?? []) if (Array.isArray(w) && (!b || (Number(w[3]) || 0) > (Number(b[3]) || 0))) b = w; return b; };
 export function busyEntries(row, L, pic) {

@@ -4,6 +4,7 @@
 // bad_args, io, other_machine, running, ...) and exit code 1.
 import { exec, home } from "herdr";
 import { shown as said } from "./words.js";
+import { pump, PUMP_GC_MS } from "./pump.js";
 
 export const coreBin = () => `${home()}/.local/bin/comet-core`;
 // (A clock for timing: Herdr's engine has performance.now, else Date.now.)
@@ -38,6 +39,9 @@ export async function core(args, timeout = 30000, back = null) {
     return { ok: false, code: "exec", message: why };
   }
   // ((R2F-d) How long reading the answer took (ms: its lines split, its JSON parsed), for the safety limit's clock.)
+  // ((RENDERCUT-2C) The collection pump first (pump.js): a heap near its threshold collects here, in this turn, rather
+  // than in the answer's parse's last allocations or the render after it; its ms left out of the reading's.)
+  const gc = pump("answer") >= PUMP_GC_MS;
   const t0 = clock(), w0 = Date.now();
   let a = null;
   for (const line of String(r.stdout ?? "").split("\n")) {
@@ -48,7 +52,8 @@ export async function core(args, timeout = 30000, back = null) {
   const ms = clock() - t0, wall = Date.now() - w0;
   if (!a) return { ok: false, code: "garbled", message: (String(r.stderr ?? "").trim().split("\n").pop() || `comet-core exited ${r.code}`) };
   if (a.kind === "error" || r.code !== 0) return { ok: false, code: String(a.code ?? "error"), message: String(a.message ?? ""), help: String(a.help ?? "") };
-  return { ok: true, answer: a, ms, wall };
+  // ((RENDERCUT-2C) gc: the pump before the parse took a collection (the loop applies the answer in the next turn).)
+  return { ok: true, answer: a, ms, wall, gc };
 }
 
 // What the map and the hint line say when there's no picture, by code.
