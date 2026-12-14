@@ -49,6 +49,9 @@
 //      space's row) is never kept by the light-keeping shortcuts (tree.js: the death's layout, LIGHTKEEP): two worlds, the
 //      shortcuts off and on, each row the same at every layout, every field ((MERGE-2M2c2) the members too: a death's
 //      layout drops a dead own entry from a drawn row's members; T2C_MEMBERS=0: the light's fields alone).
+//  (19 and 20: part MERGE-2M2c2, each described above its section.)
+//  21. (part MERGE-2M2d1: M2M2B2-1's check) deaths in `/`'s tree while the space's row is lit by its own touch: the death's
+//      layout never keeps that row as it was (its own light's end kept, the life timer's next layout the same).
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy;
 //   T2C_PART: one part of 17; T2C_WAITING: 12's waiting cases)
 process.env.TZ = "UTC";
@@ -2040,6 +2043,68 @@ if (on(20)) {
   const okS = !seen.at25.hid && seen.at35.hid && seen.spell.hid && seen.spell.asks <= 4 && seen.spell.taken, okB = !seen.back.hid && !seen.back.frameless && seen.after.seq === seen.after.newest;
   assert(okQ && okD && okS && okB, `a draw asked for and not done within 3 s counts as hidden: no spell while nothing new or while drawn, the hidden path by 3.5 s of no frames (an ask every 2 s, pictures still taken), the first frame back ends it and draws the newest picture (c83c6466: asked on at its pace for a window that drew nothing) (${JSON.stringify(seen)})`);
   pass(`20 (MERGE-2M2c2): a draw asked for and not done within 3 s counts as hidden (${seen.drawn.asks} asks in 5 s drawn, ${seen.spell.asks} in 6 s with no frames), the first frame back ends it`);
+}
+
+// ---- 21. (part MERGE-2M2d1) deaths in `/`'s tree while the space's row is lit by its own touch -------------------------
+// (The check M2M2B2-1 needed: MERGE-2M2b2's `!r0.self` in the death's layout's kept rows (tree.js). 18's scene no longer
+// reaches it: since MERGE-2M2c2's item 5 a death's layout makes `/`'s row afresh at its own light's end (bare), `/` (the
+// index's root) is an ancestor of every changed place, and so is the space's row of any death below it. The space's row
+// is kept as it was only when the death is elsewhere: here in `/`'s tree, drawn below the space's tree, under a folder
+// drawn on its own (/vol), so the death's layout runs. Kept, rowTimes gives it `ends: Infinity` (`/` and a space's row
+// never end as rows) where lightOf gave it its own light's end, so the life timer (main.js lifeNext: life.js nextLife
+// over the rows' ends) had no layout to make at that end: eza's light would stay on the row from 5 s until something
+// else laid the map out (z.txt's death, at 9.9 s).)
+// Two worlds, the shortcuts off and on: each row the same at every layout, every field, and the life timer's next
+// layout the same; the death's layouts run at the first two deaths; after them the timer's next layout is the space's
+// row's own end.
+if (on(21)) {
+  const TR = mod.tree, TV = await import(modFile("treevis")), VW = await import(modFile("view")), LF = await import(modFile("life"));
+  const T = 1_800_000_000_000, B = "1@1", E = "1@1/eza", C = "1@1/cat", LIFE = 10_000;
+  const reads = [["/vol/x.txt", T - 8000], ["/vol/y.txt", T - 6000], ["/vol/z.txt", T - 100]];
+  const procs = [proc(B, "bash", [], { started: T - 60_000 }), proc(E, "eza", [], { parent: B, started: T - 5100 }),
+    proc(C, "cat", reads.map(([p, t]) => [p, "read", t]), { parent: B, started: T - 9000 })];
+  // (eza listed the project (its entry at "": the space's row lit by its own touch to 5 s), nothing else in it; cat read
+  // /vol/x.txt (to 2 s), /vol/y.txt (to 4 s) and /vol/z.txt (to 9.9 s) outside it.)
+  const pic = picture(1, T, procs, [folder("", [[E, "read", 1, T - 5000]])], { outside: reads.map(([p, t]) => entry(p, [[C, "read", 1, t]])) });
+  // (The scene ends while z.txt lives: its death would take the index's last live place, and with it `/`'s root, apart.)
+  const steps = [[T, "picture 1"], [T + 2001, "x.txt's death (in `/`'s tree)"], [T + 4001, "y.txt's death"], [T + 5001, "the space's own light's end"],
+    [T + 9000, "later, z.txt alive"]];
+  const val = v => JSON.stringify(v, (k, x) => typeof x === "number" && !Number.isFinite(x) ? String(x) : x);
+  const sig = r => Object.keys(r).filter(k => k !== "cut").sort().map(k => `${k}=${val(r[k])}`);
+  // (The life timer's next event from layout L at NOW, as the monitor asks it (main.js lifeNext): the rows' ends, a dying
+  // window of 1.5 s (life.js flickerMs at 1 s ticks).)
+  const next = (L, now) => LF.nextLife(L, { now, ends: LF.endsOf(L, () => Infinity), flicker: LF.flickerMs(1), after: -Infinity });
+  const W = [false, true].map(fast => ({ fast, H: new VW.Health(), B: null, p: JSON.parse(JSON.stringify(pic)) }));
+  const deaths = [], seen = [], timer = [];
+  try {
+    for (const [now, what] of steps) {
+      let d = 0;
+      for (const w of W) {
+        const V = TV.treeVisible(w.p, { now, lens: null, count: null, whole: false, health: w.H, point: null });
+        TR.DEATHS.on = TR.LIGHTKEEP.on = w.fast;
+        const d0 = TR.DEATHS.n;
+        w.B = TR.treeLayout(w.p, { before: w.B, now, visible: V, log: TV.logOf(w.p), busyOpen: true, rowlife: LIFE / 1000, foldto: 1 });
+        if (w.fast) d = TR.DEATHS.n - d0;
+      }
+      deaths.push(`${what}: ${d}`);
+      const [A, Bn] = W.map(w => w.B.rows.map(sig));
+      assert.equal(Bn.length, A.length, `21 ${what}: as many rows with the shortcuts on (${Bn.length}) as off (${A.length})`);
+      for (let i = 0; i < A.length; i++) {
+        const j = A[i].findIndex((f, q) => f !== Bn[i][q]);
+        assert(j < 0, `21 ${what}: row ${W[0].B.rows[i].key || "the space's"} differs with the shortcuts on: ${Bn[i][j]} (off: ${A[i][j]})`);
+      }
+      const [n0, n1] = W.map(w => next(w.B, now));
+      assert.equal(val(n1), val(n0), `21 ${what}: the life timer's next layout the same with the shortcuts on as off`);
+      timer.push(`${what}: ${n1 ? `${n1.at - T}${n1.death ? " (a layout)" : ""}` : "none"}`);
+      const sp = W[1].B.rows.find(r => r.space != null);
+      seen.push(`${what}: space ${sp?.self ? `self to ${sp.ends - T}` : TD.plainRow(sp) ? "plain" : "lit"}`);
+    }
+  } finally { TR.DEATHS.on = TR.LIGHTKEEP.on = true; }
+  assert.deepEqual(deaths.slice(1, 3), ["x.txt's death (in `/`'s tree): 1", "y.txt's death: 1"], `21: the deaths in \`/\`'s tree laid out by the death's layout from the layout before (${deaths.join("; ")})`);
+  assert.equal(timer[2], "y.txt's death: 5000 (a layout)", `21: after y.txt's death the life timer's next layout is the space's row's own end (${timer.join("; ")})`);
+  assert.deepEqual(seen, ["picture 1: space self to 5000", "x.txt's death (in `/`'s tree): space self to 5000", "y.txt's death: space self to 5000",
+    "the space's own light's end: space plain", "later, z.txt alive: space plain"], "21: the space's row, lit by its own touch, keeps its own light's end through the deaths in `/`'s tree, then plain");
+  pass("21 (MERGE-2M2d1, M2M2B2-1's check): deaths in `/`'s tree (below the space's tree, laid out by the death's layout from the layout before) never keep the space's row lit by its own touch as it was: every layout the same with the shortcuts off and on, every field, the life timer's next layout too (the row's own end at 5 s), then plain");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);
