@@ -1271,7 +1271,7 @@ if (on(16)) {
 // writes on), 6 ("read 1×" for a stat), 8 (joined spaces merged a content read into a details read).)
 if (on(17)) {
   const B = "1@1", E = "1@1/eza", P17 = process.env.T2C_PART ?? null, part = x => P17 === null || P17 === x;
-  // (T2C_PART=a|a2|a3|b|c|d|e: that part alone, to see each fail on the mod before it.)
+  // (T2C_PART=a|a2|a3|a4|a5|b|c|d|e: that part alone, to see each fail on the mod before it.)
   // (a) His `ls` (lsPicture) after a quiet picture: eza's cable is new, so nothing of it starts before the cable lands at
   // `/`'s input (born + GROW_MS): every ripple from then, in eza's rhythm; no row of eza's lit, none of its files listed in the
   // files Inspector, the 👁 chip as before, until each row's ripple arrives; then all 12 listed, 👁 12.
@@ -1332,6 +1332,38 @@ if (on(17)) {
     assert(at.waits && at.alert === "0" && !at.listed, `at the take, .env's red ripple on its way: ⚠ 0, not listed (0647eb1: ⚠ 1 and listed at once) (${JSON.stringify(at)})`);
     assert(chip(w, "alert") === "1" && (m.F?.rows ?? []).some(r => r.path === ".env" && r.alert), `once it arrives: ⚠ 1, its alert row listed (${chip(w, "alert")})`);
     noErrors(w);
+  }
+  // (a4) The view's first picture of a space (comet opened on it) is what it finds: its touches were made before the view
+  // showed them, so nothing waits for its cables, and the files Inspector and the chips list and count it at once.
+  if (part("a4")) {
+    const w = await treeWorld(), m = w.monitor(), T = H().clock + 50, keys = [...FILES7, ...FOLDERS4];
+    let at = null;
+    await show(w, lsPicture(1, T), { before: m => { const c = m.flow.byId.get(E); at = { first: m.flow.first, grown: c?.grown, starts: m.flow.ripples.map(r => r.start - m.flow.now), listed: (m.F?.rows ?? []).filter(r => keys.includes(r.path) || r.path === "").length, eye: chip(w, "read") }; } });
+    assert(at.first && at.grown === false && at.starts.length && Math.min(...at.starts) <= 60, `the first picture: its ripples from the take, its cable growing meanwhile (${JSON.stringify(at)})`);
+    assert(at.listed === 12 && at.eye === "12", `the files Inspector lists the 12 and 👁 counts them at once (${JSON.stringify(at)})`);
+    noErrors(w);
+  }
+  // (a5) A burst by a new process across pictures while its cable grows (as s2a's, a touch of a new file every 200 ms, one a
+  // picture): every touch keeps its own ripple, those of the pictures after the landing in the rhythm after the ones that
+  // waited (else they catch up with them: six at once, past the cap of five).
+  if (part("a5")) {
+    const f = new FL.Flow(), NOW = 1_800_000_000_000;
+    const spec = [["/", null, "dir"], ["/w/", "/", "dir"]], mk = sp => { const rows = sp.map(([key, parent, kind]) => ({ id: `row:${key}`, key, path: key, name: key, parent, kind, live: true, gray: false })), row = new Map(rows.map(r => [r.key, r])); return { mode: "tree", rows, row, rowOf: new Map(rows.map(r => [r.path, r.key])), root: row.get("/"), spaces: [], circles: [], tries: mod.comets.tries(null) }; };
+    const G = L => ({ geo: { tier: "wide", prism: { x: 300, y: 100, w: 38, h: 860 }, pillar: { x: 1160, y: 100, w: 38, h: 860 }, tree: { x: 420, y: 80, w: 700, h: 900 }, rowH: 26, indent: 16, text: 1, scroll: 0 }, rowBox: k => { const i = L.rows.findIndex(r => r.key === k); return i < 0 ? null : { x: 420, y: 80 + 26 * i, w: 600, h: 22 }; } });
+    const L0 = mk(spec);
+    f.take(L0, { at: NOW - 1000, alerts: [], procs: [] }, NOW - 1000, { G: G(L0) });
+    const got = new Set(), rip = f.ripple.bind(f);
+    f.ripple = (row, ...a) => { const ok = rip(row, ...a); if (ok) got.add(row.key); return ok; };
+    const all = [];
+    for (let k = 0; k < 10; k++) {
+      const at = NOW + 200 * k, mine = [[`/w/f${k}`, "read", at - 100]];
+      all.push(...mine.map(x => x[0]));
+      const sp2 = [...spec, ...all.map(p => [p, "/w/", "file"])], L = mk(sp2);
+      f.step(at);
+      f.take(L, { at, alerts: [], procs: [{ id: "p", name: "p", running: true, hue: mod.look.HUES[0][1], parent: null, count: 1, trail: [], places: mine }] }, at, { G: G(L) });
+    }
+    const without = all.filter(k => !got.has(k));
+    assert(!without.length, `every touch of the burst its own ripple, the cable's growth and after (without the rhythm from its last ripple: past the cap of 5) (${without})`);
   }
   // (b) Fresh folders on a ripple's way (the review's rv-q3: one process touches 12 new files in a new /a/b/ at once, 5
   // ripples, 7 past the caps): /a/ shows as the ripple front leaves `/`, /a/b/ as it reaches /a/, the 12 files with the

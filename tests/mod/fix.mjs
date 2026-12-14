@@ -146,7 +146,8 @@ if (on(2)) {
   w.core.push(p2);
   let first = null, moved = null;
   const t0 = w.h.clock;
-  for (let k = 0; k < 150 && w.h.clock - t0 < 1500; k++) {
+  // ((MOD-2C4e) c1 and c2 are new: their touches wait for their cables to land (GROW_MS) first.)
+  for (let k = 0; k < 230 && w.h.clock - t0 < 1500 + mod.flow.GROW_MS; k++) {
     await w.frame(8);
     const t = w.h.clock - t0, inNow = fresh.some((_, i) => w.byId(`row:src/${D[i]}`));
     if (inNow && first === null) first = t;

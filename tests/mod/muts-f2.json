@@ -116,8 +116,8 @@
  [
   "F2-19 a picture's touches all at once (no rhythm) (re-aimed MOD-2C4e)",
   "flow.js",
-  "const start = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
-  "const start = Math.max(now, land);"
+  "let start = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
+  "let start = Math.max(now, land);"
  ],
  [
   "F2-20 a sensitive file's ripple in its process's colour",

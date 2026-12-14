@@ -369,6 +369,8 @@ if (on(3)) {
     const at = H().clock + 50, t = at - 25_000;
     w.core.push(picture(2, at, [kiro(t, [["src/del.rs", 1, t]])], [entry("src/del.rs", "1@1/kiro", "write", t, { gone: t })]));
     await w.frame(250); await w.frame(); await w.frame();
+    // ((MOD-2C4e) Its row lit (kiro's cable new: it lands first): the chips follow the rows.)
+    await w.lights();
     assert(liveRow(m, "src/del.rs"), "(its row lives)");
     assert.equal(m.counts().gone, 1, `the deletes chip counts the late delete (89707a0: 0; ${JSON.stringify(m.counts())})`);
     noErrors(w);
@@ -465,6 +467,8 @@ if (on(3)) {
     const at = H().clock + 50, t = at - 25_000, e = { path: "src/a.rs~", gone: t, score: 1, who: [["1@1/kiro", "write", 1, t]] };
     w.core.push(picture(2, at, [kiro(t, [["src/a.rs~", 1, t]])], [e]));
     await w.frame(250); await w.frame(); await w.frame();
+    // ((MOD-2C4e) Its row lit (kiro's cable new: it lands first): the chips follow the rows.)
+    await w.lights();
     assert.equal(m.counts().gone, 1, `the deletes chip counts it (9944572: 0; ${JSON.stringify(m.counts())})`);
     const c = m.pic.files.find(x => x.path === "src/a.rs~");
     assert(c && c.real === t && c.gone > t && c.last === undefined, "its late copy: the delete moved, no `last` made");

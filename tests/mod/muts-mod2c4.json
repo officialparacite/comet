@@ -914,14 +914,14 @@
 [
 "MOD2C4-152 (MOD-2C4e, the review of MOD-2C4d's issue 4) a new cable's touches don't wait for it to land (landOf now)",
 "flow.js",
-"    return c && !c.grown && Number.isFinite(c.born) ? Math.max(now, c.born + GROW_MS) : now;",
+"    return !this.first && c && !c.grown && Number.isFinite(c.born) ? Math.max(now, c.born + GROW_MS) : now;",
 "    return now;"
 ],
 [
 "MOD2C4-153 (MOD-2C4e, issue 4) the ripples start at the take, only the ripple-less rows wait for the cable",
 "flow.js",
-"const start = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
-"const start = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0));"
+"let start = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
+"let start = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0));"
 ],
 [
 "MOD2C4-154 (MOD-2C4e, issue 4) a new cable's touch of / itself (no ripple) lights at once",
@@ -1024,5 +1024,23 @@
 "join.js",
 "add = kb !== null ? kb : { [w[1]]: Number(w[3]) || 0 };",
 "add = kb !== null ? kb : {};"
+],
+[
+"MOD2C4-171 (MOD-2C4e, issue 4) a process's ripples after its cable landed catch up with the ones that waited (no rhythm from its last ripple)",
+"flow.js",
+"        if (c && Number.isFinite(c.rs) && c.rs > now) start = Math.max(start, c.rs + Math.min(REPLAY_MS, Math.max(0, t.t - c.rt)));\n",
+""
+],
+[
+"MOD2C4-172 (MOD-2C4e, issue 4) the view's first picture taken for a later one (its touches wait for its new cables)",
+"flow.js",
+"      this.first = was == null || spaceNew;",
+"      this.first = false;"
+],
+[
+"MOD2C4-173 (MOD-2C4e, issue 4) the files Inspector holds the view's first picture back as well",
+"main.js",
+"W = settled && !F.first && F.lightWaits ? F.lightWaits(F.now) : null;",
+"W = settled && F.lightWaits ? F.lightWaits(F.now) : null;"
 ]
 ]

@@ -2944,9 +2944,12 @@ if (on()) {
   w.core.push({ ...picture("scene-rustc-scan") });
   await w.frame();
   const recount = JSON.stringify(m.counts()) !== counted;
+  // ((MOD-2C4e) The chips' counts follow the rows: the other scene's files gone at once, its new ones counted as their rows
+  // light, so the counts drawn with this picture can leave the chips' room (a count's digits): the bar then too.)
+  const roomOf = c => Object.values(JSON.parse(c)).map(n => String(n).length).join(","), roomMoved = roomOf(counted) !== roomOf(JSON.stringify(m.counts()));
   // ((FRAMES-B1, cut 5) Counts that changed redraw the kind chips alone (their part) and the kinds menu under them: the
   // bar itself is drawn the same for them here (the same space, the chips' room the same).)
-  assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "HintPart", "InspPart", ...(recount ? ["KindsPart", "ChipsPart"] : [])].sort(), `a picture redraws the map, the Inspectors and the hint line, the top bar's chips only when its counts changed (${recount}: ${w.rendered.map(name).sort()})`);
+  assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "HintPart", "InspPart", ...(recount ? ["KindsPart", "ChipsPart"] : []), ...(roomMoved ? ["TopPart"] : [])].sort(), `a picture redraws the map, the Inspectors and the hint line, the top bar's chips only when its counts changed (${recount}: ${w.rendered.map(name).sort()})`);
   const again = picture("scene-rustc-scan");
   w.core.push({ ...again, seq: again.seq + 1 });
   await w.frame();

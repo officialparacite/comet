@@ -140,6 +140,10 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   w.tree = () => S.tree(w.root);
   w.frame = async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); w.rendered = w.draw(); return w.tree(); };
   w.monitor = () => w.root.monitor;
+  // ((MOD-2C4e) Time on (50 ms frames, MOST ms at most) until no row's light waits in the monitor's flow (a new cable
+  // growing to `/`, a ripple on its way, a row not shown yet): the tree's rows, the files Inspector's and the chips' counts
+  // then show every touch the pictures brought (they follow the rows).)
+  w.lights = async (most = 4000) => { const m = w.monitor(), F = () => m?.flow; let t = 0; for (; t < most && F() && (F().lightWaits(F().now).size || F().waiting.size); t += 50) await w.frame(50); if (process.env.LIGHTS_DBG) console.log(`LIGHTS ${t} ms, left ${F() ? [...F().lightWaits(F().now)].map(([k, x]) => `${k}@${Math.round(x - F().now)}`).slice(0, 4) : "-"}`); return w.frame(); };
   // Finds by id (exact) in what's drawn now.
   w.byId = (id, t = w.tree()) => t.all.find(n => S.idOf(n) === id) ?? null;
   w.ids = (pred, t = w.tree()) => t.all.map(n => S.idOf(n)).filter(x => x && pred(x));
