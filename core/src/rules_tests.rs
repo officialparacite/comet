@@ -6630,19 +6630,7 @@ fn eng2c11_argc_is_never_below_the_words_sent() {
 /// not crossed out: nothing frees them (`purge_spots` frees crossed-out ones
 /// only, the upkeep's folding walks the tree).
 fn unreachable_live(s: &S) -> usize {
-    let l = &s.e.watched(0).unwrap().listing;
-    let mut seen = vec![false; l.nodes.len()];
-    let mut todo = vec![crate::listing::ROOT];
-    seen[crate::listing::ROOT] = true;
-    while let Some(n) = todo.pop() {
-        for &k in l.nodes[n].children.values() {
-            if !seen[k] {
-                seen[k] = true;
-                todo.push(k);
-            }
-        }
-    }
-    (0..l.nodes.len()).filter(|&n| !seen[n] && !l.nodes[n].free && l.nodes[n].gone.is_none()).count()
+    s.e.watched(0).unwrap().listing.unreachable_live()
 }
 
 #[test]

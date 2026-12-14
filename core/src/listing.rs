@@ -1047,9 +1047,14 @@ impl Listing {
 
     /// Child `name` of loaded folder `n`, as the disk has it now: a node
     /// made, one deleted brought back, or a new one where a file was a folder.
+    /// The one of the other kind goes crossed out with what's under it (part
+    /// ENG-2C12: unlinked live, no path led to it and nothing freed it;
+    /// crossed out at 0, as no picture sends a node out of the tree, so
+    /// space.rs's `purge_spots` frees it at the next upkeep).
     fn merge_child(&mut self, n: Nid, name: &str, is_dir: bool) -> Nid {
         match self.child(n, name) {
             Some(c) if self.nodes[c].folder != is_dir => {
+                self.delete(c, 0);
                 self.unlink(c);
                 self.add(n, name, is_dir, true)
             }
@@ -2239,6 +2244,27 @@ impl Listing {
     }
 }
 
+#[cfg(test)]
+impl Listing {
+    /// (Part ENG-2C12) Nodes no path from the project's folder leads to
+    /// that aren't crossed out: nothing frees them (space.rs `purge_spots`
+    /// frees crossed-out ones, the folding walks the tree).
+    pub(crate) fn unreachable_live(&self) -> usize {
+        let mut seen = vec![false; self.nodes.len()];
+        let mut todo = vec![ROOT];
+        seen[ROOT] = true;
+        while let Some(n) = todo.pop() {
+            for &k in self.nodes[n].children.values() {
+                if !seen[k] {
+                    seen[k] = true;
+                    todo.push(k);
+                }
+            }
+        }
+        (0..self.nodes.len()).filter(|&n| !seen[n] && !self.nodes[n].free && self.nodes[n].gone.is_none()).count()
+    }
+}
+
 /// A walk's report: done, or cut by a cap; and what it left out.
 fn report(w: &Walker, place: &Place) -> Report {
     let mut cut = Vec::new();
@@ -2651,6 +2677,31 @@ mod tests {
         assert_eq!(l.apply_level("target", none, 1), None);
         assert_eq!(l.apply_level("target", Level { more: true, ..Level::default() }, 1), None);
         assert!(!l.nodes[t].loaded);
+    }
+
+    #[test]
+    fn eng2c12_a_node_a_listing_finds_of_the_other_kind_goes_crossed_out() {
+        // (Part ENG-2C12) A node of one kind where the disk has the other
+        // (its change unseen: a file `x` touched inside a folded folder, a
+        // folder `x` there when the monitor unfolds it) was unlinked live:
+        // no path led to it and nothing freed it, with what was under it
+        // (space.rs purge_spots frees crossed-out nodes only). It goes
+        // crossed out now, and the folder counts what the disk has.
+        let d = make(&[(".gitignore", "/target/\n"), ("src/a.rs", ""), ("target/x/y", ""), ("target/z", ""), (".git/z", "")]);
+        let mut l = Listing::walk(d.path()).unwrap();
+        let t = l.find("target").unwrap();
+        // The record's kinds, both wrong: x a file, .git's z a folder with a file.
+        let x = l.ensure("target/x", false, false);
+        let zw = l.ensure(".git/z/w", false, false);
+        let z = l.find(".git/z").unwrap();
+        assert_eq!(l.load_named(&["target".into(), ".git".into()], 1_000).len(), 2);
+        for (n, what) in [(x, "x"), (z, "z"), (zw, "z/w")] {
+            assert_eq!(l.nodes[n].gone, Some(0), "the old {what}: crossed out");
+        }
+        assert_eq!(l.unreachable_live(), 0);
+        let (nx, nz) = (l.find("target/x").unwrap(), l.find(".git/z").unwrap());
+        assert!(l.nodes[nx].folder && !l.nodes[nz].folder && nx != x && nz != z);
+        assert_eq!(l.count(t), (Some(2), false), "x/y and z");
     }
 
     #[test]
