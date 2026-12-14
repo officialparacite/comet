@@ -5933,30 +5933,35 @@ fn all_runs(p: &Value) -> std::collections::HashMap<String, (Value, Value)> {
     m
 }
 
-/// The contract's walk (changes-protocol.md, parts ENG-2C9 and ENG-2C10):
+/// The contract's walk (changes-protocol.md, parts ENG-2C9 to ENG-2C11):
 /// from run `key` up through the picture's entries, shown or not, while
 /// there is one; stopping below a terminal's shell (a family's root: no
 /// `parent`, a terminal), below another space's family root (an outsider's
 /// top circle, sent with no `parent` and no terminal: `outside`, no `/` in
-/// its id), below an agent's tool shell (`…/kiro-cli/zsh`) or an agent's
-/// own circle (Kiro's `kiro-cli` here; an outsider's, sent with no `agent`,
-/// by its id's last part `…/kiro-cli`), and at an agent's own circle. A key
-/// the picture has no entry for is its own top.
+/// its id), below an agent's tool shell (a shell an agent's process
+/// started) or an agent's process, and at an agent's process. An agent's
+/// process is known by its name (Kiro's `kiro-cli` here; an outsider's,
+/// sent with no `agent`, by its id's last part `…/kiro-cli`) or by the file
+/// it runs, in a folder named after the agent (`real`: Kiro CLI 3.10's
+/// `~/Library/Application Support/kiro-cli/runtime/3.10.0/node`). A key the
+/// picture has no entry for is its own top.
 fn top_of(p: &Value, key: &str) -> String {
     let runs = all_runs(p);
     let outsider = |c: &Value| c["outside"] == true;
-    let agent = |c: &Value| match outsider(c) {
+    let named = |c: &Value| match outsider(c) {
         false => c["name"] == "kiro-cli",
         true => c["id"].as_str().is_some_and(|id| id.ends_with("/kiro-cli")),
     };
+    let ran_from = |c: &Value| c["real"].as_str().is_some_and(|f| f.rsplit('/').skip(1).any(|d| d == "kiro-cli"));
+    let agent = |c: &Value| named(c) || ran_from(c);
     let root = |c: &Value| c["parent"].is_null() && (!c["terminal"].is_null() || (outsider(c) && c["id"].as_str().is_some_and(|id| !id.contains('/'))));
-    let below = |c: &Value| root(c) || c["id"].as_str().is_some_and(|id| id.ends_with("/kiro-cli/zsh")) || agent(c);
+    let tool_shell = |r: &Value, c: &Value| ["zsh", "bash", "sh"].contains(&c["name"].as_str().unwrap_or("")) && r["up"].as_str().and_then(|u| runs.get(u)).is_some_and(|(_, ac)| agent(ac));
     let mut top = key.to_string();
     for _ in 0..64 {
         let Some((r, c)) = runs.get(&top) else { break };
         let Some(up) = r["up"].as_str() else { break };
-        let Some((_, uc)) = runs.get(up) else { break };
-        if agent(c) || below(uc) {
+        let Some((ur, uc)) = runs.get(up) else { break };
+        if agent(c) || root(uc) || tool_shell(ur, uc) || agent(uc) {
             break;
         }
         top = up.to_string();
@@ -6357,5 +6362,95 @@ fn eng2c10_another_spaces_terminal_and_agent_are_stops_of_the_walk() {
     assert!(k["outside"] == true && k["parent"].is_null() && k["terminal"].is_null() && k["agent"].is_null(), "{k}");
     let tops = ["3101@1000", "3201@1300", "3301@1500", "3401@2000", "3402@2100", "3403@2200", "3405@2310"].map(|key| top_of(&p, key));
     assert_eq!(tops, ["3101@1000", "3201@1300", "3301@1500", "3401@2000", "3402@2100", "3403@2200", "3405@2310"], "cargo, npm, make, Kiro, rg, cat, Kiro's cargo");
+    every_rows_run_has_an_entry(&p);
+}
+
+// ---------------------------------------------------------------- part ENG-2C11: REV-ENG-2C10's Lows and Nits
+
+/// `parent` forks `pid` at `ms`, which execs `exe` with `args` a
+/// millisecond later, the exec naming the file it runs (`real`, as the
+/// Mac's watcher does): a run keyed `pid@ms`.
+fn run_real(s: &mut S, parent: &Proc, pid: i32, ms: i64, exe: &str, args: &[&str]) -> Proc {
+    let child = proc_at(pid, parent.pid, &parent.exe, ms);
+    s.fork(ms, parent, &child);
+    exec_real(s, ms + 1, &child, exe, args);
+    proc_at(pid, parent.pid, exe, ms)
+}
+
+/// Process `p` execs `exe` with `args` at `ms`, naming the file it runs.
+fn exec_real(s: &mut S, ms: i64, p: &Proc, exe: &str, args: &[&str]) {
+    s.at(ms, p.clone(), What::Exec { exe: exe.into(), args: args.iter().map(|a| a.to_string()).collect(), given: None, real: Some(exe.into()), script: None, argc: None });
+}
+
+#[test]
+fn eng2c11_kiro_3_10s_tool_calls_are_each_their_own_top() {
+    // (Part ENG-2C11, REV-ENG-2C10's finding 1) Kiro CLI 3.10 runs as
+    // chat-cli-3.10.0, its agent server a node under it and each tool call a
+    // zsh under that node; none is named after Kiro, and node reads the
+    // project itself. Known by name alone, this space's Kiro (t1) was
+    // chat-cli, the top of every tool call, and another space's (t4) was no
+    // agent: its tool calls all walked to node. An agent's process is also
+    // known by the file it runs, in a folder named after the agent
+    // (`~/Library/Application Support/kiro-cli/…`), and a shell it starts is
+    // its tool shell. So in both spaces node is its own top, and so is each
+    // tool call, whether its shell runs the command as a child (cargo) or
+    // execs it (cat, and the owner's own node script: a node not Kiro's,
+    // the top of the cat it runs).
+    let mut h = herdr();
+    h.spaces.push(Space { id: "sp2".into(), name: "q".into(), folder: "/w/q".into(), key: "/w/q".into(), first: None, cwd: None, active: true, local: true, gone: false });
+    let mut t = h.terminals[1].clone();
+    (t.address, t.shell, t.space, t.created_ms, t.agent) = ("t4".into(), 40, Some(1), 3, Some("kiro".into()));
+    h.terminals.push(t);
+    let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always: Always::default(), herdr: h, platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
+    let mut l = Listing::empty();
+    for f in ["src/a.rs", "src/b.rs", "src/c.rs", "src/d.rs", "tests/x.mjs"] {
+        l.ensure(f, false, true);
+    }
+    e.watch(0, l, 0);
+    let mut s = S::with(e);
+    s.runs = true;
+    let (own, ksh) = (proc(10, 1, "/bin/zsh"), proc(40, 1, "/bin/zsh"));
+    for (ms, p) in [(30, &own), (32, &ksh)] {
+        s.at(ms, p.clone(), What::Other("lookup".into()));
+    }
+    let kiro = "/Users/o/Library/Application Support/kiro-cli";
+    let mine = "/Users/o/.nvm/versions/node/v22.1.0/bin/node";
+    let mut keys = Vec::new();
+    for (sh, b, ms) in [(&own, 4000, 1_000i64), (&ksh, 5000, 2_000i64)] {
+        let chat = run_real(&mut s, sh, b, ms, &format!("{kiro}/run/chat-cli-3.10.0"), &["chat-cli-3.10.0", "chat"]);
+        let node = run_real(&mut s, &chat, b + 1, ms + 10, &format!("{kiro}/runtime/3.10.0/node"), &["node", "acp-server.js"]);
+        s.open(ms + 20, &node, "/w/p/src/d.rs", false);
+        // `cargo test > out.txt`: the tool shell writes here itself and runs cargo.
+        let z1 = run_real(&mut s, &node, b + 2, ms + 100, "/bin/zsh", &["zsh", "-c", "cargo test > out.txt"]);
+        s.open(ms + 105, &z1, "/w/p/out.txt", true);
+        let cargo = run_real(&mut s, &z1, b + 3, ms + 110, "/usr/bin/cargo", &["cargo", "test"]);
+        s.open(ms + 120, &cargo, "/w/p/src/a.rs", false);
+        // `cat src/b.rs`: the tool shell execs it.
+        let z2 = run_real(&mut s, &node, b + 4, ms + 200, "/bin/zsh", &["zsh", "-c", "cat src/b.rs"]);
+        exec_real(&mut s, ms + 205, &z2, "/bin/cat", &["cat", "src/b.rs"]);
+        s.open(ms + 210, &proc_at(b + 4, b + 1, "/bin/cat", ms + 200), "/w/p/src/b.rs", false);
+        // `node tests/x.mjs`: the owner's own node, which runs a cat.
+        let z3 = run_real(&mut s, &node, b + 5, ms + 300, "/bin/zsh", &["zsh", "-c", "node tests/x.mjs"]);
+        exec_real(&mut s, ms + 305, &z3, mine, &["node", "tests/x.mjs"]);
+        let script = proc_at(b + 5, b + 1, mine, ms + 300);
+        s.open(ms + 310, &script, "/w/p/tests/x.mjs", false);
+        let cat = run_real(&mut s, &script, b + 6, ms + 320, "/bin/cat", &["cat", "src/c.rs"]);
+        s.open(ms + 330, &cat, "/w/p/src/c.rs", false);
+        keys.push([(b, ms), (b + 1, ms + 10), (b + 3, ms + 110), (b + 4, ms + 200), (b + 5, ms + 300), (b + 6, ms + 320)].map(|(k, at)| format!("{k}@{at}")));
+    }
+    let p = s.pic(3_000);
+    // What the walk reads: node's file, whose name isn't Kiro's; another
+    // space's node is an outsider, sent with no agent.
+    for id in ["10@10/chat-cli-3.10.0/node", "40@40/chat-cli-3.10.0/node"] {
+        let c = circle_by_id(&p, id);
+        assert_eq!((c["name"].as_str(), c["real"].as_str()), (Some("node"), Some("~/Library/Application Support/kiro-cli/runtime/3.10.0/node")), "{c}");
+    }
+    let k = circle_by_id(&p, "40@40/chat-cli-3.10.0/node");
+    assert!(k["outside"] == true && k["parent"].is_null() && k["agent"].is_null(), "{k}");
+    for (space, keys) in ["this space's t1", "another space's t4"].iter().zip(&keys) {
+        let tops = keys.clone().map(|key| top_of(&p, &key));
+        let want = [0, 1, 2, 3, 4, 4].map(|i| keys[i].clone());
+        assert_eq!(tops, want, "{space}: chat-cli, node, cargo, cat, the owner's node, its cat");
+    }
     every_rows_run_has_an_entry(&p);
 }
