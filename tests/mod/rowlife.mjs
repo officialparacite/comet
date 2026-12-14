@@ -1433,6 +1433,75 @@ if (on("u")) {
       const kept = pairs(L), r = back(L, last, 6000, 6000);
       assert(before === 6400 && kept === 6400 && places(L) === 400 && r === "0 rows late again, 0 ends moved", `(3) 6,000 files in 2 s, 20 stopped processes' 400 places in it: ${before} pairs -> ${kept}, ${places(L)} places'; a view back 6 s on, 6 s behind: ${r} (57db670b: 304 rows; places last: 20 ends moved)`);
     }
+    // (7) ((MOD-2C3e, REV-MOD-2C3d finding 3; here, before (4) to (6) change sp's store and close its view) A store
+    // left in the middle of a flood (10,000 files in 2 s, 20 stopped processes' places in it, 5 more's newer than its
+    // newest entry) keeps its window, 10,445 pairs, until an answer shows comet-core caught up past it (main.js
+    // lateCaught): its cut, `at` less behind_ms less LATE_MS and SEEN_SLACK_MS, past the store's free (the cut that
+    // leaves it LEFT_MOST at most; one short of it walks nothing). Never by an answer that doesn't say how far behind
+    // comet-core is (a replay's: none, or not a number), nor one whose `at` is past and its applied point not, nor
+    // while a live view holds the store ((MOD-2C3f, REV-MOD-2C3e finding 1) nor by one that reads 0: nothing waits,
+    // which after a quiet spell says nothing of where comet-core's applied point is; the review's probe e1, below);
+    // then each pair by its own time, places' too. A view back after it hands nothing late, with a lag the applied
+    // point allows and with the computer's clock set back the slack's 10 s; and the live view's own answer
+    // (changesTake) trims another such store (the fake engine 120 ms behind, as the Mac's steady stream reads).
+    {
+      const ld = (k, t0) => (k < 19 ? [] : Array.from({ length: 5 }, (_, j) => ({ id: `ld${j}`, v: k + 1, started: t0 - 5000, running: false, ended: t0 + 1899, places: Array.from({ length: 9 }, (_, q) => [`/lib/rustlib/n${j}-${q}.rlib`, "read", t0 + 1855 + 9 * j + q]), trail: [] })));
+      const { L, last } = leave("sf", 20, () => 500, (k, t0) => [...stopped(20)(k, t0), ...ld(k, t0)]), t0 = L.newest - 1850, kept0 = L.seen.size;
+      const ans = (applied, more = {}) => ({ comet: 1, kind: "changes", seq: 50, run: 1, at: applied + 7000, behind_ms: 7000, ...more }), size = () => L.seen.size;
+      const cut = t0 + 1100, keep = [...L.seen].filter(([, t]) => t >= cut), nPlaces = M => [...M.keys()].filter(k => k.includes("/n") && k.endsWith("\u0000p")).length;
+      main.lateCaught?.({ kind: "picture", seq: 51, run: 1, at: t0 + 600_000 });
+      main.lateCaught?.(ans(t0 + 600_000, { behind_ms: "7000" }));
+      const none = size();
+      main.lateCaught?.(ans(t0 + 600_000, { at: t0 + 60_000, behind_ms: 60_000 - 11_900 }));
+      const early = size(), M0 = L.seen;
+      main.lateCaught?.(ans(t0 + 13_000));
+      const gate = L.seen === M0;
+      const mine = m.book.late;
+      m.book.late = L;
+      main.lateCaught?.(ans(cut + 12_000));
+      m.book.late = mine;
+      const held = size();
+      main.lateCaught?.(ans(cut + 12_000));
+      const after = [...L.seen], own = after.length === keep.length && after.every(([k, t], i) => t >= cut && keep[i][0] === k);
+      assert(kept0 === 10_445 && none === kept0 && early === kept0 && gate && held === kept0 && own && after.length === 4045 && nPlaces(L.seen) === 45 && L.free === null,
+        `(7) a store left mid-flood (${kept0} pairs) trimmed once comet-core has caught up past it: no behind_ms (a replay) or not a number ${none}, at past and its applied point not ${early}, a cut short of its free ${gate ? "walks nothing" : "walked it"}, held by a live view ${held}; then ${after.length} (each pair by its own time ${own}, the 45 places newer than its newest kept: ${nPlaces(L.seen)}; free ${L.free}; ef22bc0b: ${kept0} to the end)`);
+      const r1 = back(L, last, cut + 12_000 + 10_000 - clk, 10_000), r2 = back(L, last, cut + 12_000 + 10_000 - clk, 20_000);
+      assert(r1 === "0 rows late again, 0 ends moved" && r2 === r1, `(7) a view back after the trim: with a lag the applied point allows ${r1}; with the computer's clock set back 10 s ${r2}`);
+      // ((MOD-2C3f, REV-MOD-2C3e finding 1; its probe e1) A quiet spell: no event anywhere after a rested flood store's
+      // newest touch, so comet-core reads behind_ms 0 (nothing waiting) as it sends a picture built 15 s on; then the
+      // next burst's lines wait and its lag reads the quiet's length (the newest event it applied is still the
+      // flood's last), and a view of the space comes back in that second, 16 s on, 16 s behind: nothing let go at the
+      // 0, nothing handed late (be017cc9: 10,400 pairs -> 0; 4,000 rows late again, 20 ends moved).)
+      {
+        const { L: Lq, last: lq } = leave("sz", 20, () => 500, stopped(20)), q0 = Lq.seen.size, M0 = Lq.seen, f0 = Lq.free, newest = Lq.newest;
+        main.lateCaught?.({ comet: 1, kind: "changes", seq: 60, run: 1, at: newest + 15_000, behind_ms: 0 });
+        const q1 = Lq.seen.size, same = Lq.seen === M0, rq = back(Lq, lq, newest + 16_000 - clk, 16_000);
+        assert(q0 === 10_400 && typeof f0 === "number" && q1 === q0 && same && rq === "0 rows late again, 0 ends moved",
+          `(7) a quiet spell: an answer with behind_ms 0 at a rested flood store's newest + 15 s lets nothing go (${q0} pairs, free ${typeof f0 === "number" ? "a number" : f0} -> ${q1}${same ? "" : ", made anew"}); a view back 16 s on, 16 s behind: ${rq} (be017cc9: 0 pairs; 4,000 rows late again, 20 ends moved)`);
+      }
+      // (sg rested small first (its free none), then a flood there and rested again: its free worked out afresh.)
+      const small = leave("sg", 20, () => 100).L.free, { L: Lg } = leave("sg", 20, () => 500), g0 = Lg.seen.size;
+      w.core.behind = 120;
+      w.core.push(picOf(2, Lg.newest + 13_000, LS0.map(([p, t, id]) => [p, Lg.newest + 12_900, id])));
+      for (let i = 0; i < 10 && Lg.seen.size === g0; i++) await w.frame(50);
+      assert(small === null && g0 === 10_200 && Lg.seen.size <= CH.LEFT_MOST, `(7) the live view's own answer trims a rested store left mid-flood once comet-core is past it, one rested small before too (its free ${small}; ${g0} pairs -> ${Lg.seen.size})`);
+    }
+    // (8) ((MOD-2C3e, REV-MOD-2C3d finding 4) A switch builds no store's Map again when it has nothing to let go: one whose
+    // window holds every pair (6,000 files in 2 s) at its first rest, and one rested before with no hand since (the burst
+    // of (1): made anew once, at its first rest) at every later switch. Made again, each switch walked each such store
+    // twice and built the same Map: 7.6 ms in node for seven stores at SEEN_MOST.)
+    {
+      const lo = id => (v.book = { late: main.Monitor.prototype.lateOf.call(v, id) }).late;
+      const A = lo("sh1");
+      build(A, "sh1", 20, () => 300);
+      const a0 = A.seen, B = lo("sh2"), aFirst = A.seen === a0 && A.seen.size === 6000;
+      build(B, "sh2", 45, k => (k < 25 ? 100 : 190), readers(20));
+      const b0 = B.seen;
+      lo("sh3");
+      const b1 = B.seen;
+      lo("sr"); lo("sh3"); lo("sr");
+      assert(aFirst && A.seen === a0 && b1 !== b0 && b1.size === CH.LEFT_MOST && B.seen === b1, `(8) a switch makes no store's Map again with nothing to let go: a window of 6,000 at its first rest ${aFirst ? "kept as it was" : "made anew"}, at three later switches ${A.seen === a0 ? "kept" : "made anew"}; the burst ${b1 !== b0 ? "made anew" : "kept"} at its first rest (${b1.size}), at three later switches ${B.seen === b1 ? "kept" : "made anew"} (ef22bc0b: made anew at every switch)`);
+    }
     // (4) (The review's probe c8) A switch away as the app makes it: lateOf called on the live view itself (in PARTS, its
     // Book still the one being left), its store holding 10,000 pairs older than its window: trimmed to LEFT_MOST, no other
     // live view holding it (lateHeld(this): counted as holding, nothing was trimmed at a switch).
@@ -1445,7 +1514,7 @@ if (on("u")) {
     // (5) A second live view of sp (a pane docked beside the layout) closed: the store the layout's view still holds stays
     // whole (close()'s held test: trimmed, the layout's next hand could hand dead rows on late).
     {
-      w.core.push(picOf(2, w.h.clock, LS0.map(([p, t, id]) => [p, w.h.clock - 100, id])));
+      w.core.push(picOf(3, w.h.clock, LS0.map(([p, t, id]) => [p, w.h.clock - 100, id])));
       // ((MERGE-2M2b) DOCK-2C's record: props {dock: its token}, the space it shows the record's point in comet.panes.)
       S.setShared("comet.panes", { ...(w.h.shared.get("comet.panes") ?? {}), tokU: { pane: "pU", beside: null, point: "sp" } });
       const pane = S.open(main.default, { dock: "tokU" });
@@ -1521,35 +1590,50 @@ if (on("v")) {
 // (History.by made a state at a space's first take and kept it for the window's life: a space closed while shown kept its
 // whole index (his: 4,139 records, 1.36 MB of node heap), any other tens of KB. Now a space neither shown nor polled whose
 // state holds nothing below the line and wasn't taken or cleared for the History setting and GONE_PAST (Row life's
-// longest) is let go: everything it held is older than anything a take keeps.)
+// longest) lets its index go: everything it held is older than anything a take keeps. ((MOD-2C3e, REV-MOD-2C3d finding
+// 2) The rest of its state, its 🧹 time and let-go keys, after the longest History step (30 min) and GONE_PAST: let go
+// with the index (ef22bc0b), History raised, or turned off and on again, took back what the 🧹 had cleared.))
 if (on("w")) {
-  const keep = 10, GP = 10, o = (shown, polled, more = {}) => ({ keep, life: 3, shown, polled, ...more });
+  const keep = 10, GP = 10, MOST = 1800, o = (shown, polled, more = {}) => ({ keep, life: 3, shown, polled, ...more });
+  // ((MOD-2C3f, REV-MOD-2C3e finding 3) One list of History's steps: forget's long wait reads history.js's (HISTORY_MOST,
+  // its last step) and the Settings window offers chips.js's (settings.js). A top step added to one alone would bring
+  // REV-MOD-2C3d finding 2 back for that step: a spent state's 🧹 time let go while the window offers a longer History.)
+  const CI = await import(modFile("chips"));
+  assert.deepEqual(HI.HISTORY_STEPS, CI.HISTORY_STEPS, `History's steps one list: history.js's [${HI.HISTORY_STEPS}] and chips.js's, the Settings window's [${CI.HISTORY_STEPS}]`);
   const a = (seq, at, more = []) => picOf(seq, at, [["src/a.rs", at - 500, "ls"], ["src/b.rs", at - 400, "ls"], ...more]);
   const b = (seq, at) => picOf(seq, at, [["src/z.rs", at - 100, "vim"]], { running: ["vim"] });
-  // (A shown and taken 0-4 s (an ls ending, its files touched), then B shown alone, taken every 2 s; ON what the view
-  // polls and shows besides; the History's spaces after each of B's takes.)
-  const run = (shown, polled, A = (H, t) => H.take("A", a(1 + t, s(t)), s(t), o(["A"], []))) => {
+  // (A shown and taken 0-4 s (an ls ending, its files touched), then B shown alone, taken every 2 s to UNTIL s; ON what the
+  // view polls and shows besides; A after each of B's takes: 2 its state with its index (its own, or the poll's shared
+  // one, and what goes with it), 1 its state without, 0 none; printed as runs ("2x9 1x895").)
+  const has = H => { const S = H.by.get("A"); return S ? (S.ix || S.six || S.xs || S.ends ? 2 : 1) : 0; };
+  const runs = x => x.replace(/(.)\1*/g, m => `${m[0]}x${m.length} `).trim();
+  const run = (shown, polled, A = (H, t) => H.take("A", a(1 + t, s(t)), s(t), o(["A"], [])), until = 40) => {
     const H = new HI.History(), seen = [];
     for (let t = 0; t <= 4; t += 2) A(H, t);
-    for (let t = 6; t <= 40; t += 2) { H.take("B", b(t, s(t)), s(t), o(shown, polled)); seen.push(H.by.has("A") ? 1 : 0); }
+    for (let t = 6; t <= until; t += 2) { H.take("B", b(t, s(t)), s(t), o(shown, polled)); seen.push(has(H)); }
     return { H, seen: seen.join("") };
   };
   {
-    const { H, seen } = run(["B"], []), at = 4 + keep + GP;
-    // (A's last take at 4 s: let go at B's first take from 24 s, every A held long gone below the line by then.)
-    assert(seen === "1".repeat((at - 6) / 2) + "0".repeat((40 - at) / 2 + 1) && H.by.size === 1, `a space neither shown nor polled is let go once spent: A's state at B's takes 6-40 s ${seen} (57db670b: kept to the end), the History's spaces ${H.by.size}`);
+    // (A's last take at 4 s: its index let go at B's first take from 24 s, every A held long gone below the line by then;
+    // the rest at B's first from 1,814 s (30 min and GONE_PAST).)
+    const at = 4 + keep + GP, end = 4 + MOST + GP, until = end + 16, { H, seen } = run(["B"], [], undefined, until);
+    const want = "2".repeat((at - 6) / 2) + "1".repeat((end - at) / 2) + "0".repeat((until - end) / 2 + 1);
+    assert(seen === want && H.by.size === 1, `a space neither shown nor polled, spent: its index let go after the History setting and GONE_PAST, the rest after 30 min and GONE_PAST: A at B's takes 6-${until} s ${runs(seen)} (ef22bc0b: 2x9 0x904; 57db670b: 2x913), the History's spaces ${H.by.size}`);
+    // (A background space (the poll's shared index: S.six) whose poll ended: the same.)
+    const X = new HI.SpaceIndex(), { seen: s2 } = run(["B"], [], (H, t) => H.take("A", a(1 + t, s(t)), s(t), o(["B"], ["A"], { index: X, n: 1 + t / 2 })));
+    assert(s2 === "2".repeat((at - 6) / 2) + "1".repeat((40 - at) / 2 + 1), `a background space whose poll ended: the shared index let go the same way (${runs(s2)})`);
   }
   {
     const { seen } = run(["B"], ["A"]);
-    assert(!seen.includes("0"), `one the view still polls is kept (${seen})`);
+    assert(/^2+$/.test(seen), `one the view still polls is kept, its index too (${runs(seen)})`);
     const { seen: s2 } = run(["B", "A"], []);
-    assert(!s2.includes("0"), `one the view still shows (an added space whose poll is quiet) is kept (${s2})`);
+    assert(/^2+$/.test(s2), `one the view still shows (an added space whose poll is quiet) is kept, its index too (${runs(s2)})`);
   }
   {
     // (An unseen alert of A's: kept below the line until seen, so A's state stays.)
     const al = t => ({ ...picOf(1 + t, s(t), [["src/a.rs", s(-0.5), "ls"], ["src/b.rs", s(t) - 400, "ls"]]), alerts: [{ path: "src/a.rs", kind: "deleted", at: s(0), seen: false }] });
     const { H, seen } = run(["B"], [], (H, t) => H.take("A", al(t), s(t), o(["A"], [], { alerts: new Set(["src/a.rs"]) })));
-    assert(!seen.includes("0") && H.space("A").files.get("src/a.rs")?.alert === true, `one holding an unseen alert below the line is kept (${seen})`);
+    assert(/^2+$/.test(seen) && H.space("A").files.get("src/a.rs")?.alert === true, `one holding an unseen alert below the line is kept, its index too (${runs(seen)})`);
   }
   {
     // (The 🧹: A cleared at 5 s, then shown again at 6 s with the same picture as at 4 s: what moved before the clear
@@ -1562,21 +1646,43 @@ if (on("w")) {
     H.take("A", a(9, s(4)), s(6), o(["A"], []));
     const back = H.space("A").procs.size + H.space("A").files.size;
     assert(had > 0 && back === 0, `a space cleared and left, shown again a second on: nothing that moved before the clear comes back (held ${had}, back ${back})`);
-    // (A cleared long after its last take (no picture came meanwhile: comet-core stuck), then left, then shown again with
-    // a picture holding a touch from before the clear: the clear counts as a take for the wait, so it stays gone.)
-    const H2 = new HI.History();
-    for (let t = 0; t <= 4; t += 2) H2.take("A", a(1 + t, s(t)), s(t), o(["A"], []));
-    H2.clear(["A"], s(25));
-    H2.take("B", b(25.5, s(25.5)), s(25.5), o(["B"], []));
-    H2.take("A", picOf(12, s(25.8), [["src/c.rs", s(20), "cat"]]), s(26), o(["A"], []));
+    // (A cleared 30 min after its last take (no picture came meanwhile: comet-core stuck), History 30 min, then left, then
+    // shown again with a picture holding a touch from before the clear: the clear counts as a take for the wait, so it
+    // stays gone.)
+    const H2 = new HI.History(), k30 = { keep: MOST };
+    for (let t = 0; t <= 4; t += 2) H2.take("A", a(1 + t, s(t)), s(t), o(["A"], [], k30));
+    H2.clear(["A"], s(1805));
+    H2.take("B", b(1815, s(1815)), s(1815), o(["B"], [], k30));
+    H2.take("A", picOf(12, s(1815.8), [["src/c.rs", s(1790), "cat"]]), s(1816), o(["A"], [], k30));
     const back2 = H2.space("A").procs.size + H2.space("A").files.size;
-    assert(back2 === 0, `a space cleared 21 s after its last take, left and shown again: a touch from before the clear doesn't come back (${back2})`);
+    assert(back2 === 0, `a space cleared 30 min after its last take, left and shown again: a touch from before the clear doesn't come back (${back2})`);
+  }
+  {
+    // ((MOD-2C3e, REV-MOD-2C3d finding 2, its probe rv-f4) A taken 0-4 s (an ls read two files at 0 s and ended), cleared
+    // at 5 s and left; B shown alone, taken every 2 s to 30 s; A shown again at 31 s with the same picture (the ls's
+    // touches still in it): History 10 s, raised to 30 min before A is shown; History 5 min, off (0, the merge's default)
+    // while away, on (5 min) again. Nothing the 🧹 cleared comes back.)
+    const ls = (seq, at) => picOf(seq, at, [["src/a.rs", s(0), "ls"], ["src/b.rs", s(0) + 100, "ls"]]), got = [];
+    for (const [k0, k1, k2] of [[10, 10, MOST], [300, 0, 300]]) {
+      const H = new HI.History(), sz = () => H.space("A").procs.size + H.space("A").files.size;
+      for (let t = 0; t <= 4; t += 2) H.take("A", ls(1 + t, s(t)), s(t), o(["A"], [], { keep: k0 }));
+      const had = sz();
+      H.clear(["A"], s(5));
+      for (let t = 6; t <= 30; t += 2) H.take("B", b(t, s(t)), s(t), o(["B"], [], { keep: k1 }));
+      const away = has(H);
+      H.take("A", ls(40, s(31)), s(31), o(["A"], [], { keep: k2 }));
+      got.push(`${had} ${away} ${sz()}`);
+    }
+    assert(got.join(", ") === "3 1 0, 3 1 0", `A cleared and left, then History raised (10 s to 30 min), or off (0) while away and on again: nothing the 🧹 cleared comes back (held, A at 30 s (1: its index let go), back: ${got.join(", ")}; ef22bc0b: 3 0 3 both: A let go at 26 and 16 s, 1 process and 2 files back)`);
   }
   // ((MOD-2C3d, REV-MOD-2C3c finding 5) comet.tree.open.<space> holds only what differs from each folder's default: a
   // folder open with no key, closed and opened again, is opened by hand (its whole listing shown: kept, as before); a key
   // whose folder had no row for OPEN_GONE_MS (an hour) goes at the next click, one whose folder still has a row stays.
-  // (A click that closes a group or a fold back to its default lets its key go: cur.mjs, fp.mjs and b2.mjs.))
-  {
+  // (A click that closes a group back to its default lets its key go: cur.mjs, fp.mjs and b2.mjs.))
+  // (The tree's world, Row life 3 s: push(PATHS, X) a picture at X s, each path read by cat 50 ms before; click(KEY) a
+  // chevron's click, each one shared write and one tree layout ((MOD-2C3e, REV-MOD-2C3d finding 5) ef22bc0b made two of
+  // each closing a folder opened by hand that is open by default); row(KEY) its row's look.)
+  const treeWorld = async () => {
     main.forgetHistories?.();
     const w = await world({ spaces: [SP], pics: [], history: 0, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 3 } });
     w.core.home = HOME; w.core.tmp = TMP;
@@ -1584,7 +1690,21 @@ if (on("w")) {
     const a0 = w.h.clock + 100, K = "comet.tree.open.sp", kept = () => JSON.stringify(w.h.shared.get(K) ?? {});
     let seq = 0;
     const push = async (paths, x) => { while (w.h.clock < a0 + x * 1000) await w.frame(Math.min(20_000, a0 + x * 1000 - w.h.clock)); w.core.push(picOf(++seq, a0 + x * 1000, paths.map(p => [p, a0 + x * 1000 - 50, "cat"]))); await w.frame(200); await w.frame(200); };
-    const click = async key => { const m = w.monitor(), r = m.L?.row?.get(key); assert(r?.canOpen, `(${key}'s row opens: ${Boolean(r)})`); S.call(w.root, "event", cx => m.pick({ id: r.id }, cx, { click_count: 1 })); await w.frame(20); };
+    const click = async key => {
+      const m = w.monitor(), r = m.L?.row?.get(key), n0 = w.h.sharedWrites?.length ?? 0;
+      assert(r?.canOpen, `(${key}'s row opens: ${Boolean(r)})`);
+      let lays = 0;
+      m.treeLay = function (...a) { lays++; return Object.getPrototypeOf(this).treeLay.apply(this, a); };
+      try { S.call(w.root, "event", cx => m.pick({ id: r.id }, cx, { click_count: 1 })); } finally { delete m.treeLay; }
+      const writes = (w.h.sharedWrites ?? []).slice(n0).filter(([k]) => k === K).length;
+      assert(writes === 1 && lays === 1, `a click on ${key}'s chevron: one shared write and one tree layout (${writes} and ${lays})`);
+      await w.frame(20);
+    };
+    const row = key => { const r = w.monitor().L?.row?.get(key); return r ? `${r.open ? "open" : "closed"}${r.busy ? " busy" : ""}${r.closed ? " by-hand" : ""}${r.gray ? " gray" : ""}` : "no row"; };
+    return { w, K, push, click, kept, row };
+  };
+  {
+    const { w, push, click, kept } = await treeWorld();
     await push(["src/a.rs", "lib/b.rs", "old/c.rs"], 0);
     await click("src");
     const once = kept();
@@ -1604,7 +1724,38 @@ if (on("w")) {
     noErrors(w);
     await S.closeCopy(w.root);
   }
-  pass("w: History lets go the state of a space neither shown nor polled once it's spent (nothing below the line, not taken or cleared for the History setting and Row life's longest), and keeps one still polled or shown, one holding an unseen alert, and a cleared one's clear (REV-MOD-2C3c finding 4); the tree's opened folders: one opened by hand kept, and a folder with no row for an hour loses its key at the next click (finding 5)");
+  // ((MOD-2C3e, REV-MOD-2C3d finding 1, its probe rv-f5) A folder closed by hand stays closed by hand through its next
+  // touches, whatever it looked like with no key at the click: gen/ opened by hand while quiet, a build writing 60 files in
+  // it (kept open: its key), closed then (busy with no key), its rows dead, then touched again; old/ dead (gray), opened
+  // by hand to read its listing, closed again, then touched. (ef22bc0b let both keys go at the close: each opened again
+  // at its next touch; 57db670b kept false, as now.)
+  {
+    const { w, push, click, kept, row } = await treeWorld();
+    const many = (dir, n) => Array.from({ length: n }, (_, i) => `${dir}/f${i}.rs`);
+    await push(["gen/a.rs", "src/x.rs"], 0);
+    await click("gen"); await click("gen");
+    const opened = `${kept()} ${row("gen")}`;
+    await push(["src/x.rs", ...many("gen", 60)], 1);
+    await click("gen");
+    const shut = `${kept()} ${row("gen")}`;
+    for (let x = 2; x <= 8; x++) await push(["src/x.rs"], x);
+    await push(["src/x.rs", "gen/a.rs"], 9);
+    const one = row("gen");
+    await push(["src/x.rs", ...many("gen", 5)], 10);
+    assert(opened === '{"gen":true} open' && shut === '{"gen":false} closed by-hand' && one === "closed by-hand" && row("gen") === "closed by-hand",
+      `gen/ opened by hand, 60 files written in it, closed (busy with no key), then touched once and five times: closed by hand all along (${opened}; closed ${shut}; touched once ${one}, five times ${row("gen")}; ef22bc0b: its key let go at the close, open at the next touch)`);
+    await push(["src/x.rs", "old/c.rs"], 11);
+    for (let x = 12; x <= 18; x++) await push(["src/x.rs"], x);
+    const gray = row("old");
+    await click("old"); await click("old");
+    const shut2 = `${kept()} ${row("old")}`;
+    await push(["src/x.rs", "old/c.rs"], 19);
+    assert(gray === "closed gray" && shut2 === '{"gen":false,"old":false} closed gray' && row("old") === "closed by-hand",
+      `old/ dead (${gray}), opened by hand and closed again (${shut2}), then touched: closed by hand (${row("old")}; ef22bc0b: its key let go at the close, open at the touch)`);
+    noErrors(w);
+    await S.closeCopy(w.root);
+  }
+  pass("w: History lets go the index of a space neither shown nor polled once it's spent (nothing below the line, not taken or cleared for the History setting and Row life's longest), the rest of its state after the longest History step, so History raised or turned off and on again brings back nothing the 🧹 cleared (REV-MOD-2C3d finding 2), and keeps one still polled or shown, one holding an unseen alert, and a cleared one's clear (REV-MOD-2C3c finding 4); the tree's opened folders: one opened by hand kept, one closed by hand kept closed through a busy or a gray close (REV-MOD-2C3d finding 1), one write and one layout a click, and a folder with no row for an hour loses its key at the next click (finding 5); History's steps one list in history.js and chips.js (REV-MOD-2C3e finding 3)");
 }
 
 console.log(`${passed} passed`);

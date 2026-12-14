@@ -422,14 +422,14 @@
  [
   "MOD2C3D-1 (REV-MOD-2C3c 1) a rested store keeps its newest LEFT_MOST pairs by the order put in (57db670b: the places' pairs, put in again at every hand, crowd the last picture's own touches out: dead rows back late)",
   "changes.js",
-  "  let win = 0, oe = 0, op = 0;\n  for (const [k, t] of M) { if (t >= from) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from) { if (place(k)) { if (skipP > 0) { skipP--; continue; } } else if (skipE > 0) { skipE--; continue; } }\n    kept.set(k, t);\n  }",
+  "  let win = 0, oe = 0, op = 0;\n  for (const [k, t] of M) { if (t >= from) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  // ((MOD-2C3e, REV-MOD-2C3d finding 4) Nothing to let go (its window holds every pair, or it was rested before and no hand\n  // came since): left as it is. Made again, every switch walked each such store twice and built the same Map: 7.6 ms in\n  // node for seven stores at SEEN_MOST, about 30 ms in Herdr; now the count's walk alone, 0.5 ms (the review's rv-f1).)\n  if (skipE + skipP === 0) { if (L.free === undefined) L.free = freeOf(M); return; }\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from) { if (place(k)) { if (skipP > 0) { skipP--; continue; } } else if (skipE > 0) { skipE--; continue; } }\n    kept.set(k, t);\n  }",
   "  const kept = new Map();\n  let skip = M.size - LEFT_MOST;\n  for (const [k, t] of M) { if (skip > 0) { skip--; continue; } kept.set(k, t); }"
  ],
  [
   "MOD2C3D-2 (REV-MOD-2C3c 1) the window's places' pairs let go before the other entries' (places last: a stopped process's place late again in a view back, its end moved to now, its row back)",
   "changes.js",
-  "  for (const [k, t] of M) { if (t >= from) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from) {",
-  "  for (const [k, t] of M) { if (t >= from && !place(k)) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from || place(k)) {"
+  "  for (const [k, t] of M) { if (t >= from) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  // ((MOD-2C3e, REV-MOD-2C3d finding 4) Nothing to let go (its window holds every pair, or it was rested before and no hand\n  // came since): left as it is. Made again, every switch walked each such store twice and built the same Map: 7.6 ms in\n  // node for seven stores at SEEN_MOST, about 30 ms in Herdr; now the count's walk alone, 0.5 ms (the review's rv-f1).)\n  if (skipE + skipP === 0) { if (L.free === undefined) L.free = freeOf(M); return; }\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from) {",
+  "  for (const [k, t] of M) { if (t >= from && !place(k)) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  // ((MOD-2C3e, REV-MOD-2C3d finding 4) Nothing to let go (its window holds every pair, or it was rested before and no hand\n  // came since): left as it is. Made again, every switch walked each such store twice and built the same Map: 7.6 ms in\n  // node for seven stores at SEEN_MOST, about 30 ms in Herdr; now the count's walk alone, 0.5 ms (the review's rv-f1).)\n  if (skipE + skipP === 0) { if (L.free === undefined) L.free = freeOf(M); return; }\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from || place(k)) {"
  ],
  [
   "MOD2C3D-3 (REV-MOD-2C3c 1) the window narrower than LATE_MS (a quarter: a flood's touches in it let go, a stopped process's places outside it)",
@@ -470,26 +470,26 @@
  [
   "MOD2C3D-12 (REV-MOD-2C3c 4) a spent state let go at once (no wait: a cleared space's clear goes with it, what it cleared back)",
   "history.js",
-  "!S.files.size && now - S.took >= keep + GONE_PAST)",
-  "!S.files.size)"
+  "const age = now - S.took;",
+  "const age = Infinity;"
  ],
  [
   "MOD2C3D-13 (REV-MOD-2C3c 4) a polled space's state let go",
   "history.js",
-  "if (!shown.has(sid) && !polled.has(sid) && !S.procs.size",
-  "if (!shown.has(sid) && !S.procs.size"
+  "if (shown.has(sid) || polled.has(sid) || S.procs.size",
+  "if (shown.has(sid) || S.procs.size"
  ],
  [
   "MOD2C3D-14 (REV-MOD-2C3c 4) a shown space's state let go",
   "history.js",
-  "if (!shown.has(sid) && !polled.has(sid) && !S.procs.size",
-  "if (!polled.has(sid) && !S.procs.size"
+  "if (shown.has(sid) || polled.has(sid) || S.procs.size",
+  "if (polled.has(sid) || S.procs.size"
  ],
  [
   "MOD2C3D-15 (REV-MOD-2C3c 4) a state holding files below the line let go (an unseen alert lost)",
   "history.js",
-  "!S.procs.size && !S.files.size && now - S.took",
-  "!S.procs.size && now - S.took"
+  "S.procs.size || S.files.size || age",
+  "S.procs.size || age"
  ],
  [
   "MOD2C3D-16 (REV-MOD-2C3c 4) the clear doesn't count as a take for the wait",
@@ -532,5 +532,149 @@
   "treevis.js",
   "n += Math.max(0, k - was); if (was > k) by.set(id, was); } st.by = by; }",
   "n += Math.max(0, k - was); } st.by = by; }"
+ ],
+ [
+  "MOD2C3E-1 (REV-MOD-2C3d 1 and 5) ef22bc0b's rule: a close lets the key go when the folder reads closed with none (a busy fold, a gray row: open again by itself at its next touch); two writes and two layouts closing a folder opened by hand that's open by default",
+  "main.js",
+  "    setShared(K, !want && r.group > 0 ? open : { ...open, [r.key]: want });\n    this.relayout();\n",
+  "    const had = Object.prototype.hasOwnProperty.call(was, r.key);\n    if (had && !want) { setShared(K, open); this.relayout(); }\n    if (!had || want || this.treeReal?.row?.get?.(r.key)?.open !== false) { setShared(K, { ...open, [r.key]: want }); this.relayout(); }\n"
+ ],
+ [
+  "MOD2C3E-2 (REV-MOD-2C3d 1) every close lets the key go (a folder open by default, closed: nothing kept, it stays open)",
+  "main.js",
+  "!want && r.group > 0 ? open :",
+  "!want ? open :"
+ ],
+ [
+  "MOD2C3E-3 (REV-MOD-2C3d 1) a gray folder's close lets its key go (ef22bc0b's gray case: open again at its next touch)",
+  "main.js",
+  "!want && r.group > 0 ? open :",
+  "!want && (r.group > 0 || r.gray) ? open :"
+ ],
+ [
+  "MOD2C3E-4 (REV-MOD-2C3d 5) two tree layouts a click",
+  "main.js",
+  "    this.relayout();\n    this.rowsHovered();",
+  "    this.relayout();\n    this.relayout();\n    this.rowsHovered();"
+ ],
+ [
+  "MOD2C3E-5 (REV-MOD-2C3d 5) two shared writes a click (the value without the key first, as ef22bc0b's close did)",
+  "main.js",
+  "    this.treeList(r, cx);\n    setShared(K,",
+  "    this.treeList(r, cx);\n    setShared(K, open);\n    setShared(K,"
+ ],
+ [
+  "MOD2C3E-6 (REV-MOD-2C3d 2) ef22bc0b's rule: the whole state let go with its index, at the History setting and GONE_PAST (History raised, or off and on again: what the 🧹 cleared back)",
+  "history.js",
+  "if (age >= HISTORY_MOST + GONE_PAST) {",
+  "if (true) {"
+ ],
+ [
+  "MOD2C3E-7 (REV-MOD-2C3d 2) a spent state keeps its index until it goes (the 1.36 MB saving lost for 30 min)",
+  "history.js",
+  "      else { S.ix = null; S.six = null; S.who = null; S.xs = null; S.ends = null; S.by = null; }\n",
+  ""
+ ],
+ [
+  "MOD2C3E-8 (REV-MOD-2C3d 2) a spent background space keeps the poll's shared index",
+  "history.js",
+  "S.ix = null; S.six = null; S.who = null; S.xs = null; S.ends = null;",
+  "S.ix = null; S.who = null; S.xs = null; S.ends = null;"
+ ],
+ [
+  "MOD2C3E-9 (REV-MOD-2C3d 3) the caught-up cut without the slack (applied - LATE_MS: a clock set back a few seconds reaches pairs let go)",
+  "main.js",
+  "const cut = at - lag - LATE_MS - SEEN_SLACK_MS;",
+  "const cut = at - lag - LATE_MS;"
+ ],
+ [
+  "MOD2C3E-10 (REV-MOD-2C3d 3) the applied point read as the answer's at alone (behind_ms not taken off: a store trimmed while comet-core is still behind)",
+  "main.js",
+  "const cut = at - lag - LATE_MS - SEEN_SLACK_MS;",
+  "const cut = at - LATE_MS - SEEN_SLACK_MS;"
+ ],
+ [
+  "MOD2C3E-11 (REV-MOD-2C3d 3; MOD-2C3f, REV-MOD-2C3e 1: re-aimed to the gate) a lag of 0 read as caught up (be017cc9's gate: a picture built in a quiet spell lets a rested flood store's window go, and a view shown at the next burst hands its dead rows on late)",
+  "main.js",
+  "!(lag > 0 && lag < Infinity)",
+  "!(lag >= 0 && lag < Infinity)"
+ ],
+ [
+  "MOD2C3E-12 (REV-MOD-2C3d 3) a store a live view holds trimmed too",
+  "main.js",
+  "if (!held.has(L)) lateFree(L, cut);",
+  "lateFree(L, cut);"
+ ],
+ [
+  "MOD2C3E-13 (REV-MOD-2C3d 3) the answers' lag never read for the rested stores (no caught-up trim)",
+  "main.js",
+  "    this.changesWhole = false;\n    lateCaught(a);\n",
+  "    this.changesWhole = false;\n"
+ ],
+ [
+  "MOD2C3E-14 (REV-MOD-2C3d 3) the caught-up trim lets every place's pair go whatever its time",
+  "changes.js",
+  "for (const [k, t] of L.seen) if (t >= cut) kept.set(k, t);",
+  "for (const [k, t] of L.seen) if (t >= cut && !k.endsWith(\"\\u0000p\")) kept.set(k, t);"
+ ],
+ [
+  "MOD2C3E-15 (REV-MOD-2C3d 3) the caught-up trim judged by the store's newest, not each pair's own time",
+  "changes.js",
+  "for (const [k, t] of L.seen) if (t >= cut) kept.set(k, t);",
+  "for (const [k, t] of L.seen) if (L.newest >= cut) kept.set(k, t);"
+ ],
+ [
+  "MOD2C3E-16 (REV-MOD-2C3d 3) a hand doesn't mark its store's free stale (one rested small, then flooded: never trimmed)",
+  "changes.js",
+  "LS.newest = top; LS.known = true; LS.free = undefined;",
+  "LS.newest = top; LS.known = true;"
+ ],
+ [
+  "MOD2C3E-17 (REV-MOD-2C3d 3) free the oldest pair's time (an answer short of the cut that frees the store walks it)",
+  "changes.js",
+  "  return ts[n - 1];",
+  "  return ts[0];"
+ ],
+ [
+  "MOD2C3E-18 (REV-MOD-2C3d 3) a rest never works out its store's free (never trimmed)",
+  "changes.js",
+  "  L.seen = kept;\n  if (L.free === undefined) L.free = freeOf(kept);\n};",
+  "  L.seen = kept;\n};"
+ ],
+ [
+  "MOD2C3E-19 (REV-MOD-2C3d 4) a rest builds the store's Map again with nothing to let go (every switch walks each window-heavy store twice)",
+  "changes.js",
+  "  if (skipE + skipP === 0) { if (L.free === undefined) L.free = freeOf(M); return; }\n",
+  ""
+ ],
+ [
+  "MOD2C3E-20 (REV-MOD-2C3d 4) a store whose window holds every pair returns without its free (never trimmed once caught up)",
+  "changes.js",
+  "if (skipE + skipP === 0) { if (L.free === undefined) L.free = freeOf(M); return; }",
+  "if (skipE + skipP === 0) return;"
+ ],
+ [
+  "MOD2C3E-21 (REV-MOD-2C3d 7) a live store's seen let go by its cap alone, none by time (soak 31: its 12 s of touches, 3,163 pairs, grow to SEEN_MOST)",
+  "changes.js",
+  "  for (const [k, t] of M) { if (t >= from && M.size <= SEEN_MOST) break; M.delete(k); }",
+  "  for (const [k, t] of M) { if (M.size <= SEEN_MOST) break; M.delete(k); }"
+ ],
+ [
+  "MOD2C3F-1 (REV-MOD-2C3e 1) a behind_ms that isn't a number taken as one (the gate's typeof gone: a string's \"7000\" trims; with lag > 0, the check's \"0\" no longer told it)",
+  "main.js",
+  "if (typeof lag !== \"number\" || !(lag > 0 && lag < Infinity)",
+  "if (!(lag > 0 && lag < Infinity)"
+ ],
+ [
+  "MOD2C3F-2 (REV-MOD-2C3e 2) History never lets a spent state go, only its index (every space shown and left keeps its state and its 🧹 time for the window's life)",
+  "history.js",
+  "if (age >= HISTORY_MOST + GONE_PAST) {",
+  "if (false) {"
+ ],
+ [
+  "MOD2C3F-3 (REV-MOD-2C3e 3) the Settings window's History steps (chips.js) gain a top step history.js's list lacks (60 min offered, forget's long wait still 30 min)",
+  "chips.js",
+  "HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY = 300;",
+  "HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800, 3600], HISTORY = 300;"
  ]
 ]

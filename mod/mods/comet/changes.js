@@ -95,11 +95,13 @@ export const lateMsOf = life => Math.min(LATE_MS, Math.max(LATE_LEAST, (Number.i
 // handed (seenKey -> the time), for the touches that can still be in a late window; adds, the last hand's new ones
 // ([path, t, ...]), put in seen at the next hand's start; newest, the newest touch time handed; known: a picture of the
 // space was handed (main.js keeps one store per space for the whole build, every view of the space sharing it).)
+// ((MOD-2C3e, REV-MOD-2C3d finding 3) free: for a store no live view holds that keeps more than LEFT_MOST pairs, the
+// cut that brings it back (lateQuiet; lateFree); null, none; undefined, not worked out since its last hand.)
 // ((MOD-2C3b, REV-MOD-2C3 finding 4) By pairs, not a path's one time: a process's place older than its path's newest
-// touch (a read before a write) was handed too. Places' pairs apart (placeKey; addsP, the last hand's): they stop a place
-// being late again, never an entry (a touch handed only as a place, its entry cut by the engine's budget then, is late
-// when the entry comes).)
-export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new Map(), adds: null, addsP: null, newest: -Infinity, known: false });
+// touch (a read before a write) was handed too. Places' pairs apart (placeKey; addsP, the last hand's): they stop a
+// place being late again, never an entry (a touch handed only as a place, its entry cut by the engine's budget then, is
+// late when the entry comes).)
+export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new Map(), adds: null, addsP: null, newest: -Infinity, known: false, free: undefined });
 // ((MOD-2C3; REV-ROWLIFE2 findings 1 and 4, REV-MOD-2C2 finding 5, MERGE-2M2a §5) THE LATE RULE: whether a touch (path P,
 // time T) in a picture being handed (Book.hand) is a late arrival, a copy of its entry handed on timed by its arrival (the
 // owner: a touch comet gets late lives its Row life from when comet got it, so nothing late is skipped; changing Row life
@@ -152,7 +154,8 @@ export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new M
 // brought 4,000 of them back 10 s on with comet-core behind, 3,500 rows drawn on time and dead were handed on late. Each
 // pair is a key (its path, NUL and its time: 60-90 characters) and a number: at 16,384 the node heap holds 5.9 MB
 // (377 bytes a pair, a store whose Book has gone); QuickJS about half that (flat strings, numbers inline in its values).
-// ((MOD-2C3c) A store no live view holds keeps LEFT_MOST ((MOD-2C3d) or its window's pairs, when more) (lateQuiet): the
+// ((MOD-2C3c) A store no live view holds keeps LEFT_MOST ((MOD-2C3d) or its window's pairs, when more: SEEN_MOST at most,
+// a store left in the middle of a flood) (lateQuiet) ((MOD-2C3e) until comet-core has caught up past them: lateFree): the
 // build's bound is in main.js lateOf.)
 export const SEEN_SLACK_MS = 10_000, SEEN_MOST = 16_384, LIFE_MOST_MS = 10_000, LEFT_MOST = 4096;
 // ((MOD-2C3b) A (path, time) pair's key in seen: an entry's touch, or a place's (placeKey; not put when the entry's is in).)
@@ -184,27 +187,69 @@ export const lateRest = L => { if (L) for (const m of L.came.values()) if (m.src
 // pairs were put in, places' pairs, put in again at every hand, crowded the last picture's own touches out: 904 of
 // 4,000 rows came back with 20 processes of 50 places (the review's probe c2b), 38 at his picture 105 (c3c).) So a store
 // keeps LEFT_MOST pairs at most, or its window's when that holds more (a store left in the middle of a flood: more than
-// LEFT_MOST touches in its last 2 s), SEEN_MOST at most (seenTake). What it lets go can come back only after the
-// computer's clock stepped back (the slack: a late window then reaches past newest - LATE_MS).
+// LEFT_MOST touches in its last 2 s), SEEN_MOST at most (seenTake) ((MOD-2C3e) until comet-core has caught up past its
+// window: lateFree, below). What it lets go can come back only after the computer's clock stepped back (the slack: a
+// late window then reaches past newest - LATE_MS).
 // (A new Map, so the table a heavy build grew goes too; set whole, so a cut leaves the store's seen as it was; the pairs
 // kept in the order they were put in, so seenTake lets the oldest go first.)
 export const lateQuiet = L => {
   if (!L) return;
   seenTake(L, -Infinity);
   const M = L.seen;
-  if (M.size <= LEFT_MOST) return;
+  if (M.size <= LEFT_MOST) { L.free = null; return; }
   const from = L.newest - LATE_MS, place = k => k.endsWith("\u0000p");
   let win = 0, oe = 0, op = 0;
   for (const [k, t] of M) { if (t >= from) win++; else if (place(k)) op++; else oe++; }
   const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));
   let skipE = oe - keepE, skipP = op - keepP;
+  // ((MOD-2C3e, REV-MOD-2C3d finding 4) Nothing to let go (its window holds every pair, or it was rested before and no hand
+  // came since): left as it is. Made again, every switch walked each such store twice and built the same Map: 7.6 ms in
+  // node for seven stores at SEEN_MOST, about 30 ms in Herdr; now the count's walk alone, 0.5 ms (the review's rv-f1).)
+  if (skipE + skipP === 0) { if (L.free === undefined) L.free = freeOf(M); return; }
   const kept = new Map();
   for (const [k, t] of M) {
     if (t < from) { if (place(k)) { if (skipP > 0) { skipP--; continue; } } else if (skipE > 0) { skipE--; continue; } }
     kept.set(k, t);
   }
   L.seen = kept;
+  if (L.free === undefined) L.free = freeOf(kept);
 };
+// ((MOD-2C3e, REV-MOD-2C3d finding 3) A store left in the middle of a flood keeps its window, SEEN_MOST pairs at most
+// (16,384, about 3.1 MB in QuickJS terms: eight stores so left held 37.6 MB of node heap, the review's probe rv-f1),
+// until comet-core has caught up past it. main.js lateCaught reads the applied point of each answer with a positive
+// behind_ms (its `at` less its behind_ms: no later than the event comet-core counted that lag from, the newest it had
+// applied, the oldest its merger held or Linux's newest late beat, read a little early since `at` comes no later than
+// the answer), which moves every later late window's start to that less LATE_MS at the earliest (behind_ms counts on a
+// clock that is never set: the late rule's words; the merger's reordering, up to 4 s, inside the slack), so a pair
+// older than that less SEEN_SLACK_MS (the live rule's cover for the computer's clock stepped back) can't be handed late
+// again. ((MOD-2C3f, REV-MOD-2C3e finding 1) Never from a behind_ms of 0: comet-core sends 0 whenever nothing it can
+// count waits, however old the newest event it applied, so after a quiet spell a later lag can still count from before
+// that answer's `at` (the late rule's words: however the lag reads after a quiet spell). Read as caught up, a picture
+// built in the quiet let a rested flood store's window go, and a view of its space shown at the next burst handed those
+// rows on late again.) Once an answer's CUT (applied - LATE_MS - SEEN_SLACK_MS) is past the store's free (freeOf: the
+// cut that leaves it LEFT_MOST pairs at most, worked out once at its rest), every pair older than CUT goes, each by its
+// own time, places' too (a place's pair can be newer than newest: entries only count there). newest, known and the late
+// records stay as they are (they age by LIFE_MOST_MS at the next hand). A new Map, set whole, as lateQuiet's. Whether
+// it cut.
+export const lateFree = (L, cut) => {
+  if (!L || typeof L.free !== "number" || !(cut > L.free)) return false;
+  const kept = new Map();
+  for (const [k, t] of L.seen) if (t >= cut) kept.set(k, t);
+  L.seen = kept;
+  L.free = freeOf(kept);
+  return true;
+};
+// (Seen M's cut for lateFree: past the time of its (M.size - LEFT_MOST)th oldest pair, at least that many go; null when
+// it holds LEFT_MOST or fewer. Sorted once, at a rest: a store that keeps more than LEFT_MOST is one left mid-flood.)
+function freeOf(M) {
+  const n = M.size - LEFT_MOST;
+  if (n <= 0) return null;
+  const ts = new Float64Array(M.size);
+  let i = 0;
+  for (const t of M.values()) ts[i++] = t;
+  ts.sort();
+  return ts[n - 1];
+}
 const clockMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
 // ((CRASH4) One copy of what didn't change for every view of a space: each view's Book parsed and kept its own copy of
 // every entry (the owner's picture: ~4,150 entries, 1.2-1.5 MB of JSON; the pictures were half of what two views kept).
@@ -744,7 +789,7 @@ export class Book {
     // ((MOD-2C2, REV-MOD-2C1 finding 3) Both maps stored together, with no call between: cut in the processes' map, the store
     // kept the new arrivals with the processes' records of the hand before.) ((MOD-2C3) This hand's touches with them, and
     // the space known from now.)
-    LS.came = came; LS.procs = procsLate; LS.adds = adds.length ? adds : null; LS.addsP = addsP.length ? addsP : null; LS.newest = top; LS.known = true;
+    LS.came = came; LS.procs = procsLate; LS.adds = adds.length ? adds : null; LS.addsP = addsP.length ? addsP : null; LS.newest = top; LS.known = true; LS.free = undefined;
     // ((MOD-2C1, REV-MOD-2C finding 5) An answer that changed nothing at the same seq (one for the lag alone: drawn or
     // not, the same picture) keeps the number of the one handed before, so the next picture's delta names the one drawn
     // and the visible set goes by the delta, not its whole pass.)

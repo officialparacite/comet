@@ -135,7 +135,7 @@ import { STAGES, COLD_SPLIT, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STA
 // ((P4) The safety words' width on the hint line.)
 import { textW } from "./look.js";
 // ((MD) Pictures of what changed: the held picture each loop applies them to.)
-import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT, lateStore, lateRest, lateQuiet, sharesTakeOver } from "./changes.js";
+import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT, lateStore, lateRest, lateQuiet, lateFree, LATE_MS, SEEN_SLACK_MS, sharesTakeOver } from "./changes.js";
 // ((SHOW-M) Settings › Show: the monitor's own switches.)
 import { SHOW_BUSY, SHOW_WRAPPERS, showOn } from "./look.js";
 
@@ -360,6 +360,26 @@ const lateUsed = B => { const id = B?.space, L = id == null ? undefined : LATES.
 // ((MOD-2C3b, finding 5) The stores the live views' Books hold (PARTS: this build's views; a closed one has left it).)
 // ((MOD-2C3c) BUT's left out, when given: the stores the other live views hold.)
 const lateHeld = (but = null) => { const S = new Set(); for (const m of PARTS.values()) if (m !== but && m?.book?.late) S.add(m.book.late); return S; };
+// ((MOD-2C3e, REV-MOD-2C3d finding 3) Answer A's reading of comet-core's lag, at every answer of every view
+// (comet-core's lag is its own, one for every space): each store no live view holds that keeps more than LEFT_MOST
+// pairs (a store left in the middle of a flood) lets go what no late window can reach once comet-core is past it
+// (changes.js lateFree), A's cut its applied point (`at` less behind_ms) less LATE_MS and SEEN_SLACK_MS. ((MOD-2C3f,
+// REV-MOD-2C3e finding 1) Only an answer with a positive behind_ms: comet-core counts that from a real event's time
+// (the newest event it applied, the oldest its merger holds, Linux's newest late beat), and a later lag counts from no
+// earlier time but for the merger's reordering (up to 4 s, inside SEEN_SLACK_MS). It sends 0 whenever nothing it can
+// count is waiting, however old the newest event it applied: a picture built in a quiet spell (one a second for 30 s
+// after a process's last touch) reads 0 with an `at` 12 s or more past a rested store's newest touch, and the next
+// burst's first answer can read the quiet's whole length as its lag. Trimmed at that 0, a view of the space shown then
+// handed the window's dead rows on late (the review's probe e1: 4,000 rows lit again and 20 stopped processes' ends
+// moved). A replay's pictures and some fakes carry no behind_ms, which hand() reads as 0.) One number compared a store;
+// the held ones looked up only when one is due.)
+export const lateCaught = A => {
+  const lag = A?.behind_ms, at = A?.at;
+  if (typeof lag !== "number" || !(lag > 0 && lag < Infinity) || typeof at !== "number" || !(at - at === 0)) return;
+  const cut = at - lag - LATE_MS - SEEN_SLACK_MS;
+  let held = null;
+  for (const L of LATES.values()) if (typeof L.free === "number" && cut > L.free) { held ??= lateHeld(); if (!held.has(L)) lateFree(L, cut); }
+};
 // ((FRAMES-B1) TEST-ONLY switches, on in the app: keys, the flow's frames draw only the parts whose key changed (cut 4);
 // chips, the kind chips a part of their own, a count change or a flash step drawing them alone (cut 5). A check turns
 // one off to draw as before and compares what's drawn.)
@@ -1099,6 +1119,7 @@ export class Monitor {
   async changesTake(a, key, way, slice = null) {
     const B = this.book;
     this.changesWhole = false;
+    lateCaught(a);
     if (a?.kind === "changes") {
       let pic = null;
       if (way) {
@@ -1187,10 +1208,13 @@ export class Monitor {
     // within 2 s of its newest, when more: a store left in the middle of a flood, SEEN_MOST at most). So the build's
     // stores hold at most H x (SEEN_MOST + a hand's adds) + (LATE_SPACES - H) x LEFT_MOST pairs, H the stores live views
     // hold (a held store's last hand's adds wait to be put in at its next: a picture's touches and its processes'
-    // places), and up to LATE_SPACES x SEEN_MOST when every rested store was left mid-flood, as kept whole (one view:
-    // 45,056, ~17 MB of node heap at 377 bytes a pair, QuickJS about half; whole, 8 x 16,384 = 131,072, ~47 MB); past
-    // LATE_SPACES only while more spaces are held (a view holds its store from its Book's making to its close()).
-    // Measured (node, eight rested stores after heavy builds, the review's probe r5): 8.3 MB, was 21.0.)
+    // places) (one view: 45,056); up to LATE_SPACES x SEEN_MOST (8 x 16,384 = 131,072) when every rested store was left
+    // in the middle of a flood, each keeping its window ((MOD-2C3e, REV-MOD-2C3d finding 3) until an answer shows
+    // comet-core caught up past it: lateCaught then lets the flood's pairs go); past LATE_SPACES only while more spaces
+    // are held (a view holds its store from its Book's making to its close()). Measured (node 22, MOD-2C3e's probe r5c:
+    // eight rested stores, each left right after a flood): after 10,000 files in 2 s 24.6 MB of node heap (the review's
+    // r5 with MOD-2C3c's trim, LEFT_MOST each: 8.3), after 20,000 (SEEN_MOST each) 37.6 MB (287 bytes a pair; about 25 MB
+    // in QuickJS terms, the review's estimate of ~190-220 bytes a pair); caught up past them, 0.4 and 0.0 MB.)
     const others = lateHeld(this);
     for (const S of M.values()) if (S !== L && !others.has(S)) lateQuiet(S);
     return L;
@@ -2928,12 +2952,19 @@ export class Monitor {
   }
   // ((FT) The tree's folders opened or closed by their chevrons, per space (shared comet.tree.open.<space id>: key ->
   // true | false), and a chevron's click: written once, the tree laid out again at once.) ((MOD-2C3d, REV-MOD-2C3c
-  // finding 5) A key kept only while it differs from what its folder shows with none. Opened by hand (true) never is:
-  // tree.js shows such a folder's whole listing (comet-core's ls), which no default does. Closed by hand (false) is when
-  // the folder is closed with no key (a group, a busy fold): a click that closes a row that has a key lays the tree out
-  // without it first and writes false only when the row is open then. A key whose folder had no row in this view's
-  // layouts of the space for OPEN_GONE_MS (an hour: a folder deleted, or long out of the tree) goes at the next click in
-  // the space (openMark). Kept, the value (persisted, read at every layout) held a key for every folder ever clicked.)
+  // finding 5) A key kept only while it differs from what its folder shows with none. Opened by hand (true) always does:
+  // tree.js shows such a folder's whole listing (comet-core's ls), which no default does. ((MOD-2C3e, REV-MOD-2C3d
+  // findings 1 and 5) Closed by hand (false) does for every folder but a group: a group with no key is closed for good
+  // (tree.js opens one only for true), so a group's close lets its key go. Any other close writes false, as 57db670b
+  // did: a folder that reads closed with no key does so only for now (a busy fold, a gray row), and false keeps it closed
+  // when touched again, never folded busy, never in a chain (ef22bc0b let such a key go, and the folder opened again by
+  // itself at its next touch). One write and one layout a click.) A key whose folder had no row in this view's layouts
+  // of the space for OPEN_GONE_MS (an hour: a folder deleted, or long out of the tree) goes at the next click in the
+  // space (openMark). Kept, the value (persisted, read at every layout) held a key for every folder ever clicked.)
+  // ((MOD-2C3e, REV-MOD-2C3d finding 6) So what these values hold, at most: one value per space ever clicked, each only
+  // keys that differ from their folders' defaults, one a folder clicked. Pruning runs only at a click in the space and
+  // counts the tree's gray memory as a row, so a space never clicked again, or deleted, keeps its value in shared.json
+  // for good (small: his 22 folders' keys are 491 bytes, REV-MOD-2C3c), read only by its own layouts.)
   treeOpen() { const v = this.space ? shared(`comet.tree.open.${this.space.id}`) : null; return v && typeof v === "object" ? v : {}; }
   toggleRow(r, cx) {
     if (!this.space) return;
@@ -2942,10 +2973,9 @@ export class Monitor {
     this.openMark(this.treeReal, was, now);
     const S = this.openSeenBy?.get(this.space.id) ?? null;
     for (const k in was) if (k !== r.key && !(S !== null && now - (S.get(k) ?? now) >= OPEN_GONE_MS)) open[k] = was[k];
-    const had = Object.prototype.hasOwnProperty.call(was, r.key);
     this.treeList(r, cx);
-    if (had && !want) { setShared(K, open); this.relayout(); }
-    if (!had || want || this.treeReal?.row?.get?.(r.key)?.open !== false) { setShared(K, { ...open, [r.key]: want }); this.relayout(); }
+    setShared(K, !want && r.group > 0 ? open : { ...open, [r.key]: want });
+    this.relayout();
     this.rowsHovered();
     this.refresh({ map: true, insp: true, hint: true }, cx);
   }
