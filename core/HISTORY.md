@@ -36,13 +36,18 @@ No old shape is kept for anything (nothing of this has shipped); every new field
   ENG-HIST7 masked well-known secrets' values as `***` (src/secrets.rs, and src/shell.rs to read a shell's script) and
   hid `NAME=value` values as `•••`; the sixth review found that this made agents' usual commands unreadable
   (`zsh -c 'git commit -m "Set RUST_LOG=debug" && git push'` read `zsh -c ***`), and History is what he debugs his
-  agents with, so masking went, its code, its tests and Settings › Show › Values in commands with it (a settings.json
-  whose `show` holds `values` is refused as any unknown switch is). What keeps the record his is where it lives (§2):
+  agents with, so masking went, its code, its tests and Settings › Show › Values in commands with it. A settings.json
+  whose `show` still holds `values` (round 2c's mod writes the key) is refused on this branch as any unknown switch
+  is; the merge onto round 2c's engine keeps 2c's pass-over instead (the key is passed over, doctor's settings line
+  says so, and the next settings change writes the file without it), since a refused file puts serve on comet's
+  defaults and no `comet-core settings` command can take the key out. What keeps the record his is where it lives (§2):
   the history folder is made 700 and its files 600, and on macOS the folder is kept out of Time Machine's backups;
   serve answers only on its socket, 600 in a 700 folder. An exec's environment is dropped as its event is read and
   reaches no record, picture, answer or log. Tests: history_tests.rs
   `command_lines_are_kept_in_full_in_historys_memory_its_files_and_its_answers` (a picture's, History's answer from
-  memory and from its files, the files' bytes), rules_tests.rs `a_pictures_command_lines_are_kept_as_typed` and
+  memory and from its files, the files' bytes, and History's own cut: a 20-word line with a 300-character word, as a
+  run's first and after an exec, kept as 16 words, the long one 256 characters and `…`, `argc` 20, from memory and
+  from its segment), rules_tests.rs `a_pictures_command_lines_are_kept_as_typed` and
   `execs_keep_command_lines_as_typed`, tests/history.rs
   `serve_keeps_running_and_keeps_a_command_line_with_a_percent_before_a_character_of_several_bytes_as_typed`. The
   panic hook and its counts (src/caught.rs) stay for History's threads (§3.6); their tests, which planted a panic in

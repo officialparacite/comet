@@ -439,7 +439,8 @@ which every build changes, so it may ask again after an update.
 
 The engine first (no sudo): it boots the agent out, stops a `comet-core serve`
 you started by hand, and removes the copy, the link and `~/.local/state/comet`
-(the socket, serve.err and serve's lock). Your settings in `~/.config/comet`
+(the socket, serve.err, serve's lock, caught.json and `history/`, History's
+files, with every command line it kept). Your settings in `~/.config/comet`
 stay. A serve that holds its lock but doesn't answer (stopped with Ctrl-Z) is
 said, and nothing is removed until it has ended.
 
