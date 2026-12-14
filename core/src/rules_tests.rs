@@ -6602,3 +6602,26 @@ fn eng2c11_only_the_listings_a_space_would_count_an_open_of_are_kept() {
     let _ = s.pic(4_000);
     assert_eq!(s.e.listings_kept(), 0, "let go");
 }
+
+#[test]
+fn eng2c11_argc_is_never_below_the_words_sent() {
+    // (Part ENG-2C11, REV-ENG-2C10's nit 5) The engine took a line's ARGC as
+    // given, so `argc - argv.length` held at 0 or more only because the
+    // watcher's lines are right. A line whose ARGC is below the words it
+    // gave (a made-up one: 2 for 4) counts its words: the circle, its run
+    // and the execs entry say 4.
+    let mut s = listed(&["src/a.rs"]);
+    s.runs = true;
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let fork = proc_at(3001, 20, "/bin/zsh", 1_000);
+    s.fork(1_000, &sh, &fork);
+    let args = ["grep", "-n", "fn", "src/a.rs"].map(String::from).to_vec();
+    s.at(1_001, fork, What::Exec { exe: "/usr/bin/grep".into(), args, given: None, real: Some("/usr/bin/grep".into()), script: None, argc: Some(2) });
+    s.open(1_010, &proc_at(3001, 20, "/usr/bin/grep", 1_000), "/w/p/src/a.rs", false);
+    let p = s.pic(1_020);
+    let c = circle_by_id(&p, "20@20/grep");
+    assert_eq!((&c["argc"], &run_in(c, "3001@1000")["argc"]), (&serde_json::json!(4), &serde_json::json!(4)), "{c}");
+    let x = s.e.execs.iter().find(|x| x.pid == 3001).expect("grep's exec");
+    assert_eq!((x.argc, x.argv.len()), (4, 4));
+}

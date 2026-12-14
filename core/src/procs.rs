@@ -349,7 +349,10 @@ impl Procs {
             p.exe = exe.to_string();
         }
         p.argv = args.to_vec();
-        p.argc = argc.unwrap_or(args.len());
+        // Every word it had (Linux's ARGC), never fewer than the words its
+        // line gave (part ENG-2C11, the review of ENG-2C10, its nit 5: so
+        // `argc - argv.length` is never below 0, whatever a line says).
+        p.argc = argc.map_or(args.len(), |c| c.max(args.len()));
         p.execs += 1;
         renamed
     }
