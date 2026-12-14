@@ -192,7 +192,7 @@
   "      const had = false;"
  ],
  [
-  "SM7-33 an unchanged end kept though its record wasn't counted for it",
+  "SM7-33 an unchanged end kept though its record wasn't counted for it (must survive (equivalent, MERGE-2M2d3): LiveCounts' `had` is read only while ends[j] > now (tabs.js:306); set writes an end and its bit together, expire clears a bit only once its end has passed, and take() never goes back in time)",
   "tabs.js",
   "      const had = (was & (1 << j)) !== 0 && x.end[j] === ends[j];",
   "      const had = x.end[j] === ends[j];"

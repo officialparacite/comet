@@ -48,7 +48,7 @@
   "      if (now - t < end) { if (t < lo) lo = t; continue; }"
  ],
  [
-  "SM4-8 a held key let go again at its time counted again",
+  "SM4-8 a held key let go again at its time counted again (must survive (equivalent, MERGE-2M2d3): ended processes and files test wentAt before coming back (history.js:752, :775); the running way back (:761-763) needs now - seen < keep while a held key needs now - t >= keep + GONE_PAST (:255, :265-267))",
   "history.js",
   "  if (m.get(k) === t || S.held[which].get(k) === t) return;",
   "  if (m.get(k) === t) return;"
@@ -166,12 +166,6 @@
   "history.js",
   "let at = late ? -Infinity : ats[j], r = 0",
   "let at = ats[j], r = 0"
- ],
- [
-  "SM4-28 History's more counts by arrival times",
-  "history.js",
-  "const t = Number.isFinite(w[3]) ? w[3] - d : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(p);",
-  "const t = Number.isFinite(w[3]) ? w[3] : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(p);"
  ],
  [
   "SM4-29 NestPart's key without glides",

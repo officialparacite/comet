@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive)",
+  "treedraw.js",
+  "// ((FRAMES-B2) Where a render's rows are kept in UI.was, and the rows of KEEP drawn again with BAND.)",
+  "// ((FRAMES-B2) Where a render's rows are kept in UI.was; the rows of KEEP drawn again with BAND.)"
+ ],
+ [
+  "FB2-7 the layer's reach without the scrolls before the newest (re-aimed MERGE-2M2d2: GRID_SETTLE_MS)",
+  "list.js",
+  "    for (let i = T.length - 2; i > 0; i--) if (T[i + 1].at - T[i].at >= GRID_SETTLE_MS) { T.splice(0, i); break; }",
+  "    T.splice(0, T.length - 1);"
+ ]
+]

@@ -42,12 +42,6 @@
   "[lo, hi] = (this.rowsReach(this.scroll.s, now), [this.scroll.s, this.scroll.s]), m = FULL_SPARE * G.rowH;"
  ],
  [
-  "FB2-7 the layer's reach without the scrolls before the newest (re-aimed MERGE-2M2d2: GRID_SETTLE_MS)",
-  "list.js",
-  "    for (let i = T.length - 2; i > 0; i--) if (T[i + 1].at - T[i].at >= GRID_SETTLE_MS) { T.splice(0, i); break; }",
-  "    T.splice(0, T.length - 1);"
- ],
- [
   "FB2-8 a row's way without its spring's (its target alone)",
   "treedraw.js",
   "    const r = mv.reach(key, now), lo = r ? Math.min(r[0], y) : y, hi = r ? Math.max(r[1], y) : y;",
@@ -100,12 +94,6 @@
   "treedraw.js",
   "    if (mo) { if (row === at && memo) row = { ...at }; row.move = mo;",
   "    if (mo) { row.move = mo;"
- ],
- [
-  "FB2-17 the memo blind to the row's kinds (equivalent: a new picture is a new layout)",
-  "treedraw.js",
-  "let at = kept && kept.kinds === kinds ? kept.at : null;",
-  "let at = kept ? kept.at : null;"
  ],
  [
   "FB2-18 a row's colours kept by its key, not the row drawn",

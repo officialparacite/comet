@@ -1,0 +1,26 @@
+[
+ [
+  "M2D3E-0 comment only (must survive)",
+  "history.js",
+  "// (Whether K of WHICH was let go at T: its key, in time or held.)",
+  "// (Whether K of WHICH was let go at T: its own key, in time or held.)"
+ ],
+ [
+  "SM4-28 History's more counts by arrival times",
+  "history.js",
+  "const t = Number.isFinite(w[3]) ? w[3] - d : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(p);",
+  "const t = Number.isFinite(w[3]) ? w[3] : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(p);"
+ ],
+ [
+  "SM5-18 a ripple of a kind turned off runs on (re-aimed by SHOW-M6: the lens level as a cable's)",
+  "flow.js",
+  "        if ((r.kTo ?? 1) !== to) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }",
+  "        if (false) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }"
+ ],
+ [
+  "R2FD-38 lit: an alert unlit",
+  "treevis.js",
+  "      isLit = did || allAlertPaths.has(p);",
+  "      isLit = did;"
+ ]
+]

@@ -1,0 +1,26 @@
+[
+ [
+  "M2D3F-0 comment only (must survive)",
+  "stage.js",
+  "// tree's layout patches the layout before's rows in place (tree.js): it's given a copy of them (beforeOf).",
+  "// tree's layout patches the layout before's rows in place (tree.js): it's given a copy of those (beforeOf)."
+ ],
+ [
+  "S2A-3 the layout before's rows shared, not copied",
+  "stage.js",
+  "for (let i = 0; i < rows.length; i++) { const c = { ...B.rows[i] }; rows[i] = c; row.set(c.key, c); }",
+  "for (let i = 0; i < rows.length; i++) { const c = B.rows[i]; rows[i] = c; row.set(c.key, c); }"
+ ],
+ [
+  "S2A-4 rowOf shared with the drawn layout",
+  "stage.js",
+  "row, rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };",
+  "row, rowOf: B.rowOf };"
+ ],
+ [
+  "FIX-56 (8c) the rows not drawn again once the pulse arrived (muts-merge-f1 MF16; re-aimed by MERGE-2M2c2 at flowRowsDue)",
+  "main.js",
+  "    if (W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) return true; }\n",
+  ""
+ ]
+]

@@ -1,0 +1,38 @@
+[
+ [
+  "M2D3C-0 comment only (must survive)",
+  "main.js",
+  "    // (A2b) The Inspector shown or hidden (shared comet.insp.<form>, maybe from another copy): the lines with it.",
+  "    // (A2b) The Inspector shown or hidden (shared comet.insp.<form>, maybe from another window): the lines with it."
+ ],
+ [
+  "W2 never the short wait",
+  "main.js",
+  "Date.now() < this.quickUntil ? QUICK_WAIT : WAIT)",
+  "WAIT)"
+ ],
+ [
+  "W7 a pane takes the keyboard as the pointer passes (re-aimed MERGE-2M2d2: the move claims through claimMoved)",
+  "main.js",
+  "if (!pane) this.claimMoved(cx); });",
+  "this.claimMoved(cx); });"
+ ],
+ [
+  "U1 --unfold not passed",
+  "main.js",
+  "      for (const p of unfolds) args.push(\"--unfold\", p);\n",
+  ""
+ ],
+ [
+  "H2-50 gray rows above the line",
+  "main.js",
+  "rows = this.filesHeld(on ? this.filesLive(all) : all);",
+  "rows = this.filesHeld(all);"
+ ],
+ [
+  "SM6-38 the ⚠ hold made on the kept set itself, lasting past ⚠",
+  "main.js",
+  "      if (hold.length) vis = { ...vis, held: new Set([...(vis.held instanceof Set ? vis.held : []), ...hold]), ...(vis.boxes instanceof Set ? { boxes: new Set([...vis.boxes, ...hold]) } : {}) };",
+  "      if (hold.length) { if (!(vis.held instanceof Set)) vis.held = new Set(); for (const p of hold) vis.held.add(p); }"
+ ]
+]

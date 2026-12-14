@@ -36,12 +36,6 @@
   "  for (const [id, c] of hc) if (!C.hc.has(id)) by(id);"
  ],
  [
-  "S3-6 a process gone: its rows kept",
-  "files.js",
-  "  for (const id of C.hc.keys()) if (!hc.has(id)) by(id);\n",
-  ""
- ],
- [
   "S3-7 an alert come: its row kept",
   "files.js",
   "  for (const p of alerts) if (!C.al.has(p)) want(p);\n",

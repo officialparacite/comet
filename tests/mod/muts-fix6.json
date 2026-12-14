@@ -108,7 +108,7 @@
   "export const slideOf = v => v === true;"
  ],
  [
-  "V5 no row (re-aimed MOD-2C4d)",
+  "V5 no row (re-aimed MOD-2C4d) (must survive (equivalent, MERGE-2M2d3): the slide row goes into mapRows, whose tree rows take only grid-motion and rank (settings.js:491, 498-504): Settings › Map draws the same rows)",
   "settings.js",
   "...this.viewRows(a), this.slideRow()]),",
   "...this.viewRows(a)]),"

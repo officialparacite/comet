@@ -216,12 +216,6 @@
   " || oe.did !== e.did"
  ],
  [
-  "S2B-35 the log misses a fold",
-  "treevis.js",
-  "      || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count ||",
-  "      || oe.folder !== e.folder || oe.count !== e.count ||"
- ],
- [
   "S2B-36 the log's places not kept",
   "treevis.js",
   "      if (!again) { r.k = li * 1e9 + (at !== null ? at[i] : i); ord[ord.length] = r; }",
@@ -252,7 +246,7 @@
   ""
  ],
  [
-  "S2B-42 the tree's log layout misses own files come or gone",
+  "S2B-42 the tree's log layout misses own files come or gone (must survive (equivalent, MERGE-2M2d3): ownOut is the constant NO_OWN (tree.js:421, :39) and an index's own is only null or ownOut, so `ownOut !== own0` is false wherever viaLog runs)",
   "tree.js",
   "      if (ownOut !== own0) { for (const p of ownOut) if (!own0.has(p)) again(p); for (const p of own0) if (!ownOut.has(p)) again(p); }\n",
   ""

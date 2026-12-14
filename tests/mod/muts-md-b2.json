@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive)",
+  "changes.js",
+  "// An entry's part of the digest (L \"f\" files, \"o\" outside).",
+  "// An entry's part of the digest (L \"f\": files, \"o\": outside)."
+ ],
+ [
+  "MD-23 the whole picture after a misfit asked with --after",
+  "main.js",
+  "      if (named.seq !== null && way !== \"whole\") args.push(\"--after\", String(named.seq));",
+  "      if (named.seq !== null) args.push(\"--after\", String(named.seq));"
+ ]
+]

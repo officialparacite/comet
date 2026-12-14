@@ -192,12 +192,6 @@
   "\n"
  ],
  [
-  "R2FD-38 lit: an alert unlit",
-  "treevis.js",
-  "      isLit = did || allAlertPaths.has(p);",
-  "      isLit = did;"
- ],
- [
   "R2FD-40 the step along the order trusted blindly",
   "treevis.js",
   "let r = j < prev.length && prev[j].p === p ? prev[j++] : undefined;",

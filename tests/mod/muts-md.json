@@ -138,12 +138,6 @@
   "      if (false) {"
  ],
  [
-  "MD-23 the whole picture after a misfit asked with --after",
-  "main.js",
-  "      if (named.seq !== null && way !== \"whole\") args.push(\"--after\", String(named.seq));",
-  "      if (named.seq !== null) args.push(\"--after\", String(named.seq));"
- ],
- [
   "MD-24 misfits never stop --changes",
   "main.js",
   "        if (this.changesMisfits >= CHANGES_MISFITS) {",

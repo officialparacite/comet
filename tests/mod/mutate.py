@@ -221,6 +221,21 @@ LIST_SUITES["muts-final.json"] = "final.mjs"
 LIST_SUITES["muts-merge2m2c1.json"] = "merge2m2c1.mjs"
 # ((MOD-2C5) The death that takes the index's last live place (`/` off with it) laid out whole: tests/mod/truth2c.mjs 22.)
 LIST_SUITES["muts-mod2c5.json"] = "truth2c.mjs"
+# ((MERGE-2M2d3) The battery's survivors on 97ff15e3: those other suites kill (its cross runs, the sub-parts' tries),
+# muts-<list>-<suite>.json with the list's control first; those the new suites m2d3a-h.mjs kill (round 2c's code, the
+# review REV-MERGE-2C-A's four planted faults in muts-m2d3h.json).)
+LIST_SUITES["muts-fw-b2.json"] = "b2.mjs"
+LIST_SUITES["muts-nodes-b2.json"] = "b2.mjs"
+LIST_SUITES["muts-p3-b2.json"] = "b2.mjs"
+LIST_SUITES["muts-p3-rowlife.json"] = "rowlife.mjs"
+LIST_SUITES["muts-p4-merge-r2.json"] = "merge-r2.mjs"
+LIST_SUITES["muts-fb2-r2fb.json"] = "r2fb.mjs"
+LIST_SUITES["muts-fb2-fb1.json"] = "fb1.mjs"
+LIST_SUITES["muts-filter-show5.json"] = "show5.mjs"
+LIST_SUITES["muts-s3-s2b.json"] = "s2b.mjs"
+LIST_SUITES["muts-md-b2.json"] = "b2.mjs"
+for _x in "abcdefh":
+    LIST_SUITES[f"muts-m2d3{_x}.json"] = f"m2d3{_x}.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

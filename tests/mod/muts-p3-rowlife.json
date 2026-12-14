@@ -1,0 +1,20 @@
+[
+ [
+  "comment only (must survive)",
+  "halves.js",
+  "A list of BOX px split in halves (ON: history on)",
+  "A list of BOX px, split in halves (ON: history on)"
+ ],
+ [
+  "P3-20 the own files never added",
+  "files.js",
+  "if (!own || !own.size || L?.mode !== \"tree\" || !pic || !Array.isArray(rows)) return rows;",
+  "if (true || !own || !own.size || L?.mode !== \"tree\" || !pic || !Array.isArray(rows)) return rows;"
+ ],
+ [
+  "P3-22 own files past their life kept",
+  "files.js",
+  "if (t === null || !lives(t, now, L)) continue;\n    const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId), w = was?.get(p);",
+  "if (t === null) continue;\n    const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId), w = was?.get(p);"
+ ]
+]

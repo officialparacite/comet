@@ -1,0 +1,20 @@
+[
+ [
+  "comment only (must survive)",
+  "view.js",
+  "// The search bar's text as a pattern: {ok, re}",
+  "// The search bar's text as a pattern: { ok, re }"
+ ],
+ [
+  "G16 alone again doesn't show all (re-aimed MERGE-2M2d2: the last chip turned off: none on, everything shows)",
+  "filter.js",
+  "this.kinds = next.length ? next : null;",
+  "this.kinds = next;"
+ ],
+ [
+  "H17 a chip's click words always all (re-aimed MERGE-2M2d2: the chip's words since SHOW-M5: always \"on\")",
+  "filter.js",
+  "${this.isOn(k) ? \"off\" : \"on\"}` };",
+  "on` };"
+ ]
+]

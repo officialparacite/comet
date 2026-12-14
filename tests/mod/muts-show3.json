@@ -60,39 +60,9 @@
   "    if ((d[which] ?? 0) === M.cut + 1) return false;\n"
  ],
  [
-  "SM3-10 a gray row shown beside the live row it is",
-  "tree.js",
-  "return (f === null ? shown : odd).some(a => overlaps(a, m.a)) || (f !== null && firsts.has(f));",
-  "return (f === null ? shown : odd).some(a => overlaps(a, m.a));"
- ],
- [
-  "SM3-11 graysOf every pair again",
-  "tree.js",
-  "return (f === null ? shown : odd).some(a => overlaps(a, m.a)) || (f !== null && firsts.has(f));",
-  "return shown.some(a => overlaps(a, m.a)) || (f !== null && firsts.has(f));"
- ],
- [
-  "SM3-12 rows out of view given springs again (no row placed at once)",
-  "rowmove.js",
-  "      if (V && !this.moving(k, now)) { const g = this.given.get(k);",
-  "      if (false) { const g = this.given.get(k);"
- ],
- [
   "SM3-13 a row below what's built not drawn for its guide from far above",
   "treedraw.js",
   "  for (const j of I.long) if (j >= i1 && I.above[j] <= B.y1) more.add(j);\n",
   "\n"
- ],
- [
-  "SM3-14 the rows a pitch below what's built not looked at",
-  "treedraw.js",
-  "if (T[mid] <= B.y1 + G.rowH) lo = mid + 1; else hi = mid; }",
-  "if (T[mid] <= B.y1) lo = mid + 1; else hi = mid; }"
- ],
- [
-  "SM3-15 rows coming in or drawn before not looked at while rows move (re-aimed MERGE-2M2d2: the block holds the springs' reach too)",
-  "treedraw.js",
-  "  if (mv?.active(now)) {\n    for (const ks of [mv.enter.keys(), mv.shown, mv.shownBefore])",
-  "  if (false) {\n    for (const ks of [mv.enter.keys(), mv.shown, mv.shownBefore])"
  ]
 ]

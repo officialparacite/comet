@@ -18,18 +18,6 @@
   "if (F) for (const k of ST_FILTER_KEYS) { if (has(St.f, k) || F[k] !== fput[k]) St.f[k] = F[k]; }"
  ],
  [
-  "S2A-3 the layout before's rows shared, not copied",
-  "stage.js",
-  "for (let i = 0; i < rows.length; i++) { const c = { ...B.rows[i] }; rows[i] = c; row.set(c.key, c); }",
-  "for (let i = 0; i < rows.length; i++) { const c = B.rows[i]; rows[i] = c; row.set(c.key, c); }"
- ],
- [
-  "S2A-4 rowOf shared with the drawn layout",
-  "stage.js",
-  "row, rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };",
-  "row, rowOf: B.rowOf };"
- ],
- [
   "S2A-5 the share counts turns past its window",
   "stage.js",
   "    if (end <= lo) continue;\n",

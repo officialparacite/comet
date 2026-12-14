@@ -1,0 +1,14 @@
+[
+ [
+  "M2D3A-0 comment only (must survive)",
+  "main.js",
+  "    // ((MOD-2C4f) Moved on here (due), not at the draws in between.)",
+  "    // ((MOD-2C4f) Moved on here (due), not at the draws between.)"
+ ],
+ [
+  "MR2D27 (MOD-2C4f) the chips' counts move on at any draw once a held row lights (counts' due ignored: the chips' own part draws them at a flash step, the bar's draw doesn't know)",
+  "main.js",
+  "(due && now >= k.next)",
+  "now >= k.next"
+ ]
+]

@@ -1,0 +1,20 @@
+[
+ [
+  "comment only (must survive)",
+  "draw.js",
+  "// building here: every place and size was worked out when the picture came.",
+  "// building here: each place and size was worked out when the picture came."
+ ],
+ [
+  "N26 the meters not drawn again with the world",
+  "canvas.js",
+  "if (what.world) { part?.world?.set_props(key); part?.meters?.set_props(key); }",
+  "if (what.world) { part?.world?.set_props(key); }"
+ ],
+ [
+  "N28 the meters' view not made",
+  "main.js",
+  "    this.meters = cx.new(MetersPart, { key: this.key });\n",
+  ""
+ ]
+]

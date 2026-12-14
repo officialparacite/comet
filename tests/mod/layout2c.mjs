@@ -1375,6 +1375,34 @@ if (on(11)) {
     assert.equal(rowsNow(m), fresh(m), "11c: the committed rows as made afresh");
     pass("11c: a staged picture's files stage takes the kept cache back as a copy: the drawn one untouched until the commit, the rows as made afresh");
   }
+  // ((MERGE-2M2d3, the lead's call on L2C4-24) 11d: the cache aside keeps no warm's layout, by memory: a WeakRef to the
+  // layout a warm began on (files.js filesWarm's wL), gone after a collection with the lens on. No path makes a cache with
+  // both a layout and a warm's layout at this head (files.js filesRows lets wL go whenever it makes rows, and only its ways
+  // set L), so the check gives the cache one itself, just before the lens's turn copies it aside: filesLens's own `wL: null`
+  // is what lets it go (with it kept, the cache aside held the warm's layout, its node tree with it, until the lens went off).)
+  {
+    v8.setFlagsFromString("--expose-gc");
+    const gc = vm.runInNewContext("gc");
+    // (A WeakRef's target is kept to the end of the job that made or read it: a few turns first.)
+    const collect = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); gc(); gc(); };
+    const fl = m.filesLens.bind(m);
+    let WR = null, given = null;
+    m.filesLens = L => {
+      const C = m.filesCache;
+      if (L?.lens && WR === null && C instanceof FR.FilesCache && C.L) { const wl = { mode: "tree", rows: [], warm: true }; C.wL = wl; WR = new WeakRef(wl); given = C; }
+      return fl(L);
+    };
+    await click("read");
+    m.filesLens = fl;
+    assert(m.L.lens?.key === "read" && m.filesKept && WR !== null && m.filesCache !== given, "(11d: the lens on, the no-lens cache aside, a warm's layout given to the cache it copied)");
+    given.wL = null; given = null;
+    await w.frame(10); await collect();
+    assert.equal(WR.deref(), undefined, "11d: the layout a warm began on let go once the cache is set aside (a collection, the lens on): the cache aside holds no warm's layout");
+    await click("read");
+    assert(!m.L.lens && !m.filesKept, "(11d: the lens off, the cache taken back)");
+    assert.equal(rowsNow(m), fresh(m), "11d: the rows after the lens as made afresh");
+    pass("11d: a warm's layout on the cache a lens sets aside: let go with the copy (a WeakRef to it gone after a collection), the rows after the lens as made afresh");
+  }
   if (w.h.errors.length) throw w.h.errors[0];
   await S.closeCopy(w.root);
 }

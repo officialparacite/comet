@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive)",
+  "treedraw.js",
+  "// ((FRAMES-B2) Where a render's rows are kept in UI.was, and the rows of KEEP drawn again with BAND.)",
+  "// ((FRAMES-B2) Where a render's rows are kept in UI.was; the rows of KEEP drawn again with BAND.)"
+ ],
+ [
+  "FB2-17 the memo blind to the row's kinds (equivalent: a new picture is a new layout)",
+  "treedraw.js",
+  "let at = kept && kept.kinds === kinds ? kept.at : null;",
+  "let at = kept ? kept.at : null;"
+ ]
+]

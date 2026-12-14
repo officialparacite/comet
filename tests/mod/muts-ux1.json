@@ -48,7 +48,7 @@
   "export const ROW_OUT = 8 * U;"
  ],
  [
-  "X8 the Inspector drawn without the ports",
+  "X8 the Inspector drawn without the ports (must survive (equivalent, MERGE-2M2d3): ports is always null: treeOn() is true (main.js:5329), so linePlan() and rowSides() return null (main.js:5737, :5783))",
   "main.js",
   "dragging: Boolean(this.edge), see: this.see.panels, ports, tree:",
   "dragging: Boolean(this.edge), see: this.see.panels, ports: null, tree:"

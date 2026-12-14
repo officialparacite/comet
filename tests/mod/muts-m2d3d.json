@@ -1,0 +1,26 @@
+[
+ [
+  "M2D3D-0 comment only (must survive)",
+  "flow.js",
+  "  // over LENS_IN_MS from MID, makes no row wait and holds no row's light (the rows come back with the tree's own motion).)",
+  "  // over LENS_IN_MS from MID, makes no row wait and holds no row's light (the rows come back with the tree's own movement).)"
+ ],
+ [
+  "I6 an ended one's run time counts on (re-aimed MERGE-2M2d2: the end is realEnd(pr))",
+  "words.js",
+  "time: clock((pr.running ? now : (realEnd(pr) ?? now)) - pr.started),",
+  "time: clock(now - pr.started),"
+ ],
+ [
+  "F22 a comet-list row's current file has no hover (re-aimed FIXF-2) (re-aimed MERGE-2M2d2: the row's kids are a list)",
+  "draw.js",
+  "p.file && p.path ? file.id(`insp-procfile:${p.id}`).on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: \"place\", path: p.path, pid: p.id }, 3, on, cx)) : file,",
+  "p.file && p.path ? file.id(`insp-procfile:${p.id}`) : file,"
+ ],
+ [
+  "SM6-8 a ripple turned on mid-flight at full at once",
+  "flow.js",
+  "{ kFrom: 0, kAt: mid, kTo: 1 }",
+  "{ kFrom: 1, kAt: mid, kTo: 1 }"
+ ]
+]

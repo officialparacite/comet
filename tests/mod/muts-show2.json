@@ -222,12 +222,6 @@
   "    const late = \"\";"
  ],
  [
-  "SM2-43 the bar's key without the behind seconds (re-aimed by SHOW-M8: the seconds left the key for the commit's lagDue; this survives show2, where the chips' counts redraw the whole bar at that commit; the same bug is SM8-22, caught by show8.mjs section 14)",
-  "main.js",
-  "top: !before || topKey(before) !== topKey(pic) || this.lagDue() || JSON",
-  "top: !before || topKey(before) !== topKey(pic) || JSON"
- ],
- [
   "SM2-44 the bottom controls drawn again without Row life's value",
   "main.js",
   "C.x, C.y, C.w, C.h, shared(ROWLIFE_KEY) ?? null, this.list.text(),",

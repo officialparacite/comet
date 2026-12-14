@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive) ((MOTION-b) re-aimed)",
+  "rowmove.js",
+  "// together, so both start in one frame. Pure: no Herdr calls (list.js keeps one RowMove, treedraw.js draws by it).",
+  "// together, so both start in one frame. Pure; no Herdr calls (list.js keeps one RowMove, treedraw.js draws by it)."
+ ],
+ [
+  "P4-13 the motion stepped on places made inside the flow's take",
+  "list.js",
+  "    if (!this.moved && (L?.mode !== \"tree\" || !this.m.flow || this.m.flow.took === L)) {",
+  "    if (!this.moved) {"
+ ]
+]

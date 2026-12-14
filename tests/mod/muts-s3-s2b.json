@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive)",
+  "files.js",
+  "// (The layout's rowOf state the rows are made for: none for a held tree's layout (point.js heldTree: its own rowOf).)",
+  "// (The layout's rowOf state the rows are made for: none for a held tree's layout (point.js heldTree, its own rowOf).)"
+ ],
+ [
+  "S3-6 a process gone: its rows kept",
+  "files.js",
+  "  for (const id of C.hc.keys()) if (!hc.has(id)) by(id);\n",
+  ""
+ ]
+]

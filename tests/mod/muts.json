@@ -450,12 +450,6 @@
   "      ...L.more.map(x => x.id), \"band\"] : this.hovers.map(h => h.el));"
  ],
  [
-  "U1 --unfold not passed",
-  "main.js",
-  "      for (const p of unfolds) args.push(\"--unfold\", p);\n",
-  ""
- ],
- [
   "U2 an unfold waits for the waiting call (re-aimed MERGE-2M: crash-fix's idle)",
   "main.js",
   "const a = await idle(Promise.race([call, new Promise(r => { this.wake = r; })]), \"ask\", tok);",

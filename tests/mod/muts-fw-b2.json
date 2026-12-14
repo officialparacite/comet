@@ -1,0 +1,20 @@
+[
+ [
+  "FW0 (comment only) mac.js's header",
+  "mac.js",
+  "// Whole Mac's own rules, pure: main.js reads Herdr once",
+  "// Whole Mac's own rules (pure): main.js reads Herdr once"
+ ],
+ [
+  "FW26 the process Inspector not pinned at first",
+  "main.js",
+  "  pinned() { return this.inspState().pin === true || (this.inspState().pin !== false && this.treeFirst()); }",
+  "  pinned() { return this.inspState().pin === true; }"
+ ],
+ [
+  "FW27 the files Inspector not pinned at first",
+  "main.js",
+  "  filesPinned() { return this.filesState().pin === true || (this.filesState().pin !== false && this.treeFirst()); }",
+  "  filesPinned() { return this.filesState().pin === true; }"
+ ]
+]

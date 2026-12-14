@@ -252,12 +252,6 @@
   "this.wake?.();"
  ],
  [
-  "W2 never the short wait",
-  "main.js",
-  "Date.now() < this.quickUntil ? QUICK_WAIT : WAIT)",
-  "WAIT)"
- ],
- [
   "W3 the short wait forever",
   "main.js",
   "this.quickUntil = Date.now() + QUICK_MS;",
@@ -280,12 +274,6 @@
   "main.js",
   "    if (this.form !== \"pane\") cx.stop_propagation();\n    this.claim(cx);",
   "    cx.stop_propagation();\n    this.claim(cx);"
- ],
- [
-  "W7 a pane takes the keyboard as the pointer passes (re-aimed MERGE-2M2d2: the move claims through claimMoved)",
-  "main.js",
-  "if (!pane) this.claimMoved(cx); });",
-  "this.claimMoved(cx); });"
  ],
  [
   "W8 a pane made focused doesn't take the keyboard",

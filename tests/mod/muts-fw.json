@@ -156,18 +156,6 @@
   "  span() { return spanOf([this.m.pinRect?.() ?? null], this.w, this.h, CTRL_ROW); }"
  ],
  [
-  "FW26 the process Inspector not pinned at first",
-  "main.js",
-  "  pinned() { return this.inspState().pin === true || (this.inspState().pin !== false && this.treeFirst()); }",
-  "  pinned() { return this.inspState().pin === true; }"
- ],
- [
-  "FW27 the files Inspector not pinned at first",
-  "main.js",
-  "  filesPinned() { return this.filesState().pin === true || (this.filesState().pin !== false && this.treeFirst()); }",
-  "  filesPinned() { return this.filesState().pin === true; }"
- ],
- [
   "FW28 a kept grid choice ignored",
   "main.js",
   "  pinned() { return this.inspState().pin === true || (this.inspState().pin !== false && this.treeFirst()); }",

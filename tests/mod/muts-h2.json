@@ -294,12 +294,6 @@
   ": halfSizes(box, true);"
  ],
  [
-  "H2-50 gray rows above the line",
-  "main.js",
-  "rows = this.filesHeld(on ? this.filesLive(all) : all);",
-  "rows = this.filesHeld(all);"
- ],
- [
   "H2-51 the gray rows not cleared",
   "main.js",
   "    if (typeof this.clearGray === \"function\") this.clearGray(cx);\n",

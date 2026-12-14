@@ -1,0 +1,32 @@
+[
+ [
+  "M2D3H-0 comment only (must survive)",
+  "main.js",
+  "A close by hand records the programs touching inside the folder now",
+  "A close by hand records each program touching inside the folder now"
+ ],
+ [
+  "RVA-1 LiveCounts.take: a fresh take keeps truth's prev (tabs.js merge 5)",
+  "tabs.js",
+  "if (!ok) { this.fresh(pic, now, life, floor); this.prev.clear(); }",
+  "if (!ok) { this.fresh(pic, now, life, floor); }"
+ ],
+ [
+  "RVA-5 toggleRow's close record ignores Row life's floor (merge 5 wiring)",
+  "main.js",
+  "closeRecord(this.pic, r.key, now, (this.L?.rowlife ?? 10) * 1000, floorFor(shared(FLOOR_KEY), now));",
+  "closeRecord(this.pic, r.key, now, (this.L?.rowlife ?? 10) * 1000);"
+ ],
+ [
+  "RVA-13 LIGHTKEEP's lib test without a folder's own entry (speed's rule)",
+  "tree.js",
+  "r0.lib === ((r0.kind === \"file\" || Boolean(d.node.best?.fo)) && ",
+  "r0.lib === ((r0.kind === \"file\") && "
+ ],
+ [
+  "RVA-16 treeLay: openMark not called (MOD-2C3d's clock lost)",
+  "main.js",
+  "    this.openMark(real, o.open, now);\n    if (real.reopened",
+  "    if (real.reopened"
+ ]
+]

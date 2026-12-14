@@ -96,12 +96,6 @@
   ""
  ],
  [
-  "F22 a comet-list row's current file has no hover (re-aimed FIXF-2) (re-aimed MERGE-2M2d2: the row's kids are a list)",
-  "draw.js",
-  "p.file && p.path ? file.id(`insp-procfile:${p.id}`).on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: \"place\", path: p.path, pid: p.id }, 3, on, cx)) : file,",
-  "p.file && p.path ? file.id(`insp-procfile:${p.id}`) : file,"
- ],
- [
   "F23 a row gone from the Inspector keeps its hover",
   "main.js",
   "      if (this.place && !ids.has(this.place.el)) this.placeHover(undefined, this.place.el, cx);\n",
