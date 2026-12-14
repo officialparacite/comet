@@ -246,7 +246,12 @@ open at once).
   it, or the one above its child's; none when the picture has no such circle: a family root's own
   starter). So every key a row names has an entry somewhere in the picture's circles, and the walk
   up from it goes through them. An idle terminal's entry sends none; a record (`count` 0) lists
-  only runs not shown.
+  only runs not shown. An outsider's circles (`"outside": true`: a program of another space's
+  terminal, or of none, touching this space) are top circles sent with no `parent`, `terminal`,
+  `tab` or `agent`, each one's id its way down from its family's root by names
+  (`30@30/kiro-cli/rg`), the root's its key alone (no `/`): the walk stops below such a root, as
+  below a terminal's shell, and at and below one whose last part is an agent's program (part
+  ENG-2C10).
 - **Settings › Show** (part SHOW-E, Dec 12 2026; the owner: "We can't lie to users. We can have sane
   defaults but should not hide things from user"): six switches, each off at first (off is the
   rule as it was), each showing what one of the engine's rules holds back. settings.json's `show`

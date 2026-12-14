@@ -5933,16 +5933,24 @@ fn all_runs(p: &Value) -> std::collections::HashMap<String, (Value, Value)> {
     m
 }
 
-/// The contract's walk (changes-protocol.md, part ENG-2C9): from run `key`
-/// up through the picture's entries, shown or not, while there is one;
-/// stopping below a terminal's shell (a family's root: no `parent`, a
-/// terminal) or an agent's tool shell (`…/kiro-cli/zsh`) or an agent's own
-/// circle (Kiro's `kiro-cli` here), and at an agent's own circle. A key the
-/// picture has no entry for is its own top.
+/// The contract's walk (changes-protocol.md, parts ENG-2C9 and ENG-2C10):
+/// from run `key` up through the picture's entries, shown or not, while
+/// there is one; stopping below a terminal's shell (a family's root: no
+/// `parent`, a terminal), below another space's family root (an outsider's
+/// top circle, sent with no `parent` and no terminal: `outside`, no `/` in
+/// its id), below an agent's tool shell (`…/kiro-cli/zsh`) or an agent's
+/// own circle (Kiro's `kiro-cli` here; an outsider's, sent with no `agent`,
+/// by its id's last part `…/kiro-cli`), and at an agent's own circle. A key
+/// the picture has no entry for is its own top.
 fn top_of(p: &Value, key: &str) -> String {
     let runs = all_runs(p);
-    let agent = |c: &Value| c["name"] == "kiro-cli";
-    let below = |c: &Value| (c["parent"].is_null() && !c["terminal"].is_null()) || c["id"].as_str().is_some_and(|id| id.ends_with("/kiro-cli/zsh")) || agent(c);
+    let outsider = |c: &Value| c["outside"] == true;
+    let agent = |c: &Value| match outsider(c) {
+        false => c["name"] == "kiro-cli",
+        true => c["id"].as_str().is_some_and(|id| id.ends_with("/kiro-cli")),
+    };
+    let root = |c: &Value| c["parent"].is_null() && (!c["terminal"].is_null() || (outsider(c) && c["id"].as_str().is_some_and(|id| !id.contains('/'))));
+    let below = |c: &Value| root(c) || c["id"].as_str().is_some_and(|id| id.ends_with("/kiro-cli/zsh")) || agent(c);
     let mut top = key.to_string();
     for _ in 0..64 {
         let Some((r, c)) = runs.get(&top) else { break };
@@ -6286,3 +6294,68 @@ fn eng2c10_a_command_lines_argc_is_every_word_it_had() {
     assert_eq!(run_in(circle_by_id(&p, "20@20/rustc"), "3001@1000")["argc"], 300, "a run no circle shows, as the space kept it");
 }
 
+#[test]
+fn eng2c10_another_spaces_terminal_and_agent_are_stops_of_the_walk() {
+    // (Part ENG-2C10, REV-ENG-2C9's finding 1) A program of another space's
+    // terminal touching this space is an outsider here: its circles are top
+    // circles, their ids its way down from its family's root, sent with no
+    // `parent`, `terminal` or `agent`. So the walk's stops never fired for
+    // another space's shell: once t3's shell wrote notes.txt here itself,
+    // cargo and npm typed in t3 both walked to it (`30@30`), and a close
+    // against cargo never reopened for npm. The walk now also stops below an
+    // outsider's family root (`outside`, no `parent`, no `/` in its id) and
+    // at and below an outsider circle whose last part is an agent's program:
+    // Kiro in t4 (another space's too) is its own top, and so is each tool
+    // it runs without a shell, as in a terminal of this space.
+    let mut h = herdr();
+    h.spaces.push(Space { id: "sp2".into(), name: "q".into(), folder: "/w/q".into(), key: "/w/q".into(), first: None, cwd: None, active: true, local: true, gone: false });
+    for (address, shell, agent) in [("t3", 30, None), ("t4", 40, Some("kiro"))] {
+        let mut t = h.terminals[1].clone();
+        (t.address, t.shell, t.space, t.created_ms, t.agent) = (address.into(), shell, Some(1), 3, agent.map(str::to_string));
+        h.terminals.push(t);
+    }
+    let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always: Always::default(), herdr: h, platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
+    let mut l = Listing::empty();
+    for f in ["src/a.rs", "src/b.rs", "src/c.rs", "src/d.rs", "notes.txt", "todo.txt"] {
+        l.ensure(f, false, true);
+    }
+    e.watch(0, l, 0);
+    let mut s = S::with(e);
+    s.runs = true;
+    let (sh, own, ksh) = (proc(30, 1, "/bin/zsh"), proc(20, 1, "/bin/zsh"), proc(40, 1, "/bin/zsh"));
+    for (ms, p) in [(30, &sh), (31, &own), (32, &ksh)] {
+        s.at(ms, p.clone(), What::Other("lookup".into()));
+    }
+    // t3: cargo, the shell's own write (`echo x > notes.txt`), npm.
+    let cargo = run_of(&mut s, &sh, 3101, 1_000, "/usr/bin/cargo", &["cargo", "build"]);
+    s.open(1_100, &cargo, "/w/p/src/a.rs", false);
+    s.open(1_200, &sh, "/w/p/notes.txt", true);
+    let npm = run_of(&mut s, &sh, 3201, 1_300, "/usr/bin/npm", &["npm", "run", "x"]);
+    s.open(1_400, &npm, "/w/p/src/b.rs", false);
+    // This space's own terminal: make.
+    let make = run_of(&mut s, &own, 3301, 1_500, "/usr/bin/make", &["make"]);
+    s.open(1_600, &make, "/w/p/src/c.rs", false);
+    // t4: Kiro reads a file itself, runs rg and cat without a shell, and
+    // cargo through its tool shell; t4's shell writes todo.txt here.
+    let kiro = run_of(&mut s, &ksh, 3401, 2_000, "/Users/o/.local/bin/kiro-cli", &["kiro-cli", "chat"]);
+    s.open(2_050, &kiro, "/w/p/src/d.rs", false);
+    s.open(2_060, &ksh, "/w/p/todo.txt", true);
+    let rg = run_of(&mut s, &kiro, 3402, 2_100, "/opt/homebrew/bin/rg", &["rg", "fn main"]);
+    s.open(2_110, &rg, "/w/p/src/a.rs", false);
+    let cat = run_of(&mut s, &kiro, 3403, 2_200, "/bin/cat", &["cat", "src/b.rs"]);
+    s.open(2_210, &cat, "/w/p/src/b.rs", false);
+    let tsh = run_of(&mut s, &kiro, 3404, 2_300, "/bin/zsh", &["zsh", "-c", "cargo test"]);
+    let kc = run_of(&mut s, &tsh, 3405, 2_310, "/usr/bin/cargo", &["cargo", "test"]);
+    s.open(2_320, &kc, "/w/p/src/c.rs", false);
+    let p = s.pic(3_000);
+    // What the stops read: another space's shells are outsiders' family roots.
+    for id in ["30@30", "40@40"] {
+        let c = circle_by_id(&p, id);
+        assert!(c["outside"] == true && c["parent"].is_null() && c["terminal"].is_null() && c["agent"].is_null(), "{c}");
+    }
+    let k = circle_by_id(&p, "40@40/kiro-cli");
+    assert!(k["outside"] == true && k["parent"].is_null() && k["terminal"].is_null() && k["agent"].is_null(), "{k}");
+    let tops = ["3101@1000", "3201@1300", "3301@1500", "3401@2000", "3402@2100", "3403@2200", "3405@2310"].map(|key| top_of(&p, key));
+    assert_eq!(tops, ["3101@1000", "3201@1300", "3301@1500", "3401@2000", "3402@2100", "3403@2200", "3405@2310"], "cargo, npm, make, Kiro, rg, cat, Kiro's cargo");
+    every_rows_run_has_an_entry(&p);
+}
