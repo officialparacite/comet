@@ -1,0 +1,14 @@
+[
+ [
+  "CR4-0 (comment only) stage.js stageIn's words",
+  "stage.js",
+  "// under the layout of 1916). Anything that runs while m.swap is set proves the stage was cut off (nothing else runs",
+  "// under the layout of 1916). Whatever runs while m.swap is set proves the stage was cut off (nothing else runs"
+ ],
+ [
+  "CR4-26 a work mark taken for a cut at once (no age: an unmarked wait read as one; COMET_SUITE=s3.mjs)",
+  "main.js",
+  " && this.chainWork === this.chainRun && now - (this.chainWorkAt ?? now) >= LOOP_BACK_MS)",
+  " && this.chainWork === this.chainRun)"
+ ]
+]

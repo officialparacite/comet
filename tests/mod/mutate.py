@@ -234,6 +234,8 @@ LIST_SUITES["muts-fb2-fb1.json"] = "fb1.mjs"
 LIST_SUITES["muts-filter-show5.json"] = "show5.mjs"
 LIST_SUITES["muts-s3-s2b.json"] = "s2b.mjs"
 LIST_SUITES["muts-md-b2.json"] = "b2.mjs"
+# (CR4-26 names s3.mjs as its suite (an unmarked wait read as a cut): soak.mjs's sections never ran it there; s3.mjs kills it.)
+LIST_SUITES["muts-crash4-s3.json"] = "s3.mjs"
 for _x in "abcdefh":
     LIST_SUITES[f"muts-m2d3{_x}.json"] = f"m2d3{_x}.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
