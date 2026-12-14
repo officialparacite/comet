@@ -6931,7 +6931,8 @@ fn eng2c13_a_folder_moved_in_onto_one_the_record_holds_crosses_the_old_one_out()
     }
     // RV-M2: onto an `out` whose `nm` is ignored (folded with 2 files; node
     // read nm/x.js), the moved folder's nm holding 3: folded, its count the
-    // disk's (the head: nm counting 0).
+    // disk's, and x.js, still on disk inside it, stays with node's row
+    // (`Listing::back_on_disk`; the head: nm counting 0, x.js crossed out).
     let d = crate::temp::TempDir::new("moved-in-deep-ignored");
     let root = d.path().to_str().unwrap().to_string();
     std::fs::write(d.path().join(".gitignore"), "nm/\n").unwrap();
@@ -6962,6 +6963,8 @@ fn eng2c13_a_folder_moved_in_onto_one_the_record_holds_crosses_the_old_one_out()
         let p = s.pic(ms);
         let nm = file(&p, "out/nm");
         assert_eq!((nm.get("gone"), &nm["folded"], &nm["count"]), (None, &serde_json::json!(true), &serde_json::json!(3)), "at {ms}: {nm}");
+        let x = file(&p, "out/nm/x.js");
+        assert_eq!((x.get("gone"), rows(x)), (None, 1), "at {ms}: {x}");
     }
     assert_eq!(unreachable_live(&s), 0);
 }
@@ -7163,5 +7166,101 @@ fn eng2c13_carried_entries_nothing_writes_again_are_let_go() {
         if b > 0 {
             assert!(file_opt(&p, &format!("target/debug/b{}", b - 1)).is_none(), "build {b}: {}", p["files"]);
         }
+    }
+}
+
+// ---------------------------------------------------------------- part ENG-2C14: REV-ENG-2C13's Medium, Low and nits
+
+/// The space `p` watching folder `root` on disk, listed from it.
+fn on_disk(root: &str) -> S {
+    let mut h = herdr();
+    (h.spaces[0].folder, h.spaces[0].key) = (root.to_string(), root.to_string());
+    let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always: Always::default(), herdr: h, platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
+    e.watch(0, Listing::walk(std::path::Path::new(root)).unwrap(), 0);
+    S::with(e)
+}
+
+#[test]
+fn eng2c14_inside_a_fold_a_touched_file_still_on_disk_stays_and_the_fold_counts_the_disk() {
+    // (Part ENG-2C14, REV-ENG-2C13's Low, its probe RV-M5) A folder moved in
+    // from outside onto one the record holds inside a folded folder
+    // (`nm/pkg`, nm ignored, as node_modules is): a graft only counts there,
+    // so each touched entry the move crossed out was drawn removed, those
+    // still on disk too, and let go with its rows; and with the removal
+    // unseen, nm's count took off only pkg's touched files, so it went on
+    // counting util.js, which nothing touched (8 where the disk has 7). Each
+    // crossed-out touched entry is looked up on disk now: index.js,
+    // lib/deep.js (its folder with it) and .env stay with their rows, .env
+    // sensitive with the alerts it had; old.js, a folder on disk now, shows
+    // crossed out, then goes; nm counts what the disk has. The same with the
+    // removal seen (`rm -rf nm/pkg`'s unlinks): what comes back is counted
+    // once.
+    let rows = |e: &Value| e["who"].as_array().map_or(0, Vec::len);
+    for seen in [false, true] {
+        let d = crate::temp::TempDir::new(if seen { "fold-moved-in-seen" } else { "fold-moved-in" });
+        let root = d.path().to_str().unwrap().to_string();
+        std::fs::write(d.path().join(".gitignore"), "nm/\n").unwrap();
+        for f in ["src/a.rs", "nm/pkg/index.js", "nm/pkg/util.js", "nm/pkg/old.js", "nm/pkg/.env", "nm/pkg/lib/deep.js", "nm/other/o.js"] {
+            put_in(&d, f);
+        }
+        let mut s = on_disk(&root);
+        assert_eq!(file(&s.pic(10), "nm")["count"], 6);
+        let sh = proc(20, 1, "/bin/zsh");
+        s.at(20, sh.clone(), What::Other("lookup".into()));
+        let node = run_of(&mut s, &sh, 2001, 100, "/usr/bin/node", &["node"]);
+        for (ms, f) in [(110, "nm/pkg/index.js"), (111, "nm/pkg/old.js"), (112, "nm/pkg/lib/deep.js")] {
+            s.open(ms, &node, &format!("{root}/{f}"), false);
+        }
+        let less = run_of(&mut s, &sh, 2004, 150, "/usr/bin/less", &["less"]);
+        s.open(160, &less, &format!("{root}/nm/pkg/.env"), false);
+        let mut gone = 1_010;
+        if seen {
+            let rm = run_of(&mut s, &sh, 2003, 500, "/bin/rm", &["rm", "-rf", "nm/pkg"]);
+            for f in ["index.js", "util.js", "old.js", ".env", "lib/deep.js"] {
+                s.at(510, rm.clone(), What::Unlink { path: format!("{root}/nm/pkg/{f}"), node: Node::File });
+            }
+            s.at(511, rm.clone(), What::Unlink { path: format!("{root}/nm/pkg/lib"), node: Node::Folder });
+            s.at(512, rm.clone(), What::Unlink { path: format!("{root}/nm/pkg"), node: Node::Folder });
+            gone = 510;
+        }
+        let alerted = |p: &Value| alerts_of(p).into_iter().filter(|a| a.0 == "nm/pkg/.env").collect::<Vec<_>>();
+        let had = alerted(&s.pic(900));
+        assert!(!had.is_empty(), "seen {seen}: less's read of .env: {:?}", alerts_of(&s.pic(900)));
+        std::fs::remove_dir_all(d.path().join("nm/pkg")).unwrap();
+        for f in ["nm/pkg/index.js", "nm/pkg/util.js", "nm/pkg/.env", "nm/pkg/lib/deep.js", "nm/pkg/new.js", "nm/pkg/old.js/x.js"] {
+            put_in(&d, f);
+        }
+        let mv = run_of(&mut s, &sh, 2002, 1_000, "/bin/mv", &["mv"]);
+        s.at(1_010, mv.clone(), What::Rename { from: "/Users/o/stash/pkg".into(), to: format!("{root}/nm/pkg"), existed: false, node: Node::Folder });
+        // (node's or less's row, and rm's when its removal was seen)
+        let n = 1 + seen as usize;
+        for ms in [1_100, 60_100] {
+            if ms > 1_100 {
+                upkeep(&mut s, 60_000);
+            }
+            let p = s.pic(ms);
+            for f in ["nm/pkg/index.js", "nm/pkg/lib/deep.js", "nm/pkg/.env"] {
+                let e = file(&p, f);
+                assert_eq!((e.get("gone"), rows(e)), (None, n), "seen {seen}, at {ms}: {f} is on disk, with its history: {e}");
+            }
+            assert_eq!(file(&p, "nm/pkg/.env")["sensitive"], true, "seen {seen}, at {ms}");
+            let now = alerted(&p);
+            assert!(had.iter().all(|a| now.contains(a)), "seen {seen}, at {ms}: .env's alerts {had:?}, then {now:?}");
+            let nm = file(&p, "nm");
+            assert_eq!((nm.get("gone"), &nm["folded"], &nm["count"]), (None, &serde_json::json!(true), &serde_json::json!(7)), "seen {seen}, at {ms}: what the disk has: {nm}");
+            match ms {
+                1_100 => {
+                    let e = file(&p, "nm/pkg/old.js");
+                    assert_eq!((e["gone"].as_i64(), rows(e)), (Some(gone), n), "seen {seen}: old.js, a folder on disk now: {e}");
+                }
+                _ => assert!(file_opt(&p, "nm/pkg/old.js").is_none(), "seen {seen}: {}", p["files"]),
+            }
+            if seen {
+                // (rm's unlink gave util.js a node: back with its row)
+                let e = file(&p, "nm/pkg/util.js");
+                assert_eq!((e.get("gone"), rows(e)), (None, 1), "at {ms}: {e}");
+            }
+        }
+        assert_eq!(unreachable_live(&s), 0);
     }
 }

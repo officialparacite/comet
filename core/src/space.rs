@@ -3422,7 +3422,16 @@ impl Watched {
     /// rest shows crossed out its 10 s, with its rows, then goes (part
     /// ENG-2C13, REV-ENG-2C12's nit 2: the old folder was kept as it was and
     /// `graft` only added to it, so what was removed was drawn as there).
+    /// At every depth (part ENG-2C14, REV-ENG-2C13's Medium and Low): each
+    /// folder in it comes back as a new one, listed or folded, so its new
+    /// files show and a folded one counts what the disk has; inside a folded
+    /// folder each touched entry crossed out is looked up on disk and stays
+    /// with its history if it's there (`Listing::back_on_disk`), and when
+    /// the moved folder landed inside one, that folded folder is counted
+    /// again (`Listing::recount_fold_of`: what the old one held untouched
+    /// isn't known, so its count kept counting it).
     pub fn folder_moved_in(&mut self, rel: &str, abs: &str, sensitive: &Places, at: i64) {
+        let held = self.listing.find(rel).is_some_and(|o| self.listing.nodes[o].folder && self.listing.nodes[o].gone.is_none());
         if let Some(old) = self.listing.find(rel).filter(|&o| self.listing.nodes[o].folder && self.listing.nodes[o].gone.is_none()) {
             self.listing.delete(old, at);
         }
@@ -3431,6 +3440,9 @@ impl Watched {
         let n = self.ensure(rel, true, true, at);
         self.alerts_moved(replaced.map(Spot::In), Spot::In(n));
         self.listing.graft(n, std::path::Path::new(abs));
+        if held {
+            self.listing.recount_fold_of(n);
+        }
         self.mark_under(n, sensitive);
         self.dirty = true;
     }

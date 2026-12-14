@@ -996,6 +996,12 @@ impl Listing {
             }
         }
         for (k, here) in stubs {
+            // A folder that came back (`load`'s `revived`) holds what the
+            // record had there, crossed out: what of it the disk has comes
+            // back first, so its count counts it once (`set_count` makes it
+            // no fewer than the files known there). A folder new to the
+            // record holds nothing (part ENG-2C14).
+            self.back_on_disk(k, &here, place);
             if w.out(true) {
                 w.uncounted += 1;
                 continue;
@@ -1213,8 +1219,11 @@ impl Listing {
             if place.in_protected(abs) {
                 return;
             }
+            // What the record held in it that the disk has comes back (part
+            // ENG-2C14): among the files counted here, so counted once.
+            let back = self.back_on_disk(n, abs, &place);
             let c = w.count(abs, &place, self.rules(n).as_ref());
-            self.shift(parent, c.files as i64, 0);
+            self.shift(parent, c.files as i64 - back, 0);
             if let Some(s) = self.stub_of(parent) {
                 if c.kind != Kind::Exact {
                     self.at_least(s);
@@ -1228,6 +1237,9 @@ impl Listing {
         let guarded = place.protected(abs);
         if guarded || (parent == ROOT && place.one_level()) {
             self.make_stub(n, Kind::Unknown, true, if guarded { Cause::GUARDED } else { Cause::NONE });
+            if !guarded {
+                self.back_on_disk(n, abs, &place);
+            }
             return;
         }
         let node = &self.nodes[n];
@@ -1237,6 +1249,91 @@ impl Listing {
         if self.nodes[n].count.is_none() {
             let _ = self.walk_from(n, abs, &place, &mut w);
         }
+    }
+
+    /// What the record held under folder `top` (a folded folder, or a folder
+    /// inside one: listed nowhere) that's crossed out and that the disk has
+    /// at `abs` comes back, each on its own node, so with its history, its
+    /// sensitive mark and the alerts naming it as they were before it was
+    /// crossed out; the crossed-out folders on its way come back with it,
+    /// and the rest stays crossed out (part ENG-2C14, REV-ENG-2C13's Low: a
+    /// folder moved in onto one the record held crosses that one out, and a
+    /// graft only counts inside a fold, so a touched file there still on
+    /// disk was drawn removed, then let go with its rows). Nothing being
+    /// listed there, each is looked up on its own: one `lstat` for each
+    /// crossed-out file under `top` and each crossed-out folder there with a
+    /// history of its own, none in a protected folder. The bound is the
+    /// touched entries: inside a folded folder only the files touched (and
+    /// the folders on their way) have nodes, at most IN_CAP of them kept in
+    /// a space (space.rs `purge_spots`). Returns how many files came back.
+    fn back_on_disk(&mut self, top: Nid, abs: &Path, place: &Place) -> i64 {
+        if self.nodes[top].kids.is_empty() {
+            return 0;
+        }
+        let mut back = 0;
+        let mut todo: Vec<(Nid, PathBuf)> = vec![(top, abs.to_path_buf())];
+        while let Some((d, here)) = todo.pop() {
+            for k in self.nodes[d].kids.clone() {
+                let node = &self.nodes[k];
+                let folder = node.folder;
+                let look = node.gone.is_some() && (!folder || node.state.is_some());
+                let path = here.join(&node.name);
+                if folder && place.protected(&path) {
+                    continue;
+                }
+                // (A link is a file here, as a listing reads one.)
+                if look && std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir() == folder) {
+                    let mut way = vec![k];
+                    let mut up = d;
+                    while up != top && self.nodes[up].gone.is_some() {
+                        way.push(up);
+                        match self.nodes[up].parent {
+                            Some(p) => up = p,
+                            None => break,
+                        }
+                    }
+                    // From the top down: each comes back in a folder there.
+                    for x in way.into_iter().rev() {
+                        self.revive(x);
+                    }
+                    back += !folder as i64;
+                }
+                if folder {
+                    todo.push((k, path));
+                }
+            }
+        }
+        back
+    }
+
+    /// The folded folder that folder `n` is in, counted again from disk
+    /// within a graft's bounds (GRAFT_ENTRIES entries, GRAFT_TIME): a folder
+    /// moved in at `n` onto one the record held there, crossed out as it
+    /// came (space.rs `folder_moved_in`), had files on disk nothing told
+    /// of, and its folder's count took off only the ones with nodes (the
+    /// touched ones), so it went on counting the rest (part ENG-2C14,
+    /// REV-ENG-2C13's Low: 5 where the disk had 4). Past those bounds (a
+    /// folded folder of more entries than GRAFT_ENTRIES), or unread, its
+    /// count is the one it had: over by the old folder's files nothing
+    /// touched. One whose count was never made stays so; protected places
+    /// are never read.
+    pub fn recount_fold_of(&mut self, n: Nid) {
+        let Some(s) = self.nodes[n].parent.and_then(|p| self.stub_of(p)) else { return };
+        if matches!(self.nodes[s].count, None | Some(Kind::Unknown)) {
+            return;
+        }
+        let Some(place) = self.place.clone() else { return };
+        let abs = place.root.join(self.path(s));
+        if place.in_protected(&abs) {
+            return;
+        }
+        let lim = Limits { nodes: GRAFT_NODES, per_folder: PER_FOLDER, entries: GRAFT_ENTRIES, time: GRAFT_TIME, home: place.home.clone(), protect: place.protect, record: false, progress: None };
+        let mut w = Walker::new(&lim);
+        let c = w.count(&abs, &place, self.rules(s).as_ref());
+        if w.spent || c.unreadable {
+            return;
+        }
+        self.set_count(s, c.files, c.kind, c.below);
     }
 
     /// Puts `n` among `parent`'s children, in name order.
