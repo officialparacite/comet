@@ -1738,10 +1738,10 @@ if (on(13)) {
   // without a lens takes it back until the lens goes off. Cut past its files stage (in its counts stage), the cache aside is
   // whole and holds that picture's layout and picture: after cutOff it holds neither (both collected, the lens on, through
   // the click's turns, 3 s and a picture), and once the lens goes off its rows come back (each row whose entry is the same
-  // the very row it held), every file listed (3fd922f: both held by the cache aside until the lens went off, 2.7-11 MB on
-  // the real scene). Cut inside the files stage's quick way, the cache aside is busy: cutOff lets it go (collected, the lens
-  // on), and once the lens goes off every file is listed, no busy cache taken back (planted bugs L2C4-10, -11 and -13: that
-  // busy cache held until the lens went off, its rows then made again from scratch).
+  // the very row it held), every file listed (3fd922f: both held by the cache aside until the lens went off, about 3 MB on
+  // the real scene, as measured). Cut inside the files stage's quick way, the cache aside is busy: cutOff lets it go
+  // (collected, the lens on), and once the lens goes off every file is listed, no busy cache taken back (planted bugs
+  // L2C4-10, -11 and -13: that busy cache held until the lens went off, its rows then made again from scratch).
   // ((LAYOUT-2C7, the review of LAYOUT-2C6's issue 1: its probe q3-gap) "gap": the same picture taken from a job no mark
   // names (an event's, as takeSoon's task), cut between its files stage and its counts stage's stageIn: no stage's swap is
   // left, and the cache aside, put back by the files stage itself, holds that picture's layout and picture. Only take()'s

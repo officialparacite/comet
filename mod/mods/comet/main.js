@@ -718,7 +718,8 @@ export class Monitor {
     // chip-off click's first and second turns (its layout without the lens: its files stage took the bare cache aside back
     // and its way wrote that picture's layout and picture into it), cut past its files stage, is put back aside by stageOut
     // as that very object; with the chip clicked on again before the cache was taken back, it held them until the lens went
-    // off (2.7-11 MB on the real scene). (Its own statement, so a planted bug on the busy line above still parses.)
+    // off (about 3 MB on the real scene, as measured). (Its own statement, so a planted bug on the busy line above still
+    // parses.)
     if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, pic: null, wL: null });
     this.layWork = 0; this.turnWork = 0; this.taking = 0;
     this.layCopy = false; this.layHalf = null;
