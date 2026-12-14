@@ -1012,6 +1012,19 @@ if (on("q")) {
       clk = T + 1600; const ap2 = A.whole(p2(), "[]").procs[0];
       assert(ap.places[0][2] === T + 1000 && bp.places[0][2] === T + 1000 && bp.trail.at(-1)[1] === T + 1000 && ap2.places[0][2] === T + 1000, `a second view at the same answer: the place timed by the first view's arrival, as its step (A ${ap.places[0][2] - T}, B ${bp.places[0][2] - T} and step ${bp.trail.at(-1)[1] - T}, A's next ${ap2.places[0][2] - T}; 4036c57: B -3500)`);
     }
+    // (6e) (MOD-2C3c, REV-MOD-2C3b finding 2; the review's probe r2) SEEN_SLACK_MS covers a step back of the computer's clock
+    // up to 10 s: one view hands a picture a second on time from T - 20 s to T (old.rs touched at T - 14 s, a new file every
+    // second); the clock set back 9 s at T + 0.5 s; a new Book at T + 3 s with comet-core 3 s behind hands nothing late (past
+    // 10 s it does: changes.js's words above SEEN_SLACK_MS).
+    {
+      const X = { life: 3 }, st = CH.lateStore(), V = book(st, () => X, () => X.life);
+      const files = upto => [ent("src/old.rs", T - 14_000), ...Array.from({ length: 21 + upto }, (_, i) => ent(`src/n${i}.rs`, T + (i - 20) * 1000 - 100))];
+      let seq = 0;
+      for (let k = -20; k <= 0; k++) { clk = T + k * 1000; V.whole(wpic(++seq, 0, files(k)), "[]"); }
+      clk = T + 3000 - 9000;
+      const lit = book(st, () => X, () => X.life).whole(wpic(seq, 3000, files(0)), "[]").files.filter(e => typeof e.real === "number").map(e => e.path);
+      assert.equal(lit.join(" "), "", "the clock set back 9 s, a new Book 3 s behind: no touch handed on late again (SEEN_SLACK_MS covers it)");
+    }
     // (7) REV-MOD-2C2 finding 4: a delete-only entry (no `last`) deleted again, 3 s ago with comet-core 30 s behind: its time is
     // new (its `gone`), so its late delete is copied, in a changes answer and in a whole picture (05a289c: neither).
     {

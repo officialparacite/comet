@@ -376,5 +376,11 @@
   "changes.js",
   "(at(x[0], x[2]) !== null || qAt(x[2]) !== null || late(x[2], x[0]))",
   "(at(x[0], x[2]) !== null || late(x[2], x[0]))"
+ ],
+ [
+  "MOD2C3C-13 (REV-MOD-2C3b 2) seen's slack 5 s (a step back of the clock of 9 s hands rows drawn on time and dead on late again)",
+  "changes.js",
+  "export const SEEN_SLACK_MS = 10_000, SEEN_MOST",
+  "export const SEEN_SLACK_MS = 5_000, SEEN_MOST"
  ]
 ]

@@ -129,8 +129,11 @@ export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new M
 // earlier: the computer's clock set back) less LATE_MS and SEEN_SLACK_MS (the watcher's lines out of order, a picture's
 // clock beside the engine's); SEEN_MOST pairs at most. ((MOD-2C3b, REV-MOD-2C3 finding 8) SEEN_SLACK_MS also covers the
 // computer's clock stepped back by up to that much: touch times are its wall clock and behind_ms a clock that can't be
-// set back, so a step back of K s moves a late window's start K s earlier. Past it, while comet-core is more than that
-// behind too, a window can reach a touch seen let go, and that touch can be handed on late again.) LIFE_MOST_MS:
+// set back, so a step back of K s moves a late window's start K s earlier. ((MOD-2C3c, REV-MOD-2C3b finding 2) Past it
+// (a step of more than 10 s), a late window reaches touches seen let go whatever comet-core's lag, and a new Book of the
+// space hands such a touch on late again whenever comet-core reads the late threshold (lateMsOf(Row life)) behind, or Row
+// life's floor is in the window (the review's probe r2: a 15 s step, comet-core 3 s behind, lit four rows drawn on time
+// that had died).) LIFE_MOST_MS:
 // Row life's longest step (chips.js ROWLIFE_STEPS): a late record whose path left the picture is kept this long after its
 // arrival, so a late row that leaves and comes back keeps its arrival (by then its copy is dead under any Row life, and
 // its own time with it), and a second view of the space an answer behind doesn't drop another's records of paths it
