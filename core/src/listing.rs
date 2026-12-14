@@ -1344,11 +1344,28 @@ impl Listing {
     /// didn't have it; a deleted one comes back. `made`: the file is new on
     /// disk (see `add`).
     pub fn ensure(&mut self, rel: &str, folder: bool, made: bool) -> Nid {
+        match self.ensure_up_to_file(rel, folder, made, false) {
+            Ok(n) | Err(n) => n,
+        }
+    }
+
+    /// The node at `rel`, as `ensure` makes it, unless a node on the way
+    /// above it is a file's (live or crossed out): then that file (`Err`),
+    /// nothing made below it, since a node made there would hang under the
+    /// file, where no picture's walk goes (space.rs `Watched::ensure` takes
+    /// the file as a kind change first; part ENG-2C7).
+    pub fn ensure_clear(&mut self, rel: &str, folder: bool, made: bool) -> std::result::Result<Nid, Nid> {
+        self.ensure_up_to_file(rel, folder, made, true)
+    }
+
+    /// `ensure`'s walk; `stop`: at a file's node on the way (`ensure_clear`).
+    fn ensure_up_to_file(&mut self, rel: &str, folder: bool, made: bool, stop: bool) -> std::result::Result<Nid, Nid> {
         let parts: Vec<&str> = rel.split('/').filter(|p| !p.is_empty()).collect();
         let mut n = ROOT;
         for (k, part) in parts.iter().enumerate() {
             let last = k + 1 == parts.len();
             n = match self.child(n, part) {
+                Some(c) if stop && !last && !self.nodes[c].folder => return Err(c),
                 Some(c) => c,
                 None => self.add(n, part, !last || folder, made && last),
             };
@@ -1356,7 +1373,7 @@ impl Listing {
                 self.revive(n);
             }
         }
-        n
+        Ok(n)
     }
 
     /// A deleted node made again: a file counts again; a folder in a loaded

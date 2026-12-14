@@ -1180,13 +1180,75 @@ impl Watched {
     }
 
     /// The node at `rel`, made if need be (`made`: a file new on disk).
-    fn node(&mut self, rel: &str, folder: bool, made: bool, sensitive: &Places) -> Nid {
-        let n = self.listing.ensure(rel, folder, made);
+    fn node(&mut self, rel: &str, folder: bool, made: bool, sensitive: &Places, at: i64) -> Nid {
+        let n = self.ensure(rel, folder, made, at);
         if !folder && !self.listing.nodes[n].sensitive {
             let abs = self.abs(rel);
             self.listing.nodes[n].sensitive = sensitive.has(&abs);
         }
         n
+    }
+
+    /// The node at `rel`, made if need be, as `Listing::ensure` makes it,
+    /// but never under a file: a touch, a listing or a move below a file's
+    /// node says that path is a folder now (the file replaced by a folder
+    /// unseen: another account's `rm x && mkdir x`, held in `held.others`,
+    /// or events missed), so the file goes as a kind change takes it, as a
+    /// folder seen at its own name does (`cross_out_file_at`,
+    /// `unlink_other_kind`): crossed out, unlinked with its rows (its
+    /// programs' counts still count them), and the folder made at its name
+    /// is one whose content isn't known (folded, count null:
+    /// `Listing::unlisted`, as a folder read that the listing never met);
+    /// an alert the file had stays said, at the folder. A crossed-out file
+    /// on the way goes the same way (part ENG-2C7: a write to `x/y` made
+    /// `y` under the file `x`, where no picture's walk goes: never sent,
+    /// never counted as cut; only its program's `written` said it).
+    fn ensure(&mut self, rel: &str, folder: bool, made: bool, at: i64) -> Nid {
+        let f = match self.listing.ensure_clear(rel, folder, made) {
+            Ok(n) => return n,
+            Err(f) => f,
+        };
+        let top = self.file_gone_for_a_folder(f, at);
+        let n = self.listing.ensure(rel, folder, made);
+        self.folder_for_the_file(top, f, n);
+        n
+    }
+
+    /// File `f`, on the way to a node (`ensure`, `way_to`), goes as a kind
+    /// change: crossed out if it's there still, unlinked with its rows.
+    /// Says the folder it was in.
+    fn file_gone_for_a_folder(&mut self, f: Nid, at: i64) -> Nid {
+        let top = self.listing.nodes[f].parent.unwrap_or(crate::listing::ROOT);
+        if self.listing.nodes[f].gone.is_none() {
+            self.listing.delete(f, at);
+        }
+        self.take_state(Spot::In(f));
+        self.listing.unlink(f);
+        top
+    }
+
+    /// The folder made at file `f`'s name in folder `top` (`n` in it or
+    /// below it): one whose content isn't known; `f`'s alerts said there.
+    fn folder_for_the_file(&mut self, top: Nid, f: Nid, n: Nid) {
+        self.listing.unlisted(top, n);
+        if let Some(d) = self.listing.child(top, &self.listing.nodes[f].name) {
+            self.alerts_moved(Some(Spot::In(f)), Spot::In(d));
+        }
+    }
+
+    /// The way to `rel` cleared of files before a node moves there
+    /// (`Listing::move_to` makes the folders above it as `Listing::ensure`
+    /// does, and under a file's node too): the folder it lands in, as
+    /// `ensure` makes it, a file's node there a kind change too (part
+    /// ENG-2C7).
+    fn way_to(&mut self, rel: &str, at: i64) {
+        let Some((up, _)) = rel.rsplit_once('/') else { return };
+        let n = self.ensure(up, true, false, at);
+        if !self.listing.nodes[n].folder {
+            let top = self.file_gone_for_a_folder(n, at);
+            let d = self.listing.ensure(up, true, false);
+            self.folder_for_the_file(top, n, d);
+        }
     }
 
     pub fn changed(&mut self) {
@@ -1937,7 +1999,7 @@ impl Watched {
         match self.inside(path).map(str::to_string) {
             Some(rel) => {
                 let replaced = self.unlink_other_kind(&rel, folder);
-                let n = self.node(&rel, folder, made, ctx.sensitive);
+                let n = self.node(&rel, folder, made, ctx.sensitive, at);
                 self.alerts_moved(replaced.map(Spot::In), Spot::In(n));
                 Some(Spot::In(n))
             }
@@ -2104,7 +2166,7 @@ impl Watched {
                     true => found.is_some_and(|f| self.listing.nodes[f].folder && self.listing.nodes[f].gone.is_none()),
                     false => found.is_some_and(|f| self.listing.nodes[f].gone.is_none() || had(self.listing.nodes[f].state.as_deref())),
                 };
-                let n = self.node(&rel, folder, matches!(act, Act::New | Act::NewName), ctx.sensitive);
+                let n = self.node(&rel, folder, matches!(act, Act::New | Act::NewName), ctx.sensitive, at);
                 // A device isn't a secret file: its node takes no file
                 // rule's sensitivity (one the listing met as a file, marked
                 // by its name, neither), while every touch it had was a
@@ -2765,7 +2827,7 @@ impl Watched {
             let l = &self.listing;
             if !l.nodes[l.deepest(&up(from))].loaded && l.nodes[l.deepest(&up(to))].loaded {
                 let abs = self.abs(to);
-                self.folder_moved_in(to, &abs, ctx.sensitive);
+                self.folder_moved_in(to, &abs, ctx.sensitive, at);
             }
             let (old, new) = (self.abs(from), self.abs(to));
             self.folder_alert(ctx, procs, p, family, &old, &new, at, &[]);
@@ -2780,6 +2842,7 @@ impl Watched {
         if let Some(old) = self.listing.find(to).filter(|&o| o != n && self.listing.nodes[o].gone.is_some()) {
             self.take_crossed(old, String::new(), &mut carried);
         }
+        self.way_to(to, at);
         self.listing.move_to(n, to);
         self.mark_under(n, ctx.sensitive);
         self.carry_crossed(to, carried, ctx.half_life_ns);
@@ -3040,7 +3103,7 @@ impl Watched {
         let c = self.circle_of(procs, p, family);
         for (old, new) in moved {
             let spot = match self.inside(&new).map(str::to_string) {
-                Some(rel) => Some(Spot::In(self.listing.ensure(&rel, true, false))),
+                Some(rel) => Some(Spot::In(self.ensure(&rel, true, false, at))),
                 None if family => Some(Spot::Out(self.out_file(&new, true))),
                 None => None,
             };
@@ -3085,6 +3148,7 @@ impl Watched {
                 // the second out of its folder; the second's puts it back).
                 for (n, to) in [(nodes[0], &rb), (nodes[1], &ra)] {
                     if let Some(n) = n {
+                        self.way_to(to, at);
                         self.listing.move_to(n, to);
                     }
                 }
@@ -3095,7 +3159,7 @@ impl Watched {
                     let up = to.rsplit_once('/').map_or("", |x| x.0);
                     if n.is_none() && folder && self.listing.find(up).is_some_and(|d| self.listing.nodes[d].loaded) {
                         let abs = self.abs(to);
-                        self.folder_moved_in(to, &abs, ctx.sensitive);
+                        self.folder_moved_in(to, &abs, ctx.sensitive, at);
                     }
                 }
                 for (n, from, to) in [(nodes[0], &ra, &rb), (nodes[1], &rb, &ra)] {
@@ -3172,9 +3236,15 @@ impl Watched {
 
     /// A folder moved into the project from outside: its box, and its files
     /// listed from disk when it's there to list (live; a replay's folders
-    /// are gone).
-    pub fn folder_moved_in(&mut self, rel: &str, abs: &str, sensitive: &Places) {
-        let n = self.listing.ensure(rel, true, true);
+    /// are gone). A file's node at its name (one replaced unseen: a folder
+    /// can't be moved onto a file) goes first, as a kind change takes it,
+    /// and so does one on the way (`ensure`): its files were listed under
+    /// the file's node, then went with it (part ENG-2C7).
+    pub fn folder_moved_in(&mut self, rel: &str, abs: &str, sensitive: &Places, at: i64) {
+        self.cross_out_file_at(rel, at);
+        let replaced = self.unlink_other_kind(rel, true);
+        let n = self.ensure(rel, true, true, at);
+        self.alerts_moved(replaced.map(Spot::In), Spot::In(n));
         self.listing.graft(n, std::path::Path::new(abs));
         self.mark_under(n, sensitive);
         self.dirty = true;
@@ -3231,10 +3301,12 @@ impl Watched {
                 // touched file's is; what's in it isn't known: a stub
                 // (`Listing::unlisted`, its finding 5).
                 let mut top = self.listing.deepest(rel);
-                while self.listing.nodes[top].gone.is_some() {
+                // (A file on the way, `ensure` takes as a kind change, the
+                // folder at its name unlisted: part ENG-2C7.)
+                while self.listing.nodes[top].gone.is_some() || !self.listing.nodes[top].folder {
                     top = self.listing.nodes[top].parent.unwrap_or(crate::listing::ROOT);
                 }
-                let n = self.listing.ensure(rel, true, false);
+                let n = self.ensure(rel, true, false, at);
                 self.listing.unlisted(top, n);
                 n
             }

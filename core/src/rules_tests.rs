@@ -5503,3 +5503,135 @@ fn eng2c6_the_engines_readme_describes_no_mask() {
     }
     assert!(readme.contains("Command lines are whole") && readme.contains("Command lines, whole"));
 }
+
+// ---------------------------------------------------------------- part ENG-2C7
+// A touch below a file the listing has (ENG-2C6's found case): the file is a
+// kind change, as a folder seen at its own name is (ENG-2C5, the lead).
+
+/// No node of the listing hangs under a file's node.
+fn none_under_a_file(s: &S) {
+    let l = &s.e.watched[0].listing;
+    for (n, node) in l.nodes.iter().enumerate().filter(|(_, x)| !x.free) {
+        if let Some(up) = node.parent {
+            assert!(l.nodes[up].folder, "{} hangs under the file {}", l.path(n), l.path(up));
+        }
+    }
+}
+
+/// The folder made where a file was: folded, its content not known.
+fn unlisted_folder(p: &Value, path: &str) {
+    let x = file(p, path);
+    assert_eq!((x["folder"].as_bool(), x.get("count"), x.get("did")), (Some(true), Some(&Value::Null), None), "{path}: a folder whose content isn't known, the file's rows gone: {x}");
+    assert!(x["why"].as_array().is_some_and(|w| w.iter().any(|w| w == "unlisted")), "{x}");
+}
+
+#[test]
+fn eng2c7_a_write_below_a_listed_file_is_an_entry_in_the_folder_made_there() {
+    // The listing has a file `x`, read by cat; another account's `rm x &&
+    // mkdir x` (held in held.others) made it a folder unseen; cat writes
+    // x/y. `ensure` walked through the file: `y` hung under it, never sent,
+    // never counted as cut; only cat's `written` said it.
+    let mut s = listed(&["x", "src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(5, &cat, "/w/p/x", false);
+    s.at(10, cat.clone(), What::Create { path: "/w/p/x/y".into(), node: Node::File });
+    s.open(11, &cat, "/w/p/x/y", true);
+    none_under_a_file(&s);
+    let p = s.pic(20);
+    let y = file(&p, "x/y");
+    assert!(y["did"].is_string() && y["who"].as_array().is_some_and(|w| !w.is_empty()), "x/y is an entry: {}", p["files"]);
+    unlisted_folder(&p, "x");
+    let c = circle(&p, "cat");
+    assert_eq!((c["written"].as_u64(), c["read"].as_u64(), p["files_left"].as_u64()), (Some(1), Some(1), Some(0)), "cat's counts still count the file's read: {c}");
+}
+
+#[test]
+fn eng2c7_a_crossed_out_file_on_the_way_goes_as_a_kind_change() {
+    // rm deleted the file `x` (crossed out its 10 s); a folder `x` made
+    // unseen, then cat's x/y: it hung under the crossed-out file.
+    let mut s = listed(&["x", "src/a.rs"]);
+    let rm = family(&mut s, "rm");
+    s.at(10, rm.clone(), What::Unlink { path: "/w/p/x".into(), node: Node::File });
+    let written = circle(&s.pic(11), "rm")["written"].clone();
+    let cat = owners(&mut s, "cat");
+    s.at(30, cat.clone(), What::Create { path: "/w/p/x/y".into(), node: Node::File });
+    none_under_a_file(&s);
+    let p = s.pic(40);
+    assert!(file(&p, "x/y")["did"].is_string(), "{}", p["files"]);
+    unlisted_folder(&p, "x");
+    assert_eq!((&circle(&p, "rm")["written"], p["files_left"].as_u64()), (&written, Some(0)), "rm's delete still counts");
+}
+
+#[test]
+fn eng2c7_a_sensitive_files_alert_stays_said_at_the_folder_made_there() {
+    // `.env`, read (⚠), then a folder `.env` (a venv) made unseen: cat's
+    // `.env/y` takes the file as a kind change; the alert stays, at the
+    // folder's box.
+    let mut s = listed(&[".env", "src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(5, &cat, "/w/p/.env", false);
+    assert!(alerts_of(&s.pic(6)).iter().any(|a| a.0 == ".env"));
+    s.at(10, cat.clone(), What::Create { path: "/w/p/.env/y".into(), node: Node::File });
+    none_under_a_file(&s);
+    let p = s.pic(20);
+    assert!(file(&p, ".env/y")["did"].is_string(), "{}", p["files"]);
+    unlisted_folder(&p, ".env");
+    let w = &s.e.watched[0];
+    let d = w.listing.find(".env").unwrap();
+    assert!(w.alerts.iter().any(|a| a.spot == crate::space::Spot::In(d)), "the alert is at the folder's box");
+    assert!(alerts_of(&p).iter().any(|a| a.0 == ".env"), "{:?}", alerts_of(&p));
+}
+
+#[test]
+fn eng2c7_every_way_below_a_listed_file_lands_in_a_folder() {
+    // Each other way a node is made below a file the listing has (a folder
+    // replaced it unseen): a listing (readdir), a file renamed or linked
+    // there, a folder moved there in the project, a folder moved in from
+    // outside onto the file's own name: each lands in a folder and is sent.
+    let mut s = listed(&["x", "w", "v", "u", "a.txt", "b.txt", "d/f.rs"]);
+    s.e.settings.kinds.push("readdir".into());
+    let cat = family(&mut s, "cat");
+    s.open(5, &cat, "/w/p/d/f.rs", false);
+    s.open(6, &cat, "/Users/o/stash/k.txt", false);
+    s.at(10, cat.clone(), What::Readdir { path: "/w/p/x/sub".into() });
+    s.at(11, cat.clone(), What::Rename { from: "/w/p/a.txt".into(), to: "/w/p/w/a.txt".into(), existed: false, node: Node::File });
+    s.at(12, cat.clone(), What::Link { from: "/w/p/b.txt".into(), to: "/w/p/v/l".into() });
+    s.at(13, cat.clone(), What::Rename { from: "/w/p/d".into(), to: "/w/p/u/d".into(), existed: false, node: Node::Folder });
+    none_under_a_file(&s);
+    let p = s.pic(20);
+    for (f, folder) in [("x", "x/sub"), ("w", "w/a.txt"), ("v", "v/l"), ("u", "u/d/f.rs")] {
+        unlisted_folder(&p, f);
+        assert!(file(&p, folder)["did"].is_string() || file(&p, folder)["folder"] == true, "{folder}: {}", p["files"]);
+    }
+    assert_eq!(file(&p, "u/d/f.rs")["did"], "read", "the moved folder's file keeps its history");
+    // A folder moved in from outside onto a file's name the listing has
+    // (`mv ~/stash x`: the file was replaced unseen, a folder can't be moved
+    // onto a file): its files' histories land in the folder.
+    let mut s = listed(&["x", "src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(5, &cat, "/w/p/x", false);
+    s.open(6, &cat, "/Users/o/stash/k.txt", false);
+    s.at(10, cat.clone(), What::Rename { from: "/Users/o/stash".into(), to: "/w/p/x".into(), existed: false, node: Node::Folder });
+    s.at(11, cat.clone(), What::Rename { from: "/Users/o/stash2".into(), to: "/w/p/z".into(), existed: false, node: Node::Folder });
+    none_under_a_file(&s);
+    let p = s.pic(20);
+    assert_eq!((file(&p, "x")["folder"].as_bool(), file(&p, "x/k.txt")["did"].as_str()), (Some(true), Some("read")), "{}", p["files"]);
+    // Listed from disk where it landed, as one moved onto a free name (`z`).
+    let (x, z) = (file(&p, "x"), file(&p, "z"));
+    assert_eq!((x.get("count"), x.get("why")), (z.get("count"), z.get("why")), "x as z: {x} {z}");
+}
+
+#[test]
+fn eng2c7_an_exchange_below_a_listed_file_lands_in_a_folder() {
+    // Linux's RENAME_EXCHANGE of a folder with one at x/e, where the listing
+    // has a file `x`: `move_to` made the moved folder's box under the file.
+    let mut s = listed(&["x", "d/f.rs"]);
+    let mv = family(&mut s, "mv");
+    let cat = owners(&mut s, "cat");
+    s.open(30, &cat, "/w/p/d/f.rs", false);
+    s.at(40, mv.clone(), What::Exchange { a: "/w/p/d".into(), b: "/w/p/x/e".into(), folders: [true, true] });
+    none_under_a_file(&s);
+    let p = s.pic(50);
+    unlisted_folder(&p, "x");
+    assert_eq!(file(&p, "x/e/f.rs")["did"], "read", "{}", p["files"]);
+}

@@ -1320,7 +1320,7 @@ impl Engine {
                     w.folder_gone(&f, t);
                 }
                 (None, Some(d)) => {
-                    w.folder_moved_in(&d, to, &self.sensitive);
+                    w.folder_moved_in(&d, to, &self.sensitive, t);
                     w.folder_renamed(&ctx, &self.procs, p, family, from, to, t);
                 }
                 (None, None) if family => w.folder_renamed(&ctx, &self.procs, p, family, from, to, t),
