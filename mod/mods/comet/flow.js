@@ -282,6 +282,8 @@ export class Flow {
     this.L = null;
     this.pic = null;
     this.picAt = null;
+    // ((MOD-2C4e) Whether the picture taken last was the view's first of its space (take).)
+    this.first = true;
     this.now = 0;
     // The geometry source ({geo, rowBox(key)}: L2's, or main.js's stand-in) and the places it gave last (gsig).
     this.G = null;
@@ -327,7 +329,7 @@ export class Flow {
     // ((SHOW-M8, the review of SHOW-M7's finding 4) The flow's first layout of a space (the monitor opened, another space
     // shown, the flow cleared): each touch kind's level starts at its target, as a new cable starts at its own (wire), so
     // a space shown with chips kept on holds the first picture's left-out touches instead of rippling them from full.)
-    const sid = pic.space?.id ?? null;
+    const sid = pic.space?.id ?? null, spaceNew = this.sid !== sid;
     if (this.sid !== sid) {
       this.sid = sid;
       this.kl = {};
@@ -362,6 +364,11 @@ export class Flow {
     if (lensMoved && this.held.length) this.unhold(now);
     if (pic !== this.pic) {
       const after = this.picAt, was = this.pic;
+      // ((MOD-2C4e) The view's first picture of a space (comet opened, another space shown, the flow cleared): what it finds,
+      // its touches made before the view showed them: its cables grow as they come but nothing waits for them, and the
+      // files Inspector and the chips list and count it at once (main.js filesFollow, counts: `first`). From the next
+      // picture on a new cable's touches wait for it to land and they follow the rows (round 2's videos all start at rest).)
+      this.first = was == null || spaceNew;
       this.pic = pic;
       this.picAt = Number.isFinite(pic.at) ? pic.at : now;
       // (Each row's newest touch since the picture before, within REST_MS, in the order they came.)
@@ -412,12 +419,24 @@ export class Flow {
       // (from its first: f0); a row with no ripple of its own (`/`'s own touch, one past the caps, an alert's) lights and
       // shows no sooner than its cable lands. A grown cable's touches start as before (now, in the picture's rhythm). The
       // files Inspector's rows and the chips' counts follow the rows (main.js filesFollow, counts).)
+      // (F0: each process's first touch replayed while its cable grows, kept on its cable from picture to picture, so the
+      // touches of the pictures that come while it grows keep the rhythm they came in after the landing, none piled there.)
       let lit = now, shows = now;
       const f0 = new Map();
-      for (const t of list) if (!f0.has(t.pr.id)) f0.set(t.pr.id, t.t);
+      for (const t of list) if (!f0.has(t.pr.id)) { const c = this.byId.get(t.pr.id); f0.set(t.pr.id, c && !c.grown ? (c.f0 ??= t.t) : t.t); }
+      // (A process's ripples keep the rhythm its touches came in from its last ripple on (its cable's rs, rt: when that
+      // ripple starts, its touch's time), so those of the pictures after its cable landed don't catch up with the ones that
+      // waited for it (five of one process at once is the cap, and a burst's every touch keeps its ripple): while its last
+      // ripple is still to start, this picture's touches are moved on by as much as its first one needs (SH: its shift, by
+      // process), GROW_MS at most, keeping their own rhythm.)
+      const SH = new Map();
       for (const t of list) {
-        const land = this.landOf(t.pr.id, now), sensT = sens.has(t.path) || Boolean(t.row.sens);
-        const start = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));
+        const land = this.landOf(t.pr.id, now), sensT = sens.has(t.path) || Boolean(t.row.sens), c = this.byId.get(t.pr.id);
+        let start = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));
+        let shift = SH.get(t.pr.id);
+        if (shift === undefined) { shift = c && Number.isFinite(c.rs) && c.rs > now ? Math.min(GROW_MS, Math.max(0, c.rs + Math.min(REPLAY_MS, Math.max(0, t.t - c.rt)) - start)) : 0; SH.set(t.pr.id, shift); }
+        start += shift;
+        if (c) { c.rs = start; c.rt = t.t; }
         if (this.ripple(t.row, t.pr, t.did, start, fresh, sensT, t.path)) {
           if (start + RIPPLE_MS > lit) lit = start + RIPPLE_MS;
           const ws = this.waiting.get(t.row.key);
@@ -465,7 +484,11 @@ export class Flow {
     const lv = !alertOn && K !== null && (K.kTo !== 1 || this.lensAt(K, start) < 1 || mid !== null) ? { kFrom: K.kFrom, kAt: K.kAt, kTo: K.kTo }
       : mid === null ? { kFrom: 1, kAt: start, kTo: 1 } : { kFrom: 0, kAt: mid, kTo: 1 };
     const fading = lv.kTo === 0;
-    const r = { key: row.key, chain, n, by: pr.id, color, did: did ?? null, start, busy: Boolean(row.busy), path, mid: mid !== null || fading, ...lv };
+    // ((MOD-2C4e) A row touched again before its ripple arrived lights as that first one arrives (FIRST: the earliest arrival
+    // still to come among the ripples this one replaces): one touched every picture (a file written on) lit once, not put
+    // off picture after picture, and the files Inspector and the chips that follow its light with it.)
+    const old = this.ripples.find(x => x.key === row.key && !x.mid && (x.first ?? x.start + RIPPLE_MS) > this.now), first = old ? Math.min(old.first ?? old.start + RIPPLE_MS, start + RIPPLE_MS) : undefined;
+    const r = { key: row.key, chain, n, by: pr.id, color, did: did ?? null, start, busy: Boolean(row.busy), path, mid: mid !== null || fading, ...lv, ...(first !== undefined ? { first } : {}) };
     this.ripples = [...was, r];
     this.sparks = [...this.sparks.filter(s => s.key !== row.key), { key: row.key, by: pr.id, color, start: start + RIPPLE_MS, did: did ?? null, path, ...lv }];
     this.changed = true;
@@ -479,10 +502,10 @@ export class Flow {
     return true;
   }
   // ((MOD-2C4e) When process ID's cable reaches `/`'s input, seen at NOW: its birth plus GROW_MS while it grows, NOW when it
-  // has grown or it has none (no ripple waits for a cable that isn't there).)
+  // has grown or it has none (no ripple waits for a cable that isn't there), or in the view's first picture (first).)
   landOf(id, now) {
     const c = this.byId.get(id);
-    return c && !c.grown && Number.isFinite(c.born) ? Math.max(now, c.born + GROW_MS) : now;
+    return !this.first && c && !c.grown && Number.isFinite(c.born) ? Math.max(now, c.born + GROW_MS) : now;
   }
   // ((MOD-2C4) Row KEY's light at T (ms, later than now): a touch the caps leave without a ripple lights then, with the
   // ripple of the touch before it, never before it; a ripple of its own later on keeps its own time (lightAt's latest).)
@@ -680,7 +703,7 @@ export class Flow {
   /** When row KEY's light comes (its colour, its kind icon: its ripple arriving, ms), or null when it isn't waiting. */
   lightAt(key, now = this.now) {
     let t = null;
-    for (const r of this.ripples) { const a = r.start + RIPPLE_MS; if (r.key === key && !r.mid && a > now && !(t >= a)) t = a; }
+    for (const r of this.ripples) { const a = r.first ?? r.start + RIPPLE_MS; if (r.key === key && !r.mid && a > now && !(t >= a)) t = a; }
     const w = this.lights.get(key);
     if (w != null && w > now && !(t >= w)) t = w;
     return t;
@@ -692,7 +715,7 @@ export class Flow {
   lightWaits(now = this.now) {
     const out = new Map();
     for (const [k, t] of this.waiting) if (t > now) out.set(k, t);
-    for (const r of this.ripples) { const a = r.start + RIPPLE_MS; if (!r.mid && a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }
+    for (const r of this.ripples) { const a = r.first ?? r.start + RIPPLE_MS; if (!r.mid && a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }
     for (const [k, t] of this.lights) if (t > now && !(out.get(k) >= t)) out.set(k, t);
     return out;
   }

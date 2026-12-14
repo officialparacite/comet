@@ -2175,21 +2175,22 @@ export class Monitor {
     if (!L) return k.n;
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them: a file whose row's light waits (its cable growing
     // to `/`, its ripple on its way: flow.js lightWaits) counted as it was until its row lights (LiveCounts.shown). Worked
-    // out again when the flow has taken another layout, or once the first of them lights (next: flowFrame draws the chips
-    // then).)
+    // out again when the flow has taken another layout, or once the first of them lights (next: flowRowsShow draws the
+    // chips then); until the flow has taken this layout (a stage before the commit), the counts as last shown.)
     const F = this.flow, took = F?.took ?? null, now = this.now();
-    if (k.shown === null || k.took !== took || now >= k.next) {
+    if (took !== L && this.countsShown !== undefined) return this.countsShown;
+    if (k.took === undefined || k.took !== took || now >= k.next) {
       const C = this.liveCounts;
       k.shown = C.shown(now, this.pathWaits(L), took === L);
       k.took = took; k.next = C.next;
     }
-    return k.shown;
+    return this.countsShown = k.shown ?? k.n;
   }
   // ((MOD-2C4e) When path P's row lights, for layout L's paths (null: nothing waits): its row's light in the flow's waits
   // (flow.js lightWaits: its ripple on its way, its cable growing, a row not shown yet), by its row's key (L.where, T2's
   // rule; else L.rowOf); null when it doesn't wait. Only once the flow has taken L (before, its waits are another layout's).)
   pathWaits(L) {
-    const F = this.flow, W = F?.lightWaits && F.took === L ? F.lightWaits(F.now) : null;
+    const F = this.flow, W = F?.lightWaits && F.took === L && !F.first ? F.lightWaits(F.now) : null;
     if (!W?.size) return null;
     return p => { const r = rowFor(L, p); const t = r ? W.get(r.key) : undefined; return t === undefined ? null : t; };
   }
@@ -2213,6 +2214,7 @@ export class Monitor {
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them (counts): worked out again when the flow has
     // taken another layout or a held alert's row lights.)
     const took = L ? this.flow?.took ?? null : null, now = this.now();
+    if (L && took !== L && this.alertsShown !== undefined) return this.alertsShown;
     if (c && c.p === p && c.L === L && c.took === took && !(now >= c.next)) return c.n;
     const C = L ? this.liveCounts : null, waits = L ? this.pathWaits(L) : null;
     const lives = C ? q => C.livesShown(q, L.now, waits, now) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000);
@@ -2225,6 +2227,7 @@ export class Monitor {
     if (held) for (const q of P.unseen) { const at = waits(q); if (at !== null && at > now && !had?.has(q)) { held.add(q); n--; if (at < next) next = at; } }
     if (!L || took === L) this.alertsCounted = held?.size ? new Set([...P.unseen].filter(q => !held.has(q))) : P.unseen;
     this.alertsFor = { p, L, P, n, took, next };
+    if (!L || took === L) this.alertsShown = n;
     return this.alertsFor.n;
   }
   // ---------------------------------------------------------------- (C2, round 2) the kind chips coloured
@@ -3935,6 +3938,9 @@ export class Monitor {
       let rows = F.takeShown();
       const W = this.rowsWait;
       if (!rows && W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) { rows = true; break; } }
+      // ((MOD-2C4e) Or a row the files Inspector held back, or the chips, lit now (whether or not the tree drew it waiting).)
+      if (!rows && this.filesHeldKeys?.size) { const lit = F.lightWaits(F.now); for (const k of this.filesHeldKeys) if (!lit.has(k)) { rows = true; break; } }
+      if (!rows) { const t = this.now(); if (t >= (this.countsFor?.next ?? Infinity) || t >= (this.alertsFor?.next ?? Infinity)) rows = true; }
       if (rows) this.flowRowsShow(cx);
       // ((M1) The Inspectors' slots, lit as the flow says (slotLit): drawn again when that changed with the step.)
       const lit = `${this.slotLit("procs")}/${this.slotLit("files")}`;
@@ -3954,8 +3960,9 @@ export class Monitor {
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) The files Inspector's rows and the chips' counts that waited for these
     // rows (filesFollow, counts): described and drawn again as they light.)
     if (this.filesHeldBack) this.filesShown(_cx);
+    // (The chips as a count change with the map draws them: refresh's rule, chipsCounted and the kinds menu.)
     const now = this.now();
-    if (now >= (this.countsFor?.next ?? Infinity) || now >= (this.alertsFor?.next ?? Infinity)) { (this.chipsHere?.() ? this.chipsPart : this.top)?.set_props(key); this.chipsDrawn?.(); }
+    if ((now >= (this.countsFor?.next ?? Infinity) || now >= (this.alertsFor?.next ?? Infinity)) && this.top && JSON.stringify(this.counts()) !== this.countsKey) { this.chipsCounted(); this.kinds?.set_props(key); this.chipsDrawn?.(); }
   }
   // (F2) Follow: the newest ripple's row, once each, to L2's monitor.followTo(key, cx) (it scrolls the least, at most once
   // every 0.8 s, and waits while the owner scrolls; CX for its one timer).
@@ -5135,18 +5142,26 @@ export class Monitor {
   // flow's lightWaits by its row's key) joins the list as its row lights (a new one isn't listed yet; one listed before
   // stays as it was drawn, in its place), so the Inspector never lists a touch the tree hasn't lit. Only once the flow has
   // taken the layout (before, its waits are another layout's: the rows as they are, nothing kept); FILESDRAWN: the rows as
-  // they were last described so; filesHeldBack: whether some wait (flowRowsShow describes them again as they light).)
+  // they were last described so; filesHeldBack: whether some wait (flowRowsShow describes them again as they light). The
+  // view's first picture of a space is listed at once (flow.js `first`).)
   filesFollow(all) {
-    const F = this.flow, L = this.L, settled = Boolean(F) && F.took === L, W = settled && F.lightWaits ? F.lightWaits(F.now) : null;
+    const F = this.flow, L = this.L, settled = Boolean(F) && F.took === L, W = settled && !F.first && F.lightWaits ? F.lightWaits(F.now) : null;
     if (!settled) return all;
-    this.filesHeldBack = false;
-    if (!W?.size) { this.filesDrawn = all; return all; }
+    this.filesHeldBack = false; this.filesHeldKeys = null;
+    // (DUE: each held row's light as it was first seen, the most it's held: a row touched again while its light waits, or
+    // lit later with a newer ripple, joins at the first.)
+    const due = this.filesDue ??= new Map();
+    if (!W?.size) { this.filesDrawn = all; due.clear(); return all; }
+    for (const k of [...due.keys()]) if (!W.has(k)) due.delete(k);
     let by = null, out = null, moved = false;
     for (let i = 0; i < all.length; i++) {
-      const r = all[i], t = r?.key != null ? W.get(r.key) : undefined;
+      const r = all[i];
+      let t = r?.key != null ? W.get(r.key) : undefined;
+      if (t !== undefined) { const d = due.get(r.key); if (d === undefined) due.set(r.key, t); else if (d < t) t = d; }
       if (t === undefined || !(t > F.now)) { if (out) out.push(r); continue; }
       out ??= all.slice(0, i);
       this.filesHeldBack = true;
+      (this.filesHeldKeys ??= new Set()).add(r.key);
       by ??= new Map((this.filesDrawn ?? []).map(x => [x.path, x]));
       const old = by.get(r.path);
       if (old) { out.push(old); if (old !== r) moved = true; }

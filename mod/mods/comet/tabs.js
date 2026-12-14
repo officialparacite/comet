@@ -249,13 +249,16 @@ export class LiveCounts {
   /** ((MOD-2C4e) The counts as the rows show them at NOW: a path changed in the last pictures whose row's light still waits
    * (WAITS(path): when its row lights, or null) counted as it was before its change; the rest as the picture has them.
    * SETTLED: the waits are the flow's for the layout these counts were taken with (the rows that lit are then let go;
-   * else nothing is). `next`: when the first of the held ones lights (Infinity: none). */
+   * else nothing is). `next`: when the first of the held ones lights (Infinity: none). Null when none is held: the counts
+   * are take()'s. */
   shown(now, waits, settled) {
     this.next = Infinity;
-    if (!this.prev.size) return countsOf(this.c);
+    if (!this.prev.size) return null;
     let c = null;
     for (const [p, w] of this.prev) {
-      const at = waits !== null ? waits(p) : null;
+      let at = waits !== null ? waits(p) : null;
+      // (Held no longer than its light as first seen: a row whose light a newer touch puts off counts at the first.)
+      if (at !== null && settled) { if (w.due === undefined) w.due = at; else if (w.due < at) at = w.due; }
       if (at === null || !(at > now)) { if (settled) this.prev.delete(p); continue; }
       if (at < this.next) this.next = at;
       c ??= this.c.slice();
@@ -263,13 +266,13 @@ export class LiveCounts {
       if (x !== undefined) for (let j = 0; j < 5; j++) if (x.on & (1 << j)) c[j]--;
       if (w.ends !== null) for (let j = 0; j < 5; j++) if (w.ends[j] > now) c[j]++;
     }
-    return countsOf(c ?? this.c);
+    return c === null ? null : countsOf(c);
   }
   /** ((MOD-2C4e) Whether path P's row lives at NOW as the rows show it at WNOW (lives, or as it was while its row's light
    * waits: WAITS as shown's). */
   livesShown(p, now, waits, wnow = now) {
     const w = waits !== null ? this.prev.get(p) : undefined;
-    if (w !== undefined) { const at = waits(p); if (at !== null && at > wnow) { if (w.ends === null) return false; for (let j = 0; j < 4; j++) if (w.ends[j] > now) return true; return false; } }
+    if (w !== undefined) { let at = waits(p); if (at !== null && w.due !== undefined && w.due < at) at = w.due; if (at !== null && at > wnow) { if (w.ends === null) return false; for (let j = 0; j < 4; j++) if (w.ends[j] > now) return true; return false; } }
     return this.lives(p, now);
   }
   // (Path P's kinds' ends (kindEnds; null: gone): its chips follow, each kind counted while its end is after NOW. The heap
