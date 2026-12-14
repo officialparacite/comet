@@ -1667,3 +1667,148 @@ fn eng2c9_an_answer_slow_to_build_says_the_lag_as_it_goes_out() {
     let behind = a["behind_ms"].as_i64().unwrap_or(-1);
     assert!(behind >= 2_000, "said {behind} ms behind as it went out {took:?} after it was asked, the lines of those seconds unapplied");
 }
+
+/// `next` for the fake's space (`sp1`), its answer.
+fn ask_next(sock: &Path, after: Option<u64>, run: Option<u64>, wait: f64, changes: bool, lag_drawn: u64) -> Value {
+    let req = Request::Next { space: "sp1".into(), after, run, wait, unfold: vec![], changes, lag_drawn };
+    serde_json::from_str(&proto::ask(sock, &req, Duration::from_secs(60)).unwrap()).unwrap()
+}
+
+/// A writer of the owner's lines the space takes nothing of: a program of
+/// launchd's (no terminal's) writing a log in his home every 100 ms, until
+/// `stop`. Its lines keep coming while serve's thread is busy, so they
+/// wait there, unapplied: the lag grows, the space's seq doesn't move.
+fn outside_writer(f: &Fake, stop: Arc<AtomicBool>) -> std::thread::JoinHandle<()> {
+    let (pipe, log) = (f.run.join("events.pipe"), format!("{}/bg.log", f.home.display()));
+    std::thread::spawn(move || {
+        let uid = comet_core::paths::current_uid();
+        let mut w = std::fs::OpenOptions::new().write(true).open(pipe).unwrap();
+        let start = now_ms() - 5_000;
+        let mut seq = 0;
+        while !stop.load(Ordering::Relaxed) {
+            seq += 1;
+            w.write_all(format!("{}\n", line(seq, uid, 7_301, 1, start, "/usr/libexec/logd_helper", (now_ms(), mono_ms()), open(&log, true))).as_bytes()).unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    })
+}
+
+#[test]
+fn eng2c10_a_closed_spaces_answer_says_the_lag_as_it_goes_out() {
+    // (Part ENG-2C10, REV-ENG-2C9's nit 6) A `next` waiting on a space that
+    // closes is answered at once with its picture (answer_closed). It too
+    // reads the lag right before it goes out (part ENG-2C9), not before its
+    // build: here each answer takes 2.5 s more to build while a program of
+    // launchd's writes every 100 ms, so the closed space's answer goes out
+    // 2.5 s behind those lines, and says so (the old rule, one reading
+    // before the loop: about 0).
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut f = Fake::new("e2c10-closed-lag");
+    f.start_with(&[("COMET_SLOW_ANSWER_MS", "2500")]);
+    let sock = f.state.join("sock");
+    let mut first = Value::Null;
+    wait_for("the first picture", Duration::from_secs(30), || {
+        first = ask_next(&sock, None, None, 0.0, false, 0);
+        first["kind"] == "picture"
+    });
+    let stop = Arc::new(AtomicBool::new(false));
+    let writer = outside_writer(&f, stop.clone());
+    std::thread::sleep(Duration::from_millis(1_500));
+    let (seq, run) = (first["seq"].as_u64(), first["run"].as_u64());
+    let waiter = {
+        let sock = sock.clone();
+        std::thread::spawn(move || ask_next(&sock, seq, run, 20.0, false, 0))
+    };
+    std::thread::sleep(Duration::from_millis(700));
+    let closed = proto::ask(&sock, &Request::Close { space: "sp1".into() }, Duration::from_secs(30));
+    let a = waiter.join().unwrap();
+    stop.store(true, Ordering::Relaxed);
+    let _ = writer.join();
+    f.stop();
+    assert!(closed.is_ok(), "close: {closed:?}");
+    assert_eq!((a["kind"].as_str(), a["seq"].as_u64()), (Some("picture"), seq), "the waiting call, answered as the space closed: {}", a["space"]);
+    assert_eq!(a["space"]["open"], false, "the closed space's picture: {}", a["space"]);
+    let behind = a["behind_ms"].as_i64().unwrap_or(-1);
+    assert!(behind >= 2_000, "said {behind} ms behind as it went out, 2.5 s of lines unapplied while it was built");
+}
+
+#[test]
+fn eng2c10_an_answer_for_the_lag_alone_says_the_lag_as_it_goes_out() {
+    // (Part ENG-2C10, REV-ENG-2C9's nit 6) While the engine is behind, a
+    // newer picture is held a second at a time (the hold: made a minute
+    // here) and a `--changes` caller whose badge should change gets an
+    // answer for the lag alone from the picture its series keeps (E2E-2C's
+    // M2). It too reads the lag right before it goes out, after whatever
+    // was built before it in the same pass. Each answer here takes 3 s more
+    // to build, each batch of lines 40 ms more: a whole picture (Z) keeps
+    // serve's thread 3 s while the probe's program writes every 100 ms, so
+    // it's seconds behind when it takes the next two calls together: X, a
+    // whole picture at its wait's end (3 s more), then Y, the monitor's
+    // lag alone. Y goes out with X, so it says X's lag (the old rule, the
+    // pass's first reading: 3 s less).
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut f = Fake::new("e2c10-lag-alone");
+    f.start_with(&[("COMET_SLOW_ANSWER_MS", "3000"), ("COMET_SLOW_BATCH_MS", "40"), ("COMET_ANSWER_GAP_MS", "60000")]);
+    let sock = f.state.join("sock");
+    let mut y0 = Value::Null;
+    wait_for("the monitor's first picture", Duration::from_secs(30), || {
+        y0 = ask_next(&sock, None, None, 0.0, true, 0);
+        y0["kind"] == "picture"
+    });
+    let (seq, run) = (y0["seq"].as_u64(), y0["run"].as_u64());
+    let stop = Arc::new(AtomicBool::new(false));
+    let writer = {
+        let (pipe, stop, probe) = (f.run.join("events.pipe"), stop.clone(), format!("{}/probe.txt", f.proj.display()));
+        let shell_start = f.shell_start;
+        std::thread::spawn(move || {
+            let uid = comet_core::paths::current_uid();
+            let mut w = std::fs::OpenOptions::new().write(true).open(pipe).unwrap();
+            let ps = now_ms() - 1_000;
+            let at = || (now_ms(), mono_ms());
+            let mut seq = 0;
+            let mut put = |w: &mut std::fs::File, pid: i32, ppid: i32, start: i64, exe: &str, ev: Value| {
+                seq += 1;
+                w.write_all(format!("{}\n", line(seq, uid, pid, ppid, start, exe, at(), ev)).as_bytes()).unwrap();
+            };
+            put(&mut w, SHELL, 1, shell_start, "/bin/zsh", fork(uid, PROBE, SHELL, ps, "/bin/zsh"));
+            put(&mut w, PROBE, SHELL, ps, "/bin/zsh", exec(PROBE, ps, "/bin/sh", &["sh", "probe.sh"]));
+            while !stop.load(Ordering::Relaxed) {
+                put(&mut w, PROBE, SHELL, ps, "/bin/sh", open(&probe, true));
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        })
+    };
+    // The space's seq moves past the monitor's, the engine keeping up (each
+    // write applied within its batch's 40 ms and the merger's 50 ms: `status`
+    // reads under half a second, 1.5 s on end).
+    let t = Instant::now();
+    let mut calm = 0;
+    while calm < 10 {
+        assert!(t.elapsed() < Duration::from_secs(20), "the engine never kept up: {}", f.status());
+        calm = if f.status()["behind_ms"].as_i64().is_some_and(|b| b < 500) { calm + 1 } else { 0 };
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    let call = |after: Option<u64>, run: Option<u64>, changes: bool, drawn: u64| {
+        let sock = sock.clone();
+        std::thread::spawn(move || (ask_next(&sock, after, run, if changes { 20.0 } else { 0.0 }, changes, drawn), Instant::now()))
+    };
+    let z = call(None, None, false, 0);
+    std::thread::sleep(Duration::from_millis(500));
+    let x = call(None, None, false, 0);
+    std::thread::sleep(Duration::from_millis(100));
+    // (A badge of 9 s drawn: due an answer as soon as the badge's seconds aren't 9.)
+    let y = call(seq, run, true, 9);
+    let ((z, _), (x, x_at), (y, y_at)) = (z.join().unwrap(), x.join().unwrap(), y.join().unwrap());
+    stop.store(true, Ordering::Relaxed);
+    let _ = writer.join();
+    f.stop();
+    assert_eq!((z["kind"].as_str(), x["kind"].as_str()), (Some("picture"), Some("picture")));
+    let empty = ["files", "outside", "procs"].iter().all(|k| ["set", "gone"].iter().all(|g| y[k][g].as_array().is_some_and(Vec::is_empty)));
+    assert!(y["kind"] == "changes" && y["seq"].as_u64() == seq && empty, "Y: the lag alone, at its own seq, nothing set or gone: {} seq {} (its seq {seq:?})", y["kind"], y["seq"]);
+    // (Built for nothing: it went out with X, not a build later.)
+    let apart = y_at.saturating_duration_since(x_at);
+    assert!(apart < Duration::from_millis(1_000), "Y came {apart:?} after X: not the lag alone while a newer picture was held");
+    let (bx, by) = (x["behind_ms"].as_i64().unwrap_or(-1), y["behind_ms"].as_i64().unwrap_or(-1));
+    assert!(bx >= 2_500, "X said {bx} ms behind, built 3 s while lines came");
+    assert!(by >= bx - 1_000, "Y, sent after X in the same pass, said {by} ms behind, X {bx}: the lag read before X was built");
+}
