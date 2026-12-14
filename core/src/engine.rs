@@ -11,6 +11,7 @@ use crate::settings::{Always, Places, Platform, Settings, Show};
 use crate::space::{Act, Ctx, Sizes, Thing, Watched, HELD_NS, PROC_KEEP_NS};
 use crate::time::NS_PER_S;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::ops::RangeInclusive;
 
 /// A running process silent this long is checked for (live): its exit line
 /// may have been among the events the watcher dropped.
@@ -98,6 +99,11 @@ pub struct Config {
     pub uid: Option<u32>,
 }
 
+/// One process's listings of one folder kept for its opens
+/// (`Engine::dir_listed`): each one's time, when it came and the newest
+/// record then (Watched::record).
+type ListingsKept = VecDeque<(i64, i64, u64)>;
+
 pub struct Engine {
     pub settings: Settings,
     pub always: Always,
@@ -150,19 +156,25 @@ pub struct Engine {
     /// `held.details` while its listing showed the folder read): each waits
     /// for its own process's listing of it within ONE_TOUCH_NS, which shows
     /// it, and is counted once EARLY_CLOSE_NS passed without one
-    /// (`let_early_go`). By process and folder, the times of its opens
-    /// waiting; and their order: (time, when it came, process, folder).
+    /// (`let_early_go`), in the records watched as it came (part ENG-2C11:
+    /// one watched since never saw it). By process and folder, the times of
+    /// its opens waiting; and their order: (time, when it came, process,
+    /// folder, the newest record then: Watched::record).
     dir_wait: HashMap<(Pidx, String), VecDeque<i64>>,
-    dir_order: VecDeque<(i64, i64, Pidx, String)>,
+    dir_order: VecDeque<(i64, i64, Pidx, String, u64)>,
     /// The same processes' listings of folders, each kept EARLY_CLOSE_NS
     /// as the early closes are (part ENG-2C10, the review of ENG-2C9, its
     /// finding 3: listings come on a pipe of their own and the merger holds
     /// lines 50 ms, so `ls src`'s listing could be applied before its open,
     /// which then waited for none and was counted): an open within
-    /// ONE_TOUCH_NS of one waits for nothing. By process and folder, the
-    /// listings' times and when each came; and their order: (when it came,
-    /// process, folder).
-    dir_listed: HashMap<(Pidx, String), VecDeque<(i64, i64)>>,
+    /// ONE_TOUCH_NS of one waits for nothing in the records it was drawn in.
+    /// Kept whatever File details says, read whatever readdir says at the
+    /// open, and only when a space watched would count such an open (part
+    /// ENG-2C11, the review of ENG-2C10, its nits 3 and 6). By process and
+    /// folder, the listings' times, when each came and the newest record
+    /// then (Watched::record: those up to it drew it); and their order:
+    /// (when it came, process, folder).
+    dir_listed: HashMap<(Pidx, String), ListingsKept>,
     dir_listed_order: VecDeque<(i64, Pidx, String)>,
     /// The files the kernel opened to run each process's next program
     /// (Linux's What::Run, RUNS at most), until its exec line names it: a
@@ -240,6 +252,13 @@ fn takes(w: &Watched, fam: Option<usize>, tracked: bool) -> Option<bool> {
         true => tracked.then_some(true),
         false => Some(fam == Some(w.space)),
     }
+}
+
+/// Would space `w` count a folder's open at `path` in `held.details`, by a
+/// process of family space `fam` (`tracked` by Whole Mac), as `listed`
+/// takes a details read: a family's anywhere, an outsider's in its project.
+fn counts_details(w: &Watched, fam: Option<usize>, tracked: bool, path: &str) -> bool {
+    takes(w, fam, tracked).is_some_and(|family| family || (!w.whole && w.rel_of(path).is_some()))
 }
 
 /// Is process `p` in the family of a terminal Whole Mac tracks?
@@ -641,6 +660,7 @@ impl Engine {
         // Its pictures' numbering, another for every record this run starts.
         self.records += 1;
         w.run = self.run.map(|r| r.wrapping_add(self.records));
+        w.record = self.records;
         w.look = self.look(&w);
         self.watched.push(w);
     }
@@ -827,24 +847,31 @@ impl Engine {
                     // it, and the open was dropped with no count). Its
                     // listing or its stat within the second is the same touch.
                     self.listed(p, path, true, t);
-                } else if *node == Node::Folder && self.settings.on("readdir") {
-                    // Its listing by the same process within the second shows
-                    // the folder read: only an open none follows is counted
-                    // (part ENG-2C9: `dir_wait`), and one whose listing came
-                    // first waits for nothing (part ENG-2C10: `dir_listed`).
-                    let key = (p, path.clone());
-                    if !self.dir_listed.get(&key).is_some_and(|l| l.iter().any(|&(o, _)| (t - o).abs() <= crate::touch::ONE_TOUCH_NS)) {
-                        let came = self.hold_now(self.clock.max(self.ticked));
-                        self.dir_wait.entry(key).or_default().push_back(t);
-                        self.dir_order.push_back((t, came, p, path.clone()));
-                    }
                 } else if *node == Node::Folder {
                     // Watch › File details off: the watcher isn't asked for
                     // stats, but folders' opens come with the opens. Each one
                     // a space would have taken is counted beside the switch,
                     // `held.details` (part ENG-2C6, the review of ENG-2C5,
-                    // its issue 6: dropped with no count).
-                    self.held_details(p, path);
+                    // its issue 6: dropped with no count). But its listing by
+                    // the same process within the second shows the folder
+                    // read: one that came first waits for nothing (part
+                    // ENG-2C10: `dir_listed`), whatever File details or
+                    // readdir said then or say now, in the records it was
+                    // drawn in, and a record watched since counts it (part
+                    // ENG-2C11, the review of ENG-2C10, its nit 3: a switch
+                    // between the two counted it, a watch begun between them
+                    // never did); with readdir on, an open none came for
+                    // waits for one (part ENG-2C9: `dir_wait`).
+                    let key = (p, path.clone());
+                    match self.listed_near(&key, t) {
+                        Some(drawn) => self.held_details(p, path, drawn + 1..=u64::MAX),
+                        None if self.settings.on("readdir") => {
+                            let came = self.hold_now(self.clock.max(self.ticked));
+                            self.dir_wait.entry(key).or_default().push_back(t);
+                            self.dir_order.push_back((t, came, p, path.clone(), self.records));
+                        }
+                        None => self.held_details(p, path, 0..=u64::MAX),
+                    }
                 }
             }
             What::Close { path, modified, node } => {
@@ -939,10 +966,14 @@ impl Engine {
                         }
                     }
                     // And its opens still to come: they may be behind it on
-                    // their own pipe (`dir_listed`).
-                    if !self.settings.on("stat") && !self.watched.is_empty() {
+                    // their own pipe (`dir_listed`), and File details or
+                    // readdir may be switched by then (part ENG-2C11). Kept
+                    // only when a space watched would count such an open,
+                    // with the records watched now: one watched later never
+                    // drew it.
+                    if self.details_taken(p, path) {
                         let came = self.hold_now(self.clock.max(self.ticked));
-                        self.dir_listed.entry(key).or_default().push_back((t, came));
+                        self.dir_listed.entry(key).or_default().push_back((t, came, self.records));
                         self.dir_listed_order.push_back((came, p, path.clone()));
                     }
                     self.listed(p, path, false, t);
@@ -1071,13 +1102,14 @@ impl Engine {
     /// Closes that waited EARLY_CLOSE_NS by `now` for their openings go:
     /// the file stays as its opening made it (read).
     fn let_early_go(&mut self, now: i64) {
-        // Folders opened that no listing of theirs followed: counted now.
-        while let Some((t, came, p, _)) = self.dir_order.front() {
+        // Folders opened that no listing of theirs followed: counted now, in
+        // the records watched as each came.
+        while let Some((t, came, p, _, _)) = self.dir_order.front() {
             if now - came <= EARLY_CLOSE_NS {
                 break;
             }
             let (t, p) = (*t, *p);
-            let Some((_, _, _, path)) = self.dir_order.pop_front() else { break };
+            let Some((_, _, _, path, newest)) = self.dir_order.pop_front() else { break };
             let key = (p, path);
             let Some(w) = self.dir_wait.get_mut(&key) else { continue };
             let Some(i) = w.iter().position(|&o| o == t) else { continue };
@@ -1085,7 +1117,7 @@ impl Engine {
             if w.is_empty() {
                 self.dir_wait.remove(&key);
             }
-            self.held_details(p, &key.1);
+            self.held_details(p, &key.1, 0..=newest);
         }
         // Listings kept that long go: an open behind them by more is none of theirs.
         while let Some((came, _, _)) = self.dir_listed_order.front() {
@@ -1307,16 +1339,40 @@ impl Engine {
 
     /// Process `p` opened folder `path` while Watch › File details is off:
     /// each space that would have taken it as a details read (`listed`'s,
-    /// Whole Mac's only from its families) counts it in `held.details`.
-    fn held_details(&mut self, p: Pidx, path: &str) {
+    /// Whole Mac's only from its families: `counts_details`) whose record's
+    /// number is in `records` (Watched::record: those watched as it came,
+    /// or since a listing of it that excused it in the others) counts it in
+    /// `held.details`.
+    fn held_details(&mut self, p: Pidx, path: &str, records: RangeInclusive<u64>) {
         let fam = self.family_space(p);
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         for w in &mut self.watched {
-            let Some(family) = takes(w, fam, tracked) else { continue };
-            if family || (!w.whole && w.rel_of(path).is_some()) {
+            if records.contains(&w.record) && counts_details(w, fam, tracked, path) {
                 w.held_details += 1;
             }
         }
+    }
+
+    /// Would a space watched now count process `p`'s open of folder `path`
+    /// (`held_details`)? Only then is its listing kept for the open
+    /// (`dir_listed`; part ENG-2C11, the review of ENG-2C10, its nit 6).
+    fn details_taken(&self, p: Pidx, path: &str) -> bool {
+        let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
+        self.watched.iter().any(|w| counts_details(w, fam, tracked, path))
+    }
+
+    /// Process `p`'s listings of folder `path` (`key`) kept within the
+    /// second of `t`: the newest record watched as one came (the records up
+    /// to it drew it); None: no such listing.
+    fn listed_near(&self, key: &(Pidx, String), t: i64) -> Option<u64> {
+        self.dir_listed.get(key)?.iter().filter(|x| (t - x.0).abs() <= crate::touch::ONE_TOUCH_NS).map(|x| x.2).max()
+    }
+
+    /// (Tests) How many listings are kept for their opens (`dir_listed`).
+    #[cfg(test)]
+    pub(crate) fn listings_kept(&self) -> usize {
+        self.dir_listed.values().map(VecDeque::len).sum()
     }
 
     /// A folder made or removed by process `p` (Whole Mac takes only its

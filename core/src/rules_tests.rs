@@ -6472,3 +6472,133 @@ fn eng2c11_kiro_3_10s_tool_calls_are_each_their_own_top() {
     }
     every_rows_run_has_an_entry(&p);
 }
+
+/// Settings with Watch's readdir kind on (File details off, the default),
+/// and with File details on too.
+fn readdir_on(stat: bool) -> Settings {
+    let mut st = Settings::defaults(Platform::Mac);
+    st.kinds.push("readdir".into());
+    if stat {
+        st.kinds.push("stat".into());
+    }
+    st
+}
+
+/// Space p, and space q (/w/q) beside it, watched later or never; Watch's
+/// readdir kind on.
+fn with_space_q() -> S {
+    let mut h = herdr();
+    h.spaces.push(Space { id: "sp2".into(), name: "q".into(), folder: "/w/q".into(), key: "/w/q".into(), first: None, cwd: None, active: true, local: true, gone: false });
+    let mut e = Engine::new(Config { settings: readdir_on(false), always: Always::default(), herdr: h, platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
+    let mut l = Listing::empty();
+    l.ensure("src/a.rs", false, true);
+    e.watch(0, l, 0);
+    S::with(e)
+}
+
+/// Space q watched from `ms`, its folder holding src/b.rs and lib/c.rs.
+fn watch_q(s: &mut S, ms: i64) {
+    let mut l = Listing::empty();
+    for f in ["src/b.rs", "lib/c.rs"] {
+        l.ensure(f, false, true);
+    }
+    s.e.watch(1, l, ms * NS_PER_MS);
+}
+
+/// Space q's picture at `ms` (after `s.pic(ms)`'s tick).
+fn q_pic(s: &mut S, ms: i64) -> Value {
+    serde_json::to_value(s.e.picture(1, ms * NS_PER_MS, &[]).unwrap()).unwrap()
+}
+
+/// Process `p` opens folder `path` at `ms`.
+fn folder_open(s: &mut S, ms: i64, p: &Proc, path: &str) {
+    s.at(ms, p.clone(), What::Open { path: path.into(), write: false, node: Node::Folder });
+}
+
+#[test]
+fn eng2c11_a_listing_kept_for_its_open_holds_across_a_switch() {
+    // (Part ENG-2C11, REV-ENG-2C10's nit 3: its probes RV-P3 and RV-P4) A
+    // listing applied before its open excused it only while File details
+    // was off at the listing and readdir on at the open: switching either
+    // between the two counted the open beside the folder drawn read. Kept
+    // whatever File details says and read whatever readdir says, ls's
+    // listing excuses its open across either switch.
+    let mut got = Vec::new();
+    for (at_listing, at_open) in [(readdir_on(true), readdir_on(false)), (readdir_on(false), Settings::defaults(Platform::Mac))] {
+        let mut s = listed_with(at_listing, &["src/a.rs"]);
+        let sh = proc(20, 1, "/bin/zsh");
+        s.at(20, sh.clone(), What::Other("lookup".into()));
+        let ls = run_of(&mut s, &sh, 2001, 1_000, "/bin/ls", &["ls", "src"]);
+        s.at(1_011, ls.clone(), What::Readdir { path: "/w/p/src".into() });
+        s.e.set_settings(at_open);
+        folder_open(&mut s, 1_010, &ls, "/w/p/src");
+        let p = s.pic(4_000);
+        got.push((p["held"]["details"].clone(), file(&p, "src")["did"].clone()));
+    }
+    let read = (serde_json::json!(0), serde_json::json!("read"));
+    assert_eq!(got, [read.clone(), read], "File details switched off between ls's listing and its open; readdir switched off");
+}
+
+#[test]
+fn eng2c11_a_space_watched_between_a_listing_and_its_open_counts_it() {
+    // (Part ENG-2C11, REV-ENG-2C10's nit 3: its probe RV-P6) The kept
+    // listing was the engine's, not a space's: it excused its open in a
+    // space whose watch began between the two, which never drew it (the
+    // open neither shown nor counted there). Kept with the spaces watched
+    // as it came, it excuses the open there only. q is watched from 1.05 s:
+    // ls (t2, p's) lists /w/q/src at 1 s, applied first, and opens it at
+    // 1.1 s. p drew the listing (its family's, outside its folder): nothing
+    // counted; q counts the open.
+    let mut s = with_space_q();
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let ls = run_of(&mut s, &sh, 2001, 900, "/bin/ls", &["ls", "/w/q/src"]);
+    s.at(1_000, ls.clone(), What::Readdir { path: "/w/q/src".into() });
+    watch_q(&mut s, 1_050);
+    folder_open(&mut s, 1_100, &ls, "/w/q/src");
+    let p = s.pic(4_000);
+    let q = q_pic(&mut s, 4_000);
+    assert_eq!((&p["held"]["details"], &q["held"]["details"]), (&serde_json::json!(0), &serde_json::json!(1)), "p {}, q {}", p["held"], q["held"]);
+    assert!(file(&q, "src")["did"].is_null(), "q never drew the listing: {}", file(&q, "src"));
+}
+
+#[test]
+fn eng2c11_an_open_waiting_for_its_listing_counts_only_where_it_was_seen() {
+    // (Part ENG-2C11, the other way round) An open waiting for its listing
+    // was counted at its wait's end in every space that would count it
+    // then, a space watched since too, which never saw it. ls opens
+    // /w/q/lib at 1 s, q is watched from 1.5 s, and no listing comes: p
+    // counts it, q doesn't.
+    let mut s = with_space_q();
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let ls = run_of(&mut s, &sh, 2001, 900, "/bin/ls", &["ls", "/w/q/lib"]);
+    folder_open(&mut s, 1_000, &ls, "/w/q/lib");
+    watch_q(&mut s, 1_500);
+    let p = s.pic(4_000);
+    let q = q_pic(&mut s, 4_000);
+    assert_eq!((&p["held"]["details"], &q["held"]["details"]), (&serde_json::json!(1), &serde_json::json!(0)), "p {}, q {}", p["held"], q["held"]);
+}
+
+#[test]
+fn eng2c11_only_the_listings_a_space_would_count_an_open_of_are_kept() {
+    // (Part ENG-2C11, REV-ENG-2C10's nit 6, its probe RV-P5; a cost) Every
+    // listing was kept 2 s while a space was watched, a thousand by a
+    // program of no family outside every space too. Only the ones a space
+    // watched would count an open of are kept: fd's in the project, none of
+    // mds's; they go 2 s after they came.
+    let mut s = listed_with(readdir_on(false), &["src/a.rs"]);
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let fd = run_of(&mut s, &sh, 2001, 1_000, "/usr/bin/fd", &["fd"]);
+    for i in 0..5 {
+        s.at(1_010 + i, fd.clone(), What::Readdir { path: format!("/w/p/d{i}") });
+    }
+    let mds = proc(7301, 1, "/System/Library/mds");
+    for i in 0..1_000 {
+        s.at(1_500, mds.clone(), What::Readdir { path: format!("/usr/share/x{i}") });
+    }
+    assert_eq!(s.e.listings_kept(), 5, "fd's five");
+    let _ = s.pic(4_000);
+    assert_eq!(s.e.listings_kept(), 0, "let go");
+}

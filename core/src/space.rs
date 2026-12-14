@@ -1001,6 +1001,12 @@ pub struct Watched {
     /// The numbering `seq` is of (Engine::watch: serve's run, made another
     /// for each record it starts; None: a replay's), which its pictures say.
     pub run: Option<u64>,
+    /// Its number among the records this engine started, the newest the
+    /// highest (Engine::watch): a folder's listing kept for its open names
+    /// the records watched as it came (part ENG-2C11, the review of
+    /// ENG-2C10, its nit 3: a space whose watch began between the two never
+    /// drew the listing, so the open counts there).
+    pub record: u64,
     bumped: Option<i64>,
     dirty: bool,
     /// What its pictures carry from outside it, as Engine::look gave it at
@@ -1114,6 +1120,7 @@ impl Watched {
             missed_at_open: missed,
             seq: 0,
             run: None,
+            record: 0,
             bumped: None,
             dirty: true,
             look: 0,
