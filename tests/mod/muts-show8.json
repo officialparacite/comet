@@ -168,10 +168,10 @@
   "{ this.hidSpell = true; await idle(cx.sleep(2000), \"sleep\"); if (stale()) return; }"
  ],
  [
-  "SM8-28 (MERGE-2M) only the Monitor's own render looks for a hidden spell's end, not its parts'",
+  "SM8-28 (MERGE-2M) only the Monitor's own render looks for a hidden spell's end, not its parts' (re-aimed RENDERCUT-2C: its line moved)",
   "main.js",
-  "m?.cutSeen?.(cx); m?.seenAgain?.(cx); return",
-  "m?.cutSeen?.(cx); return"
+  "m?.cutSeen?.(cx); m?.seenAgain?.(cx); pumpArm(m, cx);",
+  "m?.cutSeen?.(cx); pumpArm(m, cx);"
  ],
  [
   "SM8-29 (MERGE-2M) the hidden spell never marked",

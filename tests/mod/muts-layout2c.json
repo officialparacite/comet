@@ -282,10 +282,10 @@
   "    this.filters.changed(null, cx, R ? { filesLater: R } : null); this.turnWork = w0;"
  ],
  [
-  "L2C2-32 a relayout at once that throws leaves its mark (no finally)",
+  "L2C2-32 a relayout at once that throws leaves its mark (no finally) (re-aimed RENDERCUT-2C: its line moved)",
   "main.js",
-  "try { this.relayout(vis); this.refresh(what, cx); } finally { this.turnWork = w0; } return; }",
-  "this.relayout(vis); this.refresh(what, cx); this.turnWork = w0; return; }"
+  "try { pump(\"relayout\"); this.relayout(vis); this.refresh(what, cx); } finally { this.turnWork = w0; } return; }",
+  "pump(\"relayout\"); this.relayout(vis); this.refresh(what, cx); this.turnWork = w0; return; }"
  ],
  [
   "L2C2-33 a cut relayout or click turn keeps the chips' counts it cut (the review's issue 4: cutOff's liveCounts = null)",
@@ -294,10 +294,10 @@
   "    if (!was && !c.chain && !c.loop) { if (this.pic) {"
  ],
  [
-  "L2C2-34 a relayout at once lets an earlier cut's mark go",
+  "L2C2-34 a relayout at once lets an earlier cut's mark go (re-aimed RENDERCUT-2C: its line moved)",
   "main.js",
-  "{ const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);",
-  "{ const w0 = 0; this.turnWork = w0 || Date.now(); try { this.relayout(vis);"
+  "{ const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { pump(\"relayout\"); this.relayout(vis);",
+  "{ const w0 = 0; this.turnWork = w0 || Date.now(); try { pump(\"relayout\"); this.relayout(vis);"
  ],
  [
   "L2C2-40 a layout keeps a death's layout's inputs without Busy folders open (the review's issue 6)",

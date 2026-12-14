@@ -180,22 +180,22 @@
   "    const quiet = false;"
  ],
  [
-  "S2C-1 relayouts never staged (the gate always light) (re-aimed LAYOUT-2C: its line moved) (re-aimed LAYOUT-2C2: its line changed)",
+  "S2C-1 relayouts never staged (the gate always light) (re-aimed LAYOUT-2C: its line moved) (re-aimed LAYOUT-2C2: its line changed) (re-aimed RENDERCUT-2C: its line moved)",
   "main.js",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < 1e9) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);"
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { pump(\"relayout\"); this.relayout(vis);",
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < 1e9) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { pump(\"relayout\"); this.relayout(vis);"
  ],
  [
-  "S2C-2 light relayouts staged too (re-aimed LAYOUT-2C: its line moved) (re-aimed LAYOUT-2C2: its line changed)",
+  "S2C-2 light relayouts staged too (re-aimed LAYOUT-2C: its line moved) (re-aimed LAYOUT-2C2: its line changed) (re-aimed RENDERCUT-2C: its line moved)",
   "main.js",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < 0) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);"
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { pump(\"relayout\"); this.relayout(vis);",
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < 0) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { pump(\"relayout\"); this.relayout(vis);"
  ],
  [
-  "S2C-3 the gate reads the picture's whole work, not the layout's (re-aimed LAYOUT-2C: its line moved) (re-aimed LAYOUT-2C2: its line changed)",
+  "S2C-3 the gate reads the picture's whole work, not the layout's (re-aimed LAYOUT-2C: its line moved) (re-aimed LAYOUT-2C2: its line changed) (re-aimed RENDERCUT-2C: its line moved)",
   "main.js",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);",
-  "if (!this.pic || !cx?.spawn || (this.workWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);"
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { pump(\"relayout\"); this.relayout(vis);",
+  "if (!this.pic || !cx?.spawn || (this.workWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { pump(\"relayout\"); this.relayout(vis);"
  ],
  [
   "S2C-4 a picture's commit doesn't tell the gate its layout's work",
@@ -204,10 +204,10 @@
   "\n"
  ],
  [
-  "S2C-5 a staged relayout's commit draws nothing again",
+  "S2C-5 a staged relayout's commit draws nothing again (re-aimed RENDERCUT-2C: its line moved)",
   "main.js",
-  "    this.flowTake(St.base, St.vis);\n    this.refresh(St.what, cx);\n",
-  "    this.flowTake(St.base, St.vis);\n"
+  "    this.flowTake(St.base, St.vis);\n    this.countsReady();\n    this.refresh(St.what, cx);\n",
+  "    this.flowTake(St.base, St.vis);\n    this.countsReady();\n"
  ],
  [
   "S2C-6 a relayout's tree stage moves the picture's clock (re-aimed MOD-2C3: spaceClock)",
