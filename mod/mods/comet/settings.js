@@ -504,7 +504,7 @@ export class SettingsWindow {
   }
   // ((C2, round 2: contract.md "the tree from /") Row life (shared comet.rowlife, seconds: 10 at first; the stepper in the
   // tree's bottom-left corner is the same), Old rows fold to (comet.foldto: the top, 1, 2 or 3 levels; 1), History
-  // (comet.history: off to 30 min; 5 min), Safety limit (comet.safety: on unless false), Text size in comet's own layout
+  // (comet.history: off to 30 min; off), Safety limit (comet.safety: on unless false), Text size in comet's own layout
   // and in panes (L2's comet.text.<form>: 80% to 160%; 100%). Each written only on a change.)
   round2Rows() {
     const put = (key, v, now) => { if (v !== now) setShared(key, v); };

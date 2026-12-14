@@ -30,8 +30,9 @@ const picOf = (at, procs, files, more = {}) => ({ seq: 1, at, space: { id: "sp",
 // ---- 1. history.js: the settings' values, the words --------------------------------------------------------------
 if (on(1)) {
   const { historyOf, rowLifeOf, agoOf, procWords, fileWords, HISTORY_DEFAULT } = HM;
-  assert.equal(HISTORY_DEFAULT, 300, "5 min by default");
-  for (const [v, s] of [[undefined, 300], [null, 300], ["off", 0], [false, 0], [0, 0], [10, 10], [600, 600], ["30 s", 30], ["1 min", 60], ["10 min", 600], ["30 min", 1800], ["junk", 300], [-5, 300]])
+  // ((MERGE-2M2c1, DESIGN-2C's C1) Off by default (was 5 min), so no value, a junk one or a negative one reads off.)
+  assert.equal(HISTORY_DEFAULT, 0, "off by default");
+  for (const [v, s] of [[undefined, 0], [null, 0], ["off", 0], [false, 0], [0, 0], [10, 10], [300, 300], [600, 600], ["30 s", 30], ["1 min", 60], ["10 min", 600], ["30 min", 1800], ["junk", 0], [-5, 0]])
     assert.equal(historyOf(v), s, `History ${JSON.stringify(v)} -> ${s} s`);
   for (const [v, s] of [[undefined, 10], [25, 25], ["10 s", 10], [0, 10], ["x", 10]]) assert.equal(rowLifeOf(v), s, `Row life ${JSON.stringify(v)} -> ${s} s`);
   for (const [ms, w] of [[0, "0 s ago"], [400, "0 s ago"], [42_000, "42 s ago"], [61_000, "1 min ago"], [125_000, "2 min ago"]]) assert.equal(agoOf(ms), w, `${ms} ms: ${w}`);

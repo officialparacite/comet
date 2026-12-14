@@ -674,7 +674,7 @@
  [
   "MOD2C3F-3 (REV-MOD-2C3e 3) the Settings window's History steps (chips.js) gain a top step history.js's list lacks (60 min offered, forget's long wait still 30 min)",
   "chips.js",
-  "HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY = 300;",
-  "HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800, 3600], HISTORY = 300;"
+  "HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY = 0;",
+  "HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800, 3600], HISTORY = 0;"
  ]
 ]

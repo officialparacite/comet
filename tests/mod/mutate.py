@@ -162,6 +162,9 @@ LIST_SUITES["muts-fixf1.json"] = "fixf1.mjs"
 LIST_SUITES["muts-fixf2.json"] = "fixf2.mjs"
 # ((FINAL) The deploy commit's checks of RERUN's test gaps a person would see: tests/mod/final.mjs.)
 LIST_SUITES["muts-final.json"] = "final.mjs"
+# ((MERGE-2M2c1) Round 2c's merge, step 2's first half: History off by default, no masking, the engine's new shapes
+# (not_watched, held.details, rows' runs), the eye-off mark: tests/mod/merge2m2c1.mjs.)
+LIST_SUITES["muts-merge2m2c1.json"] = "merge2m2c1.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
