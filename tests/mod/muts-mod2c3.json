@@ -470,26 +470,26 @@
  [
   "MOD2C3D-12 (REV-MOD-2C3c 4) a spent state let go at once (no wait: a cleared space's clear goes with it, what it cleared back)",
   "history.js",
-  "!S.files.size && now - S.took >= keep + GONE_PAST)",
-  "!S.files.size)"
+  "const age = now - S.took;",
+  "const age = Infinity;"
  ],
  [
   "MOD2C3D-13 (REV-MOD-2C3c 4) a polled space's state let go",
   "history.js",
-  "if (!shown.has(sid) && !polled.has(sid) && !S.procs.size",
-  "if (!shown.has(sid) && !S.procs.size"
+  "if (shown.has(sid) || polled.has(sid) || S.procs.size",
+  "if (shown.has(sid) || S.procs.size"
  ],
  [
   "MOD2C3D-14 (REV-MOD-2C3c 4) a shown space's state let go",
   "history.js",
-  "if (!shown.has(sid) && !polled.has(sid) && !S.procs.size",
-  "if (!polled.has(sid) && !S.procs.size"
+  "if (shown.has(sid) || polled.has(sid) || S.procs.size",
+  "if (polled.has(sid) || S.procs.size"
  ],
  [
   "MOD2C3D-15 (REV-MOD-2C3c 4) a state holding files below the line let go (an unseen alert lost)",
   "history.js",
-  "!S.procs.size && !S.files.size && now - S.took",
-  "!S.procs.size && now - S.took"
+  "S.procs.size || S.files.size || age",
+  "S.procs.size || age"
  ],
  [
   "MOD2C3D-16 (REV-MOD-2C3c 4) the clear doesn't count as a take for the wait",
@@ -562,5 +562,23 @@
   "main.js",
   "    this.treeList(r, cx);\n    setShared(K,",
   "    this.treeList(r, cx);\n    setShared(K, open);\n    setShared(K,"
+ ],
+ [
+  "MOD2C3E-6 (REV-MOD-2C3d 2) ef22bc0b's rule: the whole state let go with its index, at the History setting and GONE_PAST (History raised, or off and on again: what the 🧹 cleared back)",
+  "history.js",
+  "if (age >= HISTORY_MOST + GONE_PAST) {",
+  "if (true) {"
+ ],
+ [
+  "MOD2C3E-7 (REV-MOD-2C3d 2) a spent state keeps its index until it goes (the 1.36 MB saving lost for 30 min)",
+  "history.js",
+  "      else { S.ix = null; S.six = null; S.who = null; S.xs = null; S.ends = null; S.by = null; }\n",
+  ""
+ ],
+ [
+  "MOD2C3E-8 (REV-MOD-2C3d 2) a spent background space keeps the poll's shared index",
+  "history.js",
+  "S.ix = null; S.six = null; S.who = null; S.xs = null; S.ends = null;",
+  "S.ix = null; S.who = null; S.xs = null; S.ends = null;"
  ]
 ]

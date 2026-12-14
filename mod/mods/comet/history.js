@@ -199,6 +199,9 @@ const lostReset = S => { S.lost = { procs: 0, files: 0 }; S.gone = { procs: new 
 // (How long a let-go key is kept past the History setting: a file's move comes at most Row life's longest after its touch;
 // how often the keys held past it are looked at again.)
 const GONE_PAST = ROWLIFE_MOST * 1000, HELD_EVERY = 2000;
+// ((MOD-2C3e, REV-MOD-2C3d finding 2) The longest History step in ms: History.forget keeps a spent state's 🧹 time and
+// let-go keys that long and GONE_PAST.)
+const HISTORY_MOST = HISTORY_STEPS[HISTORY_STEPS.length - 1] * 1000;
 // (Entry K of WHICH let go at T by a cap: counted unless it was let go at that time already.)
 function letGo(S, which, k, t) {
   const m = S.gone[which];
@@ -830,14 +833,23 @@ export class History {
   }
   /** ((MOD-2C3d, REV-MOD-2C3c finding 4) The spaces neither SHOWN nor POLLED (the view's background polls; both given,
    * else none) whose state is spent let go: nothing of theirs below the line (an unseen alert stays there), and not taken
-   * (or cleared) for KEEP ms (the History setting) and GONE_PAST: every time their state holds (an end, a touch, a key a
-   * cap let go, the 🧹) is older than anything a take keeps, so a take of the space later, made afresh, keeps what a kept
-   * state would (its count of what the caps let go starts again). Kept, each space ever taken held a state for the
-   * window's life: one closed while shown its whole index (his: 4,139 records, 1.36 MB of node heap). Whether any went. */
+   * (or cleared) for KEEP ms (the History setting) and GONE_PAST. Kept, each space ever taken held a state for the
+   * window's life: one closed while shown its whole index (his: 4,139 records, 1.36 MB of node heap). ((MOD-2C3e,
+   * REV-MOD-2C3d finding 2) In two steps. At KEEP and GONE_PAST its index goes (S.ix, S.six, S.who, S.xs, S.ends, S.by),
+   * the heavy part: lostAge keeps the let-go keys while a space has none, and its next take builds one afresh. The rest,
+   * its 🧹 time (cleared) and let-go keys among it, goes at HISTORY_MOST (the longest step, 30 min) and GONE_PAST, or at
+   * KEEP's when the setting is longer (the first test): everything it holds is then older than anything a take keeps
+   * under any setting up to that. Let go at KEEP's (ef22bc0b), History raised, or turned off and on again, took back what
+   * the 🧹 had cleared, and the entries the caps had let go.) Whether any state went. */
   forget(now, keep, shown, polled) {
     if (!shown || !polled) return false;
     let gone = false;
-    for (const [sid, S] of this.by) if (!shown.has(sid) && !polled.has(sid) && !S.procs.size && !S.files.size && now - S.took >= keep + GONE_PAST) { this.by.delete(sid); gone = true; }
+    for (const [sid, S] of this.by) {
+      const age = now - S.took;
+      if (shown.has(sid) || polled.has(sid) || S.procs.size || S.files.size || age < keep + GONE_PAST) continue;
+      if (age >= HISTORY_MOST + GONE_PAST) { this.by.delete(sid); gone = true; }
+      else { S.ix = null; S.six = null; S.who = null; S.xs = null; S.ends = null; S.by = null; }
+    }
     if (gone) { this.rev++; this.jotAll(); }
     return gone;
   }
