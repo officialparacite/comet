@@ -101,6 +101,9 @@ function* series(seed, o = {}) {
       if (R() < 0.005) { delete e.last; }
     }
     const shown = [...ent.values()].filter(() => quiet || R() > (o.drop ?? 0.03)).map(e => ({ ...e, who: e.who.map(w => [...w]), ...(libs.has(e.path) && !e.sensitive ? { library: true } : {}) }));
+    // ((MOD-2C4) O.plainFolders: every folder's own entry without its touch times (a plain folder, no row: what merge-r2b's
+    // tree made of any folder's own entry), the draws the same.)
+    if (o.plainFolders) for (const e of shown) if (e.folder && !e.folded) { delete e.last; delete e.gone; }
     const files = shown.filter(e => !e.path.startsWith("~")), outside = shown.filter(e => e.path.startsWith("~"));
     if (o.dups && R() < 0.2 && files.length) files.push({ ...files[0], last: (files[0].last ?? at) - (R() < 0.5 ? 5 : 60000) });
     const alerts = [...ent.values()].filter(e => e.sensitive && (quiet || R() < 0.7)).map(e => ({ path: e.path, proc: procs[0]?.id }));
@@ -356,7 +359,7 @@ if (section(3)) {
   // (T2's 7c signature: rows, lights, +N, busy rows, rowOf, the spaces.)
   const sig = L => JSON.stringify([L.rows.map(r => [r.key, r.name, r.depth, r.kind, r.live, r.gray, r.busy && [r.busy.count, r.busy.kinds, Math.round(r.busy.meter * 1e3)], Math.round(r.meter * 1e3), r.color, r.did,
     r.folded, [...r.members].sort(), r.sens, r.sensIn, r.ends, r.by, r.chain, r.space, r.open, r.more, r.group]), [...L.rowOf].sort((a, b) => byText(a[0], b[0])), L.spaces.map(x => [x.key, x.joined])]);
-  let n = 0, viaLog = 0;
+  let n = 0, viaLog = 0, nRef = 0, nFo = 0;
   const chain = (pics, o = {}) => {
     const Hh = new VW.Health(), R = rng(o.seed ?? 3);
     let bq = null, bw = null, br = null;
@@ -369,20 +372,33 @@ if (section(3)) {
         const q = TR.treeLayout(pic, { ...x, before: bq, visible: V, log: o.gaps && R() < 0.1 ? null : log }), w = TR.treeLayout(pic, { ...x, before: bw, visible: { ...V, held: new Set(["\u0000none"]) } });
         assert(q.ix && !w.ix, "(the index, then the whole path)");
         assert.equal(sig(q), sig(w), `${o.name} picture ${pic.seq} at +${now - pic.at} ms: the log's layout is the whole path's`);
-        const r = RT.treeLayout(pic, { ...x, before: br, visible: V });
-        assert.equal(sig(q), sig(r), `${o.name} picture ${pic.seq} at +${now - pic.at} ms: as merge-r2b's tree laid it out`);
+        // ((MOD-2C4, TRUTH-2C's finding 1) merge-r2b's tree made no row of a folder's own entry: compared with it where no
+        // folder's own entry has a touch (O.ref; the same series with their folders plain), else the whole path alone.)
+        if (o.ref !== false) {
+          const r = RT.treeLayout(pic, { ...x, before: br, visible: V });
+          assert.equal(sig(q), sig(r), `${o.name} picture ${pic.seq} at +${now - pic.at} ms: as merge-r2b's tree laid it out`);
+          br = r; nRef++;
+        }
         if (q.ix.ln === log?.n && log) viaLog++;
-        bq = q; bw = w; br = r; n++;
+        bq = q; bw = w; n++;
       }
     }
   };
-  for (let s = 1; s <= 12; s++) chain([...series(s + 700, { pictures: s <= 4 ? 100 : 40, marks: s % 2 === 0, paths: 120, burst: 30 })], { name: `seed ${s}`, seed: s, gaps: s > 8, cap: s === 5 ? 5 : undefined, foldto: s === 6 ? "top" : undefined });
+  const touchedFolder = pics => pics.some(pic => [...(pic.files ?? []), ...(pic.outside ?? [])].some(e => e?.folder && !e.folded && (Number.isFinite(e.last) || typeof e.gone === "number")));
+  for (let s = 1; s <= 12; s++) for (const plain of [false, true]) {
+    const pics = [...series(s + 700, { pictures: s <= 4 ? 100 : 40, marks: s % 2 === 0, paths: 120, burst: 30, plainFolders: plain })];
+    const fo = touchedFolder(pics);
+    if (fo) nFo++;
+    chain(pics, { name: `seed ${s}${plain ? " (folders plain)" : ""}`, seed: s, gaps: s > 8, cap: s === 5 ? 5 : undefined, foldto: s === 6 ? "top" : undefined, ref: !fo });
+  }
+  assert(nFo >= 10, `(most made-up series have a touched folder's own entry: ${nFo} of 12)`);
   const real = [JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"))];
   const rp = process.env.COMET_S2B_REPLAY;
   if (rp && existsSync(rp)) real.push(readFileSync(rp, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)));
   for (const [i, list] of real.entries()) chain(list, { name: i ? "the replay" : "E8's fixture", seed: 9 + i });
   assert(viaLog > n * 0.4, `(most from the log: ${viaLog} of ${n})`);
-  pass(`3: T2's tree laid out from the visible set's log lays out what the whole path does and merge-r2b's tree did (${n} layouts, ${viaLog} from the log; made-up series with marks, gaps, the cap, fold to the top; E8's fixture${real.length > 1 ? ", the replay" : ""})`);
+  assert(nRef > n * 0.4, `(most compared with merge-r2b's tree too: ${nRef} of ${n})`);
+  pass(`3: T2's tree laid out from the visible set's log lays out what the whole path does and merge-r2b's tree did (${n} layouts, ${viaLog} from the log, ${nRef} beside merge-r2b's; made-up series with marks, gaps, the cap, fold to the top, ${nFo} with touched folders' own entries (their rows the whole path's alone) and again with their folders plain; E8's fixture${real.length > 1 ? ", the replay" : ""})`);
   // ---- 4. the files Inspector's rows from the log: as made afresh ----------------------------------------------
   const FR = await import(H.modFile("files"));
   let fn = 0, fq = 0;

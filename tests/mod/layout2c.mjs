@@ -1527,9 +1527,11 @@ if (on(12)) {
   // LIGHTKEEP as without it (f229bb6's `!d.closed`: the busy fold kept its read icon).
   {
     const { writeFileSync } = await import("node:fs");
-    const src = readFileSync(new URL(modFile("tree")), "utf8"), lines = "      r.busy = { count: cur.count, kinds: kindsOf(cur), meter: Math.max(0, Math.min(1, leftOf(cur) / life)) };\n      r.members = membersOf(cur);\n";
+    // ((MERGE-2M2b2) The busy record's line as merged with mod-2c-truth (MOD-2C4d issue 13: its count and kinds less the
+    // folder's own entry, ownN), in the copy as in tree.js.)
+    const src = readFileSync(new URL(modFile("tree")), "utf8"), lines = "      r.busy = { count: cur.count - ownN, kinds: ownN ? kindsLess(kindsOf(cur), cur) : kindsOf(cur), meter: Math.max(0, Math.min(1, leftOf(cur) / life)) };\n      r.members = membersOf(cur);\n";
     assert.equal(src.split(lines).length, 2, "(tree.js's busy record made in one place)");
-    writeFileSync(new URL(modFile("tree-busymemo")), src.replace(lines, "      r.members = membersOf(cur);\n      { const o = cur.busyMemo; r.busy = o && o.mb === r.members ? o.rec : (cur.busyMemo = { mb: r.members, rec: { count: cur.count, kinds: kindsOf(cur), meter: Math.max(0, Math.min(1, leftOf(cur) / life)) } }).rec; }\n"));
+    writeFileSync(new URL(modFile("tree-busymemo")), src.replace(lines, "      r.members = membersOf(cur);\n      { const o = cur.busyMemo; r.busy = o && o.mb === r.members ? o.rec : (cur.busyMemo = { mb: r.members, rec: { count: cur.count - ownN, kinds: ownN ? kindsLess(kindsOf(cur), cur) : kindsOf(cur), meter: Math.max(0, Math.min(1, leftOf(cur) / life)) } }).rec; }\n"));
     const TM = await import(modFile("tree-busymemo"));
     const T0m = 1_796_731_700_000, HOMEm = "/Users/owner", Fm = `${HOMEm}/w/q2`, at = T0m + 50000;
     const SPm = { id: "spkl0000000000000000000000000003", name: "q2", folder: Fm, home: HOMEm, tmp: "/private/var/folders/00/owner/T", always: false, open: true, agents: [], depth: 3, depth_all: 6 };

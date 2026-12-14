@@ -68,7 +68,7 @@
  [
   "SM2-11 no files row a library one",
   "files.js",
-  "return { sens, alert, color, kc, lib: !sens && e.library === true };",
+  "return { sens, alert, color, kc, lib: !sens && (e.library === true || e.device === true) };",
   "return { sens, alert, color, kc, lib: false };"
  ],
  [
@@ -92,20 +92,20 @@
  [
   "SM2-15 a files row kept when its entry's library flag dropped",
   "files.js",
-  " || (a.library === true) !== (b.library === true)) return false;",
-  ") return false;"
+  " || (a.library === true) !== (b.library === true) || (a.device === true) !== (b.device === true) || dirOf(a) !== dirOf(b)) return false;",
+  " || (a.device === true) !== (b.device === true) || dirOf(a) !== dirOf(b)) return false;"
  ],
  [
   "SM2-16 the visible set's log misses a library flag dropped",
   "treevis.js",
-  " || oe.count !== e.count || (oe.library === true) !== (e.library === true))) {",
-  " || oe.count !== e.count)) {"
+  " || oe.count !== e.count || (oe.library === true) !== (e.library === true) || (oe.device === true) !== (e.device === true))) {",
+  " || oe.count !== e.count || (oe.device === true) !== (e.device === true))) {"
  ],
  [
   "SM2-19 deltaRows' rows without the flag",
   "files.js",
-  "kinds: kindsOf(e), kc, color, lib };\n    rows.set(p, { row, e });",
-  "kinds: kindsOf(e), kc, color };\n    rows.set(p, { row, e });"
+  "kinds: kindsOf(e), kc, color, lib, dir };\n    rows.set(p, { row, e });",
+  "kinds: kindsOf(e), kc, color, dir };\n    rows.set(p, { row, e });"
  ],
  [
   "SM2-21 the moment column's library rows at full",

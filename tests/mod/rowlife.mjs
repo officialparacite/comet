@@ -1678,18 +1678,22 @@ if (on("w")) {
   // ((MOD-2C3d, REV-MOD-2C3c finding 5) comet.tree.open.<space> holds only what differs from each folder's default: a
   // folder open with no key, closed and opened again, is opened by hand (its whole listing shown: kept, as before); a key
   // whose folder had no row for OPEN_GONE_MS (an hour) goes at the next click, one whose folder still has a row stays.
-  // (A click that closes a group back to its default lets its key go: cur.mjs, fp.mjs and b2.mjs.))
-  // (The tree's world, Row life 3 s: push(PATHS, X) a picture at X s, each path read by cat 50 ms before; click(KEY) a
-  // chevron's click, each one shared write and one tree layout ((MOD-2C3e, REV-MOD-2C3d finding 5) ef22bc0b made two of
-  // each closing a folder opened by hand that is open by default); row(KEY) its row's look.)
+  // (A click that closes a group back to its default lets its key go: cur.mjs, fp.mjs and b2.mjs.)) ((MERGE-2M2b2, the
+  // lead's call Dec 14 10:28) Merged with mod-2c-truth, every close by hand writes MOD-2C4's close record (tree.js
+  // closeRecord: {runs, at}), a group's too (cur.mjs, fp.mjs and b2.mjs), so a closed key reads "rec" here (kept()
+  // shows each close record so; a bare false would read false).)
+  // (The tree's world, Row life 3 s: push(PATHS, X, BY) a picture at X s, each path read by BY (cat) 50 ms before;
+  // click(KEY) a chevron's click, each one shared write and one tree layout ((MOD-2C3e, REV-MOD-2C3d finding 5) ef22bc0b
+  // made two of each closing a folder opened by hand that is open by default); row(KEY) its row's look.)
   const treeWorld = async () => {
     main.forgetHistories?.();
     const w = await world({ spaces: [SP], pics: [], history: 0, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 3 } });
     w.core.home = HOME; w.core.tmp = TMP;
     w.open(); await w.frame(5); await w.resize(1800, 1100);
-    const a0 = w.h.clock + 100, K = "comet.tree.open.sp", kept = () => JSON.stringify(w.h.shared.get(K) ?? {});
+    const rec = v => v !== null && typeof v === "object" && Array.isArray(v.runs) && Number.isFinite(v.at);
+    const a0 = w.h.clock + 100, K = "comet.tree.open.sp", kept = () => JSON.stringify(Object.fromEntries(Object.entries(w.h.shared.get(K) ?? {}).map(([k, v]) => [k, rec(v) ? "rec" : v])));
     let seq = 0;
-    const push = async (paths, x) => { while (w.h.clock < a0 + x * 1000) await w.frame(Math.min(20_000, a0 + x * 1000 - w.h.clock)); w.core.push(picOf(++seq, a0 + x * 1000, paths.map(p => [p, a0 + x * 1000 - 50, "cat"]))); await w.frame(200); await w.frame(200); };
+    const push = async (paths, x, by = "cat") => { while (w.h.clock < a0 + x * 1000) await w.frame(Math.min(20_000, a0 + x * 1000 - w.h.clock)); w.core.push(picOf(++seq, a0 + x * 1000, paths.map(p => [p, a0 + x * 1000 - 50, by]))); await w.frame(200); await w.frame(200); };
     const click = async key => {
       const m = w.monitor(), r = m.L?.row?.get(key), n0 = w.h.sharedWrites?.length ?? 0;
       assert(r?.canOpen, `(${key}'s row opens: ${Boolean(r)})`);
@@ -1709,7 +1713,7 @@ if (on("w")) {
     await click("src");
     const once = kept();
     await click("src");
-    assert(once === '{"src":false}' && kept() === '{"src":true}', `a folder open with no key clicked closed and open again: opened by hand, kept (${once}, then ${kept()})`);
+    assert(once === '{"src":"rec"}' && kept() === '{"src":true}', `a folder open with no key clicked closed and open again: opened by hand, kept (${once}, then ${kept()})`);
     await click("old"); await click("lib");
     const two = kept();
     // (The tree's gray rows forgotten (the 🧹's clearGray: its memory of rows shown), then an hour on: src/a.rs and
@@ -1720,7 +1724,7 @@ if (on("w")) {
     for (let x = 60; x <= 3720; x += 60) await push(["src/a.rs", "lib/b.rs"], x);
     const gone = !w.monitor().L.row.has("old") && w.monitor().L.row.has("lib");
     await click("src");
-    assert(two === '{"src":true,"old":false,"lib":false}' && gone && kept() === '{"lib":false,"src":false}', `an hour on, old/ with no row all that time: its key goes at the next click (src's), lib's (a row all along) stays (${two}; old's row gone ${gone}; then ${kept()}; 57db670b: {"src":false,"old":false,"lib":false})`);
+    assert(two === '{"src":true,"old":"rec","lib":"rec"}' && gone && kept() === '{"lib":"rec","src":"rec"}', `an hour on, old/ with no row all that time: its key goes at the next click (src's), lib's (a row all along) stays (${two}; old's row gone ${gone}; then ${kept()}; 57db670b: {"src":false,"old":false,"lib":false})`);
     noErrors(w);
     await S.closeCopy(w.root);
   }
@@ -1728,7 +1732,12 @@ if (on("w")) {
   // touches, whatever it looked like with no key at the click: gen/ opened by hand while quiet, a build writing 60 files in
   // it (kept open: its key), closed then (busy with no key), its rows dead, then touched again; old/ dead (gray), opened
   // by hand to read its listing, closed again, then touched. (ef22bc0b let both keys go at the close: each opened again
-  // at its next touch; 57db670b kept false, as now.)
+  // at its next touch; 57db670b kept false, as now.) ((MERGE-2M2b2) Merged with mod-2c-truth's close rule (the lead's call
+  // Dec 14 10:28): each close keeps its key as a close record; gen/'s holds cat's run (it wrote inside gen/ just before),
+  // so cat's later touches keep it closed; old/'s holds no run (nothing lived inside it when it was closed), and a close
+  // against nobody gives way to the next typed command's touch (truth2c 9c), so old/'s touch here is the prompt's own
+  // (starship: tree.js PROMPT_PROGRAMS), which never reopens a close: the record kept holds old/ closed, a key let go at
+  // the close (ef22bc0b) opens it.)
   {
     const { w, push, click, kept, row } = await treeWorld();
     const many = (dir, n) => Array.from({ length: n }, (_, i) => `${dir}/f${i}.rs`);
@@ -1742,16 +1751,16 @@ if (on("w")) {
     await push(["src/x.rs", "gen/a.rs"], 9);
     const one = row("gen");
     await push(["src/x.rs", ...many("gen", 5)], 10);
-    assert(opened === '{"gen":true} open' && shut === '{"gen":false} closed by-hand' && one === "closed by-hand" && row("gen") === "closed by-hand",
+    assert(opened === '{"gen":true} open' && shut === '{"gen":"rec"} closed by-hand' && one === "closed by-hand" && row("gen") === "closed by-hand",
       `gen/ opened by hand, 60 files written in it, closed (busy with no key), then touched once and five times: closed by hand all along (${opened}; closed ${shut}; touched once ${one}, five times ${row("gen")}; ef22bc0b: its key let go at the close, open at the next touch)`);
     await push(["src/x.rs", "old/c.rs"], 11);
     for (let x = 12; x <= 18; x++) await push(["src/x.rs"], x);
     const gray = row("old");
     await click("old"); await click("old");
     const shut2 = `${kept()} ${row("old")}`;
-    await push(["src/x.rs", "old/c.rs"], 19);
-    assert(gray === "closed gray" && shut2 === '{"gen":false,"old":false} closed gray' && row("old") === "closed by-hand",
-      `old/ dead (${gray}), opened by hand and closed again (${shut2}), then touched: closed by hand (${row("old")}; ef22bc0b: its key let go at the close, open at the touch)`);
+    await push(["src/x.rs", "old/c.rs"], 19, "starship");
+    assert(gray === "closed gray" && shut2 === '{"gen":"rec","old":"rec"} closed gray' && row("old") === "closed by-hand",
+      `old/ dead (${gray}), opened by hand and closed again (${shut2}), then touched by the prompt's own starship: closed by hand (${row("old")}; ef22bc0b: its key let go at the close, open at the touch)`);
     noErrors(w);
     await S.closeCopy(w.root);
   }

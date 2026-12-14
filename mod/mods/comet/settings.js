@@ -20,7 +20,7 @@ import { SEE_TINT, tintOf } from "./look.js";
 import { DEFAULTS, SLIDE, slideOf } from "./view.js";
 import { shown } from "./words.js";
 // ((FT) The tree map: Map's shared key and the group switch.)
-import { groupOf } from "./tree.js";
+import { groupOf, PROMPT_WORDS } from "./tree.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { tryOn, TRY_OFF, WIDTHS, WIDTH, widthOf } from "./comets.js";
 import { trackArgs, trackWhy } from "./tabs.js";
@@ -49,9 +49,19 @@ const ABOUT = {
 // changed by `comet-core settings show NAME on|off`, on from the settings answer's `show`, its `show_why` a sentence when
 // it can't act here); `shared`: the monitor's own (written only on a change). No preset holds, sets or counts any of them.
 export const SHOW_ABOUT = "What comet holds back to keep the map readable. Each switch shows it; off is how comet starts. Whole environments are never kept or shown. The kinds of events are in Watch.";
+// ((MOD-2C4, TRUTH-2C's findings 12 and 13; truth2c-fix-plan.md) Watch's closing line: what no watcher of comet's delivers
+// yet (TRUTH-2C §3 "Not watched at all", on engine-2c1's watchers), one plain line in the settings window (words go here,
+// not in the panels). Keep it true to the engine it ships with: ENG-2C4 maps what the watchers already deliver.
+// ((MOD-2C4c, DESIGN-2C's C6) doctor's list as engine-2c1 says it (doctor.rs NOT_WATCHED), in its order, but for pipes and
+// sockets: the ones opened by their path are Settings › Show › Devices' (ENG-2C4), so only those made without a path
+// aren't seen (E22's words).)
+export const NOT_WATCHED = "Not watched yet: a file's times set (touch on a file that's there: utimensat), a link's target read (readlink), a check that a file can be read or run (access), a folder entered (cd), a lookup of a path that isn't there, the shell's search through PATH, what the shell typed and how it read it (alias, function, builtin: its hook comes in round 3), pipes and sockets made without a path, connections, signals, exit codes, a program's environment, what programs print, a file's extended attributes, flags or ACL changed (xattr, chflags, chmod +a).";
 export const SHOW_ROWS = [
   { id: "show-library", key: "library", title: "Library reads", about: "Reads of the system's own files and toolchains (/usr, /System, ~/.rustup, a program reading its own file) are counted, not drawn. On, they're dim rows.",
     cost: "Hundreds more rows while a build runs; off at first." },
+  // ((MOD-2C4c, changes-protocol.md "The truth check's engine findings" 3: comet-core's `show.devices`) Devices.)
+  { id: "show-devices", key: "devices", title: "Devices", about: "Touches of devices, named pipes and sockets by their path (/dev/null, /dev/tty, a terminal's /dev/pts/2) are counted, not drawn. On, they're dim rows.",
+    cost: "A few more rows a command (most programs write to /dev/null or read /dev/tty); off at first." },
   { id: "show-busy", shared: SHOW_BUSY, title: "Busy folders open", about: "A folder with more than 40 live rows folds into one row with its count. On, it stays open.",
     cost: "Thousands of rows in a big build; the safety limit may then show +N more; off at first." },
   { id: "show-backups", key: "backups", title: "Backup files in saves", about: "An editor saving through a backup (nvim makes main.rs~ and deletes it) counts as main.rs's save. On, the backup gets its own row, made and deleted.",
@@ -432,14 +442,17 @@ export class SettingsWindow {
     const trail = a?.trail ?? 8;
     return [
       { id: "watch", name: "Watch", icon: ICON.eye, about: "The kinds of events comet watches besides the default ones. One watcher serves every space, so a kind costs the same whichever space shows it.",
-        rows: kinds },
+        rows: kinds, foot: NOT_WATCHED },
       // ((SHOW-M, show-contract.md §6) Show, between Watch and Map.)
       { id: "show", name: "Show", icon: ICON.eyeOff, about: SHOW_ABOUT, rows: this.showRows(a) },
       { id: "map", name: "Map", icon: ICON.gear, about: "How the map draws what happened.",
         rows: this.mapRows([{ id: "trail", title: "Trail length", about: "How many of its last files each circle's trail shows, however long ago: more shows a more detailed trail.",
           cost: `${TRAIL_MIN} to ${TRAIL_MAX}, ${8} at first`, type: "steps", value: trail, can: true,
           less: cx => trail > TRAIL_MIN && this.change(["trail", String(trail - 1)], cx),
-          more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }, ...this.viewRows(a), this.slideRow()]) },
+          more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }, ...this.viewRows(a), this.slideRow()]),
+        // ((MOD-2C4d, item 4: the lead's call with the owner) The prompt's own programs, which never reopen a folder closed by
+        // hand (tree.js PROMPT_PROGRAMS), said read-only after Map's rows.)
+        foot: PROMPT_WORDS },
     ];
   }
   // ((SHOW-M) Settings › Show's rows (SHOW_ROWS): an engine one on from the answer's `show`, a click running `comet-core
@@ -796,7 +809,9 @@ export class SettingsWindow {
       .child(this.presetsEl())
       .child(div().text_size(15 * U).font_semibold().text_color(FG).child(s.name))
       .child(div().pt(4 * U).pb(10 * U).text_size(11 * U).text_color(DIM).child(s.about))
-      .children(body);
+      .children(body)
+      // ((MOD-2C4) A section's closing line (Watch's: what comet doesn't watch yet), plain, after its rows.)
+      .when(Boolean(s.foot) && Boolean(this.answer), e => e.child(div().id(`settings-foot-${s.id}`).pt(12 * U).text_size(10.5 * U).text_color(DIM).child(s.foot)));
     const close = div().id("settings-close").absolute().top(10 * U).right(12 * U).size(24 * U).flex().items_center().justify_center()
       .rounded(3).text_color(MUTED).hover(st => st.bg(HOVER).text_color(AMBER))
       .on_hover(this.said("settings-close", "Close comet's settings", "click"))

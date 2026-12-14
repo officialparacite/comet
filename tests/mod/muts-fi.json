@@ -30,16 +30,16 @@
   "if (seen.has(p)) continue;"
  ],
  [
-  "FI5 each who row counted once (re-aimed by SHOW-M7: ownCount)",
+  "FI5 each who row counted once (re-aimed by SHOW-M7: ownCount) (re-aimed MOD-2C4d)",
   "lens.js",
-  "export const ownCount = w => { const o = timesOf(w); return o === null || Number.isFinite(Number(o[w[1]])) ? Math.max(1, Number(w[2]) || 0) : 0; };",
-  "export const ownCount = w => { const o = timesOf(w); return o === null || Number.isFinite(Number(o[w[1]])) ? 1 : 0; };"
+  "export const ownCount = w => { const o = timesOf(w); return o === null || Number.isFinite(Number(o[w[1]])) || (w[1] === \"read\" && Number.isFinite(Number(o.details))) ? Math.max(1, Number(w[2]) || 0) : 0; };",
+  "export const ownCount = w => { const o = timesOf(w); return o === null || Number.isFinite(Number(o[w[1]])) || (w[1] === \"read\" && Number.isFinite(Number(o.details))) ? 1 : 0; };"
  ],
  [
-  "FI6 a sensitive file in its toucher's colour",
+  "FI6 a sensitive file in its toucher's colour (re-aimed MOD-2C4d)",
   "files.js",
-  "alert = sens || alerts.has(p), color = sens ? RED : lastBy(e, byId) ?? DIM;",
-  "alert = sens || alerts.has(p), color = lastBy(e, byId) ?? DIM;"
+  "const alert = alarmOf(e, alerts), sens = alert, color = sens ? RED : lastBy(e, byId) ?? DIM;",
+  "const alert = alarmOf(e, alerts), sens = alert, color = lastBy(e, byId) ?? DIM;"
  ],
  [
   "FI7 no alert triangle",
@@ -258,9 +258,9 @@
   "const keep = room - 1, head = keep, tail = keep - head;"
  ],
  [
-  "FI44 a row's words without what was done",
+  "FI44 a row's words without what was done (re-aimed MOD-2C4d) (re-aimed MOD-2C4e)",
   "main.js",
-  "const did = r.kinds.map(x => `${KIND_SAID[x.k]} ${num(x.n)}\\u00d7`).join(\", \")",
+  "const did = r.kinds.map(kindSaid).join(\", \")",
   "const did = \"\""
  ],
  [

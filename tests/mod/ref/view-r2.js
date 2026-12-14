@@ -234,7 +234,9 @@ export const namesOf = pr => [...new Set([progName(pr?.name), progName(pr?.agent
 // Each box of the picture (project files, folded folders, outside places): [path, entry].
 function boxesOf(pic) {
   const out = [];
-  for (const e of pic.files ?? []) if (e && typeof e.path === "string" && (!e.folder || e.folded)) out.push(e);
+  // ((MOD-2C4, TRUTH-2C's finding 1: the owner's rule for tree mode, kept here so r2fd compares it) A folder's own entry
+  // with a touch is a box as a file's (treevis.js plainOf); one with none isn't.)
+  for (const e of pic.files ?? []) if (e && typeof e.path === "string" && (!e.folder || e.folded || Number.isFinite(e.last) || typeof e.gone === "number")) out.push(e);
   for (const e of pic.outside ?? []) if (e && typeof e.path === "string") out.push(e);
   return out;
 }

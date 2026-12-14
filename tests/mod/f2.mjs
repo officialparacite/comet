@@ -145,28 +145,32 @@ const arcBack = (c, u) => { const acc = F.arcOf(c.exit, c.J, c.bend); let s = 0,
   f.take(L0, { at: NOW - 2000, alerts: [], procs: [] }, NOW - 2000, { G: geoOf(L0) });
   const L = t2L(SPEC), pic = { at: NOW, alerts: [], procs: [proc("a", "rg", hue("amber"), [["~/p/t/src/main.c", "read", 300], ["/etc/hosts", "read", 100]])] };
   f.take(L, pic, NOW, { G: geoOf(L) });
+  // ((MOD-2C4f) rg's cable is new in this picture: its ripples wait for it to land at `/` (born + GROW_MS: LAND), then run
+  // in the rhythm its touches came (MOD-2C4e, round 2's order, video 21; before, they started at the take). Every time
+  // below is from LAND.)
+  const LAND = NOW + F.GROW_MS;
   const rm = f.ripples.find(r => r.key === "~/p/t/src/main.c"), rh = f.ripples.find(r => r.key === "/etc/hosts");
   assert.deepEqual(rm?.chain, ["/", "~/p/t/", "~/p/t/src/", "~/p/t/src/main.c"], "main.c's ripple: from / down its path's rows");
   assert.deepEqual(rh?.chain, ["/", "/etc/", "/etc/hosts"], "hosts': two levels");
-  assert(rm.start === NOW && rh.start === NOW + 200, "replayed from now in the rhythm they came (200 ms apart)");
+  assert(rm.start === LAND && rh.start === LAND + 200, `a new cable's ripples start as it lands at / (born + GROW_MS), then in the rhythm they came, 200 ms apart (${rm.start - NOW}, ${rh.start - NOW} ms after the take)`);
   assert(rm.color === hue("amber") && rm.did === "read", "in its process's colour, with what it did");
   // (Rows new in this layout wait until the ripple reaches their parent: the same time a level, RIPPLE_MS / 3 here.)
   const lv = F.RIPPLE_MS / 3;
-  assert(f.waits("~/p/t/", NOW) === null && f.waits("/etc/", NOW) === NOW + 200, "the first level shows as its ripple leaves / (main.c's now, hosts' 200 ms later)");
-  assert.equal(f.waits("~/p/t/src/", NOW), NOW + lv, "src/ when it reaches ~/p/t/");
-  assert.equal(f.waits("~/p/t/src/main.c", NOW), NOW + 2 * lv, "main.c when it reaches src/");
-  assert(f.waits("~/p/t/src/main.c", NOW + 2 * lv) === null && f.waits("~/sp/") === null && f.waits("/") === null, "then not; rows shown before never wait");
-  assert(f.waits("/etc/motd", NOW) === NOW + 200 && f.waits("/etc/hosts", NOW) === NOW + 200 + F.RIPPLE_MS / 2, "a new row with no ripple of its own shows with its parent (motd with /etc/), hosts as the ripple reaches /etc/");
-  assert.equal(f.lightAt("~/p/t/src/main.c", NOW), NOW + F.RIPPLE_MS, "its light comes as the ripple gets there, RIPPLE_MS after its start whatever the depth");
-  assert.equal(f.lightAt("/etc/hosts", NOW), NOW + 200 + F.RIPPLE_MS, "hosts' too (2 levels, the same 0.4 s)");
-  assert(f.lightWaits(NOW).get("~/p/t/src/main.c") === NOW + F.RIPPLE_MS && f.lightWaits(NOW).has("~/p/t/src/"), "lightWaits: the rows' lights waiting");
-  assert(f.sparks.some(s => s.key === "~/p/t/src/main.c" && s.start === NOW + F.RIPPLE_MS), "its spark leaves as it arrives");
+  assert(f.waits("~/p/t/", NOW) === LAND && f.waits("~/p/t/", LAND) === null && f.waits("/etc/", NOW) === LAND + 200, "the first level shows as its ripple leaves / (main.c's as the cable lands, hosts' 200 ms later)");
+  assert.equal(f.waits("~/p/t/src/", NOW), LAND + lv, "src/ when it reaches ~/p/t/");
+  assert.equal(f.waits("~/p/t/src/main.c", NOW), LAND + 2 * lv, "main.c when it reaches src/");
+  assert(f.waits("~/p/t/src/main.c", LAND + 2 * lv) === null && f.waits("~/sp/") === null && f.waits("/") === null, "then not; rows shown before never wait");
+  assert(f.waits("/etc/motd", NOW) === LAND + 200 && f.waits("/etc/hosts", NOW) === LAND + 200 + F.RIPPLE_MS / 2, "a new row with no ripple of its own shows with its parent (motd with /etc/), hosts as the ripple reaches /etc/");
+  assert.equal(f.lightAt("~/p/t/src/main.c", NOW), LAND + F.RIPPLE_MS, "its light comes as the ripple gets there, RIPPLE_MS after its start whatever the depth");
+  assert.equal(f.lightAt("/etc/hosts", NOW), LAND + 200 + F.RIPPLE_MS, "hosts' too (2 levels, the same 0.4 s)");
+  assert(f.lightWaits(NOW).get("~/p/t/src/main.c") === LAND + F.RIPPLE_MS && f.lightWaits(NOW).has("~/p/t/src/"), "lightWaits: the rows' lights waiting");
+  assert(f.sparks.some(s => s.key === "~/p/t/src/main.c" && s.start === LAND + F.RIPPLE_MS), "its spark leaves as it arrives");
   // (Shown as the waits run out: takeShown once.)
-  f.step(NOW + lv + 1);
+  f.step(LAND + lv + 1);
   assert(f.takeShown() && !f.takeShown(), "rows to show: told once");
-  // (Follow: the newest ripple started by now.)
-  assert(f.newest(NOW + 100) === rm && f.newest(NOW + 250) === rh, "follow: the newest ripple's row");
-  let end = settle(f, NOW + 250);
+  // (Follow: the newest ripple started by now; none before the cable lands.)
+  assert(f.newest(LAND - 1) === null && f.newest(LAND + 100) === rm && f.newest(LAND + 250) === rh, "follow: the newest ripple's row");
+  let end = settle(f, LAND + 250);
   // ((R2F-c) Then the cables' fades at their rest (GONE_MS): nothing moves after them.)
   for (let i = 0; i < 40 && f.moving(end); i++) { end += 16; f.step(end); }
   assert(!f.ripples.length && !f.sparks.length && !f.waiting.size && !f.moving(end), "all over: nothing moves");
@@ -181,7 +185,8 @@ const arcBack = (c, u) => { const acc = F.arcOf(c.exit, c.J, c.bend); let s = 0,
   pass("the ripple: from / down the path's rows (row keys), 0.4 s whatever the depth, the same time a level; rows not shown yet wait till it reaches their parent, a new row with no ripple of its own with its parent; the light as it arrives; the spark then; follow's newest; a folded busy row pulses");
 }
 
-// ---- many touches: RIPPLES_PER of one process and RIPPLES_MAX in all at once; past that rows light at once --------
+// ---- many touches: RIPPLES_PER of one process and RIPPLES_MAX in all at once; past that rows light with the ripples
+// before them ((MOD-2C4, TRUTH-2C's finding 10) never ahead of them: before, they lit at once, first) --------
 {
   const spec = [["/", "dir"], ["/d/", "dir", "/"]];
   for (let i = 0; i < 40; i++) spec.push([`/d/f${i}`, "file", "/d/"]);
@@ -193,10 +198,15 @@ const arcBack = (c, u) => { const acc = F.arcOf(c.exit, c.J, c.bend); let s = 0,
   const mine = f.ripples.filter(r => r.by === "a");
   assert.equal(mine.length, F.RIPPLES_PER, `a burst of 12 of one process: ${F.RIPPLES_PER} ripples at once`);
   assert(f.ripples.length === F.RIPPLES_MAX, `${f.ripples.length} in all at most`);
-  const bare = Array.from({ length: 40 }, (_, i) => `/d/f${i}`).filter(k => !f.ripples.some(r => r.key === k));
-  assert(bare.length > 0 && bare.every(k => f.lightAt(k, NOW) === null), "past the caps: lit at once (no light waiting)");
-  assert(bare.every(k => f.waits(k, NOW) === f.waits("/d/", NOW)), "and shown with their folder, never before it");
-  pass(`many touches: ${F.RIPPLES_PER} ripples of one process and ${F.RIPPLES_MAX} in all at once (a burst is several ripples at once); past that rows light at once, shown with their folder`);
+  const bare = Array.from({ length: 36 }, (_, i) => `/d/f${i}`).filter(k => !f.ripples.some(r => r.key === k));
+  // ((MOD-2C4) Touched at once (one time, 100), every ripple starts together ((MOD-2C4f) as the five new cables land at `/`,
+  // GROW_MS after the take): those past the caps light as the ripples land, with no ripple of their own, not before them.)
+  assert(bare.length > 0 && bare.every(k => f.lightAt(k, NOW) === NOW + F.GROW_MS + F.RIPPLE_MS), `past the caps: lit with the ripples before them (${bare.map(k => f.lightAt(k, NOW) - NOW).slice(0, 3)})`);
+  // ((MOD-2C4d, the review of mod-2c-truth's issue 9) And shown with the rows their ripples reach (as those reach the folder),
+  // never before them nor before their folder: f2 had them shown with the folder, ahead of the rippled rows.)
+  const showAt = Math.max(...f.ripples.map(r => f.waits(r.key, NOW) ?? NOW));
+  assert(bare.every(k => f.waits(k, NOW) === showAt) && showAt >= (f.waits("/d/", NOW) ?? NOW), `and shown with the rippled rows touched with them, never before them nor their folder (${bare.slice(0, 2).map(k => f.waits(k, NOW) - NOW)}, ${showAt - NOW}, ${(f.waits("/d/", NOW) ?? NOW) - NOW})`);
+  pass(`many touches: ${F.RIPPLES_PER} ripples of one process and ${F.RIPPLES_MAX} in all at once (a burst is several ripples at once); past that rows light with the ripples before them (never ahead), shown with their folder`);
 }
 
 // ---- every width (L2's geometry, screen.js geoOf's numbers): drawn at each, nothing over the strips or columns ------
@@ -236,7 +246,8 @@ function reachOf(el, ox = 0, out = []) {
       proc("c", "cargo", hue("sky"), [["~/sp/target/deps/x.o", "write", 100]])];
     const G = l2G(L, W);
     f.take(L, { at: NOW, alerts: [], procs }, NOW, { G });
-    const at = settle(f, NOW, F.GROW_MS - 16) + 16, rip = NOW + 200 + F.RIPPLE_MS / 2;
+    // ((MOD-2C4f) The cables grown, then mid-ripple: the three new cables' ripples start as they land (GROW_MS).)
+    const at = settle(f, NOW, F.GROW_MS - 16) + 16, rip = NOW + F.GROW_MS + 200 + F.RIPPLE_MS / 2;
     f.step(at); f.step(rip);
     const tails = D.flowTails(L, f, { G, now: rip }), circles = D.flowCircles(L, f, { G, now: rip });
     const all = [...reachOf(tails), ...reachOf(circles)], bad = all.filter(e => e.x0 < G.left - 0.01 || e.x1 > G.right + 0.01);
@@ -269,13 +280,14 @@ function reachOf(el, ox = 0, out = []) {
   f.take(L, { at: NOW, alerts: [], procs: [proc("a", "cc", hue("cyan"), [["/a/x", "read", 50], [`${parent}deep.c`, "read", 50]])] }, NOW, { G: geoOf(L) });
   const two = f.ripples.find(r => r.key === "/a/x"), deep = f.ripples.find(r => r.key === `${parent}deep.c`);
   assert(two.n === 2 && deep.n === 12, `2 levels and 12 (${two.n}, ${deep.n})`);
-  assert(f.lightAt("/a/x") === NOW + F.RIPPLE_MS && f.lightAt(`${parent}deep.c`) === NOW + F.RIPPLE_MS, "both arrive 0.4 s after they leave /");
+  // ((MOD-2C4f) cc's cable is new: both leave / as it lands, GROW_MS after the take.)
+  assert(f.lightAt("/a/x") === NOW + F.GROW_MS + F.RIPPLE_MS && f.lightAt(`${parent}deep.c`) === NOW + F.GROW_MS + F.RIPPLE_MS, "both arrive 0.4 s after they leave /");
   const G = geoOf(L), Wd = D.wayOf(deep, G), Wt = D.wayOf(two, G);
   const end = (W, r) => D.frontOf(r, W, F.RIPPLE_MS), file = G.rowBox(deep.key), fileT = G.rowBox(two.key);
   assert(near(end(Wd, deep).x, file.x, 1e-6) && near(end(Wd, deep).y, file.y + file.h / 2, 1e-6) && near(end(Wt, two).x, fileT.x, 1e-6), "the fronts at their files' inputs at 0.4 s");
   // (Each level as long: the front reaches level i's row at RIPPLE_MS * i / n.)
   for (const i of [1, 4, 8, 11]) { const t = F.RIPPLE_MS * i / 12, p = D.frontOf(deep, Wd, t), b = G.rowBox(deep.chain[i]); assert(near(p.x, b.x, 1e-6) && near(p.y, b.y + b.h / 2, 1e-6), `level ${i} reached at ${t.toFixed(1)} ms`); }
-  assert(f.waits(deep.chain[6], NOW) === NOW + F.RIPPLE_MS * 5 / 12, "a row not shown yet waits till the ripple reaches its parent, the same time a level");
+  assert(f.waits(deep.chain[6], NOW) === NOW + F.GROW_MS + F.RIPPLE_MS * 5 / 12, "a row not shown yet waits till the ripple reaches its parent, the same time a level");
   pass("the ripple's time whatever the depth: 2 levels and 12 both reach their files 0.4 s after leaving /, each level RIPPLE_MS / n, the waits on the same clock");
 }
 
@@ -398,6 +410,9 @@ function reachOf(el, ox = 0, out = []) {
   assert(most2 === 1, `one frame timer while it ripples (${most2})`);
   // (Ripples starting together: follow tells the last of them, the newest by flow.newest's rule.)
   const order = [...new Set(rips.map(r => r.start))].sort((a, b) => a - b).map(t => rips.filter(r => r.start === t).at(-1).key);
+  // ((MOD-2C4f) A new cable's ripples start as it lands at `/` (GROW_MS after the take; rustc's c.rs here): time on till
+  // every one has started.)
+  for (let k = 0; k < 100 && rips.some(r => r.start > m.flow.now); k++) await w.frame(16);
   assert(follows.filter(([k]) => k === "src/c.rs").length === 1 && follows.every(([, t]) => t) && new Set(follows.map(([k]) => k)).size === follows.length, `follow: each newest ripple's row to followTo once, with a cx (${JSON.stringify(follows)})`);
   const told0 = follows.length;
   for (let k = 0; k < 400 && timers(); k++) await w.frame(16);
@@ -492,7 +507,9 @@ function reachOf(el, ox = 0, out = []) {
   const L0 = t2L(SPEC.slice(0, 1)), fk = new Flow();
   fk.take(L0, { at: NOW - 2000, alerts: [], procs: [] }, NOW - 2000, { G: geoOf(L0) });
   fk.take(L, { at: NOW, alerts: [], procs: [procs[0]] }, NOW, { G });
-  assert(!fk.sparking(NOW + F.RIPPLE_MS - 5) && fk.sparking(NOW + F.RIPPLE_MS + 5) && !fk.slotLit("files"), "sparks lit from their start (the ripple's arrival), not before");
+  // ((MOD-2C4f) rg's cable is new: its ripple leaves / as it lands (GROW_MS after the take) and arrives RIPPLE_MS later.)
+  const arr = NOW + F.GROW_MS + F.RIPPLE_MS;
+  assert(!fk.sparking(arr - 5) && fk.sparking(arr + 5) && !fk.slotLit("files"), "sparks lit from their start (the ripple's arrival), not before");
   // (Beams: lit while LIT says, dim otherwise.)
   const beamO = lit => D.flowBeams({ x: 10, y: 300 }, { x: 300, y: 500 }, { x: 1200, y: 500 }, { x: 1500, y: 300 }, lit).filter(n => op(n?.node ?? n, "id")?.[1] === "flow-beam-in").map(n => paintOf(n?.node ?? n).o);
   assert(near(beamO({ procs: true })[0], 1, 1e-9) && near(beamO({ procs: false })[0], D.BEAM_DIM, 1e-9), "the beam lit while something flows, dim otherwise");

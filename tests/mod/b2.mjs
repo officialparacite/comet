@@ -2972,9 +2972,12 @@ if (on()) {
   w.core.push({ ...picture("scene-rustc-scan") });
   await w.frame();
   const recount = JSON.stringify(m.counts()) !== counted;
+  // ((MOD-2C4e) The chips' counts follow the rows: the other scene's files gone at once, its new ones counted as their rows
+  // light, so the counts drawn with this picture can leave the chips' room (a count's digits): the bar then too.)
+  const roomOf = c => Object.values(JSON.parse(c)).map(n => String(n).length).join(","), roomMoved = roomOf(counted) !== roomOf(JSON.stringify(m.counts()));
   // ((FRAMES-B1, cut 5) Counts that changed redraw the kind chips alone (their part) and the kinds menu under them: the
   // bar itself is drawn the same for them here (the same space, the chips' room the same).)
-  assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "HintPart", "InspPart", ...(recount ? ["KindsPart", "ChipsPart"] : [])].sort(), `a picture redraws the map, the Inspectors and the hint line, the top bar's chips only when its counts changed (${recount}: ${w.rendered.map(name).sort()})`);
+  assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "HintPart", "InspPart", ...(recount ? ["KindsPart", "ChipsPart"] : []), ...(roomMoved ? ["TopPart"] : [])].sort(), `a picture redraws the map, the Inspectors and the hint line, the top bar's chips only when its counts changed (${recount}: ${w.rendered.map(name).sort()})`);
   const again = picture("scene-rustc-scan");
   w.core.push({ ...again, seq: again.seq + 1 });
   await w.frame();
@@ -4881,7 +4884,8 @@ if (on()) {
   await rowClick(w, "src");
   assert(m.L.row.get("src").open === false && !m.L.row.has("src/a.rs"), "a click on src's row closes it");
   const kept = () => w.h.shared.get(`comet.tree.open.${RIFT}`);
-  assert.deepEqual(kept(), { src: false }, `kept per space (${JSON.stringify(kept())})`);
+  // ((MOD-2C4, item 7) A close by hand is a close record ({runs: the programs touching inside it then, at}), no longer false.)
+  assert(Object.keys(kept()).join() === "src" && Array.isArray(kept().src?.runs) && Number.isFinite(kept().src?.at), `kept per space (${JSON.stringify(kept())})`);
   await rowClick(w, "src");
   assert(m.L.row.get("src").open !== false && m.L.row.has("src/a.rs"), "again: open");
   noErrors(w);
@@ -4912,8 +4916,8 @@ if (on()) {
   assert.equal(w.h.shared.get(K)?.[key], true, "kept in the space's open folders under its key");
   await rowClick(w, key);
   await w.frame(16);
-  // ((MOD-2C3d, REV-MOD-2C3c finding 5) Closed again is its default: the key let go, not kept as false.)
-  assert(g().open === false && !m.L.rows.some(r => r.parent === key) && !Object.prototype.hasOwnProperty.call(w.h.shared.get(K) ?? {}, key), "a second click: closed, nothing under it, back to its default (its key let go)");
+  // ((MOD-2C4, item 7) Closed by hand: a close record ({runs, at}), no longer false.)
+  assert(g().open === false && !m.L.rows.some(r => r.parent === key) && Array.isArray(w.h.shared.get(K)?.[key]?.runs), "a second click: closed, nothing under it");
   noErrors(w);
   pass("(fp.mjs 1's kept part, on round 2's tree) a group row opens to its folders by a click on it: its 18 folders laid under it as folder rows one step in, its +N gone, kept in the space's open folders under its key; a second click closes it");
 }

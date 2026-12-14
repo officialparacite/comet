@@ -22,6 +22,7 @@ import { LIB_LEVEL } from "./look.js";
 import { alive } from "./rowlife.js";
 // ((SHOW-M2) The picture's library paths (one Set a picture, made once).)
 import { libPaths } from "./flow.js";
+import { alarmOf } from "./lens.js";
 export const FADED = 0.22, UP = 0.8;
 // How long a fade takes each way (ms) and its curve: a div's native transition; fadeNow eases the same way.
 export const POINT_MS = 250;
@@ -71,7 +72,8 @@ export function touchesOf(L, pic, since = null, own = null) {
   for (const a of pic?.alerts ?? []) if (typeof a?.path === "string") sens.add(a.path);
   for (const list of [pic?.files, pic?.outside]) for (const e of list ?? []) {
     if (!e || typeof e.path !== "string") continue;
-    if (e.sensitive) sens.add(e.path);
+    // ((MOD-2C4d, the review's issue 1) Kept lit while pointing only when it's an alert (lens.js alarmOf).)
+    if (alarmOf(e)) sens.add(e.path);
     if (!(rowOf.has(e.path) || ownLive(e)) || !Array.isArray(e.who)) continue;
     const ids = [], from = typeof since === "function" ? since(e.path) : -Infinity;
     // ((FP2) A process whose last touch here came before the path's life now: of an earlier life, not linked.)

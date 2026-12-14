@@ -88,9 +88,12 @@ export const LIST_PLAIN_FRAME = alpha(WHITE, 0.42), LIST_ROOT_W = 1.8;
 // ((P2) A space's row plain while lit too, as every 2b video draws it (real-wide at 15 s, 35 at 15 s: `Repos/rift/` with
 // the light gray border over its lit rows; real_view3 row_look gives `/` and the space no colour), red only above a
 // sensitive file (the lead's red parents).)
-export const plainRow = r => Boolean(r?.pinned) || (r?.space != null && !r.gray && !r.sens && !r.sensIn);
-/** A list row's life (life.js lifeOf for layer U), full for a plain row: `/` and a resting space row never dim or die. */
-export const listLife = (r, u) => plainRow(r) ? FULL_LIFE : lifeOf(r, u);
+// ((MOD-2C4) Either lit by its own folder's entry (tree.js `self`: `ls` in the project, V7's footage) is drawn lit, as any
+// folder's row: its toucher's frame, fill and kind icon, its meter.)
+export const plainRow = r => !r?.self && (Boolean(r?.pinned) || (r?.space != null && !r.gray && !r.sens && !r.sensIn));
+/** A list row's life (life.js lifeOf for layer U), full for a plain row: `/` and a resting space row never dim or die
+ * ((MOD-2C4) nor one lit by its own touch: it stays, its meter running down, and goes plain at its end). */
+export const listLife = (r, u) => plainRow(r) || r?.self ? FULL_LIFE : lifeOf(r, u);
 // ((P2, item 1) The meter: LIST_METER_H px tall at 100% text, its bottom LIST_METER_IN px above the box's bottom edge
 // (inside its border): 17.8-20.4 px in a 22 px box, the video's (its text 7-16, the meter 18-20.6).)
 export const LIST_METER_H = 2.6, LIST_METER_IN = 1.6, LIST_METER_LEAST = 2;
@@ -130,7 +133,9 @@ function guideEls(r, prevMid, V) {
 // it was last drawn (UI.was: key -> {color, did, gone, kinds}), plain when it wasn't; its colour and kind icon come with the
 // pulse (contract: "the row flashes and lights ... when the pulse arrives"). A sensitive row never waits. ((SHOW-M4, BASH-T's
 // bug 3) Its kinds as drawn too: a row with several showed its own kind's icon alone while its next ripple was in flight.)
-const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null, kinds: b?.kinds ?? null }; };
+// ((MOD-2C4d, the review of mod-2c-truth's issue 10) Its own light (`self`, a space's row or `/` lit by its own touch) as it was
+// too: plain while the light it waits for is its own first (it showed rg's colour for 400 ms before eza's light landed).)
+export const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null, kinds: b?.kinds ?? null, self: b?.self === true }; };
 /** ((CRASH, Dec 12 2026) Memory: the last-drawn records WAS (main.js rowsWas, metersWas: a row's key or id, a meter's
  * `run:` id, and the "@" entries) kept only for layout L's rows once they're more than twice its rows: one record per row
  * key ever drawn stayed for the copy's life before (a pane's copy lives for days).) */
@@ -440,7 +445,7 @@ export function listRows(L, G, P, ui = {}) {
     if (at) FB2.hits++;
     else { at = { ...r, ...listGeo(r, p, pp, G, z), kinds, ...busy }; memo?.rows.set(r.key, { kinds, at }); }
     const wait = !r.sens && Boolean(ui.waits?.(r.key));
-    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null });
+    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true });
     let row = wait ? asBefore(at, ui.was) : at;
     const mo = mv ? mv.rowOf(r.key, p.y, now) : null;
     // ((FRAMES-B2) A kept row's place is never changed: a row on its way drawn from a copy.)

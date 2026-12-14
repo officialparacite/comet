@@ -534,22 +534,22 @@
   "n += Math.max(0, k - was); } st.by = by; }"
  ],
  [
-  "MOD2C3E-1 (REV-MOD-2C3d 1 and 5) ef22bc0b's rule: a close lets the key go when the folder reads closed with none (a busy fold, a gray row: open again by itself at its next touch); two writes and two layouts closing a folder opened by hand that's open by default",
+  "MOD2C3E-1 (REV-MOD-2C3d 1 and 5) ef22bc0b's rule: a close lets the key go when the folder reads closed with none (a busy fold, a gray row: open again by itself at its next touch); two writes and two layouts closing a folder opened by hand that's open by default (re-aimed MERGE-2M2b2: the close record's one write)",
   "main.js",
-  "    setShared(K, !want && r.group > 0 ? open : { ...open, [r.key]: want });\n    this.relayout();\n",
-  "    const had = Object.prototype.hasOwnProperty.call(was, r.key);\n    if (had && !want) { setShared(K, open); this.relayout(); }\n    if (!had || want || this.treeReal?.row?.get?.(r.key)?.open !== false) { setShared(K, { ...open, [r.key]: want }); this.relayout(); }\n"
+  "    setShared(K, { ...open, [r.key]: close });\n    this.relayout();\n",
+  "    const had = Object.prototype.hasOwnProperty.call(was, r.key);\n    if (had && !want) { setShared(K, open); this.relayout(); }\n    if (!had || want || this.treeReal?.row?.get?.(r.key)?.open !== false) { setShared(K, { ...open, [r.key]: close }); this.relayout(); }\n"
  ],
  [
-  "MOD2C3E-2 (REV-MOD-2C3d 1) every close lets the key go (a folder open by default, closed: nothing kept, it stays open)",
+  "MOD2C3E-2 (REV-MOD-2C3d 1) every close lets the key go (a folder open by default, closed: nothing kept, it stays open) (re-aimed MERGE-2M2b2: the close record's one write)",
   "main.js",
-  "!want && r.group > 0 ? open :",
-  "!want ? open :"
+  "setShared(K, { ...open, [r.key]: close });",
+  "setShared(K, !want ? open : { ...open, [r.key]: close });"
  ],
  [
-  "MOD2C3E-3 (REV-MOD-2C3d 1) a gray folder's close lets its key go (ef22bc0b's gray case: open again at its next touch)",
+  "MOD2C3E-3 (REV-MOD-2C3d 1) a gray folder's close lets its key go (ef22bc0b's gray case: open again at its next touch) (re-aimed MERGE-2M2b2: the close record's one write; a gray row's alone, a group's close no longer lets go)",
   "main.js",
-  "!want && r.group > 0 ? open :",
-  "!want && (r.group > 0 || r.gray) ? open :"
+  "setShared(K, { ...open, [r.key]: close });",
+  "setShared(K, !want && r.gray ? open : { ...open, [r.key]: close });"
  ],
  [
   "MOD2C3E-4 (REV-MOD-2C3d 5) two tree layouts a click",

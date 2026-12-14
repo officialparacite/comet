@@ -217,14 +217,17 @@ if (on(3)) {
     assert.equal(L.rowOf.size, of.size, `${where}: rowOf holds the rows' paths alone (${L.rowOf.size} for ${of.size})`);
     for (const [p, k] of of) assert.equal(L.rowOf.get(p), k, `${where}: ${p}'s row`);
   };
-  let n = 0, patched = 0, kept = 0, again = 0, busy = 0;
+  let n = 0, patched = 0, kept = 0, again = 0, busy = 0, closedN = 0;
   const chain = (pics, o = {}) => {
     const Hh = new VW.Health(), R = rng(o.seed ?? 3);
     let bq = null, bw = null;
     for (const [k, pic] of pics.entries()) {
       const V = TV.treeVisible(pic, { ...FILTERS(pic.at), health: Hh }), log = TV.logOf(pic);
       for (const now of R() < 0.2 ? [pic.at, pic.at + 600, pic.at + 9500] : [pic.at]) {
-        const x = { now, rowlife: 10, foldto: o.foldto ?? 1, cap: o.cap, width: 1200, open: o.closeAt !== undefined && k >= o.closeAt ? { "target/debug": false } : {} };
+        // ((MOD-2C4d, the review of mod-2c-truth's issue 15) Closed by hand with a close record against every program of the
+        // series (a bare `false` is a close against nobody since MOD-2C4's item 7: the first touch inside opened it, and
+        // seed 4 had no closed row).)
+        const x = { now, rowlife: 10, foldto: o.foldto ?? 1, cap: o.cap, width: 1200, open: o.close !== undefined && k >= o.close.k ? { "target/debug": o.close.rec } : {} };
         // (A staged picture's tree laid out from a copy of the layout before and let go now and then (stage.js: begun
         // again after a relayout): the same picture laid out again from that layout.)
         if (o.letGo && bq && R() < 0.2) { TR.treeLayout(pic, { ...x, before: ST.beforeOf(bq), visible: V, log }); again++; }
@@ -232,6 +235,7 @@ if (on(3)) {
         assert(q.ix && !w.ix, "(the index, then the whole path)");
         assert.equal(sig(q), sig(w), `${o.name} picture ${pic.seq} at +${now - pic.at} ms: the busy rows from what changed lay out what the whole path does`);
         exact(q, `${o.name} picture ${pic.seq}`);
+        if (q.row.get("target/debug")?.closed) closedN++;
         for (const r of q.rows) { const nd = r.busy ? q.nodes.get(r.real) : null; if (r.busy) busy++; if (nd?.mb === r.members) { if (nd.mw === q.ix.w) patched++; else if (bq?.row?.get(r.key)?.members === r.members) kept++; } }
         bq = q; bw = w; n++;
       }
@@ -241,11 +245,13 @@ if (on(3)) {
   // holding one never folds): busy rows on most layouts.)
   for (let s = 1; s <= 10; s++) for (const changes of [false, true]) {
     const list = [...buildSeries(s + 500, { pictures: 40, marks: s % 2 === 0, big: s >= 9 ? 300 : s % 3 === 0 ? 160 : 90, burst: s >= 9 ? 150 : s === 3 ? 90 : 40, quiet: s === 6 ? 0.3 : undefined, step: s >= 9 ? 150 : undefined, sens: s >= 9 ? 0 : undefined })];
-    chain(asTaken(list, changes), { name: `seed ${s}${changes ? " (changes)" : ""}`, seed: s, copies: s % 2 === 1, letGo: s % 3 !== 0, cap: s === 5 ? 5 : undefined, foldto: s === 7 ? "top" : undefined, closeAt: s === 4 ? 20 : undefined });
+    const close = s === 4 ? { k: 20, rec: { runs: [...new Set(list.flatMap(p => p.procs.map(x => x.id)))].map(id => [id, 0]), at: list[19].at } } : undefined;
+    chain(asTaken(list, changes), { name: `seed ${s}${changes ? " (changes)" : ""}`, seed: s, copies: s % 2 === 1, letGo: s % 3 !== 0, cap: s === 5 ? 5 : undefined, foldto: s === 7 ? "top" : undefined, close });
   }
   if (REPLAY) chain(asTaken(REPLAY, true), { name: "E10's replay (changes)", seed: 41, copies: true, letGo: true });
   // (Without E10's replay (the Cloud Desktop's runs) the made-up series alone: fewer busy rows.)
   assert(patched > (REPLAY ? 100 : 60) && kept > 0 && patched + kept > busy * 0.6, `(busy rows' lists patched ${patched} times, kept whole ${kept}, of ${busy} busy rows in ${n} layouts)`);
+  assert(closedN >= 20, `seed 4's target/debug closed by hand in its layouts from picture 20 (${closedN} layouts; 7b60af7's bare false: 0)`);
   pass(`3: a busy folder's paths and kinds kept and patched by what changed below it lay out what the whole path does (${n} layouts, ${busy} busy rows: ${patched} patched, ${kept} kept whole; staged copies, ${again} pictures let go and laid out again, the cap, fold to the top, a busy folder closed by hand, whole and as changes${REPLAY ? ", E10's replay" : ""}); rowOf holds the rows' paths alone`);
 }
 

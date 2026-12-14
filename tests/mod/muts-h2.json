@@ -36,10 +36,10 @@
   ""
  ],
  [
-  "H2-6 the moment oldest first",
+  "H2-6 the moment oldest first (re-aimed MOD-2C4d)",
   "history.js",
-  "keys[j] = ((es[j]?.sensitive ? 0 : SPAN + 1) + age) * B + j; }",
-  "keys[j] = ((es[j]?.sensitive ? 0 : SPAN + 1) + (SPAN - age)) * B + j; }"
+  "keys[j] = ((alarmOf(es[j]) ? 0 : SPAN + 1) + age) * B + j; }",
+  "keys[j] = ((alarmOf(es[j]) ? 0 : SPAN + 1) + (SPAN - age)) * B + j; }"
  ],
  [
   "H2-7 no cap on a process's paths",
@@ -54,10 +54,10 @@
   ""
  ],
  [
-  "H2-9 every kind in the last toucher's colour",
+  "H2-9 every kind in the last toucher's colour (re-aimed MOD-2C4d)",
   "history.js",
-  "kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) }))",
-  "kinds: kindsList(n).map(x => ({ ...x, c: col(by) }))"
+  "kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id), ...(x.k === \"gone\" && away ? { moved: true } : {}) }))",
+  "kinds: kindsList(n).map(x => ({ ...x, c: col(by), ...(x.k === \"gone\" && away ? { moved: true } : {}) }))"
  ],
  [
   "H2-10 a running process moves too",
@@ -168,10 +168,10 @@
   "n === 2 ? `${names[0]}, ${names[1]}`"
  ],
  [
-  "H2-28 a live one's life in ms",
+  "H2-28 a live one's life in ms (re-aimed MOD-2C4d)",
   "history.js",
-  "files`} in its last ${life} s",
-  "files`} in its last ${life * 1000} s"
+  "\"files\"}`}${away(verb)} in its last ${life} s",
+  "\"files\"}`}${away(verb)} in its last ${life * 1000} s"
  ],
  [
   "H2-29 a file named again for each toucher",

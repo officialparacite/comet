@@ -24,7 +24,7 @@
 import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
-import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
+import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord, binWords, folderWords, deviceDid } from "./words.js";
 import { MAC, MAC_NAME, CLOSED_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, LiveCounts, alertFiles, alertPaths, entryLives } from "./tabs.js";
 // ((FW) Whole Mac finished: its running commands in the full layout, a terminal stopped, its processes then ended.)
 import { terminals } from "herdr";
@@ -37,7 +37,7 @@ import { FIRST_PROCS, FIRST_FILES, firstW } from "./panel.js";
 import { ICON } from "./look.js";
 import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl, slotEl, SLOT_DIM } from "./panel.js";
 // (FI) The files Inspector.
-import { filesRows, filesWarm, FilesCache, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
+import { filesRows, filesWarm, FilesCache, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, filesOrder, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
 // ((R2F-c) The picture's budget: the touched files comet-core left out.)
 import { leftOf, heldBackOf, heldWords } from "./files.js";
 // ((P3) Rows never overlap: when a list's rows may glide; the files Inspector's row height.)
@@ -47,7 +47,7 @@ import { snapped } from "./snap.js";
 import { notice, topBar, hintLine, inspector, inspectorIds, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
-import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf } from "./tree.js";
+import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf, REOPENED } from "./tree.js";
 import { listRows, listMeters, pillName } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
 import { List } from "./list.js";
@@ -60,10 +60,10 @@ import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, setti
 import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
-import { lensLevel } from "./lens.js";
+import { lensLevel, unlistedOf } from "./lens.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
-import { Flow, CABLES_MOST } from "./flow.js";
+import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
 import { BAR_H, BAR_H_PANE, MENU_ROW_H, HINT_TEXT, moreMenuEl, chromeOf, topChipsRow, topChips, topKey as barKeyOf, lagSecs } from "./topbar.js";
 import { lookSizes, lookFit } from "./draw.js";
@@ -1757,6 +1757,7 @@ export class Monitor {
     const o = this.treeOpts(now, T, vis), real = treeLayout(pic, { before, ...o, log: logOf(pic) });
     this.treeReal = real;
     this.openMark(real, o.open, now);
+    if (real.reopened?.length || real.letGo?.length) this.treeReopen(real.reopened ?? [], pic, real.letGo ?? []);
     return this.treeHeldOf(real);
   }
   // ((MOD-2C3d, REV-MOD-2C3c finding 5) When each folder with a key in the space's comet.tree.open last had a row in this
@@ -1890,7 +1891,9 @@ export class Monitor {
   // ((T2b) The tree's own settings (shared comet.rowlife, comet.foldto, comet.safety; C2's settings window writes them): a
   // change lays the map out again at once (render watches them), not at the next picture or tick.)
   treeKeysSeen(cx) {
-    const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null]);
+    // ((MOD-2C4, item 7) And the space's folders opened and closed by hand (comet.tree.open.<space>): another copy's click,
+    // or a close given way to, laid out in this one at once, so the layout and every pane agree.)
+    const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null, this.space ? shared(`comet.tree.open.${this.space.id}`) ?? null : null]);
     if (k === this.treeKeys) return;
     const was = this.treeKeys;
     this.treeKeys = k;
@@ -1986,7 +1989,7 @@ export class Monitor {
     // ((FTop) The kind chips' counts changed with the map (a picture, a box's ticks running out): the bar again. ((M7) The
     // kinds menu with it, as with the bar's own redraw: it hangs under the chips, whose widths follow their counts; since
     // SPEED-2b the chips count live files, so most busy pictures change them.)
-    else if (what.map && this.top && JSON.stringify(this.counts()) !== this.countsKey) { this.chipsCounted(); this.kinds?.set_props({ key: this.pk }); }
+    else if (what.map && this.top && JSON.stringify(this.counts(true)) !== this.countsKey) { this.chipsCounted(); this.kinds?.set_props({ key: this.pk }); }
     if (what.map) { this.canvas.redraw({ canvas: true, world: true }, cx); this.fixedParts(); }
     if (what.insp) {
       this.D = this.describe();
@@ -2351,13 +2354,46 @@ export class Monitor {
   barH() { return this.chrome().top; }
   hintH() { return this.chrome().hint; }
   // The kind chips' counts (tabs.js kindCounts) for the picture shown and its visible set, kept while they're the same.
-  counts() {
+  counts(due = false) {
     // ((SPEED-2b, checklist 108) On the tree map the live files by kind (tabs.js LiveCounts: as of the layout's clock and
     // Row life, kept from picture to picture by the visible set's log); boxes as FTop built it.)
+    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them: a file whose row's light waits (its cable growing
+    // to `/`, its ripple on its way: flow.js lightWaits) is counted when it lights (LiveCounts holds its change back until
+    // then; due: the next such time, when the counts are worked out again and the chips drawn: flowFrame).)
     const p = this.pic ?? null, V = this.filters?.last ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.countsFor;
-    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p), L.floor) : kindCounts(p, V) };
-    return this.countsFor.n;
+    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p), L.floor) : kindCounts(p, V), took: undefined, shown: null, next: Infinity };
+    const k = this.countsFor;
+    if (!L) return k.n;
+    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them: a file whose row's light waits (its cable growing
+    // to `/`, its ripple on its way: flow.js lightWaits) counted as it was until its row lights (LiveCounts.shown). Worked
+    // out again when the flow has taken another layout, or once the first of them lights (next: flowRowsShow draws the
+    // chips then); until the flow has taken this layout (a stage before the commit), the counts as last shown.)
+    // ((MOD-2C4f, merge-r2d f at d2f2dba1: the window differed with FRAMES-B1's skips on and off) A held row's light coming
+    // moves them on only when DUE says (refresh's rule, flowRowsShow: the chips drawn again by chipsCounted, which knows
+    // whether the bar must be drawn with them); a draw in between (a chip's flash step, the bar's) draws them as last
+    // counted, so the bar's draw and the chips' own part draw the same counts at the same frame.)
+    // ((MOD-2C4g, REV-MOD-2C4f's finding 1) Judged by the flow's clock once it has taken L (F.now: its last step or take,
+    // the clock the tree's rows and the files Inspector are drawn by), not the monitor's, which runs on through the turn:
+    // a light between the two was counted a frame before its row was drawn lit (the replay's 1.60 s shot: 👁 1 over a
+    // plain `/`).)
+    const F = this.flow, took = F?.took ?? null, now = F && took === L ? F.now : this.now();
+    if (took !== L && this.countsShown !== undefined) return this.countsShown;
+    if (k.took === undefined || k.took !== took || (due && now >= k.next)) {
+      const C = this.liveCounts;
+      k.shown = C.shown(now, this.pathWaits(L), took === L);
+      k.took = took; k.next = C.next;
+    }
+    return this.countsShown = k.shown ?? k.n;
   }
+  // ((MOD-2C4e) When path P's row lights, for layout L's paths (null: nothing waits): its row's light in the flow's waits
+  // (flow.js lightWaits: its ripple on its way, its cable growing, a row not shown yet), by its row's key (L.where, T2's
+  // rule; else L.rowOf); null when it doesn't wait. Only once the flow has taken L (before, its waits are another layout's).)
+  pathWaits(L) {
+    const F = this.flow, W = F?.lightWaits && F.took === L && !F.first ? F.lightWaits(F.now) : null;
+    if (!W?.size) return null;
+    return p => { const r = rowFor(L, p); const t = r ? W.get(r.key) : undefined; return t === undefined ? null : t; };
+  }
+
   // ((SHOW-M7, the lead's call: a chip's count is what that chip alone would show) The ⚠ chip's count: the files ⚠ alone
   // shows, each once (tabs.js alertFiles: every unseen alert's file, and each other file an alert names while its row
   // lives, by the counts' records as of the layout's clock), kept while the picture and the layout are the same.)
@@ -2383,16 +2419,28 @@ export class Monitor {
     if (this.lifeFnL && this.lifeFnL !== this.L) this.lifeFnL = null;
     wasMoved(this.rowsWas, this.L);
   }
-  alertCount() {
+  alertCount(due = false) {
     this.counts();
     const p = this.pic ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.alertsFor;
-    if (c && c.p === p && c.L === L) return c.n;
-    const C = L ? this.liveCounts : null;
-    const lives = C ? q => C.lives(q, L.now) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floorFor(shared(FLOOR_KEY), p?.at ?? Date.now()));
+    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them (counts): worked out again when the flow has
+    // taken another layout or a held alert's row lights.)
+    // ((MOD-2C4g, REV-MOD-2C4f's finding 1) By the flow's clock once it has taken L, as counts'.)
+    const took = L ? this.flow?.took ?? null : null, now = L && took === L ? this.flow.now : this.now();
+    if (L && took !== L && this.alertsShown !== undefined) return this.alertsShown;
+    // ((MOD-2C4f) A held alert's row lighting moves it on only when DUE says, as counts'.)
+    if (c && c.p === p && c.L === L && c.took === took && !(due && now >= c.next)) return c.n;
+    const C = L ? this.liveCounts : null, waits = L ? this.pathWaits(L) : null;
+    const lives = C ? q => C.livesShown(q, L.now, waits, now) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floorFor(shared(FLOOR_KEY), p?.at ?? Date.now()));
     // ((SHOW-M8, the review of SHOW-M7's finding 6) The alerts' files sorted out once a picture (tabs.js alertPaths: a
     // death's layout, up to 30 a second with Busy folders open, sorted every alert again), the lives pass a layout.)
     const P = c && c.p === p ? c.P : alertPaths(p);
-    this.alertsFor = { p, L, P, n: alertFiles(p, lives, P) };
+    // ((MOD-2C4e) An unseen alert's file the chip didn't count yet whose row's light waits: counted when it lights.)
+    let n = alertFiles(p, lives, P), next = Infinity;
+    const had = this.alertsCounted ?? null, held = waits !== null ? new Set() : null;
+    if (held) for (const q of P.unseen) { const at = waits(q); if (at !== null && at > now && !had?.has(q)) { held.add(q); n--; if (at < next) next = at; } }
+    if (!L || took === L) this.alertsCounted = held?.size ? new Set([...P.unseen].filter(q => !held.has(q))) : P.unseen;
+    this.alertsFor = { p, L, P, n, took, next };
+    if (!L || took === L) this.alertsShown = n;
     return this.alertsFor.n;
   }
   // ---------------------------------------------------------------- (C2, round 2) the kind chips coloured
@@ -2958,14 +3006,18 @@ export class Monitor {
   // (tree.js opens one only for true), so a group's close lets its key go. Any other close writes false, as 57db670b
   // did: a folder that reads closed with no key does so only for now (a busy fold, a gray row), and false keeps it closed
   // when touched again, never folded busy, never in a chain (ef22bc0b let such a key go, and the folder opened again by
-  // itself at its next touch). One write and one layout a click.) A key whose folder had no row in this view's layouts
-  // of the space for OPEN_GONE_MS (an hour: a folder deleted, or long out of the tree) goes at the next click in the
-  // space (openMark). Kept, the value (persisted, read at every layout) held a key for every folder ever clicked.)
+  // itself at its next touch). One write and one layout a click.) ((MERGE-2M2b2) Merged with mod-2c-truth: the closed
+  // value is MOD-2C4's close record, a group's too, so no close lets its key go (toggleRow below).) A key whose folder
+  // had no row in this view's layouts of the space for OPEN_GONE_MS (an hour: a folder deleted, or long out of the tree)
+  // goes at the next click in the space (openMark). Kept, the value (persisted, read at every layout) held a key for every
+  // folder ever clicked.)
   // ((MOD-2C3e, REV-MOD-2C3d finding 6) So what these values hold, at most: one value per space ever clicked, each only
   // keys that differ from their folders' defaults, one a folder clicked. Pruning runs only at a click in the space and
   // counts the tree's gray memory as a row, so a space never clicked again, or deleted, keeps its value in shared.json
   // for good (small: his 22 folders' keys are 491 bytes, REV-MOD-2C3c), read only by its own layouts.)
   treeOpen() { const v = this.space ? shared(`comet.tree.open.${this.space.id}`) : null; return v && typeof v === "object" ? v : {}; }
+  // ((MOD-2C4, item 7) A close by hand records the programs touching inside the folder now (tree.js closeRecord: their
+  // runs, the time): it stays closed against them, and another program's touch inside it opens it again (treeReopen).)
   toggleRow(r, cx) {
     if (!this.space) return;
     const K = `comet.tree.open.${this.space.id}`, want = !r.open, was = this.treeOpen(), now = this.now(), open = {};
@@ -2973,11 +3025,31 @@ export class Monitor {
     this.openMark(this.treeReal, was, now);
     const S = this.openSeenBy?.get(this.space.id) ?? null;
     for (const k in was) if (k !== r.key && !(S !== null && now - (S.get(k) ?? now) >= OPEN_GONE_MS)) open[k] = was[k];
+    // ((MERGE-2M2b) The closed value is MOD-2C4's close record (tree.js closeRecord: the runs touching inside it now, after
+    // Row life's floor as every reader takes it: rowlife.js floorFor), not false. ((MERGE-2M2b2, the lead's call Dec 14
+    // 10:28) For every close by hand, a group's too: MOD-2C3e's key let go for a group gives way to the record, so a
+    // group closed by hand opens again as REOPENED at a typed command's or an agent's touch inside it until that row
+    // dies, as a folder does; a close never lets its key go, whatever the folder looks now (busy-folded, gray).)
+    const close = want ? true : closeRecord(this.pic, r.key, now, (this.L?.rowlife ?? 10) * 1000, floorFor(shared(FLOOR_KEY), now));
     this.treeList(r, cx);
-    setShared(K, !want && r.group > 0 ? open : { ...open, [r.key]: want });
+    setShared(K, { ...open, [r.key]: close });
     this.relayout();
     this.rowsHovered();
     this.refresh({ map: true, insp: true, hint: true }, cx);
+  }
+  // ((MOD-2C4, item 7) The closes by hand that KEYS (a layout's reopened) gave way to, forgotten in the shared state once
+  // (a folder's key goes: it opens and folds on its own again; a group's is opened), only while each is still the close
+  // the layout read: every copy of the space (the layout and its panes) works it out alike, the first writes.)
+  // ((MOD-2C4d, the review's issue 14) A group's opened as reopened (tree.js REOPENED), not by hand: GONE (a layout's letGo,
+  // the reopened groups whose row no longer lives) let go then, so it folds into its group row on its own again.)
+  treeReopen(keys, pic, gone = []) {
+    const sid = pic?.space?.id ?? this.space?.id ?? null;
+    if (!sid || sid !== this.space?.id) return;
+    const was = this.treeOpen(), next = { ...was };
+    let n = 0;
+    for (const k of keys) if (k in next && closeOf(next[k]) !== null) { if (groupKeyOf(k)) next[k] = REOPENED; else delete next[k]; n++; }
+    for (const k of gone) if (next[k] === REOPENED) { delete next[k]; n++; }
+    if (n) setShared(`comet.tree.open.${sid}`, next);
   }
   // ((FP) The row under the pointer after a click opened or closed it (or a group): the new layout's (a new object when
   // laid out afresh), so its words name the next click ("close it" once open), not the row as it was before the click.)
@@ -2993,17 +3065,26 @@ export class Monitor {
     // file"). What a click does stays at the line's end.)
     const click = r.kind === "dir" && r.canOpen ? (r.open ? "close it" : "open it") : r.kind === "file" ? "show it in the Inspector" : null;
     // ((SHOW-M, show-contract.md §4.1, §4.6) A library read's row and a backup's row say what they are, who and when.)
-    const at = r.kind === "file" && Array.isArray(r.members) ? r.members[0] : null;
+    // ((MOD-2C4) A folder's row by its own entry (its path, the row's key, among its members while it lives).)
+    const at = r.kind === "file" && Array.isArray(r.members) ? r.members[0] : r.kind === "dir" && Array.isArray(r.members) && r.members.includes(r.key) ? r.key : null;
     const e = typeof at === "string" ? (this.pic?.files ?? []).find(x => x?.path === at) ?? (this.pic?.outside ?? []).find(x => x?.path === at) ?? null : null;
     // ((SHOW-M2, part ENG-LAG) A late touch's row says when it really happened (its row lives from its arrival).)
     const late = e && typeof e.real === "number" ? ` \u00b7 ${lateWords(e.real, this.now())}` : "";
-    if (!r.sens && e && (e.library === true || typeof e.backup_of === "string")) {
+    if (!r.sens && e && (e.library === true || typeof e.backup_of === "string" || e.device === true)) {
       const pr = r.by ? (this.pic?.procs ?? []).find(p => p.id === r.by) : null, name = pr ? shown(pr.name) : null, t = Number(e.real ?? e.last ?? (typeof e.gone === "number" ? e.gone : NaN));
       const ago = Number.isFinite(t) ? agoOf(this.now() - t) : null;
+      // ((MOD-2C4c) A device's row (Settings › Show › Devices on) says what it is, as a library read's.)
+      if (e.device === true) return { text: `${pillName(r)} \u00b7 ${deviceDid(e)}${name ? ` by ${name}` : ""}${ago ? ` ${ago}` : ""} \u00b7 a device (Settings \u203a Show)`, click };
       if (e.library === true) return { text: `${pillName(r)} \u00b7 read${name ? ` by ${name}` : ""}${ago ? ` ${ago}` : ""} \u00b7 a library read (Settings \u203a Show)`, click };
       return { text: `${pillName(r)} \u00b7 ${name ? `${name}'s` : "a"} backup while saving ${shown(baseName(e.backup_of))}${e.gone != null ? `, made and deleted${ago ? ` ${ago}` : ""}` : `, made${ago ? ` ${ago}` : ""}`}`, click };
     }
-    return { text: (r.sens ? `${pillName(r)}  \u26a0 a sensitive file` : pillName(r)) + late, click };
+    // ((MOD-2C4b, the lead's item 5: round 3's V7) A folder's row by its own entry with a touch says what was done to it, when
+    // and by whom (words.js folderWords), a sensitive place's ⚠ after; an engine's fold (.git/, target/: its entry's touches
+    // are those inside it) and a file's row keep their name alone (FIXF-2).)
+    // ((MOD-2C4d, issue 12) An "unlisted" folder's (ENG-2C3's fold of a folder nobody was seen making) as a listed one's.)
+    const fw = r.kind === "dir" && e && e.folder && (!e.folded || unlistedOf(e)) && (Number.isFinite(e.last) || typeof e.gone === "number") ? folderWords(e, r.by, this.pic, this.now(), late !== "") : null;
+    if (fw) return { text: `${pillName(r)} \u00b7 ${fw}${r.sens ? "  \u26a0 a sensitive place" : ""}${late}`, click };
+    return { text: (r.sens ? `${pillName(r)}  \u26a0 ${r.kind === "dir" ? "a sensitive place" : "a sensitive file"}` : pillName(r)) + late, click };
   }
   clear(cx) {
     this.note = null;
@@ -3025,7 +3106,9 @@ export class Monitor {
     if (it.gone) { this.say(`${shown(it.path)} was deleted`, cx); return; }
     // ((B2-Y) A tree row: sensitive by its `sens` (T2's rows), opened at its real place (`real`: its `path` is the tree's
     // spelling, ~/…, $TMPDIR/… or /…).)
-    if (it.sensitive || it.sens) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }
+    // ((MOD-2C4d, the review's issue 1) And by its entry's own flag: a sensitive file whose details alone were read is drawn
+    // as a details read (no alert: lens.js alarmOf), and is still never opened.)
+    if (it.sensitive || it.sens || this.rowEntry(it)?.sensitive) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }
     const path = typeof it.real === "string" && it.real ? it.real : it.kind === "out" ? it.path : `${this.pic.space.folder}/${it.path}`;
     const at = path.startsWith("/") ? { folder: parentOf(path) } : {};
     try {
@@ -3703,7 +3786,8 @@ export class Monitor {
     pruneWas(this.metersWas, this.L);
     this.list.moveNext(cx);
     // (The meters in their scrolling layer, and the pinned `/` with its pointing level and life: list.js metersEl.)
-    return this.list.metersEl(meters, { fade, life });
+    // ((MOD-2C4d, issue 10) `/` waits for its light as the rows do: their waits, its own last-drawn record.)
+    return this.list.metersEl(meters, { fade, life, waits: this.rowWaits(), was: this.rootWas ??= new Map() });
   }
   drawCircles(_cx) {
     // ((FT, FF) In tree mode the heads are the flow's, with its ports: nothing from the boxes.)
@@ -4126,6 +4210,10 @@ export class Monitor {
       let rows = F.takeShown();
       const W = this.rowsWait;
       if (!rows && W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) { rows = true; break; } }
+      // ((MOD-2C4e) Or a row the files Inspector held back, or the chips, lit now (whether or not the tree drew it waiting).)
+      if (!rows && this.filesHeldKeys?.size) { const lit = F.lightWaits(F.now); for (const k of this.filesHeldKeys) if (!lit.has(k)) { rows = true; break; } }
+      // ((MOD-2C4g) By the flow's clock, as the rows and the counts are judged.)
+      if (!rows) { const t = F.now; if (t >= (this.countsFor?.next ?? Infinity) || t >= (this.alertsFor?.next ?? Infinity)) rows = true; }
       if (rows) this.flowRowsShow(cx);
       // ((M1) The Inspectors' slots, lit as the flow says (slotLit): drawn again when that changed with the step.)
       const lit = `${this.slotLit("procs")}/${this.slotLit("files")}`;
@@ -4142,6 +4230,19 @@ export class Monitor {
     const part = this.mapPart, key = { key: this.pk };
     part?.world?.set_props(key);
     part?.meters?.set_props(key);
+    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) The files Inspector's rows and the chips' counts that waited for these
+    // rows (filesFollow, counts): described and drawn again as they light.)
+    if (this.filesHeldBack) this.filesShown(_cx);
+    // (The chips as a count change with the map draws them: refresh's rule, chipsCounted and the kinds menu.)
+    // ((MOD-2C4f) Moved on here (due), not at the draws in between.)
+    // ((MOD-2C4g, REV-MOD-2C4f's finding 1) By the flow's clock (counts, alertCount), so the chips light with the rows.)
+    const now = this.flow?.now ?? this.now(), an = now >= (this.alertsFor?.next ?? Infinity);
+    if (an) this.alertCount(true);
+    // ((MOD-2C4g, REV-MOD-2C4f's finding 2) The kinds' counts moved on first, whether or not a held alert lit with them: a
+    // held alert's row lighting with a file's held 👁 back a frame (`an ||` passed over counts(true), and chipsCounted drew
+    // the counts as last counted).)
+    const moved = now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top) && JSON.stringify(this.counts(true)) !== this.countsKey;
+    if ((an || moved) && this.top) { this.chipsCounted(); this.kinds?.set_props(key); this.chipsDrawn?.(); }
   }
   // (F2) Follow: the newest ripple's row, once each, to L2's monitor.followTo(key, cx) (it scrolls the least, at most once
   // every 0.8 s, and waits while the owner scrolls; CX for its one timer).
@@ -4545,7 +4646,8 @@ export class Monitor {
   // neither). {id, name, count, color, live, started, ended, files, more}.
   momentOf(ref) {
     const h = this.histLinks().proc(ref);
-    if (h) return { ...h, files: h.files.map(f => ({ ...f, view: this.pathView(f.path, h.space) })), color: h.color ?? this.histColor(h.id), live: false, hist: true };
+    // ((MOD-2C4) A folder's own entry written with its slash.)
+    if (h) return { ...h, files: h.files.map(f => ({ ...f, view: this.pathView(f.path, h.space) + (f.dir ? "/" : "") })), color: h.color ?? this.histColor(h.id), live: false, hist: true };
     const pr = (this.pic?.procs ?? []).find(p => p.id === ref);
     if (!pr || !this.treeOn()) return null;
     // (The picture's files by path, made once a picture.)
@@ -4556,7 +4658,8 @@ export class Monitor {
     const mine = whoFiles(this.pic, pr.id), idx = this.histIdx.idx, now = this.now(), end = pr.running ? now : pr.ended ?? now;
     const rule = { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), now) }, R = pr.running ? { life: this.histLife() * 1000, floor: rule.floor } : ruleAt(end, { ...rule, steps: this.stepsNow(now) });
     const { files, more } = filesAt(mine ? { ...pr, files: mine } : pr, idx, end, R.life, R.floor);
-    return { id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), color: pr.hue ?? null, live: Boolean(pr.running), started: pr.started ?? null, ended: pr.ended ?? null, files: files.map(f => ({ ...f, view: this.pathView(f.path, pr.space) })), more };
+    return { id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), color: pr.hue ?? null, live: Boolean(pr.running), started: pr.started ?? null, ended: pr.ended ?? null, files: files.map(f => ({ ...f, view: this.pathView(f.path, pr.space) + (f.dir ? "/" : "") })), more,
+      bin: binWords(pr) };
   }
   // ((H2) What's pointed at changed (pointShown): a process entry, live or history, slides the moment column out with its
   // files; anything else slides it back (kept drawn while it slides, then gone). A history process whose files aren't on
@@ -4634,9 +4737,9 @@ export class Monitor {
     const now = this.now(), life = this.histLife();
     switch (it.kind) {
       case "hist-proc": { const h = this.histLinks().proc(String(it.pid)); return h ? { text: `${procWords(h, now, life, shown)}${h.cmd && h.cmd !== h.name ? ` \u00b7 ${shown(h.cmd)}` : ""}`, click: null } : null; }
-      case "files-hist": { const h = this.histLinks().file(it.path); return h ? { text: `${fileWords(h.path, h.who, now, shown)} \u00b7 ${shown(this.pathView(h.path, h.space))}`, click: null } : { text: shown(this.pathView(it.path)), click: null }; }
+      case "files-hist": { const h = this.histLinks().file(it.path); return h ? { text: `${fileWords(h.path, h.who, now, shown)} \u00b7 ${shown(this.pathView(h.path, h.space))}${h.dir ? "/" : ""}`, click: null } : { text: shown(this.pathView(it.path)), click: null }; }
       case "moment-head": { const M = this.moment?.M; return M ? { text: M.live ? procWords({ ...M, live: true }, now, life, shown) : procWords(M, now, life, shown), click: null } : null; }
-      case "moment-row": { const M = this.moment?.M, f = M?.files.find(x => x.path === it.path); return f ? { text: `${shown(f.view ?? f.path)} \u00b7 ${shown(M.name)}: ${f.kinds.map(k => `${KIND_SAID[k.k]} ${num(k.n)}\u00d7`).join(", ")}${f.at != null ? ` \u00b7 ${agoOf(now - f.at)}` : ""}`, click: null } : null; }
+      case "moment-row": { const M = this.moment?.M, f = M?.files.find(x => x.path === it.path); return f ? { text: `${shown(f.view ?? f.path)} \u00b7 ${shown(M.name)}: ${f.kinds.map(kindSaid).join(", ")}${f.at != null ? ` \u00b7 ${agoOf(now - f.at)}` : ""}`, click: null } : null; }
       case "insp-hist-list": return { text: `History: the processes that ended in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
       case "files-hist-list": return { text: `History: the files whose rows ran out in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
       case "clear-history": return { text: "Clear history: both Inspectors and the tree's gray rows; from now on only new things show", click: "clear it" };
@@ -5018,14 +5121,19 @@ export class Monitor {
     if (String(it.id).startsWith("row:")) return inspectBox(this.rowAsBox(it), pic, now);
     return it.kind === "circle" ? inspectProc(it.pr, pic, this.L, now) : inspectBox(it, pic, now);
   }
+  // ((B2-Y) Tree row R's picture entry by its key first, the engine's path (the space's own files are space-relative there;
+  // the row's `path` is the tree's spelling, ~/… or $TMPDIR/…), then by its path; null when none.)
+  rowEntry(r) {
+    const pic = this.pic;
+    if (!pic || !r) return null;
+    const at = p => p == null ? null : (pic.files ?? []).find(x => x?.path === p) ?? (pic.outside ?? []).find(x => x?.path === p) ?? null;
+    return at(r.key) ?? at(r.path);
+  }
   // ((M1) A picked tree row (a file row's click, a files Inspector row's) shown as the box it stands for (words.js
   // inspectBox): its picture entry, its colour as a box's (a box's by is its toucher's colour, a row's the process id), a
   // folder as a card, an engine's fold as folded, a file outside the space as an outside box.)
   rowAsBox(r) {
-    // ((B2-Y) The row's entry by its key first, the engine's path (the space's own files are space-relative there; the
-    // row's `path` is the tree's spelling, ~/… or $TMPDIR/…), then by its path.)
-    const pic = this.pic, at = p => p == null ? null : pic.files.find(x => x.path === p) ?? pic.outside.find(x => x.path === p) ?? null;
-    const e = at(r.key) ?? at(r.path);
+    const e = this.rowEntry(r);
     return { ...r, kind: r.kind === "dir" ? (r.engine ? "folded" : "card") : r.root === "" ? "file" : "out", by: r.color, sensitive: r.sens, entry: e ?? {}, count: e?.count ?? r.folded };
   }
   // (U2) The comet list's scroll, the copy's own (listAt {space, top, id, off}: px down the list, the row at its top and
@@ -5338,7 +5446,9 @@ export class Monitor {
     // ((P3) Every live file, the programs' own included: filesAll adds those the tree folds into their comets (the visible
     // set's own files), filesRows' answer taken as it is.)
     const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesLens(this.L), log: logOf(this.pic) }) : [];
-    const all = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [], rows = this.filesHeld(on ? this.filesLive(all) : all);
+    const all0 = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [];
+    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the tree's rows show them: filesFollow.)
+    const all = this.treeOn() ? this.filesFollow(all0) : all0, rows = this.filesHeld(on ? this.filesLive(all) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
     // ((FIX) The line fixed in the middle, in a column and slid out alike (the owner's choice in the design questions; the
     // lead's corrected bullet, Dec 12 ~04:30): P3's halfRide and P3b's halfFit reverted. Slid out, its live half lists every
@@ -5378,6 +5488,41 @@ export class Monitor {
     if (L?.lens) { if (C instanceof FilesCache && (C.lk ?? null) === null && C.L) { this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null, rowsOwner: null }); this.filesCache = new FilesCache(); } }
     else if (this.filesKept) { this.filesCache = this.filesKept; this.filesKept = null; }
     return this.filesCache ??= new FilesCache();
+  }
+  // ((MOD-2C4e, the review of MOD-2C4d's issue 4: round 2's order, video 21 at 14-16 s, checklist 77) The files rows ALL as
+  // the tree's rows show them: a row whose tree row's light waits (its cable growing to `/`, its ripple on its way: the
+  // flow's lightWaits by its row's key) joins the list as its row lights (a new one isn't listed yet; one listed before
+  // stays as it was drawn, in its place), so the Inspector never lists a touch the tree hasn't lit. Only once the flow has
+  // taken the layout (before, its waits are another layout's: the rows as they are, nothing kept); FILESDRAWN: the rows as
+  // they were last described so; filesHeldBack: whether some wait (flowRowsShow describes them again as they light). The
+  // view's first picture of a space is listed at once (flow.js `first`).)
+  filesFollow(all) {
+    const F = this.flow, L = this.L, settled = Boolean(F) && F.took === L, W = settled && !F.first && F.lightWaits ? F.lightWaits(F.now) : null;
+    if (!settled) return all;
+    // (DUE: each held row's light as it was first seen, the most it's held: a row touched again while its light waits, or
+    // lit later with a newer ripple, joins at the first.)
+    const due = this.filesDue ??= new Map();
+    if (!W?.size) { this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; due.clear(); return all; }
+    for (const k of [...due.keys()]) if (!W.has(k)) due.delete(k);
+    // ((MOD-2C4g, REV-MOD-2C4f's finding 6) What's held worked out in locals and set at the end: a cut in the loop (Herdr
+    // stopping a turn that ran too long) leaves the rows held as they were, so the next frame describes the Inspector again
+    // as they light; they were let go before the loop, and a cut there left it short of lit rows until a relayout.)
+    let by = null, out = null, moved = false, back = false, keys = null;
+    for (let i = 0; i < all.length; i++) {
+      const r = all[i];
+      let t = r?.key != null ? W.get(r.key) : undefined;
+      if (t !== undefined) { const d = due.get(r.key); if (d === undefined) due.set(r.key, t); else if (d < t) t = d; }
+      if (t === undefined || !(t > F.now)) { if (out) out.push(r); continue; }
+      out ??= all.slice(0, i);
+      back = true;
+      (keys ??= new Set()).add(r.key);
+      by ??= new Map((this.filesDrawn ?? []).map(x => [x.path, x]));
+      const old = by.get(r.path);
+      if (old) { out.push(old); if (old !== r) moved = true; }
+    }
+    const res = out === null ? all : moved ? out.sort(filesOrder) : out;
+    this.filesDrawn = res; this.filesHeldBack = back; this.filesHeldKeys = keys;
+    return res;
   }
   // ((H2, SPEED-3) The files rows ALL whose tree row isn't gray (History on: a gray row's files are below the line): all of
   // them when the layout has no gray row (the tree index's layouts: a gray row holds no live path), with no lookup per
@@ -5488,7 +5633,8 @@ export class Monitor {
       case "files-chip": return { text: "The files Inspector is off screen, that way", click: "bring it into view" };
       // ((H2) The history half's parts.)
       case "files-hist": case "files-hist-list": return this.histHint(it);
-      case "files-head": return { text: it.n ? `Files: the ${num(it.n)} the map shows, alerts first, then the newest touch first` : "Files: none on the map yet (a file shows here when a comet touches it)", click: null };
+      // ((MOD-2C4) The folders a program touched have rows too: counted apart.)
+      case "files-head": return { text: it.n ? `Files: the ${it.dirs > 0 ? `${num(it.n - it.dirs)} ${it.n - it.dirs === 1 ? "file" : "files"} and ${num(it.dirs)} ${it.dirs === 1 ? "folder" : "folders"}` : num(it.n)} the map shows, alerts first, then the newest touch first` : "Files: none on the map yet (a file shows here when a comet touches it)", click: null };
       case "files-list": return { text: `Files: every file the map shows (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       // ((R2F-c, E9) The budget's badge (the head's or the strip's): the numbers as the picture has them.)
       case "files-left": return { text: `comet-core sends the newest ${num(it.sent ?? 0)} touched files; ${num(it.n ?? 0)} older ones aren't shown`, click: null };
@@ -5499,8 +5645,11 @@ export class Monitor {
         if (!r) return { text: shown(this.pathView(it.path)), click: null };
         // ((SHOW-M2, part ENG-LAG) A late touch's real time.)
         const e = (this.pic?.files ?? []).find(x => x?.path === r.path) ?? (this.pic?.outside ?? []).find(x => x?.path === r.path), real = typeof e?.real === "number" ? e.real : null;
-        const did = r.kinds.map(x => `${KIND_SAID[x.k]} ${num(x.n)}\u00d7`).join(", "), when = real !== null ? ` \u00b7 last ${lateWords(real, this.now())}` : r.last != null ? ` \u00b7 last ${ago(this.now() - r.last)}${ago(this.now() - r.last) === "now" ? "" : " ago"}` : "";
-        return { text: `${shown(r.view ?? r.path)}${r.sens ? " \u00b7 a sensitive file" : ""}${did ? ` \u00b7 ${did}` : ""}${when}`, click: "show its row in the tree" };
+        // ((MOD-2C4d, issue 11) A move's old name "moved away", as its tree row's words say.) ((MOD-2C4e, the review of
+        // MOD-2C4d's issue 6) Reads that were all details reads (a stat: ls -la, the prompt) "details read N\u00d7".)
+        const did = r.kinds.map(kindSaid).join(", "), when = real !== null ? ` \u00b7 last ${lateWords(real, this.now())}` : r.last != null ? ` \u00b7 last ${ago(this.now() - r.last)}${ago(this.now() - r.last) === "now" ? "" : " ago"}` : "";
+        // ((MOD-2C4) A folder's row: its name with its slash, "a sensitive place" when it's one (~/.ssh listed).)
+        return { text: `${shown(r.view ?? r.path)}${r.dir ? "/" : ""}${r.sens ? (r.dir ? " \u00b7 a sensitive place" : " \u00b7 a sensitive file") : ""}${did ? ` \u00b7 ${did}` : ""}${when}`, click: "show its row in the tree" };
       }
     }
     return null;
@@ -5968,6 +6117,10 @@ const macWords = a => shown(`${hostWords(a.message || a.code)}${a.help ? ` \u00b
 function filesRead(form) { const v = shared(`comet.files.${form}`); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
 export const FILES_LIT_MS = 1000;
 const KIND_SAID = { read: "read", write: "written", new: "made", gone: "deleted" };
+// ((MOD-2C4e, the review of MOD-2C4d's issue 6) A kind of a files row or a moment row in words: a move's old name "moved
+// away"; reads that were all details reads (files.js kindsOf, history.js filesAt: `details`) "details read N\u00d7", as the
+// tree's folder words say "its details read"; else "read N\u00d7", "written N\u00d7", ...)
+const kindSaid = x => x.moved ? "moved away" : `${x.details ? "details read" : KIND_SAID[x.k]} ${num(x.n)}\u00d7`;
 function keptRead(form) { const v = shared(`comet.insp.${form}`); return v && typeof v === "object" ? v : {}; }
 // (FP1) How far inside its right side a row's line leaves the Inspector when its comet is to the right: (UX1) just
 // outside its port, drawn at the row's right end as far in as a top-level row's is from the left side (listDotX(0)).

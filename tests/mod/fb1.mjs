@@ -355,7 +355,8 @@ if (on(3) && !DUMP && !AGAINST) {
   await w.frame(600);
   // A count change within the chips' room: the chips and the kinds menu alone; the next frame on the flash's step, the
   // chips alone again; the bar never.
-  const step = async (pic, ms = 0) => { const r0 = rendersOf(w); w.core.push(pic); await w.frame(); await w.frame(5); await w.frame(5); if (ms) await w.frame(ms); const r1 = rendersOf(w), d = {}; for (const k of new Set([...Object.keys(r0), ...Object.keys(r1)])) if ((r1[k] ?? 0) !== (r0[k] ?? 0)) d[k] = (r1[k] ?? 0) - (r0[k] ?? 0); return d; };
+  // ((MOD-2C4e) The chips' counts follow the rows: the frames on until the picture's rows have lit.)
+  const step = async (pic, ms = 0) => { const r0 = rendersOf(w); w.core.push(pic); await w.frame(); await w.frame(5); await w.frame(5); for (let t = 0; t < 2000 && (m.flow.lightWaits(m.flow.now).size || m.flow.waiting.size); t += 5) await w.frame(5); if (ms) await w.frame(ms); const r1 = rendersOf(w), d = {}; for (const k of new Set([...Object.keys(r0), ...Object.keys(r1)])) if ((r1[k] ?? 0) !== (r0[k] ?? 0)) d[k] = (r1[k] ?? 0) - (r0[k] ?? 0); return d; };
   let d = await step(countsPic(2, at0 + 300, 4, 2));
   const lit = chipsOf(w);
   assert(!d.TopPart && d.ChipsPart >= 1 && d.KindsPart >= 1, `a count up within its room: the chips and the kinds menu, not the bar (${JSON.stringify(d)})`);
@@ -392,6 +393,8 @@ if (on(3) && !DUMP && !AGAINST) {
     assert(was === "nine" && tabName() === "nine" && (rendersOf(W).TopPart ?? 0) === (rq.TopPart ?? 0), `(the other space renamed in Herdr, no bar drawn for it: "${was}" -> "${tabName()}")`);
     const r0 = rendersOf(W);
     W.core.push(countsPic(2, at0 + 300, 4, 2)); await W.frame(); await W.frame(5); await W.frame(5);
+    // ((MOD-2C4e) The count rises as its row lights (the chips follow the rows).)
+    for (let t = 0; t < 2000 && (M.flow.lightWaits(M.flow.now).size || M.flow.waiting.size); t += 5) await W.frame(5);
     const r1 = rendersOf(W);
     assert((r1.TopPart ?? 0) > (r0.TopPart ?? 0) && (r1.ChipsPart ?? 0) > (r0.ChipsPart ?? 0) && tabName() === "ninety", `a count change after the bar's own words changed: the bar too, the new name in its tab ("${tabName()}"; the bar drawn ${(r1.TopPart ?? 0) - (r0.TopPart ?? 0)} times)`);
     noErrors(W);

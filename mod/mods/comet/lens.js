@@ -77,23 +77,25 @@ function see(e, kinds) {
     const o = timesOf(w);
     if (o !== null) {
       let tOn = -Infinity, dOn = null, out = false;
-      for (const k in o) {
-        const at = Number(o[k]);
+      for (const k0 in o) {
+        const k = kindOfKey(o, k0);
+        if (k === null) continue;
+        const at = timeOfKind(o, k);
         if (!Number.isFinite(at)) continue;
         if (!kinds.has(k)) { out = true; continue; }
         if (at > tOn || (at === tOn && (RANK[k] ?? 0) > (RANK[dOn] ?? 0))) { tOn = at; dOn = k; }
       }
       if (dOn === null) { all = false; continue; }
-      if (!out && o[w[1]] !== undefined) {
+      if (!out && Number.isFinite(timeOfKind(o, w[1]))) {
         (kept ??= []).push(w);
         const at = Number(w[3]);
         if (Number.isFinite(at) && at >= t) t = at;
-        for (const k in o) kindAt(k, Number(o[k]));
+        for (const k0 in o) { const k = kindOfKey(o, k0); if (k !== null) kindAt(k, timeOfKind(o, k)); }
         continue;
       }
       all = false;
       const on = {};
-      for (const k in o) if (kinds.has(k) && Number.isFinite(Number(o[k]))) { on[k] = o[k]; kindAt(k, Number(o[k])); }
+      for (const k0 in o) { const k = kindOfKey(o, k0); if (k !== null && kinds.has(k)) { const at = timeOfKind(o, k); if (Number.isFinite(at)) { on[k] = at; kindAt(k, at); } } }
       (kept ??= []).push([w[0], dOn, dOn === w[1] ? w[2] : 1, tOn, on]);
       if (tOn >= t) t = tOn;
       continue;
@@ -117,7 +119,73 @@ function see(e, kinds) {
 
 // ((SHOW-M6) A who row's kinds and each one's newest time (the engine's fifth field), or null when it has none: then its
 // own kind (w[1]) at its time (w[3]) is all it says. RANK: the most a program did, as the engine orders them.)
-export const timesOf = w => { const o = Array.isArray(w) ? w[4] : null; return o !== null && typeof o === "object" && !Array.isArray(o) ? o : null; };
+// ((MOD-2C4c, changes-protocol.md "The truth check's engine findings" 1) A details read (stat: `{details: T}`, did "read")
+// is a read for every count, chip and lens: its time is the read's (the newer of the two when a row has both), so each
+// reader of a row's kinds takes it as a read; only a folder's words tell them apart (words.js folderWords reads w[4]).)
+// ((MOD-2C4d, the review of mod-2c-truth's issue 6) The object as sent, no copy (a copy for every details row cost the chips'
+// counts 4.28 -> 5.43 ms over 8,000 rows): each reader takes its keys through kindOfKey and their times through timeOfKind.)
+export const timesOf = w => {
+  const o = Array.isArray(w) ? w[4] : null;
+  return o === null || typeof o !== "object" || Array.isArray(o) ? null : o;
+};
+/** The kind key K of a per-kind object O (timesOf's) stands for: `details` is a read's, none (null) beside a read's own key
+ * (that key says both); any other itself. */
+export const kindOfKey = (o, k) => k === "details" ? (o.read === undefined ? "read" : null) : k;
+/** Kind K's time in per-kind object O: a read's the newer of its read and its details read; NaN when it has none. */
+export const timeOfKind = (o, k) => {
+  const v = Number(o[k]);
+  if (k !== "read" || o.details === undefined) return v;
+  const d = Number(o.details);
+  return Number.isFinite(d) && !(Number.isFinite(v) && v >= d) ? d : v;
+};
+/** Who row W's per-kind object with its details read folded into its read (a copy only when it has one): for what keeps it
+ * (History's rows, `t`). */
+export const foldedTimes = w => {
+  const o = timesOf(w);
+  if (o === null || o.details === undefined) return o;
+  const out = {};
+  for (const k in o) { const q = kindOfKey(o, k); if (q !== null) out[q] = timeOfKind(o, q); }
+  return out;
+};
+// ((MOD-2C4d, the review of mod-2c-truth's issue 1; the lead's ruling, truth2c-fix-plan #9: a details read of a sensitive
+// file "shows as a details read and doesn't raise ⚠; reading its content still does") Whether entry E is drawn as an alert
+// (red, ⚠, an alert row, a red ripple, History's triangle): an alert names its path (ALERTED: a Set of the paths the
+// picture's alerts name, or null), or it's sensitive and one of its touches is more than a details read: a who row with a
+// kind other than `details` (a content read, a write, made, gone, a folder's listing), a deletion, or no who rows to say
+// (its own `did`). A sensitive entry whose every touch is a details read (ls -la, git status and the prompt stat'ing .env;
+// ls -la ~ stat'ing ~/.ssh) is drawn as the details read it is. Its `sensitive` alone still guards the file itself
+// (main.js never opens it in $EDITOR). Every reader that draws an alert asks this.
+export const alarmOf = (e, alerted = null) => Boolean(e) && ((alerted !== null && alerted.size > 0 && alerted.has(e.path)) || (Boolean(e.sensitive) && !detailsOnly(e)));
+/** Whether every touch of entry E is a details read: who rows whose only kind is `details`, no deletion. */
+export function detailsOnly(e) {
+  const who = Array.isArray(e?.who) ? e.who : null;
+  if (who === null || e.gone) return false;
+  let any = false;
+  for (let i = 0; i < who.length; i++) {
+    const w = who[i];
+    if (!Array.isArray(w)) continue;
+    const o = w[4];
+    if (o === null || typeof o !== "object" || Array.isArray(o) || o.details === undefined) return false;
+    for (const k in o) if (k !== "details") return false;
+    any = true;
+  }
+  return any;
+}
+// ((MOD-2C4d, the review of mod-2c-truth's issue 11) Whether entry E's crossing out is a move's (its old name): the who row
+// that crossed it out (its newest with a `gone` kind) is the mover's mark, [ID, "write", 0, T, {gone: T}], counting
+// nothing (changes-protocol.md "The truth check's engine findings" 2). Every reader says "moved away" for it, never
+// "deleted" (words.js folderWords' rule).
+export function movedAway(e) {
+  if (e?.gone == null || e.gone === false || !Array.isArray(e.who)) return false;
+  let w0 = null, t0 = -Infinity;
+  for (const w of e.who) { const o = Array.isArray(w) ? w[4] : null; if (o && typeof o === "object" && o.gone !== undefined && Number(o.gone) >= t0) { t0 = Number(o.gone); w0 = w; } }
+  return w0 !== null && Number(w0[2]) === 0;
+}
+// ((MOD-2C4d, the review's issue 12) A folder nobody was seen making (ENG-2C3: `folded: true, why: ["unlisted"], count:
+// null`) is a folder's own entry for its words and its slash, as a listed one is; the tree draws it as the engine's fold.)
+export const unlistedOf = e => Boolean(e?.folder && e.folded) && Array.isArray(e.why) && e.why.includes("unlisted");
+/** Whether who row W is a move's mark (counting nothing, its kinds a `gone` alone). */
+export const markRow = w => Array.isArray(w) && Number(w[2]) === 0 && w[4] !== null && typeof w[4] === "object" && w[4].gone !== undefined;
 export const RANK = Object.freeze({ read: 1, write: 2, new: 3, gone: 4 });
 /** ((SHOW-M7, the review of SHOW-M6, finding 3) The kinds who row W's program did, each at its own newest time, to F(kind,
  * ms): its kinds' times where it has them (a delete-only row, [id, "write", 1, T, {gone: T}], did no write), else its own
@@ -125,12 +193,13 @@ export const RANK = Object.freeze({ read: 1, write: 2, new: 3, gone: 4 });
 export function kindsDone(w, f, gone = true) {
   if (!Array.isArray(w)) return;
   const o = timesOf(w);
-  if (o !== null) { for (const k in o) { if (k === "gone" && !gone) continue; const at = Number(o[k]); if (Number.isFinite(at) && RANK[k] !== undefined) f(k, at); } return; }
+  // ((MOD-2C4d, issue 6) A details read F's read at its own time: F keeps a kind's newest, so a row with both gives the newer.)
+  if (o !== null) { for (const k0 in o) { const k = k0 === "details" ? "read" : k0; if (k === "gone" && !gone) continue; const at = Number(o[k0]); if (Number.isFinite(at) && RANK[k] !== undefined) f(k, at); } return; }
   if (typeof w[1] === "string" && (w[1] !== "gone" || gone)) f(w[1], Number(w[3]) || 0);
 }
 /** ((SHOW-M7, finding 3) The touches who row W counts under its own kind: its count when its kind is one of its kinds (or
  * it has no times), else none (a delete-only row's "write"); each other kind it did counts once. */
-export const ownCount = w => { const o = timesOf(w); return o === null || Number.isFinite(Number(o[w[1]])) ? Math.max(1, Number(w[2]) || 0) : 0; };
+export const ownCount = w => { const o = timesOf(w); return o === null || Number.isFinite(Number(o[w[1]])) || (w[1] === "read" && Number.isFinite(Number(o.details))) ? Math.max(1, Number(w[2]) || 0) : 0; };
 /** ((SHOW-M6, the lead's call on the review of SHOW-M5, finding 3) Entry E's newest time of each kind (read, write, new,
  * gone: its who rows' own times, its deletion; -Infinity for a kind it has none of), into OUT (a 4-slot array): each kind
  * is counted (the chips) and seen (the lens) while its own time is within Row life. */
@@ -142,7 +211,8 @@ export function kindTimesOf(e, out) {
       const w = who[i];
       if (!Array.isArray(w)) continue;
       const o = timesOf(w);
-      if (o !== null) { for (const k in o) { const j = SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } continue; }
+      // ((MOD-2C4d, issue 6) A details read in the read's slot: the newer of the two stays.)
+      if (o !== null) { for (const k in o) { const j = k === "details" ? 0 : SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } continue; }
       const j = SLOT[w[1]], at = Number(w[3]);
       if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at;
     }

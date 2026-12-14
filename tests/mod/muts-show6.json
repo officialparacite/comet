@@ -66,9 +66,9 @@
   "if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a);"
  ],
  [
-  "SM6-11 a held touch ripples from the click, not from its take",
+  "SM6-11 a held touch ripples from the click, not from its take (re-aimed MOD-2C4e)",
   "flow.js",
-  "        const start = b.at + Math.min(REPLAY_MS, Math.max(0, t.t - b.t0));",
+  "        const start = Math.max(b.at + Math.min(REPLAY_MS, Math.max(0, t.t - b.t0)), Number.isFinite(t.land) ? t.land : -Infinity);",
   "        const start = now;"
  ],
  [
@@ -150,10 +150,10 @@
   "  for (let j = 0; j < 4; j++) if (KT[j] > floor) out[j] = lastIn(e) + life;"
  ],
  [
-  "SM6-25 the files list says only the most a program did (finding 4)",
+  "SM6-25 the files list says only the most a program did (finding 4) (re-aimed MOD-2C4d)",
   "files.js",
-  "    if (o !== null) for (const q in o) if (q !== k && Number.isFinite(Number(o[q]))) {",
-  "    if (false) for (const q in o) if (q !== k && Number.isFinite(Number(o[q]))) {"
+  "    if (o !== null) for (const q0 in o) { const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== k &&",
+  "    if (false) for (const q0 in o) { const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== k &&"
  ],
  [
   "SM6-26 a deletion's deleter from the kept rows only (finding 5)",

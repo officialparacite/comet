@@ -62,7 +62,8 @@ export function filesAt(pr, byPath, when, life) {
   let top = -Infinity;
   for (let i = 0; i < list.length; i++) {
     const f = list[i], path = Array.isArray(f) ? f[0] : null;
-    if (typeof path !== "string" || !path) continue;
+    // ((MOD-2C4, applied to the reference) The space's own folder's entry is at "": a path as any.)
+    if (typeof path !== "string" || (!path && byPath.get(path)?.folder !== true)) continue;
     const at = Number.isFinite(f[2]) ? f[2] : -Infinity;
     if (at > -Infinity && at < from) continue;
     pick.push(i); es.push(byPath.get(path)); ats.push(at);
@@ -101,6 +102,8 @@ export function filesAt(pr, byPath, when, life) {
       if (gone) kinds.push({ k: "gone", n: 1 });
     }
     out[q] = { path, kinds, at: at > -Infinity ? at : null, sens: Boolean(e?.sensitive) };
+    // ((MOD-2C4, applied to the reference) A folder's own entry: its name written with its slash.)
+    if (e?.folder && !e.folded) out[q].dir = true;
   }
   return { files: out, more: n - keep };
 }
@@ -115,7 +118,8 @@ function whoAfresh(pic, pr) {
   const m = new Map();
   for (const l of [pic.files, pic.outside]) for (const e of l ?? []) {
     const who = e?.who;
-    if (!Array.isArray(who) || typeof e.path !== "string" || (e.folder && !e.folded) || (e.folded && !e.did)) continue;
+    // ((MOD-2C4, applied to the reference) A folder's own entry with a touch counts as a file's; a plain one (no touch) not.)
+    if (!Array.isArray(who) || typeof e.path !== "string" || (e.folded && !e.did) || (e.folder && !e.folded && lastOf(e) === null)) continue;
     for (const w of who) {
       if (!Array.isArray(w)) continue;
       any = true;
@@ -156,7 +160,8 @@ export function fileEntry(e, last, moved, color, names) {
   if (e.gone) n.gone = 1;
   who.sort((a, b) => (a.at ?? -Infinity) - (b.at ?? -Infinity));
   const col = id => id && typeof color === "function" ? color(id) ?? null : null;
-  return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) })), who, by, sens: Boolean(e.sensitive), color: col(by) };
+  // ((MOD-2C4, applied to the reference) A folder's own entry kept as a file's: dir.)
+  return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) })), who, by, sens: Boolean(e.sensitive), color: col(by), ...(e.folder && !e.folded ? { dir: true } : {}) };
 }
 
 // ((SHOW-M2, applied to the reference) What the caps let go, by key, at its time (an end, a move): never taken back while
@@ -203,7 +208,8 @@ export class History {
       if (s.seen > S.cleared && now - s.seen < keep) { S.procs.set(id, moreAfresh(procEntry(s.pr, s.seen, indexOf(s.pic), life, o.color), whoAfresh(pic, s.pr), s.seen, life)); changed = true; }
     }
     for (const l of [pic.files, pic.outside]) for (const e of l ?? []) {
-      if (!e || typeof e.path !== "string" || e.folder) continue;
+      // ((MOD-2C4, applied to the reference) A folder's own entry too; an engine's fold not.)
+      if (!e || typeof e.path !== "string" || (e.folder && e.folded)) continue;
       const last = lastOf(e);
       if (last === null || !touchedFile(e)) continue;
       const moved = last + life, was = S.files.get(e.path), alert = Boolean(o.alerts?.has?.(e.path));

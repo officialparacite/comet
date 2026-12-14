@@ -198,6 +198,10 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
   assert(w.core.macDid("t1", { procs: WHOLE.procs, files: WHOLE.files.filter(f => f.did), at: WHOLE.at }), "(kiro's terminal recorded)");
   await w.frame(5);
   assert.equal(root().name, "/", "still \"/\" with the recorded rows under it");
+  // ((MOD-2C4e) The files Inspector follows the rows' lights (truth2c §17), and this fixture's recorded picture is ~7.5 s
+  // behind the Init picture's clock (its ripples set that far on the view's clock, at 0647eb1 too): what's checked here is
+  // how its rows spell their paths, so its list is taken as the picture gives it.)
+  m.filesFollow = all => all; m.filesShown(null); await w.frame();
   const names = m.L.rows.map(r => r.name);
   // ((M5) T2's tree from /: Whole Mac's one depth-0 row is the pinned / (its root spelled "/"), the space's own.)
   assert(m.L.rows.filter(r => r.depth === 0).every(r => r.pinned && r.key === "/"), "one root: / (no ~ or $TMPDIR roots: every path is inside /)");

@@ -56,6 +56,8 @@ if (on()) {
   let drawn = 0; const cd = m.chipsDrawn.bind(m); m.chipsDrawn = () => { drawn++; cd(); };
   w.core.push(next);
   await w.frame(); await w.frame(); await w.frame(20);
+  // ((MOD-2C4e) The chips count the new reads as their rows light (the review of MOD-2C4d's issue 4).)
+  await w.lights();
   assert(drawn >= 1, `the strip asked to be drawn again with the bar (chipsDrawn: ${drawn})`);
   // ((SPEED-2b) The chips count live files now (checklist 108): what ran out of its row life meanwhile leaves them, so the
   // rise is the new reads' against the same picture at the same moment without them.)

@@ -44,13 +44,13 @@
  [
   "T2-7 the meter the life used",
   "tree.js",
-  "const meter = live ? Math.min(1, left / life) : 0,",
-  "const meter = live ? Math.min(1, 1 - left / life) : 0,"
+  "    const meter = live ? Math.min(1, left / life) : 0;",
+  "    const meter = live ? Math.min(1, 1 - left / life) : 0;"
  ],
  [
-  "T2-8 a space's row dies (re-aimed LAYOUT-2C: its line moved)",
+  "T2-8 a space's row dies (re-aimed LAYOUT-2C: its line moved) (re-aimed MERGE-2M2b2: MOD-2C4's self term in LAYOUT-2C's light object)",
   "tree.js",
-  "LT.ends = live && !always ? now + left : Infinity;",
+  "LT.ends = live && (!always || self) ? now + left : Infinity;",
   "LT.ends = live ? now + left : Infinity;"
  ],
  [
@@ -102,9 +102,9 @@
   "\n"
  ],
  [
-  "T2-18 busy count of rows, not files",
+  "T2-18 busy count of rows, not files (re-aimed MOD-2C4d)",
   "tree.js",
-  "r.busy = { count: cur.count,",
+  "r.busy = { count: cur.count - ownN,",
   "r.busy = { count: liveIn(cur),"
  ],
  [
@@ -282,10 +282,10 @@
   "if (v !== undefined && !(mineOnly && tagAt.get(q) === \"/\")) at.set(q, v);"
  ],
  [
-  "T2-50 index: a gray folder's +N 0 (re-aimed LAYOUT-2C3: its line changed)",
+  "T2-50 index: a gray folder's +N 0 (re-aimed LAYOUT-2C3: its line changed) (re-aimed MERGE-2M2b2: MOD-2C4's selfW beside ownW)",
   "tree.js",
-  "for (const r of grays) r.folded = allOf(r.a) - ownW(r.a) - (r.tag",
-  "for (const r of grays) r.folded = 0 * allOf(r.a) - 0 * ownW(r.a) - 0 * (r.tag"
+  "for (const r of grays) r.folded = allOf(r.a) - ownW(r.a) - selfW(r) - (r.tag",
+  "for (const r of grays) r.folded = 0 * allOf(r.a) - 0 * ownW(r.a) - 0 * selfW(r) - 0 * (r.tag"
  ],
  [
   "T2-51 a gray file shows +N",
@@ -338,14 +338,14 @@
  [
   "T2-59 a comet.rowlife change waits for a picture",
   "main.js",
-  "const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null]);",
-  "const k = JSON.stringify([null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null]);"
+  "const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null, this.space",
+  "const k = JSON.stringify([null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null, this.space"
  ],
  [
   "T2-60 a comet.foldto change waits for a picture",
   "main.js",
-  "const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null]);",
-  "const k = JSON.stringify([shared(ROWLIFE) ?? null, null, shared(SAFETY) ?? null]);"
+  "const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null, this.space",
+  "const k = JSON.stringify([shared(ROWLIFE) ?? null, null, shared(SAFETY) ?? null, this.space"
  ],
  [
   "T2-61 render doesn't watch the tree's settings",
@@ -354,10 +354,10 @@
   "\n"
  ],
  [
-  "T2-62 index: / tree's gray +N counts a standing space's files (re-aimed LAYOUT-2C3: its line changed)",
+  "T2-62 index: / tree's gray +N counts a standing space's files (re-aimed LAYOUT-2C3: its line changed) (re-aimed MERGE-2M2b2: MOD-2C4's selfW beside ownW)",
   "tree.js",
-  "r.folded = allOf(r.a) - ownW(r.a) - (r.tag === \"/\" ? alone.reduce(",
-  "r.folded = allOf(r.a) - ownW(r.a) - (false ? alone.reduce("
+  "r.folded = allOf(r.a) - ownW(r.a) - selfW(r) - (r.tag === \"/\" ? alone.reduce(",
+  "r.folded = allOf(r.a) - ownW(r.a) - selfW(r) - (false ? alone.reduce("
  ],
  [
   "T2-63 whole path: / tree's gray +N counts a standing space's files",

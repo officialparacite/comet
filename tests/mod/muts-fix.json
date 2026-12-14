@@ -9,7 +9,7 @@
  ["FIX-7 (1) a row the pointer holds folded", "tree.js", "k.sens || k.hold || spaceWay.has(k.a)", "k.sens || spaceWay.has(k.a)"],
  ["FIX-8 (1) a held file's hold not passed up its folders", "tree.js", "        if (k.hold) hold = true;\n", ""],
  ["FIX-9 (1) a held item not marked held", "tree.js", "hold: held.size > 0 && held.has(e.path),", "hold: false,"],
- ["FIX-10 (1) an alerted file not sensitive", "tree.js", "const isSens = e => Boolean(e?.sensitive) || (alerted.size > 0 && alerted.has(e?.path));", "const isSens = e => Boolean(e?.sensitive);"],
+ ["FIX-10 (1) an alerted file not sensitive (re-aimed MOD-2C4d)", "tree.js", "  const isSens = e => alarmOf(e, alerted);", "  const isSens = e => alarmOf(e, null);"],
  ["FIX-11 (1) the space's way only its folder", "tree.js", "for (const s of spaces) if (s.joined) for (let q = s.folder; q !== \"/\"; q = upA(q)) spaceWay.add(q);", "for (const s of spaces) if (s.joined) spaceWay.add(s.folder);"],
  ["FIX-13 (2) every wave puts the move off again ((MOTION-b) re-aimed)", "rowmove.js", "    const most = this.firstDraw == null ? Infinity : this.firstDraw + MOVE_MOST;", "    const most = Infinity;"],
  ["FIX-14 (2) a due move not drawn yet counts as done ((MOTION-b) re-aimed)", "rowmove.js", "    if (!this.pending) { this.pending = true; this.firstDraw = null; this.firstM = null; }", "    { this.pending = true; this.firstDraw = null; this.firstM = null; }"],
@@ -41,7 +41,7 @@
  ["FIX-40 (6) a set handed during a staged relayout ignored", "main.js", "if (this.relayWant.vis !== undefined) St.given = this.relayWant.vis; ", ""],
  ["FIX-41 (6) a second ask before the task begins forgets the set", "main.js", "vis: vis !== undefined ? vis : this.relayWant?.vis };", "vis };"],
  ["FIX-42 (6) a layout made at once keeps an older set handed", "main.js", "    if (this.relayWant) this.relayWant.vis = undefined;\n", ""],
- ["FIX-43 (6) a click on a folder staged", "main.js", "    this.treeList(r, cx);\n    setShared(K, !want && r.group > 0 ? open : { ...open, [r.key]: want });\n    this.relayout();", "    this.treeList(r, cx);\n    setShared(K, !want && r.group > 0 ? open : { ...open, [r.key]: want });\n    this.relaySoon(cx);"],
+ ["FIX-43 (6) a click on a folder staged (re-aimed MERGE-2M2b2: the close record's one write)", "main.js", "    this.treeList(r, cx);\n    setShared(K, { ...open, [r.key]: close });\n    this.relayout();", "    this.treeList(r, cx);\n    setShared(K, { ...open, [r.key]: close });\n    this.relaySoon(cx);"],
  ["FIX-44 (6) a key in the search bar staged (re-aimed LAYOUT-2C3: its line changed)", "filter.js", "    m.canvas?.reaim?.();\n    m.relayout();\n    m.refresh(what ? { top: true, map: true, insp: true, hint: true, ...what } : { top: true, map: true, insp: true, hint: true }, cx);\n    if (words)", "    m.canvas?.reaim?.();\n    m.relaySoon(cx, { top: true, map: true, insp: true, hint: true });\n    if (words)"],
  ["FIX-45 (4b) the ring 60% as bright as its head again", "draw.js", "RING_LEAST = 1.5, RING_O = 0.9;", "RING_LEAST = 1.5, RING_O = 0.6;"],
  ["FIX-46 (4b) the ring under the pointer no brighter than the rest", "draw.js", "alpha(color, hot ? (run ? 1 : 0.6) : RING_O * op)", "alpha(color, RING_O * op)"],
@@ -52,8 +52,8 @@
  ["FIX-51 (8a) a stopped space stays in comet.open (muts-ftop N1)", "nav.js", "      if (a.ok && a.answer?.kind === \"open\") this.share(a.answer);\n      this.unmark(id);", "      this.unmark(id);"],
  ["FIX-52 (8a) Whole Mac a lost space (muts-ftop N2)", "nav.js", "    if (id === MAC) return { ...MAC_SPACE };\n", ""],
  ["FIX-53 (8b) an engine's fold opens on a click (muts-ft F44)", "main.js", "if (n < 2 && found.canOpen) this.toggleRow(found, cx);", "if (n < 2) this.toggleRow(found, cx);"],
- ["FIX-54 (8b) the hint without its folder (muts-ft F47) (re-aimed FIXF-2)", "main.js", "    return { text: (r.sens ? `${pillName(r)}  \\u26a0 a sensitive file` : pillName(r)) + late, click };", "    return { text: (r.sens ? `${pillName(r)}  \\u26a0 a sensitive file` : r.name) + late, click };"],
+ ["FIX-54 (8b) the hint without its folder (muts-ft F47) (re-aimed FIXF-2)", "main.js", "\"a sensitive file\"}` : pillName(r)) + late, click };", "\"a sensitive file\"}` : r.name) + late, click };"],
  ["FIX-55 (8b) the Group row writes nothing (muts-ft F56)", "settings.js", "act: _cx => setShared(TRY, { ...now, group: !on }) };", "act: _cx => {} };"],
  ["FIX-56 (8c) the rows not drawn again once the pulse arrived (muts-merge-f1 MF16)", "main.js", "      if (!rows && W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) { rows = true; break; } }\n", ""],
- ["MOD2C3D-25 (REV-MOD-2C3c 5) a click that opens a folder with a key lets the key go (692a1a65's rule: opened by hand lost, its listing not shown)", "main.js", "setShared(K, !want && r.group > 0 ? open :", "setShared(K, (want ? r.key in was : r.group > 0) ? open :"]
+ ["MOD2C3D-25 (REV-MOD-2C3c 5) a click that opens a folder with a key lets the key go (692a1a65's rule: opened by hand lost, its listing not shown) (re-aimed MERGE-2M2b2: the close record's one write)", "main.js", "setShared(K, { ...open, [r.key]: close });", "setShared(K, want && r.key in was ? open : { ...open, [r.key]: close });"]
 ]

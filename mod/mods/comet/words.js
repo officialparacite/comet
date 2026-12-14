@@ -7,6 +7,7 @@ import { procColor } from "./hues.js";
 import { plain, shellOf, wrapperOf, foldOf, isRoot, leadOf } from "./comets.js";
 // ((SHOW-M5) A late process's real end (its `ended` moved to its arrival).)
 import { realEnd } from "./history.js";
+import { movedAway } from "./lens.js";
 
 export const DID = { read: "read", write: "written", new: "made" };
 // A layout's name on screen: the ram layout is CATALYST, as its own strip says (the owner, Dec 10 2026: "The
@@ -52,9 +53,84 @@ export function accountWords(pr, pic, now) {
   const last = at ? `, ${DID_VERB[did] ?? "touched"} ${shown(at)}${Number.isFinite(t) ? ` ${said(now - t)}` : ""}` : "";
   return `${shown(pr.name)}, run by the account ${shown(pr.account)}${last}`;
 }
+// ((MOD-2C4, TRUTH-2C's finding 5; MOD-2C4c, ENG-2C4's engine 3c39cc2: changes-protocol.md "The truth check's engine
+// findings" 4) The file a process runs, as the engine names it: `exe`, the path it was started by (the Mac; for a `#!`
+// script its interpreter as the line names it), `real`, that file through its links (Linux sends this alone), `script`,
+// the `#!` script it runs: "/opt/homebrew/bin/eza → …/Cellar/eza/0.23.5/bin/eza" (the folders both start with said once
+// as …, when that's more than / or ~), a path once when it's its own real path, the script first ("~/w/run.sh, a script
+// run by /usr/bin/env"); null when the picture names none.
+const elide = (a, b) => {
+  const A = a.split("/"), B = b.split("/");
+  let i = 0;
+  while (i < A.length - 1 && i < B.length - 1 && A[i] === B[i]) i++;
+  // (At least one named folder: "/opt/homebrew" or "~/.local" said once; "/" or "~" alone are no shorter as "…".)
+  return i >= 2 && B.slice(0, i).join("/").length > 1 ? `\u2026/${B.slice(i).join("/")}` : b;
+};
+const pathOf = x => typeof x === "string" && x ? x : null;
+export function binWords(pr) {
+  const exe = pathOf(pr?.exe), real = pathOf(pr?.real), script = pathOf(pr?.script);
+  const bin = exe && real && real !== exe ? `${shown(exe)} \u2192 ${shown(elide(exe, real))}` : exe ?? real ? shown(exe ?? real) : null;
+  if (script) return bin ? `${shown(script)}, a script run by ${bin}` : `${shown(script)}, a script`;
+  return bin;
+}
+// ((MOD-2C4c, DESIGN-2C's C5) The same as the process Inspector's "runs" row: its parts in order, a chevron between
+// each (draw.js rowOf): the script, the path it was started by, its real file (said as binWords says it); [] when none.
+export function binParts(pr) {
+  const exe = pathOf(pr?.exe), real = pathOf(pr?.real), script = pathOf(pr?.script), out = [];
+  if (script) out.push(shown(script));
+  if (exe) out.push(shown(exe));
+  if (real && real !== exe) out.push(shown(exe ? elide(exe, real) : real));
+  return out;
+}
 // How many touches a box's record has (its who list), and the latest toucher.
 const touches = e => (e?.who ?? []).reduce((a, w) => a + (w[2] ?? 0), 0);
 const latest = (e, byId) => byId.get(e?.who?.[0]?.[0]);
+// ((MOD-2C4c, changes-protocol.md "The truth check's engine findings" 3) What its newest toucher did to a device's entry E
+// (Settings › Show › Devices on): "its details read" when that's all it did ([id, "read", 1, T, {details: T}]), else its
+// kind's word ("read", "written", "made"), "deleted" once it's gone.)
+export function deviceDid(e) {
+  if (e?.gone != null && e.gone !== false) return movedAway(e) ? "moved away" : "deleted";
+  const w = Array.isArray(e?.who) ? e.who.find(x => Array.isArray(x)) : null, o = w && w[4] && typeof w[4] === "object" ? w[4] : null;
+  if (o && Object.keys(o).length === 1 && o.details !== undefined) return "its details read";
+  return DID[w?.[1] ?? e?.did] ?? "touched";
+}
+
+// ((MOD-2C4b, the lead's item 5: round 3's V7, "~/projects/ · listed 1 s ago by eza (pid 7311): …") A folder row's own
+// touches in words, after its name, as a file's box says them (hintFor, DESIGN.md §2): what its toucher BY (the row's,
+// its colour's and icon's; else the newest) did to it, when and who it is ("eza (pid 7311), in your terminal"), then the
+// others that touched it, newest first (two, then "+N more"), then its removal when no toucher's kinds hold it. A who
+// row's kinds are its kinds' times (its fifth field) where it has them (rm's [id, "write", 1, T, {read, gone}]: "listed
+// and removed"), else its own kind. LATE: its row says the real time after (main.js lateWords), so no "ago" here. E: the
+// folder's own entry; null when it has no who row.
+// ((MOD-2C4c, ENG-2C4's engine 3c39cc2: changes-protocol.md "The truth check's engine findings" 1-2) A listing (kind
+// read) and a details read (kind details: [id, "read", 1, T, {details: T}]) said apart; a folder made (new) "made"; a
+// move's old name (the mover's mark, [id, "write", 0, T, {gone: T}]: a gone that counts nothing) "moved away", a removal
+// (rmdir, rm -r: counted) "removed".)
+const FOLDER_DID = { read: "listed", details: "its details read", write: "written", new: "made", gone: "removed" };
+const FOLDER_KINDS = ["read", "details", "write", "new", "gone"];
+export function folderWords(e, by, pic, now, late = false) {
+  const byId = procsById(pic), rows = (Array.isArray(e?.who) ? e.who : []).filter(w => Array.isArray(w) && typeof w[0] === "string");
+  if (!rows.length) return null;
+  const kindsOf = w => {
+    const t = w[4] && typeof w[4] === "object" ? FOLDER_KINDS.filter(k => Number.isFinite(Number(w[4][k]))) : [];
+    return t.length ? t : FOLDER_DID[w[1]] ? [w[1]] : [];
+  };
+  // (A gone row that counts nothing is a move's mark: its name moved away, nothing removed.)
+  const word = (w, k) => k === "gone" && Number(w[2]) === 0 ? "moved away" : FOLDER_DID[k];
+  // (Each program once: its newest row.)
+  const by1 = new Map();
+  for (const w of rows) { const had = by1.get(w[0]); if (!had || (Number(w[3]) || 0) > (Number(had[3]) || 0)) by1.set(w[0], w); }
+  const list = [...by1.values()].sort((a, b) => (Number(b[3]) || 0) - (Number(a[3]) || 0));
+  const first = by1.get(by) ?? list[0], rest = list.filter(w => w !== first);
+  const did = w => kindsOf(w).map(k => word(w, k)).join(" and ") || "touched";
+  const when = w => late || !Number.isFinite(Number(w[3])) ? "" : ` ${said(now - Number(w[3]))}`;
+  const name = w => { const pr = byId.get(w[0]); return pr ? `${shown(pr.name)} (pid ${pr.pid})` : "a process that's gone"; };
+  let out = `${did(first)}${when(first)} by ${who(byId.get(first[0]), pic, byId)}`;
+  for (const w of rest.slice(0, 2)) out += `; ${did(w)}${when(w)} by ${name(w)}`;
+  if (rest.length > 2) out += `; +${num(rest.length - 2)} more`;
+  if (e.gone != null && e.gone !== false && !list.some(w => kindsOf(w).includes("gone"))) out += ` \u00b7 ${typeof e.gone === "number" && !late ? `removed ${said(now - e.gone)}` : "removed"}`;
+  return out;
+}
 
 // The hint line for item IT of layout L (picture PIC, NOW on its clock):
 // { text, click } (what a click does).
@@ -70,13 +146,17 @@ export function hintFor(it, pic, now) {
     if (typeof pr.account === "string" && pr.account && pr.outside) return { text: accountWords(pr, pic, now), click };
     const as = typeof pr.account === "string" && pr.account ? ` · run by the account ${shown(pr.account)}` : "";
     if (pr.idle === true && !pr.at) return { text: `${shown(pr.name)} · ${idleWords(pr, now)}: nothing in its terminal touched a file yet${as}`, click };
-    return { text: `${who(pr, pic, byId)}${as} · ${state}${many}${pr.at ? ` · on ${shown(pr.at)}` : ""}`, click };
+    // ((MOD-2C4) Its binary first when the engine names it: "eza · /opt/homebrew/bin/eza → … · pid 7311, in your terminal".)
+    const bin = binWords(pr), w = who(pr, pic, byId), base = `${shown(pr.name)} (pid ${pr.pid})`;
+    const lead = bin ? `${shown(pr.name)} \u00b7 ${bin} \u00b7 pid ${pr.pid}${w.startsWith(base) ? w.slice(base.length) : ""}` : w;
+    return { text: `${lead}${as} · ${state}${many}${pr.at ? ` · on ${shown(pr.at)}` : ""}`, click };
   }
   const e = it.entry ?? {}, path = shown(it.path);
   const last = latest(e, byId), by = e.did && last ? ` by ${who(last, pic, byId)}` : "";
   const when = e.did ? `${DID[e.did] ?? e.did} ${said(now - (e.last ?? now))}${by}` : "not touched while watched";
   const n = touches(e), times = n > 1 ? ` · ${plural(n, "touch", "touches")}` : "";
-  const gone = e.gone ? ` · ${deleted(e.gone, now)}` : "";
+  // ((MOD-2C4d, issue 11) A move's old name moved away, not deleted.)
+  const gone = e.gone ? ` · ${movedAway(e) ? `moved away${typeof e.gone === "number" ? ` ${said(now - e.gone)}` : ""}` : deleted(e.gone, now)}` : "";
   const alert = it.sensitive || e.sensitive ? " · sensitive: reading or writing it is an alert" : "";
   // (H1) What it has left to live: its ticks (layout.js keepVisible).
   // ((H2) At 0, kept on the map while the pointer names it: view.js held.)
@@ -110,6 +190,9 @@ export function inspectProc(pr, pic, L, now) {
   const more = (pr.argc ?? argv.length) > argv.length ? ` \u2026 (+${num(pr.argc - argv.length)})` : "";
   const tab = pr.tab == null ? null : /^\d+$/.test(String(pr.tab)) ? `tab ${pr.tab}` : shown(pr.tab);
   const rows = [["pid", [String(pr.pid)]]];
+  // ((MOD-2C4c, DESIGN-2C's C5; changes-protocol.md "The truth check's engine findings" 4) The file it runs.)
+  const runs = binParts(pr);
+  if (runs.length) rows.push(["runs", runs]);
   if (up.length) rows.push(["parent", up.map(p => shown(p.name))]);
   if (tab) rows.push(["tab", [shown(space.name ?? ""), tab]]);
   rows.push(["started", [timeOfDay(pr.started)]]);
@@ -150,7 +233,7 @@ export function inspectBox(it, pic, now) {
   if (e.did) rows.push(["last", [`${DID[e.did] ?? e.did} ${said(now - e.last)}`]]);
   const n = touches(e);
   if (n) rows.push(["touched", [`${plural(n, "time")}`]]);
-  if (e.gone) rows.push(["deleted", [typeof e.gone === "number" ? said(now - e.gone) : "while watched"]]);
+  if (e.gone) rows.push([movedAway(e) ? "moved away" : "deleted", [typeof e.gone === "number" ? said(now - e.gone) : "while watched"]]);
   if (it.sensitive) rows.push(["alert", ["a sensitive file"]]);
   if (it.kind === "out") rows.push(["where", [`outside ${shown(pic?.space?.name ?? "")}`]]);
   if (it.kind === "else") rows.push(["where", [`elsewhere in ${shown(pic?.space?.name ?? "")}`]]);

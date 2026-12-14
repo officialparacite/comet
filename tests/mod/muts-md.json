@@ -188,8 +188,8 @@
  [
   "MD-31 the delta path: a new plain folder not kept",
   "treevis.js",
-  "        if (!out && e.folder && !e.folded) { plain.set(p, e); if (r !== undefined) drop.push(r); continue; }",
-  "        if (!out && e.folder && !e.folded) { if (r !== undefined) drop.push(r); continue; }"
+  "if (!out && plainOf(e)) { plain.set(p, e); if (r !== undefined) drop.push(r); continue; }",
+  "if (!out && plainOf(e)) { if (r !== undefined) drop.push(r); continue; }"
  ],
  [
   "MD-32 own files folded in tree mode again",

@@ -30,8 +30,12 @@
 //   replayed from now in the rhythm they came (REPLAY_MS at most), one ripple a row (the newest).
 // - Many touches: at most RIPPLES_PER ripples of one process run at once and RIPPLES_MAX in all (the screen stays
 //   readable: past about five of one colour their traces overlap on the guides they share near `/` and no one can tell
-//   which file each reaches; and each ripple builds a path a frame); a touch past that lights its row at once, with no
-//   ripple and no wait. A burst (many folders at once) is several ripples at once, up to the cap.
+//   which file each reaches; and each ripple builds a path a frame); a touch past that gets no ripple and ((MOD-2C4,
+//   TRUTH-2C's finding 10) lights with the latest ripple of the touches before it, so rows light in the order they were
+//   touched (lightLater); before, it lit at once, ahead of them). A burst (many folders at once) is several ripples at
+//   once, up to the cap.
+// - ((MOD-2C4, TRUTH-2C's finding 1) A folder's own touch (its listing or details read: no place in the engine) is a touch
+//   as a file's: from its entry's `who` rows (folderTouches), its row's ripple, its program's cable.)
 // - Follow: the newest ripple's row (newest), for main.js to hand to L2's monitor.followTo.
 // (Round 2 removed FXJ's travel between folders (the head stays at the root): flights, trails, jumps, the "−N s" marks and
 // the bursts' small comets; see f2-notes.md.)
@@ -40,7 +44,7 @@ import { KEEP_MS, RED, HUES } from "./look.js";
 import { headR, folded, REST_MS } from "./comets.js";
 import { procColor } from "./hues.js";
 // ((SHOW-M5) The chips as toggles: what the lens leaves out fades as the video's, linear, 0.25 s out and 0.15 s back.)
-import { LENS_OUT_MS, LENS_IN_MS } from "./lens.js";
+import { LENS_OUT_MS, LENS_IN_MS, timesOf, kindOfKey, timeOfKind, alarmOf } from "./lens.js";
 
 // The prism's exits top to bottom by hue (look.js HUES names). White is the beams' (no process has it); a hue not in
 // the list (an outsider's gray, a missing hue) goes after them.
@@ -73,6 +77,9 @@ export const GROW_MS = 600, RIPPLE_MS = 400, FLASH_MS = 220, PULSE_MS = 350, TRA
   REPLAY_MS = 1000;
 // ms: an ended process's cable and head fading out, smooth (the lead's "about 0.3 s"; video 21's FadeOut at 15.8-16.4 s).
 export const GONE_MS = 300;
+// ((MOD-2C4g) ms after a new cable lands within which its program's rows catch up keeping every ripple the cap allows;
+// after it, the rows still behind catch up as the order allows (flow.js take: the rhythm shift shrinks).)
+export const CATCH_MS = 1000;
 // Ripples at once: of one process, in all.
 export const RIPPLES_PER = 5, RIPPLES_MAX = 16;
 // ((SHOW-M6) Touches the chips' lens leaves out, held a picture's take for a ripple of their kind turned on mid-flight:
@@ -126,13 +133,16 @@ export function libPaths(pic) {
   LIBS.set(pic, s);
   return s;
 }
+// ((MOD-2C4c, changes-protocol.md "The truth check's engine findings" 1) A place's kind: a details read (`[path, "details", T]`)
+// a read, as its who row's (lens.js timesOf): its ripple a read's, shown under 👁.)
+export const placeDid = d => d === "details" ? "read" : d ?? null;
 // Process PR's last touch ({path, t, did}): the newest of its places since the picture before and its trail's last.
 export function lastTouch(pr) {
   let best = null;
   const tr = Array.isArray(pr?.trail) ? pr.trail[pr.trail.length - 1] : null;
   if (Array.isArray(tr) && typeof tr[0] === "string" && Number.isFinite(tr[1])) best = { path: tr[0], t: tr[1], did: null };
   const pl = Array.isArray(pr?.places) ? pr.places[pr.places.length - 1] : null;
-  if (Array.isArray(pl) && typeof pl[0] === "string" && Number.isFinite(pl[2]) && (!best || pl[2] >= best.t)) best = { path: pl[0], t: pl[2], did: pl[1] ?? null };
+  if (Array.isArray(pl) && typeof pl[0] === "string" && Number.isFinite(pl[2]) && (!best || pl[2] >= best.t)) best = { path: pl[0], t: pl[2], did: placeDid(pl[1]) };
   return best;
 }
 // Process PR's touches new since the picture at AFTER (ms, or null: none known): its `places` when the picture has them,
@@ -149,9 +159,61 @@ export function heldKeep(out, t) {
   if (out.length > HELD_PER) out.shift();
 }
 export function newTouches(pr, after) {
-  if (Array.isArray(pr?.places)) return pr.places.filter(p => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[2])).map(p => ({ path: p[0], did: p[1] ?? null, t: p[2] }));
+  if (Array.isArray(pr?.places)) return pr.places.filter(p => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[2])).map(p => ({ path: p[0], did: placeDid(p[1]), t: p[2] }));
   if (after == null || !Array.isArray(pr?.trail)) return [];
   return pr.trail.filter(p => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[1]) && p[1] > after).map(p => ({ path: p[0], did: null, t: p[1] }));
+}
+// ((MOD-2C4, TRUTH-2C's finding 1) The folders' own touches of picture PIC by process id (Map id -> [{path, did, t}], each
+// process's newest touch of each folder; the newest of a who row's kinds, a removal its newest toucher's "gone"): a
+// folder's listing or details read is no place and no trail step in the engine (core space.rs folder_read: "No trail step,
+// no place"), so its row's ripple and its program's cable come from its entry's `who` rows. Made once a picture.)
+const FOLDERS = new WeakMap();
+const KIND_RANK = Object.freeze({ read: 1, write: 2, new: 3, gone: 4 });
+export function folderTouches(pic) {
+  if (!pic || typeof pic !== "object") return null;
+  let m = FOLDERS.get(pic);
+  if (m !== undefined) return m;
+  m = null;
+  for (const list of [pic.files, pic.outside]) for (const e of Array.isArray(list) ? list : []) {
+    if (!e || typeof e.path !== "string" || !e.folder || e.folded || !Array.isArray(e.who) || !(Number.isFinite(e.last) || typeof e.gone === "number")) continue;
+    let last = null;
+    for (const w of e.who) {
+      if (!Array.isArray(w) || typeof w[0] !== "string") continue;
+      let did = typeof w[1] === "string" ? w[1] : null, t = Number(w[3]);
+      // ((MOD-2C4c) A details read its read: lens.js timesOf.)
+      const o = timesOf(w);
+      if (o) for (const k0 in o) { const k = kindOfKey(o, k0); if (k === null) continue; const at = timeOfKind(o, k); if (Number.isFinite(at) && KIND_RANK[k] !== undefined && (at > t || !Number.isFinite(t) || (at === t && KIND_RANK[k] > (KIND_RANK[did] ?? 0)))) { t = at; did = k; } }
+      if (!Number.isFinite(t)) continue;
+      const x = { path: e.path, did, t, id: w[0] };
+      (m ??= new Map()).has(w[0]) ? m.get(w[0]).push(x) : m.set(w[0], [x]);
+      if (!last || t >= last.t) last = x;
+    }
+    // (Its removal (the entry's `gone`, the engine's way before a folder's removal was a touch): its newest toucher's.)
+    if (last && typeof e.gone === "number" && e.gone > last.t) m.get(last.id).push({ path: e.path, did: "gone", t: e.gone, id: last.id });
+  }
+  FOLDERS.set(pic, m);
+  return m;
+}
+// ((MOD-2C4b) Picture PIC's folder touches as times by "id\0path" (each process's newest of each folder), for the next
+// picture's new ones (Flow.take: the picture before held it as new or newer: no new touch). Made once a picture.)
+const FOLDER_TIMES = new WeakMap();
+export function folderTouchTimes(pic) {
+  if (!pic || typeof pic !== "object") return null;
+  let m = FOLDER_TIMES.get(pic);
+  if (m !== undefined) return m;
+  m = new Map();
+  const ft = folderTouches(pic);
+  if (ft) for (const l of ft.values()) for (const x of l) { const k = `${x.id}\u0000${x.path}`, had = m.get(k); if (had === undefined || x.t > had) m.set(k, x.t); }
+  FOLDER_TIMES.set(pic, m);
+  return m;
+}
+// ((MOD-2C4) Process ID's newest folder touch in picture PIC ({path, did, t}), or null.)
+export function lastFolderTouch(pic, id) {
+  const l = folderTouches(pic)?.get(id);
+  if (!l) return null;
+  let b = null;
+  for (const x of l) if (!b || x.t > b.t) b = x;
+  return b;
 }
 // One axis of the spring's step over T ms (canvas.js glideStep's): the offset from the target and the speed after it.
 const springAxis = (p, to, u, t) => { const e = Math.exp(-GW * t), d = p - to, b = u + GW * d; return { d: (d + b * t) * e, u: (u - GW * b * t) * e }; };
@@ -217,10 +279,14 @@ export class Flow {
     this.held = [];
     // Rows not shown yet: key -> when each shows (its ripple at its parent); the rows the layout before had (known).
     this.waiting = new Map();
+    // ((MOD-2C4) Rows whose light comes with an earlier touch's ripple (a touch past the caps: lightLater): key -> when.)
+    this.lights = new Map();
     this.known = new Set();
     this.L = null;
     this.pic = null;
     this.picAt = null;
+    // ((MOD-2C4e) Whether the picture taken last was the view's first of its space (take).)
+    this.first = true;
     this.now = 0;
     // The geometry source ({geo, rowBox(key)}: L2's, or main.js's stand-in) and the places it gave last (gsig).
     this.G = null;
@@ -234,7 +300,7 @@ export class Flow {
   // Nothing drawn (boxes mode, no picture).
   clear() {
     this.heads.clear(); this.cables = []; this.byId.clear(); this.circleOf.clear(); this.join = null; this.ripples = []; this.sparks = []; this.held = [];
-    this.waiting.clear(); this.known = new Set(); this.L = null; this.ctx = null; this.gsig = null;
+    this.waiting.clear(); this.lights.clear(); this.known = new Set(); this.L = null; this.ctx = null; this.gsig = null;
     this.kl = {}; this.sid = undefined;
   }
   /** Layout L (tree mode, T2's rows) of picture PIC at NOW (the monitor's clock): its cables into the root and the new
@@ -251,7 +317,9 @@ export class Flow {
     const V = o.visible ?? L.visible ?? null, shown = V?.procs instanceof Set ? V.procs : null, dim = V?.dim instanceof Set ? V.dim : null;
     const procs = (pic.procs ?? []).filter(pr => pr && typeof pr.id === "string" && !pr.outside && (!shown || shown.has(pr.id)) && !dim?.has(pr.id));
     const ids = new Set(procs.map(p => p.id)), { up, gen } = folded(pic.procs, ids);
-    const sens = new Set([...(pic.alerts ?? []).map(a => a?.path), ...(pic.files ?? []).filter(f => f?.sensitive).map(f => f.path)].filter(p => typeof p === "string"));
+    // ((MOD-2C4d, the review's issue 1) Red ripples: the alerts' files and the project's alerts by lens.js alarmOf (a stat of
+    // .env ripples in its toucher's colour).)
+    const sens = new Set([...(pic.alerts ?? []).map(a => a?.path), ...(pic.files ?? []).filter(f => alarmOf(f)).map(f => f.path)].filter(p => typeof p === "string"));
     const alarmed = new Set((pic.alerts ?? []).map(a => a?.proc).filter(x => typeof x === "string"));
     const cap = Number.isFinite(o.cap) && o.cap >= 0 ? Math.floor(o.cap) : Infinity, keepIds = o.keep instanceof Set ? o.keep : new Set();
     // ((SHOW-M5) The chips' lens (tree.js L.lens, L.bright): the cables of the processes it leaves out fade to nothing and
@@ -264,7 +332,7 @@ export class Flow {
     // ((SHOW-M8, the review of SHOW-M7's finding 4) The flow's first layout of a space (the monitor opened, another space
     // shown, the flow cleared): each touch kind's level starts at its target, as a new cable starts at its own (wire), so
     // a space shown with chips kept on holds the first picture's left-out touches instead of rippling them from full.)
-    const sid = pic.space?.id ?? null;
+    const sid = pic.space?.id ?? null, spaceNew = this.sid !== sid;
     if (this.sid !== sid) {
       this.sid = sid;
       this.kl = {};
@@ -284,12 +352,13 @@ export class Flow {
       }
     }
     this.lens = lens;
-    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)), cap, keepIds, bright: lens ? bright ?? new Set() : null };
+    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)), cap, keepIds, bright: lens ? bright ?? new Set() : null, pic };
     // (The rows new in this layout: not shown yet, so a ripple's way may make them wait.)
     const rows = Array.isArray(L.rows) ? L.rows : [], fresh = new Set();
     for (const r of rows) if (!this.known.has(r.key)) fresh.add(r.key);
     this.known = new Set(rows.map(r => r.key));
     for (const k of [...this.waiting.keys()]) if (!this.known.has(k)) this.waiting.delete(k);
+    for (const k of [...this.lights.keys()]) if (!this.known.has(k)) this.lights.delete(k);
     this.wire(now);
     // ((M1) Every shown process, cable or not, for the process Inspector's list (words.js inspectSpace); the heads alone are
     // L.circles.)
@@ -297,7 +366,12 @@ export class Flow {
       .map(pr => ({ id: pr.id, pr, color: procColor(pr), dim: Boolean(dim?.has(pr.id)), behind: null }));
     if (lensMoved && this.held.length) this.unhold(now);
     if (pic !== this.pic) {
-      const after = this.picAt;
+      const after = this.picAt, was = this.pic;
+      // ((MOD-2C4e) The view's first picture of a space (comet opened, another space shown, the flow cleared): what it finds,
+      // its touches made before the view showed them: its cables grow as they come but nothing waits for them, and the
+      // files Inspector and the chips list and count it at once (main.js filesFollow, counts: `first`). From the next
+      // picture on a new cable's touches wait for it to land and they follow the rows (round 2's videos all start at rest).)
+      this.first = was == null || spaceNew;
       this.pic = pic;
       this.picAt = Number.isFinite(pic.at) ? pic.at : now;
       // (Each row's newest touch since the picture before, within REST_MS, in the order they came.)
@@ -306,10 +380,17 @@ export class Flow {
       // engine puts none in `places`; one in a trail without places (or anywhere) is left out here too.)
       const libs = libPaths(pic);
       const last = new Map(), hid = lens ? [] : null, fl = lens ? new Map() : null;
+      // ((MOD-2C4) Each folder's own touch since the picture before (its who rows: folderTouches), as a place.)
+      // ((MOD-2C4b, the PC's replay of truth 01) "Since" by what the picture before held, not by its `at`: the engine sends a
+      // touch in the picture after the one it happened before (eza's at 869-876 ms came at 1,000, after the picture at
+      // 900), so its time can be older than that `at`, and such folders lit at once, before their ripples and before the
+      // files touched ahead of them (as places, those wait).)
+      const FT = folderTouches(pic), FT0 = was && after != null ? folderTouchTimes(was) : null;
       let first = Infinity;
       for (const pr of procs) {
-        const out = hid ? [] : null;
-        for (const t of newTouches(pr, after)) {
+        const out = hid ? [] : null, mine = newTouches(pr, after), ft = FT?.get(pr.id);
+        if (ft) for (const t of ft) if (after == null || (FT0 ? !(FT0.get(`${t.id}\u0000${t.path}`) >= t.t) : t.t > after)) mine.push(t);
+        for (const t of mine) {
           if (now - t.t > REST_MS) continue;
           if (libs !== null && libs.has(t.path)) continue;
           // ((SHOW-M6) One the lens leaves out: held (each process's newest HELD_PER), for its kind turned on mid-flight.)
@@ -325,7 +406,89 @@ export class Flow {
       }
       if (fl) for (const [k, t] of fl) if (!last.has(k)) last.set(k, t);
       const list = [...last.values()].sort((a, b) => a.t - b.t), t0 = list.length ? list[0].t : 0;
-      for (const t of list) this.ripple(t.row, t.pr, t.did, now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), fresh, sens.has(t.path) || Boolean(t.row.sens), t.path);
+      // ((MOD-2C4, TRUTH-2C's finding 10) In the order they were touched: a touch past the caps gets no ripple and lights
+      // with the latest ripple of the touches before it (lit: the latest light so far), not at once before them (`ls`
+      // lit its last two files first, the five before them 0.4-1.2 s later). No row lights later than the last ripple's.)
+      // ((MOD-2C4d, the review of mod-2c-truth's issue 9) And shows with it: a new row past the caps (and the new rows on its
+      // way) waits to show as long as the newest ripple so far makes its own row wait (shows), so no row shows before the
+      // rows touched ahead of it (notes.txt, run.sh and eza's folders were on screen while app.log and README.md, touched
+      // before them, waited for their ripples).) ((MOD-2C4e, the review of MOD-2C4d's issue 3) Only the past-cap row itself
+      // and the new folders on its way that no ripple made wait: a folder a ripple runs through keeps its own wait, so it
+      // unfolds as the ripple front reaches its parent (a new /a/ and /a/b/ waited for the newest rippled row, 267 ms, while
+      // the front passed them at 0 and 133).)
+      // ((MOD-2C4e, the review of MOD-2C4d's issue 4: round 2's order, video 21's (manim/s21_root.py:520-535), F2's text) A
+      // new cable's touches wait for it: the cable grows to `/`'s input first (GROW_MS from its birth: landOf), `/` lights
+      // as it lands, then each ripple runs down to its row, from the landing in the rhythm its process's touches came
+      // (from its first: f0); a row with no ripple of its own (`/`'s own touch, one past the caps, an alert's) lights and
+      // shows no sooner than its cable lands. A grown cable's touches start as before (now, in the picture's rhythm). The
+      // files Inspector's rows and the chips' counts follow the rows (main.js filesFollow, counts).)
+      // (F0: each process's first touch replayed while its cable grows, kept on its cable from picture to picture, so the
+      // touches of the pictures that come while it grows keep the rhythm they came in after the landing, none piled there.)
+      let lit = now, shows = now;
+      const f0 = new Map();
+      for (const t of list) if (!f0.has(t.pr.id)) { const c = this.byId.get(t.pr.id); f0.set(t.pr.id, c && !c.grown ? (c.f0 ??= t.t) : t.t); }
+      // (A process's ripples keep the rhythm its touches came in from its last ripple on (its cable's rs, rt: when that
+      // ripple starts, its touch's time), so those of the pictures after its cable landed don't catch up with the ones that
+      // waited for it (five of one process at once is the cap, and a burst's every touch keeps its ripple): while its last
+      // ripple is still to start, this picture's touches are moved on by as much as its first one needs (SH: its shift, by
+      // process), GROW_MS at most, keeping their own rhythm.)
+      // ((MOD-2C4g, REV-MOD-2C4f's finding 5; the lead's call, Dec 14 09:27) The shift shrinks once the cable has landed.
+      // While it grows, the touches keep their rhythm after the ripples that wait for it (SH, as above): the order on
+      // screen stays the cable landing, `/`, the ripple, the rows. A process whose first touch after its cable landed finds
+      // its ripples still to start (its `cu`: catching up; decided once, at that touch) has each next ripple start as soon as the order allows (never before its process's last one, so
+      // no row lights before one touched earlier) and, for CATCH_MS after the landing, as the ripple cap does (fewer than
+      // RIPPLES_PER of its process at once: no sooner than its fifth newest one's start plus RIPPLE_MS and TRACE_MS, GROW_MS
+      // after its own time at most), so every touch keeps its ripple where its rhythm leaves room (a touch every 200 ms is
+      // back at the normal delay about 1.2 s after the landing, every 400 ms 0.6 s); after CATCH_MS, as the order alone
+      // allows: a touch the cap then leaves without a ripple lights with its process's latest light (`lit` on its cable),
+      // never before it, and shows no sooner than its latest row (`sh`). Caught up (a ripple at its own time): the rule
+      // above again. Before, the shift stayed GROW_MS for as long as the program kept touching (1.1 s from touch to light,
+      // the files Inspector and the chips with it).)
+      const SH = new Map();
+      for (const t of list) {
+        const land = this.landOf(t.pr.id, now), sensT = sens.has(t.path) || Boolean(t.row.sens), c = this.byId.get(t.pr.id);
+        const base = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));
+        let shift = SH.get(t.pr.id), start = base;
+        if (shift === undefined) { shift = c && Number.isFinite(c.rs) && c.rs > now ? Math.min(GROW_MS, Math.max(0, c.rs + Math.min(REPLAY_MS, Math.max(0, t.t - c.rt)) - base)) : 0; SH.set(t.pr.id, shift); }
+        if (c && c.cu === undefined && land <= now) c.cu = shift > 0 && now < c.born + GROW_MS + CATCH_MS;
+        if (c?.cu === true) {
+          const lo = Math.max(base, Number.isFinite(c.rs) ? c.rs : -Infinity);
+          start = now < c.born + GROW_MS + CATCH_MS ? this.catchUp(t.pr.id, t.row.key, lo, base + GROW_MS) : lo;
+          // (Caught up: the rule above again, from this touch on (this picture's next ones too, at their own times).)
+          if (start <= base) { c.cu = false; SH.set(t.pr.id, 0); }
+        } else start += shift;
+        if (c) { c.rs = start; c.rt = t.t; }
+        if (this.ripple(t.row, t.pr, t.did, start, fresh, sensT, t.path)) {
+          if (start + RIPPLE_MS > lit) lit = start + RIPPLE_MS;
+          const ws = this.waiting.get(t.row.key);
+          if (ws != null && ws > shows) shows = ws;
+          if (c) { if (!(c.lit >= start + RIPPLE_MS)) c.lit = start + RIPPLE_MS; if (ws != null && !(c.sh >= ws)) c.sh = ws; }
+          continue;
+        }
+        // (An alert's row past the caps waits for no ripple, only for its cable. `/`'s own touch (no ripple: every ripple
+        // starts there) lights as its ripple would start, the cable landed: `/` lights as the cable lands, the rows after.)
+        // ((MOD-2C4g) Nor sooner than its process's own latest light and row, from this picture or one before (a row whose
+        // light still waits keeps it: touched again, it lights once, as its first ripple arrives).)
+        const isRoot = t.row.key === rootOf(L)?.key, mine = Boolean(c) && !sensT && !isRoot && this.lightAt(t.row.key, now) === null;
+        const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh = sensT || isRoot ? land : Math.max(shows, land, mine && c.sh > now ? c.sh : -Infinity);
+        if (at > now) this.lightLater(t.row.key, at);
+        if (mine && !(c.lit >= at)) c.lit = at;
+        if (sh > now && fresh.has(t.row.key)) for (const k of chainOf(L, t.row) ?? [t.row.key]) {
+          if (!fresh.has(k)) continue;
+          const wk = this.waiting.get(k);
+          if (k === t.row.key ? !(wk >= sh) : wk == null) this.waiting.set(k, sh);
+        }
+      }
+      // ((MOD-2C4g, REV-MOD-2C4f's finding 4) A library read (Library reads on) is no place: by its entry's who rows, a row a
+      // growing cable's process read lights and shows as that cable lands (the latest of its readers'), as any row with no
+      // ripple of its own, so it isn't lit, listed or counted before (it was at the take, a second before the cable).)
+      if (libs !== null && libs.size) for (const ls of [pic.files, pic.outside]) for (const e of Array.isArray(ls) ? ls : []) {
+        if (e?.library !== true || !Array.isArray(e.who) || !libs.has(e.path)) continue;
+        let land = -Infinity;
+        for (const w of e.who) { const id = w?.[0], t = Number(w?.[3]); if (typeof id === "string" && ids.has(id) && now - t <= REST_MS) { const l = this.landOf(id, now); if (l > land) land = l; } }
+        if (land > now) { const row = rowFor(L, e.path); if (row) this.landRow(L, row, land, fresh); }
+      }
+      if (hid) for (const t of hid) t.land = this.landOf(t.pr.id, now);
       this.hold(hid, now, list.length ? Math.min(t0, first) : first);
       // (A new row with no ripple of its own shows with its parent, never before it.)
       if (this.waiting.size) for (const r of rows) {
@@ -357,7 +520,11 @@ export class Flow {
     const lv = !alertOn && K !== null && (K.kTo !== 1 || this.lensAt(K, start) < 1 || mid !== null) ? { kFrom: K.kFrom, kAt: K.kAt, kTo: K.kTo }
       : mid === null ? { kFrom: 1, kAt: start, kTo: 1 } : { kFrom: 0, kAt: mid, kTo: 1 };
     const fading = lv.kTo === 0;
-    const r = { key: row.key, chain, n, by: pr.id, color, did: did ?? null, start, busy: Boolean(row.busy), path, mid: mid !== null || fading, ...lv };
+    // ((MOD-2C4e) A row touched again before its ripple arrived lights as that first one arrives (FIRST: the earliest arrival
+    // still to come among the ripples this one replaces): one touched every picture (a file written on) lit once, not put
+    // off picture after picture, and the files Inspector and the chips that follow its light with it.)
+    const old = this.ripples.find(x => x.key === row.key && !x.mid && (x.first ?? x.start + RIPPLE_MS) > this.now), first = old ? Math.min(old.first ?? old.start + RIPPLE_MS, start + RIPPLE_MS) : undefined;
+    const r = { key: row.key, chain, n, by: pr.id, color, did: did ?? null, start, busy: Boolean(row.busy), path, mid: mid !== null || fading, ...lv, ...(first !== undefined ? { first } : {}) };
     this.ripples = [...was, r];
     this.sparks = [...this.sparks.filter(s => s.key !== row.key), { key: row.key, by: pr.id, color, start: start + RIPPLE_MS, did: did ?? null, path, ...lv }];
     this.changed = true;
@@ -369,6 +536,39 @@ export class Flow {
       if (w == null || t < w) this.waiting.set(k, t);
     }
     return true;
+  }
+  // ((MOD-2C4g) The start of process ID's next ripple (to row KEY) catching up after its cable landed: LO (no sooner: its
+  // last ripple's start, the take's rhythm) when fewer than RIPPLES_PER of its other ripples run at once then (ripple's
+  // rule: one that starts within RIPPLE_MS + TRACE_MS before it), else the first time that's so, HI at most (GROW_MS after
+  // its own time: a ripple the cap refuses there is refused, as before).)
+  // ((MOD-2C4g) Row ROW (no ripple of its own) lighting at LAND, its cable's landing, and showing no sooner when it's new
+  // in this layout (FRESH), with the new folders on its way that nothing else made wait.)
+  landRow(L, row, land, fresh) {
+    this.lightLater(row.key, land);
+    if (fresh.has(row.key)) for (const k of chainOf(L, row) ?? [row.key]) {
+      if (!fresh.has(k)) continue;
+      const wk = this.waiting.get(k);
+      if (k === row.key ? !(wk >= land) : wk == null) this.waiting.set(k, land);
+    }
+  }
+  catchUp(id, key, lo, hi) {
+    const mine = [];
+    for (const r of this.ripples) if (r.by === id && r.key !== key) mine.push(r.start);
+    if (mine.length < RIPPLES_PER) return lo;
+    mine.sort((a, b) => b - a);
+    return Math.max(lo, Math.min(Math.max(lo, hi), mine[RIPPLES_PER - 1] + RIPPLE_MS + TRACE_MS));
+  }
+  // ((MOD-2C4e) When process ID's cable reaches `/`'s input, seen at NOW: its birth plus GROW_MS while it grows, NOW when it
+  // has grown or it has none (no ripple waits for a cable that isn't there), or in the view's first picture (first).)
+  landOf(id, now) {
+    const c = this.byId.get(id);
+    return !this.first && c && !c.grown && Number.isFinite(c.born) ? Math.max(now, c.born + GROW_MS) : now;
+  }
+  // ((MOD-2C4) Row KEY's light at T (ms, later than now): a touch the caps leave without a ripple lights then, with the
+  // ripple of the touch before it, never before it; a ripple of its own later on keeps its own time (lightAt's latest).)
+  lightLater(key, t) {
+    const w = this.lights.get(key);
+    if (w == null || t > w) { this.lights.set(key, t); this.changed = true; }
   }
   // ((SHOW-M6) The touches the lens left out at the take at NOW (LIST: each process's newest HELD_PER, with pr and sens;
   // T0: the picture's first touch, its replay's start), held while their ripples would still run; the held ones over
@@ -388,7 +588,8 @@ export class Flow {
       if (now >= b.at + REPLAY_MS + RIPPLE_MS + over) { b.list = []; continue; }
       b.list = b.list.filter(t => {
         if (!lensShows(lens, t.did, t.path)) return true;
-        const start = b.at + Math.min(REPLAY_MS, Math.max(0, t.t - b.t0));
+        // ((MOD-2C4e) No earlier than its cable's landing at the take (t.land).)
+        const start = Math.max(b.at + Math.min(REPLAY_MS, Math.max(0, t.t - b.t0)), Number.isFinite(t.land) ? t.land : -Infinity);
         if (now >= start + RIPPLE_MS + over) return false;
         const row = rowFor(L, t.path);
         if (row && !(best.get(row.key)?.start >= start)) best.set(row.key, { t, row, start });
@@ -412,7 +613,8 @@ export class Flow {
     for (const id of this.went) if (!C.listed?.has(id)) this.went.delete(id);
     for (const pr of C.procs) {
       if (pr.running) this.went.delete(pr.id);
-      const last = lastTouch(pr);
+      // ((MOD-2C4) Its newest touch, a folder's too (lastFolderTouch: `find` lists and stats folders only).)
+      const lt = lastTouch(pr), lf = lastFolderTouch(C.pic, pr.id), last = lf && (!lt || lf.t > lt.t) ? lf : lt;
       let c = this.byId.get(pr.id);
       // ((R2F-c) Resting: REST_MS without a touch. A drawn cable that rests fades out over GONE_MS, as an ended one's
       // does (from when the flow first sees it: here, or a frame's step), instead of going at once; none is made for a
@@ -544,6 +746,7 @@ export class Flow {
       }
     }
     if (this.waiting.size) for (const [k, t] of this.waiting) if (t <= now) { this.waiting.delete(k); this.shown = true; this.changed = true; }
+    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.lights.delete(k); this.changed = true; }
     const over = Math.max(TRACE_MS, PULSE_MS, FLASH_MS);
     this.ripples = this.ripples.filter(r => now < r.start + RIPPLE_MS + over);
     this.sparks = this.sparks.filter(s => now < s.start + SPARK_MS + LAND_MS);
@@ -557,7 +760,9 @@ export class Flow {
   /** When row KEY's light comes (its colour, its kind icon: its ripple arriving, ms), or null when it isn't waiting. */
   lightAt(key, now = this.now) {
     let t = null;
-    for (const r of this.ripples) { const a = r.start + RIPPLE_MS; if (r.key === key && !r.mid && a > now && !(t >= a)) t = a; }
+    for (const r of this.ripples) { const a = r.first ?? r.start + RIPPLE_MS; if (r.key === key && !r.mid && a > now && !(t >= a)) t = a; }
+    const w = this.lights.get(key);
+    if (w != null && w > now && !(t >= w)) t = w;
     return t;
   }
   // ((M1) FF's name for it.)
@@ -567,7 +772,8 @@ export class Flow {
   lightWaits(now = this.now) {
     const out = new Map();
     for (const [k, t] of this.waiting) if (t > now) out.set(k, t);
-    for (const r of this.ripples) { const a = r.start + RIPPLE_MS; if (!r.mid && a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }
+    for (const r of this.ripples) { const a = r.first ?? r.start + RIPPLE_MS; if (!r.mid && a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }
+    for (const [k, t] of this.lights) if (t > now && !(out.get(k) >= t)) out.set(k, t);
     return out;
   }
   /** The newest ripple started by NOW (its row is follow's: main.js hands it to monitor.followTo), or null. */
@@ -588,7 +794,7 @@ export class Flow {
    * waiting to show, beads on the joined stretch, ((F2c) a cable whose process ended, to fade out and go). */
   moving(now = this.now) {
     for (const c of this.cables) if (c.exit && (!c.grown || !c.head?.landed)) return true;
-    if (this.ripples.length || this.sparks.length || this.waiting.size) return true;
+    if (this.ripples.length || this.sparks.length || this.waiting.size || this.lights.size) return true;
     if (this.cables.some(c => c.ends != null)) return true;
     // ((SHOW-M5) A cable's lens fade going on.)
     if (this.cables.some(c => this.lensAt(c, now) !== (c.kTo ?? 1))) return true;

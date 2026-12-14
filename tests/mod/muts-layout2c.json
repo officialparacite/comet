@@ -390,10 +390,10 @@
   "      if (groupIn.has(d.parent) && B.rows[a].sensIn && !An.sens) return no(\"a group\");"
  ],
  [
-  "L2C3-21 the kept index's gray +N counts a plain entry at the folder's own place (issue 2)",
+  "L2C3-21 the kept index's gray +N counts a plain entry at the folder's own place (issue 2) (re-aimed MERGE-2M2b2: MOD-2C4's selfW beside it)",
   "tree.js",
-  "r.folded = allOf(r.a) - ownW(r.a) - (",
-  "r.folded = allOf(r.a) - ("
+  "r.folded = allOf(r.a) - ownW(r.a) - selfW(r) - (",
+  "r.folded = allOf(r.a) - selfW(r) - ("
  ],
  [
   "L2C3-22 the kept index's gray +N taken for a picture with a path twice (issue 4: !lg.dup)",
@@ -450,9 +450,9 @@
   "if (wl !== null && r0.lib ==="
  ],
  [
-  "L2C3-34 a row's light kept though its library mark changed in place",
+  "L2C3-34 a row's light kept though its library mark changed in place (re-aimed MERGE-2M2b2: LIGHTKEEP's test by MOD-2C4's lib rule)",
   "tree.js",
-  "if (wl !== null && wl[0] === r0.by && r0.lib === (r0.kind === \"file\" && !r0.sens && be?.library === true) && sameButLight(",
+  "if (wl !== null && wl[0] === r0.by && r0.lib === ((r0.kind === \"file\" || Boolean(d.node.best?.fo)) && !r0.sens && (be?.library === true || be?.device === true)) && sameButLight(",
   "if (wl !== null && wl[0] === r0.by && sameButLight("
  ],
  [

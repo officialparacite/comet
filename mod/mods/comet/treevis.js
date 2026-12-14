@@ -47,6 +47,11 @@ function kindsAt(e, id) {
   return out;
 }
 const NOT_ROW = {};
+// ((MOD-2C4, TRUTH-2C's finding 1) A plain folder of the picture's files: a folder's own entry with no touch (the listing's
+// folders, no record: the log's readers find them in log.folders). One with a touch (listed, its details read, made,
+// removed, moved) is a record as a file's: its row in the tree, its lit and held, the change log's readers (the chips,
+// History, the files rows) take it as a file's.)
+const plainOf = e => Boolean(e.folder && !e.folded) && !(Number.isFinite(e.last) || typeof e.gone === "number");
 const whoOf = e => {
   if (!Array.isArray(e.who)) return null;
   const k = new Array(2 * e.who.length);
@@ -358,7 +363,7 @@ export function treeVisible(pic, o = {}) {
     // (Anything else the log's readers read: what was done, the deletion, folder, fold and count; ((SHOW-M2)) whether it's a
     // library read: the files rows, the tree's rows and the chips' count read it.)
     if (log !== null && (again || !same || wr || last !== r.last || act !== r.act || sens !== r.sens || out !== r.out || oe.did !== e.did || oe.gone !== e.gone
-      || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count || (oe.library === true) !== (e.library === true))) { log.changed.push(r); r.lc = log.n; if (again) log.dup = true; }
+      || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count || (oe.library === true) !== (e.library === true) || (oe.device === true) !== (e.device === true))) { log.changed.push(r); r.lc = log.n; if (again) log.dup = true; }
     if (feed && (again || !same || last !== r.last || act !== r.act)) { healthOf(r, e, last); moved = true; }
     if (!same) r.who = whoOf(e);
     if (own && out && (again || !same || sens !== r.sens || out !== r.out)) r.od = true;
@@ -418,7 +423,7 @@ export function treeVisible(pic, o = {}) {
     let j = 0;
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
-      if (!e || typeof e.path !== "string" || (!out && e.folder && !e.folded)) { if (log !== null && e && typeof e.path === "string") log.folders.push(e); continue; }
+      if (!e || typeof e.path !== "string" || (!out && plainOf(e))) { if (log !== null && e && typeof e.path === "string") log.folders.push(e); continue; }
       const p = e.path;
       let r = j < prev.length && prev[j].p === p ? prev[j++] : undefined;
       if (r === undefined) {
@@ -459,7 +464,7 @@ export function treeVisible(pic, o = {}) {
       for (const p of ch.gone) { goneNow.add(p); if (!out) plain.delete(p); }
       for (let q = 0; q < ch.set.length; q++) {
         const e = ch.set[q], p = e.path, r = recs.get(p);
-        if (!out && e.folder && !e.folded) { plain.set(p, e); if (r !== undefined) drop.push(r); continue; }
+        if (!out && plainOf(e)) { plain.set(p, e); if (r !== undefined) drop.push(r); continue; }
         if (!out) plain.delete(p);
         looks.push({ k: li * 1e9 + ch.at[q], e, p, out, r });
       }

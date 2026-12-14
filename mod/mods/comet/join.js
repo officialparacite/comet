@@ -42,14 +42,26 @@ export function absOf(p, from, home, tmp) {
 const homeOf = pic => typeof pic?.space?.home === "string" ? pic.space.home : null;
 const tmpOf = pic => typeof pic?.space?.tmp === "string" ? pic.space.tmp : null;
 const whoKey = w => Array.isArray(w) ? `${w[0]}\u0000${w[1]}` : "";
-// Entry B's processes added to entry A's (a copy): who merged by process and kind (counts summed, the newest time),
-// the newest `last`, its `did`, sensitive or gone if either is.
+// ((MOD-2C4e, the review of MOD-2C4d's issue 8) Who row W's per-kind times (the engine's fifth field), or null when it has
+// none (its own kind at its time is all it says).)
+const kindsOfRow = w => { const o = w[4]; return o !== null && typeof o === "object" && !Array.isArray(o) ? o : null; };
+// Entry B's processes added to entry A's (a copy): who merged by process and kind (counts summed, the newest time; ((MOD-2C4e,
+// the review of MOD-2C4d's issue 8) the kinds' times key by key, each kind's newest, a row with none giving its own kind at
+// its time, so a content read one space saw merged into a details read another saw stays a read: lens.js alarmOf still
+// calls a sensitive file's read an alert once its alert has left the space's list), the newest `last`, its `did`,
+// sensitive or gone if either is.
 function mergeEntry(a, b) {
   const out = { ...a }, who = new Map((Array.isArray(a.who) ? a.who : []).map(w => [whoKey(w), [...w]]));
   for (const w of Array.isArray(b.who) ? b.who : []) {
     const k = whoKey(w), had = who.get(k);
-    if (!had) who.set(k, [...w]);
-    else { had[2] = (Number(had[2]) || 0) + (Number(w[2]) || 0); had[3] = Math.max(Number(had[3]) || 0, Number(w[3]) || 0); }
+    if (!had) { who.set(k, [...w]); continue; }
+    const ka = kindsOfRow(had), kb = Array.isArray(w) ? kindsOfRow(w) : null;
+    if (ka !== null || kb !== null) {
+      const m = ka !== null ? { ...ka } : { [had[1]]: Number(had[3]) || 0 }, add = kb !== null ? kb : { [w[1]]: Number(w[3]) || 0 };
+      for (const q in add) { const t = Number(add[q]); if (!(Number(m[q]) >= t)) m[q] = add[q]; }
+      had[4] = m;
+    }
+    had[2] = (Number(had[2]) || 0) + (Number(w[2]) || 0); had[3] = Math.max(Number(had[3]) || 0, Number(w[3]) || 0);
   }
   out.who = [...who.values()];
   if ((Number(b.last) || 0) > (Number(a.last) || 0)) { out.last = b.last; if (b.did) out.did = b.did; }
@@ -97,7 +109,17 @@ export function joinPics(shown, added = []) {
       into.push({ ...e, path, space: sid });
       byPath.set(path, [into === files ? "files" : "outside", into.length - 1]);
     }
-    for (const p of pic.procs ?? []) { if (!p || seen.has(String(p.id))) continue; seen.add(String(p.id)); procs.push({ ...p, space: sid }); }
+    // ((MOD-2C4g, REV-MOD-2C4f: an added space's touches rippled into the shown space's project row) Its processes' places,
+    // trail, files and `at` re-spelled as its files are, so flow.js finds their rows (rowFor: an added space's `b.txt` was
+    // the shown space's `b.txt`, or its "" row): their ripples run to the added space's own rows. One that can't be made
+    // absolute (no home or temp folder to spell it by) is left out.)
+    const at0 = p => { const q = typeof p === "string" ? respell(p) : null; return q === null ? undefined : q; };
+    const steps = list => Array.isArray(list) ? list.flatMap(x => { if (!Array.isArray(x) || typeof x[0] !== "string") return [x]; const q = at0(x[0]); return q === undefined ? [] : [[q, ...x.slice(1)]]; }) : list;
+    for (const p of pic.procs ?? []) {
+      if (!p || seen.has(String(p.id))) continue;
+      seen.add(String(p.id));
+      procs.push({ ...p, space: sid, places: steps(p.places), trail: steps(p.trail), files: steps(p.files), at: typeof p.at === "string" ? at0(p.at) ?? null : p.at ?? null });
+    }
     for (const x of pic.alerts ?? []) {
       const path = x && typeof x.path === "string" ? respell(x.path) : null, k = `${path}\u0000${x?.proc}\u0000${x?.at}`;
       if (path === null || alertSeen.has(k)) continue;
@@ -111,8 +133,8 @@ export function joinPics(shown, added = []) {
   return { ...shown, space: { ...shown.space, joined }, spaces, files, outside, procs, alerts, unseen, missed, hidden_reads: hidden, files_left: filesLeft, outside_left: outsideLeft, held };
 }
 // ((SHOW-M, show-contract.md §3) A picture's held-back counts ({others, backups, idle}: what its space's record holds
-// back while their Show switches are off), each a count (a missing or bad one 0).)
-export const HELD_KEYS = ["others", "backups", "idle"];
+// back while their Show switches are off), each a count (a missing or bad one 0). ((MOD-2C4c) And devices' touches.)
+export const HELD_KEYS = ["others", "backups", "idle", "devices"];
 export const heldOf = pic => Object.fromEntries(HELD_KEYS.map(k => { const v = Number(pic?.held?.[k]); return [k, Number.isFinite(v) && v > 0 ? Math.floor(v) : 0]; }));
 // What a tab's + / ✕ shows: "add" (its + on hover), "added" (its ✕), or null (none: the tab shown, Whole Mac, or the
 // view shows Whole Mac). JOINED: the ids added to this view.

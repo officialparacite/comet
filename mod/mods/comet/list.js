@@ -18,7 +18,7 @@ import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, t
 import { gridBandEls } from "./canvas.js";
 import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, WHITE, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
-import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2 } from "./treedraw.js";
+import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2, asBefore } from "./treedraw.js";
 import { lifeOf } from "./life.js";
 // ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back.)
 import { alive } from "./rowlife.js";
@@ -29,7 +29,7 @@ import { ICON as ICONS, DID_ICON } from "./look.js";
 import { RowMove } from "./rowmove.js";
 import { CTL_BOX_H, CTL_R, CTL_TEXT, TEXT_CTL_W } from "./chrome.js";
 // ((SHOW-M5) A row's kinds through the chips' lens.)
-import { lensEntry, kindsDone } from "./lens.js";
+import { lensEntry, kindsDone, alarmOf } from "./lens.js";
 
 // The list's scroll and a strip's slide: native springs on pixel properties (contract: epsilon 0.5).
 // ((FIXF-1, item 2) The scroll's response the closest a damping 1 spring comes to layout3's ease (tau 0.16 s): 418 ms,
@@ -119,16 +119,19 @@ export function busyEntries(row, L, pic) {
   const PL = L?.places, base = typeof row?.real === "string" ? row.real : null, ix = picIndex(pic);
   if (!row?.busy || !PL || !base || base === "/" || !ix || !Array.isArray(row.members) || !row.members.length) return NO_ENTRIES;
   const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, now = Number(L.now) || 0, out = [], seen = new Set();
+  // ((MOD-2C4d, the review's issue 1) Each one's red by lens.js alarmOf, as its tree row's would be.)
+  const alerted = new Set((pic?.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string"));
   for (const path of row.members) {
     if (seen.has(path)) continue;
     seen.add(path);
     const e = ix.by.get(path), t = lastOf(e);
-    if (t === null || !alive(t, now, L) || (e.folder && !e.folded)) continue;
+    // ((MOD-2C4, TRUTH-2C's finding 1) A folder's own entry with a touch is one of the folder's rows, as a file's.)
+    if (t === null || !alive(t, now, L)) continue;
     const a = PL.abs(path);
     if (typeof a !== "string" || !a.startsWith(`${base}/`)) continue;
-    const dir = Boolean(e.folded) || (Number.isFinite(e.count) && e.count > 0), left = Math.min(life, life - (now - t)), w = whoLast(e), pr = w ? ix.procs.get(String(w[0])) : null;
+    const dir = Boolean(e.folded) || Boolean(e.folder) || (Number.isFinite(e.count) && e.count > 0), left = Math.min(life, life - (now - t)), w = whoLast(e), pr = w ? ix.procs.get(String(w[0])) : null;
     out.push({ key: `pocket:${path}`, id: `pocket:${path}`, path: PL.show(a), real: a, name: a.slice(base.length + 1) + (dir ? "/" : ""), kind: dir ? "dir" : "file",
-      by: pr?.id ?? null, color: pr ? procColor(pr) : null, did: e.did ?? null, gone: e.gone ?? null, sens: Boolean(e.sensitive), t,
+      by: pr?.id ?? null, color: pr ? procColor(pr) : null, did: e.did ?? null, gone: e.gone ?? null, sens: alarmOf(e, alerted), t,
       meter: Math.min(1, left / life), goal: Math.max(0, (left - 1000) / life) });
   }
   // (The newest first; two touched at once by path, code unit order: Herdr's engine has no working localeCompare.)
@@ -732,7 +735,11 @@ export class List {
     const b = this.rowBox(R.key);
     if (!b) return div().id("list-root-none").size(0);
     const z = G.text / U, V = { z, names: true, small: true, springs: false, glide: Boolean(G.glides), see: this.m.see?.nodes ?? 0, list: true };
-    const at = { ...R, x: 0, y: 0, w: b.w / z, h: b.h / z, cut: undefined, bold: true };
+    // ((MOD-2C4d, the review of mod-2c-truth's issue 10) While its light waits for its ripple (UI.waits: a `/` lit by its own
+    // touch), drawn as it was last drawn (UI.was), as every row is: it lit at the take, ahead of the folders touched first.)
+    const wait = !R.sens && Boolean(ui.waits?.(R.key));
+    if (!wait) ui.was?.set(R.key, { color: R.color, did: R.did, gone: R.gone, kinds: R.kinds ?? null, self: R.self === true });
+    const at = { ...(wait ? asBefore(R, ui.was) : R), x: 0, y: 0, w: b.w / z, h: b.h / z, cut: undefined, bold: true };
     // ((P2, item 2) `/` plain and bright: never dimmed by its life (treedraw.js listLife).)
     const row = listRowEl(at, null, V, R.id != null && R.id === this.m.sel, ui.fade ?? null, listLife(R, ui.life ?? null));
     let el = glided(div().id("list-root").absolute().left(b.x).top(b.y).w(b.w).h(b.h), G.glides, "left", "width");

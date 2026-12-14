@@ -193,6 +193,9 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   // (The layout before is used up by the next: its rows are the next one's.)
   const L35 = lay(pic(many(35)), { before: L });
   assert(L35.row.get("target/debug/deps")?.busy, "35 after being folded: still folded");
+  // ((MOD-2C4c) Ten of its files gone, still folded: its kinds and members the 35 left, as its count (keptPatch).)
+  const d35 = L35.row.get("target/debug/deps");
+  assert(d35.busy.count === 35 && d35.busy.kinds.write === 35 && d35.members.length === 35, `35 after being folded: its kinds and members the 35 left (${JSON.stringify(d35.busy.kinds)}, ${d35.members.length} members)`);
   const L29 = lay(pic(many(29)), { before: L35 });
   assert(!L29.row.get("target/debug/deps")?.busy && L29.row.get("target/debug/deps/lib000.rlib"), "29: open again");
   assert(!lay(pic(many(35))).row.get("target/debug/deps")?.busy, "35 never folded: open");
@@ -334,7 +337,9 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   for (const o of [{}, { cap: 5 }, { foldto: "top" }, { foldto: 3, group: false }, { busy: true }]) {
     let bq = null, bw = null, n = 0;
     for (const [k, { p, own }] of seqPics.entries()) for (const dt of [0, 4000, 9500]) {
-      const x = { ...o, now: p.at + dt, open: o.busy && k >= 12 ? { "src": false, "~/notes": true } : {} };
+      // ((MOD-2C4c) A close that holds (MOD-2C4's item 7: a bare false reopens on any touch inside, so src was never closed
+      // here): closed against p1's and p2's runs, the ones touching inside it.)
+      const x = { ...o, now: p.at + dt, open: o.busy && k >= 12 ? { "src": { runs: [["p1", 11], ["p2", 12]], at: -Infinity }, "~/notes": true } : {} };
       const V = own ? { folded: new Set(own) } : null;
       const q = lay(p, { ...x, before: bq, visible: V }), w = lay(p, { ...x, before: bw, visible: { ...V, held: new Set(["\u0000none"]) } });
       assert(q.ix && !w.ix, "(the index, then the whole path)");
