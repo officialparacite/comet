@@ -2250,6 +2250,13 @@ impl Listing {
     /// that aren't crossed out: nothing frees them (space.rs `purge_spots`
     /// frees crossed-out ones, the folding walks the tree).
     pub(crate) fn unreachable_live(&self) -> usize {
+        self.unreachable_live_paths(0).0
+    }
+
+    /// (Part ENG-2C13) How many there are, and the first `most` of them:
+    /// each one's path (by its parents, which may be out of the tree too),
+    /// kind and whether its folder is crossed out.
+    pub(crate) fn unreachable_live_paths(&self, most: usize) -> (usize, Vec<String>) {
         let mut seen = vec![false; self.nodes.len()];
         let mut todo = vec![ROOT];
         seen[ROOT] = true;
@@ -2261,7 +2268,13 @@ impl Listing {
                 }
             }
         }
-        (0..self.nodes.len()).filter(|&n| !seen[n] && !self.nodes[n].free && self.nodes[n].gone.is_none()).count()
+        let out: Vec<Nid> = (0..self.nodes.len()).filter(|&n| !seen[n] && !self.nodes[n].free && self.nodes[n].gone.is_none()).collect();
+        let shown = out.iter().take(most).map(|&n| {
+            let node = &self.nodes[n];
+            let up_gone = node.parent.is_some_and(|p| self.nodes[p].gone.is_some());
+            format!("{} (folder {}, its folder crossed out {up_gone})", self.path(n), node.folder)
+        });
+        (out.len(), shown.collect())
     }
 }
 

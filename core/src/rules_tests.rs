@@ -6971,3 +6971,48 @@ fn eng2c13_a_carry_looks_at_what_the_record_holds_once_not_once_an_entry() {
     }
 }
 
+#[test]
+fn eng2c13_carried_entries_nothing_writes_again_are_let_go() {
+    // (Part ENG-2C13, REV-ENG-2C12's nit 4, its probe RV-H) ENG-2C12's
+    // builds each write the same 40 names, so each carried entry (the old
+    // target's, crossed out in the moved one) is made again within its 10 s:
+    // none had to go on its own. Here each build writes into a folder of its
+    // own: what the last one made is shown crossed out its 10 s in the moved
+    // target, folders too, and then goes with nothing bringing it back; the
+    // record keeps one build's nodes and the circles their rows name. (The
+    // engine's tree check runs after every event, upkeep and picture.)
+    let mut s = listed(&["src/a.rs", "Cargo.toml"]);
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let base = s.e.held().spaces;
+    let mut t = 1_000;
+    for b in 0..12 {
+        let cargo = run_of(&mut s, &sh, 3000 + b, t, "/usr/bin/cargo", &["cargo", "build"]);
+        s.at(t + 2, cargo.clone(), What::Create { path: "/w/p/targetyXLgPh".into(), node: Node::Folder });
+        s.at(t + 3, cargo.clone(), What::Create { path: "/w/p/targetyXLgPh/CACHEDIR.TAG".into(), node: Node::File });
+        s.at(t + 4, cargo.clone(), What::Rename { from: "/w/p/targetyXLgPh".into(), to: "/w/p/target".into(), existed: false, node: Node::Folder });
+        let bin = run_of(&mut s, &cargo, 5000 + b, t + 10, &format!("/w/p/target/debug/build-{b}"), &[&format!("build-{b}")]);
+        for f in 0..40 {
+            s.at(t + 20, bin.clone(), What::Create { path: format!("/w/p/target/debug/b{b}/f{f}"), node: Node::File });
+        }
+        s.exit(t + 30, &bin);
+        s.exit(t + 31, &cargo);
+        let p = s.pic(t + 5_000);
+        if b > 0 {
+            for f in [format!("target/debug/b{}", b - 1), format!("target/debug/b{}/f0", b - 1), format!("target/debug/b{}/f39", b - 1)] {
+                assert_eq!(file(&p, &f)["gone"].as_i64(), Some(t + 4), "build {b}: {f} crossed out at the move");
+            }
+        }
+        assert_eq!(file(&p, &format!("target/debug/b{b}/f0")).get("gone"), None);
+        t += 60_000;
+        upkeep(&mut s, t);
+        let held = s.e.held().spaces;
+        // One build's own: target, its tag, debug, its folder and 40 files.
+        assert_eq!(held.nodes, base.nodes + 44, "build {b}: {held:?} from {base:?}");
+        assert!(held.circles <= 5, "build {b}: {held:?}");
+        let p = s.pic(t);
+        if b > 0 {
+            assert!(file_opt(&p, &format!("target/debug/b{}", b - 1)).is_none(), "build {b}: {}", p["files"]);
+        }
+    }
+}

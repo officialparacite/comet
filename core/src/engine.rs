@@ -39,6 +39,11 @@ pub const EXECS_NS: i64 = 10 * NS_PER_S;
 /// A change of the events missed alone counts a seq at most once in this
 /// long, per record (Engine::look_again; E10d).
 pub const MISSED_NS: i64 = NS_PER_S;
+/// (Tests) After each event, records of up to this many nodes are checked
+/// for nodes out of their tree (`Engine::tree_kept`); upkeeps and pictures
+/// check every record.
+#[cfg(test)]
+const TREE_KEPT_NODES: usize = 4_000;
 
 /// A program started in the family of a terminal of a space comet records
 /// now (watched: open, or watched all the time), as the watcher saw its exec:
@@ -364,6 +369,14 @@ impl Engine {
     /// go (their slots reused). Live, a process silent for SILENT_NS whose
     /// pid is gone has ended (its exit line was dropped).
     pub fn maintain(&mut self, now: i64) {
+        #[cfg(test)]
+        self.tree_kept("an upkeep's start", usize::MAX);
+        self.maintain_now(now);
+        #[cfg(test)]
+        self.tree_kept("an upkeep's end", usize::MAX);
+    }
+
+    fn maintain_now(&mut self, now: i64) {
         let mut held: HashSet<Pidx> = HashSet::new();
         let events_at = self.last_time;
         for w in &mut self.watched {
@@ -701,6 +714,12 @@ impl Engine {
 
     /// One event, in time order (see merge.rs).
     pub fn take(&mut self, e: &Event) {
+        self.take_event(e);
+        #[cfg(test)]
+        self.tree_kept("an event", TREE_KEPT_NODES);
+    }
+
+    fn take_event(&mut self, e: &Event) {
         self.clock = self.clock.max(e.time);
         self.last_time = e.time;
         self.taken += 1;
@@ -1375,6 +1394,22 @@ impl Engine {
         self.dir_listed.values().map(VecDeque::len).sum()
     }
 
+    /// (Tests, part ENG-2C13; REV-ENG-2C12's probe, its nit 4) No watched
+    /// space holds a node out of its tree that isn't crossed out: nothing
+    /// would ever free it (space.rs `purge_spots` frees crossed-out nodes,
+    /// the folding walks the tree; part ENG-2C12's leaks, a folder moved onto
+    /// a live one and a listing's kind change, unlinked live nodes). Checked
+    /// after every event (records of up to `most` nodes: a walk of the whole
+    /// record each), at every upkeep's start and end and before every
+    /// picture, so every lib test that drives the engine checks it.
+    #[cfg(test)]
+    fn tree_kept(&self, at: &str, most: usize) {
+        for w in self.watched.iter().filter(|w| w.listing.nodes.len() <= most) {
+            let (n, first) = w.listing.unreachable_live_paths(6);
+            assert!(n == 0, "after {at}: space {}'s record holds {n} nodes out of its tree, not crossed out: {first:?}", w.space);
+        }
+    }
+
     /// A folder made or removed by process `p` (Whole Mac takes only its
     /// families': nothing else of the Mac's, its shape included): a touch of
     /// the folder, "new" or "gone", in the project and, for the space's
@@ -1581,6 +1616,8 @@ impl Engine {
     /// The same, for a caller that has picture `after` (`next --after`):
     /// each circle's `places` are those since that one.
     pub fn picture_after(&self, space: usize, now: i64, unfold: &[String], after: Option<u64>) -> Option<Picture> {
+        #[cfg(test)]
+        self.tree_kept("a picture", usize::MAX);
         let w = self.watched(space)?;
         Some(picture::picture(w, &self.inputs(space, after), now, unfold))
     }
