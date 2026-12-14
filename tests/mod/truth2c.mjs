@@ -1922,7 +1922,55 @@ if (on(19)) {
     assert(tested.now >= 3 && tested.left >= 3, `(19a: a row's light came with the pointer's rest and with its leave at least 3 times each: ${JSON.stringify(tested)})`);
     assert(!bad.length, `the pointer's rest and leave step the flow as a frame does: 👁 counts the rows drawn lit and the files Inspector lists them at the draw right after (c83c6466: a row drawn lit with 👁 and the Inspector a frame behind) (${bad.slice(0, 3).join(" | ")}${bad.length > 3 ? ` and ${bad.length - 3} more` : ""})`);
   }
-  pass("19 (MERGE-2M2c2): the pointer's rest and leave run a frame's follow-up after their flow step: 👁 and the files Inspector take a row in at the draw it's drawn lit");
+  // (b) (MOD-2C4g's "found, not changed" 1; the lead's call, cable first) An alert's row waits for its light like any row:
+  // cat reads .env (sensitive, an unseen alert) and eza three files, both new cables, after a quiet picture; frame by frame
+  // (16 ms), from the take on, the .env row is drawn red exactly when ⚠ counts it and the files Inspector lists it, and
+  // red from the frame its light comes (never later): c83c6466 drew it red at the take, ⚠ and the Inspector a second on.
+  // Touched again by a new program, it stays red while its new light waits.
+  if (part("b")) {
+    // (Drawn as a sensitive row: the red card's own fill, treedraw.js listColors' SENS_BG; a lit row in red's hue isn't one.)
+    const bad = [], SBG = "#1a0e0e", CT = `${B}/cat`;
+    const reddish = el => walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && v.toLowerCase() === SBG)));
+    const ahead = (m, DT) => { if (!DT) return; const F = m.flow, st = F.step.bind(F); F.step = now => { st(now); m.got -= DT; }; };
+    const look = (w, m, seq) => {
+      const el = w.byId("row:.env");
+      const sw = m.flow?.waiting?.get?.(".env");
+      return { seq: m.pic?.seq, drawn: Boolean(el), unshown: sw > m.flow.now, red: Boolean(el) && reddish(el), alert: Number(chip(w, "alert") || 0), listed: (m.F?.rows ?? []).some(r => r.path === ".env"), waits: m.pic?.seq === seq && Boolean(m.flow?.lightWaits(m.flow.now).has(".env")) };
+    };
+    for (const DT of [0, 12]) {
+      const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, keys = ["b1.txt", "b2.txt", "b3.txt"], bash = proc(B, "bash", [], { started: T1 - 60_000 });
+      await show(w, picture(1, T1, [bash], []));
+      for (let i = 0; i < 20; i++) await w.frame(16);
+      ahead(m, DT);
+      const T = H().clock + 50;
+      w.core.push(picture(2, T, [bash, proc(E, "eza", keys.map((p, i) => [p, "read", T - 200 + 40 * i]), { parent: B, started: T - 220 }), proc(CT, "cat", [[".env", "read", T - 30]], { parent: B, started: T - 40 })],
+        [...keys.map((p, i) => entry(p, [[E, "read", 1, T - 200 + 40 * i]])), entry(".env", [[CT, "read", 1, T - 30]], { sensitive: true })], { alerts: [{ path: ".env", proc: CT, at: T - 30 }], unseen: 1 }));
+      const fr = [];
+      for (let i = 0; i < 260; i++) {
+        await w.frame(16);
+        fr.push({ i, ...look(w, m, 2) });
+        if (m.pic?.seq === 2 && i > 12 && !m.flow.moving(m.flow.now) && !m.flow.lightWaits(m.flow.now).size) break;
+      }
+      // (Drawn before its light as any new row is, plain: placed once its ripple's front reaches it (the flow's waiting; list.js
+      // hidden), never before.)
+      const off = fr.filter(f => f.red !== (f.alert >= 1) || f.red !== f.listed || (f.drawn && f.unshown)), late = fr.filter(f => f.seq === 2 && !f.waits && !f.red), end = fr.at(-1);
+      const took = fr.findIndex(f => f.seq === 2), lit = fr.findIndex(f => f.red);
+      if (off.length || late.length || !(end.red && end.alert === 1 && end.listed) || !(lit > took)) bad.push(`DT ${DT}: ${JSON.stringify({ off: off[0] ?? null, late: late[0] ?? null, end, took, lit })}`);
+      // (Then head, a new program, reads .env again (a new cable): the row red before stays red at every frame while its new
+      // light waits, ⚠ and the files Inspector with it (treedraw.js asBefore: its red as last drawn).)
+      const HD = `${B}/head`, T3 = H().clock + 50;
+      w.core.push(picture(3, T3, [bash, proc(HD, "head", [[".env", "read", T3 - 30]], { parent: B, started: T3 - 40 })],
+        [...keys.map((p, i) => entry(p, [[E, "read", 1, T - 200 + 40 * i]])), entry(".env", [[CT, "read", 1, T - 30], [HD, "read", 1, T3 - 30]], { sensitive: true })],
+        { alerts: [{ path: ".env", proc: CT, at: T - 30 }, { path: ".env", proc: HD, at: T3 - 30 }], unseen: 2 }));
+      const f3 = [];
+      for (let i = 0; i < 200; i++) { await w.frame(16); f3.push({ i, ...look(w, m, 3) }); if (m.pic?.seq === 3 && i > 12 && !m.flow.moving(m.flow.now) && !m.flow.lightWaits(m.flow.now).size) break; }
+      const waited = f3.filter(f => f.seq === 3 && f.waits).length, gap = f3.filter(f => !(f.red && f.alert >= 1 && f.listed));
+      if (!waited || gap.length) bad.push(`DT ${DT}, touched again: ${JSON.stringify({ waited, gap: gap[0] ?? null })}`);
+      noErrors(w);
+    }
+    assert(!bad.length, `an alert's row waits for its light: drawn red with ⚠ and the files Inspector in the same frame, at its light (c83c6466: red at the take, ⚠ and the Inspector a second later) (${bad.join(" | ")})`);
+  }
+  pass("19 (MERGE-2M2c2): the pointer's rest and leave run a frame's follow-up after their flow step (👁 and the files Inspector take a row in at the draw it's drawn lit); an alert's row waits for its light (red with ⚠ and the files Inspector in one frame)");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

@@ -180,16 +180,16 @@
   ", this.see?.panels ?? 0])"
  ],
  [
-  "SM4-30 asBefore drops the kinds (re-aimed MOD-2C4d)",
+  "SM4-30 asBefore drops the kinds (re-aimed MOD-2C4d, then MERGE-2M2c2)",
   "treedraw.js",
-  "gone: b?.gone ?? null, kinds: b?.kinds ?? null, self: b?.self === true }; };",
-  "gone: b?.gone ?? null, kinds: null, self: b?.self === true }; };"
+  "gone: b?.gone ?? null, kinds: b?.kinds ?? null, self:",
+  "gone: b?.gone ?? null, kinds: null, self:"
  ],
  [
-  "SM4-31 the list's last-drawn record without kinds (re-aimed MOD-2C4d)",
+  "SM4-31 the list's last-drawn record without kinds (re-aimed MOD-2C4d, then MERGE-2M2c2)",
   "treedraw.js",
-  "ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true });",
-  "ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, self: r.self === true });"
+  "ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self:",
+  "ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, self:"
  ],
  [
   "SM4-32 an agent by its name alone",

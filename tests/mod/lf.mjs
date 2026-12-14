@@ -100,6 +100,9 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
     assert(near(o, LF.levelOf(r.goal)), `${r.key}: its brightness by its meter's goal (${o} vs ${LF.levelOf(r.goal)})`);
     assert(t && t[1] === "opacity" && t[2].easing === "linear", `${r.key}: a native opacity transition`);
   }
+  // ((MERGE-2M2c2, the lead's call: cable first) Once its light has come: a sensitive row waits for it as any row, red with
+  // ⚠ and the files Inspector (truth2c 19(b)).)
+  await w.lights();
   const sens = m.L.rows.find(r => r.sens);
   assert(sens && opv(rowLife(w, sens.key), "opacity") === 1, "a sensitive row keeps its red at full");
   const bright = [...lit].sort((a, b) => b.goal - a.goal);
@@ -148,6 +151,10 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
 {
   const w = await treeWorld(), m = w.monitor(), F = LF.flickerMs(FAST.tick_s);
   assert.equal(loopsIn(w.tree().root).length, 0, "no loops while nothing dies");
+  // ((MERGE-2M2c2, the lead's call: cable first) The row that dies first drawn first: a new sensitive row waits to show as
+  // any row now (list.js hidden), so the folders above one (here fakehome/.ssh) show with its ripple, about a second on.)
+  const first = () => m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(m.lifeU.ends.get(r.key))).sort((a, b) => m.lifeU.ends.get(a.key) - m.lifeU.ends.get(b.key))[0];
+  for (let i = 0; i < 100 && first() && !w.byId(first().id); i++) await w.frame(16);
   const u0 = m.lifeU, ends = u0.ends;
   const dying = m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
   assert(dying, "a row that will die");
