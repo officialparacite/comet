@@ -682,5 +682,23 @@
   "main.js",
   "    this.taking = t0 || Date.now();\n    try {\n      for (const name of STAGES) this.stageRun(St, name, cx);\n",
   "    try {\n      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.taking = t0 || Date.now();\n"
+ ],
+ [
+  "RV6-A filesWarm clears its mark before its place is written (REV-LAYOUT-2C6's: C.wr, C.wm, the merge, C.recs and C.out unmarked; a warm cut off in its merge reads as whole: the rows that turn wrote missing for good)",
+  "files.js",
+  "  C.wr = ri; C.wm = mi;\n",
+  "  C.busy = false;\n  C.wr = ri; C.wm = mi;\n"
+ ],
+ [
+  "L2C7-10 filesWarm clears its mark before its new order is written (C.recs and C.out unmarked: a warm cut off in the order's making reads as whole)",
+  "files.js",
+  "  C.recs = all; C.out = all.map(x => x.row);\n  C.busy = false;\n",
+  "  C.busy = false;\n  C.recs = all; C.out = all.map(x => x.row);\n"
+ ],
+ [
+  "L2C7-11 filesWarm clears its mark before its merge (the merge and the new order unmarked)",
+  "files.js",
+  "  // (Merged into the rows made so far, in filesRows' order.)\n  made.sort((a, b) => filesOrder(a.row, b.row));\n",
+  "  // (Merged into the rows made so far, in filesRows' order.)\n  made.sort((a, b) => filesOrder(a.row, b.row));\n  C.busy = false;\n"
  ]
 ]

@@ -1872,25 +1872,40 @@ if (on(13)) {
       assert(turns >= 3 && !busyAfter && r.kept === N && r.again === 0, `13f: ${busy ? "a busy copy" : "a whole cache"} warmed over ${turns} turns, not busy after it (${busyAfter}): its ${N} rows kept by filesRows (${r.kept}; ${r.again} made again as busy; 3fd922f: a busy copy's mark kept, none kept, all made again)`);
     }
     // (A warm cut off in its second turn, half its rows written in the cache's map; then filesRows, or the warm again.)
+    // ((LAYOUT-2C7, the review of LAYOUT-2C6's issue 2) Cut in its loop ("loop": an entry's `who` read as its row is made),
+    // and after it, its whole turn's rows in the map and its place (wr, wm) moved on: in the merge ("merge": a getter on
+    // `row` of a record the first turn wrote, which the merge reads and the loop doesn't), and in the new order's making
+    // ("order": that getter's last read, counted on a twin cache warmed alike: `C.recs` written, `C.out` not). The mark held
+    // to the end in each (planted bug RV6-A: cleared before the place is written, the merge's cut reads as whole: rows
+    // missing for good).)
     const order = [];
     for (const r of L.rows) for (const q of r.members ?? []) if (log.recs.get(q) && !order.includes(q)) order.push(q);
-    for (const again of [false, true]) {
+    const rowTrap = (x, at) => { const t = { x, row0: x.row, hit: 0, reads: 0, spin: false }; Object.defineProperty(x, "row", { configurable: true, enumerable: true, get() { t.reads++; if (t.spin && t.reads >= at) { t.hit++; for (;;) { /* past its budget */ } } return t.row0; } }); return t; };
+    const rowTrapOff = t => Object.defineProperty(t.x, "row", { configurable: true, enumerable: true, writable: true, value: t.row0 });
+    // (How often the second turn reads that record's row, on a twin warmed alike.)
+    const twin = new FR.FilesCache();
+    FR.filesWarm(L, pw, twin, { log, max: MAX });
+    const tw = rowTrap(twin.recs[0], Infinity);
+    FR.filesWarm(L, pw, twin, { log, max: MAX });
+    rowTrapOff(tw);
+    assert(tw.reads >= 2, `(the first turn's first record read ${tw.reads} times in the second turn: the merge's, then the order's)`);
+    for (const where of ["loop", "merge", "order"]) for (const again of [false, true]) {
       const C = new FR.FilesCache();
       assert.equal(FR.filesWarm(L, pw, C, { log, max: MAX }), false, "(the warm's first turn, not its last)");
-      const t = trapOn(log.recs.get(order[MAX + MAX / 2]).e);
+      const out0 = C.out, wr0 = C.wr, wm0 = C.wm, t = where === "loop" ? trapOn(log.recs.get(order[MAX + MAX / 2]).e) : rowTrap(C.recs[0], where === "merge" ? 1 : tw.reads);
       t.spin = true;
       cutIn(() => FR.filesWarm(L, pw, C, { log, max: MAX }));
-      trapOff(t);
+      if (where === "loop") trapOff(t); else rowTrapOff(t);
       const written = [...C.rows.keys()].length - C.out.length, leftBusy = C.busy;
-      assert(t.hit === 1 && written > 0, `(the warm's second turn cut off: trap ${t.hit}, ${written} rows in its map its order doesn't list)`);
+      assert(t.hit === 1 && written > 0 && (where === "loop" || C.wr !== wr0 || C.wm !== wm0) && (where !== "order" ? C.out === out0 : C.recs.length === C.rows.size && C.out === out0), `(the warm's second turn cut off in its ${where}: trap ${t.hit}, ${written} rows in its map its order doesn't list, recs ${C.recs.length})`);
       if (!again) {
-        const r = rowsFrom(C, "filesRows after a warm cut off mid-write");
-        assert(leftBusy === true && r.again === 1, `13f: a warm cut off mid-write leaves its cache busy (${leftBusy}), its rows made again once from scratch (${r.again})`);
-        pass(`13f: a warm cut off mid-write (${written} rows written in its map): the cache left busy, filesRows makes every row again (all ${N} listed)`);
+        const r = rowsFrom(C, `filesRows after a warm cut off mid-write (in its ${where})`);
+        assert(leftBusy === true && r.again === 1, `13f: a warm cut off mid-write (in its ${where}) leaves its cache busy (${leftBusy}), its rows made again once from scratch (${r.again})`);
+        pass(`13f: a warm cut off mid-write in its ${where} (${written} rows written in its map): the cache left busy, filesRows makes every row again (all ${N} listed)`);
       } else {
-        const turns = warmAll(C), r = rowsFrom(C, "a warm cut off mid-write, then warmed again");
-        assert(leftBusy === true && !C.busy && r.kept === N && r.again === 0, `13f: a warm cut off mid-write (left busy: ${leftBusy}), warmed again (${turns} turns): started afresh, all ${N} rows the warm's (${r.kept}; ${r.again} made again as busy)`);
-        pass(`13f: a warm cut off mid-write, then given that cache again: started afresh, all ${N} rows warmed and kept by filesRows`);
+        const turns = warmAll(C), r = rowsFrom(C, `a warm cut off mid-write (in its ${where}), then warmed again`);
+        assert(leftBusy === true && !C.busy && r.kept === N && r.again === 0, `13f: a warm cut off mid-write in its ${where} (left busy: ${leftBusy}), warmed again (${turns} turns): started afresh, all ${N} rows the warm's (${r.kept}; ${r.again} made again as busy)`);
+        pass(`13f: a warm cut off mid-write in its ${where}, then given that cache again: started afresh, all ${N} rows warmed and kept by filesRows`);
       }
     }
     pass(`13f: files.js filesWarm: a whole cache and a busy copy warmed over turns keep all ${N} rows they warmed (3fd922f: the busy copy's thrown away)`);
