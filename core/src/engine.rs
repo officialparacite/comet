@@ -1398,7 +1398,8 @@ impl Engine {
     /// space holds a node out of its tree that isn't crossed out: nothing
     /// would ever free it (space.rs `purge_spots` frees crossed-out nodes,
     /// the folding walks the tree; part ENG-2C12's leaks, a folder moved onto
-    /// a live one and a listing's kind change, unlinked live nodes). Checked
+    /// a live one and a listing's kind change, unlinked live nodes); nor one
+    /// there now in a crossed-out folder (part ENG-2C14). Checked
     /// after every event (records of up to `most` nodes: a walk of the whole
     /// record each), at every upkeep's start and end and before every
     /// picture, so every lib test that drives the engine checks it.
@@ -1407,6 +1408,12 @@ impl Engine {
         for w in self.watched.iter().filter(|w| w.listing.nodes.len() <= most) {
             let (n, first) = w.listing.unreachable_live_paths(6);
             assert!(n == 0, "after {at}: space {}'s record holds {n} nodes out of its tree, not crossed out: {first:?}", w.space);
+            // (Part ENG-2C14, REV-ENG-2C13's nit 5) Nor one there now in a
+            // crossed-out folder: the one shape `purge_spots` never frees
+            // that stays in the tree (the folder waits for all in it to go,
+            // and nothing crosses out or frees what's there now).
+            let (n, first) = w.listing.live_in_crossed_out_paths(6);
+            assert!(n == 0, "after {at}: space {}'s record holds {n} nodes there now in a crossed-out folder: {first:?}", w.space);
         }
     }
 

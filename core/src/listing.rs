@@ -2383,6 +2383,20 @@ impl Listing {
         });
         (out.len(), shown.collect())
     }
+
+    /// (Part ENG-2C14, REV-ENG-2C13's nit 5) Nodes there now (not freed,
+    /// not crossed out) whose folder is crossed out: how many, and the
+    /// first `most` of them.
+    pub(crate) fn live_in_crossed_out_paths(&self, most: usize) -> (usize, Vec<String>) {
+        let out: Vec<Nid> = (0..self.nodes.len())
+            .filter(|&n| {
+                let node = &self.nodes[n];
+                !node.free && node.gone.is_none() && node.parent.is_some_and(|p| self.nodes[p].gone.is_some())
+            })
+            .collect();
+        let shown = out.iter().take(most).map(|&n| format!("{} (folder {})", self.path(n), self.nodes[n].folder));
+        (out.len(), shown.collect())
+    }
 }
 
 /// A walk's report: done, or cut by a cap; and what it left out.
