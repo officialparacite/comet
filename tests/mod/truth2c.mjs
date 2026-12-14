@@ -61,7 +61,8 @@
 //  24. (part MOD-2C6b: REV-MOD-2C6's Low 3, the lead's call of Dec 14 20:28) a folder's hue and meter change with the first
 //      row under it that lights, never before its program's cable lands.
 //   (Part MOD-2C6c, REV-MOD-2C6b's issue 1: 24 under a live alert, red folders' meters waiting too; its issue 2: each folder
-//   meter judged by its width as drawn.)
+//   meter judged by its width as drawn; its issue 3: 23 under 👁 with pictures coming, the kept index's lit paths dropped two
+//   pictures on.)
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy;
 //   T2C_PART: one part of 17; T2C_WAITING: 12's waiting cases)
 process.env.TZ = "UTC";
@@ -2244,15 +2245,15 @@ if (on(22)) {
 // lights, tree.js relit, and the take's prune, flow.js LIT_KEEP_MS, both run); and 👁 clicked on and off within the
 // picture, right after its take (f85e894c: the lens's layout took the lit paths, so b.txt's ticks counted from its touch).)
 if (on(23)) {
-  const B = "1@1", E = "1@1/eza", CT = `${B}/cat`, SBG = "#1a0e0e", bad = [];
+  const B = "1@1", E = "1@1/eza", CT = `${B}/cat`, SBG = "#1a0e0e", bad = [], TV = await import(modFile("treevis"));
   const card = el => walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && v.toLowerCase() === SBG)));
-  for (const [life, how, view = null] of [[0.5, "both"], [1, "both"], [10, "both"], [0.5, "env"], [0.5, "cap"], [0.5, "both", "eye"], [10, "both", "eye"], [0.5, "b", "gray"], [10, "b", "gray"], [10, "b", "click"], [10, "b", "stream"], [10, "b", "toggle"]]) {
+  for (const [life, how, view = null] of [[0.5, "both"], [1, "both"], [10, "both"], [0.5, "env"], [0.5, "cap"], [0.5, "both", "eye"], [10, "both", "eye"], [0.5, "b", "gray"], [10, "b", "gray"], [10, "b", "click"], [10, "b", "stream"], [10, "b", "toggle"], [10, "b", "eye stream"]]) {
     const w = await treeWorld({ shared: { "comet.rowlife": life, ...(view === "gray" ? { "comet.dead": "gray" } : {}) } }), m = w.monitor(), T1 = H().clock + 50, bash = proc(B, "bash", [], { started: T1 - 60_000 });
     // ((MOD-2C6b) The stream's vim, writing notes.txt every 500 ms from the first picture on.)
-    const VM = `${B}/vim`, stream = view === "stream", vimAt = t => proc(VM, "vim", [["notes.txt", "write", t]], { parent: B, started: T1 - 5000 }), notesAt = t => entry("notes.txt", [[VM, "write", 1, t]]);
+    const VM = `${B}/vim`, stream = view === "stream" || view === "eye stream", vimAt = t => proc(VM, "vim", [["notes.txt", "write", t]], { parent: B, started: T1 - 5000 }), notesAt = t => entry("notes.txt", [[VM, "write", 1, t]]);
     await show(w, picture(1, T1, stream ? [bash, vimAt(T1 - 30)] : [bash], stream ? [notesAt(T1 - 30)] : []));
     for (let i = 0; i < 20; i++) await w.frame(16);
-    if (view === "eye") { await w.click("top-kind:read"); await w.frame(); await settle(w); }
+    if (view === "eye" || view === "eye stream") { await w.click("top-kind:read"); await w.frame(); await settle(w); }
     const T = H().clock + 50, keys = how === "cap" ? Array.from({ length: 7 }, (_, i) => `b${i + 1}.txt`) : how === "both" || how === "b" ? ["b.txt"] : [], env = how === "both" || how === "env";
     const eza = keys.length ? proc(E, "eza", keys.map((p, i) => [p, "read", T - 300 + 40 * i]), { parent: B, started: T - 320 }) : null;
     const procs = [bash, ...(eza ? [eza] : []), ...(env ? [proc(CT, "cat", [[".env", "read", T - 30]], { parent: B, started: T - 40 })] : []), ...(stream ? [vimAt(T - 20)] : [])];
@@ -2276,7 +2277,10 @@ if (on(23)) {
       // ((MOD-2C6b) Each lit row's ticks as its layout counts them from its light (flow.js lit, kept as first seen).)
       for (const k of keys) { const at = m.flow.lit?.get(k)?.at; if (Number.isFinite(at) && !ats.has(k)) ats.set(k, at); }
       const tk = lit.filter(k => { const r = m.L.row.get(k), at = ats.get(k); return !(at > 0) || r.ticks !== Math.ceil(Math.min(life * 1000, at + life * 1000 - m.L.now) / 1000); }).map(k => [k, m.L.row.get(k).ticks, Math.round(m.L.now - T)]);
-      fr.push({ tk, t: m.now(), lit, er, eye: Number(chip(w, "read") || 0), alert: Number(chip(w, "alert") || 0), listed: keys.filter(k => F.has(k)), le: F.has(".env"), eza: landed(E), cat: landed(CT), death: m.deathAt !== d0 ? m.deathAt : null, dim: D ? D(E) : 1 });
+      // ((MOD-2C6c, REV-MOD-2C6b's issue 3) The quick index a lens's layout keeps (L.ix0): how many pictures the log has moved
+      // on from that index's own (null: another index's log), and how many lit paths it keeps for the layout that resumes it.)
+      const K = m.L?.ix0?.ix ?? null, lg = K && m.L.seq === m.pic?.seq ? TV.logOf(m.pic) : null, kept = lg ? { on: lg.ix === K.lid ? lg.n - K.ln : null, relit: K.relit?.size ?? 0 } : null;
+      fr.push({ tk, t: m.now(), lit, er, eye: Number(chip(w, "read") || 0), alert: Number(chip(w, "alert") || 0), listed: keys.filter(k => F.has(k)), le: F.has(".env"), eza: landed(E), cat: landed(CT), death: m.deathAt !== d0 ? m.deathAt : null, dim: D ? D(E) : 1, kept });
     }
     const span = has => { const a = fr.filter(has); return a.length ? { life: Math.round(a.at(-1).t - a[0].t), frames: a.length, gaps: fr.indexOf(a.at(-1)) - fr.indexOf(a[0]) + 1 - a.length, from: a[0].t } : null; };
     const whole = s => Boolean(s) && !s.gaps && Math.abs(s.life - life * 1000) <= 40;
@@ -2290,7 +2294,11 @@ if (on(23)) {
     const dimOff = fr.filter(f => f.lit.length && f.dim !== 1).length, clickOff = view === "click" && !(click?.turn && click.bright);
     // ((MOD-2C6b) Every lit row's ticks at every frame are its layout's count from its light: ceil((light + Row life - its now) / 1 s).)
     const tickOff = fr.filter(f => f.tk.length);
-    if (!spans.every(whole) || (env && !whole(se)) || eyeOff.length || listOff.length || early || unseen || soon || end.lit.length || end.er || dimOff || clickOff || tickOff.length) bad.push(`Row life ${life} s, ${how}${view ? `, ${view}` : ""}: ${JSON.stringify({ rows: spans, env: se, eyeOff: eyeOff.length, eyeFrom: eyeOff[0] ? Math.round(eyeOff[0].t - T) : null, listOff: listOff.length, early, unseen, soon, end: { lit: end.lit, er: end.er }, dimOff, click, tickOff: tickOff.length, ticks: tickOff[0]?.tk ?? null, pics: seq })}`);
+    // ((MOD-2C6c) Under 👁 with pictures coming, the kept index holds no lit path once the log is two pictures on (tree.js
+    // keep0: the lights of two pictures' takes at most, however long the lens stays on), and the scene gets that far.)
+    const kf = fr.filter(f => f.kept), keptOff = view === "eye stream" ? kf.filter(f => (f.kept.on === null || f.kept.on >= 2) && f.kept.relit > 0) : [];
+    const keptShort = view === "eye stream" && !kf.some(f => f.kept.on >= 2);
+    if (!spans.every(whole) || (env && !whole(se)) || eyeOff.length || listOff.length || early || unseen || soon || end.lit.length || end.er || dimOff || clickOff || tickOff.length || keptOff.length || keptShort) bad.push(`Row life ${life} s, ${how}${view ? `, ${view}` : ""}: ${JSON.stringify({ rows: spans, env: se, eyeOff: eyeOff.length, eyeFrom: eyeOff[0] ? Math.round(eyeOff[0].t - T) : null, listOff: listOff.length, early, unseen, soon, end: { lit: end.lit, er: end.er }, dimOff, click, tickOff: tickOff.length, ticks: tickOff[0]?.tk ?? null, pics: seq, ...(view === "eye stream" ? { kept: { off: keptOff.length, first: keptOff[0] ? [Math.round(keptOff[0].t - T), keptOff[0].kept] : null, most: Math.max(-1, ...kf.map(f => f.kept.on ?? -1)), short: keptShort } } : {}) })}`);
     noErrors(w);
   }
   assert(!bad.length, `a row lives its Row life from its light: a new program's rows drawn lit, and .env red, for their whole Row life (0.5, 1 and 10 s) from the frame they light, after their cables landed, 👁, ⚠ and the files Inspector with them, no death's layout before, all gone at light plus Row life, under 👁 alone and with Dead boxes "gray" too, the lens's bright processes with them, each lit row's ticks from its light (97ff15e3: at 0.5 and 1 s b.txt never lit, at 0.5 s .env never red; f85e894c: under a lens or Dead boxes "gray" counted from the touch, while 👁 counted from the light) (${bad.join(" | ")})`);

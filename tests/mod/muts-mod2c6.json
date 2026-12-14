@@ -232,5 +232,11 @@
   "treedraw.js",
   "goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;\n    if (!wait) ui.was?.set(r.id, { goal, color: r.color, sens: r.sens === true });\n    if (!(goal > 0)) continue;\n",
   "goal = r.goal ?? r.meter;\n    if (!wait) ui.was?.set(r.id, { goal, color: r.color, sens: r.sens === true });\n    if (!(goal > 0)) continue;\n"
+ ],
+ [
+  "M2C6c-3a (MOD-2C6c item 3) the kept index takes a lens layout's lit paths whatever picture its log is at (the review's plant: keep0's bound removed)",
+  "tree.js",
+  "k.lid === lg.ix && (lg.n === k.ln || lg.n === k.ln + 1)) {",
+  "k.lid === lg.ix && true) {"
  ]
 ]
