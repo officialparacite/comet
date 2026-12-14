@@ -54,9 +54,9 @@
   "    const n = chipCounts(this.counts(), this.pic?.unseen ?? 0), at = Date.now(), was = this.chipsWas ?? null;"
  ],
  [
-  "SM7-9 the ⚠ count never worked out again (its first kept for good) (re-aimed MOD-2C4e)",
+  "SM7-9 the ⚠ count never worked out again (its first kept for good) (re-aimed MOD-2C4e) (re-aimed MOD-2C4g)",
   "main.js",
-  "    if (c && c.p === p && c.L === L && c.took === took && !(now >= c.next)) return c.n;",
+  "    if (c && c.p === p && c.L === L && c.took === took && !(due && now >= c.next)) return c.n;",
   "    if (c) return c.n;"
  ],
  [
