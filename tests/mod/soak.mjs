@@ -349,7 +349,7 @@ if (on(8)) {
 if (on(30) && process.env.COMET_MOD && !process.env.SOAK30) console.log("SKIP: 30 (every Show switch on: not in a planted-bug run of the other sections; SOAK30=1 runs it)");
 else if (on(30)) await soak30(false);
 // ---- 31. (MOD-2C3c, REV-MOD-2C3b finding 8) section 30 on a real clock for 45 minutes: the heap flat, each box's Health
-// ---- holding its who's ids alone -------------------------------------------------------------------------------------
+// ---- holding its who's ids alone ((MOD-2C3d) and the pointer resting on a row: the pointing's levels flat) -----------
 // (Every switch on, the pictures' touches on the stub's clock (as in the app, where they're the computer's) and the clock
 // moved 2 s a picture; SOAK31_MIN minutes, 45. Section 30's build runs 38 days ahead of the stub's clock and its window is
 // minutes 6 to 10: neither showed the boxes' Health keeping an id for each process that touched a box while it stayed
@@ -403,15 +403,19 @@ async function soak30(real) {
     // (Real time: each picture's stages summed (its take), each frame's draw.)
     let work = 0;
     for (const f of ["stageBegin", "stageRun", "stageCommit"]) { const g = m[f].bind(m); m[f] = (...a) => { const t = performance.now(); try { return g(...a); } finally { work += performance.now() - t; } }; }
-    const takes = [], renders = [], heaps = [], ids = [];
+    const takes = [], renders = [], heaps = [], ids = [], olds = [], sets = [];
     const drawTimed = () => { const t = performance.now(); w.draw(); renders.push(performance.now() - t); };
     for (let i = 1; i <= steps; i++) {
       const sec = i * step;
       work = 0;
       w.core.push(showPic(sec, on));
       for (let f = 0; f < 6; f++) { await S.settle(); await S.advance(40); await S.settle(); drawTimed(); }
+      // ((MOD-2C3d, REV-MOD-2C3c finding 3) 31: the pointer resting on kiro's Inspector row from minute 1 (the review's
+      // probe c4), as he leaves it on a row through a build: what's pointed at stays lit all the run.)
+      const rest = real && sec === 60;
+      if (rest) { await w.hover("insp-proc:100@1/kiro"); await w.frame(120); }
       // ((MOD-2C3c) 31: the clock on to the next picture's time.)
-      if (real) { await S.advance(step * 1000 - 240); await S.settle(); }
+      if (real) { await S.advance(step * 1000 - 240 - (rest ? 120 : 0)); await S.settle(); }
       takes.push(work);
       // (The fake engine and the stub keep what a real engine and Herdr wouldn't: trimmed.)
       w.core.pictures.splice(0, Math.max(0, w.core.pictures.length - 2));
@@ -423,26 +427,43 @@ async function soak30(real) {
       if (sec % 120 === 0) heaps.push(heapMb());
       // ((MOD-2C3c) 31: the ids the boxes' Health holds (all, the most one box holds) and its boxes, beside each heap.)
       if (real && sec % 120 === 0) { let all = 0, most = 0, boxes = 0; for (const st of m.filters?.health?.boxes?.values() ?? []) { boxes++; all += st.by.size; most = Math.max(most, st.by.size); } ids.push({ boxes, all, most }); }
+      // ((MOD-2C3d, REV-MOD-2C3c finding 9) 31: V8's old space after that collection (what a leak of the monitor's own
+      // grows: not the code space, where node's JIT creeps ~1 MB in 40 minutes on node 22), and beside it the sets that
+      // grew before: the pointing's levels (point.js Pointing.cur), the space's late store's seen, the view's History's
+      // spaces.)
+      if (real && sec % 120 === 0) {
+        olds.push((v8.getHeapSpaceStatistics().find(x => x.space_name === "old_space")?.space_used_size ?? 0) / 1048576);
+        sets.push({ cur: m.pointing?.cur?.size ?? 0, seen: m.book?.late?.seen?.size ?? 0, spaces: m.histView?.()?.by?.size ?? 0, lit: Boolean(m.pointing?.lit) });
+      }
     }
-    const R = { takes, renders, heaps, ids, changes: m.changesN?.changes ?? 0, misfits: m.changesN?.misfit ?? 0, rows: m.L?.rows?.length ?? 0, libRows: (m.L?.rows ?? []).filter(r => r.lib).length };
+    const R = { takes, renders, heaps, ids, olds, sets, changes: m.changesN?.changes ?? 0, misfits: m.changesN?.misfit ?? 0, rows: m.L?.rows?.length ?? 0, libRows: (m.L?.rows ?? []).filter(r => r.lib).length };
     noErrors(w);
     await S.closeCopy(w.root);
     return R;
   }
   // ((MOD-2C3c) 31: one run, every switch on, on a real clock: the boxes' Health holds at most the engine's WHO (5) ids a
-  // box at every sample; the heap after a collection flat from minute 10 (the mean of the last six samples, minutes
-  // 34-44, within 3 MB of minutes 10-20's six: a sample swings ~6 MB from the one before, so an even count takes as many
-  // highs as lows; 4036c57 +7.7 MB); a take and a render flat, as 30's.)
+  // box at every sample; the heap after a collection flat from minute 10; a take and a render flat, as 30's.)
+  // ((MOD-2C3d, REV-MOD-2C3c findings 3 and 9) The pointer resting on a row from minute 1: the pointing's levels flat (the
+  // most after minute 10 within 20 of the most before it; 57db670b: +60 a minute, one cable and one head for each new
+  // rustc). The heap's flatness by V8's old space: its mean over the last six samples (a sample swings ~6 MB from the one
+  // before, so an even count takes as many highs as lows) within 1.5 MB of minutes 10-20's six, with no more than 0.05 MB
+  // a minute past 45 minutes. Node's JIT grows the code space, not this (node 22, the head, 40 minutes: old space +0.6,
+  // code space +1.2 MB); 4036c57's leak (an id a process a box) grew the whole heap's means +3.15-3.4 MB in 45 minutes on
+  // node 26 and +7.1 on node 22, where the old 3 MB bound on the whole heap was within 0.2-0.4 MB of both builds.)
   if (real) {
     const R = await run(true), mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), t0 = a => med(a.slice(Math.floor(a.length * 0.1), Math.floor(a.length * 0.35))), t1 = a => med(a.slice(Math.floor(a.length * 0.75)));
     const from = mean(R.heaps.slice(4, 10)), to = mean(R.heaps.slice(-6)), most = Math.max(...R.ids.map(x => x.most)), end = R.ids.at(-1);
-    console.log(`  on a real clock, ${minutes} min, every switch on: heap ${R.heaps.map(h => h.toFixed(1)).join(" ")} MB (every 2 min); the boxes' ids ${R.ids.map(x => x.all).join(" ")} (boxes ${R.ids.map(x => x.boxes).join(" ")}, the most in one ${most}); take ${t0(R.takes).toFixed(2)} -> ${t1(R.takes).toFixed(2)} ms median; a frame's render ${t0(R.renders).toFixed(2)} -> ${t1(R.renders).toFixed(2)} ms median; ${R.changes} changes answers, ${R.misfits} misfits; ${R.rows} rows (${R.libRows} library)`);
+    const oFrom = mean(R.olds.slice(4, 10)), oTo = mean(R.olds.slice(-6)), oRoom = 1.5 + 0.05 * Math.max(0, minutes - 45);
+    const cur = R.sets.map(x => x.cur), curEarly = Math.max(0, ...cur.slice(0, 5)), curLate = Math.max(0, ...cur.slice(5));
+    console.log(`  on a real clock, ${minutes} min, every switch on: heap ${R.heaps.map(h => h.toFixed(1)).join(" ")} MB (every 2 min); old space ${R.olds.map(h => h.toFixed(1)).join(" ")} MB; the boxes' ids ${R.ids.map(x => x.all).join(" ")} (boxes ${R.ids.map(x => x.boxes).join(" ")}, the most in one ${most}); the pointing's levels ${cur.join(" ")} (lit ${R.sets.filter(x => x.lit).length} of ${R.sets.length}); the late store's seen ${R.sets.map(x => x.seen).join(" ")}; History's spaces ${R.sets.map(x => x.spaces).join(" ")}; take ${t0(R.takes).toFixed(2)} -> ${t1(R.takes).toFixed(2)} ms median; a frame's render ${t0(R.renders).toFixed(2)} -> ${t1(R.renders).toFixed(2)} ms median; ${R.changes} changes answers, ${R.misfits} misfits; ${R.rows} rows (${R.libRows} library)`);
     assert(R.libRows > 0 && R.changes > steps / 2 && R.misfits === 0, `(on a real clock: library rows drawn, pictures taken as changes, none a misfit: ${R.libRows}, ${R.changes}, ${R.misfits})`);
+    assert(R.sets.slice(1).every(x => x.lit), `(the pointer rests on kiro's row from minute 1: something lit at every sample after the first: ${R.sets.map(x => (x.lit ? 1 : 0)).join("")})`);
     assert(most <= 5 && R.ids.every(x => x.all <= 5 * x.boxes), `the boxes' Health holds at most the engine's 5 ids a box (the most in one ${most}; at the end ${end?.all} for ${end?.boxes} boxes; 4036c57: one a process)`);
-    if (minutes >= 30) assert(to - from < 3, `the heap after a collection flat from minute 10 on a real clock (minutes 10-20 ${from.toFixed(1)} -> ${2 * R.heaps.length - 10}-${2 * R.heaps.length} ${to.toFixed(1)} MB)`);
+    if (minutes >= 20) assert(curLate <= curEarly + 20, `the pointing's levels flat while the pointer rests (the most to minute 10 ${curEarly}, after it ${curLate}; 57db670b: +60 a minute)`);
+    if (minutes >= 30) assert(oTo - oFrom < oRoom, `the heap's old space after a collection flat from minute 10 on a real clock (minutes 10-20 ${oFrom.toFixed(1)} -> ${2 * R.olds.length - 10}-${2 * R.olds.length} ${oTo.toFixed(1)} MB, room ${oRoom.toFixed(2)}; the whole heap ${from.toFixed(1)} -> ${to.toFixed(1)})`);
     assert(t1(R.takes) <= 1.25 * t0(R.takes) + 1, `a picture's take flat on a real clock (${t0(R.takes).toFixed(2)} -> ${t1(R.takes).toFixed(2)} ms)`);
     assert(t1(R.renders) <= 1.25 * t0(R.renders) + 0.5, `a render flat on a real clock (${t0(R.renders).toFixed(2)} -> ${t1(R.renders).toFixed(2)} ms)`);
-    pass(`(MOD-2C3c) section 30 on a real clock, ${minutes} min, every switch on: the boxes' Health at most 5 ids a box (the most ${most}, ${end?.all} for ${end?.boxes} boxes at the end), the heap after a collection ${minutes >= 30 ? `${from.toFixed(1)} (minutes 10-20) -> ${to.toFixed(1)} MB (the last six samples)` : "not checked (under 30 minutes)"}, a take ${t0(R.takes).toFixed(1)} -> ${t1(R.takes).toFixed(1)} ms, a render ${t0(R.renders).toFixed(1)} -> ${t1(R.renders).toFixed(1)} ms, flat`);
+    pass(`(MOD-2C3c) section 30 on a real clock, ${minutes} min, every switch on: the boxes' Health at most 5 ids a box (the most ${most}, ${end?.all} for ${end?.boxes} boxes at the end), (MOD-2C3d) the pointer resting on a row: the pointing's levels ${minutes >= 20 ? `${curEarly} -> ${curLate}` : "not checked (under 20 minutes)"}, the heap's old space after a collection ${minutes >= 30 ? `${oFrom.toFixed(1)} (minutes 10-20) -> ${oTo.toFixed(1)} MB (the last six samples; the whole heap ${from.toFixed(1)} -> ${to.toFixed(1)})` : "not checked (under 30 minutes)"}, a take ${t0(R.takes).toFixed(1)} -> ${t1(R.takes).toFixed(1)} ms, a render ${t0(R.renders).toFixed(1)} -> ${t1(R.renders).toFixed(1)} ms, flat`);
     return;
   }
   const allOn = await run(true), noBusy = await run(true, false), allOff = await run(false);
