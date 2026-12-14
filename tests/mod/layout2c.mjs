@@ -67,7 +67,7 @@ function differs(a, b) {
 // pre (a change to both worlds' picture copies before laying out: e.g. a process's hue)}].
 function twoWorlds(steps, base = {}) {
   const W = [false, true].map(fast => ({ fast, H: new VW.Health(), B: null, pics: new Map() }));
-  let fastN = 0, deaths = 0, k = 0, most = 0;
+  let fastN = 0, deaths = 0, k = 0, most = 0, fp = 0;
   for (const st of steps) {
     const sigs = [];
     for (const w of W) {
@@ -79,6 +79,8 @@ function twoWorlds(steps, base = {}) {
       const n0 = TR.DEATHS?.n ?? 0;
       w.B = TR.treeLayout(p, { before: w.B, now: st.now, visible: V, log: TV.logOf(p), busyOpen: true, rowlife: 10, foldto: 1, ...base.o, ...st.o });
       if (w.fast) fastN += (TR.DEATHS?.n ?? 0) - n0;
+      // ((MERGE-2M2c1, item 4) The layouts with .fingerprint/ closed by hand (madeUp's close record).)
+      if (w.fast && w.B.rows.some(r => r.closed && r.key === "target/debug/.fingerprint")) fp++;
       sigs.push(layoutSig(w.B));
     }
     if (TR.DEATHS) TR.DEATHS.on = true;
@@ -88,7 +90,7 @@ function twoWorlds(steps, base = {}) {
     most = Math.max(most, W[1].B.rows.length);
     k++;
   }
-  return { fastN, deaths, steps: k, rows: most };
+  return { fastN, deaths, steps: k, rows: most, fp };
 }
 
 // ---- 1. a made-up busy build -------------------------------------------------------------------------------------
@@ -97,6 +99,14 @@ function twoWorlds(steps, base = {}) {
 // files at the fold level (they die gray), ~/.cargo's registry (chains), $TMPDIR's rustc folders, a sensitive ~/.ssh/id
 // with an alert, one long name that alone makes the tree its widest; each picture 500 ms after the last, some paths
 // touched again, a few new; between pictures a layout every 33 ms (the deaths').
+// ((MERGE-2M2c1, item 4) A close by hand as the app writes one (tree.js closeRecord's shape, as s3.mjs's): against every
+// program of PICS (each one's run: tree.js runOf), at AT, so no touch of the series opens it again. A bare `false` is a
+// close against nobody since MOD-2C4's item 7: the first touch inside opened it, and nothing below stayed closed.
+function closeAll(pics, at) {
+  const runs = new Map();
+  for (const p of pics) { const byId = new Map((p.procs ?? []).map(x => [x.id, x])); for (const x of p.procs ?? []) { const r = TR.runOf(x, byId); if (r) runs.set(`${r[0]}\u0000${r[1]}`, r); } }
+  return { runs: [...runs.values()], at };
+}
 function madeUp() {
   const T0 = 1_796_731_700_000, HOME = "/Users/owner", TMP = "/private/var/folders/00/owner/T", F = `${HOME}/w/rift`;
   const SP = { id: "sp2c0000000000000000000000000000001", name: "rift", folder: F, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 6 };
@@ -180,7 +190,7 @@ function madeUp() {
       if (k % 7 === 3 && s === 5) st.pre = p => { p.procs[3].hue = p.procs[3].hue === "#ffb547" ? "#6ec1ff" : "#ffb547"; };
       if (k % 11 === 5 && s >= 4 && s <= 6) st.o = { open: { "target/debug/incremental": true } };
       // (And .fingerprint/ closed by hand for a while: its rows one, its count its files'.)
-      if (k % 13 === 7 && s >= 3 && s <= 9) st.o = { open: { "target/debug/.fingerprint": false } };
+      if (k % 13 === 7 && s >= 3 && s <= 9) st.o = { open: { "target/debug/.fingerprint": closeAll([pic], at + 3 * 33) } };
       steps.push(st);
     }
   }
@@ -191,6 +201,7 @@ if (on(1)) {
   const r = twoWorlds(steps);
   assert(TR.DEATHS, "tree.js has the deaths' layout (DEATHS: 57b3d06 has none)");
   assert(r.rows > 400, `the build shows many rows (${r.rows})`);
+  assert(r.fp >= 7, `.fingerprint/ closed by hand in the deaths' layouts (${r.fp}; a bare false: 0, opened at its first touch inside)`);
   pass(`1: a made-up busy build, ${r.steps} layouts (${r.deaths} of them deaths'), up to ${r.rows} rows: every layout's rows field by field, their paths' rows, the fold-back memory in its order and the layout's other parts the same with the deaths' layout off and on`);
   assert(r.fastN >= r.deaths * 0.4, `most death layouts taken from the layout before's rows (${r.fastN} of ${r.deaths})`);
   assert(r.fastN < r.deaths, `and some made whole (a chain that would grow, gray rows, a group, hues, a folder opened by hand: ${r.deaths - r.fastN} of ${r.deaths})`);
@@ -1418,9 +1429,10 @@ if (on(12)) {
     // 24 (its files touched again with the same kind: its newest entry moves, its kept list doesn't), whole-path layouts at
     // pictures 30 (the lens "write" alone), 31 (the quick layout after it, from its kept index), 44 (the whole space) and 47 (a
     // search), and Row life 4 s at pictures 50 to 52, 10 s again from 53.)
-    const r = kl(madeUp().map((st, i) => {
+    const M = madeUp(), deps = closeAll(M.map(st => st.pic), M.find(st => st.pic.seq - 100 === 14).pic.at);
+    const r = kl(M.map((st, i) => {
       const k = st.pic.seq - 100, o = { ...(i % 97 === 50 ? { cut: true } : {}) };
-      if (k >= 14 && k <= 24) o.o = { ...st.o, open: { ...st.o?.open, "target/debug/deps": false } };
+      if (k >= 14 && k <= 24) o.o = { ...st.o, open: { ...st.o?.open, "target/debug/deps": deps } };
       if (!st.death && k === 30) o.v = { lens: ["write"] };
       if (!st.death && k === 44) o.v = { whole: true };
       if (!st.death && k === 47) o.v = { find: "rustc" };
@@ -1487,7 +1499,7 @@ if (on(12)) {
     const f9 = set(set(f6, "src/b.rs", { ...ent("src/b.rs", "write", "a@1", at + 65600), who: [["a@1", "write", 3, at + 65600]] }), "lib/x.rs", { ...ent("lib/x.rs", "read", "a@1", at + 65650), who: [["a@1", "read", 2, at + 65650]] });
     const alert = [{ path: "src/notes.txt", proc: "a@1", at: at + 150 }];
     const P = [pic(1, base()), pic(2, f2), pic(3, f2, alert), pic(4, f2, alert), pic(5, f2), pic(6, f6), pic(7, f6), pic(8, f6), pic(9, f9, [], 65000), pic(10, f9, [], 65000), pic(11, f9, [], 65000)];
-    const shut = { open: { src: false } }, steps = [];
+    const shut = { open: { src: closeAll(P, P[0].at) } }, steps = [];
     P.forEach((p, i) => {
       const o = i === 6 ? { open: { src: true } } : i >= 9 ? { ...shut, rowlife: i === 9 ? 4 : 10 } : shut;
       // (Picture 9 laid out with src/a.rs under the pointer, its life over since the layout before showed it: held.)
