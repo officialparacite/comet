@@ -1108,6 +1108,13 @@ export class Monitor {
     try {
       for (const name of STAGES) this.stageRun(St, name, cx);
       this.stageCommit(St, cx);
+    } catch (err) {
+      // ((LAYOUT-2C7) What its files stage wrote stays all the same: a cache aside it took back and wrote, put back aside by
+      // its stage's own put-back, held that picture's layout and picture until the lens went off (3.36 MB on the real
+      // scene, a throw in the review's order): let go of here, as cutOff does for a cut.)
+      const K = this.filesKept;
+      if (K && (K.L || K.pic)) Object.assign(K, { L: null, pic: null, wL: null });
+      throw err;
     } finally { this.taking = t0; }
   }
   // ((S2A) PIC taken in stages, each on its own turn (STAGE_GAP_MS apart, so Herdr can draw a frame between them); a

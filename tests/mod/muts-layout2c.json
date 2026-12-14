@@ -668,14 +668,14 @@
  [
   "L2C7-3 take()'s mark let go before its commit (a commit cut halfway never seen)",
   "main.js",
-  "      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.stageCommit(St, cx);\n    } finally { this.taking = t0; }\n",
-  "      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.taking = t0;\n      this.stageCommit(St, cx);\n    } finally { this.taking = t0; }\n"
+  "      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.stageCommit(St, cx);\n",
+  "      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.taking = t0;\n      this.stageCommit(St, cx);\n"
  ],
  [
   "L2C7-4 take()'s mark not put back in a finally (a take() that throws taken for a cut: undone, the drawn picture laid out again)",
   "main.js",
-  "    try {\n      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.stageCommit(St, cx);\n    } finally { this.taking = t0; }\n",
-  "    for (const name of STAGES) this.stageRun(St, name, cx);\n    this.stageCommit(St, cx);\n    this.taking = t0;\n"
+  "      throw err;\n    } finally { this.taking = t0; }\n",
+  "      throw err;\n    }\n    this.taking = t0;\n"
  ],
  [
   "L2C7-5 take() marked only from its commit (a cut between two stages never seen)",
@@ -700,5 +700,11 @@
   "files.js",
   "  // (Merged into the rows made so far, in filesRows' order.)\n  made.sort((a, b) => filesOrder(a.row, b.row));\n",
   "  // (Merged into the rows made so far, in filesRows' order.)\n  made.sort((a, b) => filesOrder(a.row, b.row));\n  C.busy = false;\n"
+ ],
+ [
+  "L2C7-6 a take() that throws leaves the cache aside as its files stage wrote it (0536bda: its layout and picture held until the lens goes off, 3.36 MB on the real scene)",
+  "main.js",
+  "      const K = this.filesKept;\n      if (K && (K.L || K.pic)) Object.assign(K, { L: null, pic: null, wL: null });\n",
+  ""
  ]
 ]

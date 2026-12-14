@@ -1747,16 +1747,18 @@ if (on(13)) {
   // left, and the cache aside, put back by the files stage itself, holds that picture's layout and picture. Only take()'s
   // own mark (taking, counted by cutMark once LOOP_BACK_MS old) shows the cut: undone once during the click's turns, the
   // cache aside then holds neither (both collected, the lens on), and once the lens goes off its rows come back (230b4e4:
-  // the cut never seen, both held until the lens went off, 3.25 MB on the real scene).
+  // the cut never seen, both held until the lens went off, 3.25 MB on the real scene). "throw": the same take() throwing
+  // there instead (no cut: the mark let go): the cache aside let go of that layout and picture at once (both collected, the
+  // lens on), its rows back once the lens goes off (0536bda and before: both held until the lens went off, 3.36 MB).
   v8.setFlagsFromString("--expose-gc");
   const gc = vm.runInNewContext("gc");
   // (A WeakRef's target is kept to the end of the job that made or read it: a few turns first.)
   const collect = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); gc(); gc(); };
   const pins = C => Object.entries(C).filter(([, v]) => v && typeof v === "object" && (v.mode === "tree" || v.kind === "picture" || (v instanceof FR.FilesCache && v !== C))).map(([k]) => k);
-  for (const where of ["counts", "files", "gap"]) {
+  for (const where of ["counts", "files", "gap", "throw"]) {
     main.forgetHistories?.();
-    const { sp, SPACE } = spaceOf(where === "counts" ? "sp2c0000000000000000000000000000033" : where === "files" ? "sp2c0000000000000000000000000000022" : "sp2c0000000000000000000000000000011");
-    const seq0 = where === "counts" ? 9711 : where === "files" ? 9721 : 9731;
+    const { sp, SPACE } = spaceOf({ counts: "sp2c0000000000000000000000000000033", files: "sp2c0000000000000000000000000000022", gap: "sp2c0000000000000000000000000000011", throw: "sp2c00000000000000000000000000000cc" }[where]);
+    const seq0 = { counts: 9711, files: 9721, gap: 9731, throw: 9741 }[where], late = where === "gap" || where === "throw";
     const w = await world({ spaces: [SPACE], pics: [picOf(sp, seq0, 0, AT0)], size: [1800, 1100] }), m = w.monitor(), Hh = globalThis.__cometHost;
     await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
     m.keepFading = () => {};
@@ -1786,28 +1788,34 @@ if (on(13)) {
     m.filesDescribe = (...a) => { const r = fd(...a); if (m.pic === hold.p1 && m.filesCache === own.K) hold.Lt = m.L; return r; };
     m.counts = (...a) => { if (where === "counts" && hold.Lt && spun === 0) { spun++; for (;;) { /* past its budget */ } } return ct(...a); };
     // ("gap": the cut before the counts stage's stageIn, its files stage's own put-back done.)
-    m.stageRun = (St, name, cx) => { if (where === "gap" && name === "counts" && hold.Lt && St.pic === hold.p1 && spun === 0) { spun++; for (;;) { /* past its budget, between two stages */ } } return sr(St, name, cx); };
-    S.call(w.root, "event", cx => cutIn(() => m.take(hold.p1, cx)));
+    m.stageRun = (St, name, cx) => { if (late && name === "counts" && hold.Lt && St.pic === hold.p1 && spun === 0) { spun++; if (where === "throw") throw new Error("13e's own"); for (;;) { /* past its budget, between two stages */ } } return sr(St, name, cx); };
+    let thrown = null;
+    if (where === "throw") S.call(w.root, "event", cx => { try { m.take(hold.p1, cx); } catch (err) { thrown = err; } });
+    else S.call(w.root, "event", cx => cutIn(() => m.take(hold.p1, cx)));
     m.filesLens = fl; m.filesDescribe = fd; m.counts = ct; m.stageRun = sr;
     if (t) trapOff(t);
     if (where === "counts") assert(hold.Lt && !hold.Lt.lens && spun === 1 && m.swap && !own.K.busy, `(the picture taken at once cut in its counts stage, its files stage done on the cache aside: ${Boolean(hold.Lt)}, ${spun}, the swap left ${Boolean(m.swap)})`);
-    else if (where === "gap") assert(hold.Lt && !hold.Lt.lens && spun === 1 && !m.swap && !own.K.busy && own.K.L === hold.Lt && own.K.pic === hold.p1 && m.filesKept === own.K, `(the picture taken at once cut between its files and counts stages: ${Boolean(hold.Lt)}, ${spun}, no swap left ${!m.swap}, the cache aside put back holding its layout and picture ${own.K.L === hold.Lt && own.K.pic === hold.p1})`);
+    else if (where === "throw") {
+      assert(thrown?.message === "13e's own" && hold.Lt && !hold.Lt.lens && spun === 1 && !m.swap && !own.K.busy && m.filesKept === own.K && !(m.taking > 0), `(the picture taken at once threw between its files and counts stages, its mark let go: ${thrown?.message}, ${Boolean(hold.Lt)}, ${spun}, mark ${m.taking})`);
+      assert.deepEqual(pins(own.K), [], "13e: a take() that threw there lets the cache aside go of its layout and picture at once (0536bda: the thrown take's, held until the lens went off)");
+    } else if (where === "gap") assert(hold.Lt && !hold.Lt.lens && spun === 1 && !m.swap && !own.K.busy && own.K.L === hold.Lt && own.K.pic === hold.p1 && m.filesKept === own.K, `(the picture taken at once cut between its files and counts stages: ${Boolean(hold.Lt)}, ${spun}, no swap left ${!m.swap}, the cache aside put back holding its layout and picture ${own.K.L === hold.Lt && own.K.pic === hold.p1})`);
     else assert(t?.hit === 1 && m.swap && own.K.busy, `(the picture taken at once cut in its files stage's quick way on the cache aside: trap ${t?.hit}, the swap left ${Boolean(m.swap)}, busy ${own.K.busy})`);
     WR.L = hold.Lt ? new WeakRef(hold.Lt) : null;
     // (A render: the drawn values back, that very cache aside again; the chip on again before cutOff's turn.)
     w.draw();
     // ("gap": nothing to put back, and the mark too young yet for cutMark.)
-    assert(m.filesKept === own.K && (where === "gap" ? !m.cutDue : m.cutDue) && (where === "files" || (own.K.L === hold.Lt && own.K.pic === hold.p1)), `(the drawn values back: the cache aside the one the cut take wrote${where === "files" ? ", busy" : ", holding its layout and picture"}; cutOff due ${Boolean(m.cutDue)})`);
+    assert(m.filesKept === own.K && (late ? !m.cutDue : m.cutDue) && (where === "files" || where === "throw" || (own.K.L === hold.Lt && own.K.pic === hold.p1)), `(the drawn values back: the cache aside the one the cut take wrote${where === "files" ? ", busy" : where === "throw" ? "" : ", holding its layout and picture"}; cutOff due ${Boolean(m.cutDue)})`);
     hold.p1 = null; hold.Lt = null;
     S.call(w.root, "event", cx => m.act.chip("read", cx));
     await S.advance(0);
-    assert((m.cuts ?? 0) === (where === "gap" ? 0 : 1) && m.L.lens?.key === "read", `(the cut undone with the lens on again (gap: not seen yet): ${m.cuts}, ${m.L.lens?.key})`);
+    assert((m.cuts ?? 0) === (late ? 0 : 1) && m.L.lens?.key === "read", `(the cut undone with the lens on again (gap: not seen yet; throw: none): ${m.cuts}, ${m.L.lens?.key})`);
     if (where === "counts") {
       assert(m.filesKept === own.K && !own.K.busy, "13e: after cutOff the whole cache aside kept (its rows to come back)");
       assert.deepEqual(pins(own.K), [], "13e: after cutOff the cache aside holds no layout, picture or other cache (3fd922f: the cut take's)");
     } else if (where === "files") delete own.K;
     // (The click's turns, 3 s, and a picture under the lens.)
     for (let s = 0; s < 3000; s += 50) { await w.frame(50); await S.advance(0); }
+    if (where === "throw") assert(!m.cuts && m.filesKept === own.K && !own.K.busy && pins(own.K).length === 0, `13e: a take() that throws is no cut, the whole cache aside kept bare (cuts ${m.cuts ?? 0}, ${pins(own.K)})`);
     if (where === "gap") {
       assert(m.cuts === 1 && !(m.taking > 0), `13e: the take() cut between two stages seen by its own mark once LOOP_BACK_MS old and undone once, the mark let go (cuts ${m.cuts ?? 0}, mark ${m.taking}; 230b4e4: never seen)`);
       assert(m.filesKept === own.K && !own.K.busy, "13e: after cutOff the whole cache aside kept (its rows to come back)");
@@ -1819,7 +1827,7 @@ if (on(13)) {
     await collect();
     if (where !== "files") {
       const left = ["L", "pic"].filter(k => WR[k].deref() !== undefined);
-      assert(left.length === 0, `13e: the cut take's layout and picture collected with the lens on (kept: ${left.join(", ") || "none"}; ${where === "gap" ? "230b4e4" : "3fd922f"}: both, by the cache aside)`);
+      assert(left.length === 0, `13e: the ${where === "throw" ? "thrown" : "cut"} take's layout and picture collected with the lens on (kept: ${left.join(", ") || "none"}; ${{ gap: "230b4e4", throw: "0536bda" }[where] ?? "3fd922f"}: both, by the cache aside)`);
     } else assert(WK.deref() === undefined, "13e: cutOff lets the busy cache aside go: collected with the lens on (planted bugs L2C4-10, -11, -13: held until the lens went off, then its rows made again from scratch)");
     // (The lens off at last: the cache aside taken back, its rows back.)
     const KR = own.K ? new Map([...own.K.rows].map(([p, x]) => [p, x])) : null;
@@ -1837,7 +1845,8 @@ if (on(13)) {
     pass(where === "counts"
       ? `13e: a picture taken at once between a chip-off click's turns, cut past its files stage, the chip on again before cutOff: the cache aside kept whole holding no layout or picture (the cut take's both collected with the lens on), its rows back once the lens went off, all ${n} files listed`
       : where === "files" ? `13e: the same picture cut in its files stage's quick way (the cache aside busy): that cache let go at cutOff (collected with the lens on), all ${n} files listed once the lens went off, none made again as busy`
-      : `13e: the same picture taken from an unmarked job, cut between its files and counts stages (no swap left), the chip on again: the cut seen by take()'s own mark and undone once, the cache aside kept whole holding no layout or picture (both collected with the lens on), its rows back once the lens went off, all ${n} files listed (230b4e4: never seen, both held)`);
+      : where === "gap" ? `13e: the same picture taken from an unmarked job, cut between its files and counts stages (no swap left), the chip on again: the cut seen by take()'s own mark and undone once, the cache aside kept whole holding no layout or picture (both collected with the lens on), its rows back once the lens went off, all ${n} files listed (230b4e4: never seen, both held)`
+      : `13e: the same take() throwing there instead: no cut, the cache aside let go of its layout and picture at once (both collected with the lens on), its rows back once the lens went off, all ${n} files listed (0536bda: both held)`);
   }
   // ((13f) LAYOUT-2C6, the review of LAYOUT-2C5's issue 2 (its probe q1-warm-busy): files.js filesWarm, a space's first rows
   // over several turns, writes its cache in place. It runs on a staged picture's copy of the drawn cache, which copies a busy
