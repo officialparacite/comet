@@ -1591,6 +1591,11 @@ if (on("v")) {
 // with the index (ef22bc0b), History raised, or turned off and on again, took back what the 🧹 had cleared.))
 if (on("w")) {
   const keep = 10, GP = 10, MOST = 1800, o = (shown, polled, more = {}) => ({ keep, life: 3, shown, polled, ...more });
+  // ((MOD-2C3f, REV-MOD-2C3e finding 3) One list of History's steps: forget's long wait reads history.js's (HISTORY_MOST,
+  // its last step) and the Settings window offers chips.js's (settings.js). A top step added to one alone would bring
+  // REV-MOD-2C3d finding 2 back for that step: a spent state's 🧹 time let go while the window offers a longer History.)
+  const CI = await import(modFile("chips"));
+  assert.deepEqual(HI.HISTORY_STEPS, CI.HISTORY_STEPS, `History's steps one list: history.js's [${HI.HISTORY_STEPS}] and chips.js's, the Settings window's [${CI.HISTORY_STEPS}]`);
   const a = (seq, at, more = []) => picOf(seq, at, [["src/a.rs", at - 500, "ls"], ["src/b.rs", at - 400, "ls"], ...more]);
   const b = (seq, at) => picOf(seq, at, [["src/z.rs", at - 100, "vim"]], { running: ["vim"] });
   // (A shown and taken 0-4 s (an ls ending, its files touched), then B shown alone, taken every 2 s to UNTIL s; ON what the
@@ -1746,7 +1751,7 @@ if (on("w")) {
     noErrors(w);
     await S.closeCopy(w.root);
   }
-  pass("w: History lets go the index of a space neither shown nor polled once it's spent (nothing below the line, not taken or cleared for the History setting and Row life's longest), the rest of its state after the longest History step, so History raised or turned off and on again brings back nothing the 🧹 cleared (REV-MOD-2C3d finding 2), and keeps one still polled or shown, one holding an unseen alert, and a cleared one's clear (REV-MOD-2C3c finding 4); the tree's opened folders: one opened by hand kept, one closed by hand kept closed through a busy or a gray close (REV-MOD-2C3d finding 1), one write and one layout a click, and a folder with no row for an hour loses its key at the next click (finding 5)");
+  pass("w: History lets go the index of a space neither shown nor polled once it's spent (nothing below the line, not taken or cleared for the History setting and Row life's longest), the rest of its state after the longest History step, so History raised or turned off and on again brings back nothing the 🧹 cleared (REV-MOD-2C3d finding 2), and keeps one still polled or shown, one holding an unseen alert, and a cleared one's clear (REV-MOD-2C3c finding 4); the tree's opened folders: one opened by hand kept, one closed by hand kept closed through a busy or a gray close (REV-MOD-2C3d finding 1), one write and one layout a click, and a folder with no row for an hour loses its key at the next click (finding 5); History's steps one list in history.js and chips.js (REV-MOD-2C3e finding 3)");
 }
 
 console.log(`${passed} passed`);
