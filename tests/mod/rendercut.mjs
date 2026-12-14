@@ -172,13 +172,17 @@ if (on(2)) {
   // (2a. A cut seen by the next render of another part: counted, the pump, the world asked again and drawn.)
   if (P?.PUMP) P.PUMP.trace = [];
   m.drawAsked = Date.now(); m.drawMore = 1;
+  // (No pump inside a render: the cut's runs from a timer.)
+  let pumpInRender = 0;
+  const pumpTrace = P?.PUMP ? P.PUMP.trace : null;
+  if (pumpTrace) pumpTrace.push = function (...a) { if (w.h.phase === "render" && a.some(x => x === "cut")) pumpInRender++; return Array.prototype.push.apply(this, a); };
   const cut1 = cutRender(wv, m);
   const asked = m.drawAsked;
   assert(cut1, "(the planted render was cut by the vm's timeout)");
   const r0 = renders(wv);
   S.call(w.root, "event", () => m.top.set_props({ key: m.pk }));
   await w.frame(16); await w.frame(16);
-  const seenA = { cuts: m.renderCuts ?? 0, by: m.cutBy?.WorldPart?.n ?? 0, pumped: (P?.PUMP?.trace ?? []).includes("cut"), drawn: renders(wv) - r0, frame: asked === null, step: m.safe?.step ?? 0 };
+  const seenA = { cuts: m.renderCuts ?? 0, by: m.cutBy?.WorldPart?.n ?? 0, pumped: (P?.PUMP?.trace ?? []).includes("cut") && pumpInRender === 0, drawn: renders(wv) - r0, frame: asked === null, step: m.safe?.step ?? 0 };
   // (2b. Another cut of the world seen by no render: the pump's timer finds it; the second within 10 s steps the safety
   // limit up one.)
   await w.frame(2000);

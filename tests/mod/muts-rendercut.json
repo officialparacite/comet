@@ -122,8 +122,8 @@
  [
   "RC-5h (item 5) no pump at a cut",
   "main.js",
-  "function renderCut(was, now, cx) {\n  pump(\"cut\");\n",
-  "function renderCut(was, now, cx) {\n"
+  "  cx?.timer?.after?.(0, () => pump(\"cut\"));\n",
+  "\n"
  ],
  [
   "RC-5i (item 5) a cut counted on no part (every part's cuts as one)",
@@ -172,5 +172,11 @@
   "main.js",
   "  countsReady() { this.counts(); this.alertCount(); }",
   "  countsReady() { this.alertsFor = null; }"
+ ],
+ [
+  "RC-5k (item 5) the cut's pump run inside the render that saw it (a collection due would run that render long too)",
+  "main.js",
+  "  cx?.timer?.after?.(0, () => pump(\"cut\"));\n",
+  "  pump(\"cut\");\n"
  ]
 ]

@@ -312,7 +312,8 @@ function renderIn(view, m, cx) {
   if (was) renderCut(was, view, cx);
 }
 function renderCut(was, now, cx) {
-  pump("cut");
+  // (The pump from a 0 ms timer: in the render that saw the cut, a collection it took would run that render long too.)
+  cx?.timer?.after?.(0, () => pump("cut"));
   if (was.m && !was.m.closed) was.m.renderCut(was.view, now, cx);
 }
 // (TEST-ONLY: the mark as it stands.)
