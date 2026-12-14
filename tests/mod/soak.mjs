@@ -396,9 +396,25 @@ async function soak30(real) {
       hidden_reads: on ? 0 : sec * LIB, show: on ? ALL : OFF, held: { others: on ? 0 : Math.floor(sec / 6), backups: on ? 0 : Math.floor(sec / 10), idle: on ? 0 : 1 }, ...(on ? { lib_left: 0 } : {}) };
   }
   const med = a => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
+  // ((MOD-2C3f, REV-MOD-2C3e finding 2) 31: spaces shown and then left, in its first 6 minutes (so the pointing's and the
+  // heap's checks from minute 10 see the run as before): at 1.5, 3.5 and 5.5 minutes another space is marked as a tab's
+  // click marks it (nav.markSpace), its pictures (vim writing one file) 2 s apart, and 10 s on the rift space is marked
+  // again: the space, shown nowhere, closed (comet-core stops recording it, so no tab polls it), and the pointer back on
+  // kiro's row 4 s on. History then lets its index go at the setting (5 min) and GONE_PAST (Row life's longest), and its
+  // state at the longest step (30 min) and GONE_PAST (history.js forget).)
+  const KEEP_S = 300, LOOK = await import(modFile("look")), IX_GO = KEEP_S + LOOK.ROWLIFE_MOST, HIST_GO = HM.HISTORY_STEPS[HM.HISTORY_STEPS.length - 1] + LOOK.ROWLIFE_MOST;
+  const visits = (real ? [90, 210, 330] : []).filter(t => t + 10 < steps * step).map((start, k) => ({ start, left: start + 10,
+    X: { id: `sp31v${k}`, index: 2 + k, name: `v${k}`, named: true, folder: `/Users/owner/work/v${k}`, machine: null, branch: null, active: false, status: null, tabs: [{ id: `tv${k}`, index: 1, name: "1", active: true }] } }));
+  const visitPic = (X, sec) => {
+    const now = T0 + sec * 1000, t = now - 100, id = `700@${X.index}/vim`;
+    return { comet: 1, kind: "picture", seq: sec + 1, at: now, space: { id: X.id, name: X.name, folder: X.folder }, outside: [], alerts: [], unseen: 0, missed: 0, hidden_reads: 0, show: ALL, held: { others: 0, backups: 0, idle: 0 }, lib_left: 0,
+      procs: [{ id, pid: 700, name: "vim", argv: ["vim"], argc: 1, terminal: `w${X.index}:p1`, tab: 1, agent: null, parent: null, running: true, started: now - 20_000, ended: null, count: 1, at: "src/x.rs", trail: [["src/x.rs", t]], files: [["src/x.rs", 1, t]], places: [["src/x.rs", "write", t]], skipped: 0, read: 0, written: 1, read_out: 0, written_out: 0, last30: zeros(), outside: false }],
+      files: [{ path: "src/x.rs", did: "write", last: t, score: 1, who: [[id, "write", 1, t]] }] };
+  };
+  const hasIx = S => Boolean(S && (S.ix || S.six || S.xs || S.ends));
   async function run(on, busy = on) {
     main.forgetHistories?.();
-    const w = await world({ spaces: [SPACE], pics: [showPic(0, on)], history: 300, size: [1920, 1100], shared: { "comet.show.busy": busy, "comet.show.wrappers": on, "comet.safety": true } }), m = w.monitor();
+    const w = await world({ spaces: [SPACE, ...visits.map(v => v.X)], pics: [showPic(0, on)], history: KEEP_S, size: [1920, 1100], shared: { "comet.show.busy": busy, "comet.show.wrappers": on, "comet.safety": true } }), m = w.monitor();
     await w.frame(); await w.frame(200);
     // (Real time: each picture's stages summed (its take), each frame's draw.)
     let work = 0;
@@ -409,10 +425,15 @@ async function soak30(real) {
       const sec = i * step;
       work = 0;
       w.core.push(showPic(sec, on));
+      const vis = visits.find(v => sec >= v.start && sec < v.left), back = visits.find(v => sec === v.left);
+      if (vis) { const l = (w.core.bySpace ??= {})[vis.X.id] ??= []; l.push(visitPic(vis.X, sec)); l.splice(0, Math.max(0, l.length - 2)); }
+      if (vis && sec === vis.start) S.call(w.root, "event", cx => m.nav.markSpace(vis.X.id, vis.X.name, cx));
+      if (back) S.call(w.root, "event", cx => m.nav.markSpace(SPACE.id, SPACE.name, cx));
       for (let f = 0; f < 6; f++) { await S.settle(); await S.advance(40); await S.settle(); drawTimed(); }
       // ((MOD-2C3d, REV-MOD-2C3c finding 3) 31: the pointer resting on kiro's Inspector row from minute 1 (the review's
-      // probe c4), as he leaves it on a row through a build: what's pointed at stays lit all the run.)
-      const rest = real && sec === 60;
+      // probe c4), as he leaves it on a row through a build: what's pointed at stays lit all the run.) ((MOD-2C3f) And back on
+      // it 4 s after each visit, as he points at it again.)
+      const rest = real && (sec === 60 || visits.some(v => sec === v.left + 4));
       if (rest) { await w.hover("insp-proc:100@1/kiro"); await w.frame(120); }
       // ((MOD-2C3c) 31: the clock on to the next picture's time.)
       if (real) { await S.advance(step * 1000 - 240 - (rest ? 120 : 0)); await S.settle(); }
@@ -430,10 +451,13 @@ async function soak30(real) {
       // ((MOD-2C3d, REV-MOD-2C3c finding 9) 31: V8's old space after that collection (what a leak of the monitor's own
       // grows: not the code space, where node's JIT creeps ~1 MB in 40 minutes on node 22), and beside it the sets that
       // grew before: the pointing's levels (point.js Pointing.cur), the space's late store's seen, the view's History's
-      // spaces.)
+      // spaces ((MOD-2C3f) and the ones the rule keeps: the rift space, Whole Mac's (its tab polled) and each space left
+      // within 30 min and GONE_PAST; the visited ones left past the setting and GONE_PAST that still hold their index).)
       if (real && sec % 120 === 0) {
         olds.push((v8.getHeapSpaceStatistics().find(x => x.space_name === "old_space")?.space_used_size ?? 0) / 1048576);
-        sets.push({ cur: m.pointing?.cur?.size ?? 0, seen: m.book?.late?.seen?.size ?? 0, spaces: m.histView?.()?.by?.size ?? 0, lit: Boolean(m.pointing?.lit) });
+        const by = m.histView?.()?.by ?? new Map();
+        sets.push({ cur: m.pointing?.cur?.size ?? 0, seen: m.book?.late?.seen?.size ?? 0, spaces: by.size, want: 2 + visits.filter(v => v.left < sec && sec - v.left < HIST_GO).length,
+          ix: visits.filter(v => sec - v.left > IX_GO && hasIx(by.get(v.X.id))).length, lit: Boolean(m.pointing?.lit) });
       }
     }
     const R = { takes, renders, heaps, ids, olds, sets, changes: m.changesN?.changes ?? 0, misfits: m.changesN?.misfit ?? 0, rows: m.L?.rows?.length ?? 0, libRows: (m.L?.rows ?? []).filter(r => r.lib).length };
@@ -453,19 +477,24 @@ async function soak30(real) {
   // here on node 26 (the owner's PC, MOD-2C3d): old space +0.2 MB at 45 minutes and +0.4 at 90 for the head, +0.3 for
   // 57db670b (its pointing's levels, caught above), +2.9 for 4036c57.) ((MOD-2C3e, REV-MOD-2C3d finding 7) And the other
   // sets that grew before, at every sample: the space's late store holds the touches of its last 12 s (seenTake), 3,163
-  // pairs in this scene, so LEFT_MOST at most (SEEN_MOST's cap alone would pass a store that let none go by time); the
-  // view's History holds its two spaces.)
+  // pairs in this scene, so LEFT_MOST at most (SEEN_MOST's cap alone would pass a store that let none go by time).)
+  // ((MOD-2C3f, REV-MOD-2C3e finding 2) And the view's History holds the spaces its rule keeps, at every sample: the rift
+  // space, Whole Mac's and each space shown and left within 30 min and GONE_PAST, none of those left past the setting and
+  // GONE_PAST with its index (in this scene 3, 4 and 5 from minutes 2, 4 and 6, then 4, 3 and 2 from minutes 32, 34 and
+  // 36: the visits above; a scene of one space never left held 2 whatever forget did).)
   if (real) {
     const R = await run(true), mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), t0 = a => med(a.slice(Math.floor(a.length * 0.1), Math.floor(a.length * 0.35))), t1 = a => med(a.slice(Math.floor(a.length * 0.75)));
     const from = mean(R.heaps.slice(4, 10)), to = mean(R.heaps.slice(-6)), most = Math.max(...R.ids.map(x => x.most)), end = R.ids.at(-1);
     const oFrom = mean(R.olds.slice(4, 10)), oTo = mean(R.olds.slice(-6)), oRoom = 1.5 + 0.05 * Math.max(0, minutes - 45);
     const cur = R.sets.map(x => x.cur), curEarly = Math.max(0, ...cur.slice(0, 5)), curLate = Math.max(0, ...cur.slice(5));
-    console.log(`  on a real clock, ${minutes} min, every switch on: heap ${R.heaps.map(h => h.toFixed(1)).join(" ")} MB (every 2 min); old space ${R.olds.map(h => h.toFixed(1)).join(" ")} MB; the boxes' ids ${R.ids.map(x => x.all).join(" ")} (boxes ${R.ids.map(x => x.boxes).join(" ")}, the most in one ${most}); the pointing's levels ${cur.join(" ")} (lit ${R.sets.filter(x => x.lit).length} of ${R.sets.length}); the late store's seen ${R.sets.map(x => x.seen).join(" ")}; History's spaces ${R.sets.map(x => x.spaces).join(" ")}; take ${t0(R.takes).toFixed(2)} -> ${t1(R.takes).toFixed(2)} ms median; a frame's render ${t0(R.renders).toFixed(2)} -> ${t1(R.renders).toFixed(2)} ms median; ${R.changes} changes answers, ${R.misfits} misfits; ${R.rows} rows (${R.libRows} library)`);
+    console.log(`  on a real clock, ${minutes} min, every switch on: heap ${R.heaps.map(h => h.toFixed(1)).join(" ")} MB (every 2 min); old space ${R.olds.map(h => h.toFixed(1)).join(" ")} MB; the boxes' ids ${R.ids.map(x => x.all).join(" ")} (boxes ${R.ids.map(x => x.boxes).join(" ")}, the most in one ${most}); the pointing's levels ${cur.join(" ")} (lit ${R.sets.filter(x => x.lit).length} of ${R.sets.length}); the late store's seen ${R.sets.map(x => x.seen).join(" ")}; History's spaces ${R.sets.map(x => x.spaces).join(" ")} (the rule's ${R.sets.map(x => x.want).join(" ")}; indexes past their time ${R.sets.reduce((n, x) => n + x.ix, 0)}); take ${t0(R.takes).toFixed(2)} -> ${t1(R.takes).toFixed(2)} ms median; a frame's render ${t0(R.renders).toFixed(2)} -> ${t1(R.renders).toFixed(2)} ms median; ${R.changes} changes answers, ${R.misfits} misfits; ${R.rows} rows (${R.libRows} library)`);
     assert(R.libRows > 0 && R.changes > steps / 2 && R.misfits === 0, `(on a real clock: library rows drawn, pictures taken as changes, none a misfit: ${R.libRows}, ${R.changes}, ${R.misfits})`);
     assert(R.sets.slice(1).every(x => x.lit), `(the pointer rests on kiro's row from minute 1: something lit at every sample after the first: ${R.sets.map(x => (x.lit ? 1 : 0)).join("")})`);
     assert(most <= 5 && R.ids.every(x => x.all <= 5 * x.boxes), `the boxes' Health holds at most the engine's 5 ids a box (the most in one ${most}; at the end ${end?.all} for ${end?.boxes} boxes; 4036c57: one a process)`);
-    const CH = await import(modFile("changes")), seenMost = Math.max(0, ...R.sets.map(x => x.seen)), spacesMost = Math.max(0, ...R.sets.map(x => x.spaces));
-    assert(R.sets.length > 0 && seenMost > 0 && seenMost <= CH.LEFT_MOST && spacesMost <= 2, `the late store's seen at most LEFT_MOST and History's spaces at most 2 at every sample (seen at most ${seenMost}, LEFT_MOST ${CH.LEFT_MOST}; spaces at most ${spacesMost})`);
+    const CH = await import(modFile("changes")), seenMost = Math.max(0, ...R.sets.map(x => x.seen));
+    assert(R.sets.length > 0 && seenMost > 0 && seenMost <= CH.LEFT_MOST, `the late store's seen at most LEFT_MOST at every sample (seen at most ${seenMost}, LEFT_MOST ${CH.LEFT_MOST})`);
+    const odd = R.sets.map((x, i) => [2 * (i + 1), x]).filter(([, x]) => x.spaces !== x.want || x.ix > 0).map(([t, x]) => `minute ${t}: ${x.spaces} spaces, the rule's ${x.want}${x.ix ? `, ${x.ix} with their index` : ""}`);
+    assert(visits.length > 0 && odd.length === 0, `the view's History holds the spaces its rule keeps at every sample, ${visits.length} spaces shown and left (${R.sets.map(x => x.spaces).join(" ")}; ${odd.slice(0, 3).join("; ") || "as the rule's"}; be017cc9's scene: one space never left)`);
     if (minutes >= 20) assert(curLate <= curEarly + 20, `the pointing's levels flat while the pointer rests (the most to minute 10 ${curEarly}, after it ${curLate}; 57db670b: +60 a minute)`);
     if (minutes >= 30) assert(oTo - oFrom < oRoom, `the heap's old space after a collection flat from minute 10 on a real clock (minutes 10-20 ${oFrom.toFixed(1)} -> ${2 * R.olds.length - 10}-${2 * R.olds.length} ${oTo.toFixed(1)} MB, room ${oRoom.toFixed(2)}; the whole heap ${from.toFixed(1)} -> ${to.toFixed(1)})`);
     assert(t1(R.takes) <= 1.25 * t0(R.takes) + 1, `a picture's take flat on a real clock (${t0(R.takes).toFixed(2)} -> ${t1(R.takes).toFixed(2)} ms)`);

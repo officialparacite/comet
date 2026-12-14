@@ -664,5 +664,11 @@
   "main.js",
   "if (typeof lag !== \"number\" || !(lag > 0 && lag < Infinity)",
   "if (!(lag > 0 && lag < Infinity)"
+ ],
+ [
+  "MOD2C3F-2 (REV-MOD-2C3e 2) History never lets a spent state go, only its index (every space shown and left keeps its state and its 🧹 time for the window's life)",
+  "history.js",
+  "if (age >= HISTORY_MOST + GONE_PAST) {",
+  "if (false) {"
  ]
 ]
