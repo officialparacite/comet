@@ -48,6 +48,11 @@ pub(crate) fn engine() -> Engine {
 pub(crate) struct S {
     pub(crate) e: Engine,
     seq: u64,
+    /// Pictures as sent, each row's run in it (part ENG-2C8's checks); off,
+    /// `pic` takes the runs out of every row after checking each names
+    /// one (`without_runs`), so the checks before it compare rows as they
+    /// were.
+    pub(crate) runs: bool,
 }
 
 pub(crate) fn proc(pid: i32, ppid: i32, exe: &str) -> Proc {
@@ -56,10 +61,10 @@ pub(crate) fn proc(pid: i32, ppid: i32, exe: &str) -> Proc {
 
 impl S {
     pub(crate) fn new() -> S {
-        S { e: engine(), seq: 0 }
+        S { e: engine(), seq: 0, runs: false }
     }
     pub(crate) fn with(e: Engine) -> S {
-        S { e, seq: 0 }
+        S { e, seq: 0, runs: false }
     }
     pub(crate) fn at(&mut self, ms: i64, p: Proc, what: What) {
         self.seq += 1;
@@ -83,7 +88,16 @@ impl S {
     /// The picture a monitor that has picture `after` gets (`next --after`).
     pub(crate) fn pic_after(&mut self, ms: i64, after: Option<u64>) -> Value {
         self.e.tick(ms * NS_PER_MS);
-        serde_json::to_value(self.e.picture_after(0, ms * NS_PER_MS, &[], after).unwrap()).unwrap()
+        let p = serde_json::to_value(self.e.picture_after(0, ms * NS_PER_MS, &[], after).unwrap()).unwrap();
+        self.as_asked(p)
+    }
+    /// Picture `p` as this stream's checks read it (`runs`).
+    fn as_asked(&self, p: Value) -> Value {
+        if self.runs {
+            p
+        } else {
+            without_runs(p)
+        }
     }
     pub(crate) fn pic_unfolded(&mut self, ms: i64, unfold: &[&str]) -> Value {
         self.e.tick(ms * NS_PER_MS);
@@ -94,8 +108,34 @@ impl S {
         for w in &mut self.e.watched {
             w.unfold_now(&unfold, &sensitive, ms * NS_PER_MS);
         }
-        serde_json::to_value(self.e.picture(0, ms * NS_PER_MS, &unfold).unwrap()).unwrap()
+        let p = serde_json::to_value(self.e.picture(0, ms * NS_PER_MS, &unfold).unwrap()).unwrap();
+        self.as_asked(p)
     }
+}
+
+/// (Part ENG-2C8) Picture `p` with each who row's run taken out, once every
+/// row was seen to name one: a key `pid@ms` after its kinds, and an object
+/// after that only of kinds it has, each a key. So every check before this
+/// part checks that every row of its pictures names its run (the ones that
+/// say which run are eng2c8's), and compares rows as they were.
+pub(crate) fn without_runs(mut p: Value) -> Value {
+    let key = |k: &Value| k.as_str().and_then(|k| k.split_once('@')).is_some_and(|(pid, ms)| pid.parse::<i32>().is_ok() && ms.parse::<i64>().is_ok());
+    for list in ["files", "outside"] {
+        for e in p.get_mut(list).and_then(Value::as_array_mut).into_iter().flatten() {
+            for w in e.get_mut("who").and_then(Value::as_array_mut).into_iter().flatten() {
+                assert!(w.is_array(), "a row: {w}");
+                let a = w.as_array_mut().unwrap();
+                let at = if a.get(4).is_some_and(Value::is_object) { 5 } else { 4 };
+                assert!(a.get(at).is_some_and(key) && a.len() <= at + 2, "a row naming its run: {a:?}");
+                if let Some(runs) = a.get(at + 1) {
+                    let (kinds, runs) = (a[4].as_object(), runs.as_object());
+                    assert!(runs.is_some_and(|r| !r.is_empty() && r.iter().all(|(k, v)| key(v) && kinds.is_some_and(|o| o.contains_key(k)))), "kinds' runs among its kinds: {a:?}");
+                }
+                a.truncate(at);
+            }
+        }
+    }
+    p
 }
 
 /// The shells and a child of Kiro's named `name`.
@@ -5634,4 +5674,229 @@ fn eng2c7_an_exchange_below_a_listed_file_lands_in_a_folder() {
     let p = s.pic(50);
     unlisted_folder(&p, "x");
     assert_eq!(file(&p, "x/e/f.rs")["did"], "read", "{}", p["files"]);
+}
+
+// ---------------------------------------------------------------- part ENG-2C8
+// Tell a circle's runs apart (the owner's close-by-hand rule; the review of
+// MOD-2C4d, its findings 1, 2 and 9): a circle stands for every run of its
+// name under its parent, named by its newest; each lists its shown runs now,
+// and each who row names the run that made its newest touch (and each
+// kind's newest), so the mod can judge a touch by its own run.
+
+/// Process `pid` of parent `ppid` running `exe`, started at `ms`.
+fn proc_at(pid: i32, ppid: i32, exe: &str, ms: i64) -> Proc {
+    Proc { pid, start: ms * NS_PER_MS, ppid, ruid: UID, euid: UID, auid: UID, exe: exe.into() }
+}
+
+/// `parent` forks `pid` at `ms`, which execs `exe` with `args` a
+/// millisecond later: a run keyed `pid@ms`.
+fn run_of(s: &mut S, parent: &Proc, pid: i32, ms: i64, exe: &str, args: &[&str]) -> Proc {
+    let child = proc_at(pid, parent.pid, &parent.exe, ms);
+    s.fork(ms, parent, &child);
+    s.exec(ms + 1, &child, exe, args);
+    proc_at(pid, parent.pid, exe, ms)
+}
+
+/// The run keyed `key` among circle `c`'s runs.
+fn run_in<'a>(c: &'a Value, key: &str) -> &'a Value {
+    c["runs"].as_array().unwrap_or_else(|| panic!("no runs: {c}")).iter().find(|r| r["key"] == key).unwrap_or_else(|| panic!("no run {key} in {}", c["runs"]))
+}
+
+/// Circle `c`'s runs' keys, as listed.
+fn run_keys(c: &Value) -> Vec<String> {
+    c["runs"].as_array().unwrap_or_else(|| panic!("no runs: {c}")).iter().map(|r| r["key"].as_str().unwrap().to_string()).collect()
+}
+
+/// A who row's run (`[id, did, count, last, kinds?, run, kind runs?]`) and
+/// its kinds' runs (null: none).
+fn row_run(w: &Value) -> (Value, Value) {
+    let a = w.as_array().unwrap_or_else(|| panic!("not a row: {w}"));
+    let at = if a.get(4).is_some_and(Value::is_object) { 5 } else { 4 };
+    (a.get(at).cloned().unwrap_or(Value::Null), a.get(at + 1).cloned().unwrap_or(Value::Null))
+}
+
+#[test]
+fn eng2c8_a_build_cargo_version_and_the_next_build_each_name_their_own_touches() {
+    // The owner's shell runs `cargo build` (3001, its rustc 3002), `cargo
+    // --version` 1.9 s after it ends (3101) and the next build (3201, its
+    // rustc 3202): one circle …/cargo standing for three runs (the review of
+    // MOD-2C4d's A3: its `started` is the first's, its pid and command line
+    // the newest's). Each run is listed with its own, and each touch names
+    // its own run.
+    let mut s = listed(&["Cargo.toml", "Cargo.lock", "target/debug/.cargo-lock", "target/debug/a.rlib", "target/debug/b.rlib"]);
+    s.runs = true;
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let b1 = run_of(&mut s, &sh, 3001, 1_000, "/usr/bin/cargo", &["cargo", "build"]);
+    s.open(1_100, &b1, "/w/p/Cargo.lock", false);
+    s.open(1_200, &b1, "/w/p/target/debug/.cargo-lock", true);
+    let r1 = run_of(&mut s, &b1, 3002, 1_300, "/usr/bin/rustc", &["rustc", "--crate-name", "a"]);
+    s.open(1_500, &r1, "/w/p/target/debug/a.rlib", true);
+    s.open(2_900, &r1, "/w/p/target/debug/b.rlib", true);
+    s.exit(2_950, &r1);
+    s.exit(3_000, &b1);
+    let v = run_of(&mut s, &sh, 3101, 4_900, "/usr/bin/cargo", &["cargo", "--version"]);
+    s.open(4_920, &v, "/w/p/Cargo.toml", false);
+    s.exit(4_950, &v);
+    let b2 = run_of(&mut s, &sh, 3201, 6_000, "/usr/bin/cargo", &["cargo", "build"]);
+    s.open(6_100, &b2, "/w/p/target/debug/.cargo-lock", true);
+    s.open(6_200, &b2, "/w/p/Cargo.lock", true);
+    let r2 = run_of(&mut s, &b2, 3202, 6_300, "/usr/bin/rustc", &["rustc", "--crate-name", "a"]);
+    s.open(6_500, &r2, "/w/p/target/debug/a.rlib", true);
+    let p = s.pic(7_000);
+    let cargo = child_circle(&p, "cargo");
+    assert_eq!((run_keys(cargo), &cargo["count"]), (vec!["3001@1000".to_string(), "3101@4900".into(), "3201@6000".into()], &serde_json::json!(3)), "{cargo}");
+    assert_eq!(cargo.get("runs_left"), None, "none past the cap: {cargo}");
+    for (key, argv, started, ended) in [("3001@1000", ["cargo", "build"], 1_000, Some(3_000)), ("3101@4900", ["cargo", "--version"], 4_900, Some(4_950)), ("3201@6000", ["cargo", "build"], 6_000, None)] {
+        let r = run_in(cargo, key);
+        assert_eq!((&r["argv"], &r["argc"], &r["started"], r.get("ended").and_then(Value::as_i64), &r["up"]), (&serde_json::json!(argv), &serde_json::json!(2), &serde_json::json!(started), ended, &serde_json::json!("20@20")), "{key}: {r}");
+    }
+    let rustc = child_circle(&p, "rustc");
+    assert_eq!(run_keys(rustc), ["3002@1300", "3202@6300"], "{rustc}");
+    assert_eq!((&run_in(rustc, "3002@1300")["up"], &run_in(rustc, "3202@6300")["up"]), (&serde_json::json!("3001@1000"), &serde_json::json!("3201@6000")), "each rustc under its own build");
+    // Each file's row names the run of its newest touch: build 2's lock,
+    // --version's Cargo.toml, build 1's rustc's b.rlib, build 2's a.rlib.
+    let run = |path: &str, c: &Value| row_run(&who_of(file(&p, path), &c["id"]));
+    assert_eq!(run("target/debug/.cargo-lock", cargo), (serde_json::json!("3201@6000"), Value::Null));
+    assert_eq!(run("Cargo.toml", cargo), (serde_json::json!("3101@4900"), Value::Null));
+    assert_eq!(run("target/debug/b.rlib", rustc), (serde_json::json!("3002@1300"), Value::Null));
+    assert_eq!(run("target/debug/a.rlib", rustc), (serde_json::json!("3202@6300"), Value::Null));
+    // Cargo.lock, read by build 1 and written by build 2: each kind names
+    // the run of its newest touch.
+    let lock = who_of(file(&p, "Cargo.lock"), &cargo["id"]);
+    assert_eq!(lock, serde_json::json!([cargo["id"], "write", 2, 6_200, {"read": 1_100, "write": 6_200}, "3201@6000", {"read": "3001@1000"}]), "{lock}");
+    // Two seconds on, build 1's runs ended over 5 s ago: not listed, while
+    // the touches they made keep their keys, an upkeep too (it lets go of
+    // the keys no row names).
+    upkeep(&mut s, 9_100);
+    let p = s.pic(9_100);
+    let (cargo, rustc) = (child_circle(&p, "cargo"), child_circle(&p, "rustc"));
+    assert_eq!((run_keys(cargo), run_keys(rustc)), (vec!["3101@4900".to_string(), "3201@6000".into()], vec!["3202@6300".to_string()]));
+    assert_eq!(row_run(&who_of(file(&p, "target/debug/b.rlib"), &rustc["id"])).0, "3002@1300");
+    assert_eq!(row_run(&who_of(file(&p, "Cargo.lock"), &cargo["id"])), (serde_json::json!("3201@6000"), serde_json::json!({"read": "3001@1000"})));
+}
+
+#[test]
+fn eng2c8_a_typed_zoxide_query_and_the_prompts_zoxide_add_each_carry_their_own_command_line() {
+    // `z deep` in the owner's shell: the typed `zoxide query -- deep`
+    // (2302) reads the details of src/deep and zoxide's database; the cd
+    // hook's `zoxide add` (2303), 50 ms later, writes the database. One
+    // circle …/zoxide, named by its newest run (add: the review of
+    // MOD-2C4d's D2), and each run carries its own command line, so the mod
+    // can tell the typed run from the prompt's.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds.push("stat".into());
+    let mut s = listed_with(settings, &["src/deep/x.rs"]);
+    s.runs = true;
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let q = run_of(&mut s, &sh, 2302, 8_000, "/opt/homebrew/bin/zoxide", &["zoxide", "query", "--", "deep"]);
+    s.at(8_010, q.clone(), What::Stat { path: "/w/p/src/deep".into(), node: Node::Folder });
+    s.open(8_012, &q, "/Users/o/.zoxide/db.zo", false);
+    s.exit(8_020, &q);
+    let a = run_of(&mut s, &sh, 2303, 8_050, "/opt/homebrew/bin/zoxide", &["zoxide", "add", "--", "/w/p/src/deep"]);
+    s.open(8_060, &a, "/Users/o/.zoxide/db.zo", true);
+    s.exit(8_070, &a);
+    let p = s.pic(9_000);
+    let z = child_circle(&p, "zoxide");
+    assert_eq!(z["argv"], serde_json::json!(["zoxide", "add", "--", "/w/p/src/deep"]), "named by its newest, as before: {z}");
+    assert_eq!(run_keys(z), ["2302@8000", "2303@8050"], "{z}");
+    assert_eq!((&run_in(z, "2302@8000")["argv"], &run_in(z, "2302@8000")["argc"]), (&serde_json::json!(["zoxide", "query", "--", "deep"]), &serde_json::json!(4)));
+    assert_eq!(run_in(z, "2303@8050")["argv"], serde_json::json!(["zoxide", "add", "--", "/w/p/src/deep"]));
+    assert_eq!(row_run(&who_of(file(&p, "src/deep"), &z["id"])), (serde_json::json!("2302@8000"), Value::Null), "the folder's details read is the typed query's");
+    let db = who_of(outside_box(&p, "~/.zoxide/db.zo").expect("the database's box"), &z["id"]);
+    assert_eq!(db, serde_json::json!([z["id"], "write", 2, 8_060, {"read": 8_012, "write": 8_060}, "2303@8050", {"read": "2302@8000"}]), "{db}");
+}
+
+#[test]
+fn eng2c8_an_agents_backgrounded_build_writes_after_its_next_tool_call() {
+    // Kiro's first tool call (zsh 1001: `nohup cargo build > build.log 2>&1
+    // &`) forks 1002, which opens build.log for the redirect as a copy of
+    // zsh, then becomes nohup and cargo; the call ends at once. Its rustc
+    // 1003 writes a.rlib. The next tool call (zsh 1101, `tail -5
+    // build.log`) starts 6 s later, and the same build's next rustc (1006)
+    // writes c.rlib after it (the review of MOD-2C4d's C2: the circle's
+    // pid and start were the new call's). Each touch names its own run, and
+    // each run the one that started it: c.rlib's is the build's, not the
+    // new call's.
+    let mut s = listed(&["build.log", "target/debug/a.rlib", "target/debug/c.rlib"]);
+    s.runs = true;
+    let shell = proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), What::Other("lookup".into()));
+    let kiro = run_of(&mut s, &shell, 12, 100, "/usr/local/bin/kiro-cli", &["kiro-cli", "chat"]);
+    let call1 = run_of(&mut s, &kiro, 1001, 1_000, "/bin/zsh", &["zsh", "-c", "nohup cargo build > build.log 2>&1 &"]);
+    let fork = proc_at(1002, 1001, "/bin/zsh", 1_010);
+    s.fork(1_010, &call1, &fork);
+    s.open(1_011, &fork, "/w/p/build.log", true);
+    s.exec(1_012, &fork, "/usr/bin/nohup", &["nohup", "cargo", "build"]);
+    s.exec(1_013, &proc_at(1002, 1001, "/usr/bin/nohup", 1_010), "/usr/bin/cargo", &["cargo", "build"]);
+    let cargo = proc_at(1002, 1001, "/usr/bin/cargo", 1_010);
+    s.exit(1_050, &call1);
+    let r1 = run_of(&mut s, &cargo, 1003, 1_500, "/usr/bin/rustc", &["rustc", "--crate-name", "a"]);
+    s.open(2_000, &r1, "/w/p/target/debug/a.rlib", true);
+    s.exit(2_500, &r1);
+    let call2 = run_of(&mut s, &kiro, 1101, 7_000, "/bin/zsh", &["zsh", "-c", "tail -5 build.log"]);
+    let tail = run_of(&mut s, &call2, 1102, 7_050, "/usr/bin/tail", &["tail", "-5", "build.log"]);
+    s.open(7_100, &tail, "/w/p/build.log", false);
+    let r3 = run_of(&mut s, &cargo, 1006, 7_400, "/usr/bin/rustc", &["rustc", "--crate-name", "c"]);
+    s.open(7_500, &r3, "/w/p/target/debug/c.rlib", true);
+    let p = s.pic(8_000);
+    let rustc = child_circle(&p, "rustc");
+    assert_eq!(run_keys(rustc), ["1006@7400"], "1003 ended 5.5 s ago: {rustc}");
+    assert_eq!(run_in(rustc, "1006@7400")["up"], "1002@1010");
+    assert_eq!(row_run(&who_of(file(&p, "target/debug/c.rlib"), &rustc["id"])).0, "1006@7400");
+    assert_eq!(row_run(&who_of(file(&p, "target/debug/a.rlib"), &rustc["id"])).0, "1003@1500", "a touch older than every listed run keeps its key");
+    // The build's cargo: running, started by the first call (not listed: it
+    // ended 7 s ago); the tool shells' circle lists the second call only.
+    let cargo = child_circle(&p, "cargo");
+    assert_eq!((run_keys(cargo), &run_in(cargo, "1002@1010")["up"], &run_in(cargo, "1002@1010")["argv"]), (vec!["1002@1010".to_string()], &serde_json::json!("1001@1000"), &serde_json::json!(["cargo", "build"])));
+    let zsh = p["procs"].as_array().unwrap().iter().find(|c| c["id"].as_str().is_some_and(|id| id.ends_with("/kiro-cli/zsh"))).expect("the tool shells' circle");
+    assert_eq!(run_keys(zsh), ["1101@7000"], "{zsh}");
+    // build.log: written by the build's own run (as a copy of zsh, before
+    // its execs moved it to cargo's circle), read by the second call's tail.
+    let log = file(&p, "build.log");
+    assert_eq!(row_run(&who_of(log, &cargo["id"])).0, "1002@1010", "{log}");
+    assert_eq!(row_run(&who_of(log, &child_circle(&p, "tail")["id"])).0, "1102@7050", "{log}");
+}
+
+#[test]
+fn eng2c8_a_circles_runs_are_capped_with_a_count_and_their_keys_bounded() {
+    // Seventy rustcs of one build at once: the circle lists the newest RUNS
+    // (64) and counts the other 6; its `count` says all 70. They run side by
+    // side, each writing its own object file and reading a.rs, the newest
+    // first: each file names its own run, and a.rs the oldest run (its last
+    // reader, past the cap: a row's run may be one the circle doesn't list).
+    let mut s = S::new();
+    s.runs = true;
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let cargo = run_of(&mut s, &sh, 3001, 1_000, "/usr/bin/cargo", &["cargo", "build"]);
+    let rs: Vec<Proc> = (0..70).map(|k| run_of(&mut s, &cargo, 4_000 + k, 1_100 + 5 * k as i64, "/usr/bin/rustc", &["rustc"])).collect();
+    for (k, r) in rs.iter().enumerate().rev() {
+        let at = 1_500 + 5 * (69 - k as i64);
+        s.open(at, r, &format!("/w/p/target/{k}.o"), true);
+        s.open(at + 1, r, "/w/p/src/a.rs", false);
+    }
+    let p = s.pic(2_000);
+    let rustc = child_circle(&p, "rustc");
+    let want: Vec<String> = (6..70).map(|k| format!("{}@{}", 4_000 + k, 1_100 + 5 * k)).collect();
+    assert_eq!((run_keys(rustc), &rustc["runs_left"], &rustc["count"]), (want, &serde_json::json!(6), &serde_json::json!(70)), "{rustc}");
+    for k in [0, 5, 6, 69] {
+        assert_eq!(row_run(&who_of(file(&p, &format!("target/{k}.o")), &rustc["id"])).0, format!("{}@{}", 4_000 + k, 1_100 + 5 * k).as_str(), "target/{k}.o");
+    }
+    assert_eq!(row_run(&who_of(file(&p, "src/a.rs"), &rustc["id"])).0, "4000@1100");
+    // Two hundred more runs, one after another, each reading b.rs and
+    // ending: an upkeep keeps only the keys rows name (each object file's
+    // run, b.rs's newest reader), however many runs came and went.
+    for k in 0..200 {
+        let r = run_of(&mut s, &cargo, 5_000 + k, 3_000 + 10 * k as i64, "/usr/bin/rustc", &["rustc"]);
+        s.open(3_002 + 10 * k as i64, &r, "/w/p/src/b.rs", false);
+        s.exit(3_005 + 10 * k as i64, &r);
+    }
+    upkeep(&mut s, 6_000);
+    let held = s.e.watched[0].run_keys.len();
+    assert_eq!(held, 71, "the keys the rows name: the seventy object files' (a.rs's among them), b.rs's");
+    let p = s.pic(6_000);
+    assert_eq!(row_run(&who_of(file(&p, "src/b.rs"), &child_circle(&p, "rustc")["id"])).0, "5199@4990");
+    assert_eq!(row_run(&who_of(file(&p, "src/a.rs"), &child_circle(&p, "rustc")["id"])).0, "4000@1100");
 }

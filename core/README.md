@@ -189,8 +189,8 @@ open at once).
   "listing"|"done"|"cut"|"failed", "nodes": N, "counted": N, "why": TEXT|null}` (null when it
   isn't watched; `listing` with a why while its folder is still being looked for), and a listing
   cut or failed is logged once, by the space's name.
-- **A file's `who` rows** (`[circle, did, touches, last, kinds]`, or `[circle, did, touches, last]`,
-  the newest first, 5 at most):
+- **A file's `who` rows** (`[circle, did, touches, last, kinds, run, kind runs]`; `kinds` and `kind runs`
+  only when sent, so `[circle, did, touches, last, run]` at the least; the newest first, 5 at most):
   one row a program (circle) that touched the file: `did` the most it did (read < write < new; a
   delete counts as a write), `touches` how many times (one program's touches of one file within
   a second are one), `last` its newest touch, and `kinds` (part SHOW-E6, for the monitor's kind
@@ -218,7 +218,23 @@ open at once).
   twice: the review of SHOW-E6, its finding 1), and a close that comes after its program's exit
   (its pipe behind the exit's) still finds the opening, kept for the 2 s the engine waits for
   closes (its finding 2). A row whose kinds changed is a changed entry in a changes answer
-  (its `v` moves).
+  (its `v` moves). `run` (part ENG-2C8) is the key (`pid@start_ms`, as a family root's circle id
+  spells it) of the run of its circle that made its newest touch, a string after the kinds object
+  (null if not known); `kind runs`, sent only when a kind's newest touch was another run's, is an
+  object of those kinds, each that run's key (`{"read": "3001@1796731731000"}`: build 1 read
+  Cargo.lock, build 2 wrote it). A touch keeps its run's key while its row is kept, after the run
+  ended and its process was let go; the engine keeps each key while a row names it (the upkeep
+  lets go of the others), and a touch's run goes with its time through every way rows and kinds
+  move (a rename's history, a save's way home, a run joining its name's circle, a process
+  becoming another program, an opening a close said changed the file).
+- **A circle's runs** (part ENG-2C8): a circle stands for every run of its name under its parent
+  (named by its newest, dated by its earliest shown), so each proc entry also lists its shown runs,
+  `"runs": [{"key", "up", "started", "ended", "argc", "argv", "exe", "real", "script"}, ...]`: each
+  process it stands for now (running, or ended within 5 s: the ones `count` counts), oldest
+  first, the newest 64 (`"runs_left": N` past them, sent only when N > 0); `up` is the key of the
+  process that started it, `ended` only once it ended, the command line cut as the circle's, the
+  program's files as the circle's (each left out when not known). A record (`count` 0) and an
+  idle terminal's entry send none.
 - **Settings › Show** (part SHOW-E, Dec 12 2026; the owner: "We can't lie to users. We can have sane
   defaults but should not hide things from user"): six switches, each off at first (off is the
   rule as it was), each showing what one of the engine's rules holds back. settings.json's `show`

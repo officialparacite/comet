@@ -9,9 +9,10 @@ use crate::procs::{Pidx, Procs};
 use crate::settings::Show;
 use crate::space::{display, Spot, Watched, What, GONE_NS, KEEP_NS, LAST30};
 use crate::time::{ms, NS_PER_S};
-use crate::touch::{Did, Kinds, Touched, Who, WHO};
+use crate::touch::{Did, Kinds, RunKeys, Touched, Who, WHO};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 /// A circle's files in the Inspector, the most recent first, at most.
 pub const PROC_FILES: usize = 50;
@@ -20,6 +21,12 @@ pub const PROC_FILES: usize = 50;
 /// there were.
 pub const ARGS: usize = 16;
 pub const ARG_CHARS: usize = 256;
+/// A circle's runs in the picture, the newest this many (part ENG-2C8):
+/// in the owner's captured load (1,190 pictures of his space) a circle
+/// showed 54 at once at most (in 9 pictures; 26 at most in the others), 34
+/// in a whole picture at the median; so none of his was ever cut, and the
+/// mod finds each listed run's `up`. `runs_left` counts the rest.
+pub const RUNS: usize = 64;
 /// A picture's touched entries, `files` and `outside` together, at most
 /// (the review of E8, its finding 1: a picture was the whole record, and
 /// 40,000 files made in a node_modules made again while watched passed
@@ -212,19 +219,30 @@ pub struct WhoRow {
     pub did: Did,
     pub count: u32,
     pub last: i64,
+    /// The key of the run that made its newest touch (part ENG-2C8), None
+    /// if not known.
+    pub run: Option<Arc<str>>,
     pub kinds: Option<KindTimes>,
+    /// Each kind whose newest touch another run made than `run`, with that
+    /// run's key, in the kinds' order (none: every kind's is `run`'s).
+    pub kind_runs: Vec<(&'static str, Option<Arc<str>>)>,
 }
 
 impl WhoRow {
-    /// Row `w` of circle `circle`, as sent.
-    fn of(circle: String, w: &Who) -> WhoRow {
+    /// Row `w` of circle `circle`, as sent (its runs' keys in `keys`).
+    fn of(circle: String, w: &Who, keys: &RunKeys) -> WhoRow {
         let kinds = w.kinds();
         let mut named = kinds.named();
         let plain = match (named.next(), named.next()) {
             (Some((kind, t)), None) => kind == did_word(w.did) && t == w.last,
             _ => false,
         };
-        WhoRow { circle, did: w.did, count: w.count, last: ms(w.last), kinds: (!plain).then_some(KindTimes(kinds)) }
+        let run = w.run();
+        let key = |r| keys.shared(r).cloned();
+        let kind_runs: Vec<(&'static str, Option<Arc<str>>)> = w.kind_runs().filter(|&(_, r)| r != run).map(|(kind, r)| (kind, key(r))).collect();
+        // (A row whose kinds' runs differ sends its kinds too: they name them.)
+        let kinds = (!plain || !kind_runs.is_empty()).then_some(KindTimes(kinds));
+        WhoRow { circle, did: w.did, count: w.count, last: ms(w.last), run: key(run), kinds, kind_runs }
     }
 }
 
@@ -237,10 +255,15 @@ fn did_word(d: Did) -> &'static str {
     }
 }
 
+/// `[circle, did, count, last]`, the kinds' times when they say more than
+/// `did` at `last` (an object), then (part ENG-2C8) the key of the run that
+/// made its newest touch (a string; null if not known), then the kinds whose
+/// newest touch another run made, by that run's key (an object, when any).
 impl Serialize for WhoRow {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeTuple;
-        let mut t = s.serialize_tuple(if self.kinds.is_some() { 5 } else { 4 })?;
+        let n = 5 + self.kinds.is_some() as usize + !self.kind_runs.is_empty() as usize;
+        let mut t = s.serialize_tuple(n)?;
         t.serialize_element(&self.circle)?;
         t.serialize_element(&self.did)?;
         t.serialize_element(&self.count)?;
@@ -248,7 +271,26 @@ impl Serialize for WhoRow {
         if let Some(k) = &self.kinds {
             t.serialize_element(k)?;
         }
+        t.serialize_element(&self.run.as_deref())?;
+        if !self.kind_runs.is_empty() {
+            t.serialize_element(&KindRuns(&self.kind_runs))?;
+        }
         t.end()
+    }
+}
+
+/// A row's kinds whose newest touch another run made, as sent: an object
+/// of those kinds, each the key of the run that made it.
+struct KindRuns<'a>(&'a [(&'static str, Option<Arc<str>>)]);
+
+impl Serialize for KindRuns<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(Some(self.0.len()))?;
+        for (kind, key) in self.0 {
+            m.serialize_entry(kind, &key.as_deref())?;
+        }
+        m.end()
     }
 }
 
@@ -332,6 +374,44 @@ pub struct ProcEntry {
     /// A `#!` script it runs (`./run.sh`'s file), spelled the same.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
+    /// Its runs shown (part ENG-2C8): each process it stands for now,
+    /// running or ended within KEEP_NS (the ones `count` counts), oldest
+    /// first, the newest RUNS. Not sent for a record (its own fields name
+    /// its run: `pid@started`) nor an idle terminal's entry.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub runs: Vec<RunEntry>,
+    /// How many more it stands for now than `runs` lists.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub runs_left: usize,
+}
+
+/// One run of a circle (part ENG-2C8): a process it stands for, as the
+/// circle's own fields name its newest (`named_by`).
+#[derive(Debug, Serialize)]
+pub struct RunEntry {
+    /// `pid@start_ms`, as a family root's circle id spells it, and as `who`
+    /// rows name the run that made a touch.
+    pub key: String,
+    /// The key of the process that started it, when known: a run of the
+    /// circle above, if that one is shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub up: Option<String>,
+    pub started: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ended: Option<i64>,
+    pub argc: usize,
+    /// Its command line, cut as the circle's (ARGS words, ARG_CHARS a word).
+    pub argv: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exe: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub real: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub script: Option<String>,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Serialize)]
@@ -478,7 +558,7 @@ impl Build<'_> {
                 .take(WHO)
                 .map(|x| {
                     self.named.insert(x.circle);
-                    WhoRow::of(self.w.circles[x.circle].id.clone(), x)
+                    WhoRow::of(self.w.circles[x.circle].id.clone(), x, &self.w.run_keys)
                 })
                 .collect(),
         )
@@ -1124,6 +1204,12 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
             counts,
         };
         let (places, skipped) = src.since(since(w.seq, inp.after));
+        // Its runs (part ENG-2C8): those `count` counts, oldest first, the
+        // newest RUNS of them.
+        let mut ran = shown.clone();
+        ran.sort_by(|&a, &b| (ps.list[a].start, &ps.list[a].key).cmp(&(ps.list[b].start, &ps.list[b].key)));
+        let runs_left = ran.len().saturating_sub(RUNS);
+        let runs: Vec<RunEntry> = ran[runs_left..].iter().map(|&p| run_entry(w, inp, p)).collect();
         out.push((
             ProcEntry {
                 id: circle.id.clone(),
@@ -1157,6 +1243,8 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
                 exe: given.as_deref().map(|p| display(p, inp.home, inp.tmp)),
                 real: real.as_deref().map(|p| display(p, inp.home, inp.tmp)),
                 script: script.as_deref().map(|p| display(p, inp.home, inp.tmp)),
+                runs,
+                runs_left,
             },
             src,
         ));
@@ -1168,6 +1256,30 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
     out.sort_by(|a, b| a.0.started.cmp(&b.0.started).then_with(|| a.0.id.encode_utf16().cmp(b.0.id.encode_utf16())));
     let (procs, srcs) = out.into_iter().unzip();
     (procs, srcs, idle)
+}
+
+/// Run `p` of a circle as a picture lists it (part ENG-2C8): its key, the
+/// key of the process that started it, its start and end, its command line
+/// cut as a circle's, its program's files (Whole Mac: a process no longer
+/// tracked, as it was kept).
+fn run_entry(w: &Watched, inp: &Inputs, p: Pidx) -> RunEntry {
+    let ps = inp.procs;
+    let r = &ps.list[p];
+    let kept = w.kept.get(&p);
+    let argv = kept.map_or(r.argv.as_slice(), |k| k.argv.as_slice());
+    let [given, real, script] = kept.map_or([&r.given, &r.real, &r.script], |k| [&k.ran[0], &k.ran[1], &k.ran[2]]);
+    let spell = |x: &Option<String>| x.as_deref().map(|f| display(f, inp.home, inp.tmp));
+    RunEntry {
+        key: r.key.clone(),
+        up: r.parent.map(|u| ps.list[u].key.clone()),
+        started: ms(r.start),
+        ended: r.ended.map(ms),
+        argc: argv.len(),
+        argv: short_args(argv),
+        exe: spell(given),
+        real: spell(real),
+        script: spell(script),
+    }
 }
 
 /// The space's terminals (Herdr's, open now, with a shell; Whole Mac's: the
@@ -1241,6 +1353,8 @@ fn shells(w: &Watched, inp: &Inputs, out: &mut Vec<(ProcEntry, PlaceSrc)>) -> us
             exe: None,
             real: None,
             script: None,
+            runs: Vec::new(),
+            runs_left: 0,
         };
         out.push((entry, PlaceSrc::default()));
     }

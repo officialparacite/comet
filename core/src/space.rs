@@ -22,7 +22,7 @@ use crate::listing::{Listing, Nid};
 use crate::procs::{Pidx, Procs};
 use crate::settings::{under, Places, Show};
 use crate::time::{NS_PER_MS, NS_PER_S};
-use crate::touch::{Did, Kind, Kinds, Touched, Undone, ONE_TOUCH_NS};
+use crate::touch::{Did, Kind, Kinds, Run, RunKeys, Touched, Undone, ONE_TOUCH_NS};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -1061,6 +1061,11 @@ pub struct Watched {
     /// count": a `find ~` passes OUT_CAP, and the boxes it let go were cut
     /// with no count.
     pub let_go: std::collections::BTreeMap<i64, LetGo>,
+    /// The runs its rows name, by handle (part ENG-2C8: each row says which
+    /// run of its circle made its newest touch, and each kind's newest; a
+    /// picture sends their keys). The upkeep lets go of those no row names
+    /// (`sweep_circles`).
+    pub run_keys: RunKeys,
 }
 
 /// One second's touched boxes let go (`Watched::let_go`).
@@ -1127,6 +1132,7 @@ impl Watched {
             backup_of: HashMap::new(),
             backup_by: HashMap::new(),
             let_go: std::collections::BTreeMap::new(),
+            run_keys: RunKeys::default(),
         };
         w.mark_under(crate::listing::ROOT, sensitive);
         w
@@ -1633,6 +1639,8 @@ impl Watched {
         self.circles[old].procs.retain(|&q| q != p);
         self.circles[new].procs.push(p);
         self.circles[new].first = self.circles[new].first.min(procs.list[p].start);
+        // (Its rows take its touches as its run's: part ENG-2C8.)
+        let run = self.run_keys.of(&procs.list[p].key);
         if let Some(share) = self.shares.get_mut(&p) {
             share.circle = new;
             let files: Vec<(Spot, Mine)> = share.files.iter().map(|(&s, &v)| (s, v)).collect();
@@ -1641,7 +1649,7 @@ impl Watched {
             for (spot, (n, did, last, kinds)) in files {
                 if n > 0 {
                     if let Some(st) = state_opt_in(&mut self.listing, &mut self.out, spot) {
-                        st.shift(old, new, n, did, last, &kinds, &group);
+                        st.shift(old, new, n, did, last, &kinds, run, &group);
                     }
                 }
             }
@@ -1655,7 +1663,7 @@ impl Watched {
             for l in self.away.iter_mut().filter_map(|a| a.left.as_mut()) {
                 let Some(&(n, did, last, kinds)) = l.parts.iter().find(|(q, _)| *q == p).map(|(_, part)| &part.file) else { continue };
                 if let (true, Some(st)) = (n > 0, l.state.as_mut()) {
-                    st.shift(old, new, n, did, last, &kinds, &group);
+                    st.shift(old, new, n, did, last, &kinds, run, &group);
                 }
             }
         }
@@ -2246,6 +2254,8 @@ impl Watched {
         };
         let half = ctx.half_life_ns;
         let fresh = self.state(spot).is_none();
+        // The run that made it (part ENG-2C8).
+        let run = self.run_keys.of(&procs.list[p].key);
         let circles = &self.circles;
         let group = |k: usize| group_of(circles, k);
         let state = state_in(&mut self.listing, &mut self.out, spot, did, at);
@@ -2263,10 +2273,10 @@ impl Watched {
         // read that counted, it counts as a write.
         let mut now_write = None;
         if counted {
-            state.touch(kind, at, c, half, &group);
+            state.touch_by(kind, at, c, run, half, &group);
             state.note(p, at, did != Did::Read);
         } else {
-            state.mark(kind, at, c, false, &group);
+            state.mark_by(kind, at, c, run, false, &group);
             if did != Did::Read {
                 now_write = state.now_write(p, at);
             }
@@ -3316,7 +3326,8 @@ impl Watched {
             return;
         }
         let c = self.circle_of(procs, p, family);
-        self.folder_read(ctx, p, c, Spot::In(n), lib, details, at);
+        let run = self.run_keys.of(&procs.list[p].key);
+        self.folder_read(ctx, p, (c, run), Spot::In(n), lib, details, at);
         if sensitive && !details {
             self.alert(Spot::In(n), c, p, at, None);
         }
@@ -3350,7 +3361,8 @@ impl Watched {
         // Listed: it's there (crossed out before, it was made again).
         f.gone = None;
         let c = self.circle_of(procs, p, true);
-        self.folder_read(ctx, p, c, Spot::Out(o), lib, details, at);
+        let run = self.run_keys.of(&procs.list[p].key);
+        self.folder_read(ctx, p, (c, run), Spot::Out(o), lib, details, at);
         if sensitive && !details {
             self.alert(Spot::Out(o), c, p, at, None);
         }
@@ -3359,9 +3371,9 @@ impl Watched {
 
     /// A folder's box `spot` read by `p` of circle `c` at `at` (listed, or
     /// its details read: `details`, kind `details`): its `who` row, as a
-    /// file's read (`lib`: a library read, Library reads on).
+    /// file's read (`lib`: a library read, Library reads on), `run` its run.
     #[allow(clippy::too_many_arguments)]
-    fn folder_read(&mut self, ctx: &Ctx, p: Pidx, c: usize, spot: Spot, lib: bool, details: bool, at: i64) {
+    fn folder_read(&mut self, ctx: &Ctx, p: Pidx, (c, run): (usize, Run), spot: Spot, lib: bool, details: bool, at: i64) {
         let kind = if details { Kind::Details } else { Kind::Read };
         // A rename's mark on an old name: the folder read there now is
         // another (part ENG-2C4).
@@ -3375,10 +3387,10 @@ impl Watched {
         let state = state_in(&mut self.listing, &mut self.out, spot, Did::Read, at);
         state.lib = lib && (fresh || state.lib);
         if state.counts(p, at) {
-            state.touch(kind, at, c, half, &group);
+            state.touch_by(kind, at, c, run, half, &group);
             state.note(p, at, false);
         } else {
-            state.mark(kind, at, c, false, &group);
+            state.mark_by(kind, at, c, run, false, &group);
         }
     }
 
@@ -4011,29 +4023,33 @@ impl Watched {
     /// more than STEP_BACK_NS ahead of it goes (the clock was set back).
     fn sweep_circles(&mut self, procs: &Procs, now: i64, events_at: i64) {
         let mut used: HashSet<usize> = HashSet::new();
-        let recent = |t: &mut Touched, used: &mut HashSet<usize>| {
+        // And the runs the rows name: the others' keys go (part ENG-2C8).
+        let mut runs: HashSet<Run> = HashSet::new();
+        let recent = |t: &mut Touched, used: &mut HashSet<usize>, runs: &mut HashSet<Run>| {
             t.recent.retain(|r| events_at.saturating_sub(r.at) < 2 * ONE_TOUCH_NS && r.at.saturating_sub(events_at) <= STEP_BACK_NS);
             used.extend(t.who.iter().map(|w| w.circle));
+            runs.extend(t.who.iter().flat_map(|w| w.handles()));
         };
         let stated: Vec<Nid> = self.listing.stated.iter().copied().collect();
         for n in stated {
             if let Some(t) = self.listing.nodes[n].state.as_deref_mut() {
-                recent(t, &mut used);
+                recent(t, &mut used, &mut runs);
             }
         }
         for f in self.out.iter_mut().filter(|f| !f.free) {
             if let Some(t) = f.state.as_mut() {
-                recent(t, &mut used);
+                recent(t, &mut used, &mut runs);
             }
         }
         // And the rows a crossed-out box keeps apart (`Left`: the review of
         // SHOW-E3, its finding 2).
         for l in self.away.iter_mut().filter_map(|a| a.left.as_mut()) {
             if let Some(t) = l.state.as_mut() {
-                recent(t, &mut used);
+                recent(t, &mut used, &mut runs);
             }
             used.extend(l.pasts.iter().map(|(c, _)| *c));
         }
+        self.run_keys.keep(&runs);
         used.extend(self.alerts.iter().map(|a| a.circle));
         used.extend(self.shares.values().map(|s| s.circle));
         for (c, circle) in self.circles.iter().enumerate() {

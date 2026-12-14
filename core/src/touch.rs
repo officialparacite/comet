@@ -217,6 +217,16 @@ impl Kinds {
         self.0.iter().copied().filter(|&t| t != NOT).max()
     }
 
+    /// As `named`, each with the slot its time is in: a read's is the newest
+    /// of the read, the opening waiting and those kept apart (on a tie the
+    /// first), so a row's run of each kind is that slot's (part ENG-2C8).
+    pub fn named_slots(&self) -> impl Iterator<Item = (&'static str, i64, usize)> {
+        let t = self.0;
+        let read = [Kind::Read as usize, Kind::Opened as usize].into_iter().chain(APART..SLOTS).fold(Kind::Read as usize, |best, s| if t[s] > t[best] { s } else { best });
+        let slots = [read, Kind::Write as usize, Kind::New as usize, Kind::Gone as usize, Kind::Details as usize];
+        ["read", "write", "new", "gone", "details"].into_iter().zip(slots).map(move |(name, s)| (name, t[s], s)).filter(|&(_, at, _)| at != NOT)
+    }
+
     /// The one kind done, if only one was (an opening apart is one more).
     fn only(&self) -> Option<Kind> {
         let mut done = [Kind::Read, Kind::Write, Kind::New, Kind::Gone, Kind::Opened, Kind::Details].into_iter().filter(|&k| self.get(k).is_some());
@@ -245,97 +255,287 @@ pub struct Who {
     pub last: i64,
     /// Its kind, while it did one only (`more` none).
     kind: Kind,
-    /// Each kind's newest time, once it did more than one (and an opening
-    /// kept apart).
-    more: Option<Box<[i64; SLOTS]>>,
+    /// That kind's run (`more` none: part ENG-2C8), in the two bytes the
+    /// row had spare.
+    run: u16,
+    /// Each kind's newest time and its run, once it did more than one (and
+    /// an opening kept apart), or its run's handle doesn't fit in `run`.
+    more: Option<Box<More>>,
+}
+
+/// A space's handle of a run, the process that made a touch (part ENG-2C8,
+/// the owner's close-by-hand rule: the review of MOD-2C4d, its findings 1,
+/// 2 and 9): its key (`pid@start_ms`, as a family root's circle id spells
+/// it) is in the space's `RunKeys`. A circle stands for every run of its
+/// name under its parent; a row keeps the run of its newest touch and of
+/// each kind's newest, so a picture says which run made a touch. NO_RUN:
+/// none (a test's row).
+pub type Run = u32;
+pub const NO_RUN: Run = 0;
+/// A handle this big or bigger isn't kept in a row's own `run`: its row
+/// keeps its runs boxed (the table holds more than 65,534 runs then).
+const INLINE: Run = u16::MAX as Run;
+
+/// A row's kinds once boxed: each slot's newest time (`Kinds`), and the run
+/// of that touch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct More {
+    t: [i64; SLOTS],
+    r: [Run; SLOTS],
+}
+
+/// Run `run` for each slot `k` has a time in.
+fn runs_where(k: &Kinds, run: Run) -> [Run; SLOTS] {
+    k.0.map(|t| if t == NOT { NO_RUN } else { run })
+}
+
+/// Each slot's run once a row's times went from `before` (their runs
+/// `runs`) to `after`, with `other`'s touches (a touch come in, or a row
+/// joined) among them. A touch is the same touch wherever its time goes
+/// (an opening kept apart, or one a close said changed the file, a write
+/// that wasn't new after all, a read for good past PENDING), so its run
+/// goes with it: the slot's own if its time stayed (a tie keeps the row's),
+/// else `other`'s in that slot at that time, else any slot's at that time.
+fn follow(before: &Kinds, runs: &[Run; SLOTS], after: &Kinds, other: (&Kinds, &[Run; SLOTS])) -> [Run; SLOTS] {
+    let mut out = [NO_RUN; SLOTS];
+    for (j, &t) in after.0.iter().enumerate() {
+        if t == NOT {
+            continue;
+        }
+        out[j] = if before.0[j] == t {
+            runs[j]
+        } else if other.0 .0[j] == t {
+            other.1[j]
+        } else {
+            let found = (0..SLOTS).find(|&i| other.0 .0[i] == t).map(|i| other.1[i]);
+            found.or_else(|| (0..SLOTS).find(|&i| before.0[i] == t).map(|i| runs[i])).unwrap_or(NO_RUN)
+        };
+    }
+    out
 }
 
 /// Two rows are one when they say the same (a row's kind is stale once
-/// boxed).
+/// boxed), their runs too.
 impl PartialEq for Who {
     fn eq(&self, o: &Who) -> bool {
-        (self.circle, self.did, self.count, self.last) == (o.circle, o.did, o.count, o.last) && self.kinds() == o.kinds()
+        (self.circle, self.did, self.count, self.last) == (o.circle, o.did, o.count, o.last) && self.kinds() == o.kinds() && self.runs() == o.runs()
     }
 }
 
 impl Who {
-    /// A row of one touch of `kind` at `at` (`count` 1 if it counted).
-    pub fn new(circle: usize, kind: Kind, count: u32, at: i64) -> Who {
-        Who { circle, did: kind.did(), count, last: at, kind, more: None }
+    /// A row of one touch of `kind` at `at` (`count` 1 if it counted) by
+    /// run `run`.
+    pub fn new_by(circle: usize, kind: Kind, count: u32, at: i64, run: Run) -> Who {
+        let mut w = Who { circle, did: kind.did(), count, last: at, kind, run: 0, more: None };
+        let k = Kinds::of(kind, at);
+        w.store(k, runs_where(&k, run));
+        w
     }
 
-    /// A row of what a process did (`kinds`'s newest time `last`).
-    pub fn with(circle: usize, did: Did, count: u32, last: i64, kinds: &Kinds) -> Who {
-        let mut w = Who { circle, did, count, last, kind: Kind::Read, more: None };
-        w.set_kinds(*kinds);
+    /// (Tests) A row of one touch, no run.
+    #[cfg(test)]
+    pub fn new(circle: usize, kind: Kind, count: u32, at: i64) -> Who {
+        Who::new_by(circle, kind, count, at, NO_RUN)
+    }
+
+    /// A row of what one process did (`kinds`'s newest time `last`), run
+    /// `run`.
+    pub fn with(circle: usize, did: Did, count: u32, last: i64, kinds: &Kinds, run: Run) -> Who {
+        let mut w = Who { circle, did, count, last, kind: Kind::Read, run: 0, more: None };
+        w.store(*kinds, runs_where(kinds, run));
         w
     }
 
     /// The newest time of each kind it did.
     pub fn kinds(&self) -> Kinds {
         match &self.more {
-            Some(t) => Kinds(**t),
+            Some(m) => Kinds(m.t),
             None => Kinds::of(self.kind, self.last),
         }
     }
 
-    /// Its kinds are `k` (their newest time its `last`): one kind kept
-    /// alone, more boxed (the box kept if it has one).
-    fn set_kinds(&mut self, k: Kinds) {
-        match k.only().filter(|&one| k.get(one) == Some(self.last)) {
+    /// The run of each slot's touch (`kinds`' slots).
+    fn runs(&self) -> [Run; SLOTS] {
+        match &self.more {
+            Some(m) => m.r,
+            None => runs_where(&Kinds::of(self.kind, self.last), self.run as Run),
+        }
+    }
+
+    /// The run that made its newest touch (`last`): the first kind's, as a
+    /// picture names them, whose newest time is `last`.
+    pub fn run(&self) -> Run {
+        match &self.more {
+            None => self.run as Run,
+            Some(m) => Kinds(m.t).named_slots().find(|&(_, t, _)| t == self.last).map_or(NO_RUN, |(_, _, s)| m.r[s]),
+        }
+    }
+
+    /// The run of each kind's newest touch, as a picture names the kinds.
+    pub fn kind_runs(&self) -> impl Iterator<Item = (&'static str, Run)> {
+        let r = self.runs();
+        self.kinds().named_slots().map(move |(name, _, s)| (name, r[s]))
+    }
+
+    /// Every run it names (the upkeep keeps their keys: `RunKeys::keep`).
+    pub fn handles(&self) -> impl Iterator<Item = Run> {
+        self.runs().into_iter().filter(|&r| r != NO_RUN)
+    }
+
+    /// Its kinds are `k` (their newest time its `last`), their runs `r`:
+    /// one kind kept alone with its run, more boxed (the box kept if it has
+    /// one), and so is a run whose handle doesn't fit in the row.
+    fn store(&mut self, k: Kinds, r: [Run; SLOTS]) {
+        match k.only().filter(|&one| k.get(one) == Some(self.last) && r[one as usize] < INLINE) {
             Some(one) => {
                 self.kind = one;
+                self.run = r[one as usize] as u16;
                 self.more = None;
             }
             None => match &mut self.more {
-                Some(t) => **t = k.0,
-                None => self.more = Some(Box::new(k.0)),
+                Some(m) => **m = More { t: k.0, r },
+                None => self.more = Some(Box::new(More { t: k.0, r })),
             },
         }
     }
 
-    /// A touch of `kind` at `at`, before `last` takes it (a second opening
-    /// to write at another time is two kinds: the older one a read,
-    /// `Kinds::opened`).
-    fn add_kind(&mut self, kind: Kind, at: i64) {
+    /// (Tests) Its kinds are `k` (their newest time its `last`), no run.
+    #[cfg(test)]
+    fn set_kinds(&mut self, k: Kinds) {
+        self.store(k, runs_where(&k, NO_RUN));
+    }
+
+    /// A touch of `kind` at `at` by run `run`, before `last` takes it (a
+    /// second opening to write at another time is two kinds: the older one
+    /// a read, `Kinds::opened`).
+    fn add_kind(&mut self, kind: Kind, at: i64, run: Run) {
+        if self.more.is_none() && kind == self.kind && (kind != Kind::Opened || at == self.last) {
+            // The same kind again: its time is `last`'s, its run the newest
+            // touch's (one at the same time keeps the run it has).
+            if at > self.last {
+                match run < INLINE {
+                    true => self.run = run as u16,
+                    false => {
+                        let k = Kinds::of(kind, at);
+                        self.more = Some(Box::new(More { t: k.0, r: runs_where(&k, run) }));
+                    }
+                }
+            }
+            return;
+        }
+        let (k0, r0) = (self.kinds(), self.runs());
+        let mut k = k0;
+        let_go(k.add(kind, at) as u64);
+        let touch = Kinds::of(kind, at);
+        let r = follow(&k0, &r0, &k, (&touch, &runs_where(&touch, run)));
         match &mut self.more {
-            None if kind == self.kind && (kind != Kind::Opened || at == self.last) => {}
-            None => {
-                let mut t = Kinds::of(self.kind, self.last);
-                let_go(t.add(kind, at) as u64);
-                self.more = Some(Box::new(t.0));
-            }
-            Some(t) => {
-                let mut k = Kinds(**t);
-                let_go(k.add(kind, at) as u64);
-                **t = k.0;
-            }
+            Some(m) => **m = More { t: k.0, r },
+            None => self.more = Some(Box::new(More { t: k.0, r })),
         }
     }
 
-    /// Another row (or record) of its program's, made one with it.
-    fn absorb(&mut self, did: Did, count: u32, last: i64, kinds: &Kinds) {
-        let mut k = self.kinds();
+    /// Another row (or record) of its program's, made one with it (its
+    /// runs `runs`, by `kinds`' slots).
+    fn absorb(&mut self, did: Did, count: u32, last: i64, kinds: &Kinds, runs: &[Run; SLOTS]) {
+        let (k0, r0) = (self.kinds(), self.runs());
+        let mut k = k0;
         let_go(k.join(kinds));
+        let r = follow(&k0, &r0, &k, (kinds, runs));
         self.did = self.did.max(did);
         self.count += count;
         self.last = self.last.max(last);
-        self.set_kinds(k);
+        self.store(k, r);
+    }
+
+    /// Its kinds changed by `change`, each touch's run going with its time.
+    fn change(&mut self, change: impl FnOnce(&mut Kinds)) {
+        let (k0, r0) = (self.kinds(), self.runs());
+        let mut k = k0;
+        change(&mut k);
+        let r = follow(&k0, &r0, &k, (&Kinds::NONE, &[NO_RUN; SLOTS]));
+        self.store(k, r);
     }
 
     /// Nothing was made new after all: `Kinds::no_new` (its `did` capped
     /// at written by the caller).
     pub fn no_new(&mut self) {
-        let mut k = self.kinds();
-        k.no_new();
-        self.set_kinds(k);
+        self.change(|k| k.no_new());
     }
 
     /// The opening to write at `at` changed the file: `Kinds::open_changed`.
     pub fn open_changed(&mut self, at: i64) {
-        let mut k = self.kinds();
-        k.open_changed(at);
-        self.set_kinds(k);
+        self.change(|k| k.open_changed(at));
+    }
+}
+
+/// The keys of the runs a space's rows name (part ENG-2C8), by handle: a
+/// row keeps a handle (`Run`), a picture sends the key. A new run takes the
+/// lowest free handle; the upkeep lets go of each run no row names any more
+/// (`keep`, with the walk that keeps circles: space.rs `sweep_circles`), so
+/// it holds what the rows name and no more, however many runs came and went.
+#[derive(Debug, Default)]
+pub struct RunKeys {
+    keys: Vec<Option<std::sync::Arc<str>>>,
+    by: HashMap<std::sync::Arc<str>, Run>,
+    free: std::collections::BinaryHeap<std::cmp::Reverse<Run>>,
+}
+
+impl RunKeys {
+    /// The handle of the run keyed `key` (`pid@start_ms`), given one if it
+    /// has none.
+    pub fn of(&mut self, key: &str) -> Run {
+        if let Some(&r) = self.by.get(key) {
+            return r;
+        }
+        let k: std::sync::Arc<str> = std::sync::Arc::from(key);
+        let r = match self.free.pop() {
+            Some(std::cmp::Reverse(r)) => {
+                self.keys[r as usize - 1] = Some(k.clone());
+                r
+            }
+            None => {
+                self.keys.push(Some(k.clone()));
+                self.keys.len() as Run
+            }
+        };
+        self.by.insert(k, r);
+        r
+    }
+
+    /// Run `r`'s key (None: NO_RUN, or let go).
+    pub fn key(&self, r: Run) -> Option<&str> {
+        self.shared(r).map(|k| &**k)
+    }
+
+    /// Run `r`'s key as kept (a picture's rows share it).
+    pub fn shared(&self, r: Run) -> Option<&std::sync::Arc<str>> {
+        let i = (r as usize).checked_sub(1)?;
+        self.keys.get(i)?.as_ref()
+    }
+
+    /// Lets go of every run but those `used` names: their handles go to
+    /// the next runs.
+    pub fn keep(&mut self, used: &std::collections::HashSet<Run>) {
+        for (i, k) in self.keys.iter_mut().enumerate() {
+            if k.is_some() && !used.contains(&(i as Run + 1)) {
+                if let Some(k) = k.take() {
+                    self.by.remove(&k);
+                }
+            }
+        }
+        while self.keys.last().is_some_and(|k| k.is_none()) {
+            self.keys.pop();
+        }
+        self.free = self.keys.iter().enumerate().filter(|(_, k)| k.is_none()).map(|(i, _)| std::cmp::Reverse(i as Run + 1)).collect();
+    }
+
+    /// How many runs it holds.
+    pub fn len(&self) -> usize {
+        self.by.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.by.is_empty()
     }
 }
 
@@ -438,11 +638,11 @@ impl Touched {
 
     /// `count` of `from`'s touches (with what they did, and the last, and
     /// the newest of each kind) were `to`'s: a process that turned into
-    /// another program took them along. (`group`: a circle's group, `cap`.)
-    /// `from`'s row keeps what it did, as it can't say what was the
-    /// process's alone (its `did`, `last` and kinds).
+    /// another program took them along, its run `run`. (`group`: a circle's
+    /// group, `cap`.) `from`'s row keeps what it did, as it can't say what
+    /// was the process's alone (its `did`, `last`, kinds and runs).
     #[allow(clippy::too_many_arguments)]
-    pub fn shift<'c>(&mut self, from: usize, to: usize, count: u32, did: Did, last: i64, kinds: &Kinds, group: &dyn Fn(usize) -> &'c str) {
+    pub fn shift<'c>(&mut self, from: usize, to: usize, count: u32, did: Did, last: i64, kinds: &Kinds, run: Run, group: &dyn Fn(usize) -> &'c str) {
         if let Some(i) = self.who.iter().position(|w| w.circle == from) {
             self.who[i].count = self.who[i].count.saturating_sub(count);
             if self.who[i].count == 0 {
@@ -450,18 +650,31 @@ impl Touched {
             }
         }
         match self.who.iter_mut().find(|w| w.circle == to) {
-            Some(w) => w.absorb(did, count, last, kinds),
-            None => self.who.push_back(Who::with(to, did, count, last, kinds)),
+            Some(w) => w.absorb(did, count, last, kinds, &runs_where(kinds, run)),
+            None => self.who.push_back(Who::with(to, did, count, last, kinds, run)),
         }
         cap(&mut self.who, group);
     }
 
-    /// One touch at `at`. A touch older than the last one (lines come a
-    /// little out of order) adds what it weighs now.
-    pub fn touch<'c>(&mut self, kind: Kind, at: i64, circle: usize, half_life_ns: f64, group: &dyn Fn(usize) -> &'c str) {
+    /// One touch at `at` by run `run` of `circle`. A touch older than the
+    /// last one (lines come a little out of order) adds what it weighs now.
+    #[allow(clippy::too_many_arguments)]
+    pub fn touch_by<'c>(&mut self, kind: Kind, at: i64, circle: usize, run: Run, half_life_ns: f64, group: &dyn Fn(usize) -> &'c str) {
         self.add_score(1.0, at, half_life_ns);
         self.touches += 1;
-        self.mark(kind, at, circle, true, group);
+        self.mark_by(kind, at, circle, run, true, group);
+    }
+
+    /// (Tests) `touch_by` with no run.
+    #[cfg(test)]
+    pub fn touch<'c>(&mut self, kind: Kind, at: i64, circle: usize, half_life_ns: f64, group: &dyn Fn(usize) -> &'c str) {
+        self.touch_by(kind, at, circle, NO_RUN, half_life_ns, group);
+    }
+
+    /// (Tests) `mark_by` with no run.
+    #[cfg(test)]
+    pub fn mark<'c>(&mut self, kind: Kind, at: i64, circle: usize, counted: bool, group: &dyn Fn(usize) -> &'c str) {
+        self.mark_by(kind, at, circle, NO_RUN, counted, group);
     }
 
     /// What a touch does without counting as one: a close saying the file
@@ -480,7 +693,8 @@ impl Touched {
     /// `cap`. (`who` a deque, so a row comes in front without moving the
     /// rest; its two halves looked through as slices, faster than its own
     /// iterator.)
-    pub fn mark<'c>(&mut self, kind: Kind, at: i64, circle: usize, counted: bool, group: &dyn Fn(usize) -> &'c str) {
+    #[allow(clippy::too_many_arguments)]
+    pub fn mark_by<'c>(&mut self, kind: Kind, at: i64, circle: usize, run: Run, counted: bool, group: &dyn Fn(usize) -> &'c str) {
         let did = kind.did();
         self.did = self.did.max(did);
         self.last = self.last.max(at);
@@ -492,7 +706,7 @@ impl Touched {
                 let w = &mut self.who[i];
                 w.did = w.did.max(did);
                 w.count += counted as u32;
-                w.add_kind(kind, at);
+                w.add_kind(kind, at, run);
                 if at <= w.last {
                     return;
                 }
@@ -505,7 +719,7 @@ impl Touched {
                 }
             }
             None => {
-                let row = Who::new(circle, kind, counted as u32, at);
+                let row = Who::new_by(circle, kind, counted as u32, at, run);
                 if self.who.front().is_none_or(|w| at > w.last) {
                     let g = group(circle);
                     let known = self.who.iter().any(|w| group(w.circle) == g);
@@ -555,7 +769,7 @@ impl Touched {
         let mut rows: VecDeque<Who> = VecDeque::with_capacity(self.who.len());
         for w in self.who.drain(..) {
             match first.get(&w.circle) {
-                Some(&i) => rows[i].absorb(w.did, w.count, w.last, &w.kinds()),
+                Some(&i) => rows[i].absorb(w.did, w.count, w.last, &w.kinds(), &w.runs()),
                 None => {
                     first.insert(w.circle, rows.len());
                     rows.push_back(w);
@@ -595,7 +809,7 @@ impl Touched {
         self.moved = self.moved && other.moved;
         for w in &other.who {
             match self.who.iter_mut().find(|x| x.circle == w.circle) {
-                Some(x) => x.absorb(w.did, w.count, w.last, &w.kinds()),
+                Some(x) => x.absorb(w.did, w.count, w.last, &w.kinds(), &w.runs()),
                 None => self.who.push_back(w.clone()),
             }
         }
@@ -921,7 +1135,7 @@ mod tests {
         g.touch(Kind::Read, 20, 2, HALF, &own);
         g.touch(Kind::New, 21, 2, HALF, &own);
         let mine = g.who[0].kinds();
-        g.shift(2, 3, 2, Did::New, 21, &mine, &own);
+        g.shift(2, 3, 2, Did::New, 21, &mine, NO_RUN, &own);
         assert_eq!(rows(&g), [(3, Did::New, 2, 21, mine)]);
         // Brought home onto it (a rename, a save's way home): circle 3's two
         // rows one, each kind's newest; another's row as it was.
@@ -1135,7 +1349,7 @@ mod tests {
         }
         home.merge(&moved, HALF, |_| None, &by_name);
         assert_eq!(home.who.len(), 15);
-        home.shift(10, 25, 1, Did::Read, 10, &Kinds::of(Kind::Read, 10), &by_name);
+        home.shift(10, 25, 1, Did::Read, 10, &Kinds::of(Kind::Read, 10), NO_RUN, &by_name);
         assert_eq!(home.who.len(), 15, "run 10's touch is run 25's now");
         home.repoint(|c| (10..30).contains(&c).then_some(99), &by_name);
         assert_eq!(rows(&home)[3], (99, Did::Read, 12, 21, Kinds::of(Kind::Read, 21)));
@@ -1170,5 +1384,76 @@ mod tests {
         late.note(3, 1_500 * MS, true);
         assert!(b.merge(&late, HALF, |_| Some(7), &own).is_empty());
         assert_eq!((b.touches, b.who[0].count), (2, 2));
+    }
+
+    /// (ENG-2C8) Each named kind's run of row `w`, and its newest touch's.
+    fn runs_of(w: &Who) -> (Run, Vec<(&'static str, Run)>) {
+        (w.run(), w.kind_runs().collect())
+    }
+
+    #[test]
+    fn eng2c8_each_touchs_run_goes_with_its_time() {
+        // (Part ENG-2C8) Runs 7 and 8 of one circle: a row says the run of
+        // its newest touch and of each kind's newest, and a touch's run goes
+        // with its time wherever the kinds move it. Run 7 opens the file to
+        // write at 10 (exact changes), run 8 at 20: the older opening is
+        // kept apart; a close says 10's changed the file: a write, 7's.
+        let mut t = Touched::new(Did::Read, 10);
+        t.touch_by(Kind::Opened, 10, 1, 7, HALF, &own);
+        assert_eq!((runs_of(&t.who[0]), t.who[0].more.is_none()), ((7, vec![("read", 7)]), true), "one kind: its run in the row");
+        t.touch_by(Kind::Opened, 20, 1, 8, HALF, &own);
+        assert_eq!(runs_of(&t.who[0]), (8, vec![("read", 8)]));
+        t.who[0].open_changed(10);
+        assert_eq!(t.who[0].kinds().named().collect::<Vec<_>>(), [("read", 20), ("write", 10)]);
+        assert_eq!(runs_of(&t.who[0]), (8, vec![("read", 8), ("write", 7)]));
+        // A late line: run 9's read at 15 is no read's newest; a write at
+        // 30 by run 9 is.
+        t.mark_by(Kind::Read, 15, 1, 9, false, &own);
+        assert_eq!(runs_of(&t.who[0]), (8, vec![("read", 8), ("write", 7)]));
+        t.mark_by(Kind::Write, 30, 1, 9, false, &own);
+        assert_eq!(runs_of(&t.who[0]), (9, vec![("read", 8), ("write", 9)]));
+        // Made new by run 4 at 40, read by run 5 at 50; nothing was new
+        // after all (a history moved onto a file that was there): the
+        // write at 40 is run 4's.
+        let mut n = Touched::new(Did::New, 40);
+        n.touch_by(Kind::New, 40, 2, 4, HALF, &own);
+        n.touch_by(Kind::Read, 50, 2, 5, HALF, &own);
+        n.who[0].no_new();
+        assert_eq!(runs_of(&n.who[0]), (5, vec![("read", 5), ("write", 4)]));
+        // Two rows of one circle made one (a run's circle joining its
+        // name's; a history brought home): each kind's newest keeps its run,
+        // a tie the row's own.
+        let mut a = Touched::new(Did::Read, 0);
+        a.touch_by(Kind::Read, 60, 3, 11, HALF, &own);
+        a.touch_by(Kind::Write, 61, 4, 12, HALF, &own);
+        a.touch_by(Kind::Read, 62, 4, 13, HALF, &own);
+        a.touch_by(Kind::Read, 62, 5, 14, HALF, &own);
+        a.repoint(|c| (c != 3).then_some(3), &own);
+        assert_eq!(a.who.len(), 1);
+        assert_eq!(runs_of(&a.who[0]), (13, vec![("read", 13), ("write", 12)]));
+        rows_agree(&a).unwrap();
+        // A handle too big for the row's own two bytes is kept boxed, and
+        // the row still names it.
+        let mut b = Touched::new(Did::Read, 0);
+        b.touch_by(Kind::Read, 70, 6, 70_000, HALF, &own);
+        assert_eq!((runs_of(&b.who[0]), b.who[0].more.is_some()), ((70_000, vec![("read", 70_000)]), true));
+        b.touch_by(Kind::Read, 71, 6, 3, HALF, &own);
+        assert_eq!(runs_of(&b.who[0]), (3, vec![("read", 3)]));
+        b.touch_by(Kind::Read, 72, 6, 70_001, HALF, &own);
+        assert_eq!(runs_of(&b.who[0]), (70_001, vec![("read", 70_001)]));
+        assert!(std::mem::size_of::<Who>() <= 32, "{} bytes", std::mem::size_of::<Who>());
+    }
+
+    #[test]
+    fn eng2c8_run_keys_give_the_lowest_free_handle_and_keep_what_rows_name() {
+        let mut k = RunKeys::default();
+        let (a, b, c) = (k.of("1@1"), k.of("2@2"), k.of("3@3"));
+        assert_eq!((a, b, c, k.of("2@2")), (1, 2, 3, 2));
+        k.keep(&[1, 3].into_iter().collect());
+        assert_eq!((k.key(1), k.key(2), k.key(3), k.len()), (Some("1@1"), None, Some("3@3"), 2));
+        assert_eq!(k.of("4@4"), 2, "the lowest free");
+        k.keep(&[2].into_iter().collect());
+        assert_eq!((k.key(2), k.len(), k.key(NO_RUN)), (Some("4@4"), 1, None));
+        assert_eq!((k.of("5@5"), k.of("6@6")), (1, 3));
     }
 }
