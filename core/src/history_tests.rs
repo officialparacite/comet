@@ -1297,22 +1297,53 @@ fn command_lines_are_kept_in_full_in_historys_memory_its_files_and_its_answers()
     assert_eq!((a["runs"][0]["argv"].clone(), a["runs"][0]["argc"].as_u64()), (json!(typed), Some(5)), "History's answer");
     let b = ask(&mut s, 1_300, &proc_ask(&bash, false));
     assert_eq!((b["runs"][0]["argv"].clone(), b["runs"][0]["name"].as_str()), (json!(sec), Some("security")), "History's run after its exec");
+    // History's own cut, as a picture cuts one (the eighth review's finding
+    // 2: this test called `short_args` itself, so History could keep a word
+    // uncut, or count `argc` as the cut's length, with every test passing):
+    // a 20-word command line with a 300-character word, as a run's first
+    // (history.rs `run_of`) and as one a run execs into (`look_again`), is
+    // kept as 16 words, the long one 256 characters and `…`, `argc` 20.
+    let long = |name: &str| -> Vec<String> { (0..20).map(|i| if i == 0 { name.to_string() } else if i == 2 { "k".repeat(300) } else { format!("w{i}") }).collect() };
+    let cut_word = format!("{}…", "k".repeat(256));
+    let kept = |name: &str| {
+        let mut w = long(name);
+        w.truncate(16);
+        w[2] = cut_word.clone();
+        (1, json!(w), Some(20))
+    };
+    let printf = proc(32, 20, "/usr/bin/printf");
+    s.fork(1_310, &shell, &proc(32, 20, "/bin/zsh"));
+    s.exec(1_311, &printf, "/usr/bin/printf", &long("printf").iter().map(String::as_str).collect::<Vec<_>>());
+    s.open(1_312, &printf, "/w/p/src/d.rs", false);
+    let env = proc(33, 20, "/usr/bin/env");
+    s.fork(1_320, &shell, &proc(33, 20, "/bin/zsh"));
+    s.exec(1_321, &env, "/usr/bin/env", &["env", "true"]);
+    s.open(1_322, &env, "/w/p/src/e.rs", false);
+    let env_id = circle(&s.pic(1_323), "env")["id"].as_str().unwrap().to_string();
+    let awk = proc(33, 20, "/usr/bin/awk");
+    s.exec(1_330, &awk, "/usr/bin/awk", &long("awk").iter().map(String::as_str).collect::<Vec<_>>());
+    s.open(1_331, &awk, "/w/p/src/f.rs", false);
+    let printf_id = circle(&s.pic(1_340), "printf")["id"].as_str().unwrap().to_string();
+    let the_run = |a: &Value| (a["runs"].as_array().unwrap().len(), a["runs"][0]["argv"].clone(), a["runs"][0]["argc"].as_u64());
+    assert_eq!(the_run(&ask(&mut s, 1_400, &proc_ask(&printf_id, false))), kept("printf"), "History's cut from memory, a run's first command line");
+    assert_eq!(the_run(&ask(&mut s, 1_400, &proc_ask(&env_id, false))), kept("awk"), "History's cut from memory, after an exec");
     // On disk, every word of it.
     s.e.watched[0].hist.mem_cap = 0;
     s.e.tick(3_000 * NS_PER_MS);
+    assert_eq!(crate::history::status(&s.e.watched[0].hist)["touches"], 0, "every touch in a segment, none in memory");
     let files = segs(&dir);
     assert!(!files.is_empty());
     let text: String = files.iter().map(|f| String::from_utf8_lossy(&std::fs::read(f).unwrap()).into_owned()).collect();
     for w in typed.iter().chain(&sec) {
         assert!(text.contains(w), "{w:?} on disk");
     }
+    assert!(text.contains(&cut_word) && !text.contains(&"k".repeat(257)), "History's cut word on disk");
+    assert!(text.contains("\"argc\":20"), "History's argc on disk");
     // And answered so from them.
     let a = ask(&mut s, 3_100, &proc_ask(&id, false));
     assert_eq!(a["runs"][0]["argv"], json!(typed), "from disk");
-    // Cut as a picture cuts one: 16 words of 256 characters, `argc` the count.
-    let long: Vec<String> = (0..20).map(|i| if i == 1 { "k".repeat(300) } else { format!("w{i}") }).collect();
-    let cut = crate::picture::short_args(&long);
-    assert_eq!((cut.len(), cut[1].chars().count(), cut[1].ends_with('…')), (16, 257, true));
+    assert_eq!(the_run(&ask(&mut s, 3_100, &proc_ask(&printf_id, false))), kept("printf"), "History's cut from its segment, a run's first command line");
+    assert_eq!(the_run(&ask(&mut s, 3_100, &proc_ask(&env_id, false))), kept("awk"), "History's cut from its segment, after an exec");
 }
 
 #[test]
