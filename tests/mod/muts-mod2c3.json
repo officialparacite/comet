@@ -498,12 +498,6 @@
   "S.cleared = now; lostReset(S);"
  ],
  [
-  "MOD2C3D-17 (REV-MOD-2C3c 5) a chevron's click always writes its key (57db670b: a folder clicked back to its default keeps a key)",
-  "main.js",
-  "    const had = Object.prototype.hasOwnProperty.call(was, r.key);",
-  "    const had = false;"
- ],
- [
   "MOD2C3D-18 (REV-MOD-2C3c 5) a key whose folder had no row for an hour kept",
   "main.js",
   "for (const k in was) if (k !== r.key && !(S !== null && now - (S.get(k) ?? now) >= OPEN_GONE_MS)) open[k] = was[k];",

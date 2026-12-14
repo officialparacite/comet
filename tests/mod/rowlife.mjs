@@ -1569,8 +1569,9 @@ if (on("w")) {
     assert(back2 === 0, `a space cleared 21 s after its last take, left and shown again: a touch from before the clear doesn't come back (${back2})`);
   }
   // ((MOD-2C3d, REV-MOD-2C3c finding 5) comet.tree.open.<space> holds only what differs from each folder's default: a
-  // second click on a folder (back to its default) lets its key go (57db670b: {src: true}); a key whose folder had no row
-  // for OPEN_GONE_MS (an hour) goes at the next click, one whose folder still has a row stays.)
+  // folder open with no key, closed and opened again, is opened by hand (its whole listing shown: kept, as before); a key
+  // whose folder had no row for OPEN_GONE_MS (an hour) goes at the next click, one whose folder still has a row stays.
+  // (A click that closes a group or a fold back to its default lets its key go: cur.mjs, fp.mjs and b2.mjs.))
   {
     main.forgetHistories?.();
     const w = await world({ spaces: [SP], pics: [], history: 0, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 3 } });
@@ -1584,7 +1585,7 @@ if (on("w")) {
     await click("src");
     const once = kept();
     await click("src");
-    assert(once === '{"src":false}' && kept() === "{}", `a folder clicked closed and open again: its key let go (${once}, then ${kept()}; 57db670b: {"src":true})`);
+    assert(once === '{"src":false}' && kept() === '{"src":true}', `a folder open with no key clicked closed and open again: opened by hand, kept (${once}, then ${kept()})`);
     await click("old"); await click("lib");
     const two = kept();
     // (The tree's gray rows forgotten (the 🧹's clearGray: its memory of rows shown), then an hour on: src/a.rs and
@@ -1595,11 +1596,11 @@ if (on("w")) {
     for (let x = 60; x <= 3720; x += 60) await push(["src/a.rs", "lib/b.rs"], x);
     const gone = !w.monitor().L.row.has("old") && w.monitor().L.row.has("lib");
     await click("src");
-    assert(two === '{"old":false,"lib":false}' && gone && kept() === '{"lib":false,"src":false}', `an hour on, old/ with no row all that time: its key goes at the next click (src's), lib's (a row all along) stays (${two}; old's row gone ${gone}; then ${kept()}; 57db670b: {"src":false,"old":false,"lib":false})`);
+    assert(two === '{"src":true,"old":false,"lib":false}' && gone && kept() === '{"lib":false,"src":false}', `an hour on, old/ with no row all that time: its key goes at the next click (src's), lib's (a row all along) stays (${two}; old's row gone ${gone}; then ${kept()}; 57db670b: {"src":false,"old":false,"lib":false})`);
     noErrors(w);
     await S.closeCopy(w.root);
   }
-  pass("w: History lets go the state of a space neither shown nor polled once it's spent (nothing below the line, not taken or cleared for the History setting and Row life's longest), and keeps one still polled or shown, one holding an unseen alert, and a cleared one's clear (REV-MOD-2C3c finding 4); the tree's opened folders keep only what differs from the default: a click back to it lets the key go, and a folder with no row for an hour loses its key at the next click (finding 5)");
+  pass("w: History lets go the state of a space neither shown nor polled once it's spent (nothing below the line, not taken or cleared for the History setting and Row life's longest), and keeps one still polled or shown, one holding an unseen alert, and a cleared one's clear (REV-MOD-2C3c finding 4); the tree's opened folders: one opened by hand kept, and a folder with no row for an hour loses its key at the next click (finding 5)");
 }
 
 console.log(`${passed} passed`);

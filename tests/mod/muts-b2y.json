@@ -178,7 +178,7 @@
  ["F41 the world drawn as boxes in tree mode (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "    if (this.L?.mode === \"tree\") return this.listWorld(_cx);\n", ""],
  ["F42 no meters in tree mode (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "if (this.L?.mode === \"tree\") return this.listMetersNow(_cx); return", "if (this.L?.mode === \"tree\") return div(); return"],
  ["F43 a folder row's click picks it (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "if (found.kind === \"dir\") { if (n < 2 && found.canOpen) this.toggleRow(found, cx); return; }", "if (false) { return; }"],
- ["F45 the chevron's answer not kept (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "    if (!had || this.treeReal?.row?.get?.(r.key)?.open !== want) { setShared(K, { ...open, [r.key]: want }); this.relayout(); }\n", ""],
+ ["F45 the chevron's answer not kept (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "    if (!had || want || this.treeReal?.row?.get?.(r.key)?.open !== false) { setShared(K, { ...open, [r.key]: want }); this.relayout(); }\n", ""],
  ["F46 a row's words not its own (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "    if (String(it?.id ?? \"\").startsWith(\"row:\")) return this.rowHint(it);\n", ""],
  ["F54 Settings › Map: the boxes' rows in tree mode (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "settings.js", "    return this.treeRows(rows);", "    return rows;"],
  ["F57 no rows drawn (moved from muts-ft: tree.mjs 11 went to b2.mjs 58) ((MOTION-b) re-aimed)", "treedraw.js", "    draw(mo?.tr ? keep.coming : keep.kept, mo?.tr ? coming : kids, row, above === null ? null : above / z, r.id === sel, listLife(r, lu), wayOf(r.key, y, above));\n", ""],
