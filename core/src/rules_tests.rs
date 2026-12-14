@@ -6872,7 +6872,7 @@ fn eng2c13_a_folder_moved_in_onto_one_the_record_holds_crosses_the_old_one_out()
     // Medium, its probes RV-M1, RV-M2 and RV-M3): a subfolder the held and
     // the moved folder both have comes back as a new folder, read from disk:
     // what the disk has there stays with its history, what's new there is
-    // listed, and an ignored one counts what the disk has. (The head's
+    // listed, and an ignored one counts what the disk has. (2edcac17's
     // `Listing::load` kept each as a folder known already, by its crossed-out
     // entries, and never read it: sub/c.rs crossed out at the move and let
     // go with cat's row, sub/e.rs never listed, nm counting 0.) RV-M1 and
@@ -6932,7 +6932,7 @@ fn eng2c13_a_folder_moved_in_onto_one_the_record_holds_crosses_the_old_one_out()
     // RV-M2: onto an `out` whose `nm` is ignored (folded with 2 files; node
     // read nm/x.js), the moved folder's nm holding 3: folded, its count the
     // disk's, and x.js, still on disk inside it, stays with node's row
-    // (`Listing::back_on_disk`; the head: nm counting 0, x.js crossed out).
+    // (`Listing::back_on_disk`; 2edcac17: nm counting 0, x.js crossed out).
     let d = crate::temp::TempDir::new("moved-in-deep-ignored");
     let root = d.path().to_str().unwrap().to_string();
     std::fs::write(d.path().join(".gitignore"), "nm/\n").unwrap();
