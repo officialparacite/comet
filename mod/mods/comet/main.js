@@ -4010,11 +4010,44 @@ export class Monitor {
   // ((FXJ) Travelling comets: a row also waits while a comet is on its way there (flow.js waits: its queued places' rows,
   // Infinity), and lights once it has got there and its ripple has arrived; drawn or not before (outside the region).)
   // ((F2) Round 2: each ripple's row until it arrives, and each row not shown yet (flow.js lightWaits).)
+  // ((MOD-2C6, REV-MERGE-2C-B's Medium) And a red parent (tree.js sensIn: the project row, a folder between it and the
+  // file) while every red row it leads to still waits: drawn as last drawn, so its red comes with the alert's own row, ⚠
+  // and the files Inspector (redWaits). Kept apart (redWait): rowsWait is the flow's waits alone, whose ends flowRowsDue
+  // looks for each frame, and one of those ending is what lets these go.)
   rowWaits() {
     const F = this.flow;
     const wait = F?.lightWaits ? F.lightWaits(F.now) : null;
     this.rowsWait = wait?.size ? wait : null;
-    return wait?.size ? key => wait.has(key) : null;
+    const red = this.redWait = wait?.size ? this.redWaits(wait) : null;
+    return wait?.size ? red ? key => wait.has(key) || red.has(key) : key => wait.has(key) : null;
+  }
+  // ((MOD-2C6) The red parents WAIT (the flow's waits) holds: above each red row with no red row under it (a live sensitive
+  // row; a red folder whose file isn't a row of its own, folded), the sensIn rows up to the first that isn't, those with
+  // every such row under them waiting; null for none. Worked out once a layout and flow step, only while a red row waits.)
+  redWaits(wait) {
+    const L = this.L, R = L?.row, F = this.flow;
+    if (!(R instanceof Map) || !F) return null;
+    const red = r => Boolean(r) && ((r.sens && r.live) || r.sensIn);
+    let any = false;
+    for (const k of wait.keys()) if (red(R.get(k))) { any = true; break; }
+    if (!any) return null;
+    const M = this.redFor ??= new WeakMap(), got = M.get(L);
+    if (got && got.now === F.now && got.n === wait.size) return got.set;
+    const under = new Set();
+    for (const r of L.rows ?? []) if (r.parent != null && red(r)) under.add(r.parent);
+    let held = null, lit = null;
+    for (const r of L.rows ?? []) {
+      if (!(r.sens && r.live) && !(r.sensIn && !under.has(r.key))) continue;
+      const w = wait.has(r.key);
+      for (let p = r.parent; p != null; p = R.get(p)?.parent ?? null) {
+        if (!R.get(p)?.sensIn) break;
+        if (w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);
+      }
+    }
+    if (held && lit) for (const p of lit) held.delete(p);
+    const set = held?.size ? held : null;
+    M.set(L, { now: F.now, n: wait.size, set });
+    return set;
   }
   // ((LF) The rows' life in tree mode (life.js): what one layer's render of it needs (LAYER "rows", "meters" or "files":
   // each keeps the targets it drew last, so a fall glides, a rise is at once and a dying row's div new there starts its

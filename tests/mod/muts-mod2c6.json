@@ -1,0 +1,44 @@
+[
+ [
+  "M2C6-0 (comment only, must survive) redWaits' words",
+  "main.js",
+  "  // every such row under them waiting; null for none. Worked out once a layout and flow step, only while a red row waits.)\n",
+  "  // every such row under them waiting; null for none. Worked out once per layout and flow step, only while a red row waits.)\n"
+ ],
+ [
+  "M2C6-1a (MOD-2C6 item 1) the red parents' hold not given to the rows: drawn red at the take, ⚠ 0 (97ff15e3)",
+  "main.js",
+  "    return wait?.size ? red ? key => wait.has(key) || red.has(key) : key => wait.has(key) : null;\n",
+  "    return wait?.size ? key => wait.has(key) : null;\n"
+ ],
+ [
+  "M2C6-1b (item 1) the held parents put in rowsWait (the review's prototype): flowRowsDue draws the rows every frame they wait",
+  "main.js",
+  "    const red = this.redWait = wait?.size ? this.redWaits(wait) : null;\n",
+  "    const red = this.redWait = wait?.size ? this.redWaits(wait) : null;\n    if (red) for (const k of red) wait.set(k, Infinity);\n"
+ ],
+ [
+  "M2C6-1c (item 1) only the folder right above a waiting red row held (the project row red early above cfg/.env)",
+  "main.js",
+  "        if (w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);\n      }\n",
+  "        if (w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);\n        break;\n      }\n"
+ ],
+ [
+  "M2C6-1d (item 1) waiting and lit rows' parents swapped",
+  "main.js",
+  "        if (w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);\n",
+  "        if (!w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);\n"
+ ],
+ [
+  "M2C6-1e (item 1) the quick look for a waiting red row takes red folders alone (a waiting sensitive file never holds its parents)",
+  "main.js",
+  "    for (const k of wait.keys()) if (red(R.get(k))) { any = true; break; }\n",
+  "    for (const k of wait.keys()) if (R.get(k)?.sensIn) { any = true; break; }\n"
+ ],
+ [
+  "M2C6-1f (item 1) a live sensitive row not taken as what its parents lead to (only red folders with nothing red under them)",
+  "main.js",
+  "      if (!(r.sens && r.live) && !(r.sensIn && !under.has(r.key))) continue;\n",
+  "      if (!(r.sensIn && !under.has(r.key))) continue;\n"
+ ]
+]
