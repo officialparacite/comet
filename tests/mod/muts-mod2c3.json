@@ -532,5 +532,35 @@
   "treevis.js",
   "n += Math.max(0, k - was); if (was > k) by.set(id, was); } st.by = by; }",
   "n += Math.max(0, k - was); } st.by = by; }"
+ ],
+ [
+  "MOD2C3E-1 (REV-MOD-2C3d 1 and 5) ef22bc0b's rule: a close lets the key go when the folder reads closed with none (a busy fold, a gray row: open again by itself at its next touch); two writes and two layouts closing a folder opened by hand that's open by default",
+  "main.js",
+  "    setShared(K, !want && r.group > 0 ? open : { ...open, [r.key]: want });\n    this.relayout();\n",
+  "    const had = Object.prototype.hasOwnProperty.call(was, r.key);\n    if (had && !want) { setShared(K, open); this.relayout(); }\n    if (!had || want || this.treeReal?.row?.get?.(r.key)?.open !== false) { setShared(K, { ...open, [r.key]: want }); this.relayout(); }\n"
+ ],
+ [
+  "MOD2C3E-2 (REV-MOD-2C3d 1) every close lets the key go (a folder open by default, closed: nothing kept, it stays open)",
+  "main.js",
+  "!want && r.group > 0 ? open :",
+  "!want ? open :"
+ ],
+ [
+  "MOD2C3E-3 (REV-MOD-2C3d 1) a gray folder's close lets its key go (ef22bc0b's gray case: open again at its next touch)",
+  "main.js",
+  "!want && r.group > 0 ? open :",
+  "!want && (r.group > 0 || r.gray) ? open :"
+ ],
+ [
+  "MOD2C3E-4 (REV-MOD-2C3d 5) two tree layouts a click",
+  "main.js",
+  "    this.relayout();\n    this.rowsHovered();",
+  "    this.relayout();\n    this.relayout();\n    this.rowsHovered();"
+ ],
+ [
+  "MOD2C3E-5 (REV-MOD-2C3d 5) two shared writes a click (the value without the key first, as ef22bc0b's close did)",
+  "main.js",
+  "    this.treeList(r, cx);\n    setShared(K,",
+  "    this.treeList(r, cx);\n    setShared(K, open);\n    setShared(K,"
  ]
 ]

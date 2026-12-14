@@ -2831,12 +2831,15 @@ export class Monitor {
   }
   // ((FT) The tree's folders opened or closed by their chevrons, per space (shared comet.tree.open.<space id>: key ->
   // true | false), and a chevron's click: written once, the tree laid out again at once.) ((MOD-2C3d, REV-MOD-2C3c
-  // finding 5) A key kept only while it differs from what its folder shows with none. Opened by hand (true) never is:
-  // tree.js shows such a folder's whole listing (comet-core's ls), which no default does. Closed by hand (false) is when
-  // the folder is closed with no key (a group, a busy fold): a click that closes a row that has a key lays the tree out
-  // without it first and writes false only when the row is open then. A key whose folder had no row in this view's
-  // layouts of the space for OPEN_GONE_MS (an hour: a folder deleted, or long out of the tree) goes at the next click in
-  // the space (openMark). Kept, the value (persisted, read at every layout) held a key for every folder ever clicked.)
+  // finding 5) A key kept only while it differs from what its folder shows with none. Opened by hand (true) always does:
+  // tree.js shows such a folder's whole listing (comet-core's ls), which no default does. ((MOD-2C3e, REV-MOD-2C3d
+  // findings 1 and 5) Closed by hand (false) does for every folder but a group: a group with no key is closed for good
+  // (tree.js opens one only for true), so a group's close lets its key go. Any other close writes false, as 57db670b
+  // did: a folder that reads closed with no key does so only for now (a busy fold, a gray row), and false keeps it closed
+  // when touched again, never folded busy, never in a chain (ef22bc0b let such a key go, and the folder opened again by
+  // itself at its next touch). One write and one layout a click.) A key whose folder had no row in this view's layouts
+  // of the space for OPEN_GONE_MS (an hour: a folder deleted, or long out of the tree) goes at the next click in the
+  // space (openMark). Kept, the value (persisted, read at every layout) held a key for every folder ever clicked.)
   treeOpen() { const v = this.space ? shared(`comet.tree.open.${this.space.id}`) : null; return v && typeof v === "object" ? v : {}; }
   toggleRow(r, cx) {
     if (!this.space) return;
@@ -2845,10 +2848,9 @@ export class Monitor {
     this.openMark(this.treeReal, was, now);
     const S = this.openSeenBy?.get(this.space.id) ?? null;
     for (const k in was) if (k !== r.key && !(S !== null && now - (S.get(k) ?? now) >= OPEN_GONE_MS)) open[k] = was[k];
-    const had = Object.prototype.hasOwnProperty.call(was, r.key);
     this.treeList(r, cx);
-    if (had && !want) { setShared(K, open); this.relayout(); }
-    if (!had || want || this.treeReal?.row?.get?.(r.key)?.open !== false) { setShared(K, { ...open, [r.key]: want }); this.relayout(); }
+    setShared(K, !want && r.group > 0 ? open : { ...open, [r.key]: want });
+    this.relayout();
     this.rowsHovered();
     this.refresh({ map: true, insp: true, hint: true }, cx);
   }
