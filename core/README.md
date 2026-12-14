@@ -325,7 +325,8 @@ open at once).
   File details is off, each a details read the record didn't take; the watcher isn't asked for
   stats then, so only these come; with Watch's readdir kind on, a folder its opener lists within
   the second is its listing's read, not counted, and an open waits 2 s for that listing before it
-  counts: part ENG-2C9); a change of `held` alone counts a seq at most once in 5 s (it
+  counts: part ENG-2C9; a listing that came first, on its own pipe, is kept 2 s for the open behind
+  it: part ENG-2C10); a change of `held` alone counts a seq at most once in 5 s (it
   rides on any other seq meanwhile). A process entry whose real or effective uid isn't the owner's carries `"account":
   NAME` (the effective one's, its number when it has no name), whatever the switches: the
   owner's `sudo` command says `root`.

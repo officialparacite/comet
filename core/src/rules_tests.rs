@@ -6198,3 +6198,40 @@ fn eng2c9_the_upkeep_keeps_the_runs_outside_boxes_rows_name() {
     assert_eq!(gone_keys(zc), ["2303@1000"]);
     assert_eq!(row_run(&who_of(file(&p, "src/a.rs"), &child_circle(&p, "cat")["id"])).0, "2401@9100");
 }
+
+#[test]
+fn eng2c10_a_listing_applied_before_its_open_is_the_folders_read() {
+    // (Part ENG-2C10, REV-ENG-2C9's finding 3) Listings come on a pipe of
+    // their own and the merger holds lines 50 ms, so `ls src`'s listing can
+    // be applied before its open: the open waited for a listing that had
+    // come and was counted in `held.details` beside the folder drawn read.
+    // A listing is kept 2 s by the engine's clock, as an early close is: an
+    // open by its process within the second of it waits for nothing. One
+    // further from it (fd's, 1.19 s later) still waits and counts, and so
+    // does an open that comes over 2 s after the listing did (the events
+    // pipe that far behind: eza's).
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds.push("readdir".into());
+    let mut s = listed_with(settings, &["src/a.rs", "lib/b.rs", "doc/c.md"]);
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let ls = run_of(&mut s, &sh, 2001, 1_000, "/bin/ls", &["ls", "src"]);
+    s.at(1_011, ls.clone(), What::Readdir { path: "/w/p/src".into() });
+    s.at(1_010, ls.clone(), What::Open { path: "/w/p/src".into(), write: false, node: Node::Folder });
+    let p = s.pic(4_000);
+    assert_eq!(p["held"]["details"], 0, "ls's open, its listing first: {}", p["held"]);
+    assert_eq!(file(&p, "src")["did"], "read", "ls's listing");
+    let fd = run_of(&mut s, &sh, 2002, 5_000, "/usr/bin/fd", &["fd"]);
+    s.at(5_010, fd.clone(), What::Readdir { path: "/w/p/lib".into() });
+    s.at(6_200, fd.clone(), What::Open { path: "/w/p/lib".into(), write: false, node: Node::Folder });
+    let p = s.pic(8_500);
+    assert_eq!(p["held"]["details"], 1, "fd's open 1.19 s after its listing: {}", p["held"]);
+    // (Nothing waits now but eza's listing: its 2 s go by the clock alone.)
+    let eza = run_of(&mut s, &sh, 2003, 9_000, "/opt/homebrew/bin/eza", &["eza", "doc"]);
+    s.at(9_010, eza.clone(), What::Readdir { path: "/w/p/doc".into() });
+    let p = s.pic(11_500);
+    assert_eq!(p["held"]["details"], 1, "{}", p["held"]);
+    s.at(9_020, eza.clone(), What::Open { path: "/w/p/doc".into(), write: false, node: Node::Folder });
+    let p = s.pic(14_000);
+    assert_eq!(p["held"]["details"], 2, "eza's open, 2.5 s behind its listing: {}", p["held"]);
+}

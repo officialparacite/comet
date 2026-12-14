@@ -154,6 +154,16 @@ pub struct Engine {
     /// waiting; and their order: (time, when it came, process, folder).
     dir_wait: HashMap<(Pidx, String), VecDeque<i64>>,
     dir_order: VecDeque<(i64, i64, Pidx, String)>,
+    /// The same processes' listings of folders, each kept EARLY_CLOSE_NS
+    /// as the early closes are (part ENG-2C10, the review of ENG-2C9, its
+    /// finding 3: listings come on a pipe of their own and the merger holds
+    /// lines 50 ms, so `ls src`'s listing could be applied before its open,
+    /// which then waited for none and was counted): an open within
+    /// ONE_TOUCH_NS of one waits for nothing. By process and folder, the
+    /// listings' times and when each came; and their order: (when it came,
+    /// process, folder).
+    dir_listed: HashMap<(Pidx, String), VecDeque<(i64, i64)>>,
+    dir_listed_order: VecDeque<(i64, Pidx, String)>,
     /// The files the kernel opened to run each process's next program
     /// (Linux's What::Run, RUNS at most), until its exec line names it: a
     /// `#!` script is the first of them (part ENG-2C4).
@@ -285,6 +295,8 @@ impl Engine {
             early_order: VecDeque::new(),
             dir_wait: HashMap::new(),
             dir_order: VecDeque::new(),
+            dir_listed: HashMap::new(),
+            dir_listed_order: VecDeque::new(),
             runs: HashMap::new(),
             ended_pending: VecDeque::new(),
             moved_pending: HashMap::new(),
@@ -818,10 +830,14 @@ impl Engine {
                 } else if *node == Node::Folder && self.settings.on("readdir") {
                     // Its listing by the same process within the second shows
                     // the folder read: only an open none follows is counted
-                    // (part ENG-2C9: `dir_wait`).
-                    let came = self.hold_now(self.clock.max(self.ticked));
-                    self.dir_wait.entry((p, path.clone())).or_default().push_back(t);
-                    self.dir_order.push_back((t, came, p, path.clone()));
+                    // (part ENG-2C9: `dir_wait`), and one whose listing came
+                    // first waits for nothing (part ENG-2C10: `dir_listed`).
+                    let key = (p, path.clone());
+                    if !self.dir_listed.get(&key).is_some_and(|l| l.iter().any(|&(o, _)| (t - o).abs() <= crate::touch::ONE_TOUCH_NS)) {
+                        let came = self.hold_now(self.clock.max(self.ticked));
+                        self.dir_wait.entry(key).or_default().push_back(t);
+                        self.dir_order.push_back((t, came, p, path.clone()));
+                    }
                 } else if *node == Node::Folder {
                     // Watch › File details off: the watcher isn't asked for
                     // stats, but folders' opens come with the opens. Each one
@@ -921,6 +937,13 @@ impl Engine {
                         if w.is_empty() {
                             self.dir_wait.remove(&key);
                         }
+                    }
+                    // And its opens still to come: they may be behind it on
+                    // their own pipe (`dir_listed`).
+                    if !self.settings.on("stat") && !self.watched.is_empty() {
+                        let came = self.hold_now(self.clock.max(self.ticked));
+                        self.dir_listed.entry(key).or_default().push_back((t, came));
+                        self.dir_listed_order.push_back((came, p, path.clone()));
                     }
                     self.listed(p, path, false, t);
                 }
@@ -1063,6 +1086,21 @@ impl Engine {
                 self.dir_wait.remove(&key);
             }
             self.held_details(p, &key.1);
+        }
+        // Listings kept that long go: an open behind them by more is none of theirs.
+        while let Some((came, _, _)) = self.dir_listed_order.front() {
+            if now - came <= EARLY_CLOSE_NS {
+                break;
+            }
+            let Some((came, p, path)) = self.dir_listed_order.pop_front() else { break };
+            let key = (p, path);
+            let Some(l) = self.dir_listed.get_mut(&key) else { continue };
+            if l.front().is_some_and(|x| x.1 == came) {
+                l.pop_front();
+            }
+            if l.is_empty() {
+                self.dir_listed.remove(&key);
+            }
         }
         while let Some((came, p, path)) = self.early_order.front().cloned() {
             if now - came <= EARLY_CLOSE_NS {
@@ -1440,7 +1478,7 @@ impl Engine {
                 w.tick(&self.procs, now);
             }
         }
-        if !self.early_order.is_empty() || !self.ended_pending.is_empty() || !self.moved_order.is_empty() || !self.dir_order.is_empty() {
+        if !self.early_order.is_empty() || !self.ended_pending.is_empty() || !self.moved_order.is_empty() || !self.dir_order.is_empty() || !self.dir_listed_order.is_empty() {
             self.let_early_go(self.hold_now(now));
         }
     }
