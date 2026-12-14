@@ -195,7 +195,7 @@ const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
   const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: null, agent: null, cwd: "/" };
   const seen = [];
   for (const [form, W] of [["layout", 2400], ["layout", 1260], ["pane", 900], ["pane", 720], ["pane", 640], ["pane", 460], ["pane", 380]]) {
-    const pane = form === "pane", w = await world({ pics: [lastPic()], size: [W, pane ? 700 : 1100], claim: false, shared: { "comet.files.layout": { pin: true }, "comet.files.pane": { pin: true }, ...(pane ? { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } : {}) }, ...(pane ? { props: { space: RIFT, dock: "tok1" }, panes: PANES, focused: FOCUS } : {}) });
+    const pane = form === "pane", w = await world({ pics: [lastPic()], size: [W, pane ? 700 : 1100], claim: false, shared: { "comet.files.layout": { pin: true }, "comet.files.pane": { pin: true }, ...(pane ? { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT } } } : {}) }, ...(pane ? { props: { dock: "tok1" }, panes: PANES, focused: FOCUS } : {}) });
     await w.frame(); await w.frame(20);
     const m = w.monitor(), v = m.viewWH(), F = m.filesAt(), tabs = w.ids(x => /^top-tab:/.test(x)).length, more = Boolean(w.byId("top-overflow"));
     assert.equal(m.form, form, `(${form} ${W})`);

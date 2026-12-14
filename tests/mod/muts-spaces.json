@@ -12,16 +12,10 @@
   "    if (this.form !== \"pane\" || true) return markOf();"
  ],
  [
-  "S2 @'s point ignored",
+  "S2 @'s point ignored (re-aimed DOCK-2C2: the line changed, the same intent)",
   "nav.js",
-  "  if (typeof r.point === \"string\" && r.point) return r.point;\n",
-  ""
- ],
- [
-  "S3 a closed record still shows its space",
-  "nav.js",
-  "  if (r.closed === true) return null;\n",
-  ""
+  "  return r && typeof r === \"object\" && r.closed !== true && typeof r.point === \"string\" && r.point ? r.point : null;",
+  "  return null;"
  ],
  [
   "S4 a pane shows the space on screen, not the one it sits in",
@@ -30,22 +24,16 @@
   "  return info ? (spaces() ?? []).find(s => s.active)?.id ?? null : null;"
  ],
  [
-  "S5 the record's space over the one it sits in",
-  "nav.js",
-  "  return sitsIn(r.pane) ?? (typeof r.space === \"string\" && r.space ? r.space : fallback);",
-  "  return (typeof r.space === \"string\" && r.space ? r.space : null) ?? sitsIn(r.pane) ?? fallback;"
- ],
- [
   "S6 render follows the mark, not the copy's own space",
   "main.js",
   "    if ((this.nav.want() ?? null) !== (this.space?.id ?? null) && !this.following)",
   "    if ((markOf() ?? null) !== (this.space?.id ?? null) && !this.following)"
  ],
  [
-  "S7 follow() moves to the mark",
+  "S7 follow() moves to the mark (re-aimed DOCK-2C3: the line changed, the same intent)",
   "main.js",
-  "    const id = this.nav.want();\n    if (id === (this.space?.id ?? null)) return;",
-  "    const id = markOf();\n    if (id === (this.space?.id ?? null)) return;"
+  "    const id = this.nav.want(), again = same",
+  "    const id = markOf(), again = same"
  ],
  [
   "S8 a pane's move lets nothing go",
@@ -80,20 +68,14 @@
  [
   "S13 the layout's Q closes every pane, as before",
   "nav.js",
-  "      if (paneShows(r) !== id) next[t] = r;",
-  "      if (false) next[t] = r;"
- ],
- [
-  "S14 a lone pane left standing still shows the closed space",
-  "nav.js",
-  "      else if (this.lone(r.pane)) next[t] = { ...r, closed: true };",
-  "      else if (this.lone(r.pane)) next[t] = r;"
+  "next[t] = paneShows(r) === id ? unpointed(r) : r;",
+  "next[t] = unpointed(r);"
  ],
  [
   "S15 the layout's Q closes no pane",
   "nav.js",
-  "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });",
-  "      this.unmark(s.id);\n      this.closePanes(cx, null);\n    });"
+  "      this.unmark(s.id);\n      this.emptyPanes(s.id);\n    });",
+  "      this.unmark(s.id);\n      this.emptyPanes(null);\n    });"
  ],
  [
   "S16 a pane's Q closes the space the mark shows",
@@ -110,7 +92,7 @@
  [
   "S18 a lone pane's own Q leaves its record open",
   "nav.js",
-  "      else if (r && typeof r === \"object\") setShared(PANES, { ...record(), [t]: { ...r, closed: true } });",
+  "      else if (r && typeof r === \"object\") setShared(PANES, { ...record(), [t]: unpointed(r) });",
   "      else if (r && typeof r === \"object\") setShared(PANES, record());"
  ],
  [
@@ -126,52 +108,16 @@
   "this.nav.markSpace(it.id, it.label, cx);"
  ],
  [
-  "S21 @ and its own space keeps the point",
-  "nav.js",
-  "    if (id === own) delete next.point; else next.point = id;",
-  "    next.point = id;"
- ],
- [
-  "S22 @ leaves a closed record closed",
-  "nav.js",
-  "    delete next.closed;\n    if (id === own)",
-  "    if (id === own)"
- ],
- [
   "S23 a moved pane's point dropped",
   "nav.js",
-  "        this.docking = { token, space: it.space, beside: at.pane, tab: it.tab, now, tries: 0, move: true, point };",
-  "        this.docking = { token, space: it.space, beside: at.pane, tab: it.tab, now, tries: 0, move: true };"
+  "        this.docking = { token, beside: at.pane, tab: it.tab, now, tries: 0, move: true, point };",
+  "        this.docking = { token, beside: at.pane, tab: it.tab, now, tries: 0, move: true };"
  ],
  [
   "S24 the point not recorded",
   "nav.js",
   ", beside: d.beside, ...(d.point ? { point: d.point } : {}) } });",
   ", beside: d.beside } });"
- ],
- [
-  "S25 a move records the space it left",
-  "nav.js",
-  "        this.docking = { token, space: it.space, beside: at.pane, tab: it.tab, now, tries: 0, move: true, point };",
-  "        this.docking = { token, space: s.id, beside: at.pane, tab: it.tab, now, tries: 0, move: true, point };"
- ],
- [
-  "S26 a move's props without the space",
-  "nav.js",
-  "run(\"pane.split\", { direction: \"right\", pane: at.pane, mod: \"comet\", props: { dock: token, space: it.space } });",
-  "run(\"pane.split\", { direction: \"right\", pane: at.pane, mod: \"comet\", props: { dock: token } });"
- ],
- [
-  "S27 a dock's props without the space",
-  "nav.js",
-  "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: { dock: token, space: dest } });",
-  "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: { dock: token } });"
- ],
- [
-  "S28 a dock records the mark's space",
-  "nav.js",
-  "const token = newToken(), dest = sitsIn(beside) ?? f.space ?? s.id;",
-  "const token = newToken(), dest = s.id;"
  ],
  [
   "S29 a space closed elsewhere opened again only while marked",
@@ -186,10 +132,10 @@
   " || m.addedAnywhere?.(old)));"
  ],
  [
-  "S31 a pane's move clears the track",
+  "S31 a pane's move clears the track (re-aimed DOCK-2C3: the line changed, the same intent)",
   "main.js",
-  "    this.canvas.save();\n    // ((PS) To no space:",
-  "    this.canvas.save();\n    { const tr0 = trackOf(); if (tr0 && tr0.space !== markOf()) setShared(TRACK, null); }\n    // ((PS) To no space:"
+  "      this.canvas.save();\n      // ((PS) To no space:",
+  "      this.canvas.save();\n      { const tr0 = trackOf(); if (tr0 && tr0.space !== markOf()) setShared(TRACK, null); }\n      // ((PS) To no space:"
  ],
  [
   "S32 a pane gone closes nothing",
@@ -232,11 +178,5 @@
   "main.js",
   "    if (this.form === \"pane\" && this.space && id) this.nav.letGo(",
   "    if (this.form === \"pane\" && this.space) this.nav.letGo("
- ],
- [
-  "S39 a pane with no record nor space in its props shows nothing",
-  "nav.js",
-  "this.token ? record()[this.token] : null, this.docked0 ?? markOf());",
-  "this.token ? record()[this.token] : null, this.docked0);"
  ]
 ]

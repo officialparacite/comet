@@ -1,0 +1,162 @@
+[
+ {
+  "list": "muts-b2y.json",
+  "mutant": [
+   "B2Y34 (8) the dock before open has answered",
+   "nav.js",
+   "if (!this.opened && !this.noOpen) { m.say(\"The monitor isn't open yet: the dock button puts it beside your terminal once it is\", cx); return; }",
+   "if (false) { m.say(\"The monitor isn't open yet: the dock button puts it beside your terminal once it is\", cx); return; }"
+  ],
+  "why": "DOCK-2C: the behavior it planted is the new rule now (the dock before open has answered docks: D2CB-4 plants the refusal back)"
+ },
+ {
+  "list": "muts-b2y.json",
+  "mutant": [
+   "B2Y41 (7) New tab without its space in the props",
+   "nav.js",
+   "run(\"tab.new\", { space: it.space, mod: \"comet\", props: { dock: token, space: it.space } });",
+   "run(\"tab.new\", { space: it.space, mod: \"comet\", props: { dock: token } });"
+  ],
+  "why": "DOCK-2C: the behavior it planted is the new rule now (no space in a New tab's props)"
+ },
+ {
+  "list": "muts-fix2.json",
+  "mutant": [
+   "X25 Q keeps every record",
+   "nav.js",
+   "      else shuts.push([t, r]);",
+   "      else { next[t] = r; shuts.push([t, r]); }"
+  ],
+  "why": "DOCK-2C: Q closes no pane now (its shuts went); D2C-12 plants the points kept instead"
+ },
+ {
+  "list": "muts-fix2.json",
+  "mutant": [
+   "X26 a pane Herdr refused to close loses its record",
+   "nav.js",
+   "    for (const [t, r] of shuts) if (!this.shut(r.pane, cx)) setShared(PANES, { ...record(), [t]: { ...r, closed: true } });",
+   "    for (const [t, r] of shuts) this.shut(r.pane, cx);"
+  ],
+  "why": "DOCK-2C: Q closes no pane now, so none is refused"
+ },
+ {
+  "list": "muts-nav.json",
+  "mutant": [
+   "N71 | before open has answered",
+   "nav.js",
+   "    if (!this.opened && !this.noOpen) { m.say(\"The monitor isn't open yet: the dock button puts it beside",
+   "    if (false) { m.say(\"The monitor isn't open yet: the dock button puts it beside"
+  ],
+  "why": "DOCK-2C: the behavior it planted is the new rule now (| before open has answered docks)"
+ },
+ {
+  "list": "muts-spaces.json",
+  "mutant": [
+   "S3 a closed record still shows its space",
+   "nav.js",
+   "  if (r.closed === true) return null;\n",
+   ""
+  ],
+  "why": "DOCK-2C: no `closed` in a record any more (no point is what shows nothing)"
+ },
+ {
+  "list": "muts-spaces.json",
+  "mutant": [
+   "S5 the record's space over the one it sits in",
+   "nav.js",
+   "  return sitsIn(r.pane) ?? (typeof r.space === \"string\" && r.space ? r.space : fallback);",
+   "  return (typeof r.space === \"string\" && r.space ? r.space : null) ?? sitsIn(r.pane) ?? fallback;"
+  ],
+  "why": "DOCK-2C: neither the record's space nor the space it sits in is shown now (D2CB-5 plants the record's space back)"
+ },
+ {
+  "list": "muts-spaces.json",
+  "mutant": [
+   "S14 a lone pane left standing still shows the closed space",
+   "nav.js",
+   "      else if (this.lone(r.pane)) next[t] = { ...r, closed: true };",
+   "      else if (this.lone(r.pane)) next[t] = r;"
+  ],
+  "why": "DOCK-2C: a lone pane isn't special to Q any more (none is closed); D2C-12 plants the points kept"
+ },
+ {
+  "list": "muts-spaces.json",
+  "mutant": [
+   "S21 @ and its own space keeps the point",
+   "nav.js",
+   "    if (id === own) delete next.point; else next.point = id;",
+   "    next.point = id;"
+  ],
+  "why": "DOCK-2C: the behavior it planted is the new rule now (@ on the space it sits in keeps the point: D2C-13 plants the drop back)"
+ },
+ {
+  "list": "muts-spaces.json",
+  "mutant": [
+   "S22 @ leaves a closed record closed",
+   "nav.js",
+   "    delete next.closed;\n    if (id === own)",
+   "    if (id === own)"
+  ],
+  "why": "DOCK-2C: no `closed` in a record any more"
+ },
+ {
+  "list": "muts-spaces.json",
+  "mutant": [
+   "S25 a move records the space it left",
+   "nav.js",
+   "        this.docking = { token, space: it.space, beside: at.pane, tab: it.tab, now, tries: 0, move: true, point };",
+   "        this.docking = { token, space: s.id, beside: at.pane, tab: it.tab, now, tries: 0, move: true, point };"
+  ],
+  "why": "DOCK-2C: a dock records no space any more"
+ },
+ {
+  "list": "muts-spaces.json",
+  "mutant": [
+   "S26 a move's props without the space",
+   "nav.js",
+   "run(\"pane.split\", { direction: \"right\", pane: at.pane, mod: \"comet\", props: { dock: token, space: it.space } });",
+   "run(\"pane.split\", { direction: \"right\", pane: at.pane, mod: \"comet\", props: { dock: token } });"
+  ],
+  "why": "DOCK-2C: the behavior it planted is the new rule now (no space in a move's props)"
+ },
+ {
+  "list": "muts-spaces.json",
+  "mutant": [
+   "S27 a dock's props without the space",
+   "nav.js",
+   "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: { dock: token, space: dest } });",
+   "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: { dock: token } });"
+  ],
+  "why": "DOCK-2C: the behavior it planted is the new rule now (no space in a dock's props)"
+ },
+ {
+  "list": "muts-spaces.json",
+  "mutant": [
+   "S28 a dock records the mark's space",
+   "nav.js",
+   "const token = newToken(), dest = sitsIn(beside) ?? f.space ?? s.id;",
+   "const token = newToken(), dest = s.id;"
+  ],
+  "why": "DOCK-2C: a dock records no space any more (D2C-7 plants one back)"
+ },
+ {
+  "list": "muts-spaces.json",
+  "mutant": [
+   "S39 a pane with no record nor space in its props shows nothing",
+   "nav.js",
+   "this.token ? record()[this.token] : null, this.docked0 ?? markOf());",
+   "this.token ? record()[this.token] : null, this.docked0);"
+  ],
+  "why": "DOCK-2C: the behavior it planted is the new rule now (a pane with no record shows nothing)"
+ },
+ {
+  "list": "muts-nav.json",
+  "mutant": [
+   "D6 no dock button",
+   "draw.js",
+   "if (T.dockable) add(btn(\"top-dock\", side, true)",
+   "if (false) add(btn(\"top-dock\", side, true)"
+  ],
+  "why": "equivalent before and after DOCK-2C: draw.js topBarOnce (boxes mode's bar) is never drawn, main.js treeOn() is always true (topBar hands every bar to topbar.js treeTopBar); comet-reaimed run on the PC 13 Dec: survived against b2.mjs and verify.mjs"
+ }
+]

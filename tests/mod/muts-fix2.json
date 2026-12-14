@@ -146,25 +146,13 @@
  [
   "X24 Q empties the record first, as before",
   "nav.js",
-  "    if (JSON.stringify(next) !== JSON.stringify(rec)) setShared(PANES, next);\n    for (const [t, r] of shuts)",
-  "    setShared(PANES, {});\n    for (const [t, r] of shuts)"
- ],
- [
-  "X25 Q keeps every record",
-  "nav.js",
-  "      else shuts.push([t, r]);",
-  "      else { next[t] = r; shuts.push([t, r]); }"
- ],
- [
-  "X26 a pane Herdr refused to close loses its record",
-  "nav.js",
-  "    for (const [t, r] of shuts) if (!this.shut(r.pane, cx)) setShared(PANES, { ...record(), [t]: { ...r, closed: true } });",
-  "    for (const [t, r] of shuts) this.shut(r.pane, cx);"
+  "    if (JSON.stringify(next) !== JSON.stringify(rec)) setShared(PANES, next);\n  }",
+  "    setShared(PANES, {});\n  }"
  ],
  [
   "X27 its own pane refused: the record lost",
   "nav.js",
-  "      else if (r && typeof r === \"object\") setShared(PANES, { ...record(), [t]: { ...r, closed: true } });",
+  "      else if (r && typeof r === \"object\") setShared(PANES, { ...record(), [t]: unpointed(r) });",
   "      else if (r && typeof r === \"object\") { const next = { ...record() }; delete next[t]; setShared(PANES, next); }"
  ],
  [

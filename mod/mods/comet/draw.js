@@ -399,7 +399,8 @@ function pathEl(parts, act, room, pane, drawn) {
 }
 
 /** T: { left (room for the window buttons), parts (the path: nav.js), unseen, missed, always, backName, buttons (draw
- *  the window's own), pane (a pane's smaller bar), width (the bar's), closable (a ✕: there's a monitor to close) } */
+ *  the window's own), pane (a pane's smaller bar), width (the bar's), closable (a ✕: there's a monitor to close, or it's
+ *  a pane), dockable (the dock button: DOCK-2C, always) } */
 // ((FTop2) With comet's keys on hold nothing may be out of reach: a bar too narrow for everything (a pane's buttons gave
 // way, or the filters' kind chips, the whole-space button or the magnifier) draws again with a "…" button at its right
 // end (before ← back or the ✕, which stay where they are), and what gave way goes into its menu (main.js "overflow");
@@ -453,7 +454,8 @@ function topBarOnce(T, act, more) {
     .hover(st => st.border_color(MUTED))
     .child(svg(ICON.crosshair).size(icon).text_color(T.follow ? CYAN : MUTED))
     .on_hover((on, cx) => act.hover({ id: "top-follow", kind: "follow" }, 1, on, cx)).on_click((_e, cx) => act.follow(cx)), side, "top-follow");
-  if (T.closable) add(btn("top-dock", side, true).bg(T.menu === "dock" ? RAISED : CLEAR).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
+  // ((DOCK-2C) Always: a dock opens empty, so it needs no monitor shown.)
+  if (T.dockable) add(btn("top-dock", side, true).bg(T.menu === "dock" ? RAISED : CLEAR).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
     .child(svg(ICON.dock).size(icon).text_color(MUTED))
     .on_hover((on, cx) => act.hover({ id: "top-dock", kind: "dock" }, 1, on, cx)).on_click((_e, cx) => act.dockMenu(cx)), side, "top-dock");
   if (pane) {

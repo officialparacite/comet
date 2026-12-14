@@ -235,7 +235,8 @@ export function treeTopBar(T, act) {
   // ((FRAMES-B1, cut 5) Whether this bar holds the chips (main.js: drawn as a part of their own then, else with the bar).)
   T.chipsShown?.(Boolean(o.chips));
   // The "…" menu's ids: every control that has no place of its own in this bar (main.js moreItems).
-  const more = ["spaces", ...(F ? ["whole"] : []), "top-mark", "top-look", "top-gear", "top-follow", ...(T.closable ? ["top-dock"] : []),
+  // ((DOCK-2C) Dock where? always: a dock opens empty, so it needs no monitor shown.)
+  const more = ["spaces", ...(F ? ["whole"] : []), "top-mark", "top-look", "top-gear", "top-follow", ...(T.dockable ? ["top-dock"] : []),
     ...(pane ? ["top-expand"] : []), ...(pane && T.missed > 0 ? ["top-missed"] : []), ...(chips.length && !o.chips ? ["kinds"] : [])];
   T.overflow?.(more);
   T.places?.({ chip: null, dock: null, look: null, more: fromRight("top-overflow") });

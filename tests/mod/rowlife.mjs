@@ -255,7 +255,9 @@ if (on("e")) {
   await until(6); w.core.push(pic(3, 6, [...LS0, AT4]));
   await w.frame(16);
   // (A pane of the same space docked beside the layout's copy: Herdr's second copy of the mod, one host's shared values.)
-  const pane = S.open(main.default, { space: "sp", dock: "right" });
+  // ((MERGE-2M2b) DOCK-2C's record: props {dock: its token}, the space it shows the record's point in comet.panes.)
+  S.setShared("comet.panes", { ...(w.h.shared.get("comet.panes") ?? {}), tokE: { pane: "pE", beside: null, point: "sp" } });
+  const pane = S.open(main.default, { dock: "tokE" });
   await S.settle(); S.draw(pane); await w.frame(16);
   await step(1, 14);
   // (The pane draws, sees the setting, lays out again a turn on: Herdr draws each copy.)
@@ -1444,7 +1446,9 @@ if (on("u")) {
     // whole (close()'s held test: trimmed, the layout's next hand could hand dead rows on late).
     {
       w.core.push(picOf(2, w.h.clock, LS0.map(([p, t, id]) => [p, w.h.clock - 100, id])));
-      const pane = S.open(main.default, { space: "sp", dock: "right" });
+      // ((MERGE-2M2b) DOCK-2C's record: props {dock: its token}, the space it shows the record's point in comet.panes.)
+      S.setShared("comet.panes", { ...(w.h.shared.get("comet.panes") ?? {}), tokU: { pane: "pU", beside: null, point: "sp" } });
+      const pane = S.open(main.default, { dock: "tokU" });
       for (let i = 0; i < 6; i++) { await S.settle(); S.draw(pane); await w.frame(16); }
       const pm = pane.monitor;
       assert(pm && pm.book?.late === L0, `(the pane's Book holds sp's store: ${pm?.book?.late === L0})`);

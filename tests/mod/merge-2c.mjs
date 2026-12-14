@@ -89,7 +89,9 @@ if (on(2)) {
   const C0 = H().clock;
   w.core.push(pic(1, C0 + 50, NAMES.map(p => [p, C0])));
   for (let i = 0; i < 30 && m.pic?.seq !== 1; i++) await w.frame(50);
-  const pane = S.open(w.mod.main.default, { space: RIFT, dock: true });
+  // ((DOCK-2C) A pane shows the space picked in it: its record's point.)
+  S.setShared("comet.panes", { tokS: { pane: "pS", beside: null, point: RIFT } });
+  const pane = S.open(w.mod.main.default, { dock: "tokS" });
   for (let i = 0; i < 40 && pane.monitor.pic?.seq !== 1; i++) await w.frame(50);
   assert(m.pic?.seq === 1 && pane.monitor.pic?.seq === 1, `(both views drew picture 1: ${m.pic?.seq}, ${pane.monitor.pic?.seq})`);
   const jobs = [];

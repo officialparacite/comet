@@ -50,7 +50,7 @@ const snap = (w, m) => JSON.stringify({ sel: m.sel, v: m.canvas.v, folder: m.nav
   ran: w.h.ran.length, ov: w.h.overlays.length, writes: w.h.sharedWrites.length });
 {
   let n = 0;
-  for (const [form, o] of [["layout", {}], ["pane", { props: { space: RIFT, dock: "tok1" } }]]) {
+  for (const [form, o] of [["layout", {}], ["pane", { props: { dock: "tok1" }, shared: { "comet.panes": { tok1: { pane: "p50", beside: null, point: RIFT } } } }]]) {
     const w = await world({ pics: [FAM], claim: true, ...o }), m = w.monitor();
     await w.frame(600);
     assert.equal(m.form, form, `(the ${form})`);

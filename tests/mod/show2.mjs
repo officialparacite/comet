@@ -526,8 +526,8 @@ if (on(10)) {
 if (on(12)) {
   const H = () => globalThis.__cometHost;
   const kiro = (at, files) => proc("1@1/kiro", "kiro", { agent: "kiro", started: at - 60_000, at: files[0][0], trail: files.map(f => [f[0], f[2]]), files });
-  for (const [form, props, size] of [["layout", {}, [1800, 1100]], ["a narrow layout", {}, [760, 620]], ["a pane", { space: RIFT, dock: true }, [900, 700]]]) {
-    const w = await world({ pics: [], props, size, history: 300 }), m = w.monitor(), B0 = H().clock;
+  for (const [form, props, size] of [["layout", {}, [1800, 1100]], ["a narrow layout", {}, [760, 620]], ["a pane", { dock: "tokS" }, [900, 700]]]) {
+    const w = await world({ pics: [], props, size, history: 300, shared: props.dock ? { "comet.panes": { tokS: { pane: "pS", beside: null, point: RIFT } } } : {} }), m = w.monitor(), B0 = H().clock;
     w.core.push(picture(1, B0 + 250, [kiro(B0 + 200, [["src/a.rs", 1, B0 + 200]])], [entry("src/a.rs", "1@1/kiro", "read", B0 + 200)]));
     await w.frame(250); await w.frame(); await w.frame();
     assert.equal(m.pic.behind_ms, 0, "(the fake's behind_ms: 0 at first)");

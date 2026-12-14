@@ -482,6 +482,18 @@ function panesCommand(h, name, a) {
     const p = { pane: `p${++paneSerial}`, terminal: null, mod: a.mod, tab, title: a.mod, name: null, focused: true, zoomed: false, props: a.props ?? null };
     h.panes.push(p);
     (h.newTabs ??= []).push({ space: sp.id, tab, pane: p.pane });
+  } else if (name === "space.new") {
+    // ((DOCK-2C) Herdr's space.new (0.1.21 window.rs new_space): a new space, its one tab a terminal in the home folder,
+    // shown at once unless focus is false (add_space: it becomes the active one, its pane the focused one).)
+    const focus = a.focus !== false, id = `sp${++paneSerial}`, tab = `tb${++paneSerial}`;
+    const p = { pane: `p${++paneSerial}`, terminal: `t${paneSerial}`, tab, title: "zsh", name: null, focused: true, zoomed: false };
+    h.spaces ??= [];
+    if (focus) for (const s of h.spaces) s.active = false;
+    h.spaces.push({ id, index: h.spaces.length + 1, name: a.name ?? "", named: Boolean(a.name), folder: "/Users/owner", machine: null, branch: null, active: focus, status: null,
+      tabs: [{ id: tab, index: 1, name: a.tab ?? "1", active: true }] });
+    h.panes.push(p);
+    if (focus) h.focused = { space: id, tab, pane: p.pane, terminal: p.terminal, shown: null, agent: null, cwd: "/Users/owner" };
+    (h.newSpaces ??= []).push({ space: id, tab, pane: p.pane });
   } else if (name === "pane.focus" && a.pane != null) {
     const i = find(a.pane);
     if (i < 0) throw hostError("run", `pane.focus: no pane ${JSON.stringify(a.pane)}`);

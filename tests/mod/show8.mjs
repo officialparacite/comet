@@ -71,8 +71,8 @@ async function sceneWorld(W = 1920, HH = 1080, o = {}) {
 
 // ---- 1. Below wide the clicked chip lights in the click's first frame (finding 1, Medium) ------------------------------
 if (on(1)) {
-  for (const [what, W, HH, props] of [["the own layout at 1440 x 900", 1440, 900, {}], ["a pane 900 px wide", 900, 760, { space: RIFT, dock: true }]]) {
-    const { w, m } = await sceneWorld(W, HH, { world: { props } });
+  for (const [what, W, HH, props] of [["the own layout at 1440 x 900", 1440, 900, {}], ["a pane 900 px wide", 900, 760, { dock: "tokS" }]]) {
+    const { w, m } = await sceneWorld(W, HH, { world: { props, shared: props.dock ? { "comet.panes": { tokS: { pane: "pS", beside: null, point: RIFT } } } : {} } });
     assert(m.geo?.tier && m.geo.tier !== "wide" && w.byId("strip-kind:read") && !w.byId("top-kind:read"), `${what}: (the chips in the files strip: tier ${m.geo?.tier})`);
     const b0 = opv(w.byId("strip-kind:read"), "border_color"), L0 = m.L, n0 = m.lays;
     clickOnly(w, "strip-kind:read");
@@ -400,7 +400,8 @@ if (on(9)) {
 }
 if (on(10)) {
   const { w, log, views, frame } = await lagWorld();
-  const pane = S.open(w.mod.main.default, { space: RIFT, dock: true });
+  S.setShared("comet.panes", { tokS: { pane: "pS", beside: null, point: RIFT } });
+  const pane = S.open(w.mod.main.default, { dock: "tokS" });
   views.push(pane);
   for (let i = 0; i < 20 && pane.monitor.pic?.seq !== 1; i++) await frame(20);
   assert.equal(pane.monitor.pic?.seq, 1, "(a pane of the same space, its own loop)");
@@ -614,7 +615,7 @@ if (on(16)) {
     // and sleeps 2 s at a time; shown again 0.3 s into such a sleep, counted from the loop's entry into it ((MOD-2C2,
     // REV-MOD-2C1 finding 7) pinned: before, the phase was whatever the fixed clock gave). 57b3d06: that sleep had no wake
     // and no hidden spell marked, so its old badge stayed up to 2 s and an answer.)
-    const { w, m, log, frame } = await lagWorld({ props: { space: RIFT, dock: true } });
+    const { w, m, log, frame } = await lagWorld({ props: { dock: "tokS" }, shared: { "comet.panes": { tokS: { pane: "pS", beside: null, point: RIFT } } } });
     const pin = offSleeps(m);
     w.core.behind = 4500;
     for (let i = 0; i < 20 && badgeIn(w, w.tree()) !== 4; i++) await frame(50);
@@ -640,7 +641,7 @@ if (on(16)) {
     const tabs = first => [{ id: "tb1", index: 1, name: "1", active: first }, { id: "tb2", index: 2, name: "2", active: !first }];
     const panes = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "p9", terminal: "t9", tab: "tb2", title: "zsh", name: null, focused: false, zoomed: false },
       { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-    const { w, m, log, frame } = await lagWorld({ props: { space: RIFT, dock: "tok1" }, panes, focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+    const { w, m, log, frame } = await lagWorld({ props: { dock: "tok1" }, panes, focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, claim: false, shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT } } } });
     const pin = offSleeps(m), notify = () => S.call(w.root, "event", cx => cx.notify());
     const rift = n => log.filter(x => x.args.includes(RIFT)).length - n;
     // (Off screen by SHOW, then the lag up to BEHIND + 3 s in the dark: the pane asks nothing, its badge stays.)
@@ -676,7 +677,7 @@ if (on(16)) {
     const tabs = first => [{ id: "tb1", index: 1, name: "1", active: first }, { id: "tb2", index: 2, name: "2", active: !first }];
     const panes = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "p9", terminal: "t9", tab: "tb2", title: "zsh", name: null, focused: false, zoomed: false },
       { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-    const { w, m, log, frame } = await lagWorld({ props: { space: RIFT, dock: "tok1" }, panes, focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+    const { w, m, log, frame } = await lagWorld({ props: { dock: "tok1" }, panes, focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, claim: false, shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT } } } });
     const pin = offSleeps(m), notify = () => S.call(w.root, "event", cx => cx.notify());
     w.core.mode = "no_engine"; w.core.timeout();
     for (let i = 0; i < 80 && m.pic; i++) await frame(50);
@@ -775,6 +776,32 @@ if (on(18)) {
   assert(!/[1-9]/.test(chipN() ?? ""), `⚠ counts nothing before beta's first picture (${JSON.stringify(chipN())})`);
   noErrors(w);
   pass("18: fail() and follow() let go of ⚠'s and the chips' memos with the picture, and ⚠ counts the drawn picture's own alerts' files whatever memo is left");
+}
+
+// ---- 18. ((DOCK-2C2, the review of MOD-2C2's finding 3) A docked pane's own ✕ that leaves it standing (alone in its space's
+// ---- only tab: closeMine) lets the picture go and the ⚠ memo with it at once: ⚠ counts nothing, no old picture held ----
+if (on(18)) {
+  const panes = [{ pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false }];
+  const w = await world({ pics: [], history: 300, props: { dock: "tok1" }, panes, focused: { space: RIFT, tab: "tb1", pane: "p50", terminal: null, shown: null, agent: null, cwd: "/" },
+    claim: false, size: [900, 700], shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT } } } }), m = w.monitor();
+  await w.frame(100);
+  w.core.push(alertScene(H().clock + 50, 1));
+  for (let i = 0; i < 20 && m.pic?.seq !== 1; i++) await w.frame(20);
+  await w.frame();
+  const pic = m.pic;
+  assert(pic && m.alertCount() === 3 && m.alertsFor?.p === pic, `(the pane shows rift, ⚠ counts 3: ${m.alertCount()})`);
+  // (What the memo holds the moment closeMine has let the picture go, before any draw.)
+  let held;
+  const was = m.nav.closeMine;
+  m.nav.closeMine = function (...a) { const r = was.apply(this, a); const c = m.alertsFor;
+    held = { memo: c == null ? null : c.p === pic ? "the old picture's" : "another", n: m.alertCount(), state: m.state }; return r; };
+  w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+  await w.click("top-close");
+  await w.frame(10); await w.frame();
+  assert(held, "(its ✕ came to closeMine)");
+  assert.deepEqual([held.state, held.memo ?? null, held.n, m.pic ?? null], ["lone", null, 0, null], "at once: lone, the ⚠ memo let go (no old picture held), ⚠ counts nothing");
+  noErrors(w);
+  pass("18: a docked pane's own ✕ that leaves it standing (alone in its space's only tab) lets the ⚠ memo go with the picture at once: no old picture held, ⚠ counts nothing");
 }
 
 console.log(`show8: ${passed} passed`);
