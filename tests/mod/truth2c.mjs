@@ -11,7 +11,8 @@
 //       last ripple's light, none lost;
 //    6. (finding 5) a process's binary in its hover words ("eza · /opt/homebrew/bin/eza → …"), unchanged without it;
 //    7. (TRUTH-2C §5's chips) each chip's count is what that chip alone would show, on truth 09, 08, 07, 05 and 06;
-//    8. (findings 12-13) Settings › Watch's closing line says what comet doesn't watch yet;
+//    8. (findings 12-13) Settings › Watch's closing line says what comet doesn't watch yet ((MERGE-2M2c1) from the
+//       settings answer's not_watched);
 //    9. (the owner's report, Dec 13 ~22:40; the lead's item 7) a folder closed by hand stays closed against the programs
 //       touching inside it then; another program's touch inside it opens it again (the ripple to the file) and the close
 //       is forgotten; the same program working on keeps it closed; groups too; the layout and a pane agree.
@@ -52,6 +53,7 @@
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, opv, text, loadMod, modFile } from "./harness.mjs";
+import { NOT_WATCHED_ITEMS } from "./fakecore.mjs";
 
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
@@ -461,24 +463,33 @@ if (on(7)) {
 
 // ---- 8. Settings › Watch: what comet doesn't watch yet ------------------------------------------------------------------
 if (on(8)) {
-  // ((MOD-2C4c, DESIGN-2C's C6) doctor's list (engine-2c1 doctor.rs NOT_WATCHED), in its order; pipes and sockets opened by
-  // their path are Show › Devices' (ENG-2C4), so only those made without a path are listed; no "folder changes".)
-  const NW = ST.NOT_WATCHED, items = ["a file's times set (touch on a file that's there: utimensat)", "a link's target read (readlink)", "a check that a file can be read or run (access)",
-    "a folder entered (cd)", "a lookup of a path that isn't there", "the shell's search through PATH", "what the shell typed and how it read it (alias, function, builtin: its hook comes in round 3)",
-    "pipes and sockets made without a path", "connections", "signals", "exit codes", "a program's environment", "what programs print", "a file's extended attributes, flags or ACL changed (xattr, chflags, chmod +a)"];
-  assert.equal(NW, `Not watched yet: ${items.join(", ")}.`, `Watch's line says doctor's list, pipes and sockets narrowed to those made without a path (${NW.slice(0, 160)})`);
-  assert(!/pipes, sockets|folder changes/.test(NW), "no named pipe or socket (Show › Devices records them) and no folder change (made and moved folders are touches)");
+  // ((MERGE-2M2c1, ENG-2C6's item 5: the not-watched list has one source) The line is drawn from the settings answer's
+  // `not_watched` (doctor.rs NOT_WATCHED, item by item): "Not watched yet: " + the items joined by ", " + "."; the mod pins no
+  // list of its own. A stub answer's own list, the fake engine's (engine-2c1's), and an answer with none: no line.)
+  assert.equal(ST.notWatchedLine({ not_watched: ["a folder entered (cd)", "signals"] }), "Not watched yet: a folder entered (cd), signals.", "the items joined, a full stop");
+  assert.equal(ST.notWatchedLine({}), null, "an answer without the list: no line");
+  assert.equal(ST.NOT_WATCHED, undefined, "no list of the mod's own (settings.js NOT_WATCHED gone)");
   const w = await treeWorld();
   // (The settings window as Herdr opens it (show.mjs settingsWin): a copy of the mod with its props.)
-  const props = { role: "settings", at: Date.now(), section: "watch" }, win = S.open(mod.main.default, props);
-  w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...props, overlay: "ov1" };
-  let t = null;
-  for (let i = 0; i < 4; i++) { await S.settle(); S.draw(win); t = S.tree(win); await w.frame(); }
-  const foot = t.all.find(n => S.idOf(n) === "settings-foot-watch");
-  assert(foot, `Watch's closing line drawn (05a289c: none; ${t.all.map(n => S.idOf(n)).filter(x => /^settings-(section|foot)/.test(x ?? ""))})`);
-  assert.equal(text(foot), ST.NOT_WATCHED, "its words");
-  await S.closeCopy(win);
-  pass("8 (Settings › Watch): its closing line, drawn after its rows, says doctor's list of what isn't watched yet (engine-2c1 doctor.rs), with pipes and sockets narrowed to those made without a path (Show › Devices records the rest)");
+  const footOf = async list => {
+    w.core.notWatched = list;
+    const props = { role: "settings", at: Date.now(), section: "watch" }, win = S.open(mod.main.default, props);
+    w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...props, overlay: `ov8-${Date.now()}` };
+    let t = null;
+    for (let i = 0; i < 4; i++) { await S.settle(); S.draw(win); t = S.tree(win); await w.frame(); }
+    const foot = t.all.find(n => S.idOf(n) === "settings-foot-watch"), rows = t.all.filter(n => /^settings-row-kind-/.test(S.idOf(n) ?? "")).length;
+    await S.closeCopy(win);
+    return { foot: foot ? text(foot) : null, rows };
+  };
+  const own = ["a stub's first item (x)", "a stub's second item"], a = await footOf(own);
+  assert.equal(a.foot, `Not watched yet: ${own.join(", ")}.`, `Watch's closing line from the stub answer's list (${a.foot})`);
+  assert(a.rows > 0, "(drawn after the kinds' rows)");
+  const b = await footOf(undefined);
+  assert.equal(b.foot, `Not watched yet: ${NOT_WATCHED_ITEMS.join(", ")}.`, `the fake engine's list, as engine-2c1's doctor.rs NOT_WATCHED (${b.foot?.slice(0, 120)})`);
+  const c = await footOf(null);
+  assert.equal(c.foot, null, "an answer with no list: no line");
+  noErrors(w);
+  pass("8 (Settings › Watch): its closing line, drawn after its rows, is the settings answer's not_watched joined (a stub's own list, the fake engine's, none without one); the mod pins no list of its own");
 }
 
 // ---- 9. a folder closed by hand opens again on another program's touch inside it ---------------------------------------

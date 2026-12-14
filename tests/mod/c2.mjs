@@ -41,7 +41,8 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   // ((SHOW-M2, the owner, Dec 13 2026) Row life 0.5 s to 10 s by halves: 30 s (an older value) reads as 10, 7 as 7, 3.2 as 3.)
   assert.deepEqual([C.rowLifeOf(undefined), C.rowLifeOf(30), C.rowLifeOf(7), C.foldToOf(undefined), C.foldToOf("top"), C.foldToOf(3), C.foldToOf(4),
     C.historyOf(undefined), C.historyOf(0), C.historyOf(1800), C.historyOf(null), C.safetyOf(undefined), C.safetyOf(false), C.textOf(undefined), C.textOf(1.6), C.textOf(2)],
-  [10, 10, 7, 1, "top", 3, 1, 300, 0, 1800, 300, true, false, 1, 1.6, 1], "the settings' values: row life 10 s, fold to 1, history 5 min (0 off), safety on, text 100%");
+  // ((MERGE-2M2c1, DESIGN-2C's C1) History off at first (was 5 min): no value reads 0; a saved one wins.)
+  [10, 10, 7, 1, "top", 3, 1, 0, 0, 1800, 0, true, false, 1, 1.6, 1], "the settings' values: row life 10 s, fold to 1, history off (a saved 30 min wins), safety on, text 100%");
   assert.deepEqual([C.rowLifeOf(3), C.rowLifeOf(3.2), C.rowLifeOf(0.5), C.rowLifeOf(0.1), C.rowLifeOf(300), C.rowLifeOf(15), C.rowLifeOf("x"), C.rowLifeOf(null)], [3, 3, 0.5, 0.5, 10, 10, 10, 10], "the owner's 3 s stays 3 s; one off the steps the nearest, above 10 s 10 s");
   assert.deepEqual(C.ROWLIFE_STEPS.map(C.lifeWords).slice(0, 3).concat(C.lifeWords(10)), ["0.5 s", "1 s", "1.5 s", "10 s"], "its words");
   assert.deepEqual([C.stepOf(C.ROWLIFE_STEPS, 10, 1), C.stepOf(C.ROWLIFE_STEPS, 10, -1), C.stepOf(C.ROWLIFE_STEPS, 0.5, -1), C.stepOf(C.ROWLIFE_STEPS, 3, 1), C.stepOf(C.ROWLIFE_STEPS, 3, -1), C.ROWLIFE_STEPS.length],
@@ -199,14 +200,15 @@ async function settingsWin(w, overlay = "ov1") {
 // ---- on a change --------------------------------------------------------------------------------------------------------
 {
   // ((M6b) The safety limit as at first (the harness turns it off unless a check gives its own): its row's click is a change.)
-  const w = await treeWorld({ claim: true, shared: { "comet.safety": null } });
+  // ((MERGE-2M2c1, DESIGN-2C's C1) History off at first: a saved 5 min, so its row's click below is one step shorter.)
+  const w = await treeWorld({ claim: true, shared: { "comet.safety": null, "comet.history": 300 } });
   const W = await settingsWin(w);
   await W.click("settings-section-map");
   const rows = W.rows();
   assert.deepEqual(rows.slice(0, 6), ["rowlife", "foldto", "history", "safety", "text-layout", "text-pane"], `the round 2 rows first (${rows})`);
   assert(!rows.some(x => ["map", "dead", "ticks-start", "ticks-feed", "ticks-tick", "nest"].includes(x)), `no Map, Dead boxes, ticks or nesting rows (${rows})`);
   const title = id => text(W.sid(`settings-row-${id}`));
-  for (const [id, words, first] of [["rowlife", "Row life", "10 s at first"], ["foldto", "Old rows fold to", "1 level at first"], ["history", "History", "5 min at first"],
+  for (const [id, words, first] of [["rowlife", "Row life", "10 s at first"], ["foldto", "Old rows fold to", "1 level at first"], ["history", "History", "off at first"],
     ["safety", "Safety limit", "on at first"], ["text-layout", "Text size in comet's own layout", "100% at first"], ["text-pane", "Text size in panes", "100% at first"]])
     assert(title(id).startsWith(words) && title(id).includes(first), `${id}: ${title(id)}`);
   assert.deepEqual(W.pills("foldto"), ["top", "1", "2", "3"], `Old rows fold to: one choice row (${W.pills("foldto")})`);

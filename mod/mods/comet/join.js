@@ -45,23 +45,39 @@ const whoKey = w => Array.isArray(w) ? `${w[0]}\u0000${w[1]}` : "";
 // ((MOD-2C4e, the review of MOD-2C4d's issue 8) Who row W's per-kind times (the engine's fifth field), or null when it has
 // none (its own kind at its time is all it says).)
 const kindsOfRow = w => { const o = w[4]; return o !== null && typeof o === "object" && !Array.isArray(o) ? o : null; };
+// ((MERGE-2M2c1, ENG-2C8's rows) Row W's run (the key after its kinds, or at w[4] with none) and kind K's run (the object
+// after the run, else the row's): lens.js runOfRow and runOfKind's rule (join.js imports nothing).)
+const runAt = w => kindsOfRow(w) !== null ? 5 : 4;
+const runOfRow = w => { const r = w[runAt(w)]; return typeof r === "string" ? r : null; };
+const runOfKind = (w, k) => { const o = w[runAt(w) + 1], r = o !== null && typeof o === "object" && !Array.isArray(o) ? o[k] : undefined; return typeof r === "string" ? r : runOfRow(w); };
 // Entry B's processes added to entry A's (a copy): who merged by process and kind (counts summed, the newest time; ((MOD-2C4e,
 // the review of MOD-2C4d's issue 8) the kinds' times key by key, each kind's newest, a row with none giving its own kind at
 // its time, so a content read one space saw merged into a details read another saw stays a read: lens.js alarmOf still
 // calls a sensitive file's read an alert once its alert has left the space's list), the newest `last`, its `did`,
-// sensitive or gone if either is.
+// sensitive or gone if either is. ((MERGE-2M2c1, ENG-2C8's rows; REV-ENG-2C) A merged row keeps who made its touches: the
+// run of the newer touch (the shown space's at a tie), each kind's run with that kind's time, the kinds whose run isn't the
+// row's in an object after it, as the engine sends them; the kinds object goes before the run, never over it.)
 function mergeEntry(a, b) {
   const out = { ...a }, who = new Map((Array.isArray(a.who) ? a.who : []).map(w => [whoKey(w), [...w]]));
   for (const w of Array.isArray(b.who) ? b.who : []) {
     const k = whoKey(w), had = who.get(k);
     if (!had) { who.set(k, [...w]); continue; }
-    const ka = kindsOfRow(had), kb = Array.isArray(w) ? kindsOfRow(w) : null;
+    const ka = kindsOfRow(had), kb = Array.isArray(w) ? kindsOfRow(w) : null, newer = (Number(w[3]) || 0) > (Number(had[3]) || 0);
+    const run = newer ? runOfRow(w) : runOfRow(had);
+    let m = null, kr = null;
     if (ka !== null || kb !== null) {
-      const m = ka !== null ? { ...ka } : { [had[1]]: Number(had[3]) || 0 }, add = kb !== null ? kb : { [w[1]]: Number(w[3]) || 0 };
-      for (const q in add) { const t = Number(add[q]); if (!(Number(m[q]) >= t)) m[q] = add[q]; }
-      had[4] = m;
+      m = ka !== null ? { ...ka } : { [had[1]]: Number(had[3]) || 0 };
+      const add = kb !== null ? kb : { [w[1]]: Number(w[3]) || 0 }, by = {};
+      for (const q in m) by[q] = runOfKind(had, q);
+      for (const q in add) { const t = Number(add[q]); if (!(Number(m[q]) >= t)) { m[q] = add[q]; by[q] = runOfKind(w, q); } }
+      for (const q in by) if (typeof by[q] === "string" && by[q] !== run) (kr ??= {})[q] = by[q];
     }
-    had[2] = (Number(had[2]) || 0) + (Number(w[2]) || 0); had[3] = Math.max(Number(had[3]) || 0, Number(w[3]) || 0);
+    const n = (Number(had[2]) || 0) + (Number(w[2]) || 0), t = Math.max(Number(had[3]) || 0, Number(w[3]) || 0);
+    had.length = 2;
+    had.push(n, t);
+    if (m !== null) had.push(m);
+    had.push(run);
+    if (kr !== null) had.push(kr);
   }
   out.who = [...who.values()];
   if ((Number(b.last) || 0) > (Number(a.last) || 0)) { out.last = b.last; if (b.did) out.did = b.did; }
@@ -134,7 +150,8 @@ export function joinPics(shown, added = []) {
 }
 // ((SHOW-M, show-contract.md §3) A picture's held-back counts ({others, backups, idle}: what its space's record holds
 // back while their Show switches are off), each a count (a missing or bad one 0). ((MOD-2C4c) And devices' touches.)
-export const HELD_KEYS = ["others", "backups", "idle", "devices"];
+// ((MERGE-2M2c1, ENG-2C6's item 4) And the folders opened while Watch › File details is off (held.details).)
+export const HELD_KEYS = ["others", "backups", "idle", "devices", "details"];
 export const heldOf = pic => Object.fromEntries(HELD_KEYS.map(k => { const v = Number(pic?.held?.[k]); return [k, Number.isFinite(v) && v > 0 ? Math.floor(v) : 0]; }));
 // What a tab's + / ✕ shows: "add" (its + on hover), "added" (its ✕), or null (none: the tab shown, Whole Mac, or the
 // view shows Whole Mac). JOINED: the ids added to this view.

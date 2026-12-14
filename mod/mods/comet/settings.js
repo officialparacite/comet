@@ -45,17 +45,20 @@ const ABOUT = {
 
 // ((SHOW-M, show-contract.md §6) Settings › Show: what comet holds back to keep the map readable, a switch each that shows
 // it (the owner, Dec 12 2026: "We can't lie to users. We can have sane defaults but should not hide things from user"),
-// all off at first, in this order (files, then processes, then commands). `key`: comet-core's (settings.json `show`,
+// all off at first, in this order (files, then processes). `key`: comet-core's (settings.json `show`,
 // changed by `comet-core settings show NAME on|off`, on from the settings answer's `show`, its `show_why` a sentence when
 // it can't act here); `shared`: the monitor's own (written only on a change). No preset holds, sets or counts any of them.
+// ((MERGE-2M2c1, the owner Dec 14: "drop the mask then") No Values in commands row: comet-core sends command lines whole
+// and refuses `settings show values` (its switches are the six keys below), so the mod neither asks it nor reads it.)
 export const SHOW_ABOUT = "What comet holds back to keep the map readable. Each switch shows it; off is how comet starts. Whole environments are never kept or shown. The kinds of events are in Watch.";
 // ((MOD-2C4, TRUTH-2C's findings 12 and 13; truth2c-fix-plan.md) Watch's closing line: what no watcher of comet's delivers
-// yet (TRUTH-2C §3 "Not watched at all", on engine-2c1's watchers), one plain line in the settings window (words go here,
-// not in the panels). Keep it true to the engine it ships with: ENG-2C4 maps what the watchers already deliver.
-// ((MOD-2C4c, DESIGN-2C's C6) doctor's list as engine-2c1 says it (doctor.rs NOT_WATCHED), in its order, but for pipes and
-// sockets: the ones opened by their path are Settings › Show › Devices' (ENG-2C4), so only those made without a path
-// aren't seen (E22's words).)
-export const NOT_WATCHED = "Not watched yet: a file's times set (touch on a file that's there: utimensat), a link's target read (readlink), a check that a file can be read or run (access), a folder entered (cd), a lookup of a path that isn't there, the shell's search through PATH, what the shell typed and how it read it (alias, function, builtin: its hook comes in round 3), pipes and sockets made without a path, connections, signals, exit codes, a program's environment, what programs print, a file's extended attributes, flags or ACL changed (xattr, chflags, chmod +a).";
+// yet, one plain line in the settings window (words go here, not in the panels). ((MERGE-2M2c1, ENG-2C6's item 5: the
+// list has one source) From settings answer A's `not_watched` (doctor.rs NOT_WATCHED, item by item, in its order): "Not
+// watched yet: " + the items joined by ", " + "."; none when the answer has none.)
+export function notWatchedLine(a) {
+  const items = Array.isArray(a?.not_watched) ? a.not_watched.filter(x => typeof x === "string" && x.trim() !== "").map(x => x.trim()) : [];
+  return items.length ? `Not watched yet: ${items.join(", ")}.` : null;
+}
 export const SHOW_ROWS = [
   { id: "show-library", key: "library", title: "Library reads", about: "Reads of the system's own files and toolchains (/usr, /System, ~/.rustup, a program reading its own file) are counted, not drawn. On, they're dim rows.",
     cost: "Hundreds more rows while a build runs; off at first." },
@@ -74,8 +77,6 @@ export const SHOW_ROWS = [
     cost: "A few more comets; off at first." },
   { id: "show-others", key: "others", title: "Other accounts' programs", about: "Programs of other accounts on this computer (root's, Spotlight's) that touch this space's files are dropped. On, they're gray comets with their account's name.",
     cost: "More gray comets after a build, while Spotlight reads what it wrote; off at first. On Linux it also widens the watcher to every account." },
-  { id: "show-values", key: "values", title: "Values in commands", about: "The value of each NAME=value in a command reads NAME=\u2022\u2022\u2022, here and in RAM's HEAP. On, it shows as typed, tokens and passwords too.",
-    cost: "Shows secrets typed in commands; off at first." },
 ];
 /** Show switch R's state in settings answer A (an engine row: its `show` key, a missing one off) or shared state (a
  * monitor row): {on, why (null, or the sentence saying why it can't act here)}. */
@@ -442,7 +443,7 @@ export class SettingsWindow {
     const trail = a?.trail ?? 8;
     return [
       { id: "watch", name: "Watch", icon: ICON.eye, about: "The kinds of events comet watches besides the default ones. One watcher serves every space, so a kind costs the same whichever space shows it.",
-        rows: kinds, foot: NOT_WATCHED },
+        rows: kinds, foot: notWatchedLine(a) },
       // ((SHOW-M, show-contract.md §6) Show, between Watch and Map.)
       { id: "show", name: "Show", icon: ICON.eyeOff, about: SHOW_ABOUT, rows: this.showRows(a) },
       { id: "map", name: "Map", icon: ICON.gear, about: "How the map draws what happened.",
@@ -504,7 +505,7 @@ export class SettingsWindow {
   }
   // ((C2, round 2: contract.md "the tree from /") Row life (shared comet.rowlife, seconds: 10 at first; the stepper in the
   // tree's bottom-left corner is the same), Old rows fold to (comet.foldto: the top, 1, 2 or 3 levels; 1), History
-  // (comet.history: off to 30 min; 5 min), Safety limit (comet.safety: on unless false), Text size in comet's own layout
+  // (comet.history: off to 30 min; off), Safety limit (comet.safety: on unless false), Text size in comet's own layout
   // and in panes (L2's comet.text.<form>: 80% to 160%; 100%). Each written only on a change.)
   round2Rows() {
     const put = (key, v, now) => { if (v !== now) setShared(key, v); };

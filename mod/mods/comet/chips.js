@@ -55,8 +55,9 @@ export const lifeWords = s => `${s} s`;
 export const FOLDTO_KEY = "comet.foldto", FOLDTO_STEPS = ["top", 1, 2, 3], FOLDTO = 1;
 export const foldToOf = v => FOLDTO_STEPS.includes(v) ? v : FOLDTO_STEPS.includes(Number(v)) ? Number(v) : FOLDTO;
 export const foldWords = v => v === "top" ? "the top" : v === 1 ? "1 level" : `${v} levels`;
-// History (shared comet.history, seconds; 0 off): each Inspector's history half; 5 min at first.
-export const HISTORY_KEY = "comet.history", HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY = 300;
+// History (shared comet.history, seconds; 0 off): each Inspector's history half; ((MERGE-2M2c1, DESIGN-2C's C1)) off at
+// first (history.js HISTORY_DEFAULT).
+export const HISTORY_KEY = "comet.history", HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY = 0;
 export const historyOf = v => HISTORY_STEPS.includes(Number(v)) && v !== null && v !== "" ? Number(v) : HISTORY;
 // ((SHOW-M2) Its own minutes: Row life's words are seconds alone now.)
 export const historyWords = s => s === 0 ? "off" : s < 60 ? `${s} s` : s % 60 === 0 ? `${s / 60} min` : `${s} s`;

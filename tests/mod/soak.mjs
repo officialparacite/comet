@@ -362,7 +362,7 @@ async function soak30(real) {
   const minutes = Number((real ? process.env.SOAK31_MIN : process.env.SOAK30_MIN) ?? (real ? 45 : 10)), step = 2, steps = Math.floor(minutes * 60 / step), RUN_FILES = 200, KEEP_RUNS = 10, LIB = 80, CRATES = 40;
   // ((MOD-2C3c) 31: the first picture 1.5 s before the stub's clock starts (stub.mjs), each next one 2 s on as the clock.)
   const T0 = real ? 1796731733998 - 1500 : 1_800_000_000_000;
-  const SPACE = riftSpace(), ALL = { library: true, repeats: true, backups: true, shells: true, others: true, values: true };
+  const SPACE = riftSpace(), ALL = { library: true, repeats: true, backups: true, shells: true, others: true, devices: true };
   const OFF = Object.fromEntries(Object.keys(ALL).map(k => [k, false]));
   const zeros = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
   // (The picture at second SEC: kiro (in zsh's terminal) runs a rustc every 2 s for 1.5 s, writing RUN_FILES files (the

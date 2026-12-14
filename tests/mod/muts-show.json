@@ -50,7 +50,7 @@
  [
   "SH-8 the mark shown at zero",
   "files.js",
-  "  return H.reads + H.others + H.backups + H.idle + H.devices > 0 ? H : null;",
+  "  return H.reads + H.others + H.backups + H.idle + H.devices + H.details > 0 ? H : null;",
   "  return H;"
  ],
  [

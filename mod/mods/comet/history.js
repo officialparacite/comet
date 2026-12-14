@@ -2,7 +2,7 @@
 // Every process that touched a file moves below its Inspector's line when it ends (or leaves the picture), every file
 // when its row's life runs out (shared comet.rowlife after its last touch, the tree's own rule) and it isn't on the
 // tree any more; each stays the History setting's time after it moved (shared comet.history: off | 10 s ... 30 min,
-// 5 min by default), newest first. Each space of a view keeps its own (main.js hands over every picture of each:
+// off by default), newest first. Each space of a view keeps its own (main.js hands over every picture of each:
 // take), a clear (the 🧹) forgets what moved before it, and caps keep a long build from filling memory. A history
 // process keeps its files at that moment (those it touched in its last row life before it ended: the moment column
 // and the tree's lights read them); a history file keeps who touched it (hover lights and words). Pure: no Herdr calls.
@@ -14,7 +14,9 @@ import { endOf, floorOf, ruleAt } from "./rowlife.js";
 
 export const HISTORY = "comet.history", ROW_LIFE = "comet.rowlife";
 // The History setting's steps (seconds; 0 is off) and its default; Row life's default (T2's setting, seconds).
-export const HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY_DEFAULT = 300, ROW_LIFE_DEFAULT = 10;
+// ((MERGE-2M2c1, DESIGN-2C's C1) History is off by default (was 5 min) until comet-core keeps it: a settings file with no
+// comet.history reads off here, in Settings (chips.js HISTORY) and in History.take's keep; a saved value still wins.)
+export const HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY_DEFAULT = 0, ROW_LIFE_DEFAULT = 10;
 // Caps: a history process's files kept (the rest counted), a space's history processes and files, the view's paths in
 // all (each process's files and every file; past it the oldest go first). ((CRASH, Dec 12 2026) The view's paths in all
 // 6,000 (was 20,000) and a process's 600 (was 2,000): History is a view's biggest keep in the VM every mod of Herdr's

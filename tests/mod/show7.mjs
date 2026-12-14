@@ -185,12 +185,13 @@ if (on(3)) {
     assert(C.brightUnder(onlyGone, T0 + 10, 10_000).has(RM), "an older engine's deleter is bright under deleted"); }
   // (The fake engine sends that shape: a check's row of kind "gone".)
   const fe = FC.whoKinds({ path: "a", did: "write", last: 5, gone: 5, who: [[RM, "gone", 1, 5]] });
-  assert.deepEqual(fe.who[0], [RM, "write", 1, 5, { gone: 5 }], "the fake sends a delete-only row as the engine does");
-  // ((The contract's amendment) A row whose only kind is its own at its time in four elements; others with the object.)
+  // ((MERGE-2M2c1, ENG-2C8) Each row then its run: null here, no circle to name it.)
+  assert.deepEqual(fe.who[0], [RM, "write", 1, 5, { gone: 5 }, null], "the fake sends a delete-only row as the engine does");
+  // ((The contract's amendment) A row whose only kind is its own at its time with no object; others with the object.)
   const f2 = FC.whoKinds({ path: "b", did: "write", last: 9, gone: 9, who: [[K, "read", 1, 3], [N, "write", 2, 7, { write: 7 }], [G, "new", 1, 9, { read: 4, new: 9 }]] });
-  assert.deepEqual(f2.who, [[K, "read", 1, 3], [N, "write", 2, 7], [G, "new", 1, 9, { read: 4, new: 9, gone: 9 }]], `single-kind rows in four elements, the newest with its deletion (${JSON.stringify(f2.who)})`);
+  assert.deepEqual(f2.who, [[K, "read", 1, 3, null], [N, "write", 2, 7, null], [G, "new", 1, 9, { read: 4, new: 9, gone: 9 }, null]], `single-kind rows with no object, the newest with its deletion (${JSON.stringify(f2.who)})`);
   const f3 = FC.whoKinds({ path: "c", did: "read", last: 8, gone: 8, who: [[K, "read", 1, 8]] });
-  assert.deepEqual(f3.who, [[K, "read", 1, 8, { read: 8, gone: 8 }]], "a single-kind row given the entry's deletion takes the object");
+  assert.deepEqual(f3.who, [[K, "read", 1, 8, { read: 8, gone: 8 }, null]], "a single-kind row given the entry's deletion takes the object");
   // (In the world: the folders over the deleted file under "Only deleted" have no kind icon; the files list and the history
   // half say deleted only.)
   const w = await world({ pics: [], history: 300 }), m = w.monitor();

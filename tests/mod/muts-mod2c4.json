@@ -200,7 +200,7 @@
 [
 "MOD2C4-33 (item 6) Watch without its line",
 "settings.js",
-"        rows: kinds, foot: NOT_WATCHED },",
+"        rows: kinds, foot: notWatchedLine(a) },",
 "        rows: kinds },"
 ],
 [
@@ -410,8 +410,8 @@
 [
 "MOD2C4-68 (3c39cc2) held.devices not held back",
 "files.js",
-"H.reads + H.others + H.backups + H.idle + H.devices > 0 ? H : null;",
-"H.reads + H.others + H.backups + H.idle > 0 ? H : null;"
+"H.reads + H.others + H.backups + H.idle + H.devices + H.details > 0 ? H : null;",
+"H.reads + H.others + H.backups + H.idle + H.details > 0 ? H : null;"
 ],
 [
 "MOD2C4-69 (3c39cc2) held.devices without its words",
@@ -422,8 +422,8 @@
 [
 "MOD2C4-70 (3c39cc2) joined spaces' devices not summed",
 "join.js",
-"export const HELD_KEYS = [\"others\", \"backups\", \"idle\", \"devices\"];",
-"export const HELD_KEYS = [\"others\", \"backups\", \"idle\"];"
+"export const HELD_KEYS = [\"others\", \"backups\", \"idle\", \"devices\", \"details\"];",
+"export const HELD_KEYS = [\"others\", \"backups\", \"idle\", \"details\"];"
 ],
 [
 "MOD2C4-71 (3c39cc2) a device's row words as a file's",
@@ -440,8 +440,8 @@
 [
 "MOD2C4-73 (DESIGN-2C's C6) Watch's line says pipes and sockets as before",
 "settings.js",
-"pipes and sockets made without a path, connections,",
-"pipes, sockets and connections,"
+"return items.length ? `Not watched yet: ${items.join(\", \")}.` : null;",
+"return items.length ? `Not watched yet: ${items.join(\", \").replace(\"pipes and sockets made without a path, connections\", \"pipes, sockets and connections\")}.` : null;"
 ],
 [
 "MOD2C4-74 (DESIGN-2C's C5) no runs row in the process Inspector",
@@ -1022,8 +1022,8 @@
 [
 "MOD2C4-170 (MOD-2C4e, issue 8) a row with no kinds adds none",
 "join.js",
-"add = kb !== null ? kb : { [w[1]]: Number(w[3]) || 0 };",
-"add = kb !== null ? kb : {};"
+"add = kb !== null ? kb : { [w[1]]: Number(w[3]) || 0 }, by = {};",
+"add = kb !== null ? kb : {}, by = {};"
 ],
 [
 "MOD2C4-171 (MOD-2C4e, issue 4) a process's ripples after its cable landed catch up with the ones that waited (no rhythm from its last ripple) (re-aimed MOD-2C4g)",

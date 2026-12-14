@@ -67,12 +67,13 @@ export function leftOf(pic) {
 // ((SHOW-M, show-contract.md §5) What the shown view holds back (its spaces summed: join.js): reads of the system's own
 // files (hidden_reads), other accounts' touches of its files (held.others), saves through a backup (held.backups), idle
 // terminals (held.idle): {reads, others, backups, idle, libraryOn (Library reads on: the reads are from before)}, or null
-// when every one is 0 (no mark).
+// when every one is 0 (no mark). ((MERGE-2M2c1, ENG-2C6's item 4) And the folders opened while Watch › File details is
+// off (held.details: counted, not recorded).)
 export function heldBackOf(pic) {
   if (!pic || typeof pic !== "object") return null;
   const n = v => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.floor(x) : 0; };
-  const H = { reads: n(pic.hidden_reads), others: n(pic.held?.others), backups: n(pic.held?.backups), idle: n(pic.held?.idle), devices: n(pic.held?.devices), libraryOn: pic.show?.library === true };
-  return H.reads + H.others + H.backups + H.idle + H.devices > 0 ? H : null;
+  const H = { reads: n(pic.hidden_reads), others: n(pic.held?.others), backups: n(pic.held?.backups), idle: n(pic.held?.idle), devices: n(pic.held?.devices), details: n(pic.held?.details), libraryOn: pic.show?.library === true };
+  return H.reads + H.others + H.backups + H.idle + H.devices + H.details > 0 ? H : null;
 }
 /** The held-back mark's words (H: heldBackOf's; NAME: the view's space or spaces in words). */
 export function heldWords(H, name) {
@@ -83,6 +84,8 @@ export function heldWords(H, name) {
   if (H.idle) parts.push(`${num(H.idle)} idle ${H.idle === 1 ? "terminal" : "terminals"}`);
   // ((MOD-2C4c) Devices' touches while Settings › Show › Devices is off (held.devices).)
   if (H.devices) parts.push(`${num(H.devices)} ${H.devices === 1 ? "touch" : "touches"} of devices such as /dev/null`);
+  // ((MERGE-2M2c1, ENG-2C6's item 4) The folders opened while Watch › File details is off, its switch named.)
+  if (H.details) parts.push(`${num(H.details)} ${H.details === 1 ? "folder" : "folders"} opened, not recorded while Watch \u203a File details is off`);
   return `Held back in ${name}: ${parts.join(" \u00b7 ")} \u00b7 a click opens Settings \u203a Show`;
 }
 /** The held-back mark (a small gray eye-off): ID its part's id, SIZE its icon's, HOVER(on, cx) its words, CLICK(cx). */

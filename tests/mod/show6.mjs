@@ -467,7 +467,8 @@ if (on(13)) {
   for (let i = 0; i < 40 && m.pic?.seq !== 2; i++) await w.frame(50);
   await w.frame();
   const e2 = (m.pic?.files ?? []).find(e => e.path === P);
-  assert(m.pic?.seq === 2 && e2 && e2.who?.[0]?.length === 5, `(picture 2 drawn, its row with each kind's time: ${m.pic?.seq}, ${JSON.stringify(e2?.who)})`);
+  // ((MERGE-2M2c1, ENG-2C8) A kinds row then its run: [id, did, n, last, {kinds}, run], 6 long.)
+  assert(m.pic?.seq === 2 && e2 && e2.who?.[0]?.length === 6 && e2.who[0][4]?.read === T, `(picture 2 drawn, its row with each kind's time and its run: ${m.pic?.seq}, ${JSON.stringify(e2?.who)})`);
   const want = TB.liveKindCounts(m.pic, m.L.now, m.L.rowlife * 1000).read, r1 = m.counts().read;
   assert(r1 === r0 + 1 && r1 === want, `a who row whose per-kind times alone moved: 👁 counts the file read (${r0} -> ${r1}, a fresh count ${want}; 8c3b540: ${r0}, the entry not in the change log)`);
   noErrors(w);

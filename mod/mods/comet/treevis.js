@@ -358,7 +358,9 @@ export function treeVisible(pic, o = {}) {
       // ((MOD-2C1, E2E-2C's M1) And its per-kind times: a row whose kinds' times alone moved (one second's touches are one,
       // so its kind, count and newest time stay) is a change the chips' counts read (tabs.js LiveCounts: before, the
       // entry missed the log and 👁 stayed one low for its whole row life).)
-      if (ow !== null && !wr) { const v = ow[q]; if (v !== w && Array.isArray(v) && (v.length > 4 || w.length > 4) && !whoTail(v, w)) wr = true; }
+      // ((MERGE-2M2c1, ENG-2C8's rows: every row has a fifth field now, its run) Its tail compared only when it can differ:
+      // a fifth field not the same, or a sixth on either side (as whoTail would say: the same then).)
+      if (ow !== null && !wr) { const v = ow[q]; if (v !== w && Array.isArray(v) && (v[4] !== w[4] || v.length > 5 || w.length > 5) && !whoTail(v, w)) wr = true; }
     }
     // (Anything else the log's readers read: what was done, the deletion, folder, fold and count; ((SHOW-M2)) whether it's a
     // library read: the files rows, the tree's rows and the chips' count read it.)

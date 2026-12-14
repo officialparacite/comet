@@ -1,0 +1,194 @@
+[
+ [
+  "M2C1-0 (comment only, must survive) History's default words",
+  "history.js",
+  "// off by default), newest first.",
+  "// off by default (a comment), newest first."
+ ],
+ [
+  "M2C1-1 (item 1, DESIGN-2C's C1) history.js's default back to 5 min",
+  "history.js",
+  "HISTORY_DEFAULT = 0, ROW_LIFE_DEFAULT = 10;",
+  "HISTORY_DEFAULT = 300, ROW_LIFE_DEFAULT = 10;"
+ ],
+ [
+  "M2C1-2 (item 1) Settings' default back to 5 min (its value and its words)",
+  "chips.js",
+  "HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY = 0;",
+  "HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY = 300;"
+ ],
+ [
+  "M2C1-3 (item 1) History.take's keep falls back to 5 min (no keep given)",
+  "history.js",
+  "Number(o.keep ?? HISTORY_DEFAULT)",
+  "Number(o.keep ?? 300)"
+ ],
+ [
+  "M2C1-4 (item 1) the monitor reads no comet.history as 5 min",
+  "main.js",
+  "  histSecs() { return historyOf(shared(HISTORY)); }",
+  "  histSecs() { return historyOf(shared(HISTORY) ?? 300); }"
+ ],
+ [
+  "M2C1-5 (item 1) Settings' row reads no comet.history as 5 min (its words still off)",
+  "chips.js",
+  "v !== null && v !== \"\" ? Number(v) : HISTORY;",
+  "v !== null && v !== \"\" ? Number(v) : 300;"
+ ],
+ [
+  "M2C1-6 (item 1) Settings' History row says 5 min at first",
+  "settings.js",
+  "HISTORY_STEPS.indexOf(hist), historyWords(HISTORY),",
+  "HISTORY_STEPS.indexOf(hist), historyWords(300),"
+ ],
+ [
+  "M2C1-7 (item 1) a saved History no longer wins (the monitor reads off whatever is saved)",
+  "history.js",
+  "export const historyOf = v => secsOf(v && typeof v === \"object\" ? v.s ?? v.secs ?? v.value : v, HISTORY_DEFAULT);",
+  "export const historyOf = v => secsOf(v && typeof v === \"object\" ? v.s ?? v.secs ?? v.value : v, HISTORY_DEFAULT) * 0;"
+ ],
+ [
+  "M2C1-8 (item 1) a saved History no longer wins in Settings",
+  "chips.js",
+  "export const historyOf = v => HISTORY_STEPS.includes(Number(v)) && v !== null && v !== \"\" ? Number(v) : HISTORY;",
+  "export const historyOf = v => HISTORY;"
+ ],
+ [
+  "M2C1-9 (item 2, no masking) Settings › Show's Values in commands row back",
+  "settings.js",
+  "On Linux it also widens the watcher to every account.\" },\n];",
+  "On Linux it also widens the watcher to every account.\" },\n  { id: \"show-values\", key: \"values\", title: \"Values in commands\", about: \"The value of each NAME=value in a command reads NAME=\\u2022\\u2022\\u2022.\", cost: \"Shows secrets typed in commands; off at first.\" },\n];"
+ ],
+ [
+  "M2C1-10 (item 2) a Show row's click asks values (Devices' click)",
+  "settings.js",
+  "this.change([\"show\", R.key, on ? \"off\" : \"on\"], cx);",
+  "this.change([\"show\", R.key === \"devices\" ? \"values\" : R.key, on ? \"off\" : \"on\"], cx);"
+ ],
+ [
+  "M2C1-11 (item 2) the eye-off mark counts held values",
+  "files.js",
+  "return H.reads + H.others + H.backups + H.idle + H.devices + H.details > 0 ? H : null;",
+  "return H.reads + H.others + H.backups + H.idle + H.devices + H.details + (Number(pic.held?.values) || 0) > 0 ? H : null;"
+ ],
+ [
+  "M2C1-12 (item 2) an engine switch the engine doesn't have (Devices keyed `device`)",
+  "settings.js",
+  "{ id: \"show-devices\", key: \"devices\", title: \"Devices\",",
+  "{ id: \"show-devices\", key: \"device\", title: \"Devices\","
+ ],
+ [
+  "M2C1-13 (item 3, ENG-2C6 item 5) Watch's line pins a list of the mod's own",
+  "settings.js",
+  "rows: kinds, foot: notWatchedLine(a) },",
+  "rows: kinds, foot: notWatchedLine({ not_watched: [\"a folder entered (cd)\", \"signals\"] }) },"
+ ],
+ [
+  "M2C1-14 (item 3) Watch's line without its full stop",
+  "settings.js",
+  "return items.length ? `Not watched yet: ${items.join(\", \")}.` : null;",
+  "return items.length ? `Not watched yet: ${items.join(\", \")}` : null;"
+ ],
+ [
+  "M2C1-15 (item 3) Watch's line drawn when the answer has no list",
+  "settings.js",
+  "return items.length ? `Not watched yet: ${items.join(\", \")}.` : null;",
+  "return `Not watched yet: ${items.join(\", \")}.`;"
+ ],
+ [
+  "M2C1-16 (item 3, ENG-2C6 item 4) the eye-off mark doesn't count held.details",
+  "files.js",
+  "+ H.devices + H.details > 0 ? H : null;",
+  "+ H.devices > 0 ? H : null;"
+ ],
+ [
+  "M2C1-17 (item 3) the mark's words leave the folders opened out",
+  "files.js",
+  "if (H.details) parts.push(",
+  "if (false) parts.push("
+ ],
+ [
+  "M2C1-18 (item 3) one folder said as folders",
+  "files.js",
+  "H.details === 1 ? \"folder\" : \"folders\"",
+  "\"folders\""
+ ],
+ [
+  "M2C1-19 (item 3) joined spaces don't sum held.details",
+  "join.js",
+  "\"devices\", \"details\"];",
+  "\"devices\"];"
+ ],
+ [
+  "M2C1-20 (item 3, REV-ENG-2C: lens.js:99) the chips' partial row without its run",
+  "lens.js",
+  "  P.push(run);\n",
+  "\n"
+ ],
+ [
+  "M2C1-21 (item 3) the partial row takes the row's run, not its kind's",
+  "lens.js",
+  "run = of(P[1]);",
+  "run = runOfRow(w);"
+ ],
+ [
+  "M2C1-22 (item 3) a details read folded into a read keeps the read's run, though the details read is newer",
+  "lens.js",
+  "? \"details\" : \"read\";",
+  "? \"read\" : \"read\";"
+ ],
+ [
+  "M2C1-23 (item 3) the partial row without its kind runs",
+  "lens.js",
+  "  if (kr !== null) P.push(kr);\n",
+  "\n"
+ ],
+ [
+  "M2C1-24 (item 3, REV-ENG-2C: mod-2c2's join.js:47-62) a merged row keeps the shown space's older run",
+  "join.js",
+  "const run = newer ? runOfRow(w) : runOfRow(had);",
+  "const run = runOfRow(had);"
+ ],
+ [
+  "M2C1-25 (item 3) a merged kind keeps the shown row's run though the added row's time won",
+  "join.js",
+  "{ m[q] = add[q]; by[q] = runOfKind(w, q); }",
+  "{ m[q] = add[q]; }"
+ ],
+ [
+  "M2C1-26 (item 3, REV-ENG-2C: join.js:62) the merged kinds written over a plain row's run",
+  "join.js",
+  "    if (m !== null) had.push(m);\n    had.push(run);\n",
+  "    had.push(run);\n    if (m !== null) had[4] = m;\n"
+ ],
+ [
+  "M2C1-27 (item 3, treevis.js's length compare) a naive fifth-field fix: plain rows' runs never compared",
+  "treevis.js",
+  "(v[4] !== w[4] || v.length > 5 || w.length > 5)",
+  "(v.length > 5 || w.length > 5)"
+ ],
+ [
+  "M2C1-28 (item 3) the tail compared by its fifth field alone (a sixth field missed)",
+  "treevis.js",
+  "(v[4] !== w[4] || v.length > 5 || w.length > 5)",
+  "(v[4] !== w[4])"
+ ],
+ [
+  "M2C1-29 (item 6, the smokes' 9 mismatches) the mark without its devices key (0db4e619's: still counted, read as null by the gates)",
+  "files.js",
+  "devices: n(pic.held?.devices), details: n(pic.held?.details), libraryOn: pic.show?.library === true };\n  return H.reads + H.others + H.backups + H.idle + H.devices + H.details > 0 ? H : null;",
+  "details: n(pic.held?.details), libraryOn: pic.show?.library === true };\n  return H.reads + H.others + H.backups + H.idle + n(pic.held?.devices) + H.details > 0 ? H : null;"
+ ],
+ [
+  "M2C1-30 (item 6) the mark without its details key (counted, read as null by the gates)",
+  "files.js",
+  "devices: n(pic.held?.devices), details: n(pic.held?.details), libraryOn: pic.show?.library === true };\n  return H.reads + H.others + H.backups + H.idle + H.devices + H.details > 0 ? H : null;",
+  "devices: n(pic.held?.devices), libraryOn: pic.show?.library === true };\n  return H.reads + H.others + H.backups + H.idle + H.devices + n(pic.held?.details) > 0 ? H : null;"
+ ],
+ [
+  "M2C1-31 (item 6) the mark shown with nothing held back",
+  "files.js",
+  "  return H.reads + H.others + H.backups + H.idle + H.devices + H.details > 0 ? H : null;",
+  "  return H.reads + H.others + H.backups + H.idle + H.devices + H.details >= 0 ? H : null;"
+ ]
+]

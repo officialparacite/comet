@@ -89,14 +89,21 @@ export const KINDS = [
 // f912a6c), its words for a bad key or value, Linux's note for Other accounts' programs, and a picture's held-back counts
 // when it gives none.)
 // ((MOD-2C4c) And devices, last (engine-2c1 3c39cc2 settings.rs SHOW_KEYS).)
-export const SHOW_KEYS = ["library", "repeats", "backups", "shells", "others", "values", "devices"];
+// ((MERGE-2M2c1) No values: engine-2c1's six (settings.rs SHOW_KEYS, SHOW_HOLDS at ENG-2C6 on), its refusal in its words.)
+export const SHOW_KEYS = ["library", "repeats", "backups", "shells", "others", "devices"];
 export const SHOW_WORDS = {
-  key: k => `Show's switches are library, repeats, backups, shells, others, values and devices, not ${k}`,
+  key: k => `Show's switches are library, repeats, backups, shells, others and devices, not ${k}`,
   on: v => `a Show switch is on or off, not ${v}`,
 };
 export const SHOW_WHY_LINUX = "Linux's watcher leaves other accounts out in the kernel; seeing them needs its wide mode, which comes with the Linux port";
 export const showOff = () => Object.fromEntries(SHOW_KEYS.map(k => [k, false]));
-export const HELD_NONE = () => ({ others: 0, backups: 0, idle: 0, devices: 0 });
+// ((MERGE-2M2c1, ENG-2C6's item 4) Five held keys: the folders opened while Watch › File details is off, last.)
+export const HELD_NONE = () => ({ others: 0, backups: 0, idle: 0, devices: 0, details: 0 });
+// ((MERGE-2M2c1, ENG-2C6's item 5) Every settings answer's `not_watched`: engine-2c1's doctor.rs NOT_WATCHED, in its order
+// (core.notWatched: a test's own list, or null for an answer without one).)
+export const NOT_WATCHED_ITEMS = ["a file's times set (touch on a file that's there: utimensat)", "a link's target read (readlink)", "a check that a file can be read or run (access)",
+  "a folder entered (cd)", "a lookup of a path that isn't there", "the shell's search through PATH", "what the shell typed and how it read it (alias, function, builtin: its hook comes in round 3)",
+  "pipes and sockets made without a path", "connections", "signals", "exit codes", "a program's environment", "what programs print", "a file's extended attributes, flags or ACL changed (xattr, chflags, chmod +a)"];
 
 // The engine's own words for next's errors (comet-core's serve.rs at 2ef559a).
 export const ENGINE_WORDS = {
@@ -171,25 +178,80 @@ export const headOf = pic => JSON.stringify([pic?.space ?? null, pic?.unseen ?? 
 // ((SHOW-M7, the review of SHOW-M6, finding 1) A check's row of kind "gone" (a program that only deleted the file) goes
 // as the engine sends it: its kind "write" (the engine counts a delete as a write in a row's kind), its times the deletion
 // alone: [id, "write", n, T, {gone: T}].)
-// ((SHOW-M7, the contract's amendment) A row whose only kind is its own at its time goes in four elements, as the engine
-// sends it (no kinds object); every other row, and a delete-only one always, with the object.)
-export function whoKinds(e) {
+// ((SHOW-M7, the contract's amendment) A row whose only kind is its own at its time goes with no kinds object, as the
+// engine sends it; every other row, and a delete-only one always, with the object.)
+// ((MERGE-2M2c1, ENG-2C8/2C9: changes-protocol.md "A circle's runs, told apart") Then the run that made its newest touch (a
+// key; null when not known), then, only when some kind's newest touch was another run's, an object of those kinds' runs:
+// [ID, DID, COUNT, LAST, {kinds}?, RUN, {kind runs}?]. A check's row may give its run and kind runs after its kinds (or at
+// w[4] with none); one with none gets RUNOF(its id): its circle's run's key (runKeys: the circle's id), null with no circle.)
+const kindsAt = w => w[4] !== null && typeof w[4] === "object" && !Array.isArray(w[4]);
+const rowParts = w => { const has = kindsAt(w); return { kinds: has ? w[4] : null, run: w[has ? 5 : 4], kr: w[has ? 6 : 5] }; };
+function rowPut(w, kinds, run, kr, runOf) {
+  w.length = 4;
+  if (kinds) w.push(kinds);
+  w.push(run === undefined ? runOf(w[0]) ?? null : run);
+  if (kr !== null && typeof kr === "object" && !Array.isArray(kr) && Object.keys(kr).length) w.push(kr);
+}
+export function whoKinds(e, runOf = () => null) {
   const who = Array.isArray(e?.who) ? e.who : null;
   if (!who || !who.length) return e;
   let newest = null;
-  const own = w => w.length >= 5 && w[4] !== null && typeof w[4] === "object" && !Array.isArray(w[4]);
   for (const w of who) {
     if (!Array.isArray(w) || typeof w[1] !== "string") continue;
-    if (w[1] === "gone" && !own(w)) { w.length = 4; w[1] = "write"; w[4] = Number.isFinite(w[3]) ? { gone: w[3] } : {}; }
-    else if (!own(w)) w.length = 4;
-    else { const ks = Object.keys(w[4]); if (ks.length === 1 && ks[0] === w[1] && w[4][w[1]] === w[3]) w.length = 4; }
+    let { kinds, run, kr } = rowParts(w);
+    if (w[1] === "gone" && !kinds) { w[1] = "write"; kinds = Number.isFinite(w[3]) ? { gone: w[3] } : {}; }
+    else if (kinds) { const ks = Object.keys(kinds); if (ks.length === 1 && ks[0] === w[1] && kinds[w[1]] === w[3]) kinds = null; }
+    rowPut(w, kinds, run, kr, runOf);
     if (!newest || (Number(w[3]) || 0) >= (Number(newest[3]) || 0)) newest = w;
   }
-  if (newest && typeof e.gone === "number" && !(Number(own(newest) ? newest[4].gone : undefined) >= e.gone)) {
-    if (!own(newest)) { newest.length = 4; newest[4] = Number.isFinite(newest[3]) ? { [newest[1]]: newest[3] } : {}; }
-    newest[4].gone = e.gone;
+  if (newest && typeof e.gone === "number") {
+    let { kinds, run, kr } = rowParts(newest);
+    if (!(Number(kinds ? kinds.gone : undefined) >= e.gone)) {
+      if (!kinds) kinds = Number.isFinite(newest[3]) ? { [newest[1]]: newest[3] } : {};
+      kinds.gone = e.gone;
+      rowPut(newest, kinds, run, kr, runOf);
+    }
   }
   return e;
+}
+// ((MERGE-2M2c1, ENG-2C8/2C9) A circle's run key: the fake names a circle's one run by the circle's id. Keys are names,
+// never times (a family root's id is its run's key in the engine too), and so each row keeps its run from picture to
+// picture whatever a check's process's pid or start (a helper may give the same process a new pid each picture).
+export const runKeyOf = p => typeof p?.id === "string" ? p.id : null;
+// Picture PIC's procs with their `runs`, as engine-2c1 (16305cde on) sends them, in place: a circle a check gave none (its
+// `count` over 0) lists its one shown run ({key, up?, started, ended?, argc, argv, exe?, real?, script?}: its own fields,
+// `up` its parent circle's key); a record (`count` 0) its own run not shown ({key, up?, ended?, argc, argv: its first two
+// words, shown: false}); then every run a sent row names that no circle lists goes in that row's circle, not shown (a
+// check's own runs). Returns the run of each circle id, for whoKinds.)
+export function runKeys(pic) {
+  const procs = Array.isArray(pic?.procs) ? pic.procs : [], byId = new Map();
+  for (const p of procs) if (p && typeof p === "object" && typeof p.id === "string") byId.set(p.id, p);
+  const keyOf = new Map([...byId].map(([id, p]) => [id, runKeyOf(p)]));
+  for (const p of byId.values()) {
+    if (Array.isArray(p.runs)) continue;
+    const key = keyOf.get(p.id);
+    if (key === null) continue;
+    const up = typeof p.parent === "string" ? keyOf.get(p.parent) ?? null : null, argv = Array.isArray(p.argv) ? p.argv : [], argc = Number.isFinite(Number(p.argc)) ? Number(p.argc) : argv.length;
+    const own = (Number(p.count) || 0) > 0
+      ? { key, ...(up ? { up } : {}), ...(p.started != null && Number.isFinite(Number(p.started)) ? { started: Number(p.started) } : {}), ...(p.ended != null && p.running === false ? { ended: p.ended } : {}), argc, argv: [...argv], ...Object.fromEntries(["exe", "real", "script"].filter(k => typeof p[k] === "string").map(k => [k, p[k]])) }
+      : { key, ...(up ? { up } : {}), ...(p.ended != null ? { ended: p.ended } : {}), argc, argv: argv.slice(0, 2), shown: false };
+    p.runs = [own];
+  }
+  const runOf = id => keyOf.get(id) ?? null;
+  const listed = new Set();
+  for (const p of byId.values()) for (const r of Array.isArray(p.runs) ? p.runs : []) if (r && typeof r.key === "string") listed.add(r.key);
+  for (const k of ["files", "outside"]) for (const e of Array.isArray(pic?.[k]) ? pic[k] : []) for (const w of Array.isArray(e?.who) ? e.who : []) {
+    if (!Array.isArray(w)) continue;
+    const { run, kr } = rowParts(w), names = [run, ...(kr && typeof kr === "object" ? Object.values(kr) : [])];
+    for (const key of names) {
+      if (typeof key !== "string" || listed.has(key)) continue;
+      const c = byId.get(w[0]);
+      if (!c) continue;
+      (c.runs ??= []).push({ key, argc: 0, argv: [], shown: false });
+      listed.add(key);
+    }
+  }
+  return runOf;
 }
 /** ((MD) One series of E10's, pure (the fake engine's, and the checks' that drive the Book without a world): build(pic,
  * made) gives each entry of whole picture PIC (as sent; changed in place) its v (a path's sent form the same as in the
@@ -205,13 +267,15 @@ export function changesSeries(window = [CHANGES_WINDOW_MS, CHANGES_PICTURES]) {
       const B0 = S.built.get(pic.seq);
       if (B0) return B0.pic;
       let bad = false;
+      // ((MERGE-2M2c1) Its circles' runs and its rows' runs, as engine-2c1 sends them (runKeys, whoKinds).)
+      const runOf = runKeys(pic);
       ["files", "outside"].forEach((k, li) => {
         const was = S.forms[li], now = new Map();
         if (!Array.isArray(pic[k])) pic[k] = [];
         for (const e of pic[k]) {
           if (!e || typeof e !== "object" || typeof e.path !== "string" || now.has(e.path)) { bad = true; if (e && typeof e === "object") e.v = pic.seq; continue; }
           delete e.v;
-          whoKinds(e);
+          whoKinds(e, runOf);
           const form = JSON.stringify(e), w = was.get(e.path), v = w && w.form === form ? w.v : pic.seq;
           now.set(e.path, { form, v });
           e.v = v;
@@ -639,7 +703,9 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
           // ((SHOW-M8) And lag_s, the badge's seconds (core.lagOf).)
           Object.assign(pic, core.lagOf(p));
           // ((SHOW-M6) Its files' who rows with their kinds' times, as the engine sends them (whoKinds), on every answer.)
-          for (const l of [pic.files, pic.outside]) for (const e of Array.isArray(l) ? l : []) whoKinds(e);
+          // ((MERGE-2M2c1) And each row's run, each circle's runs (runKeys).)
+          const runOf = runKeys(pic);
+          for (const l of [pic.files, pic.outside]) for (const e of Array.isArray(l) ? l : []) whoKinds(e, runOf);
           return { kind: "picture", ...pic, ...(runIn(p) === null ? {} : { run: runIn(p) }), ...(at === undefined ? {} : { at }) };
         };
         const now = newer();
@@ -725,7 +791,9 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         // ((Merge 5) why: carried only when a test sets core.why, null or a sentence, as a newer engine does.)
         // ((SHOW-M) The six Show switches and their whys, in SHOW_KEYS' order, as SHOW-E's engine answers.)
         const show = () => ({ show: Object.fromEntries(SHOW_KEYS.map(k => [k, s.show?.[k] === true])), show_why: Object.fromEntries(SHOW_KEYS.map(k => [k, core.showWhy?.[k] ?? null])) });
-        const answer = () => later(ok({ kind: "settings", trail: s.trail, kinds: s.kinds.map(k => ({ ...k })), ...view(), ...show(), ...(core.why !== undefined ? { why: core.why } : {}) }));
+        // ((MERGE-2M2c1, ENG-2C6's item 5) And not_watched: the engine's list (core.notWatched: a test's own; null: none).)
+        const notWatched = () => core.notWatched === null ? {} : { not_watched: [...(core.notWatched ?? NOT_WATCHED_ITEMS)] };
+        const answer = () => later(ok({ kind: "settings", trail: s.trail, kinds: s.kinds.map(k => ({ ...k })), ...view(), ...show(), ...notWatched(), ...(core.why !== undefined ? { why: core.why } : {}) }));
         if (rest.length === 0) return answer();
         // ((SHOW-M) settings show KEY on|off: that key alone; a key or a word the engine doesn't take refused in its words.)
         if (rest[0] === "show" && rest.length === 3) {
