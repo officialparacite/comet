@@ -7,11 +7,18 @@
 //       switches (library, repeats, backups, shells, others, devices) and the mod's own two (busy folders, wrappers), no
 //       Values in commands row; no click asks `settings show values`; the fake engine refuses it in the engine's words;
 //       the eye-off mark counts no held values.
+//    3. (the engine's mod side: eng2c6-report.md §8, eng2c8 §7, eng2c9 §8) Settings › Watch's line from the settings answer's
+//       not_watched; the eye-off mark counts held.details ("N folders opened, not recorded while Watch › File details is
+//       off"), summed across joined spaces, the fake's pictures with five held keys; rows carry their run
+//       ([ID, DID, COUNT, LAST, {kinds}?, RUN, {kind runs}?]) through every reader that rebuilds one: the chips' partial rows
+//       (lens.js), joined spaces' merged rows (join.js: the newer touch's run, each kind's with its time, the kinds object
+//       before the run), the change log's compare (treevis.js: exact, its tail only when it can differ); the fake engine
+//       sends rows with runs and circles and records with `runs` (shown, then not shown).
 //   node tests/mod/merge2m2c1.mjs        (M2C1_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-merge2m2c1.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, text, loadMod, modFile } from "./harness.mjs";
-import { SHOW_KEYS, SHOW_WORDS } from "./fakecore.mjs";
+import { SHOW_KEYS, SHOW_WORDS, NOT_WATCHED_ITEMS, HELD_NONE } from "./fakecore.mjs";
 
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
@@ -163,6 +170,97 @@ if (on(2)) {
   assert(H1 && !("values" in H1), `held.values never counted (${JSON.stringify(H1)})`);
   assert(!/value/i.test(FI.heldWords(H1, "sp")), `its words name no values (${FI.heldWords(H1, "sp")})`);
   pass("2 (no masking): Settings › Show has the engine's six switches and the mod's two, no Values in commands row; a click on each asks only its own switch, never values; the fake engine refuses values in the engine's words; the eye-off mark counts no held values");
+}
+
+// ---- 3. the engine's mod side: not_watched, held.details, rows' runs --------------------------------------------------------
+if (on(3)) {
+  const ST = await import(modFile("settings")), FI = mod.files, LN = await import(modFile("lens")), JN = await import(modFile("join"));
+  const TV = await import(modFile("treevis")), VW = mod.view;
+  // (a) Settings › Watch's closing line: the settings answer's own list, joined.
+  assert.equal(typeof ST.notWatchedLine, "function", "Watch's line made from the settings answer (settings.js notWatchedLine)");
+  assert.equal(ST.NOT_WATCHED, undefined, "no list of the mod's own");
+  let w = await treeWorld();
+  const footOf = async list => {
+    w.core.notWatched = list;
+    const W = await settingsWin(w, "watch"), f = W.sid("settings-foot-watch"), out = f ? text(f) : null;
+    await W.close();
+    return out;
+  };
+  assert.equal(await footOf(["one thing (x)", "another"]), "Not watched yet: one thing (x), another.", "a stub answer's list, joined, a full stop");
+  assert.equal(await footOf(undefined), `Not watched yet: ${NOT_WATCHED_ITEMS.join(", ")}.`, "the fake engine's (engine-2c1's doctor.rs NOT_WATCHED)");
+  assert.equal(await footOf(null), null, "none in the answer: no line");
+  w.core.notWatched = undefined;
+  // (b) The eye-off mark counts held.details, its words naming the switch; joined spaces sum it; the fake sends five keys.
+  const Hd = FI.heldBackOf({ hidden_reads: 0, held: { details: 3 } });
+  assert(Hd !== null && Hd.details === 3, `held.details alone: the mark, 3 (${JSON.stringify(Hd)})`);
+  assert.equal(FI.heldWords(Hd, "sp"), "Held back in sp: 3 folders opened, not recorded while Watch \u203a File details is off \u00b7 a click opens Settings \u203a Show", "its words");
+  assert(FI.heldWords(FI.heldBackOf({ held: { details: 1, devices: 2 } }), "sp").includes("2 touches of devices such as /dev/null \u00b7 1 folder opened, not recorded while Watch \u203a File details is off"), "one folder, after devices");
+  const pa = picture(1, 1, [], [], { more: { held: { ...HELD_NONE(), details: 4 } } }), pb = { ...picture(2, 1, [], []), space: { id: "sp2", name: "sp2", folder: `${HOME}/w/sp2` }, held: { ...HELD_NONE(), details: 5 } };
+  assert.equal(JN.joinPics(pa, [{ id: "sp2", pic: pb }]).held.details, 9, "joined spaces' held.details summed");
+  assert.deepEqual(Object.keys(HELD_NONE()), ["others", "backups", "idle", "devices", "details"], "the fake's held: five keys");
+  const T0 = H().clock + 50;
+  let m = await show(w, picture(1, T0, [proc("1@1", "bash", [], { started: T0 - 60_000 })], [entry("a.txt", [["1@1", "read", 1, T0 - 100]])], { more: { held: { details: 7 } } }));
+  assert.deepEqual(m.pic.held, { others: 0, backups: 0, idle: 0, devices: 0, details: 7 }, `a fake picture's held: five keys (${JSON.stringify(m.pic.held)})`);
+  await w.frame(); await w.frame();
+  assert(w.byId("files-held") || w.byId("list-held"), "the eye-off mark drawn for held.details alone (the files Inspector's head or the strip)");
+  noErrors(w);
+  // (c) Rows' runs through the readers that rebuild a row. The chips' partial rows (lens.js): its kind's run, then the kinds
+  // kept that another run made.
+  const K = "1@1/cargo", T = 1_800_000_000_000;
+  const rowW = [K, "write", 2, T + 30, { read: T + 10, details: T + 20, write: T + 30 }, "5@1", { read: "3@1", details: "4@1" }];
+  const lens = kinds => LN.lensOf(kinds, []);
+  const part = (kinds, row) => LN.lensEntry({ path: `x-${kinds.join("-")}-${row[2]}`, did: row[1], last: row[3], who: [row] }, lens(kinds)).who[0];
+  assert.deepEqual(part(["read"], rowW), [K, "read", 1, T + 20, { read: T + 20 }, "4@1"], `read alone: the details read's time and its run (the newer of the two) (${JSON.stringify(part(["read"], rowW))})`);
+  assert.deepEqual(part(["write"], rowW), [K, "write", 2, T + 30, { write: T + 30 }, "5@1"], "write alone: the row's own run");
+  assert.deepEqual(part(["read", "new", "gone"], [K, "write", 1, T + 30, { read: T + 10, new: T + 25, write: T + 30 }, "5@1", { read: "3@1", new: "6@1" }]),
+    [K, "new", 1, T + 25, { read: T + 10, new: T + 25 }, "6@1", { read: "3@1" }], "read and new: new's run, read's another run's kept beside it");
+  assert.deepEqual(part(["read"], [K, "write", 1, T + 30, { read: T + 10, write: T + 30 }, "5@1"]), [K, "read", 1, T + 10, { read: T + 10 }, "5@1"], "no kind runs: every kind the row's run");
+  assert.equal(LN.runOfRow([K, "read", 1, T, "7@1"]), "7@1", "a plain row's run at its fifth field");
+  assert.equal(LN.runOfRow([K, "read", 1, T, { read: T }, "7@1"]), "7@1", "after its kinds");
+  assert.equal(LN.runOfRow([K, "read", 1, T]), null, "none sent: not known");
+  assert.equal(LN.runOfKind(rowW, "details"), "4@1", "a kind's own run");
+  assert.equal(LN.runOfKind(rowW, "write"), "5@1", "else the row's");
+  // Joined spaces' merged rows (join.js mergeEntry): a plain row's run never overwritten by the merged kinds; the newer
+  // touch's run; each kind's run with its time.
+  const sp = (id, folder) => ({ id, name: id, folder, home: HOME, tmp: `${HOME}/T` });
+  const merged = (a, b) => {
+    const shown = { ...picture(5, T, [], [{ path: "sp/x", did: a[1], last: a[3], who: [a] }]), space: sp("w", `${HOME}/w`) };
+    const added = { ...picture(9, T, [], [{ path: "x", did: b[1], last: b[3], who: [b] }]), space: sp("sp", `${HOME}/w/sp`) };
+    return JN.joinPics(shown, [{ id: "sp", name: "sp", pic: added }]).files.find(e => e.path === "sp/x").who[0];
+  };
+  assert.deepEqual(merged([K, "read", 1, T + 10, "1@1"], [K, "read", 1, T + 20, { read: T + 20, details: T + 15 }, "2@1"]), [K, "read", 2, T + 20, { read: T + 20, details: T + 15 }, "2@1"],
+    "a plain row met by a kinds row: the kinds before the run, the newer touch's run (c83c6466: the run overwritten by the kinds)");
+  assert.deepEqual(merged([K, "write", 1, T + 10, "1@1"], [K, "write", 1, T + 20, "2@1"]), [K, "write", 2, T + 20, "2@1"], "two plain rows: the newer touch's run, not the shown space's older one");
+  assert.deepEqual(merged([K, "write", 1, T + 30, "1@1"], [K, "write", 1, T + 20, "2@1"]), [K, "write", 2, T + 30, "1@1"], "the shown space's newer: its own run");
+  assert.deepEqual(merged([K, "write", 2, T + 30, { read: T + 10, write: T + 30 }, "1@1", { read: "8@1" }], [K, "write", 1, T + 20, { read: T + 25, write: T + 20 }, "2@1"]),
+    [K, "write", 3, T + 30, { read: T + 25, write: T + 30 }, "1@1", { read: "2@1" }], "each kind's run with its time: read's from the added row, write's (the row's) from the shown one");
+  // The change log's compare (treevis.js): a row whose run alone moved is a change; the same run, or a kinds object as
+  // before, isn't; kind runs that came are.
+  const H5 = new VW.Health(), pic1 = { ...picture(1, T, [], [
+    entry("a.txt", [[K, "read", 1, T, "1@1"]]), entry("b.txt", [[K, "read", 1, T, "1@1"]]), entry("c.txt", [[K, "read", 1, T, { read: T, details: T - 1 }, "1@1"]]),
+    entry("d.txt", [[K, "read", 1, T, { read: T, details: T - 1 }, "1@1"]]), entry("e.txt", [[K, "read", 1, T, "1@1"]])]) };
+  const pic2 = { ...picture(2, T, [], [
+    entry("a.txt", [[K, "read", 1, T, "2@1"]]), entry("b.txt", [[K, "read", 1, T, "1@1"]]), entry("c.txt", [[K, "read", 1, T, { read: T, details: T - 1 }, "1@1"]]),
+    entry("d.txt", [[K, "read", 1, T, { read: T, details: T - 1 }, "1@1", { details: "3@1" }]]), entry("e.txt", [[K, "read", 1, T, "1@1", { read: "3@1" }]])]) };
+  const vis = p => TV.treeVisible(p, { now: T + 100, lens: null, count: null, whole: false, health: H5, point: null });
+  vis(pic1); vis(pic2);
+  const changed = (TV.logOf(pic2)?.changed ?? []).map(r => r.e?.path).sort();
+  assert.deepEqual(changed, ["a.txt", "d.txt", "e.txt"], `the change log: the run moved (a.txt), the kind runs that came (d.txt; a sixth field on a plain row, e.txt), not the same rows (${changed})`);
+  // (d) The fake engine sends the new shapes: each row its run (a check's own kept), each circle its runs, a record its own
+  // run not shown, a run a row names that no circle lists in that row's circle, not shown.
+  const T1 = H().clock + 50, ZS = "1@1/zsh", CG = `${ZS}/cargo`, RC = `${CG}/rustc`;
+  m = await show(w, picture(2, T1, [proc("1@1", "bash", [], { pid: 1, started: 1 }), proc(CG, "cargo", [["Cargo.lock", "read", T1 - 300]], { pid: 3201, started: T1 - 900, parent: "1@1", argv: ["cargo", "build", "--release"] }),
+    proc(RC, "rustc", [], { pid: 3300, started: T1 - 800, parent: CG, count: 0, running: false, ended: T1 - 400, argv: ["rustc", "--crate-name", "x", "--edition"] })],
+    [entry("Cargo.lock", [[CG, "read", 1, T1 - 300]]), entry("src/a.rs", [[RC, "read", 1, T1 - 700, "3300@" + (T1 - 800)]]), entry("src/b.rs", [[CG, "write", 1, T1 - 200, { read: T1 - 600, write: T1 - 200 }, "3201@" + (T1 - 900), { read: "3199@7" }]])]));
+  const who = p => m.pic.files.find(e => e.path === p)?.who?.[0], cargo = m.pic.procs.find(p => p.id === CG), rustc = m.pic.procs.find(p => p.id === RC);
+  assert.deepEqual(who("Cargo.lock"), [CG, "read", 1, T1 - 300, CG], `a check's row with no run: its circle's run (the fake names it by the circle's id) (${JSON.stringify(who("Cargo.lock"))})`);
+  assert.deepEqual(who("src/b.rs"), [CG, "write", 1, T1 - 200, { read: T1 - 600, write: T1 - 200 }, `3201@${T1 - 900}`, { read: "3199@7" }], "a check's run and kind runs kept, after the kinds");
+  assert.deepEqual(cargo.runs, [{ key: CG, up: "1@1", started: T1 - 900, argc: 3, argv: ["cargo", "build", "--release"] }, { key: `3201@${T1 - 900}`, argc: 0, argv: [], shown: false }, { key: "3199@7", argc: 0, argv: [], shown: false }],
+    `a circle's shown run, then the runs its rows name that no circle lists, not shown (${JSON.stringify(cargo.runs)})`);
+  assert.deepEqual(rustc.runs, [{ key: RC, up: CG, ended: T1 - 400, argc: 4, argv: ["rustc", "--crate-name"], shown: false }, { key: `3300@${T1 - 800}`, argc: 0, argv: [], shown: false }], `a record's own run, not shown, its first two words, then its row's run (${JSON.stringify(rustc.runs)})`);
+  assert(m.pic.files.every(e => (e.who ?? []).every(x => x.length >= 5)), "every row sent with its run");
+  noErrors(w);
+  pass("3 (the engine's mod side): Settings › Watch's line from the answer's not_watched (a stub's list, the fake's, none); held.details in the eye-off mark and its words, summed across joined spaces, five held keys; rows' runs kept by the chips' partial rows, joined spaces' merged rows and the change log's compare; the fake sends rows with runs and circles and records with runs");
 }
 
 console.log(`merge2m2c1.mjs: ${passed} passed`);

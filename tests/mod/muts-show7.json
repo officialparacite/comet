@@ -98,8 +98,8 @@
  [
   "SM7-17 a partial row keeps the row's whole count",
   "lens.js",
-  "      (kept ??= []).push([w[0], dOn, dOn === w[1] ? w[2] : 1, tOn, on]);",
-  "      (kept ??= []).push([w[0], dOn, w[2], tOn, on]);"
+  "      (kept ??= []).push(partRuns([w[0], dOn, dOn === w[1] ? w[2] : 1, tOn, on], w, o));",
+  "      (kept ??= []).push(partRuns([w[0], dOn, w[2], tOn, on], w, o));"
  ],
  [
   "SM7-18 the files list counts a delete-only row as a write",

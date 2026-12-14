@@ -68,13 +68,109 @@
  [
   "M2C1-11 (item 2) the eye-off mark counts held values",
   "files.js",
-  "return H.reads + H.others + H.backups + H.idle + H.devices > 0 ? H : null;",
-  "return H.reads + H.others + H.backups + H.idle + H.devices + (Number(pic.held?.values) || 0) > 0 ? H : null;"
+  "return H.reads + H.others + H.backups + H.idle + H.devices + H.details > 0 ? H : null;",
+  "return H.reads + H.others + H.backups + H.idle + H.devices + H.details + (Number(pic.held?.values) || 0) > 0 ? H : null;"
  ],
  [
   "M2C1-12 (item 2) an engine switch the engine doesn't have (Devices keyed `device`)",
   "settings.js",
   "{ id: \"show-devices\", key: \"devices\", title: \"Devices\",",
   "{ id: \"show-devices\", key: \"device\", title: \"Devices\","
+ ],
+ [
+  "M2C1-13 (item 3, ENG-2C6 item 5) Watch's line pins a list of the mod's own",
+  "settings.js",
+  "rows: kinds, foot: notWatchedLine(a) },",
+  "rows: kinds, foot: notWatchedLine({ not_watched: [\"a folder entered (cd)\", \"signals\"] }) },"
+ ],
+ [
+  "M2C1-14 (item 3) Watch's line without its full stop",
+  "settings.js",
+  "return items.length ? `Not watched yet: ${items.join(\", \")}.` : null;",
+  "return items.length ? `Not watched yet: ${items.join(\", \")}` : null;"
+ ],
+ [
+  "M2C1-15 (item 3) Watch's line drawn when the answer has no list",
+  "settings.js",
+  "return items.length ? `Not watched yet: ${items.join(\", \")}.` : null;",
+  "return `Not watched yet: ${items.join(\", \")}.`;"
+ ],
+ [
+  "M2C1-16 (item 3, ENG-2C6 item 4) the eye-off mark doesn't count held.details",
+  "files.js",
+  "+ H.devices + H.details > 0 ? H : null;",
+  "+ H.devices > 0 ? H : null;"
+ ],
+ [
+  "M2C1-17 (item 3) the mark's words leave the folders opened out",
+  "files.js",
+  "if (H.details) parts.push(",
+  "if (false) parts.push("
+ ],
+ [
+  "M2C1-18 (item 3) one folder said as folders",
+  "files.js",
+  "H.details === 1 ? \"folder\" : \"folders\"",
+  "\"folders\""
+ ],
+ [
+  "M2C1-19 (item 3) joined spaces don't sum held.details",
+  "join.js",
+  "\"devices\", \"details\"];",
+  "\"devices\"];"
+ ],
+ [
+  "M2C1-20 (item 3, REV-ENG-2C: lens.js:99) the chips' partial row without its run",
+  "lens.js",
+  "  P.push(run);\n",
+  "\n"
+ ],
+ [
+  "M2C1-21 (item 3) the partial row takes the row's run, not its kind's",
+  "lens.js",
+  "run = of(P[1]);",
+  "run = runOfRow(w);"
+ ],
+ [
+  "M2C1-22 (item 3) a details read folded into a read keeps the read's run, though the details read is newer",
+  "lens.js",
+  "? \"details\" : \"read\";",
+  "? \"read\" : \"read\";"
+ ],
+ [
+  "M2C1-23 (item 3) the partial row without its kind runs",
+  "lens.js",
+  "  if (kr !== null) P.push(kr);\n",
+  "\n"
+ ],
+ [
+  "M2C1-24 (item 3, REV-ENG-2C: mod-2c2's join.js:47-62) a merged row keeps the shown space's older run",
+  "join.js",
+  "const run = newer ? runOfRow(w) : runOfRow(had);",
+  "const run = runOfRow(had);"
+ ],
+ [
+  "M2C1-25 (item 3) a merged kind keeps the shown row's run though the added row's time won",
+  "join.js",
+  "{ m[q] = add[q]; by[q] = runOfKind(w, q); }",
+  "{ m[q] = add[q]; }"
+ ],
+ [
+  "M2C1-26 (item 3, REV-ENG-2C: join.js:62) the merged kinds written over a plain row's run",
+  "join.js",
+  "    if (m !== null) had.push(m);\n    had.push(run);\n",
+  "    had.push(run);\n    if (m !== null) had[4] = m;\n"
+ ],
+ [
+  "M2C1-27 (item 3, treevis.js's length compare) a naive fifth-field fix: plain rows' runs never compared",
+  "treevis.js",
+  "(v[4] !== w[4] || v.length > 5 || w.length > 5)",
+  "(v.length > 5 || w.length > 5)"
+ ],
+ [
+  "M2C1-28 (item 3) the tail compared by its fifth field alone (a sixth field missed)",
+  "treevis.js",
+  "(v[4] !== w[4] || v.length > 5 || w.length > 5)",
+  "(v[4] !== w[4])"
  ]
 ]

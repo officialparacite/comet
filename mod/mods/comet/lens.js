@@ -96,7 +96,9 @@ function see(e, kinds) {
       all = false;
       const on = {};
       for (const k0 in o) { const k = kindOfKey(o, k0); if (k !== null && kinds.has(k)) { const at = timeOfKind(o, k); if (Number.isFinite(at)) { on[k] = at; kindAt(k, at); } } }
-      (kept ??= []).push([w[0], dOn, dOn === w[1] ? w[2] : 1, tOn, on]);
+      // ((MERGE-2M2c1, ENG-2C8's rows; REV-ENG-2C) The partial row keeps who made its touches: the run of its own kind's
+      // touch (dOn's kind run, else the row's run), then the runs of the kinds kept that another run made (partRuns).)
+      (kept ??= []).push(partRuns([w[0], dOn, dOn === w[1] ? w[2] : 1, tOn, on], w, o));
       if (tOn >= t) t = tOn;
       continue;
     }
@@ -128,6 +130,26 @@ export const timesOf = w => {
   const o = Array.isArray(w) ? w[4] : null;
   return o === null || typeof o !== "object" || Array.isArray(o) ? null : o;
 };
+// ((MERGE-2M2c1, ENG-2C8/2C9: changes-protocol.md "A circle's runs, told apart") A who row is [ID, DID, COUNT, LAST], then
+// its kinds' times when sent (an object), then the run that made its newest touch (a key, a name: never a time; null when
+// not known), then, only when some kind's newest touch was another run's, an object of those kinds' runs. Row W's run
+// (null: not known, or a row from before runs) and kind K's run (the kind runs' own, else the row's). A details read folded
+// into a read (kindOfKey) takes the run of the newer of the two, as timeOfKind takes its time.)
+const runAt = w => w[4] !== null && typeof w[4] === "object" && !Array.isArray(w[4]) ? 5 : 4;
+export const runOfRow = w => { if (!Array.isArray(w)) return null; const r = w[runAt(w)]; return typeof r === "string" ? r : null; };
+export const kindRunsOf = w => { if (!Array.isArray(w)) return null; const o = w[runAt(w) + 1]; return o !== null && typeof o === "object" && !Array.isArray(o) ? o : null; };
+export const runOfKind = (w, k) => { const r = kindRunsOf(w)?.[k]; return typeof r === "string" ? r : runOfRow(w); };
+const readKey = o => o.details !== undefined && Number.isFinite(Number(o.details)) && !(Number.isFinite(Number(o.read)) && Number(o.read) >= Number(o.details)) ? "details" : "read";
+/** Partial row P ([id, did, count, last, kinds on]) of who row W (its kinds' times O) with W's runs: did's run, then the
+ * runs of P's kinds another run made. */
+export function partRuns(P, w, o) {
+  const of = k => runOfKind(w, k === "read" ? readKey(o) : k), run = of(P[1]);
+  let kr = null;
+  for (const k in P[4]) { const r = of(k); if (typeof r === "string" && r !== run) (kr ??= {})[k] = r; }
+  P.push(run);
+  if (kr !== null) P.push(kr);
+  return P;
+}
 /** The kind key K of a per-kind object O (timesOf's) stands for: `details` is a read's, none (null) beside a read's own key
  * (that key says both); any other itself. */
 export const kindOfKey = (o, k) => k === "details" ? (o.read === undefined ? "read" : null) : k;

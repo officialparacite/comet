@@ -92,7 +92,8 @@ if (on(1)) {
     // (Every picture carries show (the core's when the picture has none) and held (zeros unless given).)
     const p = JSON.parse((await c.exec(["next", "--space", RIFT, "--wait", "0"], {}, null)).stdout);
     // ((MOD-2C4c) held.devices too, as engine-2c1 3c39cc2 sends it.)
-    assert.deepEqual([p.show, p.held], [showWith({ repeats: true }), { others: 0, backups: 0, idle: 0, devices: 0 }], "a picture's show and held");
+    // ((MERGE-2M2c1, ENG-2C6's item 4) Five held keys: details too.)
+    assert.deepEqual([p.show, p.held], [showWith({ repeats: true }), { others: 0, backups: 0, idle: 0, devices: 0, details: 0 }], "a picture's show and held");
     S.closeCopy(w.root);
   }
   const w = await world({ pics: [picture(1, T0, [], [])] }), m = w.monitor();
