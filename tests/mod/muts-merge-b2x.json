@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive) (muts-merge.json's control, for the part of it b2x.mjs checks: MERGE-2M2d2)",
+  "canvas.js",
+  "// The map's two corner controls share its bottom edge:",
+  "// (planted: a comment only) The map's two corner controls share its bottom edge:"
+ ],
+ [
+  "T4 big folds open with the nesting",
+  "nav.js",
+  "const may = r => r === \"deep\" ||",
+  "const may = r => r === \"deep\" || r === \"big\" ||"
+ ]
+]

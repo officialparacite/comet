@@ -162,12 +162,6 @@
   "    const on = true;"
  ],
  [
-  "a press drags the window",
-  "main.js",
-  "    if (this.form !== \"pane\") cx.stop_propagation();\n    this.claim(cx);",
-  "    this.claim(cx);"
- ],
- [
   "never takes the keyboard (re-aimed MERGE-2M2d2: claim also waits for the settings window)",
   "main.js",
   "  claim(_cx) { if (!this.closed && !this.kb.is_focused() && settingsOpen().size === 0) this.kb.focus(); }",
@@ -222,18 +216,6 @@
   "const left = pane ? PANE_EDGE : mac ? 0 : 16 * U;"
  ],
  [
-  "settings: a kind not installed switches on",
-  "settings.js",
-  "      const can = k.installed || k.on;",
-  "      const can = true;"
- ],
- [
-  "settings: no cost shown",
-  "settings.js",
-  "      const cost = [k.cost, rate].filter(Boolean).join(\" \\u00b7 \");",
-  "      const cost = \"\";"
- ],
- [
   "settings: an older window stays",
   "settings.js",
   "    if (p.at && shared(SETTINGS_TOP) !== p.at && !this.leaving) { this.leaving = true; cx.spawn(async () => this.close()); }\n",
@@ -250,12 +232,6 @@
   "main.js",
   "if (kb > this.kbAt) { this.kbAt = kb; if (this.nav.mayTakeKeys()) cx.timer.after(0, cx => this.claim(cx)); }",
   "if (kb > this.kbAt) { this.kbAt = kb; }"
- ],
- [
-  "3 a shallower part drops the deeper one",
-  "main.js",
-  "    this.hovers = on ? [...rest, { it, depth, el }] : rest;",
-  "    this.hovers = on ? [...rest.filter(h => h.depth < depth), { it, depth, el }] : rest;"
  ],
  [
   "3 the last part entered speaks",
@@ -310,12 +286,6 @@
   "settings.js",
   "`${num(k.rate)} events a second`",
   "`${Math.round(k.rate).toLocaleString(\"en-US\")} events a second`"
- ],
- [
-  "6 the clock back to a picture's own time (re-aimed MOD-2C3: spaceNow)",
-  "main.js",
-  "const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : this.spaceNow());",
-  "const base = Number.isFinite(at) ? at : got;"
  ],
  [
   "6 now on this machine's clock",
@@ -516,12 +486,6 @@
   "      const unfolds"
  ],
  [
-  "U14 a newer at ignored (re-aimed MOD-2C3: spaceNow)",
-  "main.js",
-  "const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : this.spaceNow());",
-  "const base = this.pic ? this.now() : Number.isFinite(at) ? at : got;"
- ],
- [
   "U15 comet.kb on any change",
   "main.js",
   "if (kb > this.kbAt)",
@@ -570,12 +534,6 @@
   "export const hostWords = e => String(e?.message ?? e ?? \"\");"
  ],
  [
-  "F3 any program that can't start read as missing",
-  "engine.js",
-  "code: /\\(os error 2\\)/.test(cant[1]) ? \"missing\" : \"unrunnable\"",
-  "code: \"missing\""
- ],
- [
   "F4 the slow call's seconds lost",
   "engine.js",
   "secs: Number(slow[1]) };",
@@ -586,12 +544,6 @@
   "main.js",
   "      args.push(\"--wait\", String((this.asap && this.seq !== null) || blank ? 0 : Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));\n",
   ""
- ],
- [
-  "F6 Herdr's timeout under the wait + 10 s",
-  "main.js",
-  "export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;",
-  "export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 5) * 1000;"
  ],
  [
   "F7 io asked again after 3 s",

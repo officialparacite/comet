@@ -1,0 +1,86 @@
+[
+ [
+  "comment only (must survive) (muts-rx.json's control, for the part of it b2.mjs checks: MERGE-2M2d2)",
+  "rx.js",
+  "// The search bar's matcher (the comets pass, parts RX and RX2)",
+  "// The search bar's matcher  (the comets pass, parts RX and RX2)"
+ ],
+ [
+  "X33 the hint bar without the reason",
+  "filter.js",
+  "${pattern(this.find).error} \\u00b7 ",
+  ""
+ ],
+ [
+  "X55 a class's ranges not merged",
+  "rx.js",
+  "lit: merged(lit), esc: merged(esc)",
+  "lit: lit.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), esc: esc.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1])"
+ ],
+ [
+  "X56 touching ranges not merged",
+  "rx.js",
+  "if (last && lo <= last[1] + 1)",
+  "if (last && lo <= last[1])"
+ ],
+ [
+  "X57 the branches' needed letters never looked for",
+  "rx.js",
+  "      if (this.either && !this.either.some(s => low.includes(s))) return false;\n",
+  ""
+ ],
+ [
+  "X62 a timer per refresh",
+  "filter.js",
+  "if (!this.going || this.ticking || this.m.closed) return;",
+  "if (!this.going || this.m.closed) return;"
+ ],
+ [
+  "X64 the map doesn't keep the set it had",
+  "filter.js",
+  "    this.last = d?.find && d.set?.found ? set(\"\", d.set.found) : set(\"\");\n",
+  "    this.last = set(\"\");\n"
+ ],
+ [
+  "X65 a good pattern another copy refused kept here",
+  "filter.js",
+  "      if (this.good && !p.ok) { this.good = this.fallback(); continue; }\n",
+  ""
+ ],
+ [
+  "X66 comet.place keeps a refused pattern",
+  "filter.js",
+  "...(this.good && pattern(this.good).ok ? { find: this.good } : {})",
+  "...(this.good ? { find: this.good } : {})"
+ ],
+ [
+  "X68 no cap on the passes",
+  "filter.js",
+  "          if (passes > GO_ON_PASSES) { p.re.refuse(); this.good = this.fallback(); continue; }\n",
+  ""
+ ],
+ [
+  "X70 the bar's hint doesn't say it's still searching",
+  "filter.js",
+  "    if (this.going) return `${this.goingWords()} \\u00b7 esc or \\u23ce leaves the bar, the search kept`;\n",
+  ""
+ ],
+ [
+  "X72 the far steps unbounded",
+  "rx.js",
+  "if (this.far.size >= FAR_STEPS) this.far.clear(); ",
+  ""
+ ],
+ [
+  "X74 the hint line silent while the pass goes on",
+  "main.js",
+  "    if (this.filters.going) return line({ text: this.filters.goingWords(), click: null }, keys);\n",
+  ""
+ ],
+ [
+  "X76 a class's ranges scanned one by one again (review 5's R4)",
+  "rx.js",
+  "  let lo = 0, hi = rs.length - 1;\n  while (lo <= hi) {\n    const mid = (lo + hi) >> 1, r = rs[mid];\n    if (c < r[0]) hi = mid - 1;\n    else if (c > r[1]) lo = mid + 1;\n    else return true;\n  }\n  return false;",
+  "  for (const r of rs) if (c >= r[0] && c <= r[1]) return true;\n  return false;"
+ ]
+]

@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive) (muts-gray.json's control, for the part of it motion.mjs checks: MERGE-2M2d2)",
+  "view.js",
+  "// missing or bad value: go.",
+  "// missing or bad value: go, always."
+ ],
+ [
+  "G3 the set never says gray",
+  "view.js",
+  "folded, held, gray: whole };",
+  "folded, held, gray: false };"
+ ]
+]

@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive) (muts-filter.json's control, for the part of it r2fe.mjs checks: MERGE-2M2d2)",
+  "view.js",
+  "// The search bar's text as a pattern: {ok, re}",
+  "// The search bar's text as a pattern: { ok, re }"
+ ],
+ [
+  "G1 the whole-space button doesn't go back ((GR1) was A's)",
+  "filter.js",
+  "toggleWhole(cx) { this.setDead(this.whole ? \"go\" : \"gray\", cx); }",
+  "toggleWhole(cx) { this.setDead(\"gray\", cx); }"
+ ]
+]

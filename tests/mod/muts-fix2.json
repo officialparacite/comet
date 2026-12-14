@@ -6,24 +6,6 @@
   "// (Fix 2) The mark moved (in main.js follow()): the search, the kinds, the comet count, the typing and the kinds' menu"
  ],
  [
-  "X1 a moved mark keeps the filters",
-  "main.js",
-  "    this.nav.reset();\n    this.filters.reset();\n",
-  "    this.nav.reset();\n"
- ],
- [
-  "X2 a moved mark doesn't bring the new space's filters",
-  "main.js",
-  "{ this.filters.restore(); this.nav.restore(); }\n    this.refresh(",
-  "{ this.nav.restore(); }\n    this.refresh("
- ],
- [
-  "X3 the filters restored after the place is recorded",
-  "main.js",
-  "{ this.filters.restore(); this.nav.restore(); }\n    this.refresh(",
-  "{ this.nav.restore(); this.filters.restore(); }\n    this.refresh("
- ],
- [
   "X4 reset keeps the search",
   "filter.js",
   "  reset() {\n    this.find = \"\";\n    this.good = \"\";\n",
@@ -138,12 +120,6 @@
   "left = cmds.slice(i + 1).map(title)"
  ],
  [
-  "X23 the dock's pane by its record's space again",
-  "nav.js",
-  "const there = Object.values(keep).find(r => before.find(p => p.pane === r.pane)?.tab === tab);",
-  "const there = Object.values(keep).find(r => r.space === m.space?.id && before.find(p => p.pane === r.pane)?.tab === tab);"
- ],
- [
   "X24 Q empties the record first, as before",
   "nav.js",
   "    if (JSON.stringify(next) !== JSON.stringify(rec)) setShared(PANES, next);\n  }",
@@ -166,12 +142,6 @@
   "nav.js",
   "    return true;\n  }\n  // A picture's space.open",
   "    return false;\n  }\n  // A picture's space.open"
- ],
- [
-  "X30 a name's length in UTF-16 units",
-  "settings.js",
-  "if (!name || [...name].length > NAME_MAX || reserved(name)) return null;",
-  "if (!name || name.length > NAME_MAX || reserved(name)) return null;"
  ],
  [
   "X31 a byte order mark not skipped",
@@ -208,12 +178,6 @@
   "settings.js",
   "`Delete ${shown(p.name)} (a second click deletes it)`",
   "`Delete ${p.name} (a second click deletes it)`"
- ],
- [
-  "X37 a Try-only pick keeps a preset's old words (review 3)",
-  "settings.js",
-  "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putSees(p); return; }",
-  "    if (!cmds.length) { tries(); this.putSees(p); return; }"
  ],
  [
   "X38 a Try-only pick clears comet-core's own problem too (merge 4)",

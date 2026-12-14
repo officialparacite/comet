@@ -1,0 +1,20 @@
+[
+ [
+  "comment only (must survive) (muts-seethrough.json's control, for the part of it cur.mjs checks: MERGE-2M2d2)",
+  "look.js",
+  "// (TR1) See-through fills (the owner, Dec 10 2026:",
+  "// (TR1) See-through fills (the owner said, Dec 10 2026:"
+ ],
+ [
+  "T47 the Look menu's presets ignore the see-throughs",
+  "main.js",
+  "see: { nodes: this.see.nodes, panels: this.see.panels }, tint:",
+  "see: { nodes: 0, panels: 0 }, tint:"
+ ],
+ [
+  "T48 the Look menu's preset leaves the nodes' share",
+  "main.js",
+  "      if (sn !== this.see.nodes) setShared(SEE_NODES, sn);\n",
+  ""
+ ]
+]

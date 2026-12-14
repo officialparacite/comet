@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive) (muts-gray.json's control, for the part of it s2a.mjs checks: MERGE-2M2d2)",
+  "view.js",
+  "// missing or bad value: go.",
+  "// missing or bad value: go, always."
+ ],
+ [
+  "G20 another copy's change not drawn",
+  "main.js",
+  "    if (deadKey !== this.deadKey) { this.deadKey = deadKey; if (this.pic || this.look)",
+  "    if (false) { this.deadKey = deadKey; if (this.pic || this.look)"
+ ]
+]

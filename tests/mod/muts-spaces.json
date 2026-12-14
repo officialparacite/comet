@@ -30,24 +30,6 @@
   "    if ((markOf() ?? null) !== (this.space?.id ?? null) && !this.following)"
  ],
  [
-  "S7 follow() moves to the mark (re-aimed DOCK-2C3: the line changed, the same intent)",
-  "main.js",
-  "    const id = this.nav.want(), again = same",
-  "    const id = markOf(), again = same"
- ],
- [
-  "S8 a pane's move lets nothing go",
-  "main.js",
-  "    if (this.form === \"pane\" && this.space && id) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);\n",
-  ""
- ],
- [
-  "S9 letting go ignores the other views",
-  "nav.js",
-  "|| always || this.noOpen || this.othersShow(s.id) || this.letGone === s.id) return false;",
-  "|| always || this.noOpen || this.letGone === s.id) return false;"
- ],
- [
   "S10 the mark doesn't count as a view",
   "nav.js",
   "    if (mark && markOf() === id) return true;\n",
@@ -60,22 +42,10 @@
   "    return Object.entries(record()).some(([t, r]) => r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id && shownNow(r.pane));"
  ],
  [
-  "S12 a gone pane's record counts as a view",
-  "nav.js",
-  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id && shownNow(r.pane));",
-  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && paneShows(r) === id && shownNow(r.pane));"
- ],
- [
   "S13 the layout's Q closes every pane, as before",
   "nav.js",
   "next[t] = paneShows(r) === id ? unpointed(r) : r;",
   "next[t] = unpointed(r);"
- ],
- [
-  "S15 the layout's Q closes no pane",
-  "nav.js",
-  "      this.unmark(s.id);\n      this.emptyPanes(s.id);\n    });",
-  "      this.unmark(s.id);\n      this.emptyPanes(null);\n    });"
  ],
  [
   "S16 a pane's Q closes the space the mark shows",
@@ -148,12 +118,6 @@
   "main.js",
   "    if (gone && this.space && !this.nav.othersShow(this.space.id) && ",
   "    if (gone && this.space && "
- ],
- [
-  "S34 a pane off screen asks all the same (re-aimed MERGE-2M: crash-fix's idle; re-aimed MOD-2C1: the off-screen sleep a wake ends; re-aimed MOD-2C2: any off-screen spell marked) (re-aimed MOD-2C3: the pane's spell marked without a picture too)",
-  "main.js",
-  "      // ((MOD-2C1, REV-MOD-2C finding 6) Its sleep a wake ends, and a hidden window's spell marked (hidSpell), as the\n      // layout's below: shown again, a docked pane asks at once (seenAgain), not up to 2 s on.)\n      // ((MOD-2C2, the lead's item 8) Its spell marked whatever put it off screen (another tab shown, comet's own layout,\n      // the window hidden): shown again by a tab or a layout switch it asks at once too (seenAgain, once it's on screen:\n      // Herdr renders the copy then), not up to 2 s on.) ((MOD-2C3, REV-MOD-2C2 finding 1) With a picture or without one (the\n      // engine stopped while it was shown, a new copy after a reload): without, it waited out its sleep, up to 2 s.)\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), \"sleep\"); if (stale()) return; this.wake = null; continue; }\n",
-  ""
  ],
  [
   "S35 a pane on screen whatever tab is shown",

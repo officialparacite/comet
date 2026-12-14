@@ -1,0 +1,26 @@
+[
+ [
+  "comment only (must survive) (muts-health.json's control, for the part of it rowlife.mjs checks: MERGE-2M2d2)",
+  "view.js",
+  "// The most ticks a box holds.",
+  "// The most ticks a box can hold."
+ ],
+ [
+  "T5 the counts seen not kept: the same picture feeds again",
+  "view.js",
+  " st.by = by; }",
+  " }"
+ ],
+ [
+  "T12 the copy's Health not used: each set from its picture alone",
+  "view.js",
+  "  const H = o.health instanceof Health ? o.health : new Health();",
+  "  const H = new Health();"
+ ],
+ [
+  "T31 a dead box touched again fed, not new",
+  "view.js",
+  "st.h = fed(left, n, T); st.at = t;",
+  "st.h = Math.min(mostOf(T), left + T.feed * n); st.at = t;"
+ ]
+]

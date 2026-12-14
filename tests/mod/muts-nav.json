@@ -54,18 +54,6 @@
   "return d === undefined || Number.isFinite(Number(d));"
  ],
  [
-  "N32 the nesting opens what macOS guards",
-  "nav.js",
-  "        if (this.guarded(f.path)) continue;\n",
-  ""
- ],
- [
-  "N39 the home's Desktop not guarded",
-  "nav.js",
-  "if (home && GUARDED.some(",
-  "if (false && GUARDED.some("
- ],
- [
   "N40 the layout only checks (open alone)",
   "nav.js",
   "const m = this.m, a = await core([\"open\", \"--space\", m.space.id], OPEN_TIMEOUT);",
@@ -102,12 +90,6 @@
   "!this.done &&"
  ],
  [
-  "N48 q leaves the panes open",
-  "nav.js",
-  "      this.unmark(s.id);\n      this.emptyPanes(s.id);\n    });",
-  "      this.unmark(s.id);\n    });"
- ],
- [
   "N49 q keeps the place",
   "nav.js",
   "      setShared(placeKey(s.id), this.place(null));\n      // (The view kept",
@@ -118,12 +100,6 @@
   "nav.js",
   "      m.canvas?.forget();\n      for (const k of viewKeys(s.id)) setShared(k, null);\n      this.unmark(s.id);",
   "      m.canvas?.forget();\n      this.unmark(s.id);"
- ],
- [
-  "N51 a slow close closes anyway",
-  "nav.js",
-  "      // (No engine: nothing is watched; a comet-core before close: the monitor closes as it did, when next stops.)\n      if (!(a.ok || a.code === \"no_engine\" || a.code === \"bad_args\")) {",
-  "      // (No engine: nothing is watched; a comet-core before close: the monitor closes as it did, when next stops.)\n      if (false) {"
  ],
  [
   "N53 a bare pane.close",

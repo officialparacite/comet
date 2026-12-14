@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive) (muts-a2b.json's control, for the part of it p3.mjs checks: MERGE-2M2d2)",
+  "main.js",
+  "// the space shown when it opened, or a mod pane beside a terminal (props",
+  "// the space shown when it opened, or a mod pane next to a terminal (props"
+ ],
+ [
+  "D4 rows not as tall as counted (re-aimed FIXF-2)",
+  "draw.js",
+  "    return h_flex().id(id).h(LIST_ROW)",
+  "    return h_flex().id(id).h(30 * U)"
+ ]
+]

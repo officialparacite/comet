@@ -30,12 +30,6 @@
   "h > 0 ? h + T.feed :"
  ],
  [
-  "T5 the counts seen not kept: the same picture feeds again",
-  "view.js",
-  " st.by = by; }",
-  " }"
- ],
- [
   "T6 no tick ever taken",
   "view.js",
   "export const ticksLeft = (h, at, now, tick) => tick === null ? h :",
@@ -70,12 +64,6 @@
   "filter.js",
   "    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n",
   ""
- ],
- [
-  "T12 the copy's Health not used: each set from its picture alone",
-  "view.js",
-  "  const H = o.health instanceof Health ? o.health : new Health();",
-  "  const H = new Health();"
  ],
  [
   "T18 ( and ) swapped",
@@ -130,11 +118,5 @@
   "view.js",
   "  for (const e of boxes) {\n    const held = alertPaths.has(e.path), h = H.level(e.path, now, T.tick_s, held);",
   "  for (const e of boxes) {\n    if (folded.has(e.path)) continue;\n    const held = alertPaths.has(e.path), h = H.level(e.path, now, T.tick_s, held);"
- ],
- [
-  "T31 a dead box touched again fed, not new",
-  "view.js",
-  "st.h = fed(left, n, T); st.at = t;",
-  "st.h = Math.min(mostOf(T), left + T.feed * n); st.at = t;"
  ]
 ]

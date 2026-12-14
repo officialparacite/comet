@@ -1,0 +1,50 @@
+[
+ [
+  "comment only (must survive) (muts-merge5.json's control, for the part of it b2.mjs checks: MERGE-2M2d2)",
+  "draw.js",
+  "// (Merge 5) A search kept in a pane where its field gives way: the magnifier, lit,",
+  "// (Merge 5) A search kept, in a pane where its field gives way: the magnifier, lit,"
+ ],
+ [
+  "W1 reset() keeps the last visible set, so a moved mark falls back on the space before's pattern (merge 5)",
+  "filter.js",
+  "    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)",
+  "    this.menu = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)"
+ ],
+ [
+  "W4 the typing kept through a moved mark (merge 5)",
+  "filter.js",
+  "    this.count = null;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;",
+  "    this.count = null;\n    this.menu = null;\n    this.last = null;"
+ ],
+ [
+  "W16 the kept hint without the pattern (merge 5)",
+  "filter.js",
+  "        : it.kept ? { text: `Search: ${this.good}",
+  "        : it.kept ? { text: `Search:"
+ ],
+ [
+  "W19 a warning for why null (merge 5)",
+  "settings.js",
+  "const why = typeof this.answer?.why === \"string\" ? this.answer.why.trim() : \"\";",
+  "const why = this.answer && \"why\" in this.answer ? String(this.answer.why).trim() : \"\";"
+ ],
+ [
+  "W20 the warning without doctor's words (merge 5)",
+  "settings.js",
+  "const words = `${why} \\u00b7 comet-core doctor says how to fix it`;",
+  "const words = why;"
+ ],
+ [
+  "W21 the warning icon not lit (merge 5)",
+  "settings.js",
+  "      .on_hover(this.said(\"settings-warning\", `comet-core won't take settings.json: ${words}`, \"\"))\n      .child(svg(ICON.alert).flex_none().size(14 * U).text_color(AMBER))",
+  "      .on_hover(this.said(\"settings-warning\", `comet-core won't take settings.json: ${words}`, \"\"))\n      .child(svg(ICON.alert).flex_none().size(14 * U).text_color(DIM))"
+ ],
+ [
+  "W22 the warning line drawn last, not at the window's top (merge 5)",
+  "settings.js",
+  "      .children([...this.warningEl(), ...this.trackWarningEl()])\n      .child(h_flex().flex_1().min_h(0).items_start()\n        .child(nav)\n        .child(div().id(\"settings-body\").relative().flex_1().min_w(0).h_full()\n          .child(div().id(\"settings-scroll\").size_full().overflow_y_scroll().child(page))\n          .child(close)))\n      .child(div().flex_none().px(12 * U).pb(6 * U).child(line));",
+  "      .child(h_flex().flex_1().min_h(0).items_start()\n        .child(nav)\n        .child(div().id(\"settings-body\").relative().flex_1().min_w(0).h_full()\n          .child(div().id(\"settings-scroll\").size_full().overflow_y_scroll().child(page))\n          .child(close)))\n      .child(div().flex_none().px(12 * U).pb(6 * U).child(line))\n      .children([...this.warningEl(), ...this.trackWarningEl()]);"
+ ]
+]

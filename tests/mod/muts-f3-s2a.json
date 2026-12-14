@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive) (muts-f3.json's control, for the part of it s2a.mjs checks: MERGE-2M2d2)",
+  "canvas.js",
+  "  // (F3, FP1) The part of the map in view:",
+  "  // (F3, FP1) The piece of the map in view:"
+ ],
+ [
+  "F37 a search pass's ticks run (and count) during a gesture",
+  "filter.js",
+  "    if (m.gesture?.() ?? m.canvas?.busy?.()) { this.goOn(cx); return; }\n",
+  ""
+ ]
+]

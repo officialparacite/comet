@@ -178,11 +178,5 @@
   "main.js",
   "    if (this.gesture() && this.offScreen() && (this.canvas.dragging() || this.edge)) {",
   "    if (false) {"
- ],
- [
-  "F37 a search pass's ticks run (and count) during a gesture",
-  "filter.js",
-  "    if (m.gesture?.() ?? m.canvas?.busy?.()) { this.goOn(cx); return; }\n",
-  ""
  ]
 ]

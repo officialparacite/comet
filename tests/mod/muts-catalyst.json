@@ -6,12 +6,6 @@
   "// A layout's name on the screen: the ram layout is CATALYST, as its own strip says"
  ],
  [
-  "layoutWord says RAM again",
-  "words.js",
-  "export const layoutWord = name => (name === \"ram\" ? \"CATALYST\" : String(name ?? \"\"));",
-  "export const layoutWord = name => (name === \"ram\" ? \"RAM\" : String(name ?? \"\"));"
- ],
- [
   "layoutWord names every layout CATALYST",
   "words.js",
   "export const layoutWord = name => (name === \"ram\" ? \"CATALYST\" : String(name ?? \"\"));",

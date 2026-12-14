@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive) (muts-look.json's control, for the part of it b2.mjs checks: MERGE-2M2d2)",
+  "main.js",
+  "// the space shown when it opened, or a mod pane beside a terminal (props",
+  "// the space shown when it opened, or a mod pane next to a terminal (props"
+ ],
+ [
+  "hues not freed without a new picture",
+  "main.js",
+  "    this.hues.take(this.pic, now, T);\n",
+  "\n"
+ ]
+]

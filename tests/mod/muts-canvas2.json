@@ -94,17 +94,5 @@
   "canvas.js",
   "const c = col.get(k % T);",
   "const c = col.get(k % (T / 2));"
- ],
- [
-  "M8 a settings change not drawn",
-  "main.js",
-  "    if (JSON.parse(before).grid_motion !== this.filters.settings.grid_motion) this.canvas.redraw({ canvas: true }, cx);\n",
-  ""
- ],
- [
-  "M9 the star layers without ids",
-  "canvas.js",
-  ".id(`map-star-${g}`)",
-  ""
  ]
 ]

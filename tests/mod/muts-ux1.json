@@ -90,12 +90,6 @@
   "alpha(color, RING_O * op)"
  ],
  [
-  "R6 the picked one's ring no thicker with rings",
-  "draw.js",
-  "ringOf(k, r, q, ring ? RING_HOT : RING_W).border_color(WHITE)",
-  "ringOf(k, r, q, RING_W).border_color(WHITE)"
- ],
- [
   "R7 the ring on the head's edge",
   "draw.js",
   "const ringOf = (k, r, q, bw) => k(0, 0, 2 * r + (2 * RING_GAP + bw) / q).border(bw);",

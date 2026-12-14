@@ -66,12 +66,6 @@
   "now - pr.ended < 2 * KEEP_MS))) live.add(pr.id);"
  ],
  [
-  "hues not freed without a new picture",
-  "main.js",
-  "    this.hues.take(this.pic, now, T);\n",
-  "\n"
- ],
- [
   "boxes colored by what was done again",
   "look.js",
   "export const touchColor = x => x?.did ? x.by ?? DIM : null;",

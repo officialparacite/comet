@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive) (muts-nav.json's control, for the part of it b2x.mjs checks: MERGE-2M2d2)",
+  "nav.js",
+  "// Comet's monitor, folders and life",
+  "// (planted: a comment only) Comet's monitor, folders and life"
+ ],
+ [
+  "N39 the home's Desktop not guarded",
+  "nav.js",
+  "if (home && GUARDED.some(",
+  "if (false && GUARDED.some("
+ ]
+]

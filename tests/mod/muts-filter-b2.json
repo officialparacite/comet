@@ -1,0 +1,80 @@
+[
+ [
+  "comment only (must survive) (muts-filter.json's control, for the part of it b2.mjs checks: MERGE-2M2d2)",
+  "view.js",
+  "// The search bar's text as a pattern: {ok, re}",
+  "// The search bar's text as a pattern: { ok, re }"
+ ],
+ [
+  "G2 whole kept in the place again ((GR1) Dead boxes is comet.dead's)",
+  "filter.js",
+  "    return { ...(this.good && pattern(this.good).ok ? { find: this.good } : {}),",
+  "    return { whole: this.whole, ...(this.good && pattern(this.good).ok ? { find: this.good } : {}),"
+ ],
+ [
+  "G6 count kept at all",
+  "filter.js",
+  "...(this.count !== null ? { count: this.count } : {})",
+  "count: this.count"
+ ],
+ [
+  "G7 an invalid pattern replaces the good one",
+  "filter.js",
+  "    if (ok) this.good = t;\n",
+  "    this.good = t;\n"
+ ],
+ [
+  "G11 written at each key",
+  "filter.js",
+  "    if (!this.typing) m.nav.save();\n",
+  "    m.nav.save();\n"
+ ],
+ [
+  "G19 the rank setting ignored",
+  "filter.js",
+  "    if (a.rank === \"busiest\" || a.rank === \"recent\") s.rank = a.rank;\n",
+  ""
+ ],
+ [
+  "G21 a count over 20 restored as it is",
+  "filter.js",
+  "this.count = Math.min(p.count, MAX_COUNT);",
+  "this.count = p.count;"
+ ],
+ [
+  "G22 an invalid find restored as the filter",
+  "filter.js",
+  "if (pattern(p.find).ok) this.good = p.find;",
+  "this.good = p.find;"
+ ],
+ [
+  "G24 the settings read before the first next",
+  "main.js",
+  "      if (!this.settingsRead) { this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }\n",
+  ""
+ ],
+ [
+  "H8 the menu at the window's edge",
+  "main.js",
+  "right: this.chipsRight ?? 0, see: this.see.panels, tree }",
+  "right: 0, see: this.see.panels, tree }"
+ ],
+ [
+  "S3 comet.settings.at not written",
+  "settings.js",
+  "      if (args.length > 1) { if (batch) batch.changed = true; else setShared(SETTINGS_AT, { at: Date.now(), answer: a.answer }); }\n",
+  "      if (args.length > 1) { if (batch) batch.changed = true; }\n"
+ ],
+ [
+  "S8 moving dots under another command",
+  "settings.js",
+  "{ id: \"grid-motion\", field: \"grid_motion\"",
+  "{ id: \"grid\", field: \"grid_motion\""
+ ],
+ [
+  "T1 own off ignored",
+  "view.js",
+  "const outs = on ? (pic.outside ?? []).filter(e => e && typeof e.path === \"string\" && !e.sensitive && !allAlertPaths.has(e.path)) : [];",
+  "const outs = (pic.outside ?? []).filter(e => e && typeof e.path === \"string\" && !e.sensitive && !allAlertPaths.has(e.path));"
+ ]
+]

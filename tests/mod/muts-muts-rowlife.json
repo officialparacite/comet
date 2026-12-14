@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive) (muts.json's control, for the part of it rowlife.mjs checks: MERGE-2M2d2)",
+  "main.js",
+  "// the space shown when it opened, or a mod pane beside a terminal (props",
+  "// the space shown when it opened, or a mod pane next to a terminal (props"
+ ],
+ [
+  "U14 a newer at ignored (re-aimed MOD-2C3: spaceNow)",
+  "main.js",
+  "const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : this.spaceNow());",
+  "const base = this.pic ? this.now() : Number.isFinite(at) ? at : got;"
+ ]
+]

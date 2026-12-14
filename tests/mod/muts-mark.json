@@ -30,12 +30,6 @@
   "    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n  }"
  ],
  [
-  "marking closes a space watched all the time",
-  "nav.js",
-  "const keepOld = Boolean(old && ((old === m.space?.id && (m.always ?? m.pic?.space?.always)) || this.othersShow(old, false) || m.addedAnywhere?.(old)));",
-  "const keepOld = Boolean(old && (this.othersShow(old, false) || m.addedAnywhere?.(old)));"
- ],
- [
   "marking writes the mark before close and open",
   "nav.js",
   "        if (old && !keepOld && !this.noOpen) {",
@@ -52,12 +46,6 @@
   "nav.js",
   "        if (!this.noOpen) { const a = await core([\"open\", \"--space\", id]",
   "        if (false) { const a = await core([\"open\", \"--space\", id]"
- ],
- [
-  "Q keeps the mark",
-  "nav.js",
-  "      this.unmark(s.id);\n      this.emptyPanes(s.id);\n    });",
-  "      this.emptyPanes(s.id);\n    });"
  ],
  [
   "Q closes the panes by their record's space, not by what they show",
