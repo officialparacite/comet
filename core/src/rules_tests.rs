@@ -7006,6 +7006,16 @@ fn naming(s: &S, nodes: &[crate::listing::Nid]) -> std::collections::BTreeSet<St
     out
 }
 
+/// What each running process's part in space 0 says of box `n` (part
+/// ENG-2C14): its `files` entry (the touches, the most it did, the last,
+/// the kinds), by the process's name, in the order of their slots.
+fn parts_of(s: &S, n: crate::listing::Nid) -> Vec<(String, crate::space::Mine)> {
+    let spot = crate::space::Spot::In(n);
+    let mut out: Vec<(usize, String, crate::space::Mine)> = s.e.watched[0].shares.iter().filter_map(|(&p, sh)| sh.files.get(&spot).map(|m| (p, s.e.procs.list[p].name.clone(), *m))).collect();
+    out.sort_by_key(|x| x.0);
+    out.into_iter().map(|(_, name, m)| (name, m)).collect()
+}
+
 #[test]
 fn eng2c13_a_carry_moves_every_part_record_step_place_and_alert() {
     // (Part ENG-2C13, REV-ENG-2C12's nit 3) The carry moves in one pass
@@ -7016,7 +7026,13 @@ fn eng2c13_a_carry_moves_every_part_record_step_place_and_alert() {
     // the tree once the move takes its name) names the moved folder's node
     // at its path afterwards, and nothing names an old one: running parts
     // and ended records with more boxes of their own than the carry moves,
-    // and those with fewer, alike.
+    // and those with fewer, alike. And each running part says of the moved
+    // node what it said of the old one (part ENG-2C14, REV-ENG-2C13's nit 4:
+    // its `files` entry, the touches, the most it did, the last and the
+    // kinds; a cap planted in the walk by a part's own boxes made tee's
+    // `new` a `written`, and naming() passed it): tee made dist/made.js and
+    // ed dist/new.js, one part with fewer boxes than the move, one with more.
+    use crate::touch::Did;
     let mut s = listed(&["dist/a.js", "dist/old.js", "dist/.env", "dist.new/a.js", "src/a.rs"]);
     let sh = proc(20, 1, "/bin/zsh");
     s.at(20, sh.clone(), What::Other("lookup".into()));
@@ -7035,19 +7051,25 @@ fn eng2c13_a_carry_moves_every_part_record_step_place_and_alert() {
         s.open(310 + i, &ed, &format!("/w/p/src/n{i}.rs"), true);
     }
     s.open(340, &ed, "/w/p/dist/a.js", true);
+    s.at(345, ed.clone(), What::Create { path: "/w/p/dist/new.js".into(), node: Node::File });
     let less = run_of(&mut s, &sh, 2004, 400, "/usr/bin/less", &["less"]);
     s.open(410, &less, "/w/p/dist/old.js", false);
+    let tee = run_of(&mut s, &sh, 2007, 420, "/usr/bin/tee", &["tee"]);
+    s.at(430, tee.clone(), What::Create { path: "/w/p/dist/made.js".into(), node: Node::File });
     let rm = run_of(&mut s, &sh, 2005, 1_000, "/bin/rm", &["rm", "-rf", "dist"]);
-    for f in ["dist/a.js", "dist/old.js", "dist/.env"] {
+    for f in ["dist/a.js", "dist/old.js", "dist/.env", "dist/new.js", "dist/made.js"] {
         s.at(1_010, rm.clone(), What::Unlink { path: format!("/w/p/{f}"), node: Node::File });
     }
     s.at(1_011, rm.clone(), What::Unlink { path: "/w/p/dist".into(), node: Node::Folder });
-    let paths = ["dist", "dist/a.js", "dist/old.js", "dist/.env"];
+    let paths = ["dist", "dist/a.js", "dist/old.js", "dist/.env", "dist/new.js", "dist/made.js"];
     let old: Vec<crate::listing::Nid> = paths.iter().map(|f| s.e.watched[0].listing.find(f).unwrap()).collect();
     let before: Vec<_> = old.iter().map(|&n| naming(&s, &[n])).collect();
     for (k, want) in [(1, "20@20/cat's trail"), (1, "20@20/ed's trail"), (1, "20@20/cat's past"), (2, "20@20/head's past"), (2, "20@20/less's places"), (3, "20@20/rm's alert")] {
         assert!(before[k].contains(want), "{}: {:?}", paths[k], before[k]);
     }
+    let said: Vec<_> = old.iter().map(|&n| parts_of(&s, n)).collect();
+    let did = |k: usize, by: &str| said[k].iter().filter(|x| x.0 == by).map(|x| x.1 .1).collect::<Vec<_>>();
+    assert_eq!((did(4, "ed"), did(5, "tee"), did(1, "ed"), did(2, "less")), (vec![Did::New], vec![Did::New], vec![Did::Write], vec![Did::Read]), "{said:?}");
     let mv = run_of(&mut s, &sh, 2006, 1_100, "/bin/mv", &["mv"]);
     s.at(1_110, mv.clone(), What::Rename { from: "/w/p/dist.new".into(), to: "/w/p/dist".into(), existed: false, node: Node::Folder });
     assert_eq!(naming(&s, &old), Default::default(), "nothing names an old node");
@@ -7056,6 +7078,10 @@ fn eng2c13_a_carry_moves_every_part_record_step_place_and_alert() {
         assert!(!old.contains(&n), "{f}");
         let after = naming(&s, &[n]);
         assert!(before[k].is_subset(&after), "{f}: {:?} then {after:?}", before[k]);
+        let now = parts_of(&s, n);
+        for x in &said[k] {
+            assert!(now.contains(x), "{f}: {}'s part said {:?} of the old node, of the moved one {now:?}", x.0, x.1);
+        }
     }
     let p = s.pic(1_200);
     assert_eq!(file(&p, "dist/old.js")["gone"].as_i64(), Some(1_010));
