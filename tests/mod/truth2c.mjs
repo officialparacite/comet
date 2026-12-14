@@ -402,7 +402,8 @@ if (on(6)) {
   const M = m.momentOf(E);
   assert.equal(M.bin, "/opt/homebrew/bin/eza \u2192 \u2026/Cellar/eza/0.23.5/bin/eza", `(its moment carries it: ${M.bin})`);
   const pw = mod.history.procWords(M, T, 10, s => s);
-  assert(/^eza · \/opt\/homebrew\/bin\/eza → …\/Cellar\/eza\/0\.23\.5\/bin\/eza, live, read 12 files and folders in its last 10 s/.test(pw), `the moment's words (${pw})`);
+  // ((MOD-2C4e) Under his settings eza's touches are details reads: "read the details of", the review of MOD-2C4d's issue 6.)
+  assert(/^eza · \/opt\/homebrew\/bin\/eza → …\/Cellar\/eza\/0\.23\.5\/bin\/eza, live, read the details of 12 files and folders in its last 10 s/.test(pw), `the moment's words (${pw})`);
   pass("6 (the binary): a process's words start with its name, its binary and where its links lead (eza · /opt/homebrew/bin/eza → …/Cellar/eza/0.23.5/bin/eza); one with no link says the path once; one with none sent reads as before; its moment's words the same, its files and folders counted as such");
 }
 
@@ -1038,7 +1039,7 @@ if (on(13)) {
   assert.deepEqual(KT, [T0, -Infinity, -Infinity, -Infinity], `a details read's time in the read's slot (${KT})`);
   LN.kindTimesOf({ who: [both] }, KT);
   assert.deepEqual(KT, [T0 + 3, T0 + 9, -Infinity, -Infinity], `beside a read, the newer of the two (${KT})`);
-  assert.deepEqual(FI.kindsOf({ who: [d] }), [{ k: "read", n: 1 }], "a details read counts as a read (ownCount)");
+  assert.deepEqual(FI.kindsOf({ who: [d] }), [{ k: "read", n: 1, details: true }], "a details read counts as a read (ownCount), said as a details read (MOD-2C4e)");
   assert.deepEqual(FI.kindsOf({ who: [both] }), [{ k: "read", n: 1 }, { k: "write", n: 2 }], `a read and a details read beside a write: one read, its writes (${JSON.stringify(FI.kindsOf({ who: [both] }))})`);
   const fa = HI.filesAt({ id: "1@1/vim", files: [["a.rs", 2, T0 + 9]] }, new Map([["a.rs", { path: "a.rs", did: "write", last: T0 + 9, who: [both] }]]), T0 + 10, 10_000);
   assert.deepEqual(fa.files[0]?.kinds.map(x => [x.k, x.n]), [["read", 1], ["write", 2]], `the moment column the same (${JSON.stringify(fa.files[0]?.kinds)})`);

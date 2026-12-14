@@ -4398,7 +4398,7 @@ export class Monitor {
       case "hist-proc": { const h = this.histLinks().proc(String(it.pid)); return h ? { text: `${procWords(h, now, life, shown)}${h.cmd && h.cmd !== h.name ? ` \u00b7 ${shown(h.cmd)}` : ""}`, click: null } : null; }
       case "files-hist": { const h = this.histLinks().file(it.path); return h ? { text: `${fileWords(h.path, h.who, now, shown)} \u00b7 ${shown(this.pathView(h.path, h.space))}${h.dir ? "/" : ""}`, click: null } : { text: shown(this.pathView(it.path)), click: null }; }
       case "moment-head": { const M = this.moment?.M; return M ? { text: M.live ? procWords({ ...M, live: true }, now, life, shown) : procWords(M, now, life, shown), click: null } : null; }
-      case "moment-row": { const M = this.moment?.M, f = M?.files.find(x => x.path === it.path); return f ? { text: `${shown(f.view ?? f.path)} \u00b7 ${shown(M.name)}: ${f.kinds.map(k => k.moved ? "moved away" : `${KIND_SAID[k.k]} ${num(k.n)}\u00d7`).join(", ")}${f.at != null ? ` \u00b7 ${agoOf(now - f.at)}` : ""}`, click: null } : null; }
+      case "moment-row": { const M = this.moment?.M, f = M?.files.find(x => x.path === it.path); return f ? { text: `${shown(f.view ?? f.path)} \u00b7 ${shown(M.name)}: ${f.kinds.map(kindSaid).join(", ")}${f.at != null ? ` \u00b7 ${agoOf(now - f.at)}` : ""}`, click: null } : null; }
       case "insp-hist-list": return { text: `History: the processes that ended in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
       case "files-hist-list": return { text: `History: the files whose rows ran out in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
       case "clear-history": return { text: "Clear history: both Inspectors and the tree's gray rows; from now on only new things show", click: "clear it" };
@@ -5274,8 +5274,9 @@ export class Monitor {
         if (!r) return { text: shown(this.pathView(it.path)), click: null };
         // ((SHOW-M2, part ENG-LAG) A late touch's real time.)
         const e = (this.pic?.files ?? []).find(x => x?.path === r.path) ?? (this.pic?.outside ?? []).find(x => x?.path === r.path), real = typeof e?.real === "number" ? e.real : null;
-        // ((MOD-2C4d, issue 11) A move's old name "moved away", as its tree row's words say.)
-        const did = r.kinds.map(x => x.moved ? "moved away" : `${KIND_SAID[x.k]} ${num(x.n)}\u00d7`).join(", "), when = real !== null ? ` \u00b7 last ${lateWords(real, this.now())}` : r.last != null ? ` \u00b7 last ${ago(this.now() - r.last)}${ago(this.now() - r.last) === "now" ? "" : " ago"}` : "";
+        // ((MOD-2C4d, issue 11) A move's old name "moved away", as its tree row's words say.) ((MOD-2C4e, the review of
+        // MOD-2C4d's issue 6) Reads that were all details reads (a stat: ls -la, the prompt) "details read N\u00d7".)
+        const did = r.kinds.map(kindSaid).join(", "), when = real !== null ? ` \u00b7 last ${lateWords(real, this.now())}` : r.last != null ? ` \u00b7 last ${ago(this.now() - r.last)}${ago(this.now() - r.last) === "now" ? "" : " ago"}` : "";
         // ((MOD-2C4) A folder's row: its name with its slash, "a sensitive place" when it's one (~/.ssh listed).)
         return { text: `${shown(r.view ?? r.path)}${r.dir ? "/" : ""}${r.sens ? (r.dir ? " \u00b7 a sensitive place" : " \u00b7 a sensitive file") : ""}${did ? ` \u00b7 ${did}` : ""}${when}`, click: "show its row in the tree" };
       }
@@ -5737,6 +5738,10 @@ const macWords = a => shown(`${hostWords(a.message || a.code)}${a.help ? ` \u00b
 function filesRead(form) { const v = shared(`comet.files.${form}`); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
 export const FILES_LIT_MS = 1000;
 const KIND_SAID = { read: "read", write: "written", new: "made", gone: "deleted" };
+// ((MOD-2C4e, the review of MOD-2C4d's issue 6) A kind of a files row or a moment row in words: a move's old name "moved
+// away"; reads that were all details reads (files.js kindsOf, history.js filesAt: `details`) "details read N\u00d7", as the
+// tree's folder words say "its details read"; else "read N\u00d7", "written N\u00d7", ...)
+const kindSaid = x => x.moved ? "moved away" : `${x.details ? "details read" : KIND_SAID[x.k]} ${num(x.n)}\u00d7`;
 function keptRead(form) { const v = shared(`comet.insp.${form}`); return v && typeof v === "object" ? v : {}; }
 // (FP1) How far inside its right side a row's line leaves the Inspector when its comet is to the right: (UX1) just
 // outside its port, drawn at the row's right end as far in as a top-level row's is from the left side (listDotX(0)).

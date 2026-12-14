@@ -136,23 +136,25 @@ export function kindsOf(e) {
   // ((SPEED-3) Counted in locals, the list made in order: a busy picture makes hundreds of rows (a filter and a map of
   // FILES_KINDS cost 2.5 us a row in Herdr's engine). The same answer as before.)
   const who = Array.isArray(e?.who) ? e.who : null;
-  let r = 0, w = 0, nw = 0;
+  // ((MOD-2C4e, the review of MOD-2C4d's issue 6) CONTENT: whether any of its reads read more than the details (a content
+  // read: a row's own read with no kinds to say otherwise, or a `read` key); none: its reads are details reads, said so.)
+  let r = 0, w = 0, nw = 0, content = false;
   if (who) for (let i = 0; i < who.length; i++) {
     const x = who[i];
     if (!Array.isArray(x)) continue;
     const k = x[1], c = ownCount(x);
-    if (k === "read") r += c; else if (k === "write") w += c; else if (k === "new") nw += c;
     // ((SHOW-M6, changes-protocol.md "Per-kind times in a file's who rows") Each other kind the program did, once (its
     // count is the row's): a file Kiro read and then edited says read too. ((SHOW-M7, the review of SHOW-M6, finding 3)
     // The row's own kind only when it's one of its kinds: rm's delete-only row ([rm, "write", 1, T, {gone: T}]) wrote
     // nothing (ownCount).)
     const o = timesOf(x);
+    if (k === "read") { r += c; if (c > 0 && (o === null || o.read !== undefined || o.details === undefined)) content = true; } else if (k === "write") w += c; else if (k === "new") nw += c;
     // ((MOD-2C4d, issue 6) A details read a read: counted once, as a read beside the row's own key when it has no read key.)
-    if (o !== null) for (const q0 in o) { const q = q0 === "details" ? (o.read === undefined ? "read" : null) : q0; if (q !== null && q !== k && Number.isFinite(Number(o[q0]))) { if (q === "read") r += 1; else if (q === "write") w += 1; else if (q === "new") nw += 1; } }
+    if (o !== null) for (const q0 in o) { const q = q0 === "details" ? (o.read === undefined ? "read" : null) : q0; if (q !== null && q !== k && Number.isFinite(Number(o[q0]))) { if (q === "read") { r += 1; if (q0 === "read") content = true; } else if (q === "write") w += 1; else if (q === "new") nw += 1; } }
   }
-  if (!who || !who.length) { const d = e?.did; if (d === "read") r = 1; else if (d === "write") w = 1; else if (d === "new") nw = 1; }
+  if (!who || !who.length) { const d = e?.did; if (d === "read") { r = 1; content = true; } else if (d === "write") w = 1; else if (d === "new") nw = 1; }
   const out = [];
-  if (r > 0) out.push({ k: "read", n: r });
+  if (r > 0) out.push(content ? { k: "read", n: r } : { k: "read", n: r, details: true });
   if (w > 0) out.push({ k: "write", n: w });
   if (nw > 0) out.push({ k: "new", n: nw });
   // ((MOD-2C4d, issue 11) A move's old name crossed out by the mover's mark: moved away (its words say so), no delete.)

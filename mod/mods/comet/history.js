@@ -55,7 +55,9 @@ const touchedFile = e => Boolean(e?.did || e?.gone || e?.sensitive || (Array.isA
 const kindsList = n => HIST_KINDS.filter(k => n[k] > 0).map(k => ({ k, n: n[k] }));
 
 // One kind done once (most of a build's files), shared by every row that has it.
-const ONCE = Object.freeze({ read: Object.freeze([Object.freeze({ k: "read", n: 1 })]), write: Object.freeze([Object.freeze({ k: "write", n: 1 })]), new: Object.freeze([Object.freeze({ k: "new", n: 1 })]) });
+const ONCE = Object.freeze({ read: Object.freeze([Object.freeze({ k: "read", n: 1 })]), write: Object.freeze([Object.freeze({ k: "write", n: 1 })]), new: Object.freeze([Object.freeze({ k: "new", n: 1 })]),
+  // ((MOD-2C4e, the review of MOD-2C4d's issue 6) One details read (a stat), said "details read 1\u00d7".)
+  details: Object.freeze([Object.freeze({ k: "read", n: 1, details: true })]) });
 /** Process PR's files at moment WHEN (ms): those it touched in the LIFE ms before (its row life), each {path, kinds
  * [{k, n}], at, sens}, alerts first, then the newest first; at most HIST_PATHS ({files, more}). BYPATH: the picture's
  * entry of each path (the newest of a path in its files, then its outside: recsIndex, logIndex, liveFiles).
@@ -94,7 +96,9 @@ export function filesAt(pr, byPath, when, life) {
     // ((SHOW-M4, the review of SHOW-M2's finding 8) A late touch's time from its real `who` rows (its list's time is its
     // arrival, which they could only raise); none of them its own: the earlier of the two.)
     const late = typeof e?.real === "number";
-    let at = late ? -Infinity : ats[j], r = 0, wr = 0, nw = 0, mine = false, mark = false;
+    // ((MOD-2C4e, the review of MOD-2C4d's issue 6) CONTENT: whether one of its reads read more than the details (files.js
+    // kindsOf's rule): none, its reads are said "details read".)
+    let at = late ? -Infinity : ats[j], r = 0, wr = 0, nw = 0, mine = false, mark = false, content = false;
     if (who) for (let k = 0; k < who.length; k++) {
       const w = who[k];
       if (!Array.isArray(w) || w[0] !== pr.id) continue;
@@ -104,19 +108,19 @@ export function filesAt(pr, byPath, when, life) {
       // ((SHOW-M7, the review of SHOW-M6, finding 3) The row's own kind only when it's one of its kinds (ownCount: rm's
       // delete-only row wrote nothing), each other kind it did once, as the files list counts them.)
       const c = ownCount(w), o = timesOf(w);
-      if (w[1] === "read") r += c; else if (w[1] === "write") wr += c; else if (w[1] === "new") nw += c;
+      if (w[1] === "read") { r += c; if (c > 0 && (o === null || o.read !== undefined || o.details === undefined)) content = true; } else if (w[1] === "write") wr += c; else if (w[1] === "new") nw += c;
       // ((MOD-2C4d, issue 6) A details read a read, once, as files.js kindsOf counts it.)
-      if (o !== null) for (const q0 in o) { const q = q0 === "details" ? (o.read === undefined ? "read" : null) : q0; if (q !== null && q !== w[1] && Number.isFinite(Number(o[q0]))) { if (q === "read") r += 1; else if (q === "write") wr += 1; else if (q === "new") nw += 1; } }
+      if (o !== null) for (const q0 in o) { const q = q0 === "details" ? (o.read === undefined ? "read" : null) : q0; if (q !== null && q !== w[1] && Number.isFinite(Number(o[q0]))) { if (q === "read") { r += 1; if (q0 === "read") content = true; } else if (q === "write") wr += 1; else if (q === "new") nw += 1; } }
       if (Number.isFinite(w[3]) && w[3] > at) at = w[3];
     }
-    if (!mine) { const c = Math.max(1, Number(f[1]) || 1); if (e?.did === "write") wr = c; else if (e?.did === "new") nw = c; else r = c; }
+    if (!mine) { const c = Math.max(1, Number(f[1]) || 1); if (e?.did === "write") wr = c; else if (e?.did === "new") nw = c; else { r = c; content = true; } }
     if (late && at === -Infinity) at = Math.min(ats[j], e.real);
     // (Deleted by it: gone, and its own last touch is the file's last. One kind done once: a shared list.)
     const gone = Boolean(e?.gone && lastOf(e) !== null && at >= lastOf(e));
-    let kinds = !gone && r + wr + nw === 1 ? ONCE[r ? "read" : wr ? "write" : "new"] : null;
+    let kinds = !gone && r + wr + nw === 1 ? ONCE[r ? (content ? "read" : "details") : wr ? "write" : "new"] : null;
     if (!kinds) {
       kinds = [];
-      if (r) kinds.push({ k: "read", n: r });
+      if (r) kinds.push(content ? { k: "read", n: r } : { k: "read", n: r, details: true });
       if (wr) kinds.push({ k: "write", n: wr });
       if (nw) kinds.push({ k: "new", n: nw });
       if (gone) kinds.push(mark && movedAway(e) ? { k: "gone", n: 1, moved: true } : { k: "gone", n: 1 });
@@ -153,9 +157,11 @@ export function fileEntry(e, last, moved, color, names) {
     // ((SHOW-M6, changes-protocol.md "Per-kind times in a file's who rows") Each other kind the program did counted once
     // (it did it at least once; its count is the row's), and its kinds' times kept for the history half's lens (t).)
     // ((MOD-2C4d, issue 6) Kept with its details read folded into its read (History's lens and words read `t`'s kinds).)
-    const o = foldedTimes(w);
+    // ((MOD-2C4e, the review of MOD-2C4d's issue 6) A row whose read was its details alone (a stat) keeps `details`, so
+    // History's words say "read the details of" (fileWords).)
+    const o = foldedTimes(w), raw = timesOf(w), det = raw !== null && raw.details !== undefined && raw.read === undefined;
     if (o !== null) for (const x in o) if (x !== k && x !== "gone" && x in n && Number.isFinite(Number(o[x]))) n[x] += 1;
-    who.push({ id: w[0], k, n: c, at, name: typeof names === "function" ? names(w[0]) ?? null : null, ...(o !== null ? { t: o } : {}), ...(markRow(w) ? { moved: true } : {}) });
+    who.push({ id: w[0], k, n: c, at, name: typeof names === "function" ? names(w[0]) ?? null : null, ...(o !== null ? { t: o } : {}), ...(markRow(w) ? { moved: true } : {}), ...(det ? { details: true } : {}) });
     if ((at ?? -Infinity) >= byAt) { byAt = at ?? -Infinity; by = w[0]; }
     // (Each kind in the colour of the process that did it last: (SHOW-M7, finding 3) each at its own newest time.)
     kindsDone(w, (q, t) => { if (q in n && q !== "gone" && (!kb[q] || t >= kb[q].at)) kb[q] = { id: w[0], at: t }; }, false);
@@ -896,11 +902,13 @@ export class History {
 
 // ---- words for the hint bar
 
-const KIND_VERB = { read: "read", write: "wrote", new: "made", gone: "deleted", moved: "moved" };
+// ((MOD-2C4e, the review of MOD-2C4d's issue 6) A read of the details alone (a stat: its kind's `details`) "read the details
+// of", as the tree's folder words say "its details read".)
+const KIND_VERB = { read: "read", write: "wrote", new: "made", gone: "deleted", moved: "moved", details: "read the details of" };
 const base = p => { const s = String(p ?? ""); const t = s.endsWith("/") ? s.slice(0, -1) : s; return t.slice(t.lastIndexOf("/") + 1) || s; };
 // One verb for kinds KS ([{k}]): one kind's own, else "touched".
 // ((MOD-2C4d, the review's issue 11) A move's old name's ✕ (its kind's `moved`) is "moved", said "moved … away".)
-const verbOf = ks => { const set = new Set(ks.map(x => x.moved ? "moved" : x.k)); return set.size === 1 ? KIND_VERB[[...set][0]] ?? "touched" : "touched"; };
+const verbOf = ks => { const set = new Set(ks.map(x => x.moved ? "moved" : x.details ? "details" : x.k)); return set.size === 1 ? KIND_VERB[[...set][0]] ?? "touched" : "touched"; };
 const away = verb => verb === "moved" ? " away" : "";
 /** A process entry's words: H {name, files, more, ended | live}, NOW, LIFE (s): "rg read main.c and util.c 42 s ago";
  * live: "cargo, live, touched 870 files in its last 10 s (newest x.d)". SHOWN: how a name is written. */
@@ -923,7 +931,7 @@ export function fileWords(path, who, now, shown = s => s) {
   // rm's delete-only row "deleted", Kiro's read then edit "touched".)
   for (const w of who ?? []) { const k = w.name ?? w.id; const x = by.get(k) ?? { name: k, ks: [], at: -Infinity }; const t = w.t && typeof w.t === "object" ? Object.keys(w.t).filter(q => KIND_VERB[q] && Number.isFinite(Number(w.t[q]))) : [];
     // ((MOD-2C4d, issue 11) A move's mark (w.moved): the name moved away by it.)
-    if (w.moved) x.ks.push({ k: "moved" }); else if (t.length) for (const q of t) x.ks.push({ k: q }); else x.ks.push({ k: w.k }); if ((w.at ?? -Infinity) > x.at) x.at = w.at ?? -Infinity; by.set(k, x); }
+    if (w.moved) x.ks.push({ k: "moved" }); else if (t.length) for (const q of t) x.ks.push(q === "read" && w.details ? { k: q, details: true } : { k: q }); else x.ks.push({ k: w.k }); if ((w.at ?? -Infinity) > x.at) x.at = w.at ?? -Infinity; by.set(k, x); }
   const list = [...by.values()].sort((a, b) => a.at - b.at);
   if (!list.length) return shown(path);
   return list.map((x, i) => { const v = verbOf(x.ks); return `${shown(x.name)} ${v} ${i ? "it" : shown(base(path))}${away(v)}${Number.isFinite(x.at) ? ` ${agoOf(now - x.at)}` : ""}`; }).join("; ");
