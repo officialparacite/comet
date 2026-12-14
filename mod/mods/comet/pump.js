@@ -1,0 +1,65 @@
+// ((RENDERCUT-2C, RENDER-PROBE's plan item 1) The collection pump. Herdr's QuickJS collects the window's whole VM (every
+// mod's objects, comet's, RAM's: 110-190 ms on the Cloud Desktop with 44-90 MiB used) when an object's allocation finds
+// the heap past its threshold (quickjs.c js_trigger_gc: what's allocated plus the new object over the threshold, set to
+// 1.5 times what a collection leaves). A collection polls no interrupt, so one that starts inside a render runs that
+// render past Herdr's 50 ms and Herdr cuts it (renderprobe-report.md: every cut it caught). The pump holds PUMP_BYTES
+// while one object is made: a heap that close to its threshold collects there, in comet's own turn, and the next render
+// doesn't; with the buffer gone (by refcount, at once) the next threshold is about 1.5 x PUMP_BYTES higher. Without a
+// collection it costs the buffer's malloc and free. 4 MiB (RENDER-PROBE): 16 MiB took every collection too (plant-rp4:
+// 0 cuts in 15 minutes) but lifted each threshold by 24 MiB (each collection 247-288 ms, the VM read up to 130 MiB);
+// 2-4 MiB caught every one in Herdr's engine (probe-pump). Never throws: a buffer the VM refuses is counted, not thrown.
+export const PUMP_BYTES = 4 * 1048576, PUMP_EVERY_MS = 250;
+// (A pump this slow took a collection: one with none is a malloc and a free (~0.02 ms); a collection of the window's VM
+// is 7 ms and more even on the Mac with 50,000 objects alive.)
+export const PUMP_GC_MS = 2;
+const PUMP_LAST = 16;
+// (Comet's own readout of it, for the checks and the gates' tracer, nothing on screen: pumps run, their ms without a
+// collection, collections taken (gcs), their ms in all and the longest, the newest PUMP_LAST [at, where, ms], buffers
+// the VM refused.)
+export const PUMP = { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, trace: null };
+const clock = () => typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
+/** One pump (WHERE: what it ran before, for the readout); its ms. (TEST-ONLY: PUMP.trace, an array, gets each WHERE.) */
+export function pump(where) {
+  if (PUMP.trace) PUMP.trace.push(where);
+  const t0 = clock();
+  try {
+    let b = new ArrayBuffer(PUMP_BYTES);
+    const o = { b };
+    b = null;
+    o.b = null;
+  } catch (_) { PUMP.refused++; return 0; }
+  const ms = clock() - t0;
+  PUMP.runs++;
+  if (ms < PUMP_GC_MS) { PUMP.idleMs += ms; return ms; }
+  PUMP.gcs++; PUMP.gcMs += ms;
+  if (ms > PUMP.most) PUMP.most = ms;
+  PUMP.last.push([Date.now(), String(where), Math.round(ms * 10) / 10]);
+  if (PUMP.last.length > PUMP_LAST) PUMP.last.shift();
+  return ms;
+}
+// (One timer for every copy (this module is the build's, every copy shares it): armed by a render of a copy that's on
+// screen, it pumps every PUMP_EVERY_MS while that copy says it's on screen (its pumpShown(): not closed, the window shown,
+// not frameless, a pane on its screen); else it ends, and the next render of a copy on screen arms it again. A tick older
+// than PUMP_LOST_MS is a timer that went with its copy: the next render arms another (its generation stops the old one,
+// should it ever tick).)
+const PT = { gen: 0, m: null, at: 0 };
+const PUMP_LOST_MS = 4 * PUMP_EVERY_MS;
+export function pumpArm(m, cx) {
+  if (!m || m.closed || (PT.m && Date.now() - PT.at < PUMP_LOST_MS)) return;
+  const gen = ++PT.gen;
+  PT.m = m; PT.at = Date.now();
+  try { cx.timer.after(PUMP_EVERY_MS, cx => pumpTick(gen, cx)); } catch (_) { PT.m = null; }
+}
+function pumpTick(gen, cx) {
+  if (gen !== PT.gen) return;
+  const m = PT.m;
+  if (!m || m.closed || !m.pumpShown()) { PT.m = null; return; }
+  PT.at = Date.now();
+  pump("timer");
+  try { cx.timer.after(PUMP_EVERY_MS, cx => pumpTick(gen, cx)); } catch (_) { PT.m = null; }
+}
+/** A copy closing (M): the timer it holds stops; the next render of another copy arms one. */
+export const pumpLeave = m => { if (PT.m === m) { PT.m = null; PT.gen++; } };
+/** TEST-ONLY: the timer's state ({m, at}) and a check's world started with none. */
+export const pumpTimer = () => ({ m: PT.m, at: PT.at });
+export const forgetPump = () => { PT.m = null; PT.gen++; PT.at = 0; Object.assign(PUMP, { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, trace: null }); };

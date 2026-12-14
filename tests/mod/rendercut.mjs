@@ -1,0 +1,147 @@
+// Part RENDERCUT-2C (Dec 14 2026): no cut render and no cut task (renderprobe-report.md's plan), each section failing on
+// mod-2c3 97ff15e3:
+//    1. The collection pump (pump.js): a 4 MiB buffer made and let go before an answer's parse, its apply (each slice, a
+//       whole picture's Book), the begin, each stage and the commit (before the stage's own work), a relayout made at once;
+//       from one timer every 250 ms while the copy is on screen, however many parts render; none from the timer while the
+//       window is hidden or the copy frameless, again once it's drawn; a buffer the VM refuses is counted, never thrown,
+//       and the picture is still taken and drawn.
+//   node tests/mod/rendercut.mjs        (RC_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-rendercut.json's copy)
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { world, S, loadMod, modFile } from "./harness.mjs";
+
+let passed = 0;
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+const ONLY = process.env.RC_ONLY ? Number(process.env.RC_ONLY) : null;
+const on = n => ONLY === null || ONLY === n;
+const mod = await loadMod(), main = mod.main;
+const H = () => globalThis.__cometHost;
+// (The pump's module, as loadMod made it; null on a build without one: every check of it then FAILs, saying so.)
+let P = null;
+try { P = await import(modFile("pump")); } catch (_) { P = null; }
+
+// ---- the world: a space at ~/w/sp (truth2c.mjs's) ---------------------------------------------------------------------
+const HOME = "/Users/o", SPF = `${HOME}/w/sp`;
+const herdrSpace = (id, name, folder) => ({ id, index: 1, name, named: true, folder, machine: null, branch: null, active: true, status: null, tabs: [{ id: `tab-${id}`, index: 1, name: "1", active: true }] });
+const SP = herdrSpace("sp", "sp", SPF);
+const Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+let PID = 4190000;
+function proc(id, name, places, o = {}) {
+  return { id, pid: o.pid ?? ++PID, name, argv: o.argv ?? [name], argc: (o.argv ?? [name]).length, terminal: "t1", tab: 1, agent: null, parent: o.parent ?? null,
+    running: o.running ?? true, started: o.started ?? 0, ended: o.ended ?? null, count: o.count ?? 1, at: places.at(-1)?.[0] ?? null,
+    trail: places.map(p => [p[0], p[2]]), files: places.map(p => [p[0], 1, p[2]]), places, skipped: 0, read: places.length, written: 0, read_out: 0, written_out: 0,
+    last30: Z30(), outside: false, ...(o.more ?? {}) };
+}
+const entry = (path, who, o = {}) => { const top = who.reduce((a, w) => w[3] >= a[3] ? w : a); return { path, did: top[1], last: top[3], score: 1, who, ...o }; };
+function picture(seq, at, procs, files, o = {}) {
+  return { comet: 1, kind: "picture", seq, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: `${HOME}/T`, always: false, open: true },
+    procs, files, outside: o.outside ?? [], alerts: o.alerts ?? [], unseen: o.unseen ?? 0, hidden_reads: o.hidden_reads ?? 0, missed: 0, ...(o.more ?? {}) };
+}
+async function treeWorld(o = {}) {
+  main.forgetHistories?.();
+  P?.forgetPump?.();
+  const w = await world({ spaces: [SP], pics: [], history: o.history ?? 300, size: o.size ?? [1800, 1300], shared: { "comet.safety": false, ...(o.shared ?? {}) } });
+  await w.frame(5);
+  return w;
+}
+async function show(w, pic) {
+  const m = w.monitor();
+  w.core.push(pic);
+  for (let i = 0; i < 60 && m.pic?.seq !== pic.seq; i++) await w.frame(50);
+  assert.equal(m.pic?.seq, pic.seq, `(picture ${pic.seq} taken)`);
+  for (let i = 0; i < 10; i++) await w.frame(16);
+  noErrors(w);
+  return m;
+}
+// (A busy cat in bash: picture SEQ at the stub's now, N files read, each file at its own fixed time (the files a
+// picture before had come unchanged: the next is answered as changes).)
+const B = "1@1", CT = `${B}/cat`;
+function busy(seq, n, t1) {
+  const T = H().clock, files = Array.from({ length: n }, (_, i) => `d${i % 7}/f${i}.txt`);
+  return picture(seq, T, [proc(B, "bash", [], { started: t1 - 60_000 }), proc(CT, "cat", files.slice(-3).map((f, i) => [f, "read", t1 + n - 3 + i]), { parent: B, started: t1 })],
+    files.map((f, i) => entry(f, [[CT, "read", 1, t1 + i]])));
+}
+// (Every ArrayBuffer made while ON: its size, logged into the pump's trace when it has one, so a trace reads
+// [..., "tree", "AB:4194304", ...]: the pump's place, then its buffer; REFUSE: the pump's size refused with a thrown null,
+// as QuickJS's out of memory can be.)
+const RealAB = globalThis.ArrayBuffer;
+const AB = { on: false, refuse: false, sizes: [] };
+globalThis.ArrayBuffer = new Proxy(RealAB, { construct(t, a, nt) {
+  if (AB.on) { AB.sizes.push(a[0]); P?.PUMP?.trace?.push(`AB:${a[0]}`); if (AB.refuse && a[0] === (P?.PUMP_BYTES ?? 4194304)) throw null; }
+  return Reflect.construct(t, a, nt);
+} });
+
+// ---- 1. the collection pump ---------------------------------------------------------------------------------------------
+if (on(1)) {
+  if (!P?.pump || !P?.PUMP) assert.fail("1: no collection pump (mod/mods/comet/pump.js): at 97ff15e3 a collection lands wherever the heap crosses its threshold, renders included");
+  assert.equal(P.PUMP_BYTES, 4 * 1048576, "the pump holds 4 MiB (RENDER-PROBE: 16 MiB lifted each threshold 24 MiB)");
+  const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50;
+  // (The stages' own work marked in the trace, after the pump's place: the tree's layout, the history, the files rows.)
+  const mark = (o, name, label) => { const f = o[name]; o[name] = function (...a) { P.PUMP.trace?.push(label); return f.apply(this, a); }; };
+  mark(m, "treeLay", "work:tree"); mark(m, "histTake", "work:history");
+  AB.on = true; AB.sizes = [];
+  P.PUMP.trace = [];
+  await show(w, busy(1, 40, T1));
+  const t1 = P.PUMP.trace.slice();
+  // (A second picture, taken as changes: the apply's slices pumped too.)
+  P.PUMP.trace = [];
+  await show(w, busy(2, 45, T1));
+  const t2 = P.PUMP.trace.slice();
+  // (A relayout made at once: a setting's.)
+  P.PUMP.trace = [];
+  m.relaySoon && S.call(w.root, "event", cx => m.relaySoon(cx));
+  const t3 = P.PUMP.trace.slice();
+  P.PUMP.trace = null;
+  const at = (t, where) => t.indexOf(where);
+  const before = (t, a, b) => at(t, a) >= 0 && at(t, b) > at(t, a);
+  const buf = (t, where) => t[at(t, where) + 1] === `AB:${P.PUMP_BYTES}`;
+  const stages = ["begin", "visible", "tree", "history", "files", "counts", "commit"];
+  if (process.env.RC_DBG) console.log(JSON.stringify({ t1, t2, t3, n: m.changesN, log: m.changesLog }));
+  const seen = { first: t1.filter(x => !x.startsWith("AB:")), second: t2.filter(x => !x.startsWith("AB:")), relay: t3.filter(x => !x.startsWith("AB:")) };
+  const okPlaces = ["answer", "whole", ...stages].every(s => at(t1, s) >= 0 && buf(t1, s)) && before(t1, "answer", "whole") && before(t1, "whole", "begin") && before(t1, "tree", "work:tree") && before(t1, "history", "work:history") && stages.every((s, i) => i === 0 || before(t1, stages[i - 1], s));
+  const okApply = at(t2, "apply") >= 0 && buf(t2, "apply") && before(t2, "answer", "apply") && before(t2, "apply", "begin");
+  const okRelay = at(t3, "relayout") >= 0 && buf(t3, "relayout");
+  assert(okPlaces && okApply && okRelay, `a 4 MiB buffer before an answer's parse, its apply, the begin, each stage (before the stage's own work) and the commit, and before a relayout made at once (${JSON.stringify(seen)})`);
+  pass(`1a: the pump before an answer's parse, its apply, the begin, each of the ${stages.length - 2} stages before its work and the commit, and a relayout at once (${seen.first.length} pumps for the first picture)`);
+  // (1b. The timer: every 250 ms while on screen, one timer however many parts render.)
+  const timer = () => (P.PUMP.trace ?? []).filter(x => x === "timer").length;
+  P.PUMP.trace = [];
+  for (let t = 0; t < 2000; t += 16) await w.frame(16);
+  const shown = timer();
+  // (Hidden: none from the timer once it has looked.)
+  P.PUMP.trace = [];
+  w.h.win = { visible: false };
+  for (let t = 0; t < 2000; t += 50) { await S.advance(50); await S.settle(); }
+  const hidden = timer();
+  // (Shown again: the first render (Herdr draws a window shown again) arms it again.)
+  w.h.win = {};
+  P.PUMP.trace = [];
+  S.call(w.root, "event", cx => cx.notify());
+  for (let t = 0; t < 1000; t += 16) await w.frame(16);
+  const back = timer();
+  // (Frameless: a draw asked for 5 s ago and none since, while Herdr calls the window visible.)
+  P.PUMP.trace = [];
+  m.drawAsked = Date.now() - 5000; m.drawMore = 1;
+  for (let t = 0; t < 2000; t += 50) { await S.advance(50); await S.settle(); }
+  const frameless = timer();
+  m.drawAsked = null; m.drawMore = 0;
+  for (let t = 0; t < 600; t += 16) await w.frame(16);
+  P.PUMP.trace = null;
+  noErrors(w);
+  const okTimer = shown >= 7 && shown <= 9 && hidden <= 1 && back >= 3 && back <= 5 && frameless <= 1;
+  assert(okTimer, `the pump's timer: every 250 ms while on screen (one timer for every part's renders), none while hidden or frameless, again once drawn (2 s shown ${shown}, 2 s hidden ${hidden}, 1 s back ${back}, 2 s frameless ${frameless})`);
+  pass(`1b: the pump's timer every 250 ms on screen (${shown} in 2 s of frames), ${hidden} while hidden, ${frameless} frameless, ${back} in 1 s back`);
+  // (1c. A buffer the VM refuses: counted, never thrown; the picture still taken and drawn.)
+  const r0 = P.PUMP.refused;
+  AB.refuse = true;
+  await show(w, busy(3, 50, T1));
+  for (let t = 0; t < 600; t += 16) await w.frame(16);
+  AB.refuse = false;
+  noErrors(w);
+  assert(P.PUMP.refused - r0 >= 5 && m.pic?.seq === 3, `a refused buffer is counted, never thrown, and the picture is drawn (refused ${P.PUMP.refused - r0}, drawn ${m.pic?.seq})`);
+  pass(`1c: a buffer the VM refuses is counted (${P.PUMP.refused - r0}), never thrown, and the picture is taken and drawn`);
+  AB.on = false;
+}
+
+console.log(`rendercut: ${passed} passed`);

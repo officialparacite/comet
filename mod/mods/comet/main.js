@@ -56,6 +56,9 @@ import { unseenAlerts } from "./view.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, widthOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
+// ((RENDERCUT-2C) The collection pump (pump.js): before each stage, an answer's apply and a relayout made at once, and from
+// its timer while a copy is on screen.)
+import { pump, pumpArm, pumpLeave } from "./pump.js";
 import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, settingsOpen } from "./settings.js";
 import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
@@ -294,8 +297,8 @@ const inside = e => { const l = e?.local_position, b = e?.bounds; return Boolean
 class Part extends View {
   init(p) { this.key = p?.key; }
   // ((CRASH4) Each part's render looks first for a job of its copy Herdr cut off (cutSeen): the drawn values back before
-  // anything is drawn.)
-  render(cx) { const m = PARTS.get(this.key); m?.cutSeen?.(cx); m?.seenAgain?.(cx); return m?.[this.constructor.draw]?.(cx, this) ?? div(); }
+  // anything is drawn.) ((RENDERCUT-2C) And arms the pump's timer while its copy is on screen (pump.js pumpArm).)
+  render(cx) { const m = PARTS.get(this.key); m?.cutSeen?.(cx); m?.seenAgain?.(cx); pumpArm(m, cx); return m?.[this.constructor.draw]?.(cx, this) ?? div(); }
 }
 class TopPart extends Part { static draw = "drawTop"; }
 // ((FRAMES-B1, cut 5) The kind chips in the bar: a part of their own, so a count or a flash draws them alone.)
@@ -1138,7 +1141,8 @@ export class Monitor {
       let pic = null;
       if (way) {
         const job = B.applyJob(a, key);
-        while ((pic = job.run(slice ? undefined : Infinity)) === undefined) {
+        // ((RENDERCUT-2C) The pump before each slice's turn (pump.js).)
+        while ((pump("apply"), pic = job.run(slice ? undefined : Infinity)) === undefined) {
           if (await slice()) continue;
           if (B.job === job) { B.clear("its loop stood down mid-apply"); if (B === this.book) this.changesWhole = true; }
           return undefined;
@@ -1168,6 +1172,7 @@ export class Monitor {
       return pic;
     }
     if (a?.kind === "picture") {
+      pump("whole");
       const pic = B.whole(a, key);
       this.changesN.whole++;
       lateUsed(B);
@@ -1412,7 +1417,7 @@ export class Monitor {
   relaySoon(cx, what = RELAY_WHAT, vis = undefined) {
     // ((LAYOUT-2C, finding 8) A relayout at once and what it draws, marked (turnWork) as the click's second turn is.)
     // ((LAYOUT-2C2, the review's issue 7) Put back in a finally: a cut leaves it, a throw doesn't; an earlier job's kept.)
-    if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis); this.refresh(what, cx); } finally { this.turnWork = w0; } return; }
+    if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { pump("relayout"); this.relayout(vis); this.refresh(what, cx); } finally { this.turnWork = w0; } return; }
     // ((CRASH2, the review's L5) A dead chain let go first, so what's wanted now is kept for the chain started here.)
     const busy = this.stagingNow();
     this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null, vis: vis !== undefined ? vis : this.relayWant?.vis };
@@ -1456,6 +1461,7 @@ export class Monitor {
   // relayout() makes them (flowTake), the refresh it was wanted with (the files Inspector's rows and the chips' counts made
   // already); its work to the gate (layWas), its turn to the share.)
   relayCommit(St, cx) {
+    pump("commit");
     const t0 = clockMs(), w0 = Date.now();
     stageSet(this, St);
     this.alertsMoved();
@@ -1468,6 +1474,8 @@ export class Monitor {
   // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
   // gesture going on (the picture held, taken at its end: gestureOver). Null: nothing to take now. Else the stage record.
   stageBegin(pic, cx) {
+    // ((RENDERCUT-2C) The pump before the turn's work, outside its time (pump.js).)
+    pump("begin");
     const t0 = clockMs(), w0 = Date.now(), read = this.parseMs ?? 0, rwall = this.parseWall ?? 0;
     this.parseMs = 0;
     this.parseWall = 0;
@@ -1518,6 +1526,9 @@ export class Monitor {
   }
   // Stage NAME of St's picture (stage.js STAGES), with its fields in the monitor's (stageIn), timed.
   stageRun(St, name, cx) {
+    // ((RENDERCUT-2C) The pump before each stage, outside its time (pump.js): a collection due lands here, not in the
+    // stage's work or the render after it.)
+    pump(name);
     const t0 = clockMs(), w0 = Date.now();
     stageIn(this, St, () => {
       const pic = St.pic, base = St.base;
@@ -1585,6 +1596,7 @@ export class Monitor {
   // The commit: St's fields put in the monitor's for good (stageSet), the flow's cables and ripples, the rest of take()
   // as before; the refresh the next render draws (the files Inspector's rows and the chips' counts already made).
   stageCommit(St, cx) {
+    pump("commit");
     const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;
     stageSet(this, St);
     this.alertsMoved();
@@ -2823,6 +2835,8 @@ export class Monitor {
   async close(_cx) {
     this.closed = true;
     PARTS.delete(this.pk);
+    // ((RENDERCUT-2C) The pump's timer, when this copy holds it, stops (pump.js: another copy's render arms its own).)
+    pumpLeave(this);
     // ((CRASH4) Its series table left: gone with the space's last view.)
     this.book?.leave();
     // ((MOD-2C3b, REV-MOD-2C3 finding 7) Its space's late store rests (its copies let go, each path's arrival kept, as at a
@@ -3749,6 +3763,9 @@ export class Monitor {
   // (Whether a draw asked for hasn't come in FRAMELESS_MS, no render of the copy or a part since, and pictures still come
   // (another new one taken since): a picture that stays undrawn while nothing new comes costs nothing, the ask waits.)
   frameless() { return this.drawAsked != null && this.drawMore > 0 && Date.now() - this.drawAsked > FRAMELESS_MS; }
+  // ((RENDERCUT-2C) Whether the pump's timer goes on for this copy (pump.js): open, the window shown, frames coming (not
+  // frameless), a pane on its screen (nav.js onScreen: comet's layout or another tab shown puts it off).)
+  pumpShown() { return !this.closed && hostWindow()?.visible !== false && !this.frameless() && this.nav.onScreen(); }
   drawMap(cx, part) {
     this.canvas.drawn(cx);
     const L = this.L;
@@ -5970,6 +5987,8 @@ export class Monitor {
     // ((CRASH4) A job of this copy Herdr cut off: the drawn values back first (cutSeen).)
     this.cutSeen(cx);
     this.seenAgain(cx);
+    // ((RENDERCUT-2C) The pump's timer armed while a copy is on screen (pump.js pumpArm).)
+    pumpArm(this, cx);
     // A popup over the monitor closed (comet's settings, the prefix mod's ^b bar: shared comet.kb's
     // `at` is newer than the last one seen): Herdr gave the keyboard to the window; take it back (a pane
     // only while it's the focused pane: the owner was in it).

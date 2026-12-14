@@ -1,0 +1,80 @@
+[
+ [
+  "RC-0 (comment only, must survive) the pump's words",
+  "pump.js",
+  "// collection it costs the buffer's malloc and free.",
+  "// collection it costs only the buffer's malloc and free."
+ ],
+ [
+  "RC-1a (RENDERCUT-2C item 1) no pump before a stage",
+  "main.js",
+  "    pump(name);\n    const t0 = clockMs(), w0 = Date.now();\n",
+  "    const t0 = clockMs(), w0 = Date.now();\n"
+ ],
+ [
+  "RC-1b (item 1) no pump before an answer's parse",
+  "engine.js",
+  "  pump(\"answer\");\n",
+  "\n"
+ ],
+ [
+  "RC-1c (item 1) the pump at 16 MiB, RENDER-PROBE's first size",
+  "pump.js",
+  "export const PUMP_BYTES = 4 * 1048576,",
+  "export const PUMP_BYTES = 16 * 1048576,"
+ ],
+ [
+  "RC-1d (item 1) the timer goes on while the window is hidden",
+  "main.js",
+  "  pumpShown() { return !this.closed && hostWindow()?.visible !== false && !this.frameless() && this.nav.onScreen(); }",
+  "  pumpShown() { return !this.closed && !this.frameless() && this.nav.onScreen(); }"
+ ],
+ [
+  "RC-1e (item 1) the timer goes on while the copy is frameless",
+  "main.js",
+  "  pumpShown() { return !this.closed && hostWindow()?.visible !== false && !this.frameless() && this.nav.onScreen(); }",
+  "  pumpShown() { return !this.closed && hostWindow()?.visible !== false && this.nav.onScreen(); }"
+ ],
+ [
+  "RC-1f (item 1) a buffer the VM refuses thrown out of the pump",
+  "pump.js",
+  "  } catch (_) { PUMP.refused++; return 0; }\n",
+  "  } finally { /* none */ }\n"
+ ],
+ [
+  "RC-1g (item 1) the timer never armed again after its first tick",
+  "pump.js",
+  "  pump(\"timer\");\n  try { cx.timer.after(PUMP_EVERY_MS, cx => pumpTick(gen, cx)); } catch (_) { PT.m = null; }\n",
+  "  pump(\"timer\");\n"
+ ],
+ [
+  "RC-1h (item 1) a timer armed at every render (no one timer for the copies)",
+  "pump.js",
+  "  if (!m || m.closed || (PT.m && Date.now() - PT.at < PUMP_LOST_MS)) return;\n  const gen = ++PT.gen;\n",
+  "  if (!m || m.closed) return;\n  const gen = PT.gen;\n"
+ ],
+ [
+  "RC-1i (item 1) a relayout made at once without its pump",
+  "main.js",
+  "try { pump(\"relayout\"); this.relayout(vis);",
+  "try { this.relayout(vis);"
+ ],
+ [
+  "RC-1j (item 1) the commit without its pump",
+  "main.js",
+  "  stageCommit(St, cx) {\n    pump(\"commit\");\n",
+  "  stageCommit(St, cx) {\n"
+ ],
+ [
+  "RC-1k (item 1) the begin without its pump",
+  "main.js",
+  "    pump(\"begin\");\n",
+  "\n"
+ ],
+ [
+  "RC-1l (item 1) the apply's slices without the pump",
+  "main.js",
+  "        while ((pump(\"apply\"), pic = job.run(slice ? undefined : Infinity)) === undefined) {",
+  "        while ((pic = job.run(slice ? undefined : Infinity)) === undefined) {"
+ ]
+]
