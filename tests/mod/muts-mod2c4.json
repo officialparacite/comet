@@ -1114,5 +1114,11 @@
 "flow.js",
 "&& this.lightAt(t.row.key, now) === null;",
 ";"
+],
+[
+"MOD2C4-186 (MOD-2C4g, the lead's item 9) the chips' counts never moved on between pictures as held rows light (stale while no row waits)",
+"main.js",
+"if (k.took === undefined || k.took !== took || (due && now >= k.next)) {",
+"if (k.took === undefined || k.took !== took) {"
 ]
 ]

@@ -1274,7 +1274,7 @@ if (on(16)) {
 // writes on), 6 ("read 1×" for a stat), 8 (joined spaces merged a content read into a details read).)
 if (on(17)) {
   const B = "1@1", E = "1@1/eza", P17 = process.env.T2C_PART ?? null, part = x => P17 === null || P17 === x;
-  // (T2C_PART=a|a2|a3|a4|a5|a6|b|c|d|e|f|g: that part alone, to see each fail on the mod before it.)
+  // (T2C_PART=a|a2|a3|a4|a5|a6|b|c|d|e|f|g|i: that part alone, to see each fail on the mod before it.)
   // ((MOD-2C4g) The rows drawn lit, what the files Inspector lists of KEYS and the chips' counts, frame by frame (16 ms, as
   // Herdr draws them) to the end of the flow's motion. A row is drawn lit once it's drawn and its light has come (not among
   // the rows the last render drew waiting: main.js rowWaits, rowsWait), and stays so while a newer touch's light waits
@@ -1616,6 +1616,35 @@ if (on(17)) {
       noErrors(w);
     }
     assert(!bad.length, `a held alert's row lighting with a file's: 👁 and ⚠ with the rows drawn lit, the files Inspector listing them, at every frame (28cbfa02: 👁 0 with .env and a1.txt lit and listed) (${bad.join(" | ")})`);
+  }
+  // (i) (Part MOD-2C4g, the lead's item 9: REV-GATES-2C's smoke rv2c-rl2 on 5518df17 drew "kind chips (as drawn)" unlike
+  // their pictures' for 5.1-113 s) A busy new program, writing a new file every 300 ms for 20 s, a picture every 250 ms,
+  // 16 ms frames between: the chips' counts as the rows show them (countsFor.shown, what the gate's recorder logs as drawn)
+  // differ from the picture's (countsFor.n) for less than the gate's as-drawn limit at a time (5 s: sync-verdict2.py
+  // AS_DRAWN_MS; 2.9 s here, the cable's growth and the catch-up), and only while a row's light still waits; the chips
+  // drawn are those counts (5518df17 and 28cbfa02: one 20 s stretch, every row 1.1 s behind its touch while it ran).
+  if (part("i")) {
+    const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, CG = `${B}/cargo`, recs = [];
+    await show(w, picture(1, T1, [proc(B, "bash", [], { started: T1 - 60_000 })], []));
+    for (let i = 0; i < 20; i++) await w.frame(16);
+    const T0 = H().clock, key = c => c ? [c.read, c.write, c.new, c.gone].join(",") : null;
+    const held = () => { const C = m.liveCounts, F = m.flow, wt = F && F.took === m.L ? m.pathWaits(m.L) : null; let n = 0; if (C?.prev && wt) for (const [q, x] of C.prev) { let at = wt(q); if (at !== null && x.due !== undefined && x.due < at) at = x.due; if (at !== null && at > F.now) n++; } return n; };
+    for (let i = 1; i <= 100; i++) {
+      const now = H().clock, own = [];
+      for (let k = 0; T0 + 300 * k + 40 <= Math.min(now, T0 + 20_000); k++) own.push([`src/f${k}.rs`, "write", T0 + 300 * k + 40]);
+      if (i <= 80) w.core.push(picture(1 + i, now, [proc(B, "bash", [], { started: T1 - 60_000 }), proc(CG, "cargo", own.filter(x => x[2] > now - 250), { parent: B, pid: 951, started: T0 })],
+        own.map(([q, , t]) => entry(q, [[CG, "write", 1, t]]))));
+      for (let f = 0; f < 15; f++) { await w.frame(f < 14 ? 16 : 26); const k = m.countsFor; recs.push({ t: H().clock - T0, n: key(k?.n), s: key(k?.shown), d: ["read", "write", "new", "gone"].map(x => chip(w, x)).join(","), c: key(m.counts()), held: held() }); }
+    }
+    let cur = null, most = 0, stale = null, drawnOff = null;
+    for (const r of recs) {
+      const off = r.s !== null && r.s !== r.n;
+      if (off && !r.held && !stale) stale = r;
+      if (r.d !== r.c && !drawnOff) drawnOff = r;
+      if (off) { cur ??= r.t; most = Math.max(most, r.t - cur); } else cur = null;
+    }
+    assert(most < 5000 && !stale && !drawnOff, `a busy new program: the chips' counts as the rows show them unlike the picture's for under 5 s at a time, only while a row's light waits, and drawn so (5518df17: 20 s at once) (${JSON.stringify({ most, stale, drawnOff })})`);
+    noErrors(w);
   }
   pass("17 (MOD-2C4e): a new cable's ripples wait for it to land at / (/ lights then, its rows as their ripples arrive), the files Inspector and the 👁 chip follow the rows; fresh folders on a ripple's way show as its front reaches them; the close rule looks each toucher up once and passes over touches older than the close; a details read is said \"details read N×\" (History: \"read the details of\"); joined spaces merge a row's kinds key by key");
 }
