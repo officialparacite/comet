@@ -132,11 +132,13 @@ export class Pointing {
     this.L = null;
     // ((SHOW-M2) The pointed picture's library paths (flow.js libPaths), null: none.)
     this.libs = null;
-    // (fadeNow) Each part's level as last drawn while pointing or easing back: "kind\0ref" -> {from, to, t0, v}; when
-    // what's pointed at last changed; until when something drawn with fadeNow eases.
+    // (fadeNow) Each part's level as last drawn while pointing or easing back: "kind\0ref" -> {from, to, t0, v, d}; when
+    // what's pointed at last changed; until when something drawn with fadeNow eases. ((MOD-2C3d, REV-MOD-2C3c finding 3)
+    // d: when the part was drawn last; drawn: the newest draw's clock (forget).)
     this.cur = new Map();
     this.changed = -Infinity;
     this.until = -Infinity;
+    this.drawn = -Infinity;
     // ((FP2) Since when each path lives on the map now (path -> ms; main.js gives Health.since): its touchers before then
     // aren't linked. Null: every toucher.)
     this.since = null;
@@ -161,6 +163,7 @@ export class Pointing {
   }
   /** A new layout L (or picture PIC) while pointing: what's linked worked out again on it (new touches light). */
   take(L, pic) {
+    this.forget();
     if (!this.P) { this.L = L ?? null; return; }
     this.lit = L && L.mode === "tree" ? linked(L, pic, this.P, this.touches(L, pic), this.hist) : null;
     this.L = L ?? null;
@@ -191,20 +194,33 @@ export class Pointing {
    * changed (seen first at NOW: the parts that read it are drawn again at the change). For what's drawn each frame. */
   fadeNow(kind, ref, now) {
     const to = this.fadeAt(kind, ref), k = `${kind}\u0000${ref}`;
+    this.drawn = now;
     let s = this.cur.get(k);
     if (!s) {
       if (to === 1 && !this.lit) return 1;
       // (First drawn within POINT_MS of the change: it was there at 1 and eases from the change; later: a new part, shown
       // at its level at once.)
       const fresh = now - this.changed < POINT_MS && to !== 1;
-      s = fresh ? { from: 1, to, t0: this.changed, v: 1 } : { from: to, to, t0: now, v: to };
+      s = fresh ? { from: 1, to, t0: this.changed, v: 1, d: now } : { from: to, to, t0: now, v: to, d: now };
       this.cur.set(k, s);
       if (fresh) this.until = Math.max(this.until, this.changed + POINT_MS);
-    } else if (s.to !== to) { s.from = s.v; s.to = to; s.t0 = now; this.until = Math.max(this.until, now + POINT_MS); }
+    } else {
+      s.d = now;
+      if (s.to !== to) { s.from = s.v; s.to = to; s.t0 = now; this.until = Math.max(this.until, now + POINT_MS); }
+    }
     const u = Math.max(0, Math.min(1, (now - s.t0) / POINT_MS));
     s.v = u >= 1 ? s.to : Math.round((s.from + (s.to - s.from) * easeOut(u)) * STEP) / STEP;
     if (u >= 1 && s.to === 1 && !this.lit) this.cur.delete(k);
     return s.v;
+  }
+  /** ((MOD-2C3d, REV-MOD-2C3c finding 3) The parts not drawn for POINT_MS before the newest draw, their ease done, let go
+   * (take: each new layout). While the pointer rested on something, every cable, head and spark drawn kept its entry:
+   * under his reel ~90 more a minute, ~5,000 an hour (~2 MB of node heap). A part drawn again later starts at its level,
+   * as a new one does. By the draws' own clock (the flow's), so a still flow, drawn last long ago, keeps what it drew. */
+  forget() {
+    const D = this.drawn;
+    if (!this.cur.size || !Number.isFinite(D)) return;
+    for (const [k, s] of this.cur) if (D - s.d >= POINT_MS && D - s.t0 >= POINT_MS) this.cur.delete(k);
   }
   /** Whether something drawn with fadeNow still eases at NOW (the flow's timer goes on for it). */
   easing(now) {

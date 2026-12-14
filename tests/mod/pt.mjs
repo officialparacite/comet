@@ -298,6 +298,32 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   pass("a new picture while pointing: its touches light what they link (rustc's read of Cargo.toml lights its row)");
 }
 
+// ---- (MOD-2C3d, REV-MOD-2C3c finding 3) the pointing's levels while the pointer rests: what's no longer drawn goes ------
+// (Pointing.cur kept an entry for every cable, head and spark the flow drew while something was lit, and let go only once
+// nothing was: his reel with the pointer resting on a row, ~90 more a minute. Now each new layout (take) lets go the
+// parts not drawn for POINT_MS before the newest draw, their ease done. Here 200 comets come and go, a new one drawn every
+// 100 ms (a cable and a head each), a new layout every second, while rustc's cable is drawn every 50 ms: the gone ones
+// let go, the drawn one kept through every layout.)
+{
+  const w = await treeWorld(), m = w.monitor();
+  await still(w);
+  await w.hover(`insp-proc:${KIRO}`);
+  await w.frame(POINT_DWELL_MS + 5);
+  const pt = m.pointing, t0 = m.flow.now + 1000, k = `cable\u0000${RUSTC}`;
+  assert(pt.on(), "(the pointer rests on kiro's row: something lit)");
+  let most = 0, kept = 0, takes = 0;
+  for (let i = 0; i < 200; i++) {
+    const t = t0 + i * 100;
+    pt.fadeNow("cable", `gone/x${i}`, t); pt.fadeNow("proc", `gone/x${i}`, t);
+    pt.fadeNow("cable", RUSTC, t); pt.fadeNow("cable", RUSTC, t + 50);
+    if (i % 10 === 9) { pt.take(m.L, m.pic); takes++; if (pt.cur.has(k)) kept++; }
+    most = Math.max(most, pt.cur.size);
+  }
+  assert(most <= 30 && kept === takes, `while the pointer rests, the parts no longer drawn are let go at each new layout (the most held ${most}: a layout's 20 new ones and a few; 57db670b: 400 and more), the one drawn every frame kept through each (${kept} of ${takes})`);
+  noErrors(w);
+  pass("the pointing's levels while the pointer rests: the parts no longer drawn let go at each new layout, one still drawn kept through each (REV-MOD-2C3c finding 3)");
+}
+
 // ---- holds: the comet list and the files list keep their order, the tree its places, while the pointer is on them --------
 {
   // ((R2F-c) Round 2's rows: with E8's exact files and T2's row life, Cargo.toml, Cargo.lock, README.md and DESIGN.md

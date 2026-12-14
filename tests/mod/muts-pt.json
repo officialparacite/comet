@@ -104,8 +104,8 @@
  [
   "PT17 a turn mid-ease starts from its old target",
   "point.js",
-  "    } else if (s.to !== to) { s.from = s.v; s.to = to;",
-  "    } else if (s.to !== to) { s.from = s.to; s.to = to;"
+  "      if (s.to !== to) { s.from = s.v; s.to = to;",
+  "      if (s.to !== to) { s.from = s.to; s.to = to;"
  ],
  [
   "PT18 the ease never ends (a timer when nothing fades)",
@@ -334,5 +334,23 @@
   "list.js",
   "R.id === this.m.sel, ui.fade ?? null, listLife(",
   "R.id === this.m.sel, null, listLife("
+ ],
+ [
+  "MOD2C3D-8 (REV-MOD-2C3c 3) the pointing's levels not let go at a new layout (57db670b: an entry for every part drawn while the pointer rests)",
+  "point.js",
+  "  take(L, pic) {\n    this.forget();\n",
+  "  take(L, pic) {\n"
+ ],
+ [
+  "MOD2C3D-9 (REV-MOD-2C3c 3) every level let go at a new layout (a part still drawn loses its ease)",
+  "point.js",
+  "for (const [k, s] of this.cur) if (D - s.d >= POINT_MS && D - s.t0 >= POINT_MS) this.cur.delete(k);",
+  "this.cur.clear();"
+ ],
+ [
+  "MOD2C3D-10 (REV-MOD-2C3c 3) a part drawn again isn't stamped (let go POINT_MS after it was first drawn, while still drawn)",
+  "point.js",
+  "      s.d = now;\n",
+  ""
  ]
 ]
