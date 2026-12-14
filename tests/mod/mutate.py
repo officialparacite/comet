@@ -245,6 +245,8 @@ LIST_SUITES["muts-mod2c6.json"] = "truth2c.mjs"
 LIST_SUITES["muts-mod2c6b.json"] = "merge2m2c1.mjs"
 # ((RENDERCUT-2Cc) A hot reload's let-go of the pump's timer and the render mark (soak.mjs 6). Run with SOAK_ONLY=6.)
 LIST_SUITES["muts-rendercut-soak.json"] = "soak.mjs"
+# ((COUNTS-2C) REV-MERGE-2M2e's finding 3: a space switch, or an answer with no picture, lets go of the layout (truth2c 25).)
+LIST_SUITES["muts-counts2c.json"] = "truth2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

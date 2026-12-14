@@ -899,6 +899,12 @@ export class Monitor {
     this.L = null;
     this.seq = null;
     this.run = null;
+    // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) The space before's layout let go with its picture: the tree a held layout
+    // stood for (treeReal) and the flow's layout, picture and lights (flow.js letGo). Kept, they held the old space's
+    // layout until the new space's first take (for good when it sends none: a space gone, missing or none), and that
+    // first layout read the old space's lights for the paths nested spaces share.)
+    this.treeReal = null;
+    this.flow?.letGo();
     // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)
     this.alertsMoved();
     // ((MD) Another space: its own held picture.) ((CRASH4) The space before's series table left.)
@@ -1794,7 +1800,8 @@ export class Monitor {
       if (lag !== this.lag) { this.lag = lag; this.showHint(true); }
       return;
     }
-    if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.run = null; }
+    // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) And the layout with it, as follow() lets go of it: treeReal and the flow's.)
+    if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.run = null; this.treeReal = null; this.flow?.letGo(); }
     // ((MOD-2C2, REV-MOD-2C1 finding 4) The ⚠ and chips' memos let go of the picture and layout gone, as at a commit: kept,
     // they held them until the bar drew again (the whole spell while hidden), and ⚠'s memo was another picture's.)
     this.alertsMoved();
