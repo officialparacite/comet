@@ -478,6 +478,15 @@ export class Flow {
           if (k === t.row.key ? !(wk >= sh) : wk == null) this.waiting.set(k, sh);
         }
       }
+      // ((MOD-2C4g, REV-MOD-2C4f's finding 4) A library read (Library reads on) is no place: by its entry's who rows, a row a
+      // growing cable's process read lights and shows as that cable lands (the latest of its readers'), as any row with no
+      // ripple of its own, so it isn't lit, listed or counted before (it was at the take, a second before the cable).)
+      if (libs !== null && libs.size) for (const ls of [pic.files, pic.outside]) for (const e of Array.isArray(ls) ? ls : []) {
+        if (e?.library !== true || !Array.isArray(e.who) || !libs.has(e.path)) continue;
+        let land = -Infinity;
+        for (const w of e.who) { const id = w?.[0], t = Number(w?.[3]); if (typeof id === "string" && ids.has(id) && now - t <= REST_MS) { const l = this.landOf(id, now); if (l > land) land = l; } }
+        if (land > now) { const row = rowFor(L, e.path); if (row) this.landRow(L, row, land, fresh); }
+      }
       if (hid) for (const t of hid) t.land = this.landOf(t.pr.id, now);
       this.hold(hid, now, list.length ? Math.min(t0, first) : first);
       // (A new row with no ripple of its own shows with its parent, never before it.)
@@ -529,8 +538,18 @@ export class Flow {
   }
   // ((MOD-2C4g) The start of process ID's next ripple (to row KEY) catching up after its cable landed: LO (no sooner: its
   // last ripple's start, the take's rhythm) when fewer than RIPPLES_PER of its other ripples run at once then (ripple's
-  // rule: one that starts within RIPPLE_MS + TRACE_MS before it), else the first time that's so, HI at most (the rhythm's
-  // start: a ripple the cap refuses there is refused as before).)
+  // rule: one that starts within RIPPLE_MS + TRACE_MS before it), else the first time that's so, HI at most (GROW_MS after
+  // its own time: a ripple the cap refuses there is refused, as before).)
+  // ((MOD-2C4g) Row ROW (no ripple of its own) lighting at LAND, its cable's landing, and showing no sooner when it's new
+  // in this layout (FRESH), with the new folders on its way that nothing else made wait.)
+  landRow(L, row, land, fresh) {
+    this.lightLater(row.key, land);
+    if (fresh.has(row.key)) for (const k of chainOf(L, row) ?? [row.key]) {
+      if (!fresh.has(k)) continue;
+      const wk = this.waiting.get(k);
+      if (k === row.key ? !(wk >= land) : wk == null) this.waiting.set(k, land);
+    }
+  }
   catchUp(id, key, lo, hi) {
     const mine = [];
     for (const r of this.ripples) if (r.by === id && r.key !== key) mine.push(r.start);

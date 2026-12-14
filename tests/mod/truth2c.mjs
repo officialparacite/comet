@@ -1274,7 +1274,7 @@ if (on(16)) {
 // writes on), 6 ("read 1×" for a stat), 8 (joined spaces merged a content read into a details read).)
 if (on(17)) {
   const B = "1@1", E = "1@1/eza", P17 = process.env.T2C_PART ?? null, part = x => P17 === null || P17 === x;
-  // (T2C_PART=a|a2|a3|a4|a5|a6|b|c|d|e|f|g|i: that part alone, to see each fail on the mod before it.)
+  // (T2C_PART=a|a2|a3|a4|a5|a6|b|c|d|e|f|g|h|i: that part alone, to see each fail on the mod before it.)
   // ((MOD-2C4g) The rows drawn lit, what the files Inspector lists of KEYS and the chips' counts, frame by frame (16 ms, as
   // Herdr draws them) to the end of the flow's motion. A row is drawn lit once it's drawn and its light has come (not among
   // the rows the last render drew waiting: main.js rowWaits, rowsWait), and stays so while a newer touch's light waits
@@ -1672,6 +1672,27 @@ if (on(17)) {
       if (off) { cur ??= r.t; most = Math.max(most, r.t - cur); } else cur = null;
     }
     assert(most < 5000 && !stale && !drawnOff, `a busy new program: the chips' counts as the rows show them unlike the picture's for under 5 s at a time, only while a row's light waits, and drawn so (5518df17: 20 s at once) (${JSON.stringify({ most, stale, drawnOff })})`);
+    noErrors(w);
+  }
+  // (h) (Part MOD-2C4g, REV-MOD-2C4f's finding 4: library reads skipped the cable) With Library reads on, rd (a new cable)
+  // reads a.txt and b.txt (its places) and /usr/lib/libx.so (a library read: no place, its entry's who row): no frame has
+  // the library's row drawn (it's new), lit, listed or counted before rd's cable lands at `/`; 👁 and the files Inspector with the
+  // rows drawn lit at every frame (rv-sync.mjs RV_SCEN=lib; 5518df17: the library's row lit, listed and 👁 1 at the take).
+  if (part("h")) {
+    const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, RD = `${B}/rd`, LIB = "/usr/lib/libx.so", keys = ["a.txt", "b.txt", LIB];
+    await show(w, picture(1, T1, [proc(B, "bash", [], { started: T1 - 60_000 })], []));
+    for (let i = 0; i < 20; i++) await w.frame(16);
+    const T = H().clock + 50;
+    const pic = picture(2, T, [proc(B, "bash", [], { started: T1 - 60_000 }), proc(RD, "rd", [["a.txt", "read", T - 50], ["b.txt", "read", T - 49]], { parent: B, pid: 956, started: T - 60, more: { trail: [["a.txt", T - 50], ["b.txt", T - 49], [LIB, T - 48]] } })],
+      [entry("a.txt", [[RD, "read", 1, T - 50]]), entry("b.txt", [[RD, "read", 1, T - 49]])], { outside: [entry(LIB, [[RD, "read", 1, T - 48]], { library: true })], more: { show: { library: true } } });
+    w.core.push(pic);
+    for (let i = 0; i < 60 && m.pic?.seq !== 2; i++) await w.frame(16);
+    const c = m.flow.byId.get(RD), land = c ? c.born + FL.GROW_MS : null, libRow = m.L.row.get(LIB) ?? null;
+    const seen = [], at0 = await framesOf(w, keys, { most: 1 });
+    for (let i = 0; i < 200 && !(m.flow.now >= land); i++) { await w.frame(16); if (w.byId(`row:${LIB}`)) seen.push(Math.round(m.flow.now - land)); }
+    const fr = [...at0, ...await framesOf(w, keys)];
+    const early = fr.filter(r => r.t < land && (r.lit || r.listed || r.eye)).concat(seen.filter(t => t < 0).slice(0, 1).map(t => ({ drawn: t }))), off = fr.filter(r => r.eye !== r.lit || r.off.length);
+    assert(land !== null && libRow?.lib && !early.length && !off.length && fr.at(-1).lit === 3 && fr.at(-1).eye === 3, `Library reads on: a new cable's library row lit, listed and counted no sooner than the cable lands, 👁 and the files Inspector with the rows at every frame (5518df17: at the take) (${JSON.stringify({ land: land === null ? null : land - T, lib: libRow?.lib ?? null, early: early[0] ?? null, off: off[0] ?? null, end: fr.at(-1) })})`);
     noErrors(w);
   }
   pass("17 (MOD-2C4e): a new cable's ripples wait for it to land at / (/ lights then, its rows as their ripples arrive), the files Inspector and the 👁 chip follow the rows; fresh folders on a ripple's way show as its front reaches them; the close rule looks each toucher up once and passes over touches older than the close; a details read is said \"details read N×\" (History: \"read the details of\"); joined spaces merge a row's kinds key by key");

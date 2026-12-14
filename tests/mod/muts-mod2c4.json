@@ -1126,5 +1126,23 @@
 "main.js",
 "c.took === took && !(due && now >= c.next)) return c.n;",
 "c.took === took && !(now >= c.next)) return c.n;"
+],
+[
+"MOD2C4-188 (MOD-2C4g, REV-MOD-2C4f's finding 4) a growing cable's library read lights, is listed and counted at the take (no wait for the cable)",
+"flow.js",
+"        if (land > now) { const row = rowFor(L, e.path); if (row) this.landRow(L, row, land, fresh); }\n",
+""
+],
+[
+"MOD2C4-189 (MOD-2C4g, finding 4) a new row with no ripple of its own shown before its cable lands (lit then)",
+"flow.js",
+"    if (fresh.has(row.key)) for (const k of chainOf(L, row) ?? [row.key]) {",
+"    if (false) for (const k of chainOf(L, row) ?? [row.key]) {"
+],
+[
+"MOD2C4-190 (MOD-2C4g, finding 4) a library read waits for its readers' cables only while they're hidden from the lens (the shown ones' left out)",
+"flow.js",
+"if (typeof id === \"string\" && ids.has(id) && now - t <= REST_MS)",
+"if (typeof id === \"string\" && !ids.has(id) && now - t <= REST_MS)"
 ]
 ]
