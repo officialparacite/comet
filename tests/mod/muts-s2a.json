@@ -204,10 +204,10 @@
   "\n"
  ],
  [
-  "S2C-5 a staged relayout's commit draws nothing again (re-aimed RENDERCUT-2C: its line moved)",
+  "S2C-5 a staged relayout's commit draws nothing again",
   "main.js",
-  "    this.flowTake(St.base, St.vis);\n    this.countsReady();\n    this.refresh(St.what, cx);\n",
-  "    this.flowTake(St.base, St.vis);\n    this.countsReady();\n"
+  "    this.flowTake(St.base, St.vis);\n    this.refresh(St.what, cx);\n",
+  "    this.flowTake(St.base, St.vis);\n"
  ],
  [
   "S2C-6 a relayout's tree stage moves the picture's clock (re-aimed MOD-2C3: spaceClock)",

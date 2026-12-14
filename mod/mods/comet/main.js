@@ -1510,11 +1510,12 @@ export class Monitor {
     stageSet(this, St);
     this.alertsMoved();
     this.flowTake(St.base, St.vis);
-    this.countsReady();
     this.refresh(St.what, cx);
     St.times.push(["commit", clockMs() - t0, Date.now() - w0]);
     this.safeTurn(Date.now() - w0);
     this.layWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
+    // ((RENDERCUT-2C) The chips' counts here, off the commit's time (stageCommit's words).)
+    this.countsReady();
   }
   // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
   // gesture going on (the picture held, taken at its end: gestureOver). Null: nothing to take now. Else the stage record.
@@ -1648,14 +1649,9 @@ export class Monitor {
     const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;
     stageSet(this, St);
     this.alertsMoved();
-    // ((RENDERCUT-2C) The drawn picture's entries by path made here, in the commit's turn, not by its first render (list.js
-    // indexPic).)
-    indexPic(this.pic);
     // ((FF) In tree mode the flow's cables and heads, and the new picture's ripples and sparks: flowTake ((M1) after the tree's
     // layout: a new picture in tree mode is laid out as a tree here too, treeLay, not as boxes until the next relayout).)
     this.flowTake(base, St.vis);
-    // ((RENDERCUT-2C) The chips' counts and the ⚠ chip's for the drawn picture here, not in the bar's render (countsReady).)
-    this.countsReady();
     this.histTickSoon(cx);
     this.seq = Number(pic.seq) || 0;
     this.run = runOf(pic);
@@ -1681,6 +1677,12 @@ export class Monitor {
     this.refresh({ top: !before || topKey(before) !== topKey(pic) || this.lagDue() || JSON.stringify(this.filters.bar()) !== St.bar || Boolean(St.what?.top), map: true, insp: true, hint: true }, cx);
     St.times.push(["commit", clockMs() - t0, Date.now() - w0]);
     this.safeTurn(Date.now() - w0);
+    // ((RENDERCUT-2C) The drawn picture's entries by path (list.js indexPic) and the chips' counts and the ⚠ chip's
+    // (countsReady) made here, in the commit's turn, not by the first renders after it; after the commit's time is taken,
+    // so the safety limit's clock and the pace read the commit as before, when this work was the renders' (counted, it
+    // stepped the limit up on his reel: the hint line's "Safety limit" in rc2c-s1's b2-comet shot, none at 97ff15e3).)
+    indexPic(this.pic);
+    this.countsReady();
     // ((S2A) Its whole work in wall time: whether the next one is taken in stages and paced; (S2C) its layout's (the
     // answer's reading and the begin left out), whether the next relayout is.)
     this.workWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
@@ -1813,11 +1815,12 @@ export class Monitor {
     this.flowTake(now, vis);
     // ((H2) Rows whose life ran out since: their files below the files Inspector's line.)
     this.histTake(this.pic, now);
-    // ((RENDERCUT-2C) The chips' counts for the new layout here, not in the bar's render (countsReady).)
-    this.countsReady();
     this.safeTurn(Date.now() - w0);
     // ((S2C) Its work, whether the next relayout from a timer or a setting is made in stages: relaySoon.)
     this.layWas = Date.now() - w0;
+    // ((RENDERCUT-2C) The chips' counts for the new layout here, not in the bar's render, off the layout's time
+    // (stageCommit's words).)
+    this.countsReady();
     } finally { this.layWork = lay0; }
   }
   // ((M1) The tree's layout (FT's tree.js) for take() and relayout() alike: layout()'s options, the folders' chevrons

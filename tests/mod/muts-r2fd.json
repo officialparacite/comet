@@ -240,10 +240,10 @@
   "    this.parseMs = 0;\n    // ((C2, round 2) Several spaces"
  ],
  [
-  "R2FD-48 a relayout uncounted (S2A: its turn in the share) (re-aimed RENDERCUT-2C: its line moved)",
+  "R2FD-48 a relayout uncounted (S2A: its turn in the share)",
   "main.js",
-  "    this.histTake(this.pic, now);\n    // ((RENDERCUT-2C) The chips' counts for the new layout here, not in the bar's render (countsReady).)\n    this.countsReady();\n    this.safeTurn(Date.now() - w0);",
-  "    this.histTake(this.pic, now);\n    // ((RENDERCUT-2C) The chips' counts for the new layout here, not in the bar's render (countsReady).)\n    this.countsReady();"
+  "    this.histTake(this.pic, now);\n    this.safeTurn(Date.now() - w0);",
+  "    this.histTake(this.pic, now);"
  ],
  [
   "R2FD-51 leading dots kept",
