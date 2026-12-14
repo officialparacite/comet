@@ -1499,6 +1499,23 @@ if (on(17)) {
       const st = k => f.ripples.find(r => r.key === k)?.start ?? null, x1 = st("/w/x1"), x2 = st("/w/x2");
       assert(x1 === NOW + 840 && x2 === NOW + 940, `caught up at a picture's first touch, its next one in that picture starts at its own time (+840, +940; the old rule's shift kept: +1250) (${JSON.stringify({ x1: x1 === null ? null : x1 - NOW, x2: x2 === null ? null : x2 - NOW })})`);
     }
+    // (A touch past the caps waits for the latest ripple of the touches before it in its picture, another process's too, as
+    // MOD-2C4's rule says, beside its own process's latest (the cable's `lit`, `sh`): grown b touches b0-b4 (its five ripples),
+    // grown a touches a0 after them, b touches b5 (past b's cap, a new row) after that: b5 lights and shows no sooner than a0.)
+    {
+      const f = new FL.Flow(), NOW = 1_800_000_000_000, bs = ["/w/b0", "/w/b1", "/w/b2", "/w/b3", "/w/b4", "/w/b5"];
+      const mk = sp => { const rows = sp.map(([key, parent, kind]) => ({ id: `row:${key}`, key, path: key, name: key, parent, kind, live: true, gray: false })), row = new Map(rows.map(r => [r.key, r])); return { mode: "tree", rows, row, rowOf: new Map(rows.map(r => [r.path, r.key])), root: row.get("/"), spaces: [], circles: [], tries: mod.comets.tries(null) }; };
+      const G = L => ({ geo: { tier: "wide", prism: { x: 300, y: 100, w: 38, h: 860 }, pillar: { x: 1160, y: 100, w: 38, h: 860 }, tree: { x: 420, y: 80, w: 700, h: 900 }, rowH: 26, indent: 16, text: 1, scroll: 0 }, rowBox: k => { const i = L.rows.findIndex(r => r.key === k); return i < 0 ? null : { x: 420, y: 80 + 26 * i, w: 600, h: 22 }; } });
+      const L0 = mk([["/", null, "dir"], ["/w/", "/", "dir"], ["/w/za", "/w/", "file"], ["/w/zb", "/w/", "file"]]), L = mk([...[["/", null, "dir"], ["/w/", "/", "dir"], ["/w/za", "/w/", "file"], ["/w/zb", "/w/", "file"]], ...[...bs, "/w/a0"].map(k => [k, "/w/", "file"])]);
+      const pr = (id, places) => ({ id, name: id, running: true, hue: mod.look.HUES[0][1], parent: null, count: 1, trail: [], places });
+      f.take(mk([["/", null, "dir"]]), { at: NOW - 3000, alerts: [], procs: [] }, NOW - 3000, { G: G(L0) });
+      f.take(L0, { at: NOW - 1500, alerts: [], procs: [pr("a", [["/w/za", "read", NOW - 1550]]), pr("b", [["/w/zb", "read", NOW - 1550]])] }, NOW - 1500, { G: G(L0) });
+      for (let t = NOW - 1484; t < NOW; t += 16) f.step(t);
+      f.step(NOW);
+      f.take(L, { at: NOW, alerts: [], procs: [pr("b", [...bs.slice(0, 5).map((k, i) => [k, "read", NOW - 300 + i]), ["/w/b5", "read", NOW - 290]]), pr("a", [["/w/a0", "read", NOW - 295]])] }, NOW, { G: G(L) });
+      const a0 = f.lightAt("/w/a0", NOW), b5 = f.lightAt("/w/b5", NOW), wa = f.waits("/w/a0", NOW), wb = f.waits("/w/b5", NOW);
+      assert(f.byId.get("a")?.grown && f.byId.get("b")?.grown && !f.ripples.some(r => r.key === "/w/b5") && a0 !== null && b5 !== null && b5 >= a0 && wa !== null && wb !== null && wb >= wa, `a touch past the caps lights and shows no sooner than another process's touch before it in its picture (${JSON.stringify({ a0: a0 === null ? null : a0 - NOW, b5: b5 === null ? null : b5 - NOW, wa: wa === null ? null : wa - NOW, wb: wb === null ? null : wb - NOW })})`);
+    }
   }
   // (b) Fresh folders on a ripple's way (the review's rv-q3: one process touches 12 new files in a new /a/b/ at once, 5
   // ripples, 7 past the caps): /a/ shows as the ripple front leaves `/`, /a/b/ as it reaches /a/, the 12 files with the
