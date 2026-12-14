@@ -145,6 +145,15 @@ pub struct Engine {
     early: HashMap<(Pidx, String), (i64, i64)>,
     /// The same closes in the order they came, to let them go in time.
     early_order: VecDeque<(i64, Pidx, String)>,
+    /// Folders opened while Watch › File details is off and its readdir
+    /// kind on (part ENG-2C9, REV-ENG-2C's nit 13: `ls`'s open was counted in
+    /// `held.details` while its listing showed the folder read): each waits
+    /// for its own process's listing of it within ONE_TOUCH_NS, which shows
+    /// it, and is counted once EARLY_CLOSE_NS passed without one
+    /// (`let_early_go`). By process and folder, the times of its opens
+    /// waiting; and their order: (time, when it came, process, folder).
+    dir_wait: HashMap<(Pidx, String), VecDeque<i64>>,
+    dir_order: VecDeque<(i64, i64, Pidx, String)>,
     /// The files the kernel opened to run each process's next program
     /// (Linux's What::Run, RUNS at most), until its exec line names it: a
     /// `#!` script is the first of them (part ENG-2C4).
@@ -274,6 +283,8 @@ impl Engine {
             pending: HashMap::new(),
             early: HashMap::new(),
             early_order: VecDeque::new(),
+            dir_wait: HashMap::new(),
+            dir_order: VecDeque::new(),
             runs: HashMap::new(),
             ended_pending: VecDeque::new(),
             moved_pending: HashMap::new(),
@@ -804,6 +815,13 @@ impl Engine {
                     // it, and the open was dropped with no count). Its
                     // listing or its stat within the second is the same touch.
                     self.listed(p, path, true, t);
+                } else if *node == Node::Folder && self.settings.on("readdir") {
+                    // Its listing by the same process within the second shows
+                    // the folder read: only an open none follows is counted
+                    // (part ENG-2C9: `dir_wait`).
+                    let came = self.hold_now(self.clock.max(self.ticked));
+                    self.dir_wait.entry((p, path.clone())).or_default().push_back(t);
+                    self.dir_order.push_back((t, came, p, path.clone()));
                 } else if *node == Node::Folder {
                     // Watch › File details off: the watcher isn't asked for
                     // stats, but folders' opens come with the opens. Each one
@@ -896,6 +914,14 @@ impl Engine {
             }
             What::Readdir { path } => {
                 if self.settings.on("readdir") {
+                    // Its opens waiting within the second are this listing's.
+                    let key = (p, path.clone());
+                    if let Some(w) = self.dir_wait.get_mut(&key) {
+                        w.retain(|&o| (t - o).abs() > crate::touch::ONE_TOUCH_NS);
+                        if w.is_empty() {
+                            self.dir_wait.remove(&key);
+                        }
+                    }
                     self.listed(p, path, false, t);
                 }
             }
@@ -1022,6 +1048,22 @@ impl Engine {
     /// Closes that waited EARLY_CLOSE_NS by `now` for their openings go:
     /// the file stays as its opening made it (read).
     fn let_early_go(&mut self, now: i64) {
+        // Folders opened that no listing of theirs followed: counted now.
+        while let Some((t, came, p, _)) = self.dir_order.front() {
+            if now - came <= EARLY_CLOSE_NS {
+                break;
+            }
+            let (t, p) = (*t, *p);
+            let Some((_, _, _, path)) = self.dir_order.pop_front() else { break };
+            let key = (p, path);
+            let Some(w) = self.dir_wait.get_mut(&key) else { continue };
+            let Some(i) = w.iter().position(|&o| o == t) else { continue };
+            w.remove(i);
+            if w.is_empty() {
+                self.dir_wait.remove(&key);
+            }
+            self.held_details(p, &key.1);
+        }
         while let Some((came, p, path)) = self.early_order.front().cloned() {
             if now - came <= EARLY_CLOSE_NS {
                 break;
@@ -1398,7 +1440,7 @@ impl Engine {
                 w.tick(&self.procs, now);
             }
         }
-        if !self.early_order.is_empty() || !self.ended_pending.is_empty() || !self.moved_order.is_empty() {
+        if !self.early_order.is_empty() || !self.ended_pending.is_empty() || !self.moved_order.is_empty() || !self.dir_order.is_empty() {
             self.let_early_go(self.hold_now(now));
         }
     }

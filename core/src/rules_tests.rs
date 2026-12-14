@@ -6124,6 +6124,30 @@ fn eng2c9_a_run_let_go_keeps_what_a_picture_says_of_it() {
 }
 
 #[test]
+fn eng2c9_a_folder_its_opener_lists_is_no_folder_open_held_back() {
+    // (REV-ENG-2C's nit 13) With Watch's readdir kind on and File details
+    // off, `ls src` opens the folder and lists it: the listing shows the
+    // folder read, so the open is no folder "opened, not recorded". A
+    // program opening a folder it never lists (rustup's toolchains) still
+    // is, once EARLY_CLOSE_NS passed without a listing.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds.push("readdir".into());
+    let mut s = listed_with(settings, &["src/a.rs", "lib/b.rs"]);
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let ls = run_of(&mut s, &sh, 2001, 1_000, "/bin/ls", &["ls", "src"]);
+    s.at(1_010, ls.clone(), What::Open { path: "/w/p/src".into(), write: false, node: Node::Folder });
+    s.at(1_011, ls.clone(), What::Readdir { path: "/w/p/src".into() });
+    let ru = run_of(&mut s, &sh, 2002, 1_100, "/Users/o/.cargo/bin/rustup", &["rustup", "which", "cargo"]);
+    s.at(1_110, ru.clone(), What::Open { path: "/w/p/lib".into(), write: false, node: Node::Folder });
+    let p = s.pic(1_500);
+    assert_eq!(p["held"]["details"], 0, "rustup's open waits for a listing: {}", p["held"]);
+    let p = s.pic(4_000);
+    assert_eq!(p["held"]["details"], 1, "{}", p["held"]);
+    assert_eq!(file(&p, "src")["did"], "read", "ls's listing");
+}
+
+#[test]
 fn eng2c9_a_run_a_left_behind_row_names_is_listed_in_its_own_circle() {
     // (REV-ENG-2C's nit 8) A process that becomes another program takes its
     // touches to its new circle, and leaves its old circle's rows naming it
