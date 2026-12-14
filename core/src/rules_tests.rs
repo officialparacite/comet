@@ -6225,7 +6225,7 @@ fn eng2c10_a_listing_applied_before_its_open_is_the_folders_read() {
     // pipe that far behind: eza's).
     let mut settings = Settings::defaults(Platform::Mac);
     settings.kinds.push("readdir".into());
-    let mut s = listed_with(settings, &["src/a.rs", "lib/b.rs", "doc/c.md"]);
+    let mut s = listed_with(settings, &["src/a.rs", "lib/b.rs", "doc/c.md", "app/d.rs", "web/e.js", "gui/f.js"]);
     let sh = proc(20, 1, "/bin/zsh");
     s.at(20, sh.clone(), What::Other("lookup".into()));
     let ls = run_of(&mut s, &sh, 2001, 1_000, "/bin/ls", &["ls", "src"]);
@@ -6247,6 +6247,24 @@ fn eng2c10_a_listing_applied_before_its_open_is_the_folders_read() {
     s.at(9_020, eza.clone(), What::Open { path: "/w/p/doc".into(), write: false, node: Node::Folder });
     let p = s.pic(14_000);
     assert_eq!(p["held"]["details"], 2, "eza's open, 2.5 s behind its listing: {}", p["held"]);
+    // (Part ENG-2C11, REV-ENG-2C10's finding 2: its probes RV-P1 and RV-P2)
+    // A listing excuses only its own process's open of its own folder. cat's
+    // open of app, ls's listing of app applied first, counts (app is drawn
+    // read by the listing); and so does a listing's process opening another
+    // folder (ls lists web, applied first, and opens gui: nothing drawn).
+    let ls2 = run_of(&mut s, &sh, 2004, 15_000, "/bin/ls", &["ls", "app"]);
+    let cat = run_of(&mut s, &sh, 2005, 15_000, "/bin/cat", &["cat"]);
+    s.at(15_011, ls2.clone(), What::Readdir { path: "/w/p/app".into() });
+    s.at(15_010, cat.clone(), What::Open { path: "/w/p/app".into(), write: false, node: Node::Folder });
+    let p = s.pic(18_000);
+    assert_eq!(p["held"]["details"], 3, "cat's open of the folder ls listed: {}", p["held"]);
+    assert_eq!(file(&p, "app")["did"], "read", "ls's listing");
+    let ls3 = run_of(&mut s, &sh, 2006, 19_000, "/bin/ls", &["ls", "web"]);
+    s.at(19_011, ls3.clone(), What::Readdir { path: "/w/p/web".into() });
+    s.at(19_010, ls3.clone(), What::Open { path: "/w/p/gui".into(), write: false, node: Node::Folder });
+    let p = s.pic(22_000);
+    assert_eq!(p["held"]["details"], 4, "ls's open of a folder it didn't list: {}", p["held"]);
+    assert!(file(&p, "gui")["did"].is_null(), "{}", file(&p, "gui"));
 }
 
 #[test]
