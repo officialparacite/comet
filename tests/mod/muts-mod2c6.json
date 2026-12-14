@@ -160,5 +160,11 @@
   "tree.js",
   "if (o.relit instanceof Set) for (const p of o.relit) (k.relit ??= new Set()).add(p);",
   ""
+ ],
+ [
+  "M2C6b-3a (MOD-2C6b item 3) the meters held by the flow's waits alone (red early above a waiting alert: the review's plant)",
+  "main.js",
+  "waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,",
+  "waits: (this.rowWaits(), this.rowsWait ? k => this.rowsWait.has(k) : null), was: this.metersWas ??= new Map(), life,"
  ]
 ]

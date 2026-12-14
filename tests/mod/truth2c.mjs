@@ -1948,7 +1948,8 @@ if (on(19)) {
   // red from the frame its light comes (never later): c83c6466 drew it red at the take, ⚠ and the Inspector a second on.
   // Touched again by a new program, it stays red while its new light waits. ((MOD-2C6, REV-MERGE-2C-B's Medium) Every row
   // drawn red is held to ⚠, frame by frame: the folders above the file too (tree.js sensIn: the project row; cfg/ when it's
-  // cfg/.env, cfg/ drawn already), which 97ff15e3 drew red at the take, ⚠ 0 for 62 frames.)
+  // cfg/.env, cfg/ drawn already), which 97ff15e3 drew red at the take, ⚠ 0 for 62 frames.) ((MOD-2C6b, REV-MOD-2C6's Low 2)
+  // Their meters too, each its own element in the meters' layer: 97ff15e3 drew 62 frames of red meters before ⚠.)
   if (part("b")) {
     // (Drawn as a sensitive row: the red card's own fill, treedraw.js listColors' SENS_BG; a lit row in red's hue isn't one.)
     const bad = [], SBG = "#1a0e0e", CT = `${B}/cat`;
@@ -1960,7 +1961,9 @@ if (on(19)) {
       const el = w.byId(`row:${EK}`);
       const sw = m.flow?.waiting?.get?.(EK);
       const reds = (m.L?.rows ?? []).filter(r => { const x = w.byId(`row:${r.key}`); return Boolean(x) && anyRed(x); }).map(r => r.key);
-      return { seq: m.pic?.seq, drawn: Boolean(el), unshown: sw > m.flow.now, red: Boolean(el) && reddish(el), alert: Number(chip(w, "alert") || 0), listed: (m.F?.rows ?? []).some(r => r.path === EK), waits: m.pic?.seq === seq && Boolean(m.flow?.lightWaits(m.flow.now).has(EK)), reds };
+      // ((MOD-2C6b, REV-MOD-2C6's Low 2) And every meter drawn red: the meters' layer, a row's meter its own element there.)
+      const meters = w.tree().all.filter(n => String(S.idOf(n) ?? "").startsWith("meter:") && anyRed(n)).map(n => S.idOf(n));
+      return { seq: m.pic?.seq, meters, drawn: Boolean(el), unshown: sw > m.flow.now, red: Boolean(el) && reddish(el), alert: Number(chip(w, "alert") || 0), listed: (m.F?.rows ?? []).some(r => r.path === EK), waits: m.pic?.seq === seq && Boolean(m.flow?.lightWaits(m.flow.now).has(EK)), reds };
     };
     for (const [DT, EK] of [[0, ".env"], [12, ".env"], [0, "cfg/.env"]]) {
       const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, keys = ["b1.txt", "b2.txt", "b3.txt"], bash = proc(B, "bash", [], { started: T1 - 60_000 });
@@ -1986,11 +1989,11 @@ if (on(19)) {
       }
       // (Drawn before its light as any new row is, plain: placed once its ripple's front reaches it (the flow's waiting; list.js
       // hidden), never before.)
-      const off = fr.filter(f => f.red !== (f.alert >= 1) || f.red !== f.listed || (f.drawn && f.unshown) || (f.reds.length && f.alert < 1)), late = fr.filter(f => f.seq === 2 && !f.waits && !f.red), end = fr.at(-1);
+      const off = fr.filter(f => f.red !== (f.alert >= 1) || f.red !== f.listed || (f.drawn && f.unshown) || ((f.reds.length || f.meters.length) && f.alert < 1)), late = fr.filter(f => f.seq === 2 && !f.waits && !f.red), end = fr.at(-1);
       const took = fr.findIndex(f => f.seq === 2), lit = fr.findIndex(f => f.red);
       // ((MOD-2C6) At rest, the folders above the file red with it: the project row, and cfg/ for cfg/.env.)
       const parents = sub ? ["", "cfg"] : [""], led = parents.every(k => end.reds.includes(k));
-      if (off.length || late.length || !(end.red && end.alert === 1 && end.listed) || !(lit > took) || !led || !(showsBefore <= 10)) bad.push(`DT ${DT} ${EK}: ${JSON.stringify({ off: off[0] ?? null, early: off.filter(f => f.reds.length && f.alert < 1).length, late: late[0] ?? null, end, took, lit, showsBefore })}`);
+      if (off.length || late.length || !(end.red && end.alert === 1 && end.listed) || !(lit > took) || !led || !(showsBefore <= 10)) bad.push(`DT ${DT} ${EK}: ${JSON.stringify({ off: off[0] ?? null, early: off.filter(f => f.reds.length && f.alert < 1).length, meters: off.filter(f => f.meters.length && f.alert < 1).length, late: late[0] ?? null, end, took, lit, showsBefore })}`);
       // (Then head, a new program, reads .env again (a new cable): the row red before stays red at every frame while its new
       // light waits, ⚠ and the files Inspector with it (treedraw.js asBefore: its red as last drawn).)
       const HD = `${B}/head`, T3 = H().clock + 50;
@@ -2004,7 +2007,7 @@ if (on(19)) {
       if (!waited || gap.length) bad.push(`DT ${DT} ${EK}, touched again: ${JSON.stringify({ waited, gap: gap[0] ?? null })}`);
       noErrors(w);
     }
-    assert(!bad.length, `an alert's row waits for its light: drawn red with ⚠ and the files Inspector in the same frame, at its light, and no row drawn red before ⚠ (c83c6466: red at the take, ⚠ and the Inspector a second later; 97ff15e3: its red parents at the take) (${bad.join(" | ")})`);
+    assert(!bad.length, `an alert's row waits for its light: drawn red with ⚠ and the files Inspector in the same frame, at its light, and no row or meter drawn red before ⚠ (c83c6466: red at the take, ⚠ and the Inspector a second later; 97ff15e3: its red parents and their meters at the take) (${bad.join(" | ")})`);
   }
   pass("19 (MERGE-2M2c2): the pointer's rest and leave run a frame's follow-up after their flow step (👁 and the files Inspector take a row in at the draw it's drawn lit); an alert's row waits for its light (red with ⚠ and the files Inspector in one frame)");
 }
