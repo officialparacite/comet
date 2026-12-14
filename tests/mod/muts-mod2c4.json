@@ -1060,5 +1060,17 @@
 "main.js",
 "(an || JSON.stringify(this.counts(true)) !== this.countsKey)",
 "(an || JSON.stringify(this.counts()) !== this.countsKey)"
+],
+[
+"MOD2C4-177 (MOD-2C4g, REV-MOD-2C4f's finding 1) the chips' counts judged by the monitor's clock, not the flow's (a light in the rest of the turn counted a frame before its row is drawn lit)",
+"main.js",
+"now = F && took === L ? F.now : this.now();",
+"now = this.now();"
+],
+[
+"MOD2C4-178 (MOD-2C4g, finding 1) the ⚠ count judged by the monitor's clock, not the flow's",
+"main.js",
+"now = L && took === L ? this.flow.now : this.now();",
+"now = this.now();"
 ]
 ]

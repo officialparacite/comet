@@ -1274,7 +1274,26 @@ if (on(16)) {
 // writes on), 6 ("read 1×" for a stat), 8 (joined spaces merged a content read into a details read).)
 if (on(17)) {
   const B = "1@1", E = "1@1/eza", P17 = process.env.T2C_PART ?? null, part = x => P17 === null || P17 === x;
-  // (T2C_PART=a|a2|a3|a4|a5|b|c|d|e: that part alone, to see each fail on the mod before it.)
+  // (T2C_PART=a|a2|a3|a4|a5|b|c|d|e|f: that part alone, to see each fail on the mod before it.)
+  // ((MOD-2C4g) The rows drawn lit, what the files Inspector lists of KEYS and the chips' counts, frame by frame (16 ms, as
+  // Herdr draws them) to the end of the flow's motion. A row is drawn lit once it's drawn and its light has come (not among
+  // the rows the last render drew waiting: main.js rowWaits, rowsWait), and stays so while a newer touch's light waits
+  // (drawn as it was last drawn: treedraw.js asBefore). (An alert's row is drawn red at once, whatever waits: list.js and
+  // treedraw.js never hold a sensitive row; the ⚠ chip and the files Inspector follow its light as the flow has it.)
+  // AHEAD: the monitor's clock moved on DT ms after each of the flow's steps (a frame's or a take's), as Date.now() runs on
+  // through the rest of Herdr's turn while the stub's clock stands still in one.)
+  const ahead = (m, DT) => { if (!DT) return; const F = m.flow, st = F.step.bind(F); F.step = now => { st(now); m.got -= DT; }; };
+  const framesOf = async (w, keys, o = {}) => {
+    const m = w.monitor(), out = [], ever = o.ever ?? new Set();
+    const lit = k => { const on = Boolean(w.byId(`row:${k}`)) && (!(m.rowsWait?.has(k)) || ever.has(k)); if (on) ever.add(k); return on; };
+    for (let i = 0; i < (o.most ?? 200); i++) {
+      await w.frame(16);
+      const L = new Set((m.F?.rows ?? []).map(r => r.path)), on = keys.filter(lit);
+      out.push({ t: Math.round(m.flow.now), lit: on.length, listed: keys.filter(k => L.has(k)).length, off: on.filter(k => !L.has(k)).concat(keys.filter(k => L.has(k) && !on.includes(k))), eye: Number(chip(w, "read") || 0), alert: Number(chip(w, "alert") || 0), alertLit: (o.alerts ?? []).filter(k => on.includes(k)).length });
+      if (i > 12 && !m.flow.moving(m.flow.now) && !m.flow.lightWaits(m.flow.now).size) break;
+    }
+    return out;
+  };
   // (a) His `ls` (lsPicture) after a quiet picture: eza's cable is new, so nothing of it starts before the cable lands at
   // `/`'s input (born + GROW_MS): every ripple from then, in eza's rhythm; no row of eza's lit, none of its files listed in the
   // files Inspector, the 👁 chip as before, until each row's ripple arrives; then all 12 listed, 👁 12.
@@ -1461,6 +1480,67 @@ if (on(17)) {
     const rowOnly = { ...added, files: [{ path: ".env", did: "read", last: T + 800, sensitive: true, who: [[P, "read", 1, T + 800]] }] };
     const e2 = J.joinPics(shown, [{ id: "sp", name: "sp", pic: rowOnly }]).files.find(x => x.path === "sp/.env");
     assert.deepEqual(e2.who[0][4], { details: T - 50, read: T + 800 }, `a row with no kinds is its own kind at its time: merged as a read (${JSON.stringify(e2.who)})`);
+  }
+  // (f) (Part MOD-2C4g, REV-MOD-2C4f's finding 1: the chips counted by the monitor's clock, the tree and the files Inspector
+  // drawn by the flow's, one step behind it in Herdr's turn) With the monitor's clock running DT ms ahead of each flow step
+  // (8, 12, 20 ms): his `ls` with eza's stat of `/` (rv-eye.mjs), a new process's burst across pictures (rv-sync.mjs's), and
+  // cat reading four sensitive files 6 ms apart (rv-alert.mjs's, so their lights span more than a frame): at every frame 👁
+  // counts the rows drawn lit and the files Inspector lists them, ⚠ the alerts' rows drawn lit (5518df17, DT 8: 👁 1 over a
+  // plain `/`, its light 6 ms on, the replay's 1.60 s shot).
+  if (part("f")) {
+    const bad = [];
+    for (const DT of [8, 12, 20]) {
+      // (eza's `ls` and its stat of `/`, after a quiet picture: 13 rows, every one a read.)
+      {
+        const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50;
+        await show(w, picture(1, T1, [proc(B, "bash", [], { started: T1 - 60_000 })], []));
+        for (let i = 0; i < 30; i++) await w.frame(16);
+        ahead(m, DT);
+        const T = H().clock + 50, ls = lsPicture(2, T), keys = ["/", "", ...FILES7, ...FOLDERS4];
+        ls.outside = [folder("/", [det(E, T - 240)])];
+        w.core.push(ls);
+        for (let i = 0; i < 60 && m.pic?.seq !== 2; i++) await w.frame(16);
+        const fr = await framesOf(w, keys);
+        const off = fr.filter(r => r.eye !== r.lit || r.off.length);
+        if (off.length || fr.at(-1).lit !== 13) bad.push(`ls DT ${DT}: ${JSON.stringify(off[0] ?? fr.at(-1))}`);
+        noErrors(w);
+      }
+      // (cat reads four sensitive files, each an unseen alert, 6 ms apart: ⚠ counts the alerts' rows drawn lit.)
+      {
+        const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, CT = `${B}/cat`, keys = [".env", ".env.dev", ".env.prod", ".env.test"];
+        await show(w, picture(1, T1, [proc(B, "bash", [], { started: T1 - 60_000 })], []));
+        for (let i = 0; i < 30; i++) await w.frame(16);
+        ahead(m, DT);
+        const T = H().clock + 50, at = i => T - 30 + 6 * i;
+        w.core.push(picture(2, T, [proc(B, "bash", [], { started: T1 - 60_000 }), proc(CT, "cat", keys.map((k, i) => [k, "read", at(i)]), { parent: B, pid: 950, started: T - 40 })],
+          keys.map((k, i) => entry(k, [[CT, "read", 1, at(i)]], { sensitive: true })), { alerts: keys.map((k, i) => ({ path: k, proc: CT, at: at(i) })), unseen: keys.length }));
+        for (let i = 0; i < 60 && m.pic?.seq !== 2; i++) await w.frame(16);
+        const fr = await framesOf(w, keys, { alerts: keys });
+        const off = fr.filter(r => r.alert !== r.alertLit || r.off.length);
+        if (off.length || fr.at(-1).alertLit !== 4) bad.push(`alerts DT ${DT}: ${JSON.stringify(off[0] ?? fr.at(-1))}`);
+        noErrors(w);
+      }
+    }
+    // (A new process reading a new file each picture, every 200 ms, its cable new at the first, DT 12.)
+    {
+      const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, RD = `${B}/rd`, keys = [], all = [];
+      await show(w, picture(1, T1, [proc(B, "bash", [], { started: T1 - 60_000 })], []));
+      for (let i = 0; i < 20; i++) await w.frame(16);
+      ahead(m, 12);
+      const fr = [], ever = new Set();
+      for (let k = 0; k < 12; k++) {
+        const T = H().clock + 50, p = `f${k}.txt`;
+        all.push([p, "read", T - 20]); keys.push(p);
+        w.core.push(picture(2 + k, T, [proc(B, "bash", [], { started: T1 - 60_000 }), proc(RD, "rd", all.slice(-5), { parent: B, pid: 951, started: T1 + 100 })], all.map(([q, , t]) => entry(q, [[RD, "read", 1, t]]))));
+        for (let i = 0; i < 40 && m.pic?.seq !== 2 + k; i++) await w.frame(16);
+        fr.push(...await framesOf(w, keys, { most: 10, ever }));
+      }
+      fr.push(...await framesOf(w, keys, { most: 150, ever }));
+      const off = fr.filter(r => r.eye !== r.lit || r.off.length);
+      if (off.length || fr.at(-1).lit !== 12) bad.push(`burst DT 12: ${JSON.stringify(off[0] ?? fr.at(-1))}`);
+      noErrors(w);
+    }
+    assert(!bad.length, `the monitor's clock ahead of the flow's step: at every frame 👁 and ⚠ count the rows drawn lit and the files Inspector lists them (5518df17: 👁 1 over a plain /) (${bad.join(" | ")})`);
   }
   pass("17 (MOD-2C4e): a new cable's ripples wait for it to land at / (/ lights then, its rows as their ripples arrive), the files Inspector and the 👁 chip follow the rows; fresh folders on a ripple's way show as its front reaches them; the close rule looks each toucher up once and passes over touches older than the close; a details read is said \"details read N×\" (History: \"read the details of\"); joined spaces merge a row's kinds key by key");
 }

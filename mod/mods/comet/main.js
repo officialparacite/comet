@@ -2181,7 +2181,11 @@ export class Monitor {
     // moves them on only when DUE says (refresh's rule, flowRowsShow: the chips drawn again by chipsCounted, which knows
     // whether the bar must be drawn with them); a draw in between (a chip's flash step, the bar's) draws them as last
     // counted, so the bar's draw and the chips' own part draw the same counts at the same frame.)
-    const F = this.flow, took = F?.took ?? null, now = this.now();
+    // ((MOD-2C4g, REV-MOD-2C4f's finding 1) Judged by the flow's clock once it has taken L (F.now: its last step or take,
+    // the clock the tree's rows and the files Inspector are drawn by), not the monitor's, which runs on through the turn:
+    // a light between the two was counted a frame before its row was drawn lit (the replay's 1.60 s shot: 👁 1 over a
+    // plain `/`).)
+    const F = this.flow, took = F?.took ?? null, now = F && took === L ? F.now : this.now();
     if (took !== L && this.countsShown !== undefined) return this.countsShown;
     if (k.took === undefined || k.took !== took || (due && now >= k.next)) {
       const C = this.liveCounts;
@@ -2217,7 +2221,8 @@ export class Monitor {
     const p = this.pic ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.alertsFor;
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them (counts): worked out again when the flow has
     // taken another layout or a held alert's row lights.)
-    const took = L ? this.flow?.took ?? null : null, now = this.now();
+    // ((MOD-2C4g, REV-MOD-2C4f's finding 1) By the flow's clock once it has taken L, as counts'.)
+    const took = L ? this.flow?.took ?? null : null, now = L && took === L ? this.flow.now : this.now();
     if (L && took !== L && this.alertsShown !== undefined) return this.alertsShown;
     // ((MOD-2C4f) A held alert's row lighting moves it on only when DUE says, as counts'.)
     if (c && c.p === p && c.L === L && c.took === took && !(due && now >= c.next)) return c.n;
@@ -3945,7 +3950,8 @@ export class Monitor {
       if (!rows && W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) { rows = true; break; } }
       // ((MOD-2C4e) Or a row the files Inspector held back, or the chips, lit now (whether or not the tree drew it waiting).)
       if (!rows && this.filesHeldKeys?.size) { const lit = F.lightWaits(F.now); for (const k of this.filesHeldKeys) if (!lit.has(k)) { rows = true; break; } }
-      if (!rows) { const t = this.now(); if (t >= (this.countsFor?.next ?? Infinity) || t >= (this.alertsFor?.next ?? Infinity)) rows = true; }
+      // ((MOD-2C4g) By the flow's clock, as the rows and the counts are judged.)
+      if (!rows) { const t = F.now; if (t >= (this.countsFor?.next ?? Infinity) || t >= (this.alertsFor?.next ?? Infinity)) rows = true; }
       if (rows) this.flowRowsShow(cx);
       // ((M1) The Inspectors' slots, lit as the flow says (slotLit): drawn again when that changed with the step.)
       const lit = `${this.slotLit("procs")}/${this.slotLit("files")}`;
@@ -3967,7 +3973,8 @@ export class Monitor {
     if (this.filesHeldBack) this.filesShown(_cx);
     // (The chips as a count change with the map draws them: refresh's rule, chipsCounted and the kinds menu.)
     // ((MOD-2C4f) Moved on here (due), not at the draws in between.)
-    const now = this.now(), an = now >= (this.alertsFor?.next ?? Infinity);
+    // ((MOD-2C4g, REV-MOD-2C4f's finding 1) By the flow's clock (counts, alertCount), so the chips light with the rows.)
+    const now = this.flow?.now ?? this.now(), an = now >= (this.alertsFor?.next ?? Infinity);
     if (an) this.alertCount(true);
     if ((an || now >= (this.countsFor?.next ?? Infinity)) && this.top && (an || JSON.stringify(this.counts(true)) !== this.countsKey)) { this.chipsCounted(); this.kinds?.set_props(key); this.chipsDrawn?.(); }
   }
