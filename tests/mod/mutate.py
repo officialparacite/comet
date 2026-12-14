@@ -126,6 +126,8 @@ LIST_SUITES["muts-mod2c4-s2b.json"] = "s2b.mjs"
 # ((MERGE-2M2b2) The truth merge's rule: a row lit by its own touch alone (`/`, a space's row) never kept by mod-2c-speed's
 # light-keeping shortcuts (the death's layout, LIGHTKEEP): tests/mod/truth2c.mjs 18.)
 LIST_SUITES["muts-merge2m2b.json"] = "truth2c.mjs"
+# ((MERGE-2M2c2) The merge's step 2, second half (its items' checks in tests/mod/truth2c.mjs).)
+LIST_SUITES["muts-merge2m2c2.json"] = "truth2c.mjs"
 # ((S2A) The loop's pace, a picture's stages, the safety limit's clock, a scroll as a gesture: tests/mod/s2a.mjs.)
 LIST_SUITES["muts-s2a.json"] = "s2a.mjs"
 # ((SPEED-2b) History from what changed, the chips counting live files, the tree's and the files rows' work cut: s2b.mjs.)

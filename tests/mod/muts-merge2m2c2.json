@@ -1,0 +1,26 @@
+[
+ [
+  "M2C2-0 (comment only, must survive) the death's layout's bare rows' words",
+  "tree.js",
+  "    // and a space's row show with nothing live in them) takes its paths as the emit does (BARE: membersNow, none of those\n",
+  "    // and a space's row show with nothing live in them) takes its own paths as the emit does (BARE: membersNow, none of those\n"
+ ],
+ [
+  "M2C2-5a (MERGE-2M2c2 item 5) a death's layout keeps B's members for a drawn row whose place went off (`/` keeps its dead own entry)",
+  "tree.js",
+  "      if (x.n && !x.n.live) { const i = byNode.get(x.n); if (i !== undefined && !cut[i]) bare.add(i); }\n",
+  "\n"
+ ],
+ [
+  "M2C2-5b (item 5) the bare rows found but given B's members still",
+  "tree.js",
+  "      if (up.has(i) || bare.has(i)) { d = { ...d, members: membersNow(d.node) }; aff.add(d); }",
+  "      if (up.has(i)) { d = { ...d, members: membersNow(d.node) }; aff.add(d); }"
+ ],
+ [
+  "M2C2-5c (item 5) the bare test turned round: live places (already ancestors) instead of those gone off",
+  "tree.js",
+  "      if (x.n && !x.n.live) { const i = byNode.get(x.n);",
+  "      if (x.n && x.n.live) { const i = byNode.get(x.n);"
+ ]
+]

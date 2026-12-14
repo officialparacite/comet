@@ -46,7 +46,8 @@
 //      N×"; joined spaces merge a row's kinds key by key.
 //  18. (part MERGE-2M2b2: the merge with mod-2c-speed, REV-TRUTH-2C finding 17) a row lit by its own touch alone (`/`, a
 //      space's row) is never kept by the light-keeping shortcuts (tree.js: the death's layout, LIGHTKEEP): two worlds, the
-//      shortcuts off and on, each row's light the same at every layout (T2C_MEMBERS=1: every field, a named skip).
+//      shortcuts off and on, each row the same at every layout, every field ((MERGE-2M2c2) the members too: a death's
+//      layout drops a dead own entry from a drawn row's members; T2C_MEMBERS=0: the light's fields alone).
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy;
 //   T2C_PART: one part of 17; T2C_WAITING: 12's waiting cases)
 process.env.TZ = "UTC";
@@ -1821,12 +1822,12 @@ if (on(18)) {
   const steps = [[p1, T, "picture 1"], [p1, T + 4001, "x.txt's death"], [p2, T + 5000, "picture 2, nothing new"], [p2, T + 6001, "a.txt's death"],
     [p2, T + 9701, "the space's own light's end"], [p2, T + 9801, "`/`'s own light's end"], [p2, T + 12_000, "later"]];
   const val = v => JSON.stringify(v, (k, x) => typeof x === "number" && !Number.isFinite(x) ? String(x) : x);
-  // (The light's fields, as lightOf writes them (tree.js LT). Every field with T2C_MEMBERS=1: a named skip, since a kept
-  // row's members stay as they were when its own folder entry's life ends with its place still on (the space's row, `/`;
-  // a folder whose files below outlive its listing): the deaths' layout keeps `/`'s ["/"] where the whole layout has
-  // none. Found by this check (MERGE-2M2b2's report: for step 2); the light is right either way.)
+  // (The light's fields, as lightOf writes them (tree.js LT), and every other field. ((MERGE-2M2c2) The members too: the
+  // death's layout kept `/`'s ["/"] after its own entry's life ended, where the whole layout has none (a row's members
+  // are what its hover words describe it by, main.js rowHint: `/` still said "listed 10 s ago by eza" until the next whole layout;
+  // the files Inspector's rows and the pointer's rest read them too). T2C_MEMBERS=0: the light's fields alone.)
   const LIGHT = new Set(["by", "color", "sensIn", "did", "gone", "sens", "lib", "gray", "ticks", "meter", "goal", "dead", "held", "unlit", "last", "live", "ends", "self"]);
-  const ALL = process.env.T2C_MEMBERS === "1";
+  const ALL = process.env.T2C_MEMBERS !== "0";
   const sig = r => Object.keys(r).filter(k => k !== "cut" && (ALL || LIGHT.has(k))).sort().map(k => `${k}=${val(r[k])}`);
   const W = [false, true].map(fast => ({ fast, H: new VW.Health(), B: null, pics: new Map() }));
   const ran = { d: 0, k: 0 }, seen = [];
@@ -1847,6 +1848,11 @@ if (on(18)) {
         const j = A[i].findIndex((f, q) => f !== Bn[i][q]);
         assert(j < 0, `18 ${what}: row ${W[0].B.rows[i].key || "the space's"} differs with the shortcuts on: ${Bn[i][j]} (off: ${A[i][j]})`);
       }
+      // ((MERGE-2M2c2) The words the hint bar gives `/` and the space's row under the pointer (rowHint reads the members), the
+      // same in both worlds: c83c6466's death's layout said "/ · listed 10 s ago by eza (pid …), in your terminal" for a
+      // `/` whose own light had ended, the whole layout "/".)
+      const words = w => [w.B.root, w.B.rows.find(r => r.space != null)].map(r => r ? main.Monitor.prototype.rowHint.call({ pic: w.pics.get(p0), now: () => now, L: w.B }, r)?.text ?? null : null);
+      assert.deepEqual(words(W[1]), words(W[0]), `18 ${what}: the hover words of \`/\` and the space's row the same with the shortcuts on as off`);
       const L = W[1].B, sp = L.rows.find(r => r.space != null), root = L.root;
       seen.push(`${what}: space ${sp?.self ? `self to ${sp.ends - T}` : TD.plainRow(sp) ? "plain" : "lit"}, / ${root?.self ? `self to ${root.ends - T}` : TD.plainRow(root) ? "plain" : "lit"}`);
     }

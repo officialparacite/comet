@@ -90,10 +90,10 @@
   "  if (FAST && byPath) void gone;"
  ],
  [
-  "L2C-15 an ancestor keeps the layout before's own paths",
+  "L2C-15 an ancestor keeps the layout before's own paths (re-aimed by MERGE-2M2c2 at the line beside its bare rows)",
   "tree.js",
-  "      if (up.has(i)) { d = { ...d, members: membersNow(d.node) }; aff.add(d); }",
-  "      if (up.has(i)) { d = { ...d }; aff.add(d); }"
+  "      if (up.has(i) || bare.has(i)) { d = { ...d, members: membersNow(d.node) }; aff.add(d); }",
+  "      if (up.has(i) || bare.has(i)) { d = { ...d }; aff.add(d); }"
  ],
  [
   "L2C-16 the memory's rows of a tree's third level aren't moved",
