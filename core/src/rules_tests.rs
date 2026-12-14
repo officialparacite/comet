@@ -6824,3 +6824,150 @@ fn eng2c13_a_folder_moved_in_onto_one_the_record_holds_crosses_the_old_one_out()
     assert_eq!(unreachable_live(&s), 0);
 }
 
+/// What in space 0 names one of `nodes`: a running process's part, an
+/// ended one's record (its circle's past), a circle's steps or places, an
+/// alert.
+fn naming(s: &S, nodes: &[crate::listing::Nid]) -> std::collections::BTreeSet<String> {
+    use crate::space::Spot;
+    let w = &s.e.watched[0];
+    let hit = |x: &Spot| matches!(x, Spot::In(n) if nodes.contains(n));
+    let mut out = std::collections::BTreeSet::new();
+    for (p, sh) in &w.shares {
+        if sh.files.keys().any(hit) || sh.agg.boxes.keys().any(hit) || sh.agg.read.iter().any(hit) || sh.agg.written.iter().any(hit) {
+            out.insert(format!("the part of process {p}"));
+        }
+    }
+    for c in &w.circles {
+        if !c.dead && (c.past.boxes.keys().any(hit) || c.past.read.iter().any(hit) || c.past.written.iter().any(hit)) {
+            out.insert(format!("{}'s past", c.id));
+        }
+        if c.trail.iter().any(|st| hit(&st.spot)) {
+            out.insert(format!("{}'s trail", c.id));
+        }
+        if c.visits.list.iter().any(|pl| hit(&pl.spot)) {
+            out.insert(format!("{}'s places", c.id));
+        }
+    }
+    for a in w.alerts.iter().filter(|a| hit(&a.spot)) {
+        out.insert(format!("{}'s alert", w.circles[a.circle].id));
+    }
+    out
+}
+
+#[test]
+fn eng2c13_a_carry_moves_every_part_record_step_place_and_alert() {
+    // (Part ENG-2C13, REV-ENG-2C12's nit 3) The carry moves in one pass
+    // what it moved one box at a time: `rm -rf dist && mv dist.new dist`
+    // while rm runs, after cat and head (ended) read the old files, ed and
+    // less (running) wrote and read them; the old dist held .env, whose
+    // delete is rm's alert. Whatever named an old node (crossed out, out of
+    // the tree once the move takes its name) names the moved folder's node
+    // at its path afterwards, and nothing names an old one: running parts
+    // and ended records with more boxes of their own than the carry moves,
+    // and those with fewer, alike.
+    let mut s = listed(&["dist/a.js", "dist/old.js", "dist/.env", "dist.new/a.js", "src/a.rs"]);
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let cat = run_of(&mut s, &sh, 2001, 100, "/bin/cat", &["cat"]);
+    for i in 0..20 {
+        s.open(110 + i, &cat, &format!("/w/p/src/m{i}.rs"), false);
+    }
+    s.open(140, &cat, "/w/p/dist/a.js", false);
+    s.open(141, &cat, "/w/p/dist/old.js", false);
+    s.exit(150, &cat);
+    let head = run_of(&mut s, &sh, 2002, 200, "/usr/bin/head", &["head"]);
+    s.open(210, &head, "/w/p/dist/old.js", false);
+    s.exit(220, &head);
+    let ed = run_of(&mut s, &sh, 2003, 300, "/bin/ed", &["ed"]);
+    for i in 0..20 {
+        s.open(310 + i, &ed, &format!("/w/p/src/n{i}.rs"), true);
+    }
+    s.open(340, &ed, "/w/p/dist/a.js", true);
+    let less = run_of(&mut s, &sh, 2004, 400, "/usr/bin/less", &["less"]);
+    s.open(410, &less, "/w/p/dist/old.js", false);
+    let rm = run_of(&mut s, &sh, 2005, 1_000, "/bin/rm", &["rm", "-rf", "dist"]);
+    for f in ["dist/a.js", "dist/old.js", "dist/.env"] {
+        s.at(1_010, rm.clone(), What::Unlink { path: format!("/w/p/{f}"), node: Node::File });
+    }
+    s.at(1_011, rm.clone(), What::Unlink { path: "/w/p/dist".into(), node: Node::Folder });
+    let paths = ["dist", "dist/a.js", "dist/old.js", "dist/.env"];
+    let old: Vec<crate::listing::Nid> = paths.iter().map(|f| s.e.watched[0].listing.find(f).unwrap()).collect();
+    let before: Vec<_> = old.iter().map(|&n| naming(&s, &[n])).collect();
+    for (k, want) in [(1, "20@20/cat's trail"), (1, "20@20/ed's trail"), (1, "20@20/cat's past"), (2, "20@20/head's past"), (2, "20@20/less's places"), (3, "20@20/rm's alert")] {
+        assert!(before[k].contains(want), "{}: {:?}", paths[k], before[k]);
+    }
+    let mv = run_of(&mut s, &sh, 2006, 1_100, "/bin/mv", &["mv"]);
+    s.at(1_110, mv.clone(), What::Rename { from: "/w/p/dist.new".into(), to: "/w/p/dist".into(), existed: false, node: Node::Folder });
+    assert_eq!(naming(&s, &old), Default::default(), "nothing names an old node");
+    for (k, f) in paths.iter().enumerate() {
+        let n = s.e.watched[0].listing.find(f).unwrap();
+        assert!(!old.contains(&n), "{f}");
+        let after = naming(&s, &[n]);
+        assert!(before[k].is_subset(&after), "{f}: {:?} then {after:?}", before[k]);
+    }
+    let p = s.pic(1_200);
+    assert_eq!(file(&p, "dist/old.js")["gone"].as_i64(), Some(1_010));
+    assert!(alerts_of(&p).iter().any(|a| a.0 == "dist/.env"), "{:?}", alerts_of(&p));
+}
+
+#[test]
+fn eng2c13_a_carry_looks_at_what_the_record_holds_once_not_once_an_entry() {
+    // (Part ENG-2C13, REV-ENG-2C12's nit 3, its probe RV-A) A rename onto a
+    // target the record holds (a `cargo clean` missed, then a build), with
+    // 100 other programs running that read 50 files each: each carried
+    // entry passed over every running part, every circle's past, trail and
+    // places and every alert (a 20,000-file target took 514 ms in the test
+    // build, on the engine thread as the build's events came). One pass over
+    // each now: the carry looks at no more than the record holds, however
+    // many entries it carries. (Its times are printed, not bounded: a
+    // suite's load moves them.)
+    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1e3;
+    for n in [2_000usize, 20_000] {
+        let mut s = listed(&["src/a.rs", "Cargo.toml"]);
+        let sh = proc(20, 1, "/bin/zsh");
+        s.at(20, sh.clone(), What::Other("lookup".into()));
+        let mut t = 1_000;
+        for i in 0..100 {
+            let r = run_of(&mut s, &sh, 9000 + i, t, &format!("/usr/bin/tool{i}"), &[&format!("tool{i}")]);
+            for j in 0..50 {
+                s.open(t + 2 + j as i64, &r, &format!("/w/p/src/m{j}/x{i}.rs"), false);
+            }
+            t += 100;
+        }
+        let cargo = run_of(&mut s, &sh, 3000, t, "/usr/bin/cargo", &["cargo", "build"]);
+        s.at(t + 2, cargo.clone(), What::Create { path: "/w/p/targetyXLgPh".into(), node: Node::Folder });
+        s.at(t + 4, cargo.clone(), What::Rename { from: "/w/p/targetyXLgPh".into(), to: "/w/p/target".into(), existed: false, node: Node::Folder });
+        let bin = run_of(&mut s, &cargo, 5000, t + 10, "/w/p/target/debug/build-0", &["build-0"]);
+        let w0 = std::time::Instant::now();
+        for f in 0..n {
+            s.at(t + 20, bin.clone(), What::Create { path: format!("/w/p/target/debug/deps/d{}/f{f}", f % 100), node: Node::File });
+        }
+        let creates = ms(w0);
+        s.exit(t + 30, &bin);
+        s.exit(t + 31, &cargo);
+        t += 60_000;
+        upkeep(&mut s, t);
+        let cargo = run_of(&mut s, &sh, 3001, t, "/usr/bin/cargo", &["cargo", "build"]);
+        s.at(t + 2, cargo.clone(), What::Create { path: "/w/p/targetyXLgPh".into(), node: Node::Folder });
+        let held = s.e.held().spaces;
+        let w = s.e.watched(0).unwrap();
+        let steps: usize = w.circles.iter().map(|c| c.trail.len() + c.visits.list.len()).sum();
+        let most = (held.spots_in_aggs + steps + w.alerts.len()) as u64;
+        let looked = crate::space::CARRY_LOOKS.with(|c| c.get());
+        let w1 = std::time::Instant::now();
+        s.at(t + 4, cargo.clone(), What::Rename { from: "/w/p/targetyXLgPh".into(), to: "/w/p/target".into(), existed: false, node: Node::Folder });
+        let rename = ms(w1);
+        let looks = crate::space::CARRY_LOOKS.with(|c| c.get()) - looked;
+        let w2 = std::time::Instant::now();
+        let p = s.pic(t + 5);
+        let pic = ms(w2);
+        let crossed = p["files"].as_array().unwrap().iter().filter(|f| f["gone"].is_i64()).count();
+        eprintln!("eng2c13 carry of {n} files: creates {creates:.0} ms, the rename {rename:.1} ms, the picture {pic:.1} ms ({crossed} crossed out sent); {} circles; looks {looks} (the record holds {most})", held.circles);
+        assert!(held.circles > 100, "{held:?}");
+        assert!(looks <= most, "{n} files: looked at {looks}, the record holds {most}");
+        assert!(crossed > n.min(4_000) / 2, "the old target's files crossed out: {crossed}");
+        upkeep(&mut s, t + 60_000);
+        assert_eq!(unreachable_live(&s), 0);
+    }
+}
+

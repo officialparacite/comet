@@ -121,6 +121,21 @@ impl Agg {
         self.gone.written_out += o.gone.written_out;
     }
 
+    /// Box `x` is called `y` now (an ended program's record of it: its
+    /// circle's past; `Watched::rekey_pasts`, `rekey_all`).
+    fn renamed(&mut self, x: Spot, y: Spot) {
+        if let Some((n, t)) = self.boxes.remove(&x) {
+            let e = self.boxes.entry(y).or_insert((0, t));
+            e.0 += n;
+            e.1 = e.1.max(t);
+        }
+        for set in [&mut self.read, &mut self.written] {
+            if set.remove(&x) {
+                set.insert(y);
+            }
+        }
+    }
+
     fn bump(&mut self, sec: i64, r: u32, w: u32) {
         match self.secs.iter_mut().find(|x| x.0 == sec) {
             Some(x) => {
@@ -2006,17 +2021,7 @@ impl Watched {
             return;
         }
         for c in self.circles.iter_mut().filter(|c| !c.dead) {
-            let past = &mut c.past;
-            if let Some((n, t)) = past.boxes.remove(&x) {
-                let e = past.boxes.entry(y).or_insert((0, t));
-                e.0 += n;
-                e.1 = e.1.max(t);
-            }
-            for set in [&mut past.read, &mut past.written] {
-                if set.remove(&x) {
-                    set.insert(y);
-                }
-            }
+            c.past.renamed(x, y);
         }
     }
 
@@ -3000,9 +3005,17 @@ impl Watched {
     /// not there is made, crossed out when it was, so it shows its 10 s; one
     /// of the other kind there goes with its rows (a kind change). Every
     /// process's part of it, its circles' steps, places and alerts follow.
+    /// Each entry's node first, then all that names the old ones follows in
+    /// one pass (`rekey_all`), then the histories, each meeting its programs'
+    /// parts where they are by then, as before (part ENG-2C13, REV-ENG-2C12's
+    /// nit 3: each entry passed over every running share, every circle's
+    /// past, trail and places and every alert; a 20,000-file target with 103
+    /// circles took 514 ms on the engine thread).
     fn carry_crossed(&mut self, to: &str, carried: Vec<(String, bool, i64, Option<Touched>, Nid)>, half_life_ns: f64) {
         // (Where the moved folder had each, before any is made.)
         let had: Vec<Option<Nid>> = carried.iter().map(|c| self.listing.find(&format!("{to}{}", c.0))).collect();
+        let mut moved: Vec<(Spot, Spot)> = Vec::new();
+        let mut states: Vec<(Spot, Touched)> = Vec::new();
         for ((below, folder, gone, state, old), had) in carried.into_iter().zip(had) {
             let rel = format!("{to}{below}");
             // One below a file of the moved folder (the old dist's `a/b`,
@@ -3029,25 +3042,87 @@ impl Watched {
                     t
                 }
             };
-            let (from, spot) = (Spot::In(old), Spot::In(n));
-            self.rekey_shares(from, spot, false);
-            self.rekey_pasts(from, spot);
-            for c in self.circles.iter_mut() {
-                for s in c.trail.iter_mut().filter(|s| s.spot == from) {
-                    s.spot = spot;
-                }
-                for pl in c.visits.list.iter_mut().filter(|pl| pl.spot == from) {
-                    pl.spot = spot;
-                }
-            }
-            for a in self.alerts.iter_mut().filter(|a| a.spot == from) {
-                a.spot = spot;
-            }
+            moved.push((Spot::In(old), Spot::In(n)));
             if let Some(state) = state {
-                self.put_state(spot, state, false, half_life_ns);
+                states.push((Spot::In(n), state));
             }
         }
+        self.rekey_all(&moved);
+        for (spot, state) in states {
+            self.put_state(spot, state, false, half_life_ns);
+        }
         self.dirty = true;
+    }
+
+    /// Each box `x` is called `y` now, for each `(x, y)` in `moved` (no `x`
+    /// twice, no `y` twice, no `y` an `x`, so the order doesn't matter):
+    /// every running process's part, the ended programs' records (their
+    /// circles' pasts), every circle's steps and places and the alerts
+    /// follow, as `rekey_shares` and `rekey_pasts` make one box's follow, in
+    /// one pass over each. A part or a record is walked by what's fewer, its
+    /// own boxes or the moved ones.
+    fn rekey_all(&mut self, moved: &[(Spot, Spot)]) {
+        let map: HashMap<Spot, Spot> = moved.iter().copied().filter(|(x, y)| x != y).collect();
+        if map.is_empty() {
+            return;
+        }
+        for sh in self.shares.values_mut() {
+            let mine = sh.files.len();
+            if map.len() <= mine {
+                carry_looked(map.len());
+                for (&x, &y) in &map {
+                    sh.rekey(x, y, false);
+                }
+            } else {
+                carry_looked(mine);
+                // (A share keeps a box's touches only with its `files` entry:
+                // `Share::rekey` moves nothing for a box with none.)
+                let xs: Vec<Spot> = sh.files.keys().copied().filter(|x| map.contains_key(x)).collect();
+                for x in xs {
+                    sh.rekey(x, map[&x], false);
+                }
+            }
+        }
+        for c in self.circles.iter_mut().filter(|c| !c.dead) {
+            let past = &mut c.past;
+            let mine = past.boxes.len() + past.read.len() + past.written.len();
+            if map.len() <= mine {
+                carry_looked(map.len());
+                for (&x, &y) in &map {
+                    past.renamed(x, y);
+                }
+            } else {
+                carry_looked(mine);
+                // (A box in two of them comes twice: the second time finds
+                // nothing left to move.)
+                let has = |x: &Spot| map.contains_key(x);
+                let mut xs: Vec<Spot> = past.boxes.keys().copied().filter(has).collect();
+                xs.extend(past.read.iter().copied().filter(has));
+                xs.extend(past.written.iter().copied().filter(has));
+                for x in xs {
+                    past.renamed(x, map[&x]);
+                }
+            }
+        }
+        for c in self.circles.iter_mut() {
+            carry_looked(c.trail.len() + c.visits.list.len());
+            for s in c.trail.iter_mut() {
+                if let Some(&y) = map.get(&s.spot) {
+                    s.spot = y;
+                }
+            }
+            for pl in c.visits.list.iter_mut() {
+                if let Some(&y) = map.get(&pl.spot) {
+                    pl.spot = y;
+                }
+            }
+        }
+        carry_looked(self.alerts.len());
+        for a in self.alerts.iter_mut() {
+            if let Some(&y) = map.get(&a.spot) {
+                a.spot = y;
+            }
+        }
     }
 
     /// A folder renamed by process `p` from `from` to `to` (absolute) out of
@@ -4500,6 +4575,15 @@ thread_local! {
     pub static JOIN_CALLS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// (Tests) How many listed files' paths `folder_renamed` built.
     pub static FOLDER_PATHS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// (Tests) How many boxes a carry's rekeying looked at (`rekey_all`):
+    /// the moved ones or a part's own, each step and place, each alert.
+    pub static CARRY_LOOKS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+fn carry_looked(n: usize) {
+    #[cfg(test)]
+    CARRY_LOOKS.with(|c| c.set(c.get() + n as u64));
+    let _ = n;
 }
 
 /// How many parents up to the root of `p`'s family (at most 64 counted).
