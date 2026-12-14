@@ -498,7 +498,7 @@
   "    for (const C of [this.filesCache, this.filesKept]) if (C?.busy) { C.lid = null; C.lix = null; }\n"
  ],
  [
-  "L2C4-12 PIN, equivalent in what's drawn, held and made (the next describe, cutOff's own refresh, makes a busy cache in use again from scratch at the cost of the fresh cache's full way; only FILES_BUSY.n, 13d, tells them apart): the cache in use left busy by a cut cutOff saw (only the one aside started afresh)",
+  "L2C4-12 PIN, equivalent in what's drawn and made (the next describe, cutOff's own refresh, makes a busy cache in use again from scratch at the cost of the fresh cache's full way; 13d tells them apart by FILES_BUSY.n and by the replaced cache's identity, and the cache made again keeps the cut cache's dep, depOut, hc, al and wL, which a fresh cache lacks, as every cache does after a full way, until the next delta way's depMake or warm): the cache in use left busy by a cut cutOff saw (only the one aside started afresh)",
   "main.js",
   "    if (this.filesCache?.busy) this.filesCache = new FilesCache();\n",
   ""
