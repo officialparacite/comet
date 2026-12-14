@@ -1480,6 +1480,25 @@ if (on(17)) {
       const b = f.lightAt("/w/b0", NOW + 250);
       assert(f.byId.get("p")?.grown && last !== null && b !== null && b >= last, `a grown cable's next picture's touch lights after the touches before it still on their way (its rhythm kept: SH) (${JSON.stringify({ last: last - NOW, b: b === null ? null : b - NOW })})`);
     }
+    // (Caught up at a picture's first touch, its next touches in that picture start at their own times: p's cable lands at
+    // +600, its last ripple then +650; the picture at +640 brings q's touch at +300 and p's at +500 and +600: p's first
+    // starts at its own time (+840, after +650), so its second at its own +940, not shifted on with the old rule (+1250).)
+    {
+      const f = new FL.Flow(), NOW = 1_800_000_000_000, keys = ["/w/x0", "/w/x0b", "/w/x1", "/w/x2", "/w/y", "/w/z"];
+      const mk = sp => { const rows = sp.map(([key, parent, kind]) => ({ id: `row:${key}`, key, path: key, name: key, parent, kind, live: true, gray: false })), row = new Map(rows.map(r => [r.key, r])); return { mode: "tree", rows, row, rowOf: new Map(rows.map(r => [r.path, r.key])), root: row.get("/"), spaces: [], circles: [], tries: mod.comets.tries(null) }; };
+      const G = L => ({ geo: { tier: "wide", prism: { x: 300, y: 100, w: 38, h: 860 }, pillar: { x: 1160, y: 100, w: 38, h: 860 }, tree: { x: 420, y: 80, w: 700, h: 900 }, rowH: 26, indent: 16, text: 1, scroll: 0 }, rowBox: k => { const i = L.rows.findIndex(r => r.key === k); return i < 0 ? null : { x: 420, y: 80 + 26 * i, w: 600, h: 22 }; } });
+      const L = mk([["/", null, "dir"], ["/w/", "/", "dir"], ...keys.map(k => [k, "/w/", "file"])]), pr = (id, places) => ({ id, name: id, running: true, hue: mod.look.HUES[0][1], parent: null, count: 1, trail: [], places });
+      f.take(mk([["/", null, "dir"]]), { at: NOW - 2000, alerts: [], procs: [] }, NOW - 2000, { G: G(L) });
+      f.take(L, { at: NOW - 1000, alerts: [], procs: [pr("q", [["/w/z", "read", NOW - 1050]])] }, NOW - 1000, { G: G(L) });
+      for (let t = NOW - 984; t < NOW; t += 16) f.step(t);
+      f.step(NOW);
+      f.take(L, { at: NOW, alerts: [], procs: [pr("p", [["/w/x0", "read", NOW - 50], ["/w/x0b", "read", NOW]])] }, NOW, { G: G(L) });
+      for (let t = NOW + 16; t < NOW + 640; t += 16) f.step(t);
+      f.step(NOW + 640);
+      f.take(L, { at: NOW + 640, alerts: [], procs: [pr("q", [["/w/y", "read", NOW + 300]]), pr("p", [["/w/x1", "read", NOW + 500], ["/w/x2", "read", NOW + 600]])] }, NOW + 640, { G: G(L) });
+      const st = k => f.ripples.find(r => r.key === k)?.start ?? null, x1 = st("/w/x1"), x2 = st("/w/x2");
+      assert(x1 === NOW + 840 && x2 === NOW + 940, `caught up at a picture's first touch, its next one in that picture starts at its own time (+840, +940; the old rule's shift kept: +1250) (${JSON.stringify({ x1: x1 === null ? null : x1 - NOW, x2: x2 === null ? null : x2 - NOW })})`);
+    }
   }
   // (b) Fresh folders on a ripple's way (the review's rv-q3: one process touches 12 new files in a new /a/b/ at once, 5
   // ripples, 7 past the caps): /a/ shows as the ripple front leaves `/`, /a/b/ as it reaches /a/, the 12 files with the

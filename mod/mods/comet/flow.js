@@ -454,7 +454,8 @@ export class Flow {
         if (c?.cu === true) {
           const lo = Math.max(base, Number.isFinite(c.rs) ? c.rs : -Infinity);
           start = now < c.born + GROW_MS + CATCH_MS ? this.catchUp(t.pr.id, t.row.key, lo, base + GROW_MS) : lo;
-          if (start <= base) c.cu = false;
+          // (Caught up: the rule above again, from this touch on (this picture's next ones too, at their own times).)
+          if (start <= base) { c.cu = false; SH.set(t.pr.id, 0); }
         } else start += shift;
         if (c) { c.rs = start; c.rt = t.t; }
         if (this.ripple(t.row, t.pr, t.did, start, fresh, sensT, t.path)) {

@@ -1162,5 +1162,11 @@
 "join.js",
 "places: steps(p.places), trail:",
 "places: p.places, trail:"
+],
+[
+"MOD2C4-194 (MOD-2C4g, finding 5) caught up at a picture's first touch, its next touches in that picture still shifted by the old rule (the delay kept for the pictures after)",
+"flow.js",
+"          if (start <= base) { c.cu = false; SH.set(t.pr.id, 0); }\n",
+"          if (start <= base) c.cu = false;\n"
 ]
 ]
