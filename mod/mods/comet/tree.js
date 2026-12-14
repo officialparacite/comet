@@ -252,8 +252,8 @@ const NO_KEYS = Object.freeze([]);
 // hand) stayed for good, one key per group ever reopened.)
 export const REOPENED = "reopened";
 // (TEST-ONLY count, kept in the app: the entries the closes were judged against, for truth2c.mjs §12's check that a layout
-// judges only what changed.)
-export const CLOSE_LOOKS = { n: 0 };
+// judges only what changed; ((MOD-2C4e) the touchers looked up (who) and the folders' insides worked out (inside), §17.)
+export const CLOSE_LOOKS = { n: 0, who: 0, inside: 0, rows: 0 };
 // (A group's key: its folder's key, then U+2063 and the names' pattern: tree.js planOf's gk.)
 const GROUP_MARK = "\u2063";
 export const groupKeyOf = k => typeof k === "string" && k.includes(GROUP_MARK);
@@ -296,23 +296,46 @@ export function closeRecord(pic, key, now, life, floor = -Infinity) {
  * absolute place F (PAT: a group's pattern): a touch inside it of its own time after the close's, after Row life's floor
  * (X.floor), by a program whose run isn't one of the close's: not an earlier run of a circle (its touch older than its
  * run's start), not the prompt's own (fromPrompt), not one the picture no longer has (it can't be judged: passed over). X:
- * the layout's processes (byId, run: a process's run, kept a layout). */
-function gives(e, a, F, pat, rec, mine, X) {
+ * the layout's processes (byId, run: a process's run, kept a layout; abs: a path's absolute place).
+ * ((MOD-2C4e, the review of MOD-2C4d's issue 5: the closing build writing on cost 1.6 ms a layout on the quick path, 4-7
+ * ms on the whole one) Only touches newer than the close are judged: E's own newest time (`real` for a late copy, its
+ * arrival for the floor) not after the close's is passed over at once, before its rows and its place. CLS: what each
+ * toucher is to this close, kept a layout (classOf: NEVER for the close's own runs and the prompt's, GONE for one the
+ * picture no longer has, else its run), so a row of the closing build costs one look-up; A (null: X.abs) and the folder's
+ * insides are worked out only for a row that could give way. */
+function gives(e, a, F, pat, rec, mine, X, cls) {
   CLOSE_LOOKS.n++;
-  if (!Array.isArray(e?.who) || !insideOf(a, F, pat)) return false;
+  const who = e?.who;
+  if (!Array.isArray(who)) return false;
   // (A late copy's who times are its arrival's, `real` its own: changes.js. Its touches were that much earlier.)
-  const cur = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, d = typeof e.real === "number" && cur !== null ? cur - e.real : 0;
-  for (const w of e.who) {
+  const cur = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, late = typeof e.real === "number" && cur !== null;
+  if (cur !== null && !((late ? e.real : cur) > rec.at && cur > X.floor)) return false;
+  const d = late ? cur - e.real : 0;
+  let inside = null;
+  CLOSE_LOOKS.rows += who.length;
+  for (let i = 0; i < who.length; i++) {
+    const w = who[i];
     if (!Array.isArray(w)) continue;
+    let r = cls.get(w[0]);
+    if (r === undefined) r = classOf(w[0], mine, X, cls);
+    if (r === NEVER || r === GONE) continue;
     const at = Number(w[3]);
-    if (!(at - d > rec.at) || !(at > X.floor)) continue;
-    const pr = X.byId.get(w[0]);
-    if (!pr) continue;
-    const r = X.run(pr);
-    if (r.prompt || at - d < r.started) continue;
-    if (!mine.has(r.key)) return true;
+    if (!(at - d > rec.at) || !(at > X.floor) || at - d < r.started) continue;
+    if (inside === null) { CLOSE_LOOKS.inside++; inside = insideOf(a ?? X.abs(e.path), F, pat); }
+    return inside;
   }
   return false;
+}
+// ((MOD-2C4e) What process ID is to a close against MINE: NEVER (one of its runs, or the prompt's own), GONE (the picture
+// doesn't have it), else its run ({key, started, prompt}); kept in CLS for the layout.)
+const NEVER = 0, GONE = 1;
+function classOf(id, mine, X, cls) {
+  CLOSE_LOOKS.who++;
+  const pr = X.byId.get(id);
+  let c = GONE;
+  if (pr) { const r = X.run(pr); c = r.prompt || mine.has(r.key) ? NEVER : r; }
+  cls.set(id, c);
+  return c;
 }
 
 /**
@@ -742,15 +765,17 @@ export function treeLayout(pic, o = {}) {
     } };
     const cj = new Map(), was = ix?.cj instanceof Map ? ix.cj : null;
     const absOf = p => { let a = ABS.get(p); if (a === undefined) { a = PL.abs(p); ABS.set(p, a); } return a; };
+    X.abs = absOf;
     // (What a close's judgment found, by its stamp, kept on the index: one that gave way stays given way for the same close,
     // as the whole path finds it again, until main.js forgets it (a cut before its write, a copy that doesn't write).)
+    // ((MOD-2C4e, the review of MOD-2C4d's issue 5) CLS: each toucher's class for this close (gives), made as its rows come.)
     const judge = (k, rec) => {
       const [F, pat] = placeOfKey(k, PL), mine = new Set(rec.runs.map(r => `${r[0]}\u0000${Number(r[1]) || 0}`));
-      const stamp = `${rec.at}\u0000${[...mine].join("\u0001")}`, before = was?.get(k);
+      const stamp = `${rec.at}\u0000${[...mine].join("\u0001")}`, before = was?.get(k), cls = new Map();
       let gave = false;
-      if (ix !== null && changed !== null && before?.stamp === stamp) { gave = before.gave; if (!gave) for (const x of changed) if (gives(x.e, x.a, F, pat, rec, mine, X)) { gave = true; break; } }
-      else if (ix !== null) { for (const x of ix.recs.values()) if (gives(x.e, x.a, F, pat, rec, mine, X)) { gave = true; break; } }
-      else for (const list of [pic?.files, pic?.outside]) { for (const e of Array.isArray(list) ? list : []) if (e && typeof e.path === "string" && Array.isArray(e.who) && gives(e, absOf(e.path), F, pat, rec, mine, X)) { gave = true; break; } if (gave) break; }
+      if (ix !== null && changed !== null && before?.stamp === stamp) { gave = before.gave; if (!gave) for (const x of changed) if (gives(x.e, x.a, F, pat, rec, mine, X, cls)) { gave = true; break; } }
+      else if (ix !== null) { for (const x of ix.recs.values()) if (gives(x.e, x.a, F, pat, rec, mine, X, cls)) { gave = true; break; } }
+      else for (const list of [pic?.files, pic?.outside]) { for (const e of Array.isArray(list) ? list : []) if (e && typeof e.path === "string" && gives(e, null, F, pat, rec, mine, X, cls)) { gave = true; break; } if (gave) break; }
       cj.set(k, { stamp, gave });
       return gave;
     };
