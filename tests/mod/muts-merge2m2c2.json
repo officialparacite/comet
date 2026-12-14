@@ -22,5 +22,17 @@
   "tree.js",
   "      if (x.n && !x.n.live) { const i = byNode.get(x.n);",
   "      if (x.n && x.n.live) { const i = byNode.get(x.n);"
+ ],
+ [
+  "M2C2-3a (MERGE-2M2c2 item 3) the pointer's rest steps the flow without a frame's follow-up (the rows lit a frame before 👁 and the files Inspector)",
+  "main.js",
+  "    if (this.flow && this.L?.mode === \"tree\") { this.flow.step(now); if (this.flowRowsDue(this.flow)) this.flowRowsShow(cx); }\n    if (pt.set(P, this.L, this.pic, now)) this.pointShown(cx);",
+  "    if (this.flow && this.L?.mode === \"tree\") this.flow.step(now);\n    if (pt.set(P, this.L, this.pic, now)) this.pointShown(cx);"
+ ],
+ [
+  "M2C2-3b (item 3) the pointer's leave steps the flow without a frame's follow-up",
+  "main.js",
+  "    if (this.flow && this.L?.mode === \"tree\") { this.flow.step(now); if (this.flowRowsDue(this.flow)) this.flowRowsShow(cx); }\n    if (pt.set(null, this.L, this.pic, now)) this.pointShown(cx);",
+  "    if (this.flow && this.L?.mode === \"tree\") this.flow.step(now);\n    if (pt.set(null, this.L, this.pic, now)) this.pointShown(cx);"
  ]
 ]

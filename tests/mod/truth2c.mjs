@@ -1864,4 +1864,65 @@ if (on(18)) {
   pass(`18 (MERGE-2M2b2): a row lit by its own touch alone (the space's row, \`/\`) is never kept by the light-keeping shortcuts (${ran.d} death layouts from the layout before, ${ran.k} rows kept by LIGHTKEEP): every layout the same with them off and on, each such row's light ends with its touch`);
 }
 
+// ---- 19. (part MERGE-2M2c2) the merge's step 2: the pointer's rest followed as a frame is ---------------------------------
+// (a) (MOD-2C4g's found 2) The pointer coming to rest (main.js pointNow) or leaving (pointLeft) steps the flow to now and
+// draws the tree's rows again; a held row whose light came due since the last frame was drawn lit there while 👁 and the
+// files Inspector took it in only at the next frame (flowRowsShow's check ran only in a frame). Now the same check runs
+// after their step: at the draw right after each, 👁 counts the rows drawn lit and the files Inspector lists them. The
+// scene is 17(g)'s without the alert (eza reads seven files 40 ms apart, a new cable, after a quiet picture); each time a
+// row's light is due, the frames are held off (m.flowNext idle) and the pointer rests on a row (or leaves it) 1 ms past it.
+if (on(19)) {
+  const P19 = process.env.T2C_PART ?? null, part = x => P19 === null || P19 === x, B = "1@1", E = "1@1/eza";
+  if (part("a")) {
+    const bad = [], tested = { now: 0, left: 0 };
+    for (const how of ["now", "left"]) {
+      const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, keys = Array.from({ length: 7 }, (_, i) => `a${i + 1}.txt`);
+      await show(w, picture(1, T1, [proc(B, "bash", [], { started: T1 - 60_000 })], []));
+      for (let i = 0; i < 20; i++) await w.frame(16);
+      const T = H().clock + 50;
+      w.core.push(picture(2, T, [proc(B, "bash", [], { started: T1 - 60_000 }), proc(E, "eza", keys.map((p, i) => [p, "read", T - 300 + 40 * i]), { parent: B, started: T - 320 })],
+        keys.map((p, i) => entry(p, [[E, "read", 1, T - 300 + 40 * i]]))));
+      for (let i = 0; i < 60 && m.pic?.seq !== 2; i++) await w.frame(16);
+      assert.equal(m.pic?.seq, 2, "(19a: eza's picture taken)");
+      const ever = new Set();
+      const lit = k => { const on = Boolean(w.byId(`row:${k}`)) && !(m.rowsWait?.has(k)); if (on) ever.add(k); return on; };
+      const judge = what => {
+        const L = new Set((m.F?.rows ?? []).map(r => r.path)), on = keys.filter(lit), eye = Number(chip(w, "read") || 0);
+        const off = on.filter(k => !L.has(k)).concat(keys.filter(k => L.has(k) && !on.includes(k)));
+        if (eye !== on.length || off.length) bad.push(`${how} ${what}: ${JSON.stringify({ lit: on.length, eye, listed: keys.filter(k => L.has(k)).length, off })}`);
+      };
+      const next = m.flowNext, pointAt = r => [{ el: `row:${r.key}`, it: r, depth: 1 }];
+      for (let guard = 0; guard < 400 && ever.size < keys.length; guard++) {
+        const F = m.flow, W = F.lightWaits(F.now);
+        const due = [...W.entries()].filter(([k, t]) => keys.includes(k) && t > F.now && Number.isFinite(t)).map(([, t]) => t).sort((a, b) => a - b)[0];
+        if (due === undefined || due - F.now > 200) { await w.frame(16); judge("at a frame"); continue; }
+        m.flowNext = () => {};
+        try {
+          const row0 = m.L.row.get(keys[0]) ?? m.L.root;
+          // (For a leave, pointed at a row first, before the light.)
+          if (how === "left") { m.hovers = pointAt(row0); S.call(w.root, "event", cx => m.pointNow(cx)); w.draw(); }
+          await S.advance(Math.max(0, Math.ceil(due - m.flowNow()) + 1)); await S.settle();
+          const before = [...m.flow.lightWaits(m.flow.now).keys()].filter(k => keys.includes(k));
+          m.hovers = how === "now" ? pointAt(row0) : [];
+          S.call(w.root, "event", cx => how === "now" ? m.pointNow(cx) : m.pointLeft(cx));
+          const after = m.flow.lightWaits(m.flow.now);
+          if (before.some(k => !after.has(k))) tested[how]++;
+          w.draw();
+          judge(`the pointer's ${how === "now" ? "rest" : "leave"} ${Math.round(m.flow.now - due)} ms past a light`);
+          // (Pointed away again, so the next rest names something new.)
+          if (how === "now") { m.hovers = []; S.call(w.root, "event", cx => m.pointLeft(cx)); w.draw(); judge("the pointer gone again"); }
+        } finally { m.flowNext = next; }
+        // (The frames again.)
+        S.call(w.root, "event", cx => m.flowNext(cx));
+        await w.frame(16); judge("at a frame");
+      }
+      assert(ever.size === keys.length, `(19a ${how}: every row lit at last: ${ever.size} of ${keys.length})`);
+      noErrors(w);
+    }
+    assert(tested.now >= 3 && tested.left >= 3, `(19a: a row's light came with the pointer's rest and with its leave at least 3 times each: ${JSON.stringify(tested)})`);
+    assert(!bad.length, `the pointer's rest and leave step the flow as a frame does: 👁 counts the rows drawn lit and the files Inspector lists them at the draw right after (c83c6466: a row drawn lit with 👁 and the Inspector a frame behind) (${bad.slice(0, 3).join(" | ")}${bad.length > 3 ? ` and ${bad.length - 3} more` : ""})`);
+  }
+  pass("19 (MERGE-2M2c2): the pointer's rest and leave run a frame's follow-up after their flow step: 👁 and the files Inspector take a row in at the draw it's drawn lit");
+}
+
 console.log(`truth2c.mjs: ${passed} sections passed`);

@@ -3838,7 +3838,7 @@ export class Monitor {
     const pt = this.pointing;
     if (!pt?.P || samePoint(this.L?.mode === "tree" ? pointedOf(this.hovers) : null, pt.P)) return;
     const now = this.flowNow();
-    if (this.flow && this.L?.mode === "tree") this.flow.step(now);
+    if (this.flow && this.L?.mode === "tree") { this.flow.step(now); if (this.flowRowsDue(this.flow)) this.flowRowsShow(cx); }
     if (pt.set(null, this.L, this.pic, now)) this.pointShown(cx);
   }
   // ((PT) What's pointed at taken POINT_DWELL_MS after the pointer's last change (one timer at a time).)
@@ -3863,7 +3863,7 @@ export class Monitor {
     const pt = this.pointing ??= this.pointingNew(), P = this.L?.mode === "tree" ? pointedOf(this.hovers) : null;
     if (samePoint(P, pt.P)) return;
     const now = this.flowNow();
-    if (this.flow && this.L?.mode === "tree") this.flow.step(now);
+    if (this.flow && this.L?.mode === "tree") { this.flow.step(now); if (this.flowRowsDue(this.flow)) this.flowRowsShow(cx); }
     if (pt.set(P, this.L, this.pic, now)) this.pointShown(cx);
   }
   // ((FP2) The pointing part, its links by each path's life on the map now (the boxes' Health: view.js Health.since).)
@@ -4206,15 +4206,7 @@ export class Monitor {
       const tails = drawn && Boolean(part?.tails) && this.flowAnew("tails");
       if (tails) part.tails.set_props(key);
       if (drawn && this.flowAnew("circles")) part?.circles?.set_props(key);
-      // ((M1) A row whose light waited for its pulse, (F2) or that waited to show: the rows drawn again once it's there.)
-      let rows = F.takeShown();
-      const W = this.rowsWait;
-      if (!rows && W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) { rows = true; break; } }
-      // ((MOD-2C4e) Or a row the files Inspector held back, or the chips, lit now (whether or not the tree drew it waiting).)
-      if (!rows && this.filesHeldKeys?.size) { const lit = F.lightWaits(F.now); for (const k of this.filesHeldKeys) if (!lit.has(k)) { rows = true; break; } }
-      // ((MOD-2C4g) By the flow's clock, as the rows and the counts are judged.)
-      if (!rows) { const t = F.now; if (t >= (this.countsFor?.next ?? Infinity) || t >= (this.alertsFor?.next ?? Infinity)) rows = true; }
-      if (rows) this.flowRowsShow(cx);
+      if (this.flowRowsDue(F)) this.flowRowsShow(cx);
       // ((M1) The Inspectors' slots, lit as the flow says (slotLit): drawn again when that changed with the step.)
       const lit = `${this.slotLit("procs")}/${this.slotLit("files")}`;
       if (lit !== this.slotsKey) { this.slotsKey = lit; this.over?.set_props(key); }
@@ -4223,6 +4215,20 @@ export class Monitor {
       // (The tails not drawn: the next frame from here.)
       if (!tails) this.flowNext(cx);
     });
+  }
+  // (Whether flow F's step to its now showed or lit a row the parts drawn from the rows must take in (flowRowsShow): a frame's
+  // check, and ((MERGE-2M2c2, MOD-2C4g's found 2) the pointer's rest's and leave's after their own step (pointNow,
+  // pointLeft), which drew the tree's rows lit a frame before the chips and the files Inspector took them in.)
+  flowRowsDue(F) {
+    // ((M1) A row whose light waited for its pulse, (F2) or that waited to show: the rows drawn again once it's there.)
+    if (F.takeShown()) return true;
+    const W = this.rowsWait;
+    if (W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) return true; }
+    // ((MOD-2C4e) Or a row the files Inspector held back, or the chips, lit now (whether or not the tree drew it waiting).)
+    if (this.filesHeldKeys?.size) { const lit = F.lightWaits(F.now); for (const k of this.filesHeldKeys) if (!lit.has(k)) return true; }
+    // ((MOD-2C4g) By the flow's clock, as the rows and the counts are judged.)
+    const t = F.now;
+    return t >= (this.countsFor?.next ?? Infinity) || t >= (this.alertsFor?.next ?? Infinity);
   }
   // (F2) The rows that waited (flow.waits: not shown until their ripple reached their parents; or their light, lightWaits)
   // drawn now: the tree's rows and meters again (L2's rows read flow.waits as they're drawn).
