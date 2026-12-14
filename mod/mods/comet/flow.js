@@ -77,6 +77,9 @@ export const GROW_MS = 600, RIPPLE_MS = 400, FLASH_MS = 220, PULSE_MS = 350, TRA
   REPLAY_MS = 1000;
 // ms: an ended process's cable and head fading out, smooth (the lead's "about 0.3 s"; video 21's FadeOut at 15.8-16.4 s).
 export const GONE_MS = 300;
+// ((MOD-2C4g) ms after a new cable lands within which its program's rows catch up keeping every ripple the cap allows;
+// after it, the rows still behind catch up as the order allows (flow.js take: the rhythm shift shrinks).)
+export const CATCH_MS = 1000;
 // Ripples at once: of one process, in all.
 export const RIPPLES_PER = 5, RIPPLES_MAX = 16;
 // ((SHOW-M6) Touches the chips' lens leaves out, held a picture's take for a ripple of their kind turned on mid-flight:
@@ -429,25 +432,46 @@ export class Flow {
       // waited for it (five of one process at once is the cap, and a burst's every touch keeps its ripple): while its last
       // ripple is still to start, this picture's touches are moved on by as much as its first one needs (SH: its shift, by
       // process), GROW_MS at most, keeping their own rhythm.)
+      // ((MOD-2C4g, REV-MOD-2C4f's finding 5; the lead's call, Dec 14 09:27) The shift shrinks once the cable has landed.
+      // While it grows, the touches keep their rhythm after the ripples that wait for it (SH, as above): the order on
+      // screen stays the cable landing, `/`, the ripple, the rows. A process whose first touch after its cable landed finds
+      // its ripples still to start (its `cu`: catching up; decided once, at that touch) has each next ripple start as soon as the order allows (never before its process's last one, so
+      // no row lights before one touched earlier) and, for CATCH_MS after the landing, as the ripple cap does (fewer than
+      // RIPPLES_PER of its process at once: no sooner than its fifth newest one's start plus RIPPLE_MS and TRACE_MS, GROW_MS
+      // after its own time at most), so every touch keeps its ripple where its rhythm leaves room (a touch every 200 ms is
+      // back at the normal delay about 1.2 s after the landing, every 400 ms 0.6 s); after CATCH_MS, as the order alone
+      // allows: a touch the cap then leaves without a ripple lights with its process's latest light (`lit` on its cable),
+      // never before it, and shows no sooner than its latest row (`sh`). Caught up (a ripple at its own time): the rule
+      // above again. Before, the shift stayed GROW_MS for as long as the program kept touching (1.1 s from touch to light,
+      // the files Inspector and the chips with it).)
       const SH = new Map();
       for (const t of list) {
         const land = this.landOf(t.pr.id, now), sensT = sens.has(t.path) || Boolean(t.row.sens), c = this.byId.get(t.pr.id);
-        let start = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));
-        let shift = SH.get(t.pr.id);
-        if (shift === undefined) { shift = c && Number.isFinite(c.rs) && c.rs > now ? Math.min(GROW_MS, Math.max(0, c.rs + Math.min(REPLAY_MS, Math.max(0, t.t - c.rt)) - start)) : 0; SH.set(t.pr.id, shift); }
-        start += shift;
+        const base = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));
+        let shift = SH.get(t.pr.id), start = base;
+        if (shift === undefined) { shift = c && Number.isFinite(c.rs) && c.rs > now ? Math.min(GROW_MS, Math.max(0, c.rs + Math.min(REPLAY_MS, Math.max(0, t.t - c.rt)) - base)) : 0; SH.set(t.pr.id, shift); }
+        if (c && c.cu === undefined && land <= now) c.cu = shift > 0 && now < c.born + GROW_MS + CATCH_MS;
+        if (c?.cu === true) {
+          const lo = Math.max(base, Number.isFinite(c.rs) ? c.rs : -Infinity);
+          start = now < c.born + GROW_MS + CATCH_MS ? this.catchUp(t.pr.id, t.row.key, lo, base + GROW_MS) : lo;
+          if (start <= base) c.cu = false;
+        } else start += shift;
         if (c) { c.rs = start; c.rt = t.t; }
         if (this.ripple(t.row, t.pr, t.did, start, fresh, sensT, t.path)) {
           if (start + RIPPLE_MS > lit) lit = start + RIPPLE_MS;
           const ws = this.waiting.get(t.row.key);
           if (ws != null && ws > shows) shows = ws;
+          if (c) { if (!(c.lit >= start + RIPPLE_MS)) c.lit = start + RIPPLE_MS; if (ws != null && !(c.sh >= ws)) c.sh = ws; }
           continue;
         }
         // (An alert's row past the caps waits for no ripple, only for its cable. `/`'s own touch (no ripple: every ripple
         // starts there) lights as its ripple would start, the cable landed: `/` lights as the cable lands, the rows after.)
-        const isRoot = t.row.key === rootOf(L)?.key;
-        const at = isRoot ? start : sensT ? land : Math.max(lit, land), sh = sensT || isRoot ? land : Math.max(shows, land);
+        // ((MOD-2C4g) Nor sooner than its process's own latest light and row, from this picture or one before (a row whose
+        // light still waits keeps it: touched again, it lights once, as its first ripple arrives).)
+        const isRoot = t.row.key === rootOf(L)?.key, mine = Boolean(c) && !sensT && !isRoot && this.lightAt(t.row.key, now) === null;
+        const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh = sensT || isRoot ? land : Math.max(shows, land, mine && c.sh > now ? c.sh : -Infinity);
         if (at > now) this.lightLater(t.row.key, at);
+        if (mine && !(c.lit >= at)) c.lit = at;
         if (sh > now && fresh.has(t.row.key)) for (const k of chainOf(L, t.row) ?? [t.row.key]) {
           if (!fresh.has(k)) continue;
           const wk = this.waiting.get(k);
@@ -502,6 +526,17 @@ export class Flow {
       if (w == null || t < w) this.waiting.set(k, t);
     }
     return true;
+  }
+  // ((MOD-2C4g) The start of process ID's next ripple (to row KEY) catching up after its cable landed: LO (no sooner: its
+  // last ripple's start, the take's rhythm) when fewer than RIPPLES_PER of its other ripples run at once then (ripple's
+  // rule: one that starts within RIPPLE_MS + TRACE_MS before it), else the first time that's so, HI at most (the rhythm's
+  // start: a ripple the cap refuses there is refused as before).)
+  catchUp(id, key, lo, hi) {
+    const mine = [];
+    for (const r of this.ripples) if (r.by === id && r.key !== key) mine.push(r.start);
+    if (mine.length < RIPPLES_PER) return lo;
+    mine.sort((a, b) => b - a);
+    return Math.max(lo, Math.min(Math.max(lo, hi), mine[RIPPLES_PER - 1] + RIPPLE_MS + TRACE_MS));
   }
   // ((MOD-2C4e) When process ID's cable reaches `/`'s input, seen at NOW: its birth plus GROW_MS while it grows, NOW when it
   // has grown or it has none (no ripple waits for a cable that isn't there), or in the view's first picture (first).)

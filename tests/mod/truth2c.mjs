@@ -1274,7 +1274,7 @@ if (on(16)) {
 // writes on), 6 ("read 1×" for a stat), 8 (joined spaces merged a content read into a details read).)
 if (on(17)) {
   const B = "1@1", E = "1@1/eza", P17 = process.env.T2C_PART ?? null, part = x => P17 === null || P17 === x;
-  // (T2C_PART=a|a2|a3|a4|a5|b|c|d|e|f|g: that part alone, to see each fail on the mod before it.)
+  // (T2C_PART=a|a2|a3|a4|a5|a6|b|c|d|e|f|g: that part alone, to see each fail on the mod before it.)
   // ((MOD-2C4g) The rows drawn lit, what the files Inspector lists of KEYS and the chips' counts, frame by frame (16 ms, as
   // Herdr draws them) to the end of the flow's motion. A row is drawn lit once it's drawn and its light has come (not among
   // the rows the last render drew waiting: main.js rowWaits, rowsWait), and stays so while a newer touch's light waits
@@ -1400,6 +1400,58 @@ if (on(17)) {
     }
     const without = all.filter(k => !got.has(k));
     assert(!without.length, `every touch of the burst its own ripple, the cable's growth and after (without the rhythm from its last ripple: past the cap of 5) (${without})`);
+  }
+  // (a6) (Part MOD-2C4g, REV-MOD-2C4f's finding 5; the lead's call: the rhythm shift shrinks after the landing) Pure: a new
+  // process touching one new file a picture, every 100, 150, 200 or 400 ms, frames between (rv-rhythm.mjs): its rows wait
+  // for its cable (none lights before the landing), light in the order they were touched, and are back at the normal
+  // delay (the picture's 100 ms and RIPPLE_MS) by 1.7 s after the landing; at 200 and 400 ms every touch keeps its ripple
+  // (5518df17: 1,100 ms from touch to light for as long as it touched).
+  if (part("a6")) {
+    const bad = [];
+    for (const GAP of [100, 150, 200, 400]) {
+      const f = new FL.Flow(), NOW = 1_800_000_000_000, N = 40;
+      const spec = [["/", null, "dir"], ["/w/", "/", "dir"]], mk = sp => { const rows = sp.map(([key, parent, kind]) => ({ id: `row:${key}`, key, path: key, name: key, parent, kind, live: true, gray: false })), row = new Map(rows.map(r => [r.key, r])); return { mode: "tree", rows, row, rowOf: new Map(rows.map(r => [r.path, r.key])), root: row.get("/"), spaces: [], circles: [], tries: mod.comets.tries(null) }; };
+      const G = L => ({ geo: { tier: "wide", prism: { x: 300, y: 100, w: 38, h: 860 }, pillar: { x: 1160, y: 100, w: 38, h: 860 }, tree: { x: 420, y: 80, w: 700, h: 900 }, rowH: 26, indent: 16, text: 1, scroll: 0 }, rowBox: k => { const i = L.rows.findIndex(r => r.key === k); return i < 0 ? null : { x: 420, y: 80 + 26 * i, w: 600, h: 22 }; } });
+      const L0 = mk(spec);
+      f.take(L0, { at: NOW - 1000, alerts: [], procs: [] }, NOW - 1000, { G: G(L0) });
+      const got = new Set(), rip = f.ripple.bind(f);
+      f.ripple = (row, ...a) => { const ok = rip(row, ...a); if (ok) got.add(row.key); return ok; };
+      const all = [], light = [], touch = k => NOW + GAP * k - 100;
+      for (let k = 0; k < N; k++) {
+        const at = NOW + GAP * k, mine = [[`/w/f${k}`, "read", touch(k)]];
+        all.push(mine[0][0]);
+        const L = mk([...spec, ...all.map(p => [p, "/w/", "file"])]);
+        for (let t = at - GAP + 16; t < at; t += 16) f.step(t);
+        f.step(at);
+        f.take(L, { at, alerts: [], procs: [{ id: "p", name: "p", running: true, hue: mod.look.HUES[0][1], parent: null, count: 1, trail: [], places: mine }] }, at, { G: G(L) });
+        light.push(f.lightAt(`/w/f${k}`, at) ?? at);
+      }
+      const land = NOW + FL.GROW_MS, lag = light.map((t, k) => t - touch(k));
+      const early = light.filter(t => t < land).length, order = light.every((t, k) => !k || t >= light[k - 1]);
+      const late = lag.filter((x, k) => touch(k) >= land + 1700 && x > 100 + FL.RIPPLE_MS + 1);
+      const without = GAP >= 200 ? all.filter(k => !got.has(k)) : [];
+      if (early || !order || late.length || without.length) bad.push(`${GAP} ms: ${JSON.stringify({ early, order, late: late.length, without: without.length, lag: lag.slice(0, 14) })}`);
+    }
+    assert(!bad.length, `a busy new program's rows wait for its cable, light in the order touched and are back at the normal delay by 1.7 s after the landing, every ripple kept at 200 and 400 ms (5518df17: 1,100 ms from touch to light throughout) (${bad.join(" | ")})`);
+    // (A grown cable's pictures whose replays overlap (touches that came late, spread over 800 ms) keep the rhythm after
+    // the ripples still to start (SH, as before): the next picture's touch lights after the last one before it.)
+    {
+      const f = new FL.Flow(), NOW = 1_800_000_000_000, keys = ["/w/a0", "/w/a1", "/w/a2", "/w/a3", "/w/a4", "/w/b0"];
+      const mk = sp => { const rows = sp.map(([key, parent, kind]) => ({ id: `row:${key}`, key, path: key, name: key, parent, kind, live: true, gray: false })), row = new Map(rows.map(r => [r.key, r])); return { mode: "tree", rows, row, rowOf: new Map(rows.map(r => [r.path, r.key])), root: row.get("/"), spaces: [], circles: [], tries: mod.comets.tries(null) }; };
+      const G = L => ({ geo: { tier: "wide", prism: { x: 300, y: 100, w: 38, h: 860 }, pillar: { x: 1160, y: 100, w: 38, h: 860 }, tree: { x: 420, y: 80, w: 700, h: 900 }, rowH: 26, indent: 16, text: 1, scroll: 0 }, rowBox: k => { const i = L.rows.findIndex(r => r.key === k); return i < 0 ? null : { x: 420, y: 80 + 26 * i, w: 600, h: 22 }; } });
+      const L = mk([["/", null, "dir"], ["/w/", "/", "dir"], ["/w/z", "/w/", "file"], ...keys.map(k => [k, "/w/", "file"])]), pr = places => ({ id: "p", name: "p", running: true, hue: mod.look.HUES[0][1], parent: null, count: 1, trail: [], places });
+      f.take(mk([["/", null, "dir"]]), { at: NOW - 3000, alerts: [], procs: [] }, NOW - 3000, { G: G(L) });
+      f.take(L, { at: NOW - 1500, alerts: [], procs: [pr([["/w/z", "read", NOW - 1550]])] }, NOW - 1500, { G: G(L) });
+      for (let t = NOW - 1484; t < NOW; t += 16) f.step(t);
+      f.step(NOW);
+      f.take(L, { at: NOW, alerts: [], procs: [pr(keys.slice(0, 5).map((k, i) => [k, "read", NOW - 900 + 200 * i]))] }, NOW, { G: G(L) });
+      const last = f.lightAt("/w/a4", NOW);
+      for (let t = NOW + 16; t < NOW + 250; t += 16) f.step(t);
+      f.step(NOW + 250);
+      f.take(L, { at: NOW + 250, alerts: [], procs: [pr([["/w/b0", "read", NOW + 150]])] }, NOW + 250, { G: G(L) });
+      const b = f.lightAt("/w/b0", NOW + 250);
+      assert(f.byId.get("p")?.grown && last !== null && b !== null && b >= last, `a grown cable's next picture's touch lights after the touches before it still on their way (its rhythm kept: SH) (${JSON.stringify({ last: last - NOW, b: b === null ? null : b - NOW })})`);
+    }
   }
   // (b) Fresh folders on a ripple's way (the review's rv-q3: one process touches 12 new files in a new /a/b/ at once, 5
   // ripples, 7 past the caps): /a/ shows as the ripple front leaves `/`, /a/b/ as it reaches /a/, the 12 files with the

@@ -138,9 +138,9 @@
 "    if (!always && !past) for (const n of ns) for (const it of n.items) if (!it.fo && (it.e.did || it.e.gone) && (!own || beats(it, own))) own = it;"
 ],
 [
-"MOD2C4-23 (item 3) a touch past the caps lights at once again (ahead of the ripples before it) (re-aimed MOD-2C4d) (re-aimed MOD-2C4e)",
+"MOD2C4-23 (item 3) a touch past the caps lights at once again (ahead of the ripples before it) (re-aimed MOD-2C4d) (re-aimed MOD-2C4e) (re-aimed MOD-2C4g)",
 "flow.js",
-"const at = isRoot ? start : sensT ? land : Math.max(lit, land), sh",
+"const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh",
 "const at = isRoot ? start : land, sh"
 ],
 [
@@ -918,16 +918,16 @@
 "    return now;"
 ],
 [
-"MOD2C4-153 (MOD-2C4e, issue 4) the ripples start at the take, only the ripple-less rows wait for the cable",
+"MOD2C4-153 (MOD-2C4e, issue 4) the ripples start at the take, only the ripple-less rows wait for the cable (re-aimed MOD-2C4g)",
 "flow.js",
-"let start = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
-"let start = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0));"
+"const base = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
+"const base = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0));"
 ],
 [
-"MOD2C4-154 (MOD-2C4e, issue 4) a new cable's touch of / itself (no ripple) lights at once",
+"MOD2C4-154 (MOD-2C4e, issue 4) a new cable's touch of / itself (no ripple) lights at once (re-aimed MOD-2C4g)",
 "flow.js",
-"const at = isRoot ? start : sensT ? land : Math.max(lit, land), sh",
-"const at = isRoot ? now : sensT ? land : Math.max(lit, land), sh"
+"const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh",
+"const at = isRoot ? now : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh"
 ],
 [
 "MOD2C4-155 (MOD-2C4e, issue 4) the files Inspector lists a touch before its row lights (no follow)",
@@ -1026,10 +1026,10 @@
 "add = kb !== null ? kb : {};"
 ],
 [
-"MOD2C4-171 (MOD-2C4e, issue 4) a process's ripples after its cable landed catch up with the ones that waited (no rhythm from its last ripple)",
+"MOD2C4-171 (MOD-2C4e, issue 4) a process's ripples after its cable landed catch up with the ones that waited (no rhythm from its last ripple) (re-aimed MOD-2C4g)",
 "flow.js",
-"        start += shift;\n",
-""
+"        } else start += shift;\n",
+"        }\n"
 ],
 [
 "MOD2C4-172 (MOD-2C4e, issue 4) the view's first picture taken for a later one (its touches wait for its new cables)",
@@ -1044,10 +1044,10 @@
 "W = settled && F.lightWaits ? F.lightWaits(F.now) : null;"
 ],
 [
-"MOD2C4-174 (MOD-2C4e, issue 4) `/` touched after the files lights with their ripples, not as the cable lands",
+"MOD2C4-174 (MOD-2C4e, issue 4) `/` touched after the files lights with their ripples, not as the cable lands (re-aimed MOD-2C4g)",
 "flow.js",
-"const at = isRoot ? start : sensT ? land : Math.max(lit, land), sh",
-"const at = sensT ? land : Math.max(lit, land), sh"
+"const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh",
+"const at = sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh"
 ],
 [
 "MOD2C4-175 (MOD-2C4f) flowRowsShow doesn't move a held alert's count on as its row lights",
@@ -1078,5 +1078,41 @@
 "main.js",
 "const moved = now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top)",
 "const moved = !an && now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top)"
+],
+[
+"MOD2C4-180 (MOD-2C4g, REV-MOD-2C4f's finding 5) no catch-up after the landing: the shift kept for as long as the program touches (5518df17's rule, 1.1 s from touch to light; item 9's long as-drawn stretches)",
+"flow.js",
+"        if (c && c.cu === undefined && land <= now) c.cu = shift > 0 && now < c.born + GROW_MS + CATCH_MS;\n",
+"        if (c && c.cu === undefined && land <= now) c.cu = false;\n"
+],
+[
+"MOD2C4-181 (MOD-2C4g, finding 5) the catch-up without the order: a ripple may start before its process's last one",
+"flow.js",
+"const lo = Math.max(base, Number.isFinite(c.rs) ? c.rs : -Infinity);",
+"const lo = base;"
+],
+[
+"MOD2C4-182 (MOD-2C4g, finding 5) the catch-up without the ripple cap: touches left without a ripple while there's room",
+"flow.js",
+"start = now < c.born + GROW_MS + CATCH_MS ? this.catchUp(t.pr.id, t.row.key, lo, base + GROW_MS) : lo;",
+"start = lo;"
+],
+[
+"MOD2C4-183 (MOD-2C4g, finding 5) the cap kept for ever while catching up: a program touching faster than it allows never catches up",
+"flow.js",
+"now < c.born + GROW_MS + CATCH_MS ?",
+"true ?"
+],
+[
+"MOD2C4-184 (MOD-2C4g, finding 5) a touch past the caps lights before its process's latest light from a picture before",
+"flow.js",
+"Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity)",
+"Math.max(lit, land)"
+],
+[
+"MOD2C4-185 (MOD-2C4g, finding 5) a row touched again past the caps while its light waits is put off to its process's latest light",
+"flow.js",
+"&& this.lightAt(t.row.key, now) === null;",
+";"
 ]
 ]
