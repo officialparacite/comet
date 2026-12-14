@@ -1400,11 +1400,16 @@ fn renames_an_install_renaming_thousands_of_files_a_second_looks_at_each_away_a_
     // install costs about what it does writing the files in place: under
     // 2 Aways looked at a rename, the bounds following the list's first and
     // last (every event moved every pending Away into new lists, ~3,000 an
-    // event), and within 4× the time, the best of three each.
+    // event).
     // And (SHOW-E6, the review of SHOW-E5, its finding 2) with one rename
     // taken 100 ms late: it goes in at its time, so the same few looks (it
     // marked the list out of order, and every event rebuilt it for that
     // rename's second: ~9 million looks).
+    // (Part ENG-2C11, the review of ENG-2C10, its nit 4) The looks are the
+    // check: the times, the best of three each, are only printed. Their
+    // ratio to writing in place (2.3-2.4× everywhere it was measured) was
+    // bounded at 4×, which a parallel suite's load broke (4.2× and 4.6× on
+    // the PC) while the bugs it was for cost seconds.
     let (n, secs) = (3_000, 3);
     let (mut on, mut off, mut looked, mut most) = (f64::MAX, f64::MAX, 0, 0);
     let (mut late, mut late_looked) = (f64::MAX, 0);
@@ -1421,9 +1426,7 @@ fn renames_an_install_renaming_thousands_of_files_a_second_looks_at_each_away_a_
     eprintln!("the install: {on:.0} ms through temp names, {off:.0} ms written in place; {looked} Aways looked at for {} renames, {most} pending at most; one rename late: {late:.0} ms, {late_looked} looked at", n * secs);
     assert!(most > 2_500, "{most} Aways pending");
     assert!(looked < 2 * (n * secs) as u64, "{looked} Aways looked at for {} renames", n * secs);
-    assert!(on < 4.0 * off, "through temp names {on:.0} ms, in place {off:.0} ms");
     assert!(late_looked < 2 * (n * secs) as u64, "one rename late: {late_looked} Aways looked at for {} renames", n * secs);
-    assert!(late < 4.0 * off, "one rename late: {late:.0} ms, in place {off:.0} ms");
 }
 
 #[test]
