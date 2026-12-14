@@ -652,5 +652,11 @@
   "changes.js",
   "if (skipE + skipP === 0) { if (L.free === undefined) L.free = freeOf(M); return; }",
   "if (skipE + skipP === 0) return;"
+ ],
+ [
+  "MOD2C3E-21 (REV-MOD-2C3d 7) a live store's seen let go by its cap alone, none by time (soak 31: its 12 s of touches, 3,163 pairs, grow to SEEN_MOST)",
+  "changes.js",
+  "  for (const [k, t] of M) { if (t >= from && M.size <= SEEN_MOST) break; M.delete(k); }",
+  "  for (const [k, t] of M) { if (M.size <= SEEN_MOST) break; M.delete(k); }"
  ]
 ]

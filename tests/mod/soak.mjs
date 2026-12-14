@@ -451,7 +451,10 @@ async function soak30(real) {
   // code space +1.2 MB); 4036c57's leak (an id a process a box) grew the whole heap's means +3.15-3.4 MB in 45 minutes on
   // node 26 and +7.1 on node 22, where the old 3 MB bound on the whole heap was within 0.2-0.4 MB of both builds. Measured
   // here on node 26 (the owner's PC, MOD-2C3d): old space +0.2 MB at 45 minutes and +0.4 at 90 for the head, +0.3 for
-  // 57db670b (its pointing's levels, caught above), +2.9 for 4036c57.)
+  // 57db670b (its pointing's levels, caught above), +2.9 for 4036c57.) ((MOD-2C3e, REV-MOD-2C3d finding 7) And the other
+  // sets that grew before, at every sample: the space's late store holds the touches of its last 12 s (seenTake), 3,163
+  // pairs in this scene, so LEFT_MOST at most (SEEN_MOST's cap alone would pass a store that let none go by time); the
+  // view's History holds its two spaces.)
   if (real) {
     const R = await run(true), mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), t0 = a => med(a.slice(Math.floor(a.length * 0.1), Math.floor(a.length * 0.35))), t1 = a => med(a.slice(Math.floor(a.length * 0.75)));
     const from = mean(R.heaps.slice(4, 10)), to = mean(R.heaps.slice(-6)), most = Math.max(...R.ids.map(x => x.most)), end = R.ids.at(-1);
@@ -461,6 +464,8 @@ async function soak30(real) {
     assert(R.libRows > 0 && R.changes > steps / 2 && R.misfits === 0, `(on a real clock: library rows drawn, pictures taken as changes, none a misfit: ${R.libRows}, ${R.changes}, ${R.misfits})`);
     assert(R.sets.slice(1).every(x => x.lit), `(the pointer rests on kiro's row from minute 1: something lit at every sample after the first: ${R.sets.map(x => (x.lit ? 1 : 0)).join("")})`);
     assert(most <= 5 && R.ids.every(x => x.all <= 5 * x.boxes), `the boxes' Health holds at most the engine's 5 ids a box (the most in one ${most}; at the end ${end?.all} for ${end?.boxes} boxes; 4036c57: one a process)`);
+    const CH = await import(modFile("changes")), seenMost = Math.max(0, ...R.sets.map(x => x.seen)), spacesMost = Math.max(0, ...R.sets.map(x => x.spaces));
+    assert(R.sets.length > 0 && seenMost > 0 && seenMost <= CH.LEFT_MOST && spacesMost <= 2, `the late store's seen at most LEFT_MOST and History's spaces at most 2 at every sample (seen at most ${seenMost}, LEFT_MOST ${CH.LEFT_MOST}; spaces at most ${spacesMost})`);
     if (minutes >= 20) assert(curLate <= curEarly + 20, `the pointing's levels flat while the pointer rests (the most to minute 10 ${curEarly}, after it ${curLate}; 57db670b: +60 a minute)`);
     if (minutes >= 30) assert(oTo - oFrom < oRoom, `the heap's old space after a collection flat from minute 10 on a real clock (minutes 10-20 ${oFrom.toFixed(1)} -> ${2 * R.olds.length - 10}-${2 * R.olds.length} ${oTo.toFixed(1)} MB, room ${oRoom.toFixed(2)}; the whole heap ${from.toFixed(1)} -> ${to.toFixed(1)})`);
     assert(t1(R.takes) <= 1.25 * t0(R.takes) + 1, `a picture's take flat on a real clock (${t0(R.takes).toFixed(2)} -> ${t1(R.takes).toFixed(2)} ms)`);
