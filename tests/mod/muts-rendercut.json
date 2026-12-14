@@ -352,5 +352,11 @@
   "main.js",
   "if (RENDERING?.m === this) RENDERING = null;",
   "RENDERING = null;"
+ ],
+ [
+  "RC-11a (MERGE-2M2e, REV-RENDERCUT-2Cc's RV3-1) a part cut twice and found by its own render wakes no root (the step waits for some other root render)",
+  "main.js",
+  "    if ((view !== now || twice) && now !== this.root) this.root?.cutAsk(cx);\n",
+  "    if (view !== now && now !== this.root) this.root?.cutAsk(cx);\n"
  ]
 ]

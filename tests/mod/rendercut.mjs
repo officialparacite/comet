@@ -34,7 +34,10 @@
 //       back (its issue 1; 43f997c4 fails both); 2k the window's root cut found by the pane's render drawn again (passes on
 //       43f997c4 too);
 //    6c. a second copy's mark outlives the first copy's close (its nit; RV2-4).
-//   node tests/mod/rendercut.mjs        (RC_ONLY=n: one section; RC_XC=letters of hijk: those of 2h-2k; COMET_MOD=<a mod
+// Part MERGE-2M2e (Dec 15 2026), REV-RENDERCUT-2Cc's nit (semantic-review/2026-12-15-pr-rendercut2cc.md):
+//    2l. the same part cut twice within 10 s, each found by its own render: the second wakes the root, whose timer steps
+//       the safety limit up (renderCut's `|| twice`; its planted bug RV3-1, RC-11a, survived every check before).
+//   node tests/mod/rendercut.mjs        (RC_ONLY=n: one section; RC_XC=letters of hijkl: those of 2h-2l; COMET_MOD=<a mod
 //   folder>: muts-rendercut.json's copy; STUB_PROVENANCE=0: the stub without its copy rule)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -47,8 +50,8 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const ONLY = process.env.RC_ONLY ? Number(process.env.RC_ONLY) : null;
 const on = n => ONLY === null || ONLY === n;
 // ((RENDERCUT-2Cd) RC_XC: which of section 2's cases 2h, 2i, 2j, 2k run (letters of "hijk"; all unless set), so each can be
-// run alone on an older build.)
-const XC = process.env.RC_XC ?? "hijk";
+// run alone on an older build.) ((MERGE-2M2e) And 2l ("l").)
+const XC = process.env.RC_XC ?? "hijkl";
 // ((RENDERCUT-2Cc, 1d) Every WeakRef made (pump.js takes the constructor as it loads, so this comes first): REFUSE throws a
 // null for the pump's sentinel (a self-referencing object), as QuickJS's out of memory can.)
 const RealWR = globalThis.WeakRef;
@@ -390,6 +393,34 @@ if (on(2)) {
       pass(`2k: the window's root cut, found by a docked pane's render: drawn again (${seenK.drawn}), no call refused`);
     }
     await S.closeCopy(v2);
+  }
+  // ((MERGE-2M2e, REV-RENDERCUT-2Cc's nit) 2l. The same part cut twice within 10 s, each cut found by that part's own next
+  // render, drawn alone (its entity notified from the root's own call, a 0 ms frame, so neither another part's render nor
+  // the pump's timer finds it first): it can't ask itself, so the second find wakes the copy's root (renderCut's
+  // `|| twice`), whose render's 0 ms timer steps the safety limit up (cutRun, cutSafe). The first find wakes nothing and no
+  // root render comes after it: so after the second, no root render but the wake's would step it.)
+  if (XC.includes("l")) {
+    const w = await treeWorld({ shared: { "comet.safety": true } }), m = w.monitor();
+    await show(w, busy(1, 40, H().clock + 50));
+    const wv = m.mapPart?.world?.view, root = w.root, renders = v => w.h.renders.get(v) ?? 0;
+    assert(wv, "(the world's part)");
+    for (let i = 0; i < 3; i++) await w.frame(16);
+    const round = async () => {
+      const cut = cutRender(wv, m), r0 = renders(wv), q0 = renders(root), n0 = m.cutBy?.WorldPart?.n ?? 0;
+      S.call(root, "event", cx => cx.notify(m.mapPart.world));
+      await w.frame(0);
+      const own = w.rendered?.[0] === wv && (m.cutBy?.WorldPart?.n ?? 0) === n0 + 1;
+      for (let i = 0; i < 3; i++) await w.frame(16);
+      return { cut, own, drawn: renders(wv) - r0, root: renders(root) - q0, step: m.safe?.step ?? 0 };
+    };
+    const a = await round();
+    await w.frame(500);
+    const b = await round(), words = text(w.byId("hint-safety")) || null;
+    noErrors(w);
+    const seenL = { a, b, words, cuts: m.cutBy?.WorldPart?.n ?? 0 };
+    assert(a.cut && a.own && a.drawn >= 1 && a.root === 0 && a.step === 0, `(2l's first cut: found by the world's own render, which draws it; no root render after it: ${JSON.stringify(seenL)})`);
+    assert(b.cut && b.own && b.drawn >= 1 && b.root >= 1 && b.step === 1 && words === main.SAFE_WORDS[1] && seenL.cuts === 2, `the world cut twice within 10 s, each found by its own render: the second wakes the root, whose timer steps the safety limit to 1 with its words (${JSON.stringify(seenL)}; without the wake (renderCut's \`|| twice\`): no root render, step 0)`);
+    pass(`2l: the same part cut twice within 10 s, each found by its own render: the root woken (${b.root} renders), the safety limit at step 1 with its words`);
   }
 }
 
