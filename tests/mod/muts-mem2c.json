@@ -1,0 +1,13 @@
+[
+ ["MEM2C-0 (comment only) the warm's let-go words", "files.js", "  // ((MEM-2C) Rows made for a layout: a warm before them is over (filesWarm's wL let go).", "  // ((MEM-2C) Rows made for a layout: any warm before them is over (filesWarm's wL let go)."],
+ ["MEM2C-1 the files rows' warm keeps the layout it began on (f238fa4: for the cache's life, a cut's old node tree with it)", "files.js", "  if (C !== null) C.wL = null;\n", ""],
+ ["MEM2C-2 the flow parts' drawn memo keeps the layouts drawn before (05a289c: until each part drew again)", "main.js", "    if (D) for (const q of Object.keys(D)) if (D[q] && D[q].L !== this.L) D[q] = null;\n", ""],
+ ["MEM2C2-1 the rows' life keeps the layout it was worked out for (20dfdad: lifeFnL until the rows drew again, after a cut in a hidden spell its node tree)", "main.js", "    if (this.lifeFnL && this.lifeFnL !== this.L) this.lifeFnL = null;\n", ""],
+ ["MEM2C2-2 no rows' records let go when the drawn layout moves on (20dfdad: \"@memo\" and \"@rows\" until the rows drew again)", "main.js", "    wasMoved(this.rowsWas, this.L);\n", ""],
+ ["MEM2C2-3 the rows' memo record (\"@memo\") kept for another layout", "treedraw.js", "  for (const k of [ROWS_KEPT, MEMO_KEPT]) {", "  for (const k of [ROWS_KEPT]) {"],
+ ["MEM2C2-4 the rows' drawn record (\"@rows\") kept for another layout", "treedraw.js", "  for (const k of [ROWS_KEPT, MEMO_KEPT]) {", "  for (const k of [MEMO_KEPT]) {"],
+ ["MEM2C2-5 lensDim's closure holds the layout it was made on (20dfdad: in the last drawn frames until the Inspector drew again)", "main.js", "  lensDim() { return this.treeOn() ? id => { const N = this.lensNow; return lensLevel(N && N.L === this.L ? N : this.L, id); } : null; }", "  lensDim() { const N = this.lensNow, S = N && N.L === this.L ? N : this.L; return this.treeOn() ? id => lensLevel(S, id) : null; }"],
+ ["MEM2C2-6 no alertsMoved at a staged picture's commit (stageCommit; 20dfdad: every soak 16 part passed without it)", "main.js", "    stageSet(this, St);\n    this.alertsMoved();\n    // ((FF) In tree mode", "    stageSet(this, St);\n    // ((FF) In tree mode"],
+ ["MEM2C2-7 no alertsMoved at a staged relayout's commit (relayCommit; 20dfdad: every soak 16 part passed without it)", "main.js", "    stageSet(this, St);\n    this.alertsMoved();\n    this.flowTake(St.base, St.vis);", "    stageSet(this, St);\n    this.flowTake(St.base, St.vis);"],
+ ["MEM2C2-8 no alertsMoved at a relayout made at once (part x's)", "main.js", "    this.L = this.treeLay(this.pic, now, T, vis);\n    this.alertsMoved();", "    this.L = this.treeLay(this.pic, now, T, vis);"]
+]

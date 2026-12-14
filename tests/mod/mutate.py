@@ -105,6 +105,11 @@ LIST_SUITES["muts-rowlife.json"] = "rowlife.mjs"
 # ((MOD-2C3) The late rule (changes.js above lateStore: seen, the records kept, first by the store, the floor's way's
 # missing half) and a new view on its space's clock: tests/mod/rowlife.mjs q and r.)
 LIST_SUITES["muts-mod2c3.json"] = "rowlife.mjs"
+# ((MEM-2C) The files rows' warm let go of the layout it began on once rows are made (soak 16 part w), the flow parts' drawn
+# memo of a layout drawn before (part x). ((MEM-2C2) The rows' life, the rows' records and lensDim's closure kept by a view
+# that draws nothing after a cut (part u); alertsMoved at a staged picture's and a staged relayout's commit (parts x2, x3).)
+# Run with SOAK_ONLY=16 (every part), or SOAK16_PART set to each part.)
+LIST_SUITES["muts-mem2c.json"] = "soak.mjs"
 # ((S2A) The loop's pace, a picture's stages, the safety limit's clock, a scroll as a gesture: tests/mod/s2a.mjs.)
 LIST_SUITES["muts-s2a.json"] = "s2a.mjs"
 # ((SPEED-2b) History from what changed, the chips counting live files, the tree's and the files rows' work cut: s2b.mjs.)

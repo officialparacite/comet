@@ -83,7 +83,7 @@ import { KEEP_MS } from "./look.js";
 // ((CRASH) Thrown values that aren't Errors made Errors that say so.)
 import { asError } from "./look.js";
 // ((CRASH) The rows' and meters' last-drawn records kept for the layout's rows only.)
-import { pruneWas } from "./treedraw.js";
+import { pruneWas, wasMoved } from "./treedraw.js";
 // (C2, round 2) The kind chips coloured, the Row life stepper, the round 2 settings; several spaces in one view.
 import { alpha } from "./look.js";
 // ((M5) The stepper reads comet.rowlife by its own steps (chips.js: a value off its steps shows as 10 s); the tree and the
@@ -2261,6 +2261,18 @@ export class Monitor {
     const p = this.pic ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.alertsFor, k = this.countsFor;
     if (c) { if (c.p !== p) this.alertsFor = null; else if (c.L !== undefined && c.L !== L) c.L = undefined; }
     if (k && k.L !== undefined && k.L !== L) k.L = undefined;
+    // ((MEM-2C, MOD-2C2's finding) The flow parts' drawn memo (flowKept) lets go of the layouts drawn before as well: kept
+    // until that part drew again (never while the window is hidden), a cut in that spell left a second node tree with the
+    // flow. (A part whose memo is gone draws anew, as it would for any new layout: flowAnew.))
+    const D = this.flowDrawn;
+    if (D) for (const q of Object.keys(D)) if (D[q] && D[q].L !== this.L) D[q] = null;
+    // ((MEM-2C2, the review of MEM-2C's finding 1) The rows' draw-time memos as well: the layout the rows' life was worked
+    // out for (lifeUi's lifeFnL: worked out again for another) and the rows' records kept for a layout (treedraw.js
+    // wasMoved). They move on only when the rows draw, and comet's layout view in a hidden window takes pictures and draws
+    // nothing: after a cut in that spell they kept the layout drawn before it, a second node tree, until the window was
+    // shown again.)
+    if (this.lifeFnL && this.lifeFnL !== this.L) this.lifeFnL = null;
+    wasMoved(this.rowsWas, this.L);
   }
   alertCount() {
     this.counts();
@@ -4205,7 +4217,10 @@ export class Monitor {
   // ((SHOW-M5) The process Inspector's dimming by the chips (lens.js lensLevel on the tree's layout), in tree mode.)
   // ((SHOW-M7, job 2) Right after a chip's click, until the layout that comes with it, the click's own lens and bright
   // processes (chipClick: lensNow, made on this layout).)
-  lensDim() { const N = this.lensNow, S = N && N.L === this.L ? N : this.L; return this.treeOn() ? id => lensLevel(S, id) : null; }
+  // ((MEM-2C2, the review of MEM-2C's finding 1) Both looked up when the closure is called, not when it's made: it stays in
+  // the last drawn frame (the process Inspector's rows), and one that held the layout kept it, after a cut in a hidden
+  // window's spell a second node tree, until the Inspector drew again.)
+  lensDim() { return this.treeOn() ? id => { const N = this.lensNow; return lensLevel(N && N.L === this.L ? N : this.L, id); } : null; }
   /** ((SHOW-M7, job 2: the owner likes things to snap; SHOW-M6 saw the fades start 0.13-0.36 s after a click on the busy
    * reel, the video's at once) A chip's click in two turns. The first, the click's own: the chips' state; the processes
    * the new lens shows bright, from the live files the chips count (LiveCounts.brightUnder: L.bright's rule) instead of a
