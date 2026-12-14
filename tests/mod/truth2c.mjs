@@ -1368,6 +1368,34 @@ if (on(17)) {
     assert(at.waits && at.alert === "0" && !at.listed, `at the take, .env's red ripple on its way: ⚠ 0, not listed (0647eb1: ⚠ 1 and listed at once) (${JSON.stringify(at)})`);
     assert(chip(w, "alert") === "1" && (m.F?.rows ?? []).some(r => r.path === ".env" && r.alert), `once it arrives: ⚠ 1, its alert row listed (${chip(w, "alert")})`);
     noErrors(w);
+    // ((MOD-2C4g, REV-MOD-2C4f's finding 3: alertCount's `due` ignored (MR2D28) survived every check) A draw between a held
+    // alert's light and the frame that shows it (rv-q2.mjs): frames to the last one before .env's light, then the clocks
+    // past it with no timer run, the flow's too (as the pointer's rest steps it: pointNow), the chips' own part drawn alone
+    // (a flash step's draw) and the hint line asked: ⚠ still 0, .env drawn waiting and not listed; the next frame: ⚠ 1,
+    // .env lit and listed.)
+    {
+      const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50;
+      await show(w, picture(1, T1, [proc(B, "bash", [], { started: T1 - 60_000 })], []));
+      await w.frame(300);
+      const T = H().clock + 50;
+      w.core.push(picture(2, T, [proc(B, "bash", [], { started: T1 - 60_000 }), proc(CT, "cat", [[".env", "read", T - 30]], { parent: B, pid: 950, started: T - 40 })], [entry(".env", [[CT, "read", 1, T - 30]], { sensitive: true })],
+        { alerts: [{ path: ".env", proc: CT, at: T - 30 }], unseen: 1 }));
+      for (let i = 0; i < 60 && m.pic?.seq !== 2; i++) await w.frame(16);
+      const next = m.alertsFor?.next, listed = () => (m.F?.rows ?? []).some(r => r.path === ".env");
+      assert(Number.isFinite(next), `(the ⚠ count holds .env back at the take: ${next})`);
+      for (let i = 0; i < 200 && m.flow.now + 16 < next; i++) await w.frame(16);
+      H().clock += next + 1 - m.now();
+      m.flow.step(next + 1);
+      (m.chipsPart ?? m.top)?.set_props?.({ key: m.pk });
+      m.showHint?.(true);
+      w.draw();
+      const between = { alert: chip(w, "alert"), count: m.alertCount(), waits: Boolean(m.rowsWait?.has(".env")), listed: listed() };
+      assert(between.alert === "0" && between.count === 0 && between.waits && !between.listed, `a draw between .env's light and the frame that shows it keeps ⚠ as last counted, .env still drawn waiting (MR2D28: ⚠ 1 over a waiting, unlisted .env) (${JSON.stringify(between)})`);
+      await w.frame(1); await w.frame(16);
+      const after = { alert: chip(w, "alert"), waits: Boolean(m.rowsWait?.has(".env")), listed: listed() };
+      assert(after.alert === "1" && !after.waits && after.listed, `the next frame: ⚠ 1, .env lit and listed (${JSON.stringify(after)})`);
+      noErrors(w);
+    }
   }
   // (a4) The view's first picture of a space (comet opened on it) is what it finds: its touches were made before the view
   // showed them, so nothing waits for its cables, and the files Inspector and the chips list and count it at once.

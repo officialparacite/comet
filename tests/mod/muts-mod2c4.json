@@ -1120,5 +1120,11 @@
 "main.js",
 "if (k.took === undefined || k.took !== took || (due && now >= k.next)) {",
 "if (k.took === undefined || k.took !== took) {"
+],
+[
+"MOD2C4-187 (MOD-2C4g, REV-MOD-2C4f's finding 3: its MR2D28) the ⚠ count moves on at any draw once a held alert's light has come (alertCount's due ignored)",
+"main.js",
+"c.took === took && !(due && now >= c.next)) return c.n;",
+"c.took === took && !(now >= c.next)) return c.n;"
 ]
 ]
