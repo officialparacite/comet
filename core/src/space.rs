@@ -2924,6 +2924,20 @@ impl Watched {
         // moved folder's nodes (part ENG-2C5, the review of ENG-2C4, its
         // issue 7: `move_to` unlinked it, and its removal touch and its
         // files' deletes left the picture at once, uncounted).
+        // One there still (part ENG-2C12): a rename lands only on a name free
+        // on disk or an empty folder's, so what the record holds there was
+        // removed unseen (its events dropped while the engine fell behind,
+        // or another account's, dropped with Show › Other accounts'
+        // programs off) or is an empty folder replaced: crossed out as the
+        // move comes, it goes the crossed-out one's way. `move_to` unlinked
+        // it live, and nothing let it go: no path led to it, `purge_spots`
+        // frees crossed-out nodes only, and its rows kept their circles
+        // (HARNESS-6D's engine-alone run: cargo makes `target` as a temp
+        // folder renamed there, and each replayed build left the whole old
+        // target behind, 1,588 nodes a pass, never let go).
+        if let Some(old) = self.listing.find(to).filter(|&o| o != n && self.listing.nodes[o].gone.is_none()) {
+            self.listing.delete(old, at);
+        }
         let mut carried = Vec::new();
         if let Some(old) = self.listing.find(to).filter(|&o| o != n && self.listing.nodes[o].gone.is_some()) {
             self.take_crossed(old, String::new(), &mut carried);

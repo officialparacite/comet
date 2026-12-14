@@ -1589,9 +1589,13 @@ impl Listing {
     }
 
     /// Moves `n` (a folder with everything in it) to `rel`. Whatever was at
-    /// `rel` is replaced. Into a folded folder, it counts in that folder's
-    /// count; a folder from inside a folded one, whose files aren't known,
-    /// lands folded and not counted.
+    /// `rel` is replaced: unlinked, freed by space.rs's `purge_spots` once
+    /// its crossed-out 10 s are over, so one there still must be crossed out
+    /// first (space.rs `folder_moved`; `exchanged` moves it to the other
+    /// name next; part ENG-2C12: a live one unlinked was never let go). Into
+    /// a folded folder, it counts in that folder's count; a folder from
+    /// inside a folded one, whose files aren't known, lands folded and not
+    /// counted.
     pub fn move_to(&mut self, n: Nid, rel: &str) {
         let (dir, name) = match rel.rsplit_once('/') {
             Some((d, name)) => (self.ensure(d, true, false), name.to_string()),

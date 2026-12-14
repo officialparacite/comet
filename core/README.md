@@ -151,7 +151,12 @@ open at once).
   inside one. Inside a folded folder only the files touched while watched have boxes (in a folder
   the listing folded, 20,000 at most, the least recently touched let go beyond them; a folder made
   while watched keeps every file made in it until it's deleted); files made and deleted there move
-  its count. A picture carries touched files with their exact paths: one inside a folded folder
+  its count. A folder moved onto a name where the record still has a folder (an empty one
+  replaced, or one whose removal the engine didn't take: events dropped while it fell behind,
+  another account's dropped with Other accounts' programs off) crosses that one out as it lands:
+  what was in it shows crossed out its 10 s in the moved folder, with its history, as after a
+  removal seen, then goes (part ENG-2C12: it stayed in the record for good, out of every picture,
+  a whole build's `target` at each rebuild). A picture carries touched files with their exact paths: one inside a folded folder
   (and a folder listed there with readdir on) is an entry of its own right after its folded
   folder's, in path order (a folder's own right after it; a deleted one crossed out its 10 s), and
   each outside file is a box of its own (`~/.cargo/registry/src/x/a.rs`, never a box for its

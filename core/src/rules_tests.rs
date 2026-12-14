@@ -6625,3 +6625,81 @@ fn eng2c11_argc_is_never_below_the_words_sent() {
     let x = s.e.execs.iter().find(|x| x.pid == 3001).expect("grep's exec");
     assert_eq!((x.argc, x.argv.len()), (4, 4));
 }
+
+/// (Part ENG-2C12) Nodes that no path from the project's folder leads to,
+/// not crossed out: nothing frees them (`purge_spots` frees crossed-out ones
+/// only, the upkeep's folding walks the tree).
+fn unreachable_live(s: &S) -> usize {
+    let l = &s.e.watched(0).unwrap().listing;
+    let mut seen = vec![false; l.nodes.len()];
+    let mut todo = vec![crate::listing::ROOT];
+    seen[crate::listing::ROOT] = true;
+    while let Some(n) = todo.pop() {
+        for &k in l.nodes[n].children.values() {
+            if !seen[k] {
+                seen[k] = true;
+                todo.push(k);
+            }
+        }
+    }
+    (0..l.nodes.len()).filter(|&n| !seen[n] && !l.nodes[n].free && l.nodes[n].gone.is_none()).count()
+}
+
+#[test]
+fn eng2c12_a_folder_moved_onto_one_the_record_holds_lets_the_old_one_go() {
+    // (Part ENG-2C12; HARNESS-6D's engine-alone run on real paths: listing
+    // nodes 3,288 -> 26,500 and circles 26 -> 148 in 10 minutes) cargo makes
+    // `target` as a temp folder with its CACHEDIR.TAG, renamed there. Each
+    // replayed build's rename landed on the last build's target, live in the
+    // record, as it is when the old target's removal wasn't taken (dropped
+    // while the engine fell behind, or another account's, dropped with Show
+    // › Other accounts' programs off): `move_to` unlinked it with all in it,
+    // and nothing let it go (1,588 nodes a pass), its rows keeping their
+    // circles. Now it's crossed out as the move comes, as if its removal had
+    // been seen: its files show crossed out their 10 s at their paths in the
+    // moved folder, their histories there, then go. Twelve builds, each its
+    // own program writing the same 40 files: one build's nodes stay, and the
+    // circles the files' 5 newest rows name.
+    let mut s = listed(&["src/a.rs", "Cargo.toml"]);
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let base = s.e.held().spaces;
+    let mut t = 1_000;
+    for b in 0..12 {
+        let cargo = run_of(&mut s, &sh, 3000 + b, t, "/usr/bin/cargo", &["cargo", "build"]);
+        s.at(t + 2, cargo.clone(), What::Create { path: "/w/p/targetyXLgPh".into(), node: Node::Folder });
+        s.at(t + 3, cargo.clone(), What::Create { path: "/w/p/targetyXLgPh/CACHEDIR.TAG".into(), node: Node::File });
+        s.at(t + 4, cargo.clone(), What::Rename { from: "/w/p/targetyXLgPh".into(), to: "/w/p/target".into(), existed: false, node: Node::Folder });
+        if b == 1 {
+            // The last build's files, crossed out at the move, its rows on them.
+            let p = s.pic(t + 5);
+            for f in ["target/debug/f0", "target/debug/f39"] {
+                let e = file(&p, f);
+                assert_eq!(e["gone"].as_i64(), Some(t + 4), "{f} crossed out at the move: {e}");
+            }
+            let f0 = file(&p, "target/debug/f0");
+            assert_eq!(who_of(f0, &serde_json::json!("20@20/cargo/build-0"))[1], "new", "{f0}");
+            assert_eq!(file(&p, "target/CACHEDIR.TAG").get("gone"), None, "the moved folder's own");
+        }
+        let bin = run_of(&mut s, &cargo, 5000 + b, t + 10, &format!("/w/p/target/debug/build-{b}"), &[&format!("build-{b}")]);
+        for f in 0..40 {
+            s.at(t + 20, bin.clone(), What::Create { path: format!("/w/p/target/debug/f{f}"), node: Node::File });
+        }
+        s.open(t + 21, &bin, "/w/p/src/a.rs", false);
+        s.exit(t + 30, &bin);
+        s.exit(t + 31, &cargo);
+        t += 60_000;
+        upkeep(&mut s, t);
+        assert_eq!(unreachable_live(&s), 0, "build {b}: nodes no path leads to");
+    }
+    let held = s.e.held().spaces;
+    eprintln!("eng2c12 move onto a live folder: {held:?} from {base:?}");
+    // One build's own: target, its tag, debug and its 40 files.
+    assert_eq!(held.nodes, base.nodes + 43, "{held:?} from {base:?}");
+    // The last five builds' circles (the files' rows), cargo's and the shell's.
+    assert!(held.circles <= 8, "{held:?}");
+    let p = s.pic(t);
+    let f0 = file(&p, "target/debug/f0");
+    assert_eq!((f0.get("gone"), f0["who"].as_array().unwrap().len()), (None, 5), "{f0}");
+    assert_eq!(p["files"].as_array().unwrap().iter().filter(|f| f["path"] == "target/debug/f0").count(), 1);
+}
