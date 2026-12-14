@@ -4070,20 +4070,32 @@ export class Monitor {
   // ((MOD-2C6c, REV-MOD-2C6b's issue 1) From a plain row the way goes on through a red folder: drawn RED whatever its `by`,
   // its meter is still its newest toucher's, so under a live alert a new program's meter reached cfg/ at the take, a second
   // before its row lit.)
+  // ((MOD-2C6d, the 20:28 rule's meter: a folder's meter never moves for a touch before that touch's row lights) And a
+  // folder's meter alone (lookMeter) on the way up from each waiting row through the folders that share its `by` (not
+  // `self`), red ones too from any row, until a row on such a way under it lights after L was laid out (SEEN: the rows
+  // waiting at some look since; one that waits no more lit since). A row lit before doesn't let it go: its light is in
+  // the meter as drawn. So the same program touching again where its row is lit (C38: the meter at the take, 0.4 s before
+  // the new row lit), after its cable's rest (a second before, before the regrown cable landed), and a second alert under
+  // a red folder (eza's cfg/.secret under cat's lit .env: cfg/'s at the take) all wait for their row's light.
   // Null for none. Worked out once a layout and flow step, only while a waiting row's folder shares its `by`.)
   lookWaits(wait) {
     const L = this.L, R = L?.row, F = this.flow;
     if (!(R instanceof Map) || !F) return null;
     // (S: the way started at a sensitive row.)
     const up = (r, s) => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self && !(s && p.sensIn) ? p : null; };
+    // ((MOD-2C6d) A meter's way up: red folders too, from any row.)
+    const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self ? p : null; };
     let any = false;
-    for (const k of wait.keys()) { const r = R.get(k); if (r?.live && r.by != null && up(r, r.sens)) { any = true; break; } }
+    for (const k of wait.keys()) { const r = R.get(k); if (r?.live && r.by != null && upM(r)) { any = true; break; } }
     if (!any) return null;
     const M = this.lookFor ??= new WeakMap(), got = M.get(L);
     if (got && got.now === F.now && got.n === wait.size) { this.lookMeter = got.meter; return got.set; }
+    // (SEEN: the first look's waits (the flow's map, made for it), copied only once a row waits that it doesn't hold.)
+    let seen = got?.seen ?? wait;
+    if (got) for (const k of wait.keys()) if (!seen.has(k)) { if (!(seen instanceof Set)) seen = new Set(seen.keys()); seen.add(k); }
     const under = new Set();
     for (const r of L.rows ?? []) if (r.live && r.by != null && up(r, r.sens)) under.add(r.parent);
-    let held = null, lit = null, sens = null;
+    let held = null, lit = null, sens = null, more = null;
     // ((MOD-2C6c, REV-MOD-2C6b's nit) A way up ends at a folder already in the set it would join: the rest of the way is in it
     // already (3,000 rows under shared folders walked the same ways again). A sensitive row's way stops sooner (at red
     // folders), so those go last: a plain row's way never ends at a folder only a sensitive row's way reached.)
@@ -4092,20 +4104,32 @@ export class Monitor {
       for (let p = up(r, s); p; p = up(p, s)) { const set = w ? (held ??= new Set()) : (lit ??= new Set()); if (set.has(p.key)) break; set.add(p.key); }
     };
     for (const r of L.rows ?? []) {
-      if (!r.live || r.by == null || under.has(r.key)) continue;
+      if (!r.live || r.by == null) continue;
+      // ((MOD-2C6d) One under another (a folder's own touch) that waits holds its folders' meters: walked below.)
+      if (under.has(r.key)) { if (wait.has(r.key)) (more ??= []).push(r); continue; }
       if (r.sens) (sens ??= []).push(r); else walk(r, false);
     }
+    // ((MOD-2C6d) The meters' hold (MH): the ways up from the waiting rows, red folders too. A plain row's is the way up it has
+    // walked (up without S is upM), so the folders held so far start it, each with its whole way.)
+    let mh = held !== null ? new Set(held) : null, ml = null;
     if (sens !== null) for (const r of sens) walk(r, true);
     if (held && lit) for (const p of lit) held.delete(p);
-    // ((MOD-2C6c) A red folder held here keeps its meter's level alone (lookMeter: listMeters' goalOnly, in its colour now).
-    // Its row, RED whatever its `by`, shows its red with its alert as redWaits says: held as last drawn, a red folder whose
-    // alert lit while a plain row under it still waited stayed unlit with ⚠ lit (merge-f1's real scene, truth2c 24's
-    // "red fresh").)
+    // ((MOD-2C6c) A red folder held here keeps its meter alone (lookMeter: listMeters' goalOnly, in its colour now; (MOD-2C6d)
+    // by the meters' hold below, its way up there too). Its row, RED whatever its `by`, shows its red with its alert as
+    // redWaits says: held as last drawn, a red folder whose alert lit while a plain row under it still waited stayed unlit
+    // with ⚠ lit (merge-f1's real scene, truth2c 24's "red fresh").)
+    if (held) for (const k of [...held]) if (R.get(k)?.sensIn) held.delete(k);
+    // ((MOD-2C6d) Then the sensitive rows' and the ones under others that wait, and (ML) the ways up from the rows lit since
+    // (SEEN, waiting no more), whose folders go; the folders held whole (their row) aside. A meter's way doesn't hang on where
+    // it starts, so it ends at a folder already in its set.)
+    const walkM = (r, set) => { for (let p = upM(r); p; p = upM(p)) { if (set.has(p.key)) break; set.add(p.key); } };
+    if (sens !== null) for (const r of sens) if (wait.has(r.key)) walkM(r, mh ??= new Set());
+    if (more !== null) for (const r of more) walkM(r, mh ??= new Set());
+    if (mh !== null && seen.size > wait.size) for (const k of seen.keys()) { if (wait.has(k)) continue; const r = R.get(k); if (r?.live && r.by != null) walkM(r, ml ??= new Set()); }
     let meter = null;
-    if (held) for (const k of held) if (R.get(k)?.sensIn) (meter ??= new Set()).add(k);
-    if (meter) for (const k of meter) held.delete(k);
+    if (mh) for (const k of mh) if (!(ml !== null && ml.has(k)) && !(held !== null && held.has(k))) (meter ??= new Set()).add(k);
     const set = held?.size ? held : null;
-    M.set(L, { now: F.now, n: wait.size, set, meter });
+    M.set(L, { now: F.now, n: wait.size, set, meter, seen });
     this.lookMeter = meter;
     return set;
   }
