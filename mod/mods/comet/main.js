@@ -39,7 +39,7 @@ import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut,
 // (FI) The files Inspector.
 import { filesRows, filesWarm, FilesCache, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, filesOrder, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
 // ((R2F-c) The picture's budget: the touched files comet-core left out.)
-import { leftOf, heldBackOf, heldWords } from "./files.js";
+import { leftOf, heldBackOf, heldWords, heldSection } from "./files.js";
 // ((P3) Rows never overlap: when a list's rows may glide; the files Inspector's row height.)
 import { glideOK, drawnTops, FILES_STEP, FILES_ROW, filesAll, FilesOwn } from "./files.js";
 // (FS) A panel dragged or resized snaps to the dots the canvas shows.
@@ -493,8 +493,9 @@ export class Monitor {
     this.act = {
       hover: (it, depth, on, cx, el) => this.hover(it, depth, on, cx, el), press: cx => this.press(cx), pressKeep: cx => this.press(cx, true), pick: (it, cx, e) => this.pick(it, cx, e),
       alerts: cx => this.alerts(cx), mark: cx => this.mark(cx), settings: cx => this.settings(cx), back: cx => this.back(cx),
-      // ((SHOW-M) The held-back mark's click: Settings on its Show page.)
-      showHeld: cx => this.settings(cx, "show"),
+      // ((SHOW-M) The held-back mark's click: Settings on its Show page. ((MERGE-2M2d1) Or on Watch's, when Watch's switch
+      // holds the largest count held back: files.js heldSection.)
+      showHeld: cx => this.settings(cx, heldSection(heldBackOf(this.pic))),
       win: (command, cx) => { cx.stop_propagation(); try { run(command); } catch (err) { this.say(hostWords(err), cx); } },
       // (M2) the ✕, the dock button, ⤢, the pane's Inspector's ✕. ((B2-Xb) The path's parts and the nesting's ‹ › went
       // with entering and the nesting: the path is the space's folder alone.)
@@ -5664,7 +5665,8 @@ export class Monitor {
       case "files-list": return { text: `Files: every file the map shows (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       // ((R2F-c, E9) The budget's badge (the head's or the strip's): the numbers as the picture has them.)
       case "files-left": return { text: `comet-core sends the newest ${num(it.sent ?? 0)} touched files; ${num(it.n ?? 0)} older ones aren't shown`, click: null };
-      // ((SHOW-M, show-contract.md §5) The held-back mark: each count over 0, a click opening Settings › Show.)
+      // ((SHOW-M, show-contract.md §5) The held-back mark: each count over 0, a click opening Settings › Show ((MERGE-2M2d1)
+      // or Watch: files.js heldSection, its words naming it).)
       case "files-held": { const H = heldBackOf(this.pic); return H ? { text: heldWords(H, this.heldName()), click: null } : null; }
       case "files-row": {
         const r = (this.F?.rows ?? []).find(x => x.path === it.path);

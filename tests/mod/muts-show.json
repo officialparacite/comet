@@ -66,9 +66,9 @@
   "    for (const k of HELD_KEYS) held[k] = ph[k];"
  ],
  [
-  "SH-11 the mark's click not on Show",
+  "SH-11 the mark's click not on Show (re-aimed by MERGE-2M2d1 at the click's section, files.js heldSection)",
   "main.js",
-  "      showHeld: cx => this.settings(cx, \"show\"),",
+  "      showHeld: cx => this.settings(cx, heldSection(heldBackOf(this.pic))),",
   "      showHeld: cx => this.settings(cx),"
  ],
  [

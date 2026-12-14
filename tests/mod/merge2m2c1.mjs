@@ -19,6 +19,10 @@
 //       mark lacks is null) equals their want (sync-verdict2.py check_left_held over expect.py held_of/held_shows) for
 //       every shape of `held`: the smokes' reel (an engine before devices and details), devices, details alone, all five,
 //       none; the mark always has its devices and details (0db4e619's had no devices: every one of the 9 mismatches).
+//    5. (part MERGE-2M2d1, the lead's call on MERGE-2M2c1's open point; fails at the join de156f09) the eye-off mark's click
+//       opens the section of comet's settings window whose switch holds the largest count held back: Watch for
+//       held.details (Watch › File details), Show for the reads and held's other keys, Show on a tie; its words name that
+//       section (the files Inspector's head's mark and the strip's both click through the monitor's showHeld).
 //   node tests/mod/merge2m2c1.mjs        (M2C1_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-merge2m2c1.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -198,7 +202,8 @@ if (on(3)) {
   // (b) The eye-off mark counts held.details, its words naming the switch; joined spaces sum it; the fake sends five keys.
   const Hd = FI.heldBackOf({ hidden_reads: 0, held: { details: 3 } });
   assert(Hd !== null && Hd.details === 3, `held.details alone: the mark, 3 (${JSON.stringify(Hd)})`);
-  assert.equal(FI.heldWords(Hd, "sp"), "Held back in sp: 3 folders opened, not recorded while Watch \u203a File details is off \u00b7 a click opens Settings \u203a Show", "its words");
+  // ((MERGE-2M2d1) Its click opens Watch, which holds File details: section 5.)
+  assert.equal(FI.heldWords(Hd, "sp"), "Held back in sp: 3 folders opened, not recorded while Watch \u203a File details is off \u00b7 a click opens Settings \u203a Watch", "its words");
   assert(FI.heldWords(FI.heldBackOf({ held: { details: 1, devices: 2 } }), "sp").includes("2 touches of devices such as /dev/null \u00b7 1 folder opened, not recorded while Watch \u203a File details is off"), "one folder, after devices");
   const pa = picture(1, 1, [], [], { more: { held: { ...HELD_NONE(), details: 4 } } }), pb = { ...picture(2, 1, [], []), space: { id: "sp2", name: "sp2", folder: `${HOME}/w/sp2` }, held: { ...HELD_NONE(), details: 5 } };
   assert.equal(JN.joinPics(pa, [{ id: "sp2", pic: pb }]).held.details, 9, "joined spaces' held.details summed");
@@ -295,6 +300,50 @@ if (on(4)) {
     if (mark) assert(d[5] !== null && d[6] !== null, `${what}: the mark has its devices and details (0db4e619: devices null, the smokes' 9 mismatches; c83c6466: details null) (${JSON.stringify(d)})`);
   }
   pass("4 (the gates' eye-off readout): the mark read as the gates' recorder reads it is their want for the smokes' reel, devices, details alone, all five and none; it always carries devices and details, so the 9 smoke mismatches (0db4e619's mark had no devices) can't come again");
+}
+
+// ---- 5. (part MERGE-2M2d1) the eye-off mark's click opens the section whose switch holds the most held back ------------
+if (on(5)) {
+  // (Each case: the picture's hidden_reads and held, and the section its click opens. held.details is Watch › File
+  // details's; the reads (Show › Library reads) and held's others, backups, idle and devices are Show's switches. The
+  // largest single count picks the section; a tie goes to Show.)
+  const cases = [
+    ["held.details alone", 0, { details: 7 }, "watch"],
+    ["held.details over every other count", 3, { others: 2, backups: 1, devices: 5, details: 6 }, "watch"],
+    ["held.details tied with the largest other (devices)", 0, { devices: 4, details: 4 }, "show"],
+    ["held.details tied with the reads", 9, { details: 9 }, "show"],
+    ["held.details under another count (others)", 0, { others: 5, details: 3 }, "show"],
+    ["held.details under another count (backups)", 0, { backups: 6, details: 2 }, "show"],
+    ["held.details under another count (idle)", 0, { idle: 4, details: 1 }, "show"],
+    ["the reads alone", 14920, {}, "show"],
+    ["held's other keys, no details", 0, { others: 1, backups: 2, idle: 3, devices: 4 }, "show"],
+  ];
+  const NAME = { watch: "Watch", show: "Show" };
+  for (const [what, reads, held, want] of cases) {
+    const w = await treeWorld(), T0 = H().clock + 50;
+    await show(w, picture(1, T0, [proc("1@1", "bash", [], { started: T0 - 60_000 })], [entry("a.txt", [["1@1", "read", 1, T0 - 100]])], { hidden_reads: reads, more: { held: { ...HELD_NONE(), ...held } } }));
+    await w.frame(); await w.frame();
+    const id = w.byId("files-held") ? "files-held" : "list-held";
+    assert(w.byId(id), `5 ${what}: the eye-off mark drawn (the files Inspector's head or the strip)`);
+    // (Its click: one settings window, on the section's page.)
+    const n = w.h.overlays.length;
+    await w.click(id);
+    const ov = w.h.overlays.slice(n);
+    assert(ov.length === 1 && ov[0].props?.role === "settings" && ov[0].props?.section === want, `5 ${what}: a click opens Settings on ${NAME[want]} (${JSON.stringify(ov.map(o => o.props))})`);
+    const W = await settingsWin(w, ov[0].props.section), rows = W.rows();
+    if (want === "watch") assert(rows.includes("kind-stat") && rows.every(r => r.startsWith("kind-")), `5 ${what}: the window shows Watch's page, File details among its rows (${rows.join(", ")})`);
+    else assert(rows.includes("show-library") && rows.every(r => r.startsWith("show-")), `5 ${what}: the window shows Show's page (${rows.join(", ")})`);
+    W.close();
+    // (Its words name the section the click opens: the hint bar shows them on hover (fitted to its width, so a long list
+    // loses its end on screen: the monitor's words for the mark, hintOf, are read whole).)
+    await w.hover(id); await w.frame();
+    const shownWords = text(w.byId("hint-text")), words = w.monitor().hintOf({ id, kind: "files-held" })?.text ?? "";
+    await w.hover(id, false);
+    assert(shownWords.startsWith("Held back in sp: "), `5 ${what}: the hint bar shows the mark's words on hover (${shownWords})`);
+    assert(words.startsWith("Held back in sp: ") && words.endsWith(`\u00b7 a click opens Settings \u203a ${NAME[want]}`), `5 ${what}: its words name ${NAME[want]} (${words})`);
+    noErrors(w);
+  }
+  pass("5 (the eye-off mark's click): it opens the settings window on the section whose switch holds the largest count held back (Watch for held.details alone or over every other count, Show for the reads and held's other keys and on a tie), and its words name that section");
 }
 
 console.log(`merge2m2c1.mjs: ${passed} passed`);

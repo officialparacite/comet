@@ -86,7 +86,14 @@ export function heldWords(H, name) {
   if (H.devices) parts.push(`${num(H.devices)} ${H.devices === 1 ? "touch" : "touches"} of devices such as /dev/null`);
   // ((MERGE-2M2c1, ENG-2C6's item 4) The folders opened while Watch › File details is off, its switch named.)
   if (H.details) parts.push(`${num(H.details)} ${H.details === 1 ? "folder" : "folders"} opened, not recorded while Watch \u203a File details is off`);
-  return `Held back in ${name}: ${parts.join(" \u00b7 ")} \u00b7 a click opens Settings \u203a Show`;
+  return `Held back in ${name}: ${parts.join(" \u00b7 ")} \u00b7 a click opens Settings \u203a ${heldSection(H) === "watch" ? "Watch" : "Show"}`;
+}
+/** ((MERGE-2M2d1, the lead's call on MERGE-2M2c1's open point) The section of comet's settings window the held-back mark's
+ * click opens (H: heldBackOf's): the one whose switch holds the largest count held back. held.details is Watch's (Watch ›
+ * File details); the reads and held's other keys are Show's (Library reads, Other accounts' programs, Backup files in saves,
+ * Shells and idle terminals, Devices). A tie, or nothing held back: Show. */
+export function heldSection(H) {
+  return H && H.details > Math.max(H.reads, H.others, H.backups, H.idle, H.devices) ? "watch" : "show";
 }
 /** The held-back mark (a small gray eye-off): ID its part's id, SIZE its icon's, HOVER(on, cx) its words, CLICK(cx). */
 export function heldEl(id, size, hover, click) {
@@ -681,7 +688,7 @@ export function filesInspector(F, act, w, o = {}) {
   // ((P1) The videos' head (real-wide at 11 s): `🗋 N live files` at 14 px over a thin line, no pin (chrome.js filesHead).)
   // ((R2F-c) The touched files comet-core left out of the picture (its budget): a small gray badge, its words in the hint bar.)
   // ((SHOW-M, show-contract.md §5) Beside it the held-back mark while something is held back (F.held: heldBackOf), its words
-  // on the hint bar, a click opening Settings › Show.)
+  // on the hint bar, a click opening Settings › Show ((MERGE-2M2d1) or Watch: heldSection).)
   const badge = F?.left ? leftEl("files-left", F.left, FILES_SMALL, (on, cx) => act.hover({ id: "files-left", kind: "files-left", n: F.left.n, sent: F.left.sent }, 3, on, cx)) : null;
   const mark = F?.held ? heldEl("files-held", FILES_SMALL, (on, cx) => act.hover({ id: "files-held", kind: "files-held" }, 3, on, cx), cx => act.showHeld?.(cx)) : null;
   // ((MOD-2C4) Its count the live files' (the folders' rows counted apart: dirsOf), both in the hint bar's words.)

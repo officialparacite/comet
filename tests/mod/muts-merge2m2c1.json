@@ -190,5 +190,65 @@
   "files.js",
   "  return H.reads + H.others + H.backups + H.idle + H.devices + H.details > 0 ? H : null;",
   "  return H.reads + H.others + H.backups + H.idle + H.devices + H.details >= 0 ? H : null;"
+ ],
+ [
+  "M2D1-1 (MERGE-2M2d1, the lead's call: the eye-off mark's click) the click opens Show whatever is held back (the join's)",
+  "main.js",
+  "showHeld: cx => this.settings(cx, heldSection(heldBackOf(this.pic))),",
+  "showHeld: cx => this.settings(cx, \"show\"),"
+ ],
+ [
+  "M2D1-2 (MERGE-2M2d1) a tie goes to Watch",
+  "files.js",
+  "H.details > Math.max(H.reads, H.others, H.backups, H.idle, H.devices)",
+  "H.details >= Math.max(H.reads, H.others, H.backups, H.idle, H.devices)"
+ ],
+ [
+  "M2D1-3 (MERGE-2M2d1) held.details against Show's counts summed, not the largest one",
+  "files.js",
+  "H.details > Math.max(H.reads, H.others, H.backups, H.idle, H.devices)",
+  "H.details > H.reads + H.others + H.backups + H.idle + H.devices"
+ ],
+ [
+  "M2D1-4 (MERGE-2M2d1) the reads left out of the compare",
+  "files.js",
+  "H.details > Math.max(H.reads, H.others, H.backups, H.idle, H.devices)",
+  "H.details > Math.max(H.others, H.backups, H.idle, H.devices)"
+ ],
+ [
+  "M2D1-5 (MERGE-2M2d1) held.others left out of the compare",
+  "files.js",
+  "H.details > Math.max(H.reads, H.others, H.backups, H.idle, H.devices)",
+  "H.details > Math.max(H.reads, H.backups, H.idle, H.devices)"
+ ],
+ [
+  "M2D1-6 (MERGE-2M2d1) held.backups left out of the compare",
+  "files.js",
+  "H.details > Math.max(H.reads, H.others, H.backups, H.idle, H.devices)",
+  "H.details > Math.max(H.reads, H.others, H.idle, H.devices)"
+ ],
+ [
+  "M2D1-7 (MERGE-2M2d1) held.idle left out of the compare",
+  "files.js",
+  "H.details > Math.max(H.reads, H.others, H.backups, H.idle, H.devices)",
+  "H.details > Math.max(H.reads, H.others, H.backups, H.devices)"
+ ],
+ [
+  "M2D1-8 (MERGE-2M2d1) held.devices left out of the compare",
+  "files.js",
+  "H.details > Math.max(H.reads, H.others, H.backups, H.idle, H.devices)",
+  "H.details > Math.max(H.reads, H.others, H.backups, H.idle)"
+ ],
+ [
+  "M2D1-9 (MERGE-2M2d1) the mark's words always say Show (the join's)",
+  "files.js",
+  "a click opens Settings \\u203a ${heldSection(H) === \"watch\" ? \"Watch\" : \"Show\"}`;",
+  "a click opens Settings \\u203a Show`;"
+ ],
+ [
+  "M2D1-10 (MERGE-2M2d1) the mark's words always say Watch",
+  "files.js",
+  "a click opens Settings \\u203a ${heldSection(H) === \"watch\" ? \"Watch\" : \"Show\"}`;",
+  "a click opens Settings \\u203a Watch`;"
  ]
 ]
