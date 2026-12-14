@@ -40,5 +40,17 @@
   "main.js",
   "      if (!(r.sens && r.live) && !(r.sensIn && !under.has(r.key))) continue;\n",
   "      if (!(r.sensIn && !under.has(r.key))) continue;\n"
+ ],
+ [
+  "M2C6-4a (MOD-2C6 item 4) the draw marked only once the staging chain has ended, as 97ff15e3 did (after the commit's render: a stale mark, the next picture frameless)",
+  "main.js",
+  "    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) this.drawWanted();\n",
+  "    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) { const go = () => { if (this.staging) cx.timer.after(1, go); else this.drawWanted(); }; go(); }\n"
+ ],
+ [
+  "M2C6-4b (item 4) no draw marked at the commit (Herdr's frames stopping never seen)",
+  "main.js",
+  "    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) this.drawWanted();\n",
+  "\n"
  ]
 ]

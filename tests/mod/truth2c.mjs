@@ -2060,7 +2060,38 @@ if (on(20)) {
   const okQ = !seen.quiet.hid && !seen.quiet.frameless && !seen.one.hid && !seen.one.frameless && seen.one.seq === seen.one.newest, okD = !seen.drawn.hid && seen.drawn.asks >= 12 && seen.drawn.seq === seen.drawn.newest;
   const okS = !seen.at25.hid && seen.at35.hid && seen.spell.hid && seen.spell.asks <= 4 && seen.spell.taken, okB = !seen.back.hid && !seen.back.frameless && seen.after.seq === seen.after.newest;
   assert(okQ && okD && okS && okB, `a draw asked for and not done within 3 s counts as hidden: no spell while nothing new or while drawn, the hidden path by 3.5 s of no frames (an ask every 2 s, pictures still taken), the first frame back ends it and draws the newest picture (c83c6466: asked on at its pace for a window that drew nothing) (${JSON.stringify(seen)})`);
-  pass(`20 (MERGE-2M2c2): a draw asked for and not done within 3 s counts as hidden (${seen.drawn.asks} asks in 5 s drawn, ${seen.spell.asks} in 6 s with no frames), the first frame back ends it`);
+  // ((MOD-2C6, REV-MERGE-2C-B's Nit) The draw asked for is marked where it's asked, at the picture's commit: a staging chain
+  // that runs on past its commit (here a relayout wanted then that draws nothing new, its stages held while a gesture
+  // settles) with the commit's render drawn meanwhile leaves no mark when it ends, so the next picture, 3.5 s later with
+  // nothing drawn in between, isn't frameless (97ff15e3 marked it once the chain returned, after that render: the next
+  // picture took the hidden path).)
+  {
+    const w2 = await treeWorld(), m2 = w2.monitor(), T0 = H().clock + 50;
+    await show(w2, picture(1, T0, [bash], []));
+    for (let i = 0; i < 20; i++) await w2.frame(16);
+    let hold = false, once = true;
+    const sc = m2.stageCommit.bind(m2), gl = m2.gestureLeft.bind(m2);
+    m2.stageCommit = (St, cx) => { sc(St, cx); if (once) { once = false; hold = true; m2.relayWant = { what: {}, by: null, vis: undefined }; } };
+    m2.gestureLeft = () => hold ? 50 : gl();
+    // (Staged: the picture before took long.)
+    m2.workWas = 1e6;
+    const Ta = H().clock;
+    w2.core.push(picture(2, Ta, [bash, proc(CT, "cat", [["a.txt", "read", Ta - 5]], { parent: B, started: Ta - 10 })], [entry("a.txt", [[CT, "read", 1, Ta - 5]])]));
+    let held = 0;
+    for (let i = 0; i < 400 && held < 10; i++) { await S.advance(16); await S.settle(); w2.draw(); if (hold) held++; }
+    const mid = { seq: m2.pic?.seq, staging: m2.staging === true, asked: m2.drawAsked != null };
+    hold = false;
+    for (let t = 0; t < 3500; t += 50) { await S.advance(50); await S.settle(); }
+    const end = { staging: m2.staging === true, asked: m2.drawAsked != null }, Tb = H().clock;
+    w2.core.push(picture(3, Tb, [bash, proc(CT, "cat", [["a.txt", "read", Ta - 5], ["b.txt", "read", Tb - 5]], { parent: B, started: Ta - 10 })], [entry("a.txt", [[CT, "read", 1, Ta - 5]]), entry("b.txt", [[CT, "read", 1, Tb - 5]])]));
+    for (let t = 0; t < 3000 && m2.pic?.seq !== 3; t += 50) { await S.advance(50); await S.settle(); }
+    let hid = false;
+    for (let t = 0; t < 200; t += 50) { await S.advance(50); await S.settle(); if (m2.hidSpell) hid = true; }
+    const got = { mid, end, seq: m2.pic?.seq, hid, frameless: m2.frameless() };
+    assert(mid.seq === 2 && mid.staging && !mid.asked && !end.staging && !end.asked && got.seq === 3 && !hid && !got.frameless, `a draw asked for is marked at the picture's commit: a chain running on past its commit, its render drawn meanwhile, leaves no mark, and the next picture 3.5 s later with nothing drawn between isn't frameless (97ff15e3: marked after the chain, the hidden path) (${JSON.stringify(got)})`);
+    noErrors(w2);
+  }
+  pass(`20 (MERGE-2M2c2): a draw asked for and not done within 3 s counts as hidden (${seen.drawn.asks} asks in 5 s drawn, ${seen.spell.asks} in 6 s with no frames), the first frame back ends it; (MOD-2C6) marked at the picture's commit, not after its chain`);
 }
 
 // ---- 21. (part MERGE-2M2d1) deaths in `/`'s tree while the space's row is lit by its own touch -------------------------

@@ -1052,11 +1052,9 @@ export class Monitor {
           this.parseMs = Number.isFinite(a.ms) ? a.ms : 0;
           this.parseWall = Number.isFinite(a.wall) ? a.wall : 0;
           // ((S2A) Its work in stages, each on its own turn (takeStaged): the loop asks again once it's drawn.)
-          const seq0 = this.seq;
+          // ((MOD-2C6) A new picture's draw asked for at its commit (stageCommit), no longer here once the chain returns.)
           await idle(this.takeStaged(a.answer, cx), "chain");
           if (stale()) return;
-          // ((MERGE-2M2c2) A new picture taken (not the same one sent again after the engine's wait): a draw asked for.)
-          if (this.seq !== seq0) this.drawWanted();
           this.paceFrom = answered;
           this.paceOn = (this.workWas ?? 0) >= PACE_WORK_MS;
           continue;
@@ -1592,6 +1590,11 @@ export class Monitor {
     // layout: a new picture in tree mode is laid out as a tree here too, treeLay, not as boxes until the next relayout).)
     this.flowTake(base, St.vis);
     this.histTickSoon(cx);
+    // ((MERGE-2M2c2) A new picture taken (not the same one sent again after the engine's wait): a draw asked for. ((MOD-2C6,
+    // REV-MERGE-2C-B's Nit) Here, as the refresh below asks it: the loop marked it once the staging chain returned, and the
+    // chain runs on past the commit (a relayout's or a queued picture's stages), so the commit's render could come first
+    // and the mark then wait for a render nothing asked: the next picture 3 s on read frameless and took the hidden path.)
+    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) this.drawWanted();
     this.seq = Number(pic.seq) || 0;
     this.run = runOf(pic);
     // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)
