@@ -50,6 +50,9 @@ export class RowMove {
   constructor() { this.clear(); }
   clear() {
     this.prev = null; this.ends = new Map(); this.meterDue = -Infinity; this.soonAt = -Infinity;
+    // ((BUSY-2C) The moves taken at once (atOnce): how many, and the last {at, n (the rows it would have drawn on their
+    // way), which (the render that found it)}; comet's readout, nothing on screen.)
+    this.onceN = 0; this.onceLast = null;
     this.reset();
   }
   reset() {
@@ -60,6 +63,9 @@ export class RowMove {
     this.needM = -Infinity; this.metersAt = -Infinity; this.firstM = null; this.newAt = -Infinity;
     this.shown = new Set(); this.shownBefore = new Set();
     this.movedAt = -Infinity; this.settle = -Infinity; this.heldUntil = -Infinity;
+    // ((BUSY-2C) A move taken at once (atOnce): the render of each part ("row", "meter") that draws its rows at their places
+    // with no spring (its time once begun: jumpAt; still to come: jumpDue), and whether a render is still to be asked.)
+    this.jumpAt = { row: null, meter: null }; this.jumpDue = { row: false, meter: false }; this.jumpAsk = false;
   }
   /** A new set of places P for ROWS (the rows placed, in order) at NOW. SAME: the same space shown as before (else nothing
    * moves: a first layout, another space). VIEW: {y0, y1}, the list's px around what's on screen (a row going whose way
@@ -113,6 +119,8 @@ export class RowMove {
     // (Kept rows given new places.)
     if (!moves && !fresh) for (const [k, p] of at) { const q = prev.at.get(k); if (q && q.y !== p.y) { moves = true; break; } }
     if (!moves && !fresh) return;
+    // ((BUSY-2C) A new move: a part's render still due from a move taken at once draws this one's motion instead.)
+    this.jumpDue = { row: false, meter: false }; this.jumpAsk = false; this.jumpAt = { row: null, meter: null };
     if (!this.pending) { this.pending = true; this.firstDraw = null; this.firstM = null; }
     this.armed = false;
     if (fresh) this.need = now;
@@ -126,6 +134,9 @@ export class RowMove {
   rowOf(key, y, now, which = "row") {
     if (this.armed && this.pending) this.move(now);
     if (which === "row") this.mark(key, now);
+    // ((BUSY-2C) The render of a move taken at once: at its place, whole, with no spring (Herdr drops the spring's state
+    // and draws it there at once; the next render gives it its spring at rest).)
+    if (this.jumpAt[which === "meter" ? "meter" : "row"] === now) { this.given.set(key, y); this.spr.delete(key); return { y, o: 1, tr: null, jump: true }; }
     const e = this.enter.get(key);
     if (e) {
       if (e.go == null) {
@@ -161,8 +172,24 @@ export class RowMove {
       if (this.pending && this.firstDraw == null) this.firstDraw = now;
     }
     if (which === "meter") { this.metersAt = now; if (this.pending && now >= this.needM && (this.firstM == null || this.firstM < this.needM)) this.firstM = now; }
+    // ((BUSY-2C) This part's render after a move the other part took at once: its rows at their places with no spring.)
+    const part = which === "meter" ? "meter" : "row";
+    if (this.jumpDue[part]) { this.jumpDue[part] = false; this.jumpAt[part] = now; }
     if (this.armed && this.pending) this.move(now);
   }
+  /** ((BUSY-2C) The move taken at once at NOW by WHICH's render ("row": listRows, "meter": listMeters), which found that
+   * it would draw N (more than treedraw.js AT_ONCE_ROWS) rows on their way: nothing comes, goes or glides; every row is at
+   * its new place in that render (drawn whole, with no spring: rowOf's jump), the rows going gone, the rows coming there
+   * at full strength, and the other part's next render the same; the next layout moves from there. */
+  atOnce(now, which = "row", n = 0) {
+    this.reset();
+    const part = which === "meter" ? "meter" : "row", other = part === "row" ? "meter" : "row";
+    this.jumpAt[part] = now; this.jumpDue[other] = true; this.jumpAsk = true;
+    this.onceN++; this.onceLast = { at: now, n, which: part };
+  }
+  /** ((BUSY-2C) startOf, writing no row's start (treedraw.js counts a move's rows before its render's own rowOf calls,
+   * which write them in the rows' order). */
+  startSeen(key, now) { return this.startOf(key, now, false); }
   /** (rowOf, listRows) Row KEY drawn by the rows' render at NOW: one not drawn the render before is a new element (it takes
    * its first values at once), so the list's move waits LATER_MS for it. */
   mark(key, now) { this.shown.add(key); if (!this.shownBefore.has(key) && now > this.newAt) this.newAt = now; }
@@ -217,13 +244,14 @@ export class RowMove {
     if (carry) this.pending = true;
   }
   /** Where row KEY coming in starts: the top its nearest folder placed is drawn at as the list moves (LATER_MS on), or the
-   * start of that folder when it's coming in too; its own top when it has none (it fades in in place). */
-  startOf(key, now) {
+   * start of that folder when it's coming in too; its own top when it has none (it fades in in place). ((BUSY-2C) WRITE:
+   * a folder coming in keeps the start found for it.) */
+  startOf(key, now, write = true) {
     const P = this.prev, by = byOf(P);
     for (let f = by.get(key)?.parent; f != null; f = by.get(f)?.parent) {
       if (!P.at.has(f)) continue;
       const e = this.enter.get(f);
-      if (e && e.go == null && !e.back) return e.start ?? (e.start = this.startOf(f, now));
+      if (e && e.go == null && !e.back) return e.start ?? (write ? (e.start = this.startOf(f, now)) : this.startOf(f, now, false));
       return this.posAt(f, now + LATER_MS) ?? P.at.get(f).y;
     }
     return P.at.get(key)?.y ?? 0;
@@ -318,6 +346,9 @@ export class RowMove {
    * run-down, the end of every fade and of a meter's wait: one render for them all), or null. */
   next(now) {
     let t = Infinity, end = -Infinity;
+    // ((BUSY-2C) A move taken at once: both parts drawn again at once (the other part's render draws its rows at their
+    // places too), asked once.)
+    if (this.jumpAsk) { this.jumpAsk = false; if (this.jumpDue.row || this.jumpDue.meter) t = now; }
     if (this.pending) {
       const d = this.dueAt();
       t = d === Infinity ? now : Math.max(now, d);

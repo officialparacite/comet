@@ -408,6 +408,18 @@ export function listRows(L, G, P, ui = {}) {
     out.push(listRowEl(row, above, V, picked, fv, life, bare));
   };
   if (mv) mv.drawing(now, "row");
+  // ((SHOW-M3) The rows that can be drawn, in their order: those whose place or guide meets what's built, and while rows
+  // move, those coming in or drawn the last two renders (rowsNear); the rest can't pass the checks below. Without the
+  // places' own list of rows (P.order), every row as before.)
+  const RI = rowsIndex(P, G);
+  let nearIx = RI ? rowsNear(RI, B, G, mv, now) : null;
+  // ((BUSY-2C) A move that would draw more than ONCE.rows rows on their way out of what's built is taken at once (wayCount,
+  // rowmove.js atOnce): its rows drawn at their places now, those built only.)
+  if (mv && RI && B) {
+    mv.reachNow = R;
+    const n = wayCount(mv, RI, nearIx, P, B, G, now, near, seen, pin, ONCE.rows);
+    if (n > ONCE.rows) { mv.atOnce(now, "row", n); nearIx = rowsNear(RI, B, G, mv, now); }
+  }
   if (mv) for (const x of mv.leaving(now)) {
     const q = x.place;
     // (Drawn last render: drawn on, so its element keeps its fade and spring.)
@@ -416,11 +428,8 @@ export function listRows(L, G, P, ui = {}) {
     const at = { ...x.row, ...listGeo(x.row, { x: q.x, y: x.y, w: q.w, h: q.h, top: x.y }, null, G, z), kinds: null, move: { o: x.o, tr: x.tr } };
     draw(keep.going, going, at, null, false, lifeOf(x.row, lu), wayOf(x.key, x.y, null));
   }
-  // ((SHOW-M3) The rows that can be drawn, in their order: those whose place or guide meets what's built, and while rows
-  // move, those coming in or drawn the last two renders (rowsNear); the rest can't pass the checks below. Without the
-  // places' own list of rows (P.order), every row as before.)
-  const RI = rowsIndex(P, G), prev = RI ? null : new Map();
-  for (const i of RI ? rowsNear(RI, B, G, mv, now) : (L?.rows ?? []).keys()) {
+  const prev = RI ? null : new Map();
+  for (const i of RI ? nearIx : (L?.rows ?? []).keys()) {
     const r = RI ? RI.list[i] : L.rows[i], p = P.at.get(r.key);
     if (!p) continue;
     const pp = r.parent == null ? null : P.at.get(r.parent);
@@ -517,6 +526,43 @@ function rowsNear(I, B, G, mv, now) {
   for (const j of more) out.push(j);
   return out.sort((a, b) => a - b);
 }
+// ((BUSY-2C) The most rows a move draws on their way out of what's built (listRows: going from out of it, coming in or kept
+// and placed out of it, drawn while their way meets it or the view's reach); a move that would draw more is taken at once
+// (rowmove.js atOnce): every row at its new place in that render, nothing glides, as a picture seconds late lights all its
+// rows at once. With Settings › Show › Busy folders open a big change moved thousands of rows across what's built at once,
+// each drawn on its way (SHOW-M3/M5's rule): 1,151-3,091 row elements a render for the ~60 built, up to 63 ms in node and
+// past Herdr's 50 ms in its engine (the random runs' cut renders, WorldPart's and MetersPart's, ten with one docked pane
+// alone); bounding the rows drawn instead left rows crossing the view undrawn for the whole glide (Herdr glides what the
+// move's render drew). Moves up to this many glide as before. Measured (Dec 15 2026, busy2c-report.md): on the owner's
+// reel (480 pictures, one pane, Busy folders open and Dead boxes gray) the worst rows' render in node went 63.1 -> 8.8 ms (meters
+// 21.1 -> 3.4), none over 12; in Herdr's engine (herdr-app check, show5 §8's scene) a move of 197 rows on their way, the
+// most that glides, renders its rows in 14.1-15.3 ms and its meters in 5.2-5.8, a move of 367 taken at once in 6.6 and 1.3
+// (24.5 and 9.6 gliding). With Busy folders open off his lists held at most 224 rows: their moves glide.
+export const AT_ONCE_ROWS = 200;
+// (For the checks: the bound in force.)
+export const ONCE = { rows: AT_ONCE_ROWS };
+/** ((BUSY-2C) How many rows the render at NOW would draw on their way out of what's built B (I's rows at indices IX, the
+ * rows going), by listRows' own checks (NEAR, SEEN), writing nothing; it stops counting past MOST. Every row going that's
+ * drawn counts (many go into one folder: Busy folders open's folds closed in view drew 1,154 of them at its place); a row
+ * placed where what's built meets doesn't: what's built holds one a slot. 0 while nothing moves. */
+function wayCount(mv, I, ix, P, B, G, now, near, seen, pin, most) {
+  if (!mv.active(now) || ix.length + mv.leave.size <= most) return 0;
+  let n = 0;
+  for (const x of mv.leaving(now)) {
+    const y0 = mv.posAt(x.key, now) ?? x.y, y1 = x.way ?? x.y;
+    if ((near(y0, y1) || seen(x.key, y0, y1)) && ++n > most) return n;
+  }
+  for (const i of ix) {
+    const r = I.list[i], p = P.at.get(r.key);
+    if (!p || r.key === pin) continue;
+    const a = I.above[i], above = a === a ? a : null;
+    if (!(p.top + G.rowH < B.y0 || (above ?? p.top) > B.y1)) continue;
+    const e = mv.enter.get(r.key);
+    if (e && !e.back) { const s0 = e.start ?? mv.startSeen(r.key, now); if ((near(s0, p.y) || seen(r.key, s0, p.y)) && ++n > most) return n; }
+    else { const y0 = mv.posAt(r.key, now) ?? p.y; if ((near(y0, p.y) || seen(r.key, y0, p.y)) && ++n > most) return n; }
+  }
+  return n;
+}
 // ((FRAMES-B2, cut 3) Each row's work for layout L at places P, geometry G and zoom Z, kept in UI.was (made afresh when
 // any of them is another); a row's colours by the row drawn (the kept ones' objects never change).)
 const MEMO_KEPT = "@memo", COLORS = new WeakMap();
@@ -593,12 +639,22 @@ export function listMeters(L, G, P, ui = {}) {
   const z = G.text / U, kids = [], lu = ui.life ? { ...ui.life, waits: ui.waits } : null, B = ui.built ?? null, pin = ui.pinned ?? null;
   // ((P4, MOTION-b) rowmove.js: a coming row's meter comes out of its folder with it; a going row's goes into it and fades
   // with it (the same element: a meter drawn last render keeps its id), while its row's way crosses what's built.)
-  const mv = P.move ?? null, now = Date.now(), gone = mv ? mv.leaving(now) : [], rows = L?.rows ?? [], nG = gone.length;
+  const mv = P.move ?? null, now = Date.now(), rows = L?.rows ?? [];
+  let gone = mv ? mv.leaving(now) : [];
   const drew = ui.was?.get("@ids") ?? NO_IDS, ids = new Set();
   const near = (a, b) => !B || (Math.max(a, b) + G.rowH >= B.y0 && Math.min(a, b) <= B.y1);
   if (mv) mv.drawing(now, "meter");
   // ((SHOW-M3) As listRows: the rows going, then those that can be drawn (rowsNear), in their order.)
-  const RI = rowsIndex(P, G), near2 = RI ? rowsNear(RI, B, G, mv, now) : null, nR = near2 ? near2.length : rows.length;
+  const RI = rowsIndex(P, G);
+  let near2 = RI ? rowsNear(RI, B, G, mv, now) : null;
+  // ((BUSY-2C) As listRows, whichever of the two draws first: a move that would draw more than ONCE.rows rows on their way
+  // is taken at once (the rows' checks, their reach as the rows' render last saw it).)
+  if (mv && RI && B) {
+    const R = mv.reachNow ?? null, seen = (k, a, b) => mv.shownBefore.has(k) && (R === null || (Math.max(a, b) + G.rowH >= R.y0 && Math.min(a, b) <= R.y1));
+    const n = wayCount(mv, RI, near2, P, B, G, now, near, seen, pin, ONCE.rows);
+    if (n > ONCE.rows) { mv.atOnce(now, "meter", n); near2 = rowsNear(RI, B, G, mv, now); gone = mv.leaving(now); }
+  }
+  const nG = gone.length, nR = near2 ? near2.length : rows.length;
   for (let i = 0; i < nG + nR; i++) {
     const lv = i < nG ? gone[i] : null, r = lv ? lv.row : near2 ? RI.list[near2[i - nG]] : rows[i - nG], p0 = lv ? { ...lv.place, y: lv.y } : null, m0 = lv ? { o: lv.o, tr: lv.tr } : null;
     let p = p0 ?? P.at.get(r.key);
