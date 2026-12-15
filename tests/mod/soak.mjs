@@ -1162,6 +1162,11 @@ if (on(15)) {
   // parse). Later pictures stay read in 0 ms: the stub's work is free as well (STAGE_WORK_MS never holds), so both runs
   // take them in one turn, fed or read, as the Feed's rule does once a view has laid its space out (the look-alike's are
   // whole pictures: each read in 2 ms, an own view took every one in stages and fell a picture behind its fed pane).)
+  // ((SHARE-2Cd, REV-SHARE-2C's note on this model) What it hides: in Herdr a view with its own copy reads a later big
+  // answer (0.4-1.4 MB) in over STAGE_READ_MS and takes it in stages, while a fed pane (parseWall 0) takes it in one turn
+  // after a light take, so a fed pane draws later big pictures up to a picture sooner than a lone one. Here both runs take
+  // them in one turn, so this section compares the rows drawn per picture, not when each view draws them, and can't see
+  // a difference that would only show while a lone view stages a later picture (s2a and s2b check staged takes).)
   const READ_MS = (await import(modFile("stage"))).STAGE_READ_MS;
   const readModel = (core, seq0) => {
     const parse0 = JSON.parse, now0 = Date.now, answer0 = core.answer, reads = new Map();

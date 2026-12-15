@@ -1,0 +1,104 @@
+[
+ [
+  "SH-D0 (comment only, must survive) a closed view's apply's words",
+  "main.js",
+  "    // ((SHARE-2Cd, REV-SHARE-2C issue 1) Its apply of the space's shared Book, when one goes on in slices, let go: its loop",
+  "    // ((SHARE-2Cd, REV-SHARE-2C issue 1) Its apply of the space's shared Book, when one goes on in slices, ended: its loop"
+ ],
+ [
+  "SH-D1 close() leaves its apply on the shared Book",
+  "main.js",
+  "    if (this.feed && this.book?.job && this.book.job.by === this) {\n      this.book.clear(\"its view closed mid-apply\");",
+  "    if (false && this.feed && this.book?.job && this.book.job.by === this) {\n      this.book.clear(\"its view closed mid-apply\");"
+ ],
+ [
+  "SH-D2 close() lets the apply go without the Feed's whole ask",
+  "main.js",
+  "      this.book.clear(\"its view closed mid-apply\");\n      this.feed.whole = true;",
+  "      this.book.clear(\"its view closed mid-apply\");"
+ ],
+ [
+  "SH-D3 close() lets the apply go and wakes no view waiting",
+  "main.js",
+  "      for (const h of this.feed.holders) if (h !== this && h.feedWaits) h.feedWake?.();\n    }",
+  "    }"
+ ],
+ [
+  "SH-D4 a closed view's apply waited on (feedFits busy)",
+  "main.js",
+  "    return Boolean(by) && by !== this && !by.closed;",
+  "    return Boolean(by) && by !== this;"
+ ],
+ [
+  "SH-D6 logOf answers the newest log whatever the view",
+  "treevis.js",
+  "  if (H !== undefined) return m.get(H?.tv?.id) ?? null;\n",
+  ""
+ ],
+ [
+  "SH-D7 one change log a picture (the last view's)",
+  "treevis.js",
+  "    m.delete(log.ix);\n    m.set(log.ix, log);",
+  "    m.clear();\n    m.set(log.ix, log);"
+ ],
+ [
+  "SH-D8 a picture keeps one view's log (LOGS_MOST 1)",
+  "treevis.js",
+  "const LOGS_MOST = 8;",
+  "const LOGS_MOST = 1;"
+ ],
+ [
+  "SH-D9 the tree's layout reads the newest log",
+  "main.js",
+  "real = treeLayout(pic, { before, ...o, log: logOf(pic, this.filters?.health) });",
+  "real = treeLayout(pic, { before, ...o, log: logOf(pic) });"
+ ],
+ [
+  "SH-D10 the files rows read the newest log",
+  "main.js",
+  "cache: this.filesLens(this.L), log: logOf(this.pic, this.filters?.health) })",
+  "cache: this.filesLens(this.L), log: logOf(this.pic) })"
+ ],
+ [
+  "SH-D11 the counts read the newest log",
+  "main.js",
+  ".take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor)",
+  ".take(p, L.now, L.rowlife * 1000, logOf(p), L.floor)"
+ ],
+ [
+  "SH-D12 History reads the newest log",
+  "main.js",
+  "aliveLife: Boolean(life), log: logOf(pic, this.filters?.health) });",
+  "aliveLife: Boolean(life), log: logOf(pic) });"
+ ],
+ [
+  "SH-D13 the staged files rows' cold test reads the newest log",
+  "main.js",
+  "const L = this.L, C = this.filesCache, log = logOf(pic, this.filters?.health);",
+  "const L = this.L, C = this.filesCache, log = logOf(pic);"
+ ],
+ [
+  "SH-D14 the warm files rows read the newest log",
+  "main.js",
+  "{ log: logOf(pic, this.filters?.health), group: this.T?.group, max: WARM_MAX }",
+  "{ log: logOf(pic), group: this.T?.group, max: WARM_MAX }"
+ ],
+ [
+  "SH-D16 follow() leaves the space before's Book itself (COUNTS-2C's side of the hunk)",
+  "main.js",
+  "    this.bookLeave();\n    this.book = this.newBook(this.space?.id ?? null);\n    if (!this.feed) this.changesWhole = false;",
+  "    this.book?.leave();\n    this.book = this.newBook(this.space?.id ?? null);\n    if (!this.feed) this.changesWhole = false;"
+ ],
+ [
+  "SH-D17 the counts follow the newest log (tabs.js: its own index unchecked)",
+  "tabs.js",
+  "const ok = log !== null && !log.dup && this.ix === log.ix && this.life",
+  "const ok = log !== null && !log.dup && this.life"
+ ],
+ [
+  "SH-D18 History follows any log (history.js: its index's own unchecked)",
+  "history.js",
+  "  if (!was || !log || log.dup || was.lid !== log.ix || !(log.n === was.ln + 1 || log.n === was.ln)) return null;\n",
+  "  if (!was || !log || log.dup || !(log.n === was.ln + 1 || log.n === was.ln)) return null;\n"
+ ]
+]

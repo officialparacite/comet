@@ -15,6 +15,11 @@
 // 7. share2c-items.md item 4: one close record per space, judged the same by every copy (truth2c 9d's rule: the
 //    first writes); toggleRow writes once per click with several views open; lateCaught trims only stores no live view
 //    holds.
+// 8-14: answers that no longer fit the Book, a cold picture from the Feed staged, misfits with several views, a cut close,
+// wakes, the asker gone, a view joining a whole ask. ((SHARE-2Cd)) 15. A view closing mid-apply (the layout's copy
+// ending, a pane's ✕, a cut close) leaves the others drawing; 16. a change log per view of a shared picture (no bulk
+// layouts); 18. a switch leaves the Feed, the Book's series table kept; 17 (run last). a hot reload mid-apply: the new
+// build's own Feeds.
 // Each section docks its panes as the app does: a comet.panes {pane, beside, point} record, the pane opened with props
 // {dock}. SHARE2C_ONLY=n runs one section.
 process.env.TZ = "UTC";
@@ -77,7 +82,7 @@ const recsOf = (n, point = RIFT) => Object.fromEntries(Array.from({ length: n },
 const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" };
 // A world: the layout (LAYOUT true) and N docked panes of the space, every root drawn at each frame (Herdr draws them all).
 async function views(n, { layout = true, o = {} } = {}) {
-  const w = await world({ spaces: [riftSpace(), ...(o.spaces ?? [])], pics: [], panes: o.panes ?? panesOf(n), focused: FOCUS, claim: false, size: o.size ?? [1800, 1100], opened: [RIFT, ...(o.opened ?? [])], history: 0,
+  const w = await world({ spaces: [riftSpace(), ...(o.spaces ?? [])], pics: [], panes: o.panes ?? panesOf(n), focused: FOCUS, claim: false, size: o.size ?? [1800, 1100], opened: [RIFT, ...(o.opened ?? [])], history: o.history ?? 0,
     shared: { "comet.panes": { ...recsOf(n), ...(o.recs ?? {}) }, ...(o.shared ?? {}) }, props: layout ? {} : { dock: "tok1" } });
   // (Spaces with pictures of their own (the fake's bySpace), before any pane of theirs asks.)
   if (o.bySpace) w.core.bySpace = o.bySpace;
@@ -658,6 +663,223 @@ if (on(14)) {
     `then the space's next ask is the whole picture (${asked[0] ? asked[0].args.slice(3).join(" ") : "none"}), every view draws picture 3 (${[lay, pane, m3].map(m => m.pic?.seq)}), no misfit (${mis([lay, pane, m3]) - mis0})`);
   noErrors(w);
   pass("14: a view docked while the space's Book was let go leaves the space's whole ask as it stands: the next ask is the whole picture, no misfit");
+}
+
+// ---- 15. A view that closes while its apply of the space's Book goes on in slices ---------------------------------------
+// ((SHARE-2Cd, REV-SHARE-2C issue 1) The apply is its asker's (job.by), and Herdr never resumes a closed copy's slice. Its
+// close() lets it go (main.js: the Book cleared, the Feed's next picture whole, the views waiting woken), and a close Herdr
+// cut before that line (closed set, nothing after) is never waited on (feedFits). d310bea0: the other view kept its old
+// picture while pictures came, every answer "busy", asked again every 0.5 s for good.)
+// Holds the next apply of Book B (by view ONLY when given) mid-way (each slice does nothing) from its first slice on: st.job,
+// st.owner.
+const holdApply = (B, only = null) => {
+  const aj = B.applyJob.bind(B), st = { job: null, owner: null };
+  B.applyJob = (a, key) => { const j = aj(a, key), r0 = j.run.bind(j); j.run = ms => { if (ms !== Infinity && st.job === null && j.by && (only === null || j.by === only)) { st.job = j; st.owner = j.by; } if (st.job === j && ms !== Infinity) return undefined; return r0(ms === Infinity ? ms : 0); }; return j; };
+  st.undo = () => { B.applyJob = aj; };
+  return st;
+};
+// A copy gone as Herdr's cut close or a hot reload leaves it: no close() (or none past its first line, CLOSED), its execs
+// and timers dropped.
+const dropCopy = (w, root, closed) => {
+  const h = w.h, copy = h.viewCopy.get(root);
+  if (closed) root.monitor.closed = true;
+  for (const [v, c] of h.viewCopy) if (c === copy) h.dead.add(v);
+  h.dead.add(root);
+  if (copy) h.deadCopies.add(copy);
+  h.timers = h.timers.filter(t => !h.dead.has(t.view) && !h.deadCopies.has(t.copy));
+  for (const x of h.core?.waiting ?? []) if (h.dead.has(x.view) || h.deadCopies.has(x.view)) x.drop = true;
+  return copy;
+};
+// World W's views play SERIES (from 9 pictures: 1-3, then 4 as changes held mid-apply), the apply's owner then gone by GO
+// (its root, W): the others' pictures, busy waits and asks while pictures 5-9 come, a second apart.
+async function closedMidApply(w, go) {
+  const T = H().clock, s = series(9, T);
+  await play(w, s.slice(0, 3));
+  const B = w.mons()[0].book, st = holdApply(B);
+  w.core.push(again(s[2], 4, 200));
+  for (let i = 0; i < 40 && st.job === null; i++) await w.all(10);
+  assert(st.job, "(the apply of picture 4 held mid-way)");
+  const at = w.mons().indexOf(st.owner), root = w.roots[at], others = w.mons().filter(m => m !== st.owner), rest = w.roots.filter(r => r !== root);
+  const b0 = others.map(m => m.feedBusies ?? 0), mis0 = others.map(m => m.changesN.misfit ?? 0);
+  await go(root, w);
+  const held = B.job === st.job;
+  st.undo();
+  w.roots = rest;
+  const n0 = nexts(w).length;
+  // (As changes of picture 3, each of the one before: a Book let go without its whole ask would name picture 3 and misfit.)
+  let p = s[2];
+  for (let q = 5; q <= 9; q++) { w.core.push(p = again(p, q, 30)); for (let i = 0; i < 100; i++) await w.all(10); }
+  return { owner: at === 0 && w.layoutFirst ? "the layout" : `view ${at}`, others, seqs: others.map(m => m.pic?.seq), busies: others.map((m, i) => (m.feedBusies ?? 0) - b0[i]),
+    misfits: others.map((m, i) => (m.changesN.misfit ?? 0) - mis0[i]), asks: nexts(w).length - n0, held, job: B.job === st.job ? "still the gone view's" : B.job ? "another" : "none" };
+}
+if (on(15)) {
+  const say = r => `${r.owner}'s apply held: ${r.held ? "kept" : "let go"} at the close; the others drew seq ${r.seqs.join("/")} (pushed up to 9), busy waits ${r.busies.join("/")}, misfits ${r.misfits.join("/")}, ${r.asks} asks in 5 s; the Book's job: ${r.job}`;
+  // (a) The layout's copy ends (the owner's switch to RAM's layout: close() with its 250 ms, then nothing of it runs).
+  {
+    main.forgetFeeds?.();
+    const w = await views(1); w.layoutFirst = true;
+    const r = await closedMidApply(w, root => S.closeCopy(root));
+    assert(r.owner === "the layout" && !r.held && r.seqs.every(q => q === 9) && r.busies.every(n => n <= 1) && r.misfits.every(n => n === 0) && r.job !== "still the gone view's" && r.asks <= 10, `(a) the layout's copy ended mid-apply: ${say(r)}`);
+    noErrors(w);
+  }
+  // (b) A pane's ✕ while its apply goes on (two panes, the first the asker).
+  {
+    main.forgetFeeds?.();
+    const w = await views(2, { layout: false });
+    const r = await closedMidApply(w, root => S.closeCopy(root));
+    assert(!r.held && r.seqs.every(q => q === 9) && r.busies.every(n => n <= 1) && r.misfits.every(n => n === 0) && r.job !== "still the gone view's" && r.asks <= 10, `(b) a pane closed by its ✕ mid-apply: ${say(r)}`);
+    noErrors(w);
+  }
+  // (c) A close Herdr cut before it let the apply go (closed, its first line; nothing after it: share2c 11's case): the
+  // job stays on the Book, waited on by no view; the next answer misfits once and a whole picture is asked.
+  {
+    main.forgetFeeds?.();
+    const w = await views(1); w.layoutFirst = true;
+    let gone = null, copy = null;
+    const r = await closedMidApply(w, root => { gone = root.monitor; copy = dropCopy(w, root, true); });
+    assert(r.seqs.every(q => q === 9) && r.busies.every(n => n <= 1) && r.misfits.every(n => n <= 1) && r.asks <= 10, `(c) a close cut before it let its apply go: ${say(r)}`);
+    noErrors(w);
+    // (Put back, so the next world's close of this one's roots runs as Herdr's would.)
+    gone.closed = false; w.h.deadCopies.delete(copy);
+  }
+  // (d) The pane asking apart (its engine refused --lag-drawn: other words, as in 8) has its own answer while the layout's
+  // apply goes on, so it waits (busy) for that apply's picture: the layout's close wakes it in its own copy, and it asks
+  // at once, not at its wait's next 100 ms look.
+  {
+    main.forgetFeeds?.();
+    const w = await views(1), [lay, pane] = w.mons(), T = H().clock, s = series(9, T), paneCopy = w.h.viewCopy.get(w.roots[1]);
+    await play(w, s.slice(0, 2));
+    pane.noLagDrawn = true; pane.noLagDrawnRun = pane.run;
+    await play(w, s.slice(2, 3));
+    await w.all(50);
+    const B = lay.book, st = holdApply(B);
+    w.core.push(again(s[2], 4, 200));
+    for (let i = 0; i < 60 && !(st.job && st.owner === lay && pane.feedWaits && pane.book?.job === st.job); i++) await w.all(10);
+    const busy = Boolean(st.job && st.owner === lay && pane.feedWaits);
+    const k0 = nexts(w).filter(r => r.view === paneCopy).length;
+    await S.closeCopy(w.roots[0]);
+    st.undo();
+    let t = 0;
+    for (; t < 1000 && nexts(w).filter(r => r.view === paneCopy).length === k0; t += 5) { await S.settle(); await S.advance(5); await S.settle(); if (!w.h.dead.has(w.roots[1])) S.draw(w.roots[1]); }
+    for (const p of s.slice(4, 6)) { w.core.push(p); for (let i = 0; i < 100; i++) await w.all(10); }
+    assert(busy && t <= 40 && pane.pic?.seq === 6, `(d) a pane waiting (busy) on the layout's apply when the layout closed asked ${t} ms on (woken by the close, not its ${FD.FEED_POLL_MS} ms look; busy at the close: ${busy}), then drew seq ${pane.pic?.seq} (pushed up to 6)`);
+    noErrors(w);
+  }
+  pass("15: a view that closes while its apply of the space's Book goes on in slices (the layout's copy ending, a pane's ✕, a close Herdr cut before it let the apply go) leaves the others drawing every picture after it, not frozen on \"busy\"; one waiting on that apply is woken by the close");
+}
+
+// ---- 16. A change log per view of a shared picture ----------------------------------------------------------------------
+// ((SHARE-2Cd, REV-SHARE-2C issue 2) treevis.js keeps each picture's change log by visible-set index: with one picture
+// shared by the layout and a pane, each view's tree index and files rows follow its own log, so their later layouts of a
+// picture (keepFading's 1 s relayouts while rows fade) don't go over every entry. d310bea0 kept one log a picture, the last
+// view's: the layout's later layouts went the bulk way (19 of 50 in the review's probe).)
+if (on(16)) {
+  const TR = await import(modFile("tree")), FI = await import(modFile("files")), TB = await import(modFile("tabs")), HI = await import(modFile("history"));
+  const runs = {};
+  for (const share of [true, false]) {
+    main.FEED_ON.on = share;
+    main.forgetFeeds?.();
+    const w = await views(1, { o: { history: 300 } }), T = H().clock, s = series(14, T);
+    // (Warmed on the first 4 pictures, counted over the next 10, each followed by 1.5 s of relayouts while rows fade.)
+    await play(w, s.slice(0, 4));
+    const t0 = { ...TR.TREE_LOGS }, f0 = { ...FI.FILES_LOGS }, c0 = { ...TB.COUNTS_LOGS }, h0 = { ...HI.HIST_LOGS };
+    for (const p of s.slice(4)) { await play(w, [p]); for (let k = 0; k < 6; k++) await w.all(250); }
+    noErrors(w);
+    runs[share] = { log: TR.TREE_LOGS.log - t0.log, bulk: TR.TREE_LOGS.bulk - t0.bulk, delta: FI.FILES_LOGS.delta - f0.delta, full: FI.FILES_LOGS.full - f0.full, clog: TB.COUNTS_LOGS.log - c0.log, cfresh: TB.COUNTS_LOGS.fresh - c0.fresh, hlog: HI.HIST_LOGS.log - h0.log, hbulk: HI.HIST_LOGS.bulk - h0.bulk, seqs: w.mons().map(m => m.pic?.seq), fed: w.mons().map(m => m.feedTakes ?? 0) };
+  }
+  main.FEED_ON.on = true;
+  main.forgetFeeds?.();
+  const [on1, off] = [runs[true], runs[false]], say = r => `tree ${r.log} from a log, ${r.bulk} bulk; files rows ${r.delta} from a log, ${r.full} made again; counts ${r.clog} from a log, ${r.cfresh} afresh; History ${r.hlog} from a log, ${r.hbulk} not; seqs ${r.seqs}, from the Feed ${r.fed}`;
+  assert(on1.seqs.every(q => q === 14) && on1.fed.some(n => n > 0) && on1.log >= 20, `(the shared run took pictures from the Feed: ${say(on1)})`);
+  assert(on1.bulk === off.bulk && on1.full === off.full && on1.bulk === 0 && on1.cfresh === off.cfresh && on1.hbulk === off.hbulk && on1.hlog > 0 && on1.clog > 0, `with the Feed on, the views' layouts of a shared picture follow their own logs as with a copy each: on: ${say(on1)}; off: ${say(off)}`);
+  pass(`16: a picture shared by the layout and a pane keeps a change log per view: their later layouts, files rows, counts and History follow their own (on: ${say(on1)}; off: ${say(off)})`);
+}
+
+// ---- 18. A view that switches space leaves its Feed, and the space's Book keeps its series table -------------------------
+// ((SHARE-2Cd, REV-SHARE-2C issue 4, for the join with COUNTS-2C) follow() lets the space before go through bookLeave():
+// the Feed's holder no more (feedLeave), the Book's series table left only with the space's last view. A Book.leave()
+// there (COUNTS-2C's side of the hunk) would leave the shared Book's series table while the layout still holds it, and
+// keep the pane among rift's holders.)
+if (on(18)) {
+  const API = { id: "sp2", index: 2, name: "api", named: true, folder: "/Users/owner/work/api", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+  main.forgetFeeds?.();
+  const w = await views(1, { o: { spaces: [API], opened: ["sp2"], bySpace: { sp2: [] } } }), [lay, pane] = w.mons(), T = H().clock;
+  await play(w, series(2, T));
+  const F = lay.feed, B = lay.book, key = B.shared?.key ?? null, users = () => (CH.sharesNow?.() ?? []).filter(t => t[0] === key).reduce((a, t) => a + t[1], 0), u0 = users();
+  assert(F && pane.feed === F && key && u0 >= 1 && F.holders.size === 2, `(the layout and the pane hold rift's Feed, its Book in a series table: ${u0} user(s))`);
+  // (The pane pointed at api, as its picker writes it, and its follow run.)
+  w.h.shared.set("comet.panes", { ...w.h.shared.get("comet.panes"), tok1: { pane: "p50", beside: "p1", point: "sp2" } });
+  w.core.pushTo("sp2", picture(1, T + 700, [proc("a@9", "node", { started: T - 5000, at: "x.js" })], [entry("x.js", "a@9", "read", T + 600)], { space: "sp2", name: "api", folder: API.folder }));
+  S.call(w.roots[1], "event", cx => pane.follow(cx));
+  await w.all(50);
+  for (let i = 0; i < 60 && pane.pic?.space?.id !== "sp2"; i++) await w.all(20);
+  assert(pane.space?.id === "sp2" && pane.feed !== F && pane.feed?.id === "sp2", `(the pane followed api: ${pane.space?.id}, its Feed ${pane.feed?.id})`);
+  assert(F.holders.size === 1 && F.holders.has(lay) && !F.holders.has(pane), `rift's Feed is held by the layout alone (${F.holders.size}; the pane ${F.holders.has(pane) ? "still" : "no longer"} a holder)`);
+  assert(lay.book === B && B.shared !== null && users() === u0, `and its Book keeps its series table while the layout holds it (${B.shared ? "kept" : "left"}; users ${u0} -> ${users()})`);
+  await play(w, series(3, T).slice(2, 3));
+  assert(lay.pic?.seq === 3, `(the layout drew rift's next picture: ${lay.pic?.seq})`);
+  noErrors(w);
+  // (b) The pane switching space while its apply of rift's Book goes on (asking apart, as in 8): its loop's stand-down lets
+  // that apply go after it left rift's Feed (REV-SHARE-2C issue 3), and the layout takes one whole picture (its next
+  // changes answer misfits once on the Book let go, and the whole picture is asked: feed.js's header), not two (the clear
+  // kept out of feedLeave, where it cost a second whole picture).
+  {
+    main.forgetFeeds?.();
+    const w2 = await views(1, { o: { spaces: [API], opened: ["sp2"], bySpace: { sp2: [] } } }), [lay2, pane2] = w2.mons(), s2 = series(12, H().clock);
+    await play(w2, s2.slice(0, 3));
+    pane2.noLagDrawn = true; pane2.noLagDrawnRun = pane2.run;
+    const B2 = lay2.book, st = holdApply(B2, pane2);
+    let k = 3, p = s2[2];
+    for (; k < 9 && st.job === null; k++) { w2.core.push(p = again(p, k + 1, 200)); for (let i = 0; i < 60 && st.job === null; i++) await w2.all(10); }
+    assert(st.owner === pane2, `(the pane's apply held mid-way: ${st.owner === pane2 ? "the pane's" : st.owner === lay2 ? "the layout's" : "none"})`);
+    const mis0 = lay2.changesN.misfit ?? 0, wh0 = lay2.changesN.whole ?? 0, n0 = nexts(w2).length;
+    w2.h.shared.set("comet.panes", { ...w2.h.shared.get("comet.panes"), tok1: { pane: "p50", beside: "p1", point: "sp2" } });
+    S.call(w2.roots[1], "event", cx => pane2.follow(cx));
+    for (let i = 0; i < 20; i++) await w2.all(10);
+    st.undo();
+    w2.core.push(p = again(p, k + 2, 30));
+    for (let i = 0; i < 150; i++) await w2.all(10);
+    const wholes = nexts(w2).slice(n0).filter(r => !r.args.includes("--after")).length, mis = (lay2.changesN.misfit ?? 0) - mis0, wh = (lay2.changesN.whole ?? 0) - wh0;
+    assert(pane2.space?.id === "sp2" && lay2.pic?.seq === k + 2 && mis <= 1 && wh === 1 && wholes <= 1, `(b) the pane switched space mid-apply: the layout took ${wh} whole picture(s), ${mis} misfit(s), ${wholes} whole ask(s), and drew seq ${lay2.pic?.seq} (pushed ${k + 2})`);
+    noErrors(w2);
+  }
+  pass("18: a pane that switches space leaves its Feed (rift's held by the layout alone), and rift's Book keeps its series table while the layout holds it (follow() through bookLeave(), as the merge with COUNTS-2C must keep); a switch mid-apply costs the layout one whole picture");
+}
+
+// ---- 17. A hot reload while a view's apply of the space's Book goes on ---------------------------------------------------
+// ((SHARE-2Cd) Herdr swaps a reload's old views out without their close() (watch.rs:571-582) and names every module of the
+// new build its own (mod.rs:5536), so the new build's views hold Feeds and Books of their own; the build before's Feeds
+// are let go at the new build's first render (feedsTakeOver): nothing of the old apply reaches them. Last: the sections
+// before run in this build.)
+if (on(17)) {
+  const { readdirSync, mkdirSync, copyFileSync } = await import("node:fs"), { join, dirname } = await import("node:path"), { fileURLToPath, pathToFileURL } = await import("node:url");
+  main.forgetFeeds?.();
+  const w = await views(1), T = H().clock, s = series(9, T);
+  await play(w, s.slice(0, 3));
+  const B = w.mons()[0].book, F = w.mons()[0].feed, st = holdApply(B);
+  w.core.push(again(s[2], 4, 200));
+  for (let i = 0; i < 40 && st.job === null; i++) await w.all(10);
+  assert(st.job, "(the apply of picture 4 held mid-way)");
+  // (The reload: the old copies swapped out, no close(); the new build's own modules.)
+  for (const r of w.roots) dropCopy(w, r, false);
+  st.undo();
+  const dir = dirname(fileURLToPath(modFile("main"))), d = `${dir}-share2cd`;
+  mkdirSync(d, { recursive: true });
+  for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(d, f));
+  const next = await import(pathToFileURL(join(d, "main.mjs")).href);
+  const lay = S.open(next.default, {}), pane = S.open(next.default, { dock: "tok1" });
+  // (The world's own list of roots, which its frames draw and its mons() reads.)
+  w.roots.splice(0, w.roots.length, lay, pane);
+  for (const r of w.roots) S.draw(r);
+  await w.all(50);
+  const ms = w.mons(), b0 = ms.map(m => m.feedBusies ?? 0);
+  for (const p of s.slice(4)) { w.core.push(p); for (let i = 0; i < 100; i++) await w.all(10); }
+  const seqs = ms.map(m => m.pic?.seq), busies = ms.map((m, i) => (m.feedBusies ?? 0) - b0[i]);
+  assert(seqs.every(q => q === 9) && busies.every(n => n === 0) && ms.every(m => m.book && m.book !== B && m.feed !== F) && F.book === null,
+    `a hot reload mid-apply: the new build's views drew seq ${seqs.join("/")} (pushed up to 9), busy waits ${busies.join("/")}, Books of their own (${ms.every(m => m.book && m.book !== B)}); the build before's Feed let go (its Book ${F.book === null ? "dropped" : "kept"}; the held job still on the old Book: ${B.job === st.job})`);
+  noErrors(w);
+  for (const r of w.roots) await S.closeCopy(r);
+  pass("17: a hot reload while a view's apply goes on: the new build's views hold Feeds of their own and draw every picture; the build before's Feed (and the job on its Book) let go at the take-over");
 }
 
 console.log(`share2c: ${passed} PASS`);
