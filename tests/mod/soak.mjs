@@ -689,6 +689,8 @@ if (on(10)) {
   const rec = { tok1: { pane: "p50", beside: "p1", point: RIFT }, tok2: { pane: "p51", beside: "p1", point: RIFT } };
   const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], props: { dock: "tok1" }, panes, size: [1800, 1100], claim: false,
     focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, opened: [RIFT, "sp2"], history: 300, shared: { "comet.panes": rec } });
+  // ((CAP-2Cb) Two comet panes: a world of a later round, the one-pane cap raised (the cap's own checks are cap2c.mjs's).)
+  w.mod.main.raiseCap(3);
   const m1 = w.monitor(), v2 = S.open(mod.main.default, { dock: "tok2" }), m2 = v2.monitor;
   const frame = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const v of [w.root, v2]) if (!w.h.dead.has(v)) S.draw(v); await S.settle(); };
   const base = lastPic(), N = 120;

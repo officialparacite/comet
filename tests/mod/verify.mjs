@@ -8,6 +8,8 @@
 //   COMET_MOD=<a mod folder> ...      another copy of the mod (tests/mod/mutate.py)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
+// ((CAP-2Cb, rule 4) A dock's record carries its time (`at`): checked to be a time, then left out of the exact checks.)
+const noAt = r => { if (!r || typeof r !== "object") return r; assert(Number.isFinite(r.at), `the record is stamped with its dock's time (${JSON.stringify(r)})`); const { at: _, ...rest } = r; return rest; };
 import { readFileSync, existsSync, readdirSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -861,6 +863,9 @@ async function psWorld({ mark = "spC", rec, panes, places = {} } = {}) {
     focused: { space: "spA", tab: "tbA", pane: "pA1", terminal: "tpA1", shown: null, agent: null, cwd: "/" },
     shared: { "comet.mark": mark ? { space: mark, at: 1 } : null, "comet.panes": rec ?? { tA: { pane: "pA", beside: "pA1", point: "spA" }, tB: { pane: "pB", beside: "pB1", point: "spB" } },
       ...Object.fromEntries(Object.entries(places).map(([id, pl]) => [`comet.place.${id}`, pl])) } });
+  // ((CAP-2Cb) Several comet panes, each showing its own space: a world of a later round, the one-pane cap raised (the
+  // cap's own checks are cap2c.mjs's).)
+  w.mod.main.raiseCap(3);
   // (Each space's own picture: the answer to next --space X names X and has a file only X has.)
   const answer = w.core.answer.bind(w.core);
   w.core.answer = (args, o, r) => {
@@ -956,7 +961,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   S.call(pa, "event", cx => A.nav.moveTo({ kind: "tab", tab: "tbC", space: "spC", spaceName: "gamma", label: "1" }, cx));
   await w.all(60); await w.all(10);
   const made = w.h.splits.at(-1), split = w.h.ran.find(x => x.name === "pane.split"), tok = split.args.props.dock;
-  assert.deepEqual([made.tab, split.args.props, w.h.shared.get("comet.panes")[tok]], ["tbC", { dock: tok }, { pane: made.pane, beside: "pC1", point: "spA" }], "(DOCK-2C) split in gamma's tab, its props the token alone, its record with the point it had (alpha)");
+  assert.deepEqual([made.tab, split.args.props, noAt(w.h.shared.get("comet.panes")[tok])], ["tbC", { dock: tok }, { pane: made.pane, beside: "pC1", point: "spA" }], "(DOCK-2C) split in gamma's tab, its props the token alone, its record with the point it had (alpha)");
   const pc = w.pane({ dock: tok });
   await w.all(10); await w.all(10);
   assert.equal(pc.monitor.space?.id, "spA", "(DOCK-2C) the moved pane shows alpha still, not gamma where it sits");
@@ -970,7 +975,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   S.call(pc, "event", cx => pc.monitor.nav.moveTo({ kind: "tab", tab: "tbA", space: "spA", spaceName: "alpha", label: "1" }, cx));
   await w.all(60); await w.all(10);
   const split2 = w.h.ran.filter(x => x.name === "pane.split").at(-1), made2 = w.h.splits.at(-1);
-  assert.deepEqual(w.h.shared.get("comet.panes")[split2.args.props.dock], { pane: made2.pane, beside: "pA1", point: "spB" }, "its point goes with it");
+  assert.deepEqual(noAt(w.h.shared.get("comet.panes")[split2.args.props.dock]), { pane: made2.pane, beside: "pA1", point: "spB" }, "its point goes with it");
   const pd = w.pane({ dock: split2.args.props.dock });
   await w.all(10);
   assert.equal(pd.monitor.space?.id, "spB", "moved to alpha's tab, it shows beta still");
@@ -1025,7 +1030,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   S.call(w.root, "event", cx => w.monitor().nav.dock(cx));
   await w.all(60); await w.all(10);
   const split = w.h.ran.find(x => x.name === "pane.split"), made = w.h.splits.at(-1);
-  assert.deepEqual([split?.args.pane, split?.args.props, w.h.shared.get("comet.panes")[split?.args.props.dock]], ["pC1", { dock: split?.args.props.dock }, { pane: made.pane, beside: "pC1" }], "(DOCK-2C) docked beside gamma's terminal: props and record name no space");
+  assert.deepEqual([split?.args.pane, split?.args.props, noAt(w.h.shared.get("comet.panes")[split?.args.props.dock])], ["pC1", { dock: split?.args.props.dock }, { pane: made.pane, beside: "pC1" }], "(DOCK-2C) docked beside gamma's terminal: props and record name no space");
   const n0 = w.core.calls.length;
   const pc = w.pane({ dock: split.args.props.dock });
   await w.all(10); await w.all(600);
