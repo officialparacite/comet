@@ -561,22 +561,65 @@ if (on(11)) {
 
 // ---- 12. A wake from another copy wakes only a wait on the Feed ------------------------------------------------------
 if (on(12)) {
-  // (A pane in its pace's sleep after a picture: a wake marked for it meanwhile (an ask it waited on given up, then the
-  // picture taken by its own look) doesn't end the sleep: it asks when its pace ends, as a lone view does.)
+  // (A pane sleeping out its pace after a picture that cost work (30 ms, its pace 200 ms): a wake
+  // for its background polls (a poll answer woke its root) doesn't end that sleep: it asks when its pace ends.)
   const w = await views(1), [lay, pane] = w.mons(), T = H().clock;
+  for (const m of [lay, pane]) { const sc = m.stageCommit.bind(m); m.stageCommit = (St, cx) => { const r = sc(St, cx); m.workWas = 30; return r; }; }
   await play(w, series(1, T));
-  // (Heavy pictures: the pace holds, PACE_MS.)
-  for (const m of [lay, pane]) m.workWas = 100;
-  await play(w, series(2, T).slice(1));
-  pane.paceOn = true; pane.paceFrom = H().clock; pane.workWas = 100;
-  await w.all(0);
-  const paneCopy = w.h.viewCopy.get(w.roots[1]), k0 = w.h.execs.length;
+  w.core.push(series(2, T)[1]);
+  for (let i = 0; i < 300 && !(pane.pic?.seq === 2 && pane.paceOn && pane.paceLeft() > 40); i++) await w.all(1);
+  assert(pane.pic?.seq === 2 && pane.paceOn && pane.paceLeft() > 40, `(the pane in its pace's sleep: ${pane.paceOn}, ${pane.paceLeft()} ms left)`);
+  const paneCopy = w.h.viewCopy.get(w.roots[1]), k0 = w.h.execs.length, left = pane.paceLeft();
   pane.feedWake();
   await w.all(10); await w.all(10);
   const early = w.h.execs.slice(k0).filter(r => r.args[0] === "next" && r.view === paneCopy);
-  assert(early.length === 0 && pane.feedWoken === false, `a wake marked while the pane slept out its pace ended no sleep (${early.length} asks within 20 ms; the mark taken: ${pane.feedWoken === false})`);
+  assert(early.length === 0 && pane.feedWoken === false, `a wake marked while the pane slept out its pace (${left} ms left) ended no sleep (${early.length} asks within 20 ms; the mark taken: ${pane.feedWoken === false})`);
   noErrors(w);
   pass("12: a wake from another copy wakes only a wait on the Feed: a pane sleeping out its pace isn't woken by it");
+}
+
+// ---- 13. The Feed's asker gone or failed while another view waits on its ask -------------------------------------------
+if (on(13)) {
+  const execsAt = new Map();
+  const askerOf = w => { const F = w.mons()[0].feed; return [...F.asks.values()].find(a => !a.done && a.waiters.size) ?? null; };
+  const setup = async () => {
+    const w = await views(1), T = H().clock;
+    const ex = w.core.exec.bind(w.core);
+    w.core.exec = (args, opts, rec) => { if (args[0] === "next") execsAt.set(rec, H().clock); return ex(args, opts, rec); };
+    await play(w, series(1, T));
+    for (let i = 0; i < 60 && !askerOf(w); i++) await w.all(10);
+    const A = askerOf(w);
+    assert(A, "(an ask in flight with a view waiting on it)");
+    return { w, T, A, asker: A.by, other: [...A.waiters][0] };
+  };
+  // (a) The asker closes: the view that waited on its ask asks itself at once (woken by the close), and draws the next picture.
+  {
+    const { w, T, asker, other } = await setup();
+    const rootOf = m => w.roots[w.mons().indexOf(m)];
+    await S.closeCopy(rootOf(asker));
+    w.core.push(series(2, T)[1]);
+    let t = 0;
+    for (; t < 3000 && other.pic?.seq !== 2; t += 10) await w.all(10);
+    assert(other.pic?.seq === 2 && t <= 40, `(a) the asker closed: the view waiting on its ask drew the next picture ${t} ms on (woken by the close, not by its ${FD.FEED_POLL_MS} ms look)`);
+    noErrors(w);
+  }
+  // (b) The asker's ask ends in an error: the view waiting on it asks itself at once.
+  {
+    const { w, asker, other } = await setup();
+    const otherCopy = w.h.viewCopy.get(w.roots[w.mons().indexOf(other)]);
+    // (The ask in flight given up by its own view (woken: askNow), its next one answered with an error 300 ms on.)
+    w.core.errors.next = { code: "io", message: "the disk is busy", delay: 300 };
+    S.call(w.roots[w.mons().indexOf(asker)], "event", () => asker.askNow());
+    let errAt = null;
+    for (let t = 0; t < 1500 && errAt === null; t += 10) { await w.all(10); if (asker.problem || asker.lag) errAt = H().clock; }
+    delete w.core.errors.next;
+    const mine = [...w.h.execs].filter(r => r.args[0] === "next" && r.view === otherCopy && execsAt.get(r) >= (errAt ?? Infinity) - 10).map(r => execsAt.get(r) - errAt);
+    for (let t = 0; t < 200; t += 10) await w.all(10);
+    const after = [...w.h.execs].filter(r => r.args[0] === "next" && r.view === otherCopy && execsAt.get(r) >= (errAt ?? Infinity) - 10).map(r => execsAt.get(r) - errAt);
+    assert(errAt !== null && after.length >= 1 && after[0] <= 40, `(b) the asker's ask ended in an error: the view waiting on it asked itself ${after[0]} ms on (${JSON.stringify(after)}; given up and woken, not by its look or the asker's next ask: ${mine.length})`);
+    noErrors(w);
+  }
+  pass("13: the Feed's asker closes, or its ask ends in an error, while another view waits on that ask: the other is woken in its own copy at once and asks for itself");
 }
 
 console.log(`share2c: ${passed} PASS`);
