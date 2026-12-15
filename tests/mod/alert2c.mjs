@@ -15,7 +15,13 @@
 //    6. an alert alone: its box loses ticks like any other (the visible set's decaying; its Health's clock not held; the
 //       drawn set lets it go when they run out), so the per-second layout comes and the project row's meter runs down
 //       as with a plain row alone (031f6248: a still bar at 642 of 700 px until the alert's flicker, MOD-2C6d's note);
-//   node tests/mod/alert2c.mjs        (ALERT2C_ONLY=n: one section; 3a, 3b, 3c, 5a, 5b, 6a, 6b: one part)
+//    7. (ALERT-2Cb, REV-ALERT-COUNTS issue 1; fails on f47ed1ed) History doesn't wait for "seen": with History on, an
+//       unseen alert's file below the line goes at the History setting and with the 🧹 as a plain one does, and History
+//       given the alerts as f47ed1ed's monitor gave them keeps none of them past its setting or through a clear, and
+//       lets them go by their age under the files cap and the 6,000-path cut (f47ed1ed: main.js histOpts handed it the
+//       unseen alerts; it kept them past its setting and through the 🧹 and let them go last under both caps, until the
+//       copy closed and sent "seen");
+//   node tests/mod/alert2c.mjs        (ALERT2C_ONLY=n: one section; 3a, 3b, 3c, 5a, 5b, 6a, 6b, 7a, 7b: one part)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, text, opv, loadMod, riftSpace, modFile } from "./harness.mjs";
@@ -337,6 +343,74 @@ if (on(6)) {
     assert(ad, "(b) something still loses ticks with an alert alone (decaying)");
   }
   pass("6: an alert's box loses ticks like any other, seen or not (decaying, its clock not held, out of the drawn set when they run out), so with an alert alone the per-second layout comes and the project row's meter runs down as with a plain row alone");
+}
+
+// ---- 7. History doesn't wait for "seen" (ALERT-2Cb) --------------------------------------------------------------------
+if (on(7)) {
+  const HM = await import(modFile("history")), MAIN = await import(modFile("main"));
+  if (part(7, "a")) {
+    // (The monitor, History 30 s: cat's read of .env (an alert, not seen) and nvim's write of src/c.rs below the line once
+    // their rows' lives are over; then 45 s after the touches (a picture then: History looks at a take), or the 🧹 first.)
+    for (const way of ["time", "clear"]) {
+      MAIN.forgetHistories();
+      const { w, m } = await open({ world: { history: 30 } });
+      const T = H().clock + 50;
+      w.core.push(scene(T, 1, { plain: true, unseen: 1 }));
+      const hist = () => (m.F?.hist ?? []).map(h => h.path).sort();
+      assert(await until(w, () => hist().length === 2, 250, 120), `${way}: (.env and src/c.rs below the line once their rows' lives are over) (${hist()})`);
+      if (way === "clear") {
+        await w.click("tree-clear"); await w.frame();
+        assert.deepEqual(hist(), [], "the 🧹 clears the alert's file with the plain one, not seen (f47ed1ed: kept until seen)");
+        w.core.push(scene(T, 2, { plain: true, unseen: 1 }));
+        await w.frame(100); await w.frame();
+        assert.deepEqual(hist(), [], "and the same picture again brings neither back");
+      } else {
+        await w.frame(Math.max(0, T + 45_000 - H().clock));
+        w.core.push(scene(T, 2, { plain: true, unseen: 1 }));
+        await w.frame(100); await w.frame();
+        assert.deepEqual(hist(), [], `at History's 30 s the alert's file goes as the plain one does, not seen (f47ed1ed: kept until seen) (${hist()})`);
+      }
+      assert.equal(m.pic?.unseen, 1, `${way}: (the engine's count as it was: nothing seen meanwhile)`);
+      noErrors(w);
+      await S.closeCopy(w.root);
+    }
+  }
+  if (part(7, "b")) {
+    // (History alone, given the alerts as f47ed1ed's monitor gave them (histOpts' alerts): .env, an alert, and a plain
+    // file, cat's reads at T0, their rows' lives over at T0 + 10 s.)
+    const T0 = 10_000_000, alerts = new Set([ENV]), cat = proc(CT, "cat", { running: false, started: T0 - 100, ended: T0 + 5, at: ENV });
+    const sens = (p, t) => entry(p, [[CT, "read", 1, t]], { sensitive: true }), plain = (p, t) => entry(p, [[CT, "read", 1, t]]);
+    const pic = (at, files, al = [{ path: ENV, proc: CT, at: T0 }]) => picture(1, at, [cat], files, { alerts: al, unseen: al.length });
+    const paths = (h, sid = RIFT) => h.files([sid]).map(x => x.path).sort();
+    const H1 = new HM.History(), two = [sens(ENV, T0), plain("src/a.rs", T0)];
+    H1.take(RIFT, pic(T0 + 20_000, two), T0 + 20_000, { keep: 30, life: 10, alerts });
+    assert.deepEqual(paths(H1), [ENV, "src/a.rs"].sort(), "(both below the line at 20 s)");
+    H1.take(RIFT, pic(T0 + 45_000, two), T0 + 45_000, { keep: 30, life: 10, alerts });
+    assert.deepEqual(paths(H1), [], `the alert's file goes at History's 30 s as the plain one does (f47ed1ed: kept until seen) (${paths(H1)})`);
+    const H2 = new HM.History();
+    H2.take(RIFT, pic(T0 + 20_000, two), T0 + 20_000, { keep: 300, life: 10, alerts });
+    H2.clear([RIFT], T0 + 20_000);
+    assert.deepEqual(paths(H2), [], `the 🧹 clears the alert's file with the rest (f47ed1ed: kept until seen) (${paths(H2)})`);
+    H2.take(RIFT, pic(T0 + 21_000, two), T0 + 21_000, { keep: 300, life: 10, alerts });
+    assert.deepEqual(paths(H2), [], "and the next picture brings it back no more than the plain one");
+    // (The files cap: HIST_FILES plain files and the alert's file, the oldest of them: it goes first, as the oldest.)
+    const H3 = new HM.History(), many = [sens(ENV, T0)];
+    for (let i = 0; i < HM.HIST_FILES; i++) many.push(plain(`src/g${i}.rs`, T0 + 1000 + i));
+    H3.take(RIFT, pic(T0 + 30_000, many), T0 + 30_000, { keep: 300, life: 10, alerts });
+    assert(!H3.file(ENV, [RIFT]) && H3.file("src/g0.rs", [RIFT]) && H3.droppedOf(RIFT, "files") === 1,
+      `a full History lets its oldest file go first, the alert's as any other (f47ed1ed: the unseen alerts last, src/g0.rs let go in its place) (alert kept: ${Boolean(H3.file(ENV, [RIFT]))})`);
+    // (The view's 6,000-path cut: four spaces of 1,600 plain files and an alert's file each, the oldest in its space: each
+    // alert's file goes first in its space's share.)
+    const H4 = new HM.History(), ids = ["s1", "s2", "s3", "s4"];
+    for (const [q, sid] of ids.entries()) {
+      const key = `/Users/x/.ssh/key${q}`, fl = [sens(key, T0)];
+      for (let i = 0; i < 1600; i++) fl.push(plain(`${sid}/src/g${i}.rs`, T0 + 1000 + i));
+      H4.take(sid, pic(T0 + 30_000, fl, [{ path: key, proc: CT, at: T0 }]), T0 + 30_000, { keep: 300, life: 10, alerts: new Set([key]) });
+    }
+    const kept = ids.filter((sid, q) => H4.file(`/Users/x/.ssh/key${q}`, [sid]));
+    assert.deepEqual(kept, [], `the 6,000-path cut lets each space's alert's file go first, the oldest there (f47ed1ed: kept, the unseen alerts last) (kept in ${kept})`);
+  }
+  pass("7: (ALERT-2Cb) History doesn't wait for \"seen\": an unseen alert's file goes at the History setting and with the 🧹 as a plain one, in the monitor and in History given the alerts, and by its age under the files cap and the 6,000-path cut (f47ed1ed kept them until seen)");
 }
 
 console.log(`alert2c: ${passed} passed`);

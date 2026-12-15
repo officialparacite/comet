@@ -1630,10 +1630,14 @@ if (on("w")) {
     assert(/^2+$/.test(s2), `one the view still shows (an added space whose poll is quiet) is kept, its index too (${runs(s2)})`);
   }
   {
-    // (An unseen alert of A's: kept below the line until seen, so A's state stays.)
+    // (An unseen alert of A's: kept below the line until seen, so A's state stayed. ((ALERT-2Cb, the owner: "It does not
+    // have to wait for me to view") Re-aimed: History keeps the alert's file by its time as any other, so A's state is spent
+    // and let go as one without an alert is, though History is told the alert as f47ed1ed's monitor told it.))
     const al = t => ({ ...picOf(1 + t, s(t), [["src/a.rs", s(-0.5), "ls"], ["src/b.rs", s(t) - 400, "ls"]]), alerts: [{ path: "src/a.rs", kind: "deleted", at: s(0), seen: false }] });
     const { H, seen } = run(["B"], [], (H, t) => H.take("A", al(t), s(t), o(["A"], [], { alerts: new Set(["src/a.rs"]) })));
-    assert(/^2+$/.test(seen) && H.space("A").files.get("src/a.rs")?.alert === true, `one holding an unseen alert below the line is kept, its index too (${runs(seen)})`);
+    const at = 4 + keep + GP;
+    assert(seen === "2".repeat((at - 6) / 2) + "1".repeat((40 - at) / 2 + 1) && !H.by.get("A")?.files.size,
+      `(ALERT-2Cb) one whose alert's file went by History's time is let go as a spent one is (f47ed1ed: kept with its index while the alert went unseen) (${runs(seen)})`);
   }
   {
     // (The 🧹: A cleared at 5 s, then shown again at 6 s with the same picture as at 4 s: what moved before the clear
@@ -1764,7 +1768,7 @@ if (on("w")) {
     noErrors(w);
     await S.closeCopy(w.root);
   }
-  pass("w: History lets go the index of a space neither shown nor polled once it's spent (nothing below the line, not taken or cleared for the History setting and Row life's longest), the rest of its state after the longest History step, so History raised or turned off and on again brings back nothing the 🧹 cleared (REV-MOD-2C3d finding 2), and keeps one still polled or shown, one holding an unseen alert, and a cleared one's clear (REV-MOD-2C3c finding 4); the tree's opened folders: one opened by hand kept, one closed by hand kept closed through a busy or a gray close (REV-MOD-2C3d finding 1), one write and one layout a click, and a folder with no row for an hour loses its key at the next click (finding 5); History's steps one list in history.js and chips.js (REV-MOD-2C3e finding 3)");
+  pass("w: History lets go the index of a space neither shown nor polled once it's spent (nothing below the line, not taken or cleared for the History setting and Row life's longest), the rest of its state after the longest History step, so History raised or turned off and on again brings back nothing the 🧹 cleared (REV-MOD-2C3d finding 2), and keeps one still polled or shown and a cleared one's clear, one whose alert's file went by its time let go as any (ALERT-2Cb) (REV-MOD-2C3c finding 4); the tree's opened folders: one opened by hand kept, one closed by hand kept closed through a busy or a gray close (REV-MOD-2C3d finding 1), one write and one layout a click, and a folder with no row for an hour loses its key at the next click (finding 5); History's steps one list in history.js and chips.js (REV-MOD-2C3e finding 3)");
 }
 
 console.log(`${passed} passed`);

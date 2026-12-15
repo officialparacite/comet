@@ -52,7 +52,6 @@ import { listRows, listMeters, pillName } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
 import { List, indexPic } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
-import { unseenAlerts } from "./view.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, widthOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
@@ -4614,8 +4613,8 @@ export class Monitor {
   histSpaces() { const s = Array.isArray(this.spacesShown) && this.spacesShown.length ? this.spacesShown : [this.space?.id]; return s.filter(x => x != null); }
   histOpts(pic, alive) {
     const byId = new Map((pic?.procs ?? []).map(p => [p.id, p]));
-    // ((H2) The unseen alerts: kept below the line until seen, through a clear too.)
-    const alerts = new Set(unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === "string"));
+    // ((ALERT-2Cb, the owner: "It does not have to wait for me to view") No alerts handed over: History keeps an alert's
+    // file by its setting, its caps and the 🧹 as any other, seen or not (H2 kept the unseen ones until seen).)
     // ((SHOW-M) A wrapper or a shell History skips only while its Show switch is off, as the Inspector folds it.)
     const fold = foldOf(pic, showOn(shared(SHOW_WRAPPERS)));
     // ((SHOW-M6, the review of SHOW-M5, finding 9; CRASH2, the review's L9) SHOWN: the spaces this view shows, whose entries
@@ -4624,7 +4623,7 @@ export class Monitor {
     // when an entry needs the rule at a moment).) ((MOD-2C3d, REV-MOD-2C3c finding 4) POLLED: the spaces this view polls in
     // the background (bgSync): History lets go a spent state of a space neither shown nor polled (history.js forget).)
     const now = this.now();
-    return { keep: this.histSecs(), life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), now), steps: () => this.stepsNow(now), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, alerts, shown: this.histSpaces(), polled: [...(this.bg?.keys() ?? [])] };
+    return { keep: this.histSecs(), life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), now), steps: () => this.stepsNow(now), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, shown: this.histSpaces(), polled: [...(this.bg?.keys() ?? [])] };
   }
   // A picture of the space shown, taken (take): what ended or ran out moves below the line, kept per space.
   histTake(pic, now) {
@@ -5856,7 +5855,7 @@ export class Monitor {
     for (let i = 0; i < rows.length; i++) {
       const h = rows[i], mine = h.space == null || h.space === sid;
       let v = mine ? M.by.get(h) : undefined;
-      if (v === undefined || v.alert !== h.alert || v.space !== h.space) { v = { ...h, view: this.pathView(h.path, h.space) }; if (mine) M.by.set(h, v); }
+      if (v === undefined || v.space !== h.space) { v = { ...h, view: this.pathView(h.path, h.space) }; if (mine) M.by.set(h, v); }
       out[i] = v;
     }
     M.src = rows; M.out = out;

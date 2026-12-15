@@ -201,7 +201,7 @@ export const realEnd = pr => Number.isFinite(pr?.real_ended) ? pr.real_ended : p
 // ((SHOW-M5, the review of SHOW-M3/M4's findings 2, 3 and 5; the lead's calls) crash-fix3's structure (c385477, CRASH2 and
 // CRASH3), so the merge takes one: each key map kept in let-go order (a key let go again moves to its end) with GONE_LO
 // the oldest time held, the age-out walking each from its start (no queue beside the keys: it had doubled their memory).
-// SHOW-M4's rules on it: a file keyed by its touch, kept History plus GONE_PAST; the unseen alerts let go last (prune).
+// SHOW-M4's rules on it: a file keyed by its touch, kept History plus GONE_PAST.
 // A longer History setting no longer starts the count afresh (show-contract §5: a cut keeps its count): a key past its
 // time stays while the picture still has its entry at that time (stillIn: a take would take it back and the cap count it
 // again), and goes once the entry has left.)
@@ -267,25 +267,20 @@ function lostAge(S, now, keep) {
 // still in its row life at the last look, on the tree then), the records in that picture's order (the engine keeps its
 // entries' order: most are found by a step along it, the rest by path), the take's clock and settings. A take looks only
 // at what can have changed since: an entry whose last touch or kind of file changed, one whose row life ran out since,
-// one on the tree before when the tree may have changed, an alert come or gone; everything when a setting, the clear,
-// the clock going back or a cap's prune says so (full). The records stand in for the picture's paths index too.)
+// one on the tree before when the tree may have changed; everything when a setting, the clear, the clock going back or
+// a cap's prune says so (full). The records stand in for the picture's paths index too.)
 const lastIn = e => { const L = e.last; return typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null; };
 // (What a take must look at again whatever changed: FULL, every entry (the first take, a setting, the clear, the clock
-// going back, a cap's prune, the alerts or the tree's answer of another kind, the tree's answer changed unless it's the
-// row life's own); the alerts come or gone (flips); whether the entries on the tree at the last look are asked again.)
+// going back, a cap's prune, the tree's answer of another kind, the tree's answer changed unless it's the row life's
+// own); whether the entries on the tree at the last look are asked again.)
 function ixHead(S, now, life, keep, o) {
-  const was = S.ix, alerts = o.alerts ?? null, A = alerts instanceof Set ? alerts : null;
+  const was = S.ix;
   // (The tree's answer, alive(path): unchanged while it's the same as the take before's (aliveKey), none past the row
   // life when the tree's own rule is the history's (aliveLife: its layout of this picture at this clock, H2's alive).)
   const aliveKey = o.alive ? o.aliveKey ?? null : null, aliveLife = Boolean(o.alive && o.aliveLife);
   const full = !was || was.full || was.life !== life || was.floor !== floorOf(o.floor) || was.keep !== keep || was.cleared !== S.cleared || now < was.now || Boolean(was.alive) !== Boolean(o.alive)
-    || (alerts !== null && A === null) || Boolean(was.alerts) !== Boolean(A) || (Boolean(o.alive) && !aliveLife && (aliveKey === null || aliveKey !== was.aliveKey));
-  let flips = null;
-  if (!full && A) {
-    for (const p of A) if (!was.alerts.has(p)) (flips ??= new Set()).add(p);
-    for (const p of was.alerts) if (!A.has(p)) (flips ??= new Set()).add(p);
-  }
-  return { full, flips, aliveRedo: !full && aliveLife, next: { now, life, floor: floorOf(o.floor), keep, cleared: S.cleared, alive: Boolean(o.alive), aliveKey, alerts: A ? new Set(A) : null, full: false } };
+    || (Boolean(o.alive) && !aliveLife && (aliveKey === null || aliveKey !== was.aliveKey));
+  return { full, aliveRedo: !full && aliveLife, next: { now, life, floor: floorOf(o.floor), keep, cleared: S.cleared, alive: Boolean(o.alive), aliveKey, full: false } };
 }
 // (The records still in their row life, by its end (a heap of [end, record]; one whose end moved or that went is let go
 // when it comes up), and those on the tree at the last look (alv).)
@@ -317,7 +312,7 @@ function heapPop(ix) {
 // (f135b06 to fd83063 kept each space's newest picture's entries, per view). O.pos: each candidate's place (its list's
 // i, or -1 - i in outside), for a shared index (SpaceIndex).)
 function ixPass(S, pic, now, life, keep, o) {
-  const was = S.ix, { full, flips, aliveRedo, next } = ixHead(S, now, life, keep, o), log = o.log ?? null;
+  const was = S.ix, { full, aliveRedo, next } = ixHead(S, now, life, keep, o), log = o.log ?? null;
   const ix = Object.assign(next, { recs: was?.recs ?? new Map(), order: [[], []], gen: (was?.gen ?? 0) + 1, hk: was?.hk ?? [], hv: was?.hv ?? [], alv: was?.alv ?? new Set(),
     lid: log?.ix ?? null, ln: log?.n ?? null, bulk: full });
   const recs = ix.recs, gen = ix.gen, cand = [], lists = [pic.files ?? [], pic.outside ?? []], T = log?.recs ?? null, pos = o.pos ?? null;
@@ -346,7 +341,7 @@ function ixPass(S, pic, now, life, keep, o) {
       // (lastIn and okIn, written out: this runs for every entry of every picture.)
       const L = e.last, last = typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null;
       const ok = last !== null && !(e.folder && e.folded) && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));
-      if (full || dup || last !== r.last || ok !== r.ok || (r.pend && last + life <= now) || (r.alv && aliveRedo) || (flips !== null && flips.has(p))) {
+      if (full || dup || last !== r.last || ok !== r.ok || (r.pend && last + life <= now) || (r.alv && aliveRedo)) {
         r.last = last; r.ok = ok;
         if (ok) { cand.push(r, e); if (pos !== null) pos.push(li ? -1 - i : i); }
         else { r.pend = false; if (r.alv) { r.alv = false; ix.alv.delete(r); } }
@@ -364,12 +359,12 @@ function ixPass(S, pic, now, life, keep, o) {
 }
 // The take's entries to look at from the visible set's log alone (O.log: this picture's, the next after the one the
 // take before had, or that one again): the entries the log names, those whose row life ran out since (the heap), those
-// on the tree at the last look when it's asked again, the alerts come or gone; in the picture's order (each record's
-// place in the index's). Null when the log can't say (none, another index, a gap, a path twice, or a full look due).
+// on the tree at the last look when it's asked again; in the picture's order (each record's place in the index's).
+// Null when the log can't say (none, another index, a gap, a path twice, or a full look due).
 function ixLog(S, now, life, keep, o) {
   const was = S.ix, log = o.log ?? null;
   if (!was || !log || log.dup || was.lid !== log.ix || !(log.n === was.ln + 1 || log.n === was.ln)) return null;
-  const { full, flips, aliveRedo, next } = ixHead(S, now, life, keep, o);
+  const { full, aliveRedo, next } = ixHead(S, now, life, keep, o);
   if (full) return null;
   const ix = Object.assign(next, { recs: was.recs, order: null, gen: was.gen + 1, hk: was.hk, hv: was.hv, alv: was.alv, lid: log.ix, ln: log.n });
   const recs = ix.recs, gen = ix.gen, list = [];
@@ -390,7 +385,6 @@ function ixLog(S, now, life, keep, o) {
   }
   while (ix.hk.length && ix.hk[0] <= now) { const r = heapPop(ix); if (r.pend && r.moved <= now && recs.get(r.p) === r) want(r); }
   if (aliveRedo) for (const r of ix.alv) want(r);
-  if (flips !== null) for (const p of flips) { const r = recs.get(p); if (r !== undefined) want(r); }
   const ord = list.length > 1 ? byPlace(list) : list;
   const cand = new Array(2 * ord.length);
   for (let i = 0; i < ord.length; i++) { const r = ord[i]; cand[2 * i] = r; cand[2 * i + 1] = r.t.e; }
@@ -513,7 +507,7 @@ function whoCount(W, pr) {
   const m = W.any ? W.by.get(pr.id) : null, n = filesIn(m);
   return n ? n : Array.isArray(pr.files) ? pr.files.length : 0;
 }
-// (A history file set: the lowest row-life end of the space's files (an unseen alert's too: looked at, kept), for prune.)
+// (A history file set: the lowest row-life end of the space's files, for prune.)
 const fileSet = (S, p, h) => { S.files.set(p, h); if (h.moved < S.loF) S.loF = h.moved; };
 // ((CRASH2, the review's M3) A space's process names (fileEntry's `who` names), past NAMES_MOST: only those something can
 // still name kept: the picture's processes and its entries' touchers (a file moving below the line later is one of its
@@ -623,12 +617,12 @@ let SIX = 0;
 export class SpaceIndex {
   constructor() { this.id = ++SIX; this.S = { ix: null, cleared: -Infinity }; this.n = undefined; this.fed = 0; this.F = null; }
   /** Picture PIC (N: its answer's number in the poll: fed once, by the first view to take it) at NOW, with LIFE and KEEP
-   * (ms) and O.alerts: {seq (this index's feeds), full, cr (the candidates' records), cp (their places), W}. */
+   * (ms) and O.floor: {seq (this index's feeds), full, cr (the candidates' records), cp (their places), W}. */
   feed(pic, n, now, life, keep, o) {
     if (n !== undefined && n === this.n && this.F !== null) return this.F;
     // ((ROWLIFE-2C2, the review's finding B) Row life's floor too: a floor moved with Row life back at its value (two clicks
     // between polls) looks at every entry again, as a shown space's does (ixHead).)
-    const cp = [], cand = ixPass(this.S, pic, now, life, keep, { alerts: o.alerts ?? null, floor: o.floor, pos: cp }), cr = new Array(cp.length);
+    const cp = [], cand = ixPass(this.S, pic, now, life, keep, { floor: o.floor, pos: cp }), cr = new Array(cp.length);
     for (let k = 0; k < cp.length; k++) cr[k] = cand[2 * k];
     this.n = n;
     return this.F = { seq: ++this.fed, full: this.S.ix.bulk, cr, cp, W: whoTimes(pic) };
@@ -688,8 +682,9 @@ export class History {
   space(id) { let S = this.by.get(id); if (!S) this.by.set(id, S = newSpace()); return S; }
   /** Picture PIC of space SPACE at NOW (ms). O: keep (s, the History setting; 0: nothing kept), life (s, Row life),
    * color(id) (a process's colour), skip(pr) (not a process to keep), alive(path) (on the tree now: the shown space's
-   * layout), alerts (the paths of the unseen alerts: kept below the line until seen, whatever the time or a clear).
-   * Whether anything below the line changed. */
+   * layout). ((ALERT-2Cb, the owner: "It does not have to wait for me to view") No alerts: an alert's file moves below
+   * the line and goes at the History setting, the caps and the 🧹 as any other, seen or not.) Whether anything below the
+   * line changed. */
   take(space, pic, now, o = {}) {
     if (space == null || !pic) return false;
     const keep = Math.max(0, Number(o.keep ?? HISTORY_DEFAULT)) * 1000, life = rowLifeOf(o.life) * 1000, S = this.space(space);
@@ -757,18 +752,19 @@ export class History {
     // (The entries looked at again, in the picture's order: each by the rule every take had for every entry.)
     for (let c = 0; c < cand.length; c += 2) {
       const r = cand[c], e = cand[c + 1], p = r.p, last = lastIn(e);
-      const moved = endOf(last, R), was = S.files.get(p), alert = Boolean(o.alerts?.has?.(p));
+      const moved = endOf(last, R), was = S.files.get(p);
       r.moved = moved; r.pend = moved > now;
       if (r.pend && !ix.bulk && heap) heapPush(ix, moved, r);
       const alv = !r.pend && Boolean(o.alive?.(p));
       if (alv !== r.alv) { r.alv = alv; if (alv) ix.alv.add(r); else ix.alv.delete(r); }
       if (moved > now || alv) { if (was) { this.jot(space, "files", was, undefined); S.files.delete(p); changed = true; } continue; }
       // ((SHOW-M2) One a cap let go at this touch stays let go. ((SHOW-M4) By its touch, which Row life doesn't move.))
-      if ((!alert && (moved <= S.cleared || now - moved >= keep)) || (was && (was.t ?? was.last) === last && was.alert === alert) || wentAt(S, "files", p, last)) continue;
+      if (moved <= S.cleared || now - moved >= keep || (was && (was.t ?? was.last) === last) || wentAt(S, "files", p, last)) continue;
       // ((SHOW-M2, part ENG-LAG) A late touch (changes.js: its entry's `last` its arrival, `real` its own time) moves below
       // the line its Row life after its arrival and keeps its real time there (t: the arrival, for the look above).)
       const real = typeof e.real === "number" && e.real - e.real === 0 ? e.real : last;
-      const h = Object.assign(fileEntry(real !== last ? realOf(e) : e, real, moved, o.color, id => S.names.get(id) ?? null), real !== last ? { alert, t: last } : { alert });
+      const h = fileEntry(real !== last ? realOf(e) : e, real, moved, o.color, id => S.names.get(id) ?? null);
+      if (real !== last) h.t = last;
       this.jot(space, "files", was, h);
       fileSet(S, p, h);
       changed = true;
@@ -780,8 +776,6 @@ export class History {
       ix.hk = K; ix.hv = V; ix.bulk = false;
       for (let i = (K.length >> 1) - 1; i >= 0; i--) heapDown(ix, i);
     }
-    // (An alert seen since: kept by the time rule alone from now on.)
-    if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; changed = true; }
     if (this.prune(now, keep, shown)) changed = true;
     this.forget(now, keep, shown, polled);
     if (S.names.size > (S.namesMost ?? NAMES_MOST)) { pruneNames(S, pic); S.namesMost = Math.max(NAMES_MOST, 2 * S.names.size); }
@@ -803,15 +797,13 @@ export class History {
       }
       if (now - S.loF >= keep) {
         let lo = Infinity;
-        for (const [p, h] of S.files) { if (!h.alert && now - h.moved >= keep) { this.jot(sid, "files", h, undefined); S.files.delete(p); gone = true; } else if (h.moved < lo) lo = h.moved; }
+        for (const [p, h] of S.files) { if (now - h.moved >= keep) { this.jot(sid, "files", h, undefined); S.files.delete(p); gone = true; } else if (h.moved < lo) lo = h.moved; }
         S.loF = lo;
       }
       for (const [m, cap, t, w] of [[S.procs, HIST_PROCS, h => h.ended, "procs"], [S.files, HIST_FILES, h => h.moved, "files"]]) if (m.size > cap) {
         // ((SHOW-M2) Each counted once by its key (letGo) and never taken back: no look at every entry again after it (SPEED-2b
         // had one, as every take had looked at every entry and taken the let-go ones back while there was room).)
-        // ((SHOW-M4, the review of SHOW-M2's finding 1) The unseen alerts last: History keeps them below the line until seen,
-        // and take() takes one back at any age, so one let go was taken back and counted again at every full look.)
-        for (const [k, h] of [...m].sort((a, b) => (a[1].alert === true) - (b[1].alert === true) || t(a[1]) - t(b[1])).slice(0, m.size - cap)) { this.jot(sid, w, h, undefined); m.delete(k); letGo(S, w, k, keyTime(w, h)); }
+        for (const [k, h] of [...m].sort((a, b) => t(a[1]) - t(b[1])).slice(0, m.size - cap)) { this.jot(sid, w, h, undefined); m.delete(k); letGo(S, w, k, keyTime(w, h)); }
         gone = true;
       }
       for (const h of S.procs.values()) total += pathsOf(h);
@@ -820,15 +812,14 @@ export class History {
     if (total > HIST_TOTAL) {
       // ((SHOW-M5, crash-fix3's structure: CRASH2, the lead's call on the crash-fix2 review's L9) Past the view's paths in all,
       // the background spaces' entries go first (the spaces the view shows, SHOWN, last), and each space keeps its own share:
-      // the one holding the most loses its oldest first. ((SHOW-M4) Within a space's share its unseen alerts go last.) Each
-      // let-go entry counted per space by its key (letGo, keyTime).)
+      // the one holding the most loses its oldest first. Each let-go entry counted per space by its key (letGo, keyTime).)
       const per = [];
       for (const [sid, S] of this.by) {
         const list = [];
-        for (const [k, h] of S.procs) list.push([h.ended, S.procs, k, pathsOf(h), "procs", h, false]);
-        for (const [k, h] of S.files) list.push([h.moved, S.files, k, 1, "files", h, h.alert === true]);
+        for (const [k, h] of S.procs) list.push([h.ended, S.procs, k, pathsOf(h), "procs", h]);
+        for (const [k, h] of S.files) list.push([h.moved, S.files, k, 1, "files", h]);
         if (!list.length) continue;
-        list.sort((a, b) => a[6] - b[6] || a[0] - b[0]);
+        list.sort((a, b) => a[0] - b[0]);
         let n = 0;
         for (const x of list) n += x[3];
         per.push({ sid, S, list, i: 0, n, shown: Boolean(shown?.has?.(sid)) });
@@ -846,7 +837,7 @@ export class History {
     return gone;
   }
   /** ((MOD-2C3d, REV-MOD-2C3c finding 4) The spaces neither SHOWN nor POLLED (the view's background polls; both given,
-   * else none) whose state is spent let go: nothing of theirs below the line (an unseen alert stays there), and not taken
+   * else none) whose state is spent let go: nothing of theirs below the line, and not taken
    * (or cleared) for KEEP ms (the History setting) and GONE_PAST. Kept, each space ever taken held a state for the
    * window's life: one closed while shown its whole index (his: 4,139 records, 1.36 MB of node heap). ((MOD-2C3e,
    * REV-MOD-2C3d finding 2) In two steps. At KEEP and GONE_PAST its index goes (S.ix, S.six, S.who, S.xs, S.ends, S.by),
@@ -915,9 +906,8 @@ export class History {
   /** The 🧹: SPACES' history forgotten at NOW (what moved before it never comes back). */
   clear(spaces, now) {
     let had = 0;
-    // (An unseen alert stays: listed below the line, counted by ⚠, until seen.)
     this.jotAll();
-    for (const s of spaces ?? []) { const S = this.space(s); had += S.procs.size + S.files.size + S.lost.procs + S.lost.files; S.procs.clear(); for (const [p, h] of S.files) if (!h.alert) S.files.delete(p); S.by = null; S.cleared = now; S.took = now; lostReset(S); }
+    for (const s of spaces ?? []) { const S = this.space(s); had += S.procs.size + S.files.size + S.lost.procs + S.lost.files; S.procs.clear(); S.files.clear(); S.by = null; S.cleared = now; S.took = now; lostReset(S); }
     this.rev++;
     return had > 0;
   }

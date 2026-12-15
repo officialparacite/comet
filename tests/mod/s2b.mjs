@@ -1,6 +1,6 @@
 // Part SPEED-2b (round 2, Dec 12 2026): a busy picture's own costs cut, and the chips counting live files.
 //   1. History.take from what changed (history.js ixPass): the same answers as merge-r2b's History (5aedcb1, frozen in
-//      tests/mod/ref/history-r2b.js), take by take, over made-up series (touched again, new, gone, duplicates, folders,
+//      tests/mod/ref/history-r2b.js; ALERT-2Cb: it told no alerts, the mod's told the unseen ones), take by take, over made-up series (touched again, new, gone, duplicates, folders,
 //      processes ending and vanishing, alerts coming and going, the tree's answer kept, changed and the row life's own,
 //      the clock going back, clears, settings changing, caps) and the engine's real pictures (E8's fixture; the replay's
 //      with COMET_S2B_REPLAY=<comet-core replay --every 0.25 output>).
@@ -41,12 +41,17 @@ const pick = (R, a) => a[Math.floor(R() * a.length)];
 
 // ---- 1. History.take ----------------------------------------------------------------------------------------------
 // Every space's whole state (both sides' Maps in their order, and what the methods answer).
+// ((ALERT-2Cb) A file entry without `alert`: merge-r2b's History marks each (it kept the unseen alerts until seen); the
+// mod's marks none since History stopped waiting for "seen".)
+const noAlert = h => { if (!h || typeof h !== "object" || !("alert" in h)) return h; const { alert, ...rest } = h; return rest; };
 function stateOf(h, spaces, probe) {
   const out = { rev: h.rev, spaces: [...h.by.keys()] };
+  // (The lists first: History.rows names each entry's space on it, in place, as before the copies without `alert`.)
+  const lists = [h.procs(spaces), h.files(spaces).map(noAlert)];
   for (const [id, S] of h.by) {
-    out[id] = { procs: [...S.procs], files: [...S.files], live: [...S.live.keys()], names: [...S.names], cleared: S.cleared };
+    out[id] = { procs: [...S.procs], files: [...S.files].map(([p, f]) => [p, noAlert(f)]), live: [...S.live.keys()], names: [...S.names], cleared: S.cleared };
   }
-  out.lists = [h.procs(spaces), h.files(spaces)];
+  out.lists = lists;
   out.touch = probe.map(p => h.touchers(p, spaces));
   return out;
 }
@@ -112,6 +117,10 @@ function* series(seed, o = {}) {
   }
 }
 // The options main.js hands over (histOpts + histTake): the tree's answer from a made-up tree (a layout object as key).
+// ((ALERT-2Cb, the owner: "It does not have to wait for me to view") The mod's History is still told the unseen alerts,
+// as f47ed1ed's monitor told it, and must answer as merge-r2b's told none (REF): it keeps no alert's file past its time,
+// through a clear or last under the caps.)
+const REF = { aliveKey: undefined, aliveLife: undefined, log: undefined, alerts: undefined };
 function optsFor(pic, o, tree) {
   const byId = new Map(pic.procs.map(p => [p.id, p]));
   const alerts = new Set(pic.alerts.map(a => a.path));
@@ -135,7 +144,7 @@ function run(seed, o = {}) {
     const tree = { alive, aliveKey: alive ? L : null, aliveLife: L.mode === "life" };
     // (The visible set takes most pictures (its log then follows them); now and then one it never saw: a gap.)
     if (o.log !== false && R() > (o.gaps ?? 0.08)) { NT.treeVisible(pic, { ...FILTERS(now), health: Hh }); logs.n++; }
-    const opts = { ...optsFor(pic, o, tree), log: NT.logOf(pic) }, a = A.take(spaces[0], pic, now, opts), b = B.take(spaces[0], pic, now, { ...opts, aliveKey: undefined, aliveLife: undefined, log: undefined });
+    const opts = { ...optsFor(pic, o, tree), log: NT.logOf(pic) }, a = A.take(spaces[0], pic, now, opts), b = B.take(spaces[0], pic, now, { ...opts, ...REF });
     assert.equal(a, b, `seed ${seed} picture ${pic.seq}: changed`);
     sameHist(A, B, spaces, pic.files.slice(0, 5).map(e => e.path), `seed ${seed} picture ${pic.seq}`);
     if (A.by.get(spaces[0])?.ix?.order === null) logs.used++;
@@ -146,7 +155,7 @@ function run(seed, o = {}) {
       L = { ...L, k: k++ };
       const L2 = L, t2 = !alive ? tree : L.mode === "life" ? { alive: p => live2.has(p), aliveKey: L2, aliveLife: true } : { alive: p => live2.has(p) || L2.extra.has(p), aliveKey: L2, aliveLife: false };
       const o2 = { ...optsFor(pic, o, t2), log: NT.logOf(pic) };
-      assert.equal(A.take(spaces[0], pic, later, o2), B.take(spaces[0], pic, later, { ...o2, aliveKey: undefined, aliveLife: undefined, log: undefined }), `seed ${seed} picture ${pic.seq} again: changed`);
+      assert.equal(A.take(spaces[0], pic, later, o2), B.take(spaces[0], pic, later, { ...o2, ...REF }), `seed ${seed} picture ${pic.seq} again: changed`);
       sameHist(A, B, spaces, [], `seed ${seed} picture ${pic.seq} again`);
     }
     if (o.clears && R() < 0.05) { assert.equal(A.clear(spaces, now), B.clear(spaces, now)); sameHist(A, B, spaces, [], `seed ${seed} clear`); }
@@ -189,7 +198,7 @@ if (section(1)) {
       if (i >= 20 && i < 40) continue;
       if (i < 20) took++;
       const tree = { alive: () => false, aliveKey: null, aliveLife: false }, opts = { ...optsFor(pic, {}, {}), log: NT.logOf(pic) };
-      assert.equal(A.take("s1", pic, pic.at, opts), B.take("s1", pic, pic.at, { ...opts, log: undefined }), `1h picture ${i}`);
+      assert.equal(A.take("s1", pic, pic.at, opts), B.take("s1", pic, pic.at, { ...opts, log: undefined, alerts: undefined }), `1h picture ${i}`);
       sameHist(A, B, ["s1"], [], `1h picture ${i}`);
     }
     pass("1h: another index's log, numbered as the one the history expects, taken as no log");
@@ -212,7 +221,7 @@ if (section(1)) {
       const liveSet = new Set([...(pic.files ?? []), ...(pic.outside ?? [])].filter(e => Number.isFinite(e?.last) && e.last + life > now).map(e => e.path));
       const tree = mode === "life" ? { alive: p => liveSet.has(p), aliveKey: L, aliveLife: true } : {};
       const opts = { ...optsFor({ procs: pic.procs ?? [], alerts: pic.alerts ?? [] }, {}, tree), log: NT.logOf(pic) };
-      assert.equal(A.take(sp, pic, now, opts), B.take(sp, pic, now, { ...opts, aliveKey: undefined, aliveLife: undefined, log: undefined }), `real ${k}: changed`);
+      assert.equal(A.take(sp, pic, now, opts), B.take(sp, pic, now, { ...opts, ...REF }), `real ${k}: changed`);
       if (A.by.get(sp).ix.order === null) viaLog++;
       sameHist(A, B, [sp], (pic.files ?? []).slice(0, 8).map(e => e.path), `real picture ${k} (${mode})`);
       takes++;
