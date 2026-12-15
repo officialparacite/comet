@@ -634,5 +634,31 @@ if (on(13)) {
   pass("13: the Feed's asker closes, or its ask ends in an error, while another view waits on that ask: the other is woken in its own copy at once and asks for itself");
 }
 
+// ---- 14. A view that joins leaves the space's whole ask as it stands ---------------------------------------------------
+if (on(14)) {
+  // ((SHARE-2Cb) The space's Book let go (as a misfit or a cut does: the Feed's next ask a whole picture), then a pane docked:
+  // the whole ask is the Feed's, every view's, and the view that joins leaves it as it stands (main.js Monitor's
+  // constructor: `if (!this.feed) this.changesWhole = false`). Planted bug SH-24, a new view resetting it: the next ask
+  // named a picture the Book no longer holds (changes against nothing: a misfit, then the whole picture asked).)
+  const w = await views(1, { o: { panes: panesOf(2), recs: recsOf(2) } }), [lay, pane] = w.mons(), T = H().clock;
+  await play(w, series(2, T));
+  const F = lay.feed;
+  assert(F && pane.feed === F && F.book?.holds && lay.changesWay() === "changes", `(the space's Book holds picture 2, asked as changes: ${lay.changesWay()})`);
+  const n0 = nexts(w).length, mis = ms => ms.reduce((s, m) => s + (m.changesN.misfit ?? 0), 0), mis0 = mis([lay, pane]);
+  lay.book.clear("a check's misfit"); lay.changesWhole = true;
+  const r = S.open(mod.main.default, { dock: "tok2" }), m3 = r.monitor;
+  assert(m3 && m3.feed === F, "(the new pane holds the space's Feed)");
+  const ways = [lay, pane, m3].map(m => m.changesWay());
+  assert(F.whole === true && ways.every(x => x === "whole"), `a view that joins leaves the Feed's whole ask as it stands (whole ${F.whole}; ${ways.join(", ")})`);
+  w.roots.push(r);
+  { const was = w.root; w.root = r; await w.frame(); await w.resize(1800, 1100); w.root = was; }
+  await play(w, series(3, T).slice(2, 3));
+  const asked = nexts(w).slice(n0);
+  assert(asked.length >= 1 && !asked[0].args.includes("--after") && [lay, pane, m3].every(m => m.pic?.seq === 3) && mis([lay, pane, m3]) === mis0,
+    `then the space's next ask is the whole picture (${asked[0] ? asked[0].args.slice(3).join(" ") : "none"}), every view draws picture 3 (${[lay, pane, m3].map(m => m.pic?.seq)}), no misfit (${mis([lay, pane, m3]) - mis0})`);
+  noErrors(w);
+  pass("14: a view docked while the space's Book was let go leaves the space's whole ask as it stands: the next ask is the whole picture, no misfit");
+}
+
 console.log(`share2c: ${passed} PASS`);
 process.exit(0);
