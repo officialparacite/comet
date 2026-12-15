@@ -1,0 +1,44 @@
+[
+ [
+  "RG-0 (comment only) must survive",
+  "rowlife.js",
+  "// Row life's floor (part ROWLIFE-2C; show-contract.md \"Row life never brings dead rows back\"; the owner, Dec 13 2026:",
+  "// Row life's  floor (part ROWLIFE-2C; show-contract.md \"Row life never brings dead rows back\"; the owner, Dec 13 2026:"
+ ],
+ [
+  "RG-C2a floorFor() ignores the floor: a raise revives dead rows",
+  "rowlife.js",
+  "export const floorFor = (v, now) => { const f = floorOf(v); return f <= now || f <= Date.now() ? f : -Infinity; };",
+  "export const floorFor = (v, now) => -Infinity;"
+ ],
+ [
+  "RG-C2b the stepper writes no floor",
+  "main.js",
+  "    setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), at, now));\n",
+  ""
+ ],
+ [
+  "RG-C2c Settings' Row life writes no floor",
+  "settings.js",
+  "setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), at, life));",
+  ""
+ ],
+ [
+  "RG-C15a the run time wraps",
+  "draw.js",
+  "div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W).whitespace_nowrap()",
+  "div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W)"
+ ],
+ [
+  "RG-C15b the run time in a fixed width",
+  "draw.js",
+  "div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W).whitespace_nowrap()",
+  "div().id(`insp-time:${p.id}`).flex_none().w(PROC_TIME_W).whitespace_nowrap()"
+ ],
+ [
+  "RG-C20 files deeper than 3 folders get no row",
+  "tree.js",
+  "folded: 0 };\n    out.push(r);\n    if (!cur.dir) return r;",
+  "folded: 0 };\n    if (cur.dir || depth < 4) out.push(r);\n    if (!cur.dir) return r;"
+ ]
+]

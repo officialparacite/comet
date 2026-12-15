@@ -479,8 +479,18 @@ export const setShared = (k, v) => { const h = H(); if (h.phase === "render") (h
   // (B1) Every write, in order, with the host's events (a check can tell a write from a run or an exec before it).
   (h.sharedWrites ??= []).push([k, JSON.parse(JSON.stringify(v ?? null))]); h.events.push(`shared ${k}`);
   const was = JSON.stringify(h.shared.get(k) ?? null); h.shared.set(k, v);
-  if (JSON.stringify(v ?? null) !== was) for (const view of h.sharedReaders ?? []) if (!h.dead.has(view)) dirty(view);
+  if (JSON.stringify(v ?? null) !== was) {
+    if (sharedRoots()) { for (const c of h.copies.values()) if (!h.dead.has(c.view) && !h.deadCopies?.has(c.copy)) dirty(c.view); }
+    else for (const view of h.sharedReaders ?? []) if (!h.dead.has(view)) dirty(view);
+  }
   return null; };
+// ((REGRESS-2C) STUB_SHARED=roots (or h.sharedRoots = true): a shared change redrawn as Herdr 0.1.21 redraws it. setShared
+// stores the value and asks for a refresh (src/mods.rs:599-603 set_shared, Request::Refresh), which redraws every copy's
+// ROOT view (src/window.rs:2097-2121 refresh_mods: runtime.refresh(root) for each copy; crates/herdr-shell/src/watch.rs:
+// 468-480 view.refresh: invalidate + notify) and no nested view: a nested view (cx.new) that reads a shared value in its
+// render shows a new value only once its entity's set_props or notify runs (the owner's Row life stepper, Dec 13 and Dec
+// 16 2026). By default the stub redraws whichever view read the key in its render, nested ones too, which hid that bug.)
+const sharedRoots = () => process.env.STUB_SHARED === "roots" || H().sharedRoots === true;
 export const layouts = () => read("layouts", [...(H().layoutNames ?? ["main", "ram", "comet"])]);
 // Every pane of every tab (Herdr's PaneInfo: a mod pane has terminal null and its mod's name), and the active
 // tab's focused pane (focused().pane: the owner's, wherever the keyboard is). A test sets h.panes, h.focused;
