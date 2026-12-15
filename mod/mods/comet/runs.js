@@ -115,30 +115,35 @@ export function agentByPath(real) {
   parts.pop();
   return parts.some(d => AGENT_FOLDERS.includes(d));
 }
-// (Picture procs' walk context: this space's agents (agentIds), the circles by id, the agents' names as plain() reads them.)
+// (Picture procs' walk context: this space's agents (agentIds), the agents' names as plain() reads them.)
+// ((CLOSE-2Cb, REV-MERGE-2M2f's issue 1) A joined view's merged picture names its agents (join.js `agents`: each space's own
+// picture's agentIds): its processes can't say, since a circle both pictures have keeps the shown space's outsider entry,
+// with no `agent`.)
 const CTX = new WeakMap();
-/** The walk's context for picture PIC: {ids: this space's agents' circles, by: its circles by id, named: the agents' names
- * (plain)}. */
+/** The walk's context for picture PIC: {ids: this space's agents' circles (a merged picture's: every joined space's),
+ * named: the agents' names (plain)}. */
 export function walkCtx(pic) {
   const procs = Array.isArray(pic?.procs) ? pic.procs : [];
   let A = CTX.get(procs);
   if (A !== undefined && A.len === procs.length) return A;
   const named = new Set(AGENT_PROGRAMS.map(plain));
   for (const p of procs) { const a = p && typeof p.agent === "string" ? plain(p.agent) : ""; if (a) named.add(a); }
-  A = { ids: agentIds(byIdOf(procs)).ids, by: byIdOf(procs), named, len: procs.length };
+  A = { ids: pic?.agents instanceof Set ? pic.agents : agentIds(byIdOf(procs)).ids, named, len: procs.length };
   CTX.set(procs, A);
   return A;
 }
 /** Whether circle C is an agent's process (A: walkCtx's): this space's agent, run from an agent's folder, or named after
  * an agent. */
-// ((MERGE-2M2f, REV-CLOSE-RUNS' issue 1) This space's agent by agentIds only when C's parent entry isn't an outsider's: in
-// a joined view the merged picture keeps the shown space's outsider entries for the ids both pictures have (join.js), so
-// an added space's agent chain the shown space once saw has no `agent` there and agentIds took that space's build (its
-// parents carrying no agent) for its agent, each rustc its own top. In one space's picture outsiders have no parent and
-// none of this space's circles hangs under one, so only merged pictures change.)
+// ((MERGE-2M2f, REV-CLOSE-RUNS' issue 1; CLOSE-2Cb, REV-MERGE-2M2f's issue 1) In a joined view the merged picture keeps the
+// shown space's outsider entries for the ids both pictures have (join.js), so an added space's agent chain the shown space
+// once saw has no `agent` there: agentIds over the merged processes took that space's build (its parents carrying no
+// agent) for its agent, each rustc its own top, and missed an agent known by its terminal alone (aider as python3), whose
+// every tool call then walked up to it, one top for the agent's whole session. So a merged picture's agents are each
+// space's own (walkCtx); MERGE-2M2f's test in their place (no agent whose parent entry is an outsider's) missed the agent
+// whose terminal's shell alone the shown space had seen.)
 export function agentCircle(c, A) {
   if (!c || typeof c !== "object") return false;
-  if ((A.ids.has(c.id) && A.by?.get(c.parent)?.outside !== true) || agentByPath(c.real)) return true;
+  if (A.ids.has(c.id) || agentByPath(c.real)) return true;
   const n = plain(typeof c.name === "string" ? c.name : lastPart(c.id));
   return n !== "" && A.named.has(n);
 }

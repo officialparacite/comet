@@ -15,7 +15,13 @@
 //   in the view that lists it (H2 groups the process Inspector by it); ((CLOSE-RUNS) with the runs every space's entry of
 //   it lists, by key: mergeRuns);
 // - alerts of every space (once each), unseen, missed and hidden reads summed;
-// - `space.joined`: [{id, seq, run}] of the added pictures, so a new picture of an added space is a new merged picture.
+// - `space.joined`: [{id, seq, run}] of the added pictures, so a new picture of an added space is a new merged picture;
+// - ((CLOSE-2Cb, REV-MERGE-2M2f's issue 1) `agents`: a Set of the agents' circle ids each space's own picture knows
+//   (comets.js agentIds over its own processes), for the close rule's walk (runs.js walkCtx). The merged processes can't
+//   say: a circle both pictures have keeps the shown space's entry, an outsider's with no `agent`, so an agent known by its
+//   terminal alone (aider as python3) that once touched the shown space is no agent there, and an added space's build
+//   hanging under such entries looked like its agent.
+import { agentIds, byIdOf } from "./comets.js";
 
 // An absolute folder F's spelling in a picture of the space at folder BASE (home HOME, temp TMP): "" for BASE itself, from
 // BASE (no "/" first) inside it, "~/…" under the home, "$TMPDIR/…" under the temp folder, else whole.
@@ -112,6 +118,7 @@ export function joinPics(shown, added = []) {
   // it the runs it lists by key (mergeRuns).)
   const at = new Map();
   for (const p of shown.procs ?? []) { if (!p || seen.has(String(p.id))) continue; seen.add(String(p.id)); at.set(String(p.id), procs.length); procs.push({ ...p, space: id0 }); }
+  const agents = new Set(agentIds(byIdOf(shown.procs ?? [])).ids);
   const alerts = [...(shown.alerts ?? [])], alertSeen = new Set(alerts.map(a => `${a?.path}\u0000${a?.proc}\u0000${a?.at}`));
   let unseen = Number(shown.unseen) || 0, missed = Number(shown.missed) || 0, hidden = Number(shown.hidden_reads) || 0;
   // ((R2F-c, E9) The touched entries each picture left out (its budget), summed as the counts above.)
@@ -144,6 +151,7 @@ export function joinPics(shown, added = []) {
     // absolute (no home or temp folder to spell it by) is left out.)
     const at0 = p => { const q = typeof p === "string" ? respell(p) : null; return q === null ? undefined : q; };
     const steps = list => Array.isArray(list) ? list.flatMap(x => { if (!Array.isArray(x) || typeof x[0] !== "string") return [x]; const q = at0(x[0]); return q === undefined ? [] : [[q, ...x.slice(1)]]; }) : list;
+    for (const id of agentIds(byIdOf(pic.procs ?? [])).ids) agents.add(id);
     for (const p of pic.procs ?? []) {
       if (!p) continue;
       if (seen.has(String(p.id))) { const i = at.get(String(p.id)); if (i !== undefined) procs[i] = mergeRuns(procs[i], p); continue; }
@@ -161,7 +169,7 @@ export function joinPics(shown, added = []) {
     const ph = heldOf(pic);
     for (const k of HELD_KEYS) held[k] += ph[k];
   }
-  return { ...shown, space: { ...shown.space, joined }, spaces, files, outside, procs, alerts, unseen, missed, hidden_reads: hidden, files_left: filesLeft, outside_left: outsideLeft, held };
+  return { ...shown, space: { ...shown.space, joined }, spaces, files, outside, procs, alerts, unseen, missed, hidden_reads: hidden, files_left: filesLeft, outside_left: outsideLeft, held, agents };
 }
 // ((SHOW-M, show-contract.md §3) A picture's held-back counts ({others, backups, idle}: what its space's record holds
 // back while their Show switches are off), each a count (a missing or bad one 0). ((MOD-2C4c) And devices' touches.)

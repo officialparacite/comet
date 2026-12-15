@@ -84,15 +84,15 @@
   "  const parts = real.split(\"/\");\n"
  ],
  [
-  "CR-14 (the agent by path) no path rule (Kiro CLI 3.10's node no agent) (re-aimed MERGE-2M2f: the line now holds REV-CLOSE-RUNS' issue 1's parent test)",
+  "CR-14 (the agent by path) no path rule (Kiro CLI 3.10's node no agent) (re-aimed CLOSE-2Cb: the line without MERGE-2M2f's parent test, as before it)",
   "runs.js",
-  "  if ((A.ids.has(c.id) && A.by?.get(c.parent)?.outside !== true) || agentByPath(c.real)) return true;",
-  "  if (A.ids.has(c.id) && A.by?.get(c.parent)?.outside !== true) return true;"
+  "  if (A.ids.has(c.id) || agentByPath(c.real)) return true;",
+  "  if (A.ids.has(c.id)) return true;"
  ],
  [
-  "CR-15 (the agents) this space's agents by name alone (agentIds not read) (re-aimed MERGE-2M2f: the line now holds REV-CLOSE-RUNS' issue 1's parent test)",
+  "CR-15 (the agents) this space's agents by name alone (agentIds not read) (re-aimed CLOSE-2Cb: the line without MERGE-2M2f's parent test, as before it)",
   "runs.js",
-  "  if ((A.ids.has(c.id) && A.by?.get(c.parent)?.outside !== true) || agentByPath(c.real)) return true;",
+  "  if (A.ids.has(c.id) || agentByPath(c.real)) return true;",
   "  if (agentByPath(c.real)) return true;"
  ],
  [
@@ -228,12 +228,6 @@
   "export function runTop(pic, key) { return typeof key === \"string\" ? key : null; }"
  ],
  [
-  "CR-45 (MERGE-2M2f, REV-CLOSE-RUNS' issue 1) agentIds trusted whatever the circle's parent entry: in a joined view the added space's build taken for its agent (Kiro's chain the shown space's outsiders), each rustc its own top",
-  "runs.js",
-  "  if ((A.ids.has(c.id) && A.by?.get(c.parent)?.outside !== true) || agentByPath(c.real)) return true;",
-  "  if (A.ids.has(c.id) || agentByPath(c.real)) return true;"
- ],
- [
   "RV-1 (REV-CLOSE-RUNS' issue 3, toolShell) any shell whose up has an entry is a tool shell (make's recipe shells, a typed `bash script.sh`'s commands each their own top)",
   "runs.js",
   "  return typeof up === \"string\" && agentCircle(T.get(up)?.c, A);",
@@ -250,5 +244,23 @@
   "runs.js",
   "    if (u === undefined || agentCircle(e.c, A)",
   "    if (u === undefined) { top = up; break; }\n    if (agentCircle(e.c, A)"
+ ],
+ [
+  "CR-46 (CLOSE-2Cb, REV-MERGE-2M2f's issue 1) the walk's agents from the merged processes, not the ones joinPics carries (Kiro's added build its own agent, each rustc its own top; aider no agent, its every tool call one top)",
+  "runs.js",
+  "  A = { ids: pic?.agents instanceof Set ? pic.agents : agentIds(byIdOf(procs)).ids, named, len: procs.length };",
+  "  A = { ids: agentIds(byIdOf(procs)).ids, named, len: procs.length };"
+ ],
+ [
+  "CR-47 (CLOSE-2Cb, REV-MERGE-2M2f's issue 1) joinPics leaves out the added spaces' own agents (sp4's aider no agent in the joined view: the close aider's own run, held for its whole session)",
+  "join.js",
+  "    for (const id of agentIds(byIdOf(pic.procs ?? [])).ids) agents.add(id);\n",
+  ""
+ ],
+ [
+  "CR-48 (CLOSE-2Cb, REV-MERGE-2M2f's issue 1) MERGE-2M2f's parent test kept beside the carried agents: no agent whose parent entry is an outsider's (sp saw t4's shell alone: aider no agent in the joined view)",
+  "runs.js",
+  "  A = { ids: pic?.agents instanceof Set ? pic.agents : agentIds(byIdOf(procs)).ids, named, len: procs.length };",
+  "  A = { ids: pic?.agents instanceof Set ? new Set([...pic.agents].filter(id => byIdOf(procs).get(byIdOf(procs).get(id)?.parent)?.outside !== true)) : agentIds(byIdOf(procs)).ids, named, len: procs.length };"
  ]
 ]

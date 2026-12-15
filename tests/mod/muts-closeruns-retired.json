@@ -18,5 +18,15 @@
    "started: Number.isFinite(pr.started) ? pr.started : -Infinity,"
   ],
   "why": "CLOSE-RUNS: no start is read any more (a run's top is found by its key's walk, never by a circle's or a process's start): its line is gone and nothing on the new lines stands for it"
+ },
+ {
+  "list": "muts-closeruns.json",
+  "mutant": [
+   "CR-45 (MERGE-2M2f, REV-CLOSE-RUNS' issue 1) agentIds trusted whatever the circle's parent entry: in a joined view the added space's build taken for its agent (Kiro's chain the shown space's outsiders), each rustc its own top",
+   "runs.js",
+   "  if ((A.ids.has(c.id) && A.by?.get(c.parent)?.outside !== true) || agentByPath(c.real)) return true;",
+   "  if (A.ids.has(c.id) || agentByPath(c.real)) return true;"
+  ],
+  "why": "CLOSE-2Cb (REV-MERGE-2M2f's issue 1): the parent test it dropped is gone, so its line is too: a joined view's agents are each space's own (join.js `agents`, runs.js walkCtx), so the added space's build is never taken for its agent whatever its parent entry. The bug it stood for (the added space's build taken for its agent, each rustc its own top) is CR-46 (the merged processes' agentIds in place of the carried agents), killed by truth2c 25d's Kiro shape"
  }
 ]

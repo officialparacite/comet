@@ -2729,12 +2729,13 @@ if (on(24)) {
 //   c. the prompt test by the run's own command line (argv[0]'s last part, a leading `-` dropped; argv[1]).
 //   d. join.js: an added space's entry of a circle the merged picture keeps gives it its runs by key; ((MERGE-2M2f,
 //      REV-CLOSE-RUNS' issue 1) the added space's build is no agent of its own in the joined view (Kiro's chain kept as the
-//      shown space's outsiders).
+//      shown space's outsiders); ((CLOSE-2Cb, REV-MERGE-2M2f's issue 1) an agent known by its terminal alone (aider as
+//      python3) is one there (each space's own agents, join.js `agents`).
 //   e. the run table from what each answer changed (pic.delta.procs), never built again from every circle.
 //   f. after an engine restart: keys still match, tops can sit lower (a close may reopen at its own command's next touch).
 //   g. a row's kind runs: each kind another run touched last recorded at a close and judged by its own run; ((MERGE-2M2f,
 //      REV-CLOSE-RUNS' issue 5) a kind run already dead at the close judged at its own time, not the row's.
-//   (T2C_PART=a|b|c|d|e|f|g: that part alone, to see each fail on 031f6248's mod.)
+//   (T2C_PART=a|b|c|d|e|f|g: that part alone, to see each fail on 031f6248's mod; d's aider shapes on e8da7223's.)
 if (on(25)) {
   const TR = await import(modFile("tree")), P25 = process.env.T2C_PART ?? null, part = x => P25 === null || P25 === x, T0 = 1_800_000_000_000;
   const C = (id, name, pid, parent, o = {}) => ({ id, pid, name, parent, terminal: parent === null && !o.outside ? "t1" : o.terminal ?? (o.outside ? null : "t1"), agent: null, running: true, started: 0, count: 1, trail: [], places: [], files: [], argv: [name], argc: 1, ...o });
@@ -2961,7 +2962,41 @@ if (on(25)) {
       assert.deepEqual(jrec.runs, [KC1], `in a joined view the added space's build is no agent of its own: sp4's target/ closed against Kiro's tool call's cargo build, as in sp4's own view (${runsOfRec(jrec)}; 031f6248 and deb40148: its rustc, the cargo taken for t4's agent)`);
       assert(!reopens(m2, tkey, jrec), "the build's next rustc writing in sp4's target/ keeps it closed in the joined view, as in sp4's own (031f6248 and deb40148: reopened)");
     }
-    done.push("d: join.js merges an added space's runs into the kept entry by key; an added space's build is no agent of its own in a joined view");
+    // ((CLOSE-2Cb, REV-MERGE-2M2f's issue 1: its probes/aider.mjs) Two spaces joined, sp4's agent known by its terminal alone
+    // (Herdr's `aider` for t4, running as python3). aider read sp's README itself 15 s before, so sp's picture holds its chain
+    // as outsiders (no agent, no parent); now it builds in sp4, through `zsh -c` or running cargo itself. Or sp saw t4's
+    // shell alone (its own `echo >> ../sp/notes.txt`). sp4's target/ is closed in the joined view during the build.
+    // agentIds over the merged processes missed aider (its entries sp's, no agent), so the close recorded aider's own run
+    // and every later tool call kept target/ closed, while sp4's own view reopened it at the next. The merged picture now
+    // carries each space's own agents (join.js `agents`). (e8da7223: the close aider's run in all three; with MERGE-2M2f's
+    // parent test kept beside the carried agents, still in the third: python3's parent entry is sp's outsider zsh.)
+    for (const [V, chain] of [["shell", true], ["direct", true], ["shell", false]]) {
+      const ID = "71@71", PY = `${ID}/python3`, Z = `${PY}/zsh`, UP = V === "shell" ? Z : PY, CG = `${UP}/cargo`, RC = `${CG}/rustc`, TEST = ["cargo", "test"];
+      const SP4 = `${HOME}/w/sp4`, S4 = { id: "sp4", name: "sp4", folder: SP4, home: HOME, tmp: `${HOME}/T` }, PYREAL = "/opt/homebrew/Cellar/python@3.12/3.12.7/bin/python3.12";
+      const q = n => `${n}@${T0 - 20_000 + n}`, KPY = q(701), Z1 = q(710), Z2 = q(720), C1 = q(711), R1 = q(712), R2 = q(713), C2 = q(721), R3 = q(722);
+      const four = o => ({ terminal: "t4", agent: "aider", ...o }), cUp = V === "shell" ? Z1 : KPY, c2Up = V === "shell" ? Z2 : KPY;
+      const mine = (at, cargoRuns, rr, files) => ({ ...pic(at, [C(ID, "zsh", 71, null, four({ runs: [run(ID, null, 1, ["-zsh"])] })),
+        C(PY, "python3", 701, ID, four({ real: PYREAL, argv: ["python3", "-m", "aider"], runs: [run(KPY, ID, 1, ["python3", "-m", "aider"])] })),
+        ...(V === "shell" ? [C(Z, "zsh", 710, PY, four({ runs: [run(Z1, KPY, T0 - 9000, ["zsh", "-c", "cargo build"], { ended: T0 + 1000 }), ...(cargoRuns.length > 1 ? [run(Z2, KPY, T0 + 1200, ["zsh", "-c", "cargo test"])] : [])] }))] : []),
+        C(CG, "cargo", 711, UP, four({ argv: CARGO, runs: cargoRuns })), C(RC, "rustc", 712, CG, four({ argv: RUSTC, runs: rr }))], files), space: S4 });
+      const seen = at => chain ? pic(at, [O(ID, "zsh", 71, { runs: [run(ID, null, 1, ["-zsh"])] }), O(PY, "python3", 701, { real: PYREAL, argv: ["python3", "-m", "aider"], runs: [run(KPY, ID, 1, ["python3", "-m", "aider"])] }),
+        ...(V === "shell" ? [O(Z, "zsh", 710, { runs: [run(q(705), KPY, T0 - 15_000, ["zsh", "-c", "cat ../sp/README.md"], { ended: T0 - 14_000 })] })] : [])], [E("README.md", [[PY, "read", 1, T0 - 14_800, KPY]])])
+        : pic(at, [O(ID, "zsh", 71, { runs: [run(ID, null, 1, ["-zsh"])] })], [E("notes.txt", [[ID, "write", 1, T0 - 14_800, ID]])]);
+      const b1 = mine(T0, [run(C1, cUp, T0 - 8900, CARGO)], [run(R1, C1, T0 - 300, RUSTC)], [E("target/a.rlib", [[RC, "write", 1, T0 - 100, R1]])]);
+      const b2 = mine(T0 + 2000, [run(C1, cUp, T0 - 8900, CARGO)], [run(R1, C1, T0 - 300, RUSTC, { ended: T0 + 900 }), run(R2, C1, T0 + 900, RUSTC)], [E("target/a.rlib", [[RC, "write", 1, T0 - 100, R1]]), E("target/b.rlib", [[RC, "write", 1, T0 + 1500, R2]])]);
+      const b3 = mine(T0 + 5000, [run(C1, cUp, T0 - 8900, CARGO, { ended: T0 + 1100 }), run(C2, c2Up, T0 + 1300, TEST)], [run(R1, C1, T0 - 300, RUSTC, { ended: T0 + 900 }), run(R2, C1, T0 + 900, RUSTC, { ended: T0 + 1050 }), run(R3, C2, T0 + 1400, RUSTC)],
+        [E("target/a.rlib", [[RC, "write", 1, T0 - 100, R1]]), E("target/b.rlib", [[RC, "write", 1, T0 + 1500, R2]]), E("target/t.rlib", [[RC, "write", 1, T0 + 4500, R3]])]);
+      const join = (at, b) => J.joinPics(seen(at), [{ id: "sp4", name: "sp4", folder: SP4, pic: b }]), m1 = join(T0, b1), m2 = join(T0 + 2000, b2), m3 = join(T0 + 5000, b3);
+      const tkey = [...lay(m1, {}).row.keys()].find(x => /(^|\/)sp4\/target$/.test(x)) ?? null, how = `aider's build ${V === "shell" ? "through zsh -c" : "run by aider itself"}, sp having seen ${chain ? "aider's chain" : "t4's shell alone"}`;
+      assert(tkey !== null, `(${how}: sp4's target/ has a row in the joined view)`);
+      const alone = TR.closeRecord(b1, "target", T0, 10_000), jrec = TR.closeRecord(m1, tkey, T0, 10_000);
+      assert.deepEqual(alone.runs, [C1], `(${how}: in sp4's own view target/ closes against the cargo build: ${runsOfRec(alone)})`);
+      assert(!reopens(b2, "target", alone) && reopens(b3, "target", alone), `(${how}: in sp4's own view the build's next rustc keeps target/ closed, aider's next tool call's cargo test reopens it)`);
+      assert.deepEqual(jrec.runs, [C1], `${how}: in the joined view sp4's target/ closes against the cargo build, as in sp4's own view (${runsOfRec(jrec)}; e8da7223: aider's own run ${KPY}, aider no agent in the merged picture)`);
+      assert(!reopens(m2, tkey, jrec), `${how}: the build's next rustc keeps sp4's target/ closed in the joined view`);
+      assert(reopens(m3, tkey, jrec), `${how}: aider's next tool call's cargo test writing in sp4's target/ reopens it in the joined view, as in sp4's own (e8da7223: kept closed, every command aider runs the close's)`);
+    }
+    done.push("d: join.js merges an added space's runs into the kept entry by key; an added space's build is no agent of its own in a joined view; an agent known by its terminal alone (aider) is one there, its build through zsh -c or its own, the shown space having seen its chain or its terminal's shell alone");
   }
   // (e) The run table from what each answer changed.
   if (part("e")) {
