@@ -104,7 +104,7 @@
  [
   "a move leaves the old pane",
   "nav.js",
-  "    if (this.shut(mine, cx)) this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx);\n  }",
+  "    if (this.shut(mine, cx)) { shutDone(mine); this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }\n  }",
   "  }"
  ],
  [

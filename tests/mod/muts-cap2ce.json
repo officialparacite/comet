@@ -1,0 +1,68 @@
+[
+ [
+  "CAP2CE-0 (comment only) must survive",
+  "nav.js",
+  "// ((CAP-2Ce, the cap smoke on ad6286a1) Comet pane PANE, which this copy just asked Herdr to close (pane.close {pane}: its",
+  "// ((CAP-2Ce,  the cap smoke on ad6286a1) Comet pane PANE, which this copy just asked Herdr to close (pane.close {pane}: its"
+ ],
+ [
+  "CAP2CE-1 shutDone drops no record: a closed pane's goes only at the next prune (ad6286a1's own move)",
+  "nav.js",
+  "  if (Object.keys(next).length !== Object.keys(rec).length) setShared(PANES, next);",
+  "  if (false && Object.keys(next).length !== Object.keys(rec).length) setShared(PANES, next);"
+ ],
+ [
+  "CAP2CE-2 shutDone marks the pane closing nowhere (neither CLOSING nor (CAP-2Cf) comet.closing): a late close lets the watch age it by its first sighting and close it again",
+  "nav.js",
+  "  CLOSING.set(pane, Date.now());\n  closingAdd([pane]);\n  const rec = record(), next = {};",
+  "  const rec = record(), next = {};"
+ ],
+ [
+  "CAP2CE-3 shutDone drops only the first record naming the pane (an older one stays)",
+  "nav.js",
+  "  for (const [t, r] of Object.entries(rec)) if (!(r && typeof r === \"object\" && r.pane === pane)) next[t] = r;",
+  "  let one = false;\n  for (const [t, r] of Object.entries(rec)) if (one || !(r && typeof r === \"object\" && r.pane === pane)) next[t] = r; else one = true;"
+ ],
+ [
+  "CAP2CE-4 a pane's own move keeps its record (moved() without shutDone)",
+  "nav.js",
+  "    if (this.shut(mine, cx)) { shutDone(mine); this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }",
+  "    if (this.shut(mine, cx)) { this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }"
+ ],
+ [
+  "CAP2CE-5 the pane's X drops its own record only (ad6286a1's: an older record naming its pane stays)",
+  "nav.js",
+  "      if (this.closeMine(cx)) { if (r) shutDone(r.pane); }",
+  "      if (this.closeMine(cx)) { if (r) { const next = { ...record() }; delete next[t]; setShared(PANES, next); } }"
+ ],
+ [
+  "CAP2CE-6 the pane's X keeps its records until the prune",
+  "nav.js",
+  "      if (this.closeMine(cx)) { if (r) shutDone(r.pane); }",
+  "      if (this.closeMine(cx)) { }"
+ ],
+ [
+  "CAP2CE-7 a pane's own move drops its record before the new pane's is written",
+  "nav.js",
+  "    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, beside: d.beside, ...(d.point ? { point: d.point } : {}), at: Date.now() } });",
+  "    if (d.move && this.myPane()) { this.ownPane = this.myPane(); shutDone(this.ownPane); }\n    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, beside: d.beside, ...(d.point ? { point: d.point } : {}), at: Date.now() } });"
+ ],
+ [
+  "CAP2CE-8 a pane's own move drops its record before asking its close (one Herdr refuses too)",
+  "nav.js",
+  "    if (this.shut(mine, cx)) { shutDone(mine); this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }",
+  "    shutDone(mine);\n    if (this.shut(mine, cx)) { this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }"
+ ],
+ [
+  "CAP2CE-9 the prune lets nothing go (a pane Herdr closed itself keeps its record)",
+  "nav.js",
+  "  if (n) setShared(PANES, keep);\n  return n;",
+  "  return n;"
+ ],
+ [
+  "CAP2CE-10 a copy ending drops its record whatever Herdr lists (a quit or a reload loses it)",
+  "nav.js",
+  "    if (r && !(panes() ?? []).some(p => p.pane === r.pane)) { const next = { ...rec }; delete next[this.token]; setShared(PANES, next); }",
+  "    if (r) { const next = { ...rec }; delete next[this.token]; setShared(PANES, next); }"
+ ]
+]

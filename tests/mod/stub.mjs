@@ -533,10 +533,16 @@ export function run(name, args) {
 // the focus. A pane Herdr doesn't have: refused in Herdr's words. ((CHECKS-2Cg, REV-MERGE-2M2g's issue 3) pane.close ends
 // the closed pane's copy (copyIn: close(), then nothing of it runs; h.copiesEnded), and pane.focus shows the pane's tab:
 // Herdr's focus_pane selects that tab in its space and that space (model.rs focus_pane, select_tab; nav.js moveTo counts
-// on it), as new space and tab objects (a check's own may be shared by its worlds).)
+// on it), as new space and tab objects (a check's own may be shared by its worlds).) ((CAP-2Ce) Herdr's order at a
+// close, as the real app showed it (the cap smoke on ad6286a1: a moved pane's record outlived its pane by a prune): the
+// closed pane's copy runs its close() while Herdr still lists the pane, and the pane leaves panes() (the focus with it)
+// only after that close() has run, or once Herdr's 250 ms for it are up (v0.1.21 window.rs remove_copy: runtime.close
+// with a 250 ms deadline). Herdr's own model has let it go at once (model.rs remove_pane): a command naming a pane on its
+// way out is refused as one Herdr doesn't have (h.panesGoing). A pane with no copy goes at once, as before.)
 let paneSerial = 100;
 function panesCommand(h, name, a) {
-  const find = id => h.panes.findIndex(p => p.pane === id);
+  const going = h.panesGoing ??= new Set();
+  const find = id => going.has(id) ? -1 : h.panes.findIndex(p => p.pane === id);
   if (name === "pane.split") {
     if (h.refuseSplit) throw new Error("pane.split: refused");
     const target = a.pane ?? h.focused?.pane, i = find(target);
@@ -552,9 +558,20 @@ function panesCommand(h, name, a) {
     if (i < 0) throw hostError("run", `pane.close: no pane ${JSON.stringify(target ?? null)}`);
     (h.paneClosed ??= []).push({ pane: target, bare: a.pane == null });
     const ends = copyIn(h, h.panes[i]);
-    h.panes.splice(i, 1);
-    if (h.focused?.pane === target) h.focused = { ...h.focused, pane: null, terminal: null };
-    if (ends) { (h.copiesEnded ??= []).push({ pane: target, copy: copyOf(ends)?.id ?? null }); closeCopy(ends).catch(e => h.errors.push(e)); }
+    let left = false;
+    const leave = () => {
+      if (left) return;
+      left = true;
+      going.delete(target);
+      const j = h.panes.findIndex(p => p.pane === target);
+      if (j >= 0) h.panes.splice(j, 1);
+      if (h.focused?.pane === target) h.focused = { ...h.focused, pane: null, terminal: null };
+    };
+    if (!ends) { leave(); return; }
+    going.add(target);
+    (h.copiesEnded ??= []).push({ pane: target, copy: copyOf(ends)?.id ?? null });
+    h.timers.push({ at: h.clock + 250, fn: leave, view: null, sleep: true });
+    closeCopy(ends).then(leave, e => { h.errors.push(e); leave(); });
   } else if (name === "tab.new" && a.mod) {
     // (B1) A mod tab: a new tab at the end of the space (Herdr's tab.new with mod and props), its one pane the mod's.
     const sp = (h.spaces ?? []).find(x => x.id === (a.space ?? h.focused?.space));
