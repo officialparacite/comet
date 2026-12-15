@@ -84,6 +84,28 @@ export const DOCK_STEP = 50, DOCK_TRIES = 40;
 // the old pane closes; none in 10 s: nothing closes, the hint says the dock didn't happen. A new space's terminal (its
 // first step) is looked for DOCK_TRIES times, as before.)
 export const DOCK_PANE_TRIES = 200;
+// ((CAP-2Cc, REV-CAP-2C's issue 2) A dock asked and not recorded yet, in shared comet.pending {token: {tab, beside, before
+// (the pane ids Herdr listed), at, point?, spare?}}: written as the split (or tab.new) is asked (run() only queues it, so
+// the entry is there before Herdr makes the pane), and RAM's Dock writes the same. Any comet copy records the pane Herdr
+// makes for it, by docked()'s rule, for PENDING_MS from the ask (Nav adoptPending): the docking copy at each look, and every
+// copy as it starts and at its watch, the new pane's own copy among them. So a dock whose copy ended before its record (a
+// reload, the window or the layout closing) still ends recorded, and the old pane closes then; none in PENDING_MS: the
+// entry goes and nothing closes. While one may still come, no watch acts.)
+export const PENDING = "comet.pending";
+export const PENDING_MS = DOCK_PANE_TRIES * DOCK_STEP;
+export const pendingOf = () => { const v = shared(PENDING); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
+const pendLive = (e, now = Date.now()) => Boolean(e && typeof e === "object" && now - (Number(e.at) || 0) < PENDING_MS);
+export function pend(token, e) {
+  const now = Date.now(), live = Object.fromEntries(Object.entries(pendingOf()).filter(([, x]) => pendLive(x, now)));
+  setShared(PENDING, { ...live, [token]: { tab: e.tab ?? null, beside: e.beside ?? null, before: [...(e.before ?? [])], at: now, ...(e.point ? { point: e.point } : {}), ...(e.spare ? { spare: e.spare } : {}) } });
+}
+export function unpend(token) { const v = pendingOf(); if (Object.prototype.hasOwnProperty.call(v, token)) { const n = { ...v }; delete n[token]; setShared(PENDING, n); } }
+// The comet pane Herdr made for pending dock E (ALL: panes()): one it didn't list before, in E's tab (any, for a new tab),
+// that no record names.
+function pendPane(e, all, rec = record()) {
+  const before = new Set(Array.isArray(e?.before) ? e.before : []), named = new Set(Object.values(rec).map(r => r?.pane));
+  return cometPanes(all).find(p => !before.has(p.pane) && (!e.tab || p.tab === e.tab) && !named.has(p.pane)) ?? null;
+}
 // After a failed open (a code next would say too), it's tried again this much later, the pictures asked meanwhile.
 export const OPEN_AGAIN = 10000;
 // open and close answer at once (a file and a socket): Herdr stops them after this.
@@ -136,9 +158,11 @@ let capFor = null;
 const capNow = () => capFor ?? PANE_CAP;
 export const raiseCap = n => { capFor = Number.isInteger(n) && n > PANE_CAP ? n : null; };
 // ((CAP-2Cb, the review's finding 3) The comet panes a cap asked Herdr to close (pane id: when), shared by every copy: run()
-// only queues the close, and Herdr may still list such a pane a moment; it counts as gone for two CAP_WATCH_MS.)
+// only queues the close, and Herdr may still list such a pane a moment; it counts as gone ((CAP-2Cc, REV-CAP-2C's issue 1)
+// until Herdr no longer lists it: a mark that ran out after 10 s let a pane Herdr closed late, or never (a "Close space?"
+// declined), come back first seen now, the newest, and the watch closed the kept pane).)
 const CLOSING = new Map();
-const closingNow = (pane, now = Date.now()) => now - (CLOSING.get(pane) ?? -Infinity) < 2 * CAP_WATCH_MS;
+const closingNow = pane => CLOSING.has(pane);
 export const forgetSeen = () => { FIRST_SEEN.clear(); CLOSING.clear(); capFor = null; };
 // ((CAP-2C) The comet panes Herdr lists (ALL: panes()), in its order.)
 export const cometPanes = (all = panes() ?? []) => (Array.isArray(all) ? all : []).filter(p => p && typeof p === "object" && p.mod === "comet" && typeof p.pane === "string" && p.pane);
@@ -669,6 +693,7 @@ export class Nav {
       // ((DOCK-2C) Its props name no space: it shows none until one is picked.)
       const token = newToken();
       run("pane.split", { direction: "right", pane: beside, mod: "comet", props: { dock: token } });
+      pend(token, { tab, beside, before: now });
       run("pane.focus", { pane: beside });
       this.docking = { token, beside, tab, now, tries: 0 };
       cx.timer.after(DOCK_STEP, cx => this.docked(cx));
@@ -691,6 +716,7 @@ export class Nav {
       if (sp) {
         const token = newToken();
         run("tab.new", { space: sp.id, mod: "comet", props: { dock: token } });
+        pend(token, { before: now });
         this.docking = { token, beside: null, tab: null, now, tries: 0 };
       } else {
         run("space.new", {});
@@ -757,20 +783,31 @@ export class Nav {
       try {
         const token = newToken(), now = new Set((panes() ?? []).map(p => p.pane));
         run("pane.split", { direction: "right", pane: term.pane, mod: "comet", props: { dock: token } });
+        pend(token, { tab: term.tab, beside: term.pane, before: now });
         run("pane.focus", { pane: term.pane });
         this.docking = { token, beside: term.pane, tab: term.tab, now, tries: 0 };
         cx.timer.after(DOCK_STEP, cx => this.docked(cx));
       } catch (err) { m.say(`Couldn't put it beside the new space's terminal: ${hostWords(err)}`, cx); }
       return;
     }
-    const made = (panes() ?? []).find(p => p.mod === "comet" && !d.now.has(p.pane) && (!d.tab || p.tab === d.tab));
+    // ((CAP-2Cc, REV-CAP-2C's issue 2) Recorded by another copy meanwhile (adoptPending, the cap and the note with it): only
+    // the rest is this copy's.)
+    const done = record()[d.token]?.pane ? { pane: record()[d.token].pane } : null;
+    const made = done ?? (panes() ?? []).find(p => p.mod === "comet" && !d.now.has(p.pane) && (!d.tab || p.tab === d.tab));
     if (!made && ++d.tries < DOCK_PANE_TRIES) { cx.timer.after(DOCK_STEP, cx => this.docked(cx)); return; }
     this.docking = null;
+    if (!made) unpend(d.token);
+    if (done) {
+      if (d.move) this.moved(made.pane, d.beside, cx);
+      else try { run("layout.switch", { name: m.backTo() }); } catch (err) { m.say(`Couldn't go back: ${hostWords(err)}`, cx); }
+      return;
+    }
     if (!made) { m.say(`The dock didn't happen: comet's new pane didn't come in ${DOCK_PANE_TRIES * DOCK_STEP / 1000} s (Herdr says why when it can't make a pane)`, cx); return; }
     // ((CAP-2C) Recorded, and only then the comet panes over PANE_CAP close (capTo); the hint for the new pane's hint line
     // in shared comet.note.)
     // ((CAP-2Cb, rule 4) Stamped with the dock's time: the newest comet pane is the one that stays.)
     setShared(PANES, { ...record(), [d.token]: { pane: made.pane, beside: d.beside, ...(d.point ? { point: d.point } : {}), at: Date.now() } });
+    unpend(d.token);
     // ((CAP-2Cb, the review's finding 1) A pane's own move spares that pane for moved() only when it can close: one alone in
     // its space's only tab is the cap's, emptied now with the note, as any other.)
     const mine = d.move ? this.myPane() : null, note = this.capTo(made.pane, cx, mine && !this.lone(mine) ? mine : null);
@@ -819,6 +856,7 @@ export class Nav {
       if (it.kind === "new") {
         const token = newToken();
         run("tab.new", { space: it.space, mod: "comet", props: { dock: token } });
+        pend(token, { before: now, point, spare: mine });
         this.docking = { token, beside: null, tab: null, now, tries: 0, move: true, point };
       } else {
         const there = Object.values(keep).find(r => r.pane !== mine && tabOf(r.pane) === it.tab);
@@ -831,6 +869,7 @@ export class Nav {
         if (!at) { m.say(`${it.spaceName} › ${it.label} has no pane to put the monitor beside`, cx); return; }
         const token = newToken();
         run("pane.split", { direction: "right", pane: at.pane, mod: "comet", props: { dock: token } });
+        pend(token, { tab: it.tab, beside: at.pane, before: now, point, spare: mine });
         this.docking = { token, beside: at.pane, tab: it.tab, now, tries: 0, move: true, point };
       }
       cx.timer.after(DOCK_STEP, cx => this.docked(cx));
@@ -864,7 +903,7 @@ export class Nav {
     const rec = record(), next = { ...rec }, gone = [], stayed = [];
     // (Every record naming a pane: an older one may name it too.)
     const tokensOf = pane => Object.keys(rec).filter(t => rec[t] && typeof rec[t] === "object" && rec[t].pane === pane);
-    const now = Date.now(), going = new Set([...CLOSING.keys()].filter(id => closingNow(id, now)));
+    const now = Date.now(), going = new Set(CLOSING.keys());
     const over = (order ?? cometPanes()).filter(p => p.pane !== keep && p.pane !== spare && !going.has(p.pane)).slice(Math.max(0, capNow() - 1));
     for (const p of over) {
       const ts = tokensOf(p.pane);
@@ -895,9 +934,12 @@ export class Nav {
   capWatch(cx, act = true) {
     const all = panes() ?? [];
     if (!Array.isArray(all) || !all.length) return false;
-    const now = Date.now(), list = cometPanes(all).filter(p => !closingNow(p.pane, now)), rec = record(), ids = new Set(list.map(p => p.pane));
+    // ((CAP-2Cc, REV-CAP-2C's issue 2) Pending docks first (PENDING's comment): a pane one may claim is recorded before the
+    // watch ages it.)
+    this.adoptPending(cx, all);
+    const now = Date.now(), list = cometPanes(all).filter(p => !closingNow(p.pane)), rec = record(), ids = new Set(list.map(p => p.pane));
     for (const id of [...FIRST_SEEN.keys()]) if (!ids.has(id)) FIRST_SEEN.delete(id);
-    for (const id of [...CLOSING.keys()]) if (!closingNow(id, now)) CLOSING.delete(id);
+    for (const id of [...CLOSING.keys()]) if (!all.some(p => p?.pane === id)) CLOSING.delete(id);
     for (const p of list) if (!FIRST_SEEN.has(p.pane)) FIRST_SEEN.set(p.pane, now);
     const recsOf = pane => Object.values(rec).filter(r => r && typeof r === "object" && r.pane === pane);
     const live = list.filter(p => !(this.lone(p.pane) && !recsOf(p.pane).some(r => paneShows(r))));
@@ -917,6 +959,25 @@ export class Nav {
     if (recsOf(keep).length) setShared(PANE_NOTE, { pane: keep, text: words, at: now });
     else if (!this.m.closed) this.m.say(words, cx);
     return true;
+  }
+  // ((CAP-2Cc, REV-CAP-2C's issue 2) Every pending dock (PENDING): one whose pane Herdr lists, under PENDING_MS old, is
+  // recorded as docked() records it (stamped; its point, for a pane's move), its entry dropped, then the comet panes over
+  // the cap close (capTo, a move's own old pane spared for its copy's moved() when it can close), the note for the new
+  // pane; one recorded already or older than PENDING_MS goes (nothing closes). ALL: panes(). How many it recorded.)
+  adoptPending(cx, all = panes() ?? []) {
+    let n = 0;
+    const now = Date.now();
+    for (const [token, e] of Object.entries(pendingOf())) {
+      if (record()[token]?.pane || !pendLive(e, now)) { unpend(token); continue; }
+      const made = pendPane(e, all);
+      if (!made) continue;
+      n++;
+      setShared(PANES, { ...record(), [token]: { pane: made.pane, beside: e.beside ?? null, ...(e.point ? { point: e.point } : {}), at: now } });
+      unpend(token);
+      const spare = typeof e.spare === "string" && e.spare && !this.lone(e.spare) ? e.spare : null, note = this.capTo(made.pane, cx, spare);
+      if (note) setShared(PANE_NOTE, { pane: made.pane, text: note, at: now });
+    }
+    return n;
   }
   // ((CAP-2C) The note a dock left for this pane (shared comet.note, docked(): what the one-pane cap closed): said on its
   // hint line once, when under a minute old, and cleared.)

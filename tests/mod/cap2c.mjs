@@ -564,4 +564,97 @@ if (on()) {
   pass("(CAP-2Cc) a pane whose view has a space added (comet.joined): closed by a dock's cap, from comet or RAM, or its copy ended once its record went, its added spaces go with it (no view keeps solo); a copy ending with its pane and record keeps them");
 }
 
+// ---- 22. (CAP-2Cc, REV-CAP-2C's issue 1) Herdr carries out a watch's close 30 s late: the pane on its way out never
+// ---- comes back as the newest, and the kept pane is never asked to close ----
+if (on()) {
+  const w = await layoutWith({ oldRec: { pane: "p60", beside: "p9", at: 5 }, extra: { new1: { pane: "p91", beside: "p70", point: "sp2", at: 7 } }, more: [cpane("p91", "tb7")] });
+  const k = S.open(w.mod.main.default, { dock: "new1" });
+  await w.frame(10); S.draw(k);
+  w.h.commandLag = 30000;
+  const asked = () => w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane);
+  for (let i = 0; i < 9; i++) { await w.frame(5100); S.draw(k); }
+  assert.deepEqual(asked(), ["p60"], `one close asked, the older pane's, never the kept one's (${JSON.stringify(asked())})`);
+  assert.deepEqual([w.h.panes.filter(p => p.mod === "comet").map(p => p.pane), Object.keys(recs(w))], [["p91"], ["new1"]], "Herdr closed the older one at last; the kept pane and its record stay");
+  assert.equal((w.h.sharedWrites ?? []).filter(([key, v]) => key === "comet.note" && v).length, 1, "one note");
+  await S.closeCopy(k);
+  noErrors(w);
+  pass("(CAP-2Cc, REV-CAP-2C's issue 1) with Herdr carrying out a watch's close 30 s late, the pane on its way out stays uncounted until Herdr drops it: one close asked, the kept pane never asked to close, one note");
+}
+
+// ---- 23. (CAP-2Cc, REV-CAP-2C's issue 2) a dock cut before its record (a reload, the layout or the window closing): its
+// ---- pending entry (shared comet.pending) lets any comet copy record the pane, the new pane's own copy too; none in 10 s:
+// ---- the entry goes and nothing closes ----
+if (on()) {
+  const pend = w => w.h.shared.get("comet.pending") ?? {};
+  const cut = async (w, refuse = false) => {
+    w.h.ran.length = 0; w.h.events.length = 0;
+    if (refuse) w.h.refuseSplit = true;
+    await besideDock(w);
+    const tok = w.h.ran.find(x => x.name === "pane.split")?.args?.props?.dock;
+    await S.closeCopy(w.root);
+    await w.frame(10);
+    return tok;
+  };
+  // The new pane's own copy, as it starts.
+  {
+    const w = await layoutWith();
+    const tok = await cut(w), e = pend(w)[tok], made = w.h.splits?.at(-1)?.pane;
+    assert.deepEqual([Object.keys(pend(w)), e?.tab, e?.beside, e?.before?.includes("p60"), e?.before?.includes(made), Number.isFinite(e?.at)], [[tok], "tb1", "p1", true, false, true],
+      `the dock pending in shared state: its tab, the pane beside, the panes before, its time (${JSON.stringify(e)})`);
+    assert(made && !Object.values(recs(w)).some(r => r.pane === made) && closed(w).length === 0, "the docking copy ended: the pane Herdr made has no record, nothing closed");
+    const n = S.open(w.mod.main.default, { dock: tok });
+    await w.frame(10); S.draw(n); await w.frame(10); S.draw(n); await w.frame(10);
+    assert.deepEqual([recs(w)[tok]?.pane, recs(w)[tok]?.beside, Number.isFinite(recs(w)[tok]?.at), pend(w)], [made, "p1", true, {}], `its own copy recorded it as the dock's, the entry gone (${JSON.stringify(recs(w))})`);
+    movedOrder(w, "p60", "a cut dock, its own copy");
+    assert.match(n.monitor.note?.text ?? "", /^The comet pane in rift \u203a 2 closed: comet keeps one pane for now$/, `its hint line says what closed (${JSON.stringify(n.monitor.note)})`);
+    await S.closeCopy(n);
+    noErrors(w);
+  }
+  // Another copy, the old pane's own, at its watch: it records the new pane and closes its own.
+  {
+    const w = await layoutWith(), old = await oldCopy(w);
+    const tok = await cut(w), made = w.h.splits?.at(-1)?.pane;
+    for (let i = 0; i < 2; i++) { await w.frame(5100); S.draw(old); }
+    assert.deepEqual([recs(w)[tok]?.pane, closed(w), pend(w)], [made, ["p60"], {}], `the old pane's copy recorded it and closed its own pane (${JSON.stringify([recs(w), closed(w)])})`);
+    await S.closeCopy(old);
+    noErrors(w);
+  }
+  // RAM's Dock cut the same way (RAM's copy ended before its record; its comet.pending entry): a comet copy records it.
+  {
+    const w = await layoutWith(), old = await oldCopy(w);
+    S.setShared("comet.pending", { ramT: { tab: "tb1", beside: "p1", before: w.h.panes.map(p => p.pane), at: Date.now() } });
+    w.h.panes.splice(1, 0, cpane("p95", "tb1"));
+    for (let i = 0; i < 2; i++) { await w.frame(5100); S.draw(old); }
+    assert.deepEqual([recs(w).ramT?.pane, recs(w).ramT?.beside, closed(w), pend(w)], ["p95", "p1", ["p60"], {}], `RAM's cut dock recorded by a comet copy, then the old pane closed (${JSON.stringify(recs(w))})`);
+    await S.closeCopy(old);
+    noErrors(w);
+  }
+  // None comes (Herdr refuses the split): in 10 s the entry goes, nothing closed.
+  {
+    const w = await layoutWith(), old = await oldCopy(w);
+    await cut(w, true);
+    for (let i = 0; i < 3; i++) { await w.frame(5100); S.draw(old); }
+    assert.deepEqual([closed(w), recs(w), pend(w)], [[], { old1: { pane: "p60", beside: "p9", point: "sp2" } }, {}], "none in 10 s: the entry gone, nothing closed, the old record as it was");
+    await S.closeCopy(old);
+    noErrors(w);
+  }
+  pass("(CAP-2Cc, REV-CAP-2C's issue 2) a dock whose copy ended before its record (comet's, or RAM's): the pending entry in comet.pending (its tab, the pane beside, the panes before, its time) lets the new pane's own copy or another copy record the pane, then the old pane closes; none in 10 s: the entry goes, nothing closes");
+}
+
+// ---- 24. (CAP-2Cc, REV-CAP-2C's issue 4, pinned as it is) an old pane whose copy never ran (its tab not shown since Herdr
+// ---- started): the dock closes it, and nothing lets its space go: comet-core still records it ----
+// (Today's behaviour, in cap2c-report.md's "what's left": the closed or emptied pane's own copy is the one place that lets
+// its space go (the lead's call 2), and this pane has none. A fix changes this section.)
+if (on()) {
+  for (const way of ["comet", "ram"]) {
+    const w = await layoutWith();
+    if (way === "comet") { await besideDock(w); await S.advance(60); await w.frame(10); } else await ramDock(w, "p60");
+    if (way === "comet") assert.deepEqual(closed(w), ["p60"], "the old pane closed");
+    for (let i = 0; i < 2; i++) await w.frame(5100);
+    assert.equal(closes(w), 0, `${way}: api still recorded in comet-core: no copy of the old pane ran to let it go`);
+    noErrors(w);
+  }
+  pass("(CAP-2Cc, REV-CAP-2C's issue 4, pinned) a dock from comet or RAM that closes an old pane whose copy never ran: nothing asks comet-core to stop recording its space (today's behaviour, in what's left)");
+}
+
 console.log(`\n${passed} sections passed`);

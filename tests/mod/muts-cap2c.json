@@ -290,7 +290,7 @@
 [
 "CAP2C-48 (the review's finding 3) the watch counts a pane on its way out",
 "nav.js",
-"list = cometPanes(all).filter(p => !closingNow(p.pane, now))",
+"list = cometPanes(all).filter(p => !closingNow(p.pane))",
 "list = cometPanes(all)"
 ],
 [
@@ -302,8 +302,8 @@
 [
 "CAP2C-50 (the review's finding 3) the closing window one watch period",
 "nav.js",
-"< 2 * CAP_WATCH_MS;",
-"< CAP_WATCH_MS;"
+"const closingNow = pane => CLOSING.has(pane);",
+"const closingNow = pane => Date.now() - (CLOSING.get(pane) ?? -Infinity) < CAP_WATCH_MS;"
 ],
 [
 "CAP2C-51 (the review's finding 4) lone() counts the panes going",
@@ -350,8 +350,8 @@
 [
 "CAP2C-58 (CAP-2Cc) a dock that gave up still counts as in flight",
 "nav.js",
-"    this.docking = null;\n    if (!made) { m.say(`The dock didn't happen",
-"    if (!made) { m.say(`The dock didn't happen"
+"    this.docking = null;\n    if (!made) unpend(d.token);\n    if (done) {",
+"    if (!made) unpend(d.token);\n    if (done) {"
 ],
 [
 "CAP2C-59 (CAP-2Cc) a closed pane's copy keeps its view's added spaces recorded",
@@ -370,5 +370,47 @@
 "main.js",
 "all = gone ? [] : [...new Set(",
 "all = [...new Set("
+],
+[
+"CAP2C-62 (CAP-2Cc, REV-CAP-2C's issue 1) the closing mark runs out after two watch periods again",
+"nav.js",
+"const closingNow = pane => CLOSING.has(pane);",
+"const closingNow = pane => Date.now() - (CLOSING.get(pane) ?? -Infinity) < 2 * CAP_WATCH_MS;"
+],
+[
+"CAP2C-63 (CAP-2Cc, REV-CAP-2C's issue 1) every watch forgets the panes on their way out",
+"nav.js",
+"    for (const id of [...CLOSING.keys()]) if (!all.some(p => p?.pane === id)) CLOSING.delete(id);",
+"    for (const id of [...CLOSING.keys()]) CLOSING.delete(id);"
+],
+[
+"CAP2C-64 (CAP-2Cc, REV-CAP-2C's issue 2) the layout's dock writes no pending entry",
+"nav.js",
+"      pend(token, { tab, beside, before: now });\n",
+""
+],
+[
+"CAP2C-65 (CAP-2Cc, REV-CAP-2C's issue 2) no copy adopts a pending dock",
+"nav.js",
+"    this.adoptPending(cx, all);\n",
+""
+],
+[
+"CAP2C-66 (CAP-2Cc, REV-CAP-2C's issue 2) an adopted pane closes nothing",
+"nav.js",
+"note = this.capTo(made.pane, cx, spare);",
+"note = null;"
+],
+[
+"CAP2C-67 (CAP-2Cc, REV-CAP-2C's issue 2) a pending dock never runs out",
+"nav.js",
+"const pendLive = (e, now = Date.now()) => Boolean(e && typeof e === \"object\" && now - (Number(e.at) || 0) < PENDING_MS);",
+"const pendLive = (e, now = Date.now()) => Boolean(e && typeof e === \"object\");"
+],
+[
+"CAP2C-68 (CAP-2Cc, REV-CAP-2C's issue 2) a pending dock adopts a pane in any tab",
+"nav.js",
+"!before.has(p.pane) && (!e.tab || p.tab === e.tab) && !named.has(p.pane)",
+"!before.has(p.pane) && !named.has(p.pane)"
 ]
 ]
