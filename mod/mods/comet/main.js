@@ -877,6 +877,10 @@ export class Monitor {
     // ((LAYOUT-2C, finding 8) Only a relayout or a click's turn cut (no stage, chain or loop job) ((LAYOUT-2C7) or a take()
     // cut between two stages or in its commit): the drawn picture laid out again and drawn; the loop and a staged job going
     // on are theirs.)
+    // ((BUSY-2Cb) The chips' live counts made again whole: the memo that read them let go with them (counts() makes them only
+    // for a new picture, visible set or layout, and the next flow step read the old memo's: "cannot read property 'shown'
+    // of null" in counts, bz2cb-r3 at 279 s, after a cut task). Both ways below let the live counts go.)
+    this.countsFor = null;
     if (!was && !c.chain && !c.loop) { this.liveCounts = null; if (this.pic) { this.refresh({ top: true, map: true, insp: true, hint: true }, cx); this.relaySoon(cx); } return true; }
     this.liveCounts = null;
     const waits = this.looping && this.loopOn === "chain";

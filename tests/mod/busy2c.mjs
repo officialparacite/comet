@@ -140,4 +140,21 @@ const W = worst("world"), M = worst("meters");
 const fine = X => X.over <= 1 && X.ms <= 2 * MS;
 assert(fine(W) && fine(M), `drawWorld at most ${W.ms.toFixed(2)} ms (${W.over} over ${MS}), drawMeters ${M.ms.toFixed(2)} (${M.over} over), node, the time of a collection inside a render taken out of it (${W.gc}, ${M.gc} renders had one) (d310bea0 on his reel: 63.1 and 21.1 ms, 20 and 3 over 12)`);
 pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed(2)}) over ${W.n} renders, drawMeters ${M.ms.toFixed(2)} (then ${M.next.toFixed(2)}) over ${M.n}, under ${MS} ms in node (${W.gc} and ${M.gc} renders had one of node's collections inside, its time taken out: at most ${W.all.toFixed(2)} and ${M.all.toFixed(2)} ms with it)${REEL ? "" : "; only his reel tests this timing"}`);
+// ((BUSY-2Cb) 3. A cut job undone (cutOff: a relayout's turn cut, its relayout staged) while the layout stays: the chips'
+// counts read at the next flow step (counts(true), as flowRowsShow does) made again, not read from the live counts let go
+// (bz2cb-r3: "cannot read property 'shown' of null" in counts after a cut task).)
+{
+  const m = pane.monitor;
+  const n0 = m.counts(true);
+  // (A row's light due by now, as the flow step that read them in bz2cb-r3 had: counts(true) works the shown counts out.)
+  if (m.countsFor) m.countsFor.next = 0;
+  m.layWork = 1; m.layWas = 1e6;
+  let undone = false, err = null, n1 = null;
+  S.call(pane, "event", cx => { undone = m.cutOff(cx); });
+  try { n1 = m.counts(true); } catch (e) { err = e; }
+  assert(undone && err === null && n1 !== null, `after a cut job's undo the chips' counts are made again (undone ${undone}; ${err ? String(err.message ?? err) : JSON.stringify(n1)})`);
+  for (let i = 0; i < 20; i++) await w.frame(50);
+  assert.equal(w.h.errors.length, 0, `no task error after it (${w.h.errors[0]?.message ?? ""})`);
+  pass(`3: a cut job undone with the layout kept: the chips' counts made again at the next read (${JSON.stringify(n0)} -> ${JSON.stringify(n1)})`);
+}
 console.log(`busy2c: ${passed} passed`);
