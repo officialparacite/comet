@@ -1,0 +1,92 @@
+[
+ [
+  "L2C-0 comment only (must survive)",
+  "main.js",
+  "// ((LIFE-2C) The shared values in it as drawn now, for render's watch (fixedSeen).)",
+  "// ((LIFE-2C) The shared values in it as drawn, for render's watch (fixedSeen).)"
+ ],
+ [
+  "L2C-1 the bottom controls' key only with a layout (SHOW-M2's: a view with no picture never tells NestPart)",
+  "main.js",
+  "    if (C) return JSON.stringify([\"tree\", C.x",
+  "    if (C && this.L) return JSON.stringify([\"tree\", C.x"
+ ],
+ [
+  "L2C-2 a step leaves the stepper to the relayout (heavy: its staged commit)",
+  "main.js",
+  "    this.fixedParts();\n    this.showHint(false);\n    // ((S2C) A setting's relayout",
+  "    this.showHint(false);\n    // ((S2C) A setting's relayout"
+ ],
+ [
+  "L2C-3 a step leaves the hint line to the relayout (heavy: the label and the hint a staged relayout apart)",
+  "main.js",
+  "    this.fixedParts();\n    this.showHint(false);\n    // ((S2C) A setting's relayout",
+  "    this.fixedParts();\n    // ((S2C) A setting's relayout"
+ ],
+ [
+  "L2C-4 render's watch of the bottom controls gone (the settings window, another view: never told)",
+  "main.js",
+  "    this.fixedSeen(cx);\n",
+  ""
+ ],
+ [
+  "L2C-5 the watch blind to the text size",
+  "main.js",
+  "JSON.stringify([shared(ROWLIFE_KEY) ?? null, this.list?.text?.() ?? null, shared(HISTORY) ?? null])",
+  "JSON.stringify([shared(ROWLIFE_KEY) ?? null, shared(HISTORY) ?? null])"
+ ],
+ [
+  "L2C-6 the watch blind to History",
+  "main.js",
+  "JSON.stringify([shared(ROWLIFE_KEY) ?? null, this.list?.text?.() ?? null, shared(HISTORY) ?? null])",
+  "JSON.stringify([shared(ROWLIFE_KEY) ?? null, this.list?.text?.() ?? null])"
+ ],
+ [
+  "L2C-7 a text size from elsewhere: the control told, the tree not (list.js changed)",
+  "main.js",
+  "if (this.closed) return; if (this.list?.on?.()) this.list.changed(cx); this.fixedParts(); });",
+  "if (this.closed) return; this.fixedParts(); });"
+ ],
+ [
+  "L2C-8 the key kept before the part is told (a refused set_props never made again)",
+  "main.js",
+  "if (nk !== this.nestWas) { this.nest.set_props({ key: this.pk }); this.nestWas = nk; }",
+  "if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }"
+ ],
+ [
+  "L2C-9 the watch's timer never let go (one change seen, no later one)",
+  "main.js",
+  "cx.timer.after(0, cx => { this.fixedDue = false; if (this.closed) return;",
+  "cx.timer.after(0, cx => { if (this.closed) return;"
+ ],
+ [
+  "L2C-10 the watch never sees a change",
+  "main.js",
+  "!cx?.timer || this.fixedShared() === this.nestSeen) return;",
+  "!cx?.timer || true) return;"
+ ],
+ [
+  "L2C-11 the stepper's hint says the touch again",
+  "main.js",
+  "a row stays ${lifeWords(now)} after it lights, its meter the life left",
+  "a row stays ${lifeWords(now)} after its last touch, its meter the life left"
+ ],
+ [
+  "L2C-12 the settings window's Row life row says the touch again",
+  "settings.js",
+  "How long a row stays after it lights (its cable reaches /, then the ripple runs down to it)",
+  "How long a row stays after its last touch"
+ ],
+ [
+  "L2C-13 the whole-space button's words say the touch again",
+  "filter.js",
+  "  go: life => `Touched only: a row shows for ${seconds(life)} (Row life) after it lights`,",
+  "  go: life => `Touched only: a row shows for ${seconds(life)} (Row life) after its last touch`,"
+ ],
+ [
+  "L2C-14 the whole-space words (on) say the touch again",
+  "filter.js",
+  "only touched rows, each for ${seconds(life)} (Row life) after it lights`",
+  "only touched rows, each for ${seconds(life)} (Row life) after its last touch`"
+ ]
+]

@@ -50,15 +50,16 @@ export const DEAD_SAID = {
 const seconds = S => S < 60 ? `${Math.round(S * 10) / 10} s` : `${Math.round(S / 6) / 10} min`;
 // ((R2F-e) The whole-space button on the tree, as T2 lays it out (tree.js: V.gray, comet.dead "gray"): every file and
 // folder comet-core lists in the space's folder is a row, touched or not; off, a row shows only for its Row life after
-// its last touch (shared comet.rowlife: L.rowlife). LIFE: Row life's seconds.)
+// it lights ((LIFE-2C) since MOD-2C6 its life counts from its light, the ripple's arrival, not the touch; shared
+// comet.rowlife: L.rowlife). LIFE: Row life's seconds.)
 export const WHOLE_TREE_SAID = {
   gray: "Whole space: every file and folder in the space's folder is in the tree, touched or not",
-  go: life => `Touched only: a row shows for ${seconds(life)} (Row life) after its last touch`,
+  go: life => `Touched only: a row shows for ${seconds(life)} (Row life) after it lights`,
 };
 export function wholeTreeWords(whole, space, life) {
   return whole
-    ? { text: `Whole space: every file and folder in ${space}'s folder is in the tree, touched or not \u00b7 again: only touched rows, each for ${seconds(life)} (Row life) after its last touch`, click: "touched only" }
-    : { text: `Touched only: a row shows for ${seconds(life)} (Row life) after its last touch \u00b7 again: every file and folder in ${space}'s folder, touched or not`, click: "whole space" };
+    ? { text: `Whole space: every file and folder in ${space}'s folder is in the tree, touched or not \u00b7 again: only touched rows, each for ${seconds(life)} (Row life) after it lights`, click: "touched only" }
+    : { text: `Touched only: a row shows for ${seconds(life)} (Row life) after it lights \u00b7 again: every file and folder in ${space}'s folder, touched or not`, click: "whole space" };
 }
 
 // ((SHOW-M5) The chips' words, as the video's hint bar has them (r3v4_view.py WORD, hint): a chip's name; what the chips

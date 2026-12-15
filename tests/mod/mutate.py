@@ -45,6 +45,7 @@ LIST_SUITES = {"muts-cap2c.json": "cap2c.mjs", "muts-cap2cd.json": "cap2c.mjs", 
                "muts-merge-f3.json": "merge-f3.mjs",
                "muts-cur.json": "cur.mjs",
                "muts-r2fd.json": "r2fd.mjs",
+               "muts-life2c.json": "life2c.mjs",
                "muts-fw.json": "fw.mjs",
                "muts-c2.json": "c2.mjs",
                # ((B2-X) The seams boxes mode's deletion left: tests/mod/b2x.mjs. muts-fx and muts-tp went with fx.mjs and tp.mjs.)

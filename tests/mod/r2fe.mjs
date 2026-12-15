@@ -191,7 +191,7 @@ if (on()) {
   await hoverPart(w, row);
   const off = hintNow(w);
   assert(!/Dead|tick|slider|box/i.test(off), `no boxes' words (${off})`);
-  assert(off.includes(`${RL} s (Row life) after its last touch`) && off.includes("every file and folder in rift's folder") && off.includes("whole space"), off);
+  assert(off.includes(`${RL} s (Row life) after it lights`) && off.includes("every file and folder in rift's folder") && off.includes("whole space"), off);
   await w.click(row);
   assert.equal(w.h.shared.get("comet.dead"), "gray", "(its shared value, as before)");
   assert(own.every(p => m.L.rowOf.has(p)), `every file and folder of the space a row (${own.filter(p => !m.L.rowOf.has(p))})`);

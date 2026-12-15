@@ -2381,15 +2381,38 @@ export class Monitor {
   // (M2) The map's fixed parts, redrawn only when what they show can have changed: the strip "elsewhere"
   // while a folder is shown (and once as it goes), the nesting's control when its numbers or its eye change.
   fixedParts() {
-    // (Part B2: the comet count beside them, while it fits, and its N.)
-    const plan = this.canvas.corners().nest;
+    const nk = this.fixedKey();
+    // ((LIFE-2C) Told first, the key kept after: a set_props Herdr refuses leaves the key as drawn, so the next call tells it.)
+    if (nk !== this.nestWas) { this.nest.set_props({ key: this.pk }); this.nestWas = nk; }
+    // ((LIFE-2C) The shared values in it as drawn now, for render's watch (fixedSeen).)
+    this.nestSeen = this.fixedShared();
+  }
+  // (Every value NestPart draws, as one key: fixedParts tells it when the key changed.)
+  fixedKey() {
     // ((SHOW-M2, the owner's bug: the Row life stepper kept showing 10 s after he set 3 s) Tree mode's bottom controls
     // (drawNest: list.js ctlEl with the Row life stepper, the 🧹 and the text size): every value they draw, their place too.)
+    // ((LIFE-2C, the owner Dec 16: "it only updates on the hint bar and not there on the widget") With a layout or none:
+    // drawNest draws them in a view with no picture as well (a docked pane showing no space yet, the layout with no space
+    // marked, a space's first picture not in, comet-core away), where SHOW-M2's key was "" before and after a step, so the
+    // stepper kept its old value while the hint line said the new one.)
     const C = this.treeOn() ? this.list?.geo?.()?.ctl ?? null : null;
     // ((SHOW-M4, the review of SHOW-M2's nit) The list's glides too: ctlEl reads it (it flips once, when comet first knows its size).)
-    const nk = this.L && C ? JSON.stringify(["tree", C.x, C.y, C.w, C.h, shared(ROWLIFE_KEY) ?? null, this.list.text(), this.histAny(), this.form, this.see?.panels ?? 0, Boolean(this.list.geo().glides)])
-      : this.L && plan ? `${this.canvas.span().x0}/${plan}/${this.canvas.countShows()}/${this.filters.count}/${this.canvas.lifeShows()}/${this.filters.ticks().tick_s}` : "";
-    if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }
+    if (C) return JSON.stringify(["tree", C.x, C.y, C.w, C.h, shared(ROWLIFE_KEY) ?? null, this.list.text(), this.histAny(), this.form, this.see?.panels ?? 0, Boolean(this.list.geo().glides)]);
+    // (Part B2: the comet count beside them, while it fits, and its N.)
+    const plan = this.canvas.corners().nest;
+    return this.L && plan ? `${this.canvas.span().x0}/${plan}/${this.canvas.countShows()}/${this.filters.count}/${this.canvas.lifeShows()}/${this.filters.ticks().tick_s}` : "";
+  }
+  // ((LIFE-2C) The shared values the bottom controls draw: Row life, the text size (this form's), History (the 🧹's lit).)
+  fixedShared() { return JSON.stringify([shared(ROWLIFE_KEY) ?? null, this.list?.text?.() ?? null, shared(HISTORY) ?? null]); }
+  // ((LIFE-2C) From every render of the copy's root. Herdr draws each copy's root again for a shared change and never a
+  // nested part (v0.1.21 watch.rs refresh: the application's view alone), so a value the bottom controls draw changed
+  // elsewhere (the settings window's Row life, text size or History; another copy's step) reaches NestPart only through
+  // here: a turn on (render can't set_props), the tree at the text size now (list.js changed: its geometry's key, as the
+  // control's own click draws it), then fixedParts.)
+  fixedSeen(cx) {
+    if (this.closed || this.fixedDue || !cx?.timer || this.fixedShared() === this.nestSeen) return;
+    this.fixedDue = true;
+    cx.timer.after(0, cx => { this.fixedDue = false; if (this.closed) return; if (this.list?.on?.()) this.list.changed(cx); this.fixedParts(); });
   }
   // (F3) Whether a view shows space ID: this copy (what it should show), the mark, a pane comet.panes names.
   showsSpace(id) { return this.nav.want() === id || this.nav.othersShow(id); }
@@ -2647,12 +2670,20 @@ export class Monitor {
     setShared(STEPS_KEY, stepsAt(shared(STEPS_KEY), at, shared(FLOOR_KEY), now));
     setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), at, now));
     setShared(ROWLIFE_KEY, next);
+    // ((LIFE-2C, the owner Dec 16: "as I change row life on the bottom it only updates on the hint bar and not there on the
+    // widget") The stepper and its words drawn again in this turn, whatever the relayout below does (at once when the
+    // latest layout was light, at its staged commit when heavy, nothing to lay out with no picture): the bottom controls'
+    // part (fixedParts) and the hint line, so both change in the click's frame.)
+    this.fixedParts();
+    this.showHint(false);
     // ((S2C) A setting's relayout: in stages when heavy, relaySoon.)
     this.relaySoon(cx);
   }
+  // ((LIFE-2C, the owner: "We can't lie to users") Since MOD-2C6 a row's life counts from its light (its cable reaches /,
+  // the ripple runs down to it, then it lights), not from the touch: the words say so.)
   rowLifeHint(part) {
     const now = stepLifeOf(shared(ROWLIFE_KEY)), i = ROWLIFE_STEPS.indexOf(now);
-    const what = `Row life: a row stays ${lifeWords(now)} after its last touch, its meter the life left`;
+    const what = `Row life: a row stays ${lifeWords(now)} after it lights, its meter the life left`;
     if (part === "less") return i > 0 ? { text: `${what} · shorter: ${lifeWords(ROWLIFE_STEPS[i - 1])}`, click: "shorter" } : { text: `${what}, the shortest` };
     if (part === "more") return i < ROWLIFE_STEPS.length - 1 ? { text: `${what} · longer: ${lifeWords(ROWLIFE_STEPS[i + 1])}`, click: "longer" } : { text: `${what}, the longest` };
     return { text: `${what} · ‹ shorter, › longer (Settings has it too)` };
@@ -6668,6 +6699,8 @@ export class Monitor {
     const ticksKey = JSON.stringify(shared("comet.ticks") ?? null);
     if (ticksKey !== this.ticksKey) { this.ticksKey = ticksKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) this.relaySoon(cx); this.lookPart.set_props({ key: this.pk }); }); }
     this.treeKeysSeen(cx);
+    // ((LIFE-2C) And what the bottom controls draw, changed elsewhere: fixedSeen.)
+    this.fixedSeen(cx);
     // ((TR1) See-through changed (the settings window, another copy): taken now, so what this render draws has it; the
     // parts drawn again right after it.)
     if (this.seeTake()) cx.timer.after(0, cx => this.seeShown(cx));
