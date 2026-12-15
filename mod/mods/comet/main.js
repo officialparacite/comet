@@ -1567,7 +1567,7 @@ export class Monitor {
   // ((M7) Whether the files rows for the staged layout start from nothing: the cache doesn't follow its index's log (a space's
   // first rows), and the layout has COLD_SPLIT members or more.)
   coldFiles(pic) {
-    const L = this.L, C = this.filesCache, log = logOf(pic);
+    const L = this.L, C = this.filesCache, log = logOf(pic, this.filters?.health);
     if (L?.mode !== "tree" || !L.ix || !log || !(C instanceof FilesCache) || C.lix === log.ix) return false;
     let n = 0;
     for (const r of L.rows ?? []) if ((n += r?.members?.length ?? 0) >= COLD_SPLIT) return true;
@@ -1755,7 +1755,7 @@ export class Monitor {
         // until every member has its row, then filesRows keeps them (its quick way) and makes what's left.)
         if (St.copy && this.filesPart && this.treeOn() && (St.warm || this.coldFiles(pic)) && (St.warm ?? 0) < WARM_TURNS) {
           St.warm = (St.warm ?? 0) + 1;
-          if (!filesWarm(this.L, pic, this.filesCache, { log: logOf(pic), group: this.T?.group, max: WARM_MAX })) { St.repeat = true; return; }
+          if (!filesWarm(this.L, pic, this.filesCache, { log: logOf(pic, this.filters?.health), group: this.T?.group, max: WARM_MAX })) { St.repeat = true; return; }
         }
         if (this.filesPart && this.treeOn()) this.filesDescribe();
       } else if (name === "counts") this.counts();
@@ -1964,7 +1964,7 @@ export class Monitor {
     // still: treeHeldOf.)
     // ((SPEED-2b) log: the visible set's change log of this picture, the index's entries follow it. (M7) Not in treeOpts:
     // treeHalf's half picture has no log of its own, so its index takes every entry, and the whole after it too.)
-    const o = this.treeOpts(now, T, vis), real = treeLayout(pic, { before, ...o, log: logOf(pic) });
+    const o = this.treeOpts(now, T, vis), real = treeLayout(pic, { before, ...o, log: logOf(pic, this.filters?.health) });
     this.treeReal = real;
     this.openMark(real, o.open, now);
     if (real.reopened?.length || real.letGo?.length) this.treeReopen(real.reopened ?? [], pic, real.letGo ?? []);
@@ -2583,7 +2583,7 @@ export class Monitor {
     // to `/`, its ripple on its way: flow.js lightWaits) is counted when it lights (LiveCounts holds its change back until
     // then; due: the next such time, when the counts are worked out again and the chips drawn: flowFrame).)
     const p = this.pic ?? null, V = this.filters?.last ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.countsFor;
-    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p), L.floor) : kindCounts(p, V), took: undefined, shown: null, next: Infinity };
+    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor) : kindCounts(p, V), took: undefined, shown: null, next: Infinity };
     const k = this.countsFor;
     if (!L) return k.n;
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them: a file whose row's light waits (its cable growing
@@ -3042,6 +3042,15 @@ export class Monitor {
     // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 9) And a cut render's mark that names this copy: with no other comet render to
     // come, it kept this Monitor.)
     if (RENDERING?.m === this) RENDERING = null;
+    // ((SHARE-2Cd, REV-SHARE-2C issue 1) Its apply of the space's shared Book, when one goes on in slices, let go: its loop
+    // never comes back to end it (Herdr drops a closed copy's sleeps), and every other view of the space would find the
+    // Book busy for good (feedFits). The Book's next picture asked whole, the views waiting woken in their own copies. Here,
+    // not in feedLeave: follow() runs that too, and a switch's own stand-down clears the old Book already (feed.js).)
+    if (this.feed && this.book?.job && this.book.job.by === this) {
+      this.book.clear("its view closed mid-apply");
+      this.feed.whole = true;
+      for (const h of this.feed.holders) if (h !== this && h.feedWaits) h.feedWake?.();
+    }
     // ((CRASH4) Its series table left: gone with the space's last view.) ((SHARE-2C) Its Feed's holder no more: the Feed
     // goes with the space's last view, and the asks of this copy others waited on are given up, those views woken.)
     this.bookLeave();
@@ -4025,6 +4034,14 @@ export class Monitor {
       for (const b of this.bg?.values() ?? []) if (b.woken) { b.woken = false; b.wake?.(); }
     });
   }
+  // ((SHARE-2Cd, REV-SHARE-2C issue 1) Whether another view's apply of the space's Book goes on: one whose view is closed
+  // (a close Herdr cut before close() let it go: closed is its first line) never ends, so it isn't waited on; the next
+  // answer then misfits once (ApplyJob: another answer still being applied) and a whole picture is asked. (A hot reload
+  // swaps the old views out without close(), but the new build's views hold Feeds and Books of their own: feed.js.))
+  jobBusy() {
+    const by = this.book?.job?.by;
+    return Boolean(by) && by !== this && !by.closed;
+  }
   // ((SHARE-2C) Whether answer X (asked with the --unfold folders KEY) still fits the space's Book (this view's Feed's):
   // "busy", another view's apply of an answer goes on; "moved", another view's answer moved the Book past the picture X
   // was asked after (changes after an older one; a whole picture of the same run older than the Book's, or the Book's own
@@ -4032,7 +4049,7 @@ export class Monitor {
   // top); else "ok" (a misfit is the Book's to find, as before).)
   feedFits(x, key = null) {
     const B = this.book, F = this.feed;
-    if (B?.job && B.job.by !== this) return "busy";
+    if (this.jobBusy()) return "busy";
     if (!B?.holds || !x || typeof x !== "object" || !F?.pic || F.n === this.feedN) return "ok";
     if (x.kind === "changes" && Number(x.after) !== B.seq) return "moved";
     if (x.kind === "picture" && runOf(x) === runOf({ run: B.run }) && (Number(x.seq) < B.seq || (Number(x.seq) === B.seq && key === B.ask))) return "moved";
@@ -4800,7 +4817,7 @@ export class Monitor {
     // and none past the row life when the layout is the tree's own index of this very picture at this clock with the
     // same row life (aliveLife: its rowOf holds the live paths alone).)
     const raw = this.rawOf?.get(this.pic) === undefined, life = alive !== null && L.ix && L === this.treeReal && L.now === now && L.rowlife === this.histLife() && L.floor === floorFor(shared(FLOOR_KEY), now) && raw;
-    this.histView().take(id, pic, now, { ...this.histOpts(pic, alive), aliveKey: alive ? L : null, aliveLife: Boolean(life), log: logOf(pic) });
+    this.histView().take(id, pic, now, { ...this.histOpts(pic, alive), aliveKey: alive ? L : null, aliveLife: Boolean(life), log: logOf(pic, this.filters?.health) });
   }
   /** (C2's interface) Every picture of each of the view's tabs' spaces, as they come in the background: its history kept
    * up to date (only the shown one draws). */
@@ -5912,7 +5929,7 @@ export class Monitor {
     // ((R2F-d) Its rows kept from layout to layout (files.js FilesCache, this copy's): a refresh of the same one costs nothing.)
     // ((P3) Every live file, the programs' own included: filesAll adds those the tree folds into their comets (the visible
     // set's own files), filesRows' answer taken as it is.)
-    const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesLens(this.L), log: logOf(this.pic) }) : [];
+    const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesLens(this.L), log: logOf(this.pic, this.filters?.health) }) : [];
     const all0 = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [];
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the tree's rows show them: filesFollow.)
     const all = this.treeOn() ? this.filesFollow(all0) : all0, rows = this.filesHeld(on ? this.filesLive(all) : all);

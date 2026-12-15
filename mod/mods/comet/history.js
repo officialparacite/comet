@@ -24,6 +24,8 @@ export const HISTORY_STEPS = STEPS, HISTORY_DEFAULT = 0, ROW_LIFE_DEFAULT = 10;
 // window shares (a layout and a pane over 3 busy spaces). A process past 600 files keeps its newest 600 (alerts first)
 // and counts the rest, so its words and counts read as before; in a long busy build the oldest rows go sooner.)
 export const HIST_PATHS = 600, HIST_PROCS = 1000, HIST_FILES = 2000, HIST_TOTAL = 6000;
+// ((SHARE-2Cd, for the checks) History's index updates given a change log: from it (log), or not (bulk).)
+export const HIST_LOGS = { log: 0, bulk: 0 };
 // ((CRASH3, the crash-fix2 review's L4) comet-core sends a process's newest 50 files (core/src/picture.rs PROC_FILES), so
 // HIST_PATHS never binds with its pictures, and CRASH2's paths past it (HIST_REACH) never existed in the app: taken out.)
 // The kinds a row shows, left to right (files.js FILES_KINDS).
@@ -368,6 +370,7 @@ function ixPass(S, pic, now, life, keep, o) {
 // place in the index's). Null when the log can't say (none, another index, a gap, a path twice, or a full look due).
 function ixLog(S, now, life, keep, o) {
   const was = S.ix, log = o.log ?? null;
+  if (was && log) HIST_LOGS[log.dup || was.lid !== log.ix || !(log.n === was.ln + 1 || log.n === was.ln) ? "bulk" : "log"]++;
   if (!was || !log || log.dup || was.lid !== log.ix || !(log.n === was.ln + 1 || log.n === was.ln)) return null;
   const { full, flips, aliveRedo, next } = ixHead(S, now, life, keep, o);
   if (full) return null;

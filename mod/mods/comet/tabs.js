@@ -195,6 +195,8 @@ export function liveKindCounts(pic, now, life, floor = -Infinity) {
   for (const e of by.values()) { kindEnds(e, life, ENDS, floor); for (let j = 0; j < 5; j++) if (ENDS[j] > now) c[j]++; }
   return countsOf(c);
 }
+// ((SHARE-2Cd, for the checks) The counts taken with a change log: from it (log), or counted afresh (fresh).)
+export const COUNTS_LOGS = { log: 0, fresh: 0 };
 /** The same counts kept from picture to picture: from the visible set's change log of each picture (treevis.js logOf:
  * the entries changed, the paths gone; the picture before the one the counts took last, or that one again), each live
  * file's kinds and row life's end by path, the ends in a heap (a file leaves its chips when its row life runs out);
@@ -242,6 +244,7 @@ export class LiveCounts {
     // the PC's real app).)
     const again = pic === this.pic;
     const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && this.floor === floor && now >= this.now && (log.n === this.n + 1 || again);
+    if (log !== null) COUNTS_LOGS[ok ? "log" : "fresh"]++;
     if (!ok) { this.fresh(pic, now, life, floor); this.prev.clear(); }
     else {
       if (log.n !== this.n && !again) {

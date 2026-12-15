@@ -17,6 +17,14 @@
 // safety step), what it draws and shows. A Feed goes with its last holder (feedLeave: its Book's series table left,
 // changes.js SHARES, its picture let go). On globalThis as polls.js's POLLS: a new build's first Monitor lets go of the
 // build before's (feedsTakeOver).
+// ((SHARE-2Cd, REV-SHARE-2C issues 1 and 3) An apply of the space's Book in slices is its asker's (job.by): only that view
+// lets it go. A view that closes mid-apply lets it go in its close() (main.js: the Book's next picture whole, the views
+// waiting woken), and one whose close Herdr cut is never waited on (feedFits: the next answer misfits once). A hot
+// reload's old views never call close(), but the new build's views hold Feeds and Books of their own (every module of a
+// build is its own, and feedsTakeOver lets the build before's go). A view that switches space mid-apply (follow()) lets
+// it go at its loop's stand-down, after it left this Feed: the views left then take one whole picture (their next changes
+// answer misfits once on the Book let go, and the whole picture is asked), a cost of a rare moment no lone view pays.
+// feedLeave doesn't clear the Book: follow() runs it too, and there that cost a second whole picture.
 const K = "comet.feeds";
 const FEEDS = new Map();
 // (TEST-ONLY switch: off, every view keeps a Book of its own, as before SHARE-2C.)
