@@ -799,15 +799,16 @@ export class Nav {
   // in its space's only tab can't close (Herdr would close the space with it): it stays, showing nothing (its point
   // dropped). The hint's words for what went, or null when nothing did.
   capTo(keep, cx, spare = null) {
-    const rec = record(), tokenOf = new Map(), next = { ...rec }, gone = [], stayed = [];
-    for (const [t, r] of Object.entries(rec)) if (r && typeof r === "object" && typeof r.pane === "string") tokenOf.set(r.pane, t);
+    const rec = record(), next = { ...rec }, gone = [], stayed = [];
+    // (Every record naming a pane: an older one may name it too.)
+    const tokensOf = pane => Object.keys(rec).filter(t => rec[t] && typeof rec[t] === "object" && rec[t].pane === pane);
     const over = cometPanes().filter(p => p.pane !== keep && p.pane !== spare).slice(Math.max(0, PANE_CAP - 1));
     if (!over.length) return null;
     const shows = [];
     for (const p of over) {
-      const t = tokenOf.get(p.pane), was = t ? paneShows(rec[t]) : null;
-      if (this.lone(p.pane)) { if (t) next[t] = unpointed(next[t]); stayed.push(p); if (was) shows.push(was); continue; }
-      try { run("pane.close", { pane: p.pane }); gone.push(p); if (t) delete next[t]; if (was) shows.push(was); }
+      const ts = tokensOf(p.pane), was = ts.map(t => paneShows(rec[t])).filter(Boolean);
+      if (this.lone(p.pane)) { for (const t of ts) next[t] = unpointed(next[t]); stayed.push(p); shows.push(...was); continue; }
+      try { run("pane.close", { pane: p.pane }); gone.push(p); for (const t of ts) delete next[t]; shows.push(...was); }
       catch (err) { stayed.push(p); this.m.say(`Couldn't close the comet pane in ${placeWord(p)}: ${hostWords(err)}`, cx); }
     }
     if (JSON.stringify(next) !== JSON.stringify(rec)) setShared(PANES, next);

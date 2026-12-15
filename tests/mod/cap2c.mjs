@@ -34,9 +34,9 @@ const cpane = (pane, tab) => ({ pane, terminal: null, mod: "comet", tab, title: 
 const closed = w => (w.h.paneClosed ?? []).map(x => x.pane);
 const recs = w => w.h.shared.get("comet.panes") ?? {};
 // The layout (nothing of its own marked) with a comet pane OLD in PLACE (rift's tab 2 by default) showing api.
-async function layoutWith({ old = cpane("p60", "tb2"), oldRec = { pane: "p60", beside: "p9", point: "sp2" }, spaces = [riftSpace({ tabs: TABS }), API()], more = [], focused = FOCUS } = {}) {
+async function layoutWith({ old = cpane("p60", "tb2"), oldRec = { pane: "p60", beside: "p9", point: "sp2" }, extra = {}, spaces = [riftSpace({ tabs: TABS }), API()], more = [], focused = FOCUS } = {}) {
   const panes = [term("p1", "tb1"), term("p9", "tb2", true), old, term("p70", "tb7"), ...more];
-  const w = await world({ spaces, pics: [FAM], panes, focused, opened: ["sp2"], shared: { "comet.back": "ram", "comet.mark": null, "comet.panes": { old1: oldRec } } });
+  const w = await world({ spaces, pics: [FAM], panes, focused, opened: ["sp2"], shared: { "comet.back": "ram", "comet.mark": null, "comet.panes": { old1: oldRec, ...extra } } });
   await w.frame(200);
   w.h.ran.length = 0;
   w.h.events.length = 0;
@@ -72,12 +72,12 @@ if (on()) {
   assert(w.core.calls.some(c => c.join(" ") === "close --space sp2"), `api, shown by the old pane alone, closed in the engine (${JSON.stringify(w.core.calls.slice(-3))})`);
   assert.equal(w.h.ran.at(-1)?.name, "layout.switch", "then back to the layout it came from");
   noErrors(w);
-  // Watched all the time: kept in the engine.
-  const v = await layoutWith();
+  // Watched all the time: kept in the engine. (And an older record naming the old pane too: both go.)
+  const v = await layoutWith({ extra: { old2: { pane: "p60", beside: "p9", closed: true } } });
   v.h.shared.set("comet.open", { at: 1, spaces: [{ id: "sp2", name: "api", unseen: 0, always: true }] });
   await besideDock(v);
   await S.advance(60);
-  assert.deepEqual(closed(v), ["p60"], "(always) the old pane closed");
+  movedOrder(v, "p60", "(always, two records naming it)");
   assert(!v.core.calls.some(c => c.join(" ") === "close --space sp2"), "api watched all the time: comet-core keeps recording it");
   noErrors(v);
   pass("(CAP-2C) the layout's dock beside the terminal with a comet pane in another tab: the new pane made and recorded, then the old one closed by its id (nothing else), comet.panes one record, the note for the new pane's hint line, the old pane's space closed in the engine unless watched all the time");
