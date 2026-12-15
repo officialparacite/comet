@@ -173,6 +173,8 @@ LIST_SUITES["muts-mem2c.json"] = "soak.mjs"
 # ((MOD-2C4) The truth check's mod findings: folder rows, a removed folder's ✕, the ripples' order, the binary's words, the
 # chips per kind, Watch's closing line, a folder closed by hand giving way: tests/mod/truth2c.mjs.)
 LIST_SUITES["muts-mod2c4.json"] = "truth2c.mjs"
+# ((CLOSE-RUNS) The close rule by run key: truth2c.mjs (T2C_ONLY=9,12,25: its sections 9, 12 and 25 hold every check).)
+LIST_SUITES["muts-closeruns.json"] = "truth2c.mjs"
 # (Part MOD-2C4, the Cloud Desktop's s2b failure: History's and the tree's folder rows along the log against afresh.)
 LIST_SUITES["muts-mod2c4-s2b.json"] = "s2b.mjs"
 # ((MERGE-2M2b2) The truth merge's rule: a row lit by its own touch alone (`/`, a space's row) never kept by mod-2c-speed's
@@ -249,7 +251,7 @@ LIST_SUITES["muts-rendercut-soak.json"] = "soak.mjs"
 # against merge-r2's set asked with nothing unseen: r2fd.mjs.)
 LIST_SUITES["muts-alert2c.json"] = "alert2c.mjs"
 LIST_SUITES["muts-alert2c-r2fd.json"] = "r2fd.mjs"
-# ((COUNTS-2C) REV-MERGE-2M2e's finding 3: a space switch, or an answer with no picture, lets go of the layout (truth2c 25).)
+# ((COUNTS-2C) REV-MERGE-2M2e's finding 3: a space switch, or an answer with no picture, lets go of the layout (truth2c 26; 25 at ff7515d9, renumbered at the join: CLOSE-RUNS' close rule is 25).)
 LIST_SUITES["muts-counts2c.json"] = "truth2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)

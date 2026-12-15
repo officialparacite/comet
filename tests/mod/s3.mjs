@@ -245,7 +245,8 @@ if (on(3)) {
   // holding one never folds): busy rows on most layouts.)
   for (let s = 1; s <= 10; s++) for (const changes of [false, true]) {
     const list = [...buildSeries(s + 500, { pictures: 40, marks: s % 2 === 0, big: s >= 9 ? 300 : s % 3 === 0 ? 160 : 90, burst: s >= 9 ? 150 : s === 3 ? 90 : 40, quiet: s === 6 ? 0.3 : undefined, step: s >= 9 ? 150 : undefined, sens: s >= 9 ? 0 : undefined })];
-    const close = s === 4 ? { k: 20, rec: { runs: [...new Set(list.flatMap(p => p.procs.map(x => x.id)))].map(id => [id, 0]), at: list[19].at } } : undefined;
+    // ((CLOSE-RUNS) A close record holds run keys: every circle's (the fake engine keys a circle's one run by its id).)
+    const close = s === 4 ? { k: 20, rec: { runs: [...new Set(list.flatMap(p => p.procs.map(x => x.id)))], at: list[19].at } } : undefined;
     chain(asTaken(list, changes), { name: `seed ${s}${changes ? " (changes)" : ""}`, seed: s, copies: s % 2 === 1, letGo: s % 3 !== 0, cap: s === 5 ? 5 : undefined, foldto: s === 7 ? "top" : undefined, close });
   }
   if (REPLAY) chain(asTaken(REPLAY, true), { name: "E10's replay (changes)", seed: 41, copies: true, letGo: true });

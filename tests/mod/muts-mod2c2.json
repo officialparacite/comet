@@ -12,10 +12,10 @@
   "const first = !LS.known, seen = (p, t) => false, seenPlace"
  ],
  [
-  "MOD2C2-2 (REV-MOD-2C1 1) cutSeen lets the picture handed last go with the drop (nothing to take the new touches against) (re-aimed MOD-2C3: the drop lets the space's seen go)",
+  "MOD2C2-2 (REV-MOD-2C1 1) cutSeen lets the picture handed last go with the drop (nothing to take the new touches against) (re-aimed MOD-2C3: the drop lets the space's seen go) (re-aimed CLOSE-RUNS)",
   "changes.js",
-  "this.at = null; this.last = null; this.trust = false;",
-  "this.at = null; this.last = null; this.late.seen = new Map(); this.trust = false;"
+  "this.at = null; this.last = null; this.runs = null;",
+  "this.at = null; this.last = null; this.late.seen = new Map(); this.runs = null;"
  ],
  [
   "MOD2C2-3 (REV-MOD-2C1 2) cutSeen clears the mark before the drop (a cut in it: the Book goes on, placed on half-changed slots)",

@@ -22,6 +22,8 @@
 // `delta.procs` {set, gone, moved}: the ids set and gone and that move (moved: 0 within a second).
 // ((ROWLIFE-2C2, the review's finding D) The rule at a moment, for a touch in flight at a change of Row life (Book.hand).)
 import { ruleAt } from "./rowlife.js";
+// ((CLOSE-RUNS) The run table each picture handed has (runs.js): made from the procs an answer set and let go.)
+import { runsWhole, runsApply, runsMark } from "./runs.js";
 
 // FNV-1a 32 over the UTF-16 code units of S (Math.imul keeps it in 32 bits, as the engine's u32 wrapping multiply).
 // ((SHOW-M6) A who row's fields past its time (its kinds' newest times, changes-protocol.md "Per-kind times in a file's who
@@ -626,7 +628,8 @@ export class Book {
   // RULE(): Row life's rule ({rowlife: s, floor: ms, steps}: rowlife.js's L, the floor as the readers take it).)
   constructor(late = null, life = null, space = null, rule = null) { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.job = null; this.busy = false; this.space = space; this.shared = null; this.late = late ?? lateStore(); this.life = typeof life === "function" ? life : null; this.rule = typeof rule === "function" ? rule : null; this.drop(null); }
   get came() { return this.late.came; }
-  drop(why) { this.end(); this.leave(); this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.at = null; this.last = null; this.trust = false; if (why) this.why = why; }
+  // ((CLOSE-RUNS) RUNS: the run table of the picture handed last (RUNSFOR), runs.js's.)
+  drop(why) { this.end(); this.leave(); this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.at = null; this.last = null; this.runs = null; this.runsFor = null; this.trust = false; if (why) this.why = why; }
   // ((CRASH4) Its series' table joined (its held entries as the table holds them), or the one before left for another.)
   join(run, ask) {
     if (!SHARE_ON.on || this.space === null || this.F === null) return;
@@ -777,6 +780,12 @@ export class Book {
       if (came.size || wasP.size || lateOn || floorOn) lateProc(c, came, wasP.get(c.id), procsLate, latePlace, now, this.id);
       return c;
     });
+    // ((CLOSE-RUNS, changes-protocol.md "The review of ENG-2C9": REV-ENG-2C9's finding 2) The run table: the one of the
+    // picture handed before, its runs of the circles this answer set and let go (D's procs) dropped and those set added;
+    // built from every circle only for a picture that came whole (the Book's first, one after a drop or a misfit).)
+    const pd = D?.[2] ?? null;
+    this.runs = pd !== null && this.runs !== null && this.last !== null && this.runsFor === this.last ? runsApply(this.runs, this.P.by, pd.set, pd.gone) : runsWhole(this.P.list);
+    runsMark(pic.procs, this.runs);
     // ((MOD-2C3) A process this picture doesn't hold: its record kept from its arrival LIFE_MOST_MS, as a path's.)
     // ((MOD-2C3b, REV-MOD-2C3 finding 1) LEFT_MOST at most, as a path's (a build's thousands of short processes).)
     if (wasP.size) { let n = 0; for (const [id, q] of wasP) if (!procsLate.has(id) && !this.P.by.has(id) && q && now - q.at < LIFE_MOST_MS) { if (++n > LEFT_MOST) break; procsLate.set(id, q); } }
@@ -803,6 +812,7 @@ export class Book {
       Object.defineProperty(pic, "delta", { value: delta, enumerable: false, writable: true, configurable: true });
     }
     this.last = pic;
+    this.runsFor = pic;
     return pic;
   }
   /** Whole picture PIC (kind picture) asked with --unfold folders ASK (unfoldKey): placed in the held slots by path (the

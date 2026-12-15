@@ -28,11 +28,14 @@
 // ends (ms: when it dies; Infinity: it doesn't)} with today's places and lights for the drawing; surviving rows keep their
 // objects and ids from the layout before (L.how: fresh, kept, patched).
 import { keep } from "./build.js";
-import { tries, shellOf, agentIds, byIdOf } from "./comets.js";
+import { tries } from "./comets.js";
 import { procColor } from "./hues.js";
 import { U, RED, textW, num } from "./look.js";
 // ((SHOW-M5) The chips' lens: the tree's entries as it sees them, and the processes a row in the tree owes to them.)
-import { lensEntry, lensTouchers, timesOf, alarmOf } from "./lens.js";
+// ((CLOSE-RUNS) And a who row's run and kind runs, for the close rule.)
+import { lensEntry, lensTouchers, timesOf, alarmOf, runOfRow, kindRunsOf } from "./lens.js";
+// ((CLOSE-RUNS) The close rule's runs: each picture's run table, the walk to a run's top, the prompt test (runs.js).)
+import { runsOf, walkCtx, runWalk, PROMPT_PROGRAMS } from "./runs.js";
 // ((ROWLIFE-2C) Row life's floor: a change of Row life never brings dead rows back.)
 import { floorFor, sinceOf } from "./rowlife.js";
 // ((MD) The own files tree mode leaves out: none (round 2).)
@@ -234,55 +237,35 @@ export function placesOf(pic) {
 // group) closed by hand stays closed against the programs that were touching inside it then; a touch inside it by any
 // other program opens it again (the ripple travels to the file) and the close is forgotten: the folder opens and folds on
 // its own again (a group, closed unless opened, opens). Kept in shared comet.tree.open.<space> (key -> true: opened by
-// hand; a close: {runs: [[id, pid], ...], at: ms}, the programs it stays closed against and when), so the layout and
-// every pane agree; `false` is a close against nobody.
-// A program here is a run: the command a terminal's shell or an agent started, by its circle's id and pid (a process's
-// topmost ancestor below a shell or an agent: rustc's run is its cargo's, so one build is one run; the next cargo build
-// in the same terminal has the same circle and another pid, so it's another run).
+// hand; a close: {runs: [KEY, ...], at: ms}, the run keys it stays closed against and when), so the layout and every pane
+// agree; `false` is a close against nobody.
+// ((CLOSE-RUNS, changes-protocol.md parts ENG-2C8 to ENG-2C13; REV-MOD-2C4d's findings 1, 2 and 9) A program here is a run,
+// judged by its key: each who row names the run that made its newest touch (and each kind another run touched last,
+// that run), and a run stands for its top (runs.js runWalk: the command a terminal's shell or an agent started, so a
+// build's rustcs are its cargo's and each of an agent's tool calls is its own). The programs touching inside the folder
+// when he closed it are the tops of the runs with live touches there then (closeRecord); a later touch inside reopens it
+// when its run's top isn't one of them, and neither its run nor any run on its walk up to its top is one of the prompt's
+// own programs (PROMPT_PROGRAMS, by each run's own command line). A circle's pid, command line and start say nothing of
+// which of its runs touched (its newest run's, its earliest shown one's), so none is read: the closing build writing on
+// after `cargo --version` or after an agent's next tool call is still the build, and a typed `z foo`, a quick `mise
+// install` or a backgrounded `mise run dev &` reopens though the prompt's `zoxide add` or `mise hook-env` names its circle.
+// A touch whose run isn't known (null) can't be judged: passed over. After an engine restart a close kept across it may
+// reopen at its own command's next touch: a run whose starter ended before the new engine started has no `up` there, so
+// its top sits lower than it did at the close (its key still matches; runs.js).
 // ((MOD-2C4d, the review of mod-2c-truth's issues 2-5, 14 and 16) What's inside a folder is by absolute place (placesOf's
-// abs), so the project's paths are inside a folder above the project (~/projects/, ~/, /). A who row names a circle, and a
-// circle's pid, argv and start are its newest run's: a touch older than its run's start belongs to an earlier run of it,
-// no new program (the closing build's writes after `cargo --version`, or after an agent's next tool call). The programs
-// the prompt runs on its own (PROMPT_PROGRAMS) never reopen. A touch's own time is what's compared with the close's: a
-// late one's real time (changes.js moves a late copy's who times to its arrival), so a touch made before the close that
-// came after it reopens nothing; one at or before Row life's floor (FLOOR) none either. The layout judges only the entries
-// that changed since the layout before (the index's records), all of them for a close it hasn't judged yet.
-/** Process PR's run in picture processes BYID: [id, pid] of its topmost ancestor below a terminal's shell or an agent
- * (itself when none is above it). */
-export function runOf(pr, byId) {
-  if (!pr || typeof pr.id !== "string") return null;
-  const top = runTopOf(pr, byId, agentIds(byId).ids);
-  return [top.id, Number(top.pid) || 0];
-}
-function runTopOf(pr, byId, agents) {
-  let top = pr;
-  for (let up = byId.get(pr.parent), n = 0; up && n < 512; up = byId.get(up.parent), n++) {
-    if (shellOf(up) || agents.has(up.id) || agents.has(top.id)) break;
-    top = up;
-  }
-  return top;
-}
-// ((MOD-2C4d, item 4: the lead's call with the owner, "yes I'm aligned with your suggestions") The programs his prompt runs
-// on its own never reopen a folder closed by hand: round 2c has no shell hook, so they're known by program and subcommand
-// (a program's name, its first argument; null: any run), and whatever they start (a git starship starts) with them. A
-// typed `mise install` or `z foo` reopens as any program does. Their touches are still rows, counted inside the closed
-// folder; nothing is hidden. Round 3's shell hook replaces the list. PROMPT_WORDS: Settings › Map's line.
-export const PROMPT_PROGRAMS = Object.freeze([Object.freeze(["starship", null]), Object.freeze(["mise", "hook-env"]), Object.freeze(["zoxide", "add"])]);
+// abs), so the project's paths are inside a folder above the project (~/projects/, ~/, /). A touch's own time is what's
+// compared with the close's: a late one's real time (changes.js moves a late copy's who times to its arrival), so a touch
+// made before the close that came after it reopens nothing; one at or before Row life's floor (FLOOR) none either. The
+// layout judges only the entries that changed since the layout before (the index's records), all of them for a close it
+// hasn't judged yet.
+/** Run KEY's top in picture PIC (runs.js runWalk over its run table): the key of the command it belongs to, itself when
+ * the picture has no entry for it; null for no key. */
+export function runTop(pic, key) { return typeof key === "string" ? runWalk(key, runsOf(pic), walkCtx(pic)).top : null; }
+// (The prompt's own programs, runs.js PROMPT_PROGRAMS: Settings › Map says them.)
+export { PROMPT_PROGRAMS };
 export const PROMPT_WORDS = `Your prompt's own programs don't reopen a folder you closed: ${PROMPT_PROGRAMS.map(([p, s]) => s ? `${p} ${s}` : p).join(", ")}.`;
-const progName = pr => { const s = String(pr?.name ?? ""), i = s.lastIndexOf("/"); return i >= 0 ? s.slice(i + 1) : s; };
-/** Whether process PR is one of the prompt's own programs (PROMPT_PROGRAMS). */
-export function promptProgram(pr) {
-  const n = progName(pr);
-  for (const [p, sub] of PROMPT_PROGRAMS) if (n === p && (sub === null || (Array.isArray(pr?.argv) && String(pr.argv[1] ?? "") === sub))) return true;
-  return false;
-}
-/** Whether PR or a process its parents reach is one of the prompt's own programs (BYID: its picture's processes by id). */
-export function fromPrompt(pr, byId) {
-  for (let p = pr, n = 0; p && n < 512; p = byId.get(p.parent), n++) if (promptProgram(p)) return true;
-  return false;
-}
-/** A close record's form: V's runs and time, or null when V isn't a close (true: opened by hand; absent; REOPENED). */
-export const closeOf = v => v === false ? NO_CLOSE : v && typeof v === "object" && !Array.isArray(v) ? { runs: Array.isArray(v.runs) ? v.runs.filter(x => Array.isArray(x) && typeof x[0] === "string") : [], at: Number.isFinite(v.at) ? v.at : -Infinity } : null;
+/** A close record's form: V's run keys and time, or null when V isn't a close (true: opened by hand; absent; REOPENED). */
+export const closeOf = v => v === false ? NO_CLOSE : v && typeof v === "object" && !Array.isArray(v) ? { runs: Array.isArray(v.runs) ? v.runs.filter(x => typeof x === "string") : [], at: Number.isFinite(v.at) ? v.at : -Infinity } : null;
 const NO_CLOSE = Object.freeze({ runs: Object.freeze([]), at: -Infinity });
 const NO_KEYS = Object.freeze([]);
 // ((MOD-2C4d, the review's issue 14) A group whose close gave way: open (the ripple reaches the file) while its row lives,
@@ -315,32 +298,36 @@ function insideOf(a, A, pat) {
   return patternOf(j < 0 ? rest : rest.slice(0, j)) === pat;
 }
 /** The close record for folder (or group) KEY (its row's key) in picture PIC at NOW (ms) with Row life LIFE (ms) and Row
- * life's FLOOR (epoch ms; none: -Infinity): the runs of every program with a touch inside it whose row lives now (within
- * Row life, after the floor), {runs, at: NOW}. */
+ * life's FLOOR (epoch ms; none: -Infinity): the tops of the runs with a touch inside it whose row lives now (within Row
+ * life, after the floor): each row's run (its newest touch's) and each kind's run another run touched last, at that
+ * kind's time; {runs: [KEY, ...], at: NOW}. */
 export function closeRecord(pic, key, now, life, floor = -Infinity) {
-  const byId = byIdOf(pic?.procs), PL = placesOf(pic), [A, pat] = placeOfKey(String(key ?? ""), PL), runs = [], seen = new Set();
+  const PL = placesOf(pic), [A, pat] = placeOfKey(String(key ?? ""), PL), T = runsOf(pic), C = walkCtx(pic), runs = [], seen = new Set();
   const since = Math.max(now - life, Number.isFinite(floor) ? floor : -Infinity);
+  const add = k => { if (typeof k !== "string") return; const top = runWalk(k, T, C).top; if (!seen.has(top)) { seen.add(top); runs.push(top); } };
   for (const list of [pic?.files, pic?.outside]) for (const e of Array.isArray(list) ? list : []) {
     if (!e || typeof e.path !== "string" || !Array.isArray(e.who) || !insideOf(PL.abs(e.path), A, pat)) continue;
     for (const w of e.who) {
-      if (!Array.isArray(w) || !(Number(w[3]) > since)) continue;
-      const r = runOf(byId.get(w[0]), byId), k = r ? `${r[0]}\u0000${r[1]}` : null;
-      if (r && !seen.has(k)) { seen.add(k); runs.push(r); }
+      if (!Array.isArray(w)) continue;
+      if (Number(w[3]) > since) add(runOfRow(w));
+      const kr = kindRunsOf(w), o = kr === null ? null : timesOf(w);
+      if (o !== null) for (const k in kr) if (Number(o[k]) > since) add(kr[k]);
     }
   }
   return { runs, at: now };
 }
-/** Whether entry E at absolute place A gives way to close record REC (MINE: its runs' keys) of the folder or group at
+/** Whether entry E at absolute place A gives way to close record REC (MINE: its run keys) of the folder or group at
  * absolute place F (PAT: a group's pattern): a touch inside it of its own time after the close's, after Row life's floor
- * (X.floor), by a program whose run isn't one of the close's: not an earlier run of a circle (its touch older than its
- * run's start), not the prompt's own (fromPrompt), not one the picture no longer has (it can't be judged: passed over). X:
- * the layout's processes (byId, run: a process's run, kept a layout; abs: a path's absolute place).
+ * (X.floor), by a run whose top isn't one of the close's and that isn't the prompt's own (runs.js runWalk's prompt): a
+ * row's newest touch by its run, and each kind another run touched last by that run, at that kind's time; a touch whose
+ * run isn't known (null) can't be judged: passed over. X: the layout's runs (run: a key's walk, kept a layout; abs: a
+ * path's absolute place).
  * ((MOD-2C4e, the review of MOD-2C4d's issue 5: the closing build writing on cost 1.6 ms a layout on the quick path, 4-7
  * ms on the whole one) Only touches newer than the close are judged: E's own newest time (`real` for a late copy, its
- * arrival for the floor) not after the close's is passed over at once, before its rows and its place. CLS: what each
- * toucher is to this close, kept a layout (classOf: NEVER for the close's own runs and the prompt's, GONE for one the
- * picture no longer has, else its run), so a row of the closing build costs one look-up; A (null: X.abs) and the folder's
- * insides are worked out only for a row that could give way. */
+ * arrival for the floor) not after the close's is passed over at once, before its rows and its place. CLS: what each run
+ * is to this close, kept a layout (classOf: NEVER for the close's own runs and the prompt's, else its walk), so a row of
+ * the closing build costs one look-up; A (null: X.abs) and the folder's insides are worked out only for a row that could
+ * give way. */
 function gives(e, a, F, pat, rec, mine, X, cls) {
   CLOSE_LOOKS.n++;
   const who = e?.who;
@@ -349,30 +336,33 @@ function gives(e, a, F, pat, rec, mine, X, cls) {
   const cur = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, late = typeof e.real === "number" && cur !== null;
   if (cur !== null && !((late ? e.real : cur) > rec.at && cur > X.floor)) return false;
   const d = late ? cur - e.real : 0;
+  // (Touch AT (ms, as the row says it) by run K: after the close and the floor, by a run that isn't the close's.)
+  const after = (at, k) => {
+    if (typeof k !== "string") return false;
+    let r = cls.get(k);
+    if (r === undefined) r = classOf(k, mine, X, cls);
+    return r !== NEVER && at - d > rec.at && at > X.floor;
+  };
   let inside = null;
   CLOSE_LOOKS.rows += who.length;
   for (let i = 0; i < who.length; i++) {
     const w = who[i];
     if (!Array.isArray(w)) continue;
-    let r = cls.get(w[0]);
-    if (r === undefined) r = classOf(w[0], mine, X, cls);
-    if (r === NEVER || r === GONE) continue;
-    const at = Number(w[3]);
-    if (!(at - d > rec.at) || !(at > X.floor) || at - d < r.started) continue;
+    let by = after(Number(w[3]), runOfRow(w));
+    if (!by) { const kr = kindRunsOf(w), o = kr === null ? null : timesOf(w); if (o !== null) for (const k in kr) if (after(Number(o[k]), kr[k])) { by = true; break; } }
+    if (!by) continue;
     if (inside === null) { CLOSE_LOOKS.inside++; inside = insideOf(a ?? X.abs(e.path), F, pat); }
     return inside;
   }
   return false;
 }
-// ((MOD-2C4e) What process ID is to a close against MINE: NEVER (one of its runs, or the prompt's own), GONE (the picture
-// doesn't have it), else its run ({key, started, prompt}); kept in CLS for the layout.)
-const NEVER = 0, GONE = 1;
-function classOf(id, mine, X, cls) {
+// ((MOD-2C4e) What run KEY is to a close against MINE: NEVER (its top one of the close's, or the prompt's own on its walk),
+// else its walk ({top, prompt}); kept in CLS for the layout.)
+const NEVER = 0;
+function classOf(key, mine, X, cls) {
   CLOSE_LOOKS.who++;
-  const pr = X.byId.get(id);
-  let c = GONE;
-  if (pr) { const r = X.run(pr); c = r.prompt || mine.has(r.key) ? NEVER : r; }
-  cls.set(id, c);
+  const r = X.run(key), c = r.prompt || mine.has(r.top) ? NEVER : r;
+  cls.set(key, c);
   return c;
 }
 
@@ -828,10 +818,13 @@ export function treeLayout(pic, o = {}) {
   // while its row lives (L.letGo after the rows, issue 14).)
   const reopened = [], reopenedKeys = [];
   if (open.size) {
-    const pb = byIdOf(pic?.procs), agents = agentIds(pb).ids, runs = new Map();
-    const X = { byId: pb, floor: LF.floor, run: pr => {
-      let r = runs.get(pr.id);
-      if (r === undefined) { const top = runTopOf(pr, pb, agents); r = { key: `${top.id}\u0000${Number(top.pid) || 0}`, started: Number.isFinite(top.started) ? top.started : -Infinity, prompt: fromPrompt(pr, pb) }; runs.set(pr.id, r); }
+    // ((CLOSE-RUNS) A run key's walk (runs.js runWalk: {top, prompt}) over the picture's run table, each key's once a layout;
+    // the table and the walk's context taken at the first.)
+    const runs = new Map();
+    let RT = null, RC = null;
+    const X = { floor: LF.floor, run: key => {
+      let r = runs.get(key);
+      if (r === undefined) { if (RT === null) { RT = runsOf(pic); RC = walkCtx(pic); } r = runWalk(key, RT, RC); runs.set(key, r); }
       return r;
     } };
     const cj = new Map(), was = ix?.cj instanceof Map ? ix.cj : null;
@@ -839,9 +832,9 @@ export function treeLayout(pic, o = {}) {
     X.abs = absOf;
     // (What a close's judgment found, by its stamp, kept on the index: one that gave way stays given way for the same close,
     // as the whole path finds it again, until main.js forgets it (a cut before its write, a copy that doesn't write).)
-    // ((MOD-2C4e, the review of MOD-2C4d's issue 5) CLS: each toucher's class for this close (gives), made as its rows come.)
+    // ((MOD-2C4e, the review of MOD-2C4d's issue 5) CLS: each run's class for this close (gives), made as its rows come.)
     const judge = (k, rec) => {
-      const [F, pat] = placeOfKey(k, PL), mine = new Set(rec.runs.map(r => `${r[0]}\u0000${Number(r[1]) || 0}`));
+      const [F, pat] = placeOfKey(k, PL), mine = new Set(rec.runs);
       const stamp = `${rec.at}\u0000${[...mine].join("\u0001")}`, before = was?.get(k), cls = new Map();
       let gave = false;
       if (ix !== null && changed !== null && before?.stamp === stamp) { gave = before.gave; if (!gave) for (const x of changed) if (gives(x.e, x.a, F, pat, rec, mine, X, cls)) { gave = true; break; } }
