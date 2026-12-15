@@ -340,11 +340,5 @@
   "nav.js",
   "    this.save();\n    prunePanes();\n",
   "    this.save();\n"
- ],
- [
-  "SH-73 (Monitor.feedWake) a copy of a build taken over woken as a live one",
-  "main.js",
-  "  feedWake() { if (this.closed || PARTS.get(this.pk) !== this) return;",
-  "  feedWake() { if (this.closed) return;"
  ]
 ]

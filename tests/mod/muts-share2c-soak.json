@@ -1,0 +1,14 @@
+[
+ [
+  "SH-S0 (comment only, must survive) the take-over guard's words",
+  "main.js",
+  "  // (Not a copy closed, nor one of a build taken over (its PARTS let go: takeOver): nothing of it is to run again, and its\n",
+  "  // (Not a copy closed, nor a copy of a build taken over (its PARTS let go: takeOver): nothing of it is to run again, and its\n"
+ ],
+ [
+  "SH-73 (Monitor.feedWake) a copy of a build taken over woken as a live one",
+  "main.js",
+  "  feedWake() { if (this.closed || PARTS.get(this.pk) !== this) return;",
+  "  feedWake() { if (this.closed) return;"
+ ]
+]

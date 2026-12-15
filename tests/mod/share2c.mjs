@@ -483,8 +483,20 @@ if (on(8)) {
   const p4 = again(p3, 6, 150);
   await play(w, [p4]);
   assert(slicing && lay.pic.seq === 6 && pane.pic.seq === 6 && mis() === 0, `(c) another view's loop started again mid-apply: the apply went on (${Boolean(slicing)}, seq ${lay.pic.seq}/${pane.pic.seq}), no misfit (${mis()})`);
+  // ((SHARE-2Cb) (d) The pane's loop cut off (cutOff: its loop's job marked cut, Herdr's cut seen) while the layout's apply
+  // goes on: the Book is let go only by the view whose apply it is, so the apply goes on, is published and taken by the
+  // pane; no misfit, no whole picture asked (main.js cutOff; planted bug SH-37: the Book let go all the same, the layout's
+  // apply answered null and a whole picture asked).)
+  let cutDuring = null;
+  const cm = pane.cutMark.bind(pane), cuts0 = pane.cuts ?? 0;
+  B.applyJob = (a, key) => { const j = aj(a, key), r0 = j.run.bind(j); j.run = ms => { const r = r0(ms === Infinity ? ms : 0); if (r === undefined && j.by === lay && cutDuring === null) { cutDuring = j; pane.cutMark = () => ({ ...cm(), loop: true }); S.call(w.roots[1], "event", cx => { try { pane.cutOff(cx); } finally { pane.cutMark = cm; } }); } return r; }; return j; };
+  const p5 = again(p4, 7, 150);
+  await play(w, [p5]);
+  assert(cutDuring && (pane.cuts ?? 0) > cuts0 && lay.pic.seq === 7 && pane.pic.seq === 7 && mis() === 0 && wholes() === 0,
+    `(d) another view's loop cut off mid-apply: the apply went on and was taken (cut ${Boolean(cutDuring)}, the pane's cuts ${(pane.cuts ?? 0) - cuts0}, seq ${lay.pic.seq}/${pane.pic.seq}), no misfit (${mis()}), no whole picture asked (${wholes()})`);
+  B.applyJob = aj;
   noErrors(w);
-  pass("8: answers that no longer fit the space's Book: two asks apart, the second answer dropped (no misfit, no whole picture); one that comes while another view's apply goes on in slices waits for that picture; another view's loop started again mid-apply doesn't let the apply go");
+  pass("8: answers that no longer fit the space's Book: two asks apart, the second answer dropped (no misfit, no whole picture); one that comes while another view's apply goes on in slices waits for that picture; another view's loop started again mid-apply doesn't let the apply go, nor does another view's loop cut off mid-apply");
 }
 
 // ---- 9. A space's first big picture taken from the Feed is staged -----------------------------------------------------
