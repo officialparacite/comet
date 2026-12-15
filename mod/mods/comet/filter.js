@@ -169,7 +169,7 @@ export class Filters {
     // ((SHOW-M5) The chips' lens (lens.js), not a list of kinds: the processes stay, the tree's entries are the lens's.)
     const set = (find, ids) => treeVisible(pic, { now, find, ids, lens: this.lens(pic), count, rank: this.settings.rank, pick,
       whole: this.whole, ticks: this.ticks(), places: this.settings.places, track: this.m.tracked?.()?.terminal ?? null,
-      health: this.health, point: this.m.pointed?.() ?? null });
+      health: this.health, point: this.m.pointed?.() ?? null, alarm: this.m.alarmRule?.(now) ?? undefined });
     const g0 = this.going;
     if (!tick && g0 && g0.find === this.good && g0.space === (this.m.space?.id ?? null) && this.lastPic === pic && pattern(this.good).ok) return this.kept(pic, set);
     for (;;) {

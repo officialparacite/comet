@@ -208,8 +208,9 @@ if (on()) {
   await w.frame(600);
   const m = w.monitor();
   assert.equal(m.state, "gone", "(the layout: the marked space gone)");
-  assert.equal(text(w.byId("map-notice")), "This space isn't there any moreHerdr closed it: the chip at the top left marks another.", text(w.byId("map-notice")));
-  assert.equal(hintText(w), "The marked space isn't one of Herdr's spaces any more \u00b7 the chip at the top left marks another", hintText(w));
+  // ((ALERT-2Cc, HANDTEST-2C's finding) Tree mode's bar has no chip at its top left: "…" › Marked space marks another.)
+  assert.equal(text(w.byId("map-notice")), "This space isn't there any moreHerdr closed it: \u2026 \u203a Marked space marks another.", text(w.byId("map-notice")));
+  assert.equal(hintText(w), "The marked space isn't one of Herdr's spaces any more \u00b7 \u2026 \u203a Marked space marks another", hintText(w));
   noErrors(w);
   pass("(DOCK-2C2, finding 5) a pane whose picked space Herdr closed shows nothing in the panel; the hint line names it (comet-core's name, else \"the space picked here\"), says … › Space shown picks another and its ✕ closes the pane; the layout's gone mark says the chip marks another, never to close a pane");
 }

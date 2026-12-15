@@ -1,0 +1,4 @@
+[
+ ["AE-7 no own row: a deletion by any toucher alerts (alarmBy)", "lens.js", "Number.isFinite(at0) && L0 !== null && at0 >= L0 && inW(", "Number.isFinite(at0) && L0 !== null && inW("],
+ ["AE-8 no own row: a deletion before the window alerts (alarmBy)", "lens.js", "at0 >= L0 && inW(typeof e.gone === \"number\" ? e.gone : L0); }", "at0 >= L0; }"]
+]

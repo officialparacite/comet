@@ -33,13 +33,16 @@ import { procColor } from "./hues.js";
 import { U, RED, textW, num } from "./look.js";
 // ((SHOW-M5) The chips' lens: the tree's entries as it sees them, and the processes a row in the tree owes to them.)
 // ((CLOSE-RUNS) And a who row's run and kind runs, for the close rule.)
-import { lensEntry, lensTouchers, timesOf, alarmOf, runOfRow, kindRunsOf } from "./lens.js";
+import { lensEntry, lensTouchers, timesOf, alarmAt, alertTimes, keptLit, runOfRow, kindRunsOf } from "./lens.js";
 // ((CLOSE-RUNS) The close rule's runs: each picture's run table, the walk to a run's top, the prompt test (runs.js).)
 import { runsOf, walkCtx, runWalk, PROMPT_PROGRAMS } from "./runs.js";
 // ((ROWLIFE-2C) Row life's floor: a change of Row life never brings dead rows back.)
 import { floorFor, sinceOf } from "./rowlife.js";
 // ((MD) The own files tree mode leaves out: none (round 2).)
 const NO_OWN = new Set();
+// ((ALERT-2Cc) The most an alert's touch and the row's newest touch can be apart and share one light (ms): a take's light
+// waits no longer (tabs.js PREV_MS, its cable's growth, the replay and the ripple).
+export const SAME_TAKE_MS = 3000;
 
 // ((B2-X) The Map choice went with boxes mode (round 2): the tree is the only map.)
 // The `group` switch in shared comet.try: on when absent.
@@ -408,11 +411,36 @@ export function treeLayout(pic, o = {}) {
   const alerted = new Set((pic?.alerts ?? []).map(a => a?.path).filter(Boolean));
   // ((MOD-2C4d, the review's issue 1) A row is an alert's (red, ⚠) by lens.js alarmOf: an alert names it, or it's sensitive
   // and more than its details were read; a stat of .env or ~/.ssh is drawn as the details read it is.)
-  const isSens = e => alarmOf(e, alerted);
+  // ((ALERT-2Cc, the lead's rule, Dec 15) Only while that touch lives: ALARMTA(E), its touch (lens.js alarmAt: its newest
+  // that's more than a details read, or the one an alert names; -Infinity: none), drawn as an alert while ALARMLIT (its
+  // light) plus Row life is after NOW, the floor by the touch (tabs.js kindEnds' rule), so a later details read of a file
+  // that alerted earlier (ls -la, the prompt's stat) is drawn as the details read it is. ALARMLIT: that touch's light, LIT's, else the one kept for it (KT, KL: the touch and light a record or the layout before kept;
+  // flow.js keeps a path's newest touch's light alone, so a details read lit since leaves LIT the content read's own time),
+  // else, while none was ever seen for it, the light of the row's newest touch T0 when that came within SAME_TAKE_MS of it
+  // (a take that brought both, cat and the prompt's stat: one ripple, one light for the row, flow.js take's; no touch's
+  // light waits that long, tabs.js PREV_MS). BA: those kept lights of the layout before (L.alarmK: every sensitive
+  // entry's alert's touch and its light, the index's kept from layout to layout, the whole path's made in its one pass).
+  // ALARMS: the paths drawn as alerts in this layout (L.alarms, for every reader that draws one: files.js, list.js,
+  // point.js, flow.js, main.js's ⚠ count); ALARML: each one's touch and its light (L.alarmL: life.js redNextOf, when the
+  // first stops while its row lives on: the tree is laid out again then).)
+  const alertAt = alertTimes(pic), BA = B?.alarmK instanceof Map ? B.alarmK : null;
+  const alarmTa = e => alarmAt(e, alertAt.get(e.path));
+  const alarmLit = (ta, p, kt, kl, t0) => {
+    if (!(ta > LF.floor)) return -Infinity;
+    const l = LIT !== null ? LIT(p, ta) : ta;
+    if (kt === ta && kl > l) return kl;
+    if (l === ta && LIT !== null && t0 !== null && t0 >= ta) { const lr = LIT(p, t0); if (lr > t0 && lr - ta <= SAME_TAKE_MS) return lr; }
+    return l;
+  };
+  const isSens = e => { const ta = alarmTa(e), k = BA?.get(e.path); return alarmLit(ta, e.path, k?.[0], k?.[1], lastOf(e)) + life > now; };
+  const alarms = new Set(), alarmL = new Map();
+  let alarmK = null;
   // ((MD, round 2: "nothing is exempt"; P2's and P3's finding) A program's own files are tree rows as any others: none
   // left out (the visible set folds none in tree mode, treevis.js).)
   const ownOut = NO_OWN;
   const lit = V?.lit instanceof Set ? V.lit : null, held = V?.held instanceof Set ? V.held : new Set(), whole = Boolean(V?.gray);
+  // ((ALERT-2Cd) The paths a search lights only for an alert (treevis.js alertLit): lit while their alert's look lives.)
+  const aLit = lit !== null && V?.alertLit instanceof Set && V.alertLit.size ? V.alertLit : null;
   // ((SHOW-M5) The chips' lens (treevis.js hands it with the set): each entry the tree takes is its lens entry (lens.js), so
   // a row's life and kinds are its touches of the kinds on; BRIGHT: the processes with a touch of a kind on behind a live
   // row of this layout (the process Inspector lights only them, and only they keep a cable: the list matches the tree).)
@@ -475,8 +503,13 @@ export function treeLayout(pic, o = {}) {
   // closes it judged before are judged against (null: the whole layout, every entry).)
   let changed = null;
   if (quick) {
-    ix = IX ?? { life, floor: LF.floor, nodes, recs: new Map(), w: 0, marks: [], hk: [], hv: [], lid: null, ln: null, now: -Infinity, own: null, alerted: null, kept: new Set() };
+    ix = IX ?? { life, floor: LF.floor, nodes, recs: new Map(), w: 0, marks: [], hk: [], hv: [], lid: null, ln: null, now: -Infinity, own: null, alerted: null, kept: new Set(), alarmed: new Set() };
     ix.kept ??= new Set();
+    // ((ALERT-2Cc) The records drawn as alerts (sens), each looked at again once its alert's look ends (sa) while it lives;
+    // every sensitive record's alert's touch and its light (alarmK: L.alarmK, for a whole-path layout after this one).)
+    ix.alarmed ??= new Set();
+    alarmK = ix.alarmK ??= new Map();
+    if (alarmK.size > 4096) alarmK.clear();
     const recs = ix.recs, w0 = ++ix.w;
     mw = w0;
     changed = [];
@@ -617,10 +650,12 @@ export function treeLayout(pic, o = {}) {
       let x = recs.get(p);
       if (x !== undefined && x.s === w0) return;
       // ((MOD-2C6) Its Row life from its light (LIT); the floor by the touch's own time.)
-      const t0 = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, t = t0 === null || LIT === null ? t0 : LIT(p, t0), sens = alarmOf(e, alerted);
+      // ((ALERT-2Cc) An alert's while its touch that's more than a details read lives (SA: till then; isSens).)
+      const t0 = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, t = t0 === null || LIT === null ? t0 : LIT(p, t0), ta = alarmTa(e);
+      const k0 = x === undefined ? BA?.get(p) : undefined, tl = alarmLit(ta, p, x !== undefined ? x.ta : k0?.[0], x !== undefined ? x.tl : k0?.[1], t0), sa = tl + life, sens = sa > now;
       // ((MOD-2C4) A folder's own entry counts once it has a touch (foOf), as a file's.)
       const fo = foOf(e), counts = (fo || !(e.folder && !e.folded)) && (sens || ownOut.size === 0 || !ownOut.has(p));
-      if (!counts) { if (x !== undefined) { off(x, p); tally(x, -1); recs.delete(p); } return; }
+      if (!counts) { if (x !== undefined) { off(x, p); tally(x, -1); recs.delete(p); ix.alarmed.delete(x); } return; }
       // ((ROWLIFE-2C2, the review's finding F) rowlife.js alive() written out (LF.floor is floorFor's already): it ran for
       // every entry of every layout, about a quarter of the whole entries' way in an interpreter.)
       const show = t !== null && t0 > LF.floor && life - (now - t) > 0;
@@ -631,15 +666,20 @@ export function treeLayout(pic, o = {}) {
       if (x === undefined) {
         let a = ABS.get(p);
         if (a === undefined) { a = PL.abs(p); ABS.set(p, a); }
-        x = { e, a, t, w, sens, dir, fo, live: true, held: false, unlit: false, n: null, ii: -1, s: w0, on: false };
+        x = { e, a, t, w, sens, sa, ta, tl, dir, fo, live: true, held: false, unlit: false, n: null, ii: -1, s: w0, on: false };
+        if (ta > -Infinity) alarmK.set(p, [ta, tl]);
         recs.set(p, x); seen++; changed.push(x);
+        if (sens) ix.alarmed.add(x);
         tally(x, 1);
         if (show) add(x);
         return;
       }
       x.s = w0; seen++;
       const was = x.e;
-      x.e = e;
+      const hadTa = x.ta > -Infinity;
+      x.e = e; x.sa = sa; x.ta = ta; x.tl = tl;
+      if (ta > -Infinity) alarmK.set(p, [ta, tl]); else if (hadTa) alarmK.delete(p);
+      if (sens) ix.alarmed.add(x); else if (x.sens) ix.alarmed.delete(x);
       if (was !== e) changed.push(x);
       if (!show || !x.on) { off(x, p); set(x, t, w, sens, dir, fo); if (show) add(x); return; }
       if (w === x.w && sens === x.sens && dir === x.dir && fo === x.fo && Boolean(was.did || was.gone) === Boolean(e.did || e.gone) && t >= x.t) {
@@ -674,6 +714,8 @@ export function treeLayout(pic, o = {}) {
       // ((MOD-2C6b) And those a whole-path layout kept for this index meanwhile (keep0 below).)
       if (ix.relit) for (const p of ix.relit) again(p);
       while (ix.hk.length && ix.hk[0] <= now) { const x = heapPop(ix); if (x.on && x.t + life <= now && recs.get(x.e.path) === x) see(x.e); }
+      // ((ALERT-2Cc) And each alert's record whose alert's look ended since (a details read keeps its row on): plain now.)
+      if (ix.alarmed.size) for (const x of ix.alarmed) { if (recs.get(x.e.path) !== x || !x.sens) ix.alarmed.delete(x); else if (x.sa <= now) see(x.e); }
     } else {
       for (const e of pic?.files ?? []) see(e);
       for (const e of pic?.outside ?? []) see(e);
@@ -685,6 +727,8 @@ export function treeLayout(pic, o = {}) {
       for (let i = (K.length >> 1) - 1; i >= 0; i--) heapDown(ix, i);
     }
     Object.assign(ix, { lid: log?.ix ?? null, ln: log?.n ?? null, now, own: ownOut, alerted, relit: null });
+    // ((ALERT-2Cc) The paths drawn as alerts, and the first moment one's look ends while its row lives on.)
+    for (const x of ix.alarmed) { if (recs.get(x.e.path) !== x || !x.sens) { ix.alarmed.delete(x); continue; } if (!x.on) continue; alarms.add(x.e.path); alarmL.set(x.e.path, [x.ta, x.tl, lastOf(x.e)]); }
     // ((SPEED-3) Each record that came on, went off or changed its kind: the kept lists of the folders it's in follow.)
     for (const x of chg) {
       const k1 = x.on ? kindOf(x.e) : null;
@@ -723,22 +767,28 @@ export function treeLayout(pic, o = {}) {
     const inFirst = a => F !== null && under(a, F);
     const take = (e0, mine) => {
       if (!e0 || typeof e0.path !== "string" || (!e0.path && !e0.folder)) return;
-      const sens = isSens(e0);
+      // ((ALERT-2Cc) An alert's while its touch that's more than a details read lives (SA: till then).)
+      const ta = alarmTa(e0), k0 = BA?.get(e0.path), tl = alarmLit(ta, e0.path, k0?.[0], k0?.[1], lastOf(e0)), sens = tl + life > now;
+      if (ta > -Infinity) (alarmK ??= new Map()).set(e0.path, [ta, tl]);
       // ((MOD-2C4) A folder's own entry with a touch is taken as a file's (fo); one with none only for the whole space.)
       const folder = Boolean(e0.folder && !e0.folded), fo = folder && foOf(e0);
       if (folder && !fo && !(whole && mine)) return;
       if (!sens && ownOut.size > 0 && ownOut.has(e0.path)) return;
-      const unlit = lit ? !lit.has(e0.path) : false;
+      const unlit = lit ? !lit.has(e0.path) || (aLit !== null && !sens && aLit.has(e0.path)) : false;
       if (unlit && !whole) return;
       // ((SHOW-M5) Through the lens: its touches of the kinds on (none: the whole space's untouched row).)
       const le = LENS && (!folder || fo) ? lensEntry(e0, LENS) : e0, e = le ?? e0;
       // ((MOD-2C6b, REV-MOD-2C6's Medium) Its Row life from its light (LIT), the floor by the touch's own time, as the index
       // path has it: a search, a chip's lens, tracking, held rows and Dead boxes "gray" counted from the touch, 👁 and the
       // death timer from the light. Its touchers bright by the same rule (lens.js lensTouchers' LIT).)
-      const t0 = LENS && (le === null || unlit) ? null : lastOf(e), t = t0 === null || LIT === null ? t0 : LIT(e.path, t0);
+      // ((ALERT-2Cc) A row whose newest touch is its alert's (⚠'s lens keeps only those) lives from that touch's light as
+      // its red does (TL: kept once known; flow.js keeps a path's newest touch's light alone, a details read's since).)
+      const t0 = LENS && (le === null || unlit) ? null : lastOf(e), t1 = t0 === null || LIT === null ? t0 : LIT(e.path, t0), t = t0 !== null && t0 === ta && tl > t1 ? tl : t1;
       const left = t === null || (folder && !fo) || !(t0 > LF.floor) ? 0 : Math.min(life, life - (now - t));
       const live = left > 0;
-      if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0, LIT, LF.floor);
+      // ((ALERT-2Cd) Its alert's touch lit as its red row is (TL), so its toucher dims with that row, not up to a cable's wait
+      // before it.)
+      if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0, ta > -Infinity && tl > -Infinity ? keptLit(LIT, ta, tl) : LIT, LF.floor);
       const isHeld = !live && held.size > 0 && held.has(e.path);
       if (!live && !isHeld && !(whole && mine)) return;
       let a = ABS.get(e.path);
@@ -747,6 +797,7 @@ export function treeLayout(pic, o = {}) {
       const dir = folder || Boolean(e.folded) || placeFolded(e);
       // ((FIX) HOLD: the pointer (or the ⚠ chip's pick) holds its path in the visible set, live or not: never in "+N more".)
       items.push({ e, a, t, live, sens, dir, fo, held: isHeld, hold: held.size > 0 && held.has(e.path), unlit, w: 1 });
+      if (sens && (live || isHeld)) { alarms.add(e.path); alarmL.set(e.path, [ta, tl, lastOf(e0)]); }
     };
     for (const e of pic?.files ?? []) take(e, true);
     for (const e of pic?.outside ?? []) take(e, false);
@@ -1327,7 +1378,7 @@ export function treeLayout(pic, o = {}) {
   else if (grays.length) {
     const at = new Map(grays.map(r => [r.a, 0])), tagAt = new Map(grays.map(r => [r.a, r.tag]));
     for (const e of [...(pic?.files ?? []), ...(pic?.outside ?? [])]) {
-      if (!e || typeof e.path !== "string" || (!e.path && !e.folder) || (!isSens(e) && ownOut.size > 0 && ownOut.has(e.path))) continue;
+      if (!e || typeof e.path !== "string" || (!e.path && !e.folder) || (ownOut.size > 0 && ownOut.has(e.path) && !isSens(e))) continue;
       // ((R2F-c) As the index: an entry with no touch time weighs nothing; any other 1, an engine's fold too; ((MOD-2C4)
       // a folder's own entry with a touch too, counted from its folder up as a file is.)
       if (lastOf(e) === null) continue;
@@ -1718,6 +1769,9 @@ export function treeLayout(pic, o = {}) {
     // ((SHOW-M5) The chips' lens this layout saw its entries through (null: everything shows), and the processes bright under
     // it (null without one).)
     lens: LENS, bright,
+    // ((ALERT-2Cc) The paths drawn as alerts (isSens), and each one's touch that makes it one, that touch's light and the
+    // entry's newest touch ([t, light, newest]: life.js redNextOf, when the first stops; the tree is laid out again then).)
+    alarms, alarmL, alarmK,
     // ((MOD-2C4, item 7) The closes by hand another program's touch gave way to: main.js forgets them in the shared state.)
     reopened,
     // ((MOD-2C4d, the review's issue 14) The groups reopened (REOPENED) whose row no longer lives: main.js lets them go, so

@@ -6,7 +6,7 @@
 // take), a clear (the 🧹) forgets what moved before it, and caps keep a long build from filling memory. A history
 // process keeps its files at that moment (those it touched in its last row life before it ended: the moment column
 // and the tree's lights read them); a history file keeps who touched it (hover lights and words). Pure: no Herdr calls.
-import { timesOf, foldedTimes, kindsDone, ownCount, alarmOf, movedAway, markRow, unlistedOf } from "./lens.js";
+import { timesOf, foldedTimes, kindsDone, ownCount, alarmOf, alarmAt, alarmBy, movedAway, markRow, unlistedOf } from "./lens.js";
 import { movedTimes } from "./changes.js";
 import { ago, num, ROWLIFE_MOST, secsOf, historyStep, HISTORY_STEPS as STEPS } from "./look.js";
 // ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back, nor takes a let-go row back (rowlife.js).)
@@ -64,6 +64,10 @@ export function filesAt(pr, byPath, when, life, floor = -Infinity) {
   // (First its order alone, from each file's own time in the process's list (the engine's: its last touch of it), alerts
   // first: no objects yet; then the HIST_PATHS first in that order made whole.)
   const pick = [], es = [], ats = [];
+  // ((ALERT-2Cd, the lead's call: History's triangle belongs to the alert touch itself) AL: whether its own touch of the
+  // file in this moment's window alerted (lens.js alarmBy): cat's moment shows .env's triangle, ls's and the prompt's (a
+  // details read) never, nor one whose content read came before the window.)
+  const al = [];
   let top = -Infinity;
   for (let i = 0; i < list.length; i++) {
     const f = list[i], path = Array.isArray(f) ? f[0] : null;
@@ -73,18 +77,19 @@ export function filesAt(pr, byPath, when, life, floor = -Infinity) {
     if (at > -Infinity && at < from) continue;
     // ((SHOW-M2) A late touch's entry as it really happened.)
     const be = byPath.get(path);
-    pick.push(i); es.push(typeof be?.real === "number" ? realOf(be) : be); ats.push(at);
+    const e = typeof be?.real === "number" ? realOf(be) : be;
+    pick.push(i); es.push(e); ats.push(at); al.push(e?.sensitive === true && alarmBy(e, pr.id, from, at));
     if (at > top) top = at;
   }
   const n = pick.length, keys = new Float64Array(n), SPAN = 1e11, B = 16384, order = new Array(n);
   if (n <= B) {
-    // ((MOD-2C4d, the review's issue 1) Alerts first: lens.js alarmOf (a stat of .env is a details read's row).)
-    for (let j = 0; j < n; j++) { const age = ats[j] === -Infinity ? SPAN : Math.min(SPAN, Math.max(0, Math.round(top - ats[j]))); keys[j] = ((alarmOf(es[j]) ? 0 : SPAN + 1) + age) * B + j; }
+    // ((MOD-2C4d, the review's issue 1) Alerts first: (ALERT-2Cd) the files its touch alerted (AL).)
+    for (let j = 0; j < n; j++) { const age = ats[j] === -Infinity ? SPAN : Math.min(SPAN, Math.max(0, Math.round(top - ats[j]))); keys[j] = ((al[j] ? 0 : SPAN + 1) + age) * B + j; }
     keys.sort();
     for (let j = 0; j < n; j++) order[j] = keys[j] % B;
   } else {
     for (let j = 0; j < n; j++) order[j] = j;
-    order.sort((a, b) => (Number(alarmOf(es[b])) - Number(alarmOf(es[a]))) || (ats[b] - ats[a]) || a - b);
+    order.sort((a, b) => (Number(al[b]) - Number(al[a])) || (ats[b] - ats[a]) || a - b);
   }
   const keep = Math.min(n, HIST_PATHS), out = new Array(keep);
   for (let q = 0; q < keep; q++) {
@@ -121,7 +126,7 @@ export function filesAt(pr, byPath, when, life, floor = -Infinity) {
       if (nw) kinds.push({ k: "new", n: nw });
       if (gone) kinds.push(mark && movedAway(e) ? { k: "gone", n: 1, moved: true } : { k: "gone", n: 1 });
     }
-    out[q] = { path, kinds, at: at > -Infinity ? at : null, sens: alarmOf(e) };
+    out[q] = { path, kinds, at: at > -Infinity ? at : null, sens: al[j] };
     // ((MOD-2C4) A folder's own entry: its name written with its slash.)
     if (e?.folder && (!e.folded || unlistedOf(e))) out[q].dir = true;
     // ((SHOW-M2, the review's finding 4) A library read half bright in the moment column too (halves.js momentEl).)
@@ -172,6 +177,7 @@ export function fileEntry(e, last, moved, color, names) {
   // ((SHOW-M) A library read's entry (Library reads on) stays half bright below the line too: lib.)
   // ((MOD-2C4, TRUTH-2C's finding 1) A folder's own entry kept as a file's: dir, its name written with its slash.)
   // ((MOD-2C4d, the review's issue 1) Its triangle by lens.js alarmOf: a stat of .env is kept as the details read it was.)
+  // ((ALERT-2Cd) History.take keeps it only while the touch that alerted is inside History's window (h.tm).)
   return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id), ...(x.k === "gone" && away ? { moved: true } : {}) })), who, by, sens: alarmOf(e), color: col(by), ...(e.library === true && !e.sensitive ? { lib: true } : {}),
     ...(e.folder && !e.folded ? { dir: true } : {}) };
 }
@@ -206,7 +212,9 @@ export const realEnd = pr => Number.isFinite(pr?.real_ended) ? pr.real_ended : p
 // time stays while the picture still has its entry at that time (stillIn: a take would take it back and the cap count it
 // again), and goes once the entry has left.)
 // ((MOD-2C3d, REV-MOD-2C3c finding 4) took: when the space was taken last (or cleared): History.forget.)
-const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, ix: null, loF: Infinity, loP: Infinity, xs: null, lost: { procs: 0, files: 0 }, gone: { procs: new Map(), files: new Map() }, goneLo: Infinity, held: { procs: new Map(), files: new Map() }, heldAt: -Infinity, ends: null, took: -Infinity });
+// ((ALERT-2Cd) tri: each history file drawn with its triangle, by path, and the move of the touch that alerted (History.take);
+// tmLo: the earliest of them, so prune looks only when one can have aged out.)
+const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, ix: null, loF: Infinity, loP: Infinity, tri: new Map(), tmLo: Infinity, xs: null, lost: { procs: 0, files: 0 }, gone: { procs: new Map(), files: new Map() }, goneLo: Infinity, held: { procs: new Map(), files: new Map() }, heldAt: -Infinity, ends: null, took: -Infinity });
 // (Space S's let-go count and keys forgotten: the 🧹, History off.)
 const lostReset = S => { S.lost = { procs: 0, files: 0 }; S.gone = { procs: new Map(), files: new Map() }; S.goneLo = Infinity; S.held = { procs: new Map(), files: new Map() }; };
 // (How long a let-go key is kept past the History setting: a file's move comes at most Row life's longest after its touch;
@@ -764,8 +772,18 @@ export class History {
       // ((SHOW-M2, part ENG-LAG) A late touch (changes.js: its entry's `last` its arrival, `real` its own time) moves below
       // the line its Row life after its arrival and keeps its real time there (t: the arrival, for the look above).)
       const real = typeof e.real === "number" && e.real - e.real === 0 ? e.real : last;
-      const h = fileEntry(real !== last ? realOf(e) : e, real, moved, o.color, id => S.names.get(id) ?? null);
+      const eR = real !== last ? realOf(e) : e, h = fileEntry(eR, real, moved, o.color, id => S.names.get(id) ?? null);
       if (real !== last) h.t = last;
+      // ((ALERT-2Cd, the lead's call: History's triangle belongs to the alert touch itself) The triangle only while the touch
+      // that alerted (lens.js alarmAt: cat's read, not a later ls -la or prompt stat) is inside History's window as any row
+      // is: moved below the line after the 🧹 (S.cleared), younger than the History setting (TM, its move, kept in S.tri:
+      // prune takes the triangle off once it's older), and not let go by a cap since (a key of this path at its time or
+      // later).)
+      if (h.sens) {
+        // (By the entry's own times, as its row's move and its key: a late touch's arrival.)
+        const ta = alarmAt(e), tm = ta > -Infinity ? endOf(ta, R) : -Infinity, g = S.gone.files.get(p) ?? S.held.files.get(p);
+        if (tm > S.cleared && now - tm < keep && !(g >= ta)) { S.tri.set(p, tm); if (tm < S.tmLo) S.tmLo = tm; } else h.sens = false;
+      }
       this.jot(space, "files", was, h);
       fileSet(S, p, h);
       changed = true;
@@ -800,6 +818,17 @@ export class History {
         let lo = Infinity;
         for (const [p, h] of S.files) { if (now - h.moved >= keep) { this.jot(sid, "files", h, undefined); S.files.delete(p); gone = true; } else if (h.moved < lo) lo = h.moved; }
         S.loF = lo;
+      }
+      // ((ALERT-2Cd) A history file whose alert touch has aged out (its move older than the History setting) loses its
+      // triangle while its row stays for its newer touch; a row gone or made since without one is let go of here.)
+      if (now - S.tmLo >= keep) {
+        let lo = Infinity;
+        for (const [p, tm] of S.tri) {
+          const h = S.files.get(p);
+          if (!h?.sens) { S.tri.delete(p); continue; }
+          if (now - tm >= keep) { const h2 = { ...h, sens: false }; this.jot(sid, "files", h, h2); S.files.set(p, h2); S.tri.delete(p); gone = true; } else if (tm < lo) lo = tm;
+        }
+        S.tmLo = lo;
       }
       for (const [m, cap, t, w] of [[S.procs, HIST_PROCS, h => h.ended, "procs"], [S.files, HIST_FILES, h => h.moved, "files"]]) if (m.size > cap) {
         // ((SHOW-M2) Each counted once by its key (letGo) and never taken back: no look at every entry again after it (SPEED-2b

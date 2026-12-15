@@ -576,16 +576,16 @@
   ""
  ],
  [
-  "L2C5-4 quickRows leaves the cache busy at its end (every row made again at the next describe)",
+  "L2C5-4 quickRows leaves the cache busy at its end (every row made again at the next describe) (re-aimed ALERT-2Cc)",
   "files.js",
-  "recs: all, hm, lid: stateOf(L), busy: false });",
-  "recs: all, hm, lid: stateOf(L) });"
+  "recs: all, hm, lid: stateOf(L), am: L.alarms ?? null, busy: false });",
+  "recs: all, hm, lid: stateOf(L), am: L.alarms ?? null });"
  ],
  [
-  "L2C5-5 deltaRows leaves the cache busy at its end",
+  "L2C5-5 deltaRows leaves the cache busy at its end (re-aimed ALERT-2Cc)",
   "files.js",
-  "hc, al: alerts, depOut: out, busy: false });",
-  "hc, al: alerts, depOut: out });"
+  "hc, al: alerts, am, depOut: out, busy: false });",
+  "hc, al: alerts, am, depOut: out });"
  ],
  [
   "L2C5-6 the full way leaves the cache busy at its end (a rebuilt cache made again at every describe)",

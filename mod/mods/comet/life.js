@@ -174,6 +174,23 @@ export function lifeEl(key, life, w, h, inner) {
   return fade(at(div().id(`life:${key}`))).child(el);
 }
 
+/** ((ALERT-2Cc) When the first of tree layout L's alerts stops being drawn as one (ms; Infinity: none): each one's touch
+ * plus Row life from its light (L.alarmL: path -> [its time T, its light as the layout knew it, the entry's newest touch
+ * T0], tree.js; the later of that and LIT(path, t), a light known since; while none was seen for T, T0's light within
+ * SAME_TAKE_MS of it, as tree.js alarmLit takes it). */
+const SAME_TAKE_MS = 3000;
+export function redNextOf(L, lit = null) {
+  const A = L?.alarmL;
+  if (!(A instanceof Map) || !A.size) return Infinity;
+  const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000;
+  let at = Infinity;
+  for (const [p, [t, l, t0]] of A) {
+    let s = Math.max(lit !== null ? lit(p, t) : t, l);
+    if (s === t && lit !== null && t0 !== null && t0 >= t) { const r = lit(p, t0); if (r > t0 && r - t <= SAME_TAKE_MS) s = r; }
+    if (s + life < at) at = s + life;
+  }
+  return at;
+}
 /** The next moment row lives change in layout L for U (lifeOf's): {at (ms, the monitor's clock), death (a row's end:
  * it goes or turns gray, a new layout)} or null (nothing dies: no timer). A row already past its end (left in L by a
  * hold, or until the next layout) is a death now unless held, or unless it was already past its end at U.after (the last
@@ -191,5 +208,10 @@ export function nextLife(L, u) {
     const start = end - u.flicker, t = start > u.now ? start : end > u.now ? end : u.now, d = start <= u.now;
     if (t < at || (t === at && d)) { at = t; death = d; }
   }
+  // ((ALERT-2Cc, the lead's rule, Dec 15) An alert's look that ends while its row lives on (a details read of the file
+  // since: redNextOf, by U.lit, the lights known now): a layout then, as at a death, so the red row, the folders above it
+  // and ⚠ turn plain at that moment; one already due is a layout now, unless the last death's layout (U.after) came after.)
+  const rn = redNextOf(L, typeof u.lit === "function" ? u.lit : null);
+  if (Number.isFinite(rn) && rn > (u.after ?? -Infinity)) { const t = rn > u.now ? rn : u.now; if (t <= at) { at = t; death = true; } }
   return at < Infinity ? { at, death } : null;
 }

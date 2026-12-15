@@ -54,10 +54,10 @@
   "\n"
  ],
  [
-  "M2C6-2a (MOD-2C6 item 2) the tree's Row life from the touch again (no light)",
+  "M2C6-2a (MOD-2C6 item 2) the tree's Row life from the touch again (no light) (re-aimed ALERT-2Cc)",
   "tree.js",
-  "t = t0 === null || LIT === null ? t0 : LIT(p, t0), sens",
-  "t = t0, sens"
+  "t = t0 === null || LIT === null ? t0 : LIT(p, t0), ta = alarmTa(e);",
+  "t = t0, ta = alarmTa(e);"
  ],
  [
   "M2C6-2b (item 2) a ripple's light not kept (a rippled row lives from its touch)",
@@ -108,15 +108,15 @@
   " * its Row life from its light, and its toucher bright with it.) */\n"
  ],
  [
-  "M2C6b-1a (MOD-2C6b item 1) the tree's whole path from the touch again (a lens, a search, held rows, Dead boxes \"gray\": f85e894c)",
+  "M2C6b-1a (MOD-2C6b item 1) the tree's whole path from the touch again (a lens, a search, held rows, Dead boxes \"gray\": f85e894c) (re-aimed ALERT-2Cc)",
   "tree.js",
-  "t = t0 === null || LIT === null ? t0 : LIT(e.path, t0);",
-  "t = t0;"
+  "t1 = t0 === null || LIT === null ? t0 : LIT(e.path, t0), t = t0 !== null && t0 === ta && tl > t1 ? tl : t1;",
+  "t1 = t0, t = t1;"
  ],
  [
-  "M2C6b-1b (item 1) the lens's bright set from the touch (eza dimmed while its row is lit)",
+  "M2C6b-1b (item 1) the lens's bright set from the touch (eza dimmed while its row is lit) (re-aimed ALERT-2Cd)",
   "tree.js",
-  "lensTouchers(e, sinceOf(now, LF), bright, e0, LIT, LF.floor)",
+  "lensTouchers(e, sinceOf(now, LF), bright, e0, ta > -Infinity && tl > -Infinity ? keptLit(LIT, ta, tl) : LIT, LF.floor)",
   "lensTouchers(e, sinceOf(now, LF), bright, e0)"
  ],
  [

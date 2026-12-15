@@ -69,11 +69,15 @@ export function touchesOf(L, pic, since = null, own = null) {
   const by = new Map(), of = new Map(), sens = new Set(), at = new Map(), rowOf = L?.rowOf instanceof Map ? L.rowOf : new Map();
   const life = (Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, now = Number(L?.now) || 0;
   const ownLive = e => { if (own === null || !own.has(e.path)) return false; const t = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null; return t !== null && alive(t, now, L); };
-  for (const a of pic?.alerts ?? []) if (typeof a?.path === "string") sens.add(a.path);
+  // ((ALERT-2Cc, the lead's rule, Dec 15) The paths the tree draws as alerts (L.alarms: while a touch that's more than a
+  // details read lives), else the picture's alerts and alarmOf's.)
+  const am = L?.alarms instanceof Set ? L.alarms : null;
+  if (am !== null) for (const p of am) sens.add(p);
+  else for (const a of pic?.alerts ?? []) if (typeof a?.path === "string") sens.add(a.path);
   for (const list of [pic?.files, pic?.outside]) for (const e of list ?? []) {
     if (!e || typeof e.path !== "string") continue;
     // ((MOD-2C4d, the review's issue 1) Kept lit while pointing only when it's an alert (lens.js alarmOf).)
-    if (alarmOf(e)) sens.add(e.path);
+    if (am === null && alarmOf(e)) sens.add(e.path);
     if (!(rowOf.has(e.path) || ownLive(e)) || !Array.isArray(e.who)) continue;
     const ids = [], from = typeof since === "function" ? since(e.path) : -Infinity;
     // ((FP2) A process whose last touch here came before the path's life now: of an earlier life, not linked.)

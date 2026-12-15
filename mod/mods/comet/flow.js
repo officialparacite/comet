@@ -151,8 +151,9 @@ export function lastTouch(pr) {
 // Process PR's touches new since the picture at AFTER (ms, or null: none known): its `places` when the picture has them,
 // else its trail's steps after AFTER.
 // ((SHOW-M5) Whether lens LENS (lens.js; null: everything) shows a touch of kind DID at PATH: its kind on, or an alert's
-// file while ⚠ is on.)
-export const lensShows = (lens, did, path) => !lens || (typeof did === "string" && lens.kinds.has(did)) || (lens.alert && typeof path === "string" && lens.alerts.has(path));
+// file while ⚠ is on.) ((ALERT-2Cd) DET: the touch is a details read (a place's `details`), which ⚠ doesn't show: the tree
+// under ⚠ with 👁 off sees an alert's file without its details reads (lens.js seeAlarm), so it starts no ripple there.)
+export const lensShows = (lens, did, path, det = false) => !lens || (typeof did === "string" && lens.kinds.has(did)) || (!det && lens.alert && typeof path === "string" && lens.alerts.has(path));
 // ((SHOW-M6) Touch T into OUT, a process's held touches of a picture: its newest HELD_PER by time, oldest first.)
 export function heldKeep(out, t) {
   if (out.length >= HELD_PER && t.t <= out[0].t) return;
@@ -162,7 +163,8 @@ export function heldKeep(out, t) {
   if (out.length > HELD_PER) out.shift();
 }
 export function newTouches(pr, after) {
-  if (Array.isArray(pr?.places)) return pr.places.filter(p => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[2])).map(p => ({ path: p[0], did: placeDid(p[1]), t: p[2] }));
+  // ((ALERT-2Cd) DET: a details read's (placeDid takes it as a read).)
+  if (Array.isArray(pr?.places)) return pr.places.filter(p => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[2])).map(p => ({ path: p[0], did: placeDid(p[1]), t: p[2], det: p[1] === "details" }));
   if (after == null || !Array.isArray(pr?.trail)) return [];
   return pr.trail.filter(p => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[1]) && p[1] > after).map(p => ({ path: p[0], did: null, t: p[1] }));
 }
@@ -187,7 +189,9 @@ export function folderTouches(pic) {
       const o = timesOf(w);
       if (o) for (const k0 in o) { const k = kindOfKey(o, k0); if (k === null) continue; const at = timeOfKind(o, k); if (Number.isFinite(at) && KIND_RANK[k] !== undefined && (at > t || !Number.isFinite(t) || (at === t && KIND_RANK[k] > (KIND_RANK[did] ?? 0)))) { t = at; did = k; } }
       if (!Number.isFinite(t)) continue;
-      const x = { path: e.path, did, t, id: w[0] };
+      // ((ALERT-2Cd) A read that was its details alone (ls -la ~ stat'ing ~/.ssh): DET, as a place's.)
+      const d = o && did === "read" && o.details !== undefined ? Number(o.details) : NaN;
+      const x = { path: e.path, did, t, id: w[0], det: d === t && !(Number(o.read) >= d) };
       (m ??= new Map()).has(w[0]) ? m.get(w[0]).push(x) : m.set(w[0], [x]);
       if (!last || t >= last.t) last = x;
     }
@@ -334,8 +338,11 @@ export class Flow {
     const ids = new Set(procs.map(p => p.id)), { up, gen } = folded(pic.procs, ids);
     // ((MOD-2C4d, the review's issue 1) Red ripples: the alerts' files and the project's alerts by lens.js alarmOf (a stat of
     // .env ripples in its toucher's colour).)
-    const sens = new Set([...(pic.alerts ?? []).map(a => a?.path), ...(pic.files ?? []).filter(f => alarmOf(f)).map(f => f.path)].filter(p => typeof p === "string"));
-    const alarmed = new Set((pic.alerts ?? []).map(a => a?.proc).filter(x => typeof x === "string"));
+    // ((ALERT-2Cc, the lead's rule, Dec 15) Only while the file is drawn as an alert (tree.js L.alarms: a touch of it that's
+    // more than a details read living), so a later ls -la or prompt stat of a file that alerted earlier ripples in its
+    // toucher's colour; a process's red ring (and its cable kept under the cap) while a file one of its alerts names is.)
+    const sens = L.alarms instanceof Set ? L.alarms : new Set([...(pic.alerts ?? []).map(a => a?.path), ...(pic.files ?? []).filter(f => alarmOf(f)).map(f => f.path)].filter(p => typeof p === "string"));
+    const alarmed = new Set((pic.alerts ?? []).filter(a => typeof a?.proc === "string" && sens.has(a.path)).map(a => a.proc));
     const cap = Number.isFinite(o.cap) && o.cap >= 0 ? Math.floor(o.cap) : Infinity, keepIds = o.keep instanceof Set ? o.keep : new Set();
     // ((SHOW-M5) The chips' lens (tree.js L.lens, L.bright): the cables of the processes it leaves out fade to nothing and
     // keep their places (the video's: every cable's exit is worked out, the left-out ones drawn at 0), the ripples and
@@ -356,7 +363,7 @@ export class Flow {
     const lensMoved = (lens?.key ?? null) !== (this.lens?.key ?? null) || Boolean(lens && lens.alerts !== this.lens?.alerts);
     if (lensMoved) {
       for (const r of [...this.ripples, ...this.sparks]) {
-        const to = lensShows(lens, r.did, r.path) ? 1 : 0;
+        const to = lensShows(lens, r.did, r.path, r.det) ? 1 : 0;
         if ((r.kTo ?? 1) !== to) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }
       }
       // ((SHOW-M7, the review of SHOW-M6, finding 5: V4 draws a kind's ripples at one level, r3v4_view.py) Each touch
@@ -412,7 +419,7 @@ export class Flow {
           // ((SHOW-M7, the review of SHOW-M6, finding 5) Unless its kind is still fading out: it ripples at its kind's
           // level, as V4 draws it (a row's one ripple a touch of a kind on's first: fl).) ((SHOW-M8, finding 4) One whose
           // kind keeps no level (none: an older engine's trail; a word the chips don't know) is held, as before SHOW-M7.)
-          const off = lens !== null && !lensShows(lens, t.did, t.path), K = off && typeof t.did === "string" ? this.kl[t.did] : undefined;
+          const off = lens !== null && !lensShows(lens, t.did, t.path, t.det), K = off && typeof t.did === "string" ? this.kl[t.did] : undefined;
           if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }
           const row = rowFor(L, t.path), M = off ? fl : last;
           if (row && !(M.get(row.key)?.t > t.t)) M.set(row.key, { ...t, pr, row });
@@ -475,7 +482,7 @@ export class Flow {
           if (start <= base) { c.cu = false; SH.set(t.pr.id, 0); }
         } else start += shift;
         if (c) { c.rs = start; c.rt = t.t; }
-        if (this.ripple(t.row, t.pr, t.did, start, fresh, sensT, t.path)) {
+        if (this.ripple(t.row, t.pr, t.did, start, fresh, sensT, t.path, null, t.det)) {
           // ((MOD-2C6) Its light: the ripple's arrival (a row touched again before it arrived lights with the first).)
           const rr = this.ripples[this.ripples.length - 1];
           if (!rr.mid) this.litSet(t.path, t.t, rr.first ?? rr.start + RIPPLE_MS);
@@ -526,7 +533,7 @@ export class Flow {
   // (RIPPLES_PER of one process, RIPPLES_MAX in all, at once): the row then lights at once. Whether it got one.
   // ((SHOW-M6) MID: the time its kind was turned on, for one already on its way then (unhold): it fades in from nothing
   // over LENS_IN_MS from MID, makes no row wait and holds no row's light (the rows come back with the tree's own motion).)
-  ripple(row, pr, did, start, fresh, sens = false, path = null, mid = null) {
+  ripple(row, pr, did, start, fresh, sens = false, path = null, mid = null, det = false) {
     const chain = chainOf(this.L, row);
     if (!chain || chain.length < 2) return false;
     const was = this.ripples.filter(r => r.key !== row.key), end = r => r.start + RIPPLE_MS + TRACE_MS;
@@ -536,7 +543,8 @@ export class Flow {
     // ((SHOW-M7, the review of SHOW-M6, finding 5) Its level its kind's (one value for all of a kind's ripples, as V4's
     // renderer draws them): at rest 1; during its kind's fade from where the kind is (a mid one too: its kind turned on
     // at MID, from where the kind was); an alert's file while ⚠ is on whole.)
-    const K = this.kl[did] ?? null, alertOn = Boolean(this.lens?.alert && typeof path === "string" && this.lens.alerts.has(path));
+    // ((ALERT-2Cd) A details read (DET) by its kind's level alone: ⚠ doesn't show it.)
+    const K = this.kl[did] ?? null, alertOn = Boolean(!det && this.lens?.alert && typeof path === "string" && this.lens.alerts.has(path));
     const lv = !alertOn && K !== null && (K.kTo !== 1 || this.lensAt(K, start) < 1 || mid !== null) ? { kFrom: K.kFrom, kAt: K.kAt, kTo: K.kTo }
       : mid === null ? { kFrom: 1, kAt: start, kTo: 1 } : { kFrom: 0, kAt: mid, kTo: 1 };
     const fading = lv.kTo === 0;
@@ -544,9 +552,9 @@ export class Flow {
     // still to come among the ripples this one replaces): one touched every picture (a file written on) lit once, not put
     // off picture after picture, and the files Inspector and the chips that follow its light with it.)
     const old = this.ripples.find(x => x.key === row.key && !x.mid && (x.first ?? x.start + RIPPLE_MS) > this.now), first = old ? Math.min(old.first ?? old.start + RIPPLE_MS, start + RIPPLE_MS) : undefined;
-    const r = { key: row.key, chain, n, by: pr.id, color, did: did ?? null, start, busy: Boolean(row.busy), path, mid: mid !== null || fading, ...lv, ...(first !== undefined ? { first } : {}) };
+    const r = { key: row.key, chain, n, by: pr.id, color, did: did ?? null, start, busy: Boolean(row.busy), path, mid: mid !== null || fading, ...lv, ...(first !== undefined ? { first } : {}), ...(det ? { det } : {}) };
     this.ripples = [...was, r];
-    this.sparks = [...this.sparks.filter(s => s.key !== row.key), { key: row.key, by: pr.id, color, start: start + RIPPLE_MS, did: did ?? null, path, ...lv }];
+    this.sparks = [...this.sparks.filter(s => s.key !== row.key), { key: row.key, by: pr.id, color, start: start + RIPPLE_MS, did: did ?? null, path, ...lv, ...(det ? { det } : {}) }];
     this.changed = true;
     if (mid !== null || fading) return true;
     for (let i = 1; i <= n; i++) {
@@ -621,7 +629,7 @@ export class Flow {
     for (const b of this.held) {
       if (now >= b.at + REPLAY_MS + RIPPLE_MS + over) { b.list = []; continue; }
       b.list = b.list.filter(t => {
-        if (!lensShows(lens, t.did, t.path)) return true;
+        if (!lensShows(lens, t.did, t.path, t.det)) return true;
         // ((MOD-2C4e) No earlier than its cable's landing at the take (t.land).)
         const start = Math.max(b.at + Math.min(REPLAY_MS, Math.max(0, t.t - b.t0)), Number.isFinite(t.land) ? t.land : -Infinity);
         if (now >= start + RIPPLE_MS + over) return false;
@@ -635,7 +643,7 @@ export class Flow {
     // ripples on their own: the running one keeps running, not replaced in one frame), nor where a newer one runs.)
     const runs = c => this.ripples.some(r => r.key === c.row.key && (r.start >= c.start || ((r.kTo ?? 1) === 1 && now < r.start + RIPPLE_MS + over)));
     const list = [...best.values()].filter(c => !runs(c)).sort((a, b) => b.start - a.start);
-    for (const c of list) this.ripple(c.row, c.t.pr, c.t.did, c.start, null, c.t.sens || Boolean(c.row.sens), c.t.path, now);
+    for (const c of list) this.ripple(c.row, c.t.pr, c.t.did, c.start, null, c.t.sens || Boolean(c.row.sens), c.t.path, now, c.t.det);
   }
   // Which cables there are (at a take): each shown process that touched something within REST_MS (running, or ended under
   // KEEP_MS ago, its cable not gone yet), top to bottom by hue, then the picture's order; kept by id. ((F2c) An ended
@@ -853,7 +861,7 @@ export class Flow {
    * layout finds them set (nothing moves again) and runs the held touches' ripples then (unhold: their rows are its). */
   lensTargets(lens, bright, now) {
     for (const r of [...this.ripples, ...this.sparks]) {
-      const to = lensShows(lens, r.did, r.path) ? 1 : 0;
+      const to = lensShows(lens, r.did, r.path, r.det) ? 1 : 0;
       if ((r.kTo ?? 1) !== to) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }
     }
     for (const k of LEVEL_KINDS) {

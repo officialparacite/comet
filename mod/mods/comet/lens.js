@@ -4,7 +4,8 @@
 // fed only the touches of the kinds that are on", as the video's renderer feeds them: an entry seen through the lens keeps
 // only its touches of the kinds on (its `who` rows of those kinds, its deletion only while deleted is on), so its life and
 // its icon come from its newest touch of a kind on; an entry with none of them isn't in that view. ⚠ is a fifth toggle:
-// on, every file an alert names is in the view whole (alone: only those). The chips keep counting the whole space (V1's
+// on, every file an alert names is in the view whole (alone: only those) ((ALERT-2Cc) but for its details reads while 👁 is
+// off: lensEntry's seeAlarm). The chips keep counting the whole space (V1's
 // rule), and History, the counts and everything else read the picture as it is. No Herdr calls: pure, so node runs it.
 import { keep } from "./build.js";
 export const TOUCH_KINDS = Object.freeze(["read", "write", "new", "gone"]);
@@ -37,11 +38,70 @@ const madeFor = key => { let m = MADE.get(key); if (!m) { if (MADE.size >= 32) M
  * touch's time; `did` that touch's kind), or null when none is. A folder (no touch of its own) is itself. */
 export function lensEntry(e, lens) {
   if (!lens || !e || typeof e !== "object") return e ?? null;
-  if (lens.alert && lens.alerts.has(e.path)) return e;
+  // ((ALERT-2Cc) An alert's file under ⚠: its touches that are more than a details read (seeAlarm: its row lives as long as
+  // its alert's look does), whole while 👁 is on too (a details read is a read).)
+  if (lens.alert && lens.alerts.has(e.path)) {
+    if (lens.kinds.has("read")) return e;
+    const had = ALARM_SEEN.get(e);
+    if (had !== undefined) return had === NO_ENTRY ? null : had;
+    const out = seeAlarm(e);
+    ALARM_SEEN.set(e, out ?? NO_ENTRY);
+    return out;
+  }
   const m = madeFor(lens.key), had = m.get(e);
   if (had !== undefined) return had === NO_ENTRY ? null : had;
   const out = see(e, lens.kinds);
   m.set(e, out ?? NO_ENTRY);
+  return out;
+}
+// ((ALERT-2Cc) Each alert's file's entry seen through ⚠ with 👁 off (seeAlarm), by entry: the same whatever else is on.)
+const ALARM_SEEN = new WeakMap();
+// ((ALERT-2Cc) Entry E seen through ⚠ with 👁 off: its touches that are more than a details read (alarmAt's), as see() keeps
+// a kind's: E itself when none of its who rows has a details read, a copy without them (a row with other kinds too keeps
+// those, its count 1 unless its own kind is one, its runs with them; `last` its newest kept touch's time, `did` that
+// touch's kind), or null when every touch is a details read. A deletion stays.)
+function seeAlarm(e) {
+  const who = Array.isArray(e.who) ? e.who : null;
+  if (who === null || !who.length) return e;
+  let kept = null, all = true, t = -Infinity, own = null, tOwn = -Infinity;
+  const ownAt = (k, at) => { if (k !== "gone" && Number.isFinite(at) && (at > tOwn || (at === tOwn && (RANK[k] ?? 0) > (RANK[own] ?? 0)))) { tOwn = at; own = k; } };
+  for (let i = 0; i < who.length; i++) {
+    const w = who[i];
+    if (!Array.isArray(w)) { all = false; continue; }
+    const o = timesOf(w);
+    if (o === null || o.details === undefined) {
+      (kept ??= []).push(w);
+      const at = Number(w[3]);
+      if (Number.isFinite(at) && at >= t) t = at;
+      if (o === null) ownAt(w[1], at); else for (const k in o) ownAt(k, Number(o[k]));
+      continue;
+    }
+    all = false;
+    let on = null, tOn = -Infinity, dOn = null;
+    for (const k in o) {
+      if (k === "details") continue;
+      const at = Number(o[k]);
+      if (!Number.isFinite(at)) continue;
+      (on ??= {})[k] = at;
+      ownAt(k, at);
+      if (at > tOn || (at === tOn && (RANK[k] ?? 0) > (RANK[dOn] ?? 0))) { tOn = at; dOn = k; }
+    }
+    if (dOn === null) continue;
+    // (Its run: the kind's own (runOfKind); then the runs of its other kinds another run made.)
+    const row = [w[0], dOn, dOn === w[1] ? w[2] : 1, tOn, on], ownRun = runOfKind(w, dOn);
+    let runs = null;
+    for (const k in on) { const r = runOfKind(w, k); if (typeof r === "string" && r !== ownRun) (runs ??= {})[k] = r; }
+    row.push(ownRun);
+    if (runs !== null) row.push(runs);
+    (kept ??= []).push(row);
+    if (tOn >= t) t = tOn;
+  }
+  if (all) return e;
+  const gone = e.gone !== undefined && e.gone !== null && e.gone !== false;
+  if (!kept && !gone) return null;
+  const out = { ...e, who: kept ?? [] }, newest = Math.max(t, typeof e.gone === "number" ? e.gone : -Infinity);
+  if (Number.isFinite(newest)) out.last = newest; else delete out.last;
+  if (own !== null) out.did = own; else delete out.did;
   return out;
 }
 function see(e, kinds) {
@@ -178,6 +238,104 @@ export const foldedTimes = w => {
 // ls -la ~ stat'ing ~/.ssh) is drawn as the details read it is. Its `sensitive` alone still guards the file itself
 // (main.js never opens it in $EDITOR). Every reader that draws an alert asks this.
 export const alarmOf = (e, alerted = null) => Boolean(e) && ((alerted !== null && alerted.size > 0 && alerted.has(e.path)) || (Boolean(e.sensitive) && !detailsOnly(e)));
+// ((ALERT-2Cc, the lead's rule on HANDTEST-2C's finding, Dec 15) An alert's look lives as long as its touch: a file is drawn
+// as an alert (its red row, the red folders above it, its red ripple and its process's red ring, the files list's red and
+// first place, ⚠'s count) only while one of its touches that is more than a details read lives that kind's Row life from
+// its light, as the chips count a kind (tabs.js kindEnds); comet-core keeps its alert in the picture's `alerts` until
+// ALERTS_CAP more push it out, so a later ls -la or the prompt's stat of a file that alerted earlier lit its row again
+// red. ALARMAT: the time entry E is an alert's from, the newest of its touches alarmOf counts (a who row's kinds other
+// than `details`, a row's own kind when it sends no kinds, the last touch of one with no who rows, its deletion) and AT,
+// the touch an alert of the picture names (alertTimes: its newest; NaN when it names none's time), no later than the
+// entry's last touch (an alert newer than every touch the entry shows counts from that last one, as alarmOf names it);
+// -Infinity when there's none (alarmOf's no: every touch a details read, nothing names it). History keeps alarmOf: it's
+// the past.)
+const lastTouch = e => (Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null);
+export function alarmAt(e, at) {
+  if (!e || typeof e !== "object") return -Infinity;
+  const named = at !== undefined && at !== null, L = lastTouch(e);
+  if (!named && !e.sensitive) return -Infinity;
+  let t = -Infinity;
+  if (named) { const a = Number(at); t = Number.isFinite(a) ? (L === null || a <= L ? a : L) : L ?? -Infinity; }
+  if (!e.sensitive) return t;
+  const who = Array.isArray(e.who) ? e.who : null;
+  let rows = 0;
+  if (who !== null) for (let i = 0; i < who.length; i++) {
+    const w = who[i];
+    if (!Array.isArray(w)) continue;
+    rows++;
+    const o = w[4];
+    let own = o === null || typeof o !== "object" || Array.isArray(o);
+    if (!own) {
+      let other = false;
+      for (const k in o) { if (k === "details") continue; other = true; const v = Number(o[k]); if (Number.isFinite(v)) { if (v > t) t = v; } else own = true; }
+      if (!other && o.details === undefined) own = true;
+    }
+    if (own) { const v = Number(w[3]); if (Number.isFinite(v) && v > t) t = v; }
+  }
+  if (rows === 0 && L !== null && L > t) t = L;
+  if (e.gone !== undefined && e.gone !== null && e.gone !== false) { const g = typeof e.gone === "number" ? e.gone : L; if (g !== null && g > t) t = g; }
+  return t;
+}
+/** ((ALERT-2Cc) When entry E stops being drawn as an alert (ms): alarmAt's touch's Row life from its light (LIT(path, t),
+ * else t) as kindEnds ends a kind, that touch past Row life's FLOOR; -Infinity when it's none. */
+export const alarmEnd = (e, at, life, floor = -Infinity, lit = null) => { const t = alarmAt(e, at); return t > floor ? (lit !== null ? lit(e.path, t) : t) + life : -Infinity; };
+/** ((ALERT-2Cd) The lights' rule LIT (main.js litFn; null: none) with an alert's touch at TA lit at TL, its light as it was
+ * first seen (tree.js L.alarmK): flow.js keeps a path's newest touch's light alone, so once a later stat has lit, LIT gives
+ * cat's read its own time and its toucher would dim (lensTouchers) up to a cable's wait before its red row goes. */
+export const keptLit = (lit, ta, tl) => (p, t) => { const l = lit !== null ? lit(p, t) : t; return t === ta && tl > l ? tl : l; };
+/** ((ALERT-2Cd, the lead's call: History's triangle belongs to the alert touch itself) Whether process ID's own touch of
+ * entry E at FROM (ms) or later is one that alerts (a moment's window has no end of its own: filesAt lists a file by its
+ * process's time for it, a touch after the moment too): E sensitive and one of ID's touches then more than a details read
+ * (alarmAt's: a who row's kinds other than `details`, a row's own kind when it sends no kinds), or its deletion by ID (its
+ * newest toucher, by its rows or AT0, its own time for the file: filesAt's rule) then; an entry with no who rows by
+ * alarmOf's rule at AT0 (else its last touch; neither known: in the window); one with none of ID's (comet-core's cap pushed
+ * them out) only its deletion by ID, the newest toucher by AT0, then. A moment column's triangle (history.js filesAt): on cat's moment, never on ls's or the prompt's,
+ * nor for a read before the moment's window. */
+export function alarmBy(e, id, from, at0 = -Infinity) {
+  if (!e || typeof e !== "object" || !e.sensitive) return false;
+  const inW = v => Number.isFinite(v) && v >= from, who = Array.isArray(e.who) ? e.who : null;
+  if (who === null || !who.length) { const t = Number.isFinite(at0) ? at0 : lastTouch(e); return (t === null || inW(t)) && !detailsOnly(e); }
+  let mine = Number.isFinite(at0) ? at0 : -Infinity, rows = false;
+  for (let i = 0; i < who.length; i++) {
+    const w = who[i];
+    if (!Array.isArray(w) || w[0] !== id) continue;
+    rows = true;
+    const at = Number(w[3]), o = w[4];
+    if (Number.isFinite(at) && at > mine) mine = at;
+    let own = o === null || typeof o !== "object" || Array.isArray(o);
+    if (!own) {
+      let other = false;
+      for (const k in o) { if (k === "details") continue; other = true; const v = Number(o[k]); if (Number.isFinite(v)) { if (inW(v)) return true; } else own = true; }
+      if (!other && o.details === undefined) own = true;
+    }
+    if (own && inW(at)) return true;
+  }
+  // ((ALERT-2Ce, REV-ALERT-2Cc's finding 2) No row of ID's own (comet-core keeps 5 a file, so a stat'er's can be pushed out
+  // while cat's read stays): no triangle but for a deletion by its newest toucher, ID by AT0 (alarmOf's whole-entry rule had
+  // given a stat'er before cat's read the triangle; "it's ok if there is no sign").)
+  if (!rows) { const L0 = lastTouch(e); return e.gone !== undefined && e.gone !== null && e.gone !== false && Number.isFinite(at0) && L0 !== null && at0 >= L0 && inW(typeof e.gone === "number" ? e.gone : L0); }
+  const L = lastTouch(e);
+  if (e.gone !== undefined && e.gone !== null && e.gone !== false && L !== null && mine >= L) return inW(typeof e.gone === "number" ? e.gone : L);
+  return false;
+}
+/** ((ALERT-2Cc) The newest touch each path picture PIC's alerts name (Map path -> ms; NaN: an alert naming it sends no time),
+ * made once a picture. */
+const TIMES = new WeakMap(), NO_TIMES = new Map();
+export function alertTimes(pic) {
+  const all = Array.isArray(pic?.alerts) ? pic.alerts : null;
+  if (all === null || !all.length) return NO_TIMES;
+  let m = TIMES.get(pic);
+  if (m !== undefined) return m;
+  m = new Map();
+  for (const a of all) {
+    const p = a && typeof a === "object" ? a.path : null;
+    if (typeof p !== "string") continue;
+    const v = Number(a.at), was = m.get(p);
+    if (was === undefined || (Number.isFinite(v) && !(was >= v))) m.set(p, Number.isFinite(v) ? v : was ?? NaN);
+  }
+  TIMES.set(pic, m);
+  return m;
+}
 /** Whether every touch of entry E is a details read: who rows whose only kind is `details`, no deletion. */
 export function detailsOnly(e) {
   const who = Array.isArray(e?.who) ? e.who : null;

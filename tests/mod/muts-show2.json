@@ -234,10 +234,10 @@
   " };"
  ],
  [
-  "SM2-46 History's late entry not read back as it happened",
+  "SM2-46 History's late entry not read back as it happened (re-aimed ALERT-2Cd)",
   "history.js",
-  "fileEntry(real !== last ? realOf(e) : e, real, moved,",
-  "fileEntry(e, real, moved,"
+  "const eR = real !== last ? realOf(e) : e, h = fileEntry(eR, real, moved,",
+  "const eR = e, h = fileEntry(eR, real, moved,"
  ],
  [
   "SM2-47 Row life's steps not halves",

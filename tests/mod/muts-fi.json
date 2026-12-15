@@ -36,10 +36,10 @@
   "export const ownCount = w => { const o = timesOf(w); return o === null || Number.isFinite(Number(o[w[1]])) || (w[1] === \"read\" && Number.isFinite(Number(o.details))) ? 1 : 0; };"
  ],
  [
-  "FI6 a sensitive file in its toucher's colour (re-aimed MOD-2C4d)",
+  "FI6 a sensitive file in its toucher's colour (re-aimed MOD-2C4d) (re-aimed ALERT-2Cc)",
   "files.js",
-  "const alert = alarmOf(e, alerts), sens = alert, color = sens ? RED : lastBy(e, byId) ?? DIM;",
-  "const alert = alarmOf(e, alerts), sens = alert, color = lastBy(e, byId) ?? DIM;"
+  "const alert = am !== null ? am.has(p) : alarmOf(e, alerts), sens = alert, color = sens ? RED : lastBy(e, byId) ?? DIM;",
+  "const alert = am !== null ? am.has(p) : alarmOf(e, alerts), sens = alert, color = lastBy(e, byId) ?? DIM;"
  ],
  [
   "FI7 no alert triangle",

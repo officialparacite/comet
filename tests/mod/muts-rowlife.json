@@ -66,10 +66,10 @@
   "left = t === null || (folder && !fo) ? 0 :"
  ],
  [
-  "RL-11 the lens's bright processes since Row life alone (re-aimed MOD-2C6b: its line changed)",
+  "RL-11 the lens's bright processes since Row life alone (re-aimed MOD-2C6b: its line changed) (re-aimed ALERT-2Cd)",
   "tree.js",
-  "lensTouchers(e, sinceOf(now, LF), bright, e0, LIT, LF.floor);",
-  "lensTouchers(e, now - life, bright, e0, LIT, LF.floor);"
+  "lensTouchers(e, sinceOf(now, LF), bright, e0, ta > -Infinity && tl > -Infinity ? keptLit(LIT, ta, tl) : LIT, LF.floor);",
+  "lensTouchers(e, now - life, bright, e0, ta > -Infinity && tl > -Infinity ? keptLit(LIT, ta, tl) : LIT, LF.floor);"
  ],
  [
   "RL-12 the layout keeps no floor (its readers get none)",
@@ -132,10 +132,10 @@
   "rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000);"
  ],
  [
-  "RL-22 a chip click's bright processes without the layout's floor",
+  "RL-22 a chip click's bright processes without the layout's floor (re-aimed ALERT-2Cd)",
   "main.js",
-  "C.brightUnder(lens, now, life, L.floor)",
-  "C.brightUnder(lens, now, life)"
+  "C.brightUnder(lens, now, life, L.floor, L.alarmK ?? null)",
+  "C.brightUnder(lens, now, life, undefined, L.alarmK ?? null)"
  ],
  [
   "RL-23 History trusts the tree's answer whatever the floor",

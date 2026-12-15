@@ -288,9 +288,9 @@
   "}"
  ],
  [
-  "S2B-53 the files rows after an alert came (moved from muts-s2b by M8: quickRows runs when deltaRows refuses (held trees, gaps); s3.mjs kills it)",
+  "S2B-53 the files rows after an alert came (moved from muts-s2b by M8: quickRows runs when deltaRows refuses (held trees, gaps); s3.mjs kills it) (re-aimed ALERT-2Cc)",
   "files.js",
-  " || C.ak !== alertsKey(pic)) return null;",
+  " || C.ak !== alertsKey(pic) || !sameSet(C.am ?? null, L.alarms ?? null)) return null;",
   ") return null;"
  ],
  [

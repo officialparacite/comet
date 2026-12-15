@@ -62,7 +62,7 @@ import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, setti
 import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
-import { lensLevel, unlistedOf } from "./lens.js";
+import { lensLevel, unlistedOf, alarmEnd, keptLit } from "./lens.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
@@ -1895,6 +1895,20 @@ export class Monitor {
   // COLD_SPLIT entries or more.)
   // ((MOD-2C6, the lead's call, Dec 14 18:55) The time a touch lives its Row life from: its row's light (flow.js litOf).)
   litFn() { return this.litBound ??= (p, t) => (this.flow ? this.flow.litOf(p, t) : t); }
+  // ((ALERT-2Ce, REV-ALERT-2Cc's finding 3) When a held alert's entry as it was (alertCount's OLD, tabs.js alarmShown) stops
+  // being drawn as one: lens.js alarmEnd from its alert touch's light, the one layout L kept for it (L.alarmK, by keptLit,
+  // as tabs.js brightUnder's), since flow.js keeps a path's newest touch's light alone: a stat lit since gives cat's read its
+  // own time, and ⚠ would drop up to a cable's wait before the red row.)
+  heldAlarmEnd(L, lit) {
+    const K = L?.alarmK instanceof Map ? L.alarmK : null, life = L.rowlife * 1000;
+    return e => { const k = K !== null && e ? K.get(e.path) : undefined; return alarmEnd(e, undefined, life, L.floor, k !== undefined && k[0] > -Infinity && k[1] > -Infinity ? keptLit(lit, k[0], k[1]) : lit); };
+  }
+  // ((ALERT-2Ce) The tree's rule for when an alert stops being drawn at NOW, for the search's visible set (treevis.js
+  // O.alarm): Row life and its floor as treeOpts gives them, the lights, and the drawn layout's kept lights (L.alarmK).)
+  alarmRule(now) {
+    const L = this.L?.mode === "tree" ? this.L : null;
+    return { life: rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floor: floorFor(shared(FLOOR_KEY), now), lit: this.litFn(), kept: L?.alarmK instanceof Map ? L.alarmK : null };
+  }
   splitsCold(St) {
     const B = this.L?.held ? this.treeReal : this.L, sid = St.pic?.space?.id ?? null;
     if (B?.mode === "tree" && B.spaceId === sid) return false;
@@ -2104,7 +2118,8 @@ export class Monitor {
     // ((FTop) The kind chips' counts changed with the map (a picture, a box's ticks running out): the bar again. ((M7) The
     // kinds menu with it, as with the bar's own redraw: it hangs under the chips, whose widths follow their counts; since
     // SPEED-2b the chips count live files, so most busy pictures change them.)
-    else if (what.map && this.top && JSON.stringify(this.counts(true)) !== this.countsKey) { this.chipsCounted(); this.kinds?.set_props({ key: this.pk }); }
+    // ((ALERT-2Cc) Or ⚠'s alone (an alert's look ending while its row lives on, a details read since: 👁 the same).)
+    else if (what.map && this.top && (JSON.stringify(this.counts(true)) !== this.countsKey || this.alertCount() !== this.alertsKey)) { this.chipsCounted(); this.kinds?.set_props({ key: this.pk }); }
     if (what.map) { this.canvas.redraw({ canvas: true, world: true }, cx); this.fixedParts(); }
     if (what.insp) {
       this.D = this.describe();
@@ -2552,7 +2567,12 @@ export class Monitor {
     // ((MOD-2C4f) A held alert's row lighting moves it on only when DUE says, as counts'.)
     if (c && c.p === p && c.L === L && c.took === took && !(due && now >= c.next)) return c.n;
     const C = L ? this.liveCounts : null, waits = L ? this.pathWaits(L) : null;
-    const lives = C ? q => C.livesShown(q, L.now, waits, now) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floorFor(shared(FLOOR_KEY), p?.at ?? Date.now()));
+    // ((ALERT-2Cc, the lead's rule, Dec 15) An alert's file counts while it's drawn as one: its touch that's more than a
+    // details read living (the layout's L.alarms; a change whose row's light waits as it was: LiveCounts.alarmShown, by
+    // that entry's own touches alone, the picture's alerts being the change's), so a later ls -la or prompt stat of it
+    // counts none.)
+    const lit = L ? this.litFn() : null, old = L ? this.heldAlarmEnd(L, lit) : null;
+    const lives = C ? q => C.alarmShown(q, L.now, waits, now, L.alarms ?? null, old) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floorFor(shared(FLOOR_KEY), p?.at ?? Date.now()));
     // ((SHOW-M8, the review of SHOW-M7's finding 6) The alerts' files sorted out once a picture (tabs.js alertPaths: a
     // death's layout, up to 30 a second with Busy folders open, sorted every alert again), the lives pass a layout.)
     const P = c && c.p === p ? c.P : alertPaths(p);
@@ -3777,7 +3797,7 @@ export class Monitor {
     if (!this.overGone?.length && this.menu?.kind === "overflow") cx?.timer?.after(0, cx => this.closeMenu(cx));
     // ((C2) The spaces polled in the background follow the tabs (bgSync), checked as they change.)
     this.pollCheck(cx);
-    this.countsKey = JSON.stringify(this.counts());
+    this.countsKey = JSON.stringify(this.counts()); this.alertsKey = this.alertCount();
     // (A part of the path under the pointer that isn't drawn now, folded into "…" or gone: its words let go.)
     if (this.hovers.some(h => /^top-path/.test(h.el) && !drawn.includes(h.el))) cx?.timer?.after(0, () => {
       this.hovers = this.hovers.filter(h => !/^top-path/.test(h.el) || drawn.includes(h.el));
@@ -3825,7 +3845,7 @@ export class Monitor {
   chipsCounted() {
     if (this.chipsHere() && this.barKey === barKeyOf(this.topT(() => this.chipsLaid()))) {
       this.chipsPart.set_props({ key: this.pk });
-      this.countsKey = JSON.stringify(this.counts());
+      this.countsKey = JSON.stringify(this.counts()); this.alertsKey = this.alertCount();
     } else this.top.set_props({ key: this.pk });
   }
   // ((FRAMES-B1, cut 5) The bar's chips (ChipsPart): their counts and flashes as chipsBar works them out at their draw, the
@@ -3912,7 +3932,7 @@ export class Monitor {
     // (No mark: only the dot grid.)
     // ((DOCK-2C2, the review's finding 5) A pane whose picked space Herdr closed shows nothing, as one with no space: its words
     // on the hint line only.)
-    if (!L && this.state !== "none" && !this.paneGone()) { const t = trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform); body = notice(t.line, t.sub); }
+    if (!L && this.state !== "none" && !this.paneGone()) { const t = trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform, this.treeOn()); body = notice(t.line, t.sub); }
     // ((L2) Tree mode: the file list (list.js), not the free map.)
     return this.list.el(L, part, body, cx);
   }
@@ -4302,7 +4322,8 @@ export class Monitor {
     this.lifeWas[layer] = put;
     const held = this.lifeHolds();
     let soon = false;
-    const u = { now: this.now(), ends: this.lifeFn ? this.litEnds(L, endsOf(L, this.lifeFn)) : null, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)),
+    // ((ALERT-2Cc) LIT: the lights' rule, for when an alert's look ends (life.js nextLife's redNextOf).)
+    const u = { now: this.now(), ends: this.lifeFn ? this.litEnds(L, endsOf(L, this.lifeFn)) : null, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)), lit: this.litFn(),
       holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(),
       later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } },
       // ((FP2) A dying row's next loop joins at its window's middle: the rows drawn again then (the one life timer).)
@@ -4803,7 +4824,7 @@ export class Monitor {
     if (this.stage) this.stage.again = true;
     // (As of now, as the layout a frame on: the live files kept as of the drawn layout, those that ended since left out.)
     const lens = F.lens(pic), life = L.rowlife * 1000, now = Math.max(L.now, this.now());
-    const bright = lens ? C.brightUnder(lens, now, life, L.floor) : null;
+    const bright = lens ? C.brightUnder(lens, now, life, L.floor, L.alarmK ?? null) : null;
     this.lensNow = { lens, bright, L };
     this.flow?.lensTargets?.(lens, bright, this.flowNow());
     // ((LAYOUT-2C4, the review of LAYOUT-2C3's issue 4) A click before the click before's third turn (after its second, no
@@ -6096,12 +6117,14 @@ export class Monitor {
     }
     if (this.menu) return line({ text: this.menu.kind === "overflow" ? (this.treeOn() ? "More: comet's other controls" : "What doesn't fit in this bar") : this.menu.kind === "mark" ? (this.form === "pane" ? "The space this pane shows" : "Mark a space: the comet layout shows it") : "Dock where?", click: `a row  \u00b7  a click outside closes it` }, keys);
     // ((DOCK-2C) A pane shows nothing until a space is picked in its @ list: what to do, here only (the panel has no words).)
-    if (this.state === "none") return line({ text: this.form === "pane" ? `This pane shows no space yet: ${this.treeOn() ? "\u2026 \u203a Space shown" : "the chip at the top left"} picks the one it shows` : "No space is marked: click the chip at the top left to pick the space comet shows", click: null }, keys);
+    // ((ALERT-2Cc, HANDTEST-2C's finding) The layout's too names what marks a space in its bar: tree mode's has no chip at
+    // its top left (topbar.js treeTopBar: its logo takes no click), "…" › Marked space lists the spaces.)
+    if (this.state === "none") return line({ text: this.form === "pane" ? `This pane shows no space yet: ${this.treeOn() ? "\u2026 \u203a Space shown" : "the chip at the top left"} picks the one it shows` : `No space is marked: ${this.treeOn() ? "\u2026 \u203a Marked space picks" : "click the chip at the top left to pick"} the space comet shows`, click: null }, keys);
     // ((DOCK-2C3, the review of DOCK-2C2's issue 8) Its name as the copy kept it (goneAs), and what its ✕ does: a pane alone in
     // its space's only tab stays (closing it would close the space), its monitor closed.)
     if (this.paneGone()) { const mine = this.nav.myPane(), lone = Boolean(mine) && this.nav.lone(mine), named = this.goneAs?.id === this.space?.id ? this.goneAs?.name : null;
       return line({ text: `${named ?? "The space picked here"} isn't in Herdr any more \u00b7 ${this.treeOn() ? "\u2026 \u203a Space shown" : "the chip at the top left"} picks another \u00b7 ${lone ? "its \u2715 closes the monitor but leaves the pane (its space's only pane)" : "its \u2715 closes this pane"}`, click: null }, keys); }
-    if (this.state !== "ok") return line({ text: trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform).hint, click: null }, keys);
+    if (this.state !== "ok") return line({ text: trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform, this.treeOn()).hint, click: null }, keys);
     // (RX3) A search pass going on over several ticks: said till it's done.
     if (this.filters.going) return line({ text: this.filters.goingWords(), click: null }, keys);
     // (A picture on the map, comet-core slow or not ready with the next one: said calmly where the keys go.)

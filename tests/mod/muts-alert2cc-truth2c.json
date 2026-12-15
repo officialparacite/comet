@@ -1,0 +1,7 @@
+[
+ ["ACT-0 comment only (must survive)", "list.js", "// draws it: L.alarms, its touch that's more than a details read living.)", "// draws it: L.alarms, its touch more than a details read living.)"],
+ ["ACT-1 a busy row's hover list red by the alert rule (no time)", "list.js", "sens: am !== null ? am.has(path) : alarmOf(e, alerted), t,", "sens: alarmOf(e, alerted), t,"],
+ ["ACT-2 pointing keeps the picture's alerts lit (no time)", "point.js", "  const am = L?.alarms instanceof Set ? L.alarms : null;", "  const am = null;"],
+ ["ACT-3 a folder holding an earlier alert's file never folds (the whole path's static alert)", "tree.js", "sa = tl + life, sens = sa > now;", "sa = tl + life, sens = ta > -Infinity;"],
+ ["ACT-4 the life timer told no lights (an early death's layout at the alert's touch plus Row life, truth2c 23)", "main.js", "dead: deadOf(shared(DEAD)), lit: this.litFn(),", "dead: deadOf(shared(DEAD)),"]
+]

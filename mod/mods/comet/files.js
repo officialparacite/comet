@@ -31,7 +31,7 @@ import { libOf } from "./look.js";
 import { agoOf } from "./history.js";
 import { compact } from "./screen.js";
 // ((SHOW-M5) The chips' lens: the files Inspector lists the tree's files through it, only the kinds on.)
-import { lensEntry, timesOf, kindsDone, ownCount, alarmOf, movedAway, unlistedOf } from "./lens.js";
+import { lensEntry, timesOf, kindsDone, ownCount, alarmOf, alarmEnd, alertTimes, movedAway, unlistedOf } from "./lens.js";
 
 // Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
@@ -228,6 +228,10 @@ let RUN = 0;
 const huesOf = pic => { const m = new Map(); for (const p of pic.procs ?? []) if (p && typeof p.id === "string") m.set(p.id, procColor(p)); return m; };
 const huesKept = (was, now) => { if (was === null || was === undefined) return false; for (const [id, c] of was) if (now.get(id) !== c) return false; return true; };
 const alertsKey = pic => (pic.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string").join("\u0000");
+// ((ALERT-2Cc) filesAll's AM for one path: drawn as an alert (it alone), or not.)
+const NO_PATHS = new Set(), ONE_PATH = p => new Set([p]);
+// ((ALERT-2Cc) Whether two of tree.js's L.alarms (null: none known) hold the same paths.)
+const sameSet = (a, b) => { if (a === b) return true; if (a === null || b === null || a.size !== b.size) return false; for (const p of a) if (!b.has(p)) return false; return true; };
 // ((SPEED-2b) What filesRows and its quick way (quickRows) both ask of entry E at path P (ALERTS: the paths alerts
 // name, BY_ID: the picture's processes): whether it's no row, and its looks (sensitive, alert, colour, kinds' colours).)
 function noRow(e, p, alerts) {
@@ -239,10 +243,12 @@ function noRow(e, p, alerts) {
   if (e.folded && !e.did) return true;
   return false;
 }
-function looksOf(e, p, alerts, byId) {
+// ((ALERT-2Cc, the lead's rule, Dec 15) AM: the paths the tree draws as alerts (tree.js L.alarms: while a touch that's more
+// than a details read lives), so a file that alerted earlier and is only stat'ed since is a details read's row here too.)
+function looksOf(e, p, alerts, byId, am = null) {
   // ((MOD-2C4d, the review's issue 1) An alert's row (red, ⚠, first) by lens.js alarmOf, as the tree's: a sensitive file whose
   // details alone were read (a stat) is a details read's row in its toucher's colour.)
-  const alert = alarmOf(e, alerts), sens = alert, color = sens ? RED : lastBy(e, byId) ?? DIM;
+  const alert = am !== null ? am.has(p) : alarmOf(e, alerts), sens = alert, color = sens ? RED : lastBy(e, byId) ?? DIM;
   // ((M6) R2F-a's kinds in their processes' colours (only for a file with several who rows) are part of the reuse
   // condition: they follow who's circles and times, which sameEntry doesn't compare, and the processes' hues.)
   const kc = Array.isArray(e.who) && e.who.length > 1 ? kindColors(e, byId) : null;
@@ -281,7 +287,7 @@ export function filesRows(L, pic, o = {}) {
     const e0 = byPath.get(p), e = lens && e0 ? lensEntry(e0, lens) : e0;
     if (!e) continue;
     if (noRow(e, p, alerts)) continue;
-    const key = alive?.get(p) ?? r.key, { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId);
+    const key = alive?.get(p) ?? r.key, { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId, L.alarms ?? null);
     const w = was?.get(p);
     let row;
     if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;
@@ -306,7 +312,7 @@ export function filesRows(L, pic, o = {}) {
     while (i < kept.length) sorted[k++] = kept[i++];
     while (j < made.length) sorted[k++] = made[j++];
   } else sorted = out.sort(filesOrder);
-  if (C) Object.assign(C, { L, pic, group, out: sorted, rows, rowsOwner: C, pk, lix: o.log?.ix ?? null, ln: o.log?.n ?? null, hm: huesOf(pic), ak: alertsKey(pic), recs: sorted.map(r => rows.get(r.path)), lid: o.byId ? null : stateOf(L), lk, busy: false });
+  if (C) Object.assign(C, { L, pic, group, out: sorted, rows, rowsOwner: C, am: L.alarms ?? null, pk, lix: o.log?.ix ?? null, ln: o.log?.n ?? null, hm: huesOf(pic), ak: alertsKey(pic), recs: sorted.map(r => rows.get(r.path)), lid: o.byId ? null : stateOf(L), lk, busy: false });
   return sorted;
 }
 // ((SPEED-2b) The rows of a layout of T2's index (L.ix: every row's members its live paths, each in one row, rowOf
@@ -320,7 +326,8 @@ function quickRows(L, pic, C, group, o) {
   if (!L.ix || !log || log.dup || o.byId || !C.out || !(C.recs || C.rows instanceof Map) || C.lix !== log.ix || !(log.n === C.ln + 1 || log.n === C.ln) || C.group !== group) return null;
   const PL = L.places?.abs && L.places?.show ? L.places : null, pk = PL ? `${PL.home}\u0000${PL.tmp}\u0000${PL.F}` : "";
   const hm = huesOf(pic);
-  if (C.pk !== pk || !huesKept(C.hm, hm) || C.ak !== alertsKey(pic)) return null;
+  // ((ALERT-2Cc) Not when the paths drawn as alerts changed (an alert's look ended while its row lives on): the full way.)
+  if (C.pk !== pk || !huesKept(C.hm, hm) || C.ak !== alertsKey(pic) || !sameSet(C.am ?? null, L.alarms ?? null)) return null;
   const came = hm.size > C.hm.size;
   const known = w => w.row.sens || (w.row.color !== DIM && (Array.isArray(w.e.who) && w.e.who.length > 1 ? w.row.kc !== null && w.row.kinds.every(x => x.k === "gone" || w.row.kc[x.k] !== undefined) : true));
   // ((LAYOUT-2C5) Busy from its first write to its end.)
@@ -342,7 +349,7 @@ function quickRows(L, pic, C, group, o) {
     alerts ??= new Set((pic.alerts ?? []).map(a => a?.path).filter(x => typeof x === "string"));
     if (noRow(e, p, alerts)) continue;
     byId ??= new Map((pic.procs ?? []).map(x => [x.id, x]));
-    const key = r.key, { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId);
+    const key = r.key, { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId, L.alarms ?? null);
     if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) { w.g = gen; continue; }
     if (w === undefined && rows.get(p)?.g === gen) continue;
     const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view), dir = dirOf(e);
@@ -363,7 +370,7 @@ function quickRows(L, pic, C, group, o) {
   while (j < made.length) all[k++] = made[j++];
   const sorted = new Array(all.length);
   for (let q = 0; q < all.length; q++) sorted[q] = all[q].row;
-  Object.assign(C, { L, pic, group, out: sorted, pk, ln: log.n, gen, recs: all, hm, lid: stateOf(L), busy: false });
+  Object.assign(C, { L, pic, group, out: sorted, pk, ln: log.n, gen, recs: all, hm, lid: stateOf(L), am: L.alarms ?? null, busy: false });
   return sorted;
 }
 // ((SPEED-3) The rows from what changed alone (a busy picture's 2,500 rows cost 5-16 ms in Herdr's engine each picture
@@ -450,6 +457,9 @@ function deltaRows(L, pic, C, group, o) {
   for (const id of C.hc.keys()) if (!hc.has(id)) by(id);
   for (const p of alerts) if (!C.al.has(p)) want(p);
   for (const p of C.al) if (!alerts.has(p)) want(p);
+  // ((ALERT-2Cc) And the paths whose alert's look began or ended (tree.js L.alarms against the rows' own).)
+  const am = L.alarms ?? null, am0 = C.am ?? null;
+  if (am !== am0) { if (am !== null) for (const p of am) if (am0 === null || !am0.has(p)) want(p); if (am0 !== null) for (const p of am0) if (am === null || !am.has(p)) want(p); }
   const gone = [], made = [];
   let byId = null;
   for (const p of todo) {
@@ -458,7 +468,7 @@ function deltaRows(L, pic, C, group, o) {
     if (t === undefined || noRow(t.e, p, alerts)) { if (w !== undefined) { rows.delete(p); gone.push(w.row); } continue; }
     const e = t.e;
     byId ??= new Map((pic.procs ?? []).map(x => [x.id, x]));
-    const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId);
+    const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId, am);
     if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) continue;
     // (A path's words are its place's alone: a row made again keeps them (the same places and grouping: C.pk, C.group).)
     let view, name;
@@ -472,7 +482,7 @@ function deltaRows(L, pic, C, group, o) {
     made.push(row);
   }
   const out = patchOrder(C.out, gone, made);
-  Object.assign(C, { L, pic, group, out, pk, ln: log.n, lix: log.ix, lid: stateOf(L), recs: null, hm: huesOf(pic), ak: alertsKey(pic), hc, al: alerts, depOut: out, busy: false });
+  Object.assign(C, { L, pic, group, out, pk, ln: log.n, lix: log.ix, lid: stateOf(L), recs: null, hm: huesOf(pic), ak: alertsKey(pic), hc, al: alerts, am, depOut: out, busy: false });
   return out;
 }
 // ((SPEED-2b, for SPEED-2a's stages) A space's first rows (no layout before: every row made, 37-61 ms in Herdr's engine
@@ -486,7 +496,7 @@ export function filesWarm(L, pic, C, o = {}) {
   // ((LAYOUT-2C6, the review of LAYOUT-2C5's issue 2) A busy cache started afresh too, its mark let go: a staged picture's
   // copy of a busy drawn cache (stage.js cacheCopy copies the mark) kept it through the warm, so filesRows threw the warmed
   // rows away (every row made again in one turn); a warm cut off mid-write (below) starts again from nothing.)
-  if (C.busy || C.wL !== L || C.lix !== log.ix || C.ln !== log.n) Object.assign(C, { L: null, pic: null, rows: new Map(), rowsOwner: C, out: [], recs: [], lix: log.ix, ln: log.n, hm: huesOf(pic), ak: alertsKey(pic), pk, group, gen: 0, wL: L, wr: 0, wm: 0, lid: null, busy: false });
+  if (C.busy || C.wL !== L || C.lix !== log.ix || C.ln !== log.n) Object.assign(C, { L: null, pic: null, rows: new Map(), rowsOwner: C, out: [], recs: [], lix: log.ix, ln: log.n, hm: huesOf(pic), ak: alertsKey(pic), am: L.alarms ?? null, pk, group, gen: 0, wL: L, wr: 0, wm: 0, lid: null, busy: false });
   // ((LAYOUT-2C6) Busy from its first write (its own Map, the rows) to its end, as the quick and delta ways: Herdr cutting it
   // off there left rows in its map its order doesn't list, which filesRows' quick way then never listed.)
   C.busy = true;
@@ -500,7 +510,7 @@ export function filesWarm(L, pic, C, o = {}) {
       if (t === undefined || rows.has(p)) continue;
       const e = t.e;
       if (noRow(e, p, alerts)) continue;
-      const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId), view = PL ? PL.show(PL.abs(p)) : p, name = shown(view), dir = dirOf(e);
+      const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId, L.alarms ?? null), view = PL ? PL.show(PL.abs(p)) : p, name = shown(view), dir = dirOf(e);
       const x = { row: { path: p, view, key: r.key, name: slashOf(group ? shortDigits(name) : name, dir), sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib, dir }, e, g: 0 };
       rows.set(p, x);
       made.push(x);
@@ -548,7 +558,8 @@ export function filesAll(L, pic, rows, V, o = {}) {
     if ((e.folder && !e.folded && lastOf(e) === null) || noRow(e, p, alerts)) continue;
     const t = lastOf(e);
     if (t === null || !lives(t, now, L)) continue;
-    const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId), w = was?.get(p);
+    // ((ALERT-2Cc) No tree row: drawn as an alert by the rule itself (lens.js alarmEnd at the layout's clock).)
+    const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId, alarmEnd(e, alertTimes(pic).get(p), life, L.floor ?? -Infinity) > now ? ONE_PATH(p) : NO_PATHS), w = was?.get(p);
     let row;
     if (w !== undefined && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;
     else { const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view), dir = dirOf(e); row = { path: p, view, key: null, own: true, name: slashOf(group ? shortDigits(name) : name, dir), sens, alert, last: t, kinds: kindsOf(e), kc, color, lib, dir }; }

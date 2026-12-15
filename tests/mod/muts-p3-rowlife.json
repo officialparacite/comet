@@ -12,9 +12,9 @@
   "if (true || !own || !own.size || L?.mode !== \"tree\" || !pic || !Array.isArray(rows)) return rows;"
  ],
  [
-  "P3-22 own files past their life kept",
+  "P3-22 own files past their life kept (re-aimed ALERT-2Cc)",
   "files.js",
-  "if (t === null || !lives(t, now, L)) continue;\n    const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId), w = was?.get(p);",
-  "if (t === null) continue;\n    const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId), w = was?.get(p);"
+  "if (t === null || !lives(t, now, L)) continue;\n    // ((ALERT-2Cc) No tree row",
+  "if (t === null) continue;\n    // ((ALERT-2Cc) No tree row"
  ]
 ]

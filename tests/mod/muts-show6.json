@@ -78,10 +78,10 @@
   "return this.lensAt(r, now); }"
  ],
  [
-  "SM6-14 a ripple turned off and on again jumps back (re-aimed by SHOW-M7: a click's targets, Flow.lensTargets)",
+  "SM6-14 a ripple turned off and on again jumps back (re-aimed by SHOW-M7: a click's targets, Flow.lensTargets) (re-aimed ALERT-2Cd)",
   "flow.js",
-  "      const to = lensShows(lens, r.did, r.path) ? 1 : 0;\n      if ((r.kTo ?? 1) !== to) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }",
-  "      const to = lensShows(lens, r.did, r.path) ? 1 : 0;\n      if ((r.kTo ?? 1) !== to) { r.kFrom = 1 - to; r.kAt = now; r.kTo = to; this.changed = true; }"
+  "      const to = lensShows(lens, r.did, r.path, r.det) ? 1 : 0;\n      if ((r.kTo ?? 1) !== to) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }",
+  "      const to = lensShows(lens, r.did, r.path, r.det) ? 1 : 0;\n      if ((r.kTo ?? 1) !== to) { r.kFrom = 1 - to; r.kAt = now; r.kTo = to; this.changed = true; }"
  ],
  [
   "SM6-15 a held touch replaces a newer ripple on its row (re-aimed by SHOW-M7: runs)",
@@ -108,10 +108,10 @@
   ""
  ],
  [
-  "SM6-19 a mid-flight ripple's spark at full at once",
+  "SM6-19 a mid-flight ripple's spark at full at once (re-aimed ALERT-2Cd)",
   "flow.js",
-  "start: start + RIPPLE_MS, did: did ?? null, path, ...lv }];",
-  "start: start + RIPPLE_MS, did: did ?? null, path, kFrom: 1, kAt: start, kTo: 1 }];"
+  "start: start + RIPPLE_MS, did: did ?? null, path, ...lv, ...(det ? { det } : {}) }];",
+  "start: start + RIPPLE_MS, did: did ?? null, path, kFrom: 1, kAt: start, kTo: 1, ...(det ? { det } : {}) }];"
  ],
  [
   "SM6-20 a held touch turned into a ripple stays held",
@@ -144,10 +144,10 @@
   "    if (false) for (const q0 in o) { const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== k &&"
  ],
  [
-  "SM6-26 a deletion's deleter from the kept rows only (finding 5)",
+  "SM6-26 a deletion's deleter from the kept rows only (finding 5) (re-aimed ALERT-2Cd)",
   "treevis.js",
-  "    const all = Array.isArray(e.who) ? e.who : null;",
-  "    const all = who;"
+  "    // it: under deleted alone the kept rows can be none.)\n    const all = Array.isArray(e.who) ? e.who : null;",
+  "    // it: under deleted alone the kept rows can be none.)\n    const all = who;"
  ],
  [
   "SM6-27 one gray memory for every chip state (finding 6)",

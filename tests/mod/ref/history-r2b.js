@@ -58,7 +58,19 @@ export function filesAt(pr, byPath, when, life) {
   const list = Array.isArray(pr?.files) ? pr.files : [], from = Number.isFinite(when) && Number.isFinite(life) ? when - life : -Infinity;
   // (First its order alone, from each file's own time in the process's list (the engine's: its last touch of it), alerts
   // first: no objects yet; then the HIST_PATHS first in that order made whole.)
-  const pick = [], es = [], ats = [];
+  // ((ALERT-2Ce, applied to the reference: REV-ALERT-2Cc's finding 2, lens.js alarmBy) TRI: each file's triangle, which
+  // orders the alerts first too: a sensitive file's, but for a program with no row of its own in an entry with rows
+  // (comet-core's cap pushed it out), whose triangle is only for its deletion of the file (its own time its last touch)
+  // inside the window.)
+  const pick = [], es = [], ats = [], tri = [];
+  const triOf = (e, at) => {
+    if (!e?.sensitive) return false;
+    const who = Array.isArray(e.who) ? e.who : null;
+    if (who === null || !who.length) return true;
+    for (const w of who) if (Array.isArray(w) && w[0] === pr.id) return true;
+    const g = typeof e.gone === "number" ? e.gone : lastOf(e);
+    return Boolean(e.gone && lastOf(e) !== null && at >= lastOf(e)) && Number.isFinite(g) && g >= from;
+  };
   let top = -Infinity;
   for (let i = 0; i < list.length; i++) {
     const f = list[i], path = Array.isArray(f) ? f[0] : null;
@@ -66,17 +78,17 @@ export function filesAt(pr, byPath, when, life) {
     if (typeof path !== "string" || (!path && byPath.get(path)?.folder !== true)) continue;
     const at = Number.isFinite(f[2]) ? f[2] : -Infinity;
     if (at > -Infinity && at < from) continue;
-    pick.push(i); es.push(byPath.get(path)); ats.push(at);
+    pick.push(i); es.push(byPath.get(path)); ats.push(at); tri.push(triOf(es[es.length - 1], at));
     if (at > top) top = at;
   }
   const n = pick.length, keys = new Float64Array(n), SPAN = 1e11, B = 16384, order = new Array(n);
   if (n <= B) {
-    for (let j = 0; j < n; j++) { const age = ats[j] === -Infinity ? SPAN : Math.min(SPAN, Math.max(0, Math.round(top - ats[j]))); keys[j] = ((es[j]?.sensitive ? 0 : SPAN + 1) + age) * B + j; }
+    for (let j = 0; j < n; j++) { const age = ats[j] === -Infinity ? SPAN : Math.min(SPAN, Math.max(0, Math.round(top - ats[j]))); keys[j] = ((tri[j] ? 0 : SPAN + 1) + age) * B + j; }
     keys.sort();
     for (let j = 0; j < n; j++) order[j] = keys[j] % B;
   } else {
     for (let j = 0; j < n; j++) order[j] = j;
-    order.sort((a, b) => (Number(Boolean(es[b]?.sensitive)) - Number(Boolean(es[a]?.sensitive))) || (ats[b] - ats[a]) || a - b);
+    order.sort((a, b) => (Number(tri[b]) - Number(tri[a])) || (ats[b] - ats[a]) || a - b);
   }
   const keep = Math.min(n, HIST_PATHS), out = new Array(keep);
   for (let q = 0; q < keep; q++) {
@@ -101,7 +113,7 @@ export function filesAt(pr, byPath, when, life) {
       if (nw) kinds.push({ k: "new", n: nw });
       if (gone) kinds.push({ k: "gone", n: 1 });
     }
-    out[q] = { path, kinds, at: at > -Infinity ? at : null, sens: Boolean(e?.sensitive) };
+    out[q] = { path, kinds, at: at > -Infinity ? at : null, sens: tri[j] };
     // ((MOD-2C4, applied to the reference) A folder's own entry: its name written with its slash.)
     if (e?.folder && !e.folded) out[q].dir = true;
   }

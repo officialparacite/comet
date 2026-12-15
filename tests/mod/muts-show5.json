@@ -30,10 +30,10 @@
   "  if (!kinds.size) return null;"
  ],
  [
-  "SM5-5 an alert's file under ⚠ seen through the kinds",
+  "SM5-5 an alert's file under ⚠ seen through the kinds (re-aimed ALERT-2Cc)",
   "lens.js",
-  "  if (lens.alert && lens.alerts.has(e.path)) return e;\n",
-  ""
+  "  if (lens.alert && lens.alerts.has(e.path)) {\n    if (lens.kinds.has(\"read\")) return e;",
+  "  if (false) {\n    if (lens.kinds.has(\"read\")) return e;"
  ],
  [
   "SM5-6 a row's life from its newest touch of any kind",
@@ -60,9 +60,9 @@
   "      const le = e0, e = e0;"
  ],
  [
-  "SM5-10 every process bright (re-aimed MOD-2C6b: its line changed)",
+  "SM5-10 every process bright (re-aimed MOD-2C6b: its line changed) (re-aimed ALERT-2Cd)",
   "tree.js",
-  "      if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0, LIT, LF.floor);",
+  "      if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0, ta > -Infinity && tl > -Infinity ? keptLit(LIT, ta, tl) : LIT, LF.floor);",
   "      if (bright !== null) for (const w of e0.who ?? []) bright.add(w[0]);"
  ],
  [
@@ -102,9 +102,9 @@
   "      const kTo = 1;"
  ],
  [
-  "SM5-17 ripples for every kind (re-aimed by SHOW-M6: the held touches' line; SHOW-M7: off); SHOW-M8",
+  "SM5-17 ripples for every kind (re-aimed by SHOW-M6: the held touches' line; SHOW-M7: off); SHOW-M8 (re-aimed ALERT-2Cd)",
   "flow.js",
-  "          const off = lens !== null && !lensShows(lens, t.did, t.path), K = off && typeof t.did === \"string\" ? this.kl[t.did] : undefined;",
+  "          const off = lens !== null && !lensShows(lens, t.did, t.path, t.det), K = off && typeof t.did === \"string\" ? this.kl[t.did] : undefined;",
   "          const off = false, K = off && typeof t.did === \"string\" ? this.kl[t.did] : undefined;"
  ],
  [

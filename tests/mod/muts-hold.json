@@ -62,8 +62,8 @@
  [
   "H10 the pointer not handed to the visible set",
   "filter.js",
-  "health: this.health, point: this.m.pointed?.() ?? null });",
-  "health: this.health, point: null });"
+  "point: this.m.pointed?.() ?? null, alarm: this.m.alarmRule?.(now) ?? undefined });",
+  "point: null, alarm: this.m.alarmRule?.(now) ?? undefined });"
  ],
  [
   "H11 letting go never seen",

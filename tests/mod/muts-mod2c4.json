@@ -462,16 +462,16 @@
 ""
 ],
 [
-"MOD2C4-77 (MOD-2C4d, the review's issue 1) the whole layout's records an alert by the entry's flag alone (a search, held rows)",
+"MOD2C4-77 (MOD-2C4d, the review's issue 1) the whole layout's records an alert by the entry's flag alone (a search, held rows) (re-aimed ALERT-2Cc)",
 "tree.js",
-"  const isSens = e => alarmOf(e, alerted);",
-"  const isSens = e => Boolean(e?.sensitive) || alarmOf(e, alerted);"
+"tl = alarmLit(ta, e0.path, k0?.[0], k0?.[1], lastOf(e0)), sens = tl + life > now;",
+"tl = alarmLit(ta, e0.path, k0?.[0], k0?.[1], lastOf(e0)), sens = Boolean(e0?.sensitive) || tl + life > now;"
 ],
 [
-"MOD2C4-78 (MOD-2C4d, issue 1) the index's records an alert by the entry's flag alone (re-aimed MERGE-2M2e: its line changed)",
+"MOD2C4-78 (MOD-2C4d, issue 1) the index's records an alert by the entry's flag alone (re-aimed MERGE-2M2e: its line changed) (re-aimed ALERT-2Cc)",
 "tree.js",
-"LIT(p, t0), sens = alarmOf(e, alerted);",
-"LIT(p, t0), sens = Boolean(e.sensitive) || alarmOf(e, alerted);"
+"sa = tl + life, sens = sa > now;",
+"sa = tl + life, sens = Boolean(e.sensitive) || sa > now;"
 ],
 [
 "MOD2C4-79 (MOD-2C4d, issue 1) a row red by its entry's flag (lightOf)",
@@ -480,10 +480,10 @@
 "sens = Boolean(r.node?.items.some(it => (it.sens || Boolean(it.e?.sensitive)) && (r.kind === \"file\" || it.fo)));"
 ],
 [
-"MOD2C4-80 (MOD-2C4d, issue 1) the files Inspector's alert row by the entry's flag",
+"MOD2C4-80 (MOD-2C4d, issue 1) the files Inspector's alert row by the entry's flag (re-aimed ALERT-2Cc)",
 "files.js",
-"  const alert = alarmOf(e, alerts), sens = alert,",
-"  const alert = Boolean(e.sensitive) || alarmOf(e, alerts), sens = alert,"
+"  const alert = am !== null ? am.has(p) : alarmOf(e, alerts), sens = alert,",
+"  const alert = Boolean(e.sensitive) || (am !== null ? am.has(p) : alarmOf(e, alerts)), sens = alert,"
 ],
 [
 "MOD2C4-81 (MOD-2C4d, issue 1) a red ripple for every sensitive file",
@@ -492,21 +492,21 @@
 ".filter(f => f?.sensitive).map(f => f.path)"
 ],
 [
-"MOD2C4-82 (MOD-2C4d, issue 1) the moment column puts a stat'ed sensitive file first",
+"MOD2C4-82 (MOD-2C4d, issue 1) the moment column puts a stat'ed sensitive file first (re-aimed ALERT-2Cd)",
 "history.js",
-"keys[j] = ((alarmOf(es[j]) ? 0 : SPAN + 1) + age) * B + j;",
+"keys[j] = ((al[j] ? 0 : SPAN + 1) + age) * B + j;",
 "keys[j] = ((es[j]?.sensitive ? 0 : SPAN + 1) + age) * B + j;"
 ],
 [
-"MOD2C4-83 (MOD-2C4d, issue 1) a long moment (over 16,384 files) puts a stat'ed sensitive file first",
+"MOD2C4-83 (MOD-2C4d, issue 1) a long moment (over 16,384 files) puts a stat'ed sensitive file first (re-aimed ALERT-2Cd)",
 "history.js",
-"order.sort((a, b) => (Number(alarmOf(es[b])) - Number(alarmOf(es[a]))) || (ats[b] - ats[a]) || a - b);",
+"order.sort((a, b) => (Number(al[b]) - Number(al[a])) || (ats[b] - ats[a]) || a - b);",
 "order.sort((a, b) => (Number(Boolean(es[b]?.sensitive)) - Number(Boolean(es[a]?.sensitive))) || (ats[b] - ats[a]) || a - b);"
 ],
 [
-"MOD2C4-84 (MOD-2C4d, issue 1) the moment column's triangle for a stat",
+"MOD2C4-84 (MOD-2C4d, issue 1) the moment column's triangle for a stat (re-aimed ALERT-2Cd)",
 "history.js",
-"sens: alarmOf(e) };",
+"sens: al[j] };",
 "sens: Boolean(e?.sensitive) };"
 ],
 [
@@ -516,15 +516,15 @@
 "who, by, sens: Boolean(e.sensitive), color: col(by),"
 ],
 [
-"MOD2C4-86 (MOD-2C4d, issue 1) a busy row's hover list red for a stat",
+"MOD2C4-86 (MOD-2C4d, issue 1) a busy row's hover list red for a stat (re-aimed ALERT-2Cc)",
 "list.js",
-"sens: alarmOf(e, alerted), t,",
+"sens: am !== null ? am.has(path) : alarmOf(e, alerted), t,",
 "sens: Boolean(e.sensitive), t,"
 ],
 [
-"MOD2C4-87 (MOD-2C4d, issue 1) pointing keeps a stat'ed sensitive file lit as an alert",
+"MOD2C4-87 (MOD-2C4d, issue 1) pointing keeps a stat'ed sensitive file lit as an alert (re-aimed ALERT-2Cc)",
 "point.js",
-"    if (alarmOf(e)) sens.add(e.path);",
+"    if (am === null && alarmOf(e)) sens.add(e.path);",
 "    if (e.sensitive) sens.add(e.path);"
 ],
 [
@@ -936,10 +936,10 @@
 ""
 ],
 [
-"MOD2C4-158 (MOD-2C4e, issue 4) the ⚠ chip counts a new alert before its row lights (re-aimed by ALERT-2C)",
+"MOD2C4-158 (MOD-2C4e, issue 4) the ⚠ chip counts a new alert before its row lights (re-aimed by ALERT-2C) (re-aimed ALERT-2Cc)",
 "main.js",
-"const lives = C ? q => C.livesShown(q, L.now, waits, now)",
-"const lives = C ? q => C.livesShown(q, L.now, null, now)"
+"const lives = C ? q => C.alarmShown(q, L.now, waits, now,",
+"const lives = C ? q => C.alarmShown(q, L.now, null, now,"
 ],
 [
 "MOD2C4-159 (MOD-2C4e, the review of MOD-2C4d's issue 3) new folders on a ripple's way wait for the newest rippled row again",
