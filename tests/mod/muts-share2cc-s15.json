@@ -1,0 +1,14 @@
+[
+ [
+  "SH-S15-0 (comment only, must survive) the Feed's take's words",
+  "main.js",
+  "        // ((SHARE-2C) comet-core's settings read as when the copy first asks (below).)\n",
+  "        // ((SHARE-2C) comet-core's settings read as when this copy first asks (below).)\n"
+ ],
+ [
+  "SH-S15 (Monitor.loop, a take of the space's Feed) a view taking another view's picture drops the row of its space's newest file",
+  "main.js",
+  "        a = { ok: true, answer: F.pic, fed: true };",
+  "        a = { ok: true, answer: { ...F.pic, files: (F.pic.files ?? []).filter(f => f !== (F.pic.files ?? []).reduce((b, g) => !b || (g.last ?? 0) > (b.last ?? 0) ? g : b, null)) }, fed: true };"
+ ]
+]

@@ -1148,6 +1148,39 @@ if (on(15)) {
   // the slices with one copy of each entry.)
   const aj0 = CH.Book?.prototype?.applyJob;
   if (typeof aj0 === "function") CH.Book.prototype.applyJob = function (...a) { const j = aj0.apply(this, a), r0 = j.run.bind(j); j.run = () => r0(Infinity); return j; };
+  // ((SHARE-2Cc) Herdr's clock runs while comet reads an answer; the stub's stands still. engine.js core times the reading
+  // on Date.now (its wall, which takeStaged's STAGE_READ_MS rule reads), so here every whole picture was read in 0 ms, and
+  // a view asking for itself took the space's first big picture in one turn, where Herdr's reading of his (~2 MB, tens of
+  // ms) has it taken in stages, as a view taking it from the space's Feed always does (takeStaged's fedTake rule). On his
+  // reel the two runs' panes then made their layouts from timers 15 ms apart (the 1 s relayout while rows fade,
+  // keepFading, armed when the first layout was done), and a picture pushed inside those 15 ms was taken after a relayout
+  // of the one before in one run and before it in the other: their busy folds (BUSY_AT and BUSY_OPEN, carried from layout
+  // to layout), their scrolls and the rows drawn whole beyond the screen (list.js shows' band) differed at 14 of 150
+  // pictures, with every row on screen drawn in both (the PC's and the Mac's "picture 3 differs" at bdf303e2). So the
+  // space's first picture, the first every view of both runs takes, read as a whole picture takes STAGE_READ_MS of
+  // Herdr's time here: the Date.now() that ends its parse reads that much later, once (engine.js: the next call after the
+  // parse). Later pictures stay read in 0 ms: the stub's work is free as well (STAGE_WORK_MS never holds), so both runs
+  // take them in one turn, fed or read, as the Feed's rule does once a view has laid its space out (the look-alike's are
+  // whole pictures: each read in 2 ms, an own view took every one in stages and fell a picture behind its fed pane).)
+  const READ_MS = (await import(modFile("stage"))).STAGE_READ_MS;
+  const readModel = (core, seq0) => {
+    const parse0 = JSON.parse, now0 = Date.now, answer0 = core.answer, reads = new Map();
+    let later = 0;
+    core.answer = function (...a) {
+      return Promise.resolve(answer0.apply(this, a)).then(r => {
+        const s = r?.stdout;
+        if (typeof s === "string" && s.startsWith('{"comet":1,"kind":"picture"')) reads.set(s.length - 1, (reads.get(s.length - 1) ?? 0) + 1);
+        return r;
+      });
+    };
+    JSON.parse = function (s, ...a) {
+      const v = parse0.call(this, s, ...a);
+      if (typeof s === "string" && reads.get(s.length) > 0 && v?.comet === 1 && v.kind === "picture") { reads.set(s.length, reads.get(s.length) - 1); if (Number(v.seq) === Number(seq0)) later = READ_MS; }
+      return v;
+    };
+    Date.now = function () { const t = now0(); if (!later) return t; const b = later; later = 0; return t + b; };
+    return () => { core.answer = answer0; JSON.parse = parse0; Date.now = now0; };
+  };
   const runReel = async (sweep, share = true) => {
     if (TM.SWEEP) TM.SWEEP.on = sweep;
     if (CH.SHARE_ON) CH.SHARE_ON.on = share;
@@ -1157,7 +1190,7 @@ if (on(15)) {
     CH.forgetShares?.();
     const w = await world({ spaces: [SP], start: false, history: 0, props: {}, panes: PANES, claim: false, opened: [SP.id],
       focused: { space: SP.id, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: SP.id } } } });
-    const core = w.core, series = new Map();
+    const core = w.core, series = new Map(), unread = readModel(core, P0.seq);
     core.e8 = true;
     core.series = { get: k => { let X = series.get(k); if (!X) series.set(k, X = FK.changesSeries([60000, 4])); return X; }, set: (k, v) => series.set(k, v), clear: () => series.clear(), has: k => series.has(k) };
     w.h.clock = P0.at;
@@ -1204,6 +1237,7 @@ if (on(15)) {
       // (What the test world keeps of its own (its logs of calls and reads) trimmed: it isn't comet's.)
       for (const a of [core.calls, core.unfolds, core.changesGiven, w.h.events, w.h.execs, w.h.setProps, w.h.reads]) if (Array.isArray(a) && a.length > 50) a.splice(0, a.length - 20);
     }
+    unread();
     noErrors(w);
     out.seqs = roots.map(r => r.monitor.seq);
     out.sweeps = (TM.SWEEP?.n ?? 0) - sw0;

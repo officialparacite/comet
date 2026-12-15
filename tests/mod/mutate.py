@@ -250,6 +250,9 @@ LIST_SUITES["muts-share2c.json"] = "share2c.mjs"
 # ((SHARE-2Cb) A copy of a build taken over not woken by its Feed (main.js Monitor.feedWake): the build before's Monitor
 # collected after a hot reload, soak.mjs 6. Run with SOAK_ONLY=6.)
 LIST_SUITES["muts-share2c-soak.json"] = "soak.mjs"
+# ((SHARE-2Cc) A view taking the space's Feed's picture drawing a row fewer than a lone view: soak.mjs 15. Run with
+# SOAK_ONLY=15 (and COMET_REEL=<his reel> on the PC), COMET_MUT_TIMEOUT=600.)
+LIST_SUITES["muts-share2cc-s15.json"] = "soak.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
