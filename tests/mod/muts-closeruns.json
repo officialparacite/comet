@@ -84,15 +84,15 @@
   "  const parts = real.split(\"/\");\n"
  ],
  [
-  "CR-14 (the agent by path) no path rule (Kiro CLI 3.10's node no agent)",
+  "CR-14 (the agent by path) no path rule (Kiro CLI 3.10's node no agent) (re-aimed MERGE-2M2f: the line now holds REV-CLOSE-RUNS' issue 1's parent test)",
   "runs.js",
-  "  if (A.ids.has(c.id) || agentByPath(c.real)) return true;",
-  "  if (A.ids.has(c.id)) return true;"
+  "  if ((A.ids.has(c.id) && A.by?.get(c.parent)?.outside !== true) || agentByPath(c.real)) return true;",
+  "  if (A.ids.has(c.id) && A.by?.get(c.parent)?.outside !== true) return true;"
  ],
  [
-  "CR-15 (the agents) this space's agents by name alone (agentIds not read)",
+  "CR-15 (the agents) this space's agents by name alone (agentIds not read) (re-aimed MERGE-2M2f: the line now holds REV-CLOSE-RUNS' issue 1's parent test)",
   "runs.js",
-  "  if (A.ids.has(c.id) || agentByPath(c.real)) return true;",
+  "  if ((A.ids.has(c.id) && A.by?.get(c.parent)?.outside !== true) || agentByPath(c.real)) return true;",
   "  if (agentByPath(c.real)) return true;"
  ],
  [
