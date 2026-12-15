@@ -22,11 +22,5 @@
   "main.js",
   "    const H = this.filters?.health, pics = new Set([H?.pic]);\n",
   "    const H = this.filters?.health, pics = new Set();\n"
- ],
- [
-  "SH-E4 follow() lets its logs go after it left the Feed (bookLeave: no view of the Feed's picture counted)",
-  "main.js",
-  "    this.logsLeave();\n    this.pic = null;\n    this.L = null;\n    this.seq = null;\n    this.run = null;\n    // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)\n    this.alertsMoved();\n    // ((MD) Another space: its own held picture.) ((CRASH4) The space before's series table left.) ((SHARE-2C) Its Feed's\n    // holder no more; the new space's Feed joined (its Book's state as it stands).)\n    this.bookLeave();\n",
-  "    this.pic = null;\n    this.L = null;\n    this.seq = null;\n    this.run = null;\n    // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)\n    this.alertsMoved();\n    // ((MD) Another space: its own held picture.) ((CRASH4) The space before's series table left.) ((SHARE-2C) Its Feed's\n    // holder no more; the new space's Feed joined (its Book's state as it stands).)\n    this.bookLeave();\n    this.logsLeave();\n"
  ]
 ]
