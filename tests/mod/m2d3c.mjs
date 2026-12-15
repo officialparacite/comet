@@ -10,9 +10,10 @@
 //       ran out) is below the files Inspector's line, never above it (h2.mjs 11's check ran before any row was gray);
 //    4. (fails with W7) a docked pane: a pointer passing over it never takes the keyboard from the terminal, nor asks
 //       `herdr-app status` for it, a turn and a frame later too (b2.mjs looked before the status answer's turn);
-//    5. (fails with SM6-38) ⚠'s hold is made on a copy of the visible set: the set the filters keep (filters.last, read by
-//       warm(), unhold() and the files Inspector) never holds the alerts' files, so idle with ⚠ on nothing is laid out
-//       again (held on the kept set, letGo() found them not pointed at: a relayout every second, for as long as ⚠ is on).
+//    5. (fails with SM6-38; re-aimed by ALERT-2C, the owner's "their life runs out like others": SHOW-M6's ⚠ hold went
+//       and SM6-38 was retired) ⚠ alone holds no unseen alert's file past its Row life, the set the filters keep
+//       (filters.last, read by warm(), unhold() and the files Inspector) holds none, and idle with ⚠ on nothing is laid
+//       out again (at 031f6248 the hold kept both files; SM6-38's hold on the kept set made a relayout every second).
 //   node tests/mod/m2d3c.mjs        (M2D3C_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -141,7 +142,7 @@ if (on(4)) {
   await S.closeCopy(w.root);
 }
 
-// ---- 5. ⚠'s hold on a copy of the visible set: the kept set holds no alert; idle with ⚠ on, nothing laid out again -----
+// ---- 5. ⚠ holds no alert's file past its Row life (ALERT-2C: no ⚠ hold); the kept set none; idle, nothing laid out ---
 if (on(5)) {
   const SECRET = "/Users/x/.ssh/id_rsa", SECRET2 = "/Users/x/.aws/credentials";
   const w = await world({ pics: [], history: 300 }), m = w.monitor();
@@ -155,18 +156,19 @@ if (on(5)) {
   w.core.push(p);
   await w.frame(250); await w.frame(); await w.frame();
   await w.click("top-kind:alert");
-  assert(m.L.rowOf.has(SECRET) && m.L.rowOf.has(SECRET2), "(⚠ alone: both unseen alerts' files held in the tree past their Row life)");
+  // ((ALERT-2C) Re-aimed: SHOW-M6 held both here (031f6248).)
+  assert(!m.L.rowOf.has(SECRET) && !m.L.rowOf.has(SECRET2), "⚠ alone: both unseen alerts' files past their Row life have no rows (031f6248: both held)");
   const keptHeld = () => (m.filters.last?.held instanceof Set ? [...m.filters.last.held] : []).filter(x => x === SECRET || x === SECRET2);
-  assert.deepEqual(keptHeld(), [], "the set the filters keep doesn't hold them: the hold is on the layout's copy (SM6-38: both)");
-  // (20 s on: every touch's Row life over, only the alerts' hold left; then 5 s idle.)
+  assert.deepEqual(keptHeld(), [], "the set the filters keep doesn't hold them (SM6-38: both)");
+  // (20 s on: every touch's Row life over; then 5 s idle.)
   for (let i = 0; i < 40; i++) await w.frame(500);
   const Ls = new Set([m.L]), seq = m.seq;
   for (let i = 0; i < 20; i++) { await w.frame(250); Ls.add(m.L); }
   assert.equal(m.seq, seq, "(no picture meanwhile)");
-  assert(m.L.rowOf.has(SECRET), "(still held: ⚠ is on and they're unseen)");
+  assert(!m.L.rowOf.has(SECRET) && !m.L.rowOf.has(SECRET2), "(ALERT-2C) still no rows: ⚠ is on and they're unseen, past their life");
   assert.equal(Ls.size, 1, `idle with ⚠ on, nothing is laid out again (SM6-38: letGo() finds the kept set's alerts not pointed at, ${Ls.size - 1} relayouts in 5 s)`);
   noErrors(w);
-  pass("5: ⚠'s hold is on a copy of the visible set: the kept set holds no alert, and idle with ⚠ on nothing is laid out again");
+  pass("5: (ALERT-2C) ⚠ alone holds no unseen alert's file past its Row life: no rows, the kept set holds none, and idle with ⚠ on nothing is laid out again (031f6248 held them)");
   await S.closeCopy(w.root);
 }
 
