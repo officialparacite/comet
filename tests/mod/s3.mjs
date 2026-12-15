@@ -379,14 +379,14 @@ if (on(5)) {
       if (F.half) assert.deepEqual(F.hist, hist0.map(h => ({ ...h, view: m.pathView(h.path, h.space) })), `picture ${p.seq}: the history half's rows`);
       n++;
     }
-    // (A history row's alert seen (History.take turns it off in place): its copy follows at the next describe.)
+    // (A history row's alert seen (History.take turned it off in place): its copy followed at the next describe.
+    // ((ALERT-2Cb) Re-aimed: History doesn't wait for "seen" any more, so no row carries an alert to turn off, and a row's
+    // copy is kept while it and the places are the same.))
     const rows = m.histFiles();
     if (rows.length) {
-      m.histViews(rows);
-      const h = rows[0], was = h.alert;
-      h.alert = !was;
-      assert.equal(m.histViews(rows.slice())[0].alert, h.alert, "a history row's alert changed in place: its copy follows");
-      h.alert = was;
+      const v1 = m.histViews(rows);
+      assert(rows.every(h => !("alert" in h)), "(ALERT-2Cb) no history row carries an alert for \"seen\" to turn off (f47ed1ed: each its alert)");
+      assert.equal(m.histViews(rows.slice())[0], v1[0], "(ALERT-2Cb) the same row and places: its copy kept");
     }
     if (w.h.errors.length) throw w.h.errors[0];
     assert(n > 8 && rows.length > 0, `(${n} pictures described, ${rows.length} history rows)`);

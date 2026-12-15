@@ -198,12 +198,6 @@
   "    const out = all;"
  ],
  [
-  "S3-43 a history copy kept though its alert changed",
-  "main.js",
-  "      if (v === undefined || v.alert !== h.alert || v.space !== h.space) { v = { ...h, view: this.pathView(h.path, h.space) }; if (mine) M.by.set(h, v); }",
-  "      if (v === undefined || v.space !== h.space) { v = { ...h, view: this.pathView(h.path, h.space) }; if (mine) M.by.set(h, v); }"
- ],
- [
   "S3-44 the history copies kept for another answer",
   "main.js",
   "    if (M.src === rows) return M.out;\n    const out = new Array(rows.length);",
@@ -234,10 +228,10 @@
   "      fileSet(S, p, h);"
  ],
  [
-  "S3-54 a file aged out not journaled",
+  "S3-54 a file aged out not journaled (re-aimed by ALERT-2Cb)",
   "history.js",
-  "if (!h.alert && now - h.moved >= keep) { this.jot(sid, \"files\", h, undefined); S.files.delete(p);",
-  "if (!h.alert && now - h.moved >= keep) { S.files.delete(p);"
+  "if (now - h.moved >= keep) { this.jot(sid, \"files\", h, undefined); S.files.delete(p);",
+  "if (now - h.moved >= keep) { S.files.delete(p);"
  ],
  [
   "S3-55 a cap's drop not journaled (re-aimed MERGE-2M: show-mod's caps)",

@@ -1450,9 +1450,11 @@ export function treeLayout(pic, o = {}) {
     const sensIn = !sens && r.kind !== "file" && !r.pinned && ns.some(n => n.sensLive);
     const meter = live ? Math.min(1, left / life) : 0;
     // ((P2, item 6; round 2: "rows kept from the past show gray") In the whole-space view a touched row past its Row life
-    // (nothing of it alive or held) is gray as fold back's rows: no colour, no kind icon; an untouched one stays plain, a
-    // sensitive one red, `/` and a space's row as item 2 draws them.)
-    const past = whole && !live && !allHeld && !sens && !sensIn && !always && be != null && lastOf(be) !== null;
+    // (nothing of it alive or held) is gray as fold back's rows: no colour, no kind icon; an untouched one stays plain,
+    // `/` and a space's row as item 2 draws them.)
+    // ((ALERT-2C, the owner: an alert's row "behaves like any other") A sensitive one too: red while it lives, gray past its
+    // life as the tree's goes then (it stayed red past its life, C39).)
+    const past = whole && !live && !allHeld && !sensIn && !always && be != null && lastOf(be) !== null;
     const off = (!isLit && !sens) || past;
     // ((MOTION, item 3) Deleted is a row's own: the newest of its own entries says it, never a file below it (VR-PC1: `/`
     // and `$TMPDIR/` read deleted from 14.9 s to past 20 s, the temp repos' rm under them being their newest touch); `/`
@@ -1467,7 +1469,7 @@ export function treeLayout(pic, o = {}) {
     const lib = (r.kind === "file" || Boolean(best?.fo)) && !sens && (be?.library === true || be?.device === true);
     // ((MOD-2C4) A row lit by its own touch alone (self: `/`, a space's) ends with it: its light, not the row, goes then.)
     LT.by = off ? null : pr?.id ?? null; LT.color = off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null; LT.sensIn = sensIn; LT.did = off ? null : be?.did ?? null;
-    LT.gone = own?.e?.gone ?? null; LT.sens = sens; LT.lib = lib; LT.gray = Boolean(r.gray) || past;
+    LT.gone = own?.e?.gone ?? null; LT.sens = sens && !past; LT.lib = lib; LT.gray = Boolean(r.gray) || past;
     LT.ticks = live ? Math.ceil(left / 1000) : 0; LT.meter = meter; LT.goal = live ? Math.max(0, (left - 1000) / life) : 0; LT.dead = false; LT.held = !live && allHeld; LT.unlit = !isLit; LT.last = lastOf(be);
     LT.live = live; LT.ends = live && (!always || self) ? now + left : Infinity; LT.self = self !== null;
     return LT;

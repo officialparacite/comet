@@ -12,15 +12,9 @@
   ""
  ],
  [
-  "S2B-2 an entry on the tree before not asked again",
+  "S2B-2 an entry on the tree before not asked again (re-aimed by ALERT-2Cb)",
   "history.js",
-  "(r.alv && aliveRedo) || ",
-  ""
- ],
- [
-  "S2B-3 an alert come or gone not looked at",
-  "history.js",
-  " || (flips !== null && flips.has(p))) {",
+  " || (r.alv && aliveRedo)) {",
   ") {"
  ],
  [
@@ -105,12 +99,6 @@
   "S2B-19b the entries on the tree not asked again from the log",
   "history.js",
   "  if (aliveRedo) for (const r of ix.alv) want(r);\n",
-  ""
- ],
- [
-  "S2B-19c the alerts come or gone not looked at from the log",
-  "history.js",
-  "  if (flips !== null) for (const p of flips) { const r = recs.get(p); if (r !== undefined) want(r); }\n",
   ""
  ],
  [
@@ -324,10 +312,10 @@
   "      for (const x of recs.values()) if (x.on && false) { K.push(x.t + life); Vh.push(x); }"
  ],
  [
-  "S2B-68 History's heap after a full look left out of order",
+  "S2B-68 History's heap after a full look left out of order (re-aimed by ALERT-2Cb)",
   "history.js",
-  "      for (let i = (K.length >> 1) - 1; i >= 0; i--) heapDown(ix, i);\n    }\n    // (An alert seen since",
-  "    }\n    // (An alert seen since"
+  "      for (let i = (K.length >> 1) - 1; i >= 0; i--) heapDown(ix, i);\n    }\n    if (this.prune(now, keep, shown))",
+  "    }\n    if (this.prune(now, keep, shown))"
  ],
  [
   "S2B-SM2-17 filesRows' rows without the flag (SHOW-M2: the library flag on every way a files row is made)",

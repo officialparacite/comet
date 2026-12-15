@@ -260,6 +260,7 @@ if (on(7)) {
   await w.frame(100);
   await w.frame();
   assert(m.D.hist.length && m.F.hist.length && w.byId("tree-clear"), "history in both Inspectors; the 🧹 drawn");
+  assert(m.F.hist.some(h => /\/\.ssh\/id_ed25519$/.test(h.path)), "(the unseen alert's file, the cat's read of the key, among the files history's rows)");
   await w.hover("tree-clear");
   assert(text(w.byId("hint-text")).startsWith("Clear history: both Inspectors and the tree's gray rows"), "its words in the hint bar");
   await w.hover("tree-clear", false);
@@ -267,17 +268,17 @@ if (on(7)) {
   m.clearGray = () => { grays++; };
   await w.click("tree-clear");
   await w.frame();
-  // ((M5) E8's exact outside files: the unseen alert's file (the cat's read of the key) is a files history row, kept through
-  // the 🧹 until seen (the lead's settling); everything else gone.)
-  const unseen = m.F.hist.filter(h => h.alert);
-  assert(!m.D.hist.length && m.F.hist.length === unseen.length && unseen.every(h => /\/\.ssh\/id_ed25519$/.test(h.path)) && !w.ids(x => x.startsWith("insp-hist:") || (x.startsWith("files-hist:") && !unseen.some(h => x === `files-hist:${h.path}`))).length,
-    `both history halves empty but the unseen alert (${m.F.hist.map(h => h.path)})`);
+  // ((M5) E8's exact outside files: the unseen alert's file (the cat's read of the key) was a files history row the 🧹 kept
+  // until seen (the lead's settling). ((ALERT-2Cb, the owner: "It does not have to wait for me to view") Re-aimed: the 🧹
+  // clears it with everything else.)
+  assert(!m.D.hist.length && !m.F.hist.length && !w.ids(x => x.startsWith("insp-hist:") || x.startsWith("files-hist:")).length,
+    `both history halves empty, the unseen alert's file too (f47ed1ed: kept until seen) (${m.F.hist.map(h => h.path)})`);
   assert.equal(grays, 1, "the tree's gray rows cleared (T2's clearGray)");
   assert(w.byId("insp-line") && w.byId("files-line"), "the lines stay");
   w.core.push({ ...sceneAt(1), seq: 71, at: m.pic.at + 1000 });
   await w.frame(100);
   await w.frame();
-  assert(!m.D.hist.length && m.F.hist.every(h => h.alert), "the same processes and files again: nothing comes back (the unseen alert stays)");
+  assert(!m.D.hist.length && !m.F.hist.length, "(ALERT-2Cb) the same processes and files again: nothing comes back, the alert's file neither");
   noErrors(w);
   pass("(H2) the 🧹 in the tree's bottom-left group: its words in the hint bar; one click empties both Inspectors' history halves and clears the tree's gray rows (T2's clearGray), the lines staying; what was there never comes back");
 }
@@ -314,24 +315,26 @@ if (on(8)) {
   pass("(H2) history per comet view, in memory: the view's other tabs' spaces kept in the background (onPicture), each apart, only the shown one drawn; a new copy of the view (a layout switch) finds it; the view's \u2715 drops it; History off: one list each, as before");
 }
 
-// ---- 9. an unseen alert stays below the line until seen (through the 🧹 too); cat's moment shows the alert; each kind in
-// its process's colour --------------------------------------------------------------------------------------------------
+// ---- 9. (ALERT-2Cb) an unseen alert's file goes by History's time and the 🧹 as any other; cat's moment shows the alert;
+// each kind in its process's colour -------------------------------------------------------------------------------------
 const CAT = "37301@1796731734002/kiro/bash/cat", SECRET = "$TMPDIR/comet-scene.km0A2o/fakehome/.ssh/id_ed25519";
 if (on(9)) {
-  // (Pure: an unseen alert's file below the line, past History's time and through a clear, until seen.)
+  // (Pure: an unseen alert's file below the line was kept past History's time and through a clear, until seen. ((ALERT-2Cb)
+  // Re-aimed: told the unseen alerts, as f47ed1ed's monitor told it, History keeps none of them: its time and the 🧹 alone.)
   const { History } = HM, H = new History(), alerts = new Set(["~/.ssh/key"]);
   const files = [file("~/.ssh/key", [["cat", "read", 1, T0]], { sensitive: true }), file("a.txt", [["cat", "read", 1, T0]])];
   const procs = [proc("cat", "cat", { running: false, ended: T0 + 10, at: "~/.ssh/key", files: [["~/.ssh/key", 1, T0], ["a.txt", 1, T0]] })];
-  H.take("sp", picOf(T0 + 250_000, procs, files), T0 + 250_000, { keep: 10, life: 10, alerts });
-  assert.deepEqual(H.files(["sp"]).map(h => [h.path, h.alert]), [["~/.ssh/key", true]], "the unseen alert's file kept long past History's 10 s; a plain one gone");
-  H.clear(["sp"], T0 + 250_000);
-  assert.deepEqual(H.files(["sp"]).map(h => h.path), ["~/.ssh/key"], "right after the clear, still there");
-  H.take("sp", picOf(T0 + 251_000, procs, files), T0 + 251_000, { keep: 10, life: 10, alerts });
-  assert.deepEqual(H.files(["sp"]).map(h => h.path), ["~/.ssh/key"], "the 🧹 keeps the unseen alert");
-  H.take("sp", picOf(T0 + 252_000, procs, files), T0 + 252_000, { keep: 10, life: 10, alerts: new Set() });
-  assert(!H.files(["sp"]).length, "seen: it goes by the time rule");
+  H.take("sp", picOf(T0 + 15_000, procs, files), T0 + 15_000, { keep: 10, life: 10, alerts });
+  assert.deepEqual(H.files(["sp"]).map(h => h.path).sort(), ["a.txt", "~/.ssh/key"], "(both below the line inside History's 10 s)");
+  H.clear(["sp"], T0 + 15_000);
+  assert.deepEqual(H.files(["sp"]).map(h => h.path), [], "(ALERT-2Cb) right after the clear the unseen alert's file is gone with the plain one (f47ed1ed: still there)");
+  H.take("sp", picOf(T0 + 16_000, procs, files), T0 + 16_000, { keep: 10, life: 10, alerts });
+  assert.deepEqual(H.files(["sp"]).map(h => h.path), [], "(ALERT-2Cb) and the next picture brings it back no more than the plain one (f47ed1ed: the 🧹 kept it)");
+  const H9 = new History();
+  H9.take("sp", picOf(T0 + 250_000, procs, files), T0 + 250_000, { keep: 10, life: 10, alerts });
+  assert.deepEqual(H9.files(["sp"]).map(h => h.path), [], "(ALERT-2Cb) long past History's 10 s neither is kept, the unseen alert's file too (f47ed1ed: kept until seen)");
   const w0 = await histWorld();
-  assert(w0.monitor().histOpts(w0.monitor().pic, null).alerts.has(SECRET), "the monitor hands the picture's unseen alerts over");
+  assert(!("alerts" in w0.monitor().histOpts(w0.monitor().pic, null)), "(ALERT-2Cb) the monitor hands History no alerts (f47ed1ed: the picture's unseen ones)");
   const w2 = await histWorld();
   await w2.hover(`insp-hist:${CAT}`);
   await w2.frame(mod.point.POINT_DWELL_MS + 20);
@@ -361,7 +364,7 @@ if (on(9)) {
   assert(first >= m4.F.hlist.from && first < m4.F.hlist.to && w4.byId(`files-hist:${UNDO}`), `its row built once scrolled to (${first}: ${m4.F.hlist.from}-${m4.F.hlist.to})`);
   assert(op(kindSvg("new"), "text_color")?.[1] === mod.look.alpha(cn, HV.HIST_NAME) && op(kindSvg("read"), "text_color")?.[1] === mod.look.alpha(cr, HV.HIST_NAME), "drawn so, dimmed");
   noErrors(w4);
-  pass("(H2) an unseen alert's file stays below the line until seen, whatever History's time, and the 🧹 keeps it (the lead's settling); seen, the time rule alone; hovering cat in history lists the sensitive file with its alert triangle; a history file's kinds each in the colour of the process that did it");
+  pass("(H2; ALERT-2Cb) an unseen alert's file goes by History's time and the 🧹 as any other, and the monitor hands History no alerts (f47ed1ed kept it until seen); hovering cat in history lists the sensitive file with its alert triangle; a history file's kinds each in the colour of the process that did it");
 }
 
 // ---- 10. history keeps ageing: the rows' words change as time goes, one timer, none while nothing's below the lines ---

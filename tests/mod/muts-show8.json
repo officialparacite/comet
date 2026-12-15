@@ -84,10 +84,10 @@
   "    const P = c ? c.P : alertPaths(p);"
  ],
  [
-  "SM8-14 (finding 6) the lives pass skipped at a layout (a seen alert's file counted after its row has gone)",
+  "SM8-14 (finding 6) the lives pass skipped at a layout (an alert's file counted after its row has gone) (re-aimed by ALERT-2C)",
   "tabs.js",
-  "  for (const p of P.rest) if (lives(p)) n++;",
-  "  for (const p of P.rest) n++;"
+  "  for (const p of P.files) if (lives(p)) n++;",
+  "  for (const p of P.files) n++;"
  ],
  [
   "SM8-15 (the badge) its seconds from behind_ms rounded, as before",

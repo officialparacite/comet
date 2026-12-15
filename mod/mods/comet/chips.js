@@ -17,8 +17,8 @@ export const CHIP_ICON = Object.freeze({ read: ICON.eye, write: ICON.pencil, new
 // The flash: how long a rise lights its chip (ms; it fades out natively over that), and its brightest fill.
 export const FLASH_MS = 500, FLASH_FILL = 0.38;
 // The chips' counts: the kinds' (tabs.js kindCounts / rowKindCounts) and the ⚠ chip's, ALERTS: the files ⚠ alone shows
-// (tabs.js alertFiles: an unseen alert's file stays counted until it's seen, its row long gone: contract round 2).
-// ((SHOW-M7, the lead's call) Files, not alerts: two alerts on one file count 1; the hint bar says the alerts.)
+// (tabs.js alertFiles: ((ALERT-2C)) an alert's file while its row lives, seen or not, as every chip counts its own).
+// ((SHOW-M7, the lead's call) Files, not alerts: two alerts on one file count 1.)
 export const chipCounts = (kinds, alerts) => {
   const n = {};
   for (const k of CHIP_KINDS) n[k] = k === "alert" ? Math.max(0, Math.round(Number(alerts) || 0)) : Math.max(0, Math.round(Number(kinds?.[k]) || 0));

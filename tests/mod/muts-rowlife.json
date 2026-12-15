@@ -324,10 +324,10 @@
   "for (const t of log.changed) { this.was(t.p, now); this.set(t.p, kindEnds(t.e, life, ENDS, -Infinity, this.litFn()), now, t.e); }"
  ],
  [
-  "RL-54 (ROWLIFE-2C2, finding B) a background space's shared index takes no floor (a floor moved with Row life back at its value lets nothing go until each row's old end)",
+  "RL-54 (ROWLIFE-2C2, finding B) a background space's shared index takes no floor (a floor moved with Row life back at its value lets nothing go until each row's old end) (re-aimed by ALERT-2Cb)",
   "history.js",
-  "{ alerts: o.alerts ?? null, floor: o.floor, pos: cp }",
-  "{ alerts: o.alerts ?? null, pos: cp }"
+  "{ floor: o.floor, pos: cp }",
+  "{ pos: cp }"
  ],
  [
   "RL-55 (ROWLIFE-2C2, finding D) the Book hands on no touch at or below the floor (in flight at a quick run of raises: never shows)",

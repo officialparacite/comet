@@ -1,5 +1,4 @@
 import { kindTimesOf, kindsDone, lensEntry, lensTouchers } from "./lens.js";
-import { unseenAlerts } from "./view.js";
 // ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back (FLOOR, ms: rowlife.js; none: -Infinity).)
 import { floorFor, sinceOf } from "./rowlife.js";
 // (FTop, the flow redesign's top bar; contract.md "Started early") The tabs, the Whole Mac tab and the kind chips'
@@ -8,7 +7,8 @@ import { floorFor, sinceOf } from "./rowlife.js";
 // Tabs (TB1, decided Dec 10 2026): one per space comet records (shown by a pane, marked, or watched all the time), in
 // the full layout and in panes TABS_MIN px or wider (narrower panes keep the @ chip's menu); a click shows that space
 // there; a tab's ✕ stops recording it and closes its panes, none for spaces watched all the time; a tab shows the space's
-// name and a red dot for unseen alerts. A last tab, Whole Mac (space MAC), shows what comet-core records of the
+// name ((ALERT-2C, the owner: "it's ok if there is no sign") and no sign for alerts not seen yet: its red dot went). A
+// last tab, Whole Mac (space MAC), shows what comet-core records of the
 // terminals dropped on its process Inspector (comet-core track --space mac --terminal T on).
 
 // The Whole Mac space (comet-core's id `mac`, named "Whole Mac", its folder /). Herdr has no such space: nav.js spaceOf
@@ -25,10 +25,10 @@ export const TABS_MIN = 720;
 export const tabsShow = (form, width) => form !== "pane" || (Number.isFinite(width) && width >= TABS_MIN);
 
 // The tabs, left to right: the spaces comet records in Herdr's order of spaces (a space Herdr no longer lists after them,
-// by its name), then Whole Mac. O: { open: shared comet.open ({spaces: [{id, name, unseen, always}]}), spaces: Herdr's
+// by its name), then Whole Mac. O: { open: shared comet.open ({spaces: [{id, name, always}]}), spaces: Herdr's
 // spaces(), mark: the marked space's id, panes: the ids the panes show, always: ids watched all the time, here: the space
-// this copy shows, hereName: its name as its picture has it, unseen: this copy's own picture's unseen count (its space's) }.
-// Each { id, name, here, unseen, always, close, mac }: CLOSE whether it gets a ✕ (not for always-watched spaces; Whole
+// this copy shows, hereName: its name as its picture has it }.
+// Each { id, name, here, always, close, mac }: CLOSE whether it gets a ✕ (not for always-watched spaces; Whole
 // Mac's only while comet-core records it).
 export function tabsOf(O = {}) {
   const open = Array.isArray(O.open?.spaces) ? O.open.spaces.filter(s => s && typeof s.id === "string" && s.id) : [];
@@ -37,13 +37,10 @@ export function tabsOf(O = {}) {
   const want = new Set([...open.map(s => s.id), ...(O.panes ?? []), ...always]);
   if (typeof O.mark === "string" && O.mark) want.add(O.mark);
   if (typeof O.here === "string" && O.here) want.add(O.here);
-  const recorded = new Set(open.map(s => s.id)), unseenOf = new Map(open.map(s => [s.id, Number(s.unseen) || 0]));
+  const recorded = new Set(open.map(s => s.id));
   // (The shown space by the name its picture gives it, HERE_NAME, as the @ chip had it.)
   const nameOf = id => String(id === O.here && O.hereName ? O.hereName : herdr.find(s => s.id === id)?.name ?? open.find(s => s.id === id)?.name ?? CLOSED_NAME);
-  const tab = id => {
-    const n = id === O.here && Number.isFinite(O.unseen) ? Math.max(O.unseen, unseenOf.get(id) ?? 0) : unseenOf.get(id) ?? 0;
-    return { id, name: nameOf(id), here: id === O.here, unseen: n, always: always.has(id), close: !always.has(id), mac: false };
-  };
+  const tab = id => ({ id, name: nameOf(id), here: id === O.here, always: always.has(id), close: !always.has(id), mac: false });
   const out = [];
   for (const s of herdr) if (s.id !== MAC && want.has(s.id)) { out.push(tab(s.id)); want.delete(s.id); }
   want.delete(MAC);
@@ -290,6 +287,14 @@ export class LiveCounts {
     if (w !== undefined) { let at = waits(p); if (at !== null && w.due !== undefined && w.due < at) at = w.due; if (at !== null && at > wnow) { if (w.ends === null) return false; for (let j = 0; j < 4; j++) if (w.ends[j] > now) return true; return false; } }
     return this.lives(p, now);
   }
+  /** ((ALERT-2C) When livesShown stops taking path P as it was (WAITS as shown's: its row's light, no later than its light
+   * as first seen), null: it isn't held. The ⚠ count is worked out again then: main.js alertCount's next.) */
+  heldTo(p, waits) {
+    const w = waits !== null ? this.prev.get(p) : undefined;
+    if (w === undefined) return null;
+    const at = waits(p);
+    return at !== null && w.due !== undefined && w.due < at ? w.due : at;
+  }
   // (Path P's kinds' ends (kindEnds; null: gone): its chips follow, each kind counted while its end is after NOW. The heap
   // holds an end and its path's record per kind counted; a record's ends changed meanwhile leave its old ones stale.)
   // ((SHOW-M7, job 2) E: its entry, kept with the record (brightUnder).)
@@ -333,28 +338,27 @@ export class LiveCounts {
   }
 }
 /** ((SHOW-M7, the lead's call, by the rule "a chip's count is what that chip alone would show") The ⚠ chip's count: the
- * files ⚠ alone shows, each once, not its alerts: every unseen alert's file (held in the tree and the files Inspector
- * until it's seen, whatever its Row life: main.js alertUnfold, the history's hold), and each other file an alert of
- * picture PIC names while its row lives (LIVES(path): the lens shows an alert's file whole). Two alerts on one file
- * count 1; the hint bar's ⚠ sentence says the alerts too. ((SHOW-M8, the review of SHOW-M7's finding 6) P: PIC's
- * alerted files as alertPaths makes them, kept a picture (main.js alertCount): only the LIVES pass a layout.) */
+ * files ⚠ alone shows, each once, not its alerts: each file an alert of picture PIC names while its row lives
+ * (LIVES(path): the lens shows an alert's file whole). Two alerts on one file count 1. ((ALERT-2C, the owner, Dec 14:
+ * "It behaves like any other") No unseen part: an alert's file counts while its row lives, seen or not, and goes with
+ * it, as the other chips' files do.) ((SHOW-M8, the review of SHOW-M7's finding 6) P: PIC's alerted files as alertPaths
+ * makes them, kept a picture (main.js alertCount): only the LIVES pass a layout.) */
 export function alertFiles(pic, lives, P = alertPaths(pic)) {
-  let n = P.unseen.size;
-  for (const p of P.rest) if (lives(p)) n++;
+  let n = 0;
+  for (const p of P.files) if (lives(p)) n++;
   return n;
 }
-/** ((SHOW-M8, finding 6) Picture PIC's alerted files for alertFiles, sorted out once a picture: unseen, the unseen
- * alerts' files (a Set: view.js unseenAlerts sorts every alert); rest, each other file an alert names, once. */
+/** ((SHOW-M8, finding 6) Picture PIC's alerted files for alertFiles, sorted out once a picture: files, each file an alert
+ * names, once, in the alerts' order. */
 export function alertPaths(pic) {
-  const all = Array.isArray(pic?.alerts) ? pic.alerts : [], unseen = new Set(), rest = [];
-  if (!all.length) return { unseen, rest };
-  for (const a of unseenAlerts(pic)) if (typeof a.path === "string") unseen.add(a.path);
+  const all = Array.isArray(pic?.alerts) ? pic.alerts : [], files = [];
+  if (!all.length) return { files };
   const had = new Set();
   for (const a of all) {
     const p = a && typeof a === "object" ? a.path : null;
-    if (typeof p === "string" && !unseen.has(p) && !had.has(p)) { had.add(p); rest.push(p); }
+    if (typeof p === "string" && !had.has(p)) { had.add(p); files.push(p); }
   }
-  return { unseen, rest };
+  return { files };
 }
 /** (alertFiles' LIVES without a tree layout's counts: each alert's file's entry in picture PIC (its later one, as the
  * paths' index takes it), its row living at NOW with Row life LIFE (ms).) */

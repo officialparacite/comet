@@ -337,9 +337,11 @@ export class Nav {
     if (!a.ok) this.openAgain = Date.now() + OPEN_AGAIN;
     return { a, wait: 0 };
   }
+  // ((ALERT-2C) comet.open as its readers take it, {at, spaces: [{id, name, always?}]}: the tabs and RAM's icon no longer
+  // read a space's alerts not seen yet (no sign for them), so `unseen` isn't kept.)
   share(answer) {
     const list = (Array.isArray(answer?.spaces) ? answer.spaces : []).filter(s => s && typeof s.id === "string")
-      .map(s => ({ id: s.id, name: String(s.name ?? ""), unseen: Number(s.unseen) || 0, ...(s.always === true ? { always: true } : {}) }));
+      .map(s => ({ id: s.id, name: String(s.name ?? ""), ...(s.always === true ? { always: true } : {}) }));
     setShared(OPEN, { at: Date.now(), spaces: list });
   }
   // Whether the copy may open the space (not once the owner closed it here, nor while it's closing it).

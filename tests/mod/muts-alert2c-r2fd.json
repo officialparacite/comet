@@ -1,0 +1,5 @@
+[
+["A2CR-0 comment only (must survive)", "treevis.js", "    // (Its ticks' end: ((ALERT-2C)) an alert's box's too, its clock never held.)", "    // (Its ticks' end: ((ALERT-2C)) an alert's box's as well, its clock never held.)"],
+["A2CR-1 the pointer's hold leaves an alert's box out again", "treevis.js", "if (was && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);", "if (was && !allAlertPaths.has(p) && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);"],
+["A2CR-2 an alert's (sensitive) box keeps its clock again", "treevis.js", "    // (Nothing of it changed, nothing narrows, the pointer not on it: as it was.)\n    if (!moved && !r.od && lit === null && !whole && !was) return;", "    if (r.sens && r.st !== undefined && now > r.st.at) { r.st.at = now; moved = true; }\n    // (Nothing of it changed, nothing narrows, the pointer not on it: as it was.)\n    if (!moved && !r.od && lit === null && !whole && !was) return;"]
+]

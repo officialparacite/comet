@@ -38,7 +38,7 @@
  ["CR2-55 names never pruned", "history.js", "    if (S.names.size > (S.namesMost ?? NAMES_MOST)) {", "    if (false) {"],
  ["CR2-56 names pruned past the picture's touchers", "history.js", "  for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (Array.isArray(e?.who)) for (const w of e.who) if (Array.isArray(w) && typeof w[0] === \"string\") keep.add(w[0]);\n", "\n"],
  ["CR2-57 the caps let the oldest of every space go first", "history.js", "(q === null || (x.shown !== q.shown ? !x.shown : x.n > q.n))", "(q === null || x.list[x.i][0] < q.list[q.i][0])"],
- ["CR2-58 the view doesn't say which spaces it shows", "main.js", "alerts, shown: this.histSpaces(), polled: [...(this.bg?.keys() ?? [])] };", "alerts, polled: [...(this.bg?.keys() ?? [])] };"],
+ ["CR2-58 the view doesn't say which spaces it shows (re-aimed by ALERT-2Cb)", "main.js", "alive, shown: this.histSpaces(), polled: [...(this.bg?.keys() ?? [])] };", "alive, polled: [...(this.bg?.keys() ?? [])] };"],
  ["CR2-59 the caps' drops not counted (re-aimed MERGE-2M: show-mod's keyTime)", "history.js", " total -= n; q.n -= n; letGo(q.S, w, k, keyTime(w, h));", " total -= n; q.n -= n;"],
  ["CR2-63 the build before's Monitors kept", "main.js", "  if (parts instanceof Map && parts !== PARTS) parts.clear();\n", "\n"],
  ["CR2-64 histories let go as the next build loads", "main.js", "const HISTORIES = new Map();", "const HISTORIES = (() => { const old = globalThis[\"comet.histories\"]; if (old instanceof Map) old.clear(); return new Map(); })();"],

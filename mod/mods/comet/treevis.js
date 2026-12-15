@@ -18,7 +18,7 @@
 // The search, the chips' kinds, the count, tracking and the whole space are as visibleSet works them: they narrow
 // which processes show and which boxes are lit, over the boxes (only while one of them is on).
 import { keep } from "./build.js";
-import { Health, KINDS, ticksOf, mostOf, fed, ticksLeft, lifeFrom, pattern, matches, ranked, unseenAlerts, pointedAt, namesOf } from "./view.js";
+import { Health, KINDS, ticksOf, mostOf, fed, ticksLeft, lifeFrom, pattern, matches, ranked, pointedAt, namesOf } from "./view.js";
 // ((MD) A picture of what changed (changes.js): its delta against the picture the Book handed before it, and its entries'
 // places (slots) when its lists have holes.)
 import { deltaOf, idOf, placeOf } from "./changes.js";
@@ -86,13 +86,14 @@ function ownedOnce(path, key, names) {
 
 // (Drawn) The drawn set of one visible set (not the whole space's): whether it holds a path is worked out from that
 // path's record as it is until the next set changes it (its own file or not, touched, its ticks' end against the set's
-// NOW, lit) and the set's own unseen alerts, held boxes and the boxes its comets were on, so nothing is made per box for
+// NOW, lit) and the set's own held boxes and the boxes its comets were on ((ALERT-2C) an alert's box by its ticks as any
+// other's, seen or not: no longer drawn whatever its ticks), so nothing is made per box for
 // it; the next set asks it of each box before changing the box's record (the pointer's hold: Health.kept), and asked
 // later than that it throws (nothing holds one so long). Anything more (histUnfold adds a history entry's paths; a check
 // lists it) makes it a plain Set first, while its records are still its own (before the next set: else it throws).
 export class Drawn extends Set {
-  constructor(tv, gen, now, alerts, lit, held, on) { super(); Object.assign(this, { tv, gen, now, alerts, lit, held, on, made: false }); }
-  holds(r) { return !r.mine && (this.alerts.has(r.p) || (r.act && (this.lit === null || this.lit.has(r.p)) && r.end > this.now)); }
+  constructor(tv, gen, now, lit, held, on) { super(); Object.assign(this, { tv, gen, now, lit, held, on, made: false }); }
+  holds(r) { return !r.mine && r.act && (this.lit === null || this.lit.has(r.p)) && r.end > this.now; }
   make() {
     if (this.made) return;
     if (this.tv.gen !== this.gen) throw new Error("the drawn set of an older visible set (treevis.js Drawn)");
@@ -148,7 +149,7 @@ function indexOf(H) {
   const tv = H.tv;
   if (tv && tv.boxes === H.boxes && tv.space === H.space && tv.pic === H.pic) return tv;
   return H.tv = { boxes: H.boxes, space: H.space, pic: undefined, gen: 0, fresh: true, id: ++TVID, fed: 0, recs: new Map(), by: new Map(), ids: new Map(), has: new Map(),
-    alerts: new Set(), own: null, folded: new Set(), out: null, order: null, top: -Infinity, tick: undefined, plain: new Map(), ap: null };
+    alerts: new Set(), own: null, folded: new Set(), out: null, order: null, top: -Infinity, tick: undefined, plain: new Map() };
 }
 // Record R's candidates for owning it changed to CAND: the index by process id (BY) follows.
 function candTo(tv, r, cand) {
@@ -192,9 +193,12 @@ export function treeVisible(pic, o = {}) {
   // ((MD, round 2: "nothing is exempt") Tree mode folds no program's own files: every outside entry is a box as any other,
   // and nothing of the own-files rule is worked out (its cost: ~34 ms on a cargo build's busiest pictures once).)
   const T = ticksOf(o.ticks), tick = T.tick_s, whole = Boolean(o.whole), own = false;
-  const alerts = pic.alerts ?? [], unseen = unseenAlerts(pic);
-  const alertProcs = new Set(alerts.map(a => a?.proc).filter(Boolean)), alertPaths = new Set(unseen.map(a => a?.path).filter(Boolean));
-  const allAlertPaths = new Set(alerts.map(a => a?.path).filter(Boolean));
+  // ((ALERT-2C, the owner, Dec 14: "their life runs out like others. It does not have to wait for me to view") An alert's box
+  // lives on its ticks as any other, seen or not: its clock is no longer held while it's unseen (H1's "an unseen alert's
+  // box keeps its ticks"), so it counts among the boxes still losing ticks (decaying: the per-second layout comes for an
+  // alert alone too, its rows' meters running down, MOD-2C6d's note) and leaves the drawn set when they run out.)
+  const alerts = pic.alerts ?? [];
+  const alertProcs = new Set(alerts.map(a => a?.proc).filter(Boolean)), allAlertPaths = new Set(alerts.map(a => a?.path).filter(Boolean));
   // (Health.take's start: another space starts again; the clock's speed; the same picture again feeds nothing.)
   const H = o.health instanceof Health ? o.health : new Health(), space = pic?.space?.id ?? null;
   if (space !== H.space) { H.space = space; H.pic = null; H.boxes = new Map(); H.kept = null; }
@@ -214,7 +218,7 @@ export function treeVisible(pic, o = {}) {
   for (const id of [...P, ...dim]) { const at = byId.get(id)?.at; if (typeof at === "string") on.add(at); }
   const held = new Set(), names = whole ? null : pointedAt(pic, o.point), before = H.kept ?? null;
   // ((MD) A picture of what changed (changes.js deltaOf): only the entries it names, and the records this index marks
-  // (an own-files answer to work out again, an unseen alert's box now or in the set before), are looked at, when the
+  // (an own-files answer to work out again), are looked at, when the
   // delta is against the picture this index took last and nothing else makes every entry worth a look (the own-files
   // switch or the ticks' speed changed, a search, the chips or the count narrowing, tracking, the whole space, the
   // pointer holding boxes): the same answers, the same Health and the same change log as looking at every entry
@@ -246,8 +250,6 @@ export function treeVisible(pic, o = {}) {
   for (const p of tv.alerts) if (!allAlertPaths.has(p)) redo(recs.get(p));
   tv.alerts = allAlertPaths;
   }
-  // (The unseen alerts' boxes, marked on their records: no lookup per box.)
-  for (const p of alertPaths) { const r = recs.get(p); if (r) { r.pa = r.ag; r.ag = gen; } }
   // ---- each box of the picture against its record.
   const lit = narrowed ? new Set() : null, wholeList = whole ? [] : null;
   // ((SHOW-M5) Whether the lens keeps a touch of entry E by one of the processes shown: any process while nothing but the
@@ -265,9 +267,9 @@ export function treeVisible(pic, o = {}) {
     if (le.gone && all?.length) { let last = all[0]; for (const w of all) if ((w?.[3] ?? 0) > (last?.[3] ?? 0)) last = w; if (Array.isArray(last) && P.has(last[0])) return true; }
     return false;
   };
-  // (The latest end of a box's ticks among those not held by an alert: some box still loses ticks while it's ahead of
-  // NOW. Kept from set to set (a feed only moves an end on); looked for again over every record when the box that had it
-  // went or turned alert (BAD), and afresh with the clock's speed changed.)
+  // (The latest end of a box's ticks: some box still loses ticks while it's ahead of NOW. Kept from set to set (a feed
+  // only moves an end on); looked for again over every record when the box that had it went (BAD), and afresh with the
+  // clock's speed changed.)
   const allEnds = fresh || tv.tick !== tick;
   tv.tick = tick;
   let top = allEnds ? -Infinity : tv.top, bad = false, flipped = false, seen = 0;
@@ -318,7 +320,7 @@ export function treeVisible(pic, o = {}) {
   const make = (p, e, out) => {
     const last = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null;
     const r = { p, e, out, last, who: whoOf(e), act: !!(e.did || e.gone), sens: !!e.sensitive, st: undefined, end: -Infinity, g: gen,
-      ag: alertPaths.has(p) ? gen : -1, pa: -1, mine: false, cand: null, od: out && own };
+      mine: false, cand: null, od: out && own };
     recs.set(p, r);
     seen++;
     if (log !== null) { log.changed.push(r); r.lc = log.n; }
@@ -385,21 +387,13 @@ export function treeVisible(pic, o = {}) {
     if (feed) H.boxes.delete(r.p);
   };
   // (One record's look once its entry is seen (MOVED: its ticks may have moved; WAS: the pointer's hold): its own-files
-  // answer, an unseen alert's clock, its ticks' end, the latest end, lit, the whole space, held.)
-  const look = (r, e, p, moved, had, prevEnd, was) => {
-    // (Nothing of it changed, nothing narrows, no alert on it now or the set before, the pointer not on it: as it was.)
-    if (!moved && !r.od && r.ag < gen - 1 && lit === null && !whole && !was) return;
+  // answer, its ticks' end, the latest end, lit, the whole space, held.)
+  const look = (r, e, p, moved, was) => {
+    // (Nothing of it changed, nothing narrows, the pointer not on it: as it was.)
+    if (!moved && !r.od && lit === null && !whole && !was) return;
     if (r.od) { if (r.out) ownOf(r); else { r.od = false; candTo(tv, r, []); if (r.mine) { r.mine = false; tv.folded.delete(p); flipped = true; } } }
-    // (Its ticks' end; an unseen alert's box keeps its ticks, its clock held (Health.level), and loses none meanwhile.)
-    const alert = r.ag === gen, st = r.st;
-    if (alert) {
-      if (st !== undefined && now > st.at) st.at = now;
-      // (Newly alerted, it may have been the latest end: looked for again.)
-      if (had && r.pa !== gen - 1 && prevEnd >= top) bad = true;
-      moved = true;
-    }
-    if (moved) r.end = endOf(st, tick);
-    if (!alert && (moved || r.ag === gen - 1) && r.end > top) top = r.end;
+    // (Its ticks' end: ((ALERT-2C)) an alert's box's too, its clock never held.)
+    if (moved) { r.end = endOf(r.st, tick); if (r.end > top) top = r.end; }
     if (r.mine) return;
     let isLit = true;
     if (lit !== null) {
@@ -414,7 +408,7 @@ export function treeVisible(pic, o = {}) {
       if (isLit) lit.add(p);
     }
     if (whole) { wholeList.push(p); return; }
-    if (was && !alert && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);
+    if (was && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);
   };
   // (The places of the picture's entries: a Book's picture with holes in its lists has each entry's slot (changes.js
   // placeOf), so a record's place (k) means the same from picture to picture; else its index.)
@@ -433,19 +427,15 @@ export function treeVisible(pic, o = {}) {
         if (r === undefined) r = recs.get(p);
       }
       let again = false, moved = allEnds;
-      const had = r !== undefined, prevEnd = had ? r.end : -Infinity;
       // (Held by the pointer: whether the set before drew it, asked before its record changes.)
       const was = names !== null && !!before?.has(p);
       if (r === undefined) { r = make(p, e, out); moved = true; }
       else {
         if (r.g === gen) again = true; else { r.g = gen; seen++; }
-        // (An alert of the set before: its clock was held (by this index, or by view.js's set on the same picture in
-        // between, which holds the same alerts' clocks): its end read again.)
-        if (r.ag === gen - 1) moved = true;
         if ((r.e !== e || again) && seeAgain(r, e, again, out)) moved = true;
       }
       if (!again) { r.k = li * 1e9 + (at !== null ? at[i] : i); ord[ord.length] = r; }
-      look(r, e, p, moved, had, prevEnd, was);
+      look(r, e, p, moved, was);
     }
   }
   // ---- the paths gone from the picture: their records, and (as Health.take) their boxes.
@@ -455,9 +445,8 @@ export function treeVisible(pic, o = {}) {
   // ((MD) The plain folders (no record: the log's readers find them in log.folders), kept for a pass by the delta.)
   if (!viaDelta && log !== null) { tv.plain = new Map(); for (const e of log.folders) tv.plain.set(e.path, e); }
   tv.order = viaDelta ? null : order;
-  tv.ap = alertPaths;
   // ((MD) The pass by the delta D: the entries it sets, each in its place (its slot), with the records marked (todo: an
-  // own-files answer to work out again; the unseen alerts' boxes of this set and the set before), in the picture's order;
+  // own-files answer to work out again), in the picture's order;
   // then those it lets go (and a record whose entry became a plain folder), in the order the picture before had them.)
   function deltaPass() {
     const looks = [], plain = tv.plain, goneNow = new Set(), drop = [];
@@ -474,20 +463,17 @@ export function treeVisible(pic, o = {}) {
     for (const x of looks) if (x.r !== undefined) x.r.dl = gen;
     const also = r => { if (r !== undefined && r.dl !== gen && !goneNow.has(r.p) && recs.get(r.p) === r) { r.dl = gen; looks.push({ k: r.k, e: r.e, p: r.p, out: r.out, r }); } };
     for (const r of todo) also(r);
-    for (const p of alertPaths) also(recs.get(p));
-    if (tv.ap) for (const p of tv.ap) also(recs.get(p));
     if (looks.length > 1) looks.sort((a, b) => a.k - b.k);
     for (const x of looks) {
       let r = x.r, moved = false;
-      const e = x.e, p = x.p, had = r !== undefined, prevEnd = had ? r.end : -Infinity;
+      const e = x.e, p = x.p;
       if (r === undefined) { r = make(p, e, x.out); moved = true; }
       else {
         r.g = gen; seen++;
-        if (r.ag === gen - 1) moved = true;
         if (r.e !== e && seeAgain(r, e, false, x.out)) moved = true;
       }
       r.k = x.k;
-      look(r, e, p, moved, had, prevEnd, false);
+      look(r, e, p, moved, false);
     }
     const gone = drop.slice();
     for (let li = 0; li < 2; li++) for (const p of (li ? D.outside : D.files).gone) { const r = recs.get(p); if (r !== undefined) gone.push(r); }
@@ -504,11 +490,11 @@ export function treeVisible(pic, o = {}) {
   if (flipped || tv.out === null) tv.out = new Set(tv.folded);
   const folded = tv.out;
   // (The whole space's: every box but the own files, made here; and in both, the boxes the comets drawn are on.)
-  // (Some box still loses ticks: one not held by an alert whose end is ahead.)
-  if (bad) { top = -Infinity; for (const r of recs.values()) if (r.ag !== gen && r.end > top) top = r.end; }
+  // (Some box still loses ticks: one whose end is ahead.)
+  if (bad) { top = -Infinity; for (const r of recs.values()) if (r.end > top) top = r.end; }
   tv.top = top;
   const decaying = tick !== null && top > now;
-  const drawn = whole ? (folded.size ? new Set(wholeList) : null) : new Drawn(tv, gen, now, alertPaths, lit, held, on);
+  const drawn = whole ? (folded.size ? new Set(wholeList) : null) : new Drawn(tv, gen, now, lit, held, on);
   if (whole && drawn) for (const at of on) drawn.add(at);
   H.kept = whole ? null : drawn;
   return { procs: P, dim, boxes: drawn, lit, ticks: null, next: null, most: mostOf(T), decaying, own: null, packed: !whole && o.places === "packed",

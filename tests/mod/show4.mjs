@@ -2,7 +2,7 @@
 // findings fixed, and three of part BASH-T's mod bugs (basht-report.md "Bugs found" 3, 4, 9); each section fails on
 // 89707a0 (SHOW-M3's head: COMET_MOD=<its mod/mods/comet>):
 //    1. History's "+N older let go": an old unseen alert in a full History isn't counted again at every full look (the
-//       caps take unseen alerts last), a Row life change and a new History setting don't count the let-go files again
+//       caps took unseen alerts last; ALERT-2Cb: by its age as any other file now), a Row life change and a new History setting don't count the let-go files again
 //       (files keyed by their touch time, the keys kept History plus Row life's longest, a longer History setting counting
 //       afresh), the keys forgotten in let-go order without a walk over them all (the review's 1, 2, 5);
 //    2. late touches in the Book: the late threshold from Row life, a Book's first picture and a space switched back
@@ -54,10 +54,13 @@ if (on(1)) {
   {
     // (1a, the review's 1) History 5 min, 2,000 recent files below the line and one unseen read of ~/.ssh/id_rsa from 15 min
     // ago: in a joined view (a full look at every take: a new aliveKey, no aliveLife) and in one space, 20 takes 0.1 s apart.
+    // ((ALERT-2Cb, the owner: "It does not have to wait for me to view") Re-aimed: History keeps an alert's file by its time
+    // and lets it go by its age as any other, so the read is from 60 s ago, inside History's 5 min and the oldest of the
+    // 2,001 (one past the files cap): the cap lets it go first, and counts it once.)
     const now0 = T0 + 1_000_000, SECRET = "/Users/x/.ssh/id_rsa", files = [];
     for (let i = 0; i < 2000; i++) files.push(entry(`src/g${i}.rs`, "k@1", "read", now0 - 40_000 + i * 10));
-    files.push(entry(SECRET, "k@1", "read", now0 - 900_000, { sensitive: true }));
-    const alerts = new Set([SECRET]), A = [{ path: SECRET, proc: "k@1", at: now0 - 900_000 }];
+    files.push(entry(SECRET, "k@1", "read", now0 - 60_000, { sensitive: true }));
+    const alerts = new Set([SECRET]), A = [{ path: SECRET, proc: "k@1", at: now0 - 60_000 }];
     for (const joined of [true, false]) {
       const H = new HM.History(), KEY = {}, counts = [];
       for (let n = 0; n < 20; n++) {
@@ -66,19 +69,20 @@ if (on(1)) {
         counts.push(H.droppedOf(RIFT, "files"));
       }
       assert.deepEqual([...new Set(counts)], [1], `${joined ? "a joined view" : "one space"}: the count stays 1 (89707a0 in a joined view: 1 1 2 2 3 3 ... 10 10): ${counts.join(" ")}`);
-      assert(H.file(SECRET, [RIFT])?.alert, "the unseen alert stays below the line (the caps let it go last)");
-      assert(!H.file("src/g0.rs", [RIFT]), "the oldest of the rest let go in its place");
+      assert(!H.file(SECRET, [RIFT]), "(ALERT-2Cb) the unseen alert's file, the oldest, let go first as any other (f47ed1ed: kept, the caps let it go last)");
+      assert(H.file("src/g0.rs", [RIFT]), "(ALERT-2Cb) the oldest of the rest kept");
     }
-    // (The 6,000-path cut takes unseen alerts last too: four spaces of 1,600 files and an old alert each, 6,404 in all.)
+    // (The 6,000-path cut took unseen alerts last too: four spaces of 1,600 files and an old alert each, 6,404 in all.
+    // ((ALERT-2Cb) Re-aimed: each space's alert's file, its oldest, goes first in its share.))
     const H = new HM.History(), ids = ["s1", "s2", "s3", "s4"];
     for (const [q, sid] of ids.entries()) {
       const fl = files.slice(400).map(e => e.path === SECRET ? { ...e, path: `/Users/x/.ssh/key${q}` } : e).map(e => ({ ...e, path: e.path.startsWith("src/") ? `${sid}/${e.path}` : e.path }));
       const al = new Set([`/Users/x/.ssh/key${q}`]);
       H.take(sid, picture(1, now0, [k], fl), now0, { keep: 300, life: 10, alive: () => false, alerts: al });
     }
-    for (const [q, sid] of ids.entries()) assert(H.file(`/Users/x/.ssh/key${q}`, [sid])?.alert, `${sid}'s unseen alert kept by the 6,000-path cut (it lets the oldest others go first)`);
+    for (const [q, sid] of ids.entries()) assert(!H.file(`/Users/x/.ssh/key${q}`, [sid]), `(ALERT-2Cb) ${sid}'s unseen alert's file, its oldest, let go first by the 6,000-path cut as any other (f47ed1ed: kept)`);
   }
-  pass("1a: an unseen alert older than History in a full History: the caps let it go last, so a joined view's full looks count nothing again (89707a0: +1 every other take)");
+  pass("1a: (ALERT-2Cb) an unseen alert's file in a full History goes by its age as any other, counted once: a joined view's full looks count nothing again (89707a0: +1 every other take)");
   {
     // (1b, the review's 2) 2,100 files, 100 let go; Row life 10 s, then 9.5 s, then 10 s again, then a plain take.
     const H = new HM.History(), at = T0 + 600_000, files = [], O = { keep: 1800, life: 10, alive: () => false };

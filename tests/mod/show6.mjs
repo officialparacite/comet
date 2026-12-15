@@ -8,8 +8,9 @@
 //       times its program's cable level); one turned off and on again comes back from where its fade was; one a row (none
 //       where a newer one runs); the touches the lens leaves out held per process (its newest HELD_PER) and let go once
 //       their ripples would be over;
-//    3-10. the review of SHOW-M5 (semantic-review/2026-12-13-pr-comet-show-mod5.md) with the lead's calls: 3 (finding 1)
-//       ⚠ on holds every unseen alert's file past its Row life, in the tree and the files Inspector, newest first; 4
+//    3-10. the review of SHOW-M5 (semantic-review/2026-12-13-pr-comet-show-mod5.md) with the lead's calls: 3 (finding 1;
+//       re-aimed by ALERT-2C, the owner's "their life runs out like others") ⚠ on holds no alert's file past its Row
+//       life, seen or not, in the tree or the files Inspector; 4
 //       (findings 3, 4) engine-shaped who rows with each kind's time: "Only read" shows a file Kiro read and then edited,
 //       its life from the read, Kiro bright, and 👁 counts it exactly as long; the files list says read too; 5 (finding
 //       5) a deletion lit under deleted and a search for its deleter, an old-shaped row too; 6 (finding 6) gray first-level
@@ -208,7 +209,7 @@ if (on(2)) {
   pass("2: a ripple in flight when its kind is turned on runs from where it would be, fading in linear over 0.15 s with no row waiting and no light held (drawn mid-fade), a left-out program's fading in with its cable (0.5 x 0.5 at 75 ms), one turned off and on again back from where it was; one a row; held per process, newest HELD_PER, let go when over");
 }
 
-// ---- 3. ⚠ holds every unseen alert's file past its Row life (the review's finding 1, the lead's call (1)) --------------
+// ---- 3. ⚠ holds no alert's file past its Row life (the review's finding 1; ALERT-2C: no ⚠ hold) ------------------------
 const SECRET = "/Users/x/.ssh/id_rsa", SECRET2 = "/Users/x/.aws/credentials";
 if (on(3)) {
   const w = await world({ pics: [], history: 300 }), m = w.monitor();
@@ -222,17 +223,18 @@ if (on(3)) {
   assert(!inTree(SECRET) && !inTree(SECRET2), "(none on: both alerts' files past their Row life, no rows)");
   await w.click("top-kind:alert");
   assert.deepEqual(m.filters.kinds, ["alert"], "(⚠ on)");
-  assert(inTree(SECRET) && inTree(SECRET2), `⚠ alone: both unseen alerts' files in the tree past their Row life (bfbbc71: none) (${[...m.L.rowOf.keys()].filter(k => k.includes(".ssh") || k.includes(".aws"))})`);
+  // ((ALERT-2C) Re-aimed: SHOW-M6 held both here (031f6248: in the tree and the files Inspector, newest first).)
+  assert(!inTree(SECRET) && !inTree(SECRET2), `⚠ alone: both unseen alerts' files past their Row life have no rows (031f6248: both held) (${[...m.L.rowOf.keys()].filter(k => k.includes(".ssh") || k.includes(".aws"))})`);
   const f = files();
-  assert(f.includes(SECRET) && f.includes(SECRET2) && f.indexOf(SECRET2) < f.indexOf(SECRET), `the files Inspector lists them, newest first (${f.slice(0, 5)})`);
-  assert(!(m.L.rows ?? []).some(r => r.live && r.kind === "file" && !r.gray && r.path !== null && !r.sens), "only the alerts' files: no other live file row");
+  assert(!f.includes(SECRET) && !f.includes(SECRET2), `nor does the files Inspector list them (${f.slice(0, 5)})`);
+  assert(!(m.L.rows ?? []).some(r => r.live && r.kind === "file" && !r.gray && r.path !== null), "⚠ alone with no alert's row alive: no live file row");
   await w.click("top-kind:read");
-  assert(inTree(SECRET) && inTree(SECRET2) && inTree("src/a.rs"), "⚠ with read: the alerts' files held, and the reads");
+  assert(!inTree(SECRET) && !inTree(SECRET2) && inTree("src/a.rs"), "⚠ with read: the reads, and no alert's file past its life");
   await w.click("top-kind:read"); await w.click("top-kind:alert");
   assert.equal(m.filters.kinds, null, "(none on again)");
-  assert(!inTree(SECRET) && !inTree(SECRET2), "⚠ off: the hold goes");
+  assert(!inTree(SECRET) && !inTree(SECRET2), "⚠ off: still none");
   noErrors(w);
-  pass("3: while ⚠ is on every unseen alert's file is held past its Row life, in the tree and the files Inspector (newest first); off, they go");
+  pass("3: (ALERT-2C) ⚠ holds no unseen alert's file past its Row life: ⚠ alone or with read, neither the tree nor the files Inspector has them (031f6248 held them)");
 }
 
 // ---- 4. who rows with each kind's time (findings 3 and 4, the lead's calls (3) and (4)) -------------------------------

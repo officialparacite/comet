@@ -114,10 +114,10 @@
 "  treeLife() { const s = Number(this.m.L?.rowLife);"
 ],
 [
-"R2FE19 (item 5) the ⚠ chip at 0 offers the newest",
+"R2FE19 (item 5) the ⚠ chip's words offer the newest again (ALERT-2C: its words are the chips') (re-aimed by ALERT-2C)",
 "main.js",
-"        if (!(n > 0)) return { text: \"No alerts since you last looked",
-"        if (false) return { text: \"No alerts since you last looked"
+"      case \"alerts\": return this.filters.hint(it, space);",
+"      case \"alerts\": return { ...this.filters.hint(it, space), click: \"show the newest\" };"
 ],
 [
 "R2FE20 (item 5) a click on the ⚠ at 0 picks a seen alert",

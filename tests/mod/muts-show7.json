@@ -1,33 +1,33 @@
 [
  [
-  "SM7-0 comment only (must survive) (re-aimed by SHOW-M8)",
+  "SM7-0 comment only (must survive) (re-aimed by SHOW-M8) (re-aimed by ALERT-2C)",
   "tabs.js",
-  " * count 1; the hint bar's ⚠ sentence says the alerts too. ((SHOW-M8, the review of SHOW-M7's finding 6) P: PIC's",
-  " * count 1; the hint bar's ⚠ sentence says the alerts as well. ((SHOW-M8, the review of SHOW-M7's finding 6) P: PIC's"
+  " * (LIVES(path): the lens shows an alert's file whole). Two alerts on one file count 1. ((ALERT-2C, the owner, Dec 14:",
+  " * (LIVES(path): the lens shows an alert's file whole). Two alerts on one file count one. ((ALERT-2C, the owner, Dec 14:"
  ],
  [
-  "SM7-1 ⚠ counts alerts again (each unseen alert, not its file) (re-aimed by SHOW-M8)",
+  "SM7-1 ⚠ counts alerts again (each alert whose file's row lives, not its file) (re-aimed by ALERT-2C)",
   "tabs.js",
-  "  let n = P.unseen.size;",
-  "  let n = unseenAlerts(pic).length;"
+  "  for (const p of P.files) if (lives(p)) n++;",
+  "  for (const a of pic?.alerts ?? []) if (lives(a?.path)) n++;"
  ],
  [
-  "SM7-2 a seen alert's file never counts, its row living or not (re-aimed by SHOW-M8)",
+  "SM7-2 an alert's file never counts, its row living or not (re-aimed by ALERT-2C)",
   "tabs.js",
-  "  for (const p of P.rest) if (lives(p)) n++;",
-  "  for (const p of P.rest) if (false) n++;"
+  "  for (const p of P.files) if (lives(p)) n++;",
+  "  for (const p of P.files) if (false) n++;"
  ],
  [
-  "SM7-3 a seen alert's file counts after its row has gone (re-aimed by SHOW-M8)",
+  "SM7-3 an alert's file counts after its row has gone (re-aimed by ALERT-2C)",
   "tabs.js",
-  "  for (const p of P.rest) if (lives(p)) n++;",
-  "  for (const p of P.rest) n++;"
+  "  for (const p of P.files) if (lives(p)) n++;",
+  "  for (const p of P.files) n++;"
  ],
  [
-  "SM7-4 a file both seen and unseen counted twice (re-aimed by SHOW-M8)",
+  "SM7-4 a file with several alerts counted once an alert (re-aimed by ALERT-2C)",
   "tabs.js",
-  "    if (typeof p === \"string\" && !unseen.has(p) && !had.has(p)) { had.add(p); rest.push(p); }",
-  "    if (typeof p === \"string\" && !had.has(p)) { had.add(p); rest.push(p); }"
+  "    if (typeof p === \"string\" && !had.has(p)) { had.add(p); files.push(p); }",
+  "    if (typeof p === \"string\") { had.add(p); files.push(p); }"
  ],
  [
   "SM7-5 lives reads read's end alone (a written alert's file never lives)",
@@ -42,12 +42,6 @@
   "return E[0] > now; };"
  ],
  [
-  "SM7-7 every alert's file counted as unseen (a seen one's after its row has gone too) (re-aimed by SHOW-M8)",
-  "tabs.js",
-  "  for (const a of unseenAlerts(pic)) if (typeof a.path === \"string\") unseen.add(a.path);",
-  "  for (const a of all) if (a && typeof a === \"object\" && typeof a.path === \"string\") unseen.add(a.path);"
- ],
- [
   "SM7-8 the chip counts the alerts not seen again",
   "main.js",
   "    const n = chipCounts(this.counts(), this.alertCount()), at = Date.now(), was = this.chipsWas ?? null;",
@@ -58,18 +52,6 @@
   "main.js",
   "    if (c && c.p === p && c.L === L && c.took === took && !(due && now >= c.next)) return c.n;",
   "    if (c) return c.n;"
- ],
- [
-  "SM7-10 the ⚠ sentence leaves the files out",
-  "main.js",
-  "          return { ...F, text: `${F.text} \\u00b7 ${files} \\u00b7 ${n > 0 ?",
-  "          return { ...F, text: `${F.text} \\u00b7 ${n > 0 ?"
- ],
- [
-  "SM7-11 the ⚠ sentence's files are the alerts' count",
-  "main.js",
-  " : \"\", f = this.alertCount();",
-  " : \"\", f = n;"
  ],
  [
   "SM7-12 without a tree layout the seen alerts' files never live",
@@ -166,12 +148,6 @@
   "flow.js",
   "        if (K.kTo !== to) { K.kFrom = this.lensAt(K, now); K.kAt = now; K.kTo = to; }",
   "        if (K.kTo !== to) { K.kTo = to; }"
- ],
- [
-  "SM7-29 all five on holds the alerts' files again",
-  "main.js",
-  "if (this.filters?.isOn?.(\"alert\") && vis && typeof vis === \"object\" && vis.lens != null) {",
-  "if (this.filters?.isOn?.(\"alert\") && vis && typeof vis === \"object\") {"
  ],
  [
   "SM7-30 the memory's kinds from the newest entry alone again",

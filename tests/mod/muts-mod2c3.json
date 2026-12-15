@@ -486,12 +486,6 @@
   "if (polled.has(sid) || S.procs.size"
  ],
  [
-  "MOD2C3D-15 (REV-MOD-2C3c 4) a state holding files below the line let go (an unseen alert lost)",
-  "history.js",
-  "S.procs.size || S.files.size || age",
-  "S.procs.size || age"
- ],
- [
   "MOD2C3D-16 (REV-MOD-2C3c 4) the clear doesn't count as a take for the wait",
   "history.js",
   "S.cleared = now; S.took = now; lostReset(S);",

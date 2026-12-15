@@ -12,10 +12,10 @@
   "  out.unshift({ ...mac, name: MAC_NAME, close: recorded.has(MAC) && !always.has(MAC), mac: true });"
  ],
  [
-  "T2 an always-watched space gets a ✕",
+  "T2 an always-watched space gets a ✕ (re-aimed by ALERT-2C)",
   "tabs.js",
-  "close: !always.has(id), mac: false };",
-  "close: true, mac: false };"
+  "close: !always.has(id), mac: false })",
+  "close: true, mac: false })"
  ],
  [
   "T3 tabs in panes of any width",

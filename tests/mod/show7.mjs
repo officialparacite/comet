@@ -1,9 +1,10 @@
 // Part SHOW-M7 (Dec 13 2026): the chips' last two points and Busy folders open's steady frames. Each section fails on
 // dd5413b (SHOW-M6's head: COMET_MOD=<its mod/mods/comet>):
 //    1. ⚠'s count (the lead's call, by the rule "a chip's count is what that chip alone would show"): ⚠ counts the files
-//       it would show, not alerts: every unseen alert's file once (two alerts on one file count 1), and each other file
-//       an alert names while its row lives; the count is the files the tree and the files Inspector show with ⚠ alone;
-//       the hint bar's ⚠ sentence says both, the files and the alerts;
+//       it would show, not alerts: ((ALERT-2C, re-aimed: the owner's "It behaves like any other") each file an alert
+//       names while its row lives, seen or not, once (two alerts on one file count 1); no unseen part); the count is the
+//       files the tree and the files Inspector show with ⚠ alone; the hint bar's ⚠ sentence is the other chips' (no
+//       files, no alerts since you last looked);
 //    2. a chip's click in two turns (job 2): its own lays nothing out; the process Inspector's dims, the cables' and
 //       ripples' fades and each kind's level start in it, from the processes the new lens shows bright worked out from
 //       the live files the chips count; the layout a frame on, its bright processes the same, at every chip state;
@@ -75,53 +76,59 @@ if (on(1)) {
   await w.frame(250); await w.frame(); await w.frame();
   const chip = () => text(w.byId("top-kind:alert"));
   assert.equal(m.pic.unseen, 4, "(four alerts not seen)");
-  assert.equal(chip(), "3", `the ⚠ chip counts 3 files: id_rsa (3 alerts), credentials, hosts.yml (dd5413b: 4, the alerts) (${chip()})`);
+  // ((ALERT-2C) Re-aimed: 031f6248 counted 3, the unseen alerts' files (id_rsa, credentials) past their life among them.)
+  assert.equal(chip(), "1", `the ⚠ chip counts 1 file: hosts.yml, whose row lives; id_rsa's and credentials' rows are past their life, unseen or not (031f6248: 3) (${chip()})`);
   // (What ⚠ alone shows: the same files, in the tree and the files Inspector.)
   const alertRows = () => [...m.L.rowOf.keys()].filter(p => ALERTISH.has(p)).sort();
   const fileRows = () => (m.L.rows ?? []).filter(r => r.kind === "file" && !r.gray && r.path !== null);
   await w.click("top-kind:alert");
   assert.deepEqual(m.filters.kinds, ["alert"], "(⚠ on alone)");
-  assert.deepEqual(alertRows(), [SECRET2, SEEN_LIVE, SECRET].sort(), `⚠ alone: the tree shows those three files (${alertRows()})`);
-  assert.equal(fileRows().length, 3, `and no other file row: the count is what ⚠ alone shows (${fileRows().map(r => r.path)})`);
+  assert.deepEqual(alertRows(), [SEEN_LIVE], `⚠ alone: the tree shows that one file (${alertRows()})`);
+  assert.equal(fileRows().length, 1, `and no other file row: the count is what ⚠ alone shows (${fileRows().map(r => r.path)})`);
   const F = (m.F?.rows ?? []).map(r => r.path).filter(p => ALERTISH.has(p));
-  assert.deepEqual([...new Set(F)].sort(), [SECRET2, SEEN_LIVE, SECRET].sort(), `the files Inspector lists the same three (${F})`);
-  assert.equal(chip(), "3", "(the count the same with ⚠ on)");
-  // (The hint bar's ⚠ sentence: the files and the alerts.)
+  assert.deepEqual([...new Set(F)].sort(), [SEEN_LIVE], `the files Inspector lists the same one (${F})`);
+  assert.equal(chip(), "1", "(the count the same with ⚠ on)");
+  // (The hint bar's ⚠ sentence: the other chips' words; ((ALERT-2C) re-aimed: 031f6248 added "1 file with an alert · 4 alerts
+  // since you last looked: …").)
   await w.hover("top-kind:alert");
   const said = hintText(w);
-  assert(/· 3 files with an alert · 4 alerts since you last looked: /.test(said), `the ⚠ sentence says both, the files and the alerts (dd5413b: the alerts alone) (${said})`);
+  assert.equal(said, "Only alerts · click a lit chip to turn it off", `the ⚠ sentence is the chips' words alone (${said})`);
   await w.hover("top-kind:alert", false);
-  // (3 s on: hosts.yml's row past its Row life: 2 files; the alerts the same.)
+  // (9 s on: hosts.yml's row past its Row life: 0 files, the alerts unseen as before.)
   w.core.push(alertScene(T + 9000, 2, { liveAgo: 11_000 }));
   for (let i = 0; i < 40 && m.pic?.seq !== 2; i++) await w.frame(50);
   await w.frame(); await w.frame();
   assert.equal(m.pic.seq, 2, "(the next picture taken)");
-  assert.equal(chip(), "2", `hosts.yml's row gone: 2 files (${chip()})`);
-  assert.deepEqual(alertRows(), [SECRET2, SECRET].sort(), `⚠ alone shows those two (${alertRows()})`);
+  assert(m.pic.unseen === 4, "(the alerts still not seen)");
+  assert.equal(chip(), "0", `hosts.yml's row gone: 0 files, four alerts unseen or not (${chip()})`);
+  assert.deepEqual(alertRows(), [], `⚠ alone shows none (${alertRows()})`);
   await w.hover("top-kind:alert");
-  assert(/· 2 files with an alert · 4 alerts since you last looked: /.test(hintText(w)), `(${hintText(w)})`);
+  assert.equal(hintText(w), "Only alerts · click a lit chip to turn it off", `(${hintText(w)})`);
   await w.hover("top-kind:alert", false);
-  // (All seen: nothing held, no row lives: 0, and the sentence says so.)
+  // (All seen: the same.)
   w.core.push(alertScene(T + 9500, 3, { liveAgo: 11_500, unseen: 0 }));
   for (let i = 0; i < 40 && m.pic?.seq !== 3; i++) await w.frame(50);
   await w.frame(); await w.frame();
   assert.equal(chip(), "0", `all seen and no alert's row living: 0 (${chip()})`);
   assert.deepEqual(alertRows(), [], "⚠ alone shows none of them");
-  await w.hover("top-kind:alert");
-  assert(/· no file with an alert · no alerts since you last looked$/.test(hintText(w)), `(${hintText(w)})`);
   const TB = await import(modFile("tabs"));
-  // (The rule, pure: the unseen alerts' files once each, the seen ones' while their rows live.)
+  // (The rule, pure: each alert's file while its row lives, unseen or not, once.)
   const p0 = alertScene(100_000_000, 1), life = 10_000, at = p0.at;
-  assert.equal(TB.alertFiles(p0, TB.entryLives(p0, at, life)), 3, "id_rsa once for its three alerts, credentials, and hosts.yml whose row lives (not .netrc)");
-  assert.equal(TB.alertFiles({ ...p0, unseen: 0 }, TB.entryLives(p0, at, life)), 1, "all seen: hosts.yml alone, while its row lives");
-  assert.equal(TB.alertFiles({ ...p0, unseen: 0 }, TB.entryLives(p0, at + 9000, life)), 0, "and none once its Row life is over");
+  assert.equal(TB.alertFiles(p0, TB.entryLives(p0, at, life)), 1, "hosts.yml whose row lives, alone: id_rsa's three unseen alerts and credentials' past their rows' life (031f6248: 3)");
+  assert.equal(TB.alertFiles({ ...p0, unseen: 0 }, TB.entryLives(p0, at, life)), 1, "all seen: the same, hosts.yml alone");
+  assert.equal(TB.alertFiles(p0, TB.entryLives(p0, at + 9000, life)), 0, "and none once its Row life is over, unseen alerts or not");
   assert.equal(TB.alertFiles({ ...p0, alerts: [] }, () => true), 0, "no alerts: 0");
-  // (An unseen alert's file whose row lives too (credentials read again 1 s ago): still once.)
+  // (An unseen alert's file whose row lives too (credentials read again 1 s ago): counted once, with hosts.yml.)
   const p1 = alertScene(100_000_000, 1);
   p1.outside[1] = entry(SECRET2, [[N, "read", 2, p1.at - 1000]], { sensitive: true });
-  assert.equal(TB.alertFiles(p1, TB.entryLives(p1, at, life)), 3, "an unseen alert's file whose row lives counts once");
+  assert.equal(TB.alertFiles(p1, TB.entryLives(p1, at, life)), 2, "an unseen alert's file whose row lives counts once, beside hosts.yml");
+  assert.deepEqual(TB.alertPaths(p0).files, [SEEN_OLD, SEEN_LIVE, SECRET, SECRET2], "the alerted files once each, in the alerts' order");
+  // (id_rsa read again 1 s ago: its three alerts count once, beside hosts.yml.)
+  const p2 = alertScene(100_000_000, 1);
+  p2.outside[0] = entry(SECRET, [[K, "read", 4, p2.at - 1000]], { sensitive: true });
+  assert.equal(TB.alertFiles(p2, TB.entryLives(p2, at, life)), 2, "a living file's three alerts count once (2 with hosts.yml, not 4)");
   noErrors(w);
-  pass("1: ⚠ counts the files it would show, not alerts: an unseen alert's file once, a seen one's while its row lives; the count is what ⚠ alone shows in the tree and the files Inspector; the hint bar says the files and the alerts");
+  pass("1: (ALERT-2C) ⚠ counts the files it would show, not alerts: each alert's file while its row lives, seen or not, once; the count is what ⚠ alone shows in the tree and the files Inspector; its hint is the chips' words");
 }
 
 
@@ -344,9 +351,10 @@ if (on(8)) {
   assert(m.L.lens === null && !inTree(SECRET) && !inTree(SECRET2), `all five on: everything shows as with none on, no alert's file held past its Row life (dd5413b: held) (${[...m.L.rowOf.keys()].filter(k => ALERTISH.has(k))})`);
   for (const k of ["read", "write", "new", "gone"]) await w.click(`top-kind:${k}`);
   assert.deepEqual(m.filters.kinds, ["alert"], "(⚠ alone)");
-  assert(inTree(SECRET) && inTree(SECRET2), "⚠ alone still holds them");
+  // ((ALERT-2C) Re-aimed: ⚠ alone holds nothing either (031f6248 held them: SHOW-M6's hold).)
+  assert(!inTree(SECRET) && !inTree(SECRET2) && inTree(SEEN_LIVE), `⚠ alone holds no alert's file past its Row life, the live one shown (${[...m.L.rowOf.keys()].filter(k => ALERTISH.has(k))})`);
   noErrors(w);
-  pass("8: all five chips on is none on (the lead's call: toggling all on shows all anyway): no unseen alert's file held past Row life; ⚠ alone still holds them");
+  pass("8: all five chips on is none on (the lead's call: toggling all on shows all anyway): no unseen alert's file held past Row life; (ALERT-2C) nor with ⚠ alone");
 }
 
 // ---- 9. The gray rows' memory keeps every kind shown below a row (finding 7) -------------------------------------------
@@ -495,8 +503,9 @@ if (on(13)) {
 
 // ---- 14. (MOD-2C1) ⚠'s count follows a row's death with no new picture ----------------------------------------------------
 if (on(14)) {
-  // (Section 1's first picture: ⚠ counts 3, hosts.yml's row living (written 2 s before it). No new picture comes; past its
-  // Row life by the clock alone hosts.yml's row dies (a death's layout of the same picture), and ⚠ counts 2. REV-MOD-2C
+  // (Section 1's first picture: ⚠ counts 1 ((ALERT-2C) re-aimed from 3: no unseen part), hosts.yml's row living (written
+  // 2 s before it). No new picture comes; past its Row life by the clock alone hosts.yml's row dies (a death's layout of
+  // the same picture), and ⚠ counts 0 (031f6248: 2, the unseen alerts' files kept). REV-MOD-2C
   // finding 9's fix lets the ⚠ memo go whole at a new picture, so section 1's second picture no longer shows a count kept
   // for good (SM7-9); a relayout of the same picture does.)
   const w = await world({ pics: [], history: 300 }), m = w.monitor();
@@ -505,10 +514,10 @@ if (on(14)) {
   w.core.push(alertScene(T, 1));
   await w.frame(250); await w.frame(); await w.frame();
   const chip = () => text(w.byId("top-kind:alert"));
-  assert.equal(chip(), "3", `(⚠ counts 3: ${chip()})`);
-  for (let i = 0; i < 24 && chip() !== "2"; i++) await w.frame(500);
+  assert.equal(chip(), "1", `(⚠ counts 1: ${chip()})`);
+  for (let i = 0; i < 24 && chip() !== "0"; i++) await w.frame(500);
   assert.equal(m.pic?.seq, 1, "(no new picture meanwhile)");
-  assert.equal(chip(), "2", `hosts.yml's row past its Row life with no new picture: ⚠ counts 2 (${chip()})`);
+  assert.equal(chip(), "0", `hosts.yml's row past its Row life with no new picture: ⚠ counts 0, four alerts unseen (${chip()})`);
   noErrors(w);
   pass("14: ⚠'s count follows a row's death with no new picture (a death's layout of the same picture)");
 }

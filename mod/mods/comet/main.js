@@ -24,7 +24,7 @@
 import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
-import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord, binWords, folderWords, deviceDid } from "./words.js";
+import { hintFor, inspectProc, inspectBox, inspectSpace, shown, procsById, layoutWord, binWords, folderWords, deviceDid } from "./words.js";
 import { MAC, MAC_NAME, CLOSED_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, LiveCounts, alertFiles, alertPaths, entryLives } from "./tabs.js";
 // ((FW) Whole Mac finished: its running commands in the full layout, a terminal stopped, its processes then ended.)
 import { terminals } from "herdr";
@@ -52,7 +52,6 @@ import { listRows, listMeters, pillName } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
 import { List, indexPic } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
-import { unseenAlerts } from "./view.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, widthOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
@@ -2209,18 +2208,19 @@ export class Monitor {
     const shownBy = Object.values(record()).filter(r => r && typeof r === "object" && all.has(r.pane)).map(r => paneShows(r)).filter(Boolean);
     const here = this.space?.id ?? null, always = here && (this.always ?? this.pic?.space?.always) ? [here] : [];
     const hereName = this.space ? shown(this.pic?.space?.name ?? this.space.name) : null;
-    return tabsOf({ open: shared(OPEN), spaces: spaces() ?? [], mark: markOf(), panes: shownBy, always, here, hereName, unseen: this.pic?.unseen ?? 0 });
+    return tabsOf({ open: shared(OPEN), spaces: spaces() ?? [], mark: markOf(), panes: shownBy, always, here, hereName });
   }
+  // ((ALERT-2C, the owner: "it's ok if there is no sign") A tab's words say nothing of alerts not seen yet.)
   tabHint(t, x) {
-    const name = shown(t.name), alerts = t.unseen > 0 ? ` \u00b7 ${num(t.unseen)} ${t.unseen === 1 ? "alert" : "alerts"} you haven't seen` : "";
+    const name = shown(t.name);
     // ((DOCK-2C) A docked pane closes only by its own ✕: those showing it stay, showing nothing.)
     if (x) return t.mac ? { text: `Stop recording ${MAC_NAME}: comet-core forgets what its terminals did, and the panes showing it stay, showing nothing`, click: "stop it" }
       : { text: `Stop recording ${name}: comet-core stops watching it, and the comet panes showing it stay, showing nothing`, click: "stop it" };
     const what = t.mac ? `${MAC_NAME}: what the terminals dropped on its process Inspector do anywhere on this Mac` : name;
     // ((DOCK-2C4, the review of DOCK-2C3's issue 1) The shown space gone: nothing of it shows here.)
-    if (t.here && this.space?.missing) return { text: `${what} isn't in Herdr any more: nothing of it is shown${alerts}` };
-    if (t.here) return { text: `${what} shows here${t.always ? " \u00b7 watched all the time" : ""}${alerts}` };
-    return { text: `${what}${t.always ? " \u00b7 watched all the time" : ""}${alerts}`, click: this.form === "pane" ? "show it in this pane" : "show it" };
+    if (t.here && this.space?.missing) return { text: `${what} isn't in Herdr any more: nothing of it is shown` };
+    if (t.here) return { text: `${what} shows here${t.always ? " \u00b7 watched all the time" : ""}` };
+    return { text: `${what}${t.always ? " \u00b7 watched all the time" : ""}`, click: this.form === "pane" ? "show it in this pane" : "show it" };
   }
   // A tab's click: the layout marks its space, a pane shows it (nav.js markSpace, point).
   tabPick(id, cx) {
@@ -2510,8 +2510,8 @@ export class Monitor {
   }
 
   // ((SHOW-M7, the lead's call: a chip's count is what that chip alone would show) The ⚠ chip's count: the files ⚠ alone
-  // shows, each once (tabs.js alertFiles: every unseen alert's file, and each other file an alert names while its row
-  // lives, by the counts' records as of the layout's clock), kept while the picture and the layout are the same.)
+  // shows, each once (tabs.js alertFiles: each file an alert names while its row lives, by the counts' records as of the
+  // layout's clock; ((ALERT-2C)) seen or not), kept while the picture and the layout are the same.)
   // ((MOD-2C1, REV-MOD-2C finding 9) The drawn layout moved on (a commit, a relayout): the ⚠ count's memo lets go of the
   // layout it was worked out for, and the whole memo goes when the picture moved on too (its alerts' files are that
   // picture's); the chips' counts' memo lets go of its layout too (a relayout at once makes none). Kept until the chips
@@ -2549,11 +2549,12 @@ export class Monitor {
     // ((SHOW-M8, the review of SHOW-M7's finding 6) The alerts' files sorted out once a picture (tabs.js alertPaths: a
     // death's layout, up to 30 a second with Busy folders open, sorted every alert again), the lives pass a layout.)
     const P = c && c.p === p ? c.P : alertPaths(p);
-    // ((MOD-2C4e) An unseen alert's file the chip didn't count yet whose row's light waits: counted when it lights.)
-    let n = alertFiles(p, lives, P), next = Infinity;
-    const had = this.alertsCounted ?? null, held = waits !== null ? new Set() : null;
-    if (held) for (const q of P.unseen) { const at = waits(q); if (at !== null && at > now && !had?.has(q)) { held.add(q); n--; if (at < next) next = at; } }
-    if (!L || took === L) this.alertsCounted = held?.size ? new Set([...P.unseen].filter(q => !held.has(q))) : P.unseen;
+    // ((MOD-2C4e) An alert's file whose row's light waits counts as its row shows it (LiveCounts.livesShown: as it was
+    // until its row lights). ((ALERT-2C) Every alert's file so, seen or not (no unseen part counted from the take): the
+    // count worked out again when the first of those held lights, next.)
+    const n = alertFiles(p, lives, P);
+    let next = Infinity;
+    if (C && waits !== null) for (const q of P.files) { const at = C.heldTo(q, waits); if (at !== null && at > now && at < next) next = at; }
     this.alertsFor = { p, L, P, n, took, next };
     if (!L || took === L) this.alertsShown = n;
     return this.alertsFor.n;
@@ -3312,18 +3313,10 @@ export class Monitor {
     if (key !== undefined) this.treeReveal(key, cx);
   }
   // (The visible set VIS with the alert's path held while its row stays picked; let go once the pick moves.)
+  // ((ALERT-2C, the owner, Dec 14 ~23:00: "their life runs out like others. It does not have to wait for me to view") No
+  // ⚠ hold: an alert's row lives its Row life and goes like any other, seen or not, ⚠ lit alone, with other chips or
+  // with none (SHOW-M6's hold of every unseen alert's file while ⚠ was on went).)
   alertUnfold(vis, pic) {
-    // ((SHOW-M6, the lead's call on the review of SHOW-M5, finding 1: the owner's "alone: only the files that raised alerts,
-    // newest first") While ⚠ is on, every unseen alert's file is held in the visible set, live or not: in the tree and the
-    // files Inspector (alerts first, newest first) past its Row life, until it's seen.)
-    // ((SHOW-M7, the lead's call on the review of SHOW-M6, finding 6: "toggling all on/off would show all anyway") All
-    // five on is none on: no lens (lens.js lensOf; the visible set's), so nothing held past Row life then.)
-    if (this.filters?.isOn?.("alert") && vis && typeof vis === "object" && vis.lens != null) {
-      // (A path the picture doesn't list is held for nothing: the tree holds only entries it has.)
-      const hold = unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === "string");
-      // (On a copy of the set: the set itself is the layout's input, kept, and the hold lasts only while ⚠ is on.)
-      if (hold.length) vis = { ...vis, held: new Set([...(vis.held instanceof Set ? vis.held : []), ...hold]), ...(vis.boxes instanceof Set ? { boxes: new Set([...vis.boxes, ...hold]) } : {}) };
-    }
     const A = this.alertHeld;
     if (!A) return vis;
     if (A.sel !== null && this.sel !== A.sel) { this.alertHeld = null; return vis; }
@@ -3712,21 +3705,10 @@ export class Monitor {
       // (A2b) The tracking chip and its ✕.
       case "track": { const t = this.tracked(); return t ? { text: `Tracking ${shown(t.label)}: comet shows only what runs in that terminal, and where it came from (dim)` } : null; }
       case "track-x": { const t = this.tracked(); return t ? { text: `Stop tracking ${shown(t.label)}: every comet shows again, ${space} stays marked`, click: "stop" } : null; }
-      case "alerts": {
-        const byId = procsById(pic), list = [...(pic?.alerts ?? [])].sort((a, b) => b.at - a.at);
-        const n = pic?.unseen ?? 0, a = list[0];
-        // ((SHOW-M5) The ⚠ chip is the fifth toggle: the chips' words (filter.js), then what it counts.)
-        // ((SHOW-M7, the lead's call) It counts files, so the sentence says both: the files and the alerts.)
-        if (this.treeOn()) {
-          const F = this.filters.hint(it, space), what = a ? `: ${who(byId.get(a.proc), pic, byId)} touched ${shown(a.path)}` : "", f = this.alertCount();
-          const files = f > 0 ? `${num(f)} ${f === 1 ? "file" : "files"} with an alert` : "no file with an alert";
-          return { ...F, text: `${F.text} \u00b7 ${files} \u00b7 ${n > 0 ? `${num(n)} ${n === 1 ? "alert" : "alerts"} since you last looked${what}` : "no alerts since you last looked"}` };
-        }
-        // ((R2F-e) The ⚠ chip at 0 (tree mode's top bar shows it at 0, gray): nothing to show, said so.)
-        if (!(n > 0)) return { text: "No alerts since you last looked \u00b7 the \u26a0 counts each sensitive file touched (a key, a .env) until you've seen it" };
-        const what = a ? `: ${who(byId.get(a.proc), pic, byId)} touched ${shown(a.path)}` : "";
-        return { text: `${num(n)} ${n === 1 ? "alert" : "alerts"} since you last looked${what}`, click: "show the newest" };
-      }
+      // ((SHOW-M5) The ⚠ chip is the fifth toggle: the chips' words (filter.js), as every chip says them. ((ALERT-2C, the
+      // owner: "It behaves like any other") Nothing more: no "alerts since you last looked" (nothing shows an alert not seen
+      // yet) and no "files with an alert" (its count is the chip's own, as every chip's).)
+      case "alerts": return this.filters.hint(it, space);
       case "missed": return { text: `missed ${num(pic?.missed ?? 0)}: the watcher dropped that many events because comet-core fell behind, so some touches aren't on the map` };
       // ((SHOW-M2, part ENG-LAG; the owner's words) The behind badge's sentence (the panel shows the cue only).)
       // ((SHOW-M4, the review of SHOW-M2's finding 9) Row life as it is: 0.5 s read "1 s".)
@@ -4297,9 +4279,9 @@ export class Monitor {
     // (Each row's end, once per layout: its paths' ends by the Health's clock, comet.ticks' speed.)
     if (this.lifeFnL !== L || this.lifeTick !== T.tick_s || this.lifeH !== H) {
       this.lifeFnL = L; this.lifeTick = T.tick_s; this.lifeH = H;
-      // (A drawn comet keeps the box it's on whatever its ticks (view.js visibleSet's ON), an unseen alert's box keeps its
-      // ticks (Health.level's held clock): such a path never ends here, nor do the folders holding it.)
-      const tick = T.tick_s, V = this.filters.last, on = new Set(unseenAlerts(this.pic ?? {}).map(a => a?.path).filter(Boolean));
+      // (A drawn comet keeps the box it's on whatever its ticks (view.js visibleSet's ON): such a path never ends here, nor
+      // do the folders holding it. ((ALERT-2C) An alert's box ends on its ticks as any other's: no longer held while unseen.)
+      const tick = T.tick_s, V = this.filters.last, on = new Set();
       if (V?.procs instanceof Set) for (const pr of this.pic?.procs ?? []) if ((V.procs.has(pr.id) || V.dim?.has?.(pr.id)) && typeof pr.at === "string") on.add(pr.at);
       this.lifeFn = H && typeof H.endsAt === "function" ? p => (on.has(p) ? Infinity : H.endsAt(p, tick)) : null;
     }
@@ -4631,8 +4613,8 @@ export class Monitor {
   histSpaces() { const s = Array.isArray(this.spacesShown) && this.spacesShown.length ? this.spacesShown : [this.space?.id]; return s.filter(x => x != null); }
   histOpts(pic, alive) {
     const byId = new Map((pic?.procs ?? []).map(p => [p.id, p]));
-    // ((H2) The unseen alerts: kept below the line until seen, through a clear too.)
-    const alerts = new Set(unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === "string"));
+    // ((ALERT-2Cb, the owner: "It does not have to wait for me to view") No alerts handed over: History keeps an alert's
+    // file by its setting, its caps and the 🧹 as any other, seen or not (H2 kept the unseen ones until seen).)
     // ((SHOW-M) A wrapper or a shell History skips only while its Show switch is off, as the Inspector folds it.)
     const fold = foldOf(pic, showOn(shared(SHOW_WRAPPERS)));
     // ((SHOW-M6, the review of SHOW-M5, finding 9; CRASH2, the review's L9) SHOWN: the spaces this view shows, whose entries
@@ -4641,7 +4623,7 @@ export class Monitor {
     // when an entry needs the rule at a moment).) ((MOD-2C3d, REV-MOD-2C3c finding 4) POLLED: the spaces this view polls in
     // the background (bgSync): History lets go a spent state of a space neither shown nor polled (history.js forget).)
     const now = this.now();
-    return { keep: this.histSecs(), life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), now), steps: () => this.stepsNow(now), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, alerts, shown: this.histSpaces(), polled: [...(this.bg?.keys() ?? [])] };
+    return { keep: this.histSecs(), life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), now), steps: () => this.stepsNow(now), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, shown: this.histSpaces(), polled: [...(this.bg?.keys() ?? [])] };
   }
   // A picture of the space shown, taken (take): what ended or ran out moves below the line, kept per space.
   histTake(pic, now) {
@@ -5873,7 +5855,7 @@ export class Monitor {
     for (let i = 0; i < rows.length; i++) {
       const h = rows[i], mine = h.space == null || h.space === sid;
       let v = mine ? M.by.get(h) : undefined;
-      if (v === undefined || v.alert !== h.alert || v.space !== h.space) { v = { ...h, view: this.pathView(h.path, h.space) }; if (mine) M.by.set(h, v); }
+      if (v === undefined || v.space !== h.space) { v = { ...h, view: this.pathView(h.path, h.space) }; if (mine) M.by.set(h, v); }
       out[i] = v;
     }
     M.src = rows; M.out = out;

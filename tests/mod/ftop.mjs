@@ -17,7 +17,8 @@ const T = await import(pathToFileURL(join(MOD, "tabs.js")).href);
   const tabs = T.tabsOf({ open: { spaces: [{ id: "c", name: "gamma", unseen: 2 }, { id: "a", name: "alpha", unseen: 0 }] }, spaces, mark: null, panes: [], always: [], here: "a", unseen: 0 });
   assert.deepEqual(tabs.map(t => t.id), ["a", "c", "mac"], "the spaces comet records in Herdr's order, then Init");
   assert.equal(tabs.at(-1).name, "Init");
-  assert.equal(tabs.find(t => t.id === "c").unseen, 2, "a space's unseen alerts");
+  // ((ALERT-2C) Re-aimed: a tab carries nothing of its space's alerts not seen yet (031f6248: unseen 2, its red dot's).)
+  assert(tabs.every(t => !("unseen" in t)), "no tab carries its space's alerts not seen yet (no sign for them)");
   assert(tabs.find(t => t.id === "a").here && !tabs.find(t => t.id === "c").here, "the shown one");
   assert(tabs.find(t => t.id === "a").close && !tabs.at(-1).close, "a recorded space has a ✕; Init none while not recorded");
   // Marked, shown by a pane, watched all the time (no ✕ then): each gets a tab even before comet.open lists it.
@@ -67,7 +68,7 @@ const T = await import(pathToFileURL(join(MOD, "tabs.js")).href);
   assert.deepEqual(T.kindCounts(pic, V), { read: 3, write: 1, new: 1, gone: 1 }, "alive boxes by kind; dead and folded own files left out");
   assert.deepEqual(T.kindCounts(pic, null), { read: 5, write: 1, new: 1, gone: 1 }, "no visible set: every touched box");
   assert.deepEqual(T.kindCounts(null, V), { read: 0, write: 0, new: 0, gone: 0 });
-  pass("(FTop) the rules: tabs for the spaces comet records (comet.open, the mark, the panes, always-watched) in Herdr's order then Init; unseen alerts; no ✕ for always-watched, Init's only while recorded; tabs in the layout and panes 720 px or wider; a click marks or points; names cut, then +N keeping the shown one and Init; track's words and answer; the kind counts");
+  pass("(FTop) the rules: tabs for the spaces comet records (comet.open, the mark, the panes, always-watched) in Herdr's order then Init; (ALERT-2C) nothing of alerts not seen; no ✕ for always-watched, Init's only while recorded; tabs in the layout and panes 720 px or wider; a click marks or points; names cut, then +N keeping the shown one and Init; track's words and answer; the kind counts");
 }
 
 // ---- a pane: tabs at 720 px or wider; under it, the @ chip with its name

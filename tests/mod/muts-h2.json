@@ -102,30 +102,6 @@
   "{ continue; }"
  ],
  [
-  "H2-17 an unseen alert dropped by time or clear",
-  "history.js",
-  "if ((!alert && (moved <= S.cleared || now - moved >= keep))",
-  "if (((moved <= S.cleared || now - moved >= keep))"
- ],
- [
-  "H2-18 an unseen alert pruned",
-  "history.js",
-  "if (!h.alert && now - h.moved >= keep) { this.jot(sid, \"files\", h, undefined); S.files.delete(p); gone = true; }",
-  "if (now - h.moved >= keep) { this.jot(sid, \"files\", h, undefined); S.files.delete(p); gone = true; }"
- ],
- [
-  "H2-19 the clear drops an unseen alert",
-  "history.js",
-  "for (const [p, h] of S.files) if (!h.alert) S.files.delete(p);",
-  "S.files.clear();"
- ],
- [
-  "H2-20 a seen alert kept as unseen",
-  "history.js",
-  "    if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; changed = true; }\n",
-  ""
- ],
- [
   "H2-21 processes kept twice as long",
   "history.js",
   "{ if (now - h.ended >= keep) { this.jot(sid, \"procs\", h, undefined); S.procs.delete(id); gone = true; }",
@@ -376,12 +352,6 @@
   "main.js",
   "    this.histView().take(space, pic, Number.isFinite(Number(pic.at)) ? Number(pic.at) : this.now(), index ? { ...o, index, n } : o);",
   ""
- ],
- [
-  "H2-63 unseen alerts not handed over",
-  "main.js",
-  "    const alerts = new Set(unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === \"string\"));",
-  "    const alerts = new Set();"
  ],
  [
   "H2-64 a history row's words gone",

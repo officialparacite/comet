@@ -222,7 +222,8 @@ if (on()) {
     // turns it on or off (at 0 too: alone, the files alerts name, here none), never a pick.)
     await hoverPart(w, "top-kind:alert");
     const h = hintNow(w);
-    assert(h.includes("no alerts since you last looked") && h.includes("turn alerts on") && !/show the newest/.test(h), `${what}: no alerts said, the toggle offered (${h})`);
+    // ((ALERT-2C) Re-aimed: the chips' words alone, as every chip says them (031f6248 added "no alerts since you last looked").)
+    assert(h.startsWith("None on: everything shows") && h.includes("turn alerts on") && !/show the newest|since you last looked|with an alert/.test(h), `${what}: the chips' words, the toggle offered (${h})`);
     await w.click("top-kind:alert");
     assert(m.sel === null && m.filters.kinds?.[0] === "alert", `${what}: a click turns ⚠ on and picks nothing (${m.sel})`);
     await w.click("top-kind:alert");
@@ -232,13 +233,14 @@ if (on()) {
   const w = await tw({ pics: [FAM], claim: false });
   await w.frame();
   await hoverPart(w, "top-kind:alert");
-  assert(hintNow(w).includes("1 alert since you last looked: cat") && hintNow(w).includes("turn alerts on"), `above 0: its count's words, the toggle (${hintNow(w)})`);
+  // ((ALERT-2C) Re-aimed: above 0 the same words (031f6248: "1 alert since you last looked: cat …").)
+  assert(hintNow(w).startsWith("None on: everything shows") && hintNow(w).includes("turn alerts on") && !/since you last looked|with an alert/.test(hintNow(w)), `above 0: the chips' words, the toggle (${hintNow(w)})`);
   noErrors(w);
-  pass("(item 5; SHOW-M5) the ⚠ chip at 0 says there are no alerts since you last looked; a click turns it on (the fifth toggle), never a pick; above 0 its count's words and the toggle");
+  pass("(item 5; SHOW-M5; ALERT-2C) the ⚠ chip at 0 and above says the chips' words, as every chip; a click turns it on (the fifth toggle), never a pick");
 }
 
-// ---- 6. The ⚠ chip with an alert whose row has gone (its life over): ((SHOW-M6, the lead's call) ⚠ on holds every
-// ---- unseen alert's file, so its row comes back past its Row life while ⚠ is on, and goes again once it's off); nothing
+// ---- 6. The ⚠ chip with an alert whose row has gone (its life over): ((ALERT-2C, re-aimed: no ⚠ hold) its row stays gone
+// ---- with ⚠ on, seen or not, as any row past its life (031f6248: SHOW-M6's hold brought it back while ⚠ was on); nothing
 // ---- is picked (round 2's unfold-and-pick went with "a click on ⚠ shows the newest alert"). ---------------------------
 if (on()) {
   const dead = P => { const a = P.alerts[0], e = P.outside.find(x => x.path === a.path); a.at = P.at - 30000; e.last = P.at - 30000;
@@ -249,13 +251,13 @@ if (on()) {
   assert(!m.L.rowOf.has(path), `the alert's row has gone (${path})`);
   await w.click("top-kind:alert");
   assert.deepEqual(m.filters.kinds, ["alert"], "⚠ on");
-  // ((SHOW-M6, the lead's call on the review of SHOW-M5, finding 1: "alone: only the files that raised alerts, newest
-  // first") While ⚠ is on, every unseen alert's file is held: its row is back past its Row life; nothing is picked.)
-  assert(m.L.rowOf.has(path) && m.sel === null, `its row held past its Row life while ⚠ is on, nothing picked (${path})`);
-  assert(!(m.L.rows ?? []).some(r => r.kind === "file" && r.live && !r.gray), "no live file row: only the alerts' files show, and none has life left");
+  // ((ALERT-2C, the owner: "their life runs out like others. It does not have to wait for me to view") No hold: the
+  // unseen alert's row stays gone past its Row life; nothing is picked.)
+  assert(!m.L.rowOf.has(path) && m.sel === null && m.pic.unseen > 0, `its row stays gone past its Row life with ⚠ on, unseen or not, nothing picked (031f6248: held) (${path})`);
+  assert(!(m.L.rows ?? []).some(r => r.kind === "file" && r.live && !r.gray), "no live file row: no alert's file has life left");
   await w.click("top-kind:alert");
   assert.equal(m.filters.kinds, null, "off again");
-  assert(!m.L.rowOf.has(path), "⚠ off: the hold goes with it, the row's Row life over");
+  assert(!m.L.rowOf.has(path), "⚠ off: still gone, the row's Row life over");
   noErrors(w);
   // A list scrolled away from it: the row brought into view.
   const B = big({ top: 60 }), bp = dead(B), w2 = await tw({ pics: [B], claim: false, size: [1400, 700] }), m2 = w2.monitor(), Li = m2.list;
@@ -266,9 +268,9 @@ if (on()) {
   assert(Li.scroll.s > 0 && Li.scroll.waits, `scrolled down by hand (${Li.scroll.s})`);
   // (Medium: the kind chips live in the files strip.)
   await w2.click(w2.byId("top-kind:alert") ? "top-kind:alert" : "strip-kind:alert");
-  assert(m2.filters.kinds?.[0] === "alert" && m2.L.rowOf.has(bp) && m2.sel === null, `the strip's ⚠ chip: on, the dead alert's row held, nothing picked (${m2.sel})`);
+  assert(m2.filters.kinds?.[0] === "alert" && !m2.L.rowOf.has(bp) && m2.sel === null, `the strip's ⚠ chip: on, the dead alert's row not back (031f6248: held), nothing picked (${m2.sel})`);
   noErrors(w2);
-  pass("(item 6; SHOW-M5, SHOW-M6) the ⚠ chip with an alert whose row has gone: while ⚠ is on every unseen alert's file is held past its Row life, so the row is back, and nothing is picked (the bar's chip and the strip's); round 2's unfold-and-pick went with the old click (replaced by the toggle)");
+  pass("(item 6; SHOW-M5; ALERT-2C) the ⚠ chip with an alert whose row has gone: with ⚠ on its row stays gone past its Row life, unseen or not, and nothing is picked (the bar's chip and the strip's); round 2's unfold-and-pick went with the old click (replaced by the toggle)");
 }
 
 // ---- 7. Process rows on the tree draw no kind icon, live or history (videos 24 at 17.5 s, 25 at 21 s, 35 at 11.5 s, 36
