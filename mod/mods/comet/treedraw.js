@@ -12,7 +12,8 @@ import {
   DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE, alpha, POPOVER, num, WHITE, DEAD_FILL, RAISED, FRAME_STROKE,
 } from "./look.js";
 // ((SHOW-M) A library row's half-bright name, icons and meter.)
-import { libOf } from "./look.js";
+import { libOf, SHOW_BUSY, showOn } from "./look.js";
+import { shared } from "herdr";
 import { shown } from "./words.js";
 import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.js";
 import { ROW_PAD, CHEV_W, ICON, ICON_GAP, NAME_SIZE, KIND_W, BADGE_W, GUIDE_IN } from "./tree.js";
@@ -45,7 +46,7 @@ const LEAST = 3;
 // ((FRAMES-B2) TEST-ONLY switches, both on in the app: ROWS (cut 1: rows that can't show drawn bare, list.js's keep
 // renders), MEMO (cut 3: each row's work kept between renders; HITS counts the rows it gave). fb2.mjs draws with each off
 // to compare: off is 778b545's way. ((BUSY-2Cb) IDX counts the rows' indexes made, rowsIndex.))
-export const FB2 = { rows: true, memo: true, hits: 0, idx: 0 };
+export const FB2 = { rows: true, memo: true, hits: 0, idx: 0, near: 0 };
 
 /** A row's colours: its frame, fill, name, icons. Gray rows in Dead boxes' gray, sensitive ones red, untouched or
  * plain ones the cards' own. */
@@ -417,8 +418,8 @@ export function listRows(L, G, P, ui = {}) {
   // rowmove.js atOnce): its rows drawn at their places now, those built only.)
   if (mv && RI && B) {
     mv.reachNow = R;
-    const n = wayCount(mv, RI, nearIx, P, B, G, now, near, seen, pin, ONCE.rows);
-    if (n > ONCE.rows) { mv.atOnce(now, "row", n); nearIx = rowsNear(RI, B, G, mv, now); }
+    const most = onceRows(), n = wayCount(mv, RI, nearIx, P, B, G, now, near, seen, pin, most);
+    if (n > most) { mv.atOnce(now, "row", n); nearIx = rowsNear(RI, B, G, mv, now); }
   }
   if (mv) for (const x of mv.leaving(now)) {
     const q = x.place;
@@ -501,7 +502,7 @@ function rowsIndex(P, G) {
  * is a pitch below it), those further below whose guide starts in it or above, and while the rows move (MV at NOW), those coming in and those drawn the
  * last two renders (rowmove.js shown, shownBefore): only these can pass listRows' and listMeters' checks. Every row
  * without B. */
-function rowsNear(I, B, G, mv, now) {
+export function rowsNear(I, B, G, mv, now) {
   const n = I.list.length, T = I.tops;
   if (!B) return Array.from({ length: n }, (_, i) => i);
   let lo = 0, hi = n;
@@ -530,16 +531,22 @@ function rowsNear(I, B, G, mv, now) {
   }
   const out = [];
   if (!more.size) { for (let i = i0; i < i1; i++) out.push(i); return out; }
-  const M = more.m;
-  for (let j = 0; j < i0; j++) if (M[j] === 1) out.push(j);
+  // ((MERGE-2M2h, REV-BUSY-2Cb's Low 1) The marked rows sorted natively (Int32Array's own sort, no comparator) and merged
+  // around [i0, i1): walking every row's byte cost 0.225-0.25 ms a call in Herdr's engine at 6,227 rows with one row marked,
+  // as at rest (a long guide reaching what's built), twice a frame; this way 0-0.075 ms up to 300 marks, 0.6 at 2,700, the
+  // same rows in the same order. FB2.near counts the marked rows read, for the checks.)
+  const S = Int32Array.from(more.list).sort();
+  FB2.near += S.length;
+  let k = 0;
+  while (k < S.length && S[k] < i0) out.push(S[k++]);
   for (let i = i0; i < i1; i++) out.push(i);
-  for (let j = i1; j < n; j++) if (M[j] === 1) out.push(j);
+  while (k < S.length) out.push(S[k++]);
   return out;
 }
 // ((BUSY-2Cb) rowsNear's rows besides what's built, of N rows: each added once (a byte a row, made at the first), SIZE of
-// them, read back in order by walking the bytes.)
-const rowMarks = n => ({ m: null, size: 0,
-  add(j) { if (this.m === null) this.m = new Uint8Array(n); if (this.m[j] === 0) { this.m[j] = 1; this.size++; } },
+// them. ((MERGE-2M2h) Kept in LIST as they come, the bytes deduping: rowsNear sorts that list.)
+const rowMarks = n => ({ m: null, size: 0, list: null,
+  add(j) { if (this.m === null) { this.m = new Uint8Array(n); this.list = []; } if (this.m[j] === 0) { this.m[j] = 1; this.size++; this.list.push(j); } },
   has(j) { return this.m !== null && this.m[j] === 1; } });
 // ((BUSY-2C) The most rows a move draws on their way out of what's built (listRows: going from out of it, coming in or kept
 // and placed out of it, drawn while their way meets it or the view's reach); a move that would draw more is taken at once
@@ -555,6 +562,11 @@ const rowMarks = n => ({ m: null, size: 0,
 // most that glides, renders its rows in 14.1-15.3 ms and its meters in 5.2-5.8, a move of 367 taken at once in 6.6 and 1.3
 // (24.5 and 9.6 gliding). With Busy folders open off his lists held at most 224 rows: their moves glide.
 export const AT_ONCE_ROWS = 200;
+// ((MERGE-2M2h, the lead's call on REV-BUSY-2Cb's "cost left") While Settings › Show › Busy folders open is on, a move draws
+// at most this many rows on their way (the rest taken at once); off, AT_ONCE_ROWS as before, so its glides of 100-200 rows
+// keep gliding. The glides left under Busy folders open (bz2cb-m3, traced: 96-191 rows on their way, 25-44 ms a render on
+// the Cloud Desktop, the rows' elements ~0.1 ms a row) came near Herdr's 50 ms; f2c-allon runs with it on.)
+export const AT_ONCE_ROWS_BUSY = 100;
 // ((BUSY-2Cb) The most rows coming in or going a move glides with (rowmove.js take): one with more is taken at once at its
 // take, before any render (rowmove.js takenAtOnce). AT_ONCE_ROWS bounds what a render draws; this bounds what every render of
 // a glide goes through to find it: with Settings › Show › Busy folders open a move had 2,700 rows coming in, whose candidates
@@ -562,7 +574,9 @@ export const AT_ONCE_ROWS = 200;
 // open off his lists held at most 224 rows, so no move of theirs comes near it.
 export const AT_ONCE_MOVING = 450;
 // (For the checks: the bounds in force.)
-export const ONCE = { rows: AT_ONCE_ROWS, moving: AT_ONCE_MOVING };
+export const ONCE = { rows: AT_ONCE_ROWS, busy: AT_ONCE_ROWS_BUSY, moving: AT_ONCE_MOVING };
+// ((MERGE-2M2h) The bound a render's move draws by: Busy folders open's, while that switch is on.)
+const onceRows = () => (showOn(shared(SHOW_BUSY)) ? Math.min(ONCE.rows, ONCE.busy) : ONCE.rows);
 /** ((BUSY-2C) How many rows the render at NOW would draw on their way out of what's built B (I's rows at indices IX, the
  * rows going), by listRows' own checks (NEAR, SEEN), writing nothing; it stops counting past MOST. Every row going that's
  * drawn counts (many go into one folder: Busy folders open's folds closed in view drew 1,154 of them at its place); a row
@@ -681,8 +695,8 @@ export function listMeters(L, G, P, ui = {}) {
   // is taken at once (the rows' checks, their reach as the rows' render last saw it).)
   if (mv && RI && B) {
     const R = mv.reachNow ?? null, seen = (k, a, b) => mv.shownBefore.has(k) && (R === null || (Math.max(a, b) + G.rowH >= R.y0 && Math.min(a, b) <= R.y1));
-    const n = wayCount(mv, RI, near2, P, B, G, now, near, seen, pin, ONCE.rows);
-    if (n > ONCE.rows) { mv.atOnce(now, "meter", n); near2 = rowsNear(RI, B, G, mv, now); gone = mv.leaving(now); }
+    const most = onceRows(), n = wayCount(mv, RI, near2, P, B, G, now, near, seen, pin, most);
+    if (n > most) { mv.atOnce(now, "meter", n); near2 = rowsNear(RI, B, G, mv, now); gone = mv.leaving(now); }
   }
   const nG = gone.length, nR = near2 ? near2.length : rows.length;
   for (let i = 0; i < nG + nR; i++) {

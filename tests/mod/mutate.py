@@ -273,6 +273,9 @@ LIST_SUITES["muts-alert2ce-s2b.json"] = "s2b.mjs"
 LIST_SUITES["muts-busy2c.json"] = "show5.mjs"
 # ((BUSY-2Cb) A cut job's undo letting go of the chips' counts' memo with the live counts (main.js cutOff): busy2c.mjs 3.)
 LIST_SUITES["muts-busy2cb.json"] = "busy2c.mjs"
+# ((MERGE-2M2h) REV-BUSY-2Cb's Low 1 (rowsNear's marks merged, show5 8m) and the lead's call on its "cost left" (Busy folders
+# open's bound, AT_ONCE_ROWS_BUSY: show5 8l). SHOW5_ONLY=8 runs that section alone.)
+LIST_SUITES["muts-merge2m2h.json"] = "show5.mjs"
 # ((SHARE-2C) The space's one Book and picture (feed.js), the polls shared as data, comet.panes pruned: share2c.mjs.)
 LIST_SUITES["muts-share2c.json"] = "share2c.mjs"
 # ((SHARE-2Cb) A copy of a build taken over not woken by its Feed (main.js Monitor.feedWake): the build before's Monitor

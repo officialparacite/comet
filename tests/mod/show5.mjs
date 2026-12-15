@@ -389,8 +389,11 @@ if (on(8)) {
   // ((BUSY-2Cb) O.moving: the bound on the rows coming in or going (treedraw.js ONCE.moving, rowmove.js take), lifted
   // (Infinity) unless given, so 8b-8c see AT_ONCE_ROWS's count alone.)
   const K8 = TD.AT_ONCE_MOVING ?? Infinity;
+  // ((MERGE-2M2h) O.busy: the bound while Busy folders open is on (treedraw.js ONCE.busy, AT_ONCE_ROWS_BUSY), lifted
+  // (Infinity) unless given, so 8-8j see AT_ONCE_ROWS's count alone; 8l gives it.)
+  const KB = TD.AT_ONCE_ROWS_BUSY ?? Infinity;
   const run8 = async (nf, once, o = {}) => {
-    if (TD.ONCE) { TD.ONCE.rows = once; TD.ONCE.moving = o.moving ?? Infinity; }
+    if (TD.ONCE) { TD.ONCE.rows = once; TD.ONCE.moving = o.moving ?? Infinity; TD.ONCE.busy = o.busy ?? Infinity; }
     try {
       const sp = riftSpace(), T0 = 1796731733998, at = T0 + 600, files = [];
       for (let i = 0; i < nf; i++) files.push({ path: `aaa/f${String(i).padStart(3, "0")}.rs`, did: "read", last: T0 + 500, score: 1, who: [["p1", "read", 1, T0 + 500]] });
@@ -406,10 +409,10 @@ if (on(8)) {
       // ((BUSY-2C) O.off: the folds opened first, gliding (no bound then: as a list grown by moves under it, its rows drawn
       // on their ways), then closed by the check with the bound ONCE.)
       if (o.off) {
-        if (TD.ONCE) TD.ONCE.rows = Infinity;
+        if (TD.ONCE) { TD.ONCE.rows = Infinity; TD.ONCE.busy = Infinity; }
         S.setShared("comet.show.busy", true); for (let f = 0; f < 40; f++) await w.frame(50);
         S.call(w.root, "event", cx => { m.list.scroll.s = sc; m.list.scrolled(cx); }); for (let f = 0; f < 15; f++) await w.frame(100);
-        if (TD.ONCE) TD.ONCE.rows = once;
+        if (TD.ONCE) { TD.ONCE.rows = once; TD.ONCE.busy = o.busy ?? Infinity; }
       }
       // ((BUSY-2Cb) What the renders did themselves from here on: new places made in a render (list.js places), the rows'
       // index made in one (treedraw.js FB2.idx), a rows' or meters' render whose layout's row ends weren't worked out before
@@ -486,7 +489,7 @@ if (on(8)) {
       noErrors(w);
       const metersRest = m.metersWas?.get("@ids")?.size ?? 0;
       return { cross, crossDrawn, missMost, wayMost, drawnMost, inBuilt, frames, onceN: (mv.onceN ?? 0) - once0, onceLast: mv.onceLast, firstMeters, metersRest, seen, mv, m, w };
-    } finally { if (TD.ONCE) { TD.ONCE.rows = N8; TD.ONCE.moving = K8; } }
+    } finally { if (TD.ONCE) { TD.ONCE.rows = N8; TD.ONCE.moving = K8; TD.ONCE.busy = KB; } }
   };
   // (8: the review's case, a move of fewer than AT_ONCE_ROWS rows on their way (aaa/ 400 files): it glides as before.
   // ((BUSY-2Cb) With both bounds in force: its 400 rows coming in are fewer than AT_ONCE_MOVING.))
@@ -597,11 +600,32 @@ if (on(8)) {
     assert(drawnMost <= slots + N8, `no render draws more than ONCE.rows (${N8}) rows past the ${slots} slots of what's built (${drawnMost})`);
     pass(`8g: Busy folders open off, a chip click leaving ${rows1} of ${rows0} rows glides: ${goneMost} rows going drawn into their folders in the slots it left empty, no move taken at once, at most ${drawnMost} rows a render (${slots} slots + ${N8})`);
   }
-  // ((MERGE-2M2h, BUSY-2Cb's survivor BZ-41) 8k: a layout no warm saw. Two later pictures come with no frame between (the
-  // window's frames stopped, as a screen that's off): the second is taken FRAMELESS_MS after the first went undrawn, so the
-  // copy is frameless at its commit and warmRows leaves that layout to its renders. Its first render works its rows' ends out
-  // (lifeUi's lifeEnds), so a row whose life runs out while the pointer holds the tree is known to have run out: once the
-  // hold lets go, its leftover bulb first, then it's no longer alive, as b2 60 draws it for a layout warmRows saw.)
+  // ((MERGE-2M2h, BUSY-2Cb's survivor BZ-41) 8k: a layout no warm saw. (i) REV-BUSY-2Cb's scene (zz-rv-bz41b): a view whose
+  // row ends were never worked out (a fresh copy's state: its memo let go) takes its next picture while frameless, so
+  // warmRows leaves that layout; its first render, frames back, has its rows' ends (none under BZ-41: no dying flicker and
+  // no life timer until the next warm). (ii) Two later pictures come with no frame between (the window's frames stopped, as a
+  // screen that's off): the second is taken FRAMELESS_MS after the first went undrawn, so the copy is frameless at its commit
+  // and warmRows leaves that layout to its renders. Its first render works its rows' ends out (lifeUi's lifeEnds), so a row
+  // whose life runs out while the pointer holds the tree is known to have run out: once the hold lets go, its leftover bulb
+  // first, then it's no longer alive, as b2 60 draws it for a layout warmRows saw.)
+  {
+    const sp = riftSpace(), T0 = 1796731733998, at = T0 + 600, files = [];
+    for (let i = 0; i < 30; i++) files.push({ path: `src/f${String(i).padStart(2, "0")}.rs`, did: "read", last: T0 + 500 - i * 1000, score: 1, who: [["p1", "read", 1, T0 + 500 - i * 1000]] });
+    const pic = { comet: 1, kind: "picture", seq: 1, at, space: { id: sp.id, name: "rift", folder: sp.folder }, procs: [proc("p1", "rustc", { started: T0 })], files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+    const w = await world({ spaces: [sp], pics: [pic], size: [1200, 900] }), m = w.monitor();
+    await w.frame(); for (let f = 0; f < 10; f++) await w.frame(100);
+    m.lifeFn = null; m.lifeFnL = null;
+    m.drawAsked = Date.now() - 5000; m.drawMore = 1;
+    const fl = m.frameless(), T2 = H().clock + 50;
+    w.core.push({ ...pic, seq: 2, at: T2, files: [...files, { path: "src/new.rs", did: "write", last: T2 - 10, score: 1, who: [["p1", "write", 1, T2 - 10]] }] });
+    for (let t = 0; t < 3000 && m.pic?.seq !== 2; t += 50) { await S.advance(50); await S.settle(); }
+    assert(m.L?.mode === "tree" && fl && m.pic?.seq === 2 && m.lifeFn == null, `(8k i: the next picture taken while frameless, its row ends not worked out: frameless ${fl}, seq ${m.pic?.seq}, worked out ${m.lifeFn != null})`);
+    m.drawAsked = null; m.drawMore = 0;
+    await w.frame(16);
+    const e1 = m.lifeU?.ends;
+    assert(e1 instanceof Map && e1.size === m.L.rows.length && e1.size > 0, `8k i: the first render after a frameless take has its rows' ends (${e1 instanceof Map ? e1.size : e1} of ${m.L.rows.length} rows; BZ-41: none)`);
+    noErrors(w);
+  }
   {
     const LF = await import(modFile("life")), MN = await import(modFile("main"));
     const { w, m } = await open({ shared: { "comet.dead": "gray" } });
@@ -632,7 +656,80 @@ if (on(8)) {
     const r1 = m.L.row.get(r0.key);
     assert(!m.holds.tree && (!r1 || r1.live === false), `8k: then the hold let go, ${r0.key} no longer alive (${JSON.stringify(r1 && { live: r1.live, gray: r1.gray })})`);
     noErrors(w);
-    pass(`8k: a layout no warm saw (taken while the copy was frameless) has its row ends worked out by its first render: ${r0.key}, run out while the pointer held the tree, shows its leftover bulb once the hold lets go, then is no longer alive`);
+    pass(`8k: a layout no warm saw (taken while the copy was frameless) has its row ends worked out by its first render: a view whose ends were never worked out has them all at that render; ${r0.key}, run out while the pointer held the tree, shows its leftover bulb once the hold lets go, then is no longer alive`);
+  }
+  // ((MERGE-2M2h, the lead's call on REV-BUSY-2Cb's "cost left") 8l: while Settings › Show › Busy folders open is on, a move
+  // that would draw more than AT_ONCE_ROWS_BUSY rows on their way is taken at once; with it off, AT_ONCE_ROWS as before:
+  // the same scene's move of 100-200 rows keeps gliding.)
+  {
+    const NB = 370;
+    assert(Number.isFinite(KB) && KB < N8, `(treedraw.js AT_ONCE_ROWS_BUSY, under AT_ONCE_ROWS: ${KB})`);
+    const lift = await run8(NB, N8, { moving: K8 }), on1 = await run8(NB, N8, { moving: K8, busy: KB });
+    assert(lift.wayMost > KB && lift.wayMost <= N8 && lift.onceN === 0, `(Busy folders open turned on, its bound lifted: aaa/ ${NB} files glides with ${lift.wayMost} rows on their way, between ${KB} and ${N8}; at once ${lift.onceN})`);
+    assert.equal(on1.onceN, 1, `8l: Busy folders open on, that move of ${lift.wayMost} rows on their way is taken at once, once (${on1.onceN}; ${JSON.stringify(on1.onceLast)})`);
+    assert(on1.wayMost <= KB && on1.missMost === 0, `8l: every render under ${KB} rows on their way (at most ${on1.wayMost}), none in the view left undrawn (${on1.missMost})`);
+    const NBO = 180, offL = await run8(NBO, N8, { off: true, moving: K8 }), off1 = await run8(NBO, N8, { off: true, moving: K8, busy: KB });
+    assert(offL.wayMost > KB && offL.wayMost <= N8 && offL.onceN === 0, `(Busy folders open turned off, aaa/ ${NBO} files: the fold closing draws ${offL.wayMost} rows on their way, between ${KB} and ${N8}; at once ${offL.onceN}, ${JSON.stringify(offL.onceLast)})`);
+    assert(off1.onceN === 0 && off1.wayMost === offL.wayMost && off1.missMost === 0, `8l: Busy folders open off, the same move glides as before (at once ${off1.onceN}; ${off1.wayMost} rows on their way, ${offL.wayMost} with Busy's bound lifted)`);
+    pass(`8l: Busy folders open on, a move of ${lift.wayMost} rows on their way (over AT_ONCE_ROWS_BUSY, ${KB}) is taken at once, every render under ${KB}; off, a move of ${offL.wayMost} glides as before (AT_ONCE_ROWS, ${N8})`);
+  }
+  // ((MERGE-2M2h, REV-BUSY-2Cb's Low 1) 8m: rowsNear's rows are 5b36533c's Set and sort's, in the same order, in the review's
+  // 20,000 random cases (ties, rows leaving, B anywhere or none, long guides, the motion missing or idle); and at rest, with
+  // one long-guide row below what's built at 6,227 rows, it reads that one row's mark, not a byte for every row.)
+  {
+    const ref = (I, B, G, mv, now) => {
+      const n = I.list.length, T = I.tops;
+      if (!B) return Array.from({ length: n }, (_, i) => i);
+      let lo = 0, hi = n;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (T[mid] + G.rowH < B.y0) lo = mid + 1; else hi = mid; }
+      const i0 = lo;
+      hi = n;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (T[mid] <= B.y1 + G.rowH) lo = mid + 1; else hi = mid; }
+      const i1 = lo, more = new Set();
+      for (const j of I.long) if (j >= i1 && I.above[j] <= B.y1) more.add(j);
+      if (mv?.active(now)) {
+        for (const ks of [mv.enter.keys(), mv.shown, mv.shownBefore]) for (const k of ks) { const j = I.keyed.get(k); if (j !== undefined && (j < i0 || j >= i1)) more.add(j); }
+        if (mv.spr instanceof Map) for (const [k, sp] of mv.spr) {
+          if (!(now < sp.still)) continue;
+          const j = I.keyed.get(k);
+          if (j === undefined || (j >= i0 && j < i1) || more.has(j)) continue;
+          const r = mv.reach(k, now);
+          if (r && r[1] + G.rowH >= B.y0 && r[0] <= B.y1) more.add(j);
+        }
+      }
+      const out = [];
+      for (let i = i0; i < i1; i++) out.push(i);
+      if (!more.size) return out;
+      for (const j of more) out.push(j);
+      return out.sort((a, b) => a - b);
+    };
+    assert(typeof TD.rowsNear === "function", "(treedraw.js rowsNear, for the checks)");
+    let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648, ri = n => Math.floor(rnd() * n);
+    let cases = 0, diff = 0, first = null;
+    for (let c = 0; c < 20000; c++) {
+      const n = ri(400), rowH = 20, list = [], tops = new Float64Array(n), above = new Float64Array(n), keyed = new Map(), long = [];
+      let y = 0;
+      for (let i = 0; i < n; i++) { y += rnd() < 0.05 ? 0 : rowH; tops[i] = y; above[i] = rnd() < 0.3 ? NaN : y - rowH * (rnd() < 0.2 ? 2 + ri(50) : 1); list.push({ key: `k${i}` }); keyed.set(`k${i}`, i); if (above[i] < tops[i] - rowH) long.push(i); }
+      const I = { list, tops, above, keyed, long };
+      const b0 = ri(n * rowH + 200) - 100, B = rnd() < 0.05 ? null : { y0: b0, y1: b0 + ri(1500) };
+      const keys = () => { const s = new Set(); const k = ri(60); for (let q = 0; q < k; q++) s.add(rnd() < 0.15 ? `gone${ri(30)}` : `k${ri(Math.max(n, 1))}`); return s; };
+      const now = 1000, enter = new Map([...keys()].map(k => [k, {}])), shown = keys(), shownBefore = keys(), spr = new Map([...keys()].map(k => [k, { still: rnd() < 0.7 ? now + 100 : now - 1 }]));
+      const mv = rnd() < 0.1 ? null : { active: () => rnd() < 0.9, enter, shown, shownBefore, spr, reach: k => { const j = keyed.get(k); if (j === undefined) return null; return [tops[j] - ri(3000), tops[j] + ri(3000)]; } };
+      // (The same random draws for both: active and reach read rnd, so each runs from the same seed.)
+      const s0 = seed, a = ref(I, B, { rowH }, mv, now), s1 = seed; seed = s0;
+      const b = TD.rowsNear(I, B, { rowH }, mv, now);
+      assert.equal(seed, s1, "(both ways drew the same random numbers)");
+      cases++;
+      if (a.length !== b.length || a.some((x, i) => x !== b[i])) { diff++; if (!first) first = { n, B, a: a.slice(0, 12), b: b.slice(0, 12) }; }
+    }
+    assert(cases === 20000 && diff === 0, `8m: rowsNear's rows the same as the Set and sort's, in the same order, in ${cases} random cases (${diff} differ: ${JSON.stringify(first)})`);
+    const N = 6227, rowH = 20, tops = Float64Array.from({ length: N }, (_, i) => i * rowH), above = new Float64Array(N).fill(NaN), list = [], keyed = new Map();
+    for (let i = 0; i < N; i++) { list.push({ key: `k${i}` }); keyed.set(`k${i}`, i); }
+    above[3000] = 100 * rowH;
+    const I = { list, tops, above, keyed, long: [3000] }, B = { y0: 100 * rowH, y1: 160 * rowH }, n0 = TD.FB2.near;
+    const r = TD.rowsNear(I, B, { rowH }, null, 0);
+    assert(r.length === 64 && r[62] === 161 && r[63] === 3000 && r[0] === 99 && TD.FB2.near - n0 === 1, `8m: at rest, one long-guide row below what's built: rowsNear reads its one mark (${TD.FB2.near - n0} read; ${r.length} rows, the last ${r[r.length - 1]})`);
+    pass(`8m: rowsNear's rows, in order, the same as 5b36533c's Set and sort in ${cases} random cases; at rest at ${N} rows it reads only the rows marked (1), not a byte a row`);
   }
   // (8d: the list's motion (rowmove.js) around a move taken at once, by its own calls.)
   {

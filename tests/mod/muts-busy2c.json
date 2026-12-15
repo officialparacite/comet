@@ -104,32 +104,32 @@
  [
   "BZ-17 (listRows) the move taken at once draws the rows it would have drawn on their way (no fresh rowsNear)",
   "treedraw.js",
-  "    if (n > ONCE.rows) { mv.atOnce(now, \"row\", n); nearIx = rowsNear(RI, B, G, mv, now); }",
-  "    if (n > ONCE.rows) { mv.atOnce(now, \"row\", n); }"
+  "    if (n > most) { mv.atOnce(now, \"row\", n); nearIx = rowsNear(RI, B, G, mv, now); }",
+  "    if (n > most) { mv.atOnce(now, \"row\", n); }"
  ],
  [
   "BZ-18 (listRows) the rows' render never takes a move at once",
   "treedraw.js",
-  "    if (n > ONCE.rows) { mv.atOnce(now, \"row\", n); nearIx = rowsNear(RI, B, G, mv, now); }",
+  "    if (n > most) { mv.atOnce(now, \"row\", n); nearIx = rowsNear(RI, B, G, mv, now); }",
   "    if (n > 1e9) { mv.atOnce(now, \"row\", n); nearIx = rowsNear(RI, B, G, mv, now); }"
  ],
  [
   "BZ-19 (listMeters) the meters' render never takes a move at once",
   "treedraw.js",
-  "    if (n > ONCE.rows) { mv.atOnce(now, \"meter\", n); near2 = rowsNear(RI, B, G, mv, now); gone = mv.leaving(now); }",
+  "    if (n > most) { mv.atOnce(now, \"meter\", n); near2 = rowsNear(RI, B, G, mv, now); gone = mv.leaving(now); }",
   "    if (n > 1e9) { mv.atOnce(now, \"meter\", n); near2 = rowsNear(RI, B, G, mv, now); gone = mv.leaving(now); }"
  ],
  [
   "BZ-20 (listMeters) the meters taken at once draw the meters it would have drawn on their way (no fresh rowsNear)",
   "treedraw.js",
-  "    if (n > ONCE.rows) { mv.atOnce(now, \"meter\", n); near2 = rowsNear(RI, B, G, mv, now); gone = mv.leaving(now); }",
-  "    if (n > ONCE.rows) { mv.atOnce(now, \"meter\", n); gone = mv.leaving(now); }"
+  "    if (n > most) { mv.atOnce(now, \"meter\", n); near2 = rowsNear(RI, B, G, mv, now); gone = mv.leaving(now); }",
+  "    if (n > most) { mv.atOnce(now, \"meter\", n); gone = mv.leaving(now); }"
  ],
  [
   "BZ-21 (listMeters) the meters taken at once still draw the rows going's meters (gone kept from before)",
   "treedraw.js",
-  "    if (n > ONCE.rows) { mv.atOnce(now, \"meter\", n); near2 = rowsNear(RI, B, G, mv, now); gone = mv.leaving(now); }",
-  "    if (n > ONCE.rows) { mv.atOnce(now, \"meter\", n); near2 = rowsNear(RI, B, G, mv, now); }"
+  "    if (n > most) { mv.atOnce(now, \"meter\", n); near2 = rowsNear(RI, B, G, mv, now); gone = mv.leaving(now); }",
+  "    if (n > most) { mv.atOnce(now, \"meter\", n); near2 = rowsNear(RI, B, G, mv, now); }"
  ],
  [
   "BZ-22 (listMeters) its count's reach unbounded (every row drawn last render counted)",
@@ -164,13 +164,13 @@
  [
   "BZ-27 (treedraw.js rowsNear, BUSY-2Cb) the rows above what's built among its marks dropped (coming, going or on a spring from above)",
   "treedraw.js",
-  "  for (let j = 0; j < i0; j++) if (M[j] === 1) out.push(j);\n",
-  ""
+  "  while (k < S.length && S[k] < i0) out.push(S[k++]);\n",
+  "  while (k < S.length && S[k] < i0) k++;\n"
  ],
  [
   "BZ-28 (treedraw.js rowsNear, BUSY-2Cb) the rows below what's built among its marks dropped",
   "treedraw.js",
-  "  for (let j = i1; j < n; j++) if (M[j] === 1) out.push(j);\n",
+  "  while (k < S.length) out.push(S[k++]);\n",
   ""
  ],
  [

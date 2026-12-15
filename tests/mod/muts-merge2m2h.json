@@ -1,0 +1,44 @@
+[
+ [
+  "M2H-0 (comment only, must survive) rowsNear's merge words",
+  "treedraw.js",
+  "  // around [i0, i1): walking every row's byte cost",
+  "  // around [i0, i1): walking each row's byte cost"
+ ],
+ [
+  "M2H-1 (treedraw.js rowsNear) the marked rows not sorted (in the order they were marked)",
+  "treedraw.js",
+  "  const S = Int32Array.from(more.list).sort();\n",
+  "  const S = Int32Array.from(more.list);\n"
+ ],
+ [
+  "M2H-2 (treedraw.js rowsNear) a byte read for every row again (the walk's reads, n a call)",
+  "treedraw.js",
+  "  const S = Int32Array.from(more.list).sort();\n  FB2.near += S.length;\n",
+  "  const S = Int32Array.from(more.list).sort();\n  FB2.near += n;\n"
+ ],
+ [
+  "M2H-3 (treedraw.js rowsNear) the marks above what's built put after it",
+  "treedraw.js",
+  "  while (k < S.length && S[k] < i0) out.push(S[k++]);\n  for (let i = i0; i < i1; i++) out.push(i);\n",
+  "  for (let i = i0; i < i1; i++) out.push(i);\n"
+ ],
+ [
+  "M2H-4 (treedraw.js rowMarks) a row marked twice listed twice",
+  "treedraw.js",
+  "if (this.m[j] === 0) { this.m[j] = 1; this.size++; this.list.push(j); } },",
+  "this.list.push(j); if (this.m[j] === 0) { this.m[j] = 1; this.size++; } },"
+ ],
+ [
+  "M2H-5 (treedraw.js onceRows) Busy folders open's bound never used",
+  "treedraw.js",
+  "const onceRows = () => (showOn(shared(SHOW_BUSY)) ? Math.min(ONCE.rows, ONCE.busy) : ONCE.rows);",
+  "const onceRows = () => ONCE.rows;"
+ ],
+ [
+  "M2H-6 (treedraw.js onceRows) Busy folders open's bound with the switch off too",
+  "treedraw.js",
+  "const onceRows = () => (showOn(shared(SHOW_BUSY)) ? Math.min(ONCE.rows, ONCE.busy) : ONCE.rows);",
+  "const onceRows = () => Math.min(ONCE.rows, ONCE.busy);"
+ ]
+]
