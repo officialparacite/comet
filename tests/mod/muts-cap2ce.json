@@ -12,9 +12,9 @@
   "  if (false && Object.keys(next).length !== Object.keys(rec).length) setShared(PANES, next);"
  ],
  [
-  "CAP2CE-2 shutDone leaves the pane out of CLOSING: a late close lets the watch age it by its first sighting and close it again",
+  "CAP2CE-2 shutDone marks the pane closing nowhere (neither CLOSING nor (CAP-2Cf) comet.closing): a late close lets the watch age it by its first sighting and close it again",
   "nav.js",
-  "  CLOSING.set(pane, Date.now());\n  const rec = record(), next = {};",
+  "  CLOSING.set(pane, Date.now());\n  closingAdd([pane]);\n  const rec = record(), next = {};",
   "  const rec = record(), next = {};"
  ],
  [

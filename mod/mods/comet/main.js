@@ -465,7 +465,7 @@ export { pollsNow, forgetPolls };
 // ((SHARE-2C) For the checks: the Feeds by space; TEST-ONLY, a world starts with none; the switch (off: a Book a view).)
 export { feedsNow, forgetFeeds, FEED_ON, PANES_PRUNE_MS };
 // ((CAP-2Cb) For the checks: the cap's first sightings; TEST-ONLY, a world starts with none.)
-export { forgetSeen, raiseCap } from "./nav.js";
+export { forgetSeen, raiseCap, CLOSINGS, CLOSING_MS } from "./nav.js";
 // ((R2F-a) Whether a view's History H keeps any added space (its joins: shown space -> [ids]).)
 const joinsIn = H => [...(H?.joins?.values() ?? [])].some(l => Array.isArray(l) && l.length > 0);
 export const MOMENT_GONE_MS = 400, MOMENT_TOP = 12 * U, UNFOLD_MOST = 200;
