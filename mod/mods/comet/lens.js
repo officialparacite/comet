@@ -287,9 +287,9 @@ export const keptLit = (lit, ta, tl) => (p, t) => { const l = lit !== null ? lit
  * entry E at FROM (ms) or later is one that alerts (a moment's window has no end of its own: filesAt lists a file by its
  * process's time for it, a touch after the moment too): E sensitive and one of ID's touches then more than a details read
  * (alarmAt's: a who row's kinds other than `details`, a row's own kind when it sends no kinds), or its deletion by ID (its
- * newest toucher, by its rows or AT0, its own time for the file: filesAt's rule) then; an entry with no who rows, or none
- * of ID's (filesAt counts its touch as the entry's own kind then), by alarmOf's rule at AT0 (else its last touch; neither
- * known: in the window). A moment column's triangle (history.js filesAt): on cat's moment, never on ls's or the prompt's,
+ * newest toucher, by its rows or AT0, its own time for the file: filesAt's rule) then; an entry with no who rows by
+ * alarmOf's rule at AT0 (else its last touch; neither known: in the window); one with none of ID's (comet-core's cap pushed
+ * them out) only its deletion by ID, the newest toucher by AT0, then. A moment column's triangle (history.js filesAt): on cat's moment, never on ls's or the prompt's,
  * nor for a read before the moment's window. */
 export function alarmBy(e, id, from, at0 = -Infinity) {
   if (!e || typeof e !== "object" || !e.sensitive) return false;
@@ -310,7 +310,10 @@ export function alarmBy(e, id, from, at0 = -Infinity) {
     }
     if (own && inW(at)) return true;
   }
-  if (!rows) return (!Number.isFinite(at0) || inW(at0)) && !detailsOnly(e);
+  // ((ALERT-2Ce, REV-ALERT-2Cc's finding 2) No row of ID's own (comet-core keeps 5 a file, so a stat'er's can be pushed out
+  // while cat's read stays): no triangle but for a deletion by its newest toucher, ID by AT0 (alarmOf's whole-entry rule had
+  // given a stat'er before cat's read the triangle; "it's ok if there is no sign").)
+  if (!rows) { const L0 = lastTouch(e); return e.gone !== undefined && e.gone !== null && e.gone !== false && Number.isFinite(at0) && L0 !== null && at0 >= L0 && inW(typeof e.gone === "number" ? e.gone : L0); }
   const L = lastTouch(e);
   if (e.gone !== undefined && e.gone !== null && e.gone !== false && L !== null && mine >= L) return inW(typeof e.gone === "number" ? e.gone : L);
   return false;

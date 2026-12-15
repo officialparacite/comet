@@ -981,7 +981,7 @@ if (on(10)) {
     assert.deepEqual([sensOf(mom(bare, CT, T0, T0 + 100)), sensOf(mom({ ...bare, last: T0 - 20_000 }, CT, T0, T0 + 100, 10_000))], [true, true], "10d filesAt: an entry with no who rows: its own kind at its program's time for it, in the window");
     assert.equal(LN.alarmBy({ ...bare, last: T0 - 20_000 }, CT, T0 - 10_000), false, "10d alarmBy: an entry with no who rows, its touch before the window: none");
     assert.equal(LN.alarmBy({ ...bare, did: "read", who: [[ST, "read", 1, T0, { details: T0 }]] }, ST, T0 - 10_000), false, "10d alarmBy: a details read alone: none");
-    assert.deepEqual([LN.alarmBy(e1, LS, T0 - 10_000, T0 + 2000), LN.alarmBy(e1, CT2, T0 - 10_000, T0 + 2000), LN.alarmBy(e1, CT2, T0 + 5000, T0 + 2000)], [false, true, false], "10d alarmBy: a program with no row of its own in the entry: alarmOf's rule at its own time for the file, inside the window");
+    assert.deepEqual([LN.alarmBy(e1, LS, T0 - 10_000, T0 + 2000), LN.alarmBy(e1, CT2, T0 - 10_000, T0 + 2000), LN.alarmBy(e1, CT2, T0 + 5000, T0 + 2000)], [false, false, false], "10d alarmBy: a program with no row of its own in the entry (comet-core's cap pushed it out), not its deletion: no triangle (88df44a4: alarmOf's whole-entry rule, a triangle inside the window)");
     // (A moment past 16,384 files sorts by its own comparer: .env, the oldest, a details read there, last; cat's own read first.)
     const N = 16_400, big = [], bp = new Map([[ENV, e1]]);
     for (let i = 0; i < N; i++) { const p = `src/b${i}.rs`; big.push([p, 1, T0 + 2000 + i]); bp.set(p, { path: p, did: "read", last: T0 + 2000 + i, who: [[LS, "read", 1, T0 + 2000 + i]] }); }
