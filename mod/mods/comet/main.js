@@ -898,6 +898,12 @@ export class Monitor {
     this.L = null;
     this.seq = null;
     this.run = null;
+    // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) The space before's layout let go with its picture: the tree a held layout
+    // stood for (treeReal) and the flow's layout, picture and lights (flow.js letGo). Kept, they held the old space's
+    // layout until the new space's first take (for good when it sends none: a space gone, missing or none), and that
+    // first layout read the old space's lights for the paths nested spaces share.)
+    this.treeReal = null;
+    this.flow?.letGo();
     // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)
     this.alertsMoved();
     // ((MD) Another space: its own held picture.) ((CRASH4) The space before's series table left.)
@@ -1793,7 +1799,8 @@ export class Monitor {
       if (lag !== this.lag) { this.lag = lag; this.showHint(true); }
       return;
     }
-    if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.run = null; }
+    // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) And the layout with it, as follow() lets go of it: treeReal and the flow's.)
+    if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.run = null; this.treeReal = null; this.flow?.letGo(); }
     // ((MOD-2C2, REV-MOD-2C1 finding 4) The ⚠ and chips' memos let go of the picture and layout gone, as at a commit: kept,
     // they held them until the bar drew again (the whole spell while hidden), and ⚠'s memo was another picture's.)
     this.alertsMoved();
@@ -3858,6 +3865,12 @@ export class Monitor {
     // (its Task cx's bare notify has no such rule): its render, in this copy's scope, starts the timer that asks (cutRun).
     // A root that renders now (the finder) runs cutRun itself.)
     if (view !== now) { const ent = this.partEntity(view); if (ent) (this.cutAsks ??= new Set()).add(ent); }
+    // ((COUNTS-2C, REV-MERGE-2M2e's finding 2) A cut meters render: the run records it wrote for the meters new in it
+    // (treedraw.js listMeters' `run:<id>` with no `dur` yet, a running meter's first draw) let go. Herdr never showed that
+    // render, so the render asked again found them and drew those meters run down already (a new element takes its first
+    // value at once): a renewed file's meter a dot for its whole Row life. Without them it draws them at their level
+    // first, then runs them down, as a render that wasn't cut does.)
+    if (view?.constructor === MetersPart && this.metersWas) for (const [k, r] of [...this.metersWas]) if (typeof k === "string" && k.startsWith("run:") && r && r.dur == null) this.metersWas.delete(k);
     if (twice) this.cutTwice = true;
     if ((view !== now || twice) && now !== this.root) this.root?.cutAsk(cx);
   }

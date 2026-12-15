@@ -70,6 +70,8 @@
 //   (Part MOD-2C6e, REV-MOD-2C6d's Lows and nit: 24's meters judged frame by frame, either way, before their row lights;
 //   the meters drawn no more than their layouts and new meters ask; a meter held before its run-down render, in a stream
 //   of pictures and with a take right after a light; the project row lit by its own touch well before its file.)
+//  25. (part COUNTS-2C: REV-MERGE-2M2e's finding 3) another space shown, or an answer with no picture, lets go of the
+//      layout: no treeReal, no layout, picture or light kept by the flow while no picture is drawn.
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy;
 //   T2C_PART: one part of 17, 19 or 24; T2C_WAITING: 12's waiting cases)
 process.env.TZ = "UTC";
@@ -2645,6 +2647,61 @@ if (on(24)) {
     assert(!odd.length, `a meter held before its run-down render keeps running as drawn, in a stream of pictures and with a take right after a light, and runs down to the end its id carries (90e04f72: a still bar at its layout's goal, cfg/ 700 -> 630 px until a row under it lit) (${odd.join(" | ")})`);
   }
   pass("24 (MOD-2C6b, MOD-2C6c, MOD-2C6d, MOD-2C6e): a new program's hue and meter reach the folders above its rows with the first of them that lights, after its cable lands (one row, a burst, a deeper folder, red folders above a live alert; a row lit by its own touch not held for its rows, lit with them or well before), each folder meter judged by its end and its width as drawn, frame by frame either way; a folder's meter never moves for a touch before its row lights (the same program again, after its rest, a second alert, an alert again) and rises with it; a meter drawn after its light runs down from then, the meters drawn no more than their layouts and new meters ask; a meter held before its run-down render keeps running as drawn, to the end its id carries (a stream of pictures, a take right after a light); lookWaits' early stop holds what the whole walk does");
+}
+
+// ---- 25. (part COUNTS-2C, REV-MERGE-2M2e's finding 3) another space shown, or an answer with no picture: no layout held -
+// follow() (main.js) and fail()'s answer with no picture let go of neither treeReal nor the flow's layout (its L, the
+// layout it took, its picture and its lights): the old space's layout stayed held until the new space's first take, for
+// good when it sends none (a space gone, missing or none), and that first layout read the old space's lights (flow.js
+// litOf) for the paths nested spaces share. Here eza's new cable makes b.txt's row wait for its light (kept: flow.lit);
+// then (a) the mark moves to sp2, which sends no picture; (b) back on sp, cat's new cable lights c.txt late, and the
+// engine's next answer is no_space (fail). Each time: no layout held (treeReal, the flow's L, the layout taken, its
+// picture) and no light kept (the touch's own time is what its Row life counts from). 031f6248 held all of them.
+if (on(25)) {
+  const B = "1@1", E = "1@1/eza", CT = `${B}/cat`, SP2 = { ...herdrSpace("sp2", "sp2", `${HOME}/w/sp2`), active: false };
+  main.forgetHistories?.();
+  const w = await world({ spaces: [SP, SP2], pics: [], history: 300, size: [1800, 1300], shared: { "comet.safety": false, "comet.rowlife": 2 } });
+  await w.frame(5);
+  const m = w.monitor();
+  (w.core.bySpace ??= {}).sp2 = [];
+  const T1 = H().clock + 50, bash = proc(B, "bash", [], { started: T1 - 60_000 });
+  await show(w, picture(1, T1, [bash], []));
+  for (let i = 0; i < 20; i++) await w.frame(16);
+  // (A new program's row: its light waits for its cable, and the flow keeps that light.)
+  const lateLit = async (seq, id, name, path) => {
+    const T = H().clock + 50, p = proc(id, name, [[path, "read", T - 30]], { parent: B, started: T - 40 });
+    w.core.push(picture(seq, T, [bash, p], [entry(path, [[id, "read", 1, T - 30]])]));
+    for (let i = 0; i < 300 && m.pic?.seq !== seq; i++) await w.frame(16);
+    assert.equal(m.pic?.seq, seq, `(25: picture ${seq} taken)`);
+    await settle(w);
+    return T - 30;
+  };
+  const held = (path, t) => ({ real: m.treeReal != null, L: m.flow?.L != null, took: m.flow?.took != null, pic: m.flow?.pic != null, lit: m.flow?.lit?.size ?? 0, late: m.flow ? m.flow.litOf(path, t) - t : null });
+  const none = h => !h.real && !h.L && !h.took && !h.pic && h.lit === 0 && h.late === 0;
+  const tb = await lateLit(2, E, "eza", "b.txt"), h0 = held("b.txt", tb);
+  assert(h0.real && h0.L && h0.took && h0.pic && h0.lit >= 1 && h0.late > 0, `(25: b.txt's row lit after its touch, its light kept: ${JSON.stringify(h0)})`);
+  // ((a) The mark to sp2, which sends no picture.)
+  const mark = space => { w.h.shared.set("comet.mark", { space, at: H().clock }); S.call(w.root, "event", cx => cx.notify()); };
+  mark("sp2");
+  for (let i = 0; i < 40 && m.space?.id !== "sp2"; i++) await w.frame(50);
+  for (let i = 0; i < 20; i++) await w.frame(50);
+  const ha = { space: m.space?.id ?? null, shown: m.pic?.seq ?? null, ...held("b.txt", tb) };
+  // ((b) Back on sp (its newest picture again), cat's new cable, then an answer with no picture.)
+  mark("sp");
+  for (let i = 0; i < 60 && !(m.space?.id === "sp" && m.pic?.seq === 2); i++) await w.frame(50);
+  assert(m.space?.id === "sp" && m.pic?.seq === 2, `(25: back on sp, its picture again: ${m.space?.id} ${m.pic?.seq})`);
+  for (let i = 0; i < 20; i++) await w.frame(16);
+  const tc = await lateLit(3, CT, "cat", "c.txt"), h1 = held("c.txt", tc);
+  assert(h1.real && h1.L && h1.took && h1.lit >= 1 && h1.late > 0, `(25: c.txt's row lit after its touch, its light kept: ${JSON.stringify(h1)})`);
+  w.core.errors.next = { code: "no_space", message: "no space sp in Herdr" };
+  w.core.push(picture(4, H().clock + 50, [bash], []));
+  for (let i = 0; i < 60 && m.pic; i++) await w.frame(50);
+  const hb = { state: m.state, shown: m.pic?.seq ?? null, ...held("c.txt", tc) };
+  delete w.core.errors.next;
+  noErrors(w);
+  assert(ha.space === "sp2" && ha.shown === null && none(ha), `another space shown (sp2, no picture yet): no layout of sp held and no light of its kept (${JSON.stringify(ha)}; 031f6248: treeReal, the flow's layout, picture and lights held)`);
+  assert(hb.state === "no_space" && hb.shown === null && none(hb), `an answer with no picture (no_space): no layout held and no light kept (${JSON.stringify(hb)}; 031f6248: treeReal, the flow's layout, picture and lights held)`);
+  pass("25 (COUNTS-2C): another space shown, or an answer with no picture, lets go of the layout (treeReal, the flow's layout, picture and lights): none held while no picture is drawn, no light of the old space read");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

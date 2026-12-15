@@ -1,0 +1,56 @@
+[
+ [
+  "CO-0 (COUNTS-2C, comment only, must survive) the flow's let-go's words",
+  "flow.js",
+  "  // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) Another space shown, or the shown one's picture gone (main.js follow, fail):\n",
+  "  // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) Another space shown (or marked), or the shown one's picture gone (main.js follow, fail):\n"
+ ],
+ [
+  "CO-1a (REV-MERGE-2M2e's finding 3) a space switch keeps the old layout and the flow's (follow lets go of neither)",
+  "main.js",
+  "    this.treeReal = null;\n    this.flow?.letGo();\n    // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)\n",
+  "    // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)\n"
+ ],
+ [
+  "CO-1b (finding 3) a space switch keeps treeReal",
+  "main.js",
+  "    this.treeReal = null;\n    this.flow?.letGo();\n    // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)\n",
+  "    this.flow?.letGo();\n    // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)\n"
+ ],
+ [
+  "CO-1c (finding 3) a space switch keeps the flow's layout and lights",
+  "main.js",
+  "    this.treeReal = null;\n    this.flow?.letGo();\n    // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)\n",
+  "    this.treeReal = null;\n    // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)\n"
+ ],
+ [
+  "CO-1d (finding 3) an answer with no picture keeps the layout (fail lets go of neither)",
+  "main.js",
+  " this.run = null; this.treeReal = null; this.flow?.letGo(); }\n",
+  " this.run = null; }\n"
+ ],
+ [
+  "CO-1e (finding 3) an answer with no picture keeps the flow's layout and lights",
+  "main.js",
+  " this.run = null; this.treeReal = null; this.flow?.letGo(); }\n",
+  " this.run = null; this.treeReal = null; }\n"
+ ],
+ [
+  "CO-1f (finding 3) the flow's let-go keeps the layout it took",
+  "flow.js",
+  "  letGo() { this.clear(); this.took = null; this.pic = null; this.picAt = null; }\n",
+  "  letGo() { this.clear(); this.pic = null; this.picAt = null; }\n"
+ ],
+ [
+  "CO-1g (finding 3) the flow's let-go keeps the picture",
+  "flow.js",
+  "  letGo() { this.clear(); this.took = null; this.pic = null; this.picAt = null; }\n",
+  "  letGo() { this.clear(); this.took = null; }\n"
+ ],
+ [
+  "CO-1h (finding 3) the flow's let-go keeps its layout's rows and lights (no clear)",
+  "flow.js",
+  "  letGo() { this.clear(); this.took = null; this.pic = null; this.picAt = null; }\n",
+  "  letGo() { this.took = null; this.pic = null; this.picAt = null; }\n"
+ ]
+]

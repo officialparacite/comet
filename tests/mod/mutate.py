@@ -249,6 +249,8 @@ LIST_SUITES["muts-rendercut-soak.json"] = "soak.mjs"
 # against merge-r2's set asked with nothing unseen: r2fd.mjs.)
 LIST_SUITES["muts-alert2c.json"] = "alert2c.mjs"
 LIST_SUITES["muts-alert2c-r2fd.json"] = "r2fd.mjs"
+# ((COUNTS-2C) REV-MERGE-2M2e's finding 3: a space switch, or an answer with no picture, lets go of the layout (truth2c 25).)
+LIST_SUITES["muts-counts2c.json"] = "truth2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

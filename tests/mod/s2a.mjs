@@ -11,6 +11,8 @@
 // relayout over made-up builds and the engine's scene (COMET_S2A_REPLAY the replay's); one staged job at a time (a picture
 // waits for a relayout's commit, a relayout wanted mid-picture is taken in, one wanted mid-relayout begins it again).
 // The stub's clock doesn't move while JS runs, so a picture's work is made heavy by moving it inside the stages (heavy()).
+// (Part COUNTS-2C, Dec 15 2026, REV-MERGE-2M2e's two test gaps) 4c. a fade's relayout waits out a scroll of the list (L11);
+// 5d. no death's layout from the layout before after a staged picture's commit (S2C-18).
 //   node tests/mod/s2a.mjs        (COMET_MOD=<a mod folder>: the planted bugs' copy, tests/mod/muts-s2a.json)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -778,5 +780,85 @@ if (on(11)) {
   T.undo();
   if (w.h.errors.length) throw w.h.errors[0];
   pass("a wheel over the files Inspector (its list, its history half) is a gesture: a picture coming meanwhile waits until 150 ms after its last step, a picture's stages and a staged relayout's wait when it begins between two of them, then go on");
+}
+
+// ---- (COUNTS-2C, REV-MERGE-2M2e's L11) 4c. a fade's relayout waits out a scroll of the list -------------------------------
+// keepFading's timer (main.js) lays the map out again each second while rows decay, but not during a drag, a wheel, a
+// pinch or a scroll of the list (the LAG rule; S2C's wait, :2913): a second later. Its planted bug L11 (muts-lag.json)
+// survived every check: no case scrolled while rows were warm. Here the list is scrolled for 2.5 s, a wheel step every
+// 100 ms, with warm rows: the fade's relayouts come each second before it (its timer runs), none during it, one within
+// 1.2 s after it settles. (Without the wait: one a second during the scroll, laid out at once when the last layout was
+// light (relaySoon).)
+if (on(12)) {
+  const w = await tree(), m = w.monitor(), core = w.core;
+  const wheel = () => S.call(w.root, "event", cx => m.list.wheel({ delta: { y: -3 }, modifiers: {} }, cx));
+  core.push(busyPic(1, wall(), srcMany(wall(), 40)));
+  await w.frame(); await w.frame(30); await w.frame(300);
+  assert(m.pic?.seq === 1 && m.list.on() && m.warm(), `(the first picture taken, the tree's list on, its rows warm: ${m.pic?.seq}, ${m.warm()})`);
+  const R = [], rl = m.relayout;
+  m.relayout = function (...a) { R.push({ at: wall(), g: this.gesture() }); return rl.apply(this, a); };
+  for (let t = 0; t < 2400; t += 100) await w.frame(100);
+  const before = R.length;
+  const g0 = wall();
+  for (let t = 0; t < 2500; t += 100) { wheel(); await w.frame(100); }
+  const last = wall() - 100, during = R.slice(before).filter(r => r.at <= last + 150);
+  for (let t = 0; t < 1400; t += 50) await w.frame(50);
+  const after = R.slice(before).filter(r => r.at > last + 150);
+  m.relayout = rl;
+  if (w.h.errors.length) throw w.h.errors[0];
+  const seenF = { before, during: during.map(r => [r.at - g0, r.g]), after: after.map(r => r.at - last) };
+  assert(before >= 2, `(the fade's relayouts come each second while rows are warm and nothing scrolls: ${JSON.stringify(seenF)})`);
+  assert(during.length === 0 && after.length >= 1 && after[0].at - last <= 1200, `a fade's relayout waits out a scroll of the list: none during the scroll, one within 1.2 s after it settles (${JSON.stringify(seenF)}; without keepFading's gesture wait: one a second during it)`);
+  pass(`4c (COUNTS-2C, L11): a fade's relayout waits out a scroll of the list (${before} in 2.4 s before it, none during 2.5 s of wheel steps, the next ${after[0].at - last} ms after the last)`);
+}
+
+// ---- (COUNTS-2C, REV-MERGE-2M2e's S2C-18) 5d. no death's layout from the layout before after a staged picture's commit ----
+// lifeNext (main.js) arms the life timer from the drawn layout at each render of the rows, but not while a staged job goes
+// on (S2C's wait, :4381): a render between two of its stages draws the layout before, whose rows the job is laying out
+// again. Its planted bug S2C-18 (muts-s2a.json) survived every check: no render came between two stages while no life
+// timer waited. Here a.rs dies on its ticks (Row life 3 s): past its dying window's middle (the life timer's redraw there,
+// no layout, no timer after it), a picture that touches a.rs again is staged, the render that redraw asks comes between
+// two of its stages, and a.rs's end in the layout before comes after the commit. No death's layout (deathAt) from the
+// commit until the new layout's own first death, which comes. (Without the wait: that render arms a.rs's old death, which
+// outlives the commit (the commit's render asks a later timer) and lays the committed picture out again for nothing, on
+// the safety limit's clock, moving deathAt.)
+if (on(13)) {
+  const w = await tree({ shared: { "comet.rowlife": 3 } }), m = w.monitor(), core = w.core, LF = await import(modFile("life"));
+  const T = stages(m);
+  const pic = (seq, tA) => ({ seq, at: wall(), space: { id: RIFT, name: "rift", folder: DIR }, alerts: [], procs: running({ p1: [["src/a.rs", "read", tA]] }), files: [touch("src/a.rs", tA)], outside: [] });
+  core.push(pic(1, wall() - 100));
+  await w.frame(); for (let i = 0; i < 40 && m.pic?.seq !== 1; i++) await w.frame(1);
+  for (let t = 0; t < 600; t += 50) await w.frame(50);
+  assert(m.pic?.seq === 1 && m.L?.mode === "tree", "(the first picture taken, its tree laid out)");
+  const ev = LF.nextLife(m.L, m.lifeU), bulb = ev?.at ?? null;
+  assert(ev && !ev.death && bulb - wall() >= 100, `(a.rs's dying window ahead: ${JSON.stringify(ev)}, now ${wall()})`);
+  const endA = bulb + LF.flickerMs(1);
+  // (Its window's start drawn (the life timer's redraw): its middle's redraw asked then (life.js soon).)
+  while (wall() < bulb + 40) await w.frame(Math.max(1, Math.min(16, bulb + 40 - wall())));
+  const mid = m.lifeDue;
+  assert(mid != null && mid > bulb + 400 && mid < endA - 400, `(the window's middle's redraw waiting: ${mid == null ? null : mid - bulb} ms after its start)`);
+  while (wall() < mid - 20) await w.frame(Math.max(1, Math.min(16, mid - 20 - wall())));
+  // (The middle's redraw (no layout, and after it no timer waiting), then the picture: staged, its answer read before any render.)
+  await S.advance(mid + 1 - wall());
+  assert(m.lifeDue == null && !m.stage, `(the life timer fired at the window's middle, none waiting, nothing staged: ${m.lifeDue})`);
+  m.workWas = 100;
+  core.push(pic(2, wall() - 20));
+  await S.settle();
+  assert(m.stage && m.pic?.seq === 1, "(the next picture staged, its answer read)");
+  // (The redraw's render, between two stages; then the stages, a render between each two, to the commit.)
+  w.draw();
+  for (let i = 0; i < 40 && m.pic?.seq !== 2; i++) { await S.advance(1); await S.settle(); w.draw(); }
+  assert(m.pic?.seq === 2 && !m.stage && T.some(t => t.name === "commit" && !t.relay), `(the staged picture committed: ${T.map(t => t.name)})`);
+  const d0 = m.deathAt ?? null, c0 = wall(), early = [];
+  // (Past a.rs's old end, its death timer's wait and two of the staging's 250 ms waits.)
+  while (wall() < endA + 800) { await w.frame(16); if ((m.deathAt ?? null) !== d0) { early.push(Math.round(m.deathAt - endA)); break; } }
+  // (The new layout's own first death: its end, then its layout.)
+  let d1 = null;
+  for (let i = 0; i < 400 && d1 === null && !early.length; i++) { await w.frame(16); if ((m.deathAt ?? null) !== d0) d1 = m.deathAt; }
+  if (w.h.errors.length) throw w.h.errors[0];
+  const seen = { endA: endA - c0, early, d1: d1 === null ? null : d1 - c0 };
+  assert(early.length === 0, `no death's layout from the layout before after a staged picture's commit (a.rs's old end at the commit + ${seen.endA} ms; ${JSON.stringify(seen)}; without lifeNext's staging wait: a death's layout ${early[0] ?? "?"} ms after that old end)`);
+  assert(d1 !== null && d1 - c0 > seen.endA + 800, `(the new layout's own first death laid out, after a.rs's old end: ${JSON.stringify(seen)})`);
+  pass(`5d (COUNTS-2C, S2C-18): no death's layout from the layout before after a staged picture's commit (none until the new layout's own, ${seen.d1} ms after the commit; the old end ${seen.endA} ms after it)`);
 }
 console.log(`s2a.mjs: ${passed} passed`);

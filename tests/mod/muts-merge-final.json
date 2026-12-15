@@ -68,8 +68,8 @@
  [
   "MFN12 the run seen let go with a dropped picture (serve back after a gap asks nothing)",
   "main.js",
-  "    if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.run = null; }",
-  "    if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.run = null; this.macRun = undefined; }"
+  "    if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.run = null; this.treeReal = null; this.flow?.letGo(); }",
+  "    if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.run = null; this.treeReal = null; this.flow?.letGo(); this.macRun = undefined; }"
  ],
  [
   "MFN13 a pointed row gone with the Inspectors' redraw not let go (refresh's pointLeft gone)",

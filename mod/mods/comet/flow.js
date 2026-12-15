@@ -313,6 +313,11 @@ export class Flow {
     this.lit.clear(); this.relit.clear();
     this.kl = {}; this.sid = undefined;
   }
+  // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) Another space shown, or the shown one's picture gone (main.js follow, fail):
+  // the layout taken and the picture it was of let go with the rest (clear), so nothing holds the old space's layout and
+  // the next picture is this view's first, as in a flow made afresh (its touches lit and counted at once, its rows'
+  // Row life from their touches: no light of the old space's view read for the paths nested spaces share).
+  letGo() { this.clear(); this.took = null; this.pic = null; this.picAt = null; }
   /** Layout L (tree mode, T2's rows) of picture PIC at NOW (the monitor's clock): its cables into the root and the new
    * touches' ripples (rows new in L on their way waiting for them) and sparks. O: {visible: the visible set (procs: Set
    * of shown ids, dim: Set), else L's; G: the geometry source ({geo, rowBox}), else the one given before; ((SHOW-M)
