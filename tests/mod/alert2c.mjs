@@ -618,6 +618,20 @@ if (on(8)) {
     // (Without a tree layout's counts: tabs.js entryLives counts it while cat's read lives, not ls's after it.)
     const P = { alerts: [{ path: ENV, proc: CT, at: 1000 }], files: [{ ...s([[CT, "read", 1, 1000, { read: 1000 }], [LS, "read", 1, 2500, { details: 2500 }]]), last: 2500 }], outside: [] };
     assert.deepEqual([2900, 3100].map(t => TB.alertFiles(P, TB.entryLives(P, t, 2000))), [1, 0], "8d entryLives: ⚠ 1 while cat's read lives, 0 past it (ls's row still living)");
+    // (The files Inspector's warm (files.js filesWarm: a space's first rows over several turns) and the rows filesRows keeps
+    // from it, for a .env cat'ed 30 s ago and stat'ed now: no alert row, as the tree's L.alarms says.)
+    {
+      const TRm = await import(modFile("tree")), FRm = await import(modFile("files")), T = 1_796_731_700_000;
+      const pw = envPic(5, T + 30, T - 30_000, [[ST, "starship", T, "details"]]);
+      const Vw = TV.treeVisible(pw, { now: T + 30, lens: null, count: null, whole: false, health: new V.Health(), point: null }), log = TV.logOf(pw);
+      const Lw = TRm.treeLayout(pw, { before: null, now: T + 30, visible: Vw, log, rowlife: LIFE / 1000, foldto: 1 });
+      const C = new FRm.FilesCache();
+      let warmed = false;
+      for (let i = 0; i < 10 && !(warmed = FRm.filesWarm(Lw, pw, C, { log, max: 1 })); i++);
+      const w0 = C.rows?.get(ENV)?.row, fe = FRm.filesRows(Lw, pw, { cache: C, log }).find(r => r.path === ENV);
+      assert(log && Lw.ix && warmed && w0 && fe === w0, "(8d: the warm made .env's row and filesRows kept it)");
+      assert(!Lw.alarms.has(ENV) && !fe.alert && !fe.sens, `8d the files Inspector's warmed rows: the stat'ed .env no alert row (${JSON.stringify({ alert: fe.alert, sens: fe.sens })})`);
+    }
     // (The life timer: a layout at the first alert's end by the lights known then, a death's; none past the last death's layout.)
     const L = { rows: [], rowlife: 2, alarmL: new Map([[ENV, [1000, 1800]], ["x/.env", [1500, 1500]]]) }, u = { now: 2000, ends: new Map(), flicker: 1500, after: -Infinity };
     assert.deepEqual(LF.nextLife(L, u), { at: 3500, death: true }, "8d nextLife: a layout at the first alert's end (x/.env's at 1,500 + 2 s), its light the later known");

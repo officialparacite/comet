@@ -39,6 +39,7 @@
  ["AC-33 the files Inspector's alert row by the entry's alert rule (no time)", "files.js", "  const alert = am !== null ? am.has(p) : alarmOf(e, alerts), sens = alert,", "  const alert = alarmOf(e, alerts), sens = alert,"],
  ["AC-34 deltaRows doesn't look again at an alert's end", "files.js", "  if (am !== am0) { if (am !== null)", "  if (false) { if (am !== null)"],
  ["AC-35 the full way's rows told no layout's alerts", "files.js", "looksOf(e, p, alerts, byId, L.alarms ?? null);\n    const w = was?.get(p);", "looksOf(e, p, alerts, byId);\n    const w = was?.get(p);"],
+ ["AC-47 filesWarm's rows by the alert rule with no time", "files.js", "looksOf(e, p, alerts, byId, L.alarms ?? null), view = PL ? PL.show(PL.abs(p)) : p", "looksOf(e, p, alerts, byId), view = PL ? PL.show(PL.abs(p)) : p"],
  ["AC-36 red ripples by the picture's alerts again", "flow.js", "const sens = L.alarms instanceof Set ? L.alarms : new Set(", "const sens = new Set("],
  ["AC-37 the red ring by the alerts alone (not while their files are drawn as alerts)", "flow.js", "filter(a => typeof a?.proc === \"string\" && sens.has(a.path))", "filter(a => typeof a?.proc === \"string\")"],
  ["AC-38 the layout's none words name the chip again", "main.js", "`No space is marked: ${this.treeOn() ? \"\\u2026 \\u203a Marked space picks\" : \"click the chip at the top left to pick\"} the space comet shows`", "\"No space is marked: click the chip at the top left to pick the space comet shows\""],
