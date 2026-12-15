@@ -1,0 +1,62 @@
+[
+ [
+  "BZ2-0 (comment only, must survive) pumpSoon's words",
+  "pump.js",
+  "// a copy's first render after a hidden spell (seenAgain) come with the garbage a collection follows soonest: the old copies'",
+  "// a copy's first render after a hidden spell (seenAgain) come with the garbage a collection follows the soonest: the old copies'"
+ ],
+ [
+  "BZ2-1 (pump.js pumpArm) a pump asked soon never run",
+  "pump.js",
+  "  if (PT.soon && m && !m.closed) {",
+  "  if (false && PT.soon && m && !m.closed) {"
+ ],
+ [
+  "BZ2-2 (pump.js pumpArm) the soon pump run in the render that armed it (a collection there is the cut)",
+  "pump.js",
+  "try { cx.timer.after(0, () => pumpCycle(\"soon\")); } catch (_) { PT.soon = true; }",
+  "try { pumpCycle(\"soon\"); } catch (_) { PT.soon = true; }"
+ ],
+ [
+  "BZ2-3 (pump.js pumpArm) the soon pump asked again by every render after (the mark never cleared)",
+  "pump.js",
+  "  if (PT.soon && m && !m.closed) { PT.soon = false; try",
+  "  if (PT.soon && m && !m.closed) { try"
+ ],
+ [
+  "BZ2-4 (pump.js pumpSoon) asks nothing",
+  "pump.js",
+  "export const pumpSoon = () => { PT.soon = true; };",
+  "export const pumpSoon = () => {};"
+ ],
+ [
+  "BZ2-5 (pump.js pumpCycle) with no collection the cycle kept (its buffer garbage until the next collection, which comes 16 MiB sooner)",
+  "pump.js",
+  "  if (o !== undefined) { o.o = null; o.b = null; }",
+  "  if (false) { o.o = null; o.b = null; }"
+ ],
+ [
+  "BZ2-6 (pump.js PUMP_SOON_BYTES) the soon pump no bigger than the plain one",
+  "pump.js",
+  "export const PUMP_SOON_BYTES = 16 * 1048576;",
+  "export const PUMP_SOON_BYTES = 4 * 1048576;"
+ ],
+ [
+  "BZ2-7 (main.js close) a copy's end asks no pump soon",
+  "main.js",
+  "    // moment (a switch of layouts ends every copy of the old one).)\n    pumpSoon();\n",
+  "    // moment (a switch of layouts ends every copy of the old one).)\n"
+ ],
+ [
+  "BZ2-8 (main.js seenAgain) a hidden spell's end asks no pump soon",
+  "main.js",
+  "    // meanwhile left the garbage a collection follows soonest.)\n    pumpSoon();\n",
+  "    // meanwhile left the garbage a collection follows soonest.)\n"
+ ],
+ [
+  "BZ2-9 (pump.js pumpCycle) a collection in the soon pump not counted (PUMP.gcs, last)",
+  "pump.js",
+  "  if (!gc) { PUMP.idleMs += ms; return 0; }\n  PUMP.gcs++; PUMP.gcMs += ms;\n  if (ms > PUMP.most) PUMP.most = ms;\n  PUMP.last.push([Date.now(), String(where), Math.round(ms * 10) / 10]);\n  if (PUMP.last.length > PUMP_LAST) PUMP.last.shift();\n  return Math.max(ms, PUMP_GC_MS);\n}\n/** A copy closing",
+  "  if (!gc) { PUMP.idleMs += ms; return 0; }\n  return Math.max(ms, PUMP_GC_MS);\n}\n/** A copy closing"
+ ]
+]

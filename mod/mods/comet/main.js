@@ -58,7 +58,7 @@ import { tries, familyOf, tryOn, widthOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
 // ((RENDERCUT-2C) The collection pump (pump.js): before each stage, an answer's apply and a relayout made at once, and from
 // its timer while a copy is on screen.)
-import { pump, pumpArm, pumpLeave, PUMP_GC_MS } from "./pump.js";
+import { pump, pumpArm, pumpLeave, pumpSoon, PUMP_GC_MS } from "./pump.js";
 import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, settingsOpen } from "./settings.js";
 import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
@@ -825,6 +825,9 @@ export class Monitor {
     if (this.hidSpell && this.form === "pane" && !this.closed && !this.nav.onScreen()) return;
     if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;
     this.hidSpell = false;
+    // ((BUSY-2Cb) A pump soon, from a timer of this render (pumpArm, after it): the spell's pictures and whatever ended
+    // meanwhile left the garbage a collection follows soonest.)
+    pumpSoon();
     // ((MOD-2C1, REV-MOD-2C finding 6) And no pace wait before it (the loop woken from its sleep would else wait out the
     // pace after the last picture: up to 250 ms, 500 at the safety limit's step 1).)
     cx?.timer?.after?.(0, () => { if (!this.closed) { this.paceOn = false; this.askNow(); } });
@@ -3059,6 +3062,9 @@ export class Monitor {
     PARTS.delete(this.pk);
     // ((RENDERCUT-2C) The pump's timer, when this copy holds it, stops (pump.js: another copy's render arms its own).)
     pumpLeave(this);
+    // ((BUSY-2Cb) And a pump soon after the next render of a copy (pump.js pumpSoon): a copy's end is a collection's likeliest
+    // moment (a switch of layouts ends every copy of the old one).)
+    pumpSoon();
     // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 9) And a cut render's mark that names this copy: with no other comet render to
     // come, it kept this Monitor.)
     if (RENDERING?.m === this) RENDERING = null;
