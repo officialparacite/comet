@@ -19,7 +19,7 @@
 //   node tests/mod/show5.mjs        (SHOW5_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, S, text, opv, op, loadMod, riftSpace, modFile } from "./harness.mjs";
+import { world, S, text, opv, op, loadMod, riftSpace, modFile, showRow } from "./harness.mjs";
 
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
@@ -596,6 +596,43 @@ if (on(8)) {
     assert(goneMost > 200, `its ${rows0 - rows1} rows going drawn fading into their folders (at most ${goneMost} in a render)`);
     assert(drawnMost <= slots + N8, `no render draws more than ONCE.rows (${N8}) rows past the ${slots} slots of what's built (${drawnMost})`);
     pass(`8g: Busy folders open off, a chip click leaving ${rows1} of ${rows0} rows glides: ${goneMost} rows going drawn into their folders in the slots it left empty, no move taken at once, at most ${drawnMost} rows a render (${slots} slots + ${N8})`);
+  }
+  // ((MERGE-2M2h, BUSY-2Cb's survivor BZ-41) 8k: a layout no warm saw. Two later pictures come with no frame between (the
+  // window's frames stopped, as a screen that's off): the second is taken FRAMELESS_MS after the first went undrawn, so the
+  // copy is frameless at its commit and warmRows leaves that layout to its renders. Its first render works its rows' ends out
+  // (lifeUi's lifeEnds), so a row whose life runs out while the pointer holds the tree is known to have run out: once the
+  // hold lets go, its leftover bulb first, then it's no longer alive, as b2 60 draws it for a layout warmRows saw.)
+  {
+    const LF = await import(modFile("life")), MN = await import(modFile("main"));
+    const { w, m } = await open({ shared: { "comet.dead": "gray" } });
+    const quiet = async ms => { await S.settle(); await S.advance(ms); await S.settle(); };
+    const takeQuiet = async seq => { w.core.push(scene(H().clock + 50, seq)); for (let i = 0; i < 80 && m.pic?.seq !== seq; i++) await quiet(100); return m.pic?.seq === seq; };
+    assert(await takeQuiet(2), "(8k: the second picture taken with no frame)");
+    await quiet((MN.FRAMELESS_MS ?? 3000) + 200);
+    assert(await takeQuiet(3), "(8k: the third taken, still no frame)");
+    const L3 = m.L;
+    assert(m.frameless() && L3?.mode === "tree" && m.lifeFnL !== L3, `(8k: the copy frameless at the third's commit, so warmRows left its layout's row ends: frameless ${m.frameless()}, worked out ${m.lifeFnL === L3})`);
+    await w.frame(16); await w.frame(16);
+    const ends = m.lifeU?.ends;
+    const r0 = (L3.rows ?? []).filter(r => !r.sens && Number.isFinite(ends?.get(r.key)) && w.byId(r.id) && r.kind === "file").sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
+    const hold = (L3.rows ?? []).find(r => r.key !== r0?.key && w.byId(r.id) && !Number.isFinite(ends?.get(r.key)));
+    assert(m.L === L3 && r0 && hold, `(8k: that layout drawn, a file row whose life runs out, ${r0?.key}, and a lasting row, ${hold?.key})`);
+    const end = ends.get(r0.key), listEl = () => w.byId("map-scroll");
+    const evAt = p => { const z = w.h.zoom ?? 1; return { position: { x: 100 + p.x * z, y: 100 + p.y * z }, local_position: { x: p.x * z, y: p.y * z }, modifiers: {} }; };
+    const b = showRow(m, hold.key), p = { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 };
+    assert.equal(m.list.hit(p)?.el, `row:${hold.key}`, `(8k: ${hold.key} under the pointer)`);
+    w.pointer.add("map-scroll"); w.fire(listEl(), "on_hover", true); w.fire(listEl(), "on_mouse_move", evAt(p)); await w.frame();
+    assert(m.holds.tree && m.L === L3, "(8k: the pointer on a row holds the tree, that layout's)");
+    while (m.now() < end + 200) await w.frame(50);
+    assert(w.byId(`row:${r0.key}`) && m.L.row.has(r0.key), `8k: ${r0.key} ran out while held: in place`);
+    w.pointer.delete("map-scroll"); w.fire(listEl(), "on_hover", false); await w.frame();
+    for (let k = 0; k < 200 && m.lifeHolds().tree && !m.holds.tree?.leftover; k++) await w.frame(16);
+    assert(m.holds.tree?.leftover?.keys?.has(r0.key), `8k: let go, ${r0.key}'s leftover bulb first: the hold knew its end (BZ-41: the layout's row ends left to warmRows, the hold kept none: ${JSON.stringify(m.holds.tree?.leftover ? [...m.holds.tree.leftover.keys] : null)})`);
+    await w.frame(LF.LEFTOVER_MS + 40); await w.frame(50); await w.frame(50);
+    const r1 = m.L.row.get(r0.key);
+    assert(!m.holds.tree && (!r1 || r1.live === false), `8k: then the hold let go, ${r0.key} no longer alive (${JSON.stringify(r1 && { live: r1.live, gray: r1.gray })})`);
+    noErrors(w);
+    pass(`8k: a layout no warm saw (taken while the copy was frameless) has its row ends worked out by its first render: ${r0.key}, run out while the pointer held the tree, shows its leftover bulb once the hold lets go, then is no longer alive`);
   }
   // (8d: the list's motion (rowmove.js) around a move taken at once, by its own calls.)
   {
