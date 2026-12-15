@@ -1,0 +1,26 @@
+[
+ [
+  "FN2C-0 (comment only) must survive",
+  "main.js",
+  "      // ((FINAL-2C) Over SAME_SLACK_MS past this view's clock (asleep meanwhile): a new picture, laid out as of then, as",
+  "      // ((FINAL-2C)  Over SAME_SLACK_MS past this view's clock (asleep meanwhile): a new picture, laid out as of then, as"
+ ],
+ [
+  "FN2C-1 a same picture's later time over SAME_SLACK_MS past the asker's clock kept, the clock moved alone (dd3b3c4b)",
+  "main.js",
+  "      if (at > this.now() + SAME_SLACK_MS) return null;\n",
+  ""
+ ],
+ [
+  "FN2C-2 a same picture's later time past the asker's clock at all not kept (no slack)",
+  "main.js",
+  "      if (at > this.now() + SAME_SLACK_MS) return null;",
+  "      if (at > this.now()) return null;"
+ ],
+ [
+  "FN2C-3 the slack measured from the Feed's picture's time, not the asker's clock",
+  "main.js",
+  "      if (at > this.now() + SAME_SLACK_MS) return null;",
+  "      if (at > Number(A.at) + SAME_SLACK_MS) return null;"
+ ]
+]

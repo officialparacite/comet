@@ -1904,7 +1904,7 @@ export class Monitor {
   // the Book's picture handed last is that object again (Book.again), so nothing holds PIC. {pic: the object kept, which this
   // view takes; lag}; null: a new picture, published as it is. PIC's time later than the Feed's (a whole picture built for
   // the ask: no --changes): kept only when this view drew the Feed's and takes PIC as the same picture (samePic), its clock
-  // following that time as it would.)
+  // following that time as it would ((FINAL-2C) and that time no more than SAME_SLACK_MS past its clock, as stageBegin's).)
   feedKeep(F, pic, unfolds) {
     const A = F?.pic;
     if (!A || A === pic || !Number.isFinite(Number(pic?.seq)) || Number(pic.seq) !== Number(A.seq) || runOf(pic) !== runOf(A)) return null;
@@ -1913,6 +1913,9 @@ export class Monitor {
     if (at > Number(A.at)) {
       this.askedFor.set(pic, JSON.stringify(unfolds));
       if (this.pic !== A || !this.samePic(pic)) return null;
+      // ((FINAL-2C) Over SAME_SLACK_MS past this view's clock (asleep meanwhile): a new picture, laid out as of then, as
+      // stageBegin takes a same picture's later time; kept, the clock moved with the layout left as it was.)
+      if (at > this.now() + SAME_SLACK_MS) return null;
       // (As stageBegin follows a same picture's later time; taken, PIC would stay as this view's raw picture: joinPic.)
       if (at > this.now()) { this.base = at; this.got = Date.now(); }
     }

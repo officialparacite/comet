@@ -1211,7 +1211,8 @@ if (on(22)) {
 // built for each ask, its time later: the asker's clock follows it). After each, of every picture the Books handed (WeakRefs), one of seq 3 is alive after
 // collections: the Feed's, each view's picture and raw picture; the lag reaches both views. (f) A whole answer of the seq that
 // says something else (its unseen count): a new picture, drawn by both views and the Feed's. (g) One asked for other folders,
-// of another run, or saying something else at the Feed's own time: not kept.)
+// of another run, or saying something else at the Feed's own time: not kept. (h) ((FINAL-2C) One built for an ask whose
+// view's clock is more than SAME_SLACK_MS behind its time (asleep meanwhile): not kept, laid out as of that time.))
 if (on(23)) {
   const handed = [], wasHand = CH.Book.prototype.hand;
   CH.Book.prototype.hand = function (...x) { const p = wasHand.apply(this, x); if (p && typeof p === "object") handed.push(new WeakRef(p)); return p; };
@@ -1298,11 +1299,27 @@ if (on(23)) {
       assert.equal(lay.feedKeep(Fn, like({ unseen: 9 }), Fn.meta?.unfolds ?? []), null, "(g) the same seq and time saying something else (its unseen count): not kept");
       assert(Fn.pic === A && A.files.length > 0, "(g) the Feed's picture as it was");
     }
+    // (h) ((FINAL-2C) The asker's clock more than SAME_SLACK_MS behind the whole picture built for its ask (no --changes, the
+    // view asleep meanwhile): that picture laid out as of its time, as stageBegin takes a same picture's later time (the
+    // Feed's picture and the layout's from then, laid out anew, its clock the answer's); not kept with the view's clock moved
+    // alone (dd3b3c4b: the clock moved, the layout stayed the one before).)
+    {
+      w.core.changes = "refuse";
+      const P0 = lay.pic, L0 = lay.L, k0 = lay.feedKept ?? 0;
+      lay.base = Date.now() - 3000 - (Date.now() - lay.got);
+      const t0 = Date.now();
+      assert(Math.abs(t0 - lay.now() - 3000) < 50 && L0 && P0 && pane.pic === P0, `(h) (the layout's clock set 3 s behind: ${Math.round(t0 - lay.now())} ms)`);
+      S.call(w.roots[0], "event", () => lay.askNow()); await run(1500, 100);
+      const Fn = main.feedsNow().get(RIFT), L = lay.L;
+      assert(lay.askAt >= t0 && lay.noChanges === true, `(h) the layout asked itself, without --changes (asked ${lay.askAt - t0} ms on, noChanges ${lay.noChanges})`);
+      assert(lay.pic !== P0 && lay.pic?.seq === 3 && lay.pic === Fn?.pic && (lay.feedKept ?? 0) === k0, `(h) the answer 3 s past the asker's clock is a new picture, the Feed's and the layout's (the layout's ${lay.pic === P0 ? "the one before" : lay.pic === Fn?.pic ? "the Feed's" : "another"}, seq ${lay.pic?.seq}; kept ${(lay.feedKept ?? 0) - k0} times)`);
+      assert(L !== L0 && L?.now >= t0 && Math.abs(Date.now() - lay.now()) < 200, `(h) laid out as of the answer's time (a new layout: ${L !== L0}; its time ${Math.round(t0 - (L?.now ?? 0))} ms before the ask; the clock ${Math.round(Date.now() - lay.now())} ms behind)`);
+    }
     noErrors(w);
     for (const r of w.roots) await S.closeCopy(r);
     main.forgetFeeds?.();
   } finally { CH.Book.prototype.hand = wasHand; }
-  pass("23: the same picture again (a quiet wait's end, asks at once, the lag's own answers, whole answers of the seq, a whole picture built for each ask): the Feed keeps the object its views drew, one picture of the seq alive (the Feed's, each view's and its raw one), the lag read by both views; a whole answer of the seq that says something new is a new picture for both and the Feed");
+  pass("23: the same picture again (a quiet wait's end, asks at once, the lag's own answers, whole answers of the seq, a whole picture built for each ask): the Feed keeps the object its views drew, one picture of the seq alive (the Feed's, each view's and its raw one), the lag read by both views; a whole answer of the seq that says something new is a new picture for both and the Feed; one built for an ask over 1 s past the asker's clock is laid out as of its time");
 }
 
 // ---- 24. A view that follows to no space lets go of its space's picture, Health, index and layout ------------------------
