@@ -656,20 +656,49 @@ if (on()) {
   pass("(CAP-2Cc, REV-CAP-2C's issue 2) a dock whose copy ended before its record (comet's, or RAM's): the pending entry in comet.pending (its tab, the pane beside, the panes before, its time) lets the new pane's own copy or another copy record the pane, then the old pane closes; none in 10 s: the entry goes, nothing closes");
 }
 
-// ---- 24. (CAP-2Cc, REV-CAP-2C's issue 4, pinned as it is) an old pane whose copy never ran (its tab not shown since Herdr
-// ---- started): the dock closes it, and nothing lets its space go: comet-core still records it ----
-// (Today's behaviour, in cap2c-report.md's "what's left": the closed or emptied pane's own copy is the one place that lets
-// its space go (the lead's call 2), and this pane has none. A fix changes this section.)
+// ---- 24. (CAP-2Cc, REV-CAP-2C's issue 4) an old pane whose copy never ran (its tab not shown since Herdr started): the
+// ---- dock closes it, and the space it showed is let go by another comet copy's watch once Herdr no longer lists it ----
+// (The pane's own copy is the one place that lets its space go (the lead's call 2); the cap's entry in shared comet.letgo
+// covers the pane that has none.)
 if (on()) {
+  const letgo = w => w.h.shared.get("comet.letgo") ?? {};
   for (const way of ["comet", "ram"]) {
     const w = await layoutWith();
-    if (way === "comet") { await besideDock(w); await S.advance(60); await w.frame(10); } else await ramDock(w, "p60");
-    if (way === "comet") assert.deepEqual(closed(w), ["p60"], "the old pane closed");
-    for (let i = 0; i < 2; i++) await w.frame(5100);
-    assert.equal(closes(w), 0, `${way}: api still recorded in comet-core: no copy of the old pane ran to let it go`);
+    let tok = "ram1";
+    if (way === "comet") { await besideDock(w); await S.advance(60); await w.frame(10); tok = w.h.ran.find(x => x.name === "pane.split")?.args?.props?.dock; }
+    // (RAM's cometCap writes the same entry: its verify.mjs checks that.)
+    else { await ramDock(w, "p60"); S.setShared("comet.letgo", { p60: { space: "sp2", at: Date.now() } }); }
+    assert.deepEqual(Object.entries(letgo(w)).map(([k, v]) => [k, v.space]), [["p60", "sp2"]], `${way}: the cap's entry: p60 showed api`);
+    assert.equal(closes(w), 0, `${way}: nothing let go yet`);
+    // The new pane's copy (its tab shown) watches: once p60 has been gone a watch period, api is let go, the entry dropped.
+    const n = S.open(w.mod.main.default, { dock: tok });
+    await w.frame(10); S.draw(n);
+    for (let i = 0; i < 3; i++) { await w.frame(5100); S.draw(n); }
+    assert.deepEqual([closes(w), letgo(w)], [1, {}], `${way}: api let go once, by another copy's watch; the entry gone (${JSON.stringify(w.core.calls.slice(-3))})`);
+    await S.closeCopy(n);
     noErrors(w);
   }
-  pass("(CAP-2Cc, REV-CAP-2C's issue 4, pinned) a dock from comet or RAM that closes an old pane whose copy never ran: nothing asks comet-core to stop recording its space (today's behaviour, in what's left)");
+  // Its own copy ran: it lets api go once as it ends and drops the entry; the watches let nothing go again.
+  {
+    const w = await layoutWith(), old = await oldCopy(w);
+    await besideDock(w); await S.advance(60);
+    // (Herdr dropped p60 and hasn't ended its copy yet: two watch runs meanwhile, inside a watch period, let nothing go.)
+    S.call(w.root, "event", cx => { w.monitor().nav.capWatch(cx); w.monitor().nav.capWatch(cx); });
+    assert.equal(closes(w), 0, "a pane gone less than a watch period: its entry waits for its own copy");
+    await S.closeCopy(old);
+    for (let i = 0; i < 3; i++) await w.frame(5100);
+    assert.deepEqual([closes(w), letgo(w)], [1, {}], "its own copy let api go once, the entry dropped: no second close");
+    noErrors(w);
+  }
+  // api marked (the layout shows it): the entry goes, api kept.
+  {
+    const w = await layoutWith({ mark: { space: "sp2", at: 1 } });
+    await besideDock(w); await S.advance(60);
+    for (let i = 0; i < 3; i++) await w.frame(5100);
+    assert.deepEqual([closes(w), letgo(w)], [0, {}], "api marked: kept, the entry dropped");
+    noErrors(w);
+  }
+  pass("(CAP-2Cc, REV-CAP-2C's issue 4) an old pane whose copy never ran, closed by a dock from comet or RAM: its space, written to comet.letgo by the cap, is let go once by another copy's watch after Herdr stopped listing the pane; a pane whose own copy ran lets it go itself, once; a space still shown (the mark) is kept");
 }
 
 // ---- 25. (CAP-2Cc, REV-CAP-2C's issues 5 and 6) the move's words say what the cap will do (nav.js capPlan, which capTo

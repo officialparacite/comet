@@ -163,7 +163,16 @@ export const raiseCap = n => { capFor = Number.isInteger(n) && n > PANE_CAP ? n 
 // declined), come back first seen now, the newest, and the watch closed the kept pane).)
 const CLOSING = new Map();
 const closingNow = pane => CLOSING.has(pane);
-export const forgetSeen = () => { FIRST_SEEN.clear(); CLOSING.clear(); capFor = null; };
+// ((CAP-2Cc, REV-CAP-2C's issue 4) The spaces the comet panes a cap closed or emptied showed, in shared comet.letgo {pane:
+// {space, at}} (capTo, RAM's cometCap the same): the pane's own copy lets its space go as it ends or follows to no space
+// (the one place, the lead's call 2) and drops its entry; one whose copy never ran (its tab not shown since Herdr started)
+// leaves it, and any copy's watch, once Herdr hasn't listed that pane for a CAP_WATCH_MS, lets the space go by the same
+// rule (Nav leftOver) and drops the entry. LETGO_SEEN: when a watch first found each entry's pane gone, in module scope.)
+export const LETGO = "comet.letgo";
+export const letGoOf = () => { const v = shared(LETGO); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
+export function letGoDone(pane) { const v = letGoOf(); if (typeof pane === "string" && Object.prototype.hasOwnProperty.call(v, pane)) { const n = { ...v }; delete n[pane]; setShared(LETGO, n); } }
+const LETGO_SEEN = new Map();
+export const forgetSeen = () => { FIRST_SEEN.clear(); CLOSING.clear(); LETGO_SEEN.clear(); capFor = null; };
 // ((CAP-2C) The comet panes Herdr lists (ALL: panes()), in its order.)
 export const cometPanes = (all = panes() ?? []) => (Array.isArray(all) ? all : []).filter(p => p && typeof p === "object" && p.mod === "comet" && typeof p.pane === "string" && p.pane);
 // ((CAP-2C) Where pane INFO (one of panes()) sits, by Herdr's names: "SPACE › TAB" (as Dock where? names them).)
@@ -923,6 +932,9 @@ export class Nav {
       try { run("pane.close", { pane: p.pane }); CLOSING.set(p.pane, now); gone.push(p); for (const t of tokensOf(p.pane)) delete next[t]; }
       catch (err) { this.m.say(`Couldn't close the comet pane in ${placeWord(p)}: ${hostWords(err)}`, cx); }
     }
+    // ((CAP-2Cc, REV-CAP-2C's issue 4) The spaces the closed and emptied ones showed, for comet.letgo (LETGO's comment).)
+    const left = [...gone, ...stayed].map(p => [p.pane, tokensOf(p.pane).map(t => paneShows(rec[t])).find(Boolean)]).filter(([, space]) => space);
+    if (left.length) setShared(LETGO, { ...letGoOf(), ...Object.fromEntries(left.map(([pane, space]) => [pane, { space, at: now }])) });
     if (JSON.stringify(next) !== JSON.stringify(rec)) setShared(PANES, next);
     const one = "comet keeps one pane for now";
     if (gone.length && !stayed.length) return `The comet pane in ${gone.map(placeWord).join(", ")} closed: ${one}`;
@@ -942,8 +954,9 @@ export class Nav {
     const all = panes() ?? [];
     if (!Array.isArray(all) || !all.length) return false;
     // ((CAP-2Cc, REV-CAP-2C's issue 2) Pending docks first (PENDING's comment): a pane one may claim is recorded before the
-    // watch ages it.)
+    // watch ages it.) ((CAP-2Cc, issue 4) Then the spaces of closed panes whose copy never let them go (LETGO).)
     this.adoptPending(cx, all);
+    this.letGoLeft(cx, all);
     const now = Date.now(), list = cometPanes(all).filter(p => !closingNow(p.pane)), rec = record(), ids = new Set(list.map(p => p.pane));
     for (const id of [...FIRST_SEEN.keys()]) if (!ids.has(id)) FIRST_SEEN.delete(id);
     for (const id of [...CLOSING.keys()]) if (!all.some(p => p?.pane === id)) CLOSING.delete(id);
@@ -985,6 +998,30 @@ export class Nav {
       if (note) setShared(PANE_NOTE, { pane: made.pane, text: note, at: now });
     }
     return n;
+  }
+  // ((CAP-2Cc, REV-CAP-2C's issue 4) LETGO's entries whose pane Herdr hasn't listed (ALL: panes()) for a CAP_WATCH_MS (the
+  // pane's own copy, ending with it, drops its entry first): each dropped, its space let go when nothing keeps it.)
+  letGoLeft(cx, all = panes() ?? []) {
+    const listed = new Set(all.map(p => p?.pane)), now = Date.now();
+    for (const [pane, e] of Object.entries(letGoOf())) {
+      if (listed.has(pane)) { LETGO_SEEN.delete(pane); continue; }
+      if (!LETGO_SEEN.has(pane)) { LETGO_SEEN.set(pane, now); continue; }
+      if (now - LETGO_SEEN.get(pane) < CAP_WATCH_MS) continue;
+      LETGO_SEEN.delete(pane);
+      letGoDone(pane);
+      const id = typeof e?.space === "string" && e.space ? e.space : null;
+      if (id && this.leftOver(id)) cx.spawn(async () => { const a = await core(["close", "--space", id], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); });
+    }
+  }
+  // ((CAP-2Cc, REV-CAP-2C's issue 4) Whether space ID, left by a closed pane whose copy never ran, may be let go: a space
+  // Herdr has, here, comet-core still recording it as comet.open last said (no comet.open yet: as follow() has it, it may
+  // be), not watched all the time, not the mark, not added to a view, and no pane comet.panes records still showing it.)
+  leftOver(id) {
+    const s = this.spaceOf(id), open = shared(OPEN)?.spaces;
+    if (!s || s.missing || s.machine || markOf() === id || this.m.addedAnywhere?.(id)) return false;
+    if (Array.isArray(open) && (!open.some(x => x?.id === id) || open.some(x => x?.id === id && x.always === true))) return false;
+    const all = new Set((panes() ?? []).map(p => p.pane));
+    return !Object.values(record()).some(r => r && typeof r === "object" && all.has(r.pane) && paneShows(r) === id);
   }
   // ((CAP-2C) The note a dock left for this pane (shared comet.note, docked(): what the one-pane cap closed): said on its
   // hint line once, when under a minute old, and cleared.)

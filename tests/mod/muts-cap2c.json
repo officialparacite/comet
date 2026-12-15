@@ -418,5 +418,41 @@
 "nav.js",
 "!going.has(p.pane)).slice(Math.max(0, capNow() - 1))) {",
 "!going.has(p.pane))) {"
+],
+[
+"CAP2C-70 (CAP-2Cc, REV-CAP-2C's issue 4) the cap writes no let-go entry",
+"nav.js",
+"    if (left.length) setShared(LETGO, {",
+"    if (false) setShared(LETGO, {"
+],
+[
+"CAP2C-71 (CAP-2Cc, REV-CAP-2C's issue 4) no watch lets a left space go",
+"nav.js",
+"    this.letGoLeft(cx, all);\n",
+""
+],
+[
+"CAP2C-72 (CAP-2Cc, REV-CAP-2C's issue 4) a left space let go whatever keeps it",
+"nav.js",
+"      if (id && this.leftOver(id)) cx.spawn(",
+"      if (id) cx.spawn("
+],
+[
+"CAP2C-73 (CAP-2Cc, REV-CAP-2C's issue 4) a closed pane's own copy keeps its entry",
+"main.js",
+"    if (gone) letGoDone(this.nav.ownPane ?? null);\n",
+""
+],
+[
+"CAP2C-74 (CAP-2Cc, REV-CAP-2C's issue 4) a watch lets go as soon as the pane is gone",
+"nav.js",
+"      if (now - LETGO_SEEN.get(pane) < CAP_WATCH_MS) continue;\n",
+""
+],
+[
+"CAP2C-75 (CAP-2Cc, REV-CAP-2C's issue 4) a left space let go though the mark shows it",
+"nav.js",
+"    if (!s || s.missing || s.machine || markOf() === id || this.m.addedAnywhere?.(id)) return false;",
+"    if (!s || s.missing || s.machine || this.m.addedAnywhere?.(id)) return false;"
 ]
 ]

@@ -64,7 +64,7 @@ import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, letGoDone } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -925,6 +925,8 @@ export class Monitor {
       // unless comet.open says it's closed already (Q, a tab's ✕, RAM's Clear and Close every comet write comet.open first).
       const open = shared(OPEN)?.spaces, listed = !Array.isArray(open) || open.some(s => s?.id === this.space?.id);
       if (this.form === "pane" && this.space && (id || listed)) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);
+      // ((CAP-2Cc, REV-CAP-2C's issue 4) Its cap's entry (nav.js LETGO) done with: this copy decided.)
+      if (this.form === "pane") letGoDone(this.nav.ownPane ?? this.nav.myPane());
     }
     this.gen++;
     this.looping = false;
@@ -3063,6 +3065,8 @@ export class Monitor {
     // ((M5) Its added spaces no longer keep them recorded (comet.joined: this copy's entry dropped).) ((R2F-a) Unless the
     // view keeps them: joinsClose.) ((CAP-2Cb, the review's finding 5) Its pane gone as below, a cap's close too.)
     const gone = this.ownGone();
+    // ((CAP-2Cc, REV-CAP-2C's issue 4) Its cap's entry (nav.js LETGO) done with: this copy decides, below.)
+    if (gone) letGoDone(this.nav.ownPane ?? null);
     this.joinsClose(gone);
     // ((CRASH2) Its history stays for the next copy; what only this copy's pictures used goes (History.rest). Its
     // background polls let go (the asks other views wait on given up: Herdr drops a closed copy's pending execs).)
