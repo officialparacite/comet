@@ -57,7 +57,9 @@ export async function core(args, timeout = 30000, back = null) {
 }
 
 // What the map and the hint line say when there's no picture, by code.
-export function trouble(code, a = {}, platform = "macos") {
+// ((ALERT-2Cc, HANDTEST-2C's finding) TREE: tree mode's bar, which has no chip at its top left: what marks another space
+// there is "…" › Marked space (topbar.js treeTopBar, main.js moreItems).)
+export function trouble(code, a = {}, platform = "macos", tree = false) {
   const at = "~/.local/bin/comet-core";
   const help = a.help && !/ask again/i.test(a.help) ? ` · ${said(a.help)}` : "";
   if (code === "missing") return { line: "comet-core isn't installed", sub: `It should be at ${at}.`,
@@ -90,8 +92,8 @@ export function trouble(code, a = {}, platform = "macos") {
   if (code === "none") return { line: "No space to watch", sub: "", hint: "No space is shown · open a space, then the monitor" };
   // ((DOCK-2C2, the review's finding 5) The layout's: the marked space isn't Herdr's any more. A pane's says it on the hint
   // line alone (main.js paneGone).)
-  if (code === "gone") return { line: "This space isn't there any more", sub: "Herdr closed it: the chip at the top left marks another.",
-    hint: "The marked space isn't one of Herdr's spaces any more · the chip at the top left marks another" };
+  if (code === "gone") { const mark = tree ? "… › Marked space" : "the chip at the top left";
+    return { line: "This space isn't there any more", sub: `Herdr closed it: ${mark} marks another.`, hint: `The marked space isn't one of Herdr's spaces any more · ${mark} marks another` }; }
   if (code === "closed") return { line: "This monitor is closed", sub: "Close this pane with Herdr's own pane close.",
     hint: "The monitor was closed (its ✕) and this pane wasn't put here by comet, so it can't close itself · close it with Herdr's own pane close" };
   // (A pane comet docked, its space's only pane now: closing it would close the space, so comet leaves it.) ((DOCK-2C) Only

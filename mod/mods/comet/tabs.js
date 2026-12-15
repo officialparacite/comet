@@ -1,4 +1,4 @@
-import { kindTimesOf, kindsDone, lensEntry, lensTouchers } from "./lens.js";
+import { kindTimesOf, kindsDone, lensEntry, lensTouchers, alarmEnd, alertTimes } from "./lens.js";
 // ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back (FLOOR, ms: rowlife.js; none: -Infinity).)
 import { floorFor, sinceOf } from "./rowlife.js";
 // (FTop, the flow redesign's top bar; contract.md "Started early") The tabs, the Whole Mac tab and the kind chips'
@@ -253,10 +253,11 @@ export class LiveCounts {
     return countsOf(this.c);
   }
   // ((MOD-2C4e) Path P's count before its change at NOW, kept once (the first while it's kept: the one its row still shows).)
+  // ((ALERT-2Cc) And its entry then (e), for the ⚠ count of a held change (alarmShown).)
   was(p, now) {
     if (this.prev.has(p)) return;
     const x = this.by.get(p);
-    this.prev.set(p, { at: now, ends: x === undefined || !x.on ? null : x.end.slice() });
+    this.prev.set(p, { at: now, ends: x === undefined || !x.on ? null : x.end.slice(), e: x === undefined || !x.on ? null : x.e });
   }
   /** ((MOD-2C4e) The counts as the rows show them at NOW: a path changed in the last pictures whose row's light still waits
    * (WAITS(path): when its row lights, or null) counted as it was before its change; the rest as the picture has them.
@@ -286,6 +287,24 @@ export class LiveCounts {
     const w = waits !== null ? this.prev.get(p) : undefined;
     if (w !== undefined) { let at = waits(p); if (at !== null && w.due !== undefined && w.due < at) at = w.due; if (at !== null && at > wnow) { if (w.ends === null) return false; for (let j = 0; j < 4; j++) if (w.ends[j] > now) return true; return false; } }
     return this.lives(p, now);
+  }
+  /** ((ALERT-2Cc, the lead's rule, Dec 15) Whether path P is drawn as an alert at NOW (the layout's clock) as the rows show
+   * it at WNOW: while its change's light waits (WAITS as livesShown's), as it was (its row living by its ends then and
+   * OLD(its entry then) after NOW: lens.js alarmEnd's, its alert's look's end); else as the layout draws it (ALARMS: tree.js
+   * L.alarms, the paths drawn as alerts). So ⚠ counts an alert's file only while its touch that's more than a details read
+   * lives, with its red row. */
+  alarmShown(p, now, waits, wnow, alarms, old) {
+    const w = waits !== null ? this.prev.get(p) : undefined;
+    if (w !== undefined) {
+      let at = waits(p);
+      if (at !== null && w.due !== undefined && w.due < at) at = w.due;
+      if (at !== null && at > wnow) {
+        if (w.ends === null || !w.e) return false;
+        for (let j = 0; j < 4; j++) if (w.ends[j] > now) return old(w.e) > now;
+        return false;
+      }
+    }
+    return alarms !== null && alarms.has(p);
   }
   /** ((ALERT-2C) When livesShown stops taking path P as it was (WAITS as shown's: its row's light, no later than its light
    * as first seen), null: it isn't held. The ⚠ count is worked out again then: main.js alertCount's next.) */
@@ -361,12 +380,13 @@ export function alertPaths(pic) {
   return { files };
 }
 /** (alertFiles' LIVES without a tree layout's counts: each alert's file's entry in picture PIC (its later one, as the
- * paths' index takes it), its row living at NOW with Row life LIFE (ms).) */
+ * paths' index takes it), its row living at NOW with Row life LIFE (ms).) ((ALERT-2Cc) And drawn as an alert then: its
+ * touch that's more than a details read (or the one its alert names) living (lens.js alarmEnd), not a details read since.) */
 export function entryLives(pic, now, life, floor = -Infinity) {
-  const want = new Set((pic?.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string")), by = new Map();
+  const want = new Set((pic?.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string")), by = new Map(), at = alertTimes(pic);
   if (want.size) for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && want.has(e.path)) by.set(e.path, e);
   const E = [0, 0, 0, 0, 0];
-  return p => { const e = by.get(p); if (e === undefined) return false; kindEnds(e, life, E, floor); return E[0] > now || E[1] > now || E[2] > now || E[3] > now; };
+  return p => { const e = by.get(p); if (e === undefined) return false; kindEnds(e, life, E, floor); return (E[0] > now || E[1] > now || E[2] > now || E[3] > now) && alarmEnd(e, at.get(p), life, floor) > now; };
 }
 // (A heap of ends on O, the earliest first: hk the ends, hx their records, hj their kinds (parallel arrays).)
 function heapPush(o, k, x, jj) {

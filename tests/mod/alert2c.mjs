@@ -33,7 +33,7 @@ await loadMod();
 const RIFT = riftSpace().id, FOLDER = riftSpace().folder;
 const LK = await import(modFile("look")), TV = await import(modFile("treevis")), V = await import(modFile("view"));
 const ONLY = process.env.ALERT2C_ONLY ?? null;
-const on = n => ONLY === null || ONLY === String(n) || ONLY.startsWith(String(n)) && /^[abc]$/.test(ONLY.slice(String(n).length));
+const on = n => ONLY === null || ONLY === String(n) || ONLY.startsWith(String(n)) && /^[a-g]$/.test(ONLY.slice(String(n).length));
 const part = (n, x) => ONLY === null || ONLY === String(n) || ONLY === `${n}${x}`;
 const H = () => globalThis.__cometHost;
 const Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
@@ -411,6 +411,254 @@ if (on(7)) {
     assert.deepEqual(kept, [], `the 6,000-path cut lets each space's alert's file go first, the oldest there (f47ed1ed: kept, the unseen alerts last) (kept in ${kept})`);
   }
   pass("7: (ALERT-2Cb) History doesn't wait for \"seen\": an unseen alert's file goes at the History setting and with the 🧹 as a plain one, in the monitor and in History given the alerts, and by its age under the files cap and the 6,000-path cut (f47ed1ed kept them until seen)");
+}
+
+// ---- 8. (ALERT-2Cc) A details read of a file that alerted earlier is drawn as the details read it is ---------------------
+// (HANDTEST-2C's finding; the lead's rule, Dec 15: a file is drawn as an alert (red row, red folders above, red ripple and
+// ring, the files list's red, ⚠'s count) only while one of its touches that is more than a details read lives its Row life
+// from its light; comet-core keeps the alert in the picture's `alerts` and the entry keeps cat's `who` row, so on d96e90fe a
+// later ls -la or prompt stat of .env lit it red again and ⚠ counted it.) Row life 2 s. (a) cat, its life over, then ls
+// -la or the prompt's stat: a plain details read's row in its toucher's colour, ⚠ 0, nothing red, its ripple and no red
+// ring, in the tree, the whole-space view and a docked pane; (b) cat, then ls -la within its life: red (cfg/ red above it)
+// until cat's read's light plus Row life, then plain (cfg/ plain) at that frame while ls's row lives, ⚠ 1 then 0 and the
+// files Inspector's alert row with it frame by frame, then a second cat: red and ⚠ 1 again from the frame it's drawn red
+// (its alert not sent again: comet-core keeps one per file and comet while unseen); (c) ⚠ alone: the file shown only while
+// cat's read lives, none for the details reads; (d) the rule itself (lens.js alarmAt, alarmEnd, alertTimes, lensEntry under
+// ⚠, tabs.js entryLives without a layout) and the life timer's layout at the alert's end (life.js nextLife).
+if (on(8)) {
+  const LS = "1@1/ls", ST = "1@1/starship", CT2 = "1@1/cat2", HU = await import(modFile("hues")), LN = await import(modFile("lens")), LF = await import(modFile("life")), TB = await import(modFile("tabs"));
+  // (ALERT2C_VIEWS: the views 8a and 8b run in, "tree,whole,pane" unless said (a fails-before run of one view).)
+  const LIFE = 2000, VIEWS = (process.env.ALERT2C_VIEWS ?? "tree,whole,pane").split(",");
+  // (Picture SEQ at T: cat's read of .env at TC (its alert kept in the picture's alerts, as comet-core keeps it), then each
+  // of MORE: [id, name, t, kind ("details" | "read")]; BUSY: a time cat (a long-running program) reads src/x.rs again,
+  // so its cable and head stay.)
+  const envPic = (seq, T, TC, more = [], busy = null) => {
+    const procs = [proc(K, "kiro", { agent: "kiro", started: T - 900_000 }), proc(CT, "cat", { parent: K, started: TC - 50, at: busy !== null ? "src/x.rs" : ENV, places: [[ENV, "read", TC], ...(busy !== null ? [["src/x.rs", "read", busy]] : [])], argv: ["cat", ENV] })];
+    const who = [[CT, "read", 1, TC, { read: TC }]];
+    for (const [id, name, t, kind] of more) {
+      procs.push(proc(id, name, { parent: K, started: t - 50, at: ENV, places: [[ENV, kind, t]], argv: name === "ls" ? ["ls", "-la", ENV] : [name] }));
+      who.push([id, "read", 1, t, kind === "details" ? { details: t } : { read: t }]);
+    }
+    const files = [entry(ENV, who, { sensitive: true }), ...(busy !== null ? [entry("src/x.rs", [[CT, "read", 1, busy, { read: busy }]])] : [])];
+    return picture(seq, T, procs, files, { alerts: [{ path: ENV, proc: CT, at: TC }], unseen: 1 });
+  };
+  const open8 = async (view, life = LIFE) => open({ world: { shared: { "comet.rowlife": life / 1000, ...(view === "whole" ? { "comet.dead": "gray" } : {}), ...(view === "pane" ? { "comet.panes": { tokS: { pane: "pS", beside: null, point: RIFT } } } : {}) }, ...(view === "pane" ? { props: { dock: "tokS" } } : {}) } });
+  const hueOf = (m, id) => HU.procColor(m.pic.procs.find(p => p.id === id));
+  const take = async (w, m, seq) => { for (let i = 0; i < 100 && m.pic?.seq !== seq; i++) await w.frame(16); assert.equal(m.pic?.seq, seq, `(picture ${seq} taken)`); };
+  // (What's drawn of .env and the folder row above it now: its row, red or not, ⚠, the files Inspector's row, cat's ring.)
+  const look = (w, m) => {
+    const r = rowOf(m, ENV), c = r ? m.L.row.get(r.parent) ?? null : null, el = r ? w.byId(`row:${r.key}`) : null, F = (m.F?.rows ?? []).find(x => x.path === ENV);
+    return { live: Boolean(r?.live), sens: Boolean(r?.sens), red: Boolean(el && anyRed(el)), color: r?.color ?? null, up: c?.key ?? null, cfg: Boolean(c?.sensIn), cfgRed: Boolean(c && anyRed(w.byId(`row:${c.key}`))), alert: chip(w, "alert"),
+      F: F ? { alert: Boolean(F.alert), sens: Boolean(F.sens), color: F.color } : null, fa: Boolean(w.byId(`files-alert:${ENV}`)), anyRed: w.ids(x => x.startsWith("row:")).some(id => anyRed(w.byId(id))),
+      ring: (m.L?.circles ?? []).some(x => x.alert) };
+  };
+  // (a) cat, its life over, then a details read.
+  if (part(8, "a")) for (const view of VIEWS) for (const how of ["ls -la", "the prompt's stat"]) {
+    const what = `8a ${view}, ${how}`, { w, m } = await open8(view);
+    if (view === "pane") assert.equal(m.form, "pane", `(${what}: a docked pane)`);
+    const TC = H().clock + 50;
+    w.core.push(envPic(1, TC + 30, TC));
+    assert(await until(w, () => rowOf(m, ENV)?.live === true && rowOf(m, ENV)?.sens === true), `(${what}: cat .env lights red)`);
+    await w.lights(); await w.frame(); await w.frame();
+    assert.equal(chip(w, "alert"), "1", `(${what}: ⚠ 1 while cat's read lives)`);
+    assert(look(w, m).ring, `(${what}: cat's head with its red ring while it lives)`);
+    assert(await until(w, () => !rowOf(m, ENV)?.live, 100, 60), `(${what}: cat's read's life over)`);
+    await w.frame(100); await w.frame();
+    assert.equal(chip(w, "alert"), "0", `(${what}: ⚠ 0 past it)`);
+    const TL = H().clock + 50, [id, name] = how === "ls -la" ? [LS, "ls"] : [ST, "starship"];
+    let rip = null;
+    // (cat still running, reading src/x.rs now: its cable and head stay.)
+    w.core.push(envPic(2, TL + 30, TC, [[id, name, TL, "details"]], TL));
+    await take(w, m, 2);
+    assert(await until(w, () => { rip ??= (m.flow?.ripples ?? []).find(x => x.path === ENV && x.by === id) ?? null; return rowOf(m, ENV)?.live === true; }), `(${what}: .env's row lit by the details read)`);
+    await w.lights(); await w.frame(); await w.frame();
+    const L1 = look(w, m), hue = hueOf(m, id);
+    assert(L1.live && !L1.sens && !L1.red && L1.color === hue, `${what}: .env's row a details read's, in ${name}'s colour, not red (d96e90fe: red, an alert's again) (${JSON.stringify(L1)})`);
+    assert(!L1.cfg && !L1.cfgRed && !L1.anyRed, `${what}: nothing red, the folder above it plain (${JSON.stringify(L1)})`);
+    assert.equal(L1.alert, "0", `${what}: ⚠ 0 (d96e90fe: 1)`);
+    assert(L1.F && !L1.F.alert && !L1.F.sens && L1.F.color === hue && !L1.fa, `${what}: the files Inspector's row a details read's, no ⚠ (${JSON.stringify(L1.F)})`);
+    assert(rip && rip.color === hue, `${what}: its ripple in ${name}'s colour (d96e90fe: red) (${rip?.color})`);
+    assert((m.L?.circles ?? []).some(c => c.id === CT), `(${what}: cat's head drawn)`);
+    assert(!m.L.alarms.has(ENV) && !L1.ring, `${what}: no alert in the layout, no red ring on cat's head (d96e90fe: red while its alert stays in the list)`);
+    noErrors(w);
+  }
+  // (b) cat, then ls -la within its life; then a second cat.
+  if (part(8, "b")) for (const view of VIEWS) {
+    const what = `8b ${view}`, { w, m } = await open8(view);
+    const TC = H().clock + 50;
+    w.core.push(envPic(1, TC + 30, TC));
+    let lightC = null;
+    const seeLight = () => { const r = m.flow?.lit?.get(ENV); if (r && r.t === TC && lightC === null) lightC = r.at; };
+    assert(await until(w, () => { seeLight(); return rowOf(m, ENV)?.live === true && rowOf(m, ENV)?.sens === true; }), `(${what}: cat .env lights red)`);
+    await w.lights(); seeLight();
+    const TL = H().clock + 300;
+    await w.frame(300);
+    w.core.push(envPic(2, TL + 30, TC, [[LS, "ls", TL, "details"]]));
+    await take(w, m, 2);
+    // (Frame by frame until .env has been plain a moment past its red (ls's row still living), then the second cat.)
+    const fr = [];
+    for (let i = 0; i < Math.ceil((LIFE + 2500) / 16); i++) { await w.frame(16); seeLight(); fr.push({ t: m.now(), ...look(w, m) }); const k = fr.findLastIndex(f => f.red); if (k >= 0 && fr.length - 1 - k >= 8 && fr.at(-1).live) break; }
+    assert(Number.isFinite(lightC), `(${what}: cat's read's light known)`);
+    assert(fr.every(f => !f.live || f.up === "cfg"), `(${what}: cfg/ the folder row above .env: ${[...new Set(fr.map(f => f.up))]})`);
+    const redF = fr.filter(f => f.red), plainF = fr.filter(f => f.live && !f.red), lastRed = redF.at(-1), firstPlain = lastRed ? fr.find(f => f.live && !f.red && fr.indexOf(f) > fr.indexOf(lastRed)) : null;
+    assert(redF.length && lastRed && firstPlain, `${what}: red, then plain while ls's details read lives (d96e90fe: red to ls's end) (${JSON.stringify({ red: redF.length, plain: plainF.length })})`);
+    assert(Math.abs(firstPlain.t - (lightC + LIFE)) <= 40, `${what}: plain at cat's read's light plus Row life (${Math.round(firstPlain.t - lightC)} ms after its light)`);
+    const byFrame = fr.filter(f => f.live).map(f => [f.red, f.sens, f.cfg, f.alert === "1", Boolean(f.F?.alert)]);
+    assert(byFrame.every(([red, sens, cfg, al, fa]) => red === sens && sens === cfg && cfg === al && al === fa), `${what}: the row's red, cfg/'s red, ⚠'s 1 and the files Inspector's alert row change in the same frame (${JSON.stringify(fr.filter(f => f.live).map(f => [Math.round(f.t - lightC), f.red, f.cfg, f.alert, f.F?.alert]).filter((x, i, a) => i === 0 || JSON.stringify(x.slice(1)) !== JSON.stringify(a[i - 1].slice(1))))})`);
+    assert(plainF.length && plainF.every(f => f.color === hueOf(m, LS) && f.alert === "0" && !f.anyRed), `${what}: plain in ls's colour, ⚠ 0, nothing red (${JSON.stringify(plainF[0])})`);
+    // (A second cat while ls's plain row still lives (comet-core's alert not sent again): ⚠ 1 from the frame it's red.)
+    assert(rowOf(m, ENV)?.live && !rowOf(m, ENV)?.sens, `(${what}: ls's plain row living when the second cat comes)`);
+    const T3 = H().clock + 50;
+    w.core.push(envPic(3, T3 + 30, TC, [[LS, "ls", TL, "details"], [CT2, "cat", T3, "read"]]));
+    await take(w, m, 3);
+    const f3 = [];
+    for (let i = 0; i < 160; i++) { await w.frame(16); const L = look(w, m); f3.push(L); if (L.red && f3.filter(x => x.red).length > 5) break; }
+    const L3 = f3.at(-1), off3 = f3.filter(f => f.live && (f.red !== (f.alert === "1") || f.red !== Boolean(f.F?.alert)));
+    assert(L3.red && L3.cfg && L3.alert === "1" && L3.F?.alert, `${what}: the second cat: red, cfg/ red, ⚠ 1, the files Inspector's alert row (${JSON.stringify(L3)})`);
+    assert(!off3.length, `${what}: the second cat: ⚠ and the files Inspector's alert row from the frame the row is drawn red, not before (${JSON.stringify(off3.slice(0, 2))})`);
+    noErrors(w);
+  }
+  // (c) ⚠ alone: .env shown while cat's read lives (red), none for ls's details read after it.
+  if (part(8, "c")) {
+    const { w, m } = await open8("tree");
+    await w.click("top-kind:alert");
+    const TC = H().clock + 50;
+    w.core.push(envPic(1, TC + 30, TC));
+    let lightC = null, wentAt = null, zeroAt = null;
+    const seeLight = () => { const r = m.flow?.lit?.get(ENV); if (r && r.t === TC && lightC === null) lightC = r.at; };
+    assert(await until(w, () => { seeLight(); return rowOf(m, ENV)?.live === true && rowOf(m, ENV)?.sens === true; }), "(8c: cat .env red under ⚠ alone)");
+    await w.lights(); seeLight();
+    await w.frame(300);
+    const TL = H().clock + 50;
+    w.core.push(envPic(2, TL + 30, TC, [[LS, "ls", TL, "details"]]));
+    await take(w, m, 2);
+    for (let i = 0; i < Math.ceil((LIFE + 2500) / 16); i++) {
+      await w.frame(16);
+      seeLight();
+      if (wentAt === null && !rowOf(m, ENV)?.live) wentAt = m.now();
+      if (zeroAt === null && chip(w, "alert") === "0") zeroAt = m.now();
+    }
+    assert(Number.isFinite(lightC), "(8c: cat's read's light known)");
+    assert(wentAt !== null && zeroAt !== null && Math.abs(wentAt - zeroAt) <= 20 && Math.abs(wentAt - (lightC + LIFE)) <= 40, `8c ⚠ alone: .env's row goes with ⚠'s count at cat's read's light plus Row life (row ${wentAt && Math.round(wentAt - lightC)}, ⚠ ${zeroAt && Math.round(zeroAt - lightC)} ms after its light) (d96e90fe: shown to ls's end)`);
+    assert(!rowOf(m, ENV)?.live && chip(w, "alert") === "0", `8c ⚠ alone: no row for ls's details read of it, ⚠ 0 (${JSON.stringify(look(w, m))})`);
+    // (Then the prompt's stat alone: still nothing under ⚠.)
+    const TS = H().clock + 50;
+    w.core.push(envPic(3, TS + 30, TC, [[LS, "ls", TL, "details"], [ST, "starship", TS, "details"]]));
+    await take(w, m, 3);
+    for (let i = 0; i < 80; i++) await w.frame(16);
+    assert(!rowOf(m, ENV)?.live && chip(w, "alert") === "0", `8c ⚠ alone: the prompt's stat shows nothing either (${JSON.stringify(look(w, m))})`);
+    noErrors(w);
+  }
+  // (e) cat and the prompt's stat in one picture (his terminal: starship stats .env as cat ends): one ripple, one light for
+  // the row, so the red lives the row's whole life from it, never a plain tail (flow.js keeps the newest touch's light, the
+  // stat's: cat's read lit with it, tree.js alarmLit). (d96e90fe drew it red to the end too: this guards the new rule.)
+  if (part(8, "e")) for (const view of VIEWS) {
+    const what = `8e ${view}`, { w, m } = await open8(view);
+    const TC = H().clock + 50;
+    w.core.push(envPic(1, TC + 60, TC, [[ST, "starship", TC + 20, "details"]]));
+    const fr = [];
+    for (let i = 0; i < Math.ceil((LIFE + 2500) / 16); i++) { await w.frame(16); fr.push({ t: m.now(), ...look(w, m) }); }
+    // (From the frame it's first drawn (red: its light, after its cable and ripple) to its end.)
+    const k = fr.findIndex(f => f.red), lit = k < 0 ? [] : fr.slice(k).filter(f => f.live), tail = lit.filter(f => !f.red), span = lit.length ? lit.at(-1).t - lit[0].t : 0;
+    assert(lit.length && !tail.length && Math.abs(span - LIFE) <= 40 && fr.at(-1).live === false, `${what}: red from its light for the row's whole life, no plain tail (${lit.length} frames lit over ${Math.round(span)} ms, ${tail.length} plain)`);
+    noErrors(w);
+  }
+  // (f) A view opened on it later: cat read .env 30 s ago (its alert still in the list), the prompt stats it now: a plain
+  // details read's row from the first picture on, through the stat's light and to its end (no light seen for cat's read
+  // here, and the stat's light 30 s after it is no light of it: tree.js SAME_TAKE_MS).
+  if (part(8, "f")) for (const view of VIEWS) {
+    const what = `8f ${view}`, { w, m } = await open8(view), T = H().clock + 50, TC = T - 30_000;
+    w.core.push(envPic(1, T + 30, TC, [[ST, "starship", T, "details"]]));
+    const fr = [];
+    for (let i = 0; i < Math.ceil((LIFE + 2500) / 16); i++) { await w.frame(16); fr.push(look(w, m)); }
+    const lit = fr.filter(f => f.live), red = fr.filter(f => f.red || f.sens || f.alert !== "0" || f.F?.alert);
+    assert(lit.length > 50 && !red.length && lit.every(f => f.color === hueOf(m, ST)), `${what}: a plain details read's row in starship's colour all its life, ⚠ 0 (d96e90fe: red, ⚠ 1) (${lit.length} frames lit, ${red.length} red: ${JSON.stringify(red[0] ?? null)})`);
+    noErrors(w);
+  }
+  // (g) The whole-space view at Row life 0.5 s: cat's read's light kept past its life (tree.js L.alarmK, every sensitive
+  // entry's), so ls -la right after it, its light within SAME_TAKE_MS of cat's touch, is still no light of cat's read.
+  if (part(8, "g")) {
+    const what = "8g whole, Row life 0.5 s", { w, m } = await open8("whole", 500), TC = H().clock + 50;
+    w.core.push(envPic(1, TC + 30, TC));
+    assert(await until(w, () => rowOf(m, ENV)?.live === true && rowOf(m, ENV)?.sens === true, 16, 200), `(${what}: cat .env lights red)`);
+    assert(await until(w, () => !rowOf(m, ENV)?.live, 16, 200), `(${what}: cat's read's life over)`);
+    const TL = H().clock + 20;
+    w.core.push(envPic(2, TL + 30, TC, [[LS, "ls", TL, "details"]]));
+    await take(w, m, 2);
+    const fr = [];
+    for (let i = 0; i < 160; i++) { await w.frame(16); fr.push({ t: H().clock, ...look(w, m) }); }
+    const lit = fr.filter(f => f.live), red = lit.filter(f => f.red || f.sens || f.alert !== "0");
+    assert(lit.length && !red.length, `${what}: ls's details read a plain row, ⚠ 0 (${lit.length} frames lit, ${red.length} red${red.length ? ` from ${Math.round(red[0].t - TC)} ms after cat` : ""})`);
+    noErrors(w);
+  }
+  // (d) The rule itself and the life timer.
+  if (part(8, "d")) {
+    const s = (who, o = {}) => ({ path: ENV, sensitive: true, did: "read", last: 5, who, ...o });
+    const cases = [
+      ["cat then ls -la", s([[CT, "read", 1, 1, { read: 1 }], [LS, "read", 1, 5, { details: 5 }]]), undefined, 1],
+      ["one program's read then its stat", s([[CT, "read", 2, 5, { read: 1, details: 5 }]]), undefined, 1],
+      ["a read with no kinds", s([[CT, "read", 1, 5]]), undefined, 5],
+      ["the prompt's stat alone", s([[ST, "read", 1, 5, { details: 5 }]]), undefined, -Infinity],
+      ["the prompt's stat, an alert naming a touch at 3", s([[ST, "read", 1, 5, { details: 5 }]]), 3, 3],
+      ["an alert newer than every touch the entry shows: from its last", s([[ST, "read", 1, 5, { details: 5 }]]), 9, 5],
+      ["deleted after a stat", s([[ST, "read", 1, 1, { details: 1 }]], { gone: 5 }), undefined, 5],
+      ["a write then a stat", s([[CT, "write", 1, 2, { write: 2 }], [ST, "read", 1, 5, { details: 5 }]]), undefined, 2],
+      ["no who rows (its own did)", s(undefined), undefined, 5],
+      ["not sensitive, nothing names it", { path: "a.rs", did: "read", last: 5, who: [[CT, "read", 1, 5]] }, undefined, -Infinity],
+    ];
+    for (const [what, e, at, want] of cases) assert.equal(LN.alarmAt(e, at), want, `8d alarmAt: ${what}`);
+    assert.equal(LN.alarmEnd(cases[0][1], undefined, 2000, -Infinity, (p, t) => t === 1 ? 900 : t), 2900, "8d alarmEnd: from the read's light");
+    assert.equal(LN.alarmEnd(cases[0][1], undefined, 2000, 1), -Infinity, "8d alarmEnd: none past Row life's floor");
+    assert.deepEqual([...LN.alertTimes({ alerts: [{ path: ENV, proc: CT, at: 3 }, { path: ENV, proc: CT2, at: 5 }, { path: ENV, proc: CT, at: 4 }, { path: "b" }] })], [[ENV, 5], ["b", NaN]], "8d alertTimes: each path's newest alert's touch");
+    // (Under ⚠: its touches that are more than a details read (a row with both keeps its read, its run with it), whole with 👁 on too.)
+    const both = s([[CT, "read", 2, 5, { read: 1, details: 5 }, "run-cat", { details: "run-x" }], [LS, "read", 1, 4, { details: 4 }]]);
+    assert.deepEqual(LN.lensEntry(both, LN.lensOf(["alert"], [ENV])), { ...both, last: 1, did: "read", who: [[CT, "read", 2, 1, { read: 1 }, "run-cat"]] }, "8d lensEntry under ⚠ alone: the read kept, the details reads gone");
+    assert.equal(LN.lensEntry(both, LN.lensOf(["alert", "read"], [ENV])), both, "8d lensEntry under ⚠ and 👁: whole");
+    assert.equal(LN.lensEntry(s([[ST, "read", 1, 5, { details: 5 }]]), LN.lensOf(["alert", "write"], [ENV])), null, "8d lensEntry under ⚠ and ✏: a stat alone, none");
+    // (Without a tree layout's counts: tabs.js entryLives counts it while cat's read lives, not ls's after it.)
+    const P = { alerts: [{ path: ENV, proc: CT, at: 1000 }], files: [{ ...s([[CT, "read", 1, 1000, { read: 1000 }], [LS, "read", 1, 2500, { details: 2500 }]]), last: 2500 }], outside: [] };
+    assert.deepEqual([2900, 3100].map(t => TB.alertFiles(P, TB.entryLives(P, t, 2000))), [1, 0], "8d entryLives: ⚠ 1 while cat's read lives, 0 past it (ls's row still living)");
+    // (The life timer: a layout at the first alert's end by the lights known then, a death's; none past the last death's layout.)
+    const L = { rows: [], rowlife: 2, alarmL: new Map([[ENV, [1000, 1800]], ["x/.env", [1500, 1500]]]) }, u = { now: 2000, ends: new Map(), flicker: 1500, after: -Infinity };
+    assert.deepEqual(LF.nextLife(L, u), { at: 3500, death: true }, "8d nextLife: a layout at the first alert's end (x/.env's at 1,500 + 2 s), its light the later known");
+    assert.deepEqual(LF.nextLife(L, { ...u, lit: (p, t) => p === "x/.env" && t === 1500 ? 2400 : t }), { at: 3800, death: true }, "8d nextLife: a light known since puts it later (cfg/.env's at 1,800 + 2 s)");
+    assert.equal(LF.nextLife(L, { ...u, after: 4000 }), null, "8d nextLife: none once the last death's layout came after it");
+    // (A take that brought cat and the prompt's stat together: one light for the row, the alert's by it.)
+    assert.deepEqual(LF.nextLife({ rows: [], rowlife: 2, alarmL: new Map([[ENV, [1000, 1000, 1200]]]) }, { ...u, lit: (p, t) => t === 1200 ? 2100 : t }), { at: 4100, death: true }, "8d nextLife: an alert's touch never lit alone ends with its row's newest light (2,100 + 2 s)");
+  }
+  pass("8 (ALERT-2Cc): a file is drawn as an alert only while a touch of it that's more than a details read lives: cat .env, its life over, then ls -la or the prompt's stat: a plain details read's row in its toucher's colour, ⚠ 0, nothing red, its ripple in its colour, no red ring (tree, whole space, docked pane); cat then ls -la within its life: red with cfg/ red, ⚠ 1 and the files Inspector's alert row until cat's read's light plus Row life, then all plain in one frame while ls's row lives; a second cat: red and ⚠ 1 again from the frame it's red; ⚠ alone shows it only while cat's read lives; the rule, the ⚠ lens, entryLives and the life timer pure");
+}
+
+// ---- 9. (ALERT-2Cc) The words name what marks a space in tree mode's bar (HANDTEST-2C's finding) ------------------------
+// (d96e90fe: "click the chip at the top left" where tree mode's bar has none; what marks a space there is "…" › Marked space.)
+if (on(9)) {
+  const EN = await import(modFile("engine"));
+  {
+    const w = await world({ pics: [], shared: { "comet.mark": null } }), m = w.monitor();
+    await w.frame(200);
+    assert(m.treeOn() && m.state === "none", `(9: the layout, tree mode, nothing marked: ${m.state})`);
+    const t = hintNow(w);
+    assert(!/chip at the top left/.test(t) && /\u2026 \u203a Marked space/.test(t), `9: nothing marked: the hint names "… › Marked space" (d96e90fe: "click the chip at the top left") (${t})`);
+    assert(m.moreItems().some(x => x.id === "spaces" && x.label === "Marked space"), "9: (\"…\" holds Marked space)");
+    S.call(w.root, "event", cx => m.nav.close(cx));
+    await w.frame();
+    const said = hintNow(w);
+    assert(!/chip at the top left/.test(said) && /\u2026 \u203a Marked space lists the spaces/.test(said), `9: the ✕ with nothing marked says "… › Marked space" lists the spaces (d96e90fe: the chip) (${said})`);
+    noErrors(w);
+  }
+  {
+    // (The layout's marked space gone from Herdr: its notice and its hint, as dock2c2.mjs sees them.)
+    const w = await world({ pics: [], shared: { "comet.mark": { space: "sp-gone", at: 1 } } }), m = w.monitor();
+    await w.frame(600);
+    assert.equal(m.state, "gone", "(9: the marked space gone)");
+    const nt = text(w.byId("map-notice")), ht = hintNow(w);
+    assert(!/chip at the top left/.test(nt + ht) && /\u2026 \u203a Marked space marks another/.test(nt) && /\u2026 \u203a Marked space marks another/.test(ht), `9: the marked space gone: its notice and hint name "… › Marked space" (d96e90fe: the chip) (${nt} | ${ht})`);
+    noErrors(w);
+  }
+  const g = EN.trouble("gone", {}, "macos", true), g0 = EN.trouble("gone", {}, "macos");
+  assert(!/chip at the top left/.test(g.hint + g.sub) && /\u2026 \u203a Marked space marks another/.test(g.hint) && /\u2026 \u203a Marked space marks another/.test(g.sub), `9: the marked space gone, tree mode: "… › Marked space marks another" (d96e90fe: the chip) (${g.sub} | ${g.hint})`);
+  assert(/chip at the top left/.test(g0.hint), "9: (boxes mode's words kept for its bar)");
+  pass("9 (ALERT-2Cc): in tree mode the words name \"… › Marked space\", never \"the chip at the top left\": the layout with nothing marked, its ✕ then, the marked space gone (hint and notice)");
 }
 
 console.log(`alert2c: ${passed} passed`);

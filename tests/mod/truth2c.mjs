@@ -870,7 +870,30 @@ if (on(11)) {
     assert(pe && !pe.sens && pe.color === mod.hues.procColor(m.pic.procs.find(x => x.id === ST)), `its hover list: .env a details read in starship's colour, not red (${JSON.stringify(pe && { sens: pe.sens, color: pe.color })})`);
     noErrors(w);
   }
-  pass("11 (a details read of a sensitive file or place, MOD-2C4d): one rule (lens.js alarmOf) for every shape; the prompt's stat of .env and ls -la ~'s of ~/.ssh drawn as details reads in their toucher's colour (both layout paths, icons, words, the files Inspector's row and words, the ripple, the moment column in its order, the pointer, History), the double-click still refused, the ⚠ chip 0; cat .env brings the alert back everywhere; a busy folder folds over a stat'ed .env, its hover list not red");
+  // (e) ((ALERT-2Cc, the lead's rule on HANDTEST-2C's finding, Dec 15) The same once .env alerted earlier: cat read it a
+  // minute ago (its alert still in the picture's list, its `who` row still on the entry, as comet-core keeps them) and the
+  // prompt stats it now. The stat is drawn as the details read it is: the busy folder folds over it, its hover list draws it
+  // in starship's colour, pointing keeps no alert lit, no alert row, ⚠ 0 (d96e90fe: cfg/ never folded, .env red, an
+  // alert's row, ⚠ 1). History keeps what it shows (the past: an alert happened): its moment column's .env still has its
+  // triangle, by its entry's cat row (history.js filesAt, lens.js alarmOf).
+  {
+    const w = await treeWorld(), m = w.monitor(), T = H().clock + 50, HI = await import(modFile("history"));
+    const names = Array.from({ length: 45 }, (_, i) => `cfg/f${String(i).padStart(2, "0")}.toml`);
+    const cat = proc(CAT, "cat", [["cfg/.env", "read", T - 60_000]], { parent: B, pid: 2201 });
+    const p = picture(1, T, procsOf(T, [cat]), [entry("cfg/.env", [[CAT, "read", 1, T - 60_000], det(ST, T - 300)], { sensitive: true }), ...names.map((n, i) => entry(n, [det(ST, T - 290 + i)]))],
+      { alerts: [{ path: "cfg/.env", proc: CAT, at: T - 60_000 }], unseen: 1 });
+    await show(w, p);
+    const c = row(m, "cfg"), stHue = mod.hues.procColor(m.pic.procs.find(x => x.id === ST));
+    assert(c?.busy && !c.sens, `11e: cfg/ (a stat'ed .env that alerted a minute ago among 46 live rows) folds busy (d96e90fe: held open, an alert below it) (${JSON.stringify(c && { busy: Boolean(c.busy), sens: c.sens })})`);
+    const pe = LI.busyEntries(c, m.L, m.pic).find(x => x.path.endsWith("cfg/.env"));
+    assert(pe && !pe.sens && pe.color === stHue, `11e: its hover list: .env a details read in starship's colour (d96e90fe: red) (${JSON.stringify(pe && { sens: pe.sens, color: pe.color })})`);
+    assert(!PT.touchesOf(m.L, m.pic).sens.has("cfg/.env"), "11e: pointing keeps no alert lit (d96e90fe: .env kept as an alert)");
+    assert(!(m.F?.rows ?? []).some(x => x.alert) && chip(w, "alert") === "0", `11e: no alert row in the files Inspector, ⚠ 0 (d96e90fe: 1) (${chip(w, "alert")})`);
+    const byPath = new Map(m.pic.files.map(e => [e.path, e])), mo = HI.filesAt({ id: ST, files: [["cfg/.env", 1, T - 300]] }, byPath, T, 10_000).files.find(f => f.path === "cfg/.env");
+    assert(mo && mo.sens === true, `11e: History's moment column keeps .env's triangle, the past's alert (${JSON.stringify(mo && { sens: mo.sens })})`);
+    noErrors(w);
+  }
+  pass("11 (a details read of a sensitive file or place, MOD-2C4d): one rule (lens.js alarmOf) for every shape; the prompt's stat of .env and ls -la ~'s of ~/.ssh drawn as details reads in their toucher's colour (both layout paths, icons, words, the files Inspector's row and words, the ripple, the moment column in its order, the pointer, History), the double-click still refused, the ⚠ chip 0; cat .env brings the alert back everywhere; a busy folder folds over a stat'ed .env, its hover list not red; (ALERT-2Cc) the same for a stat of a .env that alerted a minute ago, History's moment column keeping its triangle");
 }
 
 // ---- 12. the close rule, as the review of mod-2c-truth found it and the lead settled it (part MOD-2C4d) -----------------

@@ -369,7 +369,8 @@ if (section === 3 && (ONLY === null || ONLY === 3)) {
   assert.equal(w2.byId("map-notice"), null, "no words on the map: only the dot grid");
   assert(!w2.byId("row:/"), "no tree");
   assert.equal(text(w2.byId("top-chip")), "", "the chip empty");
-  assert.equal(hintText(w2), "No space is marked: click the chip at the top left to pick the space comet shows");
+  // ((ALERT-2Cc, HANDTEST-2C's finding) What marks a space in tree mode's bar: "…" › Marked space (no chip at its top left).)
+  assert.equal(hintText(w2), "No space is marked: \u2026 \u203a Marked space picks the space comet shows");
   noErrors(w2);
   // The window off screen: the space stays open, asked again slowly (2 s on).
   const w3 = await tw({ pics: [CAT], win: { visible: false } });
@@ -632,7 +633,7 @@ if (on()) {
     assert.equal(w.h.shared.get("comet.mark"), null, "the ✕ clears the mark");
     await w.frame(10);
     assert(m.state === "none" && !m.L && w.byId("map-notice") === null && !w.byId("row:/"), "the plain grid");
-    assert.equal(hintText(w), "No space is marked: click the chip at the top left to pick the space comet shows");
+    assert.equal(hintText(w), "No space is marked: \u2026 \u203a Marked space picks the space comet shows", "(ALERT-2Cc) the words name \"…\" › Marked space");
     const n = w.core.calls.length;
     await S.advance(30000);
     assert(!w.core.calls.slice(n).some(c => c[0] === "open" || c[0] === "next"), "nothing asked after it closed");

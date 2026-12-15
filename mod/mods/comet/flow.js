@@ -329,8 +329,11 @@ export class Flow {
     const ids = new Set(procs.map(p => p.id)), { up, gen } = folded(pic.procs, ids);
     // ((MOD-2C4d, the review's issue 1) Red ripples: the alerts' files and the project's alerts by lens.js alarmOf (a stat of
     // .env ripples in its toucher's colour).)
-    const sens = new Set([...(pic.alerts ?? []).map(a => a?.path), ...(pic.files ?? []).filter(f => alarmOf(f)).map(f => f.path)].filter(p => typeof p === "string"));
-    const alarmed = new Set((pic.alerts ?? []).map(a => a?.proc).filter(x => typeof x === "string"));
+    // ((ALERT-2Cc, the lead's rule, Dec 15) Only while the file is drawn as an alert (tree.js L.alarms: a touch of it that's
+    // more than a details read living), so a later ls -la or prompt stat of a file that alerted earlier ripples in its
+    // toucher's colour; a process's red ring (and its cable kept under the cap) while a file one of its alerts names is.)
+    const sens = L.alarms instanceof Set ? L.alarms : new Set([...(pic.alerts ?? []).map(a => a?.path), ...(pic.files ?? []).filter(f => alarmOf(f)).map(f => f.path)].filter(p => typeof p === "string"));
+    const alarmed = new Set((pic.alerts ?? []).filter(a => typeof a?.proc === "string" && sens.has(a.path)).map(a => a.proc));
     const cap = Number.isFinite(o.cap) && o.cap >= 0 ? Math.floor(o.cap) : Infinity, keepIds = o.keep instanceof Set ? o.keep : new Set();
     // ((SHOW-M5) The chips' lens (tree.js L.lens, L.bright): the cables of the processes it leaves out fade to nothing and
     // keep their places (the video's: every cable's exit is worked out, the left-out ones drawn at 0), the ripples and

@@ -357,7 +357,8 @@ export class Nav {
     if (this.docking) { m.say("Putting the monitor beside your terminal: its \u2715 closes it once its pane is there", cx); return; }
     // ((PS) In a pane: that pane alone.)
     if (this.form === "pane") { this.closePane(cx); return; }
-    if (!s) { m.say("No space is marked: the chip at the top left lists the spaces to mark one", cx); return; }
+    // ((ALERT-2Cc, HANDTEST-2C's finding) What really lists them in tree mode's bar: "…" › Marked space.)
+    if (!s) { m.say(`No space is marked: ${m.treeOn() ? "\u2026 \u203a Marked space" : "the chip at the top left"} lists the spaces to mark one`, cx); return; }
     if (s.missing || m.state === "remote") { this.unmark(s.id); this.emptyPanes(s.id); return; }
     this.closing = true;
     cx.spawn(async cx => {
