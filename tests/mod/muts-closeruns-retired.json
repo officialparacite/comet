@@ -1,0 +1,22 @@
+[
+ {
+  "list": "muts-mod2c4.json",
+  "mutant": [
+   "MOD2C4-99 (MOD-2C4d, the review's issue 3) a circle's newest run takes its earlier runs' touches (cargo --version reopens target/) (re-aimed MOD-2C4e)",
+   "tree.js",
+   "    if (!(at - d > rec.at) || !(at > X.floor) || at - d < r.started) continue;",
+   "    if (!(at - d > rec.at) || !(at > X.floor)) continue;"
+  ],
+  "why": "CLOSE-RUNS: the rule reads each touch's run key, so a circle's start is never compared with a touch's time (the line it planted on is gone); the bug it stood for (a circle's newest run taking its earlier runs' touches) is truth2c 12(b)'s waiting cases, on now, and muts-closeruns.json CR-33 and CR-36 plant it on the run keys"
+ },
+ {
+  "list": "muts-mod2c4.json",
+  "mutant": [
+   "MOD2C4-100 (MOD-2C4d, issue 3) the toucher's own start, not its run's",
+   "tree.js",
+   "started: Number.isFinite(top.started) ? top.started : -Infinity,",
+   "started: Number.isFinite(pr.started) ? pr.started : -Infinity,"
+  ],
+  "why": "CLOSE-RUNS: no start is read any more (a run's top is found by its key's walk, never by a circle's or a process's start): its line is gone and nothing on the new lines stands for it"
+ }
+]

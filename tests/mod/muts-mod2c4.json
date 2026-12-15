@@ -210,15 +210,15 @@
 "      if (true) { open.set(k, false); continue; }"
 ],
 [
-"MOD2C4-35 (item 7) a close gives way to its own programs too (re-aimed MOD-2C4d: the close rule's rewrite) (re-aimed MOD-2C4e)",
+"MOD2C4-35 (item 7) a close gives way to its own programs too (re-aimed MOD-2C4d: the close rule's rewrite) (re-aimed MOD-2C4e) (re-aimed CLOSE-RUNS)",
 "tree.js",
-"c = r.prompt || mine.has(r.key) ? NEVER : r;",
+"c = r.prompt || mine.has(r.top) ? NEVER : r;",
 "c = r.prompt ? NEVER : r;"
 ],
 [
-"MOD2C4-36 (item 7) a run is the toucher itself (each new rustc reopens target/ mid-build)",
-"tree.js",
-"    if (shellOf(up) || agents.has(up.id) || agents.has(top.id)) break;\n    top = up;",
+"MOD2C4-36 (item 7) a run is the toucher itself (each new rustc reopens target/ mid-build) (re-aimed CLOSE-RUNS)",
+"runs.js",
+"    if (u === undefined || agentCircle(e.c, A) || rootCircle(u.c) || toolShell(u, T, A) || agentCircle(u.c, A)) break;\n    top = up;",
 "    break;"
 ],
 [
@@ -234,10 +234,10 @@
 "      if (groupKeyOf(k)) { open.set(k, false); reopenedKeys.push(k); } else open.delete(k);"
 ],
 [
-"MOD2C4-39 (item 7) a close records nobody (any touch, its own programs' too, opens it)",
+"MOD2C4-39 (item 7) a close records nobody (any touch, its own programs' too, opens it) (re-aimed CLOSE-RUNS)",
 "tree.js",
-"      if (r && !seen.has(k)) { seen.add(k); runs.push(r); }",
-"      if (false) { seen.add(k); runs.push(r); }"
+"if (!seen.has(top)) { seen.add(top); runs.push(top); }",
+"if (false) { seen.add(top); runs.push(top); }"
 ],
 [
 "MOD2C4-40 (item 7) another copy's close laid out only at its next picture",
@@ -594,33 +594,21 @@
 "  { if"
 ],
 [
-"MOD2C4-99 (MOD-2C4d, the review's issue 3) a circle's newest run takes its earlier runs' touches (cargo --version reopens target/) (re-aimed MOD-2C4e)",
-"tree.js",
-"    if (!(at - d > rec.at) || !(at > X.floor) || at - d < r.started) continue;",
-"    if (!(at - d > rec.at) || !(at > X.floor)) continue;"
+"MOD2C4-101 (MOD-2C4d, the lead's item 4) what the prompt's programs start (starship's git) reopens (re-aimed CLOSE-RUNS)",
+"runs.js",
+"    if (!prompt && promptRun(u.r)) prompt = true;\n",
+""
 ],
 [
-"MOD2C4-100 (MOD-2C4d, issue 3) the toucher's own start, not its run's",
-"tree.js",
-"started: Number.isFinite(top.started) ? top.started : -Infinity,",
-"started: Number.isFinite(pr.started) ? pr.started : -Infinity,"
-],
-[
-"MOD2C4-101 (MOD-2C4d, the lead's item 4) what the prompt's programs start (starship's git) reopens",
-"tree.js",
-"prompt: fromPrompt(pr, pb) };",
-"prompt: promptProgram(pr) };"
-],
-[
-"MOD2C4-102 (MOD-2C4d, item 4) starship not one of the prompt's programs",
-"tree.js",
+"MOD2C4-102 (MOD-2C4d, item 4) starship not one of the prompt's programs (re-aimed CLOSE-RUNS)",
+"runs.js",
 "Object.freeze([Object.freeze([\"starship\", null]), ",
 "Object.freeze(["
 ],
 [
-"MOD2C4-103 (MOD-2C4d, item 4) any mise or zoxide run taken for the prompt's (a typed mise install never reopens)",
-"tree.js",
-"(sub === null || (Array.isArray(pr?.argv) && String(pr.argv[1] ?? \"\") === sub))",
+"MOD2C4-103 (MOD-2C4d, item 4) any mise or zoxide run taken for the prompt's (a typed mise install never reopens) (re-aimed CLOSE-RUNS)",
+"runs.js",
+"(sub === null || String(a[1] ?? \"\") === sub)",
 "true"
 ],
 [
@@ -642,10 +630,10 @@
 "  const since = now - life;"
 ],
 [
-"MOD2C4-107 (MOD-2C4d, issue 16) a touch at or before Row life's floor reopens (re-aimed MOD-2C4e)",
+"MOD2C4-107 (MOD-2C4d, issue 16) a touch at or before Row life's floor reopens (re-aimed MOD-2C4e) (re-aimed CLOSE-RUNS)",
 "tree.js",
-"  if (cur !== null && !((late ? e.real : cur) > rec.at && cur > X.floor)) return false;\n  const d = late ? cur - e.real : 0;\n  let inside = null;\n  CLOSE_LOOKS.rows += who.length;\n  for (let i = 0; i < who.length; i++) {\n    const w = who[i];\n    if (!Array.isArray(w)) continue;\n    let r = cls.get(w[0]);\n    if (r === undefined) r = classOf(w[0], mine, X, cls);\n    if (r === NEVER || r === GONE) continue;\n    const at = Number(w[3]);\n    if (!(at - d > rec.at) || !(at > X.floor) || at - d < r.started) continue;",
-"  if (cur !== null && !((late ? e.real : cur) > rec.at)) return false;\n  const d = late ? cur - e.real : 0;\n  let inside = null;\n  CLOSE_LOOKS.rows += who.length;\n  for (let i = 0; i < who.length; i++) {\n    const w = who[i];\n    if (!Array.isArray(w)) continue;\n    let r = cls.get(w[0]);\n    if (r === undefined) r = classOf(w[0], mine, X, cls);\n    if (r === NEVER || r === GONE) continue;\n    const at = Number(w[3]);\n    if (!(at - d > rec.at) || at - d < r.started) continue;"
+"  if (cur !== null && !((late ? e.real : cur) > rec.at && cur > X.floor)) return false;\n  const d = late ? cur - e.real : 0;\n  // (Touch AT (ms, as the row says it) by run K: after the close and the floor, by a run that isn't the close's.)\n  const after = (at, k) => {\n    if (typeof k !== \"string\") return false;\n    let r = cls.get(k);\n    if (r === undefined) r = classOf(k, mine, X, cls);\n    return r !== NEVER && at - d > rec.at && at > X.floor;",
+"  if (cur !== null && !((late ? e.real : cur) > rec.at)) return false;\n  const d = late ? cur - e.real : 0;\n  // (Touch AT (ms, as the row says it) by run K: after the close and the floor, by a run that isn't the close's.)\n  const after = (at, k) => {\n    if (typeof k !== \"string\") return false;\n    let r = cls.get(k);\n    if (r === undefined) r = classOf(k, mine, X, cls);\n    return r !== NEVER && at - d > rec.at;"
 ],
 [
 "MOD2C4-108 (MOD-2C4d, the review's issue 14) a reopened group's key kept for good",
@@ -678,10 +666,10 @@
 "    if (!sid) return;"
 ],
 [
-"MOD2C4-113 (MOD-2C4d, issue 15: RV-8) a toucher the picture no longer has reopens (re-aimed MOD-2C4e)",
+"MOD2C4-113 (MOD-2C4d, issue 15: RV-8) a toucher the picture no longer has reopens (re-aimed MOD-2C4e) (re-aimed CLOSE-RUNS)",
 "tree.js",
-"    if (r === NEVER || r === GONE) continue;",
-"    if (r === NEVER) continue;"
+"    if (typeof k !== \"string\") return false;\n    let r = cls.get(k);",
+"    if (typeof k !== \"string\") return at - d > rec.at && at > X.floor;\n    let r = cls.get(k);"
 ],
 [
 "MOD2C4-114 (MOD-2C4d, the review's issue 5) every entry judged at every layout",
@@ -966,16 +954,16 @@
 ""
 ],
 [
-"MOD2C4-161 (MOD-2C4e, issue 5) a toucher looked up again for each of its rows",
+"MOD2C4-161 (MOD-2C4e, issue 5) a toucher looked up again for each of its rows (re-aimed CLOSE-RUNS)",
 "tree.js",
-"  cls.set(id, c);\n  return c;",
+"  cls.set(key, c);\n  return c;",
 "  return c;"
 ],
 [
-"MOD2C4-162 (MOD-2C4e, issue 5) the folder's insides worked out for every entry",
+"MOD2C4-162 (MOD-2C4e, issue 5) the folder's insides worked out for every entry (re-aimed CLOSE-RUNS)",
 "tree.js",
-"    let r = cls.get(w[0]);\n    if (r === undefined) r = classOf(w[0], mine, X, cls);\n    if (r === NEVER || r === GONE) continue;",
-"    if (inside === null) { CLOSE_LOOKS.inside++; inside = insideOf(a ?? X.abs(e.path), F, pat); if (!inside) return false; }\n    let r = cls.get(w[0]);\n    if (r === undefined) r = classOf(w[0], mine, X, cls);\n    if (r === NEVER || r === GONE) continue;"
+"    if (!Array.isArray(w)) continue;\n    let by = after(Number(w[3]), runOfRow(w));",
+"    if (!Array.isArray(w)) continue;\n    if (inside === null) { CLOSE_LOOKS.inside++; inside = insideOf(a ?? X.abs(e.path), F, pat); if (!inside) return false; }\n    let by = after(Number(w[3]), runOfRow(w));"
 ],
 [
 "MOD2C4-163 (MOD-2C4e, the review of MOD-2C4d's issue 6) the files rows' reads lose `details`",

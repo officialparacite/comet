@@ -173,6 +173,8 @@ LIST_SUITES["muts-mem2c.json"] = "soak.mjs"
 # ((MOD-2C4) The truth check's mod findings: folder rows, a removed folder's ✕, the ripples' order, the binary's words, the
 # chips per kind, Watch's closing line, a folder closed by hand giving way: tests/mod/truth2c.mjs.)
 LIST_SUITES["muts-mod2c4.json"] = "truth2c.mjs"
+# ((CLOSE-RUNS) The close rule by run key: truth2c.mjs (T2C_ONLY=9,12,25: its sections 9, 12 and 25 hold every check).)
+LIST_SUITES["muts-closeruns.json"] = "truth2c.mjs"
 # (Part MOD-2C4, the Cloud Desktop's s2b failure: History's and the tree's folder rows along the log against afresh.)
 LIST_SUITES["muts-mod2c4-s2b.json"] = "s2b.mjs"
 # ((MERGE-2M2b2) The truth merge's rule: a row lit by its own touch alone (`/`, a space's row) never kept by mod-2c-speed's

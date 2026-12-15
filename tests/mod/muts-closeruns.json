@@ -1,0 +1,224 @@
+[
+ [
+  "CR-0 (comment only, must survive) runs.js's walk words",
+  "runs.js",
+  "// (How far a walk goes at most: a chain of `up`s that loops never hangs it.)\n",
+  "// (How far a walk goes at most: a chain of `up`s that loops back never hangs it.)\n"
+ ],
+ [
+  "CR-1 (the run table) runs not shown left out of the table (a row's run past its 5 s no entry: its own top)",
+  "runs.js",
+  "for (const r of list) if (r && typeof r.key === \"string\") { T.by.set(r.key, { r, c }); keys.push(r.key); }",
+  "for (const r of list) if (r && typeof r.key === \"string\" && r.shown !== false) { T.by.set(r.key, { r, c }); keys.push(r.key); }"
+ ],
+ [
+  "CR-2 (the run table) a record's runs (count 0) left out",
+  "runs.js",
+  "  const list = c && typeof c.id === \"string\" && Array.isArray(c.runs) ? c.runs : null;",
+  "  const list = c && typeof c.id === \"string\" && Array.isArray(c.runs) && c.count !== 0 ? c.runs : null;"
+ ],
+ [
+  "CR-3 (the run table) a circle let go keeps its runs (gone ids not dropped)",
+  "runs.js",
+  "  for (const ids of [gone, set]) for (const id of Array.isArray(ids) ? ids : []) {",
+  "  for (const ids of [set]) for (const id of Array.isArray(ids) ? ids : []) {"
+ ],
+ [
+  "CR-4 (the run table) a circle set again keeps the runs it no longer lists",
+  "runs.js",
+  "    for (const k of keys) if (T.by.get(k)?.c?.id === id) T.by.delete(k);",
+  "    for (const k of keys) if (T.by.get(k)?.c?.id === id && gone.includes(id)) T.by.delete(k);"
+ ],
+ [
+  "CR-5 (the run table) a picture's table its Book's whatever changed since (an older picture reads the newer table)",
+  "runs.js",
+  "  if (m !== undefined && m.T.n === m.n) return m.T;",
+  "  if (m !== undefined) return m.T;"
+ ],
+ [
+  "CR-6 (the run table) every picture's table built from every circle (the Book's never used)",
+  "runs.js",
+  "  if (m !== undefined && m.T.n === m.n) return m.T;",
+  "  if (false) return m.T;"
+ ],
+ [
+  "CR-7 (the run table) a table built once per array whatever was pushed to it since",
+  "runs.js",
+  "  if (o === undefined || o.len !== procs.length) { o = { T: runsWhole(procs), len: procs.length }; OWN.set(procs, o); }",
+  "  if (o === undefined) { o = { T: runsWhole(procs), len: procs.length }; OWN.set(procs, o); }"
+ ],
+ [
+  "CR-8 (the run table) the version never moves (an older picture reads the Book's table as it is now)",
+  "runs.js",
+  "  if (n) T.n++;\n",
+  "  if (n) T.n += 0;\n"
+ ],
+ [
+  "CR-9 (the Book) every picture's run table built from every circle (D's procs not used)",
+  "changes.js",
+  "    this.runs = pd !== null && this.runs !== null && this.last !== null && this.runsFor === this.last ? runsApply(this.runs, this.P.by, pd.set, pd.gone) : runsWhole(this.P.list);",
+  "    this.runs = runsWhole(this.P.list);"
+ ],
+ [
+  "CR-10 (the Book) the table not marked on the picture (each picture builds its own)",
+  "changes.js",
+  "    runsMark(pic.procs, this.runs);\n",
+  "\n"
+ ],
+ [
+  "CR-11 (the Book) the procs' set ignored (only what went is dropped)",
+  "changes.js",
+  "runsApply(this.runs, this.P.by, pd.set, pd.gone)",
+  "runsApply(this.runs, this.P.by, [], pd.gone)"
+ ],
+ [
+  "CR-12 (the agent by path) folders compared as plain() reads them (~/.kiro/extensions/…/java taken for Kiro CLI's)",
+  "runs.js",
+  "  return parts.some(d => AGENT_FOLDERS.includes(d));",
+  "  return parts.some(d => AGENT_FOLDERS.map(plain).includes(plain(d)));"
+ ],
+ [
+  "CR-13 (the agent by path) the file's own name counts as a folder (/usr/local/bin/kiro-cli by path)",
+  "runs.js",
+  "  const parts = real.split(\"/\");\n  parts.pop();\n",
+  "  const parts = real.split(\"/\");\n"
+ ],
+ [
+  "CR-14 (the agent by path) no path rule (Kiro CLI 3.10's node no agent)",
+  "runs.js",
+  "  if (A.ids.has(c.id) || agentByPath(c.real)) return true;",
+  "  if (A.ids.has(c.id)) return true;"
+ ],
+ [
+  "CR-15 (the agents) this space's agents by name alone (agentIds not read)",
+  "runs.js",
+  "  if (A.ids.has(c.id) || agentByPath(c.real)) return true;",
+  "  if (agentByPath(c.real)) return true;"
+ ],
+ [
+  "CR-16 (the agents) no agent by name (another space's kiro-cli no agent)",
+  "runs.js",
+  "  return n !== \"\" && A.named.has(n);",
+  "  return false;"
+ ],
+ [
+  "CR-17 (the agents) the picture's own agents' names not known (another space's claude no agent)",
+  "runs.js",
+  "  for (const p of procs) { const a = p && typeof p.agent === \"string\" ? plain(p.agent) : \"\"; if (a) named.add(a); }\n",
+  "\n"
+ ],
+ [
+  "CR-18 (the walk) another space's family root no stop (t3's npm walks to its shell: kept closed)",
+  "runs.js",
+  "export const rootCircle = c => Boolean(c) && (shellOf(c) || (c.outside === true && c.parent == null && typeof c.id === \"string\" && !c.id.includes(\"/\")));",
+  "export const rootCircle = c => Boolean(c) && shellOf(c);"
+ ],
+ [
+  "CR-19 (the walk) every outsider with no parent taken for a family root (t3's rustc its own top)",
+  "runs.js",
+  "(c.outside === true && c.parent == null && typeof c.id === \"string\" && !c.id.includes(\"/\"))",
+  "(c.outside === true && c.parent == null)"
+ ],
+ [
+  "CR-20 (the walk) no tool shell stop (a tool call's commands share its zsh as their top)",
+  "runs.js",
+  "  if (!u || !shellName(u.c)) return false;",
+  "  if (true) return false;"
+ ],
+ [
+  "CR-21 (the walk) a tool shell by its id (…/kiro-cli/zsh), not by its run's up (Kiro CLI 3.10's zsh under node no tool shell)",
+  "runs.js",
+  "  if (!u || !shellName(u.c)) return false;",
+  "  if (!u || !shellName(u.c) || !String(u.c.id).endsWith(\"/kiro-cli/zsh\")) return false;"
+ ],
+ [
+  "CR-23 (the walk) an agent no top of its own (Kiro under a wrapper script walks to the script)",
+  "runs.js",
+  "if (u === undefined || agentCircle(e.c, A) || rootCircle(u.c)",
+  "if (u === undefined || rootCircle(u.c)"
+ ],
+ [
+  "CR-24 (the walk) the walk goes on past a terminal's shell (every command's top the shell)",
+  "runs.js",
+  "agentCircle(e.c, A) || rootCircle(u.c) || toolShell(u, T, A)",
+  "agentCircle(e.c, A) || toolShell(u, T, A)"
+ ],
+ [
+  "CR-25 (the walk) no stop below an agent (Kiro's rg walks to Kiro: each tool call one top)",
+  "runs.js",
+  " || toolShell(u, T, A) || agentCircle(u.c, A)) break;",
+  " || toolShell(u, T, A)) break;"
+ ],
+ [
+  "CR-26 (the walk) the top is the run itself whatever the walk found",
+  "runs.js",
+  "  return { top, prompt };",
+  "  return { top: key, prompt };"
+ ],
+ [
+  "CR-27 (the prompt) a run's program its whole first word (by its path, /opt/homebrew/bin/zoxide add, no prompt's)",
+  "runs.js",
+  "  const n = lastPart(a[0]).replace(/^-/, \"\");",
+  "  const n = String(a[0]).replace(/^-/, \"\");"
+ ],
+ [
+  "CR-28 (the prompt) a leading - kept",
+  "runs.js",
+  "  const n = lastPart(a[0]).replace(/^-/, \"\");",
+  "  const n = lastPart(a[0]);"
+ ],
+ [
+  "CR-33 (the close record) each run recorded as itself, not its top (the build's next rustc reopens)",
+  "tree.js",
+  "const add = k => { if (typeof k !== \"string\") return; const top = runWalk(k, T, C).top;",
+  "const add = k => { if (typeof k !== \"string\") return; const top = k;"
+ ],
+ [
+  "CR-34 (the close record) a row's kind runs not recorded",
+  "tree.js",
+  "      if (o !== null) for (const k in kr) if (Number(o[k]) > since) add(kr[k]);\n",
+  ""
+ ],
+ [
+  "CR-35 (the close record) closeOf reads the old shape ([id, pid] pairs): every record a close against nobody",
+  "tree.js",
+  "v.runs.filter(x => typeof x === \"string\")",
+  "v.runs.filter(x => Array.isArray(x) && typeof x[0] === \"string\")"
+ ],
+ [
+  "CR-36 (the judge) a run compared with the close's by its own key, not its top's (build 1's next rustc reopens)",
+  "tree.js",
+  "  const r = X.run(key), c = r.prompt || mine.has(r.top) ? NEVER : r;",
+  "  const r = X.run(key), c = r.prompt || mine.has(key) ? NEVER : r;"
+ ],
+ [
+  "CR-38 (the judge) a row's kind runs not judged (a third run's write under build 1's newer read kept closed)",
+  "tree.js",
+  "    if (!by) { const kr = kindRunsOf(w), o = kr === null ? null : timesOf(w); if (o !== null) for (const k in kr) if (after(Number(o[k]), kr[k])) { by = true; break; } }\n",
+  ""
+ ],
+ [
+  "CR-40 (the judge) a row's run read at w[4] whatever its kinds (a kinds row's run never found: passed over)",
+  "lens.js",
+  "export const runOfRow = w => { if (!Array.isArray(w)) return null; const r = w[runAt(w)]; return typeof r === \"string\" ? r : null; };",
+  "export const runOfRow = w => { if (!Array.isArray(w)) return null; const r = w[4]; return typeof r === \"string\" ? r : null; };"
+ ],
+ [
+  "CR-41 (join.js) an added space's runs of a kept circle dropped (REV-ENG-2C9's finding 4 back)",
+  "join.js",
+  "      if (seen.has(String(p.id))) { const i = at.get(String(p.id)); if (i !== undefined) procs[i] = mergeRuns(procs[i], p); continue; }",
+  "      if (seen.has(String(p.id))) continue;"
+ ],
+ [
+  "CR-42 (join.js) merged runs listed twice",
+  "join.js",
+  "more = b.runs.filter(r => r && typeof r.key === \"string\" && !have.has(r.key));",
+  "more = b.runs.filter(r => r && typeof r.key === \"string\");"
+ ],
+ [
+  "CR-43 (join.js) the added space's runs in place of the kept entry's",
+  "join.js",
+  "return more.length ? { ...a, runs: [...(Array.isArray(a.runs) ? a.runs : []), ...more] } : a;",
+  "return more.length ? { ...a, runs: [...more] } : a;"
+ ]
+]

@@ -84,10 +84,10 @@
   "    let L = null;\n    if (L) M.delete(id); else L = lateStore();"
  ],
  [
-  "SM4-14 a drop empties the late copies",
+  "SM4-14 a drop empties the late copies (re-aimed CLOSE-RUNS)",
   "changes.js",
-  "this.at = null; this.last = null; this.trust = false; if (why) this.why = why; }",
-  "this.at = null; this.last = null; this.trust = false; this.late.came = new Map(); if (why) this.why = why; }"
+  "this.runsFor = null; this.trust = false; if (why) this.why = why; }",
+  "this.runsFor = null; this.trust = false; this.late.came = new Map(); if (why) this.why = why; }"
  ],
  [
   "SM4-15 a late delete's time not moved",
