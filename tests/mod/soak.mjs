@@ -1165,7 +1165,11 @@ if (on(15)) {
     const lay = S.open(mod.main.default, {}), pane = S.open(mod.main.default, { dock: "tok1" }), roots = [lay, pane];
     // ((SHARE-2C) The timers due now run in every frame (advance 0): a view woken in its own copy by another's answer (feed.js)
     // takes it from its root render's 0 ms timer, as Herdr runs it on its next turn.)
-    const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); for (const r of roots) if (!w.h.dead.has(r)) S.draw(r); await S.settle(); await S.advance(0); await S.settle(); };
+    // ((SHARE-2Cb) And every view drawn again after them, as Herdr draws a view on its next frame once it notified: a pane that
+    // took the layout's picture in that timer was drawn a frame later than with an ask of its own, so the rows it had drawn at
+    // the frame's end were those from before its take (the PC's soak 15 at 3d287267, both reels: "picture 1 differs", the
+    // pane's drawn row ids 41 against 68), with the same rows laid out.)
+    const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); for (const r of roots) if (!w.h.dead.has(r)) S.draw(r); await S.settle(); await S.advance(0); await S.settle(); for (const r of roots) if (!w.h.dead.has(r)) S.draw(r); await S.settle(); };
     for (const [r, size] of [[lay, [2560, 1440]], [pane, [700, 900]]]) { w.root = r; await fr(); await w.resize(...size); }
     w.root = lay;
     await fr(200);
