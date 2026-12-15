@@ -478,6 +478,10 @@ if (on()) {
   for (let i = 0; i < 2; i++) { await w.frame(5100); S.draw(k); }
   const asked = w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), notes = (w.h.sharedWrites ?? []).filter(([key, v]) => key === "comet.note" && v).length;
   assert.deepEqual([asked, notes, w.h.panes.some(p => p.pane === "p60")], [["p60"], 1, true], `one close asked and one note written while Herdr still lists the pane (${JSON.stringify([asked, notes])})`);
+  // Two more watch runs of the layout's copy now: the pane on its way out isn't counted (it would look the newest, its
+  // records gone, and the kept one would close).
+  S.call(w.root, "event", cx => { w.monitor().nav.capWatch(cx); w.monitor().nav.capWatch(cx); });
+  assert.deepEqual(w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), ["p60"], "the watch counts no pane on its way out");
   // A dock meanwhile (Herdr quick again): its cap closes the kept pane, never the one on its way again.
   w.h.commandLag = 0;
   await besideDock(w);
