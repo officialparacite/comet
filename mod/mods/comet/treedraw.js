@@ -533,7 +533,8 @@ function rowsNear(I, B, G, mv, now) {
 // each drawn on its way (SHOW-M3/M5's rule): 1,151-3,091 row elements a render for the ~60 built, up to 63 ms in node and
 // past Herdr's 50 ms in its engine (the random runs' cut renders, WorldPart's and MetersPart's, ten with one docked pane
 // alone); bounding the rows drawn instead left rows crossing the view undrawn for the whole glide (Herdr glides what the
-// move's render drew). Moves up to this many glide as before. Measured (Dec 15 2026, busy2c-report.md): on the owner's
+// move's render drew). Moves up to this many glide as before ((BUSY-2Cb) past the slots of what's built the move leaves
+// empty: wayCount). Measured (Dec 15 2026, busy2c-report.md): on the owner's
 // reel (480 pictures, one pane, Busy folders open and Dead boxes gray) the worst rows' render in node went 63.1 -> 8.8 ms (meters
 // 21.1 -> 3.4), none over 12; in Herdr's engine (herdr-app check, show5 §8's scene) a move of 197 rows on their way, the
 // most that glides, renders its rows in 14.1-15.3 ms and its meters in 5.2-5.8, a move of 367 taken at once in 6.6 and 1.3
@@ -544,13 +545,21 @@ export const ONCE = { rows: AT_ONCE_ROWS };
 /** ((BUSY-2C) How many rows the render at NOW would draw on their way out of what's built B (I's rows at indices IX, the
  * rows going), by listRows' own checks (NEAR, SEEN), writing nothing; it stops counting past MOST. Every row going that's
  * drawn counts (many go into one folder: Busy folders open's folds closed in view drew 1,154 of them at its place); a row
- * placed where what's built meets doesn't: what's built holds one a slot. 0 while nothing moves. */
+ * placed where what's built meets doesn't: what's built holds one a slot. 0 while nothing moves.
+ * ((BUSY-2Cb, REV-SHARE-BUSY's Medium 1 and its trial p10) The slots of what's built that no row placed there fills (its rows
+ * gone) are free for rows on their way: the count is the rows on their way past those slots, so a render still draws at
+ * most MOST rows more than what's built holds. With Busy folders open off, a chip click that left 4 of 211 rows passed 200
+ * on its 207 rows going and they vanished at once, where SHOW-M5's toggle fades them into their folders; under Busy folders
+ * open what's built is full, nothing is free and nothing changes.) */
 function wayCount(mv, I, ix, P, B, G, now, near, seen, pin, most) {
   if (!mv.active(now) || ix.length + mv.leave.size <= most) return 0;
+  let inB = 0;
+  for (const i of ix) { const r = I.list[i], p = P.at.get(r.key); if (!p || r.key === pin) continue; const a = I.above[i], above = a === a ? a : null; if (!(p.top + G.rowH < B.y0 || (above ?? p.top) > B.y1)) inB++; }
+  const free = Math.max(0, Math.floor((B.y1 - B.y0) / G.rowH) - inB), lim = most + free;
   let n = 0;
   for (const x of mv.leaving(now)) {
     const y0 = mv.posAt(x.key, now) ?? x.y, y1 = x.way ?? x.y;
-    if ((near(y0, y1) || seen(x.key, y0, y1)) && ++n > most) return n;
+    if ((near(y0, y1) || seen(x.key, y0, y1)) && ++n > lim) return n - free;
   }
   for (const i of ix) {
     const r = I.list[i], p = P.at.get(r.key);
@@ -558,10 +567,10 @@ function wayCount(mv, I, ix, P, B, G, now, near, seen, pin, most) {
     const a = I.above[i], above = a === a ? a : null;
     if (!(p.top + G.rowH < B.y0 || (above ?? p.top) > B.y1)) continue;
     const e = mv.enter.get(r.key);
-    if (e && !e.back) { const s0 = e.start ?? mv.startSeen(r.key, now); if ((near(s0, p.y) || seen(r.key, s0, p.y)) && ++n > most) return n; }
-    else { const y0 = mv.posAt(r.key, now) ?? p.y; if ((near(y0, p.y) || seen(r.key, y0, p.y)) && ++n > most) return n; }
+    if (e && !e.back) { const s0 = e.start ?? mv.startSeen(r.key, now); if ((near(s0, p.y) || seen(r.key, s0, p.y)) && ++n > lim) return n - free; }
+    else { const y0 = mv.posAt(r.key, now) ?? p.y; if ((near(y0, p.y) || seen(r.key, y0, p.y)) && ++n > lim) return n - free; }
   }
-  return n;
+  return n - free;
 }
 // ((FRAMES-B2, cut 3) Each row's work for layout L at places P, geometry G and zoom Z, kept in UI.was (made afresh when
 // any of them is another); a row's colours by the row drawn (the kept ones' objects never change).)

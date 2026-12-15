@@ -72,21 +72,21 @@
   "export const AT_ONCE_ROWS = 2000;"
  ],
  [
-  "BZ-12 (treedraw.js wayCount) the rows going aren't counted",
+  "BZ-12 (treedraw.js wayCount) the rows going aren't counted (re-aimed by BUSY-2Cb: the count past the free slots)",
   "treedraw.js",
-  "    if ((near(y0, y1) || seen(x.key, y0, y1)) && ++n > most) return n;\n  }\n  for (const i of ix) {",
-  "    if (false && (near(y0, y1) || seen(x.key, y0, y1)) && ++n > most) return n;\n  }\n  for (const i of ix) {"
+  "    if ((near(y0, y1) || seen(x.key, y0, y1)) && ++n > lim) return n - free;\n  }\n  for (const i of ix) {",
+  "    if (false && (near(y0, y1) || seen(x.key, y0, y1)) && ++n > lim) return n - free;\n  }\n  for (const i of ix) {"
  ],
  [
-  "BZ-13 (treedraw.js wayCount) the rows coming in aren't counted",
+  "BZ-13 (treedraw.js wayCount) the rows coming in aren't counted (re-aimed by BUSY-2Cb: the count past the free slots)",
   "treedraw.js",
-  "if (e && !e.back) { const s0 = e.start ?? mv.startSeen(r.key, now); if ((near(s0, p.y) || seen(r.key, s0, p.y)) && ++n > most) return n; }",
+  "if (e && !e.back) { const s0 = e.start ?? mv.startSeen(r.key, now); if ((near(s0, p.y) || seen(r.key, s0, p.y)) && ++n > lim) return n - free; }",
   "if (e && !e.back) { continue; }"
  ],
  [
-  "BZ-14 (treedraw.js wayCount) the kept rows aren't counted",
+  "BZ-14 (treedraw.js wayCount) the kept rows aren't counted (re-aimed by BUSY-2Cb: the count past the free slots)",
   "treedraw.js",
-  "    else { const y0 = mv.posAt(r.key, now) ?? p.y; if ((near(y0, p.y) || seen(r.key, y0, p.y)) && ++n > most) return n; }",
+  "    else { const y0 = mv.posAt(r.key, now) ?? p.y; if ((near(y0, p.y) || seen(r.key, y0, p.y)) && ++n > lim) return n - free; }",
   "    else { continue; }"
  ],
  [
@@ -142,5 +142,23 @@
   "treedraw.js",
   "    mv.reachNow = R;\n",
   "    mv.reachNow = null;\n"
+ ],
+ [
+  "BZ-24 (treedraw.js wayCount, BUSY-2Cb) no slot of what's built free for rows on their way (a Busy-off chip click taken at once)",
+  "treedraw.js",
+  "  const free = Math.max(0, Math.floor((B.y1 - B.y0) / G.rowH) - inB), lim = most + free;",
+  "  const free = 0, lim = most + free;"
+ ],
+ [
+  "BZ-25 (treedraw.js wayCount, BUSY-2Cb) every slot of what's built free, the rows placed there not counted against them",
+  "treedraw.js",
+  "  const free = Math.max(0, Math.floor((B.y1 - B.y0) / G.rowH) - inB), lim = most + free;",
+  "  const free = Math.max(0, Math.floor((B.y1 - B.y0) / G.rowH)), lim = most + free;"
+ ],
+ [
+  "BZ-26 (treedraw.js wayCount, BUSY-2Cb) a count that stays under its limit answered with the rows in the free slots too",
+  "treedraw.js",
+  "  return n - free;\n}",
+  "  return n;\n}"
  ]
 ]

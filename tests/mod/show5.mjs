@@ -487,6 +487,42 @@ if (on(8)) {
   assert(C && C.jumps === C.n && C.rowSprings === 0 && C.n <= c.frames[c.frames.length - 1].n, `the rows' render after it: every row at its place with no spring, no more rows than at rest (${C?.jumps} of ${C?.n})`);
   assert(c.frames.slice(c0).every(f => !f.active && f.spr === 0) && c.missMost === 0, "nothing moves after it, none in the view undrawn");
   pass(`8c: Busy folders open turned off again, the fold closing (${uc.wayMost} rows on their way) is taken at once by the meters' render drawn first (${c.firstMeters.ids} meters, ${c.metersRest} at rest), the rows' render after it at their places with no spring`);
+  // ((BUSY-2Cb) 8h: what's built full (8's scene, aaa/ 450 files: 217 rows on their way unbounded): no slot is free, so a move
+  // just past AT_ONCE_ROWS is still taken at once (the free slots are only those the move leaves empty).)
+  const uh = await run8(450, Infinity), hh = await run8(450, N8);
+  assert(uh.wayMost > N8 && uh.wayMost < N8 + 40, `(without the bound it draws ${uh.wayMost} rows on their way, just past ${N8})`);
+  assert.equal(hh.onceN, 1, `with what's built full, a move of ${uh.wayMost} rows on their way is taken at once (${hh.onceN}; ${JSON.stringify(hh.onceLast)})`);
+  pass(`8h: what's built full, a move of ${uh.wayMost} rows on their way (just past ${N8}, no slot free) is still taken at once`);
+  // ((BUSY-2Cb, REV-SHARE-BUSY's Medium 1) 8g: Busy folders open off, 19 folders of 10 files and one written file (211 rows,
+  // under his 224), a click on the written chip alone: 207 rows go into their folders. Rows on their way use the slots of
+  // what's built that the move leaves empty (treedraw.js wayCount), so it glides, as SHOW-M5's chip toggle does: the rows
+  // going drawn fading into their folders, no render drawing more than ONCE.rows rows past what's built holds.)
+  {
+    const sp = riftSpace(), T0 = 1796731733998, at = T0 + 600, files = [];
+    const nm = d => `d${String.fromCharCode(97 + Math.floor(d / 26))}${String.fromCharCode(97 + d % 26)}`;
+    for (let d = 0; d < 19; d++) for (let i = 0; i < 10; i++) {
+      const write = d === 0 && i === 0;
+      files.push({ path: `${nm(d)}/g${String.fromCharCode(97 + i)}.rs`, did: write ? "write" : "read", last: T0 + 500, score: 1, who: [["p1", write ? "write" : "read", 1, T0 + 500]] });
+    }
+    const pic = { comet: 1, kind: "picture", seq: 1, at, space: { id: sp.id, name: "rift", folder: sp.folder }, procs: [proc("p1", "rustc", { started: T0 })], files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+    const w = await world({ spaces: [sp], pics: [pic], size: [1200, 900] }), m = w.monitor();
+    await w.frame(); await w.frame(100);
+    for (let f = 0; f < 10; f++) await w.frame(100);
+    const mv = m.list.rowMove, rows0 = m.L?.rows?.length ?? 0, G = m.list.geo(), B = m.list.built, once0 = mv.onceN ?? 0;
+    const slots = Math.floor((B.y1 - B.y0) / G.rowH);
+    let goneMost = 0, drawnMost = 0;
+    const note = () => { const k = m.rowsWas?.get("@rows"); goneMost = Math.max(goneMost, (k?.going ?? []).length); drawnMost = Math.max(drawnMost, (k?.kept?.length ?? 0) + (k?.going?.length ?? 0) + (k?.coming?.length ?? 0)); };
+    assert(!S.shared("comet.show.busy") && rows0 > 200 && rows0 <= 224, `(Busy folders open off, ${rows0} rows)`);
+    if (w.byId("top-kind:write")) await w.click("top-kind:write"); else S.call(w.root, "event", cx => m.filters.chip("write", cx));
+    for (let f = 0; f < 60; f++) { await w.frame(16); note(); }
+    noErrors(w);
+    const rows1 = m.L?.rows?.length ?? 0;
+    assert(rows1 < 10, `(the written chip alone leaves ${rows1} rows)`);
+    assert.equal((mv.onceN ?? 0) - once0, 0, `Busy folders open off, the chip click isn't taken at once (5b36533c: ${JSON.stringify(mv.onceLast)})`);
+    assert(goneMost > 200, `its ${rows0 - rows1} rows going drawn fading into their folders (at most ${goneMost} in a render)`);
+    assert(drawnMost <= slots + N8, `no render draws more than ONCE.rows (${N8}) rows past the ${slots} slots of what's built (${drawnMost})`);
+    pass(`8g: Busy folders open off, a chip click leaving ${rows1} of ${rows0} rows glides: ${goneMost} rows going drawn into their folders in the slots it left empty, no move taken at once, at most ${drawnMost} rows a render (${slots} slots + ${N8})`);
+  }
   // (8d: the list's motion (rowmove.js) around a move taken at once, by its own calls.)
   {
     const RM = await import(modFile("rowmove")), mv = new RM.RowMove(), row = (key, parent = null) => ({ key, parent });
