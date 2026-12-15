@@ -44,8 +44,8 @@ export const compactNum = n => { const v = Math.round(Number(n) || 0), a = Math.
   const [d, u] = a < 1e6 ? [1e3, "k"] : [1e6, "M"], x = v / d;
   return `${Math.abs(x) < 10 ? (Math.floor(x * 10) / 10).toString() : Math.floor(x).toString()}${u}`; };
 // ---------------------------------------------------------------- the round 2 settings (contract round 2, pass-round2)
-// Row life (shared comet.rowlife, seconds): how long a row lives after its last touch. Its steps (the stepper's and the
-// settings row's): 10 s at first.
+// Row life (shared comet.rowlife, seconds): how long a row lives after it lights ((LIFE-2C) its touch's light, MOD-2C6).
+// Its steps (the stepper's and the settings row's): 10 s at first.
 // ((SHOW-M2, the owner, Dec 13 2026) 0.5 s to 10 s by halves (look.js lifeStep: one off them the nearest, above 10 s 10 s):
 // "0.5 s", "1 s", "1.5 s" ... "10 s".)
 export const ROWLIFE_KEY = "comet.rowlife", ROWLIFE_STEPS = Array.from({ length: 20 }, (_, i) => (i + 1) / 2), ROWLIFE = 10;

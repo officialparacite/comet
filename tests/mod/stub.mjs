@@ -472,14 +472,19 @@ const copyProps = () => H().copy?.props ?? {};
 const read = (name, v, key) => { const h = H(); (h.reads ??= []).push({ name, phase: h.phase, view: h.rendering ?? null, ...(key === undefined ? {} : { key }) }); return v; };
 export const props = () => read("props", copyProps());
 export const spaces = () => read("spaces", JSON.parse(JSON.stringify(H().spaces ?? [])));
-// A shared value read in a render subscribes that view: a change redraws it (Herdr re-renders what read it).
+// A shared value read in a render subscribes that view: a change redraws it. ((LIFE-2C) The stub's way, kinder than
+// Herdr's: Herdr draws each copy's root again and never a nested view (h.herdrShared in setShared below).)
 export const shared = k => { const h = H(); if (h.rendering) (h.sharedReaders ??= new Set()).add(h.rendering);
   return read("shared", h.shared.has(k) ? JSON.parse(JSON.stringify(h.shared.get(k))) : null, k); };
 export const setShared = (k, v) => { const h = H(); if (h.phase === "render") (h.renderWrites ??= []).push(k);
   // (B1) Every write, in order, with the host's events (a check can tell a write from a run or an exec before it).
   (h.sharedWrites ??= []).push([k, JSON.parse(JSON.stringify(v ?? null))]); h.events.push(`shared ${k}`);
   const was = JSON.stringify(h.shared.get(k) ?? null); h.shared.set(k, v);
-  if (JSON.stringify(v ?? null) !== was) for (const view of h.sharedReaders ?? []) if (!h.dead.has(view)) dirty(view);
+  // ((LIFE-2C) Herdr's own rule (v0.1.21 window.rs refresh_mods -> watch.rs refresh: the application's view alone): a change
+  // draws each copy's root again and no nested view, whatever read it. h.herdrShared (world({ herdrShared: true })) turns
+  // it on, for checks that a part is told to draw again, not redrawn by a read the stub alone subscribes.)
+  if (JSON.stringify(v ?? null) !== was && h.herdrShared) { for (const c of h.copies.values()) if (!h.dead.has(c.view) && !h.deadCopies.has(c.copy)) dirty(c.view); }
+  else if (JSON.stringify(v ?? null) !== was) for (const view of h.sharedReaders ?? []) if (!h.dead.has(view)) dirty(view);
   return null; };
 export const layouts = () => read("layouts", [...(H().layoutNames ?? ["main", "ram", "comet"])]);
 // Every pane of every tab (Herdr's PaneInfo: a mod pane has terminal null and its mod's name), and the active
