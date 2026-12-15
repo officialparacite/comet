@@ -1,0 +1,44 @@
+[
+ [
+  "FN2CC-0 (comment only) must survive",
+  "tabs.js",
+  "      // ((FINAL-2C, the smoke m2h-s1's kind chips) RELIT: the paths whose light a take kept since the counts looked last, as",
+  "      // ((FINAL-2C,  the smoke m2h-s1's kind chips) RELIT: the paths whose light a take kept since the counts looked last, as"
+ ],
+ [
+  "FN2CC-1 the counts read no relit path again (8da5867e's: a touch dead at its take but alive by its light never counted)",
+  "tabs.js",
+  "      if (relit !== null) for (const p of relit) { const e = log.recs?.get(p)?.e ?? this.by.get(p)?.e ?? null; if (e) { this.was(p, now); this.set(p, kindEnds(e, life, ENDS, floor, this.litFn()), now, e); } }\n",
+  ""
+ ],
+ [
+  "FN2CC-2 counts() hands LiveCounts no relit paths",
+  "main.js",
+  "logOf(p, this.filters?.health), L.floor, R) : kindCounts(p, V)",
+  "logOf(p, this.filters?.health), L.floor, null) : kindCounts(p, V)"
+ ],
+ [
+  "FN2CC-3 treeOpts keeps no relit path for the counts",
+  "main.js",
+  "    if (relit !== null) { const R = (this.countsRelit ??= new Set()); for (const p of relit) R.add(p); }\n",
+  ""
+ ],
+ [
+  "FN2CC-4 a relit path read again without its own entry (only one the counts had counted)",
+  "tabs.js",
+  "const e = log.recs?.get(p)?.e ?? this.by.get(p)?.e ?? null;",
+  "const e = this.by.get(p)?.e ?? null;"
+ ],
+ [
+  "FN2CC-5 a relit path read again by its touch alone, not its light",
+  "tabs.js",
+  "if (e) { this.was(p, now); this.set(p, kindEnds(e, life, ENDS, floor, this.litFn()), now, e); } }",
+  "if (e) { this.was(p, now); this.set(p, kindEnds(e, life, ENDS, floor, null), now, e); } }"
+ ],
+ [
+  "FN2CC-6 the relit paths kept for the counts never let go (each counts take reads every path lit since the space was shown)",
+  "main.js",
+  "const R = L ? this.countsRelit ?? null : null; if (L) this.countsRelit = null;",
+  "const R = L ? this.countsRelit ?? null : null;"
+ ]
+]

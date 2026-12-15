@@ -122,8 +122,8 @@
  [
   "RL-20 the chips' counts take no floor from the layout",
   "main.js",
-  ".take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor)",
-  ".take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health))"
+  ".take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R)",
+  ".take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), undefined, R)"
  ],
  [
   "RL-21 the alert count's lives without a layout ignore the floor",

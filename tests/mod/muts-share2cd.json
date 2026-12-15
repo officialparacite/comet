@@ -62,8 +62,8 @@
  [
   "SH-D11 the counts read the newest log",
   "main.js",
-  ".take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor)",
-  ".take(p, L.now, L.rowlife * 1000, logOf(p), L.floor)"
+  ".take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R)",
+  ".take(p, L.now, L.rowlife * 1000, logOf(p), L.floor, R)"
  ],
  [
   "SH-D12 History reads the newest log",

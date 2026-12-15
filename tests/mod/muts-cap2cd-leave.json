@@ -26,8 +26,8 @@
  [
   "CDL-4 the live counts and the counts' memos kept",
   "main.js",
-  "    this.liveCounts = null; this.countsFor = null; this.alertsFor = null;\n",
-  ""
+  "    this.liveCounts = null; this.countsFor = null; this.alertsFor = null; this.countsRelit = null;\n",
+  "    this.countsRelit = null;\n"
  ],
  [
   "CDL-5 the rows' life kept (its function, the Health it closed over, its ui and records)",

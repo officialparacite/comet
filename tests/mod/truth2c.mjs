@@ -3232,4 +3232,49 @@ if (on(26)) {
   pass("26 (COUNTS-2C): another space shown, or an answer with no picture, lets go of the layout (treeReal, the flow's layout, picture and lights): none held while no picture is drawn, no light of the old space read; (MERGE-2M2f) nor by the counts' memos while no frame comes");
 }
 
+// ---- 27. (part FINAL-2C: the smoke m2h-s1's kind chips) a touch dead by its own time at its take, alive by its light ------
+// The take came late, the view's clock past a touch by more than Row life (in m2h-s1 the memory probe held the layout 2.2 s
+// at Row life 2 s): at its own layout the touch is no live row, but the flow keeps its light, and the next layout takes the
+// path again (tree.js relit) and draws its row lit for its Row life from that light (flow.js litOf). The chips with it:
+// 👁 counts the row as it's drawn lit, the settled count (counts()'s answer, the recorder's "c") from that layout while its
+// row lives, and the files Inspector lists it. (8da5867e: the counts were worked out at the take, before the flow kept the
+// light, and LiveCounts read an end again only if it had counted it, so 👁 never counted the row the tree drew lit: in the
+// smoke [0, 0, 0, 0] against the judge's [0, 0, 2, 0] for 3.7 s, while the tree and the files Inspector showed the rows.)
+if (on(27)) {
+  const B = "1@1", E = "1@1/eza", VM = "1@1/vim", bad = [];
+  for (const life of [0.5, 1]) {
+    const w = await treeWorld({ shared: { "comet.rowlife": life } }), m = w.monitor(), T1 = H().clock + 50, bash = proc(B, "bash", [], { started: T1 - 60_000 });
+    await show(w, picture(1, T1, [bash], []));
+    for (let i = 0; i < 120; i++) await w.frame(16);
+    // (eza, a new program, read b.txt Row life + 300 ms before the picture's time: dead by its own time at the take.)
+    const T = H().clock + 50, tb = T - life * 1000 - 300;
+    const eza = proc(E, "eza", [["b.txt", "read", tb]], { parent: B, started: tb - 20 }), fb = entry("b.txt", [[E, "read", 1, tb]]);
+    w.core.push(picture(2, T, [bash, eza], [fb]));
+    for (let i = 0; i < 300 && m.pic?.seq !== 2; i++) await w.frame(16);
+    assert.equal(m.pic?.seq, 2, `(27: Row life ${life} s: picture 2 taken)`);
+    const at2 = m.flow?.lit?.get("b.txt")?.at ?? null, live2 = Boolean(m.L?.row?.get("b.txt")?.live);
+    // (The next picture 200 ms on: vim writes notes.txt; b.txt as it was. Its layout takes b.txt again.)
+    const T3 = H().clock + 200, vim = proc(VM, "vim", [["notes.txt", "write", T3 - 20]], { parent: B, started: T3 - 40 });
+    w.core.push(picture(3, T3, [bash, { ...eza, places: [] }, vim], [fb, entry("notes.txt", [[VM, "write", 1, T3 - 20]])]));
+    const fr = [];
+    for (let i = 0; i < Math.ceil((life * 1000 + 3000) / 16); i++) {
+      await w.frame(16);
+      const r = m.L?.row?.get("b.txt"), lit = Boolean(w.byId("row:b.txt")) && !m.rowsWait?.has("b.txt") && Boolean(r?.live && !r.gray && r.color);
+      const F = new Set((m.F?.rows ?? []).map(x => x.path)), n = m.countsFor?.L === m.L ? m.countsFor?.n?.read ?? null : null;
+      fr.push({ t: Math.round(m.now() - T), seq: m.pic?.seq ?? null, lit, eye: Number(chip(w, "read") || 0), n, listed: F.has("b.txt"), live: Boolean(r?.live), end: Number.isFinite(at2) ? Math.round(at2 + life * 1000 - m.L.now) : null });
+    }
+    const on3 = fr.filter(f => f.seq === 3), litF = on3.filter(f => f.lit);
+    const eyeOff = on3.filter(f => f.eye !== (f.lit ? 1 : 0)), listOff = on3.filter(f => f.listed !== f.lit);
+    // (The settled count from picture 3's layout on: b.txt while its row lives by its light, as the tree's row does.)
+    const nOff = on3.filter(f => f.n !== null && f.n !== (f.live ? 1 : 0));
+    const scene = Number.isFinite(at2) && at2 > T && !live2 && litF.length > 0;
+    // (The paths handed to the counts aren't kept past the layout whose counts read them.)
+    const kept = m.countsRelit?.size ?? 0;
+    if (!scene || eyeOff.length || listOff.length || nOff.length || kept) bad.push(`Row life ${life} s: ${JSON.stringify({ light: Number.isFinite(at2) ? Math.round(at2 - T) : null, live2, litFrames: litF.length, eyeOff: eyeOff.length, firstEyeOff: eyeOff[0] ?? null, listOff: listOff.length, nOff: nOff.length, firstNOff: nOff[0] ?? null, kept })}`);
+    noErrors(w);
+  }
+  assert(!bad.length, `a touch dead by its own time at its take (the view's clock past it by over Row life) but alive by the light the take kept: the next layout draws its row lit, and 👁 counts it as drawn, the settled count while its row lives, the files Inspector lists it, and the paths read again aren't kept (8da5867e: 👁 0 and the settled count 0 while the row was drawn lit) (${bad.join(" | ")})`);
+  pass("27 (FINAL-2C): a touch dead by its own time at its take but alive by the light the take kept (Row life 0.5 and 1 s): the next layout draws its row lit for its Row life from that light, and the chips with it (👁 as drawn, the settled count while its row lives), the files Inspector listing it");
+}
+
 console.log(`truth2c.mjs: ${passed} sections passed`);

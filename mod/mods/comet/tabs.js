@@ -236,7 +236,7 @@ export class LiveCounts {
   // ((MOD-2C6) The lights' rule (LIT: set by main.js; kindEnds), or null.)
   litFn() { return typeof this.lit === "function" ? this.lit : null; }
   lives(p, now) { const x = this.by.get(p); if (x === undefined) return false; for (let j = 0; j < 4; j++) if (x.end[j] > now) return true; return false; }
-  take(pic, now, life, log = null, floor = -Infinity) {
+  take(pic, now, life, log = null, floor = -Infinity, relit = null) {
     if (!pic) return countsOf([0, 0, 0, 0, 0]);
     // ((LAYOUT-2C2) The picture the counts took last, fed to the index again (a relayout of the drawn picture after a staged
     // one's visible stage fed the newer: a log number skipped, as a chip click's second turn does): its records are that
@@ -253,6 +253,12 @@ export class LiveCounts {
         for (const p of log.gone) { this.was(p, now); this.set(p, null, now); }
         for (const t of log.changed) { this.was(t.p, now); this.set(t.p, kindEnds(t.e, life, ENDS, floor, this.litFn()), now, t.e); }
       }
+      // ((FINAL-2C, the smoke m2h-s1's kind chips) RELIT: the paths whose light a take kept since the counts looked last, as
+      // this layout's tree took them (main.js treeOpts; tree.js relit): their kinds' ends read again with their lights, as
+      // the tree reads their rows'. The counts are worked out before the take keeps its own lights, and expire reads an end
+      // again only when it was counted, so a touch dead by its own time at its take (the view's clock past it by over Row
+      // life) but alive by the light that take kept was never counted while the tree drew its row lit.)
+      if (relit !== null) for (const p of relit) { const e = log.recs?.get(p)?.e ?? this.by.get(p)?.e ?? null; if (e) { this.was(p, now); this.set(p, kindEnds(e, life, ENDS, floor, this.litFn()), now, e); } }
       this.expire(now);
     }
     Object.assign(this, { ix: log?.ix ?? null, n: log?.n ?? null, now, life, floor, pic });

@@ -2083,10 +2083,14 @@ export class Monitor {
   // ((S2A) treeLayout's options as treeLay gives them (and treeHalf).)
   treeOpts(now, T, vis) {
     const sid = this.space?.id ?? null;
+    // ((FINAL-2C) The paths lit since the layout before, as this layout's tree takes them again (tree.js relit), kept for the
+    // chips' counts too (counts: LiveCounts.take reads them again), so the chips follow the rows the tree draws lit.)
+    const relit = this.flow?.takeRelit?.() ?? null;
+    if (relit !== null) { const R = (this.countsRelit ??= new Set()); for (const p of relit) R.add(p); }
     return { width: this.layWidth(), now, ...this.nav.opts(), tries: T, visible: vis, open: this.treeOpen(),
       group: groupOf(shared("comet.try")), rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))), floor: shared(FLOOR_KEY), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
       // ((MOD-2C6) Row life from the light: flow.js litOf, and the paths lit since the layout before.)
-      lit: this.litFn(), relit: this.flow?.takeRelit?.() ?? null,
+      lit: this.litFn(), relit,
       cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined, busyOpen: showOn(shared(SHOW_BUSY)) };
   }
   // ((S2A) Whether staged picture St's tree is a cold one worth two turns: no layout of its space to work from,
@@ -2697,7 +2701,8 @@ export class Monitor {
     // to `/`, its ripple on its way: flow.js lightWaits) is counted when it lights (LiveCounts holds its change back until
     // then; due: the next such time, when the counts are worked out again and the chips drawn: flowFrame).)
     const p = this.pic ?? null, V = this.filters?.last ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.countsFor;
-    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor) : kindCounts(p, V), took: undefined, shown: null, next: Infinity };
+    // ((FINAL-2C) With the paths lit since the counts looked last (treeOpts' countsRelit), read again: LiveCounts.take.)
+    if (!c || c.p !== p || c.V !== V || c.L !== L) { const R = L ? this.countsRelit ?? null : null; if (L) this.countsRelit = null; this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R) : kindCounts(p, V), took: undefined, shown: null, next: Infinity }; }
     const k = this.countsFor;
     if (!L) return k.n;
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them: a file whose row's light waits (its cable growing
@@ -2784,7 +2789,7 @@ export class Monitor {
   spaceLeft() {
     this.rawPic = null; this.rawGot = null;
     this.filesCache = null; this.filesKept = null;
-    this.liveCounts = null; this.countsFor = null; this.alertsFor = null;
+    this.liveCounts = null; this.countsFor = null; this.alertsFor = null; this.countsRelit = null;
     this.lifeFn = null; this.lifeH = null; this.lifeU = null; this.lifeWas = null; this.lifeFnL = null; this.lifeHeldDrawn = undefined;
     this.list?.leave?.();
   }
