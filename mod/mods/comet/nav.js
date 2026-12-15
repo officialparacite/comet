@@ -149,6 +149,9 @@ export const record = () => { const v = shared(PANES); return v && typeof v === 
 // most once a PANES_PRUNE_MS (main.js loopCheck), and every dock (as before). So the table holds the comet panes Herdr
 // has, and those gone in the last PANES_PRUNE_MS while a comet copy ran: one dock adds one record, each prune drops every
 // record whose pane Herdr no longer lists. An empty list from Herdr (never while a pane of comet's is up) lets nothing go.
+// ((CAP-2Ce) A pane comet itself closes goes at once, every record naming it: its ✕ or Q and a pane's own move (shutDone),
+// a cap's close (comet's capTo, RAM's cometCap) and RAM's Close every comet. The prune is for the rest: Herdr lists a
+// closing pane until its copy's close() has run, so that copy can't tell its pane going from a quit or a reload.)
 // How many went.
 export const PANES_PRUNE_MS = 30_000;
 // ((CAP-2C; the owner, Dec 15 ~11:11: "yes go ahead with your suggestions") At most this many comet panes (panes running
@@ -177,6 +180,21 @@ export const raiseCap = n => { capFor = Number.isInteger(n) && n > PANE_CAP ? n 
 // declined), come back first seen now, the newest, and the watch closed the kept pane).)
 const CLOSING = new Map();
 const closingNow = pane => CLOSING.has(pane);
+// ((CAP-2Ce, the cap smoke on ad6286a1) Comet pane PANE, which this copy just asked Herdr to close (pane.close {pane}: its
+// ✕ or Q, or the old pane of its own move), goes from comet.panes at once, every record naming it, as capTo drops a closed
+// pane's records: Herdr still lists a closing pane while its copy's close() runs, so that copy's ended() found it listed
+// and kept its record, and comet.panes held the moved pane's record beside the new one's until the next prune (30 s; the
+// smoke saw two records 20 s after a move). And it counts as closing (CLOSING) until Herdr no longer lists it, as a cap's
+// close does, so a watch meanwhile neither ages it by its first sighting (its record, with the dock's time, is gone) nor
+// asks its close again. A record whose pane went some other way (Herdr's own close, its tab's or its space's) still goes
+// at the next prune (prunePanes).)
+function shutDone(pane) {
+  if (typeof pane !== "string" || !pane) return;
+  CLOSING.set(pane, Date.now());
+  const rec = record(), next = {};
+  for (const [t, r] of Object.entries(rec)) if (!(r && typeof r === "object" && r.pane === pane)) next[t] = r;
+  if (Object.keys(next).length !== Object.keys(rec).length) setShared(PANES, next);
+}
 // ((CAP-2Cc, REV-CAP-2C's issue 4) The spaces the comet panes a cap closed or emptied showed, in shared comet.letgo {pane:
 // {space, at}} (capTo, RAM's cometCap the same): the pane's own copy lets its space go as it ends or follows to no space
 // (the one place, the lead's call 2) and drops its entry; one whose copy never ran (its tab not shown since Herdr started)
@@ -530,9 +548,10 @@ export class Nav {
         m.canvas?.forget();
         for (const k of viewKeys(s.id)) setShared(k, null);
       }
-      // (Closed: its record goes; left standing: kept, (DOCK-2C) showing nothing.)
+      // (Closed: its record goes ((CAP-2Ce) every record naming its pane, at once: shutDone); left standing: kept, (DOCK-2C)
+      // showing nothing.)
       const t = this.token, r = t ? record()[t] : null;
-      if (this.closeMine(cx)) { if (r) { const next = { ...record() }; delete next[t]; setShared(PANES, next); } }
+      if (this.closeMine(cx)) { if (r) shutDone(r.pane); }
       else if (r && typeof r === "object") setShared(PANES, { ...record(), [t]: unpointed(r) });
     });
   }
@@ -918,8 +937,9 @@ export class Nav {
     if (this.form !== "pane") return;
     if (!mine) { m.say(`The monitor is ${there ? "there already" : "there now"}: this pane stays (it doesn't know its own pane, so it can't close itself: Herdr's close takes it away)`, cx); return; }
     if (this.lone(mine)) { m.say(`The monitor is ${there ? "there already" : "there now"}: this pane stays, as it's alone in its space's only tab and closing it would close the space`, cx); return; }
-    // ((PS) The space it showed closed in the engine when no view shows it now.)
-    if (this.shut(mine, cx)) this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx);
+    // ((PS) The space it showed closed in the engine when no view shows it now.) ((CAP-2Ce) Its record goes with it now,
+    // after the new pane's (written before this), whatever Herdr lists yet: shutDone.)
+    if (this.shut(mine, cx)) { shutDone(mine); this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }
   }
   // ((CAP-2C) Pane KEEP just recorded (docked()), or ((CAP-2Cb, rule 4) the newest comet pane, capWatch() with ORDER, the
   // others newest first): the comet panes Herdr lists over PANE_CAP close, KEEP kept (SPARE, a pane's own old pane on its

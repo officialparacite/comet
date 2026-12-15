@@ -68,7 +68,7 @@
  [
   "S19 a pane's Q keeps its record when closed",
   "nav.js",
-  "      if (this.closeMine(cx)) { if (r) { const next = { ...record() }; delete next[t]; setShared(PANES, next); } }",
+  "      if (this.closeMine(cx)) { if (r) shutDone(r.pane); }",
   "      if (this.closeMine(cx)) { }"
  ],
  [
