@@ -1,0 +1,458 @@
+[
+[
+"CAP2C-0 (comment only) must survive",
+"nav.js",
+"// ((CAP-2C) The comet panes Herdr lists (ALL: panes()), in its order.)",
+"// ((CAP-2C)  The comet panes Herdr lists (ALL: panes()), in its order.)"
+],
+[
+"CAP2C-1 PANE_CAP raised to 2",
+"nav.js",
+"export const PANE_CAP = 1;",
+"export const PANE_CAP = 2;"
+],
+[
+"CAP2C-2 capTo never closes the old pane",
+"nav.js",
+"try { run(\"pane.close\", { pane: p.pane }); CLOSING.set(p.pane, now); gone.push(p); for (const t of tokensOf(p.pane)) delete next[t]; }",
+"try { gone.push(p); for (const t of tokensOf(p.pane)) delete next[t]; }"
+],
+[
+"CAP2C-3 capTo keeps the closed pane's records",
+"nav.js",
+"try { run(\"pane.close\", { pane: p.pane }); CLOSING.set(p.pane, now); gone.push(p); for (const t of tokensOf(p.pane)) delete next[t]; }",
+"try { run(\"pane.close\", { pane: p.pane }); CLOSING.set(p.pane, now); gone.push(p); }"
+],
+[
+"CAP2C-4 capTo closes a lone pane (its space with it)",
+"nav.js",
+"      if (!this.lone(p.pane, going)) { going.add(p.pane); shut.push(p); }",
+"      if (true) { going.add(p.pane); shut.push(p); }"
+],
+[
+"CAP2C-5 (CAP-2Cb) capTo empties a lone pane already empty again (a note at every dock)",
+"nav.js",
+"      else if (shows(p.pane)) empty.push(p);",
+"      else empty.push(p);"
+],
+[
+"CAP2C-6 capTo leaves a lone pane's point (it goes on showing its space)",
+"nav.js",
+"for (const p of plan.empty) { for (const t of tokensOf(p.pane)) next[t] = unpointed(next[t]); stayed.push(p); }",
+"for (const p of plan.empty) { stayed.push(p); }"
+],
+[
+"CAP2C-7 capTo closes a pane's own old pane too (SPARE ignored)",
+"nav.js",
+".filter(p => p.pane !== keep && p.pane !== spare && !going.has(p.pane)).slice(",
+".filter(p => p.pane !== keep && !going.has(p.pane)).slice("
+],
+[
+"CAP2C-8 (CAP-2Cb) capTo's words when nothing changed",
+"nav.js",
+"stays, showing nothing (alone in its space): ${one}` : null;",
+"stays, showing nothing (alone in its space): ${one}` : `The comet pane in nowhere closed: ${one}`;"
+],
+[
+"CAP2C-9 (CAP-2Cb, rule 4) a dock's record carries no time",
+"nav.js",
+"...(d.point ? { point: d.point } : {}), at: Date.now() } });",
+"...(d.point ? { point: d.point } : {}) } });"
+],
+[
+"CAP2C-10 docked() never caps",
+"nav.js",
+"const mine = d.move ? this.myPane() : null, note = this.capTo(made.pane, cx, mine && !this.lone(mine) ? mine : null);",
+"const mine = d.move ? this.myPane() : null, note = null;"
+],
+[
+"CAP2C-11 docked() leaves no note",
+"nav.js",
+"    if (note) setShared(PANE_NOTE, { pane: made.pane, text: note, at: Date.now() });",
+""
+],
+[
+"CAP2C-12 takeNote says nothing",
+"nav.js",
+"Date.now() - (Number(n.at) || 0) < 60_000) { this.m.say(n.text, cx); return true; }",
+"Date.now() - (Number(n.at) || 0) < 60_000) { return true; }"
+],
+[
+"CAP2C-13 takeNote never clears the note",
+"nav.js",
+"    setShared(PANE_NOTE, null);\n",
+""
+],
+[
+"CAP2C-14 the note picked up by the wrong pane",
+"main.js",
+"shared(PANE_NOTE).pane === this.nav.myPane()",
+"shared(PANE_NOTE).pane !== this.nav.myPane()"
+],
+[
+"CAP2C-15 (CAP-2Cb) movesWords names a lone pane as closing",
+"nav.js",
+"    const { shut, empty: kept } = this.capPlan(null, this.myPane());",
+"    const { shut: s0, empty: kept } = this.capPlan(null, this.myPane()), shut = [...s0, ...kept];"
+],
+[
+"CAP2C-16 (CAP-2Cb) movesWords names a lone pane already empty",
+"nav.js",
+"    const { shut, empty: kept } = this.capPlan(null, this.myPane());",
+"    const { shut } = this.capPlan(null, this.myPane()), kept = cometPanes().filter(p => p.pane !== this.myPane() && this.lone(p.pane));"
+],
+[
+"CAP2C-17 besideRow's first row never names the move",
+"nav.js",
+"    if (moves && P.kind === \"beside\") return",
+"    if (false && moves && P.kind === \"beside\") return"
+],
+[
+"CAP2C-18 besideRow's new-tab row (no pane focused) never names the move",
+"nav.js",
+"    if (moves && P.kind === \"tab\") return",
+"    if (false && moves && P.kind === \"tab\") return"
+],
+[
+"CAP2C-19 a tab row's hint never names the move",
+"main.js",
+"        : moves ? { text: `Move comet to ${it.spaceName}",
+"        : false ? { text: `Move comet to ${it.spaceName}"
+],
+[
+"CAP2C-20 a New tab row's hint never names the move",
+"main.js",
+": moves ? { text: `Move comet to a new tab in ${it.spaceName}",
+": false ? { text: `Move comet to a new tab in ${it.spaceName}"
+],
+[
+"CAP2C-21 (rule 4) the watch never acts",
+"nav.js",
+"    if (!act || this.capSeen !== key) { this.capSeen = key; return false; }",
+"    if (true) { this.capSeen = key; return false; }"
+],
+[
+"CAP2C-22 (rule 4) the watch acts at its first sighting",
+"nav.js",
+"    if (!act || this.capSeen !== key) { this.capSeen = key; return false; }",
+"    if (!act) { this.capSeen = key; return false; }"
+],
+[
+"CAP2C-23 (rule 4) a lone pane showing nothing counts",
+"nav.js",
+"    const live = list.filter(p => !(this.lone(p.pane) && !recsOf(p.pane).some(r => paneShows(r))));",
+"    const live = list;"
+],
+[
+"CAP2C-24 (rule 4) the watch ignores this copy's dock in flight",
+"nav.js",
+"    if (live.length <= capNow() || this.docking) {",
+"    if (live.length <= capNow()) {"
+],
+[
+"CAP2C-25 (rule 4) the oldest stays",
+"nav.js",
+".sort((a, b) => b.at - a.at || b.shown - a.shown || b.i - a.i)",
+".sort((a, b) => a.at - b.at || b.shown - a.shown || b.i - a.i)"
+],
+[
+"CAP2C-26 (rule 4) a tie ignores the tab shown",
+"nav.js",
+".sort((a, b) => b.at - a.at || b.shown - a.shown || b.i - a.i)",
+".sort((a, b) => b.at - a.at || b.i - a.i)"
+],
+[
+"CAP2C-27 (rule 4) a tie keeps Herdr's earlier one",
+"nav.js",
+".sort((a, b) => b.at - a.at || b.shown - a.shown || b.i - a.i)",
+".sort((a, b) => b.at - a.at || b.shown - a.shown || a.i - b.i)"
+],
+[
+"CAP2C-28 (rule 4) a pane without a stamp counts as the oldest",
+"nav.js",
+"return at.length ? Math.max(...at) : FIRST_SEEN.get(p.pane) ?? now; };",
+"return at.length ? Math.max(...at) : 0; };"
+],
+[
+"CAP2C-29 (rule 4) the records' stamps ignored",
+"nav.js",
+"return at.length ? Math.max(...at) : FIRST_SEEN.get(p.pane) ?? now; };",
+"return FIRST_SEEN.get(p.pane) ?? now; };"
+],
+[
+"CAP2C-30 (rule 4) the first sighting forgotten (every run a new one)",
+"nav.js",
+"    for (const p of list) if (!FIRST_SEEN.has(p.pane)) FIRST_SEEN.set(p.pane, now);",
+"    for (const p of list) FIRST_SEEN.set(p.pane, now);"
+],
+[
+"CAP2C-31 (rule 4) the note for a kept pane no copy can know",
+"nav.js",
+"    if (recsOf(keep).length) setShared(PANE_NOTE,",
+"    if (true) setShared(PANE_NOTE,"
+],
+[
+"CAP2C-32 (rule 4) the watcher never says it",
+"nav.js",
+"    else if (!this.m.closed) this.m.say(words, cx);\n",
+""
+],
+[
+"CAP2C-33 (rule 4) no first sighting as a copy starts",
+"main.js",
+"    this.nav.capWatch(cx, false); this.cappedAt = Date.now();",
+"    this.cappedAt = Date.now();"
+],
+[
+"CAP2C-34 (rule 4) loopCheck never watches",
+"main.js",
+"    if (!(now - (this.cappedAt ?? -Infinity) < CAP_WATCH_MS)) { this.cappedAt = now; this.nav.capWatch(cx); }",
+""
+],
+[
+"CAP2C-35 (rule 4) the watch every 500 ms",
+"nav.js",
+"export const CAP_WATCH_MS = 5000;",
+"export const CAP_WATCH_MS = 500;"
+],
+[
+"CAP2C-36 (call 2) a pane whose record a cap dropped isn't gone while Herdr lists it",
+"main.js",
+"Boolean(own) && (!myPane || !(panes() ?? []).some(p => p.pane === own));",
+"Boolean(own) && !(panes() ?? []).some(p => p.pane === own);"
+],
+[
+"CAP2C-37 (call 2) a copy forgets its own pane once its record goes",
+"main.js",
+"own = myPane ?? this.nav.ownPane ?? null;",
+"own = myPane;"
+],
+[
+"CAP2C-38 (call 2) want() doesn't keep the copy's own pane",
+"nav.js",
+"    if (r && typeof r === \"object\" && typeof r.pane === \"string\") this.ownPane = r.pane;\n",
+""
+],
+[
+"CAP2C-39 (call 2) comet.open's always ignored",
+"nav.js",
+"    if (Array.isArray(open) && open.some(x => x?.id === s.id && x.always === true)) return false;\n",
+""
+],
+[
+"CAP2C-40 (call 2) another view showing the space ignored",
+"nav.js",
+"    return !this.othersShow(s.id);\n  }",
+"    return true;\n  }"
+],
+[
+"CAP2C-41 (call 2) a pane emptied by a cap keeps its space recorded",
+"main.js",
+"if (this.form === \"pane\" && this.space && (id || listed)) this.nav.letGo(",
+"if (this.form === \"pane\" && this.space && id) this.nav.letGo("
+],
+[
+"CAP2C-42 (call 2) a space closed already is closed again",
+"main.js",
+"listed = !Array.isArray(open) || open.some(s => s?.id === this.space?.id);",
+"listed = true;"
+],
+[
+"CAP2C-43 (call 2) a closing copy lets go even what's watched all the time",
+"main.js",
+"    if (gone && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {",
+"    if (gone && this.nav.mayLetGo(this.space, false)) {"
+],
+[
+"CAP2C-44 (test hook) a raised cap ignored",
+"nav.js",
+"const capNow = () => capFor ?? PANE_CAP;",
+"const capNow = () => PANE_CAP;"
+],
+[
+"CAP2C-45 (the review's finding 1) a lone pane's own move spares that pane",
+"nav.js",
+"note = this.capTo(made.pane, cx, mine && !this.lone(mine) ? mine : null);",
+"note = this.capTo(made.pane, cx, mine);"
+],
+[
+"CAP2C-46 (the review's finding 2) a copy whose own pane would close acts",
+"nav.js",
+"    if (mine && mine !== keep && order.some(p => p.pane === mine)) return false;\n",
+""
+],
+[
+"CAP2C-47 (the review's finding 3) a pane asked to close isn't noted as closing",
+"nav.js",
+"CLOSING.set(p.pane, now); gone.push(p);",
+"gone.push(p);"
+],
+[
+"CAP2C-48 (the review's finding 3) the watch counts a pane on its way out",
+"nav.js",
+"list = cometPanes(all).filter(p => !closingNow(p.pane))",
+"list = cometPanes(all)"
+],
+[
+"CAP2C-49 (the review's finding 3) a dock's cap closes a pane on its way out again",
+"nav.js",
+".filter(p => p.pane !== keep && p.pane !== spare && !going.has(p.pane)).slice(",
+".filter(p => p.pane !== keep && p.pane !== spare).slice("
+],
+[
+"CAP2C-50 (the review's finding 3) the closing window one watch period",
+"nav.js",
+"const closingNow = pane => CLOSING.has(pane);",
+"const closingNow = pane => Date.now() - (CLOSING.get(pane) ?? -Infinity) < CAP_WATCH_MS;"
+],
+[
+"CAP2C-51 (the review's finding 4) lone() counts the panes going",
+"nav.js",
+"p.pane !== pane && !going?.has(p.pane));",
+"p.pane !== pane);"
+],
+[
+"CAP2C-52 (the review's finding 4) capTo never notes a closed pane as going",
+"nav.js",
+"{ going.add(p.pane); shut.push(p); }",
+"{ shut.push(p); }"
+],
+[
+"CAP2C-53 (the review's finding 5) a space added to a view let go",
+"nav.js",
+"    if (this.m.addedAnywhere?.(s.id)) return false;\n",
+""
+],
+[
+"CAP2C-54 (CAP-2Cc) the dock's pane looked for 2 s again",
+"nav.js",
+"export const DOCK_PANE_TRIES = 200;",
+"export const DOCK_PANE_TRIES = 40;"
+],
+[
+"CAP2C-55 (CAP-2Cc) the dock's pane looked for as a new space's terminal is",
+"nav.js",
+"if (!made && ++d.tries < DOCK_PANE_TRIES) {",
+"if (!made && ++d.tries < DOCK_TRIES) {"
+],
+[
+"CAP2C-56 (CAP-2Cc) a dock that gave up says the old words",
+"nav.js",
+"m.say(`The dock didn't happen: comet's new pane didn't come in ${DOCK_PANE_TRIES * DOCK_STEP / 1000} s (Herdr says why when it can't make a pane)`, cx);",
+"m.say(\"The monitor's pane didn't come: Herdr says why when it can't split a pane\", cx);"
+],
+[
+"CAP2C-57 (CAP-2Cc) a dock that gave up closes the old pane all the same",
+"nav.js",
+"if (!made) { m.say(`The dock didn't happen",
+"if (!made) { this.capTo(null, cx); m.say(`The dock didn't happen"
+],
+[
+"CAP2C-58 (CAP-2Cc) a dock that gave up still counts as in flight",
+"nav.js",
+"    this.docking = null;\n    if (!made) unpend(d.token);\n    if (done) {",
+"    if (!made) unpend(d.token);\n    if (done) {"
+],
+[
+"CAP2C-59 (CAP-2Cc) a closed pane's copy keeps its view's added spaces recorded",
+"main.js",
+"    this.joinsClose(gone);\n",
+"    this.joinsClose(false);\n"
+],
+[
+"CAP2C-60 (CAP-2Cc) joinsClose ignores that its pane went",
+"main.js",
+"    if (gone || !joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(true);",
+"    if (!joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(true);"
+],
+[
+"CAP2C-61 (CAP-2Cc) joinShare(true) leaves the view's entry",
+"main.js",
+"all = gone ? [] : [...new Set(",
+"all = [...new Set("
+],
+[
+"CAP2C-62 (CAP-2Cc, REV-CAP-2C's issue 1) the closing mark runs out after two watch periods again",
+"nav.js",
+"const closingNow = pane => CLOSING.has(pane);",
+"const closingNow = pane => Date.now() - (CLOSING.get(pane) ?? -Infinity) < 2 * CAP_WATCH_MS;"
+],
+[
+"CAP2C-63 (CAP-2Cc, REV-CAP-2C's issue 1) every watch forgets the panes on their way out",
+"nav.js",
+"    for (const id of [...CLOSING.keys()]) if (!all.some(p => p?.pane === id)) CLOSING.delete(id);",
+"    for (const id of [...CLOSING.keys()]) CLOSING.delete(id);"
+],
+[
+"CAP2C-64 (CAP-2Cc, REV-CAP-2C's issue 2) the layout's dock writes no pending entry",
+"nav.js",
+"      pend(token, { tab, beside, before: now });\n",
+""
+],
+[
+"CAP2C-65 (CAP-2Cc, REV-CAP-2C's issue 2) no copy adopts a pending dock",
+"nav.js",
+"    this.adoptPending(cx, all);\n",
+""
+],
+[
+"CAP2C-66 (CAP-2Cc, REV-CAP-2C's issue 2) an adopted pane closes nothing",
+"nav.js",
+"note = this.capTo(made.pane, cx, spare);",
+"note = null;"
+],
+[
+"CAP2C-67 (CAP-2Cc, REV-CAP-2C's issue 2) a pending dock never runs out",
+"nav.js",
+"const pendLive = (e, now = Date.now()) => Boolean(e && typeof e === \"object\" && now - (Number(e.at) || 0) < PENDING_MS);",
+"const pendLive = (e, now = Date.now()) => Boolean(e && typeof e === \"object\");"
+],
+[
+"CAP2C-68 (CAP-2Cc, REV-CAP-2C's issue 2) a pending dock adopts a pane in any tab",
+"nav.js",
+"!before.has(p.pane) && (!e.tab || p.tab === e.tab) && !named.has(p.pane)",
+"!before.has(p.pane) && !named.has(p.pane)"
+],
+[
+"CAP2C-69 (CAP-2Cc, REV-CAP-2C's issue 6) the cap's plan ignores the cap",
+"nav.js",
+"!going.has(p.pane)).slice(Math.max(0, capNow() - 1))) {",
+"!going.has(p.pane))) {"
+],
+[
+"CAP2C-70 (CAP-2Cc, REV-CAP-2C's issue 4) the cap writes no let-go entry",
+"nav.js",
+"    if (left.length) setShared(LETGO, {",
+"    if (false) setShared(LETGO, {"
+],
+[
+"CAP2C-71 (CAP-2Cc, REV-CAP-2C's issue 4) no watch lets a left space go",
+"nav.js",
+"    this.letGoLeft(cx, all);\n",
+""
+],
+[
+"CAP2C-72 (CAP-2Cc, REV-CAP-2C's issue 4) a left space let go whatever keeps it",
+"nav.js",
+"      if (id && this.leftOver(id)) cx.spawn(",
+"      if (id) cx.spawn("
+],
+[
+"CAP2C-73 (CAP-2Cc, REV-CAP-2C's issue 4) a closed pane's own copy keeps its entry",
+"main.js",
+"    if (gone) letGoDone(this.nav.ownPane ?? null);\n",
+""
+],
+[
+"CAP2C-74 (CAP-2Cc, REV-CAP-2C's issue 4) a watch lets go as soon as the pane is gone",
+"nav.js",
+"      if (now - LETGO_SEEN.get(pane) < CAP_WATCH_MS) continue;\n",
+""
+],
+[
+"CAP2C-75 (CAP-2Cc, REV-CAP-2C's issue 4) a left space let go though the mark shows it",
+"nav.js",
+"    if (!s || s.missing || s.machine || markOf() === id || this.m.addedAnywhere?.(id)) return false;",
+"    if (!s || s.missing || s.machine || this.m.addedAnywhere?.(id)) return false;"
+]
+]

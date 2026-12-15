@@ -7,6 +7,9 @@
 //   TZ=UTC node tests/mod/b2.mjs         (B2_ONLY=N: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
+// ((CAP-2Cb, rule 4) A dock's record carries its time (`at`): checked to be a time, then left out of the exact checks.)
+const noAt = r => { if (!r || typeof r !== "object") return r; assert(Number.isFinite(r.at), `the record is stamped with its dock's time (${JSON.stringify(r)})`); const { at: _, ...rest } = r; return rest; };
+const noAtAll = o => o && typeof o === "object" ? Object.fromEntries(Object.entries(o).map(([k, r]) => [k, r && typeof r === "object" && "at" in r ? noAt(r) : r])) : o;
 import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -742,7 +745,7 @@ if (on()) {
     assert.deepEqual({ ...split, props: { ...split.props, dock: "T" } }, { direction: "right", pane: "p1", mod: "comet", props: { dock: "T" } }, "(DOCK-2C) its props: the dock token alone (no space: it opens empty)");
     assert(typeof token === "string" && token.length > 4, "a token of its own making");
     const made = w.h.splits.at(-1);
-    assert.deepEqual(w.h.shared.get("comet.panes"), { [token]: { pane: made.pane, beside: "p1" } }, "(DOCK-2C) recorded in comet.panes, no space and no point");
+    assert.deepEqual(noAtAll(w.h.shared.get("comet.panes")), { [token]: { pane: made.pane, beside: "p1" } }, "(DOCK-2C) recorded in comet.panes, no space and no point");
     assert.deepEqual(w.h.ran[1].args, { pane: "p1" }, "the keyboard back to the pane it's beside");
     assert.deepEqual(w.h.ran[2].args, { name: "ram" }, "back to comet.back's layout");
     const pane = S.open(w.mod.main.default, { dock: token });
@@ -776,20 +779,21 @@ if (on()) {
     assert.deepEqual(nt, { space: FOCUS.space, mod: "comet", props: { dock: nt.props.dock } }, "(DOCK-2C) in the space shown, its props the token alone");
     await S.advance(60);
     const tabbed = w.h.newTabs.at(-1);
-    assert.deepEqual([w.h.shared.get("comet.panes")[nt.props.dock], w.h.ran.at(-1)?.name], [{ pane: tabbed.pane, beside: null }, "layout.switch"], "(DOCK-2C) recorded, then back");
+    assert.deepEqual([noAt(w.h.shared.get("comet.panes")[nt.props.dock]), w.h.ran.at(-1)?.name], [{ pane: tabbed.pane, beside: null }, "layout.switch"], "(DOCK-2C) recorded, then back");
     await S.closeCopy(pane);
     noErrors(w);
   }
   {
-    // Herdr doesn't make the pane (a split it refuses): nothing recorded, no switch, said so.
+    // Herdr doesn't make the pane (a split it refuses): nothing recorded, no switch, said so. ((CAP-2Cc) The dock looks
+    // for its pane 10 s now, then says it didn't happen.)
     const w = await tw({ pics: [FAM], panes: PANES(), focused: FOCUS });
     w.h.refuseSplit = true;
     w.h.ran.length = 0;
     await w.click(await w.viaMore("top-dock"));
     await w.click(menuRow(w));
-    await w.frame(2100);
+    await w.frame(10100);
     assert(!w.h.ran.some(x => x.name === "layout.switch") && !w.h.shared.get("comet.panes"), "no switch, nothing recorded");
-    assert(hintText(w).startsWith("The monitor's pane didn't come"), hintText(w));
+    assert(hintText(w).startsWith("The dock didn't happen: comet's new pane didn't come"), hintText(w));
     noErrors(w);
   }
   {
@@ -1060,7 +1064,7 @@ if (on()) {
     await S.advance(60);
     const made = w.h.splits.at(-1);
     assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane ?? x.args.name]), [["pane.split", "p70"], ["layout.switch", "ram"], ["pane.focus", "p70"]], "recorded, back, the keyboard to the terminal beside it");
-    assert.deepEqual(w.h.shared.get("comet.panes")[w.h.ran[0].args.props.dock], { pane: made.pane, beside: "p70" }, "(DOCK-2C) recorded with no space and no point: from the layout it's a dock, it opens empty");
+    assert.deepEqual(noAt(w.h.shared.get("comet.panes")[w.h.ran[0].args.props.dock]), { pane: made.pane, beside: "p70" }, "(DOCK-2C) recorded with no space and no point: from the layout it's a dock, it opens empty");
     assert(made.tab === "tb7" && w.h.focused.pane === "p70" && w.h.focused.tab === "tb7", "the destination shown, its terminal has the keyboard");
     noErrors(w);
   }
@@ -1099,7 +1103,7 @@ if (on()) {
     await S.advance(60);
     const nt = w2.h.newTabs.at(-1);
     assert.deepEqual(w2.h.ran.map(x => [x.name, x.args.pane]), [["tab.new", undefined], ["pane.focus", nt.pane], ["pane.close", "p50"]], "the new tab shown, the old pane closed");
-    assert.deepEqual(w2.h.shared.get("comet.panes")[w2.h.ran[0].args.props.dock], { pane: nt.pane, beside: null, point: RIFT }, "(DOCK-2C) recorded with the point it had: it shows rift still");
+    assert.deepEqual(noAt(w2.h.shared.get("comet.panes")[w2.h.ran[0].args.props.dock]), { pane: nt.pane, beside: null, point: RIFT }, "(DOCK-2C) recorded with the point it had: it shows rift still");
     await S.closeCopy(w2.root);
     const w3 = await tw({ spaces: [riftSpace(), API()], pics: [FAM], props: { dock: "tok1" }, claim: false, slot: "p50", shared: B1TOK(), panes: [{ pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false },
         { pane: "p70", terminal: "t70", tab: "tb7", title: "zsh", name: null, focused: true, zoomed: false }], focused: { ...FOCUS, pane: "p50", terminal: null } }), m3 = w3.monitor();
@@ -2431,6 +2435,9 @@ async function psWorld({ mark = "spC", rec, panes, places = {} } = {}) {
     focused: { space: "spA", tab: "tbA", pane: "pA1", terminal: "tpA1", shown: null, agent: null, cwd: "/" },
     shared: { "comet.mark": mark ? { space: mark, at: 1 } : null, "comet.panes": rec ?? { tA: { pane: "pA", beside: "pA1", point: "spA" }, tB: { pane: "pB", beside: "pB1", point: "spB" } },
       ...Object.fromEntries(Object.entries(places).map(([id, pl]) => [`comet.place.${id}`, pl])) } });
+  // ((CAP-2Cb) Several comet panes, each showing its own space: a world of a later round, the one-pane cap raised (the
+  // cap's own checks are cap2c.mjs's).)
+  w.mod.main.raiseCap(3);
   // (Each space's own picture: the answer to next --space X names X and has a file only X has.)
   const answer = w.core.answer.bind(w.core);
   w.core.answer = (args, o, r) => {
@@ -2526,7 +2533,7 @@ if (run110) {
   S.call(pa, "event", cx => A.nav.moveTo({ kind: "tab", tab: "tbC", space: "spC", spaceName: "gamma", label: "1" }, cx));
   await w.all(60); await w.all(10);
   const made = w.h.splits.at(-1), split = w.h.ran.find(x => x.name === "pane.split"), tok = split.args.props.dock;
-  assert.deepEqual([made.tab, split.args.props, w.h.shared.get("comet.panes")[tok]], ["tbC", { dock: tok }, { pane: made.pane, beside: "pC1", point: "spA" }], "(DOCK-2C) split in gamma's tab, its props the token alone, its record with the point it had (alpha)");
+  assert.deepEqual([made.tab, split.args.props, noAt(w.h.shared.get("comet.panes")[tok])], ["tbC", { dock: tok }, { pane: made.pane, beside: "pC1", point: "spA" }], "(DOCK-2C) split in gamma's tab, its props the token alone, its record with the point it had (alpha)");
   const pc = w.pane({ dock: tok });
   await w.all(10); await w.all(10);
   assert.equal(pc.monitor.space?.id, "spA", "(DOCK-2C) the moved pane shows alpha still, not gamma where it sits");
@@ -2540,7 +2547,7 @@ if (run110) {
   S.call(pc, "event", cx => pc.monitor.nav.moveTo({ kind: "tab", tab: "tbA", space: "spA", spaceName: "alpha", label: "1" }, cx));
   await w.all(60); await w.all(10);
   const split2 = w.h.ran.filter(x => x.name === "pane.split").at(-1), made2 = w.h.splits.at(-1);
-  assert.deepEqual(w.h.shared.get("comet.panes")[split2.args.props.dock], { pane: made2.pane, beside: "pA1", point: "spB" }, "its point goes with it");
+  assert.deepEqual(noAt(w.h.shared.get("comet.panes")[split2.args.props.dock]), { pane: made2.pane, beside: "pA1", point: "spB" }, "its point goes with it");
   const pd = w.pane({ dock: split2.args.props.dock });
   await w.all(10);
   assert.equal(pd.monitor.space?.id, "spB", "moved to alpha's tab, it shows beta still");
@@ -2595,7 +2602,7 @@ if (run110) {
   S.call(w.root, "event", cx => w.monitor().nav.dock(cx));
   await w.all(60); await w.all(10);
   const split = w.h.ran.find(x => x.name === "pane.split"), made = w.h.splits.at(-1);
-  assert.deepEqual([split?.args.pane, split?.args.props, w.h.shared.get("comet.panes")[split?.args.props.dock]], ["pC1", { dock: split?.args.props.dock }, { pane: made.pane, beside: "pC1" }], "(DOCK-2C) docked beside gamma's terminal: props and record name no space");
+  assert.deepEqual([split?.args.pane, split?.args.props, noAt(w.h.shared.get("comet.panes")[split?.args.props.dock])], ["pC1", { dock: split?.args.props.dock }, { pane: made.pane, beside: "pC1" }], "(DOCK-2C) docked beside gamma's terminal: props and record name no space");
   const n0 = w.core.calls.length;
   const pc = w.pane({ dock: split.args.props.dock });
   await w.all(10); await w.all(600);
@@ -2673,8 +2680,10 @@ const run116 = on();
 // ---- tracked while any view shows its space, even after the mark moves elsewhere ----
 if (run116) {
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-  const offWorld = (shared = {}, more = [], always = []) => world({ pics: [always.length ? { ...FAM, space: { ...FAM.space, always: true } } : FAM], props: { dock: "tok1" }, panes: [...panes, ...more], focused: FOCUS, claim: false, always,
-    shared: { "comet.dead": "gray", "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT } }, "comet.mark": null, ...shared } });
+  // ((CAP-2Cb) Another comet pane beside this one (MORE): a world of a later round, the one-pane cap raised (the cap's own
+  // checks are cap2c.mjs's).)
+  const offWorld = async (shared = {}, more = [], always = []) => { const w = await world({ pics: [always.length ? { ...FAM, space: { ...FAM.space, always: true } } : FAM], props: { dock: "tok1" }, panes: [...panes, ...more], focused: FOCUS, claim: false, always,
+    shared: { "comet.dead": "gray", "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT } }, "comet.mark": null, ...shared } }); if (more.some(p => p.mod === "comet")) w.mod.main.raiseCap(3); return w; };
   const hidden = () => [{ ...riftSpace(), tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] }];
   const closes = w => w.core.calls.filter(c => c.join(" ") === `close --space ${RIFT}`).length;
   const opens = w => w.core.calls.filter(c => c.join(" ") === `open --space ${RIFT}`).length;

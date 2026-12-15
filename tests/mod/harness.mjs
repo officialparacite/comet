@@ -117,6 +117,8 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   mod.main.forgetLates?.();
   // ((SHARE-2C) And the spaces' Feeds (feed.js: each space's one Book and picture, the window's): none, as a new Herdr.)
   mod.main.forgetFeeds?.();
+  // ((CAP-2Cb) And the one-pane cap's first sightings (nav.js FIRST_SEEN, module scope): none, as a new Herdr.)
+  mod.main.forgetSeen?.();
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
   Date.now = () => globalThis.__cometHost.clock;
   if (panes) h.panes = JSON.parse(JSON.stringify(panes));

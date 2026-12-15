@@ -155,6 +155,15 @@ if (on()) {
     "Move comet to a new tab in api: it opens empty; the comet pane in web \u203a 1 closes (comet keeps one pane for now)",
     "web \u203a 1 has a comet already, showing api (one comet a tab): the keyboard goes to it"], "the layout's Dock where?: a dock of an empty comet; (CAP-2C) a move while a comet pane is elsewhere");
   noErrors(w);
+  // ((CAP-2Cb, MERGE-2M2g's find) No comet pane elsewhere: every row docks an empty comet, its words as before the cap.)
+  const w0 = await world({ spaces: [riftSpace({ tabs: TABS }), API, WEB], pics: [FAM], panes: panes.filter(x => x.mod !== "comet"), focused: FOCUS, shared: { "comet.back": "ram", "comet.mark": null } });
+  await w0.frame(200);
+  await w0.click(await w0.viaMore("top-dock"));
+  assert.deepEqual([await rowHint(w0, x => x.kind === "beside"), await rowHint(w0, isTab("tb7")), await rowHint(w0, isNew("sp2"))], [
+    "Dock an empty comet beside the terminal you came from, as a pane (Herdr's dots at its top move it in its tab)",
+    "Dock an empty comet in api \u203a server, beside one of its terminals (the keyboard goes to that terminal)",
+    "Dock an empty comet in a new tab in api"], "(CAP-2Cb) no comet pane elsewhere: the layout's rows dock an empty comet, their words as before the cap");
+  noErrors(w0);
   // A pane.
   const pp = [...panes, cpane("p50", "tb1")];
   const p = await world({ spaces: [riftSpace({ tabs: TABS }), API, WEB], pics: [FAM], props: { dock: "tok1" }, panes: pp, focused: FOCUS, claim: false, size: [900, 700],

@@ -86,8 +86,8 @@
  [
   "S24 the point not recorded",
   "nav.js",
-  ", beside: d.beside, ...(d.point ? { point: d.point } : {}) } });",
-  ", beside: d.beside } });"
+  ", beside: d.beside, ...(d.point ? { point: d.point } : {}), at: Date.now() } });",
+  ", beside: d.beside, at: Date.now() } });"
  ],
  [
   "S29 a space closed elsewhere opened again only while marked",
@@ -110,14 +110,14 @@
  [
   "S32 a pane gone closes nothing",
   "main.js",
-  "    if (gone && this.space && !this.nav.othersShow(this.space.id)",
-  "    if (false && gone && this.space && !this.nav.othersShow(this.space.id)"
+  "    if (gone && this.nav.mayLetGo(",
+  "    if (false && gone && this.nav.mayLetGo("
  ],
  [
   "S33 a pane gone closes a space another view shows",
   "main.js",
-  "    if (gone && this.space && !this.nav.othersShow(this.space.id) && ",
-  "    if (gone && this.space && "
+  "    if (gone && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {",
+  "    if (gone && this.space && !this.space.missing && !this.space.machine && !(this.always ?? this.pic?.space?.always) && !this.nav.noOpen && this.nav.letGone !== this.space.id) {"
  ],
  [
   "S35 a pane on screen whatever tab is shown",
@@ -140,7 +140,7 @@
  [
   "S38 a pane whose space was closed lets it go again",
   "main.js",
-  "    if (this.form === \"pane\" && this.space && id) this.nav.letGo(",
+  "    if (this.form === \"pane\" && this.space && (id || listed)) this.nav.letGo(",
   "    if (this.form === \"pane\" && this.space) this.nav.letGo("
  ]
 ]

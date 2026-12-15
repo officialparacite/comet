@@ -182,13 +182,13 @@
  [
   "N76 the new pane looked for once",
   "nav.js",
-  "    if (!made && ++d.tries < DOCK_TRIES) { cx.timer.after(DOCK_STEP, cx => this.docked(cx)); return; }\n",
+  "    if (!made && ++d.tries < DOCK_PANE_TRIES) { cx.timer.after(DOCK_STEP, cx => this.docked(cx)); return; }\n",
   ""
  ],
  [
   "N77 the new pane not recorded",
   "nav.js",
-  "    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, beside: d.beside, ...(d.point ? { point: d.point } : {}) } });\n",
+  "    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, beside: d.beside, ...(d.point ? { point: d.point } : {}), at: Date.now() } });\n",
   ""
  ],
  [
