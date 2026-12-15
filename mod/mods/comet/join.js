@@ -88,9 +88,9 @@ function mergeEntry(a, b) {
 }
 const runOf = p => p?.run ?? null;
 // ((CLOSE-RUNS, REV-ENG-2C9's finding 4: changes-protocol.md "The review of ENG-2C9") Process entry A (the merged picture's,
-// a copy) with the runs entry B of the same id lists that A doesn't, by key, after A's own: an outsider circle in one space
-// has the id of the family's own circle in another, and each lists the runs its own rows name, so the rows an added space
-// brings name runs only its entry lists. A when B adds none.
+// a copy) with the runs that entry B of the same id lists and A doesn't, by key, after A's own: an outsider circle in one
+// space has the id of the family's own circle in another, and each lists the runs its own rows name, so the rows an added
+// space brings name runs only its entry lists. A itself when B adds none.
 function mergeRuns(a, b) {
   if (!Array.isArray(b?.runs) || !b.runs.length) return a;
   const have = new Set((Array.isArray(a.runs) ? a.runs : []).map(r => r?.key)), more = b.runs.filter(r => r && typeof r.key === "string" && !have.has(r.key));
