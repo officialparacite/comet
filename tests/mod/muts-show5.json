@@ -30,10 +30,10 @@
   "  if (!kinds.size) return null;"
  ],
  [
-  "SM5-5 an alert's file under ⚠ seen through the kinds",
+  "SM5-5 an alert's file under ⚠ seen through the kinds (re-aimed ALERT-2Cc)",
   "lens.js",
-  "  if (lens.alert && lens.alerts.has(e.path)) return e;\n",
-  ""
+  "  if (lens.alert && lens.alerts.has(e.path)) {\n    if (lens.kinds.has(\"read\")) return e;",
+  "  if (false) {\n    if (lens.kinds.has(\"read\")) return e;"
  ],
  [
   "SM5-6 a row's life from its newest touch of any kind",

@@ -36,10 +36,10 @@
   "  lives(p, now) { const x = this.by.get(p); if (x === undefined) return false; for (let j = 0; j < 1; j++) if (x.end[j] > now) return true; return false; }"
  ],
  [
-  "SM7-6 entryLives (no tree layout) reads read's end alone",
+  "SM7-6 entryLives (no tree layout) reads read's end alone (re-aimed ALERT-2Cc)",
   "tabs.js",
-  "return E[0] > now || E[1] > now || E[2] > now || E[3] > now; };",
-  "return E[0] > now; };"
+  "return (E[0] > now || E[1] > now || E[2] > now || E[3] > now) && alarmEnd(",
+  "return (E[0] > now) && alarmEnd("
  ],
  [
   "SM7-8 the chip counts the alerts not seen again",
@@ -54,9 +54,9 @@
   "    if (c) return c.n;"
  ],
  [
-  "SM7-12 without a tree layout the seen alerts' files never live",
+  "SM7-12 without a tree layout the seen alerts' files never live (re-aimed ALERT-2Cc)",
   "tabs.js",
-  "  return p => { const e = by.get(p); if (e === undefined) return false; kindEnds(e, life, E, floor); return E[0] > now || E[1] > now || E[2] > now || E[3] > now; };",
+  "  return p => { const e = by.get(p); if (e === undefined) return false; kindEnds(e, life, E, floor); return (E[0] > now || E[1] > now || E[2] > now || E[3] > now) && alarmEnd(e, at.get(p), life, floor) > now; };",
   "  return p => false;"
  ],
  [
