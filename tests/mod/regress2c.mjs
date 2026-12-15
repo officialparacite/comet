@@ -221,4 +221,49 @@ if (on("C20")) {
   pass("C20: rg's reads 2, 4 and 7 folders deep: each file is a row of its own in the drawn tree (not its folder)");
 }
 
+// ---- C14. Each comet view shows its own space (the owner, Dec 10 2026, a pane docked in each of two spaces: "comet ui
+// ---- does not seem to independent for each space"): comet's layout shows the marked space, a docked pane the space
+// ---- picked in its @ list; each view's drawn tree holds its own space's file, not the other's --------------------------
+if (on("C14")) {
+  const A = riftSpace({ id: "spA", name: "alpha", folder: "/Users/owner/alpha", tabs: [{ id: "tbA", index: 1, name: "1", active: true }] });
+  const C = riftSpace({ id: "spC", name: "gamma", active: false, folder: "/Users/owner/gamma", tabs: [{ id: "tbC", index: 1, name: "1", active: true }] });
+  const term = (pane, tab) => ({ pane, terminal: `t${pane}`, tab, title: "zsh", name: null, focused: true, zoomed: false });
+  const modPane = (pane, tab) => ({ pane, terminal: null, mod: "comet", tab, title: "comet", name: null, focused: false, zoomed: false });
+  const kiro = proc("1@1/kiro", "kiro", { agent: "kiro", started: T0 - 60_000, at: "src/a.rs", trail: [["src/a.rs", T0 - 100]], files: [["src/a.rs", 1, T0 - 100]] });
+  const w = await world({ spaces: [A, C], pics: [picture(1, T0, [kiro], [entry("src/a.rs", kiro.id, "read", T0 - 100)])], opened: [],
+    panes: [term("pA1", "tbA"), modPane("pA", "tbA"), term("pC1", "tbC")],
+    focused: { space: "spA", tab: "tbA", pane: "pA1", terminal: "tpA1", shown: null, agent: null, cwd: "/" },
+    start: false, shared: { "comet.mark": { space: "spC", at: 1 }, "comet.panes": { tA: { pane: "pA", beside: "pA1", point: "spA" } } } });
+  // (Each space's own picture: next --space X answers X's, with a file only X has, touched just before.)
+  const answer = w.core.answer.bind(w.core);
+  w.core.answer = (args, o, r) => {
+    const v0 = answer(args, o, r);
+    if (args[0] !== "next") return v0;
+    const id = args[2], sp = w.h.spaces.find(x => x.id === id);
+    return Promise.resolve(v0).then(v => {
+      if (!v?.stdout) return v;
+      const j = JSON.parse(v.stdout);
+      if (j.kind !== "picture") return v;
+      j.space = { ...j.space, id, name: sp?.name ?? id, folder: sp?.folder ?? "" };
+      j.files = [...j.files, entry(`only-${id}.txt`, kiro.id, "read", (j.at ?? H().clock) - 50)];
+      return { ...v, stdout: JSON.stringify(j) + "\n" };
+    });
+  };
+  w.open();
+  const pane = S.open(mod.main.default, { dock: "tA" });
+  const frame = async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); S.draw(w.root); S.draw(pane); await S.settle(); };
+  for (let i = 0; i < 8; i++) await frame(50);
+  const rows = v => S.tree(v).all.map(n => S.idOf(n)).filter(x => x && x.startsWith("row:only-")).map(x => x.slice(4)).sort();
+  assert.deepEqual(rows(w.root), ["only-spC.txt"], `comet's layout draws the marked space's file alone (${rows(w.root)})`);
+  assert.deepEqual(rows(pane), ["only-spA.txt"], `the docked pane draws the space picked in it, alone (${rows(pane)})`);
+  // (The mark moves to alpha: the layout follows it; the pane keeps its own pick.)
+  S.setShared("comet.mark", { space: "spA", at: 2 });
+  for (let i = 0; i < 8; i++) await frame(50);
+  assert.deepEqual(rows(w.root), ["only-spA.txt"], `the mark on alpha: the layout draws alpha's (${rows(w.root)})`);
+  assert.deepEqual(rows(pane), ["only-spA.txt"], `the pane still its own (${rows(pane)})`);
+  await S.closeCopy(pane);
+  noErrors(w);
+  pass("C14: comet's layout draws the marked space's own file, a docked pane the one picked in it (alpha while gamma is marked), and the layout follows a moved mark while the pane keeps its pick");
+}
+
 console.log(`\nregress2c.mjs: ${passed} passed`);
