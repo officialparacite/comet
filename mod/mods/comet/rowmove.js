@@ -16,7 +16,7 @@
 // The move is performed by the first render after list.js's one timer arms it, which draws the rows and the meters
 // together, so both start in one frame. Pure: no Herdr calls (list.js keeps one RowMove, treedraw.js draws by it).
 import { LATER_MS } from "./life.js";
-import { ROW_SPRING } from "./treedraw.js";
+import { ROW_SPRING, ONCE } from "./treedraw.js";
 
 // A row going fades out over LEAVE_MS, a row coming in over ENTER_MS (layout3: a -= dt / 0.25, a += dt / 0.15).
 export const LEAVE_MS = 250, ENTER_MS = 150;
@@ -119,6 +119,12 @@ export class RowMove {
     // (Kept rows given new places.)
     if (!moves && !fresh) for (const [k, p] of at) { const q = prev.at.get(k); if (q && q.y !== p.y) { moves = true; break; } }
     if (!moves && !fresh) return;
+    // ((BUSY-2Cb) A move with more than treedraw.js ONCE.moving rows coming in or going is taken at once here, before any render
+    // of it: every render of its glide went through each of them (rowsNear, wayCount, the rows' and meters' loops, leaving,
+    // move's aims), 20-46 ms a render on the Cloud Desktop with 2,700 rows coming in (bz2cb-m1), and a render cut there
+    // never reached the count that takes a move at once (treedraw.js wayCount), so the next one was cut too.)
+    const moving = this.enter.size + this.leave.size;
+    if (moving > ONCE.moving) { this.takenAtOnce(now, moving); return; }
     // ((BUSY-2C) A new move: a part's render still due from a move taken at once draws this one's motion instead.)
     this.jumpDue = { row: false, meter: false }; this.jumpAsk = false; this.jumpAt = { row: null, meter: null };
     if (!this.pending) { this.pending = true; this.firstDraw = null; this.firstM = null; }
@@ -186,6 +192,14 @@ export class RowMove {
     const part = which === "meter" ? "meter" : "row", other = part === "row" ? "meter" : "row";
     this.jumpAt[part] = now; this.jumpDue[other] = true; this.jumpAsk = true;
     this.onceN++; this.onceLast = { at: now, n, which: part };
+  }
+  /** ((BUSY-2Cb) A move with N rows coming in or going (more than treedraw.js ONCE.moving), taken at once at NOW by the take
+   * that found it, before any render of it: both parts' next renders draw every row at its place with no spring (drawing:
+   * each one's jump render due), the rows going gone, the rows coming there at full strength; one render asked (next). */
+  takenAtOnce(now, n) {
+    this.reset();
+    this.jumpDue = { row: true, meter: true }; this.jumpAsk = true;
+    this.onceN++; this.onceLast = { at: now, n, which: "take" };
   }
   /** ((BUSY-2C) startOf, writing no row's start (treedraw.js counts a move's rows before its render's own rowOf calls,
    * which write them in the rows' order). */

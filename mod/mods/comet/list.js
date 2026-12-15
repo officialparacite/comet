@@ -207,7 +207,9 @@ export class List {
   }
   /** The rows' places for the layout now (placeRows), worked out once a layout, geo and open pocket; the scroll kept in
    * the list's height. */
-  places() {
+  // ((BUSY-2Cb) TAKE false: the places only, the move left to the next call (main.js warmRows: places made before the first
+  // render, the move still taken by it, at its clock).)
+  places(take = true) {
     const L = this.m.L, G = this.geo(), H = this.hidden(), E = this.pocketList(), k = `${geoKey(G)}|${this.busyOpen}|${E.length}|${H.sig}`;
     if (this.pL !== L || this.pk !== k || !this.P) {
       this.pL = L; this.pk = k;
@@ -227,6 +229,7 @@ export class List {
     // through P.move; stepped once a set of places, and only once the flow has taken this layout (places made inside the
     // flow's own take, before its waits are set, would show its waiting rows as come and gone); nothing moves for
     // another space or a first layout.)
+    if (!take) return this.P;
     if (!this.moved && (L?.mode !== "tree" || !this.m.flow || this.m.flow.took === L)) {
       this.moved = true;
       const sid = L?.mode === "tree" ? L.spaceId ?? null : undefined, same = sid !== undefined && this.moveSpace === sid;

@@ -267,6 +267,12 @@ LIST_SUITES["muts-alert2cd.json"] = "alert2c.mjs"
 # sections 10b, 10c); History's triangle with no own who row (s2b.mjs's re-aimed reference).)
 LIST_SUITES["muts-alert2ce.json"] = "alert2c.mjs"
 LIST_SUITES["muts-alert2ce-s2b.json"] = "s2b.mjs"
+# ((BUSY-2Cb, REV-SHARE-BUSY's Low 6) The at-once rule for big row moves (treedraw.js wayCount, AT_ONCE_ROWS, AT_ONCE_MOVING;
+# rowmove.js atOnce, takenAtOnce; main.js warmRows): show5.mjs §8 (SHOW5_ONLY=8 runs it alone). BZ-14 (the kept rows not
+# counted) is killed only by busy2c.mjs on the owner's reel (COMET_SUITE=busy2c.mjs COMET_REEL=<his reel>, never in the repo).)
+LIST_SUITES["muts-busy2c.json"] = "show5.mjs"
+# ((BUSY-2Cb) A cut job's undo letting go of the chips' counts' memo with the live counts (main.js cutOff): busy2c.mjs 3.)
+LIST_SUITES["muts-busy2cb.json"] = "busy2c.mjs"
 # ((SHARE-2C) The space's one Book and picture (feed.js), the polls shared as data, comet.panes pruned: share2c.mjs.)
 LIST_SUITES["muts-share2c.json"] = "share2c.mjs"
 # ((SHARE-2Cb) A copy of a build taken over not woken by its Feed (main.js Monitor.feedWake): the build before's Monitor

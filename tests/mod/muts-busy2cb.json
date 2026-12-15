@@ -1,0 +1,14 @@
+[
+ [
+  "BZ2-0 (comment only, must survive) cutOff's counts words",
+  "main.js",
+  "    // ((BUSY-2Cb) The chips' live counts made again whole: the memo that read them let go with them (counts() makes them only",
+  "    // ((BUSY-2Cb) The chips' live counts made again whole: the memo that read them let go too (counts() makes them only"
+ ],
+ [
+  "BZ2-1 (main.js cutOff) a cut job's undo keeps the chips' counts' memo (its next read finds no live counts)",
+  "main.js",
+  "    // of null\" in counts, bz2cb-r3 at 279 s, after a cut task). Both ways below let the live counts go.)\n    this.countsFor = null;\n",
+  "    // of null\" in counts, bz2cb-r3 at 279 s, after a cut task). Both ways below let the live counts go.)\n"
+ ]
+]

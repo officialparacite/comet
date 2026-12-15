@@ -7,8 +7,11 @@
 //   1. the rows' render draws at most AT_ONCE_ROWS rows on their way (going, or placed out of what's built), and the
 //      meters' render at most that many meters more than the rows placed in what's built;
 //   2. drawWorld and drawMeters, timed in node, stay under BUSY2C_MS (12 ms; Herdr's engine runs these renders ~2-4x
-//      slower), renders with one of node's own collections inside left out (counted and said), one render over it let
-//      through while none passes twice it (the machine's own load).
+//      slower), the time of node's own collections inside a render taken out of it ((BUSY-2Cb, REV-SHARE-BUSY's Low 5) no
+//      render left out: 125 of 303 were, with no limit on them), one render over it let through while none passes twice it
+//      (the machine's own load). Only his reel (COMET_REEL) tests this timing: the look-alike's moves draw bare rows, cheap
+//      with or without the bound (d310bea0's motion on it: 9.52 ms at most); check 1, the rows on their way, is the one that
+//      fails at d310bea0 on both.
 // The reel: a look-alike of his pictures (soak.mjs section 15's: 4,000 outside files, 80 new every picture and 80 gone,
 // 150 space files, ~140 processes, 60 alerts), or his own with COMET_REEL=<a folder of NNNN.json(.gz)> (never in the repo:
 // his paths). BUSY2C_N pictures (his: 480, the look-alike: 150).
@@ -128,12 +131,30 @@ assert(laid > 1000, `(Busy folders open laid out thousands of rows: at most ${la
 assert.equal(over.length, 0, `every render under the bound (${N8} rows on their way): ${over.slice(0, 3).join("; ")}${over.length > 3 ? ` (and ${over.length - 3} more)` : ""}`);
 assert((mv.onceN ?? 0) > 0, "(some moves were taken at once)");
 pass(`1: ${reel} (${N} pictures, one pane, Busy folders open, Dead boxes gray, up to ${laid} rows laid out): no render draws more than ${N8} rows on their way (at most ${most.way}; ${most.rows} rows drawn) or meters past what's built (at most ${most.meters} more), ${mv.onceN} moves taken at once`);
-const gcIn = ([a, b]) => GCS.some(([g0, g1]) => g0 < b && g1 > a);
-const worst = k => { const clean = T[k].filter(x => !gcIn(x)), ms = clean.map(x => x[1] - x[0]).sort((a, b) => b - a), all = Math.max(0, ...T[k].map(x => x[1] - x[0])); return { n: T[k].length, gc: T[k].length - clean.length, ms: ms[0] ?? 0, next: ms[1] ?? 0, all, over: ms.filter(x => x > MS).length }; };
+// ((BUSY-2Cb) A render's time without the part of node's collections inside it.)
+const gcMs = ([a, b]) => { let g = 0; for (const [g0, g1] of GCS) if (g0 < b && g1 > a) g += Math.min(b, g1) - Math.max(a, g0); return g; };
+const worst = k => { const ms = T[k].map(x => Math.max(0, x[1] - x[0] - gcMs(x))).sort((a, b) => b - a), all = Math.max(0, ...T[k].map(x => x[1] - x[0])); return { n: T[k].length, gc: T[k].filter(x => gcMs(x) > 0).length, ms: ms[0] ?? 0, next: ms[1] ?? 0, all, over: ms.filter(x => x > MS).length }; };
 const W = worst("world"), M = worst("meters");
 // (One render over MS is let through when none passes 2 MS: the same renders, timed again, gave 3.8 against 12.5 ms on a
 // busy Mac; d310bea0 on his reel had 20 and 3 over 12 ms, up to 63.1 and 21.1.)
 const fine = X => X.over <= 1 && X.ms <= 2 * MS;
-assert(fine(W) && fine(M), `drawWorld at most ${W.ms.toFixed(2)} ms (${W.over} over ${MS}), drawMeters ${M.ms.toFixed(2)} (${M.over} over), node, renders with a collection inside left out (${W.gc}, ${M.gc}) (d310bea0 on his reel: 63.1 and 21.1 ms, 20 and 3 over 12)`);
-pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed(2)}) over ${W.n} renders, drawMeters ${M.ms.toFixed(2)} (then ${M.next.toFixed(2)}) over ${M.n}, under ${MS} ms in node (${W.gc} and ${M.gc} renders with one of node's collections inside left out: at most ${W.all.toFixed(2)} and ${M.all.toFixed(2)} ms)`);
+assert(fine(W) && fine(M), `drawWorld at most ${W.ms.toFixed(2)} ms (${W.over} over ${MS}), drawMeters ${M.ms.toFixed(2)} (${M.over} over), node, the time of a collection inside a render taken out of it (${W.gc}, ${M.gc} renders had one) (d310bea0 on his reel: 63.1 and 21.1 ms, 20 and 3 over 12)`);
+pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed(2)}) over ${W.n} renders, drawMeters ${M.ms.toFixed(2)} (then ${M.next.toFixed(2)}) over ${M.n}, under ${MS} ms in node (${W.gc} and ${M.gc} renders had one of node's collections inside, its time taken out: at most ${W.all.toFixed(2)} and ${M.all.toFixed(2)} ms with it)${REEL ? "" : "; only his reel tests this timing"}`);
+// ((BUSY-2Cb) 3. A cut job undone (cutOff: a relayout's turn cut, its relayout staged) while the layout stays: the chips'
+// counts read at the next flow step (counts(true), as flowRowsShow does) made again, not read from the live counts let go
+// (bz2cb-r3: "cannot read property 'shown' of null" in counts after a cut task).)
+{
+  const m = pane.monitor;
+  const n0 = m.counts(true);
+  // (A row's light due by now, as the flow step that read them in bz2cb-r3 had: counts(true) works the shown counts out.)
+  if (m.countsFor) m.countsFor.next = 0;
+  m.layWork = 1; m.layWas = 1e6;
+  let undone = false, err = null, n1 = null;
+  S.call(pane, "event", cx => { undone = m.cutOff(cx); });
+  try { n1 = m.counts(true); } catch (e) { err = e; }
+  assert(undone && err === null && n1 !== null, `after a cut job's undo the chips' counts are made again (undone ${undone}; ${err ? String(err.message ?? err) : JSON.stringify(n1)})`);
+  for (let i = 0; i < 20; i++) await w.frame(50);
+  assert.equal(w.h.errors.length, 0, `no task error after it (${w.h.errors[0]?.message ?? ""})`);
+  pass(`3: a cut job undone with the layout kept: the chips' counts made again at the next read (${JSON.stringify(n0)} -> ${JSON.stringify(n1)})`);
+}
 console.log(`busy2c: ${passed} passed`);

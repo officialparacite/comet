@@ -48,7 +48,7 @@ import { notice, topBar, hintLine, inspector, inspectorIds, menuEl, MENU_ROW, ki
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
 import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf, REOPENED } from "./tree.js";
-import { listRows, listMeters, pillName } from "./treedraw.js";
+import { listRows, listMeters, pillName, rowsWarm } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
 import { List, indexPic } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
@@ -876,6 +876,10 @@ export class Monitor {
     // ((LAYOUT-2C, finding 8) Only a relayout or a click's turn cut (no stage, chain or loop job) ((LAYOUT-2C7) or a take()
     // cut between two stages or in its commit): the drawn picture laid out again and drawn; the loop and a staged job going
     // on are theirs.)
+    // ((BUSY-2Cb) The chips' live counts made again whole: the memo that read them let go with them (counts() makes them only
+    // for a new picture, visible set or layout, and the next flow step read the old memo's: "cannot read property 'shown'
+    // of null" in counts, bz2cb-r3 at 279 s, after a cut task). Both ways below let the live counts go.)
+    this.countsFor = null;
     if (!was && !c.chain && !c.loop) { this.liveCounts = null; if (this.pic) { this.refresh({ top: true, map: true, insp: true, hint: true }, cx); this.relaySoon(cx); } return true; }
     this.liveCounts = null;
     const waits = this.looping && this.loopOn === "chain";
@@ -1660,6 +1664,8 @@ export class Monitor {
     this.layWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
     // ((RENDERCUT-2C) The chips' counts here, off the commit's time (stageCommit's words).)
     this.countsReady();
+    // ((BUSY-2Cb) And the rows' own work for the layout: warmRows.)
+    this.warmRows();
   }
   // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
   // gesture going on (the picture held, taken at its end: gestureOver). Null: nothing to take now. Else the stage record.
@@ -1830,6 +1836,8 @@ export class Monitor {
     // stepped the limit up on his reel: the hint line's "Safety limit" in rc2c-s1's b2-comet shot, none at 97ff15e3).)
     indexPic(this.pic);
     this.countsReady();
+    // ((BUSY-2Cb) And the rows' own work for the new layout, off the commit's time too: warmRows.)
+    this.warmRows();
     // ((S2A) Its whole work in wall time: whether the next one is taken in stages and paced; (S2C) its layout's (the
     // answer's reading and the begin left out), whether the next relayout is.)
     this.workWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
@@ -1969,6 +1977,8 @@ export class Monitor {
     // ((RENDERCUT-2C) The chips' counts for the new layout here, not in the bar's render, off the layout's time
     // (stageCommit's words).)
     this.countsReady();
+    // ((BUSY-2Cb) And the rows' own work for it: warmRows.)
+    this.warmRows();
     } finally { this.layWork = lay0; }
   }
   // ((M1) The tree's layout (FT's tree.js) for take() and relayout() alike: layout()'s options, the folders' chevrons
@@ -2651,6 +2661,20 @@ export class Monitor {
   // Herdr's engine on the Cloud Desktop, and 11 of the 22 render cuts at 97ff15e3 (plant-rc0) were the bar's or the chips'
   // render inside counts or alertCount. The same values the render would work out: the same memo, the flow's clock.)
   countsReady() { this.counts(); this.alertCount(); }
+  // ((BUSY-2Cb) A new layout's own work for the rows done in the turn that made it (after its time is taken, as countsReady),
+  // not by its first renders: the list's places (list.js places: placeRows and the rows hidden; the move itself is still
+  // taken by the first render, at its clock, as the rows' motion is modelled: motion.mjs), the rows' index by places
+  // (treedraw.js rowsWarm) and each row's end (lifeEnds). With Settings › Show › Busy folders open (2,800-3,450 rows) the
+  // first renders after each new layout did them on top of their drawing, 4-40 ms each in Herdr's engine on the Cloud Desktop
+  // (bz2cb-m1: the map part's places 27-45 ms, the rows' index 4-21, the ends 4-15), and 30 renders were cut. Not while a
+  // stage's swap is in (its layout isn't the drawn one) nor while no frames come (frameless: drawn later, by its renders).)
+  warmRows() {
+    if (this.closed || this.swap || this.L?.mode !== "tree" || !this.list?.on() || this.frameless()) return false;
+    const P = this.list.places(false);
+    rowsWarm(P, this.list.geo());
+    this.lifeEnds();
+    return true;
+  }
   // ((MOD-2C4e) When path P's row lights, for layout L's paths (null: nothing waits): its row's light in the flow's waits
   // (flow.js lightWaits: its ripple on its way, its cable growing, a row not shown yet), by its row's key (L.where, T2's
   // rule; else L.rowOf); null when it doesn't wait. Only once the flow has taken L (before, its waits are another layout's).)
@@ -4494,16 +4518,9 @@ export class Monitor {
   lifeUi(layer, cx = null) {
     const L = this.L;
     if (L?.mode !== "tree") return null;
-    const T = this.filters.ticks(), H = this.filters.health;
-    // (Each row's end, once per layout: its paths' ends by the Health's clock, comet.ticks' speed.)
-    if (this.lifeFnL !== L || this.lifeTick !== T.tick_s || this.lifeH !== H) {
-      this.lifeFnL = L; this.lifeTick = T.tick_s; this.lifeH = H;
-      // (A drawn comet keeps the box it's on whatever its ticks (view.js visibleSet's ON): such a path never ends here, nor
-      // do the folders holding it. ((ALERT-2C) An alert's box ends on its ticks as any other's: no longer held while unseen.)
-      const tick = T.tick_s, V = this.filters.last, on = new Set();
-      if (V?.procs instanceof Set) for (const pr of this.pic?.procs ?? []) if ((V.procs.has(pr.id) || V.dim?.has?.(pr.id)) && typeof pr.at === "string") on.add(pr.at);
-      this.lifeFn = H && typeof H.endsAt === "function" ? p => (on.has(p) ? Infinity : H.endsAt(p, tick)) : null;
-    }
+    const T = this.filters.ticks();
+    // ((BUSY-2Cb) Each row's end, once per layout (lifeEnds: by the layout's first render, or before it by warmRows).)
+    this.lifeEnds(T);
     const was = (this.lifeWas ??= {})[layer] ?? new Map(), put = new Map();
     this.lifeWas[layer] = put;
     const held = this.lifeHolds();
@@ -4517,6 +4534,25 @@ export class Monitor {
     if (layer === "rows") { this.lifeHeldDrawn = held.tree; this.lifeU = u; if (cx) this.lifeNext(cx, u); }
     if (layer === "files") this.lifeFilesHeld = held.files;
     return u;
+  }
+  // ((BUSY-2Cb) Each row's end (life.js endsOf, with the lights the flow took: litEnds) for the layout now, worked out once a
+  // layout, Health and tick speed: by the layout's first render, or before it by warmRows in the turn that made the layout.
+  // T: the ticks, when the caller has them.)
+  lifeEnds(T = this.filters.ticks()) {
+    const L = this.L;
+    if (L?.mode !== "tree") return null;
+    const H = this.filters.health;
+    // (Each row's end, once per layout: its paths' ends by the Health's clock, comet.ticks' speed.)
+    if (this.lifeFnL !== L || this.lifeTick !== T.tick_s || this.lifeH !== H) {
+      this.lifeFnL = L; this.lifeTick = T.tick_s; this.lifeH = H;
+      // (A drawn comet keeps the box it's on whatever its ticks (view.js visibleSet's ON): such a path never ends here, nor
+      // do the folders holding it. ((ALERT-2C) An alert's box ends on its ticks as any other's: no longer held while unseen.)
+      const tick = T.tick_s, V = this.filters.last, on = new Set();
+      if (V?.procs instanceof Set) for (const pr of this.pic?.procs ?? []) if ((V.procs.has(pr.id) || V.dim?.has?.(pr.id)) && typeof pr.at === "string") on.add(pr.at);
+      this.lifeFn = H && typeof H.endsAt === "function" ? p => (on.has(p) ? Infinity : H.endsAt(p, tick)) : null;
+    }
+    const fn = this.lifeFn;
+    return fn ? this.litEnds(L, endsOf(L, fn)) : null;
   }
   // ((MOD-2C6, the lead's call, Dec 14 18:55) Layout L's rows' ENDS with the lights the flow took after L was laid out
   // (flow.js lit): a live path's row, and the folders above it, no sooner than its light plus Row life, so the death's
