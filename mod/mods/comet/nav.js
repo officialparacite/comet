@@ -129,7 +129,11 @@ const FIRST_SEEN = new Map();
 let capFor = null;
 const capNow = () => capFor ?? PANE_CAP;
 export const raiseCap = n => { capFor = Number.isInteger(n) && n > PANE_CAP ? n : null; };
-export const forgetSeen = () => { FIRST_SEEN.clear(); capFor = null; };
+// ((CAP-2Cb, the review's finding 3) The comet panes a cap asked Herdr to close (pane id: when), shared by every copy: run()
+// only queues the close, and Herdr may still list such a pane a moment; it counts as gone for two CAP_WATCH_MS.)
+const CLOSING = new Map();
+const closingNow = (pane, now = Date.now()) => now - (CLOSING.get(pane) ?? -Infinity) < 2 * CAP_WATCH_MS;
+export const forgetSeen = () => { FIRST_SEEN.clear(); CLOSING.clear(); capFor = null; };
 // ((CAP-2C) The comet panes Herdr lists (ALL: panes()), in its order.)
 export const cometPanes = (all = panes() ?? []) => (Array.isArray(all) ? all : []).filter(p => p && typeof p === "object" && p.mod === "comet" && typeof p.pane === "string" && p.pane);
 // ((CAP-2C) Where pane INFO (one of panes()) sits, by Herdr's names: "SPACE › TAB" (as Dock where? names them).)
@@ -237,6 +241,8 @@ export class Nav {
     if (!s || s.missing || s.machine || always || this.noOpen || this.letGone === s.id) return false;
     const open = shared(OPEN)?.spaces;
     if (Array.isArray(open) && open.some(x => x?.id === s.id && x.always === true)) return false;
+    // ((CAP-2Cb, the review's finding 5) Nor while it's added to a view (M5: an added space stays recorded, as markSpace keeps it).)
+    if (this.m.addedAnywhere?.(s.id)) return false;
     return !this.othersShow(s.id);
   }
   // ((DOCK-2C2) Space ID in words: Herdr's name for it (Init for Whole Mac), "no space" for none.) ((DOCK-2C3, the review
@@ -533,11 +539,12 @@ export class Nav {
     if (!info || this.lone(pane)) return false;
     try { run("pane.close", { pane }); return true; } catch (err) { this.m.say(`Couldn't close a pane of this monitor: ${hostWords(err)}`, cx); return false; }
   }
-  // Whether PANE is alone in its space's only tab (closing it would close the space).
-  lone(pane) {
+  // Whether PANE is alone in its space's only tab (closing it would close the space). ((CAP-2Cb, the review's finding 4)
+  // GOING: panes a close was asked for and Herdr may still list, gone already.)
+  lone(pane, going = null) {
     const all = panes() ?? [], info = all.find(p => p.pane === pane);
     if (!info) return false;
-    const alone = !all.some(p => p.tab === info.tab && p.pane !== pane);
+    const alone = !all.some(p => p.tab === info.tab && p.pane !== pane && !going?.has(p.pane));
     const space = (spaces() ?? []).find(s => (s.tabs ?? []).some(t => t.id === info.tab));
     return alone && (space?.tabs?.length ?? 1) <= 1;
   }
@@ -758,7 +765,9 @@ export class Nav {
     // in shared comet.note.)
     // ((CAP-2Cb, rule 4) Stamped with the dock's time: the newest comet pane is the one that stays.)
     setShared(PANES, { ...record(), [d.token]: { pane: made.pane, beside: d.beside, ...(d.point ? { point: d.point } : {}), at: Date.now() } });
-    const note = this.capTo(made.pane, cx, d.move ? this.myPane() : null);
+    // ((CAP-2Cb, the review's finding 1) A pane's own move spares that pane for moved() only when it can close: one alone in
+    // its space's only tab is the cap's, emptied now with the note, as any other.)
+    const mine = d.move ? this.myPane() : null, note = this.capTo(made.pane, cx, mine && !this.lone(mine) ? mine : null);
     if (note) setShared(PANE_NOTE, { pane: made.pane, text: note, at: Date.now() });
     if (d.move) { this.moved(made.pane, d.beside, cx); return; }
     try { run("layout.switch", { name: m.backTo() }); } catch (err) { m.say(`Couldn't go back: ${hostWords(err)}`, cx); }
@@ -849,16 +858,17 @@ export class Nav {
     const rec = record(), next = { ...rec }, gone = [], stayed = [];
     // (Every record naming a pane: an older one may name it too.)
     const tokensOf = pane => Object.keys(rec).filter(t => rec[t] && typeof rec[t] === "object" && rec[t].pane === pane);
-    const over = (order ?? cometPanes()).filter(p => p.pane !== keep && p.pane !== spare).slice(Math.max(0, capNow() - 1));
+    const now = Date.now(), going = new Set([...CLOSING.keys()].filter(id => closingNow(id, now)));
+    const over = (order ?? cometPanes()).filter(p => p.pane !== keep && p.pane !== spare && !going.has(p.pane)).slice(Math.max(0, capNow() - 1));
     for (const p of over) {
       const ts = tokensOf(p.pane);
-      if (this.lone(p.pane)) {
+      if (this.lone(p.pane, going)) {
         if (!ts.some(t => paneShows(rec[t]))) continue;
         for (const t of ts) next[t] = unpointed(next[t]);
         stayed.push(p);
         continue;
       }
-      try { run("pane.close", { pane: p.pane }); gone.push(p); for (const t of ts) delete next[t]; }
+      try { run("pane.close", { pane: p.pane }); CLOSING.set(p.pane, now); going.add(p.pane); gone.push(p); for (const t of ts) delete next[t]; }
       catch (err) { this.m.say(`Couldn't close the comet pane in ${placeWord(p)}: ${hostWords(err)}`, cx); }
     }
     if (JSON.stringify(next) !== JSON.stringify(rec)) setShared(PANES, next);
@@ -878,8 +888,9 @@ export class Nav {
   capWatch(cx, act = true) {
     const all = panes() ?? [];
     if (!Array.isArray(all) || !all.length) return false;
-    const list = cometPanes(all), now = Date.now(), rec = record(), ids = new Set(list.map(p => p.pane));
+    const now = Date.now(), list = cometPanes(all).filter(p => !closingNow(p.pane, now)), rec = record(), ids = new Set(list.map(p => p.pane));
     for (const id of [...FIRST_SEEN.keys()]) if (!ids.has(id)) FIRST_SEEN.delete(id);
+    for (const id of [...CLOSING.keys()]) if (!closingNow(id, now)) CLOSING.delete(id);
     for (const p of list) if (!FIRST_SEEN.has(p.pane)) FIRST_SEEN.set(p.pane, now);
     const recsOf = pane => Object.values(rec).filter(r => r && typeof r === "object" && r.pane === pane);
     const live = list.filter(p => !(this.lone(p.pane) && !recsOf(p.pane).some(r => paneShows(r))));
@@ -890,7 +901,11 @@ export class Nav {
     const age = p => { const at = recsOf(p.pane).map(r => Number(r.at)).filter(Number.isFinite); return at.length ? Math.max(...at) : FIRST_SEEN.get(p.pane) ?? now; };
     const tab = shownTab(), order = live.map((p, i) => ({ p, i, at: age(p), shown: p.tab === tab ? 1 : 0 }))
       .sort((a, b) => b.at - a.at || b.shown - a.shown || b.i - a.i).map(x => x.p);
-    const keep = order[0].pane, words = this.capTo(keep, cx, null, order.slice(1));
+    // ((CAP-2Cb, the review's finding 2) A copy whose own pane would close lets the others act (the kept pane's copy, the
+    // layout's): its own words would go with it.)
+    const keep = order[0].pane, mine = this.myPane();
+    if (mine && mine !== keep && order.some(p => p.pane === mine)) return false;
+    const words = this.capTo(keep, cx, null, order.slice(1));
     if (!words) return false;
     if (recsOf(keep).length) setShared(PANE_NOTE, { pane: keep, text: words, at: now });
     else if (!this.m.closed) this.m.say(words, cx);

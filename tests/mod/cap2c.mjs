@@ -265,6 +265,13 @@ if (on()) {
   await S.closeCopy(vq);
   assert.equal(closes(q), 0, "a copy ending with its pane and record (a quit, a reload): api still recorded");
   noErrors(q);
+  // ((CAP-2Cb, the review's finding 5) api added to another view (M5, comet.joined): kept, as markSpace keeps it.)
+  const j = await layoutWith(), vj = await oldCopy(j);
+  S.setShared("comet.joined", { "another-view": ["sp2"] });
+  await ramDock(j, "p60");
+  await S.closeCopy(vj);
+  assert.equal(closes(j), 0, "api added to another view: kept");
+  noErrors(j);
   // The mark names api (the layout shows it): kept, from either way.
   for (const way of ["comet", "ram"]) {
     const k = await layoutWith({ mark: { space: "sp2", at: 1 } }), vk = await oldCopy(k);
@@ -404,6 +411,83 @@ if (on()) {
   assert.equal(m.menuHint(i)?.text, "Dock where? Move comet beside the terminal you came from, or in another tab or space", "its hint names the move");
   noErrors(w);
   pass("(CAP-2Cb, the lead's call 3) with a comet pane elsewhere the \"\u2026\" row still reads \"Dock where?\" (it opens a menu of places), its hint naming the move");
+}
+
+// ---- 15. (CAP-2Cb, the review's finding 1) a lone pane's own move: emptied at the dock, its note, its space kept ----
+if (on()) {
+  const panes = [term("p1", "tb1"), term("p9", "tb2"), term("p70", "tb7"), cpane("p80", "tb8")];
+  const w = await world({ spaces: [riftSpace({ tabs: TABS }), API(), SOLO()], pics: [FAM], props: { dock: "old1" }, panes, focused: FOCUS, claim: false, size: [900, 700],
+    opened: ["sp2"], shared: { "comet.panes": { old1: { pane: "p80", beside: null, point: "sp2" } } } });
+  await w.frame(600);
+  const m = w.monitor();
+  w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+  await w.click(await w.viaMore("top-dock"));
+  w.h.ran.length = 0;
+  await w.click(`menu-${m.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb7")}`);
+  await S.advance(60);
+  const made = w.h.splits?.at(-1)?.pane, r = recs(w);
+  assert.deepEqual(closed(w), [], "the lone pane not closed (it would close solo)");
+  assert.deepEqual(r.old1, { pane: "p80", beside: null }, "its point dropped at the dock: it shows nothing");
+  assert(Object.values(r).some(x => x.pane === made && x.point === "sp2" && Number.isFinite(x.at)), `the new pane shows api, its point gone with it (${JSON.stringify(r)})`);
+  assert(w.h.shared.get("comet.note")?.pane === made && /^The comet pane in solo \u203a 1 stays, showing nothing/.test(w.h.shared.get("comet.note")?.text ?? ""), "the note for the new pane, at the dock");
+  await w.frame(50); await w.frame(50);
+  assert.equal(closes(w), 0, "api stays recorded: the new pane shows it");
+  noErrors(w);
+  pass("(CAP-2Cb, the review's finding 1) a lone pane's own Dock where? move: the new pane takes its point, the lone one is emptied at the dock (not closed), the note says so, api stays recorded");
+}
+
+// ---- 16. (CAP-2Cb, the review's finding 4) two old comet panes alone together in a space's only tab: one closes, the
+// ---- other, alone now, is emptied (closing both would close the space) ----
+if (on()) {
+  const w = await layoutWith({ old: cpane("p80", "tb8"), oldRec: { pane: "p80", beside: null, point: "sp2" }, more: [cpane("p81", "tb8")], extra: { old2: { pane: "p81", beside: null, point: "sp2" } }, spaces: [riftSpace({ tabs: TABS }), API(), SOLO()] });
+  await besideDock(w);
+  await S.advance(60);
+  assert.deepEqual(closed(w), ["p80"], "the first closes, the second (alone now) stays");
+  assert.deepEqual(recs(w).old2, { pane: "p81", beside: null }, "the second emptied: it shows nothing");
+  assert(/^The comet pane in solo \u203a 1 closed; the one in solo \u203a 1 stays, showing nothing/.test(w.h.shared.get("comet.note")?.text ?? ""), `the note names both (${w.h.shared.get("comet.note")?.text})`);
+  noErrors(w);
+  pass("(CAP-2Cb, the review's finding 4) two old comet panes alone together in solo's only tab: the dock closes one, empties the other (closing both would close the space), the note names both");
+}
+
+// ---- 17. (CAP-2Cb, the review's finding 2) a copy whose own pane would close lets the others act ----
+if (on()) {
+  // L (this copy, docked at 5) and K (docked at 9, no copy running): L's watch closes nothing; K's copy, once it runs, does.
+  const panes = [term("p1", "tb1"), cpane("p60", "tb1"), term("p70", "tb7"), cpane("p91", "tb7")];
+  const w = await world({ spaces: [riftSpace({ tabs: TABS }), API()], pics: [FAM], props: { dock: "tokL" }, panes, focused: FOCUS, claim: false, size: [900, 700],
+    shared: { "comet.panes": { tokL: { pane: "p60", beside: "p1", at: 5 }, tokK: { pane: "p91", beside: "p70", at: 9 } } } });
+  await w.frame(5100); await w.frame(5100);
+  assert.deepEqual(closed(w), [], "the older pane's own copy closes nothing (its words would go with it)");
+  const k = S.open(w.mod.main.default, { dock: "tokK" });
+  await w.frame(10); S.draw(k);
+  for (let i = 0; i < 3; i++) { await w.frame(5100); S.draw(k); }
+  await w.frame(10); S.draw(k); await w.frame(10);
+  assert.deepEqual(closed(w), ["p60"], "the kept pane's copy closes the older one");
+  assert.match(k.monitor.note?.text ?? "", /^The comet pane in rift \u203a 1 closed: comet keeps one pane for now$/, `the kept pane's hint line says it (${JSON.stringify(k.monitor.note)})`);
+  await S.closeCopy(k);
+  noErrors(w);
+  pass("(CAP-2Cb, the review's finding 2) the watch in the copy whose own pane would close does nothing; the kept pane's copy closes the older one and says it on its own hint line");
+}
+
+// ---- 18. (CAP-2Cb, the review's finding 3) a pane a watch asked Herdr to close counts as gone while Herdr still lists it ----
+if (on()) {
+  const w = await layoutWith({ oldRec: { pane: "p60", beside: "p9", at: 5 }, extra: { new1: { pane: "p91", beside: "p70", at: 7 } }, more: [cpane("p91", "tb7")] });
+  const k = S.open(w.mod.main.default, { dock: "new1" });
+  await w.frame(10); S.draw(k);
+  // (Herdr slow: the close the first watch asks comes 8 s later.)
+  w.h.commandLag = 8000;
+  for (let i = 0; i < 2; i++) { await w.frame(5100); S.draw(k); }
+  const asked = w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), notes = (w.h.sharedWrites ?? []).filter(([key, v]) => key === "comet.note" && v).length;
+  assert.deepEqual([asked, notes, w.h.panes.some(p => p.pane === "p60")], [["p60"], 1, true], `one close asked and one note written while Herdr still lists the pane (${JSON.stringify([asked, notes])})`);
+  // A dock meanwhile (Herdr quick again): its cap closes the kept pane, never the one on its way again.
+  w.h.commandLag = 0;
+  await besideDock(w);
+  await S.advance(60); await S.advance(60);
+  assert.deepEqual(w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), ["p60", "p91"], "the dock's cap asks no second close of the pane on its way");
+  await w.frame(9000); S.draw(k);
+  assert.deepEqual(closed(w), ["p91", "p60"], "then Herdr closes both");
+  await S.closeCopy(k);
+  noErrors(w);
+  pass("(CAP-2Cb, the review's finding 3) with Herdr slow to close the older pane, the copies' watches ask its close once and write the note once, and a dock meanwhile asks no second close of it");
 }
 
 console.log(`\n${passed} sections passed`);

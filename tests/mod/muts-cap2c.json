@@ -14,19 +14,19 @@
 [
 "CAP2C-2 capTo never closes the old pane",
 "nav.js",
-"try { run(\"pane.close\", { pane: p.pane }); gone.push(p); for (const t of ts) delete next[t]; }",
+"try { run(\"pane.close\", { pane: p.pane }); CLOSING.set(p.pane, now); going.add(p.pane); gone.push(p); for (const t of ts) delete next[t]; }",
 "try { gone.push(p); for (const t of ts) delete next[t]; }"
 ],
 [
 "CAP2C-3 capTo keeps the closed pane's records",
 "nav.js",
-"try { run(\"pane.close\", { pane: p.pane }); gone.push(p); for (const t of ts) delete next[t]; }",
-"try { run(\"pane.close\", { pane: p.pane }); gone.push(p); }"
+"try { run(\"pane.close\", { pane: p.pane }); CLOSING.set(p.pane, now); going.add(p.pane); gone.push(p); for (const t of ts) delete next[t]; }",
+"try { run(\"pane.close\", { pane: p.pane }); CLOSING.set(p.pane, now); going.add(p.pane); gone.push(p); }"
 ],
 [
 "CAP2C-4 capTo closes a lone pane (its space with it)",
 "nav.js",
-"      if (this.lone(p.pane)) {\n        if (!ts.some",
+"      if (this.lone(p.pane, going)) {\n        if (!ts.some",
 "      if (false) {\n        if (!ts.some"
 ],
 [
@@ -44,8 +44,8 @@
 [
 "CAP2C-7 capTo closes a pane's own old pane too (SPARE ignored)",
 "nav.js",
-".filter(p => p.pane !== keep && p.pane !== spare).slice(",
-".filter(p => p.pane !== keep).slice("
+".filter(p => p.pane !== keep && p.pane !== spare && !going.has(p.pane)).slice(",
+".filter(p => p.pane !== keep && !going.has(p.pane)).slice("
 ],
 [
 "CAP2C-8 (CAP-2Cb) capTo's words when nothing changed",
@@ -62,8 +62,8 @@
 [
 "CAP2C-10 docked() never caps",
 "nav.js",
-"    const note = this.capTo(made.pane, cx, d.move ? this.myPane() : null);",
-"    const note = null;"
+"const mine = d.move ? this.myPane() : null, note = this.capTo(made.pane, cx, mine && !this.lone(mine) ? mine : null);",
+"const mine = d.move ? this.myPane() : null, note = null;"
 ],
 [
 "CAP2C-11 docked() leaves no note",
@@ -268,5 +268,59 @@
 "nav.js",
 "const capNow = () => capFor ?? PANE_CAP;",
 "const capNow = () => PANE_CAP;"
+],
+[
+"CAP2C-45 (the review's finding 1) a lone pane's own move spares that pane",
+"nav.js",
+"note = this.capTo(made.pane, cx, mine && !this.lone(mine) ? mine : null);",
+"note = this.capTo(made.pane, cx, mine);"
+],
+[
+"CAP2C-46 (the review's finding 2) a copy whose own pane would close acts",
+"nav.js",
+"    if (mine && mine !== keep && order.some(p => p.pane === mine)) return false;\n",
+""
+],
+[
+"CAP2C-47 (the review's finding 3) a pane asked to close isn't noted as closing",
+"nav.js",
+"CLOSING.set(p.pane, now); going.add(p.pane); gone.push(p);",
+"going.add(p.pane); gone.push(p);"
+],
+[
+"CAP2C-48 (the review's finding 3) the watch counts a pane on its way out",
+"nav.js",
+"list = cometPanes(all).filter(p => !closingNow(p.pane, now))",
+"list = cometPanes(all)"
+],
+[
+"CAP2C-49 (the review's finding 3) a dock's cap closes a pane on its way out again",
+"nav.js",
+".filter(p => p.pane !== keep && p.pane !== spare && !going.has(p.pane)).slice(",
+".filter(p => p.pane !== keep && p.pane !== spare).slice("
+],
+[
+"CAP2C-50 (the review's finding 3) the closing window one watch period",
+"nav.js",
+"< 2 * CAP_WATCH_MS;",
+"< CAP_WATCH_MS;"
+],
+[
+"CAP2C-51 (the review's finding 4) lone() counts the panes going",
+"nav.js",
+"p.pane !== pane && !going?.has(p.pane));",
+"p.pane !== pane);"
+],
+[
+"CAP2C-52 (the review's finding 4) capTo never notes a closed pane as going",
+"nav.js",
+"CLOSING.set(p.pane, now); going.add(p.pane); gone.push(p);",
+"CLOSING.set(p.pane, now); gone.push(p);"
+],
+[
+"CAP2C-53 (the review's finding 5) a space added to a view let go",
+"nav.js",
+"    if (this.m.addedAnywhere?.(s.id)) return false;\n",
+""
 ]
 ]

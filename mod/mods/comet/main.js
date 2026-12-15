@@ -3061,19 +3061,17 @@ export class Monitor {
     // ((MOD-2C3c, REV-MOD-2C3b finding 4) And, held by no other live view, its seen trimmed (lateQuiet: as at a Book made).)
     if (this.book?.late && !lateHeld().has(this.book.late)) lateQuiet(this.book.late);
     // ((M5) Its added spaces no longer keep them recorded (comet.joined: this copy's entry dropped).) ((R2F-a) Unless the
-    // view keeps them: joinsClose.)
-    this.joinsClose();
+    // view keeps them: joinsClose.) ((CAP-2Cb, the review's finding 5) Its pane gone as below, a cap's close too.)
+    const gone = this.ownGone();
+    this.joinsClose(gone);
     // ((CRASH2) Its history stays for the next copy; what only this copy's pictures used goes (History.rest). Its
     // background polls let go (the asks other views wait on given up: Herdr drops a closed copy's pending execs).)
     HISTORIES.get(this.histKey())?.rest?.();
     for (const b of this.bg?.values() ?? []) pollLeave(b, true);
     // (M2) The place written once more (and a pane gone, its entry in comet.panes dropped), and the view as it
     // was left (the space's zoom and place), for the next time it opens.
-    // ((CAP-2Cb, the lead's call 2) Gone too when a cap dropped its record (comet's capTo and RAM's cometCap drop a closed
-    // pane's records before Herdr runs the close they queued): the one place a closed pane's space is let go, from either
-    // mod's dock. A quit or a reload ends the copy with its record and its pane still there: nothing let go.)
-    const myPane = this.nav.myPane(), own = myPane ?? this.nav.ownPane ?? null;
-    const gone = this.form === "pane" && Boolean(own) && (!myPane || !(panes() ?? []).some(p => p.pane === own));
+    // ((CAP-2Cb, the lead's call 2) GONE (ownGone, above, before ended() drops its record): the one place a closed pane's
+    // space is let go, from either mod's dock.)
     this.nav.ended();
     this.canvas.save();
     // ((PS) A pane gone (Herdr's close): its space closed in the engine when no other view shows it; close() has 250 ms.)
@@ -4779,9 +4777,16 @@ export class Monitor {
   // back with it, still recorded: comet.joined keeps this view's entry); a pane Herdr closed, or a view with none kept
   // (dropped by its ✕ or the mark cleared): this copy's entry goes. And as a copy starts, the view's kept ones shared again
   // (joinsBack: comet.joined, the background polls of the spaces added).)
-  joinsClose() {
-    const myPane = this.form === "pane" ? this.nav.myPane() : null, gone = Boolean(myPane) && !(panes() ?? []).some(p => p.pane === myPane);
+  joinsClose(gone = this.ownGone()) {
     if (gone || !joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(true);
+  }
+  // ((CAP-2Cb, the lead's call 2) Whether this pane copy's pane went: Herdr no longer lists it, or a cap dropped its record
+  // (comet's capTo and RAM's cometCap drop a closed pane's records before Herdr runs the close they queued; the copy keeps
+  // its own pane: Nav ownPane). A quit or a reload ends the copy with its record and its pane still there: not gone.)
+  ownGone() {
+    if (this.form !== "pane") return false;
+    const myPane = this.nav.myPane(), own = myPane ?? this.nav.ownPane ?? null;
+    return Boolean(own) && (!myPane || !(panes() ?? []).some(p => p.pane === own));
   }
   joinsBack() { if (joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(); }
   histSecs() { return historyOf(shared(HISTORY)); }
