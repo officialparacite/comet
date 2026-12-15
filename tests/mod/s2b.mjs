@@ -19,7 +19,8 @@ const put = (dir, name, src) => { mkdirSync(dir, { recursive: true }); writeFile
 // ((MD) treevis.js reads a picture's delta: changes.js beside it.)
 // ((CRASH) build.js: the caches look.js, rx.js and treevis.js keep, beside each look.mjs.)
 // ((ROWLIFE-2C) rowlife.js: Row life's floor, beside history.js and tabs.js.)
-for (const f of ["look", "history", "rx", "view", "treevis", "tabs", "changes", "build", "lens", "rowlife"]) put(join(RUN, "mod"), `${f}.mjs`, readFileSync(join(MOD, `${f}.js`), "utf8"));
+// ((CLOSE-RUNS) runs.js: the run table changes.js keeps, with what it reads (comets.js).)
+for (const f of ["look", "history", "rx", "view", "treevis", "tabs", "changes", "build", "lens", "rowlife", "runs", "comets"]) put(join(RUN, "mod"), `${f}.mjs`, readFileSync(join(MOD, `${f}.js`), "utf8"));
 put(join(RUN, "ref"), "look.mjs", readFileSync(join(MOD, "look.js"), "utf8"));
 put(join(RUN, "ref"), "build.mjs", readFileSync(join(MOD, "build.js"), "utf8"));
 put(join(RUN, "ref"), "history.mjs", readFileSync(join(here, "ref", "history-r2b.js"), "utf8"));

@@ -95,7 +95,8 @@ if (on(1)) {
   await push(8, [LS0, RG5, ["docs/d.md", 8, "ls"]]);
   assert(row("docs") === "open" && live("docs/d.md") && !("docs" in (w.h.shared.get(K) ?? {})),
     `ls's next touch inside docs/ (its read at 0 s dead since Row life's raise at 6 s, the floor 3 s, when docs/ was closed at 7 s) opens docs/ again, d.md lit, the close forgotten (docs/ ${row("docs")}, d.md lit ${live("docs/d.md")}, ${kept()}; the close against ${JSON.stringify(close.runs)})`);
-  assert.deepEqual(close.runs, [["rg", PIDS.rg]], "the close was against rg's run alone");
+  // ((CLOSE-RUNS) The close records run keys: the fake engine keys a circle's one run by its id.)
+  assert.deepEqual(close.runs, ["rg"], "the close was against rg's run alone");
   noErrors(w);
   await S.closeCopy(w.root);
   pass("1 (RVA-5): Row life raised 3 s to 10 s at 6 s (the floor at 3 s), docs/ closed by hand at 7 s: the close is against rg alone (ls's touch inside it died at the raise), and ls's next touch inside docs/ opens it again, the close forgotten");

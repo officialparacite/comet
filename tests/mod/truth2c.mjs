@@ -42,6 +42,8 @@
 //   (Part MOD-2C4e, the review of MOD-2C4d: 12's circles as the engine sends them (a circle's pid and command line its newest
 //   run's, its start its earliest shown run's); the cases that need to know which run made a touch (its findings 1, 2, 9)
 //   are named skips waiting for the engine's run data, ENG-2C8: T2C_WAITING=1 runs them, and each fails today.)
+//   ((Part CLOSE-RUNS) 12 on the final engine's shapes (engine-2c1 7c5a53f3: each circle's `runs`, each who row's run), its
+//   seven waiting cases on, each passing, by their names.)
 //  17. (part MOD-2C4e: its issues 3-6, 8) a new cable's ripples wait for it to land at `/`, the files Inspector and the chips
 //      follow the rows; fresh folders on a ripple's way show as its front reaches them; the close rule's cost; "details read
 //      N×"; joined spaces merge a row's kinds key by key.
@@ -70,18 +72,22 @@
 //   (Part MOD-2C6e, REV-MOD-2C6d's Lows and nit: 24's meters judged frame by frame, either way, before their row lights;
 //   the meters drawn no more than their layouts and new meters ask; a meter held before its run-down render, in a stream
 //   of pictures and with a take right after a light; the project row lit by its own touch well before its file.)
-//   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy;
-//   T2C_PART: one part of 17, 19 or 24; T2C_WAITING: 12's waiting cases)
+//  25. (part CLOSE-RUNS) the close rule by run key, from the final engine's shapes: the walk's stops, an agent's process by
+//      its program's path, the prompt test by a run's own command line, join.js merging runs, the run table from what each
+//      answer changed, an engine restart, a row's kind runs (each part described above its section).
+//   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section, or several by commas; COMET_MOD=<a mod folder>: muts-mod2c4.json's
+//   copy; T2C_PART: one part of 17, 19, 24 or 25)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, opv, text, loadMod, modFile } from "./harness.mjs";
-import { NOT_WATCHED_ITEMS } from "./fakecore.mjs";
+import { NOT_WATCHED_ITEMS, runKeys, whoKinds } from "./fakecore.mjs";
 
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
-const ONLY = process.env.T2C_ONLY ? Number(process.env.T2C_ONLY) : null;
-const on = n => ONLY === null || ONLY === n;
+// ((CLOSE-RUNS) T2C_ONLY may name several sections, by commas: "9,12,25".)
+const ONLY = process.env.T2C_ONLY ? new Set(process.env.T2C_ONLY.split(",").map(Number)) : null;
+const on = n => ONLY === null || ONLY.has(n);
 const kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
 const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of kidsOf(n)) walk(k, out); return out; };
 const icons = el => walk(el).map(x => (x.ops ?? []).find(o => o[0] === "src")?.[1]).filter(Boolean);
@@ -111,6 +117,10 @@ function picture(seq, at, procs, files, o = {}) {
   return { comet: 1, kind: "picture", seq, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: `${HOME}/T`, always: false, open: true },
     procs, files, outside: o.outside ?? [], alerts: o.alerts ?? [], unseen: o.unseen ?? 0, hidden_reads: 0, missed: 0, ...(o.more ?? {}) };
 }
+// ((CLOSE-RUNS) Picture PIC (a check's, laid out without the fake engine) in the engine's shapes, in place, as the fake
+// sends it (fakecore.mjs runKeys, whoKinds): each circle that lists no runs its one run (its id, or its `runKey`), `up`
+// its parent's; each row with no run its circle's.)
+const eng = pic => { const runOf = runKeys(pic); for (const l of [pic.files, pic.outside]) for (const e of Array.isArray(l) ? l : []) whoKinds(e, runOf); return pic; };
 const settle = async (w, most = 300) => { const m = w.monitor(); for (let k = 0; k < most && m.flow?.moving?.(m.flow.now); k++) await w.frame(16); };
 async function treeWorld(o = {}) {
   main.forgetHistories?.();
@@ -530,7 +540,7 @@ if (on(9)) {
     assert(isOpen(m, "src") && row(m, "src/main.rs")?.live, "(src/ open, main.rs under it)");
     await toggle(w, "src");
     const rec = TR.closeOf(opened(w).src);
-    assert(rec && rec.runs.length === 1 && rec.runs[0][0] === ST && rec.runs[0][1] === 2001 && Number.isFinite(rec.at), `closed by hand: against starship's run, the programs touching inside it (${JSON.stringify(opened(w).src)})`);
+    assert(rec && rec.runs.length === 1 && rec.runs[0] === ST && Number.isFinite(rec.at), `closed by hand: against starship's run (its key), the programs touching inside it (${JSON.stringify(opened(w).src)})`);
     assert(!isOpen(m, "src") && m.L.row.get("src")?.closed && !row(m, "src/main.rs"), "src/ closed: one row");
     // (`ls src`: eza again, another run (pid 1002), reads src/ and src/main.rs.)
     await w.frame(600);
@@ -543,18 +553,18 @@ if (on(9)) {
     pass("9a (his case): ls in hello_cargo, src/ closed by hand (against starship's run, touching inside), then `ls src`: the new eza run's touch opens src/ again, main.rs's row lights with its ripple, the close forgotten");
   }
   // (9b, the build case: target/ closed while one build writes; its rustc runs on (new pids, the same cargo): it stays
-  // closed; a second build (another cargo pid): it opens.)
+  // closed; a second build (another cargo pid): it opens. ((CLOSE-RUNS) Each run its own key, as the engine keys them.)
   {
-    const w = await treeWorld(), m = w.monitor(), C = "1@1/cargo", R = "1@1/cargo/rustc";
-    const build = (seq, t, cargoPid, rustcPid, names) => picture(seq, t, [proc(B, "bash", [], { pid: 900 }), proc(C, "cargo", [], { parent: B, pid: cargoPid }),
-      proc(R, "rustc", names.map((n, i) => [`target/debug/${n}`, "write", t - 100 + i]), { parent: C, pid: rustcPid })],
+    const w = await treeWorld(), m = w.monitor(), C = "1@1/cargo", R = "1@1/cargo/rustc", key = pid => `${pid}@7`;
+    const build = (seq, t, cargoPid, rustcPid, names) => picture(seq, t, [proc(B, "bash", [], { pid: 900 }), proc(C, "cargo", [], { parent: B, pid: cargoPid, more: { runKey: key(cargoPid) } }),
+      proc(R, "rustc", names.map((n, i) => [`target/debug/${n}`, "write", t - 100 + i]), { parent: C, pid: rustcPid, more: { runKey: key(rustcPid) } })],
       [folder("target", [[C, "read", 1, t - 200]]), ...names.map((n, i) => entry(`target/debug/${n}`, [[R, "write", 1, t - 100 + i]]))]);
     const T = H().clock + 50;
     await show(w, build(1, T, 3001, 3002, ["a.rlib", "b.rlib"]));
     assert(isOpen(m, "target"), "(target/ open with the build's files)");
     await toggle(w, "target");
     const rec = TR.closeOf(opened(w).target);
-    assert(rec && rec.runs.some(r => r[0] === C && r[1] === 3001), `closed against the build's run: its cargo (rustc's run is its cargo's) (${JSON.stringify(opened(w).target)})`);
+    assert(rec && rec.runs.includes(key(3001)), `closed against the build's run: its cargo's (rustc's run's top is its cargo's) (${JSON.stringify(opened(w).target)})`);
     await w.frame(600);
     const T2 = H().clock + 50;
     await show(w, build(2, T2, 3001, 3003, ["c.rlib"]));
@@ -645,8 +655,8 @@ if (on(9)) {
       const RG2 = "1@1/rg2", CG = "1@1/cargo", T3 = H().clock;
       const pic = picture(3, T3, [proc(B, "bash", [], { pid: 900 }), proc(RG2, "rg", [], { parent: B, pid: 6003 }), proc(CG, "cargo", [], { parent: B, pid: 6004 })],
         [entry("src/main.rs", [[CG, "read", 1, T3 - 10]]), entry("vol9/x", [[CG, "read", 1, T3 - 10]])], { outside: ["/vol1/a", "/vol2/b", "/vol3/c"].map(p => entry(p, [[RG2, "read", 1, T3 - 20]])) });
-      const rec = TR.closeRecord(pic, "/\u2063vol#", T3, 10000);
-      assert(rec.runs.length === 1 && rec.runs[0][0] === RG2 && rec.runs[0][1] === 6003, `a group right under /: its close is against rg, whose touches are inside it, not cargo's in the project (${JSON.stringify(rec.runs)})`);
+      const rec = TR.closeRecord(eng(pic), "/\u2063vol#", T3, 10000);
+      assert(rec.runs.length === 1 && rec.runs[0] === RG2, `a group right under /: its close is against rg, whose touches are inside it, not cargo's in the project (${JSON.stringify(rec.runs)})`);
     }
     pass("9e (a group): opened, closed by hand, then another program's touch inside one of its folders opens it again, the file's row lit; a group right under / holds /vol1/… alone");
   }
@@ -881,20 +891,28 @@ if (on(12)) {
   const TR = await import(modFile("tree")), K = "comet.tree.open.sp", B = "1@1", T0 = 1_800_000_000_000;
   const P = (id, name, pid, parent = null, o = {}) => ({ id, pid, name, parent, terminal: "t1", running: true, started: 0, count: 1, trail: [], places: [], files: [], argv: [name], ...o });
   const E = (path, who, o = {}) => ({ path, did: who[0][1], last: Math.max(...who.map(w => w[3])), who, ...o });
-  const pic = (at, procs, files, outside = []) => ({ comet: 1, kind: "picture", seq: 1, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: `${HOME}/T` }, procs, files, outside, alerts: [] });
+  // ((CLOSE-RUNS) Every picture in the engine's shapes (eng: a circle that lists no runs its one run, a row with no run its
+  // circle's); (b) and (c) list each circle's runs as engine-2c1 7c5a53f3 sends them, and each row names its own run.)
+  const pic = (at, procs, files, outside = []) => eng({ comet: 1, kind: "picture", seq: 1, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: `${HOME}/T` }, procs, files, outside, alerts: [] });
   const lay = (p, open, o = {}) => TR.treeLayout(p, { now: p.at, rowlife: 10, open, ...o });
   const closedIn = (L, k) => L.row.get(k)?.closed === true;
   const opened = w => w.h.shared.get(K) ?? {};
   const toggle = async (w, key) => { const m = w.monitor(); S.call(w.root, "event", cx => m.toggleRow(m.L.row.get(key), cx)); await w.frame(); await w.frame(); };
-  // ((MOD-2C4e) A case that waits for the engine's run data (ENG-2C8: which run of a circle made each touch): skipped by name
-  // with its reason; T2C_WAITING=1 runs them all (T2C_WAITING=<words of a name>: that one), and today each fails for it.)
-  const waiting = (name, why, fn) => { const W = process.env.T2C_WAITING ?? ""; if (W === "1" || (W && name.includes(W))) fn(); else console.log(`SKIP: ${name}: waits for the engine's run data (ENG-2C8): ${why}`); };
+  // ((CLOSE-RUNS) A run as a circle's `runs` lists it (shown: its start, its end once it ended; not shown: its first two
+  // words, `shown: false`), keyed `pid@start` as the engine keys it (a name: the checks never read a time from it).)
+  const key = (pid, t) => `${pid}@${t}`;
+  const run = (k, up, started, argv, o = {}) => ({ key: k, ...(up ? { up } : {}), started, ...(o.ended !== undefined ? { ended: o.ended } : {}), argc: argv.length, argv });
+  const gone = (k, up, argv, ended) => ({ key: k, ...(up ? { up } : {}), ended, argc: argv.length, argv: argv.slice(0, 2), shown: false });
+  // ((MOD-2C4e) The cases that waited for the engine's run data (ENG-2C8, as T2C_WAITING named them): ((CLOSE-RUNS) on now,
+  // each run as any check, its name kept.)
+  const WAITED = [];
+  const waited = (name, fn) => { fn(); WAITED.push(name); };
   // (a) Closes above the project (issue 2): ~/w/ (the project's parent, the space row joined under it), ~/ and /.
   {
     const RG = `${B}/rg`, LS = `${B}/ls`, CG = `${B}/cargo`;
     const p1 = pic(T0, [P(B, "bash", 900), P(RG, "rg", 4001, B), P(CG, "cargo", 4002, B)], [E("src/a.rs", [[RG, "read", 1, T0 - 100]]), E("Cargo.toml", [[CG, "read", 1, T0 - 50]])], [E("~/w/notes.md", [[RG, "read", 1, T0 - 90]])]);
     for (const k of ["~/w", "~", "/"]) {
-      const rec = TR.closeRecord(p1, k, T0, 10_000), ids = rec.runs.map(r => r[0]).sort();
+      const rec = TR.closeRecord(p1, k, T0, 10_000), ids = rec.runs.slice().sort();
       assert.deepEqual(ids, [CG, RG], `${k} closed: against cargo and rg, the project's programs inside it (7b60af7: rg alone, by ~/w/notes.md; the project's paths were never inside) (${JSON.stringify(rec.runs)})`);
       assert(closedIn(lay(p1, { [k]: rec }), k), `(${k} drawn closed)`);
       const p2 = pic(T0 + 2000, [P(B, "bash", 900), P(RG, "rg", 4001, B, { running: false }), P(CG, "cargo", 4002, B), P(LS, "ls", 4003, B)], [...p1.files, E("src/b.rs", [[LS, "read", 1, T0 + 1900]])], p1.outside);
@@ -908,7 +926,7 @@ if (on(12)) {
     await show(w, picture(1, T, [proc(B, "bash", [], { pid: 900 }), proc(EZ, "eza", [], { parent: B, pid: 4101 })], [entry("README.md", [det(EZ, T - 100)])], { outside: [folder("~/w", [det(EZ, T - 120)]), folder("~/w/other", [det(EZ, T - 110)])] }));
     assert(m.L.row.get("~/w") && !m.L.row.get("~/w").closed, `(~/w/ shown, the project's row under it: ${m.L.rows.map(r => r.key).slice(0, 8)})`);
     await toggle(w, "~/w");
-    assert(m.L.row.get("~/w")?.closed && TR.closeOf(opened(w)["~/w"])?.runs.some(r => r[0] === EZ), `~/w/ closed by hand, against eza (${JSON.stringify(opened(w))})`);
+    assert(m.L.row.get("~/w")?.closed && TR.closeOf(opened(w)["~/w"])?.runs.includes(EZ), `~/w/ closed by hand, against eza's run (${JSON.stringify(opened(w))})`);
     await w.frame(600);
     const T2 = H().clock + 50;
     let first = null;
@@ -921,76 +939,114 @@ if (on(12)) {
   // build, an agent's next tool call; the next build, the next tool call that touches inside, reopen. ((MOD-2C4e, the review of
   // MOD-2C4d's issues 1 and 9) The circles as the engine sends them: one circle for every run of a name under one parent, its
   // pid and command line its newest run's, its `started` the earliest start among its shown runs (running, or ended within
-  // 5 s): engine-2c1 picture.rs:1072-1073, space.rs:1548 at adff5bc. A who row names the circle alone, so the mod can't
-  // tell which run made a touch: the cases that need it wait for the engine's run data (ENG-2C8), named skips that fail
-  // today for that reason (T2C_WAITING=1 runs them).)
+  // 5 s): engine-2c1 picture.rs:1072-1073, space.rs:1548 at adff5bc. ((CLOSE-RUNS) And each circle's `runs` as engine-2c1
+  // 7c5a53f3 lists them, each row naming its own run's key: the rule reads the runs, never the circle's pid or start.)
   {
-    const C = `${B}/cargo`, R = `${C}/rustc`, wr = (n, t) => E(`target/debug/${n}`, [[R, "write", 1, t]]);
-    const p1 = pic(T0, [P(B, "bash", 900), P(C, "cargo", 3001, B, { started: T0 - 5000 }), P(R, "rustc", 3002, C, { started: T0 - 200 })], [wr("a.rlib", T0 - 100)]);
+    const C = `${B}/cargo`, R = `${C}/rustc`, wr = (n, t, k) => E(`target/debug/${n}`, [[R, "write", 1, t, k]]);
+    const CARGO = ["cargo", "build"], RUSTC = ["rustc", "--crate-name", "a", "--edition=2021"], VER = ["cargo", "--version"];
+    const C1 = key(3001, T0 - 5000), R1 = key(3002, T0 - 200), R2 = key(3003, T0 + 1000);
+    const p1 = pic(T0, [P(B, "bash", 900), P(C, "cargo", 3001, B, { started: T0 - 5000, argv: CARGO, runs: [run(C1, B, T0 - 5000, CARGO)] }), P(R, "rustc", 3002, C, { started: T0 - 200, argv: RUSTC, runs: [run(R1, C1, T0 - 200, RUSTC)] })], [wr("a.rlib", T0 - 100, R1)]);
     const rec = TR.closeRecord(p1, "target", T0, 10_000);
+    assert.deepEqual(rec.runs, [C1], `(closed against build 1's run: its rustc's top is its cargo's run, by key: ${JSON.stringify(rec.runs)})`);
     // (Build 1 writing on: another rustc of it, the rustc circle's start still its first shown run's.)
-    const p2 = pic(T0 + 2000, [P(B, "bash", 900), P(C, "cargo", 3001, B, { started: T0 - 5000 }), P(R, "rustc", 3003, C, { started: T0 - 200 })], [wr("a.rlib", T0 - 100), wr("b.rlib", T0 + 1900)]);
+    const p2 = pic(T0 + 2000, [P(B, "bash", 900), P(C, "cargo", 3001, B, { started: T0 - 5000, argv: CARGO, runs: [run(C1, B, T0 - 5000, CARGO)] }),
+      P(R, "rustc", 3003, C, { started: T0 - 200, argv: RUSTC, runs: [run(R1, C1, T0 - 200, RUSTC, { ended: T0 + 1000 }), run(R2, C1, T0 + 1000, RUSTC)] })], [wr("a.rlib", T0 - 100, R1), wr("b.rlib", T0 + 1900, R2)]);
     assert(!lay(p2, { target: rec }).reopened.length, "build 1 writing on after the close (another rustc, the same cargo run): target/ stays closed");
     // (`cargo --version` 1.9 s after build 1's end, T0+3900: the cargo circle's pid and command line --version's, its start
-    // still build 1's (shown 5 s after its end).)
-    const p3 = pic(T0 + 4000, [P(B, "bash", 900), P(C, "cargo", 3101, B, { started: T0 - 5000, running: false, ended: T0 + 3950, argv: ["cargo", "--version"] }), P(R, "rustc", 3003, C, { started: T0 - 200, running: false, ended: T0 + 1950 })], [wr("a.rlib", T0 - 100), wr("b.rlib", T0 + 1900)]);
-    waiting("12(b) cargo --version after the build", "the engine's cargo circle reads --version's pid with build 1's start, so build 1's write after the close reads as --version's (the review's finding 1)", () => {
+    // still build 1's (shown 5 s after its end); its runs: build 1's and --version's.)
+    const CV = key(3101, T0 + 3900);
+    const p3 = pic(T0 + 4000, [P(B, "bash", 900), P(C, "cargo", 3101, B, { started: T0 - 5000, running: false, ended: T0 + 3950, argv: VER, runs: [run(C1, B, T0 - 5000, CARGO, { ended: T0 + 1990 }), run(CV, B, T0 + 3900, VER, { ended: T0 + 3950 })] }),
+      P(R, "rustc", 3003, C, { started: T0 - 200, running: false, ended: T0 + 1950, argv: RUSTC, runs: [run(R1, C1, T0 - 200, RUSTC, { ended: T0 + 1000 }), run(R2, C1, T0 + 1000, RUSTC, { ended: T0 + 1950 })] })],
+      [wr("a.rlib", T0 - 100, R1), wr("b.rlib", T0 + 1900, R2)]);
+    waited("12(b) cargo --version after the build", () => {
       const L3 = lay(p3, { target: rec });
-      assert(!L3.reopened.length && closedIn(L3, "target"), `then cargo --version (the cargo circle's newest run, pid 3101), nothing touched in target/: it stays closed (today: reopened) (${JSON.stringify(L3.reopened)})`);
+      assert(!L3.reopened.length && closedIn(L3, "target"), `then cargo --version (the cargo circle's newest run, pid 3101), nothing touched in target/: it stays closed (031f6248: reopened, build 1's write read as --version's) (${JSON.stringify(L3.reopened)})`);
     });
-    // (`cargo --version` 7 s after build 1's end: build 1 no longer shown, the circle's start --version's own; build 1's
-    // write is older than it: an earlier run's, not a new program's.)
-    const p3b = pic(T0 + 9100, [P(B, "bash", 900), P(C, "cargo", 3101, B, { started: T0 + 9000, running: false, ended: T0 + 9050, argv: ["cargo", "--version"] }), P(R, "rustc", 3003, C, { started: T0 + 1000, running: false, ended: T0 + 1950 })], [wr("a.rlib", T0 - 100), wr("b.rlib", T0 + 1900)]);
+    // (`cargo --version` 7 s after build 1's end: build 1 no longer shown (its runs listed not shown, the rows naming them),
+    // the circle's start --version's own.)
+    const CV2 = key(3101, T0 + 9000);
+    const p3b = pic(T0 + 9100, [P(B, "bash", 900), P(C, "cargo", 3101, B, { started: T0 + 9000, running: false, ended: T0 + 9050, argv: VER, runs: [run(CV2, B, T0 + 9000, VER, { ended: T0 + 9050 }), gone(C1, B, CARGO, T0 + 1990)] }),
+      P(R, "rustc", 3003, C, { started: T0 + 1000, running: false, ended: T0 + 1950, count: 0, argv: RUSTC, runs: [gone(R1, C1, RUSTC, T0 + 1000), gone(R2, C1, RUSTC, T0 + 1950)] })], [wr("a.rlib", T0 - 100, R1), wr("b.rlib", T0 + 1900, R2)]);
     const L3b = lay(p3b, { target: rec });
-    assert(!L3b.reopened.length && closedIn(L3b, "target"), `cargo --version 7 s after build 1's end (the circle's start its own): build 1's write after the close is an earlier run's, target/ stays closed (${JSON.stringify(L3b.reopened)})`);
+    assert(!L3b.reopened.length && closedIn(L3b, "target"), `cargo --version 7 s after build 1's end (the circle's start its own): build 1's write after the close is build 1's run, target/ stays closed (${JSON.stringify(L3b.reopened)})`);
     // (A second build writing c.rlib: a new program, it reopens, whichever run the circle names.)
-    const p4 = pic(T0 + 6000, [P(B, "bash", 900), P(C, "cargo", 3201, B, { started: T0 - 5000 }), P(R, "rustc", 3202, C, { started: T0 - 200 })], [wr("a.rlib", T0 - 100), wr("b.rlib", T0 + 1900), wr("c.rlib", T0 + 5500)]);
+    const C2 = key(3201, T0 + 5000), R3 = key(3202, T0 + 5200);
+    const p4 = pic(T0 + 6000, [P(B, "bash", 900), P(C, "cargo", 3201, B, { started: T0 - 5000, argv: CARGO, runs: [run(C1, B, T0 - 5000, CARGO, { ended: T0 + 1990 }), run(C2, B, T0 + 5000, CARGO)] }),
+      P(R, "rustc", 3202, C, { started: T0 + 1000, argv: RUSTC, runs: [run(R2, C1, T0 + 1000, RUSTC, { ended: T0 + 1950 }), run(R3, C2, T0 + 5200, RUSTC), gone(R1, C1, RUSTC, T0 + 1000)] })],
+      [wr("a.rlib", T0 - 100, R1), wr("b.rlib", T0 + 1900, R2), wr("c.rlib", T0 + 5500, R3)]);
     assert(lay(p4, { target: rec }).reopened.includes("target"), "a second build writing in target/: it reopens");
     // (A new program's run that ended more than 5 s before the next layout (comet unshown): build 2 (cargo 3201) wrote d.rlib
-    // at T0+3000 and ended at T0+3500; then cargo --version at T0+9000: its circle's start is --version's, so d.rlib reads as
-    // an earlier run's.)
-    const p5 = pic(T0 + 9100, [P(B, "bash", 900), P(C, "cargo", 3301, B, { started: T0 + 9000, running: false, ended: T0 + 9050, argv: ["cargo", "--version"] }), P(R, "rustc", 3203, C, { started: T0 + 2900, running: false, ended: T0 + 3400 })], [wr("a.rlib", T0 - 100), wr("d.rlib", T0 + 3000)]);
-    waiting("12(b) a new build seen only after its circle moved on", "a run that ended over 5 s before the next layout isn't shown: its circle's start is a later run's, so its touches read as an earlier run's (the review's finding 9)", () => {
-      assert(lay(p5, { target: rec }).reopened.includes("target"), "build 2 (a new program) wrote d.rlib inside and ended 5.6 s before the layout, cargo --version since: it reopens (today: kept closed)");
+    // at T0+3000 and ended at T0+3500; then cargo --version at T0+9000: its circle's start is --version's, build 2's runs
+    // listed not shown.)
+    const C2b = key(3201, T0 + 2800), R4 = key(3203, T0 + 2900), CV3 = key(3301, T0 + 9000);
+    const p5 = pic(T0 + 9100, [P(B, "bash", 900), P(C, "cargo", 3301, B, { started: T0 + 9000, running: false, ended: T0 + 9050, argv: VER, runs: [run(CV3, B, T0 + 9000, VER, { ended: T0 + 9050 }), gone(C1, B, CARGO, T0 + 1990), gone(C2b, B, CARGO, T0 + 3500)] }),
+      P(R, "rustc", 3203, C, { started: T0 + 2900, running: false, ended: T0 + 3400, count: 0, argv: RUSTC, runs: [gone(R1, C1, RUSTC, T0 + 1000), gone(R4, C2b, RUSTC, T0 + 3400)] })], [wr("a.rlib", T0 - 100, R1), wr("d.rlib", T0 + 3000, R4)]);
+    waited("12(b) a new build seen only after its circle moved on", () => {
+      assert(lay(p5, { target: rec }).reopened.includes("target"), "build 2 (a new program) wrote d.rlib inside and ended 5.6 s before the layout, cargo --version since: it reopens (031f6248: kept closed, d.rlib read as an earlier run's)");
     });
-    // (Kiro: its tool shells share one circle, …/kiro-cli/zsh, a run each tool call.)
+    // (Kiro: its tool shells share one circle, …/kiro-cli/zsh, a run each tool call; a run below Kiro's tool shell is its own
+    // top: the command each tool call runs.)
     const SH = "9@1", KI = `${SH}/kiro-cli`, Z = `${KI}/zsh`, KC = `${Z}/cargo`, KR = `${KC}/rustc`, G = `${Z}/git`;
     const PK = (id, name, pid, parent, o = {}) => P(id, name, pid, parent, { agent: "kiro", ...o });
-    const kw = (n, t) => E(`target/debug/${n}`, [[KR, "write", 1, t]]);
-    const k1 = pic(T0, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1001, KI, { started: T0 - 5000 }), PK(KC, "cargo", 1002, Z, { started: T0 - 4900 }), PK(KR, "rustc", 1003, KC, { started: T0 - 300 })], [kw("a.rlib", T0 - 100)]);
+    const kw = (n, t, k) => E(`target/debug/${n}`, [[KR, "write", 1, t, k]]);
+    const K1 = key(901, T0 - 60_000), CHAT = ["kiro-cli", "chat"], TOOL = c => ["zsh", "-c", c];
+    const kiro = () => [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH, { argv: CHAT, runs: [run(K1, SH, T0 - 60_000, CHAT)] })];
+    const Z1 = key(1001, T0 - 5000), KC1 = key(1002, T0 - 4900), KR1 = key(1003, T0 - 300);
+    const k1 = pic(T0, [...kiro(), PK(Z, "zsh", 1001, KI, { started: T0 - 5000, argv: TOOL("cargo build"), runs: [run(Z1, K1, T0 - 5000, TOOL("cargo build"))] }), PK(KC, "cargo", 1002, Z, { started: T0 - 4900, argv: CARGO, runs: [run(KC1, Z1, T0 - 4900, CARGO)] }),
+      PK(KR, "rustc", 1003, KC, { started: T0 - 300, argv: RUSTC, runs: [run(KR1, KC1, T0 - 300, RUSTC)] })], [kw("a.rlib", T0 - 100, KR1)]);
     const krec = TR.closeRecord(k1, "target", T0, 10_000);
-    assert(krec.runs.length === 1 && krec.runs[0][0] === Z && krec.runs[0][1] === 1001, `(closed against tool call #1, zsh 1001: ${JSON.stringify(krec.runs)})`);
+    assert.deepEqual(krec.runs, [KC1], `(closed against tool call 1's cargo build: its rustc's top, the command below Kiro's tool shell: ${JSON.stringify(krec.runs)})`);
     // (Tool call 2 (zsh 1101: git status) at T0+2900, 0.9 s after call 1's build ended: the zsh circle reads 1101 with call
     // 1's start, still shown.)
-    const k2 = pic(T0 + 3000, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1101, KI, { started: T0 - 5000 }), PK(KC, "cargo", 1002, Z, { started: T0 - 4900, running: false, ended: T0 + 1990 }), PK(KR, "rustc", 1004, KC, { started: T0 - 300, running: false, ended: T0 + 1950 }), PK(G, "git", 1102, Z, { started: T0 + 2910 })],
-      [kw("a.rlib", T0 - 100), kw("b.rlib", T0 + 1900), E(".git/index", [[G, "read", 1, T0 + 2950]])]);
-    waiting("12(b) Kiro's next tool call", "the engine's zsh circle reads tool call 2's pid with call 1's start, so call 1's build write after the close reads as call 2's (the review's finding 1)", () => {
-      assert(!lay(k2, { target: krec }).reopened.length, "Kiro's next tool call (zsh 1101: git status, nothing in target/) after build 1 wrote on: target/ stays closed (today: reopened)");
+    const Z2 = key(1101, T0 + 2900), KR2 = key(1004, T0 + 1000), G1 = key(1102, T0 + 2910);
+    const k2 = pic(T0 + 3000, [...kiro(), PK(Z, "zsh", 1101, KI, { started: T0 - 5000, argv: TOOL("git status"), runs: [run(Z1, K1, T0 - 5000, TOOL("cargo build"), { ended: T0 + 1995 }), run(Z2, K1, T0 + 2900, TOOL("git status"))] }),
+      PK(KC, "cargo", 1002, Z, { started: T0 - 4900, running: false, ended: T0 + 1990, argv: CARGO, runs: [run(KC1, Z1, T0 - 4900, CARGO, { ended: T0 + 1990 })] }),
+      PK(KR, "rustc", 1004, KC, { started: T0 - 300, running: false, ended: T0 + 1950, argv: RUSTC, runs: [run(KR1, KC1, T0 - 300, RUSTC, { ended: T0 + 1000 }), run(KR2, KC1, T0 + 1000, RUSTC, { ended: T0 + 1950 })] }),
+      PK(G, "git", 1102, Z, { started: T0 + 2910, argv: ["git", "status"], runs: [run(G1, Z2, T0 + 2910, ["git", "status"])] })],
+      [kw("a.rlib", T0 - 100, KR1), kw("b.rlib", T0 + 1900, KR2), E(".git/index", [[G, "read", 1, T0 + 2950, G1]])]);
+    waited("12(b) Kiro's next tool call", () => {
+      assert(!lay(k2, { target: krec }).reopened.length, "Kiro's next tool call (zsh 1101: git status, nothing in target/) after build 1 wrote on: target/ stays closed (031f6248: reopened, build 1's write read as call 2's)");
     });
     // (A background build, as Kiro's shell tool runs long jobs (`nohup cargo build > log 2>&1 &`): call 1's zsh backgrounds it
     // and ends; target/ closed while it writes; call 2 (zsh 1101, tail build.log) 7 s later; the same build's next write.)
-    const c1 = pic(T0, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1001, KI, { started: T0 - 5000, running: false, ended: T0 - 4990 }), PK(KC, "cargo", 1002, Z, { started: T0 - 4995 }), PK(KR, "rustc", 1003, KC, { started: T0 - 300 })], [kw("a.rlib", T0 - 100)]);
+    const c1 = pic(T0, [...kiro(), PK(Z, "zsh", 1001, KI, { started: T0 - 5000, running: false, ended: T0 - 4990, argv: TOOL("nohup cargo build > build.log 2>&1 &"), runs: [run(Z1, K1, T0 - 5000, TOOL("nohup cargo build > build.log 2>&1 &"), { ended: T0 - 4990 })] }),
+      PK(KC, "cargo", 1002, Z, { started: T0 - 4995, argv: CARGO, runs: [run(KC1, Z1, T0 - 4995, CARGO)] }), PK(KR, "rustc", 1003, KC, { started: T0 - 300, argv: RUSTC, runs: [run(KR1, KC1, T0 - 300, RUSTC)] })], [kw("a.rlib", T0 - 100, KR1)]);
     const crec = TR.closeRecord(c1, "target", T0, 10_000);
-    const c3 = pic(T0 + 8000, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1101, KI, { started: T0 + 7000, argv: ["zsh", "-c", "tail -5 build.log"] }), PK(KC, "cargo", 1002, Z, { started: T0 - 4995 }), PK(KR, "rustc", 1006, KC, { started: T0 - 300 })], [kw("a.rlib", T0 - 100), kw("c.rlib", T0 + 7500)]);
-    waiting("12(b) a background build after the agent's next tool call", "the build's processes name the tool shells' circle, whose pid and start are now call 2's, so its writes read as call 2's (the review's finding 1)", () => {
-      assert(!lay(c3, { target: crec }).reopened.length, "the same background build writes c.rlib after the agent's next tool call: target/ stays closed (today: reopened)");
+    const Z2c = key(1101, T0 + 7000), KR6 = key(1006, T0 + 7400);
+    const c3 = pic(T0 + 8000, [...kiro(), PK(Z, "zsh", 1101, KI, { started: T0 + 7000, argv: TOOL("tail -5 build.log"), runs: [run(Z2c, K1, T0 + 7000, TOOL("tail -5 build.log")), gone(Z1, K1, TOOL("nohup cargo build"), T0 - 4990)] }),
+      PK(KC, "cargo", 1002, Z, { started: T0 - 4995, argv: CARGO, runs: [run(KC1, Z1, T0 - 4995, CARGO)] }), PK(KR, "rustc", 1006, KC, { started: T0 + 7400, argv: RUSTC, runs: [run(KR6, KC1, T0 + 7400, RUSTC), gone(KR1, KC1, RUSTC, T0 + 500)] })],
+      [kw("a.rlib", T0 - 100, KR1), kw("c.rlib", T0 + 7500, KR6)]);
+    waited("12(b) a background build after the agent's next tool call", () => {
+      assert.deepEqual(crec.runs, [KC1], `(the background build's close: its cargo run, ${JSON.stringify(crec.runs)})`);
+      assert(!lay(c3, { target: crec }).reopened.length, "the same background build writes c.rlib after the agent's next tool call: target/ stays closed (031f6248: reopened, its write read as call 2's)");
     });
-    const k3 = pic(T0 + 5000, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1201, KI, { started: T0 - 5000 }), PK(KC, "cargo", 1202, Z, { started: T0 - 4900 }), PK(KR, "rustc", 1203, KC, { started: T0 - 300 })],
-      [kw("a.rlib", T0 - 100), kw("b.rlib", T0 + 1900), kw("c.rlib", T0 + 4500)]);
+    // (A tool call that builds again: zsh 1201, its cargo 1202 and rustc 1203 write c.rlib.)
+    const Z3 = key(1201, T0 + 4000), KC3 = key(1202, T0 + 4100), KR3 = key(1203, T0 + 4300);
+    const k3 = pic(T0 + 5000, [...kiro(), PK(Z, "zsh", 1201, KI, { started: T0 - 5000, argv: TOOL("cargo build"), runs: [run(Z1, K1, T0 - 5000, TOOL("cargo build"), { ended: T0 + 1995 }), run(Z3, K1, T0 + 4000, TOOL("cargo build"))] }),
+      PK(KC, "cargo", 1202, Z, { started: T0 - 4900, argv: CARGO, runs: [run(KC1, Z1, T0 - 4900, CARGO, { ended: T0 + 1990 }), run(KC3, Z3, T0 + 4100, CARGO)] }),
+      PK(KR, "rustc", 1203, KC, { started: T0 - 300, argv: RUSTC, runs: [run(KR2, KC1, T0 + 1000, RUSTC, { ended: T0 + 1950 }), run(KR3, KC3, T0 + 4300, RUSTC), gone(KR1, KC1, RUSTC, T0 + 1000)] })],
+      [kw("a.rlib", T0 - 100, KR1), kw("b.rlib", T0 + 1900, KR2), kw("c.rlib", T0 + 4500, KR3)]);
     assert(lay(k3, { target: krec }).reopened.includes("target"), "a tool call that builds again, writing in target/: it reopens");
   }
   // (c) The prompt's own programs (the lead's call with the owner): starship (any run, and the git it starts), mise hook-env
   // and zoxide add never reopen; a typed mise install, z foo, his eza --git do. Their touches still count inside the close.
   // ((MOD-2C4e, the review of MOD-2C4d's issue 2) As the engine names its circles: one per program under one parent, named
   // by its newest run, so the cd hook's `zoxide add` names `z foo`'s circle and the prompt's `mise hook-env` a quick `mise
-  // install`'s: those wait for the engine's run data (ENG-2C8).)
+  // install`'s. ((CLOSE-RUNS) Each run told by its own command line (argv), as the circle's `runs` list it.)
   {
     const ST = `${B}/starship`, SG = `${ST}/git`, MI = `${B}/mise`, ZO = `${B}/zoxide`, tracked = ["src/main.rs", "src/lib.rs", "src/util.rs"];
-    const p1 = pic(T0, [P(B, "bash", 900), P(ST, "starship", 2001, B, { started: T0 - 300 }), P(SG, "git", 2002, ST, { started: T0 - 280 })], tracked.map((f, i) => E(f, [[SG, "read", 1, T0 - 200 + i, { details: T0 - 200 + i }]])));
+    const SHIP = ["starship", "prompt", "--status=0"], GIT = ["git", "-C", SPF, "status", "--porcelain"], HOOK = ["mise", "hook-env", "-s", "bash"], ADD = ["zoxide", "add", "--", SPF];
+    const S1 = key(2001, T0 - 300), G1 = key(2002, T0 - 280);
+    const p1 = pic(T0, [P(B, "bash", 900), P(ST, "starship", 2001, B, { started: T0 - 300, argv: SHIP, runs: [run(S1, B, T0 - 300, SHIP)] }), P(SG, "git", 2002, ST, { started: T0 - 280, argv: GIT, runs: [run(G1, S1, T0 - 280, GIT)] })],
+      tracked.map((f, i) => E(f, [[SG, "read", 1, T0 - 200 + i, { details: T0 - 200 + i }, G1]])));
     const rec = TR.closeRecord(p1, "src", T0, 10_000);
-    const prompt = (at, more = [], files = []) => pic(at, [P(B, "bash", 900), P(ST, "starship", 2101, B, { started: at - 100 }), P(SG, "git", 2102, ST, { started: at - 90 }),
-      P(MI, "mise", 2103, B, { started: at - 150, argv: ["mise", "hook-env", "-s", "bash"] }), P(ZO, "zoxide", 2104, B, { started: at - 140, argv: ["zoxide", "add", "--", SPF] }), ...more],
-      [...tracked.map((f, i) => E(f, [[SG, "read", 1, at - 50 + i, { details: at - 50 + i }], [ZO, "read", 1, at - 120, { details: at - 120 }]])), E("src/.tool-versions", [[MI, "read", 1, at - 130]]), ...files]);
+    assert.deepEqual(rec.runs, [S1], `(closed against starship's run: its git's top: ${JSON.stringify(rec.runs)})`);
+    const prompt = (at, more = [], files = []) => {
+      const S = key(2101, at - 100), G = key(2102, at - 90), M = key(2103, at - 150), Zo = key(2104, at - 140);
+      return pic(at, [P(B, "bash", 900), P(ST, "starship", 2101, B, { started: at - 100, argv: SHIP, runs: [run(S, B, at - 100, SHIP)] }), P(SG, "git", 2102, ST, { started: at - 90, argv: GIT, runs: [run(G, S, at - 90, GIT)] }),
+        P(MI, "mise", 2103, B, { started: at - 150, argv: HOOK, runs: [run(M, B, at - 150, HOOK)] }), P(ZO, "zoxide", 2104, B, { started: at - 140, argv: ADD, runs: [run(Zo, B, at - 140, ADD)] }), ...more],
+        [...tracked.map((f, i) => E(f, [[SG, "read", 1, at - 50 + i, { details: at - 50 + i }, G], [ZO, "read", 1, at - 120, { details: at - 120 }, Zo]])), E("src/.tool-versions", [[MI, "read", 1, at - 130, M]]), ...files]);
+    };
     const L2 = lay(prompt(T0 + 3000), { src: rec });
     assert(!L2.reopened.length && closedIn(L2, "src"), `the next prompts (starship's new run and its git stat every tracked file; mise hook-env, zoxide add read inside): src/ stays closed (7b60af7: reopened at the next prompt) (${JSON.stringify(L2.reopened)})`);
     assert(lay(prompt(T0 + 6000), { src: rec }).reopened.length === 0, "and the prompt after it");
@@ -998,23 +1054,31 @@ if (on(12)) {
     assert(cl && cl.live && cl.folded >= 4, `their touches still rows of the closed folder: live, its +N counts them (${JSON.stringify(cl && { live: cl.live, folded: cl.folded })})`);
     // (A quick typed `mise install` (all installed, ~100 ms) reads src/.tool-versions; the prompt's `mise hook-env` runs right
     // after it in the same circle, which the engine names by it.)
-    const mi = pic(T0 + 9000, [P(B, "bash", 900), P(MI, "mise", 2402, B, { started: T0 + 8000, running: false, ended: T0 + 8260, argv: ["mise", "hook-env", "-s", "bash"] })], [E("src/.tool-versions", [[MI, "read", 1, T0 + 8100]])]);
-    waiting("12(c) a quick typed mise install", "the prompt's mise hook-env right after it names the circle (its newest run), so its read reads as the prompt's (the review's finding 2)", () => {
-      assert(lay(mi, { src: rec }).reopened.includes("src"), "a typed mise install reading inside: it reopens (today: kept closed)");
+    const MI1 = key(2401, T0 + 8000), MI2 = key(2402, T0 + 8200);
+    const mi = pic(T0 + 9000, [P(B, "bash", 900), P(MI, "mise", 2402, B, { started: T0 + 8000, running: false, ended: T0 + 8260, argv: HOOK, runs: [run(MI1, B, T0 + 8000, ["mise", "install"], { ended: T0 + 8150 }), run(MI2, B, T0 + 8200, HOOK, { ended: T0 + 8260 })] })],
+      [E("src/.tool-versions", [[MI, "read", 1, T0 + 8100, MI1]])]);
+    waited("12(c) a quick typed mise install", () => {
+      assert(lay(mi, { src: rec }).reopened.includes("src"), "a typed mise install reading inside: it reopens (031f6248: kept closed, read as the prompt's hook-env)");
     });
     // (`z deep`: zoxide query (typed, through z) stats src/deep; the cd hook's `zoxide add` 40 ms later names the circle.)
-    const zq = pic(T0 + 9000, [P(B, "bash", 900), P(ZO, "zoxide", 2303, B, { started: T0 + 8000, running: false, ended: T0 + 8060, argv: ["zoxide", "add", "--", `${SPF}/src/deep`] })], [E("src/deep", [[ZO, "read", 1, T0 + 8010, { details: T0 + 8010 }]], { folder: true })]);
-    waiting("12(c) a typed z foo", "the cd hook's zoxide add right after the query names the circle (its newest run), so the query's stat reads as the prompt's (the review's finding 2)", () => {
-      assert(lay(zq, { src: rec }).reopened.includes("src"), "a typed z foo (zoxide query) touching inside: it reopens (today: kept closed)");
+    const ZQ = key(2302, T0 + 8000), ZA = key(2303, T0 + 8040);
+    const zq = pic(T0 + 9000, [P(B, "bash", 900), P(ZO, "zoxide", 2303, B, { started: T0 + 8000, running: false, ended: T0 + 8060, argv: ["zoxide", "add", "--", `${SPF}/src/deep`],
+      runs: [run(ZQ, B, T0 + 8000, ["zoxide", "query", "--", "deep"], { ended: T0 + 8020 }), run(ZA, B, T0 + 8040, ["zoxide", "add", "--", `${SPF}/src/deep`], { ended: T0 + 8060 })] })],
+      [E("src/deep", [[ZO, "read", 1, T0 + 8010, { details: T0 + 8010 }, ZQ]], { folder: true })]);
+    waited("12(c) a typed z foo", () => {
+      assert(lay(zq, { src: rec }).reopened.includes("src"), "a typed z foo (zoxide query) touching inside: it reopens (031f6248: kept closed, read as the cd hook's zoxide add)");
     });
     // (A typed `mise run dev &` (a dev server in the background writing src/gen.rs); every prompt after it runs hook-env, which
     // names the mise circle its node runs under.)
-    const dv = pic(T0 + 12_000, [P(B, "bash", 900), P(MI, "mise", 2502, B, { started: T0 + 1000, argv: ["mise", "hook-env", "-s", "bash"] }), P(`${MI}/node`, "node", 2510, MI, { started: T0 + 1100 })], [E("src/gen.rs", [[`${MI}/node`, "write", 1, T0 + 11_000]])]);
-    waiting("12(c) a backgrounded mise run", "the prompts' mise hook-env names the circle its dev server runs under, so its writes read as the prompt's (the review's finding 2)", () => {
-      assert(lay(dv, { src: rec }).reopened.includes("src"), "a typed mise run dev & writing src/gen.rs: it reopens (today: kept closed)");
+    const MR = key(2501, T0 + 1000), MH = key(2502, T0 + 11_900), N1 = key(2510, T0 + 1100);
+    const dv = pic(T0 + 12_000, [P(B, "bash", 900), P(MI, "mise", 2502, B, { started: T0 + 1000, argv: HOOK, runs: [run(MR, B, T0 + 1000, ["mise", "run", "dev"]), run(MH, B, T0 + 11_900, HOOK, { ended: T0 + 11_950 })] }),
+      P(`${MI}/node`, "node", 2510, MI, { started: T0 + 1100, argv: ["node", "server.js"], runs: [run(N1, MR, T0 + 1100, ["node", "server.js"])] })], [E("src/gen.rs", [[`${MI}/node`, "write", 1, T0 + 11_000, N1]])]);
+    waited("12(c) a backgrounded mise run", () => {
+      assert(lay(dv, { src: rec }).reopened.includes("src"), "a typed mise run dev & writing src/gen.rs: it reopens (031f6248: kept closed, its server read as the prompt's hook-env's)");
     });
     // (A slow typed `mise install` still running (the circle's newest run is it): its read inside reopens.)
-    const ms = pic(T0 + 9000, [P(B, "bash", 900), P(MI, "mise", 2602, B, { started: T0 + 8000, argv: ["mise", "install"] })], [E("src/.tool-versions", [[MI, "read", 1, T0 + 8500]])]);
+    const MS = key(2602, T0 + 8000);
+    const ms = pic(T0 + 9000, [P(B, "bash", 900), P(MI, "mise", 2602, B, { started: T0 + 8000, argv: ["mise", "install"], runs: [run(MS, B, T0 + 8000, ["mise", "install"])] })], [E("src/.tool-versions", [[MI, "read", 1, T0 + 8500, MS]])]);
     assert(lay(ms, { src: rec }).reopened.includes("src"), "a slow typed mise install, still the circle's run, reading inside: it reopens");
     assert.deepEqual(TR.PROMPT_PROGRAMS.map(x => [...x]), [["starship", null], ["mise", "hook-env"], ["zoxide", "add"]], "the list: starship, mise hook-env, zoxide add");
     // (In the app: starship's stat of every tracked file after the close keeps src/ closed; then his eza --git in the project
@@ -1059,8 +1123,8 @@ if (on(12)) {
     assert(!L2.reopened.length && closedIn(L2, "docs"), `ls's read of docs/b.md made before the close (T0 - 500) that came 3 s late (T0 + 2500): docs/ stays closed (${JSON.stringify(L2.reopened)})`);
     assert(lay(lateAt(T0 + 2000), { docs: rec }).reopened.includes("docs"), "the same read made after the close (T0 + 2000, come at T0 + 2500): it reopens");
     const p3 = pic(T0, [P(B, "bash", 900), P(RG, "rg", 4001, B), P(LS, "ls", 4002, B)], [E("docs/a.md", [[RG, "read", 1, T0 - 100]]), E("docs/c.md", [[LS, "read", 1, T0 - 3000]])]);
-    assert.deepEqual(TR.closeRecord(p3, "docs", T0, 10_000).runs.map(r => r[0]).sort(), [LS, RG], "(both rows alive: both in the close)");
-    assert.deepEqual(TR.closeRecord(p3, "docs", T0, 10_000, T0 - 2000).runs.map(r => r[0]), [RG], "Row life's floor at T0 - 2000 (ls's row dead by it): the close is against rg alone");
+    assert.deepEqual(TR.closeRecord(p3, "docs", T0, 10_000).runs.slice().sort(), [LS, RG], "(both rows alive: both in the close)");
+    assert.deepEqual(TR.closeRecord(p3, "docs", T0, 10_000, T0 - 2000).runs, [RG], "Row life's floor at T0 - 2000 (ls's row dead by it): the close is against rg alone");
     const p4 = pic(T0 + 2000, [P(B, "bash", 900), P(RG, "rg", 4001, B), P(LS, "ls", 4003, B)], [E("docs/a.md", [[RG, "read", 1, T0 - 100]]), E("docs/d.md", [[LS, "read", 1, T0 + 500]])]);
     assert(!lay(p4, { docs: rec }, { floor: T0 + 1000 }).reopened.length && lay(p4, { docs: rec }, { floor: T0 }).reopened.includes("docs"), "a touch inside at or before Row life's floor reopens nothing; after it, it does");
   }
@@ -1092,7 +1156,7 @@ if (on(12)) {
   }
   // (f) Another space's layout never writes this view's space's closes (main.js treeReopen's guard: no check had it).
   {
-    const recA = { runs: [], at: 1 }, recB = { runs: [["1@1/rg", 1]], at: 2 };
+    const recA = { runs: [], at: 1 }, recB = { runs: ["1@1/rg"], at: 2 };
     const w = await treeWorld({ shared: { [K]: { src: recA, docs: recA }, "comet.tree.open.sp2": { src: recB } } }), m = w.monitor();
     await show(w, picture(1, H().clock + 50, [proc(B, "bash", [], { pid: 900 })], []));
     S.call(w.root, "event", () => m.treeReopen(["src"], { space: { id: "sp2" } }, []));
@@ -1117,11 +1181,11 @@ if (on(12)) {
     const L1 = lay(p1, { docs: rec });
     const first = TR.CLOSE_LOOKS.n;
     TR.CLOSE_LOOKS.n = 0;
-    const p2 = { ...p1, at: T0 + 100, files: [...many, E("docs/a.md", [[RG, "read", 1, T0 + 50]])] };
+    const p2 = eng({ ...p1, at: T0 + 100, files: [...many, E("docs/a.md", [[RG, "read", 1, T0 + 50]])] });
     const L2 = lay(p2, { docs: rec }, { before: L1 });
     assert(first >= 501 && TR.CLOSE_LOOKS.n === 1 && !L2.reopened.length && closedIn(L2, "docs"), `the first layout of the close judged ${first} entries, the next one ${TR.CLOSE_LOOKS.n} (the one that changed), still closed`);
     TR.CLOSE_LOOKS.n = 0;
-    const p3 = { ...p2, at: T0 + 200, files: [...many, p2.files.at(-1), E("docs/b.md", [[`${B}/ls`, "read", 1, T0 + 150]])], procs: [...procs, P(`${B}/ls`, "ls", 4002, B)] };
+    const p3 = eng({ ...p2, at: T0 + 200, files: [...many, p2.files.at(-1), E("docs/b.md", [[`${B}/ls`, "read", 1, T0 + 150]])], procs: [...p2.procs, P(`${B}/ls`, "ls", 4002, B)] });
     const L3 = lay(p3, { docs: rec }, { before: L2 });
     assert(TR.CLOSE_LOOKS.n <= 2 && L3.reopened.includes("docs"), `a third with another program's touch inside: judged from what changed (${TR.CLOSE_LOOKS.n}), it reopens`);
     // (The close still in the open map (main.js's write cut off, or the test's map kept): the next layout, nothing changed,
@@ -1129,7 +1193,8 @@ if (on(12)) {
     const L4 = lay({ ...p3, at: T0 + 300 }, { docs: rec }, { before: L3 });
     assert(L4.reopened.includes("docs") && !closedIn(L4, "docs"), `its write cut off, the next layout (nothing new) still finds docs/ given way (${JSON.stringify(L4.reopened)})`);
   }
-  pass("12 (the close rule, MOD-2C4d): closes above the project (~/w/, ~/, /) hold against the project's programs and give way to another's touch in the project (in the app too, the ripple to the file); a circle's earlier runs are no new program (cargo --version, Kiro's next tool call), the next build reopens; the prompt's own programs (starship and its git, mise hook-env, zoxide add) never reopen, their touches counted inside, a typed mise install, z foo or eza --git does, Settings › Map says the list; a late touch made before the close reopens nothing; Row life's floor; a reopened group let go when its rows die; the space guard; a gone toucher; only what changed judged");
+  assert.deepEqual(WAITED, ["12(b) cargo --version after the build", "12(b) a new build seen only after its circle moved on", "12(b) Kiro's next tool call", "12(b) a background build after the agent's next tool call", "12(c) a quick typed mise install", "12(c) a typed z foo", "12(c) a backgrounded mise run"], "(the seven cases that waited for the engine's run data, each run)");
+  pass("12 (the close rule, MOD-2C4d; CLOSE-RUNS: by run key, its seven waiting cases on): closes above the project (~/w/, ~/, /) hold against the project's programs and give way to another's touch in the project (in the app too, the ripple to the file); a circle's earlier runs are no new program (cargo --version, Kiro's next tool call), the next build reopens; the prompt's own programs (starship and its git, mise hook-env, zoxide add) never reopen, their touches counted inside, a typed mise install, z foo or eza --git does, Settings › Map says the list; a late touch made before the close reopens nothing; Row life's floor; a reopened group let go when its rows die; the space guard; a gone toucher; only what changed judged");
 }
 
 // ---- 13. a details read folded into its read with no copy (part MOD-2C4d: the review's issue 6) ------------------------
@@ -1584,7 +1649,7 @@ if (on(17)) {
     const src = Array.from({ length: 300 }, (_, i) => ({ path: `src/m${i}.rs`, did: "read", last: T0 - 1000, who: [[`${C}/rustc${i % 20}`, "read", 1, T0 - 1000]] }));
     const picOf = (k, more = []) => { const at = T0 + 1000 + k * 250, files = [...src];
       for (let i = 0; i < 400; i++) files.push({ path: `target/debug/f${i}.rlib`, did: "write", last: at - 100 - (i % 50), who: [[`${C}/rustc${i % 20}`, "write", 1, at - 100 - (i % 50)]] });
-      return { comet: 1, kind: "picture", seq: k + 1, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: `${HOME}/T` }, procs: [...procs, ...more.map(x => x.pr)], files: [...files, ...more.map(x => x.e)], outside: [], alerts: [] }; };
+      return eng({ comet: 1, kind: "picture", seq: k + 1, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: `${HOME}/T` }, procs: [...procs, ...more.map(x => x.pr)], files: [...files, ...more.map(x => x.e)], outside: [], alerts: [] }); };
     const rec = TR.closeRecord(picOf(0), "target", T0 + 900, 10_000), HELD = { held: new Set(["no/such"]) };
     const lay = (p, o = {}) => TR.treeLayout(p, { now: p.at, rowlife: 10, open: { target: rec }, ...o });
     const look = TR.CLOSE_LOOKS;
@@ -2645,6 +2710,277 @@ if (on(24)) {
     assert(!odd.length, `a meter held before its run-down render keeps running as drawn, in a stream of pictures and with a take right after a light, and runs down to the end its id carries (90e04f72: a still bar at its layout's goal, cfg/ 700 -> 630 px until a row under it lit) (${odd.join(" | ")})`);
   }
   pass("24 (MOD-2C6b, MOD-2C6c, MOD-2C6d, MOD-2C6e): a new program's hue and meter reach the folders above its rows with the first of them that lights, after its cable lands (one row, a burst, a deeper folder, red folders above a live alert; a row lit by its own touch not held for its rows, lit with them or well before), each folder meter judged by its end and its width as drawn, frame by frame either way; a folder's meter never moves for a touch before its row lights (the same program again, after its rest, a second alert, an alert again) and rises with it; a meter drawn after its light runs down from then, the meters drawn no more than their layouts and new meters ask; a meter held before its run-down render keeps running as drawn, to the end its id carries (a stream of pictures, a take right after a light); lookWaits' early stop holds what the whole walk does");
+}
+
+// ---- 25. (part CLOSE-RUNS) the close rule by run key, from the final engine's shapes ------------------------------------
+// (changes-protocol.md parts ENG-2C8 to ENG-2C13, engine-2c1 7c5a53f3; the contract's walk is rules_tests.rs `top_of`.) Each
+// part on pictures as that engine sends them: every circle's `runs`, shown and not shown, each who row naming its run.
+//   a. the walk's stops: below a terminal's shell, `up` missing and a key with no entry (each its own top), below an
+//      agent's tool shell, at and below an agent's own circle; below another space's terminal shell (an outsider root),
+//      at and below another space's agent named after one (an outsider `…/kiro-cli`).
+//   b. an agent's process by its program's path (a folder named exactly `kiro-cli`): Kiro CLI 3.10 (chat-cli-3.10.0, each
+//      tool call a zsh under one node in ~/Library/Application Support/kiro-cli/runtime/<ver>/) from another space and in
+//      this one, the owner's own node no agent; the Kiro IDE's language server (`java` under ~/.kiro/extensions/…) no agent.
+//   c. the prompt test by the run's own command line (argv[0]'s last part, a leading `-` dropped; argv[1]).
+//   d. join.js: an added space's entry of a circle the merged picture keeps gives it its runs by key.
+//   e. the run table from what each answer changed (pic.delta.procs), never built again from every circle.
+//   f. after an engine restart: keys still match, tops can sit lower (a close may reopen at its own command's next touch).
+//   g. a row's kind runs: each kind another run touched last recorded at a close and judged by its own run.
+//   (T2C_PART=a|b|c|d|e|f|g: that part alone, to see each fail on 031f6248's mod.)
+if (on(25)) {
+  const TR = await import(modFile("tree")), P25 = process.env.T2C_PART ?? null, part = x => P25 === null || P25 === x, T0 = 1_800_000_000_000;
+  const C = (id, name, pid, parent, o = {}) => ({ id, pid, name, parent, terminal: parent === null && !o.outside ? "t1" : o.terminal ?? (o.outside ? null : "t1"), agent: null, running: true, started: 0, count: 1, trail: [], places: [], files: [], argv: [name], argc: 1, ...o });
+  const O = (id, name, pid, o = {}) => C(id, name, pid, null, { outside: true, terminal: null, ...o });
+  const E = (path, who, o = {}) => ({ path, did: who[0][1], last: Math.max(...who.map(w => w[3])), who, ...o });
+  const pic = (at, procs, files, outside = []) => ({ comet: 1, kind: "picture", seq: 1, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: `${HOME}/T` }, procs, files, outside, alerts: [] });
+  const run = (k, up, started, argv, o = {}) => ({ key: k, ...(up ? { up } : {}), started, ...(o.ended !== undefined ? { ended: o.ended } : {}), argc: argv.length, argv, ...(o.real ? { real: o.real } : {}) });
+  const gone = (k, up, argv, ended) => ({ key: k, ...(up ? { up } : {}), ended, argc: argv.length, argv: argv.slice(0, 2), shown: false });
+  const lay = (p, open, o = {}) => TR.treeLayout(p, { now: p.at, rowlife: 10, open, ...o });
+  const closedIn = (L, k) => L.row.get(k)?.closed === true;
+  const reopens = (p, k, rec) => lay(p, { [k]: rec }).reopened.includes(k);
+  const runsOfRec = r => JSON.stringify(r?.runs ?? null);
+  const done = [];
+  const RUSTC = ["rustc", "--crate-name", "a"], CARGO = ["cargo", "build"];
+  // (a) The walk's stops.
+  if (part("a")) {
+    // (a1) This space: a terminal's shell (bash 1@1) and Kiro named kiro-cli (agent kiro, its tool shells …/kiro-cli/zsh).
+    const B = "1@1", CG = `${B}/cargo`, RS = `${CG}/rustc`, MK = `${B}/make`, SV = `${MK}/server`;
+    const SH = "9@1", KI = `${SH}/kiro-cli`, KZ = `${KI}/zsh`, KC = `${KZ}/cargo`, KR = `${KC}/rustc`, KG = `${KI}/rg`;
+    const K = n => `${n}@${T0 - 9000}`, C1 = K(3001), R1 = K(3002), SV1 = K(3301), K1 = K(901), Z1 = K(1001), Z2 = K(1101), KC1 = K(1002), KC2 = K(1102), KR1 = K(1003), KR2 = K(1103), RG1 = K(951);
+    const kiro = o => ({ agent: "kiro", terminal: "t2", ...o });
+    const procs = [C(B, "bash", 900, null, { runs: [run(B, null, 0, ["bash"])] }), C(CG, "cargo", 3001, B, { argv: CARGO, runs: [run(C1, B, T0 - 9000, CARGO)] }), C(RS, "rustc", 3002, CG, { argv: RUSTC, runs: [run(R1, C1, T0 - 8000, RUSTC)] }),
+      C(MK, "make", 3300, B, { runs: [] }), C(SV, "server", 3301, MK, { runs: [run(SV1, null, T0 - 7000, ["./server"])] }),
+      C(SH, "bash", 800, null, kiro({ runs: [run(SH, null, 0, ["bash"])] })), C(KI, "kiro-cli", 901, SH, kiro({ argv: ["kiro-cli", "chat"], runs: [run(K1, SH, T0 - 60_000, ["kiro-cli", "chat"])] })),
+      C(KG, "rg", 951, KI, kiro({ runs: [run(RG1, K1, T0 - 500, ["rg", "-n", "x"])] })),
+      C(KZ, "zsh", 1101, KI, kiro({ argv: ["zsh", "-c", "cargo build; cargo test"], runs: [run(Z1, K1, T0 - 8000, ["zsh", "-c", "cargo build; cargo test"]), run(Z2, K1, T0 - 600, ["zsh", "-c", "true"])] })),
+      C(KC, "cargo", 1102, KZ, kiro({ argv: CARGO, runs: [run(KC1, Z1, T0 - 7900, CARGO, { ended: T0 - 3000 }), run(KC2, Z1, T0 - 2900, ["cargo", "test"])] })), C(KR, "rustc", 1103, KC, kiro({ argv: RUSTC, runs: [run(KR1, KC1, T0 - 7000, RUSTC, { ended: T0 - 3100 }), run(KR2, KC2, T0 - 2800, RUSTC)] }))];
+    const p1 = pic(T0, procs, [E("a/x.rs", [[RS, "write", 1, T0 - 100, R1]]), E("b/x.log", [[SV, "write", 1, T0 - 100, SV1]]), E("c/x.txt", [[B, "write", 1, T0 - 100, "777@123"]]), E("d/x.md", [[KG, "read", 1, T0 - 100, RG1]]),
+      E("e/x.rlib", [[KR, "write", 1, T0 - 4000, KR1]]), E("f/x.json", [[KI, "write", 1, T0 - 100, K1]]), E("g/x.rlib", [[KR, "write", 1, T0 - 100, KR2]])]);
+    const top = k => runsOfRec(TR.closeRecord(p1, k, T0, 10_000));
+    assert.deepEqual([top("a"), top("b"), top("c"), top("d"), top("e"), top("f"), top("g")], [[C1], [SV1], ["777@123"], [RG1], [KC1], [K1], [KC2]].map(x => JSON.stringify(x)),
+      `the walk's stops in this space: rustc's top its cargo (below the terminal's shell); a run with no up and a key with no entry each its own top; Kiro's rg its own (below the agent); a cargo its tool shell runs its own (below Kiro's tool shell), each of the shell's two cargos its own; Kiro's own touch its own (at the agent) (${["a", "b", "c", "d", "e", "f", "g"].map(top).join(" ")})`);
+    // (This space's agent known by its terminal alone (Herdr's agent `aider`, running as python3: agentIds' lead): each tool
+    // it runs without a shell its own top. Kiro started by a wrapper script: Kiro its own top, at the agent.)
+    const AB = "2@1", AP = `${AB}/python3`, AG = `${AP}/git`, WS = `${B}/sh`, WK = `${WS}/kiro-cli`, A1 = K(1501), AG1 = K(1502), AG2 = K(1503), WS1 = K(1601), WK1 = K(1602);
+    const aider = o => ({ agent: "aider", terminal: "t5", ...o });
+    const p1b = pic(T0, [C(AB, "bash", 700, null, aider({ runs: [run(AB, null, 0, ["bash"])] })), C(AP, "python3", 1501, AB, aider({ argv: ["python3", "-m", "aider"], runs: [run(A1, AB, T0 - 30_000, ["python3", "-m", "aider"])] })),
+      C(AG, "git", 1503, AP, aider({ argv: ["git", "diff"], runs: [run(AG1, A1, T0 - 400, ["git", "diff"], { ended: T0 - 390 }), run(AG2, A1, T0 + 100, ["git", "diff"], { ended: T0 + 110 })] })),
+      C(B, "bash", 900, null, { runs: [run(B, null, 0, ["bash"])] }), C(WS, "sh", 1601, B, { argv: ["sh", "./kiro.sh"], runs: [run(WS1, B, T0 - 50_000, ["sh", "./kiro.sh"])] }), C(WK, "kiro-cli", 1602, WS, { argv: ["kiro-cli", "chat"], runs: [run(WK1, WS1, T0 - 49_000, ["kiro-cli", "chat"])] })],
+      [E("h/x.diff", [[AG, "read", 1, T0 - 395, AG1]]), E("i/x.json", [[WK, "write", 1, T0 - 100, WK1]])]);
+    const ah = TR.closeRecord(p1b, "h", T0, 10_000), ai = TR.closeRecord(p1b, "i", T0, 10_000);
+    assert.deepEqual([ah.runs, ai.runs], [[AG1], [WK1]], `an agent known by its terminal alone (aider as python3): its git its own top; Kiro under a wrapper script its own top (${runsOfRec(ah)} ${runsOfRec(ai)})`);
+    assert(reopens(pic(T0 + 500, p1b.procs, [...p1b.files, E("h/y.diff", [[AG, "read", 1, T0 + 105, AG2]])]), "h", ah), "the agent's next git (another tool call) reading in h/: it reopens");
+    // (The second cargo of the same tool call reopens a close against the first: each command below the tool shell its own.)
+    const recE = TR.closeRecord(p1, "e", T0 - 3500, 10_000), p2 = pic(T0 + 500, procs, [...p1.files, E("e/y.rlib", [[KR, "write", 1, T0 + 400, KR2]])]);
+    assert(reopens(p2, "e", recE), "e/ closed while tool call 1's cargo build wrote it: the same call's cargo test (another command below the tool shell) writing in it reopens it");
+    // (a2) Another space's terminal t3: outsider circles, no parent, no terminal; the shell wrote here itself (a builtin's
+    // redirection), so it has an entry. Cargo typed there: its build writes target/, then `cargo --version` names the circle;
+    // the same build's next rustc keeps the close, npm typed there reopens it (RV-SPACE).
+    const S3 = "30@30", OC = `${S3}/cargo`, OR = `${OC}/rustc`, ON = `${S3}/npm`, B3 = (n, t) => `${n}@${t}`;
+    const OC1 = B3(3101, T0 - 5000), OR1 = B3(3102, T0 - 300), OR2 = B3(3103, T0 + 900), OV = B3(3150, T0 + 1800), ON1 = B3(3201, T0 + 2500);
+    const o1 = pic(T0, [O(S3, "zsh", 30, { runs: [run(S3, null, 30, ["-zsh"])] }), O(OC, "cargo", 3101, { argv: CARGO, runs: [run(OC1, S3, T0 - 5000, CARGO)] }), O(OR, "rustc", 3102, { argv: RUSTC, runs: [run(OR1, OC1, T0 - 300, RUSTC)] })],
+      [E("notes.txt", [[S3, "write", 1, T0 - 4000, S3]]), E("target/a.rlib", [[OR, "write", 1, T0 - 100, OR1]])]);
+    const orec = TR.closeRecord(o1, "target", T0, 10_000);
+    assert.deepEqual(orec.runs, [OC1], `(target/ closed against t3's build: its cargo run, below the other space's shell: ${runsOfRec(orec)})`);
+    const o2 = pic(T0 + 3000, [O(S3, "zsh", 30, { runs: [run(S3, null, 30, ["-zsh"])] }), O(OC, "cargo", 3150, { argv: ["cargo", "--version"], runs: [run(OC1, S3, T0 - 5000, CARGO, { ended: T0 + 1500 }), run(OV, S3, T0 + 1800, ["cargo", "--version"], { ended: T0 + 1850 })] }),
+      O(OR, "rustc", 3103, { argv: RUSTC, runs: [run(OR1, OC1, T0 - 300, RUSTC, { ended: T0 + 900 }), run(OR2, OC1, T0 + 900, RUSTC, { ended: T0 + 1400 })] })],
+      [E("notes.txt", [[S3, "write", 1, T0 - 4000, S3]]), E("target/a.rlib", [[OR, "write", 1, T0 - 100, OR1]]), E("target/b.rlib", [[OR, "write", 1, T0 + 1300, OR2]])]);
+    assert(!reopens(o2, "target", orec), "another space's terminal: the same build's next rustc, after a cargo --version there named its circle: target/ stays closed (031f6248: reopened, outsiders' circles each their own top by pid)");
+    const o3 = pic(T0 + 3000, [...o2.procs, O(ON, "npm", 3201, { argv: ["npm", "test"], runs: [run(ON1, S3, T0 + 2500, ["npm", "test"])] })], [...o2.files, E("target/c.js", [[ON, "write", 1, T0 + 2900, ON1]])]);
+    assert(reopens(o3, "target", orec), "npm typed in that terminal writing in target/: it reopens (each command below another space's shell its own top, though the shell touched this space)");
+    // (a3) Another space's Kiro named kiro-cli (an outsider: no agent): each tool it runs without a shell its own top, and
+    // its tool shell's cargo build the build's.
+    const S4 = "40@40", OK = `${S4}/kiro-cli`, OKR = `${OK}/rg`, OKC = `${OK}/cat`, OKZ = `${OK}/zsh`, OKB = `${OKZ}/cargo`, OKT = `${OKB}/rustc`;
+    const QK = B3(401, 1), QR = B3(402, T0 - 200), QC = B3(403, T0 + 500), QZ = B3(410, T0 - 6000), QB = B3(411, T0 - 5900), QT1 = B3(412, T0 - 300), QT2 = B3(413, T0 + 600);
+    const kp = (more = []) => [O(S4, "zsh", 40, { runs: [] }), O(OK, "kiro-cli", 401, { argv: ["kiro-cli", "chat"], runs: [run(QK, S4, 1, ["kiro-cli", "chat"])] }), O(OKR, "rg", 402, { runs: [run(QR, QK, T0 - 200, ["rg", "x"], { ended: T0 - 150 })] }),
+      O(OKZ, "zsh", 410, { argv: ["zsh", "-c", "cargo build"], runs: [run(QZ, QK, T0 - 6000, ["zsh", "-c", "cargo build"])] }), O(OKB, "cargo", 411, { argv: CARGO, runs: [run(QB, QZ, T0 - 5900, CARGO)] }), ...more];
+    const k1 = pic(T0, kp([O(OKT, "rustc", 412, { argv: RUSTC, runs: [run(QT1, QB, T0 - 300, RUSTC)] })]), [E("docs/a.md", [[OKR, "read", 1, T0 - 180, QR]]), E("target/a.rlib", [[OKT, "write", 1, T0 - 100, QT1]])]);
+    const krd = TR.closeRecord(k1, "docs", T0, 10_000), krt = TR.closeRecord(k1, "target", T0, 10_000);
+    assert.deepEqual([krd.runs, krt.runs], [[QR], [QB]], `(another space's Kiro: docs/ closed against its rg, target/ against its tool shell's cargo build: ${runsOfRec(krd)} ${runsOfRec(krt)})`);
+    const k2 = pic(T0 + 1000, kp([O(OKT, "rustc", 413, { argv: RUSTC, runs: [run(QT1, QB, T0 - 300, RUSTC, { ended: T0 + 600 }), run(QT2, QB, T0 + 600, RUSTC)] }), O(OKC, "cat", 403, { runs: [run(QC, QK, T0 + 500, ["cat", "docs/b.md"], { ended: T0 + 520 })] })]),
+      [E("docs/a.md", [[OKR, "read", 1, T0 - 180, QR]]), E("docs/b.md", [[OKC, "read", 1, T0 + 510, QC]]), E("target/a.rlib", [[OKT, "write", 1, T0 - 100, QT1]]), E("target/b.rlib", [[OKT, "write", 1, T0 + 900, QT2]])]);
+    assert(reopens(k2, "docs", krd) && !reopens(k2, "target", krt), "another space's Kiro: its cat (another tool, no shell) reading docs/ reopens it; its build's next rustc keeps target/ closed (031f6248: kept and reopened the other way round, outsiders each their own top)");
+    // (Another space's agent named after one this space's terminals run (Herdr's `claude` in t1 here): its rg its own top.)
+    const S5 = "50@50", OL = `${S5}/claude`, OLR = `${OL}/rg`, L1 = B3(501, 1), LR1 = B3(502, T0 - 200), LR2 = B3(503, T0 + 300);
+    const lp = (rr, files) => pic(T0 + 1000, [C("2@2", "zsh", 20, null, { agent: "claude", runs: [run("2@2", null, 0, ["zsh"])] }), O(S5, "zsh", 50, { runs: [] }), O(OL, "claude", 501, { runs: [run(L1, S5, 1, ["claude"])] }), O(OLR, "rg", 503, { runs: rr })], files);
+    const lc = TR.closeRecord(lp([run(LR1, L1, T0 - 200, ["rg", "x"])], [E("j/a.md", [[OLR, "read", 1, T0 - 100, LR1]])]), "j", T0, 10_000);
+    assert.deepEqual(lc.runs, [LR1], `another space's claude (named after this space's terminal's agent): its rg its own top (${runsOfRec(lc)})`);
+    assert(reopens(lp([run(LR1, L1, T0 - 200, ["rg", "x"], { ended: T0 - 50 }), run(LR2, L1, T0 + 300, ["rg", "y"])], [E("j/a.md", [[OLR, "read", 1, T0 - 100, LR1]]), E("j/b.md", [[OLR, "read", 1, T0 + 400, LR2]])]), "j", lc), "its next rg (another tool call) reading in j/: it reopens");
+    done.push("a: the walk's stops (a terminal's shell, up missing, a key with no entry, an agent's tool shell, at and below an agent (by agentIds alone too, under a wrapper too); another space's shell and its agents named after one (kiro-cli, this space's claude))");
+  }
+  // (b) An agent's process by its program's path.
+  if (part("b")) {
+    const AS = "~/Library/Application Support/kiro-cli", NODE = `${AS}/runtime/3.10.0/node`, CHATR = `${AS}/run/chat-cli-3.10.0`;
+    // (Kiro CLI 3.10, from another space (t4: outsiders, no agent) and in this one (t1: agent kiro, by its terminal): chat-cli
+    // under the terminal's shell, node under chat-cli, each tool call a zsh under node; call 1 builds, call 2's zsh execs
+    // its one command (`zsh -c 'cat docs/a.md'`: the cat its process, its key the zsh's), call 3 runs the owner's node
+    // script, which runs cat twice.)
+    for (const [where, ID, mk] of [["another space's", "60@60", (id, name, pid, parent, o) => O(id, name, pid, o)], ["this space's", "61@61", (id, name, pid, parent, o) => C(id, name, pid, parent, { agent: "kiro", ...o })]]) {
+      const CH = `${ID}/chat-cli-3.10.0`, ND = `${CH}/node`, Z = `${ND}/zsh`, CG = `${Z}/cargo`, RC = `${CG}/rustc`, CT = `${ND}/cat`, US = `${Z}/node`, UC = `${US}/cat`;
+      const k = n => `${n}@${T0 - 20_000 + n}`, KCH = k(601), KND = k(602), Z1 = k(610), C1 = k(611), R1 = k(612), R2 = k(613), Z2 = k(620), Z3 = k(630), U1 = k(631), UC1 = k(632), UC2 = k(633);
+      const base = () => [mk(ID, "zsh", 60, null, { runs: [run(ID, null, 1, ["-zsh"])] }), mk(CH, "chat-cli-3.10.0", 601, ID, { real: CHATR, argv: ["chat-cli-3.10.0", "chat"], runs: [run(KCH, ID, 1, ["chat-cli-3.10.0", "chat"])] }),
+        mk(ND, "node", 602, CH, { real: NODE, argv: ["node", "acp-server.js"], runs: [run(KND, KCH, 2, ["node", "acp-server.js"])] }),
+        mk(Z, "zsh", 630, ND, { argv: ["zsh", "-c", "node scripts/gen.js"], runs: [run(Z1, KND, T0 - 9000, ["zsh", "-c", "cargo build"], { ended: T0 + 100 }), run(Z3, KND, T0 + 2000, ["zsh", "-c", "node scripts/gen.js"])] }),
+        mk(CG, "cargo", 611, Z, { argv: CARGO, runs: [run(C1, Z1, T0 - 8900, CARGO, { ended: T0 + 90 })] })];
+      const p1 = pic(T0, [...base(), mk(RC, "rustc", 612, CG, { argv: RUSTC, runs: [run(R1, C1, T0 - 300, RUSTC)] })], [E("target/a.rlib", [[RC, "write", 1, T0 - 100, R1]])]);
+      const rec = TR.closeRecord(p1, "target", T0, 10_000);
+      assert.deepEqual(rec.runs, [C1], `${where} Kiro CLI 3.10: target/ closed against tool call 1's cargo build (below its tool shell, whose up is node, run from …/kiro-cli/runtime/: an agent's process) (${runsOfRec(rec)})`);
+      const p2 = pic(T0 + 3000, [...base(), mk(RC, "rustc", 613, CG, { argv: RUSTC, runs: [run(R1, C1, T0 - 300, RUSTC, { ended: T0 + 40 }), run(R2, C1, T0 + 40, RUSTC, { ended: T0 + 80 })] }),
+        mk(CT, "cat", 620, ND, { argv: ["cat", "target/notes.txt"], runs: [run(Z2, KND, T0 + 1000, ["cat", "target/notes.txt"], { ended: T0 + 1010 })] })],
+        [E("target/a.rlib", [[RC, "write", 1, T0 - 100, R1]]), E("target/b.rlib", [[RC, "write", 1, T0 + 60, R2]]), E("target/notes.txt", [[CT, "read", 1, T0 + 1005, Z2]])]);
+      const pb = pic(p2.at, p2.procs, p2.files.slice(0, 2));
+      assert(!reopens(pb, "target", rec), `${where} Kiro CLI 3.10: the same build's next rustc keeps target/ closed (031f6248: reopened)`);
+      assert(reopens(p2, "target", rec), `${where} Kiro CLI 3.10: tool call 2's zsh exec'd into cat, reading in target/: its own top below node, it reopens (by name alone every tool call walked to node or chat-cli: closed for good)`);
+      // (Call 3's own node script (~/.nvm/…/bin/node) runs cat twice: the script is the call's top and the top of its cats.)
+      const NV = "~/.nvm/versions/node/v22.0.0/bin/node";
+      const p3 = pic(T0 + 4000, [...base(), mk(US, "node", 631, Z, { real: NV, argv: ["node", "scripts/gen.js"], runs: [run(U1, Z3, T0 + 2010, ["node", "scripts/gen.js"])] }), mk(UC, "cat", 633, US, { runs: [run(UC1, U1, T0 + 2100, ["cat", "docs/a.md"], { ended: T0 + 2110 })] })],
+        [E("docs/a.md", [[UC, "read", 1, T0 + 2105, UC1]])]);
+      const urec = TR.closeRecord(p3, "docs", T0 + 4000, 10_000);
+      assert.deepEqual(urec.runs, [U1], `${where}: docs/ closed against the owner's node script (its cat's top: sharing a name with Kiro's node doesn't make it an agent's) (${runsOfRec(urec)})`);
+      const p4 = pic(T0 + 5000, [...base(), mk(US, "node", 631, Z, { real: NV, argv: ["node", "scripts/gen.js"], runs: [run(U1, Z3, T0 + 2010, ["node", "scripts/gen.js"])] }),
+        mk(UC, "cat", 633, US, { runs: [run(UC1, U1, T0 + 2100, ["cat", "docs/a.md"], { ended: T0 + 2110 }), run(UC2, U1, T0 + 4500, ["cat", "docs/b.md"], { ended: T0 + 4510 })] })],
+        [E("docs/a.md", [[UC, "read", 1, T0 + 2105, UC1]]), E("docs/b.md", [[UC, "read", 1, T0 + 4505, UC2]])]);
+      assert(!reopens(p4, "docs", urec), `${where}: the script's second cat keeps docs/ closed (the same script)`);
+    }
+    // (The Kiro IDE: its root (another space's? none's: an outsider root), jdtls run from ~/.kiro/extensions/…/bin/java,
+    // and the Gradle daemon it starts from there. jdtls is no agent's process: it and its daemons are one top.)
+    const IDE = "70@70", JD = `${IDE}/java`, GD = `${JD}/java`, JAVA = "~/.kiro/extensions/redhat.java-1.59.0-darwin-arm64/jre/25.0.5.1-macosx-aarch64/bin/java";
+    const kj = n => `${n}@${T0 - 50_000 + n}`, J1 = kj(701), G1 = kj(702), G2 = kj(703);
+    const jp = (at, gr, files) => pic(at, [O(IDE, "Electron", 70, { runs: [run(IDE, null, 1, ["Electron"])] }), O(JD, "java", 701, { real: JAVA, argv: [JAVA, "-jar"], runs: [run(J1, IDE, T0 - 40_000, [JAVA, "-jar"])] }), O(GD, "java", 703, { real: JAVA, argv: [JAVA, "-cp"], runs: gr })], files);
+    const j1 = jp(T0, [run(G1, J1, T0 - 900, [JAVA, "-cp"])], [E("build/a.class", [[GD, "write", 1, T0 - 100, G1]])]);
+    const jrec = TR.closeRecord(j1, "build", T0, 10_000);
+    assert.deepEqual(jrec.runs, [J1], `the Kiro IDE's jdtls (~/.kiro/extensions/…/bin/java) is no agent: build/ closed against it, its Gradle daemon's top (${runsOfRec(jrec)})`);
+    const j2 = jp(T0 + 2000, [run(G1, J1, T0 - 900, [JAVA, "-cp"], { ended: T0 + 100 }), run(G2, J1, T0 + 1000, [JAVA, "-cp"])], [E("build/a.class", [[GD, "write", 1, T0 - 100, G1]]), E("build/b.class", [[GD, "write", 1, T0 + 1500, G2]])]);
+    assert(!reopens(j2, "build", jrec), "jdtls's second Gradle daemon writing in build/ keeps it closed (taken for an agent, each daemon its own top: reopened; 031f6248: reopened by pid)");
+    const RUNS = await import(modFile("runs"));
+    assert.deepEqual([NODE, CHATR, "/Users/o/.toolbox/tools/kiro-cli/3.10.0/kiro-cli", "~/.kiro/extensions/redhat.java-1.59.0-darwin-arm64/jre/25.0.5.1-macosx-aarch64/bin/java", "~/Library/Application Support/Kiro/User/x", "~/.kiro-cli/bin/node", "/usr/local/bin/kiro-cli", "~/.nvm/versions/node/v22.0.0/bin/node"].map(RUNS.agentByPath),
+      [true, true, true, false, false, false, false, false], "an agent's program by its path: a folder named exactly kiro-cli (Kiro CLI 3.10's node and chat-cli, its launcher), never ~/.kiro/… (the IDE), ~/Library/Application Support/Kiro/, a dot-folder, the file's own name or the owner's node");
+    done.push("b: an agent's process by a folder named exactly kiro-cli (Kiro CLI 3.10 from another space and this one, the owner's node no agent, the IDE's java no agent)");
+  }
+  // (c) The prompt test by the run's own command line.
+  if (part("c")) {
+    const B = "1@1", ZO = `${B}/zoxide`, ST = `${B}/starship`, SG = `${ST}/git`;
+    const k = n => `${n}@${T0 - 1000 + n}`, ZA = k(501), ZQ = k(502), S1 = k(510), G1 = k(511), RG1 = k(520);
+    // (The cd hook's `zoxide add` (by its path) stats src/deep/; then a typed `z bar` (zoxide query, with no touch inside)
+    // names the circle; starship by its path, its git as a run no circle shows any more (two words).)
+    const p0 = pic(T0, [C(B, "bash", 900, null, { runs: [run(B, null, 0, ["bash"])] }), C(`${B}/rg`, "rg", 520, B, { runs: [run(RG1, B, T0 - 500, ["rg", "x"])] })], [E("src/a.rs", [[`${B}/rg`, "read", 1, T0 - 400, RG1]])]);
+    const rec = TR.closeRecord(p0, "src", T0, 10_000);
+    const p1 = pic(T0 + 3000, [C(B, "bash", 900, null, { runs: [run(B, null, 0, ["bash"])] }), C(ZO, "zoxide", 502, B, { argv: ["zoxide", "query", "--", "bar"], runs: [run(ZA, B, T0 + 1000, ["/opt/homebrew/bin/zoxide", "add", "--", `${SPF}/src/deep`], { ended: T0 + 1010 }), run(ZQ, B, T0 + 2000, ["zoxide", "query", "--", "bar"], { ended: T0 + 2010 })] }),
+      C(ST, "starship", 510, B, { argv: ["/opt/homebrew/bin/starship", "prompt"], runs: [run(S1, B, T0 + 2500, ["/opt/homebrew/bin/starship", "prompt"], { ended: T0 + 2600 })] }), C(SG, "git", 511, ST, { runs: [gone(G1, S1, ["git", "status", "--porcelain"], T0 + 2580)] })],
+      [E("src/deep", [[ZO, "read", 1, T0 + 1005, { details: T0 + 1005 }, ZA]], { folder: true }), E("src/a.rs", [[SG, "read", 1, T0 + 2550, { details: T0 + 2550 }, G1]])]);
+    const L1 = lay(p1, { src: rec });
+    assert(!L1.reopened.length && closedIn(L1, "src"), `the cd hook's zoxide add (by its path) and starship's git (a run no circle shows: two words) keep src/ closed, though a typed zoxide query names the circle (031f6248: reopened, the circle's argv a query's) (${JSON.stringify(L1.reopened)})`);
+    const RUNS = await import(modFile("runs"));
+    const pr = argv => RUNS.promptRun({ key: "1@1", argv });
+    assert.deepEqual([pr(["/opt/homebrew/bin/starship", "prompt"]), pr(["-starship"]), pr(["mise", "hook-env"]), pr(["mise", "install"]), pr(["mise"]), pr(["zoxide", "add", "--", "/x"]), pr(["zoxide", "query"]), pr([`/${"x".repeat(240)}/starsh…`, "prompt"]), pr(["starship-helper"]), pr([])],
+      [true, true, true, false, false, true, false, false, false, false], "the prompt test: argv[0]'s last part (by path, a leading - dropped) and argv[1]; a cut first word or another name is no prompt program");
+    done.push("c: the prompt test by the run's own command line (argv[0]'s last part, `-` dropped, argv[1]; a run not shown by its two words)");
+  }
+  // (d) join.js merging runs.
+  if (part("d")) {
+    const J = await import(modFile("join"));
+    // (This space sees t3's build as outsiders, listing build 1's runs its rows name; t3's own space lists the build's later
+    // rustc too (its rows name it): the merged picture keeps this space's entries and takes the added one's runs by key.)
+    const S3 = "30@30", OC = `${S3}/cargo`, OR = `${OC}/rustc`, A1 = `${S3}@a1`, k = n => `${n}@${T0 - 5000 + n}`, C1 = k(3101), R1 = k(3102), R2 = k(3103);
+    const shown = pic(T0, [O(S3, "zsh", 30, { runs: [run(S3, null, 30, ["-zsh"])] }), O(OC, "cargo", 3101, { argv: CARGO, runs: [run(C1, S3, T0 - 5000, CARGO)] }), O(OR, "rustc", 3102, { argv: RUSTC, runs: [run(R1, C1, T0 - 300, RUSTC)] })],
+      [E("notes.txt", [[S3, "write", 1, T0 - 4000, S3]]), E("target/a.rlib", [[OR, "write", 1, T0 - 100, R1]])]);
+    void A1;
+    const other = { ...pic(T0 + 2000, [C(S3, "zsh", 30, null, { terminal: "t3", runs: [run(S3, null, 30, ["-zsh"])] }), C(OC, "cargo", 3101, S3, { terminal: "t3", argv: CARGO, runs: [run(C1, S3, T0 - 5000, CARGO)] }),
+      C(OR, "rustc", 3103, OC, { terminal: "t3", argv: RUSTC, runs: [run(R1, C1, T0 - 300, RUSTC, { ended: T0 + 900 }), run(R2, C1, T0 + 900, RUSTC)] })], [E(`${SPF}/target/b.rlib`, [[OR, "write", 1, T0 + 1500, R2]])]), space: { id: "sp3", name: "sp3", folder: `${HOME}/w/sp3`, home: HOME, tmp: `${HOME}/T` } };
+    const rec = TR.closeRecord(shown, "target", T0, 10_000);
+    const merged = J.joinPics({ ...shown, at: T0 + 2000 }, [{ id: "sp3", name: "sp3", pic: other }]), rc = merged.procs.find(p => p.id === OR);
+    assert.deepEqual((rc?.runs ?? []).map(r => r.key), [R1, R2], `join.js: the merged rustc circle (this space's entry) lists its runs and the added space's, by key, each once (${JSON.stringify((rc?.runs ?? []).map(r => r.key))})`);
+    assert(rc && rc.outside === true && rc.space === "sp", "(the merged entry is the shown space's, as before)");
+    const L = lay(merged, { target: rec });
+    assert(merged.outside.some(e => e.path === "target/b.rlib" || e.path.endsWith("/target/b.rlib")) || merged.files.some(e => e.path === "target/b.rlib"), `(b.rlib from the added space in the merged picture: ${merged.files.map(e => e.path)} | ${merged.outside.map(e => e.path)})`);
+    assert(!L.reopened.length, `the same build's rustc, named only in the added space's picture, writing in target/: it stays closed in the joined view (its run had no entry in the merged picture: its own top, reopened; 031f6248: reopened) (${JSON.stringify(L.reopened)})`);
+    done.push("d: join.js merges an added space's runs into the kept entry by key");
+  }
+  // (e) The run table from what each answer changed.
+  if (part("e")) {
+    const RUNS = await import(modFile("runs")), CH = await import(modFile("changes")), FC = await import("./fakecore.mjs");
+    // (A busy git circle (one shown run, 300 not shown its rows name), a build's cargo and rustc; each answer a new rustc
+    // run; one answer moves a run from the rustc circle to a fresh one (an exec), one lets the git circle go.)
+    const B = "1@1", GT = `${B}/git`, CG = `${B}/cargo`, RS = `${CG}/rustc`, RX = `${CG}/rust-lld`, k = (n, t) => `${n}@${t}`;
+    const gitRuns = Array.from({ length: 300 }, (_, i) => gone(k(5000 + i, T0 - 60_000 + i), B, ["git", "status"], T0 - 59_000 + i));
+    const frame = (seq, n, o = {}) => {
+      const rr = Array.from({ length: n }, (_, i) => run(k(4000 + i, T0 + i * 100), k(3001, T0 - 9000), T0 + i * 100, RUSTC, { ended: T0 + i * 100 + 50 }));
+      const moved = o.move ? [rr.pop()] : [];
+      const procs = [C(B, "bash", 900, null, { runs: [run(B, null, 0, ["bash"])] }), C(CG, "cargo", 3001, B, { argv: CARGO, runs: [run(k(3001, T0 - 9000), B, T0 - 9000, CARGO)] }), C(RS, "rustc", 4000 + n, CG, { argv: RUSTC, runs: rr }),
+        ...(o.noGit ? [] : [C(GT, "git", 5299, B, { count: 0, running: false, argv: ["git", "status"], runs: gitRuns })]), ...(moved.length ? [C(RX, "rust-lld", 4000 + n, CG, { runs: moved })] : [])];
+      const files = [...rr.map((r, i) => E(`target/f${i}.rlib`, [[RS, "write", 1, T0 + i * 100 + 10, r.key]])), ...moved.map(r => E("target/out", [[RX, "write", 1, T0 + 1, r.key]])), ...(o.noGit ? [] : gitRuns.slice(0, 50).map((r, i) => E(`.git/x${i}`, [[GT, "write", 1, T0 - 59_000 + i, r.key]])))];
+      return { ...pic(T0 + seq * 100, procs, files), seq };
+    };
+    const X = FC.changesSeries([Infinity, Infinity]), Bk = new CH.Book(), frames = [frame(1, 3), frame(2, 4), frame(3, 5), frame(4, 6, { move: true }), frame(5, 6, { noGit: true }), frame(6, 7)];
+    // (Picture 7: the git circle resent with its 100 oldest runs let go (no row names them any more).)
+    { const f7 = frame(7, 7); const g = f7.procs.find(p => p.id === GT); g.runs = gitRuns.slice(100); f7.files = f7.files.filter(e => !e.path.startsWith(".git/")); frames.push(f7); }
+    const same = (T, p, where) => {
+      const W = RUNS.runsWhole(p.procs), A = [...T.by].map(([key, e]) => [key, e.c.id, JSON.stringify(e.r)]).sort(), Z = [...W.by].map(([key, e]) => [key, e.c.id, JSON.stringify(e.r)]).sort();
+      assert.deepEqual(A, Z, `${where}: the run table as it was kept is the one built from every circle (${A.length} runs kept, ${Z.length} built)`);
+    };
+    let got = null, prev = null, prevPic = null;
+    for (let i = 0; i < frames.length; i++) {
+      const b = X.build(JSON.parse(JSON.stringify(frames[i])));
+      const w0 = RUNS.RUN_LOOKS.whole, put0 = RUNS.RUN_LOOKS.put;
+      got = i === 0 ? Bk.whole(JSON.parse(JSON.stringify(b)), "[]") : Bk.apply(X.changes(prev.seq, b.seq), "[]");
+      assert(got !== null, `(answer ${i} applied: ${Bk.why})`);
+      const T = RUNS.runsOf(got), where = `answer ${i} (seq ${b.seq})`, dw = RUNS.RUN_LOOKS.whole - w0, dp = RUNS.RUN_LOOKS.put - put0;
+      assert(T === Bk.runs && T.size > 0, `${where}: the picture's run table is its Book's`);
+      if (i > 0) {
+        const set = CH.deltaOf(got)?.procs?.set ?? [], byId = new Map(got.procs.map(p => [p.id, p])), want = set.reduce((n, id) => n + (byId.get(id)?.runs?.length ?? 0), 0);
+        assert(dw === 0 && dp === want, `${where}: built from what the answer changed (${set.join(", ")}: ${want} runs put), never from every circle (${dp} put, ${dw} whole builds)`);
+      }
+      same(T, got, where);
+      if (i === 3) assert(T.get(k(4005, T0 + 500))?.c?.id === RX && !T.of.get(RS)?.includes(k(4005, T0 + 500)), `${where}: a run moved to another circle (an exec): listed there, no longer in its old one`);
+      if (i === 4) assert(!T.get(gitRuns[0].key) && !T.of.has(GT), `${where}: the git circle let go took its 300 runs with it`);
+      if (i === 6) {
+        assert(!T.get(gitRuns[0].key) && T.get(gitRuns[100].key)?.c?.id === GT && T.size === 1 + 1 + 7 + 200, `${where}: the git circle resent with fewer runs: the ones it no longer lists gone (${T.size} runs)`);
+        // (The picture before, laid out after this answer: its own runs, not the Book's now.)
+        const O = RUNS.runsOf(prevPic);
+        assert(O !== T && O.get(gitRuns[0].key)?.c?.id === GT, "a picture handed before the answer, laid out after it: its own run table (the Book's moved on)");
+      }
+      prevPic = got;
+      prev = b;
+    }
+    assert(RUNS.runsOf(got).get(k(4006, T0 + 600))?.c?.id === RS, "(the newest rustc run in its circle)");
+    // (A picture no Book handed, its procs grown after its table was asked (a check's push): the table follows them.)
+    const q = pic(T0, [C(B, "bash", 900, null, { runs: [run(B, null, 0, ["bash"])] })], []), T1 = RUNS.runsOf(q);
+    q.procs.push(C(`${B}/ls`, "ls", 901, B, { runs: [run(k(901, T0), B, T0, ["ls"])] }));
+    assert(T1.get(k(901, T0)) === undefined && RUNS.runsOf(q).get(k(901, T0))?.c?.id === `${B}/ls`, "a picture's procs grown after its table was asked: its table built again with them");
+    done.push("e: the run table kept from each answer's set and gone procs (shown and not shown runs; a run moving circles; a circle let go), equal to one built whole");
+  }
+  // (f) After an engine restart: keys still match, tops can sit lower. Linux's keys (the boot clock's ms: names, never times).
+  if (part("f")) {
+    const B = "1@1", MK = `${B}/make`, SH = `${MK}/sh`, SV = `${SH}/server`, k = n => `${n}@${73_100 + n}`, M1 = k(3300), S1 = k(3301), V1 = k(3302);
+    // (`make dev` ran `sh -c './server &'`, and the sh ended: at the close the server's top is make (the sh's run listed not
+    // shown, its circle let go); make's own touch keeps the close.)
+    const before = (at, files) => pic(at, [C(B, "bash", 900, null, { runs: [run(B, null, 0, ["bash"])] }), C(MK, "make", 3300, B, { argv: ["make", "dev"], runs: [run(M1, B, T0 - 9000, ["make", "dev"])] }),
+      C(SV, "server", 3302, SH, { argv: ["./server"], runs: [run(V1, S1, T0 - 8900, ["./server"]), gone(S1, M1, ["sh", "-c", "./server &"], T0 - 8800)] })], files);
+    const p1 = before(T0, [E("logs/a.log", [[SV, "write", 1, T0 - 100, V1]])]);
+    const rec = TR.closeRecord(p1, "logs", T0, 10_000);
+    assert.deepEqual(rec.runs, [M1], `the server's top is make (the ended sh's run listed not shown): logs/ closed against make dev (${runsOfRec(rec)})`);
+    assert(!reopens(before(T0 + 2000, [...p1.files, E("logs/make.log", [[MK, "write", 1, T0 + 1500, M1]])]), "logs", rec), "make's own touch inside keeps it closed (031f6248: the server's circle its own top, make reopened it)");
+    // (comet-core restarted: it never saw the sh, so the server (same key) has no `up`: its own top, and its next touch
+    // reopens the folder; make (same key) keeps it closed.)
+    const after = (at, files) => pic(at, [C(B, "bash", 900, null, { runs: [run(B, null, 0, ["bash"])] }), C(MK, "make", 3300, B, { argv: ["make", "dev"], runs: [run(M1, B, T0 - 9000, ["make", "dev"])] }),
+      O(`${V1}`, "server", 3302, { argv: ["./server"], runs: [run(V1, null, T0 - 8900, ["./server"])] })], files);
+    assert(!reopens(after(T0 + 5000, [...p1.files, E("logs/make.log", [[MK, "write", 1, T0 + 4500, M1]])]), "logs", rec), "after an engine restart, make (its key the same) writing inside keeps it closed");
+    assert(reopens(after(T0 + 5000, [...p1.files, E("logs/b.log", [[V1, "write", 1, T0 + 4500, V1]])]), "logs", rec), "after an engine restart the server (its key the same, its starter never seen: no up) is its own top: its next touch inside reopens it (the accepted limit)");
+    done.push("f: after an engine restart keys still match and tops can sit lower: a close may reopen at its own command's next touch (Linux's boot-clock keys)");
+  }
+  // (g) A row's kind runs: build 1 read k/Cargo.lock, build 2 wrote it (the row's run build 2's, its read kind build 1's).
+  if (part("g")) {
+    const B = "1@1", CG = `${B}/cargo`, k = n => `${n}@${T0 - 9000 + n}`, C1 = k(3001), C2 = k(3002), C3 = k(3003);
+    const procs = [C(B, "bash", 900, null, { runs: [run(B, null, 0, ["bash"])] }), C(CG, "cargo", 3003, B, { argv: CARGO, runs: [run(C1, B, T0 - 900, ["cargo", "check"]), run(C2, B, T0 - 400, CARGO), run(C3, B, T0 + 700, ["cargo", "fmt"])] })];
+    const row = (n, last, kinds, r, kr) => E("k/Cargo.lock", [[CG, kinds.write === last ? "write" : "read", n, last, kinds, r, ...(kr ? [kr] : [])]]);
+    const p1 = pic(T0, procs, [row(2, T0 - 100, { read: T0 - 300, write: T0 - 100 }, C2, { read: C1 })]);
+    const rec = TR.closeRecord(p1, "k", T0, 10_000);
+    assert.deepEqual(rec.runs.slice().sort(), [C1, C2].sort(), `k/ closed against both builds: the row's run (build 2's write) and its read kind's (build 1's) (${runsOfRec(rec)})`);
+    assert(!reopens(pic(T0 + 600, procs, [row(3, T0 + 500, { read: T0 + 500, write: T0 - 100 }, C1, { write: C2 })]), "k", rec), "build 1 reading k/Cargo.lock again (the row's run now) keeps k/ closed (its read kind's run recorded at the close)");
+    assert(reopens(pic(T0 + 1000, procs, [row(4, T0 + 900, { read: T0 + 900, write: T0 + 800 }, C1, { write: C3 })]), "k", rec), "a third run's write (the write kind's run) under build 1's newer read (the row's run): it reopens (judged by each kind's run)");
+    done.push("g: a row's kind runs recorded at a close and judged each by its own run");
+  }
+  pass(`25 (CLOSE-RUNS: the close rule by run key, from engine-2c1 7c5a53f3's shapes): ${done.join("; ")}`);
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

@@ -12,7 +12,8 @@
 // - each added space's files re-spelled that way, in `outside` (one entry a path: a path both have keeps the shown
 //   one's entry with both's processes in its `who`), each with `space: <its space's id>`;
 // - every process once (pid@start ids are the engine's own, unique across spaces), each with `space`: the first space
-//   in the view that lists it (H2 groups the process Inspector by it);
+//   in the view that lists it (H2 groups the process Inspector by it); ((CLOSE-RUNS) with the runs every space's entry of
+//   it lists, by key: mergeRuns);
 // - alerts of every space (once each), unseen, missed and hidden reads summed;
 // - `space.joined`: [{id, seq, run}] of the added pictures, so a new picture of an added space is a new merged picture.
 
@@ -86,6 +87,15 @@ function mergeEntry(a, b) {
   return out;
 }
 const runOf = p => p?.run ?? null;
+// ((CLOSE-RUNS, REV-ENG-2C9's finding 4: changes-protocol.md "The review of ENG-2C9") Process entry A (the merged picture's,
+// a copy) with the runs entry B of the same id lists that A doesn't, by key, after A's own: an outsider circle in one space
+// has the id of the family's own circle in another, and each lists the runs its own rows name, so the rows an added space
+// brings name runs only its entry lists. A when B adds none.
+function mergeRuns(a, b) {
+  if (!Array.isArray(b?.runs) || !b.runs.length) return a;
+  const have = new Set((Array.isArray(a.runs) ? a.runs : []).map(r => r?.key)), more = b.runs.filter(r => r && typeof r.key === "string" && !have.has(r.key));
+  return more.length ? { ...a, runs: [...(Array.isArray(a.runs) ? a.runs : []), ...more] } : a;
+}
 // The view's spaces: SHOWN (the picture shown, raw) and ADDED ([{id, name, pic}] each added space's newest picture, in the
 // order they were added; one with no picture yet is in `spaces` with no files). Returns the merged picture (a new object;
 // SHOWN itself untouched), or SHOWN when nothing is added.
@@ -98,7 +108,10 @@ export function joinPics(shown, added = []) {
   files.forEach((e, i) => { if (e && typeof e.path === "string") byPath.set(e.path, ["files", i]); });
   outside.forEach((e, i) => { if (e && typeof e.path === "string") byPath.set(e.path, ["outside", i]); });
   const lists = { files, outside };
-  for (const p of shown.procs ?? []) { if (!p || seen.has(String(p.id))) continue; seen.add(String(p.id)); procs.push({ ...p, space: id0 }); }
+  // ((CLOSE-RUNS, REV-ENG-2C9's finding 4) Each process's place in PROCS by id: an added space's entry of a kept id gives
+  // it the runs it lists by key (mergeRuns).)
+  const at = new Map();
+  for (const p of shown.procs ?? []) { if (!p || seen.has(String(p.id))) continue; seen.add(String(p.id)); at.set(String(p.id), procs.length); procs.push({ ...p, space: id0 }); }
   const alerts = [...(shown.alerts ?? [])], alertSeen = new Set(alerts.map(a => `${a?.path}\u0000${a?.proc}\u0000${a?.at}`));
   let unseen = Number(shown.unseen) || 0, missed = Number(shown.missed) || 0, hidden = Number(shown.hidden_reads) || 0;
   // ((R2F-c, E9) The touched entries each picture left out (its budget), summed as the counts above.)
@@ -132,8 +145,10 @@ export function joinPics(shown, added = []) {
     const at0 = p => { const q = typeof p === "string" ? respell(p) : null; return q === null ? undefined : q; };
     const steps = list => Array.isArray(list) ? list.flatMap(x => { if (!Array.isArray(x) || typeof x[0] !== "string") return [x]; const q = at0(x[0]); return q === undefined ? [] : [[q, ...x.slice(1)]]; }) : list;
     for (const p of pic.procs ?? []) {
-      if (!p || seen.has(String(p.id))) continue;
+      if (!p) continue;
+      if (seen.has(String(p.id))) { const i = at.get(String(p.id)); if (i !== undefined) procs[i] = mergeRuns(procs[i], p); continue; }
       seen.add(String(p.id));
+      at.set(String(p.id), procs.length);
       procs.push({ ...p, space: sid, places: steps(p.places), trail: steps(p.trail), files: steps(p.files), at: typeof p.at === "string" ? at0(p.at) ?? null : p.at ?? null });
     }
     for (const x of pic.alerts ?? []) {

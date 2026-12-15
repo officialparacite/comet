@@ -217,7 +217,9 @@ export function whoKinds(e, runOf = () => null) {
 // ((MERGE-2M2c1, ENG-2C8/2C9) A circle's run key: the fake names a circle's one run by the circle's id. Keys are names,
 // never times (a family root's id is its run's key in the engine too), and so each row keeps its run from picture to
 // picture whatever a check's process's pid or start (a helper may give the same process a new pid each picture).
-export const runKeyOf = p => typeof p?.id === "string" ? p.id : null;
+// ((CLOSE-RUNS) A check's circle may name its run's key itself (`runKey`: another run of the same circle, as the engine
+// keys each run of a circle apart).
+export const runKeyOf = p => typeof p?.runKey === "string" ? p.runKey : typeof p?.id === "string" ? p.id : null;
 // Picture PIC's procs with their `runs`, as engine-2c1 (16305cde on) sends them, in place: a circle a check gave none (its
 // `count` over 0) lists its one shown run ({key, up?, started, ended?, argc, argv, exe?, real?, script?}: its own fields,
 // `up` its parent circle's key); a record (`count` 0) its own run not shown ({key, up?, ended?, argc, argv: its first two

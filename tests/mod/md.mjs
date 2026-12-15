@@ -24,7 +24,8 @@ process.on("exit", () => rmSync(RUN, { recursive: true, force: true }));
 const put = (dir, name, src) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), src.replace(/from "\.\/([a-z]+)\.js"/g, 'from "./$1.mjs"')); };
 // ((CRASH) build.js: the caches rx.js and treevis.js keep (a new build empties the one before's).) ((ROWLIFE-2C2) rowlife.js:
 // changes.js's late copies read Row life's rule.)
-for (const f of ["changes", "rx", "view", "treevis", "build", "lens", "rowlife"]) put(join(RUN, "mod"), `${f}.mjs`, readFileSync(join(MOD, `${f}.js`), "utf8"));
+// ((CLOSE-RUNS) runs.js: the run table changes.js keeps, with what it reads (comets.js, look.js).)
+for (const f of ["changes", "rx", "view", "treevis", "build", "lens", "rowlife", "runs", "comets", "look"]) put(join(RUN, "mod"), `${f}.mjs`, readFileSync(join(MOD, `${f}.js`), "utf8"));
 const CH = await import(pathToFileURL(join(RUN, "mod", "changes.mjs")).href);
 const TV = await import(pathToFileURL(join(RUN, "mod", "treevis.mjs")).href), VW = await import(pathToFileURL(join(RUN, "mod", "view.mjs")).href);
 let passed = 0;

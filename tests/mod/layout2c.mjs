@@ -24,6 +24,8 @@ let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
 const mod = await loadMod(), TR = mod.tree;
 const TV = await import(modFile("treevis")), VW = await import(modFile("view"));
+// ((CLOSE-RUNS) A who row's run and kind runs, for closeAll.)
+const LNS = await import(modFile("lens"));
 // ((LAYOUT-2C2) Or several: LAYOUT2C_ONLY=4,8.)
 const ONLY = process.env.LAYOUT2C_ONLY ? new Set(process.env.LAYOUT2C_ONLY.split(",").map(Number)) : null;
 const on = n => ONLY === null || ONLY.has(n);
@@ -100,12 +102,16 @@ function twoWorlds(steps, base = {}) {
 // with an alert, one long name that alone makes the tree its widest; each picture 500 ms after the last, some paths
 // touched again, a few new; between pictures a layout every 33 ms (the deaths').
 // ((MERGE-2M2c1, item 4) A close by hand as the app writes one (tree.js closeRecord's shape, as s3.mjs's): against every
-// program of PICS (each one's run: tree.js runOf), at AT, so no touch of the series opens it again. A bare `false` is a
-// close against nobody since MOD-2C4's item 7: the first touch inside opened it, and nothing below stayed closed.
+// program of PICS, at AT, so no touch of the series opens it again. A bare `false` is a close against nobody since MOD-2C4's
+// item 7: the first touch inside opened it, and nothing below stayed closed. ((CLOSE-RUNS) Every program by its run key's
+// top (tree.js runTop): each run a circle lists, and each run a row names; a row that names none can't reopen it.)
 function closeAll(pics, at) {
-  const runs = new Map();
-  for (const p of pics) { const byId = new Map((p.procs ?? []).map(x => [x.id, x])); for (const x of p.procs ?? []) { const r = TR.runOf(x, byId); if (r) runs.set(`${r[0]}\u0000${r[1]}`, r); } }
-  return { runs: [...runs.values()], at };
+  const runs = new Set();
+  for (const p of pics) {
+    for (const x of p.procs ?? []) for (const r of Array.isArray(x?.runs) ? x.runs : []) if (typeof r?.key === "string") runs.add(TR.runTop(p, r.key));
+    for (const l of [p.files, p.outside]) for (const e of l ?? []) for (const w of Array.isArray(e?.who) ? e.who : []) { const k = LNS.runOfRow(w); if (k !== null) runs.add(TR.runTop(p, k)); for (const q of Object.values(LNS.kindRunsOf(w) ?? {})) if (typeof q === "string") runs.add(TR.runTop(p, q)); }
+  }
+  return { runs: [...runs], at };
 }
 function madeUp() {
   const T0 = 1_796_731_700_000, HOME = "/Users/owner", TMP = "/private/var/folders/00/owner/T", F = `${HOME}/w/rift`;
