@@ -63,7 +63,7 @@ import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -3568,10 +3568,14 @@ export class Monitor {
       const there = Object.values(record()).find(r => r && typeof r === "object" && r.pane !== mine && tabOf(r.pane) === it.tab);
       if (there) return pane ? { text: `${it.spaceName} \u203a ${it.label} has a comet already, showing ${this.nav.spaceWord(paneShows(there))} (one comet a tab): this pane can't move there` }
         : { text: `${it.spaceName} \u203a ${it.label} has a comet already, showing ${this.nav.spaceWord(paneShows(there))} (one comet a tab): the keyboard goes to it`, click: "go there" };
+      // ((CAP-2C) From the layout with a comet pane elsewhere: a move (nav.js movesWords).)
+      const moves = pane ? "" : this.nav.movesWords({ kind: "tab" });
       return pane ? { text: `Move this pane to ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`, click: "move it there" }
+        : moves ? { text: `Move comet to ${it.spaceName} \u203a ${it.label}, beside one of its terminals: it opens empty${moves}`, click: "move it there" }
         : { text: `Dock an empty comet in ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`, click: "dock it there" };
     }
-    return pane ? { text: `Move this pane to a new tab in ${it.spaceName}`, click: "move it there" } : { text: `Dock an empty comet in a new tab in ${it.spaceName}`, click: "dock it there" };
+    const moves = pane ? "" : this.nav.movesWords({ kind: "tab" });
+    return pane ? { text: `Move this pane to a new tab in ${it.spaceName}`, click: "move it there" } : moves ? { text: `Move comet to a new tab in ${it.spaceName}: it opens empty${moves}`, click: "move it there" } : { text: `Dock an empty comet in a new tab in ${it.spaceName}`, click: "dock it there" };
   }
   drawMenu(_cx) {
     if (!this.menu) return div().id("comet-menu-none").absolute().left(0).top(0).size(0);
@@ -6495,6 +6499,9 @@ export class Monitor {
     // ((DOCK-2C3, the review of DOCK-2C2's issue 2) A pane's space closed in Herdr while it shows it: the gone state at once;
     // listed again: shown afresh.)
     else if (!this.following && (this.paneLost() || this.paneBack())) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx, true); }); }
+    // ((CAP-2C) A note a dock left for this pane (shared comet.note, nav.js docked(): what the one-pane cap closed): said on
+    // the hint line once, after this render, and cleared (nav.js takeNote).)
+    if (this.form === "pane" && !this.noteTaking && shared(PANE_NOTE)?.pane && shared(PANE_NOTE).pane === this.nav.myPane()) { this.noteTaking = true; cx.timer.after(0, cx => { this.noteTaking = false; this.nav.takeNote(cx); }); }
     // (A2b, PS) The mark moved to another space, or cleared: what was tracked in another space goes (comet.track names
     // its space). Every copy watches the mark for it, a pane too (no comet layout may be open), though a pane's own
     // space doesn't follow the mark.

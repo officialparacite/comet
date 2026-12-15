@@ -40,6 +40,10 @@ import { BOX_BUDGET, FOLDER_BUDGET, parentOf, baseName, tilde } from "./look.js"
 import { MAC, MAC_SPACE } from "./tabs.js";
 
 export const OPEN = "comet.open", MARK = "comet.mark", PANES = "comet.panes", BACK = "comet.back";
+// ((CAP-2C) Shared comet.note {pane, text, at}: what the one-pane cap closed at a dock (Nav capTo), for the new pane
+// PANE's hint line (the layout's copy ends at its switch back, so it can't say it); that pane's copy says it once and
+// clears it (Nav takeNote).)
+export const PANE_NOTE = "comet.note";
 // (B1) The mark (contract.md, Dec 10 ~03:45): shared comet.mark {space, at} or null, the one space comet shows, in its
 // layout and in every pane; whoever moves it closes the old space (unless it's watched all the time), opens the new
 // one, then writes it. Its space's id, or null.
@@ -105,6 +109,20 @@ export const record = () => { const v = shared(PANES); return v && typeof v === 
 // record whose pane Herdr no longer lists. An empty list from Herdr (never while a pane of comet's is up) lets nothing go.
 // How many went.
 export const PANES_PRUNE_MS = 30_000;
+// ((CAP-2C; the owner, Dec 15 ~11:11: "yes go ahead with your suggestions") At most this many comet panes (panes running
+// mod comet; comet's own layout isn't one) in Herdr at a time, in every tab, space and window it lists: SHARE-2C's bar
+// failed with three docked panes (the VM over 171 MiB), and two showing at once in one tab fell 7.8 s behind at p95. A
+// dock where a comet pane is elsewhere moves it: the new pane is made where he asked and recorded, and only then the old
+// one closes (Nav capTo, from docked()). The limit goes when comet's work moves into the Rust engine. RAM's comet.js
+// COMET_PANE_CAP holds the same number (tests/mod/cap2c.mjs checks that the two agree).
+export const PANE_CAP = 1;
+// ((CAP-2C) The comet panes Herdr lists (ALL: panes()), in its order.)
+export const cometPanes = (all = panes() ?? []) => (Array.isArray(all) ? all : []).filter(p => p && typeof p === "object" && p.mod === "comet" && typeof p.pane === "string" && p.pane);
+// ((CAP-2C) Where pane INFO (one of panes()) sits, by Herdr's names: "SPACE › TAB" (as Dock where? names them).)
+export function placeWord(info) {
+  const sp = (spaces() ?? []).find(s => (s.tabs ?? []).some(t => t.id === info?.tab)), t = sp?.tabs?.find(x => x.id === info?.tab);
+  return sp && t ? `${shown(String(sp.name ?? sp.id))} \u203a ${shown(String(t.name ?? t.index ?? t.id))}` : "another tab";
+}
 export function prunePanes() {
   const all = panes() ?? [];
   if (!Array.isArray(all) || !all.length) return 0;
@@ -665,12 +683,22 @@ export class Nav {
   // label and its words on the hint line.)
   besideRow(P = this.dockPlace()) {
     const name = P.sp ? shown(String(P.sp.name ?? P.sp.id)) : null;
+    // ((CAP-2C) A comet pane elsewhere: the dock moves comet (PANE_CAP), the label says so and the hint names it.)
+    const moves = this.movesWords(P);
+    if (moves && P.kind === "beside") return { label: "Move comet beside the terminal you came from", hint: { text: `Move comet beside the terminal you came from, as a pane: it opens empty${moves}`, click: "move it there" } };
+    if (moves && P.kind === "tab") return { label: `Move comet to a new tab in ${name}`, hint: { text: `No pane is focused: move comet to a new tab in ${name}: it opens empty${moves}`, click: "move it there" } };
     if (P.kind === "beside") return { label: "Beside the terminal you came from", hint: { text: "Dock an empty comet beside the terminal you came from, as a pane (Herdr's dots at its top move it in its tab)", click: "dock it there" } };
     // ((DOCK-2C3, the review of DOCK-2C2's issue 6) The focused pane's tab has a comet: the click gives it the keyboard.)
     if (P.kind === "there") return { label: name ? `In ${name}'s comet` : "In this tab's comet",
       hint: { text: `${name ? `${name} has` : "This tab has"} a comet already, showing ${this.spaceWord(paneShows(P.there))} (one comet a tab): the keyboard goes to it`, click: "go there" } };
     if (P.kind === "tab") return { label: `In a new tab in ${name}`, hint: { text: `No pane is focused: dock an empty comet in a new tab in ${name}`, click: "dock it there" } };
     return { label: "In a new space", hint: { text: "Herdr has no space: dock an empty comet in a new space, beside its terminal", click: "dock it there" } };
+  }
+  // ((CAP-2C) The end of a dock's words while comet panes sit elsewhere (a dock to place P, a dockPlace() or a tab row's
+  // {kind: "tab"}; "there" moves nothing): "; the comet pane in SPACE › TAB closes (comet keeps one pane for now)", else "".)
+  movesWords(P) {
+    const away = P?.kind === "there" ? [] : cometPanes().filter(p => p.pane !== this.myPane());
+    return away.length ? `; the comet pane in ${away.map(placeWord).join(", ")} closes (comet keeps one pane for now)` : "";
   }
   docked(cx) {
     const d = this.docking, m = this.m;
@@ -694,7 +722,11 @@ export class Nav {
     if (!made && ++d.tries < DOCK_TRIES) { cx.timer.after(DOCK_STEP, cx => this.docked(cx)); return; }
     this.docking = null;
     if (!made) { m.say("The monitor's pane didn't come: Herdr says why when it can't split a pane", cx); return; }
+    // ((CAP-2C) Recorded, and only then the comet panes over PANE_CAP close (capTo); the hint for the new pane's hint line
+    // in shared comet.note.)
     setShared(PANES, { ...record(), [d.token]: { pane: made.pane, beside: d.beside, ...(d.point ? { point: d.point } : {}) } });
+    const note = this.capTo(made.pane, cx, d.move ? this.myPane() : null);
+    if (note) setShared(PANE_NOTE, { pane: made.pane, text: note, at: Date.now() });
     if (d.move) { this.moved(made.pane, d.beside, cx); return; }
     try { run("layout.switch", { name: m.backTo() }); } catch (err) { m.say(`Couldn't go back: ${hostWords(err)}`, cx); }
   }
@@ -771,6 +803,44 @@ export class Nav {
     if (this.lone(mine)) { m.say(`The monitor is ${there ? "there already" : "there now"}: this pane stays, as it's alone in its space's only tab and closing it would close the space`, cx); return; }
     // ((PS) The space it showed closed in the engine when no view shows it now.)
     if (this.shut(mine, cx)) this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx);
+  }
+  // ((CAP-2C) Pane KEEP just recorded (docked()): the comet panes Herdr lists over PANE_CAP close, KEEP kept (SPARE, a
+  // pane's own old pane on its move, is moved()'s to close; with a PANE_CAP over 1 the first others in Herdr's order stay:
+  // a raise needs an age rule, cap2c-notes.md). Each closes by its id
+  // (pane.close {pane}: a comet pane, never anything else), its record dropped, and the space it showed closed in the
+  // engine when no view shows it now and it isn't watched all the time (as its ✕ does). (CALL, cap2c-notes.md) One alone
+  // in its space's only tab can't close (Herdr would close the space with it): it stays, showing nothing (its point
+  // dropped). The hint's words for what went, or null when nothing did.
+  capTo(keep, cx, spare = null) {
+    const rec = record(), next = { ...rec }, gone = [], stayed = [];
+    // (Every record naming a pane: an older one may name it too.)
+    const tokensOf = pane => Object.keys(rec).filter(t => rec[t] && typeof rec[t] === "object" && rec[t].pane === pane);
+    const over = cometPanes().filter(p => p.pane !== keep && p.pane !== spare).slice(Math.max(0, PANE_CAP - 1));
+    if (!over.length) return null;
+    const shows = [];
+    for (const p of over) {
+      const ts = tokensOf(p.pane), was = ts.map(t => paneShows(rec[t])).filter(Boolean);
+      if (this.lone(p.pane)) { for (const t of ts) next[t] = unpointed(next[t]); stayed.push(p); shows.push(...was); continue; }
+      try { run("pane.close", { pane: p.pane }); gone.push(p); for (const t of ts) delete next[t]; shows.push(...was); }
+      catch (err) { stayed.push(p); this.m.say(`Couldn't close the comet pane in ${placeWord(p)}: ${hostWords(err)}`, cx); }
+    }
+    if (JSON.stringify(next) !== JSON.stringify(rec)) setShared(PANES, next);
+    // (The spaces those panes showed: closed in the engine when no view shows them now, as their ✕ would.)
+    const open = Array.isArray(shared(OPEN)?.spaces) ? shared(OPEN).spaces : [];
+    for (const id of new Set(shows)) this.letGo({ id, machine: id === MAC_SPACE }, open.some(s => s?.id === id && s.always === true), cx);
+    const one = "comet keeps one pane for now";
+    if (gone.length && !stayed.length) return `The comet pane in ${gone.map(placeWord).join(", ")} closed: ${one}`;
+    if (!gone.length) return `The comet pane in ${stayed.map(placeWord).join(", ")} stays, showing nothing: it's alone in its space, and closing it would close the space (${one})`;
+    return `The comet pane in ${gone.map(placeWord).join(", ")} closed; the one in ${stayed.map(placeWord).join(", ")} stays, showing nothing (alone in its space): ${one}`;
+  }
+  // ((CAP-2C) The note a dock left for this pane (shared comet.note, docked(): what the one-pane cap closed): said on its
+  // hint line once, when under a minute old, and cleared.)
+  takeNote(cx) {
+    const n = shared(PANE_NOTE), mine = this.myPane();
+    if (!mine || !n || typeof n !== "object" || n.pane !== mine) return false;
+    setShared(PANE_NOTE, null);
+    if (typeof n.text === "string" && n.text && Date.now() - (Number(n.at) || 0) < 60_000) { this.m.say(n.text, cx); return true; }
+    return false;
   }
 
   // ---------------------------------------------------------------- (PS) @ in a pane
