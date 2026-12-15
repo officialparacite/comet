@@ -838,6 +838,7 @@ if (on(10)) {
     // (nvim's write shows unless 👁 alone narrows the chips.)
     const nv = !how.startsWith("👁");
     assert(m.filters.good === "nvim" && (!nv || (rowOf(m, "src/c.rs")?.live && !rowOf(m, "src/c.rs")?.unlit)), `(${what}: the search for nvim on, nvim's row lit)`);
+    if (busy) assert(m.L.circles?.some(c => c.id === CT) && rowOf(m, "src/x.rs")?.live && !rowOf(m, "src/x.rs")?.unlit, `${what}: cat shown for its alert while it lives, its src/x.rs lit`);
     assert(await until(w, () => !rowOf(m, ENV)?.live, 100, 60), `(${what}: cat's read's life over)`);
     const TL = H().clock + 50, [id, name] = busy ? [LS, "ls"] : [ST, "starship"];
     w.core.push(pic10(2, TL + 30, TC, [[id, name, TL, "details"]], { since: TC + 30, nvim: TL, busy: busy ? TL : null, cat: busy ? undefined : false }));
@@ -850,7 +851,13 @@ if (on(10)) {
     if (view === "whole") assert(fr.at(-1)?.unlit === true, `${what}: the whole space keeps its row, unlit (${JSON.stringify(fr.at(-1))})`);
     else assert(fr.every(f => f === null), `${what}: no row (${JSON.stringify(fr.find(f => f))})`);
     assert(!nv || (rowOf(m, "src/c.rs")?.live && !rowOf(m, "src/c.rs")?.unlit), `(${what}: nvim's row still lit)`);
-    if (busy) assert(m.L.circles?.some(c => c.id === CT) && rowOf(m, "src/x.rs")?.live && !rowOf(m, "src/x.rs")?.unlit, `(${what}: cat still shown for its alert, its src/x.rs lit: unchanged)`);
+    // ((ALERT-2Ce, REV-ALERT-2Cc's finding 1) A process shown only for its alert goes with the alert's look: its comet, its
+    // cable and its other files (88df44a4 kept cat and its src/x.rs lit for as long as comet-core listed the alert).)
+    if (busy) {
+      const x = rowOf(m, "src/x.rs");
+      assert(!m.L.circles?.some(c => c.id === CT), `${what}: cat, shown for its alert alone, gone with its alert's look (88df44a4: still on the map)`);
+      assert(view === "whole" ? x?.unlit === true : !x || x.unlit === true, `${what}: cat's src/x.rs no longer lit for its alert (${JSON.stringify(x)})`);
+    }
     noErrors(w);
   }
   if (part(10, "b")) {
@@ -861,6 +868,12 @@ if (on(10)) {
     assert(has(vis(p0)), "10b treeVisible: cat gone, the prompt's stat: lit only for its alert");
     const p1 = pic10(1, T + 30, TC, [[LS, "ls", T, "details"]], { busy: T, nvim: T });
     assert(has(vis(p1)), "10b treeVisible: cat running, shown for its alert alone: lit only for it");
+    // ((ALERT-2Ce) O.alarm (main.js alarmRule): cat, shown for its alert alone, stays while .env's alarm lives, by the light
+    // the drawn layout kept for its read (L.alarmK) once a later stat has taken the flow's, and goes at its end.)
+    const AR = (now, kept) => vis(p1, { now, alarm: { life: 2000, floor: -Infinity, lit: (q, t) => t, kept } }).procs.has(CT);
+    assert(AR(TC + 1990, null) && !AR(TC + 2010, null), "10b treeVisible: cat shown for its alert while .env's alarm lives, not after");
+    const KL = new Map([[ENV, [TC, TC + 400]]]);
+    assert(AR(TC + 2200, KL) && !AR(TC + 2410, KL), "10b treeVisible: the alarm's end by the light the drawn layout kept for cat's read (lens.js keptLit)");
     const p2 = pic10(1, T + 30, TC, [[NVM, "nvim", T, "details"]], { busy: T, nvim: T });
     p2.procs = p2.procs.filter((x, i, a) => a.findIndex(y => y.id === x.id) === i);
     const v2 = vis(p2);

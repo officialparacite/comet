@@ -1888,6 +1888,12 @@ export class Monitor {
   // COLD_SPLIT entries or more.)
   // ((MOD-2C6, the lead's call, Dec 14 18:55) The time a touch lives its Row life from: its row's light (flow.js litOf).)
   litFn() { return this.litBound ??= (p, t) => (this.flow ? this.flow.litOf(p, t) : t); }
+  // ((ALERT-2Ce) The tree's rule for when an alert stops being drawn at NOW, for the search's visible set (treevis.js
+  // O.alarm): Row life and its floor as treeOpts gives them, the lights, and the drawn layout's kept lights (L.alarmK).)
+  alarmRule(now) {
+    const L = this.L?.mode === "tree" ? this.L : null;
+    return { life: rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floor: floorFor(shared(FLOOR_KEY), now), lit: this.litFn(), kept: L?.alarmK instanceof Map ? L.alarmK : null };
+  }
   splitsCold(St) {
     const B = this.L?.held ? this.treeReal : this.L, sid = St.pic?.space?.id ?? null;
     if (B?.mode === "tree" && B.spaceId === sid) return false;
