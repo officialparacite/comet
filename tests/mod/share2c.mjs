@@ -20,7 +20,8 @@
 // ending, a pane's ✕, a cut close) leaves the others drawing; 16. a change log per view of a shared picture (no bulk
 // layouts); 18. a switch leaves the Feed, the Book's series table kept; 17 (run last). a hot reload mid-apply: the new
 // build's own Feeds. ((MERGE-2M2g)) 19. The layout and a docked pane of one space draw an alert's red, and its end, at the
-// same picture (ALERT-2Cc's rule with the Feed's shared picture).
+// same picture (ALERT-2Cc's rule with the Feed's shared picture). ((CHECKS-2Cg)) 19 docks a pane late too; 22. the cap's
+// move with the Feed, the moved pane's copy ended by Herdr's close of its pane (the stub's pane.close).
 // Each section docks its panes as the app does: a comet.panes {pane, beside, point} record, the pane opened with props
 // {dock}. SHARE2C_ONLY=n runs one section.
 process.env.TZ = "UTC";
@@ -87,9 +88,11 @@ async function views(n, { layout = true, o = {} } = {}) {
     shared: { "comet.panes": { ...recsOf(n), ...(o.recs ?? {}) }, ...(o.shared ?? {}) }, props: layout ? {} : { dock: "tok1" } });
   // (Spaces with pictures of their own (the fake's bySpace), before any pane of theirs asks.)
   if (o.bySpace) w.core.bySpace = o.bySpace;
-  const roots = [w.root];
+  const roots = [w.root], recs = w.h.shared.get("comet.panes") ?? {};
+  // ((CHECKS-2Cg) Each pane's copy is in the pane its record names, so Herdr's close of that pane ends it (stub inPane).)
+  if (!layout) S.inPane(w.root, recs.tok1?.pane);
   // (Each pane the world's size, as the world's own root (harness world: resize).)
-  for (let i = layout ? 1 : 2; i <= n; i++) { const r = S.open(mod.main.default, { dock: `tok${i}` }), was = w.root; roots.push(r); w.root = r; await w.frame(); await w.resize(...(o.size ?? [1800, 1100])); w.root = was; }
+  for (let i = layout ? 1 : 2; i <= n; i++) { const r = S.open(mod.main.default, { dock: `tok${i}` }, recs[`tok${i}`]?.pane), was = w.root; roots.push(r); w.root = r; await w.frame(); await w.resize(...(o.size ?? [1800, 1100])); w.root = was; }
   w.roots = roots;
   w.mons = () => roots.map(r => r.monitor);
   w.all = async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const r of roots) if (!w.h.dead.has(r)) S.draw(r); await S.settle(); };
@@ -973,6 +976,74 @@ if (on(19)) {
   assert(lo.reds > 0 && lf.reds === lo.reds && lf.noRow === lo.noRow, `19 late: it draws as many red frames, and ⚠ before its row as many, as with the Feed off (on: ${words(lf)}; off: ${words(lo)})`);
   assert(lf.paneK && Math.abs(lf.pane.t - (lf.paneK[1] + LIFE)) <= 40, `19 late: its red ends at its own light for cat's read plus Row life (${words(lf)})`);
   pass(`19: the layout and a docked pane of one space draw an alert's red, and its end, at the same picture: cat's read of .env red at both pictures (${sl.reds.length} and ${sp.reds.length} frames), plain at picture 2 from the same frame (its light plus Row life: ${say(sl.end)} / ${say(sp.end)} ms), ls's details read living on, as a lone layout and a lone pane draw it; a pane docked late draws its own red and end as with the Feed off (${words(lf)})`);
+}
+
+// ---- 22. The cap's move with the Feed: the moved pane's copy ended by Herdr ---------------------------------------------
+// ((CHECKS-2Cg, REV-MERGE-2M2g's issue 3) The layout and a pane P1 on rift; P1 moves itself to a new tab of rift (Dock
+// where? › New tab): the new pane P2 is recorded with P1's point, the keyboard goes to it (pane.focus shows its tab), and
+// P1's pane closes by its id, which ends P1's copy (the stub's pane.close, as Herdr's: close(), then nothing of it runs).
+// P1 leaves the Feed and lets its log of the picture go; rift stays open in comet-core (P2 shows it). (a) The layout on
+// rift: P2's copy, opened once P1's has ended, takes the Feed's picture at once, with no ask of its own. (b) The layout on
+// api (the mark), so P1 was the Feed's only holder: the Feed goes with it, and P2 asks one whole picture. (c) The layout on
+// api, P2's copy opened as Herdr opens it, with its new tab, before its record names it: it follows its point once P1's
+// dock writes it, P1's pane closed by then, so it starts rift's Feed and asks one whole picture too. Each time the next
+// picture is drawn by every view of rift.)
+if (on(22)) {
+  const TV = await import(modFile("treevis"));
+  const API = { id: "sp2", index: 2, name: "api", named: false, folder: "/Users/owner/api", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tb7", index: 1, name: "1", active: true }] };
+  const move = async (what, layoutOn, early) => {
+    main.forgetFeeds?.();
+    const w = await views(1, { o: { spaces: [API], opened: ["sp2"], panes: [...panesOf(1), { pane: "p70", terminal: "t70", tab: "tb7", title: "zsh", name: null, focused: false, zoomed: false }],
+      ...(layoutOn ? {} : { bySpace: { sp2: [] }, shared: { "comet.mark": { space: "sp2", at: 1 } } }) } });
+    const [lay, p1] = w.mons(), r1 = w.roots[1], T = H().clock, s = series(4, T);
+    for (const p of s.slice(0, 3)) { w.core.push(p); for (let i = 0; i < 40; i++) await w.all(10); }
+    const F = main.feedsNow().get(RIFT), pic = F?.pic ?? null;
+    assert(F && p1.feed === F && p1.pic === pic && pic?.seq === 3 && Boolean(TV.logOf(pic, p1.filters.health)) && (layoutOn ? lay.feed === F && F.holders.size === 2 : lay.space?.id === "sp2" && F.holders.size === 1),
+      `(${what}: before the move, P1 and ${layoutOn ? "the layout" : "no other view"} on rift's Feed, at picture ${pic?.seq}: holders ${F?.holders.size}, the layout on ${lay.space?.id === RIFT ? "rift" : lay.space?.id})`);
+    // (P1's own move: its menu's New tab row of rift.)
+    const was = w.root; w.root = r1;
+    w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    await w.click(await w.viaMore("top-dock"));
+    w.h.ran.length = 0;
+    const c0 = w.core.calls.length;
+    await w.click(`menu-${p1.menu.items.findIndex(x => x.kind === "new" && x.space === RIFT)}`);
+    w.root = was;
+    const nt = w.h.newTabs?.at(-1) ?? null, tok = w.h.ran.find(x => x.name === "tab.new")?.args?.props?.dock;
+    assert(nt && nt.space === RIFT && tok, `(${what}: a new tab of rift asked for, with a dock token: ${JSON.stringify(nt)})`);
+    // (P2's copy: as Herdr opens a mod pane, with its props.)
+    let r2 = null, x0 = 0;
+    const openP2 = async () => { x0 = nexts(w).length; r2 = S.open(main.default, { dock: tok }, nt.pane); const w0 = w.root; w.roots.push(r2); w.root = r2; await w.frame(); await w.resize(1800, 1100); w.root = w0; };
+    if (early) await openP2();
+    for (let k = 0; k < 10; k++) await w.all(20);
+    const rift = w.h.spaces.find(x => x.id === RIFT), recs = w.h.shared.get("comet.panes") ?? {};
+    assert.deepEqual(w.h.ran.filter(x => x.name.startsWith("pane.") || x.name.startsWith("tab.")).map(x => [x.name, x.args.pane ?? null]), [["tab.new", null], ["pane.focus", nt.pane], ["pane.close", "p50"]], `${what}: the new tab made, its pane focused, P1's pane closed by its id`);
+    assert(rift?.active && rift.tabs.find(t => t.active)?.id === nt.tab && w.h.focused?.pane === nt.pane, `${what}: the new tab shown (Herdr's pane.focus selects its tab and space): ${JSON.stringify(rift?.tabs)}`);
+    const rn = recs[tok];
+    assert(rn?.pane === nt.pane && rn.beside === null && rn.point === RIFT, `${what}: P2 recorded with P1's point (${JSON.stringify(rn)})`);
+    // (Herdr ended P1's copy with its pane.)
+    const F1 = main.feedsNow().get(RIFT);
+    assert(w.h.dead.has(r1) && p1.closed === true && (w.h.copiesEnded ?? []).some(x => x.pane === "p50"), `${what}: P1's copy ended with its pane (closed ${p1.closed})`);
+    assert(!F1?.holders.has(p1) && !TV.logOf(pic, p1.filters.health), `${what}: P1 left rift's Feed and let its log of the picture go`);
+    if (early) assert(F1 && F1.holders.size === 1 && F1.holders.has(r2.monitor), `${what}: P2 holds rift's Feed (holders ${F1?.holders.size}; P1's own Feed ${F1 === F ? "kept" : "gone first"})`);
+    else if (layoutOn) assert(F1 === F && F1.holders.size === 1 && F1.holders.has(lay), `${what}: the Feed kept by the layout (holders ${F1?.holders.size})`);
+    else assert(!F1, `${what}: the Feed gone with its only holder`);
+    if (!early) { await openP2(); for (let k = 0; k < 30; k++) await w.all(10); }
+    const p2 = r2.monitor, F2 = main.feedsNow().get(RIFT), mine = nexts(w).slice(x0), whole = mine.filter(r => !r.args.includes("--after")).length;
+    assert(p2.space?.id === RIFT && !p2.offScreen() && F2 && p2.feed === F2 && p2.pic === F2.pic && p2.pic?.seq === 3, `${what}: P2 on screen shows rift's picture 3, the Feed's (seq ${p2.pic?.seq}, the Feed's ${F2?.pic?.seq}, on screen ${!p2.offScreen()})`);
+    if (layoutOn) assert(F2 === F && mine.length === 0, `${what}: P2 took the Feed's picture with no ask of its own (asks ${mine.length}, feedTakes ${p2.feedTakes ?? 0}, the Feed ${F2 === F ? "the same" : "a new one"})`);
+    else assert(F2 !== F && F2.holders.size === 1 && whole === 1, `${what}: P2 started rift's Feed and asked one whole picture (asks ${mine.length}, whole ${whole})`);
+    // (The next picture: every view of rift draws it.)
+    w.core.push(s[3]);
+    for (let k = 0; k < 60; k++) await w.all(10);
+    assert(p2.pic?.seq === 4 && (!layoutOn || lay.pic?.seq === 4), `${what}: the next picture drawn by P2${layoutOn ? " and the layout" : ""} (seq ${p2.pic?.seq}${layoutOn ? `, ${lay.pic?.seq}` : ""})`);
+    assert(!w.core.calls.slice(c0).some(c => c.join(" ") === `close --space ${RIFT}`), `${what}: rift stays open in comet-core (P2 shows it)`);
+    noErrors(w);
+    for (const r of w.roots) await S.closeCopy(r);
+    main.forgetFeeds?.();
+    return `${mine.length} ask${mine.length === 1 ? "" : "s"}`;
+  };
+  const a = await move("22a, the layout on rift", true, false), b = await move("22b, the layout on api", false, false), c = await move("22c, the layout on api, P2's copy at its tab", false, true);
+  pass(`22: the cap's move with the Feed: P1's copy ended by Herdr with its pane, it leaves the Feed and its log goes, the new tab shown; P2 takes the Feed's picture (the layout on rift: ${a}) or asks whole once (the layout on api: ${b}; P2 opened at its tab: ${c}), on screen, and draws the next picture`);
 }
 
 // ---- 17. A hot reload while a view's apply of the space's Book goes on ---------------------------------------------------

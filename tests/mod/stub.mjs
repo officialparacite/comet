@@ -360,9 +360,11 @@ function mount(Class, props, parent) {
   try { v.init?.(props, cx); } finally { [h.phase, h.copy] = was; h.curView = cv0; }
   return ent;
 }
-// A copy of the mod (a layout block or an overlay): its root view, made and initialized as Herdr does.
-export function open(Root, props) {
-  const h = H(), copy = { id: `copy${++h.copySerial}`, props: props ?? {} };
+// A copy of the mod (a layout block or an overlay): its root view, made and initialized as Herdr does. ((CHECKS-2Cg,
+// REV-MERGE-2M2g's issue 3) PANE: the mod pane it's in (Herdr ends it when that pane closes: pane.close below; inPane
+// for a copy a world opened).)
+export function open(Root, props, pane = null) {
+  const h = H(), copy = { id: `copy${++h.copySerial}`, props: props ?? {}, pane: pane ?? null };
   const v = new Root(undefined);
   h.viewCopy.set(v, copy);
   h.copies.set(copy.id, { copy, view: v });
@@ -373,6 +375,19 @@ export function open(Root, props) {
   try { v.init?.(undefined, cx); } finally { [h.phase, h.copy] = was; h.curView = cv0; }
   return v;
 }
+// ((CHECKS-2Cg) Copy VIEW is the one in mod pane PANE (a copy a world opened itself: open()'s PANE after the fact).)
+export function inPane(view, pane) { const c = H().viewCopy.get(view); if (c) c.pane = pane ?? null; }
+// ((CHECKS-2Cg) The copy in mod pane P (Herdr ends it with its pane): the one opened in it (open()'s PANE, inPane), else
+// one opened with the pane's own props (a pane the stub made, pane.split or tab.new, or one a check lists with props:
+// Herdr hands a mod pane's props to its copy), else none known (the pane goes alone, as before).
+function copyIn(h, p) {
+  const live = [...h.copies.values()].filter(c => !h.deadCopies.has(c.copy) && !h.dead.has(c.view));
+  const mine = live.find(c => c.copy.pane === p.pane);
+  if (mine) return mine.view;
+  if (!p.mod || p.props == null) return null;
+  const key = JSON.stringify(p.props);
+  return live.find(c => c.copy.pane == null && JSON.stringify(c.copy.props) === key)?.view ?? null;
+}
 // Closing a copy (a layout switch drops it): close() with its 250 ms, then nothing of it runs.
 // ((MERGE-2M) A copy closes once: a second closeCopy while the first is still going (a check's close not awaited, then
 // world() closing the world before) waits on the first. Since crash-fix4's stub a closed copy's execs never settle, so a
@@ -380,6 +395,8 @@ export function open(Root, props) {
 export function closeCopy(view) {
   const h = H(), going = (h.closing ??= new Map());
   if (going.has(view)) return going.get(view);
+  // ((CHECKS-2Cg) Herdr closes a copy once: one closed already (its pane's close ended it, below) runs no close() again.)
+  if (h.dead.has(view)) return Promise.resolve();
   const q = closeOnce(h, view).finally(() => going.delete(view));
   going.set(view, q);
   return q;
@@ -513,7 +530,10 @@ export function run(name, args) {
 // What pane.split, pane.close and pane.focus do to Herdr's panes (0.1.21 window.rs split_mod, "pane.close",
 // model.rs split_with): a split adds a pane after the one split (a mod pane: terminal null, its props kept as
 // given, never its own id) and focuses it; pane.close without a pane closes the FOCUSED one; pane.focus moves
-// the focus. A pane Herdr doesn't have: refused in Herdr's words.
+// the focus. A pane Herdr doesn't have: refused in Herdr's words. ((CHECKS-2Cg, REV-MERGE-2M2g's issue 3) pane.close ends
+// the closed pane's copy (copyIn: close(), then nothing of it runs; h.copiesEnded), and pane.focus shows the pane's tab:
+// Herdr's focus_pane selects that tab in its space and that space (model.rs focus_pane, select_tab; nav.js moveTo counts
+// on it), as new space and tab objects (a check's own may be shared by its worlds).)
 let paneSerial = 100;
 function panesCommand(h, name, a) {
   const find = id => h.panes.findIndex(p => p.pane === id);
@@ -531,8 +551,10 @@ function panesCommand(h, name, a) {
     const target = a.pane ?? h.focused?.pane, i = find(target);
     if (i < 0) throw hostError("run", `pane.close: no pane ${JSON.stringify(target ?? null)}`);
     (h.paneClosed ??= []).push({ pane: target, bare: a.pane == null });
+    const ends = copyIn(h, h.panes[i]);
     h.panes.splice(i, 1);
     if (h.focused?.pane === target) h.focused = { ...h.focused, pane: null, terminal: null };
+    if (ends) { (h.copiesEnded ??= []).push({ pane: target, copy: copyOf(ends)?.id ?? null }); closeCopy(ends).catch(e => h.errors.push(e)); }
   } else if (name === "tab.new" && a.mod) {
     // (B1) A mod tab: a new tab at the end of the space (Herdr's tab.new with mod and props), its one pane the mod's.
     const sp = (h.spaces ?? []).find(x => x.id === (a.space ?? h.focused?.space));
@@ -559,7 +581,10 @@ function panesCommand(h, name, a) {
     if (i < 0) throw hostError("run", `pane.focus: no pane ${JSON.stringify(a.pane)}`);
     const p = h.panes[i];
     for (const x of h.panes) if (x.tab === p.tab) x.focused = x.pane === p.pane;
-    h.focused = { ...(h.focused ?? {}), tab: p.tab, pane: p.pane, terminal: p.terminal };
+    const sp = (h.spaces ?? []).find(s => (s.tabs ?? []).some(t => t.id === p.tab));
+    if (sp && !(sp.active && sp.tabs.every(t => Boolean(t.active) === (t.id === p.tab)) && h.spaces.every(s => s === sp || !s.active)))
+      h.spaces = h.spaces.map(s => ({ ...s, active: s === sp, ...(s === sp ? { tabs: s.tabs.map(t => ({ ...t, active: t.id === p.tab })) } : {}) }));
+    h.focused = { ...(h.focused ?? {}), ...(sp ? { space: sp.id } : {}), tab: p.tab, pane: p.pane, terminal: p.terminal };
   }
 }
 export const hc = async args => { H().hcs.push(args); return { code: 1, stdout: "", stderr: "hc isn't part of comet's checks" }; };
