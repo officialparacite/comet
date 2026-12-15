@@ -52,5 +52,17 @@
   "nav.js",
   "    if (this.form !== \"pane\") return markOf();",
   "    if (this.form !== \"pane\") return paneShows(Object.values(record())[0]) ?? markOf();"
+ ],
+ [
+  "RG-C8a a close is never judged: it stays closed for good",
+  "tree.js",
+  "      if (!judge(k, rec)) { open.set(k, false); continue; }",
+  "      if (true) { open.set(k, false); continue; }"
+ ],
+ [
+  "RG-C8b every close reopens at once (even against its own programs)",
+  "tree.js",
+  "      if (!judge(k, rec)) { open.set(k, false); continue; }",
+  "      if (false) { open.set(k, false); continue; }"
  ]
 ]

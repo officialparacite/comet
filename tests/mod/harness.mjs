@@ -101,10 +101,12 @@ let current = null;
 // SLOT: the pane a pane copy is in: Herdr's wrapper around a mod pane makes it the focused pane on a press that
 // reaches it (0.1.21 window.rs render_slot, on_any_mouse_down: bubble, after the mod's own handlers).
 // OPENED: the spaces comet-core has open as the copy starts (a pane's, by default: whoever docked it opened it).
+// ((LIFE-2C) HERDRSHARED: a shared change draws each copy's root again and no nested view, as Herdr does (stub.mjs);
+// STUB_HERDR_SHARED=1 makes it every world's, to run a whole suite so.)
 // ((B2) Tree is the only map (round 2: boxes mode deleted), and nothing is arranged (round 2b): no comet.map, comet.dead,
 // comet.insp / comet.files pins or comet.view kept. A check passing the old options (map, whole, pin, first, view) is
 // harmless: they're ignored.)
-export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {}, props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off" } = {}) {
+export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {}, props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off", herdrShared = process.env.STUB_HERDR_SHARED === "1" } = {}) {
   const mod = await loadMod();
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
   // ((SHOW-M5) A world is a new Herdr window: a new VM, so no settings window an earlier world left open is counted
@@ -120,6 +122,8 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   // ((CAP-2Cb) And the one-pane cap's first sightings (nav.js FIRST_SEEN, module scope): none, as a new Herdr.)
   mod.main.forgetSeen?.();
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
+  // ((LIFE-2C) Herdr's rule for a shared change (stub.mjs setShared): each copy's root drawn again, no nested part.)
+  if (herdrShared) h.herdrShared = true;
   Date.now = () => globalThis.__cometHost.clock;
   if (panes) h.panes = JSON.parse(JSON.stringify(panes));
   if (focused !== undefined) h.focused = JSON.parse(JSON.stringify(focused));

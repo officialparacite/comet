@@ -3,8 +3,9 @@
 // drawn element tree, a frame later), never only an internal value. Sections are named by the rows of
 // ~/.local/state/comet-dev/regress2c-table.md (C1, C2, ...).
 //   node tests/mod/regress2c.mjs                 (REGRESS_ONLY=C1: one section; COMET_MOD=<mod folder>: another build)
-// Every world here redraws a shared change as Herdr 0.1.21 does (stub.mjs h.sharedRoots: every copy's ROOT view again,
-// no nested view; src/mods.rs:599-603, src/window.rs:2097-2121): the stub's own way (any view that read the key) hid the
+// Every world here redraws a shared change as Herdr 0.1.21 does (LIFE-2C's world({ herdrShared: true }), stub.mjs
+// setShared: every copy's ROOT view again, no nested view; src/mods.rs:599-603 set_shared, src/window.rs:2097-2121
+// refresh_mods, crates/herdr-shell/src/watch.rs:468-480 refresh): the stub's own way (any view that read the key) hid the
 // Row life stepper's stale label, the owner's bug of Dec 13 and again Dec 16 2026.
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -21,8 +22,8 @@ const H = () => globalThis.__cometHost;
 
 // A world whose shared changes Herdr's way (roots only).
 async function world(o = {}) {
-  const w = await baseWorld(o);
-  w.h.sharedRoots = true;
+  const w = await baseWorld({ herdrShared: true, ...o });
+  assert(w.h.herdrShared === true, "(the stub has Herdr's rule for a shared change: LIFE-2C's herdrShared)");
   return w;
 }
 const Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
@@ -54,16 +55,19 @@ if (on("C1")) {
     ["comet's layout, no space marked (the empty view)", { pics: [], shared: { "comet.rowlife": 2.5, "comet.mark": null } }],
     ["comet's layout, its space shown before its first picture", { pics: [], shared: { "comet.rowlife": 2.5 } }],
     ["comet's layout, a picture drawn", { pics: [PIC()], shared: { "comet.rowlife": 2.5 } }],
+    // (His real load: the latest layout heavy (over STAGE_WORK_MS), so a setting's relayout is staged over turns.)
+    ["comet's layout, a picture drawn, the latest layout heavy", { pics: [PIC()], shared: { "comet.rowlife": 2.5 }, heavy: true }],
     ["a docked pane, nothing picked in it", { pics: [], props: { dock: "tokR" }, size: [900, 700], shared: { "comet.rowlife": 2.5, "comet.panes": { tokR: { pane: "pR", beside: null } } } }],
     ["a docked pane showing its space, a picture drawn", { pics: [PIC()], props: { dock: "tokR" }, size: [900, 700], shared: { "comet.rowlife": 2.5, "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } } } }],
   ];
   const bad = [];
-  for (const [form, o] of cases) {
+  for (const [form, { heavy, ...o }] of cases) {
     const w = await world({ history: 300, ...o });
     await w.frame(); await w.frame(100); await w.frame();
     if (!w.byId("rowlife-value")) { bad.push(`${form}: no stepper drawn`); continue; }
     for (const id of ["rowlife-more", "rowlife-more", "rowlife-less"]) {
       const was = label(w);
+      if (heavy) w.monitor().layWas = 1000;
       await w.hover(id);
       await w.click(id);
       // (One frame later, as Herdr draws it: the hint's words and the stepper's label.)
@@ -75,9 +79,10 @@ if (on("C1")) {
     // (And from Settings' own Row life control: the stepper shows what it set.)
     noErrors(w);
   }
-  // (Settings' Row life (the gear's window, Map): ‹ and › there; the tree's stepper follows in the frame after.)
-  {
-    const w = await world({ pics: [PIC()], history: 300, shared: { "comet.rowlife": 2.5 } });
+  // (Settings' Row life (the gear's window, Map): ‹ and › there; the tree's stepper follows, with a picture drawn and in
+  // the empty view.)
+  for (const [form, o] of [["a picture drawn", { pics: [PIC()], shared: { "comet.rowlife": 2.5 } }], ["the empty view", { pics: [], shared: { "comet.rowlife": 2.5, "comet.mark": null } }]]) {
+    const w = await world({ history: 300, ...o });
     await w.frame(); await w.frame(100); await w.frame();
     await w.click(await w.viaMore("top-gear"));
     const spec = w.h.overlays.at(-1), win = S.open(mod.main.default, spec.props);
@@ -89,8 +94,11 @@ if (on("C1")) {
     if (sid("settings-section-map")) await click("settings-section-map");
     for (const id of ["settings-rowlife-more", "settings-rowlife-more", "settings-rowlife-less"]) {
       await click(id);
+      // (The window's write draws the copies' roots again; the tree's stepper is a nested part, told by the root a turn
+      // on (a render can't set_props), so it may show a frame after that: one more frame at most, ~16 ms.)
       const want = C.lifeWords(C.rowLifeOf(w.h.shared.get("comet.rowlife")));
-      if (label(w) !== want) bad.push(`Settings' ${id}: the tree's stepper reads ${label(w)}, Row life is ${want}`);
+      if (label(w) !== want) await w.frame(16);
+      if (label(w) !== want) bad.push(`Settings' ${id} (${form}): the tree's stepper reads ${label(w)} two frames on, Row life is ${want}`);
     }
     await S.closeCopy(win);
     noErrors(w);
@@ -264,6 +272,62 @@ if (on("C14")) {
   await S.closeCopy(pane);
   noErrors(w);
   pass("C14: comet's layout draws the marked space's own file, a docked pane the one picked in it (alpha while gamma is marked), and the layout follows a moved mark while the pane keeps its pick");
+}
+
+// ---- C8. A folder he closed by hand opens again for another program (the owner, Dec 13 2026 22:48: "if manually open
+// ---- or close a folder then the next time when I do ls it's not opening that folder to show me the ripple ... If I
+// ---- fold a folder, it's not opening up again when there is another process that's affecting a file in that folder"):
+// ---- his case in hello_cargo, src/ closed by a click on its drawn row, then `ls src` (a new eza run) reads src/main.rs
+// ---- (truth2c's world and the engine's shapes: a space at ~/w/sp, runs keyed by pid@started)
+if (on("C8")) {
+  const { showRow } = await import("./harness.mjs");
+  const { runKeys, whoKinds } = await import("./fakecore.mjs");
+  const HOMEO = "/Users/o", SPF8 = `${HOMEO}/w/sp`;
+  const SP8 = { id: "sp", index: 1, name: "sp", named: true, folder: SPF8, machine: null, branch: null, active: true, status: null, tabs: [{ id: "tab-sp", index: 1, name: "1", active: true }] };
+  let PID = 4290000;
+  const tproc = (id, name, places, o = {}) => ({ id, pid: o.pid ?? ++PID, name, argv: o.argv ?? [name], argc: (o.argv ?? [name]).length, terminal: "t1", tab: 1, agent: null, parent: o.parent ?? null,
+    running: o.running ?? true, started: o.started ?? 0, ended: o.ended ?? null, count: 1, at: places.at(-1)?.[0] ?? null,
+    trail: places.map(p => [p[0], p[2]]), files: places.map(p => [p[0], 1, p[2]]), places, skipped: 0, read: places.length, written: 0, read_out: 0, written_out: 0, last30: Z30(), outside: false });
+  const tentry = (path, who, o = {}) => { const top = who.reduce((a, x) => x[3] >= a[3] ? x : a); return { path, did: top[1], last: top[3], score: 1, who, ...o }; };
+  const tfolder = (path, who) => tentry(path, who, { folder: true });
+  const tpicture = (seq, at, procs, files) => {
+    const pic = { comet: 1, kind: "picture", seq, at, space: { id: "sp", name: "sp", folder: SPF8, home: HOMEO, tmp: `${HOMEO}/T`, always: false, open: true }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+    const runOf = runKeys(pic); for (const e of pic.files) whoKinds(e, runOf); return pic;
+  };
+  mod.main.forgetHistories?.();
+  const w = await world({ spaces: [SP8], pics: [], history: 300, size: [1800, 1300], shared: { "comet.safety": false } }), m = w.monitor();
+  await w.frame(5);
+  const show = async pic => { w.core.push(pic); for (let i = 0; i < 60 && m.pic?.seq !== pic.seq; i++) await w.frame(50); assert.equal(m.pic?.seq, pic.seq, `(picture ${pic.seq} taken)`);
+    for (let i = 0; i < 40; i++) await w.frame(50); };
+  const drawn = () => w.ids(id => id.startsWith("row:")).map(id => id.slice(4));
+  // (A press and a click on a drawn row, where the list draws it: the list takes the pointer, its own hit test names the row.)
+  const clickRow = async key => {
+    const b = showRow(m, key); assert(b, `row ${key} on the list`);
+    const p = { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }, z = w.h.zoom ?? 1, c = w.byId("map-scroll");
+    assert.equal(m.list.hit(p)?.el, `row:${key}`, `${key} under the pointer`);
+    const ev = { position: { x: 100 + p.x * z, y: 100 + p.y * z }, local_position: { x: p.x * z, y: p.y * z }, modifiers: {} };
+    if (!w.pointer.has("map-scroll")) { w.pointer.add("map-scroll"); w.fire(c, "on_hover", true); }
+    w.fire(c, "on_mouse_move", ev); await w.frame();
+    w.bubble(w.byId("map-scroll"), "on_mouse_down:left", { button: "left", click_count: 1, ...ev });
+    w.bubble(w.byId("map-scroll"), "on_click", { click_count: 1, modifiers: {} });
+    await w.frame(); await w.frame(16);
+    w.pointer.delete("map-scroll"); w.fire(w.byId("map-scroll"), "on_hover", false); await w.frame(); await w.frame(400);
+  };
+  const H8 = () => globalThis.__cometHost, B = "1@1", E = "1@1/eza", ST = "1@1/starship";
+  const T = H8().clock + 50;
+  // (`ls` in hello_cargo: eza lists the project and reads Cargo.toml; starship's git status stat'ed src/main.rs.)
+  await show(tpicture(1, T, [tproc(B, "bash", [], { pid: 900 }), tproc(E, "eza", [["Cargo.toml", "read", T - 300]], { parent: B, pid: 1001 }), tproc(ST, "starship", [["src/main.rs", "read", T - 200]], { parent: B, pid: 2001 })],
+    [tfolder("", [[E, "read", 1, T - 310]]), tfolder("src", [[E, "read", 1, T - 305]]), tentry("Cargo.toml", [[E, "read", 1, T - 300]]), tentry("src/main.rs", [[ST, "read", 1, T - 200]])]));
+  assert(drawn().includes("src") && drawn().includes("src/main.rs"), `src/ open with main.rs drawn under it (${drawn().join(" ")})`);
+  await clickRow("src");
+  assert(drawn().includes("src") && !drawn().includes("src/main.rs"), `a click on src/ closes it: main.rs no longer drawn (${drawn().join(" ")})`);
+  // (`ls src`: eza again, another run (pid 1002), reads src/ and src/main.rs.)
+  const T2 = H8().clock + 50;
+  await show(tpicture(2, T2, [tproc(B, "bash", [], { pid: 900 }), tproc(E, "eza", [["src/main.rs", "read", T2 - 100]], { parent: B, pid: 1002, argv: ["eza", "-lh", "src"] })],
+    [tfolder("", [[E, "read", 1, T - 310]]), tfolder("src", [[E, "read", 1, T2 - 110]]), tentry("Cargo.toml", [[E, "read", 1, T - 300]]), tentry("src/main.rs", [[E, "read", 1, T2 - 100], [ST, "read", 1, T - 200]])]));
+  assert(drawn().includes("src/main.rs"), `\`ls src\` (a new eza run) reads main.rs: src/ opens again, main.rs drawn (${drawn().join(" ")})`);
+  noErrors(w);
+  pass("C8: his hello_cargo case: src/ closed by a click on its drawn row (main.rs no longer drawn), then `ls src`, a new eza run reading main.rs: src/ opens again and main.rs is drawn");
 }
 
 console.log(`\nregress2c.mjs: ${passed} passed`);
