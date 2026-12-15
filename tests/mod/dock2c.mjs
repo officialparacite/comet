@@ -20,6 +20,8 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; assert.deepE
   assert.deepEqual((w.h.foreign ?? []).map(r => r.command), [], "comet runs no program but comet-core"); };
 const FAM = picture("families");
 const hintText = w => text(w.byId("hint-text"));
+// ((CAP-2Cb, rule 4) A dock's record carries its time (`at`): checked to be a time, then left out of the exact checks below.)
+const noAt = r => { if (!r || typeof r !== "object") return r; assert(Number.isFinite(r.at), `the record is stamped with its dock's time (${JSON.stringify(r)})`); const { at: _, ...rest } = r; return rest; };
 const menuRow = w => `menu-${w.monitor().menu?.i}`;
 const PANES = () => [
   { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false },
@@ -41,7 +43,7 @@ async function docked(w, beside, label) {
   assert.deepEqual(split?.args, { direction: "right", pane: beside, mod: "comet", props: { dock: split?.args?.props?.dock } }, `${label}: split right of ${beside}, its props the token alone (${hintText(w)})`);
   await S.advance(60);
   const made = w.h.splits.at(-1), tok = split.args.props.dock;
-  assert.deepEqual(w.h.shared.get("comet.panes")?.[tok], { pane: made.pane, beside }, `${label}: recorded, no space, no point`);
+  assert.deepEqual(noAt(w.h.shared.get("comet.panes")?.[tok]), { pane: made.pane, beside }, `${label}: recorded, no space, no point`);
   assert.equal(w.h.focused?.pane, beside, `${label}: the keyboard back in the terminal`);
   assert.equal(w.h.ran.at(-1)?.name, "layout.switch", `${label}: then back to the layout it came from`);
   return { made, tok };
@@ -87,7 +89,7 @@ if (on()) {
   assert.deepEqual(w.h.ran.map(x => [x.name, x.args]), [["tab.new", { space: RIFT, mod: "comet", props: { dock: nt?.props?.dock } }]], `no focused pane: a new tab of the monitor in the space shown (${hintText(w)})`);
   await S.advance(60);
   const tab = w.h.newTabs.at(-1);
-  assert.deepEqual([w.h.shared.get("comet.panes")?.[nt.props.dock], w.h.ran.at(-1)?.name], [{ pane: tab.pane, beside: null }, "layout.switch"], "recorded once it's there, then back");
+  assert.deepEqual([noAt(w.h.shared.get("comet.panes")?.[nt.props.dock]), w.h.ran.at(-1)?.name], [{ pane: tab.pane, beside: null }, "layout.switch"], "recorded once it's there, then back");
   noErrors(w);
   // No space at all: Herdr's space.new (as it starts one for a new tab asked with no space open), then beside its terminal.
   const e = await world({ spaces: [], pics: [FAM], panes: [], focused: null, shared: { "comet.back": "ram", "comet.mark": null } });
@@ -102,7 +104,7 @@ if (on()) {
   assert.deepEqual(split.args.props, { dock: split.args.props.dock }, "its props the token alone");
   await S.advance(60);
   const made = e.h.splits.at(-1);
-  assert.deepEqual([made.tab, e.h.shared.get("comet.panes")?.[split.args.props.dock], e.h.focused?.pane, e.h.ran.at(-1)?.name], [sp.tab, { pane: made.pane, beside: sp.pane }, sp.pane, "layout.switch"],
+  assert.deepEqual([made.tab, noAt(e.h.shared.get("comet.panes")?.[split.args.props.dock]), e.h.focused?.pane, e.h.ran.at(-1)?.name], [sp.tab, { pane: made.pane, beside: sp.pane }, sp.pane, "layout.switch"],
     "in the new space's tab, recorded, the keyboard in its terminal, back to the layout");
   noErrors(e);
   pass("(DOCK-2C) docking with no focused pane: a new tab of the monitor in the space shown (tab.new, as Dock where?'s New tab), recorded {pane, beside: null}; with no space at all, space.new, then the monitor split right of the new space's terminal, the keyboard back to it, recorded, back to the layout");
@@ -225,7 +227,7 @@ if (on()) {
     await w.click(`menu-${m.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb7")}`);
     await S.advance(60);
     const split = w.h.ran.find(x => x.name === "pane.split"), made = w.h.splits.at(-1);
-    assert.deepEqual([split?.args?.pane, split?.args?.props, w.h.shared.get("comet.panes")?.[split?.args?.props?.dock], (w.h.paneClosed ?? []).map(x => x.pane)],
+    assert.deepEqual([split?.args?.pane, split?.args?.props, noAt(w.h.shared.get("comet.panes")?.[split?.args?.props?.dock]), (w.h.paneClosed ?? []).map(x => x.pane)],
       ["p70", { dock: split?.args?.props?.dock }, { pane: made.pane, beside: "p70", ...(point ? { point } : {}) }, ["p50"]],
       `${label}, moved to api › server: split beside its terminal, its props the token alone, recorded ${point ? "with its point" : "with none"}, the old pane closed (${hintText(w)})`);
     const v = S.open(w.mod.main.default, { dock: split.args.props.dock });
