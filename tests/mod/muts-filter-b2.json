@@ -48,10 +48,10 @@
   "this.good = p.find;"
  ],
  [
-  "G24 the settings read before the first next",
+  "G24 the settings read before the first next (re-aimed SHARE-2C: the own ask's read)",
   "main.js",
-  "      if (!this.settingsRead) { this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }\n",
-  ""
+  "      if (!this.settingsRead) { this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }\n      call.then(",
+  "      call.then("
  ],
  [
   "H8 the menu at the window's edge",

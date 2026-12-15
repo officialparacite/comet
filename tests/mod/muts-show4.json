@@ -66,10 +66,10 @@
   "lateMs = lateMsOf(undefined)"
  ],
  [
-  "SM4-11 main.js gives its Books no Row life (re-aimed MERGE-2M: the merge's space id; MERGE-2M2a: ROWLIFE-2C2's rule after it)",
+  "SM4-11 main.js gives its Books no Row life (re-aimed MERGE-2M: the merge's space id; MERGE-2M2a: ROWLIFE-2C2's rule after it) (re-aimed SHARE-2C: the space's Book is the Feed's (feedLife))",
   "main.js",
-  "new Book(this.lateOf(id), () => this.histLife() * 1000, id ?? null, ",
-  "new Book(this.lateOf(id), null, id ?? null, "
+  "new Book(L, feedLife, id, feedRule())",
+  "new Book(L, null, id, feedRule())"
  ],
  [
   "SM4-12 a Book's first picture marks nothing fresh (re-aimed MOD-2C2: its fresh worked out against the picture kept after a cut) (re-aimed MOD-2C3: every entry fresh again, seen sorts them)",

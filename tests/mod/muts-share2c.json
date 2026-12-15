@@ -1,0 +1,344 @@
+[
+ [
+  "SH-0 (comment only, must survive) a joined wait's margin's words",
+  "feed.js",
+  "// (A joined wait's margin past the ask's own wait: the engine answers within its wait and 5 s, contract.md.)",
+  "// (A joined wait's margin past the ask's own wait: comet-core answers within its wait and 5 s, contract.md.)"
+ ],
+ [
+  "SH-1 (SHARE-2C feed.js feedJoin) a Feed a view: the space's Feed never found",
+  "feed.js",
+  "  let F = FEEDS.get(id);\n",
+  "  let F = null;\n"
+ ],
+ [
+  "SH-2 (feedJoin) the view not counted among the Feed's holders",
+  "feed.js",
+  "  F.holders.add(m);\n  return F;\n",
+  "  return F;\n"
+ ],
+ [
+  "SH-3 (feedLeave) the Feed never goes with its last holder",
+  "feed.js",
+  "  if (F.holders.size) return;\n",
+  "  return;\n"
+ ],
+ [
+  "SH-4 (feedLeave) the leaver's asks others waited on not given up",
+  "feed.js",
+  "  for (const [k, a] of [...F.asks]) if (a.by === m) { F.asks.delete(k); a.done = true; for (const w of a.waiters) if (w !== m) w.feedWake?.(); a.waiters.clear(); }\n",
+  ""
+ ],
+ [
+  "SH-5 (feedJoinable) an ask joined whatever its wait (a view asking at once waits on a 20 s ask)",
+  "feed.js",
+  "  return a.at + a.wait * 1000 <= now + waits * 1000 + 50 ? a : null;\n",
+  "  return a;\n"
+ ],
+ [
+  "SH-6 (feedJoinable) an ask of a closed or gone view joined",
+  "feed.js",
+  "  if (!a || a.done || a.by === m || a.by?.closed || !F.holders.has(a.by)) return null;\n",
+  "  if (!a || a.done || a.by === m) return null;\n"
+ ],
+ [
+  "SH-7 (feedAsk) a view's ask not recorded: nobody joins it",
+  "feed.js",
+  "  F.asks.set(key, a);\n",
+  ""
+ ],
+ [
+  "SH-8 (feedAskDrop) those waiting on a given-up ask not woken",
+  "feed.js",
+  "  feedAskEnd(F, a);\n  for (const w of a.waiters) if (w !== m) w.feedWake?.();\n",
+  "  feedAskEnd(F, a);\n"
+ ],
+ [
+  "SH-9 (feedPublish) the Feed's picture not numbered anew: no view takes it",
+  "feed.js",
+  "  F.pic = pic; F.meta = meta; F.n++;\n",
+  "  F.pic = pic; F.meta = meta;\n"
+ ],
+ [
+  "SH-10 (feedPublish) no waiting view woken in its copy",
+  "feed.js",
+  "  for (const h of F.holders) if (h !== m && h.feedWaits) h.feedWake?.();\n",
+  ""
+ ],
+ [
+  "SH-11 (feedEnd) the Book's series table kept past the Feed's end",
+  "feed.js",
+  "  F.book?.leave?.();\n",
+  ""
+ ],
+ [
+  "SH-12 (feedsTakeOver) the build before's Feeds kept whole (only the map cleared)",
+  "feed.js",
+  "  if (old instanceof Map) { for (const F of old.values()) feedEnd(F); old.clear(); }\n",
+  "  if (old instanceof Map) old.clear();\n"
+ ],
+ [
+  "SH-20 (main.js newBook) no Feed: a Book a view, as before",
+  "main.js",
+  "    if (id != null && FEED_ON.on && !isMac(id)) {\n",
+  "    if (false) {\n"
+ ],
+ [
+  "SH-21 (newBook) Whole Mac's Book shared too (macSeen writes its picture's procs per view)",
+  "main.js",
+  "    if (id != null && FEED_ON.on && !isMac(id)) {\n",
+  "    if (id != null && FEED_ON.on) {\n"
+ ],
+ [
+  "SH-22 (bookLeave) the Feed not left: its holders count never drops",
+  "main.js",
+  "  bookLeave() { if (this.feed) { feedLeave(this.feed, this); this.feed = null; } else this.book?.leave(); }",
+  "  bookLeave() { if (this.feed) { this.feed = null; } else this.book?.leave(); }"
+ ],
+ [
+  "SH-23 (changesWhole) a misfit's whole ask the view's own, not the space's Book's",
+  "main.js",
+  "  set changesWhole(v) { if (this.feed) this.feed.whole = Boolean(v); else this.ownWhole = Boolean(v); }",
+  "  set changesWhole(v) { this.ownWhole = Boolean(v); }"
+ ],
+ [
+  "SH-24 (constructor) a new view resets the Feed's whole ask",
+  "main.js",
+  "    // ((SHARE-2C) A Feed's (its Book's state, every view's) as it stands.)\n    if (!this.feed) this.changesWhole = false;\n",
+  "    this.changesWhole = false;\n"
+ ],
+ [
+  "SH-25 (loop) the Feed's picture never taken: every view asks for itself",
+  "main.js",
+  "      if (F?.pic && F.n !== this.feedN) {\n",
+  "      if (false) {\n"
+ ],
+ [
+  "SH-27 (loop) never waits on another view's ask",
+  "main.js",
+  "      const J = F ? feedJoinable(F, key, this, waits) : null;\n",
+  "      const J = null;\n"
+ ],
+ [
+  "SH-28 (loop) a joined wait without its look at the Feed every FEED_POLL_MS",
+  "main.js",
+  "Math.max(STAGE_GAP_MS, Math.min(FEED_POLL_MS, J.at + J.wait * 1000 + JOIN_SLACK_MS - Date.now()))",
+  "Math.max(STAGE_GAP_MS, J.at + J.wait * 1000 + JOIN_SLACK_MS - Date.now())"
+ ],
+ [
+  "SH-29 (loop) a view's own ask not offered to the others",
+  "main.js",
+  "      mine = F ? feedAsk(F, key, this, waits) : null;\n",
+  "      mine = null;\n"
+ ],
+ [
+  "SH-30 (loop) a view waiting on its own exec not woken by another's picture",
+  "main.js",
+  "      this.feedWaits = Boolean(F);\n      a = await idle(",
+  "      a = await idle("
+ ],
+ [
+  "SH-31 (loop) an answer the Book moved past applied (a misfit for every view)",
+  "main.js",
+  "        if (fit === \"moved\") { this.asap = true; continue; }\n",
+  ""
+ ],
+ [
+  "SH-32 (loop) an answer applied while another view's apply goes on",
+  "main.js",
+  "        if (fit === \"busy\") { this.feedBusies",
+  "        if (false) { this.feedBusies"
+ ],
+ [
+  "SH-33 (loop) the answer's picture not published",
+  "main.js",
+  "        if (F && pic?.kind === \"picture\") { this.feedN = feedPublish(",
+  "        if (false) { this.feedN = feedPublish("
+ ],
+ [
+  "SH-34 (loop) a view's ask never given up when its answer isn't published",
+  "main.js",
+  "      } finally { if (mine && !pub) feedAskDrop(F, mine, this); }\n",
+  "      } finally { }\n"
+ ],
+ [
+  "SH-35 (changesTake) an apply's job not marked its view's",
+  "main.js",
+  "        job.by = this;\n",
+  ""
+ ],
+ [
+  "SH-36 (loopAgain) another view's apply let go at a loop's restart",
+  "main.js",
+  "    if (this.book?.job && this.book.job.by === this) { this.book.clear(\"its loop was started again mid-apply\"); this.changesWhole = true; }",
+  "    if (this.book?.job) { this.book.clear(\"its loop was started again mid-apply\"); this.changesWhole = true; }"
+ ],
+ [
+  "SH-37 (cutOff) the shared Book let go for any of this view's cuts",
+  "main.js",
+  "      if (!this.feed || this.book.job?.by === this) { this.book.clear(\"a job Herdr cut off\"); this.changesWhole = true; }",
+  "      { this.book.clear(\"a job Herdr cut off\"); this.changesWhole = true; }"
+ ],
+ [
+  "SH-38 (takeStaged) a cold big picture from the Feed taken in one turn",
+  "main.js",
+  " && !(this.fedTake && this.splitsCold({ pic }))) { this.take(pic, cx); return; }",
+  ") { this.take(pic, cx); return; }"
+ ],
+ [
+  "SH-39 (loop) a take never marked as the Feed's",
+  "main.js",
+  "          this.fedTake = Boolean(a.fed);\n",
+  ""
+ ],
+ [
+  "SH-40 (Comet.render) its waits woken from another copy never run (feedRun)",
+  "main.js",
+  "this.monitor.cutRun(cx); this.monitor.feedRun(cx);",
+  "this.monitor.cutRun(cx);"
+ ],
+ [
+  "SH-41 (Comet.feedWake) the root not drawn again",
+  "main.js",
+  "    if (!c0) { this.feedEarly = true; return; }\n    try { c0.notify(); } catch (_) { /* its copy closed or its build reloaded */ }\n",
+  "    if (!c0) { this.feedEarly = true; return; }\n"
+ ],
+ [
+  "SH-42 (Monitor.feedWake) the wake not marked: feedRun does nothing",
+  "main.js",
+  "  feedWake() { if (this.closed) return; this.feedWoken = true; this.root?.feedWake?.(); }",
+  "  feedWake() { if (this.closed) return; this.root?.feedWake?.(); }"
+ ],
+ [
+  "SH-43 (feedRun) the loop woken whatever it waits on",
+  "main.js",
+  "      if (this.feedWaits) this.wake?.();\n",
+  "      this.wake?.();\n"
+ ],
+ [
+  "SH-44 (feedRun) the waits woken inside the root's render, not from its timer",
+  "main.js",
+  "    cx?.timer?.after?.(0, () => {\n      if (!this.feedWoken || this.closed) return;\n      this.feedWoken = false;\n      if (this.feedWaits) this.wake?.();\n      for (const b of this.bg?.values() ?? []) if (b.woken) { b.woken = false; b.wake?.(); }\n    });\n",
+  "    (() => {\n      if (!this.feedWoken || this.closed) return;\n      this.feedWoken = false;\n      if (this.feedWaits) this.wake?.();\n      for (const b of this.bg?.values() ?? []) if (b.woken) { b.woken = false; b.wake?.(); }\n    })();\n"
+ ],
+ [
+  "SH-45 (feedFits) another view's apply going on not seen",
+  "main.js",
+  "    if (B?.job && B.job.by !== this) return \"busy\";\n",
+  ""
+ ],
+ [
+  "SH-46 (feedFits) changes after an older picture than the Book's taken as fitting",
+  "main.js",
+  "    if (x.kind === \"changes\" && Number(x.after) !== B.seq) return \"moved\";\n",
+  ""
+ ],
+ [
+  "SH-47 (feedFits) the same whole picture answered to two asks applied twice",
+  "main.js",
+  " && (Number(x.seq) < B.seq || (Number(x.seq) === B.seq && key === B.ask))) return \"moved\";",
+  " && Number(x.seq) < B.seq) return \"moved\";"
+ ],
+ [
+  "SH-48 (feedFits) dropped as moved with the Feed's newest picture already taken",
+  "main.js",
+  " || !F?.pic || F.n === this.feedN) return \"ok\";",
+  ") return \"ok\";"
+ ],
+ [
+  "SH-49 (bgLoop) another view's poll ask awaited as its promise (CRASH2's cross-copy settle)",
+  "main.js",
+  "      if (q.join) { await idle(Promise.race([cx.sleep(pollJoinMs(q.join)), new Promise(r => { b.wake = r; })]), \"ask\"); a = pollJoined(b, q.join); }",
+  "      if (q.join) { a = await idle(Promise.race([q.join.p, new Promise(r => { b.wake = r; })]), \"ask\"); }"
+ ],
+ [
+  "SH-50 (loopCheck) pollsCut ends every view's cut asks from this view",
+  "main.js",
+  "pollsCut(b.poll, LOOP_BACK_MS, now, b)",
+  "pollsCut(b.poll, LOOP_BACK_MS, now)"
+ ],
+ [
+  "SH-51 (bgSync) a poll record without its monitor: woken by nothing",
+  "main.js",
+  "{ const b = pollJoin(id, this); this.bg.set(id, b);",
+  "{ const b = pollJoin(id); this.bg.set(id, b);"
+ ],
+ [
+  "SH-52 (loopCheck) comet.panes never pruned by the loop watch",
+  "main.js",
+  "    if (!(now - (this.prunedAt ?? -Infinity) < PANES_PRUNE_MS)) { this.prunedAt = now; prunePanes(); }\n",
+  ""
+ ],
+ [
+  "SH-53 (constructor) comet.panes not pruned as a copy starts",
+  "main.js",
+  "    prunePanes(); this.prunedAt = Date.now();\n",
+  "    this.prunedAt = Date.now();\n"
+ ],
+ [
+  "SH-60 (polls.js pollAsk) another view's ask joined as its promise (the cross-copy settle)",
+  "polls.js",
+  "{ P.shared++; was.waiters.add(b); return { join: was }; }",
+  "{ P.shared++; return { p: was.p }; }"
+ ],
+ [
+  "SH-61 (pollAsk) a joining record not among the ask's waiters",
+  "polls.js",
+  "{ P.shared++; was.waiters.add(b); return { join: was }; }",
+  "{ P.shared++; return { join: was }; }"
+ ],
+ [
+  "SH-62 (pollAsk) an ended ask wakes none of its waiters",
+  "polls.js",
+  "settle(x); for (const w of a.waiters) if (w !== b) wakeIn(w); a.waiters.clear(); };",
+  "settle(x); a.waiters.clear(); };"
+ ],
+ [
+  "SH-63 (pollsCut) every view's cut asks ended by any view",
+  "polls.js",
+  "if ((by === null || a.by === by) && !a.done",
+  "if (!a.done"
+ ],
+ [
+  "SH-64 (pollJoined) a joined ask's answer never taken",
+  "polls.js",
+  "export function pollJoined(b, A) { A?.waiters?.delete(b); return A?.done ? A.out : undefined; }",
+  "export function pollJoined(b, A) { A?.waiters?.delete(b); return undefined; }"
+ ],
+ [
+  "SH-65 (pollJoinMs) a joined wait without its look every FEED_POLL_MS",
+  "polls.js",
+  "Math.max(1, Math.min(FEED_POLL_MS, ",
+  "Math.max(1, Math.min(Infinity, "
+ ],
+ [
+  "SH-66 (letGo) a stopped record woken through its promise, from the caller's copy",
+  "polls.js",
+  "  for (const b of P.subs) { b.stop = true; wakeIn(b); }\n",
+  "  for (const b of P.subs) { b.stop = true; b.wake?.(); }\n"
+ ],
+ [
+  "SH-67 (wakeIn) the record not marked woken: feedRun skips it",
+  "polls.js",
+  "const wakeIn = b => { if (!b) return; b.woken = true; b.m?.feedWake?.(); };",
+  "const wakeIn = b => { if (!b) return; b.m?.feedWake?.(); };"
+ ],
+ [
+  "SH-70 (nav.js prunePanes) records of panes Herdr no longer has kept",
+  "nav.js",
+  "{ if (r && typeof r === \"object\" && now.has(r.pane)) keep[t] = r; else n++; }",
+  "{ keep[t] = r; }"
+ ],
+ [
+  "SH-71 (prunePanes) an empty list from Herdr lets every record go",
+  "nav.js",
+  "  if (!Array.isArray(all) || !all.length) return 0;\n",
+  "  if (!Array.isArray(all)) return 0;\n"
+ ],
+ [
+  "SH-72 (nav.ended) a copy's end prunes nothing but its own record",
+  "nav.js",
+  "    this.save();\n    prunePanes();\n",
+  "    this.save();\n"
+ ]
+]

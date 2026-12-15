@@ -174,7 +174,14 @@ if (on(2)) {
   const F1 = main.feedsNow().get(RIFT), F2 = main.feedsNow().get("sp2");
   assert(F1.holders.size === 2 && F2.holders.size === 1 && !F2.holders.has(lay) && !F1.holders.has(p2), `each space's Feed held by its own views alone (${F1.holders.size}, ${F2.holders.size})`);
   assert(![...F1.asks.values()].some(a => a.by === p2) && ![...F2.asks.values()].some(a => a.by !== p2), "and no ask of one space's is the other's");
-  pass("2: a pane of another space shares nothing: its own Feed, Book, picture and entries, and asks of its own");
+  // (Whole Mac keeps a Book a view: macSeen writes its picture's processes as that view's stopped terminals say.)
+  w.h.shared.set("comet.panes", { ...w.h.shared.get("comet.panes"), tok3: { pane: "p52", beside: "p1", point: "mac" } });
+  w.h.panes = [...w.h.panes, { pane: "p52", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const vm2 = S.open(mod.main.default, { dock: "tok3" }), mm = vm2.monitor;
+  w.roots.push(vm2);
+  for (let i = 0; i < 30 && !mm.pic; i++) await w.all(20);
+  assert(mm.space?.id === "mac" && mm.feed === null && mm.book && !main.feedsNow().has("mac") && mm.book !== lay.book, `a Whole Mac pane keeps a Book of its own, no Feed (space ${mm.space?.id}, feed ${mm.feed?.id ?? null}, Feeds ${[...main.feedsNow().keys()]})`);
+  pass("2: a pane of another space shares nothing: its own Feed, Book, picture and entries, and asks of its own; Whole Mac keeps a Book a view");
 }
 
 // ---- 3. A hidden or slow view never delays a visible one --------------------------------------------------------------
@@ -215,6 +222,9 @@ if (on(4)) {
   noErrors(w);
   let F = main.feedsNow().get(RIFT);
   const refs = { book: new WeakRef(F.book), pic: new WeakRef(F.pic), feed: new WeakRef(F) };
+  // (Its Book's series table: one user for the four views (the one Book); earlier checks' views may hold it too.)
+  const users = () => (CH.sharesNow?.() ?? []).filter(t => t[0] === F.book?.shared?.key || t[0] === tkey).reduce((a, t) => a + t[1], 0), tkey = F.book.shared?.key ?? null;
+  const u0 = users();
   // (In a function of its own, so no local of the check's holds a closed copy past it.)
   const closeAll = async () => {
     const out = [F.holders.size], order = [...w.roots.slice(1).reverse(), w.roots[0]];
@@ -224,6 +234,7 @@ if (on(4)) {
   const counts = await closeAll();
   assert.deepEqual(counts, [4, 3, 2, 1, 0], "the holders count drops at each close: 4, 3, 2, 1, then none (the Feed gone)");
   assert(!main.feedsNow().has(RIFT) && F.book === null && F.pic === null, "(the Feed let go with its last holder: its Book and picture dropped)");
+  assert(tkey && u0 >= 1 && users() === u0 - 1, `its Book's series table left with it: one user fewer (${u0} -> ${users()}; the four views were one user)`);
   F = null;
   // (What the test and the stub keep of the closed copies let go (Herdr drops a closed copy's views), then collections: what
   // still holds the Book or its picture is comet's.)
@@ -263,13 +274,15 @@ if (on(5)) {
   for (let i = 0; i < 20 && !(m1.bg?.get("sp2")?.seq >= 1 && m2.bg?.get("sp2")?.seq >= 1); i++) await frame(60);
   S.call(w.root, "event", cx => m1.joinSpace("sp2", cx)); S.call(v2, "event", cx => m2.joinSpace("sp2", cx)); await frame(60);
   const r0 = refusedNow().length, e0 = w.h.errors.length, bx = () => w.h.execs.filter(r => r.args[0] === "next" && r.args[2] === "sp2").length, x0 = bx();
-  const rounds = [];
+  const rounds = [], gaps = [];
   for (let k = 2; k <= 9; k++) {
     w.core.pushTo("sp2", picB(k));
-    const b1 = () => m1.bg.get("sp2"), b2 = () => m2.bg.get("sp2");
-    for (let i = 0; i < 20 && !(b1().seq === k && b2().seq === k); i++) await frame(60);
+    const b1 = () => m1.bg.get("sp2"), b2 = () => m2.bg.get("sp2"), c0 = H().clock, at = [null, null];
+    for (let i = 0; i < 100 && !(b1().seq === k && b2().seq === k); i++) { await frame(10); if (at[0] === null && b1().seq === k) at[0] = H().clock - c0; if (at[1] === null && b2().seq === k) at[1] = H().clock - c0; }
     rounds.push(`${b1().seq}/${b2().seq}`);
+    gaps.push(Math.abs((at[0] ?? 9e9) - (at[1] ?? 9e9)));
   }
+  assert(gaps.every(g => g <= 40), `each of beta's pictures reached the second view within 40 ms of the first (${gaps}: woken in its own copy, not by its ${FD.FEED_POLL_MS} ms look)`);
   const refused = refusedNow().slice(r0), errs = w.h.errors.slice(e0);
   assert.deepEqual(rounds, ["2/2", "3/3", "4/4", "5/5", "6/6", "7/7", "8/8", "9/9"], `(both views took every picture of beta: ${rounds})`);
   assert(refused.length === 0 && errs.length === 0, `a space added to two panes: no call refused by the copy rule (${refused.length}: ${refused.slice(0, 2).map(r => `${r.kind} ${r.view} of ${r.of} by ${r.by}`)}), no error (${errs.length}: ${String(errs[0]?.message ?? "").slice(0, 80)})`);
@@ -285,9 +298,30 @@ if (on(5)) {
     slow.push(tt);
   }
   assert(slow.every(t => t <= 400), `a pane not drawn: both views' polls of beta took each picture within ${JSON.stringify(slow)} ms (by their own timers)`);
+  // (Their own space's loops the same: rift's pictures with one root not drawn.)
+  const slowL = [];
+  let rs = 1;
+  for (const skip of [v2, w.root]) {
+    for (let j = 0; j < 2; j++) {
+      rs++;
+      w.core.push(picture(rs, H().clock + 50, [proc("k@1", "kiro", { started: T - 60_000, at: "src/a.rs" })], [entry("src/a.rs", "k@1", "read", T), entry(`src/r${rs}.rs`, "k@1", "write", H().clock)]));
+      let tt = 0;
+      for (; tt < 5000 && !(m1.pic?.seq === rs && m2.pic?.seq === rs); tt += 20) { await S.settle(); await S.advance(20); await S.settle(); for (const v of roots) if (v !== skip && !w.h.dead.has(v)) S.draw(v); await S.settle(); }
+      slowL.push(tt);
+    }
+  }
+  assert(slowL.every(t => t <= 400), `and their own space's loops took each of rift's pictures within ${JSON.stringify(slowL)} ms`);
   // (The pane whose record made the last ask closes; beta's next picture reaches the other at once.)
   const lastBy = [...(main.pollsNow().get("sp2")?.asks?.values() ?? [])].map(a => a.by?.m).find(Boolean) ?? m1;
   const [goV, stay] = lastBy === m2 ? [v2, m1] : [w.root, m2];
+  // (A cut ask (its exec settled, its reading never ended): the other view's loop watch leaves it; its own view's ends it.)
+  { const P = main.pollsNow().get("sp2"), b1 = m1.bg.get("sp2"), cutA = { by: b1, done: false, settled: H().clock - 5000, waiters: new Set(), end(x) { this.done = true; } };
+    P.asks.set("cut-1", cutA);
+    S.call(v2, "event", cx => m2.loopCheck(cx));
+    const byOther = cutA.done;
+    S.call(w.root, "event", cx => m1.loopCheck(cx));
+    P.asks.delete("cut-1");
+    assert(!byOther && cutA.done, `a cut ask is ended by its own view's loop watch alone (by the other's: ${byOther}; by its own: ${cutA.done})`); }
   // (And pollsCut ends only the caller's own record's asks: its promise settled in its own copy.)
   { const P = main.pollsNow().get("sp2"), mine = { by: m1.bg.get("sp2"), done: false, settled: 0, end() { this.done = true; } }, theirs = { by: m2.bg.get("sp2"), done: false, settled: 0, end() { this.done = true; } };
     P.asks.set("x1", mine); P.asks.set("x2", theirs);
@@ -297,15 +331,16 @@ if (on(5)) {
   await S.closeCopy(goV);
   w.core.pushTo("sp2", picB(14));
   let t = 0;
-  for (; t < 60_000 && stay.bg.get("sp2")?.seq !== 14; t += 100) await frame(100);
-  assert(stay.bg.get("sp2")?.seq === 14 && t <= 2000 && !(stay.stuckPolls > 0), `the pane that made the asks closed: the other's poll of beta goes on ${t} ms on (before: 46 s, its record replaced twice), stuckPolls ${stay.stuckPolls ?? 0}`);
+  for (; t < 60_000 && stay.bg.get("sp2")?.seq !== 14; t += 10) await frame(10);
+  assert(stay.bg.get("sp2")?.seq === 14 && t <= 40 && !(stay.stuckPolls > 0), `the pane that made the asks closed: the other's poll of beta goes on ${t} ms on (before: 46 s, its record replaced twice), stuckPolls ${stay.stuckPolls ?? 0}`);
   // (And its own loop: rift's next picture reaches it too.)
-  w.core.push(picture(2, H().clock + 50, [proc("k@1", "kiro", { started: T - 60_000, at: "src/b.rs" })], [entry("src/a.rs", "k@1", "read", T), entry("src/b.rs", "k@1", "write", H().clock)]));
-  for (t = 0; t < 30_000 && stay.pic?.seq !== 2; t += 100) await frame(100);
-  assert(stay.pic?.seq === 2 && t <= 2000, `and its own space's next picture ${t} ms on (its Feed's ask by the closed pane given up)`);
+  rs++;
+  w.core.push(picture(rs, H().clock + 50, [proc("k@1", "kiro", { started: T - 60_000, at: "src/b.rs" })], [entry("src/a.rs", "k@1", "read", T), entry("src/b.rs", "k@1", "write", H().clock)]));
+  for (t = 0; t < 30_000 && stay.pic?.seq !== rs; t += 10) await frame(10);
+  assert(stay.pic?.seq === rs && t <= 40, `and its own space's next picture ${t} ms on (its Feed's ask by the closed pane given up)`);
   assert.equal(refusedNow().length - r0, 0, "(nothing refused through the close)");
   noErrors(w);
-  pass("5: with Herdr's settle model on: a space added to two docked panes, both take every picture with no call refused by the copy rule, no error and no \"couldn't draw\" note; the pane that made the asks closes and the other's poll and loop go on within 2 s (31f6248: 16 refused, 46 s)");
+  pass("5: with Herdr's settle model on: a space added to two docked panes, both take every picture with no call refused by the copy rule, no error and no \"couldn't draw\" note; the pane that made the asks closes and the other's poll and loop go on within 40 ms (woken by the close: 031f6248, 16 refused and 46 s)");
 }
 
 // ---- 6. comet.panes: a record goes with its pane ----------------------------------------------------------------------
@@ -329,6 +364,31 @@ if (on(6)) {
     await w.all(LOOP_PRUNE_MS() + 100);
     sizes.push(size());
   }
+  // (A record whose pane Herdr dropped after its copy closed: let go at once by the next copy that ends, and by the next
+  // that starts.)
+  for (const how of ["end", "start"]) {
+    const pane = `p${200 + (++k)}`, tok = `tokz${k}`, stale = () => H0.shared.set("comet.panes", { ...(H0.shared.get("comet.panes") ?? {}), [tok]: { pane, beside: "p1", point: RIFT } });
+    // (end: the record comes while a copy runs (a pane Herdr dropped meanwhile), the copy ends before its loop watch's next
+    // prune; start: it's there as a copy starts.)
+    if (how === "start") stale();
+    const v = S.open(mod.main.default, { dock: "tok-none" });
+    await w.all(50);
+    if (how === "end") { stale(); await w.all(10); }
+    const had = tok in (H0.shared.get("comet.panes") ?? {});
+    if (how === "end") await S.closeCopy(v); else w.roots.push(v);
+    await w.all(10);
+    assert(how === "end" ? had : !had, `(${how}: the stale record ${had ? "there" : "gone"} before)`);
+    assert(!(tok in (H0.shared.get("comet.panes") ?? {})), `a record whose pane Herdr no longer has is let go at once by a copy's ${how} (${JSON.stringify(Object.keys(H0.shared.get("comet.panes") ?? {}))})`);
+  }
+  // (An empty list from Herdr lets nothing go.)
+  const was = H0.panes, rec0 = JSON.stringify(H0.shared.get("comet.panes"));
+  H0.panes = [];
+  await w.all(LOOP_PRUNE_MS() + 100);
+  // (A copy with no record of its own starts and ends meanwhile: its own record's rule (a closing pane's record goes when
+  // Herdr no longer lists its pane) has nothing to drop.)
+  const v9 = S.open(mod.main.default, { dock: "tok-none" }); await w.all(50); await S.closeCopy(v9); await w.all(10);
+  assert.equal(JSON.stringify(H0.shared.get("comet.panes")), rec0, "an empty list from Herdr lets no record go (the loop watch, a copy's start and end)");
+  H0.panes = was;
   noErrors(w);
   assert(sizes.every(n => n === 1), `across 12 docks and closes comet.panes holds the live pane's record alone after each (sizes ${sizes}; before: one more a close whose pane Herdr still listed)`);
   assert(H0.shared.get("comet.panes")?.tok1?.pane === "p50", "(the live pane's own record kept)");
@@ -399,26 +459,30 @@ if (on(8)) {
   if (process.env.SHARE2C_DBG) console.log(JSON.stringify({ execs: nexts(w).slice(n0).map(r => `${r.view?.id}:${r.args.slice(3).join(" ")}`), drops: [lay.feedDrops, pane.feedDrops], takes: [lay.feedTakes, pane.feedTakes], joins: [lay.feedJoins, pane.feedJoins], ch: [lay.changesN, pane.changesN], all: nexts(w).slice(-6).map(r => `${r.view?.id}:${r.args.slice(3).join(" ")}`) }));
   assert(lay.pic.seq === 3 && pane.pic.seq === 3 && mis() === 0 && wholes() === 0 && (lay.feedDrops ?? 0) + (pane.feedDrops ?? 0) >= 1,
     `(a) two asks apart, both answered: one applied, the other dropped (drops ${(lay.feedDrops ?? 0) + (pane.feedDrops ?? 0)}), no misfit (${mis()}), no whole picture asked (${wholes()})`);
+  // (a2) The same with a changes answer: the second, changes after the picture the first moved the Book past, dropped.
+  const P3a = series(3, T).slice(2, 3)[0], d1 = (lay.feedDrops ?? 0) + (pane.feedDrops ?? 0);
+  await play(w, [again(P3a, 4, 40)]);
+  assert(lay.pic.seq === 4 && pane.pic.seq === 4 && mis() === 0 && wholes() === 0 && (lay.feedDrops ?? 0) + (pane.feedDrops ?? 0) > d1,
+    `(a2) two asks apart answered with changes: the second dropped (${(lay.feedDrops ?? 0) + (pane.feedDrops ?? 0) - d1}), no misfit (${mis()}), no whole picture (${wholes()})`);
   // (b) The first answer's apply in slices (each slice one step, as on a slow engine): the second comes while it goes on,
   // waits for its picture (busy), and takes it.
   const B = lay.book, aj = B.applyJob.bind(B);
   B.applyJob = (a, key) => { const j = aj(a, key), r0 = j.run.bind(j); j.run = ms => r0(ms === Infinity ? ms : 0); return j; };
   const d0 = (lay.feedDrops ?? 0) + (pane.feedDrops ?? 0), b0 = (lay.feedBusies ?? 0) + (pane.feedBusies ?? 0);
   // (Picture 3 with 200 of its entries touched again: a changes answer (smaller than the whole), applied in many slices.)
-  const P3 = series(3, T).slice(2, 3)[0];
-  const p3 = again(P3, 4, 200);
+  const p3 = again(again(P3a, 4, 40), 5, 200);
   const c0 = lay.changesN.changes + pane.changesN.changes;
   await play(w, [p3]);
-  assert(lay.changesN.changes + pane.changesN.changes > c0, `(picture 4 came as changes: ${JSON.stringify([lay.changesN, pane.changesN])})`);
-  assert(lay.pic.seq === 4 && pane.pic.seq === 4 && mis() === 0 && wholes() === 0 && (lay.feedBusies ?? 0) + (pane.feedBusies ?? 0) > b0,
+  assert(lay.changesN.changes + pane.changesN.changes > c0, `(picture 5 came as changes: ${JSON.stringify([lay.changesN, pane.changesN])})`);
+  assert(lay.pic.seq === 5 && pane.pic.seq === 5 && mis() === 0 && wholes() === 0 && (lay.feedBusies ?? 0) + (pane.feedBusies ?? 0) > b0,
     `(b) the second answer came while the first was applied in slices: it waited for that picture (drops ${(lay.feedDrops ?? 0) + (pane.feedDrops ?? 0) - d0}), no misfit (${mis()}), no whole picture (${wholes()})`);
   // (c) The pane's loop started again while the layout's apply goes on: the layout's apply is the layout's, let go by no other view.
   let slicing = null;
   B.applyJob = (a, key) => { const j = aj(a, key), r0 = j.run.bind(j); j.run = ms => { const r = r0(ms === Infinity ? ms : 0); if (r === undefined && j.by === lay && slicing === null) { slicing = j; S.call(w.roots[1], "event", cx => pane.loopAgain(cx)); } return r; }; return j; };
   pane.noLagDrawn = false;
-  const p4 = again(p3, 5, 150);
+  const p4 = again(p3, 6, 150);
   await play(w, [p4]);
-  assert(slicing && lay.pic.seq === 5 && pane.pic.seq === 5 && mis() === 0, `(c) another view's loop started again mid-apply: the apply went on (${Boolean(slicing)}, seq ${lay.pic.seq}/${pane.pic.seq}), no misfit (${mis()})`);
+  assert(slicing && lay.pic.seq === 6 && pane.pic.seq === 6 && mis() === 0, `(c) another view's loop started again mid-apply: the apply went on (${Boolean(slicing)}, seq ${lay.pic.seq}/${pane.pic.seq}), no misfit (${mis()})`);
   noErrors(w);
   pass("8: answers that no longer fit the space's Book: two asks apart, the second answer dropped (no misfit, no whole picture); one that comes while another view's apply goes on in slices waits for that picture; another view's loop started again mid-apply doesn't let the apply go");
 }
@@ -468,6 +532,51 @@ if (on(10)) {
   assert(at0.length >= 1, `a view asking at once asks itself (--wait 0), not waiting on the others' 20 s ask (${at0.length})`);
   noErrors(w);
   pass("10: with three views a changes answer that doesn't check out lets the Book go once and one whole picture is asked between them; a view asking at once (--wait 0) asks itself, never waiting on another's 20 s ask");
+}
+
+// ---- 11. A view whose close Herdr cut before it left the Feed ----------------------------------------------------------
+if (on(11)) {
+  // (Its ask in flight stays in the Feed (feedLeave never ran): no other view waits on it; they ask themselves.)
+  const w = await views(1), [lay, pane] = w.mons(), T = H().clock;
+  await play(w, series(1, T));
+  await w.all(50);
+  const F = lay.feed, A = [...F.asks.values()].find(a => !a.done);
+  assert(A, "(an ask in flight)");
+  const asker = A.by, other = asker === lay ? pane : lay;
+  // (The asker closed as a cut close leaves it: closed, its execs dropped by Herdr, nothing of close() after the mark.)
+  asker.closed = true;
+  const copy = w.h.viewCopy.get(asker === lay ? w.roots[0] : w.roots[1]);
+  if (copy) w.h.deadCopies.add(copy);
+  const k0 = nexts(w).length;
+  w.core.push(series(2, T)[1]);
+  let t = 0;
+  for (; t < 3000 && other.pic?.seq !== 2; t += 10) await w.all(10);
+  assert(other.pic?.seq === 2 && t <= 300 && nexts(w).slice(k0).some(r => r.view === w.h.viewCopy.get(other === lay ? w.roots[0] : w.roots[1])), `the other view asked for itself and drew the next picture ${t} ms on (not waiting on the closed view's ask)`);
+  // (Put back, so the next world's close of this one's root runs as Herdr's would: a copy whose execs never settle
+  // would hang it.)
+  asker.closed = false;
+  if (copy) w.h.deadCopies.delete(copy);
+  pass("11: a view whose close was cut before it left the Feed: its ask in flight is waited on by no other view, which asks itself and draws the next picture at once");
+}
+
+// ---- 12. A wake from another copy wakes only a wait on the Feed ------------------------------------------------------
+if (on(12)) {
+  // (A pane in its pace's sleep after a picture: a wake marked for it meanwhile (an ask it waited on given up, then the
+  // picture taken by its own look) doesn't end the sleep: it asks when its pace ends, as a lone view does.)
+  const w = await views(1), [lay, pane] = w.mons(), T = H().clock;
+  await play(w, series(1, T));
+  // (Heavy pictures: the pace holds, PACE_MS.)
+  for (const m of [lay, pane]) m.workWas = 100;
+  await play(w, series(2, T).slice(1));
+  pane.paceOn = true; pane.paceFrom = H().clock; pane.workWas = 100;
+  await w.all(0);
+  const paneCopy = w.h.viewCopy.get(w.roots[1]), k0 = w.h.execs.length;
+  pane.feedWake();
+  await w.all(10); await w.all(10);
+  const early = w.h.execs.slice(k0).filter(r => r.args[0] === "next" && r.view === paneCopy);
+  assert(early.length === 0 && pane.feedWoken === false, `a wake marked while the pane slept out its pace ended no sleep (${early.length} asks within 20 ms; the mark taken: ${pane.feedWoken === false})`);
+  noErrors(w);
+  pass("12: a wake from another copy wakes only a wait on the Feed: a pane sleeping out its pace isn't woken by it");
 }
 
 console.log(`share2c: ${passed} PASS`);

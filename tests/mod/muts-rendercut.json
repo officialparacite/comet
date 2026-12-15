@@ -222,16 +222,16 @@
   "    if ((view !== now || twice) && now !== this.root && view !== this.root) this.root?.cutAsk(cx);\n"
  ],
  [
-  "RC-7c (issue 2) the root asked again through its init's ambient cx (91210e63's: the running view drawn, not the root)",
+  "RC-7c (issue 2) the root asked again through its init's ambient cx (91210e63's: the running view drawn, not the root) (re-aimed SHARE-2C: feedEarly beside cutEarly)",
   "main.js",
-  "    cx?.timer?.after?.(0, c => { this.cx0 = c; if (this.cutEarly)",
-  "    this.cx0 = cx; cx?.timer?.after?.(0, c => { if (this.cutEarly)"
+  "    cx?.timer?.after?.(0, c => { this.cx0 = c; if (this.cutEarly || this.feedEarly)",
+  "    this.cx0 = cx; cx?.timer?.after?.(0, c => { if (this.cutEarly || this.feedEarly)"
  ],
  [
-  "RC-7d (issue 2) a root cut before its init's timer fired never asked again (the first frames' gap)",
+  "RC-7d (issue 2) a root cut before its init's timer fired never asked again (the first frames' gap) (re-aimed SHARE-2C: feedEarly beside cutEarly: the cut's early ask alone dropped)",
   "main.js",
-  "if (this.cutEarly) { this.cutEarly = false; try { c.notify(); }",
-  "if (false) { this.cutEarly = false; try { c.notify(); }"
+  "if (this.cutEarly || this.feedEarly) { this.cutEarly = false; this.feedEarly = false; try { c.notify(); }",
+  "if (this.feedEarly) { this.cutEarly = false; this.feedEarly = false; try { c.notify(); }"
  ],
  [
   "RC-8a (RENDERCUT-2Cc, the review's nit) the pump's sentinel made before its try (91210e63's: a refused one thrown out of pump())",
@@ -276,10 +276,10 @@
   "      pump(\"whole\");\n"
  ],
  [
-  "RC-9d (RV-5) the copy's root render not marked (Comet.render)",
+  "RC-9d (RV-5) the copy's root render not marked (Comet.render) (re-aimed SHARE-2C: Comet.render runs feedRun too)",
   "main.js",
-  "    renderIn(this, this.monitor, cx);\n    try { this.monitor.cutRun(cx); const out = this.monitor.render(cx); RENDERING = null; return out; } catch (err) { RENDERING = null; throw err; }",
-  "    this.monitor.cutRun(cx);\n    return this.monitor.render(cx);"
+  "    renderIn(this, this.monitor, cx);\n    try { this.monitor.cutRun(cx); this.monitor.feedRun(cx); const out = this.monitor.render(cx); RENDERING = null; return out; } catch (err) { RENDERING = null; throw err; }",
+  "    this.monitor.cutRun(cx); this.monitor.feedRun(cx);\n    return this.monitor.render(cx);"
  ],
  [
   "RC-9e (RV-9) the pump's timer goes on for a pane off its screen (pumpShown without onScreen)",
@@ -324,10 +324,10 @@
   "    if (view === this.root && now !== this.root) this.root?.cutAsk(cx);\n"
  ],
  [
-  "RC-10d (issue 1) the root's render never starts the asks (Comet.render without cutRun)",
+  "RC-10d (issue 1) the root's render never starts the asks (Comet.render without cutRun) (re-aimed SHARE-2C: Comet.render runs feedRun too)",
   "main.js",
-  "    try { this.monitor.cutRun(cx); const out = this.monitor.render(cx);",
-  "    try { const out = this.monitor.render(cx);"
+  "    try { this.monitor.cutRun(cx); this.monitor.feedRun(cx); const out = this.monitor.render(cx);",
+  "    try { this.monitor.feedRun(cx); const out = this.monitor.render(cx);"
  ],
  [
   "RC-10e (issue 1) the monitor never told its root (Comet.init): no copy's root woken",

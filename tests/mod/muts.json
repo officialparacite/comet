@@ -450,10 +450,10 @@
   "      ...L.more.map(x => x.id), \"band\"] : this.hovers.map(h => h.el));"
  ],
  [
-  "U2 an unfold waits for the waiting call (re-aimed MERGE-2M: crash-fix's idle)",
+  "U2 an unfold waits for the waiting call (re-aimed MERGE-2M: crash-fix's idle) (re-aimed SHARE-2C: the ask's answer a let)",
   "main.js",
-  "const a = await idle(Promise.race([call, new Promise(r => { this.wake = r; })]), \"ask\", tok);",
-  "const a = await idle(call, \"ask\", tok);"
+  "      a = await idle(Promise.race([call, new Promise(r => { this.wake = r; })]), \"ask\", tok);",
+  "      a = await idle(call, \"ask\", tok);"
  ],
  [
   "U3 asked at once without --after (FXJ: a call at once names its picture too)",
@@ -474,10 +474,10 @@
   "      if (false) {"
  ],
  [
-  "U12 asked at once ever after",
+  "U12 asked at once ever after (re-aimed SHARE-2C: unfolds a let)",
   "main.js",
-  "      this.asap = false;\n      const unfolds",
-  "      const unfolds"
+  "      this.asap = false;\n      unfolds = this.nav.unfolds();",
+  "      unfolds = this.nav.unfolds();"
  ],
  [
   "U15 comet.kb on any change",
@@ -534,10 +534,10 @@
   "secs: NaN };"
  ],
  [
-  "F5 next without its wait (re-aimed MERGE-2M: CRASH5's blank)",
+  "F5 next without its wait (re-aimed MERGE-2M: CRASH5's blank) (re-aimed SHARE-2C: the wait named once (waits))",
   "main.js",
-  "      args.push(\"--wait\", String((this.asap && this.seq !== null) || blank ? 0 : Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));\n",
-  ""
+  "QUICK_WAIT : WAIT;\n      args.push(\"--wait\", String(waits));\n",
+  "QUICK_WAIT : WAIT;\n"
  ],
  [
   "F7 io asked again after 3 s",

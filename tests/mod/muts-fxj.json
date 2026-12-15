@@ -6,10 +6,10 @@
   "// the space shown when it opened, or a mod pane next to a terminal (props"
  ],
  [
-  "FXJ31 the call at once waits (re-aimed MERGE-2M: CRASH5's blank)",
+  "FXJ31 the call at once waits (re-aimed MERGE-2M: CRASH5's blank) (re-aimed SHARE-2C: the wait named once (waits))",
   "main.js",
-  "String((this.asap && this.seq !== null) || blank ? 0 : Date.now()",
-  "String(false ? 0 : Date.now()"
+  "const waits = (this.asap && this.seq !== null) || blank ? 0 : Date.now()",
+  "const waits = false ? 0 : Date.now()"
  ],
  [
   "FXJ38 the picture shown laid out again",

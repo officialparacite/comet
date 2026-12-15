@@ -348,10 +348,10 @@
   "const lateNew = t => (lateOn && now - t >= lateMs && now - t <= lag + LATE_MS) || (floorOn && t <= F && lateThen(t));"
  ],
  [
-  "RL-58 (ROWLIFE-2C2, finding D) the view's Books given no floor (re-aimed MOD-2C3: Row life's changes read when needed)",
+  "RL-58 (ROWLIFE-2C2, finding D) the view's Books given no floor (re-aimed MOD-2C3: Row life's changes read when needed) (re-aimed SHARE-2C: the space's Book is the Feed's (feedRule))",
   "main.js",
-  "id ?? null, () => { const n = Date.now(), me = this; let st; return { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), n), get steps() { return st ??= me.stepsNow(n); } }; }); }",
-  "id ?? null); }"
+  "new Book(L, feedLife, id, feedRule())",
+  "new Book(L, feedLife, id)"
  ],
  [
   "RL-59 (ROWLIFE-2C2, finding D) a touch from before the floor late whatever comet-core's lag (one that would never have shown shows: section h's c.rs) (re-aimed MOD-2C3: the alive-on-arrival half beside it)",
