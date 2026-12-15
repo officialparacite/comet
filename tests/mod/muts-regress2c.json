@@ -64,5 +64,11 @@
   "tree.js",
   "      if (!judge(k, rec)) { open.set(k, false); continue; }",
   "      if (false) { open.set(k, false); continue; }"
+ ],
+ [
+  "RG-C19 the tree never holds under the pointer",
+  "main.js",
+  "      else if (el.startsWith(\"row:\") && !H.tree && !this.L.held) H.tree = this.treeHoldNow(this.L);",
+  "      else if (false) H.tree = this.treeHoldNow(this.L);"
  ]
 ]

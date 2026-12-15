@@ -330,4 +330,31 @@ if (on("C8")) {
   pass("C8: his hello_cargo case: src/ closed by a click on its drawn row (main.rs no longer drawn), then `ls src`, a new eza run reading main.rs: src/ opens again and main.rs is drawn");
 }
 
+// ---- C19. Nothing dies under the pointer (the owner, Dec 10 2026: "when I'm hovering on a row that row should wait till
+// ---- I let go of the hover. The health can still drop but as long as my mouse is on that it [shouldn't] go away"): a
+// ---- row whose Row life runs out while the pointer rests on it stays drawn; once the pointer leaves, it goes -----------
+if (on("C19")) {
+  const { showRow } = await import("./harness.mjs");
+  const w = await world({ pics: [], history: 0, shared: { "comet.rowlife": 1, "comet.foldto": "top" } }), m = w.monitor();
+  await w.frame(); await w.frame(100);
+  const t = H().clock;
+  const cat = proc("1@1/cat", "cat", { running: false, started: t - 100, ended: t + 20, at: "src/a.rs", trail: [["src/a.rs", t]], files: [["src/a.rs", 1, t]], read: 1 });
+  w.core.push(picture(1, t + 50, [cat], [entry("src/a.rs", cat.id, "read", t)]));
+  const drawn = () => w.ids(id => id === "row:src/a.rs").length > 0;
+  for (let i = 0; i < 8 && !drawn(); i++) await w.frame(50);
+  assert(drawn(), "cat's row drawn");
+  // (The pointer onto the row, where the list draws it: the list takes the pointer, its own hit test names the row.)
+  const b = showRow(m, "src/a.rs"); assert(b, "the row on the list");
+  const p = { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }, z = w.h.zoom ?? 1, ev = { position: { x: 100 + p.x * z, y: 100 + p.y * z }, local_position: { x: p.x * z, y: p.y * z }, modifiers: {} };
+  assert.equal(m.list.hit(p)?.el, "row:src/a.rs", "(the row under the pointer)");
+  w.pointer.add("map-scroll"); w.fire(w.byId("map-scroll"), "on_hover", true); w.fire(w.byId("map-scroll"), "on_mouse_move", ev);
+  for (let i = 0; i < 40; i++) await w.frame(50);
+  assert(drawn(), "2 s on, its 1 s long gone, the pointer still on it: the row stays drawn");
+  w.pointer.delete("map-scroll"); w.fire(w.byId("map-scroll"), "on_hover", false);
+  for (let i = 0; i < 30 && drawn(); i++) await w.frame(50);
+  assert(!drawn(), "the pointer gone: the row goes within 1.5 s");
+  noErrors(w);
+  pass("C19: a row whose 1 s Row life ran out while the pointer rested on it stays drawn (2 s on); the pointer gone, it goes");
+}
+
 console.log(`\nregress2c.mjs: ${passed} passed`);
