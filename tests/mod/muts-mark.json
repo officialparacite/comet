@@ -144,9 +144,9 @@
   ".on_mouse_down(\"left\", press(act)).on_click((_e, cx) => act.markList(cx)));"
  ],
  [
-  "in a pane, a press on a menu's button keeps later presses from closing it",
+  "in a pane, a press on a menu's button keeps later presses from closing it (re-aimed RELOAD-2C: the root's handlers in rootOn)",
   "main.js",
-  "this.keepMenu = false; this.claim(cx); })",
-  "this.claim(cx); })"
+  "m.keepMenu = false; m.claim(cx); },",
+  "m.claim(cx); },"
  ]
 ]

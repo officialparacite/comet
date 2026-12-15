@@ -12,10 +12,10 @@
   "WAIT;"
  ],
  [
-  "W7 a pane takes the keyboard as the pointer passes (re-aimed MERGE-2M2d2: the move claims through claimMoved)",
+  "W7 a pane takes the keyboard as the pointer passes (re-aimed MERGE-2M2d2: the move claims through claimMoved; re-aimed MERGE-2M2i: the root's handlers in rootOn, RELOAD-2C)",
   "main.js",
-  "if (!pane) this.claimMoved(cx); });",
-  "this.claimMoved(cx); });"
+  "if (m.form !== \"pane\") m.claimMoved(cx); },",
+  "m.claimMoved(cx); },"
  ],
  [
   "U1 --unfold not passed",

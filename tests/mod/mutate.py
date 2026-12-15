@@ -298,6 +298,9 @@ LIST_SUITES["muts-share2cd.json"] = "share2c.mjs"
 # ((MERGE-2M2g) The layout and a docked pane of one space draw an alert's red, and its end, at the same picture: share2c 19.
 # Run with SHARE2C_ONLY=19.)
 LIST_SUITES["muts-merge2m2g.json"] = "share2c.mjs"
+# ((RELOAD-2C) A hot reload with comet's layout shown and a docked pane not drawn: Herdr keeps each root's last handlers,
+# and the build before's Monitors are collected all the same (main.js rootOn): soak.mjs 20. Run with SOAK_ONLY=20.)
+LIST_SUITES["muts-reload2c.json"] = "soak.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

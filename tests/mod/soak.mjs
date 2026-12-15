@@ -369,6 +369,11 @@ if (on(7)) {
     before = now;
   }
   assert(maps.every(m => m.size === 0), `the first build's caches emptied (${maps.map(m => m.size).filter(Boolean).length} not)`);
+  // ((RELOAD-2C) This build's registry put back, as section 6 does, for the sections after this one: their worlds are this
+  // build's again, which a newer build never hands back to in Herdr, and its take-over had emptied the registry, so the next
+  // take-over of this build (section 20's reload) let go of none of its module state: pump.js's PT.m kept that section's
+  // copy on screen.)
+  for (const c of maps) first.caches.add(c);
   noErrors(w);
   pass(`(CRASH) N deploys into one running VM: each build keeps its ${maps.length} module-scope caches on globalThis["comet.build"] and the next build ((CRASH2) at its first Monitor) empties them (${held} entries let go after the first; 5 deploys, each build's own caches)`);
 }
@@ -2626,6 +2631,109 @@ if (on(19)) {
     CH.forgetShares?.();
   }
   pass("(CRASH5) a series table keeps nothing of a view that left: a path that view set, gone before the Book left behind set it again, is let go of with its gone; (MOD-2C1) and by a whole picture, the entries newer than it kept");
+}
+
+// ---- 20. (RELOAD-2C) a hot reload while comet's layout shows and a docked pane of its space isn't drawn ------------------
+// The smoke rl30-2c (comet ad6286a1 in the cloud's test Herdr, Dec 16 2026): after each hot reload while comet's layout
+// showed, the build before's pane view stayed in the VM (the recorder's witness: 1 of 3 kept after two collections), its
+// layout views went. Herdr 0.1.21's reload keeps a copy's root ScriptView and swaps only its script object
+// (crates/herdr-shell/src/watch.rs reload(): replace_object and a notify); the root's last snapshot (`current`, then
+// `previous` for one more build: view.rs) keeps the handlers its render registered until it drops (snapshot.rs Drop ->
+// retire_callbacks; runtime.rs CallbackArena), and release_application_generation retires the copy's nested views and
+// tasks, not that snapshot. A docked pane's tab isn't drawn while comet's layout (one full-window block) shows, so its root
+// kept the build before's last render, whose handlers (closures in Monitor.render) held that build's Monitor: its picture,
+// layout, Book and flow, until the pane was shown again. Here as Herdr does it: the old copies get no close(); their
+// timers, sleeps and pending execs go (the old host's tables emptied: Herdr's are Rust-side); each root's own handlers of
+// its last draw kept (the pane's for the rest of the section, its tab never drawn again; the layout's until the new build
+// has drawn it twice); every module of the new build its own; the shared values and the engine's state kept. (b) The
+// pane's last draw mid-way through a HEAP drag: its window handlers among the kept ones. The build before's Monitors are
+// collected, and its kept handlers, called (Herdr can send an event to the snapshot before last: view.rs `previous`), do
+// nothing. Fails on ad6286a1: the pane's Monitor kept by its root's handlers.
+if (on(20)) {
+  const RIFT = riftSpace().id, base = lastPic();
+  const picN = k => ({ ...lastPic(), seq: base.seq + k, at: base.at + k * 700 });
+  const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+  const PANE = { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+  const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" };
+  // (A root's own handlers in its last drawn tree: what Herdr's root snapshot keeps. Its nested views go with the copy.)
+  const fnsOf = t => { const out = []; const go = n => { if (!n || typeof n === "string" || n.__entity) return; for (const [k, hd] of Object.entries(n.handlers ?? {})) if (typeof hd?.fn === "function") out.push([k, hd.fn]); for (const k of n.kids ?? []) go(k); }; go(t); return out; };
+  const dir = dirname(fileURLToPath(modFile("main")));
+  for (const drag of [false, true]) {
+    const tag = drag ? "(b) the pane's last draw mid-drag" : "(a)";
+    // (The build before, in a function of its own: no local of the check's holds its views.)
+    const before = async () => {
+      const w = await world({ spaces: [riftSpace()], pics: [base], panes: [TERM, PANE], focused: FOCUS, claim: false, opened: [RIFT], history: 0,
+        shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT } } } });
+      const lay = w.root, pane = S.open(mod.main.default, { dock: "tok1" }, "p50");
+      { const was = w.root; w.root = pane; await w.frame(); await w.resize(1800, 1100); w.root = was; }
+      const all = async (ms, roots) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const r of roots) S.draw(r); await S.settle(); };
+      for (let k = 1; k <= 3; k++) { w.core.push(picN(k)); for (let i = 0; i < 60 && ![lay, pane].every(r => r.monitor.pic?.seq === base.seq + k); i++) await all(10, [lay, pane]); }
+      assert([lay, pane].every(r => r.monitor.pic?.seq === base.seq + 3), `(${tag} both views drew the picture: ${[lay, pane].map(r => r.monitor.pic?.seq)})`);
+      // ((U2) A HEAP row dragged from RAM: the pane's render adds the window's mouse handlers.)
+      if (drag) { w.h.shared.set("ram.track.drag", { at: Date.now(), space: RIFT, terminal: "t1", label: "zsh" }); w.h.dirty.add(pane); await all(10, [pane]); }
+      // (Comet's layout shown: the pane's tab isn't drawn from now on.)
+      w.h.shared.set("layout", "comet");
+      if (drag) w.h.shared.set("ram.track.drag", null);
+      for (let k = 4; k <= 6; k++) { w.core.push(picN(k)); for (let i = 0; i < 60 && lay.monitor.pic?.seq !== base.seq + k; i++) await all(10, [lay]); }
+      for (let i = 0; i < 20; i++) await all(100, [lay]);
+      const kept = { layout: fnsOf(w.h.trees.get(lay)), pane: fnsOf(w.h.trees.get(pane)) };
+      const names = kept.pane.map(([k]) => k);
+      assert(kept.layout.length > 0 && names.includes("on_key_down") && (!drag || names.includes("on_window_mouse_move")), `(${tag} the old roots' own handlers kept: ${kept.layout.length} / ${names.join(",")})`);
+      const refs = (() => ({ layout: new WeakRef(lay.monitor), pane: new WeakRef(pane.monitor) }))();
+      const h = w.h, state = { shared: JSON.parse(JSON.stringify([...h.shared])), spaces: JSON.parse(JSON.stringify(h.spaces)), panes: JSON.parse(JSON.stringify(h.panes)),
+        focused: JSON.parse(JSON.stringify(h.focused)), clock: h.clock, seqs: [lay.monitor.pic?.seq, pane.monitor.pic?.seq], away: pane.monitor.nav?.away === true };
+      // (The reload: no close(); the old copies' timers, sleeps and pending execs (the fake's waiting asks) go with the old
+      // host's tables, as Herdr's go with the old copies' generations.)
+      for (const k of Object.keys(w)) delete w[k];
+      // ((The builder methods and Herdr's commands are the harness's, every world's: kept.))
+      for (const [k, v] of Object.entries(h)) { if (k === "methods" || k === "commands") continue; if (v instanceof Map || v instanceof Set) v.clear(); else if (Array.isArray(v)) v.length = 0; else if (v && typeof v === "object") h[k] = null; }
+      return { kept, refs, state };
+    };
+    let B = await before();
+    await new Promise(r => setImmediate(r));
+    const { refs, state } = B;
+    let kept = B.kept;
+    B = null;
+    assert(state.away && state.seqs[0] === base.seq + 6 && state.seqs[1] === base.seq + 3, `(${tag} at the reload the pane was off screen at seq ${state.seqs[1]}, the layout at ${state.seqs[0]})`);
+    // (Every module of the new build its own, as Herdr names each `<path>?v=<generation>`.)
+    const d = `${dir}-reload2c-${drag ? "b" : "a"}`;
+    mkdirSync(d, { recursive: true });
+    for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(d, f));
+    const next = await import(pathToFileURL(join(d, "main.mjs")).href);
+    const meA = globalThis["comet.build"], keptA = [...(meA?.caches ?? [])];
+    const hB = S.newHost({ methods: builderMethods(), commands: COMMANDS, spaces: state.spaces, clock: state.clock });
+    for (const [k, v] of state.shared) hB.shared.set(k, v);
+    hB.panes = state.panes; hB.focused = state.focused;
+    const coreB = fakeCore(hB, { spaces: [RIFT], names: { [RIFT]: "rift" } });
+    coreB.mode = "ok"; coreB.open.set(RIFT, hB.clock); coreB.pictures.push(picN(7));
+    const lay2 = S.open(next.default, {}), pane2 = S.open(next.default, { dock: "tok1" }, "p50");
+    let draws = 0;
+    for (let k = 8; k <= 10; k++) {
+      coreB.push(picN(k));
+      for (let i = 0; i < 60 && lay2.monitor?.pic?.seq !== base.seq + k; i++) { await S.settle(); await S.advance(10); if (S.draw(lay2).includes(lay2)) draws++; await S.settle(); }
+      // (Its root drawn again, as Herdr refreshes every copy's root at a shared write or a change it read (window.rs
+      // refresh_mods): drawn twice by the new build, Herdr's snapshot of the build before has gone, its handlers with it.)
+      if (draws < 2) { hB.dirty.add(lay2); if (S.draw(lay2).includes(lay2)) draws++; await S.settle(); }
+      if (draws >= 2) kept.layout = [];
+    }
+    for (let i = 0; i < 6; i++) { await S.settle(); await S.advance(500); S.draw(lay2); await new Promise(r => setImmediate(r)); gc(); }
+    const left = Object.entries(refs).filter(([, r]) => r.deref() !== undefined).map(([k]) => k);
+    if (process.env.SOAK20_DBG) console.log(`${tag} the new layout's root drawn ${draws}x, the layout's kept handlers ${kept.layout.length}, left ${left}`);
+    // (The kept handlers called as Herdr may call them: an event against the snapshot before last.)
+    const ev = { width: 900, height: 600, position: { x: 5, y: 5 }, local_position: { x: 5, y: 5 }, bounds: { x: 0, y: 0, width: 900, height: 600 }, modifiers: {},
+      button: "left", click_count: 1, key: "x", keystroke: "x", key_char: "x", pressed_button: null };
+    const kb0 = hB.keyboard, threw = [];
+    for (const [k, fn] of kept.pane) { try { S.call(lay2, "event", fn, [ev]); } catch (e) { threw.push(`${k}: ${String(e?.message ?? e).slice(0, 80)}`); } }
+    await S.settle();
+    const seq2 = lay2.monitor?.pic?.seq, paneDrawn = hB.renders.get(pane2) ?? 0;
+    await S.closeCopy(lay2); await S.closeCopy(pane2);
+    for (const c of keptA) meA?.caches?.add(c);
+    assert(seq2 === base.seq + 10 && paneDrawn === 0, `(${tag} the new layout drew seq ${seq2}, the new pane never drawn: ${paneDrawn})`);
+    assert.deepEqual(left, [], `${tag} the build before's Monitors collected after a hot reload with the pane's tab not drawn, Herdr keeping each root's last handlers (left: ${left}; ad6286a1: the pane's, held by its root's handlers, and here the layout's too, through the pane's suspended loop)`);
+    assert(threw.length === 0 && hB.errors.length === 0 && hB.keyboard === kb0, `${tag} the build before's kept handlers do nothing when called (threw: ${threw.join("; ")}; errors ${hB.errors.length}; keyboard ${hB.keyboard === kb0 ? "kept" : "taken"})`);
+    kept = null;
+  }
+  pass("(RELOAD-2C) a hot reload with comet's layout shown and a docked pane of its space not drawn: Herdr keeps each root's last handlers (the pane's to the end, (b) its window handlers too), and the build before's Monitors are collected all the same; the kept handlers, called, do nothing");
 }
 
 console.log(`soak: ${passed} PASS`);

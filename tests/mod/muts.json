@@ -378,9 +378,9 @@
   ".on_click((_e, cx) => act.win(\"window.minimize\", cx)), 30 * U);"
  ],
  [
-  "14 a press between the parts drags the window",
+  "14 a press between the parts drags the window (re-aimed RELOAD-2C: the root's handlers in rootOn)",
   "main.js",
-  ".px(ch.x).py(ch.y)\n      .on_mouse_down(\"left\", (_e, cx) => this.press(cx)).child(col);",
+  ".px(ch.x).py(ch.y)\n      .on_mouse_down(\"left\", on.press).child(col);",
   ".px(ch.x).py(ch.y)\n      .child(col);"
  ],
  [

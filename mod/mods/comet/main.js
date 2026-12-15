@@ -6746,7 +6746,9 @@ export class Monitor {
     if (!io) this.linesDrawn = null;
     // The map's area: the map (part M1's canvas), the nesting's control in its corner, (FP1) the Inspector floating over
     // it in every form; under it the strip "elsewhere" (fixed: it doesn't zoom or move).
-    let map = div().id("comet-map").relative().flex_1().min_h(0).w_full().overflow_hidden().on_size_change((size, cx) => this.mapSized(size, cx)).child(this.map).child(this.nest);
+    // ((RELOAD-2C) The handlers of this render are the copy's own (rootOn), which hold its key, never its Monitor.)
+    const on = this.rootOn ??= rootOn(this.pk);
+    let map = div().id("comet-map").relative().flex_1().min_h(0).w_full().overflow_hidden().on_size_change(on.mapSized).child(this.map).child(this.nest);
     // (A2b) The lines from its list: over the map and (U1) over the Inspector, so they leave it at its rows' sides.
     // ((IG1) Always: it never hides.)
     map = map.child(this.over).child(this.lines);
@@ -6757,16 +6759,16 @@ export class Monitor {
     if (dropIn) map = map.child(dropIn);
     const col = v_flex().id("comet-mapcol").flex_1().min_w(0).h_full().overflow_hidden().child(map);
     let root = v_flex().id("comet").relative().size_full().bg(BG).text_color(FG)
-      .track_focus(this.kb).key_context("Comet").on_key_down((e, cx) => this.onKey(e, cx))
-      .on_mouse_down("left", (_e, cx) => { if (this.menu && !this.keepMenu) this.closeMenu(cx); if (this.look && !this.keepMenu) this.closeLook(cx); this.keepMenu = false; this.claim(cx); })
-      .on_size_change((size, cx) => this.sized(size, cx));
+      .track_focus(this.kb).key_context("Comet").on_key_down(on.key)
+      .on_mouse_down("left", on.down)
+      .on_size_change(on.sized);
     // (A pane takes the keyboard only when clicked: a pointer passing over it leaves it with the terminal.)
     // ((MOTION, item 4) Every pointer move over comet marked: a chip's words go once there's been none for CHIP_REST_MS.)
     // ((FIXF-2) And any hover's words: hintMoved.)
-    root = root.on_mouse_move((_e, cx) => { this.hintMoved(cx); if (!pane) this.claimMoved(cx); });
-    if (heap) root = root.on_window_mouse_move((e, cx) => this.heapMove(e, cx)).on_window_mouse_up("left", (e, cx) => this.heapUp(e, cx));
+    root = root.on_mouse_move(on.moved);
+    if (heap) root = root.on_window_mouse_move(on.heapMove).on_window_mouse_up("left", on.heapUp);
     const ch = this.chrome(), body = h_flex().id("comet-body").relative().flex_1().min_h(0).w_full().overflow_hidden().px(ch.x).py(ch.y)
-      .on_mouse_down("left", (_e, cx) => this.press(cx)).child(col);
+      .on_mouse_down("left", on.press).child(col);
     return root.child(this.top).child(body).child(this.hint).child(this.kinds).child(this.menuPart).child(this.lookPart);
   }
 }
@@ -6860,6 +6862,30 @@ export const GRID_H = 0.8;
 const gridsOf = st => st?.grid && typeof st.grid === "object" && !Array.isArray(st.grid) ? st.grid : {};
 const roundG = g => ({ x: Math.round(g.x * 100) / 100, y: Math.round(g.y * 100) / 100 });
 
+// ((RELOAD-2C) A copy's root handlers (Monitor.render's own elements: the root, the body, the map's area), made out here, in
+// no method of the Monitor, so no closure of them can hold it (V8 shares one context among a scope's closures, so one
+// that uses `this` keeps it for all; QuickJS captures each variable): each finds the copy's Monitor by its key PK as it's
+// called. Herdr keeps a copy's root snapshot, these handlers with it, across a hot reload until that root is drawn twice
+// (0.1.21 crates/herdr-shell/src/watch.rs reload(): replace_object and a notify; view.rs replace_object keeps `current` and
+// `previous`; snapshot.rs retires a snapshot's callbacks only as it drops; release_application_generation retires the
+// copy's nested views and tasks, not its root's snapshot), and a docked pane's tab isn't drawn while comet's layout
+// shows: in the smoke rl30-2c the pane of the build before stayed in the VM, its picture, layout, Book and flow with it,
+// until the pane was shown again. Looked up in this build's PARTS, which the next build's take-over empties, these hold
+// nothing of a copy reloaded or closed, and do nothing when called for one.)
+function rootOn(pk) {
+  const mine = () => PARTS.get(pk);
+  return {
+    mapSized: (size, cx) => mine()?.mapSized(size, cx),
+    key: (e, cx) => mine()?.onKey(e, cx),
+    down: (_e, cx) => { const m = mine(); if (!m) return; if (m.menu && !m.keepMenu) m.closeMenu(cx); if (m.look && !m.keepMenu) m.closeLook(cx); m.keepMenu = false; m.claim(cx); },
+    sized: (size, cx) => mine()?.sized(size, cx),
+    // (A pane takes the keyboard only when clicked: a pointer passing over it leaves it with the terminal.)
+    moved: (_e, cx) => { const m = mine(); if (!m) return; m.hintMoved(cx); if (m.form !== "pane") m.claimMoved(cx); },
+    heapMove: (e, cx) => mine()?.heapMove(e, cx),
+    heapUp: (e, cx) => mine()?.heapUp(e, cx),
+    press: (_e, cx) => mine()?.press(cx),
+  };
+}
 export default class Comet extends View {
   init(_p, cx) {
     // ((SHOW-M5) The first constructor of a new build drops what an older build left counted open (settings.js).)
