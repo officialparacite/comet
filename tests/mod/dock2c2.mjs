@@ -144,14 +144,16 @@ if (on()) {
   const w = await world({ spaces: [riftSpace({ tabs: TABS }), API, WEB], pics: [FAM], panes, focused: FOCUS, shared: { "comet.back": "ram", "comet.mark": null, "comet.panes": rec } });
   await w.frame(200);
   await w.hover(await w.viaMore("top-dock"));
-  assert.equal(hintText(w), "Dock where? Beside the terminal you came from, or in another tab or space", hintText(w));
+  // ((CAP-2C) A comet pane sits elsewhere here, so the dock moves comet: the first row says so.)
+  assert.equal(hintText(w), "Dock where? Move comet beside the terminal you came from, or in another tab or space", hintText(w));
   await w.hover(await w.viaMore("top-dock"), false);
   await w.click(await w.viaMore("top-dock"));
   assert.deepEqual([await rowHint(w, x => x.kind === "beside"), await rowHint(w, isTab("tb7")), await rowHint(w, isNew("sp2")), await rowHint(w, isTab("tb8"))], [
-    "Dock an empty comet beside the terminal you came from, as a pane (Herdr's dots at its top move it in its tab)",
-    "Dock an empty comet in api \u203a server, beside one of its terminals (the keyboard goes to that terminal)",
-    "Dock an empty comet in a new tab in api",
-    "web \u203a 1 has a comet already, showing api (one comet a tab): the keyboard goes to it"], "the layout's Dock where?: a dock of an empty comet");
+    // ((CAP-2C) The comet pane in web › 1: every dock away from it moves comet.)
+    "Move comet beside the terminal you came from, as a pane: it opens empty; the comet pane in web \u203a 1 closes (comet keeps one pane for now)",
+    "Move comet to api \u203a server, beside one of its terminals: it opens empty; the comet pane in web \u203a 1 closes (comet keeps one pane for now)",
+    "Move comet to a new tab in api: it opens empty; the comet pane in web \u203a 1 closes (comet keeps one pane for now)",
+    "web \u203a 1 has a comet already, showing api (one comet a tab): the keyboard goes to it"], "the layout's Dock where?: a dock of an empty comet; (CAP-2C) a move while a comet pane is elsewhere");
   noErrors(w);
   // A pane.
   const pp = [...panes, cpane("p50", "tb1")];

@@ -3536,10 +3536,14 @@ export class Monitor {
       const there = Object.values(record()).find(r => r && typeof r === "object" && r.pane !== mine && tabOf(r.pane) === it.tab);
       if (there) return pane ? { text: `${it.spaceName} \u203a ${it.label} has a comet already, showing ${this.nav.spaceWord(paneShows(there))} (one comet a tab): this pane can't move there` }
         : { text: `${it.spaceName} \u203a ${it.label} has a comet already, showing ${this.nav.spaceWord(paneShows(there))} (one comet a tab): the keyboard goes to it`, click: "go there" };
+      // ((CAP-2C) From the layout with a comet pane elsewhere: a move (nav.js movesWords).)
+      const moves = pane ? "" : this.nav.movesWords({ kind: "tab" });
       return pane ? { text: `Move this pane to ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`, click: "move it there" }
+        : moves ? { text: `Move comet to ${it.spaceName} \u203a ${it.label}, beside one of its terminals: it opens empty${moves}`, click: "move it there" }
         : { text: `Dock an empty comet in ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`, click: "dock it there" };
     }
-    return pane ? { text: `Move this pane to a new tab in ${it.spaceName}`, click: "move it there" } : { text: `Dock an empty comet in a new tab in ${it.spaceName}`, click: "dock it there" };
+    const moves = pane ? "" : this.nav.movesWords({ kind: "tab" });
+    return pane ? { text: `Move this pane to a new tab in ${it.spaceName}`, click: "move it there" } : moves ? { text: `Move comet to a new tab in ${it.spaceName}: it opens empty${moves}`, click: "move it there" } : { text: `Dock an empty comet in a new tab in ${it.spaceName}`, click: "dock it there" };
   }
   drawMenu(_cx) {
     if (!this.menu) return div().id("comet-menu-none").absolute().left(0).top(0).size(0);

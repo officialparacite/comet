@@ -170,6 +170,25 @@ if (on()) {
   pass("(CAP-2C) a pane's own move with a leftover comet pane elsewhere: both old panes close (the moving one by itself), and the new pane's copy says the note once, clearing it");
 }
 
+// ---- 9. the words: Dock where?'s rows say the move while a comet pane is elsewhere; as before with none ----
+if (on()) {
+  const w = await layoutWith();
+  await w.click(await w.viaMore("top-dock"));
+  const m = w.monitor(), first = m.menu.items[m.menu.i];
+  assert.equal(first?.label, "Move comet beside the terminal you came from", "the first row names the move");
+  assert.equal(m.menuHint(m.menu.i)?.text, "Move comet beside the terminal you came from, as a pane: it opens empty; the comet pane in rift \u203a 2 closes (comet keeps one pane for now)", "its hint names the old pane");
+  const i = m.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb7"), j = m.menu.items.findIndex(x => x.kind === "new" && x.space === "sp2");
+  assert.equal(m.menuHint(i)?.text, "Move comet to api \u203a server, beside one of its terminals: it opens empty; the comet pane in rift \u203a 2 closes (comet keeps one pane for now)", "a tab row's hint: the move");
+  assert.equal(m.menuHint(j)?.text, "Move comet to a new tab in api: it opens empty; the comet pane in rift \u203a 2 closes (comet keeps one pane for now)", "a New tab row's hint: the move");
+  noErrors(w);
+  const v = await world({ spaces: [riftSpace({ tabs: TABS }), API()], pics: [FAM], panes: [term("p1", "tb1"), term("p9", "tb2"), term("p70", "tb7")], focused: FOCUS, shared: { "comet.back": "ram", "comet.mark": null } });
+  await v.frame(200);
+  await v.click(await v.viaMore("top-dock"));
+  assert.equal(v.monitor().menu.items[v.monitor().menu.i]?.label, "Beside the terminal you came from", "no comet pane: the words as before");
+  noErrors(v);
+  pass("(CAP-2C) Dock where? in the layout with a comet pane in rift › 2: the first row reads \"Move comet beside the terminal you came from\", it and the tab and New tab rows' hints name the old pane that closes; with no comet pane, the words as before");
+}
+
 // ---- 8. PANE_CAP is 1 and agrees with RAM's COMET_PANE_CAP ----
 if (on()) {
   const mod = process.env.COMET_MOD ?? new URL("../../mod/mods/comet", import.meta.url).pathname;

@@ -680,12 +680,22 @@ export class Nav {
   // label and its words on the hint line.)
   besideRow(P = this.dockPlace()) {
     const name = P.sp ? shown(String(P.sp.name ?? P.sp.id)) : null;
+    // ((CAP-2C) A comet pane elsewhere: the dock moves comet (PANE_CAP), the label says so and the hint names it.)
+    const moves = this.movesWords(P);
+    if (moves && P.kind === "beside") return { label: "Move comet beside the terminal you came from", hint: { text: `Move comet beside the terminal you came from, as a pane: it opens empty${moves}`, click: "move it there" } };
+    if (moves && P.kind === "tab") return { label: `Move comet to a new tab in ${name}`, hint: { text: `No pane is focused: move comet to a new tab in ${name}: it opens empty${moves}`, click: "move it there" } };
     if (P.kind === "beside") return { label: "Beside the terminal you came from", hint: { text: "Dock an empty comet beside the terminal you came from, as a pane (Herdr's dots at its top move it in its tab)", click: "dock it there" } };
     // ((DOCK-2C3, the review of DOCK-2C2's issue 6) The focused pane's tab has a comet: the click gives it the keyboard.)
     if (P.kind === "there") return { label: name ? `In ${name}'s comet` : "In this tab's comet",
       hint: { text: `${name ? `${name} has` : "This tab has"} a comet already, showing ${this.spaceWord(paneShows(P.there))} (one comet a tab): the keyboard goes to it`, click: "go there" } };
     if (P.kind === "tab") return { label: `In a new tab in ${name}`, hint: { text: `No pane is focused: dock an empty comet in a new tab in ${name}`, click: "dock it there" } };
     return { label: "In a new space", hint: { text: "Herdr has no space: dock an empty comet in a new space, beside its terminal", click: "dock it there" } };
+  }
+  // ((CAP-2C) The end of a dock's words while comet panes sit elsewhere (a dock to place P, a dockPlace() or a tab row's
+  // {kind: "tab"}; "there" moves nothing): "; the comet pane in SPACE › TAB closes (comet keeps one pane for now)", else "".)
+  movesWords(P) {
+    const away = P?.kind === "there" ? [] : cometPanes().filter(p => p.pane !== this.myPane());
+    return away.length ? `; the comet pane in ${away.map(placeWord).join(", ")} closes (comet keeps one pane for now)` : "";
   }
   docked(cx) {
     const d = this.docking, m = this.m;
