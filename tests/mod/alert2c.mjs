@@ -940,6 +940,19 @@ if (on(10)) {
       noErrors(w);
     }
   }
+  // ((ALERT-2Ce, REV-ALERT-2Cc's finding 3) The held ⚠ count's end of an alert as it was (main.js heldAlarmEnd, alertCount's
+  // OLD): from the light the layout kept for cat's read (L.alarmK), once a stat lit since has left the flow's light for it
+  // cat's own time (88df44a4 took the flow's alone: ⚠ 0 up to a cable's wait before the red row).)
+  if (part(10, "c")) {
+    const { w, m } = await open10("tree"), TC = 5_000_000, own = (q, t) => t;
+    const e = entry(ENV, [[CT, "read", 1, TC, { read: TC }], [ST, "read", 1, TC + 300, { details: TC + 300 }]], { sensitive: true });
+    const L = { rowlife: 2, floor: -Infinity, alarmK: new Map([[ENV, [TC, TC + 400]]]) };
+    assert.equal(typeof m.heldAlarmEnd, "function", "10c main.js heldAlarmEnd: alertCount's end of a held alert (88df44a4: none, the flow's light alone)");
+    assert.equal(m.heldAlarmEnd(L, own)(e), TC + 2400, "10c the held ⚠ count ends cat's alert by the light the layout kept for its read (as its red row)");
+    assert.equal(m.heldAlarmEnd({ ...L, alarmK: new Map() }, own)(e), TC + 2000, "10c with none kept: by the flow's light");
+    assert.equal(m.heldAlarmEnd(L, (q, t) => t + 600)(e), TC + 2600, "10c a later flow light wins over the kept one");
+    noErrors(w);
+  }
   if (part(10, "c")) {
     const kl = LN.keptLit((p, t) => t === 7 ? 12 : t, 5, 9);
     assert.deepEqual([kl("x", 5), kl("x", 4), kl("x", 7), LN.keptLit(null, 5, 9)("x", 5), LN.keptLit((p, t) => 11, 5, 9)("x", 5)], [9, 4, 12, 9, 11], "10c keptLit: the alert's touch lit at its kept light, a later light known kept, others by the rule");

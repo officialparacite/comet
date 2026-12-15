@@ -62,7 +62,7 @@ import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, setti
 import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
-import { lensLevel, unlistedOf, alarmEnd } from "./lens.js";
+import { lensLevel, unlistedOf, alarmEnd, keptLit } from "./lens.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
@@ -1888,6 +1888,14 @@ export class Monitor {
   // COLD_SPLIT entries or more.)
   // ((MOD-2C6, the lead's call, Dec 14 18:55) The time a touch lives its Row life from: its row's light (flow.js litOf).)
   litFn() { return this.litBound ??= (p, t) => (this.flow ? this.flow.litOf(p, t) : t); }
+  // ((ALERT-2Ce, REV-ALERT-2Cc's finding 3) When a held alert's entry as it was (alertCount's OLD, tabs.js alarmShown) stops
+  // being drawn as one: lens.js alarmEnd from its alert touch's light, the one layout L kept for it (L.alarmK, by keptLit,
+  // as tabs.js brightUnder's), since flow.js keeps a path's newest touch's light alone: a stat lit since gives cat's read its
+  // own time, and ⚠ would drop up to a cable's wait before the red row.)
+  heldAlarmEnd(L, lit) {
+    const K = L?.alarmK instanceof Map ? L.alarmK : null, life = L.rowlife * 1000;
+    return e => { const k = K !== null && e ? K.get(e.path) : undefined; return alarmEnd(e, undefined, life, L.floor, k !== undefined && k[0] > -Infinity && k[1] > -Infinity ? keptLit(lit, k[0], k[1]) : lit); };
+  }
   // ((ALERT-2Ce) The tree's rule for when an alert stops being drawn at NOW, for the search's visible set (treevis.js
   // O.alarm): Row life and its floor as treeOpts gives them, the lights, and the drawn layout's kept lights (L.alarmK).)
   alarmRule(now) {
@@ -2556,8 +2564,8 @@ export class Monitor {
     // details read living (the layout's L.alarms; a change whose row's light waits as it was: LiveCounts.alarmShown, by
     // that entry's own touches alone, the picture's alerts being the change's), so a later ls -la or prompt stat of it
     // counts none.)
-    const lit = L ? this.litFn() : null;
-    const lives = C ? q => C.alarmShown(q, L.now, waits, now, L.alarms ?? null, e => alarmEnd(e, undefined, L.rowlife * 1000, L.floor, lit)) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floorFor(shared(FLOOR_KEY), p?.at ?? Date.now()));
+    const lit = L ? this.litFn() : null, old = L ? this.heldAlarmEnd(L, lit) : null;
+    const lives = C ? q => C.alarmShown(q, L.now, waits, now, L.alarms ?? null, old) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floorFor(shared(FLOOR_KEY), p?.at ?? Date.now()));
     // ((SHOW-M8, the review of SHOW-M7's finding 6) The alerts' files sorted out once a picture (tabs.js alertPaths: a
     // death's layout, up to 30 a second with Busy folders open, sorted every alert again), the lives pass a layout.)
     const P = c && c.p === p ? c.P : alertPaths(p);
