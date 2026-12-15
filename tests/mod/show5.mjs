@@ -386,8 +386,11 @@ if (on(8)) {
   // above the view, every row below it moves down by NF rows. With the bound ONCE (treedraw.js ONCE.rows) in force; at each
   // frame the rows drawn, those drawn on their way (going, or placed out of what's built), the rows whose modelled top is in
   // the view and undrawn, and the rows' own motions (top springs) in the rows' and meters' elements.)
+  // ((BUSY-2Cb) O.moving: the bound on the rows coming in or going (treedraw.js ONCE.moving, rowmove.js take), lifted
+  // (Infinity) unless given, so 8b-8c see AT_ONCE_ROWS's count alone.)
+  const K8 = TD.AT_ONCE_MOVING ?? Infinity;
   const run8 = async (nf, once, o = {}) => {
-    if (TD.ONCE) TD.ONCE.rows = once;
+    if (TD.ONCE) { TD.ONCE.rows = once; TD.ONCE.moving = o.moving ?? Infinity; }
     try {
       const sp = riftSpace(), T0 = 1796731733998, at = T0 + 600, files = [];
       for (let i = 0; i < nf; i++) files.push({ path: `aaa/f${String(i).padStart(3, "0")}.rs`, did: "read", last: T0 + 500, score: 1, who: [["p1", "read", 1, T0 + 500]] });
@@ -407,6 +410,22 @@ if (on(8)) {
         S.setShared("comet.show.busy", true); for (let f = 0; f < 40; f++) await w.frame(50);
         S.call(w.root, "event", cx => { m.list.scroll.s = sc; m.list.scrolled(cx); }); for (let f = 0; f < 15; f++) await w.frame(100);
         if (TD.ONCE) TD.ONCE.rows = once;
+      }
+      // ((BUSY-2Cb) What the renders did themselves from here on: new places made in a render (list.js places), the rows'
+      // index made in one (treedraw.js FB2.idx), a rows' or meters' render whose layout's row ends weren't worked out before
+      // it (lifeFnL), and the most rows coming in or going a rows' render went through (at list.window: after its places
+      // and the move's take).)
+      const seen = { placesIn: 0, idxIn: 0, endsCold: 0, candMost: 0 }, mv0 = m.list.rowMove;
+      {
+        const pl = m.list.places, wi = m.list.window;
+        m.list.places = function () { const cold = H().phase === "render" && m.L?.mode === "tree" && (this.pL !== m.L || !this.P); const P = pl.call(this); if (cold) seen.placesIn++; return P; };
+        m.list.window = function () { if (H().phase === "render") { const v = mv0.enter.size + mv0.leave.size; if (v > seen.candMost) seen.candMost = v; } return wi.call(this); };
+        const watch = f => function (cx) {
+          const i0 = TD.FB2?.idx;
+          if (this.L?.mode === "tree" && this.lifeFnL !== this.L) seen.endsCold++;
+          try { return f.call(this, cx); } finally { if (TD.FB2?.idx !== i0) seen.idxIn++; }
+        };
+        m.drawWorld = watch(m.drawWorld); m.drawMeters = watch(m.drawMeters);
       }
       // ((BUSY-2C) O.meters: the meters' render first at the move's first render (Herdr draws the two parts in an order of
       // its own): the rows' render calls it before its own once the list's move has begun.)
@@ -444,19 +463,33 @@ if (on(8)) {
         if (miss > missMost) missMost = miss;
         frames.push({ t, n: now.size, way, jumps: (k?.kept ?? []).filter(x => x.row?.move?.jump).length, rowSprings: springs("tree-rows"), meterSprings: springs("tree-meters"), active: mv.active(t), spr: mv.spr.size, onceN: mv.onceN ?? 0 });
       };
+      // ((BUSY-2Cb) O.staged: the setting's relayout taken in stages (the last layout made to look long: relaySoon), its
+      // commit (relayCommit) counted.)
+      if (o.staged) { m.layWas = 1e6; const rc = m.relayCommit; m.relayCommit = function (...x) { seen.relayCommits = (seen.relayCommits ?? 0) + 1; return rc.apply(this, x); }; }
       S.setShared("comet.show.busy", !o.off);
       for (let f = 0; f < 120; f++) { await w.frame(16); note(); }
+      // ((BUSY-2Cb) O.repic: a later picture with one more file (a new layout by a picture's commit, stageCommit or take),
+      // its first renders watched as the move's.)
+      if (o.repic) {
+        const T2 = H().clock + 50, p2 = { ...pic, seq: 2, at: T2, files: [...files, { path: "zzz/new.rs", did: "read", last: T2 - 10, score: 1, who: [["p1", "read", 1, T2 - 10]] }] };
+        const L0 = m.L;
+        w.core.push(p2);
+        for (let i = 0; i < 40 && m.pic?.seq !== 2; i++) await w.frame(20);
+        for (let f = 0; f < 20; f++) await w.frame(16);
+        seen.repic = m.pic?.seq === 2 && m.L !== L0;
+      }
       const P1 = new Map([...m.list.places().at].map(([k, q]) => [k, q.top ?? q.y])), B1 = m.list.built;
       const cross = [...P0.keys()].filter(k => P1.has(k) && P0.get(k) + 40 < B0.y0 && P1.get(k) > B1.y1), crossDrawn = cross.filter(k => drawn.has(k)).length;
       // (The rows whose places meet what's built: what a render of the rows at rest draws.)
       const rowH = m.list.geo().rowH, inBuilt = [...m.list.places().at.values()].filter(q => !(q.top + rowH < B1.y0 || q.top > B1.y1)).length;
       noErrors(w);
       const metersRest = m.metersWas?.get("@ids")?.size ?? 0;
-      return { cross, crossDrawn, missMost, wayMost, drawnMost, inBuilt, frames, onceN: (mv.onceN ?? 0) - once0, onceLast: mv.onceLast, firstMeters, metersRest, mv, m, w };
-    } finally { if (TD.ONCE) TD.ONCE.rows = N8; }
+      return { cross, crossDrawn, missMost, wayMost, drawnMost, inBuilt, frames, onceN: (mv.onceN ?? 0) - once0, onceLast: mv.onceLast, firstMeters, metersRest, seen, mv, m, w };
+    } finally { if (TD.ONCE) { TD.ONCE.rows = N8; TD.ONCE.moving = K8; } }
   };
-  // (8: the review's case, a move of fewer than AT_ONCE_ROWS rows on their way (aaa/ 400 files): it glides as before.)
-  const a = await run8(400, N8);
+  // (8: the review's case, a move of fewer than AT_ONCE_ROWS rows on their way (aaa/ 400 files): it glides as before.
+  // ((BUSY-2Cb) With both bounds in force: its 400 rows coming in are fewer than AT_ONCE_MOVING.))
+  const a = await run8(400, N8, { moving: K8, repic: true });
   assert(a.cross.length > 100, `(rows crossing the built band: ${a.cross.length})`);
   assert(a.wayMost <= N8, `(the move draws at most AT_ONCE_ROWS rows on their way: ${a.wayMost})`);
   assert.equal(a.onceN, 0, "a move of fewer rows than AT_ONCE_ROWS isn't taken at once");
@@ -487,6 +520,36 @@ if (on(8)) {
   assert(C && C.jumps === C.n && C.rowSprings === 0 && C.n <= c.frames[c.frames.length - 1].n, `the rows' render after it: every row at its place with no spring, no more rows than at rest (${C?.jumps} of ${C?.n})`);
   assert(c.frames.slice(c0).every(f => !f.active && f.spr === 0) && c.missMost === 0, "nothing moves after it, none in the view undrawn");
   pass(`8c: Busy folders open turned off again, the fold closing (${uc.wayMost} rows on their way) is taken at once by the meters' render drawn first (${c.firstMeters.ids} meters, ${c.metersRest} at rest), the rows' render after it at their places with no spring`);
+  // ((BUSY-2Cb) 8e: aaa/ 1,200 files, more rows coming in than AT_ONCE_MOVING, both bounds in force: taken at once by its
+  // take, before any render of it, so no rows' render goes through its rows coming in (the Cloud Desktop's random run: 2,700
+  // rows coming in, 20-46 ms of candidates a render, 18 renders of one pane cut in a row before any could count them).)
+  const KE = Number.isFinite(K8) ? K8 : 450;
+  const e = await run8(1200, N8, { moving: KE }), e0 = e.frames.findIndex(f => f.onceN > 0), E8 = e.frames[e0];
+  assert.equal(e.onceN, 1, `the move of 1,200 rows coming in is taken at once, once (${e.onceN})`);
+  assert.equal(e.onceLast?.which, "take", `by its take, before any render of it (${JSON.stringify(e.onceLast)}; 5b36533c: by the rows' render, after its rowsNear went through every row coming in)`);
+  assert(e.onceLast.n > KE && e.seen.candMost <= KE, `no rows' render went through more than AT_ONCE_MOVING (${KE}) rows coming in or going (at most ${e.seen.candMost}; the move had ${e.onceLast.n})`);
+  assert(Number.isFinite(K8), `treedraw.js AT_ONCE_MOVING, the bound on rows coming in or going (${K8})`);
+  assert(E8 && E8.jumps === E8.n && E8.rowSprings === 0 && e.frames.slice(e0).every(f => !f.active && f.spr === 0), `its first render: every row at its place with no spring (${E8?.jumps} of ${E8?.n}), nothing moving after`);
+  assert([e.frames[e0], e.frames[e0 + 1]].some(f => f?.meterSprings === 0) && e.missMost === 0, "the meters drawn at their places at once too, none in the view undrawn");
+  pass(`8e: a move of more rows coming in or going than AT_ONCE_MOVING (${KE}; this one ${e.onceLast.n}) is taken at once by its take: no render goes through them (at most ${e.seen.candMost}), every row at its place in the first one, no spring, nothing gliding after`);
+  // ((BUSY-2Cb) 8f: each new layout's own work for the rows done before its renders, in the turn that made it (main.js
+  // warmRows): no render made new places, the rows' index or the rows' ends for its layout, in 8, 8b and 8e.)
+  assert(a.seen.repic, "(8's later picture taken: a new layout by a picture's commit)");
+  const st8 = await run8(400, N8, { moving: K8, staged: true });
+  assert(st8.seen.relayCommits > 0, `(8 again with the setting's relayout in stages: ${st8.seen.relayCommits} staged commits)`);
+  for (const [n8, r] of [["8", a], ["8 staged", st8], ["8b", b], ["8e", e]]) {
+    const v = r.seen, say = `places made by renders ${v.placesIn}, renders finding the row ends not worked out ${v.endsCold}, rows' indexes made by renders ${v.idxIn}`;
+    assert(v.placesIn === 0 && v.endsCold === 0, `${n8}: no render made new places for its layout (list.js places) nor found its row ends not worked out (lifeFnL): ${say}`);
+    assert(typeof TD.FB2?.idx === "number" && v.idxIn === 0, `${n8}: no render made the rows' index (treedraw.js rowsIndex, counted in FB2.idx: ${typeof TD.FB2?.idx}): ${say}`);
+  }
+  pass("8f: a new layout's places, rows' index and row ends made in the turn that made it (warmRows), none by its renders (8 and a later picture's commit, 8 with its relayout in stages, 8b, 8e)");
+  // ((BUSY-2Cb) 8j: the fold of 120 files above the view, opened, closed again while the list shows its middle: every row
+  // below it moves up, those in the view up past its top (placed above what's built, their way across it). It glides,
+  // and none in the view is left undrawn (rowsNear's marks above what's built: BZ-27).)
+  const j8 = await run8(120, N8, { off: true, moving: K8 });
+  assert.equal(j8.onceN, 0, `the fold of 120 closing above the view glides (${JSON.stringify(j8.onceLast)}; at most ${j8.wayMost} on their way)`);
+  assert.equal(j8.missMost, 0, `no render left a row whose modelled top is in the view undrawn (${j8.missMost})`);
+  pass(`8j: a fold of 120 rows closing above the view glides (at most ${j8.wayMost} rows on their way), the rows moving up past the view's top drawn on their way`);
   // ((BUSY-2Cb) 8h: what's built full (8's scene, aaa/ 450 files: 217 rows on their way unbounded): no slot is free, so a move
   // just past AT_ONCE_ROWS is still taken at once (the free slots are only those the move leaves empty).)
   const uh = await run8(450, Infinity), hh = await run8(450, N8);
@@ -541,6 +604,15 @@ if (on(8)) {
     mv.take([row("a"), row("k")], { at: at(["a", 0], ["k", 40]) }, 1050, true, null);
     mv.drawing(1060, "meter");
     assert.notEqual(mv.rowOf("k", 40, 1060, "meter")?.jump, true, "a new move: the other part's render still due from the move taken at once draws the new move's motion");
+    // ((BUSY-2Cb) A move taken at once by its take (takenAtOnce): one render asked at once, once; both parts' next renders draw
+    // their rows at their places, whole, with no spring, and the ones after as any row.)
+    if (typeof mv.takenAtOnce === "function") {
+      mv.takenAtOnce(1070, 500);
+      assert(mv.next(1070) === 1 && mv.next(1071) === null, "after a move taken at once by its take one render is asked at once, once");
+      mv.drawing(1080, "row"); mv.drawing(1080, "meter");
+      assert.deepEqual([mv.rowOf("k", 40, 1080, "row"), mv.rowOf("k", 40, 1080, "meter")], [{ y: 40, o: 1, tr: null, jump: true }, { y: 40, o: 1, tr: null, jump: true }], "both parts' next renders: at its place, whole, no spring");
+      assert.equal(mv.rowOf("k", 40, 1090, "row"), null, "and the ones after as any row");
+    }
     pass("8d: the list's motion around a move taken at once: the count writes no start, one render asked for the other part, which draws its rows at their places once; a new move takes over a render still due");
   }
 }

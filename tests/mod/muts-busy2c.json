@@ -160,5 +160,95 @@
   "treedraw.js",
   "  return n - free;\n}",
   "  return n;\n}"
+ ],
+ [
+  "BZ-27 (treedraw.js rowsNear, BUSY-2Cb) the rows above what's built among its marks dropped (coming, going or on a spring from above)",
+  "treedraw.js",
+  "  for (let j = 0; j < i0; j++) if (M[j] === 1) out.push(j);\n",
+  ""
+ ],
+ [
+  "BZ-28 (treedraw.js rowsNear, BUSY-2Cb) the rows below what's built among its marks dropped",
+  "treedraw.js",
+  "  for (let j = i1; j < n; j++) if (M[j] === 1) out.push(j);\n",
+  ""
+ ],
+ [
+  "BZ-29 (treedraw.js rowMarks, BUSY-2Cb) a row marked twice read twice (has() always false)",
+  "treedraw.js",
+  "  has(j) { return this.m !== null && this.m[j] === 1; } });",
+  "  has(j) { return false; } });"
+ ],
+ [
+  "BZ-30 (rowmove.js take, BUSY-2Cb) no bound on the rows coming in or going (AT_ONCE_MOVING never takes a move at once)",
+  "rowmove.js",
+  "    if (moving > ONCE.moving) { this.takenAtOnce(now, moving); return; }",
+  "    if (false && moving > ONCE.moving) { this.takenAtOnce(now, moving); return; }"
+ ],
+ [
+  "BZ-31 (rowmove.js takenAtOnce, BUSY-2Cb) the move taken at once at its take keeps its rows coming and going (no reset)",
+  "rowmove.js",
+  "  takenAtOnce(now, n) {\n    this.reset();\n",
+  "  takenAtOnce(now, n) {\n"
+ ],
+ [
+  "BZ-32 (rowmove.js takenAtOnce, BUSY-2Cb) the meters' next render not a jump (they glide to their places)",
+  "rowmove.js",
+  "    this.jumpDue = { row: true, meter: true }; this.jumpAsk = true;",
+  "    this.jumpDue = { row: true, meter: false }; this.jumpAsk = true;"
+ ],
+ [
+  "BZ-33 (rowmove.js takenAtOnce, BUSY-2Cb) no render asked for it (jumpAsk)",
+  "rowmove.js",
+  "    this.jumpDue = { row: true, meter: true }; this.jumpAsk = true;",
+  "    this.jumpDue = { row: true, meter: true }; this.jumpAsk = false;"
+ ],
+ [
+  "BZ-34 (main.js warmRows, BUSY-2Cb) the places not made before the render (the last ones read)",
+  "main.js",
+  "    const P = this.list.places(false);\n",
+  "    const P = this.list.P;\n"
+ ],
+ [
+  "BZ-35 (main.js warmRows, BUSY-2Cb) the rows' index not made before the render",
+  "main.js",
+  "    rowsWarm(P, this.list.geo());\n",
+  ""
+ ],
+ [
+  "BZ-36 (main.js warmRows, BUSY-2Cb) the row ends not worked out before the render",
+  "main.js",
+  "    rowsWarm(P, this.list.geo());\n    this.lifeEnds();\n",
+  "    rowsWarm(P, this.list.geo());\n"
+ ],
+ [
+  "BZ-37 (main.js stageCommit, BUSY-2Cb) a picture's commit leaves the rows' work to the renders (no warmRows)",
+  "main.js",
+  "    // ((BUSY-2Cb) And the rows' own work for the new layout, off the commit's time too: warmRows.)\n    this.warmRows();\n",
+  ""
+ ],
+ [
+  "BZ-38 (main.js relayCommit, BUSY-2Cb) a staged relayout's commit leaves the rows' work to the renders",
+  "main.js",
+  "    // ((BUSY-2Cb) And the rows' own work for the layout: warmRows.)\n    this.warmRows();\n",
+  ""
+ ],
+ [
+  "BZ-39 (main.js relayout, BUSY-2Cb) a relayout made at once leaves the rows' work to the renders",
+  "main.js",
+  "    // ((BUSY-2Cb) And the rows' own work for it: warmRows.)\n    this.warmRows();\n",
+  ""
+ ],
+ [
+  "BZ-40 (list.js places, BUSY-2Cb) the warm takes the move too, at the commit's clock, not the render's (motion.mjs)",
+  "list.js",
+  "    if (!take) return this.P;\n",
+  ""
+ ],
+ [
+  "BZ-41 (main.js lifeUi, BUSY-2Cb) a render's row ends left to warmRows (a layout no warm saw drawn with the last one's)",
+  "main.js",
+  "    this.lifeEnds(T);\n",
+  ""
  ]
 ]
