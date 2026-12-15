@@ -1,0 +1,26 @@
+[
+ [
+  "RGL-0 (comment only) must survive",
+  "main.js",
+  "  // (Every value NestPart draws, as one key: fixedParts tells it when the key changed.)",
+  "  // (Every value NestPart draws, as one key:  fixedParts tells it when the key changed.)"
+ ],
+ [
+  "RGL-C1a the bottom controls' key needs a layout again (SHOW-M2's)",
+  "main.js",
+  "    if (C) return JSON.stringify([\"tree\", C.x, C.y, C.w, C.h, shared(ROWLIFE_KEY)",
+  "    if (C && this.L) return JSON.stringify([\"tree\", C.x, C.y, C.w, C.h, shared(ROWLIFE_KEY)"
+ ],
+ [
+  "RGL-C1b the root's watch of what the controls draw never fires",
+  "main.js",
+  "if (this.closed || this.fixedDue || !cx?.timer || this.fixedShared() === this.nestSeen) return;",
+  "if (true) return;"
+ ],
+ [
+  "RGL-C1c rowLifeStep doesn't tell the part in the click's turn",
+  "main.js",
+  "    this.fixedParts();\n    this.showHint(false);",
+  "    this.showHint(false);"
+ ]
+]
