@@ -890,6 +890,40 @@ if (on(10)) {
     const pz = { ...p0, procs: p0.procs.filter(x => x.id !== ST) };
     assert(!vis(pz, { find: "", lens: LN.lensOf(["read"], [ENV]) }).alertLit?.has(ENV), "10b treeVisible: 👁 alone, no search, every toucher gone: none (the chips don't narrow by program)");
   }
+  // ((CHECKS-2Cg, REV-MERGE-2M2g's issue 2) The search's rule (treevis.js O.alarm) against the tree's red in three more
+  // shapes, at one NOW (a search for nvim, Row life 2 s, cat's read 500 ms before NOW): the search keeps cat for its alert
+  // (treeVisible's procs) exactly while the tree draws the alert's file red (treeLayout's L.alarms). (1) An alert on a file
+  // outside the project, ~/.aws/credentials (an agent reading ~/.aws or ~/.ssh), its alarm alive: kept and red. (2) cfg/.env
+  // read below Row life's floor (Row life changed since: the read is dead), with the monitor's own rule (main.js alarmRule)
+  // and the floor as treeOpts hands it to the tree: neither (with no floor: both). (3) cat's who row pushed out by five stats
+  // within its Row life (comet-core keeps an entry's newest 5 who rows: the prompt's stat, ls -la, git status): the alert's
+  // own time keeps it, kept and red.)
+  if (part(10, "b")) {
+    const TR = await import(modFile("tree")), FLOOR = "comet.rowlife.floor", T = 1_796_731_700_000, TC = T - 500;
+    const aePic = (path, who, outside, more = []) => {
+      const procs = [proc(K, "kiro", { agent: "kiro", started: T - 900_000 }), proc(CT, "cat", { parent: K, started: TC - 50, at: "src/x.rs", places: [[path, "read", TC], ["src/x.rs", "read", T - 10]], argv: ["cat", path] }),
+        proc(NVM, "nvim", { terminal: "w1:p2", started: T - 300_000, at: "src/c.rs", places: [["src/c.rs", "write", T]] }), ...more];
+      const e = entry(path, who, { sensitive: true }), files = [entry("src/x.rs", [[CT, "read", 1, T - 10, { read: T - 10 }]]), entry("src/c.rs", [[NVM, "write", 1, T, { write: T }]])];
+      return picture(1, T, procs, outside ? files : [...files, e], { outside: outside ? [e] : [], alerts: [{ path, proc: CT, at: TC }], unseen: 1 });
+    };
+    const both = (p, alarm, floor) => {
+      const V0 = TV.treeVisible(p, { now: T, find: "nvim", lens: null, count: null, whole: false, health: new V.Health(), point: null, delta: false, alarm });
+      const L = TR.treeLayout(p, { now: T, rowlife: LIFE / 1000, floor, visible: V0, width: 900, open: {} });
+      return { kept: V0.procs.has(CT), red: Boolean(L.alarms?.has(p.alerts[0].path)) };
+    };
+    const own = { life: LIFE, floor: -Infinity, lit: (q, t) => t, kept: null }, say = x => JSON.stringify(x);
+    const s1 = both(aePic("~/.aws/credentials", [[CT, "read", 1, TC, { read: TC }]], true), own);
+    assert(s1.kept && s1.red, `10b the search's rule: an alert on a file outside the project (~/.aws/credentials), its alarm alive: cat kept while the tree draws it red (${say(s1)})`);
+    const p2 = aePic(ENV, [[CT, "read", 1, TC, { read: TC }]], false), { w, m } = await open10("tree", { find: "nvim" });
+    w.h.shared.set(FLOOR, TC + 1);
+    const R = m.alarmRule(T), s2 = both(p2, R, w.h.shared.get(FLOOR)), s2n = both(p2, own);
+    assert(s2n.kept && s2n.red, `(10b the floor's shape with no floor: kept and red ${say(s2n)})`);
+    assert(!s2.kept && !s2.red, `10b the search's rule: cat's read below Row life's floor, by the monitor's alarm rule (main.js alarmRule): no red and cat not kept (${say(s2)}; the rule's floor ${R.floor === -Infinity ? "none" : R.floor - TC} ms after the read)`);
+    noErrors(w);
+    const st = [1, 2, 3, 4, 5].map(i => [`9@${i}/stat${i}`, "read", 1, TC + 50 * i, { details: TC + 50 * i }]);
+    const s3 = both(aePic(ENV, st, false, st.map(([id], i) => proc(id, `stat${i + 1}`, { parent: K, started: TC, at: ENV }))), own);
+    assert(s3.kept && s3.red, `10b the search's rule: cat's who row pushed out by five stats within its Row life: cat kept by the alert's own time while the tree draws .env red (${say(s3)})`);
+  }
   // (c) Under ⚠ alone cat's row in the process Inspector dims with its red row.
   if (part(10, "c")) {
     for (const view of VIEWS) {

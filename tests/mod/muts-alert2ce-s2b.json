@@ -1,4 +1,5 @@
 [
+ ["AE-S0 comment only (must survive) alarmBy's words on an entry with none of ID's who rows", "lens.js", "them out) only its deletion by ID, the newest toucher by AT0, then.", "them out) only its deletion by ID, its newest toucher by AT0, then."],
  ["AE-7 no own row: a deletion by any toucher alerts (alarmBy)", "lens.js", "Number.isFinite(at0) && L0 !== null && at0 >= L0 && inW(", "Number.isFinite(at0) && L0 !== null && inW("],
  ["AE-8 no own row: a deletion before the window alerts (alarmBy)", "lens.js", "at0 >= L0 && inW(typeof e.gone === \"number\" ? e.gone : L0); }", "at0 >= L0; }"]
 ]
