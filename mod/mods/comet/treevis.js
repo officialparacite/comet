@@ -153,6 +153,12 @@ export const logOf = (pic, H) => {
 };
 // ((SHARE-2Cd) The logs kept a picture: one a view of its space; past that the oldest goes.)
 const LOGS_MOST = 8;
+/** ((SHARE-2Cd) Health H's log of picture PIC let go (main.js close: its view closed): a log holds its index's records,
+ * kept as long as the picture, which the space's other views hold.) */
+export function logLeave(pic, H) {
+  const m = pic && typeof pic === "object" ? LOGS.get(pic) : undefined;
+  if (m !== undefined && H?.tv) m.delete(H.tv.id);
+}
 const sameList = (a, b) => { if (a === b) return true; if (!a || !b || a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 // The index for Health H: made anew when another space, a Health started again, or a picture visibleSet took in between
 // (H.pic is then not the index's) has left it behind.

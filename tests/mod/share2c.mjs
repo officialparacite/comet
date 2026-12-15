@@ -774,7 +774,7 @@ if (on(15)) {
 // picture (keepFading's 1 s relayouts while rows fade) don't go over every entry. d310bea0 kept one log a picture, the last
 // view's: the layout's later layouts went the bulk way (19 of 50 in the review's probe).)
 if (on(16)) {
-  const TR = await import(modFile("tree")), FI = await import(modFile("files")), TB = await import(modFile("tabs")), HI = await import(modFile("history"));
+  const TR = await import(modFile("tree")), FI = await import(modFile("files")), TB = await import(modFile("tabs")), HI = await import(modFile("history")), TV = await import(modFile("treevis"));
   const runs = {};
   for (const share of [true, false]) {
     main.FEED_ON.on = share;
@@ -785,6 +785,14 @@ if (on(16)) {
     const t0 = { ...TR.TREE_LOGS }, f0 = { ...FI.FILES_LOGS }, c0 = { ...TB.COUNTS_LOGS }, h0 = { ...HI.HIST_LOGS };
     for (const p of s.slice(4)) { await play(w, [p]); for (let k = 0; k < 6; k++) await w.all(250); }
     noErrors(w);
+    // (The pane closed: its log of the shared picture let go (it holds the pane's index's records, which the layout's
+    // picture would keep until the space's next one); the layout's kept.)
+    if (share) {
+      const [lay, pane] = w.mons(), pic = lay.pic, before = [TV.logOf(pic, lay.filters.health), TV.logOf(pic, pane.filters.health)].map(Boolean);
+      await S.closeCopy(w.roots[1]);
+      const after = [TV.logOf(pic, lay.filters.health), TV.logOf(pic, pane.filters.health)].map(Boolean);
+      assert(pane.pic === pic && before.every(Boolean) && after[0] && !after[1], `a pane that closes lets its log of the shared picture go, the layout's kept (before ${before}, after ${after})`);
+    }
     runs[share] = { log: TR.TREE_LOGS.log - t0.log, bulk: TR.TREE_LOGS.bulk - t0.bulk, delta: FI.FILES_LOGS.delta - f0.delta, full: FI.FILES_LOGS.full - f0.full, clog: TB.COUNTS_LOGS.log - c0.log, cfresh: TB.COUNTS_LOGS.fresh - c0.fresh, hlog: HI.HIST_LOGS.log - h0.log, hbulk: HI.HIST_LOGS.bulk - h0.bulk, seqs: w.mons().map(m => m.pic?.seq), fed: w.mons().map(m => m.feedTakes ?? 0) };
   }
   main.FEED_ON.on = true;
@@ -792,7 +800,7 @@ if (on(16)) {
   const [on1, off] = [runs[true], runs[false]], say = r => `tree ${r.log} from a log, ${r.bulk} bulk; files rows ${r.delta} from a log, ${r.full} made again; counts ${r.clog} from a log, ${r.cfresh} afresh; History ${r.hlog} from a log, ${r.hbulk} not; seqs ${r.seqs}, from the Feed ${r.fed}`;
   assert(on1.seqs.every(q => q === 14) && on1.fed.some(n => n > 0) && on1.log >= 20, `(the shared run took pictures from the Feed: ${say(on1)})`);
   assert(on1.bulk === off.bulk && on1.full === off.full && on1.bulk === 0 && on1.cfresh === off.cfresh && on1.hbulk === off.hbulk && on1.hlog > 0 && on1.clog > 0, `with the Feed on, the views' layouts of a shared picture follow their own logs as with a copy each: on: ${say(on1)}; off: ${say(off)}`);
-  pass(`16: a picture shared by the layout and a pane keeps a change log per view: their later layouts, files rows, counts and History follow their own (on: ${say(on1)}; off: ${say(off)})`);
+  pass(`16: a picture shared by the layout and a pane keeps a change log per view: their later layouts, files rows, counts and History follow their own (on: ${say(on1)}; off: ${say(off)}); a pane that closes lets its log go`);
 }
 
 // ---- 18. A view that switches space leaves its Feed, and the space's Book keeps its series table -------------------------

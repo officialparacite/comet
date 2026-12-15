@@ -127,7 +127,7 @@ import { pollJoin, pollLeave, pollAsk, pollsNow, forgetPolls, pollsTakeOver, pol
 import { FEED_ON, feedJoin, feedLeave, feedJoinable, feedAsk, feedAskEnd, feedAskDrop, feedPublish, feedsTakeOver, feedsNow, forgetFeeds, JOIN_SLACK_MS, FEED_POLL_MS } from "./feed.js";
 import { takeOver as cachesTakeOver, keep } from "./build.js";
 // ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
-import { logOf, coldOf, coldParts } from "./treevis.js";
+import { logOf, logLeave, coldOf, coldParts } from "./treevis.js";
 import { whoFiles, halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
 import { wrapperOf, foldOf } from "./words.js";
 import { LIST_GAP } from "./draw.js";
@@ -3051,6 +3051,9 @@ export class Monitor {
       this.feed.whole = true;
       for (const h of this.feed.holders) if (h !== this && h.feedWaits) h.feedWake?.();
     }
+    // ((SHARE-2Cd) Its change logs of the space's shared pictures let go: each holds this view's visible-set index's
+    // records, which those pictures (the other views' too) would keep until the space's next one.)
+    for (const p of new Set([this.pic, this.feed?.pic])) logLeave(p, this.filters?.health);
     // ((CRASH4) Its series table left: gone with the space's last view.) ((SHARE-2C) Its Feed's holder no more: the Feed
     // goes with the space's last view, and the asks of this copy others waited on are given up, those views woken.)
     this.bookLeave();

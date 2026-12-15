@@ -88,5 +88,11 @@
   "main.js",
   "    this.bookLeave();\n    this.book = this.newBook(this.space?.id ?? null);\n    if (!this.feed) this.changesWhole = false;",
   "    this.book?.leave();\n    this.book = this.newBook(this.space?.id ?? null);\n    if (!this.feed) this.changesWhole = false;"
+ ],
+ [
+  "SH-D19 close() keeps its change logs of the shared pictures",
+  "main.js",
+  "    for (const p of new Set([this.pic, this.feed?.pic])) logLeave(p, this.filters?.health);\n",
+  ""
  ]
 ]
