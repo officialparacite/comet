@@ -882,7 +882,8 @@ if (on(19)) {
   // light cat's read lit at in its flow.)
   const lookOf = (r, TC) => {
     const m = r.monitor, row = rowOf(m, ENV), t = S.tree(r), el = row ? t.all.find(n => S.idOf(n) === `row:${row.key}`) ?? null : null, l = m.flow?.lit?.get(ENV);
-    return { seq: m.pic?.seq ?? null, live: Boolean(row?.live), sens: Boolean(row?.sens), red: Boolean(el && anyRed(el)), alarm: Boolean(m.L?.alarms?.has(ENV)), alert: m.alertCount(), t: m.now(), lit: l && l.t === TC ? l.at : null };
+    return { seq: m.pic?.seq ?? null, live: Boolean(row?.live), sens: Boolean(row?.sens), red: Boolean(el && anyRed(el)), alarm: Boolean(m.L?.alarms?.has(ENV)), alert: m.alertCount(), t: m.now(), lit: l && l.t === TC ? l.at : null,
+      el: Boolean(el), k: m.L?.alarmK?.get?.(ENV) ?? null };
   };
   // (The scene in world W: every frame (16 ms, every root drawn) from picture 1's push, each view's look; then each
   // view's frames, and the pictures each drew.)
@@ -932,7 +933,46 @@ if (on(19)) {
     `${what} draws .env's red and its end as a lone ${what === "the layout" ? "layout" : "pane"} does (lights ${l.lit === x.lit ? "equal" : `${l.lit} / ${x.lit}`}; red at ${l.seqs} / ${x.seqs}, from ${say(l.first)} / ${say(x.first)} ms, plain from ${say(l.end)} / ${say(x.end)} ms)`);
   for (const r of w.roots) await S.closeCopy(r);
   main.forgetFeeds?.();
-  pass(`19: the layout and a docked pane of one space draw an alert's red, and its end, at the same picture: cat's read of .env red at both pictures (${sl.reds.length} and ${sp.reds.length} frames), plain at picture 2 from the same frame (its light plus Row life: ${say(sl.end)} / ${say(sp.end)} ms), ls's details read living on, as a lone layout and a lone pane draw it`);
+  // ((CHECKS-2Cg, REV-MERGE-2M2g's issue 1) A pane docked late, where the views' alarm states differ: the scene above has
+  // both views light cat's read at one time, so a view's kept lights leaking into another's drew the same frames. The
+  // layout alone draws cat's read red, ls -la's details read comes (the layout's red now rests on the light it kept for
+  // cat's read, L.alarmK), then a pane of the space opens and takes the Feed's picture 2. It has no light kept of its own:
+  // it lights cat's read from its own first take (tree.js's same-take rule lends it the light of ls's ripple), so its red
+  // runs to that light plus Row life, past the layout's end (the probe: 4510 ms after cat's read, the layout's 2446). Its
+  // frames, by its own clock, against the same scene with the Feed off (the pane asks for itself, a lone pane's way): as
+  // many red frames, as many with ⚠ before its row is drawn, the same end, at its own light plus Row life.)
+  const late = async feed => {
+    main.forgetFeeds?.();
+    main.FEED_ON.on = feed;
+    const w = await views(0, { o: { panes: panesOf(1), recs: recsOf(1), shared: { "comet.rowlife": LIFE / 1000 } } });
+    const roots = w.roots, fr = [[], []], TC = H().clock + 50;
+    const frame = async () => { await w.all(16); roots.forEach((r, i) => fr[i].push(lookOf(r, TC))); };
+    w.core.push(envPic(1, TC + 30, TC));
+    for (let i = 0; i < 150 && fr[0].at(-1)?.red !== true; i++) await frame();
+    for (let i = 0; i < 19; i++) await frame();
+    const LT = H().clock;
+    w.core.push(envPic(2, LT + 30, TC, LT, TC + 30));
+    for (let i = 0; i < 90; i++) await frame();
+    const kept = roots[0].monitor.L?.alarmK?.get?.(ENV) ?? null;
+    // (The pane opens now, as views() opens one.)
+    const r = S.open(main.default, { dock: "tok1" }), was = w.root; roots.push(r); w.root = r; await w.frame(); await w.resize(1800, 1100); w.root = was;
+    const lastSign = f => f.findLastIndex(x => x.red || x.sens || x.alarm || x.alert !== 0);
+    for (let i = 0; i < Math.ceil((LIFE + 2500) / 16); i++) { await frame(); if (fr[1].length > 20 && fr.every(f => { const k = lastSign(f); return k >= 0 && f.length - 1 - k >= 8; })) break; }
+    noErrors(w);
+    for (const x of roots) await S.closeCopy(x);
+    main.forgetFeeds?.();
+    main.FEED_ON.on = true;
+    const end = f => { const k = lastSign(f); return k >= 0 ? f[k + 1] ?? null : null; };
+    return { TC, kept, lay: end(fr[0]), pane: end(fr[1]), paneK: fr[1].find(x => x.k)?.k ?? null, first: fr[1].find(x => x.seq !== null)?.seq ?? null,
+      reds: fr[1].filter(x => x.red).length, noRow: fr[1].filter(x => !x.el && (x.alarm || x.alert)).length };
+  };
+  const [lf, lo] = [await late(true), await late(false)], ago = (o, x) => x ? Math.round(x.t - o.TC) : null;
+  const words = o => `plain ${ago(o, o.pane)} ms after cat's read, ${o.reds} red frames, ⚠ before its row ${o.noRow}, its light ${o.paneK ? Math.round(o.paneK[1] - o.TC) : null}; the layout plain ${ago(o, o.lay)}`;
+  assert(lf.first === 2 && lo.first === 2 && lf.kept && lf.lay && lo.lay && Math.abs(ago(lf, lf.lay) - ago(lo, lo.lay)) <= 16, `(the late pane's first picture is 2, the layout kept cat's light and ended its red alike: Feed on: ${words(lf)}; off: ${words(lo)})`);
+  assert(lf.pane && lo.pane && Math.abs(ago(lf, lf.pane) - ago(lo, lo.pane)) <= 20, `19 late: a pane docked late ends .env's red as with the Feed off (on: ${words(lf)}; off: ${words(lo)})`);
+  assert(lo.reds > 0 && lf.reds === lo.reds && lf.noRow === lo.noRow, `19 late: it draws as many red frames, and ⚠ before its row as many, as with the Feed off (on: ${words(lf)}; off: ${words(lo)})`);
+  assert(lf.paneK && Math.abs(lf.pane.t - (lf.paneK[1] + LIFE)) <= 40, `19 late: its red ends at its own light for cat's read plus Row life (${words(lf)})`);
+  pass(`19: the layout and a docked pane of one space draw an alert's red, and its end, at the same picture: cat's read of .env red at both pictures (${sl.reds.length} and ${sp.reds.length} frames), plain at picture 2 from the same frame (its light plus Row life: ${say(sl.end)} / ${say(sp.end)} ms), ls's details read living on, as a lone layout and a lone pane draw it; a pane docked late draws its own red and end as with the Feed off (${words(lf)})`);
 }
 
 // ---- 17. A hot reload while a view's apply of the space's Book goes on ---------------------------------------------------
