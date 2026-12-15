@@ -26,7 +26,7 @@
  [
   "FXJ40 a changed space taken as the same picture",
   "main.js",
-  "    return env(pic) === env(a);\n",
+  "    return picEnv(pic) === picEnv(a);\n",
   "    return true;\n"
  ]
 ]

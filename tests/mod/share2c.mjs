@@ -1202,6 +1202,109 @@ if (on(22)) {
   pass(`22: the cap's move with the Feed: P1's copy ended by Herdr with its pane, it leaves the Feed and its log goes, the new tab shown; P2 takes the Feed's picture (the layout on rift: ${a}) or asks whole once (the layout on api: ${b}; P2 opened at its tab: ${c}), on screen, and draws the next picture`);
 }
 
+// ---- 23. The same picture again: the Feed keeps the one its views drew ------------------------------------------------------
+// ((CAP-2Cd, MERGE-2M2h's what's left 3) comet-core answers the seq the views drew at a quiet wait's end, for the lag alone, and
+// at every --wait 0 ask with nothing new. The Feed took each as a new picture, and the asking view's raw picture with it, while
+// the views kept the one they drew: two copies of one picture until the next. The layout and a pane of rift draw picture 3,
+// then: (a) a quiet wait's end, (b) asks at once, (c) answers for the lag alone (the badge's seconds up, then gone), (d) whole
+// answers (the fake's changes "whole": a whole picture of the seq, its time the series'), (e) no --changes (a whole picture
+// built for each ask, its time later: the asker's clock follows it). After each, of every picture the Books handed (WeakRefs), one of seq 3 is alive after
+// collections: the Feed's, each view's picture and raw picture; the lag reaches both views. (f) A whole answer of the seq that
+// says something else (its unseen count): a new picture, drawn by both views and the Feed's. (g) One asked for other folders,
+// of another run, or saying something else at the Feed's own time: not kept.)
+if (on(23)) {
+  const handed = [], wasHand = CH.Book.prototype.hand;
+  CH.Book.prototype.hand = function (...x) { const p = wasHand.apply(this, x); if (p && typeof p === "object") handed.push(new WeakRef(p)); return p; };
+  try {
+    main.forgetFeeds?.();
+    const w = await views(1), [lay, pane] = w.mons(), T = H().clock, s = series(4, T);
+    await play(w, s.slice(0, 3));
+    const F = main.feedsNow().get(RIFT);
+    assert(F && lay.pic?.seq === 3 && pane.pic === lay.pic && F.pic === lay.pic, `(the layout and the pane draw the Feed's picture 3: ${lay.pic?.seq}, ${pane.pic?.seq})`);
+    // (Collections after a few turns: a WeakRef's target is kept to the end of the job that made or read it.)
+    const alive = async (seq = 3) => { for (let i = 0; i < 4; i++) { await new Promise(r => setImmediate(r)); gc(); } return handed.map(r => r.deref()).filter(p => p && Number(p.seq) === seq).length; };
+    const one = async what => {
+      const n = await alive(), Fn = main.feedsNow().get(RIFT);
+      const same = Fn?.pic && lay.pic === Fn.pic && pane.pic === Fn.pic && lay.rawPic === Fn.pic && pane.rawPic === Fn.pic && Fn.book?.last === Fn.pic;
+      assert(n === 1 && same, `${what}: one picture of seq 3 alive (${n}), the Feed's, each view's and each view's raw one, the Book's handed last (${Boolean(same)}; kept ${(lay.feedKept ?? 0) + (pane.feedKept ?? 0)} times)`);
+    };
+    const run = async (ms, step = 500) => { for (let t = 0; t < ms; t += step) await w.all(step); };
+    // (a) A quiet wait's end: the same seq.
+    const g0 = w.core.changesGiven.length;
+    await run(25_000, 1000);
+    assert(w.core.changesGiven.slice(g0).some(x => x.seq === 3 && x.after === 3 && x.set + x.gone === 0) && lay.pic?.seq === 3, `(a) a quiet wait's end answered seq 3 again, nothing set or gone (${JSON.stringify(w.core.changesGiven.slice(g0))})`);
+    await one("(a) a quiet wait's end");
+    // (b) Asks at once: --wait 0, nothing new.
+    for (const m of [lay, pane]) { S.call(m === lay ? w.roots[0] : w.roots[1], "event", () => m.askNow()); await run(1500, 100); }
+    await one("(b) asks at once");
+    // (c) The lag alone: the badge's seconds up, at the seq drawn; then gone. Both views read them, the asker's and the other.
+    const own = JSON.stringify([F.pic.lag_s, F.pic.behind_ms, F.pic.backlog]);
+    w.core.behind = 5000; await run(3000, 100);
+    assert.deepEqual([lay.lagS(), pane.lagS(), lay.pic?.seq], [5, 5, 3], "(c) the lag's own answer (seq 3, lag_s 5): both views read 5");
+    assert.equal(JSON.stringify([lay.pic.lag_s, lay.pic.behind_ms, lay.pic.backlog]), own, "(c) the lag beside the picture drawn, never written onto it (SHOW-M5's finding 12)");
+    // (A view that hadn't drawn it, docked meanwhile: its first take of the Feed's picture reads the newest answer's lag too.)
+    {
+      const recs0 = w.h.shared.get("comet.panes") ?? {};
+      w.h.panes.push({ pane: "p59", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false });
+      S.setShared("comet.panes", { ...recs0, tok9: { pane: "p59", beside: "p1", point: RIFT } });
+      const r9 = S.open(main.default, { dock: "tok9" }, "p59"), w0 = w.root;
+      w.roots.push(r9); w.root = r9; await w.frame(); await w.resize(1800, 1100); w.root = w0;
+      const v9 = r9.monitor;
+      // (Read at its first take, before any answer of its own.)
+      for (let t = 0; t < 600 && v9.pic !== F.pic; t += 20) await w.all(20);
+      assert.deepEqual([v9.pic === F.pic, v9.lagS(), v9.asks ?? 0, (v9.feedTakes ?? 0) >= 1], [true, 5, 0, true], `(c) a view that hadn't drawn it takes the Feed's picture with the newest answer's lag, asking nothing (seq ${v9.pic?.seq}, lag_s ${v9.lagS()}, asks out ${v9.asks}, takes ${v9.feedTakes})`);
+      await S.closeCopy(r9); w.roots.pop();
+      w.h.panes = w.h.panes.filter(p => p.pane !== "p59"); S.setShared("comet.panes", recs0);
+      await run(300, 100);
+    }
+    await one("(c) the lag's own answer");
+    w.core.behind = 0; await run(3000, 100);
+    assert.deepEqual([lay.lagS(), pane.lagS()], [0, 0], "(c) caught up (seq 3, lag_s 0): both views' badge gone");
+    await one("(c) caught up");
+    // (d) Whole answers of the seq (with v, the series' time).
+    w.core.changes = "whole";
+    for (const m of [lay, pane]) { S.call(m === lay ? w.roots[0] : w.roots[1], "event", () => m.askNow()); await run(1500, 100); }
+    await run(22_000, 1000);
+    await one("(d) whole answers of the seq");
+    // (e) No --changes (an engine that refuses it): a whole picture built for each ask, its time later (the asker's clock
+    // follows it, as a same picture's would).
+    w.core.changes = "refuse";
+    for (const m of [lay, pane]) { S.call(m === lay ? w.roots[0] : w.roots[1], "event", () => m.askNow()); await run(1500, 100); }
+    // (Both views' clocks half a second behind the engine's: its answers' later time is followed, within samePic's slack.)
+    for (const m of [lay, pane]) m.base = Date.now() - 500 - (Date.now() - m.got);
+    const behind = () => [lay, pane].map(m => Math.round(Date.now() - m.now()));
+    assert.deepEqual(behind(), [500, 500], "(e) (the views' clocks set half a second behind)");
+    for (const m of [lay, pane]) { S.call(m === lay ? w.roots[0] : w.roots[1], "event", () => m.askNow()); await run(1500, 100); }
+    await run(22_000, 1000);
+    assert(lay.noChanges === true || pane.noChanges === true, "(e) --changes refused: asked without it");
+    assert(behind().some(x => Math.abs(x) < 200), `(e) the asker's clock follows the answer's later time (behind by ${behind()} ms)`);
+    await one("(e) whole pictures built for each ask");
+    // (f) The seq's picture says something else (its unseen count): a new picture for both views, the one before let go.
+    const last = w.core.pictures.length - 1;
+    w.core.pictures[last] = { ...w.core.pictures[last], unseen: 2 };
+    for (const m of [lay, pane]) { S.call(m === lay ? w.roots[0] : w.roots[1], "event", () => m.askNow()); await run(1500, 100); }
+    await run(3000, 100);
+    assert.deepEqual([lay.pic?.unseen, pane.pic?.unseen], [2, 2], "(f) a whole answer of seq 3 with another unseen count: both views draw it");
+    {
+      const Fn = main.feedsNow().get(RIFT);
+      assert(Fn?.pic?.unseen === 2 && lay.pic === Fn.pic && pane.pic === Fn.pic && lay.rawPic === Fn.pic && pane.rawPic === Fn.pic, "(f) and it's the Feed's picture, each view's and each view's raw one: not kept as the same");
+    }
+    // (g) The Feed's picture again but asked for other folders (--unfold), or of another run (an engine started again): a new
+    // picture, not kept.
+    {
+      const Fn = main.feedsNow().get(RIFT), A = Fn.pic, like = o => ({ ...A, files: [...A.files], ...o });
+      assert.equal(lay.feedKeep(Fn, like({}), ["src/m1"]), null, "(g) the same seq asked for other folders: not kept");
+      assert.equal(lay.feedKeep(Fn, like({ run: (Number(A.run) || 0) + 7 }), Fn.meta?.unfolds ?? []), null, "(g) the same seq of another run: not kept");
+      assert.equal(lay.feedKeep(Fn, like({ unseen: 9 }), Fn.meta?.unfolds ?? []), null, "(g) the same seq and time saying something else (its unseen count): not kept");
+      assert(Fn.pic === A && A.files.length > 0, "(g) the Feed's picture as it was");
+    }
+    noErrors(w);
+    for (const r of w.roots) await S.closeCopy(r);
+    main.forgetFeeds?.();
+  } finally { CH.Book.prototype.hand = wasHand; }
+  pass("23: the same picture again (a quiet wait's end, asks at once, the lag's own answers, whole answers of the seq, a whole picture built for each ask): the Feed keeps the object its views drew, one picture of the seq alive (the Feed's, each view's and its raw one), the lag read by both views; a whole answer of the seq that says something new is a new picture for both and the Feed");
+}
+
 // ---- 17. A hot reload while a view's apply of the space's Book goes on ---------------------------------------------------
 // ((SHARE-2Cd) Herdr swaps a reload's old views out without their close() (watch.rs:571-582) and names every module of the
 // new build its own (mod.rs:5536), so the new build's views hold Feeds and Books of their own; the build before's Feeds

@@ -1213,7 +1213,12 @@ export class Monitor {
         if (pic === null) { this.asap = true; continue; }
         a.answer = pic;
         // ((SHARE-2C) The space's picture from now: its Feed's (numbered), every other view waiting woken in its own copy.)
-        if (F && pic?.kind === "picture") { this.feedN = feedPublish(F, pic, { unfolds, read: Number.isFinite(a.ms) ? a.ms : 0, wall: Number.isFinite(a.wall) ? a.wall : 0 }, this); pub = true; feedAskEnd(F, mine); }
+        // ((CAP-2Cd, MERGE-2M2h's what's left 3) The same picture again: the Feed keeps the object its views drew (feedKeep).)
+        if (F && pic?.kind === "picture") {
+          const kept = this.feedKeep(F, pic, unfolds);
+          if (kept) a.answer = kept.pic;
+          this.feedN = feedPublish(F, kept?.pic ?? pic, { unfolds, read: Number.isFinite(a.ms) ? a.ms : 0, wall: Number.isFinite(a.wall) ? a.wall : 0 }, this, kept?.lag ?? null); pub = true; feedAskEnd(F, mine);
+        }
       }
       } finally { if (mine && !pub) feedAskDrop(F, mine, this); }
       if (a.ok && a.answer.kind === "picture") {
@@ -1708,7 +1713,10 @@ export class Monitor {
       // written onto this.pic: under CRASH4's stage swap this.pic can be the staged picture, and the write was lost with it.)
       // ((SHOW-M8, changes-protocol.md's last section) The badge's seconds (lag_s, comet-core's own count) with the raw lag:
       // the bar and the hint line drawn again when they're not the seconds the bar drew last (lagDue).)
-      this.lagNow = { seq: this.pic.seq, s: pic.lag_s, ms: pic.behind_ms };
+      // ((CAP-2Cd) PIC the Feed's picture answered again (feedKeep): that answer's lag, the Feed's (feed.js feedPublish), by the
+      // shown space's own picture (joinPic: rawPic, as merged with added spaces PIC is another object).)
+      const lag = this.feed?.lag && this.feed.lag.pic === this.rawPic ? this.feed.lag : pic;
+      this.lagNow = { seq: this.pic.seq, s: lag.lag_s, ms: lag.behind_ms };
       if (this.lagDue()) this.refresh({ top: true, hint: true }, cx);
       if (this.lag) { this.lag = null; this.showHint(true); }
       return null;
@@ -1724,6 +1732,9 @@ export class Monitor {
       return null;
     }
     this.held = null;
+    // ((CAP-2Cd) The Feed's picture as it was answered again (feedKeep), taken here as a new picture (a view that hadn't drawn it:
+    // its first take from the Feed, or one with no picture): that newest answer's lag, as samePic's path reads it.)
+    if (this.feed?.lag && this.feed.lag.pic === this.rawPic) this.lagNow = { seq: pic.seq, s: this.feed.lag.lag_s, ms: this.feed.lag.behind_ms };
     for (const k of ["files", "outside", "procs", "alerts"]) if (!Array.isArray(pic[k])) pic[k] = [];
     // ((FW) Whole Mac: a terminal it no longer records, its processes ended (macSeen; a picture held meanwhile when it's taken).)
     this.macSeen(pic);
@@ -1879,8 +1890,40 @@ export class Monitor {
     // ((M3, E6) Another run's picture with the same seq (an engine started again): a new picture.)
     if (runOf(pic) !== runOf(a)) return false;
     if ((this.askedFor.get(pic) ?? null) !== (this.askedFor.get(a) ?? null)) return false;
-    const env = p => JSON.stringify([p.space ?? null, p.unseen ?? null, Array.isArray(p.alerts) ? p.alerts.length : 0, p.missed ?? null, p.hidden_reads ?? null]);
-    return env(pic) === env(a);
+    return picEnv(pic) === picEnv(a);
+  }
+  // ((CAP-2Cd, MERGE-2M2h's what's left 3) This view's answer PIC (the Book's picture of it), asked with --unfold folders
+  // UNFOLDS, the same picture again as Feed F's: its seq and run, its folders (the Feed's picture's ask), what it says of the
+  // space and its alerts (picEnv). comet-core answers the seq the views drew at a quiet wait's end, for the lag alone, and at
+  // every --wait 0 ask with nothing new (a changes answer with nothing set or gone; an empty picture's whole one), and the
+  // Feed took each as a new picture (the asking view's raw picture with it: joinPic) while the views kept the one they drew
+  // (samePic): two copies of one picture until the next. The Feed keeps its own object, this answer's lag beside it
+  // (LAG_KEYS, the Feed's lag: every view taking it reads them there, and the picture drawn stays untouched, show5 9), and
+  // the Book's picture handed last is that object again (Book.again), so nothing holds PIC. {pic: the object kept, which this
+  // view takes; lag}; null: a new picture, published as it is. PIC's time later than the Feed's (a whole picture built for
+  // the ask: no --changes): kept only when this view drew the Feed's and takes PIC as the same picture (samePic), its clock
+  // following that time as it would.)
+  feedKeep(F, pic, unfolds) {
+    const A = F?.pic;
+    if (!A || A === pic || !Number.isFinite(Number(pic?.seq)) || Number(pic.seq) !== Number(A.seq) || runOf(pic) !== runOf(A)) return null;
+    if (JSON.stringify(F.meta?.unfolds ?? []) !== JSON.stringify(unfolds ?? []) || picEnv(pic) !== picEnv(A)) return null;
+    const at = Number(pic.at);
+    if (at > Number(A.at)) {
+      this.askedFor.set(pic, JSON.stringify(unfolds));
+      if (this.pic !== A || !this.samePic(pic)) return null;
+      // (As stageBegin follows a same picture's later time; taken, PIC would stay as this view's raw picture: joinPic.)
+      if (at > this.now()) { this.base = at; this.got = Date.now(); }
+    }
+    const lag = { pic: A };
+    for (const k of LAG_KEYS) if (Object.prototype.hasOwnProperty.call(pic, k)) lag[k] = pic[k];
+    this.book?.again?.(A, pic);
+    // (And PIC lets go of its lists: the loop's frame, suspended at its next ask, can keep the object itself until that ask's
+    // answer (Node's V8 kept it in the async function's saved registers, a heap snapshot showed; Herdr's QuickJS keeps the
+    // loop's own locals while it waits).)
+    for (const k of Object.keys(pic)) delete pic[k];
+    delete pic.delta;
+    this.feedKept = (this.feedKept ?? 0) + 1;
+    return { pic: A, lag };
   }
   // (LAG) The picture kept during a gesture taken once it's over: at the drag's end (canvas.js dragEnd), or HOLD_MS after
   // a wheel's or a pinch's last step (one timer at a time). One made for a space the copy no longer shows is let go.
@@ -6710,6 +6753,12 @@ export function offEdge(h, s, room, inset, not = "right", side = "l", panel = nu
 // (FI) The files Inspector's kept place (shared comet.files.<form>), as keptRead; how long a touch lights its slot; the kinds said.
 // ((M3, E6's run id) A picture's run (a number: serve's start in µs, under 2^53), or null (an engine before E6, a replay).)
 function runOf(p) { return p?.run == null || !Number.isFinite(Number(p.run)) ? null : Number(p.run); }
+// (Monitor.samePic, feedKeep) What picture P says of its space and its alerts beside its lists: one that says something else
+// at the same seq is a new picture.
+function picEnv(p) { return JSON.stringify([p.space ?? null, p.unseen ?? null, Array.isArray(p.alerts) ? p.alerts.length : 0, p.missed ?? null, p.hidden_reads ?? null]); }
+// ((CAP-2Cd) The fields every answer carries of comet-core's lag as it answers (changes-protocol.md: they count no seq of
+// their own): feedKeep keeps them beside the picture the Feed keeps (feed.js feedPublish's LAG).)
+const LAG_KEYS = ["lag_s", "behind_ms", "backlog"];
 // ((FP) A refused track change in the engine's words (an address of another shape, the most it tracks), with its help.)
 const macWords = a => shown(`${hostWords(a.message || a.code)}${a.help ? ` \u00b7 ${hostWords(a.help)}` : ""}`);
 function filesRead(form) { const v = shared(`comet.files.${form}`); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }

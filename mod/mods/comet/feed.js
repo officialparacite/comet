@@ -38,7 +38,7 @@ export const FEED_POLL_MS = 100;
 // (Feed F let go: its Book's series table left, its picture and asks dropped, its holders forgotten.)
 function feedEnd(F) {
   F.book?.leave?.();
-  F.book = null; F.pic = null; F.meta = null;
+  F.book = null; F.pic = null; F.meta = null; F.lag = null;
   F.asks.clear();
   F.holders.clear();
 }
@@ -58,7 +58,7 @@ export function forgetFeeds() { for (const F of FEEDS.values()) feedEnd(F); FEED
 /** View M among the holders of space ID's Feed: the space's one, made with MAKE() (its Book) when it has none. */
 export function feedJoin(id, m, make) {
   let F = FEEDS.get(id);
-  if (!F) FEEDS.set(id, F = { id, holders: new Set(), book: make(), pic: null, n: 0, meta: null, asks: new Map(), whole: false });
+  if (!F) FEEDS.set(id, F = { id, holders: new Set(), book: make(), pic: null, n: 0, meta: null, lag: null, asks: new Map(), whole: false });
   F.holders.add(m);
   return F;
 }
@@ -100,9 +100,12 @@ export function feedAskDrop(F, a, m) {
   a.waiters.clear();
 }
 /** Picture PIC, handed by Feed F's Book for an answer M asked (META: {unfolds: the --unfold folders' words, read, wall}),
- * the Feed's from now (its number n one more); every other holder waiting on an ask woken in its own copy. */
-export function feedPublish(F, pic, meta, m) {
-  F.pic = pic; F.meta = meta; F.n++;
+ * the Feed's from now (its number n one more); every other holder waiting on an ask woken in its own copy. ((CAP-2Cd) LAG:
+ * {pic: PIC, lag_s, behind_ms, backlog} when PIC is the Feed's picture already, answered again (main.js feedKeep): that
+ * answer's lag, which every view taking PIC reads (main.js stageBegin) and which is never written onto PIC; null for a new
+ * picture, whose lag is its own.) */
+export function feedPublish(F, pic, meta, m, lag = null) {
+  F.pic = pic; F.meta = meta; F.lag = lag; F.n++;
   for (const h of F.holders) if (h !== m && h.feedWaits) h.feedWake?.();
   return F.n;
 }

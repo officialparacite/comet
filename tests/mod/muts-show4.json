@@ -134,7 +134,7 @@
  [
   "SM4-24 the repeat answer's behind_ms let be (re-aimed by SHOW-M8)",
   "main.js",
-  "      this.lagNow = { seq: this.pic.seq, s: pic.lag_s, ms: pic.behind_ms };\n      if (this.lagDue()) this.refresh({ top: true, hint: true }, cx);\n",
+  "      this.lagNow = { seq: this.pic.seq, s: lag.lag_s, ms: lag.behind_ms };\n      if (this.lagDue()) this.refresh({ top: true, hint: true }, cx);\n",
   ""
  ],
  [

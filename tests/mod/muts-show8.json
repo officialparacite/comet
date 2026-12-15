@@ -128,7 +128,7 @@
  [
   "SM8-21 (the badge) an answer for the lag alone not kept",
   "main.js",
-  "      this.lagNow = { seq: this.pic.seq, s: pic.lag_s, ms: pic.behind_ms };\n",
+  "      this.lagNow = { seq: this.pic.seq, s: lag.lag_s, ms: lag.behind_ms };\n",
   "\n"
  ],
  [

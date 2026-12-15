@@ -655,6 +655,10 @@ export class Book {
     if (gone) shareGone(T);
   }
   clear(why) { this.end(); this.trust = false; if (why) this.why = why; }
+  /** ((CAP-2Cd, MERGE-2M2h's what's left 3) The picture it handed last, PIC, kept by the space's Feed as OLD, the same picture
+   * its views drew (main.js feedKeep): OLD is the one handed last from now (the next hand's `from`, the run table's picture),
+   * so nothing holds PIC. */
+  again(old, pic) { if (this.last === pic) this.last = old; if (this.runsFor === pic) this.runsFor = old; }
   // ((SHOW-M2) An apply in slices (applyJob) let go before it ended: it answers null, and the held lists' digests are
   // worked out afresh (it may have changed some slots, not their digest yet). ((SHOW-M4) The slots marked cut: the next
   // whole picture is placed against the picture handed last.)

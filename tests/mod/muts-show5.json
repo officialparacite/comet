@@ -176,8 +176,8 @@
  [
   "SM5-33 the repeat's lag written onto the picture (re-aimed by SHOW-M8)",
   "main.js",
-  "      this.lagNow = { seq: this.pic.seq, s: pic.lag_s, ms: pic.behind_ms };",
-  "      this.pic.behind_ms = pic.behind_ms; this.pic.lag_s = pic.lag_s;"
+  "      this.lagNow = { seq: this.pic.seq, s: lag.lag_s, ms: lag.behind_ms };",
+  "      this.pic.behind_ms = lag.behind_ms; this.pic.lag_s = lag.lag_s;"
  ],
  [
   "SM5-36 the chips' state words the old ones",

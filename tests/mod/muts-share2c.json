@@ -56,8 +56,8 @@
  [
   "SH-9 (feedPublish) the Feed's picture not numbered anew: no view takes it",
   "feed.js",
-  "  F.pic = pic; F.meta = meta; F.n++;\n",
-  "  F.pic = pic; F.meta = meta;\n"
+  "  F.pic = pic; F.meta = meta; F.lag = lag; F.n++;\n",
+  "  F.pic = pic; F.meta = meta; F.lag = lag;\n"
  ],
  [
   "SH-10 (feedPublish) no waiting view woken in its copy",
@@ -152,8 +152,8 @@
  [
   "SH-33 (loop) the answer's picture not published",
   "main.js",
-  "        if (F && pic?.kind === \"picture\") { this.feedN = feedPublish(",
-  "        if (false) { this.feedN = feedPublish("
+  "        if (F && pic?.kind === \"picture\") {\n          const kept = this.feedKeep(F, pic, unfolds);",
+  "        if (false) {\n          const kept = this.feedKeep(F, pic, unfolds);"
  ],
  [
   "SH-34 (loop) a view's ask never given up when its answer isn't published",

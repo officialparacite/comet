@@ -1,0 +1,86 @@
+[
+ [
+  "CDF-0 (comment only) must survive",
+  "main.js",
+  "// ((CAP-2Cd) The fields every answer carries of comet-core's lag as it answers (changes-protocol.md: they count no seq of",
+  "// ((CAP-2Cd)  The fields every answer carries of comet-core's lag as it answers (changes-protocol.md: they count no seq of"
+ ],
+ [
+  "CDF-1 the same picture again published as a new one (the Feed keeps nothing)",
+  "main.js",
+  "          const kept = this.feedKeep(F, pic, unfolds);",
+  "          const kept = null;"
+ ],
+ [
+  "CDF-2 the kept picture published without the answer's lag",
+  "main.js",
+  "this, kept?.lag ?? null); pub = true; feedAskEnd(F, mine);",
+  "this, null); pub = true; feedAskEnd(F, mine);"
+ ],
+ [
+  "CDF-3 the Book's picture handed last left the answer's",
+  "main.js",
+  "    this.book?.again?.(A, pic);\n",
+  ""
+ ],
+ [
+  "CDF-4 the answer keeps its lists once kept",
+  "main.js",
+  "    for (const k of Object.keys(pic)) delete pic[k];\n    delete pic.delta;\n",
+  ""
+ ],
+ [
+  "CDF-5 a same-seq answer that says something else kept as the same",
+  "main.js",
+  " || picEnv(pic) !== picEnv(A)) return null;",
+  ") return null;"
+ ],
+ [
+  "CDF-6 a same-seq answer for other folders kept as the same",
+  "main.js",
+  "    if (JSON.stringify(F.meta?.unfolds ?? []) !== JSON.stringify(unfolds ?? []) || picEnv(pic) !== picEnv(A)) return null;",
+  "    if (picEnv(pic) !== picEnv(A)) return null;"
+ ],
+ [
+  "CDF-7 a same-seq answer of another run kept as the same",
+  "main.js",
+  " || Number(pic.seq) !== Number(A.seq) || runOf(pic) !== runOf(A)) return null;",
+  " || Number(pic.seq) !== Number(A.seq)) return null;"
+ ],
+ [
+  "CDF-8 a later time kept without the clock following it",
+  "main.js",
+  "      if (at > this.now()) { this.base = at; this.got = Date.now(); }\n",
+  ""
+ ],
+ [
+  "CDF-9 the asking view takes its own answer though the Feed kept its picture",
+  "main.js",
+  "          if (kept) a.answer = kept.pic;\n",
+  ""
+ ],
+ [
+  "CDF-10 Book.again a no-op",
+  "changes.js",
+  "  again(old, pic) { if (this.last === pic) this.last = old; if (this.runsFor === pic) this.runsFor = old; }",
+  "  again(old, pic) { }"
+ ],
+ [
+  "CDF-11 a view taking the Feed's picture again reads the picture's own lag, not the answer's",
+  "main.js",
+  "      const lag = this.feed?.lag && this.feed.lag.pic === this.rawPic ? this.feed.lag : pic;",
+  "      const lag = pic;"
+ ],
+ [
+  "CDF-12 the answer's lag written onto the picture the views drew (SHOW-M5's finding 12)",
+  "main.js",
+  "    for (const k of LAG_KEYS) if (Object.prototype.hasOwnProperty.call(pic, k)) lag[k] = pic[k];",
+  "    for (const k of LAG_KEYS) if (Object.prototype.hasOwnProperty.call(pic, k)) lag[k] = A[k] = pic[k];"
+ ],
+ [
+  "CDF-13 the Feed's picture taken fresh with its own old lag, not the newest answer's",
+  "main.js",
+  "    if (this.feed?.lag && this.feed.lag.pic === this.rawPic) this.lagNow = { seq: pic.seq, s: this.feed.lag.lag_s, ms: this.feed.lag.behind_ms };\n",
+  ""
+ ]
+]
