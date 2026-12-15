@@ -1155,7 +1155,7 @@ if (on(15)) {
   // reel the two runs' panes then made their layouts from timers 15 ms apart (the 1 s relayout while rows fade,
   // keepFading, armed when the first layout was done), and a picture pushed inside those 15 ms was taken after a relayout
   // of the one before in one run and before it in the other: their busy folds (BUSY_AT and BUSY_OPEN, carried from layout
-  // to layout), their scrolls and the rows drawn whole beyond the screen (list.js shows' band) differed at 14 of 150
+  // to layout), their scrolls and the rows drawn whole beyond the screen (list.js shows' band) differed at 15 of 150
   // pictures, with every row on screen drawn in both (the PC's and the Mac's "picture 3 differs" at bdf303e2). So the
   // space's first picture, the first every view of both runs takes, read as a whole picture takes STAGE_READ_MS of
   // Herdr's time here: the Date.now() that ends its parse reads that much later, once (engine.js: the next call after the
