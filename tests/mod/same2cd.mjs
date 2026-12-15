@@ -59,6 +59,10 @@ const w = await world({ spaces: [SP], start: false, history: 0, props: {}, panes
   shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: SP.id } }, "comet.show.busy": false, "comet.dead": "gray", layout: "ram" } });
 const core = w.core, series = new Map();
 core.e8 = true;
+// ((MEM-2C3) SAME2CD_OLD=1: his engine before round 2c's (the procs whole in every answer, no v on them, --lag-drawn
+// refused), the base's run too (the child takes this environment): a build that holds its pictures for changes draws what
+// one taking each whole draws.)
+if (process.env.SAME2CD_OLD === "1") { core.procsWhole = true; core.noLagDrawn = true; }
 core.series = { get: k => { let X = series.get(k); if (!X) series.set(k, X = FK.changesSeries([60000, 4])); return X; }, set: (k, v) => series.set(k, v), clear: () => series.clear(), has: k => series.has(k) };
 w.h.clock = P0.at;
 core.push(P0);
@@ -91,5 +95,7 @@ if (OUT) { writeFileSync(OUT, JSON.stringify(frames)); process.exit(0); }
 if (!base) { console.log(`same2cd: ${frames.length} frames drawn (no COMET_BASE: nothing compared); first ${frames.slice(0, 3).join(" ")}`); process.exit(0); }
 const first = frames.findIndex((h, i) => h !== base[i]);
 assert(first === -1 && frames.length === base.length, `Busy folders open off: frame ${first} of ${frames.length} differs from COMET_BASE's (${base.length} frames; ${frames[first]} against ${base[first]})`);
-console.log(`PASS: Busy folders open off: all ${frames.length} frames of a pane drawn, off screen 6 s and back, byte for byte COMET_BASE's (${REEL ? "his own pictures" : "the look-alike"}, ${N} pictures)`);
+// ((MEM-2C3) How the pane's asks were answered (changes, whole), so a run on the old engine shows which way it went.)
+const asked = pane?.monitor?.changesN ?? null;
+console.log(`PASS: Busy folders open off: all ${frames.length} frames of a pane drawn, off screen 6 s and back, byte for byte COMET_BASE's (${REEL ? "his own pictures" : "the look-alike"}, ${N} pictures${process.env.SAME2CD_OLD === "1" ? ", his old engine" : ""}; asked ${JSON.stringify(asked)})`);
 console.log("same2cd: 1 passed");
