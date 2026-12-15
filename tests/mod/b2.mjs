@@ -417,6 +417,8 @@ if (section === 3 && (ONLY === null || ONLY === 3)) {
 // ---- only, asked no more; running and no_space said plainly. (The tree's rows and its idle words where the boxes'.) --
 // ((FIXF-2, item 59) re-aimed: the idle line is the videos' two ways now, "scroll ↕ the list" first at every width.)
 const IDLE = "scroll \u2195the list";
+// ((ALERT-2C) The chips' words with none on: what the ⚠ chip says too, as every chip.)
+const CHIPS_NONE = "None on: everything shows \u00b7 click a chip to show only its kind";
 const plainHint = w => { const s = text(w.byId("comet-hint")) + text(w.byId("map-notice")); assert(!/herdr\.[a-z]/i.test(s), `Herdr's prefix shown: ${s}`); return s; };
 if (on()) {
   const { ENGINE_WORDS } = await import("./fakecore.mjs");
@@ -610,7 +612,8 @@ if (on()) {
     assert.deepEqual(w.core.calls[0], ["open", "--space", RIFT], "open --space ID first");
     assert.equal(w.core.calls[1][0], "next", "then next");
     const open = w.h.shared.get("comet.open");
-    assert.deepEqual(open, { at: open.at, spaces: [{ id: RIFT, name: "rift", unseen: 0 }] }, `comet.open from the answer: ${JSON.stringify(open)}`);
+    // ((ALERT-2C) Re-aimed: no `unseen` kept (nothing reads a space's alerts not seen yet: the tabs' and RAM's red dots went).)
+    assert.deepEqual(open, { at: open.at, spaces: [{ id: RIFT, name: "rift" }] }, `comet.open from the answer: ${JSON.stringify(open)}`);
     assert(m.pic.space.open === true && m.nav.opened, "(the picture says it's open)");
     await w.click("top-back");
     await w.command("back");
@@ -1294,14 +1297,15 @@ if (on()) {
     noErrors(w);
   }
   {
-    // (#53's M2 block) The ✕, then the copy ends: the place stays forgotten; comet.open carries the unseen alerts.
+    // (#53's M2 block) The ✕, then the copy ends: the place stays forgotten; ((ALERT-2C) re-aimed) comet.open carries no
+    // unseen alerts (nothing shows them: 031f6248 kept the engine's count there for the tabs' and RAM's red dots).
     const w = await tw({ pics: [FAM], claim: true, start: false });
     w.core.unseen[RIFT] = 2;
     w.open();
     await w.frame();
     await w.resize(1800, 1100);
     await S.advance(200);
-    assert.equal(w.h.shared.get("comet.open")?.spaces?.[0]?.unseen, 2, "comet.open: rift, 2 unseen");
+    assert.deepEqual(w.h.shared.get("comet.open")?.spaces?.[0], { id: RIFT, name: "rift" }, "comet.open: rift, its unseen 2 not kept");
     const m = w.monitor();
     S.call(w.root, "event", cx => m.select("row:src/b.rs", cx));
     await w.frame();
@@ -2955,20 +2959,22 @@ if (on()) {
     assert(!w.byId(`insp-proc:${cat.id}`) && !m.hovers.some(h => h.el === `insp-proc:${cat.id}`) && !hintText(w).startsWith("cat (pid"), `the row gone from under the pointer: dropped, its words with it (${m.hovers.map(h => h.el)})`);
     await w.moveTo(["top-kind:alert"]);
     assert.equal(m.topHover()?.el, "top-kind:alert", `the ⚠ chip found by the pointer (${m.hovers.map(h => h.el)})`);
-    assert(hintText(w).includes("1 alert since you last looked"), hintText(w));
+    // ((ALERT-2C) Re-aimed: the ⚠ chip says the chips' words as every chip does (031f6248 added "1 alert since you last
+    // looked"); the click words are its own.)
+    assert(hintText(w).startsWith(CHIPS_NONE) && hintNow(w).endsWith("turn alerts on"), hintNow(w));
     noErrors(w);
   }
   {
     const w = await tw({ pics: [FAM], claim: false });
     await w.moveTo(["top-kind:alert"]);
-    assert(hintText(w).includes("1 alert since you last looked"));
+    assert(hintText(w).startsWith(CHIPS_NONE) && hintNow(w).endsWith("turn alerts on"), hintNow(w));
     w.core.push({ ...JSON.parse(JSON.stringify(FAM)), seq: FAM.seq + 4 });
     await w.frame();
-    assert(hintText(w).includes("1 alert since you last looked"), `the chip still under the pointer speaks: ${hintNow(w)}`);
+    assert(hintText(w).startsWith(CHIPS_NONE) && hintNow(w).endsWith("turn alerts on"), `the chip still under the pointer speaks: ${hintNow(w)}`);
     w.core.push({ ...JSON.parse(JSON.stringify(FAM)), seq: FAM.seq + 5, unseen: 0, alerts: [] });
     await w.frame();
-    // ((M6b) Re-aimed to R2F-e's words at 0 (its item 5: "No alerts since you last looked", what the ⚠ counts; no click).)
-    assert(w.byId("top-kind:alert") && hintText(w).includes("no alerts since you last looked"), `nothing unseen: the chip stays (gray at 0), its words say so (${hintText(w)})`);
+    // ((M6b) Re-aimed to R2F-e's words at 0; ((ALERT-2C)) the chips' words at 0 too, nothing said of alerts not seen.)
+    assert(w.byId("top-kind:alert") && hintText(w).startsWith(CHIPS_NONE) && !/since you last looked/.test(hintNow(w)), `no alerts: the chip stays (gray at 0), its words the chips' (${hintNow(w)})`);
     await w.moveTo([]);
     assert(hintNow(w).includes(IDLE), `off it: the idle words again (${hintNow(w)})`);
     noErrors(w);
@@ -3894,7 +3900,8 @@ if (on()) {
   await w.frame();
   // ((M7) P1's bar: the mark and the gear are rows of the "…" menu, their words on the hint line as their own.)
   const top = async (id, want, right) => { const el = await w.viaMore(id); await w.hover(el); const s = hintText(w); assert(want.test(s), `${id}: ${s}`); if (right) assert(hintNow(w).endsWith(right), `${id}: ${hintNow(w)}`); await w.hover(el, false); if (el !== id && m.menu) await w.click("top-overflow"); };
-  await top("top-kind:alert", /^None on: everything shows · click a chip to show only its kind · 1 file with an alert · 1 alert since you last looked: cat \(pid 5120\), which kiro ran touched ~\/\.ssh\/id_ed25519$/, "click  turn alerts on");
+  // ((ALERT-2C) Re-aimed: the chips' words alone (031f6248: "· 1 file with an alert · 1 alert since you last looked: cat …").)
+  await top("top-kind:alert", /^None on: everything shows · click a chip to show only its kind$/, "click  turn alerts on");
   await top("top-missed", /^missed 120: the watcher dropped that many events because comet-core fell behind/);
   await top("top-mark", /^Watched all the time: off · rift is watched only while this monitor is open$/, "click  turn it on");
   await top("top-gear", /^comet's settings/, "click  open");

@@ -314,24 +314,25 @@ if (on(8)) {
   for (let i = 0; i < 20 && m.pic?.seq !== 1; i++) await w.frame(20);
   await w.frame();
   const chipN = () => text(w.byId("top-kind:alert"));
-  assert.equal(chipN(), "3", "(id_rsa, credentials, hosts.yml)");
+  // ((ALERT-2C) Re-aimed: the files whose rows live, seen or not (031f6248: 3, the unseen alerts' id_rsa and credentials too).)
+  assert.equal(chipN(), "1", "(hosts.yml: the one alert's file whose row lives)");
   const A0 = m.alertsFor, P0 = A0?.P;
-  assert(P0 && P0.unseen instanceof Set && Array.isArray(P0.rest), `(the alerts' files kept with the count: ${JSON.stringify(Object.keys(A0 ?? {}))})`);
+  assert(P0 && Array.isArray(P0.files) && P0.files.length === 4 && !("unseen" in P0), `(the alerts' files kept with the count: ${JSON.stringify(Object.keys(A0 ?? {}))})`);
   // (A relayout of the same picture, hosts.yml's row still living: the same files, not sorted out again.)
   S.call(w.root, "event", cx => { m.relayout(); m.refresh({ top: true, map: true, insp: true, hint: true }, cx); });
   await w.frame();
   assert(m.alertsFor.L !== A0.L && m.alertsFor.p === A0.p, "(a new layout of the same picture)");
   assert.equal(m.alertsFor.P, P0, "the alerts' files kept for the picture: not sorted out again at a layout");
-  assert.equal(chipN(), "3", "the count the same");
-  // (hosts.yml's row dies: a death's layout of the same picture counts 2, with the same files.)
+  assert.equal(chipN(), "1", "the count the same");
+  // (hosts.yml's row dies: a death's layout of the same picture counts 0, with the same files.)
   await w.frame(9000); await w.frame(); await w.frame();
   assert(m.alertsFor.p === A0.p && m.alertsFor.P === P0, "(the death's layouts: the same picture, the same files)");
-  assert.equal(chipN(), "2", "the lives pass runs at every layout: hosts.yml's row gone, 2");
+  assert.equal(chipN(), "0", "the lives pass runs at every layout: hosts.yml's row gone, 0");
   // (A new picture, all seen but hosts.yml written again: new files sorted out.)
   w.core.push(alertScene(H().clock + 50, 2, { unseen: 0, liveAgo: 500 }));
   for (let i = 0; i < 20 && m.pic?.seq !== 2; i++) await w.frame(20);
   await w.frame();
-  assert(m.alertsFor.P !== P0 && m.alertsFor.P.unseen.size === 0, "a new picture's alerts' files sorted out again");
+  assert(m.alertsFor.P !== P0 && m.alertsFor.P.files.length === 4, "a new picture's alerts' files sorted out again");
   assert.equal(chipN(), "1", "all seen: hosts.yml alone, its row living");
   noErrors(w);
   pass("8: ⚠'s count keeps the alerts' files a picture (no sort of every alert at a layout); the lives pass runs at every layout; a new picture's files sorted out again");
@@ -742,16 +743,22 @@ if (on(18)) {
   for (let i = 0; i < 20 && m.pic?.seq !== 1; i++) await w.frame(20);
   await w.frame();
   const chipN = () => text(w.byId("top-kind:alert"));
-  assert.equal(chipN(), "3", "(⚠ 3: id_rsa, credentials, hosts.yml)");
+  // ((ALERT-2C) Re-aimed: hosts.yml alone, the one alert's file whose row lives (031f6248: 3, the unseen alerts' files too).)
+  assert.equal(chipN(), "1", "(⚠ 1: hosts.yml)");
   const A1 = m.alertsFor;
-  // (18a: a new picture, all seen but hosts.yml written again: ⚠ 1. Its memo then left as one of picture 1, as a path that
-  // let the picture go without alertsMoved would leave it: ⚠ still counts picture 2's own files.)
-  w.core.push(alertScene(H().clock + 50, 2, { unseen: 0, liveAgo: 500 }));
+  // (18a: a new picture whose one alert is on credentials, read again just now, hosts.yml written again with no alert: ⚠ 1.
+  // Its memo then left as one of picture 1, as a path that let the picture go without alertsMoved would leave it: ⚠ still
+  // counts picture 2's own files, not picture 1's (SM8-13: hosts.yml and credentials, 2).)
+  const p2 = alertScene(H().clock + 50, 2, { unseen: 0 });
+  p2.outside[1] = entry(SECRET2, [[N, "read", 2, p2.at - 500]], { sensitive: true });
+  p2.outside[2] = entry(SEEN_LIVE, [[K, "write", 3, p2.at - 500]]);
+  p2.alerts = [{ path: SECRET2, proc: N, at: p2.at - 500 }];
+  w.core.push(p2);
   for (let i = 0; i < 20 && m.pic?.seq !== 2; i++) await w.frame(20);
-  await w.frame();
-  assert.equal(chipN(), "1", "(picture 2: hosts.yml alone)");
+  await w.frame(); await w.frame(1500); await w.frame();
+  assert.equal(chipN(), "1", "(picture 2: credentials alone)");
   m.alertsFor = A1;
-  assert.equal(m.alertCount(), 1, "⚠ counts the drawn picture's alerts' files, whatever memo is left (SM8-13: picture 1's files, its unseen counted again)");
+  assert.equal(m.alertCount(), 1, "⚠ counts the drawn picture's alerts' files, whatever memo is left (SM8-13: picture 1's files, 2)");
   // (Each let-go's memo as it ends, before anything draws.)
   const ends = [];
   for (const name of ["fail", "follow"]) { const f0 = m[name].bind(m); m[name] = (...a) => { const r = f0(...a); ends.push({ name, pic: m.pic ?? null, memo: m.alertsFor ?? null, countsL: m.countsFor?.L }); return r; }; }
@@ -767,7 +774,7 @@ if (on(18)) {
   w.core.push(alertScene(H().clock + 50, 3));
   for (let i = 0; i < 80 && m.pic?.seq !== 3; i++) await w.frame(50);
   await w.frame();
-  assert.equal(chipN(), "3", "(the engine back: rift's picture 3, ⚠ 3)");
+  assert.equal(chipN(), "1", "(the engine back: rift's picture 3, ⚠ 1)");
   w.core.bySpace = { sp2: [] };
   S.setShared("comet.mark", { space: "sp2", at: H().clock });
   for (let i = 0; i < 30 && m.space?.id !== "sp2"; i++) await w.frame(20);
@@ -789,7 +796,7 @@ if (on(18)) {
   for (let i = 0; i < 20 && m.pic?.seq !== 1; i++) await w.frame(20);
   await w.frame();
   const pic = m.pic;
-  assert(pic && m.alertCount() === 3 && m.alertsFor?.p === pic, `(the pane shows rift, ⚠ counts 3: ${m.alertCount()})`);
+  assert(pic && m.alertCount() === 1 && m.alertsFor?.p === pic, `(the pane shows rift, ⚠ counts 1: ${m.alertCount()})`);
   // (What the memo holds the moment closeMine has let the picture go, before any draw.)
   let held;
   const was = m.nav.closeMine;

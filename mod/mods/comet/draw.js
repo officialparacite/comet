@@ -611,14 +611,14 @@ function trackChip(T, act, pane, room = Infinity, small = false) {
   return { el, w };
 }
 // (FTop) The tabs (tabs.js tabsOf: the spaces comet records, then Whole Mac), right of the spaces' chip (comet's icon
-// and its ▾, the @ chip without a name: the spaces' list, to show one comet doesn't record yet). The shown one lit; a
-// red dot while its space has unseen alerts; a ✕ on those comet may stop recording. At most ROOM wide: the names cut
+// and its ▾, the @ chip without a name: the spaces' list, to show one comet doesn't record yet). The shown one lit
+// ((ALERT-2C) no red dot for alerts not seen yet); a ✕ on those comet may stop recording. At most ROOM wide: the names cut
 // (to three letters at the least), then a "+N" tab for those left out (it opens the spaces' list). As markChip: {el, w,
 // nameW: 0}; T.tabsDrawn(ids) told the ids drawn.
 export const TAB_CAPS = [160, 120, 90, 60, 0].map(c => c * U);
 export const tabW = (t, cap, pane) => {
   const size = pane ? 12 * U : 13 * U, x = pane ? 16 * U : 18 * U, least = 3 * size * 0.6;
-  return 10 * U + textW(fit(t.name, size, t.mac ? Infinity : Math.max(least, cap)), size) + (t.unseen > 0 ? 11 * U : 0) + (t.close ? 4 * U + x + 3 * U : 10 * U) + (t.join ? x + 2 * U : 0);
+  return 10 * U + textW(fit(t.name, size, t.mac ? Infinity : Math.max(least, cap)), size) + (t.close ? 4 * U + x + 3 * U : 10 * U) + (t.join ? x + 2 * U : 0);
 };
 // (The contract's default, Dec 11: in a full bar the tab names are cut first; the field gives way to its magnifier only
 // where even the chip, the shown tab and Whole Mac at their least (and a "+N" when there are others) don't fit beside it,
@@ -653,8 +653,7 @@ function tabsBar(T, act, pane, room, barGap = 4 * U) {
       .on_hover((on, cx) => act.hover({ id, kind: "tab", tab: t.id }, 1, on, cx))
       .child(h_flex().id(`top-tab-name:${t.id}`).flex_1().min_w(0).h_full().pl(10 * U).items_center().cursor_pointer()
         .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.tab(t.id, cx))
-        .child(div().flex_none().text_size(size).font_weight(t.here ? 700 : 500).text_color(t.here ? FG : MUTED).whitespace_nowrap().child(name))
-        .when(t.unseen > 0, el => el.child(div().id(`top-tab-dot:${t.id}`).flex_none().ml(5 * U).size(6 * U).rounded(3 * U).bg(RED))));
+        .child(div().flex_none().text_size(size).font_weight(t.here ? 700 : 500).text_color(t.here ? FG : MUTED).whitespace_nowrap().child(name)));
     // ((C2, round 2) Several spaces in one view: a tab's + (its room kept, shown while the pointer is on the tab, T.tabHot)
     // adds its space's processes to this view; added, the tab outlined violet and the slot a ✕ that takes it out (the
     // stop-recording ✕ hidden meanwhile: main.js gives it close false).)

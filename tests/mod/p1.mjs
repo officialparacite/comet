@@ -55,7 +55,7 @@ if (on("1")) {
   assert.equal(opv(w.byId("comet-hint"), "h"), 44, "the hint line 44 px tall");
   { const hint = w.byId("comet-hint"), t = w.tree(), sizes = t.all.filter(n => w.ancestors(n, t).includes(hint)).map(n => opv(n, "text_size")).filter(x => x !== undefined);
     assert(sizes.length && sizes.every(x => x === 13), `the hint line's words at 13 px (${sizes})`); }
-  // The shown tab: lit, its dot (red while its space has unseen alerts); its ✕ only under the pointer.
+  // The shown tab: lit, its dot ((ALERT-2C) never red: no sign for alerts not seen); its ✕ only under the pointer.
   assert(!w.byId(`top-tab-x:${RIFT}`) && (w.byId(`top-tab-dot:${RIFT}`) || w.byId(`top-tab-live:${RIFT}`)), "the shown tab's dot, no ✕ at rest");
   await w.hover(tab);
   assert(w.byId(`top-tab-x:${RIFT}`), "its ✕ under the pointer");
@@ -344,8 +344,8 @@ if (on("b2")) {
   pass("(P1b item 2) tree mode's Look menu and kinds' menu at the videos' px as the \"…\" menu: 4 px under the bar, 28 px rows with 13 px words (the Look's chips and values 12 px, 20 px chips and steps, 28 x 16 switches, the presets' row 52), the Look under the \"…\" and 344 px wide, the kinds' under the chips with 13 px icons");
 }
 
-// ---- (P1b) 3. the tab's dot as the videos draw it: FG on the shown tab while its space records, its alerts not seen too
-// ---- (the ⚠ chip says those); a tab not shown: a red dot while its space has alerts not seen, none without -------------
+// ---- (P1b) 3. the tab's dot as the videos draw it: FG on the shown tab while its space records, its alerts not seen too;
+// ---- ((ALERT-2C, re-aimed: the owner's "it's ok if there is no sign") a tab not shown: no dot, alerts not seen or not) -
 if (on("b3")) {
   const API = riftSpace({ id: "sp2", name: "api", index: 2, active: false, folder: "/Users/owner/api" });
   // (Both recorded: comet-core's open answer names them, the api space with N alerts not seen; comet.open as it shares it.)
@@ -359,8 +359,11 @@ if (on("b3")) {
   assert(live && opv(live, "bg") === LK.FG && !w.byId(`top-tab-dot:${RIFT}`), "the shown tab's dot FG with its alerts not seen (not red)");
   // ((SHOW-M7, the lead's call) The ⚠ chip counts the files its alerts name: the picture lists one alert, on one file.)
   assert(w.byId("top-kind:alert") && m.alertCount() === 1 && text(w.byId("top-kind:alert")).includes("1"), `the ⚠ chip says them: the files (${text(w.byId("top-kind:alert"))})`);
-  const api = w.byId("top-tab-dot:sp2");
-  assert(w.byId("top-tab:sp2") && api && opv(api, "bg") === LK.RED && !w.byId("top-tab-live:sp2"), "a tab not shown: its dot red while its space has alerts not seen");
+  // ((ALERT-2C) Re-aimed: 031f6248 drew a red dot here, api having 2 alerts not seen.)
+  assert(w.byId("top-tab:sp2") && !w.byId("top-tab-dot:sp2") && !w.byId("top-tab-live:sp2"), "a tab not shown: no dot while its space has alerts not seen (no sign for them)");
+  await w.hover("top-tab:sp2");
+  assert(!/alert/.test(hintNow(w)), `nor do its words say them (031f6248: "· 2 alerts you haven't seen") (${hintNow(w)})`);
+  await w.hover("top-tab:sp2", false);
   await w.hover(`top-tab:${RIFT}`);
   assert(w.byId(`top-tab-x:${RIFT}`) && !w.byId(`top-tab-live:${RIFT}`), "the shown tab under the pointer: its ✕ in the dot's place");
   await w.hover(`top-tab:${RIFT}`, false);
@@ -370,7 +373,7 @@ if (on("b3")) {
   assert(q.byId(`top-tab-live:${RIFT}`) && opv(q.byId(`top-tab-live:${RIFT}`), "bg") === LK.FG, "no alerts: the shown tab's dot FG");
   assert(q.byId("top-tab:sp2") && !q.byId("top-tab-dot:sp2") && !q.byId("top-tab-live:sp2"), "a tab not shown, no alerts: no dot");
   noErrors(q);
-  pass("(P1b item 3) the tab's dot as the videos draw it: FG (\"rift ●\") on the shown tab while its space records, its alerts not seen too (the ⚠ chip says those); a tab not shown, a red dot while its space has alerts not seen and none without; the shown tab's ✕ in the dot's place under the pointer");
+  pass("(P1b item 3) the tab's dot as the videos draw it: FG (\"rift ●\") on the shown tab while its space records, its alerts not seen too; (ALERT-2C) a tab not shown, no dot and no words for its alerts not seen; the shown tab's ✕ in the dot's place under the pointer");
 }
 
 console.log(`p1: ${passed} sections passed`);

@@ -7,6 +7,10 @@
 // filters and settings (no filter, a search, its ids standing in, the chips' kinds, tracking, the pick, the count, the
 // whole space, the own-files switch, the ticks' speed, the pointer's hold, a history entry's unfold as main.js
 // histUnfold makes it, the mark moving to another space and Whole Mac's).
+// ((ALERT-2C, the owner: an alert "behaves like any other") Re-aimed: tree mode's set holds no unseen alert's box (its
+// clock runs, it leaves the drawn set when its ticks run out, it counts among those still losing ticks), so merge-r2's
+// set (and view.js's, on the pictures a series gives it) is asked each picture as it would answer with nothing unseen
+// (seenOf); treeVisible gets the picture as it is, its unseen alerts and all.)
 //   node tests/mod/r2fd.mjs        (COMET_MOD=<a mod folder>: the planted bugs' copy, tests/mod/muts-r2fd.json)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -43,6 +47,10 @@ function sameSet(a, b, where, probe = [], list = true) {
   for (const k of FIELDS) if (k !== "boxes" || list) assert.deepEqual(sorted(a[k]), sorted(b[k]), `${where}: ${k}`);
   for (const k of ["decaying", "matches", "gray", "most", "packed"]) assert.deepEqual(a[k], b[k], `${where}: ${k}`);
 }
+// ((ALERT-2C) Picture PIC as merge-r2's set takes it: with nothing unseen (one copy a picture, so a picture given again is
+// the same object; a picture with none unseen is itself).)
+const SEEN_PIC = new WeakMap();
+const seenOf = pic => { if (!pic || typeof pic !== "object" || !(Number(pic.unseen) > 0)) return pic; let c = SEEN_PIC.get(pic); if (!c) { c = { ...pic, unseen: 0 }; SEEN_PIC.set(pic, c); } return c; };
 function sameHealth(a, b, where) {
   assert.equal(a.boxes.size, b.boxes.size, `${where}: the Health's boxes`);
   for (const [p, x] of b.boxes) {
@@ -50,7 +58,7 @@ function sameHealth(a, b, where) {
     assert(y, `${where}: the Health has ${p}`);
     assert.deepEqual([y.h, y.at, y.last, y.from, [...y.by].sort()], [x.h, x.at, x.last, x.from, [...x.by].sort()], `${where}: the Health of ${p}`);
   }
-  assert.equal(a.pic, b.pic, `${where}: the Health's picture`);
+  assert.equal(seenOf(a.pic), b.pic, `${where}: the Health's picture`);
 }
 const SEEN = { held: 0, folded: 0, lit: 0, decaying: 0, still: 0, none: 0, matches: 0 };
 const reached = (...ks) => { for (const k of ks) assert(SEEN[k] > 0, `the series reached ${k}`); for (const k of Object.keys(SEEN)) SEEN[k] = 0; };
@@ -63,7 +71,7 @@ function series(name, pics, O = () => ({}), UNFOLD = null, OLD = null) {
     // ((MD, round 2: "nothing is exempt") Tree mode folds no program's own files: merge-r2's set is asked with own off for
     // every variant (ownOff and ownFlip are plain's now).)
     const o = { now: pic.at, ...O(pic, i), own: false }, where = `${name}, picture ${i + 1}`;
-    const r = REF.visibleSet(pic, { ...o, health: Hr }), n = (OLD?.(pic, i) ? NV.visibleSet : NEW.treeVisible)(pic, { ...o, health: Hn });
+    const r = REF.visibleSet(seenOf(pic), { ...o, health: Hr }), n = OLD?.(pic, i) ? NV.visibleSet(seenOf(pic), { ...o, health: Hn }) : NEW.treeVisible(pic, { ...o, health: Hn });
     const probe = [...(pic.procs ?? []).map(p => p.at).filter(x => typeof x === "string"), ...(pic.files ?? []).map(e => e.path), ...(pic.outside ?? []).map(e => e.path)];
     // (The set before's drawn set, not listed, answers no more once this one's made: nothing holds one so long.)
     if (kept && !OLD?.(pic, i) && kept[0].boxes instanceof NEW.Drawn && !kept[0].boxes.made && kept[0].boxes.tv === Hn.tv) assert.throws(() => kept[0].boxes.has("x"), /older visible set/, `${where}: an older drawn set refused`);
@@ -221,10 +229,10 @@ const VARIANTS = {
     // (an alert on an own file; cargo's other file turns sensitive)
     P(3, A + 500, [F("src/a.rs", "r@2", 3, A - 50)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20, { sensitive: true })], [cargo, rg],
       [{ path: "~/.cargo/registry/x", proc: "c@1", at: A + 400 }], 1),
-    // (the clock jumps with nothing new, the alert unseen: only its box keeps its ticks, held)
+    // (the clock jumps with nothing new, the alert unseen: ((ALERT-2C)) its box's ticks run out as any other's)
     P(4, A + 5500, [F("src/a.rs", "r@2", 3, A - 50)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg],
       [{ path: "~/.cargo/registry/x", proc: "c@1", at: A + 400 }], 1),
-    // (the alert seen: its box alone still lives, on the ticks its held clock kept)
+    // (the alert seen: nothing changes for its box, unseen or seen alike)
     P(4, A + 6000, [F("src/a.rs", "r@2", 3, A - 50)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg],
       [{ path: "~/.cargo/registry/x", proc: "c@1", at: A + 400 }], 0),
     // (a new box whose ticks end last of all, then gone while every other has run out)

@@ -183,7 +183,7 @@ export function nextLife(L, u) {
   let at = Infinity, death = false;
   for (const r of L.rows) {
     // ((MOD-2C6, the lead's call, Dec 14 18:55) A sensitive row's end too: it goes at its life like any row (red to the end:
-    // no dimming, no bulb), unless the ⚠ hold keeps it (main.js alertUnfold).)
+    // no dimming, no bulb); ((ALERT-2C) nothing holds it past its life, seen or not.)
     if (!(lives(r) || (r.sens && r.ticks != null && !r.gray)) || !(r.ticks > 0)) continue;
     const end = u.ends.get(r.key);
     // (A row past its end at the last death's layout (U.after) is kept by something else: no layout again for it.)
