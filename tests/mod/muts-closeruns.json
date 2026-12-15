@@ -220,5 +220,11 @@
   "join.js",
   "return more.length ? { ...a, runs: [...(Array.isArray(a.runs) ? a.runs : []), ...more] } : a;",
   "return more.length ? { ...a, runs: [...more] } : a;"
+ ],
+ [
+  "CR-44 (tree.js runTop) a run key its own top",
+  "tree.js",
+  "export function runTop(pic, key) { return typeof key === \"string\" ? runWalk(key, runsOf(pic), walkCtx(pic)).top : null; }",
+  "export function runTop(pic, key) { return typeof key === \"string\" ? key : null; }"
  ]
 ]

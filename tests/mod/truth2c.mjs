@@ -2771,6 +2771,8 @@ if (on(25)) {
     const ah = TR.closeRecord(p1b, "h", T0, 10_000), ai = TR.closeRecord(p1b, "i", T0, 10_000);
     assert.deepEqual([ah.runs, ai.runs], [[AG1], [WK1]], `an agent known by its terminal alone (aider as python3): its git its own top; Kiro under a wrapper script its own top (${runsOfRec(ah)} ${runsOfRec(ai)})`);
     assert(reopens(pic(T0 + 500, p1b.procs, [...p1b.files, E("h/y.diff", [[AG, "read", 1, T0 + 105, AG2]])]), "h", ah), "the agent's next git (another tool call) reading in h/: it reopens");
+    // (tree.js runTop: a run key's top as the close takes it.)
+    assert.deepEqual([TR.runTop(p1, R1), TR.runTop(p1, KR2), TR.runTop(p1, "777@123"), TR.runTop(p1, null)], [C1, KC2, "777@123", null], "tree.js runTop: rustc's top its cargo's, the tool call's second cargo its own, a key with no entry itself, no key none");
     // (The second cargo of the same tool call reopens a close against the first: each command below the tool shell its own.)
     const recE = TR.closeRecord(p1, "e", T0 - 3500, 10_000), p2 = pic(T0 + 500, procs, [...p1.files, E("e/y.rlib", [[KR, "write", 1, T0 + 400, KR2]])]);
     assert(reopens(p2, "e", recE), "e/ closed while tool call 1's cargo build wrote it: the same call's cargo test (another command below the tool shell) writing in it reopens it");
