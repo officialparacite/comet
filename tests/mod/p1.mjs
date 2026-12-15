@@ -349,8 +349,10 @@ if (on("b2")) {
 if (on("b3")) {
   const API = riftSpace({ id: "sp2", name: "api", index: 2, active: false, folder: "/Users/owner/api" });
   // (Both recorded: comet-core's open answer names them, the api space with N alerts not seen; comet.open as it shares it.)
+  // ((MERGE-2M2i) And a turn on before the checks read the bar: Herdr draws the root for a shared change and the root's
+  // watch (main.js tabsKey) draws the tabs a turn after it, where the stub's old rule drew the top bar at once.)
   const both = async (ww, n) => { ww.core.names.sp2 = "api"; ww.core.open.set("sp2", 1); ww.core.unseen.sp2 = n;
-    S.setShared("comet.open", { at: Date.now(), spaces: [{ id: RIFT, name: "rift", unseen: 0 }, { id: "sp2", name: "api", unseen: n }] }); await ww.frame(5); };
+    S.setShared("comet.open", { at: Date.now(), spaces: [{ id: RIFT, name: "rift", unseen: 0 }, { id: "sp2", name: "api", unseen: n }] }); await ww.frame(5); await ww.frame(1); };
   const P = lastPic(); P.unseen = 3;
   const w = await treeWorld(1920, { spaces: [riftSpace(), API], pic: P }), m = w.monitor();
   await both(w, 2);

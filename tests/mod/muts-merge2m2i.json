@@ -1,0 +1,62 @@
+[
+ [
+  "M2I-0 comment only (must survive)",
+  "main.js",
+  "    // ((MERGE-2M2i) Below wide the files strip (the over part's, list.js stripEl) shows these rows' count: drawn again when\n",
+  "    // ((MERGE-2M2i) Below wide the files strip (the over part's, list.js stripEl) shows these rows' count: told again when\n"
+ ],
+ [
+  "M2I-1 filesShown never tells the files strip its count changed (the rows' redraw alone, as 68bcd503's refresh)",
+  "main.js",
+  "    else if (on && this.geo?.files?.strip && this.stripDrew !== (this.F?.rows?.length ?? 0)) this.over?.set_props({ key: this.pk });\n",
+  ""
+ ],
+ [
+  "M2I-2 the strip told only when it drew the same count",
+  "main.js",
+  "this.stripDrew !== (this.F?.rows?.length ?? 0)) this.over",
+  "this.stripDrew === (this.F?.rows?.length ?? 0)) this.over"
+ ],
+ [
+  "M2I-3 the strip told only while wide (no strip)",
+  "main.js",
+  "    else if (on && this.geo?.files?.strip && this.stripDrew",
+  "    else if (on && !this.geo?.files?.strip && this.stripDrew"
+ ],
+ [
+  "M2I-4 the strip told only out of tree mode",
+  "main.js",
+  "    else if (on && this.geo?.files?.strip && this.stripDrew",
+  "    else if (!on && this.geo?.files?.strip && this.stripDrew"
+ ],
+ [
+  "M2I-5 the strip's count noted as the rows are made, not as the strip draws it (so never told)",
+  "main.js",
+  "    this.filesWas = on;\n    this.F = this.filesDescribe();\n    this.filesRedraw();\n",
+  "    this.filesWas = on;\n    this.F = this.filesDescribe();\n    this.stripDrew = this.F?.rows?.length ?? 0;\n    this.filesRedraw();\n"
+ ],
+ [
+  "M2I-6 the comet.try watch leaves the open \"…\" menu as drawn",
+  "main.js",
+  "    if (tryKey !== this.tryKey && this.menu) cx.timer.after(0, () => { if (this.menu) this.menuPart.set_props({ key: this.pk }); });\n",
+  ""
+ ],
+ [
+  "M2I-7 comet-core's settings taken leave the open \"…\" menu as drawn",
+  "main.js",
+  "    if (this.menu) this.menuPart?.set_props({ key: this.pk });\n    if (JSON.stringify(this.filters.settings) === before) return;\n",
+  "    if (JSON.stringify(this.filters.settings) === before) return;\n"
+ ],
+ [
+  "M2I-8 the comet.try watch draws the \"…\" menu only with the Look menu open",
+  "main.js",
+  "    if (tryKey !== this.tryKey && this.menu) cx.timer.after(0, () => { if (this.menu) this.menuPart",
+  "    if (tryKey !== this.tryKey && this.look) cx.timer.after(0, () => { if (this.menu) this.menuPart"
+ ],
+ [
+  "M2I-9 a render writes a shared value (the same one it read: the harness fails the world)",
+  "main.js",
+  "    takeOver();\n    // ((CRASH4) A job of this copy Herdr cut off: the drawn values back first (cutSeen).)\n",
+  "    takeOver();\n    setShared(\"comet.try\", shared(\"comet.try\"));\n    // ((CRASH4) A job of this copy Herdr cut off: the drawn values back first (cutSeen).)\n"
+ ]
+]

@@ -101,13 +101,32 @@ let current = null;
 // SLOT: the pane a pane copy is in: Herdr's wrapper around a mod pane makes it the focused pane on a press that
 // reaches it (0.1.21 window.rs render_slot, on_any_mouse_down: bubble, after the mod's own handlers).
 // OPENED: the spaces comet-core has open as the copy starts (a pane's, by default: whoever docked it opened it).
-// ((LIFE-2C) HERDRSHARED: a shared change draws each copy's root again and no nested view, as Herdr does (stub.mjs);
-// STUB_HERDR_SHARED=1 makes it every world's, to run a whole suite so.)
+// ((LIFE-2C; MERGE-2M2i) A shared change draws each copy's root again and no nested view, as Herdr does (stub.mjs
+// setShared), in every world. STUBSHARED: the reason a check runs the stub's old rule instead (every view that read the key
+// drawn again), in words (stub.mjs stubSharedWhy); none, Herdr's rule.)
 // ((B2) Tree is the only map (round 2: boxes mode deleted), and nothing is arranged (round 2b): no comet.map, comet.dead,
 // comet.insp / comet.files pins or comet.view kept. A check passing the old options (map, whole, pin, first, view) is
 // harmless: they're ignored.)
-export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {}, props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off", herdrShared = process.env.STUB_HERDR_SHARED === "1" } = {}) {
+// ((MERGE-2M2i, REV-RLLIFE-2C's nit) A shared value written during a render fails the world (at its next draw, as the next
+// world starts, or as the run ends): Herdr draws every copy's root again for it (a render writing what a render reads
+// loops), and the stub's draw clears a view's mark after its render where Herdr clears it before (view.rs), so the stub
+// alone would never show it. comet writes none in a render.)
+function renderWritten(h) {
+  const k = h?.renderWrites;
+  if (!k?.length) return;
+  const keys = [...new Set(k)].join(", ");
+  h.renderWrites = [];
+  throw new Error(`a shared value written during a render (${keys}): Herdr draws every copy's root again for it (stub.mjs setShared's h.renderWrites)`);
+}
+process.on("exit", () => {
+  const k = globalThis.__cometHost?.renderWrites;
+  if (!k?.length) return;
+  process.stderr.write(`harness: a shared value written during a render (${[...new Set(k)].join(", ")})\n`);
+  process.exitCode = 1;
+});
+export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {}, props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off", stubShared = null } = {}) {
   const mod = await loadMod();
+  renderWritten(current?.h);
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
   // ((SHOW-M5) A world is a new Herdr window: a new VM, so no settings window an earlier world left open is counted
   // (comet's settings.js keeps them on globalThis; the stub never closes a world's overlay copies).)
@@ -121,9 +140,7 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   mod.main.forgetFeeds?.();
   // ((CAP-2Cb) And the one-pane cap's first sightings (nav.js FIRST_SEEN, module scope): none, as a new Herdr.)
   mod.main.forgetSeen?.();
-  const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
-  // ((LIFE-2C) Herdr's rule for a shared change (stub.mjs setShared): each copy's root drawn again, no nested part.)
-  if (herdrShared) h.herdrShared = true;
+  const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win, stubShared });
   Date.now = () => globalThis.__cometHost.clock;
   if (panes) h.panes = JSON.parse(JSON.stringify(panes));
   if (focused !== undefined) h.focused = JSON.parse(JSON.stringify(focused));
@@ -148,7 +165,7 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   const w = { h, core, mod, root: null };
   current = w;
   w.open = () => { w.root = S.open(mod.main.default, props); return w.root; };
-  w.draw = () => S.draw(w.root);
+  w.draw = () => { const out = S.draw(w.root); renderWritten(h); return out; };
   w.tree = () => S.tree(w.root);
   w.frame = async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); w.rendered = w.draw(); return w.tree(); };
   w.monitor = () => w.root.monitor;

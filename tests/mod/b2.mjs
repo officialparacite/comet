@@ -4627,7 +4627,13 @@ if (on()) {
     return W;
   };
   let checked = 0;
+  // ((MERGE-2M2i) The tree let settle first, as this section has it: under Herdr's rule for a shared change (the stub's
+  // default since MERGE-2M2i) the settings window's text size reaches the view a turn after its root's redraw and glides
+  // as the Aa click's does (LIFE-2C's fixedSeen: list.js changed), about 3 s, where the stub's old rule drew it at once in
+  // the parts that read it; the next step's "(nothing changes by itself)" saw that glide. Settled: no change over 200 ms.)
+  const settled = async w => { let s0 = sigOf(w), quiet = 0; for (let t = 0; t < 6000 && quiet < 2; t += 100) { await w.frame(100); const s1 = sigOf(w); quiet = s1 === s0 ? quiet + 1 : 0; s0 = s1; } };
   const shows = async (w, what, change) => {
+    await settled(w);
     const m = w.monitor(), pic0 = m.pic, before = sigOf(w);
     await w.frame(); await w.frame(1);
     assert.equal(sigOf(w), before, `${what}: (nothing changes by itself)`);

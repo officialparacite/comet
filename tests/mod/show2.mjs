@@ -595,9 +595,9 @@ if (on(13)) {
   const ended = proc("1@1/kiro/rg", "rg", { parent: kiro.id, agent: "kiro", running: false, started: T0 - 50_000, ended: T0 - 40_000, at: "src/b.rs", trail: [["src/b.rs", T0 - 45_000]], files: [["src/b.rs", 1, T0 - 45_000]] });
   const w = await world({ pics: [picture(1, T0, [kiro, ended], [entry("src/a.rs", kiro.id, "read", T0 - 100), entry("src/b.rs", ended.id, "read", T0 - 45_000)])], history: 300 }), m = w.monitor();
   await w.frame(); await w.frame(100); await w.frame();
-  // (Herdr didn't draw the part again for the shared value it read (the owner's bug: the stepper kept "10 s"); the stub
-  // redraws a view for a shared value it read, so here it doesn't: a part is drawn again only when it's told to.)
-  Object.defineProperty(w.h, "sharedReaders", { get: () => new Set(), set: () => {}, configurable: true });
+  // (Herdr didn't draw the part again for the shared value it read (the owner's bug: the stepper kept "10 s"). ((MERGE-2M2i)
+  // The stub's own rule since: a shared change draws each copy's root alone, a part only when it's told to (stub.mjs
+  // setShared). This section turned the stub's old redraws off itself before.)
   const label = id => text(w.byId(id));
   const settle = async () => { for (let i = 0; i < 6; i++) await w.frame(60); };
   // (Row life: each click's step drawn at once, whatever it was before (the owner: "10 s" stayed after he set 3 s).)

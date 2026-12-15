@@ -862,6 +862,8 @@ export class List {
       });
     } else {
       const n = this.m.F?.rows?.length ?? 0;
+      // ((MERGE-2M2i) The count drawn, for the monitor's filesShown: the strip told again when the rows' count is another.)
+      this.m.stripDrew = n;
       // ((P1) As the videos (35 at 16 s, 36 at 5.5 s; real_view3 files_strip): the file icon 10 px down, the live files'
       // count centred 40 px down, the chips' boxes from 58 px, no line between.)
       kids.push(svg(ICONS.file ?? "mods/comet/icons/file.svg").absolute().left(cxm - 7.5).top(10).size(15).text_color(MUTED));

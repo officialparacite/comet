@@ -397,6 +397,9 @@ export function closeCopy(view) {
   if (going.has(view)) return going.get(view);
   // ((CHECKS-2Cg) Herdr closes a copy once: one closed already (its pane's close ended it, below) runs no close() again.)
   if (h.dead.has(view)) return Promise.resolve();
+  // ((MERGE-2M2i) Closing from here on, its own close() included: Herdr's remove_copy takes the copy out of the copies
+  // refresh_mods walks before runtime.close runs it, so no shared change (its close()'s own writes too) draws it again.)
+  (h.closingViews ??= new Set()).add(view);
   const q = closeOnce(h, view).finally(() => going.delete(view));
   going.set(view, q);
   return q;
@@ -472,19 +475,24 @@ const copyProps = () => H().copy?.props ?? {};
 const read = (name, v, key) => { const h = H(); (h.reads ??= []).push({ name, phase: h.phase, view: h.rendering ?? null, ...(key === undefined ? {} : { key }) }); return v; };
 export const props = () => read("props", copyProps());
 export const spaces = () => read("spaces", JSON.parse(JSON.stringify(H().spaces ?? [])));
-// A shared value read in a render subscribes that view: a change redraws it. ((LIFE-2C) The stub's way, kinder than
-// Herdr's: Herdr draws each copy's root again and never a nested view (h.herdrShared in setShared below).)
+// A shared value read in a render subscribes that view, for the stub's old rule alone (h.stubShared, below).
 export const shared = k => { const h = H(); if (h.rendering) (h.sharedReaders ??= new Set()).add(h.rendering);
   return read("shared", h.shared.has(k) ? JSON.parse(JSON.stringify(h.shared.get(k))) : null, k); };
 export const setShared = (k, v) => { const h = H(); if (h.phase === "render") (h.renderWrites ??= []).push(k);
   // (B1) Every write, in order, with the host's events (a check can tell a write from a run or an exec before it).
   (h.sharedWrites ??= []).push([k, JSON.parse(JSON.stringify(v ?? null))]); h.events.push(`shared ${k}`);
   const was = JSON.stringify(h.shared.get(k) ?? null); h.shared.set(k, v);
-  // ((LIFE-2C) Herdr's own rule (v0.1.21 window.rs refresh_mods -> watch.rs refresh: the application's view alone): a change
-  // draws each copy's root again and no nested view, whatever read it. h.herdrShared (world({ herdrShared: true })) turns
-  // it on, for checks that a part is told to draw again, not redrawn by a read the stub alone subscribes.)
-  if (JSON.stringify(v ?? null) !== was && h.herdrShared) { for (const c of h.copies.values()) if (!h.dead.has(c.view) && !h.deadCopies.has(c.copy)) dirty(c.view); }
-  else if (JSON.stringify(v ?? null) !== was) for (const view of h.sharedReaders ?? []) if (!h.dead.has(view)) dirty(view);
+  // ((LIFE-2C; the default since MERGE-2M2i) Herdr's own rule (v0.1.21 window.rs refresh_mods -> watch.rs refresh: the
+  // application's view alone): a change draws each copy's root again and no nested view, whatever read it. A nested part
+  // is drawn again only when it's told to (set_props, its own notify). Each copy Herdr has: refresh_mods walks its
+  // `copies`, which a closing copy has left before its close() runs (remove_copy, then runtime.close), so a copy whose
+  // close() is going (closeCopy: h.closingViews) or done isn't drawn again. The old rule, every view that read the key drawn
+  // again (kinder than Herdr's: it hid every part a change never tells, the Row life stepper among them), only for a check
+  // that says why: h.stubShared, its reason (newHost({ stubShared }), world({ stubShared })).)
+  if (JSON.stringify(v ?? null) !== was) {
+    if (h.stubShared) { for (const view of h.sharedReaders ?? []) if (!h.dead.has(view)) dirty(view); }
+    else for (const c of h.copies.values()) if (!h.dead.has(c.view) && !h.deadCopies.has(c.copy) && !h.closingViews?.has(c.view)) dirty(c.view);
+  }
   return null; };
 export const layouts = () => read("layouts", [...(H().layoutNames ?? ["main", "ram", "comet"])]);
 // Every pane of every tab (Herdr's PaneInfo: a mod pane has terminal null and its mod's name), and the active
@@ -720,6 +728,13 @@ Array.prototype.push = function (...a) { if (a.length > LIMIT) throw new RangeEr
 Math.max = (...a) => { if (a.length > LIMIT) throw new RangeError("too many arguments (Herdr's QuickJS)"); return max0(...a); };
 Math.min = (...a) => { if (a.length > LIMIT) throw new RangeError("too many arguments (Herdr's QuickJS)"); return min0(...a); };
 
+// ((MERGE-2M2i) WHY: the reason a check runs a shared change under the stub's old rule (setShared), at least a few words;
+// none, Herdr's rule.)
+export function stubSharedWhy(why) {
+  if (why == null || why === false) return null;
+  if (typeof why !== "string" || why.trim().split(/\s+/).length < 3) throw new TypeError(`stubShared: the stub's old rule for a shared change needs its reason in words (got ${JSON.stringify(why)})`);
+  return why;
+}
 export function newHost(opts = {}) {
   const h = {
     methods: opts.methods, commands: opts.commands ?? [], home: opts.home ?? "/Users/owner",
@@ -729,6 +744,9 @@ export function newHost(opts = {}) {
     notes: [], hcs: [], commandWaiters: [], keyboard: null, spaces: opts.spaces ?? [], layoutNames: opts.layoutNames, zoom: opts.zoom ?? 1,
     win: opts.win, checking: false, core: null, reads: [], pathCalls: 0,
   };
+  // ((MERGE-2M2i) The old rule's opt-out, checked as it's set (stubSharedWhy): newHost({ stubShared }) or h.stubShared = why.)
+  let why = stubSharedWhy(opts.stubShared);
+  Object.defineProperty(h, "stubShared", { get: () => why, set: v => { why = stubSharedWhy(v); }, enumerable: true });
   globalThis.__cometHost = h;
   return h;
 }

@@ -1259,9 +1259,18 @@ if (on(10)) {
   // any frame (its third turn waiting): that turn let go and no files rows made in the second click's own turn (e522976: the
   // first click's lens's rows made there by the full way, before the second click's dims were drawn); the second click's
   // first frame as without the wait but for the files Inspector, and from its third turn's frame on the whole window as
-  // without the wait, the files rows its own layout's.)
+  // without the wait, the files rows its own layout's. ((MERGE-2M2i) And below wide, in both runs, from the third turn's
+  // frame on the files strip's count is the files rows' count: Herdr draws the over part (the strips) again only when it's
+  // told (a shared change draws each copy's root alone), so the rows a refresh makes (without the wait) and those the third
+  // turn makes (with it) tell the strip. ad6286a1: without the wait the strip kept the first click's 44 while the rows were
+  // 60 again; a second chip (New) whose lens lists other rows than before the first click needs the third turn's own word:
+  // with the wait the strip kept the 60 from before the first click while the rows were 44.)
   {
-    const dbl = async (later, Wd, Hd, pre) => {
+    const CH = await import(modFile("chips"));
+    // (The files strip's count as drawn: its second part, after the file icon (list.js stripEl, files.js stripCount).)
+    const words = n => n == null ? "" : typeof n !== "object" ? String(n) : (n.kidsResolved ?? n.kids ?? []).map(words).join("");
+    const stripN = w => { const st = w.byId("list-strip:files"); const k = (st?.kidsResolved ?? st?.kids ?? []).filter(x => x && typeof x === "object")[1]; return k ? words(k) : null; };
+    const dbl = async (later, Wd, Hd, pre, k2 = "write") => {
       main.forgetHistories?.();
       setLater(later);
       const w = await world({ spaces: [SPACE], pics: [pic0(1796731733998 - 100)], size: [Wd, Hd] }), m = w.monitor();
@@ -1279,22 +1288,25 @@ if (on(10)) {
       await S.advance(0);
       const waited = Boolean(m.filesRest);
       phase = "click 2";
-      S.call(w.root, "event", cx => m.act.chip("write", cx));
+      S.call(w.root, "event", cx => m.act.chip(k2, cx));
       const letGo = !m.filesRest;
       await w.frame();
       const f1 = cut(w), F1 = (m.F?.rows ?? []).map(r => r.path).join(" ");
       phase = "click 2's second turn"; await S.advance(0); await w.frame();
       phase = "click 2's third turn"; await S.advance(0); await w.frame();
-      const f3 = cut(w), after = [];
-      for (let k = 0; k < 3; k++) { await w.frame(60); after.push(cut(w)); }
-      const out = { made, waited, letGo, f1, f3, after, kept: F1 === F0, lens: m.L.lens?.key ?? null, rows: m.F.rows.map(r => r.path).join(" "), fresh: mod.files.filesRows(m.L, m.pic).map(r => r.path).join(" ") };
+      const f3 = cut(w), after = [], strip = () => [stripN(w), CH.stripNum(m.F?.rows?.length ?? 0)], strips = [strip()];
+      for (let k = 0; k < 3; k++) { await w.frame(60); after.push(cut(w)); strips.push(strip()); }
+      const out = { made, waited, letGo, f1, f3, after, strips, kept: F1 === F0, lens: m.L.lens?.key ?? null, rows: m.F.rows.map(r => r.path).join(" "), fresh: mod.files.filesRows(m.L, m.pic).map(r => r.path).join(" ") };
       if (w.h.errors.length) throw w.h.errors[0];
       await S.closeCopy(w.root);
       setLater(true);
       return out;
     };
-    for (const [what, Wd, Hd, pre] of [["wide", 1800, 1100, "top"], ["below wide, the files strip's chips and count", 1440, 900, "strip"]]) {
-      const Off = await dbl(false, Wd, Hd, pre), On = await dbl(true, Wd, Hd, pre);
+    for (const [what, Wd, Hd, pre, k2] of [["wide", 1800, 1100, "top"], ["below wide, the files strip's chips and count", 1440, 900, "strip"],
+      ["below wide, the second chip New (its lens lists other rows than before the first click)", 1440, 900, "strip", "new"]]) {
+      const Off = await dbl(false, Wd, Hd, pre, k2), On = await dbl(true, Wd, Hd, pre, k2);
+      // ((MERGE-2M2i) The strip's count as drawn, the rows' count beside it, at the third turn's frame and 60, 120, 180 ms on.)
+      if (pre === "strip") for (const [run, R] of [["without the wait", Off], ["with the wait", On]]) R.strips.forEach(([drawn, rows], k) => assert.equal(drawn, rows, `10f: ${what}: ${run}, the files strip's count the files rows' ${k ? `${60 * k} ms after` : "in"} the third turn's frame (drawn ${drawn}, the rows ${rows})`));
       assert(On.waited && (Off.made["click 2"] ?? 0) > 0, `(10f: the first click's third turn waiting when the second click comes; without the wait its own turn makes rows: ${On.waited} ${Off.made["click 2"]})`);
       assert.equal(On.made["click 2"] ?? 0, 0, `10f: no files rows made in the second click's own turn (e522976: ${On.made["click 2"]})`);
       assert(On.letGo, "10f: the first click's third turn let go");
@@ -1311,7 +1323,7 @@ if (on(10)) {
       On.after.forEach((x, k) => same(x.rest, Off.after[k].rest, `10f: the same ${60 * (k + 1)} ms on`));
       On.after.forEach((x, k) => same(rowsOf(x.its), rowsOf(Off.after[k].its), `10f: its rows the same ${60 * (k + 1)} ms on`));
       assert.equal(On.rows, On.fresh, "10f: the files rows the second click's layout's");
-      pass(`10f: ${what}: a second chip clicked before the first click's third turn: that turn let go, no files rows made in the second click's own turn, its first frame as without the wait but for the files Inspector${pre === "top" ? "" : " and the strip's count"}, then the window and the files rows the same (lens ${On.lens})`);
+      pass(`10f: ${what}: a second chip clicked before the first click's third turn: that turn let go, no files rows made in the second click's own turn, its first frame as without the wait but for the files Inspector${pre === "top" ? "" : " and the strip's count"}, then the window and the files rows the same (lens ${On.lens})${pre === "top" ? "" : `, the strip's count the rows' (${On.strips[0][1]}) in both runs from the third turn's frame`}`);
     }
   }
 }

@@ -1,7 +1,7 @@
 // Part LIFE-2C (Dec 16 2026): the owner's hand test of ad6286a1, "as I change row life on the bottom it only updates on
 // the hint bar and not there on the widget". The bottom controls (NestPart: the Row life stepper, the 🧹, the text size)
 // drawn again the moment what they show changes, whichever way it changed, under Herdr's own rule for a shared change
-// (world({ herdrShared: true }): each copy's root drawn again, never a nested part, v0.1.21 watch.rs refresh):
+// (the stub's rule since MERGE-2M2i: each copy's root drawn again, never a nested part, v0.1.21 watch.rs refresh):
 //    1. a click on ‹ or › with no picture after it: the label and the hint line's words change in the click's own frame,
 //       in the layout and a docked pane showing a space (the latest layout light, and heavy: the relayout staged), a
 //       docked pane showing no space (DOCK-2C's empty pane) and the layout with no space marked (no layout: SHOW-M2's
@@ -55,7 +55,7 @@ const VIEWS = {
   "layout with no space marked": { shared: { "comet.mark": null } },
 };
 async function view(kind, o = {}) {
-  const V = VIEWS[kind], w = await world({ ...V, shared: { ...(V.shared ?? {}), ...(o.shared ?? {}) }, pics: [], history: 300, herdrShared: true });
+  const V = VIEWS[kind], w = await world({ ...V, shared: { ...(V.shared ?? {}), ...(o.shared ?? {}) }, pics: [], history: 300 });
   if (o.pics !== false && !kind.includes("no space")) { for (let i = 1; i <= 4; i++) { w.core.push(busy(i, H().clock)); await w.frame(250); } }
   await w.frame(); await w.frame(100);
   return w;
@@ -127,7 +127,7 @@ async function settings(w) {
   if (W.id("settings-section-map")) await W.click("settings-section-map");
   return W;
 }
-// (A write made elsewhere: Herdr draws the monitor's root in the next frame (the stub's frame draws it: herdrShared), its
+// (A write made elsewhere: Herdr draws the monitor's root in the next frame (the stub's frame draws it: Herdr's rule), its
 // render sees the change; a turn on, a 0 ms timer of that render's, and the frame after.)
 const turnOn = async w => { await w.frame(); await S.advance(0); return w.frame(); };
 

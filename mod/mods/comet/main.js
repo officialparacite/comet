@@ -716,6 +716,8 @@ export class Monitor {
     const before = JSON.stringify(this.filters.settings);
     this.filters.took(answer);
     this.lookPart?.set_props({ key: this.pk });
+    // ((MERGE-2M2i, REV-RLLIFE-2C's Low) The open "…" menu's Look row too: comet-core's view settings are part of the preset.)
+    if (this.menu) this.menuPart?.set_props({ key: this.pk });
     if (JSON.stringify(this.filters.settings) === before) return;
     const relay = this.pic && ["box_life_s", "places", "rank"].some(k => JSON.parse(before)[k] !== this.filters.settings[k]);
     // ((FW1) The rank, the box life and the places decide which comets show: follow takes the first of them at once.)
@@ -2408,11 +2410,12 @@ export class Monitor {
   // nested part (v0.1.21 watch.rs refresh: the application's view alone), so a value the bottom controls draw changed
   // elsewhere (the settings window's Row life, text size or History; another copy's step) reaches NestPart only through
   // here: a turn on (render can't set_props), the tree at the text size now (list.js changed: its geometry's key, as the
-  // control's own click draws it), then fixedParts.)
+  // control's own click draws it), then fixedParts. ((MERGE-2M2i, REV-RLLIFE-2C's nit) The timer asked for first, the flag
+  // set after: a render cut off between the two leaves no flag up for good, only, at worst, one timer more.)
   fixedSeen(cx) {
     if (this.closed || this.fixedDue || !cx?.timer || this.fixedShared() === this.nestSeen) return;
-    this.fixedDue = true;
     cx.timer.after(0, cx => { this.fixedDue = false; if (this.closed) return; if (this.list?.on?.()) this.list.changed(cx); this.fixedParts(); });
+    this.fixedDue = true;
   }
   // (F3) Whether a view shows space ID: this copy (what it should show), the mark, a pane comet.panes names.
   showsSpace(id) { return this.nav.want() === id || this.nav.othersShow(id); }
@@ -5233,7 +5236,7 @@ export class Monitor {
     // frame between): that turn let go and the files rows left out of this refresh. They'd be the click before's lens's,
     // made here by the full way (14-51 ms on the PC) before this click's dims are drawn; this click's own third turn makes
     // its own.)
-    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;
+    const late = this.filesRest ? { due: false, armed: false } : null;
     if (late) this.filesRest = null;
     this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);
     // ((SHOW-M8, finding 1) Below wide the chips are the files strip's (stripChips): the strip drawn in this frame too, the
@@ -5267,8 +5270,8 @@ export class Monitor {
     // ((LAYOUT-2C3, option 1: the rows first) The files Inspector's rows (filesShown: 14-51 ms of this turn in the PC's real
     // app, 126 once) a frame after the tree's: refresh leaves them to filesRestNow (R.due), which the frame drawing the
     // tree's rows asks for (drawWorld), or FILES_REST_MS on. The dims, the chip and the cables' fades are the first turn's,
-    // as before. R names the over part's draws so far: one before the files rows would show the strip's old count.)
-    const R = FILES_LATER.on ? { due: false, armed: false, over: this.overDrew ?? 0 } : null;
+    // as before. ((MERGE-2M2i) The files strip's count below wide follows the rows as they're made: filesShown.)
+    const R = FILES_LATER.on ? { due: false, armed: false } : null;
     this.filesRest = R;
     try { this.filters.changed(null, cx, R ? { filesLater: R } : null); } finally { this.turnWork = w0; }
     if (R && this.filesRest === R) {
@@ -5280,8 +5283,7 @@ export class Monitor {
   // refresh made them before (filesShown; a hovered row gone: the pointing let go, the hint's words again), marked as the
   // second turn is (turnWork: Herdr cutting it off is seen and the picture laid out and drawn again, cutOff; the rows'
   // cache is changed in place only by its quick way, which a lens's going off on the same picture keeps whole: no row
-  // made). The over part drawn since the second turn began (the flow's slots) drew the files strip's old count: drawn
-  // again.)
+  // made). ((MERGE-2M2i) The files strip below wide, whose count is these rows': drawn again with them, by filesShown.)
   filesRestNow(cx) {
     const R = this.filesRest;
     if (!R) return;
@@ -5294,7 +5296,6 @@ export class Monitor {
       this.filesShown(cx);
       if (this.hovers.length !== n) this.pointLeft(cx);
       this.showHint(false);
-      if ((this.overDrew ?? 0) !== R.over && this.geo?.files?.strip) this.over?.set_props({ key: this.pk });
     } finally { this.turnWork = w0; }
   }
   // The wheel over a history half (WHICH: "procs" | "files"): it scrolls on its own, at most once a frame.
@@ -5609,8 +5610,6 @@ export class Monitor {
   // ((IG1) On the grid, at its place in the view now (drawn again with every move of the view, canvas.js redraw); off
   // screen, the chip at the view's edge nearest it, pointing to it.)
   drawOver(_cx) {
-    // ((LAYOUT-2C3) Its draws counted: a chip click's third turn draws it again when it drew the files strip's old count.)
-    this.overDrew = (this.overDrew ?? 0) + 1;
     // ((L2) Tree mode: each Inspector at monitor.geo's box, the strips (list.js).)
     if (this.list.on()) return this.list.overEl(this.insp, this.filesPart, w => this.slotLit(w), this.momentPart);
     const r = this.panelRect(), c = this.chipNow();
@@ -6311,6 +6310,12 @@ export class Monitor {
     // or without them.)
     const lit = on ? `${this.slotLit("procs")}/${this.slotLit("files")}` : "";
     if (lit !== this.slotsKey) { this.slotsKey = lit; this.over?.set_props({ key: this.pk }); }
+    // ((MERGE-2M2i) Below wide the files strip (the over part's, list.js stripEl) shows these rows' count: drawn again when
+    // the count it drew is another, whichever turn made the rows (a chip click's third turn, a refresh's own), since Herdr
+    // draws a nested part again only when it's told (a shared change draws each copy's root alone). LAYOUT-2C3's rule, the
+    // strip drawn again at the click's third turn only when the over part had drawn since its second, left it at the
+    // count from before the click when nothing drew it between the turns, and a refresh making the rows never told it.)
+    else if (on && this.geo?.files?.strip && this.stripDrew !== (this.F?.rows?.length ?? 0)) this.over?.set_props({ key: this.pk });
   }
   filesRedraw() {
     // ((M8b) When it was last drawn (its words are as old as that draw: files.js reads the clock as it draws): filesFolded.)
@@ -6694,7 +6699,10 @@ export class Monitor {
     // comet's settings changed (shared comet.settings.at): read them again, from a timer (a task started in render
     // would be stranded).
     const tryKey = JSON.stringify(shared("comet.try") ?? null);
-    // ((LM1) And an open Look menu shows the values another copy or the settings window wrote.)
+    // ((LM1) And an open Look menu shows the values another copy or the settings window wrote.) ((MERGE-2M2i, REV-RLLIFE-2C's
+    // Low) And the open "…" menu's Look row, which names the preset the Look is now (overNow): Herdr draws the root alone
+    // for a shared change, and the relayout's refresh has no `top`.)
+    if (tryKey !== this.tryKey && this.menu) cx.timer.after(0, () => { if (this.menu) this.menuPart.set_props({ key: this.pk }); });
     if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) this.relaySoon(cx); this.lookPart.set_props({ key: this.pk }); }); }
     const ticksKey = JSON.stringify(shared("comet.ticks") ?? null);
     if (ticksKey !== this.ticksKey) { this.ticksKey = ticksKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) this.relaySoon(cx); this.lookPart.set_props({ key: this.pk }); }); }

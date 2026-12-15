@@ -330,9 +330,9 @@
   "      if (this.hovers.length !== n) this.pointLeft(cx);\n"
  ],
  [
-  "L2C3-4 the third turn leaves the over part's strip count as drawn between the turns",
+  "L2C3-4 the third turn leaves the over part's strip count as drawn between the turns (re-aimed MERGE-2M2i: filesShown tells the strip when the count it drew is another)",
   "main.js",
-  "      if ((this.overDrew ?? 0) !== R.over && this.geo?.files?.strip) this.over?.set_props({ key: this.pk });\n",
+  "    else if (on && this.geo?.files?.strip && this.stripDrew !== (this.F?.rows?.length ?? 0)) this.over?.set_props({ key: this.pk });\n",
   ""
  ],
  [
@@ -534,22 +534,22 @@
   "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, rowsOwner: null });"
  ],
  [
-  "L2C4-30 a click before the click before's third turn makes that click's files rows in its own turn (e522976)",
+  "L2C4-30 a click before the click before's third turn makes that click's files rows in its own turn (e522976) (re-aimed MERGE-2M2i: its line changed)",
   "main.js",
-  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);",
+  "    const late = this.filesRest ? { due: false, armed: false } : null;\n    if (late) this.filesRest = null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);",
   "    this.refresh({ top: true, insp: true, hint: true }, cx);"
  ],
  [
-  "L2C4-31 the click before's third turn kept waiting (the files rows left out all the same)",
+  "L2C4-31 the click before's third turn kept waiting (the files rows left out all the same) (re-aimed MERGE-2M2i: its line changed)",
   "main.js",
-  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);",
-  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);"
+  "    const late = this.filesRest ? { due: false, armed: false } : null;\n    if (late) this.filesRest = null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);",
+  "    const late = this.filesRest ? { due: false, armed: false } : null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);"
  ],
  [
-  "L2C4-32 the click before's third turn let go but its files rows made in this click's own turn",
+  "L2C4-32 the click before's third turn let go but its files rows made in this click's own turn (re-aimed MERGE-2M2i: its line changed)",
   "main.js",
-  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);",
-  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh({ top: true, insp: true, hint: true }, cx);"
+  "    const late = this.filesRest ? { due: false, armed: false } : null;\n    if (late) this.filesRest = null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);",
+  "    const late = this.filesRest ? { due: false, armed: false } : null;\n    if (late) this.filesRest = null;\n    this.refresh({ top: true, insp: true, hint: true }, cx);"
  ],
  [
   "L2C4-13 a cut job's busy no-lens cache kept aside (only the cache in use afresh): held until the lens goes off, then its rows made again from scratch (13e's collection; 10e's count)",

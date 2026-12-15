@@ -302,6 +302,10 @@ LIST_SUITES["muts-merge2m2g.json"] = "share2c.mjs"
 # ((RELOAD-2C) A hot reload with comet's layout shown and a docked pane not drawn: Herdr keeps each root's last handlers,
 # and the build before's Monitors are collected all the same (main.js rootOn): soak.mjs 20. Run with SOAK_ONLY=20.)
 LIST_SUITES["muts-reload2c.json"] = "soak.mjs"
+# ((MERGE-2M2i) The files strip's count told as the rows change (main.js filesShown, list.js stripEl's drawn count), the
+# open "…" menu's Look row after a Look change made elsewhere, and a render's shared write failing the world (harness.mjs):
+# told2c.mjs. The strip's entries are caught by layout2c 10f too (COMET_SUITE=layout2c.mjs LAYOUT2C_ONLY=10).)
+LIST_SUITES["muts-merge2m2i.json"] = "told2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
