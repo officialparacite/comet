@@ -262,5 +262,17 @@
   "runs.js",
   "  A = { ids: pic?.agents instanceof Set ? pic.agents : agentIds(byIdOf(procs)).ids, named, len: procs.length };",
   "  A = { ids: pic?.agents instanceof Set ? new Set([...pic.agents].filter(id => byIdOf(procs).get(byIdOf(procs).get(id)?.parent)?.outside !== true)) : agentIds(byIdOf(procs)).ids, named, len: procs.length };"
+ ],
+ [
+  "CR-49 (CLOSE-2Cb, REV-MERGE-2M2f's issue 2, its pa1) any touch of an alert's file after the close reopens the folder (the closing script's next read of conf/.env reopened conf/)",
+  "tree.js",
+  "  const d = late ? cur - e.real : 0;\n",
+  "  const d = late ? cur - e.real : 0;\n  if (e.sensitive === true) return insideOf(a ?? X.abs(e.path), F, pat);\n"
+ ],
+ [
+  "CR-50 (CLOSE-2Cb, REV-MERGE-2M2f's issue 2, its pa2) a touch of an alert's file never reopens a closed folder (a typed cat of conf/.env kept conf/ closed)",
+  "tree.js",
+  "  const d = late ? cur - e.real : 0;\n",
+  "  const d = late ? cur - e.real : 0;\n  if (e.sensitive === true) return false;\n"
  ]
 ]

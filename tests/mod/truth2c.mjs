@@ -74,7 +74,8 @@
 //   of pictures and with a take right after a light; the project row lit by its own touch well before its file.)
 //  25. (part CLOSE-RUNS) the close rule by run key, from the final engine's shapes: the walk's stops, an agent's process by
 //      its program's path, the prompt test by a run's own command line, join.js merging runs, the run table from what each
-//      answer changed, an engine restart, a row's kind runs (each part described above its section).
+//      answer changed, an engine restart, a row's kind runs, an alert's file inside a closed folder (each part described
+//      above its section).
 //  26. (part COUNTS-2C: REV-MERGE-2M2e's finding 3) another space shown, or an answer with no picture, lets go of the
 //      layout: no treeReal, no layout, picture or light kept by the flow while no picture is drawn.
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section, or several by commas; COMET_MOD=<a mod folder>: muts-mod2c4.json's
@@ -2735,7 +2736,8 @@ if (on(24)) {
 //   f. after an engine restart: keys still match, tops can sit lower (a close may reopen at its own command's next touch).
 //   g. a row's kind runs: each kind another run touched last recorded at a close and judged by its own run; ((MERGE-2M2f,
 //      REV-CLOSE-RUNS' issue 5) a kind run already dead at the close judged at its own time, not the row's.
-//   (T2C_PART=a|b|c|d|e|f|g: that part alone, to see each fail on 031f6248's mod; d's aider shapes on e8da7223's.)
+//   h. ((CLOSE-2Cb, REV-MERGE-2M2f's issue 2) an alert's file inside a closed folder, judged as any other file.
+//   (T2C_PART=a|b|c|d|e|f|g|h: that part alone, to see each fail on 031f6248's mod; d's aider shapes and h on e8da7223's.)
 if (on(25)) {
   const TR = await import(modFile("tree")), P25 = process.env.T2C_PART ?? null, part = x => P25 === null || P25 === x, T0 = 1_800_000_000_000;
   const C = (id, name, pid, parent, o = {}) => ({ id, pid, name, parent, terminal: parent === null && !o.outside ? "t1" : o.terminal ?? (o.outside ? null : "t1"), agent: null, running: true, started: 0, count: 1, trail: [], places: [], files: [], argv: [name], argc: 1, ...o });
@@ -3096,6 +3098,29 @@ if (on(25)) {
       assert(!reopens(pic(T0, procs2, [row2(2, T0 - 100)]), "k", rec2), "a kind run already dead at the close (cargo update's write, minutes before): the build's next read keeps k/ closed (the write judged at its own time, not the row's)");
     }
     done.push("g: a row's kind runs recorded at a close and judged each by its own run, a kind run dead at the close at its own time");
+  }
+  // ((CLOSE-2Cb, REV-MERGE-2M2f's issue 2) (h) An alert's file inside a closed folder, judged as any other file: conf/ closed
+  // while a typed `node scripts/gen.js` read conf/.env (sensitive, an alert); the script's next read of it keeps conf/
+  // closed, a typed `cat conf/.env` (another command) reopens it and its row shows red. (An alert's touch never reopening,
+  // or any later touch of it reopening: each failed one of the two.)
+  if (part("h")) {
+    const B = "1@1", ND = `${B}/node`, CT = `${B}/cat`, k = n => `${n}@${T0 - 9000 + n}`, N1 = k(4001), CT1 = k(4002);
+    const sh = C(B, "zsh", 900, null, { runs: [run(B, null, 0, ["-zsh"])] }), node = C(ND, "node", 4001, B, { argv: ["node", "scripts/gen.js"], runs: [run(N1, B, T0 - 2000, ["node", "scripts/gen.js"])] });
+    const cat = C(CT, "cat", 4002, B, { argv: ["cat", "conf/.env"], runs: [run(CT1, B, T0 + 790, ["cat", "conf/.env"], { ended: T0 + 810 })] });
+    const ap = (at, procs, files, alerts) => ({ ...pic(at, procs, files), alerts, unseen: alerts.length });
+    const env = who => E("conf/.env", who, { sensitive: true }), json = E("conf/app.json", [[ND, "read", 1, T0 - 150, N1]]), a1 = { path: "conf/.env", proc: ND, at: T0 - 100 };
+    const p1 = ap(T0, [sh, node], [env([[ND, "read", 1, T0 - 100, N1]]), json], [a1]);
+    const L0 = lay(p1, {});
+    assert(L0.row.get("conf/.env")?.sens === true, `(conf/.env is an alert's file, its row red: ${JSON.stringify(L0.row.get("conf/.env")?.sens)})`);
+    const rec = TR.closeRecord(p1, "conf", T0, 10_000);
+    assert.deepEqual(rec.runs, [N1], `(conf/ closed against the script: ${runsOfRec(rec)})`);
+    const p2 = ap(T0 + 1000, [sh, node], [env([[ND, "read", 2, T0 + 500, N1]]), json], [a1, { path: "conf/.env", proc: ND, at: T0 + 500 }]);
+    const L2 = lay(p2, { conf: rec });
+    assert(!L2.reopened.length && closedIn(L2, "conf"), `the script's next read of the alert's file keeps conf/ closed (the closing run's touch: an alert's file holds no other rule) (${JSON.stringify(L2.reopened)})`);
+    const p3 = ap(T0 + 1000, [sh, node, cat], [env([[ND, "read", 2, T0 + 500, N1], [CT, "read", 1, T0 + 800, CT1]]), json], [a1, { path: "conf/.env", proc: CT, at: T0 + 800 }]);
+    const L3 = lay(p3, { conf: rec });
+    assert(L3.reopened.includes("conf") && !closedIn(L3, "conf") && L3.row.get("conf/.env")?.sens === true, `a typed cat (another command) reading the alert's file reopens conf/, the file's row red (${JSON.stringify(L3.reopened)}, ${JSON.stringify(L3.row.get("conf/.env")?.sens)})`);
+    done.push("h: an alert's file inside a closed folder judged as any other: the closing run's next touch keeps it closed, another command's reopens it");
   }
   pass(`25 (CLOSE-RUNS: the close rule by run key, from engine-2c1 7c5a53f3's shapes): ${done.join("; ")}`);
 }
