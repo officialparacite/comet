@@ -209,6 +209,10 @@ if (on()) {
   await v.frame(200);
   await v.click(await v.viaMore("top-dock"));
   assert.equal(v.monitor().menu.items[v.monitor().menu.i]?.label, "Beside the terminal you came from", "no comet pane: the words as before");
+  // ((CAP-2Cb, MERGE-2M2g's find) And the tab and New tab rows' words: a dock of an empty comet, as before the cap.)
+  const vm = v.monitor(), vi = vm.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb7"), vj = vm.menu.items.findIndex(x => x.kind === "new" && x.space === "sp2");
+  assert.deepEqual([vm.menuHint(vi)?.text, vm.menuHint(vj)?.text], ["Dock an empty comet in api \u203a server, beside one of its terminals (the keyboard goes to that terminal)", "Dock an empty comet in a new tab in api"],
+    "no comet pane: a tab row's and a New tab row's words as before");
   noErrors(v);
   pass("(CAP-2C) Dock where? in the layout with a comet pane in rift › 2: the first row reads \"Move comet beside the terminal you came from\", it and the tab and New tab rows' hints name the old pane that closes; with no comet pane, the words as before");
 }
