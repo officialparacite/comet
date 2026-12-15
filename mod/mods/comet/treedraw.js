@@ -480,6 +480,9 @@ const RIDX = new WeakMap();
 /** ((BUSY-2Cb) Places P's index (rowsIndex) made now, outside a render: main.js warmRows, in the turn that made the layout.
  * True when P has one. */
 export function rowsWarm(P, G) { return Boolean(P && G) && rowsIndex(P, G) !== null; }
+/** ((BUSY-2Cd) The rows a rows' render at rest draws with B built (rowsIndex, then rowsNear without motion), for main.js
+ * unseenKinds, outside a render. */
+export function rowsAt(P, G, B) { const I = P && G ? rowsIndex(P, G) : null; return I ? rowsNear(I, B, G, null, 0).map(i => I.list[i]) : []; }
 function rowsIndex(P, G) {
   if (!P || !Array.isArray(P.order)) return null;
   let I = RIDX.get(P);

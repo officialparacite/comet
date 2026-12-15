@@ -26,13 +26,13 @@
  [
   "BD-4 (main.js unseenMark) the spell never marked",
   "main.js",
-  "    mv.unseenTo = Infinity;\n    const F = this.flow;\n",
-  "    mv.unseenTo = -Infinity;\n    const F = this.flow;\n"
+  "    mv.unseenTo = Infinity;\n    if (this.closed || this.swap || this.L?.mode !== \"tree\") return;\n",
+  "    mv.unseenTo = -Infinity;\n    if (this.closed || this.swap || this.L?.mode !== \"tree\") return;\n"
  ],
  [
   "BD-5 (main.js unseenMark) an off-screen pane's flow not stepped at its loop's wakes",
   "main.js",
-  "    F.step(this.flowNow());\n    if (F.takeShown()) this.warmRows();\n",
+  "    if (F && this.form === \"pane\" && !this.nav.onScreen()) F.step(this.flowNow());\n",
   ""
  ],
  [
@@ -76,5 +76,23 @@
   "main.js",
   "export const UNSEEN_MS = 1000;",
   "export const UNSEEN_MS = 0;"
+ ],
+ [
+  "BD-13 (main.js unseenKinds) the rows' kinds not worked out in the spell's turn",
+  "main.js",
+  "    for (const r of rowsAt(P, G, { y0: Math.max(0, s - m), y1: s + h + m })) li.kindsOf(r);\n",
+  ""
+ ],
+ [
+  "BD-14 (main.js unseenMark) the layout not warmed at the spell's marks (only at commits)",
+  "main.js",
+  "    this.warmRows();\n    this.unseenKinds();\n",
+  "    this.unseenKinds();\n"
+ ],
+ [
+  "BD-15 (treedraw.js rowsAt) only the rows placed in what's built, not those whose guide reaches it",
+  "treedraw.js",
+  "return I ? rowsNear(I, B, G, null, 0).map(i => I.list[i]) : []; }",
+  "return I ? I.list.filter((r, i) => I.tops[i] + G.rowH >= B.y0 && I.tops[i] <= B.y1) : []; }"
  ]
 ]

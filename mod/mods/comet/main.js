@@ -48,9 +48,9 @@ import { notice, topBar, hintLine, inspector, inspectorIds, menuEl, MENU_ROW, ki
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
 import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf, REOPENED } from "./tree.js";
-import { listRows, listMeters, pillName, rowsWarm } from "./treedraw.js";
+import { listRows, listMeters, pillName, rowsWarm, rowsAt } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
-import { List, indexPic } from "./list.js";
+import { List, indexPic, BUILT_VIEWS, BUILT_MOST } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, widthOf } from "./comets.js";
@@ -2775,10 +2775,23 @@ export class Monitor {
     if (!mv) return;
     if (!showOn(shared(SHOW_BUSY))) { mv.unseenTo = -Infinity; return; }
     mv.unseenTo = Infinity;
+    if (this.closed || this.swap || this.L?.mode !== "tree") return;
     const F = this.flow;
-    if (!F || this.closed || this.swap || this.L?.mode !== "tree" || this.form !== "pane" || this.nav.onScreen()) return;
-    F.step(this.flowNow());
-    if (F.takeShown()) this.warmRows();
+    if (F && this.form === "pane" && !this.nav.onScreen()) F.step(this.flowNow());
+    // (The layout's rows' work for its places now, the flow's step's included: a layout committed frameless before the spell
+    // was marked had none (warmRows skips a frameless copy's until then); nothing to do when it's made.)
+    this.warmRows();
+    this.unseenKinds();
+  }
+  // ((BUSY-2Cd) The kinds of the rows the first render back draws (list.js kindsOf, kept a picture and a lens) worked out in
+  // the spell's turn, for the rows that render draws at rest in what it builds (treedraw.js rowsAt; list.js window()'s band,
+  // worked out here without setting it): a picture taken while no frames came had them all to work out in that render (bz2cd-f1, traced: 7.7-12.9 ms
+  // of a pane's first rows' render back for 80-106 rows).)
+  unseenKinds() {
+    const li = this.list, P = li?.P;
+    if (!P || !Array.isArray(P.order) || li.pL !== this.L) return;
+    const G = li.geo(), s = li.scroll.s, h = G.tree.h, m = Math.min(BUILT_VIEWS * h, BUILT_MOST);
+    for (const r of rowsAt(P, G, { y0: Math.max(0, s - m), y1: s + h + m })) li.kindsOf(r);
   }
   // ((MOD-2C4e) When path P's row lights, for layout L's paths (null: nothing waits): its row's light in the flow's waits
   // (flow.js lightWaits: its ripple on its way, its cable growing, a row not shown yet), by its row's key (L.where, T2's

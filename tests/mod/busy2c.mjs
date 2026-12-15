@@ -183,10 +183,11 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
     const once0 = mv4.onceN, pl = m.list.places, dw = m.drawWorld, dm = m.drawMeters;
     m.list.places = function (...a) { const P0 = this.P; const P = pl.apply(this, a); if (w.h.phase === "render" && P !== P0) seen.placesIn++; return P; };
     const watch = f => function (cx) {
-      const i0 = TDm.FB2?.idx;
+      const i0 = TDm.FB2?.idx, k0 = this.list.kindsMemo ?? null, n0 = k0?.size ?? 0, first = f === dw && seen.renders === 0;
       if (this.L?.mode === "tree" && this.lifeFnL !== this.L) seen.endsCold++;
       try { return f.call(this, cx); } finally {
         if (TDm.FB2?.idx !== i0) seen.idxIn++;
+        if (first) seen.kindsMiss = this.list.kindsMemo === k0 ? (k0?.size ?? 0) - n0 : -1;
         if (f === dw) {
           seen.renders++;
           const keep = this.rowsWas?.get("@rows"), P = this.list.P, B = this.list.built, h = this.list.geo().rowH, z = this.list.geo().text / U;
@@ -227,6 +228,7 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
   const say = s => `${s.renders} rows' renders: places made by renders ${s.placesIn}, rows' indexes ${s.idxIn}, renders finding the row ends not worked out ${s.endsCold}, rows on their way at most ${s.wayMost}, moves taken at once ${s.unseen} (last: ${s.last}), ${s.jumps} rows drawn at their places at once`;
   assert(on.renders > 0 && on.placesIn === 0 && on.idxIn === 0 && on.endsCold === 0, `back on screen, no render made the places, the rows' index or the row ends (${say(on)}; ad6286a1: the flow's first step back made new places in a render)`);
   assert(on.wayMost === 0, `back on screen, no row drawn on its way (${say(on)})`);
+  assert(on.kindsMiss === 0 && dark.kindsMiss === 0, `the first rows' render back worked out no row's kinds (list.js kindsOf: ${on.kindsMiss} off screen, ${dark.kindsMiss} frameless; -1: a new picture's)`);
   assert(on.fnow !== null && on.fnow <= 2600 && off.fnow >= 6000, `off screen, the pane's flow stepped at its loop's wakes with Busy folders open on (${on.fnow} ms behind at its return), not off (${off.fnow} ms behind)`);
   assert(on.warm && on.warm.moved && on.warm.hid && on.warm.idx, `in the window back, the places a flow step makes worked out in that step's turn with their rows' index, before any render (${JSON.stringify(on.warm)})`);
   // (Marked at the loop's first turn after it went to sleep off screen: within its 2-s sleep, then at every turn.)
