@@ -1,0 +1,74 @@
+[
+ [
+  "RL2C-0 (comment only) must survive",
+  "main.js",
+  "    // ((RELOAD-2C) The handlers of this render are the copy's own (rootOn), which hold its key, never its Monitor.)",
+  "    // ((RELOAD-2C)  The handlers of this render are the copy's own (rootOn), which hold its key, never its Monitor.)"
+ ],
+ [
+  "RL2C-1 the root's key handler a closure of Monitor.render's (it holds the Monitor: ad6286a1's)",
+  "main.js",
+  ".key_context(\"Comet\").on_key_down(on.key)",
+  ".key_context(\"Comet\").on_key_down((e, cx) => this.onKey(e, cx))"
+ ],
+ [
+  "RL2C-2 the root's press handler a closure of Monitor.render's",
+  "main.js",
+  "      .on_mouse_down(\"left\", on.down)\n",
+  "      .on_mouse_down(\"left\", (_e, cx) => { if (this.menu && !this.keepMenu) this.closeMenu(cx); this.keepMenu = false; this.claim(cx); })\n"
+ ],
+ [
+  "RL2C-3 the root's size handler a closure of Monitor.render's",
+  "main.js",
+  "      .on_size_change(on.sized);",
+  "      .on_size_change((size, cx) => this.sized(size, cx));"
+ ],
+ [
+  "RL2C-4 the map's area's size handler a closure of Monitor.render's",
+  "main.js",
+  ".on_size_change(on.mapSized)",
+  ".on_size_change((size, cx) => this.mapSized(size, cx))"
+ ],
+ [
+  "RL2C-5 the root's pointer move handler a closure of Monitor.render's",
+  "main.js",
+  "    root = root.on_mouse_move(on.moved);",
+  "    root = root.on_mouse_move((_e, cx) => { this.hintMoved(cx); if (!pane) this.claimMoved(cx); });"
+ ],
+ [
+  "RL2C-6 a HEAP drag's window move handler a closure of Monitor.render's (only (b) draws it)",
+  "main.js",
+  "on_window_mouse_move(on.heapMove)",
+  "on_window_mouse_move((e, cx) => this.heapMove(e, cx))"
+ ],
+ [
+  "RL2C-7 a HEAP drag's window release handler a closure of Monitor.render's (only (b) draws it)",
+  "main.js",
+  "on_window_mouse_up(\"left\", on.heapUp)",
+  "on_window_mouse_up(\"left\", (e, cx) => this.heapUp(e, cx))"
+ ],
+ [
+  "RL2C-8 the body's press handler a closure of Monitor.render's",
+  "main.js",
+  "      .on_mouse_down(\"left\", on.press).child(col);",
+  "      .on_mouse_down(\"left\", (_e, cx) => this.press(cx)).child(col);"
+ ],
+ [
+  "RL2C-9 the handlers keep the Monitor they find first (looked up once, held)",
+  "main.js",
+  "  const mine = () => PARTS.get(pk);\n  return {",
+  "  let held = null;\n  const mine = () => (held ??= PARTS.get(pk));\n  return {"
+ ],
+ [
+  "RL2C-10 the handlers made for the Monitor itself, not its key",
+  "main.js",
+  "    const on = this.rootOn ??= rootOn(this.pk);",
+  "    const self = this, on = this.rootOn ??= { ...rootOn(this.pk), key: (e, cx) => self.onKey(e, cx) };"
+ ],
+ [
+  "RL2C-11 the take-over leaves the build before's PARTS full (the handlers then find the old Monitors there)",
+  "main.js",
+  "  if (parts instanceof Map && parts !== PARTS) parts.clear();\n",
+  ""
+ ]
+]
