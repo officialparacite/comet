@@ -44,6 +44,8 @@ export const FILES_TOP = FILES_BORDER + FILES_PY + FILES_HEAD + FILES_GAP;
 // ((P3) A px a row's room leaves for Herdr's rounding: a run of glyphs is as wide as its advances' sum rounded up to a
 // whole px.)
 export const FILES_ROUND = 1;
+// ((SHARE-2Cd, for the checks) Files rows made with a change log: from the layout before's (delta), or all made again (full).)
+export const FILES_LOGS = { delta: 0, full: 0 };
 // Its default width (a pane's narrower), its least height (its head and three rows).
 export const FILES_W = 380 * U, FILES_W_PANE = 300 * U;
 export const FILES_H_LEAST = FILES_TOP + 3 * FILES_STEP + FILES_PY + FILES_BORDER;
@@ -272,6 +274,7 @@ export function filesRows(L, pic, o = {}) {
   const lens = L.lens ?? null, lk = lens?.key ?? null;
   // ((SPEED-3) From what changed alone when it can say (deltaRows), else SPEED-2b's quick way, else every row.)
   const delta = C && !lens && (C.lk ?? null) === null ? deltaRows(L, pic, C, group, o) : null;
+  if (o.log) FILES_LOGS[delta !== null ? "delta" : "full"]++;
   if (delta !== null) return delta;
   const quick = C && !lens && (C.lk ?? null) === null ? quickRows(L, pic, C, group, o) : null;
   if (quick !== null) return quick;

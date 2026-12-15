@@ -42,9 +42,9 @@
   "\n"
  ],
  [
-  "S2A-10 never staged",
+  "S2A-10 never staged (re-aimed SHARE-2C: takeStaged's rule with fedTake)",
   "main.js",
-  "if ((this.workWas ?? 0) < STAGE_WORK_MS && (this.parseWall ?? 0) < STAGE_READ_MS) { this.take(pic, cx); return; }",
+  "if ((this.workWas ?? 0) < STAGE_WORK_MS && (this.parseWall ?? 0) < STAGE_READ_MS && !(this.fedTake && this.splitsCold({ pic }))) { this.take(pic, cx); return; }",
   "if (true) { this.take(pic, cx); return; }"
  ],
  [

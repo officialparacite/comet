@@ -6,10 +6,10 @@
   "    // (A2b) The Inspector shown or hidden (shared comet.insp.<form>, maybe from another window): the lines with it."
  ],
  [
-  "W2 never the short wait",
+  "W2 never the short wait (re-aimed SHARE-2C: the wait named once (waits))",
   "main.js",
-  "Date.now() < this.quickUntil ? QUICK_WAIT : WAIT)",
-  "WAIT)"
+  "Date.now() < this.quickUntil ? QUICK_WAIT : WAIT;",
+  "WAIT;"
  ],
  [
   "W7 a pane takes the keyboard as the pointer passes (re-aimed MERGE-2M2d2: the move claims through claimMoved)",

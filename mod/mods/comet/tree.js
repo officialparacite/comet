@@ -82,6 +82,8 @@ export const DEATHS = { on: true, n: 0, rows: 0, why: {} };
 // layouts that took such a kept index, grays the whole-path layouts that took their gray rows' +N from it. layout2c.mjs
 // lays lens scenes out with it off and on and compares every layout.)
 export const LENSIX = { on: true, resumed: 0, grays: 0 };
+// ((SHARE-2Cd, for the checks) The index's updates given a change log: from it (log), or over every entry (bulk).)
+export const TREE_LOGS = { log: 0, bulk: 0 };
 // ((LAYOUT-2C2, the review of LAYOUT-2C's issue 8) TEST-ONLY switch, OFF in the app: L.byPath (each path's row, through its
 // place), read by no mod code (a death's layout copied it whole each time); the checks' harness turns it on (harness.mjs
 // loadMod), and layout2c.mjs 9 lays layouts out with it off and on.)
@@ -700,6 +702,7 @@ export function treeLayout(pic, o = {}) {
     const log = o.log ?? null, A0 = ix.alerted, own0 = ix.own;
     const viaLog = IX !== null && log !== null && !log.dup && ix.lid === log.ix && (log.n === ix.ln + 1 || log.n === ix.ln) && now >= ix.now && A0 !== null && own0 !== null;
     bulk = !viaLog;
+    if (log !== null) TREE_LOGS[viaLog ? "log" : "bulk"]++;
     same = viaLog && log.n === ix.ln;
     if (viaLog) {
       const again = p => { const t = log.recs.get(p); if (t !== undefined) see(t.e); else { const x = recs.get(p); if (x !== undefined) see(x.e); } };

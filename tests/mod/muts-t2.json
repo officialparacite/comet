@@ -168,10 +168,10 @@
   ""
  ],
  [
-  "T2-30 rowlife not read",
+  "T2-30 rowlife not read (re-aimed SHARE-2C: treeOpts' own (feedRule reads it too))",
   "main.js",
-  "rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))),",
-  "rowlife: undefined,"
+  "rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))), floor: shared(FLOOR_KEY),",
+  "rowlife: undefined, floor: shared(FLOOR_KEY),"
  ],
  [
   "T2-32 listed rows under a folder not opened by hand (re-aimed LAYOUT-2C: its line moved)",

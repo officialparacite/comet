@@ -140,8 +140,26 @@ function namesKey(pr) {
 // and place in the picture (k: its list's, then its place there)). The log holds no picture.)
 let TVID = 0;
 const LOGS = new WeakMap();
-/** The change log of picture PIC (made when treeVisible first took it), null: none. */
-export const logOf = pic => (pic && typeof pic === "object" ? LOGS.get(pic) : undefined) ?? null;
+/** The change log of picture PIC (made when treeVisible first took it), null: none. ((SHARE-2Cd, REV-SHARE-2C issue 2) One
+ * per visible-set index: the views of a space share its pictures (feed.js), and each view's index numbers its own log,
+ * which its tree, files rows, History and counts follow. H given: the log of H's index (null: H has none, or its index
+ * never took PIC); not given (the checks): the newest.) */
+export const logOf = (pic, H) => {
+  const m = pic && typeof pic === "object" ? LOGS.get(pic) : undefined;
+  if (m === undefined) return null;
+  if (H !== undefined) return m.get(H?.tv?.id) ?? null;
+  let last = null;
+  for (const l of m.values()) last = l;
+  return last;
+};
+// ((SHARE-2Cd) The logs kept a picture: one a view of its space; past that the oldest goes.)
+const LOGS_MOST = 8;
+/** ((SHARE-2Cd) Health H's log of picture PIC let go (main.js close: its view closed): a log holds its index's records,
+ * kept as long as the picture, which the space's other views hold.) */
+export function logLeave(pic, H) {
+  const m = pic && typeof pic === "object" ? LOGS.get(pic) : undefined;
+  if (m !== undefined && H?.tv) m.delete(H.tv.id);
+}
 const sameList = (a, b) => { if (a === b) return true; if (!a || !b || a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 // The index for Health H: made anew when another space, a Health started again, or a picture visibleSet took in between
 // (H.pic is then not the index's) has left it behind.
@@ -522,7 +540,15 @@ export function treeVisible(pic, o = {}) {
     for (const r of gone) if (recs.get(r.p) === r) letGo(r);
     if (log !== null) for (const e of plain.values()) log.folders.push(e);
   }
-  if (log !== null) LOGS.set(pic, log);
+  // ((SHARE-2Cd, REV-SHARE-2C issue 2) Kept by its index: the second view to take a shared picture no longer puts its log
+  // over the first's, whose later layouts of that picture would then go over every entry (the bulk way).)
+  if (log !== null) {
+    let m = LOGS.get(pic);
+    if (m === undefined) LOGS.set(pic, m = new Map());
+    m.delete(log.ix);
+    m.set(log.ix, log);
+    if (m.size > LOGS_MOST) m.delete(m.keys().next().value);
+  }
   tv.passing = false;
   if (fresh && feed) for (const p of [...H.boxes.keys()]) if (!recs.has(p)) H.boxes.delete(p);
   if (feed) H.pic = pic;

@@ -97,6 +97,23 @@ export const isFile = it => it?.kind === "file" || it?.kind === "out" || (it?.ki
 // The folder on the way from F down to G (G under F): its child folder there.
 // Shared comet.panes as an object (each entry {pane, beside, point?}).
 export const record = () => { const v = shared(PANES); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
+// ((SHARE-2C, share2c-items.md item 2; HARNESS-6D's closes left records) What lets a pane's record go: its pane's ✕ (close:
+// closeMine drops it), and its pane gone from Herdr however it went (its tab or its space closed: Herdr drops the pane and
+// closes its copy, in either order), at the next prune: every copy's start and end (main.js), every copy's loop watch at
+// most once a PANES_PRUNE_MS (main.js loopCheck), and every dock (as before). So the table holds the comet panes Herdr
+// has, and those gone in the last PANES_PRUNE_MS while a comet copy ran: one dock adds one record, each prune drops every
+// record whose pane Herdr no longer lists. An empty list from Herdr (never while a pane of comet's is up) lets nothing go.
+// How many went.
+export const PANES_PRUNE_MS = 30_000;
+export function prunePanes() {
+  const all = panes() ?? [];
+  if (!Array.isArray(all) || !all.length) return 0;
+  const now = new Set(all.map(p => p?.pane)), rec = record(), keep = {};
+  let n = 0;
+  for (const [t, r] of Object.entries(rec)) { if (r && typeof r === "object" && now.has(r.pane)) keep[t] = r; else n++; }
+  if (n) setShared(PANES, keep);
+  return n;
+}
 
 export class Nav {
   constructor(m) {
@@ -555,9 +572,11 @@ export class Nav {
     };
     if (markOf() !== s.id) this.markSpace(s.id, s.name, cx, go); else go(cx);
   }
-  // The copy ends: its place written; a pane's entry in comet.panes dropped once its pane is gone.
+  // The copy ends: its place written; a pane's entry in comet.panes dropped once its pane is gone. ((SHARE-2C) And every
+  // record whose pane Herdr no longer has (prunePanes).)
   ended() {
     this.save();
+    prunePanes();
     if (this.form !== "pane" || !this.token) return;
     const rec = record(), r = rec[this.token];
     if (r && !(panes() ?? []).some(p => p.pane === r.pane)) { const next = { ...rec }; delete next[this.token]; setShared(PANES, next); }

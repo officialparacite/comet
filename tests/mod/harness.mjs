@@ -115,6 +115,8 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   mod.main.forgetPolls?.();
   // ((MOD-2C3) And the spaces' late stores (main.js LATES, the window's): a world starts with none, as a new Herdr does.)
   mod.main.forgetLates?.();
+  // ((SHARE-2C) And the spaces' Feeds (feed.js: each space's one Book and picture, the window's): none, as a new Herdr.)
+  mod.main.forgetFeeds?.();
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
   Date.now = () => globalThis.__cometHost.clock;
   if (panes) h.panes = JSON.parse(JSON.stringify(panes));
