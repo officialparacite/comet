@@ -1,0 +1,20 @@
+[
+ [
+  "M2G-0 (comment only, must survive) seeAlarm's memo words",
+  "lens.js",
+  "// ((ALERT-2Cc) Each alert's file's entry seen through ⚠ with 👁 off (seeAlarm), by entry: the same whatever else is on.)",
+  "// ((ALERT-2Cc) Each alert's file's entry seen through ⚠ with 👁 off (seeAlarm), by its entry: the same whatever else is on.)"
+ ],
+ [
+  "M2G-1 a layout never reads the light kept for an alert's touch (alarmLit: LIT's alone, which forgot cat's light once ls's lit: red ends early)",
+  "tree.js",
+  "    if (kt === ta && kl > l) return kl;\n",
+  "    if (false && kt === ta && kl > l) return kl;\n"
+ ],
+ [
+  "M2G-2 no layout at an alert's end while its row lives on (nextLife without redNextOf: red past its end)",
+  "life.js",
+  "const rn = redNextOf(L, typeof u.lit === \"function\" ? u.lit : null);",
+  "const rn = Infinity;"
+ ]
+]

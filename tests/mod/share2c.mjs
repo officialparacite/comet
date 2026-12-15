@@ -19,7 +19,8 @@
 // wakes, the asker gone, a view joining a whole ask. ((SHARE-2Cd)) 15. A view closing mid-apply (the layout's copy
 // ending, a pane's ✕, a cut close) leaves the others drawing; 16. a change log per view of a shared picture (no bulk
 // layouts); 18. a switch leaves the Feed, the Book's series table kept; 17 (run last). a hot reload mid-apply: the new
-// build's own Feeds.
+// build's own Feeds. ((MERGE-2M2g)) 19. The layout and a docked pane of one space draw an alert's red, and its end, at the
+// same picture (ALERT-2Cc's rule with the Feed's shared picture).
 // Each section docks its panes as the app does: a comet.panes {pane, beside, point} record, the pane opened with props
 // {dock}. SHARE2C_ONLY=n runs one section.
 process.env.TZ = "UTC";
@@ -852,6 +853,86 @@ if (on(18)) {
     noErrors(w2);
   }
   pass("18: a pane that switches space leaves its Feed (rift's held by the layout alone), and rift's Book keeps its series table while the layout holds it (follow() through bookLeave(), as the merge with COUNTS-2C must keep); a switch mid-apply costs the layout one whole picture");
+}
+
+// ---- 19. The layout and a docked pane of one space draw an alert's red, and its end, at the same picture -----------------
+// ((MERGE-2M2g, the join of ALERT-2Cc..2Ce with SHARE-2C) 1's same-picture check with an alert that begins and ends: cat
+// reads cfg/.env (sensitive: an alert), then ls -la stats it while cat's read lives (alert2c 8b's scene). The views share
+// the Feed's picture; each keeps its own layout's L.alarms and L.alarmK (the light kept for cat's read once ls's light has
+// replaced it in its flow). Frame by frame, both views draw the same picture, .env's row red (its sens, drawn red, in
+// L.alarms, ⚠ 1) in the same frames, and plain from the same frame on (ls's details read living, ⚠ 0): at cat's read's
+// light plus Row life. A lone layout and a lone pane, each in its own world, draw the same frames.)
+if (on(19)) {
+  const LK = await import(modFile("look")), LIFE = 2000, ENV = "cfg/.env", KI = "1@1/kiro", CT = "1@1/cat", LS = "1@1/ls";
+  const RED = LK.RED.toLowerCase(), SBG = LK.SENS_BG.toLowerCase();
+  const walk = (n, out = []) => { if (!n || typeof n !== "object") return out; out.push(n); for (const k of n.kids ?? []) walk(k, out); return out; };
+  const anyRed = el => Boolean(el) && walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && (v.toLowerCase().startsWith(RED) || v.toLowerCase() === SBG))));
+  const rowOf = (m, p) => { const k = m.L?.rowOf?.get(p); return k === undefined ? null : m.L.row?.get(k) ?? null; };
+  // (Picture SEQ at T: kiro ran cat, which read .env at TC, its alert kept in the picture's alerts as comet-core keeps it;
+  // LT: ls -la's details read of it then. Places only since the picture before (SINCE), as comet-core sends them.)
+  const envPic = (seq, T, TC, LT = null, since = -Infinity) => {
+    const pl = list => list.filter(x => !(x[2] < since));
+    const procs = [proc(KI, "kiro", { agent: "kiro", started: T - 900_000 }), proc(CT, "cat", { parent: KI, started: TC - 50, at: ENV, places: pl([[ENV, "read", TC]]), argv: ["cat", ENV] })];
+    const who = [[CT, "read", 1, TC, { read: TC }]];
+    if (LT !== null) { procs.push(proc(LS, "ls", { parent: KI, started: LT - 50, at: ENV, places: pl([[ENV, "details", LT]]), argv: ["ls", "-la", ENV] })); who.push([LS, "read", 1, LT, { details: LT }]); }
+    const top = who.reduce((a, x) => x[3] >= a[3] ? x : a);
+    return picture(seq, T, procs, [{ path: ENV, did: top[1], last: top[3], score: 1, who, sensitive: true }], { alerts: [{ path: ENV, proc: CT, at: TC }], unseen: 1 });
+  };
+  // (What view R draws of .env now: its picture, its row living, red (sens, drawn red, in L.alarms), ⚠'s count; and the
+  // light cat's read lit at in its flow.)
+  const lookOf = (r, TC) => {
+    const m = r.monitor, row = rowOf(m, ENV), t = S.tree(r), el = row ? t.all.find(n => S.idOf(n) === `row:${row.key}`) ?? null : null, l = m.flow?.lit?.get(ENV);
+    return { seq: m.pic?.seq ?? null, live: Boolean(row?.live), sens: Boolean(row?.sens), red: Boolean(el && anyRed(el)), alarm: Boolean(m.L?.alarms?.has(ENV)), alert: m.alertCount(), t: m.now(), lit: l && l.t === TC ? l.at : null };
+  };
+  // (The scene in world W: every frame (16 ms, every root drawn) from picture 1's push, each view's look; then each
+  // view's frames, and the pictures each drew.)
+  const scene = async w => {
+    const roots = w.roots, fr = roots.map(() => []), pics = roots.map(() => []);
+    const TC = H().clock + 50;
+    const frame = async () => { await w.all(16); roots.forEach((r, i) => { fr[i].push(lookOf(r, TC)); const p = r.monitor.pic; if (p && pics[i].at(-1) !== p) pics[i].push(p); }); };
+    w.core.push(envPic(1, TC + 30, TC));
+    // (Until every view draws .env red: its ripple arrives about a second after the take, and lights the row.)
+    for (let i = 0; i < 150 && !fr.every(f => f.at(-1)?.red === true); i++) await frame();
+    for (let i = 0; i < 19; i++) await frame();
+    const LT = H().clock;
+    w.core.push(envPic(2, LT + 30, TC, LT, TC + 30));
+    // (Until every view's .env has been plain 8 frames past the last red frame of any, its row still living.)
+    for (let i = 0; i < Math.ceil((LIFE + 2500) / 16); i++) {
+      await frame();
+      const k = Math.max(...fr.map(f => f.findLastIndex(x => x.red || x.sens || x.alarm)));
+      if (k >= 0 && fr[0].length - 1 - k >= 8 && fr.every(f => f.at(-1).live && f.at(-1).seq === 2)) break;
+    }
+    noErrors(w);
+    return { fr, pics };
+  };
+  // (A view's frames by its own clock, the pictures' (each view takes the Feed's picture in its own copy, a frame or two
+  // apart): the light it lit cat's read at; from then on, the frames with .env's row living; the red ones and their
+  // pictures; the first frame after the last with any sign of the alert (its end), and the frames after it.)
+  const sum = f => {
+    const lit = f.map(x => x.lit).find(x => Number.isFinite(x)) ?? null, on = f.filter(x => lit !== null && x.t >= lit && x.live), reds = on.filter(x => x.red);
+    const k = f.findLastIndex(x => x.red || x.sens || x.alarm || x.alert !== 0);
+    return { lit, on, reds, seqs: [...new Set(reds.map(x => x.seq))].join(), first: reds[0] ?? null, end: k >= 0 ? f[k + 1] ?? null : null, after: k >= 0 ? f.slice(k + 1) : [] };
+  };
+  main.forgetFeeds?.();
+  const lone = async layout => { const w = await views(layout ? 0 : 1, { layout, o: { shared: { "comet.rowlife": LIFE / 1000 } } }); const s = await scene(w); for (const r of w.roots) await S.closeCopy(r); main.forgetFeeds?.(); return sum(s.fr[0]); };
+  const L1 = await lone(true), P1 = await lone(false);
+  const w = await views(1, { o: { shared: { "comet.rowlife": LIFE / 1000 } } }), [lay, pane] = w.mons();
+  const { fr, pics } = await scene(w);
+  const F = main.feedsNow().get(RIFT);
+  assert(F && lay.feed === F && pane.feed === F && pics[0].length === 2 && pics[1].length === 2 && pics[0].every((p, k) => p === pics[1][k]), `(the layout and the pane took the Feed's two pictures, the same objects: ${pics.map(p => p.map(x => x.seq).join("/")).join(", ")})`);
+  const [sl, sp] = fr.map(sum), say = x => x ? Math.round(x.t - (sl.lit ?? 0)) : null;
+  for (const [x, what] of [[sl, "the layout"], [sp, "the pane"]]) {
+    assert(Number.isFinite(x.lit) && x.reds.length && x.seqs === "1,2", `${what}: .env drawn red at both pictures once cat's read lit (red at pictures ${x.seqs}, ${x.reds.length} frames)`);
+    assert(x.on.every(y => y.red === y.sens && y.sens === y.alarm && y.alarm === (y.alert === 1)), `${what}: its row's red, its sens, L.alarms and ⚠'s 1 change in the same frame (${JSON.stringify(x.on.find(y => !(y.red === y.sens && y.sens === y.alarm && y.alarm === (y.alert === 1))))})`);
+    assert(x.end && x.end.seq === 2 && x.after.length >= 8 && x.after.every(y => y.live && !y.red && !y.sens && !y.alarm && y.alert === 0 && y.seq === 2), `${what}: its end at picture 2, ls's details read's row living on plain, ⚠ 0 (${JSON.stringify(x.end)})`);
+    assert(Math.abs(x.end.t - (x.lit + LIFE)) <= 40, `${what}: plain at cat's read's light plus Row life (${Math.round(x.end.t - x.lit)} ms after its light)`);
+  }
+  assert(sl.lit === sp.lit && Math.abs(sl.first.t - sp.first.t) <= 16 && Math.abs(sl.end.t - sp.end.t) <= 16, `the layout and the pane light cat's read at one time on the pictures' clock, and draw its red from and to the same frame (lights ${sl.lit === sp.lit ? "equal" : `${sl.lit} / ${sp.lit}`}; red from ${say(sl.first)} / ${say(sp.first)} ms, plain from ${say(sl.end)} / ${say(sp.end)} ms after the layout's light)`);
+  for (const [x, l, what] of [[sl, L1, "the layout"], [sp, P1, "the pane"]]) assert(l.lit === x.lit && l.seqs === x.seqs && Math.abs(l.first.t - x.first.t) <= 16 && Math.abs(l.end.t - x.end.t) <= 16,
+    `${what} draws .env's red and its end as a lone ${what === "the layout" ? "layout" : "pane"} does (lights ${l.lit === x.lit ? "equal" : `${l.lit} / ${x.lit}`}; red at ${l.seqs} / ${x.seqs}, from ${say(l.first)} / ${say(x.first)} ms, plain from ${say(l.end)} / ${say(x.end)} ms)`);
+  for (const r of w.roots) await S.closeCopy(r);
+  main.forgetFeeds?.();
+  pass(`19: the layout and a docked pane of one space draw an alert's red, and its end, at the same picture: cat's read of .env red at both pictures (${sl.reds.length} and ${sp.reds.length} frames), plain at picture 2 from the same frame (its light plus Row life: ${say(sl.end)} / ${say(sp.end)} ms), ls's details read living on, as a lone layout and a lone pane draw it`);
 }
 
 // ---- 17. A hot reload while a view's apply of the space's Book goes on ---------------------------------------------------
