@@ -19,11 +19,12 @@
 // wakes, the asker gone, a view joining a whole ask. ((SHARE-2Cd)) 15. A view closing mid-apply (the layout's copy
 // ending, a pane's ✕, a cut close) leaves the others drawing; 16. a change log per view of a shared picture (no bulk
 // layouts); 18. a switch leaves the Feed, the Book's series table kept; 17 (run last). a hot reload mid-apply: the new
-// build's own Feeds. ((SHARE-2Ce)) 19. A view that leaves the space (a switch and back, the mark cleared, the hidden path,
-// mid-stage, Herdr closing it) lets its change logs of the space's shared pictures go; 20. the staged files rows read their
-// own view's log while the views' stages interleave.
+// build's own Feeds.
 // Each section docks its panes as the app does: a comet.panes {pane, beside, point} record, the pane opened with props
 // {dock}. SHARE2C_ONLY=n runs one section.
+// ((SHARE-2Ce)) 20. A view that leaves the space (a switch and back, the mark cleared, the hidden path, mid-stage, Herdr
+// closing it) lets its change logs of the space's shared pictures go; 21. the staged files rows read their own view's log
+// while the views' stages interleave. (19 is MERGE-2M2g's, on mod-2c3.)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import v8 from "node:v8";
@@ -805,58 +806,7 @@ if (on(16)) {
   pass(`16: a picture shared by the layout and a pane keeps a change log per view: their later layouts, files rows, counts and History follow their own (on: ${say(on1)}; off: ${say(off)}); a pane that closes lets its log go`);
 }
 
-// ---- 18. A view that switches space leaves its Feed, and the space's Book keeps its series table -------------------------
-// ((SHARE-2Cd, REV-SHARE-2C issue 4, for the join with COUNTS-2C) follow() lets the space before go through bookLeave():
-// the Feed's holder no more (feedLeave), the Book's series table left only with the space's last view. A Book.leave()
-// there (COUNTS-2C's side of the hunk) would leave the shared Book's series table while the layout still holds it, and
-// keep the pane among rift's holders.)
-if (on(18)) {
-  const API = { id: "sp2", index: 2, name: "api", named: true, folder: "/Users/owner/work/api", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
-  main.forgetFeeds?.();
-  const w = await views(1, { o: { spaces: [API], opened: ["sp2"], bySpace: { sp2: [] } } }), [lay, pane] = w.mons(), T = H().clock;
-  await play(w, series(2, T));
-  const F = lay.feed, B = lay.book, key = B.shared?.key ?? null, users = () => (CH.sharesNow?.() ?? []).filter(t => t[0] === key).reduce((a, t) => a + t[1], 0), u0 = users();
-  assert(F && pane.feed === F && key && u0 >= 1 && F.holders.size === 2, `(the layout and the pane hold rift's Feed, its Book in a series table: ${u0} user(s))`);
-  // (The pane pointed at api, as its picker writes it, and its follow run.)
-  w.h.shared.set("comet.panes", { ...w.h.shared.get("comet.panes"), tok1: { pane: "p50", beside: "p1", point: "sp2" } });
-  w.core.pushTo("sp2", picture(1, T + 700, [proc("a@9", "node", { started: T - 5000, at: "x.js" })], [entry("x.js", "a@9", "read", T + 600)], { space: "sp2", name: "api", folder: API.folder }));
-  S.call(w.roots[1], "event", cx => pane.follow(cx));
-  await w.all(50);
-  for (let i = 0; i < 60 && pane.pic?.space?.id !== "sp2"; i++) await w.all(20);
-  assert(pane.space?.id === "sp2" && pane.feed !== F && pane.feed?.id === "sp2", `(the pane followed api: ${pane.space?.id}, its Feed ${pane.feed?.id})`);
-  assert(F.holders.size === 1 && F.holders.has(lay) && !F.holders.has(pane), `rift's Feed is held by the layout alone (${F.holders.size}; the pane ${F.holders.has(pane) ? "still" : "no longer"} a holder)`);
-  assert(lay.book === B && B.shared !== null && users() === u0, `and its Book keeps its series table while the layout holds it (${B.shared ? "kept" : "left"}; users ${u0} -> ${users()})`);
-  await play(w, series(3, T).slice(2, 3));
-  assert(lay.pic?.seq === 3, `(the layout drew rift's next picture: ${lay.pic?.seq})`);
-  noErrors(w);
-  // (b) The pane switching space while its apply of rift's Book goes on (asking apart, as in 8): its loop's stand-down lets
-  // that apply go after it left rift's Feed (REV-SHARE-2C issue 3), and the layout takes one whole picture (its next
-  // changes answer misfits once on the Book let go, and the whole picture is asked: feed.js's header), not two (the clear
-  // kept out of feedLeave, where it cost a second whole picture).
-  {
-    main.forgetFeeds?.();
-    const w2 = await views(1, { o: { spaces: [API], opened: ["sp2"], bySpace: { sp2: [] } } }), [lay2, pane2] = w2.mons(), s2 = series(12, H().clock);
-    await play(w2, s2.slice(0, 3));
-    pane2.noLagDrawn = true; pane2.noLagDrawnRun = pane2.run;
-    const B2 = lay2.book, st = holdApply(B2, pane2);
-    let k = 3, p = s2[2];
-    for (; k < 9 && st.job === null; k++) { w2.core.push(p = again(p, k + 1, 200)); for (let i = 0; i < 60 && st.job === null; i++) await w2.all(10); }
-    assert(st.owner === pane2, `(the pane's apply held mid-way: ${st.owner === pane2 ? "the pane's" : st.owner === lay2 ? "the layout's" : "none"})`);
-    const mis0 = lay2.changesN.misfit ?? 0, wh0 = lay2.changesN.whole ?? 0, n0 = nexts(w2).length;
-    w2.h.shared.set("comet.panes", { ...w2.h.shared.get("comet.panes"), tok1: { pane: "p50", beside: "p1", point: "sp2" } });
-    S.call(w2.roots[1], "event", cx => pane2.follow(cx));
-    for (let i = 0; i < 20; i++) await w2.all(10);
-    st.undo();
-    w2.core.push(p = again(p, k + 2, 30));
-    for (let i = 0; i < 150; i++) await w2.all(10);
-    const wholes = nexts(w2).slice(n0).filter(r => !r.args.includes("--after")).length, mis = (lay2.changesN.misfit ?? 0) - mis0, wh = (lay2.changesN.whole ?? 0) - wh0;
-    assert(pane2.space?.id === "sp2" && lay2.pic?.seq === k + 2 && mis <= 1 && wh === 1 && wholes <= 1, `(b) the pane switched space mid-apply: the layout took ${wh} whole picture(s), ${mis} misfit(s), ${wholes} whole ask(s), and drew seq ${lay2.pic?.seq} (pushed ${k + 2})`);
-    noErrors(w2);
-  }
-  pass("18: a pane that switches space leaves its Feed (rift's held by the layout alone), and rift's Book keeps its series table while the layout holds it (follow() through bookLeave(), as the merge with COUNTS-2C must keep); a switch mid-apply costs the layout one whole picture");
-}
-
-// ---- 19. A view that leaves the space lets its change logs of the space's shared pictures go -----------------------------
+// ---- 20. A view that leaves the space lets its change logs of the space's shared pictures go -----------------------------
 // ((SHARE-2Ce, REV-SHARE-BUSY issue 2) follow() starts the view's Health again (filters.reset), so its index's logs on the
 // pictures the space's other views still hold keep records nobody reads: let go there as close() lets them go (main.js
 // logsLeave). 414ceac8 kept them: a pane going from a quiet rift to api and back while the layout held rift left one more
@@ -869,7 +819,7 @@ if (on(18)) {
 // closes. (e) The pane leaving mid-stage, its index having taken rift's newest picture before any view drew it: no log of it
 // kept there once the layout draws it. (f) Herdr closing rift while both show it: the pane's gone state (a new Health) keeps
 // no log on the picture the layout still draws.)
-if (on(19)) {
+if (on(20)) {
   const TV = await import(modFile("treevis"));
   const API = { id: "sp2", index: 2, name: "api", named: true, folder: "/Users/owner/work/api", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
   const apiPic = T => picture(1, T + 700, [proc("a@9", "node", { started: T - 5000, at: "x.js" })], [entry("x.js", "a@9", "read", T + 600)], { space: "sp2", name: "api", folder: API.folder });
@@ -949,10 +899,10 @@ if (on(19)) {
     assert(pane.state === "gone" && pane.filters.health !== H0 && lay.pic === pic && !gone && kept, `(f) Herdr closing rift: the pane (${pane.state}) keeps ${gone ? "its" : "no"} log on the picture the layout still draws (seq ${lay.pic?.seq}; the layout's log ${kept ? "kept" : "gone"})`);
     noErrors(w);
   }
-  pass("19: a view that leaves the space lets its change logs of the space's shared pictures go: 8 round trips of a pane while rift is quiet keep no index before alive and both live logs; the mark cleared; the hidden path (a pane off screen keeping an older picture), the layout following away or closing; a pane leaving mid-stage; Herdr closing the space a pane shows");
+  pass("20: a view that leaves the space lets its change logs of the space's shared pictures go: 8 round trips of a pane while rift is quiet keep no index before alive and both live logs; the mark cleared; the hidden path (a pane off screen keeping an older picture), the layout following away or closing; a pane leaving mid-stage; Herdr closing the space a pane shows");
 }
 
-// ---- 20. The staged files rows of a shared picture read their own view's change log -------------------------------------
+// ---- 21. The staged files rows of a shared picture read their own view's change log -------------------------------------
 // ((SHARE-2Ce, REV-SHARE-BUSY issue 3) The staged files rows' cold test (main.js coldFiles) and warm turns (filesWarm) read
 // the view's own log of the picture, as the other four sites do. The newest log differs from it only when the other view's
 // visible-set stage of the picture ran between this view's own and its files stage: the views' stages interleaved, as in
@@ -962,7 +912,7 @@ if (on(19)) {
 // newest log for the cold test: the layout's rows made from nothing over warm turns at every picture), and no call of
 // filesRows' own way over more rows than a warm turn makes (WARM_MAX; the newest log for the warm: the warm's cache keyed to
 // the other view's log, so all 3,000 rows gone over in one call after it).)
-if (on(20)) {
+if (on(21)) {
   const FI = await import(modFile("files")), ST = await import(modFile("stage"));
   const big = (n, t0, nf) => Array.from({ length: n }, (_, k) => {
     const s = k + 1, at = t0 + s * 700, files = [];
@@ -1006,7 +956,58 @@ if (on(20)) {
   assert([...on1.seqs, ...off.seqs].every(q => q === 4) && on1.fed.some(n => n > 0) && on1.mixed > 0, `(the shared run took pictures from the Feed, its stages interleaved: on: ${say(on1)})`);
   assert(on1.cold.join() === off.cold.join() && on1.delta === off.delta && on1.full === off.full, `with the Feed on, the staged files rows' cold tests and files rows from a log are a copy each's: on: ${say(on1)}; off: ${say(off)}`);
   assert(on1.most <= ST.WARM_MAX && off.most <= ST.WARM_MAX, `and no call of filesRows' own way goes over more rows than a warm turn makes (${ST.WARM_MAX}): on: ${say(on1)}; off: ${say(off)}`);
-  pass(`20: the staged files rows of a shared picture read their own view's log while the views' stages interleave: the same cold tests and files rows from a log as a copy each, no call over more rows than a warm turn (on: ${say(on1)}; off: ${say(off)})`);
+  pass(`21: the staged files rows of a shared picture read their own view's log while the views' stages interleave: the same cold tests and files rows from a log as a copy each, no call over more rows than a warm turn (on: ${say(on1)}; off: ${say(off)})`);
+}
+
+// ---- 18. A view that switches space leaves its Feed, and the space's Book keeps its series table -------------------------
+// ((SHARE-2Cd, REV-SHARE-2C issue 4, for the join with COUNTS-2C) follow() lets the space before go through bookLeave():
+// the Feed's holder no more (feedLeave), the Book's series table left only with the space's last view. A Book.leave()
+// there (COUNTS-2C's side of the hunk) would leave the shared Book's series table while the layout still holds it, and
+// keep the pane among rift's holders.)
+if (on(18)) {
+  const API = { id: "sp2", index: 2, name: "api", named: true, folder: "/Users/owner/work/api", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+  main.forgetFeeds?.();
+  const w = await views(1, { o: { spaces: [API], opened: ["sp2"], bySpace: { sp2: [] } } }), [lay, pane] = w.mons(), T = H().clock;
+  await play(w, series(2, T));
+  const F = lay.feed, B = lay.book, key = B.shared?.key ?? null, users = () => (CH.sharesNow?.() ?? []).filter(t => t[0] === key).reduce((a, t) => a + t[1], 0), u0 = users();
+  assert(F && pane.feed === F && key && u0 >= 1 && F.holders.size === 2, `(the layout and the pane hold rift's Feed, its Book in a series table: ${u0} user(s))`);
+  // (The pane pointed at api, as its picker writes it, and its follow run.)
+  w.h.shared.set("comet.panes", { ...w.h.shared.get("comet.panes"), tok1: { pane: "p50", beside: "p1", point: "sp2" } });
+  w.core.pushTo("sp2", picture(1, T + 700, [proc("a@9", "node", { started: T - 5000, at: "x.js" })], [entry("x.js", "a@9", "read", T + 600)], { space: "sp2", name: "api", folder: API.folder }));
+  S.call(w.roots[1], "event", cx => pane.follow(cx));
+  await w.all(50);
+  for (let i = 0; i < 60 && pane.pic?.space?.id !== "sp2"; i++) await w.all(20);
+  assert(pane.space?.id === "sp2" && pane.feed !== F && pane.feed?.id === "sp2", `(the pane followed api: ${pane.space?.id}, its Feed ${pane.feed?.id})`);
+  assert(F.holders.size === 1 && F.holders.has(lay) && !F.holders.has(pane), `rift's Feed is held by the layout alone (${F.holders.size}; the pane ${F.holders.has(pane) ? "still" : "no longer"} a holder)`);
+  assert(lay.book === B && B.shared !== null && users() === u0, `and its Book keeps its series table while the layout holds it (${B.shared ? "kept" : "left"}; users ${u0} -> ${users()})`);
+  await play(w, series(3, T).slice(2, 3));
+  assert(lay.pic?.seq === 3, `(the layout drew rift's next picture: ${lay.pic?.seq})`);
+  noErrors(w);
+  // (b) The pane switching space while its apply of rift's Book goes on (asking apart, as in 8): its loop's stand-down lets
+  // that apply go after it left rift's Feed (REV-SHARE-2C issue 3), and the layout takes one whole picture (its next
+  // changes answer misfits once on the Book let go, and the whole picture is asked: feed.js's header), not two (the clear
+  // kept out of feedLeave, where it cost a second whole picture).
+  {
+    main.forgetFeeds?.();
+    const w2 = await views(1, { o: { spaces: [API], opened: ["sp2"], bySpace: { sp2: [] } } }), [lay2, pane2] = w2.mons(), s2 = series(12, H().clock);
+    await play(w2, s2.slice(0, 3));
+    pane2.noLagDrawn = true; pane2.noLagDrawnRun = pane2.run;
+    const B2 = lay2.book, st = holdApply(B2, pane2);
+    let k = 3, p = s2[2];
+    for (; k < 9 && st.job === null; k++) { w2.core.push(p = again(p, k + 1, 200)); for (let i = 0; i < 60 && st.job === null; i++) await w2.all(10); }
+    assert(st.owner === pane2, `(the pane's apply held mid-way: ${st.owner === pane2 ? "the pane's" : st.owner === lay2 ? "the layout's" : "none"})`);
+    const mis0 = lay2.changesN.misfit ?? 0, wh0 = lay2.changesN.whole ?? 0, n0 = nexts(w2).length;
+    w2.h.shared.set("comet.panes", { ...w2.h.shared.get("comet.panes"), tok1: { pane: "p50", beside: "p1", point: "sp2" } });
+    S.call(w2.roots[1], "event", cx => pane2.follow(cx));
+    for (let i = 0; i < 20; i++) await w2.all(10);
+    st.undo();
+    w2.core.push(p = again(p, k + 2, 30));
+    for (let i = 0; i < 150; i++) await w2.all(10);
+    const wholes = nexts(w2).slice(n0).filter(r => !r.args.includes("--after")).length, mis = (lay2.changesN.misfit ?? 0) - mis0, wh = (lay2.changesN.whole ?? 0) - wh0;
+    assert(pane2.space?.id === "sp2" && lay2.pic?.seq === k + 2 && mis <= 1 && wh === 1 && wholes <= 1, `(b) the pane switched space mid-apply: the layout took ${wh} whole picture(s), ${mis} misfit(s), ${wholes} whole ask(s), and drew seq ${lay2.pic?.seq} (pushed ${k + 2})`);
+    noErrors(w2);
+  }
+  pass("18: a pane that switches space leaves its Feed (rift's held by the layout alone), and rift's Book keeps its series table while the layout holds it (follow() through bookLeave(), as the merge with COUNTS-2C must keep); a switch mid-apply costs the layout one whole picture");
 }
 
 // ---- 17. A hot reload while a view's apply of the space's Book goes on ---------------------------------------------------
