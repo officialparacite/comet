@@ -24,6 +24,9 @@
 // move with the Feed, the moved pane's copy ended by Herdr's close of its pane (the stub's pane.close).
 // Each section docks its panes as the app does: a comet.panes {pane, beside, point} record, the pane opened with props
 // {dock}. SHARE2C_ONLY=n runs one section.
+// ((SHARE-2Ce)) 20. A view that leaves the space (a switch and back, the mark cleared, the hidden path, mid-stage, Herdr
+// closing it) lets its change logs of the space's shared pictures go; 21. the staged files rows read their own view's log
+// while the views' stages interleave. (19 is MERGE-2M2g's, on mod-2c3.)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import v8 from "node:v8";
@@ -805,6 +808,159 @@ if (on(16)) {
   assert(on1.seqs.every(q => q === 14) && on1.fed.some(n => n > 0) && on1.log >= 20, `(the shared run took pictures from the Feed: ${say(on1)})`);
   assert(on1.bulk === off.bulk && on1.full === off.full && on1.bulk === 0 && on1.cfresh === off.cfresh && on1.hbulk === off.hbulk && on1.hlog > 0 && on1.clog > 0, `with the Feed on, the views' layouts of a shared picture follow their own logs as with a copy each: on: ${say(on1)}; off: ${say(off)}`);
   pass(`16: a picture shared by the layout and a pane keeps a change log per view: their later layouts, files rows, counts and History follow their own (on: ${say(on1)}; off: ${say(off)}); a pane that closes lets its log go`);
+}
+
+// ---- 20. A view that leaves the space lets its change logs of the space's shared pictures go -----------------------------
+// ((SHARE-2Ce, REV-SHARE-BUSY issue 2) follow() starts the view's Health again (filters.reset), so its index's logs on the
+// pictures the space's other views still hold keep records nobody reads: let go there as close() lets them go (main.js
+// logsLeave). 414ceac8 kept them: a pane going from a quiet rift to api and back while the layout held rift left one more
+// index alive on rift's picture at each round trip, and from the 7th LOGS_MOST (treevis.js) evicted the layout's own log, so
+// its later layouts of that picture went the bulk way. (a) Eight round trips while rift is quiet: the layout's log and the
+// pane's are kept, and after a collection none of the pane's indexes before is alive (WeakRefs). (b) The mark cleared (the
+// layout shows nothing; the pane still rift): the layout's index before keeps no log on rift's picture. (c) The hidden path:
+// the pane off screen (comet's own layout shown) keeps an older picture of rift while the layout draws newer ones; the layout
+// leaves rift for api: its index before keeps no log on the pane's older picture either. (d) The same when the layout
+// closes. (e) The pane leaving mid-stage, its index having taken rift's newest picture before any view drew it: no log of it
+// kept there once the layout draws it. (f) Herdr closing rift while both show it: the pane's gone state (a new Health) keeps
+// no log on the picture the layout still draws.)
+if (on(20)) {
+  const TV = await import(modFile("treevis"));
+  const API = { id: "sp2", index: 2, name: "api", named: true, folder: "/Users/owner/work/api", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+  const apiPic = T => picture(1, T + 700, [proc("a@9", "node", { started: T - 5000, at: "x.js" })], [entry("x.js", "a@9", "read", T + 600)], { space: "sp2", name: "api", folder: API.folder });
+  const twoSpaces = async () => { main.forgetFeeds?.(); const w = await views(1, { o: { spaces: [API], opened: ["sp2"], bySpace: { sp2: [] } } }); w.T = H().clock; await play(w, series(2, w.T)); w.core.pushTo("sp2", apiPic(w.T)); return w; };
+  const logs = (pic, ...Hs) => Hs.map(h => Boolean(TV.logOf(pic, h)));
+  // (a)
+  {
+    const w = await twoSpaces(), [lay, pane] = w.mons(), F = lay.feed, pic = F.pic, refs = [];
+    const go = async point => {
+      w.h.shared.set("comet.panes", { ...w.h.shared.get("comet.panes"), tok1: { pane: "p50", beside: "p1", point } });
+      S.call(w.roots[1], "event", cx => pane.follow(cx));
+      for (let i = 0; i < 60 && pane.pic?.space?.id !== point; i++) await w.all(20);
+    };
+    for (let k = 0; k < 8; k++) { refs.push(new WeakRef(pane.filters.health.tv.recs)); await go("sp2"); await go(RIFT); }
+    await w.all(50);
+    gc(); await new Promise(r => setTimeout(r, 20)); gc();
+    const alive = refs.filter(r => r.deref() !== undefined).length, kept = logs(pic, lay.filters.health, pane.filters.health);
+    assert(F.pic === pic && lay.pic === pic && pane.pic === pic && pane.feed === F, `(a: rift stayed quiet, both views on its picture: seq ${lay.pic?.seq}/${pane.pic?.seq}, the Feed's ${F.pic === pic ? "the same" : "another"})`);
+    assert(alive === 0 && kept.every(Boolean), `(a) a pane going from a quiet rift to api and back 8 times lets its logs of rift's picture go: its indexes before alive after a collection ${alive} of 8 (records ${refs.map(r => r.deref()?.size ?? 0)}); the layout's log ${kept[0] ? "kept" : "evicted"}, the pane's ${kept[1] ? "kept" : "gone"}`);
+    noErrors(w);
+  }
+  // (b)
+  {
+    const w = await twoSpaces(), [lay, pane] = w.mons(), pic = lay.pic, H0 = lay.filters.health;
+    assert(logs(pic, H0, pane.filters.health).every(Boolean), "(b: both views' logs on rift's picture)");
+    w.h.shared.set("comet.mark", null);
+    S.call(w.roots[0], "event", cx => lay.follow(cx));
+    await w.all(50);
+    const [old, mine] = logs(pic, H0, pane.filters.health);
+    assert(lay.space === null && lay.filters.health !== H0 && pane.pic === pic && !old && mine, `(b) the mark cleared: the layout's index before keeps ${old ? "its" : "no"} log on rift's picture (the layout shows ${lay.space?.id ?? "nothing"}; the pane's log ${mine ? "kept" : "gone"})`);
+    noErrors(w);
+  }
+  // (c), (d)
+  for (const leave of ["follow", "close"]) {
+    const w = await twoSpaces(), [lay, pane] = w.mons(), T = w.T;
+    w.h.shared.set("layout", "comet");
+    for (let i = 0; i < 30 && !pane.hidSpell; i++) await w.all(100);
+    const old = pane.pic, s = series(4, T);
+    for (const p of s.slice(2)) { w.core.push(p); for (let i = 0; i < 100 && lay.pic?.seq !== p.seq; i++) await w.all(20); }
+    const H0 = lay.filters.health;
+    assert(pane.hidSpell && old?.seq === 2 && pane.pic === old && lay.pic?.seq === 4 && logs(old, H0, pane.filters.health).every(Boolean), `(${leave}: the pane off screen keeps seq ${pane.pic?.seq} (${pane.hidSpell ? "its spell marked" : "no spell"}), the layout drew seq ${lay.pic?.seq}; both views' logs on the older picture: ${logs(old, H0, pane.filters.health)})`);
+    if (leave === "follow") {
+      w.h.shared.set("comet.mark", { space: "sp2", at: 2 });
+      S.call(w.roots[0], "event", cx => lay.follow(cx));
+      for (let i = 0; i < 60 && lay.pic?.space?.id !== "sp2"; i++) await w.all(20);
+    } else await S.closeCopy(w.roots[0]);
+    const [gone, mine] = logs(old, H0, pane.filters.health);
+    assert((leave === "close" || lay.pic?.space?.id === "sp2") && pane.pic === old && !gone && mine, `(${leave === "follow" ? "c" : "d"}) the hidden path: the layout that ${leave === "follow" ? "leaves rift for api" : "closes"} while the pane off screen keeps an older picture of rift keeps ${gone ? "its" : "no"} log on that picture (the pane's ${mine ? "kept" : "gone"})`);
+    noErrors(w);
+  }
+  // (e) The pane leaving mid-stage: its index took rift's newest picture (its visible-set stage ran, every take staged), which
+  // no view has drawn yet; the layout draws it after.
+  {
+    const w = await twoSpaces(), [lay, pane] = w.mons(), seen = [];
+    for (const m of [lay, pane]) { const sc = m.stageCommit.bind(m); m.stageCommit = (St, cx) => { const r = sc(St, cx); m.workWas = 100; return r; }; m.workWas = 100; }
+    const sr = pane.stageRun.bind(pane);
+    pane.stageRun = (St, name, cx) => { const r = sr(St, name, cx); seen.push([name, St.pic?.seq]); return r; };
+    w.core.push(series(3, w.T)[2]);
+    for (let i = 0; i < 300 && !seen.some(([n, q]) => n === "visible" && q === 3); i++) await w.all(1);
+    const H0 = pane.filters.health, p3 = H0.pic;
+    assert(p3?.seq === 3 && pane.pic?.seq === 2 && lay.pic?.seq === 2 && logs(p3, H0)[0], `(e: the pane's index took seq ${p3?.seq} in its stage; drawn: the pane's ${pane.pic?.seq}, the layout's ${lay.pic?.seq})`);
+    w.h.shared.set("comet.panes", { ...w.h.shared.get("comet.panes"), tok1: { pane: "p50", beside: "p1", point: "sp2" } });
+    S.call(w.roots[1], "event", cx => pane.follow(cx));
+    for (let i = 0; i < 100 && !(lay.pic === p3 && pane.pic?.space?.id === "sp2"); i++) await w.all(20);
+    const [gone] = logs(p3, H0);
+    assert(lay.pic === p3 && pane.pic?.space?.id === "sp2" && !gone, `(e) a pane leaving mid-stage (its index took rift's newest picture, which no view had drawn) keeps ${gone ? "its" : "no"} log on it (the layout then drew seq ${lay.pic?.seq}; the pane on ${pane.pic?.space?.id})`);
+    noErrors(w);
+  }
+  // (f) Herdr closes rift while the layout and the pane show it: the pane goes to its gone state (follow's SAME way, a new
+  // Health), the layout keeps rift's picture.
+  {
+    const w = await twoSpaces(), [lay, pane] = w.mons(), pic = pane.pic, H0 = pane.filters.health;
+    w.h.spaces = w.h.spaces.filter(s => s.id !== RIFT);
+    for (const r of w.roots) w.h.dirty.add(r);
+    for (let i = 0; i < 60 && pane.state !== "gone"; i++) await w.all(20);
+    const [gone, kept] = logs(pic, H0, lay.filters.health);
+    assert(pane.state === "gone" && pane.filters.health !== H0 && lay.pic === pic && !gone && kept, `(f) Herdr closing rift: the pane (${pane.state}) keeps ${gone ? "its" : "no"} log on the picture the layout still draws (seq ${lay.pic?.seq}; the layout's log ${kept ? "kept" : "gone"})`);
+    noErrors(w);
+  }
+  pass("20: a view that leaves the space lets its change logs of the space's shared pictures go: 8 round trips of a pane while rift is quiet keep no index before alive and both live logs; the mark cleared; the hidden path (a pane off screen keeping an older picture), the layout following away or closing; a pane leaving mid-stage; Herdr closing the space a pane shows");
+}
+
+// ---- 21. The staged files rows of a shared picture read their own view's change log -------------------------------------
+// ((SHARE-2Ce, REV-SHARE-BUSY issue 3) The staged files rows' cold test (main.js coldFiles) and warm turns (filesWarm) read
+// the view's own log of the picture, as the other four sites do. The newest log differs from it only when the other view's
+// visible-set stage of the picture ran between this view's own and its files stage: the views' stages interleaved, as in
+// Herdr on big pictures (each stage real time, the pane woken at its next frame), and never at the pace of the sections
+// before. The layout and a pane share 4 pictures of 3,000 files, every take staged, every root drawn each 1 ms; once with the
+// Feed and once without (a Book each). With the Feed: the same cold tests and the same files rows from a log as without (the
+// newest log for the cold test: the layout's rows made from nothing over warm turns at every picture), and no call of
+// filesRows' own way over more rows than a warm turn makes (WARM_MAX; the newest log for the warm: the warm's cache keyed to
+// the other view's log, so all 3,000 rows gone over in one call after it).)
+if (on(21)) {
+  const FI = await import(modFile("files")), ST = await import(modFile("stage"));
+  const big = (n, t0, nf) => Array.from({ length: n }, (_, k) => {
+    const s = k + 1, at = t0 + s * 700, files = [];
+    for (let i = 0; i < nf; i++) files.push(entry(`src/m${i % 12}/f${i}.rs`, i % 3 ? K1 : K2, i % 5 ? "read" : "write", at - ((i * 37 + s * 101) % 9000)));
+    return picture(s, at, [proc(K1, "kiro", { agent: "kiro", started: t0 - 60_000 }), proc(K2, "cargo", { started: t0 - 30_000 })], files);
+  });
+  const runs = {};
+  for (const share of [true, false]) {
+    main.FEED_ON.on = share;
+    main.forgetFeeds?.();
+    const w = await views(1), ms = w.mons(), cold = ms.map(() => 0), order = [];
+    // (Every take staged: the work before it counted heavy at each commit, as the stub's turns cost nothing.)
+    ms.forEach((m, i) => {
+      const cf = m.coldFiles.bind(m), sc = m.stageCommit.bind(m), sr = m.stageRun.bind(m);
+      m.coldFiles = p => { const r = cf(p); if (r) cold[i]++; return r; };
+      m.stageCommit = (St, cx) => { const r = sc(St, cx); m.workWas = 100; return r; };
+      m.stageRun = (St, name, cx) => { order.push([i, name, St.pic?.seq]); return sr(St, name, cx); };
+      m.workWas = 100;
+    });
+    const f0 = { ...FI.FILES_LOGS };
+    FI.FILES_LOGS.most = 0;
+    for (const p of big(4, H().clock, 3000)) {
+      w.core.push(p);
+      for (let i = 0; i < 3000 && !ms.every(m => m.pic?.seq === p.seq && !m.staging); i++) await w.all(1);
+      for (let k = 0; k < 4; k++) await w.all(250);
+    }
+    noErrors(w);
+    // (Interleaved: a view's visible-set stage of a picture between the other view's and that one's files stage.)
+    let mixed = 0;
+    for (let a = 0; a < order.length; a++) {
+      const [i, n, q] = order[a];
+      if (n !== "visible") continue;
+      const f = order.findIndex((x, b) => b > a && x[0] === i && x[1] === "files" && x[2] === q);
+      if (f > a && order.slice(a + 1, f).some(x => x[0] !== i && x[1] === "visible" && x[2] === q)) mixed++;
+    }
+    runs[share] = { seqs: ms.map(m => m.pic?.seq), cold, delta: FI.FILES_LOGS.delta - f0.delta, full: FI.FILES_LOGS.full - f0.full, most: FI.FILES_LOGS.most, mixed, fed: ms.map(m => m.feedTakes ?? 0) };
+  }
+  main.FEED_ON.on = true;
+  main.forgetFeeds?.();
+  const [on1, off] = [runs[true], runs[false]], say = r => `seqs ${r.seqs}, from the Feed ${r.fed}; cold tests yes ${r.cold}; files rows from a log ${r.delta}, not ${r.full}; the most rows one call of filesRows' own way went over ${r.most}; stages interleaved ${r.mixed}`;
+  assert([...on1.seqs, ...off.seqs].every(q => q === 4) && on1.fed.some(n => n > 0) && on1.mixed > 0, `(the shared run took pictures from the Feed, its stages interleaved: on: ${say(on1)})`);
+  assert(on1.cold.join() === off.cold.join() && on1.delta === off.delta && on1.full === off.full, `with the Feed on, the staged files rows' cold tests and files rows from a log are a copy each's: on: ${say(on1)}; off: ${say(off)}`);
+  assert(on1.most <= ST.WARM_MAX && off.most <= ST.WARM_MAX, `and no call of filesRows' own way goes over more rows than a warm turn makes (${ST.WARM_MAX}): on: ${say(on1)}; off: ${say(off)}`);
+  pass(`21: the staged files rows of a shared picture read their own view's log while the views' stages interleave: the same cold tests and files rows from a log as a copy each, no call over more rows than a warm turn (on: ${say(on1)}; off: ${say(off)})`);
 }
 
 // ---- 18. A view that switches space leaves its Feed, and the space's Book keeps its series table -------------------------

@@ -275,6 +275,8 @@ LIST_SUITES["muts-share2c-soak.json"] = "soak.mjs"
 # ((SHARE-2Cc) A view taking the space's Feed's picture drawing a row fewer than a lone view: soak.mjs 15. Run with
 # SOAK_ONLY=15 (and COMET_REEL=<his reel> on the PC), COMET_MUT_TIMEOUT=600.)
 LIST_SUITES["muts-share2cc-s15.json"] = "soak.mjs"
+# ((SHARE-2Ce) REV-SHARE-BUSY issue 2: a view leaving the space lets its change logs of the shared pictures go: share2c 20.)
+LIST_SUITES["muts-share2ce.json"] = "share2c.mjs"
 # ((SHARE-2Cd) REV-SHARE-2C issues 1 and 2: a view closing mid-apply, a change log per view: share2c 15-17.)
 LIST_SUITES["muts-share2cd.json"] = "share2c.mjs"
 # ((MERGE-2M2g) The layout and a docked pane of one space draw an alert's red, and its end, at the same picture: share2c 19.
