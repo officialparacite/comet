@@ -929,6 +929,10 @@ export class Monitor {
     if (this.goneAs) this.space.name = this.goneAs.name ?? CLOSED_NAME;
     this.problem = null;
     this.lag = null;
+    // ((SHARE-2Ce, REV-SHARE-BUSY issue 2) Its change logs of the space before's shared pictures let go, as close() does: the
+    // Health starts again below, and a pane going to another space and back while the layout held a quiet one kept 7 old
+    // indexes on its picture (16.3 MiB at 4,000 files), the layout's own log evicted from the 7th round trip.)
+    this.logsLeave();
     this.pic = null;
     this.L = null;
     this.seq = null;
@@ -1358,6 +1362,18 @@ export class Monitor {
   // ((SHARE-2C) This view's Book let go: its Feed's holder no more (the Feed, its Book's series table with it, goes with its
   // last holder: feed.js feedLeave); a Book of its own leaves its series table, as before.)
   bookLeave() { if (this.feed) { feedLeave(this.feed, this); this.feed = null; } else this.book?.leave(); }
+  // ((SHARE-2Cd) Its change logs of the space's shared pictures let go (close(), and since SHARE-2Ce, REV-SHARE-BUSY issue 2,
+  // follow(), whose filters.reset() starts the Health again): each holds this view's visible-set index's records, which
+  // those pictures (the other views' too) would keep until the space's next one, and past LOGS_MOST a view's live log goes
+  // (treevis.js). The pictures its index took that the space's views still hold: each view's of the Feed (this one's among
+  // them; a pane off screen keeps an older one for its whole spell) and the one its index took last (a staged picture no
+  // view has drawn yet; the Feed's newest is that one, or one the index never took). Without a Feed its pictures are its
+  // own and go with it.)
+  logsLeave() {
+    const H = this.filters?.health, pics = new Set([H?.pic]);
+    for (const h of this.feed?.holders ?? []) pics.add(h.pic);
+    for (const p of pics) logLeave(p, H);
+  }
   // ((SHARE-2C) Whether a whole picture is asked next: the space's Book's state (its Feed's), else this view's.)
   get changesWhole() { return this.feed ? this.feed.whole === true : this.ownWhole === true; }
   set changesWhole(v) { if (this.feed) this.feed.whole = Boolean(v); else this.ownWhole = Boolean(v); }
@@ -3053,7 +3069,7 @@ export class Monitor {
     }
     // ((SHARE-2Cd) Its change logs of the space's shared pictures let go: each holds this view's visible-set index's
     // records, which those pictures (the other views' too) would keep until the space's next one.)
-    for (const p of new Set([this.pic, this.feed?.pic])) logLeave(p, this.filters?.health);
+    this.logsLeave();
     // ((CRASH4) Its series table left: gone with the space's last view.) ((SHARE-2C) Its Feed's holder no more: the Feed
     // goes with the space's last view, and the asks of this copy others waited on are given up, those views woken.)
     this.bookLeave();

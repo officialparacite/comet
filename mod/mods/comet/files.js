@@ -45,7 +45,10 @@ export const FILES_TOP = FILES_BORDER + FILES_PY + FILES_HEAD + FILES_GAP;
 // whole px.)
 export const FILES_ROUND = 1;
 // ((SHARE-2Cd, for the checks) Files rows made with a change log: from the layout before's (delta), or all made again (full).)
-export const FILES_LOGS = { delta: 0, full: 0 };
+// ((SHARE-2Ce, REV-SHARE-BUSY issue 3) most: the most rows one such call went over by filesRows' own way (past the delta and
+// quick ways: each member looked up and its looks worked out, its row made or kept), the long turn the staged files rows'
+// warm exists to spread.)
+export const FILES_LOGS = { delta: 0, full: 0, most: 0 };
 // Its default width (a pane's narrower), its least height (its head and three rows).
 export const FILES_W = 380 * U, FILES_W_PANE = 300 * U;
 export const FILES_H_LEAST = FILES_TOP + 3 * FILES_STEP + FILES_PY + FILES_BORDER;
@@ -298,6 +301,7 @@ export function filesRows(L, pic, o = {}) {
     if (rows) rows.set(p, { row, e });
     out.push(row);
   }
+  if (o.log && out.length > FILES_LOGS.most) FILES_LOGS.most = out.length;
   let sorted;
   if (C && was && Array.isArray(C.out)) {
     // (The rows kept, in the order before; the new ones sorted and merged in.)
