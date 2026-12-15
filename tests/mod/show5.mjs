@@ -467,7 +467,8 @@ if (on(8)) {
       // commit (relayCommit) counted.)
       if (o.staged) { m.layWas = 1e6; const rc = m.relayCommit; m.relayCommit = function (...x) { seen.relayCommits = (seen.relayCommits ?? 0) + 1; return rc.apply(this, x); }; }
       S.setShared("comet.show.busy", !o.off);
-      for (let f = 0; f < 120; f++) { await w.frame(16); note(); }
+      // ((BUSY-2Cb, REV-SHARE-BUSY's Low 4) O.scrollAt: the list scrolled to O.scrollTo at that frame of the move.)
+      for (let f = 0; f < 120; f++) { if (o.scrollAt === f) S.call(w.root, "event", cx => { m.list.scroll.s = o.scrollTo ?? 0; m.list.scrolled(cx); }); await w.frame(16); note(); }
       // ((BUSY-2Cb) O.repic: a later picture with one more file (a new layout by a picture's commit, stageCommit or take),
       // its first renders watched as the move's.)
       if (o.repic) {
@@ -556,6 +557,16 @@ if (on(8)) {
   assert(uh.wayMost > N8 && uh.wayMost < N8 + 40, `(without the bound it draws ${uh.wayMost} rows on their way, just past ${N8})`);
   assert.equal(hh.onceN, 1, `with what's built full, a move of ${uh.wayMost} rows on their way is taken at once (${hh.onceN}; ${JSON.stringify(hh.onceLast)})`);
   pass(`8h: what's built full, a move of ${uh.wayMost} rows on their way (just past ${N8}, no slot free) is still taken at once`);
+  // ((BUSY-2Cb, REV-SHARE-BUSY's Low 4) 8i: a glide under the bound (aaa/ 430 files, 197 rows on their way) with the list
+  // scrolled to the top at its fifth or eighth frame: the rows drawn before it are out of what's built and of the view's
+  // reach then, so the meters' count, by the rows' last reach (treedraw.js listMeters' seen, mv.reachNow), leaves them out
+  // and the glide goes on; counting every row drawn last render (BZ-22, BZ-23) took it at once from the meters' render.)
+  for (const at8 of [5, 8]) {
+    const g = await run8(430, N8, { scrollAt: at8, scrollTo: 0 });
+    assert(g.wayMost <= N8, `(430 files: at most ${g.wayMost} rows on their way)`);
+    assert.equal(g.onceN, 0, `scrolled to the top at frame ${at8} of a glide under the bound, it glides on (${JSON.stringify(g.onceLast)})`);
+  }
+  pass("8i: a glide under the bound scrolled to the top mid-move (frames 5, 8) glides on: the meters' count keeps to the rows' last reach");
   // ((BUSY-2Cb, REV-SHARE-BUSY's Medium 1) 8g: Busy folders open off, 19 folders of 10 files and one written file (211 rows,
   // under his 224), a click on the written chip alone: 207 rows go into their folders. Rows on their way use the slots of
   // what's built that the move leaves empty (treedraw.js wayCount), so it glides, as SHOW-M5's chip toggle does: the rows
