@@ -2836,7 +2836,7 @@ if (on(25)) {
       assert(reopens(p2, "target", rec), `${where} Kiro CLI 3.10: tool call 2's zsh exec'd into cat, reading in target/: its own top below node, it reopens (by name alone every tool call walked to node or chat-cli: closed for good)`);
       // (Call 3's own node script (~/.nvm/…/bin/node) runs cat twice: the script is the call's top and the top of its cats.)
       const NV = "~/.nvm/versions/node/v22.0.0/bin/node";
-      const p3 = pic(T0 + 4000, [...base(), mk(US, "node", 631, Z, { real: NV, argv: ["node", "scripts/gen.js"], runs: [run(U1, Z3, T0 + 2010, ["node", "scripts/gen.js"])] }), mk(UC, "cat", 633, US, { runs: [run(UC1, U1, T0 + 2100, ["cat", "docs/a.md"], { ended: T0 + 2110 })] })],
+      const p3 = pic(T0 + 4000, [...base(), mk(US, "node", 631, Z, { real: NV, argv: ["node", "scripts/gen.js"], runs: [run(U1, Z3, T0 + 2010, ["node", "scripts/gen.js"])] }), mk(UC, "cat", 632, US, { runs: [run(UC1, U1, T0 + 2100, ["cat", "docs/a.md"], { ended: T0 + 2110 })] })],
         [E("docs/a.md", [[UC, "read", 1, T0 + 2105, UC1]])]);
       const urec = TR.closeRecord(p3, "docs", T0 + 4000, 10_000);
       assert.deepEqual(urec.runs, [U1], `${where}: docs/ closed against the owner's node script (its cat's top: sharing a name with Kiro's node doesn't make it an agent's) (${runsOfRec(urec)})`);
@@ -2849,7 +2849,8 @@ if (on(25)) {
     // and the Gradle daemon it starts from there. jdtls is no agent's process: it and its daemons are one top.)
     const IDE = "70@70", JD = `${IDE}/java`, GD = `${JD}/java`, JAVA = "~/.kiro/extensions/redhat.java-1.59.0-darwin-arm64/jre/25.0.5.1-macosx-aarch64/bin/java";
     const kj = n => `${n}@${T0 - 50_000 + n}`, J1 = kj(701), G1 = kj(702), G2 = kj(703);
-    const jp = (at, gr, files) => pic(at, [O(IDE, "Electron", 70, { runs: [run(IDE, null, 1, ["Electron"])] }), O(JD, "java", 701, { real: JAVA, argv: [JAVA, "-jar"], runs: [run(J1, IDE, T0 - 40_000, [JAVA, "-jar"])] }), O(GD, "java", 703, { real: JAVA, argv: [JAVA, "-cp"], runs: gr })], files);
+    // (A circle's pid its newest run's, as the engine names it.)
+    const jp = (at, gr, files) => pic(at, [O(IDE, "Electron", 70, { runs: [run(IDE, null, 1, ["Electron"])] }), O(JD, "java", 701, { real: JAVA, argv: [JAVA, "-jar"], runs: [run(J1, IDE, T0 - 40_000, [JAVA, "-jar"])] }), O(GD, "java", 701 + gr.length, { real: JAVA, argv: [JAVA, "-cp"], runs: gr })], files);
     const j1 = jp(T0, [run(G1, J1, T0 - 900, [JAVA, "-cp"])], [E("build/a.class", [[GD, "write", 1, T0 - 100, G1]])]);
     const jrec = TR.closeRecord(j1, "build", T0, 10_000);
     assert.deepEqual(jrec.runs, [J1], `the Kiro IDE's jdtls (~/.kiro/extensions/…/bin/java) is no agent: build/ closed against it, its Gradle daemon's top (${runsOfRec(jrec)})`);
