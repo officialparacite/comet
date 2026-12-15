@@ -2725,7 +2725,9 @@ if (on(24)) {
 //      tool call a zsh under one node in ~/Library/Application Support/kiro-cli/runtime/<ver>/) from another space and in
 //      this one, the owner's own node no agent; the Kiro IDE's language server (`java` under ~/.kiro/extensions/…) no agent.
 //   c. the prompt test by the run's own command line (argv[0]'s last part, a leading `-` dropped; argv[1]).
-//   d. join.js: an added space's entry of a circle the merged picture keeps gives it its runs by key.
+//   d. join.js: an added space's entry of a circle the merged picture keeps gives it its runs by key; ((MERGE-2M2f,
+//      REV-CLOSE-RUNS' issue 1) the added space's build is no agent of its own in the joined view (Kiro's chain kept as the
+//      shown space's outsiders).
 //   e. the run table from what each answer changed (pic.delta.procs), never built again from every circle.
 //   f. after an engine restart: keys still match, tops can sit lower (a close may reopen at its own command's next touch).
 //   g. a row's kind runs: each kind another run touched last recorded at a close and judged by its own run.
@@ -2900,7 +2902,37 @@ if (on(25)) {
     const L = lay(merged, { target: rec });
     assert(merged.outside.some(e => e.path === "target/b.rlib" || e.path.endsWith("/target/b.rlib")) || merged.files.some(e => e.path === "target/b.rlib"), `(b.rlib from the added space in the merged picture: ${merged.files.map(e => e.path)} | ${merged.outside.map(e => e.path)})`);
     assert(!L.reopened.length, `the same build's rustc, named only in the added space's picture, writing in target/: it stays closed in the joined view (its run had no entry in the merged picture: its own top, reopened; 031f6248: reopened) (${JSON.stringify(L.reopened)})`);
-    done.push("d: join.js merges an added space's runs into the kept entry by key");
+    // ((MERGE-2M2f, REV-CLOSE-RUNS' issue 1: its probes/shapes.mjs (a)) Two spaces joined: sp4's Kiro CLI 3.10 (t4, agent
+    // kiro) once read a file of sp, so sp's picture holds its chain as outsiders (no agent, no parent); now a tool call
+    // builds in sp4 (circles sp has never seen). The merged picture keeps sp's outsider entries for the ids both have, so
+    // agentIds over it took the added space's cargo (its parents no agent) for t4's agent, each rustc its own top: closing
+    // sp4's target/ in the joined view recorded the rustc and the build's next rustc reopened it (031f6248 the same). An
+    // agent by agentIds is one whose parent entry isn't an outsider's (runs.js agentCircle): it holds as in sp4's own view.)
+    {
+      const ID = "61@61", CH = `${ID}/chat-cli-3.10.0`, ND = `${CH}/node`, Z = `${ND}/zsh`, RG = `${Z}/rg`, KCG = `${Z}/cargo`, KRC = `${KCG}/rustc`;
+      const SP4 = `${HOME}/w/sp4`, AS = "~/Library/Application Support/kiro-cli", q = n => `${n}@${T0 - 20_000 + n}`;
+      const KCH = q(601), KND = q(602), Z0 = q(605), RG0 = q(606), Z1 = q(610), KC1 = q(611), KR1 = q(612), KR2 = q(613);
+      const four = o => ({ terminal: "t4", agent: "kiro", ...o }), S4 = { id: "sp4", name: "sp4", folder: SP4, home: HOME, tmp: `${HOME}/T` };
+      // (sp4's own picture: its family with Herdr's agent; the build writes sp4's target/.)
+      const mine = (at, rr, files) => ({ ...pic(at, [C(ID, "zsh", 61, null, four({ runs: [run(ID, null, 1, ["-zsh"])] })), C(CH, "chat-cli-3.10.0", 601, ID, four({ real: `${AS}/run/chat-cli-3.10.0`, runs: [run(KCH, ID, 1, ["chat-cli-3.10.0", "chat"])] })),
+        C(ND, "node", 602, CH, four({ real: `${AS}/runtime/3.10.0/node`, runs: [run(KND, KCH, 2, ["node", "acp.js"])] })),
+        C(Z, "zsh", 610, ND, four({ runs: [run(Z0, KND, T0 - 15_000, ["zsh", "-c", "rg x ../sp"], { ended: T0 - 14_000 }), run(Z1, KND, T0 - 9000, ["zsh", "-c", "cargo build"])] })),
+        C(KCG, "cargo", 611, Z, four({ argv: CARGO, runs: [run(KC1, Z1, T0 - 8900, CARGO)] })), C(KRC, "rustc", 612 + rr.length - 1, KCG, four({ argv: RUSTC, runs: rr }))], files), space: S4 });
+      // (sp's picture: sp4's Kiro's rg read sp's README 15 s ago: its chain as outsiders.)
+      const seen = at => pic(at, [O(ID, "zsh", 61, { runs: [run(ID, null, 1, ["-zsh"])] }), O(CH, "chat-cli-3.10.0", 601, { real: `${AS}/run/chat-cli-3.10.0`, runs: [run(KCH, ID, 1, ["chat-cli-3.10.0", "chat"])] }),
+        O(ND, "node", 602, { real: `${AS}/runtime/3.10.0/node`, runs: [run(KND, KCH, 2, ["node", "acp.js"])] }), O(Z, "zsh", 610, { runs: [run(Z0, KND, T0 - 15_000, ["zsh", "-c", "rg x ../sp"], { ended: T0 - 14_000 })] }),
+        O(RG, "rg", 606, { runs: [run(RG0, Z0, T0 - 14_900, ["rg", "x"], { ended: T0 - 14_500 })] })], [E("README.md", [[RG, "read", 1, T0 - 14_800, RG0]])]);
+      const b1 = mine(T0, [run(KR1, KC1, T0 - 300, RUSTC)], [E("target/a.rlib", [[KRC, "write", 1, T0 - 100, KR1]])]);
+      const b2 = mine(T0 + 2000, [run(KR1, KC1, T0 - 300, RUSTC, { ended: T0 + 900 }), run(KR2, KC1, T0 + 900, RUSTC)], [E("target/a.rlib", [[KRC, "write", 1, T0 - 100, KR1]]), E("target/b.rlib", [[KRC, "write", 1, T0 + 1500, KR2]])]);
+      const m1 = J.joinPics(seen(T0), [{ id: "sp4", name: "sp4", folder: SP4, pic: b1 }]), m2 = J.joinPics(seen(T0 + 2000), [{ id: "sp4", name: "sp4", folder: SP4, pic: b2 }]);
+      const keys = [...lay(m1, {}).row.keys()], tkey = keys.find(x => /(^|\/)sp4\/target$/.test(x)) ?? null;
+      assert(tkey !== null, `(sp4's target/ has a row in the joined view: ${keys.filter(x => x.includes("sp4")).slice(0, 6)})`);
+      const alone = TR.closeRecord(b1, "target", T0, 10_000), jrec = TR.closeRecord(m1, tkey, T0, 10_000);
+      assert.deepEqual(alone.runs, [KC1], `(in sp4's own view target/ closes against Kiro's tool call's cargo build: ${runsOfRec(alone)})`);
+      assert.deepEqual(jrec.runs, [KC1], `in a joined view the added space's build is no agent of its own: sp4's target/ closed against Kiro's tool call's cargo build, as in sp4's own view (${runsOfRec(jrec)}; 031f6248 and deb40148: its rustc, the cargo taken for t4's agent)`);
+      assert(!reopens(m2, tkey, jrec), "the build's next rustc writing in sp4's target/ keeps it closed in the joined view, as in sp4's own (031f6248 and deb40148: reopened)");
+    }
+    done.push("d: join.js merges an added space's runs into the kept entry by key; an added space's build is no agent of its own in a joined view");
   }
   // (e) The run table from what each answer changed.
   if (part("e")) {
