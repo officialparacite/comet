@@ -607,8 +607,12 @@ if (on()) {
       `the dock pending in shared state: its tab, the pane beside, the panes before, its time (${JSON.stringify(e)})`);
     assert(made && !Object.values(recs(w)).some(r => r.pane === made) && closed(w).length === 0, "the docking copy ended: the pane Herdr made has no record, nothing closed");
     const n = S.open(w.mod.main.default, { dock: tok });
-    await w.frame(10); S.draw(n); await w.frame(10); S.draw(n); await w.frame(10);
-    assert.deepEqual([recs(w)[tok]?.pane, recs(w)[tok]?.beside, Number.isFinite(recs(w)[tok]?.at), pend(w)], [made, "p1", true, {}], `its own copy recorded it as the dock's, the entry gone (${JSON.stringify(recs(w))})`);
+    // ((MERGE-2M2h, REV-CAP-2Cb's issue 1) At its start the entry is under ADOPT_WAIT_MS old, its docking copy's: the new copy
+    // records it at its first loop check, about 1 s on.)
+    await w.frame(10); S.draw(n); await w.frame(10); S.draw(n);
+    assert(!recs(w)[tok]?.pane && Object.keys(pend(w)).includes(tok), `(at its start it leaves an entry under ADOPT_WAIT_MS (1 s) old to its docking copy: ${JSON.stringify(recs(w))})`);
+    await w.frame(1100); S.draw(n); await w.frame(10);
+    assert.deepEqual([recs(w)[tok]?.pane, recs(w)[tok]?.beside, Number.isFinite(recs(w)[tok]?.at), pend(w)], [made, "p1", true, {}], `its own copy recorded it as the dock's about 1 s after it started, the entry gone (${JSON.stringify(recs(w))})`);
     movedOrder(w, "p60", "a cut dock, its own copy");
     assert.match(n.monitor.note?.text ?? "", /^The comet pane in rift \u203a 2 closed: comet keeps one pane for now$/, `its hint line says what closed (${JSON.stringify(n.monitor.note)})`);
     await S.closeCopy(n);

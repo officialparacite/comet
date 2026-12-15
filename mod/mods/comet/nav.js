@@ -93,6 +93,12 @@ export const DOCK_PANE_TRIES = 200;
 // entry goes and nothing closes. While one may still come, no watch acts.)
 export const PENDING = "comet.pending";
 export const PENDING_MS = DOCK_PANE_TRIES * DOCK_STEP;
+// ((MERGE-2M2h, REV-CAP-2Cb's issue 1) An entry this young is its docking copy's (it records its pane a DOCK_STEP after Herdr
+// lists it): adoptPending leaves it, and a copy that starts runs one more adoption at its first loop check, about 1 s on
+// (main.js loopCheck). Adopted by the new pane's own copy as it started, a pane that moved itself to a new tab joined the
+// old pane's Feed before that pane closed and kept its own copy of the picture beside the Feed's (share2c 22c), and RAM's
+// note landed on the new pane's hint line instead of RAM's hint bar.)
+export const ADOPT_WAIT_MS = 20 * DOCK_STEP;
 export const pendingOf = () => { const v = shared(PENDING); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
 const pendLive = (e, now = Date.now()) => Boolean(e && typeof e === "object" && now - (Number(e.at) || 0) < PENDING_MS);
 export function pend(token, e) {
@@ -992,6 +998,7 @@ export class Nav {
     const now = Date.now();
     for (const [token, e] of Object.entries(pendingOf())) {
       if (record()[token]?.pane || !pendLive(e, now)) { unpend(token); continue; }
+      if (now - (Number(e.at) || 0) < ADOPT_WAIT_MS) continue;
       const made = pendPane(e, all);
       if (!made) continue;
       n++;

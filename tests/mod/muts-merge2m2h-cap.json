@@ -1,0 +1,20 @@
+[
+ [
+  "M2HC-0 (comment only, must survive) the second adoption's words",
+  "main.js",
+  "    // docks (nav.js adoptPending): the one at its start left those under ADOPT_WAIT_MS old to their docking copies, so a dock\n",
+  "    // docks (nav.js adoptPending): the one at its start left the ones under ADOPT_WAIT_MS old to their docking copies, so a dock\n"
+ ],
+ [
+  "M2HC-1 (main.js loopCheck) no adoption at a copy's first check (a cut dock recorded only at the next watch, 5 s on)",
+  "main.js",
+  "    else if (!this.adoptedAgain) this.nav.adoptPending(cx);\n",
+  ""
+ ],
+ [
+  "M2HC-2 (nav.js adoptPending) an entry under ADOPT_WAIT_MS old adopted too (the new pane's copy records its own dock as it starts: share2c 22c)",
+  "nav.js",
+  "      if (now - (Number(e.at) || 0) < ADOPT_WAIT_MS) continue;\n",
+  ""
+ ]
+]

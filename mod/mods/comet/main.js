@@ -745,6 +745,11 @@ export class Monitor {
     if (!(now - (this.prunedAt ?? -Infinity) < PANES_PRUNE_MS)) { this.prunedAt = now; prunePanes(); }
     // ((CAP-2Cb, rule 4) The cap's watch, at most once a CAP_WATCH_MS (nav.js capWatch).)
     if (!(now - (this.cappedAt ?? -Infinity) < CAP_WATCH_MS)) { this.cappedAt = now; this.nav.capWatch(cx); }
+    // ((MERGE-2M2h, REV-CAP-2Cb's issue 1) And at its first check, about 1 s after it started, one more adoption of the pending
+    // docks (nav.js adoptPending): the one at its start left those under ADOPT_WAIT_MS old to their docking copies, so a dock
+    // whose copy was cut before its record is recorded here, not at the next watch.)
+    else if (!this.adoptedAgain) this.nav.adoptPending(cx);
+    this.adoptedAgain = true;
     // ((CRASH4, the CRASH3 review's issue 6) A loop waiting on a chain let go (stagingNow): started again at once. The
     // silence's 45 s is for a loop waiting on an ask (an exec may take NEXT_TIMEOUT) or of no known wait; one in a sleep
     // gets its longest sleep and STAGE_STUCK_MS.)
