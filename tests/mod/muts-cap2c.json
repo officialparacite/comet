@@ -410,7 +410,7 @@
 [
 "CAP2C-68 (CAP-2Cc, REV-CAP-2C's issue 2) a pending dock adopts a pane in any tab",
 "nav.js",
-"!before.has(p.pane) && (!e.tab || p.tab === e.tab) && !named.has(p.pane)",
+"!before.has(p.pane) && pendTab(e, p) && !named.has(p.pane)",
 "!before.has(p.pane) && !named.has(p.pane)"
 ],
 [
@@ -440,7 +440,7 @@
 [
 "CAP2C-73 (CAP-2Cc, REV-CAP-2C's issue 4) a closed pane's own copy keeps its entry",
 "main.js",
-"    if (gone) letGoDone(this.nav.ownPane ?? null);\n",
+"    if (gone) this.nav.letGoOwn(this.space, null, true);\n",
 ""
 ],
 [

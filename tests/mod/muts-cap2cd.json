@@ -52,5 +52,41 @@
   "nav.js",
   "at: now, ...(Array.isArray(e.tabs) ? { tabs: [...e.tabs] } : {}), ...(e.point",
   "at: now, ...(e.point"
+ ],
+ [
+  "CAP2CD-9 (Low 3) an entry of another space dropped undecided as the pane's copy follows",
+  "nav.js",
+  "      if (this.leftOver(id)) cx.spawn(async () => { const a = await core([\"close\", \"--space\", id], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === \"open\") this.share(a.answer); });\n",
+  ""
+ ],
+ [
+  "CAP2CD-10 (Low 3) an entry of another space dropped undecided as the pane's copy ends",
+  "nav.js",
+  "      if (ending) return;\n",
+  "      if (ending) { letGoDone(pane); return; }\n"
+ ],
+ [
+  "CAP2CD-11 (Low 3) the entry kept once the copy decided it",
+  "nav.js",
+  "    letGoDone(pane);\n  }",
+  "  }"
+ ],
+ [
+  "CAP2CD-12 (Low 3) the entry's space let go whatever still shows it",
+  "nav.js",
+  "      if (this.leftOver(id)) cx.spawn(",
+  "      if (true) cx.spawn("
+ ],
+ [
+  "CAP2CD-13 (Low 3) every entry dropped as the copy follows or ends (the old rule)",
+  "nav.js",
+  "    if (id && id !== (was?.id ?? null)) {",
+  "    if (false) {"
+ ],
+ [
+  "CAP2CD-14 (Low 3) follow() leaves its cap's entry alone",
+  "main.js",
+  "      if (this.form === \"pane\") this.nav.letGoOwn(this.space, cx);\n",
+  ""
  ]
 ]

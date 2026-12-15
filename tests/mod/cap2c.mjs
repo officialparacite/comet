@@ -800,4 +800,54 @@ if (on()) {
   pass("(CAP-2Cd, REV-CAP-2Cb's Low 2) two docks in flight at once: a new tab's entry claims only a comet pane in a tab made since its ask (the split's pane stays the split's; each pane recorded under its own dock, one live recorded pane left), entries with a tab are tried first (a new space's split), and the layout's new tab docks (no pane focused, Dock where?'s New tab row) keep the tab ids at their ask and leave another dock's pane the same way");
 }
 
+// ---- 27. (CAP-2Cd, REV-CAP-2Cb's Low 3) a lone pane emptied while its copy never ran: its let-go entry goes only once its
+// ---- space is decided, by its own copy as it follows to a space, or by a watch once Herdr no longer lists the pane ----
+// (Its copy starts showing nothing; it dropped the entry as it followed to any space or ended, and api stayed recorded for
+// good: no copy showed api, and the pane was listed, so no watch's letGoLeft came.)
+if (on()) {
+  const letgo = w => w.h.shared.get("comet.letgo") ?? {};
+  const LONE = { old: cpane("p80", "tb8"), oldRec: { pane: "p80", beside: null, point: "sp2" }, spaces: [riftSpace({ tabs: TABS }), API(), SOLO()] };
+  // The layout's dock empties p80 (its copy not running); then p80's tab is shown: its copy starts, showing nothing.
+  const emptied = async () => {
+    const w = await layoutWith(LONE);
+    await besideDock(w); await S.advance(60); await w.frame(10);
+    assert.deepEqual([Object.entries(letgo(w)).map(([k, v]) => [k, v.space]), recs(w).old1, closes(w)], [[["p80", "sp2"]], { pane: "p80", beside: null }, 0], "the dock empties p80: its entry names api, nothing let go yet");
+    const L = await oldCopy(w);
+    for (let i = 0; i < 2; i++) { await w.frame(5100); S.draw(L); }
+    assert.deepEqual([L.monitor.space ?? null, closes(w), Object.keys(letgo(w))], [null, 0, ["p80"]], "its copy starts showing nothing: the entry waits");
+    return { w, L };
+  };
+  const pick = async (w, L, id, name) => { S.call(L, "event", cx => L.monitor.nav.point(id, name, cx)); await w.frame(10); S.draw(L); await w.frame(400); S.draw(L); };
+  // (i) He picks rift in it: api let go once as its copy follows, the entry gone, never again.
+  {
+    const { w, L } = await emptied();
+    await pick(w, L, RIFT, "rift");
+    assert.deepEqual([L.monitor.space?.id, closes(w), letgo(w)], [RIFT, 1, {}], `(i) he picks rift in it: api let go once as its copy follows, the entry gone (${JSON.stringify(w.core.calls.slice(-3))})`);
+    for (let i = 0; i < 3; i++) { await w.frame(5100); S.draw(L); }
+    assert.equal(closes(w), 1, "(i) and never again");
+    await S.closeCopy(L);
+    noErrors(w);
+  }
+  // (ii) He picks api itself: kept (the pane shows it), the entry gone.
+  {
+    const { w, L } = await emptied();
+    await pick(w, L, "sp2", "api");
+    assert.deepEqual([L.monitor.space?.id, closes(w), letgo(w)], ["sp2", 0, {}], "(ii) he picks api in it: kept, the entry gone");
+    await S.closeCopy(L);
+    noErrors(w);
+  }
+  // (iii) Its pane goes while it shows nothing (its space closed, say): the copy leaves the entry; the layout's watch lets
+  // api go once Herdr hasn't listed the pane for a watch period.
+  {
+    const { w, L } = await emptied();
+    w.h.panes = w.h.panes.filter(p => p.pane !== "p80");
+    await S.closeCopy(L);
+    assert.deepEqual([Object.keys(letgo(w)), closes(w)], [["p80"], 0], "(iii) its copy ends with its pane gone: the entry left to a watch (it never showed api)");
+    for (let i = 0; i < 3; i++) await w.frame(5100);
+    assert.deepEqual([closes(w), letgo(w)], [1, {}], `(iii) a watch lets api go once, the entry gone (${JSON.stringify(w.core.calls.slice(-3))})`);
+    noErrors(w);
+  }
+  pass("(CAP-2Cd, REV-CAP-2Cb's Low 3) a lone pane emptied while its copy never ran: its copy starts showing nothing and keeps the cap's entry; a space picked in it decides the entry's (api let go once, or kept when picked), then the entry goes; its pane gone while it shows nothing, the entry is left to a watch, which lets api go once");
+}
+
 console.log(`\n${passed} sections passed`);

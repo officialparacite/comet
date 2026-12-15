@@ -1034,6 +1034,22 @@ export class Nav {
       if (id && this.leftOver(id)) cx.spawn(async () => { const a = await core(["close", "--space", id], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); });
     }
   }
+  // ((CAP-2Cd, REV-CAP-2Cb's Low 3) This pane copy's own cap entry (LETGO), as it stops showing space WAS (ENDING: its pane
+  // gone, main.js close(); else it follows to another space or none, main.js follow()). An entry of WAS is done with: the copy
+  // decides WAS itself. One of another space (a lone pane emptied while its copy never ran: its copy starts showing nothing)
+  // is the copy's to decide as it follows, by the watch's rule (leftOver), then dropped; as it ends, left to a watch
+  // (letGoLeft, once Herdr no longer lists the pane). Dropped undecided as the copy followed or ended, that space stayed
+  // recorded for good.)
+  letGoOwn(was, cx, ending = false) {
+    const pane = this.ownPane ?? this.myPane(), e = typeof pane === "string" ? letGoOf()[pane] : undefined;
+    if (!e) return;
+    const id = typeof e.space === "string" && e.space ? e.space : null;
+    if (id && id !== (was?.id ?? null)) {
+      if (ending) return;
+      if (this.leftOver(id)) cx.spawn(async () => { const a = await core(["close", "--space", id], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); });
+    }
+    letGoDone(pane);
+  }
   // ((CAP-2Cc, REV-CAP-2C's issue 4) Whether space ID, left by a closed pane whose copy never ran, may be let go: a space
   // Herdr has, here, comet-core still recording it as comet.open last said (no comet.open yet: as follow() has it, it may
   // be), not watched all the time, not the mark, not added to a view, and no pane comet.panes records still showing it.)
