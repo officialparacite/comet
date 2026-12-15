@@ -238,6 +238,9 @@ LIST_SUITES["muts-s3-s2b.json"] = "s2b.mjs"
 LIST_SUITES["muts-md-b2.json"] = "b2.mjs"
 # (CR4-26 names s3.mjs as its suite (an unmarked wait read as a cut): soak.mjs's sections never ran it there; s3.mjs kills it.)
 LIST_SUITES["muts-crash4-s3.json"] = "s3.mjs"
+# ((MERGE-2M2f) MOD2C1-27 (the chips' counts' memo keeping its layout) moved from muts-mod2c1.json: since RENDERCUT's
+# countsReady soak's sections no more kill it; truth2c.mjs §26 (c) does (a switch with the window hidden).)
+LIST_SUITES["muts-mod2c1-truth2c.json"] = "truth2c.mjs"
 for _x in "abcdefh":
     LIST_SUITES[f"muts-m2d3{_x}.json"] = f"m2d3{_x}.mjs"
 # ((MOD-2C6) REV-MERGE-2C-B's findings checked in tests/mod/truth2c.mjs: 19(b), the red parents wait with their alert's row;

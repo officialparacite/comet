@@ -1,0 +1,4 @@
+[
+ ["MOD2C1-0 (comment only) the pocket memo's words (muts-mod2c1.json's control, for the part of it truth2c.mjs checks: MERGE-2M2f)", "list.js", "    // ((MOD-2C1, REV-CRASH5 Low 3) No list open: the memo let go.", "    // ((MOD-2C1, REV-CRASH5 Low 3) No list open: its memo let go."],
+ ["MOD2C1-27 (REV-MOD-2C 9) the chips' counts' memo keeps its layout after a relayout at once (moved MERGE-2M2f: truth2c §26 (c) kills it, a switch with the window hidden; soak's sections no more since RENDERCUT's countsReady)", "main.js", "    if (k && k.L !== undefined && k.L !== L) k.L = undefined;\n", ""]
+]

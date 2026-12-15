@@ -3117,7 +3117,30 @@ if (on(26)) {
   noErrors(w);
   assert(ha.space === "sp2" && ha.shown === null && none(ha), `another space shown (sp2, no picture yet): no layout of sp held and no light of its kept (${JSON.stringify(ha)}; 031f6248: treeReal, the flow's layout, picture and lights held)`);
   assert(hb.state === "no_space" && hb.shown === null && none(hb), `an answer with no picture (no_space): no layout held and no light kept (${JSON.stringify(hb)}; 031f6248: treeReal, the flow's layout, picture and lights held)`);
-  pass("26 (COUNTS-2C): another space shown, or an answer with no picture, lets go of the layout (treeReal, the flow's layout, picture and lights): none held while no picture is drawn, no light of the old space read");
+  // ((MERGE-2M2f, MERGE-2M2e's open MOD2C1-27) (c) The chips' counts' memo lets go of the old space's layout too
+  // (alertsMoved): with the window hidden no frame comes (the real app's hidden spell), so nothing counts the chips again
+  // until a picture or a frame does; after the switch to sp2, which sends no picture, the memo holds no layout of sp. With
+  // that let-go gone it held sp's layout for as long as no frame came.)
+  {
+    const w3 = await world({ spaces: [SP, SP2], pics: [], history: 300, size: [1800, 1300], shared: { "comet.safety": false, "comet.rowlife": 2 } });
+    await w3.frame(5);
+    const m3 = w3.monitor();
+    (w3.core.bySpace ??= {}).sp2 = [];
+    const T3 = H().clock + 50, p3 = proc(CT, "cat", [["c.txt", "read", T3 - 30]], { parent: B, started: T3 - 40 });
+    await show(w3, picture(1, T3, [proc(B, "bash", [], { started: T3 - 60_000 }), p3], [entry("c.txt", [[CT, "read", 1, T3 - 30]])]));
+    for (let i = 0; i < 20; i++) await w3.frame(16);
+    const L3 = m3.L;
+    assert(L3?.mode === "tree" && m3.countsFor?.L === L3, `(26c: sp's layout drawn and the chips counted for it: ${Boolean(L3)} ${m3.countsFor?.L === L3})`);
+    w3.h.win = { visible: false };
+    w3.h.shared.set("comet.mark", { space: "sp2", at: H().clock }); S.call(w3.root, "event", cx => cx.notify());
+    // (One frame for the root's render to see the mark (it asks follow() in a 0 ms timer), then no frame: timers only.)
+    await w3.frame(16);
+    for (let i = 0; i < 40 && m3.space?.id !== "sp2"; i++) { await S.settle(); await S.advance(25); await S.settle(); }
+    const kept = { space: m3.space?.id ?? null, L: m3.L != null, counts: m3.countsFor?.L === L3, alerts: m3.alertsFor?.L === L3 };
+    noErrors(w3);
+    assert(kept.space === "sp2" && !kept.L && !kept.counts && !kept.alerts, `another space shown with the window hidden (no frame since): the chips' counts' memo and ⚠'s hold no layout of the space before (${JSON.stringify(kept)}; with alertsMoved's let-go of the chips' memo gone: sp's layout held)`);
+  }
+  pass("26 (COUNTS-2C): another space shown, or an answer with no picture, lets go of the layout (treeReal, the flow's layout, picture and lights): none held while no picture is drawn, no light of the old space read; (MERGE-2M2f) nor by the counts' memos while no frame comes");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);
