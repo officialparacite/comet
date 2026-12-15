@@ -66,18 +66,6 @@
   "if (tv && tv.boxes === H.boxes && tv.space === H.space) return tv;"
  ],
  [
-  "R2FD-13 an alert's clock not held",
-  "treevis.js",
-  "      if (st !== undefined && now > st.at) st.at = now;",
-  "      if (st !== undefined && now > st.at && false) st.at = now;"
- ],
- [
-  "R2FD-14 decaying with an alert's box",
-  "treevis.js",
-  "if (!alert && (moved || r.ag === gen - 1) && r.end > top) top = r.end;",
-  "if ((moved || r.ag === gen - 1) && r.end > top) top = r.end;"
- ],
- [
   "R2FD-15 a gone path's end kept as the latest",
   "treevis.js",
   "    if (r.end >= top) bad = true;",
@@ -144,22 +132,22 @@
   "  let v = m.by.get(\"\");\n  if (v === undefined) {\n    key = \"\";"
  ],
  [
-  "R2FD-30 drawn: an unlit box drawn",
+  "R2FD-30 drawn: an unlit box drawn (re-aimed by ALERT-2C)",
   "treevis.js",
-  "  holds(r) { return !r.mine && (this.alerts.has(r.p) || (r.act && (this.lit === null || this.lit.has(r.p)) && r.end > this.now)); }",
-  "  holds(r) { return !r.mine && (this.alerts.has(r.p) || (r.act && r.end > this.now)); }"
+  "  holds(r) { return !r.mine && r.act && (this.lit === null || this.lit.has(r.p)) && r.end > this.now; }",
+  "  holds(r) { return !r.mine && r.act && r.end > this.now; }"
  ],
  [
-  "R2FD-31 drawn: an own file drawn",
+  "R2FD-31 drawn: an own file drawn (re-aimed by ALERT-2C)",
   "treevis.js",
-  "  holds(r) { return !r.mine && (this.alerts.has(r.p)",
-  "  holds(r) { return (this.alerts.has(r.p)"
+  "  holds(r) { return !r.mine && r.act && (this.lit",
+  "  holds(r) { return r.act && (this.lit"
  ],
  [
-  "R2FD-32 drawn: a dead box drawn",
+  "R2FD-32 drawn: a dead box drawn (re-aimed by ALERT-2C)",
   "treevis.js",
-  "(this.lit === null || this.lit.has(r.p)) && r.end > this.now)); }",
-  "(this.lit === null || this.lit.has(r.p)) && r.end > -Infinity)); }"
+  "(this.lit === null || this.lit.has(r.p)) && r.end > this.now; }",
+  "(this.lit === null || this.lit.has(r.p)) && r.end > -Infinity; }"
  ],
  [
   "R2FD-33 drawn: the comets' boxes left out",
@@ -174,16 +162,16 @@
   "\n"
  ],
  [
-  "R2FD-35 the pointer's hold asked after the record changed",
+  "R2FD-35 the pointer's hold asked after the record changed (re-aimed by ALERT-2C)",
   "treevis.js",
-  "if (was && !alert && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);",
-  "if (names !== null && before?.has(p) && !alert && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);"
+  "if (was && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);",
+  "if (names !== null && before?.has(p) && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);"
  ],
  [
-  "R2FD-36 held: a comet's box held",
+  "R2FD-36 held: a comet's box held (re-aimed by ALERT-2C)",
   "treevis.js",
-  "if (was && !alert && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);",
-  "if (was && !alert && r.act && isLit && !(r.end > now) && names(p)) held.add(p);"
+  "if (was && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);",
+  "if (was && r.act && isLit && !(r.end > now) && names(p)) held.add(p);"
  ],
  [
   "R2FD-37 the whole space without the comets' boxes",
@@ -256,12 +244,6 @@
   "treevis.js",
   "    const ns = names.filter(n => n.length >= 2);",
   "    const ns = names.filter(n => n.length >= 1);"
- ],
- [
-  "R2FD-54 an earlier alert's end not read again",
-  "treevis.js",
-  "between, which holds the same alerts' clocks): its end read again.)\n        if (r.ag === gen - 1) moved = true;\n",
-  "between, which holds the same alerts' clocks): its end read again.)\n"
  ],
  [
   "R2FD-55 files: the same layout made again",

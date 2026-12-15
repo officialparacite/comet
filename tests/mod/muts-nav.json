@@ -78,12 +78,6 @@
   ""
  ],
  [
-  "N46 comet.open without the unseen counts",
-  "nav.js",
-  "unseen: Number(s.unseen) || 0",
-  "unseen: 0"
- ],
- [
   "N47 opened again while closing",
   "nav.js",
   "!this.done && !this.closing &&",

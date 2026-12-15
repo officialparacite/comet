@@ -120,12 +120,6 @@
   "        if (row && !(best.get(row.key)?.start >= start)) best.set(row.key, { t, row, start });\n        return true;"
  ],
  [
-  "SM6-21 ⚠ holds no alert's file past its Row life (finding 1) (re-aimed by SHOW-M7)",
-  "main.js",
-  "    if (this.filters?.isOn?.(\"alert\") && vis && typeof vis === \"object\" && vis.lens != null) {",
-  "    if (false) {"
- ],
- [
   "SM6-22 the lens takes a who row by its own kind only (finding 4)",
   "lens.js",
   "    const o = timesOf(w);\n    if (o !== null) {\n      let tOn",

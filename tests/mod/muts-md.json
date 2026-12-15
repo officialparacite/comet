@@ -150,22 +150,16 @@
   "    return PACE_MS;"
  ],
  [
-  "MD-26 the delta path: the alerts of the set before not looked at",
-  "treevis.js",
-  "    if (tv.ap) for (const p of tv.ap) also(recs.get(p));\n",
-  ""
- ],
- [
   "MD-27 the delta path: looks not in the picture's order",
   "treevis.js",
   "    if (looks.length > 1) looks.sort((a, b) => a.k - b.k);\n",
   ""
  ],
  [
-  "MD-28 the delta path: a record's place not kept",
+  "MD-28 the delta path: a record's place not kept (re-aimed by ALERT-2C)",
   "treevis.js",
-  "      r.k = x.k;\n      look(r, e, p, moved, had, prevEnd, false);",
-  "      look(r, e, p, moved, had, prevEnd, false);"
+  "      r.k = x.k;\n      look(r, e, p, moved, false);",
+  "      look(r, e, p, moved, false);"
  ],
  [
   "MD-29 the delta path taken with the pointer holding boxes",
@@ -190,12 +184,6 @@
   "treevis.js",
   "whole = Boolean(o.whole), own = false;",
   "whole = Boolean(o.whole), own = o.own !== false;"
- ],
- [
-  "MD-33 the delta path: an earlier alert's end not read again",
-  "treevis.js",
-  "        r.g = gen; seen++;\n        if (r.ag === gen - 1) moved = true;\n",
-  "        r.g = gen; seen++;\n"
  ],
  [
   "MD-34 a history process's other files not counted",
