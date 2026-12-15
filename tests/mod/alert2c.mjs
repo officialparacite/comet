@@ -951,6 +951,20 @@ if (on(10)) {
     assert.equal(m.heldAlarmEnd(L, own)(e), TC + 2400, "10c the held ⚠ count ends cat's alert by the light the layout kept for its read (as its red row)");
     assert.equal(m.heldAlarmEnd({ ...L, alarmK: new Map() }, own)(e), TC + 2000, "10c with none kept: by the flow's light");
     assert.equal(m.heldAlarmEnd(L, (q, t) => t + 600)(e), TC + 2600, "10c a later flow light wins over the kept one");
+    // (The wiring: with .env's alert drawn, the search's alarm rule hands the drawn layout's kept lights (main.js alarmRule)
+    // and alertCount asks heldAlarmEnd for its OLD.)
+    const T1 = H().clock + 50;
+    w.core.push(pic10(1, T1 + 30, T1, [], { nvim: T1 }));
+    assert(await until(w, () => rowOf(m, ENV)?.sens === true), "(10c .env's alert drawn)");
+    const R = m.alarmRule(m.now());
+    assert(R.life === LIFE && m.L.alarmK instanceof Map && m.L.alarmK.has(ENV) && R.kept === m.L.alarmK, `10c alarmRule: Row life and the drawn layout's kept lights (${JSON.stringify({ life: R.life, kept: R.kept instanceof Map })})`);
+    const hae = m.heldAlarmEnd;
+    let asked = 0;
+    m.heldAlarmEnd = (...a) => { asked++; return hae.apply(m, a); };
+    m.alertsFor = undefined; m.alertsShown = undefined;
+    m.alertCount();
+    m.heldAlarmEnd = hae;
+    assert(asked > 0, "10c alertCount takes its OLD from heldAlarmEnd (88df44a4: the flow's light alone)");
     noErrors(w);
   }
   if (part(10, "c")) {

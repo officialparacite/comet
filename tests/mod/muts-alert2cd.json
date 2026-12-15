@@ -13,7 +13,7 @@
  ["AD-11 an unheld ripple made without det (unhold)", "flow.js", "c.t.path, now, c.t.det);", "c.t.path, now);"],
  ["AD-12 the layout's lens move without det (take's lensMoved)", "flow.js", "        const to = lensShows(lens, r.did, r.path, r.det) ? 1 : 0;", "        const to = lensShows(lens, r.did, r.path) ? 1 : 0;"],
  ["AD-13 the click's lens targets without det (lensTargets)", "flow.js", "  lensTargets(lens, bright, now) {\n    for (const r of [...this.ripples, ...this.sparks]) {\n      const to = lensShows(lens, r.did, r.path, r.det) ? 1 : 0;", "  lensTargets(lens, bright, now) {\n    for (const r of [...this.ripples, ...this.sparks]) {\n      const to = lensShows(lens, r.did, r.path) ? 1 : 0;"],
- ["AD-14 no process kept as shown for its alerts alone (treeVisible)", "treevis.js", "if (!P.has(id)) (alone ??= new Set()).add(id); P.add(id);", "P.add(id);"],
+ ["AD-14 no process kept as shown for its alerts alone (treeVisible)", "treevis.js", "(alone ??= new Set()).add(id); P.add(id);", "P.add(id);"],
  ["AD-15 nothing lit for an alert alone (treeVisible alertLit)", "treevis.js", "if (isLit) { lit.add(p); if (!mine) alertLit.add(p); }", "if (isLit) { lit.add(p); }"],
  ["AD-16 a search's touch by a process shown for its alert counts as the search's (treeVisible)", "treevis.js", "mine = did && (alone === null || (who ? [...P].some(id => !alone.has(id) && kindsAt(e, id).size > 0) : true));", "mine = did;"],
  ["AD-17 under a lens every lit alert path the search's (treeVisible)", "treevis.js", "mine = byOthers(e, lensEntry(e, lens)); }", "mine = true; }"],
@@ -52,6 +52,6 @@
  ["AD-52 prune forgets the next triangle's age", "history.js", "gone = true; } else if (tm < lo) lo = tm;", "gone = true; }"],
  ["AD-53 prune keeps a triangle age whose row is gone or plain", "history.js", "if (!h?.sens) { S.tri.delete(p); continue; }", "if (!h) continue;"],
  ["AD-54 a space starts with no triangle age (newSpace)", "history.js", "loP: Infinity, tri: new Map(), tmLo: Infinity,", "loP: Infinity, tri: new Map(),"],
- ["AD-55 a moment with no row of its program's never alerts (alarmBy)", "lens.js", "if (!rows) return (!Number.isFinite(at0) || inW(at0)) && !detailsOnly(e);", "if (!rows) return false;"],
- ["AD-56 a moment with no row of its program's always alerts (alarmBy)", "lens.js", "if (!rows) return (!Number.isFinite(at0) || inW(at0)) && !detailsOnly(e);", "if (!rows) return true;"]
+ ["AD-55 a moment with no row of its program's never alerts (alarmBy)", "lens.js", "if (!rows) { const L0 = lastTouch(e); return e.gone !== undefined && e.gone !== null && e.gone !== false && Number.isFinite(at0) && L0 !== null && at0 >= L0 && inW(typeof e.gone === \"number\" ? e.gone : L0); }", "if (!rows) return false;"],
+ ["AD-56 a moment with no row of its program's always alerts (alarmBy)", "lens.js", "if (!rows) { const L0 = lastTouch(e); return e.gone !== undefined && e.gone !== null && e.gone !== false && Number.isFinite(at0) && L0 !== null && at0 >= L0 && inW(typeof e.gone === \"number\" ? e.gone : L0); }", "if (!rows) return true;"]
 ]

@@ -256,6 +256,10 @@ LIST_SUITES["muts-alert2cc-truth2c.json"] = "truth2c.mjs"
 # ((ALERT-2Cd) ALERT-2Cc's gaps and History's triangle on the alert touch: alert2c.mjs section 10 (ALERT2C_ONLY=10 runs it
 # alone); truth2c.mjs section 11e.)
 LIST_SUITES["muts-alert2cd.json"] = "alert2c.mjs"
+# ((ALERT-2Ce) REV-ALERT-2Cc's findings: the search's alert processes and the held ⚠ count by the kept light (alert2c.mjs
+# sections 10b, 10c); History's triangle with no own who row (s2b.mjs's re-aimed reference).)
+LIST_SUITES["muts-alert2ce.json"] = "alert2c.mjs"
+LIST_SUITES["muts-alert2ce-s2b.json"] = "s2b.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
