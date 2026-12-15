@@ -41,7 +41,11 @@
 // zz-cutmeter.mjs), failing on 031f6248:
 //    2m. a meters render cut after listMeters wrote its records: the render asked again draws a renewed meter at its level
 //       first and runs it down from there (031f6248: drawn at 3 px on a ~10 s run-down at once).
-//   node tests/mod/rendercut.mjs        (RC_ONLY=n: one section; RC_XC=letters of hijklm: those of 2h-2m; COMET_MOD=<a mod
+// Part MERGE-2M2f (Dec 15 2026), REV-ALERT-COUNTS' issue 6 (semantic-review/2026-12-15-pr-alert-counts.md, its probe P1:
+// renderCut letting go of every run record passed every check):
+//    2n. in the same cut, the meters already running down before it keep their ids and their run-downs after it (only
+//       the run records whose run-down hadn't started let go).
+//   node tests/mod/rendercut.mjs        (RC_ONLY=n: one section; RC_XC=letters of hijklmn: those of 2h-2n; COMET_MOD=<a mod
 //   folder>: muts-rendercut.json's copy; STUB_PROVENANCE=0: the stub without its copy rule)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -54,8 +58,9 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const ONLY = process.env.RC_ONLY ? Number(process.env.RC_ONLY) : null;
 const on = n => ONLY === null || ONLY === n;
 // ((RENDERCUT-2Cd) RC_XC: which of section 2's cases 2h, 2i, 2j, 2k run (letters of "hijk"; all unless set), so each can be
-// run alone on an older build.) ((MERGE-2M2e) And 2l ("l").) ((COUNTS-2C) And 2m ("m").)
-const XC = process.env.RC_XC ?? "hijklm";
+// run alone on an older build.) ((MERGE-2M2e) And 2l ("l").) ((COUNTS-2C) And 2m ("m").) ((MERGE-2M2f) And 2n ("n"): 2m's
+// worlds, its meters drawn before the cut.)
+const XC = process.env.RC_XC ?? "hijklmn";
 // ((RENDERCUT-2Cc, 1d) Every WeakRef made (pump.js takes the constructor as it loads, so this comes first): REFUSE throws a
 // null for the pump's sentinel (a self-referencing object), as QuickJS's out of memory can.)
 const RealWR = globalThis.WeakRef;
@@ -432,7 +437,11 @@ if (on(2)) {
   // work). The render asked again draws f2's renewed meter at its level first and runs it down from there, as the same
   // frames do with no cut (a control world first); 031f6248 drew it at 3 px on a ~10 s run-down at once (a dot for its
   // whole Row life).)
-  if (XC.includes("m")) {
+  // ((MERGE-2M2f, REV-ALERT-COUNTS' issue 6: probe P1) 2n. In the same worlds, the meters drawn before the cut (f0, f1, f3,
+  // f4, f5: running down for 2.5 s, their run records' run-downs started) keep their ids and their run-downs through the
+  // cut and the render asked again, as with no cut: only the records whose run-down hadn't started let go. With every
+  // run record let go each was drawn again at its level (a 1 ms width) and run down anew a render later.)
+  if (XC.includes("m") || XC.includes("n")) {
     const B2 = "1@1", CT2 = `${B2}/cat`;
     const pic = (seq, T1, T2 = null) => {
       const files = Array.from({ length: 6 }, (_, i) => `f${i}.txt`), tOf = i => (T2 !== null && i === 2 ? T2 : T1 + i * 10);
@@ -448,6 +457,8 @@ if (on(2)) {
       assert.equal(m.pic?.seq, 1, "(2m: picture 1 taken)");
       for (let t = 0; t < 2500; t += 16) await w.frame(16);
       const before = new Set(meterEls(w).map(n => S.idOf(n)));
+      // ((2n) The meters drawn before: each one's look as drawn then, and every look it's drawn with after.)
+      const beforeD = new Map(meterEls(w).map(n => [S.idOf(n), desc(n)])), keptSeen = new Map();
       // (Picture 2 renews f2: committed with no frame drawn.)
       w.core.push(pic(2, T1, H().clock - 20));
       for (let i = 0; i < 400 && m.pic?.seq !== 2; i++) { await S.settle(); await S.advance(5); await S.settle(); }
@@ -467,20 +478,40 @@ if (on(2)) {
       const seen = new Map();
       for (let t = 0; t < 400; t += 16) {
         await w.frame(16);
-        for (const n of meterEls(w)) { const d = desc(n); if (before.has(d.id)) continue; const l = seen.get(d.id) ?? []; const last = l.at(-1); if (!last || last.w !== d.w || last.dur !== d.dur) { l.push({ at: t, ...d }); seen.set(d.id, l); } }
+        for (const n of meterEls(w)) {
+          const d = desc(n);
+          if (before.has(d.id)) { const l = keptSeen.get(d.id) ?? []; const last = l.at(-1); if (!last || last.w !== d.w || last.dur !== d.dur) { l.push({ at: t, ...d }); keptSeen.set(d.id, l); } continue; }
+          const l = seen.get(d.id) ?? []; const last = l.at(-1); if (!last || last.w !== d.w || last.dur !== d.dur) { l.push({ at: t, ...d }); seen.set(d.id, l); }
+        }
       }
       noErrors(w);
       const f2 = [...seen.entries()].filter(([id]) => id.includes("f2.txt"));
-      return { cut: wasCut, cuts: m.renderCuts ?? 0, f2: f2.length === 1 ? f2[0][1] : null, ids: f2.map(([id]) => id) };
+      return { cut: wasCut, cuts: m.renderCuts ?? 0, f2: f2.length === 1 ? f2[0][1] : null, ids: f2.map(([id]) => id), beforeD, keptSeen };
     };
     const plain = await runOf(false), cutR = await runOf(true);
     const shape = r => r.f2 ? { first: r.f2[0], down: r.f2.find(d => d.dur > 1) ?? null } : null;
     const P0 = shape(plain), P1 = shape(cutR);
     const seenM = { plain: plain.f2, cut: cutR.f2, cuts: cutR.cuts, ids: cutR.ids };
+    if (XC.includes("m")) {
     assert(P0 && P0.first.w > 100 && P0.first.dur === 1 && P0.down && P0.down.w < P0.first.w / 10, `(2m's control: f2's renewed meter drawn at its level, then run down: ${JSON.stringify(seenM)})`);
     assert(cutR.cut && cutR.cuts >= 1 && P1 && P1.first.w >= P0.first.w * 0.9 && P1.first.dur === 1 && P1.down && P1.down.w < P1.first.w / 10 && P1.down.at > P1.first.at,
       `a meters render cut after listMeters wrote its records: the render asked again draws the renewed meter at its level (${P1?.first?.w ?? "?"} px, uncut ${P0.first.w}) and runs it down after (${JSON.stringify(seenM)}; with the cut render's run record kept: drawn at a few px on a run-down at once)`);
     pass(`2m: a cut meters render's new run records let go: f2's renewed meter first drawn at ${P1.first.w} px (uncut ${P0.first.w}), its run-down ${P1.down.dur} ms from t+${P1.down.at}`);
+    }
+    if (XC.includes("n")) {
+      // (Each meter running down before the cut, f2's old one aside (picture 2 renews it: a new id): drawn after it with
+      // the same id and as it was drawn before, a run-down's width and duration, in every frame after.)
+      const kept = r => {
+        const run = [...r.beforeD.values()].filter(d => !String(d.id).includes("f2.txt") && d.dur > 1);
+        const moved = run.filter(d => { const l = r.keptSeen.get(d.id); return !l || l.some(a => a.w !== d.w || a.dur !== d.dur); });
+        return { run: run.length, moved: moved.map(d => ({ before: d, after: r.keptSeen.get(d.id) ?? null })) };
+      };
+      const K0 = kept(plain), K1 = kept(cutR);
+      assert(K0.run >= 4 && !K0.moved.length, `(2n's control: the meters running down before picture 2 kept as drawn: ${JSON.stringify(K0)})`);
+      assert(cutR.cut && cutR.cuts >= 1 && K1.run >= 4 && !K1.moved.length,
+        `a meters render cut after listMeters wrote its records: the meters running down before it keep their ids and their run-downs after it, as with no cut (${JSON.stringify(K1).slice(0, 900)}; with every run record let go: drawn again at their level, then run down anew)`);
+      pass(`2n: a cut meters render lets go only of the run records whose run-down hadn't started: the ${K1.run} meters running down before it kept their ids and run-downs (uncut ${K0.run})`);
+    }
   }
 }
 

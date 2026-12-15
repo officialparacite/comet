@@ -376,5 +376,11 @@
   "main.js",
   "    if (view?.constructor === MetersPart && this.metersWas)",
   "    if (view?.constructor === WorldPart && this.metersWas)"
+ ],
+ [
+  "RC-12d (MERGE-2M2f, REV-ALERT-COUNTS' issue 6, its probe P1) a cut meters render lets go of every run record, the started run-downs too (each running meter drawn again at its level, then run down anew)",
+  "main.js",
+  "r && r.dur == null) this.metersWas.delete(k);\n",
+  "r) this.metersWas.delete(k);\n"
  ]
 ]
