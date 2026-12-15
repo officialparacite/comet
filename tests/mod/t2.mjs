@@ -338,8 +338,8 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
     let bq = null, bw = null, n = 0;
     for (const [k, { p, own }] of seqPics.entries()) for (const dt of [0, 4000, 9500]) {
       // ((MOD-2C4c) A close that holds (MOD-2C4's item 7: a bare false reopens on any touch inside, so src was never closed
-      // here): closed against p1's and p2's runs, the ones touching inside it.)
-      const x = { ...o, now: p.at + dt, open: o.busy && k >= 12 ? { "src": { runs: [["p1", 11], ["p2", 12]], at: -Infinity }, "~/notes": true } : {} };
+      // here): closed against p1's and p2's runs, the ones touching inside it.) ((CLOSE-RUNS) By their run keys.)
+      const x = { ...o, now: p.at + dt, open: o.busy && k >= 12 ? { "src": { runs: ["p1", "p2"], at: -Infinity }, "~/notes": true } : {} };
       const V = own ? { folded: new Set(own) } : null;
       const q = lay(p, { ...x, before: bq, visible: V }), w = lay(p, { ...x, before: bw, visible: { ...V, held: new Set(["\u0000none"]) } });
       assert(q.ix && !w.ix, "(the index, then the whole path)");

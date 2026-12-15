@@ -315,7 +315,8 @@ if (on(3)) {
     const TRL = await import(modFile("tree")), lit = new Set(m3.pic.files.map(e => e.path));
     const LW = TRL.treeLayout(m3.pic, { now: m3.pic.at, rowlife: 10, visible: { lit, held: new Set(), gray: false } }), tw = LW.row.get("target");
     assert(tw?.busy?.count === 45 && tw.busy.kinds?.read === 45, `laid out whole: 45 (${JSON.stringify(tw?.busy)})`);
-    const LC = TRL.treeLayout(m3.pic, { now: m3.pic.at, rowlife: 10, open: { target: { runs: [[FD, 0]], at: m3.pic.at } } }), tc = LC.row.get("target");
+    // ((CLOSE-RUNS) The close against find's run, by its key (the fake engine's: its circle's id).)
+    const LC = TRL.treeLayout(m3.pic, { now: m3.pic.at, rowlife: 10, open: { target: { runs: [FD], at: m3.pic.at } } }), tc = LC.row.get("target");
     assert(tc?.closed && tc.folded === 45, `closed by hand: +45, its insides (${tc?.closed}, +${tc?.folded})`);
   }
   pass("3 (find): every folder find listed has a live row in its colour, its ripple (or past the caps its light with the one before it), .git/ stays folded with its count, find has its cable and comet; a busy folder of 45 folders folds, its hover list has them");
