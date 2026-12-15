@@ -617,7 +617,8 @@ let SIX = 0;
 export class SpaceIndex {
   constructor() { this.id = ++SIX; this.S = { ix: null, cleared: -Infinity }; this.n = undefined; this.fed = 0; this.F = null; }
   /** Picture PIC (N: its answer's number in the poll: fed once, by the first view to take it) at NOW, with LIFE and KEEP
-   * (ms) and O.floor: {seq (this index's feeds), full, cr (the candidates' records), cp (their places), W}. */
+   * (ms) and O.floor (Row life's floor); returns {seq (this index's feeds), full, cr (the candidates' records), cp (their
+   * places), W}. */
   feed(pic, n, now, life, keep, o) {
     if (n !== undefined && n === this.n && this.F !== null) return this.F;
     // ((ROWLIFE-2C2, the review's finding B) Row life's floor too: a floor moved with Row life back at its value (two clicks
