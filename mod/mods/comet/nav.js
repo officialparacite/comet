@@ -764,8 +764,9 @@ export class Nav {
   // already isn't named at all: the dock changes nothing of it.)
   movesWords(P) {
     if (P?.kind === "there") return "";
-    const rec = record(), shows = pane => Object.values(rec).some(r => r && typeof r === "object" && r.pane === pane && paneShows(r));
-    const away = cometPanes().filter(p => p.pane !== this.myPane()), shut = away.filter(p => !this.lone(p.pane)), kept = away.filter(p => this.lone(p.pane) && shows(p.pane));
+    // ((CAP-2Cc, REV-CAP-2C's issues 5 and 6) As the cap will do it (capPlan): two alone together in a space's only tab, one
+    // closes and one is emptied; with a cap over 1, the panes it keeps aren't named.)
+    const { shut, empty: kept } = this.capPlan(null, this.myPane());
     const one = "comet keeps one pane for now", at = list => list.map(placeWord).join(", ");
     if (shut.length && !kept.length) return `; the comet pane in ${at(shut)} closes (${one})`;
     if (kept.length && !shut.length) return `; the comet pane in ${at(kept)} stays, showing nothing: it's alone in its space (${one})`;
@@ -899,21 +900,27 @@ export class Nav {
   // same for RAM's cap: not here.) (CALL, cap2c-notes.md) One alone in its space's only tab can't close (Herdr would close
   // the space with it): it stays, showing nothing (its point dropped: its copy lets the space go as it follows, main.js
   // follow); one that shows nothing already is left as it is. The hint's words for what changed, or null when nothing did.
+  // ((CAP-2Cc, REV-CAP-2C's issues 5 and 6) What the cap does to the comet panes Herdr lists, worked out without doing it,
+  // for capTo and for the move's words alike: KEEP kept (none: a dock not made yet, as the words ask), SPARE left (a move's
+  // own old pane, moved()'s to close), the panes a cap asked to close counted as gone, and of the others (ORDER, else
+  // Herdr's) the first capNow() - 1 kept; each of the rest {shut} closes, or, alone in its space's only tab once the ones
+  // before it are gone, is {empty}ed when it shows a space (one showing nothing is left as it is).)
+  capPlan(keep = null, spare = null, order = null) {
+    const rec = record(), going = new Set(CLOSING.keys()), shut = [], empty = [];
+    const shows = pane => Object.values(rec).some(r => r && typeof r === "object" && r.pane === pane && paneShows(r));
+    for (const p of (order ?? cometPanes()).filter(p => p.pane !== keep && p.pane !== spare && !going.has(p.pane)).slice(Math.max(0, capNow() - 1))) {
+      if (!this.lone(p.pane, going)) { going.add(p.pane); shut.push(p); }
+      else if (shows(p.pane)) empty.push(p);
+    }
+    return { shut, empty };
+  }
   capTo(keep, cx, spare = null, order = null) {
-    const rec = record(), next = { ...rec }, gone = [], stayed = [];
+    const rec = record(), next = { ...rec }, gone = [], stayed = [], now = Date.now(), plan = this.capPlan(keep, spare, order);
     // (Every record naming a pane: an older one may name it too.)
     const tokensOf = pane => Object.keys(rec).filter(t => rec[t] && typeof rec[t] === "object" && rec[t].pane === pane);
-    const now = Date.now(), going = new Set(CLOSING.keys());
-    const over = (order ?? cometPanes()).filter(p => p.pane !== keep && p.pane !== spare && !going.has(p.pane)).slice(Math.max(0, capNow() - 1));
-    for (const p of over) {
-      const ts = tokensOf(p.pane);
-      if (this.lone(p.pane, going)) {
-        if (!ts.some(t => paneShows(rec[t]))) continue;
-        for (const t of ts) next[t] = unpointed(next[t]);
-        stayed.push(p);
-        continue;
-      }
-      try { run("pane.close", { pane: p.pane }); CLOSING.set(p.pane, now); going.add(p.pane); gone.push(p); for (const t of ts) delete next[t]; }
+    for (const p of plan.empty) { for (const t of tokensOf(p.pane)) next[t] = unpointed(next[t]); stayed.push(p); }
+    for (const p of plan.shut) {
+      try { run("pane.close", { pane: p.pane }); CLOSING.set(p.pane, now); gone.push(p); for (const t of tokensOf(p.pane)) delete next[t]; }
       catch (err) { this.m.say(`Couldn't close the comet pane in ${placeWord(p)}: ${hostWords(err)}`, cx); }
     }
     if (JSON.stringify(next) !== JSON.stringify(rec)) setShared(PANES, next);

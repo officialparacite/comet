@@ -178,11 +178,15 @@ if (on()) {
   const m = w.monitor();
   w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
   await w.click(await w.viaMore("top-dock"));
-  w.h.ran.length = 0;
+  w.h.ran.length = 0; w.h.events.length = 0;
   await w.click(`menu-${m.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb7")}`);
   await S.advance(60);
   assert.deepEqual(closed(w).sort(), ["p50", "p60"], "the moving pane closed itself, the leftover closed by the cap");
   const tok = w.h.ran.find(x => x.name === "pane.split")?.args?.props?.dock;
+  // ((CAP-2Cc, REV-CAP-2C's nit 7) The new pane recorded before either close, as movedOrder checks for the layout's docks.)
+  const ev = w.h.events, recAt = ev.indexOf("shared comet.panes"), shutAt = ev.indexOf("run pane.close"), made = w.h.splits?.at(-1)?.pane;
+  assert(recAt >= 0 && shutAt > recAt, `the new pane recorded first, then the closes (${ev.filter(e => /panes|pane\.close|split/.test(e)).join(", ")})`);
+  assert.deepEqual(Object.values(recs(w)).filter(r => r.pane === made && Number.isFinite(r.at)).length, 1, "recorded once, stamped");
   assert.match(w.h.shared.get("comet.note")?.text ?? "", /^The comet pane in rift \u203a 2 closed/, "the note names the leftover");
   // (Its copy drawn, then the render's 0 ms timer.)
   const v = S.open(w.mod.main.default, { dock: tok });
@@ -629,6 +633,17 @@ if (on()) {
     await S.closeCopy(old);
     noErrors(w);
   }
+  // A comet pane that came another way meanwhile, in another tab (p77, no record, listed first): the entry claims the one
+  // in its own tab.
+  {
+    const w = await layoutWith(), old = await oldCopy(w);
+    S.setShared("comet.pending", { ramT: { tab: "tb1", beside: "p1", before: w.h.panes.map(p => p.pane), at: Date.now() } });
+    w.h.panes.splice(1, 0, cpane("p77", "tb7"), cpane("p95", "tb1"));
+    for (let i = 0; i < 2; i++) { await w.frame(5100); S.draw(old); }
+    assert.equal(recs(w).ramT?.pane, "p95", `the pending dock claims the pane in its own tab (${JSON.stringify(recs(w))})`);
+    await S.closeCopy(old);
+    noErrors(w);
+  }
   // None comes (Herdr refuses the split): in 10 s the entry goes, nothing closed.
   {
     const w = await layoutWith(), old = await oldCopy(w);
@@ -655,6 +670,30 @@ if (on()) {
     noErrors(w);
   }
   pass("(CAP-2Cc, REV-CAP-2C's issue 4, pinned) a dock from comet or RAM that closes an old pane whose copy never ran: nothing asks comet-core to stop recording its space (today's behaviour, in what's left)");
+}
+
+// ---- 25. (CAP-2Cc, REV-CAP-2C's issues 5 and 6) the move's words say what the cap will do (nav.js capPlan, which capTo
+// ---- acts on): two lone panes together, one closes and one is emptied; a cap over 1 keeps what it keeps ----
+if (on()) {
+  const LONE2 = { old: cpane("p80", "tb8"), oldRec: { pane: "p80", beside: null, point: "sp2" }, more: [cpane("p81", "tb8")], extra: { old2: { pane: "p81", beside: null, point: "sp2" } }, spaces: [riftSpace({ tabs: TABS }), API(), SOLO()] };
+  const w = await layoutWith(LONE2), nav = w.monitor().nav;
+  assert.equal(nav.besideRow().hint.text, "Move comet beside the terminal you came from, as a pane: it opens empty; the comet pane in solo \u203a 1 closes, the one in solo \u203a 1 stays, showing nothing (alone in its space): comet keeps one pane for now",
+    `two old panes alone together in solo's only tab: the words say one closes, one is emptied (${nav.besideRow().hint.text})`);
+  await besideDock(w);
+  await S.advance(60);
+  assert.deepEqual([closed(w), recs(w).old2], [["p80"], { pane: "p81", beside: null }], "and the dock does just that");
+  noErrors(w);
+  // A cap of 2 (TEST-ONLY raiseCap): one comet pane elsewhere stays, so the words name no move and the dock closes nothing.
+  const v = await layoutWith();
+  v.mod.main.raiseCap(2);
+  try {
+    assert.deepEqual([v.monitor().nav.besideRow().label, v.monitor().nav.movesWords({ kind: "tab" })], ["Beside the terminal you came from", ""], "a cap of 2: no move named");
+    await besideDock(v);
+    await S.advance(60);
+    assert.deepEqual([closed(v), Object.keys(recs(v)).length], [[], 2], "and the dock closes nothing: two panes, two records");
+  } finally { v.mod.main.raiseCap(null); }
+  noErrors(v);
+  pass("(CAP-2Cc, REV-CAP-2C's issues 5 and 6) the move's words come from what the cap does (capPlan): with two lone panes together they say one closes and one stays, showing nothing, as the dock then does; with a cap over 1 the pane it keeps isn't named and nothing closes");
 }
 
 console.log(`\n${passed} sections passed`);
