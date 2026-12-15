@@ -22,7 +22,7 @@ const PUMP_LAST = 16;
 // (Comet's own readout of it, for the checks and the gates' tracer, nothing on screen: pumps run, their ms without a
 // collection, collections taken (gcs), their ms in all and the longest, the newest PUMP_LAST [at, where, ms], buffers
 // the VM refused.)
-export const PUMP = { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, trace: null, collect: null, cycle: null };
+export const PUMP = { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, trace: null, collect: null };
 const clock = () => typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
 /** One pump (WHERE: what it ran before, for the readout): 0 when it took no collection, else its ms (PUMP_GC_MS at least).
  * (TEST-ONLY: PUMP.trace, an array, gets each WHERE; PUMP.collect(WHERE), a function, says whether it took one.) */
@@ -54,15 +54,13 @@ export function pump(where) {
 // guard, when no render comes after a cut one); else it ends, and the next render of a copy on screen arms it again. A
 // tick older than PUMP_LOST_MS is a timer that went with its copy: the next render arms another (its generation stops the
 // old one, should it ever tick).)
-const PT = { gen: 0, m: null, at: 0, soon: false };
+const PT = { gen: 0, m: null, at: 0 };
 // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's High) Let go when the next build takes over (build.js takeOver, as the caches): a hot
 // reload cancels this build's timers without its copies' close() (main.js takeOver's words), so its PT.m kept the copy on
 // screen, its picture, layout and Book, for the VM's life (CRASH2's M2 again, one Monitor a reload).)
 keep({ get size() { return PT.m ? 1 : 0; }, clear() { PT.m = null; PT.gen++; } });
 const PUMP_LOST_MS = 4 * PUMP_EVERY_MS;
 export function pumpArm(m, cx) {
-  // ((BUSY-2Cb) A pump asked soon (pumpSoon): from a 0 ms timer of this render, after it and before the next.)
-  if (PT.soon && m && !m.closed) { PT.soon = false; try { cx.timer.after(0, () => pumpCycle("soon")); } catch (_) { PT.soon = true; } }
   if (!m || m.closed || (PT.m && Date.now() - PT.at < PUMP_LOST_MS)) return;
   const gen = ++PT.gen;
   PT.m = m; PT.at = Date.now();
@@ -77,46 +75,8 @@ function pumpTick(gen, cx) {
   m.cutLook?.(cx);
   try { cx.timer.after(PUMP_EVERY_MS, cx => pumpTick(gen, cx)); } catch (_) { PT.m = null; }
 }
-// ((BUSY-2Cb) A pump soon. A copy's end (main.js close: a switch of layouts ends every copy of the old one, a pane closes) and
-// a copy's first render after a hidden spell (seenAgain) come with the garbage a collection follows soonest: the old copies'
-// monitors, the new layout's mods starting, the pictures of the spell. The pump's timer ticks only PUMP_EVERY_MS after the
-// next render arms it, and the next renders come within it: bz2cb-r1 (c26d04f0) cut the setup's pane's second render after a
-// switch to RAM's layout, seen 157 ms after its entry (a collection's length on the Cloud Desktop), 73 ms after its first;
-// bz2c-r2 cut the same state. So the next render of a copy asks a pump from a 0 ms timer (pumpArm), of PUMP_SOON_BYTES held by
-// garbage only a collection frees (crash5/memgc's way: a self-referencing object holding the buffer): a heap that near its
-// threshold collects there, its next threshold set from what's alive (the buffer is the collection's garbage, so unlike the
-// plain pump's it doesn't lift it); a heap further off lets the buffer go at once (the cycle broken, by refcount).)
-export const PUMP_SOON_BYTES = 16 * 1048576;
-export const pumpSoon = () => { PT.soon = true; };
-// (The cycle made in a call of its own, so no slot of the caller's holds it when the next object is made.)
-const cycleOf = bytes => { const o = {}; o.o = o; const w = new WR(o); o.b = new ArrayBuffer(bytes); return w; };
-/** ((BUSY-2Cb) A pump whose buffer (BYTES) is held only by a cycle (see PUMP_SOON_BYTES): 0 when it took no collection,
- * else its ms (PUMP_GC_MS at least), counted in PUMP as pump()'s are. Without WeakRef, pump()'s plain way. */
-export function pumpCycle(where, bytes = PUMP_SOON_BYTES) {
-  if (!WR) return pump(where);
-  if (PUMP.trace) PUMP.trace.push(where);
-  let w = null, t0 = 0;
-  try {
-    t0 = clock();
-    w = cycleOf(bytes);
-    const x = { w };
-    x.w = null;
-  } catch (_) { PUMP.refused += 1; return 0; }
-  const ms = clock() - t0, o = w.deref();
-  PUMP.runs++;
-  // (TEST-ONLY: the last cycle, weakly: a check reads that it was let go.)
-  PUMP.cycle = w;
-  const gc = typeof PUMP.collect === "function" ? PUMP.collect(where) === true : o === undefined;
-  if (o !== undefined) { o.o = null; o.b = null; }
-  if (!gc) { PUMP.idleMs += ms; return 0; }
-  PUMP.gcs++; PUMP.gcMs += ms;
-  if (ms > PUMP.most) PUMP.most = ms;
-  PUMP.last.push([Date.now(), String(where), Math.round(ms * 10) / 10]);
-  if (PUMP.last.length > PUMP_LAST) PUMP.last.shift();
-  return Math.max(ms, PUMP_GC_MS);
-}
 /** A copy closing (M): the timer it holds stops; the next render of another copy arms one. */
 export const pumpLeave = m => { if (PT.m === m) { PT.m = null; PT.gen++; } };
 /** TEST-ONLY: the timer's state ({m, at}) and a check's world started with none. */
 export const pumpTimer = () => ({ m: PT.m, at: PT.at });
-export const forgetPump = () => { PT.m = null; PT.gen++; PT.at = 0; PT.soon = false; Object.assign(PUMP, { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, trace: null, collect: null, cycle: null }); };
+export const forgetPump = () => { PT.m = null; PT.gen++; PT.at = 0; Object.assign(PUMP, { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, trace: null, collect: null }); };
