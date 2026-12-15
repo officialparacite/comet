@@ -78,6 +78,12 @@ export const viewKeys = id => [`comet.view.${id}.layout`, `comet.view.${id}.pane
 // Docking: Herdr's run() only queues the split, so the new pane shows in panes() a moment later: looked for every
 // DOCK_STEP ms, DOCK_TRIES times.
 export const DOCK_STEP = 50, DOCK_TRIES = 40;
+// ((CAP-2Cc; the lead's call on CAP-2Cb's open item 1) The dock's own pane (docked(), by the same rule) looked for up to
+// DOCK_PANE_TRIES times (10 s): Herdr busy can make it after a 2 s wait, and such a pane had no record, showed nothing and,
+// first seen last, was the one the cap's watch kept, closing the working pane. A late one is the dock's: recorded, then
+// the old pane closes; none in 10 s: nothing closes, the hint says the dock didn't happen. A new space's terminal (its
+// first step) is looked for DOCK_TRIES times, as before.)
+export const DOCK_PANE_TRIES = 200;
 // After a failed open (a code next would say too), it's tried again this much later, the pictures asked meanwhile.
 export const OPEN_AGAIN = 10000;
 // open and close answer at once (a file and a socket): Herdr stops them after this.
@@ -758,9 +764,9 @@ export class Nav {
       return;
     }
     const made = (panes() ?? []).find(p => p.mod === "comet" && !d.now.has(p.pane) && (!d.tab || p.tab === d.tab));
-    if (!made && ++d.tries < DOCK_TRIES) { cx.timer.after(DOCK_STEP, cx => this.docked(cx)); return; }
+    if (!made && ++d.tries < DOCK_PANE_TRIES) { cx.timer.after(DOCK_STEP, cx => this.docked(cx)); return; }
     this.docking = null;
-    if (!made) { m.say("The monitor's pane didn't come: Herdr says why when it can't split a pane", cx); return; }
+    if (!made) { m.say(`The dock didn't happen: comet's new pane didn't come in ${DOCK_PANE_TRIES * DOCK_STEP / 1000} s (Herdr says why when it can't make a pane)`, cx); return; }
     // ((CAP-2C) Recorded, and only then the comet panes over PANE_CAP close (capTo); the hint for the new pane's hint line
     // in shared comet.note.)
     // ((CAP-2Cb, rule 4) Stamped with the dock's time: the newest comet pane is the one that stays.)
@@ -881,7 +887,8 @@ export class Nav {
   // the largest `at` of the records naming it (a dock's time), else when a comet copy first saw it (FIRST_SEEN). Over
   // PANE_CAP (one alone in its space's only tab that shows nothing doesn't count: it costs nothing and can't close), once
   // the same panes were over it at two runs in a row (ACT false: the first sighting only, as a copy starts; a dock in
-  // flight closes its own old pane within DOCK_TRIES × DOCK_STEP, and this copy's own dock is let be): the newest stays (a
+  // flight records its pane, up to 10 s late, a DOCK_STEP after Herdr lists it and closes its own old pane then; this copy's
+  // own dock is let be): the newest stays (a
   // tie: the one in the tab shown, then Herdr's later one), every older one closes (capTo), and one hint says it:
   // comet.note for the pane kept, which its copy says (takeNote), or, when no record names it (its copy can't know it's
   // the one), this copy's hint line. Whether anything closed or was emptied.

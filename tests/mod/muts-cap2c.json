@@ -322,5 +322,53 @@
 "nav.js",
 "    if (this.m.addedAnywhere?.(s.id)) return false;\n",
 ""
+],
+[
+"CAP2C-54 (CAP-2Cc) the dock's pane looked for 2 s again",
+"nav.js",
+"export const DOCK_PANE_TRIES = 200;",
+"export const DOCK_PANE_TRIES = 40;"
+],
+[
+"CAP2C-55 (CAP-2Cc) the dock's pane looked for as a new space's terminal is",
+"nav.js",
+"if (!made && ++d.tries < DOCK_PANE_TRIES) {",
+"if (!made && ++d.tries < DOCK_TRIES) {"
+],
+[
+"CAP2C-56 (CAP-2Cc) a dock that gave up says the old words",
+"nav.js",
+"m.say(`The dock didn't happen: comet's new pane didn't come in ${DOCK_PANE_TRIES * DOCK_STEP / 1000} s (Herdr says why when it can't make a pane)`, cx);",
+"m.say(\"The monitor's pane didn't come: Herdr says why when it can't split a pane\", cx);"
+],
+[
+"CAP2C-57 (CAP-2Cc) a dock that gave up closes the old pane all the same",
+"nav.js",
+"if (!made) { m.say(`The dock didn't happen",
+"if (!made) { this.capTo(null, cx); m.say(`The dock didn't happen"
+],
+[
+"CAP2C-58 (CAP-2Cc) a dock that gave up still counts as in flight",
+"nav.js",
+"    this.docking = null;\n    if (!made) { m.say(`The dock didn't happen",
+"    if (!made) { m.say(`The dock didn't happen"
+],
+[
+"CAP2C-59 (CAP-2Cc) a closed pane's copy keeps its view's added spaces recorded",
+"main.js",
+"    this.joinsClose(gone);\n",
+"    this.joinsClose(false);\n"
+],
+[
+"CAP2C-60 (CAP-2Cc) joinsClose ignores that its pane went",
+"main.js",
+"    if (gone || !joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(true);",
+"    if (!joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(true);"
+],
+[
+"CAP2C-61 (CAP-2Cc) joinShare(true) leaves the view's entry",
+"main.js",
+"all = gone ? [] : [...new Set(",
+"all = [...new Set("
 ]
 ]

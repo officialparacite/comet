@@ -188,7 +188,7 @@
  [
   "N76 the new pane looked for once",
   "nav.js",
-  "    if (!made && ++d.tries < DOCK_TRIES) { cx.timer.after(DOCK_STEP, cx => this.docked(cx)); return; }\n",
+  "    if (!made && ++d.tries < DOCK_PANE_TRIES) { cx.timer.after(DOCK_STEP, cx => this.docked(cx)); return; }\n",
   ""
  ],
  [

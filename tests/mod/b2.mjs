@@ -780,15 +780,16 @@ if (on()) {
     noErrors(w);
   }
   {
-    // Herdr doesn't make the pane (a split it refuses): nothing recorded, no switch, said so.
+    // Herdr doesn't make the pane (a split it refuses): nothing recorded, no switch, said so. ((CAP-2Cc) The dock looks
+    // for its pane 10 s now, then says it didn't happen.)
     const w = await tw({ pics: [FAM], panes: PANES(), focused: FOCUS });
     w.h.refuseSplit = true;
     w.h.ran.length = 0;
     await w.click(await w.viaMore("top-dock"));
     await w.click(menuRow(w));
-    await w.frame(2100);
+    await w.frame(10100);
     assert(!w.h.ran.some(x => x.name === "layout.switch") && !w.h.shared.get("comet.panes"), "no switch, nothing recorded");
-    assert(hintText(w).startsWith("The monitor's pane didn't come"), hintText(w));
+    assert(hintText(w).startsWith("The dock didn't happen: comet's new pane didn't come"), hintText(w));
     noErrors(w);
   }
   {
