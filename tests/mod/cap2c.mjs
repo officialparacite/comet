@@ -729,4 +729,75 @@ if (on()) {
   pass("(CAP-2Cc, REV-CAP-2C's issues 5 and 6) the move's words come from what the cap does (capPlan): with two lone panes together they say one closes and one stays, showing nothing, as the dock then does; with a cap over 1 the pane it keeps isn't named and nothing closes");
 }
 
+// ---- 26. (CAP-2Cd, REV-CAP-2Cb's Low 2) two docks in flight at once: a new tab's entry claims only a comet pane in a tab
+// ---- Herdr didn't list at its ask, entries with a tab are tried first, and a new tab's docking copy looks by the same rule ----
+// (The older entry a new tab's, claiming any comet pane no record named, took the other dock's pane; its own pane then came
+// with no record, ranked newest, and the watch closed the working pane and kept the one that could never show a space.)
+if (on()) {
+  const pend = w => w.h.shared.get("comet.pending") ?? {};
+  const tabsOf = w => [...new Set([...w.h.spaces.flatMap(s => (s.tabs ?? []).map(t => t.id)), ...w.h.panes.map(p => p.tab)])];
+  // (Herdr makes a tab: the space a new object with it, so no check's own TABS is changed.)
+  // (A watch run now, as the copy's loop check runs it (adoptPending first): the entries below are written 2 s old, past
+  // ADOPT_WAIT_MS and well inside their 10 s ((a)'s split 0.5 s old: its docking copy's for half a second more).)
+  const watch = async (w, v) => { S.call(v, "event", cx => v.monitor.nav.capWatch(cx)); await w.frame(10); S.draw(v); await w.frame(10); };
+  const addTab = (w, space, id) => { w.h.spaces = w.h.spaces.map(s => s.id === space ? { ...s, tabs: [...(s.tabs ?? []), { id, index: (s.tabs ?? []).length + 1, name: String((s.tabs ?? []).length + 1), active: false }] } : s); };
+  // (a) The review's probe A: a new tab's dock (tabA) asked first, a split beside p1 in tb1 (splitB) a moment later. B's pane
+  // comes first, while B's entry is still its docking copy's (under ADOPT_WAIT_MS), then A's in its new tab.
+  {
+    const w = await layoutWith(), old = await oldCopy(w), before = w.h.panes.map(p => p.pane), now = Date.now();
+    S.setShared("comet.pending", { tabA: { tab: null, beside: null, before, tabs: tabsOf(w), at: now - 2000 }, splitB: { tab: "tb1", beside: "p1", before, at: now - 500 } });
+    w.h.panes.splice(1, 0, cpane("p95", "tb1"));
+    await watch(w, old);
+    assert.deepEqual([recs(w).tabA?.pane ?? null, recs(w).splitB?.pane ?? null, Object.keys(pend(w)).sort()], [null, null, ["splitB", "tabA"]], `(a) B's pane, in a tab listed at A's ask, not A's; B's entry still its docking copy's (${JSON.stringify(recs(w))})`);
+    await w.frame(700);
+    await watch(w, old);
+    assert.deepEqual([recs(w).splitB?.pane, recs(w).tabA?.pane ?? null, Object.keys(pend(w))], ["p95", null, ["tabA"]], `(a) B's pane recorded as B's (${JSON.stringify(recs(w))})`);
+    addTab(w, RIFT, "tb9"); w.h.panes.push(cpane("p96", "tb9"));
+    await watch(w, old);
+    for (let i = 0; i < 2; i++) { await w.frame(5100); S.draw(old); }
+    const live = w.h.panes.filter(p => p.mod === "comet").map(p => p.pane), named = new Set(Object.values(recs(w)).map(r => r.pane));
+    assert.deepEqual([recs(w).tabA?.pane, Object.keys(pend(w))], ["p96", []], `(a) A's pane, in its new tab, recorded as A's (${JSON.stringify(recs(w))})`);
+    assert(live.length === 1 && named.has(live[0]), `(a) one live comet pane, and a recorded one (listed ${JSON.stringify(live)}, records ${JSON.stringify(recs(w))})`);
+    await S.closeCopy(old);
+    noErrors(w);
+  }
+  // (b) A new tab's dock (tabA) and a new space's split (freshB, in a tab Herdr made after A's ask), both past ADOPT_WAIT_MS:
+  // B's pane is B's (entries with a tab first), A's comes later in its own new tab.
+  {
+    const w = await layoutWith(), old = await oldCopy(w), before = w.h.panes.map(p => p.pane), tabs = tabsOf(w), now = Date.now() - 2000;
+    w.h.spaces = [...w.h.spaces, riftSpace({ id: "sp9", name: "fresh", active: false, folder: "/Users/owner", tabs: [{ id: "tb10", index: 1, name: "1", active: true }] })];
+    w.h.panes.push(term("p97", "tb10"));
+    S.setShared("comet.pending", { tabA: { tab: null, beside: null, before, tabs, at: now }, freshB: { tab: "tb10", beside: "p97", before: w.h.panes.map(p => p.pane), at: now + 1 } });
+    w.h.panes.push(cpane("p98", "tb10"));
+    await watch(w, old);
+    assert.deepEqual([recs(w).freshB?.pane, recs(w).tabA?.pane ?? null, Object.keys(pend(w))], ["p98", null, ["tabA"]], `(b) the new space's pane recorded as its split's, the entry with a tab tried first (${JSON.stringify(recs(w))})`);
+    addTab(w, RIFT, "tb9"); w.h.panes.push(cpane("p99", "tb9"));
+    await watch(w, old);
+    assert.equal(recs(w).tabA?.pane, "p99", `(b) and A's own pane as A's (${JSON.stringify(recs(w))})`);
+    await S.closeCopy(old);
+    noErrors(w);
+  }
+  // (c) The layout's docks to a new tab, Herdr slow: the dock with no pane focused (a new tab of rift) and Dock where?'s New
+  // tab row (api's; the comet pane elsewhere in api, then in rift's tab 2). Each entry keeps the tab ids Herdr listed at the
+  // ask; another dock's comet pane (a split beside p1, RAM's say) comes first, in tb1: the docking copy's own look leaves it,
+  // then takes the new tab's pane.
+  for (const way of ["no pane focused", "New tab row"]) {
+    const w = way === "no pane focused" ? await layoutWith({ old: cpane("p60", "tb7"), oldRec: { pane: "p60", beside: "p70", point: "sp2" }, focused: { ...FOCUS, pane: null, terminal: null } }) : await layoutWith();
+    const tabs = tabsOf(w).sort();
+    w.h.commandLag = 400;
+    if (way === "no pane focused") { await besideDock(w); assert.equal(w.firstRow, "Move comet to a new tab in rift", "(c) the dock: a new tab in rift"); }
+    else { await w.click(await w.viaMore("top-dock")); const m = w.monitor(); await w.click(`menu-${m.menu.items.findIndex(x => x.kind === "new" && x.space === "sp2")}`); }
+    const tok = w.h.ran.find(x => x.name === "tab.new")?.args?.props?.dock, e = pend(w)[tok];
+    assert.deepEqual([e?.tab, [...(e?.tabs ?? [])].sort()], [null, tabs], `(c, ${way}) its entry keeps the tab ids Herdr listed at the ask (${JSON.stringify(e)})`);
+    w.h.panes.splice(1, 0, cpane("p95", "tb1"));
+    await w.frame(300);
+    assert(w.monitor().nav.docking && !Object.values(recs(w)).some(r => r.pane === "p95"), `(c, ${way}) at 300 ms the docking copy still looks: the other dock's pane, in a tab listed at its ask, not taken (${JSON.stringify(recs(w))})`);
+    await w.frame(400);
+    const made = w.h.newTabs?.at(-1)?.pane;
+    assert(made && recs(w)[tok]?.pane === made, `(c, ${way}) then the new tab's pane recorded as the dock's (${made}: ${JSON.stringify(recs(w))})`);
+    noErrors(w);
+  }
+  pass("(CAP-2Cd, REV-CAP-2Cb's Low 2) two docks in flight at once: a new tab's entry claims only a comet pane in a tab made since its ask (the split's pane stays the split's; each pane recorded under its own dock, one live recorded pane left), entries with a tab are tried first (a new space's split), and the layout's new tab docks (no pane focused, Dock where?'s New tab row) keep the tab ids at their ask and leave another dock's pane the same way");
+}
+
 console.log(`\n${passed} sections passed`);

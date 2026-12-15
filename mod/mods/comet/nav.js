@@ -85,7 +85,8 @@ export const DOCK_STEP = 50, DOCK_TRIES = 40;
 // first step) is looked for DOCK_TRIES times, as before.)
 export const DOCK_PANE_TRIES = 200;
 // ((CAP-2Cc, REV-CAP-2C's issue 2) A dock asked and not recorded yet, in shared comet.pending {token: {tab, beside, before
-// (the pane ids Herdr listed), at, point?, spare?}}: written as the split (or tab.new) is asked (run() only queues it, so
+// (the pane ids Herdr listed), at, tabs? ((CAP-2Cd) a new tab's: the tab ids Herdr listed, tabsNow), point?, spare?}}:
+// written as the split (or tab.new) is asked (run() only queues it, so
 // the entry is there before Herdr makes the pane), and RAM's Dock writes the same. Any comet copy records the pane Herdr
 // makes for it, by docked()'s rule, for PENDING_MS from the ask (Nav adoptPending): the docking copy at each look, and every
 // copy as it starts and at its watch, the new pane's own copy among them. So a dock whose copy ended before its record (a
@@ -103,14 +104,21 @@ export const pendingOf = () => { const v = shared(PENDING); return v && typeof v
 const pendLive = (e, now = Date.now()) => Boolean(e && typeof e === "object" && now - (Number(e.at) || 0) < PENDING_MS);
 export function pend(token, e) {
   const now = Date.now(), live = Object.fromEntries(Object.entries(pendingOf()).filter(([, x]) => pendLive(x, now)));
-  setShared(PENDING, { ...live, [token]: { tab: e.tab ?? null, beside: e.beside ?? null, before: [...(e.before ?? [])], at: now, ...(e.point ? { point: e.point } : {}), ...(e.spare ? { spare: e.spare } : {}) } });
+  setShared(PENDING, { ...live, [token]: { tab: e.tab ?? null, beside: e.beside ?? null, before: [...(e.before ?? [])], at: now, ...(Array.isArray(e.tabs) ? { tabs: [...e.tabs] } : {}), ...(e.point ? { point: e.point } : {}), ...(e.spare ? { spare: e.spare } : {}) } });
 }
 export function unpend(token) { const v = pendingOf(); if (Object.prototype.hasOwnProperty.call(v, token)) { const n = { ...v }; delete n[token]; setShared(PENDING, n); } }
-// The comet pane Herdr made for pending dock E (ALL: panes()): one it didn't list before, in E's tab (any, for a new tab),
-// that no record names.
+// ((CAP-2Cd, REV-CAP-2Cb's Low 2) The tab ids Herdr lists now (its spaces' tabs, and the tab of each pane of ALL: panes()),
+// kept by a new tab's dock as it's asked (its entry's `tabs`, the docking copy's): its pane is in a tab not among them. With
+// two docks in flight at once, a new tab's entry claimed the other dock's pane, and the watch then closed the working pane
+// and kept the one no record named.)
+export const tabsNow = (all = panes() ?? []) => [...new Set([...(spaces() ?? []).flatMap(s => (s?.tabs ?? []).map(t => t?.id)), ...(Array.isArray(all) ? all : []).map(p => p?.tab)].filter(t => typeof t === "string" && t))];
+// ((CAP-2Cd) Whether pane P sits where dock E's pane comes: E's tab, or for a new tab (none) a tab E's `tabs` didn't list.)
+const pendTab = (e, p) => e?.tab ? p.tab === e.tab : !(e?.tabs instanceof Set ? e.tabs : new Set(Array.isArray(e?.tabs) ? e.tabs : [])).has(p.tab);
+// The comet pane Herdr made for pending dock E (ALL: panes()): one it didn't list before, in E's tab ((CAP-2Cd) for a new
+// tab, in a tab it didn't list then), that no record names.
 function pendPane(e, all, rec = record()) {
   const before = new Set(Array.isArray(e?.before) ? e.before : []), named = new Set(Object.values(rec).map(r => r?.pane));
-  return cometPanes(all).find(p => !before.has(p.pane) && (!e.tab || p.tab === e.tab) && !named.has(p.pane)) ?? null;
+  return cometPanes(all).find(p => !before.has(p.pane) && pendTab(e, p) && !named.has(p.pane)) ?? null;
 }
 // After a failed open (a code next would say too), it's tried again this much later, the pictures asked meanwhile.
 export const OPEN_AGAIN = 10000;
@@ -732,10 +740,10 @@ export class Nav {
         return;
       }
       if (sp) {
-        const token = newToken();
+        const token = newToken(), tabs = tabsNow(before);
         run("tab.new", { space: sp.id, mod: "comet", props: { dock: token } });
-        pend(token, { before: now });
-        this.docking = { token, beside: null, tab: null, now, tries: 0 };
+        pend(token, { before: now, tabs });
+        this.docking = { token, beside: null, tab: null, tabs: new Set(tabs), now, tries: 0 };
       } else {
         run("space.new", {});
         this.docking = { fresh: true, now, tries: 0 };
@@ -812,7 +820,8 @@ export class Nav {
     // ((CAP-2Cc, REV-CAP-2C's issue 2) Recorded by another copy meanwhile (adoptPending, the cap and the note with it): only
     // the rest is this copy's.)
     const done = record()[d.token]?.pane ? { pane: record()[d.token].pane } : null;
-    const made = done ?? (panes() ?? []).find(p => p.mod === "comet" && !d.now.has(p.pane) && (!d.tab || p.tab === d.tab));
+    // ((CAP-2Cd, REV-CAP-2Cb's Low 2) A new tab's pane in a tab Herdr didn't list at the ask (pendTab), as its entry's claim.)
+    const made = done ?? (panes() ?? []).find(p => p.mod === "comet" && !d.now.has(p.pane) && pendTab(d, p));
     if (!made && ++d.tries < DOCK_PANE_TRIES) { cx.timer.after(DOCK_STEP, cx => this.docked(cx)); return; }
     this.docking = null;
     if (!made) unpend(d.token);
@@ -873,10 +882,10 @@ export class Nav {
     const point = this.form === "pane" && this.token ? paneShows(record()[this.token]) : null;
     try {
       if (it.kind === "new") {
-        const token = newToken();
+        const token = newToken(), tabs = tabsNow(before);
         run("tab.new", { space: it.space, mod: "comet", props: { dock: token } });
-        pend(token, { before: now, point, spare: mine });
-        this.docking = { token, beside: null, tab: null, now, tries: 0, move: true, point };
+        pend(token, { before: now, tabs, point, spare: mine });
+        this.docking = { token, beside: null, tab: null, tabs: new Set(tabs), now, tries: 0, move: true, point };
       } else {
         const there = Object.values(keep).find(r => r.pane !== mine && tabOf(r.pane) === it.tab);
         // ((DOCK-2C2, the lead's call on the review's finding 1) A pane's move onto a tab with a comet pane already is
@@ -995,8 +1004,10 @@ export class Nav {
   // pane; one recorded already or older than PENDING_MS goes (nothing closes). ALL: panes(). How many it recorded.)
   adoptPending(cx, all = panes() ?? []) {
     let n = 0;
-    const now = Date.now();
-    for (const [token, e] of Object.entries(pendingOf())) {
+    const now = Date.now(), list = Object.entries(pendingOf());
+    // ((CAP-2Cd, REV-CAP-2Cb's Low 2) Entries with a tab first, each kind in the order written: a new tab's claims a pane in
+    // any tab made since its ask, a new space's split among them.)
+    for (const [token, e] of [...list.filter(([, x]) => x?.tab), ...list.filter(([, x]) => !x?.tab)]) {
       if (record()[token]?.pane || !pendLive(e, now)) { unpend(token); continue; }
       if (now - (Number(e.at) || 0) < ADOPT_WAIT_MS) continue;
       const made = pendPane(e, all);

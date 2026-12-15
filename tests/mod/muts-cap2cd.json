@@ -1,0 +1,56 @@
+[
+ [
+  "CAP2CD-0 (comment only) must survive",
+  "nav.js",
+  "// ((CAP-2Cd) Whether pane P sits where dock E's pane comes: E's tab, or for a new tab (none) a tab E's `tabs` didn't list.)",
+  "// ((CAP-2Cd)  Whether pane P sits where dock E's pane comes: E's tab, or for a new tab (none) a tab E's `tabs` didn't list.)"
+ ],
+ [
+  "CAP2CD-1 (Low 2) a new tab's entry claims a comet pane in any tab",
+  "nav.js",
+  "  return cometPanes(all).find(p => !before.has(p.pane) && pendTab(e, p) && !named.has(p.pane)) ?? null;",
+  "  return cometPanes(all).find(p => !before.has(p.pane) && (!e.tab || p.tab === e.tab) && !named.has(p.pane)) ?? null;"
+ ],
+ [
+  "CAP2CD-2 (Low 2) a new tab's docking copy takes a comet pane in any tab",
+  "nav.js",
+  "    const made = done ?? (panes() ?? []).find(p => p.mod === \"comet\" && !d.now.has(p.pane) && pendTab(d, p));",
+  "    const made = done ?? (panes() ?? []).find(p => p.mod === \"comet\" && !d.now.has(p.pane) && (!d.tab || p.tab === d.tab));"
+ ],
+ [
+  "CAP2CD-3 (Low 2) pending entries tried in the order written (a new tab's before a split's)",
+  "nav.js",
+  "    for (const [token, e] of [...list.filter(([, x]) => x?.tab), ...list.filter(([, x]) => !x?.tab)]) {",
+  "    for (const [token, e] of list) {"
+ ],
+ [
+  "CAP2CD-4 (Low 2) the dock with no pane focused: its entry without the tab ids",
+  "nav.js",
+  "        pend(token, { before: now, tabs });\n        this.docking = { token, beside: null, tab: null, tabs: new Set(tabs), now, tries: 0 };",
+  "        pend(token, { before: now });\n        this.docking = { token, beside: null, tab: null, tabs: new Set(tabs), now, tries: 0 };"
+ ],
+ [
+  "CAP2CD-5 (Low 2) the dock with no pane focused: its docking copy without the tab ids",
+  "nav.js",
+  "        this.docking = { token, beside: null, tab: null, tabs: new Set(tabs), now, tries: 0 };",
+  "        this.docking = { token, beside: null, tab: null, now, tries: 0 };"
+ ],
+ [
+  "CAP2CD-6 (Low 2) Dock where?'s New tab: its entry without the tab ids",
+  "nav.js",
+  "        pend(token, { before: now, tabs, point, spare: mine });",
+  "        pend(token, { before: now, point, spare: mine });"
+ ],
+ [
+  "CAP2CD-7 (Low 2) Dock where?'s New tab: its docking copy without the tab ids",
+  "nav.js",
+  "        this.docking = { token, beside: null, tab: null, tabs: new Set(tabs), now, tries: 0, move: true, point };",
+  "        this.docking = { token, beside: null, tab: null, now, tries: 0, move: true, point };"
+ ],
+ [
+  "CAP2CD-8 (Low 2) pend drops the tab ids",
+  "nav.js",
+  "at: now, ...(Array.isArray(e.tabs) ? { tabs: [...e.tabs] } : {}), ...(e.point",
+  "at: now, ...(e.point"
+ ]
+]
