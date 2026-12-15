@@ -1,0 +1,146 @@
+[
+ [
+  "BZ-0 (comment only, must survive) atOnce's words",
+  "rowmove.js",
+  "   * at full strength, and the other part's next render the same; the next layout moves from there. */",
+  "   * at full strength, and the other part's next render the same; the next layout moves on from there. */"
+ ],
+ [
+  "BZ-1 (RowMove.atOnce) the move taken at once keeps its rows coming, going and gliding (no reset)",
+  "rowmove.js",
+  "  atOnce(now, which = \"row\", n = 0) {\n    this.reset();\n",
+  "  atOnce(now, which = \"row\", n = 0) {\n"
+ ],
+ [
+  "BZ-2 (RowMove.atOnce) the other part's next render isn't one at once (its rows glide there)",
+  "rowmove.js",
+  "this.jumpAt[part] = now; this.jumpDue[other] = true; this.jumpAsk = true;",
+  "this.jumpAt[part] = now; this.jumpDue[other] = false; this.jumpAsk = true;"
+ ],
+ [
+  "BZ-3 (RowMove.atOnce) the render that found it draws its rows with their springs (they glide to their places)",
+  "rowmove.js",
+  "this.jumpAt[part] = now; this.jumpDue[other] = true; this.jumpAsk = true;",
+  "this.jumpAt[part] = null; this.jumpDue[other] = true; this.jumpAsk = true;"
+ ],
+ [
+  "BZ-4 (RowMove.drawing) the other part's render due after a move taken at once draws on springs",
+  "rowmove.js",
+  "    if (this.jumpDue[part]) { this.jumpDue[part] = false; this.jumpAt[part] = now; }",
+  "    if (this.jumpDue[part]) { this.jumpDue[part] = false; }"
+ ],
+ [
+  "BZ-5 (RowMove.rowOf) a row in the render taken at once keeps its spring",
+  "rowmove.js",
+  "this.spr.delete(key); return { y, o: 1, tr: null, jump: true }; }",
+  "this.spr.delete(key); return { y, o: 1, tr: null, jump: false }; }"
+ ],
+ [
+  "BZ-6 (RowMove.rowOf) the render taken at once draws its rows where they were given, not at their places",
+  "rowmove.js",
+  "    if (this.jumpAt[which === \"meter\" ? \"meter\" : \"row\"] === now) { this.given.set(key, y);",
+  "    if (this.jumpAt[which === \"meter\" ? \"meter\" : \"row\"] === now && false) { this.given.set(key, y);"
+ ],
+ [
+  "BZ-7 (RowMove.next) no render asked for the other part after a move taken at once",
+  "rowmove.js",
+  "    if (this.jumpAsk) { this.jumpAsk = false; if (this.jumpDue.row || this.jumpDue.meter) t = now; }",
+  "    if (this.jumpAsk) { this.jumpAsk = false; }"
+ ],
+ [
+  "BZ-8 (RowMove.take) a new move keeps a part's render at once still due from the one before",
+  "rowmove.js",
+  "    this.jumpDue = { row: false, meter: false }; this.jumpAsk = false; this.jumpAt = { row: null, meter: null };",
+  "    this.jumpAsk = false;"
+ ],
+ [
+  "BZ-9 (RowMove.startSeen) the count writes the rows' starts (startOf's write)",
+  "rowmove.js",
+  "  startSeen(key, now) { return this.startOf(key, now, false); }",
+  "  startSeen(key, now) { return this.startOf(key, now); }"
+ ],
+ [
+  "BZ-10 (RowMove.startOf) WRITE off: a folder coming in is given no start of its own",
+  "rowmove.js",
+  "return e.start ?? (write ? (e.start = this.startOf(f, now)) : this.startOf(f, now, false));",
+  "return e.start ?? this.startOf(f, now, false);"
+ ],
+ [
+  "BZ-11 (treedraw.js) AT_ONCE_ROWS ten times as many",
+  "treedraw.js",
+  "export const AT_ONCE_ROWS = 200;",
+  "export const AT_ONCE_ROWS = 2000;"
+ ],
+ [
+  "BZ-12 (treedraw.js wayCount) the rows going aren't counted",
+  "treedraw.js",
+  "    if ((near(y0, y1) || seen(x.key, y0, y1)) && ++n > most) return n;\n  }\n  for (const i of ix) {",
+  "    if (false && (near(y0, y1) || seen(x.key, y0, y1)) && ++n > most) return n;\n  }\n  for (const i of ix) {"
+ ],
+ [
+  "BZ-13 (treedraw.js wayCount) the rows coming in aren't counted",
+  "treedraw.js",
+  "if (e && !e.back) { const s0 = e.start ?? mv.startSeen(r.key, now); if ((near(s0, p.y) || seen(r.key, s0, p.y)) && ++n > most) return n; }",
+  "if (e && !e.back) { continue; }"
+ ],
+ [
+  "BZ-14 (treedraw.js wayCount) the kept rows aren't counted",
+  "treedraw.js",
+  "    else { const y0 = mv.posAt(r.key, now) ?? p.y; if ((near(y0, p.y) || seen(r.key, y0, p.y)) && ++n > most) return n; }",
+  "    else { continue; }"
+ ],
+ [
+  "BZ-15 (treedraw.js wayCount) the quick check skips moves whose candidates are under twice the bound",
+  "treedraw.js",
+  "  if (!mv.active(now) || ix.length + mv.leave.size <= most) return 0;",
+  "  if (!mv.active(now) || ix.length + mv.leave.size <= 2 * most + 600) return 0;"
+ ],
+ [
+  "BZ-16 (treedraw.js wayCount) a row placed in what's built counted too (every move of a full view taken at once)",
+  "treedraw.js",
+  "    if (!(p.top + G.rowH < B.y0 || (above ?? p.top) > B.y1)) continue;\n    const e = mv.enter.get(r.key);\n    if (e && !e.back) { const s0",
+  "    const e = mv.enter.get(r.key);\n    if (e && !e.back) { const s0"
+ ],
+ [
+  "BZ-17 (listRows) the move taken at once draws the rows it would have drawn on their way (no fresh rowsNear)",
+  "treedraw.js",
+  "    if (n > ONCE.rows) { mv.atOnce(now, \"row\", n); nearIx = rowsNear(RI, B, G, mv, now); }",
+  "    if (n > ONCE.rows) { mv.atOnce(now, \"row\", n); }"
+ ],
+ [
+  "BZ-18 (listRows) the rows' render never takes a move at once",
+  "treedraw.js",
+  "    if (n > ONCE.rows) { mv.atOnce(now, \"row\", n); nearIx = rowsNear(RI, B, G, mv, now); }",
+  "    if (n > 1e9) { mv.atOnce(now, \"row\", n); nearIx = rowsNear(RI, B, G, mv, now); }"
+ ],
+ [
+  "BZ-19 (listMeters) the meters' render never takes a move at once",
+  "treedraw.js",
+  "    if (n > ONCE.rows) { mv.atOnce(now, \"meter\", n); near2 = rowsNear(RI, B, G, mv, now); gone = mv.leaving(now); }",
+  "    if (n > 1e9) { mv.atOnce(now, \"meter\", n); near2 = rowsNear(RI, B, G, mv, now); gone = mv.leaving(now); }"
+ ],
+ [
+  "BZ-20 (listMeters) the meters taken at once draw the meters it would have drawn on their way (no fresh rowsNear)",
+  "treedraw.js",
+  "    if (n > ONCE.rows) { mv.atOnce(now, \"meter\", n); near2 = rowsNear(RI, B, G, mv, now); gone = mv.leaving(now); }",
+  "    if (n > ONCE.rows) { mv.atOnce(now, \"meter\", n); gone = mv.leaving(now); }"
+ ],
+ [
+  "BZ-21 (listMeters) the meters taken at once still draw the rows going's meters (gone kept from before)",
+  "treedraw.js",
+  "    if (n > ONCE.rows) { mv.atOnce(now, \"meter\", n); near2 = rowsNear(RI, B, G, mv, now); gone = mv.leaving(now); }",
+  "    if (n > ONCE.rows) { mv.atOnce(now, \"meter\", n); near2 = rowsNear(RI, B, G, mv, now); }"
+ ],
+ [
+  "BZ-22 (listMeters) its count's reach unbounded (every row drawn last render counted)",
+  "treedraw.js",
+  "seen = (k, a, b) => mv.shownBefore.has(k) && (R === null ||",
+  "seen = (k, a, b) => mv.shownBefore.has(k) && (true ||"
+ ],
+ [
+  "BZ-23 (listRows) the rows' reach not kept for the meters' count",
+  "treedraw.js",
+  "    mv.reachNow = R;\n",
+  "    mv.reachNow = null;\n"
+ ]
+]
