@@ -109,10 +109,6 @@ export const LAG_DRAW_WAITS = 3;
 // Hyprland stops drawing a window whose screen is off (dpms) and never marks it hidden; sway's scratchpad is the same; on
 // macOS no frames and "hidden" come together. Far past a slow frame under load (the cloud's 16-40 ms, a busy Mac's stalls).)
 export const FRAMELESS_MS = 3000;
-// ((BUSY-2Cd) With Settings › Show › Busy folders open on: how long after a spell without frames (hidSpell) the copy's takes
-// are still taken at once (rowmove.js unseenTo): its first renders back and the flow's first steps after them, which let
-// in the rows that waited unseen (unseenMark, seenAgain).)
-export const UNSEEN_MS = 1000;
 // ((MOTION, item 4) The kind chips' hover ids (the top bar's, the files strip's) and how long their words stay with no
 // pointer move over comet: main.js chipWatch.)
 const CHIP_HOVER = /^(top|strip)-kind:/, CHIP_REST_MS = 5000;
@@ -844,10 +840,11 @@ export class Monitor {
     if (this.hidSpell && this.form === "pane" && !this.closed && !this.nav.onScreen()) return;
     if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;
     this.hidSpell = false;
-    // ((BUSY-2Cd) A spell marked under Settings › Show › Busy folders open (unseenMark): its takes stay at once for UNSEEN_MS
-    // more, the first renders back and the flow's first steps after them.)
+    // ((BUSY-2Cd) A spell marked under Settings › Show › Busy folders open (unseenMark): its takes stay at once through this
+    // first frame back only (to the next turn: a timer), as a late picture's rows light at once; from the next frame every
+    // move goes as before. The switch turned off since: unmarked now.)
     const mv = this.list?.rowMove;
-    if (mv && mv.unseenTo === Infinity) mv.unseenTo = Date.now() + UNSEEN_MS;
+    if (mv && mv.unseenTo === Infinity) { if (!showOn(shared(SHOW_BUSY))) mv.unseenTo = -Infinity; else cx?.timer?.after?.(0, () => { if (mv.unseenTo === Infinity) mv.unseenTo = -Infinity; }); }
     // ((MOD-2C1, REV-MOD-2C finding 6) And no pace wait before it (the loop woken from its sleep would else wait out the
     // pace after the last picture: up to 250 ms, 500 at the safety limit's step 1).)
     cx?.timer?.after?.(0, () => { if (!this.closed) { this.paceOn = false; this.askNow(); } });
@@ -2763,7 +2760,7 @@ export class Monitor {
   }
   // ((BUSY-2Cd) A spell without frames marked for the rows, each time the loop marks hidSpell (a pane off screen, a hidden
   // window, frameless: at every turn of the spell, before its 2-s sleep). With Settings › Show › Busy folders open on, every take until the copy's first renders back
-  // (and UNSEEN_MS after: seenAgain) is taken at once (rowmove.js unseenTo) and its layouts are warmed though no frames come
+  // (and through its first frame back: seenAgain) is taken at once (rowmove.js unseenTo) and its layouts are warmed though no frames come
   // (warmRows); a pane off screen also steps its flow to now at each wake of its loop, so the rows that waited for ripples
   // nobody saw show then, their places made there (warmRows), not by its first renders back. Measured in the Cloud Desktop's
   // test Herdr (bz2cc-t1, traced, a pane back on screen after 3-12 s): the take 33 ms of the map part's first render (2,813
@@ -6682,6 +6679,9 @@ export class Monitor {
     // (The hues read Wrappers from here (hues.js wrappersOn): the picture loop and its stages stay as they are.)
     if (this.hues) this.hues.wrappersOn = showOn(shared(SHOW_WRAPPERS));
     if (showKey !== this.showKey) { const was = this.showKey; this.showKey = showKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.canvas?.reaim?.(); this.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); }); }
+    // ((BUSY-2Cd) Busy folders open turned off during a spell marked while it was on: unmarked at once, so that relayout and
+    // every take after it go as they did before the switch was on (rowmove.js unseenTo).)
+    if (this.list?.rowMove?.unseenTo === Infinity && !showOn(shared(SHOW_BUSY))) this.list.rowMove.unseenTo = -Infinity;
     const deadKey = JSON.stringify(shared(DEAD) ?? null);
     if (deadKey !== this.deadKey) { this.deadKey = deadKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.canvas?.reaim?.(); this.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); } this.lookPart.set_props({ key: this.pk }); }); }
     // (A2b) What's tracked (shared comet.track) changed: laid out again with it, the chip with it.

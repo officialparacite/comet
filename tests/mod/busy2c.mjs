@@ -159,27 +159,34 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
 }
 // ((BUSY-2Cd) 4. The pane off screen (comet's own layout shown) for SPELL ms, a picture taken just after it went, then back
 // on screen (the random runs' cut renders: a docked pane's first renders back under Busy folders open, m2h-r1's three and
-// bz2cc-t1's two). Back, for UNSEEN_MS: no rows' or meters' render makes the places, the rows' index or the row ends (the
+// bz2cc-t1's two). Back, in its first frame: no rows' or meters' render makes the places, the rows' index or the row ends (the
 // spell's flow stepped and its layout's rows' work done in the loop's wakes, the flow's first steps' in their own turns:
 // main.js unseenMark, flowRowsShow), the move back is taken at once as an unseen one (rowmove.js unseenTo) and no render
 // draws a row on its way; every row of what's built drawn at its place. With Busy folders open off the same spell marks
 // nothing (unseenTo -Infinity) and nothing is taken at once as unseen.
 {
-  const m = pane.monitor, TDm = await import(modFile("treedraw")), UNSEEN = mod.main.UNSEEN_MS ?? 1000, WIN = 1000, mv4 = m.list.rowMove;
+  const m = pane.monitor, TDm = await import(modFile("treedraw")), WIN = 1000, mv4 = m.list.rowMove;
   let shownNow = true, K4 = N + 1;
   const draw4 = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); if (shownNow) S.draw(pane); await S.settle(); };
   // (The reel's next picture at its own time, as section 1 serves them.)
   const serve = async () => { const p = picOf(Math.min(K4, (names ? names.length : Infinity) - 1)); K4++; await draw4(Math.max(50, Math.min(2000, p.at - w.h.clock))); core.push(p); core.pictures.splice(0, core.pictures.length - 1); await draw4(0); };
   // (HOW "off": comet's own layout shown; "frameless": the pane's tab shown but no frame drawn (a screen that's off),
   // the reel's pictures still taken, so its layouts come frameless.)
-  const spell = async (busy, SPELL = 6000, how = "off") => {
+  // (TURN: Busy folders open turned off 4 s into the spell, the copy's root rendered then off screen, as Herdr renders a
+  // copy whose reads changed.)
+  const spell = async (busy, SPELL = 6000, how = "off", turn = false) => {
     S.setShared("comet.show.busy", busy);
     for (let i = 0; i < 12; i++) await serve();
     const seen = { placesIn: 0, idxIn: 0, endsCold: 0, wayMost: 0, unseen: 0, renders: 0, marks: [], jumps: 0, rows: 0 };
+    const onceS = mv4.onceN;
     shownNow = false; if (how === "off") S.setShared("layout", "comet");
     // (A picture just after: the ask out when it went is answered, so a layout is taken off screen.)
     await serve();
-    for (let t = 0; t < SPELL; t += 500) { if (how === "frameless") await serve(); else await draw4(500); seen.marks.push(mv4.unseenTo); }
+    for (let t = 0; t < SPELL; t += 500) {
+      if (how === "frameless") await serve(); else await draw4(500);
+      seen.marks.push(mv4.unseenTo);
+      if (turn && t === 4000) { S.setShared("comet.show.busy", false); S.draw(pane); await S.settle(); seen.turned = mv4.unseenTo; }
+    }
     const once0 = mv4.onceN, pl = m.list.places, dw = m.drawWorld, dm = m.drawMeters;
     m.list.places = function (...a) { const P0 = this.P; const P = pl.apply(this, a); if (w.h.phase === "render" && P !== P0) seen.placesIn++; return P; };
     const watch = f => function (cx) {
@@ -202,7 +209,13 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
     const back = w.h.clock;
     seen.fnow = m.flow ? back - m.flow.now : null;
     shownNow = true; if (how === "off") S.setShared("layout", "ram"); S.call(pane, "event", cx => cx.notify());
-    try { while (w.h.clock - back < WIN) await draw4(16); }
+    try {
+      await draw4(16);
+      seen.first = { placesIn: seen.placesIn, idxIn: seen.idxIn, endsCold: seen.endsCold, wayMost: seen.wayMost, renders: seen.renders, unseen: mv4.onceN - onceS, which: mv4.onceLast?.which ?? null };
+      await draw4(16);
+      seen.afterFirst = mv4.unseenTo;
+      while (w.h.clock - back < WIN) await draw4(16);
+    }
     finally { m.list.places = pl; m.drawWorld = dw; m.drawMeters = dm; }
     seen.unseen = mv4.onceN - once0; seen.back = back; seen.after = mv4.unseenTo;
     // ((BUSY-2Cd) In the window still: rows that start waiting (a row's ripple on its way) and the step that shows them
@@ -223,11 +236,12 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
     for (let i = 0; i < 20; i++) await draw4(50);
     return seen;
   };
-  const on = await spell(true), dark = await spell(true, 6000, "frameless"), off = await spell(false);
+  const on = await spell(true), dark = await spell(true, 6000, "frameless"), off = await spell(false), turned = await spell(true, 6000, "off", true);
   if (w.h.errors.length) throw w.h.errors[0];
+  const say1 = s => `${JSON.stringify(s.first)}`;
   const say = s => `${s.renders} rows' renders: places made by renders ${s.placesIn}, rows' indexes ${s.idxIn}, renders finding the row ends not worked out ${s.endsCold}, rows on their way at most ${s.wayMost}, moves taken at once ${s.unseen} (last: ${s.last}), ${s.jumps} rows drawn at their places at once`;
-  assert(on.renders > 0 && on.placesIn === 0 && on.idxIn === 0 && on.endsCold === 0, `back on screen, no render made the places, the rows' index or the row ends (${say(on)}; ad6286a1: the flow's first step back made new places in a render)`);
-  assert(on.wayMost === 0, `back on screen, no row drawn on its way (${say(on)})`);
+  assert(on.first.renders > 0 && on.first.placesIn === 0 && on.first.idxIn === 0 && on.first.endsCold === 0, `back on screen, the first frame's renders made no places, rows' index or row ends (${say1(on)})`);
+  assert(on.first.wayMost === 0, `back on screen, the first frame draws no row on its way (${say1(on)}; ad6286a1: a glide from the places drawn before the spell)`);
   assert(on.kindsMiss === 0 && dark.kindsMiss === 0, `the first rows' render back worked out no row's kinds (list.js kindsOf: ${on.kindsMiss} off screen, ${dark.kindsMiss} frameless; -1: a new picture's)`);
   assert(on.fnow !== null && on.fnow <= 2600 && off.fnow >= 6000, `off screen, the pane's flow stepped at its loop's wakes with Busy folders open on (${on.fnow} ms behind at its return), not off (${off.fnow} ms behind)`);
   assert(on.warm && on.warm.moved && on.warm.hid && on.warm.idx, `in the window back, the places a flow step makes worked out in that step's turn with their rows' index, before any render (${JSON.stringify(on.warm)})`);
@@ -235,10 +249,11 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
   // (A frameless spell only from FRAMELESS_MS without a frame on: MOST samples.)
   const marked = (s, most = 5) => { const i = s.marks.indexOf(Infinity); return i >= 0 && i <= most && s.marks.slice(i).every(x => x === Infinity); };
   assert(marked(on), `Busy folders open on: the spell marked unseen within its first 2.5 s and on after (${on.marks.join(",")})`);
-  assert(on.unseen > 0 && on.last === "unseen", `the move back taken at once as unseen (${say(on)})`);
-  assert(Number.isFinite(on.after) && on.after > on.back && on.after <= on.back + UNSEEN + 50, `the unseen window ends UNSEEN_MS after the pane's first render back (${on.after - on.back} ms after it)`);
+  assert(on.first.unseen > 0 && on.first.which === "unseen", `the move back taken at once as unseen, in the spell or the first frame back (${say1(on)})`);
+  assert(on.afterFirst === -Infinity && dark.afterFirst === -Infinity, `the at-once ends with the first frame back: every move after it goes as before (${on.afterFirst}, ${dark.afterFirst})`);
+  assert(turned.turned === -Infinity && turned.afterFirst === -Infinity && turned.first.which !== "unseen", `Busy folders open turned off during a marked spell: unmarked at the root's render off screen, nothing taken at once as unseen after (${turned.turned}; ${say1(turned)})`);
   assert(off.marks[off.marks.length - 1] === -Infinity && !off.marks.includes(Infinity) && mv4.unseenTo === -Infinity && off.last !== "unseen", `Busy folders open off: nothing marked, nothing taken at once as unseen (${off.marks.join(",")}; ${say(off)})`);
-  assert(marked(dark, 11) && dark.renders > 0 && dark.placesIn === 0 && dark.idxIn === 0 && dark.endsCold === 0 && dark.wayMost === 0 && dark.unseen > 0 && dark.last === "unseen", `frameless 6 s with its pictures taken, Busy folders open on: marked, its first renders back made no places, index or ends and drew no row on its way (${dark.marks.slice(-3).join(",")}; ${say(dark)})`);
+  assert(marked(dark, 11) && dark.first.renders > 0 && dark.first.placesIn === 0 && dark.first.idxIn === 0 && dark.first.endsCold === 0 && dark.first.wayMost === 0 && dark.first.unseen > 0 && dark.first.which === "unseen", `frameless 6 s with its pictures taken, Busy folders open on: marked, its first renders back made no places, index or ends and drew no row on its way (${dark.marks.slice(-3).join(",")}; ${say(dark)})`);
   pass(`4: a pane back on screen after 6 s off screen, Busy folders open on: ${say(on)}; after 6 s frameless with its pictures taken: ${say(dark)}; off: nothing marked unseen (${say(off)})`);
 }
 console.log(`busy2c: ${passed} passed`);

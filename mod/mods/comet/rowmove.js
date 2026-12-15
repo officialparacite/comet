@@ -54,7 +54,7 @@ export class RowMove {
     // way), which (the render that found it)}; comet's readout, nothing on screen.)
     this.onceN = 0; this.onceLast = null;
     // ((BUSY-2Cd) Until when a take is an unseen one (main.js unseenMark, only while Settings › Show › Busy folders open is
-    // on): Infinity while the copy draws no frames, its first UNSEEN_MS back on screen after; -Infinity otherwise. A reset
+    // on): Infinity while the copy draws no frames and through its first frame back; -Infinity otherwise. A reset
     // keeps it.)
     this.unseenTo = -Infinity;
     this.reset();

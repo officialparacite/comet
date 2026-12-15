@@ -2,20 +2,14 @@
  [
   "BD-0 (comment only, must survive) unseenTo's words",
   "rowmove.js",
-  "    // on): Infinity while the copy draws no frames, its first UNSEEN_MS back on screen after; -Infinity otherwise. A reset",
-  "    // on): Infinity while the copy draws no frames, its first UNSEEN_MS back on screen then; -Infinity otherwise. A reset"
+  "    // on): Infinity while the copy draws no frames and through its first frame back; -Infinity otherwise. A reset\n",
+  "    // on): Infinity while the copy draws no frames and through its first frame back; else -Infinity. A reset\n"
  ],
  [
   "BD-1 (rowmove.js take) a take in an unseen spell or window works the move out (no at once)",
   "rowmove.js",
   "    if (now <= this.unseenTo) { this.takenAtOnce(now, -1); this.onceLast.which = \"unseen\"; return; }\n",
   ""
- ],
- [
-  "BD-2 (rowmove.js take) only a take while no frames come is at once, not the window back",
-  "rowmove.js",
-  "    if (now <= this.unseenTo) { this.takenAtOnce(now, -1);",
-  "    if (this.unseenTo === Infinity) { this.takenAtOnce(now, -1);"
  ],
  [
   "BD-3 (main.js unseenMark) the spell marked whatever the switch (Busy folders open off too)",
@@ -48,16 +42,16 @@
   "  set hidSpell(v) { this.hidOn = v; if (v && this.form === \"pane\" && !this.nav.onScreen()) this.unseenMark(); }\n"
  ],
  [
-  "BD-8 (main.js seenAgain) the spell's end starts no window (its takes at once for ever)",
+  "BD-8 (main.js seenAgain) the spell's end unmarks nothing (its takes at once for ever)",
   "main.js",
-  "    if (mv && mv.unseenTo === Infinity) mv.unseenTo = Date.now() + UNSEEN_MS;\n",
+  "    if (mv && mv.unseenTo === Infinity) { if (!showOn(shared(SHOW_BUSY))) mv.unseenTo = -Infinity; else cx?.timer?.after?.(0, () => { if (mv.unseenTo === Infinity) mv.unseenTo = -Infinity; }); }\n",
   ""
  ],
  [
-  "BD-9 (main.js seenAgain) a window started after any spell (Busy folders open off too)",
+  "BD-9 (main.js render) Busy folders open turned off during a marked spell doesn't unmark it",
   "main.js",
-  "    if (mv && mv.unseenTo === Infinity) mv.unseenTo = Date.now() + UNSEEN_MS;\n",
-  "    if (mv) mv.unseenTo = Date.now() + UNSEEN_MS;\n"
+  "    if (this.list?.rowMove?.unseenTo === Infinity && !showOn(shared(SHOW_BUSY))) this.list.rowMove.unseenTo = -Infinity;\n",
+  ""
  ],
  [
   "BD-10 (main.js warmRows) a frameless copy's layouts not warmed while its spell is marked",
@@ -72,10 +66,10 @@
   ""
  ],
  [
-  "BD-12 (main.js) no window after the first render back (UNSEEN_MS 0)",
+  "BD-12 (main.js seenAgain) the at-once ends at the spell's end, not after the first frame back",
   "main.js",
-  "export const UNSEEN_MS = 1000;",
-  "export const UNSEEN_MS = 0;"
+  "else cx?.timer?.after?.(0, () => { if (mv.unseenTo === Infinity) mv.unseenTo = -Infinity; }); }\n",
+  "else mv.unseenTo = -Infinity; }\n"
  ],
  [
   "BD-13 (main.js unseenKinds) the rows' kinds not worked out in the spell's turn",

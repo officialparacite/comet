@@ -275,8 +275,7 @@ LIST_SUITES["muts-busy2c.json"] = "show5.mjs"
 LIST_SUITES["muts-busy2cb.json"] = "busy2c.mjs"
 # ((BUSY-2Cd) A docked pane back on screen under Busy folders open: its takes at once, its flow stepped and its rows warmed
 # while no frames come (main.js unseenMark, hidSpell's setter, seenAgain, warmRows, flowRowsShow; rowmove.js take): busy2c.mjs 4.
-# BD-3 and BD-9 (Busy folders open off marked) are also killed by same2cd.mjs with COMET_BASE=<ad6286a1's mod>; BD-14 and
-# BD-15 only on the owner's reel (COMET_REEL=<his reel>, never in the repo).)
+# BD-14 and BD-15 are killed only on the owner's reel (COMET_REEL=<his reel>, never in the repo).)
 LIST_SUITES["muts-busy2cd.json"] = "busy2c.mjs"
 # ((MERGE-2M2h) REV-BUSY-2Cb's Low 1 (rowsNear's marks merged, show5 8m) and the lead's call on its "cost left" (Busy folders
 # open's bound, AT_ONCE_ROWS_BUSY: show5 8l). SHOW5_ONLY=8 runs that section alone.)
