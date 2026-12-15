@@ -1029,6 +1029,20 @@ if (on(10)) {
     H3.take(RIFT, pH(T0 + 50_000, [s(W4), ...g]), T0 + 50_000, { keep: 300, life: 10 });
     const f3 = H3.file(ENV, [RIFT]);
     assert(f3 && f3.sens === false, `10e History: a later stat's row once the cap let cat's read go: no triangle (dcbf2d85: the triangle) (${JSON.stringify(f3 && { sens: f3.sens })})`);
+    // ((ALERT-2Ce, REV-ALERT-2Cc's finding 4: AD-53 isn't equivalent) A triangle's age (S.tri) goes with its row: let go by the
+    // History setting, or by a cap and its age past the setting since, it's no longer kept (AD-53's `if (!h) continue;`
+    // kept it for good, left out of S.tmLo).)
+    const triOf = (H, p) => H.by?.get(RIFT)?.tri?.has(p) ?? null;
+    const H6 = new HM.History();
+    H6.take(RIFT, pH(T0 + 15_000, [s(W1)]), T0 + 15_000, { keep: 30, life: 10 });
+    assert.equal(triOf(H6, ENV), true, "(10e History: cat's read's triangle age kept, S.tri)");
+    H6.take(RIFT, pH(T0 + 41_000, []), T0 + 41_000, { keep: 30, life: 10 });
+    assert(!H6.file(ENV, [RIFT]) && triOf(H6, ENV) === false, `10e History: cat's read's row let go by the setting takes its triangle's age with it (AD-53: kept for good) (${triOf(H6, ENV)})`);
+    const H7 = new HM.History();
+    H7.take(RIFT, pH(T0 + 30_000, [s(W1), ...g]), T0 + 30_000, { keep: 300, life: 10 });
+    assert(!H7.file(ENV, [RIFT]) && triOf(H7, ENV) === true, "(10e History: the files cap let .env go, its triangle's age kept meanwhile)");
+    H7.take(RIFT, pH(T0 + 311_000, g), T0 + 311_000, { keep: 300, life: 10 });
+    assert.equal(triOf(H7, ENV), false, "10e History: .env's row let go by the cap, its triangle's age goes once past the setting (AD-53: kept for good)");
   }
   // (f) In the monitor, History 30 s: the files Inspector's history row and History's process rows' moment columns.
   if (part(10, "f")) {
