@@ -1,0 +1,14 @@
+[
+ [
+  "CDE-0 (comment only) must survive",
+  "tree.js",
+  "  // ((SHOW-M7, job 3) Row O's fields from emitted row D, its light LT, NAME, IS_OPEN and its place (X, Y, W): the row",
+  "  // ((SHOW-M7, job 3)  Row O's fields from emitted row D, its light LT, NAME, IS_OPEN and its place (X, Y, W): the row"
+ ],
+ [
+  "CDE-1 (REV-MERGE-2M2h's Nit 1) a row laid out without its own end (lifeEnds' path rule read for it)",
+  "tree.js",
+  "o.live = lt.live; o.ends = lt.ends; o.self = lt.self;",
+  "o.live = lt.live; o.self = lt.self;"
+ ]
+]

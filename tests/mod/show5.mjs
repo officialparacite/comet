@@ -789,4 +789,32 @@ if (on(9)) {
   pass("9: a repeat answer's lag is kept on the monitor for the picture it came with (behindMs), the picture itself untouched; the badge comes and goes with it");
 }
 
+// ---- 10. (CAP-2Cd, REV-MERGE-2M2h's Nit 1) every tree row carries its own end, so lifeEnds' path rule is never read --------
+// (life.js endsOf takes a row's own `ends` (tree.js: every row it lays out or retimes) before it asks the layout's lifeFn of a
+// path; lifeEnds' rule (its `on` set: a path a drawn comet is on never ends) only decides whether a layout has ends at all.
+// If tree.js ever left a row without one, that rule would be read for it: this pins that it isn't.)
+if (on(10)) {
+  const LIFE = await import(modFile("life"));
+  const { w, m } = await open();
+  const check = what => {
+    const L = m.L;
+    assert(L?.mode === "tree" && L.rows.length > 3, `(${what}: a tree laid out: ${L?.mode}, ${L?.rows?.length} rows)`);
+    const bare = L.rows.filter(r => typeof r.ends !== "number").map(r => r.key);
+    assert.deepEqual(bare, [], `${what}: every tree row carries its own end (none: ${bare.slice(0, 5)})`);
+    const ends = LIFE.endsOf(L, () => { throw new Error("a path's end asked of the layout's lifeFn"); });
+    assert(ends instanceof Map && ends.size === L.rows.length, `${what}: the rows' ends worked out without asking the layout's lifeFn of any path (${ends?.size} of ${L.rows.length})`);
+  };
+  check("the first layout");
+  for (let i = 0; i < 12; i++) await w.frame(500);
+  check("rows run out of their life (the deaths' layouts)");
+  w.core.push(scene(H().clock + 50, 2));
+  for (let i = 0; i < 6; i++) await w.frame(100);
+  check("the next picture's layout");
+  S.setShared("comet.dead", "gray");
+  for (let i = 0; i < 6; i++) await w.frame(100);
+  check("Dead boxes gray");
+  noErrors(w);
+  pass(`10: every tree row carries its own end (tree.js), at the first layout, the deaths' layouts, the next picture's and with Dead boxes gray: endsOf never asks the layout's lifeFn of a path, so lifeEnds' path rule decides only whether there are ends`);
+}
+
 console.log(`show5: ${passed} passed`);
