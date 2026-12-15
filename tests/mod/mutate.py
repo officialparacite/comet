@@ -255,6 +255,8 @@ LIST_SUITES["muts-share2c-soak.json"] = "soak.mjs"
 LIST_SUITES["muts-share2cc-s15.json"] = "soak.mjs"
 # ((SHARE-2Cd) REV-SHARE-2C issues 1 and 2: a view closing mid-apply, a change log per view: share2c 15-17.)
 LIST_SUITES["muts-share2cd.json"] = "share2c.mjs"
+# ((SHARE-2Ce) REV-SHARE-BUSY issue 2: a view leaving the space lets its change logs of the shared pictures go: share2c 19.)
+LIST_SUITES["muts-share2ce.json"] = "share2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

@@ -1,0 +1,32 @@
+[
+ [
+  "SH-E0 (comment only, must survive) follow()'s let-go words",
+  "main.js",
+  "    // ((SHARE-2Ce, REV-SHARE-BUSY issue 2) Its change logs of the space before's shared pictures let go, as close() does: the\n",
+  "    // ((SHARE-2Ce, REV-SHARE-BUSY issue 2) Its change logs of the space before's shared pictures given up, as close() does: the\n"
+ ],
+ [
+  "SH-E1 follow() keeps its change logs of the space before's shared pictures (REV-SHARE-BUSY issue 2)",
+  "main.js",
+  "    this.logsLeave();\n    this.pic = null;\n    this.L = null;\n",
+  "    this.pic = null;\n    this.L = null;\n"
+ ],
+ [
+  "SH-E2 logsLeave() leaves out the pictures the Feed's views hold (a pane off screen keeps an older one)",
+  "main.js",
+  "    for (const h of this.feed?.holders ?? []) pics.add(h.pic);\n",
+  ""
+ ],
+ [
+  "SH-E3 logsLeave() leaves out the picture its index took last (a staged one no view drew yet)",
+  "main.js",
+  "    const H = this.filters?.health, pics = new Set([H?.pic]);\n",
+  "    const H = this.filters?.health, pics = new Set();\n"
+ ],
+ [
+  "SH-E4 follow() lets its logs go after it left the Feed (bookLeave: no view of the Feed's picture counted)",
+  "main.js",
+  "    this.logsLeave();\n    this.pic = null;\n    this.L = null;\n    this.seq = null;\n    this.run = null;\n    // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)\n    this.alertsMoved();\n    // ((MD) Another space: its own held picture.) ((CRASH4) The space before's series table left.) ((SHARE-2C) Its Feed's\n    // holder no more; the new space's Feed joined (its Book's state as it stands).)\n    this.bookLeave();\n",
+  "    this.pic = null;\n    this.L = null;\n    this.seq = null;\n    this.run = null;\n    // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)\n    this.alertsMoved();\n    // ((MD) Another space: its own held picture.) ((CRASH4) The space before's series table left.) ((SHARE-2C) Its Feed's\n    // holder no more; the new space's Feed joined (its Book's state as it stands).)\n    this.bookLeave();\n    this.logsLeave();\n"
+ ]
+]

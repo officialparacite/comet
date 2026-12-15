@@ -92,7 +92,7 @@
  [
   "SH-D19 close() keeps its change logs of the shared pictures",
   "main.js",
-  "    for (const p of new Set([this.pic, this.feed?.pic])) logLeave(p, this.filters?.health);\n",
-  ""
+  "    // records, which those pictures (the other views' too) would keep until the space's next one.)\n    this.logsLeave();\n",
+  "    // records, which those pictures (the other views' too) would keep until the space's next one.)\n"
  ]
 ]
