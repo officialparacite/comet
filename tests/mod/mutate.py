@@ -37,7 +37,7 @@ COPY_OPEN = COPY + "-open"
 # for part FT's list, insp.mjs for part FI's). ((M1) Unset, the flow redesign's lists run against their own checks
 # (LIST_SUITES, by the list's file name), so a run that sets nothing, the Cloud Desktop's cloud-muts.sh included, still
 # runs them where they're caught.)
-LIST_SUITES = {"muts-cap2c.json": "cap2c.mjs", "muts-cap2cd.json": "cap2c.mjs", "muts-cap2cd-feed.json": "share2c.mjs", "muts-crash.json": "soak.mjs", "muts-crash2.json": "soak.mjs", "muts-crash3.json": "soak.mjs", "muts-crash4.json": "soak.mjs", "muts-crash5.json": "soak.mjs", "muts-ft.json": "tree.mjs", "muts-ff.json": "f2.mjs", "muts-fi.json": "insp.mjs", "muts-merge-f1.json": "merge-f1.mjs",
+LIST_SUITES = {"muts-cap2c.json": "cap2c.mjs", "muts-cap2cd.json": "cap2c.mjs", "muts-cap2cd-feed.json": "share2c.mjs", "muts-cap2cd-leave.json": "share2c.mjs", "muts-crash.json": "soak.mjs", "muts-crash2.json": "soak.mjs", "muts-crash3.json": "soak.mjs", "muts-crash4.json": "soak.mjs", "muts-crash5.json": "soak.mjs", "muts-ft.json": "tree.mjs", "muts-ff.json": "f2.mjs", "muts-fi.json": "insp.mjs", "muts-merge-f1.json": "merge-f1.mjs",
                "muts-fk.json": "keys-gone.mjs", "muts-fs.json": "fs.mjs",
                "muts-ftop.json": "ftop.mjs",
                "muts-merge-f2.json": "merge-f2.mjs",

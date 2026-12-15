@@ -1305,6 +1305,47 @@ if (on(23)) {
   pass("23: the same picture again (a quiet wait's end, asks at once, the lag's own answers, whole answers of the seq, a whole picture built for each ask): the Feed keeps the object its views drew, one picture of the seq alive (the Feed's, each view's and its raw one), the lag read by both views; a whole answer of the seq that says something new is a new picture for both and the Feed");
 }
 
+// ---- 24. A view that follows to no space lets go of its space's picture, Health, index and layout ------------------------
+// ((CAP-2Cd, REV-MERGE-2M2h's Low 2) A pane emptied (the cap's lone pane, its space closed elsewhere: its record's point
+// dropped) and the layout whose mark is cleared follow to no space. Each kept its last picture (rawPic), its Health with its
+// index (lifeH, the filters' drawn set) and its layout (the files Inspector's cache) until its copy ended. Then two more
+// pictures of the space for the other view: WeakRefs to what the view that left had are gone after collections, and when
+// that view isn't drawn again (its tab no longer shown) too.)
+if (on(24)) {
+  const NF = 600;
+  for (const who of ["the pane emptied", "the layout's mark cleared", "the pane emptied, then not drawn"]) {
+    main.forgetFeeds?.();
+    const w = await views(1), [lay, pane] = w.mons(), T = H().clock;
+    // (Folders of files, and files of the space's own folder: their rows draw their kinds, list.js kindsOf, kept a picture.)
+    const s = series(4, T).map(p => ({ ...p, files: [...Array.from({ length: NF }, (_, i) => entry(`src/m${i % 9}/f${i}.rs`, i % 3 ? K1 : K2, i % 5 ? "read" : "write", p.at - (i % 900))),
+      ...Array.from({ length: 12 }, (_, i) => ({ ...entry(`top${i}.rs`, K1, "read", p.at - 20 - i), who: [[K1, "read", 1, p.at - 20 - i], [K2, "write", 1, p.at - 40 - i]] }))] }));
+    await play(w, s.slice(0, 2));
+    const v = who.startsWith("the pane") ? pane : lay, other = v === pane ? lay : pane;
+    assert(v.pic?.seq === 2 && v.L && v.filters?.health?.tv && v.list?.kindsPic === v.pic, `(${who}: it draws picture 2, with a layout, its Health's index and its rows' kinds: ${v.list?.kindsPic === v.pic})`);
+    // (In a function of its own: no local of the check's holds them.)
+    const refs = (() => ({ pic: new WeakRef(v.pic), L: new WeakRef(v.L), H: new WeakRef(v.filters.health), ix: new WeakRef(v.filters.health.tv) }))();
+    if (v === pane) w.h.shared.set("comet.panes", { ...w.h.shared.get("comet.panes"), tok1: { pane: "p50", beside: "p1" } });
+    else w.h.shared.set("comet.mark", null);
+    S.call(v === pane ? w.roots[1] : w.roots[0], "event", cx => v.follow(cx));
+    // (Not drawn from now (its tab no longer shown, say): nothing of its render makes its places or memos again.)
+    const drawnRoots = w.roots;
+    if (who.endsWith("not drawn")) w.roots = w.roots.filter(r => r.monitor !== v);
+    for (let i = 0; i < 20; i++) await w.all(20);
+    assert.deepEqual([v.space ?? null, v.pic ?? null, other.space?.id], [null, null, RIFT], `${who}: it shows nothing, the other view still rift`);
+    w.core.push(s[2]); for (let i = 0; i < 40 && other.pic?.seq !== 3; i++) await w.all(20);
+    w.core.push(s[3]); for (let i = 0; i < 40 && other.pic?.seq !== 4; i++) await w.all(20);
+    await w.all(50);
+    assert.equal(other.pic?.seq, 4, `${who}: the other view takes two more pictures of rift`);
+    for (let i = 0; i < 4; i++) { await new Promise(r => setImmediate(r)); gc(); }
+    const left = Object.entries(refs).filter(([, r]) => r.deref() !== undefined).map(([k]) => k);
+    assert.deepEqual(left, [], `${who}: its rift picture, layout, Health and index let go (left: ${left})`);
+    noErrors(w);
+    for (const r of drawnRoots) await S.closeCopy(r);
+    main.forgetFeeds?.();
+  }
+  pass("24: a view that follows to no space (a pane emptied, the layout's mark cleared, a pane emptied and then not drawn) lets go of its space's picture, layout, Health and that Health's index, while the other view takes two more pictures");
+}
+
 // ---- 17. A hot reload while a view's apply of the space's Book goes on ---------------------------------------------------
 // ((SHARE-2Cd) Herdr swaps a reload's old views out without their close() (watch.rs:571-582) and names every module of the
 // new build its own (mod.rs:5536), so the new build's views hold Feeds and Books of their own; the build before's Feeds

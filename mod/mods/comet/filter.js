@@ -115,6 +115,9 @@ export class Filters {
     // and a stale one would ask for a timer at every refresh meanwhile. A timer already asked for keeps its slot
     // (ticking): it finds nothing going, or the new space's own pass.)
     this.going = null;
+    // ((CAP-2Cd, REV-MERGE-2M2h's Low 2) And the set drawn last, the space before's (it held that space's picture through its
+    // index); none drawn now as before (fallback, kept: both ask for the set drawn to be the last one).)
+    this.drawn = null;
   }
   restore() {
     const p = this.m.space ? shared(placeKey(this.m.space.id)) : null;

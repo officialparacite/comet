@@ -1,0 +1,56 @@
+[
+ [
+  "CDL-0 (comment only) must survive",
+  "main.js",
+  "  // ((CAP-2Cd, REV-MERGE-2M2h's Low 2) What the view kept of the space it showed beside its picture and layout, let go as it",
+  "  // ((CAP-2Cd, REV-MERGE-2M2h's Low 2)  What the view kept of the space it showed beside its picture and layout, let go as it"
+ ],
+ [
+  "CDL-1 follow() keeps what the view had of the space before (no spaceLeft)",
+  "main.js",
+  "    this.spaceLeft();\n",
+  ""
+ ],
+ [
+  "CDL-2 the raw picture kept",
+  "main.js",
+  "    this.rawPic = null; this.rawGot = null;\n",
+  ""
+ ],
+ [
+  "CDL-3 the files Inspector's caches kept",
+  "main.js",
+  "    this.filesCache = null; this.filesKept = null;\n",
+  ""
+ ],
+ [
+  "CDL-4 the live counts and the counts' memos kept",
+  "main.js",
+  "    this.liveCounts = null; this.countsFor = null; this.alertsFor = null;\n",
+  ""
+ ],
+ [
+  "CDL-5 the rows' life kept (its function, the Health it closed over, its ui and records)",
+  "main.js",
+  "    this.lifeFn = null; this.lifeH = null; this.lifeU = null; this.lifeWas = null; this.lifeFnL = null; this.lifeHeldDrawn = undefined;\n",
+  ""
+ ],
+ [
+  "CDL-6 the list's places and memos kept",
+  "main.js",
+  "    this.list?.leave?.();\n",
+  ""
+ ],
+ [
+  "CDL-7 the filters' drawn set kept (filter.js reset)",
+  "filter.js",
+  "    this.drawn = null;\n",
+  ""
+ ],
+ [
+  "CDL-8 the list's leave() lets go of nothing",
+  "list.js",
+  "  leave() { this.pL = null; this.P = null; this.pocketMemo = null; this.kindsPic = null; this.kindsMemo = null; }",
+  "  leave() { }"
+ ]
+]

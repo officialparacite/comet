@@ -209,6 +209,9 @@ export class List {
    * the list's height. */
   // ((BUSY-2Cb) TAKE false: the places only, the move left to the next call (main.js warmRows: places made before the first
   // render, the move still taken by it, at its clock).)
+  /** ((CAP-2Cd, REV-MERGE-2M2h's Low 2) The view left its space (main.js spaceLeft): the places and memos made for its
+   * layouts and pictures let go (places, the pocket's entries and the rows' kinds are made again for the next). */
+  leave() { this.pL = null; this.P = null; this.pocketMemo = null; this.kindsPic = null; this.kindsMemo = null; }
   places(take = true) {
     const L = this.m.L, G = this.geo(), H = this.hidden(), E = this.pocketList(), k = `${geoKey(G)}|${this.busyOpen}|${E.length}|${H.sig}`;
     if (this.pL !== L || this.pk !== k || !this.P) {

@@ -966,6 +966,8 @@ export class Monitor {
     this.flow?.letGo();
     // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)
     this.alertsMoved();
+    // ((CAP-2Cd, REV-MERGE-2M2h's Low 2) And the rest of what the view kept of the space before's pictures (spaceLeft).)
+    this.spaceLeft();
     // ((MD) Another space: its own held picture.) ((CRASH4) The space before's series table left.) ((SHARE-2C) Its Feed's
     // holder no more; the new space's Feed joined (its Book's state as it stands).)
     this.bookLeave();
@@ -2769,6 +2771,19 @@ export class Monitor {
     // shown again.)
     if (this.lifeFnL && this.lifeFnL !== this.L) this.lifeFnL = null;
     wasMoved(this.rowsWas, this.L);
+  }
+  // ((CAP-2Cd, REV-MERGE-2M2h's Low 2) What the view kept of the space it showed beside its picture and layout, let go as it
+  // follows to another space or none (follow(), after alertsMoved): the raw picture (joinPic), the files Inspector's cache
+  // and the one a lens set aside, the live counts and the counts' memos, the rows' life (its function, the Health it closed
+  // over with that Health's index, its ui and records) and the list's places and memos. A pane that followed to no space (the
+  // cap's emptied lone pane, its space closed under it, the mark cleared) kept that space's last picture, layout and Health
+  // until its copy ended; one that follows to a space makes each again from its first picture.)
+  spaceLeft() {
+    this.rawPic = null; this.rawGot = null;
+    this.filesCache = null; this.filesKept = null;
+    this.liveCounts = null; this.countsFor = null; this.alertsFor = null;
+    this.lifeFn = null; this.lifeH = null; this.lifeU = null; this.lifeWas = null; this.lifeFnL = null; this.lifeHeldDrawn = undefined;
+    this.list?.leave?.();
   }
   alertCount(due = false) {
     this.counts();
