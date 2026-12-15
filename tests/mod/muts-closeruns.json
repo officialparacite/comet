@@ -232,5 +232,23 @@
   "runs.js",
   "  if ((A.ids.has(c.id) && A.by?.get(c.parent)?.outside !== true) || agentByPath(c.real)) return true;",
   "  if (A.ids.has(c.id) || agentByPath(c.real)) return true;"
+ ],
+ [
+  "RV-1 (REV-CLOSE-RUNS' issue 3, toolShell) any shell whose up has an entry is a tool shell (make's recipe shells, a typed `bash script.sh`'s commands each their own top)",
+  "runs.js",
+  "  return typeof up === \"string\" && agentCircle(T.get(up)?.c, A);",
+  "  return typeof up === \"string\" && T.get(up) !== undefined;"
+ ],
+ [
+  "RV-4 (REV-CLOSE-RUNS' issue 5, gives) a kind run judged at the row's newest time, not its kind's (a dead update's write reopens at the build's next read)",
+  "tree.js",
+  "for (const k in kr) if (after(Number(o[k]), kr[k])) { by = true; break; }",
+  "for (const k in kr) if (after(Number(w[3]), kr[k])) { by = true; break; }"
+ ],
+ [
+  "RV-5 (REV-CLOSE-RUNS' issue 4, runWalk) a run whose up has no entry: the up taken as the top (every terminal's shell Herdr's)",
+  "runs.js",
+  "    if (u === undefined || agentCircle(e.c, A)",
+  "    if (u === undefined) { top = up; break; }\n    if (agentCircle(e.c, A)"
  ]
 ]

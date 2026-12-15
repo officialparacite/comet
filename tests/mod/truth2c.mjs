@@ -2720,7 +2720,9 @@ if (on(24)) {
 // part on pictures as that engine sends them: every circle's `runs`, shown and not shown, each who row naming its run.
 //   a. the walk's stops: below a terminal's shell, `up` missing and a key with no entry (each its own top), below an
 //      agent's tool shell, at and below an agent's own circle; below another space's terminal shell (an outsider root),
-//      at and below another space's agent named after one (an outsider `…/kiro-cli`).
+//      at and below another space's agent named after one (an outsider `…/kiro-cli`); ((MERGE-2M2f, REV-CLOSE-RUNS' issues
+//      3 and 4) a shell no agent started walked through (make's recipe shells), and a terminal's shell whose `up` names
+//      Herdr's process (never sent) its own top, each terminal's shell its own.
 //   b. an agent's process by its program's path (a folder named exactly `kiro-cli`): Kiro CLI 3.10 (chat-cli-3.10.0, each
 //      tool call a zsh under one node in ~/Library/Application Support/kiro-cli/runtime/<ver>/) from another space and in
 //      this one, the owner's own node no agent; the Kiro IDE's language server (`java` under ~/.kiro/extensions/…) no agent.
@@ -2730,7 +2732,8 @@ if (on(24)) {
 //      shown space's outsiders).
 //   e. the run table from what each answer changed (pic.delta.procs), never built again from every circle.
 //   f. after an engine restart: keys still match, tops can sit lower (a close may reopen at its own command's next touch).
-//   g. a row's kind runs: each kind another run touched last recorded at a close and judged by its own run.
+//   g. a row's kind runs: each kind another run touched last recorded at a close and judged by its own run; ((MERGE-2M2f,
+//      REV-CLOSE-RUNS' issue 5) a kind run already dead at the close judged at its own time, not the row's.
 //   (T2C_PART=a|b|c|d|e|f|g: that part alone, to see each fail on 031f6248's mod.)
 if (on(25)) {
   const TR = await import(modFile("tree")), P25 = process.env.T2C_PART ?? null, part = x => P25 === null || P25 === x, T0 = 1_800_000_000_000;
@@ -2813,7 +2816,33 @@ if (on(25)) {
     const lc = TR.closeRecord(lp([run(LR1, L1, T0 - 200, ["rg", "x"])], [E("j/a.md", [[OLR, "read", 1, T0 - 100, LR1]])]), "j", T0, 10_000);
     assert.deepEqual(lc.runs, [LR1], `another space's claude (named after this space's terminal's agent): its rg its own top (${runsOfRec(lc)})`);
     assert(reopens(lp([run(LR1, L1, T0 - 200, ["rg", "x"], { ended: T0 - 50 }), run(LR2, L1, T0 + 300, ["rg", "y"])], [E("j/a.md", [[OLR, "read", 1, T0 - 100, LR1]]), E("j/b.md", [[OLR, "read", 1, T0 + 400, LR2]])]), "j", lc), "its next rg (another tool call) reading in j/: it reopens");
-    done.push("a: the walk's stops (a terminal's shell, up missing, a key with no entry, an agent's tool shell, at and below an agent (by agentIds alone too, under a wrapper too); another space's shell and its agents named after one (kiro-cli, this space's claude))");
+    // ((MERGE-2M2f, REV-CLOSE-RUNS' issue 3: its probes/gaps.mjs) (a4) A shell no agent started is walked through: `make
+    // build` runs each recipe line as `sh -c '…'`, the engine's `…/make/sh` circle (two runs, each up make's). out/ closed
+    // during the first recipe's cargo build is closed against make; the next recipe's npm (another sh run) keeps it closed.
+    // With every shell whose up has an entry taken for a tool shell (RV-1) each recipe's command was its own top.)
+    {
+      const MK4 = `${B}/make`, SH4 = `${MK4}/sh`, CG4 = `${SH4}/cargo`, NP4 = `${SH4}/npm`, q = n => `${n}@${T0 - 9000 + n}`, M1 = q(10), S1 = q(11), S2 = q(12), C41 = q(13), N1 = q(14);
+      const procs4 = [C(B, "zsh", 900, null, { runs: [run(B, null, 0, ["-zsh"])] }), C(MK4, "make", 10, B, { argv: ["make", "build"], runs: [run(M1, B, T0 - 9000, ["make", "build"])] }),
+        C(SH4, "sh", 12, MK4, { argv: ["sh", "-c", "cd web && npm run build"], runs: [run(S1, M1, T0 - 8900, ["sh", "-c", "cd core && cargo build"], { ended: T0 - 500 }), run(S2, M1, T0 - 400, ["sh", "-c", "cd web && npm run build"])] }),
+        C(CG4, "cargo", 13, SH4, { argv: CARGO, runs: [run(C41, S1, T0 - 8800, CARGO, { ended: T0 - 500 })] }), C(NP4, "npm", 14, SH4, { argv: ["npm", "run", "build"], runs: [run(N1, S2, T0 - 300, ["npm", "run", "build"])] })];
+      const o1 = pic(T0 - 1000, procs4, [E("out/core.a", [[CG4, "write", 1, T0 - 1100, C41]])]);
+      const orec4 = TR.closeRecord(o1, "out", T0 - 1000, 10_000);
+      assert.deepEqual(orec4.runs, [M1], `make's recipe shells are no tool shells: out/ closed during the first recipe's cargo build is closed against make build (${runsOfRec(orec4)}; with every shell under a known run a tool shell: the cargo)`);
+      assert(!reopens(pic(T0, procs4, [...o1.files, E("out/web.js", [[NP4, "write", 1, T0 - 100, N1]])]), "out", orec4), "the next recipe's npm (its own sh -c, make's) writing in out/ keeps it closed");
+    }
+    // ((MERGE-2M2f, REV-CLOSE-RUNS' issue 4: its probes/gaps.mjs) (a5) A terminal's shell's run names its starter, Herdr's
+    // process, which is never sent (picture.rs run_lists: a family root's own starter): an `up` with no entry stops the walk,
+    // so each terminal's shell is its own top. notes/ closed against t1's shell (a builtin's echo > notes/a.txt); t2's
+    // shell writing notes/b.txt reopens it. With that `up` taken for the top (RV-5) every shell shared Herdr's.)
+    {
+      const HZ = `500@${T0 - 99_000}`, Z1 = `901@${T0 - 50_000}`, Z2 = `902@${T0 - 40_000}`;
+      const procs5 = [C(Z1, "zsh", 901, null, { runs: [run(Z1, HZ, T0 - 50_000, ["-zsh"])] }), C(Z2, "zsh", 902, null, { terminal: "t2", runs: [run(Z2, HZ, T0 - 40_000, ["-zsh"])] })];
+      const n1 = pic(T0 - 1000, procs5, [E("notes/a.txt", [[Z1, "write", 1, T0 - 1100, Z1]])]);
+      const nrec = TR.closeRecord(n1, "notes", T0 - 1000, 10_000);
+      assert.deepEqual([nrec.runs, TR.runTop(n1, Z2)], [[Z1], Z2], `a terminal's shell whose up names Herdr's process (no entry): its own top, each terminal's (${runsOfRec(nrec)}, t2's ${TR.runTop(n1, Z2)}; with the up taken for the top: Herdr's for both)`);
+      assert(reopens(pic(T0, procs5, [...n1.files, E("notes/b.txt", [[Z2, "write", 1, T0 - 100, Z2]])]), "notes", nrec), "t2's shell writing notes/b.txt reopens notes/, closed against t1's shell");
+    }
+    done.push("a: the walk's stops (a terminal's shell, up missing, a key with no entry, an agent's tool shell, at and below an agent (by agentIds alone too, under a wrapper too); another space's shell and its agents named after one (kiro-cli, this space's claude); a shell no agent started walked through (make's recipe shells); each terminal's shell its own top, its up Herdr's)");
   }
   // (b) An agent's process by its program's path.
   if (part("b")) {
@@ -2991,9 +3020,12 @@ if (on(25)) {
   if (part("f")) {
     const B = "1@1", MK = `${B}/make`, SH = `${MK}/sh`, SV = `${SH}/server`, k = n => `${n}@${73_100 + n}`, M1 = k(3300), S1 = k(3301), V1 = k(3302);
     // (`make dev` ran `sh -c './server &'`, and the sh ended: at the close the server's top is make (the sh's run listed not
-    // shown, its circle let go); make's own touch keeps the close.)
+    // shown, its circle let go); make's own touch keeps the close.) ((MERGE-2M2f, REV-CLOSE-RUNS' issue 3) The sh's run in
+    // the circle its process was in, `…/make/sh`, as the engine lists it (picture.rs run_lists), not the server's: a shell
+    // on the way up that no agent started, walked through.)
     const before = (at, files) => pic(at, [C(B, "bash", 900, null, { runs: [run(B, null, 0, ["bash"])] }), C(MK, "make", 3300, B, { argv: ["make", "dev"], runs: [run(M1, B, T0 - 9000, ["make", "dev"])] }),
-      C(SV, "server", 3302, SH, { argv: ["./server"], runs: [run(V1, S1, T0 - 8900, ["./server"]), gone(S1, M1, ["sh", "-c", "./server &"], T0 - 8800)] })], files);
+      C(SH, "sh", 3301, MK, { argv: ["sh", "-c", "./server &"], running: false, runs: [gone(S1, M1, ["sh", "-c", "./server &"], T0 - 8800)] }),
+      C(SV, "server", 3302, SH, { argv: ["./server"], runs: [run(V1, S1, T0 - 8900, ["./server"])] })], files);
     const p1 = before(T0, [E("logs/a.log", [[SV, "write", 1, T0 - 100, V1]])]);
     const rec = TR.closeRecord(p1, "logs", T0, 10_000);
     assert.deepEqual(rec.runs, [M1], `the server's top is make (the ended sh's run listed not shown): logs/ closed against make dev (${runsOfRec(rec)})`);
@@ -3016,7 +3048,19 @@ if (on(25)) {
     assert.deepEqual(rec.runs.slice().sort(), [C1, C2].sort(), `k/ closed against both builds: the row's run (build 2's write) and its read kind's (build 1's) (${runsOfRec(rec)})`);
     assert(!reopens(pic(T0 + 600, procs, [row(3, T0 + 500, { read: T0 + 500, write: T0 - 100 }, C1, { write: C2 })]), "k", rec), "build 1 reading k/Cargo.lock again (the row's run now) keeps k/ closed (its read kind's run recorded at the close)");
     assert(reopens(pic(T0 + 1000, procs, [row(4, T0 + 900, { read: T0 + 900, write: T0 + 800 }, C1, { write: C3 })]), "k", rec), "a third run's write (the write kind's run) under build 1's newer read (the row's run): it reopens (judged by each kind's run)");
-    done.push("g: a row's kind runs recorded at a close and judged each by its own run");
+    // ((MERGE-2M2f, REV-CLOSE-RUNS' issue 5: its probes/gaps.mjs) (g2) A kind run already dead at the close: `cargo update`
+    // wrote Cargo.lock five minutes before (its write kind's run, dead then: not recorded); the build read it at the close
+    // and reads it again after. The old write is judged at its own time, before the close: k/ stays closed. Judged at the
+    // row's newer time (RV-4), the update's write reopened it at the build's next read.)
+    {
+      const q = n => `${n}@${T0 - 300_000 + n}`, U = q(1), CB = q(2);
+      const procs2 = [C(B, "zsh", 900, null, { runs: [run(B, null, 0, ["-zsh"])] }), C(CG, "cargo", 2, B, { argv: CARGO, runs: [run(U, B, T0 - 300_000, ["cargo", "update"], { ended: T0 - 299_000 }), run(CB, B, T0 - 5000, CARGO)] })];
+      const row2 = (n, last) => E("k/Cargo.lock", [[CG, "read", n, last, { read: last, write: T0 - 299_500 }, CB, { write: U }]]);
+      const rec2 = TR.closeRecord(pic(T0 - 1000, procs2, [row2(1, T0 - 1100)]), "k", T0 - 1000, 10_000);
+      assert.deepEqual(rec2.runs, [CB], `(k/ closed against the build alone: the update's old write, dead at the close, not recorded: ${runsOfRec(rec2)})`);
+      assert(!reopens(pic(T0, procs2, [row2(2, T0 - 100)]), "k", rec2), "a kind run already dead at the close (cargo update's write, minutes before): the build's next read keeps k/ closed (the write judged at its own time, not the row's)");
+    }
+    done.push("g: a row's kind runs recorded at a close and judged each by its own run, a kind run dead at the close at its own time");
   }
   pass(`25 (CLOSE-RUNS: the close rule by run key, from engine-2c1 7c5a53f3's shapes): ${done.join("; ")}`);
 }
