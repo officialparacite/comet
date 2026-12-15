@@ -186,6 +186,8 @@ export const LETGO = "comet.letgo";
 export const letGoOf = () => { const v = shared(LETGO); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
 export function letGoDone(pane) { const v = letGoOf(); if (typeof pane === "string" && Object.prototype.hasOwnProperty.call(v, pane)) { const n = { ...v }; delete n[pane]; setShared(LETGO, n); } }
 const LETGO_SEEN = new Map();
+// (TEST-ONLY: the panes LETGO_SEEN holds a first sighting of.)
+export const letGoSeenNow = () => [...LETGO_SEEN.keys()];
 export const forgetSeen = () => { FIRST_SEEN.clear(); CLOSING.clear(); LETGO_SEEN.clear(); capFor = null; };
 // ((CAP-2C) The comet panes Herdr lists (ALL: panes()), in its order.)
 export const cometPanes = (all = panes() ?? []) => (Array.isArray(all) ? all : []).filter(p => p && typeof p === "object" && p.mod === "comet" && typeof p.pane === "string" && p.pane);
@@ -1023,8 +1025,12 @@ export class Nav {
   // ((CAP-2Cc, REV-CAP-2C's issue 4) LETGO's entries whose pane Herdr hasn't listed (ALL: panes()) for a CAP_WATCH_MS (the
   // pane's own copy, ending with it, drops its entry first): each dropped, its space let go when nothing keeps it.)
   letGoLeft(cx, all = panes() ?? []) {
-    const listed = new Set(all.map(p => p?.pane)), now = Date.now();
-    for (const [pane, e] of Object.entries(letGoOf())) {
+    const listed = new Set(all.map(p => p?.pane)), now = Date.now(), v = letGoOf();
+    // ((CAP-2Cd, REV-CAP-2Cb's Nit 5) A first sighting whose entry went another way (the pane's own copy ended after a watch
+    // saw the pane gone: Herdr drops the pane and ends its copy, in either order) let go: kept, one a cap-closed pane, to the
+    // build's end.)
+    for (const k of [...LETGO_SEEN.keys()]) if (!Object.prototype.hasOwnProperty.call(v, k)) LETGO_SEEN.delete(k);
+    for (const [pane, e] of Object.entries(v)) {
       if (listed.has(pane)) { LETGO_SEEN.delete(pane); continue; }
       if (!LETGO_SEEN.has(pane)) { LETGO_SEEN.set(pane, now); continue; }
       if (now - LETGO_SEEN.get(pane) < CAP_WATCH_MS) continue;

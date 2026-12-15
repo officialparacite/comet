@@ -88,5 +88,35 @@
   "main.js",
   "      if (this.form === \"pane\") this.nav.letGoOwn(this.space, cx);\n",
   ""
+ ],
+ [
+  "CAP2CD-15 (Nit 5) a first sighting kept after its entry went another way",
+  "nav.js",
+  "    for (const k of [...LETGO_SEEN.keys()]) if (!Object.prototype.hasOwnProperty.call(v, k)) LETGO_SEEN.delete(k);\n",
+  ""
+ ],
+ [
+  "CAP2CD-16 (Nit 6) comet's pending dock under another key than RAM's",
+  "nav.js",
+  "export const PENDING = \"comet.pending\";",
+  "export const PENDING = \"comet.pending2\";"
+ ],
+ [
+  "CAP2CD-17 (Nit 6) comet's let-go entries under another key than RAM's",
+  "nav.js",
+  "export const LETGO = \"comet.letgo\";",
+  "export const LETGO = \"comet.letgo2\";"
+ ],
+ [
+  "CAP2CD-18 (Nit 6) comet's pending dock lives 12 s, RAM's 10 s",
+  "nav.js",
+  "export const DOCK_PANE_TRIES = 200;",
+  "export const DOCK_PANE_TRIES = 240;"
+ ],
+ [
+  "CAP2CD-19 (Nit 4) a new pane's copy adopts RAM's young entry as it starts (before MERGE-2M2h's fix)",
+  "nav.js",
+  "export const ADOPT_WAIT_MS = 20 * DOCK_STEP;",
+  "export const ADOPT_WAIT_MS = 0;"
  ]
 ]

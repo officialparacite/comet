@@ -231,7 +231,18 @@ if (on()) {
   else {
     const theirs = readFileSync(ram, "utf8").match(/^export const COMET_PANE_CAP = (\d+);/m)?.[1];
     assert.equal(theirs, mine, `RAM's ${ram}: export const COMET_PANE_CAP = ${mine}`);
-    pass(`(CAP-2C) the cap: nav.js PANE_CAP = ${mine}, RAM's comet.js COMET_PANE_CAP the same`);
+    // ((CAP-2Cd, REV-CAP-2Cb's Nit 6) And what else both mods write and read: the pending dock's shared key and the let-go
+    // entry's, and the pending dock's 10 s (its looks times their step: comet's PENDING_MS, the window RAM's cometPend keeps
+    // entries for). A rename or a change on one side would stop comet adopting RAM's cut docks, or letting go the spaces
+    // RAM's cap left, with every check of either mod passing.)
+    const navSrc = readFileSync(join(mod, "nav.js"), "utf8"), ramSrc = readFileSync(ram, "utf8");
+    const str = (src, name) => src.match(new RegExp(`^export const ${name} = "([^"]*)";`, "m"))?.[1] ?? null;
+    const num = (src, name) => { const v = src.match(new RegExp(`^export const .*\\b${name} = (\\d+)[,;]`, "m"))?.[1]; return v === undefined ? null : Number(v); };
+    const ours = { pending: str(navSrc, "PENDING"), letgo: str(navSrc, "LETGO"), window: num(navSrc, "DOCK_PANE_TRIES") * num(navSrc, "DOCK_STEP") };
+    const ramOnes = { pending: str(ramSrc, "COMET_PENDING"), letgo: str(ramSrc, "COMET_LETGO"), window: num(ramSrc, "COMET_DOCK_PANE_TRIES") * num(ramSrc, "COMET_DOCK_STEP") };
+    assert(ours.pending && ours.letgo && Number.isFinite(ours.window) && ours.window > 0, `nav.js: PENDING, LETGO and DOCK_PANE_TRIES x DOCK_STEP found (${JSON.stringify(ours)})`);
+    assert.deepEqual(ramOnes, ours, `RAM's ${ram}: COMET_PENDING, COMET_LETGO and COMET_DOCK_PANE_TRIES x COMET_DOCK_STEP the same`);
+    pass(`(CAP-2C) the cap: nav.js PANE_CAP = ${mine}, RAM's comet.js COMET_PANE_CAP the same; (CAP-2Cd) and the pending dock's and let-go entry's keys and the pending dock's ${ours.window / 1000} s`);
   }
 }
 
@@ -848,6 +859,59 @@ if (on()) {
     noErrors(w);
   }
   pass("(CAP-2Cd, REV-CAP-2Cb's Low 3) a lone pane emptied while its copy never ran: its copy starts showing nothing and keeps the cap's entry; a space picked in it decides the entry's (api let go once, or kept when picked), then the entry goes; its pane gone while it shows nothing, the entry is left to a watch, which lets api go once");
+}
+
+// ---- 28. (CAP-2Cd, REV-CAP-2Cb's Nit 5) a watch's first sighting of a cap-closed pane gone goes once that pane's entry went
+// ---- another way (its own copy ended and dropped it) ----
+if (on()) {
+  const w = await layoutWith();
+  await besideDock(w); await S.advance(60); await w.frame(10);
+  const nav = w.monitor().nav, seen = () => w.mod.nav.letGoSeenNow(), letgo = () => Object.keys(w.h.shared.get("comet.letgo") ?? {});
+  assert.deepEqual([closed(w), letgo(), seen()], [["p60"], ["p60"], []], "the dock closed p60, its entry written, no sighting yet");
+  S.call(w.root, "event", cx => nav.letGoLeft(cx));
+  assert.deepEqual([letgo(), seen()], [["p60"], ["p60"]], "a watch first sees p60 gone: its sighting kept, the entry waits");
+  // (p60's own copy ends after that and drops the entry: Herdr drops a pane and ends its copy in either order.)
+  S.setShared("comet.letgo", {});
+  S.call(w.root, "event", cx => nav.letGoLeft(cx));
+  assert.deepEqual(seen(), [], "the next watch lets the sighting go: no entry names p60");
+  noErrors(w);
+  pass("(CAP-2Cd, REV-CAP-2Cb's Nit 5) a watch's first sighting of a cap-closed pane gone (LETGO_SEEN) goes at the next watch once no let-go entry names that pane (its own copy dropped it)");
+}
+
+// ---- 29. (CAP-2Cd, REV-CAP-2Cb's Nit 4) RAM's Dock beside his terminal: the new pane's copy, which Herdr starts as it makes
+// ---- the pane in the tab shown, leaves RAM's young entry through RAM's first look (its COMET_DOCK_STEP), so RAM records the
+// ---- pane, closes the old one and says the move on its own hint bar (its verify.mjs checks that half); the copy's adoption at
+// ---- its first loop check then finds the entry gone ----
+// (Before MERGE-2M2h's 3abada00 the new copy adopted RAM's entry as it started: the move's note went to that pane's hint line,
+// and RAM, finding its token recorded, said nothing on its hint bar.)
+if (on()) {
+  const ramFile = [process.env.RAM_DIR, join(homedir(), ".config/herdr-app/.dev/wt-r18dock")].filter(Boolean).map(d => join(d, "mods/ram/comet.js")).find(existsSync);
+  if (!ramFile) console.log("SKIP (not a pass): no RAM checkout found for RAM's first look (RAM_DIR)");
+  else {
+    const step = Number(readFileSync(ramFile, "utf8").match(/^export const COMET_DOCK_STEP = (\d+)[,;]/m)?.[1]);
+    assert(step > 0, `RAM's comet.js: COMET_DOCK_STEP (${step})`);
+    const pend = w => w.h.shared.get("comet.pending") ?? {};
+    const w = await layoutWith(), old = await oldCopy(w);
+    w.h.ran.length = 0; w.h.events.length = 0;
+    // (RAM's cometSplit: its entry as the split beside p1 is asked; Herdr makes the pane in the tab shown and starts its copy.)
+    S.setShared("comet.pending", { ramT: { tab: "tb1", beside: "p1", before: w.h.panes.map(p => p.pane), at: Date.now() } });
+    w.h.panes.splice(1, 0, cpane("p95", "tb1"));
+    const n = S.open(w.mod.main.default, { dock: "ramT" });
+    await w.frame(step); S.draw(n);
+    assert.deepEqual([recs(w).ramT ?? null, w.h.shared.get("comet.note") ?? null, Object.keys(pend(w)), closed(w)], [null, null, ["ramT"], []],
+      `at RAM's first look (${step} ms) the new pane's copy has recorded nothing and closed nothing, its note unwritten: the entry is RAM's (${JSON.stringify(recs(w))})`);
+    // (RAM's look: cometDocked records the pane, stamped, and drops its entry; cometCap closes p60 and drops its record, its
+    // note on RAM's hint bar.)
+    S.setShared("comet.panes", { ramT: { pane: "p95", beside: "p1", at: Date.now() } });
+    S.setShared("comet.pending", {});
+    w.h.panes = w.h.panes.filter(p => p.pane !== "p60");
+    await w.frame(1100); S.draw(n); await w.frame(10);
+    assert.deepEqual([Object.keys(recs(w)), w.h.shared.get("comet.note") ?? null, closed(w), n.monitor.note?.text ?? null], [["ramT"], null, [], null],
+      "the copy's adoption at its first loop check finds RAM's record: no second record, no close of comet's, no note for its hint line (RAM's hint bar has it)");
+    await S.closeCopy(n); await S.closeCopy(old);
+    noErrors(w);
+    pass(`(CAP-2Cd, REV-CAP-2Cb's Nit 4) RAM's Dock beside his terminal: the new pane's copy, started as Herdr makes the pane, leaves RAM's entry through RAM's first look (${step} ms, under ADOPT_WAIT_MS), so the record, the close and the move's note are RAM's (its hint bar); the copy's first-check adoption then does nothing`);
+  }
 }
 
 console.log(`\n${passed} sections passed`);
