@@ -1,0 +1,80 @@
+[
+ [
+  "BD-0 (comment only, must survive) unseenTo's words",
+  "rowmove.js",
+  "    // on): Infinity while the copy draws no frames, its first UNSEEN_MS back on screen after; -Infinity otherwise. A reset",
+  "    // on): Infinity while the copy draws no frames, its first UNSEEN_MS back on screen then; -Infinity otherwise. A reset"
+ ],
+ [
+  "BD-1 (rowmove.js take) a take in an unseen spell or window works the move out (no at once)",
+  "rowmove.js",
+  "    if (now <= this.unseenTo) { this.takenAtOnce(now, -1); this.onceLast.which = \"unseen\"; return; }\n",
+  ""
+ ],
+ [
+  "BD-2 (rowmove.js take) only a take while no frames come is at once, not the window back",
+  "rowmove.js",
+  "    if (now <= this.unseenTo) { this.takenAtOnce(now, -1);",
+  "    if (this.unseenTo === Infinity) { this.takenAtOnce(now, -1);"
+ ],
+ [
+  "BD-3 (main.js unseenMark) the spell marked whatever the switch (Busy folders open off too)",
+  "main.js",
+  "    if (!showOn(shared(SHOW_BUSY))) { mv.unseenTo = -Infinity; return; }\n",
+  "    if (false) { mv.unseenTo = -Infinity; return; }\n"
+ ],
+ [
+  "BD-4 (main.js unseenMark) the spell never marked",
+  "main.js",
+  "    mv.unseenTo = Infinity;\n    const F = this.flow;\n",
+  "    mv.unseenTo = -Infinity;\n    const F = this.flow;\n"
+ ],
+ [
+  "BD-5 (main.js unseenMark) an off-screen pane's flow not stepped at its loop's wakes",
+  "main.js",
+  "    F.step(this.flowNow());\n    if (F.takeShown()) this.warmRows();\n",
+  ""
+ ],
+ [
+  "BD-6 (main.js hidSpell's setter) a spell without frames never marked for the rows",
+  "main.js",
+  "  set hidSpell(v) { this.hidOn = v; if (v) this.unseenMark(); }\n",
+  "  set hidSpell(v) { this.hidOn = v; }\n"
+ ],
+ [
+  "BD-7 (main.js hidSpell's setter) only a pane off screen marks its spell (a frameless one doesn't)",
+  "main.js",
+  "  set hidSpell(v) { this.hidOn = v; if (v) this.unseenMark(); }\n",
+  "  set hidSpell(v) { this.hidOn = v; if (v && this.form === \"pane\" && !this.nav.onScreen()) this.unseenMark(); }\n"
+ ],
+ [
+  "BD-8 (main.js seenAgain) the spell's end starts no window (its takes at once for ever)",
+  "main.js",
+  "    if (mv && mv.unseenTo === Infinity) mv.unseenTo = Date.now() + UNSEEN_MS;\n",
+  ""
+ ],
+ [
+  "BD-9 (main.js seenAgain) a window started after any spell (Busy folders open off too)",
+  "main.js",
+  "    if (mv && mv.unseenTo === Infinity) mv.unseenTo = Date.now() + UNSEEN_MS;\n",
+  "    if (mv) mv.unseenTo = Date.now() + UNSEEN_MS;\n"
+ ],
+ [
+  "BD-10 (main.js warmRows) a frameless copy's layouts not warmed while its spell is marked",
+  "main.js",
+  "!this.list?.on() || (this.frameless() && this.list.rowMove?.unseenTo !== Infinity)) return false;",
+  "!this.list?.on() || this.frameless()) return false;"
+ ],
+ [
+  "BD-11 (main.js flowRowsShow) the rows shown in the window back not warmed",
+  "main.js",
+  "    if (Date.now() <= (this.list?.rowMove?.unseenTo ?? -Infinity)) this.warmRows();\n",
+  ""
+ ],
+ [
+  "BD-12 (main.js) no window after the first render back (UNSEEN_MS 0)",
+  "main.js",
+  "export const UNSEEN_MS = 1000;",
+  "export const UNSEEN_MS = 0;"
+ ]
+]

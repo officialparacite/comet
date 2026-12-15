@@ -53,6 +53,10 @@ export class RowMove {
     // ((BUSY-2C) The moves taken at once (atOnce): how many, and the last {at, n (the rows it would have drawn on their
     // way), which (the render that found it)}; comet's readout, nothing on screen.)
     this.onceN = 0; this.onceLast = null;
+    // ((BUSY-2Cd) Until when a take is an unseen one (main.js unseenMark, only while Settings › Show › Busy folders open is
+    // on): Infinity while the copy draws no frames, its first UNSEEN_MS back on screen after; -Infinity otherwise. A reset
+    // keeps it.)
+    this.unseenTo = -Infinity;
     this.reset();
   }
   reset() {
@@ -83,6 +87,12 @@ export class RowMove {
     if (this.ends.size > at.size) for (const k of [...this.ends.keys()]) if (!at.has(k)) this.ends.delete(k);
     if (renewed) this.meterDue = now + LATER_MS;
     if (!same || !prev) { this.reset(); return; }
+    // ((BUSY-2Cd) A take while the copy draws no frames or in its first moments back (unseenTo, set only while Settings ›
+    // Show › Busy folders open is on): at once, its rows going and coming not worked out, as a picture seconds late lights
+    // all its rows at once. Nobody saw the places it moves from (a docked pane's, seconds before its spell); with thousands
+    // of rows the take alone took 33 ms of a pane's first render back on the Cloud Desktop and the glide after it went
+    // through hundreds of rows on their way (bz2cc-t1: two WorldPart renders cut there).)
+    if (now <= this.unseenTo) { this.takenAtOnce(now, -1); this.onceLast.which = "unseen"; return; }
     for (const [k, l] of this.leave) if (l.go != null && l.until <= now) this.drop(k);
     for (const [k, e] of this.enter) if (e.go != null && e.end <= now) { this.enter.delete(k); this.fades.delete(k); }
     const seen = (a, b, h) => !view || (Math.max(a, b) + h >= view.y0 && Math.min(a, b) <= view.y1);

@@ -109,6 +109,10 @@ export const LAG_DRAW_WAITS = 3;
 // Hyprland stops drawing a window whose screen is off (dpms) and never marks it hidden; sway's scratchpad is the same; on
 // macOS no frames and "hidden" come together. Far past a slow frame under load (the cloud's 16-40 ms, a busy Mac's stalls).)
 export const FRAMELESS_MS = 3000;
+// ((BUSY-2Cd) With Settings › Show › Busy folders open on: how long after a spell without frames (hidSpell) the copy's takes
+// are still taken at once (rowmove.js unseenTo): its first renders back and the flow's first steps after them, which let
+// in the rows that waited unseen (unseenMark, seenAgain).)
+export const UNSEEN_MS = 1000;
 // ((MOTION, item 4) The kind chips' hover ids (the top bar's, the files strip's) and how long their words stay with no
 // pointer move over comet: main.js chipWatch.)
 const CHIP_HOVER = /^(top|strip)-kind:/, CHIP_REST_MS = 5000;
@@ -826,6 +830,11 @@ export class Monitor {
   // after a hidden spell the loop slept through (hidSpell; Herdr draws nothing while the window is hidden, and on showing
   // it renders what was told to, the top bar with its seconds among them) asks comet-core at once (askNow, a turn on:
   // render must not start work), so the badge says comet-core's seconds within an answer. No host read otherwise.)
+  // ((BUSY-2Cd) The loop's mark of a spell without frames (hidSpell: set as it goes to sleep, at every turn of the spell;
+  // let go by the first render back, seenAgain) marks the rows' spell too, each time it's set (unseenMark: under Settings ›
+  // Show › Busy folders open only).)
+  get hidSpell() { return this.hidOn; }
+  set hidSpell(v) { this.hidOn = v; if (v) this.unseenMark(); }
   seenAgain(cx) {
     // ((MERGE-2M2c2) A render of the copy or a part: the draw asked for has come (frameless()).)
     this.drawAsked = null;
@@ -835,6 +844,10 @@ export class Monitor {
     if (this.hidSpell && this.form === "pane" && !this.closed && !this.nav.onScreen()) return;
     if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;
     this.hidSpell = false;
+    // ((BUSY-2Cd) A spell marked under Settings › Show › Busy folders open (unseenMark): its takes stay at once for UNSEEN_MS
+    // more, the first renders back and the flow's first steps after them.)
+    const mv = this.list?.rowMove;
+    if (mv && mv.unseenTo === Infinity) mv.unseenTo = Date.now() + UNSEEN_MS;
     // ((MOD-2C1, REV-MOD-2C finding 6) And no pace wait before it (the loop woken from its sleep would else wait out the
     // pace after the last picture: up to 250 ms, 500 at the safety limit's step 1).)
     cx?.timer?.after?.(0, () => { if (!this.closed) { this.paceOn = false; this.askNow(); } });
@@ -2739,12 +2752,33 @@ export class Monitor {
   // first renders after each new layout did them on top of their drawing, 4-40 ms each in Herdr's engine on the Cloud Desktop
   // (bz2cb-m1: the map part's places 27-45 ms, the rows' index 4-21, the ends 4-15), and 30 renders were cut. Not while a
   // stage's swap is in (its layout isn't the drawn one) nor while no frames come (frameless: drawn later, by its renders).)
+  // ((BUSY-2Cd) Frameless too while a spell is marked under Settings › Show › Busy folders open (unseenMark: rowmove.js
+  // unseenTo Infinity): its first renders back find the layout's rows' work made.)
   warmRows() {
-    if (this.closed || this.swap || this.L?.mode !== "tree" || !this.list?.on() || this.frameless()) return false;
+    if (this.closed || this.swap || this.L?.mode !== "tree" || !this.list?.on() || (this.frameless() && this.list.rowMove?.unseenTo !== Infinity)) return false;
     const P = this.list.places(false);
     rowsWarm(P, this.list.geo());
     this.lifeEnds();
     return true;
+  }
+  // ((BUSY-2Cd) A spell without frames marked for the rows, each time the loop marks hidSpell (a pane off screen, a hidden
+  // window, frameless: at every turn of the spell, before its 2-s sleep). With Settings › Show › Busy folders open on, every take until the copy's first renders back
+  // (and UNSEEN_MS after: seenAgain) is taken at once (rowmove.js unseenTo) and its layouts are warmed though no frames come
+  // (warmRows); a pane off screen also steps its flow to now at each wake of its loop, so the rows that waited for ripples
+  // nobody saw show then, their places made there (warmRows), not by its first renders back. Measured in the Cloud Desktop's
+  // test Herdr (bz2cc-t1, traced, a pane back on screen after 3-12 s): the take 33 ms of the map part's first render (2,813
+  // rows), the row waits of a flow seconds behind 10-17 ms of a rows' render (3,309 rows, all but 2 waiting), the rows'
+  // index for the places the flow's first step made 11-15 ms of the next, the glide after the take hundreds of rows on
+  // their way; two WorldPart renders cut. Off: unmarked (-Infinity), as before.
+  unseenMark() {
+    const mv = this.list?.rowMove;
+    if (!mv) return;
+    if (!showOn(shared(SHOW_BUSY))) { mv.unseenTo = -Infinity; return; }
+    mv.unseenTo = Infinity;
+    const F = this.flow;
+    if (!F || this.closed || this.swap || this.L?.mode !== "tree" || this.form !== "pane" || this.nav.onScreen()) return;
+    F.step(this.flowNow());
+    if (F.takeShown()) this.warmRows();
   }
   // ((MOD-2C4e) When path P's row lights, for layout L's paths (null: nothing waits): its row's light in the flow's waits
   // (flow.js lightWaits: its ripple on its way, its cable growing, a row not shown yet), by its row's key (L.where, T2's
@@ -4881,6 +4915,9 @@ export class Monitor {
   // (F2) The rows that waited (flow.waits: not shown until their ripple reached their parents; or their light, lightWaits)
   // drawn now: the tree's rows and meters again (L2's rows read flow.waits as they're drawn).
   flowRowsShow(_cx) {
+    // ((BUSY-2Cd) In a copy's first moments back from a spell without frames (rowmove.js unseenTo, Settings › Show › Busy
+    // folders open only): the places these rows make worked out here, not by the renders asked below (warmRows).)
+    if (Date.now() <= (this.list?.rowMove?.unseenTo ?? -Infinity)) this.warmRows();
     const part = this.mapPart, key = { key: this.pk };
     part?.world?.set_props(key);
     part?.meters?.set_props(key);
