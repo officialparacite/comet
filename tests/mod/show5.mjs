@@ -668,10 +668,18 @@ if (on(8)) {
     assert(lift.wayMost > KB && lift.wayMost <= N8 && lift.onceN === 0, `(Busy folders open turned on, its bound lifted: aaa/ ${NB} files glides with ${lift.wayMost} rows on their way, between ${KB} and ${N8}; at once ${lift.onceN})`);
     assert.equal(on1.onceN, 1, `8l: Busy folders open on, that move of ${lift.wayMost} rows on their way is taken at once, once (${on1.onceN}; ${JSON.stringify(on1.onceLast)})`);
     assert(on1.wayMost <= KB && on1.missMost === 0, `8l: every render under ${KB} rows on their way (at most ${on1.wayMost}), none in the view left undrawn (${on1.missMost})`);
+    // ((CAP-2Cd, MERGE-2M2h's what's left 4) The meters' render drawn first (Herdr draws the two parts in an order of its own:
+    // run8's O.meters), aaa/ 400 files: with the Busy bound lifted the move glides with 100-200 rows on their way; with it, the
+    // meters' render takes the move at once itself, by the Busy bound, every render under it. (In NB's scene the meters'
+    // first render counts under 100 rows on their way, and the rows' render takes it.))
+    const NM = 400, metL = await run8(NM, N8, { moving: K8, meters: true }), met = await run8(NM, N8, { moving: K8, busy: KB, meters: true });
+    assert(metL.wayMost > KB && metL.wayMost <= N8 && metL.onceN === 0, `(the meters first, the Busy bound lifted: aaa/ ${NM} files glides with ${metL.wayMost} rows on their way, between ${KB} and ${N8}; at once ${metL.onceN})`);
+    assert(met.firstMeters?.which === "meter" && met.onceN === 1 && met.onceLast?.which === "meter", `8l: the meters' render first, Busy folders open on: it takes that move at once itself, once (${JSON.stringify(met.firstMeters)}; at once ${met.onceN}, ${JSON.stringify(met.onceLast)})`);
+    assert(met.wayMost <= KB && met.missMost === 0, `8l: the meters first, every render under ${KB} rows on their way (at most ${met.wayMost}), none in the view left undrawn (${met.missMost})`);
     const NBO = 180, offL = await run8(NBO, N8, { off: true, moving: K8 }), off1 = await run8(NBO, N8, { off: true, moving: K8, busy: KB });
     assert(offL.wayMost > KB && offL.wayMost <= N8 && offL.onceN === 0, `(Busy folders open turned off, aaa/ ${NBO} files: the fold closing draws ${offL.wayMost} rows on their way, between ${KB} and ${N8}; at once ${offL.onceN}, ${JSON.stringify(offL.onceLast)})`);
     assert(off1.onceN === 0 && off1.wayMost === offL.wayMost && off1.missMost === 0, `8l: Busy folders open off, the same move glides as before (at once ${off1.onceN}; ${off1.wayMost} rows on their way, ${offL.wayMost} with Busy's bound lifted)`);
-    pass(`8l: Busy folders open on, a move of ${lift.wayMost} rows on their way (over AT_ONCE_ROWS_BUSY, ${KB}) is taken at once, every render under ${KB}; off, a move of ${offL.wayMost} glides as before (AT_ONCE_ROWS, ${N8})`);
+    pass(`8l: Busy folders open on, a move of ${lift.wayMost} rows on their way (over AT_ONCE_ROWS_BUSY, ${KB}) is taken at once, every render under ${KB}, by the meters' render when it draws first (${metL.wayMost} rows on their way unbounded); off, a move of ${offL.wayMost} glides as before (AT_ONCE_ROWS, ${N8})`);
   }
   // ((MERGE-2M2h, REV-BUSY-2Cb's Low 1) 8m: rowsNear's rows are 5b36533c's Set and sort's, in the same order, in the review's
   // 20,000 random cases (ties, rows leaving, B anywhere or none, long guides, the motion missing or idle); and at rest, with

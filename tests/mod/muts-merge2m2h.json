@@ -40,5 +40,11 @@
   "treedraw.js",
   "const onceRows = () => (showOn(shared(SHOW_BUSY)) ? Math.min(ONCE.rows, ONCE.busy) : ONCE.rows);",
   "const onceRows = () => Math.min(ONCE.rows, ONCE.busy);"
+ ],
+ [
+  "M2H-7 (treedraw.js listMeters; CAP-2Cd, put back) the meters' render, drawn first, takes a move at once only past AT_ONCE_ROWS: Busy folders open's bound unused there",
+  "treedraw.js",
+  "    const most = onceRows(), n = wayCount(mv, RI, near2, P, B, G, now, near, seen, pin, most);",
+  "    const most = ONCE.rows, n = wayCount(mv, RI, near2, P, B, G, now, near, seen, pin, most);"
  ]
 ]
