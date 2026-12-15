@@ -138,7 +138,7 @@
 "    if (false) { this.relayout(); key = rowOf(); }"
 ],
 [
-"R2FE23 (item 6) the alert's row not held (alertUnfold not on treeLay)",
+"R2FE23 (item 6) the alert's row not held (alertUnfold not on treeLay) (must survive (equivalent, MERGE-2M2f): since ALERT-2C took SHOW-M6's hold out of alertUnfold (b977a003) it holds only alertHeld, which only treeAlert sets (main.js:3312), reached only from alerts() (:3300) through the old bar's ⚠ badge (draw.js:436, topBarOnce), never drawn: topT's `tree` is treeOn() (main.js:3809), always true (:5618); so with the call gone every layout gets the same visible set)",
 "main.js",
 "    this.treeLay = (pic, now, T, vis, cx = null) => lay.call(this, pic, now, T, this.alertUnfold(vis, pic), cx);",
 "    this.treeLay = lay;"
