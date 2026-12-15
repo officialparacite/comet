@@ -7,7 +7,7 @@
 // space the old pane showed is closed in the engine when no view shows it now; nav.js PANE_CAP agrees with RAM's
 // comet.js COMET_PANE_CAP. Each section fails on d310bea0's mod (COMET_MOD=<its mod/mods/comet> CAP2C_ONLY=N). The mod
 // over the strict stub, as dock2c.mjs.
-//   TZ=UTC node tests/mod/cap2c.mjs     (RAM_DIR=<a RAM checkout> for section 8; else the r18-dock worktree)
+//   TZ=UTC node tests/mod/cap2c.mjs     (RAM_DIR=<a RAM checkout> for section 9; else the r18-dock worktree)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -170,7 +170,7 @@ if (on()) {
   pass("(CAP-2C) a pane's own move with a leftover comet pane elsewhere: both old panes close (the moving one by itself), and the new pane's copy says the note once, clearing it");
 }
 
-// ---- 9. the words: Dock where?'s rows say the move while a comet pane is elsewhere; as before with none ----
+// ---- 8. the words: Dock where?'s rows say the move while a comet pane is elsewhere; as before with none ----
 if (on()) {
   const w = await layoutWith();
   await w.click(await w.viaMore("top-dock"));
@@ -189,7 +189,7 @@ if (on()) {
   pass("(CAP-2C) Dock where? in the layout with a comet pane in rift › 2: the first row reads \"Move comet beside the terminal you came from\", it and the tab and New tab rows' hints name the old pane that closes; with no comet pane, the words as before");
 }
 
-// ---- 8. PANE_CAP is 1 and agrees with RAM's COMET_PANE_CAP ----
+// ---- 9. PANE_CAP is 1 and agrees with RAM's COMET_PANE_CAP ----
 if (on()) {
   const mod = process.env.COMET_MOD ?? new URL("../../mod/mods/comet", import.meta.url).pathname;
   const mine = readFileSync(join(mod, "nav.js"), "utf8").match(/^export const PANE_CAP = (\d+);/m)?.[1];
