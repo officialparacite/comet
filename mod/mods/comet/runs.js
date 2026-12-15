@@ -17,6 +17,11 @@
 //   So a close kept across an engine restart can reopen at its own command's next touch: the new engine never saw a
 //   starter that ended before it started, so the run it started has no `up` and its top sits lower than at the close
 //   (the keys still match; `make dev`'s `sh -c './server &'` ended: the server was make's at the close, its own after).
+//   ((MERGE-2M2f, REV-CLOSE-RUNS' issue 2: the lead's call, the contract's walk kept for round 2c) And a terminal whose own
+//   process is the build has no shell above it: `exec cargo build`, a pane started on a command, or a build already
+//   running when comet-core starts (it gives such a process its terminal's family with no parent). The build is then
+//   that family's root, taken for the terminal's shell (shellOf, as the contract's `root()`), so each of its steps is its
+//   own top: a folder closed during it can reopen at the build's next step (its next rustc).
 // - An agent's process: one of this space's agents (comets.js agentIds, by Herdr's agent for its terminal), one whose
 //   program (`real`, the file it runs) sits in a folder named exactly `kiro-cli` (AGENT_FOLDERS: Kiro CLI 3.10 runs as
 //   chat-cli-3.10.0, node and bun from ~/Library/Application Support/kiro-cli/; never a dot-folder or another folder
