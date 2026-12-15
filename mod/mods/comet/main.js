@@ -884,9 +884,9 @@ export class Monitor {
     this.chainWork = 0; this.chainBack = null;
     this.queued = null;
     if (c.loop || waits || (this.looping && this.loopWork > 0)) {
-      // ((SHARE-2C) A space's Book shared by its views let go only when it was this view's apply that was cut (its job):
-      // another view's apply goes on, and the loop started again takes the Feed's newest picture at once.)
-      if (!this.feed || this.book.job?.by === this) { this.book.clear("a job Herdr cut off"); this.changesWhole = true; }
+      // ((SHARE-2C) Not while another view's apply of the space's Book goes on (its job): that one is published as it ends,
+      // and the loop started again takes it from the Feed.)
+      if (!(this.book.job && this.book.job.by !== this)) { this.book.clear("a job Herdr cut off"); this.changesWhole = true; }
       this.loopAgain(cx);
     } else this.bookUndrawn();
     // (What's drawn worked out again from the drawn fields now (a commit cut after its swap left the files Inspector's
@@ -4010,7 +4010,9 @@ export class Monitor {
   // same for its background polls): its root drawn again through its own Task cx (Comet.feedWake), and that render's 0 ms
   // timer, in this copy's scope, wakes the waits (feedRun). Its promises are never settled from the other copy: Herdr would
   // go on with its loop in that copy's scope, where cx.notify(entity) and set_props refuse this copy's parts.)
-  feedWake() { if (this.closed) return; this.feedWoken = true; this.root?.feedWake?.(); }
+  // (Not a copy closed, nor one of a build taken over (its PARTS let go: takeOver): nothing of it is to run again, and its
+  // root's notify would only keep it.)
+  feedWake() { if (this.closed || PARTS.get(this.pk) !== this) return; this.feedWoken = true; this.root?.feedWake?.(); }
   // ((SHARE-2C) From the copy's root render (Comet.render, this copy's scope), as cutRun: the loop's wait on its Feed (only
   // while it still waits on one: feedWaits) and its background polls' waits on another view's ask (b.woken) woken from a
   // 0 ms timer of that render. Each root render while woken starts one; the first that fires takes them all.)

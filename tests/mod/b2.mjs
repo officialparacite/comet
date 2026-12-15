@@ -885,8 +885,11 @@ if (on()) {
   {
     // (PS) The ✕ in a pane closes that pane alone, by its id; its space stays open while the mark shows it; the mark and
     // the other panes' records stay.
+    // ((SHARE-2C) p77 a pane Herdr has too (another tab): a record whose pane Herdr no longer lists goes at the next prune,
+    // nav.js prunePanes, so the others' records are those of panes still up.)
     const panes = [...P50(), { pane: "p51", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false },
-      { pane: "p52", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false }];
+      { pane: "p52", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false },
+      { pane: "p77", terminal: null, mod: "comet", tab: "tb3", title: "comet", name: null, focused: false, zoomed: false }];
     const rec = { tok1: { pane: "p50", beside: "p1", point: RIFT }, tok2: { pane: "p51", beside: "p9", point: RIFT }, tok3: { pane: "p52", beside: "p9", point: "sp2" },
       tok4: { pane: "p77", beside: "p1", point: RIFT } };
     const w = await tw({ spaces: [riftSpace(), riftSpace({ id: "sp2", name: "api", active: false })], pics: [FAM], props: { dock: "tok1" }, panes, focused: FOCUS, claim: false, shared: { "comet.panes": rec } });
@@ -1361,7 +1364,10 @@ if (on()) {
   }
   {
     // (#53) A pane Herdr closed: as its copy ends, its entry leaves comet.panes (the others stay).
-    const w = await tw({ pics: [FAM], props: { dock: "tok1" }, panes: P50(), focused: FOCUS, claim: false, shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT }, tok2: { pane: "p60", beside: "p9", point: "sp2" } } } });
+    // ((SHARE-2C) p60 a pane Herdr has too (beside p9, in its tab): a record whose pane Herdr no longer lists goes at the next
+    // prune, nav.js prunePanes, so the other's record is that of a pane still up.)
+    const panes = [...P50(), { pane: "p60", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false }];
+    const w = await tw({ pics: [FAM], props: { dock: "tok1" }, panes, focused: FOCUS, claim: false, shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT }, tok2: { pane: "p60", beside: "p9", point: "sp2" } } } });
     w.h.panes = w.h.panes.filter(p => p.pane !== "p50");
     await S.closeCopy(w.root);
     assert.deepEqual(Object.keys(w.h.shared.get("comet.panes")), ["tok2"], "its entry dropped");

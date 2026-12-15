@@ -174,9 +174,9 @@
   "    if (this.book?.job) { this.book.clear(\"its loop was started again mid-apply\"); this.changesWhole = true; }"
  ],
  [
-  "SH-37 (cutOff) the shared Book let go for any of this view's cuts",
+  "SH-37 (cutOff) the shared Book let go after a cut while another view's apply goes on",
   "main.js",
-  "      if (!this.feed || this.book.job?.by === this) { this.book.clear(\"a job Herdr cut off\"); this.changesWhole = true; }",
+  "      if (!(this.book.job && this.book.job.by !== this)) { this.book.clear(\"a job Herdr cut off\"); this.changesWhole = true; }",
   "      { this.book.clear(\"a job Herdr cut off\"); this.changesWhole = true; }"
  ],
  [
@@ -206,8 +206,8 @@
  [
   "SH-42 (Monitor.feedWake) the wake not marked: feedRun does nothing",
   "main.js",
-  "  feedWake() { if (this.closed) return; this.feedWoken = true; this.root?.feedWake?.(); }",
-  "  feedWake() { if (this.closed) return; this.root?.feedWake?.(); }"
+  "  feedWake() { if (this.closed || PARTS.get(this.pk) !== this) return; this.feedWoken = true; this.root?.feedWake?.(); }",
+  "  feedWake() { if (this.closed || PARTS.get(this.pk) !== this) return; this.root?.feedWake?.(); }"
  ],
  [
   "SH-43 (feedRun) the loop woken whatever it waits on",
@@ -340,5 +340,11 @@
   "nav.js",
   "    this.save();\n    prunePanes();\n",
   "    this.save();\n"
+ ],
+ [
+  "SH-73 (Monitor.feedWake) a copy of a build taken over woken as a live one",
+  "main.js",
+  "  feedWake() { if (this.closed || PARTS.get(this.pk) !== this) return;",
+  "  feedWake() { if (this.closed) return;"
  ]
 ]

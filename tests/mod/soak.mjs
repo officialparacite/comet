@@ -1151,6 +1151,8 @@ if (on(15)) {
   const runReel = async (sweep, share = true) => {
     if (TM.SWEEP) TM.SWEEP.on = sweep;
     if (CH.SHARE_ON) CH.SHARE_ON.on = share;
+    // ((SHARE-2C) And the space's one Book (feed.js): off with the series tables, a Book each as before.)
+    if (mod.main.FEED_ON) mod.main.FEED_ON.on = share;
     // ((CRASH5) No table of an earlier section's views (a whole soak run leaves some open): this run's own are counted.)
     CH.forgetShares?.();
     const w = await world({ spaces: [SP], start: false, history: 0, props: {}, panes: PANES, claim: false, opened: [SP.id],
@@ -1161,7 +1163,9 @@ if (on(15)) {
     w.h.clock = P0.at;
     core.push(P0);
     const lay = S.open(mod.main.default, {}), pane = S.open(mod.main.default, { dock: "tok1" }), roots = [lay, pane];
-    const fr = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const r of roots) if (!w.h.dead.has(r)) S.draw(r); };
+    // ((SHARE-2C) The timers due now run in every frame (advance 0): a view woken in its own copy by another's answer (feed.js)
+    // takes it from its root render's 0 ms timer, as Herdr runs it on its next turn.)
+    const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); for (const r of roots) if (!w.h.dead.has(r)) S.draw(r); await S.settle(); await S.advance(0); await S.settle(); };
     for (const [r, size] of [[lay, [2560, 1440]], [pane, [700, 900]]]) { w.root = r; await fr(); await w.resize(...size); }
     w.root = lay;
     await fr(200);
@@ -1211,6 +1215,7 @@ if (on(15)) {
     w.root = null;
     if (TM.SWEEP) TM.SWEEP.on = true;
     if (CH.SHARE_ON) CH.SHARE_ON.on = true;
+    if (mod.main.FEED_ON) mod.main.FEED_ON.on = true;
     return out;
   };
   // (The sweep itself: a place that needn't stay goes only once nothing staying is under it, so a folder found again is
