@@ -224,7 +224,7 @@
  [
   "SH-45 (feedFits) another view's apply going on not seen",
   "main.js",
-  "    if (B?.job && B.job.by !== this) return \"busy\";\n",
+  "    if (this.jobBusy()) return \"busy\";\n",
   ""
  ],
  [

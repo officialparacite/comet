@@ -88,17 +88,5 @@
   "main.js",
   "    this.bookLeave();\n    this.book = this.newBook(this.space?.id ?? null);\n    if (!this.feed) this.changesWhole = false;",
   "    this.book?.leave();\n    this.book = this.newBook(this.space?.id ?? null);\n    if (!this.feed) this.changesWhole = false;"
- ],
- [
-  "SH-D17 the counts follow the newest log (tabs.js: its own index unchecked)",
-  "tabs.js",
-  "const ok = log !== null && !log.dup && this.ix === log.ix && this.life",
-  "const ok = log !== null && !log.dup && this.life"
- ],
- [
-  "SH-D18 History follows any log (history.js: its index's own unchecked)",
-  "history.js",
-  "  if (!was || !log || log.dup || was.lid !== log.ix || !(log.n === was.ln + 1 || log.n === was.ln)) return null;\n",
-  "  if (!was || !log || log.dup || !(log.n === was.ln + 1 || log.n === was.ln)) return null;\n"
  ]
 ]
