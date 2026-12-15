@@ -492,21 +492,21 @@
 ".filter(f => f?.sensitive).map(f => f.path)"
 ],
 [
-"MOD2C4-82 (MOD-2C4d, issue 1) the moment column puts a stat'ed sensitive file first",
+"MOD2C4-82 (MOD-2C4d, issue 1) the moment column puts a stat'ed sensitive file first (re-aimed ALERT-2Cd)",
 "history.js",
-"keys[j] = ((alarmOf(es[j]) ? 0 : SPAN + 1) + age) * B + j;",
+"keys[j] = ((al[j] ? 0 : SPAN + 1) + age) * B + j;",
 "keys[j] = ((es[j]?.sensitive ? 0 : SPAN + 1) + age) * B + j;"
 ],
 [
-"MOD2C4-83 (MOD-2C4d, issue 1) a long moment (over 16,384 files) puts a stat'ed sensitive file first",
+"MOD2C4-83 (MOD-2C4d, issue 1) a long moment (over 16,384 files) puts a stat'ed sensitive file first (re-aimed ALERT-2Cd)",
 "history.js",
-"order.sort((a, b) => (Number(alarmOf(es[b])) - Number(alarmOf(es[a]))) || (ats[b] - ats[a]) || a - b);",
+"order.sort((a, b) => (Number(al[b]) - Number(al[a])) || (ats[b] - ats[a]) || a - b);",
 "order.sort((a, b) => (Number(Boolean(es[b]?.sensitive)) - Number(Boolean(es[a]?.sensitive))) || (ats[b] - ats[a]) || a - b);"
 ],
 [
-"MOD2C4-84 (MOD-2C4d, issue 1) the moment column's triangle for a stat",
+"MOD2C4-84 (MOD-2C4d, issue 1) the moment column's triangle for a stat (re-aimed ALERT-2Cd)",
 "history.js",
-"sens: alarmOf(e) };",
+"sens: al[j] };",
 "sens: Boolean(e?.sensitive) };"
 ],
 [

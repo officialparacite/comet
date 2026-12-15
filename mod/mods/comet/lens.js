@@ -279,6 +279,42 @@ export function alarmAt(e, at) {
 /** ((ALERT-2Cc) When entry E stops being drawn as an alert (ms): alarmAt's touch's Row life from its light (LIT(path, t),
  * else t) as kindEnds ends a kind, that touch past Row life's FLOOR; -Infinity when it's none. */
 export const alarmEnd = (e, at, life, floor = -Infinity, lit = null) => { const t = alarmAt(e, at); return t > floor ? (lit !== null ? lit(e.path, t) : t) + life : -Infinity; };
+/** ((ALERT-2Cd) The lights' rule LIT (main.js litFn; null: none) with an alert's touch at TA lit at TL, its light as it was
+ * first seen (tree.js L.alarmK): flow.js keeps a path's newest touch's light alone, so once a later stat has lit, LIT gives
+ * cat's read its own time and its toucher would dim (lensTouchers) up to a cable's wait before its red row goes. */
+export const keptLit = (lit, ta, tl) => (p, t) => { const l = lit !== null ? lit(p, t) : t; return t === ta && tl > l ? tl : l; };
+/** ((ALERT-2Cd, the lead's call: History's triangle belongs to the alert touch itself) Whether process ID's own touch of
+ * entry E at FROM (ms) or later is one that alerts (a moment's window has no end of its own: filesAt lists a file by its
+ * process's time for it, a touch after the moment too): E sensitive and one of ID's touches then more than a details read
+ * (alarmAt's: a who row's kinds other than `details`, a row's own kind when it sends no kinds), or its deletion by ID (its
+ * newest toucher, by its rows or AT0, its own time for the file: filesAt's rule) then; an entry with no who rows, or none
+ * of ID's (filesAt counts its touch as the entry's own kind then), by alarmOf's rule at AT0 (else its last touch; neither
+ * known: in the window). A moment column's triangle (history.js filesAt): on cat's moment, never on ls's or the prompt's,
+ * nor for a read before the moment's window. */
+export function alarmBy(e, id, from, at0 = -Infinity) {
+  if (!e || typeof e !== "object" || !e.sensitive) return false;
+  const inW = v => Number.isFinite(v) && v >= from, who = Array.isArray(e.who) ? e.who : null;
+  if (who === null || !who.length) { const t = Number.isFinite(at0) ? at0 : lastTouch(e); return (t === null || inW(t)) && !detailsOnly(e); }
+  let mine = Number.isFinite(at0) ? at0 : -Infinity, rows = false;
+  for (let i = 0; i < who.length; i++) {
+    const w = who[i];
+    if (!Array.isArray(w) || w[0] !== id) continue;
+    rows = true;
+    const at = Number(w[3]), o = w[4];
+    if (Number.isFinite(at) && at > mine) mine = at;
+    let own = o === null || typeof o !== "object" || Array.isArray(o);
+    if (!own) {
+      let other = false;
+      for (const k in o) { if (k === "details") continue; other = true; const v = Number(o[k]); if (Number.isFinite(v)) { if (inW(v)) return true; } else own = true; }
+      if (!other && o.details === undefined) own = true;
+    }
+    if (own && inW(at)) return true;
+  }
+  if (!rows) return (!Number.isFinite(at0) || inW(at0)) && !detailsOnly(e);
+  const L = lastTouch(e);
+  if (e.gone !== undefined && e.gone !== null && e.gone !== false && L !== null && mine >= L) return inW(typeof e.gone === "number" ? e.gone : L);
+  return false;
+}
 /** ((ALERT-2Cc) The newest touch each path picture PIC's alerts name (Map path -> ms; NaN: an alert naming it sends no time),
  * made once a picture. */
 const TIMES = new WeakMap(), NO_TIMES = new Map();

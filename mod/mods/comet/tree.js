@@ -32,7 +32,7 @@ import { tries, shellOf, agentIds, byIdOf } from "./comets.js";
 import { procColor } from "./hues.js";
 import { U, RED, textW, num } from "./look.js";
 // ((SHOW-M5) The chips' lens: the tree's entries as it sees them, and the processes a row in the tree owes to them.)
-import { lensEntry, lensTouchers, timesOf, alarmAt, alertTimes } from "./lens.js";
+import { lensEntry, lensTouchers, timesOf, alarmAt, alertTimes, keptLit } from "./lens.js";
 // ((ROWLIFE-2C) Row life's floor: a change of Row life never brings dead rows back.)
 import { floorFor, sinceOf } from "./rowlife.js";
 // ((MD) The own files tree mode leaves out: none (round 2).)
@@ -449,6 +449,8 @@ export function treeLayout(pic, o = {}) {
   // left out (the visible set folds none in tree mode, treevis.js).)
   const ownOut = NO_OWN;
   const lit = V?.lit instanceof Set ? V.lit : null, held = V?.held instanceof Set ? V.held : new Set(), whole = Boolean(V?.gray);
+  // ((ALERT-2Cd) The paths a search lights only for an alert (treevis.js alertLit): lit while their alert's look lives.)
+  const aLit = lit !== null && V?.alertLit instanceof Set && V.alertLit.size ? V.alertLit : null;
   // ((SHOW-M5) The chips' lens (treevis.js hands it with the set): each entry the tree takes is its lens entry (lens.js), so
   // a row's life and kinds are its touches of the kinds on; BRIGHT: the processes with a touch of a kind on behind a live
   // row of this layout (the process Inspector lights only them, and only they keep a cable: the list matches the tree).)
@@ -782,7 +784,7 @@ export function treeLayout(pic, o = {}) {
       const folder = Boolean(e0.folder && !e0.folded), fo = folder && foOf(e0);
       if (folder && !fo && !(whole && mine)) return;
       if (!sens && ownOut.size > 0 && ownOut.has(e0.path)) return;
-      const unlit = lit ? !lit.has(e0.path) : false;
+      const unlit = lit ? !lit.has(e0.path) || (aLit !== null && !sens && aLit.has(e0.path)) : false;
       if (unlit && !whole) return;
       // ((SHOW-M5) Through the lens: its touches of the kinds on (none: the whole space's untouched row).)
       const le = LENS && (!folder || fo) ? lensEntry(e0, LENS) : e0, e = le ?? e0;
@@ -794,7 +796,9 @@ export function treeLayout(pic, o = {}) {
       const t0 = LENS && (le === null || unlit) ? null : lastOf(e), t1 = t0 === null || LIT === null ? t0 : LIT(e.path, t0), t = t0 !== null && t0 === ta && tl > t1 ? tl : t1;
       const left = t === null || (folder && !fo) || !(t0 > LF.floor) ? 0 : Math.min(life, life - (now - t));
       const live = left > 0;
-      if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0, LIT, LF.floor);
+      // ((ALERT-2Cd) Its alert's touch lit as its red row is (TL), so its toucher dims with that row, not up to a cable's wait
+      // before it.)
+      if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0, ta > -Infinity && tl > -Infinity ? keptLit(LIT, ta, tl) : LIT, LF.floor);
       const isHeld = !live && held.size > 0 && held.has(e.path);
       if (!live && !isHeld && !(whole && mine)) return;
       let a = ABS.get(e.path);

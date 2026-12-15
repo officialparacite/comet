@@ -4797,7 +4797,7 @@ export class Monitor {
     if (this.stage) this.stage.again = true;
     // (As of now, as the layout a frame on: the live files kept as of the drawn layout, those that ended since left out.)
     const lens = F.lens(pic), life = L.rowlife * 1000, now = Math.max(L.now, this.now());
-    const bright = lens ? C.brightUnder(lens, now, life, L.floor) : null;
+    const bright = lens ? C.brightUnder(lens, now, life, L.floor, L.alarmK ?? null) : null;
     this.lensNow = { lens, bright, L };
     this.flow?.lensTargets?.(lens, bright, this.flowNow());
     // ((LAYOUT-2C4, the review of LAYOUT-2C3's issue 4) A click before the click before's third turn (after its second, no

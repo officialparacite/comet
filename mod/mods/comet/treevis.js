@@ -210,7 +210,9 @@ export function treeVisible(pic, o = {}) {
   if (count !== null) shownProcs = ranked(shownProcs, o.rank === "recent" ? "recent" : "busiest").slice(0, count);
   const P = new Set(shownProcs.map(p => p.id));
   if (o.pick && byId.has(o.pick)) P.add(o.pick);
-  for (const id of alertProcs) if (byId.has(id)) P.add(id);
+  // ((ALERT-2Cd) ALONE: the processes shown only for their alerts (none: null).)
+  let alone = null;
+  for (const id of alertProcs) if (byId.has(id)) { if (!P.has(id)) (alone ??= new Set()).add(id); P.add(id); }
   const dim = new Set();
   for (const id of P) for (let up = byId.get(id)?.parent, k = 0; up && k < 64; up = byId.get(up)?.parent, k++) if (!P.has(up) && byId.has(up)) dim.add(up);
   const narrowed = searched || count !== null || lens !== null || track !== null;
@@ -251,7 +253,16 @@ export function treeVisible(pic, o = {}) {
   tv.alerts = allAlertPaths;
   }
   // ---- each box of the picture against its record.
-  const lit = narrowed ? new Set() : null, wholeList = whole ? [] : null;
+  // ((ALERT-2Cd, the lead's rule, Dec 15: an alert's look lives as long as its touch) ALERTLIT: the paths an alert names
+  // that are lit only for it (its path, or a process shown only for its alerts touched it): tree.js keeps them lit only
+  // while their alert's look lives (its `sens`, the layout's L.alarms), so a file stat'ed after an old alert isn't a plain
+  // row the search doesn't match.)
+  const lit = narrowed ? new Set() : null, wholeList = whole ? [] : null, alertLit = lit !== null && allAlertPaths.size ? new Set() : null;
+  const byOthers = (e, le) => { const who = Array.isArray(le?.who) ? le.who : null; if (who) for (const w of who) if (Array.isArray(w) && P.has(w[0]) && !alone?.has(w[0])) return true;
+    // (A deletion's by the whole entry's last toucher, as lensLit takes it.)
+    const all = Array.isArray(e.who) ? e.who : null;
+    if (le?.gone && all?.length) { let last = all[0]; for (const w of all) if ((w?.[3] ?? 0) > (last?.[3] ?? 0)) last = w; if (Array.isArray(last) && P.has(last[0]) && !alone?.has(last[0])) return true; }
+    return false; };
   // ((SHOW-M5) Whether the lens keeps a touch of entry E by one of the processes shown: any process while nothing but the
   // chips narrows (its lens entry has a touch left), else a kept `who` row (a deletion: its last toucher) of one of them.)
   const allShown = !searched && count === null && track === null;
@@ -399,13 +410,15 @@ export function treeVisible(pic, o = {}) {
     if (lit !== null) {
       // ((SHOW-M5) Through the chips' lens: an alert's file only while ⚠ is on (the lens keeps it whole then) or a kind of
       // its touches is; without the lens, as before: a shown process touched it, or an alert names it.)
-      if (lens !== null) isLit = lensLit(e);
+      let mine = true;
+      if (lens !== null) { isLit = lensLit(e); if (isLit && alertLit !== null && !allShown && allAlertPaths.has(p)) mine = byOthers(e, lensEntry(e, lens)); }
       else {
         const who = Array.isArray(e.who) ? e.who : null;
         const did = who ? [...P].some(id => kindsAt(e, id).size > 0) : (!searched && count === null && track === null && kindsAt(e, null).size > 0);
         isLit = did || allAlertPaths.has(p);
+        if (isLit && alertLit !== null && allAlertPaths.has(p)) mine = did && (alone === null || (who ? [...P].some(id => !alone.has(id) && kindsAt(e, id).size > 0) : true));
       }
-      if (isLit) lit.add(p);
+      if (isLit) { lit.add(p); if (!mine) alertLit.add(p); }
     }
     if (whole) { wholeList.push(p); return; }
     if (was && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);
@@ -498,7 +511,7 @@ export function treeVisible(pic, o = {}) {
   if (whole && drawn) for (const at of on) drawn.add(at);
   H.kept = whole ? null : drawn;
   return { procs: P, dim, boxes: drawn, lit, ticks: null, next: null, most: mostOf(T), decaying, own: null, packed: !whole && o.places === "packed",
-    matches: matched, found, folded, held, gray: whole, lens,
+    matches: matched, found, folded, held, gray: whole, lens, alertLit,
     // ((LAYOUT-2C3) Narrowed by a chip's lens alone: no search, comet count or tracked terminal (tree.js keeps its quick
     // index through such layouts only).)
     lensOnly: lens !== null && !searched && count === null && track === null };

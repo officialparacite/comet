@@ -1,4 +1,4 @@
-import { kindTimesOf, kindsDone, lensEntry, lensTouchers, alarmEnd, alertTimes } from "./lens.js";
+import { kindTimesOf, kindsDone, lensEntry, lensTouchers, alarmEnd, alertTimes, keptLit } from "./lens.js";
 // ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back (FLOOR, ms: rowlife.js; none: -Infinity).)
 import { floorFor, sinceOf } from "./rowlife.js";
 // (FTop, the flow redesign's top bar; contract.md "Started early") The tabs, the Whole Mac tab and the kind chips'
@@ -212,14 +212,17 @@ export class LiveCounts {
    * Row life LIFE (ms): tree.js L.bright's rule (the touchers of each live entry seen through the lens, lens.js
    * lensTouchers), from the live files kept here instead of a layout. Every entry live under a lens has a kind live, so
    * it's among them. (No search or tracking: their unlit entries aren't the tree's.) */
-  brightUnder(lens, now, life, floor = -Infinity) {
+  // ((ALERT-2Cd) KEPT: the drawn layout's alert touches and their lights (tree.js L.alarmK, path -> [touch, light]): an alert's
+  // touch lives from its light as its red row does (lens.js keptLit), so cat's row dims with that row.)
+  brightUnder(lens, now, life, floor = -Infinity, kept = null) {
     // ((MOD-2C6b, REV-MOD-2C6's Medium) Each entry's Row life from its light (LIT), the floor by the touch: the tree's rule.)
-    const out = new Set(), lit = this.litFn(), LF = { rowlife: life / 1000, floor }, fl = floorFor(floor, now);
+    const out = new Set(), lit0 = this.litFn(), LF = { rowlife: life / 1000, floor }, fl = floorFor(floor, now), K = kept instanceof Map && kept.size ? kept : null;
     for (const x of this.by.values()) {
       const e0 = x.e;
       if (!e0) continue;
       const le = lensEntry(e0, lens);
       if (!le) continue;
+      const k = K !== null ? K.get(e0.path) : undefined, lit = k !== undefined && k[0] > -Infinity && k[1] > -Infinity ? keptLit(lit0, k[0], k[1]) : lit0;
       const t0 = Number.isFinite(le.last) ? le.last : typeof le.gone === "number" ? le.gone : null, t = t0 === null || lit === null ? t0 : lit(le.path, t0);
       if (t === null || !(t0 > fl) || !(life - (now - t) > 0)) continue;
       lensTouchers(le, sinceOf(now, LF), out, e0, lit, fl);

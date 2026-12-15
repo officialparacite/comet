@@ -874,8 +874,10 @@ if (on(11)) {
   // minute ago (its alert still in the picture's list, its `who` row still on the entry, as comet-core keeps them) and the
   // prompt stats it now. The stat is drawn as the details read it is: the busy folder folds over it, its hover list draws it
   // in starship's colour, pointing keeps no alert lit, no alert row, ⚠ 0 (d96e90fe: cfg/ never folded, .env red, an
-  // alert's row, ⚠ 1). History keeps what it shows (the past: an alert happened): its moment column's .env still has its
-  // triangle, by its entry's cat row (history.js filesAt, lens.js alarmOf).
+  // alert's row, ⚠ 1). ((ALERT-2Cd, the lead's call: History's triangle belongs to the alert touch itself) History's moment
+  // column shows .env's triangle on cat's moment, whose own read alerted, never on starship's (a details read), nor on a
+  // moment whose window starts after cat's read (history.js filesAt, lens.js alarmBy); dcbf2d85 pinned the triangle on
+  // starship's moment by the entry's cat row.)
   {
     const w = await treeWorld(), m = w.monitor(), T = H().clock + 50, HI = await import(modFile("history"));
     const names = Array.from({ length: 45 }, (_, i) => `cfg/f${String(i).padStart(2, "0")}.toml`);
@@ -890,10 +892,14 @@ if (on(11)) {
     assert(!PT.touchesOf(m.L, m.pic).sens.has("cfg/.env"), "11e: pointing keeps no alert lit (d96e90fe: .env kept as an alert)");
     assert(!(m.F?.rows ?? []).some(x => x.alert) && chip(w, "alert") === "0", `11e: no alert row in the files Inspector, ⚠ 0 (d96e90fe: 1) (${chip(w, "alert")})`);
     const byPath = new Map(m.pic.files.map(e => [e.path, e])), mo = HI.filesAt({ id: ST, files: [["cfg/.env", 1, T - 300]] }, byPath, T, 10_000).files.find(f => f.path === "cfg/.env");
-    assert(mo && mo.sens === true, `11e: History's moment column keeps .env's triangle, the past's alert (${JSON.stringify(mo && { sens: mo.sens })})`);
+    assert(mo && mo.sens === false, `11e: History's moment column: no triangle on starship's moment, a details read (dcbf2d85: the triangle, by cat's row) (${JSON.stringify(mo && { sens: mo.sens })})`);
+    const mc = HI.filesAt({ id: CAT, files: [["cfg/.env", 1, T - 60_000]] }, byPath, T - 59_900, 10_000).files.find(f => f.path === "cfg/.env");
+    assert(mc && mc.sens === true, `11e: cat's moment keeps .env's triangle, the touch that alerted (${JSON.stringify(mc && { sens: mc.sens })})`);
+    const ml = HI.filesAt({ id: CAT, files: [["cfg/.env", 1, T - 60_000]] }, byPath, T - 30_000, 40_000).files.find(f => f.path === "cfg/.env");
+    assert(ml && ml.sens === true, `11e: (cat's moment with its read inside a longer window: the triangle) (${JSON.stringify(ml && { sens: ml.sens })})`);
     noErrors(w);
   }
-  pass("11 (a details read of a sensitive file or place, MOD-2C4d): one rule (lens.js alarmOf) for every shape; the prompt's stat of .env and ls -la ~'s of ~/.ssh drawn as details reads in their toucher's colour (both layout paths, icons, words, the files Inspector's row and words, the ripple, the moment column in its order, the pointer, History), the double-click still refused, the ⚠ chip 0; cat .env brings the alert back everywhere; a busy folder folds over a stat'ed .env, its hover list not red; (ALERT-2Cc) the same for a stat of a .env that alerted a minute ago, History's moment column keeping its triangle");
+  pass("11 (a details read of a sensitive file or place, MOD-2C4d): one rule (lens.js alarmOf) for every shape; the prompt's stat of .env and ls -la ~'s of ~/.ssh drawn as details reads in their toucher's colour (both layout paths, icons, words, the files Inspector's row and words, the ripple, the moment column in its order, the pointer, History), the double-click still refused, the ⚠ chip 0; cat .env brings the alert back everywhere; a busy folder folds over a stat'ed .env, its hover list not red; (ALERT-2Cc) the same for a stat of a .env that alerted a minute ago, (ALERT-2Cd) History's moment column keeping its triangle on cat's moment only");
 }
 
 // ---- 12. the close rule, as the review of mod-2c-truth found it and the lead settled it (part MOD-2C4d) -----------------

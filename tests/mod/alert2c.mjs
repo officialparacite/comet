@@ -432,11 +432,15 @@ if (on(8)) {
   // (Picture SEQ at T: cat's read of .env at TC (its alert kept in the picture's alerts, as comet-core keeps it), then each
   // of MORE: [id, name, t, kind ("details" | "read")]; BUSY: a time cat (a long-running program) reads src/x.rs again,
   // so its cable and head stay.)
-  const envPic = (seq, T, TC, more = [], busy = null) => {
-    const procs = [proc(K, "kiro", { agent: "kiro", started: T - 900_000 }), proc(CT, "cat", { parent: K, started: TC - 50, at: busy !== null ? "src/x.rs" : ENV, places: [[ENV, "read", TC], ...(busy !== null ? [["src/x.rs", "read", busy]] : [])], argv: ["cat", ENV] })];
+  // ((ALERT-2Cd) SINCE: the picture before's time; a touch older is no place (comet-core sends places since --after): a
+  // repeated place is a new touch to flow.js, and once ⚠ alone no longer ripples ls's details read, cat's repeated read
+  // rippled and lit .env's row again.)
+  const envPic = (seq, T, TC, more = [], busy = null, since = -Infinity) => {
+    const pl = list => list.filter(x => !(x[2] < since));
+    const procs = [proc(K, "kiro", { agent: "kiro", started: T - 900_000 }), proc(CT, "cat", { parent: K, started: TC - 50, at: busy !== null ? "src/x.rs" : ENV, places: pl([[ENV, "read", TC], ...(busy !== null ? [["src/x.rs", "read", busy]] : [])]), argv: ["cat", ENV] })];
     const who = [[CT, "read", 1, TC, { read: TC }]];
     for (const [id, name, t, kind] of more) {
-      procs.push(proc(id, name, { parent: K, started: t - 50, at: ENV, places: [[ENV, kind, t]], argv: name === "ls" ? ["ls", "-la", ENV] : [name] }));
+      procs.push(proc(id, name, { parent: K, started: t - 50, at: ENV, places: pl([[ENV, kind, t]]), argv: name === "ls" ? ["ls", "-la", ENV] : [name] }));
       who.push([id, "read", 1, t, kind === "details" ? { details: t } : { read: t }]);
     }
     const files = [entry(ENV, who, { sensitive: true }), ...(busy !== null ? [entry("src/x.rs", [[CT, "read", 1, busy, { read: busy }]])] : [])];
@@ -530,7 +534,7 @@ if (on(8)) {
     await w.lights(); seeLight();
     await w.frame(300);
     const TL = H().clock + 50;
-    w.core.push(envPic(2, TL + 30, TC, [[LS, "ls", TL, "details"]]));
+    w.core.push(envPic(2, TL + 30, TC, [[LS, "ls", TL, "details"]], null, TC + 30));
     await take(w, m, 2);
     for (let i = 0; i < Math.ceil((LIFE + 2500) / 16); i++) {
       await w.frame(16);
@@ -543,7 +547,7 @@ if (on(8)) {
     assert(!rowOf(m, ENV)?.live && chip(w, "alert") === "0", `8c ⚠ alone: no row for ls's details read of it, ⚠ 0 (${JSON.stringify(look(w, m))})`);
     // (Then the prompt's stat alone: still nothing under ⚠.)
     const TS = H().clock + 50;
-    w.core.push(envPic(3, TS + 30, TC, [[LS, "ls", TL, "details"], [ST, "starship", TS, "details"]]));
+    w.core.push(envPic(3, TS + 30, TC, [[LS, "ls", TL, "details"], [ST, "starship", TS, "details"]], null, TL + 30));
     await take(w, m, 3);
     for (let i = 0; i < 80; i++) await w.frame(16);
     assert(!rowOf(m, ENV)?.live && chip(w, "alert") === "0", `8c ⚠ alone: the prompt's stat shows nothing either (${JSON.stringify(look(w, m))})`);
@@ -673,6 +677,361 @@ if (on(9)) {
   assert(!/chip at the top left/.test(g.hint + g.sub) && /\u2026 \u203a Marked space marks another/.test(g.hint) && /\u2026 \u203a Marked space marks another/.test(g.sub), `9: the marked space gone, tree mode: "… › Marked space marks another" (d96e90fe: the chip) (${g.sub} | ${g.hint})`);
   assert(/chip at the top left/.test(g0.hint), "9: (boxes mode's words kept for its bar)");
   pass("9 (ALERT-2Cc): in tree mode the words name \"… › Marked space\", never \"the chip at the top left\": the layout with nothing marked, its ✕ then, the marked space gone (hint and notice)");
+}
+
+// ---- 10. (ALERT-2Cd) A details read of a file that alerted earlier never looks like an alert --------------------------------
+// (ALERT-2Cc's report, "Not built", and the lead's call on History's triangle, Dec 15: ⚠ is a kind like the others, an
+// alert's look lives as long as the touch that alerted.) Row life 2 s. Each fails on dcbf2d85 at the check its line names.
+// (a) ⚠ alone: ls -la's and the prompt's details reads of .env start no ripple, while cat's read lives and after it, in the
+//     tree, the whole-space view and a docked pane; a second cat's read ripples; with 👁 too ls's ripple runs; flow.js pure
+//     (dcbf2d85: a ripple, red while cat's read lived, to the row on its way after);
+// (b) a search for nvim: .env lit for its alert while cat's read lives, not once that has ended: the prompt's stat (cat
+//     gone) or ls's (cat running, shown for its alert) is no row in the tree and a pane, an unlit one in the whole space
+//     (dcbf2d85: a plain row the search doesn't match);
+// (c) ⚠ alone: cat's row in the process Inspector dims in the frame its red row goes, in the three views (dcbf2d85: up to
+//     its cable's wait before); ⚠ clicked in that gap: cat bright in the click's own frame (tabs.js brightUnder) and after;
+// (d) History's triangle belongs to the alert touch: a moment column (history.js filesAt) shows it only on the moment of
+//     the touch that alerted (cat's, rm's), never on a details read's, nor for a read before the moment's window, alerts
+//     first by it (dcbf2d85: by the entry's cat row); (e) the files history only while that touch is inside History's
+//     window: its setting, the 🧹, the files cap (dcbf2d85: while the entry carries cat's read); (f) the same in the
+//     monitor (History 30 s): the files Inspector's history row and History's process rows, in the three views.
+if (on(10)) {
+  const LS = "1@1/ls", ST = "1@1/starship", CT2 = "1@1/cat2", NVM = "2@1/nvim", RM = "1@1/rm";
+  const FL = await import(modFile("flow")), LN = await import(modFile("lens")), HM = await import(modFile("history")), MAIN = await import(modFile("main"));
+  // (ALERT2C_VIEWS: the views, "tree,whole,pane" unless said; "none": only the parts that run in one view.)
+  const LIFE = 2000, VIEWS = (process.env.ALERT2C_VIEWS ?? "tree,whole,pane").split(",").filter(v => ["tree", "whole", "pane"].includes(v));
+  // (Picture SEQ at T: cat's read of .env at TC (its alert kept in the list), then each of MORE: [id, name, t, kind
+  // ("details" | "read")]. O.since: the picture before's time (an older touch is no place: comet-core sends places since
+  // --after); O.cat false: cat gone from the picture; O.busy: cat running, reading src/x.rs then; O.nvim: nvim writing
+  // src/c.rs then (the search's match); O.ended: cat and MORE's programs ended 5 ms after their touch.)
+  const pic10 = (seq, T, TC, more = [], o = {}) => {
+    const since = o.since ?? -Infinity, pl = list => list.filter(x => !(x[2] < since)), end = t => o.ended ? { running: false, ended: t + 5 } : {};
+    const procs = [proc(K, "kiro", { agent: "kiro", started: T - 900_000 })];
+    if (o.cat !== false) procs.push(proc(CT, "cat", { parent: K, started: TC - 50, at: o.busy != null ? "src/x.rs" : ENV, places: pl([[ENV, "read", TC], ...(o.busy != null ? [["src/x.rs", "read", o.busy]] : [])]), files: [[ENV, 1, TC], ...(o.busy != null ? [["src/x.rs", 1, o.busy]] : [])], argv: ["cat", ENV], ...end(TC) }));
+    const who = [[CT, "read", 1, TC, { read: TC }]];
+    for (const [id, name, t, kind] of more) {
+      procs.push(proc(id, name, { parent: K, started: t - 50, at: ENV, places: pl([[ENV, kind, t]]), files: [[ENV, 1, t]], argv: name === "ls" ? ["ls", "-la", ENV] : [name], ...end(t) }));
+      who.push([id, "read", 1, t, kind === "details" ? { details: t } : { read: t }]);
+    }
+    const files = [entry(ENV, who, { sensitive: true })];
+    if (o.busy != null) files.push(entry("src/x.rs", [[CT, "read", 1, o.busy, { read: o.busy }]]));
+    if (o.nvim != null) { procs.push(proc(NVM, "nvim", { terminal: "w1:p2", started: T - 300_000, at: "src/c.rs", places: pl([["src/c.rs", "write", o.nvim]]) })); files.push(entry("src/c.rs", [[NVM, "write", 1, o.nvim, { write: o.nvim }]])); }
+    return picture(seq, T, procs, files, { alerts: [{ path: ENV, proc: CT, at: TC }], unseen: 1 });
+  };
+  const open10 = (view, o = {}) => open({ world: { shared: { "comet.rowlife": LIFE / 1000, ...(view === "whole" ? { "comet.dead": "gray" } : {}), ...(view === "pane" ? { "comet.panes": { tokS: { pane: "pS", beside: null, point: RIFT } } } : {}), ...(o.find ? { [`comet.place.${RIFT}`]: { find: o.find } } : {}) },
+    ...(view === "pane" ? { props: { dock: "tokS" } } : {}), ...(o.history ? { history: o.history } : {}) } });
+  const take = async (w, m, seq) => { for (let i = 0; i < 100 && m.pic?.seq !== seq; i++) await w.frame(16); assert.equal(m.pic?.seq, seq, `(picture ${seq} taken)`); };
+  const litC = (m, TC) => { const r = m.flow?.lit?.get(ENV); return r && r.t === TC ? r.at : null; };
+  // (a) ⚠ alone: no ripple for a details read.
+  if (part(10, "a")) {
+    for (const view of VIEWS) {
+      const what = `10a ${view}`, { w, m } = await open10(view);
+      if (view === "pane") assert.equal(m.form, "pane", `(${what}: a docked pane)`);
+      await w.click("top-kind:alert");
+      const TC = H().clock + 50;
+      w.core.push(pic10(1, TC + 30, TC));
+      let catRip = null;
+      assert(await until(w, () => { catRip ??= (m.flow?.ripples ?? []).find(x => x.path === ENV && x.by === CT) ?? null; return rowOf(m, ENV)?.live === true && rowOf(m, ENV)?.sens === true; }), `(${what}: cat .env red under ⚠ alone)`);
+      assert(catRip, `(${what}: cat's read rippled)`);
+      await w.frame(300);
+      const rips = [], seen = () => { for (const x of [...(m.flow?.ripples ?? []), ...(m.flow?.sparks ?? [])]) if ((x.by === LS || x.by === ST) && !rips.includes(x)) rips.push(x); };
+      const TL = H().clock + 50;
+      w.core.push(pic10(2, TL + 30, TC, [[LS, "ls", TL, "details"]], { since: TC + 30 }));
+      await take(w, m, 2);
+      for (let i = 0; i < 100; i++) { await w.frame(16); seen(); }
+      assert(rowOf(m, ENV)?.sens || !rowOf(m, ENV)?.live, `(${what}: ls's read came while cat's read lived)`);
+      assert(!rips.length, `${what}: ls -la's details read while cat's read lives starts no ripple under ⚠ alone (dcbf2d85: ${rips.length}: ${JSON.stringify(rips[0] && { by: rips[0].by, key: rips[0].key, red: rips[0].color === LK.RED })})`);
+      assert(await until(w, () => !rowOf(m, ENV)?.live, 100, 60), `(${what}: cat's read's life over)`);
+      const TS = H().clock + 50;
+      w.core.push(pic10(3, TS + 30, TC, [[LS, "ls", TL, "details"], [ST, "starship", TS, "details"]], { since: TL + 30 }));
+      await take(w, m, 3);
+      for (let i = 0; i < 100; i++) { await w.frame(16); seen(); }
+      assert(!rips.length && !rowOf(m, ENV)?.live, `${what}: the prompt's stat after it starts none either, not even to the row on its way (dcbf2d85: ${rips.length}: ${JSON.stringify(rips[0] && { by: rips[0].by, key: rips[0].key })})`);
+      const T2 = H().clock + 50;
+      let rip2 = null;
+      w.core.push(pic10(4, T2 + 30, TC, [[LS, "ls", TL, "details"], [ST, "starship", TS, "details"], [CT2, "cat", T2, "read"]], { since: TS + 30 }));
+      await take(w, m, 4);
+      assert(await until(w, () => (rip2 ??= (m.flow?.ripples ?? []).find(x => x.path === ENV && x.by === CT2) ?? null) !== null && rowOf(m, ENV)?.sens === true, 16, 160), `${what}: a second cat's content read ripples and is red again under ⚠ alone`);
+      noErrors(w);
+    }
+    {
+      const { w, m } = await open10("tree");
+      await w.click("top-kind:alert"); await w.click("top-kind:read");
+      const TC = H().clock + 50;
+      w.core.push(pic10(1, TC + 30, TC));
+      assert(await until(w, () => rowOf(m, ENV)?.live === true), "(10a ⚠ and 👁: cat .env lit)");
+      await w.frame(300);
+      const TL = H().clock + 50;
+      let rip = null;
+      w.core.push(pic10(2, TL + 30, TC, [[LS, "ls", TL, "details"]], { since: TC + 30 }));
+      await take(w, m, 2);
+      assert(await until(w, () => (rip ??= (m.flow?.ripples ?? []).find(x => x.path === ENV && x.by === LS) ?? null) !== null, 16, 160), "10a ⚠ and 👁: ls's details read ripples (a read under 👁)");
+      noErrors(w);
+    }
+    // (No chip lit: ls's details read rippling when ⚠ is clicked: its ripple and spark fade (⚠ doesn't show it), in the
+    // click's own turn (Flow.lensTargets) and the layout's (take); a details read held under ⚠ alone stays held when ✏ is
+    // clicked too, and ripples mid-flight when 👁 is.)
+    {
+      const { w, m } = await open10("tree");
+      const TC = H().clock + 50;
+      w.core.push(pic10(1, TC + 30, TC));
+      assert(await until(w, () => rowOf(m, ENV)?.live === true), "(10a: cat .env lit)");
+      await w.lights(); await w.frame(300);
+      const TL = H().clock + 50;
+      w.core.push(pic10(2, TL + 30, TC, [[LS, "ls", TL, "details"]], { since: TC + 30 }));
+      await take(w, m, 2);
+      const lsR = () => [...(m.flow?.ripples ?? []), ...(m.flow?.sparks ?? [])].filter(x => x.by === LS && x.path === ENV);
+      assert(await until(w, () => lsR().length >= 2, 16, 160), `(10a: ls's ripple and spark running) (${lsR().length})`);
+      const F0 = m.flow, was = F0.lensTargets;
+      let own = null;
+      F0.lensTargets = function (lens, bright, now) { const r = was.call(this, lens, bright, now); own ??= lsR().map(x => x.kTo ?? 1); return r; };
+      await w.click("top-kind:alert");
+      F0.lensTargets = was;
+      assert(own && own.length >= 2 && own.every(k => k === 0), `10a: ⚠ clicked while ls's details read ripples: its ripple and spark fade in the click's own turn (dcbf2d85: kept, an alert's file) (${JSON.stringify(own)})`);
+      await w.frame(16); await w.frame(16);
+      assert(lsR().every(x => (x.kTo ?? 1) === 0), `10a: and after the layout (${JSON.stringify(lsR().map(x => x.kTo))})`);
+      // (A details read's ripple made while 👁's level still fades from the click (Flow.ripple, as the take makes one then):
+      // at that level, fading, never whole as an alert's file's; a content read's whole.)
+      {
+        const F = m.flow, row = m.L.row.get(m.L.rowOf.get(ENV)), lsP = m.pic.procs.find(x => x.id === LS);
+        assert(row && lsP && F.lensAt(F.kl.read, m.now()) > 0 && F.kl.read.kTo === 0, "(10a: .env's row, 👁's level fading out)");
+        F.ripple(row, lsP, "read", m.now(), null, false, ENV, null, true);
+        const rd = F.ripples.at(-1);
+        F.ripple(row, lsP, "read", m.now(), null, false, ENV, null, false);
+        const rc = F.ripples.at(-1);
+        assert(rd !== rc && rd.det === true && rd.kTo === 0 && rc.kTo === 1, `10a: a details read's ripple made during 👁's fade fades with it, a content read's runs whole (${JSON.stringify([rd.kTo, rc.kTo])})`);
+      }
+      // (ls's next stat under ⚠ alone, its first ripple over: held; ✏ clicked: still held; 👁 clicked: it ripples mid-flight.)
+      assert(await until(w, () => !lsR().length, 50, 60), "(10a: ls's first ripple over)");
+      const TL2 = H().clock + 50, old = new Set(m.flow?.ripples ?? []), rips = () => (m.flow?.ripples ?? []).filter(x => x.by === LS && x.path === ENV && !old.has(x));
+      w.core.push(pic10(4, TL2 + 30, TC, [[LS, "ls", TL2, "details"]], { since: TL + 30 }));
+      await take(w, m, 4);
+      for (let i = 0; i < 10; i++) await w.frame(16);
+      assert(!rips().length && m.flow.held.some(b => b.list.some(t => t.pr?.id === LS)), `(10a: ls's stat held under ⚠ alone) (${rips().length})`);
+      await w.click("top-kind:write");
+      for (let i = 0; i < 10; i++) await w.frame(16);
+      assert(!rips().length, `10a: ✏ clicked too: ls's held details read stays held (dcbf2d85: rippled, an alert's file) (${rips().length})`);
+      await w.click("top-kind:read");
+      assert(await until(w, () => rips().length > 0, 16, 30), "10a: 👁 clicked: ls's held details read ripples mid-flight (a read under 👁)");
+      // (👁 off again while it runs: it fades, ⚠ doesn't show it.)
+      const un = rips()[0];
+      await w.click("top-kind:read"); await w.frame(16);
+      assert(un.det === true && (un.kTo ?? 1) === 0, `10a: 👁 off again while that ripple runs: it fades (${JSON.stringify({ det: un.det, kTo: un.kTo })})`);
+      noErrors(w);
+    }
+    // (flow.js pure.)
+    const lA = LN.lensOf(["alert"], [ENV]), lAR = LN.lensOf(["alert", "read"], [ENV]), lAW = LN.lensOf(["alert", "write"], [ENV]);
+    assert(!FL.lensShows(lA, "read", ENV, true) && FL.lensShows(lA, "read", ENV, false) && FL.lensShows(lAR, "read", ENV, true) && !FL.lensShows(lAW, "read", ENV, true) && FL.lensShows(null, "read", ENV, true),
+      "10a lensShows: ⚠ alone (or with ✏) shows an alert's file's content read, never its details read; with 👁 both; no lens everything");
+    assert.deepEqual(FL.newTouches({ places: [[ENV, "details", 5], [ENV, "read", 6], [ENV, "write", 7]] }, null).map(t => [t.did, t.det]), [["read", true], ["read", false], ["write", false]], "10a newTouches: a place's details read carries det");
+    const ft = FL.folderTouches({ files: [{ path: "~/.ssh", folder: true, last: 9, who: [[LS, "read", 1, 9, { details: 9 }], [CT, "read", 1, 8, { read: 8 }], [ST, "read", 1, 7, { read: 7, details: 3 }], [CT2, "read", 1, 6, { read: 6, details: 6 }]] }], outside: [] });
+    assert.deepEqual([LS, CT, ST, CT2].map(id => ft.get(id)?.map(t => t.det)), [[true], [false], [false], [false]], "10a folderTouches: a folder's details read carries det, its listing (a read newer than its details, or with it) not");
+  }
+  // (b) A search keeps a file lit for its alert only while its alarm lives.
+  // (ALERT2C_HOW: only the ways whose words hold it.)
+  if (part(10, "b")) for (const view of VIEWS) for (const how of ["the prompt's stat, cat gone", "ls -la, cat running", "👁 lit, ls -la, cat running"].filter(h => !process.env.ALERT2C_HOW || h.includes(process.env.ALERT2C_HOW))) {
+    const what = `10b ${view}, ${how}`, busy = how.includes("running"), { w, m } = await open10(view, { find: "nvim" });
+    if (how.startsWith("👁")) await w.click("top-kind:read");
+    const TC = H().clock + 50;
+    w.core.push(pic10(1, TC + 30, TC, [], { nvim: TC, busy: busy ? TC + 10 : null }));
+    assert(await until(w, () => rowOf(m, ENV)?.live === true && rowOf(m, ENV)?.sens === true && !rowOf(m, ENV)?.unlit), `(${what}: cat .env red, lit for its alert under the search) (${JSON.stringify(rowOf(m, ENV))})`);
+    // (nvim's write shows unless 👁 alone narrows the chips.)
+    const nv = !how.startsWith("👁");
+    assert(m.filters.good === "nvim" && (!nv || (rowOf(m, "src/c.rs")?.live && !rowOf(m, "src/c.rs")?.unlit)), `(${what}: the search for nvim on, nvim's row lit)`);
+    assert(await until(w, () => !rowOf(m, ENV)?.live, 100, 60), `(${what}: cat's read's life over)`);
+    const TL = H().clock + 50, [id, name] = busy ? [LS, "ls"] : [ST, "starship"];
+    w.core.push(pic10(2, TL + 30, TC, [[id, name, TL, "details"]], { since: TC + 30, nvim: TL, busy: busy ? TL : null, cat: busy ? undefined : false }));
+    await take(w, m, 2);
+    const fr = [];
+    for (let i = 0; i < 60; i++) { await w.frame(16); const r = rowOf(m, ENV); fr.push(r ? { live: Boolean(r.live), unlit: Boolean(r.unlit), sens: Boolean(r.sens) } : null); }
+    const shown = fr.filter(f => f && !f.unlit), red = fr.filter(f => f?.sens);
+    assert(!red.length && !m.L.alarms.has(ENV), `(${what}: no alert drawn)`);
+    assert(!shown.length, `${what}: .env not lit for the search once its alert's look has ended (dcbf2d85: ${shown.length} frames a plain row the search doesn't match)`);
+    if (view === "whole") assert(fr.at(-1)?.unlit === true, `${what}: the whole space keeps its row, unlit (${JSON.stringify(fr.at(-1))})`);
+    else assert(fr.every(f => f === null), `${what}: no row (${JSON.stringify(fr.find(f => f))})`);
+    assert(!nv || (rowOf(m, "src/c.rs")?.live && !rowOf(m, "src/c.rs")?.unlit), `(${what}: nvim's row still lit)`);
+    if (busy) assert(m.L.circles?.some(c => c.id === CT) && rowOf(m, "src/x.rs")?.live && !rowOf(m, "src/x.rs")?.unlit, `(${what}: cat still shown for its alert, its src/x.rs lit: unchanged)`);
+    noErrors(w);
+  }
+  if (part(10, "b")) {
+    // (treevis.js pure: which paths a search lights only for an alert (alertLit).)
+    const T = 1_796_731_700_000, TC = T - 30_000, vis = (p, o = {}) => TV.treeVisible(p, { now: T + 30, find: "nvim", lens: null, count: null, whole: false, health: new V.Health(), point: null, delta: false, ...o });
+    const has = V0 => Boolean(V0.alertLit?.has(ENV)) && V0.lit.has(ENV);
+    const p0 = pic10(1, T + 30, TC, [[ST, "starship", T, "details"]], { cat: false, nvim: T });
+    assert(has(vis(p0)), "10b treeVisible: cat gone, the prompt's stat: lit only for its alert");
+    const p1 = pic10(1, T + 30, TC, [[LS, "ls", T, "details"]], { busy: T, nvim: T });
+    assert(has(vis(p1)), "10b treeVisible: cat running, shown for its alert alone: lit only for it");
+    const p2 = pic10(1, T + 30, TC, [[NVM, "nvim", T, "details"]], { busy: T, nvim: T });
+    p2.procs = p2.procs.filter((x, i, a) => a.findIndex(y => y.id === x.id) === i);
+    const v2 = vis(p2);
+    assert(v2.lit.has(ENV) && !v2.alertLit?.has(ENV), "10b treeVisible: nvim (the search's) stat'ed it too: lit for the search");
+    const l1 = vis(p1, { lens: LN.lensOf(["read"], [ENV]) });
+    assert(has(l1), "10b treeVisible: 👁 lit, cat running: lit only for its alert");
+    const pg = pic10(1, T + 30, TC, [], { busy: T, nvim: T });
+    pg.files[0] = { ...pg.files[0], gone: T, last: T, who: [[CT, "read", 1, TC, { read: TC }], [CT, "write", 1, T, { gone: T }]] };
+    assert(has(vis(pg, { lens: LN.lensOf(["gone"], [ENV]) })), "10b treeVisible: ✕ lit, deleted by cat (shown for its alert alone): lit only for its alert");
+    const pn = { ...pg, files: [{ ...pg.files[0], who: [[CT, "read", 1, TC, { read: TC }], [NVM, "write", 1, T, { gone: T }]] }, ...pg.files.slice(1)] };
+    const vn = vis(pn, { lens: LN.lensOf(["gone"], [ENV]) });
+    assert(vn.lit.has(ENV) && !vn.alertLit?.has(ENV), "10b treeVisible: ✕ lit, deleted by nvim: lit for the search");
+    assert(!vis(p0, { find: "" }).alertLit?.size, "10b treeVisible: no search, none");
+    const pz = { ...p0, procs: p0.procs.filter(x => x.id !== ST) };
+    assert(!vis(pz, { find: "", lens: LN.lensOf(["read"], [ENV]) }).alertLit?.has(ENV), "10b treeVisible: 👁 alone, no search, every toucher gone: none (the chips don't narrow by program)");
+  }
+  // (c) Under ⚠ alone cat's row in the process Inspector dims with its red row.
+  if (part(10, "c")) {
+    for (const view of VIEWS) {
+      const what = `10c ${view}`, { w, m } = await open10(view);
+      await w.click("top-kind:alert");
+      const TC = H().clock + 50;
+      w.core.push(pic10(1, TC + 30, TC));
+      let lightC = null;
+      assert(await until(w, () => { lightC ??= litC(m, TC); return rowOf(m, ENV)?.live === true && rowOf(m, ENV)?.sens === true; }), `(${what}: cat .env red)`);
+      await w.lights(); lightC ??= litC(m, TC);
+      await w.frame(300);
+      const TL = H().clock + 50;
+      w.core.push(pic10(2, TL + 30, TC, [[LS, "ls", TL, "details"]], { since: TC + 30, busy: TL }));
+      await take(w, m, 2);
+      let wentAt = null, dimAt = null;
+      for (let i = 0; i < Math.ceil((LIFE + 2500) / 16); i++) {
+        await w.frame(16);
+        const t = m.now();
+        if (wentAt === null && !rowOf(m, ENV)?.live) wentAt = t;
+        if (dimAt === null && m.L?.lens && m.L.bright instanceof Set && !m.L.bright.has(CT)) dimAt = t;
+      }
+      assert(Number.isFinite(lightC) && lightC - TC >= 100, `(${what}: cat's light ${lightC - TC} ms after its read)`);
+      assert(wentAt !== null && dimAt !== null && Math.abs(dimAt - wentAt) <= 20, `${what}: cat's row in the process Inspector dims in the frame .env's red row goes (row ${wentAt && Math.round(wentAt - lightC)}, dim ${dimAt && Math.round(dimAt - lightC)} ms after its light; dcbf2d85: dimmed ${dimAt && wentAt && Math.round(wentAt - dimAt)} ms before)`);
+      noErrors(w);
+    }
+    {
+      const what = "10c ⚠ clicked in the gap", { w, m } = await open10("tree");
+      const TC = H().clock + 50;
+      w.core.push(pic10(1, TC + 30, TC));
+      let lightC = null;
+      assert(await until(w, () => { lightC ??= litC(m, TC); return rowOf(m, ENV)?.live === true && rowOf(m, ENV)?.sens === true; }), `(${what}: cat .env red)`);
+      await w.lights(); lightC ??= litC(m, TC);
+      await w.frame(300);
+      const TL = H().clock + 50;
+      w.core.push(pic10(2, TL + 30, TC, [[LS, "ls", TL, "details"]], { since: TC + 30, busy: TL }));
+      await take(w, m, 2);
+      await until(w, () => m.now() > TC + LIFE + 30, 16, 400);
+      assert(Number.isFinite(lightC) && m.now() < lightC + LIFE - 50 && rowOf(m, ENV)?.sens, `(${what}: past cat's read plus Row life, before its light plus Row life: the red row living) (${Math.round(m.now() - TC)} ms after the read, light ${lightC - TC})`);
+      // (The click's own turn hands the flow the bright set it made (main.js chipClick: LiveCounts.brightUnder).)
+      const F0 = m.flow, was = F0.lensTargets;
+      let own = null;
+      F0.lensTargets = function (lens, bright, now) { own ??= bright instanceof Set ? new Set(bright) : null; return was.call(this, lens, bright, now); };
+      await w.click("top-kind:alert");
+      F0.lensTargets = was;
+      assert(own instanceof Set && own.has(CT), `${what}: cat bright in the click's own frame (tabs.js brightUnder; dcbf2d85: dimmed) (${own && [...own]})`);
+      await w.frame(16); await w.frame(16);
+      assert(m.L?.lens && rowOf(m, ENV)?.live && m.L.bright?.has(CT), `${what}: and in the layouts after while its red row lives (dcbf2d85: dimmed)`);
+      noErrors(w);
+    }
+  }
+  if (part(10, "c")) {
+    const kl = LN.keptLit((p, t) => t === 7 ? 12 : t, 5, 9);
+    assert.deepEqual([kl("x", 5), kl("x", 4), kl("x", 7), LN.keptLit(null, 5, 9)("x", 5), LN.keptLit((p, t) => 11, 5, 9)("x", 5)], [9, 4, 12, 9, 11], "10c keptLit: the alert's touch lit at its kept light, a later light known kept, others by the rule");
+  }
+  // (d) History's triangle belongs to the alert touch itself: the moment column.
+  const T0 = 10_000_000, s = (who, o = {}) => ({ path: ENV, sensitive: true, did: "read", last: Math.max(...who.map(w => w[3])), who, ...o });
+  if (part(10, "d")) {
+    const mom = (e, id, f, when, life = 10_000, more = []) => HM.filesAt({ id, files: [[ENV, 1, f], ...more.map(([p, t]) => [p, 1, t])] }, new Map([[ENV, e], ...more.map(([p, t]) => [p, { path: p, did: "read", last: t, who: [[id, "read", 1, t]] }])]), when, life);
+    const sensOf = r => r.files.find(f => f.path === ENV)?.sens;
+    const e1 = s([[CT, "read", 1, T0, { read: T0 }], [LS, "read", 1, T0 + 2000, { details: T0 + 2000 }]]);
+    assert.equal(sensOf(mom(e1, CT, T0, T0 + 100)), true, "10d filesAt: cat's moment shows .env's triangle, its read the touch that alerted");
+    assert.equal(sensOf(mom(e1, LS, T0 + 2000, T0 + 2100)), false, "10d filesAt: ls's moment shows none, a details read (dcbf2d85: the triangle, by cat's row)");
+    const e2 = s([[CT, "read", 2, T0 + 20_000, { read: T0, details: T0 + 20_000 }]]);
+    assert.equal(sensOf(mom(e2, CT, T0 + 20_000, T0 + 20_100)), false, "10d filesAt: cat's later moment, its read before the window and a stat in it: none (dcbf2d85: the triangle)");
+    assert.equal(sensOf(mom(e2, CT, T0 + 20_000, T0 + 20_100, 30_000)), true, "10d filesAt: (the same, its read inside a 30 s window: the triangle)");
+    assert.deepEqual(mom(e1, LS, T0 + 2000, T0 + 2100, 10_000, [["src/a.rs", T0 + 2050]]).files.map(f => f.path), ["src/a.rs", ENV], "10d filesAt: ls's moment orders .env by its time, not first (dcbf2d85: first, an alert)");
+    assert.deepEqual(mom(e1, CT, T0, T0 + 100, 10_000, [["src/a.rs", T0 + 50]]).files.map(f => f.path), [ENV, "src/a.rs"], "10d filesAt: cat's moment .env first, its alert");
+    const e3 = s([[ST, "read", 1, T0, { details: T0 }], [RM, "write", 1, T0 + 500, { gone: T0 + 500 }]], { gone: T0 + 500 });
+    assert.deepEqual([sensOf(mom(e3, RM, T0 + 500, T0 + 600)), sensOf(mom(e3, ST, T0, T0 + 600))], [true, false], "10d filesAt: rm's moment the triangle (a deletion alerts), the prompt's none, its window holding the deletion");
+    assert.equal(sensOf(mom(s([[CT, "read", 1, T0]]), CT, T0, T0 + 100)), true, "10d filesAt: a read row with no kinds alerts");
+    assert.equal(sensOf(mom(s([[ST, "read", 1, T0, { details: T0 }]], { gone: T0 + 500, last: T0 + 500 }), RM, T0 + 500, T0 + 600)), true, "10d filesAt: a deletion by a program with no row of its own (its list's time the entry's last): the triangle");
+    // (rm stat'ed it, then deleted it: its row a details read's, the deletion the entry's, its own time for it the last.)
+    const e4 = s([[ST, "read", 1, T0, { details: T0 }], [RM, "read", 1, T0 + 400, { details: T0 + 400 }]], { gone: T0 + 500, last: T0 + 500 });
+    assert.deepEqual([LN.alarmBy(e4, RM, T0, T0 + 500), LN.alarmBy(e4, RM, T0, T0 + 400), LN.alarmBy(e4, ST, T0 - 100, T0)], [true, false, false], "10d alarmBy: a deletion by its newest toucher (by its own time for the file) alerts its moment, not an older toucher's");
+    const bare = { path: ENV, sensitive: true, did: "read", last: T0 };
+    assert.deepEqual([sensOf(mom(bare, CT, T0, T0 + 100)), sensOf(mom({ ...bare, last: T0 - 20_000 }, CT, T0, T0 + 100, 10_000))], [true, true], "10d filesAt: an entry with no who rows: its own kind at its program's time for it, in the window");
+    assert.equal(LN.alarmBy({ ...bare, last: T0 - 20_000 }, CT, T0 - 10_000), false, "10d alarmBy: an entry with no who rows, its touch before the window: none");
+    assert.equal(LN.alarmBy({ ...bare, did: "read", who: [[ST, "read", 1, T0, { details: T0 }]] }, ST, T0 - 10_000), false, "10d alarmBy: a details read alone: none");
+    assert.deepEqual([LN.alarmBy(e1, LS, T0 - 10_000, T0 + 2000), LN.alarmBy(e1, CT2, T0 - 10_000, T0 + 2000), LN.alarmBy(e1, CT2, T0 + 5000, T0 + 2000)], [false, true, false], "10d alarmBy: a program with no row of its own in the entry: alarmOf's rule at its own time for the file, inside the window");
+    // (A moment past 16,384 files sorts by its own comparer: .env, the oldest, a details read there, last; cat's own read first.)
+    const N = 16_400, big = [], bp = new Map([[ENV, e1]]);
+    for (let i = 0; i < N; i++) { const p = `src/b${i}.rs`; big.push([p, 1, T0 + 2000 + i]); bp.set(p, { path: p, did: "read", last: T0 + 2000 + i, who: [[LS, "read", 1, T0 + 2000 + i]] }); }
+    const bl = HM.filesAt({ id: LS, files: [[ENV, 1, T0 + 2000], ...big] }, bp, T0 + 2000 + N, 60_000);
+    assert(bl.files[0].path !== ENV && !bl.files.slice(0, 50).some(f => f.path === ENV), `10d filesAt: a moment of ${N + 1} files: ls's stat of .env not first (dcbf2d85: first, an alert)`);
+    const bc = HM.filesAt({ id: CT, files: [[ENV, 1, T0], ...big] }, new Map([...bp, ...big.map(([p, , t]) => [p, { path: p, did: "read", last: t, who: [[CT, "read", 1, t]] }])]), T0 + 2000 + N, 60_000);
+    assert(bc.files[0].path === ENV && bc.files[0].sens === true, "10d filesAt: the same moment for cat: .env first, its triangle");
+  }
+  // (e) History alone, Row life 10 s: cat's read at T0 below the line at T0 + 10 s, ls -la at T0 + 20 s below it at T0 + 30 s.
+  if (part(10, "e")) {
+    const cat0 = proc(CT, "cat", { running: false, started: T0 - 100, ended: T0 + 5, at: ENV });
+    const pH = (at, files) => picture(1, at, [cat0], files, { alerts: [{ path: ENV, proc: CT, at: T0 }], unseen: 1 });
+    const W1 = [[CT, "read", 1, T0, { read: T0 }]], W2 = [...W1, [LS, "read", 1, T0 + 20_000, { details: T0 + 20_000 }]];
+    const H1 = new HM.History();
+    H1.take(RIFT, pH(T0 + 15_000, [s(W1)]), T0 + 15_000, { keep: 30, life: 10 });
+    assert.equal(H1.file(ENV, [RIFT])?.sens, true, "(10e History: cat's read below the line with its triangle)");
+    H1.take(RIFT, pH(T0 + 25_000, [s(W2)]), T0 + 25_000, { keep: 30, life: 10 });
+    H1.take(RIFT, pH(T0 + 32_000, [s(W2)]), T0 + 32_000, { keep: 30, life: 10 });
+    assert.equal(H1.file(ENV, [RIFT])?.sens, true, "10e History: ls's row below the line keeps the triangle while cat's read is inside History's 30 s");
+    H1.take(RIFT, pH(T0 + 41_000, [s(W2)]), T0 + 41_000, { keep: 30, life: 10 });
+    const f1 = H1.file(ENV, [RIFT]);
+    assert(f1 && f1.sens === false, `10e History: past cat's read's 30 s the triangle goes while ls's row stays (dcbf2d85: kept while the entry carries cat's read) (${JSON.stringify(f1 && { sens: f1.sens })})`);
+    H1.take(RIFT, pH(T0 + 61_000, [s(W2)]), T0 + 61_000, { keep: 30, life: 10 });
+    assert(!H1.file(ENV, [RIFT]), "(10e History: ls's row goes at its own 30 s)");
+    // (Two: .env's and ~/.ssh/id's cat reads at T0 and T0 + 5 s, each stat'ed later: each triangle goes at its own 30 s.)
+    const ID = "~/.ssh/id", sid = (who, o = {}) => ({ ...s(who, o), path: ID }), Wb = [[CT, "read", 1, T0 + 5000, { read: T0 + 5000 }], [ST, "read", 1, T0 + 21_000, { details: T0 + 21_000 }]];
+    const H5 = new HM.History(), two = at => H5.take(RIFT, pH(at, [s(W2), sid(Wb)]), at, { keep: 30, life: 10 });
+    for (const at of [T0 + 15_000, T0 + 32_000, T0 + 41_000]) two(at);
+    assert.deepEqual([H5.file(ENV, [RIFT])?.sens, H5.file(ID, [RIFT])?.sens], [false, true], "10e History, two files: .env's triangle gone at cat's read's 30 s, ~/.ssh/id's kept");
+    two(T0 + 46_000);
+    assert.deepEqual([H5.file(ENV, [RIFT])?.sens, H5.file(ID, [RIFT])?.sens], [false, false], "10e History, two files: ~/.ssh/id's gone at its own 30 s");
+    const H2 = new HM.History();
+    H2.take(RIFT, pH(T0 + 15_000, [s(W1)]), T0 + 15_000, { keep: 300, life: 10 });
+    H2.clear([RIFT], T0 + 16_000);
+    H2.take(RIFT, pH(T0 + 32_000, [s(W2)]), T0 + 32_000, { keep: 300, life: 10 });
+    const f2 = H2.file(ENV, [RIFT]);
+    assert(f2 && f2.sens === false, `10e History: after the 🧹 a later stat's row has no triangle, cat's read cleared (dcbf2d85: the triangle) (${JSON.stringify(f2 && { sens: f2.sens })})`);
+    H2.take(RIFT, pH(T0 + 52_000, [s([...W2, [CT2, "read", 1, T0 + 40_000, { read: T0 + 40_000 }]])]), T0 + 52_000, { keep: 300, life: 10 });
+    assert.equal(H2.file(ENV, [RIFT])?.sens, true, "10e History: a content read after the 🧹: the triangle again");
+    const H3 = new HM.History(), g = [];
+    for (let i = 0; i < HM.HIST_FILES; i++) g.push(entry(`src/g${i}.rs`, [[CT, "read", 1, T0 + 1000 + i]]));
+    H3.take(RIFT, pH(T0 + 30_000, [s(W1), ...g]), T0 + 30_000, { keep: 300, life: 10 });
+    assert(!H3.file(ENV, [RIFT]) && H3.droppedOf(RIFT, "files") === 1, "(10e History: the files cap let .env go first, the oldest)");
+    const W4 = [...W1, [LS, "read", 1, T0 + 35_000, { details: T0 + 35_000 }]];
+    H3.take(RIFT, pH(T0 + 50_000, [s(W4), ...g]), T0 + 50_000, { keep: 300, life: 10 });
+    const f3 = H3.file(ENV, [RIFT]);
+    assert(f3 && f3.sens === false, `10e History: a later stat's row once the cap let cat's read go: no triangle (dcbf2d85: the triangle) (${JSON.stringify(f3 && { sens: f3.sens })})`);
+  }
+  // (f) In the monitor, History 30 s: the files Inspector's history row and History's process rows' moment columns.
+  if (part(10, "f")) {
+    for (const view of VIEWS) {
+      MAIN.forgetHistories();
+      const what = `10f ${view}`, { w, m } = await open10(view, { history: 30 });
+      const TC = H().clock + 50, hist = () => (m.F?.hist ?? []).find(h => h.path === ENV) ?? null;
+      w.core.push(pic10(1, TC + 30, TC, [], { ended: true }));
+      assert(await until(w, () => hist()?.sens === true, 100, 80), `(${what}: cat's read below the line with its triangle) (${JSON.stringify(hist())})`);
+      const TL = TC + 5000;
+      await w.frame(Math.max(0, TL - 50 - H().clock));
+      w.core.push(pic10(2, TL + 30, TC, [[LS, "ls", TL, "details"]], { since: TC + 30, ended: true }));
+      await take(w, m, 2);
+      assert(await until(w, () => hist() !== null && hist().last >= TL, 100, 80), `(${what}: ls's row below the line) (${JSON.stringify(hist() && { last: hist().last - TC })})`);
+      assert.equal(hist().sens, true, `${what}: its triangle while cat's read is inside History's 30 s`);
+      const hp = id => m.histProcs().find(h => h.id === id)?.files.find(f => f.path === ENV) ?? null;
+      assert(hp(CT)?.sens === true, `${what}: History's cat row: .env's triangle in its moment column (${JSON.stringify(hp(CT))})`);
+      await w.frame(Math.max(0, TC + LIFE + 30_500 - H().clock));
+      w.core.push(pic10(3, H().clock + 30, TC, [[LS, "ls", TL, "details"]], { since: TL + 30, ended: true }));
+      await take(w, m, 3);
+      await w.frame(100); await w.frame();
+      const h3 = hist();
+      assert(h3 && h3.sens === false, `${what}: past cat's read's 30 s its triangle goes, ls's row staying (dcbf2d85: kept) (${JSON.stringify(h3 && { sens: h3.sens, last: h3.last - TC })})`);
+      assert(hp(LS) && hp(LS).sens === false, `${what}: History's ls row: no triangle in its moment column (dcbf2d85: the triangle) (${JSON.stringify(hp(LS) && { sens: hp(LS).sens })})`);
+      noErrors(w);
+      await S.closeCopy(w.root);
+    }
+  }
+  pass("10 (ALERT-2Cd): a details read of a file that alerted earlier never looks like an alert: under ⚠ alone it starts no ripple (tree, whole space, pane), a search lights the file for its alert only while its alarm lives (the prompt's stat with cat gone, ls's with cat running), cat's row in the process Inspector dims with its red row (and is bright in a ⚠ click's own frame), and History's triangle belongs to the alert touch: the moment column on cat's moment only, the files history while cat's read is inside History's window (its setting, the 🧹, the files cap)");
 }
 
 console.log(`alert2c: ${passed} passed`);

@@ -1,6 +1,6 @@
 [
  ["AC-0 comment only (must survive)", "life.js", "// since: redNextOf, by U.lit, the lights known now): a layout then, as at a death,", "// since: redNextOf, by U.lit, the lights known now): a layout then as at a death,"],
- ["AC-1 a details read counts as more than one (alarmAt)", "lens.js", "      for (const k in o) { if (k === \"details\") continue; other = true;", "      for (const k in o) { other = true;"],
+ ["AC-1 a details read counts as more than one (alarmAt) (re-aimed ALERT-2Cd)", "lens.js", "      for (const k in o) { if (k === \"details\") continue; other = true; const v = Number(o[k]); if (Number.isFinite(v)) { if (v > t) t = v; }", "      for (const k in o) { other = true; const v = Number(o[k]); if (Number.isFinite(v)) { if (v > t) t = v; }"],
  ["AC-2 the alert's touch never counts (alarmAt)", "lens.js", "  if (named) { const a = Number(at); t = Number.isFinite(a) ? (L === null || a <= L ? a : L) : L ?? -Infinity; }", "  if (named) t = -Infinity;"],
  ["AC-3 an alert newer than the entry counts at its own time (alarmAt)", "lens.js", "(L === null || a <= L ? a : L)", "a"],
  ["AC-4 a row with no kinds isn't a content read (alarmAt)", "lens.js", "    if (own) { const v = Number(w[3]); if (Number.isFinite(v) && v > t) t = v; }", "    if (false) { const v = Number(w[3]); if (Number.isFinite(v) && v > t) t = v; }"],

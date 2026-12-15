@@ -253,6 +253,9 @@ LIST_SUITES["muts-alert2c-r2fd.json"] = "r2fd.mjs"
 # sections 8 and 9; truth2c.mjs section 11e (the busy fold's hover list, pointing).)
 LIST_SUITES["muts-alert2cc.json"] = "alert2c.mjs"
 LIST_SUITES["muts-alert2cc-truth2c.json"] = "truth2c.mjs"
+# ((ALERT-2Cd) ALERT-2Cc's gaps and History's triangle on the alert touch: alert2c.mjs section 10 (ALERT2C_ONLY=10 runs it
+# alone); truth2c.mjs section 11e.)
+LIST_SUITES["muts-alert2cd.json"] = "alert2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

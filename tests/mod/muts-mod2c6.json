@@ -114,9 +114,9 @@
   "t1 = t0, t = t1;"
  ],
  [
-  "M2C6b-1b (item 1) the lens's bright set from the touch (eza dimmed while its row is lit)",
+  "M2C6b-1b (item 1) the lens's bright set from the touch (eza dimmed while its row is lit) (re-aimed ALERT-2Cd)",
   "tree.js",
-  "lensTouchers(e, sinceOf(now, LF), bright, e0, LIT, LF.floor)",
+  "lensTouchers(e, sinceOf(now, LF), bright, e0, ta > -Infinity && tl > -Infinity ? keptLit(LIT, ta, tl) : LIT, LF.floor)",
   "lensTouchers(e, sinceOf(now, LF), bright, e0)"
  ],
  [

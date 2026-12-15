@@ -36,10 +36,10 @@
   ""
  ],
  [
-  "H2-6 the moment oldest first (re-aimed MOD-2C4d)",
+  "H2-6 the moment oldest first (re-aimed MOD-2C4d) (re-aimed ALERT-2Cd)",
   "history.js",
-  "keys[j] = ((alarmOf(es[j]) ? 0 : SPAN + 1) + age) * B + j; }",
-  "keys[j] = ((alarmOf(es[j]) ? 0 : SPAN + 1) + (SPAN - age)) * B + j; }"
+  "keys[j] = ((al[j] ? 0 : SPAN + 1) + age) * B + j; }",
+  "keys[j] = ((al[j] ? 0 : SPAN + 1) + (SPAN - age)) * B + j; }"
  ],
  [
   "H2-7 no cap on a process's paths",
