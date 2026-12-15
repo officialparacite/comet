@@ -1702,11 +1702,16 @@ export class Monitor {
     this.parseWall = 0;
     // ((C2, round 2) Several spaces in one view: the added spaces' newest pictures merged in (joinPic).)
     pic = this.joinPic(pic);
+    // ((CAP-2Cd) The Feed's newest answer of the shown space's own picture (rawPic: as merged with added spaces PIC is another
+    // object), when the Feed kept that picture for it (feedKeep): its lag, and ((FINAL-2C, REV-CAPD-2C's Low 2) its later
+    // time (lag.at: a whole picture built for an ask, no --changes), which every view taking the picture follows as its own
+    // answer's: the asker's, one that joined its ask, one that takes it fresh.)
+    const lagF = this.feed?.lag && this.feed.lag.pic === this.rawPic ? this.feed.lag : null, atP = Number(pic?.at);
+    const at0 = Number.isFinite(lagF?.at) && !(atP >= lagF.at) ? lagF.at : atP;
     // ((FXJ, from the lead's CPU run) The picture shown, answered again (a 20 s wait ran out with nothing new: the same seq,
     // asked for the same folders, its space and alerts the same): nothing laid out or drawn again; the clock follows its
     // time, a slow engine's words go. Unless its time is over SAME_SLACK_MS past this copy's clock (asleep meanwhile): then
     // laid out as of then, as any picture.)
-    const at0 = Number(pic?.at);
     if (this.samePic(pic) && !(Number.isFinite(at0) && at0 > this.now() + SAME_SLACK_MS)) {
       if (Number.isFinite(at0) && at0 > this.now()) { this.base = at0; this.got = Date.now(); }
       // ((SHOW-M4, the review of SHOW-M2's finding 4) How far behind comet-core is comes with every answer and counts no seq of
@@ -1715,9 +1720,8 @@ export class Monitor {
       // written onto this.pic: under CRASH4's stage swap this.pic can be the staged picture, and the write was lost with it.)
       // ((SHOW-M8, changes-protocol.md's last section) The badge's seconds (lag_s, comet-core's own count) with the raw lag:
       // the bar and the hint line drawn again when they're not the seconds the bar drew last (lagDue).)
-      // ((CAP-2Cd) PIC the Feed's picture answered again (feedKeep): that answer's lag, the Feed's (feed.js feedPublish), by the
-      // shown space's own picture (joinPic: rawPic, as merged with added spaces PIC is another object).)
-      const lag = this.feed?.lag && this.feed.lag.pic === this.rawPic ? this.feed.lag : pic;
+      // ((CAP-2Cd) PIC the Feed's picture answered again (feedKeep): that answer's lag, the Feed's (feed.js feedPublish): lagF.)
+      const lag = lagF ?? pic;
       this.lagNow = { seq: this.pic.seq, s: lag.lag_s, ms: lag.behind_ms };
       if (this.lagDue()) this.refresh({ top: true, hint: true }, cx);
       if (this.lag) { this.lag = null; this.showHint(true); }
@@ -1736,11 +1740,12 @@ export class Monitor {
     this.held = null;
     // ((CAP-2Cd) The Feed's picture as it was answered again (feedKeep), taken here as a new picture (a view that hadn't drawn it:
     // its first take from the Feed, or one with no picture): that newest answer's lag, as samePic's path reads it.)
-    if (this.feed?.lag && this.feed.lag.pic === this.rawPic) this.lagNow = { seq: pic.seq, s: this.feed.lag.lag_s, ms: this.feed.lag.behind_ms };
+    if (lagF) this.lagNow = { seq: pic.seq, s: lagF.lag_s, ms: lagF.behind_ms };
     for (const k of ["files", "outside", "procs", "alerts"]) if (!Array.isArray(pic[k])) pic[k] = [];
     // ((FW) Whole Mac: a terminal it no longer records, its processes ended (macSeen; a picture held meanwhile when it's taken).)
     this.macSeen(pic);
-    const at = Number(pic.at), got = Date.now();
+    // ((FINAL-2C, REV-CAPD-2C's Low 2) From the Feed's later time of it too (at0).)
+    const at = at0, got = Date.now();
     // ((MOD-2C3, REV-MOD-2C2 finding 5) A copy with no picture yet starts no earlier than its space's clock (spaceNow).)
     const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : this.spaceNow());
     const St = stageOf(pic, { gen: this.gen, read, base, got, before: this.pic, vis: null, hues: null, bar: null });
@@ -1902,25 +1907,20 @@ export class Monitor {
   // (samePic): two copies of one picture until the next. The Feed keeps its own object, this answer's lag beside it
   // (LAG_KEYS, the Feed's lag: every view taking it reads them there, and the picture drawn stays untouched, show5 9), and
   // the Book's picture handed last is that object again (Book.again), so nothing holds PIC. {pic: the object kept, which this
-  // view takes; lag}; null: a new picture, published as it is. PIC's time later than the Feed's (a whole picture built for
-  // the ask: no --changes): kept only when this view drew the Feed's and takes PIC as the same picture (samePic), its clock
-  // following that time as it would ((FINAL-2C) and that time no more than SAME_SLACK_MS past its clock, as stageBegin's).)
+  // view takes; lag}; null: a new picture, published as it is. ((FINAL-2C, REV-CAPD-2C's Low 2) PIC's time later than the
+  // Feed's picture's (a whole picture built for the ask: no --changes) goes beside the lag too (lag.at, the latest of the
+  // Feed's picture's answers), and every view taking that picture follows it as its own answer's (stageBegin: its clock,
+  // or the picture laid out as of then once that time is over SAME_SLACK_MS past its clock). 9297b4e8 kept it only when this
+  // view drew the Feed's picture and moved this view's clock alone: a view joining its asks stayed behind for the whole
+  // quiet stretch, and one asleep over SAME_SLACK_MS had its clock moved with its layout left as of before.)
   feedKeep(F, pic, unfolds) {
     const A = F?.pic;
     if (!A || A === pic || !Number.isFinite(Number(pic?.seq)) || Number(pic.seq) !== Number(A.seq) || runOf(pic) !== runOf(A)) return null;
     if (JSON.stringify(F.meta?.unfolds ?? []) !== JSON.stringify(unfolds ?? []) || picEnv(pic) !== picEnv(A)) return null;
-    const at = Number(pic.at);
-    if (at > Number(A.at)) {
-      this.askedFor.set(pic, JSON.stringify(unfolds));
-      if (this.pic !== A || !this.samePic(pic)) return null;
-      // ((FINAL-2C) Over SAME_SLACK_MS past this view's clock (asleep meanwhile): a new picture, laid out as of then, as
-      // stageBegin takes a same picture's later time; kept, the clock moved with the layout left as it was.)
-      if (at > this.now() + SAME_SLACK_MS) return null;
-      // (As stageBegin follows a same picture's later time; taken, PIC would stay as this view's raw picture: joinPic.)
-      if (at > this.now()) { this.base = at; this.got = Date.now(); }
-    }
-    const lag = { pic: A };
+    const lag = { pic: A }, t0 = Number(A.at), at = Number(pic.at), was = F.lag?.pic === A ? Number(F.lag.at) : NaN;
     for (const k of LAG_KEYS) if (Object.prototype.hasOwnProperty.call(pic, k)) lag[k] = pic[k];
+    const later = Math.max(at > t0 ? at : -Infinity, was > t0 ? was : -Infinity);
+    if (later > t0) lag.at = later;
     this.book?.again?.(A, pic);
     // (And PIC lets go of its lists: the loop's frame, suspended at its next ask, can keep the object itself until that ask's
     // answer (Node's V8 kept it in the async function's saved registers, a heap snapshot showed; Herdr's QuickJS keeps the
@@ -2791,6 +2791,11 @@ export class Monitor {
     this.filesCache = null; this.filesKept = null;
     this.liveCounts = null; this.countsFor = null; this.alertsFor = null; this.countsRelit = null;
     this.lifeFn = null; this.lifeH = null; this.lifeU = null; this.lifeWas = null; this.lifeFnL = null; this.lifeHeldDrawn = undefined;
+    // ((FINAL-2C, REV-CAPD-2C's Low 1) And the moment's index of a live process (momentOf: the picture and its files by path,
+    // made a frame after the pointer lands on a live comet's row) and a comet row's spread with its places' memo
+    // (spreadItems: the layout and picture they were worked out for), which only the next moment or the pointer's leaving
+    // that row let go: a row no longer drawn gets no exit.)
+    this.histIdx = null; this.spreadMemo = null; this.spread = null;
     this.list?.leave?.();
   }
   alertCount(due = false) {

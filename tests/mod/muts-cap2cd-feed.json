@@ -50,7 +50,7 @@
  [
   "CDF-8 a later time kept without the clock following it",
   "main.js",
-  "      if (at > this.now()) { this.base = at; this.got = Date.now(); }\n",
+  "    if (later > t0) lag.at = later;\n",
   ""
  ],
  [
@@ -68,7 +68,7 @@
  [
   "CDF-11 a view taking the Feed's picture again reads the picture's own lag, not the answer's",
   "main.js",
-  "      const lag = this.feed?.lag && this.feed.lag.pic === this.rawPic ? this.feed.lag : pic;",
+  "      const lag = lagF ?? pic;",
   "      const lag = pic;"
  ],
  [
@@ -80,7 +80,7 @@
  [
   "CDF-13 the Feed's picture taken fresh with its own old lag, not the newest answer's",
   "main.js",
-  "    if (this.feed?.lag && this.feed.lag.pic === this.rawPic) this.lagNow = { seq: pic.seq, s: this.feed.lag.lag_s, ms: this.feed.lag.behind_ms };\n",
+  "    if (lagF) this.lagNow = { seq: pic.seq, s: lagF.lag_s, ms: lagF.behind_ms };\n",
   ""
  ]
 ]

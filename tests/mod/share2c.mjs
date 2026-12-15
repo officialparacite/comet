@@ -1211,8 +1211,10 @@ if (on(22)) {
 // built for each ask, its time later: the asker's clock follows it). After each, of every picture the Books handed (WeakRefs), one of seq 3 is alive after
 // collections: the Feed's, each view's picture and raw picture; the lag reaches both views. (f) A whole answer of the seq that
 // says something else (its unseen count): a new picture, drawn by both views and the Feed's. (g) One asked for other folders,
-// of another run, or saying something else at the Feed's own time: not kept. (h) ((FINAL-2C) One built for an ask whose
-// view's clock is more than SAME_SLACK_MS behind its time (asleep meanwhile): not kept, laid out as of that time.))
+// of another run, or saying something else at the Feed's own time: not kept. ((FINAL-2C) (e) with every view's clock
+// following the later time, the one joining the other's asks too; (h) one built for an ask whose view's clock is more than
+// SAME_SLACK_MS behind its time (asleep meanwhile): kept, that view laying it out anew as of then, the other's clock
+// following.))
 if (on(23)) {
   const handed = [], wasHand = CH.Book.prototype.hand;
   CH.Book.prototype.hand = function (...x) { const p = wasHand.apply(this, x); if (p && typeof p === "object") handed.push(new WeakRef(p)); return p; };
@@ -1267,18 +1269,22 @@ if (on(23)) {
     for (const m of [lay, pane]) { S.call(m === lay ? w.roots[0] : w.roots[1], "event", () => m.askNow()); await run(1500, 100); }
     await run(22_000, 1000);
     await one("(d) whole answers of the seq");
-    // (e) No --changes (an engine that refuses it): a whole picture built for each ask, its time later (the asker's clock
-    // follows it, as a same picture's would).
+    // (e) No --changes (an engine that refuses it): a whole picture built for each ask, its time later. ((FINAL-2C,
+    // REV-CAPD-2C's Low 2) Every view's clock follows that time, the asker's and the one joining its asks: in quiet waits one
+    // view asks and the other joins (9297b4e8 moved the asker's clock alone: the joining view stayed 500 ms behind for the
+    // whole stretch, where 3abada00 kept both on time).)
     w.core.changes = "refuse";
     for (const m of [lay, pane]) { S.call(m === lay ? w.roots[0] : w.roots[1], "event", () => m.askNow()); await run(1500, 100); }
     // (Both views' clocks half a second behind the engine's: its answers' later time is followed, within samePic's slack.)
     for (const m of [lay, pane]) m.base = Date.now() - 500 - (Date.now() - m.got);
     const behind = () => [lay, pane].map(m => Math.round(Date.now() - m.now()));
     assert.deepEqual(behind(), [500, 500], "(e) (the views' clocks set half a second behind)");
-    for (const m of [lay, pane]) { S.call(m === lay ? w.roots[0] : w.roots[1], "event", () => m.askNow()); await run(1500, 100); }
-    await run(22_000, 1000);
+    const j0 = [lay, pane].map(m => m.feedJoins ?? 0);
+    await run(45_000, 1000);
+    const joins = [lay, pane].map((m, i) => (m.feedJoins ?? 0) - j0[i]);
     assert(lay.noChanges === true || pane.noChanges === true, "(e) --changes refused: asked without it");
-    assert(behind().some(x => Math.abs(x) < 200), `(e) the asker's clock follows the answer's later time (behind by ${behind()} ms)`);
+    assert(joins.some(n => n > 0), `(e) (in the quiet waits a view joins the other's asks: joins ${joins})`);
+    assert(behind().every(x => Math.abs(x) < 200), `(e) every view's clock follows the answers' later time, the asker's and the one joining its asks (behind by ${behind()} ms, layout and pane; joins ${joins})`);
     await one("(e) whole pictures built for each ask");
     // (f) The seq's picture says something else (its unseen count): a new picture for both views, the one before let go.
     const last = w.core.pictures.length - 1;
@@ -1300,26 +1306,38 @@ if (on(23)) {
       assert(Fn.pic === A && A.files.length > 0, "(g) the Feed's picture as it was");
     }
     // (h) ((FINAL-2C) The asker's clock more than SAME_SLACK_MS behind the whole picture built for its ask (no --changes, the
-    // view asleep meanwhile): that picture laid out as of its time, as stageBegin takes a same picture's later time (the
-    // Feed's picture and the layout's from then, laid out anew, its clock the answer's); not kept with the view's clock moved
-    // alone (dd3b3c4b: the clock moved, the layout stayed the one before).)
+    // view asleep meanwhile), the other view's on time: the Feed keeps its picture (one copy, every view's), the asker lays
+    // it out anew as of the answer's time, its clock the answer's, and the other view's clock follows too. (dd3b3c4b: the
+    // asker's clock moved, its layout left as of 6 s before; 8da5867e: the answer a new picture for the asker while the other
+    // view kept the one before: two copies.))
     {
       w.core.changes = "refuse";
       const P0 = lay.pic, L0 = lay.L, k0 = lay.feedKept ?? 0;
       lay.base = Date.now() - 3000 - (Date.now() - lay.got);
+      pane.base = Date.now() - (Date.now() - pane.got);
       const t0 = Date.now();
-      assert(Math.abs(t0 - lay.now() - 3000) < 50 && L0 && P0 && pane.pic === P0, `(h) (the layout's clock set 3 s behind: ${Math.round(t0 - lay.now())} ms)`);
+      assert(Math.abs(t0 - lay.now() - 3000) < 50 && Math.abs(t0 - pane.now()) < 50 && L0 && P0 && pane.pic === P0, `(h) (the layout's clock set 3 s behind, the pane's on time: ${Math.round(t0 - lay.now())}, ${Math.round(t0 - pane.now())} ms)`);
       S.call(w.roots[0], "event", () => lay.askNow()); await run(1500, 100);
       const Fn = main.feedsNow().get(RIFT), L = lay.L;
       assert(lay.askAt >= t0 && lay.noChanges === true, `(h) the layout asked itself, without --changes (asked ${lay.askAt - t0} ms on, noChanges ${lay.noChanges})`);
-      assert(lay.pic !== P0 && lay.pic?.seq === 3 && lay.pic === Fn?.pic && (lay.feedKept ?? 0) === k0, `(h) the answer 3 s past the asker's clock is a new picture, the Feed's and the layout's (the layout's ${lay.pic === P0 ? "the one before" : lay.pic === Fn?.pic ? "the Feed's" : "another"}, seq ${lay.pic?.seq}; kept ${(lay.feedKept ?? 0) - k0} times)`);
       assert(L !== L0 && L?.now >= t0 && Math.abs(Date.now() - lay.now()) < 200, `(h) laid out as of the answer's time (a new layout: ${L !== L0}; its time ${Math.round(t0 - (L?.now ?? 0))} ms before the ask; the clock ${Math.round(Date.now() - lay.now())} ms behind)`);
+      assert(Math.abs(Date.now() - pane.now()) < 200, `(h) the other view's clock follows the answer's time too (${Math.round(Date.now() - pane.now())} ms behind)`);
+      // (One copy of the picture shown (seq 3 with unseen 2): (f)'s picture before it stays alive through list.kindsPic, as
+      // cap2cd-report.md's what's left 5 says, so it isn't counted here.)
+      for (let i = 0; i < 4; i++) { await new Promise(r => setImmediate(r)); gc(); }
+      const copies = handed.map(r => r.deref()).filter(p => p && Number(p.seq) === 3 && p.unseen === P0.unseen).length;
+      assert(copies === 1 && [lay.pic, pane.pic, lay.rawPic, pane.rawPic].every(p => p === Fn.pic), `(h) one copy of the picture shown alive (${copies}), the Feed's, each view's and each raw one (the pane's ${pane.pic === Fn.pic ? "the Feed's" : "another"})`);
+      assert((lay.feedKept ?? 0) === k0 + 1 && Fn.pic === P0, `(h) the answer kept: the Feed's picture still the one both views drew (kept ${(lay.feedKept ?? 0) - k0} times)`);
+      // ((FINAL-2C) The Feed's later time stays the latest of its picture's answers: one at the picture's own time after it
+      // (a changes answer of the seq, --changes back) keeps it beside the lag.)
+      const was = Fn.lag?.at, r = lay.feedKeep(Fn, { ...Fn.pic, files: [...Fn.pic.files] }, Fn.meta?.unfolds ?? []);
+      assert(was > Fn.pic.at && r?.pic === Fn.pic && r.lag.at === was, `(h) an answer at the picture's own time after a later one keeps the later time beside the lag (${was} -> ${r?.lag?.at}; the picture's ${Fn.pic.at})`);
     }
     noErrors(w);
     for (const r of w.roots) await S.closeCopy(r);
     main.forgetFeeds?.();
   } finally { CH.Book.prototype.hand = wasHand; }
-  pass("23: the same picture again (a quiet wait's end, asks at once, the lag's own answers, whole answers of the seq, a whole picture built for each ask): the Feed keeps the object its views drew, one picture of the seq alive (the Feed's, each view's and its raw one), the lag read by both views; a whole answer of the seq that says something new is a new picture for both and the Feed; one built for an ask over 1 s past the asker's clock is laid out as of its time");
+  pass("23: the same picture again (a quiet wait's end, asks at once, the lag's own answers, whole answers of the seq, a whole picture built for each ask): the Feed keeps the object its views drew, one picture of the seq alive (the Feed's, each view's and its raw one), the lag read by both views; a whole answer of the seq that says something new is a new picture for both and the Feed; every view's clock follows a whole picture's later time, and one built for an ask over 1 s past the asker's clock is kept and laid out anew as of its time");
 }
 
 // ---- 24. A view that follows to no space lets go of its space's picture, Health, index and layout ------------------------
@@ -1327,28 +1345,46 @@ if (on(23)) {
 // dropped) and the layout whose mark is cleared follow to no space. Each kept its last picture (rawPic), its Health with its
 // index (lifeH, the filters' drawn set) and its layout (the files Inspector's cache) until its copy ended. Then two more
 // pictures of the space for the other view: WeakRefs to what the view that left had are gone after collections, and when
-// that view isn't drawn again (its tab no longer shown) too.)
+// that view isn't drawn again (its tab no longer shown) too. ((FINAL-2C, REV-CAPD-2C's Low 1) With a live comet's moment and
+// its row's spread made before the follow: their index and memo held the picture, and the spread's memo the layout, Health
+// and index, until the next moment or the pointer left the row (dd3b3c4b, 1d851b47). And a pane moved to api, whose comet
+// has kiro's id: the same let go, and no spread of rift's row kept or come out over api's map at its dwell (the follow's
+// own refresh ends a spread whose row the view no longer lists, and it lists none until api's picture comes).))
 if (on(24)) {
-  const NF = 600;
-  for (const who of ["the pane emptied", "the layout's mark cleared", "the pane emptied, then not drawn"]) {
+  const NF = 600, API = { id: "sp2", index: 2, name: "api", named: true, folder: "/Users/owner/work/api", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+  for (const who of ["the pane emptied", "the layout's mark cleared", "the pane emptied, then not drawn", "the pane moved to api"]) {
     main.forgetFeeds?.();
-    const w = await views(1), [lay, pane] = w.mons(), T = H().clock;
+    const api = who.endsWith("to api");
+    const w = await views(1, api ? { o: { spaces: [API], opened: ["sp2"], bySpace: { sp2: [] } } } : {}), [lay, pane] = w.mons(), T = H().clock;
+    if (api) w.core.pushTo("sp2", picture(1, T + 700, [proc(K1, "kiro", { agent: "kiro", started: T - 5000, at: "x.js" })], [entry("x.js", K1, "read", T + 600), entry("y.js", K1, "write", T + 650)], { space: "sp2", name: "api", folder: API.folder }));
     // (Folders of files, and files of the space's own folder: their rows draw their kinds, list.js kindsOf, kept a picture.)
     const s = series(4, T).map(p => ({ ...p, files: [...Array.from({ length: NF }, (_, i) => entry(`src/m${i % 9}/f${i}.rs`, i % 3 ? K1 : K2, i % 5 ? "read" : "write", p.at - (i % 900))),
       ...Array.from({ length: 12 }, (_, i) => ({ ...entry(`top${i}.rs`, K1, "read", p.at - 20 - i), who: [[K1, "read", 1, p.at - 20 - i], [K2, "write", 1, p.at - 40 - i]] }))] }));
     await play(w, s.slice(0, 2));
     const v = who.startsWith("the pane") ? pane : lay, other = v === pane ? lay : pane;
     assert(v.pic?.seq === 2 && v.L && v.filters?.health?.tv && v.list?.kindsPic === v.pic, `(${who}: it draws picture 2, with a layout, its Health's index and its rows' kinds: ${v.list?.kindsPic === v.pic})`);
+    // ((FINAL-2C, REV-CAPD-2C's Low 1) What a pointer on kiro's comet row makes: its moment (a live process's files: momentOf,
+    // a frame after the pointer lands, holds the picture and its files by path in histIdx) and its spread (spreadHover's
+    // record, the places' memo of spreadItems holding the layout and picture), as the view follows (a mark changed by a key,
+    // the cap emptying the pane under the pointer).)
+    S.call(v === pane ? w.roots[1] : w.roots[0], "event", cx => { v.momentOf(K1); v.spreadHover(K1, `insp-proc:${K1}`, cx); v.spreadItems(K1); });
+    assert(v.histIdx?.pic === v.pic && v.spreadMemo?.pic === v.pic && v.spreadMemo?.L === v.L && v.spread?.pid === K1, `(${who}: a moment and a spread of kiro made: ${v.histIdx?.pic === v.pic} ${v.spreadMemo?.L === v.L} ${v.spread?.pid})`);
     // (In a function of its own: no local of the check's holds them.)
     const refs = (() => ({ pic: new WeakRef(v.pic), L: new WeakRef(v.L), H: new WeakRef(v.filters.health), ix: new WeakRef(v.filters.health.tv) }))();
-    if (v === pane) w.h.shared.set("comet.panes", { ...w.h.shared.get("comet.panes"), tok1: { pane: "p50", beside: "p1" } });
+    if (v === pane) w.h.shared.set("comet.panes", { ...w.h.shared.get("comet.panes"), tok1: { pane: "p50", beside: "p1", ...(api ? { point: "sp2" } : {}) } });
     else w.h.shared.set("comet.mark", null);
     S.call(v === pane ? w.roots[1] : w.roots[0], "event", cx => v.follow(cx));
     // (Not drawn from now (its tab no longer shown, say): nothing of its render makes its places or memos again.)
     const drawnRoots = w.roots;
     if (who.endsWith("not drawn")) w.roots = w.roots.filter(r => r.monitor !== v);
     for (let i = 0; i < 20; i++) await w.all(20);
-    assert.deepEqual([v.space ?? null, v.pic ?? null, other.space?.id], [null, null, RIFT], `${who}: it shows nothing, the other view still rift`);
+    if (api) {
+      for (let i = 0; i < 60 && v.pic?.space?.id !== "sp2"; i++) await w.all(20);
+      assert.deepEqual([v.space?.id ?? null, v.pic?.space?.id ?? null, other.space?.id], ["sp2", "sp2", RIFT], `${who}: it draws api, the other view still rift`);
+    } else assert.deepEqual([v.space ?? null, v.pic ?? null, other.space?.id], [null, null, RIFT], `${who}: it shows nothing, the other view still rift`);
+    // (Past the spread's dwell (SPREAD_DWELL_MS): none kept, none out over the space now shown.)
+    for (let i = 0; i < 20; i++) await w.all(20);
+    assert(v.spread == null && !v.spreadHot(), `${who}: no spread of rift's comet row kept, none out (${JSON.stringify(v.spread ?? null)}, ${v.spreadHot()?.length ?? null} places spread)`);
     w.core.push(s[2]); for (let i = 0; i < 40 && other.pic?.seq !== 3; i++) await w.all(20);
     w.core.push(s[3]); for (let i = 0; i < 40 && other.pic?.seq !== 4; i++) await w.all(20);
     await w.all(50);
@@ -1360,7 +1396,7 @@ if (on(24)) {
     for (const r of drawnRoots) await S.closeCopy(r);
     main.forgetFeeds?.();
   }
-  pass("24: a view that follows to no space (a pane emptied, the layout's mark cleared, a pane emptied and then not drawn) lets go of its space's picture, layout, Health and that Health's index, while the other view takes two more pictures");
+  pass("24: a view that follows to no space (a pane emptied, the layout's mark cleared, a pane emptied and then not drawn) or to another space (a pane moved to api, its comet of kiro's id), a live comet's moment and its row's spread made before, lets go of its space's picture, layout, Health and that Health's index and keeps no spread, none out over api, while the other view takes two more pictures");
 }
 
 // ---- 17. A hot reload while a view's apply of the space's Book goes on ---------------------------------------------------

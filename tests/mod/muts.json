@@ -122,8 +122,8 @@
  [
   "an engine that started again is ignored",
   "main.js",
-  "    pic = this.joinPic(pic);\n    // ((FXJ, from the lead's CPU run)",
-  "    pic = this.joinPic(pic);\n    if (this.seq !== null && Number(pic.seq) < this.seq) return;\n    // ((FXJ, from the lead's CPU run)"
+  "    pic = this.joinPic(pic);\n    // ((CAP-2Cd) The Feed's newest answer of the shown space's own picture",
+  "    pic = this.joinPic(pic);\n    if (this.seq !== null && Number(pic.seq) < this.seq) return;\n    // ((CAP-2Cd) The Feed's newest answer of the shown space's own picture"
  ],
  [
   "no notice when the engine is down",

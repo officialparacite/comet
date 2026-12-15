@@ -2,25 +2,43 @@
  [
   "FN2C-0 (comment only) must survive",
   "main.js",
-  "      // ((FINAL-2C) Over SAME_SLACK_MS past this view's clock (asleep meanwhile): a new picture, laid out as of then, as",
-  "      // ((FINAL-2C)  Over SAME_SLACK_MS past this view's clock (asleep meanwhile): a new picture, laid out as of then, as"
+  "    // ((FINAL-2C, REV-CAPD-2C's Low 2) From the Feed's later time of it too (at0).)",
+  "    // ((FINAL-2C,  REV-CAPD-2C's Low 2) From the Feed's later time of it too (at0).)"
  ],
  [
-  "FN2C-1 a same picture's later time over SAME_SLACK_MS past the asker's clock kept, the clock moved alone (dd3b3c4b)",
+  "FN2C-1 a kept answer's later time not kept beside the lag (no view follows it; 9297b4e8 moved the asker's clock alone)",
   "main.js",
-  "      if (at > this.now() + SAME_SLACK_MS) return null;\n",
+  "    if (later > t0) lag.at = later;\n",
   ""
  ],
  [
-  "FN2C-2 a same picture's later time past the asker's clock at all not kept (no slack)",
+  "FN2C-2 stageBegin reads no later time of the Feed's (a view taking its picture keeps the picture's own time)",
   "main.js",
-  "      if (at > this.now() + SAME_SLACK_MS) return null;",
-  "      if (at > this.now()) return null;"
+  "    const at0 = Number.isFinite(lagF?.at) && !(atP >= lagF.at) ? lagF.at : atP;",
+  "    const at0 = atP;"
  ],
  [
-  "FN2C-3 the slack measured from the Feed's picture's time, not the asker's clock",
+  "FN2C-3 a new picture's base from the picture's own time, not the Feed's later one",
   "main.js",
-  "      if (at > this.now() + SAME_SLACK_MS) return null;",
-  "      if (at > Number(A.at) + SAME_SLACK_MS) return null;"
+  "    const at = at0, got = Date.now();",
+  "    const at = Number(pic.at), got = Date.now();"
+ ],
+ [
+  "FN2C-4 the later time kept beside the lag forgets the one before (an answer at the picture's own time drops it)",
+  "main.js",
+  "    const later = Math.max(at > t0 ? at : -Infinity, was > t0 ? was : -Infinity);",
+  "    const later = at > t0 ? at : -Infinity;"
+ ],
+ [
+  "FN2C-5 spaceLeft keeps the moment's index (histIdx: the picture and its files)",
+  "main.js",
+  "    this.histIdx = null; this.spreadMemo = null; this.spread = null;",
+  "    this.spreadMemo = null; this.spread = null;"
+ ],
+ [
+  "FN2C-6 spaceLeft keeps the spread's places' memo (the layout and picture they were worked out for)",
+  "main.js",
+  "    this.histIdx = null; this.spreadMemo = null; this.spread = null;",
+  "    this.histIdx = null; this.spread = null;"
  ]
 ]
