@@ -2347,4 +2347,121 @@ if (on(25)) {
   pass("25: a pinned Init's words as drawn: the route whole right after \"Init is watched all the time\" in the layout's \u2715 at 1,512 px, and in a docked pane's, Init's words alone, at 565, 754 and 900 px, no \"on Init\" there; after a close (no space shown) the step that works first, whole, and no pin's row in \"\u2026\", the route then working; comet.open's word from the pin's answer, so a Q and \u2190 RAM right after leave Init unlisted; a stale \u2715 on an Init no longer recorded says so");
 }
 
+// ---- 26. ((FIX-2Ci, item 1; REV-FIX-2Ce's issue 1) two processes touching one row at a turn ---------------------------------
+// (Sparse scenes: each process touches a file only when the scene says, so no row is touched again in every picture.) SP.pic:
+// picture SEQ at T of the touches EV ([id, path, kind, t], those up to T), RUN the processes running (ssh on T1, rg on T3):
+// each one's files and trail (its newest touch of each path), its places (its touches after PREV, the picture before's time),
+// each touched path's entry.
+const SP = {};
+SP.kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
+SP.walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of SP.kidsOf(n)) SP.walk(k, out); return out; };
+SP.look = (v, m, p) => {
+  const k = m.L?.rowOf?.get(p), n = k === undefined ? null : S.tree(v).all.find(x => S.idOf(x) === `row:${k}`);
+  if (!n) return null;
+  const all = SP.walk(n);
+  return { frame: all.map(x => x.ops?.find(o => o[0] === "border_color")?.[1]).find(Boolean) ?? null,
+    icons: all.map(x => x.ops?.find(o => o[0] === "src")?.[1]).filter(Boolean).map(x => String(x).split("/").pop().replace(".svg", "")) };
+};
+SP.pic = (seq, T, prev, ev, run) => {
+  const NAMES = { [SSH]: ["ssh", T1, ["ssh", "pc"]], [RG]: ["rg", T3, ["rg", "int", "."]], [SLEEP]: ["sleep", T3, ["sleep", "10"]] }, seen = ev.filter(e => e[3] <= T && run.includes(e[0]));
+  const procs = run.map(id => {
+    const [name, terminal, argv] = NAMES[id], mine = seen.filter(e => e[0] === id).sort((a, b) => a[3] - b[3]), newest = new Map();
+    for (const e of mine) newest.set(e[1], e);
+    const files = [...newest.values()].map(e => [e[1], 1, e[3]]);
+    const pr = proc(id, name, { terminal, argv, started: START - 60_000, at: mine.at(-1)?.[1] ?? null, files, places: mine.filter(e => prev === null || e[3] > prev).map(e => [e[1], e[2], e[3]]) });
+    pr.trail = mine.map(e => [e[1], e[3]]);
+    return pr;
+  });
+  // (Each process's who row of a path: its newest kind and time, and each kind's newest time.)
+  const by = new Map();
+  for (const e of [...seen].sort((x, y) => x[3] - y[3])) { const m = by.get(e[1]) ?? new Map(), w = m.get(e[0]) ?? [e[0], e[2], 1, e[3], {}]; w[1] = e[2]; w[3] = e[3]; w[4] = { ...w[4], [e[2]]: e[3] }; m.set(e[0], w); by.set(e[1], m); }
+  const files = [...by].map(([path, m]) => entry(path, [...m.values()])).concat([{ path: "src", folder: true, score: 1 }, { path: "notes", folder: true, score: 1 }]);
+  return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+};
+// (A world on rift in the layout with the sparse scene: TAKE(more, run) a picture now, MORE's touches [id, path, kind, dt]
+// at now + dt; FRAMES(ms) a frame every 50 ms, a picture every 250 ms.)
+SP.open = async run0 => {
+  const ev = [], st = { run: run0, prev: START };
+  const w = await world({ pics: [SP.pic(0, START, null, ev, run0)], size: [1800, 1100], history: "off", claim: false, panes: [TERM(1), TERM(3)], focused: FOCUS, shared: {} });
+  w.views = [w.root];
+  const all = draws(w, []), m = w.monitor();
+  await all(10); await all(10);
+  const take = (more = [], run = st.run) => { st.run = run; const T = H().clock; for (const e of more) ev.push([e[0], e[1], e[2], T + e[3]]); w.seq = (w.seq ?? 0) + 1; w.core.push(SP.pic(w.seq, T, st.prev, ev, st.run)); st.prev = T; };
+  const frames = async ms => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) take(); await all(50); } };
+  return { w, all, m, take, frames };
+};
+const shownOf = (v, m, p, c) => { const L = SP.look(v, m, p); return { drawn: L !== null, lit: Boolean(L) && String(L.frame).startsWith(c) && L.icons.some(i => i === "eye" || i === "pencil" || i === "plus"),
+  eye: Boolean(L) && L.icons.includes("eye"), pencil: Boolean(L) && L.icons.includes("pencil"), frame: L ? String(L.frame).slice(0, 7) : null }; };
+
+// ---- 26. ((FIX-2Ci, item 1; REV-FIX-2Ce's issue 1, probe 96) a staying process's touch a leaving one's ripple stands for -----
+// (One ripple a row, the newest touch's: rg read src/plain.rs and ssh wrote it 18 ms later, so the row's ripple was ssh's; at
+// the narrowing's start ("rg" typed 10 ms after that picture) the ripple went with ssh and nothing held the row for rg: it was
+// drawn lit in rg's look in the key's frame, rg's cable at 0 and 600 ms from landing, 👁 counting it a second later.) The
+// ripple holds the row's light for every touch it stands for, and hands it on when it goes with its process: as it would
+// arrive, no sooner than the staying one's cable lands. ssh writes src/t1.rs, rg reads src/t3.rs; against the same pictures
+// with nothing typed, every frame for 1.5 s after the key: (g) rg running all along; (n) rg's first picture is that one, its
+// cable just born; (p) rg's read in one picture, ssh's write 100 ms later in the next, rg's ripple still on its way (ssh's
+// replaces it); (o) the mirror, rg's read the newer, "ssh" typed: src/plain.rs not on the tree before the never-narrowed view
+// has it, not drawn lit before it lights it nor before the staying one's cable lands, then lit in its look alone (rg's read
+// or ssh's write); the files Inspector lists it, and the chip of its kind counts it, exactly while it's drawn lit; the other
+// chip nothing of the process that left. (s) "ssh|rg" typed (sleep leaves; ssh's earlier write of it drawn), (f) "rg" typed and
+// taken back before a frame: every frame as the never-narrowed view's. Fails on 139fa391 (g, n, p: lit in the key's frame).
+if (on(26)) {
+  const P = "src/plain.rs";
+  for (const how of ["g", "n", "p", "o", "s", "f"]) {
+    if (!part(how)) continue;
+    // (BORN: rg's first picture is the one with src/plain.rs. NEWER: the process whose touch of it is the newer (its ripple's).)
+    const runs = {}, both = how === "s" ? [SSH, RG, SLEEP] : [SSH, RG], born = how === "n" || how === "f", newer = how === "q" || how === "o" ? RG : SSH;
+    for (const typed of [false, true]) {
+      const { w, all, m, take, frames } = await SP.open(born ? [SSH] : both);
+      const beat = () => take([[SSH, "src/t1.rs", "write", -50], ...(born ? [] : [[RG, "src/t3.rs", "read", -40]])]);
+      // ((s) ssh's earlier write of src/plain.rs drawn lit before.)
+      take([[SSH, "src/t1.rs", "write", -50], ...(born ? [] : [[RG, "src/t3.rs", "read", -40]]), ...(how === "s" ? [[SSH, P, "write", -45]] : [])]); await all(50); await frames(950); beat(); await all(50); await frames(450);
+      const X = H().clock;
+      if (how === "p") { take([[RG, P, "read", -40]]); await all(50); await all(50); take([[SSH, P, "write", -20]]); await all(10); }
+      else if (newer === RG) { take([[SSH, P, "write", -48], [RG, P, "read", -30]]); await all(10); }
+      else { take([[RG, P, "read", -48], [SSH, P, "write", -30]], both); await all(10); }
+      const F = m.flow, k = m.L.rowOf.get(P), c0 = F.byId.get(RG);
+      assert(k !== undefined && F.lightWaits(F.now).has(k) && F.ripples.some(r => r.key === k && r.by === newer) && (born ? c0 && !c0.grown && c0.g < 0.1 : c0?.grown),
+        `(26${how}: src/plain.rs's one ripple ${newer === RG ? "rg" : "ssh"}'s, on its way; rg's cable ${born ? "just born" : "grown"}: ${JSON.stringify(c0 && { g: c0.g, grown: c0.grown })})`);
+      const type = q => S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText(q, cx); m.filters.typeKey({ key: "escape" }, cx); });
+      const rgC = F.byId.get(RG)?.color, sshC = F.byId.get(SSH)?.color;
+      if (typed) { if (how === "f") S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("rg", cx); m.filters.setText("", cx); m.filters.typeKey({ key: "escape" }, cx); }); else type(how === "s" ? "ssh|rg" : how === "o" ? "ssh" : "rg"); }
+      await w.frame();
+      const seen = [];
+      const snap = () => { const L = shownOf(w.root, m, P, how === "s" || how === "f" || how === "o" ? sshC : rgC), c = counts(w.root), cb = F.byId.get(how === "o" ? SSH : RG); seen.push({ rel: F.now - X, ...L, ssh: L.frame === String(sshC).slice(0, 7), listed: idsIn(w.root).includes(`files-row:${P}`), read: c.read, write: c.write, grown: Boolean(cb?.grown) }); };
+      snap();
+      for (let t = 0; t < 1500; t += 50) {
+        if (t % 250 === 0 && t > 0) take();
+        if (how === "q" && typed && t === 100) { type(""); await w.frame(); seen.clear = seen.length; snap(); }
+        await all(50); snap();
+      }
+      if (typed && how !== "f" && how !== "q") assert(m.filters.good === (how === "s" ? "ssh|rg" : how === "o" ? "ssh" : "rg") && (m.L?.comets ?? []).some(c => c.id === (how === "o" ? SSH : RG)), `(26${how}: the search shows ${how === "o" ? "ssh" : "rg"}: ${m.filters.good})`);
+      runs[typed ? "t" : "c"] = seen;
+      noErrors(w);
+    }
+    const say = a => a.filter((x, i) => i % 3 === 0).slice(0, 12).map(x => `${Math.round(x.rel)}:${x.lit ? (x.eye ? "eye" : "lit") : x.drawn ? "plain" : "-"}${x.pencil ? "+pencil" : ""}${x.listed ? "+listed" : ""} 👁${x.read} ✏${x.write}${x.grown ? "" : " (cable growing)"}`).join(", ");
+    const T = runs.t, Cn = runs.c, C = Cn.find(x => x.drawn && (x.eye || x.pencil))?.rel;
+    assert(Number.isFinite(C), `(26${how}: the never-narrowed view lights src/plain.rs: ${say(Cn)})`);
+    if (how === "s" || how === "f") {
+      const off = T.map((x, i) => Cn[i] && (x.drawn !== Cn[i].drawn || x.lit !== Cn[i].lit || x.eye !== Cn[i].eye || x.pencil !== Cn[i].pencil || x.listed !== Cn[i].listed || x.read !== Cn[i].read || x.write !== Cn[i].write) ? x : null).filter(Boolean);
+      assert(!off.length, `26${how} ${how === "s" ? "\"ssh|rg\" typed, both staying in view" : "\"rg\" typed and taken back before a frame"}: every frame as the never-narrowed view's (${say(off)}; never narrowed: ${say(Cn)})`);
+      continue;
+    }
+    if (how === "q") {
+      const after = T.slice(T.clear), Ce = Cn.find(x => x.eye)?.rel, bad = after.filter(x => !x.drawn || !x.pencil || (x.rel < Ce ? x.eye || !x.ssh : x.rel > Ce + 60 && !x.eye));
+      assert(Number.isFinite(T.clear) && Number.isFinite(Ce) && !bad.length, `26q "rg" typed, then cleared 100 ms on: from the clear's frame src/plain.rs drawn with ssh's write in ssh's colour (it comes back as it stands), rg's read no sooner than the never-narrowed view draws it (+${Ce} ms), then (${say(bad.length ? bad : after)})`);
+      continue;
+    }
+    // ((o) the mirror: "ssh" typed, ssh's the older touch, rg's the ripple: ssh's write held, rg's read gone with rg.)
+    const stay = how === "o" ? "ssh" : "rg", Cd = Cn.find(x => x.drawn)?.rel ?? Infinity;
+    const early = T.filter(x => (x.lit && (x.rel < C || !x.grown)) || (x.drawn && x.rel < Cd)), lit = T.filter(x => x.lit), G0 = T.find(x => x.grown)?.rel ?? Infinity;
+    assert(!early.length, `26${how} "${stay}" typed 10 ms after ${how === "p" ? "ssh's write on src/plain.rs replaced rg's read's ripple" : how === "o" ? "the picture in which rg's read of src/plain.rs came after ssh's write" : "the picture in which ssh's write on src/plain.rs came after rg's read"}: the row not on the tree before the never-narrowed view has it (+${Math.round(Cd)} ms), nor lit before it lights it (+${Math.round(C)} ms) or before ${stay}'s cable lands (139fa391: ${say(T)})`);
+    assert(lit.length && lit[0].rel <= Math.max(C, G0) + 60 && T.at(-1).lit && lit.every(x => how === "o" ? x.pencil && !x.eye : x.eye && !x.pencil), `26${how}: then lit in ${stay}'s look, its ${how === "o" ? "write" : "read"} alone, once both have come (${say(T.slice(-6))})`);
+    const base = how === "n" ? 0 : 1, off = T.filter(x => x.listed !== x.lit || (how === "o" ? x.read !== 0 || x.write !== base + (x.lit ? 1 : 0) : x.read !== base + (x.lit ? 1 : 0) || x.write !== 0));
+    assert(!off.length, `26${how}: at every frame the files Inspector lists src/plain.rs, and ${how === "o" ? "✏" : "👁"} counts it, exactly while the tree draws it lit, ${how === "o" ? "👁" : "✏"} counting nothing of the process that left (139fa391: ${say(off)})`);
+  }
+  pass("26: a staying process's touch that a leaving one's ripple stands for (one ripple a row, the newest touch's, in the same picture or the next) holds its row at the narrowing's start: lit no sooner than a view never narrowed lights it and than its own cable lands, listed and counted exactly while drawn lit; a search that keeps both, and one typed and taken back before a frame, change nothing; a process coming back has its part of such a row drawn at once");
+}
+
 console.log(`\n${passed} passed`);

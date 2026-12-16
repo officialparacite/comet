@@ -6719,6 +6719,9 @@ export class Monitor {
     // (DUE: each held row's light as it was first seen, the most it's held: a row touched again while its light waits, or
     // lit later with a newer ripple, joins at the first.)
     const due = this.filesDue ??= new Map();
+    // ((FIX-2Ci, item 1) A light a turn handed on (flow.js hand: its ripple gone with its process, the row waiting for a staying
+    // one's cable) is that row's light as first seen from the turn on: the row waits for it, unlisted.)
+    if (F.turn !== null && F.handed?.size && this.filesTurnSeen !== F.turn) { this.filesTurnSeen = F.turn; for (const k of F.handed.keys()) due.delete(k); }
     if (!W?.size) { if (this.filesN !== F.drawnN) { this.filesSeen = this.filesDrawn; this.filesSeenSet = this.filesDrawnSet; this.filesN = F.drawnN; } this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; this.filesDrawnSet = S1; due.clear(); return all; }
     for (const k of [...due.keys()]) if (!W.has(k)) due.delete(k);
     // ((MOD-2C4g, REV-MOD-2C4f's finding 6) What's held worked out in locals and set at the end: a cut in the loop (Herdr
