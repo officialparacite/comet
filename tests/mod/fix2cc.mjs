@@ -23,6 +23,8 @@
 // 7. (REV-MEM-2C3's Low 3) A collection comet didn't take, seen late (pace, stageTo, the gap itself): the next gap collects
 //    in its own turn (the reckoning stale), whatever the room; after it, the plain rule again (e17f69c6: none, and a
 //    tree collected inside).
+// 8. (REV-MEM-2C3's Low 4) In a played VM (pump.js's TEST-ONLY PUMP.AB and PUMP.WR: Herdr's ceiling, QuickJS's rule):
+//    vmUsed's reading, what collectNow leaves (its chunks let go), and the sentinels' late sightings.
 // Run: node tests/mod/fix2cc.mjs; FIX2CC_ONLY=n runs one section.
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -385,6 +387,73 @@ if (on(7)) {
     assert(!bad.length, bad.join("; "));
   } finally { P.forgetPump(); }
   pass("7: a collection comet didn't take, seen late (at the pump's tick, at the end of the stage it landed in, at the gap): the next gap collects in its own turn, so the reckoning is exact again; no collection inside the next tree");
+}
+
+// ---- 8. vmUsed's search and what collectNow leaves, in a played VM (REV-MEM-2C3's Low 4) ------------------------------
+// (In node vmUsed reads null and collectNow takes none, so no check saw either.) pump.js's TEST-ONLY PUMP.AB and PUMP.WR
+// play Herdr's 256 MiB ceiling and QuickJS's rule: a buffer past the ceiling refused; an object made past the threshold
+// collects first (every object only weakly held goes, the one being made stays: the stack's), the threshold then 1.5 x
+// what's left. (a) vmUsed reads 50 MiB live to its MiB, and takes no collection. (b) collectNow, 50 MiB live, the
+// threshold 75: one collection, what it left read as 50 (the chunk made in its turn let go), the threshold 75. (c) The
+// same with 20 MiB of garbage held too: 50. (d) A threshold out of reach: no collection, every chunk let go, 50 again.
+// (e) pace's own sentinel gone (a collection comet didn't take, Herdr's engine's path): the reckoning stale, the next
+// gap collects. (f) The same seen first at the gap.
+function playedVM(live, thr) {
+  const V = { live, thr, junk: 0, ceiling: 256 * MiB, refs: [], gcs: 0 };
+  class FakeAB { constructor(n) { made(); if (n > V.ceiling - used()) throw new RangeError("Array buffer allocation failed"); this.byteLength = n; } }
+  class FakeWR { constructor(t) { this.t = t; this.dead = false; V.refs.push(this); made(); } deref() { return this.dead ? undefined : this.t; } }
+  const held = () => V.refs.reduce((n, r) => n + (!r.dead && r.t && r.t.b instanceof FakeAB ? r.t.b.byteLength : 0), 0);
+  const used = () => V.live + V.junk + held();
+  // (An object made: past the threshold, a collection first; the newest weak reference's object is the one being made.)
+  function made() { if (used() <= V.thr) return; V.gcs++; for (const r of V.refs.slice(0, -1)) r.dead = true; V.junk = 0; V.thr = 1.5 * used(); }
+  return { V, FakeAB, FakeWR, used };
+}
+if (on(8)) {
+  const P = await import(modFile("pump"));
+  const bad = [], near = (v, want, what) => { if (!(v !== null && v >= want && v < want + MiB)) bad.push(`${what}: ${v === null ? "null" : r1(v)} MiB`); };
+  for (const junk of [0, 20]) {
+    P.forgetPump();
+    try {
+      const { V, FakeAB, FakeWR } = playedVM(50 * MiB, 75 * MiB);
+      V.junk = junk * MiB;
+      P.PUMP.AB = FakeAB; P.PUMP.WR = FakeWR;
+      if (!junk) { near(P.vmUsed(), 50 * MiB, "8a: vmUsed with 50 MiB live"); if (V.gcs) bad.push(`8a: the reading took ${V.gcs} collections`); }
+      const ms = P.collectNow("test");
+      if (!(ms > 0 && V.gcs === 1)) bad.push(`8${junk ? "c" : "b"}: collectNow took ${V.gcs} collections (${ms} ms)`);
+      near(P.gcSeen().after, 50 * MiB, `8${junk ? "c" : "b"}: what the collection left, as comet reads it`);
+      if (V.thr !== 75 * MiB) bad.push(`8${junk ? "c" : "b"}: the VM's threshold after it ${r1(V.thr)} MiB`);
+    } finally { P.forgetPump(); }
+  }
+  P.forgetPump();
+  try {
+    const { V, FakeAB, FakeWR } = playedVM(50 * MiB, 1000 * MiB);
+    P.PUMP.AB = FakeAB; P.PUMP.WR = FakeWR;
+    const ms = P.collectNow("test");
+    if (ms !== 0 || V.gcs !== 0) bad.push(`8d: a threshold out of reach: collectNow ${ms} ms, ${V.gcs} collections`);
+    near(P.vmUsed(), 50 * MiB, "8d: after it, every chunk let go");
+  } finally { P.forgetPump(); }
+  for (const where of ["pace", "gap"]) {
+    P.forgetPump();
+    try {
+      const { V, FakeWR } = playedVM(0, Infinity);
+      let U = 60 * MiB;
+      const asked = [];
+      P.PUMP.WR = FakeWR; P.PUMP.used = () => U;
+      P.PUMP.collect = w => { asked.push(w); return w === "seed" || w === "now:gap"; };
+      P.pump("seed");
+      // (Its sentinel gone: a collection comet didn't take; the heap then 62.)
+      const last = V.refs[V.refs.length - 1];
+      if (!last) { bad.push(`8${where === "pace" ? "e" : "f"}: no weak reference made through PUMP.WR (pump.js without the seam)`); continue; }
+      last.dead = true;
+      U = 62 * MiB;
+      if (where === "pace") P.pace();
+      const n = asked.length;
+      P.nearNow("gap", 16 * MiB);
+      if (asked.length === n) bad.push(`8${where === "pace" ? "e" : "f"}: a collection comet didn't take, its sentinel gone (seen ${where === "pace" ? "at the pump's tick" : "first at the gap"}): the gap took none (62 + 16 under 93 by the plain rule)`);
+    } finally { P.forgetPump(); }
+  }
+  assert(!bad.length, bad.join("; "));
+  pass("8: in a played VM (256 MiB, QuickJS's rule): vmUsed reads the heap to its MiB with no collection; collectNow's collection leaves what's live read right, its chunks let go (with garbage held too, and with none taken); a sentinel gone at the pump's tick or at a gap makes that gap collect");
 }
 
 console.log(`fix2cc: ${passed} passed`);

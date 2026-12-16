@@ -17,13 +17,17 @@ export const PUMP_BYTES = 4 * 1048576, PUMP_EVERY_MS = 250;
 // job, so there no pump is taken for a collection. Without WeakRef: by the time, PUMP_GC_MS or more.)
 export const PUMP_GC_MS = 2;
 const WR = typeof WeakRef === "function" ? WeakRef : null;
-const sentinel = () => { if (!WR) return null; const o = {}; o.o = o; return new WR(o); };
+// ((FIX-2Cc, REV-MEM-2C3's Low 4) TEST-ONLY: PUMP.AB and PUMP.WR, an ArrayBuffer and a WeakRef constructor in their place
+// (null: the VM's own), so a node check can play Herdr's ceiling and QuickJS's collections: vmUsed's search and what
+// collectNow leaves (tests/mod/fix2cc.mjs 8). Every buffer and weak reference below is made through them.)
+const AB = () => PUMP.AB ?? ArrayBuffer, WRof = () => PUMP.WR ?? WR;
+const sentinel = () => { const W = WRof(); if (!W) return null; const o = {}; o.o = o; return new W(o); };
 const PUMP_LAST = 16;
 // (Comet's own readout of it, for the checks and the gates' tracer, nothing on screen: pumps run, their ms without a
 // collection, collections taken (gcs), their ms in all and the longest, the newest PUMP_LAST [at, where, ms], buffers
 // the VM refused; ((MEM-2C3b) collectNow's runs (nows) and the collections they took (nowGcs), counted in gcMs, most and
 // last too; the ticks that took one past the heap's line (highs, pace).))
-export const PUMP = { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, nows: 0, nowGcs: 0, highs: 0, trace: null, collect: null, used: null, seen: null, inStage: null };
+export const PUMP = { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, nows: 0, nowGcs: 0, highs: 0, trace: null, collect: null, used: null, seen: null, inStage: null, AB: null, WR: null };
 const clock = () => typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
 /** One pump (WHERE: what it ran before, for the readout): 0 when it took no collection, else its ms (PUMP_GC_MS at least).
  * (TEST-ONLY: PUMP.trace, an array, gets each WHERE; PUMP.collect(WHERE), a function, says whether it took one.) */
@@ -34,7 +38,7 @@ export function pump(where) {
   let w = null, t0 = 0;
   try {
     w = sentinel(); t0 = clock();
-    let b = new ArrayBuffer(PUMP_BYTES);
+    let b = new (AB())(PUMP_BYTES);
     const o = { b };
     b = null;
     o.b = null;
@@ -62,13 +66,15 @@ export const VM_CEILING = 256 * 1048576, VM_STEP = 1048576;
 // (A VM that gives all but VM_STEP of it has no ceiling (node): known from its first reading, never searched again.)
 let NO_CEILING = false;
 export function vmUsed() {
-  if (NO_CEILING) return null;
-  try { if (new ArrayBuffer(VM_CEILING - VM_STEP).byteLength === VM_CEILING - VM_STEP) { NO_CEILING = true; return null; } } catch (_) { /* a ceiling */ }
+  // ((FIX-2Cc) TEST-ONLY PUMP.AB: its own ceiling, whatever the VM's.)
+  const A = AB(), mine = A !== ArrayBuffer;
+  if (NO_CEILING && !mine) return null;
+  try { if (new A(VM_CEILING - VM_STEP).byteLength === VM_CEILING - VM_STEP) { if (!mine) NO_CEILING = true; return null; } } catch (_) { /* a ceiling */ }
   let lo = 0, hi = VM_CEILING;
   while (hi - lo > VM_STEP) {
     const mid = Math.floor((lo + hi) / 2);
     let ok = false;
-    try { ok = new ArrayBuffer(mid).byteLength === mid; } catch (_) { ok = false; }
+    try { ok = new A(mid).byteLength === mid; } catch (_) { ok = false; }
     if (ok) lo = mid; else hi = mid;
   }
   return VM_CEILING - lo;
@@ -92,7 +98,8 @@ export function collectNow(where) {
   let gc = false, ms = 0;
   if (typeof PUMP.collect === "function") gc = PUMP.collect(w0) === true;
   else {
-    if (!WR) return 0;
+    const W = WRof(), A = AB();
+    if (!W) return 0;
     const used = vmUsed();
     if (used === null) return 0;
     const room = Math.min(COLLECT_MOST, VM_CEILING - used - COLLECT_ROOM);
@@ -104,8 +111,8 @@ export function collectNow(where) {
       while (w.deref() !== undefined && n * COLLECT_CHUNK < room) {
         let o = {};
         o.o = o;
-        refs.push(new WR(o));
-        o.b = new ArrayBuffer(COLLECT_CHUNK);
+        refs.push(new W(o));
+        o.b = new A(COLLECT_CHUNK);
         o = null;
         n++;
       }
@@ -285,4 +292,4 @@ function pumpTick(gen, cx) {
 export const pumpLeave = m => { if (PT.m === m) { PT.m = null; PT.gen++; } };
 /** TEST-ONLY: the timer's state ({m, at}) and a check's world started with none. */
 export const pumpTimer = () => ({ m: PT.m, at: PT.at });
-export const forgetPump = () => { PT.m = null; PT.gen++; PT.at = 0; GC.w = null; GC.after = null; GC.at = 0; GC.tried = 0; GC.stale = false; Object.assign(PUMP, { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, nows: 0, nowGcs: 0, highs: 0, trace: null, collect: null, used: null, seen: null, inStage: null }); };
+export const forgetPump = () => { PT.m = null; PT.gen++; PT.at = 0; GC.w = null; GC.after = null; GC.at = 0; GC.tried = 0; GC.stale = false; Object.assign(PUMP, { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, nows: 0, nowGcs: 0, highs: 0, trace: null, collect: null, used: null, seen: null, inStage: null, AB: null, WR: null }); };

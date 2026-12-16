@@ -376,6 +376,9 @@ LIST_SUITES["muts-fix2cc-guard.json"] = "fix2cc.mjs"
 LIST_SUITES["muts-fix2cc-gap.json"] = "fix2cc.mjs"
 # ((FIX-2Cc, REV-MEM-2C3's Low 3) A collection comet didn't take, seen late: the reckoning stale, the next gap collects (fix2cc.mjs 7).)
 LIST_SUITES["muts-fix2cc-late.json"] = "fix2cc.mjs"
+# ((FIX-2Cc, REV-MEM-2C3's Low 4) vmUsed's search, collectNow's release and the sentinels' paths in a played VM (pump.js's TEST-ONLY
+# PUMP.AB, PUMP.WR: fix2cc.mjs 8).)
+LIST_SUITES["muts-fix2cc-vm.json"] = "fix2cc.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
