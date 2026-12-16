@@ -2347,7 +2347,7 @@ if (on(25)) {
   pass("25: a pinned Init's words as drawn: the route whole right after \"Init is watched all the time\" in the layout's \u2715 at 1,512 px, and in a docked pane's, Init's words alone, at 565, 754 and 900 px, no \"on Init\" there; after a close (no space shown) the step that works first, whole, and no pin's row in \"\u2026\", the route then working; comet.open's word from the pin's answer, so a Q and \u2190 RAM right after leave Init unlisted; a stale \u2715 on an Init no longer recorded says so");
 }
 
-// ---- 26. ((FIX-2Ci, item 1; REV-FIX-2Ce's issue 1) two processes touching one row at a turn ---------------------------------
+// ---- 26-27. ((FIX-2Ci, items 1 and 2; REV-FIX-2Ce's issues 1 and 2) two processes touching one row at a turn ---------------
 // (Sparse scenes: each process touches a file only when the scene says, so no row is touched again in every picture.) SP.pic:
 // picture SEQ at T of the touches EV ([id, path, kind, t], those up to T), RUN the processes running (ssh on T1, rg on T3):
 // each one's files and trail (its newest touch of each path), its places (its touches after PREV, the picture before's time),
@@ -2405,10 +2405,13 @@ const shownOf = (v, m, p, c) => { const L = SP.look(v, m, p); return { drawn: L 
 // has it, not drawn lit before it lights it nor before the staying one's cable lands, then lit in its look alone (rg's read
 // or ssh's write); the files Inspector lists it, and the chip of its kind counts it, exactly while it's drawn lit; the other
 // chip nothing of the process that left. (s) "ssh|rg" typed (sleep leaves; ssh's earlier write of it drawn), (f) "rg" typed and
-// taken back before a frame: every frame as the never-narrowed view's. Fails on 139fa391 (g, n, p: lit in the key's frame).
+// taken back before a frame: every frame as the never-narrowed view's. (q) rg's read newer than ssh's write (rg's ripple
+// stands for ssh's), "rg" typed and cleared 100 ms on: at the clear ssh's write drawn at once (it comes back as it stands),
+// rg's read with its ripple. Each fails on 139fa391 (g, n, p, o: lit or on the tree ahead of the never-narrowed view; s, f:
+// drawn otherwise than it; q: not drawn at the clear).
 if (on(26)) {
   const P = "src/plain.rs";
-  for (const how of ["g", "n", "p", "o", "s", "f"]) {
+  for (const how of ["g", "n", "p", "o", "s", "f", "q"]) {
     if (!part(how)) continue;
     // (BORN: rg's first picture is the one with src/plain.rs. NEWER: the process whose touch of it is the newer (its ripple's).)
     const runs = {}, both = how === "s" ? [SSH, RG, SLEEP] : [SSH, RG], born = how === "n" || how === "f", newer = how === "q" || how === "o" ? RG : SSH;
@@ -2462,6 +2465,59 @@ if (on(26)) {
     assert(!off.length, `26${how}: at every frame the files Inspector lists src/plain.rs, and ${how === "o" ? "✏" : "👁"} counts it, exactly while the tree draws it lit, ${how === "o" ? "👁" : "✏"} counting nothing of the process that left (139fa391: ${say(off)})`);
   }
   pass("26: a staying process's touch that a leaving one's ripple stands for (one ripple a row, the newest touch's, in the same picture or the next) holds its row at the narrowing's start: lit no sooner than a view never narrowed lights it and than its own cable lands, listed and counted exactly while drawn lit; a search that keeps both, and one typed and taken back before a frame, change nothing; a process coming back has its part of such a row drawn at once");
+}
+
+// ---- 27. ((FIX-2Ci, item 2; REV-FIX-2Ce's issue 2, probe 90) at the ✕, a row the staying process reads for the first time -----
+// (rg's first read of src/shared.rs, taken while T3 was tracked, its ripple on its way; ssh writes it: at the ✕ the row waited
+// for rg's ripple, left out of the tree about 250 ms, while the files Inspector listed it, rg's read with it, and 👁 counted
+// that read 400 ms before the tree drew it.) The row's look has a part of ssh's, which is drawn as it stands: it shows in the
+// ✕'s frame, rg's part waiting for its own light; the files Inspector lists it, and the chips count it, by the parts drawn.
+// ssh writes src/shared.rs, rg reads src/t3.rs, about once a second; T3 tracked; rg's first read of src/shared.rs (ssh writing
+// it in the same picture), the chip's ✕ 10 ms later; against the same pictures never narrowed, every frame for 0.9 s after it:
+// the row drawn at each, ssh's pencil on it; rg's eye no sooner than the never-narrowed view draws it, then on; the files
+// Inspector lists the row at each frame, its read kind exactly while the tree draws the eye; 👁 counts its read exactly then,
+// ✏ ssh's write throughout; (b) the same with ssh's read of it at first (the row's read part rg's, still to come): its read
+// listed and counted exactly while the tree draws an eye. Fails on 139fa391 (the row missing, its read listed and counted
+// early).
+if (on(27)) {
+  const P = "src/shared.rs";
+  // ((b) ssh also read src/shared.rs at first: its row's read part is rg's (the newest reader, its light still to come), so the
+  // files Inspector and 👁 take ssh's read as the tree draws it, at each frame: listed and counted exactly while the eye is.)
+  for (const v of ["a", "b"]) {
+    if (!part(v)) continue;
+    const runs = {};
+    for (const narrowed of [false, true]) {
+      const { w, all, m, take, frames } = await SP.open([SSH, RG]);
+      const beat = () => take([[SSH, P, "write", -50], [RG, "src/t3.rs", "read", -40]]);
+      take([[SSH, P, "write", -50], [RG, "src/t3.rs", "read", -40], ...(v === "b" ? [[SSH, P, "read", -60]] : [])]); await all(50); await frames(450);
+      if (narrowed) await dropOnButton(all); else await all(10);
+      await frames(490); beat(); await all(50); await frames(950);
+      if (narrowed) assert(m.tracked()?.terminal === T3 && SP.look(w.root, m, P) === null, `(27${v}: T3 tracked, src/shared.rs not drawn: ssh's alone)`);
+      const X = H().clock;
+      take([[SSH, P, "write", -50], [RG, "src/t3.rs", "read", -40], [RG, P, "read", -40]]); await all(10);
+      const F = m.flow, k = m.L.rowOf.get(P);
+      assert(k !== undefined && F.lightWaits(F.now).has(k) && (!narrowed || F.waits(k) !== null), `(27${v}: rg's first read of src/shared.rs on its way${narrowed ? ", the row not shown yet" : ""})`);
+      const sshC = F.byId.get(SSH)?.color ?? rowOf(m, P)?.color;
+      if (narrowed) { await w.click("top-track-x"); assert(!m.tracked(), "(27: untracked)"); } else await w.frame();
+      const seen = [];
+      const snap = () => { const L = shownOf(w.root, m, P, sshC), ids = idsIn(w.root), c = counts(w.root); seen.push({ rel: F.now - X, ...L, listed: ids.includes(`files-row:${P}`), fr: ids.includes(`files-kind:${P}:read`), fw: ids.includes(`files-kind:${P}:write`), read: c.read, write: c.write }); };
+      snap();
+      for (let t = 0; t < 900; t += 50) { if (t % 250 === 0 && t > 0) take(); await all(50); snap(); }
+      runs[narrowed ? "n" : "c"] = seen;
+      noErrors(w);
+    }
+    const say = a => a.filter((x, i) => i % 2 === 0).slice(0, 10).map(x => `${Math.round(x.rel)}:${x.drawn ? `${x.pencil ? "pencil" : ""}${x.eye ? "+eye" : ""}` : "-"} files ${x.listed ? "L" : "-"}${x.fw ? "w" : ""}${x.fr ? "r" : ""} 👁${x.read} ✏${x.write}`).join(", ");
+    const N = runs.n, missing = N.filter(x => !x.drawn || !x.pencil);
+    assert(!missing.length, `27${v} the chip's ✕ 10 ms after rg's first read of src/shared.rs (ssh writing it): the row drawn at every frame from the ✕'s, ssh's pencil on it (139fa391: ${say(missing)})`);
+    if (v === "a") {
+      const C = runs.c.find(x => x.eye)?.rel, eyes = N.filter(x => x.eye);
+      assert(Number.isFinite(C) && runs.c.every(x => x.drawn && x.pencil), `(27: the never-narrowed view draws src/shared.rs throughout, rg's eye from +${C} ms: ${say(runs.c)})`);
+      assert(!N.some(x => x.eye && x.rel < C) && eyes.length && eyes[0].rel <= C + 60 && N.at(-1).eye, `27: rg's eye on it no sooner than the never-narrowed view draws it (+${Math.round(C)} ms), then on (${say(N)})`);
+    }
+    const off = N.filter(x => !x.listed || !x.fw || x.fr !== x.eye || x.read !== 1 + (x.eye ? 1 : 0) || x.write !== 1);
+    assert(!off.length, `27${v}: at every frame the files Inspector lists the row with ssh's write, its read exactly while the tree draws its eye, and 👁 counts that read exactly then, ✏ ssh's write throughout (139fa391: ${say(off)})`);
+  }
+  pass("27: at the ✕, a row the staying process reads for the first time, which the returning one writes, is drawn from the ✕'s frame in the returning one's look, the staying one's read lighting when its own ripple arrives; the files Inspector and the chips list and count it by the parts drawn at every frame");
 }
 
 console.log(`\n${passed} passed`);

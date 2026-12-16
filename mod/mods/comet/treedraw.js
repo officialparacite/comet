@@ -140,6 +140,10 @@ function guideEls(r, prevMid, V) {
 // ((MOD-2C4d, the review of mod-2c-truth's issue 10) Its own light (`self`, a space's row or `/` lit by its own touch) as it was
 // too: plain while the light it waits for is its own first (it showed rg's colour for 400 ms before eza's light landed).)
 export const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null, kinds: b?.kinds ?? null, self: b?.self === true, sens: b?.sens === true, sensIn: b?.sensIn === true }; };
+/** ((FIX-2Ce, item 1) The parts a row or its record X draws: its kinds ([{k, color, id}]) when it has several, else its own
+ * kind by its own process (`by`); none when no process lit it. ((FIX-2Ci, item 2) main.js lists and counts a row held at a
+ * turn by them.) */
+export const partsOf = x => Array.isArray(x?.kinds) && x.kinds.length > 1 ? x.kinds : x?.by != null ? [{ k: x.did ?? null, color: x.color ?? null, id: x.by }] : [];
 /** ((FIX-2Ce, item 1; the lead's rules, Dec 16 18:31) Row R's record at a turn of the flow (main.js turnLooks), drawn by
  * asBefore while a staying process's light still holds the row: R's look as the turn's layout has it (its parts: KINDS,
  * list.js kindsOf's [{k, color, id}] for a file with several kinds, else its own kind by its own process: `by`), each part of
@@ -150,7 +154,6 @@ export const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, 
  * now, or undefined. */
 export function turnLook(r, rec, pend, kinds, colorOf) {
   const file = r.kind === "file";
-  const partsOf = x => Array.isArray(x?.kinds) && x.kinds.length > 1 ? x.kinds : x?.by != null ? [{ k: x.did ?? null, color: x.color ?? null, id: x.by }] : [];
   const cur = file && Array.isArray(kinds) && kinds.length > 1 ? kinds : partsOf(r), drawn = partsOf(rec), parts = [];
   for (const p of cur) {
     if (!pend.has(p.id)) { parts.push(p); continue; }

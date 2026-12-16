@@ -42,13 +42,16 @@ import { filesRows, filesWarm, FilesCache, filesInspector, filesChipEl, filesWin
 import { leftOf, heldBackOf, heldWords, heldSection } from "./files.js";
 // ((P3) Rows never overlap: when a list's rows may glide; the files Inspector's row height.)
 import { glideOK, drawnTops, FILES_STEP, FILES_ROW, filesAll, FilesOwn } from "./files.js";
+// ((FIX-2Ci, item 2) A files row's kinds and last touch from an entry, for a row held at a turn (filesAsDrawn).)
+import { kindsOf as filesKindsOf, lastOf as filesLastOf } from "./files.js";
+import { RED } from "./look.js";
 // (FS) A panel dragged or resized snaps to the dots the canvas shows.
 import { snapped } from "./snap.js";
 import { notice, topBar, hintLine, inspector, inspectorIds, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
 import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf, REOPENED } from "./tree.js";
-import { listRows, listMeters, pillName, rowsWarm, rowsAt, turnLook } from "./treedraw.js";
+import { listRows, listMeters, pillName, rowsWarm, rowsAt, turnLook, partsOf } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
 import { List, indexPic, BUILT_VIEWS, BUILT_MOST, picEntry, picProc } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
@@ -2907,7 +2910,7 @@ export class Monitor {
     const W = F.lightWaits(F.now);
     if (!W.size) return null;
     const S1 = L.lens?.procs ?? null, turn = F.turn ?? null, root = this.list?.pinned?.() ?? null, out = [];
-    const litNow = k => { const rec = (k === root && this.rootWas?.has(k) ? this.rootWas : this.rowsWas)?.get(k); return Boolean(rec && (rec.by != null || rec.color)); };
+    const recOf = k => (k === root && this.rootWas?.has(k) ? this.rootWas : this.rowsWas)?.get(k) ?? null, litNow = rec => Boolean(rec && (rec.by != null || rec.color));
     for (const k of W.keys()) {
       const r = L.row?.get(k);
       if (!r) continue;
@@ -2915,10 +2918,39 @@ export class Monitor {
         const e = picEntry(this.pic, p), who = Array.isArray(e?.who) ? e.who : [];
         const left = S1 !== null && Sd !== undefined && who.some(w => Array.isArray(w) && !S1.has(w[0]) && (Sd === null || Sd.has(w[0])));
         const fresh = turn !== null && who.some(w => Array.isArray(w) && turn.fresh.has(w[0]));
-        out.push([p, left || fresh ? (litNow(k) ? null : "none") : "old"]);
+        // ((FIX-2Ci, item 2) Drawn lit: counted by the parts its row draws (drawnEntry), not as it is now: at the ✕, 👁 counted
+        // rg's read of src/shared.rs 400 ms before the row drew it.)
+        const rec = left || fresh ? recOf(k) : null, d = litNow(rec) ? this.drawnEntry(p, rec) : null;
+        out.push([p, left || fresh ? (litNow(rec) ? (d === null ? null : d.e === null ? "none" : d) : "none") : "old"]);
       }
     }
     return out.length ? out : null;
+  }
+  // ((FIX-2Ci, item 2; REV-FIX-2Ce's issue 2: "count and list a row by the parts it's drawn with") Path P's entry as the
+  // record REC of its row draws it at a turn (turnLooks): the view's entry (a narrowed view's, its target's touches alone, as
+  // the counts and the files rows take it) with only the touches of the processes whose parts REC draws, and the kinds those
+  // parts draw: {e, kinds, parts} (E null when none of those processes touched P: a folded row's other files); null when REC
+  // draws no process's part (only its red), so it's taken as it is now.
+  drawnEntry(p, rec) {
+    const parts = partsOf(rec);
+    if (!parts.length) return null;
+    const NV = this.L?.lens?.procs ? this.L.lens : null, e0 = picEntry(this.pic, p), ev = NV !== null && e0 ? procEntry(e0, NV) : e0;
+    const ids = new Set(parts.map(x => x.id)), kinds = new Set(parts.map(x => x.k));
+    const e = ev ? procEntry(ev, { procs: ids, pkey: `\u0002drawn:${[...ids].sort().join("\u0001")}` }) : null;
+    return { e, kinds, parts };
+  }
+  // ((FIX-2Ci, item 2) Files row R as the record REC of its tree row draws it at a turn: its kinds those REC's parts draw, in
+  // their colours, its colour the row's, its last touch theirs; R itself when REC draws no process's part but is lit (its
+  // red); null when nothing of it is lit.)
+  filesAsDrawn(r, rec) {
+    if (!rec || !(rec.by != null || rec.color)) return null;
+    const d = this.drawnEntry(r.path, rec);
+    if (d === null) return r;
+    if (d.e === null) return null;
+    const kinds = filesKindsOf(d.e).filter(x => d.kinds.has(x.k));
+    if (!kinds.length) return null;
+    const kc = d.parts.length > 1 ? Object.fromEntries(d.parts.map(x => [x.k, x.color])) : null;
+    return { ...r, last: filesLastOf(d.e) ?? r.last, kinds, kc, color: r.sens ? RED : rec.color ?? r.color };
   }
   // ((RENDERCUT-2C) The chips' counts (counts) and the ⚠ chip's (alertCount) worked out in the turn that changed the layout
   // or the picture (a relayout, a commit), after the flow has taken it, so the bar's and the chips' renders find them made:
@@ -5158,7 +5190,7 @@ export class Monitor {
     if (red) for (const k of red) keys.add(k);
     if (look) for (const k of look) keys.add(k);
     if (meterOnly) for (const k of meterOnly) keys.add(k);
-    const pic = this.pic, colorOf = id => { const pr = picProc(pic, id); return pr ? procColor(pr) : undefined; }, root = this.list?.pinned?.() ?? null;
+    const pic = this.pic, colorOf = id => { const pr = picProc(pic, id); return pr ? procColor(pr) : undefined; }, root = this.list?.pinned?.() ?? null, fresh = F.turn.fresh;
     for (const k of keys) {
       const r = R.get(k);
       if (!r) continue;
@@ -5168,6 +5200,11 @@ export class Monitor {
       const was = k === root && this.rootWas?.has(k) ? this.rootWas : (this.rowsWas ??= new Map()), rec = was.get(k) ?? null;
       const t = turnLook(r, rec, pend, this.list?.kindsOf?.(r) ?? null, colorOf);
       if (!meterOnly?.has(k) || W.has(k)) was.set(k, t);
+      // ((FIX-2Ci, item 2; REV-FIX-2Ce's issue 2) A row not shown yet (a staying process's ripple on its way to it) whose look
+      // has a part of a fresh process shows at once in that look, as that process is drawn as it stands, the staying one's
+      // part still waiting for its own light: it was left out of the tree a quarter second at the ✕ while the files Inspector
+      // listed it and 👁 counted it. (Its folders show with it: list.js hidden.)
+      if (fresh.size && F.waits(k) !== null && partsOf(t).some(p => fresh.has(p.id))) { F.waiting.delete(k); F.waitBy.delete(k); F.shown = true; }
       // (Its meter as its look leaves it: none when nothing of it is lit, else in its look's colour.)
       const M = this.metersWas ??= new Map(), m = M.get(r.id);
       if (t.by === null && !t.sens && !t.sensIn) M.set(r.id, { goal: 0, color: null, sens: false });
@@ -6745,7 +6782,7 @@ export class Monitor {
     const whoOf = p => { const e = picEntry(this.pic, p); return Array.isArray(e?.who) ? e.who : null; };
     const leaks = p => { if (S1 === null || Sd === undefined) return false; const who = whoOf(p); return Boolean(who) && who.some(w => Array.isArray(w) && !S1.has(w[0]) && (Sd === null || Sd.has(w[0]))); };
     const shares = p => { if (turn === null) return false; const who = whoOf(p); return Boolean(who) && who.some(w => Array.isArray(w) && turn.fresh.has(w[0])); };
-    const litNow = k => { const rec = (k === root && this.rootWas?.has(k) ? this.rootWas : this.rowsWas)?.get(k); return Boolean(rec && (rec.by != null || rec.color)); };
+    const recOf = k => (k === root && this.rootWas?.has(k) ? this.rootWas : this.rowsWas)?.get(k) ?? null;
     for (let i = 0; i < all.length; i++) {
       const r = all[i];
       let t = r?.key != null ? W.get(r.key) : undefined;
@@ -6754,7 +6791,9 @@ export class Monitor {
       out ??= all.slice(0, i);
       back = true;
       (keys ??= new Set()).add(r.key);
-      if (leaks(r.path) || shares(r.path)) { if (litNow(r.key)) out.push(r); continue; }
+      // ((FIX-2Ci, item 2; REV-FIX-2Ce's issue 2) Listed by the parts its tree row draws (filesAsDrawn), not as it is now: at
+      // the ✕ it listed rg's read of src/shared.rs 400 ms before the row drew it.)
+      if (leaks(r.path) || shares(r.path)) { const d = this.filesAsDrawn(r, recOf(r.key)); if (d) { out.push(d); if (d !== r) moved = true; } continue; }
       by ??= new Map((this.filesSeen ?? this.filesDrawn ?? []).map(x => [x.path, x]));
       const old = by.get(r.path);
       if (old) { out.push(old); if (old !== r) moved = true; }
