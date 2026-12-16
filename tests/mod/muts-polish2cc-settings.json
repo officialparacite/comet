@@ -8,7 +8,7 @@
  [
   "PS-1 the window's own listener not drawn (73e8774e's window)",
   "settings.js",
-  "      .on_hover((on, cx) => this.windowSaid(on, cx))\n",
+  ".on_hover((on, cx) => this.windowSaid(on, cx))",
   ""
  ],
  [

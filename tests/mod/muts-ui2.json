@@ -108,10 +108,10 @@
   "Math.floor(h)"
  ],
  [
-  "H1 no window observers during a HEAP drag",
+  "H1 no window observers during a HEAP drag (re-aimed POLISH-2Cc: its line changed)",
   "main.js",
-  "    if (heap) root = root.on_window_mouse_move(",
-  "    if (false) root = root.on_window_mouse_move("
+  "    root = heap ? root.on_window_mouse_move(on.heapMove)",
+  "    root = false ? root.on_window_mouse_move(on.heapMove)"
  ],
  [
   "H2 a release anywhere tracks",

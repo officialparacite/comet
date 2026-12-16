@@ -3907,6 +3907,42 @@ export class Monitor {
     this.toldIn(el, cx);
     if (again) this.toldAgain(el, depth - 1, cx);
   }
+  // ((POLISH-2Cc, REV-POLISH-2C's issue 4) comet's whole view (its root), the part around every part: GPUI tells it after all
+  // of them, so told entered again (a key, then a first move anywhere over comet: the top bar's search field and the hint
+  // bar as well as the map's column, whose map-scroll did it alone) the entries its move didn't tell go (toldPart), a files
+  // row's words over the search field's among them; and so does the tree's own row unless the move is over the tree's list
+  // (map-scroll told in it: its hit test tells its own; after a key its "left" was dropped and it heard nothing since).)
+  toldRoot(on, cx) {
+    const again = Boolean(on && this.inParts?.has("comet"));
+    this.toldPart("comet", on, cx);
+    if (again && !this.told?.has("map-scroll")) this.ownLeft(cx);
+    // (Moves in the window watched (winMoved) only while the pointer is over comet, or GPUI dropped the root's "left" after a
+    // key: b2.mjs 124's rule, no window observer otherwise. The root drawn again for it, once each way.)
+    if (Boolean(on) !== Boolean(this.rootIn)) { this.rootIn = Boolean(on); cx?.notify?.(); }
+  }
+  // ((POLISH-2Cc) The tree's and the canvas's own parts let go (their hit tests tell their exits): the pointer isn't over them.)
+  ownLeft(cx) { this.list?.left?.(cx); this.canvas?.hovered?.(false, cx); }
+  // ((POLISH-2Cc, REV-POLISH-2C's issue 4) Every pointer move in the window while the pointer is over comet (the root's window
+  // observer, which runs before any part's listeners; drawn while rootIn): one off comet's box while entries are kept arms
+  // one 0 ms timer, which runs once the move's listeners have. The entries still kept then are parts GPUI won't tell an exit
+  // for (after a key it counted nothing as hovered and Herdr dropped each "left" while the pointer stayed inside, and a move
+  // off comet tells comet nothing: a files row's words stood until HINT_REST_MS passed with no move over comet, and came
+  // back with the next): their exits are told then and the observer goes (leftUnseen). A move over comet, or off it with
+  // nothing kept, sets no timer.)
+  winMoved(e, cx) {
+    const l = e?.local_position, b = e?.bounds;
+    if (!l || !b || !(b.width > 0 && b.height > 0)) return;
+    this.offComet = !(l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height);
+    if (!this.offComet || this.offTask || this.closed || !cx?.timer || (!this.hovers.length && !this.inParts?.size)) return;
+    this.offTask = cx.timer.after(0, cx => { this.offTask = null; if (this.offComet && !this.closed) this.leftUnseen(cx); });
+  }
+  leftUnseen(cx) {
+    if (this.rootIn) { this.rootIn = false; cx?.notify?.(); }
+    if (!this.hovers.length && !this.inParts?.size) return;
+    for (const h of this.hovers.filter(x => !x.own)) this.hover(h.it, h.depth, false, cx, h.el);
+    this.ownLeft(cx);
+    this.inParts?.clear();
+  }
   // ((MOTION, item 4) A chip's words go when the pointer has left comet: GPUI tells no part the pointer went when it leaves
   // the window (its hover events come with moves; VR-PC1 saw a chip's words stay 12 s after the pointer was taken off
   // the window). While a chip is under the pointer, one timer: no move over comet for CHIP_REST_MS, its entry goes.)
@@ -6864,7 +6900,11 @@ export class Monitor {
     // ((MOTION, item 4) Every pointer move over comet marked: a chip's words go once there's been none for CHIP_REST_MS.)
     // ((FIXF-2) And any hover's words: hintMoved.)
     root = root.on_mouse_move(on.moved);
-    if (heap) root = root.on_window_mouse_move(on.heapMove).on_window_mouse_up("left", on.heapUp);
+    // ((POLISH-2Cc, REV-POLISH-2C's issue 4) comet's whole view told as the part around every part (toldRoot), and while the
+    // pointer is over it every pointer move in the window watched for one off it (winMoved): the words a key left behind go
+    // once the pointer is on the top bar or the hint bar, or off comet.)
+    root = root.on_hover(on.hovered);
+    root = heap ? root.on_window_mouse_move(on.heapMove).on_window_mouse_up("left", on.heapUp) : this.rootIn ? root.on_window_mouse_move(on.winMoved) : root;
     const ch = this.chrome(), body = h_flex().id("comet-body").relative().flex_1().min_h(0).w_full().overflow_hidden().px(ch.x).py(ch.y)
       .on_mouse_down("left", on.press).child(col);
     return root.child(this.top).child(body).child(this.hint).child(this.kinds).child(this.menuPart).child(this.lookPart);
@@ -6979,7 +7019,10 @@ function rootOn(pk) {
     sized: (size, cx) => mine()?.sized(size, cx),
     // (A pane takes the keyboard only when clicked: a pointer passing over it leaves it with the terminal.)
     moved: (_e, cx) => { const m = mine(); if (!m) return; m.hintMoved(cx); if (m.form !== "pane") m.claimMoved(cx); },
-    heapMove: (e, cx) => mine()?.heapMove(e, cx),
+    // ((POLISH-2Cc) The root told entered or left (toldRoot); a move anywhere in the window (winMoved), a HEAP drag's too.)
+    hovered: (on, cx) => mine()?.toldRoot(on, cx),
+    winMoved: (e, cx) => mine()?.winMoved(e, cx),
+    heapMove: (e, cx) => { const m = mine(); if (!m) return; m.heapMove(e, cx); m.winMoved(e, cx); },
     heapUp: (e, cx) => mine()?.heapUp(e, cx),
     press: (_e, cx) => mine()?.press(cx),
   };

@@ -260,6 +260,28 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   // long as the pointer stays inside it (materialize.rs), so no part is told anything, and the next move tells every part
   // the pointer is in as entered again, the part first.)
   w.keyed = () => { w.pointer = new Set(); };
+  // ((POLISH-2Cc) The pointer moved off comet (onto another pane or Herdr's own parts, still in the window): GPUI runs every
+  // window observer first (window.rs dispatch_mouse_event: after the capture phase, before the bubble phase), each with the
+  // pointer outside its element's box (Herdr's local_position), then tells each part it still counts hovered its exit, in
+  // its order; the timers after that move. OUT: how far left of and above comet's box, in Herdr's px.)
+  w.leave = async (out = 40) => {
+    await S.advance(0);
+    const t = w.tree(), z = w.h.zoom ?? 1, ev = { position: { x: 100 - out * z, y: 100 - out * z }, local_position: { x: -out * z, y: -out * z }, bounds: { x: 100, y: 100, width: 1000 * z, height: 700 * z }, modifiers: {} };
+    for (const n of t.all.filter(n => n.handlers.on_window_mouse_move)) w.fire(n, "on_window_mouse_move", ev);
+    const tells = [];
+    for (const id of [...w.pointer]) { w.pointer.delete(id); const n = w.byId(id, t); if (n?.handlers.on_hover) tells.push([n, false]); }
+    for (const [n, hov] of w.gpuiOrder(tells, t)) w.fire(n, "on_hover", hov);
+    await S.advance(0);
+    return w.frame();
+  };
+  // ((POLISH-2Cc) A pointer move over comet as its window observers see it (the pointer inside its box, AT in Herdr's px from
+  // its top left), then the timers after that move. The parts' own listeners aren't told: w.moveTo does that.)
+  w.within = async (at = { x: 50, y: 50 }) => {
+    const t = w.tree(), z = w.h.zoom ?? 1, ev = { position: { x: 100 + at.x * z, y: 100 + at.y * z }, local_position: { x: at.x * z, y: at.y * z }, bounds: { x: 100, y: 100, width: 1000 * z, height: 700 * z }, modifiers: {} };
+    for (const n of t.all.filter(n => n.handlers.on_window_mouse_move)) w.fire(n, "on_window_mouse_move", ev);
+    await S.advance(0);
+    return w.frame();
+  };
   // The map's canvas (canvas.js) finds what's under the pointer itself: the map's parts have no handlers. To
   // point at one, the checks find a spot (Herdr's px in the canvas) where it's the topmost part drawn, from
   // what's drawn (each part's box summed up from the canvas, in paint order: GPUI's rule for hitboxes, the

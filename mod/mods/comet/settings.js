@@ -666,12 +666,32 @@ export class SettingsWindow {
   // been told in that move, and an entry it didn't tell (a row's too) is a part the pointer left unseen: those go. A key,
   // then a first move onto no part, or onto another row and then off it, kept the last part's words over the window.)
   windowSaid(on, cx) {
+    // ((POLISH-2Cc) Moves in the window watched (windowMoved) only while the pointer is over this window.)
+    if (Boolean(on) !== Boolean(this.inWin)) { this.inWin = Boolean(on); cx.notify(); }
     if (!on) return;
     const n = this.hovers.size;
     for (const k of [...this.hovers.keys()]) if (!this.told?.has(k)) this.hovers.delete(k);
     if (this.hovers.size === n) return;
     this.hover = topSaid(this.hovers);
     cx.notify();
+  }
+  // ((POLISH-2Cc, REV-POLISH-2C's issue 4) Every pointer move in the window while the pointer is over this one (an observer,
+  // run before any part's listeners): one off this window while entries are kept arms one 0 ms timer, which runs once the
+  // move's listeners have; the entries still kept then are parts GPUI won't tell an exit for (a key, then a move off the
+  // window), and go, the observer with them.)
+  windowMoved(e, cx) {
+    const l = e?.local_position, b = e?.bounds;
+    if (!l || !b || !(b.width > 0 && b.height > 0)) return;
+    this.off = !(l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height);
+    if (!this.off || this.offTask || !cx?.timer) return;
+    this.offTask = cx.timer.after(0, cx => {
+      this.offTask = null;
+      if (!this.off || this.leaving) return;
+      this.inWin = false;
+      this.hovers.clear();
+      this.hover = null;
+      cx.notify();
+    });
   }
 
   // ((CUR) No cursor row outlined: there's no keyboard.)
@@ -870,7 +890,7 @@ export class SettingsWindow {
           .child(div().text_size(11 * U).font_semibold().text_color(AMBER).child(k))
           .child(div().text_size(11 * U).text_color(DIM).child(w))));
     return v_flex().id("comet-settings").size_full().bg(POPOVER)
-      .on_hover((on, cx) => this.windowSaid(on, cx))
+      .on_hover((on, cx) => this.windowSaid(on, cx)).when(Boolean(this.inWin), el => el.on_window_mouse_move((e, cx) => this.windowMoved(e, cx)))
       .when(this.naming !== null, el => el.key_context(NAME_CONTEXT))
       .track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .on_action(UNNAME, (_e, cx) => this.unname(cx))

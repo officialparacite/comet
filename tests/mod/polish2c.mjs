@@ -6,12 +6,13 @@
 //   the "left" events: the next move tells the whole chain again) and in a paint's order:
 //   held      the eye-off mark's words (the owner's PC: the files head's words over it), comet's layout and a pane;
 //   text      the text size control's − and + (as deep as the control around them);
-//   sweep     every hovered part drawn in comet's layout, with History on, and in a docked pane;
+//   sweep     every hovered part drawn in comet's layout, with History on, and in a docked pane; ((POLISH-2Cc) after a key,
+//             a first move onto another part (the top bar's, a files row) and off comet (main.js toldRoot, winMoved));
 //   own       a tree row rested on, through a key and the next move on it: its pointing never let go (the tree's rows are
 //             found by the list's own hit test, which tells their exits itself);
 //   settings  comet's settings window: a row's choices and steppers, the section tabs; ((POLISH-2Cc) after a key, a first
-//             move onto another row, then off it, and onto no part (the window, told after every part: settings.js
-//             windowSaid));
+//             move onto another row, then off it, onto no part (the window, told after every part: settings.js
+//             windowSaid) and off the window (windowMoved));
 //   alert     an alert's tree rows coming in change in the frame ⚠ and the files Inspector do (PC-2C: ⚠ and the list at
 //             7.34 s, the red rows at 7.54 with the alert's place lost), its place lost or on time;
 //   cap       the cable cap's `+N` pill (PC-2C: never seen in a real-app shot): its box inside the visible layer (the tree's
@@ -96,6 +97,8 @@ async function sweep(w, label) {
   const m = w.monitor(), bad = [];
   await clean(w);
   const idle = mask(hintNow(w)), ids = hovered(w);
+  // ((POLISH-2Cc) The pointer off every part: comet watches no window moves (b2.mjs 124's rule).)
+  if (w.byId("comet")?.handlers.on_window_mouse_move) bad.push("off every part: comet watches the window's moves");
   for (const id of ids) {
     if (!drawnHov(w, id)) continue;
     const self = await ownWords(w, id), own = mask(self) !== idle;
@@ -103,6 +106,11 @@ async function sweep(w, label) {
     await w.point(id);
     const chain = hintNow(w);
     if (own && mask(chain) !== mask(self)) bad.push(`${id}: GPUI's order says "${chain.slice(0, 90)}", the part "${self.slice(0, 90)}"`);
+    // ((POLISH-2Cc) A move over comet as its window observer sees it: nothing let go.)
+    await w.within();
+    if (mask(hintNow(w)) !== mask(chain)) bad.push(`${id}: a move over comet (its window observer) says "${hintNow(w).slice(0, 90)}", before "${chain.slice(0, 90)}"`);
+    const R = w.byId("comet");
+    if (R?.handlers.on_hover && !R.handlers.on_window_mouse_move) bad.push(`${id}: the pointer on it, comet doesn't watch the window's moves`);
     // (The next pictures: the parts drawn again, the pointer still.)
     w.core.push(againPic(m));
     for (let i = 0; i < 10; i++) { await w.frame(100); if (w.byId(id)) w.bubble(w.byId(id), "on_mouse_move", { position: { x: 10, y: 10 }, pressed_button: null, modifiers: {} }); }
@@ -126,9 +134,39 @@ async function sweep(w, label) {
         if (mask(hintNow(w)) !== mask(outer)) bad.push(`${id}: a key, then onto ${up[0]}: "${hintNow(w).slice(0, 90)}", ${up[0]}'s own "${outer.slice(0, 90)}"`);
       }
     }
+    // ((POLISH-2Cc, REV-POLISH-2C's issues 4 and 5) A key, then a first move straight onto another part (a part of the top
+    // bar, a files row: GPUI tells that part's chain alone, entered, comet's whole view last): that part's words, as pointed
+    // at from nothing. And a key, then a first move off comet (GPUI tells comet's parts nothing; the window's observers see
+    // the move): the idle words at once.)
+    for (const q of others(w, id)) {
+      await clean(w);
+      if (!drawnHov(w, q)) continue;
+      await w.point(q); const qWords = hintNow(w);
+      await clean(w);
+      if (!drawnHov(w, id) || !drawnHov(w, q)) continue;
+      await w.point(id); w.keyed(); await w.point(q);
+      if (mask(hintNow(w)) !== mask(qWords)) bad.push(`${id}: a key, then onto ${q}: "${hintNow(w).slice(0, 90)}", ${q}'s own "${qWords.slice(0, 90)}"`);
+    }
+    await clean(w);
+    if (drawnHov(w, id)) {
+      await w.point(id); w.keyed(); await w.leave();
+      if (mask(hintNow(w)) !== idle) bad.push(`${id}: a key, then off comet: "${hintNow(w).slice(0, 90)}", the idle words "${idle.slice(0, 90)}"`);
+      // ((POLISH-2Cc) And comet no longer watching the window's moves (b2.mjs 124's rule: only while the pointer is over it).)
+      if (w.byId("comet")?.handlers.on_window_mouse_move) bad.push(`${id}: a key, then off comet: the root still watches the window's moves`);
+    }
   }
   await clean(w);
   return { n: ids.length, bad };
+}
+// ((POLISH-2Cc) The parts a sweep moves to after a key from part ID: the first part of the top bar and the first files row
+// drawn with a hover handler, neither ID nor around it nor inside it.)
+function others(w, id) {
+  const c = w.chain(id), all = hovered(w), out = [];
+  for (const re of [/^top-/, /^files-row:/]) {
+    const q = all.find(x => re.test(x) && x !== id && !c.includes(x) && drawnHov(w, x) && !w.chain(x).includes(id));
+    if (q) out.push(q);
+  }
+  return out;
 }
 
 // ---- held, text, sweep: the hint bar's words in GPUI's order -------------------------------------------------------
@@ -174,7 +212,7 @@ if (on("sweep")) {
     assert(r.n >= 20, `(${view}) (${r.n} hovered parts drawn)`);
     assert.deepEqual(r.bad, [], `(${view}) every hovered part's words`);
     noErrors(w);
-    pass(`${view}: each of its ${r.n} hovered parts says its own words when pointed at in GPUI's order and a paint's, after the next pictures, after a key and the next move, and after a key and a move onto the part around it`);
+    pass(`${view}: each of its ${r.n} hovered parts says its own words when pointed at in GPUI's order and a paint's, after the next pictures, after a key and the next move, after a key and a move onto the part around it, and (POLISH-2Cc) after a key and a first move onto another part (the top bar's, a files row) or off comet`);
   }
 }
 
@@ -185,20 +223,58 @@ if (on("own")) {
   const evAt = q => { const z = w.h.zoom ?? 1; return { position: { x: 100 + q.x * z, y: 100 + q.y * z }, local_position: { x: q.x * z, y: q.y * z }, modifiers: {} }; };
   const k = [...m.list.places().at.keys()][5], b = m.rowBox(k), q = { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 };
   assert.equal(m.list.hit(q)?.el, `row:${k}`, "(the row under the pointer)");
-  w.pointer.add("map-scroll"); w.fire(w.byId("map-scroll"), "on_hover", true); w.fire(w.byId("map-scroll"), "on_mouse_move", evAt(q)); await w.frame();
-  for (let i = 0; i < 20; i++) await w.frame(50);
+  // ((POLISH-2Cc) A move onto the list as GPUI tells it: the list's hover (entered when it wasn't), its move (the list's hit
+  // test), then comet's whole view around it (its root: entered when it wasn't, told last) and the root's move.)
+  const onList = async () => {
+    const root = w.byId("comet");
+    if (!w.pointer.has("map-scroll")) { w.pointer.add("map-scroll"); w.fire(w.byId("map-scroll"), "on_hover", true); }
+    w.fire(w.byId("map-scroll"), "on_mouse_move", evAt(q));
+    if (root?.handlers.on_hover && !w.pointer.has("comet")) { w.pointer.add("comet"); w.fire(root, "on_hover", true); }
+    if (root) w.fire(root, "on_mouse_move", evAt(q));
+    await w.frame();
+  };
+  const rest = async () => { await clean(w); await onList(); for (let i = 0; i < 20; i++) await w.frame(50); };
+  await rest();
   const P0 = JSON.stringify(m.pointing?.P ?? null), words = hintNow(w);
   assert(m.pointing?.P, "(resting on the row: it's pointed at)");
-  // (A key, then the next move on the same spot: GPUI tells the list entered again, then its move.)
+  // (A key, then the next move on the same spot: GPUI tells the list entered again, then its move, then the root.)
   w.keyed(); await S.advance(0);
-  w.pointer.add("map-scroll"); w.fire(w.byId("map-scroll"), "on_hover", true); w.fire(w.byId("map-scroll"), "on_mouse_move", evAt(q)); await w.frame();
+  await onList();
   for (let i = 0; i < 20; i++) {
     assert.equal(JSON.stringify(m.pointing?.P ?? null), P0, `a key and the next move on the row: still pointed at, ${i * 50} ms on`);
     assert.equal(hintNow(w), words, `and its words (${i * 50} ms on)`);
     await w.frame(50);
   }
+  // ((POLISH-2Cc, REV-POLISH-2C's issue 4) A key on the row, then a first move onto the top bar's search field (GPUI tells
+  // the field and comet's root, entered; the list nothing, its "left" dropped): the row let go (no light, nothing pointed
+  // at), the field's words. And a key on the row, then a first move off comet: the row let go, the idle words.)
+  await clean(w);
+  const findWords = (await w.point("top-find"), hintNow(w)), idle = (await clean(w), hintNow(w));
+  for (const [what, go, want] of [["onto the search field", () => w.point("top-find"), findWords], ["off comet", () => w.leave(), idle]]) {
+    await rest();
+    assert(m.list.hot && m.pointing?.P, `(${what}) (resting on the row: lit and pointed at)`);
+    w.keyed(); await go();
+    for (let i = 0; i < 10; i++) await w.frame(50);
+    assert(!m.list.hot && !m.hovers.some(h => h.own), `a key on the row, then ${what}: the row let go (${JSON.stringify(m.hovers.map(h => h.el))})`);
+    assert.equal(hintNow(w), want, `a key on the row, then ${what}: ${what === "off comet" ? "the idle words" : "the field's words"}`);
+  }
   noErrors(w);
-  pass("a tree row rested on, then a key and the next move on it: pointed at every frame, its words kept (its entry is the tree's own, never taken for one left unseen)");
+  // ((POLISH-2Cc) And what an exit does is done for a part let go off comet: the process history half rested on holds still
+  // (main.js histHold); a key, then a first move off comet lets it go.)
+  {
+    // (h2.mjs's histWorld: the fixture scene's second picture, git, nvim and cat ended, History on.)
+    (await loadMod()).main.forgetHistories?.();
+    const w2 = await world({ pics: [{ ...JSON.parse(JSON.stringify(scene[1])), comet: 1, kind: "picture" }], history: 300, size: [2200, 1200] }), m2 = w2.monitor();
+    await w2.frame(); for (let i = 0; i < 10; i++) await w2.frame(50);
+    assert(drawnHov(w2, "insp-hist"), "(the process history half drawn)");
+    await w2.point("insp-hist");
+    assert(m2.histHolds?.procs, "(resting on the history half: it holds still)");
+    w2.keyed(); await w2.leave();
+    for (let i = 0; i < 4; i++) await w2.frame(50);
+    assert(!m2.histHolds?.procs, "a key on the history half, then a first move off comet: its hold let go");
+    noErrors(w2);
+  }
+  pass("a tree row rested on, then a key and the next move on it: pointed at every frame, its words kept (its entry is the tree's own, never taken for one left unseen); (POLISH-2Cc) a key on it, then a first move onto the search field or off comet: the row let go, the field's or the idle words; a key on the process history half, then off comet: its hold let go");
 }
 
 // ---- settings: comet's settings window ------------------------------------------------------------------------------
@@ -223,6 +299,17 @@ async function settingsWin(w) {
     await W.draw(); await W.draw();
   };
   W.point = id => W.moveTo(id == null ? [] : W.chain(id));
+  // ((POLISH-2Cc) The pointer off the window: its window observers first (the pointer outside the window's box), then each
+  // part still counted hovered told its exit, then the timers after that move.)
+  W.leave = async () => {
+    await S.advance(0);
+    const ev = { position: { x: 20, y: 20 }, local_position: { x: -60, y: -60 }, bounds: { x: 80, y: 80, width: 900, height: 600 }, modifiers: {} };
+    for (const n of W.t.all.filter(n => n.handlers.on_window_mouse_move)) w.fire(n, "on_window_mouse_move", ev);
+    const ix = new Map(W.t.all.map((n, i) => [n, i])), tells = [];
+    for (const id of [...W.pointer]) { W.pointer.delete(id); const n = W.sid(id); if (n?.handlers.on_hover) tells.push([n, false]); }
+    for (const [n, hov] of tells.sort((a, b) => ix.get(b[0]) - ix.get(a[0]))) w.fire(n, "on_hover", hov);
+    await S.advance(0); await W.draw(); await W.draw();
+  };
   W.own = async id => { await W.point(null); w.fire(W.sid(id), "on_hover", true); await W.draw(); await W.draw(); const t = W.hint(); w.fire(W.sid(id), "on_hover", false); await W.draw(); await W.draw(); return t; };
   W.click = async id => { w.bubble(W.sid(id), "on_click", { click_count: 1, modifiers: {} }, W.t); await W.draw(); await W.draw(); await w.frame(16); await W.draw(); };
   await W.draw(); await W.draw();
@@ -270,6 +357,10 @@ if (on("settings")) {
       }
       await W.point(null); await W.point(id); W.pointer = new Set(); await W.moveTo(winIds());
       if (W.hint() !== idle) bad.push(`${id}: a key, then onto no part: "${W.hint().slice(0, 80)}", the idle words "${idle.slice(0, 80)}"`);
+      // ((POLISH-2Cc, REV-POLISH-2C's issue 4) A key, then a first move off the window: GPUI tells its parts nothing, its
+      // window observer sees the move: the idle words.)
+      await W.point(null); await W.point(id); W.pointer = new Set(); await W.leave();
+      if (W.hint() !== idle) bad.push(`${id}: a key, then off the window: "${W.hint().slice(0, 80)}", the idle words "${idle.slice(0, 80)}"`);
     }
   }
   assert(controls >= 6, `(${controls} parts inside a row: choices and steppers)`);
@@ -286,7 +377,7 @@ if (on("settings")) {
   assert(!W.sid("settings-preset-save") && W.sid("settings-preset-name"), "(the click put the name field in its place)");
   assert.doesNotMatch(W.hint(), /Save the settings as they are now as a preset of your own/, `Save as preset gone: its words gone too (${W.hint().slice(0, 80)})`);
   noErrors(w);
-  pass(`comet's settings window: each part says its own words in GPUI's order, after a key, and a row's after a key and a move onto it (${controls} choices and steppers inside rows); after a key and a first move onto another row that row's (${others} parts), then off it and after a key and a move onto no part the idle words; a part gone from under the pointer takes its words with it`);
+  pass(`comet's settings window: each part says its own words in GPUI's order, after a key, and a row's after a key and a move onto it (${controls} choices and steppers inside rows); after a key and a first move onto another row that row's (${others} parts), then off it, after a key and a move onto no part and after a key and a move off the window the idle words; a part gone from under the pointer takes its words with it`);
 }
 
 // ---- alert: the alert's rows in the frame ⚠ changes ------------------------------------------------------------------
