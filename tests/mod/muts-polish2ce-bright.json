@@ -14,8 +14,8 @@
  [
   "PE-2 started again only when a layer didn't draw in the first frame back (awayDraw drew them all: never)",
   "main.js",
-  "      if (!this.closed && this.pic && tcx?.timer) { this.keepFading(tcx); this.flowNext(tcx); if (this.flow && this.L?.mode === \"tree\" && this.flowRowsDue(this.flow)) this.flowRowsShow(tcx); }\n      if (this.closed || !due?.size) return;\n",
-  "      if (this.closed || !due?.size) return;\n      if (!this.closed && this.pic && tcx?.timer) { this.keepFading(tcx); this.flowNext(tcx); if (this.flow && this.L?.mode === \"tree\" && this.flowRowsDue(this.flow)) this.flowRowsShow(tcx); }\n"
+  "      if (!this.closed && this.pic && tcx?.timer) { this.keepFading(tcx); this.flowNext(tcx); if (this.flow && this.L?.mode === \"tree\" && this.flowRowsDue(this.flow)) this.flowRowsShow(tcx); }\n      // ((POLISH-2Cg; REV-POLISH-2Ce's trial fix)",
+  "      if (this.closed || !due?.size) return;\n      if (!this.closed && this.pic && tcx?.timer) { this.keepFading(tcx); this.flowNext(tcx); if (this.flow && this.L?.mode === \"tree\" && this.flowRowsDue(this.flow)) this.flowRowsShow(tcx); }\n      // ((POLISH-2Cg; REV-POLISH-2Ce's trial fix)"
  ],
  [
   "PE-3 the layout drawn on a first frame back never marked (the review's try: rows from their level before the spell)",

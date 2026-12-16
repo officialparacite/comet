@@ -8,8 +8,8 @@
  [
   "PG-1 the flow not stepped to now on the way back (60b4d98e: its waits let go only at the first layout, a second on)",
   "main.js",
-  "    this.flowCatch();\n",
-  ""
+  "    const asked = this.awayDrawn === true, caught = this.flowCatch();\n",
+  "    const asked = this.awayDrawn === true, caught = false;\n"
  ],
  [
   "PG-2 stepped only when more than 1.5 s behind (a spell of a second or so left to the first layout)",

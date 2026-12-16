@@ -734,6 +734,7 @@ if (on("meters")) {
       assert(Number.isFinite(tick), `(${what}) (the loop's check timer found)`);
       while (H().clock < tick + 10) { await S.settle(); await S.advance(Math.min(50, tick + 10 - H().clock)); await S.settle(); }
     }
+    const beat0 = m.loopAt, tick0 = V.short ? H().timers.find(t => !t.cancelled && t.every === 1000 && t.view === w.root)?.at : null;
     if (V.zoom) { H().panes = [{ ...TERM, zoomed: true }, PANE_R]; S.call(w.root, "event", cx => cx.notify()); }
     else S.setShared("layout", "comet");
     if (V.pic && V.pic !== "late") { const T = H().clock + 50; w.core.push(pic(T, 8, 6, V.pic === "retouch" ? T - 100 : at)); }
@@ -742,7 +743,9 @@ if (on("meters")) {
       await S.settle(); await S.advance(V.short ? 100 : 250); await S.settle();
     }
     if (V.pic) assert.equal(m.hidSpell, true, `(${what}) (the loop marked the spell)`);
-    if (V.short) assert.notEqual(m.hidSpell, true, `(${what}) (nothing marked the spell: it fell between the loop's checks)`);
+    // ((POLISH-2Cg) Between the loop's checks and turns: none of them saw it (the copy's own timers may mark it now: main.js
+    // offSeen).)
+    if (V.short) assert(m.loopAt === beat0 && tick0 > H().clock, `(${what}) (no check of the copy's and no turn of its loop in the spell: it fell between them)`);
     // (Back: the first frame drawn with no timer run before it.)
     if (V.zoom) H().panes = [TERM, PANE_R];
     else S.setShared("layout", "ram");
@@ -947,9 +950,12 @@ if (on("bulb")) {
       let at = tick;
       while (end - at - 10 >= 1900) at += 1000;
       while (H().clock < at + 10) await w.frame(Math.min(50, at + 10 - H().clock));
+      const beat0 = m.loopAt, tick0 = H().timers.find(t => !t.cancelled && t.every === 1000 && t.view === w.root)?.at;
       S.setShared("layout", "comet");
       for (let t = 0; t < 400; t += 100) await step(100);
-      assert.notEqual(m.hidSpell, true, `(${what}) (nothing marked the spell)`);
+      // ((POLISH-2Cg) None of the copy's checks nor its loop's turns in the spell (its own timers may mark it now: main.js
+      // offSeen).)
+      assert(m.loopAt === beat0 && tick0 > H().clock, `(${what}) (no check of the copy's and no turn of its loop in the spell)`);
     } else {
       S.setShared("layout", "comet");
       if (withPic) w.core.push(pic(H().clock + 50, 2, touch));
@@ -1211,6 +1217,54 @@ if (on("counts")) {
     assert.deepEqual(first, settled, `(${what}) on the first frame back the strip's kind chips, its ⚠ chip and its files count are its rows' (as settled), not those held for lights that came while it was away`);
     noErrors(w);
     pass(`what a docked pane counts after a return (${what}) with the rows' lights come while it was away: from the first frame back its strip draws ${JSON.stringify(settled)} (held as it went: ${JSON.stringify(held)})`);
+  }
+  // ((POLISH-2Cg, REV-POLISH-2Ce's issue 1) A look away under a second that none of the copy's 1 s checks sees (it starts 10 ms
+  // after one, the loop waiting on comet-core): another tab, comet's own layout or a zoomed neighbour, AWAY ms, while the sixth
+  // picture's lights land. Every frame from the first back to +AFTER ms must draw what a pane that stayed drew at that moment
+  // (the same scene, its 16 ms frames throughout). 06a91cbf: from the first frame back to the first layout, +1,008 ms, the
+  // strip held (write 3 for 6, ⚠ 0 for 1, files 3 for 7); 60b4d98e: the first frame.)
+  const AWAY = 896, AFTER = 1200;
+  const shortRun = async how => {
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k, k === 6)); if (k < 6) for (let i = 0; i < 10; i++) await w.frame(50); }
+    for (let t = 0; t < 120; t += 16) await w.frame(16);
+    for (let t = 0; t < 300; t += 16) await w.frame(16);
+    // (To 10 ms after the copy's 1 s check, in 16 ms frames and then the rest.)
+    const tick = Math.min(...H().timers.filter(t => !t.cancelled && t.every === 1000 && t.view === w.root).map(t => t.at));
+    while (H().clock < tick + 10) { const d = Math.min(16, tick + 10 - H().clock); if (d === 16) await w.frame(16); else { await S.settle(); await S.advance(d); await S.settle(); } }
+    const t0 = H().clock, held = drawnOf(w, m), out = [], beat = m.loopAt, checks = () => H().timers.find(t => !t.cancelled && t.every === 1000 && t.view === w.root)?.at;
+    if (how === "stay") { while (H().clock - t0 < AWAY + AFTER) { await w.frame(16); out.push([H().clock - t0, JSON.stringify(drawnOf(w, m))]); } noErrors(w); return { out, held }; }
+    if (how === "layout") S.setShared("layout", "comet");
+    else if (how === "zoom") H().panes = [{ ...TERM, zoomed: true }, PANE_R];
+    else H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
+    S.call(w.root, "event", cx => cx.notify());
+    const tickAt = checks();
+    for (let t = 0; t < AWAY; t += 16) await w.frame(16);
+    const quiet = m.loopAt === beat && tickAt > H().clock;
+    if (how === "layout") S.setShared("layout", "ram");
+    else if (how === "zoom") H().panes = [TERM, PANE_R];
+    else H().spaces = [riftSpace()];
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    w.draw();
+    out.push([H().clock - t0, JSON.stringify(drawnOf(w, m))]);
+    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    while (H().clock - t0 < AWAY + AFTER) { await w.frame(16); out.push([H().clock - t0, JSON.stringify(drawnOf(w, m))]); }
+    noErrors(w);
+    return { out, held, quiet };
+  };
+  const stay = await shortRun("stay"), at = new Map(stay.out);
+  for (const how of ["tab", "layout", "zoom"]) {
+    if (process.env.POLISH_COUNTS && process.env.POLISH_COUNTS !== `short-${how}`) continue;
+    const r = await shortRun(how);
+    assert(r.quiet, `(short ${how}) (no check of the copy's and no turn of its loop in the spell)`);
+    const off = r.out.filter(([t, d]) => at.get(t) !== d);
+    assert(r.out.length > 50 && r.out.every(([t]) => at.has(t)), `(short ${how}) (the frames back at the stayed pane's times: ${r.out.length})`);
+    assert(new Set(stay.out.map(([, d]) => d)).size > 1, "(short) (the stayed pane's strip changes in that time: lights land)");
+    assert.equal(off.length, 0, `(short ${how}, ${AWAY} ms) every frame back draws the strip a pane that stayed drew then: ${off.length} of ${r.out.length} differ, from +${off[0]?.[0] - AWAY} ms (${off[0]?.[1]} where it drew ${at.get(off[0]?.[0])})`);
+    pass(`(POLISH-2Cg) a look away of ${AWAY} ms (${how === "tab" ? "another tab" : how === "layout" ? "comet's own layout" : "a zoomed neighbour"}) none of the copy's checks saw, the sixth picture's lights landing: all ${r.out.length} frames back, from the first, draw the strip's chips, ⚠ and files count as a pane that stayed drew them`);
   }
 }
 

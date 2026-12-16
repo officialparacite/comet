@@ -941,7 +941,9 @@ export class Monitor {
     if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === "string" && k.startsWith("run:") && r) { r.dur = null; r.back = true; }
     for (const map of Object.values(this.lifeWas ?? {})) if (map instanceof Map) for (const rec of map.values()) if (rec && typeof rec === "object") rec.back = true;
     if (this.L) BACK_LAYOUTS.add(this.L);
-    this.flowCatch();
+    // ((POLISH-2Cg, REV-POLISH-2Ce's issue 1; its trial fix) ASKED: whether awayDraw asked the parts that draw the counts to draw
+    // this spell (a spell marked); CAUGHT: whether flowCatch stepped the flow and so worked the counts out again.)
+    const asked = this.awayDrawn === true, caught = this.flowCatch();
     this.awayDrawn = false;
     this.backDue = new Set(LIFE_LAYERS);
     this.backFresh = true;
@@ -950,6 +952,10 @@ export class Monitor {
       const due = this.backDue;
       this.backDue = null;
       if (!this.closed && this.pic && tcx?.timer) { this.keepFading(tcx); this.flowNext(tcx); if (this.flow && this.L?.mode === "tree" && this.flowRowsDue(this.flow)) this.flowRowsShow(tcx); }
+      // ((POLISH-2Cg; REV-POLISH-2Ce's trial fix) A spell no mark saw (one under a frame, or with nothing moving) whose step
+      // moved the counts on: the bar, its chips, the strips and the kinds menu drawn now, as awayDraw asks them in a marked one
+      // (flowRowsShow finds nothing due: the step took the changes in already).)
+      if (caught && !asked && !this.closed && this.L?.mode === "tree") { const key = { key: this.pk }; this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key); }
       if (this.closed || !due?.size) return;
       this.lifeDraw(due);
     });
@@ -3411,7 +3417,7 @@ export class Monitor {
     cx.timer.after(1000, cx => {
       this.fading = false;
       if (this.closed || !this.pic) return;
-      if (hostWindow()?.visible === false || !this.nav.onScreen()) return;
+      if (this.offSeen()) return;
       // (LAG: not during a drag, a wheel or a pinch of the map ((S2A) or a scroll of the list): a second later.)
       if (this.gesture() || this.stagingNow()) { this.keepFading(cx); return; }
       // ((S2C) In stages when heavy: relaySoon.)
@@ -4430,6 +4436,18 @@ export class Monitor {
   // (Moving dots: settings' grid_motion, off by default; the monitor off screen: its window hidden, a pane's tab not shown.)
   motion() { return this.filters?.settings?.grid_motion === true; }
   offScreen() { return hostWindow()?.visible === false || !this.nav.onScreen(); }
+  // ((POLISH-2Cg, REV-POLISH-2Ce's issue 1) Off screen (offScreen) as one of the copy's own timers finds it (the flow's frames,
+  // the life timer, the fade's second; never a render): its spell marked then (hidSpell), as loopCheck marks it at its 1 s
+  // checks and the loop at its turns. Herdr renders nothing of the pane meanwhile, so a look away under a second that fell
+  // between two checks while the loop waited on comet-core came back unmarked: no part was asked to draw (awayDraw), the first
+  // frame back drew every part's last tree, and the step back (flowCatch, from the root's size told again) moved the counts on
+  // with nothing told to draw them: the strip's chips, its ⚠ and its files count held for about a second (write 3 for 6, ⚠ 0
+  // for 1, files 3 for 7). While an agent works the flow's frames (every 16 ms while anything moves) find it within a frame.)
+  offSeen() {
+    if (!this.offScreen()) return false;
+    if (!this.hidSpell && !this.closed && (this.form === "pane" || this.pic)) this.hidSpell = true;
+    return true;
+  }
   // ((MERGE-2M2c2, HARNESS-6C §2) A draw asked for (a new picture taken; a relayout alone, a row's death, doesn't count: no
   // new picture, little work): when, unless one is waiting already (the oldest not drawn yet counts), and how many new
   // pictures came after it (drawMore); any render of the copy or a part lets it go (seenAgain).)
@@ -5056,7 +5074,7 @@ export class Monitor {
     cx.timer.after(wait, cx => {
       if (gen !== this.lifeGen) return;
       this.lifeDue = null;
-      if (this.closed || !this.pic || this.L?.mode !== "tree" || this.offScreen()) return;
+      if (this.closed || !this.pic || this.L?.mode !== "tree" || this.offSeen()) return;
       // (LAG: not during a drag, a wheel or a pinch of the map ((S2A) or a scroll of the list): a little later.)
       if (this.gesture() || this.stagingNow()) { this.lifeTimer(cx, 250, death); return; }
       // ((S2C) In stages when heavy: relaySoon.)
@@ -5172,7 +5190,7 @@ export class Monitor {
     this.flowWait = true;
     cx.timer.after(FRAME_MS, cx => {
       this.flowWait = false;
-      if (this.closed || this.L?.mode !== "tree" || this.flow !== F || this.offScreen()) return;
+      if (this.closed || this.L?.mode !== "tree" || this.flow !== F || this.offSeen()) return;
       const was = F.moving(F.now), now = this.flowNow();
       F.geo(this.flowG(), now);
       F.step(now);
