@@ -257,15 +257,17 @@ export async function macRound(m = null, { busy = false, nav = null } = {}) {
   // when that on failed. (A terminal the list named that the round turned off and that was asked on after its `again` was
   // reckoned is in neither: its own on, answered, lights it.))
   const known = [...list.filter(t => !todo.includes(t)), ...again.filter((t, i) => trackList(back[i])?.includes(t))];
-  // ((FIX-2Cj, REV-FIX-2Ch's issue 2; the lead's call: take the fix) After a failed try (FAILED: serve down as a view of Init
-  // ended, so that end's `close --space mac` was lost with its offs, and serve, back, kept Init open (open.json) recording
-  // what its terminals ran): Init closed in comet-core too, once its offs are done, when no view shows Init's record (NAV's
-  // macUnshown, asked just before the close: a view that opened Init meanwhile keeps it), so Init's next view opens a fresh
-  // Init, never showing what was recorded after his close, and comet-core's own list (`open`, RAM's poll) no longer names
-  // it; comet.open from the answer (Nav share). comet-core's close drops the record of a space not watched all the time and
-  // leaves its terminals tracked (core serve.rs close_space, engine.rs close), so only after the offs; an Init watched all
-  // the time never gets here (the pin, above). A close that fails leaves the round to be run again (FAILED anew).)
-  if (f.failed && nav?.macUnshown?.()) {
+  // ((FIX-2Cj, REV-FIX-2Ch's issue 2; the lead's call: take the fix) Init closed in comet-core too, once the offs are done,
+  // when no view shows Init's record (NAV's macUnshown, asked just before the close: a view that opened Init meanwhile keeps
+  // it): serve down as a view of Init ended lost that end's `close --space mac` with its offs, and serve, back, kept Init
+  // open (open.json) recording what its terminals ran, so Init's next view showed work recorded after his close and
+  // comet-core's own list (`open`, RAM's poll) named Init again. Every round, not only one after a failed try: with serve
+  // back before the round's first try (OPEN_ASK_MS on) the round got its list and closed nothing, and Init's next view drew
+  // the work recorded since (fix2ch 13g); with that end's close landed, Init is closed already and serve's close changes
+  // nothing. comet.open from the answer (Nav share). comet-core's close drops the record of a space not watched all the
+  // time and leaves its terminals tracked (core serve.rs close_space, engine.rs close), so only after the offs; an Init
+  // watched all the time never gets here (the pin, above). A close that fails leaves the round to be run again (FAILED).)
+  if (nav?.macUnshown?.()) {
     const c = await core(["close", "--space", MAC], OPEN_TIMEOUT);
     if (!c.ok) { forgetPatch(f, { by: null, since: null, failed: Date.now() }); return { how: "failed", a: c }; }
     if (c.answer?.kind === "open") nav.share(c.answer);
@@ -918,8 +920,8 @@ export class Nav {
     this.macRun = now;
     cx.spawn(async () => { await macRound(isMac(m.space?.id) ? m : null, { busy: true, nav: this }); this.macRun = null; });
   }
-  // ((FIX-2Cj, REV-FIX-2Ch's issue 2) Whether no view shows Init's record now, for a round after a failed try to close Init
-  // in comet-core (macRound): this copy's own view not on Init with Init opened (Init's next view, before its open, closes it
+  // ((FIX-2Cj, REV-FIX-2Ch's issue 2) Whether no view shows Init's record now, for Init's round to close Init in comet-core
+  // (macRound): this copy's own view not on Init with Init opened (Init's next view, before its open, closes it
   // under itself and opens a fresh one), no other view showing Init (the mark counting, but for the layout's own copy on
   // Init, whose view it is; any pane comet.panes names that Herdr still has, on screen or not): mayLetGo's rule, asked as
   // the round would close. (Init is never added to a view: join.js joinMark; every comet-core with Init's track has open
