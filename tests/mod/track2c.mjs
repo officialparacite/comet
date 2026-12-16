@@ -1626,4 +1626,108 @@ if (on(19)) {
   pass("19: Herdr closing a docked pane on a space other than Init (its tab closed) asks comet-core to close that space when no other view shows it and it isn't watched all the time, its copy ending at once (the close sent unread); kept while the mark or watched all the time keeps it");
 }
 
+// ---- 20. ((FIX-2Ca, item 2) untracking, or clearing a search, brings everything back in the frame of the ✕, lit as it was ------
+// (TRACK-2C's rule as the lead briefed it: "Untracking, or clearing the search, brings everything back at once". The chip's ✕
+// left the narrowed view drawn for a frame (the render's watch laid it out a turn later), then each process that came back
+// grew its cable again from the prism (0.6 s) and its touches waited for it and their ripples: T1's rows came back about a
+// second late (REV-TRACK-2C's Low 8); a search's clear drew the rows at once but grew every cable again.) No alert, T1's ssh
+// and T3's rg busy; the whole view's looks of T1's rows taken (src/t1.rs, notes/t1.md, src/shared.rs: each drawn row's
+// frame and kind icons); narrowed to T3 (its HEAP row let go on RAM's button for the layout, on the pane for a pane) or to a
+// search for rg; the chip's ✕ (or the search cleared): the frame it draws has every T1 row drawn as before the narrowing,
+// listed in the files Inspector (4 live files), ssh's comet and its cable grown with its head in place; and at every frame
+// for 1.5 s after, no T1 row missing or plain, and the cable never growing. Fails on c50b7a8d (the ✕: no T1 row drawn; the
+// search: ssh's cable growing).
+if (on(20)) {
+  const TD = await import(modFile("treedraw"));
+  const quiet = (s, T, o) => { const p = scene(s, T, o); p.alerts = []; p.unseen = 0; p.outside = [];
+    p.procs = p.procs.map(x => x.id === SSH ? { ...x, at: "src/t1.rs", files: x.files.filter(f => f[0] !== KEY), places: x.places.filter(f => f[0] !== KEY) } : x); return p; };
+  const ROWS = ["src/t1.rs", "notes/t1.md", "src/shared.rs"];
+  const kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
+  const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of kidsOf(n)) walk(k, out); return out; };
+  // (Row P as drawn now: its frame's colour and its kind icons; null when no row of it is drawn.)
+  const look = (v, m, p) => {
+    const k = m.L?.rowOf?.get(p), n = k === undefined ? null : S.tree(v).all.find(x => S.idOf(x) === `row:${k}`);
+    if (!n) return null;
+    const all = walk(n), frame = all.map(x => x.ops?.find(o => o[0] === "border_color")?.[1]).find(Boolean) ?? null;
+    return `${frame} ${all.map(x => x.ops?.find(o => o[0] === "src")?.[1]).filter(Boolean).map(x => String(x).split("/").pop()).join("+")}`;
+  };
+  for (const [view, how] of [["layout", "track"], ["pane", "track"], ["layout", "search"], ["pane", "search"]]) {
+    if (!part(`${view[0]}${how[0]}`)) continue;
+    const what = `20 ${view}, ${how === "track" ? "the chip's \u2715" : "the search cleared"}`;
+    const { w, all, m } = await open(view);
+    const frames = async (ms, see) => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(quiet(w.seq, H().clock, { rg: true })); } await all(50); see?.(t); } };
+    await frames(1500);
+    const was = Object.fromEntries(ROWS.map(p => [p, look(w.root, m, p)]));
+    assert(ROWS.every(p => was[p] && !was[p].startsWith(String(TD.LIST_PLAIN_FRAME))), `(${what}: before, T1's rows drawn lit: ${JSON.stringify(was)})`);
+    if (how === "search") await searchFor(w, all, "rg"); else if (view === "pane") await dropOnPane(w, all); else await dropOnButton(all);
+    await frames(1500);
+    assert(how === "search" ? m.filters.good === "rg" : m.tracked()?.terminal === T3, `(${what}: narrowed to rg)`);
+    assert(look(w.root, m, "src/t1.rs") === null && !m.flow?.byId?.has?.(SSH), `(${what}: narrowed, no row of T1's alone, no ssh cable)`);
+    // (A picture just taken: rg's ripple to src/shared.rs on its way as the narrowing ends.)
+    w.seq++; w.core.push(quiet(w.seq, H().clock, { rg: true })); await all(10);
+    assert(m.flow.lightWaits(m.flow.now).has(m.L.rowOf.get("src/shared.rs")), `(${what}: rg's ripple to src/shared.rs on its way)`);
+    // (The ✕, or the search's two letters deleted and Esc: each draws its frame; no time passes.)
+    if (how === "search") { await w.click("top-find"); for (let i = 0; i < 2; i++) await w.key("backspace"); await w.key("escape"); }
+    else if (view === "pane") { const x = byIdIn(w.root, "top-track-x"); assert(x, `(${what}: the chip's \u2715 drawn)`); w.bubble(x, "on_click", { click_count: 1, modifiers: {} }, S.tree(w.root)); await w.frame(); }
+    else await w.click("top-track-x");
+    assert(how === "search" ? !m.filters.good : !m.tracked(), `(${what}: the narrowing ended)`);
+    const now = Object.fromEntries(ROWS.map(p => [p, look(w.root, m, p)])), ids = new Set(idsIn(w.root)), c = m.flow?.byId?.get?.(SSH), h = m.flow?.heads?.get?.(SSH);
+    assert(ROWS.every(p => now[p] === was[p]), `${what}: in its own frame every T1 row is drawn lit as before the narrowing (c50b7a8d: ${JSON.stringify(now)}; before ${JSON.stringify(was)})`);
+    assert(ids.has("files-row:src/t1.rs") && ids.has("files-row:notes/t1.md") && counts(w.root).live === 4, `${what}: in its own frame the files Inspector lists T1's rows, 4 live files (${[...ids].filter(x => x.startsWith("files-row:"))} ${counts(w.root).live})`);
+    assert(c?.grown === true && c.g === 1 && h?.landed === true && m.L?.circles?.some(x => x.id === SSH), `${what}: in its own frame ssh's comet is back on its cable, grown, its head in place (c50b7a8d: ${JSON.stringify(c && { grown: c.grown, g: c.g, landed: h?.landed })})`);
+    const bad = [];
+    await frames(1500, t => {
+      const L = Object.fromEntries(ROWS.map(p => [p, look(w.root, m, p)])), cc = m.flow?.byId?.get?.(SSH);
+      const off = ROWS.filter(p => L[p] === null || L[p].startsWith(String(TD.LIST_PLAIN_FRAME)));
+      if (off.length || !(cc?.grown === true)) bad.push(`${t} ms: ${off.join(",") || "-"} cable ${cc ? cc.grown ? "grown" : `growing ${cc.g.toFixed(2)}` : "none"}`);
+    });
+    assert(!bad.length, `${what}: at every frame for 1.5 s after, every T1 row drawn lit and ssh's cable never growing again (${bad.slice(0, 3).join("; ")})`);
+    noErrors(w);
+  }
+  // (r) RAM's untrack (its HEAP menu's Track in comet again: comet.track cleared) with a picture coming in the same turn, so
+  // the take that ends the narrowing is that picture's: its touches ripple drawn only, so T1's rows show lit in the first
+  // frame. (e) A process of T1's that ran and ended while T3 was tracked (cp, ended 0.8 s before the ✕): its cable, made
+  // as the narrowing ends, is drawn as it would be had the view never been narrowed: faded out (its end over GONE_MS ago),
+  // never drawn again at full; its row lit.
+  for (const p of ["r", "e"]) {
+    if (!part(p)) continue;
+    const CP = "1@2/cp", what = p === "r" ? "20r RAM's untrack, a picture in the same turn" : "20e a process of T1's ended while T3 was tracked";
+    const { w, all, m } = await open("layout");
+    let cpAt = null;
+    const mk = (s, T) => {
+      const pic = quiet(s, T, { rg: true });
+      if (cpAt !== null && T >= cpAt) {
+        const end = cpAt + 200, t = cpAt + 100, ended = T >= end;
+        pic.procs.push(proc(CP, "cp", { terminal: T1, argv: ["cp", "a", "src/cp.rs"], started: cpAt, running: !ended, ended: ended ? end : null, at: "src/cp.rs", files: [["src/cp.rs", 1, t]], places: [["src/cp.rs", "write", t]] }));
+        pic.files.push(entry("src/cp.rs", [row(CP, "write", t)]));
+      }
+      return pic;
+    };
+    const frames = async (ms, see) => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(mk(w.seq, H().clock)); } await all(50); see?.(t); } };
+    await frames(1500);
+    const was = Object.fromEntries(ROWS.map(x => [x, look(w.root, m, x)]));
+    await dropOnButton(all);
+    await frames(1000);
+    if (p === "e") { cpAt = H().clock; await frames(1000); assert(!m.flow?.byId?.has?.(CP) && look(w.root, m, "src/cp.rs") === null, `(${what}: cp hidden while T3 is tracked)`); }
+    else await frames(500);
+    if (p === "r") { S.setShared("comet.track", null); w.seq++; w.core.push(mk(w.seq, H().clock)); await all(); }
+    else await w.click("top-track-x");
+    assert(!m.tracked(), `(${what}: untracked)`);
+    if (p === "r") {
+      const now = Object.fromEntries(ROWS.map(x => [x, look(w.root, m, x)]));
+      assert(m.pic?.seq === w.seq, `(${what}: the first frame draws the new picture: ${m.pic?.seq} of ${w.seq})`);
+      assert(ROWS.every(x => now[x] === was[x]), `${what}: its first frame draws every T1 row lit as before the narrowing (${JSON.stringify(now)}; before ${JSON.stringify(was)})`);
+    } else {
+      const F = m.flow, gone = () => { const c = F?.byId?.get?.(CP); return !c || F.level(c, F.now) === 0; };
+      const cpRow = look(w.root, m, "src/cp.rs");
+      assert(gone() && cpRow && !cpRow.startsWith(String(TD.LIST_PLAIN_FRAME)), `${what}: in the ✕'s frame cp's row is lit and its cable drawn as had the view never been narrowed: faded out, its end 0.8 s ago (${JSON.stringify({ row: cpRow, level: F?.byId?.get?.(CP) ? F.level(F.byId.get(CP), F.now) : null })})`);
+      const bad = [];
+      await frames(600, t => { if (!gone()) bad.push(`${t} ms`); });
+      assert(!bad.length, `${what}: cp's cable never drawn again after (${bad.slice(0, 3).join(", ")})`);
+    }
+    noErrors(w);
+  }
+  pass("20: untracking (the chip's \u2715, in the layout and in a pane; RAM's untrack with a picture in the same turn) or clearing a search brings every other process back in the frame it ends in: its rows drawn lit as before the narrowing, the files Inspector listing them, its comet on a grown cable (one that ended meanwhile faded out, as had the view never been narrowed); never growing again after");
+}
+
 console.log(`\n${passed} passed`);

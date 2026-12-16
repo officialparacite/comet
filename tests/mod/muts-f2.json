@@ -252,9 +252,9 @@
   "    if (!F || !cx?.timer || this.closed || this.offScreen()) return;\n    // ((PT) And while"
  ],
  [
-  "F2-42 an ended process's cable never fades (at full till KEEP_MS)",
+  "F2-42 an ended process's cable never fades (at full till KEEP_MS) (re-aimed FIX-2Ca: its line changed)",
   "flow.js",
-  "      c.ends = pr.running && !rests ? null : c.ends ?? Math.max(now, c.born + GROW_MS);",
+  "      c.ends = pr.running && !rests ? null : c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : Math.max(now, c.born + GROW_MS));",
   "      c.ends = null;"
  ],
  [
@@ -282,10 +282,10 @@
   "        if (false) continue;"
  ],
  [
-  "F2-47 a quick process's cable fades while it grows (never hits the root)",
+  "F2-47 a quick process's cable fades while it grows (never hits the root) (re-aimed FIX-2Ca: its line changed)",
   "flow.js",
-  "c.ends ?? Math.max(now, c.born + GROW_MS);",
-  "c.ends ?? now;"
+  "c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : Math.max(now, c.born + GROW_MS));",
+  "c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : now);"
  ],
  [
   "F2-48 a fade cut short at its rest",

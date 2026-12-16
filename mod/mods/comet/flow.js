@@ -301,6 +301,11 @@ export class Flow {
     this.picAt = null;
     // ((MOD-2C4e) Whether the picture taken last was the view's first of its space (take).)
     this.first = true;
+    // ((FIX-2Ca) What narrowed the layout taken last (lens.js narrowLens's target: the tracked terminal, the search's text),
+    // null for nothing; undefined before the flow's first take and once it's cleared (take: TURNED); whether a turn holds
+    // (until a frame draws its rows: drew).)
+    this.tk = undefined;
+    this.turning = false;
     this.now = 0;
     // The geometry source ({geo, rowBox(key)}: L2's, or main.js's stand-in) and the places it gave last (gsig).
     this.G = null;
@@ -316,7 +321,7 @@ export class Flow {
     this.heads.clear(); this.cables = []; this.byId.clear(); this.circleOf.clear(); this.join = null; this.ripples = []; this.sparks = []; this.held = [];
     this.waiting.clear(); this.lights.clear(); this.known = new Set(); this.L = null; this.ctx = null; this.gsig = null;
     this.lit.clear(); this.relit.clear();
-    this.kl = {}; this.sid = undefined;
+    this.kl = {}; this.sid = undefined; this.tk = undefined; this.turning = false;
   }
   // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) Another space shown, or the shown one's picture gone (main.js follow, fail):
   // the layout taken and the picture it was of let go with the rest (clear), so nothing holds the old space's layout and
@@ -376,6 +381,18 @@ export class Flow {
       }
     }
     this.lens = lens;
+    // ((FIX-2Ca, item 2) The narrowing ended at this take (untracked, the search cleared): TURNED. What it hid shows again as
+    // it is, at once (TRACK-2C's rule as the lead briefed it: untracking, or clearing the search, brings everything back at
+    // once): those touches were there already, so a cable made now is drawn grown, its head at its place (wire, place), and
+    // nothing waits at this take: the rows not shown yet show, no light is held (the ripples on their way and this picture's
+    // drawn, holding no row: `mid`), so the tree, the files Inspector and the chips have every row as the narrowing ends.
+    // Before, each cable grew again from the prism (GROW_MS) and its touches waited for it and for their ripples: the rows
+    // came back about a second late (REV-TRACK-2C's Low 8). A view's first take of a space is no turn (`first`). A turn
+    // lasts until a frame draws its rows (drew: main.js listWorld), so a picture taken before that frame waits for nothing
+    // either: its rows' looks from before the turn would stand in for theirs (treedraw.js asBefore).)
+    const tk = lens?.procs ? lens.target ?? null : null, turned = !spaceNew && ((this.tk != null && tk === null) || this.turning === true);
+    this.tk = tk;
+    this.turning = turned;
     // ((TRACK-2C) A narrowed view (L.lens with its target, lens.js narrowLens): the ripples, sparks and held touches of a
     // process outside its target end at once, as its cable does, so nothing of it moves on the tree from the layout the
     // narrowing starts with.)
@@ -384,7 +401,7 @@ export class Flow {
       if (this.ripples.some(r => !mine(r)) || this.sparks.some(r => !mine(r))) { this.ripples = this.ripples.filter(mine); this.sparks = this.sparks.filter(mine); this.changed = true; }
       if (this.held.length) this.held = this.held.filter(t => !t.pr || P.has(t.pr.id));
     }
-    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)), cap, keepIds, bright: chipsOn ? bright ?? new Set() : null, pic };
+    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)), cap, keepIds, bright: chipsOn ? bright ?? new Set() : null, pic, turned };
     // (The rows new in this layout: not shown yet, so a ripple's way may make them wait.)
     const rows = Array.isArray(L.rows) ? L.rows : [], fresh = new Set();
     for (const r of rows) if (!this.known.has(r.key)) fresh.add(r.key);
@@ -480,6 +497,9 @@ export class Flow {
       // ((MOD-2C6) The lights kept no longer than any Row life needs them.)
       if (this.lit.size) for (const [p, r] of this.lit) if (r.at + LIT_KEEP_MS < now) this.lit.delete(p);
       for (const t of list) {
+        // ((FIX-2Ca, item 2) At a turn each touch's ripple runs in the picture's rhythm, drawn only: it makes no row wait
+        // and holds no light (its row lit as the layout has it), and leaves nothing on its cable for later lights.)
+        if (turned) { this.ripple(t.row, t.pr, t.did, now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), null, sens.has(t.path) || Boolean(t.row.sens), t.path, now, t.det); continue; }
         const land = this.landOf(t.pr.id, now), sensT = sens.has(t.path) || Boolean(t.row.sens), c = this.byId.get(t.pr.id);
         const base = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));
         let shift = SH.get(t.pr.id), start = base;
@@ -533,6 +553,14 @@ export class Flow {
         const pw = this.waiting.get(r.parent), w = this.waiting.get(r.key);
         if (pw != null && pw > now && !(w >= pw)) this.waiting.set(r.key, pw);
       }
+    }
+    // ((FIX-2Ca, item 2) A turn (above): what waited from before it lets go, the rows not shown yet shown, the lights on their
+    // way lit now, the ripples still running drawn on, holding no row.)
+    if (turned) {
+      if (this.waiting.size) { this.waiting.clear(); this.shown = true; }
+      this.lights.clear();
+      for (const r of this.ripples) r.mid = true;
+      this.changed = true;
     }
     this.now = now;
     // ((P4) The layout whose waits are all set: list.js steps its rows' motion only on places made after this.)
@@ -679,10 +707,13 @@ export class Flow {
       }
       // ((SHOW-M5) Its lens level's target: 1, or 0 while the chips leave its process out (C.bright); a new cable starts at it.)
       const kTo = C.bright === null || C.bright === undefined || C.bright.has(pr.id) ? 1 : 0;
-      if (!c) { c = { id: pr.id, born: now, g: 0, grown: false, ends: null, cut: null, kFrom: kTo, kAt: now, kTo }; this.byId.set(c.id, c); }
+      // ((FIX-2Ca, item 2) One made at a turn (take: the narrowing ended): its process's touches were there already, so it's
+      // drawn grown, an ended one's fade from its end, as it would be had the view never been narrowed.)
+      const back = !c && C.turned === true;
+      if (!c) { c = { id: pr.id, born: back ? now - GROW_MS : now, g: back ? 1 : 0, grown: back, ends: null, cut: null, kFrom: kTo, kAt: now, kTo }; this.byId.set(c.id, c); }
       else if (c.kTo !== kTo) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = kTo; this.changed = true; }
       Object.assign(c, { pr, color: procColor(pr), running: Boolean(pr.running), at: last ? last.t : c.at, gen: C.gen.get(pr.id) ?? 1, up: C.up.get(pr.id) ?? null });
-      c.ends = pr.running && !rests ? null : c.ends ?? Math.max(now, c.born + GROW_MS);
+      c.ends = pr.running && !rests ? null : c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : Math.max(now, c.born + GROW_MS));
       live.add(c.id);
       cables.push(c);
     }
@@ -748,7 +779,8 @@ export class Flow {
       c.r = headR(c.gen) * K;
       c.drawn = null;
       let h = this.heads.get(c.id);
-      if (!h) { h = { x: c.exit.x, y: c.exit.y, ux: 0, uy: 0, to: c.to, at: now, landed: false }; this.heads.set(c.id, h); }
+      // ((FIX-2Ca, item 2) A cable drawn grown at once (made at a turn: wire) has its head at its place, landed.)
+      if (!h) { h = c.grown ? { x: c.to.x, y: c.to.y, ux: 0, uy: 0, to: c.to, at: now, landed: true } : { x: c.exit.x, y: c.exit.y, ux: 0, uy: 0, to: c.to, at: now, landed: false }; this.heads.set(c.id, h); }
       // (A grown cable's head glides to its new place; a growing one's rides its tip: step.)
       if (h.to.x !== c.to.x || h.to.y !== c.to.y) { h.to = c.to; if (c.grown) { h.landed = false; h.at = now; } }
       c.head = h;
@@ -809,6 +841,9 @@ export class Flow {
   /** Whether row KEY is not shown yet at NOW: when it shows (its ripple at its parent, ms), or null. L2's rows read it:
    * a waiting row is left out, then glides in. */
   waits(key, now = this.now) { const t = this.waiting.get(key); return t != null && t > now ? t : null; }
+  /** ((FIX-2Ca, item 2) Layout L's rows drawn (main.js listWorld): a turn (take) ends once the layout it took, or a later one,
+   * is drawn. */
+  drew(L) { if (L === this.took) this.turning = false; }
   /** When row KEY's light comes (its colour, its kind icon: its ripple arriving, ms), or null when it isn't waiting. */
   lightAt(key, now = this.now) {
     let t = null;

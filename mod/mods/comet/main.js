@@ -2536,6 +2536,11 @@ export class Monitor {
     const t = this.tracked();
     if (!t) return;
     setShared(TRACK, null);
+    // ((FIX-2Ca, item 2) Laid out again now, as a search cleared is (filter.js changed), so every process comes back in the
+    // frame of the ✕ (flow.js take: the narrowing ended, nothing waits); the render's watch takes the key as it is now, so
+    // it doesn't lay out again. Before, the render's watch laid it out a turn later, from a timer.)
+    this.trackKey = JSON.stringify(this.tracked());
+    if (this.pic) { this.canvas?.reaim?.(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }
     this.say(`Stopped tracking ${shown(t.label)}: every comet shows again (the mark stays)`, cx);
   }
   // ---------------------------------------------------------------- (FTop) the tabs, Whole Mac, the kinds' counts
@@ -4592,6 +4597,8 @@ export class Monitor {
     const el = listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
       life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r), shows: this.list.shows() });
     pruneWas(this.rowsWas, this.L);
+    // ((FIX-2Ca, item 2) A turn of the flow (the narrowing ended) holds until its rows are drawn: flow.js drew.)
+    this.flow?.drew?.(this.L);
     // ((MOTION) The rows' motion's next render, once this one has drawn it (a set of places taken here sets a move).)
     this.list.moveNext(cx);
     return el;
