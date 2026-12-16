@@ -385,6 +385,9 @@ LIST_SUITES["muts-polish2cg-counts.json"] = "polish2c.mjs"
 # ((POLISH-2Cg, REV-POLISH-2Ce's issue 3) After a spell longer than Row life: dead rows drawn dead and counted out on a back
 # layout (life.js lifeOf, main.js counts, alertCount, filesDescribe, deadDraw): polish2c.mjs (POLISH_ONLY=long).)
 LIST_SUITES["muts-polish2cg-long.json"] = "polish2c.mjs"
+# ((POLISH-2Cg, REV-POLISH-2Ce's Nit 5) A resting cable after a return: its fade from its rest's own time (flow.js step), the
+# flow's parts drawn for the first frame back (main.js awayDraw): polish2c.mjs (POLISH_ONLY=rest).)
+LIST_SUITES["muts-polish2cg-rest.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

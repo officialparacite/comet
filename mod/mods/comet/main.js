@@ -865,6 +865,9 @@ export class Monitor {
     // menu): drawnAgain's step works their counts out again for the first frame back, which a part nothing dirtied would
     // paint from its last tree.)
     if (this.L?.mode === "tree") { const key = { key: this.pk }; this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key); }
+    // ((POLISH-2Cg, REV-POLISH-2Ce's Nit 5) And the flow's tails and heads: drawnAgain's step works the flow out to now (a cable
+    // whose rest's fade ran meanwhile gone, one mid-fade at its level), which their parts' last trees would paint as it was.)
+    if (this.L?.mode === "tree") { const key = { key: this.pk }; this.mapPart?.tails?.set_props(key); this.mapPart?.circles?.set_props(key); }
   }
   // ((POLISH-2Cd) The parts of the layers in DUE (LIFE_LAYERS' names) asked to draw.)
   lifeDraw(due) {

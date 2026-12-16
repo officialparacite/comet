@@ -37,7 +37,10 @@
 //             until the take, no count the pane draws counts a row whose life ran out, and such a row is drawn dead (its
 //             bulb's end, still);
 //   counts    ((POLISH-2Cf, the lead's item 6) a docked pane's kind chips, ⚠ chip and files strip's count with its rows from the
-//             first frame back, the lights come while it was away (main.js drawnAgain, awayDraw);
+//             first frame back, the lights come while it was away (main.js drawnAgain, awayDraw); ((POLISH-2Cg) after a look
+//             away none of the copy's checks saw, as a pane that stayed drew them (main.js offSeen);
+//   rest      ((POLISH-2Cg, item 5) a cable that came to rest while away drawn as far into its fade as it is, from the first
+//             frame back (flow.js step, main.js awayDraw);
 //   bright    ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) the rows' brightness after a quiet return, as Herdr shows it (shown.mjs:
 //             gpui-kit's transitions frame by frame), by each way comet goes off screen: within 0.05 over its life from the
 //             first frame back, the once-a-second layouts started again within about a second (main.js drawnAgain);
@@ -1156,7 +1159,7 @@ if (on("bright")) {
 // picture meanwhile) from that frame. The gates' docked pane drew its old picture's counts one or two files short for 1.1-1.2
 // s after a comet/RAM switch, until its next take (ad6286a1, 0ee07d2c: the flow's clock from before the switch); 2ff40135 drew
 // them a frame late (the first frame back held, +16 ms right: the counts and the files rows worked out outside renders).)
-if (on("counts")) {
+if (on("counts") || on("rest")) {
   const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
   const NV = "2@1/nvim", K = "1@1/kiro", CT = "1@1/kiro/cat", ENV = "cfg/.env";
   let pn = 0;
@@ -1189,7 +1192,7 @@ if (on("counts")) {
     return out;
   };
   // (POLISH_COUNTS=layout,tab: one of them.)
-  for (const how of ["layout", "tab"]) {
+  for (const how of on("counts") ? ["layout", "tab"] : []) {
     if (process.env.POLISH_COUNTS && process.env.POLISH_COUNTS !== how) continue;
     const what = how === "layout" ? "comet's own layout shown 3 s" : "another tab shown 3 s";
     const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
@@ -1227,7 +1230,9 @@ if (on("counts")) {
   // (the same scene, its 16 ms frames throughout). 06a91cbf: from the first frame back to the first layout, +1,008 ms, the
   // strip held (write 3 for 6, ⚠ 0 for 1, files 3 for 7); 60b4d98e: the first frame.)
   const AWAY = 896, AFTER = 1200;
-  const shortRun = async how => {
+  // (HOW: "stay", or away by "tab" | "layout" | "zoom" for AWAYMS, just after the copy's 1 s check unless ANY; each frame from
+  // the first back (every 16 ms one from the start, staying) to AWAYMS + AFTERMS recorded by REC.)
+  const shortRun = async (how, awayMs = AWAY, afterMs = AFTER, rec = (w, m) => JSON.stringify(drawnOf(w, m)), any = false) => {
     const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
     const m = w.monitor();
     await w.frame(100);
@@ -1236,15 +1241,16 @@ if (on("counts")) {
     for (let t = 0; t < 300; t += 16) await w.frame(16);
     // (To 10 ms after the copy's 1 s check, in 16 ms frames and then the rest.)
     const tick = Math.min(...H().timers.filter(t => !t.cancelled && t.every === 1000 && t.view === w.root).map(t => t.at));
-    while (H().clock < tick + 10) { const d = Math.min(16, tick + 10 - H().clock); if (d === 16) await w.frame(16); else { await S.settle(); await S.advance(d); await S.settle(); } }
+    while (!any && H().clock < tick + 10) { const d = Math.min(16, tick + 10 - H().clock); if (d === 16) await w.frame(16); else { await S.settle(); await S.advance(d); await S.settle(); } }
     const t0 = H().clock, held = drawnOf(w, m), out = [], beat = m.loopAt, checks = () => H().timers.find(t => !t.cancelled && t.every === 1000 && t.view === w.root)?.at;
-    if (how === "stay") { while (H().clock - t0 < AWAY + AFTER) { await w.frame(16); out.push([H().clock - t0, JSON.stringify(drawnOf(w, m))]); } noErrors(w); return { out, held }; }
+    if (how === "stay") { while (H().clock - t0 < awayMs + afterMs) { await w.frame(16); out.push([H().clock - t0, rec(w, m)]); } noErrors(w); return { out, held, m }; }
     if (how === "layout") S.setShared("layout", "comet");
     else if (how === "zoom") H().panes = [{ ...TERM, zoomed: true }, PANE_R];
     else H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
     S.call(w.root, "event", cx => cx.notify());
+    const went = H().clock, pre = (m.flow?.cables ?? []).map(c => ({ id: c.id, at: c.at }));
     const tickAt = checks();
-    for (let t = 0; t < AWAY; t += 16) await w.frame(16);
+    for (let t = 0; t < awayMs; t += 16) await w.frame(16);
     const quiet = m.loopAt === beat && tickAt > H().clock;
     if (how === "layout") S.setShared("layout", "ram");
     else if (how === "zoom") H().panes = [TERM, PANE_R];
@@ -1252,14 +1258,16 @@ if (on("counts")) {
     S.call(w.root, "event", cx => cx.notify());
     await S.settle();
     w.draw();
-    out.push([H().clock - t0, JSON.stringify(drawnOf(w, m))]);
+    out.push([H().clock - t0, rec(w, m)]);
+    // (The cables drawn as it went: how long each had rested by the return (its last touch REST_MS before its rest began).)
+    const back = { cables: pre.map(c => ({ id: c.id, rest: Number.isFinite(c.at) ? Math.round(H().clock - c.at) : null })), away: H().clock - went };
     w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
-    while (H().clock - t0 < AWAY + AFTER) { await w.frame(16); out.push([H().clock - t0, JSON.stringify(drawnOf(w, m))]); }
+    while (H().clock - t0 < awayMs + afterMs) { await w.frame(16); out.push([H().clock - t0, rec(w, m)]); }
     noErrors(w);
-    return { out, held, quiet };
+    return { out, held, quiet, back, m };
   };
-  const stay = await shortRun("stay"), at = new Map(stay.out);
-  for (const how of ["tab", "layout", "zoom"]) {
+  const stay = on("counts") ? await shortRun("stay") : null, at = new Map(stay?.out ?? []);
+  for (const how of on("counts") ? ["tab", "layout", "zoom"] : []) {
     if (process.env.POLISH_COUNTS && process.env.POLISH_COUNTS !== `short-${how}`) continue;
     const r = await shortRun(how);
     assert(r.quiet, `(short ${how}) (no check of the copy's and no turn of its loop in the spell)`);
@@ -1268,6 +1276,23 @@ if (on("counts")) {
     assert(new Set(stay.out.map(([, d]) => d)).size > 1, "(short) (the stayed pane's strip changes in that time: lights land)");
     assert.equal(off.length, 0, `(short ${how}, ${AWAY} ms) every frame back draws the strip a pane that stayed drew then: ${off.length} of ${r.out.length} differ, from +${off[0]?.[0] - AWAY} ms (${off[0]?.[1]} where it drew ${at.get(off[0]?.[0])})`);
     pass(`(POLISH-2Cg) a look away of ${AWAY} ms (${how === "tab" ? "another tab" : how === "layout" ? "comet's own layout" : "a zoomed neighbour"}) none of the copy's checks saw, the sixth picture's lights landing: all ${r.out.length} frames back, from the first, draw the strip's chips, ⚠ and files count as a pane that stayed drew them`);
+  }
+  // ---- rest ((POLISH-2Cg, REV-POLISH-2Ce's Nit 5) A process's cable rests REST_MS (3 s) after its last touch and fades out
+  // over GONE_MS (300 ms) by the flow's frames (flow.js step). Those stop off screen, and the step back started the fade from
+  // the return: a cable whose fade would have run meanwhile was drawn whole on the first frame back, then faded over 0.3 s
+  // (REV-POLISH-2Ce: the tails part's 26 elements where a pane that stayed drew 21, to +304 ms). The counts scene away 3,008
+  // ms by another tab (nvim's and cat's cables come to rest meanwhile), back: every frame from the first draws the tails, their
+  // opacities, as a pane that stayed drew them then.)
+  if (on("rest")) {
+    const tailsOf = w => { const t = w.byId("flow-tails"); return JSON.stringify(t ? (t.kidsResolved ?? t.kids ?? []).filter(k => k && typeof k === "object").map(k => Math.round(100 * (opv(k, "opacity") ?? 1))).sort((a, b) => a - b) : null); };
+    const AW = 3008, AF = 600, both = (w, m) => `${tailsOf(w)} ${JSON.stringify(drawnOf(w, m))}`;
+    const st = await shortRun("stay", AW, AF, both, true), at2 = new Map(st.out), r = await shortRun("tab", AW, AF, both, true);
+    const rested = r.back.cables.filter(c => c.rest !== null && c.rest - 3000 > 300);
+    assert(rested.length >= 1 && new Set(st.out.map(([, d]) => d)).size > 1, `(rest) (cables whose fade ran while away: ${JSON.stringify(r.back.cables)}; the stayed pane's tails change: ${new Set(st.out.map(([, d]) => d)).size})`);
+    const off = r.out.filter(([t, d]) => at2.get(t) !== d);
+    assert(r.out.every(([t]) => at2.has(t)), "(rest) (the frames back at the stayed pane's times)");
+    assert.equal(off.length, 0, `(rest, ${AW} ms away) every frame back draws the cables' tails as a pane that stayed drew them: ${off.length} of ${r.out.length} differ, from +${off[0]?.[0] - AW} ms (${off[0]?.[1]} where it drew ${at2.get(off[0]?.[0])})`);
+    pass(`(POLISH-2Cg) cables that came to rest while the pane was away ${AW} ms (${rested.map(c => `${c.id} ${((c.rest - 3000) / 1000).toFixed(1)} s into its rest`).join(", ")}): all ${r.out.length} frames back, from the first, draw the tails (and the strip) a pane that stayed drew then`);
   }
 }
 

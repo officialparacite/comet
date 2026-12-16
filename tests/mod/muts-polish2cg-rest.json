@@ -1,0 +1,20 @@
+[
+ [
+  "PC5-0 comment only (must survive)",
+  "flow.js",
+  "    // after the frames stop (the pane off screen) a rest that began meanwhile is drawn as far into its fade as it is.)\n",
+  "    // after the frames stop (the pane off screen) a rest that began meanwhile is drawn as far along its fade as it is.)\n"
+ ],
+ [
+  "PC5-1 a resting cable's fade from the step that first sees its rest (06a91cbf: whole on the first frame back, fading from the return)",
+  "flow.js",
+  "c.ends = Math.max(c.at + REST_MS, c.born + GROW_MS); this.changed = true; }",
+  "c.ends = Math.max(now, c.born + GROW_MS); this.changed = true; }"
+ ],
+ [
+  "PC5-2 the flow's tails and heads not asked to draw for the first frame back (their last trees painted: rested cables whole)",
+  "main.js",
+  "    if (this.L?.mode === \"tree\") { const key = { key: this.pk }; this.mapPart?.tails?.set_props(key); this.mapPart?.circles?.set_props(key); }\n",
+  ""
+ ]
+]
