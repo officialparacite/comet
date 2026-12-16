@@ -313,6 +313,8 @@ function pendPane(e, all, rec = record()) {
 export const OPEN_AGAIN = 10000;
 // open and close answer at once (a file and a socket): Herdr stops them after this.
 export const OPEN_TIMEOUT = 10000;
+// ((FIX-2Cc) How long after comet.open's `ask` mark a copy that lives on asks comet-core's own list (Nav askOpenLive).)
+export const OPEN_ASK_MS = 1000;
 // ((MOD-2C1, REV-MOD-2C finding 10) A mark's stamp older than both its calls' timeouts is free (the job that would have
 // cleared it was cut off).)
 export const MARK_STALE_MS = 2 * OPEN_TIMEOUT + 1000;
@@ -776,7 +778,18 @@ export class Nav {
   askOpen(cx) {
     if (this.askedOpen || this.noOpen || shared(OPEN)?.ask !== true) return;
     this.askedOpen = true;
+    this.openAskAt = shared(OPEN)?.at;
     cx.spawn(async () => { const a = await core(["open"], OPEN_TIMEOUT); if (this.m.closed) return; if (a.ok && a.answer?.kind === "open") this.share(a.answer); });
+  }
+  // ((FIX-2Cc, REV-MERGE-2M2j's Nit 4) And a copy that lives on, from its loop check (main.js loopCheck, each LOOP_CHECK_MS):
+  // once a mark, OPEN_ASK_MS after it (the close on its way has had its 240 ms), so RAM's icon and the tabs list again a
+  // space comet-core still records (it refused that close, or Herdr stopped comet-core at its time) before the next copy
+  // starts; its answer written only if comet.open is still that mark (a newer write, another close's, wins).)
+  askOpenLive(cx) {
+    const v = shared(OPEN);
+    if (v?.ask !== true || this.noOpen || this.openAskAt === v.at || Date.now() - (Number(v.at) || 0) < OPEN_ASK_MS) return;
+    this.openAskAt = v.at;
+    cx.spawn(async () => { const a = await core(["open"], OPEN_TIMEOUT); if (this.m.closed || shared(OPEN)?.at !== v.at) return; if (a.ok && a.answer?.kind === "open") this.share(a.answer); });
   }
   // Whether the copy may open the space (not once the owner closed it here, nor while it's closing it).
   mayOpen() { return !this.opened && !this.noOpen && !this.done && !this.closing && Date.now() >= this.openAgain; }

@@ -367,6 +367,8 @@ LIST_SUITES["muts-fix2cc-room.json"] = "fix2cc.mjs"
 LIST_SUITES["muts-fix2cc-close.json"] = "track2c.mjs"
 # ((FIX-2Cc, REV-MERGE-2M2j's issue 2) A move's close Herdr refused ends its moving stamp as the pane comes back (cap2c 46).)
 LIST_SUITES["muts-fix2cc-move.json"] = "cap2c.mjs"
+# ((FIX-2Cc, REV-MERGE-2M2j's Nit 4) comet.open's `ask` mark asked by a copy living on (track2c 14o).)
+LIST_SUITES["muts-fix2cc-open.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

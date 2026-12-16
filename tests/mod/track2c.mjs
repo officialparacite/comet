@@ -1394,6 +1394,34 @@ if (on(14)) {
     assert(w.core.calls.filter(c => c.join(" ") === "open").length === 1 && w.h.shared.get("comet.open")?.ask !== true && (w.h.shared.get("comet.open")?.spaces ?? []).some(s => s.id === RIFT), `14t: the next copy asked comet-core which spaces it records, once, and comet.open lists rift again (${JSON.stringify(w.h.shared.get("comet.open"))})`);
     noErrors(w);
   }
+  // ((FIX-2Cc, REV-MERGE-2M2j's Nit 4) (o) The same with a docked pane living on, showing beta: its loop check asks
+  // comet-core's own list once, OPEN_ASK_MS after comet.open's mark (nav.js askOpenLive), so comet.open lists rift again
+  // (comet-core still records it, its close stopped at its 240 ms) without waiting for the next copy. On c50b7a8d rift
+  // stayed out of comet.open, marked, until a copy started.)
+  if (part("o")) {
+    const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+    const w = await world({ spaces: [riftSpace(), BETA], pics: [scene(0, START)], size: [1800, 1100], claim: false, panes: [TERM(1), PANE, TERM(3)], focused: FOCUS, opened: [RIFT, BETA.id],
+      shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: BETA.id, at: 1 } } } });
+    w.core.bySpace = { [BETA.id]: [] };
+    const p = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    w.views = [w.root, p];
+    const all = draws(w, [p]);
+    await all(10); await all(10); await all(50);
+    assert(w.monitor().space?.id === RIFT && p.monitor.space?.id === BETA.id, `(14o: the layout on rift, the pane on beta: ${w.monitor().space?.id}, ${p.monitor.space?.id})`);
+    w.mod.main.keepSwitch?.(false);
+    w.core.sleep.close = 600;
+    const opens = () => w.core.calls.filter(c => c.join(" ") === "open").length, n0 = opens();
+    await w.click("top-back");
+    const q = S.closeCopy(w.root);
+    await S.advance(300); await q; await S.settle();
+    const listed = () => (w.h.shared.get("comet.open")?.spaces ?? []).map(s => s.id);
+    assert(w.core.open.has(RIFT) && w.h.shared.get("comet.open")?.ask === true && !listed().includes(RIFT), `(14o: SWITCH_KEEPS false, comet-core too slow: rift still recorded, comet.open without it, marked: ${JSON.stringify(w.h.shared.get("comet.open"))})`);
+    w.core.sleep.close = 0;
+    for (let i = 0; i < 25; i++) { await S.advance(100); if (!H().dead.has(p)) S.draw(p); await S.settle(); }
+    assert(listed().includes(RIFT) && w.h.shared.get("comet.open")?.ask !== true && opens() - n0 === 1,
+      `14o: the pane living on asked comet-core which spaces it records, once, within 2.5 s: comet.open lists rift again, unmarked (${JSON.stringify({ asks: opens() - n0, open: w.h.shared.get("comet.open") })})`);
+    noErrors(w);
+  }
   if (part("p")) {
     const w = await world({ pics: [scene(0, START, { scp: true })], size: [1800, 1100], claim: false, always: [RIFT], panes: [TERM(1), PANE, TERM(3)], focused: FOCUS,
       shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });

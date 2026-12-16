@@ -764,6 +764,9 @@ export class Monitor {
     if (this.closed) return;
     // ((CAP-2Ch, REV-CAP-2Cg's Nit 3) Its own close not carried out SHUT_WAIT_MS on: closing no more (unshut).)
     this.unshut(cx);
+    // ((FIX-2Cc, REV-MERGE-2M2j's Nit 4) comet.open marked to be asked by a copy that ended: comet-core's list, once (Nav
+    // askOpenLive).)
+    this.nav.askOpenLive(cx);
     // ((CRASH4) A job cut off, seen from the marks it left: undone and gone on from at once (cutOff).)
     this.cutOff(cx);
     const now = Date.now();
