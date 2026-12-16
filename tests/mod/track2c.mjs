@@ -1063,6 +1063,8 @@ if (on(12)) {
 // process Inspector's list: "the comets of &3 sleep 10", not "every comet in this space", and with a search too "... the
 // search matches"; a search alone "the comets the search matches"; (d) on the track chip: no "(dim)" (tree mode draws no
 // process a target came from). Untracked, (a) and (b) name ssh again and (c) says every comet (guards). Fails on f7d438c5.
+// ((TRACK-2Cf, REV-TRACK-2Cb's Nit 7) (e) On the History lists: whose History they hold (T3's, the search's), as (c);
+// untracked, every process's (a guard). (e) fails on deeb18ba.)
 if (on(13)) {
   const SRC = T => [[SSH, "read", 1, T - 30, { read: T - 30 }], [RG, "read", 1, T - 45, { read: T - 45 }]];
   const fold = (seq, T) => { const p = scene(seq, T, { rg: true }); p.files = p.files.map(e => e.path === "src" ? { path: "src", folder: true, score: 1, did: "read", last: T - 30, who: SRC(T) } : e); return p; };
@@ -1085,6 +1087,10 @@ if (on(13)) {
     await w.pointAt(p); const t = text(w.byId("hint-text")); await w.leaveCanvas(); return t;
   };
   const before = { src: await srcHint(), hist: await hint("files-hist:src/hist.rs"), list: await hint("insp-list") };
+  // ((TRACK-2Cf) The History lists' words, whole space: every process's.)
+  const lists = async () => ({ procs: await hint("insp-hist"), files: await hint("files-hist") });
+  const histAll = await lists();
+  assert(histAll.procs.startsWith("History: the processes that ended in the last ") && histAll.files.startsWith("History: the files whose rows ran out in the last "), `(13e: untracked, the History lists speak of every process: ${JSON.stringify(histAll)})`);
   assert(before.src.includes("ssh") && before.hist.includes("ssh") && before.list.includes("every comet in this space"), `(13: untracked, the words name ssh: ${JSON.stringify(before)})`);
   await dropOnButton(all);
   await go(600);
@@ -1093,16 +1099,26 @@ if (on(13)) {
   assert(hist.includes("rg") && !hist.includes("ssh"), `13b: on a History file an ended ssh of T1's and an ended rg of T3's touched: its words name rg alone (f7d438c5: ${hist})`);
   assert(list.startsWith("Comets: the comets of &3 sleep 10 (") && !list.includes("every comet in this space"), `13c: the process Inspector's list says it holds T3's comets (f7d438c5: ${list})`);
   assert(chip.startsWith("Tracking &3 sleep 10: comet shows only what runs in that terminal") && !chip.includes("dim"), `13d: the track chip's words promise no dim parents (f7d438c5: ${chip})`);
+  const histT3 = await lists();
+  assert(histT3.procs.startsWith("History: the processes of &3 sleep 10 that ended in the last ") && histT3.files.startsWith("History: the files the processes of &3 sleep 10 touched whose rows ran out in the last "),
+    `13e: T3 tracked, the History lists say they hold T3's (deeb18ba: ${JSON.stringify(histT3)})`);
   await searchFor(w, all, "rg");
   const both = await hint("insp-list");
   assert(both.startsWith("Comets: the comets of &3 sleep 10 the search matches ("), `13c: tracked and searched: the comets of &3 sleep 10 the search matches (${both})`);
+  const histBoth = await lists();
+  assert(histBoth.procs.startsWith("History: the processes of &3 sleep 10 the search matches that ended ") && histBoth.files.startsWith("History: the files the processes of &3 sleep 10 the search matches touched whose rows "),
+    `13e: tracked and searched, the History lists say so (${JSON.stringify(histBoth)})`);
   await w.click("top-track-x"); await go(300);
   const found = await hint("insp-list");
   assert(found.startsWith("Comets: the comets the search matches ("), `13c: a search alone: the comets the search matches (${found})`);
+  const histFind = await lists();
+  assert(histFind.procs.startsWith("History: the processes the search matches that ended in the last ") && histFind.files.startsWith("History: the files the processes the search matches touched whose rows ran out "),
+    `13e: a search alone, the History lists say they hold the search's (${JSON.stringify(histFind)})`);
   await w.click("top-find"); for (let i = 0; i < 3; i++) await w.key("backspace"); await w.key("escape");
   await go(300);
   const after = { src: await srcHint(), hist: await hint("files-hist:src/hist.rs"), list: await hint("insp-list") };
   assert(after.src.includes("ssh") && after.hist.includes("ssh") && after.list.includes("every comet in this space"), `(13: untracked and the search cleared, the words name ssh again: ${JSON.stringify(after)})`);
+  assert(JSON.stringify(await lists()) === JSON.stringify(histAll), "(13e: untracked and the search cleared, the History lists speak of every process again)");
   noErrors(w);
   pass("13: a narrowed view's words name its target alone (a folder both terminals listed, a History file both touched) and say what the list holds (the tracked terminal's comets, the search's); the track chip promises no dim parents; untracked, the whole space's again");
 }

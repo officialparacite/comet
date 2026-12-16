@@ -5120,6 +5120,14 @@ export class Monitor {
     if (find) return "the comets the search matches";
     return "every comet in this space";
   }
+  // ((TRACK-2Cf, REV-TRACK-2Cb's Nit 7) Whose History the narrowed lists hold, in words to put after "the processes" (the
+  // tracked terminal's, the search's), or null when nothing narrows (every process's).)
+  histWho() {
+    const t = this.narrowed() ? this.tracked() : null, find = this.narrowed() ? this.filters?.good ?? "" : "";
+    if (t && find) return `of ${shown(t.label)} the search matches`;
+    if (t) return `of ${shown(t.label)}`;
+    return find ? "the search matches" : null;
+  }
   histOn() { return this.treeOn() && this.histSecs() > 0; }
   // ((SHOW-M2) The setting as its steps read it (chips.js rowLifeOf: 0.5 s to 10 s by halves), as the layout's.)
   histLife() { return rowLifeOf(stepLifeOf(shared(ROWLIFE))); }
@@ -5596,8 +5604,9 @@ export class Monitor {
       case "files-hist": { const h = this.histFileShown(it.path); return h ? { text: `${fileWords(h.path, h.who, now, shown)} \u00b7 ${shown(this.pathView(h.path, h.space))}${h.dir ? "/" : ""}`, click: null } : { text: shown(this.pathView(it.path)), click: null }; }
       case "moment-head": { const M = this.moment?.M; return M ? { text: M.live ? procWords({ ...M, live: true }, now, life, shown) : procWords(M, now, life, shown), click: null } : null; }
       case "moment-row": { const M = this.moment?.M, f = M?.files.find(x => x.path === it.path); return f ? { text: `${shown(f.view ?? f.path)} \u00b7 ${shown(M.name)}: ${f.kinds.map(kindSaid).join(", ")}${f.at != null ? ` \u00b7 ${agoOf(now - f.at)}` : ""}`, click: null } : null; }
-      case "insp-hist-list": return { text: `History: the processes that ended in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
-      case "files-hist-list": return { text: `History: the files whose rows ran out in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
+      // ((TRACK-2Cf, REV-TRACK-2Cb's Nit 7) While narrowed, whose History they hold (histWho: as listWhat names them).)
+      case "insp-hist-list": { const who = this.histWho(); return { text: `History: the processes ${who ? `${who} ` : ""}that ended in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null }; }
+      case "files-hist-list": { const who = this.histWho(); return { text: `History: the files ${who ? `the processes ${who} touched ` : ""}whose rows ran out in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null }; }
       case "clear-history": return { text: "Clear history: both Inspectors and the tree's gray rows; from now on only new things show", click: "clear it" };
     }
     return null;
