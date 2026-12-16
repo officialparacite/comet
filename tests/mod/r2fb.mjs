@@ -208,6 +208,10 @@ if (on()) {
   assert(!m.list.gliding() && !m.list.glideWait, "opened at its size at once: nothing glides from the window's estimate");
   // (The comets' cables grown, not yet ended: about 0.5 s on.)
   await w.frame(600);
+  // ((POLISH-2Cb) And a frame on: the move that brings the scene's alert row in (5 ms in) is taken at once (rowmove.js
+  // alarm, POLISH-2C's item 3), and the first render after that take, here the one 0.6 s on (the stub draws nothing
+  // between), draws its rows and meters at their places with no spring (rowOf's jump); their springs are on from the next.)
+  await w.frame(16);
   { const LS = await import(modFile("list"));
     assert.equal(SC.GLIDE_SPRING.response, LS.SLIDE_SPRING.response, "the glide's spring is the strips' slide-out spring (a column folds into its strip on one spring)");
     assert.equal(SC.GLIDE_SPRING.response, 250, "250 ms, as L2's slide-out");

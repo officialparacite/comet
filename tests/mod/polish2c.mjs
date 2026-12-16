@@ -10,6 +10,8 @@
 //   own       a tree row rested on, through a key and the next move on it: its pointing never let go (the tree's rows are
 //             found by the list's own hit test, which tells their exits itself);
 //   settings  comet's settings window: a row's choices and steppers, the section tabs;
+//   alert     an alert's tree rows coming in change in the frame ⚠ and the files Inspector do (PC-2C: ⚠ and the list at
+//             7.34 s, the red rows at 7.54 with the alert's place lost), its place lost or on time;
 //   cap       the cable cap's `+N` pill (PC-2C: never seen in a real-app shot): its box inside the visible layer (the tree's
 //             map-scroll, which clips), drawn over the heads gathered at the join, clear of the Inspectors' columns and
 //             strips, in a wide and a medium layout and a medium and a narrow docked pane; its words;
@@ -29,6 +31,7 @@ await loadMod();
 const ONLY = process.env.POLISH_ONLY ?? null;
 const on = id => ONLY === null || ONLY.split(",").includes(id);
 const RIFT = riftSpace().id;
+const H = () => globalThis.__cometHost;
 const hintNow = w => text(w.byId("comet-hint"));
 // The words with their numbers left out ("3 s ago", "1,285 files"): what a part says, not when.
 const mask = s => String(s).replace(/[0-9][0-9,.]*/g, "#");
@@ -256,6 +259,72 @@ if (on("settings")) {
   assert.doesNotMatch(W.hint(), /Save the settings as they are now as a preset of your own/, `Save as preset gone: its words gone too (${W.hint().slice(0, 80)})`);
   noErrors(w);
   pass(`comet's settings window: each part says its own words in GPUI's order, after a key, and a row's after a key and a move onto it (${controls} choices and steppers inside rows); a part gone from under the pointer takes its words with it`);
+}
+
+// ---- alert: the alert's rows in the frame ⚠ changes ------------------------------------------------------------------
+if (on("alert")) {
+  const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, LK = (await loadMod()).look, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+  let pn = 0;
+  const proc = (id, name, o = {}) => ({ id, pid: o.pid ?? 300 + (++pn), name, argv: o.argv ?? [name], argc: 1, terminal: o.terminal ?? "w1:p1", tab: 1, agent: o.agent ?? null, parent: o.parent ?? null,
+    running: true, started: o.started ?? T0, ended: null, count: 1, at: o.at ?? null, trail: o.trail ?? [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0,
+    written_out: 0, last30: Z30(), outside: false });
+  const entry = (path, who, o = {}) => ({ path, did: who[0][1], last: who[0][3], score: 1, who, ...o });
+  const K = "1@1/kiro", CT = "1@1/kiro/cat", NV = "2@1/nvim";
+  // (Kiro and nvim at work; then (ALERT) kiro ran cat, which read cfg/.env (sensitive: an alert) AGO ms before T. LOST: cat's
+  // places lost (a picture the monitor skipped carried them, as the PC rig's), its row lighting at the take.)
+  const pic = (T, seq, alert, lost, ENV) => {
+    const procs = [proc(K, "kiro", { agent: "kiro", started: T0 - 900_000 }), proc(NV, "nvim", { terminal: "w1:p2", started: T0 - 300_000, at: "src/c.rs", places: [["src/c.rs", "write", T - 300]] })];
+    const files = [entry("src/c.rs", [[NV, "write", 1, T - 300]])];
+    if (alert) {
+      procs.push(proc(CT, "cat", { parent: K, started: T - 350, at: ENV, argv: ["cat", ENV], trail: [[ENV, T - 300]], places: lost ? [] : [[ENV, "read", T - 300]] }));
+      files.push(entry(ENV, [[CT, "read", 1, T - 300]], { sensitive: true }));
+    }
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: alert ? [{ path: ENV, proc: CT, at: T - 300 }] : [],
+      unseen: alert ? 1 : 0, hidden_reads: 0, missed: 0 };
+  };
+  const RED = LK.RED.toLowerCase(), SBG = LK.SENS_BG.toLowerCase();
+  const walk = (n, out = []) => { if (!n || typeof n !== "object") return out; out.push(n); for (const k of n.kidsResolved ?? n.kids ?? []) walk(k, out); return out; };
+  const anyRed = el => Boolean(el) && walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && (v.toLowerCase().startsWith(RED) || v.toLowerCase() === SBG))));
+  // (cfg/.env: the file's row and the folder's above it come in red; .env, at the space's top: the file's row alone, under
+  // `/`, which is never red.)
+  for (const [lost, ENV] of [[true, "cfg/.env"], [false, "cfg/.env"], [true, ".env"]]) {
+    const what = `${ENV}, ${lost ? "its place lost" : "its place on time"}`;
+    const w = await world({ pics: [], history: "off", size: [1800, 1100] }), m = w.monitor();
+    await w.frame(100);
+    w.core.push(pic(H().clock + 50, 1, false, lost, ENV));
+    for (let i = 0; i < 40; i++) await w.frame(50);
+    w.core.push(pic(H().clock + 50, 2, true, lost, ENV));
+    // (Each 20 ms frame: ⚠ as drawn, the files Inspector's row, and the tree's rows of cfg/ and cfg/.env as drawn: red, and
+    // how bright (a row coming in is drawn at 0 first and fades in over ENTER_MS a render later).)
+    const rowState = path => { const k = m.L?.rowOf?.get(path), r = k === undefined ? null : m.L.row?.get(k), el = r ? w.byId(r.id) : null;
+      return el ? { red: anyRed(el), o: opv(el, "opacity") ?? 1 } : null; };
+    // (The folder row above it, when the tree draws one (cfg/ holds the one file: the tree may draw cfg/.env as one row).)
+    const dirState = () => { const k = m.L?.rowOf?.get(ENV), r = k === undefined ? null : m.L.row?.get(k), up = r?.up ?? r?.parent ?? null, u = up == null ? null : m.L.row?.get(typeof up === "object" ? up.key : up);
+      const el = u && u.key !== m.list.pinned() && /cfg/.test(String(u.key)) ? w.byId(u.id) : null;
+      return el ? { red: anyRed(el), o: opv(el, "opacity") ?? 1 } : null; };
+    const seen = { file: [], dir: [] };
+    let at = null, frames = 0;
+    for (; frames < 200; frames++) {
+      await w.frame(20);
+      const f = rowState(ENV), d = dirState();
+      seen.file.push(f); seen.dir.push(d);
+      if (text(w.byId("top-kind:alert")).trim() === "1") { at = frames; break; }
+    }
+    assert(at !== null, `(${what}) ⚠ shows the alert (${frames} frames)`);
+    assert(w.ids(x => x === `files-row:${ENV}`).length === 1, `(${what}) in that frame the files Inspector lists it`);
+    for (const [name, list] of [[ENV, seen.file], ["cfg/", seen.dir]]) {
+      const now = list[at];
+      if (name === "cfg/" && (!ENV.startsWith("cfg/") || !list.some(Boolean))) continue;
+      assert(now && now.red, `(${what}) in that frame ${name}'s row drawn red (${JSON.stringify(now)})`);
+      // (Seen in that frame: at full strength, and not fading in from 0 (drawn at 0 the frame before).)
+      assert(now.o === 1 && !(at > 0 && list[at - 1] && list[at - 1].o < 1), `(${what}) and at full strength, not fading in (${JSON.stringify(list.slice(Math.max(0, at - 2), at + 1))})`);
+    }
+    // (And still so a few frames on.)
+    for (let i = 0; i < 5; i++) await w.frame(20);
+    assert(rowState(ENV)?.red && rowState(ENV)?.o === 1 && text(w.byId("top-kind:alert")).trim() === "1", `(${what}) still drawn so`);
+    noErrors(w);
+  }
+  pass("an alert's file and the folder above it, new rows in the tree, drawn red at full strength in the frame ⚠ and the files Inspector show the alert: its place lost (all at the take) and on time (all as its cable lands), and a file at the space's top");
 }
 
 // ---- cap: the cable cap's pill ---------------------------------------------------------------------------------------

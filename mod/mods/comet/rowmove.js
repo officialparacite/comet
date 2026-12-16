@@ -96,7 +96,7 @@ export class RowMove {
     for (const [k, l] of this.leave) if (l.go != null && l.until <= now) this.drop(k);
     for (const [k, e] of this.enter) if (e.go != null && e.end <= now) { this.enter.delete(k); this.fades.delete(k); }
     const seen = (a, b, h) => !view || (Math.max(a, b) + h >= view.y0 && Math.min(a, b) <= view.y1);
-    let moves = false, fresh = false;
+    let moves = false, fresh = false, alarm = false;
     // (Back: a row going placed again is kept; once its fade had begun, it turns back at the move.)
     for (const [k, l] of this.leave) if (at.has(k)) {
       this.leave.delete(k);
@@ -125,10 +125,17 @@ export class RowMove {
       // no spring on it for one render (Herdr drops the spring's state), then drawn there with it.)
       this.enter.set(k, { at: now, start: null, drawn: null, go: null, end: Infinity, back: false, jump: this.shown.has(k), jumpAt: null });
       fresh = true;
+      if (r.sens || r.sensIn) alarm = true;
     }
     // (Kept rows given new places.)
     if (!moves && !fresh) for (const [k, p] of at) { const q = prev.at.get(k); if (q && q.y !== p.y) { moves = true; break; } }
     if (!moves && !fresh) return;
+    // ((POLISH-2C, PC-2C's open difference 3) A move that brings in an alert's row (its sensitive file's or a folder's above
+    // one: drawn red) is taken at once, so the row shows in the frame its alert does: ⚠ and the files Inspector's row change
+    // at once, and a row coming in was drawn at 0 at its folder's place, given its own a render at least LATER_MS later and
+    // faded in over ENTER_MS (the owner's PC: ⚠ and the list at 7.34 s, the red rows at 7.54). Every row at its new place
+    // in that render, the rows going gone, as a picture seconds late: none drawn over another.)
+    if (alarm) { this.takenAtOnce(now, this.enter.size + this.leave.size); this.onceLast.which = "alert"; return; }
     // ((BUSY-2Cb) A move with more than treedraw.js ONCE.moving rows coming in or going is taken at once here, before any render
     // of it: every render of its glide went through each of them (rowsNear, wayCount, the rows' and meters' loops, leaving,
     // move's aims), 20-46 ms a render on the Cloud Desktop with 2,700 rows coming in (bz2cb-m1), and a render cut there

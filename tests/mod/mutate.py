@@ -316,6 +316,8 @@ LIST_SUITES["muts-regress2c-life.json"] = "regress2c.mjs"
 LIST_SUITES["muts-polish2c-hover.json"] = "polish2c.mjs"
 # ((POLISH-2C) The cable cap's pill inside the visible layer and over the heads: polish2c.mjs (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2c-cap.json"] = "polish2c.mjs"
+# ((POLISH-2C) An alert's rows coming in drawn in the frame ⚠ and the files Inspector change: polish2c.mjs (POLISH_ONLY=alert).)
+LIST_SUITES["muts-polish2c-alert.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
