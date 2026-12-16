@@ -198,10 +198,10 @@
   "  const r = S.ix?.recs?.get(k);"
  ],
  [
-  "SM6-35 History counts only the most a program did (finding 4)",
+  "SM6-35 History counts only the most a program did (finding 4) (re-aimed TRACK-2C: its line changed)",
   "history.js",
-  "    if (o !== null) for (const x in o) if (x !== k && x !== \"gone\" && x in n && Number.isFinite(Number(o[x]))) n[x] += 1;\n",
-  ""
+  "    if (o !== null) for (const x in o) if (x !== k && x !== \"gone\" && x in n && Number.isFinite(Number(o[x]))) n[x] += 1;\n    who.push(",
+  "    who.push("
  ],
  [
   "SM6-36 the history half's lens by a row's own kind only (finding 4)",

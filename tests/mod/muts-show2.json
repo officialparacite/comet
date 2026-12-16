@@ -264,9 +264,9 @@
   "export const rowLifeOf = v => Number.isFinite(v) && v >= 1 && v <= 3600 ? v : ROWLIFE_S;"
  ],
  [
-  "SM2-51 no held-back mark in the files strip (the review's M3)",
+  "SM2-51 no held-back mark in the files strip (the review's M3) (re-aimed TRACK-2C: its line changed)",
   "list.js",
-  "if (heldBackOf(this.m.pic)) kids.push(div().absolute().left(cxm + 8.5)",
+  "if (whole && heldBackOf(this.m.pic)) kids.push(div().absolute().left(cxm + 8.5)",
   "if (false) kids.push(div().absolute().left(cxm + 8.5)"
  ],
  [

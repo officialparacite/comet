@@ -96,9 +96,9 @@
   "const n = D.hist.reduce((a, h) => a + (h.group ? 0 : 1), 0);"
  ],
  [
-  "SH-16 no lost row (the count not read)",
+  "SH-16 no lost row (the count not read) (re-aimed TRACK-2C: its line changed)",
   "main.js",
-  "  histDropped(which) { const hv = this.histView(); return this.histSpaces().reduce((n, s) => n + hv.droppedOf(s, which), 0); }",
+  "  histDropped(which) { if (this.narrowed()) return 0; const hv = this.histView(); return this.histSpaces().reduce((n, s) => n + hv.droppedOf(s, which), 0); }",
   "  histDropped(which) { return 0; }"
  ],
  [

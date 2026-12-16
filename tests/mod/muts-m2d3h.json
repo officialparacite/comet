@@ -6,10 +6,10 @@
   "A close by hand records each program touching inside the folder now"
  ],
  [
-  "RVA-1 LiveCounts.take: a fresh take keeps truth's prev (tabs.js merge 5)",
+  "RVA-1 LiveCounts.take: a fresh take keeps truth's prev (tabs.js merge 5) (re-aimed TRACK-2C: its line changed)",
   "tabs.js",
-  "if (!ok) { this.fresh(pic, now, life, floor); this.prev.clear(); }",
-  "if (!ok) { this.fresh(pic, now, life, floor); }"
+  "if (!ok) { this.fresh(pic, now, life, floor, view); this.prev.clear(); }",
+  "if (!ok) { this.fresh(pic, now, life, floor, view); }"
  ],
  [
   "RVA-5 toggleRow's close record ignores Row life's floor (merge 5 wiring)",

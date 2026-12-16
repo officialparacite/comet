@@ -120,10 +120,10 @@
   "lensTouchers(le, now - life, out, e0, lit, fl);"
  ],
  [
-  "RL-20 the chips' counts take no floor from the layout",
+  "RL-20 the chips' counts take no floor from the layout (re-aimed TRACK-2C: its line changed)",
   "main.js",
-  ".take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R)",
-  ".take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), undefined, R)"
+  ".take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null)",
+  ".take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), undefined, R, L.lens?.procs ? L.lens : null)"
  ],
  [
   "RL-21 the alert count's lives without a layout ignore the floor",
@@ -318,10 +318,10 @@
   "!(c > prev)"
  ],
  [
-  "RL-53 (ROWLIFE-2C2, finding H) the chips' counts kept by their log: a file's older kind ignores the floor (re-aimed MERGE-2M2b2: MOD-2C4e's was() on its line) (re-aimed MERGE-2M2e: its line changed)",
+  "RL-53 (ROWLIFE-2C2, finding H) the chips' counts kept by their log: a file's older kind ignores the floor (re-aimed MERGE-2M2b2: MOD-2C4e's was() on its line) (re-aimed MERGE-2M2e: its line changed) (re-aimed TRACK-2C: its line changed)",
   "tabs.js",
-  "for (const t of log.changed) { this.was(t.p, now); this.set(t.p, kindEnds(t.e, life, ENDS, floor, this.litFn()), now, t.e); }",
-  "for (const t of log.changed) { this.was(t.p, now); this.set(t.p, kindEnds(t.e, life, ENDS, -Infinity, this.litFn()), now, t.e); }"
+  "this.set(t.p, e ? kindEnds(e, life, ENDS, floor, this.litFn()) : null, now, e ?? null);",
+  "this.set(t.p, e ? kindEnds(e, life, ENDS, -Infinity, this.litFn()) : null, now, e ?? null);"
  ],
  [
   "RL-54 (ROWLIFE-2C2, finding B) a background space's shared index takes no floor (a floor moved with Row life back at its value lets nothing go until each row's old end) (re-aimed by ALERT-2Cb)",

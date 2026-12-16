@@ -310,6 +310,11 @@ LIST_SUITES["muts-merge2m2i.json"] = "told2c.mjs"
 # regress2c.mjs (REGRESS_ONLY=C1,C2,... for sections); muts-regress2c-life.json is C1's, on LIFE-2C's code.)
 LIST_SUITES["muts-regress2c.json"] = "regress2c.mjs"
 LIST_SUITES["muts-regress2c-life.json"] = "regress2c.mjs"
+# ((TRACK-2C, TRACK-2Cb) A narrowed view shows only its target, closing ends what comet watched (the track, the mark, what
+# narrowed the view), the whole space's counts hidden while narrowed: tests/mod/track2c.mjs (TRACK2C_ONLY, TRACK2C_PART).
+# muts-track2c-retired.json records the entries aimed at the code TRACK-2C removed (alone, alertLit, ALERT-2Ce's alarm
+# rule), each with why: not a list mutate.py runs.)
+LIST_SUITES["muts-track2c.json"] = "track2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

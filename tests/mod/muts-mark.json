@@ -102,9 +102,9 @@
   "const at = list[0];"
  ],
  [
-  "a move leaves the old pane",
+  "a move leaves the old pane (re-aimed TRACK-2C: its line changed)",
   "nav.js",
-  "    if (this.shut(mine, cx)) { shutDone(mine); this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }\n  }",
+  "    if (this.shut(mine, cx)) { shutDone(mine); this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }\n    else this.moving = 0;\n  }",
   "  }"
  ],
  [
