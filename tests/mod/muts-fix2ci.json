@@ -1,0 +1,6 @@
+[
+["FXI-0 comment only (must survive)", "nav.js", "// it\", says what the click does), the shortest that stay true: the pane shows Init, and its \"…\" holds the pin's row.", "// it\", says what the click does), the shortest that stay true: the pane shows Init, and its \"…\" has the pin's row."],
+["FXI-1 (item 3) a docked pane's ✕ on Init says \"Close this pane · \" first again, the route cut at 565 px (main.js hintOf close)", "main.js", "{ text: MAC_KEPT_PANE, click: \"close it\" }", "{ text: `Close this pane \\u00b7 ${MAC_KEPT_PANE}`, click: \"close it\" }"],
+["FXI-2 (item 3) a docked pane's ✕ on Init gives the long words, the route cut at 565 px (nav.js MAC_KEPT_PANE)", "nav.js", "export const MAC_KEPT_PANE = \"Stays watched (\\u2026 \\u203a Watched all the time stops it)\";", "export const MAC_KEPT_PANE = macKept(true);"],
+["FXI-3 (item 3) a docked pane's ✕ on Init says \"on Init\", though the pane shows Init (nav.js MAC_KEPT_PANE)", "nav.js", "export const MAC_KEPT_PANE = \"Stays watched (\\u2026 \\u203a Watched all the time stops it)\";", "export const MAC_KEPT_PANE = \"Stays watched (\\u2026 \\u203a Watched all the time on Init stops it)\";"]
+]

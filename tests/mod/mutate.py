@@ -348,6 +348,8 @@ LIST_SUITES["muts-fix2ca.json"] = "track2c.mjs"
 # ((FIX-2Ce) The turn only for what the narrowing hid (track2c 22; 20, 21 for its looks), an ended command's slot, Row life
 # at a turn.)
 LIST_SUITES["muts-fix2ce.json"] = "track2c.mjs"
+# ((FIX-2Ci) A docked pane's ✕ on a pinned Init in Init's words alone (track2c 25p).)
+LIST_SUITES["muts-fix2ci.json"] = "track2c.mjs"
 # ((POLISH-2C) The hint bar's words in GPUI's real order (the part first; a key's next move tells the whole chain again), the
 # eye-off mark through a picture's redraw, the text size control, every hovered part, the settings window: polish2c.mjs
 # (POLISH_ONLY=held,text,sweep,settings).)

@@ -63,7 +63,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macAlways, macKept, MAC_CHANGED } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macAlways, macKept, MAC_KEPT_PANE, MAC_CHANGED } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -4338,10 +4338,11 @@ export class Monitor {
       // ((TRACK-2C) A close ends the tracking it showed: said while it tracks.) ((TRACK-2Cf) On an Init watched all the time,
       // that it goes on recording the terminals dropped on it (nav.js MAC_KEPT): the close spares them.) ((FIX-2Ce, item 7;
       // REV-TRACK-2Ci's issue 1) Right after what the click does, the route first (nav.js macKept: this view shows Init, so
-      // the route alone, no "on Init"), the rest after it: the hint line cuts from the end, and the route is whole in a
-      // 900 px pane and in the layout from about 1,070 px.)
+      // the route alone, no "on Init"), the rest after it: the hint line cuts from the end, and the route is whole in the
+      // layout from about 1,070 px. ((FIX-2Ci, item 3; REV-FIX-2Ce's issue 3) A docked pane's, Init's words alone and short
+      // (nav.js MAC_KEPT_PANE): whole in the pane RAM docks, 565 px on the Mac, 754 on the PC.)
       case "close": { const tr = this.tracked(), stop = tr ? `, and stops tracking ${shown(tr.label)}` : "", kept = isMac(this.space?.id) && macAlways(this);
-        if (kept) return this.form === "pane" ? { text: `Close this pane \u00b7 ${macKept(true)}`, click: "close it" }
+        if (kept) return this.form === "pane" ? { text: MAC_KEPT_PANE, click: "close it" }
           : { text: `Close the monitor for ${space} and clear the mark \u00b7 ${macKept(true)} \u00b7 the panes showing it stay, showing nothing \u00b7 \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" };
         return this.form === "pane"
         ? (this.space ? { text: `Close this pane: comet stops watching ${space} unless the mark or another pane shows it (or it's watched all the time)${stop}`, click: "close it" } : { text: "Close this pane", click: "close it" })

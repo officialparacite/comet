@@ -1293,6 +1293,9 @@ if (on(14)) {
 // after a close, a tab's close from the layout on rift); section 25 reads them as drawn.)
 const KEPT = "Init is watched all the time (show Init, then \u2026 \u203a Watched all the time stops that): it goes on recording its terminals";
 const KEPT_HERE = "Init is watched all the time (\u2026 \u203a Watched all the time stops that): it goes on recording its terminals";
+// ((FIX-2Ci, item 3; REV-FIX-2Ce's issue 3) A docked pane's ✕ on Init watched all the time: Init's words alone and short, so
+// the route is whole in the panes RAM docks (565 px on the Mac, 754 on the PC); section 25p reads them as drawn.)
+const KEPT_PANE = "Stays watched (\u2026 \u203a Watched all the time stops it)";
 const asRam = w => { const o = w.h.shared.get("comet.open"); return { at: Date.now(), spaces: (o?.spaces ?? []).map(s => ({ id: s.id, name: s.name })) }; };
 // View V on Init again (or still): T4 recorded, by comet-core and the view, its npm at work (NPM: a fresh engine has none).
 async function initKept(w, v, all, what, npm = true) {
@@ -1352,7 +1355,7 @@ if (on(15)) {
     await initWatched(w, v, all, `15${p}`);
     if (p === "c") {
       const words = await hoverWords(w, v, "top-close", all);
-      assert(words.includes(KEPT_HERE), `15c: the pane's ✕'s words on Init watched all the time say it goes on recording its terminals: ${words}`);
+      assert(words.includes(KEPT_PANE), `15c: the pane's ✕'s words on Init watched all the time say it stays watched, and the route that stops it: ${words}`);
       S.setShared("comet.open", asRam(w)); await all();
       S.call(v, "event", cx => v.monitor.nav.close(cx));
     } else S.run("pane.close", { pane: "p50" });
@@ -2203,7 +2206,8 @@ if (on(24)) {
 // the pin's row, which read the view's leftover word and whose click did nothing it said.) Init watched all the time
 // (comet's pin), T4 recorded; read from the hint line as drawn (hint-text): (a) item 7, the layout at 1,512 px: the ✕'s words
 // draw the route whole, no "on Init" (the view shows Init); after its Q the note draws the step that works first whole
-// (show Init, then … › Watched all the time); (p) a docked pane at 900 px with company: its ✕'s words draw the route whole;
+// (show Init, then … › Watched all the time); (p) a docked pane with company at 565, 754 and 900 px ((FIX-2Ci, item 3) the
+// widths RAM docks it at on his Mac and PC, and 900): its ✕'s words, Init's alone, draw the route whole;
 // (h) a lone pane at 900 px: after its ✕ (it stays, showing nothing) the note as (a)'s. (m) item 8, the lead's call: after
 // the layout's Q and after a lone pane's ✕, the "…" menu has no pin's row; following the words, Init shown (its tab), the
 // row is there, on, and its click asks comet-core to stop. (u) item 9, probe U: the layout on Init, a docked pane on rift;
@@ -2260,17 +2264,24 @@ if (on(25)) {
     }
     noErrors(w);
   }
-  // (p) A docked pane on Init with company (its ✕ closes it), 900 px wide.
-  if (part("p")) {
-    const w = await world({ pics: [scene(0, START)], size: [900, 800], claim: false, always: ALWAYS, props: { dock: "tok1" }, panes: [TERM(1), PANE, TERM(3), TERM4], focused: FOCUS,
+  // (p) A docked pane on Init with company (its ✕ closes it), ((FIX-2Ci, item 3; REV-FIX-2Ce's issue 3) as wide as RAM docks
+  // it, 565 px on his Mac and 754 on his PC, and 900 px: Init's words alone (the line's right end says what the click does),
+  // the route whole in them. Fails on 139fa391 at 565 px ("Close this pane · Init is watched all the time (…").)
+  for (const W of [565, 754, 900]) {
+    if (!part("p")) break;
+    const w = await world({ pics: [scene(0, START)], size: [W, 800], claim: false, always: ALWAYS, props: { dock: "tok1" }, panes: [TERM(1), PANE, TERM(3), TERM4], focused: FOCUS,
       shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
     S.inPane(w.root, "p50");
     w.views = [w.root];
     const all = draws(w, []), m = w.monitor();
     await all(10); await all(10);
-    await initWatched(w, w.root, all, "25p");
-    const words = await hoverWords(w, w.root, "top-close", all);
-    assert(m.form === "pane" && m.winW === 900 && words.includes(ROUTE) && !words.includes("on Init"), `25p: a docked pane's ✕'s words at 900 px draw the route whole, no "on Init" (cae6558a: "${words}")`);
+    await initWatched(w, w.root, all, `25p-${W}`);
+    const x = byIdIn(w.root, "top-close");
+    w.fire(x, "on_hover", true); await all();
+    const words = text(byIdIn(w.root, "hint-text")), right = text(byIdIn(w.root, "comet-hint")).slice(words.length);
+    w.fire(byIdIn(w.root, "top-close"), "on_hover", false); await all();
+    assert(m.form === "pane" && m.winW === W && words === KEPT_PANE && !words.includes("on Init") && right.includes("close it"),
+      `25p: a docked pane's ✕'s words at ${W} px draw Init's words alone and whole, the route in them, no "on Init", the line's right end saying what the click does (139fa391: "${words}" | "${right}")`);
     noErrors(w);
   }
   // (h, and m in a pane) A pane alone in its space's only tab on Init, 900 px wide: its ✕ leaves it standing, showing nothing.
@@ -2333,7 +2344,7 @@ if (on(25)) {
     assert(said.includes("no longer records Init") && !said.includes("watched all the time"), `25t: a ✕ drawn before on an Init comet-core no longer records says so, nothing of watched all the time (cae6558a: "${said}")`);
     noErrors(w);
   }
-  pass("25: a pinned Init's words as drawn: the route whole right after \"Init is watched all the time\" in the layout's \u2715 at 1,512 px and a docked pane's at 900 px, no \"on Init\" there; after a close (no space shown) the step that works first, whole, and no pin's row in \"\u2026\", the route then working; comet.open's word from the pin's answer, so a Q and \u2190 RAM right after leave Init unlisted; a stale \u2715 on an Init no longer recorded says so");
+  pass("25: a pinned Init's words as drawn: the route whole right after \"Init is watched all the time\" in the layout's \u2715 at 1,512 px, and in a docked pane's, Init's words alone, at 565, 754 and 900 px, no \"on Init\" there; after a close (no space shown) the step that works first, whole, and no pin's row in \"\u2026\", the route then working; comet.open's word from the pin's answer, so a Q and \u2190 RAM right after leave Init unlisted; a stale \u2715 on an Init no longer recorded says so");
 }
 
 console.log(`\n${passed} passed`);

@@ -188,6 +188,13 @@ export async function macForget(known = null, timeout = OPEN_TIMEOUT, rounds = 2
 // saying it shows Init no more).)
 export const macKept = (here = false) => `${MAC_NAME} is watched all the time (${here ? "" : `show ${MAC_NAME}, then `}\u2026 \u203a Watched all the time stops that): it goes on recording its terminals`;
 export const MAC_KEPT = macKept(false);
+// ((FIX-2Ci, item 3; REV-FIX-2Ce's issue 3) A docked pane's ✕ on Init watched all the time: RAM docks comet's pane about
+// 565 px wide on the Mac and 754 px on the PC, where "Close this pane · " and Init's words before the route left it cut
+// ("Close this pane · Init is watched all the time (…" at 565 px). Init's words alone (the line's right end, "click  close
+// it", says what the click does), the shortest that stay true: the pane shows Init, and its "…" holds the pin's row. The
+// hint line keeps (width - textW(that right end) - 64) / 7.8 characters, 49 at 565 px: these are 49, so the route is whole
+// from about 563 px.)
+export const MAC_KEPT_PANE = "Stays watched (\u2026 \u203a Watched all the time stops it)";
 /** ((TRACK-2Cf) Whether Init is watched all the time: view M's word when it shows Init and knows it (its picture's
  * space.always, the pin's answer), else comet.open's as comet-core last listed it ({id: "mac", always: true}). */
 export function macAlways(m = null) {
