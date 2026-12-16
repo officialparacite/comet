@@ -2766,6 +2766,9 @@ if (on(20)) {
   // that draw would. The sweep empties build 2's PARTS before that poll's let-go, as a take-over empties the build
   // before's first, so the let-go wakes none of build 2's views (copies Herdr released). Fails on 840f0db6 (its pane's
   // root woken twice, once a poll: beta's and the Whole Mac's).)
+  // ((RELOAD-2Cc, REV-RELOAD-2Cb's issue 3) And all else build 2 kept, let go with its views: its polls, Feeds, series tables,
+  // caches, histories and late stores (without a check of their own, a let-go step dropped failed nothing: the review's
+  // planted bugs G-1 to G-5).)
   {
     const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
     const picB = seq => ({ comet: 1, kind: "picture", seq, at: base.at + seq * 100, space: { id: "sp2", name: "beta", folder: BETA.folder, always: false, open: true }, outside: [], alerts: [], unseen: 0, missed: 0, hidden_reads: 0,
@@ -2776,11 +2779,20 @@ if (on(20)) {
       for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(d, f));
       return import(pathToFileURL(join(d, "main.mjs")).href);
     };
+    // ((RELOAD-2Cc) A module of build TAG, the one its main.mjs imported (the same URL).)
+    const modIn = (tag, name) => import(pathToFileURL(join(`${dir}-reload2cb-${tag}`, `${name}.mjs`)).href);
     const stateOf = h => ({ shared: JSON.parse(JSON.stringify([...h.shared])), spaces: JSON.parse(JSON.stringify(h.spaces)), panes: JSON.parse(JSON.stringify(h.panes)),
       focused: JSON.parse(JSON.stringify(h.focused)), clock: h.clock });
     const emptyHost = h => { for (const [k, v] of Object.entries(h)) { if (k === "methods" || k === "commands") continue; if (v instanceof Map || v instanceof Set) v.clear(); else if (Array.isArray(v)) v.length = 0; else if (v && typeof v === "object") h[k] = null; } };
     const hostOf = st => { const h = S.newHost({ methods: builderMethods(), commands: COMMANDS, spaces: st.spaces, clock: st.clock }); for (const [k, v] of st.shared) h.shared.set(k, v); h.panes = st.panes; h.focused = st.focused;
       const core = fakeCore(h, { spaces: [RIFT, "sp2"], names: { [RIFT]: "rift", sp2: "beta" } }); core.mode = "ok"; core.open.set(RIFT, h.clock); core.open.set("sp2", h.clock); core.bySpace = { sp2: [picB(1)] }; core.pictures.push(picN(7)); return h; };
+    // ((RELOAD-2Cc) What build TAG keeps: its views, polls, Feeds, series tables, caches (those holding anything), histories
+    // and late stores.)
+    const keptBy = async (tag, caches) => {
+      const M = await modIn(tag, "main"), P = await modIn(tag, "polls"), F = await modIn(tag, "feed"), C = await modIn(tag, "changes"), Bd = await modIn(tag, "build");
+      return { parts: M.PARTS.size, polls: P.pollsNow().size, feeds: F.feedsNow().size, shares: C.sharesNow().length, caches: (caches ?? [...Bd.CACHES]).filter(c => (c.size ?? 0) > 0).length,
+        cacheSet: Bd.CACHES.size, histories: M.historiesNow().size, lates: M.latesNow().size };
+    };
     // ((RELOAD-2Cc) The checks' own build's caches, emptied by the take-overs here, kept for it again at the end.)
     const B0 = await import(modFile("build")), keptA = [...B0.CACHES];
     // (Build 1, a function of its own: the pane drawn beside its terminal, RAM's layout in front, then its tab hidden.)
@@ -2821,28 +2833,37 @@ if (on(20)) {
       S.call(pane, "event", cx => pane.monitor.bgSync(cx));
       for (let i = 0; i < 5; i++) { await S.settle(); await S.advance(200); await S.settle(); }
       const polled = next.pollsNow().get("sp2")?.subs?.size ?? 0;
+      // ((RELOAD-2Cc, issue 3) And a series table no Feed holds, joined as a Book of the Whole Mac's view joins one (main.js
+      // newBook: no Feed for the Whole Mac, the view's own Book), or as a cut in shareGone leaves one with no user: only
+      // changes.js's end lets it go (a Feed's goes with its Book: feed.js feedEnd -> Book.leave).)
+      (await modIn("c2", "changes")).shareJoin("mac\u0000\u0000");
       const bad = await throwing("c2x");
       let threw = null;
       globalThis.__cometThrows = true;
       try { S.open(bad.default, { dock: "tok1" }, "p50"); } catch (e) { threw = e; } finally { delete globalThis.__cometThrows; }
       for (let i = 0; i < 5; i++) { await S.settle(); await S.advance(200); await S.settle(); }
       const keptOn = next.PARTS.get(pane.monitor.pk) === pane.monitor;
+      const caches = [...(await modIn("c2", "build")).CACHES], was = await keptBy("c2", caches);
       const ref = new WeakRef(pane.monitor), st = stateOf(h), drawn = h.renders.get(pane) ?? 0;
       // ((RELOAD-2Cc, REV-RELOAD-2Cb's issue 4) Its root's wakes from here on counted (Monitor.feedWake asks its root to draw
       // again: Comet.feedWake, a notify through the released copy's Task cx).)
       const woke = { n: 0 };
       pane.feedWake = () => { woke.n++; };
       emptyHost(h);
-      return { ref, st, drawn, threw: threw?.message ?? null, keptOn, woke, polled };
+      return { ref, st, drawn, threw: threw?.message ?? null, keptOn, caches, was, woke, polled };
     };
     let B2 = await b2();
     await new Promise(r => setImmediate(r));
     assert(/throws as it is made/.test(B2.threw ?? "") && B2.keptOn, `(c) a reload that fails in the never-drawn pane's copy (the next build's Monitor throws as it's made) lets go of nothing of the build that copy still runs: its Monitor still in its PARTS (${B2.keptOn}; threw: ${B2.threw}; a sweep at the init itself, not from its timer: let go, the copy drawing an empty frame when shown)`);
     assert(B2.polled === 1, `(c) (build 2's view polls beta: ${B2.polled} record(s) in its poll)`);
+    assert(Object.values(B2.was).every(n => n > 0), `(c) (build 2, never drawn, holds views, polls, Feeds, series tables, caches, histories and late stores: ${JSON.stringify(B2.was)})`);
     const next3 = await copyBuild("c3"), h3 = hostOf(B2.st), pane3 = S.open(next3.default, { dock: "tok1" }, "p50");
     for (let i = 0; i < 10; i++) { await S.settle(); await S.advance(200); await S.settle(); }
     // ((RELOAD-2Cc) Not shown yet: build 2's views let go at the reload, build 1's kept for the take-over.)
+    // ((RELOAD-2Cc, issue 3) And all else build 2 held: nothing left of it.)
+    const now2 = await keptBy("c2", B2.caches);
     assert.equal(B2.woke.n, 0, `(c) the reload's sweep empties build 2's PARTS before its polls' let-go, as a take-over empties the build before's first, so that let-go wakes none of build 2's views (a copy Herdr released) (its pane's root woken ${B2.woke.n}x; 840f0db6: its PARTS emptied last, the pane's root woken through the released copy's Task cx)`);
+    assert.deepEqual(now2, { parts: 0, polls: 0, feeds: 0, shares: 0, caches: 0, cacheSet: 0, histories: 0, lates: 0 }, `(c) the reload to build 3 lets go of all build 2 (never drawn) held, as a take-over lets go of the build before's: its views (PARTS), background polls, Feeds, series tables, caches, histories and late stores (left: ${JSON.stringify(now2)}; before: ${JSON.stringify(B2.was)})`);
     for (let i = 0; i < 4; i++) { await new Promise(r => setImmediate(r)); gc(); }
     const early = [["build 1", B1.ref], ["build 2", B2.ref]].filter(([, r]) => r.deref() !== undefined).map(([k]) => k);
     assert.deepEqual(early, ["build 1"], `(c) before the pane is shown, the reload to build 3 lets go of build 2, which never drew (its copy's init: endBefore), and keeps build 1, the build that took over last, until a copy of build 3 draws (CRASH3's rule: a copy whose reload failed may be on screen running it) (left: ${early}; 7ea3780f: build 1 and build 2, each reload with no comet copy drawn keeping one more build until a copy draws)`);

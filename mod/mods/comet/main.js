@@ -465,6 +465,9 @@ export const lateCaught = A => {
 export const FRAMES = { keys: true, chips: true };
 // (TEST-ONLY: a check's world starts with no view's history, as a new Herdr does.)
 export const forgetHistories = () => HISTORIES.clear();
+// ((RELOAD-2Cc) For the checks: the build's histories by view and its late stores by space.)
+export const historiesNow = () => HISTORIES;
+export const latesNow = () => LATES;
 // ((CRASH2) For the checks: the background polls by space; TEST-ONLY, a check's world starts with none.)
 export { pollsNow, forgetPolls };
 // ((SHARE-2C) For the checks: the Feeds by space; TEST-ONLY, a world starts with none; the switch (off: a Book a view).)
