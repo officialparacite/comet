@@ -63,7 +63,7 @@ import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -5040,6 +5040,16 @@ export class Monitor {
     const myPane = this.nav.myPane(), own = myPane ?? this.nav.ownPane ?? null;
     return Boolean(own) && (!myPane || !(panes() ?? []).some(p => p.pane === own));
   }
+  // ((CAP-2Cg; REV-CAP-2Ce's probe P2) Whether this pane's own close is asked, by this copy (its ✕ or Q, its own move) or by
+  // another closer, comet's or RAM's: its pane counts as closing (nav.js paneClosing), once seen kept for the copy's life
+  // (shutSeen; RAM's entry counts CLOSING_MS, Herdr's close may come later or never). Its records go as the close is asked,
+  // so the copy follows to no space until Herdr ends it: meanwhile it draws nothing (render), whatever Herdr's delay, never
+  // "This pane shows no space yet: …".)
+  shutting() {
+    if (this.form !== "pane") return false;
+    if (!this.shutSeen && paneClosing(this.nav.myPane() ?? this.nav.ownPane ?? null)) this.shutSeen = true;
+    return this.shutSeen === true;
+  }
   joinsBack() { if (joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(); }
   histSecs() { return historyOf(shared(HISTORY)); }
   // ((SHOW-M, show-contract.md §5) What History's caps let go in the view's spaces since their history was last cleared
@@ -6785,6 +6795,10 @@ export class Monitor {
     if (io !== this.inspNow) { const was = this.inspNow; this.inspNow = io; if (was !== undefined) cx.timer.after(0, () => { this.lines.set_props({ key: this.pk }); this.portsMoved(); }); }
     // (The lines aren't drawn while the Inspector is hidden: none to move with the view.)
     if (!io) this.linesDrawn = null;
+    // ((CAP-2Cg; REV-CAP-2Ce's probe P2) A pane whose own close is asked draws nothing, its parts with it, until Herdr ends
+    // its copy: the closing pane's blank last frame (shutting), whatever Herdr's delay. What's above still runs: it follows
+    // to no space, letting its picture go.)
+    if (this.shutting()) return div().id("comet").size_full().bg(BG);
     // The map's area: the map (part M1's canvas), the nesting's control in its corner, (FP1) the Inspector floating over
     // it in every form; under it the strip "elsewhere" (fixed: it doesn't zoom or move).
     // ((RELOAD-2C) The handlers of this render are the copy's own (rootOn), which hold its key, never its Monitor.)

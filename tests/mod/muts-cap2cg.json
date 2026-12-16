@@ -1,0 +1,74 @@
+[
+ [
+  "CAP2CG-0 (comment only) must survive",
+  "nav.js",
+  "// ((CAP-2Cg; REV-CAP-2Ce's probe P2) Whether pane PANE, a copy's own, counts as closing for its drawing: a close this module",
+  "// ((CAP-2Cg;  REV-CAP-2Ce's probe P2) Whether pane PANE, a copy's own, counts as closing for its drawing: a close this module"
+ ],
+ [
+  "CAP2CG-1 a pane whose own close is asked draws as before (\"This pane shows no space yet\" while Herdr's close is late)",
+  "main.js",
+  "    if (this.shutting()) return div().id(\"comet\").size_full().bg(BG);\n",
+  ""
+ ],
+ [
+  "CAP2CG-2 the blank root keeps the hint line (its words show)",
+  "main.js",
+  "    if (this.shutting()) return div().id(\"comet\").size_full().bg(BG);",
+  "    if (this.shutting()) return div().id(\"comet\").size_full().bg(BG).child(this.hint);"
+ ],
+ [
+  "CAP2CG-3 no first sight kept: a pane RAM closed draws again once its entry lapses (Herdr's close later, or never)",
+  "main.js",
+  "    if (!this.shutSeen && paneClosing(this.nav.myPane() ?? this.nav.ownPane ?? null)) this.shutSeen = true;\n    return this.shutSeen === true;",
+  "    return paneClosing(this.nav.myPane() ?? this.nav.ownPane ?? null);"
+ ],
+ [
+  "CAP2CG-4 paneClosing reads CLOSING alone: a pane RAM closes draws on",
+  "nav.js",
+  "  const v = closingsOf();\n  return Object.prototype.hasOwnProperty.call(v, pane) && closingLive(v[pane]);",
+  "  return false;"
+ ],
+ [
+  "CAP2CG-5 paneClosing counts an entry however old (one Herdr kept across a restart blanks its pane)",
+  "nav.js",
+  "  return Object.prototype.hasOwnProperty.call(v, pane) && closingLive(v[pane]);",
+  "  return Object.prototype.hasOwnProperty.call(v, pane);"
+ ],
+ [
+  "CAP2CG-6 paneClosing counts an entry dated ahead however far (a clock set back)",
+  "nav.js",
+  "  return Object.prototype.hasOwnProperty.call(v, pane) && closingLive(v[pane]);",
+  "  return Object.prototype.hasOwnProperty.call(v, pane) && Date.now() - Number(v[pane]) < CLOSING_MS;"
+ ],
+ [
+  "CAP2CG-7 the pane's own record's pane alone (a cap dropped it: the copy no longer knows its pane, draws on)",
+  "main.js",
+  "paneClosing(this.nav.myPane() ?? this.nav.ownPane ?? null)",
+  "paneClosing(this.nav.myPane())"
+ ],
+ [
+  "CAP2CG-8 capTo leaves the pane out of CLOSING (REV-CAP-2Ce's REV-3; comet.closing still written): a watch's close Herdr never carries out counts again once its entry lapses, and the kept pane closes",
+  "nav.js",
+  "      try { run(\"pane.close\", { pane: p.pane }); CLOSING.set(p.pane, now); gone.push(p); for (const t of tokensOf(p.pane)) delete next[t]; }",
+  "      try { run(\"pane.close\", { pane: p.pane }); gone.push(p); for (const t of tokensOf(p.pane)) delete next[t]; }"
+ ],
+ [
+  "CAP2CG-9 docked() writes its record onto the unpruned table (REV-CAP-2Ce's Nit 3)",
+  "nav.js",
+  "    setShared(PANES, { ...liveRecords(), [d.token]:",
+  "    setShared(PANES, { ...record(), [d.token]:"
+ ],
+ [
+  "CAP2CG-10 adoptPending writes its record onto the unpruned table (REV-CAP-2Ce's Nit 3)",
+  "nav.js",
+  "      setShared(PANES, { ...liveRecords(all), [token]:",
+  "      setShared(PANES, { ...record(), [token]:"
+ ],
+ [
+  "CAP2CG-11 liveRecords lets nothing go",
+  "nav.js",
+  "  return Object.fromEntries(Object.entries(rec).filter(([, r]) => r && typeof r === \"object\" && now.has(r.pane)));\n}",
+  "  return rec;\n}"
+ ]
+]

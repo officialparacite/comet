@@ -300,10 +300,10 @@
 ".filter(p => p.pane !== keep && p.pane !== spare).slice("
 ],
 [
-"CAP2C-50 (the review's finding 3) the closing window one watch period ((CAP-2Cf) and comet.closing unread)",
+"CAP2C-50 (the review's finding 3) the closing window one watch period ((CAP-2Cg, REV-CAP-2Ce's Nit 2) comet.closing still read: a close Herdr never carries out counts again once its entry lapses)",
 "nav.js",
 "const closingNow = (pane, live = null) => CLOSING.has(pane) || Object.prototype.hasOwnProperty.call(live ?? closingsKept(), pane);",
-"const closingNow = (pane, live = null) => Date.now() - (CLOSING.get(pane) ?? -Infinity) < CAP_WATCH_MS;"
+"const closingNow = (pane, live = null) => Date.now() - (CLOSING.get(pane) ?? -Infinity) < CAP_WATCH_MS || Object.prototype.hasOwnProperty.call(live ?? closingsKept(), pane);"
 ],
 [
 "CAP2C-51 (the review's finding 4) lone() counts the panes going",
@@ -372,10 +372,10 @@
 "all = [...new Set("
 ],
 [
-"CAP2C-62 (CAP-2Cc, REV-CAP-2C's issue 1) the closing mark runs out after two watch periods again ((CAP-2Cf) and comet.closing unread)",
+"CAP2C-62 (CAP-2Cc, REV-CAP-2C's issue 1) the closing mark runs out after two watch periods again ((CAP-2Cg, REV-CAP-2Ce's Nit 2) comet.closing still read: a close Herdr never carries out counts again once its entry lapses)",
 "nav.js",
 "const closingNow = (pane, live = null) => CLOSING.has(pane) || Object.prototype.hasOwnProperty.call(live ?? closingsKept(), pane);",
-"const closingNow = (pane, live = null) => Date.now() - (CLOSING.get(pane) ?? -Infinity) < 2 * CAP_WATCH_MS;"
+"const closingNow = (pane, live = null) => Date.now() - (CLOSING.get(pane) ?? -Infinity) < 2 * CAP_WATCH_MS || Object.prototype.hasOwnProperty.call(live ?? closingsKept(), pane);"
 ],
 [
 "CAP2C-63 (CAP-2Cc, REV-CAP-2C's issue 1) every watch forgets the panes on their way out",

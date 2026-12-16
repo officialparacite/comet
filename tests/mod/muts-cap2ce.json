@@ -12,10 +12,10 @@
   "  if (false && Object.keys(next).length !== Object.keys(rec).length) setShared(PANES, next);"
  ],
  [
-  "CAP2CE-2 shutDone marks the pane closing nowhere (neither CLOSING nor (CAP-2Cf) comet.closing): a late close lets the watch age it by its first sighting and close it again",
+  "CAP2CE-2 shutDone leaves the pane out of CLOSING ((CAP-2Cg, REV-CAP-2Ce's Nit 2) comet.closing still written): a close Herdr never carries out lets the watch age the pane by its first sighting once its entry lapses, and close the new pane",
   "nav.js",
   "  CLOSING.set(pane, Date.now());\n  closingAdd([pane]);\n  const rec = record(), next = {};",
-  "  const rec = record(), next = {};"
+  "  closingAdd([pane]);\n  const rec = record(), next = {};"
  ],
  [
   "CAP2CE-3 shutDone drops only the first record naming the pane (an older one stays)",
@@ -44,8 +44,8 @@
  [
   "CAP2CE-7 a pane's own move drops its record before the new pane's is written",
   "nav.js",
-  "    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, beside: d.beside, ...(d.point ? { point: d.point } : {}), at: Date.now() } });",
-  "    if (d.move && this.myPane()) { this.ownPane = this.myPane(); shutDone(this.ownPane); }\n    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, beside: d.beside, ...(d.point ? { point: d.point } : {}), at: Date.now() } });"
+  "    setShared(PANES, { ...liveRecords(), [d.token]: { pane: made.pane, beside: d.beside, ...(d.point ? { point: d.point } : {}), at: Date.now() } });",
+  "    if (d.move && this.myPane()) { this.ownPane = this.myPane(); shutDone(this.ownPane); }\n    setShared(PANES, { ...liveRecords(), [d.token]: { pane: made.pane, beside: d.beside, ...(d.point ? { point: d.point } : {}), at: Date.now() } });"
  ],
  [
   "CAP2CE-8 a pane's own move drops its record before asking its close (one Herdr refuses too)",
