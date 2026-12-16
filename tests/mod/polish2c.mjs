@@ -759,6 +759,88 @@ if (on("meters")) {
     noErrors(w);
     pass(`a docked pane back on screen after a spell (${what}): on ${tag} each of its ${running.length} running meters drawn at the life it has left (none at its dot), then run down over the time left${V.pic === "retouch" ? ", a renewed one's from its new life" : ""} (${before.filter(dot).length} were running down when it went)`);
   }
+  // ((POLISH-2Cd, REV-POLISH-2Cb's issue 3) A meter out of the tree and back within its row's life, no spell: src/ closed and
+  // opened again a second later ("fold"), or a long tree (120 files in 40 folders) scrolled 2.4k px down, past what's built,
+  // and back ("scroll"). A meter not drawn in a render is gone from Herdr's next frame; drawn again it's a new element and
+  // takes its first value at once: each must be drawn at the life its row has left then (not its run-down's end, its dot),
+  // then run down over that time. cf28933d drew them at their dot: 6 of 6 back from the folder, 22 of 22 from the scroll.)
+  const al = n => { let s = ""; do { s = String.fromCharCode(97 + n % 26) + s; n = Math.floor(n / 26); } while (n > 0); return s; };
+  // (Picture SEQ at T: nvim's touches of N files in folders of three, 20 ms apart, the newest 100 ms before T.)
+  const picMany = (T, seq, n) => {
+    const touches = Array.from({ length: n }, (_, i) => [`${al(Math.floor(i / 3))}dir/${al(i)}file.rs`, T - 100 - (n - 1 - i) * 20]);
+    const nvim = { id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: T0 - 300_000, ended: null,
+      count: 1, at: touches.at(-1)[0], trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
+      skipped: 0, read: 0, written: n, read_out: 0, written_out: 0, last30: Z30(), outside: false };
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [nvim],
+      files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  for (const key of ["fold", "scroll"]) {
+    if (PICK && !PICK.includes(key)) continue;
+    const what = key === "fold" ? "src/ closed and opened again a second later" : "a long tree scrolled past what's built and back";
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    if (key === "fold") { for (let k = 1; k <= 6; k++) { const T = H().clock + 50; w.core.push(pic(T, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); } }
+    else { const T = H().clock + 50; w.core.push(picMany(T, 1, 120)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    for (let i = 0; i < 50; i++) await w.frame(50);
+    const meters = () => w.tree().all.filter(n => String(S.idOf(n) ?? "").startsWith("meter:")).map(n => {
+      const id = S.idOf(n), tr = (n.ops ?? []).filter(o => o[0] === "transition" && o[1] === "width").at(-1)?.[2];
+      return { id, w: opv(n, "w"), hh: opv(n, "h"), dur: tr?.duration ?? null, end: Number(id.slice(id.lastIndexOf("~") + 1)) };
+    });
+    const dot = x => x.dur != null && x.dur > 1 && Math.abs(x.w - x.hh) < 0.01;
+    const MD = await loadMod(), z = m.list.geo().text / MD.look.U, life = (Number(m.L?.rowlife) > 0 ? Number(m.L.rowlife) : 10) * 1000;
+    // (Its width as the life its row has left: the row's box less the meter's padding, times that time over Row life.)
+    const offLife = x => {
+      const r = (m.L?.rows ?? []).find(q => String(q.id) === x.id.slice(6, x.id.indexOf("~list"))), p = r ? m.list.places().at.get(r.key) : null;
+      if (!p) return `${x.id.slice(6, 40)}: no place`;
+      const mw = p.w - 2 * MD.tree.ROW_PAD * z, want = Math.max(x.hh, mw * Math.min(1, Math.max(0, (x.end - m.now()) / life)));
+      return Math.abs(x.w - want) > 0.02 * mw ? `${x.id.slice(6, 40)}: ${x.w.toFixed(1)} px for ${want.toFixed(1)} (${x.end - m.now()} ms left of ${life})` : null;
+    };
+    const before = meters(), drawn0 = new Set(before.map(x => x.id));
+    assert(before.filter(dot).length >= 6, `(${what}) (meters running down before: ${before.filter(dot).length} of ${before.length})`);
+    // (Frame by frame on the way back: each meter drawn again (of the first view's, not drawn the frame before) at the life
+    // its row has left, never at its dot; then its run-down over the time left.)
+    const back = new Map(), bad = [], downs = new Set();
+    let prev = null;
+    const look = ms => {
+      const now = m.now(), cur = meters();
+      for (const x of cur) {
+        if (!drawn0.has(x.id) || !(x.end > now + 100)) continue;
+        if (prev && !prev.has(x.id) && !back.has(x.id)) {
+          back.set(x.id, x);
+          if (dot(x)) bad.push(`${x.id.slice(6, 40)} drawn again at its dot over ${x.dur} ms (+${ms} ms)`);
+          else { const o = offLife(x); if (o) bad.push(`${o} (drawn again, +${ms} ms)`); }
+        } else if (back.has(x.id) && dot(x) && !downs.has(x.id)) {
+          downs.add(x.id);
+          if (Math.abs(x.dur - (x.end - now)) > 20) bad.push(`${x.id.slice(6, 40)} runs down over ${x.dur} ms with ${x.end - now} ms left`);
+        }
+      }
+      prev = new Set(cur.map(x => x.id));
+    };
+    let gone, t = 0;
+    if (key === "fold") {
+      S.call(w.root, "event", cx => m.toggleRow(m.L.row.get("src"), cx));
+      for (let i = 0; i < 20; i++) await w.frame(50);
+      gone = [...drawn0].filter(id => !meters().some(x => x.id === id));
+      look(0);
+      S.call(w.root, "event", cx => m.toggleRow(m.L.row.get("src"), cx));
+      for (let i = 0; i < 40; i++) { await w.frame(16); look(t += 16); }
+    } else {
+      // (As a wheel does: scroll.by, then scrolled.)
+      const by = dy => S.call(w.root, "event", cx => { if (m.list.scroll.by(dy, Date.now())) m.list.scrolled(cx); });
+      for (let i = 0; i < 6; i++) { by(-400); for (let j = 0; j < 8; j++) await w.frame(50); }
+      gone = [...drawn0].filter(id => !meters().some(x => x.id === id));
+      look(0);
+      for (let i = 0; i < 6; i++) { by(400); for (let j = 0; j < 8; j++) { await w.frame(50); look(t += 50); } }
+      for (let i = 0; i < 20; i++) { await w.frame(16); look(t += 16); }
+    }
+    assert(gone.length >= 6, `(${what}) (meters no longer drawn while away from the tree: ${gone.length})`);
+    assert(back.size >= 6, `(${what}) (meters drawn again: ${back.size} of the ${gone.length} gone)`);
+    for (const id of back.keys()) if (!downs.has(id)) bad.push(`${id.slice(6, 40)}: no run-down begun after it was drawn again`);
+    assert.deepEqual(bad, [], `(${what}) each meter drawn again at the life its row has left, then run down`);
+    noErrors(w);
+    pass(`a meter out of the tree and back within its row's life (${what}): each of the ${back.size} drawn again at the life its row has left (none at its dot), then run down over the time left`);
+  }
 }
 
 console.log(`${passed} passed`);

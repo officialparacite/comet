@@ -743,7 +743,7 @@ export function listMeters(L, G, P, ui = {}) {
     // Herdr dropped its element's motion while the pane wasn't drawn, so it's drawn again from its true age: at the life it
     // has left by its end now (a running meter's its row's, one held its own run's), its run-down a render on.)
     const keep = Boolean(held && (held.dur != null || held.back != null || wait) && drew.has(held.id)), asRun = runs || keep;
-    const run = runs ? rec : keep ? held : null, again = Boolean(run?.back);
+    const run = runs ? rec : keep ? held : null;
     let id = runs ? `meter:${r.id}~list~${Math.round(end)}` : keep ? held.id : `meter:${r.id}~list`;
     // ((MOTION) A meter new now while its row glides would take the row's new place at once, off its row (VR-PC1: lines
     // through the names of the rows it crossed): it waits for its row to rest (rowmove.js holdMeter: a render then); a
@@ -759,6 +759,11 @@ export function listMeters(L, G, P, ui = {}) {
     // once): drawn at 0 first with its fade on it, it's given its level LATER_MS on, so the fade runs.)
     const late = Boolean(mv && !p0 && !drew.has(id) && mo?.tr && mo.o > 0);
     if (late) mv.soon(now + LATER_MS);
+    // ((POLISH-2Cd, REV-POLISH-2Cb's issue 3) Drawn again from its true age (AGAIN) too when its record names it but it wasn't
+    // drawn last render (not in @ids): its row left the tree a while (a folder closed and opened again, the tree scrolled
+    // past what's built and back), so it's a new element in Herdr: given its run-down's end there, its dot, it took it at
+    // once (the review's probes: 6 of 6 meters back from a folder, 22 of 22 from a scroll).)
+    const again = Boolean(run?.back) || Boolean(runs && run && run.id === id && !drew.has(id));
     const down = Boolean(run && run.id === id && !again);
     // ((MOD-2C6d) Its run-down a render on, asked here: rowmove.js meterDue is asked at the layout, and a meter first drawn
     // after it (its row's light waited) stayed at its first width until a layout came, up to its flicker with an alert alone.)
