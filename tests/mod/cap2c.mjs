@@ -1807,6 +1807,46 @@ if (on()) {
     assert.match(hintOf(w, w.root), DIDNT, "(i) its hint line says it didn't close, and that its \u2715 closes it");
     noErrors(w);
   }
+  // (j) ((FIX-2Cb, CAP-2Cm's what's left 3; the lead's call) `herdr-app status` never answering (h.statusFails): its ✕, the
+  // close never carried out, as (a), and alone in its space's only tab after his No to "Close space?", as (h). It stays blank
+  // (no answer tells nothing), and a click in it within SHUT_WAIT_MS brings nothing back (a Herdr only late may still close
+  // it); his first click past it brings it back as in (a) and (h): its view drawn, its hint line saying it didn't close, its
+  // entry gone, its record back and marked. (While Herdr's question is open its dialog's dim takes every click: a click that
+  // reaches the pane means none is.) (It stayed blank for good: no click handler in the blank frame.)
+  for (const how of ["with company", "alone in its space's only tab"]) {
+    const LONE = /^Herdr didn't close this pane, so it stays, showing no space · closing it would close its space$/;
+    const w = await moverWorld(), at = `(j) ${how}`, lone = how.startsWith("alone");
+    const click = async () => { w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 300, y: 300 }, modifiers: {} }); await S.settle(); S.draw(w.root); await S.settle(); };
+    w.h.statusFails = true;
+    if (lone) { w.h.closeSpaceOk = "its tab-mates gone before Herdr ran its close, as (h)"; w.h.commandLag = 100; } else w.h.commandLag = 1e8;
+    w.h.ran.length = 0;
+    await pressX(w);
+    if (lone) {
+      for (let i = w.h.panes.length - 1; i >= 0; i--) if (["p1", "p9"].includes(w.h.panes[i].pane)) w.h.panes.splice(i, 1);
+      w.h.spaces = w.h.spaces.map(s => s.id === RIFT ? { ...s, tabs: s.tabs.filter(t => t.id === "tb1") } : s);
+      await steps([w.root], 1);
+      assert.deepEqual([w.h.closeSpace, w.h.statusOverlays], [[{ pane: "p50", space: RIFT }], ["confirm"]], `${at}: Herdr took the close as "Close space?" (${JSON.stringify(w.h.closeSpace)})`);
+    }
+    await steps([w.root], 9);
+    await click();
+    assert(blank(w.root), `${at}: a click 5 s on, within SHUT_WAIT_MS: nothing back (${words(w.root)})`);
+    await steps([w.root], 12);
+    // (His No: the question gone, Herdr's status still not answering.)
+    if (lone) w.h.statusOverlays = [];
+    await steps([w.root], 40);
+    const asks = w.h.statusAsks ?? 0;
+    assert.deepEqual([blank(w.root), recs(w), Object.keys(closing(w)), asks > 0], [true, {}, ["p50"], true], `${at}: 31 s on, Herdr's status never answering: still blank, nothing written (${asks} asks)`);
+    await click();
+    assert(!blank(w.root) && w.byId("top-close", S.tree(w.root)), `${at}: his click past SHUT_WAIT_MS: it draws its view again, its ✕ there (${words(w.root)})`);
+    assert.match(hintOf(w, w.root), lone ? LONE : DIDNT, `${at}: its hint line says it didn't close`);
+    assert.deepEqual([closing(w), Object.keys(recs(w)), shape(recs(w).tok1)], [{}, ["tok1"], { pane: "p50", beside: "p1", at: 5, back: "number" }], `${at}: its entry gone, its record back, marked (${JSON.stringify(recs(w))})`);
+    // (Back for good: the asks stop, nothing more written, a second click is a click.)
+    const after = w.h.statusAsks ?? 0;
+    await steps([w.root], 6);
+    await click();
+    assert.deepEqual([blank(w.root), (w.h.statusAsks ?? 0) - after, w.h.ran.filter(x => x.name === "pane.close").length], [false, 0, 1], `${at}: 3 s on and clicked again: still drawn, no more asks, no second close`);
+    noErrors(w);
+  }
   pass("(CAP-2Ch, REV-CAP-2Cg's Nit 3; CAP-2Ci, the lead's call 1) a close Herdr never carries out, the pane's copy running: nothing drawn up to SHUT_WAIT_MS, then the pane draws its view again, its hint line saying it didn't close, its comet.closing entry and its CLOSING mark gone, its record back showing nothing and marked as come back; the cap's watch leaves it alone until he acts on it: a space picked in it ((CAP-2Cj) it's the one kept from then: stamped as the newest, the other comet pane closed at once, once, the hint line in a move's words, Herdr carrying out that close or refusing it too), its ✕ (asked again, marked again when back again), its own move (a move as ever); for its ✕, its own move, RAM's close and the cap's watch");
 }
 

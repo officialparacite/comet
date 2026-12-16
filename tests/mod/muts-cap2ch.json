@@ -54,10 +54,10 @@
   ") return false;\n    CLOSING.delete(pane);"
  ],
  [
-  "CAP2CH-9 unshut doesn't wait SHUT_WAIT_MS: a pane whose close Herdr carries out a moment late draws again first",
+  "CAP2CH-9 unshut doesn't wait SHUT_WAIT_MS: a pane whose close Herdr carries out a moment late draws again first ((re-aimed by FIX-2Cb: unshut's own wait, shutClick has the same))",
   "main.js",
-  "Date.now() - (this.shutAt ?? Date.now()) < SHUT_WAIT_MS",
-  "false"
+  "Date.now() - (this.shutAt ?? Date.now()) < SHUT_WAIT_MS) return false;",
+  "false) return false;"
  ],
  [
   "CAP2CH-10 unshut says nothing on the hint line",
@@ -66,10 +66,10 @@
   "    void (`Herdr didn't close this pane"
  ],
  [
-  "CAP2CH-11 unshut keeps the first sight: the pane stays blank",
+  "CAP2CH-11 unshut keeps the first sight: the pane stays blank ((re-aimed by FIX-2Cb: unshut's success path is shutBack, shared with a click in the blank pane))",
   "main.js",
-  "      this.shutSeen = false;\n      this.shutAt = null;\n",
-  "      this.shutAt = null;\n"
+  "    this.shutSeen = false;\n    this.shutAt = null;\n",
+  "    this.shutAt = null;\n"
  ],
  [
   "CAP2CH-12 want() keeps no record of its own (ownRec): nothing to write back",

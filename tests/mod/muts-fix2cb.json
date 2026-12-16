@@ -1,0 +1,32 @@
+[
+ [
+  "FIX2CB-0 comment only (must survive)",
+  "main.js",
+  "  // occlude; a click on the dim closes it), so a click that reaches this pane means no question is open. Within",
+  "  // occlude;  a click on the dim closes it), so a click that reaches this pane means no question is open. Within"
+ ],
+ [
+  "FIX2CB-1 (CAP-2Cm's what's left 3) the closing pane's blank frame takes no click: Herdr's status never answering, it stays blank for good",
+  "main.js",
+  "return div().id(\"comet\").size_full().bg(BG).on_mouse_down(\"left\", on.shutDown);",
+  "return div().id(\"comet\").size_full().bg(BG);"
+ ],
+ [
+  "FIX2CB-2 (CAP-2Cm's what's left 3) a click within SHUT_WAIT_MS brings the pane back: a Herdr only late is told as a refusal",
+  "main.js",
+  "    if (!this.shutting() || Date.now() - (this.shutAt ?? Date.now()) < SHUT_WAIT_MS) return;\n    this.shutBack(cx);",
+  "    if (!this.shutting()) return;\n    this.shutBack(cx);"
+ ],
+ [
+  "FIX2CB-3 (CAP-2Cm's what's left 3) a click only asks Herdr's status, as the wait does: no answer, still blank",
+  "main.js",
+  "    this.shutBack(cx);\n  }\n  // The pane back",
+  "    this.unshut(cx);\n  }\n  // The pane back"
+ ],
+ [
+  "FIX2CB-4 (CAP-2Cm's what's left 3) the blank frame's handler reaches nothing (rootOn)",
+  "main.js",
+  "    shutDown: (_e, cx) => mine()?.shutClick(cx),",
+  "    shutDown: () => {},"
+ ]
+]

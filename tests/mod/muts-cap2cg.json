@@ -6,16 +6,16 @@
   "// ((CAP-2Cg;  REV-CAP-2Ce's probe P2) Whether pane PANE, a copy's own, counts as closing for its drawing: a close this module"
  ],
  [
-  "CAP2CG-1 a pane whose own close is asked draws as before (\"This pane shows no space yet\" while Herdr's close is late)",
+  "CAP2CG-1 a pane whose own close is asked draws as before (\"This pane shows no space yet\" while Herdr's close is late) ((re-aimed by FIX-2Cb: the blank frame takes a click, shutClick))",
   "main.js",
-  "    if (this.shutting()) return div().id(\"comet\").size_full().bg(BG);\n",
+  "    if (this.shutting()) return div().id(\"comet\").size_full().bg(BG).on_mouse_down(\"left\", on.shutDown);\n",
   ""
  ],
  [
-  "CAP2CG-2 the blank root keeps the hint line (its words show)",
+  "CAP2CG-2 the blank root keeps the hint line (its words show) ((re-aimed by FIX-2Cb: the blank frame takes a click, shutClick))",
   "main.js",
-  "    if (this.shutting()) return div().id(\"comet\").size_full().bg(BG);",
-  "    if (this.shutting()) return div().id(\"comet\").size_full().bg(BG).child(this.hint);"
+  "    if (this.shutting()) return div().id(\"comet\").size_full().bg(BG).on_mouse_down(\"left\", on.shutDown);",
+  "    if (this.shutting()) return div().id(\"comet\").size_full().bg(BG).on_mouse_down(\"left\", on.shutDown).child(this.hint);"
  ],
  [
   "CAP2CG-3 no first sight kept: a pane RAM closed draws again once its entry lapses (Herdr's close later, or never) ((CAP-2Ch) re-aimed to the first sight's time too)",

@@ -24,16 +24,16 @@
   "    const tabs = space ? (space.tabs ?? []).filter(t => t.id === info.tab || all.some(p => p.tab === t.id && stays(p))).length : 1;"
  ],
  [
-  "CAP2CM-4 (REV-CAP-2Ck's Low 1) the closing pane comes back past the wait whatever Herdr's status lists: back while \"Close space?\" (its \"confirm\") still waits for his answer",
+  "CAP2CM-4 (REV-CAP-2Ck's Low 1) the closing pane comes back past the wait whatever Herdr's status lists: back while \"Close space?\" (its \"confirm\") still waits for his answer ((re-aimed by FIX-2Cb: unshut's success path is shutBack, shared with a click in the blank pane))",
   "main.js",
-  "if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;",
-  "if (open === null || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;"
+  "if (open === null || open.includes(CONFIRM)) return;",
+  "if (open === null) return;"
  ],
  [
-  "CAP2CM-5 (CAP-2Cm) no answer from Herdr's status is taken for one listing no \"confirm\": back while the question may still wait",
+  "CAP2CM-5 (CAP-2Cm) no answer from Herdr's status is taken for one listing no \"confirm\": back while the question may still wait ((re-aimed by FIX-2Cb: unshut's success path is shutBack, shared with a click in the blank pane))",
   "main.js",
-  "if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;",
-  "if (open?.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;"
+  "if (open === null || open.includes(CONFIRM)) return;",
+  "if (open?.includes(CONFIRM)) return;"
  ],
  [
   "CAP2CM-6 (CAP-2Cm) the status ask's limit is a claim's 150 ms: a busy Mac's answer 0.5 s late never comes in time, and the pane stays blank",
@@ -54,10 +54,10 @@
   "its \\u2715 closes it"
  ],
  [
-  "CAP2CM-9 (CAP-2Cm) only a pane alone in its space's only tab waits for a \"confirm\" listed: one with company comes back under it",
+  "CAP2CM-9 (CAP-2Cm) only a pane alone in its space's only tab waits for a \"confirm\" listed: one with company comes back under it ((re-aimed by FIX-2Cb: unshut's success path is shutBack, shared with a click in the blank pane))",
   "main.js",
-  "if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;",
-  "if (open === null || (open.includes(CONFIRM) && this.nav.lone(this.nav.ownPane)) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;"
+  "if (open === null || open.includes(CONFIRM)) return;",
+  "if (open === null || (open.includes(CONFIRM) && this.nav.lone(this.nav.ownPane))) return;"
  ],
  [
   "CAP2CM-10 (REV-CAP-2Ck's Low 2) the cap's words before a move or a pick name the place before the verb: \"The comet pane in api › server closes\", so a docked pane's hint line cuts the verb at 480 px and narrower",
