@@ -782,9 +782,11 @@ export class Nav {
     cx.spawn(async () => { const a = await core(["open"], OPEN_TIMEOUT); if (this.m.closed) return; if (a.ok && a.answer?.kind === "open") this.share(a.answer); });
   }
   // ((FIX-2Cc, REV-MERGE-2M2j's Nit 4) And a copy that lives on, from its loop check (main.js loopCheck, each LOOP_CHECK_MS):
-  // once a mark, OPEN_ASK_MS after it (the close on its way has had its 240 ms), so RAM's icon and the tabs list again a
-  // space comet-core still records (it refused that close, or Herdr stopped comet-core at its time) before the next copy
-  // starts; its answer written only if comet.open is still that mark (a newer write, another close's, wins).)
+  // once a mark, OPEN_ASK_MS after it, so RAM's icon and the tabs list again a space comet-core still records (it refused
+  // that close) before the next copy starts; its answer written only if comet.open is still that mark (a newer write,
+  // another close's, wins). (By then the close on its way has said its line to serve, which comet-core does within
+  // milliseconds of starting, and serve's engine answers in turn, so the list comes after that close: engine.js
+  // CORE_END_MS.)
   askOpenLive(cx) {
     const v = shared(OPEN);
     if (v?.ask !== true || this.noOpen || this.openAskAt === v.at || Date.now() - (Number(v.at) || 0) < OPEN_ASK_MS) return;
