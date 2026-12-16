@@ -1027,4 +1027,68 @@ if (on(13)) {
   pass("13: a narrowed view's words name its target alone (a folder both terminals listed, a History file both touched) and say what the list holds (the tracked terminal's comets, the search's); the track chip promises no dim parents; untracked, the whole space's again");
 }
 
+// ---- 14. ((TRACK-2Cc, REV-TRACK-2C's Lows 7 and 9) Q forgets at once; a switch that forgets is a whole close -------------------
+// (a) The layout tracks T3 and searches rg, a docked pane shows rift too; comet-core slow to close (600 ms): Q, then ← RAM
+// 120 ms on (the layout's copy ends before comet-core answers: the lead's "forget at once on the ask, then close in the
+// engine"): back in comet, no space, nothing tracked, no search, the pane emptied, comet-core asked to stop recording rift.
+// Fails on f7d438c5 (the next layout showed rift, tracked T3 and searched rg). (b) SWITCH_KEEPS false (nav.js keepSwitch,
+// test-only): ← RAM forgets the mark and the track and asks comet-core to stop recording rift; on Init, it also stops the
+// terminal Init records. Fails on f7d438c5 with SWITCH_KEEPS false (track2cc's scratch copy: no close asked).
+if (on(14)) {
+  if (part("a")) {
+    const { w, m } = await open("layout", { shared: { "comet.panes": PANE_REC }, panes: [TERM(1), PANE, TERM(3)] });
+    const p = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    w.views = [w.root, p];
+    const all = draws(w, [p]);
+    await all(10); await all(10);
+    await busy(w, all, 300, { rg: true });
+    await dropOnButton(all);
+    S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("rg", cx); m.filters.typeKey({ key: "escape" }, cx); });
+    await all(); await all(10);
+    assert(m.tracked()?.terminal === T3 && m.filters.good === "rg" && p.monitor.space?.id === RIFT, "(14a: the layout tracks T3 and searches rg; the pane shows rift)");
+    w.core.sleep.close = 600;
+    await w.click("top-close");
+    await S.advance(120); await all();
+    await w.click("top-back");
+    await S.closeCopy(w.root);
+    await S.advance(1000); await S.settle();
+    const kept = { mark: w.h.shared.get("comet.mark") ?? null, track: w.h.shared.get("comet.track") ?? null, find: w.h.shared.get(`comet.place.${RIFT}`)?.find ?? null, point: w.h.shared.get("comet.panes")?.tok1?.point ?? null };
+    assert(!kept.mark && !kept.track && !kept.find && !kept.point, `14a: Q, then ← RAM before comet-core answered: the mark, the track, the search and the pane's pick forgotten (f7d438c5: ${JSON.stringify(kept)})`);
+    assert(w.core.calls.some(c => c.join(" ") === `close --space ${RIFT}`), "14a: comet-core asked to stop recording rift");
+    const v = S.open(w.mod.main.default, {});
+    w.views = [v, p];
+    const all2 = draws({ root: v }, [p]);
+    await all2(10); await all2(10);
+    assert(!v.monitor.space && !v.monitor.tracked() && !v.monitor.filters.good && !p.monitor.space, `14a: back in comet: no space, nothing tracked, no search; the pane shows nothing (${JSON.stringify({ space: v.monitor.space?.id, pane: p.monitor.space?.id })})`);
+    noErrors(w);
+  }
+  if (part("b")) {
+    const { w, all, m } = await open("layout");
+    w.mod.main.keepSwitch?.(false);
+    await busy(w, all, 300, { rg: true });
+    await dropOnButton(all);
+    w.core.calls.length = 0;
+    await w.click("top-back");
+    await S.closeCopy(w.root);
+    await S.advance(500); await S.settle();
+    const left = { mark: w.h.shared.get("comet.mark") ?? null, track: w.h.shared.get("comet.track") ?? null, closed: w.core.calls.some(c => c.join(" ") === `close --space ${RIFT}`) };
+    assert(!left.mark && !left.track && left.closed, `14b: SWITCH_KEEPS false, ← RAM: the mark and the track forgotten and comet-core asked to stop recording rift (f7d438c5: ${JSON.stringify(left)})`);
+    noErrors(w);
+    // (Init the same way: its terminal stopped too.)
+    const w2 = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [TERM(1), TERM(3), TERM4], focused: FOCUS, shared: { "comet.mark": { space: MACID, at: 1 } } });
+    w2.mod.main.keepSwitch?.(false);
+    const all2 = draws(w2, []);
+    w2.views = [w2.root];
+    await all2(10); await all2(10);
+    await initWatched(w2, w2.root, all2, "14b");
+    await w2.click("top-back");
+    await S.closeCopy(w2.root);
+    await S.advance(500); await S.settle();
+    assert(!w2.core.tracks.length && w2.core.calls.some(c => c.join(" ") === `track --space mac --terminal ${T4} off`) && w2.core.calls.some(c => c.join(" ") === "close --space mac"),
+      `14b: SWITCH_KEEPS false, ← RAM from Init: comet-core stops recording T4 and Init (${JSON.stringify(w2.core.tracks)})`);
+    noErrors(w2);
+  }
+  pass("14: Q then ← RAM before comet-core answered forgets the mark, the track, the search and the pane's pick at once, comet-core still asked to close; with SWITCH_KEEPS false a switch is a whole close: comet-core asked to stop recording the space, and on Init the terminal it records");
+}
+
 console.log(`\n${passed} passed`);
