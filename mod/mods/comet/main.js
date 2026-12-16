@@ -63,7 +63,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SWITCH_KEEPS, freshForget } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SWITCH_KEEPS, freshForget, calmPlace } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -938,7 +938,10 @@ export class Monitor {
     if (!id && this.nav.done && this.form === "pane") return;
     const was = this.space, wasName = was && !was.missing ? this.pic?.space?.name || was.name || null : null;
     if (!again) {
-      if (this.space && !this.space.missing) this.nav.save();
+      // ((TRACK-2Cb) Not when it goes to no space: its space was closed under it (the layout's ✕, a tab's ✕, RAM's Clear or
+      // Close every comet, emptying the panes showing it), and what narrowed it went with that close (nav.js calmPlace):
+      // a pick or a search this copy hadn't written yet isn't written back.)
+      if (this.space && !this.space.missing && id) this.nav.save();
       this.canvas.save();
       // ((PS) To no space: its point dropped by whoever closed that space.) ((CAP-2Cb, the lead's call 2) Or by a cap, which
       // closes no space (an old pane alone in its space's only tab, emptied by comet's or RAM's): this copy lets it go,
@@ -3274,8 +3277,12 @@ export class Monitor {
     // closed, a cap's close, a quit) forgets the terminal it tracked, its own move's (Dock where?) not; the layout's (any
     // layout switch, q / ← RAM, a quit: Herdr can't tell them apart here) only when SWITCH_KEEPS says a switch forgets too.
     // A quit is caught at the next start either way (freshForget).)
-    if (this.form === "pane") { if (!this.nav.movingNow()) this.nav.forgetShown(this.space?.id); }
-    else if (!SWITCH_KEEPS && this.space?.id) { this.nav.forgetShown(this.space.id); this.nav.unmark(this.space.id); }
+    // ((TRACK-2Cb) And what narrowed it (nav.js calmPlace), the copy done so its end writes none of it back; the layout's copy
+    // ending at a switch writes its own place as it was drawn (its saved stamp dropped), whatever another view's close
+    // forgot meanwhile, so q / ← RAM and back show its search, chips and pick again.)
+    if (this.form === "pane") { if (!this.nav.movingNow()) { this.nav.forgetShown(this.space?.id); calmPlace(this.space?.id); this.nav.done = true; } }
+    else if (!SWITCH_KEEPS && this.space?.id) { this.nav.forgetShown(this.space.id); this.nav.unmark(this.space.id); calmPlace(this.space.id); this.nav.done = true; }
+    else this.nav.saved = null;
     // ((RENDERCUT-2C) The pump's timer, when this copy holds it, stops (pump.js: another copy's render arms its own).)
     pumpLeave(this);
     // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 9) And a cut render's mark that names this copy: with no other comet render to
@@ -5055,7 +5062,14 @@ export class Monitor {
   histSecs() { return historyOf(shared(HISTORY)); }
   // ((SHOW-M, show-contract.md §5) What History's caps let go in the view's spaces since their history was last cleared
   // (WHICH "procs" | "files": history.js droppedOf, a space's count), for each Inspector's "+N older let go".)
-  histDropped(which) { const hv = this.histView(); return this.histSpaces().reduce((n, s) => n + hv.droppedOf(s, which), 0); }
+  // ((TRACK-2Cb; the lead's call on TRACK-2C's choices, Dec 16 2026: a count that can't be narrowed to the target is not shown
+  // while the view is narrowed, rather than shown for the whole space) None while a tracked terminal or a search narrows the
+  // drawn layout (narrowed()): History's caps let go of the space's entries, not the target's.)
+  histDropped(which) { if (this.narrowed()) return 0; const hv = this.histView(); return this.histSpaces().reduce((n, s) => n + hv.droppedOf(s, which), 0); }
+  // ((TRACK-2Cb) Whether the drawn layout is narrowed to a target, a tracked terminal or a search (its lens with the target's
+  // processes: lens.js narrowLens), so the whole space's counts no reader can narrow to it (History's "+N older let go",
+  // comet-core's "+N" left out, the held-back mark: files.js leftOf, heldBackOf) aren't shown.)
+  narrowed() { return this.L?.mode === "tree" && this.L.lens?.procs instanceof Set; }
   histOn() { return this.treeOn() && this.histSecs() > 0; }
   // ((SHOW-M2) The setting as its steps read it (chips.js rowLifeOf: 0.5 s to 10 s by halves), as the layout's.)
   histLife() { return rowLifeOf(stepLifeOf(shared(ROWLIFE))); }
@@ -6251,9 +6265,10 @@ export class Monitor {
     const liveTop = i => i * FILES_STEP, was = this.filesGlide, glide = glideOK(was?.live, rows, W.from, W.to, liveTop, FILES_ROW);
     this.filesGlide = { live: drawnTops(rows, W.from, W.to, liveTop), hist: was?.hist ?? null };
     // ((R2F-c) The touched files comet-core left out of the picture (its budget), for the head's badge.)
-    const left = this.treeOn() ? leftOf(this.pic) : null;
+    // ((TRACK-2Cb) Neither while the view is narrowed to a target (narrowed()): both count the whole space.)
+    const left = this.treeOn() && !this.narrowed() ? leftOf(this.pic) : null;
     // ((SHOW-M, show-contract.md §5) What the shown view holds back, for the head's eye-off mark.)
-    const held = this.treeOn() ? heldBackOf(this.pic) : null;
+    const held = this.treeOn() && !this.narrowed() ? heldBackOf(this.pic) : null;
     if (!half) return { rows, list: W, half: null, left, held, glide };
     // ((SHOW-M, show-contract.md §5) Its oldest end: what History's caps let go, counted.)
     const hist = withLost(this.histViews(hist0), this.histDropped("files")), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);

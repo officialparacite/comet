@@ -19,7 +19,8 @@
 //   40-file rule holds either way; a picture without `why` (an older comet-core) keeps the rule before it.
 // - The place per space: shared comet.place.<space id> {folder, sel, nest, all (only while the eye is on)}, written
 //   as it changes and as the copy ends, read as a copy starts (a folder gone: the space's folder); closing forgets
-//   all but the nesting and the eye.
+//   all but the nesting and the eye. ((TRACK-2Cb) Tree mode's place is what narrows the view, the pick, the search, the
+//   kind chips and the comet count: every close forgets it, calmPlace.)
 // - The pane form (props {dock}): a mod pane beside a terminal. Herdr never tells a mod pane its own pane, so whoever
 //   docks records it in shared comet.panes {TOKEN: {pane, beside, point?}} under the props' dock token; a pane closes
 //   itself (pane.close {pane}, never a bare pane.close: that closes the focused pane, which can be the owner's
@@ -85,13 +86,21 @@ export const REOPEN_WAIT = 1500;
 // - Herdr closing a pane, its tab or its space, a cap's close: that pane's copy's close() (main.js close: forgetShown), a
 //   pane's copy never ends at a layout switch; comet's own move of a pane (Dock where?) isn't a close (MOVING);
 // - quitting Herdr: every copy's close(), which can't tell it from a switch (the layout's) or from its pane's close (a
-//   pane's); the next start is told instead: the first comet or RAM copy in a window's new VM finds no FRESH_KEY on
-//   globalThis (one VM a window, kept through a hot reload, new at each start) and forgets every value written before
-//   the VM began (VM_KEY: the first of comet's or RAM's modules to load stamps it), freshForget;
+//   pane's); the next start is told instead: the first comet copy in a window's new VM finds no FRESH_KEY on globalThis
+//   (one VM a window, kept through a hot reload, new at each start) and forgets every value written before the VM began
+//   (VM_KEY: the first of comet's or RAM's modules to load stamps it), freshForget; RAM's first copy forgets the mark and
+//   the track by the same rule under its own key (RAM's comet.js cometFresh);
 // - going back to RAM (q, ←, the back command) and coming back, or any layout switch: the layout's copy ends as at a
 //   quit, and SWITCH_KEEPS says what that end does.
 // SWITCH_KEEPS: the layout's copy ending at a layout switch keeps the mark and the track (the lead's suggested answer to
 // him, Dec 16 ~04:36, not answered yet: a switch, not a close). The one place to change it: false forgets them there too.
+// ((TRACK-2Cb; the lead's call on TRACK-2C's choices, Dec 16 2026: "a close or a fresh start also clears what narrows the
+// view, the search, the pick and the kind chips (everything that narrows goes with what comet watched)"; the place stays)
+// Every close above (and RAM's Clear and Close every comet, which RAM's comet.js calmPlaces does the same for) also
+// forgets what narrows the view of its space, kept in the space's place (comet.place.<id>, NARROWS: the pick, the search,
+// the kind chips, the comet count): calmPlace, the rest of the place as it was; a fresh start forgets it for every space.
+// A view whose space is closed under it (moved to no space: main.js follow) writes none of it back; the layout's copy
+// ending at a switch writes its own as it was drawn (main.js close), whatever another view's close forgot meanwhile.
 export const SWITCH_KEEPS = true;
 export const VM_KEY = "comet.vm", FRESH_KEY = "comet.fresh";
 globalThis[VM_KEY] ??= { at: Date.now() };
@@ -99,31 +108,55 @@ globalThis[VM_KEY] ??= { at: Date.now() };
 export const vmAt = () => { const v = globalThis[VM_KEY]; return v && Number.isFinite(Number(v.at)) ? Number(v.at) : (globalThis[VM_KEY] = { at: Date.now() }).at; };
 /** Whether shared value V ({at, ...}) was written before this VM began: no `at`, or an older one. */
 export const leftOver = v => Boolean(v) && typeof v === "object" && !(Number(v.at) >= vmAt());
+/** ((TRACK-2Cb) What of a space's place narrows its view (nav.js place's `sel`, filter.js place's `find`, `kinds`, `count`). */
+export const NARROWS = Object.freeze(["sel", "find", "kinds", "count"]);
+/** Place P without what narrows (its pick null), the rest as it was; P itself when nothing of it narrows. */
+export function calmed(p) {
+  if (!p || typeof p !== "object" || Array.isArray(p) || !NARROWS.some(k => p[k] !== undefined && p[k] !== null)) return p ?? null;
+  const c = { ...p };
+  for (const k of NARROWS) delete c[k];
+  c.sel = null;
+  return c;
+}
+/** ((TRACK-2Cb) Space ID's place, what narrows its view forgotten (calmed): written only when it holds some of it. */
+export function calmPlace(id) {
+  if (typeof id !== "string" || !id) return;
+  const k = placeKey(id), p = shared(k), c = calmed(p);
+  if (c !== (p ?? null)) setShared(k, c);
+}
 // (main.js JOINED: the spaces added to each view, which the views keep in memory.)
 const JOINED_KEY = "comet.joined";
-/** ((TRACK-2C) A comet copy starting: when it's the first of this VM (no FRESH_KEY yet: a new Herdr start, after a quit;
- * RAM's first copy does the same when it comes first), what comet watched before the VM began is forgotten: the mark and
- * the track written before it, every pane's pick recorded before it (its pane, which Herdr brings back at its start with
- * its id and props, shows nothing until a space is picked in it), and the spaces added to views. Returns the spaces comet-core
- * may still record for them that no view of this VM shows (for Nav closeLeft), or null when it isn't the first copy. */
+/** ((TRACK-2C) A comet copy starting: when it's the first of this VM (no FRESH_KEY yet: a new Herdr start, after a quit),
+ * what comet watched before the VM began is forgotten: the mark and the track written before it, every pane's pick
+ * recorded before it (its pane, which Herdr brings back at its start with its id and props, shows nothing until a space is
+ * picked in it), the spaces added to views, and ((TRACK-2Cb) what narrows each space's view (calmPlace: every space
+ * Herdr lists, Whole Mac's and those the values above name; no comet copy of this VM has written a place yet). RAM's
+ * first copy forgets the mark and the track by the same rule on its own (RAM's comet.js cometFresh, its own key), so
+ * whichever comes first, the other finds them gone or new. Returns the spaces comet-core may still record for them that
+ * no view of this VM shows (for Nav closeLeft), or null when it isn't the first copy. */
 export function freshForget() {
   if (globalThis[FRESH_KEY]) return null;
   globalThis[FRESH_KEY] = { at: Date.now(), by: "comet" };
   const left = new Set(), mark = shared(MARK), track = shared(TRACK);
+  // ((TRACK-2Cb) The spaces whose places may hold what narrowed a view before.)
+  const places = new Set([MAC, ...(spaces() ?? []).map(s => s?.id)]);
   if (leftOver(mark)) { if (typeof mark.space === "string" && mark.space) left.add(mark.space); setShared(MARK, null); }
   if (leftOver(track)) setShared(TRACK, null);
+  for (const v of [mark, track]) if (v && typeof v.space === "string") places.add(v.space);
   const rec = record(), next = {};
   let changed = false;
   for (const [t, r] of Object.entries(rec)) {
     const s = paneShows(r);
+    if (s) places.add(s);
     if (s && leftOver(r)) { left.add(s); next[t] = unpointed(r); changed = true; } else next[t] = r;
   }
   if (changed) setShared(PANES, next);
   const j = shared(JOINED_KEY);
-  if (j && typeof j === "object" && !Array.isArray(j) && Object.keys(j).length) { for (const l of Object.values(j)) if (Array.isArray(l)) for (const id of l) if (typeof id === "string") left.add(id); setShared(JOINED_KEY, null); }
+  if (j && typeof j === "object" && !Array.isArray(j) && Object.keys(j).length) { for (const l of Object.values(j)) if (Array.isArray(l)) for (const id of l) if (typeof id === "string") { left.add(id); places.add(id); } setShared(JOINED_KEY, null); }
   // (And every space comet-core was last said to record: none of this VM's views shows it yet but the mark and picks above.)
   const open = shared(OPEN)?.spaces;
-  if (Array.isArray(open)) for (const s of open) if (s && typeof s.id === "string" && s.always !== true) left.add(s.id);
+  if (Array.isArray(open)) for (const s of open) if (s && typeof s.id === "string") { places.add(s.id); if (s.always !== true) left.add(s.id); }
+  for (const id of places) calmPlace(id);
   const kept = new Set([markOf(), ...Object.values(record()).map(paneShows)].filter(Boolean));
   return [...left].filter(id => !kept.has(id) && !(Array.isArray(open) && open.some(s => s?.id === id && s.always === true)));
 }
@@ -582,7 +615,7 @@ export class Nav {
     if (this.form === "pane") { this.closePane(cx); return; }
     // ((ALERT-2Cc, HANDTEST-2C's finding) What really lists them in tree mode's bar: "…" › Marked space.)
     if (!s) { m.say(`No space is marked: ${m.treeOn() ? "\u2026 \u203a Marked space" : "the chip at the top left"} lists the spaces to mark one`, cx); return; }
-    if (s.missing || m.state === "remote") { this.unmark(s.id); this.emptyPanes(s.id); this.forgetShown(s.id); return; }
+    if (s.missing || m.state === "remote") { this.unmark(s.id); this.emptyPanes(s.id); this.forgetShown(s.id); calmPlace(s.id); return; }
     this.closing = true;
     cx.spawn(async cx => {
       const a = this.noOpen ? { ok: true, answer: null } : await core(["close", "--space", s.id], OPEN_TIMEOUT);
@@ -596,7 +629,8 @@ export class Nav {
       }
       if (a.ok && a.answer?.kind === "open") this.share(a.answer);
       this.done = true;
-      setShared(placeKey(s.id), this.place(null));
+      // ((TRACK-2Cb) Its place: what narrowed the view forgotten, the rest as it was (calmPlace).)
+      calmPlace(s.id);
       // (The view kept for the space forgotten, the layout's and a pane's; the canvas writes it no more.)
       m.canvas?.forget();
       for (const k of viewKeys(s.id)) setShared(k, null);
@@ -627,9 +661,11 @@ export class Nav {
       if (last) this.letGone = s.id;
       this.done = true;
       // ((TRACK-2C) The terminal it tracked goes with it, whatever else shows its space (the mark stays: the layout's).)
+      // ((TRACK-2Cb) And what narrowed it, its space's place calmed whatever else shows the space (another view's own stays
+      // in that view: main.js close writes the layout's back as it switches away).)
       this.forgetShown(s?.id);
+      calmPlace(s?.id);
       if (last) {
-        setShared(placeKey(s.id), this.place(null));
         m.canvas?.forget();
         for (const k of viewKeys(s.id)) setShared(k, null);
       }
@@ -680,8 +716,10 @@ export class Nav {
       if (a.ok && a.answer?.kind === "open") this.share(a.answer);
       this.unmark(id);
       this.emptyPanes(id);
-      // ((TRACK-2C) No view shows it now: the terminal tracked there goes too, at once.)
+      // ((TRACK-2C) No view shows it now: the terminal tracked there goes too, at once.) ((TRACK-2Cb) And what narrowed its
+      // views (calmPlace; a view showing it, moved to no space, writes none of it back: main.js follow).)
       this.forgetShown(id);
+      calmPlace(id);
       m.say(`comet stopped recording ${name}`, cx);
     });
   }

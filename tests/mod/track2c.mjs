@@ -21,6 +21,16 @@
 //       to stop recording it; a mark RAM wrote since the start kept; a hot reload's copy (comet ran in this VM) forgets
 //       nothing; (e) a pane's own move (Dock where?) keeps the track.
 // Each fails on 8ac49200 (COMET_MOD=<its mod>) but 5c, which shows what it kept as it did then (its planted bug forgets it).
+// ((TRACK-2Cb) The lead's two calls on TRACK-2C's choices, Dec 16 2026, each failing on f3499570 but the guards named:)
+//    6. a close or a fresh start also clears what narrows the view (the search, the pick, the kind chips; the place's rest
+//       stays): (a) the layout's ✕, marked again; (b) a pane's ✕ while the layout shows its space: none of the pane's in a
+//       pane docked again, the layout's own still on in it and back after ← RAM; (c) Herdr closing the pane's tab; (d) a
+//       pane's own move keeps it (a guard); (e) a fresh start (its other fields and the view's keys kept), a later copy
+//       of the same VM keeps it (a guard); (f) the layout's ✕ with a pane on its space whose pick wasn't written yet, and
+//       a pane's tab ✕ on its own space: nothing of either comes back; (g) ← RAM and back keeps the layout's (a guard);
+//    7. a count that can't be narrowed to the target isn't shown while the view is narrowed (History's "+N older let go",
+//       the "+N" for files comet-core left out, the held-back mark): tracking T3 in the layout, a search, a pane's strip;
+//       back at once when the narrowing ends.
 //   node tests/mod/track2c.mjs        (TRACK2C_ONLY=1,5)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -29,7 +39,7 @@ import { world, S, text, loadMod, riftSpace, RIFT } from "./harness.mjs";
 await loadMod();
 const ONLY = process.env.TRACK2C_ONLY ? new Set(process.env.TRACK2C_ONLY.split(",").map(Number)) : null;
 const on = n => ONLY === null || ONLY.has(n);
-// (TRACK2C_PART: only these parts of section 5, "a,d".)
+// (TRACK2C_PART: only these parts of section 5, 6 or 7, "a,d"; section 7's are t (the layout, tracked), s (a search), p (a pane).)
 const PARTS = process.env.TRACK2C_PART ? new Set(process.env.TRACK2C_PART.split(",")) : null, part = x => PARTS === null || PARTS.has(x);
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
@@ -62,8 +72,11 @@ function scene(seq, T, o = {}) {
     entry("notes/t1.md", [row(SSH, "new", t1)]), { path: "src", folder: true, score: 1 }, { path: "notes", folder: true, score: 1 }, { path: "src/plain.rs" }];
   if (o.scp) files.push(entry("src/scp.rs", [row(SCP, "read", T - 1000)]));
   if (o.rg) files.push(entry("src/t3.rs", [row(RG, "read", t3)]));
+  // ((TRACK-2Cb) With LEFT, comet-core's budget left that many touched files out (files.js leftOf); with HELD, that many
+  // reads of the system's own files held back and an idle terminal (heldBackOf): the whole space's, no process's.)
   return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [entry(KEY, [row(SSH, "read", t1)], { sensitive: true })],
-    alerts: [{ path: KEY, proc: SSH, at: t1, kind: "read" }], unseen: 1, hidden_reads: 0, missed: 0 };
+    alerts: [{ path: KEY, proc: SSH, at: t1, kind: "read" }], unseen: 1, hidden_reads: o.held ?? 0, missed: 0,
+    ...(o.left ? { files_left: o.left, outside_left: 0 } : {}), ...(o.held ? { held: { idle: 1 } } : {}) };
 }
 const TERM = id => ({ pane: `p${id}`, terminal: id === 1 ? T1 : T3, tab: "tb1", title: "zsh", name: null, focused: id === 1, zoomed: false });
 const PANE = { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
@@ -121,7 +134,7 @@ async function busy(w, all, ms, o = {}) {
 // (A world showing RIFT: the layout (VIEW "layout"), or a docked pane beside T1 (VIEW "pane"), at SIZE.)
 async function open(view, o = {}) {
   const pane = view === "pane", size = o.size ?? (pane ? [900, 800] : [1800, 1100]);
-  const w = await world({ pics: [scene(0, START, { scp: true })], size, history: o.history ?? "off", claim: false,
+  const w = await world({ pics: [scene(0, START, { scp: true, ...(o.scene ?? {}) })], size, history: o.history ?? "off", claim: false,
     ...(pane ? { props: { dock: "tok1" }, panes: [TERM(1), PANE, TERM(3)], focused: FOCUS, shared: { "comet.panes": PANE_REC, ...(o.shared ?? {}) } } : { panes: o.panes ?? [TERM(1), TERM(3)], focused: FOCUS, shared: o.shared ?? {} }) });
   // (The pane's copy is the one in pane p50: Herdr ends it with its pane, its tab or its space.)
   if (pane) S.inPane(w.root, "p50");
@@ -336,6 +349,229 @@ if (on(5)) {
     noErrors(w);
   }
   pass("5: closing ends what comet watched: a pane's tab closed by Herdr, then docked again: nothing tracked, no space (rift picked again: not tracked); the layout's ✕ with a pane on its space: no mark, no track, open again: nothing; ← RAM and back: kept; a quit and a fresh start: nothing shown or tracked in the layout or the restored pane, comet-core asked to stop recording; a mark RAM wrote since the start kept; a later copy of the same VM forgets nothing; a pane's own move keeps the track");
+}
+
+// ---- 6. a close or a fresh start also clears what narrows the view ------------------------------------------------------------
+// (The lead's call on TRACK-2C's choices, Dec 16 2026: a close or a fresh start also clears what narrows the view, the
+// search, the pick and the kind chips, "everything that narrows goes with what comet watched"; the place stays.) A view's
+// narrowing is kept in its space's place, shared comet.place.<id> (nav.js place: the pick; filter.js place: the search,
+// the chips, the comet count).
+if (on(6)) {
+  const PLACE = `comet.place.${RIFT}`, VIEW = `comet.view.${RIFT}.layout`, place = w => w.h.shared.get(PLACE) ?? null;
+  const narrowsOf = p => p && typeof p === "object" ? ["sel", "find", "kinds", "count"].filter(k => p[k] !== undefined && p[k] !== null) : [];
+  const said = mm => JSON.stringify({ space: mm.space?.id ?? null, find: mm.filters.good, kinds: mm.filters.kinds, sel: mm.sel });
+  const clean = mm => mm.filters.good === "" && mm.filters.find === "" && mm.filters.kinds === null && mm.sel === null;
+  // (View V narrowed as he does it: a search typed and kept (Esc), 👁 turned on, then comet PICK picked (one the search
+  // shows; a pick is written with the filters' next change, or as the copy ends).)
+  const narrow = async (v, all, find, pick) => {
+    const mm = v.monitor, F = mm.filters;
+    S.call(v, "event", cx => { F.focus(cx); F.setText(find, cx); F.typeKey({ key: "escape" }, cx); });
+    await all(); await all(10);
+    S.call(v, "event", cx => F.chip("read", cx));
+    await all(); await all(10);
+    S.call(v, "event", cx => mm.select(`circle:${pick}`, cx));
+    await all(); await all(10);
+    assert(F.good === find && F.kinds?.includes("read") && mm.sel === `circle:${pick}`, `(6: narrowed ${said(mm)})`);
+  };
+  // (A pane docked again beside T1 (RAM's dock: a new pane, its record), rift picked in its @ list.)
+  const dockAgain = async (w, pane = "p60", token = "tok2") => {
+    H().panes = [TERM(1), TERM(3), { ...PANE, pane }];
+    S.setShared("comet.panes", { ...(w.h.shared.get("comet.panes") ?? {}), [token]: { pane, beside: "p1", at: Date.now() } });
+    const v = S.open(w.mod.main.default, { dock: token }, pane);
+    const allv = draws({ root: v }, []);
+    await allv(10); await allv(10);
+    S.call(v, "event", cx => v.monitor.nav.point(RIFT, "rift", cx));
+    await allv(10); await allv(10);
+    return v;
+  };
+  // (a) The layout's ✕; rift marked again.
+  if (part("a")) {
+    const { w, all, m } = await open("layout");
+    await busy(w, all, 300, { rg: true });
+    await narrow(w.root, all, "rg", RG);
+    assert.deepEqual(narrowsOf(place(w)).sort(), ["find", "kinds"], `(6a: the search and the chip in rift's place: ${JSON.stringify(place(w))})`);
+    await w.click("top-close"); await all(); await all(10);
+    assert(!w.h.shared.get("comet.mark") && !narrowsOf(place(w)).length, `6a: the layout's ✕: no mark, rift's place holds no search, chip or pick (f3499570: ${JSON.stringify(place(w))})`);
+    S.setShared("comet.mark", { space: RIFT, at: Date.now() });
+    await all(); await all(10);
+    await busy(w, all, 300, { rg: true });
+    assert(m.space?.id === RIFT && clean(m), `6a: rift marked again: shown with no search, chip or pick (f3499570: ${said(m)})`);
+    noErrors(w);
+  }
+  // (b) A pane's ✕ while the layout shows rift too, each narrowed its own way (the pane's written last): a pane docked
+  // again shows none of the pane's; the layout's own stays on in it, and comes back after ← RAM.
+  if (part("b")) {
+    const { w, m } = await open("layout", { shared: { "comet.panes": PANE_REC }, panes: [TERM(1), PANE, TERM(3)] });
+    const p = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    w.views = [w.root, p];
+    const all2 = draws(w, [p]);
+    await all2(10); await all2(10);
+    await busy(w, all2, 300, { rg: true });
+    assert(m.space?.id === RIFT && p.monitor.space?.id === RIFT, "(6b: the layout and the pane show rift)");
+    await narrow(w.root, all2, "sleep", SLEEP);
+    await narrow(p, all2, "rg", RG);
+    assert.equal(place(w)?.find, "rg", "(6b: the pane's search written last)");
+    S.call(p, "event", cx => p.monitor.nav.close(cx));
+    await all2(); await all2(300);
+    assert(H().dead.has(p), "(6b: the pane's ✕ closed it)");
+    assert(!narrowsOf(place(w)).length, `6b: a pane's ✕ while the layout shows rift: rift's place holds nothing of the pane's search, chip or pick (f3499570: ${JSON.stringify(place(w))})`);
+    assert(m.filters.good === "sleep" && m.sel === `circle:${SLEEP}`, `6b: the layout's own search and pick stay on in it (${said(m)})`);
+    const v = await dockAgain(w);
+    assert(v.monitor.space?.id === RIFT && clean(v.monitor), `6b: docked again, rift picked: no search, chip or pick (f3499570: ${said(v.monitor)})`);
+    await S.closeCopy(v);
+    await w.click("top-back");
+    await S.closeCopy(w.root);
+    const b = S.open(w.mod.main.default, {});
+    w.views = [b];
+    const all3 = draws({ root: b }, []);
+    await all3(10); await all3(10);
+    await busy(w, all3, 300, { rg: true });
+    assert(b.monitor.space?.id === RIFT && b.monitor.filters.good === "sleep" && b.monitor.filters.kinds?.includes("read") && b.monitor.sel === `circle:${SLEEP}`,
+      `6b: ← RAM and back: the layout's own search, chip and pick (f3499570: ${said(b.monitor)})`);
+    noErrors(w);
+  }
+  // (c) Herdr closes the pane's tab (its copy's close()); docked again, rift picked.
+  if (part("c")) {
+    const { w, all } = await open("pane");
+    await busy(w, all, 300, { rg: true });
+    await narrow(w.root, all, "rg", RG);
+    S.run("pane.close", { pane: "p50" });
+    await all(); await all(300);
+    assert(H().dead.has(w.root), "(6c: the pane's copy ended with its tab)");
+    assert(!narrowsOf(place(w)).length, `6c: Herdr closed the pane's tab: rift's place holds no search, chip or pick (f3499570: ${JSON.stringify(place(w))})`);
+    const v = await dockAgain(w);
+    assert(v.monitor.space?.id === RIFT && clean(v.monitor), `6c: docked again, rift picked: no search, chip or pick (f3499570: ${said(v.monitor)})`);
+    noErrors(w);
+  }
+  // (d) A pane's own move (Dock where?) to another tab: not a close: its search and chip kept for its new copy.
+  if (part("d")) {
+    const { w, all, m } = await open("pane");
+    await busy(w, all, 300, { rg: true });
+    await narrow(w.root, all, "rg", RG);
+    H().spaces = [{ ...H().spaces[0], tabs: [...H().spaces[0].tabs, { id: "tb2", index: 2, name: "2", active: false }] }];
+    H().panes = [...H().panes, { pane: "p7", terminal: "w1:p7", tab: "tb2", title: "zsh", name: null, focused: false, zoomed: false }];
+    S.call(w.root, "event", cx => m.nav.moveTo({ kind: "tab", tab: "tb2", space: RIFT, spaceName: "rift", label: "2" }, cx));
+    for (let i = 0; i < 10; i++) await all(60);
+    assert(H().dead.has(w.root) || w.h.paneClosed?.some(x => x.pane === "p50"), "(6d: the old pane closed by the move)");
+    const p = place(w);
+    assert(p?.find === "rg" && p?.kinds?.includes("read"), `6d: a pane's own move keeps its search and chip for its new copy (${JSON.stringify(p)})`);
+    noErrors(w);
+  }
+  // (e) A fresh start (a quit, then Herdr's next start: a new VM, shared.json as it was): rift's place with the search, the
+  // chip, the pick, a comet count and a field of its own; the view's own keys. Then a later copy of the same VM.
+  if (part("e")) {
+    const T0 = START + 120_000, given = { sel: `circle:${RG}`, find: "rg", kinds: ["read"], count: 3, nest: 4 }, view = { zoom: 2, x: 10, y: 20 };
+    const w = await world({ fresh: true, clock: T0, pics: [scene(1, T0, { rg: true })], size: [1800, 1100], claim: false, opened: [RIFT], panes: [TERM(1), TERM(3)], focused: FOCUS,
+      shared: { [PLACE]: given, [VIEW]: view, "comet.mark": { space: RIFT, at: 1 } } });
+    w.views = [w.root];
+    const all = draws(w, []);
+    await all(10); await all(10);
+    const p = place(w);
+    assert(!narrowsOf(p).length && p?.nest === 4, `6e: a fresh start: rift's place holds no search, chip, pick or comet count, the rest kept (f3499570: ${JSON.stringify(p)})`);
+    assert.deepEqual(w.h.shared.get(VIEW), view, "6e: the view's own keys (its zoom and where its canvas is) kept");
+    S.setShared("comet.mark", { space: RIFT, at: Date.now() });
+    await all(); await all(10);
+    await busy(w, all, 300, { rg: true });
+    assert(w.monitor().space?.id === RIFT && clean(w.monitor()), `6e: rift marked again: no search, chip or pick (f3499570: ${said(w.monitor())})`);
+    noErrors(w);
+    const T1 = T0 + 60_000, w2 = await world({ clock: T1, pics: [scene(1, T1, { rg: true })], size: [1800, 1100], claim: false, opened: [RIFT], panes: [TERM(1), TERM(3)], focused: FOCUS,
+      shared: { [PLACE]: given, "comet.mark": { space: RIFT, at: T1 - 1000 } } });
+    w2.views = [w2.root];
+    const all2 = draws(w2, []);
+    await all2(10); await all2(10);
+    await busy(w2, all2, 300, { rg: true });
+    assert(narrowsOf(place(w2)).length === 4 && w2.monitor().filters.good === "rg" && w2.monitor().filters.kinds?.includes("read"),
+      `6e: a later copy of the same VM (a switch back, a hot reload's): the place as it was (${JSON.stringify(place(w2))}, ${said(w2.monitor())})`);
+    noErrors(w2);
+  }
+  // (f) The layout's ✕ with a pane on rift, narrowed its own way and its pick not written yet: the pane, emptied, writes none
+  // of it back; then a pane's tab ✕ on its own space (nav.js stopSpace) the same.
+  if (part("f")) {
+    const { w, m } = await open("layout", { shared: { "comet.panes": PANE_REC }, panes: [TERM(1), PANE, TERM(3)] });
+    const p = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    w.views = [w.root, p];
+    const all2 = draws(w, [p]);
+    await all2(10); await all2(10);
+    await busy(w, all2, 300, { rg: true });
+    await narrow(p, all2, "rg", RG);
+    await w.click("top-close"); await all2(); await all2(10); await all2(10);
+    assert(!m.space && !p.monitor.space && !narrowsOf(place(w)).length, `6f: the layout's ✕ with a pane on rift: both show nothing, rift's place holds nothing of the pane's search, chip or pick (f3499570: ${JSON.stringify(place(w))})`);
+    S.call(p, "event", cx => p.monitor.nav.point(RIFT, "rift", cx));
+    await all2(10); await all2(10);
+    await busy(w, all2, 300, { rg: true });
+    assert(p.monitor.space?.id === RIFT && clean(p.monitor), `6f: rift picked in the pane again: nothing of it (f3499570: ${said(p.monitor)})`);
+    await narrow(p, all2, "rg", RG);
+    S.call(p, "event", cx => p.monitor.tabClose(RIFT, cx));
+    await all2(); await all2(10); await all2(10);
+    assert(!p.monitor.space && !narrowsOf(place(w)).length, `6f: the pane's tab ✕ on its own space: rift's place holds nothing of its search, chip or pick (f3499570: ${JSON.stringify(place(w))})`);
+    noErrors(w);
+  }
+  // (g) ← RAM and back (a switch, not a close): the same search, chip and pick.
+  if (part("g")) {
+    const { w, all } = await open("layout");
+    await busy(w, all, 300, { rg: true });
+    await narrow(w.root, all, "rg", RG);
+    await w.click("top-back");
+    await S.closeCopy(w.root);
+    const v = S.open(w.mod.main.default, {});
+    w.views = [v];
+    const all2 = draws({ root: v }, []);
+    await all2(10); await all2(10);
+    await busy(w, all2, 300, { rg: true });
+    assert(v.monitor.space?.id === RIFT && v.monitor.filters.good === "rg" && v.monitor.filters.kinds?.includes("read") && v.monitor.sel === `circle:${RG}`, `6g: ← RAM and back: the same search, chip and pick (${said(v.monitor)})`);
+    noErrors(w);
+  }
+  pass("6: a close or a fresh start also clears what narrows the view: the layout's ✕ (marked again: no search, chip or pick), a pane's ✕ while the layout shows its space (a pane docked again shows none of it; the layout's own stays on in it and comes back after ← RAM), Herdr closing the pane's tab, a fresh start (its other fields and the view's keys kept), the layout's ✕ with a pane whose pick wasn't written yet and a pane's tab ✕ on its own space (nothing written back); a pane's own move, a later copy of the same VM and ← RAM keep it");
+}
+
+// ---- 7. counts that can't be narrowed to the target aren't shown while the view is narrowed ---------------------------------
+// (The lead's call on TRACK-2C's choices, Dec 16 2026: a count that can't be narrowed to the target, History's "+N older let
+// go", the "+N" for files comet-core left out, the held-back counts, is not shown while the view is narrowed, rather than
+// shown for the whole space.)
+if (on(7)) {
+  const SC = { left: 120, held: 7 }, lost = list => (list ?? []).some(h => h?.lost);
+  // (History made to let go: 1,050 runs of rustc ended, each having read two files: 50 processes and 100 files past its caps.)
+  const feed = m => {
+    const at = H().clock, procs = [], files = [];
+    for (let i = 0; i < 1050; i++) {
+      const a = `src/h/f${i}.rs`, b = `src/h/g${i}.rs`, t = at - 600_000 + i * 100, id = `8@${i}/rustc`;
+      procs.push(proc(id, "rustc", { running: false, started: t, ended: t + 50, at: a, files: [[a, 1, t], [b, 1, t]] }));
+      files.push(entry(a, [row(id, "read", t)]), entry(b, [row(id, "read", t)]));
+    }
+    m.histView().take(RIFT, { ...scene(1, at), procs, files, outside: [], alerts: [], unseen: 0 }, at, { keep: 1800, life: 10, alive: () => false });
+  };
+  const shows = v => {
+    const ids = new Set(idsIn(v)), mm = v.monitor;
+    return { left: ids.has("files-left") || ids.has("list-left"), held: ids.has("files-held") || ids.has("list-held"), lostP: lost(mm.D?.hist), lostF: lost(mm.F?.hist) };
+  };
+  for (const [view, how, key] of [["layout", "track", "t"], ["layout", "search", "s"], ["pane", "track", "p"]]) {
+    if (!part(key)) continue;
+    const what = `7 ${view}, ${how === "track" ? "T3 tracked" : "a search for rg"}`, hist = view === "layout";
+    const { w, all, m } = await open(view, { history: hist ? 1800 : "off", scene: SC });
+    // (The fake engine sends each picture as given (fakecore.mjs e8: no budget of its own to work out), so its files_left
+    // is SC's: as comet-core says when its budget cut that many.)
+    w.core.e8 = true;
+    if (hist) feed(m);
+    await busy(w, all, 600, { rg: true, ...SC });
+    const before = shows(w.root);
+    assert(before.left && before.held && (!hist || (before.lostP && before.lostF)), `(${what}: before, the whole space's counts: ${JSON.stringify(before)})`);
+    if (how === "search") await searchFor(w, all, "rg");
+    else if (view === "pane") await dropOnPane(w, all);
+    else await dropOnButton(all);
+    assert(how === "search" ? m.filters.good === "rg" : m.tracked()?.terminal === T3, `(${what}: narrowed)`);
+    const seen = [];
+    for (let i = 0; i < 10; i++) { await busy(w, all, 100, { rg: true, ...SC }); const s = shows(w.root); if (s.left || s.held || s.lostP || s.lostF) seen.push(s); }
+    assert(!seen.length, `${what}: while narrowed, no "+N" of files comet-core left out, no held-back mark, no "+N older let go" (f3499570: ${JSON.stringify(seen[0])})`);
+    if (how === "search") { await w.click("top-find"); for (let i = 0; i < 3; i++) await w.key("backspace"); await w.key("escape"); }
+    else if (view === "pane") { const x = byIdIn(w.root, "top-track-x"); assert(x, `(${what}: the chip's ✕ drawn)`); w.bubble(x, "on_click", { click_count: 1, modifiers: {} }, S.tree(w.root)); }
+    else await w.click("top-track-x");
+    await all();
+    await busy(w, all, 100, { rg: true, ...SC });
+    const after = shows(w.root);
+    assert(after.left && after.held && (!hist || (after.lostP && after.lostF)), `${what}: the narrowing ended: the whole space's counts back at once (${JSON.stringify(after)})`);
+    noErrors(w);
+  }
+  pass("7: while a view is narrowed (T3 tracked in the layout or a pane, a search) none of the counts that can't be narrowed to its target shows: no \"+N\" of files comet-core left out, no held-back mark, no \"+N older let go\" in either History half; the narrowing ended, back at once");
 }
 
 console.log(`\n${passed} passed`);
