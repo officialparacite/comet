@@ -490,6 +490,9 @@ const MAP_AT = new Map([[WorldPart, "world"], [LightPart, "light"], [CirclesPart
 // ((POLISH-2Cd) The layers whose drawing lives on native motion from what they drew last (lifeUi's: the rows' life, the
 // meters' run-downs and life, the files rows' life), drawn again after a spell Herdr drew none of the pane in.)
 const LIFE_LAYERS = Object.freeze(["rows", "meters", "files"]);
+// ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) The layouts drawn on a first frame back (drawnAgain): laid out before the pane came
+// back, their rows' levels are as old as they are. Held weakly: a layout gone is let go with it.)
+const BACK_LAYOUTS = new WeakSet();
 
 export class Monitor {
   constructor(cx) {
@@ -749,7 +752,10 @@ export class Monitor {
     // own turns (as it goes to sleep), and it can sit the whole spell in comet-core's wait (--wait 20: answered when
     // something new comes), so a pane taken away while its agent was quiet came back unmarked. Read only while none is
     // marked (nav.onScreen: the layout, the window, the pane's tab and its zoom).)
-    if (!this.hidSpell && this.form === "pane" && !this.nav.onScreen()) this.hidSpell = true;
+    // ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) And comet's own layout's copy in a hidden window, as the loop marks it at its
+    // turns: sitting in comet-core's wait on a quiet space, it came back unmarked, its first frame back the parts' last trees
+    // (the rows as bright as before the spell, the meters at their dots) until the root's size was told again.)
+    if (!this.hidSpell && (this.form === "pane" ? !this.nav.onScreen() : Boolean(this.pic) && hostWindow()?.visible === false)) this.hidSpell = true;
     const now = Date.now();
     // ((SHARE-2C) comet.panes's records of panes Herdr no longer has let go, at most once a PANES_PRUNE_MS (nav.js).)
     if (!(now - (this.prunedAt ?? -Infinity) < PANES_PRUNE_MS)) { this.prunedAt = now; prunePanes(); }
@@ -896,16 +902,26 @@ export class Monitor {
   // ((POLISH-2Cd, REV-POLISH-2Cb's issue 4) And each layer's life records (lifeWas: the rows', the meters' and the files
   // rows' targets drawn last) marked BACK: a dying row's div, new now, starts from its share of the way down (life.js
   // lifeOf), not at its end's level; the rows and the files rows asked to draw too.)
+  // ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) And the rows' brightness on from there. A row's level is its layout's (life.js
+  // rowLevel: its ticks a second on), and the layouts that move it each second while anything lives (keepFading) stop off
+  // screen: nothing started them again on the way back (an answer with nothing new lays out nothing), so a quiet space's
+  // rows stayed as bright as before the spell until the next death (0.30 over their life 3 s on, after 3 s away). Started
+  // again from the 0 ms timer: the first layout a second on. And the layout drawn now marked (BACK_LAYOUTS): until the next
+  // one, each life layer reads its rows' levels as of now (lifeUi's aged), the level a layout made now would give, so the
+  // first frame back (every div new: its target at once) is right; the next layout's fall glides on from there, where it
+  // glided from the level before the spell (0.165 over its life at the first layout, a second back).)
   drawnAgain(cx) {
     if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === "string" && k.startsWith("run:") && r) { r.dur = null; r.back = true; }
     for (const map of Object.values(this.lifeWas ?? {})) if (map instanceof Map) for (const rec of map.values()) if (rec && typeof rec === "object") rec.back = true;
+    if (this.L) BACK_LAYOUTS.add(this.L);
     this.awayDrawn = false;
     this.backDue = new Set(LIFE_LAYERS);
     this.backFresh = true;
-    cx?.timer?.after?.(0, () => {
+    cx?.timer?.after?.(0, tcx => {
       this.backFresh = false;
       const due = this.backDue;
       this.backDue = null;
+      if (!this.closed && this.pic && tcx?.timer) this.keepFading(tcx);
       if (this.closed || !due?.size) return;
       this.lifeDraw(due);
     });
@@ -4843,9 +4859,12 @@ export class Monitor {
     this.lifeWas[layer] = put;
     const held = this.lifeHolds();
     let soon = false;
+    // ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) A layout drawn on a first frame back, still the one drawn (BACK_LAYOUTS): its rows'
+    // levels read as of now, its age (a share of Row life) taken off each (life.js rowLevel's AGED).)
+    const aged = BACK_LAYOUTS.has(L) && Number.isFinite(L.now) ? Math.max(0, this.now() - L.now) / ((Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000) : 0;
     // ((ALERT-2Cc) LIT: the lights' rule, for when an alert's look ends (life.js nextLife's redNextOf).)
     const u = { now: this.now(), ends: this.lifeFn ? this.litEnds(L, endsOf(L, this.lifeFn)) : null, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)), lit: this.litFn(),
-      holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(),
+      holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(), aged,
       later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } },
       // ((FP2) A dying row's next loop joins at its window's middle: the rows drawn again then (the one life timer).)
       soon: ms => { if (cx && ms > 0) this.lifeTimer(cx, ms, false); } };

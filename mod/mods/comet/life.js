@@ -57,11 +57,12 @@ export const flickerMs = tickS => (Number.isFinite(tickS) && tickS > 0 ? Math.mi
 export const levelOf = frac => LIFE_LOW + (1 - LIFE_LOW) * clamp01(frac);
 /** Whether row R has a life to dim with: ticks known, not sensitive, not gray. */
 export const lives = r => Boolean(r) && r.ticks != null && !r.sens && !r.gray;
-/** Row R's brightness from its life: its meter's goal (the ticks a second on), else its meter; full without a life. */
-export function rowLevel(r) {
+/** Row R's brightness from its life: its meter's goal (the ticks a second on), else its meter; full without a life.
+ * ((POLISH-2Ce) AGED: how old R's layout is, a share of Row life, taken off it: the level a layout made now would give.) */
+export function rowLevel(r, aged = 0) {
   if (!lives(r)) return 1;
   const g = Number.isFinite(r.goal) ? r.goal : r.meter;
-  return levelOf(Number.isFinite(g) ? g : 0);
+  return levelOf(Number.isFinite(g) ? g - (aged > 0 ? aged : 0) : 0);
 }
 
 // A key's hash (FNV-1a, 32 bits): each row's own loop periods, the same for its row, its meter and its files rows.
@@ -128,11 +129,12 @@ const heldIn = (r, u) => Boolean(r?.held) || (typeof u?.holds === "function" ? B
  * (endsOf's map), flicker (ms), dead ("go" | "gray"), holds (key -> held, or a boolean: the whole tree held), waits (key
  * -> its pulse hasn't arrived: drawn as before), was (Map key -> {target, ms}: drawn in this layer's last render, its
  * transition's ms), put (the
- * same for this render), later() (a dying row's div new here: a render LATER_MS on, to start its way down)}. ID: what the
+ * same for this render), later() (a dying row's div new here: a render LATER_MS on, to start its way down), ((POLISH-2Ce))
+ * aged (R's layout's age, a share of Row life, while it's the one drawn on a first frame back: rowLevel's AGED)}. ID: what the
  * layer keeps it by (default its key; a files Inspector row's, its path: several can stand on one tree row).
  */
 export function lifeOf(r, u = null, id = r?.key) {
-  const had = u?.was?.get(id), prev = had?.target, level = rowLevel(r);
+  const had = u?.was?.get(id), prev = had?.target, level = rowLevel(r, u?.aged);
   let target = level, dying = null, back = false;
   // ((M3) A row that ran out while the pointer held the tree: U.left(key), its bulb's end once the hold let go.)
   const over = typeof u?.left === "function" ? u.left(r.key) : undefined;

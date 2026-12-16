@@ -6,9 +6,9 @@
   "  // A spell with nothing new (an agent gone still) dirtied nothing: its first frame back drew the part's last tree, every"
  ],
  [
-  "PD-1 loopCheck marks no spell (cf28933d: a pane taken away while its loop waits on comet-core comes back unmarked)",
+  "PD-1 loopCheck marks no spell (cf28933d: a pane taken away while its loop waits on comet-core comes back unmarked) ((POLISH-2Ce) re-aimed: the line marks comet's own layout's hidden window too)",
   "main.js",
-  "    if (!this.hidSpell && this.form === \"pane\" && !this.nav.onScreen()) this.hidSpell = true;\n",
+  "    if (!this.hidSpell && (this.form === \"pane\" ? !this.nav.onScreen() : Boolean(this.pic) && hostWindow()?.visible === false)) this.hidSpell = true;\n",
   ""
  ],
  [

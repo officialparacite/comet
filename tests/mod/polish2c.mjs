@@ -29,8 +29,12 @@
 //             ((POLISH-2Cd, REV-POLISH-2Cb's issue 3) a meter out of the tree and back (a folder, a scroll);
 //   bulb      ((POLISH-2Cd, REV-POLISH-2Cb's issue 4) a dying row's life divs on a docked pane's first frame back: their share
 //             of the way down, not their end's level (life.js lifeOf, main.js drawnAgain), with a picture while away or none;
+//             ((POLISH-2Ce) from the row's level as of now, not its layout's from before the spell;
 //   winexit   ((POLISH-2Cd, REV-POLISH-2Cb's issue 6) comet's settings window drawn once as the pointer leaves it, not again
 //             by its observer's timer (settings.js windowMoved);
+//   bright    ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) the rows' brightness after a quiet return, as Herdr shows it (shown.mjs:
+//             gpui-kit's transitions frame by frame), by each way comet goes off screen: within 0.05 over its life from the
+//             first frame back, the once-a-second layouts started again within about a second (main.js drawnAgain);
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -687,7 +691,11 @@ if (on("meters")) {
       const T = H().clock + 50; at = T - 100; w.core.push(pic(T, 7, 6));
       for (let i = 0; i < 50; i++) await w.frame(50);
     }
-    const before = meters();
+    // ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) Sampled once at least three are running down (at most 2 s on): with the layouts
+    // started again on the way back from "twice"'s first spell, the renewed rows' lights were taken at a layout in the very
+    // frame 50 frames on, five of their meters drawn new there (at their level, run down a render later).)
+    let before = meters();
+    for (let i = 0; i < 40 && before.filter(dot).length < 3; i++) { await w.frame(50); before = meters(); }
     assert(before.filter(dot).length >= 3, `(${what}) (meters running down before the pane goes: ${before.filter(dot).length} of ${before.length})`);
     const MV = m.mapPart?.meters?.view, renders = () => H().renders.get(MV) ?? 0;
     // ((POLISH-2Cd, REV-POLISH-2Cb's issue 4) Each row's life divs' levels in the rows' and the meters' layers (in tree
@@ -918,8 +926,12 @@ if (on("bulb")) {
     await S.settle(); w.draw();
     w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
     if (short) await w.frame(16);
-    // (What a div new now is given: life.js lifeOf's start, from the row's level and the time left.)
-    const r = m.L?.row?.get(KEY), F = LF.flickerMs(m.filters.ticks().tick_s), level = LF.rowLevel(r), low = LF.DIE_FRAC * level, left = end - m.now();
+    // (What a div new now is given: life.js lifeOf's start, from the row's level and the time left.) ((POLISH-2Ce, REV-POLISH-2Cc's
+    // issue 1) The row's level as of now: the level a layout made now gives (its ticks a second on, tree.js goal), not its
+    // layout's from before the spell (b66cbeb2..d6c72d72's start, 0.472 in "pic", was a share of that: its low 0.261, 0.302 in
+    // the review's scene, where its life gives about 0.16-0.19).)
+    const life = (Number(m.L?.rowlife) > 0 ? Number(m.L.rowlife) : 10) * 1000, F = LF.flickerMs(m.filters.ticks().tick_s), left = end - m.now();
+    const level = LF.levelOf(Math.max(0, (left - 1000) / life)), low = LF.DIE_FRAC * level;
     const fresh = low + (level - low) * Math.max(0, Math.min(1, left / F));
     assert(left > 0 && left < F, `(${what}) (back within its dying window: ${left} ms left of ${F})`);
     const first = divs(), tag = short ? "the frame after the root's size told again" : "the first frame back";
@@ -932,6 +944,110 @@ if (on("bulb")) {
     assert.deepEqual(down.d.filter(x => Math.abs(x.ms - down.left) > 20).map(x => `${x.o} over ${x.ms} ms with ${down.left} ms left`), [], `(${what}) over the time left`);
     noErrors(w);
     pass(`a dying row's bulb on a docked pane back (${what}): on ${tag} each of its ${first.length} life divs at its share of the way down (${fresh.toFixed(3)}, not its end's ${low.toFixed(3)}), then down to its end over the ${down.left} ms left`);
+  }
+}
+
+// ---- bright: the rows' brightness after a return, as Herdr shows it (REV-POLISH-2Cc's issue 1) --------------------------
+// (polish2c "meters"'s scene (nvim touching six files, a docked pane), every light landed (no row waits for its pulse: a quiet
+// space), off screen 3 s with no picture, back. A row's brightness is its life div's opacity (a tree row has three: the
+// rows', the meters' and the files rows' layers), which glides natively; shown.mjs reads what Herdr shows of each, frame by
+// frame. Each living row's, outside its dying window, must stay within 0.05 above its life now (levelOf of the time its row
+// has left by its end, over Row life) and no further below than its life a second on (a layout gives the level a second on:
+// tree.js goal) less 0.01, from the first frame back on (the briefing asks it from the first layout after the return), and
+// that layout must come within about a second (1,200 ms): the once-a-second layouts that dim the rows (keepFading) start
+// again on the way back. Away by each way a pane goes off screen: comet's own layout shown, another tab of its space shown,
+// the window hidden, a zoomed neighbour of its tab; and comet's own layout copy with its window hidden. The band is checked
+// for a second before the spell too. d6c72d72 kept every row as bright as before the spell (0.14 over its life on the
+// first frame back, 0.28 at +2.6 s, no layout in 4 s); the review's try (keepFading alone) laid out at +1 s but glided down
+// from that brightness (0.195 over then, within 0.05 only from +1.75 s).)
+if (on("bright")) {
+  const LF = await import(modFile("life"));
+  const { shown } = await import("./shown.mjs");
+  const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) }), NV = "2@1/nvim";
+  const pic = (T, seq, n) => {
+    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]);
+    const nvim = { id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: T0 - 300_000, ended: null,
+      count: 1, at: touches.at(-1)[0], trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
+      skipped: 0, read: 0, written: n, read_out: 0, written_out: 0, last30: Z30(), outside: false };
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [nvim],
+      files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+  const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+  const KINDS = [
+    { key: "layout", what: "a docked pane, comet's own layout shown" },
+    { key: "tab", what: "a docked pane, another tab of its space shown" },
+    { key: "window", what: "a docked pane, the window hidden" },
+    { key: "zoom", what: "a docked pane behind a zoomed neighbour of its tab" },
+    { key: "own", what: "comet's own layout, the window hidden", own: true },
+  ];
+  // (POLISH_BRIGHT=tab,zoom,…: some of them.)
+  const PICK = process.env.POLISH_BRIGHT ? process.env.POLISH_BRIGHT.split(",") : null;
+  for (const K of KINDS) {
+    if (PICK && !PICK.includes(K.key)) continue;
+    const what = K.what, size = K.own ? [1800, 1100] : [900, 700];
+    const w = await world({ pics: [], history: "off", size, ...(K.own ? {} : { props: { dock: "tokR" }, panes: [TERM, PANE_R] }),
+      shared: K.own ? { layout: "comet" } : { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor(), sim = shown(w);
+    await w.frame(100);
+    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    await w.lights(6000);
+    assert(!m.rowsWait?.size, `(${what}) (every light landed before the spell: ${m.rowsWait?.size} rows wait)`);
+    // (Each living life div outside its dying window: how far above its life now and below its life a second on Herdr shows
+    // it; the worst of each, named.)
+    const band = () => {
+      const now = m.now(), L = m.L, life = (Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, t = w.tree(), ends = m.lifeEnds?.() ?? m.lifeU?.ends, F = LF.flickerMs(m.filters.ticks().tick_s);
+      const out = { n: 0, over: -Infinity, under: Infinity, hi: null, lo: null, waits: 0 };
+      for (const nd of t.all) {
+        const id = String(S.idOf(nd) ?? "");
+        if (!id.startsWith("life:")) continue;
+        const up = w.ancestors(nd, t), layer = up.some(u => S.idOf(u) === "files-list") ? "files" : up.some(u => String(S.idOf(u) ?? "").startsWith("meter:")) ? "meters" : "rows";
+        const key = layer === "files" ? L?.rowOf?.get(id.slice(5)) : id.slice(5), r = key == null ? null : L?.row?.get(key), end = key == null ? undefined : ends?.get(key);
+        if (!r || !LF.lives(r) || !(r.ticks > 0) || !Number.isFinite(end) || end - now <= F + 60) continue;
+        if (m.rowsWait?.has?.(key)) { out.waits++; continue; }
+        const v = sim.at(nd, "opacity"), over = v - LF.levelOf(Math.max(0, (end - now) / life)), under = v - LF.levelOf(Math.max(0, (end - now - 1000) / life));
+        out.n++;
+        if (over > out.over) { out.over = over; out.hi = `${layer} ${id.slice(5, 40)} at ${v.toFixed(3)}, ${(over >= 0 ? "+" : "") + over.toFixed(3)} on its life (${Math.round(end - now)} ms left)`; }
+        if (under < out.under) { out.under = under; out.lo = `${layer} ${id.slice(5, 40)} at ${v.toFixed(3)}, ${under.toFixed(3)} on its life a second on`; }
+      }
+      return out;
+    };
+    const bad = [], judge = tag => { const b = band(); if (b.waits) bad.push(`${tag}: ${b.waits} rows wait for their pulse`); if (b.n && b.over > 0.05) bad.push(`${tag}: ${b.hi}`); if (b.n && b.under < -0.01) bad.push(`${tag}: ${b.lo}`); return b; };
+    for (let i = 0; i < 20; i++) { await w.frame(50); judge(`before the spell, +${(i + 1) * 50} ms`); }
+    const away = () => {
+      if (K.key === "zoom") H().panes = [{ ...TERM, zoomed: true }, PANE_R];
+      else if (K.key === "tab") H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
+      else if (K.key === "window" || K.own) H().win = { visible: false };
+      else S.setShared("layout", "comet");
+      S.call(w.root, "event", cx => cx.notify());
+    };
+    const back = () => {
+      if (K.key === "zoom") H().panes = [TERM, PANE_R];
+      else if (K.key === "tab") H().spaces = [riftSpace()];
+      else if (K.key === "window" || K.own) H().win = {};
+      else S.setShared("layout", "ram");
+      S.call(w.root, "event", cx => cx.notify());
+    };
+    away();
+    for (let t = 0; t < 3000; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+    // (Back: the first frame drawn with no timer run before it, every element new; then Herdr tells the root its size again.)
+    back();
+    await S.settle();
+    sim.away(); w.draw();
+    w.fire(w.tree().root, "on_size_change", { width: size[0], height: size[1] });
+    const t0 = H().clock, L0 = m.L, first = judge("the first frame back");
+    assert(first.n >= 10, `(${what}) (living life divs drawn on the first frame back: ${first.n})`);
+    let laid = null, most = first.over;
+    for (let i = 1; i <= 80; i++) {
+      await w.frame(50);
+      if (laid === null && m.L !== L0) laid = H().clock - t0;
+      const b = judge(`+${i * 50} ms${laid === null ? "" : `, ${H().clock - t0 - laid} ms after the first layout`}`);
+      if (b.n && b.over > most) most = b.over;
+    }
+    assert(laid !== null && laid <= 1200, `(${what}) the first layout after the return within about a second (1,200 ms): ${laid === null ? "none in 4 s" : `+${laid} ms`}`);
+    assert.deepEqual(bad.slice(0, 6), [], `(${what}) every living row's brightness as Herdr shows it within 0.05 over its life and no further below than its life a second on, before the spell and from the first frame back (${bad.length} frames off)`);
+    noErrors(w);
+    pass(`the rows' brightness after a return (${what}, 3 s, no picture): the first layout at +${laid} ms; from the first frame back each of its ${first.n} living life divs within 0.05 over its life (at most ${most >= 0 ? "+" : ""}${most.toFixed(3)}) and no further below than its life a second on, as before the spell`);
   }
 }
 
