@@ -1299,7 +1299,7 @@ const KEPT = "Init is watched all the time (show Init, then \u2026 \u203a Watche
 const KEPT_HERE = "Init is watched all the time (\u2026 \u203a Watched all the time stops that): it goes on recording its terminals";
 // ((FIX-2Ci, item 3; REV-FIX-2Ce's issue 3) A docked pane's ✕ on Init watched all the time: Init's words alone and short, so
 // the route is whole in the panes RAM docks (565 px on the Mac, 754 on the PC); section 25p reads them as drawn.)
-const KEPT_PANE = "Stays watched (\u2026 \u203a Watched all the time stops it)";
+const KEPT_PANE = "Stays watched: \u2026 \u203a Watched all the time is on";
 const asRam = w => { const o = w.h.shared.get("comet.open"); return { at: Date.now(), spaces: (o?.spaces ?? []).map(s => ({ id: s.id, name: s.name })) }; };
 // View V on Init again (or still): T4 recorded, by comet-core and the view, its npm at work (NPM: a fresh engine has none).
 async function initKept(w, v, all, what, npm = true) {
@@ -2329,7 +2329,9 @@ if (on(25)) {
   // (p) A docked pane on Init with company (its ✕ closes it), ((FIX-2Ci, item 3; REV-FIX-2Ce's issue 3) as wide as RAM docks
   // it, 565 px on his Mac and 754 on his PC, and 900 px: Init's words alone (the line's right end says what the click does),
   // the route whole in them. Fails on 139fa391 at 565 px ("Close this pane · Init is watched all the time (…").)
-  for (const W of [565, 754, 900]) {
+  // ((FIX-2Cm, item 6; REV-FIX-2Ci's issue 7) And whole at 540 px, so they have a few characters to spare at 565 (FIX-2Ci's
+  // filled 565 exactly: "… stops i…" at 563). Fails on e031d459 at 540 px.)
+  for (const W of [540, 565, 754, 900]) {
     if (!part("p")) break;
     const w = await world({ pics: [scene(0, START)], size: [W, 800], claim: false, always: ALWAYS, props: { dock: "tok1" }, panes: [TERM(1), PANE, TERM(3), TERM4], focused: FOCUS,
       shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
@@ -2406,7 +2408,7 @@ if (on(25)) {
     assert(said.includes("no longer records Init") && !said.includes("watched all the time"), `25t: a ✕ drawn before on an Init comet-core no longer records says so, nothing of watched all the time (cae6558a: "${said}")`);
     noErrors(w);
   }
-  pass("25: a pinned Init's words as drawn: the route whole right after \"Init is watched all the time\" in the layout's \u2715 at 1,512 px, and in a docked pane's, Init's words alone, at 565, 754 and 900 px, no \"on Init\" there; after a close (no space shown) the step that works first, whole, and no pin's row in \"\u2026\", the route then working; comet.open's word from the pin's answer, so a Q and \u2190 RAM right after leave Init unlisted; a stale \u2715 on an Init no longer recorded says so");
+  pass("25: a pinned Init's words as drawn: the route whole right after \"Init is watched all the time\" in the layout's \u2715 at 1,512 px, and in a docked pane's, Init's words alone, at 540, 565, 754 and 900 px, no \"on Init\" there; after a close (no space shown) the step that works first, whole, and no pin's row in \"\u2026\", the route then working; comet.open's word from the pin's answer, so a Q and \u2190 RAM right after leave Init unlisted; a stale \u2715 on an Init no longer recorded says so");
 }
 
 // ---- 26-27. ((FIX-2Ci, items 1 and 2; REV-FIX-2Ce's issues 1 and 2) two processes touching one row at a turn ---------------

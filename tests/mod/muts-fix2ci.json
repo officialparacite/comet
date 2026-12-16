@@ -12,16 +12,16 @@
 "{ text: `Close this pane \\u00b7 ${MAC_KEPT_PANE}`, click: \"close it\" }"
 ],
 [
-"FXI-2 (item 3) a docked pane's ✕ on Init gives the long words, the route cut at 565 px (nav.js MAC_KEPT_PANE)",
+"FXI-2 (item 3) a docked pane's ✕ on Init gives the long words, the route cut at 565 px (nav.js MAC_KEPT_PANE) (re-aimed FIX-2Cm: its line changed)",
 "nav.js",
-"export const MAC_KEPT_PANE = \"Stays watched (\\u2026 \\u203a Watched all the time stops it)\";",
+"export const MAC_KEPT_PANE = \"Stays watched: \\u2026 \\u203a Watched all the time is on\";",
 "export const MAC_KEPT_PANE = macKept(true);"
 ],
 [
-"FXI-3 (item 3) a docked pane's ✕ on Init says \"on Init\", though the pane shows Init (nav.js MAC_KEPT_PANE)",
+"FXI-3 (item 3) a docked pane's ✕ on Init says \"on Init\", though the pane shows Init (nav.js MAC_KEPT_PANE) (re-aimed FIX-2Cm: its line changed)",
 "nav.js",
-"export const MAC_KEPT_PANE = \"Stays watched (\\u2026 \\u203a Watched all the time stops it)\";",
-"export const MAC_KEPT_PANE = \"Stays watched (\\u2026 \\u203a Watched all the time on Init stops it)\";"
+"export const MAC_KEPT_PANE = \"Stays watched: \\u2026 \\u203a Watched all the time is on\";",
+"export const MAC_KEPT_PANE = \"Stays watched: \\u2026 \\u203a Watched all the time on Init is on\";"
 ],
 [
 "FXI-4 (item 1) a row's older touch whose place a newer one of another process takes isn't stood for (flow.js take's absorb; track2c 26g)",

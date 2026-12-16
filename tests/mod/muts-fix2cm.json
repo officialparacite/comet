@@ -178,5 +178,11 @@
 "flow.js",
 "else if (this.drawnIds?.has(t.pr.id) && now - t.t <= REST_MS) ((this.parkedR ??= { ripples: [], sparks: [], held: [] }).touches ??= []).push(t); }",
 "}"
+],
+[
+"FXM-24 (item 6) a docked pane's ✕ on Init says FIX-2Ci's 49 characters again, cut at 540 px and filling 565 (nav.js MAC_KEPT_PANE; track2c 25p)",
+"nav.js",
+"export const MAC_KEPT_PANE = \"Stays watched: \\u2026 \\u203a Watched all the time is on\";",
+"export const MAC_KEPT_PANE = \"Stays watched (\\u2026 \\u203a Watched all the time stops it)\";"
 ]
 ]
