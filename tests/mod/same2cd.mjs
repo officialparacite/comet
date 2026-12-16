@@ -9,6 +9,8 @@
 // the frame the build it was measured on draws (SAME-2C: that build's mod run in a child too, COMET_MEASURED).
 //   COMET_BASE=<a mod folder> node tests/mod/same2cd.mjs   (COMET_REEL=<folder>, SAME_N=n, SAME2CD_NAMED=<file> or 0,
 //   COMET_MEASURED=<folder>[:<folder>…]: each a folder of builds by full id, <id>/mod/mods/comet, or one mod folder)
+//   (SAME2CD_INFO=<file>: a child's scene, mod sum and frames as JSON, SAME2CD_KINDS=1 with each frame's kinds: tests/mod/
+//   same2cd-measure.py measures the named differences for a merge with them.)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -44,12 +46,34 @@ const modSum = dir => { const h = createHash("sha256"); for (const f of readdirS
 const child = (dir, who) => {
   const d = mkdtempSync(join(tmpdir(), "same2cd-")), f = join(d, "info.json");
   try {
-    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, COMET_MOD: dir, SAME2CD_INFO: f, SAME2CD_OUT: "" }, encoding: "utf8", maxBuffer: 64 << 20 });
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, COMET_MOD: dir, SAME2CD_INFO: f, SAME2CD_OUT: "", SAME2CD_KINDS: "" }, encoding: "utf8", maxBuffer: 64 << 20 });
     assert.equal(r.status, 0, `${who}'s run (COMET_MOD=${dir}) ended ${r.status}: ${(r.stderr || r.stdout).slice(-600)}`);
     return JSON.parse(readFileSync(f, "utf8"));
   } finally { rmSync(d, { recursive: true, force: true }); }
 };
 const short = id => String(id).slice(0, 8);
+// ((SAME-2C) What each frame draws, by kind, for same2cd-measure.py's words on a difference (SAME2CD_KINDS=1, in a
+// child's SAME2CD_INFO): the drawn tree cut at every node with an id, each such part (its own kind and ops, and its kids
+// up to the next id, an id'd kid by its id alone) gathered by its id's kind (the part before ':' or '~': meter, life,
+// row, files-row…; an id of any other shape "other"; the parts above every id "root"), and per kind its count and one
+// hash of its parts. Two frames then differ exactly in the kinds whose count or hash differ, and nothing but kinds,
+// counts and hashes is written (no path a row's id holds).)
+const KINDS = process.env.SAME2CD_KINDS === "1", kinds = [];
+const kindOf = id => { if (id === undefined) return "root"; const k = String(id).split(/[:~]/)[0]; return /^[a-z][a-z0-9-]{0,39}$/.test(k) ? k : "other"; };
+const kindsOf = tree => {
+  const by = new Map(), idOf = n => (n?.o ?? []).find(o => Array.isArray(o) && o[0] === "id")?.[1];
+  const cut = (n, top) => {
+    if (n == null || typeof n !== "object") return n;
+    const id = idOf(n);
+    if (!top && id !== undefined) { part(n, id); return ["@", String(id)]; }
+    return { k: n.k, o: n.o, c: (n.c ?? []).map(c => cut(c, false)) };
+  };
+  const part = (n, id) => { const k = kindOf(id); let L = by.get(k); if (!L) by.set(k, L = []); L.push(JSON.stringify([String(id), cut(n, true)])); };
+  part(tree, idOf(tree));
+  const out = {};
+  for (const k of [...by.keys()].sort()) { const L = by.get(k).sort(); out[k] = [L.length, createHash("sha256").update(L.join("\n")).digest("hex").slice(0, 16)]; }
+  return out;
+};
 let base = null, baseRun = null, NF = null, named = [], at = new Map();
 const mine = modSum(MOD), measured = new Map();
 if (BASE && !CHILD) {
@@ -157,7 +181,7 @@ const frames = [];
 let shown = true;
 const frame = async ms => {
   await S.settle(); if (ms) await S.advance(ms); await S.settle();
-  if (shown) { S.draw(pane); await S.settle(); frames.push(createHash("sha256").update(JSON.stringify(ser(w.h.trees.get(pane)), (_k, v) => typeof v === "function" ? "f" : v instanceof Map ? [...v] : v instanceof Set ? [...v] : v)).digest("hex").slice(0, 16)); }
+  if (shown) { S.draw(pane); await S.settle(); const js = JSON.stringify(ser(w.h.trees.get(pane)), (_k, v) => typeof v === "function" ? "f" : v instanceof Map ? [...v] : v instanceof Set ? [...v] : v); frames.push(createHash("sha256").update(js).digest("hex").slice(0, 16)); if (KINDS) kinds.push(kindsOf(JSON.parse(js))); }
 };
 let K = 0;
 const serve = async () => { const p = picOf(++K); await frame(Math.max(50, Math.min(2000, p.at - w.h.clock))); core.push(p); core.pictures.splice(0, core.pictures.length - 1); await frame(0); };
@@ -176,7 +200,7 @@ if (w.h.errors.length) throw w.h.errors[0];
 const scene = `${REEL ? (OLD ? "reel-old" : "reel") : OLD ? "old" : "look"}:${N}:${sceneSum.digest("hex").slice(0, 16)}`;
 if (OUT) { writeFileSync(OUT, JSON.stringify(frames)); process.exit(0); }
 // ((SAME-2C) A child's answer: its scene's key, its mod's sum and its frames.)
-if (INFO) { writeFileSync(INFO, JSON.stringify({ scene, mod: mine, frames })); process.exit(0); }
+if (INFO) { writeFileSync(INFO, JSON.stringify({ scene, mod: mine, frames, ...(KINDS ? { kinds } : {}) })); process.exit(0); }
 if (!base) { console.log(`same2cd: ${frames.length} frames drawn (no COMET_BASE: nothing compared); first ${frames.slice(0, 3).join(" ")}`); process.exit(0); }
 // ((MERGE-2M2k) This scene's named differences (NAMED_FILE above): every frame outside them the base's, none in them;
 // (SAME-2C) each one in them the frame its measured build draws.)
@@ -193,7 +217,7 @@ for (const [a, b, commit, why, M] of named) {
   const same = [], other = [], mf = measured.get(M) ?? frames;
   for (let i = a; i <= b; i++) { if (frames[i] === base[i]) same.push(i); else if (frames[i] !== mf[i]) other.push(i); }
   assert(same.length === 0, `Busy folders open off: the difference named at frames ${a}-${b} (${commit}: ${why}) doesn't show at ${runs(same)}: this build draws the base's frames there (${NF.base}, the list's base), so the change named there (${commit}) is lost from this build (scene ${scene})`);
-  assert(other.length === 0, `Busy folders open off: ${other.length > 1 ? "frames" : "frame"} ${runs(other)} of the difference named at ${a}-${b} (${commit}: ${why}) ${other.length > 1 ? "aren't the frames" : "isn't the frame"} the build it was measured on draws (${M}): this build draws ${other.length > 1 ? "them" : "it"} otherwise than both COMET_BASE and that build (scene ${scene}). A drawing meant to differ there is measured again and named with its own reason.`);
+  assert(other.length === 0, `Busy folders open off: ${other.length > 1 ? "frames" : "frame"} ${runs(other)} of the difference named at ${a}-${b} (${commit}: ${why}) ${other.length > 1 ? "aren't the frames" : "isn't the frame"} the build it was measured on draws (${M}): this build draws ${other.length > 1 ? "them" : "it"} otherwise than both COMET_BASE and that build (scene ${scene}). A drawing meant to differ there is measured again (tests/mod/same2cd-measure.py) and named with its own reason.`);
 }
 const nN = named.reduce((s, [a, b]) => s + b - a + 1, 0);
 // ((MEM-2C3) How the pane's asks were answered (changes, whole), so a run on the old engine shows which way it went.)
