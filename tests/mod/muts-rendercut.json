@@ -362,14 +362,14 @@
  [
   "RC-12a (COUNTS-2C, REV-MERGE-2M2e's finding 2) a cut meters render's new run records kept (the render asked again draws a renewed meter run down already)",
   "main.js",
-  "    if (view?.constructor === MetersPart && this.metersWas) for (const [k, r] of [...this.metersWas]) if (typeof k === \"string\" && k.startsWith(\"run:\") && r && r.dur == null) this.metersWas.delete(k);\n",
+  "    if (view?.constructor === MetersPart && this.metersWas) for (const [k, r] of [...this.metersWas]) if (typeof k === \"string\" && k.startsWith(\"run:\") && r && r.dur == null) r.back = true;\n",
   ""
  ],
  [
-  "RC-12b (finding 2) the started run-downs let go instead of the new ones (`dur` set, not null)",
+  "RC-12b (finding 2) the started run-downs marked back instead of the new ones (`dur` set, not null)",
   "main.js",
-  "r && r.dur == null) this.metersWas.delete(k);\n",
-  "r && r.dur != null) this.metersWas.delete(k);\n"
+  "r && r.dur == null) r.back = true;\n",
+  "r && r.dur != null) r.back = true;\n"
  ],
  [
   "RC-12c (finding 2) another part's cut lets go of the meters' records, the meters' own doesn't",
@@ -380,7 +380,7 @@
  [
   "RC-12d (MERGE-2M2f, REV-ALERT-COUNTS' issue 6, its probe P1) a cut meters render lets go of every run record, the started run-downs too (each running meter drawn again at its level, then run down anew)",
   "main.js",
-  "r && r.dur == null) this.metersWas.delete(k);\n",
+  "r && r.dur == null) r.back = true;\n",
   "r) this.metersWas.delete(k);\n"
  ]
 ]

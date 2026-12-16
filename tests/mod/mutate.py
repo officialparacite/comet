@@ -337,6 +337,9 @@ LIST_SUITES["muts-polish2cc-keys.json"] = "polish2c.mjs"
 # (an agent gone quiet, a zoomed neighbour, a spell under a second: main.js loopCheck, awayDraw, drawnAgain, sized; nav.js
 # onScreen): polish2c.mjs (POLISH_ONLY=meters).)
 LIST_SUITES["muts-polish2cd-spell.json"] = "polish2c.mjs"
+# ((POLISH-2Cd, REV-POLISH-2Cb's issue 2) A cut first meters render back: its records marked back, not let go (main.js
+# renderCut): polish2c.mjs (POLISH_ONLY=meters).)
+LIST_SUITES["muts-polish2cd-cut.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

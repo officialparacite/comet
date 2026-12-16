@@ -4355,7 +4355,12 @@ export class Monitor {
     // render, so the render asked again found them and drew those meters run down already (a new element takes its first
     // value at once): a renewed file's meter a dot for its whole Row life. Without them it draws them at their level
     // first, then runs them down, as a render that wasn't cut does.)
-    if (view?.constructor === MetersPart && this.metersWas) for (const [k, r] of [...this.metersWas]) if (typeof k === "string" && k.startsWith("run:") && r && r.dur == null) this.metersWas.delete(k);
+    // ((POLISH-2Cd, REV-POLISH-2Cb's issue 2) Marked BACK instead (seenAgain's mark: drawn at the life they have left by
+    // their end now, then run down a render on): let go, the first meters render back after a spell, cut, lost every mark
+    // (each record there has no `dur`), and the render asked again drew each running meter at the layout's level, as old as
+    // the spell (361.8 px for a true 239.9), a held one as a still bar at its goal from before it. One new in a cut render
+    // with no spell gets its level now, which the layout's approximates.)
+    if (view?.constructor === MetersPart && this.metersWas) for (const [k, r] of [...this.metersWas]) if (typeof k === "string" && k.startsWith("run:") && r && r.dur == null) r.back = true;
     if (twice) this.cutTwice = true;
     if ((view !== now || twice) && now !== this.root) this.root?.cutAsk(cx);
   }

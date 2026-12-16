@@ -24,8 +24,8 @@
 //   guard     the harness's render-write guard (REV-MERGE-2M2i's Nit): a host a check makes itself is read too;
 //   meters    ((POLISH-2Cc, REV-POLISH-2C's issue 2) a docked pane's running meters on its first frame back after a spell:
 //             each at the life its row has left then, none at its dot (main.js seenAgain lets go of their run-downs);
-//             ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) with no picture while away, twice, behind a zoomed neighbour, after
-//             a spell under a second (the root's size told again);
+//             ((POLISH-2Cd, REV-POLISH-2Cb's issues 1-2) with no picture while away, twice, behind a zoomed neighbour,
+//             after a spell under a second (the root's size told again), and with that first meters render cut;
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -595,7 +595,7 @@ if (on("guard")) {
   noErrors(w);
   pass(`the render-write guard reads every host made: a write in the render of a host S.newHost made (not world()'s) fails the next world(), named (${err.message.slice(0, 70)}…)`);
 }
-// ---- meters: a docked pane's meters on its first frame back (REV-POLISH-2C's issue 2, REV-POLISH-2Cb's issue 1) --------
+// ---- meters: a docked pane's meters on its first frame back (REV-POLISH-2C's issue 2, REV-POLISH-2Cb's issues 1-2) -------
 // (A docked pane over a space where nvim touches a file every half second (each touch lights its row for Row life, 10 s,
 // its meter running down to its dot over the time its row has left), off screen 3 s, back on screen. Herdr keeps an
 // element's motion only while each frame draws it (gpui-base motion.rs), so on the first frame back every meter is a new
@@ -606,9 +606,11 @@ if (on("guard")) {
 // touches taken again: their meters held, then renewed; or nothing new). ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) Or no
 // picture at all (an agent gone quiet: the loop sits in comet-core's 20 s wait and its turns mark nothing), behind a zoomed
 // neighbour of its tab (Herdr draws the zoomed pane alone), and a spell under a second between the loop's checks (nothing
-// marks it: Herdr's root size told again after the first frame back does, so the frame after it is checked). 73e8774e
-// drew those begun before the pane went at their dot at once; cf28933d did so with no picture, behind a zoom and after a
-// short spell.)
+// marks it: Herdr's root size told again after the first frame back does, so the frame after it is checked). ((POLISH-2Cd,
+// REV-POLISH-2Cb's issue 2) And that first meters render back cut (Herdr's 50 ms limit; renderCut, as the cut guard finds
+// it): what the render asked again draws. 73e8774e drew those begun before the pane went at their dot at once; cf28933d
+// did so with no picture, behind a zoom and after a short spell, and drew a cut first render's meters at the layout's
+// level, too long.)
 if (on("meters")) {
   const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
   const NV = "2@1/nvim";
@@ -624,8 +626,9 @@ if (on("meters")) {
   // (PIC: the picture taken while the pane is away touches every file again ("retouch": back on screen their rows wait for
   // those touches' cables, so their meters are held, then renewed), touches nothing new ("same": their rows run on), or none
   // is taken (null). ZOOM: away behind its tab's terminal, zoomed. SHORT: away 400 ms just after the loop's check. TWICE: a
-  // quiet spell before, back, a picture renewing the rows. After the first frame back Herdr tells the root its size again,
-  // unchanged (its keyed state was new: herdr-shell materialize.rs observe_size), in every variant.)
+  // quiet spell before, back, a picture renewing the rows. CUT: the first meters render back cut. After the first frame
+  // back Herdr tells the root its size again, unchanged (its keyed state was new: herdr-shell materialize.rs observe_size),
+  // in every variant.)
   const VARIANTS = [
     { key: "retouch", what: "its rows waiting for the touches taken while it was away", pic: "retouch" },
     { key: "same", what: "nothing touched while it was away", pic: "same" },
@@ -633,6 +636,8 @@ if (on("meters")) {
     { key: "twice", what: "no picture while it was away, the second of two such spells", pic: null, twice: true },
     { key: "zoom", what: "behind a zoomed neighbour of its tab, no picture", pic: null, zoom: true },
     { key: "short", what: "a spell under a second between the loop's checks, no picture", pic: null, short: true },
+    { key: "cut-same", what: "nothing touched while it was away, its first meters render back cut", pic: "same", cut: true },
+    { key: "cut-retouch", what: "its rows waiting for the touches taken while it was away, its first meters render back cut", pic: "retouch", cut: true },
   ];
   // (POLISH_METERS=quiet,zoom,…: some of them.)
   const PICK = process.env.POLISH_METERS ? process.env.POLISH_METERS.split(",") : null;
@@ -703,6 +708,14 @@ if (on("meters")) {
     sizedAgain();
     // (A short spell: nothing marked it before the root's size told again, after that frame: the frame after it.)
     if (V.short) { await w.frame(16); tag = "the frame after the root's size told again"; }
+    // (A cut first meters render: Herdr shows its last tree (the elements new), the render asked again draws the meters.)
+    if (V.cut) {
+      S.call(w.root, "event", cx => m.renderCut(MV, null, cx));
+      const r1 = renders();
+      for (let i = 0; i < 12 && renders() === r1; i++) await w.frame(16);
+      assert(renders() > r1, `(${what}) (the cut meters render asked again)`);
+      tag = "the meters render asked again after the cut";
+    }
     const back = meters(), running = back.filter(x => Number.isFinite(x.end) && x.end > m.now() + 100);
     assert(running.length >= 3, `(${what}) (meters whose rows live on drawn on ${tag}: ${running.length})`);
     const dots = running.filter(dot);
