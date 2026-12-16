@@ -93,8 +93,8 @@
  ["TK-117 SWITCH_KEEPS false's close answer not written to comet.open (main.js close)", "main.js", "if (a?.ok && a.answer?.kind === \"open\") this.nav.share(a.answer); else if (a?.code === \"timeout\") this.nav.openAsk();", "if (a?.code === \"timeout\") this.nav.openAsk();"],
  ["TK-118 a close stopped at its time-out leaves comet.open unmarked (main.js close)", "main.js", "this.nav.share(a.answer); else if (a?.code === \"timeout\") this.nav.openAsk();", "this.nav.share(a.answer);"],
  ["TK-119 the next copy doesn't ask comet-core's list (main.js Comet init)", "main.js", "if (left || shared(OPEN)?.ask === true) cx?.timer", "if (left) cx?.timer"],
- ["TK-121 the spaces whose close is on its way kept in comet.open (nav.js openWithout)", "nav.js", "spaces: list.filter(s => !ids.includes(s?.id)), ask: true", "spaces: list, ask: true"],
- ["TK-122 comet.open not marked for the next copy (nav.js openWithout)", "nav.js", "list.filter(s => !ids.includes(s?.id)), ask: true });", "list.filter(s => !ids.includes(s?.id)) });"],
+ ["TK-121 the spaces whose close is on its way kept in comet.open (nav.js openWithout) (re-aimed TRACK-2Ci: its line changed)", "nav.js", "spaces: list.filter(s => !ids.includes(s?.id) || s?.always === true), ask: true", "spaces: list, ask: true"],
+ ["TK-122 comet.open not marked for the next copy (nav.js openWithout) (re-aimed TRACK-2Ci: its line changed)", "nav.js", "list.filter(s => !ids.includes(s?.id) || s?.always === true), ask: true });", "list.filter(s => !ids.includes(s?.id) || s?.always === true) });"],
  ["TK-123 the list asked again not written (nav.js askOpen)", "nav.js", "if (this.m.closed) return; if (a.ok && a.answer?.kind === \"open\") this.share(a.answer); });", "if (this.m.closed) return; });"],
  ["TK-124 openAsk marks nothing (nav.js openAsk)", "nav.js", "spaces: Array.isArray(v?.spaces) ? v.spaces : [], ask: true });", "spaces: Array.isArray(v?.spaces) ? v.spaces : [] });"],
  ["TK-125 a files row's hover time from the whole entry while narrowed (main.js hint, REV-TRACK-2Cb's Low 4)", "main.js", "const e = this.narrowEntry((this.pic?.files ?? []).find(x => x?.path === r.path) ?? (this.pic?.outside ?? []).find(x => x?.path === r.path)), real", "const e = ((this.pic?.files ?? []).find(x => x?.path === r.path) ?? (this.pic?.outside ?? []).find(x => x?.path === r.path)), real"],
@@ -107,5 +107,6 @@
  ["TK-133 the lens's target holds the ids of the target's processes, as its key does: each new one a change of target (treevis.js NL, REV-TRACK-2Cc's Low)", "treevis.js", "${searched ? String(o.text ?? o.find ?? \"\") : \"\"}`) : lens;", "${[...P].sort().join(\",\")}`) : lens;"],
  ["TK-134 under a target no files row is kept as drawn while its light waits (main.js filesFollow drawnOK; REV-TRACK-2Cc's scratch fix's gap)", "main.js", "drawnOK = tk === null || (this.filesDrawnTk ?? null) === tk;", "drawnOK = tk === null;"],
  ["TK-135 the set a search keeps while its pass goes on narrows to no text (filter.js kept)", "filter.js", "set(\"\", d.set.found, d.find)", "set(\"\", d.set.found)"],
- ["TK-136 narrowLens keeps no target (lens.js)", "lens.js", "key: `${lens ? lens.key : \"*\"}|${ids}`, target };", "key: `${lens ? lens.key : \"*\"}|${ids}` };"]
+ ["TK-136 narrowLens keeps no target (lens.js)", "lens.js", "key: `${lens ? lens.key : \"*\"}|${ids}`, target };", "key: `${lens ? lens.key : \"*\"}|${ids}` };"],
+ ["TK-137 a Q's copy ending before comet-core answers drops a space watched all the time from comet.open again (nav.js openWithout, REV-TRACK-2Cc's Nit)", "nav.js", "spaces: list.filter(s => !ids.includes(s?.id) || s?.always === true), ask: true", "spaces: list.filter(s => !ids.includes(s?.id)), ask: true"]
 ]

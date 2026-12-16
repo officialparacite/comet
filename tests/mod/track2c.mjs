@@ -1133,7 +1133,10 @@ if (on(13)) {
 // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) And comet.open: (a) no longer lists rift once comet-core has closed it, though the copy
 // had gone before its answer (the fake runs a closed copy's command to its end, as Herdr does), the next copy asking
 // comet-core's own list once; (b) written from the close's answer; (t) comet-core too slow for close()'s 240 ms: rift kept,
-// marked, the next copy asking. (a) and (b) fail on ea6bf550.)
+// marked, the next copy asking. (a) and (b) fail on ea6bf550.) ((TRACK-2Ch, REV-TRACK-2Cc's Nit) (p) rift watched all the
+// time, a docked pane on Init beside the layout, comet-core slow to close (600 ms): Q, then ← RAM 120 ms on: comet.open
+// still lists rift, watched all the time, as comet-core's answer would (a close leaves such a space recorded), and the
+// pane on Init still draws rift's tab. Fails on feae5edd (comet.open lists Init alone, the pane's tab for rift gone).)
 if (on(14)) {
   if (part("a")) {
     const { w, m } = await open("layout", { shared: { "comet.panes": PANE_REC }, panes: [TERM(1), PANE, TERM(3)] });
@@ -1216,6 +1219,29 @@ if (on(14)) {
     const all2 = draws({ root: v }, []);
     await all2(10); await all2(10);
     assert(w.core.calls.filter(c => c.join(" ") === "open").length === 1 && w.h.shared.get("comet.open")?.ask !== true, `14t: the next copy asked comet-core which spaces it records, once (${JSON.stringify(w.h.shared.get("comet.open"))})`);
+    noErrors(w);
+  }
+  if (part("p")) {
+    const w = await world({ pics: [scene(0, START, { scp: true })], size: [1800, 1100], claim: false, always: [RIFT], panes: [TERM(1), PANE, TERM(3)], focused: FOCUS,
+      shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    const v = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    w.views = [w.root, v];
+    const all = draws(w, [v]);
+    await all(10); await all(10); await all(300);
+    const listed = () => (w.h.shared.get("comet.open")?.spaces ?? []).map(s => `${s.id}${s.always === true ? "*" : ""}`), tabs = () => idsIn(v).filter(x => x.startsWith("top-tab:"));
+    assert(w.monitor().space?.id === RIFT && v.monitor.space?.id === MACID && listed().includes(`${RIFT}*`) && tabs().includes(`top-tab:${RIFT}`),
+      `(14p: the layout on rift, watched all the time; the pane on Init draws rift's tab: ${JSON.stringify({ listed: listed(), tabs: tabs() })})`);
+    w.core.sleep.close = 600;
+    await w.click("top-close");
+    await S.advance(120); await all();
+    await w.click("top-back"); await S.closeCopy(w.root);
+    w.views = [v];
+    const all2 = draws({ root: v }, []);
+    await all2(10); await all2(10);
+    assert(listed().includes(`${RIFT}*`) && tabs().includes(`top-tab:${RIFT}`),
+      `14p: Q on rift watched all the time, then ← RAM before comet-core answered: comet.open still lists rift, and the pane on Init still draws its tab (feae5edd: ${JSON.stringify({ listed: listed(), tabs: tabs() })})`);
+    await S.advance(1000); await all2(10);
+    assert(w.core.always.has(RIFT) && listed().includes(`${RIFT}*`) && tabs().includes(`top-tab:${RIFT}`), `14p: comet-core's answer in, rift still listed and its tab drawn (${JSON.stringify({ listed: listed(), tabs: tabs() })})`);
     noErrors(w);
   }
   pass("14: Q then ← RAM before comet-core answered forgets the mark, the track, the search and the pane's pick at once, comet-core still asked to close, and comet.open no longer lists the space (the next copy asks comet-core's own list); with SWITCH_KEEPS false a switch is a whole close: comet-core asked to stop recording the space, comet.open from its answer (asked again by the next copy when it's too slow), and on Init the terminal it records");
