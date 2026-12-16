@@ -63,7 +63,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, MAC_KEPT, MAC_CHANGED, macPending, macKeep, macRound, ROUND_STALE_MS } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_KEPT, MAC_CHANGED, macPending, macKeep, macRound, ROUND_STALE_MS, stopWait } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -1095,7 +1095,43 @@ export class Monitor {
       // ended, and no copy that lived on has run it yet: Init's next view, or one before the round's time): the round
       // first (macGated: what comet-core lists turned off), so nothing it recorded before that end is opened, asked or
       // drawn here.)
-      if (isMac(this.space?.id) && macPending()) { const g = this.macGated(); if (g) { await idle(g, "ask"); if (stale() || this.nav.done) return; } }
+      if (isMac(this.space?.id) && macPending()) {
+        const g = this.macGated();
+        if (g) {
+          const r = await idle(g, "ask");
+          if (stale() || this.nav.done) return;
+          // ((FIX-2Cl, REV-FIX-2Cj's issue 2) A round of this view's that couldn't finish (no list: serve down, a time-out, a
+          // garbled answer; or its close failed), Init not opened here yet: this view owes Init's close (Nav macOwe) and
+          // opens nothing now. It says why, waits as a failed open would, and comes back here: the round again while the mark
+          // is there, else the close it owes, below. Before, it went on to open Init in the same pass, and with serve
+          // answering that open (back by then) it drew the record serve kept since its return, npm's reads after his close.)
+          if (r?.how === "failed" && !this.nav.opened) {
+            this.nav.macOwe = true;
+            const a = r.a?.ok === false ? r.a : { ok: false, code: "garbled", message: `comet-core answered ${r.a?.answer?.kind ?? "nothing"} for ${MAC_NAME}'s list` };
+            this.fail(a, cx);
+            await idle(cx.sleep(stopWait(a)), "sleep");
+            continue;
+          }
+          if (r?.how === "done" || r?.how === "kept") this.nav.macOwe = false;
+        }
+      }
+      // ((FIX-2Cl, REV-FIX-2Cj's issue 2) The close owed (above) once the mark is gone: another copy's round ended it while this
+      // view waited, its offs done but Init left open (it counted this view, a pane on Init, as one showing Init's record:
+      // its probe R1). Closed here before this view opens it, when no other view shows Init's record (Nav macUnshown, the
+      // layout's kept mark counting for its own copy) and it isn't watched all the time; a close that fails is said and
+      // tried again as above.)
+      if (isMac(this.space?.id) && this.nav.macOwe && !this.nav.opened && !this.nav.noOpen) {
+        if (this.nav.macUnshown() && !(await idle(macAlwaysNow(this), "ask"))) {
+          if (stale() || this.nav.done) return;
+          const c = await idle(core(["close", "--space", MAC], OPEN_TIMEOUT), "ask");
+          if (stale() || this.nav.done) return;
+          // (A comet-core with no Init (no_space): nothing to close, the open below says so: macGone.)
+          if (!c.ok && !noMac(c, "space")) { this.fail(c, cx); await idle(cx.sleep(stopWait(c)), "sleep"); continue; }
+          if (c.ok && c.answer?.kind === "open") this.nav.share(c.answer);
+        }
+        if (stale() || this.nav.done) return;
+        this.nav.macOwe = false;
+      }
       // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.
       if (this.nav.mayOpen()) {
         const { a, wait } = await idle(this.nav.open(cx), "ask");

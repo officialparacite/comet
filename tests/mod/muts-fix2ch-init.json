@@ -10,7 +10,7 @@
  ["FXI-8 a terminal asked on again during a round's offs left off (no asking on again)", "nav.js", "  const back = again.length ? await Promise.all(again.map(t => core(trackArgs(t, true), OPEN_TIMEOUT))) : [];\n", "  const back = [];\n"],
  ["FXI-9 a round that got no list (serve down) ends the mark: never tried again", "nav.js", "    forgetPatch(f, { by: null, since: null, failed: Date.now() });\n    return { how: \"failed\", a };", "    forgetDone(f);\n    return { how: \"failed\", a };"],
  ["FXI-10 a new VM's first copy doesn't run the round at once (nav.js closeLeft)", "nav.js", "    if (mac) cx.spawn(async () => { await macRound(null); });\n", "\n"],
- ["FXI-11 Init's next view opens and asks pictures before its round (the loop's gate gone)", "main.js", "      if (isMac(this.space?.id) && macPending()) { const g = this.macGated(); if (g) { await idle(g, \"ask\"); if (stale() || this.nav.done) return; } }\n", "\n"],
+ ["FXI-11 Init's next view opens and asks pictures before its round (the loop's gate gone)", "main.js", "      if (isMac(this.space?.id) && macPending()) {\n        const g = this.macGated();\n", "      if (false) {\n        const g = this.macGated();\n"],
  ["FXI-12 Init's list asked before the round (macAsk's gate gone)", "main.js", "      const g = this.macGated();\n      let a = null, list = null, round = false;", "      const g = null;\n      let a = null, list = null, round = false;"],
  ["FXI-13 a drop on Init asked on before the view's own round's offs", "main.js", "      const g = this.macGate?.live ? this.macGate.p : null;\n", "      const g = null;\n"],
  ["FXI-14 a drop on Init not spared by a round of the view's end (macKeep gone)", "main.js", "    macKeep(String(d.terminal));\n", "\n"],

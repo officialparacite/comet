@@ -134,8 +134,8 @@
  [
   "S37 a move back keeps the space let go",
   "nav.js",
-  "    this.saved = null;\n    this.letGone = null;\n  }",
-  "    this.saved = null;\n  }"
+  "    this.saved = null;\n    this.letGone = null;\n",
+  "    this.saved = null;\n"
  ],
  [
   "S38 a pane whose space was closed lets it go again (re-aimed TRACK-2Ce: its line changed)",

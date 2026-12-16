@@ -42,11 +42,16 @@
 //  15. (FIX-2Cj, REV-FIX-2Ch's last point) the round's closing stamp: a view on Init whose list came from comet-core (a drop's
 //      on, answered while T4 was still recorded) before the round ran again asks again at it and draws T4's npm ended
 //      (fails without the stamp: REV-FIX-2Ch's MY-3);
+//  16. (FIX-2Cl, REV-FIX-2Cj's issue 1, its probe R6) a layout left on Init by a switch keeps Init: ← RAM, a pane on Init
+//      closed (by Herdr, by its ✕, serve down), the layout back draws its record and nothing closes Init (a, b, b2, c fail on
+//      74f42664); the round as for a close once the mark isn't the one kept (guards);
+//  17. (FIX-2Cl, REV-FIX-2Cj's issue 2, its probe R1) the round's race: Init's next view whose round failed owes Init's close
+//      and never draws what ran after his close (c, d, e, f, h fail on 74f42664);
 // 9 also has (c) serve down at the layout's Q (macForget gets no list: Init's round marked). Each of 1-11 but 6, 8, 10 and
 // 11 (guards: 6 of the pin, 8 and 10 of the round's own rules, 11 of macForget's comet.mac offs, which 0ee07d2c has; 8 runs
 // to its judgment there since FIX-2Cj) fails on 0ee07d2c (COMET_MOD=<its mod>). (track2c 10q has macForget's list round:
 // TK-89's.)
-// Run: node tests/mod/fix2ch.mjs (FIX2CH_ONLY=1,3; FIX2CH_12=a or b; FIX2CH_13=a,...,g)
+// Run: node tests/mod/fix2ch.mjs (FIX2CH_ONLY=1,3; FIX2CH_12=a or b; FIX2CH_13=a,...,g; FIX2CH_16=a,b,b2,...; FIX2CH_17=a,...,h)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, text, loadMod, riftSpace, RIFT, modFile } from "./harness.mjs";
@@ -1055,6 +1060,152 @@ if (on(16)) {
     noErrors(w);
   }
   pass("16: a layout left on Init by a switch (← RAM) keeps Init: P on Init closed (by Herdr or its ✕, serve up or down), Init's next view a pane docked on Init meanwhile, or Init pinned, the layout back draws its record in every frame and nothing closes Init; once the mark isn't the one kept (moved off Init on RAM, off and back, RAM's Clear) the round runs as for a close and Init's next view draws nothing of before");
+}
+
+// ---- 17. (FIX-2Cl, REV-FIX-2Cj's issue 2, its probe R1) the round's race: Init's next view never draws what ran after his close --
+// (Serve down as Herdr closes a pane W on Init: its offs and Init's close lost. The layout on rift (living on) tries the round
+// and fails. A pane N is docked on Init while serve is down (Init's next view, in its own copy): its round fails too. Serve
+// back as a new serve (Init still open in it, its record begun again, T4 still tracked), npm reading after.json from then. A
+// round that can't finish leaves N owing Init's close: it opens nothing until a round of its own closes Init, or, when
+// another copy's round ended the mark (counting N as a view of Init, so closing nothing), it closes Init itself before its
+// open. Every frame of N judged: no after.json (read after his close), no package.json, npm never at work, T4 never lit. The
+// review's R1_HOW: (a) every call 0 ms, (b) every call 15 ms, (c) opens 300 ms, (d) opens and closes 300 ms (the living
+// copy's round then wins: 74f42664 drew after.json from 3,100 ms); the round's own second path, serve back before N's round
+// (the same serve, Init's record kept): (e) N's round gets its list garbled once, (f) its close fails once (74f42664 went on to
+// open Init in that pass and drew the record serve kept); (h) N's round fails as comet-core can't be started (missing: N
+// waits 10 s), so the layout's round surely ends the mark first, and the close N then owes fails once: said, tried again,
+// and only then Init opened. (g) The close owed keeps a layout left on Init by a switch (FIX-2Cl's item 1): the layout on
+// Init, ← RAM, P on Init closed by Herdr with serve down, the layout back while comet-core can't be started (its round fails,
+// it waits 10 s), a pane on rift living on runs the round (the mark kept: no close); the layout, owing the close, closes
+// nothing and draws its record (package.json) from its open. (c), (d), (e), (f) and (h) fail on 74f42664; (g) is a guard.)
+if (on(17)) {
+  const AFTER = "Users/owner/app/after.json";
+  const fileDrawn = (v, name) => S.tree(v).all.some(n => String(S.idOf(n) ?? "").includes(name) || (n.kids ?? []).some(k => typeof k === "string" && k.includes(name)));
+  // (T4's npm reading PATH now, recorded only while serve is up, T4 tracked and Init open (or pinned).)
+  const reads = (w, path) => {
+    if (w.core.mode !== "ok" || !w.core.tracks.includes(T4) || (!w.core.open.has(MACID) && !w.core.always.has(MACID))) return false;
+    const now = H().clock;
+    return w.core.macDid(T4, { procs: [proc(NPM, "npm", { terminal: T4, argv: ["npm"], started: now - 2000, at: path, files: [[path, 1, now - 5]] })],
+      files: [{ path, did: "read", last: now - 5, score: 1, who: [[NPM, "read", 1, now - 5, { read: now - 5 }]] }] });
+  };
+  for (const how of (process.env.FIX2CH_17 ?? "a,b,c,d,e,f,h,g").split(",")) {
+    if (how === "g") continue;
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS,
+      shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const W = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    let views = [w.root, W];
+    const all = draws(w, () => views);
+    await all(10); await all(10);
+    for (let t = 0; t < 500; t += 50) { reads(w, PKG); await all(50); }
+    if (how === "b") for (const c of ["always", "track", "open", "close", "next", "seen", "settings"]) w.core.sleep[c] = 15;
+    // (Serve down as Herdr closes W: its offs and Init's close lost.)
+    w.core.mode = "no_engine";
+    S.run("pane.close", { pane: "p50" });
+    views = [w.root];
+    const late = how === "e" || how === "f";
+    for (let t = 0; t < 1500; t += 50) await all(50);
+    assert(H().dead.has(W) && w.h.shared.get("comet.mac")?.forget?.failed && w.core.tracks.includes(T4) && w.core.open.has(MACID), `(17${how}: serve down at W's close: the layout's round failed, T4 still tracked, Init still open in serve: ${JSON.stringify({ mac: w.h.shared.get("comet.mac"), tracks: w.core.tracks, open: [...w.core.open.keys()] })})`);
+    if (how === "c" || how === "d") w.core.sleep.open = 300;
+    if (how === "d") w.core.sleep.close = 300;
+    // (N's own calls (its copy, the stub's TASK: stub.mjs viewCopy): (e) its first list garbled, (f) and (h) its first close
+    // failing; every close of N's logged with whether the mark was done as it was sent (the close it owes).)
+    const ex = w.core.exec.bind(w.core), Ncloses = [];
+    let hit = null, N = null;
+    const mine = rec => N && (rec?.task ?? rec?.view) === H().viewCopy.get(N);
+    w.core.exec = (args, opts, rec) => {
+      const a = args.join(" ");
+      if (mine(rec) && a === "close --space mac") Ncloses.push({ at: H().clock, done: w.h.shared.get("comet.mac")?.forget?.done === true });
+      if (hit === null && mine(rec) && (how === "e" ? a === "track --space mac" : (how === "f" || how === "h") && a === "close --space mac")) {
+        hit = H().clock;
+        if (how === "e") { w.core.calls.push(args); return Promise.resolve({ code: 0, stdout: "not json\n", stderr: "" }); }
+        const was = w.core.mode; w.core.mode = "no_engine"; const r = ex(args, opts, rec); w.core.mode = was; return r;
+      }
+      return ex(args, opts, rec);
+    };
+    // ((e, f) Serve back first, the same serve (Init's record kept, npm reading after.json from then).)
+    if (late) { w.core.mode = "ok"; for (let t = 0; t < 300; t += 50) { reads(w, AFTER); await all(50); } }
+    // ((h) comet-core can't be started as N comes: N's round fails with that, and N waits 10 s.)
+    if (how === "h") w.core.mode = "missing";
+    // (N: a pane docked on Init in its own copy, Init's next view.)
+    H().panes = [...PANES.filter(p => p.pane !== "p50"), { ...PANE, pane: "p60" }];
+    S.setShared("comet.panes", { tok2: { pane: "p60", beside: "p1", point: MACID, at: Date.now() } });
+    N = S.open(w.mod.main.default, { dock: "tok2" }, "p60");
+    views = [w.root, N];
+    if (!late) {
+      for (let t = 0; t < 500; t += 50) await all(50);
+      // (Serve back as a new serve: Init still open (open.json), its record begun again, T4 still tracked (track.json).)
+      w.core.restart(7, { tracks: [...w.core.tracks] });
+      w.core.mode = "ok";
+    }
+    const C = callLog(w), t0 = H().clock, bad = [];
+    let frames = 0;
+    for (let t = 0; t < (how === "h" ? 18000 : 6000); t += 25) {
+      reads(w, AFTER);
+      await all(25);
+      if (H().dead.has(N) || N.monitor.space?.id !== MACID || !N.monitor.pic) continue;
+      frames++;
+      const d = drawn(N), after = fileDrawn(N, "after.json"), pkg = fileDrawn(N, "package.json");
+      if ((after || pkg || d.live.includes(NPM) || d.lit.includes(T4)) && bad.length < 3) bad.push(`at ${H().clock - t0} ms: after.json ${after ? "drawn" : "-"}, package.json ${pkg ? "drawn" : "-"}, live ${JSON.stringify(d.live)}, lit ${JSON.stringify(d.lit)}`);
+    }
+    C.done();
+    w.core.exec = ex;
+    assert(!bad.length && !w.core.tracks.length && N.monitor.nav.opened,
+      `17${how}: Init's next view N (docked on Init ${late ? "as serve came back, its round's " + (how === "e" ? "list garbled" : "close failing") + " once" : `while serve was down${how === "c" ? ", opens 300 ms" : how === "d" ? ", opens and closes 300 ms" : how === "b" ? ", every call 15 ms" : how === "h" ? ", comet-core not to be started as it came, the close it owed failing once" : ""}`}) never draws what npm ran after his close (after.json), nor package.json, npm at work or T4 lit, and ends with Init opened, T4 off (${bad.join("; ") || JSON.stringify({ tracks: w.core.tracks, opened: N.monitor.nav.opened })}; ${JSON.stringify(C.log.filter(([, c]) => /mac\b|^always/.test(c)).map(([t, c]) => `${t} ${c}`).slice(0, 14))})`);
+    assert(frames > 100 && (!["e", "f", "h"].includes(how) || hit !== null) && (how !== "h" || (Ncloses.length >= 2 && Ncloses.every(c => c.done))),
+      `(17${how}: N drew Init's pictures: ${frames} frames${["e", "f", "h"].includes(how) ? `; its ${how === "e" ? "list" : "close"} failed once: ${hit !== null}` : ""}${how === "h" ? `; its closes (the one it owes, the mark done by the layout's round): ${JSON.stringify(Ncloses.map(c => ({ at: c.at - t0, done: c.done })))}` : ""})`);
+    noErrors(w);
+  }
+  // (g) The close owed keeps a layout left on Init by a switch.
+  if ((process.env.FIX2CH_17 ?? "g").split(",").includes("g")) {
+    const L70 = { ...PANE, pane: "p70" };
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [...PANES, L70], focused: FOCUS,
+      shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 }, tok7: { pane: "p70", beside: "p1", point: RIFT, at: 1 } } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const P = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), L = S.open(w.mod.main.default, { dock: "tok7" }, "p70");
+    let views = [w.root, P, L];
+    const all = draws(w, () => views);
+    await all(10); await all(10);
+    for (let t = 0; t < 500; t += 50) { reads(w, PKG); await all(50); }
+    assert(fileDrawn(w.root, "package.json") && L.monitor.space?.id === RIFT, `(17g: the layout on Init draws its package.json, the pane p70 shows rift: ${JSON.stringify({ L: L.monitor.space?.id })})`);
+    // (← RAM; serve down as Herdr closes P: its offs lost.)
+    await S.closeCopy(w.root);
+    views = [P, L];
+    w.core.mode = "no_engine";
+    S.run("pane.close", { pane: "p50" });
+    views = [L];
+    for (let t = 0; t < 1500; t += 100) await all(100);
+    // (The layout back as comet-core can't be started: its round fails with that, and it waits 10 s.)
+    w.core.mode = "missing";
+    const C = callLog(w), L2 = S.open(w.mod.main.default, {}), lm = L2.monitor;
+    views = [L2, L];
+    for (let t = 0; t < 1000; t += 100) await all(100);
+    // ((A mod with no close owed, 74f42664, runs to the judgment too: a guard there.)
+    assert(lm.space?.id === MACID && !lm.nav.opened && (lm.nav.macOwe === true || lm.nav.macOwe === undefined), `(17g: the layout back on Init, its round failed, owing the close: ${JSON.stringify({ space: lm.space?.id, opened: lm.nav.opened, owe: lm.nav.macOwe, mac: w.h.shared.get("comet.mac") })})`);
+    w.core.mode = "ok";
+    const bad = [];
+    let pics = 0, doneAt = null, firstPic = null;
+    // (Its pictures judged for 1.5 s from the first: npm's last read of package.json was before the round turned T4 off, so
+    // past its Row life (10 s by default) the row leaves the map as any untouched row does.)
+    for (let t = 0; t < 14000 && (firstPic === null || t < firstPic + 1500); t += 50) {
+      reads(w, PKG);
+      await all(50);
+      if (doneAt === null && w.h.shared.get("comet.mac")?.forget?.done === true) doneAt = t;
+      if (lm.space?.id !== MACID || !lm.pic) continue;
+      firstPic ??= t;
+      pics++;
+      if (!fileDrawn(L2, "package.json") && bad.length < 3) bad.push(`at ${t + 50} ms: package.json not drawn (live ${JSON.stringify(drawn(L2).live)})`);
+    }
+    C.done();
+    const comet = C.log.filter(([, c]) => c === "close --space mac").length;
+    assert(!bad.length && pics > 20 && !comet && w.core.open.has(MACID) && !w.core.tracks.length && !drawn(L2).live.includes(NPM),
+      `17g: the close owed by a layout left on Init by a switch (its round failed, another copy's ended the mark) closes nothing: the layout draws its record (package.json) in every picture from its first (${pics}), npm ended, Init still open (${bad.join("; ") || JSON.stringify({ closes: comet, open: [...w.core.open.keys()], tracks: w.core.tracks })})`);
+    assert(doneAt !== null && firstPic !== null && doneAt < firstPic && lm.nav.opened, `(17g: the pane on rift ran the round first (done at ${doneAt} ms), then the layout opened Init (its first picture at ${firstPic} ms))`);
+    noErrors(w);
+  }
+  pass("17: the round's race: Init's next view whose round failed (serve down; comet-core not to be started; serve back with its list garbled or its close failing once) opens nothing until Init is closed, by its own round or by the close it owes once another copy's round ended the mark (tried again when it fails); it never draws what npm ran after his close; the close owed by a layout left on Init by a switch closes nothing");
 }
 
 console.log(`fix2ch: ${passed} passed`);

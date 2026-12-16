@@ -448,6 +448,9 @@ export const MARK_STALE_MS = 2 * OPEN_TIMEOUT + 1000;
 export const OFF_CLOSE_MS = 25000;
 // The codes a failed open can't go past (next would fail the same way): asked again after this long.
 const STOPS = { no_engine: 3000, missing: 10000, unrunnable: 10000, timeout: 3000, exec: 3000, garbled: 3000 };
+// ((FIX-2Cl) How long a view on Init waits after a round of its own or the close it owes failed with answer A: as a failed
+// open with that code would (STOPS), else ROUND_AGAIN_MS (main.js loop).)
+export const stopWait = a => STOPS[a?.code] ?? ROUND_AGAIN_MS;
 // macOS asks the owner before a program reads these, so comet-core never reads them unless the space's folder is
 // inside one (part L): the nesting never opens them (entering one does).
 const GUARDED = ["Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music", "Library", ".Trash"];
@@ -748,6 +751,8 @@ export class Nav {
     this.reopened = undefined;
     this.saved = null;
     this.letGone = null;
+    // ((FIX-2Cl) Init's close owed by this view (main.js loop) goes with the space it was owed for.)
+    this.macOwe = false;
   }
   // The place kept for the space (comet.place.<id>): the selection and the filters' own ((B2-Xb) an old place's folder,
   // nesting and eye are boxes mode's: not read).
