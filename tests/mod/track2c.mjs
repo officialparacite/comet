@@ -1371,7 +1371,7 @@ if (on(14)) {
       `14b: SWITCH_KEEPS false, ← RAM from Init: comet-core stops recording T4 and Init (${JSON.stringify(w2.core.tracks)})`);
     noErrors(w2);
   }
-  // (t) ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) SWITCH_KEEPS false and comet-core too slow for close()'s 240 ms (600 ms): Herdr
+  // (t) ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) SWITCH_KEEPS false and comet-core too slow for close()'s 240 ms (600 ms; (FIX-2Cc) coreEnd's 30 s now, so 40 s): Herdr
   // stops the close, so comet.open keeps rift, marked for the next copy, which asks comet-core's own list once.)
   // ((MERGE-2M2j, joining MEM-2C3c's close(): its close sent unread, coreEnd) close() can't know the close was stopped: rift
   // dropped from comet.open as the close went (Nav openWithout), marked; the next copy's one ask lists it again, as
@@ -1380,7 +1380,9 @@ if (on(14)) {
     const { w, all } = await open("layout");
     w.mod.main.keepSwitch?.(false);
     await busy(w, all, 300, { rg: true });
-    w.core.sleep.close = 600;
+    // ((FIX-2Cc, REV-MEM-2C3's Nit) coreEnd's limit is core's 30 s now, so a close is stopped only past it: comet-core 40 s
+    // from saying its line.)
+    w.core.sleep.close = 40_000;
     await w.click("top-back");
     const q = S.closeCopy(w.root);
     await S.advance(300); await q; await S.advance(500); await S.settle();
@@ -1409,7 +1411,8 @@ if (on(14)) {
     await all(10); await all(10); await all(50);
     assert(w.monitor().space?.id === RIFT && p.monitor.space?.id === BETA.id, `(14o: the layout on rift, the pane on beta: ${w.monitor().space?.id}, ${p.monitor.space?.id})`);
     w.mod.main.keepSwitch?.(false);
-    w.core.sleep.close = 600;
+    // ((FIX-2Cc) Past coreEnd's 30 s, as 14t.)
+    w.core.sleep.close = 40_000;
     const opens = () => w.core.calls.filter(c => c.join(" ") === "open").length, n0 = opens();
     await w.click("top-back");
     const q = S.closeCopy(w.root);

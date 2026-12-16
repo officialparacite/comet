@@ -73,8 +73,18 @@ export async function core(args, timeout = 30000, back = null, live = null) {
 // switch's first frame ends. Herdr's exec starts the program at the call, on a thread of its own, and runs it to its end
 // whatever becomes of the copy (src/mods.rs exec_future, run_blocking: no cancel); at quit the app then writes shared.json,
 // telemetry and an update before it ends (src/main.rs on_app_quit).
+// ((FIX-2Cc, REV-MEM-2C3's Nit) Its limit CORE_END_MS, core's own 30 s, not 240 ms: nothing waits on it now, and a limit
+// can lose the call. Herdr kills the program at its limit (SIGKILL: src/mods.rs run_blocking :1141-1145, polled every
+// 10 ms from its spawn). comet-core's command connects to serve's socket and writes its one request line first
+// (core proto.rs ask); serve's thread for that connection reads it and hands it to the engine's thread, which acts on it
+// whatever becomes of the command (serve.rs answer: only the answer's write fails). So a kill after that line loses
+// nothing, and one before it (a slow start: a loaded machine, a binary paged out) loses the call, and comet-core goes on
+// recording a space or a terminal no view shows (until the next first copy's closeLeft), or alerts he has seen count as
+// unseen. The command ends on its own within its waits for serve's answer (main.rs: seen and track 10 s, close 15 s),
+// under 30 s.)
+export const CORE_END_MS = 30000;
 export function coreEnd(args) {
-  try { exec(coreBin(), args, { timeout: 240 }).then(() => undefined, () => undefined); } catch (_) { /* nothing more */ }
+  try { exec(coreBin(), args, { timeout: CORE_END_MS }).then(() => undefined, () => undefined); } catch (_) { /* nothing more */ }
 }
 
 // What the map and the hint line say when there's no picture, by code.

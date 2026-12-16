@@ -15,6 +15,8 @@
 // 4. The copy's own ask answered after its close() ran, before Herdr lets the copy go (an exec completion queued ahead of
 //    Herdr's close loop): not read (engine.js core's LIVE; before: its pump and parse ran in the closing copy).
 // 5. A space added to the view: its background poll's ask (polls.js) answered then: not read either.
+// 6. (FIX-2Cc, REV-MEM-2C3's Nit) The engine 500 ms from saying a closing view's seen or a pane's close --space: each still
+//    lands (coreEnd's limit core's 30 s; e17f69c6's 240 ms stopped them first).
 // The closing copy's reading is seen as pump.js's "answer" pump (engine.js core runs it before each answer's parse):
 // nothing else of comet runs once the only view closes.
 // Run: node tests/mod/mem2c3c.mjs; MEM2C3C_ONLY=n runs one section.
@@ -166,6 +168,41 @@ if (on(5)) {
   await S.closeCopy(w.root);
   noErrors(w);
   pass("5: a space added to the view: its poll's ask answered after close() ran is not read");
+}
+
+// ---- 6. A slow comet-core's last calls still land (FIX-2Cc, REV-MEM-2C3's Nit: coreEnd's limit) ----------------------
+// (Nothing waits on them now, and Herdr kills the program at its limit, SIGKILL from its spawn (src/mods.rs run_blocking);
+// one killed before it has said its line to serve is lost. The fake's sleep is that start.) The engine 500 ms from saying
+// a seen and a pane's close --space: each lands (the seen got; rift no longer recorded), close() settled in its own turn.
+// On e17f69c6 (coreEnd's 240 ms) both were stopped first: no seen, rift still recorded.
+if (on(6)) {
+  const bad = [];
+  {
+    const pic = scenePicture("scene-rustc-scan");
+    const w = await world({ pics: [pic] });
+    await w.frame();
+    w.core.sleep.seen = 500;
+    const r = await closing(w, w.root);
+    await S.advance(1000); await S.settle();
+    if (r.settled !== 0) bad.push(`6: close() settled ${r.settled} ms in`);
+    if (!w.core.seen.includes(RIFT)) bad.push(`6: the engine 500 ms from saying it: the seen lost (${JSON.stringify(w.core.seen)})`);
+    noErrors(w);
+  }
+  {
+    const pic = scenePicture("scene-rustc-scan");
+    const w = await world({ spaces: [riftSpace()], pics: [pic], panes: [TERM, PANE], focused: FOCUS, claim: false, size: [1800, 1100], opened: [RIFT], history: 0,
+      shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT } }, "comet.mark": null }, props: { dock: "tok1" } });
+    await w.frame(); await w.resize(1800, 1100); await w.frame();
+    w.h.panes = w.h.panes.filter(x => x.pane !== "p50");
+    w.core.sleep.close = 500;
+    const r = await closing(w, w.root);
+    await S.advance(1000); await S.settle();
+    if (!r.sent.includes(`close --space ${RIFT}`)) bad.push(`6: (no close --space sent: ${r.sent.join("; ")})`);
+    if (w.core.open.has(RIFT)) bad.push("6: the engine 500 ms from saying a pane's close --space: the close lost, rift still recorded");
+    noErrors(w);
+  }
+  assert(!bad.length, bad.join("; "));
+  pass("6: a slow comet-core (500 ms before it says its line): a closing view's seen and a pane's close --space still land, close() settled in its own turn");
 }
 
 console.log(`mem2c3c: ${passed} passed`);
