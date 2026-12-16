@@ -361,6 +361,10 @@ LIST_SUITES["muts-polish2cc-meters.json"] = "polish2c.mjs"
 # ((FIX-2Cc, the lead's calls on MEM-2C3f's what's left) A stage's room: 5 KiB an entry, a run scaled only from 500 entries or
 # more, a table a copy (fix2cc.mjs 1-4).)
 LIST_SUITES["muts-fix2cc-room.json"] = "fix2cc.mjs"
+# ((FIX-2Cc, the lead's call on REV-MERGE-2M2j's issue 1) close() awaits nothing, Init's forgetting included: every terminal
+# this view and comet.mac know asked off unread, comet.mac stamped then; comet.mac lists Init's terminals (track2c 10u-10y).
+# muts-fix2cc-retired.json records MJT-2, whose await site is gone, with why: not a list mutate.py runs.)
+LIST_SUITES["muts-fix2cc-close.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

@@ -32,7 +32,7 @@
 //   an opened space open until close: its 25 s rule closes only a space asked by next alone).
 // No element is built here: draw.js draws, main.js wires the parts.
 import { shared, setShared, run, spaces, panes, focused, props, window as hostWindow } from "herdr";
-import { core, hostWords, trouble } from "./engine.js";
+import { core, coreEnd, hostWords, trouble } from "./engine.js";
 import { shown } from "./words.js";
 // ((B2-X) A path helper kept from layout.js, deleted with boxes mode; (B2-Xb) depthOf and under went with the nesting.)
 // A path's folders from the top, itself last: "src/net" gives ["src", "src/net"] ("" none).
@@ -151,6 +151,31 @@ export function calmPlace(id) {
 // or its ✕ stopping one: main.js macTrack, macStop); every other view showing Init asks comet-core again which it records
 // (main.js render), so a terminal stopped elsewhere shows ended there too, and one recorded elsewhere isn't shown ended.
 export const MAC_CHANGED = "comet.mac";
+// ((FIX-2Cc) comet.mac {at, terms}: TERMS the terminals Init records as comet last knew them (comet-core's last list to any
+// view: main.js macAsk, macTrack, macStop; a terminal asked on added as it's asked; none once a close asked them all off:
+// macOff), so a view of Init ending knows every one without asking comet-core first (main.js close). Only AT is a change
+// the other views ask again on.)
+/** ((FIX-2Cc) The terminals comet.mac lists (none: []). */
+export const macTermsShared = () => { const t = shared(MAC_CHANGED)?.terms; return Array.isArray(t) ? t.filter(x => typeof x === "string" && x) : []; };
+/** ((FIX-2Cc) comet.mac's terminals written as LIST, its stamp new when STAMP (a change: the other views ask again), else
+ * as it was (and nothing written when they're the same). Its stamp. */
+export function macShare(list, stamp = false) {
+  const v = shared(MAC_CHANGED), terms = [...new Set((Array.isArray(list) ? list : []).filter(t => typeof t === "string" && t))];
+  const at = stamp ? Date.now() : Number(v?.at) || 0;
+  if (stamp || JSON.stringify(Array.isArray(v?.terms) ? v.terms : null) !== JSON.stringify(terms)) setShared(MAC_CHANGED, { at, terms });
+  return at;
+}
+/** ((FIX-2Cc, the lead's call) A view of Init ending (main.js close): comet-core asked to stop recording each terminal Init
+ * records, those KNOWN (the list this view holds) and those comet.mac lists, every call sent unread (engine.js coreEnd)
+ * and nothing awaited, then comet.mac stamped with none listed (the other views on Init ask again). The terminals asked
+ * off. (macForget's list round, awaited in close(), ran past Herdr's 250 ms with a slow comet-core: cut, it left the
+ * terminals only Init's list named recorded, and comet.mac unstamped.) */
+export function macOff(known = null) {
+  const all = [...new Set([...(Array.isArray(known) ? known : []), ...macTermsShared()].filter(t => typeof t === "string" && t))];
+  for (const t of all) { const a = trackArgs(t, false); if (a) coreEnd(a); }
+  if (all.length) macShare([], true);
+  return all;
+}
 /** ((TRACK-2Cc) comet-core stops recording every terminal Init records: those KNOWN (the list a view showing Init holds,
  * or null) each turned off at once (track --space mac --terminal T off), every call sent before anything is awaited (a
  * copy that ends meanwhile has sent them: Herdr drops only their answers), then Init's list asked (track --space mac) and
@@ -159,7 +184,9 @@ export const MAC_CHANGED = "comet.mac";
 export async function macForget(known = null, timeout = OPEN_TIMEOUT, rounds = 2) {
   const sent = new Set();
   const off = ts => Promise.all(ts.filter(t => typeof t === "string" && t && !sent.has(t)).map(t => { sent.add(t); return core(trackArgs(t, false), timeout); }));
-  if (Array.isArray(known) && known.length) await off(known);
+  // ((FIX-2Cc) With those comet.mac lists (macTermsShared), as macOff.)
+  const first = [...new Set([...(Array.isArray(known) ? known : []), ...macTermsShared()])];
+  if (first.length) await off(first);
   let list = null;
   for (let i = 0; ; i++) {
     list = trackList(await core(trackArgs(), timeout));
@@ -168,7 +195,8 @@ export async function macForget(known = null, timeout = OPEN_TIMEOUT, rounds = 2
     if (!todo.length || i >= rounds) break;
     await off(todo);
   }
-  if (sent.size) setShared(MAC_CHANGED, { at: Date.now() });
+  // ((FIX-2Cc) comet.mac listing what's left: Init's last list less those turned off since.)
+  if (sent.size) macShare((list ?? []).filter(t => !sent.has(t)), true);
   return list;
 }
 // ((TRACK-2Cf; the lead's call on TRACK-2Cc's choice 1, Dec 16 2026: an Init set to be watched all the time is spared at a

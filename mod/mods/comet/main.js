@@ -63,7 +63,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macAlways, MAC_KEPT, MAC_CHANGED } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, MAC_KEPT, MAC_CHANGED } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -3065,6 +3065,8 @@ export class Monitor {
       const no = list ? null : noMac(a, "track");
       if (no) { this.macLost(no, cx); return; }
       this.macTerms = list ?? [];
+      // ((FIX-2Cc) comet.mac's list as comet-core answered it, no change stamped (nav.js macShare).)
+      if (list) macShare(list);
       this.macWhyOf(a);
       this.insp?.set_props({ key: this.pk });
       // ((FW) A terminal it no longer records: its processes ended in the picture shown.)
@@ -3079,6 +3081,8 @@ export class Monitor {
     if (this.macNo) { this.say(trouble("nomac", this.macNo, this.platform).hint, cx); return; }
     const args = trackArgs(d?.terminal, true);
     if (!args) { this.say(`${MAC_NAME} couldn't record ${shown(d?.label ?? "it")}: comet doesn't know which terminal it is`, cx); return; }
+    // ((FIX-2Cc) Listed in comet.mac as it's asked: a view of Init ending before the answer still asks it off (main.js close).)
+    macShare([...macTermsShared(), String(d.terminal)]);
     cx.spawn(async cx => {
       const a = await core(args, OPEN_TIMEOUT), list = trackList(a);
       if (this.closed) return;
@@ -3090,7 +3094,8 @@ export class Monitor {
   }
   // ((TRACK-2Cc) This view changed what Init records: shared comet.mac stamped for the other views showing Init (render asks
   // them again), this one's own render taking the stamp as seen.)
-  macSay() { const at = Date.now(); this.macSeenAt = at; setShared(MAC_CHANGED, { at }); }
+  // ((FIX-2Cc) With the list it holds now (comet.mac's terms: nav.js macShare), for a view of Init ending (main.js close).)
+  macSay() { this.macSeenAt = macShare(this.macTerms ?? [], true); }
   // ((FP) This comet-core has no Whole Mac (NO: noMac's, an engine from before it or one standing aside for Herdr's own
   // space mac): Whole Mac's view says so (the cue in its empty process Inspector, the map's notice and the hint line: the
   // state "nomac") and asks it nothing more, its loop ended (a call waiting let go), the drop outline and the running
@@ -3387,7 +3392,10 @@ export class Monitor {
     else if (ends) { this.nav.forgetShown(this.space.id); this.nav.unmark(this.space.id); calmPlace(this.space.id); this.nav.done = true; }
     else this.nav.saved = null;
     // ((TRACK-2Cf) But not an Init watched all the time: spared (nav.js macAlways), as comet-core goes on recording it.)
-    const mac = ends && isMac(this.space?.id) && !macAlways(this) ? macForget(this.macTerms ?? null, 240, 1) : null;
+    // ((FIX-2Cc, the lead's call on MERGE-2M2j's close) Every terminal it records asked off unread, nothing awaited (nav.js
+    // macOff: this view's list and comet.mac's), as the close and the seen below: awaited (macForget's list round), a slow
+    // comet-core ran it past Herdr's 250 ms, which cut it and left the terminals only Init's list named recorded.)
+    if (ends && isMac(this.space?.id) && !macAlways(this)) macOff(this.macTerms ?? null);
     // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) Their close's answer comes to no one once this copy has gone (Herdr runs the command
     // to its end but drops its answer with the copy's tasks), so comet.open went on listing them and RAM's icon said
     // comet-core still records them: dropped from comet.open now, their close on its way, comet.open asking the next copy to
@@ -3452,7 +3460,8 @@ export class Monitor {
     // reads of their answers gone with them: at a switch close() awaits nothing, as MEM-2C3c traced it must. MAC alone is
     // awaited, after them: a view of Init ending (not its own move; never at a switch while SWITCH_KEEPS holds), its known
     // terminals' offs sent as close() began, then Init's list asked, the rest turned off and comet.mac stamped for the other
-    // views on Init (nav.js macForget), which Herdr would drop once close() had settled.)
+    // views on Init (nav.js macForget), which Herdr would drop once close() had settled.) ((FIX-2Cc) Not even MAC now: its
+    // offs, every terminal this view and comet.mac know, sent unread as close() begins, comet.mac stamped then (macOff).)
     if ((gone || (ends && (this.form !== "pane" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
       this.nav.letGone = this.space.id;
       // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) comet.open as the close leaves it, so RAM's icon doesn't say comet-core still
@@ -3461,12 +3470,10 @@ export class Monitor {
       // comet-core's own list once, should comet-core have refused it or been too slow (Nav openWithout, askOpen).)
       coreEnd(["close", "--space", this.space.id]);
       this.nav.openWithout([this.space.id]);
-      if (mac) await mac;
       return;
     }
     // The owner has looked: the alert count starts again from now (close() has 250 ms).
     if (this.space && this.state === "ok") coreEnd(["seen", "--space", this.space.id]);
-    if (mac) await mac;
   }
 
   // ---------------------------------------------------------------- the keyboard and the pointer

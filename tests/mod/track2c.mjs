@@ -875,7 +875,9 @@ if (on(10)) {
   // ((MERGE-2M2j, joining MEM-2C3c's close and TRACK-2Ce's) (u) Herdr closing a docked pane on Init, no other view on it,
   // comet-core also recording a terminal the pane never knew (dropped by a view since closed, its comet.mac stamp never
   // seen here): the pane's end asks Init's list and stops that one too, main.js close awaiting macForget after its unread
-  // close (Herdr drops a copy's completions once its close() has settled).)
+  // close (Herdr drops a copy's completions once its close() has settled).) ((FIX-2Cc, the lead's call) Not by asking Init's
+  // list, which close() no longer waits on: that view's drop listed the terminal in comet.mac (main.js macTrack: as it was
+  // asked, then its answer's list), which the pane's end reads (nav.js macOff), the stamp as the pane last saw it.)
   if (part("u")) {
     const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [TERM(1), PANE, TERM(3), TERM4], focused: FOCUS,
       shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
@@ -886,12 +888,158 @@ if (on(10)) {
     await initWatched(w, v, all, "u");
     const T9 = "w1:p9";
     w.core.tracks.push(T9);
+    const mac0 = w.h.shared.get("comet.mac") ?? null;
+    S.setShared("comet.mac", { at: mac0?.at ?? 0, terms: [...(mac0?.terms ?? []), T9] });
+    await all();
     assert(!(v.monitor.macTerms ?? []).includes(T9), `(10u: the pane doesn't know ${T9}: ${JSON.stringify(v.monitor.macTerms)})`);
     S.run("pane.close", { pane: "p50" });
     await all(); await all(300);
     assert(H().dead.has(v), "(10u: the pane closed)");
     assert(offAsked(w) && w.core.calls.some(c => c.join(" ") === `track --space mac --terminal ${T9} off`) && !w.core.tracks.length,
       `10u: Herdr closing a pane on Init, no other view on it: comet-core stops recording T4 and ${T9}, which the pane never knew (${JSON.stringify(w.core.tracks)})`);
+    noErrors(w);
+  }
+  // ((FIX-2Cc, the lead's call on MERGE-2M2j's close) (v) The same with a slow comet-core, 200 ms a call (under coreEnd's
+  // 240 ms limit; the known offs, then Init's list, each past half of Herdr's 250 ms for close()): close() awaits nothing,
+  // so it settles in its own turn; within close()'s 250 ms every terminal is asked off, the one only comet.mac lists too,
+  // and comet.mac is stamped (none listed) for the other views on Init; once comet-core is done it records none. On
+  // c50b7a8d close() waited on macForget: the other terminal's off asked only after Init's list came, 400 ms in (Herdr cuts
+  // close() at 250: never asked), comet.mac stamped after it, close() settled 600 ms in.)
+  if (part("v")) {
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [TERM(1), PANE, TERM(3), TERM4], focused: FOCUS,
+      shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    const v = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    w.views = [w.root, v];
+    const all = draws(w, [v]);
+    await all(10); await all(10);
+    await initWatched(w, v, all, "v");
+    const T9 = "w1:p9";
+    w.core.tracks.push(T9);
+    const mac0 = w.h.shared.get("comet.mac") ?? null;
+    S.setShared("comet.mac", { at: mac0?.at ?? 0, terms: [...(mac0?.terms ?? []), T9] });
+    await all();
+    assert(!(v.monitor.macTerms ?? []).includes(T9) && (v.monitor.macTerms ?? []).includes(T4), `(10v: the pane knows T4, not ${T9}: ${JSON.stringify(v.monitor.macTerms)})`);
+    w.core.sleep.track = 200;
+    const t0 = H().clock, asked = [], push = w.core.calls.push.bind(w.core.calls);
+    w.core.calls.push = (...a) => { asked.push([H().clock - t0, a[0].join(" ")]); return push(...a); };
+    let settled = null, stampAt = null;
+    S.run("pane.close", { pane: "p50" });
+    S.closeCopy(v).then(() => { settled = H().clock - t0; stampAt = w.h.shared.get("comet.mac") ?? null; });
+    await S.settle();
+    for (let t = 0; t < 250; t += 10) { await S.advance(10); await S.settle(); }
+    const by = asked.map(([ms, c]) => `${c} @${ms}`), off = t => asked.some(([ms, c]) => ms <= 250 && c === `track --space mac --terminal ${t} off`);
+    const mac250 = w.h.shared.get("comet.mac") ?? null, bad = [];
+    if (settled !== 0) bad.push(`10v: a slow comet-core (200 ms a call): close() on Init settles in its own turn (${settled === null ? "not within 250 ms" : `${settled} ms in`})`);
+    if (!(off(T4) && off(T9))) bad.push(`10v: within close()'s 250 ms comet-core is asked to stop recording T4 and ${T9}, the one only comet.mac listed (${by.join("; ")})`);
+    if (!(mac250 && Number(mac250.at) > Number(mac0?.at ?? 0) && (stampAt === null || stampAt === mac250))) bad.push(`10v: comet.mac stamped as close() settled, within its 250 ms (${JSON.stringify({ before: mac0, then: stampAt, at250: mac250 })})`);
+    if (!(Array.isArray(mac250?.terms) && !mac250.terms.length)) bad.push(`10v: comet.mac lists none once they're all asked off (${JSON.stringify(mac250)})`);
+    assert(!bad.length, bad.join("; "));
+    w.core.calls.push = push;
+    await all(300); await all(300);
+    assert(H().dead.has(v) && !w.core.tracks.length, `10v: comet-core, slow, records no terminal in Init once it's done (${JSON.stringify(w.core.tracks)})`);
+    noErrors(w);
+  }
+  // ((FIX-2Cc) (w) A terminal dropped on Init as its view ends, comet-core slow to answer the drop (200 ms): comet.mac lists
+  // it as it's asked (main.js macTrack), so the view's end asks it off too, though its own list hasn't it yet. On c50b7a8d
+  // the pane's end asked Init's list, which came past its 240 ms: nothing turned off, the terminal left recorded.)
+  if (part("w")) {
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [TERM(1), PANE, TERM(3), TERM4], focused: FOCUS,
+      shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    const v = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    w.views = [w.root, v];
+    const all = draws(w, [v]);
+    await all(10); await all(10);
+    w.h.terminals = [TERMREC4];
+    S.call(v, "event", cx => v.monitor.refresh({ insp: true }, cx));
+    await all(10); await all(10);
+    assert(v.monitor.space?.id === MACID && Array.isArray(v.monitor.macTerms) && !v.monitor.macTerms.length, `(10w: the pane on Init, nothing recorded: ${JSON.stringify({ space: v.monitor.space?.id, terms: v.monitor.macTerms })})`);
+    w.core.sleep.track = 200;
+    await dropOnInit(w, v, all);
+    assert(!(v.monitor.macTerms ?? []).includes(T4) && w.core.calls.some(c => c.join(" ") === `track --space mac --terminal ${T4} on`), `(10w: T4 dropped, its answer not come yet: ${JSON.stringify({ terms: v.monitor.macTerms, tracks: w.core.tracks })})`);
+    S.run("pane.close", { pane: "p50" });
+    await all(); await all(300); await all(300);
+    assert(H().dead.has(v), "(10w: the pane closed)");
+    assert(offAsked(w) && !w.core.tracks.length, `10w: T4 dropped on Init as Herdr closed its pane, comet-core slow: asked off too, recorded no more (${JSON.stringify({ tracks: w.core.tracks, calls: w.core.calls.filter(c => c[0] === "track").map(c => c.join(" ")) })})`);
+    noErrors(w);
+  }
+  // ((FIX-2Cc) (x) A pane on Init never drawn since Herdr started (its tab not shown), the layout on Init too: comet-core
+  // records T9 (from before), which the layout was told when it asked (main.js macAsk: comet.mac lists it). Herdr closing the
+  // pane, with comet-core slow (200 ms a call): close() settles in its own turn and T9 is asked off within its 250 ms. On
+  // c50b7a8d close() asked Init's list and waited for it.)
+  if (part("x")) {
+    const T9 = "w1:p9";
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [TERM(1), PANE, TERM(3), TERM4], focused: FOCUS,
+      shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    w.core.tracks.push(T9);
+    const v = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
+    w.views = [w.root, v];
+    const all = draws(w, []);
+    await all(10); await all(10); await all(50);
+    assert(m.space?.id === MACID && (m.macTerms ?? []).includes(T9) && !Array.isArray(v.monitor.macTerms), `(10x: the layout on Init told of ${T9}, the pane never asked: ${JSON.stringify({ layout: m.macTerms, pane: v.monitor.macTerms })})`);
+    w.core.sleep.track = 200;
+    const t0 = H().clock, asked = [], push = w.core.calls.push.bind(w.core.calls);
+    w.core.calls.push = (...a) => { asked.push([H().clock - t0, a[0].join(" ")]); return push(...a); };
+    let settled = null;
+    S.run("pane.close", { pane: "p50" });
+    S.closeCopy(v).then(() => { settled = H().clock - t0; });
+    await S.settle();
+    for (let t = 0; t < 250; t += 10) { await S.advance(10); await S.settle(); }
+    const by = asked.map(([ms, c]) => `${c} @${ms}`);
+    assert(settled === 0 && asked.some(([ms, c]) => ms <= 250 && c === `track --space mac --terminal ${T9} off`),
+      `10x: a pane on Init never drawn, Herdr closing it, comet-core slow: close() settles in its own turn (${settled === null ? "not within 250 ms" : `${settled} ms in`}) and ${T9}, which the layout was told, is asked off within its 250 ms (${by.join("; ")})`);
+    w.core.calls.push = push;
+    await all(300); await all(300);
+    assert(!w.core.tracks.length && m.space?.id === MACID && Array.isArray(m.macTerms) && !m.macTerms.length, `10x: comet-core records none in Init once it's done, the layout's Init lists none (${JSON.stringify({ tracks: w.core.tracks, layout: m.macTerms })})`);
+    noErrors(w);
+  }
+  // ((FIX-2Cc) (y) The same pane never drawn, the layout on Init recording T4 itself (its row under Init's Inspector
+  // clicked: main.js macTrack, its answer's list in comet.mac with the stamp, macSay): Herdr closing the pane, comet-core
+  // slow, asks T4 off within close()'s 250 ms, close() settled in its own turn; the layout's Init then shows T4 stopped.)
+  if (part("y")) {
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [TERM(1), PANE, TERM(3), TERM4], focused: FOCUS,
+      shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    const v = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
+    w.views = [w.root, v];
+    const all = draws(w, []);
+    await all(10); await all(10);
+    await initWatched(w, w.root, all, "y");
+    assert(!Array.isArray(v.monitor.macTerms), `(10y: the layout recorded T4, the pane never asked: ${JSON.stringify({ mac: w.h.shared.get("comet.mac"), pane: v.monitor.macTerms })})`);
+    w.core.sleep.track = 200;
+    const t0 = H().clock, asked = [], push = w.core.calls.push.bind(w.core.calls);
+    w.core.calls.push = (...a) => { asked.push([H().clock - t0, a[0].join(" ")]); return push(...a); };
+    let settled = null;
+    S.run("pane.close", { pane: "p50" });
+    S.closeCopy(v).then(() => { settled = H().clock - t0; });
+    await S.settle();
+    for (let t = 0; t < 250; t += 10) { await S.advance(10); await S.settle(); }
+    assert(settled === 0 && asked.some(([ms, c]) => ms <= 250 && c === `track --space mac --terminal ${T4} off`),
+      `10y: the layout's own T4, a pane on Init never drawn closed by Herdr, comet-core slow: close() settles in its own turn (${settled === null ? "not within 250 ms" : `${settled} ms in`}), T4 asked off within its 250 ms (${asked.map(([ms, c]) => `${c} @${ms}`).join("; ")})`);
+    w.core.calls.push = push;
+    await all(300); await all(300); await all(50);
+    const npm = m.pic?.procs?.find(p => p.id === NPM);
+    assert(!w.core.tracks.length && Array.isArray(m.macTerms) && !m.macTerms.length && npm && !npm.running, `10y: comet-core records none; the layout's Init shows T4 stopped, its npm ended (${JSON.stringify({ tracks: w.core.tracks, terms: m.macTerms, npm: npm?.running })})`);
+    noErrors(w);
+  }
+  // ((FIX-2Cc) (z) A lone pane on Init (its space's only tab) and the layout on Init, which recorded T4 itself (its row
+  // clicked): the pane's ✕ leaves it standing (closing it would close its space) and stops Init's terminals (nav.js
+  // closePane, macForget), whose stamp has the layout ask again: its Init shows T4 stopped. Herdr ends no copy here, so no
+  // close() stamps comet.mac after it (macOff): macForget's own stamp is the one.)
+  if (part("z")) {
+    const solo = { id: "sp-solo", index: 2, name: "solo", named: false, folder: "/x/solo", machine: null, branch: null, active: true, status: null, tabs: [{ id: "tbS", index: 1, name: "1", active: true }] };
+    const w = await world({ spaces: [riftSpace({ active: false }), solo], pics: [scene(0, START)], size: [2400, 1100], claim: false,
+      panes: [TERM(1), TERM(3), TERM4, { ...PANE, tab: "tbS" }], focused: FOCUS, shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    const v = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
+    w.views = [w.root, v];
+    const all = draws(w, [v]);
+    await all(10); await all(10);
+    await initWatched(w, w.root, all, "z");
+    assert(v.monitor.space?.id === MACID && v.monitor.nav.lone("p50"), `(10z: the pane on Init, alone in its space's only tab: ${v.monitor.space?.id})`);
+    S.call(v, "event", cx => v.monitor.nav.close(cx));
+    await all(); await all(300); await all(50);
+    assert(!H().dead.has(v) && !v.monitor.space, "(10z: the lone pane stays, showing nothing)");
+    const npm = m.pic?.procs?.find(p => p.id === NPM);
+    assert(offAsked(w) && !w.core.tracks.length && m.space?.id === MACID && Array.isArray(m.macTerms) && !m.macTerms.length && npm && !npm.running,
+      `10z: a lone pane's ✕ on Init while the layout shows it: T4 stopped, and the layout's Init shows it stopped, its npm ended (${JSON.stringify({ tracks: w.core.tracks, terms: m.macTerms, npm: npm?.running })})`);
     noErrors(w);
   }
   // (e) Every copy ended (a quit), then Herdr's next start (a new VM, comet-core still recording T4 in Init: its track.json):

@@ -1,0 +1,3 @@
+[
+{"list": "muts-merge2m2j-track.json", "mutant": ["MJT-2 the same where no close is due (MAC unawaited after the seen)", "main.js", "    if (this.space && this.state === \"ok\") coreEnd([\"seen\", \"--space\", this.space.id]);\n    if (mac) await mac;\n  }", "    if (this.space && this.state === \"ok\") coreEnd([\"seen\", \"--space\", this.space.id]);\n  }"], "why": "FIX-2Cc (the lead's call on REV-MERGE-2M2j's issue 1, Dec 16 2026): close() awaits nothing now, Init's forgetting included (nav.js macOff sends every off unread and stamps comet.mac), so its second await site, after the seen, is gone; MJT-1 re-aimed at macOff's stamp, track2c 10g and 10v kill it"}
+]
