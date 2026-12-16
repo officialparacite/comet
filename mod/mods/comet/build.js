@@ -33,10 +33,10 @@ const LOAD = { me: ME, ends: [], took: false };
 { const L = globalThis[LOADS_KEY]; if (Array.isArray(L)) L.push(LOAD); else globalThis[LOADS_KEY] = [LOAD]; }
 /** F lets go of a module's state of this build once a newer build takes over (endBefore). */
 export const atEnd = f => { LOAD.ends.push(f); return f; };
-/** The last step of this build's take-over (main.js takeOver): every build loaded before this one dropped from the list,
- * and each that never took over let go, as the take-overs let go of the build before (its caches emptied, its modules'
- * ends run). One that took over is the take-overs' own (the last one found on globalThis, the ones before it by the
- * take-overs after them). */
+/** The last step of this build's take-over (main.js takeOver) ((RELOAD-2Cc) and of each of its copies' init (Comet.init's
+ * 0 ms timer: at the reload, drawn or not)): every build loaded before this one dropped from the list, and each that never
+ * took over let go, as the take-overs let go of the build before (its caches emptied, its modules' ends run). One that
+ * took over is the take-overs' own (the last one found on globalThis, the ones before it by the take-overs after them). */
 export function endBefore() {
   const L = globalThis[LOADS_KEY], i = Array.isArray(L) ? L.indexOf(LOAD) : -1;
   if (i <= 0) return;

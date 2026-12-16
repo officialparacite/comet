@@ -307,6 +307,9 @@ LIST_SUITES["muts-reload2c.json"] = "soak.mjs"
 # still told apart from other asks: fb2.mjs.)
 LIST_SUITES["muts-reload2cb.json"] = "soak.mjs"
 LIST_SUITES["muts-reload2cb-fb2.json"] = "fb2.mjs"
+# ((RELOAD-2Cc) REV-RELOAD-2Cb's follow-ups: a reload's own sweep (Comet.init's 0 ms timer), the never-drawn build's state
+# let go, the let-go's order: soak.mjs 20 (c), SOAK_ONLY=20.)
+LIST_SUITES["muts-reload2cc.json"] = "soak.mjs"
 # ((MERGE-2M2i) The files strip's count told as the rows change (main.js filesShown, list.js stripEl's drawn count), the
 # open "…" menu's Look row after a Look change made elsewhere, and a render's shared write failing the world (harness.mjs):
 # told2c.mjs. The strip's entries are caught by layout2c 10f too (COMET_SUITE=layout2c.mjs LAYOUT2C_ONLY=10).)

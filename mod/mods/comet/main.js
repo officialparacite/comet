@@ -6943,6 +6943,14 @@ export default class Comet extends View {
     this.cx0 = null;
     // ((SHARE-2C) A wake from another copy before it fires (feedWake) asked when it fires, as a cut is.)
     cx?.timer?.after?.(0, c => { this.cx0 = c; if (this.cutEarly || this.feedEarly) { this.cutEarly = false; this.feedEarly = false; try { c.notify(); } catch (_) { /* closed or reloaded */ } } });
+    // ((RELOAD-2Cc, REV-RELOAD-2Cb's issue 1) Every build loaded before this one that never took over let go (build.js
+    // endBefore) at the reload, not at this build's first draw: each hot reload while no comet copy was drawn kept one more
+    // build's views until a copy drew (the stub: that draw freed 10.8, 22.2, 33.5 and 44.8 MB after 1 to 4 such reloads;
+    // now only the build that took over last is kept, however many). Herdr drops this timer when the init fails, and after
+    // a good init only the
+    // object's swap follows, so it fires in a copy whose new object is in. The build that took over last stays the
+    // take-overs' own until this build first draws (CRASH3's rule: a copy whose reload failed may be on screen running it).)
+    cx?.timer?.after?.(0, () => endBefore());
     const p = props() ?? {};
     if (p.role === "settings") this.window = new SettingsWindow(cx, p);
     // ((RENDERCUT-2Cd) The monitor knows its root: a cut of its copy wakes it (Monitor.renderCut, cutRun).)

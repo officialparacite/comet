@@ -48,7 +48,7 @@
   "    const m = this.drew = PARTS.get(this.key);\n    renderIn(this, m, cx);"
  ],
  [
-  "RL2CB-8 (c) the take-over lets go of the build before it only (endBefore not called: 8ac49200's)",
+  "RL2CB-8 (c) the take-over lets go of the build before it only (endBefore not called: 8ac49200's) (must survive (equivalent, RELOAD-2Cc): the reload's own sweep, each copy's init timer (main.js Comet.init), lets go of the builds before that never took over; the take-over's call is a backstop for a copy let go between its first draw and that timer, whose builds the next reload's sweep lets go of)",
   "main.js",
   "  endBefore();\n",
   "\n"

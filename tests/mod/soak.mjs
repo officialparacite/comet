@@ -2756,6 +2756,11 @@ if (on(20)) {
   // (main.js takeOver: at a build's first render); build 3 draws the pane twice (Herdr's snapshot of build 1 goes). Every
   // build before's Monitor is collected then. Fails on 8ac49200: build 3's take-over let go of the build that took over
   // last (build 1) and left build 2's pane Monitor in build 2's PARTS (and its Feed, polls and caches) for the VM's life.)
+  // ((RELOAD-2Cc, REV-RELOAD-2Cb's issue 1) And before the pane is shown: build 2 let go at the reload to build 3 (Comet.init's
+  // 0 ms timer: endBefore), so each reload with no comet copy drawn keeps no more than the build that took over last, and
+  // build 1, the take-overs' own, kept until a copy of build 3 draws (CRASH3's rule). Build 1 a build of its own, as each
+  // deploy loads one (build.js comet.loads, in load order), so that reload's sweep meets it. Fails on 7ea3780f (left before
+  // the draw: build 1, build 2).)
   {
     const copyBuild = async tag => {
       const d = `${dir}-reload2cb-${tag}`; mkdirSync(d, { recursive: true });
@@ -2767,12 +2772,15 @@ if (on(20)) {
     const emptyHost = h => { for (const [k, v] of Object.entries(h)) { if (k === "methods" || k === "commands") continue; if (v instanceof Map || v instanceof Set) v.clear(); else if (Array.isArray(v)) v.length = 0; else if (v && typeof v === "object") h[k] = null; } };
     const hostOf = st => { const h = S.newHost({ methods: builderMethods(), commands: COMMANDS, spaces: st.spaces, clock: st.clock }); for (const [k, v] of st.shared) h.shared.set(k, v); h.panes = st.panes; h.focused = st.focused;
       const core = fakeCore(h, { spaces: [RIFT], names: { [RIFT]: "rift" } }); core.mode = "ok"; core.open.set(RIFT, h.clock); core.pictures.push(picN(7)); return h; };
+    // ((RELOAD-2Cc) The checks' own build's caches, emptied by the take-overs here, kept for it again at the end.)
+    const B0 = await import(modFile("build")), keptA = [...B0.CACHES];
     // (Build 1, a function of its own: the pane drawn beside its terminal, RAM's layout in front, then its tab hidden.)
     const b1 = async () => {
+      const c1 = await copyBuild("c1");
       const w = await world({ spaces: [riftSpace()], pics: [base], panes: [TERM, PANE], focused: FOCUS, claim: false, opened: [RIFT], history: 0,
         shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT } }, layout: "ram" } });
       await S.closeCopy(w.root);
-      const pane = S.open(mod.main.default, { dock: "tok1" }, "p50");
+      const pane = S.open(c1.default, { dock: "tok1" }, "p50");
       w.root = pane; await w.frame(); await w.resize(700, 900);
       for (let k = 1; k <= 3; k++) { w.core.push(picN(k)); for (let i = 0; i < 60 && pane.monitor.pic?.seq !== base.seq + k; i++) { await S.settle(); await S.advance(10); S.draw(pane); await S.settle(); } }
       const seq = pane.monitor.pic?.seq, k = keptOf([w.h.trees.get(pane)]), ref = new WeakRef(pane.monitor), st = stateOf(w.h);
@@ -2783,19 +2791,41 @@ if (on(20)) {
     let B1 = await b1();
     await new Promise(r => setImmediate(r));
     assert(B1.seq === base.seq + 3 && B1.kept.length > 0, `(c) (build 1's pane drew seq ${B1.seq}; its root snapshot kept: ${B1.kept.length})`);
-    const meA = globalThis["comet.build"], keptA = [...(meA?.caches ?? [])];
     // (Build 2: the pane's object replaced, never drawn; its timers run a while. Then its host let go: the reload.)
+    // ((RELOAD-2Cc) Before that, a reload that fails in this copy (the next build's Monitor throws as it's made): Herdr keeps
+    // the copy's object and drops what the failed init set going, the sweep's timer with it, so build 2, which the copy
+    // still runs, keeps its views (a sweep at the init itself let go of them: the copy, shown, drew an empty frame).)
+    const throwing = async tag => {
+      const d = `${dir}-reload2cb-${tag}`; mkdirSync(d, { recursive: true });
+      for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(d, f));
+      const src = readFileSync(join(d, "main.mjs"), "utf8"), head = "export class Monitor {\n  constructor(cx) {\n", at = src.indexOf(head);
+      const nav = at < 0 ? -1 : src.indexOf("    this.nav = new Nav(this);\n", at + head.length);
+      assert(nav > 0, "(c) (the Monitor's constructor found)");
+      writeFileSync(join(d, "main.mjs"), src.slice(0, nav) + '    if (globalThis.__cometThrows) throw new Error("a build whose Monitor throws as it is made");\n' + src.slice(nav));
+      return import(pathToFileURL(join(d, "main.mjs")).href);
+    };
     const b2 = async () => {
       const next = await copyBuild("c2"), h = hostOf(B1.st), pane = S.open(next.default, { dock: "tok1" }, "p50");
       for (let i = 0; i < 10; i++) { await S.settle(); await S.advance(200); await S.settle(); }
+      const bad = await throwing("c2x");
+      let threw = null;
+      globalThis.__cometThrows = true;
+      try { S.open(bad.default, { dock: "tok1" }, "p50"); } catch (e) { threw = e; } finally { delete globalThis.__cometThrows; }
+      for (let i = 0; i < 5; i++) { await S.settle(); await S.advance(200); await S.settle(); }
+      const keptOn = next.PARTS.get(pane.monitor.pk) === pane.monitor;
       const ref = new WeakRef(pane.monitor), st = stateOf(h), drawn = h.renders.get(pane) ?? 0;
       emptyHost(h);
-      return { ref, st, drawn };
+      return { ref, st, drawn, threw: threw?.message ?? null, keptOn };
     };
     let B2 = await b2();
     await new Promise(r => setImmediate(r));
+    assert(/throws as it is made/.test(B2.threw ?? "") && B2.keptOn, `(c) a reload that fails in the never-drawn pane's copy (the next build's Monitor throws as it's made) lets go of nothing of the build that copy still runs: its Monitor still in its PARTS (${B2.keptOn}; threw: ${B2.threw}; a sweep at the init itself, not from its timer: let go, the copy drawing an empty frame when shown)`);
     const next3 = await copyBuild("c3"), h3 = hostOf(B2.st), pane3 = S.open(next3.default, { dock: "tok1" }, "p50");
     for (let i = 0; i < 10; i++) { await S.settle(); await S.advance(200); await S.settle(); }
+    // ((RELOAD-2Cc) Not shown yet: build 2's views let go at the reload, build 1's kept for the take-over.)
+    for (let i = 0; i < 4; i++) { await new Promise(r => setImmediate(r)); gc(); }
+    const early = [["build 1", B1.ref], ["build 2", B2.ref]].filter(([, r]) => r.deref() !== undefined).map(([k]) => k);
+    assert.deepEqual(early, ["build 1"], `(c) before the pane is shown, the reload to build 3 lets go of build 2, which never drew (its copy's init: endBefore), and keeps build 1, the build that took over last, until a copy of build 3 draws (CRASH3's rule: a copy whose reload failed may be on screen running it) (left: ${early}; 7ea3780f: build 1 and build 2, each reload with no comet copy drawn keeping one more build until a copy draws)`);
     // (Shown: drawn twice, Herdr's snapshot of build 1 let go with the second.)
     for (let k = 0; k < 2; k++) { h3.dirty.add(pane3); S.draw(pane3); await S.settle(); await S.advance(200); await S.settle(); }
     B1.kept = null;
@@ -2803,12 +2833,12 @@ if (on(20)) {
     const left = [["build 1", B1.ref], ["build 2", B2.ref]].filter(([, r]) => r.deref() !== undefined).map(([k]) => k);
     const drawn3 = h3.renders.get(pane3) ?? 0;
     await S.closeCopy(pane3);
-    for (const c of keptA) meA?.caches?.add(c);
+    for (const c of keptA) B0.CACHES.add(c);
     assert(B2.drawn === 0 && drawn3 >= 2, `(c) (build 2's pane never drawn: ${B2.drawn}; build 3's drawn ${drawn3}x)`);
     assert.deepEqual(left, [], `(c) two hot reloads with no comet copy drawn, then the pane shown: every build before's pane Monitor collected (left: ${left}; ef4f22b3: build 2's, a build that never drew never took over, and the take-over after it let go only of the build before it)`);
     B1 = null; B2 = null;
   }
-  pass("(RELOAD-2C) a hot reload with comet's layout shown and a docked pane of its space not drawn: Herdr keeps each root's last handlers (the pane's to the end, (b) its window handlers too) ((RELOAD-2Cb) and the part objects of the nested views they name), and the build before's Monitors are collected all the same; the kept handlers, called, do nothing; ((RELOAD-2Cb) (c) two reloads with no comet copy drawn, then the pane shown: every build before's Monitor collected");
+  pass("(RELOAD-2C) a hot reload with comet's layout shown and a docked pane of its space not drawn: Herdr keeps each root's last handlers (the pane's to the end, (b) its window handlers too) ((RELOAD-2Cb) and the part objects of the nested views they name), and the build before's Monitors are collected all the same; the kept handlers, called, do nothing; ((RELOAD-2Cb) (c) two reloads with no comet copy drawn, then the pane shown: every build before's Monitor collected; ((RELOAD-2Cc) build 2 already at the reload to build 3, build 1 kept for the take-over, and nothing let go by a reload that failed in the copy)");
 }
 
 console.log(`soak: ${passed} PASS`);
