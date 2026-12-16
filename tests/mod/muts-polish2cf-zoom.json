@@ -2,31 +2,37 @@
  [
   "PY-0 comment only (must survive)",
   "main.js",
-  "  // copy at the change (its reads: the tab shown, the panes' zoom): the 25 s rule's clock let go now, and a space not open (an\n",
-  "  // copy at the change (its reads: the tab shown, the panes' zoom): the 25 s rule's clock let go at once, and a space not open (an\n"
+  "  // and recording began again up to 2 s after the tab came back with its terminal zoomed. Now within a second of either; a\n",
+  "  // and recording began again up to 2 s after the tab came back with its terminal zoomed. Now inside a second of either; a\n"
  ],
  [
-  "PY-1 nothing done behind a zoom as the copy is rendered (aebe7719: both at the loop's next 2 s turn)",
+  "PY-1 nothing done behind a zoom at the copy's 1 s check (POLISH-2Cg; aebe7719: both at the loop's next 2 s turn)",
   "main.js",
-  "!this.nav.onScreen()) { this.zoomSeen(cx); return; }",
-  "!this.nav.onScreen()) return;"
+  "    if (this.hidSpell && this.form === \"pane\" && !this.closed) this.zoomSeen(cx);\n",
+  ""
  ],
  [
   "PY-2 the 25 s rule's clock not let go then (a look shorter than the loop's turn leaves it running)",
   "main.js",
-  "    this.nav.offSince = null;\n    if (this.zoomWake",
-  "    if (this.zoomWake"
+  "    this.nav.offSince = null;\n    if (this.closed || !this.nav.mayOpen()) return;",
+  "    if (this.closed || !this.nav.mayOpen()) return;"
  ],
  [
   "PY-3 the loop not woken (a stopped space opened again at its next turn, up to 2 s on)",
   "main.js",
-  "if (!this.closed) this.wake?.(); });",
-  "});"
+  "    if (this.closed || !this.nav.mayOpen()) return;\n    this.wake?.();\n",
+  "    if (this.closed || !this.nav.mayOpen()) return;\n"
  ],
  [
   "PY-4 a reopen at the very time of the close taken as before it (the unzoom's hint names the unzoom's time)",
   "main.js",
   "Number(this.nav.openAt) >= closed",
   "Number(this.nav.openAt) > closed"
+ ],
+ [
+  "PY-5 (POLISH-2Cg) the 1 s check's zoomSeen only while no spell is marked (never then: the zoom's clock and the reopening at the loop's turns)",
+  "main.js",
+  "    if (this.hidSpell && this.form === \"pane\" && !this.closed) this.zoomSeen(cx);\n",
+  "    if (!this.hidSpell && this.form === \"pane\" && !this.closed) this.zoomSeen(cx);\n"
  ]
 ]

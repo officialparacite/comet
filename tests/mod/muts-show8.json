@@ -236,7 +236,7 @@
  [
   "MOD2C2-11 (the lead's item 8) a docked pane's spell ends at any render, on screen or not (each render off screen wakes its loop)",
   "main.js",
-  "    if (this.hidSpell && this.form === \"pane\" && !this.closed && !this.nav.onScreen()) { this.zoomSeen(cx); return; }\n",
+  "    if (this.hidSpell && this.form === \"pane\" && !this.closed && !this.nav.onScreen()) return;\n",
   ""
  ],
  [

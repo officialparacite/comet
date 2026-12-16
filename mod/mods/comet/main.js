@@ -756,6 +756,9 @@ export class Monitor {
     // turns: sitting in comet-core's wait on a quiet space, it came back unmarked, its first frame back the parts' last trees
     // (the rows as bright as before the spell, the meters at their dots) until the root's size was told again.)
     if (!this.hidSpell && (this.form === "pane" ? !this.nav.onScreen() : Boolean(this.pic) && hostWindow()?.visible === false)) this.hidSpell = true;
+    // ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) And, while a spell is marked, a docked pane behind a zoomed neighbour alone seen
+    // here (zoomSeen): Herdr renders nothing of a pane it doesn't draw, so this 1 s check is what sees the zoomed tab shown.)
+    if (this.hidSpell && this.form === "pane" && !this.closed) this.zoomSeen(cx);
     const now = Date.now();
     // ((SHARE-2C) comet.panes's records of panes Herdr no longer has let go, at most once a PANES_PRUNE_MS (nav.js).)
     if (!(now - (this.prunedAt ?? -Infinity) < PANES_PRUNE_MS)) { this.prunedAt = now; prunePanes(); }
@@ -874,9 +877,11 @@ export class Monitor {
     // ((MERGE-2M2c2) A render of the copy or a part: the draw asked for has come (frameless()).)
     this.drawAsked = null;
     // ((MOD-2C2, the lead's item 8) A docked pane's spell ends only once it's on screen again (its tab shown, not comet's
-    // own layout, the window shown): a render while it's still off screen (Herdr renders a copy whose reads changed)
-    // neither asks nor wakes its loop. Its reads (nav.onScreen) only while a spell is marked.)
-    if (this.hidSpell && this.form === "pane" && !this.closed && !this.nav.onScreen()) { this.zoomSeen(cx); return; }
+    // own layout, the window shown): a render while its reads still say it's off screen neither asks nor wakes its loop. Its
+    // reads (nav.onScreen) only while a spell is marked. ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Herdr renders no copy it isn't
+    // drawing (v0.1.21 src/window.rs:5146, :5122; a refresh off screen only marks the view stale: crates/herdr-shell/src/
+    // view.rs:159-162), so what a spell needs done off screen is done by the copy's timers: loopCheck's zoomSeen.)
+    if (this.hidSpell && this.form === "pane" && !this.closed && !this.nav.onScreen()) return;
     if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;
     this.hidSpell = false;
     this.drawnAgain(cx);
@@ -889,18 +894,18 @@ export class Monitor {
     // pace after the last picture: up to 250 ms, 500 at the safety limit's step 1).)
     cx?.timer?.after?.(0, () => { if (!this.closed) { this.paceOn = false; this.askNow(); } });
   }
-  // ((POLISH-2Cf, REV-POLISH-2Cd's issue 7) Off screen behind a zoomed neighbour alone (nav.js zoomAlone), as Herdr renders this
-  // copy at the change (its reads: the tab shown, the panes' zoom): the 25 s rule's clock let go now, and a space not open (an
-  // earlier tab spell stopped it, or never opened) opened at once, the loop woken from a 0 ms timer (render must start
-  // nothing). Both waited for the loop's next off-screen turn, every 2 s: a look at the zoomed tab shorter than a turn left the
-  // clock running (a later tab spell then stopped recording up to all its 25 s early), and recording began again up to 2 s
-  // after the tab came back with its terminal zoomed.)
-  zoomSeen(cx) {
+  // ((POLISH-2Cf, REV-POLISH-2Cd's issue 7; POLISH-2Cg, REV-POLISH-2Ce's issue 2) Off screen behind a zoomed neighbour alone
+  // (nav.js zoomAlone), as loopCheck's 1 s timer sees it while a spell is marked (Herdr renders no copy it isn't drawing, so no
+  // render sees it): the 25 s rule's clock let go now, and a space not open (an earlier tab spell stopped it, or never opened)
+  // opened now, the loop woken from its 2 s sleep. Both waited for the loop's next off-screen turn, every 2 s: a look at the
+  // zoomed tab shorter than a turn left the clock running (a later tab spell then stopped recording up to all its 25 s early),
+  // and recording began again up to 2 s after the tab came back with its terminal zoomed. Now within a second of either; a
+  // look under a second that falls between two checks is still missed.)
+  zoomSeen(_cx) {
     if (!this.nav.zoomAlone()) return;
     this.nav.offSince = null;
-    if (this.zoomWake || !this.nav.mayOpen()) return;
-    this.zoomWake = true;
-    cx?.timer?.after?.(0, () => { this.zoomWake = false; if (!this.closed) this.wake?.(); });
+    if (this.closed || !this.nav.mayOpen()) return;
+    this.wake?.();
   }
   // ((POLISH-2Cc, REV-POLISH-2C's issue 2) Every meter's run-down drawn again from its true age: Herdr keeps an element's
   // motion only while each frame draws it (gpui-base motion.rs: keyed state lives only while its element renders), so on

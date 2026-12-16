@@ -1605,10 +1605,13 @@ if (on("zoomrec")) {
     pass(`a zoom alone stops the 25 s rule's clock: 10 s into a tab spell, then 60 s behind a zoom with no close, then another tab shown: close at +${Math.round((closedAt - went) / 1000)} s after it`);
   }
   if (!PICK || PICK.includes("glance")) {
-    // ((POLISH-2Cf, REV-POLISH-2Cd's issue 7) A tab spell 20 s into the rule's 25, then a look at its tab with the zoom on for
-    // 300 ms just after the loop's turn (shorter than one), then another tab: the rule's clock starts again at that look
-    // (main.js zoomSeen, as the copy is rendered then), so recording stops 25 s after it, not 5 s. 2ff40135: at +4.9 s.)
-    const { w, m } = await scene("the zoom's clock as 06a91cbf's zoomSeen takes it from a render off screen; re-aimed by POLISH-2Cg's item 2");
+    // ((POLISH-2Cf, REV-POLISH-2Cd's issue 7; POLISH-2Cg, REV-POLISH-2Ce's issue 2) A tab spell 20 s into the rule's 25, then a
+    // look at its tab with the zoom on for LOOK ms just after the loop's turn (shorter than its 2 s sleep, long enough for one
+    // of the copy's 1 s checks), then another tab: the rule's clock starts again at that look (main.js zoomSeen, from
+    // loopCheck: Herdr renders nothing of the pane behind the zoom, so nothing here is drawn either), so recording stops 25 s
+    // after it, not 5 s. 2ff40135: +4.9 s; 06a91cbf (zoomSeen from a render, which Herdr never makes off screen): +4.0 s.)
+    const LOOK = 1050;
+    const { w, m } = await scene();
     const c0 = w.core.calls.length;
     otherTab(); S.call(w.root, "event", cx => cx.notify());
     for (let t = 0; t < 25000 && m.nav.offSince == null; t += 250) await away(w, m, 250);
@@ -1618,33 +1621,38 @@ if (on("zoomrec")) {
     const beat = m.loopAt;
     for (let t = 0; t < 3000 && m.loopAt === beat; t += 16) await away(w, m, 16, 16);
     assert(m.loopAt !== beat && calls(w, c0, "close").length === 0, "(the loop's off-screen turn, no close yet)");
-    // (Herdr renders the copy as its reads change, off screen too (the tab shown, the panes' zoom): drawn here as it would.)
-    zoomed(); ownTab(); S.call(w.root, "event", cx => cx.notify()); await S.settle(); w.draw();
-    const looked = H().clock;
-    await away(w, m, 300, 50);
+    zoomed(); ownTab(); S.call(w.root, "event", cx => cx.notify());
+    const looked = H().clock, beat2 = m.loopAt, u0 = H().undrawn ?? 0;
+    for (let t = 0; t < LOOK; t += 50) { await away(w, m, 50, 50); w.draw(); }
+    assert(m.loopAt === beat2 && (H().undrawn ?? 0) - u0 === LOOK / 50, `(the look: no turn of the loop in it, and the pane drawn in none of its ${LOOK / 50} frames: ${m.loopAt === beat2}, ${(H().undrawn ?? 0) - u0})`);
     otherTab(); S.call(w.root, "event", cx => cx.notify());
     let closedAt = null;
     for (let t = 0; t < 35000; t += 250) { await away(w, m, 250); if (closedAt === null && calls(w, c0, "close").length) closedAt = H().clock; }
     assert(closedAt !== null && closedAt - looked >= 25000, `(a look at the zoomed tab shorter than the loop's turn, then another tab) the 25 s rule counts from that look (close ${closedAt === null ? "never" : `+${((closedAt - looked) / 1000).toFixed(1)} s`} after it)`);
     noErrors(w);
-    pass(`a look at the zoomed tab shorter than the loop's turn restarts the 25 s rule's clock: 20 s into a tab spell, 300 ms on the zoomed tab, another tab: close at +${((closedAt - looked) / 1000).toFixed(1)} s after the look`);
+    pass(`a look at the zoomed tab shorter than the loop's turn restarts the 25 s rule's clock, the pane drawn in none of it: 20 s into a tab spell, ${LOOK} ms on the zoomed tab, another tab: close at +${((closedAt - looked) / 1000).toFixed(1)} s after the look`);
   }
   if (!PICK || PICK.includes("tabzoom")) {
-    const { w, m } = await scene("the zoom's clock as 06a91cbf's zoomSeen takes it from a render off screen; re-aimed by POLISH-2Cg's item 2");
+    const { w, m } = await scene();
     const c0 = w.core.calls.length;
     otherTab(); S.call(w.root, "event", cx => cx.notify());
     for (let t = 0; t < 50000 && !calls(w, c0, "close").length; t += 250) await away(w, m, 250);
     assert(calls(w, c0, "close").length === 1 && !w.core.open.has(RIFT), "(another tab shown: recording stopped)");
     const c1 = w.core.calls.length;
-    // (Its tab shown again with its terminal zoomed: opened again at once, not at the unzoom. Herdr renders the copy as its
-    // reads change, off screen too: drawn here as it would.)
-    zoomed(); ownTab(); S.call(w.root, "event", cx => cx.notify()); await S.settle(); w.draw();
+    // ((POLISH-2Cg) To just after the loop's next beat: its off-screen turn, then a 2 s sleep.)
+    const beat = m.loopAt;
+    for (let t = 0; t < 3000 && m.loopAt === beat; t += 16) await away(w, m, 16, 16);
+    assert(m.loopAt !== beat && !calls(w, c1, "open").length, "(the loop's off-screen turn, nothing opened yet)");
+    // (Its tab shown again with its terminal zoomed: opened again within a second, not at the unzoom nor at the loop's next
+    // turn. ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Herdr renders nothing of the pane behind the zoom: the copy's 1 s check
+    // sees it (main.js loopCheck's zoomSeen), nothing drawn here.)
+    zoomed(); ownTab(); S.call(w.root, "event", cx => cx.notify());
     const shownAt = H().clock;
     let openedAt = null;
-    for (let t = 0; t < 10000; t += 250) { await away(w, m, 250); if (openedAt === null && calls(w, c1, "open").length) openedAt = H().clock; }
-    // ((POLISH-2Cf, REV-POLISH-2Cd's issue 7) At once: as Herdr renders the copy at the change (main.js zoomSeen), not at its
-    // loop's next turn (3be89828..2ff40135: +2.0 s).)
-    assert(openedAt !== null && openedAt - shownAt <= 300 && w.core.open.has(RIFT), `(its tab shown with the zoom on) recorded again at once (${openedAt === null ? "never" : `+${openedAt - shownAt} ms`})`);
+    for (let t = 0; t < 10000; t += 50) { await away(w, m, 50, 50); w.draw(); if (openedAt === null && calls(w, c1, "open").length) openedAt = H().clock; }
+    // ((POLISH-2Cf, REV-POLISH-2Cd's issue 7; POLISH-2Cg) Within the copy's 1 s check (main.js zoomSeen from loopCheck), not at
+    // its loop's next turn: 3be89828..2ff40135 and 06a91cbf (whose zoomSeen ran from a render alone) +2.0 s.)
+    assert(openedAt !== null && openedAt - shownAt <= 1100 && w.core.open.has(RIFT), `(its tab shown with the zoom on) recorded again within the copy's 1 s check (${openedAt === null ? "never" : `+${openedAt - shownAt} ms`})`);
     assert.deepEqual(calls(w, c1, "next"), [], "(behind the zoom) still nothing asked");
     const at = hhmm(openedAt);
     await away(w, m, 70000);
@@ -1652,7 +1660,7 @@ if (on("zoomrec")) {
     await backFrame(w);
     assert.equal(hintSays(m), `Recording rift again since ${at}: comet stopped while this pane was off screen`, "(the unzoom) the hint names when recording began again");
     noErrors(w);
-    pass(`a tab spell that stopped recording, then the tab shown with its terminal zoomed: opened again at once (+${((openedAt - shownAt) / 1000).toFixed(2)} s), the hint at the unzoom 70 s later "${hintSays(m)}"`);
+    pass(`a tab spell that stopped recording, then the tab shown with its terminal zoomed (the pane drawn in none of it): opened again within the copy's 1 s check (+${((openedAt - shownAt) / 1000).toFixed(2)} s), the hint at the unzoom 70 s later "${hintSays(m)}"`);
   }
 }
 
