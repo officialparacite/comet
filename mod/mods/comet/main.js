@@ -57,7 +57,7 @@ import { tries, familyOf, tryOn, widthOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
 // ((RENDERCUT-2C) The collection pump (pump.js): before each stage, an answer's apply and a relayout made at once, and from
 // its timer while a copy is on screen.)
-import { pump, pumpArm, pumpLeave, PUMP_GC_MS } from "./pump.js";
+import { pump, pumpArm, pumpLeave, nearNow, PUMP_GC_MS } from "./pump.js";
 import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, settingsOpen } from "./settings.js";
 import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
@@ -1602,7 +1602,8 @@ export class Monitor {
       // Desktop) gets this turn to itself, and the stage runs in the next, so the two never share Herdr's 500 ms a task.)
       // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's nit) Once a stage: the gap after a collection pumps again and the stage runs, so a
       // collection misread (a pump that always says it took one) can't hold the stage off for ever, unseen by any stuck check.)
-      if (left <= 0) { const gc = pump("gap") >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }
+      // ((MEM-2C3b) Or, the heap within pump.js GAP_ROOM of its next threshold, a collection now (nearNow).)
+      if (left <= 0) { const gc = pump("gap") >= PUMP_GC_MS || nearNow("gap") >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }
       await this.chainIdle(St, cx.sleep(left));
     }
   }

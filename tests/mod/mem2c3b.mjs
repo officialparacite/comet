@@ -14,6 +14,9 @@
 //    VM up to 167 before the next, 22 s on, inside a 382 ms task). Past VM_HIGH or VM_ROOM over what the last collection
 //    left (the higher), a tick takes a collection (collectNow), at most once a HIGH_GAP_MS; below, none; no heap reading
 //    (node): none. The timer's tick runs it (the stub's timer, pump.js's TEST-ONLY PUMP.used and PUMP.collect).
+// 4. A collection due within a stage taken in the gap's turn before it (main.js stageGap, pump.js nearNow): the heap
+//    within GAP_ROOM of 1.5 x what the last collection left (m2c3b-t2: one inside a tree stage, 477 ms of Herdr's 500 a
+//    task, the heap 96 MiB at the gap and its threshold ~106); not when it's further, nor before any collection was seen.
 // Run: node tests/mod/mem2c3b.mjs; MEM2C3B_ONLY=n runs one section.
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -210,6 +213,41 @@ if (on(3)) {
     noErrors(w2);
     assert(asked.slice(t0).includes("timer") && asked.slice(t0).includes("now:high") && P.PUMP.highs >= 1, `3: the pump's timer paces: its tick took a collection past the line (asked ${[...new Set(asked.slice(t0))]})`);
     pass(`3: the VM held under a line: past max(VM_HIGH ${P.VM_HIGH / MiB} MiB, what the last collection left + ${P.VM_ROOM / MiB}) a tick takes a collection (collectNow), at most once a ${P.HIGH_GAP_MS} ms, none below or without a heap reading; the pump's timer runs it`);
+  } finally { P.forgetPump(); }
+}
+
+// ---- 4. A collection due within a stage, taken in the gap before it --------------------------------------------------
+if (on(4)) {
+  const P = await import(modFile("pump")), MiB = 1048576;
+  assert(typeof P.nearNow === "function", "4: no gap collection (pump.js nearNow)");
+  P.forgetPump();
+  try {
+    let U = 96 * MiB;
+    const asked = [];
+    P.PUMP.used = () => U; P.PUMP.seen = () => false;
+    P.PUMP.collect = where => { asked.push(where); if (where === "seed") { U = 71 * MiB; return true; } if (where === "now:gap") { U = 60 * MiB; return true; } return false; };
+    assert(P.nearNow("gap") === 0 && !asked.includes("now:gap"), "4: before any collection was seen, the gap takes none");
+    // (The last collection comet saw left 71 MiB: the next comes near 106.5.)
+    P.pump("seed");
+    U = 80 * MiB;
+    assert.equal(P.nearNow("gap"), 0, "4: 80 MiB, 16 MiB short of 106.5 and more: none");
+    U = 96 * MiB;
+    assert(P.nearNow("gap") > 0 && asked.includes("now:gap") && P.gcSeen().after === 60 * MiB, "4: 96 MiB, within 16 of 106.5: a collection there");
+    // (A staged picture's gaps run it: the layout's pictures taken in stages (the picture before as heavy as a busy
+    // stretch's), the heap near its threshold at each gap.)
+    P.forgetPump();
+    const w = await views(0), lay = w.mons()[0], s4 = series(4, H().clock), wasTS = lay.takeStaged;
+    lay.takeStaged = function (...a) { this.workWas = 1e6; return wasTS.apply(this, a); };
+    U = 71 * MiB; P.PUMP.used = () => U; P.PUMP.seen = () => false;
+    P.PUMP.collect = where => { asked.push(where); if (where === "seed") return true; if (where === "now:gap") { U = 71 * MiB; return true; } return false; };
+    P.pump("seed");
+    U = 96 * MiB;
+    P.PUMP.trace = [];
+    await play(w, s4.slice(0, 2));
+    noErrors(w);
+    const tr = P.PUMP.trace.slice(); P.PUMP.trace = null;
+    assert(tr.includes("gap") && tr.includes("now:gap") && lay.pic?.seq === 2, `4: a staged picture's gap took the collection due (gaps ${tr.filter(x => x === "gap").length}, taken ${tr.filter(x => x === "now:gap").length}; drawn ${lay.pic?.seq})`);
+    pass(`4: a collection due within a stage taken in the gap's turn before it: within ${P.GAP_ROOM / MiB} MiB of 1.5 x what the last one left, none further or before any was seen; a staged picture's gaps run it`);
   } finally { P.forgetPump(); }
 }
 

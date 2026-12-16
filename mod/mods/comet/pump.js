@@ -153,6 +153,21 @@ export function pace() {
     return collectNow("high");
   } catch (_) { return 0; }
 }
+// ((MEM-2C3b) A collection due within a stage, taken in the gap's turn before it. The pump's 4 MiB catches one due that
+// close; a stage of a busy stretch allocates more (m2c3b-t2: a collection inside a tree stage, 477 ms of Herdr's 500 a
+// task, 62.6 s in, the heap 96 MiB at the gap before it and the threshold ~106, 1.5 x the 71 the last collection left).
+// So the gap also takes one when the heap is within GAP_ROOM of 1.5 x what the last collection comet saw left (its
+// threshold, QuickJS's rule), in the gap's own turn (stageGap: the stage then runs in the next).)
+export const GAP_ROOM = 16 * 1048576;
+/** A collection now (collectNow) when the heap is within GAP_ROOM of the next threshold: its ms, else 0. Never throws. */
+export function nearNow(where) {
+  try {
+    if (GC.after === null) return 0;
+    const u = heap();
+    if (u === null || u + GAP_ROOM <= GC.after * 1.5) return 0;
+    return collectNow(where);
+  } catch (_) { return 0; }
+}
 /** TEST-ONLY: the last collection the pump saw ({after: the heap's bytes just after it, at}). */
 export const gcSeen = () => ({ after: GC.after, at: GC.at });
 // (One timer for every copy (this module is the build's, every copy shares it): armed by a render of a copy that's on
