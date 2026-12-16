@@ -689,13 +689,14 @@ export class Nav {
     try { run("pane.close", { pane }); return true; } catch (err) { this.m.say(`Couldn't close a pane of this monitor: ${hostWords(err)}`, cx); return false; }
   }
   // Whether PANE is alone in its space's only tab (closing it would close the space). ((CAP-2Cb, the review's finding 4)
-  // GOING: panes a close was asked for and Herdr may still list, gone already.)
-  lone(pane, going = null) {
+  // GOING: panes a close was asked for and Herdr may still list, gone already.) ((CAP-2Cl) GROWS: a space a dock not made
+  // yet adds a tab to (a New tab row's), counted with that tab: a pane alone in its only tab now isn't alone after it.)
+  lone(pane, going = null, grows = null) {
     const all = panes() ?? [], info = all.find(p => p.pane === pane);
     if (!info) return false;
     const alone = !all.some(p => p.tab === info.tab && p.pane !== pane && !going?.has(p.pane));
     const space = (spaces() ?? []).find(s => (s.tabs ?? []).some(t => t.id === info.tab));
-    return alone && (space?.tabs?.length ?? 1) <= 1;
+    return alone && (space?.tabs?.length ?? 1) + (grows !== null && space?.id === grows ? 1 : 0) <= 1;
   }
   closeMine(cx, mine = this.myPane()) {
     if (!mine || !this.shut(mine, cx)) {
@@ -913,12 +914,14 @@ export class Nav {
   // ((CAP-2C) The end of a dock's words while comet panes sit elsewhere (a dock to place P, a dockPlace() or a tab row's
   // {kind: "tab"}; "there" moves nothing): "; the comet pane in SPACE › TAB closes (comet keeps one pane for now)", else "".)
   // ((CAP-2Cb) As capTo leaves them: one alone in its space's only tab stays, showing nothing; one that shows nothing
-  // already isn't named at all: the dock changes nothing of it.)
+  // already isn't named at all: the dock changes nothing of it.) ((CAP-2Cl) A dock into a new tab of a space (P.grows, a New
+  // tab row's) gives that space a second tab, so one alone in its only tab closes as the cap runs (docked(), the new tab
+  // made): these words said it stayed, showing nothing.)
   movesWords(P) {
     if (P?.kind === "there") return "";
     // ((CAP-2Cc, REV-CAP-2C's issues 5 and 6) As the cap will do it (capPlan): two alone together in a space's only tab, one
     // closes and one is emptied; with a cap over 1, the panes it keeps aren't named.)
-    const { shut, empty: kept } = this.capPlan(null, this.myPane());
+    const { shut, empty: kept } = this.capPlan(null, this.myPane(), null, P?.grows ?? null);
     const one = "comet keeps one pane for now", at = list => list.map(placeWord).join(", ");
     if (shut.length && !kept.length) return `; the comet pane in ${at(shut)} closes (${one})`;
     if (kept.length && !shut.length) return `; the comet pane in ${at(kept)} stays, showing nothing: it's alone in its space (${one})`;
@@ -927,15 +930,16 @@ export class Nav {
   // ((CAP-2Cj, the lead's call 2 on CAP-2Ci) The end of a pick's words (the @ list's rows, a tab's, a HEAP row let go here)
   // in a pane that came back (cameBack): a pick there makes it the one kept (point), so they say what the cap will close or
   // empty, as a move's words do (movesWords: this pane spared); "" for any other pane, whose pick changes nothing else.)
-  pickWords() {
+  // ((CAP-2Cl) GROWS: for a move's New tab row, its space (movesWords).)
+  pickWords(grows = null) {
     const mine = this.myPane();
-    return mine && backPanes().has(mine) ? this.movesWords({ kind: "pick" }) : "";
+    return mine && backPanes().has(mine) ? this.movesWords({ kind: "pick", grows }) : "";
   }
   // ((CAP-2Ck, REV-CAP-2Ch's Lows 1 and 2) The same as the first sentence of words, before " · " and the rest: "The comet pane
   // in … closes (comet keeps one pane for now) · ", else "". The hint line cuts its words to the pane's width, and a docked
   // pane is often 700 px wide or less: at the words' end, what closes was cut before it was named. The @ list's row, a tab's
   // words, a HEAP row over the pane and a move's rows (main.js) begin with it.)
-  pickLead() { const w = this.pickWords(); return w ? `${w.replace(/^; the /, "The ")} \u00b7 ` : ""; }
+  pickLead(grows = null) { const w = this.pickWords(grows); return w ? `${w.replace(/^; the /, "The ")} \u00b7 ` : ""; }
   docked(cx) {
     const d = this.docking, m = this.m;
     if (!d || m.closed) return;
@@ -1073,12 +1077,13 @@ export class Nav {
   // own old pane, moved()'s to close), the panes a cap asked to close counted as gone, and of the others (ORDER, else
   // Herdr's) the first capNow() - 1 kept; each of the rest {shut} closes, or, alone in its space's only tab once the ones
   // before it are gone, is {empty}ed when it shows a space (one showing nothing is left as it is).) ((CAP-2Ci, the lead's call
-  // 1) One that came back (cameBack) is left alone: neither closed, emptied nor named, whatever docks elsewhere.)
-  capPlan(keep = null, spare = null, order = null) {
+  // 1) One that came back (cameBack) is left alone: neither closed, emptied nor named, whatever docks elsewhere.) ((CAP-2Cl)
+  // GROWS (lone's): for the words of a dock into a new tab of that space, not made yet: one alone in its only tab closes.)
+  capPlan(keep = null, spare = null, order = null, grows = null) {
     const rec = record(), going = closingSet(), back = backPanes(rec), shut = [], empty = [];
     const shows = pane => Object.values(rec).some(r => r && typeof r === "object" && r.pane === pane && paneShows(r));
     for (const p of (order ?? cometPanes()).filter(p => p.pane !== keep && p.pane !== spare && !going.has(p.pane) && !back.has(p.pane)).slice(Math.max(0, capNow() - 1))) {
-      if (!this.lone(p.pane, going)) { going.add(p.pane); shut.push(p); }
+      if (!this.lone(p.pane, going, grows)) { going.add(p.pane); shut.push(p); }
       else if (shows(p.pane)) empty.push(p);
     }
     return { shut, empty };

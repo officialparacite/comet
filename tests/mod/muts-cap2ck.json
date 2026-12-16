@@ -44,7 +44,7 @@
  [
   "CAP2CK-7 (REV-CAP-2Ch's Low 1) a pane that came back: Dock where?'s New tab rows leave out what its move closes",
   "main.js",
-  "`${this.nav.pickLead()}Move this pane to a new tab in ${it.spaceName}`",
+  "`${this.nav.pickLead(it.space)}Move this pane to a new tab in ${it.spaceName}`",
   "`Move this pane to a new tab in ${it.spaceName}`"
  ],
  [
@@ -76,5 +76,29 @@
   "main.js",
   "${this.form === \"pane\" ? this.nav.pickLead() : \"\"}${what}${t.always ? \" \\u00b7 watched all the time\" : \"\"}`",
   "${what}${t.always ? \" \\u00b7 watched all the time\" : \"\"}${this.form === \"pane\" ? this.nav.pickWords() : \"\"}`"
+ ],
+ [
+  "CAP2CK-13 (CAP-2Cl) lone never counts the tab a dock into a new tab of its space adds: a New tab row's words say the comet pane alone in that space's only tab stays, while the cap closes it",
+  "nav.js",
+  " + (grows !== null && space?.id === grows ? 1 : 0) <= 1;",
+  " <= 1;"
+ ],
+ [
+  "CAP2CK-14 (CAP-2Cl) movesWords leaves out the space a New tab row adds a tab to",
+  "nav.js",
+  "this.capPlan(null, this.myPane(), null, P?.grows ?? null)",
+  "this.capPlan(null, this.myPane(), null, null)"
+ ],
+ [
+  "CAP2CK-15 (CAP-2Cl) a pane's New tab row works out the cap without its new tab",
+  "main.js",
+  "${this.nav.pickLead(it.space)}Move this pane to a new tab in",
+  "${this.nav.pickLead()}Move this pane to a new tab in"
+ ],
+ [
+  "CAP2CK-16 (CAP-2Cl) the layout's New tab row works out the cap without its new tab",
+  "main.js",
+  "this.nav.movesWords({ kind: \"tab\", grows: it.space })",
+  "this.nav.movesWords({ kind: \"tab\" })"
  ]
 ]

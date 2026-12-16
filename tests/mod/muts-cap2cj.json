@@ -32,7 +32,7 @@
  [
   "CAP2CJ-5 the pick's words before never name the close",
   "nav.js",
-  "return mine && backPanes().has(mine) ? this.movesWords({ kind: \"pick\" }) : \"\";",
+  "return mine && backPanes().has(mine) ? this.movesWords({ kind: \"pick\", grows }) : \"\";",
   "return \"\";"
  ],
  [

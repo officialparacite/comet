@@ -26,7 +26,7 @@
 [
 "CAP2C-4 capTo closes a lone pane (its space with it)",
 "nav.js",
-"      if (!this.lone(p.pane, going)) { going.add(p.pane); shut.push(p); }",
+"      if (!this.lone(p.pane, going, grows)) { going.add(p.pane); shut.push(p); }",
 "      if (true) { going.add(p.pane); shut.push(p); }"
 ],
 [
@@ -92,14 +92,14 @@
 [
 "CAP2C-15 (CAP-2Cb) movesWords names a lone pane as closing",
 "nav.js",
-"    const { shut, empty: kept } = this.capPlan(null, this.myPane());",
-"    const { shut: s0, empty: kept } = this.capPlan(null, this.myPane()), shut = [...s0, ...kept];"
+"    const { shut, empty: kept } = this.capPlan(null, this.myPane(), null, P?.grows ?? null);",
+"    const { shut: s0, empty: kept } = this.capPlan(null, this.myPane(), null, P?.grows ?? null), shut = [...s0, ...kept];"
 ],
 [
 "CAP2C-16 (CAP-2Cb) movesWords names a lone pane already empty",
 "nav.js",
-"    const { shut, empty: kept } = this.capPlan(null, this.myPane());",
-"    const { shut } = this.capPlan(null, this.myPane()), kept = cometPanes().filter(p => p.pane !== this.myPane() && this.lone(p.pane));"
+"    const { shut, empty: kept } = this.capPlan(null, this.myPane(), null, P?.grows ?? null);",
+"    const { shut } = this.capPlan(null, this.myPane(), null, P?.grows ?? null), kept = cometPanes().filter(p => p.pane !== this.myPane() && this.lone(p.pane));"
 ],
 [
 "CAP2C-17 besideRow's first row never names the move",

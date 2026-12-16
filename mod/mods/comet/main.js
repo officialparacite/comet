@@ -3805,8 +3805,9 @@ export class Monitor {
         : moves ? { text: `Move comet to ${it.spaceName} \u203a ${it.label}, beside one of its terminals: it opens empty${moves}`, click: "move it there" }
         : { text: `Dock an empty comet in ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`, click: "dock it there" };
     }
-    const moves = pane ? "" : this.nav.movesWords({ kind: "tab" });
-    return pane ? { text: `${this.nav.pickLead()}Move this pane to a new tab in ${it.spaceName}`, click: "move it there" } : moves ? { text: `Move comet to a new tab in ${it.spaceName}: it opens empty${moves}`, click: "move it there" } : { text: `Dock an empty comet in a new tab in ${it.spaceName}`, click: "dock it there" };
+    // ((CAP-2Cl) A new tab in its space: one alone in that space's only tab closes as the cap runs (nav.js movesWords).)
+    const moves = pane ? "" : this.nav.movesWords({ kind: "tab", grows: it.space });
+    return pane ? { text: `${this.nav.pickLead(it.space)}Move this pane to a new tab in ${it.spaceName}`, click: "move it there" } : moves ? { text: `Move comet to a new tab in ${it.spaceName}: it opens empty${moves}`, click: "move it there" } : { text: `Dock an empty comet in a new tab in ${it.spaceName}`, click: "dock it there" };
   }
   drawMenu(_cx) {
     if (!this.menu) return div().id("comet-menu-none").absolute().left(0).top(0).size(0);

@@ -1993,4 +1993,46 @@ if (on()) {
   pass("(CAP-2Cj, the lead's call 2 on CAP-2Ci) a space picked in a pane that came back makes it the one kept: the @ list's row, a tab's words and a HEAP row over it say first what the cap will close, in a move's words, and the hint line then what closed; the pick stamps it as the newest, every record's mark gone, the other comet pane closes at once, once, and the pane picked in stays, showing the space, through the watches; one alone in its space's only tab is emptied as after a move (and, counted again later, closes as the older); a pick in a pane that didn't come back is as before; a close Herdr refuses as asked keeps its words");
 }
 
+// ---- 44. (CAP-2Cl, found doing REV-CAP-2Ch's Low 1) a dock into a new tab of a space whose only tab holds a comet pane
+// ---- alone: the new tab ends its being alone, so the cap closes it as it runs (docked(), the new tab made), and the words
+// ---- before say so (they said it stayed, showing nothing: it's alone in its space); (a) a pane that came back, its New tab
+// ---- row (its words begin with it: Low 2); (b) the layout's New tab row ----
+if (on()) {
+  const ONE = "comet keeps one pane for now";
+  // (a) p50 came back in rift › 1; p80 alone in solo's only tab, showing api (its copy K running).
+  {
+    const w = await moverWorld({ tok1: { pane: "p50", beside: "p1", at: 5, back: 9 } });
+    w.h.spaces.push(SOLO());
+    w.h.panes.push(cpane("p80", "tb8"));
+    S.setShared("comet.panes", { ...recs(w), new1: { pane: "p80", beside: null, point: "sp2", at: 7 } });
+    const k = S.open(w.mod.main.default, { dock: "new1" }, "p80");
+    await w.frame(10); S.draw(k); await w.frame(10);
+    const m = w.monitor();
+    w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    await w.click(await w.viaMore("top-dock"));
+    const i = m.menu.items.findIndex(x => x.kind === "new" && x.space === "sp4");
+    assert.equal(m.menuHint(i)?.text, `The comet pane in solo \u203a 1 closes (${ONE}) \u00b7 Move this pane to a new tab in solo`, `(a) its New tab in solo row: p80 closes (${m.menuHint(i)?.text})`);
+    w.h.ran.length = 0;
+    await w.click(`menu-${i}`);
+    for (let n = 0; n < 6; n++) await S.advance(60);
+    assert.deepEqual([w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), w.h.shared.get("comet.note")?.text ?? null], [["p80", "p50"], `The comet pane in solo \u203a 1 closed: ${ONE}`],
+      `(a) the move: the cap closed p80, as its words said, then this pane its own close (${JSON.stringify(w.h.ran.map(x => x.name))})`);
+    await S.closeCopy(k).catch(() => {});
+    noErrors(w);
+  }
+  // (b) The layout, p60 alone in solo's only tab, showing api.
+  {
+    const w = await layoutWith({ old: cpane("p60", "tb8"), oldRec: { pane: "p60", beside: null, point: "sp2" }, spaces: [riftSpace({ tabs: TABS }), API(), SOLO()] });
+    const m = w.monitor();
+    await w.click(await w.viaMore("top-dock"));
+    const i = m.menu.items.findIndex(x => x.kind === "new" && x.space === "sp4");
+    assert.equal(m.menuHint(i)?.text, `Move comet to a new tab in solo: it opens empty; the comet pane in solo \u203a 1 closes (${ONE})`, `(b) the layout's New tab in solo row: p60 closes (${m.menuHint(i)?.text})`);
+    await w.click(`menu-${i}`);
+    for (let n = 0; n < 6; n++) await S.advance(60);
+    assert.deepEqual(closed(w), ["p60"], `(b) the dock: the cap closed p60, as its words said (${JSON.stringify(closed(w))})`);
+    noErrors(w);
+  }
+  pass("(CAP-2Cl) a dock into a new tab of a space whose only tab holds a comet pane alone: the cap closes that pane as it runs, and the words before say so (a pane that came back, its New tab row; the layout's New tab row)");
+}
+
 console.log(`\n${passed} sections passed`);
