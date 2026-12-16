@@ -1042,6 +1042,33 @@ if (on(10)) {
       `10z: a lone pane's ✕ on Init while the layout shows it: T4 stopped, and the layout's Init shows it stopped, its npm ended (${JSON.stringify({ tracks: w.core.tracks, terms: m.macTerms, npm: npm?.running })})`);
     noErrors(w);
   }
+  // ((FIX-2Ch) (q) The layout's Q on Init, comet-core recording T9, which the layout's list never named and comet.mac doesn't
+  // list (another client recorded it after the layout asked): Init's list, asked at the close (nav.js macForget's list
+  // round), finds it and asks it off: 200 ms on comet-core records nothing, before any round of Init's (none is marked, the
+  // list came). Init marked again lists T9 unlit. (TK-89's: before Init's round took a fresh start, only 10e saw that list.))
+  if (part("q")) {
+    const T9 = "w1:p9", TERMREC9 = { ...TERMREC4, address: T9, program: { key: "make", name: "make", shell: false, agent: false }, foreground: { pid: 109, argv: ["make"] } };
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [TERM(1), TERM(3), TERM4, { ...TERM4, pane: "p9", terminal: T9, title: "make" }], focused: FOCUS, shared: { "comet.mark": { space: MACID, at: 1 } } });
+    const all = draws(w, []), m = w.monitor();
+    w.views = [w.root];
+    w.h.terminals = [TERMREC4, TERMREC9];
+    await all(10); await all(10); await all(50);
+    assert(m.space?.id === MACID && Array.isArray(m.macTerms) && !m.macTerms.length, `(10q: the layout on Init, its list none: ${JSON.stringify(m.macTerms)})`);
+    w.core.tracks.push(T9);
+    await all(50);
+    assert(!(m.macTerms ?? []).includes(T9) && !(w.h.shared.get("comet.mac")?.terms ?? []).includes(T9), `(10q: neither the layout nor comet.mac knows ${T9}: ${JSON.stringify({ terms: m.macTerms, mac: w.h.shared.get("comet.mac") })})`);
+    await w.click("top-close");
+    for (let t = 0; t < 200; t += 50) await all(50);
+    const f = w.h.shared.get("comet.mac")?.forget;
+    assert(!m.space && w.core.calls.some(c => c.join(" ") === `track --space mac --terminal ${T9} off`) && !w.core.tracks.length && !(f && f.done !== true),
+      `10q: the layout's Q on Init, ${T9} known to no view: Init's list asked at the close finds it and asks it off; 200 ms on comet-core records nothing, no round marked (${JSON.stringify({ tracks: w.core.tracks, mac: w.h.shared.get("comet.mac") })})`);
+    await markInit(all);
+    for (let i = 0; i < 8 && !Array.isArray(m.macTerms); i++) await all(250);
+    await all(50);
+    assert(m.space?.id === MACID && Array.isArray(m.macTerms) && !m.macTerms.length && byIdIn(w.root, `insp-mac:${T9}`) && (m.macList() ?? []).every(r => !r.on),
+      `10q: Init marked again lists ${T9} unlit among the running commands (${JSON.stringify({ terms: m.macTerms, rows: (m.macList() ?? []).map(r => [r.terminal, r.on]) })})`);
+    noErrors(w);
+  }
   // (e) Every copy ended (a quit), then Herdr's next start (a new VM, comet-core still recording T4 in Init: its track.json):
   // the first copy has comet-core stop recording it; Init marked since the start records nothing.
   if (part("e")) {

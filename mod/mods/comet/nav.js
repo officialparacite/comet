@@ -273,6 +273,10 @@ export async function macForget(known = null, timeout = OPEN_TIMEOUT, rounds = 2
   }
   // ((FIX-2Cc) comet.mac listing what's left: Init's last list less those turned off since.)
   if (sent.size) macShare((list ?? []).filter(t => !sent.has(t)), true);
+  // ((FIX-2Ch) Init's list not had (serve down: the offs lost too; a garbled answer): Init's round marked, as at a view's
+  // end (macOff), so a copy that lives on or Init's next view asks again (macRound, tried again while serve is down), and
+  // serve back doesn't go on recording what its track.json kept.)
+  if (list === null) { const v = shared(MAC_CHANGED); setShared(MAC_CHANGED, { ...(v && typeof v === "object" && !Array.isArray(v) ? v : {}), forget: { at: Date.now(), keep: [] } }); }
   return list;
 }
 // ((TRACK-2Cf; the lead's call on TRACK-2Cc's choice 1, Dec 16 2026: an Init set to be watched all the time is spared at a
