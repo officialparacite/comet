@@ -1051,6 +1051,89 @@ if (on("bright")) {
   }
 }
 
+// ---- first: a meter drawn for the first time starts at the life its row has left (REV-POLISH-2Cc's issue 2) ------------
+// (Every running meter (an end in its id, its opacity's target above 0, its row placed) as Herdr shows its width (shown.mjs:
+// gpui-kit's transitions, frame by frame, 16 ms frames as Herdr's), against its full width (its row's box less the meter's
+// padding) times the time its row has left by that end over Row life: within 1% of the full width at every frame, from its
+// first. A meter is drawn first at a level, then run down a render later (LATER_MS: 0.7% of the bar at 10 s), so a level as
+// old as its layout shows as a bar too long for its row's whole life. Scenes as the review measured them: polish2c "meters"'s
+// build-up (nvim touching one more file each picture, six of them), then off screen 3 s with a picture touching every file
+// again, back (its renewed rows' meters, drawn new after their cables); a long tree's build-up (120 files in 40 folders in
+// one picture), then scrolled 2.4k px past what's built and back (rows first seen there). d6c72d72 drew each new meter at its
+// layout's level: +9.7%, +30.7% renewed after the spell, +10.0% with 120 files, +6.8% scrolled back.)
+if (on("first")) {
+  const { shown } = await import("./shown.mjs");
+  const MD = await loadMod();
+  const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) }), NV = "2@1/nvim";
+  const proc = touches => ({ id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: T0 - 300_000, ended: null,
+    count: 1, at: touches.at(-1)[0], trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
+    skipped: 0, read: 0, written: touches.length, read_out: 0, written_out: 0, last30: Z30(), outside: false });
+  const picOf = (T, seq, touches) => ({ comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [proc(touches)],
+    files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 });
+  const al = n => { let s = ""; do { s = String.fromCharCode(97 + n % 26) + s; n = Math.floor(n / 26); } while (n > 0); return s; };
+  // (Picture SEQ at T: nvim's last N touches of src/f0.rs.. half a second apart up to AT; or of N files in folders of three,
+  // 20 ms apart, the newest 100 ms before T.)
+  const pic = (T, seq, n, at = T - 100) => picOf(T, seq, Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, at - (n - 1 - i) * 500]));
+  const picMany = (T, seq, n) => picOf(T, seq, Array.from({ length: n }, (_, i) => [`${al(Math.floor(i / 3))}dir/${al(i)}file.rs`, T - 100 - (n - 1 - i) * 20]));
+  // (POLISH_FIRST=nvim or long: one of them.)
+  for (const key of ["nvim", "long"]) {
+    if (process.env.POLISH_FIRST && process.env.POLISH_FIRST !== key) continue;
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor(), sim = shown(w);
+    let phase = null;
+    const ST = new Map(), bad = [];
+    const look = () => {
+      const now = m.now(), life = (Number(m.L?.rowlife) > 0 ? Number(m.L.rowlife) : 10) * 1000, z = m.list.geo().text / MD.look.U, at = m.list.places().at, rows = new Map((m.L?.rows ?? []).map(r => [String(r.id), r]));
+      const q = ST.get(phase) ?? { n: 0, born: new Set(), long: 0, short: 0 };
+      ST.set(phase, q);
+      for (const nd of w.tree().all) {
+        const id = String(S.idOf(nd) ?? "");
+        if (!id.startsWith("meter:")) continue;
+        const end = Number(id.slice(id.lastIndexOf("~") + 1)), hh = opv(nd, "h");
+        if (!Number.isFinite(end) || !((opv(nd, "opacity") ?? 1) > 0)) continue;
+        const r = rows.get(id.slice(6, id.indexOf("~list"))), p = r ? at.get(r.key) : null;
+        if (!p) continue;
+        const mw = p.w - 2 * MD.tree.ROW_PAD * z, want = Math.max(hh, mw * Math.min(1, Math.max(0, (end - now) / life))), v = sim.at(nd, "w"), err = (v - want) / mw;
+        q.n++;
+        if (sim.born(nd) === sim.frames) q.born.add(id);
+        if (err > q.long) q.long = err;
+        if (err < q.short) q.short = err;
+        if (Math.abs(err) > 0.01) bad.push(`${phase}: ${id.slice(6, 46)} at ${v.toFixed(1)} px for ${want.toFixed(1)} (${(100 * err).toFixed(1)}% of ${mw.toFixed(0)}, ${Math.round(end - now)} ms left, ${sim.frames - sim.born(nd)} frames after its first)`);
+      }
+    };
+    const frames = async ms => { for (let t = 0; t < ms; t += 16) { await w.frame(16); look(); } };
+    await w.frame(100);
+    if (key === "nvim") {
+      phase = "the build-up";
+      for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k)); await frames(500); }
+      await frames(2500);
+      phase = "renewed after a spell with a picture taken while away";
+      S.setShared("layout", "comet");
+      { const T = H().clock + 50; w.core.push(pic(T, 8, 6, T - 100)); }
+      for (let t = 0; t < 3000; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+      S.setShared("layout", "ram"); S.call(w.root, "event", cx => cx.notify());
+      await S.settle(); sim.away(); w.draw(); look();
+      w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+      await frames(5000);
+    } else {
+      phase = "a long tree's build-up";
+      w.core.push(picMany(H().clock + 50, 1, 120));
+      await frames(3000);
+      // (As a wheel does: scroll.by, then scrolled.)
+      const by = dy => S.call(w.root, "event", cx => { if (m.list.scroll.by(dy, Date.now())) m.list.scrolled(cx); });
+      phase = "scrolled down";
+      for (let i = 0; i < 6; i++) { by(-400); await frames(400); }
+      phase = "scrolled back";
+      for (let i = 0; i < 6; i++) { by(400); await frames(400); }
+      await frames(1000);
+    }
+    for (const [ph, q] of ST) if (ph !== null) assert(q.n >= 200 && q.born.size >= 3, `(${ph}) (meter-frames checked: ${q.n}, meters drawn for the first time: ${q.born.size})`);
+    assert.deepEqual(bad.slice(0, 6), [], `every running meter as Herdr shows it within 1% of its full width from the life its row has left, from its first frame (${bad.length} meter-frames off)`);
+    noErrors(w);
+    pass(`each meter drawn for the first time starts at the life its row has left (16 ms frames, as Herdr shows it): ${[...ST].filter(([ph]) => ph !== null).map(([ph, q]) => `${ph}: ${q.born.size} new, ${q.n} meter-frames, worst +${(100 * q.long).toFixed(1)}%/${(100 * q.short).toFixed(1)}%`).join("; ")}`);
+  }
+}
+
 // ---- winexit: comet's settings window drawn once as the pointer leaves it (REV-POLISH-2Cb's issue 6) --------------------
 // (The pointer on a row, then off the window with no key between: GPUI runs the window's observer first (the pointer
 // outside its box), then tells the row and the window their exits, which Herdr draws the window for; then the observer's

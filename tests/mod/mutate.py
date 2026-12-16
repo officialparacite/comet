@@ -353,6 +353,9 @@ LIST_SUITES["muts-polish2cd-winexit.json"] = "polish2c.mjs"
 # once-a-second layouts started again (main.js drawnAgain's keepFading), the layout drawn back read as of now (BACK_LAYOUTS,
 # lifeUi's aged, life.js rowLevel), comet's own layout's hidden window marked (loopCheck): polish2c.mjs (POLISH_ONLY=bright,bulb).)
 LIST_SUITES["muts-polish2ce-bright.json"] = "polish2c.mjs"
+# ((POLISH-2Ce, REV-POLISH-2Cc's issue 2) A running meter drawn for the first time at the life its row has left by its id's
+# end (treedraw.js listMeters' backAt), as Herdr shows it: polish2c.mjs (POLISH_ONLY=first,meters).)
+LIST_SUITES["muts-polish2ce-first.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

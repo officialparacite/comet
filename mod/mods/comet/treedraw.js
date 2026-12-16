@@ -770,8 +770,12 @@ export function listMeters(L, G, P, ui = {}) {
     if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }
     // ((POLISH-2Cc) Marked back (AGAIN): at the life it has left by its end now (the layout's level is as old as the layout,
     // the spell's length on); one held at its own run's (to its id's end), BACK false keeping it held to its run-down a render
-    // on.)
-    const backAt = !again ? NaN : keep ? Number(held.id.slice(held.id.lastIndexOf("~") + 1)) : end;
+    // on.) ((POLISH-2Ce, REV-POLISH-2Cc's issue 2) And a running meter drawn for the first time (its run-down not begun: RUNS,
+    // not DOWN) by its end too, as one drawn again is: its layout's level (r.meter) is as old as the layout, and a meter is
+    // first drawn after it (its row lit by its cable's travel, first scrolled into view, renewed after a spell with a picture
+    // taken while away), so it began too long and ran down from there for its row's whole life (+6.5% of the bar in a scene's
+    // build-up, +9.5% with 120 files, +7.5% scrolled back into view, +30.6% renewed after such a spell).)
+    const backAt = again ? (keep ? Number(held.id.slice(held.id.lastIndexOf("~") + 1)) : end) : runs && !down ? end : NaN;
     if (keep && again) { held.back = false; mv?.soon(now + LATER_MS); }
     if (down && run.dur == null) run.dur = Math.max(1, Math.round((runs ? end : Number(run.id.slice(run.id.lastIndexOf("~") + 1))) - lu.now));
     const level = Number.isFinite(backAt) ? Math.max(0, (backAt - (lu?.now ?? now)) / ((Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000)) : runs ? r.meter : goal;

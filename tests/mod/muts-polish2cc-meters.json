@@ -24,10 +24,10 @@
   "    const down = Boolean(run && run.id === id);"
  ],
  [
-  "PM-4 a held meter marked back at its level before the spell (its goal), not its own run's now",
+  "PM-4 a held meter marked back at its level before the spell (its goal), not its own run's now ((POLISH-2Ce) re-aimed: the line draws a new running meter by its end too)",
   "treedraw.js",
-  "    const backAt = !again ? NaN : keep ? Number(held.id.slice(held.id.lastIndexOf(\"~\") + 1)) : end;",
-  "    const backAt = !again ? NaN : keep ? NaN : end;"
+  "    const backAt = again ? (keep ? Number(held.id.slice(held.id.lastIndexOf(\"~\") + 1)) : end) : runs && !down ? end : NaN;",
+  "    const backAt = again ? (keep ? NaN : end) : runs && !down ? end : NaN;"
  ],
  [
   "PM-5 a held meter marked back never let to run down (BACK kept)",
@@ -36,9 +36,9 @@
   "    if (keep && again) { mv?.soon(now + LATER_MS); }"
  ],
  [
-  "PM-6 a running meter marked back at the layout's level (as old as the layout)",
+  "PM-6 a running meter marked back at the layout's level (as old as the layout) ((POLISH-2Ce) re-aimed: the line draws a new running meter by its end too)",
   "treedraw.js",
-  "    const backAt = !again ? NaN : keep ? Number(held.id.slice(held.id.lastIndexOf(\"~\") + 1)) : end;",
-  "    const backAt = !again ? NaN : keep ? Number(held.id.slice(held.id.lastIndexOf(\"~\") + 1)) : NaN;"
+  "    const backAt = again ? (keep ? Number(held.id.slice(held.id.lastIndexOf(\"~\") + 1)) : end) : runs && !down ? end : NaN;",
+  "    const backAt = again ? (keep ? Number(held.id.slice(held.id.lastIndexOf(\"~\") + 1)) : NaN) : runs && !down ? end : NaN;"
  ]
 ]
