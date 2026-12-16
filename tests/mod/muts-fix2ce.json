@@ -34,5 +34,6 @@
 ["FXE-35 (item 9) the pin's answer writes nothing into comet.open (main.js mark)", "main.js", "        openAlways(a.answer.spaces ?? []);\n", ""],
 ["FXE-36 (item 9) the pin's answer sets comet.open's word but never clears it (main.js openAlways)", "main.js", "    return ids.includes(s.id) ? { ...rest, always: true } : rest;", "    return ids.includes(s.id) ? { ...rest, always: true } : s;"],
 ["FXE-37 (item 10) a stale ✕ on an Init comet-core no longer records says it's watched all the time, as before (main.js tabClose)", "main.js", "this.say(t.mac ? (t.always ? macKept(t.here) : `comet no longer records ${MAC_NAME}`) : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx)", "this.say(t.mac && t.always ? macKept(t.here) : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx)"],
-["FXE-38 (item 7) a tab's close in a view not showing Init gives the route alone (main.js tabClose)", "main.js", "(t.always ? macKept(t.here) :", "(t.always ? macKept(true) :"]
+["FXE-38 (item 7) a tab's close in a view not showing Init gives the route alone (main.js tabClose)", "main.js", "(t.always ? macKept(t.here) :", "(t.always ? macKept(true) :"],
+["FXE-39 (item 11) a held row listed as it is now, not as last drawn: a keystroke's new file listed before its row lights (main.js filesFollow)", "main.js", "      const old = by.get(r.path);\n      if (old) { out.push(old); if (old !== r) moved = true; }\n", "      out.push(r);\n"]
 ]

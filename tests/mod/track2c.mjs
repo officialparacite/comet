@@ -1886,6 +1886,34 @@ if (on(22)) {
     assert(seen.at(-1).lit && seen.at(-1).listed && seen.at(-1).read === 3, `22k: then lit, listed and counted (${say(seen.slice(-3))})`);
     noErrors(w);
   }
+  // (y) ((FIX-2Ce, item 11; REV-TRACK-2Ci's issue 4, probe K) The same keystroke ("r" then "rg") 200 ms after rg's first read
+  // of src/new.rs was taken, its ripple on its way: until its light comes (when its row's light waited for, before the key)
+  // src/new.rs is neither listed in the files Inspector nor drawn lit, then both. (The search's text changed, the processes
+  // it shows didn't: TRACK-2Ci's filesFollow took that as a change of target and listed the file 250 ms ahead of its row;
+  // FIX-2Ca's turn lit the row at the key.) Fails on cae6558a (lit at the key) and on 5fd2d9a7 (listed while it waits).
+  if (part("y")) {
+    const { w, all, m } = await open("layout");
+    let o = {};
+    const mk = (s, T) => quiet(s, T, o);
+    const frames = async ms => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(mk(w.seq, H().clock)); } await all(50); } };
+    await frames(1500);
+    await searchFor(w, all, "r");
+    await frames(1500);
+    const rgC = rowOf(m, "src/t3.rs")?.color;
+    o = { newAt: H().clock }; w.seq++; w.core.push(mk(w.seq, H().clock)); await all(10);
+    const k = m.L.rowOf.get(NEW), due = m.flow.lightWaits(m.flow.now).get(k), t0 = m.flow.now;
+    assert(Number.isFinite(due) && due > m.flow.now + 200, `(22y: rg's first read of src/new.rs on its way, its light more than 200 ms off: ${due - m.flow.now} ms)`);
+    const seen = [], log = F => ({ t: Math.round(F.now - t0), at: F.now, lit: litIn(look(w.root, m, NEW), rgC), listed: listed(w.root, NEW) });
+    for (let t = 0; t < 200; t += 50) { await all(50); seen.push(log(m.flow)); }
+    S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("rg", cx); m.filters.typeKey({ key: "escape" }, cx); });
+    await w.frame(); seen.push({ ...log(m.flow), key: true });
+    for (let t = 0; t < 1000; t += 50) { if (t % 250 === 0 && t > 0) { w.seq++; w.core.push(mk(w.seq, H().clock)); } await all(50); seen.push(log(m.flow)); }
+    assert(m.filters.good === "rg" && [...(m.L?.comets ?? [])].map(c => c.id).join() === RG, `(22y: "rg" shows rg alone)`);
+    const ahead = seen.filter(x => x.at < due && (x.lit || x.listed)), say2 = a => a.slice(0, 8).map(x => `${x.t}${x.key ? "(key)" : ""}:${x.lit ? "lit" : "-"}${x.listed ? "+listed" : ""}`).join(" ");
+    assert(!ahead.length, `22y: a keystroke 200 ms after rg's touch, keeping the same processes: src/new.rs neither listed nor lit before its light comes (cae6558a: ${say2(ahead)}; all: ${say2(seen)})`);
+    assert(seen.at(-1).lit && seen.at(-1).listed, `22y: then lit and listed (${say2(seen.slice(-3))})`);
+    noErrors(w);
+  }
   // (g) the narrowing's start while the target's cable still grows; a row a leaving process lit and the staying one hasn't yet.
   if (part("g")) {
     const { w, all, m } = await open("layout");
