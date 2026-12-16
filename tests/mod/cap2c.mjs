@@ -1675,15 +1675,34 @@ if (on()) {
     await S.closeCopy(k); await S.closeCopy(old);
     noErrors(w);
   }
-  // (f) Its ✕, and a record naming its pane written while it's closing (by another copy): back, that record gets the mark and
-  // no second record is written.
-  {
-    const w = await moverWorld();
+  // (f) Its ✕, and a record naming its pane written while it's closing (by another copy): back, that record gets the mark.
+  // ((CAP-2Ck, REV-CAP-2Ch's Nit 1) Written under another token (kO, showing api): kO marked, its point dropped, and its own
+  // record written back beside it, marked, so its ✕ closes it as its hint line says (with kO's alone its copy didn't know
+  // its pane: its ✕ asked nothing) and a pick in it shows api (it said it didn't know its own pane); written under its own
+  // token (showing api): marked, its point dropped (the pane showed api while its hint line said no space), no second one.)
+  for (const how of ["its \u2715 after", "a pick after", "under its own token"]) {
+    const w = await moverWorld(), at = `(f) ${how}`, own = how === "under its own token";
     w.h.commandLag = 1e8;
     await pressX(w);
-    S.setShared("comet.panes", { ...recs(w), kO: { pane: "p50", beside: "p1", at: 3 } });
+    S.setShared("comet.panes", { ...recs(w), [own ? "tok1" : "kO"]: { pane: "p50", beside: "p1", at: 3, point: "sp2" } });
     await steps([w.root], 23);
-    assert.deepEqual([Object.keys(recs(w)), shape(recs(w).kO)], [["kO"], { pane: "p50", beside: "p1", at: 3, back: "number" }], `(f) back: the record written meanwhile marked, no second one (${JSON.stringify(recs(w))})`);
+    const kO = { pane: "p50", beside: "p1", at: 3, back: "number" }, want = own ? { tok1: kO } : { kO, tok1: { pane: "p50", beside: "p1", at: 5, back: "number" } };
+    assert.deepEqual(Object.fromEntries(Object.entries(recs(w)).map(([k, r]) => [k, shape(r)])), want,
+      `${at}: back: the record written meanwhile marked, its point dropped${own ? ", no second one" : "; its own written back beside it, marked"} (${JSON.stringify(recs(w))})`);
+    await w.frame(10);
+    assert.deepEqual([blank(w.root), w.monitor().space?.id ?? null], [false, null], `${at}: it draws its view again, showing no space (${words(w.root)})`);
+    assert.match(hintOf(w, w.root), DIDNT, `${at}: its hint line says it didn't close, and that its \u2715 closes it`);
+    if (how.startsWith("its")) {
+      w.h.ran.length = 0;
+      await pressX(w);
+      assert.deepEqual([asked(w), blank(w.root), recs(w)], [["p50"], true, {}], `${at}: its \u2715 closes it, as its hint line says: its close asked, it draws nothing, both records gone (${JSON.stringify(recs(w))})`);
+    } else if (how.startsWith("a pick")) {
+      w.h.commandLag = 0;
+      S.call(w.root, "event", cx => w.monitor().nav.point("sp2", "api", cx));
+      await S.settle(); S.draw(w.root); await w.frame(600);
+      assert.deepEqual([w.monitor().space?.id ?? null, recs(w).tok1?.point, Object.values(recs(w)).filter(r => "back" in r).length, asked(w)], ["sp2", "sp2", 0, ["p50"]],
+        `${at}: a pick in it shows api: it knows its own pane, every mark gone, nothing more closed (${JSON.stringify(recs(w))})`);
+    }
     noErrors(w);
   }
   // (g) Its own move, back and left alone, then its own move again (New tab in api; its tab api › server has the first move's

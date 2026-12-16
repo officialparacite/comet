@@ -32,14 +32,14 @@
  [
   "CAP2CH-5 keptOpen writes no record back: its ✕ and @ list can't work (it doesn't know its own pane)",
   "nav.js",
-  "!rec[t]) setShared(PANES, { ...liveRecords(all), [t]: { ...unpointed(r), back: now } });",
-  "!rec[t]) void liveRecords;"
+  "!rec[t] ? { [t]: { ...unpointed(r), back: now } } : null;",
+  "!rec[t] ? null : null;"
  ],
  [
   "CAP2CH-6 keptOpen writes the record back with its point: the pane shows the space it was closed from again",
   "nav.js",
-  "[t]: { ...unpointed(r), back: now } });",
-  "[t]: { ...r, back: now } });"
+  "[t]: { ...unpointed(r), back: now } } : null;",
+  "[t]: { ...r, back: now } } : null;"
  ],
  [
   "CAP2CH-7 the watch drops a closing pane's first sighting (543c5322): one whose record has no `at` comes back first seen now, the newest, and the pane kept closes",

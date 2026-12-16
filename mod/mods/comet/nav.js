@@ -786,7 +786,11 @@ export class Nav {
   // pane again), and its record comes back as this copy last read it (ownRec), its point dropped, so it shows nothing and
   // its ✕ and @ list work again; its `at` keeps its age in the cap's watch (no `at`: its first sighting, kept while Herdr
   // lists it, capWatch). ((CAP-2Ci, the lead's call 1) Marked as come back (`back`, cameBack): the caps leave it alone until
-  // he acts on it. A record that names the pane already (one written meanwhile) gets the mark instead of a second record.)
+  // he acts on it. A record that names the pane already (one written meanwhile) gets the mark too.)
+  // ((CAP-2Ck, REV-CAP-2Ch's Nit 1) Its own record (under its own token) is written back whenever it has none, beside such a
+  // record too: with another token's record alone, this copy didn't know its pane (myPane), so its ✕ asked no close while
+  // its hint line said "its ✕ closes it", and a pick said it didn't know its own pane. And every record it marks loses its
+  // point, as its own does: the pane shows no space, as its hint line says, and nothing reads it as showing one.)
   // An empty list from Herdr tells nothing: not now. Whether it still listed the pane.
   keptOpen(all = panes() ?? []) {
     const pane = this.ownPane;
@@ -796,8 +800,9 @@ export class Nav {
     if (Object.prototype.hasOwnProperty.call(v, pane)) { const n = { ...v }; delete n[pane]; setShared(CLOSINGS, n); }
     const t = this.token, r = this.ownRec, rec = record(), now = Date.now();
     const named = Object.keys(rec).filter(k => rec[k] && typeof rec[k] === "object" && rec[k].pane === pane);
-    if (named.length) setShared(PANES, { ...rec, ...Object.fromEntries(named.map(k => [k, { ...rec[k], back: now }])) });
-    else if (t && r && typeof r === "object" && r.pane === pane && !rec[t]) setShared(PANES, { ...liveRecords(all), [t]: { ...unpointed(r), back: now } });
+    const own = t && r && typeof r === "object" && r.pane === pane && !rec[t] ? { [t]: { ...unpointed(r), back: now } } : null;
+    // (A new record goes onto the records whose pane Herdr lists, as a dock's does: liveRecords.)
+    if (named.length || own) setShared(PANES, { ...(own ? liveRecords(all) : rec), ...Object.fromEntries(named.map(k => [k, { ...unpointed(rec[k]), back: now }])), ...own });
     return true;
   }
 

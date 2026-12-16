@@ -10,5 +10,17 @@
   "nav.js",
   "const cameBack = r => Boolean(r && typeof r === \"object\" && Number(r.back) > 0);",
   "const cameBack = r => Boolean(r && typeof r === \"object\" && Number(r.came) > 0);"
+ ],
+ [
+  "CAP2CK-2 (REV-CAP-2Ch's Nit 1) keptOpen writes its own record back only when no record names the pane: with another token's alone, its ✕ asks no close while its hint line says it closes it",
+  "nav.js",
+  "const own = t && r && typeof r === \"object\" && r.pane === pane && !rec[t] ?",
+  "const own = !named.length && t && r && typeof r === \"object\" && r.pane === pane && !rec[t] ?"
+ ],
+ [
+  "CAP2CK-3 (REV-CAP-2Ch's Nit 1) keptOpen keeps the point of a record it marks (one written meanwhile): the pane shows a space while its hint line says none, and the caps leave it alone",
+  "nav.js",
+  "[k, { ...unpointed(rec[k]), back: now }]",
+  "[k, { ...rec[k], back: now }]"
  ]
 ]

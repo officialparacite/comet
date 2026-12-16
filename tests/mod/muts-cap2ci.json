@@ -20,14 +20,14 @@
  [
   "CAP2CI-3 keptOpen leaves a record that names the pane already (written meanwhile) unmarked",
   "nav.js",
-  "[k, { ...rec[k], back: now }]",
+  "[k, { ...unpointed(rec[k]), back: now }]",
   "[k, rec[k]]"
  ],
  [
-  "CAP2CI-4 keptOpen writes a second record when one names the pane already",
+  "CAP2CI-4 keptOpen writes nothing when a record names the pane already (re-aimed by CAP-2Cl: since REV-CAP-2Ch's Nit 1 its own record is written beside another token's, so a second record is right there)",
   "nav.js",
-  "    if (named.length) setShared(PANES,",
-  "    if (named.length && false) setShared(PANES,"
+  "    if (named.length || own) setShared(PANES,",
+  "    if (!named.length && own) setShared(PANES,"
  ],
  [
   "CAP2CI-5 the cap's plan doesn't leave a pane that came back alone: a dock elsewhere closes it (and names it in its words)",
