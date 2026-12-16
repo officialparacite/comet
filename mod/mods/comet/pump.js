@@ -177,11 +177,18 @@ export function pace() {
 export const GAP_ROOM = 16 * 1048576, STAGE_RATE = 5120, SCALE_MIN = 500;
 /** A collection now (collectNow) when the heap is within ROOM (GAP_ROOM at least) of the next threshold: its ms, else 0.
  * Never throws. */
+// ((FIX-2Cc) But none right after another: the heap grown NEAR_GROWN or less since what the last collection comet saw
+// left (its readings good to 1 MiB). A collection then frees next to nothing and moves the threshold (1.5 x what it
+// leaves) next to nothing, so the room is what it was. The plain rule asks for one there whenever what the last left is
+// under twice the room (u + room over 1.5 x u), as at the start's first seconds (10-40 MiB live) and after a stage whose
+// last run added much: fx2cc-t1 on the Cloud Desktop, 89 collections in the start's 4 minutes (MEM-2C3e/f's runs 54-59
+// with 16.17 MiB of room), 44 of them right after another, 2 s in all.)
+export const NEAR_GROWN = 2 * 1048576;
 export function nearNow(where, room = GAP_ROOM) {
   try {
     if (GC.after === null) return 0;
     const u = heap(), r = Number.isFinite(room) && room > GAP_ROOM ? room : GAP_ROOM;
-    if (u === null || u + r <= GC.after * 1.5) return 0;
+    if (u === null || u + r <= GC.after * 1.5 || u - GC.after <= NEAR_GROWN) return 0;
     return collectNow(where);
   } catch (_) { return 0; }
 }

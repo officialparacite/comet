@@ -14,6 +14,9 @@
 // 4. One copy over the look-alike's 4,139 entries a picture: a small run of the tree stage (+1 MiB), then a pass of
 //    +19 MiB with the heap 18 MiB under the threshold: a gap before it takes the collection (the estimate 20.2 MiB),
 //    none inside. On c50b7a8d (4 KiB: 16.17) none was taken, and the pass collected inside.
+// 5. (Found measuring 1 on the Cloud Desktop) No gap collection right after another: the heap grown 2 MiB or less since
+//    what the last collection left, none (it would free and move the threshold next to nothing); two staged pictures at
+//    that heap take none at their gaps (c50b7a8d and 5d5557c4: one at each); sections 2-4's still come.
 // Run: node tests/mod/fix2cc.mjs; FIX2CC_ONLY=n runs one section.
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -212,6 +215,54 @@ if (on(4)) {
     noErrors(w);
     pass("4: over the look-alike's 4,139 entries, a small run of the tree stage (+1 MiB), then a pass of +19 MiB with the heap 18 MiB under the threshold: a gap before it took the collection (20.2 MiB), none inside");
   } finally { P.forgetPump(); }
+}
+
+// ---- 5. No gap collection right after another -----------------------------------------------------------------------
+// ((FIX-2Cc, found measuring item 1 on the Cloud Desktop: fx2cc-t1, 44 of the start's 89 collections right after another)
+// nearNow takes none when the heap grew NEAR_GROWN (2 MiB) or less since what the last collection left: one then frees and
+// moves the threshold next to nothing. (a) The rule, case by case (the last collection left 25 MiB: the threshold 37.5).
+// (b) One copy over the look-alike's 4,139 entries, the heap 30 MiB and the last collection's 30 (the threshold 45), its
+// stages adding nothing, two pictures staged: no gap collects (on c50b7a8d and 5d5557c4 each did, freeing nothing). (The
+// collections a pass needs: sections 2-4, the heap 47 MiB and more over what the last left.)
+if (on(5)) {
+  const P = await import(modFile("pump"));
+  P.forgetPump();
+  try {
+    let U = 25 * MiB;
+    const asked = [];
+    P.PUMP.used = () => U; P.PUMP.seen = () => false;
+    P.PUMP.collect = where => { asked.push(where); return where === "seed" || where === "now:gap"; };
+    P.pump("seed");
+    const bad = [], took = (u, room, want, what) => {
+      U = u * MiB; const n = asked.length; P.nearNow("gap", room * MiB); const got = asked.length > n;
+      if (got !== want) bad.push(`5a: ${what}: ${got ? "a collection" : "none"}`);
+      U = 25 * MiB; P.pump("seed");
+    };
+    took(25, 16, false, "25 MiB, the threshold 37.5, a room of 16 (41 over it): as the last collection left it, none");
+    took(26, 20.21, false, "26 MiB, a room of 20.2: grown 1 MiB, none");
+    took(27, 20.21, false, "27 MiB, a room of 20.2: grown 2 MiB, none");
+    took(28, 20.21, true, "28 MiB, a room of 20.2 (48.2 over 37.5): grown 3 MiB, a collection");
+    took(30, 8, true, "30 MiB, a room of 8 (GAP_ROOM's 16; 46 over 37.5): grown 5 MiB, a collection");
+    took(20, 16, false, "20 MiB, a room of 16 (36 under 37.5): none, as ever");
+    assert(!bad.length, bad.join("; "));
+    assert.equal(P.NEAR_GROWN, 2 * MiB, "5a: NEAR_GROWN 2 MiB");
+  } finally { P.forgetPump(); }
+  P.forgetPump();
+  try {
+    const { w, lay } = await copies(false), at0 = H().clock;
+    const st = { U: 0, now: null }, asked = [], inside = [], trees = [];
+    staged(P, lay, st, inside, trees, asked, () => 0);
+    heapOf(P, st, asked, 30);
+    st.U = 30 * MiB; st.now = 30 * MiB;
+    const a0 = asked.length;
+    await play(w, lay, pic(RIFTS, 1, at0 + 700, 150, 3989));
+    await play(w, lay, pic(RIFTS, 2, at0 + 1400, 150, 3989));
+    const got = asked.slice(a0).filter(x => x === "now:gap").length;
+    assert(trees.filter(t => t.seq === 1 || t.seq === 2).length === 2, `(5b: both pictures' trees laid out in a stage: ${JSON.stringify(trees)})`);
+    assert(got === 0 && !inside.length, `5b: the heap 30 MiB as the last collection left it (the threshold 45), two pictures staged over 4,139 entries (room 20.2): no gap collects (taken ${got}; c50b7a8d and 5d5557c4: one at each gap, freeing nothing)`);
+    noErrors(w);
+  } finally { P.forgetPump(); }
+  pass("5: no gap collection right after another (the heap grown 2 MiB or less since the last): the rule's boundaries; two staged pictures at the heap the last collection left took none");
 }
 
 console.log(`fix2cc: ${passed} passed`);

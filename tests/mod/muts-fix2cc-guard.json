@@ -1,0 +1,7 @@
+[
+ ["FXG-0 comment only (must survive)", "pump.js", "// ((FIX-2Cc) But none right after another: the heap grown NEAR_GROWN or less since what the last collection comet saw", "// ((FIX-2Cc) But none just after another: the heap grown NEAR_GROWN or less since what the last collection comet saw"],
+ ["FXG-1 a gap collects right after another (5d5557c4's and c50b7a8d's: 44 of fx2cc-t1's 89 start collections)", "pump.js", "    if (u === null || u + r <= GC.after * 1.5 || u - GC.after <= NEAR_GROWN) return 0;", "    if (u === null || u + r <= GC.after * 1.5) return 0;"],
+ ["FXG-2 grown by exactly NEAR_GROWN taken as grown", "pump.js", "    if (u === null || u + r <= GC.after * 1.5 || u - GC.after <= NEAR_GROWN) return 0;", "    if (u === null || u + r <= GC.after * 1.5 || u - GC.after < NEAR_GROWN) return 0;"],
+ ["FXG-3 NEAR_GROWN twice as big (a collection that gains room dropped)", "pump.js", "export const NEAR_GROWN = 2 * 1048576;", "export const NEAR_GROWN = 4 * 1048576;"],
+ ["FXG-4 the growth read against the threshold, not what the last collection left", "pump.js", "    if (u === null || u + r <= GC.after * 1.5 || u - GC.after <= NEAR_GROWN) return 0;", "    if (u === null || u + r <= GC.after * 1.5 || u - GC.after * 1.5 <= NEAR_GROWN) return 0;"]
+]
