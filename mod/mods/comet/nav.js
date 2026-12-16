@@ -261,10 +261,25 @@ export const macOthers = (token = null) => macPanes(token).length ? ALL : new Se
 /** ((FIX-2Cn) Whether a view of Init other than the pane of TOKEN holds its record now (Init closed in comet-core only when
  * none does): a pane on Init, or the layout's view (a record under the mark's stamp). */
 export const macHeld = (token = null) => macPanes(token).length > 0 || layoutTerms() !== null;
-/** ((FIX-2Cn) Whether the layout's view of Init was kept through the end comet.mac's mark F marks: the mark named Init with
- * the stamp it has now when F was written (markKept), and the layout has a record under it. A mark moved onto Init after F
- * (or one no layout copy drew Init under) is Init's next view: the layout's own copy doesn't count it (Nav macUnshown). */
+/** ((FIX-2Cn, the lead's item 2) Whether the layout's view of Init was kept through the end comet.mac's mark F marks: the
+ * mark named Init with the stamp it has now when F was written (markKept), and the layout has a record under it. A mark
+ * moved onto Init after F (or one no layout copy drew Init under) is Init's next view: counted by no copy's round. */
 export const keptView = f => markKept(f) && layoutTerms() !== null;
+/** ((FIX-2Cn, item 2) Whether a view other than the round's own holds Init's record for the end mark F marks: the layout's
+ * view kept through it (keptView), or a view that opened Init since (F's `opened`, read as comet.mac has it now: macOpened).
+ * A view that came to Init after F's end (a pane docked or picked there, the layout on a mark moved onto Init since) is
+ * Init's next view: it runs the round before it opens anything, and counts once it has opened Init. (A pane on Init at F's
+ * end leaves no mark: it records every terminal, macOthers.) */
+export function macShown(f) {
+  const cur = forgetIn(shared(MAC_CHANGED)), g = f && cur && Number(cur.at) === Number(f.at) ? cur : f;
+  return keptView(g) || Boolean(g?.opened);
+}
+/** ((FIX-2Cn, item 2) A view opened Init (Nav open): comet.mac's last end mark, done or not, says so (`opened`), so a round
+ * of it still on its way in another copy, or a close a view owes (main.js loop), doesn't close Init under that view. */
+export function macOpened() {
+  const v = shared(MAC_CHANGED), f = forgetIn(v);
+  if (f && !f.opened) setShared(MAC_CHANGED, { ...v, forget: { ...f, opened: Date.now() } });
+}
 // ((FIX-2Ch, REV-FIX-2Cc's issues 1 and 2; the lead's call: no comet-core change, its "all off" is for the Rust rewrite)
 // Init's round. A view of Init that ends sends its offs unread (macOff) and can't wait for comet-core, so it can't ask
 // Init's list: a terminal no view knew stayed recorded (the review's probe 1: a hot reload over c50b7a8d left comet.mac
@@ -307,7 +322,8 @@ export function macKeep(t) {
 function forgetDone(f, terms = null) {
   const v = shared(MAC_CHANGED), cur = forgetIn(v), next = { ...macRest(v), at: macStamp(v), terms: terms ? [...new Set(terms)] : macTermsShared() };
   // ((FIX-2Cl) Its mark's stamp kept too (macMarkKept), for a view's close of Init owed after the mark is done: main.js loop.)
-  if (cur && Number(cur.at) === Number(f.at)) next.forget = { at: cur.at, keep: [...keepOf(cur)], done: true, ...("mark" in cur ? { mark: cur.mark } : {}) };
+  // ((FIX-2Cn) And when a view opened Init since (macOpened), for the same.)
+  if (cur && Number(cur.at) === Number(f.at)) next.forget = { at: cur.at, keep: [...keepOf(cur)], done: true, ...("mark" in cur ? { mark: cur.mark } : {}), ...(cur.opened ? { opened: cur.opened } : {}) };
   setShared(MAC_CHANGED, next);
 }
 let rounds = 0;
@@ -973,6 +989,8 @@ export class Nav {
       this.share(a.answer);
       this.opened = true;
       this.openAt = Date.now();
+      // ((FIX-2Cn, item 2) Init: said in comet.mac's end mark (macOpened), so no other copy's round closes it under this view.)
+      if (isMac(m.space?.id)) macOpened();
       return { a, wait: 0 };
     }
     if (!a.ok && a.code === "bad_args") { this.noOpen = true; return { a, wait: 0 }; }
@@ -1046,14 +1064,15 @@ export class Nav {
   // under itself when no other comet copy had lived on, so its record (files, processes) was gone. A mark moved onto Init
   // after F (and any at a new VM's start) is Init's next view still: not counted, Init closed before its open. F: comet.mac's
   // mark, done or not (a close owed after another copy's round ended it: main.js loop).)
-  // ((FIX-2Cn) The layout's own copy counts only a view kept through F's end with its record (keptView): a mark on Init no
-  // layout copy drew Init under is Init's next view too.)
+  // ((FIX-2Cn, the lead's item 2) For every copy the same rule (macShown): the layout's view counts only when it was kept
+  // through F's end (the mark named Init with its stamp then, and its record: keptView), and a pane on Init only once it has
+  // opened Init since (F's `opened`). Every other copy counted the mark whenever it named Init, so with a mark moved onto Init
+  // after the end (serve down at his close, Init marked on RAM, serve back, a pane on rift running the round before the
+  // layout's copy reached Init) the round closed nothing and the layout, Init's next view, opened the record from before his
+  // close; and it counted a pane that had come to Init after the end and not opened it (FIX-2Cl's race, its third view).)
   macUnshown(f = forgetIn(shared(MAC_CHANGED))) {
-    const m = this.m, mine = isMac(m.space?.id), own = mine && this.form !== "pane";
-    if (mine && this.opened) return false;
-    // (The mark: a view of Init for every other copy, a pane on Init too; for the layout's own copy only the one kept.)
-    const mark = own ? keptView(f) : true;
-    return !this.othersShow(MAC, mark);
+    if (isMac(this.m.space?.id) && this.opened) return false;
+    return !macShown(f);
   }
   // Whether the copy may open the space (not once the owner closed it here, nor while it's closing it).
   mayOpen() { return !this.opened && !this.noOpen && !this.done && !this.closing && Date.now() >= this.openAgain; }

@@ -1,0 +1,9 @@
+[
+ ["FXO-0 comment only (must survive)", "nav.js", " * Init's next view: it runs the round before it opens anything, and counts once it has opened Init. (A pane on Init at F's", " * Init's next view: it runs the round before it opens any of it, and counts once it has opened Init. (A pane on Init at F's"],
+ ["FXO-1 every copy counts a mark naming Init (FIX-2Cl's other copies: a mark moved onto Init after the end keeps the record)", "nav.js", "  return keptView(g) || Boolean(g?.opened);", "  return keptView(g) || Boolean(g?.opened) || markOf() === MAC;"],
+ ["FXO-2 a pane on Init counts though it hasn't opened Init (FIX-2Cl's third view)", "nav.js", "  return keptView(g) || Boolean(g?.opened);", "  return keptView(g) || Boolean(g?.opened) || macPanes(null).length > 0;"],
+ ["FXO-3 a view's open of Init isn't shared (macOpened)", "nav.js", "  if (f && !f.opened) setShared(", "  if (false) setShared("],
+ ["FXO-4 Nav open doesn't say it opened Init", "nav.js", "      if (isMac(m.space?.id)) macOpened();", "      if (false) macOpened();"],
+ ["FXO-5 the round asks of the mark as it started (an open written since unseen)", "nav.js", "  const cur = forgetIn(shared(MAC_CHANGED)), g = f && cur && Number(cur.at) === Number(f.at) ? cur : f;", "  const g = f;"],
+ ["FXO-6 a round's end drops the word that a view opened Init", "nav.js", ", ...(cur.opened ? { opened: cur.opened } : {}) };", " };"]
+]

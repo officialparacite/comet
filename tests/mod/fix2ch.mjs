@@ -54,11 +54,15 @@
 //      opened Init while the round's off was on its way keeps it (a guard);
 //  19. (FIX-2Cl, REV-FIX-2Cj's Nit 5) ROUND_STALE_MS covers the round's five calls: no second round from a copy living on
 //      (calls only; fails on 74f42664);
+//  20. (FIX-2Cn, the lead's item 2) a mark moved onto Init after a view of Init ended, and a pane on Init that hasn't opened
+//      it, are Init's next views in every copy: another copy's round closes Init, the layout arriving draws nothing of
+//      before (b, d fail on dc294127); a view that has opened Init counts (c, a guard);
 // 9 also has (c) serve down at the layout's Q (macForget gets no list: Init's round marked). Each of 1-11 but 6, 8, 10 and
 // 11 (guards: 6 of the pin, 8 and 10 of the round's own rules, 11 of macForget's comet.mac offs, which 0ee07d2c has; 8 runs
 // to its judgment there since FIX-2Cj) fails on 0ee07d2c (COMET_MOD=<its mod>). (track2c 10q has macForget's list round:
 // TK-89's.)
-// Run: node tests/mod/fix2ch.mjs (FIX2CH_ONLY=1,3; FIX2CH_12=a or b; FIX2CH_13=a,...,g; FIX2CH_16=a,b,b2,...; FIX2CH_17=a,...,h)
+// Run: node tests/mod/fix2ch.mjs (FIX2CH_ONLY=1,3; FIX2CH_12=a or b; FIX2CH_13=a,...,g; FIX2CH_16=a,b,b2,...; FIX2CH_17=a,...,h;
+// FIX2CH_20=a,...,d)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, text, loadMod, riftSpace, RIFT, modFile } from "./harness.mjs";
@@ -1471,6 +1475,119 @@ if (on(19)) {
     `19: a round of five calls each just under OPEN_TIMEOUT (${doneAt} ms) is the only one: the layout living on, finding N's claim held, starts no second round meanwhile (Init's list asked at ${JSON.stringify(lists)} ms, closed at ${JSON.stringify(closes)} ms)`);
   noErrors(w);
   pass("19: ROUND_STALE_MS covers the round's five calls: a round whose pin, list, off, asking on again and close each take just under OPEN_TIMEOUT is never joined by a second round from a copy living on");
+}
+
+// ---- 20. (FIX-2Cn, the lead's item 2) a mark moved onto Init after a view of Init ended is Init's next view in every copy ------
+// (FIX-2Cl counted a mark kept only in the layout's own copy; every other copy's round counted the mark whenever it named Init.
+// He's on RAM (the layout's copy gone, the mark on rift), a pane L on rift living on, P alone on Init with T4's npm at work
+// (package.json). P closed by Herdr; he marks Init on RAM (RAM's moveMark: open Init, then the mark) and shows comet's layout:
+// Init's next view. (a) A guard: serve up, Init marked 600 ms after P's close, before L's round (~1 s): P's own close closed
+// Init (no view showed it then), so RAM's open is a fresh Init whoever's round counts the mark. (b) Serve down at P's close
+// (its off of T4 and its close lost), Init marked while it's down (its open failing), serve back 1.5 s on, L's round run again
+// ROUND_AGAIN_MS after its failed try, the layout shown 5 s on: dc294127's round counted the mark, closed nothing, and the
+// layout opened the record from before his close (package.json, npm). In both every frame of the layout is judged: no
+// package.json, npm never drawn, T4 unlit, comet-core recording nothing. (c) A guard for a copy sharing that it opened Init
+// (nav.js macOpened): L's calls 400 ms each, so its round is on its way as the layout, shown on Init 1.2 s on, runs its own
+// (closing Init, no view holding it) and opens a fresh Init; T5 let go on the layout, its rg reading todo.md: L's round,
+// asking just before its close, finds the layout opened Init and closes nothing, so todo.md is drawn in every frame from
+// its first and comet-core never gets a close after the layout's open (without the share it closed Init under the layout
+// 2.6 s on). (d) FIX-2Cl's third view: serve down at P's close, a pane N docked on Init while comet-core can't be started (its
+// round fails: it owes Init's close and waits 10 s), serve back, L's round run again; Init marked on RAM and the layout shown
+// while N still waits: dc294127's round counted N (a pane on Init that hadn't opened it), closed nothing, and the layout opened
+// the record from before his close; a pane on Init counts once it has opened Init. (b) and (d) fail on dc294127.)
+if (on(20)) {
+  const fileDrawn = (v, name) => S.tree(v).all.some(n => String(S.idOf(n) ?? "").includes(name) || (n.kids ?? []).some(k => typeof k === "string" && k.includes(name)));
+  const reads = (w, t, path) => {
+    if (w.core.mode !== "ok" || (!w.core.open.has(MACID) && !w.core.always.has(MACID))) return false;
+    const [id, name] = WORK[t], now = H().clock;
+    return w.core.macDid(t, { procs: [proc(id, name, { terminal: t, argv: [name], started: now - 2000, at: path, files: [[path, 1, now - 5]] })],
+      files: [{ path, did: "read", last: now - 5, score: 1, who: [[id, "read", 1, now - 5, { read: now - 5 }]] }] });
+  };
+  // (RAM's mark moved onto Init (comet.js moveMark: rift kept, L showing it; Init opened, comet.open from the answer, then the
+  // mark, its open failing or not).)
+  const ask = async (w, args) => { const r = await w.core.exec(args, {}, null); try { return JSON.parse(String(r?.stdout ?? "").trim().split("\n").pop()); } catch { return null; } };
+  async function ramMarkInit(w) {
+    const a = await ask(w, ["open", "--space", MACID]);
+    if (a?.kind === "open") S.setShared("comet.open", { at: Date.now(), spaces: a.spaces.map(s => ({ id: s.id, name: String(s.name ?? ""), ...(s.always ? { always: true } : {}) })) });
+    S.setShared("comet.mark", { space: MACID, at: Date.now() });
+  }
+  for (const how of (process.env.FIX2CH_20 ?? "a,b,c,d").split(",")) {
+    const L70 = { ...PANE, pane: "p70" };
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [...PANES, L70], focused: FOCUS,
+      shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 }, tok7: { pane: "p70", beside: "p1", point: RIFT, at: 1 } } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const P = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), L = S.open(w.mod.main.default, { dock: "tok7" }, "p70");
+    let views = [w.root, P, L];
+    const all = draws(w, () => views);
+    await all(10); await all(10);
+    for (let t = 0; t < 500; t += 50) { reads(w, T4, PKG); await all(50); }
+    assert(fileDrawn(P, "package.json") && drawn(P).live.includes(NPM) && L.monitor.space?.id === RIFT, `(20${how}: P on Init draws npm at work and its package.json, L shows rift: ${JSON.stringify({ P: drawn(P), L: L.monitor.space?.id })})`);
+    // (He's on RAM: the layout's copy ends, the mark on rift kept.)
+    await S.closeCopy(w.root);
+    views = [P, L];
+    await all(50);
+    // ((c) L's calls 400 ms each, from P's close on.)
+    const ex = w.core.exec.bind(w.core), ofL = rec => (rec?.task ?? rec?.view) === H().viewCopy.get(L);
+    if (how === "c") w.core.exec = (args, opts, rec) => ofL(rec) ? new Promise(r => H().timers.push({ at: H().clock + 400, sleep: true, view: null, copy: null, fn: () => r(ex(args, opts, rec)) })) : ex(args, opts, rec);
+    if (how === "b" || how === "d") w.core.mode = "no_engine";
+    const C = callLog(w);
+    S.run("pane.close", { pane: "p50" });
+    views = [L];
+    let L2 = null, N = null, closedBefore = null;
+    const until = how === "b" ? 5000 : how === "c" ? 1200 : how === "d" ? 5100 : 2000;
+    for (let t = 0; t < until; t += 50) {
+      if ((how === "a" && t === 600) || (how === "b" && t === 700) || (how === "c" && t === 1100) || (how === "d" && t === 5000)) await ramMarkInit(w);
+      if (how === "b" && t === 1500) w.core.mode = "ok";
+      // ((d) N docked on Init as comet-core can't be started: Init's next view, its round failing; serve back 300 ms on.)
+      if (how === "d" && t === 1200) {
+        w.core.mode = "missing";
+        H().panes = [...PANES.filter(p => p.pane !== "p50"), L70, { ...PANE, pane: "p60" }];
+        S.setShared("comet.panes", { ...w.h.shared.get("comet.panes"), tok2: { pane: "p60", beside: "p1", point: MACID, at: Date.now() } });
+        N = S.open(w.mod.main.default, { dock: "tok2" }, "p60");
+        views = [L, N];
+      }
+      if (how === "d" && t === 1500) w.core.mode = "ok";
+      // ((d) Init closed by L's round before RAM's open of it, just before the mark.)
+      if (how === "d" && t === 4950) closedBefore = !w.core.open.has(MACID);
+      reads(w, T4, PKG);
+      await all(50);
+    }
+    if (how === "d") assert(N && !N.monitor.nav.opened && N.monitor.nav.macOwe === true && w.h.shared.get("comet.mac")?.forget?.done === true, `(20d: N on Init still waiting, owing Init's close, L's round done: ${JSON.stringify({ opened: N?.monitor.nav.opened, owe: N?.monitor.nav.macOwe, mac: w.h.shared.get("comet.mac") })})`);
+    // (What L's round did: judged after what's drawn.)
+    const shut = { done: w.h.shared.get("comet.mac")?.forget?.done === true, open: how === "d" ? !closedBefore : w.core.open.has(MACID), tracks: [...w.core.tracks], calls: C.log.filter(([, c]) => /mac/.test(c)).map(([t, c]) => `${t} ${c}`).slice(0, 12) };
+    // (comet's layout shown: a new copy on Init, Init's next view.)
+    L2 = S.open(w.mod.main.default, {});
+    const lm = L2.monitor;
+    views = N ? [L2, L, N] : [L2, L];
+    const bad = [];
+    let frames = 0, pics = 0, seenTodo = null, opened = null;
+    for (let t = 0; t < (how === "d" ? 2000 : 3000); t += 25) {
+      reads(w, T4, PKG);
+      if (how === "c") reads(w, T5, RGF);
+      await all(25);
+      // ((c) T5 let go on the layout as it has opened Init.)
+      if (how === "c" && opened === null && lm.nav.opened) { opened = t; S.call(L2, "event", cx => lm.macTrack({ terminal: T5, label: "&5 rg", space: null, at: Date.now() }, cx)); }
+      if (lm.space?.id !== MACID) continue;
+      frames++;
+      if (!lm.pic) continue;
+      pics++;
+      const d = drawn(L2), pkg = fileDrawn(L2, "package.json"), todo = fileDrawn(L2, "todo.md");
+      if (todo && seenTodo === null) seenTodo = t;
+      if ((pkg || d.live.includes(NPM) || d.lit.includes(T4) || (how === "c" && seenTodo !== null && !todo)) && bad.length < 3) bad.push(`at ${t + 25} ms: package.json ${pkg ? "drawn" : "-"}, todo.md ${todo ? "drawn" : "-"}, live ${JSON.stringify(d.live)}, lit ${JSON.stringify(d.lit)}`);
+    }
+    w.core.exec = ex;
+    C.done();
+    assert(frames > 50 && pics > 30, `(20${how}: the layout drew Init: ${frames} frames, ${pics} with a picture)`);
+    const openAt = C.log.findIndex(([, c]) => c === "open --space mac"), lastOpen = C.log.findLastIndex(([, c]) => c === "open --space mac"), lastClose = C.log.findLastIndex(([, c]) => c === "close --space mac");
+    if (how !== "c") assert(!bad.length && !w.core.tracks.length,
+      `20${how}: a mark moved onto Init after P's end${how === "b" ? " while serve was down" : how === "d" ? " while a pane N on Init waits, owing Init's close" : ""}: the layout, Init's next view, draws nothing of before (no package.json, npm never drawn, T4 unlit) and comet-core records nothing (${bad.join("; ") || JSON.stringify({ tracks: w.core.tracks })}; ${JSON.stringify(C.log.filter(([, c]) => /mac/.test(c)).map(([t, c]) => `${t} ${c}`).slice(0, 14))})`);
+    if (how === "b" || how === "d") assert(shut.done && !shut.open && !shut.tracks.length, `20${how}: the mark moved onto Init after P's end${how === "d" ? ", N on Init not having opened it" : ""}: L's round counted no view of Init, turned T4 off and closed Init in comet-core before the layout came (${JSON.stringify(shut)})`);
+    if (how === "c") assert(!bad.length && seenTodo !== null && opened !== null && openAt >= 0 && lastClose < lastOpen && w.core.open.has(MACID) && JSON.stringify(w.core.tracks) === JSON.stringify([T5]),
+      `20c: the layout on a mark moved onto Init opened a fresh Init while L's round was on its way: L's round closes nothing under it: todo.md (T5's rg, let go on the layout) drawn in every frame from its first, nothing of before, no close after its open (${bad.join("; ") || JSON.stringify({ seenTodo, opened, tracks: w.core.tracks, open: [...w.core.open.keys()] })}; ${JSON.stringify(C.log.filter(([, c]) => /mac\b|^always/.test(c)).map(([t, c]) => `${t} ${c}`).slice(0, 16))})`);
+    noErrors(w);
+  }
+  pass("20: a mark moved onto Init after a view of Init ended (serve up, or down at the close) is Init's next view in every copy, and so is a pane on Init that hasn't opened it (FIX-2Cl's third view): the round in another copy closes Init, and the layout arriving draws nothing of before; once that layout has opened Init, a round still on its way closes nothing under it (macOpened)");
 }
 
 console.log(`fix2ch: ${passed} passed`);

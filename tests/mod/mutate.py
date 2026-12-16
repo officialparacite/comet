@@ -414,6 +414,9 @@ LIST_SUITES["muts-fix2cl-guard.json"] = "fix2ch.mjs"
 # a view of Init records: a pane on Init every terminal, the layout's view its list (nav.js layoutTerms), kept through a switch;
 # a view's end and the round spare them (fix2ch.mjs 2, 14, 15, 16).)
 LIST_SUITES["muts-fix2cn-kept.json"] = "fix2ch.mjs"
+# ((FIX-2Cn, the lead's item 2) A mark moved onto Init after a view's end, and a pane on Init that hasn't opened it, are Init's
+# next view in every copy; a view that opened Init says so (nav.js macShown, macOpened: fix2ch.mjs 20).)
+LIST_SUITES["muts-fix2cn-moved.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
