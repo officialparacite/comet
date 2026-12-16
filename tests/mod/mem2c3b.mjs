@@ -9,6 +9,11 @@
 //    picture drawn before the spell (a WeakRef after collections): in Herdr's engine dropping that hold in the render freed
 //    the picture there (refcount). m2c3b-t1 traced each comet -> RAM switch: the pane's first WorldPart render back 37-43 ms
 //    (Herdr cuts at 50), no collection in it, its kinds 14-21 ms of that; f2c-old-p1's two cut renders were those.
+// 3. The VM held under a line (pump.js pace, from the pump's timer): QuickJS's next collection comes at 1.5 x what the
+//    last one left, so one taken while a busy stretch's staging was live lifted it (m2c3b-t1: 111 MiB left 68 s in, the
+//    VM up to 167 before the next, 22 s on, inside a 382 ms task). Past VM_HIGH or VM_ROOM over what the last collection
+//    left (the higher), a tick takes a collection (collectNow), at most once a HIGH_GAP_MS; below, none; no heap reading
+//    (node): none. The timer's tick runs it (the stub's timer, pump.js's TEST-ONLY PUMP.used and PUMP.collect).
 // Run: node tests/mod/mem2c3b.mjs; MEM2C3B_ONLY=n runs one section.
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -149,6 +154,63 @@ if (on(2)) {
   assert(took === 7 && laid > 0, `(the picture asked before the spell went taken off screen: seq ${took}, laid out ${laid} ms into the spell)`);
   assert.deepEqual([placesIn, miss, heldBefore], [0, 0, false], `back on screen with Busy folders open off, the first frame's renders made no places (${placesIn}) and worked out no row's kinds (${miss}; -1: every kind of the picture taken off screen, made there), and the picture drawn before the spell was no longer held (${heldBefore ? "held" : "let go"}; 286bc1cd: the List's kinds of it kept it to that render)`);
   pass(`2: a docked pane back on screen after a spell with Busy folders open off, a picture taken in it: its first frame made no places and worked out no kinds (${n0} kept from the spell's turns), and the picture drawn before the spell was let go in the spell`);
+}
+
+// ---- 3. The VM held under a line -------------------------------------------------------------------------------------
+if (on(3)) {
+  const P = await import(modFile("pump")), MiB = 1048576;
+  assert(typeof P.pace === "function" && typeof P.collectNow === "function" && typeof P.vmUsed === "function", "3: no heap line (pump.js pace, collectNow, vmUsed)");
+  // (The stub's clock: a world first, so the gaps below are the stub's time whatever ran before.)
+  const w = await world({ start: true });
+  const wait = async ms => { await S.settle(); await S.advance(ms); await S.settle(); };
+  P.forgetPump();
+  try {
+    // (Node: no ceiling to read, so no heap reading and nothing taken.)
+    assert.deepEqual([P.vmUsed(), P.pace(), P.PUMP.nows], [null, 0, 0], "3: without a heap reading (node's VM has no ceiling) pace takes nothing");
+    let U = 0;
+    const asked = [];
+    P.PUMP.used = () => U;
+    // (No collection but the ones this check says (node collects a sentinel whenever it likes).)
+    P.PUMP.seen = () => false;
+    // (A collection in the pump's way leaves what's live: here as a busy staging's, 111 MiB (m2c3b-t1, 68 s in).)
+    P.PUMP.collect = where => { asked.push(where); if (where === "timer") { U = 111 * MiB; return true; } if (where === "now:high") { U = 92 * MiB; return true; } return false; };
+    U = 115 * MiB;
+    assert(P.pump("timer") > 0 && P.gcSeen().after === 111 * MiB, `3: a pump's collection is seen with what it left (${P.gcSeen().after / MiB} MiB)`);
+    await wait(P.HIGH_GAP_MS + 100);
+    // (The line is the higher of VM_HIGH and 24 MiB over what that left: 135 MiB.)
+    U = 130 * MiB;
+    assert.equal(P.pace(), 0, "3: 130 MiB, under 111 + 24: nothing taken");
+    U = 136 * MiB;
+    const n0 = asked.length, ms = P.pace();
+    assert(ms > 0 && asked.slice(n0).includes("now:high") && P.gcSeen().after === 92 * MiB && P.PUMP.highs === 1, `3: 136 MiB, past the line: a collection taken in the tick, what it left seen (${ms} ms; asked ${asked.slice(n0)}; ${P.gcSeen().after / MiB} MiB)`);
+    U = 125 * MiB;
+    assert.equal(P.pace(), 0, "3: right after it (within HIGH_GAP_MS) nothing more, whatever the heap");
+    await wait(P.HIGH_GAP_MS + 100);
+    // (Now the line is VM_HIGH: 92 + 24 is under it.)
+    U = 119 * MiB;
+    assert.equal(P.pace(), 0, "3: 119 MiB with 92 left: under VM_HIGH, nothing");
+    U = 121 * MiB;
+    assert(P.pace() > 0 && P.PUMP.highs === 2, "3: 121 MiB with 92 left: past VM_HIGH, a collection");
+    // (A collection elsewhere (a render's, RAM's), seen at a tick: what's there then is taken for what it left.)
+    let once = true;
+    P.PUMP.seen = () => { const r = once; once = false; return r; };
+    U = 104 * MiB;
+    assert(P.pace() === 0 && P.gcSeen().after === 104 * MiB, `3: a collection seen at a tick (the sentinel's) sets what it left from the heap then (${P.gcSeen().after / MiB} MiB)`);
+    P.PUMP.seen = () => false;
+    // (The timer's tick runs it: a world drawn arms the pump's timer (a part's render); past the line, its next tick takes one.)
+    P.forgetPump();
+    const w2 = await world({ start: true });
+    for (let i = 0; i < 4; i++) { await S.settle(); await S.advance(300); await S.settle(); S.draw(w2.root); }
+    const t0 = asked.length;
+    U = 150 * MiB;
+    P.PUMP.used = () => U;
+    P.PUMP.seen = () => false;
+    P.PUMP.collect = where => { asked.push(where); if (where === "now:high") { U = 60 * MiB; return true; } return false; };
+    for (let i = 0; i < 4; i++) { await S.settle(); await S.advance(300); await S.settle(); S.draw(w2.root); }
+    noErrors(w2);
+    assert(asked.slice(t0).includes("timer") && asked.slice(t0).includes("now:high") && P.PUMP.highs >= 1, `3: the pump's timer paces: its tick took a collection past the line (asked ${[...new Set(asked.slice(t0))]})`);
+    pass(`3: the VM held under a line: past max(VM_HIGH ${P.VM_HIGH / MiB} MiB, what the last collection left + ${P.VM_ROOM / MiB}) a tick takes a collection (collectNow), at most once a ${P.HIGH_GAP_MS} ms, none below or without a heap reading; the pump's timer runs it`);
+  } finally { P.forgetPump(); }
 }
 
 console.log(`mem2c3b: ${passed} passed`);
