@@ -842,6 +842,17 @@ export class Monitor {
     if (this.hidSpell && this.form === "pane" && !this.closed && !this.nav.onScreen()) return;
     if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;
     this.hidSpell = false;
+    // ((POLISH-2Cc, REV-POLISH-2C's issue 2) Every meter's run-down drawn again from its true age: Herdr keeps an element's
+    // motion only while each frame draws it (gpui-base motion.rs: keyed state lives only while its element renders), so on
+    // the first frame back every meter is a new element and takes its first value at once. One drawn in its run-down (its
+    // `run:` record: the dot over the time its row had left) showed its dot at once for the rest of its row's life, where
+    // its bar should read that time as a share of Row life (up to 34% at the 10 s default; 13 meters on his reel, ~/.ssh's
+    // among them, 10 of them begun before the pane went). Each record marked BACK (its run-down not begun): treedraw.js
+    // listMeters draws the meter at the life it has left now (a running one its row's level, one held its own run's end),
+    // then runs it down a render later (LATER_MS), as a meter new now: within a dot's width of an unbroken run-down.
+    // COUNTS-2C's cut rule (renderCut) lets go only those with no run-down yet. (`/` has none: listMeters skips the pinned
+    // row.))
+    if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === "string" && k.startsWith("run:") && r) { r.dur = null; r.back = true; }
     // ((BUSY-2Cd) A spell marked under Settings › Show › Busy folders open (unseenMark): its takes stay at once through this
     // first frame back only (to the next turn: a timer), as a late picture's rows light at once; from the next frame every
     // move goes as before. The switch turned off since: unmarked now.)

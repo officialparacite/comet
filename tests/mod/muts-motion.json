@@ -228,9 +228,9 @@
   "        return { y: e.start, o: 1, tr: ENTER_FADE };"
  ],
  [
-  "MB-20 (1) a row going's meter given a new element (its id changes as it goes) (re-aimed MOD-2C6e: its line changed)",
+  "MB-20 (1) a row going's meter given a new element (its id changes as it goes) (re-aimed MOD-2C6e: its line changed) (re-aimed POLISH-2Cc: its line changed)",
   "treedraw.js",
-  "keep = Boolean(held && (held.dur != null || wait) && drew.has(held.id))",
+  "keep = Boolean(held && (held.dur != null || held.back != null || wait) && drew.has(held.id))",
   "keep = false"
  ],
  [

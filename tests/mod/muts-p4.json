@@ -60,9 +60,9 @@
   "const end = Number(r.ends), runs = false && ui.springs !== false && !wait && !p0 && Number.isFinite(end)"
  ],
  [
-  "P4-20 a meter's run-down never given (it stays at its first length)",
+  "P4-20 a meter's run-down never given (it stays at its first length) (re-aimed POLISH-2Cc: its line changed)",
   "treedraw.js",
-  "    const down = Boolean(run && run.id === id);",
+  "    const down = Boolean(run && run.id === id && !again);",
   "    const down = false;"
  ],
  [

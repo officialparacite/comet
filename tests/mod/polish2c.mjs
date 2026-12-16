@@ -20,6 +20,8 @@
 //   busyoff   Settings › Show › Busy folders open turned off mid-spell with no frame drawn (REV-FINALBUSY-2C's Nit 1): the
 //             next picture's take, at once and in stages, lets the busy mark go at its start (main.js stageBegin);
 //   guard     the harness's render-write guard (REV-MERGE-2M2i's Nit): a host a check makes itself is read too;
+//   meters    ((POLISH-2Cc, REV-POLISH-2C's issue 2) a docked pane's running meters on its first frame back after a spell:
+//             each at the life its row has left then, none at its dot (main.js seenAgain lets go of their run-downs);
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -480,6 +482,97 @@ if (on("guard")) {
   const w = await world({ pics: [] });
   noErrors(w);
   pass(`the render-write guard reads every host made: a write in the render of a host S.newHost made (not world()'s) fails the next world(), named (${err.message.slice(0, 70)}…)`);
+}
+// ---- meters: a docked pane's meters on its first frame back (REV-POLISH-2C's issue 2) ------------------------------------
+// (A docked pane over a space where nvim touches a file every half second (each touch lights its row for Row life, 10 s,
+// its meter running down to its dot over the time its row has left), off screen 3 s (comet's own layout shown) with a
+// picture taken just after it went (its loop marks the spell: hidSpell), back on screen. Herdr keeps an element's motion
+// only while each frame draws it (gpui-base motion.rs), so on the first frame back every meter is a new element and takes
+// its first value at once: each must be drawn at the life its row has left then, and run down from there a render on (to
+// the end its id carries, over the time left). 73e8774e drew those begun before the pane went at their dot at once.)
+if (on("meters")) {
+  const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+  const NV = "2@1/nvim";
+  // (Picture SEQ at T: nvim's last N touches, half a second apart up to AT (100 ms before T unless given).)
+  const pic = (T, seq, n, at = T - 100) => {
+    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, at - (n - 1 - i) * 500]);
+    const nvim = { id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: T0 - 300_000, ended: null,
+      count: 1, at: touches.at(-1)[0], trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
+      skipped: 0, read: 0, written: n, read_out: 0, written_out: 0, last30: Z30(), outside: false };
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [nvim],
+      files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  // (RETOUCH: the picture taken while the pane is away touches every file again (back on screen their rows wait for those
+  // touches' cables, so their meters are held, then renewed), or touches nothing new (their rows run on).)
+  for (const retouch of [true, false]) {
+    const what = retouch ? "its rows waiting for the touches taken while it was away" : "nothing touched while it was away";
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    let at = null;
+    for (let k = 1; k <= 6; k++) { const T = H().clock + 50; at = T - 100; w.core.push(pic(T, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    // (Their cables land and their rows light: every meter running down.)
+    for (let i = 0; i < 50; i++) await w.frame(50);
+    // (Every meter drawn now: its id, width, height, its width transition's duration; the end its id carries.)
+    const meters = () => w.tree().all.filter(n => String(S.idOf(n) ?? "").startsWith("meter:")).map(n => {
+      const id = S.idOf(n), tr = (n.ops ?? []).filter(o => o[0] === "transition" && o[1] === "width").at(-1)?.[2];
+      return { id, w: opv(n, "w"), hh: opv(n, "h"), dur: tr?.duration ?? null, end: Number(id.slice(id.lastIndexOf("~") + 1)) };
+    });
+    const dot = x => x.dur != null && x.dur > 1 && Math.abs(x.w - x.hh) < 0.01;
+    const before = meters();
+    assert(before.filter(dot).length >= 3, `(${what}) (meters running down before the pane goes: ${before.filter(dot).length} of ${before.length})`);
+    // (Off screen: comet's own layout shown, a picture taken just after, 3 s with no frame drawn.)
+    S.setShared("layout", "comet");
+    const T = H().clock + 50;
+    w.core.push(pic(T, 7, 6, retouch ? T - 100 : at));
+    for (let t = 0; t < 3000; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+    assert.equal(m.hidSpell, true, `(${what}) (the loop marked the spell)`);
+    S.setShared("layout", "ram"); S.call(w.root, "event", cx => cx.notify());
+    await w.frame(16);
+    const back = meters(), running = back.filter(x => Number.isFinite(x.end) && x.end > m.now() + 100);
+    assert(running.length >= 3, `(${what}) (meters whose rows live on drawn on the first frame back: ${running.length})`);
+    const dots = running.filter(dot);
+    assert.deepEqual(dots.map(x => `${x.id.slice(6, 40)} at its dot over ${x.dur} ms`), [], `(${what}) on the first frame back no meter is drawn at its dot (a new element in Herdr takes it at once)`);
+    // (Each at the life it has left now: its full width (its row's box less the meter's padding) times the time its row has
+    // left by the end its id carries over Row life, within 2% of that width (a level kept from before the spell, or a
+    // layout's a second old, would be off by a tenth or more).)
+    const MD = await loadMod(), z = m.list.geo().text / MD.look.U, life = (Number(m.L?.rowlife) > 0 ? Number(m.L.rowlife) : 10) * 1000;
+    const byId = new Map((m.L?.rows ?? []).map(r => [String(r.id), r])), offLine = [];
+    for (const x of running) {
+      const r = byId.get(x.id.slice(6, x.id.indexOf("~list"))), p = r ? m.list.places().at.get(r.key) : null;
+      if (!p) { offLine.push(`${x.id.slice(6, 40)}: no place`); continue; }
+      const mw = p.w - 2 * MD.tree.ROW_PAD * z, want = Math.max(x.hh, mw * Math.min(1, Math.max(0, (x.end - m.now()) / life)));
+      if (Math.abs(x.w - want) > 0.02 * mw) offLine.push(`${x.id.slice(6, 40)}: ${x.w.toFixed(1)} px for ${want.toFixed(1)} (${x.end - m.now()} ms left of ${life})`);
+    }
+    assert.deepEqual(offLine, [], `(${what}) on the first frame back each at the life it has left`);
+    // (The frames after: a meter drawn new (its id not drawn the frame before: a renewed row's, its end later) never first at
+    // its dot either; each run-down begins over the time its row has left then, by comet's clock, within 20 ms, at the
+    // meters' next render (a meter drawn at its level again instead would step down in Herdr, not glide); and every row
+    // running on the first frame back has begun one within 30 frames.)
+    const rowOf = id => id.slice(6, id.indexOf("~list")), began = new Set(), bad = [];
+    const MV = m.mapPart?.meters?.view, renders = () => H().renders.get(MV) ?? 0;
+    let was = new Map(back.map(x => [x.id, x])), r0 = renders(), next = new Set(running.map(x => x.id));
+    for (let i = 0; i < 30; i++) {
+      await w.frame(16);
+      const now = m.now(), cur = meters(), drawn = renders() !== r0;
+      r0 = renders();
+      for (const x of cur) {
+        const b = was.get(x.id);
+        if (!b && dot(x)) bad.push(`${x.id.slice(6, 40)} drawn new at its dot (frame ${i + 1})`);
+        if (b && !dot(b) && dot(x)) {
+          began.add(rowOf(x.id));
+          if (Math.abs(x.dur - (x.end - now)) > 20) bad.push(`${x.id.slice(6, 40)} runs down over ${x.dur} ms with ${x.end - now} ms left (frame ${i + 1})`);
+        }
+        if (drawn && next.has(x.id) && !dot(x)) bad.push(`${x.id.slice(6, 40)} drawn at its level again at the meters' next render (frame ${i + 1})`);
+      }
+      if (drawn) next = new Set();
+      was = new Map(cur.map(x => [x.id, x]));
+    }
+    for (const x of running) if (!began.has(rowOf(x.id))) bad.push(`${x.id.slice(6, 40)}: no run-down begun`);
+    assert.deepEqual(bad, [], `(${what}) each then runs down over the time its row has left`);
+    noErrors(w);
+    pass(`a docked pane back on screen after a spell (${what}): on its first frame back each of its ${running.length} running meters drawn at the life it has left (none at its dot), then run down over the time left${retouch ? ", a renewed one's from its new life" : ""} (${before.filter(dot).length} were running down when it went)`);
+  }
 }
 
 console.log(`${passed} passed`);
