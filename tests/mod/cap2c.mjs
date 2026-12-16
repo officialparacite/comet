@@ -2226,4 +2226,52 @@ if (on()) {
   pass("(CAP-2Cm, REV-CAP-2Ck's probe 49) two comet panes each alone in a tab of a two-tab space: the cap closes one and empties the other, never asking a close Herdr turns into \"Close space?\" (the layout's dock, the cap's watch); a pane's own ✕ while the other's close is asked leaves it standing");
 }
 
+// ---- 46. (FIX-2Cc, REV-MERGE-2M2j's issue 2 and its probe 46; named in MERGE-2M2j's msg-4) a pane's own move whose close
+// ---- Herdr never carries out: back after SHUT_WAIT_MS (CAP-2Ch), its moving stamp ended then. He picks api in it (CAP-2Cj:
+// ---- the move's new pane closed), RAM tracks a terminal of api there, and Herdr closes the pane for real 14 s after the
+// ---- move: a close, not a move (TRACK-2C), so it forgets the tracking, and the next comet pane on api tracks nothing.
+// ---- On c50b7a8d the stamp held CLOSING_MS (60 s): the close read as a move kept the tracking. Then the same in a pane
+// ---- that never moved (as before).
+if (on()) {
+  const H = () => globalThis.__cometHost;
+  const steps = async (views, n, step = 500) => { for (let i = 0; i < n; i++) { await S.advance(step); for (const v of views) if (!H().dead.has(v)) S.draw(v); await S.settle(); } };
+  for (const moved of [true, false]) {
+    const w = await moverWorld(), t0 = Date.now(), what = moved ? "a refused move" : "a pane that never moved";
+    let views = [w.root];
+    if (moved) {
+      await moveRow(w, "tab");
+      await S.settle();
+      // (Herdr never carries out the move's close: its commands held.)
+      w.h.commandLag = 1e8;
+      await S.advance(60);
+      const made = w.h.splits?.at(-1)?.pane, tok = w.h.ran.find(x => x.name === "pane.split")?.args?.props?.dock;
+      const n = S.open(w.mod.main.default, { dock: tok }, made);
+      await w.frame(10); S.draw(n); S.draw(w.root); await S.settle();
+      views = [w.root, n];
+      await steps(views, 23);
+      w.h.commandLag = 0;
+      assert(/Herdr didn't close this pane/.test(text(w.byId("hint-text"))) && !w.h.dead.has(w.root), `46 (${what}): (the pane came back: ${text(w.byId("hint-text"))})`);
+      assert(!w.monitor().nav.movingNow(), `46 (${what}): back after SHUT_WAIT_MS, its move's stamp ended (${Math.round((Date.now() - t0) / 1000)} s after the move; c50b7a8d: held for 60 s)`);
+    }
+    S.call(w.root, "event", cx => w.monitor().nav.point("sp2", "api", cx));
+    await S.settle(); await steps([w.root], 4);
+    S.setShared("comet.track", { space: "sp2", terminal: "t70", label: "&1 zsh", at: Date.now() });
+    await steps([w.root], 2, 100);
+    const m = w.monitor();
+    assert(m.space?.id === "sp2" && m.tracked()?.terminal === "t70", `46 (${what}): (api picked in it, t70 tracked: ${m.space?.id}, ${m.tracked()?.terminal})`);
+    S.run("pane.close", { pane: "p50" });
+    await S.advance(300); await S.settle();
+    assert(w.h.dead.has(w.root) && (w.h.shared.get("comet.track") ?? null) === null, `46 (${what}): Herdr closing it ${Math.round((Date.now() - t0) / 1000)} s on: a close, the tracking forgotten (${JSON.stringify(w.h.shared.get("comet.track") ?? null)})`);
+    // (Then comet docked again on api: what its new pane shows.)
+    w.h.panes.push(cpane("p77", "tb7"));
+    S.setShared("comet.panes", { ...recs(w), tokZ: { pane: "p77", beside: "p70", point: "sp2", at: Date.now() } });
+    const z = S.open(w.mod.main.default, { dock: "tokZ" }, "p77");
+    await w.frame(10); S.draw(z); await S.settle(); await S.advance(100); S.draw(z); await S.settle();
+    assert(z.monitor.space?.id === "sp2" && !z.monitor.tracked() && !S.tree(z).all.some(x => S.idOf(x) === "top-track"), `46 (${what}): the next comet pane on api tracks nothing, no tracking chip (${z.monitor.tracked()?.terminal ?? null})`);
+    await S.closeCopy(z);
+    noErrors(w);
+  }
+  pass("46: a move whose close Herdr never carried out, the pane back after SHUT_WAIT_MS: its moving stamp ended, so Herdr's real close of it 14 s after the move (after a pick and a track) forgets the tracking, as in a pane that never moved");
+}
+
 console.log(`\n${passed} sections passed`);

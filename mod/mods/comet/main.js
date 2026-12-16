@@ -5323,6 +5323,11 @@ export class Monitor {
       if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;
       this.shutSeen = false;
       this.shutAt = null;
+      // ((FIX-2Cc, REV-MERGE-2M2j's issue 2; named in MERGE-2M2j's msg-4) A move's close Herdr refused ends its moving stamp
+      // here, the refusal known (SHUT_WAIT_MS on), not CLOSING_MS (60 s) after the move: a pick and a track in the pane come
+      // back, then Herdr closing it for real within the minute, read the close as a move (nav.js movingNow) and kept the
+      // tracking and what narrowed the view, and on Init the terminals.)
+      this.nav.moving = 0;
       const mine = this.nav.myPane(), lone = Boolean(mine) && this.nav.lone(mine);
       this.say(`Herdr didn't close this pane, so it stays, showing no space \u00b7 ${lone ? "closing it would close its space" : "its \u2715 closes it"}`, cx);
       this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
