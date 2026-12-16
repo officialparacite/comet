@@ -2,8 +2,8 @@
  [
   "CAP2CJ-0 comment only (must survive)",
   "nav.js",
-  "// (point; the pick's words before it, pickWords).",
-  "// (point;  the pick's words before it, pickWords)."
+  "// (point; the pick's words before it, pickLead).",
+  "// (point;  the pick's words before it, pickLead)."
  ],
  [
   "CAP2CJ-1 (the lead's call 2 on CAP-2Ci) a pick in a pane that came back leaves its age, no stamp: once the other comet pane counts again, the watch closes the pane picked in as the older one",
@@ -32,8 +32,8 @@
  [
   "CAP2CJ-5 the pick's words before never name the close",
   "nav.js",
-  "return mine && backPanes().has(mine) ? this.movesWords({ kind: \"pick\", grows }) : \"\";",
-  "return \"\";"
+  "return mine && backPanes().has(mine) ? this.capLead(what, this.movePlan(grows)) : what;",
+  "return what;"
  ],
  [
   "CAP2CJ-6 the pick's words before name a close in any pane, one that didn't come back too",
@@ -62,20 +62,20 @@
  [
   "CAP2CJ-10 the @ list's row in a pane that came back keeps its usual words (the other panes stay as they are)",
   "main.js",
-  "      if (lead) return { text: `${lead}Show ${it.label} in this pane alone${it.own ? \" \\u00b7 the space it sits in\" : \"\"}`, click: \"show it\" };\n",
+  "      if (lead !== show) return { text: lead, click: \"show it\" };\n",
   ""
  ],
  [
   "CAP2CJ-11 a tab's words in a pane that came back don't name the close",
   "main.js",
-  "${this.form === \"pane\" ? this.nav.pickLead() : \"\"}${what}",
-  "${what}"
+  "text: this.form === \"pane\" ? this.nav.pickLead(words) : words",
+  "text: words"
  ],
  [
   "CAP2CJ-12 a HEAP row over a pane that came back: its words don't name the close",
   "main.js",
-  "${other ? this.nav.pickLead() : \"\"}Let go to track",
-  "Let go to track"
+  "text: other ? this.nav.pickLead(say) : say",
+  "text: say"
  ],
  [
   "CAP2CJ-13 a HEAP row let go on a pane that came back: what the cap closed left out of its words",

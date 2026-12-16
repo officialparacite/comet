@@ -32,38 +32,38 @@
  [
   "CAP2CK-5 (REV-CAP-2Ch's Low 1) a pane that came back: its dock button's words leave out what its move closes",
   "main.js",
-  "`${this.nav.pickLead()}Move this pane to another tab or space`",
-  "`Move this pane to another tab or space`"
+  "{ text: this.nav.pickLead(\"Move this pane to another tab or space\"), click: \"choose\" }",
+  "{ text: \"Move this pane to another tab or space\", click: \"choose\" }"
  ],
  [
   "CAP2CK-6 (REV-CAP-2Ch's Low 1) a pane that came back: Dock where?'s tab rows leave out what its move closes",
   "main.js",
-  "`${this.nav.pickLead()}Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`",
-  "`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`"
+  "text: this.nav.pickLead(`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`)",
+  "text: `Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`"
  ],
  [
   "CAP2CK-7 (REV-CAP-2Ch's Low 1) a pane that came back: Dock where?'s New tab rows leave out what its move closes",
   "main.js",
-  "`${this.nav.pickLead(it.space)}Move this pane to a new tab in ${it.spaceName}`",
-  "`Move this pane to a new tab in ${it.spaceName}`"
+  "text: this.nav.pickLead(`Move this pane to a new tab in ${it.spaceName}`, it.space)",
+  "text: `Move this pane to a new tab in ${it.spaceName}`"
  ],
  [
   "CAP2CK-8 (REV-CAP-2Ch's Lows 1 and 2) a pane that came back: a tab row says what its move closes at the end, where a docked pane's hint line cuts it",
   "main.js",
-  "`${this.nav.pickLead()}Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`",
-  "`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)${this.nav.pickWords()}`"
+  "text: this.nav.pickLead(`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`)",
+  "text: `Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)${this.nav.movesWords({ kind: \"pick\" })}`"
  ],
  [
   "CAP2CK-9 (REV-CAP-2Ch's Low 2) a pane that came back: the @ list's row says what the pick closes at the end, where a docked pane's hint line cuts it",
   "main.js",
-  "      if (lead) return { text: `${lead}Show ${it.label} in this pane alone${it.own ? \" \\u00b7 the space it sits in\" : \"\"}`, click: \"show it\" };",
-  "      if (lead) return { text: `Show ${it.label} in this pane alone${it.own ? \" \\u00b7 the space it sits in\" : \"\"}${this.nav.pickWords()}`, click: \"show it\" };"
+  "      if (lead !== show) return { text: lead, click: \"show it\" };",
+  "      if (lead !== show) return { text: `${show}${this.nav.movesWords({ kind: \"pick\" })}`, click: \"show it\" };"
  ],
  [
   "CAP2CK-10 (REV-CAP-2Ch's Low 2) a HEAP row over a pane that came back: what the pick closes at the end of its words, cut there in a docked pane",
   "main.js",
-  "${other ? this.nav.pickLead() : \"\"}Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})` : \"\"}`",
-  "Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})${this.nav.pickWords()}` : \"\"}`"
+  "text: other ? this.nav.pickLead(say) : say",
+  "text: other ? `${say}${this.nav.movesWords({ kind: \"pick\" })}` : say"
  ],
  [
   "CAP2CK-11 (REV-CAP-2Ch's Low 2) a HEAP row let go on a pane that came back: what closed after the tracking's words, cut there in a docked pane",
@@ -74,8 +74,8 @@
  [
   "CAP2CK-12 (REV-CAP-2Ch's Low 2) a tab's words in a pane that came back: what the pick closes at their end",
   "main.js",
-  "${this.form === \"pane\" ? this.nav.pickLead() : \"\"}${what}${t.always ? \" \\u00b7 watched all the time\" : \"\"}`",
-  "${what}${t.always ? \" \\u00b7 watched all the time\" : \"\"}${this.form === \"pane\" ? this.nav.pickWords() : \"\"}`"
+  "text: this.form === \"pane\" ? this.nav.pickLead(words) : words",
+  "text: this.form === \"pane\" ? `${words}${this.nav.movesWords({ kind: \"pick\" })}` : words"
  ],
  [
   "CAP2CK-13 (CAP-2Cl) lone never counts the tab a dock into a new tab of its space adds: a New tab row's words say the comet pane alone in that space's only tab stays, while the cap closes it",
@@ -92,8 +92,8 @@
  [
   "CAP2CK-15 (CAP-2Cl) a pane's New tab row works out the cap without its new tab",
   "main.js",
-  "${this.nav.pickLead(it.space)}Move this pane to a new tab in",
-  "${this.nav.pickLead()}Move this pane to a new tab in"
+  "this.nav.pickLead(`Move this pane to a new tab in ${it.spaceName}`, it.space)",
+  "this.nav.pickLead(`Move this pane to a new tab in ${it.spaceName}`)"
  ],
  [
   "CAP2CK-16 (CAP-2Cl) the layout's New tab row works out the cap without its new tab",

@@ -211,7 +211,7 @@ export const SHUT_WAIT_MS = 10_000;
 // marked again), RAM's Close every comet. ((CAP-2Cj, the lead's call 2 on CAP-2Ci) A space picked in it makes it the one
 // kept: the pick stamps it as the newest (its record's `at`, as a dock's new pane is) and the cap closes the other comet
 // panes at once (capTo, this pane kept), as a move does, never this one; the hint line says what closed in a move's words
-// (point; the pick's words before it, pickWords). RAM's cap then counts it as any comet pane, and leaves the closing one.)
+// (point; the pick's words before it, pickLead). RAM's cap then counts it as any comet pane, and leaves the closing one.)
 // RAM's comet.js cameBack reads the mark the same ((CAP-2Ck, REV-CAP-2Ch's Nit 3) cap2c 9 checks it, on the records keptOpen
 // and point write).
 const cameBack = r => Boolean(r && typeof r === "object" && Number(r.back) > 0);
@@ -930,19 +930,27 @@ export class Nav {
     if (kept.length && !shut.length) return `; the comet pane in ${at(kept)} stays, showing nothing: it's alone in its space (${one})`;
     return shut.length ? `; the comet pane in ${at(shut)} closes, the one in ${at(kept)} stays, showing nothing (alone in its space): ${one}` : "";
   }
-  // ((CAP-2Cj, the lead's call 2 on CAP-2Ci) The end of a pick's words (the @ list's rows, a tab's, a HEAP row let go here)
-  // in a pane that came back (cameBack): a pick there makes it the one kept (point), so they say what the cap will close or
-  // empty, as a move's words do (movesWords: this pane spared); "" for any other pane, whose pick changes nothing else.)
-  // ((CAP-2Cl) GROWS: for a move's New tab row, its space (movesWords).)
-  pickWords(grows = null) {
-    const mine = this.myPane();
-    return mine && backPanes().has(mine) ? this.movesWords({ kind: "pick", grows }) : "";
+  // ((CAP-2Cm, REV-CAP-2Ck's Low 2) WHAT (a row's or a part's own words) with what the cap does to the other comet panes, as
+  // PLAN (capPlan's) has it: the verb first and the reason last, "Closes the comet pane in … · WHAT · comet keeps one pane
+  // for now"; WHAT alone when it does nothing. The hint line cuts its words to the pane's width (draw.js hintLine), and a
+  // docked pane is often 480 px wide or less: "The comet pane in api › server c…" lost the close there (REV-CAP-2Ck's probe 45),
+  // and the reason took 30 characters before the row's own words. ((CAP-2Cb) One alone in its space's only tab that shows a
+  // space is emptied, "Empties …", and stays; one that shows nothing isn't named: capPlan.)
+  capLead(what, { shut = [], empty = [] } = {}) {
+    if (!shut.length && !empty.length) return what;
+    const at = list => list.map(placeWord).join(", "), stays = "alone in its space, it stays";
+    const lead = !empty.length ? `Closes the comet pane in ${at(shut)}` : !shut.length ? `Empties the comet pane in ${at(empty)} (${stays})`
+      : `Closes the comet pane in ${at(shut)} and empties the one in ${at(empty)} (${stays})`;
+    return `${lead} \u00b7 ${what} \u00b7 comet keeps one pane for now`;
   }
-  // ((CAP-2Ck, REV-CAP-2Ch's Lows 1 and 2) The same as the first sentence of words, before " · " and the rest: "The comet pane
-  // in … closes (comet keeps one pane for now) · ", else "". The hint line cuts its words to the pane's width, and a docked
-  // pane is often 700 px wide or less: at the words' end, what closes was cut before it was named. The @ list's row, a tab's
-  // words, a HEAP row over the pane and a move's rows (main.js) begin with it.)
-  pickLead(grows = null) { const w = this.pickWords(grows); return w ? `${w.replace(/^; the /, "The ")} \u00b7 ` : ""; }
+  // ((CAP-2Cm) What a move from this pane does to the other comet panes, as docked()'s cap will do it (capPlan: this pane
+  // spared, moved()'s to close; GROWS: a New tab row's space, which the move gives a second tab).)
+  movePlan(grows = null) { return this.capPlan(null, this.myPane(), null, grows); }
+  // ((CAP-2Cj, the lead's call 2 on CAP-2Ci) WHAT, a pick's words (the @ list's rows, a tab's, a HEAP row held over the pane),
+  // ((CAP-2Ck) and a move's (its dock button, Dock where?'s rows), in a pane that came back (cameBack): a pick there makes it
+  // the one kept (point), so they say what the cap will close or empty, as a move's words do (capLead, this pane spared); WHAT
+  // alone in any other pane, whose pick changes nothing else. (CAP-2Cl) GROWS: for a move's New tab row, its space.)
+  pickLead(what, grows = null) { const mine = this.myPane(); return mine && backPanes().has(mine) ? this.capLead(what, this.movePlan(grows)) : what; }
   docked(cx) {
     const d = this.docking, m = this.m;
     if (!d || m.closed) return;

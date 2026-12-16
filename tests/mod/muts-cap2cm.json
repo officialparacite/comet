@@ -58,5 +58,23 @@
   "main.js",
   "if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;",
   "if (open === null || (open.includes(CONFIRM) && this.nav.lone(this.nav.ownPane)) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;"
+ ],
+ [
+  "CAP2CM-10 (REV-CAP-2Ck's Low 2) the cap's words before a move or a pick name the place before the verb: \"The comet pane in api › server closes\", so a docked pane's hint line cuts the verb at 480 px and narrower",
+  "nav.js",
+  "    const lead = !empty.length ? `Closes the comet pane in ${at(shut)}` :",
+  "    const lead = !empty.length ? `The comet pane in ${at(shut)} closes` :"
+ ],
+ [
+  "CAP2CM-11 (REV-CAP-2Ck's Low 2) the reason before the row's own words: \"Closes the comet pane in … (comet keeps one pane for now) · Move this pane …\"",
+  "nav.js",
+  "    return `${lead} \\u00b7 ${what} \\u00b7 comet keeps one pane for now`;",
+  "    return `${lead} (comet keeps one pane for now) \\u00b7 ${what}`;"
+ ],
+ [
+  "CAP2CM-12 (CAP-2Cm) the words for an emptied pane keep the place first: \"The comet pane in solo › 1 stays, showing nothing\"",
+  "nav.js",
+  "!shut.length ? `Empties the comet pane in ${at(empty)} (${stays})`",
+  "!shut.length ? `The comet pane in ${at(empty)} stays, showing nothing (${stays})`"
  ]
 ]

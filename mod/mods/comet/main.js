@@ -2495,7 +2495,8 @@ export class Monitor {
     if (t.here) return { text: `${what} shows here${t.always ? " \u00b7 watched all the time" : ""}` };
     // ((CAP-2Cj) A pane that came back: its pick closes the other comet pane (nav.js pickWords).) ((CAP-2Ck, REV-CAP-2Ch's
     // Low 2) Said first, as for the @ list's row: Whole Mac's words before it are long.)
-    return { text: `${this.form === "pane" ? this.nav.pickLead() : ""}${what}${t.always ? " \u00b7 watched all the time" : ""}`, click: this.form === "pane" ? "show it in this pane" : "show it" };
+    const words = `${what}${t.always ? " \u00b7 watched all the time" : ""}`;
+    return { text: this.form === "pane" ? this.nav.pickLead(words) : words, click: this.form === "pane" ? "show it in this pane" : "show it" };
   }
   // A tab's click: the layout marks its space, a pane shows it (nav.js markSpace, point).
   tabPick(id, cx) {
@@ -3785,9 +3786,9 @@ export class Monitor {
     // ((CAP-2Ck, REV-CAP-2Ch's Low 2) First: at the end, a docked pane's hint line cut it before naming it (560 px wide).)
     if (M.kind === "mark" && this.form === "pane") {
       if (it.marked) return { text: `${it.label} shows in this pane${it.own ? " \u00b7 the space it sits in" : ""}` };
-      const lead = this.nav.pickLead();
-      if (lead) return { text: `${lead}Show ${it.label} in this pane alone${it.own ? " \u00b7 the space it sits in" : ""}`, click: "show it" };
-      return { text: it.own ? `Show ${it.label} in this pane alone \u00b7 the space it sits in` : `Show ${it.label} in this pane alone (the mark and the other panes stay as they are)`, click: "show it" };
+      const show = `Show ${it.label} in this pane alone${it.own ? " \u00b7 the space it sits in" : ""}`, lead = this.nav.pickLead(show);
+      if (lead !== show) return { text: lead, click: "show it" };
+      return { text: it.own ? show : `${show} (the mark and the other panes stay as they are)`, click: "show it" };
     }
     if (M.kind === "mark") return it.marked ? { text: `${it.label} is the marked space: the comet layout shows it (each pane shows the space picked in it)` }
       : { text: `Mark ${it.label}: the comet layout shows it (each pane shows the space picked in it)${markOf() ? ", and comet stops watching the space marked now (unless it's watched all the time or a pane shows it)" : ""}`, click: "mark it" };
@@ -3806,13 +3807,13 @@ export class Monitor {
       // a pane that came back its move closes the comet pane kept elsewhere too (docked()'s cap, this pane spared): what
       // closes, first (nav.js pickLead; at the end a narrow pane's hint line cut it).)
       const moves = pane ? "" : this.nav.movesWords({ kind: "tab" });
-      return pane ? { text: `${this.nav.pickLead()}Move this pane to ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`, click: "move it there" }
+      return pane ? { text: this.nav.pickLead(`Move this pane to ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`), click: "move it there" }
         : moves ? { text: `Move comet to ${it.spaceName} \u203a ${it.label}, beside one of its terminals: it opens empty${moves}`, click: "move it there" }
         : { text: `Dock an empty comet in ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`, click: "dock it there" };
     }
     // ((CAP-2Cl) A new tab in its space: one alone in that space's only tab closes as the cap runs (nav.js movesWords).)
     const moves = pane ? "" : this.nav.movesWords({ kind: "tab", grows: it.space });
-    return pane ? { text: `${this.nav.pickLead(it.space)}Move this pane to a new tab in ${it.spaceName}`, click: "move it there" } : moves ? { text: `Move comet to a new tab in ${it.spaceName}: it opens empty${moves}`, click: "move it there" } : { text: `Dock an empty comet in a new tab in ${it.spaceName}`, click: "dock it there" };
+    return pane ? { text: this.nav.pickLead(`Move this pane to a new tab in ${it.spaceName}`, it.space), click: "move it there" } : moves ? { text: `Move comet to a new tab in ${it.spaceName}: it opens empty${moves}`, click: "move it there" } : { text: `Dock an empty comet in a new tab in ${it.spaceName}`, click: "dock it there" };
   }
   drawMenu(_cx) {
     if (!this.menu) return div().id("comet-menu-none").absolute().left(0).top(0).size(0);
@@ -4066,7 +4067,7 @@ export class Monitor {
         : { text: `Close the monitor for ${space} and clear the mark: comet stops watching it (unless it's watched all the time), and the panes showing it stay, showing nothing · \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" };
       // ((DOCK-2C2, the review's finding 4) In a pane a move; in the layout where its first row docks now (nav.js dockPlace).)
       // ((CAP-2Ck, REV-CAP-2Ch's Low 1) In a pane that came back a move closes the comet pane kept elsewhere: said first.)
-      case "dock": { if (this.form === "pane") return { text: `${this.nav.pickLead()}Move this pane to another tab or space`, click: "choose" };
+      case "dock": { if (this.form === "pane") return { text: this.nav.pickLead("Move this pane to another tab or space"), click: "choose" };
         const P = this.nav.dockPlace(), first = P.kind === "space" ? "In a new space, beside its terminal" : this.nav.besideRow(P).label;
         return { text: `Dock where? ${first}${P.kind === "space" ? "" : ", or in another tab or space"}`, click: "choose" }; }
       case "expand": return { text: `The monitor for ${space} in its own layout, filling the window`, click: "open it" };
@@ -6586,7 +6587,8 @@ export class Monitor {
     if (hd) { const other = hd.space !== (this.space?.id ?? null) ? shown(String((spaces() ?? []).find(x => x.id === hd.space)?.name ?? hd.space)) : null;
       // ((CAP-2Ck, REV-CAP-2Ch's Low 2) In a pane that came back, what the pick closes first: at the end, a docked pane's hint
       // line cut it before naming it ("…the comet pane in ap…" at 700 px).)
-      return line({ text: `${other ? this.nav.pickLead() : ""}Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})` : ""}`, click: null }, keys); }
+      const say = `Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})` : ""}`;
+      return line({ text: other ? this.nav.pickLead(say) : say, click: null }, keys); }
     if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) return line({ text: this.note.text, click: null }, keys);
     // (Part B2) Typing in the search bar: what it does, and how to leave it.
     if (this.filters.typing) return line({ text: this.filters.typingWords(), click: null }, keys);

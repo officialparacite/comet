@@ -1726,15 +1726,16 @@ if (on()) {
     w.h.commandLag = 0;
     // ((CAP-2Ck, REV-CAP-2Ch's Low 1) Its dock button's words and Dock where?'s rows say first what its move closes, the first
     // move's pane by the cap (they said only "Move this pane to …"), so this pane's hint line draws it at its width.)
-    const m = w.monitor(), LEAD = "The comet pane in api \u203a server closes (comet keeps one pane for now) \u00b7 ";
-    assert.equal(m.hintOf({ kind: "dock" })?.text, `${LEAD}Move this pane to another tab or space`, "(g) its dock button's words say first what its move closes");
+    // ((CAP-2Cm, REV-CAP-2Ck's Low 2) The verb first, the reason last.)
+    const m = w.monitor(), say = what => `Closes the comet pane in api \u203a server \u00b7 ${what} \u00b7 comet keeps one pane for now`;
+    assert.equal(m.hintOf({ kind: "dock" })?.text, say("Move this pane to another tab or space"), "(g) its dock button's words say first what its move closes");
     w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
     await w.click(await w.viaMore("top-dock"));
     const rowOf = f => m.menu.items.findIndex(f), iTab = rowOf(x => x.kind === "tab" && x.tab === "tb2"), iNew = rowOf(x => x.kind === "new" && x.space === "sp2");
     for (const [i, rest] of [[iTab, "Move this pane to rift \u203a 2, beside one of its terminals (the keyboard goes to that terminal)"], [iNew, "Move this pane to a new tab in api"]]) {
-      assert.equal(m.menuHint(i)?.text, `${LEAD}${rest}`, `(g) Dock where?'s row ${m.menu.items[i]?.label}: what its move closes, first`);
+      assert.equal(m.menuHint(i)?.text, say(rest), `(g) Dock where?'s row ${m.menu.items[i]?.label}: what its move closes, first`);
       await w.hover(`menu-${i}`);
-      assert(hintText(w).startsWith("The comet pane in api \u203a server closes"), `(g) drawn at this pane's width, the close named (${hintText(w)})`);
+      assert(hintText(w).startsWith("Closes the comet pane in api \u203a server"), `(g) drawn at this pane's width, the close named (${hintText(w)})`);
       await w.hover(`menu-${i}`, false);
     }
     w.h.ran.length = 0; w.h.events.length = 0; w.h.sharedWrites = [];
@@ -1862,7 +1863,8 @@ if (on()) {
 if (on()) {
   const asked = w => w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane);
   const comets = w => w.h.panes.filter(p => p.mod === "comet").map(p => p.pane);
-  const ONE = "comet keeps one pane for now", CLOSED = `The comet pane in api \u203a server closed: ${ONE}`, LEAD = `The comet pane in api \u203a server closes (${ONE}) \u00b7 `;
+  // ((CAP-2Cm, REV-CAP-2Ck's Low 2) The words before a pick: the verb first, the reason last.)
+  const ONE = "comet keeps one pane for now", CLOSED = `The comet pane in api \u203a server closed: ${ONE}`, say = what => `Closes the comet pane in api \u203a server \u00b7 ${what} \u00b7 ${ONE}`;
   const box = { x: 0, y: 0, width: 2000, height: 800 }, ev = (x, y, more = {}) => ({ position: { x, y }, local_position: { x, y }, bounds: box, modifiers: {}, ...more });
   // p50 came back (its record marked, showing nothing, as Nav keptOpen leaves it; TWO: a second record naming it, marked too)
   // beside OTHER (p91 in api › server; its record new1 showing api), whose copy K runs.
@@ -1896,7 +1898,7 @@ if (on()) {
     assert.equal(m.menu?.kind, "mark", "(a) … › Space shown: the @ list");
     const i = m.menu.items.findIndex(x => x.id === "sp2");
     await w.hover(`menu-${i}`);
-    assert.equal(hintText(w), `${LEAD}Show api in this pane alone`, `(a) its row's words say first what closes, as a move's row (${hintText(w)})`);
+    assert.equal(hintText(w), say("Show api in this pane alone"), `(a) its row's words say first what closes, as a move's row (${hintText(w)})`);
     await w.hover(`menu-${i}`, false);
     const t0 = Date.now();
     await w.click(`menu-${i}`);
@@ -1910,7 +1912,7 @@ if (on()) {
     const { w, k } = await backWorld(), m = w.monitor();
     assert(w.byId("top-tab:sp2"), `(b) api's tab is there (${w.ids(x => x.startsWith("top-tab"))})`);
     await w.hover("top-tab:sp2");
-    assert.equal(hintText(w).split("  ")[0], `${LEAD}api`, `(b) its words say first what closes (${hintText(w)})`);
+    assert.equal(hintText(w).split("  ")[0], say("api"), `(b) its words say first what closes (${hintText(w)})`);
     await w.hover("top-tab:sp2", false);
     const t0 = Date.now();
     await w.click("top-tab-name:sp2");
@@ -1926,7 +1928,7 @@ if (on()) {
     await w.frame(10);
     w.fire(w.tree().root, "on_window_mouse_move", ev(300, 200, { pressed_button: "left" }));
     await w.frame(10);
-    assert.equal(hintText(w), `${LEAD}Let go to track &1 zsh in comet (this pane then shows api)`, `(c) over it: the words say first what closes (${hintText(w)})`);
+    assert.equal(hintText(w), say("Let go to track &1 zsh in comet (this pane then shows api)"), `(c) over it: the words say first what closes (${hintText(w)})`);
     const t0 = Date.now();
     w.fire(w.tree().root, "on_window_mouse_up:left", ev(300, 200, { button: "left", click_count: 1 }));
     await w.frame(10);
@@ -1946,7 +1948,7 @@ if (on()) {
     await w.click(await w.viaMore("top-chip"));
     const i = m.menu?.items.findIndex(x => x.id === "sp2") ?? -1;
     await w.hover(`menu-${i}`);
-    assert.equal(hintText(w), `The comet pane in solo \u203a 1 stays, showing nothing: it's alone in its space (${ONE}) \u00b7 Show api in this pane alone`, `(d) its row's words: first, p80 stays, showing nothing (${hintText(w)})`);
+    assert.equal(hintText(w), `Empties the comet pane in solo \u203a 1 (alone in its space, it stays) \u00b7 Show api in this pane alone \u00b7 ${ONE}`, `(d) its row's words: first, p80 emptied and staying (${hintText(w)})`);
     await w.hover(`menu-${i}`, false);
     await w.click(`menu-${i}`);
     assert.deepEqual([asked(w), m.note?.text, recs(w).new1, recs(w).tok1?.point], [[], LONE, { pane: "p80", beside: "p70", at: 7 }, "sp2"], `(d) nothing closed, p80 emptied, the move's words (${m.note?.text})`);
@@ -2004,7 +2006,7 @@ if (on()) {
       await w.frame(10);
       w.fire(w.tree().root, "on_window_mouse_move", ev(200, 200, { pressed_button: "left" }));
       await w.frame(10);
-      drawn("held over it", /^The comet pane in api \u203a server closes/);
+      drawn("held over it", /^Closes the comet pane in api \u203a server/);
       w.fire(w.tree().root, "on_window_mouse_up:left", ev(200, 200, { button: "left", click_count: 1 }));
       await w.frame(10);
       S.setShared("ram.track.drag", null);
@@ -2013,13 +2015,43 @@ if (on()) {
       await w.click(await w.viaMore("top-chip"));
       const i = m.menu.items.findIndex(x => x.id === "sp2");
       await w.hover(`menu-${i}`);
-      drawn("its row", /^The comet pane in api \u203a server closes/);
+      drawn("its row", /^Closes the comet pane in api \u203a server/);
       await w.hover(`menu-${i}`, false);
       await w.click(`menu-${i}`);
     }
     await w.frame(10);
     assert.deepEqual(asked(w), ["p91"], `${at}: the pick closed p91 (${JSON.stringify(asked(w))})`);
     drawn("after the pick", /^The comet pane in api \u203a server closed: /);
+    await S.closeCopy(k);
+    noErrors(w);
+  }
+  // (h) ((CAP-2Cm, REV-CAP-2Ck's Low 2) Narrower still (the review's probe 45): Dock where?'s tab and New tab rows at 480 and
+  // 400 px, the @ list's row at 440, the dock button at 400 and a HEAP row at 360 px: the verb first, so each drawn line
+  // begins with "Closes the comet pane", and the whole words end with the reason. (With the close first but its verb after the
+  // place, the line read "The comet pane in api › server c…" at 480 px, the dock button's "The comet pane in api › serve…" at
+  // 400.)
+  for (const [width, site] of [[480, "a tab row"], [480, "a New tab row"], [400, "a tab row"], [400, "a New tab row"], [440, "the @ list's row"], [400, "the dock button"], [360, "a HEAP row"]]) {
+    const { w, k } = await backWorld(), m = w.monitor(), at = `(h) ${width} px, ${site}`;
+    await w.resize(width, 700);
+    let whole = null;
+    if (site === "a HEAP row") {
+      S.setShared("ram.track.drag", { at: Date.now(), space: "sp2", terminal: "t70", label: "&1 zsh" });
+      await w.frame(10);
+      w.fire(w.tree().root, "on_window_mouse_move", ev(150, 200, { pressed_button: "left" }));
+      await w.frame(10);
+    } else {
+      w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+      if (site === "the dock button") { await w.hover(await w.viaMore("top-dock")); whole = m.hintOf({ kind: "dock" })?.text; }
+      else {
+        await w.click(await w.viaMore(site === "the @ list's row" ? "top-chip" : "top-dock"));
+        const i = m.menu.items.findIndex(site === "the @ list's row" ? x => x.id === "sp2" : site === "a tab row" ? x => x.kind === "tab" && x.tab === "tb2" : x => x.kind === "new" && x.space === "sp2");
+        await w.hover(`menu-${i}`);
+        whole = m.menuHint(i)?.text;
+      }
+    }
+    assert.match(hintText(w), /^Closes the comet pane/, `${at}: drawn, the verb first (${hintText(w)})`);
+    if (whole !== null) assert.match(whole, /^Closes the comet pane in api \u203a server \u00b7 .+ \u00b7 comet keeps one pane for now$/, `${at}: the whole words, the reason last (${whole})`);
+    S.setShared("ram.track.drag", null);
     await S.closeCopy(k);
     noErrors(w);
   }
@@ -2044,7 +2076,7 @@ if (on()) {
     w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
     await w.click(await w.viaMore("top-dock"));
     const i = m.menu.items.findIndex(x => x.kind === "new" && x.space === "sp4");
-    assert.equal(m.menuHint(i)?.text, `The comet pane in solo \u203a 1 closes (${ONE}) \u00b7 Move this pane to a new tab in solo`, `(a) its New tab in solo row: p80 closes (${m.menuHint(i)?.text})`);
+    assert.equal(m.menuHint(i)?.text, `Closes the comet pane in solo \u203a 1 \u00b7 Move this pane to a new tab in solo \u00b7 ${ONE}`, `(a) its New tab in solo row: p80 closes (${m.menuHint(i)?.text})`);
     w.h.ran.length = 0;
     await w.click(`menu-${i}`);
     for (let n = 0; n < 6; n++) await S.advance(60);
