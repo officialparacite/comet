@@ -3,9 +3,12 @@
 // to see files being read or written when I don't have anything running on that terminal", "I said comet is a visual
 // debugger and this is not something one would want in a visual debugger" (he tracked `&3 sleep 10`; the live files were
 // other terminals' processes let in by their alerts: treevis.js `alone`, ALERT-2Cd/2Ce, which we built). And "closing init
-// does not forget the last terminal I was monitoring", "I close a tab and open it again, it does [resume] from whichever
-// process I was previously watching. That's just bad design". Checks that act as he did, under Herdr's redraw rule (the
-// stub's default), reading what's drawn a frame on:
+// does not forget the last terminal I was monitoring so it opens automatically the last tab I was watching on init even
+// after closing and reopening it" (Init: comet's Whole Mac), then "also I close a tab and open it again, it does not resume
+// from whichever process I was previously watching. That's just bad design. That kinda of behavior is not there anywhere.
+// Why would anyone assume it does that." (the lead read the two together as: resuming is the bad design). The search
+// narrowing as a tracked terminal does is the lead's call, stated to him without objection, not his words. Checks that act
+// as he did, under Herdr's redraw rule (the stub's default), reading what's drawn a frame on:
 //    1. a HEAP row let go on a docked pane tracking T3 (sleep, touching nothing) while T1's ssh reads ~/.ssh/id_ed25519
 //       (an alert) and reads, writes and makes other files, T1's scp having ended: every frame for 3 s nothing of T1
 //       (no tree row, comet, cable, ripple, process or files Inspector row, history row, red); every count T3's (the

@@ -52,7 +52,8 @@ function sameSet(a, b, where, probe = [], list = true) {
 // the same object; a picture with none unseen is itself).)
 const SEEN_PIC = new WeakMap();
 // ((TRACK-2C, re-aimed: merge-r2's set lets every alert's process and file into a search, its ids or a tracked terminal,
-// which tree mode no longer does; the owner, Dec 16: "comet is a visual debugger") Under such a target merge-r2's set is
+// which tree mode no longer does; the owner, Dec 16, of a tracked terminal: "comet is a visual debugger"; ((TRACK-2Cc) a search
+// narrowing the same way is the lead's call, not his words) Under such a target merge-r2's set is
 // asked with the picture's alerts left out (none of them lets anything in), so the two answer alike: P's own touches alone.)
 const QUIET_PIC = new WeakMap();
 const quietOf = pic => { if (!pic || typeof pic !== "object" || !(pic.alerts ?? []).length) return pic; let c = QUIET_PIC.get(pic); if (!c) { c = { ...pic, alerts: [], unseen: 0 }; QUIET_PIC.set(pic, c); } return c; };

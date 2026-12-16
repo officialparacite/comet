@@ -35,7 +35,8 @@ const madeFor = key => { let m = MADE.get(key); if (!m) { if (MADE.size >= 32) M
 
 // ((TRACK-2C; the owner, Dec 16 2026: "comet is a visual debugger", after a view tracking his idle `&3 sleep 10` showed
 // other terminals' ssh alerts with all their files, which we had let in: treevis.js `alone`, ALERT-2Cd/2Ce) A narrowed view
-// (a tracked terminal, a search) shows only its target: the processes its visible set shows (P, treevis.js). Its lens
+// (a tracked terminal, a search: ((TRACK-2Cc) the search narrowing the same way is the lead's call, stated to him without
+// objection, not his words)) shows only its target: the processes its visible set shows (P, treevis.js). Its lens
 // (narrowLens) carries P, so every reader that takes an entry through the lens sees only P's touches of it (procEntry: its
 // `who` rows of P's processes, its deletion only when one of them made it, `last`, `did` and a late touch's `real` from
 // those), and only the alerts P's processes raised (pAlerts, pAlertPaths, times). The chips, when they narrow too, see

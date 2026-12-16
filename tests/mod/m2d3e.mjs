@@ -116,7 +116,8 @@ if (on(2)) {
 if (on(3)) {
   // (cargo reads Cargo.toml and writes target/y; a `cat` that read ~/.ssh/id_rsa 0.4 s ago has ended and left the picture's
   // processes, its alert still unseen.) ((TRACK-2C, re-aimed: it asserted the alert's file lit by its alert under the
-  // search, the exception we had built; the owner, Dec 16: "comet is a visual debugger") The search "cargo" narrows the
+  // search, the exception we had built; the owner, Dec 16, of a tracked terminal: "comet is a visual debugger"; ((TRACK-2Cc)
+  // a search narrowing the same way is the lead's call, not his words) The search "cargo" narrows the
   // tree to cargo's rows alone: the alert's file is no row, not in the files Inspector, not red; cleared, it's back at once.
   const SECRET = "/Users/x/.ssh/id_rsa", CAT = "9@1/cat", G = "3@1/cargo";
   const w = await world({ pics: [], history: 300 }), m = w.monitor(), F = m.filters;

@@ -228,7 +228,8 @@ export function treeVisible(pic, o = {}) {
   if (count !== null) shownProcs = ranked(shownProcs, o.rank === "recent" ? "recent" : "busiest").slice(0, count);
   const P = new Set(shownProcs.map(p => p.id));
   // ((TRACK-2C; the owner, Dec 16 2026: "why would I even want to see files being read or written when I don't have anything
-  // running on that terminal", "comet is a visual debugger") TARGET: a tracked terminal or a search narrows the view to its
+  // running on that terminal", "comet is a visual debugger", said of a view tracking his terminal; ((TRACK-2Cc) a search
+  // narrowing the same way is the lead's call, stated to him without objection, not his words) TARGET: a tracked terminal or a search narrows the view to its
   // target, P: the picked comet shows only when it's one of them (main.js drops a pick outside it as the narrowing starts),
   // and no other process comes in for its alerts (ALERT-2Cd's `alone` and ALERT-2Ce's alarm rule, which let every alert's
   // process in with its comet, cable and other files, are gone).)

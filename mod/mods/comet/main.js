@@ -5152,7 +5152,8 @@ export class Monitor {
   // The history rows of the spaces shown, newest first.
   histProcs() { return this.histOn() ? this.histNarrow(this.histView().procs(this.histSpaces()), "procs") : []; }
   histFiles() { return this.histOn() ? this.histNarrow(this.histView().files(this.histSpaces()), "files") : []; }
-  // ((TRACK-2C; the owner, Dec 16: "comet is a visual debugger") A narrowed view's history halves (the drawn layout's lens
+  // ((TRACK-2C; the owner, Dec 16, of a view tracking his terminal: "comet is a visual debugger"; ((TRACK-2Cc) a search
+  // narrowing the same way is the lead's call, stated to him without objection, not his words) A narrowed view's history halves (the drawn layout's lens
   // with its target, lens.js narrowLens): its target's alone. A process below the line is the target's when it's one of the
   // visible set's (NV.procs) or, ended, it ran in the tracked terminal (its row's `terminal`) and matches the search (the
   // bar's pattern over its name and command line, as the search reads a running one); a file keeps only its touches by the

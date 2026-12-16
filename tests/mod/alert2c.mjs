@@ -828,7 +828,8 @@ if (on(10)) {
     assert.deepEqual([LS, CT, ST, CT2].map(id => ft.get(id)?.map(t => t.det)), [[true], [false], [false], [false]], "10a folderTouches: a folder's details read carries det, its listing (a read newer than its details, or with it) not");
   }
   // (b) ((TRACK-2C, re-aimed: it asserted a search kept a file lit for its alert while its alarm lived, and cat shown for
-  // its alert with its src/x.rs, the exception we had built; the owner, Dec 16: "comet is a visual debugger") A search for
+  // its alert with its src/x.rs, the exception we had built; the owner, Dec 16, of a tracked terminal: "comet is a visual
+  // debugger"; ((TRACK-2Cc) a search narrowing the same way is the lead's call, not his words) A search for
   // nvim never shows cat's alert: .env is no lit row (the whole space's unlit one), never red, cat never on the map, its
   // src/x.rs never lit, while cat's read lives and after it (the prompt's stat or ls's then); nvim's row lit throughout.
   // (ALERT2C_HOW: only the ways whose words hold it.)

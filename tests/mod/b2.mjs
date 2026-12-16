@@ -3080,7 +3080,8 @@ if (on()) {
     const shownNames = () => [...F.last.procs].map(id => CAT.procs.find(p => p.id === id).name).sort();
     assert(shownNames().includes("cargo") && !shownNames().includes("nvim") && !shownNames().includes("git"), `cargo's comets: ${shownNames()}`);
     // ((TRACK-2C, re-aimed: it asserted "cat for its alert", the alert exception we had built) A search shows only what it
-    // matches: cat's alert lets nothing in (the owner, Dec 16: "comet is a visual debugger").)
+    // matches: cat's alert lets nothing in (the owner, Dec 16, of a tracked terminal: "comet is a visual debugger";
+    // ((TRACK-2Cc) a search narrowing the same way is the lead's call, not his words).)
     assert(!shownNames().includes("cat"), "a search for cargo: cat isn't shown for its alert");
     await w.key("(", { key_char: "(" });
     assert.deepEqual([F.find, F.good, F.bad()], ["cargo(", "cargo", true], "an invalid pattern keeps the last good filter");
