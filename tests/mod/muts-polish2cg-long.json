@@ -1,0 +1,44 @@
+[
+ [
+  "PL-0 comment only (must survive)",
+  "life.js",
+  "      // once and still (no loops: nothing of a life going on), until its death's layout or the next take lays it out (it goes,\n",
+  "      // once and still (no loops: no sign of a life going on), until its death's layout or the next take lays it out (it goes,\n"
+ ],
+ [
+  "PL-1 a row whose life ran out on a back layout drawn at its bulb's end flickering, as before (25b6794e)",
+  "life.js",
+  "      if (left <= 0 && u.aged > 0 && !Number.isFinite(over)) { dying = null; target = low; back = true; }\n",
+  ""
+ ],
+ [
+  "PL-2 the chips' counts as of the layout's clock on a back layout (its dead rows' files counted live)",
+  "main.js",
+  "    if (BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) {",
+  "    if (false) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) {"
+ ],
+ [
+  "PL-3 an alert's file counted on a back layout while its row is drawn dead",
+  "main.js",
+  " && (back === null || C.lives(q, back)) : entryLives(",
+  " : entryLives("
+ ],
+ [
+  "PL-4 the files Inspector's rows of dead rows kept on a back layout",
+  "main.js",
+  "all = ends ? all1.filter(alive) : all1,",
+  "all = all1,"
+ ],
+ [
+  "PL-5 the files Inspector's rows not described again on the way back (the first frame's files count as before the spell)",
+  "main.js",
+  "    if (this.filesPart && this.treeOn() && this.deadOnBack()) this.F = this.filesDescribe();\n",
+  ""
+ ],
+ [
+  "PL-6 a death's layout waiting on a staged job draws nothing meanwhile (rows dying in that wait counted live)",
+  "main.js",
+  "if (death && BACK_LAYOUTS.has(this.L)) this.deadDraw(cx); this.lifeTimer(cx, 250, death); return; }",
+  "this.lifeTimer(cx, 250, death); return; }"
+ ]
+]

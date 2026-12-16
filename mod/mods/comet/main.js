@@ -944,6 +944,9 @@ export class Monitor {
     // ((POLISH-2Cg, REV-POLISH-2Ce's issue 1; its trial fix) ASKED: whether awayDraw asked the parts that draw the counts to draw
     // this spell (a spell marked); CAUGHT: whether flowCatch stepped the flow and so worked the counts out again.)
     const asked = this.awayDrawn === true, caught = this.flowCatch();
+    // ((POLISH-2Cg, item 4) A row whose life ran out while away, on this layout: the files Inspector's rows described again
+    // without its files before the first frame back draws them (filesDescribe), as the counts leave them out (counts).)
+    if (this.filesPart && this.treeOn() && this.deadOnBack()) this.F = this.filesDescribe();
     this.awayDrawn = false;
     this.backDue = new Set(LIFE_LAYERS);
     this.backFresh = true;
@@ -2931,6 +2934,10 @@ export class Monitor {
     // plain `/`).)
     const F = this.flow, took = F?.took ?? null, now = F && took === L ? F.now : this.now();
     if (took !== L && this.countsShown !== undefined) return this.countsShown;
+    // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back (BACK_LAYOUTS), the live files as of now (LiveCounts.take
+    // of the same picture again: only what ran out is let go), so a file whose row's life ran out while away isn't counted
+    // while its row is drawn dead (life.js lifeOf), until its death's layout or the next take.)
+    if (BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) { k.n = this.liveCounts.take(p, t, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, null); k.asOf = t; k.took = undefined; } }
     if (k.took === undefined || k.took !== took || (due && now >= k.next)) {
       const C = this.liveCounts;
       k.shown = C.shown(now, this.pathWaits(L), took === L);
@@ -3052,15 +3059,18 @@ export class Monitor {
     // ((MOD-2C4g, REV-MOD-2C4f's finding 1) By the flow's clock once it has taken L, as counts'.)
     const took = L ? this.flow?.took ?? null : null, now = L && took === L ? this.flow.now : this.now();
     if (L && took !== L && this.alertsShown !== undefined) return this.alertsShown;
+    // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back, an alert's file counts while its row lives as of now
+    // (BACK: counts' clock there), as its row is drawn.)
+    const back = L && BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now) ? Math.max(L.now, this.now()) : null;
     // ((MOD-2C4f) A held alert's row lighting moves it on only when DUE says, as counts'.)
-    if (c && c.p === p && c.L === L && c.took === took && !(due && now >= c.next)) return c.n;
+    if (c && c.p === p && c.L === L && c.took === took && !(due && now >= c.next) && (back === null || c.asOf === back)) return c.n;
     const C = L ? this.liveCounts : null, waits = L ? this.pathWaits(L) : null;
     // ((ALERT-2Cc, the lead's rule, Dec 15) An alert's file counts while it's drawn as one: its touch that's more than a
     // details read living (the layout's L.alarms; a change whose row's light waits as it was: LiveCounts.alarmShown, by
     // that entry's own touches alone, the picture's alerts being the change's), so a later ls -la or prompt stat of it
     // counts none.)
     const lit = L ? this.litFn() : null, old = L ? this.heldAlarmEnd(L, lit) : null;
-    const lives = C ? q => C.alarmShown(q, L.now, waits, now, L.alarms ?? null, old) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floorFor(shared(FLOOR_KEY), p?.at ?? Date.now()));
+    const lives = C ? q => C.alarmShown(q, L.now, waits, now, L.alarms ?? null, old) && (back === null || C.lives(q, back)) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floorFor(shared(FLOOR_KEY), p?.at ?? Date.now()));
     // ((SHOW-M8, the review of SHOW-M7's finding 6) The alerts' files sorted out once a picture (tabs.js alertPaths: a
     // death's layout, up to 30 a second with Busy folders open, sorted every alert again), the lives pass a layout.)
     const P = c && c.p === p ? c.P : alertPaths(p);
@@ -3070,7 +3080,7 @@ export class Monitor {
     const n = alertFiles(p, lives, P);
     let next = Infinity;
     if (C && waits !== null) for (const q of P.files) { const at = C.heldTo(q, waits); if (at !== null && at > now && at < next) next = at; }
-    this.alertsFor = { p, L, P, n, took, next };
+    this.alertsFor = { p, L, P, n, took, next, asOf: back };
     if (!L || took === L) this.alertsShown = n;
     return this.alertsFor.n;
   }
@@ -5065,6 +5075,26 @@ export class Monitor {
     // in the frame before (a row goes at most that much later), not one or two of them.)
     if (ev) this.lifeTimer(cx, ev.death ? Math.max(ev.at - u.now + LIFE_PAST, (this.deathAt ?? -Infinity) + DEATH_EVERY_MS - Date.now()) : ev.at - u.now, ev.death);
   }
+  // ((POLISH-2Cg, item 4) Whether the layout drawn is one drawn on a first frame back (BACK_LAYOUTS) with a row whose life has
+  // run out by now (its end, the lights taken: lifeEnds), which it draws dead until its death's layout or the next take.)
+  deadOnBack() {
+    const L = this.L;
+    if (L?.mode !== "tree" || !BACK_LAYOUTS.has(L)) return false;
+    const ends = this.lifeEnds(), now = this.now();
+    if (!ends) return false;
+    for (const r of L.rows ?? []) if (lives(r) && r.ticks > 0 && ends.get(r.key) <= now) return true;
+    return false;
+  }
+  // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back whose death's layout waits: the rows, meters and files rows
+  // drawn again (those whose life ran out drawn dead: life.js lifeOf), the files Inspector's rows described again without
+  // theirs, and the bar, its chips, the strips and the kinds menu drawn with the counts as of now (counts, alertCount).)
+  deadDraw(cx) {
+    if (this.closed || this.L?.mode !== "tree") return;
+    this.canvas.redraw({ world: true }, cx);
+    if (this.filesPart && this.treeOn()) { this.F = this.filesDescribe(); this.filesRedraw(); }
+    const key = { key: this.pk };
+    this.mapPart?.meters?.set_props(key); this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key);
+  }
   lifeTimer(cx, ms, death) {
     if (!cx?.timer || this.closed) return;
     const wait = Math.max(16, Math.round(ms)), due = Date.now() + wait;
@@ -5076,7 +5106,9 @@ export class Monitor {
       this.lifeDue = null;
       if (this.closed || !this.pic || this.L?.mode !== "tree" || this.offSeen()) return;
       // (LAG: not during a drag, a wheel or a pinch of the map ((S2A) or a scroll of the list): a little later.)
-      if (this.gesture() || this.stagingNow()) { this.lifeTimer(cx, 250, death); return; }
+      // ((POLISH-2Cg, item 4) A death's layout waiting so on a layout drawn on a first frame back (a take staged first, as the
+      // gate's after its 180 s spell): the rows whose life ran out drawn dead now and the counts without them (deadDraw).)
+      if (this.gesture() || this.stagingNow()) { if (death && BACK_LAYOUTS.has(this.L)) this.deadDraw(cx); this.lifeTimer(cx, 250, death); return; }
       // ((S2C) In stages when heavy: relaySoon.)
       if (death) { this.lifeAfter = this.now(); this.deathAt = Date.now(); this.relaySoon(cx); }
       else { this.canvas.redraw({ world: true }, cx); if (this.filesPart) this.filesRedraw(); }
@@ -5491,7 +5523,9 @@ export class Monitor {
     if (L?.mode !== "tree" || !pic || !cx?.timer || F.good || F.typing || this.tracked()) return false;
     this.counts();
     const C = this.liveCounts;
-    if (!C || C.pic !== pic || C.now !== L.now) return false;
+    // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back the live files are counted as of now (counts), so their
+    // clock may be past the layout's.)
+    if (!C || C.pic !== pic || (C.now !== L.now && !(BACK_LAYOUTS.has(L) && C.now > L.now))) return false;
     // ((SHOW-M8, the review of SHOW-M7's finding 2) A staged picture or relayout begun before the click begins again from
     // its visible set with the new chips, as relayout() has it: committed between the two turns with the old chips', it
     // would put their dims and cables back.)
@@ -6455,7 +6489,11 @@ export class Monitor {
     const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesLens(this.L), log: logOf(this.pic, this.filters?.health) }) : [];
     const all0 = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [];
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the tree's rows show them: filesFollow.)
-    const all = this.treeOn() ? this.filesFollow(all0) : all0, rows = this.filesHeld(on ? this.filesLive(all) : all);
+    // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back, a file whose tree row's life ran out (its end, the lights
+    // taken, as of now) left out, as its row is drawn dead (life.js lifeOf) until its death's layout or the next take.)
+    const L = this.L, ends = this.treeOn() && BACK_LAYOUTS.has(L) ? this.lifeEnds() : null, t = this.now();
+    const alive = f => { const r = ends ? rowFor(L, f?.path) : null, e = r ? ends.get(r.key) : undefined; return !(e <= t); };
+    const all1 = this.treeOn() ? this.filesFollow(all0) : all0, all = ends ? all1.filter(alive) : all1, rows = this.filesHeld(on ? this.filesLive(all) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
     // ((FIX) The line fixed in the middle, in a column and slid out alike (the owner's choice in the design questions; the
     // lead's corrected bullet, Dec 12 ~04:30): P3's halfRide and P3b's halfFit reverted. Slid out, its live half lists every

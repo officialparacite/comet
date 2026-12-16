@@ -382,6 +382,9 @@ LIST_SUITES["muts-polish2cf-zoom.json"] = "polish2c.mjs"
 # ((POLISH-2Cg, REV-POLISH-2Ce's issue 1) A look away no check saw: the copy's own timers mark the spell (main.js offSeen), and
 # an unmarked one's step back draws the counting parts (drawnAgain): polish2c.mjs (POLISH_ONLY=counts).)
 LIST_SUITES["muts-polish2cg-counts.json"] = "polish2c.mjs"
+# ((POLISH-2Cg, REV-POLISH-2Ce's issue 3) After a spell longer than Row life: dead rows drawn dead and counted out on a back
+# layout (life.js lifeOf, main.js counts, alertCount, filesDescribe, deadDraw): polish2c.mjs (POLISH_ONLY=long).)
+LIST_SUITES["muts-polish2cg-long.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

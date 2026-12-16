@@ -1,1160 +1,1160 @@
 [
-[
-"MOD2C4-0 (comment only, must survive)",
-"tree.js",
-"      // ((MOD-2C4) A folder's own entry counts once it has a touch (foOf), as a file's.)",
-"      // ((MOD-2C4) A folder's own entry counts as a file's once touched (foOf).)"
-],
-[
-"MOD2C4-1 (item 1) no folder entry is a row's (foOf false)",
-"tree.js",
-"  const foOf = e => Boolean(e?.folder && !e.folded) && lastOf(e) !== null;",
-"  const foOf = e => false && Boolean(e?.folder && !e.folded) && lastOf(e) !== null;"
-],
-[
-"MOD2C4-2 (item 1) the index leaves folder entries out (f238fa4's tree.js:406)",
-"tree.js",
-"      const fo = foOf(e), counts = (fo || !(e.folder && !e.folded)) && (sens || ownOut.size === 0 || !ownOut.has(p));",
-"      const fo = foOf(e), counts = !(e.folder && !e.folded) && (sens || ownOut.size === 0 || !ownOut.has(p));"
-],
-[
-"MOD2C4-3 (item 1) the whole path leaves touched folders out (f238fa4's tree.js:504-505; the chips' lens takes it)",
-"tree.js",
-"      if (folder && !fo && !(whole && mine)) return;",
-"      if (folder && !(whole && mine)) return;"
-],
-[
-"MOD2C4-4 (item 1) the entry at \"\" dropped (f238fa4's tree.js:401)",
-"tree.js",
-"      if (!e || typeof e.path !== \"string\" || (!e.path && !e.folder)) return;\n      const p = e.path;",
-"      if (!e || typeof e.path !== \"string\" || !e.path) return;\n      const p = e.path;"
-],
-[
-"MOD2C4-5 (item 1) the space's row not lit by its own entry (self ignored)",
-"tree.js",
-"    if (self) { live = true; newest = self.t; best = self; }",
-"    if (self) { self = null; }"
-],
-[
-"MOD2C4-6 (item 1) a self-lit row drawn plain",
-"treedraw.js",
-"export const plainRow = r => !r?.self && (Boolean(r?.pinned) || (r?.space != null && !r.gray && !r.sens && !r.sensIn));",
-"export const plainRow = r => (Boolean(r?.pinned) || (r?.space != null && !r.gray && !r.sens && !r.sensIn));"
-],
-[
-"MOD2C4-7 (item 1) a folder's own record leaves its node a file's",
-"tree.js",
-"      else if (x.fo) n.dir = true;\n      queue(n).pLive = true;",
-"      queue(n).pLive = true;"
-],
-[
-"MOD2C4-8 (item 1) the visible set keeps every folder plain (f238fa4's treevis.js:420, 461)",
-"treevis.js",
-"const plainOf = e => Boolean(e.folder && !e.folded) && !(Number.isFinite(e.last) || typeof e.gone === \"number\");",
-"const plainOf = e => Boolean(e.folder && !e.folded);"
-],
-[
-"MOD2C4-9 (item 1) the chips leave folder entries out (f238fa4's tabs.js:172)",
-"tabs.js",
-"  if (!e || (e.folded && !e.did) || lastIn(e) === null) return out;",
-"  if (!e || (e.folder && !e.folded) || (e.folded && !e.did) || lastIn(e) === null) return out;"
-],
-[
-"MOD2C4-10 (item 1) a folder's files row without its slash",
-"files.js",
-"const slashOf = (name, dir) => dir && !name.endsWith(\"/\") ? `${name}/` : name;",
-"const slashOf = (name, dir) => name;"
-],
-[
-"MOD2C4-11 (item 1) the files Inspector's head counts the folders as files",
-"files.js",
-"  kids.push(filesHead(rows.length - dirs, badge",
-"  kids.push(filesHead(rows.length, badge"
-],
-[
-"MOD2C4-12 (item 1) a process's moment leaves its folders out (f238fa4's halves.js:147)",
-"halves.js",
-"    if (!Array.isArray(who) || typeof e.path !== \"string\" || (e.folded && !e.did) || (e.folder && !e.folded && !(Number.isFinite(e.last) || typeof e.gone === \"number\"))) continue;",
-"    if (!Array.isArray(who) || typeof e.path !== \"string\" || (e.folder && !e.folded) || (e.folded && !e.did) || (e.folder && !e.folded && !(Number.isFinite(e.last) || typeof e.gone === \"number\"))) continue;"
-],
-[
-"MOD2C4-13 (item 1) History's folder entries lose their slash",
-"history.js",
-"    ...(e.folder && !e.folded ? { dir: true } : {}) };",
-"    };"
-],
-[
-"MOD2C4-14 (item 1) History keeps no folder (f238fa4's history.js:328)",
-"history.js",
-"      const ok = last !== null && !(e.folder && e.folded) && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));\n      if (full || dup",
-"      const ok = last !== null && !e.folder && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));\n      if (full || dup"
-],
-[
-"MOD2C4-15 (item 1) the flow takes no folder touch (no ripple, no cable for find)",
-"flow.js",
-"    if (!e || typeof e.path !== \"string\" || !e.folder || e.folded || !Array.isArray(e.who) || !(Number.isFinite(e.last) || typeof e.gone === \"number\")) continue;\n    let last = null;",
-"    if (!e || typeof e.path !== \"string\" || !e.folder || e.folded || !Array.isArray(e.who) || !(Number.isFinite(e.last) || typeof e.gone === \"number\") || true) continue;\n    let last = null;"
-],
-[
-"MOD2C4-16 (item 1) a cable from a process's file touches alone (find none)",
-"flow.js",
-"      const lt = lastTouch(pr), lf = lastFolderTouch(C.pic, pr.id), last = lf && (!lt || lf.t > lt.t) ? lf : lt;",
-"      const lt = lastTouch(pr), lf = null, last = lf && (!lt || lf.t > lt.t) ? lf : lt;"
-],
-[
-"MOD2C4-17 (item 1) a sensitive place's row not red with its ⚠",
-"tree.js",
-"    const w = whoLastOf(be), pr = w ? byId.get(w[0]) : null, sens = Boolean(r.node?.items.some(it => it.sens && (r.kind === \"file\" || it.fo)));",
-"    const w = whoLastOf(be), pr = w ? byId.get(w[0]) : null, sens = r.kind === \"file\" && Boolean(r.node?.items.some(it => it.sens));"
-],
-[
-"MOD2C4-18 (item 1) a gray folder counts its own touch in its +N",
-"tree.js",
-"  const selfW = r => { const x = ix?.recs.get(r.key); return x !== undefined && x.fo && !x.dir && x.a === r.a ? x.w : 0; };",
-"  const selfW = r => 0;"
-],
-[
-"MOD2C4-19 (item 1) a busy row's hover list leaves its folders out (f238fa4's list.js:124) (re-aimed MERGE-2M2b2: ROWLIFE-2C's alive() on its line)",
-"list.js",
-"    if (t === null || !alive(t, now, L)) continue;\n    const a = PL.abs(path);",
-"    if (t === null || !alive(t, now, L) || (e.folder && !e.folded)) continue;\n    const a = PL.abs(path);"
-],
-[
-"MOD2C4-20 (item 1) a folder row's words not from its own entry (no library words)",
-"main.js",
-"    const at = r.kind === \"file\" && Array.isArray(r.members) ? r.members[0] : r.kind === \"dir\" && Array.isArray(r.members) && r.members.includes(r.key) ? r.key : null;",
-"    const at = r.kind === \"file\" && Array.isArray(r.members) ? r.members[0] : null;"
-],
-[
-"MOD2C4-21 (item 1) a library folder's row at full brightness",
-"tree.js",
-"    const lib = (r.kind === \"file\" || Boolean(best?.fo)) && !sens && (be?.library === true || be?.device === true);",
-"    const lib = r.kind === \"file\" && !sens && (be?.library === true || be?.device === true);"
-],
-[
-"MOD2C4-22 (item 2) a removed folder's row takes its deletion from nothing of its own (✏ again)",
-"tree.js",
-"    if (!always && !past) for (const n of ns) for (const it of n.items) if ((it.e.did || it.e.gone) && (!own || beats(it, own))) own = it;",
-"    if (!always && !past) for (const n of ns) for (const it of n.items) if (!it.fo && (it.e.did || it.e.gone) && (!own || beats(it, own))) own = it;"
-],
-[
-"MOD2C4-23 (item 3) a touch past the caps lights at once again (ahead of the ripples before it) (re-aimed MOD-2C4d) (re-aimed MOD-2C4e) (re-aimed MOD-2C4g)",
-"flow.js",
-"const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh",
-"const at = isRoot ? start : land, sh"
-],
-[
-"MOD2C4-24 (item 3) the latest light not moved on by the ripples (re-aimed MOD-2C4d)",
-"flow.js",
-"          if (start + RIPPLE_MS > lit) lit = start + RIPPLE_MS;\n",
-""
-],
-[
-"MOD2C4-25 (item 3) lightAt ignores the waiting lights",
-"flow.js",
-"    const w = this.lights.get(key);\n    if (w != null && w > now && !(t >= w)) t = w;\n    return t;",
-"    return t;"
-],
-[
-"MOD2C4-26 (item 3) the rows' drawing ignores the waiting lights",
-"flow.js",
-"    for (const [k, t] of this.lights) if (t > now && !(out.get(k) >= t)) out.set(k, t);\n    return out;",
-"    return out;"
-],
-[
-"MOD2C4-27 (item 3) a light come never let go (the flow keeps moving)",
-"flow.js",
-"    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.lights.delete(k); this.changed = true; }",
-"    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.changed = true; }"
-],
-[
-"MOD2C4-28 (item 4) the binary's real path left out",
-"words.js",
-"  const bin = exe && real && real !== exe ? `${shown(exe)} \\u2192 ${shown(elide(exe, real))}` : exe ?? real ? shown(exe ?? real) : null;",
-"  const bin = exe ?? real ? shown(exe ?? real) : null;"
-],
-[
-"MOD2C4-29 (item 4) the hint bar's words without the binary",
-"words.js",
-"    const lead = bin ? `${shown(pr.name)} \\u00b7 ${bin} \\u00b7 pid ${pr.pid}${w.startsWith(base) ? w.slice(base.length) : \"\"}` : w;",
-"    const lead = w;"
-],
-[
-"MOD2C4-30 (item 4) the moment's words without the binary",
-"history.js",
-"+ (typeof h.bin === \"string\" && h.bin ? ` \\u00b7 ${h.bin}` : \"\"), n = h.files.length",
-", n = h.files.length"
-],
-[
-"MOD2C4-31 (item 5) a who row with kinds' times counted by its own kind too (rm's delete-only row a write) (re-aimed MOD-2C4d)",
-"lens.js",
-"      if (o !== null) { for (const k in o) { const j = k === \"details\" ? 0 : SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } continue; }",
-"      if (o !== null) { for (const k in o) { const j = k === \"details\" ? 0 : SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } }"
-],
-[
-"MOD2C4-32 (item 6) Watch's closing line not drawn",
-"settings.js",
-"      .when(Boolean(s.foot) && Boolean(this.answer), e =>",
-"      .when(false && Boolean(s.foot) && Boolean(this.answer), e =>"
-],
-[
-"MOD2C4-33 (item 6) Watch without its line",
-"settings.js",
-"        rows: kinds, foot: notWatchedLine(a) },",
-"        rows: kinds },"
-],
-[
-"MOD2C4-34 (item 7) a close never gives way (f238fa4: closed for good) (re-aimed MOD-2C4d: the close rule's rewrite)",
-"tree.js",
-"      if (!judge(k, rec)) { open.set(k, false); continue; }",
-"      if (true) { open.set(k, false); continue; }"
-],
-[
-"MOD2C4-35 (item 7) a close gives way to its own programs too (re-aimed MOD-2C4d: the close rule's rewrite) (re-aimed MOD-2C4e) (re-aimed CLOSE-RUNS)",
-"tree.js",
-"c = r.prompt || mine.has(r.top) ? NEVER : r;",
-"c = r.prompt ? NEVER : r;"
-],
-[
-"MOD2C4-36 (item 7) a run is the toucher itself (each new rustc reopens target/ mid-build) (re-aimed CLOSE-RUNS)",
-"runs.js",
-"    if (u === undefined || agentCircle(e.c, A) || rootCircle(u.c) || toolShell(u, T, A) || agentCircle(u.c, A)) break;\n    top = up;",
-"    break;"
-],
-[
-"MOD2C4-37 (item 7) the close given way to not forgotten in the shared state",
-"main.js",
-"    if (n) setShared(`comet.tree.open.${sid}`, next);",
-"    if (n && false) setShared(`comet.tree.open.${sid}`, next);"
-],
-[
-"MOD2C4-38 (item 7) a group given way to stays closed (re-aimed MOD-2C4d: the close rule's rewrite)",
-"tree.js",
-"      if (groupKeyOf(k)) { open.set(k, true); reopenedKeys.push(k); } else open.delete(k);",
-"      if (groupKeyOf(k)) { open.set(k, false); reopenedKeys.push(k); } else open.delete(k);"
-],
-[
-"MOD2C4-39 (item 7) a close records nobody (any touch, its own programs' too, opens it) (re-aimed CLOSE-RUNS)",
-"tree.js",
-"if (!seen.has(top)) { seen.add(top); runs.push(top); }",
-"if (false) { seen.add(top); runs.push(top); }"
-],
-[
-"MOD2C4-40 (item 7) another copy's close laid out only at its next picture",
-"main.js",
-"    const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null, this.space ? shared(`comet.tree.open.${this.space.id}`) ?? null : null]);",
-"    const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null]);"
-],
-[
-"MOD2C4-41 (item 1, s2b) a plain folder's who row is its toucher's file (halves.js whoFiles)",
-"halves.js",
-"(e.folded && !e.did) || (e.folder && !e.folded && !(Number.isFinite(e.last) || typeof e.gone === \"number\"))) continue;",
-"(e.folded && !e.did)) continue;"
-],
-[
-"MOD2C4-42 (item 1, s2b) a plain folder's who row ripples (flow.js folderTouches)",
-"flow.js",
-"!Array.isArray(e.who) || !(Number.isFinite(e.last) || typeof e.gone === \"number\")) continue;",
-"!Array.isArray(e.who)) continue;"
-],
-[
-"MOD2C4-43 (item 7) a group right under / taken as the project's (placeOfKey) (re-aimed MOD-2C4d: the close rule's rewrite)",
-"tree.js",
-"  return [PL.abs(f === \"\" || f === \"/\" ? f : f.replace(/\\/$/, \"\")), key.slice(i + 1)];",
-"  return [PL.abs(f.replace(/\\/$/, \"\")), key.slice(i + 1)];"
-],
-[
-"MOD2C4-44 (item 5) a folder's row says its place alone again (c282a6f's words) (re-aimed MOD-2C4d)",
-"main.js",
-"const fw = r.kind === \"dir\" && e && e.folder && (!e.folded || unlistedOf(e)) && (Number.isFinite(e.last)",
-"const fw = r.kind === \"dir\" && e && false && (Number.isFinite(e.last)"
-],
-[
-"MOD2C4-45 (item 5; MOD-2C4c: 3c39cc2's listing and details read) a folder's read said as a file's (\"read\")",
-"words.js",
-"const FOLDER_DID = { read: \"listed\", details: \"its details read\",",
-"const FOLDER_DID = { read: \"read\", details: \"read\","
-],
-[
-"MOD2C4-46 (item 5) the oldest toucher named first, not the row's",
-"words.js",
-"const first = by1.get(by) ?? list[0]",
-"const first = list[list.length - 1]"
-],
-[
-"MOD2C4-47 (item 5) the other touchers left out",
-"words.js",
-"for (const w of rest.slice(0, 2))",
-"for (const w of rest.slice(0, 0))"
-],
-[
-"MOD2C4-48 (item 5) a sensitive folder's ⚠ words dropped when its touch is said",
-"main.js",
-"${r.sens ? \"  \\u26a0 a sensitive place\" : \"\"}",
-"${\"\"}"
-],
-[
-"MOD2C4-49 (item 5) a removal no toucher's kinds hold not said",
-"words.js",
-"if (e.gone != null && e.gone !== false && !list.some",
-"if (false && e.gone != null && e.gone !== false && !list.some"
-],
-[
-"MOD2C4-50 (item 5) a late touch's words keep their own ago",
-"words.js",
-"const when = w => late || !Number.isFinite",
-"const when = w => !Number.isFinite"
-],
-[
-"MOD2C4-51 (item 4) a lens drops a folder's own entry (lens.js see)",
-"lens.js",
-"function see(e, kinds) {\n",
-"function see(e, kinds) {\n  if (e.folder && !e.folded) return null;\n"
-],
-[
-"MOD2C4-52 (item 5) an engine's fold says its inside's touches as its own (6c5b6b9) (re-aimed MOD-2C4d)",
-"main.js",
-"const fw = r.kind === \"dir\" && e && e.folder && (!e.folded || unlistedOf(e)) && (Number.isFinite(e.last)",
-"const fw = r.kind === \"dir\" && e && (Number.isFinite(e.last)"
-],
-[
-"MOD2C4-53 (the PC's replay of truth 01) a folder's touch new only when newer than the picture before's at (313fc8f: late ones lit at once)",
-"flow.js",
-"if (after == null || (FT0 ? !(FT0.get(`${t.id}\\u0000${t.path}`) >= t.t) : t.t > after)) mine.push(t);",
-"if (after == null || t.t > after) mine.push(t);"
-],
-[
-"MOD2C4-54 (the PC's replay of truth 01) every folder touch new again in each picture",
-"flow.js",
-"if (after == null || (FT0 ? !(FT0.get(`${t.id}\\u0000${t.path}`) >= t.t) : t.t > after)) mine.push(t);",
-"if (after == null || (FT0 ? true : t.t > after)) mine.push(t);"
-],
-[
-"MOD2C4-55 (3c39cc2) a details read no read: timesOf leaves it its own kind (re-aimed MOD-2C4d)",
-"lens.js",
-"export const kindOfKey = (o, k) => k === \"details\" ? (o.read === undefined ? \"read\" : null) : k;",
-"export const kindOfKey = (o, k) => k;"
-],
-[
-"MOD2C4-56 (3c39cc2) a details read's time not its read's when the row has an older read (re-aimed MOD-2C4d)",
-"lens.js",
-"  return Number.isFinite(d) && !(Number.isFinite(v) && v >= d) ? d : v;",
-"  return Number.isFinite(d) && !Number.isFinite(v) ? d : v;"
-],
-[
-"MOD2C4-57 (3c39cc2) a details place's ripple its own kind",
-"flow.js",
-"export const placeDid = d => d === \"details\" ? \"read\" : d ?? null;",
-"export const placeDid = d => d ?? null;"
-],
-[
-"MOD2C4-58 (3c39cc2) a folder's listing said as fc1057d did",
-"words.js",
-"const FOLDER_DID = { read: \"listed\", details: \"its details read\",",
-"const FOLDER_DID = { read: \"listed or its details read\", details: \"its details read\","
-],
-[
-"MOD2C4-59 (3c39cc2) a folder's details read not among its kinds' words",
-"words.js",
-"const FOLDER_KINDS = [\"read\", \"details\", \"write\", \"new\", \"gone\"];",
-"const FOLDER_KINDS = [\"read\", \"write\", \"new\", \"gone\"];"
-],
-[
-"MOD2C4-60 (3c39cc2) a move's mark said removed",
-"words.js",
-"const word = (w, k) => k === \"gone\" && Number(w[2]) === 0 ? \"moved away\" : FOLDER_DID[k];",
-"const word = (w, k) => FOLDER_DID[k];"
-],
-[
-"MOD2C4-61 (3c39cc2) the real path whole, its shared folders not said once",
-"words.js",
-"return i >= 2 && B.slice(0, i).join(\"/\").length > 1 ?",
-"return false ?"
-],
-[
-"MOD2C4-62 (3c39cc2) ~ alone said as …",
-"words.js",
-"return i >= 2 && B.slice(0, i).join(\"/\").length > 1 ?",
-"return i >= 1 ?"
-],
-[
-"MOD2C4-63 (3c39cc2) Linux's real path alone not said",
-"words.js",
-": exe ?? real ? shown(exe ?? real) : null;",
-": exe ? shown(exe) : null;"
-],
-[
-"MOD2C4-64 (3c39cc2) a #! script not said",
-"words.js",
-"  if (script) return bin ? `${shown(script)}, a script run by ${bin}` : `${shown(script)}, a script`;\n",
-""
-],
-[
-"MOD2C4-65 (3c39cc2) Settings › Show without Devices",
-"settings.js",
-"  { id: \"show-devices\", key: \"devices\",",
-"  { id: \"show-devices-gone\", key: \"devices\","
-],
-[
-"MOD2C4-66 (3c39cc2) a device's row not dim in the tree",
-"tree.js",
-"&& !sens && (be?.library === true || be?.device === true);",
-"&& !sens && be?.library === true;"
-],
-[
-"MOD2C4-67 (3c39cc2) a device's files Inspector row not dim",
-"files.js",
-"lib: !sens && (e.library === true || e.device === true) };",
-"lib: !sens && e.library === true };"
-],
-[
-"MOD2C4-68 (3c39cc2) held.devices not held back",
-"files.js",
-"H.reads + H.others + H.backups + H.idle + H.devices + H.details > 0 ? H : null;",
-"H.reads + H.others + H.backups + H.idle + H.details > 0 ? H : null;"
-],
-[
-"MOD2C4-69 (3c39cc2) held.devices without its words",
-"files.js",
-"  if (H.devices) parts.push(",
-"  if (false) parts.push("
-],
-[
-"MOD2C4-70 (3c39cc2) joined spaces' devices not summed",
-"join.js",
-"export const HELD_KEYS = [\"others\", \"backups\", \"idle\", \"devices\", \"details\"];",
-"export const HELD_KEYS = [\"others\", \"backups\", \"idle\", \"details\"];"
-],
-[
-"MOD2C4-71 (3c39cc2) a device's row words as a file's",
-"main.js",
-"      if (e.device === true) return {",
-"      if (false) return {"
-],
-[
-"MOD2C4-72 (3c39cc2) a device's details read said as a read",
-"words.js",
-"  if (o && Object.keys(o).length === 1 && o.details !== undefined) return \"its details read\";\n",
-""
-],
-[
-"MOD2C4-73 (DESIGN-2C's C6) Watch's line says pipes and sockets as before",
-"settings.js",
-"return items.length ? `Not watched yet: ${items.join(\", \")}.` : null;",
-"return items.length ? `Not watched yet: ${items.join(\", \").replace(\"pipes and sockets made without a path, connections\", \"pipes, sockets and connections\")}.` : null;"
-],
-[
-"MOD2C4-74 (DESIGN-2C's C5) no runs row in the process Inspector",
-"words.js",
-"  if (runs.length) rows.push([\"runs\", runs]);\n",
-""
-],
-[
-"MOD2C4-75 (DESIGN-2C's C5) the Inspector's runs row without Linux's real file alone",
-"words.js",
-"  if (real && real !== exe) out.push(shown(exe ? elide(exe, real) : real));",
-"  if (exe && real && real !== exe) out.push(shown(elide(exe, real)));"
-],
-[
-"MOD2C4-76 (DESIGN-2C's C5) the Inspector's runs row without the script",
-"words.js",
-"  if (script) out.push(shown(script));\n",
-""
-],
-[
-"MOD2C4-77 (MOD-2C4d, the review's issue 1) the whole layout's records an alert by the entry's flag alone (a search, held rows) (re-aimed ALERT-2Cc)",
-"tree.js",
-"tl = alarmLit(ta, e0.path, k0?.[0], k0?.[1], lastOf(e0)), sens = tl + life > now;",
-"tl = alarmLit(ta, e0.path, k0?.[0], k0?.[1], lastOf(e0)), sens = Boolean(e0?.sensitive) || tl + life > now;"
-],
-[
-"MOD2C4-78 (MOD-2C4d, issue 1) the index's records an alert by the entry's flag alone (re-aimed MERGE-2M2e: its line changed) (re-aimed ALERT-2Cc)",
-"tree.js",
-"sa = tl + life, sens = sa > now;",
-"sa = tl + life, sens = Boolean(e.sensitive) || sa > now;"
-],
-[
-"MOD2C4-79 (MOD-2C4d, issue 1) a row red by its entry's flag (lightOf)",
-"tree.js",
-"sens = Boolean(r.node?.items.some(it => it.sens && (r.kind === \"file\" || it.fo)));",
-"sens = Boolean(r.node?.items.some(it => (it.sens || Boolean(it.e?.sensitive)) && (r.kind === \"file\" || it.fo)));"
-],
-[
-"MOD2C4-80 (MOD-2C4d, issue 1) the files Inspector's alert row by the entry's flag (re-aimed ALERT-2Cc)",
-"files.js",
-"  const alert = am !== null ? am.has(p) : alarmOf(e, alerts), sens = alert,",
-"  const alert = Boolean(e.sensitive) || (am !== null ? am.has(p) : alarmOf(e, alerts)), sens = alert,"
-],
-[
-"MOD2C4-81 (MOD-2C4d, issue 1) a red ripple for every sensitive file",
-"flow.js",
-".filter(f => alarmOf(f)).map(f => f.path)",
-".filter(f => f?.sensitive).map(f => f.path)"
-],
-[
-"MOD2C4-82 (MOD-2C4d, issue 1) the moment column puts a stat'ed sensitive file first (re-aimed ALERT-2Cd)",
-"history.js",
-"keys[j] = ((al[j] ? 0 : SPAN + 1) + age) * B + j;",
-"keys[j] = ((es[j]?.sensitive ? 0 : SPAN + 1) + age) * B + j;"
-],
-[
-"MOD2C4-83 (MOD-2C4d, issue 1) a long moment (over 16,384 files) puts a stat'ed sensitive file first (re-aimed ALERT-2Cd)",
-"history.js",
-"order.sort((a, b) => (Number(al[b]) - Number(al[a])) || (ats[b] - ats[a]) || a - b);",
-"order.sort((a, b) => (Number(Boolean(es[b]?.sensitive)) - Number(Boolean(es[a]?.sensitive))) || (ats[b] - ats[a]) || a - b);"
-],
-[
-"MOD2C4-84 (MOD-2C4d, issue 1) the moment column's triangle for a stat (re-aimed ALERT-2Cd)",
-"history.js",
-"sens: al[j] };",
-"sens: Boolean(e?.sensitive) };"
-],
-[
-"MOD2C4-85 (MOD-2C4d, issue 1) History's triangle for a stat",
-"history.js",
-"who, by, sens: alarmOf(e), color: col(by),",
-"who, by, sens: Boolean(e.sensitive), color: col(by),"
-],
-[
-"MOD2C4-86 (MOD-2C4d, issue 1) a busy row's hover list red for a stat (re-aimed ALERT-2Cc)",
-"list.js",
-"sens: am !== null ? am.has(path) : alarmOf(e, alerted), t,",
-"sens: Boolean(e.sensitive), t,"
-],
-[
-"MOD2C4-87 (MOD-2C4d, issue 1) pointing keeps a stat'ed sensitive file lit as an alert (re-aimed ALERT-2Cc)",
-"point.js",
-"    if (am === null && alarmOf(e)) sens.add(e.path);",
-"    if (e.sensitive) sens.add(e.path);"
-],
-[
-"MOD2C4-88 (MOD-2C4d, issue 1) a stat'ed sensitive place's words say ⚠",
-"main.js",
-"${r.sens ? \"  \\u26a0 a sensitive place\" : \"\"}${late}",
-"${r.sens || e.sensitive ? \"  \\u26a0 a sensitive place\" : \"\"}${late}"
-],
-[
-"MOD2C4-89 (MOD-2C4d, issue 1) a stat'ed sensitive file's words say ⚠",
-"main.js",
-"return { text: (r.sens ? `${pillName(r)}  \\u26a0",
-"return { text: (r.sens || e?.sensitive ? `${pillName(r)}  \\u26a0"
-],
-[
-"MOD2C4-90 (MOD-2C4d, issue 1) the files Inspector's words say a sensitive file for a stat",
-"main.js",
-"${r.dir ? \"/\" : \"\"}${r.sens ? (r.dir ?",
-"${r.dir ? \"/\" : \"\"}${r.sens || e?.sensitive ? (r.dir ?"
-],
-[
-"MOD2C4-91 (MOD-2C4d, issue 1) a double-click opens a stat'ed sensitive file",
-"main.js",
-" || this.rowEntry(it)?.sensitive) { this.say(",
-") { this.say("
-],
-[
-"MOD2C4-92 (MOD-2C4d, issue 1) a content read beside a details read in one row taken for a details read",
-"lens.js",
-"    for (const k in o) if (k !== \"details\") return false;\n",
-""
-],
-[
-"MOD2C4-93 (MOD-2C4d, issue 1) a deleted sensitive file with details rows alone no alert",
-"lens.js",
-"  if (who === null || e.gone) return false;",
-"  if (who === null) return false;"
-],
-[
-"MOD2C4-94 (MOD-2C4d, issue 1) a content read's row (no kinds object) passed over among details reads",
-"lens.js",
-"o.details === undefined) return false;",
-"o.details === undefined) continue;"
-],
-[
-"MOD2C4-95 (MOD-2C4d, issue 1) an alert naming a stat'ed file not drawn",
-"lens.js",
-"(alerted !== null && alerted.size > 0 && alerted.has(e.path)) || ",
-""
-],
-[
-"MOD2C4-96 (MOD-2C4d, the review's issue 2) a folder's insides by the picture's spelling again (a close above the project never gives way)",
-"tree.js",
-"  if (i < 0) return [PL.abs(key), null];",
-"  if (i < 0) return [key, null];"
-],
-[
-"MOD2C4-97 (MOD-2C4d, issue 2) the close record by the picture's spelling (the project's programs left out of a close above it)",
-"tree.js",
-"!Array.isArray(e.who) || !insideOf(PL.abs(e.path), A, pat)) continue;",
-"!Array.isArray(e.who) || !insideOf(e.path, A, pat)) continue;"
-],
-[
-"MOD2C4-98 (MOD-2C4d, issue 2) nothing inside a close of /",
-"tree.js",
-"  if (A === \"/\") { if (!a.startsWith(\"/\")) return false; rest = a.slice(1); }\n  else { if",
-"  { if"
-],
-[
-"MOD2C4-101 (MOD-2C4d, the lead's item 4) what the prompt's programs start (starship's git) reopens (re-aimed CLOSE-RUNS)",
-"runs.js",
-"    if (!prompt && promptRun(u.r)) prompt = true;\n",
-""
-],
-[
-"MOD2C4-102 (MOD-2C4d, item 4) starship not one of the prompt's programs (re-aimed CLOSE-RUNS)",
-"runs.js",
-"Object.freeze([Object.freeze([\"starship\", null]), ",
-"Object.freeze(["
-],
-[
-"MOD2C4-103 (MOD-2C4d, item 4) any mise or zoxide run taken for the prompt's (a typed mise install never reopens) (re-aimed CLOSE-RUNS)",
-"runs.js",
-"(sub === null || String(a[1] ?? \"\") === sub)",
-"true"
-],
-[
-"MOD2C4-104 (MOD-2C4d, item 4) Settings › Map doesn't say the list",
-"settings.js",
-"        foot: PROMPT_WORDS },",
-"        },"
-],
-[
-"MOD2C4-105 (MOD-2C4d, the review's issue 16) a late touch's arrival taken for its time (made before the close, it reopens) (re-aimed MOD-2C4e)",
-"tree.js",
-"  if (cur !== null && !((late ? e.real : cur) > rec.at && cur > X.floor)) return false;\n  const d = late ? cur - e.real : 0;",
-"  if (cur !== null && !(cur > rec.at && cur > X.floor)) return false;\n  const d = 0;"
-],
-[
-"MOD2C4-106 (MOD-2C4d, issue 16) the close record ignores Row life's floor",
-"tree.js",
-"  const since = Math.max(now - life, Number.isFinite(floor) ? floor : -Infinity);",
-"  const since = now - life;"
-],
-[
-"MOD2C4-107 (MOD-2C4d, issue 16) a touch at or before Row life's floor reopens (re-aimed MOD-2C4e) (re-aimed CLOSE-RUNS)",
-"tree.js",
-"  if (cur !== null && !((late ? e.real : cur) > rec.at && cur > X.floor)) return false;\n  const d = late ? cur - e.real : 0;\n  // (Touch AT (ms, as the row says it) by run K: after the close and the floor, by a run that isn't the close's.)\n  const after = (at, k) => {\n    if (typeof k !== \"string\") return false;\n    let r = cls.get(k);\n    if (r === undefined) r = classOf(k, mine, X, cls);\n    return r !== NEVER && at - d > rec.at && at > X.floor;",
-"  if (cur !== null && !((late ? e.real : cur) > rec.at)) return false;\n  const d = late ? cur - e.real : 0;\n  // (Touch AT (ms, as the row says it) by run K: after the close and the floor, by a run that isn't the close's.)\n  const after = (at, k) => {\n    if (typeof k !== \"string\") return false;\n    let r = cls.get(k);\n    if (r === undefined) r = classOf(k, mine, X, cls);\n    return r !== NEVER && at - d > rec.at;"
-],
-[
-"MOD2C4-108 (MOD-2C4d, the review's issue 14) a reopened group's key kept for good",
-"main.js",
-"    for (const k of gone) if (next[k] === REOPENED) { delete next[k]; n++; }\n",
-""
-],
-[
-"MOD2C4-109 (MOD-2C4d, issue 14) a reopened group written as opened by hand",
-"main.js",
-"if (groupKeyOf(k)) next[k] = REOPENED; else delete next[k];",
-"if (groupKeyOf(k)) next[k] = true; else delete next[k];"
-],
-[
-"MOD2C4-110 (MOD-2C4d, issue 14) the layout lets no reopened group go",
-"tree.js",
-"letGo: reopenedKeys.length ? reopenedKeys.filter(k => !row.get(k)?.live) : NO_KEYS,",
-"letGo: NO_KEYS,"
-],
-[
-"MOD2C4-111 (MOD-2C4d, issue 14) a reopened group not open in the layouts after",
-"tree.js",
-"      if (v === REOPENED) { open.set(k, true); reopenedKeys.push(k); continue; }",
-"      if (v === REOPENED) { reopenedKeys.push(k); continue; }"
-],
-[
-"MOD2C4-112 (MOD-2C4d, the review's issue 15: RV-7) treeReopen writes another space's closes",
-"main.js",
-"    if (!sid || sid !== this.space?.id) return;",
-"    if (!sid) return;"
-],
-[
-"MOD2C4-113 (MOD-2C4d, issue 15: RV-8) a toucher the picture no longer has reopens (re-aimed MOD-2C4e) (re-aimed CLOSE-RUNS)",
-"tree.js",
-"    if (typeof k !== \"string\") return false;\n    let r = cls.get(k);",
-"    if (typeof k !== \"string\") return at - d > rec.at && at > X.floor;\n    let r = cls.get(k);"
-],
-[
-"MOD2C4-114 (MOD-2C4d, the review's issue 5) every entry judged at every layout",
-"tree.js",
-"if (ix !== null && changed !== null && before?.stamp === stamp)",
-"if (false)"
-],
-[
-"MOD2C4-115 (MOD-2C4d, issue 5) a changed entry left out of what's judged (a touch inside missed)",
-"tree.js",
-"      if (was !== e) changed.push(x);\n",
-""
-],
-[
-"MOD2C4-116 (MOD-2C4d, issue 5) a close given way forgotten by the next layout when nothing changed (a cut write leaves it closed)",
-"tree.js",
-"{ gave = before.gave; if (!gave) for (const x of changed)",
-"{ gave = false; if (!gave) for (const x of changed)"
-],
-[
-"MOD2C4-117 (MOD-2C4d, the review's issue 6) timesOf copies each details row again",
-"lens.js",
-"  return o === null || typeof o !== \"object\" || Array.isArray(o) ? null : o;\n};",
-"  if (o === null || typeof o !== \"object\" || Array.isArray(o)) return null;\n  if (o.details === undefined) return o;\n  const { details, ...rest } = o, d = Number(details), r = Number(rest.read);\n  if (Number.isFinite(d) && !(Number.isFinite(r) && r >= d)) rest.read = d;\n  return rest;\n};"
-],
-[
-"MOD2C4-118 (MOD-2C4d, issue 6) the chips' times leave a details read out",
-"lens.js",
-"const j = k === \"details\" ? 0 : SLOT[k], at = Number(o[k]);",
-"const j = SLOT[k], at = Number(o[k]);"
-],
-[
-"MOD2C4-119 (MOD-2C4d, issue 6) a details read beside a read counted twice in the files rows",
-"files.js",
-"const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== k &&",
-"const q = q0 === \"details\" ? \"read\" : q0; if (q !== null && q !== k &&"
-],
-[
-"MOD2C4-120 (MOD-2C4d, issue 6) a details read's own count none (ownCount)",
-"lens.js",
-" || (w[1] === \"read\" && Number.isFinite(Number(o.details)))",
-""
-],
-[
-"MOD2C4-121 (MOD-2C4d, issue 6) a details read beside a read counted twice in the moment column",
-"history.js",
-"const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== w[1] &&",
-"const q = q0 === \"details\" ? \"read\" : q0; if (q !== null && q !== w[1] &&"
-],
-[
-"MOD2C4-122 (MOD-2C4d, issue 6) kindsDone says a details read as its own kind",
-"lens.js",
-"const k = k0 === \"details\" ? \"read\" : k0; if (k === \"gone\" && !gone) continue;",
-"const k = k0; if (k === \"gone\" && !gone) continue;"
-],
-[
-"MOD2C4-123 (MOD-2C4d, issue 6) History keeps a details read unfolded (re-aimed MOD-2C4e)",
-"history.js",
-"    const o = foldedTimes(w), raw = timesOf(w), det = ",
-"    const o = timesOf(w), raw = timesOf(w), det = "
-],
-[
-"MOD2C4-124 (MOD-2C4d, issue 6) the fold-back memory's kinds leave a details read out",
-"tree.js",
-"m |= KM_BIT[k === \"details\" ? \"read\" : k] ?? 0;",
-"m |= KM_BIT[k] ?? 0;"
-],
-[
-"MOD2C4-125 (MOD-2C4d, the review's issue 11) the files rows' ✕ of a move's old name a delete's",
-"files.js",
-"out.push(movedAway(e) ? { k: \"gone\", n: 1, moved: true } : { k: \"gone\", n: 1 });",
-"out.push({ k: \"gone\", n: 1 });"
-],
-[
-"MOD2C4-126 (MOD-2C4d, issue 11) the files Inspector's words say deleted for a move's old name (re-aimed MOD-2C4e)",
-"main.js",
-"const did = r.kinds.map(kindSaid).join(\", \")",
-"const did = r.kinds.map(x => kindSaid({ ...x, moved: false })).join(\", \")"
-],
-[
-"MOD2C4-127 (MOD-2C4d, issue 11) the moment column's words say deleted for a move's old name (re-aimed MOD-2C4e)",
-"main.js",
-"${f.kinds.map(kindSaid).join(\", \")}",
-"${f.kinds.map(k => kindSaid({ ...k, moved: false })).join(\", \")}"
-],
-[
-"MOD2C4-128 (MOD-2C4d, issue 11) the moment column's ✕ of a move's old name a delete's",
-"history.js",
-"kinds.push(mark && movedAway(e) ? { k: \"gone\", n: 1, moved: true } : { k: \"gone\", n: 1 });",
-"kinds.push({ k: \"gone\", n: 1 });"
-],
-[
-"MOD2C4-129 (MOD-2C4d, issue 11) History's rows lose the mover's mark (re-aimed MOD-2C4e)",
-"history.js",
-", ...(markRow(w) ? { moved: true } : {}), ...(det ? { details: true } : {}) });",
-", ...(det ? { details: true } : {}) });"
-],
-[
-"MOD2C4-130 (MOD-2C4d, issue 11) History's words say deleted for a move",
-"history.js",
-"    if (w.moved) x.ks.push({ k: \"moved\" }); else if (t.length)",
-"    if (t.length)"
-],
-[
-"MOD2C4-131 (MOD-2C4d, issue 11) History's words: moved, not moved away",
-"history.js",
-"${i ? \"it\" : shown(base(path))}${away(v)}",
-"${i ? \"it\" : shown(base(path))}"
-],
-[
-"MOD2C4-132 (MOD-2C4d, issue 11) the Inspector's row says deleted for a move's old name",
-"words.js",
-"rows.push([movedAway(e) ? \"moved away\" : \"deleted\",",
-"rows.push([\"deleted\","
-],
-[
-"MOD2C4-133 (MOD-2C4d, issue 11) a device's old name deleted",
-"words.js",
-"return movedAway(e) ? \"moved away\" : \"deleted\";",
-"return \"deleted\";"
-],
-[
-"MOD2C4-134 (MOD-2C4d, issue 11) every crossing out taken for a move",
-"lens.js",
-"  return w0 !== null && Number(w0[2]) === 0;",
-"  return w0 !== null;"
-],
-[
-"MOD2C4-135 (MOD-2C4d, issue 11) History's kinds lose the move",
-"history.js",
-"...(x.k === \"gone\" && away ? { moved: true } : {}) })),",
-" })),"
-],
-[
-"MOD2C4-136 (MOD-2C4d, the review's issue 12) an unlisted folder's files Inspector row has no slash",
-"files.js",
-"export const dirOf = e => Boolean(e?.folder && (!e.folded || unlistedOf(e)));",
-"export const dirOf = e => Boolean(e?.folder && !e.folded);"
-],
-[
-"MOD2C4-137 (MOD-2C4d, issue 12) an unlisted folder's words its place alone",
-"main.js",
-"e && e.folder && (!e.folded || unlistedOf(e)) && (Number.isFinite(e.last)",
-"e && e.folder && !e.folded && (Number.isFinite(e.last)"
-],
-[
-"MOD2C4-138 (MOD-2C4d, issue 12) the moment column writes an unlisted folder as a file",
-"history.js",
-"    if (e?.folder && (!e.folded || unlistedOf(e))) out[q].dir = true;",
-"    if (e?.folder && !e.folded) out[q].dir = true;"
-],
-[
-"MOD2C4-139 (MOD-2C4d, the review's issue 13) a busy row counts its own touch with what's inside it",
-"tree.js",
-"r.busy = { count: cur.count - ownN,",
-"r.busy = { count: cur.count,"
-],
-[
-"MOD2C4-140 (MOD-2C4d, issue 13) a busy row's kinds count its own touch",
-"tree.js",
-"kinds: ownN ? kindsLess(kindsOf(cur), cur) : kindsOf(cur),",
-"kinds: kindsOf(cur),"
-],
-[
-"MOD2C4-141 (MOD-2C4d, issue 13) a closed row's +N counts its own touch",
-"tree.js",
-"r.members = membersOf(cur); r.folded = cur.count - ownN; return r; }",
-"r.members = membersOf(cur); r.folded = cur.count; return r; }"
-],
-[
-"MOD2C4-142 (MOD-2C4d, issue 13) a busy row's +N counts its own touch",
-"tree.js",
-"      r.folded = cur.count - ownN;\n      busyKeys.add(key);",
-"      r.folded = cur.count;\n      busyKeys.add(key);"
-],
-[
-"MOD2C4-143 (MOD-2C4d, the review's issue 9) a row past the ripple caps shows at once, before the rows touched ahead of it (re-aimed MOD-2C4e)",
-"flow.js",
-"        if (sh > now && fresh.has(t.row.key)) for (const k of chainOf(L, t.row) ?? [t.row.key]) {",
-"        if (false) for (const k of chainOf(L, t.row) ?? [t.row.key]) {"
-],
-[
-"MOD2C4-144 (MOD-2C4d, issue 9) the ripples' own rows' waits not taken (past-cap rows show at once)",
-"flow.js",
-"          if (ws != null && ws > shows) shows = ws;\n",
-""
-],
-[
-"MOD2C4-145 (MOD-2C4d, the review's issue 10) / red above a live sensitive file",
-"tree.js",
-"r.kind !== \"file\" && !r.pinned && ns.some(n => n.sensLive);",
-"r.kind !== \"file\" && ns.some(n => n.sensLive);"
-],
-[
-"MOD2C4-146 (MOD-2C4d, issue 10) the pinned / drawn lit while its light waits",
-"list.js",
-"const at = { ...(wait ? asBefore(R, ui.was) : R), x: 0,",
-"const at = { ...R, x: 0,"
-],
-[
-"MOD2C4-147 (MOD-2C4d, issue 10) the pinned / given no waits",
-"main.js",
-"{ fade, life, waits: this.rowWaits(), was: this.rootWas ??= new Map() }",
-"{ fade, life }"
-],
-[
-"MOD2C4-148 (MOD-2C4d, issue 10) a row waiting for its own light keeps self (drawn lit in the colour before) (re-aimed by MERGE-2M2c2 beside the rows' red)",
-"treedraw.js",
-", kinds: b?.kinds ?? null, self: b?.self === true, sens:",
-", kinds: b?.kinds ?? null, sens:"
-],
-[
-"MOD2C4-149 (MOD-2C4d, issue 10) the list's rows' records forget whether they were lit by their own touch (re-aimed by MERGE-2M2c2 beside the rows' red)",
-"treedraw.js",
-"kinds: at.kinds ?? null, self: r.self === true, sens:",
-"kinds: at.kinds ?? null, sens:"
-],
-[
-"MOD2C4-150 (MOD-2C4d, the review's issue 15: RV-1) the files rows' reuse ignores a device's flag",
-"files.js",
-" || (a.device === true) !== (b.device === true) || dirOf(a)",
-" || dirOf(a)"
-],
-[
-"MOD2C4-151 (MOD-2C4d, issue 15: RV-2) the visible set's log ignores a device's flag",
-"treevis.js",
-" || (oe.device === true) !== (e.device === true))) { log.changed.push(r);",
-")) { log.changed.push(r);"
-],
-[
-"MOD2C4-152 (MOD-2C4e, the review of MOD-2C4d's issue 4) a new cable's touches don't wait for it to land (landOf now)",
-"flow.js",
-"    return !this.first && c && !c.grown && Number.isFinite(c.born) ? Math.max(now, c.born + GROW_MS) : now;",
-"    return now;"
-],
-[
-"MOD2C4-153 (MOD-2C4e, issue 4) the ripples start at the take, only the ripple-less rows wait for the cable (re-aimed MOD-2C4g)",
-"flow.js",
-"const base = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
-"const base = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0));"
-],
-[
-"MOD2C4-154 (MOD-2C4e, issue 4) a new cable's touch of / itself (no ripple) lights at once (re-aimed MOD-2C4g)",
-"flow.js",
-"const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh",
-"const at = isRoot ? now : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh"
-],
-[
-"MOD2C4-155 (MOD-2C4e, issue 4) the files Inspector lists a touch before its row lights (no follow) (re-aimed MOD-2C4g)",
-"main.js",
-"    if (!settled) return all;\n    // (DUE: each held row's light",
-"    return all;\n    // (DUE: each held row's light"
-],
-[
-"MOD2C4-156 (MOD-2C4e, issue 4) the chips count a touch before its row lights",
-"main.js",
-"      k.shown = C.shown(now, this.pathWaits(L), took === L);",
-"      k.shown = C.shown(now, null, took === L);"
-],
-[
-"MOD2C4-157 (MOD-2C4e, issue 4) the files Inspector not described again as the rows light",
-"main.js",
-"    if (this.filesHeldBack) this.filesShown(_cx);\n",
-""
-],
-[
-"MOD2C4-158 (MOD-2C4e, issue 4) the ⚠ chip counts a new alert before its row lights (re-aimed by ALERT-2C) (re-aimed ALERT-2Cc)",
-"main.js",
-"const lives = C ? q => C.alarmShown(q, L.now, waits, now,",
-"const lives = C ? q => C.alarmShown(q, L.now, null, now,"
-],
-[
-"MOD2C4-159 (MOD-2C4e, the review of MOD-2C4d's issue 3) new folders on a ripple's way wait for the newest rippled row again",
-"flow.js",
-"          if (k === t.row.key ? !(wk >= sh) : wk == null) this.waiting.set(k, sh);",
-"          if (!(wk >= sh)) this.waiting.set(k, sh);"
-],
-[
-"MOD2C4-160 (MOD-2C4e, the review of MOD-2C4d's issue 5) a touch older than the close judged (no passing over)",
-"tree.js",
-"  if (cur !== null && !((late ? e.real : cur) > rec.at && cur > X.floor)) return false;\n",
-""
-],
-[
-"MOD2C4-161 (MOD-2C4e, issue 5) a toucher looked up again for each of its rows (re-aimed CLOSE-RUNS)",
-"tree.js",
-"  cls.set(key, c);\n  return c;",
-"  return c;"
-],
-[
-"MOD2C4-162 (MOD-2C4e, issue 5) the folder's insides worked out for every entry (re-aimed CLOSE-RUNS)",
-"tree.js",
-"    if (!Array.isArray(w)) continue;\n    let by = after(Number(w[3]), runOfRow(w));",
-"    if (!Array.isArray(w)) continue;\n    if (inside === null) { CLOSE_LOOKS.inside++; inside = insideOf(a ?? X.abs(e.path), F, pat); if (!inside) return false; }\n    let by = after(Number(w[3]), runOfRow(w));"
-],
-[
-"MOD2C4-163 (MOD-2C4e, the review of MOD-2C4d's issue 6) the files rows' reads lose `details`",
-"files.js",
-"if (r > 0) out.push(content ? { k: \"read\", n: r } : { k: \"read\", n: r, details: true });",
-"if (r > 0) out.push({ k: \"read\", n: r });"
-],
-[
-"MOD2C4-164 (MOD-2C4e, issue 6) a details read said \"read N×\" (kindSaid)",
-"main.js",
-"${x.details ? \"details read\" : KIND_SAID[x.k]}",
-"${KIND_SAID[x.k]}"
-],
-[
-"MOD2C4-165 (MOD-2C4e, issue 6) the moment column's one details read said as a read",
-"history.js",
-"ONCE[r ? (content ? \"read\" : \"details\") : wr ? \"write\" : \"new\"]",
-"ONCE[r ? \"read\" : wr ? \"write\" : \"new\"]"
-],
-[
-"MOD2C4-166 (MOD-2C4e, issue 6) History's verb for a details read \"read\"",
-"history.js",
-"x.details ? \"details\" : x.k",
-"x.k"
-],
-[
-"MOD2C4-167 (MOD-2C4e, issue 6) History's file entry loses its details read",
-"history.js",
-", ...(det ? { details: true } : {}) });",
-" });"
-],
-[
-"MOD2C4-168 (MOD-2C4e, issue 6) a read beside a write's kinds said as a details read",
-"files.js",
-"if (q === \"read\") { r += 1; if (q0 === \"read\") content = true; }",
-"if (q === \"read\") { r += 1; }"
-],
-[
-"MOD2C4-169 (MOD-2C4e, the review of MOD-2C4d's issue 8) joined spaces keep the first picture's kinds",
-"join.js",
-"    if (ka !== null || kb !== null) {",
-"    if (false) {"
-],
-[
-"MOD2C4-170 (MOD-2C4e, issue 8) a row with no kinds adds none",
-"join.js",
-"add = kb !== null ? kb : { [w[1]]: Number(w[3]) || 0 }, by = {};",
-"add = kb !== null ? kb : {}, by = {};"
-],
-[
-"MOD2C4-171 (MOD-2C4e, issue 4) a process's ripples after its cable landed catch up with the ones that waited (no rhythm from its last ripple) (re-aimed MOD-2C4g)",
-"flow.js",
-"        } else start += shift;\n",
-"        }\n"
-],
-[
-"MOD2C4-172 (MOD-2C4e, issue 4) the view's first picture taken for a later one (its touches wait for its new cables)",
-"flow.js",
-"      this.first = was == null || spaceNew;",
-"      this.first = false;"
-],
-[
-"MOD2C4-173 (MOD-2C4e, issue 4) the files Inspector holds the view's first picture back as well",
-"main.js",
-"W = settled && !F.first && F.lightWaits ? F.lightWaits(F.now) : null;",
-"W = settled && F.lightWaits ? F.lightWaits(F.now) : null;"
-],
-[
-"MOD2C4-174 (MOD-2C4e, issue 4) `/` touched after the files lights with their ripples, not as the cable lands (re-aimed MOD-2C4g)",
-"flow.js",
-"const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh",
-"const at = sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh"
-],
-[
-"MOD2C4-175 (MOD-2C4f) flowRowsShow doesn't move a held alert's count on as its row lights",
-"main.js",
-"    if (an) this.alertCount(true);\n",
-""
-],
-[
-"MOD2C4-176 (MOD-2C4f) flowRowsShow doesn't move the chips' counts on as the rows light (counts() not due there)",
-"main.js",
-"Boolean(this.top) && JSON.stringify(this.counts(true)) !== this.countsKey;",
-"Boolean(this.top) && JSON.stringify(this.counts()) !== this.countsKey;"
-],
-[
-"MOD2C4-177 (MOD-2C4g, REV-MOD-2C4f's finding 1) the chips' counts judged by the monitor's clock, not the flow's (a light in the rest of the turn counted a frame before its row is drawn lit)",
-"main.js",
-"now = F && took === L ? F.now : this.now();",
-"now = this.now();"
-],
-[
-"MOD2C4-178 (MOD-2C4g, finding 1) the ⚠ count judged by the monitor's clock, not the flow's",
-"main.js",
-"now = L && took === L ? this.flow.now : this.now();",
-"now = this.now();"
-],
-[
-"MOD2C4-179 (MOD-2C4g, REV-MOD-2C4f's finding 2) a held alert lighting with other rows: the kinds' counts not moved on in that frame (f5416e1f's `an ||`)",
-"main.js",
-"const moved = now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top)",
-"const moved = !an && now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top)"
-],
-[
-"MOD2C4-180 (MOD-2C4g, REV-MOD-2C4f's finding 5) no catch-up after the landing: the shift kept for as long as the program touches (5518df17's rule, 1.1 s from touch to light; item 9's long as-drawn stretches)",
-"flow.js",
-"        if (c && c.cu === undefined && land <= now) c.cu = shift > 0 && now < c.born + GROW_MS + CATCH_MS;\n",
-"        if (c && c.cu === undefined && land <= now) c.cu = false;\n"
-],
-[
-"MOD2C4-181 (MOD-2C4g, finding 5) the catch-up without the order: a ripple may start before its process's last one",
-"flow.js",
-"const lo = Math.max(base, Number.isFinite(c.rs) ? c.rs : -Infinity);",
-"const lo = base;"
-],
-[
-"MOD2C4-182 (MOD-2C4g, finding 5) the catch-up without the ripple cap: touches left without a ripple while there's room",
-"flow.js",
-"start = now < c.born + GROW_MS + CATCH_MS ? this.catchUp(t.pr.id, t.row.key, lo, base + GROW_MS) : lo;",
-"start = lo;"
-],
-[
-"MOD2C4-183 (MOD-2C4g, finding 5) the cap kept for ever while catching up: a program touching faster than it allows never catches up",
-"flow.js",
-"now < c.born + GROW_MS + CATCH_MS ?",
-"true ?"
-],
-[
-"MOD2C4-184 (MOD-2C4g, finding 5) a touch past the caps lights before its process's latest light from a picture before",
-"flow.js",
-"Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity)",
-"Math.max(lit, land)"
-],
-[
-"MOD2C4-185 (MOD-2C4g, finding 5) a row touched again past the caps while its light waits is put off to its process's latest light",
-"flow.js",
-"&& this.lightAt(t.row.key, now) === null;",
-";"
-],
-[
-"MOD2C4-186 (MOD-2C4g, the lead's item 9) the chips' counts never moved on between pictures as held rows light (stale while no row waits)",
-"main.js",
-"if (k.took === undefined || k.took !== took || (due && now >= k.next)) {",
-"if (k.took === undefined || k.took !== took) {"
-],
-[
-"MOD2C4-187 (MOD-2C4g, REV-MOD-2C4f's finding 3: its MR2D28) the ⚠ count moves on at any draw once a held alert's light has come (alertCount's due ignored)",
-"main.js",
-"c.took === took && !(due && now >= c.next)) return c.n;",
-"c.took === took && !(now >= c.next)) return c.n;"
-],
-[
-"MOD2C4-188 (MOD-2C4g, REV-MOD-2C4f's finding 4) a growing cable's library read lights, is listed and counted at the take (no wait for the cable) (re-aimed MERGE-2M2e: its line changed)",
-"flow.js",
-"        if (land > now) { const row = rowFor(L, e.path); if (row) { this.landRow(L, row, land, fresh); this.litSet(e.path, Number(e.last), land); } }\n",
-"\n"
-],
-[
-"MOD2C4-189 (MOD-2C4g, finding 4) a new row with no ripple of its own shown before its cable lands (lit then)",
-"flow.js",
-"    if (fresh.has(row.key)) for (const k of chainOf(L, row) ?? [row.key]) {",
-"    if (false) for (const k of chainOf(L, row) ?? [row.key]) {"
-],
-[
-"MOD2C4-190 (MOD-2C4g, finding 4) a library read waits for its readers' cables only while they're hidden from the lens (the shown ones' left out)",
-"flow.js",
-"if (typeof id === \"string\" && ids.has(id) && now - t <= REST_MS)",
-"if (typeof id === \"string\" && !ids.has(id) && now - t <= REST_MS)"
-],
-[
-"MOD2C4-191 (MOD-2C4g, REV-MOD-2C4f's finding 6) filesFollow lets go of what's held before its loop again (a cut there leaves the files Inspector short of lit rows)",
-"main.js",
-"    let by = null, out = null, moved = false, back = false, keys = null;\n",
-"    this.filesHeldBack = false; this.filesHeldKeys = null;\n    let by = null, out = null, moved = false, back = false, keys = this.filesHeldKeys;\n"
-],
-[
-"MOD2C4-192 (MOD-2C4g) an added space's processes as it sent them (their places spelled from their own folder: ripples into the shown space's rows)",
-"join.js",
-"procs.push({ ...p, space: sid, places: steps(p.places), trail: steps(p.trail), files: steps(p.files), at: typeof p.at === \"string\" ? at0(p.at) ?? null : p.at ?? null });",
-"procs.push({ ...p, space: sid });"
-],
-[
-"MOD2C4-193 (MOD-2C4g) an added space's processes' places alone left as sent",
-"join.js",
-"places: steps(p.places), trail:",
-"places: p.places, trail:"
-],
-[
-"MOD2C4-194 (MOD-2C4g, finding 5) caught up at a picture's first touch, its next touches in that picture still shifted by the old rule (the delay kept for the pictures after)",
-"flow.js",
-"          if (start <= base) { c.cu = false; SH.set(t.pr.id, 0); }\n",
-"          if (start <= base) c.cu = false;\n"
-]
+ [
+  "MOD2C4-0 (comment only, must survive)",
+  "tree.js",
+  "      // ((MOD-2C4) A folder's own entry counts once it has a touch (foOf), as a file's.)",
+  "      // ((MOD-2C4) A folder's own entry counts as a file's once touched (foOf).)"
+ ],
+ [
+  "MOD2C4-1 (item 1) no folder entry is a row's (foOf false)",
+  "tree.js",
+  "  const foOf = e => Boolean(e?.folder && !e.folded) && lastOf(e) !== null;",
+  "  const foOf = e => false && Boolean(e?.folder && !e.folded) && lastOf(e) !== null;"
+ ],
+ [
+  "MOD2C4-2 (item 1) the index leaves folder entries out (f238fa4's tree.js:406)",
+  "tree.js",
+  "      const fo = foOf(e), counts = (fo || !(e.folder && !e.folded)) && (sens || ownOut.size === 0 || !ownOut.has(p));",
+  "      const fo = foOf(e), counts = !(e.folder && !e.folded) && (sens || ownOut.size === 0 || !ownOut.has(p));"
+ ],
+ [
+  "MOD2C4-3 (item 1) the whole path leaves touched folders out (f238fa4's tree.js:504-505; the chips' lens takes it)",
+  "tree.js",
+  "      if (folder && !fo && !(whole && mine)) return;",
+  "      if (folder && !(whole && mine)) return;"
+ ],
+ [
+  "MOD2C4-4 (item 1) the entry at \"\" dropped (f238fa4's tree.js:401)",
+  "tree.js",
+  "      if (!e || typeof e.path !== \"string\" || (!e.path && !e.folder)) return;\n      const p = e.path;",
+  "      if (!e || typeof e.path !== \"string\" || !e.path) return;\n      const p = e.path;"
+ ],
+ [
+  "MOD2C4-5 (item 1) the space's row not lit by its own entry (self ignored)",
+  "tree.js",
+  "    if (self) { live = true; newest = self.t; best = self; }",
+  "    if (self) { self = null; }"
+ ],
+ [
+  "MOD2C4-6 (item 1) a self-lit row drawn plain",
+  "treedraw.js",
+  "export const plainRow = r => !r?.self && (Boolean(r?.pinned) || (r?.space != null && !r.gray && !r.sens && !r.sensIn));",
+  "export const plainRow = r => (Boolean(r?.pinned) || (r?.space != null && !r.gray && !r.sens && !r.sensIn));"
+ ],
+ [
+  "MOD2C4-7 (item 1) a folder's own record leaves its node a file's",
+  "tree.js",
+  "      else if (x.fo) n.dir = true;\n      queue(n).pLive = true;",
+  "      queue(n).pLive = true;"
+ ],
+ [
+  "MOD2C4-8 (item 1) the visible set keeps every folder plain (f238fa4's treevis.js:420, 461)",
+  "treevis.js",
+  "const plainOf = e => Boolean(e.folder && !e.folded) && !(Number.isFinite(e.last) || typeof e.gone === \"number\");",
+  "const plainOf = e => Boolean(e.folder && !e.folded);"
+ ],
+ [
+  "MOD2C4-9 (item 1) the chips leave folder entries out (f238fa4's tabs.js:172)",
+  "tabs.js",
+  "  if (!e || (e.folded && !e.did) || lastIn(e) === null) return out;",
+  "  if (!e || (e.folder && !e.folded) || (e.folded && !e.did) || lastIn(e) === null) return out;"
+ ],
+ [
+  "MOD2C4-10 (item 1) a folder's files row without its slash",
+  "files.js",
+  "const slashOf = (name, dir) => dir && !name.endsWith(\"/\") ? `${name}/` : name;",
+  "const slashOf = (name, dir) => name;"
+ ],
+ [
+  "MOD2C4-11 (item 1) the files Inspector's head counts the folders as files",
+  "files.js",
+  "  kids.push(filesHead(rows.length - dirs, badge",
+  "  kids.push(filesHead(rows.length, badge"
+ ],
+ [
+  "MOD2C4-12 (item 1) a process's moment leaves its folders out (f238fa4's halves.js:147)",
+  "halves.js",
+  "    if (!Array.isArray(who) || typeof e.path !== \"string\" || (e.folded && !e.did) || (e.folder && !e.folded && !(Number.isFinite(e.last) || typeof e.gone === \"number\"))) continue;",
+  "    if (!Array.isArray(who) || typeof e.path !== \"string\" || (e.folder && !e.folded) || (e.folded && !e.did) || (e.folder && !e.folded && !(Number.isFinite(e.last) || typeof e.gone === \"number\"))) continue;"
+ ],
+ [
+  "MOD2C4-13 (item 1) History's folder entries lose their slash",
+  "history.js",
+  "    ...(e.folder && !e.folded ? { dir: true } : {}) };",
+  "    };"
+ ],
+ [
+  "MOD2C4-14 (item 1) History keeps no folder (f238fa4's history.js:328)",
+  "history.js",
+  "      const ok = last !== null && !(e.folder && e.folded) && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));\n      if (full || dup",
+  "      const ok = last !== null && !e.folder && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));\n      if (full || dup"
+ ],
+ [
+  "MOD2C4-15 (item 1) the flow takes no folder touch (no ripple, no cable for find)",
+  "flow.js",
+  "    if (!e || typeof e.path !== \"string\" || !e.folder || e.folded || !Array.isArray(e.who) || !(Number.isFinite(e.last) || typeof e.gone === \"number\")) continue;\n    let last = null;",
+  "    if (!e || typeof e.path !== \"string\" || !e.folder || e.folded || !Array.isArray(e.who) || !(Number.isFinite(e.last) || typeof e.gone === \"number\") || true) continue;\n    let last = null;"
+ ],
+ [
+  "MOD2C4-16 (item 1) a cable from a process's file touches alone (find none)",
+  "flow.js",
+  "      const lt = lastTouch(pr), lf = lastFolderTouch(C.pic, pr.id), last = lf && (!lt || lf.t > lt.t) ? lf : lt;",
+  "      const lt = lastTouch(pr), lf = null, last = lf && (!lt || lf.t > lt.t) ? lf : lt;"
+ ],
+ [
+  "MOD2C4-17 (item 1) a sensitive place's row not red with its ⚠",
+  "tree.js",
+  "    const w = whoLastOf(be), pr = w ? byId.get(w[0]) : null, sens = Boolean(r.node?.items.some(it => it.sens && (r.kind === \"file\" || it.fo)));",
+  "    const w = whoLastOf(be), pr = w ? byId.get(w[0]) : null, sens = r.kind === \"file\" && Boolean(r.node?.items.some(it => it.sens));"
+ ],
+ [
+  "MOD2C4-18 (item 1) a gray folder counts its own touch in its +N",
+  "tree.js",
+  "  const selfW = r => { const x = ix?.recs.get(r.key); return x !== undefined && x.fo && !x.dir && x.a === r.a ? x.w : 0; };",
+  "  const selfW = r => 0;"
+ ],
+ [
+  "MOD2C4-19 (item 1) a busy row's hover list leaves its folders out (f238fa4's list.js:124) (re-aimed MERGE-2M2b2: ROWLIFE-2C's alive() on its line)",
+  "list.js",
+  "    if (t === null || !alive(t, now, L)) continue;\n    const a = PL.abs(path);",
+  "    if (t === null || !alive(t, now, L) || (e.folder && !e.folded)) continue;\n    const a = PL.abs(path);"
+ ],
+ [
+  "MOD2C4-20 (item 1) a folder row's words not from its own entry (no library words)",
+  "main.js",
+  "    const at = r.kind === \"file\" && Array.isArray(r.members) ? r.members[0] : r.kind === \"dir\" && Array.isArray(r.members) && r.members.includes(r.key) ? r.key : null;",
+  "    const at = r.kind === \"file\" && Array.isArray(r.members) ? r.members[0] : null;"
+ ],
+ [
+  "MOD2C4-21 (item 1) a library folder's row at full brightness",
+  "tree.js",
+  "    const lib = (r.kind === \"file\" || Boolean(best?.fo)) && !sens && (be?.library === true || be?.device === true);",
+  "    const lib = r.kind === \"file\" && !sens && (be?.library === true || be?.device === true);"
+ ],
+ [
+  "MOD2C4-22 (item 2) a removed folder's row takes its deletion from nothing of its own (✏ again)",
+  "tree.js",
+  "    if (!always && !past) for (const n of ns) for (const it of n.items) if ((it.e.did || it.e.gone) && (!own || beats(it, own))) own = it;",
+  "    if (!always && !past) for (const n of ns) for (const it of n.items) if (!it.fo && (it.e.did || it.e.gone) && (!own || beats(it, own))) own = it;"
+ ],
+ [
+  "MOD2C4-23 (item 3) a touch past the caps lights at once again (ahead of the ripples before it) (re-aimed MOD-2C4d) (re-aimed MOD-2C4e) (re-aimed MOD-2C4g)",
+  "flow.js",
+  "const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh",
+  "const at = isRoot ? start : land, sh"
+ ],
+ [
+  "MOD2C4-24 (item 3) the latest light not moved on by the ripples (re-aimed MOD-2C4d)",
+  "flow.js",
+  "          if (start + RIPPLE_MS > lit) lit = start + RIPPLE_MS;\n",
+  ""
+ ],
+ [
+  "MOD2C4-25 (item 3) lightAt ignores the waiting lights",
+  "flow.js",
+  "    const w = this.lights.get(key);\n    if (w != null && w > now && !(t >= w)) t = w;\n    return t;",
+  "    return t;"
+ ],
+ [
+  "MOD2C4-26 (item 3) the rows' drawing ignores the waiting lights",
+  "flow.js",
+  "    for (const [k, t] of this.lights) if (t > now && !(out.get(k) >= t)) out.set(k, t);\n    return out;",
+  "    return out;"
+ ],
+ [
+  "MOD2C4-27 (item 3) a light come never let go (the flow keeps moving)",
+  "flow.js",
+  "    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.lights.delete(k); this.changed = true; }",
+  "    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.changed = true; }"
+ ],
+ [
+  "MOD2C4-28 (item 4) the binary's real path left out",
+  "words.js",
+  "  const bin = exe && real && real !== exe ? `${shown(exe)} \\u2192 ${shown(elide(exe, real))}` : exe ?? real ? shown(exe ?? real) : null;",
+  "  const bin = exe ?? real ? shown(exe ?? real) : null;"
+ ],
+ [
+  "MOD2C4-29 (item 4) the hint bar's words without the binary",
+  "words.js",
+  "    const lead = bin ? `${shown(pr.name)} \\u00b7 ${bin} \\u00b7 pid ${pr.pid}${w.startsWith(base) ? w.slice(base.length) : \"\"}` : w;",
+  "    const lead = w;"
+ ],
+ [
+  "MOD2C4-30 (item 4) the moment's words without the binary",
+  "history.js",
+  "+ (typeof h.bin === \"string\" && h.bin ? ` \\u00b7 ${h.bin}` : \"\"), n = h.files.length",
+  ", n = h.files.length"
+ ],
+ [
+  "MOD2C4-31 (item 5) a who row with kinds' times counted by its own kind too (rm's delete-only row a write) (re-aimed MOD-2C4d)",
+  "lens.js",
+  "      if (o !== null) { for (const k in o) { const j = k === \"details\" ? 0 : SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } continue; }",
+  "      if (o !== null) { for (const k in o) { const j = k === \"details\" ? 0 : SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } }"
+ ],
+ [
+  "MOD2C4-32 (item 6) Watch's closing line not drawn",
+  "settings.js",
+  "      .when(Boolean(s.foot) && Boolean(this.answer), e =>",
+  "      .when(false && Boolean(s.foot) && Boolean(this.answer), e =>"
+ ],
+ [
+  "MOD2C4-33 (item 6) Watch without its line",
+  "settings.js",
+  "        rows: kinds, foot: notWatchedLine(a) },",
+  "        rows: kinds },"
+ ],
+ [
+  "MOD2C4-34 (item 7) a close never gives way (f238fa4: closed for good) (re-aimed MOD-2C4d: the close rule's rewrite)",
+  "tree.js",
+  "      if (!judge(k, rec)) { open.set(k, false); continue; }",
+  "      if (true) { open.set(k, false); continue; }"
+ ],
+ [
+  "MOD2C4-35 (item 7) a close gives way to its own programs too (re-aimed MOD-2C4d: the close rule's rewrite) (re-aimed MOD-2C4e) (re-aimed CLOSE-RUNS)",
+  "tree.js",
+  "c = r.prompt || mine.has(r.top) ? NEVER : r;",
+  "c = r.prompt ? NEVER : r;"
+ ],
+ [
+  "MOD2C4-36 (item 7) a run is the toucher itself (each new rustc reopens target/ mid-build) (re-aimed CLOSE-RUNS)",
+  "runs.js",
+  "    if (u === undefined || agentCircle(e.c, A) || rootCircle(u.c) || toolShell(u, T, A) || agentCircle(u.c, A)) break;\n    top = up;",
+  "    break;"
+ ],
+ [
+  "MOD2C4-37 (item 7) the close given way to not forgotten in the shared state",
+  "main.js",
+  "    if (n) setShared(`comet.tree.open.${sid}`, next);",
+  "    if (n && false) setShared(`comet.tree.open.${sid}`, next);"
+ ],
+ [
+  "MOD2C4-38 (item 7) a group given way to stays closed (re-aimed MOD-2C4d: the close rule's rewrite)",
+  "tree.js",
+  "      if (groupKeyOf(k)) { open.set(k, true); reopenedKeys.push(k); } else open.delete(k);",
+  "      if (groupKeyOf(k)) { open.set(k, false); reopenedKeys.push(k); } else open.delete(k);"
+ ],
+ [
+  "MOD2C4-39 (item 7) a close records nobody (any touch, its own programs' too, opens it) (re-aimed CLOSE-RUNS)",
+  "tree.js",
+  "if (!seen.has(top)) { seen.add(top); runs.push(top); }",
+  "if (false) { seen.add(top); runs.push(top); }"
+ ],
+ [
+  "MOD2C4-40 (item 7) another copy's close laid out only at its next picture",
+  "main.js",
+  "    const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null, this.space ? shared(`comet.tree.open.${this.space.id}`) ?? null : null]);",
+  "    const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null]);"
+ ],
+ [
+  "MOD2C4-41 (item 1, s2b) a plain folder's who row is its toucher's file (halves.js whoFiles)",
+  "halves.js",
+  "(e.folded && !e.did) || (e.folder && !e.folded && !(Number.isFinite(e.last) || typeof e.gone === \"number\"))) continue;",
+  "(e.folded && !e.did)) continue;"
+ ],
+ [
+  "MOD2C4-42 (item 1, s2b) a plain folder's who row ripples (flow.js folderTouches)",
+  "flow.js",
+  "!Array.isArray(e.who) || !(Number.isFinite(e.last) || typeof e.gone === \"number\")) continue;",
+  "!Array.isArray(e.who)) continue;"
+ ],
+ [
+  "MOD2C4-43 (item 7) a group right under / taken as the project's (placeOfKey) (re-aimed MOD-2C4d: the close rule's rewrite)",
+  "tree.js",
+  "  return [PL.abs(f === \"\" || f === \"/\" ? f : f.replace(/\\/$/, \"\")), key.slice(i + 1)];",
+  "  return [PL.abs(f.replace(/\\/$/, \"\")), key.slice(i + 1)];"
+ ],
+ [
+  "MOD2C4-44 (item 5) a folder's row says its place alone again (c282a6f's words) (re-aimed MOD-2C4d)",
+  "main.js",
+  "const fw = r.kind === \"dir\" && e && e.folder && (!e.folded || unlistedOf(e)) && (Number.isFinite(e.last)",
+  "const fw = r.kind === \"dir\" && e && false && (Number.isFinite(e.last)"
+ ],
+ [
+  "MOD2C4-45 (item 5; MOD-2C4c: 3c39cc2's listing and details read) a folder's read said as a file's (\"read\")",
+  "words.js",
+  "const FOLDER_DID = { read: \"listed\", details: \"its details read\",",
+  "const FOLDER_DID = { read: \"read\", details: \"read\","
+ ],
+ [
+  "MOD2C4-46 (item 5) the oldest toucher named first, not the row's",
+  "words.js",
+  "const first = by1.get(by) ?? list[0]",
+  "const first = list[list.length - 1]"
+ ],
+ [
+  "MOD2C4-47 (item 5) the other touchers left out",
+  "words.js",
+  "for (const w of rest.slice(0, 2))",
+  "for (const w of rest.slice(0, 0))"
+ ],
+ [
+  "MOD2C4-48 (item 5) a sensitive folder's ⚠ words dropped when its touch is said",
+  "main.js",
+  "${r.sens ? \"  \\u26a0 a sensitive place\" : \"\"}",
+  "${\"\"}"
+ ],
+ [
+  "MOD2C4-49 (item 5) a removal no toucher's kinds hold not said",
+  "words.js",
+  "if (e.gone != null && e.gone !== false && !list.some",
+  "if (false && e.gone != null && e.gone !== false && !list.some"
+ ],
+ [
+  "MOD2C4-50 (item 5) a late touch's words keep their own ago",
+  "words.js",
+  "const when = w => late || !Number.isFinite",
+  "const when = w => !Number.isFinite"
+ ],
+ [
+  "MOD2C4-51 (item 4) a lens drops a folder's own entry (lens.js see)",
+  "lens.js",
+  "function see(e, kinds) {\n",
+  "function see(e, kinds) {\n  if (e.folder && !e.folded) return null;\n"
+ ],
+ [
+  "MOD2C4-52 (item 5) an engine's fold says its inside's touches as its own (6c5b6b9) (re-aimed MOD-2C4d)",
+  "main.js",
+  "const fw = r.kind === \"dir\" && e && e.folder && (!e.folded || unlistedOf(e)) && (Number.isFinite(e.last)",
+  "const fw = r.kind === \"dir\" && e && (Number.isFinite(e.last)"
+ ],
+ [
+  "MOD2C4-53 (the PC's replay of truth 01) a folder's touch new only when newer than the picture before's at (313fc8f: late ones lit at once)",
+  "flow.js",
+  "if (after == null || (FT0 ? !(FT0.get(`${t.id}\\u0000${t.path}`) >= t.t) : t.t > after)) mine.push(t);",
+  "if (after == null || t.t > after) mine.push(t);"
+ ],
+ [
+  "MOD2C4-54 (the PC's replay of truth 01) every folder touch new again in each picture",
+  "flow.js",
+  "if (after == null || (FT0 ? !(FT0.get(`${t.id}\\u0000${t.path}`) >= t.t) : t.t > after)) mine.push(t);",
+  "if (after == null || (FT0 ? true : t.t > after)) mine.push(t);"
+ ],
+ [
+  "MOD2C4-55 (3c39cc2) a details read no read: timesOf leaves it its own kind (re-aimed MOD-2C4d)",
+  "lens.js",
+  "export const kindOfKey = (o, k) => k === \"details\" ? (o.read === undefined ? \"read\" : null) : k;",
+  "export const kindOfKey = (o, k) => k;"
+ ],
+ [
+  "MOD2C4-56 (3c39cc2) a details read's time not its read's when the row has an older read (re-aimed MOD-2C4d)",
+  "lens.js",
+  "  return Number.isFinite(d) && !(Number.isFinite(v) && v >= d) ? d : v;",
+  "  return Number.isFinite(d) && !Number.isFinite(v) ? d : v;"
+ ],
+ [
+  "MOD2C4-57 (3c39cc2) a details place's ripple its own kind",
+  "flow.js",
+  "export const placeDid = d => d === \"details\" ? \"read\" : d ?? null;",
+  "export const placeDid = d => d ?? null;"
+ ],
+ [
+  "MOD2C4-58 (3c39cc2) a folder's listing said as fc1057d did",
+  "words.js",
+  "const FOLDER_DID = { read: \"listed\", details: \"its details read\",",
+  "const FOLDER_DID = { read: \"listed or its details read\", details: \"its details read\","
+ ],
+ [
+  "MOD2C4-59 (3c39cc2) a folder's details read not among its kinds' words",
+  "words.js",
+  "const FOLDER_KINDS = [\"read\", \"details\", \"write\", \"new\", \"gone\"];",
+  "const FOLDER_KINDS = [\"read\", \"write\", \"new\", \"gone\"];"
+ ],
+ [
+  "MOD2C4-60 (3c39cc2) a move's mark said removed",
+  "words.js",
+  "const word = (w, k) => k === \"gone\" && Number(w[2]) === 0 ? \"moved away\" : FOLDER_DID[k];",
+  "const word = (w, k) => FOLDER_DID[k];"
+ ],
+ [
+  "MOD2C4-61 (3c39cc2) the real path whole, its shared folders not said once",
+  "words.js",
+  "return i >= 2 && B.slice(0, i).join(\"/\").length > 1 ?",
+  "return false ?"
+ ],
+ [
+  "MOD2C4-62 (3c39cc2) ~ alone said as …",
+  "words.js",
+  "return i >= 2 && B.slice(0, i).join(\"/\").length > 1 ?",
+  "return i >= 1 ?"
+ ],
+ [
+  "MOD2C4-63 (3c39cc2) Linux's real path alone not said",
+  "words.js",
+  ": exe ?? real ? shown(exe ?? real) : null;",
+  ": exe ? shown(exe) : null;"
+ ],
+ [
+  "MOD2C4-64 (3c39cc2) a #! script not said",
+  "words.js",
+  "  if (script) return bin ? `${shown(script)}, a script run by ${bin}` : `${shown(script)}, a script`;\n",
+  ""
+ ],
+ [
+  "MOD2C4-65 (3c39cc2) Settings › Show without Devices",
+  "settings.js",
+  "  { id: \"show-devices\", key: \"devices\",",
+  "  { id: \"show-devices-gone\", key: \"devices\","
+ ],
+ [
+  "MOD2C4-66 (3c39cc2) a device's row not dim in the tree",
+  "tree.js",
+  "&& !sens && (be?.library === true || be?.device === true);",
+  "&& !sens && be?.library === true;"
+ ],
+ [
+  "MOD2C4-67 (3c39cc2) a device's files Inspector row not dim",
+  "files.js",
+  "lib: !sens && (e.library === true || e.device === true) };",
+  "lib: !sens && e.library === true };"
+ ],
+ [
+  "MOD2C4-68 (3c39cc2) held.devices not held back",
+  "files.js",
+  "H.reads + H.others + H.backups + H.idle + H.devices + H.details > 0 ? H : null;",
+  "H.reads + H.others + H.backups + H.idle + H.details > 0 ? H : null;"
+ ],
+ [
+  "MOD2C4-69 (3c39cc2) held.devices without its words",
+  "files.js",
+  "  if (H.devices) parts.push(",
+  "  if (false) parts.push("
+ ],
+ [
+  "MOD2C4-70 (3c39cc2) joined spaces' devices not summed",
+  "join.js",
+  "export const HELD_KEYS = [\"others\", \"backups\", \"idle\", \"devices\", \"details\"];",
+  "export const HELD_KEYS = [\"others\", \"backups\", \"idle\", \"details\"];"
+ ],
+ [
+  "MOD2C4-71 (3c39cc2) a device's row words as a file's",
+  "main.js",
+  "      if (e.device === true) return {",
+  "      if (false) return {"
+ ],
+ [
+  "MOD2C4-72 (3c39cc2) a device's details read said as a read",
+  "words.js",
+  "  if (o && Object.keys(o).length === 1 && o.details !== undefined) return \"its details read\";\n",
+  ""
+ ],
+ [
+  "MOD2C4-73 (DESIGN-2C's C6) Watch's line says pipes and sockets as before",
+  "settings.js",
+  "return items.length ? `Not watched yet: ${items.join(\", \")}.` : null;",
+  "return items.length ? `Not watched yet: ${items.join(\", \").replace(\"pipes and sockets made without a path, connections\", \"pipes, sockets and connections\")}.` : null;"
+ ],
+ [
+  "MOD2C4-74 (DESIGN-2C's C5) no runs row in the process Inspector",
+  "words.js",
+  "  if (runs.length) rows.push([\"runs\", runs]);\n",
+  ""
+ ],
+ [
+  "MOD2C4-75 (DESIGN-2C's C5) the Inspector's runs row without Linux's real file alone",
+  "words.js",
+  "  if (real && real !== exe) out.push(shown(exe ? elide(exe, real) : real));",
+  "  if (exe && real && real !== exe) out.push(shown(elide(exe, real)));"
+ ],
+ [
+  "MOD2C4-76 (DESIGN-2C's C5) the Inspector's runs row without the script",
+  "words.js",
+  "  if (script) out.push(shown(script));\n",
+  ""
+ ],
+ [
+  "MOD2C4-77 (MOD-2C4d, the review's issue 1) the whole layout's records an alert by the entry's flag alone (a search, held rows) (re-aimed ALERT-2Cc)",
+  "tree.js",
+  "tl = alarmLit(ta, e0.path, k0?.[0], k0?.[1], lastOf(e0)), sens = tl + life > now;",
+  "tl = alarmLit(ta, e0.path, k0?.[0], k0?.[1], lastOf(e0)), sens = Boolean(e0?.sensitive) || tl + life > now;"
+ ],
+ [
+  "MOD2C4-78 (MOD-2C4d, issue 1) the index's records an alert by the entry's flag alone (re-aimed MERGE-2M2e: its line changed) (re-aimed ALERT-2Cc)",
+  "tree.js",
+  "sa = tl + life, sens = sa > now;",
+  "sa = tl + life, sens = Boolean(e.sensitive) || sa > now;"
+ ],
+ [
+  "MOD2C4-79 (MOD-2C4d, issue 1) a row red by its entry's flag (lightOf)",
+  "tree.js",
+  "sens = Boolean(r.node?.items.some(it => it.sens && (r.kind === \"file\" || it.fo)));",
+  "sens = Boolean(r.node?.items.some(it => (it.sens || Boolean(it.e?.sensitive)) && (r.kind === \"file\" || it.fo)));"
+ ],
+ [
+  "MOD2C4-80 (MOD-2C4d, issue 1) the files Inspector's alert row by the entry's flag (re-aimed ALERT-2Cc)",
+  "files.js",
+  "  const alert = am !== null ? am.has(p) : alarmOf(e, alerts), sens = alert,",
+  "  const alert = Boolean(e.sensitive) || (am !== null ? am.has(p) : alarmOf(e, alerts)), sens = alert,"
+ ],
+ [
+  "MOD2C4-81 (MOD-2C4d, issue 1) a red ripple for every sensitive file",
+  "flow.js",
+  ".filter(f => alarmOf(f)).map(f => f.path)",
+  ".filter(f => f?.sensitive).map(f => f.path)"
+ ],
+ [
+  "MOD2C4-82 (MOD-2C4d, issue 1) the moment column puts a stat'ed sensitive file first (re-aimed ALERT-2Cd)",
+  "history.js",
+  "keys[j] = ((al[j] ? 0 : SPAN + 1) + age) * B + j;",
+  "keys[j] = ((es[j]?.sensitive ? 0 : SPAN + 1) + age) * B + j;"
+ ],
+ [
+  "MOD2C4-83 (MOD-2C4d, issue 1) a long moment (over 16,384 files) puts a stat'ed sensitive file first (re-aimed ALERT-2Cd)",
+  "history.js",
+  "order.sort((a, b) => (Number(al[b]) - Number(al[a])) || (ats[b] - ats[a]) || a - b);",
+  "order.sort((a, b) => (Number(Boolean(es[b]?.sensitive)) - Number(Boolean(es[a]?.sensitive))) || (ats[b] - ats[a]) || a - b);"
+ ],
+ [
+  "MOD2C4-84 (MOD-2C4d, issue 1) the moment column's triangle for a stat (re-aimed ALERT-2Cd)",
+  "history.js",
+  "sens: al[j] };",
+  "sens: Boolean(e?.sensitive) };"
+ ],
+ [
+  "MOD2C4-85 (MOD-2C4d, issue 1) History's triangle for a stat",
+  "history.js",
+  "who, by, sens: alarmOf(e), color: col(by),",
+  "who, by, sens: Boolean(e.sensitive), color: col(by),"
+ ],
+ [
+  "MOD2C4-86 (MOD-2C4d, issue 1) a busy row's hover list red for a stat (re-aimed ALERT-2Cc)",
+  "list.js",
+  "sens: am !== null ? am.has(path) : alarmOf(e, alerted), t,",
+  "sens: Boolean(e.sensitive), t,"
+ ],
+ [
+  "MOD2C4-87 (MOD-2C4d, issue 1) pointing keeps a stat'ed sensitive file lit as an alert (re-aimed ALERT-2Cc)",
+  "point.js",
+  "    if (am === null && alarmOf(e)) sens.add(e.path);",
+  "    if (e.sensitive) sens.add(e.path);"
+ ],
+ [
+  "MOD2C4-88 (MOD-2C4d, issue 1) a stat'ed sensitive place's words say ⚠",
+  "main.js",
+  "${r.sens ? \"  \\u26a0 a sensitive place\" : \"\"}${late}",
+  "${r.sens || e.sensitive ? \"  \\u26a0 a sensitive place\" : \"\"}${late}"
+ ],
+ [
+  "MOD2C4-89 (MOD-2C4d, issue 1) a stat'ed sensitive file's words say ⚠",
+  "main.js",
+  "return { text: (r.sens ? `${pillName(r)}  \\u26a0",
+  "return { text: (r.sens || e?.sensitive ? `${pillName(r)}  \\u26a0"
+ ],
+ [
+  "MOD2C4-90 (MOD-2C4d, issue 1) the files Inspector's words say a sensitive file for a stat",
+  "main.js",
+  "${r.dir ? \"/\" : \"\"}${r.sens ? (r.dir ?",
+  "${r.dir ? \"/\" : \"\"}${r.sens || e?.sensitive ? (r.dir ?"
+ ],
+ [
+  "MOD2C4-91 (MOD-2C4d, issue 1) a double-click opens a stat'ed sensitive file",
+  "main.js",
+  " || this.rowEntry(it)?.sensitive) { this.say(",
+  ") { this.say("
+ ],
+ [
+  "MOD2C4-92 (MOD-2C4d, issue 1) a content read beside a details read in one row taken for a details read",
+  "lens.js",
+  "    for (const k in o) if (k !== \"details\") return false;\n",
+  ""
+ ],
+ [
+  "MOD2C4-93 (MOD-2C4d, issue 1) a deleted sensitive file with details rows alone no alert",
+  "lens.js",
+  "  if (who === null || e.gone) return false;",
+  "  if (who === null) return false;"
+ ],
+ [
+  "MOD2C4-94 (MOD-2C4d, issue 1) a content read's row (no kinds object) passed over among details reads",
+  "lens.js",
+  "o.details === undefined) return false;",
+  "o.details === undefined) continue;"
+ ],
+ [
+  "MOD2C4-95 (MOD-2C4d, issue 1) an alert naming a stat'ed file not drawn",
+  "lens.js",
+  "(alerted !== null && alerted.size > 0 && alerted.has(e.path)) || ",
+  ""
+ ],
+ [
+  "MOD2C4-96 (MOD-2C4d, the review's issue 2) a folder's insides by the picture's spelling again (a close above the project never gives way)",
+  "tree.js",
+  "  if (i < 0) return [PL.abs(key), null];",
+  "  if (i < 0) return [key, null];"
+ ],
+ [
+  "MOD2C4-97 (MOD-2C4d, issue 2) the close record by the picture's spelling (the project's programs left out of a close above it)",
+  "tree.js",
+  "!Array.isArray(e.who) || !insideOf(PL.abs(e.path), A, pat)) continue;",
+  "!Array.isArray(e.who) || !insideOf(e.path, A, pat)) continue;"
+ ],
+ [
+  "MOD2C4-98 (MOD-2C4d, issue 2) nothing inside a close of /",
+  "tree.js",
+  "  if (A === \"/\") { if (!a.startsWith(\"/\")) return false; rest = a.slice(1); }\n  else { if",
+  "  { if"
+ ],
+ [
+  "MOD2C4-101 (MOD-2C4d, the lead's item 4) what the prompt's programs start (starship's git) reopens (re-aimed CLOSE-RUNS)",
+  "runs.js",
+  "    if (!prompt && promptRun(u.r)) prompt = true;\n",
+  ""
+ ],
+ [
+  "MOD2C4-102 (MOD-2C4d, item 4) starship not one of the prompt's programs (re-aimed CLOSE-RUNS)",
+  "runs.js",
+  "Object.freeze([Object.freeze([\"starship\", null]), ",
+  "Object.freeze(["
+ ],
+ [
+  "MOD2C4-103 (MOD-2C4d, item 4) any mise or zoxide run taken for the prompt's (a typed mise install never reopens) (re-aimed CLOSE-RUNS)",
+  "runs.js",
+  "(sub === null || String(a[1] ?? \"\") === sub)",
+  "true"
+ ],
+ [
+  "MOD2C4-104 (MOD-2C4d, item 4) Settings › Map doesn't say the list",
+  "settings.js",
+  "        foot: PROMPT_WORDS },",
+  "        },"
+ ],
+ [
+  "MOD2C4-105 (MOD-2C4d, the review's issue 16) a late touch's arrival taken for its time (made before the close, it reopens) (re-aimed MOD-2C4e)",
+  "tree.js",
+  "  if (cur !== null && !((late ? e.real : cur) > rec.at && cur > X.floor)) return false;\n  const d = late ? cur - e.real : 0;",
+  "  if (cur !== null && !(cur > rec.at && cur > X.floor)) return false;\n  const d = 0;"
+ ],
+ [
+  "MOD2C4-106 (MOD-2C4d, issue 16) the close record ignores Row life's floor",
+  "tree.js",
+  "  const since = Math.max(now - life, Number.isFinite(floor) ? floor : -Infinity);",
+  "  const since = now - life;"
+ ],
+ [
+  "MOD2C4-107 (MOD-2C4d, issue 16) a touch at or before Row life's floor reopens (re-aimed MOD-2C4e) (re-aimed CLOSE-RUNS)",
+  "tree.js",
+  "  if (cur !== null && !((late ? e.real : cur) > rec.at && cur > X.floor)) return false;\n  const d = late ? cur - e.real : 0;\n  // (Touch AT (ms, as the row says it) by run K: after the close and the floor, by a run that isn't the close's.)\n  const after = (at, k) => {\n    if (typeof k !== \"string\") return false;\n    let r = cls.get(k);\n    if (r === undefined) r = classOf(k, mine, X, cls);\n    return r !== NEVER && at - d > rec.at && at > X.floor;",
+  "  if (cur !== null && !((late ? e.real : cur) > rec.at)) return false;\n  const d = late ? cur - e.real : 0;\n  // (Touch AT (ms, as the row says it) by run K: after the close and the floor, by a run that isn't the close's.)\n  const after = (at, k) => {\n    if (typeof k !== \"string\") return false;\n    let r = cls.get(k);\n    if (r === undefined) r = classOf(k, mine, X, cls);\n    return r !== NEVER && at - d > rec.at;"
+ ],
+ [
+  "MOD2C4-108 (MOD-2C4d, the review's issue 14) a reopened group's key kept for good",
+  "main.js",
+  "    for (const k of gone) if (next[k] === REOPENED) { delete next[k]; n++; }\n",
+  ""
+ ],
+ [
+  "MOD2C4-109 (MOD-2C4d, issue 14) a reopened group written as opened by hand",
+  "main.js",
+  "if (groupKeyOf(k)) next[k] = REOPENED; else delete next[k];",
+  "if (groupKeyOf(k)) next[k] = true; else delete next[k];"
+ ],
+ [
+  "MOD2C4-110 (MOD-2C4d, issue 14) the layout lets no reopened group go",
+  "tree.js",
+  "letGo: reopenedKeys.length ? reopenedKeys.filter(k => !row.get(k)?.live) : NO_KEYS,",
+  "letGo: NO_KEYS,"
+ ],
+ [
+  "MOD2C4-111 (MOD-2C4d, issue 14) a reopened group not open in the layouts after",
+  "tree.js",
+  "      if (v === REOPENED) { open.set(k, true); reopenedKeys.push(k); continue; }",
+  "      if (v === REOPENED) { reopenedKeys.push(k); continue; }"
+ ],
+ [
+  "MOD2C4-112 (MOD-2C4d, the review's issue 15: RV-7) treeReopen writes another space's closes",
+  "main.js",
+  "    if (!sid || sid !== this.space?.id) return;",
+  "    if (!sid) return;"
+ ],
+ [
+  "MOD2C4-113 (MOD-2C4d, issue 15: RV-8) a toucher the picture no longer has reopens (re-aimed MOD-2C4e) (re-aimed CLOSE-RUNS)",
+  "tree.js",
+  "    if (typeof k !== \"string\") return false;\n    let r = cls.get(k);",
+  "    if (typeof k !== \"string\") return at - d > rec.at && at > X.floor;\n    let r = cls.get(k);"
+ ],
+ [
+  "MOD2C4-114 (MOD-2C4d, the review's issue 5) every entry judged at every layout",
+  "tree.js",
+  "if (ix !== null && changed !== null && before?.stamp === stamp)",
+  "if (false)"
+ ],
+ [
+  "MOD2C4-115 (MOD-2C4d, issue 5) a changed entry left out of what's judged (a touch inside missed)",
+  "tree.js",
+  "      if (was !== e) changed.push(x);\n",
+  ""
+ ],
+ [
+  "MOD2C4-116 (MOD-2C4d, issue 5) a close given way forgotten by the next layout when nothing changed (a cut write leaves it closed)",
+  "tree.js",
+  "{ gave = before.gave; if (!gave) for (const x of changed)",
+  "{ gave = false; if (!gave) for (const x of changed)"
+ ],
+ [
+  "MOD2C4-117 (MOD-2C4d, the review's issue 6) timesOf copies each details row again",
+  "lens.js",
+  "  return o === null || typeof o !== \"object\" || Array.isArray(o) ? null : o;\n};",
+  "  if (o === null || typeof o !== \"object\" || Array.isArray(o)) return null;\n  if (o.details === undefined) return o;\n  const { details, ...rest } = o, d = Number(details), r = Number(rest.read);\n  if (Number.isFinite(d) && !(Number.isFinite(r) && r >= d)) rest.read = d;\n  return rest;\n};"
+ ],
+ [
+  "MOD2C4-118 (MOD-2C4d, issue 6) the chips' times leave a details read out",
+  "lens.js",
+  "const j = k === \"details\" ? 0 : SLOT[k], at = Number(o[k]);",
+  "const j = SLOT[k], at = Number(o[k]);"
+ ],
+ [
+  "MOD2C4-119 (MOD-2C4d, issue 6) a details read beside a read counted twice in the files rows",
+  "files.js",
+  "const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== k &&",
+  "const q = q0 === \"details\" ? \"read\" : q0; if (q !== null && q !== k &&"
+ ],
+ [
+  "MOD2C4-120 (MOD-2C4d, issue 6) a details read's own count none (ownCount)",
+  "lens.js",
+  " || (w[1] === \"read\" && Number.isFinite(Number(o.details)))",
+  ""
+ ],
+ [
+  "MOD2C4-121 (MOD-2C4d, issue 6) a details read beside a read counted twice in the moment column",
+  "history.js",
+  "const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== w[1] &&",
+  "const q = q0 === \"details\" ? \"read\" : q0; if (q !== null && q !== w[1] &&"
+ ],
+ [
+  "MOD2C4-122 (MOD-2C4d, issue 6) kindsDone says a details read as its own kind",
+  "lens.js",
+  "const k = k0 === \"details\" ? \"read\" : k0; if (k === \"gone\" && !gone) continue;",
+  "const k = k0; if (k === \"gone\" && !gone) continue;"
+ ],
+ [
+  "MOD2C4-123 (MOD-2C4d, issue 6) History keeps a details read unfolded (re-aimed MOD-2C4e)",
+  "history.js",
+  "    const o = foldedTimes(w), raw = timesOf(w), det = ",
+  "    const o = timesOf(w), raw = timesOf(w), det = "
+ ],
+ [
+  "MOD2C4-124 (MOD-2C4d, issue 6) the fold-back memory's kinds leave a details read out",
+  "tree.js",
+  "m |= KM_BIT[k === \"details\" ? \"read\" : k] ?? 0;",
+  "m |= KM_BIT[k] ?? 0;"
+ ],
+ [
+  "MOD2C4-125 (MOD-2C4d, the review's issue 11) the files rows' ✕ of a move's old name a delete's",
+  "files.js",
+  "out.push(movedAway(e) ? { k: \"gone\", n: 1, moved: true } : { k: \"gone\", n: 1 });",
+  "out.push({ k: \"gone\", n: 1 });"
+ ],
+ [
+  "MOD2C4-126 (MOD-2C4d, issue 11) the files Inspector's words say deleted for a move's old name (re-aimed MOD-2C4e)",
+  "main.js",
+  "const did = r.kinds.map(kindSaid).join(\", \")",
+  "const did = r.kinds.map(x => kindSaid({ ...x, moved: false })).join(\", \")"
+ ],
+ [
+  "MOD2C4-127 (MOD-2C4d, issue 11) the moment column's words say deleted for a move's old name (re-aimed MOD-2C4e)",
+  "main.js",
+  "${f.kinds.map(kindSaid).join(\", \")}",
+  "${f.kinds.map(k => kindSaid({ ...k, moved: false })).join(\", \")}"
+ ],
+ [
+  "MOD2C4-128 (MOD-2C4d, issue 11) the moment column's ✕ of a move's old name a delete's",
+  "history.js",
+  "kinds.push(mark && movedAway(e) ? { k: \"gone\", n: 1, moved: true } : { k: \"gone\", n: 1 });",
+  "kinds.push({ k: \"gone\", n: 1 });"
+ ],
+ [
+  "MOD2C4-129 (MOD-2C4d, issue 11) History's rows lose the mover's mark (re-aimed MOD-2C4e)",
+  "history.js",
+  ", ...(markRow(w) ? { moved: true } : {}), ...(det ? { details: true } : {}) });",
+  ", ...(det ? { details: true } : {}) });"
+ ],
+ [
+  "MOD2C4-130 (MOD-2C4d, issue 11) History's words say deleted for a move",
+  "history.js",
+  "    if (w.moved) x.ks.push({ k: \"moved\" }); else if (t.length)",
+  "    if (t.length)"
+ ],
+ [
+  "MOD2C4-131 (MOD-2C4d, issue 11) History's words: moved, not moved away",
+  "history.js",
+  "${i ? \"it\" : shown(base(path))}${away(v)}",
+  "${i ? \"it\" : shown(base(path))}"
+ ],
+ [
+  "MOD2C4-132 (MOD-2C4d, issue 11) the Inspector's row says deleted for a move's old name",
+  "words.js",
+  "rows.push([movedAway(e) ? \"moved away\" : \"deleted\",",
+  "rows.push([\"deleted\","
+ ],
+ [
+  "MOD2C4-133 (MOD-2C4d, issue 11) a device's old name deleted",
+  "words.js",
+  "return movedAway(e) ? \"moved away\" : \"deleted\";",
+  "return \"deleted\";"
+ ],
+ [
+  "MOD2C4-134 (MOD-2C4d, issue 11) every crossing out taken for a move",
+  "lens.js",
+  "  return w0 !== null && Number(w0[2]) === 0;",
+  "  return w0 !== null;"
+ ],
+ [
+  "MOD2C4-135 (MOD-2C4d, issue 11) History's kinds lose the move",
+  "history.js",
+  "...(x.k === \"gone\" && away ? { moved: true } : {}) })),",
+  " })),"
+ ],
+ [
+  "MOD2C4-136 (MOD-2C4d, the review's issue 12) an unlisted folder's files Inspector row has no slash",
+  "files.js",
+  "export const dirOf = e => Boolean(e?.folder && (!e.folded || unlistedOf(e)));",
+  "export const dirOf = e => Boolean(e?.folder && !e.folded);"
+ ],
+ [
+  "MOD2C4-137 (MOD-2C4d, issue 12) an unlisted folder's words its place alone",
+  "main.js",
+  "e && e.folder && (!e.folded || unlistedOf(e)) && (Number.isFinite(e.last)",
+  "e && e.folder && !e.folded && (Number.isFinite(e.last)"
+ ],
+ [
+  "MOD2C4-138 (MOD-2C4d, issue 12) the moment column writes an unlisted folder as a file",
+  "history.js",
+  "    if (e?.folder && (!e.folded || unlistedOf(e))) out[q].dir = true;",
+  "    if (e?.folder && !e.folded) out[q].dir = true;"
+ ],
+ [
+  "MOD2C4-139 (MOD-2C4d, the review's issue 13) a busy row counts its own touch with what's inside it",
+  "tree.js",
+  "r.busy = { count: cur.count - ownN,",
+  "r.busy = { count: cur.count,"
+ ],
+ [
+  "MOD2C4-140 (MOD-2C4d, issue 13) a busy row's kinds count its own touch",
+  "tree.js",
+  "kinds: ownN ? kindsLess(kindsOf(cur), cur) : kindsOf(cur),",
+  "kinds: kindsOf(cur),"
+ ],
+ [
+  "MOD2C4-141 (MOD-2C4d, issue 13) a closed row's +N counts its own touch",
+  "tree.js",
+  "r.members = membersOf(cur); r.folded = cur.count - ownN; return r; }",
+  "r.members = membersOf(cur); r.folded = cur.count; return r; }"
+ ],
+ [
+  "MOD2C4-142 (MOD-2C4d, issue 13) a busy row's +N counts its own touch",
+  "tree.js",
+  "      r.folded = cur.count - ownN;\n      busyKeys.add(key);",
+  "      r.folded = cur.count;\n      busyKeys.add(key);"
+ ],
+ [
+  "MOD2C4-143 (MOD-2C4d, the review's issue 9) a row past the ripple caps shows at once, before the rows touched ahead of it (re-aimed MOD-2C4e)",
+  "flow.js",
+  "        if (sh > now && fresh.has(t.row.key)) for (const k of chainOf(L, t.row) ?? [t.row.key]) {",
+  "        if (false) for (const k of chainOf(L, t.row) ?? [t.row.key]) {"
+ ],
+ [
+  "MOD2C4-144 (MOD-2C4d, issue 9) the ripples' own rows' waits not taken (past-cap rows show at once)",
+  "flow.js",
+  "          if (ws != null && ws > shows) shows = ws;\n",
+  ""
+ ],
+ [
+  "MOD2C4-145 (MOD-2C4d, the review's issue 10) / red above a live sensitive file",
+  "tree.js",
+  "r.kind !== \"file\" && !r.pinned && ns.some(n => n.sensLive);",
+  "r.kind !== \"file\" && ns.some(n => n.sensLive);"
+ ],
+ [
+  "MOD2C4-146 (MOD-2C4d, issue 10) the pinned / drawn lit while its light waits",
+  "list.js",
+  "const at = { ...(wait ? asBefore(R, ui.was) : R), x: 0,",
+  "const at = { ...R, x: 0,"
+ ],
+ [
+  "MOD2C4-147 (MOD-2C4d, issue 10) the pinned / given no waits",
+  "main.js",
+  "{ fade, life, waits: this.rowWaits(), was: this.rootWas ??= new Map() }",
+  "{ fade, life }"
+ ],
+ [
+  "MOD2C4-148 (MOD-2C4d, issue 10) a row waiting for its own light keeps self (drawn lit in the colour before) (re-aimed by MERGE-2M2c2 beside the rows' red)",
+  "treedraw.js",
+  ", kinds: b?.kinds ?? null, self: b?.self === true, sens:",
+  ", kinds: b?.kinds ?? null, sens:"
+ ],
+ [
+  "MOD2C4-149 (MOD-2C4d, issue 10) the list's rows' records forget whether they were lit by their own touch (re-aimed by MERGE-2M2c2 beside the rows' red)",
+  "treedraw.js",
+  "kinds: at.kinds ?? null, self: r.self === true, sens:",
+  "kinds: at.kinds ?? null, sens:"
+ ],
+ [
+  "MOD2C4-150 (MOD-2C4d, the review's issue 15: RV-1) the files rows' reuse ignores a device's flag",
+  "files.js",
+  " || (a.device === true) !== (b.device === true) || dirOf(a)",
+  " || dirOf(a)"
+ ],
+ [
+  "MOD2C4-151 (MOD-2C4d, issue 15: RV-2) the visible set's log ignores a device's flag",
+  "treevis.js",
+  " || (oe.device === true) !== (e.device === true))) { log.changed.push(r);",
+  ")) { log.changed.push(r);"
+ ],
+ [
+  "MOD2C4-152 (MOD-2C4e, the review of MOD-2C4d's issue 4) a new cable's touches don't wait for it to land (landOf now)",
+  "flow.js",
+  "    return !this.first && c && !c.grown && Number.isFinite(c.born) ? Math.max(now, c.born + GROW_MS) : now;",
+  "    return now;"
+ ],
+ [
+  "MOD2C4-153 (MOD-2C4e, issue 4) the ripples start at the take, only the ripple-less rows wait for the cable (re-aimed MOD-2C4g)",
+  "flow.js",
+  "const base = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
+  "const base = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0));"
+ ],
+ [
+  "MOD2C4-154 (MOD-2C4e, issue 4) a new cable's touch of / itself (no ripple) lights at once (re-aimed MOD-2C4g)",
+  "flow.js",
+  "const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh",
+  "const at = isRoot ? now : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh"
+ ],
+ [
+  "MOD2C4-155 (MOD-2C4e, issue 4) the files Inspector lists a touch before its row lights (no follow) (re-aimed MOD-2C4g)",
+  "main.js",
+  "    if (!settled) return all;\n    // (DUE: each held row's light",
+  "    return all;\n    // (DUE: each held row's light"
+ ],
+ [
+  "MOD2C4-156 (MOD-2C4e, issue 4) the chips count a touch before its row lights",
+  "main.js",
+  "      k.shown = C.shown(now, this.pathWaits(L), took === L);",
+  "      k.shown = C.shown(now, null, took === L);"
+ ],
+ [
+  "MOD2C4-157 (MOD-2C4e, issue 4) the files Inspector not described again as the rows light",
+  "main.js",
+  "    if (this.filesHeldBack) this.filesShown(_cx);\n",
+  ""
+ ],
+ [
+  "MOD2C4-158 (MOD-2C4e, issue 4) the ⚠ chip counts a new alert before its row lights (re-aimed by ALERT-2C) (re-aimed ALERT-2Cc)",
+  "main.js",
+  "const lives = C ? q => C.alarmShown(q, L.now, waits, now,",
+  "const lives = C ? q => C.alarmShown(q, L.now, null, now,"
+ ],
+ [
+  "MOD2C4-159 (MOD-2C4e, the review of MOD-2C4d's issue 3) new folders on a ripple's way wait for the newest rippled row again",
+  "flow.js",
+  "          if (k === t.row.key ? !(wk >= sh) : wk == null) this.waiting.set(k, sh);",
+  "          if (!(wk >= sh)) this.waiting.set(k, sh);"
+ ],
+ [
+  "MOD2C4-160 (MOD-2C4e, the review of MOD-2C4d's issue 5) a touch older than the close judged (no passing over)",
+  "tree.js",
+  "  if (cur !== null && !((late ? e.real : cur) > rec.at && cur > X.floor)) return false;\n",
+  ""
+ ],
+ [
+  "MOD2C4-161 (MOD-2C4e, issue 5) a toucher looked up again for each of its rows (re-aimed CLOSE-RUNS)",
+  "tree.js",
+  "  cls.set(key, c);\n  return c;",
+  "  return c;"
+ ],
+ [
+  "MOD2C4-162 (MOD-2C4e, issue 5) the folder's insides worked out for every entry (re-aimed CLOSE-RUNS)",
+  "tree.js",
+  "    if (!Array.isArray(w)) continue;\n    let by = after(Number(w[3]), runOfRow(w));",
+  "    if (!Array.isArray(w)) continue;\n    if (inside === null) { CLOSE_LOOKS.inside++; inside = insideOf(a ?? X.abs(e.path), F, pat); if (!inside) return false; }\n    let by = after(Number(w[3]), runOfRow(w));"
+ ],
+ [
+  "MOD2C4-163 (MOD-2C4e, the review of MOD-2C4d's issue 6) the files rows' reads lose `details`",
+  "files.js",
+  "if (r > 0) out.push(content ? { k: \"read\", n: r } : { k: \"read\", n: r, details: true });",
+  "if (r > 0) out.push({ k: \"read\", n: r });"
+ ],
+ [
+  "MOD2C4-164 (MOD-2C4e, issue 6) a details read said \"read N×\" (kindSaid)",
+  "main.js",
+  "${x.details ? \"details read\" : KIND_SAID[x.k]}",
+  "${KIND_SAID[x.k]}"
+ ],
+ [
+  "MOD2C4-165 (MOD-2C4e, issue 6) the moment column's one details read said as a read",
+  "history.js",
+  "ONCE[r ? (content ? \"read\" : \"details\") : wr ? \"write\" : \"new\"]",
+  "ONCE[r ? \"read\" : wr ? \"write\" : \"new\"]"
+ ],
+ [
+  "MOD2C4-166 (MOD-2C4e, issue 6) History's verb for a details read \"read\"",
+  "history.js",
+  "x.details ? \"details\" : x.k",
+  "x.k"
+ ],
+ [
+  "MOD2C4-167 (MOD-2C4e, issue 6) History's file entry loses its details read",
+  "history.js",
+  ", ...(det ? { details: true } : {}) });",
+  " });"
+ ],
+ [
+  "MOD2C4-168 (MOD-2C4e, issue 6) a read beside a write's kinds said as a details read",
+  "files.js",
+  "if (q === \"read\") { r += 1; if (q0 === \"read\") content = true; }",
+  "if (q === \"read\") { r += 1; }"
+ ],
+ [
+  "MOD2C4-169 (MOD-2C4e, the review of MOD-2C4d's issue 8) joined spaces keep the first picture's kinds",
+  "join.js",
+  "    if (ka !== null || kb !== null) {",
+  "    if (false) {"
+ ],
+ [
+  "MOD2C4-170 (MOD-2C4e, issue 8) a row with no kinds adds none",
+  "join.js",
+  "add = kb !== null ? kb : { [w[1]]: Number(w[3]) || 0 }, by = {};",
+  "add = kb !== null ? kb : {}, by = {};"
+ ],
+ [
+  "MOD2C4-171 (MOD-2C4e, issue 4) a process's ripples after its cable landed catch up with the ones that waited (no rhythm from its last ripple) (re-aimed MOD-2C4g)",
+  "flow.js",
+  "        } else start += shift;\n",
+  "        }\n"
+ ],
+ [
+  "MOD2C4-172 (MOD-2C4e, issue 4) the view's first picture taken for a later one (its touches wait for its new cables)",
+  "flow.js",
+  "      this.first = was == null || spaceNew;",
+  "      this.first = false;"
+ ],
+ [
+  "MOD2C4-173 (MOD-2C4e, issue 4) the files Inspector holds the view's first picture back as well",
+  "main.js",
+  "W = settled && !F.first && F.lightWaits ? F.lightWaits(F.now) : null;",
+  "W = settled && F.lightWaits ? F.lightWaits(F.now) : null;"
+ ],
+ [
+  "MOD2C4-174 (MOD-2C4e, issue 4) `/` touched after the files lights with their ripples, not as the cable lands (re-aimed MOD-2C4g)",
+  "flow.js",
+  "const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh",
+  "const at = sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh"
+ ],
+ [
+  "MOD2C4-175 (MOD-2C4f) flowRowsShow doesn't move a held alert's count on as its row lights",
+  "main.js",
+  "    if (an) this.alertCount(true);\n",
+  ""
+ ],
+ [
+  "MOD2C4-176 (MOD-2C4f) flowRowsShow doesn't move the chips' counts on as the rows light (counts() not due there)",
+  "main.js",
+  "Boolean(this.top) && JSON.stringify(this.counts(true)) !== this.countsKey;",
+  "Boolean(this.top) && JSON.stringify(this.counts()) !== this.countsKey;"
+ ],
+ [
+  "MOD2C4-177 (MOD-2C4g, REV-MOD-2C4f's finding 1) the chips' counts judged by the monitor's clock, not the flow's (a light in the rest of the turn counted a frame before its row is drawn lit)",
+  "main.js",
+  "now = F && took === L ? F.now : this.now();",
+  "now = this.now();"
+ ],
+ [
+  "MOD2C4-178 (MOD-2C4g, finding 1) the ⚠ count judged by the monitor's clock, not the flow's",
+  "main.js",
+  "now = L && took === L ? this.flow.now : this.now();",
+  "now = this.now();"
+ ],
+ [
+  "MOD2C4-179 (MOD-2C4g, REV-MOD-2C4f's finding 2) a held alert lighting with other rows: the kinds' counts not moved on in that frame (f5416e1f's `an ||`)",
+  "main.js",
+  "const moved = now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top)",
+  "const moved = !an && now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top)"
+ ],
+ [
+  "MOD2C4-180 (MOD-2C4g, REV-MOD-2C4f's finding 5) no catch-up after the landing: the shift kept for as long as the program touches (5518df17's rule, 1.1 s from touch to light; item 9's long as-drawn stretches)",
+  "flow.js",
+  "        if (c && c.cu === undefined && land <= now) c.cu = shift > 0 && now < c.born + GROW_MS + CATCH_MS;\n",
+  "        if (c && c.cu === undefined && land <= now) c.cu = false;\n"
+ ],
+ [
+  "MOD2C4-181 (MOD-2C4g, finding 5) the catch-up without the order: a ripple may start before its process's last one",
+  "flow.js",
+  "const lo = Math.max(base, Number.isFinite(c.rs) ? c.rs : -Infinity);",
+  "const lo = base;"
+ ],
+ [
+  "MOD2C4-182 (MOD-2C4g, finding 5) the catch-up without the ripple cap: touches left without a ripple while there's room",
+  "flow.js",
+  "start = now < c.born + GROW_MS + CATCH_MS ? this.catchUp(t.pr.id, t.row.key, lo, base + GROW_MS) : lo;",
+  "start = lo;"
+ ],
+ [
+  "MOD2C4-183 (MOD-2C4g, finding 5) the cap kept for ever while catching up: a program touching faster than it allows never catches up",
+  "flow.js",
+  "now < c.born + GROW_MS + CATCH_MS ?",
+  "true ?"
+ ],
+ [
+  "MOD2C4-184 (MOD-2C4g, finding 5) a touch past the caps lights before its process's latest light from a picture before",
+  "flow.js",
+  "Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity)",
+  "Math.max(lit, land)"
+ ],
+ [
+  "MOD2C4-185 (MOD-2C4g, finding 5) a row touched again past the caps while its light waits is put off to its process's latest light",
+  "flow.js",
+  "&& this.lightAt(t.row.key, now) === null;",
+  ";"
+ ],
+ [
+  "MOD2C4-186 (MOD-2C4g, the lead's item 9) the chips' counts never moved on between pictures as held rows light (stale while no row waits)",
+  "main.js",
+  "if (k.took === undefined || k.took !== took || (due && now >= k.next)) {",
+  "if (k.took === undefined || k.took !== took) {"
+ ],
+ [
+  "MOD2C4-187 (MOD-2C4g, REV-MOD-2C4f's finding 3: its MR2D28) the ⚠ count moves on at any draw once a held alert's light has come (alertCount's due ignored)",
+  "main.js",
+  "c.took === took && !(due && now >= c.next) && (back === null || c.asOf === back)) return c.n;",
+  "c.took === took && !(now >= c.next) && (back === null || c.asOf === back)) return c.n;"
+ ],
+ [
+  "MOD2C4-188 (MOD-2C4g, REV-MOD-2C4f's finding 4) a growing cable's library read lights, is listed and counted at the take (no wait for the cable) (re-aimed MERGE-2M2e: its line changed)",
+  "flow.js",
+  "        if (land > now) { const row = rowFor(L, e.path); if (row) { this.landRow(L, row, land, fresh); this.litSet(e.path, Number(e.last), land); } }\n",
+  "\n"
+ ],
+ [
+  "MOD2C4-189 (MOD-2C4g, finding 4) a new row with no ripple of its own shown before its cable lands (lit then)",
+  "flow.js",
+  "    if (fresh.has(row.key)) for (const k of chainOf(L, row) ?? [row.key]) {",
+  "    if (false) for (const k of chainOf(L, row) ?? [row.key]) {"
+ ],
+ [
+  "MOD2C4-190 (MOD-2C4g, finding 4) a library read waits for its readers' cables only while they're hidden from the lens (the shown ones' left out)",
+  "flow.js",
+  "if (typeof id === \"string\" && ids.has(id) && now - t <= REST_MS)",
+  "if (typeof id === \"string\" && !ids.has(id) && now - t <= REST_MS)"
+ ],
+ [
+  "MOD2C4-191 (MOD-2C4g, REV-MOD-2C4f's finding 6) filesFollow lets go of what's held before its loop again (a cut there leaves the files Inspector short of lit rows)",
+  "main.js",
+  "    let by = null, out = null, moved = false, back = false, keys = null;\n",
+  "    this.filesHeldBack = false; this.filesHeldKeys = null;\n    let by = null, out = null, moved = false, back = false, keys = this.filesHeldKeys;\n"
+ ],
+ [
+  "MOD2C4-192 (MOD-2C4g) an added space's processes as it sent them (their places spelled from their own folder: ripples into the shown space's rows)",
+  "join.js",
+  "procs.push({ ...p, space: sid, places: steps(p.places), trail: steps(p.trail), files: steps(p.files), at: typeof p.at === \"string\" ? at0(p.at) ?? null : p.at ?? null });",
+  "procs.push({ ...p, space: sid });"
+ ],
+ [
+  "MOD2C4-193 (MOD-2C4g) an added space's processes' places alone left as sent",
+  "join.js",
+  "places: steps(p.places), trail:",
+  "places: p.places, trail:"
+ ],
+ [
+  "MOD2C4-194 (MOD-2C4g, finding 5) caught up at a picture's first touch, its next touches in that picture still shifted by the old rule (the delay kept for the pictures after)",
+  "flow.js",
+  "          if (start <= base) { c.cu = false; SH.set(t.pr.id, 0); }\n",
+  "          if (start <= base) c.cu = false;\n"
+ ]
 ]

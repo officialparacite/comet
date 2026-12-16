@@ -178,6 +178,11 @@ export function lifeOf(r, u = null, id = r?.key) {
       // (BACK): a div already drawn since the spell, from its part's last tree (a spell too short for any mark, seen by the
       // root's size told again only after that frame), would else glide to it over the time left.)
       if (prev === undefined || had?.back) { target = low + (level - low) * clamp01(left / F); u.later?.(); back = had?.back === true; } else target = low;
+      // ((POLISH-2Cg, item 4) Its life run out on a layout drawn on a first frame back (U.aged): drawn dead, at its bulb's end at
+      // once and still (no loops: nothing of a life going on), until its death's layout or the next take lays it out (it goes,
+      // or turns gray); the counts leave it out (main.js counts, alertCount, filesDescribe). After a spell longer than Row life
+      // the gate's 183 s old tree flickered at its bulbs' ends for 1.1 s on the Cloud Desktop, its files counted live.)
+      if (left <= 0 && u.aged > 0 && !Number.isFinite(over)) { dying = null; target = low; back = true; }
     }
   }
   // ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) A row waiting for its pulse drawn as before its touch. On a first render back (its

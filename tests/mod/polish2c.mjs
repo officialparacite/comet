@@ -33,6 +33,9 @@
 //   winexit   ((POLISH-2Cd, REV-POLISH-2Cb's issue 6) comet's settings window drawn once as the pointer leaves it, not again
 //             by its observer's timer (settings.js windowMoved);
 //   unfold    ((POLISH-2Cf) a files row whose tree row changes (its folder opened) at its new row's life at once (life.js lifeOf);
+//   long      ((POLISH-2Cg, item 4) back after a spell longer than Row life with a picture waiting (comet-core slow to answer):
+//             until the take, no count the pane draws counts a row whose life ran out, and such a row is drawn dead (its
+//             bulb's end, still);
 //   counts    ((POLISH-2Cf, the lead's item 6) a docked pane's kind chips, ⚠ chip and files strip's count with its rows from the
 //             first frame back, the lights come while it was away (main.js drawnAgain, awayDraw);
 //   bright    ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) the rows' brightness after a quiet return, as Herdr shows it (shown.mjs:
@@ -1266,6 +1269,92 @@ if (on("counts")) {
     assert.equal(off.length, 0, `(short ${how}, ${AWAY} ms) every frame back draws the strip a pane that stayed drew then: ${off.length} of ${r.out.length} differ, from +${off[0]?.[0] - AWAY} ms (${off[0]?.[1]} where it drew ${at.get(off[0]?.[0])})`);
     pass(`(POLISH-2Cg) a look away of ${AWAY} ms (${how === "tab" ? "another tab" : how === "layout" ? "comet's own layout" : "a zoomed neighbour"}) none of the copy's checks saw, the sixth picture's lights landing: all ${r.out.length} frames back, from the first, draw the strip's chips, ⚠ and files count as a pane that stayed drew them`);
   }
+}
+
+// ---- long: after a spell longer than Row life, nothing counted live that's drawn dead (REV-POLISH-2Ce's issue 3) ----------
+// (The gates' case, the Cloud Desktop's f2c-old-p1-fixc2 at 1,623.5 s: back after a 183 s spell with a picture waiting, the
+// pane drew its 183 s old tree until the new take 1.1 s on, every row at its dying bulb's end (flickering), while the chips
+// counted its 56 files and ⚠ 8 as live. A docked pane: nvim's build-up and cat reading .env (an alert), away 30 s by another tab
+// (Row life 10 s) while nvim writes two more files, comet-core answering its next 1.1 s late. Each frame from the first back to
+// the take: the strip's kind chips, its ⚠ and its files count count no file whose row's life has run out by its end as of now
+// (here none lives: every count 0 or none), and every life div of such a row is at most its bulb's end with no loop about it.
+// 25b6794e: the chips 1/6/0/0, ⚠ 1, files 7 for the 1.1 s, every row flickering at its bulb's end.)
+if (on("long")) {
+  const LF = await import(modFile("life"));
+  const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+  const NV = "2@1/nvim", K = "1@1/kiro", CT = "1@1/kiro/cat", ENV = "cfg/.env";
+  let pn = 0;
+  const proc = (id, name, o = {}) => ({ id, pid: o.pid ?? 300 + (++pn), name, argv: o.argv ?? [name], argc: 1, terminal: o.terminal ?? "w1:p1", tab: 1, agent: o.agent ?? null, parent: o.parent ?? null,
+    running: true, started: o.started ?? T0, ended: null, count: 1, at: o.at ?? null, trail: o.trail ?? [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0,
+    written_out: 0, last30: Z30(), outside: false });
+  // (Picture SEQ at T: nvim's touches of files FROM..N-1, half a second apart up to 100 ms before T; with ALERT, cat reading .env.)
+  const pic = (T, seq, n, alert = false, from = 0) => {
+    const touches = Array.from({ length: n - from }, (_, i) => [`src/f${from + i}.rs`, T - 100 - (n - from - 1 - i) * 500]);
+    const procs = [proc(NV, "nvim", { pid: 400, started: T0 - 300_000, at: touches.at(-1)[0], trail: touches, files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]) })];
+    const files = touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
+    if (alert) {
+      procs.push(proc(K, "kiro", { agent: "kiro", started: T0 - 900_000, terminal: "w1:p2" }));
+      procs.push(proc(CT, "cat", { parent: K, terminal: "w1:p2", started: T - 350, at: ENV, argv: ["cat", ENV], trail: [[ENV, T - 300]], places: [[ENV, "read", T - 300]] }));
+      files.push({ path: ENV, did: "read", last: T - 300, score: 1, who: [[CT, "read", 1, T - 300]], sensitive: true });
+    }
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: alert ? [{ path: ENV, proc: CT, at: T - 300 }] : [],
+      unseen: alert ? 1 : 0, hidden_reads: 0, missed: 0 };
+  };
+  const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+  const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+  const drawnOf = w => {
+    const out = {};
+    for (const k of ["read", "write", "new", "gone", "alert"]) { const el = w.byId(`strip-kind:${k}`); out[k] = el ? text(el).trim() : null; }
+    const strip = w.byId("list-strip:files"), cnt = strip ? (strip.kidsResolved ?? strip.kids ?? []).find(k => k && typeof k === "object" && (k.kidsResolved ?? k.kids ?? []).some(x => typeof x === "string") && /^[0-9,.kM]+$/.test(text(k).trim())) : null;
+    out.files = cnt ? text(cnt).trim() : null;
+    return out;
+  };
+  const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+  const m = w.monitor();
+  await w.frame(100);
+  for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k, k === 6)); for (let i = 0; i < 10; i++) await w.frame(50); }
+  await w.lights();
+  for (let i = 0; i < 10; i++) await w.frame(50);
+  const before = drawnOf(w), seq0 = m.pic?.seq;
+  assert(Number(before.write) >= 6 && before.alert === "1", `(the strip counting nvim's files and cat's alert before the spell: ${JSON.stringify(before)})`);
+  H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
+  S.call(w.root, "event", cx => cx.notify());
+  // (Past the loop's last ask's 20 s wait, then off screen it asks nothing.)
+  for (let t = 0; t < 22000; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+  // (nvim writes two more files while it's away: comet-core holds a picture, answered 1.1 s late from now on.)
+  w.core.push(pic(H().clock + 50, 7, 8, false, 6));
+  w.core.sleep.next = 1100;
+  for (let t = 0; t < 8000; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+  assert(m.hidSpell === true && Number(m.pic?.seq) === Number(seq0), `(away 30 s, the spell marked, nothing taken meanwhile: seq ${m.pic?.seq})`);
+  // (Back: the first frame, then Herdr's size told again, then 16 ms frames until the take.)
+  H().spaces = [riftSpace()];
+  S.call(w.root, "event", cx => cx.notify());
+  await S.settle();
+  w.draw();
+  w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+  const t0 = H().clock, L0 = m.L, bad = [], seen = [];
+  const judge = tag => {
+    const d = drawnOf(w), now = m.now(), ends = m.lifeU?.ends ?? m.lifeEnds?.() ?? null, L = m.L, t = w.tree();
+    seen.push(JSON.stringify(d));
+    // (Each file the strip may count: its row's life as of now.)
+    const live = [...(L?.rowOf ?? new Map()).entries()].filter(([p, k]) => { const e = ends?.get(k); return !(e <= now) && L?.row?.get(k) && LF.lives(L.row.get(k)) && L.row.get(k).ticks > 0; });
+    if (live.length === 0) for (const [k, v] of Object.entries(d)) if (v !== null && v !== "0" && v !== "") bad.push(`${tag}: ${k} ${v} with no row alive as of now`);
+    for (const nd of t.all) {
+      const id = String(S.idOf(nd) ?? "");
+      if (!id.startsWith("life:")) continue;
+      const up = w.ancestors(nd, t), key = up.some(u => S.idOf(u) === "files-list") ? L?.rowOf?.get(id.slice(5)) : id.slice(5), r = key == null ? null : L?.row?.get(key), e = key == null ? undefined : ends?.get(key);
+      if (!r || !LF.lives(r) || !(r.ticks > 0) || !(e <= now)) continue;
+      const lv = opv(nd, "opacity"), loops = (nd.kidsResolved ?? nd.kids ?? []).some(k => k && typeof k === "object" && (k.ops ?? []).some(o => o[0] === "loop"));
+      if (lv > LF.DIE_FRAC * LF.LIFE_LOW + 1e-6 || loops) bad.push(`${tag}: ${id.slice(0, 40)} dead by ${Math.round(now - e)} ms drawn at ${Number(lv).toFixed(3)}${loops ? " flickering" : ""}`);
+    }
+  };
+  judge("the first frame back");
+  let took = null;
+  for (let i = 0; i < 120 && took === null; i++) { await w.frame(16); if (Number(m.pic?.seq) !== Number(seq0)) took = H().clock - t0; else judge(`+${H().clock - t0} ms`); }
+  noErrors(w);
+  assert(took !== null && took >= 900, `(the take came ${took === null ? "never" : `+${took} ms`} after the return, comet-core 1.1 s slow)`);
+  assert.deepEqual(bad.slice(0, 6), [], `after 30 s away with a picture waiting, from the first frame back to the take (+${took} ms) nothing counted live that's drawn dead, no dead row lit or flickering (${bad.length} off)`);
+  pass(`back after 30 s away (Row life 10 s) with a picture waiting, comet-core answering 1.1 s late: from the first frame back to the take at +${took} ms the strip draws ${[...new Set(seen)].join(" then ")} (before the spell ${JSON.stringify(before)}), and every row whose life ran out is drawn dead, at its bulb's end and still`);
 }
 
 // ---- unfold: a files row whose tree row changes takes its new row's life at once (REV-POLISH-2Cd's issue 1, his reel) -------
