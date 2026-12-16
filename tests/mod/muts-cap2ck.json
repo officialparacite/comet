@@ -1,0 +1,14 @@
+[
+ [
+  "CAP2CK-0 comment only (must survive)",
+  "nav.js",
+  "// and point write).",
+  "// and point  write)."
+ ],
+ [
+  "CAP2CK-1 (REV-CAP-2Ch's Nit 3) comet's cameBack reads the mark under another name than the one RAM's reads (and keptOpen writes): every other check passed",
+  "nav.js",
+  "const cameBack = r => Boolean(r && typeof r === \"object\" && Number(r.back) > 0);",
+  "const cameBack = r => Boolean(r && typeof r === \"object\" && Number(r.came) > 0);"
+ ]
+]

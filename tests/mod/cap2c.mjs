@@ -246,7 +246,25 @@ if (on()) {
     const ramOnes = { pending: str(ramSrc, "COMET_PENDING"), letgo: str(ramSrc, "COMET_LETGO"), window: num(ramSrc, "COMET_DOCK_PANE_TRIES") * num(ramSrc, "COMET_DOCK_STEP"), closing: str(ramSrc, "COMET_CLOSING"), closingMs: num(ramSrc, "COMET_CLOSING_MS") };
     assert(ours.pending && ours.letgo && ours.closing && Number.isFinite(ours.window) && ours.window > 0 && ours.closingMs > 30_000, `nav.js: PENDING, LETGO, CLOSINGS, DOCK_PANE_TRIES x DOCK_STEP and CLOSING_MS (over 30 s) found (${JSON.stringify(ours)})`);
     assert.deepEqual(ramOnes, ours, `RAM's ${ram}: COMET_PENDING, COMET_LETGO, COMET_CLOSING, COMET_DOCK_PANE_TRIES x COMET_DOCK_STEP and COMET_CLOSING_MS the same`);
-    pass(`(CAP-2C) the cap: nav.js PANE_CAP = ${mine}, RAM's comet.js COMET_PANE_CAP the same; (CAP-2Cd) and the pending dock's and let-go entry's keys and the pending dock's ${ours.window / 1000} s; (CAP-2Cf) and the closing list's key and its ${ours.closingMs / 1000} s`);
+    // ((CAP-2Ck, REV-CAP-2Ch's Nit 3) And how RAM reads the mark of a pane that came back (comet's nav.js cameBack, RAM's
+    // comet.js cameBack): renamed on one side, every other check passed, and RAM's Dock then closed a pane that came back again
+    // and again, Herdr's red toast each time. Each reader, compiled from its own source, gives the same answer for every
+    // record below; and RAM's takes the record comet's keptOpen writes for a pane whose close Herdr didn't carry out as come
+    // back, and the one a space picked in it leaves (comet's point) as not.)
+    const reader = (src, re, who) => { const m = src.match(re); assert(m, `${who}: cameBack found`); return new Function(m[1], `return (${m[2]});`); };
+    const cometBack = reader(navSrc, /^const cameBack = (\w+) => (.+);$/m, "nav.js"), ramBack = reader(ramSrc, /^export function cameBack\((\w+)\) \{\n\s*return (.+);\n\}$/m, `RAM's ${ram}`);
+    const samples = [{ pane: "p1", back: 9 }, { back: Date.now() }, { back: 0 }, { back: -4 }, { back: "12" }, { back: "x" }, { back: null }, { back: true }, {}, { pane: "p1", at: 5, point: "sp2" }, null, undefined, 7, "back"];
+    assert.deepEqual(samples.map(r => ramBack(r)), samples.map(r => cometBack(r)), `RAM's ${ram}: cameBack reads the mark as nav.js's does`);
+    const w = await moverWorld(), nav = w.monitor().nav;
+    assert(nav.keptOpen(), "(comet's keptOpen: Herdr still lists p50)");
+    const marked = recs(w).tok1;
+    assert.deepEqual([cometBack(marked), ramBack(marked)], [true, true], `the record comet writes for a pane that came back: come back for both (${JSON.stringify(marked)})`);
+    S.call(w.root, "event", cx => nav.point("sp2", "api", cx));
+    await S.settle();
+    const picked = recs(w).tok1;
+    assert.deepEqual([picked?.point, cometBack(picked), ramBack(picked)], ["sp2", false, false], `after a space picked in it: come back for neither (${JSON.stringify(picked)})`);
+    noErrors(w);
+    pass(`(CAP-2C) the cap: nav.js PANE_CAP = ${mine}, RAM's comet.js COMET_PANE_CAP the same; (CAP-2Cd) and the pending dock's and let-go entry's keys and the pending dock's ${ours.window / 1000} s; (CAP-2Cf) and the closing list's key and its ${ours.closingMs / 1000} s; (CAP-2Ck) and RAM's cameBack reads the mark of a pane that came back as comet's does, on the records comet writes`);
   }
 }
 

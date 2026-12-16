@@ -212,7 +212,8 @@ export const SHUT_WAIT_MS = 10_000;
 // kept: the pick stamps it as the newest (its record's `at`, as a dock's new pane is) and the cap closes the other comet
 // panes at once (capTo, this pane kept), as a move does, never this one; the hint line says what closed in a move's words
 // (point; the pick's words before it, pickWords). RAM's cap then counts it as any comet pane, and leaves the closing one.)
-// RAM's comet.js cameBack reads the mark the same.
+// RAM's comet.js cameBack reads the mark the same ((CAP-2Ck, REV-CAP-2Ch's Nit 3) cap2c 9 checks it, on the records keptOpen
+// and point write).
 const cameBack = r => Boolean(r && typeof r === "object" && Number(r.back) > 0);
 const backPanes = (rec = record()) => new Set(Object.values(rec).filter(cameBack).map(r => r.pane));
 const closingsOf = () => { const v = shared(CLOSINGS); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
