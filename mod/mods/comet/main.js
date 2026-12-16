@@ -57,7 +57,7 @@ import { tries, familyOf, tryOn, widthOf } from "./comets.js";
 import { core, coreEnd, trouble, hostWords } from "./engine.js";
 // ((RENDERCUT-2C) The collection pump (pump.js): before each stage, an answer's apply and a relayout made at once, and from
 // its timer while a copy is on screen.)
-import { pump, pumpArm, pumpLeave, nearNow, PUMP_GC_MS } from "./pump.js";
+import { pump, pumpArm, pumpLeave, nearNow, roomOf, stageFrom, stageTo, PUMP_GC_MS } from "./pump.js";
 import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, settingsOpen } from "./settings.js";
 import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
@@ -230,6 +230,11 @@ export const SAFE_BUDGET_MS = 30, SAFE_RUNS = 3, SAFE_EVERY_MS = 200, SAFE_NEWES
 export const SAFE_WORDS = ["Safety limit off: the tree updates with every picture again", "Safety limit on: updating every 0.5 s", "Safety limit: each folder's newest rows (+N more opens the rest)"];
 // (A clock for timing comet's own work: Herdr's engine has performance.now, else Date.now.)
 const clockMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
+// ((MEM-2C3e) A staged run's key for its allocation (pump.js stageTo, roomOf): a relayout's stages apart from a picture's
+// (a relayout's tree is laid out again from the drawn rows); NAME a stage.js STAGES name or "commit". A picture's entries:
+// the estimate's size for a stage that hasn't run yet.)
+const stageKey = (St, name) => St?.relay ? `relay:${name}` : name;
+const entriesOf = pic => (Array.isArray(pic?.files) ? pic.files.length : 0) + (Array.isArray(pic?.outside) ? pic.outside.length : 0);
 // Shared comet.kb ({at: ms}): a popup over the monitor closed (comet's settings window, the prefix
 // mod's ^b bar), so Herdr gave the keyboard to the window: the monitor takes it back on a newer `at`.
 export const KB_BACK = "comet.kb";
@@ -1578,7 +1583,7 @@ export class Monitor {
     St.copy = true;
     this.stage = St;
     for (let i = 0; i <= STAGES.length; i++) {
-      await this.stageGap(St, cx);
+      await this.stageGap(St, cx, STAGES[i] ?? "commit");
       if (St.dead) { if (this.relayWant?.by === St) this.relayWant.by = null; return; }
       const R = this.relayWant;
       if (R && R.by !== St) { R.by = St; St.again = true; }
@@ -1592,8 +1597,9 @@ export class Monitor {
     }
   }
   // (Between two stages: a later turn; while a gesture goes on, until it settles; let go when the copy closed or moved to
-  // another space, or its picture was dropped ((S2C) a relayout's: no longer the one drawn).)
-  async stageGap(St, cx) {
+  // another space, or its picture was dropped ((S2C) a relayout's: no longer the one drawn). ((MEM-2C3e) NAME: the stage
+  // it's before ("commit": the commit), whose own room its gap's collection takes (roomOf).)
+  async stageGap(St, cx, name = null) {
     let regap = false;
     for (;;) {
       await this.chainIdle(St, cx.sleep(STAGE_GAP_MS));
@@ -1605,7 +1611,9 @@ export class Monitor {
       // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's nit) Once a stage: the gap after a collection pumps again and the stage runs, so a
       // collection misread (a pump that always says it took one) can't hold the stage off for ever, unseen by any stuck check.)
       // ((MEM-2C3b) Or, the heap within pump.js GAP_ROOM of its next threshold, a collection now (nearNow).)
-      if (left <= 0) { const gc = pump("gap") >= PUMP_GC_MS || nearNow("gap") >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }
+      // ((MEM-2C3e) Within the next stage's own room: what its last run added (or, not run yet, its picture's estimate),
+      // GAP_ROOM at least (pump.js roomOf).)
+      if (left <= 0) { const gc = pump("gap") >= PUMP_GC_MS || nearNow("gap", roomOf(stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }
       await this.chainIdle(St, cx.sleep(left));
     }
   }
@@ -1678,7 +1686,7 @@ export class Monitor {
     if (R.vis !== undefined) St.given = R.vis;
     this.stage = St;
     for (let i = 0; i <= STAGES.length; i++) {
-      await this.stageGap(St, cx);
+      await this.stageGap(St, cx, STAGES[i] ?? "commit");
       if (St.dead) return;
       if (this.relayWant) { St.what = whatOf(St.what, this.relayWant.what); if (this.relayWant.vis !== undefined) St.given = this.relayWant.vis; this.relayWant = null; this.stageAgain(St); St.base = this.now(); i = -1; continue; }
       if (St.again) { this.refresh(St.what, cx); return; }
@@ -1698,6 +1706,8 @@ export class Monitor {
   // already); its work to the gate (layWas), its turn to the share.)
   relayCommit(St, cx) {
     // ((RENDERCUT-2Cc) No pump of its own: the gap's ran in its turn (stageGap).)
+    // ((MEM-2C3e) Its allocation read around it, as a stage's (stageRun).)
+    const S = stageFrom();
     const t0 = clockMs(), w0 = Date.now();
     stageSet(this, St);
     this.alertsMoved();
@@ -1710,6 +1720,7 @@ export class Monitor {
     this.countsReady();
     // ((BUSY-2Cb) And the rows' own work for the layout: warmRows.)
     this.warmRows();
+    if (S) stageTo(stageKey(St, "commit"), S);
   }
   // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
   // gesture going on (the picture held, taken at its end: gestureOver). Null: nothing to take now. Else the stage record.
@@ -1778,6 +1789,9 @@ export class Monitor {
   // Stage NAME of St's picture (stage.js STAGES), with its fields in the monitor's (stageIn), timed.
   stageRun(St, name, cx) {
     // ((RENDERCUT-2Cc) Its pump comes before it: the gap's in its own turn (stageGap), take()'s at once.)
+    // ((MEM-2C3e) A staged run's allocation read around it (pump.js stageFrom, stageTo: its next gap's room), outside its
+    // times. take()'s stages, in one turn, have no gaps.)
+    const S = St.run !== undefined ? stageFrom() : null;
     const t0 = clockMs(), w0 = Date.now();
     stageIn(this, St, () => {
       const pic = St.pic, base = St.base;
@@ -1844,11 +1858,14 @@ export class Monitor {
     });
     St.times.push([name, clockMs() - t0, Date.now() - w0]);
     this.safeTurn(Date.now() - w0);
+    if (S) stageTo(stageKey(St, name), S);
   }
   // The commit: St's fields put in the monitor's for good (stageSet), the flow's cables and ripples, the rest of take()
   // as before; the refresh the next render draws (the files Inspector's rows and the chips' counts already made).
   stageCommit(St, cx) {
     // ((RENDERCUT-2Cc) Its pump before it: the gap's in its own turn (stageGap), take()'s at once.)
+    // ((MEM-2C3e) A staged picture's allocation read around it, as a stage's (stageRun); take()'s not.)
+    const S = St.run !== undefined ? stageFrom() : null;
     const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;
     stageSet(this, St);
     this.alertsMoved();
@@ -1898,6 +1915,7 @@ export class Monitor {
     this.workWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
     this.layWas = St.times.reduce((a, t) => a + (t[0] === "parse" || t[0] === "begin" ? 0 : t[2] || 0), 0);
     this.tookStages(St, cx);
+    if (S) stageTo(stageKey(St, "commit"), S);
   }
   // ((S2A) A picture's stages to the safety limit's clock (tree mode): its longest stage (the answer's reading among them)
   // to safeTook, each stage's own turn to the share (safeTurn: stageRun, stageCommit). Times are wall time (Date.now): a

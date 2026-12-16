@@ -1,0 +1,16 @@
+[
+ ["MEM2C3E-0 (comment only) the room's words", "pump.js", "// ((MEM-2C3e) The room is the stage's own (roomOf)", "// ((MEM-2C3e) The room is the stage's very own (roomOf)"],
+ ["MEM2C3E-1 the gap's room GAP_ROOM's whatever the stage (fix 5 as it was: m2c3c-t6's cut)", "main.js", "nearNow(\"gap\", roomOf(stageKey(St, name), entriesOf(St.pic)))", "nearNow(\"gap\")"],
+ ["MEM2C3E-2 a stage's room not what its last run added", "pump.js", "return Math.max(GAP_ROOM, b !== undefined ? b : Number.isFinite(e) && e > 0 ? e * STAGE_RATE : 0);", "return Math.max(GAP_ROOM, Number.isFinite(e) && e > 0 ? e * STAGE_RATE : 0);"],
+ ["MEM2C3E-3 no estimate for a stage that hasn't run yet", "pump.js", "b !== undefined ? b : Number.isFinite(e) && e > 0 ? e * STAGE_RATE : 0", "b !== undefined ? b : 0"],
+ ["MEM2C3E-4 nearNow's room GAP_ROOM's whatever it's given", "pump.js", "const u = heap(), r = Number.isFinite(room) && room > GAP_ROOM ? room : GAP_ROOM;", "const u = heap(), r = GAP_ROOM;"],
+ ["MEM2C3E-5 a room under GAP_ROOM taken as given", "pump.js", "room > GAP_ROOM ? room : GAP_ROOM;", "room > 0 ? room : GAP_ROOM;"],
+ ["MEM2C3E-6 a staged stage's allocation not read", "main.js", "    // times. take()'s stages, in one turn, have no gaps.)\n    const S = St.run !== undefined ? stageFrom() : null;", "    // times. take()'s stages, in one turn, have no gaps.)\n    const S = null;"],
+ ["MEM2C3E-7 a run's allocation not kept", "pump.js", "AL.set(String(key), Math.max(0, u - S.u, gone && S.thr !== null ? S.thr - S.u : 0));", "AL.set(String(key), 0);"],
+ ["MEM2C3E-8 a run's allocation read the wrong way round", "pump.js", "Math.max(0, u - S.u, gone", "Math.max(0, S.u - u, gone"],
+ ["MEM2C3E-9 a run with a collection in it keeps only what the heap shows after it", "pump.js", "gone && S.thr !== null ? S.thr - S.u : 0", "0"],
+ ["MEM2C3E-10 a collection inside a run not seen", "pump.js", "    if (gone) gcTook();\n", ""],
+ ["MEM2C3E-11 a relayout's stages kept under a picture's (a staged relayout's tree, laid out from the drawn rows, sets the picture's tree room)", "main.js", "const stageKey = (St, name) => St?.relay ? `relay:${name}` : name;", "const stageKey = (St, name) => name;"],
+ ["MEM2C3E-12 a staged picture's commit's allocation not read", "main.js", "    // ((MEM-2C3e) A staged picture's allocation read around it, as a stage's (stageRun); take()'s not.)\n    const S = St.run !== undefined ? stageFrom() : null;", "    // ((MEM-2C3e) A staged picture's allocation read around it, as a stage's (stageRun); take()'s not.)\n    const S = null;"],
+ ["MEM2C3E-13 the commit's gap given the last stage's room", "main.js", "await this.stageGap(St, cx, STAGES[i] ?? \"commit\");\n      if (St.dead) { if", "await this.stageGap(St, cx, STAGES[i] ?? \"counts\");\n      if (St.dead) { if"]
+]

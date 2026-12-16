@@ -305,6 +305,9 @@ LIST_SUITES["muts-mem2c3.json"] = "md.mjs"
 LIST_SUITES["muts-mem2c3b.json"] = "mem2c3b.mjs"
 # ((MEM-2C3c) A closing view runs nothing past Herdr's 250 ms (mem2c3c.mjs).)
 LIST_SUITES["muts-mem2c3c.json"] = "mem2c3c.mjs"
+# ((MEM-2C3e) No collection inside a staged stage: each gap within the next stage's own room (mem2c3e.mjs). collectNow's
+# chunks let go after its collection (its reckoning of what that left) are Herdr's engine's alone: mem2c3e/thprobe.)
+LIST_SUITES["muts-mem2c3e.json"] = "mem2c3e.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
