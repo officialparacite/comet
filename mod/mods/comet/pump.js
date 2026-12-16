@@ -201,7 +201,11 @@ export function nearNow(where, room = GAP_ROOM) {
     // ((FIX-2Cc, REV-MEM-2C3's Low 3) A collection comet didn't take, seen here first (the sentinel gone: in Herdr's engine;
     // TEST-ONLY: PUMP.seen), or before (pace, stageTo): the reckoning stale, a collection now, whatever the room.)
     if (typeof PUMP.seen === "function" ? PUMP.seen() === true : GC.w !== null && GC.w.deref() === undefined) gcTook(true);
-    if (GC.stale) return collectNow(where);
+    // ((FIX-2Ch, REV-FIX-2Cc's Nit 3) Tried once, the mark dropped: a collectNow that can't reach the threshold (over
+    // COLLECT_MOST away, or the heap so near Herdr's ceiling that it may make less) took none and left it, so every gap's
+    // first pass tried again, 32 chunks and 128 MiB each, until a collection landed. Out of its reach, the gap can't help:
+    // the plain rule holds until the next collection seen makes the reckoning exact.)
+    if (GC.stale) { GC.stale = false; return collectNow(where); }
     const u = heap(), r = Number.isFinite(room) && room > GAP_ROOM ? room : GAP_ROOM;
     if (u === null || u + r <= GC.after * 1.5 || u - GC.after <= NEAR_GROWN) return 0;
     return collectNow(where);

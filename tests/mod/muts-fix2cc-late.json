@@ -1,7 +1,7 @@
 [
  ["FXB-0 comment only (must survive)", "pump.js", "// ((FIX-2Cc, REV-MEM-2C3's Low 3) LATE: a collection comet didn't take, seen only now (pace's tick, the end of the stage it", "// ((FIX-2Cc, REV-MEM-2C3's Low 3) LATE: a collection that comet didn't take, seen only now (pace's tick, the end of the stage it"],
  ["FXB-1 a late sighting never marks the reckoning stale (e17f69c6's: a gap then skips a due collection)", "pump.js", "GC.stale = late === true; }", "GC.stale = false; }"],
- ["FXB-2 a gap ignores a stale reckoning", "pump.js", "    if (GC.stale) return collectNow(where);\n", "\n"],
+ ["FXB-2 a gap ignores a stale reckoning (re-aimed FIX-2Ch: the line drops the mark as it tries)", "pump.js", "    if (GC.stale) { GC.stale = false; return collectNow(where); }\n", "\n"],
  ["FXB-3 a gap doesn't look for a collection comet didn't take", "pump.js", "    if (typeof PUMP.seen === \"function\" ? PUMP.seen() === true : GC.w !== null && GC.w.deref() === undefined) gcTook(true);\n", "\n"],
  ["FXB-4 pace's late sighting read as exact", "pump.js", "    if (typeof PUMP.seen === \"function\") { if (PUMP.seen() === true) gcTook(true); }", "    if (typeof PUMP.seen === \"function\") { if (PUMP.seen() === true) gcTook(); }"],
  ["FXB-5 a collection inside a stage's run read as exact", "pump.js", "    if (gone) gcTook(true);", "    if (gone) gcTook();"]

@@ -1,0 +1,6 @@
+[
+ ["FXS-0 comment only (must survive)", "pump.js", "    // ((FIX-2Ch, REV-FIX-2Cc's Nit 3) Tried once, the mark dropped: a collectNow that can't reach the threshold (over", "    // ((FIX-2Ch, REV-FIX-2Cc's Nit 3) Tried once and the mark dropped: a collectNow that can't reach the threshold (over"],
+ ["FXS-1 a try that took none keeps the mark (0ee07d2c's: every gap's first pass tries again, 128 MiB of chunks each)", "pump.js", "    if (GC.stale) { GC.stale = false; return collectNow(where); }", "    if (GC.stale) return collectNow(where);"],
+ ["FXS-2 the mark dropped only when its try took a collection", "pump.js", "    if (GC.stale) { GC.stale = false; return collectNow(where); }", "    if (GC.stale) { const ms = collectNow(where); if (ms) GC.stale = false; return ms; }"],
+ ["FXS-3 the mark dropped untried (a due collection then skipped)", "pump.js", "    if (GC.stale) { GC.stale = false; return collectNow(where); }", "    if (GC.stale) { GC.stale = false; return 0; }"]
+]

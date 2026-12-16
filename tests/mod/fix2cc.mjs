@@ -25,6 +25,8 @@
 //    tree collected inside).
 // 8. (REV-MEM-2C3's Low 4) In a played VM (pump.js's TEST-ONLY PUMP.AB and PUMP.WR: Herdr's ceiling, QuickJS's rule):
 //    vmUsed's reading, what collectNow leaves (its chunks let go), and the sentinels' late sightings.
+// 9. (Part FIX-2Ch, REV-FIX-2Cc's Nit 3) A stale reckoning collectNow can't reach is tried once: the gaps after a late
+//    sighting run collectNow at the first alone (0ee07d2c: at every gap's first pass, 128 MiB of chunks each).
 // Run: node tests/mod/fix2cc.mjs; FIX2CC_ONLY=n runs one section.
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -454,6 +456,88 @@ if (on(8)) {
   }
   assert(!bad.length, bad.join("; "));
   pass("8: in a played VM (256 MiB, QuickJS's rule): vmUsed reads the heap to its MiB with no collection; collectNow's collection leaves what's live read right, its chunks let go (with garbage held too, and with none taken); a sentinel gone at the pump's tick or at a gap makes that gap collect");
+}
+
+// ---- 9. (FIX-2Ch, REV-FIX-2Cc's Nit 3) A stale reckoning collectNow can't reach is tried once ------------------------------
+// (The review's probe rev-fix2cc-b.mjs.) A collection comet didn't take, seen late, marks the reckoning stale (section 7), and
+// the next gap collects in its own turn. But a threshold collectNow can't reach (more than COLLECT_MOST away: the heap fallen
+// by refcount far under what that collection left) took none and left the mark set, so every gap's first pass tried again,
+// 32 chunks (128 MiB) made and let go at each gap until a collection landed. A played VM (section 8's rule, its chunks
+// counted): 50 MiB live, the threshold 300 MiB (out of reach), comet's own collection seen first (what it left, 50: reckoned
+// 75), a collection comet didn't take then seen (TEST-ONLY PUMP.seen). (a) Seen first at a gap: of four gaps the first runs
+// collectNow, its 32 chunks, no collection; the other three none, no chunk (the plain rule: 50 + 16 under 75). (b) Seen at
+// the pump's tick (pace): the same. (c) Another sighting after that try: one more try at the next gap, then none. (d) A
+// threshold in reach (80 MiB): the stale gap collects, the next none. (e) In the layout, three staged pictures after a late
+// sighting, the threshold out of reach: collectNow ran at one gap of them all, every picture drawn to its end. On 0ee07d2c
+// every gap's first pass ran it: (a) 4 of 4, 128 chunks; (e) one a gap.
+function stuckVM(live, thr) {
+  const X = { live, thr, ceiling: 256 * MiB, refs: [], gcs: 0, chunks: 0 };
+  class FakeAB { constructor(n) { made(); if (n > X.ceiling - used()) throw new RangeError("Array buffer allocation failed"); this.byteLength = n; if (n === 4 * MiB) X.chunks++; } }
+  class FakeWR { constructor(t) { this.t = t; this.dead = false; X.refs.push(this); made(); } deref() { return this.dead ? undefined : this.t; } }
+  const held = () => X.refs.reduce((n, r) => n + (!r.dead && r.t && r.t.b instanceof FakeAB ? r.t.b.byteLength : 0), 0);
+  const used = () => X.live + held();
+  // (An object made past the threshold: a collection first, every object only weakly held going but the newest's.)
+  function made() { if (used() <= X.thr) return; X.gcs++; for (const r of X.refs.slice(0, -1)) r.dead = true; X.thr = 1.5 * used(); }
+  return { V: X, FakeAB, FakeWR };
+}
+if (on(9)) {
+  const P = await import(modFile("pump"));
+  const bad = [];
+  let sight = false;
+  // (A played VM seeded: comet's own collection seen, leaving LIVE MiB; SIGHT then makes the next look see one it didn't take.)
+  const seeded = (live, thr) => {
+    P.forgetPump();
+    const X = stuckVM(live * MiB, thr * MiB);
+    P.PUMP.AB = X.FakeAB; P.PUMP.WR = X.FakeWR;
+    P.PUMP.seen = () => { if (sight) { sight = false; return true; } return false; };
+    P.PUMP.collect = w => w === "seed";
+    P.pump("seed");
+    P.PUMP.collect = null;
+    sight = false;
+    return X;
+  };
+  const gaps = (X, n) => {
+    const rows = [];
+    for (let i = 0; i < n; i++) { const n0 = P.PUMP.nows, c0 = X.V.chunks, g0 = X.V.gcs; P.nearNow("gap", 16 * MiB); rows.push({ now: P.PUMP.nows - n0, chunks: X.V.chunks - c0, gcs: X.V.gcs - g0 }); }
+    return rows;
+  };
+  const once = (rows, what) => {
+    const ok = rows[0].now === 1 && rows[0].chunks === 32 && rows.slice(1).every(r => r.now === 0 && r.chunks === 0) && rows.every(r => r.gcs === 0);
+    if (!ok) bad.push(`${what}: ${JSON.stringify(rows)}`);
+  };
+  try {
+    let X = seeded(50, 300);
+    if (P.gcSeen().after === null || Math.abs(P.gcSeen().after - 50 * MiB) > MiB) bad.push(`(9: seeded at ${P.gcSeen().after} bytes, not 50 MiB)`);
+    sight = true;
+    once(gaps(X, 4), "9a: a late sighting at a gap, the threshold out of reach: collectNow once (32 chunks), then no gap tries again");
+    X = seeded(50, 300);
+    sight = true;
+    P.pace();
+    once(gaps(X, 4), "9b: a late sighting at the pump's tick, the threshold out of reach: collectNow once at the next gap, then none");
+    sight = true;
+    once(gaps(X, 3), "9c: another collection comet didn't take after that try: one more try at the next gap, then none");
+    X = seeded(50, 80);
+    sight = true;
+    const d = gaps(X, 3);
+    if (!(d[0].now === 1 && d[0].gcs === 1 && d.slice(1).every(r => r.now === 0 && r.gcs === 0))) bad.push(`9d: a threshold in reach: the stale gap collects, the next none: ${JSON.stringify(d)}`);
+  } finally { P.forgetPump(); }
+  P.forgetPump();
+  try {
+    const { w, lay } = await copies(false), at0 = H().clock;
+    const X = seeded(50, 300);
+    const wasTS = lay.takeStaged;
+    lay.takeStaged = function (...a) { this.workWas = 1e6; return wasTS.apply(this, a); };
+    sight = true;
+    const n0 = P.PUMP.nows, trace = [];
+    P.PUMP.trace = trace;
+    for (let seq = 1; seq <= 3; seq++) await play(w, lay, pic(RIFTS, seq, at0 + 700 * seq, 150, 3989));
+    P.PUMP.trace = null;
+    const gapsRun = trace.filter(x => x === "gap").length, nows = P.PUMP.nows - n0;
+    if (!(gapsRun >= 6 && nows === 1 && X.V.gcs === 0)) bad.push(`9e: three staged pictures after a late sighting, the threshold out of reach: collectNow ran ${nows} times over ${gapsRun} gaps (want once), ${X.V.gcs} collections`);
+    noErrors(w);
+  } finally { P.forgetPump(); }
+  assert(!bad.length, bad.join("; "));
+  pass("9: a stale reckoning collectNow can't reach is tried once: of the gaps after a late sighting only the first runs it (its 32 chunks), then none until another sighting; one in reach collects at once; three staged pictures, every one drawn to its end, ran it at one gap of them all");
 }
 
 console.log(`fix2cc: ${passed} passed`);

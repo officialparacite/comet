@@ -381,6 +381,8 @@ LIST_SUITES["muts-fix2cc-late.json"] = "fix2cc.mjs"
 LIST_SUITES["muts-fix2cc-vm.json"] = "fix2cc.mjs"
 # ((FIX-2Cc, REV-MEM-2C3's Nit) coreEnd's limit core's 30 s: a slow comet-core's last calls land (mem2c3c.mjs 6).)
 LIST_SUITES["muts-fix2cc-end.json"] = "mem2c3c.mjs"
+# ((FIX-2Ch, REV-FIX-2Cc's Nit 3) A stale reckoning collectNow can't reach is tried once (fix2cc.mjs 9; 7 the collection it takes).)
+LIST_SUITES["muts-fix2ch-stale.json"] = "fix2cc.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
