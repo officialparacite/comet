@@ -48,6 +48,10 @@
 //      74f42664); the round as for a close once the mark isn't the one kept (guards);
 //  17. (FIX-2Cl, REV-FIX-2Cj's issue 2, its probe R1) the round's race: Init's next view whose round failed owes Init's close
 //      and never draws what ran after his close (c, d, e, f, h fail on 74f42664);
+//  18. (FIX-2Cl, REV-FIX-2Cj's Nit 4, its RFX-1) the round asks whether a view shows Init just before its close: a view that
+//      opened Init while the round's off was on its way keeps it (a guard);
+//  19. (FIX-2Cl, REV-FIX-2Cj's Nit 5) ROUND_STALE_MS covers the round's five calls: no second round from a copy living on
+//      (calls only; fails on 74f42664);
 // 9 also has (c) serve down at the layout's Q (macForget gets no list: Init's round marked). Each of 1-11 but 6, 8, 10 and
 // 11 (guards: 6 of the pin, 8 and 10 of the round's own rules, 11 of macForget's comet.mac offs, which 0ee07d2c has; 8 runs
 // to its judgment there since FIX-2Cj) fails on 0ee07d2c (COMET_MOD=<its mod>). (track2c 10q has macForget's list round:
@@ -1255,6 +1259,121 @@ if (on(17)) {
     noErrors(w);
   }
   pass("17: the round's race: Init's next view whose round failed (serve down; comet-core not to be started; serve back with its list garbled or its close failing once) opens nothing until Init is closed, by its own round or by the close it owes once another copy's round ended the mark (tried again when it fails); it never draws what npm ran after his close; the close owed by a layout left on Init by a switch closes nothing");
+}
+
+// ---- 18. (FIX-2Cl, REV-FIX-2Cj's Nit 4, its RFX-1) the round asks whether any view shows Init just before its close -----------
+// (A view that opened Init while a round's offs were on their way keeps it: Herdr closes a pane W on Init (serve up), the
+// layout on rift (living on) runs the round about 1 s on: T9 (recorded by another client, no view knew it) on its list, its
+// off reaching comet-core at once but answered 800 ms late. Meanwhile a pane N is docked on Init: its own round lists
+// nothing, closes Init (no view shows it) and opens a fresh one, and T5 is let go on N, its rg at work. The layout's round,
+// its off answered, asks again whether a view shows Init: N does, so it closes nothing. Every frame of N from 300 ms after
+// the drop judged: rg drawn at work with its file; comet-core keeps Init open. Asked before the offs (RFX-1), the round closed
+// Init under N, and N's map lost rg's rows. A guard: 74f42664 passes.)
+if (on(18)) {
+  const fileDrawn = (v, name) => S.tree(v).all.some(n => String(S.idOf(n) ?? "").includes(name) || (n.kids ?? []).some(k => typeof k === "string" && k.includes(name)));
+  const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS,
+    shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+  w.h.terminals = RECS;
+  w.core.tracks.push(T4);
+  const W = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
+  let views = [w.root, W];
+  const all = draws(w, () => views);
+  await all(10); await all(10); await all(50);
+  assert((W.monitor.macTerms ?? []).includes(T4) && m.space?.id === RIFT, `(18: W on Init knows T4, the layout on rift: ${JSON.stringify(W.monitor.macTerms)})`);
+  w.core.tracks.push(T9);
+  // (Every off reaching comet-core at once, its answer 800 ms late.)
+  const ex = w.core.exec.bind(w.core);
+  w.core.exec = (args, opts, rec) => args.includes("off") ? ex(args, opts, rec).then(a => new Promise(r => H().timers.push({ at: H().clock + 800, sleep: true, view: null, copy: null, fn: () => r(a) }))) : ex(args, opts, rec);
+  const t0 = H().clock, C = callLog(w);
+  S.run("pane.close", { pane: "p50" });
+  views = [w.root];
+  // (Until the layout's round has sent its off of T9.)
+  for (let t = 0; t < 1500 && w.core.tracks.includes(T9); t += 20) await all(20);
+  const f1 = w.h.shared.get("comet.mac")?.forget;
+  assert(H().dead.has(W) && !w.core.tracks.includes(T9) && f1?.by && f1.done !== true, `(18: the layout's round on its way, its off of T9 landed and not answered yet: ${JSON.stringify({ at: H().clock - t0, mac: w.h.shared.get("comet.mac"), tracks: w.core.tracks })})`);
+  // (N docked on Init: its own round, then a fresh Init.)
+  H().panes = [...PANES.filter(p => p.pane !== "p50"), { ...PANE, pane: "p60" }];
+  S.setShared("comet.panes", { tok2: { pane: "p60", beside: "p1", point: MACID, at: Date.now() } });
+  const N = S.open(w.mod.main.default, { dock: "tok2" }, "p60"), nm = N.monitor;
+  views = [w.root, N];
+  for (let t = 0; t < 200; t += 20) await all(20);
+  assert(nm.space?.id === MACID && nm.nav.opened && w.core.open.has(MACID), `(18: N opened Init while the layout's round waits on its off: ${JSON.stringify({ space: nm.space?.id, opened: nm.nav.opened, open: [...w.core.open.keys()], mac: w.h.shared.get("comet.mac") })})`);
+  // (T5 let go on N: RAM's side column dragging T5's HEAP row over its process Inspector.)
+  const z = nm.zoom || 1, ch = nm.chrome(), r = nm.dropBox();
+  assert(r, "(18: N shows Init's drop box)");
+  const x = (ch.x + r.x + r.w / 2) * z, y = (ch.top + ch.y + r.y + r.h / 2) * z;
+  const ev = (more = {}) => ({ position: { x, y }, local_position: { x, y }, bounds: { x: 0, y: 0, width: 5000, height: 5000 }, modifiers: {}, ...more });
+  S.setShared("ram.track.drag", { at: Date.now(), space: RIFT, terminal: T5, label: "&5 rg" });
+  await all();
+  w.fire(S.tree(N).root, "on_window_mouse_move", ev({ pressed_button: "left" })); await all();
+  w.fire(S.tree(N).root, "on_window_mouse_up:left", ev({ button: "left", click_count: 1 })); await all(10);
+  S.setShared("ram.track.drag", null);
+  const dropAt = H().clock - t0, bad = [];
+  let frames = 0, judged = 0;
+  for (let t = 0; t < 3000; t += 25) {
+    did(w, T5);
+    await all(25);
+    frames++;
+    if (t < 300) continue;
+    judged++;
+    const d = drawn(N);
+    if ((!d.live.includes(RG5) || !fileDrawn(N, "todo.md")) && bad.length < 3) bad.push(`at ${H().clock - t0} ms: live ${JSON.stringify(d.live)}, todo.md ${fileDrawn(N, "todo.md") ? "drawn" : "not drawn"} (comet-core: open ${JSON.stringify([...w.core.open.keys()])}, tracks ${JSON.stringify(w.core.tracks)})`);
+  }
+  C.done();
+  w.core.exec = ex;
+  const closeAt = C.log.filter(([, c]) => c === "close --space mac").map(([t]) => t);
+  assert(judged > 100 && w.h.shared.get("comet.mac")?.forget?.done === true && w.core.tracks.includes(T5), `(18: the rounds done, T5 recorded: ${JSON.stringify({ mac: w.h.shared.get("comet.mac"), tracks: w.core.tracks })})`);
+  assert(!bad.length && w.core.open.has(MACID),
+    `18: a view that opened Init while a round's off was on its way (N, docked on Init, its own round done, T5 let go on it ${dropAt} ms after W's close) keeps it: the layout's round, its off answered, closes nothing, and N draws T5's rg at work with its file in every frame from 300 ms after the drop (${bad.join("; ") || JSON.stringify({ open: [...w.core.open.keys()] })}; Init's closes at ${JSON.stringify(closeAt)} ms)`);
+  noErrors(w);
+  pass("18: the round asks whether a view shows Init just before its close, not before its offs: a view that opened Init while the round's off was on its way (its own round done, a terminal let go on it) keeps Init open and draws that terminal's program at work");
+}
+
+// ---- 19. (FIX-2Cl, REV-FIX-2Cj's Nit 5) ROUND_STALE_MS covers the round's five calls ----------------------------------------
+// (A copy's claim on Init's round holds off another copy that lives on for ROUND_STALE_MS. Init's next view N, a pane docked
+// on Init as a view of Init has just ended (comet.mac marked), runs the round with every call just under OPEN_TIMEOUT (9.9 s):
+// the pin (comet-core's always: N has no picture), the list (T9, recorded by another client), its off, T9 asked on again
+// (T9 let go on N during that off) and the close: about 49.5 s. The layout on rift, living on, finds the claim held and
+// leaves the round to N; it must not start a second one while N's waits on its close. Calls only: two rounds turn off and
+// close the same, so nothing different is drawn, and T9 ends recorded either way. 74f42664 (four calls' worth, 41 s)
+// started a second round about 41 s in.)
+if (on(19)) {
+  const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [...PANES, { ...PANE, pane: "p60" }], focused: FOCUS, shared: { "comet.mark": { space: RIFT, at: 1 } } });
+  w.h.terminals = RECS;
+  w.core.tracks.push(T9);
+  let views = [w.root];
+  const all = draws(w, () => views);
+  await all(10); await all(10); await all(50);
+  for (const c of ["always", "track", "close"]) w.core.sleep[c] = 9900;
+  const C = callLog(w), t0 = H().clock;
+  // (A view of Init has just ended: comet.mac marked for its round, as macOff writes it.)
+  S.setShared("comet.mac", { at: Date.now(), terms: [], forget: { at: Date.now(), keep: [] } });
+  S.setShared("comet.panes", { tok2: { pane: "p60", beside: "p1", point: MACID, at: Date.now() } });
+  const N = S.open(w.mod.main.default, { dock: "tok2" }, "p60"), nm = N.monitor;
+  views = [w.root, N];
+  await all(10); await all(10);
+  // (Until N's off of T9 is on its way (the round's third call), then T9 let go on N: RAM's side column dragging its HEAP row.)
+  for (let t = 0; t < 30000 && !C.log.some(([, c]) => c === `track --space mac --terminal ${T9} off`); t += 100) await all(100);
+  assert(nm.macGate?.live && C.log.some(([, c]) => c === `track --space mac --terminal ${T9} off`), `(19: N's round sent its off of T9: ${JSON.stringify(C.log.slice(0, 6))})`);
+  await all(2000);
+  const z = nm.zoom || 1, ch = nm.chrome(), r = nm.dropBox();
+  assert(r, "(19: N shows Init's drop box)");
+  const x = (ch.x + r.x + r.w / 2) * z, y = (ch.top + ch.y + r.y + r.h / 2) * z;
+  const ev = (more = {}) => ({ position: { x, y }, local_position: { x, y }, bounds: { x: 0, y: 0, width: 5000, height: 5000 }, modifiers: {}, ...more });
+  S.setShared("ram.track.drag", { at: Date.now(), space: RIFT, terminal: T9, label: "&9 make" });
+  await all();
+  w.fire(S.tree(N).root, "on_window_mouse_move", ev({ pressed_button: "left" })); await all();
+  w.fire(S.tree(N).root, "on_window_mouse_up:left", ev({ button: "left", click_count: 1 })); await all(10);
+  S.setShared("ram.track.drag", null);
+  let doneAt = null;
+  for (let t = 0; t < 40000; t += 200) { await all(200); if (doneAt === null && w.h.shared.get("comet.mac")?.forget?.done === true) doneAt = H().clock - t0; }
+  C.done();
+  const lists = C.log.filter(([, c]) => c === "track --space mac").map(([t]) => t), closes = C.log.filter(([, c]) => c === "close --space mac").map(([t]) => t);
+  assert(doneAt !== null && doneAt > 45000 && w.core.tracks.includes(T9) && C.log.some(([, c]) => c === `track --space mac --terminal ${T9} on`), `(19: N's round took its five calls, done at ${doneAt} ms; T9 asked on again and recorded: ${JSON.stringify({ tracks: w.core.tracks, calls: C.log.filter(([, c]) => /mac\b|^always/.test(c)).map(([t, c]) => `${t} ${c}`) })})`);
+  assert(lists.length === 1 && closes.length === 1,
+    `19: a round of five calls each just under OPEN_TIMEOUT (${doneAt} ms) is the only one: the layout living on, finding N's claim held, starts no second round meanwhile (Init's list asked at ${JSON.stringify(lists)} ms, closed at ${JSON.stringify(closes)} ms)`);
+  noErrors(w);
+  pass("19: ROUND_STALE_MS covers the round's five calls: a round whose pin, list, off, asking on again and close each take just under OPEN_TIMEOUT is never joined by a second round from a copy living on");
 }
 
 console.log(`fix2ch: ${passed} passed`);

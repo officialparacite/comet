@@ -407,6 +407,9 @@ LIST_SUITES["muts-fix2cl-kept.json"] = "fix2ch.mjs"
 LIST_SUITES["muts-fix2cl-race.json"] = "fix2ch.mjs"
 # ((FIX-2Cl, REV-FIX-2Cj's issue 3) comet.mac's stamps: every write strictly after the last one it read (nav.js macStamp: fix2ch.mjs 15).)
 LIST_SUITES["muts-fix2cl-stamp.json"] = "fix2ch.mjs"
+# ((FIX-2Cl, REV-FIX-2Cj's Nits 4 and 5) The round's close asked just before it (fix2ch.mjs 18) and ROUND_STALE_MS for its five
+# calls (fix2ch.mjs 19).)
+LIST_SUITES["muts-fix2cl-guard.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

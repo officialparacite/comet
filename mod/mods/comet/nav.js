@@ -443,7 +443,10 @@ export const OPEN_TIMEOUT = 10000;
 export const OPEN_ASK_MS = 1000;
 // ((FIX-2Ch) How long a copy's claim on Init's round (macRound: its pin, its list, its offs, any asked on again, each at
 // most OPEN_TIMEOUT) holds off another copy that lives on (Nav macLive): a copy closed or reloaded mid-round leaves it.)
-export const ROUND_STALE_MS = 4 * OPEN_TIMEOUT + 1000;
+// ((FIX-2Cl, REV-FIX-2Cj's Nit 5) Five calls since FIX-2Cj's close of Init (the pin, the list, the offs, the asking on again,
+// the close): sized for four, a round whose every call took nearly OPEN_TIMEOUT had another copy start a second one while it
+// waited on its close (calls twice, nothing drawn wrong).)
+export const ROUND_STALE_MS = 5 * OPEN_TIMEOUT + 1000;
 // ((FIX-2Ch) A round that got no list (serve down: every view's ask fails then, and is tried again 3 s on) is tried again
 // this much later by a copy that lives on, so serve back stops recording what track.json kept within a few seconds.)
 export const ROUND_AGAIN_MS = 3000;
