@@ -28,5 +28,29 @@
   "nav.js",
   "    if (this.lone(pane)) return false;\n    CLOSING.delete(pane);",
   "    CLOSING.delete(pane);"
+ ],
+ [
+  "CAP2CK-5 (REV-CAP-2Ch's Low 1) a pane that came back: its dock button's words leave out what its move closes",
+  "main.js",
+  "`${this.nav.pickLead()}Move this pane to another tab or space`",
+  "`Move this pane to another tab or space`"
+ ],
+ [
+  "CAP2CK-6 (REV-CAP-2Ch's Low 1) a pane that came back: Dock where?'s tab rows leave out what its move closes",
+  "main.js",
+  "`${this.nav.pickLead()}Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`",
+  "`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`"
+ ],
+ [
+  "CAP2CK-7 (REV-CAP-2Ch's Low 1) a pane that came back: Dock where?'s New tab rows leave out what its move closes",
+  "main.js",
+  "`${this.nav.pickLead()}Move this pane to a new tab in ${it.spaceName}`",
+  "`Move this pane to a new tab in ${it.spaceName}`"
+ ],
+ [
+  "CAP2CK-8 (REV-CAP-2Ch's Lows 1 and 2) a pane that came back: a tab row says what its move closes at the end, where a docked pane's hint line cuts it",
+  "main.js",
+  "`${this.nav.pickLead()}Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`",
+  "`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)${this.nav.pickWords()}`"
  ]
 ]

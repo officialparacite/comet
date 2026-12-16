@@ -1723,7 +1723,21 @@ if (on()) {
     await steps([w.root, n], 2, 5100);
     assert.deepEqual([asked(w), Number.isFinite(recs(w).tok1?.back), blank(w.root)], [["p50"], true, false], `(g) back and left alone (${JSON.stringify(recs(w))})`);
     w.h.commandLag = 0;
-    await moveRow(w, "new");
+    // ((CAP-2Ck, REV-CAP-2Ch's Low 1) Its dock button's words and Dock where?'s rows say first what its move closes, the first
+    // move's pane by the cap (they said only "Move this pane to …"), so this pane's hint line draws it at its width.)
+    const m = w.monitor(), LEAD = "The comet pane in api \u203a server closes (comet keeps one pane for now) \u00b7 ";
+    assert.equal(m.hintOf({ kind: "dock" })?.text, `${LEAD}Move this pane to another tab or space`, "(g) its dock button's words say first what its move closes");
+    w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    await w.click(await w.viaMore("top-dock"));
+    const rowOf = f => m.menu.items.findIndex(f), iTab = rowOf(x => x.kind === "tab" && x.tab === "tb2"), iNew = rowOf(x => x.kind === "new" && x.space === "sp2");
+    for (const [i, rest] of [[iTab, "Move this pane to rift \u203a 2, beside one of its terminals (the keyboard goes to that terminal)"], [iNew, "Move this pane to a new tab in api"]]) {
+      assert.equal(m.menuHint(i)?.text, `${LEAD}${rest}`, `(g) Dock where?'s row ${m.menu.items[i]?.label}: what its move closes, first`);
+      await w.hover(`menu-${i}`);
+      assert(hintText(w).startsWith("The comet pane in api \u203a server closes"), `(g) drawn at this pane's width, the close named (${hintText(w)})`);
+      await w.hover(`menu-${i}`, false);
+    }
+    w.h.ran.length = 0; w.h.events.length = 0; w.h.sharedWrites = [];
+    await w.click(`menu-${iNew}`);
     for (let i = 0; i < 4; i++) await S.advance(60);
     const tok2 = w.h.ran.find(x => x.name === "tab.new")?.args?.props?.dock, made2 = w.h.newTabs?.at(-1)?.pane;
     assert(tok2 && made2 && recs(w)[tok2]?.pane === made2, `(g) its own move again: the new tab's pane made and recorded (${JSON.stringify(recs(w))})`);
