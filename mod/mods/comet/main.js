@@ -876,7 +876,7 @@ export class Monitor {
     // ((MOD-2C2, the lead's item 8) A docked pane's spell ends only once it's on screen again (its tab shown, not comet's
     // own layout, the window shown): a render while it's still off screen (Herdr renders a copy whose reads changed)
     // neither asks nor wakes its loop. Its reads (nav.onScreen) only while a spell is marked.)
-    if (this.hidSpell && this.form === "pane" && !this.closed && !this.nav.onScreen()) return;
+    if (this.hidSpell && this.form === "pane" && !this.closed && !this.nav.onScreen()) { this.zoomSeen(cx); return; }
     if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;
     this.hidSpell = false;
     this.drawnAgain(cx);
@@ -888,6 +888,19 @@ export class Monitor {
     // ((MOD-2C1, REV-MOD-2C finding 6) And no pace wait before it (the loop woken from its sleep would else wait out the
     // pace after the last picture: up to 250 ms, 500 at the safety limit's step 1).)
     cx?.timer?.after?.(0, () => { if (!this.closed) { this.paceOn = false; this.askNow(); } });
+  }
+  // ((POLISH-2Cf, REV-POLISH-2Cd's issue 7) Off screen behind a zoomed neighbour alone (nav.js zoomAlone), as Herdr renders this
+  // copy at the change (its reads: the tab shown, the panes' zoom): the 25 s rule's clock let go now, and a space not open (an
+  // earlier tab spell stopped it, or never opened) opened at once, the loop woken from a 0 ms timer (render must start
+  // nothing). Both waited for the loop's next off-screen turn, every 2 s: a look at the zoomed tab shorter than a turn left the
+  // clock running (a later tab spell then stopped recording up to all its 25 s early), and recording began again up to 2 s
+  // after the tab came back with its terminal zoomed.)
+  zoomSeen(cx) {
+    if (!this.nav.zoomAlone()) return;
+    this.nav.offSince = null;
+    if (this.zoomWake || !this.nav.mayOpen()) return;
+    this.zoomWake = true;
+    cx?.timer?.after?.(0, () => { this.zoomWake = false; if (!this.closed) this.wake?.(); });
   }
   // ((POLISH-2Cc, REV-POLISH-2C's issue 2) Every meter's run-down drawn again from its true age: Herdr keeps an element's
   // motion only while each frame draws it (gpui-base motion.rs: keyed state lives only while its element renders), so on
@@ -1182,7 +1195,9 @@ export class Monitor {
         // ((F3) Stopped while off screen: recorded again from now, the hint line says since when.) ((POLISH-2Ce) From when it was
         // opened again after that: behind a zoomed neighbour that was before this first turn back (openAt).)
         const closed = this.nav.backOnScreen();
-        if (closed) { const at = Number(this.nav.openAt) > closed ? this.nav.openAt : Date.now(); this.since = { text: `Recording ${shown(this.space?.name ?? "the space")} again since ${hhmm(at)}: comet stopped while this pane was off screen`, until: Date.now() + SINCE_MS }; this.showHint(true); }
+        // ((POLISH-2Cf) Opened again at the very time of the close or after it: a zoomed tab shown right as the close went
+        // out opens at once now (zoomSeen).)
+        if (closed) { const at = Number(this.nav.openAt) >= closed ? this.nav.openAt : Date.now(); this.since = { text: `Recording ${shown(this.space?.name ?? "the space")} again since ${hhmm(at)}: comet stopped while this pane was off screen`, until: Date.now() + SINCE_MS }; this.showHint(true); }
       }
       // While the window isn't on screen the space stays open, asked slowly.
       // ((CRASH3, the crash-fix2 review's L2) Checked again after it: a loop restarted meanwhile (loopCheck, after a Mac sleep)

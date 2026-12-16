@@ -38,7 +38,7 @@
  [
   "PZ-6 the hint's since from the first turn back, not from when it was opened again",
   "main.js",
-  "        if (closed) { const at = Number(this.nav.openAt) > closed ? this.nav.openAt : Date.now();",
+  "        if (closed) { const at = Number(this.nav.openAt) >= closed ? this.nav.openAt : Date.now();",
   "        if (closed) { const at = Date.now();"
  ],
  [

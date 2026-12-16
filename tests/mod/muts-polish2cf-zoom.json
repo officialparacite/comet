@@ -1,0 +1,32 @@
+[
+ [
+  "PY-0 comment only (must survive)",
+  "main.js",
+  "  // copy at the change (its reads: the tab shown, the panes' zoom): the 25 s rule's clock let go now, and a space not open (an\n",
+  "  // copy at the change (its reads: the tab shown, the panes' zoom): the 25 s rule's clock let go at once, and a space not open (an\n"
+ ],
+ [
+  "PY-1 nothing done behind a zoom as the copy is rendered (aebe7719: both at the loop's next 2 s turn)",
+  "main.js",
+  "!this.nav.onScreen()) { this.zoomSeen(cx); return; }",
+  "!this.nav.onScreen()) return;"
+ ],
+ [
+  "PY-2 the 25 s rule's clock not let go then (a look shorter than the loop's turn leaves it running)",
+  "main.js",
+  "    this.nav.offSince = null;\n    if (this.zoomWake",
+  "    if (this.zoomWake"
+ ],
+ [
+  "PY-3 the loop not woken (a stopped space opened again at its next turn, up to 2 s on)",
+  "main.js",
+  "if (!this.closed) this.wake?.(); });",
+  "});"
+ ],
+ [
+  "PY-4 a reopen at the very time of the close taken as before it (the unzoom's hint names the unzoom's time)",
+  "main.js",
+  "Number(this.nav.openAt) >= closed",
+  "Number(this.nav.openAt) > closed"
+ ]
+]

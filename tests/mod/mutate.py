@@ -376,6 +376,9 @@ LIST_SUITES["muts-polish2cf-now.json"] = "polish2c.mjs"
 # ((POLISH-2Cf, the lead's item 6) What a docked pane counts drawn with its rows from the first frame back (main.js flowCatch's
 # counts, alertCount and files rows; awayDraw's parts): polish2c.mjs (POLISH_ONLY=counts,bright).)
 LIST_SUITES["muts-polish2cf-counts.json"] = "polish2c.mjs"
+# ((POLISH-2Cf, REV-POLISH-2Cd's issue 7) Behind a zoomed neighbour alone, acted on as the copy is rendered at the change: the 25 s
+# rule's clock let go, a stopped space opened again at once (main.js zoomSeen): polish2c.mjs (POLISH_ONLY=zoomrec).)
+LIST_SUITES["muts-polish2cf-zoom.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
