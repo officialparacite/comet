@@ -66,13 +66,14 @@ const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
 // (A frame's whole tree as JSON: each node's kind, its ops, its kids; nested views resolved.)
 // ((POLISH-2Cc, REV-POLISH-2C's issue 6 and POLISH-2Cb's finding) Each node's kids as they are now: `kidsResolved` is what
 // the harness's tree() wrote, once here (at w.resize), so in every frame whose root wasn't drawn again the nested parts' new
-// renders never reached the hash (41 distinct frames of 308 on the look-alike, 160 with this). And handlers left out (an
-// `on_*` op: nothing it draws), as this file's head says: comet's root told as the part around every part (80684da8) gave
-// every frame one more.)
+// renders never reached the hash (41 distinct frames of 308 on the look-alike, 160 with this).) ((POLISH-2Cd, REV-POLISH-2Cb's
+// issue 5) Handlers are left out by the stub itself, as this file's head says: it keeps each `on_*` call in the node's
+// `handlers`, never in its ops (stub.mjs element), and the hash reads ops and kids alone. cf28933d's filter of `on_*` ops
+// changed no hash (all 308 the same without it: comet's root's on_hover, 80684da8, never was an op); dropped.)
 const ser = n => {
   if (n == null || typeof n !== "object") return n;
   if (n.__entity) return ser(w.h.trees.get(n.view));
-  const ops = (n.ops ?? []).filter(o => !(Array.isArray(o) && typeof o[0] === "string" && o[0].startsWith("on_"))).map(o => Array.isArray(o) ? o.map(x => typeof x === "function" ? "f" : x) : o);
+  const ops = (n.ops ?? []).map(o => Array.isArray(o) ? o.map(x => typeof x === "function" ? "f" : x) : o);
   return { k: n.kind ?? null, o: ops, c: (n.kids ?? []).map(ser) };
 };
 const frames = [];
