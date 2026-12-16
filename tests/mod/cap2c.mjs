@@ -2260,6 +2260,55 @@ if (on()) {
     assert.deepEqual([asked(w), w.h.closeSpace ?? [], soloTabs(w)], [["pB"], [], ["tb8"]], `(d) solo › 1 listing no pane: pB isn't alone in its space, so the dock closes it, its tab with it (${JSON.stringify(asked(w))})`);
     noErrors(w);
   }
+  // (e) ((FIX-2Cb, REV-CAP-2Cm's Nit 1 and probe 46) As (c), Herdr never carrying out pA's close (commandLag 1e8): pB's "lone"
+  // words last only while they're true. Once pA isn't closing any more, at the next loop check, pB has a pane's words showing
+  // no space, and its next ✕ closes it, its tab with it, no "Close space?": pA's copy running (it takes its close back past
+  // SHUT_WAIT_MS, 41) or none (pA's comet.closing entry runs out at CLOSING_MS, before the cap's watch, which needs two
+  // sightings CAP_WATCH_MS apart, closes pA again). (They said "This pane is its space's only pane" until he acted on pB:
+  // probe 46, still at 64 s.)
+  for (const copyA of [true, false]) {
+    const at = `(e) ${copyA ? "pA's copy running" : "no copy of pA"}`;
+    const panes = [term("p1", "tb1"), term("p9", "tb2"), term("p70", "tb7"), cpane("pA", "tb8"), cpane("pB", "tb9")];
+    const w = await world({ spaces: [riftSpace({ tabs: TABS }), API(), SOLO2()], pics: [FAM], props: { dock: "kB" }, panes, focused: FOCUS, claim: false, size: [900, 700],
+      shared: { "comet.mark": null, "comet.panes": { kA: { pane: "pA", beside: null, at: 3 }, kB: { pane: "pB", beside: null, point: RIFT, at: 4 } } } });
+    S.inPane(w.root, "pB");
+    const a = copyA ? S.open(w.mod.main.default, { dock: "kA" }, "pA") : null;
+    if (a) S.inPane(a, "pA");
+    const frames = async (n, ms = 500) => { for (let i = 0; i < n; i++) { await w.frame(ms); if (a) S.draw(a); } };
+    await frames(1, 600);
+    w.h.commandLag = 1e8;
+    w.h.ran.length = 0;
+    S.run("pane.close", { pane: "pA" });
+    S.setShared("comet.closing", { pA: Date.now() });
+    await S.settle();
+    const x = () => { w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} }); const b = w.byId("top-close"); assert(b, `${at}: pB's ✕ is there`);
+      w.bubble(b, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 0, y: 0 }, modifiers: {} }); w.bubble(b, "on_click", { click_count: 1, modifiers: {} }); };
+    const body = () => text(S.tree(w.root).root);
+    x();
+    await frames(4);
+    assert.deepEqual([asked(w), w.monitor().state, /This pane is its space's only pane/.test(body())], [["pA"], "lone", true], `${at}: pB's ✕ with pA closing: it stays, saying it's its space's only pane (${hintText(w)})`);
+    if (copyA) {
+      // (An empty list from Herdr tells nothing: three loop checks with no pane listed leave its words.)
+      const all = w.h.panes;
+      w.h.panes = [];
+      await frames(3);
+      w.h.panes = all;
+      assert.equal(w.monitor().state, "lone", `${at}: Herdr listing no pane for 1.5 s: its words stay`);
+    }
+    // (Up to pA's return, or its entry's end; then one loop check.)
+    await frames(copyA ? 21 : 119);
+    assert.deepEqual([asked(w), w.h.panes.some(p => p.pane === "pA"), Object.keys(w.h.shared.get("comet.closing") ?? {}).filter(p => p === "pA" && Date.now() - w.h.shared.get("comet.closing").pA < 60000)], [["pA"], true, []],
+      `${at}: pA still listed, closing no more (${JSON.stringify(w.h.shared.get("comet.closing"))})`);
+    assert.deepEqual([w.monitor().state, /only pane|This monitor is closed/.test(body())], ["none", false], `${at}: pB's words follow: it shows no space, no "only pane" (${body().slice(0, 120)})`);
+    assert.match(hintText(w), /^This pane shows no space yet: /, `${at}: its hint line, a pane's showing no space`);
+    // (Its next ✕ closes it, Herdr taking the close now: its tab with it, no "Close space?".)
+    w.h.commandLag = 0;
+    x();
+    for (let n = 0; n < 4; n++) await S.advance(60);
+    assert.deepEqual([asked(w), w.h.closeSpace ?? [], soloTabs(w), w.h.panes.some(p => p.pane === "pB")], [["pA", "pB"], [], ["tb8"], false], `${at}: its next ✕ closes it, solo › 2 with it, no "Close space?" (${JSON.stringify(asked(w))})`);
+    if (a) await S.closeCopy(a);
+    noErrors(w);
+  }
   pass("(CAP-2Cm, REV-CAP-2Ck's probe 49) two comet panes each alone in a tab of a two-tab space: the cap closes one and empties the other, never asking a close Herdr turns into \"Close space?\" (the layout's dock, the cap's watch); a pane's own ✕ while the other's close is asked leaves it standing");
 }
 

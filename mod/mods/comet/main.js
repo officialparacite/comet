@@ -761,6 +761,8 @@ export class Monitor {
     if (this.closed) return;
     // ((CAP-2Ch, REV-CAP-2Cg's Nit 3) Its own close not carried out SHUT_WAIT_MS on: closing no more (unshut).)
     this.unshut(cx);
+    // ((FIX-2Cb, REV-CAP-2Cm's Nit 1) Its "lone" words only while they're true (loneNow).)
+    this.loneNow(cx);
     // ((CRASH4) A job cut off, seen from the marks it left: undone and gone on from at once (cutOff).)
     this.cutOff(cx);
     const now = Date.now();
@@ -5336,6 +5338,21 @@ export class Monitor {
     this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
     cx.notify();
     return true;
+  }
+  // ((FIX-2Cb, REV-CAP-2Cm's Nit 1; the lead's call) A pane's "lone" words (its ✕ left it standing as its space's only pane:
+  // nav.js closeMine) follow the panes as they are. lone() counts a pane whose close is asked as gone, so a ✕ while another
+  // pane of the space is closing leaves this one standing, and when Herdr never carries that other close out (its copy takes
+  // it back past SHUT_WAIT_MS, or its marks run out: comet.closing's CLOSING_MS, CLOSING once Herdr stops listing it) the
+  // words "This pane is its space's only pane" were untrue until he acted on it. Each loop check, a pane in that state that
+  // Herdr lists and that isn't alone in its space's only tab any more goes to a pane's words showing no space (true whatever
+  // comes; its next ✕ closes it, as a pane with company's does).)
+  loneNow(cx) {
+    if (this.closed || this.form !== "pane" || this.state !== "lone" || this.shutting()) return;
+    const mine = this.nav.myPane();
+    if (!mine || !(panes() ?? []).some(p => p?.pane === mine) || this.nav.lone(mine)) return;
+    this.state = "none";
+    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
+    cx.notify();
   }
   joinsBack() { if (joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(); }
   histSecs() { return historyOf(shared(HISTORY)); }

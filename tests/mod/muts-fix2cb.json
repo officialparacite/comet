@@ -28,5 +28,29 @@
   "main.js",
   "    shutDown: (_e, cx) => mine()?.shutClick(cx),",
   "    shutDown: () => {},"
+ ],
+ [
+  "FIX2CB-5 (REV-CAP-2Cm's Nit 1) the loop check never asks loneNow: the \"lone\" words outlive the close they counted on",
+  "main.js",
+  "    this.loneNow(cx);\n",
+  ""
+ ],
+ [
+  "FIX2CB-6 (REV-CAP-2Cm's Nit 1) loneNow doesn't ask lone(): a pane its ✕ left standing says at once it shows no space",
+  "main.js",
+  "|| !(panes() ?? []).some(p => p?.pane === mine) || this.nav.lone(mine)) return;",
+  "|| !(panes() ?? []).some(p => p?.pane === mine)) return;"
+ ],
+ [
+  "FIX2CB-7 (REV-CAP-2Cm's Nit 1) loneNow takes an empty list from Herdr for the panes as they are",
+  "main.js",
+  "    if (!mine || !(panes() ?? []).some(p => p?.pane === mine) || this.nav.lone(mine)) return;",
+  "    if (!mine || this.nav.lone(mine)) return;"
+ ],
+ [
+  "FIX2CB-8 (REV-CAP-2Cm's Nit 1) loneNow goes to the \"closed\" words (a pane comet didn't put there) instead of a pane's showing no space",
+  "main.js",
+  "    this.state = \"none\";\n    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n    cx.notify();\n  }\n  joinsBack()",
+  "    this.state = \"closed\";\n    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n    cx.notify();\n  }\n  joinsBack()"
  ]
 ]
