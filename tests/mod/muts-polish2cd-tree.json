@@ -6,10 +6,10 @@
   "    // once (the review's probes: 6 of 6 meters back from a fold, 22 of 22 from a scroll).)"
  ],
  [
-  "PT-1 a meter not drawn last render taken for one still drawn (cf28933d: back from a closed folder or a scroll at its dot)",
+  "PT-1 a meter not drawn last render taken for one still drawn (cf28933d: back from a closed folder or a scroll at its dot) (re-aimed POLISH-2Ch: item 6's lines)",
   "treedraw.js",
-  "    const again = Boolean(run?.back) || Boolean(runs && run && run.id === id && (!drew.has(id) || (id === `meter:${r.id}~list~${Math.round(end)}` && Number.isFinite(run.mw) && Math.abs(run.mw - mw) > 0.5)));\n",
-  "    const again = Boolean(run?.back);\n"
+  "    const again = !steps && (Boolean(run?.back) || Boolean(runs && run && run.id === id && (!drew.has(id) || (id === `meter:${r.id}~list~${Math.round(end)}` && Number.isFinite(run.mw) && Math.abs(run.mw - mw) > 0.5))));\n",
+  "    const again = !steps && (Boolean(run?.back));\n"
  ],
  [
   "PT-3 every running meter taken for one not drawn last render (drawn at its level at every render: never run down)",

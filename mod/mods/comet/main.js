@@ -4626,9 +4626,13 @@ export class Monitor {
     return el;
   }
   listMetersNow(cx) {
-    const P = this.list.places(), fade = this.fadeHook(), life = this.lifeUi("meters", cx);
-    const meters = listMeters(this.L, this.list.geo(), P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,
-      built: this.list.built ?? this.list.window(), pinned: this.list.pinned(), goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null });
+    const P = this.list.places(), fade = this.fadeHook(), life = this.lifeUi("meters", cx), G = this.list.geo();
+    // ((POLISH-2Ch, REV-POLISH-2Ce's Nit 6) While the layout glides to a new size: each row's box on its way (list.js drawBox),
+    // and the glide's frames asked to draw the meters again while one steps with its row (treedraw.js listMeters).)
+    const boxAt = this.list.gliding?.() ? (k, t) => this.list.drawBox(k, t) : null;
+    const meters = listMeters(this.L, G, P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,
+      built: this.list.built ?? this.list.window(), pinned: this.list.pinned(), goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null,
+      boxAt, stepped: () => { this.list.metersStep = true; } });
     pruneWas(this.metersWas, this.L);
     this.list.moveNext(cx);
     // (The meters in their scrolling layer, and the pinned `/` with its pointing level and life: list.js metersEl.)

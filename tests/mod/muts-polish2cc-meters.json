@@ -18,10 +18,10 @@
   ""
  ],
  [
-  "PM-3 a running meter marked back taken for its run-down",
+  "PM-3 a running meter marked back taken for its run-down (re-aimed POLISH-2Ch: item 6's lines)",
   "treedraw.js",
-  "    const down = Boolean(run && run.id === id && !again);",
-  "    const down = Boolean(run && run.id === id);"
+  "    const down = Boolean(run && run.id === id && !again && !steps);",
+  "    const down = Boolean(run && run.id === id && !steps);"
  ],
  [
   "PM-4 a held meter marked back at its level before the spell (its goal), not its own run's now ((POLISH-2Ce) re-aimed: the line draws a new running meter by its end too)",

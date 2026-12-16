@@ -1473,7 +1473,9 @@ if (on("first")) {
   // wider or narrower). Every running meter within 1% from the first frame after each: its run-down drawn again from the
   // new width (treedraw.js listMeters' MW). 60b4d98e kept each one's old run-down: -12.7% and -24.9% of the bar in the pane,
   // for the rest of its row's life.)
-  const SIZES = { resize: [[900, 700], [700, 700], [1100, 700]], "resize-own": [[1800, 1100], [1300, 900], [2300, 1200]] };
+  // ((POLISH-2Ch) And each back to its middle size, so a glide narrows the bars too (both first resizes widen them: the files
+  // Inspector folds into a strip).)
+  const SIZES = { resize: [[900, 700], [700, 700], [1100, 700], [700, 700]], "resize-own": [[1800, 1100], [1300, 900], [2300, 1200], [1300, 900]] };
   // ((POLISH-2Cf, REV-POLISH-2Cd's issue 3) And "dead": a docked pane over nvim's build-up, every light landed, off screen 12 s
   // (longer than every row's life: comet's own layout shown), back. Every meter of a row whose end has passed (by its row's end
   // with the lights the flow took) at its dot from the first frame back, and while that row leaves. 60b4d98e drew them at the
@@ -1484,9 +1486,12 @@ if (on("first")) {
     if (process.env.POLISH_FIRST && process.env.POLISH_FIRST !== key) continue;
     const own = key === "resize-own", Z = SIZES[key] ?? [[900, 700]];
     const w = await world({ pics: [], history: "off", size: Z[0], ...(own ? { shared: { layout: "comet" } } : { props: { dock: "tokR" }, shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } }) });
-    const m = w.monitor(), sim = shown(w);
-    let phase = null;
-    const ST = new Map(), bad = [];
+    // ((POLISH-2Cg, POLISH-2Ch, REV-POLISH-2Ce's Nit 6) A resize's scenes with springs as Herdr runs them (shown.mjs O.springs,
+    // and its rule that a property's transition and spring are two states: one a frame doesn't use is gone, a new one starts
+    // at its target), the rows' left edges and widths gliding: each meter judged against its row as shown, and inside it.)
+    const glides = Boolean(SIZES[key]), m = w.monitor(), sim = shown(w, ["w", "opacity", "left"], { springs: glides });
+    let phase = null, fi = 0;
+    const ST = new Map(), bad = [], out = [], recs = [], rowW = [], frameT = [];
     const look = () => {
       const now = m.now(), life = (Number(m.L?.rowlife) > 0 ? Number(m.L.rowlife) : 10) * 1000, z = m.list.geo().text / MD.look.U, at = m.list.places().at, rows = new Map((m.L?.rows ?? []).map(r => [String(r.id), r]));
       const q = ST.get(phase) ?? { n: 0, born: new Set(), long: 0, short: 0, mws: new Set() };
@@ -1498,16 +1503,38 @@ if (on("first")) {
         if (!Number.isFinite(end) || !((opv(nd, "opacity") ?? 1) > 0)) continue;
         const r = rows.get(id.slice(6, id.indexOf("~list"))), p = r ? at.get(r.key) : null;
         if (!p) continue;
-        const mw = p.w - 2 * MD.tree.ROW_PAD * z, want = Math.max(hh, mw * Math.min(1, Math.max(0, (end - now) / life))), v = sim.at(nd, "w"), err = (v - want) / mw;
+        const mw0 = p.w - 2 * MD.tree.ROW_PAD * z, v = sim.at(nd, "w"), rn = glides ? w.byId(String(r.id)) : null;
+        // ((POLISH-2Cg) Its full width as its row is shown now (its box gliding on its spring), and its right end inside the row's.)
+        const pad = rn ? opv(rn, "left") + opv(rn, "w") - (opv(nd, "left") + mw0) : 0, mw = rn ? sim.at(rn, "w") - (opv(rn, "w") - mw0) : mw0;
+        if (rn) { const over = sim.at(nd, "left") + v - (sim.at(rn, "left") + sim.at(rn, "w") - pad); if (over > 0.5) out.push(`${phase}: ${id.slice(6, 46)} ${over.toFixed(1)} px past its row (${sim.frames - sim.born(nd)} frames after its first)`); }
+        const share = Math.min(1, Math.max(0, (end - now) / life));
+        (rowW[fi] ??= new Map()).set(r.id, mw);
+        recs.push({ fi, phase, q, id, rid: r.id, v, mw, hh, share, left: end - now, age: sim.frames - sim.born(nd) });
         q.n++;
-        q.mws.add(Math.round(mw));
+        q.mws.add(Math.round(mw0));
         if (sim.born(nd) === sim.frames) q.born.add(id);
-        if (err > q.long) q.long = err;
-        if (err < q.short) q.short = err;
-        if (Math.abs(err) > 0.01) bad.push(`${phase}: ${id.slice(6, 46)} at ${v.toFixed(1)} px for ${want.toFixed(1)} (${(100 * err).toFixed(1)}% of ${mw.toFixed(0)}, ${Math.round(end - now)} ms left, ${sim.frames - sim.born(nd)} frames after its first)`);
+      }
+      frameT[fi++] = H().clock;
+    };
+    // ((POLISH-2Ch) Each meter-frame within 1% of the life its row has left on its bar as shown then; while its row glides,
+    // within its row's own motion over a glide's frame either side (its bar as shown from GLIDE_FRAME_MS before to as much
+    // after: the meters are drawn again at the glide's frames, never past the row, which moves on natively between them).)
+    const GF = (await import(modFile("screen"))).GLIDE_FRAME_MS;
+    const judge = () => {
+      for (const c of recs) {
+        let a = c.mw, b = c.mw;
+        for (let j = c.fi - 1; j >= 0 && frameT[c.fi] - frameT[j] <= GF; j--) { const x = rowW[j]?.get(c.rid); if (x !== undefined) { a = Math.min(a, x); b = Math.max(b, x); } }
+        for (let j = c.fi + 1; j < frameT.length && frameT[j] - frameT[c.fi] <= GF; j++) { const x = rowW[j]?.get(c.rid); if (x !== undefined) { a = Math.min(a, x); b = Math.max(b, x); } }
+        const lo = Math.max(c.hh, a * c.share), hi = Math.max(c.hh, b * c.share);
+        const err = c.v < lo ? (c.v - lo) / c.mw : c.v > hi ? (c.v - hi) / c.mw : 0;
+        if (err > c.q.long) c.q.long = err;
+        if (err < c.q.short) c.q.short = err;
+        if (Math.abs(err) > 0.01) bad.push(`${c.phase}: ${c.id.slice(6, 46)} at ${c.v.toFixed(1)} px for ${lo.toFixed(1)}${hi > lo + 0.05 ? `-${hi.toFixed(1)}` : ""} (${(100 * err).toFixed(1)}% of ${c.mw.toFixed(0)}, ${Math.round(c.left)} ms left, ${c.age} frames after its first)`);
       }
     };
-    const frames = async ms => { for (let t = 0; t < ms; t += 16) { await w.frame(16); look(); } };
+    // ((POLISH-2Ch) STEP: the frames' interval (a resize's glide at 8 ms, as a 120 Hz screen draws between the glide's 16 ms
+    // frames: a meter drawn for a frame's row only would show past its narrowing row in between).)
+    const frames = async (ms, step = 16) => { for (let t = 0; t < ms; t += step) { await w.frame(step); look(); } };
     await w.frame(100);
     if (key === "nvim") {
       phase = "the build-up";
@@ -1557,12 +1584,12 @@ if (on("first")) {
       for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k)); await frames(500); }
       await frames(2500);
       assert(!m.rowsWait?.size, `(${key}) (every light landed before the resize: ${m.rowsWait?.size} rows wait)`);
-      phase = `resized to ${Z[1][0]} px`;
-      await w.resize(...Z[1]); look();
-      await frames(1500);
-      phase = `resized to ${Z[2][0]} px`;
-      await w.resize(...Z[2]); look();
-      await frames(1500);
+      for (const [i, z] of Z.entries()) {
+        if (i === 0) continue;
+        phase = `resized to ${z[0]} px${Z.slice(1, i).some(y => y[0] === z[0]) ? " again" : ""}`;
+        await w.resize(...z); look();
+        await frames(1500, 8);
+      }
     } else {
       phase = "a long tree's build-up";
       w.core.push(picMany(H().clock + 50, 1, 120));
@@ -1581,11 +1608,23 @@ if (on("first")) {
       if (ph === null) continue;
       if (ph.startsWith("resized")) assert(q.n >= 200 && mwBefore && [...q.mws].every(v => [...mwBefore].every(u => Math.abs(v - u) > 0.02 * u)), `(${ph}) (meter-frames checked: ${q.n}; bars' full widths ${[...q.mws].join(",")} px, before ${[...(mwBefore ?? [])].join(",")})`);
       else assert(q.n >= 200 && q.born.size >= 3, `(${ph}) (meter-frames checked: ${q.n}, meters drawn for the first time: ${q.born.size})`);
+      q.from = mwBefore;
       mwBefore = q.mws;
     }
-    assert.deepEqual(bad.slice(0, 6), [], `every running meter as Herdr shows it within 1% of its full width from the life its row has left, from its first frame (${bad.length} meter-frames off)`);
+    // ((POLISH-2Ch) The resizes glide both ways: each scene's bars wider twice (the files Inspector folds into a strip at the
+    // middle size), then narrower.)
+    if (SIZES[key]) {
+      const ways = [...ST].filter(([ph]) => ph?.startsWith("resized")).map(([, q]) => Math.max(...q.mws) < Math.min(...q.from) ? "narrower" : Math.min(...q.mws) > Math.max(...q.from) ? "wider" : "both");
+      assert.deepEqual(ways, ["wider", "wider", "narrower"], `(${key}) (the bars' ways at each resize: ${ways})`);
+    }
+    // ((POLISH-2Cg, POLISH-2Ch, REV-POLISH-2Ce's Nit 6) Inside its row while the row glides to its new width: 58004209's
+    // meters took a wider bar's width at once and stuck out past their rows for about the glide's first 100 ms (a spring
+    // given at the resize as well: a new spring state starts at its target).)
+    assert.deepEqual(out.slice(0, 6), [], `no meter past its row while the rows glide (${out.length} meter-frames out)`);
+    judge();
+    assert.deepEqual(bad.slice(0, 6), [], `every running meter as Herdr shows it within 1% of its full width from the life its row has left, from its first frame (while its row glides, within the row's motion over that frame) (${bad.length} meter-frames off)`);
     noErrors(w);
-    pass(`${SIZES[key] ? `every running meter after a resize (${own ? "comet's own layout" : "a docked pane"}) runs down from the new width` : "each meter drawn for the first time starts at the life its row has left"} (16 ms frames, as Herdr shows it): ${[...ST].filter(([ph]) => ph !== null).map(([ph, q]) => `${ph}: ${ph.startsWith("resized") ? `bars ${[...q.mws].join(",")} px` : `${q.born.size} new`}, ${q.n} meter-frames, worst +${(100 * q.long).toFixed(1)}%/${(100 * q.short).toFixed(1)}%`).join("; ")}`);
+    pass(`${SIZES[key] ? `every running meter after a resize (${own ? "comet's own layout" : "a docked pane"}) runs down from the new width` : "each meter drawn for the first time starts at the life its row has left"} (16 ms frames, as Herdr shows it): ${[...ST].filter(([ph]) => ph !== null).map(([ph, q]) => `${ph}: ${ph.startsWith("resized") ? `bars ${[...q.from].join(",")} to ${[...q.mws].join(",")} px` : `${q.born.size} new`}, ${q.n} meter-frames, worst +${(100 * q.long).toFixed(1)}%/${(100 * q.short).toFixed(1)}%`).join("; ")}`);
   }
 }
 

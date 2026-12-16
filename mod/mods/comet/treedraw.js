@@ -18,7 +18,7 @@ import { shown } from "./words.js";
 import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.js";
 import { ROW_PAD, CHEV_W, ICON, ICON_GAP, NAME_SIZE, KIND_W, BADGE_W, GUIDE_IN } from "./tree.js";
 // ((L2) The list's names cut in the middle or at their end.) ((R2F-b) A busy row's hover list: its places.)
-import { cutName, cutMiddle, POCKET_ROWS, POCKET_PAD, POCKET_ROW_IN, POCKET_BAR_ROOM, POCKET_SPRING, pocketBar, GLIDE_SPRING, glided, guideIn } from "./screen.js";
+import { cutName, cutMiddle, POCKET_ROWS, POCKET_PAD, POCKET_ROW_IN, POCKET_BAR_ROOM, POCKET_SPRING, pocketBar, GLIDE_SPRING, GLIDE_FRAME_MS, glided, guideIn } from "./screen.js";
 import { lifeOf, lifeEl, LATER_MS } from "./life.js";
 import { POINT_FADE } from "./point.js";
 
@@ -768,11 +768,22 @@ export function listMeters(L, G, P, ui = {}) {
     // Herdr kept sliding it from the old width to the old end (-25% to +34% of the bar for the rest of its row's life). Only its
     // own run's meter (its id the row's end now): a renewed row's old meter riding its row (holdMeter) drawn again at the new
     // end's life would jump +40%.)
-    const again = Boolean(run?.back) || Boolean(runs && run && run.id === id && (!drew.has(id) || (id === `meter:${r.id}~list~${Math.round(end)}` && Number.isFinite(run.mw) && Math.abs(run.mw - mw) > 0.5)));
-    const down = Boolean(run && run.id === id && !again);
+    // ((POLISH-2Ch, REV-POLISH-2Ce's Nit 6) While the rows glide to a new width (a resize: list.js gliding), its own run's meter
+    // whose bar is on its way too (UI.boxAt: its row's box as list.js's Glide has it, Herdr's own spring solved) is STEPPED:
+    // drawn again at each of the glide's frames (list.js glideStep asks the meters while one steps) at the life it has left on
+    // its bar as the glide has it now, or a frame on when that's narrower (so it's never past its row, which moves on
+    // natively between frames), at once; landed, its run-down from there. Its width keeps its transition throughout: Herdr
+    // keeps a property's transition and its spring as two states, drops the one a frame doesn't use and starts a new one at
+    // its target, so a spring given at the resize would jump to the new width, and the transition after it to the dot. Given
+    // its new width at once while its row glided, a widening one stuck out past its row for about 100 ms.)
+    const b0 = runs && run && run.id === id && !run.back && drew.has(id) && G.glides && ui.springs !== false && !mo?.jump && id === `meter:${r.id}~list~${Math.round(end)}` && typeof ui.boxAt === "function" ? ui.boxAt(r.key, now) : null;
+    const b1 = b0 ? ui.boxAt(r.key, now + GLIDE_FRAME_MS) : null, bar = b0 && b1 ? Math.min(b0.w, b1.w) - 2 * ROW_PAD * z : NaN;
+    const steps = Number.isFinite(bar) && (Math.abs(b0.w - p.w) > 0.5 || Math.abs(b1.w - p.w) > 0.5);
+    const again = !steps && (Boolean(run?.back) || Boolean(runs && run && run.id === id && (!drew.has(id) || (id === `meter:${r.id}~list~${Math.round(end)}` && Number.isFinite(run.mw) && Math.abs(run.mw - mw) > 0.5))));
+    const down = Boolean(run && run.id === id && !again && !steps);
     // ((MOD-2C6d) Its run-down a render on, asked here: rowmove.js meterDue is asked at the layout, and a meter first drawn
     // after it (its row's light waited) stayed at its first width until a layout came, up to its flicker with an alert alone.)
-    if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw }); mv?.soon(now + LATER_MS); }
+    if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw }); if (steps) ui.stepped?.(); else mv?.soon(now + LATER_MS); }
     // ((POLISH-2Cc) Marked back (AGAIN): at the life it has left by its end now (the layout's level is as old as the layout,
     // the spell's length on); one held at its own run's (to its id's end), BACK false keeping it held to its run-down a render
     // on.) ((POLISH-2Ce, REV-POLISH-2Cc's issue 2) And a running meter drawn for the first time (its run-down not begun: RUNS,
@@ -789,7 +800,7 @@ export function listMeters(L, G, P, ui = {}) {
     // meter drawn last render).)
     const level = Number.isFinite(backAt) ? Math.max(0, (backAt - (lu?.now ?? now)) / ((Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000)) : runs ? r.meter : Number.isFinite(end) && end <= (lu?.now ?? now) ? 0 : goal;
     let el = div().id(id).absolute().left(x).top(y + mt).h(hh)
-      .w(down ? hh : Math.max(hh, mw * Math.min(1, level))).rounded(hh / 2).opacity(late ? 0 : 0.85 * Math.max(0, Math.min(1, a)));
+      .w(down ? hh : Math.max(hh, (steps ? Math.max(0, bar) : mw) * Math.min(1, level))).rounded(hh / 2).opacity(late ? 0 : 0.85 * Math.max(0, Math.min(1, a)));
     if (ui.springs !== false && !mo?.jump) el = asRun ? glided(el.spring("top", ROW_SPRING), Boolean(G.glides), "left") : glided(el.spring("width", METER_SPRING).spring("top", ROW_SPRING), Boolean(G.glides), "left");
     if (typeof ui.fade === "function" || mo) el = el.transition("opacity", mo?.tr ?? POINT_FADE);
     if (asRun) el = el.transition("width", { duration: down ? run.dur : 1, easing: "linear" });
