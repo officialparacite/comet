@@ -44,8 +44,8 @@
 [
 "CAP2C-7 capTo closes a pane's own old pane too (SPARE ignored)",
 "nav.js",
-".filter(p => p.pane !== keep && p.pane !== spare && !going.has(p.pane)).slice(",
-".filter(p => p.pane !== keep && !going.has(p.pane)).slice("
+".filter(p => p.pane !== keep && p.pane !== spare && !going.has(p.pane) && !back.has(p.pane)).slice(",
+".filter(p => p.pane !== keep && !going.has(p.pane) && !back.has(p.pane)).slice("
 ],
 [
 "CAP2C-8 (CAP-2Cb) capTo's words when nothing changed",
@@ -140,8 +140,8 @@
 [
 "CAP2C-23 (rule 4) a lone pane showing nothing counts",
 "nav.js",
-"    const live = list.filter(p => !(this.lone(p.pane) && !recsOf(p.pane).some(r => paneShows(r))));",
-"    const live = list;"
+"!back.has(p.pane) && !(this.lone(p.pane) && !recsOf(p.pane).some(r => paneShows(r))));",
+"!back.has(p.pane));"
 ],
 [
 "CAP2C-24 (rule 4) the watch ignores this copy's dock in flight",
@@ -296,8 +296,8 @@
 [
 "CAP2C-49 (the review's finding 3) a dock's cap closes a pane on its way out again",
 "nav.js",
-".filter(p => p.pane !== keep && p.pane !== spare && !going.has(p.pane)).slice(",
-".filter(p => p.pane !== keep && p.pane !== spare).slice("
+"p.pane !== spare && !going.has(p.pane) && !back.has(p.pane)).slice(",
+"p.pane !== spare && !back.has(p.pane)).slice("
 ],
 [
 "CAP2C-50 (the review's finding 3) the closing window one watch period ((CAP-2Cg, REV-CAP-2Ce's Nit 2) comet.closing still read: a close Herdr never carries out counts again once its entry lapses)",
@@ -416,8 +416,8 @@
 [
 "CAP2C-69 (CAP-2Cc, REV-CAP-2C's issue 6) the cap's plan ignores the cap",
 "nav.js",
-"!going.has(p.pane)).slice(Math.max(0, capNow() - 1))) {",
-"!going.has(p.pane))) {"
+"!back.has(p.pane)).slice(Math.max(0, capNow() - 1))) {",
+"!back.has(p.pane))) {"
 ],
 [
 "CAP2C-70 (CAP-2Cc, REV-CAP-2C's issue 4) the cap writes no let-go entry",

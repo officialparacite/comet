@@ -5060,8 +5060,9 @@ export class Monitor {
   // red toast, or he said no to "Close space?") left a blank pane he couldn't use: SHUT_WAIT_MS after this copy first saw
   // its pane closing, Herdr still listing it (this copy runs, so it's alive), nothing counts it as closing any more (Nav
   // keptOpen: its CLOSING mark, its comet.closing entry, its record back showing nothing), and the pane draws its view again,
-  // its hint line saying it didn't close. Each loop check (LOOP_CHECK_MS), so a copy that draws nothing meanwhile (its tab
-  // not shown) sees it too. Whether it did.
+  // its hint line saying it didn't close. ((CAP-2Ci, the lead's call 1) The caps leave it alone until he acts on it: its
+  // record's mark, nav.js cameBack.) Each loop check (LOOP_CHECK_MS), so a copy that draws nothing meanwhile (its tab not
+  // shown) sees it too. Whether it did.
   unshut(cx) {
     if (!this.shutting() || Date.now() - (this.shutAt ?? Date.now()) < SHUT_WAIT_MS || !this.nav.keptOpen()) return false;
     this.shutSeen = false;

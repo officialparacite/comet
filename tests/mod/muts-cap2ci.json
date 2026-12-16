@@ -10,5 +10,41 @@
   "nav.js",
   "export const SHUT_WAIT_MS = 10_000;",
   "export const SHUT_WAIT_MS = 5000;"
+ ],
+ [
+  "CAP2CI-2 (the lead's call 1) keptOpen writes the record back unmarked: the cap's watch closes a pane that came back again and again (Herdr's red toast and a blank pane each time)",
+  "nav.js",
+  "{ ...unpointed(r), back: now }",
+  "unpointed(r)"
+ ],
+ [
+  "CAP2CI-3 keptOpen leaves a record that names the pane already (written meanwhile) unmarked",
+  "nav.js",
+  "[k, { ...rec[k], back: now }]",
+  "[k, rec[k]]"
+ ],
+ [
+  "CAP2CI-4 keptOpen writes a second record when one names the pane already",
+  "nav.js",
+  "    if (named.length) setShared(PANES,",
+  "    if (named.length && false) setShared(PANES,"
+ ],
+ [
+  "CAP2CI-5 the cap's plan doesn't leave a pane that came back alone: a dock elsewhere closes it (and names it in its words)",
+  "nav.js",
+  "!going.has(p.pane) && !back.has(p.pane)).slice(",
+  "!going.has(p.pane)).slice("
+ ],
+ [
+  "CAP2CI-6 the cap's watch counts a pane that came back: newer than the pane kept, it keeps it and closes the other",
+  "nav.js",
+  "live = list.filter(p => !back.has(p.pane) && !(this.lone",
+  "live = list.filter(p => !(this.lone"
+ ],
+ [
+  "CAP2CI-7 a space picked in a pane that came back keeps its mark: the caps never count it again",
+  "nav.js",
+  "    delete next.closed;\n    delete next.back;\n",
+  "    delete next.closed;\n"
  ]
 ]

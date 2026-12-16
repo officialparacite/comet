@@ -4,7 +4,7 @@
  ["D2C2-2 (finding 1) the refusal names the moved pane's own pick", "nav.js", "showing ${this.spaceWord(paneShows(there))}: this pane stays here", "showing ${this.spaceWord(paneShows(record()[this.token]))}: this pane stays here"],
  ["D2C2-3 (finding 1) the layout's Dock where? refused too", "nav.js", "if (there && this.form === \"pane\") { m.say(", "if (there) { m.say("],
  ["S3 (restored, DOCK-2C2 finding 3) a closed record still shows its point", "nav.js", "r && typeof r === \"object\" && r.closed !== true && typeof r.point", "r && typeof r === \"object\" && typeof r.point"],
- ["S22 (restored, DOCK-2C2 finding 3) @ leaves a closed record closed", "nav.js", "    delete next.closed;\n    setShared(PANES, { ...rec, [t]: next });", "    setShared(PANES, { ...rec, [t]: next });"],
+ ["S22 (restored, DOCK-2C2 finding 3) @ leaves a closed record closed", "nav.js", "    delete next.closed;\n    delete next.back;\n", "    delete next.back;\n"],
  ["D2C2-4 (finding 7) with no pane focused a space's comet pane is passed by: a new tab each press", "nav.js", "      if (P.kind === \"there\") {\n        run(\"pane.focus\", { pane: P.there.pane });", "      if (P.kind === \"there\" && false) {\n        run(\"pane.focus\", { pane: P.there.pane });"],
  ["D2C2-5 (finding 7) any space's comet pane taken for the shown space's (re-aimed DOCK-2C3: the line changed, the same intent)", "nav.js", "?? recs.find(r => tabs.has(tabOf(r.pane)));", "?? recs[0];"],
  ["D2C2-6 (finding 7) the layout stays after the keyboard goes to the space's comet", "nav.js", "        run(\"pane.focus\", { pane: P.there.pane });\n        run(\"layout.switch\", { name: m.backTo() });\n", "        run(\"pane.focus\", { pane: P.there.pane });\n"],

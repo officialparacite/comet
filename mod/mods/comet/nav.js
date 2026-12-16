@@ -141,7 +141,8 @@ export const byEngine = it => (it?.kind === "folded" && Boolean(it.entry?.folded
 export const isFolder = it => it?.kind === "card" || it?.kind === "folded" || (it?.kind === "else" && it.folder);
 export const isFile = it => it?.kind === "file" || it?.kind === "out" || (it?.kind === "else" && !it.folder);
 // The folder on the way from F down to G (G under F): its child folder there.
-// Shared comet.panes as an object (each entry {pane, beside, point?}).
+// Shared comet.panes as an object (each entry {pane, beside, point?}; ((CAP-2Cb) at?: the dock's time) ((CAP-2Ci) back?: its
+// pane came back, cameBack)).
 export const record = () => { const v = shared(PANES); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
 // ((SHARE-2C, share2c-items.md item 2; HARNESS-6D's closes left records) What lets a pane's record go: its pane's ✕ (close:
 // closeMine drops it), and its pane gone from Herdr however it went (its tab or its space closed: Herdr drops the pane and
@@ -201,6 +202,16 @@ export const CLOSING_MS = 60_000;
 // refusal ("Herdr didn't close this pane" would be untrue), and the gate rig's memory probe alone freezes the test Herdr
 // for 1 to 5.7 s (median 3.1 s).)
 export const SHUT_WAIT_MS = 10_000;
+// ((CAP-2Ci, the lead's call 1) A pane that came back (Nav keptOpen: Herdr didn't carry out its close) carries `back` in its
+// record (when its copy took the close for one Herdr never carries out), and the caps leave it alone until he acts on it:
+// the watch doesn't count it, and no cap closes it, empties it or names it in a dock's words (capPlan; RAM's cometCapPlan
+// the same), whatever docks elsewhere. So a Herdr that keeps refusing isn't asked again and again, each time with its red
+// toast and a blank pane. It shows no space meanwhile, so it costs nothing. His acts on it end it: a space picked in it
+// (point drops the mark), its own move, its ✕ or Q (its records go as its close is asked; one that comes back again is
+// marked again), RAM's Close every comet. From then the cap's rules apply as before: it keeps its age (its record's `at`,
+// else its first sighting), so of two comet panes the older one closes. RAM's comet.js cameBack reads the mark the same.
+const cameBack = r => Boolean(r && typeof r === "object" && Number(r.back) > 0);
+const backPanes = (rec = record()) => new Set(Object.values(rec).filter(cameBack).map(r => r.pane));
 const closingsOf = () => { const v = shared(CLOSINGS); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
 const closingLive = (at, now = Date.now()) => Math.abs(now - Number(at)) < CLOSING_MS;
 // (The live entries whose pane ALL (panes()) lists; with WRITE, written back when that dropped any.)
@@ -767,20 +778,22 @@ export class Nav {
   }
   // ((CAP-2Ch, REV-CAP-2Cg's Nit 3; the lead's call) This pane copy's own pane (ownPane), whose close was asked SHUT_WAIT_MS
   // ago or more, while Herdr still lists it (ALL: panes()): a close Herdr never carries out (main.js unshut). Nothing counts
-  // it as closing from now: its CLOSING mark and its comet.closing entry go (RAM's reader and every copy's watch count it as
-  // a comet pane again: one over the cap closes again, as any other), and its record comes back as this copy last read it
-  // (ownRec), its point dropped, so it shows nothing and its ✕ and @ list work again; its `at` keeps its place in the cap's
-  // watch (no `at`: its first sighting, kept while Herdr lists it, capWatch), so the pane kept stays the newest. Unless a
-  // record names the pane already. An empty list from Herdr tells nothing: not now. Whether it still listed the pane.
+  // it as closing from now: its CLOSING mark and its comet.closing entry go (RAM's reader and every copy's watch see a comet
+  // pane again), and its record comes back as this copy last read it (ownRec), its point dropped, so it shows nothing and
+  // its ✕ and @ list work again; its `at` keeps its age in the cap's watch (no `at`: its first sighting, kept while Herdr
+  // lists it, capWatch). ((CAP-2Ci, the lead's call 1) Marked as come back (`back`, cameBack): the caps leave it alone until
+  // he acts on it. A record that names the pane already (one written meanwhile) gets the mark instead of a second record.)
+  // An empty list from Herdr tells nothing: not now. Whether it still listed the pane.
   keptOpen(all = panes() ?? []) {
     const pane = this.ownPane;
     if (typeof pane !== "string" || !pane || !Array.isArray(all) || !all.some(p => p?.pane === pane)) return false;
     CLOSING.delete(pane);
     const v = closingsOf();
     if (Object.prototype.hasOwnProperty.call(v, pane)) { const n = { ...v }; delete n[pane]; setShared(CLOSINGS, n); }
-    const t = this.token, r = this.ownRec, rec = record();
-    if (t && r && typeof r === "object" && r.pane === pane && !rec[t] && !Object.values(rec).some(x => x && typeof x === "object" && x.pane === pane))
-      setShared(PANES, { ...liveRecords(all), [t]: unpointed(r) });
+    const t = this.token, r = this.ownRec, rec = record(), now = Date.now();
+    const named = Object.keys(rec).filter(k => rec[k] && typeof rec[k] === "object" && rec[k].pane === pane);
+    if (named.length) setShared(PANES, { ...rec, ...Object.fromEntries(named.map(k => [k, { ...rec[k], back: now }])) });
+    else if (t && r && typeof r === "object" && r.pane === pane && !rec[t]) setShared(PANES, { ...liveRecords(all), [t]: { ...unpointed(r), back: now } });
     return true;
   }
 
@@ -1030,11 +1043,12 @@ export class Nav {
   // for capTo and for the move's words alike: KEEP kept (none: a dock not made yet, as the words ask), SPARE left (a move's
   // own old pane, moved()'s to close), the panes a cap asked to close counted as gone, and of the others (ORDER, else
   // Herdr's) the first capNow() - 1 kept; each of the rest {shut} closes, or, alone in its space's only tab once the ones
-  // before it are gone, is {empty}ed when it shows a space (one showing nothing is left as it is).)
+  // before it are gone, is {empty}ed when it shows a space (one showing nothing is left as it is).) ((CAP-2Ci, the lead's call
+  // 1) One that came back (cameBack) is left alone: neither closed, emptied nor named, whatever docks elsewhere.)
   capPlan(keep = null, spare = null, order = null) {
-    const rec = record(), going = closingSet(), shut = [], empty = [];
+    const rec = record(), going = closingSet(), back = backPanes(rec), shut = [], empty = [];
     const shows = pane => Object.values(rec).some(r => r && typeof r === "object" && r.pane === pane && paneShows(r));
-    for (const p of (order ?? cometPanes()).filter(p => p.pane !== keep && p.pane !== spare && !going.has(p.pane)).slice(Math.max(0, capNow() - 1))) {
+    for (const p of (order ?? cometPanes()).filter(p => p.pane !== keep && p.pane !== spare && !going.has(p.pane) && !back.has(p.pane)).slice(Math.max(0, capNow() - 1))) {
       if (!this.lone(p.pane, going)) { going.add(p.pane); shut.push(p); }
       else if (shows(p.pane)) empty.push(p);
     }
@@ -1079,14 +1093,15 @@ export class Nav {
     this.adoptPending(cx, all);
     this.letGoLeft(cx, all);
     // ((CAP-2Ch, REV-CAP-2Cg's Nit 3) A first sighting stays while Herdr lists the pane, closing or not (IDS: every comet pane
-    // it lists): one whose close Herdr never carried out keeps its age when it counts again (Nav keptOpen) and goes before
-    // the pane kept, not after it as one first seen now.)
+    // it lists): one whose close Herdr never carried out keeps its age when it counts again (Nav keptOpen; (CAP-2Ci) once he
+    // acted on it) and goes before the pane kept, not after it as one first seen now.)
     const now = Date.now(), going = closingsKept(all, true), list = cometPanes(all).filter(p => !closingNow(p.pane, going)), rec = record(), ids = new Set(cometPanes(all).map(p => p.pane));
     for (const id of [...FIRST_SEEN.keys()]) if (!ids.has(id)) FIRST_SEEN.delete(id);
     for (const id of [...CLOSING.keys()]) if (!all.some(p => p?.pane === id)) CLOSING.delete(id);
     for (const p of list) if (!FIRST_SEEN.has(p.pane)) FIRST_SEEN.set(p.pane, now);
     const recsOf = pane => Object.values(rec).filter(r => r && typeof r === "object" && r.pane === pane);
-    const live = list.filter(p => !(this.lone(p.pane) && !recsOf(p.pane).some(r => paneShows(r))));
+    // ((CAP-2Ci, the lead's call 1) One that came back (cameBack) doesn't count: it's left alone until he acts on it.)
+    const back = backPanes(rec), live = list.filter(p => !back.has(p.pane) && !(this.lone(p.pane) && !recsOf(p.pane).some(r => paneShows(r))));
     if (live.length <= capNow() || this.docking) { this.capSeen = null; return false; }
     const key = live.map(p => p.pane).sort().join(" ");
     if (!act || this.capSeen !== key) { this.capSeen = key; return false; }
@@ -1191,9 +1206,12 @@ export class Nav {
     const m = this.m, t = this.token, rec = record(), r = t ? rec[t] : null;
     if (!r || typeof r !== "object") { m.say("This pane doesn't know its own pane yet, so it can't show a space: dock the monitor again (Dock where?)", cx); return; }
     if (paneShows(r) === id && m.space?.id === id) { m.say(`${name} is the space this pane shows already`, cx); return; }
-    // ((DOCK-2C2) An older record's `closed` goes with the pick, or it would still show nothing.)
+    // ((DOCK-2C2) An older record's `closed` goes with the pick, or it would still show nothing.) ((CAP-2Ci, the lead's call
+    // 1) So does the mark of a pane that came back (cameBack): picking a space in it is acting on it, so the caps count it
+    // again.)
     const next = { ...r, point: id };
     delete next.closed;
+    delete next.back;
     setShared(PANES, { ...rec, [t]: next });
     m.say(`${name} shows in this pane (the mark and the other panes stay as they are)`, cx);
   }

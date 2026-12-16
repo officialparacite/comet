@@ -56,8 +56,8 @@
  [
   "CAP2CF-9 capPlan counts by CLOSING alone: comet's dock closes a pane RAM is closing again, its words and note name it",
   "nav.js",
-  "    const rec = record(), going = closingSet(), shut = [], empty = [];",
-  "    const rec = record(), going = new Set(CLOSING.keys()), shut = [], empty = [];"
+  "    const rec = record(), going = closingSet(), back = backPanes(rec), shut = [], empty = [];",
+  "    const rec = record(), going = new Set(CLOSING.keys()), back = backPanes(rec), shut = [], empty = [];"
  ],
  [
   "CAP2CF-10 the list's time shorter than Herdr's 30 s late close (a lapse makes the pane count again)",
