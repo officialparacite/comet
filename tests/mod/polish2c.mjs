@@ -38,6 +38,7 @@
 //             first frame back, the once-a-second layouts started again within about a second (main.js drawnAgain);
 //             ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) and with pulses on their way when it went: due while it was away (none
 //             waits on the first frame back), or still on their way when it comes back (those rows by their life as before);
+//             ((POLISH-2Cf, REV-POLISH-2Cd's issue 5) on the first frame back each at its life now (life.js lifeOf's FRESH);
 //   first     ((POLISH-2Ce, REV-POLISH-2Cc's issue 2) every running meter, as Herdr shows it, within 1% of the life its row
 //             has left from its first frame: a build-up, renewed after a spell, a long tree's, scrolled back (treedraw.js);
 //             ((POLISH-2Cf, REV-POLISH-2Cd's issue 2) and after a resize, narrower and wider, a docked pane and the layout;
@@ -1038,7 +1039,7 @@ if (on("bright")) {
     // it (a row waiting for its pulse: its life as before); the worst of each, named.)
     const band = () => {
       const now = m.now(), L = m.L, life = (Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, t = w.tree(), ends = m.lifeEnds?.() ?? m.lifeU?.ends, F = LF.flickerMs(m.filters.ticks().tick_s);
-      const out = { n: 0, over: -Infinity, under: Infinity, hi: null, lo: null, waits: 0 };
+      const out = { n: 0, over: -Infinity, under: Infinity, hi: null, lo: null, waits: 0, now: Infinity, nlo: null };
       for (const nd of t.all) {
         const id = String(S.idOf(nd) ?? "");
         if (!id.startsWith("life:")) continue;
@@ -1053,6 +1054,7 @@ if (on("bright")) {
         const tag = `${layer} ${id.slice(5, 40)}${waits ? " (waiting: its life as before)" : ""} at ${v.toFixed(3)}`;
         if (over > out.over) { out.over = over; out.hi = `${tag}, ${(over >= 0 ? "+" : "") + over.toFixed(3)} on its life (${Math.round(end - now)} ms left)`; }
         if (under < out.under) { out.under = under; out.lo = `${tag}, ${under.toFixed(3)} on its life a second on`; }
+        if (over < out.now) { out.now = over; out.nlo = `${tag}, ${over.toFixed(3)} on its life now`; }
       }
       return out;
     };
@@ -1096,6 +1098,9 @@ if (on("bright")) {
     if (!marked) await w.frame(16);
     const tag0 = marked ? "the first frame back" : "the frame after the root's size told again";
     const t0 = H().clock, L0 = m.L, first = judge(tag0), waitingBack = m.rowsWait?.size ?? 0;
+    // ((POLISH-2Cf, REV-POLISH-2Cd's issue 5) On that frame each at its life now, within 0.01 (not its level a second on: every
+    // div is new there and takes its target at once; 3be89828 drew each up to 0.055 dimmer than its life for a second).)
+    const nowOff = first.n ? Math.max(first.over, -first.now) : 0;
     // ((POLISH-2Cf) The waits of pulses due while it was away gone on the first frame back: "inflight"'s all of them (its rows'
     // ends before the sixth picture aren't known: its rows waited for one picture's pulses after another).)
     if (M.key === "inflight") assert.equal(waitingBack, 0, `(${what}) on ${tag0} no row waits for a pulse due while it was away (${waitedAway} waited as it went)`);
@@ -1115,10 +1120,11 @@ if (on("bright")) {
     if (M.key !== "quiet") assert(!m.rowsWait?.size, `(${what}) (every light landed 4 s after the return: ${m.rowsWait?.size} rows wait)`);
     assert(laid !== null && laid <= 1200, `(${what}) the first layout after the return within about a second (1,200 ms): ${laid === null ? "none in 4 s" : `+${laid} ms`}`);
     assert.deepEqual(bad.slice(0, 6), [], `(${what}) every living row's brightness as Herdr shows it within 0.05 over its life and no further below than its life a second on, before the spell and from the first frame back (${bad.length} frames off)`);
+    assert(nowOff <= 0.01, `(${what}) on ${tag0} each living row at its life now, within 0.01 (${first.over > -first.now ? first.hi : first.nlo})`);
     // ((POLISH-2Cf) And "landing"'s whose pulse fell due while it was away.)
     if (M.key === "landing") assert(waitingBack < waitedAway, `(${what}) on ${tag0} the rows whose pulse fell due while it was away no longer wait (${waitingBack} of the ${waitedAway} as it went still do)`);
     noErrors(w);
-    pass(`the rows' brightness after a return (${what}, ${spell / 1000} s): the first layout at +${laid} ms; from ${tag0} each of its ${first.n} living life divs within 0.05 over its life${M.key === "landing" ? ` (the ${waitingBack} rows still waiting for their pulse by their life as before it)` : ""} (at most ${most >= 0 ? "+" : ""}${most.toFixed(3)}) and no further below than its life a second on${M.key === "quiet" ? ", as before the spell" : M.key === "inflight" ? `, none waiting (${waitedAway} did as it went)` : ""}`);
+    pass(`the rows' brightness after a return (${what}, ${spell / 1000} s): the first layout at +${laid} ms; on ${tag0} each of its ${first.n} living life divs at its life now (within ${nowOff.toFixed(3)}), from there within 0.05 over its life${M.key === "landing" ? ` (the ${waitingBack} rows still waiting for their pulse by their life as before it)` : ""} (at most ${most >= 0 ? "+" : ""}${most.toFixed(3)}) and no further below than its life a second on${M.key === "quiet" ? ", as before the spell" : M.key === "inflight" ? `, none waiting (${waitedAway} did as it went)` : ""}`);
   }
 }
 

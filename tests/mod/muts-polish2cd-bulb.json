@@ -56,7 +56,7 @@
  [
   "PB-9 a waiting row's record marked back taken as none (its layout's level on the first frame back, before its pulse)",
   "life.js",
-  "target = had?.back || u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, 1000) : level) : prev;",
-  "target = had?.back ? level : u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, 1000) : level) : prev;"
+  "target = had?.back || u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, fresh ? 0 : 1000) : fresh ? now0 : level) : prev;",
+  "target = had?.back ? (fresh ? now0 : level) : u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, 1000) : level) : prev;"
  ]
 ]

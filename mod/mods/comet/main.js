@@ -4887,7 +4887,9 @@ export class Monitor {
   // each keeps the targets it drew last, so a fall glides, a rise is at once and a dying row's div new there starts its
   // way down a render later). The rows' layer (CX given) plans the one timer from it: lifeNext.)
   lifeUi(layer, cx = null) {
-    // ((POLISH-2Cd) This layer drawn after its records were marked back (drawnAgain): its first render back done.)
+    // ((POLISH-2Cd) This layer drawn after its records were marked back (drawnAgain): its first render back done. (POLISH-2Cf)
+    // FIRST: this render is that one (life.js lifeOf draws a row new then as of now, too).)
+    const first = this.backDue?.has(layer) === true;
     this.backDue?.delete(layer);
     const L = this.L;
     if (L?.mode !== "tree") return null;
@@ -4903,7 +4905,7 @@ export class Monitor {
     const aged = BACK_LAYOUTS.has(L) && Number.isFinite(L.now) ? Math.max(0, this.now() - L.now) / ((Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000) : 0;
     // ((ALERT-2Cc) LIT: the lights' rule, for when an alert's look ends (life.js nextLife's redNextOf).)
     const u = { now: this.now(), ends: this.lifeFn ? this.litEnds(L, endsOf(L, this.lifeFn)) : null, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)), lit: this.litFn(),
-      holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(), aged, life: (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000,
+      holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(), aged, life: (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, first,
       later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } },
       // ((FP2) A dying row's next loop joins at its window's middle: the rows drawn again then (the one life timer).)
       soon: ms => { if (cx && ms > 0) this.lifeTimer(cx, ms, false); } };

@@ -38,14 +38,14 @@
  [
   "PG-6 a waiting row held at its target from before the spell (POLISH-2Cd's hold, choice 7)",
   "life.js",
-  "target = had?.back || u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, 1000) : level) : prev;",
+  "target = had?.back || u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, fresh ? 0 : 1000) : fresh ? now0 : level) : prev;",
   "target = prev;"
  ],
  [
   "PG-7 a waiting row on a back layout at its layout's level (its touch's, before its pulse)",
   "life.js",
-  "target = had?.back || u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, 1000) : level) : prev;",
-  "target = had?.back || u?.aged > 0 ? level : prev;"
+  "target = had?.back || u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, fresh ? 0 : 1000) : fresh ? now0 : level) : prev;",
+  "target = had?.back || u?.aged > 0 ? (fresh ? now0 : level) : prev;"
  ],
  [
   "PG-8 the end a waiting row was drawn by not kept (its record the light's end, still on its way)",
