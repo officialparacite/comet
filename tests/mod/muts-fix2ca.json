@@ -1,0 +1,6 @@
+[
+ ["FXA-0 comment only (must survive)", "main.js", "    // ((FIX-2Ca, item 4) A pane on any space so ended, as on Init: Herdr closing a docked pane on another space closed\n", "    // ((FIX-2Ca, item 4) A pane on any space so ended, as on Init: Herdr closing a comet pane on another space closed\n"],
+ ["FXA-1 (item 4) a pane's end lets only Init go in comet-core (main.js close)", "main.js", "    if ((gone || ends) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {", "    if ((gone || (ends && (this.form !== \"pane\" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {"],
+ ["FXA-2 (item 4) close() waits for the close's answer (main.js close)", "main.js", "      coreEnd([\"close\", \"--space\", this.space.id]);\n      this.nav.openWithout([this.space.id]);", "      await core([\"close\", \"--space\", this.space.id], 240);\n      this.nav.openWithout([this.space.id]);"],
+ ["FXA-3 (item 4) a space the mark shows let go at a pane's end (nav.js mayLetGo)", "nav.js", "    if (this.m.addedAnywhere?.(s.id)) return false;\n    return !this.othersShow(s.id);", "    if (this.m.addedAnywhere?.(s.id)) return false;\n    return !this.othersShow(s.id, false);"]
+]

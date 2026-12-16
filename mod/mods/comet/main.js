@@ -3437,6 +3437,7 @@ export class Monitor {
     this.nav.ended();
     this.canvas.save();
     // ((PS) A pane gone (Herdr's close): its space closed in the engine when no other view shows it; close() has 250 ms.)
+    // (ENDS: a pane's end that isn't its own move (nav.js movingNow), or the layout's when SWITCH_KEEPS is false.)
     // ((CAP-2Cb) Nav mayLetGo: the same rule as every letGo.) ((MEM-2C3c) Each last call sent, neither read nor waited on,
     // so close() settles in its own turn (engine.js coreEnd: awaited and read, its reading ran past Herdr's 250 ms on the
     // Cloud Desktop at every switch and was cut once).) ((TRACK-2Cc) The layout ended as a close (SWITCH_KEEPS false)
@@ -3450,7 +3451,9 @@ export class Monitor {
     // awaited, after them: a view of Init ending (not its own move; never at a switch while SWITCH_KEEPS holds), its known
     // terminals' offs sent as close() began, then Init's list asked, the rest turned off and comet.mac stamped for the other
     // views on Init (nav.js macForget), which Herdr would drop once close() had settled.)
-    if ((gone || (ends && (this.form !== "pane" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
+    // ((FIX-2Ca, item 4) A pane on any space so ended, as on Init: Herdr closing a docked pane on another space closed
+    // nothing in comet-core, which went on recording a space no view shows.)
+    if ((gone || ends) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
       this.nav.letGone = this.space.id;
       // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) comet.open as the close leaves it, so RAM's icon doesn't say comet-core still
       // records it. ((MERGE-2M2j) Its answer isn't read (coreEnd, MEM-2C3c), so as for a copy ending before its close's

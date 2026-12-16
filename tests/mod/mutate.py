@@ -341,6 +341,10 @@ LIST_SUITES["muts-track2c.json"] = "track2c.mjs"
 # openWithout (track2c 10g, 14).)
 LIST_SUITES["muts-merge2m2j-cap.json"] = "cap2c.mjs"
 LIST_SUITES["muts-merge2m2j-track.json"] = "track2c.mjs"
+# ((FIX-2Ca) Herdr closing a docked pane on any space lets it go in comet-core (track2c 19); untracking or clearing a search
+# brings everything back in the frame of the ✕ (track2c 20); a change of target draws no row in the old target's look
+# (track2c 21).)
+LIST_SUITES["muts-fix2ca.json"] = "track2c.mjs"
 # ((POLISH-2C) The hint bar's words in GPUI's real order (the part first; a key's next move tells the whole chain again), the
 # eye-off mark through a picture's redraw, the text size control, every hovered part, the settings window: polish2c.mjs
 # (POLISH_ONLY=held,text,sweep,settings).)

@@ -1588,4 +1588,42 @@ if (on(18)) {
   pass("18: a new process of the target (a command in the tracked terminal, a new match of the search) has its files listed as their rows light, the target's other rows listed at every frame");
 }
 
+// ---- 19. ((FIX-2Ca, item 4) Herdr closing a docked pane on a space other than Init lets the space go in comet-core ---------
+// (TRACK-2Cf closed Init so (main.js close); a pane on any other space closed nothing, so the engine went on recording a space
+// no view shows.) A docked pane beside T1 shows rift, nothing marked, no other pane; comet-core slow to close (150 ms, inside
+// coreEnd's 240 ms): Herdr closes the pane's tab (pane.close): its copy ends at once, comet-core asked to close rift, unread
+// (close() waits for nothing), and rift is no longer recorded once that close has run; comet.open no longer lists it. Guards (no close): (m)
+// the mark on rift (the layout shows it); (a) rift watched all the time. Fails on c50b7a8d.
+if (on(19)) {
+  for (const p of ["c", "m", "a"]) {
+    if (!part(p)) continue;
+    const w = await world({ pics: [scene(0, START, { rg: true })], size: [1800, 1100], claim: false, always: p === "a" ? [RIFT] : [],
+      panes: [TERM(1), PANE, TERM(3)], focused: FOCUS, shared: { "comet.mark": p === "m" ? { space: RIFT, at: 1 } : null, "comet.panes": PANE_REC } });
+    const v = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), extra = [v];
+    w.views = [w.root, ...extra];
+    const all = draws(w, extra);
+    await all(10); await all(10);
+    for (let t = 0; t < 600; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(scene(w.seq, H().clock, { rg: true })); } await all(50); }
+    assert(v.monitor.space?.id === RIFT && w.core.open.has(RIFT), `(19${p}: the pane shows rift, comet-core records it: ${v.monitor.space?.id} ${w.core.open.has(RIFT)})`);
+    w.core.sleep.close = 150;
+    const calls0 = w.core.calls.length;
+    S.run("pane.close", { pane: "p50" });
+    await S.settle(); await S.advance(20); await S.settle();
+    assert(H().dead.has(v), `19${p}: Herdr closing the pane's tab: its copy ended at once, close() waiting for nothing (comet-core takes 150 ms)`);
+    const asked = w.core.calls.slice(calls0).some(c => c.join(" ") === `close --space ${RIFT}`);
+    await S.advance(300); await S.settle();
+    if (p === "c") {
+      assert(asked, `19c: Herdr closed a docked pane on rift, no other view on it: comet-core asked to close rift (c50b7a8d: nothing asked: ${JSON.stringify(w.core.calls.slice(calls0))})`);
+      assert(!w.core.open.has(RIFT) && !(w.h.shared.get("comet.open")?.spaces ?? []).some(s => s.id === RIFT),
+        `19c: rift no longer recorded by comet-core, nor listed in comet.open (${w.core.open.has(RIFT)} ${JSON.stringify(w.h.shared.get("comet.open"))})`);
+    } else {
+      const why = p === "m" ? "the layout shows it (marked)" : "watched all the time";
+      assert(!asked && w.core.open.has(RIFT), `19${p}: Herdr closed a docked pane on rift, ${why}: rift stays recorded, no close asked (${asked})`);
+    }
+    w.core.sleep.close = 0;
+    noErrors(w);
+  }
+  pass("19: Herdr closing a docked pane on a space other than Init (its tab closed) asks comet-core to close that space when no other view shows it and it isn't watched all the time, its copy ending at once (the close sent unread); kept while the mark or watched all the time keeps it");
+}
+
 console.log(`\n${passed} passed`);
