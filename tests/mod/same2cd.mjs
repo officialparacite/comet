@@ -53,9 +53,22 @@ const short = id => String(id).slice(0, 8);
 let base = null, baseRun = null, NF = null, named = [], at = new Map();
 const mine = modSum(MOD), measured = new Map();
 if (BASE && !CHILD) {
+  // ((SAME-2C, REV-MERGE-2M2k's issue 2) The list's frames are named against its own base, so COMET_BASE must be that
+  // build: its .js files must sum to what the list's `mods` gives for `base` (a full id), or nothing runs. And
+  // SAME2CD_NAMED=0 (every frame the base's) is refused against this file's own base: there a build that lost a named
+  // change draws the base's frames again and would pass.)
+  const DEFAULT = fileURLToPath(new URL("./same2cd-named.json", import.meta.url)), baseSum = modSum(BASE);
+  NF = NAMED_FILE ? JSON.parse(readFileSync(NAMED_FILE, "utf8")) : null;
+  if (NF) {
+    const B = NF.base, want = NF.mods?.[B];
+    assert(/^[0-9a-f]{40}$/.test(String(B ?? "")) && /^[0-9a-f]{64}$/.test(String(want ?? "")), `${NAMED_FILE}: no base by full id with its mod files' sum ("base": the 40 hex digits of the build its frames are named against, "mods": {that id: its sha256})`);
+    assert(baseSum === want, `COMET_BASE isn't the base ${NAMED_FILE.endsWith("/same2cd-named.json") ? "same2cd-named.json" : NAMED_FILE} names its frames against: its files' sum is ${short(baseSum)}, ${short(B)}'s (${B}) ${short(want)}. Give that build's mod (git archive ${B} mod), or for another base a list named against it (SAME2CD_NAMED=<file>) or none (SAME2CD_NAMED=0)`);
+  } else if (existsSync(DEFAULT)) {
+    const D = JSON.parse(readFileSync(DEFAULT, "utf8"));
+    assert(baseSum !== D.mods?.[D.base], `SAME2CD_NAMED=0 against same2cd-named.json's own base (${D.base}) is refused: a build that lost a change the list names draws that base's frames again and would pass. Run with the list (no SAME2CD_NAMED)`);
+  }
   // (The base's frames first; its run tells this scene's key, and so which entries and measured builds apply.)
   baseRun = child(BASE, "the base"); base = baseRun.frames;
-  NF = NAMED_FILE ? JSON.parse(readFileSync(NAMED_FILE, "utf8")) : null;
   const scene = baseRun.scene;
   named = (NF?.scenes?.[scene] ?? []).flatMap(({ frames: fr, commit, why, measured: M }) => String(fr).split(",").map(r => {
     const m = /^\s*(\d+)(?:\s*-\s*(\d+))?\s*$/.exec(r), a = m ? +m[1] : NaN, b = m ? +(m[2] ?? m[1]) : NaN;
@@ -176,11 +189,11 @@ assert(first === -1, `Busy folders open off: frame ${first} of ${frames.length} 
 for (const [a, b, commit, why, M] of named) {
   const same = [], other = [], mf = measured.get(M) ?? frames;
   for (let i = a; i <= b; i++) { if (frames[i] === base[i]) same.push(i); else if (frames[i] !== mf[i]) other.push(i); }
-  assert(same.length === 0, `Busy folders open off: the difference named at frames ${a}-${b} (${commit}: ${why}) doesn't show at ${runs(same)}: they match COMET_BASE's (scene ${scene}; a base that has ${commit} compares with SAME2CD_NAMED=0)`);
+  assert(same.length === 0, `Busy folders open off: the difference named at frames ${a}-${b} (${commit}: ${why}) doesn't show at ${runs(same)}: this build draws the base's frames there (${NF.base}, the list's base), so the change named there (${commit}) is lost from this build (scene ${scene})`);
   assert(other.length === 0, `Busy folders open off: ${other.length > 1 ? "frames" : "frame"} ${runs(other)} of the difference named at ${a}-${b} (${commit}: ${why}) ${other.length > 1 ? "aren't the frames" : "isn't the frame"} the build it was measured on draws (${M}): this build draws ${other.length > 1 ? "them" : "it"} otherwise than both COMET_BASE and that build (scene ${scene}). A drawing meant to differ there is measured again and named with its own reason.`);
 }
 const nN = named.reduce((s, [a, b]) => s + b - a + 1, 0);
 // ((MEM-2C3) How the pane's asks were answered (changes, whole), so a run on the old engine shows which way it went.)
 const asked = pane?.monitor?.changesN ?? null;
-console.log(`PASS: Busy folders open off: all ${frames.length} frames of a pane drawn, off screen 6 s and back, byte for byte COMET_BASE's${nN ? ` but the ${nN} named, which all differ and are each the frame its measured build draws (${named.map(([a, b, c]) => `${a}-${b} ${c.replaceAll(" ", "+")}`).join(", ")}; measured on ${[...measured].map(([M, f]) => `${short(M)}${f === null ? ", this mod" : ""}`).join("; ")})` : ""} (${REEL ? "his own pictures" : "the look-alike"}, ${N} pictures${OLD ? ", his old engine" : ""}; asked ${JSON.stringify(asked)})`);
+console.log(`PASS: Busy folders open off: all ${frames.length} frames of a pane drawn, off screen 6 s and back, byte for byte COMET_BASE's${NF ? ` (${short(NF.base)}, the list's base)` : ""}${nN ? ` but the ${nN} named, which all differ and are each the frame its measured build draws (${named.map(([a, b, c]) => `${a}-${b} ${c.replaceAll(" ", "+")}`).join(", ")}; measured on ${[...measured].map(([M, f]) => `${short(M)}${f === null ? ", this mod" : ""}`).join("; ")})` : ""} (${REEL ? "his own pictures" : "the look-alike"}, ${N} pictures${OLD ? ", his old engine" : ""}; asked ${JSON.stringify(asked)})`);
 console.log("same2cd: 1 passed");
