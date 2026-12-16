@@ -57,7 +57,7 @@ import { tries, familyOf, tryOn, widthOf } from "./comets.js";
 import { core, coreEnd, trouble, hostWords } from "./engine.js";
 // ((RENDERCUT-2C) The collection pump (pump.js): before each stage, an answer's apply and a relayout made at once, and from
 // its timer while a copy is on screen.)
-import { pump, pumpArm, pumpLeave, nearNow, roomOf, stageFrom, stageTo, PUMP_GC_MS } from "./pump.js";
+import { pump, pumpArm, pumpLeave, nearNow, roomOf, stageFrom, stageTo, stageTable, PUMP_GC_MS } from "./pump.js";
 import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, settingsOpen } from "./settings.js";
 import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
@@ -573,6 +573,9 @@ export class Monitor {
     if (!this.feed) this.changesWhole = false;
     this.changesLog = [];
     this.changesN = { changes: 0, whole: 0, refused: 0, misfit: 0 };
+    // ((FIX-2Cc, the lead's call) Its staged runs' allocations, this copy's own (pump.js stageTable): its gaps' rooms read
+    // its own runs, never another copy's over another space (stageGap, stageRun, stageCommit, relayCommit).)
+    this.al = stageTable();
     this.kbAt = kbAt(shared(KB_BACK));
     const win = hostWindow();
     this.platform = win?.platform ?? "macos";
@@ -1654,7 +1657,7 @@ export class Monitor {
       // GAP_ROOM at least (pump.js roomOf).)
       // ((MEM-2C3f) The largest of GAP_ROOM, its last run's scaled by this picture's entries over that run's, and the
       // estimate, run or not.)
-      if (left <= 0) { const gc = pump("gap") >= PUMP_GC_MS || nearNow("gap", roomOf(stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }
+      if (left <= 0) { const gc = pump("gap") >= PUMP_GC_MS || nearNow("gap", roomOf(this.al, stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }
       await this.chainIdle(St, cx.sleep(left));
     }
   }
@@ -1762,7 +1765,7 @@ export class Monitor {
     this.countsReady();
     // ((BUSY-2Cb) And the rows' own work for the layout: warmRows.)
     this.warmRows();
-    if (S) stageTo(stageKey(St, "commit"), S);
+    if (S) stageTo(this.al, stageKey(St, "commit"), S);
   }
   // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
   // gesture going on (the picture held, taken at its end: gestureOver). Null: nothing to take now. Else the stage record.
@@ -1908,7 +1911,7 @@ export class Monitor {
     });
     St.times.push([name, clockMs() - t0, Date.now() - w0]);
     this.safeTurn(Date.now() - w0);
-    if (S) stageTo(stageKey(St, name), S);
+    if (S) stageTo(this.al, stageKey(St, name), S);
   }
   // The commit: St's fields put in the monitor's for good (stageSet), the flow's cables and ripples, the rest of take()
   // as before; the refresh the next render draws (the files Inspector's rows and the chips' counts already made).
@@ -1966,7 +1969,7 @@ export class Monitor {
     this.workWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
     this.layWas = St.times.reduce((a, t) => a + (t[0] === "parse" || t[0] === "begin" ? 0 : t[2] || 0), 0);
     this.tookStages(St, cx);
-    if (S) stageTo(stageKey(St, "commit"), S);
+    if (S) stageTo(this.al, stageKey(St, "commit"), S);
   }
   // ((S2A) A picture's stages to the safety limit's clock (tree mode): its longest stage (the answer's reading among them)
   // to safeTook, each stage's own turn to the share (safeTurn: stageRun, stageCommit). Times are wall time (Date.now): a

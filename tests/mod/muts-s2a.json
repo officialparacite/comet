@@ -140,8 +140,8 @@
  [
   "S2A-27 the stages don't wait for a gesture (re-aimed MERGE-2M2e: its line changed)",
   "main.js",
-  "      if (left <= 0) { const gc = pump(\"gap\") >= PUMP_GC_MS || nearNow(\"gap\", roomOf(stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }",
-  "      if (true) { const gc = pump(\"gap\") >= PUMP_GC_MS || nearNow(\"gap\", roomOf(stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }"
+  "      if (left <= 0) { const gc = pump(\"gap\") >= PUMP_GC_MS || nearNow(\"gap\", roomOf(this.al, stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }",
+  "      if (true) { const gc = pump(\"gap\") >= PUMP_GC_MS || nearNow(\"gap\", roomOf(this.al, stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }"
  ],
  [
   "S2A-28 a held picture waits HOLD_MS whatever the gesture",

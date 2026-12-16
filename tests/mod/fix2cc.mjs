@@ -1,0 +1,218 @@
+// (Part FIX-2Cc, Dec 16 2026) The lead's calls on MEM-2C3f's what's left, each failing on c50b7a8d (mod-2c3, MERGE-2M2j):
+// 1. A stage's room (pump.js roomOf, stageTo, stageTable; the TEST-ONLY PUMP.used heap): STAGE_RATE 5 KiB an entry (a
+//    stage never run over the look-alike's 4,139 entries: 20.2 MiB, not 16.17); a run's allocation scaled only from runs
+//    over SCALE_MIN's 500 entries or more (+1 MiB over 40, then 4,000 entries: the estimate's 19.5 MiB, not 100; 499 as
+//    it was, 500 scaled); a table a copy (one copy's runs never another's room).
+// 2. Two copies, the layout on a big space (4,000 entries) and a docked pane on a small one (40), each taking pictures in
+//    stages, each picture's tree stage adding to the stub's heap (QuickJS's rule played: past 1.5 x what the last
+//    collection left, a collection inside the stage, counted). The layout's tree +25 MiB; then the pane's +0 (a small
+//    run, read as nothing); then the layout's next picture with the heap 22 MiB under the threshold: the gap before its
+//    tree takes the collection (its own last run's 25 MiB), none inside. On c50b7a8d (one table for every copy) the pane's
+//    run was the room (GAP_ROOM's 16): a collection inside the layout's tree.
+// 3. The same two copies, the pane's run +1 MiB over its 40 entries, the layout's next picture 50 MiB under: no
+//    collection taken (its own 25 MiB). On c50b7a8d the pane's +1 MiB, scaled to 4,000 entries, made it 100 MiB: one.
+// 4. One copy over the look-alike's 4,139 entries a picture: a small run of the tree stage (+1 MiB), then a pass of
+//    +19 MiB with the heap 18 MiB under the threshold: a gap before it takes the collection (the estimate 20.2 MiB),
+//    none inside. On c50b7a8d (4 KiB: 16.17) none was taken, and the pass collected inside.
+// Run: node tests/mod/fix2cc.mjs; FIX2CC_ONLY=n runs one section.
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { world, S, loadMod, riftSpace, modFile } from "./harness.mjs";
+
+let passed = 0;
+const pass = what => {
+  const r = S.refused();
+  if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`);
+  passed++; console.log(`PASS: ${what}`);
+};
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+const mod = await loadMod();
+const RIFT = riftSpace().id, FOLDER = riftSpace().folder;
+const ONLY = process.env.FIX2CC_ONLY ? new Set(String(process.env.FIX2CC_ONLY).split(",").map(Number)) : null;
+const on = n => ONLY === null || ONLY.has(n);
+const H = () => globalThis.__cometHost;
+const MiB = 1048576;
+const r1 = v => Math.round(v / MiB * 100) / 100;
+const Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+function proc(id, name, o = {}) {
+  return { id, pid: o.pid ?? 100 + (proc.n = (proc.n ?? 0) + 1), name, argv: o.argv ?? [name], argc: (o.argv ?? [name]).length, terminal: o.terminal ?? "w1:p1", tab: 1, agent: o.agent ?? null,
+    parent: o.parent ?? null, running: o.running ?? true, started: o.started ?? 0, ended: o.ended ?? null, count: o.count ?? 1, at: o.at ?? null, trail: o.trail ?? [],
+    files: o.files ?? [], places: o.places ?? [], skipped: 0, read: o.read ?? 0, written: o.written ?? 0, read_out: 0, written_out: 0, last30: o.last30 ?? Z30(), outside: o.outside ?? false };
+}
+const entry = (path, by, did, t) => ({ path, did, last: t, score: 1, who: [[by, did, 1, t]] });
+const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+const K1 = "k@1", K2 = "c@2";
+// (Picture SEQ at AT of SPACE: NF files over 12 folders and NO entries outside the space (a cargo registry's), read and
+// written by two processes.)
+function pic(space, seq, at, nf, no) {
+  const files = [], outside = [];
+  for (let i = 0; i < nf; i++) files.push(entry(`src/m${i % 12}/f${i}.rs`, i % 3 ? K1 : K2, i % 5 ? "read" : "write", at - ((i * 37 + seq * 101) % 9000)));
+  for (let j = 0; j < no; j++) outside.push(entry(`~/.cargo/registry/src/c${j % 90}/f${j}.rs`, K2, j % 5 ? "read" : "new", at - ((j * 53 + seq * 71) % 9000)));
+  const t0 = at - 120_000;
+  return { comet: 1, kind: "picture", seq, at, space: { id: space.id, name: space.name, folder: space.folder }, procs: [proc(K1, "kiro", { agent: "kiro", started: t0, at: "src/m0/f1.rs" }), proc(K2, "cargo", { started: t0 + 30_000, at: "src/m1/f3.rs" })],
+    files, outside, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+}
+const RIFTS = { id: RIFT, name: "rift", folder: FOLDER };
+const sizeOf = p => (p?.files?.length ?? 0) + (p?.outside?.length ?? 0);
+const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+const PANE = { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" };
+// (The stub's heap with QuickJS's rule: ALLOC added; past 1.5 x what the last collection left, a collection inside, which
+// leaves 90 MiB.)
+function grow(P, st, inside, who, alloc) {
+  st.U += alloc;
+  const thr = 1.5 * P.gcSeen().after;
+  if (st.U > thr) { inside.push({ who, U: r1(st.U), thr: r1(thr) }); st.U = 90 * MiB; }
+}
+// (Every picture of copy M taken in stages, as a busy stretch's; its tree stage adding ALLOC(picture) to the heap, logged.)
+function staged(P, m, st, inside, trees, asked, alloc) {
+  const wasTS = m.takeStaged, wasTL = m.treeLay;
+  m.takeStaged = function (...a) { this.workWas = 1e6; return wasTS.apply(this, a); };
+  m.treeLay = function (...a) {
+    if (this.layCopy && this.stage && !this.stage.relay) {
+      const seq = this.stage.pic?.seq;
+      trees.push({ who: this.form, seq, U: r1(st.U), gapTook: asked.filter(x => x === "now:gap").length });
+      grow(P, st, inside, `${this.form} ${seq}`, alloc(this.stage.pic));
+    }
+    return wasTL.apply(this, a);
+  };
+}
+// (The heap's hooks: a seed collection leaving SEED MiB (the threshold 1.5 x it), the gaps' collections leaving st.now.)
+function heapOf(P, st, asked, seed) {
+  P.PUMP.used = () => st.U; P.PUMP.seen = () => false;
+  P.PUMP.collect = where => { asked.push(where); if (where === "seed") return true; if (where === "now:gap") { st.U = st.now ?? st.U; return true; } return false; };
+  st.U = seed * MiB; P.pump("seed"); st.U = 40 * MiB;
+}
+// (The layout on rift; with PANE, a docked pane beside its terminal showing beta, its pictures beta's own.)
+async function copies(pane) {
+  const w = await world({ spaces: pane ? [riftSpace(), BETA] : [riftSpace()], pics: [], panes: pane ? [TERM, PANE] : [TERM], focused: FOCUS, claim: false, size: [1800, 1100],
+    opened: pane ? [RIFT, BETA.id] : [RIFT], history: 0, props: {},
+    shared: { "comet.mark": { space: RIFT, at: 1 }, ...(pane ? { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: BETA.id, at: 1 } } } : {}) } });
+  if (pane) w.core.bySpace = { [BETA.id]: [] };
+  const v = pane ? S.open(mod.main.default, { dock: "tok1" }, "p50") : null;
+  w.views = v ? [w.root, v] : [w.root];
+  w.all = async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const x of w.views) if (!w.h.dead.has(x)) S.draw(x); await S.settle(); };
+  await w.all(50); await w.all(50);
+  return { w, lay: w.root.monitor, pane: v?.monitor ?? null, v };
+}
+// (Picture P taken by copy M: pushed (to SPACE's own list for the pane), then drawn and staged to its end.)
+async function play(w, m, p, space = null) {
+  if (space) w.core.pushTo(space, p); else w.core.push(p);
+  for (let i = 0; i < 400 && !(m.pic?.seq === p.seq && !m.staging); i++) await w.all(10);
+  noErrors(w);
+  assert(m.pic?.seq === p.seq && !m.staging, `(${m.form}: picture ${p.seq} drawn, its stages done: ${m.pic?.seq}, staging ${m.staging})`);
+}
+
+// ---- 1. The room -----------------------------------------------------------------------------------------------------
+if (on(1)) {
+  const P = await import(modFile("pump"));
+  P.forgetPump();
+  // (c50b7a8d's API, one table for every copy, so this section's numbers say what it did: roomOf(key, entries).)
+  const one = typeof P.stageTable !== "function", table = () => one ? null : P.stageTable();
+  const room = (T, k, n) => one ? P.roomOf(k, n) : P.roomOf(T, k, n), to = (T, k, St) => one ? P.stageTo(k, St) : P.stageTo(T, k, St);
+  try {
+    let U = 60 * MiB;
+    P.PUMP.used = () => U; P.PUMP.seen = () => false;
+    P.PUMP.collect = where => where === "seed";
+    const A = table(), B = table();
+    // (Every case read, each one wrong named: c50b7a8d's whole answer in one run.)
+    const bad = [], eq = (got, want, what) => { if (got !== want) bad.push(`${what} (${r1(got)})`); };
+    // (The estimate: 5 KiB an entry; the look-alike's 4,139 entries a picture, 20.2 MiB.)
+    eq(room(A, "visible", 4139), 4139 * 5120, `1: a stage never run, the look-alike's 4,139 entries: 20.2 MiB, 5 KiB an entry`);
+    eq(room(A, "visible", 4000), 4000 * 5120, `1: a stage never run, 4,000 entries: 19.5 MiB`);
+    // (A run over 40 entries, its reading +1 MiB (good to 1 MiB): taken as it was, not scaled: the estimate's 19.5.)
+    let St = P.stageFrom(40); U += 1 * MiB; to(A, "tree", St);
+    eq(room(A, "tree", 4000), 4000 * 5120, `1: +1 MiB over 40 entries, then 4,000: the estimate's 19.5 MiB, not 100`);
+    eq(room(A, "tree", 40), P.GAP_ROOM, `1: then 40 again: GAP_ROOM`);
+    // (A run over few entries that added much: as it was.)
+    St = P.stageFrom(40); U += 25 * MiB; to(A, "tree", St);
+    eq(room(A, "tree", 4000), 25 * MiB, `1: +25 MiB over 40 entries, then 4,000: 25 MiB as it was`);
+    // (499 entries: as it was; 500: scaled.)
+    St = P.stageFrom(499); U += 2 * MiB; to(A, "files", St);
+    eq(room(A, "files", 4000), 4000 * 5120, `1: +2 MiB over 499 entries, then 4,000: the estimate, not 16.0 scaled`);
+    St = P.stageFrom(500); U += 3 * MiB; to(A, "files", St);
+    eq(room(A, "files", 4000), 24 * MiB, `1: +3 MiB over 500 entries, then 4,000: 24 MiB, scaled`);
+    eq(room(A, "files", 250), P.GAP_ROOM, `1: then 250: scaled down, GAP_ROOM`);
+    // (A table a copy: B's runs aren't A's room, nor A's B's.)
+    St = P.stageFrom(4000); U += 25 * MiB; to(A, "counts", St);
+    St = P.stageFrom(40); to(B, "counts", St);
+    eq(room(A, "counts", 4000), 25 * MiB, `1: copy A's +25 MiB over 4,000, then copy B's +0 over 40: A's room its own 25 MiB`);
+    eq(room(B, "counts", 40), P.GAP_ROOM, `1: and B's its own: GAP_ROOM`);
+    eq(room(B, "tree", 4000), 4000 * 5120, `1: B never ran its tree: the estimate, not A's 25 MiB`);
+    assert(!bad.length, bad.join("; "));
+    pass(`1: a stage's room: 5 KiB an entry (${r1(4139 * 5120)} MiB over the look-alike's 4,139), a run's allocation scaled only from ${P.SCALE_MIN ?? "?"} entries or more (+1 MiB over 40, then 4,000: 19.5 MiB, not 100), a table a copy`);
+  } finally { P.forgetPump(); }
+}
+
+// ---- 2. Two copies: the pane's small run never the layout's room ------------------------------------------------------
+async function twoRuns(paneMiB, under) {
+  const P = await import(modFile("pump"));
+  P.forgetPump();
+  const { w, lay, pane } = await copies(true), at0 = H().clock;
+  const st = { U: 0, now: null }, asked = [], inside = [], trees = [];
+  assert(pane && pane.form === "pane" && pane.space?.id === BETA.id && lay.space?.id === RIFT, `(the layout on rift, a pane on beta: ${lay.space?.id}, ${pane?.form} ${pane?.space?.id})`);
+  const MB = { [`layout 1`]: 25, [`layout 2`]: 25, [`pane 1`]: paneMiB };
+  const alloc = who => p => (MB[`${who} ${p?.seq}`] ?? 0) * MiB;
+  staged(P, lay, st, inside, trees, asked, alloc("layout"));
+  staged(P, pane, st, inside, trees, asked, alloc("pane"));
+  // (The last collection left 110 MiB: the threshold 165.)
+  heapOf(P, st, asked, 110);
+  try {
+    const L1 = pic(RIFTS, 1, at0 + 700, 100, 3900), B1 = pic(BETA, 1, at0 + 900, 20, 20), L2 = pic(RIFTS, 2, at0 + 1600, 100, 3900);
+    assert(sizeOf(L1) === 4000 && sizeOf(B1) === 40, "(4,000 entries on rift, 40 on beta)");
+    await play(w, lay, L1);
+    await play(w, pane, B1, BETA.id);
+    assert(trees.some(t => t.who === "layout" && t.seq === 1) && trees.some(t => t.who === "pane" && t.seq === 1) && !inside.length, `(both copies' trees staged, far from the threshold: ${JSON.stringify(trees)}, ${JSON.stringify(inside)})`);
+    // (The layout's next picture with the heap UNDER MiB under the threshold; a gap's collection leaves 100 (150).)
+    st.U = (165 - under) * MiB; st.now = 100 * MiB;
+    const a0 = asked.length;
+    await play(w, lay, L2);
+    return { got: asked.slice(a0).filter(x => x === "now:gap").length, t2: trees.find(t => t.who === "layout" && t.seq === 2), inside, trees, w };
+  } finally { P.forgetPump(); }
+}
+if (on(2)) {
+  const { got, t2, inside, w } = await twoRuns(0, 22);
+  assert(t2, "(2: the layout's picture 2 laid out in a stage)");
+  assert.deepEqual(inside, [], `2: the pane's small run (+0 over 40) between the layout's: no collection inside the layout's tree (${JSON.stringify(inside)}; c50b7a8d: the pane's run its room, GAP_ROOM's 16)`);
+  assert(got === 1 && t2.gapTook === 1 && t2.U === 100, `2: one collection, in the gap before the layout's tree (its own run's 25 MiB room; taken ${got}, before its tree ${t2.gapTook}, the heap then ${t2.U} MiB)`);
+  noErrors(w);
+  pass("2: the layout's tree (+25 MiB over 4,000), a docked pane's small run between (+0 over 40, another space), the heap 22 MiB under the threshold: the gap before the layout's tree took the collection, none inside");
+}
+
+// ---- 3. Two copies: the pane's +1 MiB over 40 entries never 100 MiB of the layout's room --------------------------------
+if (on(3)) {
+  const { got, t2, inside, w } = await twoRuns(1, 50);
+  assert(t2, "(3: the layout's picture 2 laid out in a stage)");
+  assert(got === 0 && !inside.length, `3: the pane's +1 MiB over its 40 entries between the layout's, the heap 50 MiB under the threshold: no collection taken (its own 25 MiB; taken ${got}, inside ${JSON.stringify(inside)}; c50b7a8d: 100 MiB, collections at its gaps)`);
+  noErrors(w);
+  pass("3: a docked pane's +1 MiB over 40 entries (another space) between the layout's pictures, the heap 50 MiB under the threshold: the layout's gaps took no collection (their rooms their own)");
+}
+
+// ---- 4. One copy, the look-alike's entries: a small run, then a pass the estimate covers -----------------------------------
+if (on(4)) {
+  const P = await import(modFile("pump"));
+  P.forgetPump();
+  try {
+    const { w, lay } = await copies(false), at0 = H().clock;
+    const st = { U: 0, now: null }, asked = [], inside = [], trees = [];
+    const MB = { 1: 1, 2: 19 };
+    staged(P, lay, st, inside, trees, asked, p => (MB[p?.seq] ?? 0) * MiB);
+    heapOf(P, st, asked, 110);
+    const L1 = pic(RIFTS, 1, at0 + 700, 150, 3989), L2 = pic(RIFTS, 2, at0 + 1400, 150, 3989);
+    assert(sizeOf(L1) === 4139, "(4: the look-alike's 4,139 entries a picture)");
+    await play(w, lay, L1);
+    assert(trees.some(t => t.seq === 1) && !inside.length, `(4: picture 1's tree staged, +1 MiB: ${JSON.stringify(trees)})`);
+    st.U = 147 * MiB; st.now = 100 * MiB;
+    const a0 = asked.length;
+    await play(w, lay, L2);
+    const got = asked.slice(a0).filter(x => x === "now:gap").length, t2 = trees.find(t => t.seq === 2);
+    assert(t2, "(4: picture 2's tree laid out in a stage)");
+    assert.deepEqual(inside, [], `4: a pass of +19 MiB after a small run (+1 MiB) of its stage, the heap 18 MiB under the threshold: no collection inside (${JSON.stringify(inside)}; c50b7a8d: 4 KiB an entry, 16.17 MiB, none taken before it)`);
+    assert(got === 1 && t2.gapTook === 1 && t2.U === 100, `4: one collection, in a gap before the pass (the estimate's 20.2 MiB; taken ${got}, before the tree ${t2.gapTook}, the heap then ${t2.U} MiB)`);
+    noErrors(w);
+    pass("4: over the look-alike's 4,139 entries, a small run of the tree stage (+1 MiB), then a pass of +19 MiB with the heap 18 MiB under the threshold: a gap before it took the collection (20.2 MiB), none inside");
+  } finally { P.forgetPump(); }
+}
+
+console.log(`fix2cc: ${passed} passed`);
+process.exit(0);

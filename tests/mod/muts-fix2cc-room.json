@@ -1,0 +1,13 @@
+[
+ ["FXR-0 comment only (must survive)", "pump.js", "// ((FIX-2Cc, the lead's call) A table a copy (main.js Monitor.al: stageTable), not one for every copy: a docked pane on a", "// ((FIX-2Cc, the lead's call) A table for each copy (main.js Monitor.al: stageTable), not one for every copy: a docked pane on a"],
+ ["FXR-1 the estimate 4 KiB an entry again (16.17 MiB over the look-alike's 4,139: ~2 MiB over the first big pass)", "pump.js", "STAGE_RATE = 5120, SCALE_MIN = 500;", "STAGE_RATE = 4096, SCALE_MIN = 500;"],
+ ["FXR-2 a run scaled from any number of entries (c50b7a8d's: +1 MiB over 40, then 4,000: 100 MiB)", "pump.js", "a.e >= SCALE_MIN ? a.b * (n / a.e) : a.b;", "a.e > 0 ? a.b * (n / a.e) : a.b;"],
+ ["FXR-3 a run over exactly SCALE_MIN entries not scaled", "pump.js", "a.e >= SCALE_MIN ? a.b * (n / a.e) : a.b;", "a.e > SCALE_MIN ? a.b * (n / a.e) : a.b;"],
+ ["FXR-4 the minimum ten times higher", "pump.js", "STAGE_RATE = 5120, SCALE_MIN = 500;", "STAGE_RATE = 5120, SCALE_MIN = 5000;"],
+ ["FXR-5 a run under the minimum dropped, not taken as it was", "pump.js", "a.e >= SCALE_MIN ? a.b * (n / a.e) : a.b;", "a.e >= SCALE_MIN ? a.b * (n / a.e) : 0;"],
+ ["FXR-6 one table for every copy (c50b7a8d's AL)", "pump.js", "export const stageTable = () => new Map();", "const ONE = new Map();\nexport const stageTable = () => ONE;"],
+ ["FXR-7 a staged stage's run kept in no table (stageRun)", "main.js", "    if (S) stageTo(this.al, stageKey(St, name), S);", "    if (S) stageTo(null, stageKey(St, name), S);"],
+ ["FXR-8 the gap's room read from no table", "main.js", "nearNow(\"gap\", roomOf(this.al, stageKey(St, name), entriesOf(St.pic)))", "nearNow(\"gap\", roomOf(null, stageKey(St, name), entriesOf(St.pic)))"],
+ ["FXR-9 roomOf ignores the copy's table", "pump.js", "  const a = T instanceof Map ? T.get(String(key)) : undefined, n = Number(entries),", "  const a = undefined, n = Number(entries),"],
+ ["FXR-10 stageTo keeps nothing in the table it's given", "pump.js", "    if (T instanceof Map) T.set(String(key),", "    if (!(T instanceof Map)) T.set(String(key),"]
+]

@@ -169,7 +169,12 @@ export function pace() {
 // first big tree pass, +13-14 MiB in m2c3b-t3/t4 and m2c3c-t5, was cut at Herdr's 500 ms with a collection inside it.)
 // ((MEM-2C3f) Now the largest of GAP_ROOM, the last run's scaled by the picture's entries now over then, and the
 // estimate, whether the stage ran or not: roomOf's words.)
-export const GAP_ROOM = 16 * 1048576, STAGE_RATE = 4096;
+// ((FIX-2Cc, the lead's calls on MEM-2C3f's what's left) STAGE_RATE 5 KiB an entry: ~20 MiB at the engine's ~4,000-entry
+// cap (the look-alike's 4,139: 20.2), ~6 MiB over the layout's first big tree pass (+13-14 MiB), where 4 KiB's 16.17 left
+// ~2-3 MiB against readings good to 1 MiB. A run's allocation scaled only from runs over SCALE_MIN entries or more: a
+// reading's 1 MiB error over a 40-entry run, scaled to a 4,000-entry picture, made its room 100 MiB, so that gap
+// collected whatever the heap.)
+export const GAP_ROOM = 16 * 1048576, STAGE_RATE = 5120, SCALE_MIN = 500;
 /** A collection now (collectNow) when the heap is within ROOM (GAP_ROOM at least) of the next threshold: its ms, else 0.
  * Never throws. */
 export function nearNow(where, room = GAP_ROOM) {
@@ -183,10 +188,15 @@ export function nearNow(where, room = GAP_ROOM) {
 // ((MEM-2C3e) A stage's allocation: the heap after its run less before it (QuickJS's malloc size, so what refcount freed
 // meanwhile is taken off), kept by KEY (main.js stageKey: a picture's or a relayout's stage, by name) from its last run. A
 // run with a collection in it (its sentinel gone) had more than the threshold's room when it began: that, and the
-// collection seen (gcTook). One table for every copy (all share the VM).)
+// collection seen (gcTook).
 // ((MEM-2C3f) Kept with the entries of the picture it ran over ({b: bytes, e: entries, null when not given}), so the next
 // run's room scales it by its picture's entries now over then (roomOf).)
-const AL = keep(new Map());
+// ((FIX-2Cc, the lead's call) A table a copy (main.js Monitor.al: stageTable), not one for every copy: a docked pane on a
+// small, busy space taking pictures between the layout's on a big one put its runs in the layout's place, so the layout's
+// next big pass had the pane's small run for its room (a collection inside it), or, scaled up, 100 MiB (one at every gap).
+// The heap and its threshold stay the VM's (GC: every copy's collections are the one VM's). A copy's table goes with it.)
+/** A copy's own table of its stages' allocations (stageTo keeps them, roomOf reads them). */
+export const stageTable = () => new Map();
 /** A stage's run begins over a picture of ENTRIES entries: the heap then ({u, w: a sentinel, thr: the next threshold, e:
  * the entries, null when not given}), or null where none is read. */
 export function stageFrom(entries) {
@@ -195,15 +205,15 @@ export function stageFrom(entries) {
     return u === null ? null : { u, w: sentinel(), thr: GC.after === null ? null : GC.after * 1.5, e: entries !== undefined && entries !== null && Number.isFinite(e) && e >= 0 ? e : null };
   } catch (_) { return null; }
 }
-/** The stage KEY's run ended (S: stageFrom's): its allocation kept for its next gap. Never throws. (TEST-ONLY:
- * PUMP.inStage(KEY), a function, says whether a collection ran in it, in the sentinel's place.) */
-export function stageTo(key, S) {
+/** The stage KEY's run ended (S: stageFrom's): its allocation kept in the copy's table T (stageTable) for its next gap.
+ * Never throws. (TEST-ONLY: PUMP.inStage(KEY), a function, says whether a collection ran in it, in the sentinel's place.) */
+export function stageTo(T, key, S) {
   try {
     if (!S) return;
     const u = heap();
     if (u === null) return;
     const gone = typeof PUMP.inStage === "function" ? PUMP.inStage(key) === true : S.w !== null && S.w.deref() === undefined;
-    AL.set(String(key), { b: Math.max(0, u - S.u, gone && S.thr !== null ? S.thr - S.u : 0), e: S.e ?? null });
+    if (T instanceof Map) T.set(String(key), { b: Math.max(0, u - S.u, gone && S.thr !== null ? S.thr - S.u : 0), e: S.e ?? null });
     if (gone) gcTook();
   } catch (_) { /* none */ }
 }
@@ -215,11 +225,15 @@ export function stageTo(key, S) {
 // engine sends at most 4,000 touched entries a picture, core picture.rs TOUCHED, a folded folder's own entry not one:
 // the look-alike's and his reel's pictures hold ~4,139 each, so there the ratio is ~1 and the estimate ~16.2 MiB, and
 // m2c3e-t4's first big tree pass, +13-14 MiB after a small run of its stage over as many entries, keeps ~2 MiB.))
-/** The room before stage KEY (a picture of ENTRIES entries): the largest of GAP_ROOM, its last run's allocation scaled by
- * ENTRIES over that run's, and ENTRIES x STAGE_RATE. */
-export function roomOf(key, entries) {
-  const a = AL.get(String(key)), n = Number(entries), known = entries !== undefined && entries !== null && Number.isFinite(n) && n >= 0;
-  const grown = a === undefined ? 0 : known && a.e !== null && a.e > 0 ? a.b * (n / a.e) : a.b;
+// ((FIX-2Cc) Scaled only from a run over SCALE_MIN entries or more; a smaller run's allocation as it was (the estimate
+// covers the bigger picture). Read from the copy's own table T (stageTable); none: the estimate, GAP_ROOM at least. With
+// 5 KiB an entry the look-alike's estimate is 20.2 MiB, so that pass keeps ~6 MiB.)
+/** The room before stage KEY (a picture of ENTRIES entries) by the copy's table T: the largest of GAP_ROOM, its last run's
+ * allocation (scaled by ENTRIES over that run's when that run was over SCALE_MIN entries or more), and ENTRIES x
+ * STAGE_RATE. */
+export function roomOf(T, key, entries) {
+  const a = T instanceof Map ? T.get(String(key)) : undefined, n = Number(entries), known = entries !== undefined && entries !== null && Number.isFinite(n) && n >= 0;
+  const grown = a === undefined ? 0 : known && a.e !== null && a.e >= SCALE_MIN ? a.b * (n / a.e) : a.b;
   return Math.max(GAP_ROOM, grown, known ? n * STAGE_RATE : 0);
 }
 /** TEST-ONLY: the last collection the pump saw ({after: the heap's bytes just after it, at}). */
@@ -256,4 +270,4 @@ function pumpTick(gen, cx) {
 export const pumpLeave = m => { if (PT.m === m) { PT.m = null; PT.gen++; } };
 /** TEST-ONLY: the timer's state ({m, at}) and a check's world started with none. */
 export const pumpTimer = () => ({ m: PT.m, at: PT.at });
-export const forgetPump = () => { PT.m = null; PT.gen++; PT.at = 0; GC.w = null; GC.after = null; GC.at = 0; GC.tried = 0; AL.clear(); Object.assign(PUMP, { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, nows: 0, nowGcs: 0, highs: 0, trace: null, collect: null, used: null, seen: null, inStage: null }); };
+export const forgetPump = () => { PT.m = null; PT.gen++; PT.at = 0; GC.w = null; GC.after = null; GC.at = 0; GC.tried = 0; Object.assign(PUMP, { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, nows: 0, nowGcs: 0, highs: 0, trace: null, collect: null, used: null, seen: null, inStage: null }); };
