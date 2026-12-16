@@ -21,7 +21,11 @@ export const hostWords = e => String(e?.message ?? e ?? "").replace(/^\s*`?herdr
 // ((CRASH5) TEST-ONLY: a check's hold of an answer's reading (HOLD(args) a promise that never settles: as Herdr's cut-off
 // of that job leaves it, its exec settled and told). Null in the app.)
 export const CORE_TEST = { hold: null };
-export async function core(args, timeout = 30000, back = null) {
+// ((MEM-2C3c) LIVE, when given: whether the view that asked is still open once the exec settles. One that closed meanwhile
+// reads nothing (no pump, no parse; code "unread"): its ask was given up as it closed (feed.js feedLeave, polls.js
+// pollLeave), so the answer (up to 1.3 MB of his) is no one's, and Herdr cuts a closing copy's script 250 ms after its
+// close began (coreEnd below).)
+export async function core(args, timeout = 30000, back = null, live = null) {
   let r;
   try {
     // ((CRASH4) BACK told as soon as the exec settles, by a reaction queued before this function goes on: the loop's mark
@@ -38,6 +42,7 @@ export async function core(args, timeout = 30000, back = null) {
     if (cant) return { ok: false, code: /\(os error 2\)/.test(cant[1]) ? "missing" : "unrunnable", message: cant[1] };
     return { ok: false, code: "exec", message: why };
   }
+  if (typeof live === "function" && !live()) return { ok: false, code: "unread", message: "the view that asked closed before the answer came" };
   // ((R2F-d) How long reading the answer took (ms: its lines split, its JSON parsed), for the safety limit's clock.)
   // ((RENDERCUT-2C) The collection pump first (pump.js): a heap near its threshold collects here, in this turn, rather
   // than in the answer's parse's last allocations or the render after it; its ms left out of the reading's.)
@@ -54,6 +59,25 @@ export async function core(args, timeout = 30000, back = null) {
   if (a.kind === "error" || r.code !== 0) return { ok: false, code: String(a.code ?? "error"), message: String(a.message ?? ""), help: String(a.help ?? "") };
   // ((RENDERCUT-2C) gc: the pump before the parse took a collection (the loop applies the answer in the next turn).)
   return { ok: true, answer: a, ms, wall, gc };
+}
+
+// ((MEM-2C3c) A closing view's last call to comet-core (main.js close(): seen, or close --space for a pane gone): sent,
+// never read, and waited on at most END_WAIT_MS (CX's sleep). Herdr gives a closing copy 250 ms from its close's start
+// (v0.1.21 src/window.rs remove_copy) and then cuts whatever of its script still runs (sandbox.rs deadline: its
+// application's close_deadline; logged with a task's words, "error in a promise continuation: interrupted"). Read through
+// core(), that answer's reading ran 252-304 ms after the close began at every comet -> RAM switch traced on the Cloud
+// Desktop (m2c3b-t1..t4: the fake answered 78-114 ms in, the main thread busy with the switch's frame), and once Herdr cut
+// it (m2c3b-t4 at 454.7 s, engine.js core). Herdr's exec runs the program to its end whatever becomes of the copy
+// (src/mods.rs run_blocking: no cancel), so the engine gets the call; once close() settles Herdr lets the copy go and drops
+// its later completions (scheduler.rs readiness), so none of its script runs past those 250 ms. At quit Herdr pumps a
+// close's host calls and sleeps itself (scheduler.rs SYNCHRONOUS_CLOSE): the call is made there too, and waited on as long.
+export const END_WAIT_MS = 100;
+export function coreEnd(args, cx, wait = END_WAIT_MS) {
+  let done;
+  try { done = exec(coreBin(), args, { timeout: 240 }).then(() => undefined, () => undefined); } catch (_) { return Promise.resolve(); }
+  let nap = null;
+  try { if (typeof cx?.sleep === "function") nap = cx.sleep(wait); } catch (_) { nap = null; }
+  return nap ? Promise.race([done, nap]).then(() => undefined) : done;
 }
 
 // What the map and the hint line say when there's no picture, by code.

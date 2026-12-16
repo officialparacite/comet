@@ -54,7 +54,7 @@ import { List, indexPic, BUILT_VIEWS, BUILT_MOST } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, widthOf } from "./comets.js";
-import { core, trouble, hostWords } from "./engine.js";
+import { core, coreEnd, trouble, hostWords } from "./engine.js";
 // ((RENDERCUT-2C) The collection pump (pump.js): before each stage, an answer's apply and a relayout made at once, and from
 // its timer while a copy is on screen.)
 import { pump, pumpArm, pumpLeave, nearNow, PUMP_GC_MS } from "./pump.js";
@@ -1152,8 +1152,10 @@ export class Monitor {
       // for it (its answer, made for the folders before, is left aside: undefined here).
       // ((CRASH4) Its exec's end marked at once (core's BACK, the token of the wait below): a cut-off of the answer's
       // reading is seen too.)
+      // ((MEM-2C3c) Not read once this copy closed: its ask is given up then (feedLeave), and Herdr cuts a closing copy's
+      // script 250 ms after its close began (engine.js core's LIVE).)
       const tok = this.loopTokN = (this.loopTokN ?? 0) + 1;
-      const call = core(args, NEXT_TIMEOUT, back(tok));
+      const call = core(args, NEXT_TIMEOUT, back(tok), () => !this.closed);
       mine = F ? feedAsk(F, key, this, waits) : null;
       this.askAt = Date.now();
       this.asks++;
@@ -3248,7 +3250,7 @@ export class Monitor {
     }
   }
 
-  async close(_cx) {
+  async close(cx) {
     this.closed = true;
     PARTS.delete(this.pk);
     // ((RENDERCUT-2C) The pump's timer, when this copy holds it, stops (pump.js: another copy's render arms its own).)
@@ -3295,14 +3297,15 @@ export class Monitor {
     this.nav.ended();
     this.canvas.save();
     // ((PS) A pane gone (Herdr's close): its space closed in the engine when no other view shows it; close() has 250 ms.)
-    // ((CAP-2Cb) Nav mayLetGo: the same rule as every letGo.)
+    // ((CAP-2Cb) Nav mayLetGo: the same rule as every letGo.) ((MEM-2C3c) Each last call sent unread, waited on at most
+    // END_WAIT_MS (engine.js coreEnd: read, its reading ran past Herdr's 250 ms on the Cloud Desktop and was cut once).)
     if (gone && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
       this.nav.letGone = this.space.id;
-      await core(["close", "--space", this.space.id], 240);
+      await coreEnd(["close", "--space", this.space.id], cx);
       return;
     }
     // The owner has looked: the alert count starts again from now (close() has 250 ms).
-    if (this.space && this.state === "ok") await core(["seen", "--space", this.space.id], 240);
+    if (this.space && this.state === "ok") await coreEnd(["seen", "--space", this.space.id], cx);
   }
 
   // ---------------------------------------------------------------- the keyboard and the pointer

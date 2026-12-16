@@ -303,6 +303,8 @@ LIST_SUITES["muts-merge2m2g.json"] = "share2c.mjs"
 LIST_SUITES["muts-mem2c3.json"] = "md.mjs"
 # ((MEM-2C3b) A view's loop keeps no picture past its take (mem2c3b.mjs 1).)
 LIST_SUITES["muts-mem2c3b.json"] = "mem2c3b.mjs"
+# ((MEM-2C3c) A closing view runs nothing past Herdr's 250 ms (mem2c3c.mjs).)
+LIST_SUITES["muts-mem2c3c.json"] = "mem2c3c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

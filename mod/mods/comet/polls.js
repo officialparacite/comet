@@ -82,7 +82,9 @@ export function pollAsk(b, args, timeout, wait = 0) {
   // ((CRASH5, REV-CRASH4 finding 2) Its exec's end stamped (core's BACK, before the answer's reading): Herdr's cut-off of
   // that reading (a whole picture's parse, the likeliest long job) leaves the ask unsettled for good, its exec settled;
   // every view's loopCheck ends such an ask LOOP_BACK_MS on (pollsCut), so its views ask again, not BG_STUCK_MS (45 s) on.)
-  core(args, timeout, () => { a.settled = Date.now(); }).then(x => { if (x && x.ok) x.n = ++P.n; a.end(x); }, e => a.end({ ok: false, code: "exec", message: String(e?.message ?? e) }));
+  // ((MEM-2C3c) Not read once B is let go (its copy closed, or it stopped polling the space): this ask ended then, as
+  // given up (pollLeave), and Herdr cuts a closing copy's script 250 ms after its close began (engine.js core's LIVE).)
+  core(args, timeout, () => { a.settled = Date.now(); }, () => !b.stop).then(x => { if (x && x.ok) x.n = ++P.n; a.end(x); }, e => a.end({ ok: false, code: "exec", message: String(e?.message ?? e) }));
   return { p: a.p };
 }
 /** ((CRASH5, REV-CRASH4 finding 2) Poll P's asks whose exec settled over MS ago and that never ended (their reading cut

@@ -1,0 +1,68 @@
+[
+ [
+  "MEM2C3C-0 (comment only) coreEnd's words",
+  "engine.js",
+  "// ((MEM-2C3c) A closing view's last call to comet-core",
+  "// ((MEM-2C3c) A closing view's final call to comet-core"
+ ],
+ [
+  "MEM2C3C-1 close()'s seen read and awaited through core (its reading ran past Herdr's 250 ms on the Cloud Desktop: m2c3b-t4's cut)",
+  "main.js",
+  "await coreEnd([\"seen\", \"--space\", this.space.id], cx);",
+  "await core([\"seen\", \"--space\", this.space.id], 240);"
+ ],
+ [
+  "MEM2C3C-2 a gone pane's close --space read and awaited through core",
+  "main.js",
+  "await coreEnd([\"close\", \"--space\", this.space.id], cx);",
+  "await core([\"close\", \"--space\", this.space.id], 240);"
+ ],
+ [
+  "MEM2C3C-3 coreEnd waits on the engine with no bound of its own",
+  "engine.js",
+  "return nap ? Promise.race([done, nap]).then(() => undefined) : done;",
+  "return done;"
+ ],
+ [
+  "MEM2C3C-4 coreEnd waits its whole END_WAIT_MS though the engine answered",
+  "engine.js",
+  "return nap ? Promise.race([done, nap]).then(() => undefined) : done;",
+  "return nap ? Promise.race([nap]).then(() => undefined) : done;"
+ ],
+ [
+  "MEM2C3C-5 END_WAIT_MS as long as Herdr's 250 ms",
+  "engine.js",
+  "export const END_WAIT_MS = 100;",
+  "export const END_WAIT_MS = 250;"
+ ],
+ [
+  "MEM2C3C-6 coreEnd sends nothing (the engine's seen and close --space lost)",
+  "engine.js",
+  "try { done = exec(coreBin(), args, { timeout: 240 }).then(() => undefined, () => undefined); }",
+  "try { done = Promise.resolve(); }"
+ ],
+ [
+  "MEM2C3C-7 core reads a closed view's answer (LIVE ignored)",
+  "engine.js",
+  "if (typeof live === \"function\" && !live()) return { ok: false, code: \"unread\"",
+  "if (false && typeof live === \"function\" && !live()) return { ok: false, code: \"unread\""
+ ],
+ [
+  "MEM2C3C-8 the loop's ask without LIVE (a closing copy parses its long-poll's answer)",
+  "main.js",
+  "const call = core(args, NEXT_TIMEOUT, back(tok), () => !this.closed);",
+  "const call = core(args, NEXT_TIMEOUT, back(tok));"
+ ],
+ [
+  "MEM2C3C-9 a background poll's ask without LIVE (a closing copy parses it)",
+  "polls.js",
+  "core(args, timeout, () => { a.settled = Date.now(); }, () => !b.stop).then(",
+  "core(args, timeout, () => { a.settled = Date.now(); }).then("
+ ],
+ [
+  "MEM2C3C-10 the loop's LIVE turned around (an open view reads nothing)",
+  "main.js",
+  "const call = core(args, NEXT_TIMEOUT, back(tok), () => !this.closed);",
+  "const call = core(args, NEXT_TIMEOUT, back(tok), () => this.closed);"
+ ]
+]
