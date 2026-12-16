@@ -24,7 +24,10 @@
 //   node tests/mod/alert2c.mjs        (ALERT2C_ONLY=n: one section; 3a, 3b, 3c, 5a, 5b, 6a, 6b, 7a, 7b: one part)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, S, text, opv, loadMod, riftSpace, modFile } from "./harness.mjs";
+import { world, S, text, opv, loadMod, riftSpace, modFile, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };

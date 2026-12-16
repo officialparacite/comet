@@ -8,7 +8,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { world, S, text, opv, loadMod, riftSpace, modFile } from "./harness.mjs";
+import { world, S, text, opv, loadMod, riftSpace, modFile, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -363,7 +366,8 @@ async function settingsWin(w, overlay = "ov1") {
 // ---- (drawn over everything, whatever the Inspector shows) and the words; off it, neither; let go on it: recorded ------
 {
   const Z = 0.9, size = [900, 700];
-  const p = await world({ spaces: [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }] })], pics: [lastPic()], zoom: Z, props: { dock: "tok1" }, panes: [{ pane: "p3", terminal: "t3", tab: "tb2", title: "cargo", name: null, focused: false, zoomed: false }, { pane: "p9", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false }], size, claim: false, shared: { "comet.panes": { tok1: { pane: "p9", beside: "p3", point: RIFT } } } });
+  // ((POLISH-2Cg) The pane's own tab (tb2) the one shown: the HEAP row is dragged over it, so Herdr draws it (stub.mjs drawnNow).)
+  const p = await world({ spaces: [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })], pics: [lastPic()], zoom: Z, props: { dock: "tok1" }, panes: [{ pane: "p3", terminal: "t3", tab: "tb2", title: "cargo", name: null, focused: false, zoomed: false }, { pane: "p9", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false }], size, claim: false, shared: { "comet.panes": { tok1: { pane: "p9", beside: "p3", point: RIFT } } } });
   await p.frame(5);
   await p.click("top-tab-name:mac");
   await p.frame(5);

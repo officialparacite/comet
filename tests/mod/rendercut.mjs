@@ -50,7 +50,10 @@
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { world, S, loadMod, modFile, text, opv } from "./harness.mjs";
+import { world, S, loadMod, modFile, text, opv, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };

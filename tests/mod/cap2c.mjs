@@ -13,7 +13,10 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { world, picture, text, S, RIFT, riftSpace } from "./harness.mjs";
+import { world, picture, text, S, RIFT, riftSpace, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 
 let passed = 0;
 const ONLY = process.env.CAP2C_ONLY ? Number(process.env.CAP2C_ONLY) : null;
@@ -302,8 +305,14 @@ if (on()) {
 // ---- 11. (CAP-2Cb, the lead's call 4) a lone old pane, from either way: it goes empty, lets its space go once, costs nothing ----
 if (on()) {
   const LONE = { old: cpane("p80", "tb8"), oldRec: { pane: "p80", beside: null, point: "sp2" }, spaces: [riftSpace({ tabs: TABS }), API(), SOLO()] };
+  // ((POLISH-2Cg, its survey: for the lead) The lone pane sits in another space, which Herdr doesn't draw (stub.mjs drawnNow), and
+  // it follows its dropped point only in its next render (main.js render: follow from a 0 ms timer), so under Herdr's rule it
+  // keeps showing api (its Book, Feed and sleeping loop) until its space is shown, api let go by the 25 s off-screen rule
+  // meanwhile. Drawn here as the check was written.)
+  const LONE_WHY = "the lone pane in another space follows its dropped point only when drawn; listed for the lead by POLISH-2Cg";
   for (const way of ["comet", "ram"]) {
     const w = await layoutWith(LONE), lone = await oldCopy(w);
+    w.h.stubDraws = LONE_WHY;
     assert.equal(lone.monitor.space?.id, "sp2", `${way}: the lone pane shows api`);
     if (way === "comet") { await besideDock(w); await S.advance(60); } else await ramDock(w, null, { old1: { pane: "p80", beside: null } });
     assert.deepEqual([closed(w), recs(w).old1], [[], { pane: "p80", beside: null }], `${way}: not closed, its point dropped`);
@@ -319,6 +328,7 @@ if (on()) {
   }
   // Q (or a tab's ✕, RAM's Clear) closed api first: comet.open no longer lists it, then the point goes: no second close.
   const w = await layoutWith(LONE), lone = await oldCopy(w);
+  w.h.stubDraws = LONE_WHY;
   const open = w.h.shared.get("comet.open");
   S.setShared("comet.open", { ...open, spaces: (open?.spaces ?? []).filter(x => x.id !== "sp2") });
   S.setShared("comet.panes", { old1: { pane: "p80", beside: null } });
@@ -432,7 +442,9 @@ if (on()) {
 // ---- 15. (CAP-2Cb, the review's finding 1) a lone pane's own move: emptied at the dock, its note, its space kept ----
 if (on()) {
   const panes = [term("p1", "tb1"), term("p9", "tb2"), term("p70", "tb7"), cpane("p80", "tb8")];
-  const w = await world({ spaces: [riftSpace({ tabs: TABS }), API(), SOLO()], pics: [FAM], props: { dock: "old1" }, panes, focused: FOCUS, claim: false, size: [900, 700],
+  // ((POLISH-2Cg) Solo the space shown, the owner in its lone pane: its own Dock where? is clicked, so Herdr draws it there
+  // (stub.mjs drawnNow).)
+  const w = await world({ spaces: [riftSpace({ tabs: TABS, active: false }), API(), { ...SOLO(), active: true }], pics: [FAM], props: { dock: "old1" }, panes, focused: { space: "sp4", tab: "tb8", pane: "p80", terminal: null, shown: null, agent: null, cwd: "/" }, claim: false, size: [900, 700],
     opened: ["sp2"], shared: { "comet.panes": { old1: { pane: "p80", beside: null, point: "sp2" } } } });
   await w.frame(600);
   const m = w.monitor();
@@ -478,6 +490,10 @@ if (on()) {
   for (let i = 0; i < 3; i++) { await w.frame(5100); S.draw(k); }
   await w.frame(10); S.draw(k); await w.frame(10);
   assert.deepEqual(closed(w), ["p60"], "the kept pane's copy closes the older one");
+  // ((POLISH-2Cg) Its hint line read where he sees it: api's tab shown, K drawn there (Herdr draws no copy off screen:
+  // stub.mjs drawnNow).)
+  w.h.spaces = w.h.spaces.map(s => ({ ...s, active: s.id === "sp2" }));
+  S.call(k, "event", cx => cx.notify()); await S.settle(); S.draw(k); await w.frame(10); S.draw(k);
   assert.match(k.monitor.note?.text ?? "", /^The comet pane in rift \u203a 1 closed: comet keeps one pane for now$/, `the kept pane's hint line says it (${JSON.stringify(k.monitor.note)})`);
   await S.closeCopy(k);
   noErrors(w);
@@ -824,6 +840,8 @@ if (on()) {
     const w = await layoutWith(LONE);
     await besideDock(w); await S.advance(60); await w.frame(10);
     assert.deepEqual([Object.entries(letgo(w)).map(([k, v]) => [k, v.space]), recs(w).old1, closes(w)], [[["p80", "sp2"]], { pane: "p80", beside: null }, 0], "the dock empties p80: its entry names api, nothing let go yet");
+    // ((POLISH-2Cg) p80's tab shown (solo the space shown): Herdr draws its copy there alone (stub.mjs drawnNow).)
+    w.h.spaces = w.h.spaces.map(s => ({ ...s, active: s.id === "sp4" }));
     const L = await oldCopy(w);
     for (let i = 0; i < 2; i++) { await w.frame(5100); S.draw(L); }
     assert.deepEqual([L.monitor.space ?? null, closes(w), Object.keys(letgo(w))], [null, 0, ["p80"]], "its copy starts showing nothing: the entry waits");
@@ -1130,6 +1148,9 @@ if (on()) {
 // ---- close asked, so both panes and both records stay, as Herdr lists both, and its hint says why ----
 if (on()) {
   const w = await moverWorld();
+  // ((POLISH-2Cg, its survey: for the lead) The words below are drawn on the old pane, which Herdr stops drawing as pane.focus
+  // shows the new pane's tab (stub.mjs drawnNow): he doesn't see them there. Drawn here as the check was written.)
+  w.h.stubDraws = "the refusal's words are drawn on the old pane Herdr no longer draws; listed for the lead by POLISH-2Cg";
   w.h.refuseRun = { "pane.close": "pane.close: refused" };
   await moveRow(w, "tab");
   for (let i = 0; i < 4; i++) await S.advance(60);

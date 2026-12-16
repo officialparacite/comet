@@ -8,7 +8,10 @@
 //   TZ=UTC node tests/mod/dock2c2.mjs
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, picture, text, S, RIFT, riftSpace, modFile, loadMod } from "./harness.mjs";
+import { world, picture, text, S, RIFT, riftSpace, modFile, loadMod, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 
 let passed = 0;
 const ONLY = process.env.DOCK2C2_ONLY ? Number(process.env.DOCK2C2_ONLY) : null;

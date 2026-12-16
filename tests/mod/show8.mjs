@@ -26,7 +26,10 @@
 //   node tests/mod/show8.mjs        (SHOW8_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, S, text, opv, loadMod, riftSpace, modFile } from "./harness.mjs";
+import { world, S, text, opv, loadMod, riftSpace, modFile, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 

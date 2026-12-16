@@ -128,7 +128,14 @@ process.on("exit", () => {
   process.stderr.write(`harness: a shared value written during a render (${bad.map(rec => `host ${rec.n}: ${[...new Set(rec.writes)].join(", ")}`).join("; ")})\n`);
   process.exitCode = 1;
 });
-export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {}, props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off", stubShared = null } = {}) {
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) HERDRDRAWS: Herdr's draw rule (stub.mjs drawnNow): a frame renders only the copies
+// Herdr draws then (the layout shown, the shown tab of the active space, the zoomed pane alone, the window not hidden), so a
+// copy off screen renders nothing until it's back. On in every world of a suite that calls herdrDrawsAll() (polish2c and the
+// suites that put a copy off screen) and, with STUB_HERDR_DRAWS=1, in every world. STUBDRAWS: the reason, in words, a world
+// draws copies Herdr doesn't (stub.mjs stubDrawsWhy).)
+let DRAWS = process.env.STUB_HERDR_DRAWS === "1";
+export const herdrDrawsAll = (on = true) => { DRAWS = Boolean(on) || process.env.STUB_HERDR_DRAWS === "1"; S.drawsDefault(DRAWS); };
+export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {}, props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off", stubShared = null, herdrDraws = DRAWS, stubDraws = null } = {}) {
   const mod = await loadMod();
   renderWritten();
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
@@ -144,7 +151,7 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   mod.main.forgetFeeds?.();
   // ((CAP-2Cb) And the one-pane cap's first sightings (nav.js FIRST_SEEN, module scope): none, as a new Herdr.)
   mod.main.forgetSeen?.();
-  const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win, stubShared });
+  const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win, stubShared, herdrDraws, stubDraws });
   Date.now = () => globalThis.__cometHost.clock;
   if (panes) h.panes = JSON.parse(JSON.stringify(panes));
   if (focused !== undefined) h.focused = JSON.parse(JSON.stringify(focused));
@@ -171,7 +178,9 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   w.open = () => { w.root = S.open(mod.main.default, props); return w.root; };
   w.draw = () => { const out = S.draw(w.root); renderWritten(); return out; };
   w.tree = () => S.tree(w.root);
-  w.frame = async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); w.rendered = w.draw(); return w.tree(); };
+  // ((POLISH-2Cg) A copy that starts where Herdr doesn't draw it (a tab not shown: stub.mjs drawnNow) gets its first frame and
+  // size (SIZELATER, from the start below) at the first frame that draws it, as Herdr tells a size at an element's first layout.)
+  w.frame = async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); w.rendered = w.draw(); if (w.sizeLater && w.rendered?.drawn !== false) { const s = w.sizeLater; w.sizeLater = null; await w.resize(...s); } return w.tree(); };
   w.monitor = () => w.root.monitor;
   // ((MOD-2C4e) Time on (50 ms frames, MOST ms at most) until no row's light waits in the monitor's flow (a new cable
   // growing to `/`, a ripple on its way, a row not shown yet): the tree's rows, the files Inspector's and the chips' counts
@@ -432,8 +441,7 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   w.command = async c => { const list = h.commandWaiters.splice(0); for (const x of list) x.r(c); return w.frame(); };
   if (start) {
     w.open();
-    await w.frame();
-    await w.resize(...size);
+    if (S.drawnNow(w.root)) { await w.frame(); await w.resize(...size); } else w.sizeLater = size;
     // A moment on: the monitor has taken the keyboard (its claim timers).
     if (claim) await S.advance(200);
     await w.frame();

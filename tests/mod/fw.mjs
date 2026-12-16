@@ -10,7 +10,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { world, S, text, opv, loadMod, riftSpace, MOD } from "./harness.mjs";
+import { world, S, text, opv, loadMod, riftSpace, MOD, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -169,7 +172,8 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
   assert(macIds(w).includes("t2"), "a command started meanwhile: listed");
   noErrors(w);
   // A docked pane (RAM's HEAP is beside it): the outline, no list.
-  const p = await quietWorld({ spaces: SPACES, pics: [lastPic()], props: { dock: "tok1" }, panes: PANES, size: [900, 700], claim: false, shared: { "comet.panes": { tok1: { pane: "p9", beside: "p3", point: RIFT } } } });
+  // ((POLISH-2Cg) Its own tab (tb2, rift's second) the one shown: Herdr draws the pane only there (stub.mjs drawnNow).)
+  const p = await quietWorld({ spaces: [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] }), ...SPACES.slice(1)], pics: [lastPic()], props: { dock: "tok1" }, panes: PANES, size: [900, 700], claim: false, shared: { "comet.panes": { tok1: { pane: "p9", beside: "p3", point: RIFT } } } });
   p.h.terminals = JSON.parse(JSON.stringify(TERMS));
   await p.frame(5);
   await p.click("top-tab-name:mac");

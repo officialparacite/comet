@@ -31,7 +31,10 @@ process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import v8 from "node:v8";
 import vm from "node:vm";
-import { world, S, loadMod, riftSpace, modFile } from "./harness.mjs";
+import { world, S, loadMod, riftSpace, modFile, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 
 let passed = 0;
 const refusedNow = () => S.copyRefused?.() ?? [];
@@ -896,6 +899,10 @@ if (on(20)) {
   // Health), the layout keeps rift's picture.
   {
     const w = await twoSpaces(), [lay, pane] = w.mons(), pic = pane.pic, H0 = pane.filters.health;
+    // ((POLISH-2Cg) The pane in api's tab, api the space shown: Herdr's close of rift ends the panes in rift's own tabs, their
+    // copies with them, so a pane that outlives rift to show it gone sits in another space, drawn there (stub.mjs drawnNow).)
+    w.h.panes = w.h.panes.map(p => p.pane === "p50" ? { ...p, tab: "tc1" } : p);
+    w.h.spaces = w.h.spaces.map(s => ({ ...s, active: s.id === "sp2" }));
     w.h.spaces = w.h.spaces.filter(s => s.id !== RIFT);
     for (const r of w.roots) w.h.dirty.add(r);
     for (let i = 0; i < 60 && pane.state !== "gone"; i++) await w.all(20);
@@ -1168,9 +1175,13 @@ if (on(22)) {
     assert(nt && nt.space === RIFT && tok, `(${what}: a new tab of rift asked for, with a dock token: ${JSON.stringify(nt)})`);
     // (P2's copy: as Herdr opens a mod pane, with its props.)
     let r2 = null, x0 = 0;
-    const openP2 = async () => { x0 = nexts(w).length; r2 = S.open(main.default, { dock: tok }, nt.pane); const w0 = w.root; w.roots.push(r2); w.root = r2; await w.frame(); await w.resize(1800, 1100); w.root = w0; };
+    // ((POLISH-2Cg) Its first frame and size once Herdr draws it (stub.mjs drawnNow): opened early (22c), its new tab is shown
+    // only by the pane.focus that follows, so it's sized then.)
+    let sized = false;
+    const sizeP2 = async () => { if (sized || !S.drawnNow(r2)) return; sized = true; const w0 = w.root; w.root = r2; await w.frame(); await w.resize(1800, 1100); w.root = w0; };
+    const openP2 = async () => { x0 = nexts(w).length; r2 = S.open(main.default, { dock: tok }, nt.pane); w.roots.push(r2); await sizeP2(); };
     if (early) await openP2();
-    for (let k = 0; k < 10; k++) await w.all(20);
+    for (let k = 0; k < 10; k++) { await w.all(20); if (early) await sizeP2(); }
     const rift = w.h.spaces.find(x => x.id === RIFT), recs = w.h.shared.get("comet.panes") ?? {};
     assert.deepEqual(w.h.ran.filter(x => x.name.startsWith("pane.") || x.name.startsWith("tab.")).map(x => [x.name, x.args.pane ?? null]), [["tab.new", null], ["pane.focus", nt.pane], ["pane.close", "p50"]], `${what}: the new tab made, its pane focused, P1's pane closed by its id`);
     assert(rift?.active && rift.tabs.find(t => t.active)?.id === nt.tab && w.h.focused?.pane === nt.pane, `${what}: the new tab shown (Herdr's pane.focus selects its tab and space): ${JSON.stringify(rift?.tabs)}`);

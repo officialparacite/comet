@@ -14,7 +14,10 @@ import { readFileSync, writeFileSync, readdirSync, mkdtempSync, rmSync } from "n
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { world, S, loadMod } from "./harness.mjs";
+import { world, S, loadMod, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 
 const BASE = process.env.COMET_BASE ?? null, OUT = process.env.SAME2CD_OUT ?? null;
 const REEL = process.env.COMET_REEL ?? null, N = Number(process.env.SAME_N ?? (REEL ? 120 : 60));

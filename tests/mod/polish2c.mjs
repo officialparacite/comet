@@ -49,19 +49,26 @@
 //   zoomrec   ((POLISH-2Ce, the lead's call on REV-POLISH-2Cc's issue 3) behind a zoomed neighbour alone the space stays
 //             recorded (no close, no hint of a stop) while nothing is asked or drawn; a tab not shown keeps the 25 s rule;
 //             ((POLISH-2Cf, REV-POLISH-2Cd's issue 7) the zoom's clock and reopening at once, not at the loop's 2 s turns;
+//   draws     ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) the stub draws only what Herdr draws (stub.mjs drawnNow), which every
+//             world here runs under (herdrDrawsAll): a docked pane in a tab not shown, behind a zoomed neighbour, under comet's
+//             own layout or in a hidden window renders nothing, its views left stale until a frame draws it; the layout's
+//             copy only in its layout; an overlay while open; shown.mjs counts a frame not drawn as away; its opt-out in words;
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { world, S, text, opv, loadMod, modFile, riftSpace } from "./harness.mjs";
+import { world, S, text, opv, loadMod, modFile, riftSpace, herdrDrawsAll } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 await loadMod();
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Every world here draws only what Herdr draws (stub.mjs drawnNow): a copy off screen
+// renders nothing until a frame draws it again.)
+herdrDrawsAll();
 const ONLY = process.env.POLISH_ONLY ?? null;
 const on = id => ONLY === null || ONLY.split(",").includes(id);
 const RIFT = riftSpace().id;
@@ -1414,6 +1421,79 @@ if (on("first")) {
   }
 }
 
+// ---- draws: the stub draws only what Herdr draws (REV-POLISH-2Ce's issue 2) --------------------------------------------
+// (Herdr v0.1.21 renders only the shown panes of the shown tab of the active space, the zoomed pane alone while one is zoomed,
+// in the layout shown, and never a copy it isn't drawing: a refresh of one off screen only marks its view stale
+// (src/window.rs:5146, :5122; crates/herdr-shell/src/view.rs:159-162, :288-298). A docked pane, nvim at work: each way off
+// screen draws nothing of it (no render of the copy or any part, its parts' marks kept), while its timers still run; back,
+// the first frame renders what was marked. comet's own layout's copy is drawn in that layout alone, a settings window while
+// open. shown.mjs takes a frame not drawn as away (every element new at the next one drawn). The rule's opt-out needs its
+// reason in words. 06a91cbf's stub drew every copy whenever a check drew.)
+if (on("draws")) {
+  const { shown } = await import("./shown.mjs");
+  const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+  const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+  const T0 = 1_800_000_000_000, NV = "2@1/nvim", Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+  const pic = (T, seq, n) => {
+    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]);
+    const nvim = { id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: T0 - 300_000, ended: null,
+      count: 1, at: touches.at(-1)[0], trail: touches, files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
+      skipped: 0, read: 0, written: n, read_out: 0, written_out: 0, last30: Z30(), outside: false };
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: riftSpace().folder }, procs: [nvim],
+      files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+  const m = w.monitor(), sim = shown(w);
+  for (let k = 1; k <= 3; k++) { w.core.push(pic(H().clock + 50, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); }
+  const renders = () => [...H().renders.values()].reduce((a, n) => a + n, 0);
+  assert(w.byId("list-strip:files") && m.pic?.seq === 3, "(the docked pane drawn, nvim's third picture taken)");
+  const ways = {
+    tab: [() => { H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })]; }, () => { H().spaces = [riftSpace()]; }],
+    zoom: [() => { H().panes = [{ ...TERM, zoomed: true }, PANE_R]; }, () => { H().panes = [TERM, PANE_R]; }],
+    layout: [() => { S.setShared("layout", "comet"); }, () => { S.setShared("layout", "ram"); }],
+    window: [() => { H().win = { visible: false }; }, () => { H().win = {}; }],
+  };
+  const out = [];
+  let seq = 3;
+  for (const [how, [go, back]] of Object.entries(ways)) {
+    go(); S.call(w.root, "event", cx => cx.notify());
+    const r0 = renders(), f0 = sim.frames, u0 = H().undrawn ?? 0, t0 = H().clock;
+    // (nvim touches another file while it's away: the picture taken, its parts told to draw; 2 s of frames asked.)
+    w.core.push(pic(H().clock + 50, ++seq, 4));
+    let drawn = 0;
+    for (let i = 0; i < 40; i++) { const f = await w.frame(50); if (w.rendered?.drawn !== false) drawn++; }
+    assert.equal(renders(), r0, `(${how}) nothing of the copy rendered while Herdr doesn't draw it (${renders() - r0} renders)`);
+    assert(drawn === 0 && (H().undrawn ?? 0) - u0 === 40 && sim.frames === f0, `(${how}) every frame asked left it undrawn (${drawn} drawn, ${(H().undrawn ?? 0) - u0} undrawn, ${sim.frames - f0} sampled)`);
+    assert(H().clock - t0 >= 2000 && Number(m.pic?.seq) >= 3, `(${how}) its timers ran meanwhile (${H().clock - t0} ms)`);
+    back(); S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    const first = w.draw(), r1 = renders() - r0;
+    assert(first.drawn === true && r1 > 0 && sim.frames === f0 + 1, `(${how}) back: the first frame renders it (${r1} renders, drawn ${first.drawn}, ${sim.frames - f0} sampled)`);
+    const life = w.tree().all.find(n => /^life:/.test(S.idOf(n) ?? ""));
+    assert(life && sim.born(life) === sim.frames, `(${how}) back: shown.mjs takes every element as new in that frame (born ${life ? sim.born(life) : "-"}, frame ${sim.frames})`);
+    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    for (let i = 0; i < 20; i++) await w.frame(50);
+    out.push(`${how} ${r1}`);
+  }
+  // (comet's own layout's copy: drawn in that layout alone; a settings window (an overlay) while open, whatever the layout.)
+  const wl = await world({ pics: [], shared: { layout: "comet" } });
+  const rl = renders();
+  S.setShared("layout", "ram"); S.call(wl.root, "event", cx => cx.notify()); await S.settle();
+  assert(wl.draw().drawn === false && renders() === rl, "the layout's copy in another layout: not drawn");
+  S.setShared("layout", "comet"); await S.settle();
+  assert(wl.draw().drawn === true && renders() > rl, "the layout's copy in comet's layout: drawn");
+  const win = S.open(wl.mod.main.default, { role: "settings", at: Date.now() });
+  S.setShared("layout", "ram"); await S.settle();
+  assert(S.drawnNow(win) && !S.drawnNow(wl.root), "a settings window drawn while open, in any layout");
+  await S.closeCopy(win);
+  // (The opt-out: its reason in words.)
+  assert.throws(() => { wl.h.stubDraws = "off"; }, /needs its reason in words/, "the opt-out without words refused");
+  wl.h.stubDraws = "a reason given in words";
+  assert(S.drawnNow(wl.root), "with its reason: every copy drawn as before");
+  noErrors(w); noErrors(wl);
+  pass(`the stub draws only what Herdr draws: a docked pane in another tab, behind a zoomed neighbour, under comet's own layout and in a hidden window renders nothing over 40 frames while its timers run on, and back its first frame renders it with every element new (renders then: ${out.join(", ")}); the layout's copy in its layout alone, a settings window while open; the opt-out in words`);
+}
+
 // ---- zoomrec: behind a zoomed neighbour the space stays recorded (REV-POLISH-2Cc's issue 3, the lead's call) ------------
 // (A docked pane over a space neither marked nor watched all the time, nvim touching its files. Behind a zoomed terminal of
 // its tab for 60 s, with nvim touching a file while it's away: comet-core is never told to stop recording (close), and the
@@ -1441,8 +1521,8 @@ if (on("zoomrec")) {
   const hhmm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
   // (POLISH_ZOOM=zoom,tab,…: some of them.)
   const PICK = process.env.POLISH_ZOOM ? process.env.POLISH_ZOOM.split(",") : null;
-  const scene = async () => {
-    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram", "comet.mark": null } });
+  const scene = async (stubDraws = null) => {
+    const w = await world({ stubDraws, pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram", "comet.mark": null } });
     const m = w.monitor();
     await w.frame(100);
     for (let k = 1; k <= 3; k++) { w.core.push(pic(H().clock + 50, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); }
@@ -1528,7 +1608,7 @@ if (on("zoomrec")) {
     // ((POLISH-2Cf, REV-POLISH-2Cd's issue 7) A tab spell 20 s into the rule's 25, then a look at its tab with the zoom on for
     // 300 ms just after the loop's turn (shorter than one), then another tab: the rule's clock starts again at that look
     // (main.js zoomSeen, as the copy is rendered then), so recording stops 25 s after it, not 5 s. 2ff40135: at +4.9 s.)
-    const { w, m } = await scene();
+    const { w, m } = await scene("the zoom's clock as 06a91cbf's zoomSeen takes it from a render off screen; re-aimed by POLISH-2Cg's item 2");
     const c0 = w.core.calls.length;
     otherTab(); S.call(w.root, "event", cx => cx.notify());
     for (let t = 0; t < 25000 && m.nav.offSince == null; t += 250) await away(w, m, 250);
@@ -1550,7 +1630,7 @@ if (on("zoomrec")) {
     pass(`a look at the zoomed tab shorter than the loop's turn restarts the 25 s rule's clock: 20 s into a tab spell, 300 ms on the zoomed tab, another tab: close at +${((closedAt - looked) / 1000).toFixed(1)} s after the look`);
   }
   if (!PICK || PICK.includes("tabzoom")) {
-    const { w, m } = await scene();
+    const { w, m } = await scene("the zoom's clock as 06a91cbf's zoomSeen takes it from a render off screen; re-aimed by POLISH-2Cg's item 2");
     const c0 = w.core.calls.length;
     otherTab(); S.call(w.root, "event", cx => cx.notify());
     for (let t = 0; t < 50000 && !calls(w, c0, "close").length; t += 250) await away(w, m, 250);

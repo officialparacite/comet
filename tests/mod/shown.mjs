@@ -12,6 +12,7 @@
 // screen refresh shows).
 //   const sim = shown(w);        each w.draw (w.frame) then samples the frame drawn
 //   sim.away()                    the pane isn't drawn (another tab, a layout, a zoomed neighbour): every element new next
+//                                 (((POLISH-2Cg)) a frame the stub's Herdr draw rule doesn't draw counts as away by itself)
 //   sim.at(node, "w")             the value shown now of that node's width ("w") or "opacity"; its target without a frame yet
 //   sim.born(node)                the frame it was new in (sim.frames: frames sampled so far)
 import { S, opv } from "./harness.mjs";
@@ -65,6 +66,8 @@ export function shown(w, props = ["w", "opacity"]) {
   sim.born = n => { const k = keyOf.get(n); if (k == null) return null; for (const p of props) { const s = state.get(`${k}#${p}`); if (s) return s.born; } return null; };
   sim.key = n => keyOf.get(n) ?? null;
   const draw0 = w.draw;
-  w.draw = () => { const out = draw0(); sample(); return out; };
+  // ((POLISH-2Cg) A frame Herdr's draw rule says doesn't draw the copy (stub.mjs drawnNow: the list it returns says drawn
+  // false): nothing of it shown, so every element is new in the next frame that draws it, as after sim.away().)
+  w.draw = () => { const out = draw0(); if (out?.drawn === false) { fresh = true; return out; } sample(); return out; };
   return sim;
 }

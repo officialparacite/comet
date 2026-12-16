@@ -417,11 +417,74 @@ async function closeOnce(h, view) {
   h.timers = h.timers.filter(t => !h.dead.has(t.view) && !h.deadCopies.has(t.copy));
   for (const w of h.core?.waiting ?? []) if (h.dead.has(w.view) || h.deadCopies.has(w.view)) w.drop = true;
 }
-// A frame: every view whose description is stale is rendered again (in the render phase, its own cx).
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Herdr's draw rule (h.herdrDraws): a frame renders only the copies it draws. Herdr
+// v0.1.21 draws the layout shown (shared "layout", set at each switch: src/window.rs:1235) from its root; its tabs block
+// draws the active space's active tab alone, and of that tab what Tab::shown() gives, the zoomed pane alone while one is
+// zoomed (src/window.rs:5146); a mod is drawn only through render_slot from those nodes (:5122), hidden children and a
+// stack's other children not at all (:5048, :5077); and a copy's script runs only in ScriptView::render, which GPUI calls
+// for the views in the frame's element tree (crates/herdr-shell/src/view.rs:288-298). A refresh of a copy off screen (its
+// reads changed: refresh_mods_matching, src/window.rs:2105-2121) only marks its view stale (view.rs:159-162). So a frame
+// that doesn't draw a copy renders nothing of it: its views stay stale (their trees as last rendered) until a frame draws
+// it. Where each copy is, as Herdr knows it (drawnNow): its mod pane (open()'s PANE or inPane; else the pane Herdr lists
+// with the copy's own props, as copyIn finds it; else the pane comet's own record names for its dock token, comet.panes,
+// which whoever docked it wrote from Herdr's answer: the check's say of where its copy is), else an overlay (a settings
+// window: props.role) or comet's own layout's block. A copy is drawn when the window isn't hidden (comet's own reading,
+// main.js seenAgain's: Herdr draws nothing while the window is hidden) and: a pane, when the layout shown has a tabs block
+// (comet's own layout has none: mod/layouts/comet.json's one block is comet), its tab is the active space's active tab,
+// and no other pane of that tab is zoomed; comet's layout's copy, when that layout is the one shown; an overlay, while
+// open. What the check doesn't say (no layout named, a pane Herdr's panes() doesn't list, no pane known) can't be judged:
+// drawn, as before. Off: newHost({ stubDraws: why }), world({ stubDraws: why }), its reason in words (stubDrawsWhy).)
+const NO_TABS = new Set(["comet"]);
+// ((POLISH-2Cg) The rule's default for every host made (newHost), a whole suite's (drawsDefault: harness.mjs herdrDrawsAll),
+// or every run's with STUB_HERDR_DRAWS=1.)
+let DRAWS_DEFAULT = process.env.STUB_HERDR_DRAWS === "1";
+export const drawsDefault = on => { DRAWS_DEFAULT = Boolean(on) || process.env.STUB_HERDR_DRAWS === "1"; };
+// ((POLISH-2Cg) Frames the rule left undrawn in this run, said on stderr at its end with STUB_HERDR_DRAWS_LOG=1 (which checks
+// put a copy off screen).)
+const UNDRAWN = { n: 0 };
+process.on("exit", () => { if (process.env.STUB_HERDR_DRAWS_LOG === "1") process.stderr.write(`stub: ${UNDRAWN.n} frame(s) left undrawn by Herdr's draw rule\n`); });
+export function stubDrawsWhy(why) {
+  if (why == null || why === false) return null;
+  if (typeof why !== "string" || why.trim().split(/\s+/).length < 3) throw new TypeError(`stubDraws: drawing a copy Herdr doesn't draw needs its reason in words (got ${JSON.stringify(why)})`);
+  return why;
+}
+// (The pane copy COPY is in, as Herdr knows it (above), pinned once found: a copy never changes panes in Herdr.)
+function drawPaneOf(h, copy) {
+  if (copy.pane) return copy.pane;
+  if (copy.drawPane) return copy.drawPane;
+  const list = h.panes ?? [], key = JSON.stringify(copy.props ?? {});
+  const mine = list.find(p => p.mod && p.props != null && JSON.stringify(p.props) === key);
+  if (mine) return (copy.drawPane = mine.pane);
+  const tok = copy.props?.dock, rec = typeof tok === "string" && tok ? h.shared.get("comet.panes")?.[tok] : null;
+  if (rec && typeof rec.pane === "string" && list.some(p => p.pane === rec.pane)) return (copy.drawPane = rec.pane);
+  return null;
+}
+/** Whether Herdr draws VIEW's copy in a frame now (h.herdrDraws's rule, above); true when the rule is off. */
+export function drawnNow(view, h = H()) {
+  if (!h.herdrDraws || h.stubDraws) return true;
+  const copy = h.viewCopy.get(view);
+  if (!copy) return true;
+  if (h.win?.visible === false) return false;
+  const props = copy.props ?? {}, L = h.shared.get("layout"), shownL = typeof L === "string" && L ? L : null;
+  if (typeof props.role === "string" && props.role) return true;
+  const paneForm = (typeof props.dock === "string" && props.dock) || (typeof props.space === "string" && props.space) || copy.pane;
+  if (!paneForm) return shownL === null || shownL === "comet";
+  if (shownL !== null && NO_TABS.has(shownL)) return false;
+  const P = drawPaneOf(h, copy), list = h.panes ?? [], info = P ? list.find(p => p.pane === P) : null;
+  if (!info) return true;
+  const sp = (h.spaces ?? []).find(s => s.active), tab = sp?.tabs?.find(t => t.active)?.id ?? null;
+  if (info.tab !== tab) return false;
+  return !list.some(p => p.tab === info.tab && p.zoomed === true && p.pane !== P);
+}
+// A frame: every view whose description is stale is rendered again (in the render phase, its own cx). ((POLISH-2Cg) Unless
+// Herdr's draw rule says it doesn't draw ROOT's copy now (drawnNow): nothing rendered, its views left stale; the list
+// returned says so (drawn false), and h.undrawn counts such frames.)
 export function draw(root) {
   const h = H();
   h.drawSerial++;
   const rendered = [];
+  if (!drawnNow(root, h)) { h.undrawn = (h.undrawn ?? 0) + 1; UNDRAWN.n++; rendered.drawn = false; return rendered; }
+  rendered.drawn = true;
   const render = v => {
     const was = [h.phase, h.copy, h.rendering];
     const { cx, end } = makeCx(v, "render");
@@ -754,6 +817,11 @@ export function newHost(opts = {}) {
   // ((MERGE-2M2i) The old rule's opt-out, checked as it's set (stubSharedWhy): newHost({ stubShared }) or h.stubShared = why.)
   let why = stubSharedWhy(opts.stubShared);
   Object.defineProperty(h, "stubShared", { get: () => why, set: v => { why = stubSharedWhy(v); }, enumerable: true });
+  // ((POLISH-2Cg) Herdr's draw rule (drawnNow): on with newHost({ herdrDraws: true }) or STUB_HERDR_DRAWS=1 (every host's);
+  // its opt-out checked as it's set (stubDrawsWhy): newHost({ stubDraws }) or h.stubDraws = why.)
+  h.herdrDraws = opts.herdrDraws ?? DRAWS_DEFAULT;
+  let drawsWhy = stubDrawsWhy(opts.stubDraws);
+  Object.defineProperty(h, "stubDraws", { get: () => drawsWhy, set: v => { drawsWhy = stubDrawsWhy(v); }, enumerable: true });
   // ((POLISH-2Cb) Its render writes (setShared's h.renderWrites) are its record's in RENDER_LOG.)
   const rec = { n: RENDER_LOG.length + 1, writes: [] };
   RENDER_LOG.push(rec);
