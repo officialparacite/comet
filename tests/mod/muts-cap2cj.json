@@ -62,25 +62,25 @@
  [
   "CAP2CJ-10 the @ list's row in a pane that came back keeps its usual words (the other panes stay as they are)",
   "main.js",
-  "      if (moves) return { text: `Show ${it.label} in this pane alone${it.own ? \" \\u00b7 the space it sits in\" : \"\"}${moves}`, click: \"show it\" };\n",
+  "      if (lead) return { text: `${lead}Show ${it.label} in this pane alone${it.own ? \" \\u00b7 the space it sits in\" : \"\"}`, click: \"show it\" };\n",
   ""
  ],
  [
   "CAP2CJ-11 a tab's words in a pane that came back don't name the close",
   "main.js",
-  "${this.form === \"pane\" ? this.nav.pickWords() : \"\"}`, click: this.form",
-  "`, click: this.form"
+  "${this.form === \"pane\" ? this.nav.pickLead() : \"\"}${what}",
+  "${what}"
  ],
  [
   "CAP2CJ-12 a HEAP row over a pane that came back: its words don't name the close",
   "main.js",
-  "(this pane then shows ${other})${this.nav.pickWords()}`",
-  "(this pane then shows ${other})`"
+  "${other ? this.nav.pickLead() : \"\"}Let go to track",
+  "Let go to track"
  ],
  [
   "CAP2CJ-13 a HEAP row let go on a pane that came back: what the cap closed left out of its words",
   "main.js",
-  "${closed ? ` \\u00b7 ${closed}` : \"\"}",
+  "${closed ? `${closed} \\u00b7 ` : \"\"}",
   ""
  ],
  [

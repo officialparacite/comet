@@ -1829,7 +1829,7 @@ if (on()) {
 if (on()) {
   const asked = w => w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane);
   const comets = w => w.h.panes.filter(p => p.mod === "comet").map(p => p.pane);
-  const ONE = "comet keeps one pane for now", CLOSED = `The comet pane in api \u203a server closed: ${ONE}`, CLOSES = `; the comet pane in api \u203a server closes (${ONE})`;
+  const ONE = "comet keeps one pane for now", CLOSED = `The comet pane in api \u203a server closed: ${ONE}`, LEAD = `The comet pane in api \u203a server closes (${ONE}) \u00b7 `;
   const box = { x: 0, y: 0, width: 2000, height: 800 }, ev = (x, y, more = {}) => ({ position: { x, y }, local_position: { x, y }, bounds: box, modifiers: {}, ...more });
   // p50 came back (its record marked, showing nothing, as Nav keptOpen leaves it; TWO: a second record naming it, marked too)
   // beside OTHER (p91 in api › server; its record new1 showing api), whose copy K runs.
@@ -1863,7 +1863,7 @@ if (on()) {
     assert.equal(m.menu?.kind, "mark", "(a) … › Space shown: the @ list");
     const i = m.menu.items.findIndex(x => x.id === "sp2");
     await w.hover(`menu-${i}`);
-    assert.equal(hintText(w), `Show api in this pane alone${CLOSES}`, `(a) its row's words say what closes, as a move's row (${hintText(w)})`);
+    assert.equal(hintText(w), `${LEAD}Show api in this pane alone`, `(a) its row's words say first what closes, as a move's row (${hintText(w)})`);
     await w.hover(`menu-${i}`, false);
     const t0 = Date.now();
     await w.click(`menu-${i}`);
@@ -1877,7 +1877,7 @@ if (on()) {
     const { w, k } = await backWorld(), m = w.monitor();
     assert(w.byId("top-tab:sp2"), `(b) api's tab is there (${w.ids(x => x.startsWith("top-tab"))})`);
     await w.hover("top-tab:sp2");
-    assert.equal(hintText(w).split("  ")[0], `api${CLOSES}`, `(b) its words say what closes (${hintText(w)})`);
+    assert.equal(hintText(w).split("  ")[0], `${LEAD}api`, `(b) its words say first what closes (${hintText(w)})`);
     await w.hover("top-tab:sp2", false);
     const t0 = Date.now();
     await w.click("top-tab-name:sp2");
@@ -1893,11 +1893,11 @@ if (on()) {
     await w.frame(10);
     w.fire(w.tree().root, "on_window_mouse_move", ev(300, 200, { pressed_button: "left" }));
     await w.frame(10);
-    assert.equal(hintText(w), `Let go to track &1 zsh in comet (this pane then shows api)${CLOSES}`, `(c) over it: the words say what closes (${hintText(w)})`);
+    assert.equal(hintText(w), `${LEAD}Let go to track &1 zsh in comet (this pane then shows api)`, `(c) over it: the words say first what closes (${hintText(w)})`);
     const t0 = Date.now();
     w.fire(w.tree().root, "on_window_mouse_up:left", ev(300, 200, { button: "left", click_count: 1 }));
     await w.frame(10);
-    assert.deepEqual([m.note?.text, w.h.shared.get("comet.track")?.terminal], [`Tracking &1 zsh in comet: only its comets show (the chip's \u2715 stops it) \u00b7 ${CLOSED}`, "t70"], `(c) let go: tracked, the words say what closed (${m.note?.text})`);
+    assert.deepEqual([m.note?.text, w.h.shared.get("comet.track")?.terminal], [`${CLOSED} \u00b7 Tracking &1 zsh in comet: only its comets show (the chip's \u2715 stops it)`, "t70"], `(c) let go: tracked, the words say what closed (${m.note?.text})`);
     S.setShared("ram.track.drag", null);
     await keptAfter(w, t0, "(c) a HEAP row let go on it");
     await S.closeCopy(k);
@@ -1913,7 +1913,7 @@ if (on()) {
     await w.click(await w.viaMore("top-chip"));
     const i = m.menu?.items.findIndex(x => x.id === "sp2") ?? -1;
     await w.hover(`menu-${i}`);
-    assert.equal(hintText(w), `Show api in this pane alone; the comet pane in solo \u203a 1 stays, showing nothing: it's alone in its space (${ONE})`, `(d) its row's words: p80 stays, showing nothing (${hintText(w)})`);
+    assert.equal(hintText(w), `The comet pane in solo \u203a 1 stays, showing nothing: it's alone in its space (${ONE}) \u00b7 Show api in this pane alone`, `(d) its row's words: first, p80 stays, showing nothing (${hintText(w)})`);
     await w.hover(`menu-${i}`, false);
     await w.click(`menu-${i}`);
     assert.deepEqual([asked(w), m.note?.text, recs(w).new1, recs(w).tok1?.point], [[], LONE, { pane: "p80", beside: "p70", at: 7 }, "sp2"], `(d) nothing closed, p80 emptied, the move's words (${m.note?.text})`);
@@ -1956,6 +1956,37 @@ if (on()) {
       `(f) the close refused as asked: p50 stamped and showing api, p91 and its record kept (${JSON.stringify(recs(w))})`);
     assert.match(m.note?.text ?? "", /^Couldn't close the comet pane in api \u203a server: /, `(f) the hint line says why it couldn't close (${m.note?.text})`);
     w.h.refuseRun = null;
+    await S.closeCopy(k);
+    noErrors(w);
+  }
+  // (g) ((CAP-2Ck, REV-CAP-2Ch's Low 2) At a docked pane's widths (700 and 560 px; the hint line cuts its words to the width),
+  // what closes comes first, so the line draws it: before the pick, the @ list's row and a HEAP row held over the pane; after
+  // it, what closed. (At the end of the words, the line cut it before naming it: "…the comet pane in ap…", "· The com…".)
+  for (const width of [700, 560]) for (const how of ["the @ list's row", "a HEAP row"]) {
+    const { w, k } = await backWorld(), m = w.monitor(), at = `(g) ${width} px, ${how}`;
+    await w.resize(width, 700);
+    const drawn = (when, re) => assert.match(hintText(w), re, `${at}, ${when}: drawn, it names the close (${hintText(w)})`);
+    if (how === "a HEAP row") {
+      S.setShared("ram.track.drag", { at: Date.now(), space: "sp2", terminal: "t70", label: "&1 zsh" });
+      await w.frame(10);
+      w.fire(w.tree().root, "on_window_mouse_move", ev(200, 200, { pressed_button: "left" }));
+      await w.frame(10);
+      drawn("held over it", /^The comet pane in api \u203a server closes/);
+      w.fire(w.tree().root, "on_window_mouse_up:left", ev(200, 200, { button: "left", click_count: 1 }));
+      await w.frame(10);
+      S.setShared("ram.track.drag", null);
+    } else {
+      w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+      await w.click(await w.viaMore("top-chip"));
+      const i = m.menu.items.findIndex(x => x.id === "sp2");
+      await w.hover(`menu-${i}`);
+      drawn("its row", /^The comet pane in api \u203a server closes/);
+      await w.hover(`menu-${i}`, false);
+      await w.click(`menu-${i}`);
+    }
+    await w.frame(10);
+    assert.deepEqual(asked(w), ["p91"], `${at}: the pick closed p91 (${JSON.stringify(asked(w))})`);
+    drawn("after the pick", /^The comet pane in api \u203a server closed: /);
     await S.closeCopy(k);
     noErrors(w);
   }

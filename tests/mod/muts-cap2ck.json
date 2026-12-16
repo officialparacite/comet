@@ -52,5 +52,29 @@
   "main.js",
   "`${this.nav.pickLead()}Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`",
   "`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)${this.nav.pickWords()}`"
+ ],
+ [
+  "CAP2CK-9 (REV-CAP-2Ch's Low 2) a pane that came back: the @ list's row says what the pick closes at the end, where a docked pane's hint line cuts it",
+  "main.js",
+  "      if (lead) return { text: `${lead}Show ${it.label} in this pane alone${it.own ? \" \\u00b7 the space it sits in\" : \"\"}`, click: \"show it\" };",
+  "      if (lead) return { text: `Show ${it.label} in this pane alone${it.own ? \" \\u00b7 the space it sits in\" : \"\"}${this.nav.pickWords()}`, click: \"show it\" };"
+ ],
+ [
+  "CAP2CK-10 (REV-CAP-2Ch's Low 2) a HEAP row over a pane that came back: what the pick closes at the end of its words, cut there in a docked pane",
+  "main.js",
+  "${other ? this.nav.pickLead() : \"\"}Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})` : \"\"}`",
+  "Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})${this.nav.pickWords()}` : \"\"}`"
+ ],
+ [
+  "CAP2CK-11 (REV-CAP-2Ch's Low 2) a HEAP row let go on a pane that came back: what closed after the tracking's words, cut there in a docked pane",
+  "main.js",
+  "${closed ? `${closed} \\u00b7 ` : \"\"}Tracking ${shown(d.label)} in comet: only its comets show (the chip's \\u2715 stops it)`",
+  "Tracking ${shown(d.label)} in comet: only its comets show (the chip's \\u2715 stops it)${closed ? ` \\u00b7 ${closed}` : \"\"}`"
+ ],
+ [
+  "CAP2CK-12 (REV-CAP-2Ch's Low 2) a tab's words in a pane that came back: what the pick closes at their end",
+  "main.js",
+  "${this.form === \"pane\" ? this.nav.pickLead() : \"\"}${what}${t.always ? \" \\u00b7 watched all the time\" : \"\"}`",
+  "${what}${t.always ? \" \\u00b7 watched all the time\" : \"\"}${this.form === \"pane\" ? this.nav.pickWords() : \"\"}`"
  ]
 ]

@@ -933,7 +933,8 @@ export class Nav {
   }
   // ((CAP-2Ck, REV-CAP-2Ch's Lows 1 and 2) The same as the first sentence of words, before " · " and the rest: "The comet pane
   // in … closes (comet keeps one pane for now) · ", else "". The hint line cuts its words to the pane's width, and a docked
-  // pane is often 700 px wide or less: at the words' end, what closes was cut before it was named.)
+  // pane is often 700 px wide or less: at the words' end, what closes was cut before it was named. The @ list's row, a tab's
+  // words, a HEAP row over the pane and a move's rows (main.js) begin with it.)
   pickLead() { const w = this.pickWords(); return w ? `${w.replace(/^; the /, "The ")} \u00b7 ` : ""; }
   docked(cx) {
     const d = this.docking, m = this.m;

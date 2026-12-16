@@ -164,7 +164,7 @@
  [
   "H10 another space's not said",
   "main.js",
-  "in comet${other ? ` (this pane then shows ${other})${this.nav.pickWords()}` : \"\"}`",
+  "in comet${other ? ` (this pane then shows ${other})` : \"\"}`",
   "in comet`"
  ],
  [
