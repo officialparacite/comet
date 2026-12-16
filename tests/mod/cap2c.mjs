@@ -1541,8 +1541,9 @@ if (on()) {
 // ---- with its record, marked again when it's back again; its own move, a move as ever.) (a) its ✕, (b) its own move, (c)
 // ---- the same with a record from before the stamp, (d) RAM's close, (e) the cap's watch in another copy, (f) a record naming
 // ---- the pane written while it was closing, (g) its own move again ((CAP-2Ck, REV-CAP-2Ch's Nit 1) (f) its own record
-// ---- written back beside another token's, every record it marks without a point; (Nit 2) (h) alone in its space's only
-// ---- tab as Herdr took the close: Herdr's "Close space?" may wait, so never counted as refused while it's so) ----
+// ---- written back beside another token's, every record it marks without a point; (CAP-2Cm, REV-CAP-2Ck's Low 1) (h) alone
+// ---- in its space's only tab as Herdr took the close, its "Close space?" waiting: back once Herdr's status lists no
+// ---- "confirm", his No; (i) a pane with company, a "confirm" listed as the wait ends: back once it goes) ----
 if (on()) {
   const blank = v => { const t = S.tree(v); return t.all.length === 1 && S.idOf(t.root) === "comet" && text(t.root) === ""; };
   const words = v => text(S.tree(v).root).slice(0, 160);
@@ -1745,29 +1746,61 @@ if (on()) {
     await S.closeCopy(n);
     noErrors(w);
   }
-  // (h) ((CAP-2Ck, REV-CAP-2Ch's Nit 2) Its ✕, then its tab-mates gone before Herdr took the close (p1 closed, rift's second
-  // tab with p9): alone in its space's only tab, its close became Herdr's "Close space?", which waits for his answer (v0.1.21
-  // window.rs pane.close → tab.close → space.close, asking a person; here never answered: commandLag 1e8). It never counts as
-  // refused while that question may be open: no "Herdr didn't close this pane", nothing drawn, written or asked again, 30 s
-  // on too. Then a terminal in its tab (he said no, then split one; the question covers the window): it counts as a close
-  // not carried out, as in (a).
+  // (h) ((CAP-2Cm, REV-CAP-2Ck's Low 1; the lead's call) Its ✕, then its tab-mates gone before Herdr took the close (p1, and
+  // rift's second tab with p9, while Herdr is 0.1 s late): alone in its space's only tab, its close is Herdr's "Close
+  // space?" (the stub as Herdr: h.herdrTabs; v0.1.21 window.rs pane.close → tab.close → space.close, a person's), which
+  // waits for his answer, the pane listed and its copy running, `herdr-app status` listing the dialog's "confirm". While it's
+  // listed the pane draws nothing, writes nothing and asks no second close, 30 s on too; with no answer from Herdr's status
+  // it waits too; once an answer lists no "confirm" (his No), it comes back as in (a), marked, its words saying that closing
+  // it would close its space (its ✕ leaves it standing). (CAP-2Ck's rule kept it blank, its ✕ and @ list gone, until a pane
+  // or tab joined its space: REV-CAP-2Ck's probe 48, still blank 300 s after his No.)
+  {
+    const LONE = /^Herdr didn't close this pane, so it stays, showing no space · closing it would close its space$/;
+    const w = await moverWorld();
+    w.h.herdrTabs = true;
+    w.h.commandLag = 100;
+    await pressX(w);
+    for (let i = w.h.panes.length - 1; i >= 0; i--) if (["p1", "p9"].includes(w.h.panes[i].pane)) w.h.panes.splice(i, 1);
+    w.h.spaces = w.h.spaces.map(s => s.id === RIFT ? { ...s, tabs: s.tabs.filter(t => t.id === "tb1") } : s);
+    await steps([w.root], 1);
+    assert.deepEqual([w.h.closeSpace, w.h.statusOverlays, w.h.panes.some(p => p.pane === "p50")], [[{ pane: "p50", space: RIFT }], ["confirm"], true],
+      `(h) Herdr took the close as "Close space?": the dialog listed by its status, the pane still listed (${JSON.stringify(w.h.closeSpace)})`);
+    await steps([w.root], 22);
+    const asks = w.h.statusAsks ?? 0;
+    assert.deepEqual([blank(w.root), recs(w), Object.keys(closing(w)), asks > 0], [true, {}, ["p50"], true],
+      `(h) 11.5 s on, "Close space?" listed: still closing, nothing drawn or written; it asked Herdr's status (${asks} asks)`);
+    await steps([w.root], 4, 5100);
+    const more = (w.h.statusAsks ?? 0) - asks;
+    assert.deepEqual([blank(w.root), recs(w), asked(w), more >= 15 && more <= 22], [true, {}, ["p50"], true],
+      `(h) 32 s on, the dialog still listed: still nothing drawn or written, no second close; about one ask a loop check (${more} in 20.4 s)`);
+    // (His No, Herdr's status not answering at first: no answer tells nothing, so it waits; then answering 0.5 s late, as a
+    // busy Mac may: past a claim's 150 ms, within the ask's SHUT_ASK_MS.)
+    w.h.statusOverlays = [];
+    w.h.statusFails = true;
+    await steps([w.root], 6);
+    assert(blank(w.root), `(h) after his No, Herdr's status not answering: it waits (${words(w.root)})`);
+    w.h.statusFails = false;
+    w.h.statusDelay = 500;
+    await steps([w.root], 4);
+    assert(!blank(w.root) && w.byId("top-close", S.tree(w.root)), `(h) an answer listing no "confirm", 0.5 s late: it draws its view again, its ✕ there (${words(w.root)})`);
+    assert.match(hintOf(w, w.root), LONE, "(h) its hint line says it didn't close, and that closing it would close its space (its \u2715 leaves it standing)");
+    assert.deepEqual([closing(w), Object.keys(recs(w)), shape(recs(w).tok1)], [{}, ["tok1"], { pane: "p50", beside: "p1", at: 5, back: "number" }], `(h) its entry gone, its record back, marked (${JSON.stringify(recs(w))})`);
+    noErrors(w);
+  }
+  // (i) ((CAP-2Cm) Its ✕, the close never carried out, as (a), with a "confirm" dialog listed as the wait ends (the question
+  // for a pane that has company since, or another's): it waits for the dialog to go, then comes back as in (a); other
+  // overlays listed don't hold it.)
   {
     const w = await moverWorld();
     w.h.commandLag = 1e8;
+    w.h.statusOverlays = ["confirm"];
     await pressX(w);
-    for (let i = w.h.panes.length - 1; i >= 0; i--) if (["p1", "p9"].includes(w.h.panes[i].pane)) w.h.panes.splice(i, 1);
-    const rift = w.h.spaces.find(s => s.id === RIFT);
-    rift.tabs = rift.tabs.filter(t => t.id === "tb1");
-    assert(w.monitor().nav.lone("p50"), "(h) (p50 alone in rift's only tab)");
-    await steps([w.root], 23);
-    assert.deepEqual([blank(w.root), recs(w), Object.keys(closing(w))], [true, {}, ["p50"]], `(h) alone in its space's only tab, 11.5 s on: still closing, nothing drawn or written (${words(w.root)})`);
-    await steps([w.root], 4, 5100);
-    assert.deepEqual([blank(w.root), recs(w), asked(w)], [true, {}, ["p50"]], `(h) 32 s on: still nothing drawn or written, no second close (${JSON.stringify(recs(w))})`);
-    w.h.panes.push(term("p2", "tb1"));
+    await steps([w.root], 25);
+    assert(blank(w.root), `(i) 12.5 s on, a "confirm" listed: still nothing drawn (${words(w.root)})`);
+    w.h.statusOverlays = ["toast", "palette"];
     await steps([w.root], 3);
-    assert(!blank(w.root), `(h) a terminal in its tab: it draws its view again (${words(w.root)})`);
-    assert.match(hintOf(w, w.root), DIDNT, "(h) its hint line says it didn't close, and that its \u2715 closes it");
-    assert.deepEqual([closing(w), Object.keys(recs(w)), shape(recs(w).tok1)], [{}, ["tok1"], { pane: "p50", beside: "p1", at: 5, back: "number" }], `(h) its entry gone, its record back, marked (${JSON.stringify(recs(w))})`);
+    assert(!blank(w.root), `(i) the dialog gone, other overlays listed: it draws its view again (${words(w.root)})`);
+    assert.match(hintOf(w, w.root), DIDNT, "(i) its hint line says it didn't close, and that its \u2715 closes it");
     noErrors(w);
   }
   pass("(CAP-2Ch, REV-CAP-2Cg's Nit 3; CAP-2Ci, the lead's call 1) a close Herdr never carries out, the pane's copy running: nothing drawn up to SHUT_WAIT_MS, then the pane draws its view again, its hint line saying it didn't close, its comet.closing entry and its CLOSING mark gone, its record back showing nothing and marked as come back; the cap's watch leaves it alone until he acts on it: a space picked in it ((CAP-2Cj) it's the one kept from then: stamped as the newest, the other comet pane closed at once, once, the hint line in a move's words, Herdr carrying out that close or refusing it too), its ✕ (asked again, marked again when back again), its own move (a move as ever); for its ✕, its own move, RAM's close and the cap's watch");

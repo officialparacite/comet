@@ -24,10 +24,10 @@
   "[k, { ...rec[k], back: now }]"
  ],
  [
-  "CAP2CK-4 (REV-CAP-2Ch's Nit 2) keptOpen counts a pane alone in its space's only tab as refused: \"Herdr didn't close this pane\" while Herdr's \"Close space?\" may still wait for his answer",
-  "nav.js",
-  "    if (this.lone(pane)) return false;\n    CLOSING.delete(pane);",
-  "    CLOSING.delete(pane);"
+  "CAP2CK-4 (REV-CAP-2Ch's Nit 2; re-aimed by CAP-2Cm, whose unshut asks Herdr's status) a pane alone in its space's only tab counts as refused while Herdr's \"Close space?\" (its \"confirm\") still waits for his answer",
+  "main.js",
+  "if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;",
+  "if (open === null || (open.includes(CONFIRM) && !this.nav.lone(this.nav.ownPane)) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;"
  ],
  [
   "CAP2CK-5 (REV-CAP-2Ch's Low 1) a pane that came back: its dock button's words leave out what its move closes",

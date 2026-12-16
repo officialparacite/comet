@@ -242,6 +242,11 @@ const kbAt = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
 // What's new, Welcome and Feedback windows); how often a pointer move may ask; how long `herdr-app status` may take.)
 export const NO_KEYS = Object.freeze(new Set(["toast", "ram-toast", "frame-whatsnew", "frame-welcome", "frame-feedback"]));
 export const OVERLAY_ASK_MS = 400, STATUS_WAIT_MS = 150;
+// ((CAP-2Cm, REV-CAP-2Ck's Low 1) The name `herdr-app status` gives Herdr's "Close space?" dialog: v0.1.21 window.rs confirm()
+// opens an overlay of the shipped mod "confirm", and the answer lists each open overlay by its copy's mod name (:4213-4216,
+// :4503-4506). How long the closing pane's ask of it may take (Nav keptOpen's wait, main.js unshut): no pointer is waiting
+// on it, so longer than a claim's STATUS_WAIT_MS, and a busy Mac still answers.)
+export const CONFIRM = "confirm", SHUT_ASK_MS = 1000;
 // ((MOD-2C1, REV-MOD-2C finding 10) A status ask's stamp older than this is free (its exec's 150 ms long past: the job that
 // would have cleared it was cut off).)
 export const OVERLAY_STALE_MS = 2000;
@@ -250,10 +255,10 @@ export const MOVE_FRESH_MS = 50;
 // ((SHOW-M6) The least time between two layouts for rows' deaths: about a frame (lifeNext).)
 export const DEATH_EVERY_MS = 33;
 /** ((SHOW-M5) The overlays open now that may hold the keyboard (`herdr-app status`'s overlays, by mod name, less NO_KEYS),
- * or null when it can't say (no answer in STATUS_WAIT_MS, not JSON, no list). */
-export async function overlaysOpen() {
+ * or null when it can't say (no answer in STATUS_WAIT_MS, not JSON, no list). ((CAP-2Cm) WAIT: another limit, unshut's.) */
+export async function overlaysOpen(wait = STATUS_WAIT_MS) {
   try {
-    const r = await exec("herdr-app", ["status"], { timeout: STATUS_WAIT_MS });
+    const r = await exec("herdr-app", ["status"], { timeout: wait });
     const list = JSON.parse(r?.stdout ?? "")?.overlays;
     return Array.isArray(list) ? list.filter(m => typeof m === "string" && !NO_KEYS.has(m)) : null;
   } catch (_e) { return null; }
@@ -5077,16 +5082,32 @@ export class Monitor {
   // keptOpen: its CLOSING mark, its comet.closing entry, its record back showing nothing), and the pane draws its view again,
   // its hint line saying it didn't close. ((CAP-2Ci, the lead's call 1) The caps leave it alone until he acts on it: its
   // record's mark, nav.js cameBack.) Each loop check (LOOP_CHECK_MS), so a copy that draws nothing meanwhile (its tab not
-  // shown) sees it too. ((CAP-2Ck, REV-CAP-2Ch's Nit 2) Never while Herdr lists it alone in its space's only tab: its close
-  // is then Herdr's "Close space?", which may still wait for his answer (keptOpen), so it goes on drawing nothing. So the
-  // pane that comes back has company, and its ✕ closes it.) Whether it did.
+  // shown) sees it too. ((CAP-2Cm, REV-CAP-2Ck's Low 1; the lead's call) And only once Herdr shows no "Close space?": a close
+  // of a pane alone in its space's only tab is that question (v0.1.21 window.rs pane.close → tab.close → space.close, a
+  // person's), which waits for his answer as long as he takes, the pane listed and its copy running, and a yes closes the
+  // space with it. `herdr-app status` lists each open overlay by its mod's name, the question's CONFIRM (overlaysOpen), so
+  // past the wait the copy asks it, one ask in flight at most and once a loop check, and the pane comes back once an answer
+  // lists no CONFIRM: his No, or a click on the dimmed window around the dialog, closes it. No answer (none in SHUT_ASK_MS,
+  // not JSON): it asks again at the next check. One alone in its space's only tab comes back too, its words saying that
+  // closing it would close its space (its ✕ leaves it: closeMine).) Whether it asked.
   unshut(cx) {
-    if (!this.shutting() || Date.now() - (this.shutAt ?? Date.now()) < SHUT_WAIT_MS || !this.nav.keptOpen()) return false;
-    this.shutSeen = false;
-    this.shutAt = null;
-    this.say(`Herdr didn't close this pane, so it stays, showing no space \u00b7 its \u2715 closes it`, cx);
-    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
-    cx.notify();
+    if (!this.shutting() || Date.now() - (this.shutAt ?? Date.now()) < SHUT_WAIT_MS) return false;
+    const now = Date.now();
+    // (A stamp, as claimMoved's: an ask cut off after its await, no finally run, is free past OVERLAY_STALE_MS.)
+    if (this.shutAsk && now - this.shutAsk >= OVERLAY_STALE_MS) this.shutAsk = false;
+    if (this.shutAsk) return false;
+    this.shutAsk = now;
+    cx.spawn(async cx => {
+      let open = null;
+      try { open = await overlaysOpen(SHUT_ASK_MS); } finally { this.shutAsk = false; }
+      if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;
+      this.shutSeen = false;
+      this.shutAt = null;
+      const mine = this.nav.myPane(), lone = Boolean(mine) && this.nav.lone(mine);
+      this.say(`Herdr didn't close this pane, so it stays, showing no space \u00b7 ${lone ? "closing it would close its space" : "its \u2715 closes it"}`, cx);
+      this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
+      cx.notify();
+    });
     return true;
   }
   joinsBack() { if (joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(); }
@@ -6838,7 +6859,8 @@ export class Monitor {
     if (!io) this.linesDrawn = null;
     // ((CAP-2Cg; REV-CAP-2Ce's probe P2) A pane whose own close is asked draws nothing, its parts with it, until Herdr ends
     // its copy: the closing pane's blank last frame (shutting; (CAP-2Ch) one Herdr never closes draws again SHUT_WAIT_MS on,
-    // unshut). What's above still runs: it follows to no space, letting its picture go.)
+    // ((CAP-2Cm) once Herdr shows no "Close space?"), unshut). What's above still runs: it follows to no space, letting its
+    // picture go.)
     if (this.shutting()) return div().id("comet").size_full().bg(BG);
     // The map's area: the map (part M1's canvas), the nesting's control in its corner, (FP1) the Inspector floating over
     // it in every form; under it the strip "elsewhere" (fixed: it doesn't zoom or move).

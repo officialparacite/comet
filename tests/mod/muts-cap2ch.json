@@ -50,8 +50,8 @@
  [
   "CAP2CH-8 keptOpen doesn't ask whether Herdr still lists the pane",
   "nav.js",
-  " || !all.some(p => p?.pane === pane)) return false;\n    if (this.lone(pane)) return false;",
-  ") return false;\n    if (this.lone(pane)) return false;"
+  " || !all.some(p => p?.pane === pane)) return false;\n    CLOSING.delete(pane);",
+  ") return false;\n    CLOSING.delete(pane);"
  ],
  [
   "CAP2CH-9 unshut doesn't wait SHUT_WAIT_MS: a pane whose close Herdr carries out a moment late draws again first",
@@ -68,8 +68,8 @@
  [
   "CAP2CH-11 unshut keeps the first sight: the pane stays blank",
   "main.js",
-  "    this.shutSeen = false;\n    this.shutAt = null;\n",
-  "    this.shutAt = null;\n"
+  "      this.shutSeen = false;\n      this.shutAt = null;\n",
+  "      this.shutAt = null;\n"
  ],
  [
   "CAP2CH-12 want() keeps no record of its own (ownRec): nothing to write back",

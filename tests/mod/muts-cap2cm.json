@@ -22,5 +22,41 @@
   "nav.js",
   "    const tabs = space ? (space.tabs ?? []).filter(t => t.id === info.tab || !all.some(p => p.tab === t.id) || all.some(p => p.tab === t.id && stays(p))).length : 1;",
   "    const tabs = space ? (space.tabs ?? []).filter(t => t.id === info.tab || all.some(p => p.tab === t.id && stays(p))).length : 1;"
+ ],
+ [
+  "CAP2CM-4 (REV-CAP-2Ck's Low 1) the closing pane comes back past the wait whatever Herdr's status lists: back while \"Close space?\" (its \"confirm\") still waits for his answer",
+  "main.js",
+  "if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;",
+  "if (open === null || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;"
+ ],
+ [
+  "CAP2CM-5 (CAP-2Cm) no answer from Herdr's status is taken for one listing no \"confirm\": back while the question may still wait",
+  "main.js",
+  "if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;",
+  "if (open?.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;"
+ ],
+ [
+  "CAP2CM-6 (CAP-2Cm) the status ask's limit is a claim's 150 ms: a busy Mac's answer 0.5 s late never comes in time, and the pane stays blank",
+  "main.js",
+  "try { open = await overlaysOpen(SHUT_ASK_MS); }",
+  "try { open = await overlaysOpen(); }"
+ ],
+ [
+  "CAP2CM-7 (REV-CAP-2Ck's Low 1) CAP-2Ck's rule kept: keptOpen does nothing while Herdr lists the pane alone in its space's only tab, so after his No to \"Close space?\" it stays blank for good",
+  "nav.js",
+  "    if (typeof pane !== \"string\" || !pane || !Array.isArray(all) || !all.some(p => p?.pane === pane)) return false;",
+  "    if (typeof pane !== \"string\" || !pane || !Array.isArray(all) || !all.some(p => p?.pane === pane)) return false;\n    if (this.lone(pane)) return false;"
+ ],
+ [
+  "CAP2CM-8 (CAP-2Cm) the pane that comes back alone in its space's only tab says \"its ✕ closes it\", which its ✕ can't (closing it would close the space)",
+  "main.js",
+  "${lone ? \"closing it would close its space\" : \"its \\u2715 closes it\"}",
+  "its \\u2715 closes it"
+ ],
+ [
+  "CAP2CM-9 (CAP-2Cm) only a pane alone in its space's only tab waits for a \"confirm\" listed: one with company comes back under it",
+  "main.js",
+  "if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;",
+  "if (open === null || (open.includes(CONFIRM) && this.nav.lone(this.nav.ownPane)) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;"
  ]
 ]
