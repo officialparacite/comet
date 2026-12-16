@@ -84,9 +84,9 @@
   "      if (on) this.hover = { id, text, key }; else if (this.hover?.id === id) this.hover = null;\n      cx.notify();"
  ],
  [
-  "PH-14 settings: a part told again drops nothing",
+  "PH-14 settings: a part told entered drops nothing (must survive (equivalent since POLISH-2Cc: the window around every part is told after them all and drops every entry the move didn't tell, windowSaid; PS-2 and PS-3 are its own))",
   "settings.js",
-  "        if (again) for (const [k, h] of [...this.hovers]) if (k !== id && h.depth > depth && !this.told.has(k)) this.hovers.delete(k);\n",
+  "        for (const [k, h] of [...this.hovers]) if (k !== id && h.depth > depth && !this.told.has(k)) this.hovers.delete(k);\n",
   ""
  ],
  [

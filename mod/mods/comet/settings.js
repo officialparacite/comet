@@ -642,23 +642,36 @@ export class SettingsWindow {
   // ((POLISH-2C) Each part under the pointer kept until its exit (or until it isn't drawn: render), the deepest speaking (of
   // two as deep, the later). GPUI tells a part before the parts around it (v0.1.21 window.rs dispatch_mouse_event: reverse
   // paint order), so keeping the last one entered put a row's words over its choice's or stepper's, and a preset's over its
-  // ✕. DEPTH: 2 for a part inside a row or a preset. A part told entered again with no exit between (GPUI counted nothing
-  // as hovered after a key, and Herdr dropped the "left" while the pointer stayed inside it): the deeper parts that move
-  // didn't tell again were left unseen, and go.)
+  // ✕. DEPTH: 2 for a part inside a row or a preset. A part told entered (GPUI counted nothing as hovered after a key, and
+  // Herdr dropped the "left" while the pointer stayed inside it): the deeper parts that move didn't tell were left unseen,
+  // and go. ((POLISH-2Cc, REV-POLISH-2C's issue 1) Whenever it's told entered, not only again: a key on Row life's −, then a
+  // first move straight onto another row (a fresh entry) kept the −'s words over that row's. Each part of depth 2 sits
+  // inside one row or preset and rows don't overlap, so one the move didn't tell is one the pointer has left.)
   said(id, text, key = "", depth = 1) {
     this.drawing?.add(id);
     return (on, cx) => {
       if (on) {
-        const again = this.hovers.has(id);
         if (!this.told) { this.told = new Set(); cx.timer?.after?.(0, () => { this.told = null; }); }
         this.told.add(id);
-        if (again) for (const [k, h] of [...this.hovers]) if (k !== id && h.depth > depth && !this.told.has(k)) this.hovers.delete(k);
+        for (const [k, h] of [...this.hovers]) if (k !== id && h.depth > depth && !this.told.has(k)) this.hovers.delete(k);
         this.hovers.delete(id);
         this.hovers.set(id, { id, text, key, depth });
       } else this.hovers.delete(id);
       this.hover = topSaid(this.hovers);
       cx.notify();
     };
+  }
+  // ((POLISH-2Cc, REV-POLISH-2C's issues 1 and 5) The window itself, around every part: GPUI tells it after all of them, so
+  // when it's told entered (the first move after a key, the pointer back from outside), every part under the pointer has
+  // been told in that move, and an entry it didn't tell (a row's too) is a part the pointer left unseen: those go. A key,
+  // then a first move onto no part, or onto another row and then off it, kept the last part's words over the window.)
+  windowSaid(on, cx) {
+    if (!on) return;
+    const n = this.hovers.size;
+    for (const k of [...this.hovers.keys()]) if (!this.told?.has(k)) this.hovers.delete(k);
+    if (this.hovers.size === n) return;
+    this.hover = topSaid(this.hovers);
+    cx.notify();
   }
 
   // ((CUR) No cursor row outlined: there's no keyboard.)
@@ -857,6 +870,7 @@ export class SettingsWindow {
           .child(div().text_size(11 * U).font_semibold().text_color(AMBER).child(k))
           .child(div().text_size(11 * U).text_color(DIM).child(w))));
     return v_flex().id("comet-settings").size_full().bg(POPOVER)
+      .on_hover((on, cx) => this.windowSaid(on, cx))
       .when(this.naming !== null, el => el.key_context(NAME_CONTEXT))
       .track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .on_action(UNNAME, (_e, cx) => this.unname(cx))

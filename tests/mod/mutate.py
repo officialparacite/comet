@@ -321,6 +321,9 @@ LIST_SUITES["muts-polish2c-alert.json"] = "polish2c.mjs"
 # ((POLISH-2Cb, REV-FINALBUSY-2C's Nit 1) Busy folders open turned off mid-spell with no frame drawn: the busy mark let go at
 # a take's start, at once and in stages (main.js stageBegin): polish2c.mjs (POLISH_ONLY=busyoff).)
 LIST_SUITES["muts-polish2c-busy.json"] = "polish2c.mjs"
+# ((POLISH-2Cc, REV-POLISH-2C's issues 1 and 5) The settings window told as a part around every part (settings.js windowSaid):
+# a key, then a first move onto another row or onto no part: polish2c.mjs (POLISH_ONLY=settings).)
+LIST_SUITES["muts-polish2cc-settings.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

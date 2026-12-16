@@ -9,7 +9,9 @@
 //   sweep     every hovered part drawn in comet's layout, with History on, and in a docked pane;
 //   own       a tree row rested on, through a key and the next move on it: its pointing never let go (the tree's rows are
 //             found by the list's own hit test, which tells their exits itself);
-//   settings  comet's settings window: a row's choices and steppers, the section tabs;
+//   settings  comet's settings window: a row's choices and steppers, the section tabs; ((POLISH-2Cc) after a key, a first
+//             move onto another row, then off it, and onto no part (the window, told after every part: settings.js
+//             windowSaid));
 //   alert     an alert's tree rows coming in change in the frame ⚠ and the files Inspector do (PC-2C: ⚠ and the list at
 //             7.34 s, the red rows at 7.54 with the alert's place lost), its place lost or on time;
 //   cap       the cable cap's `+N` pill (PC-2C: never seen in a real-app shot): its box inside the visible layer (the tree's
@@ -227,9 +229,14 @@ if (on("settings")) {
   const w = await sceneWorld("wide");
   w.core.settings ??= {};
   const W = await settingsWin(w), bad = [];
-  let controls = 0;
+  let controls = 0, others = 0;
+  // ((POLISH-2Cc, REV-POLISH-2C's issues 1 and 5) The window itself as GPUI tells it, around every part (a move onto no part
+  // inside it tells it alone), and the hint line with nothing under the pointer.)
+  const winIds = () => W.sid("comet-settings")?.handlers.on_hover ? ["comet-settings"] : [];
   for (const sec of W.ids(/^settings-section-/)) {
     await W.click(sec);
+    await W.point(null);
+    const idle = W.hint();
     // (Each row's controls (choices, steppers) inside the row, and the section tabs.)
     for (const id of [...W.ids(/^settings-/)]) {
       if (!W.sid(id)) continue;
@@ -240,15 +247,30 @@ if (on("settings")) {
       W.pointer = new Set(); await W.point(id);
       if (W.hint() !== self) bad.push(`${id}: after a key "${W.hint().slice(0, 80)}", its own "${self.slice(0, 80)}"`);
       // (A key, then onto the row around it: that row's words.)
-      if (chain.length > 1) {
+      if (chain.length > 1 && chain[1] !== "comet-settings") {
         controls++;
         const outer = await W.own(chain[1]);
         await W.point(null); await W.point(id); W.pointer = new Set(); await W.moveTo(chain.slice(1));
         if (W.hint() !== outer) bad.push(`${id}: a key, then onto ${chain[1]}: "${W.hint().slice(0, 80)}", its own "${outer.slice(0, 80)}"`);
       }
+      // ((POLISH-2Cc) A key, then a first move straight onto another row (GPUI tells that row and the window around it,
+      // entered, and nothing the pointer left): that row's words, then off it onto no part: the idle words. And a key,
+      // then a first move onto no part inside the window: the idle words.)
+      const other = W.ids(/^settings-row-/).find(r => W.sid(r) && !chain.includes(r));
+      if (other) {
+        others++;
+        const otherWords = await W.own(other);
+        await W.point(null); await W.point(id); W.pointer = new Set(); await W.point(other);
+        if (W.hint() !== otherWords) bad.push(`${id}: a key, then onto ${other}: "${W.hint().slice(0, 80)}", its own "${otherWords.slice(0, 80)}"`);
+        await W.moveTo(winIds());
+        if (W.hint() !== idle) bad.push(`${id}: a key, then onto ${other}, then off it: "${W.hint().slice(0, 80)}", the idle words "${idle.slice(0, 80)}"`);
+      }
+      await W.point(null); await W.point(id); W.pointer = new Set(); await W.moveTo(winIds());
+      if (W.hint() !== idle) bad.push(`${id}: a key, then onto no part: "${W.hint().slice(0, 80)}", the idle words "${idle.slice(0, 80)}"`);
     }
   }
   assert(controls >= 6, `(${controls} parts inside a row: choices and steppers)`);
+  assert(others >= 20, `(${others} parts tried with a key and a move onto another row)`);
   assert.deepEqual(bad, [], "each part of the settings window says its own words");
   // (A part gone from under a still pointer (its click draws the Presets row's name field in its place) took its listener
   // with it: GPUI tells it nothing more, and its words go with it.)
@@ -261,7 +283,7 @@ if (on("settings")) {
   assert(!W.sid("settings-preset-save") && W.sid("settings-preset-name"), "(the click put the name field in its place)");
   assert.doesNotMatch(W.hint(), /Save the settings as they are now as a preset of your own/, `Save as preset gone: its words gone too (${W.hint().slice(0, 80)})`);
   noErrors(w);
-  pass(`comet's settings window: each part says its own words in GPUI's order, after a key, and a row's after a key and a move onto it (${controls} choices and steppers inside rows); a part gone from under the pointer takes its words with it`);
+  pass(`comet's settings window: each part says its own words in GPUI's order, after a key, and a row's after a key and a move onto it (${controls} choices and steppers inside rows); after a key and a first move onto another row that row's (${others} parts), then off it and after a key and a move onto no part the idle words; a part gone from under the pointer takes its words with it`);
 }
 
 // ---- alert: the alert's rows in the frame ⚠ changes ------------------------------------------------------------------
