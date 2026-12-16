@@ -42,9 +42,13 @@ export function endBefore() {
   if (i <= 0) return;
   for (const b of L.splice(0, i)) {
     if (b.took) continue;
+    // ((RELOAD-2Cc, REV-RELOAD-2Cb's issue 4) Its modules' ends newest first, so main.js's (its PARTS, histories and late
+    // stores: its body runs after every module it imports) comes before the polls' let-go, as takeOver empties the build
+    // before's PARTS first: that let-go wakes each view still in its PARTS (polls.js wakeIn -> main.js feedWake), here a
+    // view of a copy Herdr released. Then its caches.)
+    for (const f of b.ends.slice().reverse()) { try { f(); } catch (_) { /* that build's own */ } }
     for (const m of b.me.caches) { try { m.clear(); } catch (_) { /* not a cache */ } }
     b.me.caches.clear();
-    for (const f of b.ends) { try { f(); } catch (_) { /* that build's own */ } }
   }
 }
 /** (For the checks) The build that took over last in this VM: {caches, n} (n 1 for the first). */

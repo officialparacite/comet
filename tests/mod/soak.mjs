@@ -2761,7 +2761,16 @@ if (on(20)) {
   // build 1, the take-overs' own, kept until a copy of build 3 draws (CRASH3's rule). Build 1 a build of its own, as each
   // deploy loads one (build.js comet.loads, in load order), so that reload's sweep meets it. Fails on 7ea3780f (left before
   // the draw: build 1, build 2).)
+  // ((RELOAD-2Cc, REV-RELOAD-2Cb's issue 4) Beta a background space and History on, so build 2's view polls it: a view that
+  // never drew joins no poll (main.js bgSync runs from its top bar's draw and a tab's +), so the check runs its bgSync as
+  // that draw would. The sweep empties build 2's PARTS before that poll's let-go, as a take-over empties the build
+  // before's first, so the let-go wakes none of build 2's views (copies Herdr released). Fails on 840f0db6 (its pane's
+  // root woken twice, once a poll: beta's and the Whole Mac's).)
   {
+    const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+    const picB = seq => ({ comet: 1, kind: "picture", seq, at: base.at + seq * 100, space: { id: "sp2", name: "beta", folder: BETA.folder, always: false, open: true }, outside: [], alerts: [], unseen: 0, missed: 0, hidden_reads: 0,
+      files: [{ path: "src/a.rs", did: "write", last: base.at, who: [["9101@77", "write", 1, base.at]] }],
+      procs: [{ ...base.procs[0], id: "9101@77", pid: 9101, name: "kiro", argv: ["kiro"], running: true, ended: null, terminal: "t9", parent: null, files: [] }] });
     const copyBuild = async tag => {
       const d = `${dir}-reload2cb-${tag}`; mkdirSync(d, { recursive: true });
       for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(d, f));
@@ -2771,13 +2780,13 @@ if (on(20)) {
       focused: JSON.parse(JSON.stringify(h.focused)), clock: h.clock });
     const emptyHost = h => { for (const [k, v] of Object.entries(h)) { if (k === "methods" || k === "commands") continue; if (v instanceof Map || v instanceof Set) v.clear(); else if (Array.isArray(v)) v.length = 0; else if (v && typeof v === "object") h[k] = null; } };
     const hostOf = st => { const h = S.newHost({ methods: builderMethods(), commands: COMMANDS, spaces: st.spaces, clock: st.clock }); for (const [k, v] of st.shared) h.shared.set(k, v); h.panes = st.panes; h.focused = st.focused;
-      const core = fakeCore(h, { spaces: [RIFT], names: { [RIFT]: "rift" } }); core.mode = "ok"; core.open.set(RIFT, h.clock); core.pictures.push(picN(7)); return h; };
+      const core = fakeCore(h, { spaces: [RIFT, "sp2"], names: { [RIFT]: "rift", sp2: "beta" } }); core.mode = "ok"; core.open.set(RIFT, h.clock); core.open.set("sp2", h.clock); core.bySpace = { sp2: [picB(1)] }; core.pictures.push(picN(7)); return h; };
     // ((RELOAD-2Cc) The checks' own build's caches, emptied by the take-overs here, kept for it again at the end.)
     const B0 = await import(modFile("build")), keptA = [...B0.CACHES];
     // (Build 1, a function of its own: the pane drawn beside its terminal, RAM's layout in front, then its tab hidden.)
     const b1 = async () => {
       const c1 = await copyBuild("c1");
-      const w = await world({ spaces: [riftSpace()], pics: [base], panes: [TERM, PANE], focused: FOCUS, claim: false, opened: [RIFT], history: 0,
+      const w = await world({ spaces: [riftSpace(), BETA], pics: [base], panes: [TERM, PANE], focused: FOCUS, claim: false, opened: [RIFT, "sp2"], history: 300,
         shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT } }, layout: "ram" } });
       await S.closeCopy(w.root);
       const pane = S.open(c1.default, { dock: "tok1" }, "p50");
@@ -2794,7 +2803,8 @@ if (on(20)) {
     // (Build 2: the pane's object replaced, never drawn; its timers run a while. Then its host let go: the reload.)
     // ((RELOAD-2Cc) Before that, a reload that fails in this copy (the next build's Monitor throws as it's made): Herdr keeps
     // the copy's object and drops what the failed init set going, the sweep's timer with it, so build 2, which the copy
-    // still runs, keeps its views (a sweep at the init itself let go of them: the copy, shown, drew an empty frame).)
+    // still runs, keeps its views (a sweep run by the init itself would let go of them, and the copy, shown, draw an empty
+    // frame: REV-RELOAD-2Cb's issue 2).)
     const throwing = async tag => {
       const d = `${dir}-reload2cb-${tag}`; mkdirSync(d, { recursive: true });
       for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(d, f));
@@ -2807,6 +2817,10 @@ if (on(20)) {
     const b2 = async () => {
       const next = await copyBuild("c2"), h = hostOf(B1.st), pane = S.open(next.default, { dock: "tok1" }, "p50");
       for (let i = 0; i < 10; i++) { await S.settle(); await S.advance(200); await S.settle(); }
+      // ((RELOAD-2Cc) Its background poll of beta joined, as its top bar's draw would join it (pollCheck's timer).)
+      S.call(pane, "event", cx => pane.monitor.bgSync(cx));
+      for (let i = 0; i < 5; i++) { await S.settle(); await S.advance(200); await S.settle(); }
+      const polled = next.pollsNow().get("sp2")?.subs?.size ?? 0;
       const bad = await throwing("c2x");
       let threw = null;
       globalThis.__cometThrows = true;
@@ -2814,15 +2828,21 @@ if (on(20)) {
       for (let i = 0; i < 5; i++) { await S.settle(); await S.advance(200); await S.settle(); }
       const keptOn = next.PARTS.get(pane.monitor.pk) === pane.monitor;
       const ref = new WeakRef(pane.monitor), st = stateOf(h), drawn = h.renders.get(pane) ?? 0;
+      // ((RELOAD-2Cc, REV-RELOAD-2Cb's issue 4) Its root's wakes from here on counted (Monitor.feedWake asks its root to draw
+      // again: Comet.feedWake, a notify through the released copy's Task cx).)
+      const woke = { n: 0 };
+      pane.feedWake = () => { woke.n++; };
       emptyHost(h);
-      return { ref, st, drawn, threw: threw?.message ?? null, keptOn };
+      return { ref, st, drawn, threw: threw?.message ?? null, keptOn, woke, polled };
     };
     let B2 = await b2();
     await new Promise(r => setImmediate(r));
     assert(/throws as it is made/.test(B2.threw ?? "") && B2.keptOn, `(c) a reload that fails in the never-drawn pane's copy (the next build's Monitor throws as it's made) lets go of nothing of the build that copy still runs: its Monitor still in its PARTS (${B2.keptOn}; threw: ${B2.threw}; a sweep at the init itself, not from its timer: let go, the copy drawing an empty frame when shown)`);
+    assert(B2.polled === 1, `(c) (build 2's view polls beta: ${B2.polled} record(s) in its poll)`);
     const next3 = await copyBuild("c3"), h3 = hostOf(B2.st), pane3 = S.open(next3.default, { dock: "tok1" }, "p50");
     for (let i = 0; i < 10; i++) { await S.settle(); await S.advance(200); await S.settle(); }
     // ((RELOAD-2Cc) Not shown yet: build 2's views let go at the reload, build 1's kept for the take-over.)
+    assert.equal(B2.woke.n, 0, `(c) the reload's sweep empties build 2's PARTS before its polls' let-go, as a take-over empties the build before's first, so that let-go wakes none of build 2's views (a copy Herdr released) (its pane's root woken ${B2.woke.n}x; 840f0db6: its PARTS emptied last, the pane's root woken through the released copy's Task cx)`);
     for (let i = 0; i < 4; i++) { await new Promise(r => setImmediate(r)); gc(); }
     const early = [["build 1", B1.ref], ["build 2", B2.ref]].filter(([, r]) => r.deref() !== undefined).map(([k]) => k);
     assert.deepEqual(early, ["build 1"], `(c) before the pane is shown, the reload to build 3 lets go of build 2, which never drew (its copy's init: endBefore), and keeps build 1, the build that took over last, until a copy of build 3 draws (CRASH3's rule: a copy whose reload failed may be on screen running it) (left: ${early}; 7ea3780f: build 1 and build 2, each reload with no comet copy drawn keeping one more build until a copy draws)`);
