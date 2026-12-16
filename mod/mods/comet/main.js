@@ -2455,9 +2455,11 @@ export class Monitor {
     if (isMac(this.space?.id)) { if (this.overInsp(e)) this.macTrack(d, cx); else this.say(`Let go on the process Inspector: ${MAC_NAME} records only the terminals dropped there`, cx); return; }
     const name = shown(String((spaces() ?? []).find(x => x.id === d.space)?.name ?? d.space));
     // ((A pane that can't point elsewhere, its record unknown, says so and tracks nothing: no view would show it.))
-    if (d.space !== (this.space?.id ?? null)) { this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }
+    // ((CAP-2Cj) A pane that came back is the one kept from the pick on: what the cap closed goes with the tracking's words.)
+    let closed = null;
+    if (d.space !== (this.space?.id ?? null)) { closed = this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }
     setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });
-    this.say(`Tracking ${shown(d.label)} in comet: only its comets show (the chip's \u2715 stops it)`, cx);
+    this.say(`Tracking ${shown(d.label)} in comet: only its comets show (the chip's \u2715 stops it)${closed ? ` \u00b7 ${closed}` : ""}`, cx);
   }
   untrack(cx) {
     const t = this.tracked();
@@ -2485,7 +2487,8 @@ export class Monitor {
     // ((DOCK-2C4, the review of DOCK-2C3's issue 1) The shown space gone: nothing of it shows here.)
     if (t.here && this.space?.missing) return { text: `${what} isn't in Herdr any more: nothing of it is shown` };
     if (t.here) return { text: `${what} shows here${t.always ? " \u00b7 watched all the time" : ""}` };
-    return { text: `${what}${t.always ? " \u00b7 watched all the time" : ""}`, click: this.form === "pane" ? "show it in this pane" : "show it" };
+    // ((CAP-2Cj) A pane that came back: its pick closes the other comet pane (nav.js pickWords).)
+    return { text: `${what}${t.always ? " \u00b7 watched all the time" : ""}${this.form === "pane" ? this.nav.pickWords() : ""}`, click: this.form === "pane" ? "show it in this pane" : "show it" };
   }
   // A tab's click: the layout marks its space, a pane shows it (nav.js markSpace, point).
   tabPick(id, cx) {
@@ -3770,9 +3773,14 @@ export class Monitor {
     // ((FTop2) A "…" row: what its part says in the bar.)
     if (M.kind === "overflow") return it.hint ? this.hintOf(it.hint) : null;
     // ((PS) In a pane, @ picks what this pane alone shows; in the layout, the mark: the layout and RAM's icon show it.)
-    // ((DOCK-2C) The space it sits in named as a cue: Enter shows it as it shows any other.)
-    if (M.kind === "mark" && this.form === "pane") return it.marked ? { text: `${it.label} shows in this pane${it.own ? " \u00b7 the space it sits in" : ""}` }
-      : { text: it.own ? `Show ${it.label} in this pane alone \u00b7 the space it sits in` : `Show ${it.label} in this pane alone (the mark and the other panes stay as they are)`, click: "show it" };
+    // ((DOCK-2C) The space it sits in named as a cue: Enter shows it as it shows any other.) ((CAP-2Cj, the lead's call 2 on
+    // CAP-2Ci) In a pane that came back the pick makes it the one kept: what the cap will close, in a move's words.)
+    if (M.kind === "mark" && this.form === "pane") {
+      if (it.marked) return { text: `${it.label} shows in this pane${it.own ? " \u00b7 the space it sits in" : ""}` };
+      const moves = this.nav.pickWords();
+      if (moves) return { text: `Show ${it.label} in this pane alone${it.own ? " \u00b7 the space it sits in" : ""}${moves}`, click: "show it" };
+      return { text: it.own ? `Show ${it.label} in this pane alone \u00b7 the space it sits in` : `Show ${it.label} in this pane alone (the mark and the other panes stay as they are)`, click: "show it" };
+    }
     if (M.kind === "mark") return it.marked ? { text: `${it.label} is the marked space: the comet layout shows it (each pane shows the space picked in it)` }
       : { text: `Mark ${it.label}: the comet layout shows it (each pane shows the space picked in it)${markOf() ? ", and comet stops watching the space marked now (unless it's watched all the time or a pane shows it)" : ""}`, click: "mark it" };
     // ((DOCK-2C2, the review's finding 4) What a click does: from the layout a dock (an empty comet), in a pane a move of
@@ -6547,7 +6555,7 @@ export class Monitor {
     if (hd && isMac(this.space?.id) && this.macNo) return line({ text: trouble("nomac", this.macNo, this.platform).hint, click: null }, keys);
     if (hd && isMac(this.space?.id)) return line({ text: this.heapInsp ? `Let go to record ${shown(hd.label)} in ${MAC_NAME}: comet-core then records what it runs anywhere on this Mac` : `Drop it on the process Inspector to record ${shown(hd.label)} in ${MAC_NAME}`, click: null }, keys);
     if (hd) { const other = hd.space !== (this.space?.id ?? null) ? shown(String((spaces() ?? []).find(x => x.id === hd.space)?.name ?? hd.space)) : null;
-      return line({ text: `Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})` : ""}`, click: null }, keys); }
+      return line({ text: `Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})${this.nav.pickWords()}` : ""}`, click: null }, keys); }
     if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) return line({ text: this.note.text, click: null }, keys);
     // (Part B2) Typing in the search bar: what it does, and how to leave it.
     if (this.filters.typing) return line({ text: this.filters.typingWords(), click: null }, keys);

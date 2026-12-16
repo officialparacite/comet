@@ -1,0 +1,92 @@
+[
+ [
+  "CAP2CJ-0 comment only (must survive)",
+  "nav.js",
+  "// (point; the pick's words before it, pickWords).",
+  "// (point;  the pick's words before it, pickWords)."
+ ],
+ [
+  "CAP2CJ-1 (the lead's call 2 on CAP-2Ci) a pick in a pane that came back leaves its age, no stamp: once the other comet pane counts again, the watch closes the pane picked in as the older one",
+  "nav.js",
+  "next = { ...r, point: id, ...(back ? { at: now } : {}) }",
+  "next = { ...r, point: id }"
+ ],
+ [
+  "CAP2CJ-2 a pick in a pane that came back closes nothing at once: the other comet pane stays (CAP-2Ci's pick)",
+  "nav.js",
+  "note = back ? this.capTo(r.pane, cx) : null;",
+  "note = null;"
+ ],
+ [
+  "CAP2CJ-3 the pick drops the mark of its own record only: a second record naming the pane keeps it, and the caps still leave the pane alone",
+  "nav.js",
+  "    if (back) for (const [k, x] of Object.entries(rec)) if (k !== t && cameBack(x) && x.pane === r.pane) { const { back: _, ...rest } = x; out[k] = rest; }\n",
+  ""
+ ],
+ [
+  "CAP2CJ-4 the pick's hint line says its usual words (the other panes stay as they are) after the cap closed one",
+  "nav.js",
+  "m.say(note ?? `${name} shows in this pane",
+  "m.say(`${name} shows in this pane"
+ ],
+ [
+  "CAP2CJ-5 the pick's words before never name the close",
+  "nav.js",
+  "return mine && backPanes().has(mine) ? this.movesWords({ kind: \"pick\" }) : \"\";",
+  "return \"\";"
+ ],
+ [
+  "CAP2CJ-6 the pick's words before name a close in any pane, one that didn't come back too",
+  "nav.js",
+  "return mine && backPanes().has(mine) ?",
+  "return mine ?"
+ ],
+ [
+  "CAP2CJ-7 every pick stamps its pane, one that didn't come back too",
+  "nav.js",
+  "...(back ? { at: now } : {})",
+  "at: now"
+ ],
+ [
+  "CAP2CJ-8 every pick runs the cap, in a pane that didn't come back too: the other comet pane closes",
+  "nav.js",
+  "note = back ? this.capTo(r.pane, cx) : null;",
+  "note = this.capTo(r.pane, cx);"
+ ],
+ [
+  "CAP2CJ-9 the pick's cap keeps no pane: the pane picked in closes too",
+  "nav.js",
+  "note = back ? this.capTo(r.pane, cx) : null;",
+  "note = back ? this.capTo(null, cx) : null;"
+ ],
+ [
+  "CAP2CJ-10 the @ list's row in a pane that came back keeps its usual words (the other panes stay as they are)",
+  "main.js",
+  "      if (moves) return { text: `Show ${it.label} in this pane alone${it.own ? \" \\u00b7 the space it sits in\" : \"\"}${moves}`, click: \"show it\" };\n",
+  ""
+ ],
+ [
+  "CAP2CJ-11 a tab's words in a pane that came back don't name the close",
+  "main.js",
+  "${this.form === \"pane\" ? this.nav.pickWords() : \"\"}`, click: this.form",
+  "`, click: this.form"
+ ],
+ [
+  "CAP2CJ-12 a HEAP row over a pane that came back: its words don't name the close",
+  "main.js",
+  "(this pane then shows ${other})${this.nav.pickWords()}`",
+  "(this pane then shows ${other})`"
+ ],
+ [
+  "CAP2CJ-13 a HEAP row let go on a pane that came back: what the cap closed left out of its words",
+  "main.js",
+  "${closed ? ` \\u00b7 ${closed}` : \"\"}",
+  ""
+ ],
+ [
+  "CAP2CJ-14 the pick's usual words hide capTo's own, why a close couldn't be asked",
+  "nav.js",
+  "if (note || m.note === was) m.say(",
+  "m.say("
+ ]
+]

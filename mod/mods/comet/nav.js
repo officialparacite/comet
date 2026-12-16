@@ -208,8 +208,11 @@ export const SHUT_WAIT_MS = 10_000;
 // the same), whatever docks elsewhere. So a Herdr that keeps refusing isn't asked again and again, each time with its red
 // toast and a blank pane. It shows no space meanwhile, so it costs nothing. His acts on it end it: a space picked in it
 // (point drops the mark), its own move, its ✕ or Q (its records go as its close is asked; one that comes back again is
-// marked again), RAM's Close every comet. From then the cap's rules apply as before: it keeps its age (its record's `at`,
-// else its first sighting), so of two comet panes the older one closes. RAM's comet.js cameBack reads the mark the same.
+// marked again), RAM's Close every comet. ((CAP-2Cj, the lead's call 2 on CAP-2Ci) A space picked in it makes it the one
+// kept: the pick stamps it as the newest (its record's `at`, as a dock's new pane is) and the cap closes the other comet
+// panes at once (capTo, this pane kept), as a move does, never this one; the hint line says what closed in a move's words
+// (point; the pick's words before it, pickWords). RAM's cap then counts it as any comet pane, and leaves the closing one.)
+// RAM's comet.js cameBack reads the mark the same.
 const cameBack = r => Boolean(r && typeof r === "object" && Number(r.back) > 0);
 const backPanes = (rec = record()) => new Set(Object.values(rec).filter(cameBack).map(r => r.pane));
 const closingsOf = () => { const v = shared(CLOSINGS); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
@@ -907,6 +910,13 @@ export class Nav {
     if (kept.length && !shut.length) return `; the comet pane in ${at(kept)} stays, showing nothing: it's alone in its space (${one})`;
     return shut.length ? `; the comet pane in ${at(shut)} closes, the one in ${at(kept)} stays, showing nothing (alone in its space): ${one}` : "";
   }
+  // ((CAP-2Cj, the lead's call 2 on CAP-2Ci) The end of a pick's words (the @ list's rows, a tab's, a HEAP row let go here)
+  // in a pane that came back (cameBack): a pick there makes it the one kept (point), so they say what the cap will close or
+  // empty, as a move's words do (movesWords: this pane spared); "" for any other pane, whose pick changes nothing else.)
+  pickWords() {
+    const mine = this.myPane();
+    return mine && backPanes().has(mine) ? this.movesWords({ kind: "pick" }) : "";
+  }
   docked(cx) {
     const d = this.docking, m = this.m;
     if (!d || m.closed) return;
@@ -1093,8 +1103,9 @@ export class Nav {
     this.adoptPending(cx, all);
     this.letGoLeft(cx, all);
     // ((CAP-2Ch, REV-CAP-2Cg's Nit 3) A first sighting stays while Herdr lists the pane, closing or not (IDS: every comet pane
-    // it lists): one whose close Herdr never carried out keeps its age when it counts again (Nav keptOpen; (CAP-2Ci) once he
-    // acted on it) and goes before the pane kept, not after it as one first seen now.)
+    // it lists): one whose close Herdr never carried out keeps its age when it counts again (Nav keptOpen; (CAP-2Ci) unmarked,
+    // as when its copy had no record of its own to mark; (CAP-2Cj) a space picked in it stamps it the newest instead, point)
+    // and goes before the pane kept, not after it as one first seen now.)
     const now = Date.now(), going = closingsKept(all, true), list = cometPanes(all).filter(p => !closingNow(p.pane, going)), rec = record(), ids = new Set(cometPanes(all).map(p => p.pane));
     for (const id of [...FIRST_SEEN.keys()]) if (!ids.has(id)) FIRST_SEEN.delete(id);
     for (const id of [...CLOSING.keys()]) if (!all.some(p => p?.pane === id)) CLOSING.delete(id);
@@ -1201,19 +1212,26 @@ export class Nav {
   // ((DOCK-2C) The @ list's Enter in a pane: this pane alone shows space ID (named NAME) from now, kept as its record's
   // point, whatever it is, the space it sits in too; the mark untouched. A pane its ✕ left standing shows ID again. The
   // copy follows (main.js render, follow(): the space it showed closed in the engine when no view shows it now; ID opened
-  // as its loop starts).)
+  // as its loop starts).) ((CAP-2Cj) The hint's words for what the cap closed or emptied, else null.)
   point(id, name, cx) {
     const m = this.m, t = this.token, rec = record(), r = t ? rec[t] : null;
-    if (!r || typeof r !== "object") { m.say("This pane doesn't know its own pane yet, so it can't show a space: dock the monitor again (Dock where?)", cx); return; }
-    if (paneShows(r) === id && m.space?.id === id) { m.say(`${name} is the space this pane shows already`, cx); return; }
+    if (!r || typeof r !== "object") { m.say("This pane doesn't know its own pane yet, so it can't show a space: dock the monitor again (Dock where?)", cx); return null; }
+    if (paneShows(r) === id && m.space?.id === id) { m.say(`${name} is the space this pane shows already`, cx); return null; }
     // ((DOCK-2C2) An older record's `closed` goes with the pick, or it would still show nothing.) ((CAP-2Ci, the lead's call
     // 1) So does the mark of a pane that came back (cameBack): picking a space in it is acting on it, so the caps count it
-    // again.)
-    const next = { ...r, point: id };
+    // again.) ((CAP-2Cj, the lead's call 2 on CAP-2Ci) And it becomes the one kept: stamped as the newest (`at`, as docked()
+    // stamps a dock's new pane), its mark gone from every record naming it, and only then the other comet panes close (capTo,
+    // this pane kept), as after a move; the hint line says it in a move's words. CAP-2Ci's pick left its old `at`, so the
+    // watch closed the pane he had just picked a space in, as the older one, and kept the other.)
+    const now = Date.now(), back = backPanes(rec).has(r.pane), next = { ...r, point: id, ...(back ? { at: now } : {}) }, out = { ...rec };
     delete next.closed;
     delete next.back;
-    setShared(PANES, { ...rec, [t]: next });
-    m.say(`${name} shows in this pane (the mark and the other panes stay as they are)`, cx);
+    if (back) for (const [k, x] of Object.entries(rec)) if (k !== t && cameBack(x) && x.pane === r.pane) { const { back: _, ...rest } = x; out[k] = rest; }
+    setShared(PANES, { ...out, [t]: next });
+    // (capTo's own words stay when it said why a close couldn't be asked and closed nothing.)
+    const was = m.note, note = back ? this.capTo(r.pane, cx) : null;
+    if (note || m.note === was) m.say(note ?? `${name} shows in this pane (the mark and the other panes stay as they are)`, cx);
+    return note;
   }
 }
 
