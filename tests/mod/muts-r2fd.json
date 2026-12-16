@@ -198,10 +198,10 @@
   "\n"
  ],
  [
-  "R2FD-43 tree mode on view.js's set",
+  "R2FD-43 tree mode on view.js's set (re-aimed TRACK-2Ci: its line changed)",
   "filter.js",
-  "    const set = (find, ids) => treeVisible(pic, {",
-  "    const set = (find, ids) => visibleSet(pic, {"
+  "    const set = (find, ids, text = find) => treeVisible(pic, {",
+  "    const set = (find, ids, text = find) => visibleSet(pic, {"
  ],
  [
   "R2FD-44 the reading untimed (re-aimed MERGE-2M2e: its line changed)",

@@ -36,9 +36,9 @@
   "if (!this.going || this.m.closed) return;"
  ],
  [
-  "X64 the map doesn't keep the set it had",
+  "X64 the map doesn't keep the set it had (re-aimed TRACK-2Ci: its line changed)",
   "filter.js",
-  "    this.last = d?.find && d.set?.found ? set(\"\", d.set.found) : set(\"\");\n",
+  "    this.last = d?.find && d.set?.found ? set(\"\", d.set.found, d.find) : set(\"\");\n",
   "    this.last = set(\"\");\n"
  ],
  [
