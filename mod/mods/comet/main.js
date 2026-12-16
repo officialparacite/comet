@@ -1220,7 +1220,7 @@ export class Monitor {
         // whole picture. stale() beats (loopCheck), so a loop that's slicing is never taken for one cut off; a cut mid-slice
         // leaves loopWork set (cutMark), and cutOff lets the Book go (a whole picture asked), which covers a half-applied
         // Book. Stale between two slices: the job let go, the loop ends.)
-        const pic = await this.changesTake(a.answer, unfoldKey(unfolds), way, async () => { await idle(cx.sleep(STAGE_GAP_MS), "sleep"); return !stale(); });
+        let pic = await this.changesTake(a.answer, unfoldKey(unfolds), way, async () => { await idle(cx.sleep(STAGE_GAP_MS), "sleep"); return !stale(); });
         if (pic === undefined) return;
         if (pic === null) { this.asap = true; continue; }
         a.answer = pic;
@@ -1231,6 +1231,12 @@ export class Monitor {
           if (kept) a.answer = kept.pic;
           this.feedN = feedPublish(F, kept?.pic ?? pic, { unfolds, read: Number.isFinite(a.ms) ? a.ms : 0, wall: Number.isFinite(a.wall) ? a.wall : 0 }, this, kept?.lag ?? null); pub = true; feedAskEnd(F, mine);
         }
+        // ((MEM-2C3b, MEM-2C3's node leftover) Let go once handed on (a.answer has it): a block's const stays in the loop's
+        // frame (in QuickJS as in V8) until that block runs again, and a view that from here waits on the other view's asks,
+        // or takes the Feed's pictures as they're published, never runs it again. Its frame kept the last picture it
+        // applied, with that picture's change logs (treevis.js LOGS: an index's records): ~7.5 MB on the old path in node
+        // (gl.mjs, his reel), a picture no view draws.)
+        pic = null;
       }
       } finally { if (mine && !pub) feedAskDrop(F, mine, this); }
       if (a.ok && a.answer.kind === "picture") {
