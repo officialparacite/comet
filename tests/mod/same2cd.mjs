@@ -118,9 +118,12 @@ const looks = k => {
 };
 const names = REEL ? readdirSync(REEL).filter(f => /^\d+\.json(\.gz)?$/.test(f)).sort().slice(0, N + 40) : null;
 const { gunzipSync } = REEL ? await import("node:zlib") : {};
-// ((MERGE-2M2k) Each picture served, hashed in order: his reel's id in same2cd-named.json's scenes.)
-const reelSum = createHash("sha256");
-const picOf = k => { if (!REEL) return looks(k); const raw = readFileSync(join(REEL, names[k])); reelSum.update(raw); return { comet: 1, kind: "picture", ...JSON.parse((names[k].endsWith(".gz") ? gunzipSync(raw) : raw).toString("utf8")) }; };
+// ((MERGE-2M2k) Each picture served, hashed in order: the scene's id in same2cd-named.json's scenes. (SAME-2C,
+// REV-MERGE-2M2k's issue 7) Each as the mod is handed it: his reel's parsed (so the same pictures stored or compressed
+// otherwise are the same scene), the look-alike's as generated (so a change to looks() makes another scene, which this
+// list names nothing in).)
+const sceneSum = createHash("sha256");
+const picOf = k => { const p = REEL ? (raw => ({ comet: 1, kind: "picture", ...JSON.parse((names[k].endsWith(".gz") ? gunzipSync(raw) : raw).toString("utf8")) }))(readFileSync(join(REEL, names[k]))) : looks(k); sceneSum.update(JSON.stringify(p)); return p; };
 const P0 = picOf(0);
 const SP = { id: P0.space.id, index: 1, name: P0.space.name ?? "hl", named: true, folder: P0.space.folder, machine: null, branch: "main", active: true, status: "working", tabs: [{ id: "tb1", index: 1, name: "1", active: true }] };
 const PANES = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
@@ -170,7 +173,7 @@ while (w.h.clock - back < 3000) { await frame(16); if (w.h.clock - back > 1500 &
 // every 16 ms between them.)
 if (!REEL) for (let i = 0; i < 3; i++) { await serve(); for (let t = 0; t < 400; t += 16) await frame(16); }
 if (w.h.errors.length) throw w.h.errors[0];
-const scene = REEL ? `${OLD ? "reel-old" : "reel"}:${N}:${reelSum.digest("hex").slice(0, 16)}` : `${OLD ? "old" : "look"}:${N}`;
+const scene = `${REEL ? (OLD ? "reel-old" : "reel") : OLD ? "old" : "look"}:${N}:${sceneSum.digest("hex").slice(0, 16)}`;
 if (OUT) { writeFileSync(OUT, JSON.stringify(frames)); process.exit(0); }
 // ((SAME-2C) A child's answer: its scene's key, its mod's sum and its frames.)
 if (INFO) { writeFileSync(INFO, JSON.stringify({ scene, mod: mine, frames })); process.exit(0); }
