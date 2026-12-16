@@ -50,8 +50,8 @@
  [
   "CAP2CM-8 (CAP-2Cm) the pane that comes back alone in its space's only tab says \"its ✕ closes it\", which its ✕ can't (closing it would close the space)",
   "main.js",
-  "${lone ? \"closing it would close its space\" : \"its \\u2715 closes it\"}",
-  "its \\u2715 closes it"
+  "${lone ? \"Closing it would close its space\" : \"Its \\u2715 closes it\"}",
+  "Its \\u2715 closes it"
  ],
  [
   "CAP2CM-9 (CAP-2Cm) only a pane alone in its space's only tab waits for a \"confirm\" listed: one with company comes back under it ((re-aimed by FIX-2Cb: unshut's success path is shutBack, shared with a click in the blank pane))",

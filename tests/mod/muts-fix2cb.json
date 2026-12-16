@@ -56,13 +56,13 @@
  [
   "FIX2CB-9 (REV-CAP-2Cm's Nit 2) the come-back words in the old order: \"so it stays, showing no space\" before what its ✕ does, cut at 560 px",
   "main.js",
-  "    this.say(`Herdr didn't close this pane \\u00b7 ${lone",
-  "    this.say(`Herdr didn't close this pane, so it stays, showing no space \\u00b7 ${lone"
+  "    this.say(`${lone ? \"Closing it would close its space\" : \"Its \\u2715 closes it\"} \\u00b7 Herdr didn't close this pane`",
+  "    this.say(`Herdr didn't close this pane, so it stays, showing no space \\u00b7 ${lone ? \"closing it would close its space\" : \"its \\u2715 closes it\"}`"
  ],
  [
-  "FIX2CB-10 (REV-CAP-2Cm's Nit 2) a tail after a lone pane's words: at 560 px the line cuts \"its space\"",
+  "FIX2CB-10 (REV-CAP-2Cm's Nit 2; re-aimed in FIX-2Cf) a tail after a lone pane's words, \"it stays, showing no space\": more words than its hint line has room for",
   "main.js",
-  "\"closing it would close its space\" : \"its \\u2715 closes it\"}`",
-  "\"closing it would close its space \\u00b7 it stays, showing no space\" : \"its \\u2715 closes it\"}`"
+  "\"Closing it would close its space\" : \"Its \\u2715 closes it\"} \\u00b7 Herdr",
+  "\"Closing it would close its space \\u00b7 it stays, showing no space\" : \"Its \\u2715 closes it\"} \\u00b7 Herdr"
  ]
 ]

@@ -62,8 +62,8 @@
  [
   "CAP2CH-10 unshut says nothing on the hint line",
   "main.js",
-  "    this.say(`Herdr didn't close this pane",
-  "    void (`Herdr didn't close this pane"
+  "    this.say(`${lone ? \"Closing it would close its space\"",
+  "    void (`${lone ? \"Closing it would close its space\""
  ],
  [
   "CAP2CH-11 unshut keeps the first sight: the pane stays blank ((re-aimed by FIX-2Cb: unshut's success path is shutBack, shared with a click in the blank pane))",
