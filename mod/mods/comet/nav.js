@@ -732,16 +732,14 @@ export class Nav {
   }
   // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) Spaces IDS dropped from comet.open: their close is on its way as this copy ends,
   // its answer coming to no one (main.js close). And comet.open marked so the next copy asks comet-core's own list
-  // (`ask`: askOpen), should comet-core have refused one; openAsk marks it alone (a close stopped at its timeout).)
+  // (`ask`: askOpen), should comet-core have refused one, or its close have stopped at its timeout: no copy reads the
+  // close's answer (MEM-2C3c's engine.js coreEnd), so every close marks it so. ((FIX-2Ce, item 5) openAsk, which marked it
+  // alone on a close's timeout, went: its one call went with the read of the close's answer at the merge cd9f2bb0.)
   // ((TRACK-2Ch, REV-TRACK-2Cc's Nit) But for a space watched all the time: a close leaves it recorded, and comet-core's
   // answer lists it (serve's open_list), so it stays, its tab in the other views with it until RAM's next poll.)
   openWithout(ids) {
     const v = shared(OPEN), list = Array.isArray(v?.spaces) ? v.spaces : [];
     setShared(OPEN, { at: Date.now(), spaces: list.filter(s => !ids.includes(s?.id) || s?.always === true), ask: true });
-  }
-  openAsk() {
-    const v = shared(OPEN);
-    setShared(OPEN, { at: Date.now(), spaces: Array.isArray(v?.spaces) ? v.spaces : [], ask: true });
   }
   // ((TRACK-2Cf) A copy starting with comet.open so marked: comet-core's own list (open, no space) asked once, written as
   // every answer is (share: unmarked).)
