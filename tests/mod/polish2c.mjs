@@ -15,6 +15,8 @@
 //   cap       the cable cap's `+N` pill (PC-2C: never seen in a real-app shot): its box inside the visible layer (the tree's
 //             map-scroll, which clips), drawn over the heads gathered at the join, clear of the Inspectors' columns and
 //             strips, in a wide and a medium layout and a medium and a narrow docked pane; its words;
+//   busyoff   Settings › Show › Busy folders open turned off mid-spell with no frame drawn (REV-FINALBUSY-2C's Nit 1): the
+//             next picture's take, at once and in stages, lets the busy mark go at its start (main.js stageBegin);
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -390,6 +392,54 @@ if (on("cap")) {
     assert(b && b.x >= 0 && b.y >= 0 && b.x + b.w <= S0.w && b.y + b.h <= S0.h, `capBox inside the layer for a join at ${JSON.stringify(J)}: ${JSON.stringify(b)}`);
   }
   pass("the cable cap's +37 pill: inside the tree's visible layer, painted over the heads at the join, clear of the Inspectors and `/`'s row, its words, in a wide and a medium layout and a medium and a narrow pane; +36 once a run left out is gone; its box inside the layer for a join at any edge");
+}
+
+// ---- busyoff: Busy folders open turned off mid-spell, no frame drawn (REV-FINALBUSY-2C's Nit 1) ----------------------
+// (Settings › Show › Busy folders open on, the copy drawing no frames (a screen that's off: the window shown, its pictures
+// still taken) for long enough that its loop marks the spell (main.js unseenMark: rowmove.js unseenTo Infinity); then the
+// switch turned off with still no frame drawn, so the root's render never reads it (Herdr draws no frame for it), and the
+// next picture taken after the loop's sleep, before its next mark: at once (take) and in stages (picStaged). Both go
+// through stageBegin, whose start lets the mark go when the switch reads off: from that take on nothing is taken at once
+// as unseen and no warmRows works for frames nobody draws. 8ac49200: the mark outlived the switch by that loop turn,
+// 1.5-2 s (the review's probes), and the take's commit warmed its rows. A relayout before that take, while the loop
+// sleeps, doesn't go through stageBegin: it may still warm, counted in the PASS line, not checked.)
+if (on("busyoff")) {
+  const step = async ms => { await S.settle(); await S.advance(ms); await S.settle(); };
+  const out = {};
+  for (const staged of [false, true]) {
+    const how = staged ? "in stages" : "at once";
+    const w = await world({ pics: [scenePic()], size: [1800, 1100], shared: { "comet.safety": false, "comet.show.busy": true } }), m = w.monitor(), mv = m.list.rowMove;
+    for (let i = 0; i < 6; i++) await w.frame(100);
+    assert(m.L?.mode === "tree" && mv.unseenTo === -Infinity, `(${how}) drawn, nothing marked (${mv.unseenTo})`);
+    // (No frame drawn from here: a picture every 500 ms until the loop marks its spell.)
+    let t = 0;
+    for (; t < 10000 && mv.unseenTo !== Infinity; t += 500) { w.core.push(againPic(m)); await step(500); }
+    assert(mv.unseenTo === Infinity && m.frameless(), `(${how}) frameless ${t} ms with Busy folders open on: the spell marked (${mv.unseenTo}, frameless ${m.frameless()})`);
+    // (Off, nothing drawn; the takes from here watched: the mark after each one's stageBegin, what warmRows did from the first
+    // take's start on (a relayout before it, a box's life ending, isn't a take: it doesn't go through stageBegin, so it may
+    // still warm while the loop sleeps: counted apart, `early`).)
+    S.setShared("comet.show.busy", false);
+    const seen = { begins: [], warms: [], early: [] }, sb = m.stageBegin, wr = m.warmRows;
+    m.stageBegin = function (...a) { const r = sb.apply(this, a); seen.begins.push(mv.unseenTo); return r; };
+    m.warmRows = function (...a) { const r = wr.apply(this, a); (seen.begins.length ? seen.warms : seen.early).push(r); return r; };
+    const p = againPic(m);
+    w.core.push(p);
+    try {
+      for (let s = 0; s < 4000 && Number(m.pic?.seq) !== p.seq; s++) { if (staged) m.workWas = 100; await step(staged ? 2 : 20); }
+    } finally { m.stageBegin = sb; m.warmRows = wr; }
+    assert.equal(Number(m.pic?.seq), p.seq, `(${how}) the picture after the switch-off taken`);
+    assert(m.frameless(), `(${how}) still frameless at its commit`);
+    assert(seen.begins.length > 0 && seen.begins[0] === -Infinity, `(${how}) the mark let go at the first take's start (after stageBegin: ${seen.begins.join(", ")}; 8ac49200: Infinity until the loop's next mark)`);
+    assert(seen.warms.length > 0 && seen.warms.every(x => x === false), `(${how}) from that take's start no rows warmed for frames nobody draws (warmRows: ${seen.warms.join(", ")})`);
+    // (And back: the first frame draws, nothing taken at once as unseen.)
+    const once0 = mv.onceN;
+    await w.frame(16);
+    await w.frame(16);
+    assert(mv.unseenTo === -Infinity && !(mv.onceN > once0 && mv.onceLast?.which === "unseen"), `(${how}) back: nothing taken at once as unseen (${mv.onceLast?.which ?? "none"})`);
+    noErrors(w);
+    out[how] = `${seen.begins.length} take start${seen.begins.length === 1 ? "" : "s"}, warmRows ${seen.warms.length}x from it, ${seen.early.filter(Boolean).length} relayout warm${seen.early.filter(Boolean).length === 1 ? "" : "s"} before it`;
+  }
+  pass(`Settings › Show › Busy folders open turned off mid-spell with no frame drawn: the next picture's take lets the mark go at its start and warms no rows, at once (${out["at once"]}) and in stages (${out["in stages"]})`);
 }
 
 console.log(`${passed} passed`);

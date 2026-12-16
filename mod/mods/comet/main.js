@@ -1707,6 +1707,13 @@ export class Monitor {
   // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
   // gesture going on (the picture held, taken at its end: gestureOver). Null: nothing to take now. Else the stage record.
   stageBegin(pic, cx) {
+    // ((POLISH-2Cb, REV-FINALBUSY-2C's Nit 1) A spell marked under Settings › Show › Busy folders open (unseenMark: rowmove.js
+    // unseenTo Infinity) whose switch went off while the copy drew no frames (its root's render, which reads the switch, never
+    // ran): let go here, at the take's start, at once (take) or in stages (picStaged), so neither this take nor its commit's
+    // warmRows works for frames nobody draws. It outlived the switch by one turn of the loop before (1.5-2 s: its next mark).
+    // One shared read a picture, only while marked.)
+    const mv0 = this.list?.rowMove;
+    if (mv0?.unseenTo === Infinity && !showOn(shared(SHOW_BUSY))) mv0.unseenTo = -Infinity;
     // ((RENDERCUT-2C) The pump before the turn's work, outside its time (pump.js).)
     pump("begin");
     const t0 = clockMs(), w0 = Date.now(), read = this.parseMs ?? 0, rwall = this.parseWall ?? 0;
