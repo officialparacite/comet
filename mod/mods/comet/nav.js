@@ -193,12 +193,14 @@ const CLOSING = new Map();
 // Herdr's red toast), and a pane whose own entry is there draws nothing (paneClosing, main.js shutting).)
 export const CLOSINGS = "comet.closing";
 export const CLOSING_MS = 60_000;
-// ((CAP-2Ch, REV-CAP-2Cg's Nit 3; the lead's pick: 5 s) How long a pane copy waits, once it sees its own pane's close asked,
-// before it takes a close Herdr still hasn't carried out for one it never carries out (Herdr refused it as it ran it, with
-// its own red toast, or he said no to "Close space?"): Herdr takes a closed pane out at once and lists it only until its
-// copy has closed (250 ms at most), so a copy still running with its pane listed this long after has a pane that stays
-// (main.js unshut, Nav keptOpen).
-export const SHUT_WAIT_MS = 5000;
+// ((CAP-2Ch, REV-CAP-2Cg's Nit 3) How long a pane copy waits, once it sees its own pane's close asked, before it takes a
+// close Herdr still hasn't carried out for one it never carries out (Herdr refused it as it ran it, with its own red toast,
+// or he said no to "Close space?"): Herdr takes a closed pane out at once and lists it only until its copy has closed
+// (250 ms at most), so a copy still running with its pane listed this long after has a pane that stays (main.js unshut,
+// Nav keptOpen). ((CAP-2Ci, the lead's call 2: 10 s, not CAP-2Ch's 5) A Herdr that's only late must never be told as a
+// refusal ("Herdr didn't close this pane" would be untrue), and the gate rig's memory probe alone freezes the test Herdr
+// for 1 to 5.7 s (median 3.1 s).)
+export const SHUT_WAIT_MS = 10_000;
 const closingsOf = () => { const v = shared(CLOSINGS); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
 const closingLive = (at, now = Date.now()) => Math.abs(now - Number(at)) < CLOSING_MS;
 // (The live entries whose pane ALL (panes()) lists; with WRITE, written back when that dropped any.)

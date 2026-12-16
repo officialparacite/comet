@@ -1,0 +1,14 @@
+[
+ [
+  "CAP2CI-0 comment only (must survive)",
+  "nav.js",
+  "// for 1 to 5.7 s (median 3.1 s).)",
+  "// for 1 to 5.7 s  (median 3.1 s).)"
+ ],
+ [
+  "CAP2CI-1 (the lead's call 2) the wait is CAP-2Ch's 5 s: a Herdr 6 or 8 s late (past the gate rig's 5.7 s freeze) is told as a refusal, the pane drawn again and its record back",
+  "nav.js",
+  "export const SHUT_WAIT_MS = 10_000;",
+  "export const SHUT_WAIT_MS = 5000;"
+ ]
+]
