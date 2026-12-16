@@ -161,12 +161,18 @@ export const macTermsShared = () => { const t = shared(MAC_CHANGED)?.terms; retu
  * as it was (and nothing written when they're the same). Its stamp. ((FIX-2Ch) Its other fields (FORGET) kept.) */
 export function macShare(list, stamp = false) {
   const v = shared(MAC_CHANGED), terms = [...new Set((Array.isArray(list) ? list : []).filter(t => typeof t === "string" && t))];
-  const at = stamp ? Date.now() : Number(v?.at) || 0;
+  const at = stamp ? macStamp(v) : Number(v?.at) || 0;
   if (stamp || JSON.stringify(Array.isArray(v?.terms) ? v.terms : null) !== JSON.stringify(terms)) setShared(MAC_CHANGED, { ...macRest(v), at, terms });
   return at;
 }
 // (comet.mac V's fields but AT and TERMS, as they are.)
 const macRest = v => { if (!v || typeof v !== "object" || Array.isArray(v)) return {}; const o = { ...v }; delete o.at; delete o.terms; return o; };
+// ((FIX-2Cl, REV-FIX-2Cj's issue 3) A new stamp for a write of comet.mac V (its `at`, a new mark's `at`): the clock, but strictly
+// after every stamp V carries (its own, its mark's), so no two writes' stamps are read as one. The views compare `at` for
+// equality (main.js render: macSeenAt), so a view that wrote or saw the first of two writes in one millisecond never asked
+// again and kept a stopped terminal's program drawn at work; a round tells its mark by its `at` (forgetPatch, forgetDone,
+// main.js macGated), and a mark written in the same millisecond as the one before it was taken for it.)
+const macStamp = (v = shared(MAC_CHANGED)) => Math.max(Date.now(), (Number(v?.at) || 0) + 1, (Number(forgetIn(v)?.at) || 0) + 1);
 /** ((FIX-2Cc, the lead's call) A view of Init ending (main.js close): comet-core asked to stop recording each terminal Init
  * records, those KNOWN (the list this view holds) and those comet.mac lists, every call sent unread (engine.js coreEnd)
  * and nothing awaited, then comet.mac stamped with none listed (the other views on Init ask again). The terminals asked
@@ -177,7 +183,7 @@ const macRest = v => { if (!v || typeof v !== "object" || Array.isArray(v)) retu
 export function macOff(known = null) {
   const all = [...new Set([...(Array.isArray(known) ? known : []), ...macTermsShared()].filter(t => typeof t === "string" && t))];
   for (const t of all) { const a = trackArgs(t, false); if (a) coreEnd(a); }
-  const now = Date.now();
+  const now = macStamp();
   setShared(MAC_CHANGED, { ...macRest(shared(MAC_CHANGED)), at: now, terms: [], forget: { at: now, keep: [], ...macMarkKept() } });
   return all;
 }
@@ -230,7 +236,7 @@ export function macKeep(t) {
 // (its KEEP kept: another view's round of it may still be on its way); a newer one (a view's end during the round) stays
 // as it is, for its own round.)
 function forgetDone(f, terms = null) {
-  const v = shared(MAC_CHANGED), cur = forgetIn(v), next = { ...macRest(v), at: Date.now(), terms: terms ? [...new Set(terms)] : macTermsShared() };
+  const v = shared(MAC_CHANGED), cur = forgetIn(v), next = { ...macRest(v), at: macStamp(v), terms: terms ? [...new Set(terms)] : macTermsShared() };
   // ((FIX-2Cl) Its mark's stamp kept too (macMarkKept), for a view's close of Init owed after the mark is done: main.js loop.)
   if (cur && Number(cur.at) === Number(f.at)) next.forget = { at: cur.at, keep: [...keepOf(cur)], done: true, ...("mark" in cur ? { mark: cur.mark } : {}) };
   setShared(MAC_CHANGED, next);
@@ -311,7 +317,7 @@ export async function macForget(known = null, timeout = OPEN_TIMEOUT, rounds = 2
   // end (macOff), so a copy that lives on or Init's next view asks again (macRound, tried again while serve is down), and
   // serve back doesn't go on recording what its track.json kept.) ((FIX-2Cl) With the mark's stamp (macMarkKept): his ✕ on a
   // pane on Init that stays (alone in its tab) while the layout's mark is kept on Init leaves no other mark.)
-  if (list === null) { const v = shared(MAC_CHANGED); setShared(MAC_CHANGED, { ...(v && typeof v === "object" && !Array.isArray(v) ? v : {}), forget: { at: Date.now(), keep: [], ...macMarkKept() } }); }
+  if (list === null) { const v = shared(MAC_CHANGED); setShared(MAC_CHANGED, { ...(v && typeof v === "object" && !Array.isArray(v) ? v : {}), forget: { at: macStamp(v), keep: [], ...macMarkKept() } }); }
   return list;
 }
 // ((TRACK-2Cf; the lead's call on TRACK-2Cc's choice 1, Dec 16 2026: an Init set to be watched all the time is spared at a
@@ -377,7 +383,7 @@ export function freshForget() {
   // from before it; a view coming to Init runs the round before it shows any (main.js macGated), closeLeft's runs it at
   // once. An Init watched all the time keeps them (the round asks: comet.open is from before the VM).)
   const mv = shared(MAC_CHANGED);
-  setShared(MAC_CHANGED, { ...macRest(mv), at: Number(mv?.at) || 0, terms: macTermsShared(), forget: { at: Date.now(), keep: [] } });
+  setShared(MAC_CHANGED, { ...macRest(mv), at: Number(mv?.at) || 0, terms: macTermsShared(), forget: { at: macStamp(mv), keep: [] } });
   const kept = new Set([markOf(), ...Object.values(record()).map(paneShows)].filter(Boolean));
   return [...left].filter(id => !kept.has(id) && !(Array.isArray(open) && open.some(s => s?.id === id && s.always === true)));
 }
