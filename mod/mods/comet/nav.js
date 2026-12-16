@@ -183,8 +183,9 @@ export async function macForget(known = null, timeout = OPEN_TIMEOUT, rounds = 2
 // issue 1) The route first, right after "Init is watched all the time", the rest shorter after it: the hint line cuts its
 // words from the end (look.js fit), and the route that ended them was cut in a 900 px pane and in the layout below about
 // 1,880 px. macKept(HERE): from a view showing Init (HERE), whose "…" holds the pin's row, the route alone; ((item 8, the
-// lead's call) from any other, a view showing another space or none (whose "…" has no pin's row), the step that works
-// first: show Init. MAC_KEPT: the latter, for the notes after a close (the view saying it shows Init no more).)
+// lead's call) from any other, a view showing another space or none (whose "…" has no pin's row for Init: another
+// space's, or none), the step that works first: show Init. MAC_KEPT: the latter, for the notes after a close (the view
+// saying it shows Init no more).)
 export const macKept = (here = false) => `${MAC_NAME} is watched all the time (${here ? "" : `show ${MAC_NAME}, then `}\u2026 \u203a Watched all the time stops that): it goes on recording its terminals`;
 export const MAC_KEPT = macKept(false);
 /** ((TRACK-2Cf) Whether Init is watched all the time: view M's word when it shows Init and knows it (its picture's
