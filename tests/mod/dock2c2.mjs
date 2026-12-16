@@ -174,11 +174,13 @@ if (on()) {
   assert.equal(hintText(p), "Move this pane to another tab or space", hintText(p));
   await p.hover(await p.viaMore("top-dock"), false);
   await p.click(await p.viaMore("top-dock"));
+  // ((CAP-2Cm, REV-CAP-2Ck's Low 3) A pane's move is a dock, whose cap closes web › 1's comet pane (this pane spared): its rows
+  // say so first, as the layout's rows do (nav.js moveLead).)
   assert.deepEqual([await rowHint(p, isTab("tb7")), await rowHint(p, isNew("sp2")), await rowHint(p, isTab("tb1")), await rowHint(p, isTab("tb8"))], [
-    "Move this pane to api \u203a server, beside one of its terminals (the keyboard goes to that terminal)",
-    "Move this pane to a new tab in api",
+    "Closes the comet pane in web \u203a 1 \u00b7 Move this pane to api \u203a server, beside one of its terminals (the keyboard goes to that terminal) \u00b7 comet keeps one pane for now",
+    "Closes the comet pane in web \u203a 1 \u00b7 Move this pane to a new tab in api \u00b7 comet keeps one pane for now",
     "This pane is in rift \u203a 1",
-    "web \u203a 1 has a comet already, showing api (one comet a tab): this pane can't move there"], "a pane's Dock where?: a move of this pane");
+    "web \u203a 1 has a comet already, showing api (one comet a tab): this pane can't move there"], "a pane's Dock where?: a move of this pane, (CAP-2Cm) naming the comet pane it closes");
   noErrors(p);
   // The layout, no pane focused: a new tab in the space shown; its comet pane once it has one; no space at all: a new space.
   for (const [label, o, button, row, words] of [

@@ -76,5 +76,23 @@
   "nav.js",
   "!shut.length ? `Empties the comet pane in ${at(empty)} (${stays})`",
   "!shut.length ? `The comet pane in ${at(empty)} stays, showing nothing (${stays})`"
+ ],
+ [
+  "CAP2CM-13 (REV-CAP-2Ck's Low 3) a pane's Dock where? tab rows name the cap's close only in a pane that came back (pickLead): a pane that didn't come back moves and closes the comet pane elsewhere unsaid",
+  "main.js",
+  "text: this.nav.moveLead(`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`)",
+  "text: this.nav.pickLead(`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`)"
+ ],
+ [
+  "CAP2CM-14 (REV-CAP-2Ck's Low 3 and probe 47) a pane's New tab rows name the cap's close only in a pane that came back (pickLead): \"Move this pane to a new tab in solo\" while the move closes the comet pane alone there",
+  "main.js",
+  "text: this.nav.moveLead(`Move this pane to a new tab in ${it.spaceName}`, it.space)",
+  "text: this.nav.pickLead(`Move this pane to a new tab in ${it.spaceName}`, it.space)"
+ ],
+ [
+  "CAP2CM-15 (CAP-2Cm) moveLead works out the move's cap without the New tab row's space (GROWS)",
+  "nav.js",
+  "  moveLead(what, grows = null) { return this.capLead(what, this.movePlan(grows)); }",
+  "  moveLead(what, grows = null) { return this.capLead(what, this.movePlan()); }"
  ]
 ]

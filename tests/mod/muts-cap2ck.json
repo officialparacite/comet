@@ -38,19 +38,19 @@
  [
   "CAP2CK-6 (REV-CAP-2Ch's Low 1) a pane that came back: Dock where?'s tab rows leave out what its move closes",
   "main.js",
-  "text: this.nav.pickLead(`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`)",
+  "text: this.nav.moveLead(`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`)",
   "text: `Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`"
  ],
  [
   "CAP2CK-7 (REV-CAP-2Ch's Low 1) a pane that came back: Dock where?'s New tab rows leave out what its move closes",
   "main.js",
-  "text: this.nav.pickLead(`Move this pane to a new tab in ${it.spaceName}`, it.space)",
+  "text: this.nav.moveLead(`Move this pane to a new tab in ${it.spaceName}`, it.space)",
   "text: `Move this pane to a new tab in ${it.spaceName}`"
  ],
  [
   "CAP2CK-8 (REV-CAP-2Ch's Lows 1 and 2) a pane that came back: a tab row says what its move closes at the end, where a docked pane's hint line cuts it",
   "main.js",
-  "text: this.nav.pickLead(`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`)",
+  "text: this.nav.moveLead(`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`)",
   "text: `Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)${this.nav.movesWords({ kind: \"pick\" })}`"
  ],
  [
@@ -92,8 +92,8 @@
  [
   "CAP2CK-15 (CAP-2Cl) a pane's New tab row works out the cap without its new tab",
   "main.js",
-  "this.nav.pickLead(`Move this pane to a new tab in ${it.spaceName}`, it.space)",
-  "this.nav.pickLead(`Move this pane to a new tab in ${it.spaceName}`)"
+  "this.nav.moveLead(`Move this pane to a new tab in ${it.spaceName}`, it.space)",
+  "this.nav.moveLead(`Move this pane to a new tab in ${it.spaceName}`)"
  ],
  [
   "CAP2CK-16 (CAP-2Cl) the layout's New tab row works out the cap without its new tab",

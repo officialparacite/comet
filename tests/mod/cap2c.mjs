@@ -2097,6 +2097,50 @@ if (on()) {
     assert.deepEqual(closed(w), ["p60"], `(b) the dock: the cap closed p60, as its words said (${JSON.stringify(closed(w))})`);
     noErrors(w);
   }
+  // (c) ((CAP-2Cm, REV-CAP-2Ck's Low 3 and probe 47) A pane that didn't come back (p50), the comet pane p80 emptied (no point,
+  // its copy K running) alone in solo's only tab, where the watch leaves it (it costs nothing): its New tab in solo row says
+  // first that p80 closes (it said only "Move this pane to a new tab in solo"), and the move closes it; its rift › 2 row names
+  // nothing (p80 stays alone and empty).
+  {
+    const w = await moverWorld();
+    w.h.spaces.push(SOLO());
+    w.h.panes.push(cpane("p80", "tb8"));
+    S.setShared("comet.panes", { ...recs(w), new1: { pane: "p80", beside: null, at: 7 } });
+    const k = S.open(w.mod.main.default, { dock: "new1" }, "p80");
+    for (let n = 0; n < 3; n++) { await w.frame(5100); S.draw(k); }
+    assert.deepEqual([w.h.ran.filter(x => x.name === "pane.close").length, Object.keys(recs(w)).sort()], [0, ["new1", "tok1"]], "(c) the watches leave p80, alone and empty");
+    const m = w.monitor();
+    w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    await w.click(await w.viaMore("top-dock"));
+    const i = m.menu.items.findIndex(x => x.kind === "new" && x.space === "sp4"), j = m.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb2");
+    assert.deepEqual([m.menuHint(i)?.text, m.menuHint(j)?.text], [`Closes the comet pane in solo \u203a 1 \u00b7 Move this pane to a new tab in solo \u00b7 ${ONE}`,
+      "Move this pane to rift \u203a 2, beside one of its terminals (the keyboard goes to that terminal)"], `(c) its New tab in solo row names p80's close; its rift › 2 row names nothing (${m.menuHint(i)?.text})`);
+    w.h.ran.length = 0;
+    await w.click(`menu-${i}`);
+    for (let n = 0; n < 6; n++) await S.advance(60);
+    assert.deepEqual([w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), w.h.shared.get("comet.note")?.text ?? null], [["p80", "p50"], `The comet pane in solo \u203a 1 closed: ${ONE}`],
+      `(c) the move: the cap closed p80, as its words said, then this pane its own close (${JSON.stringify(w.h.ran.map(x => x.name))})`);
+    await S.closeCopy(k).catch(() => {});
+    noErrors(w);
+  }
+  // (d) ((CAP-2Cm; CAP-2Ck's what's left 6) A pane that didn't come back, a second counted comet pane p91 in api › server
+  // (showing api) before the watch closes one of them: its rows name p91's close, and its move to rift › 2 closes it.
+  {
+    const w = await moverWorld({ new1: { pane: "p91", beside: "p70", point: "sp2", at: 3 } });
+    w.h.panes.push(cpane("p91", "tb7"));
+    await w.frame(10);
+    const m = w.monitor();
+    w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    await w.click(await w.viaMore("top-dock"));
+    const i = m.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb2"), j = m.menu.items.findIndex(x => x.kind === "new" && x.space === "sp2");
+    assert.deepEqual([m.menuHint(i)?.text, m.menuHint(j)?.text], [`Closes the comet pane in api \u203a server \u00b7 Move this pane to rift \u203a 2, beside one of its terminals (the keyboard goes to that terminal) \u00b7 ${ONE}`,
+      `Closes the comet pane in api \u203a server \u00b7 Move this pane to a new tab in api \u00b7 ${ONE}`], `(d) its rows name p91's close (${m.menuHint(i)?.text})`);
+    w.h.ran.length = 0;
+    await w.click(`menu-${i}`);
+    for (let n = 0; n < 6; n++) await S.advance(60);
+    assert.deepEqual(w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), ["p91", "p50"], `(d) the move: the cap closed p91, as its words said, then this pane its own close (${JSON.stringify(w.h.ran.map(x => x.name))})`);
+    noErrors(w);
+  }
   pass("(CAP-2Cl) a dock into a new tab of a space whose only tab holds a comet pane alone: the cap closes that pane as it runs, and the words before say so (a pane that came back, its New tab row; the layout's New tab row)");
 }
 

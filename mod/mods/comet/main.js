@@ -3804,16 +3804,16 @@ export class Monitor {
       if (there) return pane ? { text: `${it.spaceName} \u203a ${it.label} has a comet already, showing ${this.nav.spaceWord(paneShows(there))} (one comet a tab): this pane can't move there` }
         : { text: `${it.spaceName} \u203a ${it.label} has a comet already, showing ${this.nav.spaceWord(paneShows(there))} (one comet a tab): the keyboard goes to it`, click: "go there" };
       // ((CAP-2C) From the layout with a comet pane elsewhere: a move (nav.js movesWords).) ((CAP-2Ck, REV-CAP-2Ch's Low 1) In
-      // a pane that came back its move closes the comet pane kept elsewhere too (docked()'s cap, this pane spared): what
-      // closes, first (nav.js pickLead; at the end a narrow pane's hint line cut it).)
+      // a pane its move closes the comet panes over the cap too (docked()'s cap, this pane spared): what closes, first (nav.js
+      // moveLead, (CAP-2Cm, REV-CAP-2Ck's Low 3) in every pane; at the end a narrow pane's hint line cut it).)
       const moves = pane ? "" : this.nav.movesWords({ kind: "tab" });
-      return pane ? { text: this.nav.pickLead(`Move this pane to ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`), click: "move it there" }
+      return pane ? { text: this.nav.moveLead(`Move this pane to ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`), click: "move it there" }
         : moves ? { text: `Move comet to ${it.spaceName} \u203a ${it.label}, beside one of its terminals: it opens empty${moves}`, click: "move it there" }
         : { text: `Dock an empty comet in ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`, click: "dock it there" };
     }
     // ((CAP-2Cl) A new tab in its space: one alone in that space's only tab closes as the cap runs (nav.js movesWords).)
     const moves = pane ? "" : this.nav.movesWords({ kind: "tab", grows: it.space });
-    return pane ? { text: this.nav.pickLead(`Move this pane to a new tab in ${it.spaceName}`, it.space), click: "move it there" } : moves ? { text: `Move comet to a new tab in ${it.spaceName}: it opens empty${moves}`, click: "move it there" } : { text: `Dock an empty comet in a new tab in ${it.spaceName}`, click: "dock it there" };
+    return pane ? { text: this.nav.moveLead(`Move this pane to a new tab in ${it.spaceName}`, it.space), click: "move it there" } : moves ? { text: `Move comet to a new tab in ${it.spaceName}: it opens empty${moves}`, click: "move it there" } : { text: `Dock an empty comet in a new tab in ${it.spaceName}`, click: "dock it there" };
   }
   drawMenu(_cx) {
     if (!this.menu) return div().id("comet-menu-none").absolute().left(0).top(0).size(0);

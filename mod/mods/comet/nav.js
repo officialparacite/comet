@@ -946,10 +946,16 @@ export class Nav {
   // ((CAP-2Cm) What a move from this pane does to the other comet panes, as docked()'s cap will do it (capPlan: this pane
   // spared, moved()'s to close; GROWS: a New tab row's space, which the move gives a second tab).)
   movePlan(grows = null) { return this.capPlan(null, this.myPane(), null, grows); }
-  // ((CAP-2Cj, the lead's call 2 on CAP-2Ci) WHAT, a pick's words (the @ list's rows, a tab's, a HEAP row held over the pane),
-  // ((CAP-2Ck) and a move's (its dock button, Dock where?'s rows), in a pane that came back (cameBack): a pick there makes it
-  // the one kept (point), so they say what the cap will close or empty, as a move's words do (capLead, this pane spared); WHAT
-  // alone in any other pane, whose pick changes nothing else. (CAP-2Cl) GROWS: for a move's New tab row, its space.)
+  // ((CAP-2Cm, REV-CAP-2Ck's Low 3) WHAT, a move's words (Dock where?'s tab and New tab rows), in every pane: a pane's own move
+  // is a dock, and docked()'s cap runs for every pane (this pane spared), so its rows say what it will close or empty, as the
+  // layout's rows do (movesWords). In a pane that didn't come back they said only "Move this pane to a new tab in solo" while
+  // the move closed the comet pane alone in solo's only tab (the review's probe 47), and nothing of a second comet pane it
+  // closed. GROWS: a New tab row's space (CAP-2Cl).)
+  moveLead(what, grows = null) { return this.capLead(what, this.movePlan(grows)); }
+  // ((CAP-2Cj, the lead's call 2 on CAP-2Ci) WHAT, a pick's words (the @ list's rows, a tab's, a HEAP row held over the pane)
+  // ((CAP-2Ck) and its dock button's, in a pane that came back (cameBack): a pick there makes it the one kept (point), so they
+  // say what the cap will close or empty, as a move's words do (capLead, this pane spared); WHAT alone in any other pane,
+  // whose pick changes nothing else.)
   pickLead(what, grows = null) { const mine = this.myPane(); return mine && backPanes().has(mine) ? this.capLead(what, this.movePlan(grows)) : what; }
   docked(cx) {
     const d = this.docking, m = this.m;
