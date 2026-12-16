@@ -6381,25 +6381,27 @@ export class Monitor {
     // (DUE: each held row's light as it was first seen, the most it's held: a row touched again while its light waits, or
     // lit later with a newer ripple, joins at the first.)
     const due = this.filesDue ??= new Map();
-    if (!W?.size) { this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; this.filesDrawnLk = L?.lens?.procs ? L.lens.key : null; due.clear(); return all; }
+    if (!W?.size) { this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; this.filesDrawnTk = L?.lens?.procs ? L.lens.target : null; due.clear(); return all; }
     for (const k of [...due.keys()]) if (!W.has(k)) due.delete(k);
     // ((MOD-2C4g, REV-MOD-2C4f's finding 6) What's held worked out in locals and set at the end: a cut in the loop (Herdr
     // stopping a turn that ran too long) leaves the rows held as they were, so the next frame describes the Inspector again
     // as they light; they were let go before the loop, and a cut there left it short of lit rows until a relayout.)
     let by = null, out = null, moved = false, back = false, keys = null;
-    // ((TRACK-2C) A row is kept as it was drawn only through the same narrowing (the layout's lens key: a tracked terminal's or
-    // a search's target, lens.js narrowLens): drawn before the narrowing started (or changed) it holds another process's
+    // ((TRACK-2C) A row is kept as it was drawn only through the same narrowing (((TRACK-2Ch, REV-TRACK-2Cc's Low) the
+    // layout's lens target: the tracked terminal, the search's text, lens.js narrowLens; not its key, which changes with
+    // every new process of the target, so a new command's files were listed at once beside their rows' waiting lights,
+    // spec-checklist 77)): drawn before the narrowing started (or changed) it holds another process's
     // touches, so it waits unlisted for its light as a new one does.) ((TRACK-2Cc, REV-TRACK-2C's Medium 2) Or with no
     // narrowing now: a row drawn under a target holds that target's touches alone, still true once the narrowing ends, so
     // the list keeps it while its light waits; dropping them emptied the Inspector, "0 live files" for about 0.3 s, as he
     // untracked (every cable is aimed again then, so every row waited).)
-    const lk = L?.lens?.procs ? L.lens.key : null, drawnOK = lk === null || (this.filesDrawnLk ?? null) === lk;
+    const tk = L?.lens?.procs ? L.lens.target : null, drawnOK = tk === null || (this.filesDrawnTk ?? null) === tk;
     // ((TRACK-2Cf, REV-TRACK-2Cb's Low 5) The narrowing changed from one target to another (the tracked terminal changed
     // directly, a search changed): its rows listed at once, as they are now, and so kept as drawn while their lights wait,
     // a row new after it waiting as ever. Its touches were there already and only its cables are drawn anew (the re-aim),
     // so holding every row back for its light emptied the Inspector ("0 live files" for about 1 s beside the tree's lit
     // rows), as untracking did before TRACK-2Cc kept the target's rows.)
-    if (lk !== null && (this.filesDrawnLk ?? null) !== null && this.filesDrawnLk !== lk) { this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; this.filesDrawnLk = lk; due.clear(); return all; }
+    if (tk !== null && (this.filesDrawnTk ?? null) !== null && this.filesDrawnTk !== tk) { this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; this.filesDrawnTk = tk; due.clear(); return all; }
     for (let i = 0; i < all.length; i++) {
       const r = all[i];
       let t = r?.key != null ? W.get(r.key) : undefined;
@@ -6413,7 +6415,7 @@ export class Monitor {
       if (old) { out.push(old); if (old !== r) moved = true; }
     }
     const res = out === null ? all : moved ? out.sort(filesOrder) : out;
-    this.filesDrawn = res; this.filesDrawnLk = lk; this.filesHeldBack = back; this.filesHeldKeys = keys;
+    this.filesDrawn = res; this.filesDrawnTk = tk; this.filesHeldBack = back; this.filesHeldKeys = keys;
     return res;
   }
   // ((H2, SPEED-3) The files rows ALL whose tree row isn't gray (History on: a gray row's files are below the line): all of

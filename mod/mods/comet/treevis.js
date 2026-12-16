@@ -240,7 +240,9 @@ export function treeVisible(pic, o = {}) {
   const narrowed = searched || count !== null || lens !== null || track !== null;
   // ((TRACK-2C) NL: the lens every reader takes this set's entries through (V.lens, tree.js L.lens): the chips' (LENS), and
   // while a target narrows, P's (lens.js narrowLens: only P's touches of an entry, only the alerts P's processes raised).)
-  const NL = target ? narrowLens(lens, P, pic) : lens;
+  // ((TRACK-2Ch) Its target: the tracked terminal and the search's text (O.text: filter.js, the same text while a pass
+  // still runs on the ids it found last).)
+  const NL = target ? narrowLens(lens, P, pic, `${track ?? ""}\u0001${searched ? String(o.text ?? o.find ?? "") : ""}`) : lens;
   const on = new Set();
   for (const id of [...P, ...dim]) { const at = byId.get(id)?.at; if (typeof at === "string") on.add(at); }
   const held = new Set(), names = whole ? null : pointedAt(pic, o.point), before = H.kept ?? null;

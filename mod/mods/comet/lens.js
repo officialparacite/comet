@@ -42,9 +42,11 @@ const madeFor = key => { let m = MADE.get(key); if (!m) { if (MADE.size >= 32) M
 // those), and only the alerts P's processes raised (pAlerts, pAlertPaths, times). The chips, when they narrow too, see
 // that entry through their own lens (BASE: theirs, with ⚠'s files those P's alerts name). CHIPS: whether they do: what only
 // the chips do (a program with no row of a kind on dims, its cable fades, a kind's ripples fade: lensLevel, flow.js) acts
-// only then. KEY: the chips' key and P's ids.
+// only then. KEY: the chips' key and P's ids. ((TRACK-2Ch, REV-TRACK-2Cc's Low) TARGET: what narrows, the tracked terminal
+// and the search's text (treevis.js): a new process of the target changes P, so KEY, and leaves TARGET as it was, which
+// is how filesFollow (main.js) tells a change of target.)
 const ALL_TOUCH = Object.freeze(new Set(TOUCH_KINDS));
-export function narrowLens(lens, procs, pic) {
+export function narrowLens(lens, procs, pic, target = null) {
   const P = procs instanceof Set ? procs : new Set(procs ?? []);
   const pAlerts = (Array.isArray(pic?.alerts) ? pic.alerts : []).filter(a => a && typeof a === "object" && typeof a.proc === "string" && P.has(a.proc));
   const paths = new Set(pAlerts.map(a => a.path).filter(p => typeof p === "string"));
@@ -57,7 +59,7 @@ export function narrowLens(lens, procs, pic) {
   const ids = [...P].map(String).sort().join("\u0001");
   const base = lens ? { ...lens, alerts: lens.alert ? paths : NONE } : null;
   return { kinds: lens ? lens.kinds : ALL_TOUCH, alert: lens ? lens.alert : false, alerts: lens?.alert ? paths : NONE, chips: lens !== null, base,
-    procs: P, pkey: `p\u0002${ids}`, pAlerts, pAlertPaths: paths, times, key: `${lens ? lens.key : "*"}|${ids}` };
+    procs: P, pkey: `p\u0002${ids}`, pAlerts, pAlertPaths: paths, times, key: `${lens ? lens.key : "*"}|${ids}`, target };
 }
 /** ((TRACK-2C) The alerts picture PIC's view shows through lens LENS: P's alone when it narrows to a target, else all. */
 export const alertsThrough = (pic, lens) => lens?.procs ? lens.pAlerts : Array.isArray(pic?.alerts) ? pic.alerts : [];

@@ -1484,4 +1484,57 @@ if (on(17)) {
   pass("17: changing the target directly (the tracked terminal, a search) never empties the files Inspector: the new target's rows from the first frame, none of the old target's");
 }
 
+// ---- 18. ((TRACK-2Ch, REV-TRACK-2Cc's Low) a new process of the target waits for its light in the files Inspector --------
+// (17's rule, a change of target listing its rows at once, compared the layout's lens key, which holds the ids of the
+// target's processes: so it fired at every command run in the tracked terminal and every new match of a search, and that
+// command's files were listed at once while their tree rows' lights still waited, about 1 s: spec-checklist 77.) T3's rg
+// re-reads src/t3.rs and src/shared.rs at every picture: (track) T3 tracked, then a cat in T3 reads src/new.rs; (search)
+// "rg" searched, then a second rg, in T1, reads it. For 0.5 s the files Inspector doesn't list src/new.rs (its light is
+// about 1 s away), it lists it by 1.5 s, and at every frame it lists rg's two rows, never 0 live files (REV-TRACK-2Cc's
+// scratch fix, keyed on the target in the change alone, says "0 live files" here for its first frames). Fails on feae5edd
+// (new.rs listed from the first frame).
+if (on(18)) {
+  const CAT = "3@2/cat", RG2 = "1@3/rg";
+  const withNew = (seq, T, how, since) => {
+    const p = scene(seq, T, { rg: true }), t = since + 10, id = how === "track" ? CAT : RG2, name = how === "track" ? "cat" : "rg";
+    p.procs.push(proc(id, name, { terminal: how === "track" ? T3 : T1, argv: [name, "src/new.rs"], started: since - 10, at: "src/new.rs", files: [["src/new.rs", 1, t]], places: [["src/new.rs", "read", t]] }));
+    p.files.push(entry("src/new.rs", [row(id, "read", t)]));
+    return p;
+  };
+  for (const how of ["track", "search"]) {
+    if (!part(how === "track" ? "t" : "s")) continue;
+    const { w, all, m } = await open("layout");
+    const frames = async (ms, mk, look) => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(mk(w.seq, H().clock)); } await all(50); look?.(t); } };
+    await frames(1500, (q, T) => scene(q, T, { rg: true }));
+    if (how === "track") await dropOnButton(all); else await searchFor(w, all, "rg");
+    await frames(1500, (q, T) => scene(q, T, { rg: true }));
+    assert(how === "track" ? m.tracked()?.terminal === T3 : m.filters.good === "rg", `(18 ${how}: narrowed to rg)`);
+    if (how === "search") {
+      // (The set the search keeps while a busy build's pass goes on over a few ticks (filter.js kept: the ids it found
+      // last) has the search's own target: a pass going on is no change of target.)
+      const F = m.filters, t0 = F.last?.lens?.target;
+      F.going = { find: F.good, space: RIFT, passes: 1 };
+      const k = F.visible(F.lastPic, m.now(), m.T);
+      F.going = null;
+      assert(typeof t0 === "string" && t0.endsWith("rg") && k?.found?.size && k.lens?.target === t0,
+        `18 search: the set kept while a pass goes on narrows to the search's own target (${JSON.stringify([t0, k?.lens?.target, k?.found?.size])})`);
+      await all(10);
+    }
+    const since = H().clock, early = [], gaps = [];
+    let last = [];
+    await frames(1500, (q, T) => withNew(q, T, how, since), t => {
+      const ids = new Set(idsIn(w.root)), head = text(w.byId("files-head")), n = num(head);
+      const rows = [...ids].filter(x => x.startsWith("files-row:")).map(x => x.slice(10));
+      if (t < 500 && rows.includes("src/new.rs")) early.push(`${t} ms`);
+      if (!rows.includes("src/t3.rs") || !rows.includes("src/shared.rs") || n === 0) gaps.push(`${t} ms: [${rows.join(" ")}] "${head.slice(0, 20)}"`);
+      last = rows;
+    });
+    assert(!early.length, `18 ${how}: ${how === "track" ? "a cat in the tracked terminal" : "a second rg the search matches"} reads src/new.rs: the files Inspector waits for its row's light before listing it (feae5edd: listed at ${early.slice(0, 3).join(", ")})`);
+    assert(last.includes("src/new.rs"), `18 ${how}: src/new.rs listed once its light came (1.5 s on: [${last.join(" ")}])`);
+    assert(!gaps.length, `18 ${how}: at every frame the files Inspector lists rg's rows and never says 0 live files (${gaps.slice(0, 3).join("; ")})`);
+    noErrors(w);
+  }
+  pass("18: a new process of the target (a command in the tracked terminal, a new match of the search) has its files listed as their rows light, the target's other rows listed at every frame");
+}
+
 console.log(`\n${passed} passed`);
