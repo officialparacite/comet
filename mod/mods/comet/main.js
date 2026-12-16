@@ -3298,8 +3298,14 @@ export class Monitor {
     else this.nav.saved = null;
     // ((TRACK-2Cf) But not an Init watched all the time: spared (nav.js macAlways), as comet-core goes on recording it.)
     const mac = ends && isMac(this.space?.id) && !macAlways(this) ? macForget(this.macTerms ?? null, 240, 1) : null;
-    for (const id of this.nav.ending) this.nav.emptyPanes(id);
+    // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) Their close's answer comes to no one once this copy has gone (Herdr runs the command
+    // to its end but drops its answer with the copy's tasks), so comet.open went on listing them and RAM's icon said
+    // comet-core still records them: dropped from comet.open now, their close on its way, comet.open asking the next copy to
+    // ask comet-core's own list, in case it refused (Nav openWithout, askOpen).)
+    const left = [...this.nav.ending];
+    for (const id of left) this.nav.emptyPanes(id);
     this.nav.ending.clear();
+    if (left.length) this.nav.openWithout(left);
     // ((RENDERCUT-2C) The pump's timer, when this copy holds it, stops (pump.js: another copy's render arms its own).)
     pumpLeave(this);
     // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 9) And a cut render's mark that names this copy: with no other comet render to
@@ -3352,7 +3358,11 @@ export class Monitor {
     // close it at the next start anyway: Nav closeLeft.))
     if ((gone || (ends && (this.form !== "pane" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
       this.nav.letGone = this.space.id;
-      await Promise.all([core(["close", "--space", this.space.id], 240), mac]);
+      // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) comet.open from the close's answer, as every close writes it (SWITCH_KEEPS false
+      // left rift listed, RAM's icon saying comet-core still records it); none in time (comet-core slow: Herdr stops it at
+      // 240 ms), the next copy asks (Nav openAsk).)
+      const [a] = await Promise.all([core(["close", "--space", this.space.id], 240), mac]);
+      if (a?.ok && a.answer?.kind === "open") this.nav.share(a.answer); else if (a?.code === "timeout") this.nav.openAsk();
       return;
     }
     // The owner has looked: the alert count starts again from now (close() has 250 ms).
@@ -6374,6 +6384,12 @@ export class Monitor {
     // the list keeps it while its light waits; dropping them emptied the Inspector, "0 live files" for about 0.3 s, as he
     // untracked (every cable is aimed again then, so every row waited).)
     const lk = L?.lens?.procs ? L.lens.key : null, drawnOK = lk === null || (this.filesDrawnLk ?? null) === lk;
+    // ((TRACK-2Cf, REV-TRACK-2Cb's Low 5) The narrowing changed from one target to another (the tracked terminal changed
+    // directly, a search changed): its rows listed at once, as they are now, and so kept as drawn while their lights wait,
+    // a row new after it waiting as ever. Its touches were there already and only its cables are drawn anew (the re-aim),
+    // so holding every row back for its light emptied the Inspector ("0 live files" for about 1 s beside the tree's lit
+    // rows), as untracking did before TRACK-2Cc kept the target's rows.)
+    if (lk !== null && (this.filesDrawnLk ?? null) !== null && this.filesDrawnLk !== lk) { this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; this.filesDrawnLk = lk; due.clear(); return all; }
     for (let i = 0; i < all.length; i++) {
       const r = all[i];
       let t = r?.key != null ? W.get(r.key) : undefined;
@@ -6516,8 +6532,10 @@ export class Monitor {
       case "files-row": {
         const r = (this.F?.rows ?? []).find(x => x.path === it.path);
         if (!r) return { text: shown(this.pathView(it.path)), click: null };
-        // ((SHOW-M2, part ENG-LAG) A late touch's real time.)
-        const e = (this.pic?.files ?? []).find(x => x?.path === r.path) ?? (this.pic?.outside ?? []).find(x => x?.path === r.path), real = typeof e?.real === "number" ? e.real : null;
+        // ((SHOW-M2, part ENG-LAG) A late touch's real time.) ((TRACK-2Cf, REV-TRACK-2Cb's Low 4) The narrowed view's own: the
+        // entry as its narrowing has it (narrowEntry, as the row's tree words take it), whose `real` lens.js moves by the
+        // whole entry's delay, the delay changes.js gave every touch of it: the target's own touch time, not another's.)
+        const e = this.narrowEntry((this.pic?.files ?? []).find(x => x?.path === r.path) ?? (this.pic?.outside ?? []).find(x => x?.path === r.path)), real = typeof e?.real === "number" ? e.real : null;
         // ((MOD-2C4d, issue 11) A move's old name "moved away", as its tree row's words say.) ((MOD-2C4e, the review of
         // MOD-2C4d's issue 6) Reads that were all details reads (a stat: ls -la, the prompt) "details read N\u00d7".)
         const did = r.kinds.map(kindSaid).join(", "), when = real !== null ? ` \u00b7 last ${lateWords(real, this.now())}` : r.last != null ? ` \u00b7 last ${ago(this.now() - r.last)}${ago(this.now() - r.last) === "now" ? "" : " ago"}` : "";
@@ -7081,7 +7099,9 @@ export default class Comet extends View {
     else {
       const left = freshForget();
       this.monitor = new Monitor(cx); this.monitor.root = this;
-      if (left) cx?.timer?.after?.(0, c => this.monitor?.nav.closeLeft(left, c, true));
+      // ((TRACK-2Cf) And comet-core's own list asked once when a copy that ended before its close's answer left comet.open
+      // so marked (Nav askOpen): only then, so no other start sets a timer.)
+      if (left || shared(OPEN)?.ask === true) cx?.timer?.after?.(0, c => { const n = this.monitor?.nav; if (left) n?.closeLeft(left, c, true); n?.askOpen(c); });
     }
   }
   // ((RENDERCUT-2Cc) This root's cut render asked again (Monitor.renderCut): from a 0 ms timer of CX's (a render's cx can't

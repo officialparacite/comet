@@ -1114,6 +1114,10 @@ if (on(13)) {
 // Fails on f7d438c5 (the next layout showed rift, tracked T3 and searched rg). (b) SWITCH_KEEPS false (nav.js keepSwitch,
 // test-only): ← RAM forgets the mark and the track and asks comet-core to stop recording rift; on Init, it also stops the
 // terminal Init records. Fails on f7d438c5 with SWITCH_KEEPS false (track2cc's scratch copy: no close asked).
+// ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) And comet.open: (a) no longer lists rift once comet-core has closed it, though the copy
+// had gone before its answer (the fake runs a closed copy's command to its end, as Herdr does), the next copy asking
+// comet-core's own list once; (b) written from the close's answer; (t) comet-core too slow for close()'s 240 ms: rift kept,
+// marked, the next copy asking. (a) and (b) fail on ea6bf550.)
 if (on(14)) {
   if (part("a")) {
     const { w, m } = await open("layout", { shared: { "comet.panes": PANE_REC }, panes: [TERM(1), PANE, TERM(3)] });
@@ -1135,11 +1139,18 @@ if (on(14)) {
     const kept = { mark: w.h.shared.get("comet.mark") ?? null, track: w.h.shared.get("comet.track") ?? null, find: w.h.shared.get(`comet.place.${RIFT}`)?.find ?? null, point: w.h.shared.get("comet.panes")?.tok1?.point ?? null };
     assert(!kept.mark && !kept.track && !kept.find && !kept.point, `14a: Q, then ← RAM before comet-core answered: the mark, the track, the search and the pane's pick forgotten (f7d438c5: ${JSON.stringify(kept)})`);
     assert(w.core.calls.some(c => c.join(" ") === `close --space ${RIFT}`), "14a: comet-core asked to stop recording rift");
+    // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) comet-core closed rift (the fake runs a closed copy's command to its end, as Herdr
+    // does, dropping only its answer), and comet.open no longer lists it, so RAM's icon says nothing is recorded.)
+    const listed = () => (w.h.shared.get("comet.open")?.spaces ?? []).map(s => s.id);
+    assert(!w.core.open.has(RIFT) && !listed().includes(RIFT), `14a: Q, then ← RAM before comet-core answered: comet-core closed rift, and comet.open no longer lists it (ea6bf550: ${JSON.stringify({ open: [...w.core.open.keys()], listed: listed() })})`);
     const v = S.open(w.mod.main.default, {});
     w.views = [v, p];
     const all2 = draws({ root: v }, [p]);
     await all2(10); await all2(10);
     assert(!v.monitor.space && !v.monitor.tracked() && !v.monitor.filters.good && !p.monitor.space, `14a: back in comet: no space, nothing tracked, no search; the pane shows nothing (${JSON.stringify({ space: v.monitor.space?.id, pane: p.monitor.space?.id })})`);
+    // (The next copy asks comet-core's own list once, in case it refused the close: comet.open as comet-core has it.)
+    assert(w.core.calls.filter(c => c.join(" ") === "open").length === 1 && w.h.shared.get("comet.open")?.ask !== true && !listed().includes(RIFT),
+      `14a: the next copy asked comet-core which spaces it records, once (${JSON.stringify({ asks: w.core.calls.filter(c => c.join(" ") === "open").length, open: w.h.shared.get("comet.open") })})`);
     noErrors(w);
   }
   if (part("b")) {
@@ -1153,6 +1164,9 @@ if (on(14)) {
     await S.advance(500); await S.settle();
     const left = { mark: w.h.shared.get("comet.mark") ?? null, track: w.h.shared.get("comet.track") ?? null, closed: w.core.calls.some(c => c.join(" ") === `close --space ${RIFT}`) };
     assert(!left.mark && !left.track && left.closed, `14b: SWITCH_KEEPS false, ← RAM: the mark and the track forgotten and comet-core asked to stop recording rift (f7d438c5: ${JSON.stringify(left)})`);
+    // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) comet.open from that close's answer: rift no longer listed.)
+    const listed = (w.h.shared.get("comet.open")?.spaces ?? []).map(s => s.id);
+    assert(!w.core.open.has(RIFT) && !listed.includes(RIFT), `14b: SWITCH_KEEPS false, ← RAM: comet.open no longer lists rift (ea6bf550: ${JSON.stringify(listed)})`);
     noErrors(w);
     // (Init the same way: its terminal stopped too.)
     const w2 = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [TERM(1), TERM(3), TERM4], focused: FOCUS, shared: { "comet.mark": { space: MACID, at: 1 } } });
@@ -1168,7 +1182,27 @@ if (on(14)) {
       `14b: SWITCH_KEEPS false, ← RAM from Init: comet-core stops recording T4 and Init (${JSON.stringify(w2.core.tracks)})`);
     noErrors(w2);
   }
-  pass("14: Q then ← RAM before comet-core answered forgets the mark, the track, the search and the pane's pick at once, comet-core still asked to close; with SWITCH_KEEPS false a switch is a whole close: comet-core asked to stop recording the space, and on Init the terminal it records");
+  // (t) ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) SWITCH_KEEPS false and comet-core too slow for close()'s 240 ms (600 ms): Herdr
+  // stops the close, so comet.open keeps rift, marked for the next copy, which asks comet-core's own list once.)
+  if (part("t")) {
+    const { w, all } = await open("layout");
+    w.mod.main.keepSwitch?.(false);
+    await busy(w, all, 300, { rg: true });
+    w.core.sleep.close = 600;
+    await w.click("top-back");
+    const q = S.closeCopy(w.root);
+    await S.advance(300); await q; await S.advance(500); await S.settle();
+    const was = w.h.shared.get("comet.open");
+    assert(w.core.open.has(RIFT) && was?.ask === true && (was.spaces ?? []).some(s => s.id === RIFT), `14t: SWITCH_KEEPS false, comet-core too slow: the close stopped, comet.open keeps rift, marked to be asked (${JSON.stringify(was)})`);
+    w.core.sleep.close = 0;
+    const v = S.open(w.mod.main.default, {});
+    w.views = [v];
+    const all2 = draws({ root: v }, []);
+    await all2(10); await all2(10);
+    assert(w.core.calls.filter(c => c.join(" ") === "open").length === 1 && w.h.shared.get("comet.open")?.ask !== true, `14t: the next copy asked comet-core which spaces it records, once (${JSON.stringify(w.h.shared.get("comet.open"))})`);
+    noErrors(w);
+  }
+  pass("14: Q then ← RAM before comet-core answered forgets the mark, the track, the search and the pane's pick at once, comet-core still asked to close, and comet.open no longer lists the space (the next copy asks comet-core's own list); with SWITCH_KEEPS false a switch is a whole close: comet-core asked to stop recording the space, comet.open from its answer (asked again by the next copy when it's too slow), and on Init the terminal it records");
 }
 
 // ---- 15. ((TRACK-2Cf; the lead's call on TRACK-2Cc's choice 1) an Init watched all the time is spared at a close ----------
@@ -1343,6 +1377,79 @@ if (on(15)) {
     noErrors(w);
   }
   pass("15: an Init watched all the time is spared at a close: the layout's Q, a pane's ✕, Herdr closing its tab, a quit and the next start, the mark moved off it, ← RAM with SWITCH_KEEPS false, a lone pane's ✕ and its tab's close each leave comet-core recording the terminal dropped on it, and say so where a close is said");
+}
+
+// ---- 16. ((TRACK-2Cf, REV-TRACK-2Cb's Low 4) a files row's hover time in a narrowed view is the target's own -------------
+// (main.js's files row took `real`, a late touch's own time, from the whole entry: tracking T3, src/shared.rs's row said
+// "last" at ssh's write, while its tree row's words said rg's.) Both touches of src/shared.rs came 5 s late (comet-core held
+// them: `real` the newest touch's own time; `last` and every who row their arrival), rg's read 3 s before ssh's write. T3
+// tracked: the files row's words give rg's read's own time, not ssh's; untracked, ssh's (a guard). Fails on ea6bf550.
+if (on(16)) {
+  const D = 5000, hms = t => new Date(t).toISOString().slice(11, 19);
+  const late = (seq, T) => {
+    const p = scene(seq, T, { rg: true }), tr = T - 3000, tw = T - 50;
+    p.files = p.files.map(e => e.path === "src/shared.rs" ? entry("src/shared.rs", [row(SSH, "write", tw), row(RG, "read", tr)], { real: tw - D }) : e);
+    const at = f => f[0] === "src/shared.rs" ? [f[0], f[1], tr] : f;
+    p.procs = p.procs.map(x => x.id === RG ? { ...x, files: x.files.map(at), places: x.places.map(at) } : x);
+    return p;
+  };
+  const { w, all, m } = await open("layout");
+  const go = async ms => { for (let t = 0; t < ms; t += 250) { w.seq = (w.seq ?? 0) + 1; w.core.push(late(w.seq, H().clock)); await all(250); } };
+  await go(1000);
+  // (The words with the pointer on its files row, and the two touches' own times as the view's picture has them: the
+  // entry's real is ssh's, the newest; rg's is its who row's arrival less the entry's delay.)
+  const words = async () => {
+    assert(w.byId("files-row:src/shared.rs"), `(16: src/shared.rs has a files row: ${w.ids(x => x.startsWith("files-row:")).join(",")})`);
+    await w.hover("files-row:src/shared.rs"); const t = text(w.byId("hint-text")); await w.hover("files-row:src/shared.rs", false);
+    const e = (m.pic?.files ?? []).find(x => x?.path === "src/shared.rs"), rg = (e?.who ?? []).find(x => x[0] === RG);
+    assert(e && typeof e.real === "number" && rg, `(16: the picture's src/shared.rs is late, rg among its touches: ${JSON.stringify(e)})`);
+    return { t, rg: rg[3] - (e.last - e.real), ssh: e.real };
+  };
+  await dropOnButton(all);
+  await go(1500);
+  assert(m.tracked()?.terminal === T3, "(16: T3 tracked)");
+  const tr = await words();
+  assert(tr.t.includes(hms(tr.rg)) && !tr.t.includes(hms(tr.ssh)), `16: T3 tracked: src/shared.rs's files row says rg's read's own time (${hms(tr.rg)}), not ssh's write's (${hms(tr.ssh)}): ${tr.t}`);
+  await w.click("top-track-x");
+  await go(1500);
+  const un = await words();
+  assert(un.t.includes(hms(un.ssh)), `(16: untracked, the row says ssh's write's time, the newest: ${un.t})`);
+  noErrors(w);
+  pass("16: a files row's hover time in a narrowed view is the target's own touch time (a late touch's real time narrowed), not another process's; untracked, the newest touch's again");
+}
+
+// ---- 17. ((TRACK-2Cf, REV-TRACK-2Cb's Low 5) changing the target directly never empties the files Inspector -------------
+// (T3 tracked, then T1's HEAP row let go on RAM's button: TRACK-2C's lens check dropped every row drawn under T3 and T1's
+// waited for their lights, the cables drawn anew, so the files Inspector said "0 live files" for about 1 s while the tree
+// lit T1's rows.) No alert, T3's rg and T1's ssh busy: (track) T3 tracked a while, then T1; (search) a search for rg, then
+// "ssh" pasted over it at once. At every frame for 1.5 s the files Inspector lists rows, never says 0 live files and lists
+// no row of T3's alone (src/t3.rs): T1's rows (src/t1.rs, notes/t1.md) from the first frame. (track) fails on ea6bf550;
+// (search) is a guard: it showed no gap before either.
+if (on(17)) {
+  const quiet = (s, T, o) => { const p = scene(s, T, o); p.alerts = []; p.unseen = 0; p.outside = [];
+    p.procs = p.procs.map(x => x.id === SSH ? { ...x, at: "src/t1.rs", files: x.files.filter(f => f[0] !== KEY), places: x.places.filter(f => f[0] !== KEY) } : x); return p; };
+  for (const how of ["track", "search"]) {
+    if (!part(how === "track" ? "t" : "s")) continue;
+    const { w, all, m } = await open("layout");
+    const frames = async (ms, look) => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(quiet(w.seq, H().clock, { rg: true })); } await all(50); look?.(t); } };
+    await frames(1500);
+    if (how === "track") await dropOnButton(all); else await searchFor(w, all, "rg");
+    await frames(1500);
+    const ids0 = new Set(idsIn(w.root));
+    assert(ids0.has("files-row:src/t3.rs") && !ids0.has("files-row:src/t1.rs"), `(17 ${how}: narrowed to rg, the files Inspector lists rg's rows alone: ${[...ids0].filter(x => x.startsWith("files-row:"))})`);
+    if (how === "track") { S.setShared("comet.track", { space: RIFT, terminal: T1, label: "&1 ssh pc", at: Date.now() }); await all(); }
+    else S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("ssh", cx); m.filters.typeKey({ key: "escape" }, cx); });
+    const bad = [], look = t => {
+      const ids = new Set(idsIn(w.root)), head = text(w.byId("files-head")), n = num(head);
+      const rows = [...ids].filter(x => x.startsWith("files-row:")).map(x => x.slice(10));
+      if (!rows.includes("src/t1.rs") || !rows.includes("notes/t1.md") || rows.includes("src/t3.rs") || n === 0) bad.push(`${t} ms: [${rows.join(" ")}] "${head.slice(0, 20)}"`);
+    };
+    await frames(1500, look);
+    assert(how !== "track" || m.tracked()?.terminal === T1, "(17: T1 tracked now)");
+    assert(!bad.length, `17 ${how === "track" ? "the tracked terminal changed from T3 to T1" : "the search changed from rg to ssh"}: every frame's files Inspector lists T1's rows and no row of T3's alone, and never says 0 live files (ea6bf550: ${bad.slice(0, 3).join("; ")})`);
+    noErrors(w);
+  }
+  pass("17: changing the target directly (the tracked terminal, a search) never empties the files Inspector: the new target's rows from the first frame, none of the old target's");
 }
 
 console.log(`\n${passed} passed`);

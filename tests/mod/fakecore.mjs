@@ -616,9 +616,19 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       // Herdr can't start it (src/mods.rs run_blocking: "cannot run <program>: <the system's reason>").
       if (core.mode === "missing") return later().then(() => { throw hostError("exec", `cannot run ${rec?.command}: No such file or directory (os error 2)`); });
       if (core.mode === "unrunnable") return later().then(() => { throw hostError("exec", `cannot run ${rec?.command}: Permission denied (os error 13)`); });
-      // A slow comet-core: nothing for a while; stopped by Herdr meanwhile, it does nothing more.
+      // A slow comet-core: nothing for a while; stopped by Herdr meanwhile, it does nothing more. ((TRACK-2Cf, REV-TRACK-2Cb's
+      // Low 3) Its copy closed meanwhile, the command still runs to its end, as Herdr runs it on its own thread (v0.1.21
+      // mods.rs exec_future), and only its answer is dropped with the copy's tasks (scheduler.rs): a timer of no copy's,
+      // its answer kept from a copy closed by then.)
       const nap = core.sleep[args[0]] ?? 0;
-      if (nap > 0) return onClock(nap, rec).then(() => rec?.timedOut ? new Promise(() => {}) : core.answer(args, opts, rec));
+      if (nap > 0) {
+        const copy = rec?.view ?? null;
+        return new Promise(r => host.timers.push({ at: host.clock + nap, sleep: true, view: null, copy: null, fn: () => {
+          if (rec?.timedOut) return;
+          const a = core.answer(args, opts, rec);
+          if (!(copy && host.deadCopies?.has(copy))) r(a);
+        } }));
+      }
       return core.answer(args, opts, rec);
     },
     answer(args, _opts, rec) {
