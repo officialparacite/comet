@@ -111,22 +111,26 @@ let current = null;
 // world starts, or as the run ends): Herdr draws every copy's root again for it (a render writing what a render reads
 // loops), and the stub's draw clears a view's mark after its render where Herdr clears it before (view.rs), so the stub
 // alone would never show it. comet writes none in a render.)
-function renderWritten(h) {
-  const k = h?.renderWrites;
-  if (!k?.length) return;
-  const keys = [...new Set(k)].join(", ");
-  h.renderWrites = [];
-  throw new Error(`a shared value written during a render (${keys}): Herdr draws every copy's root again for it (stub.mjs setShared's h.renderWrites)`);
+// ((POLISH-2Cb, REV-MERGE-2M2i's Nit) Every host's: stub.mjs renderLog() keeps a record of each host made (world()'s and the
+// ones a check makes with S.newHost: soak's reload sections' new build, f2, fp, r2fc, verify), not only world()'s own.)
+function renderWritten() {
+  const log = S.renderLog();
+  for (const rec of log) {
+    if (!rec.writes?.length) continue;
+    const keys = [...new Set(rec.writes)].join(", ");
+    rec.writes = [];
+    throw new Error(`a shared value written during a render (${keys}; host ${rec.n} of ${log.length}): Herdr draws every copy's root again for it (stub.mjs setShared's h.renderWrites)`);
+  }
 }
 process.on("exit", () => {
-  const k = globalThis.__cometHost?.renderWrites;
-  if (!k?.length) return;
-  process.stderr.write(`harness: a shared value written during a render (${[...new Set(k)].join(", ")})\n`);
+  const bad = S.renderLog().filter(rec => rec.writes?.length);
+  if (!bad.length) return;
+  process.stderr.write(`harness: a shared value written during a render (${bad.map(rec => `host ${rec.n}: ${[...new Set(rec.writes)].join(", ")}`).join("; ")})\n`);
   process.exitCode = 1;
 });
 export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {}, props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off", stubShared = null } = {}) {
   const mod = await loadMod();
-  renderWritten(current?.h);
+  renderWritten();
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
   // ((SHOW-M5) A world is a new Herdr window: a new VM, so no settings window an earlier world left open is counted
   // (comet's settings.js keeps them on globalThis; the stub never closes a world's overlay copies).)
@@ -165,7 +169,7 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   const w = { h, core, mod, root: null };
   current = w;
   w.open = () => { w.root = S.open(mod.main.default, props); return w.root; };
-  w.draw = () => { const out = S.draw(w.root); renderWritten(h); return out; };
+  w.draw = () => { const out = S.draw(w.root); renderWritten(); return out; };
   w.tree = () => S.tree(w.root);
   w.frame = async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); w.rendered = w.draw(); return w.tree(); };
   w.monitor = () => w.root.monitor;

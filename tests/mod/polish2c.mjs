@@ -17,6 +17,7 @@
 //             strips, in a wide and a medium layout and a medium and a narrow docked pane; its words;
 //   busyoff   Settings › Show › Busy folders open turned off mid-spell with no frame drawn (REV-FINALBUSY-2C's Nit 1): the
 //             next picture's take, at once and in stages, lets the busy mark go at its start (main.js stageBegin);
+//   guard     the harness's render-write guard (REV-MERGE-2M2i's Nit): a host a check makes itself is read too;
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -440,6 +441,23 @@ if (on("busyoff")) {
     out[how] = `${seen.begins.length} take start${seen.begins.length === 1 ? "" : "s"}, warmRows ${seen.warms.length}x from it, ${seen.early.filter(Boolean).length} relayout warm${seen.early.filter(Boolean).length === 1 ? "" : "s"} before it`;
   }
   pass(`Settings › Show › Busy folders open turned off mid-spell with no frame drawn: the next picture's take lets the mark go at its start and warms no rows, at once (${out["at once"]}) and in stages (${out["in stages"]})`);
+}
+
+// ---- guard: the render-write guard reads every host (REV-MERGE-2M2i's Nit) ---------------------------------------------
+// (A host a check makes itself (S.newHost, as soak's reload sections make a new build's, f2, fp, r2fc and verify their own)
+// whose render writes a shared value: the next world() fails, naming it (stub.mjs renderLog). 8ac49200's guard read only
+// world()'s own host: that write was seen at exit at most, and only when its host was the last made.)
+if (on("guard")) {
+  const { builderMethods, COMMANDS } = await import("./harness.mjs");
+  await world({ pics: [] });
+  const hB = S.newHost({ methods: builderMethods(), commands: COMMANDS, spaces: [] });
+  hB.phase = "render"; S.setShared("comet.zz-guard", 1); hB.phase = null;
+  let err = null;
+  try { await world({ pics: [] }); } catch (e) { err = e; }
+  assert(err && /written during a render \(comet\.zz-guard; host \d+ of \d+\)/.test(err.message), `the next world() fails on another host's render write (${err?.message ?? "nothing thrown"})`);
+  const w = await world({ pics: [] });
+  noErrors(w);
+  pass(`the render-write guard reads every host made: a write in the render of a host S.newHost made (not world()'s) fails the next world(), named (${err.message.slice(0, 70)}…)`);
 }
 
 console.log(`${passed} passed`);
