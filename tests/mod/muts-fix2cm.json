@@ -96,10 +96,10 @@
 "null, true);"
 ],
 [
-"FXM-17 (item 3) partLooks keeps the layout it last worked on through a spell with no rows apart (main.js partL; track2c 30)",
+"FXM-17 (item 3) partLooks' memo holds the layouts it worked on (main.js partSigs a Map; track2c 31m)",
 "main.js",
-"    const keys = F.apartKeys(F.now), S = this.partSig ?? null, same = this.partL === L;\n    this.partL = L;\n    if (keys === null && S === null) return false;",
-"    const keys = F.apartKeys(F.now), S = this.partSig ?? null, same = this.partL === L;\n    if (keys === null && S === null) return false;\n    this.partL = L;"
+"PS = this.partSigs ??= new WeakMap(),",
+"PS = this.partSigs ??= new Map(),"
 ],
 [
 "FXM-18 (item 3) a ripple's own part's light not its Row life's start (flow.js take's litSet; track2c 31l)",

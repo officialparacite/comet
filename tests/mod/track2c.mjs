@@ -2812,8 +2812,9 @@ if (on(30)) {
 // just born; the row's one ripple ssh's): ssh's pencil drawn with ssh's ripple, before rg's cable lands (it doesn't wait for
 // rg's), rg's eye no sooner than rg's cable has landed and by the frame after; (r) the same with ssh's own read of it 12 ms
 // before rg's (the row's read part rg's, the newest reader's): an eye at every frame from ssh's pencil, ssh's own until rg's
-// comes; (l) at Row life 1 s, a row whose ripple is rg's own, replacing ssh's on its way, lives from rg's own light; (w) section
-// 20's whole view (rg appears reading
+// comes; (l) at Row life 1 s, a row whose ripple is rg's own, replacing ssh's on its way, lives from rg's own light; (k) rg's
+// earlier eye kept as drawn beside ssh's new pencil, the files Inspector's kinds each in its process's colour; (m) a layout
+// replaced while a row's parts light apart is let go; (w) section 20's whole view (rg appears reading
 // src/shared.rs, which ssh writes every picture; rg's ripple replaces ssh's on its way): ssh's pencil with ssh's ripple, rg's eye
 // no sooner than rg's own ripple can have run (its cable grown RIPPLE_MS before) and the row in rg's colour no sooner either.
 // At every frame (in (w) from the row's first part drawn: the view's first moments list its first picture at once, as ever) the
@@ -2904,6 +2905,25 @@ if (on(31)) {
     assert(seen.every(x => x.L?.icons.some(i => i[0] === "eye" && i[1] === rgC)), `31k: rg's eye at every frame (its earlier read as drawn, then its new one) (${sayF(seen.filter(x => !x.L?.icons.some(i => i[0] === "eye" && i[1] === rgC)), cols)})`);
     const off = agree(seen);
     assert(!off.length, `31k: at every frame the files Inspector lists src/plain.rs's kinds as the tree draws its icons, in their colours, 👁 and ✏ counting the rows drawn (${sayF(off, cols)})`);
+    noErrors(w);
+  }
+  // ((FIX-2Cm, item 3) (m) 31n's scene, the layout replaced (a new picture) while src/plain.rs's parts light apart, then 1.5 s
+  // more: that layout let go (a WeakRef to it gone after a collection): the parts' memo holds no layout.)
+  if (part("m")) {
+    const v8 = (await import("node:v8")).default, vm = (await import("node:vm")).default;
+    v8.setFlagsFromString("--expose-gc");
+    const gc = vm.runInNewContext("gc"), collect = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); gc(); gc(); };
+    const P = "src/plain.rs";
+    const { w, all, m, take, frames } = await SP.open([SSH]);
+    take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950); take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(450);
+    take([[RG, P, "read", -48], [SSH, P, "write", -30]], [SSH, RG]); await all(10);
+    for (let t = 0; t < 450; t += 50) await all(50);
+    const k = m.L.rowOf.get(P), apart = m.flow.apartKeys(m.flow.now)?.has(k) === true, ref = new WeakRef(m.L);
+    take(); await all(10);
+    assert(apart && ref.deref() !== m.L, `(31m: the layout replaced while src/plain.rs's parts light apart: ${apart})`);
+    for (let t = 0; t < 1500; t += 50) { if (t % 250 === 0 && t > 0) take(); await all(50); }
+    await collect();
+    assert(ref.deref() === undefined, "31m: a layout replaced while a row's parts lit apart let go after a collection (the parts' memo holds no layout)");
     noErrors(w);
   }
   // ((l) Row life 1 s: ssh writes src/q2.rs, rg (its cable just born) reads it 100 ms later, its ripple replacing ssh's on its way:

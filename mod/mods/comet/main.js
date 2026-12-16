@@ -5224,15 +5224,15 @@ export class Monitor {
   // drawn whoever's it was, as no process left the view), or (OWN_PART) as the processes lit so far did that kind, when none
   // was drawn: ssh's pencil with ssh's ripple, rg's eye when rg's cable has landed. The files Inspector lists it, and the chips
   // count it, by those parts (filesFollow: the record's APART; LiveCounts.asDrawn). Worked out again when a part lights (the
-  // processes whose light is still to come changed: PART_SIG) or the layout is another; a row nothing of which has lit yet is
+  // processes whose light is still to come changed: PART_SIGS) or the layout is another; a row nothing of which has lit yet is
   // drawn as last drawn, as every waiting row. Whether a record changed (flowRowsDue: drawn again).
   partLooks() {
     const F = this.flow, L = this.L, R = L?.row;
-    if (!F || !(R instanceof Map) || F.took !== L || F.first) { this.partSig = null; this.partL = null; return false; }
-    // ((PART_L: the layout they were worked out for, the drawn one's, never an older one's: a spell without frames would keep
-    // its picture.)
-    const keys = F.apartKeys(F.now), S = this.partSig ?? null, same = this.partL === L;
-    this.partL = L;
+    if (!F || !(R instanceof Map) || F.took !== L || F.first) return false;
+    // (PART_SIGS: by layout, what each row's parts waited on when its record was last made; a WeakMap, so it holds no layout:
+    // one kept for itself held an emptied pane's picture, layout and index (share2c), and a hidden window's first picture
+    // through a spell with no rows apart (track2c 30).)
+    const keys = F.apartKeys(F.now), PS = this.partSigs ??= new WeakMap(), S = PS.get(L) ?? null;
     if (keys === null && S === null) return false;
     const sig = new Map(), pic = this.pic, root = this.list?.pinned?.() ?? null, colorOf = id => { const pr = picProc(pic, id); return pr ? procColor(pr) : undefined; };
     let moved = false;
@@ -5241,7 +5241,7 @@ export class Monitor {
       if (!r) continue;
       const pend = F.pendingBy(k), s = [...pend].sort().join("\u0001");
       sig.set(k, s);
-      if (same && S !== null && S.get(k) === s) continue;
+      if (S !== null && S.get(k) === s) continue;
       const kinds = this.list?.kindsOf?.(r) ?? null, cur = r.kind === "file" && Array.isArray(kinds) && kinds.length > 1 ? kinds : partsOf(r);
       if (!cur.some(p => !pend.has(p.id))) continue;
       const was = k === root && this.rootWas?.has(k) ? this.rootWas : (this.rowsWas ??= new Map()), rec = was.get(k) ?? null;
@@ -5257,7 +5257,7 @@ export class Monitor {
       if (this.countsFor && !(this.countsFor.next <= F.now)) this.countsFor.next = F.now;
       moved = true;
     }
-    this.partSig = sig.size ? sig : null;
+    if (sig.size) PS.set(L, sig); else PS.delete(L);
     return moved;
   }
   // ((FIX-2Cm, items 3 and 4) For row R's look: its part of kind K as a process OK(id) did it, that process drawn as it stands
