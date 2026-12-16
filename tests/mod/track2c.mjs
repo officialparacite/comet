@@ -38,7 +38,7 @@
 //   node tests/mod/track2c.mjs        (TRACK2C_ONLY=1,5)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, S, text, loadMod, riftSpace, RIFT, modFile } from "./harness.mjs";
+import { world, S, text, loadMod, riftSpace, RIFT, modFile, showRow } from "./harness.mjs";
 
 await loadMod();
 const ONLY = process.env.TRACK2C_ONLY ? new Set(process.env.TRACK2C_ONLY.split(",").map(Number)) : null;
@@ -975,6 +975,56 @@ if (on(12)) {
   assert(card.includes("ssh") && card.includes("written") && who.includes(`insp-who:${SSH}`) && who.includes(`insp-who:${RG}`), `(12: untracked, the card names ssh's write and rg's read: ${JSON.stringify({ who, card: card.slice(0, 160) })})`);
   noErrors(w);
   pass("12: a picked file's card in a narrowed view names the target's touches alone (its files Inspector row clicked, its tree row picked); untracked, every process's again");
+}
+
+// ---- 13. ((TRACK-2Cc, REV-TRACK-2C's Lows 4 and 5) a narrowed view's words name its target alone, and say what it shows -------
+// T3 tracked in the layout: (a) the pointer on src/, a folder both T3's rg and T1's ssh listed: its words name rg's listing
+// alone; (b) on a History file both an ended ssh of T1's and an ended rg of T3's touched: its words name rg alone; (c) on the
+// process Inspector's list: "the comets of &3 sleep 10", not "every comet in this space", and with a search too "... the
+// search matches"; a search alone "the comets the search matches"; (d) on the track chip: no "(dim)" (tree mode draws no
+// process a target came from). Untracked, (a) and (b) name ssh again and (c) says every comet (guards). Fails on f7d438c5.
+if (on(13)) {
+  const SRC = T => [[SSH, "read", 1, T - 30, { read: T - 30 }], [RG, "read", 1, T - 45, { read: T - 45 }]];
+  const fold = (seq, T) => { const p = scene(seq, T, { rg: true }); p.files = p.files.map(e => e.path === "src" ? { path: "src", folder: true, score: 1, did: "read", last: T - 30, who: SRC(T) } : e); return p; };
+  const { w, all, m } = await open("layout", { history: 1800 });
+  const go = async ms => { for (let t = 0; t < ms; t += 250) { w.seq = (w.seq ?? 0) + 1; w.core.push(fold(w.seq, H().clock)); await all(250); } };
+  // (History: an ended ssh of T1's wrote src/hist.rs, an ended rg of T3's read it, two minutes ago.)
+  const at = H().clock, t0 = at - 120_000, S7 = "1@7/ssh", R7 = "3@7/rg";
+  const hprocs = [proc(S7, "ssh", { terminal: T1, running: false, started: t0 - 1000, ended: t0 + 500, at: "src/hist.rs", files: [["src/hist.rs", 1, t0]] }),
+    proc(R7, "rg", { terminal: T3, running: false, started: t0 - 900, ended: t0 + 600, at: "src/hist.rs", files: [["src/hist.rs", 1, t0 + 100]] })];
+  m.histView().take(RIFT, { ...scene(1, at), procs: hprocs, files: [entry("src/hist.rs", [[S7, "write", 1, t0, { write: t0 }], [R7, "read", 1, t0 + 100, { read: t0 + 100 }]])], outside: [], alerts: [], unseen: 0 }, at,
+    { keep: 1800, life: 10, alive: () => false });
+  await go(600);
+  const hint = async id => { assert(w.byId(id), `(13: ${id} drawn: ${w.ids(x => x.startsWith(id.split(":")[0])).slice(0, 6)})`); await w.hover(id); const t = text(w.byId("hint-text")); await w.hover(id, false); return t; };
+  // (The pointer on src/'s tree row: the list's own hit test, as GPUI sends the pointer to it.)
+  const srcHint = async () => {
+    const k = m.L?.rowOf?.get("src"), b = k === undefined ? null : showRow(m, k);
+    assert(b, "(13: src/ has a tree row)");
+    const p = { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 };
+    assert.equal(m.list.hit(p)?.el, `row:${k}`, "(13: src/ under the pointer)");
+    await w.pointAt(p); const t = text(w.byId("hint-text")); await w.leaveCanvas(); return t;
+  };
+  const before = { src: await srcHint(), hist: await hint("files-hist:src/hist.rs"), list: await hint("insp-list") };
+  assert(before.src.includes("ssh") && before.hist.includes("ssh") && before.list.includes("every comet in this space"), `(13: untracked, the words name ssh: ${JSON.stringify(before)})`);
+  await dropOnButton(all);
+  await go(600);
+  const src = await srcHint(), hist = await hint("files-hist:src/hist.rs"), list = await hint("insp-list"), chip = await hint("top-track");
+  assert(src.includes("rg") && !src.includes("ssh"), `13a: T3 tracked, the pointer on src/ (rg and ssh listed it): its words name rg's listing alone (f7d438c5: ${src})`);
+  assert(hist.includes("rg") && !hist.includes("ssh"), `13b: on a History file an ended ssh of T1's and an ended rg of T3's touched: its words name rg alone (f7d438c5: ${hist})`);
+  assert(list.startsWith("Comets: the comets of &3 sleep 10 (") && !list.includes("every comet in this space"), `13c: the process Inspector's list says it holds T3's comets (f7d438c5: ${list})`);
+  assert(chip.startsWith("Tracking &3 sleep 10: comet shows only what runs in that terminal") && !chip.includes("dim"), `13d: the track chip's words promise no dim parents (f7d438c5: ${chip})`);
+  await searchFor(w, all, "rg");
+  const both = await hint("insp-list");
+  assert(both.startsWith("Comets: the comets of &3 sleep 10 the search matches ("), `13c: tracked and searched: the comets of &3 sleep 10 the search matches (${both})`);
+  await w.click("top-track-x"); await go(300);
+  const found = await hint("insp-list");
+  assert(found.startsWith("Comets: the comets the search matches ("), `13c: a search alone: the comets the search matches (${found})`);
+  await w.click("top-find"); for (let i = 0; i < 3; i++) await w.key("backspace"); await w.key("escape");
+  await go(300);
+  const after = { src: await srcHint(), hist: await hint("files-hist:src/hist.rs"), list: await hint("insp-list") };
+  assert(after.src.includes("ssh") && after.hist.includes("ssh") && after.list.includes("every comet in this space"), `(13: untracked and the search cleared, the words name ssh again: ${JSON.stringify(after)})`);
+  noErrors(w);
+  pass("13: a narrowed view's words name its target alone (a folder both terminals listed, a History file both touched) and say what the list holds (the tracked terminal's comets, the search's); the track chip promises no dim parents; untracked, the whole space's again");
 }
 
 console.log(`\n${passed} passed`);

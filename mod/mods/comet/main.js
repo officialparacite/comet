@@ -3582,7 +3582,9 @@ export class Monitor {
     // ((SHOW-M, show-contract.md §4.1, §4.6) A library read's row and a backup's row say what they are, who and when.)
     // ((MOD-2C4) A folder's row by its own entry (its path, the row's key, among its members while it lives).)
     const at = r.kind === "file" && Array.isArray(r.members) ? r.members[0] : r.kind === "dir" && Array.isArray(r.members) && r.members.includes(r.key) ? r.key : null;
-    const e = typeof at === "string" ? (this.pic?.files ?? []).find(x => x?.path === at) ?? (this.pic?.outside ?? []).find(x => x?.path === at) ?? null : null;
+    // ((TRACK-2Cc, REV-TRACK-2C's Low 4) Through the narrowing, as its row was drawn (narrowEntry): a narrowed view's words
+    // name the target's touches alone (a folder both rg and ssh listed: rg's listing), their times its own.)
+    const e = this.narrowEntry(typeof at === "string" ? (this.pic?.files ?? []).find(x => x?.path === at) ?? (this.pic?.outside ?? []).find(x => x?.path === at) ?? null : null);
     // ((SHOW-M2, part ENG-LAG) A late touch's row says when it really happened (its row lives from its arrival).)
     const late = e && typeof e.real === "number" ? ` \u00b7 ${lateWords(e.real, this.now())}` : "";
     if (!r.sens && e && (e.library === true || typeof e.backup_of === "string" || e.device === true)) {
@@ -4065,7 +4067,8 @@ export class Monitor {
       case "mac-no": return this.macNo ? { text: trouble("nomac", this.macNo, this.platform).hint, click: "ask comet-core again" } : null;
       // ((FP) The track answer's why: Whole Mac can't keep the terminals it records.)
       case "mac-why": return this.macWhy ? { text: `${MAC_NAME}'s recorded terminals: ${shown(this.macWhy)} \u00b7 comet-core doctor says how to fix it`, click: null } : null;
-      case "insp-list": return { text: `Comets: every comet in this space (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
+      // ((TRACK-2Cc, REV-TRACK-2C's Low 5) While narrowed, what the list holds: the tracked terminal's comets, the search's.)
+      case "insp-list": return { text: `Comets: ${this.listWhat()} (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       case "path": return it.hidden ? { text: `\u2026 stands for ${it.hidden.map(p => shown(baseName(p))).join(" \u203a ")} · a click on a part of the path goes there` } : this.nav.partHint(it.path);
       // ((TRACK-2C) A close ends the tracking it showed: said while it tracks.)
       case "close": { const tr = this.tracked(), stop = tr ? `, and stops tracking ${shown(tr.label)}` : "";
@@ -4105,7 +4108,9 @@ export class Monitor {
       // ((SHOW-M5) The kinds' menu: its rows turn kinds on or off, as the chips.)
       case "kinds-all": return { text: `The kinds: an eye read, a pencil written, a plus new, a \u2715 deleted, \u26a0 alerts, each with how many rows it counts \u00b7 ${chipsSaid(this.filters.kinds)} \u00b7 a row turns its kind on or off`, click: "the menu" };
       // (A2b) The tracking chip and its ✕.
-      case "track": { const t = this.tracked(); return t ? { text: `Tracking ${shown(t.label)}: comet shows only what runs in that terminal, and where it came from (dim)` } : null; }
+      // ((TRACK-2Cc, REV-TRACK-2C's Low 5) No "and where it came from (dim)": tree mode draws no process a target came from
+      // (flow.js L.comets: the visible set's own).)
+      case "track": { const t = this.tracked(); return t ? { text: `Tracking ${shown(t.label)}: comet shows only what runs in that terminal` } : null; }
       case "track-x": { const t = this.tracked(); return t ? { text: `Stop tracking ${shown(t.label)}: every comet shows again, ${space} stays marked`, click: "stop" } : null; }
       // ((SHOW-M5) The ⚠ chip is the fifth toggle: the chips' words (filter.js), as every chip says them. ((ALERT-2C, the
       // owner: "It behaves like any other") Nothing more: no "alerts since you last looked" (nothing shows an alert not seen
@@ -5084,6 +5089,15 @@ export class Monitor {
   // processes: lens.js narrowLens), so the whole space's counts no reader can narrow to it (History's "+N older let go",
   // comet-core's "+N" left out, the held-back mark: files.js leftOf, heldBackOf) aren't shown.)
   narrowed() { return this.L?.mode === "tree" && this.L.lens?.procs instanceof Set; }
+  // ((TRACK-2Cc, REV-TRACK-2C's Low 5) What the process Inspector's comets are, in words: while narrowed, the tracked
+  // terminal's and the search's ("every comet in this space" said so while it held the target's alone).)
+  listWhat() {
+    const t = this.narrowed() ? this.tracked() : null, find = this.narrowed() ? this.filters?.good ?? "" : "";
+    if (t && find) return `the comets of ${shown(t.label)} the search matches`;
+    if (t) return `the comets of ${shown(t.label)}`;
+    if (find) return "the comets the search matches";
+    return "every comet in this space";
+  }
   histOn() { return this.treeOn() && this.histSecs() > 0; }
   // ((SHOW-M2) The setting as its steps read it (chips.js rowLifeOf: 0.5 s to 10 s by halves), as the layout's.)
   histLife() { return rowLifeOf(stepLifeOf(shared(ROWLIFE))); }
@@ -5556,7 +5570,7 @@ export class Monitor {
     const now = this.now(), life = this.histLife();
     switch (it.kind) {
       case "hist-proc": { const h = this.histLinks().proc(String(it.pid)); return h ? { text: `${procWords(h, now, life, shown)}${h.cmd && h.cmd !== h.name ? ` \u00b7 ${shown(h.cmd)}` : ""}`, click: null } : null; }
-      case "files-hist": { const h = this.histLinks().file(it.path); return h ? { text: `${fileWords(h.path, h.who, now, shown)} \u00b7 ${shown(this.pathView(h.path, h.space))}${h.dir ? "/" : ""}`, click: null } : { text: shown(this.pathView(it.path)), click: null }; }
+      case "files-hist": { const h = this.histFileShown(it.path); return h ? { text: `${fileWords(h.path, h.who, now, shown)} \u00b7 ${shown(this.pathView(h.path, h.space))}${h.dir ? "/" : ""}`, click: null } : { text: shown(this.pathView(it.path)), click: null }; }
       case "moment-head": { const M = this.moment?.M; return M ? { text: M.live ? procWords({ ...M, live: true }, now, life, shown) : procWords(M, now, life, shown), click: null } : null; }
       case "moment-row": { const M = this.moment?.M, f = M?.files.find(x => x.path === it.path); return f ? { text: `${shown(f.view ?? f.path)} \u00b7 ${shown(M.name)}: ${f.kinds.map(kindSaid).join(", ")}${f.at != null ? ` \u00b7 ${agoOf(now - f.at)}` : ""}`, click: null } : null; }
       case "insp-hist-list": return { text: `History: the processes that ended in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
@@ -5566,6 +5580,12 @@ export class Monitor {
     return null;
   }
   histWords() { const s = this.histSecs(); return s >= 60 ? `${s / 60} min` : `${s} s`; }
+  // ((TRACK-2Cc, REV-TRACK-2C's Low 4) History file P as its row shows it: while a target narrows the view, the narrowed
+  // History's row (histFiles: the target's touches alone), so its words name no other process; else the whole History's.)
+  histFileShown(p) {
+    if (!this.narrowed()) return this.histLinks().file(p);
+    return (this.histFiles() ?? []).find(h => h && !h.lost && !h.group && h.path === p) ?? null;
+  }
   // ---- (R2F-a, round 2's hovering) The guides traced in a pointed process's colour (trace.js; checklist 95, video 25
   // at 10.5-15 s): while a process (a live or history entry, a head) is pointed at, the guides from / down each path to
   // its lit files in its colour, the folders on the way plain; leaving, they fade back with everything else. The layer
