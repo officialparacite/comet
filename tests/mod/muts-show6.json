@@ -1,248 +1,248 @@
 [
-[
-"SM6-0 comment only (must survive)",
-"chips.js",
-"// whole. (SHOW-M6, the lead's call: with none on no chip looks lit, so every chip flashes whole, as in round 2.))",
-"// whole. (SHOW-M6, the lead's call: with none on, no chip looks lit, so every chip flashes whole as in round 2.))"
-],
-[
-"SM6-1 the bar's off chip flashes faint with none on (SHOW-M5's)",
-"chips.js",
-"    .child(chipFlash(id, BAR_CHIP_R, c, flash, !o.picked && Boolean(o.anyOn)));",
-"    .child(chipFlash(id, BAR_CHIP_R, c, flash, !o.picked));"
-],
-[
-"SM6-2 the strip's off chip flashes faint with none on",
-"chips.js",
-"    .child(chipFlash(id, STACK_CHIP_R, c, flash, !o.picked && Boolean(o.anyOn)));",
-"    .child(chipFlash(id, STACK_CHIP_R, c, flash, !o.picked));"
-],
-[
-"SM6-3 the strip's chips never told some chip is on (an off one flashes whole)",
-"chips.js",
-"on: !o.kinds || o.kinds.includes(k), anyOn: Boolean(o.kinds?.length) })));",
-"on: !o.kinds || o.kinds.includes(k) })));"
-],
-[
-"SM6-4 the bar's chips never told some chip is on (an off one flashes whole)",
-"topbar.js",
-"on: !F.kinds || F.kinds.includes(k), anyOn: Boolean(F.kinds?.length), act }));",
-"on: !F.kinds || F.kinds.includes(k), act }));"
-],
-[
-"SM6-5 a lit chip flashes faint too",
-"chips.js",
-"    .child(chipFlash(id, BAR_CHIP_R, c, flash, !o.picked && Boolean(o.anyOn)));",
-"    .child(chipFlash(id, BAR_CHIP_R, c, flash, Boolean(o.anyOn)));"
-],
-[
-"SM6-6 the touches the lens leaves out not held (re-aimed by SHOW-M7) (re-aimed by SHOW-M8) (re-aimed FIX-2Ci: its line changed)",
-"flow.js",
-"        if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); return; }",
-"        if (off && !(K && this.lensAt(K, now) > 0)) return;"
-],
-[
-"SM6-7 a lens change never ripples the held touches",
-"flow.js",
-"    if (lensMoved && this.held.length) this.unhold(now);\n",
-""
-],
-[
-"SM6-9 a mid-flight ripple holds its row's light (lightAt) (re-aimed FIX-2Cm: its line changed)",
-"flow.js",
-"if (r.key !== key || r.mid) continue; const a = lastOf(r); if (a > now && !(t >= a)) t = a;",
-"if (r.key !== key) continue; const a = lastOf(r); if (a > now && !(t >= a)) t = a;"
-],
-[
-"SM6-10 a mid-flight ripple holds its row's light (lightWaits) (re-aimed FIX-2Cm: its line changed)",
-"flow.js",
-"for (const r of this.ripples) { if (r.mid) continue; const a = lastOf(r); if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }",
-"for (const r of this.ripples) { const a = lastOf(r); if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }"
-],
-[
-"SM6-11 a held touch ripples from the click, not from its take (re-aimed MOD-2C4e)",
-"flow.js",
-"        const start = Math.max(b.at + Math.min(REPLAY_MS, Math.max(0, t.t - b.t0)), Number.isFinite(t.land) ? t.land : -Infinity);",
-"        const start = now;"
-],
-[
-"SM6-12 a held touch whose ripple would be over still ripples",
-"flow.js",
-"        if (now >= start + RIPPLE_MS + over) return false;\n",
-""
-],
-[
-"SM6-13 a ripple's level without its program's cable's",
-"flow.js",
-"return this.lensAt(r, now) * (c ? this.lensAt(c, now) : 1); }",
-"return this.lensAt(r, now); }"
-],
-[
-"SM6-14 a ripple turned off and on again jumps back (re-aimed by SHOW-M7: a click's targets, Flow.lensTargets) (re-aimed ALERT-2Cd)",
-"flow.js",
-"      const to = lensShows(lens, r.did, r.path, r.det) ? 1 : 0;\n      if ((r.kTo ?? 1) !== to) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }",
-"      const to = lensShows(lens, r.did, r.path, r.det) ? 1 : 0;\n      if ((r.kTo ?? 1) !== to) { r.kFrom = 1 - to; r.kAt = now; r.kTo = to; this.changed = true; }"
-],
-[
-"SM6-15 a held touch replaces a newer ripple on its row (re-aimed by SHOW-M7: runs)",
-"flow.js",
-"    const list = [...best.values()].filter(c => !runs(c)).sort((a, b) => b.start - a.start);",
-"    const list = [...best.values()].sort((a, b) => b.start - a.start);"
-],
-[
-"SM6-16 a process's oldest touches held instead of its newest",
-"flow.js",
-"  if (out.length > HELD_PER) out.shift();",
-"  if (out.length > HELD_PER) out.pop();"
-],
-[
-"SM6-17 every touch the lens leaves out held",
-"flow.js",
-"  if (out.length > HELD_PER) out.shift();\n",
-""
-],
-[
-"SM6-18 held touches never let go at a take",
-"flow.js",
-"    if (this.held.length) this.held = this.held.filter(b => now < b.at + REPLAY_MS + RIPPLE_MS + over);\n",
-""
-],
-[
-"SM6-19 a mid-flight ripple's spark at full at once (re-aimed ALERT-2Cd)",
-"flow.js",
-"start: start + RIPPLE_MS, did: did ?? null, path, ...lv, ...(det ? { det } : {}) }];",
-"start: start + RIPPLE_MS, did: did ?? null, path, kFrom: 1, kAt: start, kTo: 1, ...(det ? { det } : {}) }];"
-],
-[
-"SM6-20 a held touch turned into a ripple stays held",
-"flow.js",
-"        if (row && !(best.get(row.key)?.start >= start)) best.set(row.key, { t, row, start });\n        return false;",
-"        if (row && !(best.get(row.key)?.start >= start)) best.set(row.key, { t, row, start });\n        return true;"
-],
-[
-"SM6-22 the lens takes a who row by its own kind only (finding 4)",
-"lens.js",
-"    const o = timesOf(w);\n    if (o !== null) {\n      let tOn",
-"    const o = null;\n    if (o !== null) {\n      let tOn"
-],
-[
-"SM6-23 the chips count a row by its own kind only (finding 4)",
-"lens.js",
-"      if (o !== null) { for (const k in o) {",
-"      if (false) { for (const k in o) {"
-],
-[
-"SM6-24 the chips count a kind for its entry's whole life (finding 3) (re-aimed MERGE-2M2e: its line changed)",
-"tabs.js",
-"  for (let j = 0; j < 4; j++) if (KT[j] > floor) out[j] = (lit !== null ? lit(e.path, KT[j]) : KT[j]) + life;",
-"  for (let j = 0; j < 4; j++) if (KT[j] > floor) out[j] = (lit !== null ? lit(e.path, lastIn(e)) : lastIn(e)) + life;"
-],
-[
-"SM6-25 the files list says only the most a program did (finding 4) (re-aimed MOD-2C4d)",
-"files.js",
-"    if (o !== null) for (const q0 in o) { const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== k &&",
-"    if (false) for (const q0 in o) { const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== k &&"
-],
-[
-"SM6-26 a deletion's deleter from the kept rows only (finding 5) (re-aimed ALERT-2Cd)",
-"treevis.js",
-"    // it: under deleted alone the kept rows can be none.)\n    const all = Array.isArray(e.who) ? e.who : null;",
-"    // it: under deleted alone the kept rows can be none.)\n    const all = who;"
-],
-[
-"SM6-27 one gray memory for every chip state (finding 6)",
-"tree.js",
-"  const memShows = m => !LENS || !m.km || (m.km & LMASK) !== 0 || (LENS.alert && m.sa === true);",
-"  const memShows = m => true;"
-],
-[
-"SM6-28 a remembered row's kinds never kept (finding 6) (re-aimed by SHOW-M7: kmOf)",
-"tree.js",
-"      km: (was?.km ?? 0) | kmOf(r.node), sa:",
-"      km: 0, sa:"
-],
-[
-"SM6-29 a late status answer claims (finding 7)",
-"main.js",
-"      if (Date.now() - (this.movedOver ?? -Infinity) > MOVE_FRESH_MS) return;\n",
-""
-],
-[
-"SM6-30 a timeout claims (finding 7)",
-"main.js",
-"      if (open === null || open.length > 0 || this.closed",
-"      if ((open !== null && open.length > 0) || this.closed"
-],
-[
-"SM6-31 History never told the shown spaces (finding 9) (re-aimed by ALERT-2Cb)",
-"main.js",
-", alive, shown: this.histSpaces(), polled: [...(this.bg?.keys() ?? [])] };",
-", alive, polled: [...(this.bg?.keys() ?? [])] };"
-],
-[
-"SM6-32 the history half's lens made again every layout (finding 11)",
-"main.js",
-"    if (c && c.rows === rows && c.key === lens.key && c.ak === ak) return c.out;",
-"    if (c && c.rows === rows && c.key === lens.key && c.ak === ak && c.lens === lens) return c.out;"
-],
-[
-"SM6-33 stillIn by the record's entry (finding 2)",
-"history.js",
-"  return r !== undefined && r.last === t;",
-"  return r !== undefined && (r.e?.last ?? r.e?.gone) === t;"
-],
-[
-"SM6-34 a background space's records never reached (finding 2)",
-"history.js",
-"  const r = (S.ix ?? S.six?.S?.ix ?? null)?.recs?.get(k);",
-"  const r = S.ix?.recs?.get(k);"
-],
-[
-"SM6-35 History counts only the most a program did (finding 4) (re-aimed TRACK-2C: its line changed)",
-"history.js",
-"    if (o !== null) for (const x in o) if (x !== k && x !== \"gone\" && x in n && Number.isFinite(Number(o[x]))) n[x] += 1;\n    who.push(",
-"    who.push("
-],
-[
-"SM6-36 the history half's lens by a row's own kind only (finding 4)",
-"main.js",
-"        if (w?.t && typeof w.t === \"object\") {",
-"        if (false) {"
-],
-[
-"SM6-37 a late entry's kinds' times not moved",
-"changes.js",
-"  for (const k in o) m[k] = Number.isFinite(Number(o[k])) ? Number(o[k]) + d : o[k];",
-"  for (const k in o) m[k] = o[k];"
-],
-[
-"SM6-39 a death's layout at its own time whatever the last one (job 4)",
-"main.js",
-"Math.max(ev.at - u.now + LIFE_PAST, (this.deathAt ?? -Infinity) + DEATH_EVERY_MS - Date.now())",
-"ev.at - u.now + LIFE_PAST"
-],
-[
-"SM6-40 a death's layout never noted (job 4)",
-"main.js",
-"      if (death) { this.lifeAfter = this.now(); this.deathAt = Date.now(); this.relaySoon(cx); }",
-"      if (death) { this.lifeAfter = this.now(); this.relaySoon(cx); }"
-],
-[
-"MOD2C1-29 (REV-MOD-2C 10) a status ask's mark never goes stale (one a cut left set blocks every claim for the view's life)",
-"main.js",
-"    if (this.overlayAsk && now - this.overlayAsk >= OVERLAY_STALE_MS) this.overlayAsk = false;\n",
-""
-],
-[
-"MOD2C1-30 (REV-MOD-2C 10) a mark's stamp never goes stale (one a cut left set blocks every mark after)",
-"nav.js",
-"    if (this.marking && Date.now() - this.marking < MARK_STALE_MS) return;",
-"    if (this.marking) return;"
-],
-[
-"MOD2C1-31 (E2E-2C's M1) a who row whose per-kind times alone change misses the visible set's change log (👁 one low for its row life)",
-"treevis.js",
-"      if (ow !== null && !wr) { const v = ow[q]; if (v !== w && Array.isArray(v) && (v[4] !== w[4] || v.length > 5 || w.length > 5) && !whoTail(v, w)) wr = true; }\n",
-""
-]
+ [
+  "SM6-0 comment only (must survive)",
+  "chips.js",
+  "// whole. (SHOW-M6, the lead's call: with none on no chip looks lit, so every chip flashes whole, as in round 2.))",
+  "// whole. (SHOW-M6, the lead's call: with none on, no chip looks lit, so every chip flashes whole as in round 2.))"
+ ],
+ [
+  "SM6-1 the bar's off chip flashes faint with none on (SHOW-M5's)",
+  "chips.js",
+  "    .child(chipFlash(id, BAR_CHIP_R, c, flash, !o.picked && Boolean(o.anyOn)));",
+  "    .child(chipFlash(id, BAR_CHIP_R, c, flash, !o.picked));"
+ ],
+ [
+  "SM6-2 the strip's off chip flashes faint with none on",
+  "chips.js",
+  "    .child(chipFlash(id, STACK_CHIP_R, c, flash, !o.picked && Boolean(o.anyOn)));",
+  "    .child(chipFlash(id, STACK_CHIP_R, c, flash, !o.picked));"
+ ],
+ [
+  "SM6-3 the strip's chips never told some chip is on (an off one flashes whole)",
+  "chips.js",
+  "on: !o.kinds || o.kinds.includes(k), anyOn: Boolean(o.kinds?.length) })));",
+  "on: !o.kinds || o.kinds.includes(k) })));"
+ ],
+ [
+  "SM6-4 the bar's chips never told some chip is on (an off one flashes whole)",
+  "topbar.js",
+  "on: !F.kinds || F.kinds.includes(k), anyOn: Boolean(F.kinds?.length), act }));",
+  "on: !F.kinds || F.kinds.includes(k), act }));"
+ ],
+ [
+  "SM6-5 a lit chip flashes faint too",
+  "chips.js",
+  "    .child(chipFlash(id, BAR_CHIP_R, c, flash, !o.picked && Boolean(o.anyOn)));",
+  "    .child(chipFlash(id, BAR_CHIP_R, c, flash, Boolean(o.anyOn)));"
+ ],
+ [
+  "SM6-6 the touches the lens leaves out not held (re-aimed by SHOW-M7) (re-aimed by SHOW-M8) (re-aimed FIX-2Ci: its line changed)",
+  "flow.js",
+  "        if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); return; }",
+  "        if (off && !(K && this.lensAt(K, now) > 0)) return;"
+ ],
+ [
+  "SM6-7 a lens change never ripples the held touches",
+  "flow.js",
+  "    if (lensMoved && this.held.length) this.unhold(now);\n",
+  ""
+ ],
+ [
+  "SM6-9 a mid-flight ripple holds its row's light (lightAt) (re-aimed FIX-2Cm: its line changed)",
+  "flow.js",
+  "if (r.key !== key || r.mid) continue; const a = lastOf(r); if (a > now && !(t >= a)) t = a;",
+  "if (r.key !== key) continue; const a = lastOf(r); if (a > now && !(t >= a)) t = a;"
+ ],
+ [
+  "SM6-10 a mid-flight ripple holds its row's light (lightWaits) (re-aimed FIX-2Cm: its line changed)",
+  "flow.js",
+  "for (const r of this.ripples) { if (r.mid) continue; const a = lastOf(r); if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }",
+  "for (const r of this.ripples) { const a = lastOf(r); if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }"
+ ],
+ [
+  "SM6-11 a held touch ripples from the click, not from its take (re-aimed MOD-2C4e)",
+  "flow.js",
+  "        const start = Math.max(b.at + Math.min(REPLAY_MS, Math.max(0, t.t - b.t0)), Number.isFinite(t.land) ? t.land : -Infinity);",
+  "        const start = now;"
+ ],
+ [
+  "SM6-12 a held touch whose ripple would be over still ripples",
+  "flow.js",
+  "        if (now >= start + RIPPLE_MS + over) return false;\n",
+  ""
+ ],
+ [
+  "SM6-13 a ripple's level without its program's cable's",
+  "flow.js",
+  "return this.lensAt(r, now) * (c ? this.lensAt(c, now) : 1); }",
+  "return this.lensAt(r, now); }"
+ ],
+ [
+  "SM6-14 a ripple turned off and on again jumps back (re-aimed by SHOW-M7: a click's targets, Flow.lensTargets) (re-aimed ALERT-2Cd)",
+  "flow.js",
+  "      const to = lensShows(lens, r.did, r.path, r.det) ? 1 : 0;\n      if ((r.kTo ?? 1) !== to) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }",
+  "      const to = lensShows(lens, r.did, r.path, r.det) ? 1 : 0;\n      if ((r.kTo ?? 1) !== to) { r.kFrom = 1 - to; r.kAt = now; r.kTo = to; this.changed = true; }"
+ ],
+ [
+  "SM6-15 a held touch replaces a newer ripple on its row (re-aimed by SHOW-M7: runs)",
+  "flow.js",
+  "    const list = [...best.values()].filter(c => !runs(c)).sort((a, b) => b.start - a.start);",
+  "    const list = [...best.values()].sort((a, b) => b.start - a.start);"
+ ],
+ [
+  "SM6-16 a process's oldest touches held instead of its newest",
+  "flow.js",
+  "  if (out.length > HELD_PER) out.shift();",
+  "  if (out.length > HELD_PER) out.pop();"
+ ],
+ [
+  "SM6-17 every touch the lens leaves out held",
+  "flow.js",
+  "  if (out.length > HELD_PER) out.shift();\n",
+  ""
+ ],
+ [
+  "SM6-18 held touches never let go at a take",
+  "flow.js",
+  "    if (this.held.length) this.held = this.held.filter(b => now < b.at + REPLAY_MS + RIPPLE_MS + over);\n",
+  ""
+ ],
+ [
+  "SM6-19 a mid-flight ripple's spark at full at once (re-aimed ALERT-2Cd)",
+  "flow.js",
+  "start: start + RIPPLE_MS, did: did ?? null, path, ...lv, ...(det ? { det } : {}) }];",
+  "start: start + RIPPLE_MS, did: did ?? null, path, kFrom: 1, kAt: start, kTo: 1, ...(det ? { det } : {}) }];"
+ ],
+ [
+  "SM6-20 a held touch turned into a ripple stays held",
+  "flow.js",
+  "        if (row && !(best.get(row.key)?.start >= start)) best.set(row.key, { t, row, start });\n        return false;",
+  "        if (row && !(best.get(row.key)?.start >= start)) best.set(row.key, { t, row, start });\n        return true;"
+ ],
+ [
+  "SM6-22 the lens takes a who row by its own kind only (finding 4)",
+  "lens.js",
+  "    const o = timesOf(w);\n    if (o !== null) {\n      let tOn",
+  "    const o = null;\n    if (o !== null) {\n      let tOn"
+ ],
+ [
+  "SM6-23 the chips count a row by its own kind only (finding 4)",
+  "lens.js",
+  "      if (o !== null) { for (const k in o) {",
+  "      if (false) { for (const k in o) {"
+ ],
+ [
+  "SM6-24 the chips count a kind for its entry's whole life (finding 3) (re-aimed MERGE-2M2e: its line changed)",
+  "tabs.js",
+  "  for (let j = 0; j < 4; j++) if (KT[j] > floor) out[j] = (lit !== null ? lit(e.path, KT[j]) : KT[j]) + life;",
+  "  for (let j = 0; j < 4; j++) if (KT[j] > floor) out[j] = (lit !== null ? lit(e.path, lastIn(e)) : lastIn(e)) + life;"
+ ],
+ [
+  "SM6-25 the files list says only the most a program did (finding 4) (re-aimed MOD-2C4d)",
+  "files.js",
+  "    if (o !== null) for (const q0 in o) { const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== k &&",
+  "    if (false) for (const q0 in o) { const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== k &&"
+ ],
+ [
+  "SM6-26 a deletion's deleter from the kept rows only (finding 5) (re-aimed ALERT-2Cd)",
+  "treevis.js",
+  "    // it: under deleted alone the kept rows can be none.)\n    const all = Array.isArray(e.who) ? e.who : null;",
+  "    // it: under deleted alone the kept rows can be none.)\n    const all = who;"
+ ],
+ [
+  "SM6-27 one gray memory for every chip state (finding 6)",
+  "tree.js",
+  "  const memShows = m => !LENS || !m.km || (m.km & LMASK) !== 0 || (LENS.alert && m.sa === true);",
+  "  const memShows = m => true;"
+ ],
+ [
+  "SM6-28 a remembered row's kinds never kept (finding 6) (re-aimed by SHOW-M7: kmOf)",
+  "tree.js",
+  "      km: (was?.km ?? 0) | kmOf(r.node), sa:",
+  "      km: 0, sa:"
+ ],
+ [
+  "SM6-29 a late status answer claims (finding 7)",
+  "main.js",
+  "      if (Date.now() - (this.movedOver ?? -Infinity) > MOVE_FRESH_MS) return;\n",
+  ""
+ ],
+ [
+  "SM6-30 a timeout claims (finding 7)",
+  "main.js",
+  "      if (open === null || open.length > 0 || this.closed",
+  "      if ((open !== null && open.length > 0) || this.closed"
+ ],
+ [
+  "SM6-31 History never told the shown spaces (finding 9) (re-aimed by ALERT-2Cb)",
+  "main.js",
+  ", alive, shown: this.histSpaces(), polled: [...(this.bg?.keys() ?? [])] };",
+  ", alive, polled: [...(this.bg?.keys() ?? [])] };"
+ ],
+ [
+  "SM6-32 the history half's lens made again every layout (finding 11)",
+  "main.js",
+  "    if (c && c.rows === rows && c.key === lens.key && c.ak === ak) return c.out;",
+  "    if (c && c.rows === rows && c.key === lens.key && c.ak === ak && c.lens === lens) return c.out;"
+ ],
+ [
+  "SM6-33 stillIn by the record's entry (finding 2)",
+  "history.js",
+  "  return r !== undefined && r.last === t;",
+  "  return r !== undefined && (r.e?.last ?? r.e?.gone) === t;"
+ ],
+ [
+  "SM6-34 a background space's records never reached (finding 2)",
+  "history.js",
+  "  const r = (S.ix ?? S.six?.S?.ix ?? null)?.recs?.get(k);",
+  "  const r = S.ix?.recs?.get(k);"
+ ],
+ [
+  "SM6-35 History counts only the most a program did (finding 4) (re-aimed TRACK-2C: its line changed)",
+  "history.js",
+  "    if (o !== null) for (const x in o) if (x !== k && x !== \"gone\" && x in n && Number.isFinite(Number(o[x]))) n[x] += 1;\n    who.push(",
+  "    who.push("
+ ],
+ [
+  "SM6-36 the history half's lens by a row's own kind only (finding 4)",
+  "main.js",
+  "        if (w?.t && typeof w.t === \"object\") {",
+  "        if (false) {"
+ ],
+ [
+  "SM6-37 a late entry's kinds' times not moved",
+  "changes.js",
+  "  for (const k in o) m[k] = Number.isFinite(Number(o[k])) ? Number(o[k]) + d : o[k];",
+  "  for (const k in o) m[k] = o[k];"
+ ],
+ [
+  "SM6-39 a death's layout at its own time whatever the last one (job 4)",
+  "main.js",
+  "Math.max(ev.at - u.now + LIFE_PAST, (this.deathAt ?? -Infinity) + DEATH_EVERY_MS - Date.now())",
+  "ev.at - u.now + LIFE_PAST"
+ ],
+ [
+  "SM6-40 a death's layout never noted (job 4)",
+  "main.js",
+  "      if (death) { this.lifeAfter = this.now(); this.deathAt = Date.now(); this.relaySoon(cx); }",
+  "      if (death) { this.lifeAfter = this.now(); this.relaySoon(cx); }"
+ ],
+ [
+  "MOD2C1-29 (REV-MOD-2C 10) a status ask's mark never goes stale (one a cut left set blocks every claim for the view's life)",
+  "main.js",
+  "    if (this.overlayAsk && now - this.overlayAsk >= OVERLAY_STALE_MS) this.overlayAsk = false;\n",
+  ""
+ ],
+ [
+  "MOD2C1-30 (REV-MOD-2C 10) a mark's stamp never goes stale (one a cut left set blocks every mark after)",
+  "nav.js",
+  "    if (this.marking && Date.now() - this.marking < MARK_STALE_MS) return;",
+  "    if (this.marking) return;"
+ ],
+ [
+  "MOD2C1-31 (E2E-2C's M1) a who row whose per-kind times alone change misses the visible set's change log (👁 one low for its row life)",
+  "treevis.js",
+  "      if (ow !== null && !wr) { const v = ow[q]; if (v !== w && Array.isArray(v) && (v[4] !== w[4] || v.length > 5 || w.length > 5) && !whoTail(v, w)) wr = true; }\n",
+  ""
+ ]
 ]

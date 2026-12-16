@@ -1,200 +1,35 @@
 [
-[
-"FXM-0 comment only (must survive)",
-"flow.js",
-"    // till a frame draws, put back should that ripple be put back (unpark).)",
-"    // till a frame draws, and put back should that ripple be put back (unpark).)"
-],
-[
-"FXM-1 (item 1) a handed light's Row life from the touch again: the path's light kept the leaving one's (flow.js hand; track2c 29)",
-"flow.js",
-"      if (r0 !== undefined && r0.t > a.t && at > a.t) { const W = this.litWas ??= new Map(); if (!W.has(a.path)) W.set(a.path, r0); this.lit.set(a.path, { t: a.t, at }); this.relit.add(a.path); }\n      else this.litSet(a.path, a.t, at);",
-"      this.litSet(a.path, a.t, at);"
-],
-[
-"FXM-2 (item 1) a handed light's Row life from the leaving touch's light (flow.js hand; track2c 29)",
-"flow.js",
-"this.lit.set(a.path, { t: a.t, at }); this.relit.add(a.path); }",
-"this.lit.set(a.path, { t: a.t, at: r0.at }); this.relit.add(a.path); }"
-],
-[
-"FXM-3 (item 1) a hand-over taken back keeps the staying touch's light: the path's light not put back (flow.js unpark; track2c 29's typed and taken back)",
-"flow.js",
-"if (lw !== undefined) { this.litWas.delete(a.path); this.lit.set(a.path, lw); this.relit.add(a.path); }",
-"if (lw !== undefined) { this.litWas.delete(a.path); }"
-],
-[
-"FXM-5 (item 2) a parked touch parked again whatever its age, take after take while no frame draws (flow.js take's BACK; track2c 30)",
-"flow.js",
-"else if (this.drawnIds?.has(t.pr.id) && now - t.t <= REST_MS) ((this.parkedR",
-"else if (this.drawnIds?.has(t.pr.id)) ((this.parkedR"
-],
-[
-"FXM-6 (item 2) a parked touch holds its picture's process object (flow.js take's parked; track2c 30)",
-"flow.js",
-"(parked ??= []).push({ ...t, pr: { id: pr.id }, b0: now });",
-"(parked ??= []).push({ ...t, pr, b0: now });"
-],
-[
-"FXM-7 (item 3) a touch a ripple stands for lights with that ripple whatever its own cable (flow.js take's absorbed: no landing; track2c 31n)",
-"flow.js",
-"at: Math.max(rr.start + RIPPLE_MS, this.landOf(a.pr.id, now)) }, now); continue; }",
-"at: rr.start + RIPPLE_MS }, now); continue; }"
-],
-[
-"FXM-8 (item 3) a ripple replacing another process's takes that one's arrival for its own part (flow.js ripple: no own; track2c 31w)",
-"flow.js",
-"...(own !== (first ?? A) ? { own } : {}),",
-""
-],
-[
-"FXM-9 (item 3) a ripple's parts all pending till its first light, none after (flow.js pendingBy; track2c 31n)",
-"flow.js",
-"{ if (ownAt(r) > now) out.add(r.by); if (r.also) for (const a of r.also) if (alsoAt(r, a) > now) out.add(a.id); }",
-"{ if (arrOf(r) > now) { out.add(r.by); if (r.also) for (const a of r.also) out.add(a.id); } }"
-],
-[
-"FXM-10 (item 3) a row's light its ripple's first part's, not its last's (flow.js lightAt, lightWaits; track2c 31n)",
-"flow.js",
-"for (const r of this.ripples) { if (r.mid) continue; const a = lastOf(r); if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }",
-"for (const r of this.ripples) { if (r.mid) continue; const a = arrOf(r); if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }"
-],
-[
-"FXM-11 (item 3) a part lit apart waits for the next take to be drawn (main.js flowRowsDue without partLooks; track2c 31n)",
-"main.js",
-"    const parts = this.partLooks();",
-"    const parts = false;"
-],
-[
-"FXM-12 (item 3) no row's parts drawn apart: the flow's apart rows never found (flow.js apartKeys; track2c 31n)",
-"flow.js",
-"      if (apart) (out ??= new Set()).add(r.key);",
-"      if (apart && false) (out ??= new Set()).add(r.key);"
-],
-[
-"FXM-13 (item 3) the files Inspector lists a row lit apart as before its touches (main.js filesFollow; track2c 31n)",
-"main.js",
-"if (leaks(r.path) || shares(r.path) || recOf(r.key)?.apart === true) {",
-"if (leaks(r.path) || shares(r.path)) {"
-],
-[
-"FXM-14 (item 3) the chips count a row lit apart as before its touches (main.js partLooks without LiveCounts.asDrawn; track2c 31n)",
-"main.js",
-"      if (C) for (const p of r.members ?? []) C.asDrawn(p, this.drawnEntry(p, t), F.now);",
-""
-],
-[
-"FXM-15 (item 3) the chips not counted again as a part lights (main.js partLooks: countsFor.next; track2c 31n)",
-"main.js",
-"      if (this.countsFor && !(this.countsFor.next <= F.now)) this.countsFor.next = F.now;",
-""
-],
-[
-"FXM-16 (item 3) a part with no drawn part of its kind left out though a lit process did that kind (main.js partLooks: no ownPart; track2c 31r)",
-"main.js",
-"this.ownPart(r, id => !pend.has(id), colorOf), true);",
-"null, true);"
-],
-[
-"FXM-17 (item 3) partLooks' memo holds the layouts it worked on (main.js partSigs a Map; track2c 31m)",
-"main.js",
-"PS = this.partSigs ??= new WeakMap(),",
-"PS = this.partSigs ??= new Map(),"
-],
-[
-"FXM-18 (item 3) a ripple's own part's light not its Row life's start (flow.js take's litSet; track2c 31l)",
-"flow.js",
-"          if (!rr.mid) this.litSet(t.path, t.t, ownAt(rr));",
-"          if (!rr.mid) this.litSet(t.path, t.t, arrOf(rr));"
-],
-[
-"FXM-19 (item 7) a ripple whose light came since the last drawn frame isn't taken over: the row re-touched every picture stays as last drawn (flow.js ripple's SEEN; track2c 31w, 32a)",
-"flow.js",
-"    const seen = Math.min(this.now, this.drawnAt ?? this.now);",
-"    const seen = this.now;"
-],
-[
-"FXM-21 (item 4) at a turn a staying process's part never drawn left out though the returning one did that kind (main.js turnLooks: no ownPart; track2c 27b)",
-"main.js",
-"fresh.size ? this.ownPart(r, id => fresh.has(id), colorOf) : null);",
-"null);"
-],
-[
-"FXM-22 (item 4) a look with a part from the returning process's own touch not led by its newest touch (treedraw.js turnLook; track2c 27b)",
-"treedraw.js",
-"  if (fell && parts.length > 1) {",
-"  if (false) {"
-],
-[
-"FXM-23 (item 4) at a turn the kind's part taken from any process's touch, the staying one's still to come too (main.js turnLooks' ownPart; track2c 27b)",
-"main.js",
-"this.ownPart(r, id => fresh.has(id), colorOf)",
-"this.ownPart(r, () => true, colorOf)"
-],
-[
-"FXM-U2 (REV-FIX-2Ci's U2) past the caps, the row's light isn't held for the touches it stands for (flow.js take's absorbed; track2c 26c)",
-"flow.js",
-"if (arr === null) { const l = this.lights.get(t.row.key), la = this.landOf(a.pr.id, now); if (l > now || la > now) this.lightLater(t.row.key, Math.max(l ?? -Infinity, la), a.pr.id); continue; }",
-"if (arr === null) { continue; }"
-],
-[
-"FXM-U3 (REV-FIX-2Ci's U3) at a turn, a staying touch a fresh process's drawn-only ripple stands for gets no light handed on (flow.js take; track2c 28q)",
-"flow.js",
-"          absorbed(t, on ?? null, on ? null : st + RIPPLE_MS);\n",
-""
-],
-[
-"FXM-U4 (REV-FIX-2Ci's U4) hand gives the staying touch's path no light of its own (flow.js hand; track2c 29)",
-"flow.js",
-"    if (Number.isFinite(a.t) && typeof a.path === \"string\") {\n      const r0 = this.lit.get(a.path);",
-"    if (false) {\n      const r0 = this.lit.get(a.path);"
-],
-[
-"FXM-U5 (REV-FIX-2Ci's U5) a ripple replacing one that stood for others doesn't carry them (flow.js ripple's old.also; track2c 26w)",
-"flow.js",
-"const also = old && !mid ? [...(old.also ?? []).map(a => ({ ...a, at: alsoAt(old, a) })), ...(old.by",
-"const also = old && !mid ? [...(old.by"
-],
-[
-"FXM-U9 (REV-FIX-2Ci's U9) a held row's files row keeps the hover time of the row as it is now (main.js filesAsDrawn last; track2c 27c)",
-"main.js",
-"return { ...r, last: filesLastOf(d.e) ?? r.last, kinds, kc, color: r.sens ? RED : rec.color ?? r.color };",
-"return { ...r, kinds, kc, color: r.sens ? RED : rec.color ?? r.color };"
-],
-[
-"FXM-U10 (REV-FIX-2Ci's U10) a held row's files kinds drawn without their processes' colours (main.js filesAsDrawn kc; track2c 31k)",
-"main.js",
-"const kc = d.parts.length > 1 ? Object.fromEntries(d.parts.map(x => [x.k, x.color])) : null;",
-"const kc = null;"
-],
-[
-"FXM-U11 (REV-FIX-2Ci's U11) a held row's files row in its colour as it is now (main.js filesAsDrawn color; track2c 27)",
-"main.js",
-"return { ...r, last: filesLastOf(d.e) ?? r.last, kinds, kc, color: r.sens ? RED : rec.color ?? r.color };",
-"return { ...r, last: filesLastOf(d.e) ?? r.last, kinds, kc };"
-],
-[
-"FXM-U15 (REV-FIX-2Ci's U15) touches given back of a process still left out are dropped, not parked again (flow.js take's BACK; track2c 22f)",
-"flow.js",
-"else if (this.drawnIds?.has(t.pr.id) && now - t.t <= REST_MS) ((this.parkedR ??= { ripples: [], sparks: [], held: [] }).touches ??= []).push(t); }",
-"}"
-],
-[
-"FXM-24 (item 6) a docked pane's ✕ on Init says FIX-2Ci's 49 characters again, cut at 540 px and filling 565 (nav.js MAC_KEPT_PANE; track2c 25p)",
-"nav.js",
-"export const MAC_KEPT_PANE = \"Stays watched: \\u2026 \\u203a Watched all the time is on\";",
-"export const MAC_KEPT_PANE = \"Stays watched (\\u2026 \\u203a Watched all the time stops it)\";"
-],
-[
-"FXM-25 (item 7) the last drawn frame's clock not kept: a light that came between it and the next take never drawn (flow.js drew; track2c 32a)",
-"flow.js",
-"    this.drawnAt = this.now;\n",
-""
-],
-[
-"FXM-26 (item 7) a row touched again past the caps puts its light off, not lit at its first due (flow.js take's DUE; track2c 32b)",
-"flow.js",
-"at = due !== null && due < at0 ? due : at0,",
-"at = at0,"
-]
+["FXM-0 comment only (must survive)", "flow.js", "    // till a frame draws, put back should that ripple be put back (unpark).)", "    // till a frame draws, and put back should that ripple be put back (unpark).)"],
+["FXM-1 (item 1) a handed light's Row life from the touch again: the path's light kept the leaving one's (flow.js hand; track2c 29)", "flow.js", "      if (r0 !== undefined && r0.t > a.t && at > a.t) { const W = this.litWas ??= new Map(); if (!W.has(a.path)) W.set(a.path, r0); this.lit.set(a.path, { t: a.t, at }); this.relit.add(a.path); }\n      else this.litSet(a.path, a.t, at);", "      this.litSet(a.path, a.t, at);"],
+["FXM-2 (item 1) a handed light's Row life from the leaving touch's light (flow.js hand; track2c 29)", "flow.js", "this.lit.set(a.path, { t: a.t, at }); this.relit.add(a.path); }", "this.lit.set(a.path, { t: a.t, at: r0.at }); this.relit.add(a.path); }"],
+["FXM-3 (item 1) a hand-over taken back keeps the staying touch's light: the path's light not put back (flow.js unpark; track2c 29's typed and taken back)", "flow.js", "if (lw !== undefined) { this.litWas.delete(a.path); this.lit.set(a.path, lw); this.relit.add(a.path); }", "if (lw !== undefined) { this.litWas.delete(a.path); }"],
+["FXM-5 (item 2) a parked touch parked again whatever its age, take after take while no frame draws (flow.js take's BACK; track2c 30)", "flow.js", "else if (this.drawnIds?.has(t.pr.id) && now - t.t <= REST_MS) ((this.parkedR", "else if (this.drawnIds?.has(t.pr.id)) ((this.parkedR"],
+["FXM-6 (item 2) a parked touch holds its picture's process object (flow.js take's parked; track2c 30)", "flow.js", "(parked ??= []).push({ ...t, pr: { id: pr.id }, b0: now });", "(parked ??= []).push({ ...t, pr, b0: now });"],
+["FXM-7 (item 3) a touch a ripple stands for lights with that ripple whatever its own cable (flow.js take's absorbed: no landing; track2c 31n)", "flow.js", "at: Math.max(rr.start + RIPPLE_MS, this.landOf(a.pr.id, now)) }, now); continue; }", "at: rr.start + RIPPLE_MS }, now); continue; }"],
+["FXM-8 (item 3) a ripple replacing another process's takes that one's arrival for its own part (flow.js ripple: no own; track2c 31w)", "flow.js", "...(own !== (first ?? A) ? { own } : {}),", ""],
+["FXM-9 (item 3) a ripple's parts all pending till its first light, none after (flow.js pendingBy; track2c 31n)", "flow.js", "{ if (ownAt(r) > now) out.add(r.by); if (r.also) for (const a of r.also) if (alsoAt(r, a) > now) out.add(a.id); }", "{ if (arrOf(r) > now) { out.add(r.by); if (r.also) for (const a of r.also) out.add(a.id); } }"],
+["FXM-10 (item 3) a row's light its ripple's first part's, not its last's (flow.js lightAt, lightWaits; track2c 31n)", "flow.js", "for (const r of this.ripples) { if (r.mid) continue; const a = lastOf(r); if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }", "for (const r of this.ripples) { if (r.mid) continue; const a = arrOf(r); if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }"],
+["FXM-11 (item 3) a part lit apart waits for the next take to be drawn (main.js flowRowsDue without partLooks; track2c 31n)", "main.js", "    const parts = this.partLooks();", "    const parts = false;"],
+["FXM-12 (item 3) no row's parts drawn apart: the flow's apart rows never found (flow.js apartKeys; track2c 31n)", "flow.js", "      if (apart) (out ??= new Set()).add(r.key);", "      if (apart && false) (out ??= new Set()).add(r.key);"],
+["FXM-13 (item 3) the files Inspector lists a row lit apart as before its touches (main.js filesFollow; track2c 31n)", "main.js", "if (leaks(r.path) || shares(r.path) || recOf(r.key)?.apart === true) {", "if (leaks(r.path) || shares(r.path)) {"],
+["FXM-14 (item 3) the chips count a row lit apart as before its touches (main.js partLooks without LiveCounts.asDrawn; track2c 31n)", "main.js", "      if (C) for (const p of r.members ?? []) C.asDrawn(p, this.drawnEntry(p, t), F.now);", ""],
+["FXM-15 (item 3) the chips not counted again as a part lights (main.js partLooks: countsFor.next; track2c 31n)", "main.js", "      if (this.countsFor && !(this.countsFor.next <= F.now)) this.countsFor.next = F.now;", ""],
+["FXM-16 (item 3) a part with no drawn part of its kind left out though a lit process did that kind (main.js partLooks: no ownPart; track2c 31r)", "main.js", "this.ownPart(r, id => !pend.has(id), colorOf), true);", "null, true);"],
+["FXM-17 (item 3) partLooks' memo holds the layouts it worked on (main.js partSigs a Map; track2c 31m)", "main.js", "PS = this.partSigs ??= new WeakMap(),", "PS = this.partSigs ??= new Map(),"],
+["FXM-18 (item 3) a ripple's own part's light not its Row life's start (flow.js take's litSet; track2c 31l)", "flow.js", "          if (!rr.mid) this.litSet(t.path, t.t, ownAt(rr));", "          if (!rr.mid) this.litSet(t.path, t.t, arrOf(rr));"],
+["FXM-19 (item 7) a ripple whose light came since the last drawn frame isn't taken over: the row re-touched every picture stays as last drawn (flow.js ripple's SEEN; track2c 31w, 32a)", "flow.js", "    const seen = Math.min(this.now, this.drawnAt ?? this.now);", "    const seen = this.now;"],
+["FXM-21 (item 4) at a turn a staying process's part never drawn left out though the returning one did that kind (main.js turnLooks: no ownPart; track2c 27b)", "main.js", "fresh.size ? this.ownPart(r, id => fresh.has(id), colorOf) : null);", "null);"],
+["FXM-22 (item 4) a look with a part from the returning process's own touch not led by its newest touch (treedraw.js turnLook; track2c 27b)", "treedraw.js", "  if (fell && parts.length > 1) {", "  if (false) {"],
+["FXM-23 (item 4) at a turn the kind's part taken from any process's touch, the staying one's still to come too (main.js turnLooks' ownPart; track2c 27b)", "main.js", "this.ownPart(r, id => fresh.has(id), colorOf)", "this.ownPart(r, () => true, colorOf)"],
+["FXM-U2 (REV-FIX-2Ci's U2) past the caps, the row's light isn't held for the touches it stands for (flow.js take's absorbed; track2c 26c)", "flow.js", "if (arr === null) { const l = this.lights.get(t.row.key), la = this.landOf(a.pr.id, now); if (l > now || la > now) this.lightLater(t.row.key, Math.max(l ?? -Infinity, la), a.pr.id); continue; }", "if (arr === null) { continue; }"],
+["FXM-U3 (REV-FIX-2Ci's U3) at a turn, a staying touch a fresh process's drawn-only ripple stands for gets no light handed on (flow.js take; track2c 28q)", "flow.js", "          absorbed(t, on ?? null, on ? null : st + RIPPLE_MS);\n", ""],
+["FXM-U4 (REV-FIX-2Ci's U4) hand gives the staying touch's path no light of its own (flow.js hand; track2c 29)", "flow.js", "    if (Number.isFinite(a.t) && typeof a.path === \"string\") {\n      const r0 = this.lit.get(a.path);", "    if (false) {\n      const r0 = this.lit.get(a.path);"],
+["FXM-U5 (REV-FIX-2Ci's U5) a ripple replacing one that stood for others doesn't carry them (flow.js ripple's old.also; track2c 26w)", "flow.js", "const also = old && !mid ? [...(old.also ?? []).map(a => ({ ...a, at: alsoAt(old, a) })), ...(old.by", "const also = old && !mid ? [...(old.by"],
+["FXM-U9 (REV-FIX-2Ci's U9) a held row's files row keeps the hover time of the row as it is now (main.js filesAsDrawn last; track2c 27c)", "main.js", "return { ...r, last: filesLastOf(d.e) ?? r.last, kinds, kc, color: r.sens ? RED : rec.color ?? r.color };", "return { ...r, kinds, kc, color: r.sens ? RED : rec.color ?? r.color };"],
+["FXM-U10 (REV-FIX-2Ci's U10) a held row's files kinds drawn without their processes' colours (main.js filesAsDrawn kc; track2c 31k)", "main.js", "const kc = d.parts.length > 1 ? Object.fromEntries(d.parts.map(x => [x.k, x.color])) : null;", "const kc = null;"],
+["FXM-U11 (REV-FIX-2Ci's U11) a held row's files row in its colour as it is now (main.js filesAsDrawn color; track2c 27)", "main.js", "return { ...r, last: filesLastOf(d.e) ?? r.last, kinds, kc, color: r.sens ? RED : rec.color ?? r.color };", "return { ...r, last: filesLastOf(d.e) ?? r.last, kinds, kc };"],
+["FXM-U15 (REV-FIX-2Ci's U15) touches given back of a process still left out are dropped, not parked again (flow.js take's BACK; track2c 22f)", "flow.js", "else if (this.drawnIds?.has(t.pr.id) && now - t.t <= REST_MS) ((this.parkedR ??= { ripples: [], sparks: [], held: [] }).touches ??= []).push(t); }", "}"],
+["FXM-24 (item 6) a docked pane's ✕ on Init says FIX-2Ci's 49 characters again, cut at 540 px and filling 565 (nav.js MAC_KEPT_PANE; track2c 25p)", "nav.js", "export const MAC_KEPT_PANE = \"Stays watched: \\u2026 \\u203a Watched all the time is on\";", "export const MAC_KEPT_PANE = \"Stays watched (\\u2026 \\u203a Watched all the time stops it)\";"],
+["FXM-25 (item 7) the last drawn frame's clock not kept: a light that came between it and the next take never drawn (flow.js drew; track2c 32a)", "flow.js", "    this.drawnAt = this.now;\n", ""],
+["FXM-26 (item 7) a row touched again past the caps puts its light off, not lit at its first due (flow.js take's DUE; track2c 32b)", "flow.js", "at = due !== null && due < at0 ? due : at0,", "at = at0,"]
 ]

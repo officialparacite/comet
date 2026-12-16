@@ -1,224 +1,39 @@
 [
-[
-"FXE-0 comment only (must survive)",
-"flow.js",
-"    // A view's first take of a space is no turn (SPACE_NEW, and none before a frame has drawn).\n",
-"    // A view's first take of a space is no turn (SPACE_NEW, and none before any frame has drawn).\n"
-],
-[
-"FXE-2 (item 1) every process shown at a turn is fresh: nothing waits, as FIX-2Ca (flow.js take; probes 91, 94)",
-"flow.js",
-"for (const id of seen) (this.drawnIds.has(id) ? stay : freshIds).add(id);",
-"for (const id of seen) freshIds.add(id);"
-],
-[
-"FXE-3 (item 1) a staying process's touch at a turn ripples drawn only (flow.js take)",
-"flow.js",
-"        if (turn !== null && !turn.stay.has(t.pr.id)) {\n",
-"        if (turn !== null) {\n"
-],
-[
-"FXE-4 (item 1) a turn lets go of a staying process's waits too (flow.js take)",
-"flow.js",
-"const by = this.waitBy.get(k), was = by ? new Set(by) : null; if (!kept(by)) { park(true, k, was);",
-"const by = this.waitBy.get(k), was = by ? new Set(by) : null; if (true) { park(true, k, was);"
-],
-[
-"FXE-5 (item 1) a turn lets go of a staying process's lights too (flow.js take)",
-"flow.js",
-"const by = this.lightBy.get(k), was = by ? new Set(by) : null; if (!kept(by)) { park(false, k, was);",
-"const by = this.lightBy.get(k), was = by ? new Set(by) : null; if (true) { park(false, k, was);"
-],
-[
-"FXE-6 (item 1) a cable an undrawn take let go of isn't kept: grown anew (flow.js wire)",
-"flow.js",
-"      if (this.drawnIds?.has(id)) this.parked.set(id, { c: this.byId.get(id), h: this.heads.get(id), k: this.circleOf.get(id) });\n",
-""
-],
-[
-"FXE-7 (item 1) the ripples an undrawn take let go of aren't kept (flow.js take)",
-"flow.js",
-"        if (out.length || outS.length) { const R = this.parkedR ??= { ripples: [], sparks: [], held: [] }; R.ripples.push(...out); R.sparks.push(...outS); }\n",
-""
-],
-[
-"FXE-8 (item 1) the waits a turn let go of for a leaving process aren't kept (flow.js take)",
-"flow.js",
-"if (!kept(by)) { park(true, k, was); this.waiting.delete(k);",
-"if (!kept(by)) { this.waiting.delete(k);"
-],
-[
-"FXE-9 (item 1) the waits kept aren't put back (flow.js unpark)",
-"flow.js",
-"    if (R.waits) for (const x of R.waits) {\n",
-"    if (false) for (const x of R.waits) {\n"
-],
-[
-"FXE-11 (item 1) no record made again at a turn: a held row drawn as last drawn (main.js flowTake)",
-"main.js",
-"    if (this.flow.turn) this.turnLooks();\n",
-""
-],
-[
-"FXE-12 (item 1) a staying process's part never drawn put in the turn's look anyway (treedraw.js turnLook) (re-aimed FIX-2Cm: its line changed)",
-"treedraw.js",
-"    if (q && !parts.some(x => x.k === q.k && x.id === q.id)) parts.push(q);",
-"    parts.push(q ?? p);"
-],
-[
-"FXE-13 (item 1) the turn's look drops a fresh process's parts (treedraw.js turnLook)",
-"treedraw.js",
-"    if (!pend.has(p.id)) { parts.push(p); continue; }\n",
-"    if (!pend.has(p.id)) continue;\n"
-],
-[
-"FXE-14 (item 1) the files Inspector lists a held row a leaving process touched as drawn (main.js filesFollow) (re-aimed FIX-2Cm: its line changed)",
-"main.js",
-"if (leaks(r.path) || shares(r.path) || recOf(r.key)?.apart === true) {",
-"if (shares(r.path) || recOf(r.key)?.apart === true) {"
-],
-[
-"FXE-15 (item 1) the files Inspector lists a held row a fresh process touched too as drawn (main.js filesFollow) (re-aimed FIX-2Cm: its line changed)",
-"main.js",
-"if (leaks(r.path) || shares(r.path) || recOf(r.key)?.apart === true) {",
-"if (leaks(r.path) || recOf(r.key)?.apart === true) {"
-],
-[
-"FXE-17 (item 1) a held file counted as the view before counted it, not as it showed it (tabs.js holdOld)",
-"tabs.js",
-"this.prev.set(p, pv !== undefined ? { ...pv, at: now } : {",
-"this.prev.set(p, false ? { ...pv, at: now } : {"
-],
-[
-"FXE-18 (item 1) the narrowing keeps every held touch, another process's too (flow.js take)",
-"flow.js",
-"const list = b.list.filter(t => !t.pr || P.has(t.pr.id)), gone =",
-"const list = b.list, gone ="
-],
-[
-"FXE-19 (item 1) a frame drawn sets nothing the turn is judged against (flow.js drew)",
-"flow.js",
-"    this.drawnIds = this.takeIds; this.drawnTk = this.takeTk; this.drawnKnown = this.known;\n",
-"    this.drawnTk = this.takeTk; this.drawnKnown = this.known;\n"
-],
-[
-"FXE-20 (item 1) the counts' hold deferred till the flow has the layout never comes (main.js counts)",
-"main.js",
-"      if (k.holdDue && took === L) { k.holdDue = false; C.holdOld(this.countsHold(L, k.holdSd), now); }\n",
-""
-],
-[
-"FXE-21 (item 1) the files Inspector's rows as last described, not as last drawn (main.js filesFollow)",
-"main.js",
-"      by ??= new Map((this.filesSeen ?? this.filesDrawn ?? []).map(x => [x.path, x]));\n",
-"      by ??= new Map((this.filesDrawn ?? []).map(x => [x.path, x]));\n"
-],
-[
-"FXE-22 (item 2) a fresh process whose fade ran out by the turn gets a cable all the same (flow.js wire)",
-"flow.js",
-"      if (back && !pr.running && Number.isFinite(pr.ended) && now >= pr.ended + GONE_MS) { this.went.add(pr.id); continue; }\n",
-""
-],
-[
-"FXE-23 (item 2) no cable at a turn only for a process ended KEEP_MS ago (flow.js wire)",
-"flow.js",
-"Number.isFinite(pr.ended) && now >= pr.ended + GONE_MS) { this.went.add(pr.id); continue; }",
-"Number.isFinite(pr.ended) && now >= pr.ended + KEEP_MS) { this.went.add(pr.id); continue; }"
-],
-[
-"FXE-24 (item 2) a process left without a cable at a turn isn't marked gone, so a later take grows one (flow.js wire)",
-"flow.js",
-"now >= pr.ended + GONE_MS) { this.went.add(pr.id); continue; }",
-"now >= pr.ended + GONE_MS) { continue; }"
-],
-[
-"FXE-25 (item 3) a fresh process's row lit at the turn keeps its Row life from its touch (flow.js take) (re-aimed FIX-2Ci: its line changed)",
-"flow.js",
-"          this.litSet(t.path, t.t, now);\n          // ((FIX-2Ci, item 1)",
-"          // ((FIX-2Ci, item 1)"
-],
-[
-"FXE-26 (item 3) a kept light still to come for a row the turn lights isn't brought forward (flow.js take)",
-"flow.js",
-"        if (row && row.live && !(this.waiting.get(k) > now) && this.lightAt(k, now) === null) { r.at = now; this.relit.add(p); }\n",
-""
-],
-[
-"FXE-27 (item 3) a light brought forward at a turn isn't told to the counts (flow.js take)",
-"flow.js",
-"{ r.at = now; this.relit.add(p); }",
-"{ r.at = now; }"
-],
-[
-"FXE-28 (item 3) a kept light brought forward at a turn even where a staying process's light still holds its row (flow.js take)",
-"flow.js",
-"if (row && row.live && !(this.waiting.get(k) > now) && this.lightAt(k, now) === null) { r.at = now;",
-"if (row && row.live) { r.at = now;"
-],
-[
-"FXE-29 (item 3) a kept light brought forward at a turn for a row it doesn't light, a leaving process's alone (flow.js take)",
-"flow.js",
-"if (row && row.live && !(this.waiting.get(k) > now)",
-"if (row && !(this.waiting.get(k) > now)"
-],
-[
-"FXE-30 (item 7) a pinned Init's words put the rest before the route again (nav.js macKept)",
-"nav.js",
-"export const macKept = (here = false) => `${MAC_NAME} is watched all the time (${here ? \"\" : `show ${MAC_NAME}, then `}\\u2026 \\u203a Watched all the time stops that): it goes on recording its terminals`;",
-"export const macKept = (here = false) => `${MAC_NAME} is watched all the time: it goes on recording its terminals (${here ? \"\" : `show ${MAC_NAME}, then `}\\u2026 \\u203a Watched all the time stops that)`;"
-],
-[
-"FXE-31 (item 7) a docked pane's ✕ on Init names the step for a view not showing Init (main.js hintOf close) (re-aimed FIX-2Ci: its line changed, item 3)",
-"main.js",
-"{ text: MAC_KEPT_PANE, click: \"close it\" }",
-"{ text: macKept(false), click: \"close it\" }"
-],
-[
-"FXE-32 (item 8) the note after a close gives the route alone, not the step that works first (nav.js MAC_KEPT)",
-"nav.js",
-"export const MAC_KEPT = macKept(false);",
-"export const MAC_KEPT = macKept(true);"
-],
-[
-"FXE-33 (item 8) the pin's row kept in \"…\" with no space shown (main.js moreItems)",
-"main.js",
-"    if (!this.space) delete all[\"top-mark\"];\n",
-""
-],
-[
-"FXE-34 (item 8) the pin's click with no space shown says comet watches this machine's spaces only, as before (main.js mark)",
-"main.js",
-"    if (!this.space) { this.say(\"No space is shown: show one, then \\u2026 \\u203a Watched all the time\", cx); return; }\n",
-""
-],
-[
-"FXE-35 (item 9) the pin's answer writes nothing into comet.open (main.js mark)",
-"main.js",
-"        openAlways(a.answer.spaces ?? []);\n",
-""
-],
-[
-"FXE-36 (item 9) the pin's answer sets comet.open's word but never clears it (main.js openAlways)",
-"main.js",
-"    return ids.includes(s.id) ? { ...rest, always: true } : rest;",
-"    return ids.includes(s.id) ? { ...rest, always: true } : s;"
-],
-[
-"FXE-37 (item 10) a stale ✕ on an Init comet-core no longer records says it's watched all the time, as before (main.js tabClose)",
-"main.js",
-"this.say(t.mac ? (t.always ? macKept(t.here) : `comet no longer records ${MAC_NAME}`) : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx)",
-"this.say(t.mac && t.always ? macKept(t.here) : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx)"
-],
-[
-"FXE-38 (item 7) a tab's close in a view not showing Init gives the route alone (main.js tabClose)",
-"main.js",
-"(t.always ? macKept(t.here) :",
-"(t.always ? macKept(true) :"
-],
-[
-"FXE-39 (item 11) a held row listed as it is now, not as last drawn: a keystroke's new file listed before its row lights (main.js filesFollow)",
-"main.js",
-"      const old = by.get(r.path);\n      if (old) { out.push(old); if (old !== r) moved = true; }\n",
-"      out.push(r);\n"
-]
+["FXE-0 comment only (must survive)", "flow.js", "    // A view's first take of a space is no turn (SPACE_NEW, and none before a frame has drawn).\n", "    // A view's first take of a space is no turn (SPACE_NEW, and none before any frame has drawn).\n"],
+["FXE-2 (item 1) every process shown at a turn is fresh: nothing waits, as FIX-2Ca (flow.js take; probes 91, 94)", "flow.js", "for (const id of seen) (this.drawnIds.has(id) ? stay : freshIds).add(id);", "for (const id of seen) freshIds.add(id);"],
+["FXE-3 (item 1) a staying process's touch at a turn ripples drawn only (flow.js take)", "flow.js", "        if (turn !== null && !turn.stay.has(t.pr.id)) {\n", "        if (turn !== null) {\n"],
+["FXE-4 (item 1) a turn lets go of a staying process's waits too (flow.js take)", "flow.js", "const by = this.waitBy.get(k), was = by ? new Set(by) : null; if (!kept(by)) { park(true, k, was);", "const by = this.waitBy.get(k), was = by ? new Set(by) : null; if (true) { park(true, k, was);"],
+["FXE-5 (item 1) a turn lets go of a staying process's lights too (flow.js take)", "flow.js", "const by = this.lightBy.get(k), was = by ? new Set(by) : null; if (!kept(by)) { park(false, k, was);", "const by = this.lightBy.get(k), was = by ? new Set(by) : null; if (true) { park(false, k, was);"],
+["FXE-6 (item 1) a cable an undrawn take let go of isn't kept: grown anew (flow.js wire)", "flow.js", "      if (this.drawnIds?.has(id)) this.parked.set(id, { c: this.byId.get(id), h: this.heads.get(id), k: this.circleOf.get(id) });\n", ""],
+["FXE-7 (item 1) the ripples an undrawn take let go of aren't kept (flow.js take)", "flow.js", "        if (out.length || outS.length) { const R = this.parkedR ??= { ripples: [], sparks: [], held: [] }; R.ripples.push(...out); R.sparks.push(...outS); }\n", ""],
+["FXE-8 (item 1) the waits a turn let go of for a leaving process aren't kept (flow.js take)", "flow.js", "if (!kept(by)) { park(true, k, was); this.waiting.delete(k);", "if (!kept(by)) { this.waiting.delete(k);"],
+["FXE-9 (item 1) the waits kept aren't put back (flow.js unpark)", "flow.js", "    if (R.waits) for (const x of R.waits) {\n", "    if (false) for (const x of R.waits) {\n"],
+["FXE-11 (item 1) no record made again at a turn: a held row drawn as last drawn (main.js flowTake)", "main.js", "    if (this.flow.turn) this.turnLooks();\n", ""],
+["FXE-12 (item 1) a staying process's part never drawn put in the turn's look anyway (treedraw.js turnLook) (re-aimed FIX-2Cm: its line changed)", "treedraw.js", "    if (q && !parts.some(x => x.k === q.k && x.id === q.id)) parts.push(q);", "    parts.push(q ?? p);"],
+["FXE-13 (item 1) the turn's look drops a fresh process's parts (treedraw.js turnLook)", "treedraw.js", "    if (!pend.has(p.id)) { parts.push(p); continue; }\n", "    if (!pend.has(p.id)) continue;\n"],
+["FXE-14 (item 1) the files Inspector lists a held row a leaving process touched as drawn (main.js filesFollow) (re-aimed FIX-2Cm: its line changed)", "main.js", "if (leaks(r.path) || shares(r.path) || recOf(r.key)?.apart === true) {", "if (shares(r.path) || recOf(r.key)?.apart === true) {"],
+["FXE-15 (item 1) the files Inspector lists a held row a fresh process touched too as drawn (main.js filesFollow) (re-aimed FIX-2Cm: its line changed)", "main.js", "if (leaks(r.path) || shares(r.path) || recOf(r.key)?.apart === true) {", "if (leaks(r.path) || recOf(r.key)?.apart === true) {"],
+["FXE-17 (item 1) a held file counted as the view before counted it, not as it showed it (tabs.js holdOld)", "tabs.js", "this.prev.set(p, pv !== undefined ? { ...pv, at: now } : {", "this.prev.set(p, false ? { ...pv, at: now } : {"],
+["FXE-18 (item 1) the narrowing keeps every held touch, another process's too (flow.js take)", "flow.js", "const list = b.list.filter(t => !t.pr || P.has(t.pr.id)), gone =", "const list = b.list, gone ="],
+["FXE-19 (item 1) a frame drawn sets nothing the turn is judged against (flow.js drew)", "flow.js", "    this.drawnIds = this.takeIds; this.drawnTk = this.takeTk; this.drawnKnown = this.known;\n", "    this.drawnTk = this.takeTk; this.drawnKnown = this.known;\n"],
+["FXE-20 (item 1) the counts' hold deferred till the flow has the layout never comes (main.js counts)", "main.js", "      if (k.holdDue && took === L) { k.holdDue = false; C.holdOld(this.countsHold(L, k.holdSd), now); }\n", ""],
+["FXE-21 (item 1) the files Inspector's rows as last described, not as last drawn (main.js filesFollow)", "main.js", "      by ??= new Map((this.filesSeen ?? this.filesDrawn ?? []).map(x => [x.path, x]));\n", "      by ??= new Map((this.filesDrawn ?? []).map(x => [x.path, x]));\n"],
+["FXE-22 (item 2) a fresh process whose fade ran out by the turn gets a cable all the same (flow.js wire)", "flow.js", "      if (back && !pr.running && Number.isFinite(pr.ended) && now >= pr.ended + GONE_MS) { this.went.add(pr.id); continue; }\n", ""],
+["FXE-23 (item 2) no cable at a turn only for a process ended KEEP_MS ago (flow.js wire)", "flow.js", "Number.isFinite(pr.ended) && now >= pr.ended + GONE_MS) { this.went.add(pr.id); continue; }", "Number.isFinite(pr.ended) && now >= pr.ended + KEEP_MS) { this.went.add(pr.id); continue; }"],
+["FXE-24 (item 2) a process left without a cable at a turn isn't marked gone, so a later take grows one (flow.js wire)", "flow.js", "now >= pr.ended + GONE_MS) { this.went.add(pr.id); continue; }", "now >= pr.ended + GONE_MS) { continue; }"],
+["FXE-25 (item 3) a fresh process's row lit at the turn keeps its Row life from its touch (flow.js take) (re-aimed FIX-2Ci: its line changed)", "flow.js", "          this.litSet(t.path, t.t, now);\n          // ((FIX-2Ci, item 1)", "          // ((FIX-2Ci, item 1)"],
+["FXE-26 (item 3) a kept light still to come for a row the turn lights isn't brought forward (flow.js take)", "flow.js", "        if (row && row.live && !(this.waiting.get(k) > now) && this.lightAt(k, now) === null) { r.at = now; this.relit.add(p); }\n", ""],
+["FXE-27 (item 3) a light brought forward at a turn isn't told to the counts (flow.js take)", "flow.js", "{ r.at = now; this.relit.add(p); }", "{ r.at = now; }"],
+["FXE-28 (item 3) a kept light brought forward at a turn even where a staying process's light still holds its row (flow.js take)", "flow.js", "if (row && row.live && !(this.waiting.get(k) > now) && this.lightAt(k, now) === null) { r.at = now;", "if (row && row.live) { r.at = now;"],
+["FXE-29 (item 3) a kept light brought forward at a turn for a row it doesn't light, a leaving process's alone (flow.js take)", "flow.js", "if (row && row.live && !(this.waiting.get(k) > now)", "if (row && !(this.waiting.get(k) > now)"],
+["FXE-30 (item 7) a pinned Init's words put the rest before the route again (nav.js macKept)", "nav.js", "export const macKept = (here = false) => `${MAC_NAME} is watched all the time (${here ? \"\" : `show ${MAC_NAME}, then `}\\u2026 \\u203a Watched all the time stops that): it goes on recording its terminals`;", "export const macKept = (here = false) => `${MAC_NAME} is watched all the time: it goes on recording its terminals (${here ? \"\" : `show ${MAC_NAME}, then `}\\u2026 \\u203a Watched all the time stops that)`;"],
+["FXE-31 (item 7) a docked pane's ✕ on Init names the step for a view not showing Init (main.js hintOf close) (re-aimed FIX-2Ci: its line changed, item 3)", "main.js", "{ text: MAC_KEPT_PANE, click: \"close it\" }", "{ text: macKept(false), click: \"close it\" }"],
+["FXE-32 (item 8) the note after a close gives the route alone, not the step that works first (nav.js MAC_KEPT)", "nav.js", "export const MAC_KEPT = macKept(false);", "export const MAC_KEPT = macKept(true);"],
+["FXE-33 (item 8) the pin's row kept in \"…\" with no space shown (main.js moreItems)", "main.js", "    if (!this.space) delete all[\"top-mark\"];\n", ""],
+["FXE-34 (item 8) the pin's click with no space shown says comet watches this machine's spaces only, as before (main.js mark)", "main.js", "    if (!this.space) { this.say(\"No space is shown: show one, then \\u2026 \\u203a Watched all the time\", cx); return; }\n", ""],
+["FXE-35 (item 9) the pin's answer writes nothing into comet.open (main.js mark)", "main.js", "        openAlways(a.answer.spaces ?? []);\n", ""],
+["FXE-36 (item 9) the pin's answer sets comet.open's word but never clears it (main.js openAlways)", "main.js", "    return ids.includes(s.id) ? { ...rest, always: true } : rest;", "    return ids.includes(s.id) ? { ...rest, always: true } : s;"],
+["FXE-37 (item 10) a stale ✕ on an Init comet-core no longer records says it's watched all the time, as before (main.js tabClose)", "main.js", "this.say(t.mac ? (t.always ? macKept(t.here) : `comet no longer records ${MAC_NAME}`) : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx)", "this.say(t.mac && t.always ? macKept(t.here) : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx)"],
+["FXE-38 (item 7) a tab's close in a view not showing Init gives the route alone (main.js tabClose)", "main.js", "(t.always ? macKept(t.here) :", "(t.always ? macKept(true) :"],
+["FXE-39 (item 11) a held row listed as it is now, not as last drawn: a keystroke's new file listed before its row lights (main.js filesFollow)", "main.js", "      const old = by.get(r.path);\n      if (old) { out.push(old); if (old !== r) moved = true; }\n", "      out.push(r);\n"]
 ]

@@ -1,392 +1,392 @@
 [
-[
-"M2C6-0 (comment only, must survive) redWaits' words",
-"main.js",
-"  // every such row under them waiting; null for none. Worked out once a layout and flow step, only while a red row waits.)\n",
-"  // every such row under them waiting; null for none. Worked out once per layout and flow step, only while a red row waits.)\n"
-],
-[
-"M2C6-1a (MOD-2C6 item 1) the red parents' hold not given to the rows: drawn red at the take, ⚠ 0 (97ff15e3) (re-aimed MOD-2C6b: its line changed)",
-"main.js",
-"    return wait?.size ? red || look ? key => wait.has(key) || (red !== null && red.has(key)) || (look !== null && look.has(key)) : key => wait.has(key) : null;\n",
-"    return wait?.size ? look ? key => wait.has(key) || look.has(key) : key => wait.has(key) : null;\n"
-],
-[
-"M2C6-1b (item 1) the held parents put in rowsWait (the review's prototype): flowRowsDue draws the rows every frame they wait",
-"main.js",
-"    const red = this.redWait = wait?.size ? this.redWaits(wait) : null;\n",
-"    const red = this.redWait = wait?.size ? this.redWaits(wait) : null;\n    if (red) for (const k of red) wait.set(k, Infinity);\n"
-],
-[
-"M2C6-1c (item 1) only the folder right above a waiting red row held (the project row red early above cfg/.env)",
-"main.js",
-"        if (w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);\n      }\n",
-"        if (w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);\n        break;\n      }\n"
-],
-[
-"M2C6-1d (item 1) waiting and lit rows' parents swapped",
-"main.js",
-"        if (w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);\n",
-"        if (!w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);\n"
-],
-[
-"M2C6-1e (item 1) the quick look for a waiting red row takes red folders alone (a waiting sensitive file never holds its parents)",
-"main.js",
-"    for (const k of wait.keys()) if (red(R.get(k))) { any = true; break; }\n",
-"    for (const k of wait.keys()) if (R.get(k)?.sensIn) { any = true; break; }\n"
-],
-[
-"M2C6-1f (item 1) a live sensitive row not taken as what its parents lead to (only red folders with nothing red under them)",
-"main.js",
-"      if (!(r.sens && r.live) && !(r.sensIn && !under.has(r.key))) continue;\n",
-"      if (!(r.sensIn && !under.has(r.key))) continue;\n"
-],
-[
-"M2C6-4a (MOD-2C6 item 4) the draw marked only once the staging chain has ended, as 97ff15e3 did (after the commit's render: a stale mark, the next picture frameless)",
-"main.js",
-"    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) this.drawWanted();\n",
-"    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) { const go = () => { if (this.staging) cx.timer.after(1, go); else this.drawWanted(); }; go(); }\n"
-],
-[
-"M2C6-4b (item 4) no draw marked at the commit (Herdr's frames stopping never seen)",
-"main.js",
-"    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) this.drawWanted();\n",
-"\n"
-],
-[
-"M2C6-2a (MOD-2C6 item 2) the tree's Row life from the touch again (no light) (re-aimed ALERT-2Cc)",
-"tree.js",
-"t = t0 === null || LIT === null ? t0 : LIT(p, t0), ta = alarmTa(e);",
-"t = t0, ta = alarmTa(e);"
-],
-[
-"M2C6-2b (item 2) a ripple's light not kept (a rippled row lives from its touch) (re-aimed FIX-2Cm: its line changed)",
-"flow.js",
-"          if (!rr.mid) this.litSet(t.path, t.t, ownAt(rr));\n",
-""
-],
-[
-"M2C6-2c (item 2) a light the caps or an alert wait for (no ripple) not kept",
-"flow.js",
-"        if (at > now) { this.lightLater(t.row.key, at, t.pr.id); this.litSet(t.path, t.t, at); }\n",
-"        if (at > now) this.lightLater(t.row.key, at, t.pr.id);\n"
-],
-[
-"M2C6-2d (item 2) the chips' counts from the touch again",
-"tabs.js",
-"out[j] = (lit !== null ? lit(e.path, KT[j]) : KT[j]) + life;",
-"out[j] = KT[j] + life;"
-],
-[
-"M2C6-2e (item 2) a count's end that ran out not read again with its light",
-"tabs.js",
-"        if (this.litFn() !== null && x.e && kindEnds(x.e, this.life, ENDS, this.floor, this.litFn())[j] > now) { this.set(x.p, ENDS, now, x.e); continue; }\n",
-"\n"
-],
-[
-"M2C6-2f (item 2) the death timer's ends without the lights (laid out at the touch's end)",
-"main.js",
-"ends: this.lifeFn ? this.litEnds(L, endsOf(L, this.lifeFn)) : null,",
-"ends: this.lifeFn ? endsOf(L, this.lifeFn) : null,"
-],
-[
-"M2C6-2g (item 2) a sensitive row's end not timed (on a quiet map it stays red past its life)",
-"life.js",
-"    if (!(lives(r) || (r.sens && r.ticks != null && !r.gray)) || !(r.ticks > 0)) continue;\n",
-"    if (!lives(r) || !(r.ticks > 0)) continue;\n"
-],
-[
-"M2C6-2h (item 2) a light kept for the wrong path (the row's key, a folder's for its file) (re-aimed FIX-2Cm: its line changed)",
-"flow.js",
-"          if (!rr.mid) this.litSet(t.path, t.t, ownAt(rr));\n",
-"          if (!rr.mid) this.litSet(t.row.key + \"/\", t.t, ownAt(rr));\n"
-],
-[
-"M2C6b-0 (comment only, must survive) lensTouchers' words",
-"lens.js",
-" * its Row life from its light, its toucher bright with it.) */\n",
-" * its Row life from its light, and its toucher bright with it.) */\n"
-],
-[
-"M2C6b-1a (MOD-2C6b item 1) the tree's whole path from the touch again (a lens, a search, held rows, Dead boxes \"gray\": f85e894c) (re-aimed ALERT-2Cc)",
-"tree.js",
-"t1 = t0 === null || LIT === null ? t0 : LIT(e.path, t0), t = t0 !== null && t0 === ta && tl > t1 ? tl : t1;",
-"t1 = t0, t = t1;"
-],
-[
-"M2C6b-1b (item 1) the lens's bright set from the touch (eza dimmed while its row is lit) (re-aimed ALERT-2Cd)",
-"tree.js",
-"lensTouchers(e, sinceOf(now, LF), bright, e0, ta > -Infinity && tl > -Infinity ? keptLit(LIT, ta, tl) : LIT, LF.floor)",
-"lensTouchers(e, sinceOf(now, LF), bright, e0)"
-],
-[
-"M2C6b-1c (item 1) a chip click's own bright set: its entries' life from the touch",
-"tabs.js",
-"t = t0 === null || lit === null ? t0 : lit(le.path, t0);",
-"t = t0;"
-],
-[
-"M2C6b-1d (item 1) a chip click's own bright set: its touchers from the touch",
-"tabs.js",
-"lensTouchers(le, sinceOf(now, LF), out, e0, lit, fl)",
-"lensTouchers(le, sinceOf(now, LF), out, e0)"
-],
-[
-"M2C6b-1e (item 1) lensTouchers takes no light (every caller from the touch)",
-"lens.js",
-"t >= since || (lit !== null && t > floor && lit(p, t) >= since)",
-"t >= since"
-],
-[
-"M2C6b-2a (MOD-2C6b item 2) the layouts' second look at the lights removed (tree.js relit: the review's plant)",
-"tree.js",
-"      if (o.relit instanceof Set) for (const p of o.relit) again(p);\n",
-""
-],
-[
-"M2C6b-2b (item 2) the lights pruned at once (LIT_KEEP_MS 0: the review's plant)",
-"flow.js",
-"export const LIT_KEEP_MS = ROWLIFE_MOST * 1000 + 1000;",
-"export const LIT_KEEP_MS = 0;"
-],
-[
-"M2C6b-2c (item 2) the paths a whole-path layout kept for the quick index never looked at",
-"tree.js",
-"      if (ix.relit) for (const p of ix.relit) again(p);\n",
-""
-],
-[
-"M2C6b-2d (item 2) a whole-path layout keeps no lit paths for the quick index (f85e894c: a lens on and off within a picture)",
-"tree.js",
-"if (o.relit instanceof Set) for (const p of o.relit) (k.relit ??= new Set()).add(p);",
-""
-],
-[
-"M2C6b-3a (MOD-2C6b item 3) the meters held by the flow's waits alone (red early above a waiting alert: the review's plant)",
-"main.js",
-"waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,",
-"waits: (this.rowWaits(), this.rowsWait ? k => this.rowsWait.has(k) : null), was: this.metersWas ??= new Map(), life,"
-],
-[
-"M2C6b-4a (MOD-2C6b item 4) the folders' look hold not given to the rows (f85e894c: a new program's hue on cfg/ at the take)",
-"main.js",
-"    return wait?.size ? red || look ? key => wait.has(key) || (red !== null && red.has(key)) || (look !== null && look.has(key)) : key => wait.has(key) : null;\n",
-"    return wait?.size ? red ? key => wait.has(key) || red.has(key) : key => wait.has(key) : null;\n"
-],
-[
-"M2C6b-4b (item 4) a folder sharing a row's `by` taken as lit by it (cfg/ let go by an existing cfg/sub/) (re-aimed MOD-2C6d: its line changed)",
-"main.js",
-"      if (under.has(r.key)) { if (wait.has(r.key)) (more ??= []).push(r); continue; }\n",
-"      if (under.has(r.key)) { if (wait.has(r.key)) (more ??= []).push(r); }\n"
-],
-[
-"M2C6b-4c (item 4) a folder held while any row giving it its look waits (a burst's first light doesn't let it go) (re-aimed MOD-2C6c: its line changed)",
-"main.js",
-"    if (sens !== null) for (const r of sens) walk(r, true);\n    if (held && lit) for (const p of lit) held.delete(p);\n",
-"    if (sens !== null) for (const r of sens) walk(r, true);\n"
-],
-[
-"M2C6b-4d (item 4) only the folder right above a waiting row held (the project row's meter in eza's hue early) (re-aimed MOD-2C6c: its line changed)",
-"main.js",
-"for (let p = up(r, s); p; p = up(p, s)) {",
-"for (let p = up(r, s); p; p = null) {"
-],
-[
-"M2C6b-4e (item 4) a row lit by its own touch held for the rows under it (the project row's own light late) (re-aimed MOD-2C6c: its line changed)",
-"main.js",
-"return p && p.by === r.by && !p.self && !(s && p.sensIn) ? p : null; };",
-"return p && p.by === r.by && !(s && p.sensIn) ? p : null; };"
-],
-[
-"M2C6c-1a (MOD-2C6c item 1) lookWaits' way up stops at every red folder again (7e55f377: under a live alert cfg/'s meter takes a new program's touch at the take)",
-"main.js",
-"return p && p.by === r.by && !p.self && !(s && p.sensIn) ? p : null; };",
-"return p && p.by === r.by && !p.self && !p.sensIn ? p : null; };"
-],
-[
-"M2C6c-1b (item 1) lookWaits' way up never stops at a red folder (from a sensitive row too: its lit alert lets the red folders go)",
-"main.js",
-"return p && p.by === r.by && !p.self && !(s && p.sensIn) ? p : null; };",
-"return p && p.by === r.by && !p.self ? p : null; };"
-],
-[
-"M2C6c-1c (item 1) a red folder held whole for a plain row's light again (the review's version: its red waits past its alert's, ⚠ lit) (re-aimed MOD-2C6d: its line changed)",
-"main.js",
-"    if (held) for (const k of [...held]) if (R.get(k)?.sensIn) held.delete(k);\n",
-""
-],
-[
-"M2C6c-1d (item 1) a red folder's meter held for its level drawn in its last colour (not red with its alert)",
-"treedraw.js",
-"const color = (asWas ? b?.sens : r.sens) ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (asWas ? b?.color : r.color) ?? MUTED, y = p.y;",
-"const color = (wait ? b?.sens : r.sens) ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (wait ? b?.color : r.color) ?? MUTED, y = p.y;"
-],
-[
-"M2C6c-1e (item 1) a red folder's meter not held for its level (the meters never given lookMeter)",
-"main.js",
-"goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null });",
-"goalOnly: null });"
-],
-[
-"M2C6c-2a (MOD-2C6c item 2) a held meter drawn at its new level (the review's plant: listMeters' goal from the layout while held)",
-"treedraw.js",
-"goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;\n    if (!wait) ui.was?.set(r.id, { goal, color: r.color, sens: r.sens === true });\n    if (!(goal > 0)) continue;\n",
-"goal = r.goal ?? r.meter;\n    if (!wait) ui.was?.set(r.id, { goal, color: r.color, sens: r.sens === true });\n    if (!(goal > 0)) continue;\n"
-],
-[
-"M2C6c-3a (MOD-2C6c item 3) the kept index takes a lens layout's lit paths whatever picture its log is at (the review's plant: keep0's bound removed)",
-"tree.js",
-"k.lid === lg.ix && (lg.n === k.ln || lg.n === k.ln + 1)) {",
-"k.lid === lg.ix && true) {"
-],
-[
-"M2C6c-4a (MOD-2C6c item 4) lookWaits walks the sensitive rows' ways in the list's order (a plain row's way ends at a folder a sensitive row's way, stopped below a red folder, reached first)",
-"main.js",
-"      if (r.sens) (sens ??= []).push(r); else walk(r, false);\n",
-"      walk(r, Boolean(r.sens));\n"
-],
-[
-"M2C6c-4b (item 4) lookWaits' way up ends at a folder in either set (held or lit), not the one it would join",
-"main.js",
-"const set = w ? (held ??= new Set()) : (lit ??= new Set()); if (set.has(p.key)) break; set.add(p.key); }",
-"if (held?.has(p.key) || lit?.has(p.key)) break; const set = w ? (held ??= new Set()) : (lit ??= new Set()); set.add(p.key); }"
-],
-[
-"M2C6d-1a (MOD-2C6d) the meters' way up stops at red folders (a second alert under a lit one: cfg/'s meter at the take again)",
-"main.js",
-"const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self ? p : null; };",
-"const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self && !p.sensIn ? p : null; };"
-],
-[
-"M2C6d-1b (MOD-2C6d) the meters' way up through every folder whatever its `by` (another program's light lets a folder go)",
-"main.js",
-"const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self ? p : null; };",
-"const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && !p.self ? p : null; };"
-],
-[
-"M2C6d-1c (MOD-2C6d) the meters' way up through a row lit by its own touch",
-"main.js",
-"const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self ? p : null; };",
-"const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by ? p : null; };"
-],
-[
-"M2C6d-1d (MOD-2C6d) the meters' hold looked for by the rows' way alone (a waiting alert's red folder: nothing held)",
-"main.js",
-"for (const k of wait.keys()) { const r = R.get(k); if (r?.live && r.by != null && upM(r)) { any = true; break; } }",
-"for (const k of wait.keys()) { const r = R.get(k); if (r?.live && r.by != null && up(r, r.sens)) { any = true; break; } }"
-],
-[
-"M2C6d-1e (MOD-2C6d) the rows seen waiting not carried over (a row lit since never lets its folder go: held to the last light)",
-"main.js",
-"let seen = got?.seen ?? wait;",
-"let seen = wait;"
-],
-[
-"M2C6d-1f (MOD-2C6d) a row that waits after the first look never counted as seen",
-"main.js",
-"    if (got) for (const k of wait.keys()) if (!seen.has(k)) { if (!(seen instanceof Set)) seen = new Set(seen.keys()); seen.add(k); }\n",
-""
-],
-[
-"M2C6d-1g (MOD-2C6d) a waiting row under another (a folder's own touch) holds no meter",
-"main.js",
-"if (under.has(r.key)) { if (wait.has(r.key)) (more ??= []).push(r); continue; }",
-"if (under.has(r.key)) continue;"
-],
-[
-"M2C6d-1h (MOD-2C6d) the meters' hold without the plain rows' ways (the same program again: cfg/'s meter at the take)",
-"main.js",
-"let mh = held !== null ? new Set(held) : null, ml = null;",
-"let mh = null, ml = null;"
-],
-[
-"M2C6d-1i (MOD-2C6d) a meter's way up ends at a folder held, whichever set it's joining",
-"main.js",
-"const walkM = (r, set) => { for (let p = upM(r); p; p = upM(p)) { if (set.has(p.key)) break; set.add(p.key); } };",
-"const walkM = (r, set) => { for (let p = upM(r); p; p = upM(p)) { if (mh?.has(p.key)) break; set.add(p.key); } };"
-],
-[
-"M2C6d-1j (MOD-2C6d) the waiting sensitive rows' meter ways not walked (a second alert: cfg/'s meter at the take)",
-"main.js",
-"    if (sens !== null) for (const r of sens) if (wait.has(r.key)) walkM(r, mh ??= new Set());\n",
-""
-],
-[
-"M2C6d-1k (MOD-2C6d) the waiting rows under others not walked for the meters",
-"main.js",
-"    if (more !== null) for (const r of more) walkM(r, mh ??= new Set());\n",
-""
-],
-[
-"M2C6d-1l (MOD-2C6d) the rows lit since let no folder go",
-"main.js",
-"if (mh !== null && seen.size > wait.size) for (const k of seen.keys()) { if (wait.has(k)) continue; const r = R.get(k); if (r?.live && r.by != null) walkM(r, ml ??= new Set()); }",
-"if (mh !== null && seen.size > wait.size) for (const k of seen.keys()) { if (wait.has(k)) continue; const r = R.get(k); if (r?.live && r.by != null) void 0; }"
-],
-[
-"M2C6d-1m (MOD-2C6d) a folder's meter not let go by a row under it lit since",
-"main.js",
-"if (mh) for (const k of mh) if (!(ml !== null && ml.has(k)) && !(held !== null && held.has(k))) (meter ??= new Set()).add(k);",
-"if (mh) for (const k of mh) if (!(held !== null && held.has(k))) (meter ??= new Set()).add(k);"
-],
-[
-"M2C6d-1n (MOD-2C6d) the folders held whole given the meters' hold too",
-"main.js",
-"if (mh) for (const k of mh) if (!(ml !== null && ml.has(k)) && !(held !== null && held.has(k))) (meter ??= new Set()).add(k);",
-"if (mh) for (const k of mh) if (!(ml !== null && ml.has(k))) (meter ??= new Set()).add(k);"
-],
-[
-"M2C6d-1o (MOD-2C6d) the memo drops the rows seen waiting",
-"main.js",
-"M.set(L, { now: F.now, n: wait.size, set, meter, seen });",
-"M.set(L, { now: F.now, n: wait.size, set, meter });"
-],
-[
-"M2C6d-2a (MOD-2C6d) a held meter a still bar at its last goal again (the layout's, stale where no layout comes: wider at the take) (re-aimed POLISH-2Cc: its line changed)",
-"treedraw.js",
-"held = p0 || wait ? rec : null",
-"held = p0 ? rec : null"
-],
-[
-"M2C6d-2b (MOD-2C6d) a meter held for its level alone keeps running, one held whole doesn't (redWaits' red parents a still bar) (re-aimed POLISH-2Cc: its line changed)",
-"treedraw.js",
-"held = p0 || wait ? rec : null",
-"held = p0 || only ? rec : null"
-],
-[
-"M2C6d-2c (MOD-2C6d item 5) a running meter's first render asks no render for its run-down (an alert alone: still until its flicker)",
-"treedraw.js",
-"if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }",
-"if (runs && !down) { ui.was?.set(rk, { id, dur: null }); }"
-],
-[
-"M2C6d-2d (MOD-2C6d item 5) its run-down render asked late (4 renders' worth)",
-"treedraw.js",
-"if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }",
-"if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + 4 * LATER_MS); }"
-],
-[
-"M2C6e-1a (MOD-2C6e, REV-MOD-2C6d's issue 1) a meter held before its run-down render a still bar at its layout's goal again (70 px lower till a row under it lights) (re-aimed POLISH-2Cc: its line changed)",
-"treedraw.js",
-"keep = Boolean(held && (held.dur != null || held.back != null || wait) && drew.has(held.id))",
-"keep = Boolean(held && (held.dur != null || held.back != null) && drew.has(held.id))"
-],
-[
-"M2C6e-1b (MOD-2C6e) a kept meter's run-down timed from the new layout's end, not the one its id carries",
-"treedraw.js",
-"Math.round((runs ? end : Number(run.id.slice(run.id.lastIndexOf(\"~\") + 1))) - lu.now)",
-"Math.round(end - lu.now)"
-],
-[
-"M2C6e-2a (MOD-2C6e, REV-MOD-2C6d's issue 2) a held still bar at half its goal (a drop at the take)",
-"treedraw.js",
-"const wait = asWas || only, b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;",
-"const wait = asWas || only, b = wait ? ui.was?.get(r.id) : null, goal = wait ? (b?.goal ?? 0) * 0.5 : r.goal ?? r.meter;"
-],
-[
-"M2C6e-3a (MOD-2C6e, REV-MOD-2C6d's issue 3) a run-down render asked at every draw of a running meter (16 a second for its Row life)",
-"treedraw.js",
-"if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }",
-"if (runs && !down) ui.was?.set(rk, { id, dur: null }); if (runs) mv?.soon(now + LATER_MS);"
-]
+ [
+  "M2C6-0 (comment only, must survive) redWaits' words",
+  "main.js",
+  "  // every such row under them waiting; null for none. Worked out once a layout and flow step, only while a red row waits.)\n",
+  "  // every such row under them waiting; null for none. Worked out once per layout and flow step, only while a red row waits.)\n"
+ ],
+ [
+  "M2C6-1a (MOD-2C6 item 1) the red parents' hold not given to the rows: drawn red at the take, ⚠ 0 (97ff15e3) (re-aimed MOD-2C6b: its line changed)",
+  "main.js",
+  "    return wait?.size ? red || look ? key => wait.has(key) || (red !== null && red.has(key)) || (look !== null && look.has(key)) : key => wait.has(key) : null;\n",
+  "    return wait?.size ? look ? key => wait.has(key) || look.has(key) : key => wait.has(key) : null;\n"
+ ],
+ [
+  "M2C6-1b (item 1) the held parents put in rowsWait (the review's prototype): flowRowsDue draws the rows every frame they wait",
+  "main.js",
+  "    const red = this.redWait = wait?.size ? this.redWaits(wait) : null;\n",
+  "    const red = this.redWait = wait?.size ? this.redWaits(wait) : null;\n    if (red) for (const k of red) wait.set(k, Infinity);\n"
+ ],
+ [
+  "M2C6-1c (item 1) only the folder right above a waiting red row held (the project row red early above cfg/.env)",
+  "main.js",
+  "        if (w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);\n      }\n",
+  "        if (w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);\n        break;\n      }\n"
+ ],
+ [
+  "M2C6-1d (item 1) waiting and lit rows' parents swapped",
+  "main.js",
+  "        if (w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);\n",
+  "        if (!w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);\n"
+ ],
+ [
+  "M2C6-1e (item 1) the quick look for a waiting red row takes red folders alone (a waiting sensitive file never holds its parents)",
+  "main.js",
+  "    for (const k of wait.keys()) if (red(R.get(k))) { any = true; break; }\n",
+  "    for (const k of wait.keys()) if (R.get(k)?.sensIn) { any = true; break; }\n"
+ ],
+ [
+  "M2C6-1f (item 1) a live sensitive row not taken as what its parents lead to (only red folders with nothing red under them)",
+  "main.js",
+  "      if (!(r.sens && r.live) && !(r.sensIn && !under.has(r.key))) continue;\n",
+  "      if (!(r.sensIn && !under.has(r.key))) continue;\n"
+ ],
+ [
+  "M2C6-4a (MOD-2C6 item 4) the draw marked only once the staging chain has ended, as 97ff15e3 did (after the commit's render: a stale mark, the next picture frameless)",
+  "main.js",
+  "    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) this.drawWanted();\n",
+  "    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) { const go = () => { if (this.staging) cx.timer.after(1, go); else this.drawWanted(); }; go(); }\n"
+ ],
+ [
+  "M2C6-4b (item 4) no draw marked at the commit (Herdr's frames stopping never seen)",
+  "main.js",
+  "    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) this.drawWanted();\n",
+  "\n"
+ ],
+ [
+  "M2C6-2a (MOD-2C6 item 2) the tree's Row life from the touch again (no light) (re-aimed ALERT-2Cc)",
+  "tree.js",
+  "t = t0 === null || LIT === null ? t0 : LIT(p, t0), ta = alarmTa(e);",
+  "t = t0, ta = alarmTa(e);"
+ ],
+ [
+  "M2C6-2b (item 2) a ripple's light not kept (a rippled row lives from its touch) (re-aimed FIX-2Cm: its line changed)",
+  "flow.js",
+  "          if (!rr.mid) this.litSet(t.path, t.t, ownAt(rr));\n",
+  ""
+ ],
+ [
+  "M2C6-2c (item 2) a light the caps or an alert wait for (no ripple) not kept",
+  "flow.js",
+  "        if (at > now) { this.lightLater(t.row.key, at, t.pr.id); this.litSet(t.path, t.t, at); }\n",
+  "        if (at > now) this.lightLater(t.row.key, at, t.pr.id);\n"
+ ],
+ [
+  "M2C6-2d (item 2) the chips' counts from the touch again",
+  "tabs.js",
+  "out[j] = (lit !== null ? lit(e.path, KT[j]) : KT[j]) + life;",
+  "out[j] = KT[j] + life;"
+ ],
+ [
+  "M2C6-2e (item 2) a count's end that ran out not read again with its light",
+  "tabs.js",
+  "        if (this.litFn() !== null && x.e && kindEnds(x.e, this.life, ENDS, this.floor, this.litFn())[j] > now) { this.set(x.p, ENDS, now, x.e); continue; }\n",
+  "\n"
+ ],
+ [
+  "M2C6-2f (item 2) the death timer's ends without the lights (laid out at the touch's end)",
+  "main.js",
+  "ends: this.lifeFn ? this.litEnds(L, endsOf(L, this.lifeFn)) : null,",
+  "ends: this.lifeFn ? endsOf(L, this.lifeFn) : null,"
+ ],
+ [
+  "M2C6-2g (item 2) a sensitive row's end not timed (on a quiet map it stays red past its life)",
+  "life.js",
+  "    if (!(lives(r) || (r.sens && r.ticks != null && !r.gray)) || !(r.ticks > 0)) continue;\n",
+  "    if (!lives(r) || !(r.ticks > 0)) continue;\n"
+ ],
+ [
+  "M2C6-2h (item 2) a light kept for the wrong path (the row's key, a folder's for its file) (re-aimed FIX-2Cm: its line changed)",
+  "flow.js",
+  "          if (!rr.mid) this.litSet(t.path, t.t, ownAt(rr));\n",
+  "          if (!rr.mid) this.litSet(t.row.key + \"/\", t.t, ownAt(rr));\n"
+ ],
+ [
+  "M2C6b-0 (comment only, must survive) lensTouchers' words",
+  "lens.js",
+  " * its Row life from its light, its toucher bright with it.) */\n",
+  " * its Row life from its light, and its toucher bright with it.) */\n"
+ ],
+ [
+  "M2C6b-1a (MOD-2C6b item 1) the tree's whole path from the touch again (a lens, a search, held rows, Dead boxes \"gray\": f85e894c) (re-aimed ALERT-2Cc)",
+  "tree.js",
+  "t1 = t0 === null || LIT === null ? t0 : LIT(e.path, t0), t = t0 !== null && t0 === ta && tl > t1 ? tl : t1;",
+  "t1 = t0, t = t1;"
+ ],
+ [
+  "M2C6b-1b (item 1) the lens's bright set from the touch (eza dimmed while its row is lit) (re-aimed ALERT-2Cd)",
+  "tree.js",
+  "lensTouchers(e, sinceOf(now, LF), bright, e0, ta > -Infinity && tl > -Infinity ? keptLit(LIT, ta, tl) : LIT, LF.floor)",
+  "lensTouchers(e, sinceOf(now, LF), bright, e0)"
+ ],
+ [
+  "M2C6b-1c (item 1) a chip click's own bright set: its entries' life from the touch",
+  "tabs.js",
+  "t = t0 === null || lit === null ? t0 : lit(le.path, t0);",
+  "t = t0;"
+ ],
+ [
+  "M2C6b-1d (item 1) a chip click's own bright set: its touchers from the touch",
+  "tabs.js",
+  "lensTouchers(le, sinceOf(now, LF), out, e0, lit, fl)",
+  "lensTouchers(le, sinceOf(now, LF), out, e0)"
+ ],
+ [
+  "M2C6b-1e (item 1) lensTouchers takes no light (every caller from the touch)",
+  "lens.js",
+  "t >= since || (lit !== null && t > floor && lit(p, t) >= since)",
+  "t >= since"
+ ],
+ [
+  "M2C6b-2a (MOD-2C6b item 2) the layouts' second look at the lights removed (tree.js relit: the review's plant)",
+  "tree.js",
+  "      if (o.relit instanceof Set) for (const p of o.relit) again(p);\n",
+  ""
+ ],
+ [
+  "M2C6b-2b (item 2) the lights pruned at once (LIT_KEEP_MS 0: the review's plant)",
+  "flow.js",
+  "export const LIT_KEEP_MS = ROWLIFE_MOST * 1000 + 1000;",
+  "export const LIT_KEEP_MS = 0;"
+ ],
+ [
+  "M2C6b-2c (item 2) the paths a whole-path layout kept for the quick index never looked at",
+  "tree.js",
+  "      if (ix.relit) for (const p of ix.relit) again(p);\n",
+  ""
+ ],
+ [
+  "M2C6b-2d (item 2) a whole-path layout keeps no lit paths for the quick index (f85e894c: a lens on and off within a picture)",
+  "tree.js",
+  "if (o.relit instanceof Set) for (const p of o.relit) (k.relit ??= new Set()).add(p);",
+  ""
+ ],
+ [
+  "M2C6b-3a (MOD-2C6b item 3) the meters held by the flow's waits alone (red early above a waiting alert: the review's plant)",
+  "main.js",
+  "waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,",
+  "waits: (this.rowWaits(), this.rowsWait ? k => this.rowsWait.has(k) : null), was: this.metersWas ??= new Map(), life,"
+ ],
+ [
+  "M2C6b-4a (MOD-2C6b item 4) the folders' look hold not given to the rows (f85e894c: a new program's hue on cfg/ at the take)",
+  "main.js",
+  "    return wait?.size ? red || look ? key => wait.has(key) || (red !== null && red.has(key)) || (look !== null && look.has(key)) : key => wait.has(key) : null;\n",
+  "    return wait?.size ? red ? key => wait.has(key) || red.has(key) : key => wait.has(key) : null;\n"
+ ],
+ [
+  "M2C6b-4b (item 4) a folder sharing a row's `by` taken as lit by it (cfg/ let go by an existing cfg/sub/) (re-aimed MOD-2C6d: its line changed)",
+  "main.js",
+  "      if (under.has(r.key)) { if (wait.has(r.key)) (more ??= []).push(r); continue; }\n",
+  "      if (under.has(r.key)) { if (wait.has(r.key)) (more ??= []).push(r); }\n"
+ ],
+ [
+  "M2C6b-4c (item 4) a folder held while any row giving it its look waits (a burst's first light doesn't let it go) (re-aimed MOD-2C6c: its line changed)",
+  "main.js",
+  "    if (sens !== null) for (const r of sens) walk(r, true);\n    if (held && lit) for (const p of lit) held.delete(p);\n",
+  "    if (sens !== null) for (const r of sens) walk(r, true);\n"
+ ],
+ [
+  "M2C6b-4d (item 4) only the folder right above a waiting row held (the project row's meter in eza's hue early) (re-aimed MOD-2C6c: its line changed)",
+  "main.js",
+  "for (let p = up(r, s); p; p = up(p, s)) {",
+  "for (let p = up(r, s); p; p = null) {"
+ ],
+ [
+  "M2C6b-4e (item 4) a row lit by its own touch held for the rows under it (the project row's own light late) (re-aimed MOD-2C6c: its line changed)",
+  "main.js",
+  "return p && p.by === r.by && !p.self && !(s && p.sensIn) ? p : null; };",
+  "return p && p.by === r.by && !(s && p.sensIn) ? p : null; };"
+ ],
+ [
+  "M2C6c-1a (MOD-2C6c item 1) lookWaits' way up stops at every red folder again (7e55f377: under a live alert cfg/'s meter takes a new program's touch at the take)",
+  "main.js",
+  "return p && p.by === r.by && !p.self && !(s && p.sensIn) ? p : null; };",
+  "return p && p.by === r.by && !p.self && !p.sensIn ? p : null; };"
+ ],
+ [
+  "M2C6c-1b (item 1) lookWaits' way up never stops at a red folder (from a sensitive row too: its lit alert lets the red folders go)",
+  "main.js",
+  "return p && p.by === r.by && !p.self && !(s && p.sensIn) ? p : null; };",
+  "return p && p.by === r.by && !p.self ? p : null; };"
+ ],
+ [
+  "M2C6c-1c (item 1) a red folder held whole for a plain row's light again (the review's version: its red waits past its alert's, ⚠ lit) (re-aimed MOD-2C6d: its line changed)",
+  "main.js",
+  "    if (held) for (const k of [...held]) if (R.get(k)?.sensIn) held.delete(k);\n",
+  ""
+ ],
+ [
+  "M2C6c-1d (item 1) a red folder's meter held for its level drawn in its last colour (not red with its alert)",
+  "treedraw.js",
+  "const color = (asWas ? b?.sens : r.sens) ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (asWas ? b?.color : r.color) ?? MUTED, y = p.y;",
+  "const color = (wait ? b?.sens : r.sens) ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (wait ? b?.color : r.color) ?? MUTED, y = p.y;"
+ ],
+ [
+  "M2C6c-1e (item 1) a red folder's meter not held for its level (the meters never given lookMeter)",
+  "main.js",
+  "goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null });",
+  "goalOnly: null });"
+ ],
+ [
+  "M2C6c-2a (MOD-2C6c item 2) a held meter drawn at its new level (the review's plant: listMeters' goal from the layout while held)",
+  "treedraw.js",
+  "goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;\n    if (!wait) ui.was?.set(r.id, { goal, color: r.color, sens: r.sens === true });\n    if (!(goal > 0)) continue;\n",
+  "goal = r.goal ?? r.meter;\n    if (!wait) ui.was?.set(r.id, { goal, color: r.color, sens: r.sens === true });\n    if (!(goal > 0)) continue;\n"
+ ],
+ [
+  "M2C6c-3a (MOD-2C6c item 3) the kept index takes a lens layout's lit paths whatever picture its log is at (the review's plant: keep0's bound removed)",
+  "tree.js",
+  "k.lid === lg.ix && (lg.n === k.ln || lg.n === k.ln + 1)) {",
+  "k.lid === lg.ix && true) {"
+ ],
+ [
+  "M2C6c-4a (MOD-2C6c item 4) lookWaits walks the sensitive rows' ways in the list's order (a plain row's way ends at a folder a sensitive row's way, stopped below a red folder, reached first)",
+  "main.js",
+  "      if (r.sens) (sens ??= []).push(r); else walk(r, false);\n",
+  "      walk(r, Boolean(r.sens));\n"
+ ],
+ [
+  "M2C6c-4b (item 4) lookWaits' way up ends at a folder in either set (held or lit), not the one it would join",
+  "main.js",
+  "const set = w ? (held ??= new Set()) : (lit ??= new Set()); if (set.has(p.key)) break; set.add(p.key); }",
+  "if (held?.has(p.key) || lit?.has(p.key)) break; const set = w ? (held ??= new Set()) : (lit ??= new Set()); set.add(p.key); }"
+ ],
+ [
+  "M2C6d-1a (MOD-2C6d) the meters' way up stops at red folders (a second alert under a lit one: cfg/'s meter at the take again)",
+  "main.js",
+  "const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self ? p : null; };",
+  "const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self && !p.sensIn ? p : null; };"
+ ],
+ [
+  "M2C6d-1b (MOD-2C6d) the meters' way up through every folder whatever its `by` (another program's light lets a folder go)",
+  "main.js",
+  "const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self ? p : null; };",
+  "const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && !p.self ? p : null; };"
+ ],
+ [
+  "M2C6d-1c (MOD-2C6d) the meters' way up through a row lit by its own touch",
+  "main.js",
+  "const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self ? p : null; };",
+  "const upM = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by ? p : null; };"
+ ],
+ [
+  "M2C6d-1d (MOD-2C6d) the meters' hold looked for by the rows' way alone (a waiting alert's red folder: nothing held)",
+  "main.js",
+  "for (const k of wait.keys()) { const r = R.get(k); if (r?.live && r.by != null && upM(r)) { any = true; break; } }",
+  "for (const k of wait.keys()) { const r = R.get(k); if (r?.live && r.by != null && up(r, r.sens)) { any = true; break; } }"
+ ],
+ [
+  "M2C6d-1e (MOD-2C6d) the rows seen waiting not carried over (a row lit since never lets its folder go: held to the last light)",
+  "main.js",
+  "let seen = got?.seen ?? wait;",
+  "let seen = wait;"
+ ],
+ [
+  "M2C6d-1f (MOD-2C6d) a row that waits after the first look never counted as seen",
+  "main.js",
+  "    if (got) for (const k of wait.keys()) if (!seen.has(k)) { if (!(seen instanceof Set)) seen = new Set(seen.keys()); seen.add(k); }\n",
+  ""
+ ],
+ [
+  "M2C6d-1g (MOD-2C6d) a waiting row under another (a folder's own touch) holds no meter",
+  "main.js",
+  "if (under.has(r.key)) { if (wait.has(r.key)) (more ??= []).push(r); continue; }",
+  "if (under.has(r.key)) continue;"
+ ],
+ [
+  "M2C6d-1h (MOD-2C6d) the meters' hold without the plain rows' ways (the same program again: cfg/'s meter at the take)",
+  "main.js",
+  "let mh = held !== null ? new Set(held) : null, ml = null;",
+  "let mh = null, ml = null;"
+ ],
+ [
+  "M2C6d-1i (MOD-2C6d) a meter's way up ends at a folder held, whichever set it's joining",
+  "main.js",
+  "const walkM = (r, set) => { for (let p = upM(r); p; p = upM(p)) { if (set.has(p.key)) break; set.add(p.key); } };",
+  "const walkM = (r, set) => { for (let p = upM(r); p; p = upM(p)) { if (mh?.has(p.key)) break; set.add(p.key); } };"
+ ],
+ [
+  "M2C6d-1j (MOD-2C6d) the waiting sensitive rows' meter ways not walked (a second alert: cfg/'s meter at the take)",
+  "main.js",
+  "    if (sens !== null) for (const r of sens) if (wait.has(r.key)) walkM(r, mh ??= new Set());\n",
+  ""
+ ],
+ [
+  "M2C6d-1k (MOD-2C6d) the waiting rows under others not walked for the meters",
+  "main.js",
+  "    if (more !== null) for (const r of more) walkM(r, mh ??= new Set());\n",
+  ""
+ ],
+ [
+  "M2C6d-1l (MOD-2C6d) the rows lit since let no folder go",
+  "main.js",
+  "if (mh !== null && seen.size > wait.size) for (const k of seen.keys()) { if (wait.has(k)) continue; const r = R.get(k); if (r?.live && r.by != null) walkM(r, ml ??= new Set()); }",
+  "if (mh !== null && seen.size > wait.size) for (const k of seen.keys()) { if (wait.has(k)) continue; const r = R.get(k); if (r?.live && r.by != null) void 0; }"
+ ],
+ [
+  "M2C6d-1m (MOD-2C6d) a folder's meter not let go by a row under it lit since",
+  "main.js",
+  "if (mh) for (const k of mh) if (!(ml !== null && ml.has(k)) && !(held !== null && held.has(k))) (meter ??= new Set()).add(k);",
+  "if (mh) for (const k of mh) if (!(held !== null && held.has(k))) (meter ??= new Set()).add(k);"
+ ],
+ [
+  "M2C6d-1n (MOD-2C6d) the folders held whole given the meters' hold too",
+  "main.js",
+  "if (mh) for (const k of mh) if (!(ml !== null && ml.has(k)) && !(held !== null && held.has(k))) (meter ??= new Set()).add(k);",
+  "if (mh) for (const k of mh) if (!(ml !== null && ml.has(k))) (meter ??= new Set()).add(k);"
+ ],
+ [
+  "M2C6d-1o (MOD-2C6d) the memo drops the rows seen waiting",
+  "main.js",
+  "M.set(L, { now: F.now, n: wait.size, set, meter, seen });",
+  "M.set(L, { now: F.now, n: wait.size, set, meter });"
+ ],
+ [
+  "M2C6d-2a (MOD-2C6d) a held meter a still bar at its last goal again (the layout's, stale where no layout comes: wider at the take) (re-aimed POLISH-2Cc: its line changed)",
+  "treedraw.js",
+  "held = p0 || wait ? rec : null",
+  "held = p0 ? rec : null"
+ ],
+ [
+  "M2C6d-2b (MOD-2C6d) a meter held for its level alone keeps running, one held whole doesn't (redWaits' red parents a still bar) (re-aimed POLISH-2Cc: its line changed)",
+  "treedraw.js",
+  "held = p0 || wait ? rec : null",
+  "held = p0 || only ? rec : null"
+ ],
+ [
+  "M2C6d-2c (MOD-2C6d item 5) a running meter's first render asks no render for its run-down (an alert alone: still until its flicker)",
+  "treedraw.js",
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }",
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); }"
+ ],
+ [
+  "M2C6d-2d (MOD-2C6d item 5) its run-down render asked late (4 renders' worth)",
+  "treedraw.js",
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }",
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + 4 * LATER_MS); }"
+ ],
+ [
+  "M2C6e-1a (MOD-2C6e, REV-MOD-2C6d's issue 1) a meter held before its run-down render a still bar at its layout's goal again (70 px lower till a row under it lights) (re-aimed POLISH-2Cc: its line changed)",
+  "treedraw.js",
+  "keep = Boolean(held && (held.dur != null || held.back != null || wait) && drew.has(held.id))",
+  "keep = Boolean(held && (held.dur != null || held.back != null) && drew.has(held.id))"
+ ],
+ [
+  "M2C6e-1b (MOD-2C6e) a kept meter's run-down timed from the new layout's end, not the one its id carries",
+  "treedraw.js",
+  "Math.round((runs ? end : Number(run.id.slice(run.id.lastIndexOf(\"~\") + 1))) - lu.now)",
+  "Math.round(end - lu.now)"
+ ],
+ [
+  "M2C6e-2a (MOD-2C6e, REV-MOD-2C6d's issue 2) a held still bar at half its goal (a drop at the take)",
+  "treedraw.js",
+  "const wait = asWas || only, b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;",
+  "const wait = asWas || only, b = wait ? ui.was?.get(r.id) : null, goal = wait ? (b?.goal ?? 0) * 0.5 : r.goal ?? r.meter;"
+ ],
+ [
+  "M2C6e-3a (MOD-2C6e, REV-MOD-2C6d's issue 3) a run-down render asked at every draw of a running meter (16 a second for its Row life)",
+  "treedraw.js",
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }",
+  "if (runs && !down) ui.was?.set(rk, { id, dur: null }); if (runs) mv?.soon(now + LATER_MS);"
+ ]
 ]
