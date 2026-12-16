@@ -576,6 +576,9 @@ export function run(name, args) {
 // No by taking "confirm" out of h.statusOverlays (the pane stays, as Herdr leaves it). A tab Herdr lists no pane in is kept.)
 // ((FIX-2Cb) Such a question for a comet pane is refused (refused(), h.errors: comet and RAM never ask a close Herdr turns
 // into it) unless the check expects it, h.closeSpaceOk naming why (cap2c 41 (h): its tab-mates gone before Herdr ran it).)
+// ((FIX-2Cf, REV-FIX-2Cb's Nit 2) For one question: the one it lets be uses it up (null again), so a second in that world is
+// refused; and its reason in words, checked as it's set (closeSpaceWhy, newHost), as stubShared's. It let every later
+// question in its world be, and took any value.)
 const tabKeeps = (h, tab, going, but = null) => h.panes.some(q => q !== but && q.tab === tab && !going.has(q.pane));
 let paneSerial = 100;
 function panesCommand(h, name, a) {
@@ -602,8 +605,9 @@ function panesCommand(h, name, a) {
       if (sp && kept.length <= 1) {
         (h.closeSpace ??= []).push({ pane: target, space: sp.id });
         h.statusOverlays = [...(h.statusOverlays ?? []), "confirm"];
-        if (h.panes[i].mod === "comet" && !h.closeSpaceOk) {
-          const why = `pane.close of comet pane ${target} (${sp.id}): Herdr asks "Close space?" for it (alone in its space's only tab, v0.1.21 window.rs pane.close → tab.close → space.close), a close comet and RAM never ask (a check expecting it sets h.closeSpaceOk)`;
+        if (h.panes[i].mod === "comet" && h.closeSpaceOk) h.closeSpaceOk = null;
+        else if (h.panes[i].mod === "comet") {
+          const why = `pane.close of comet pane ${target} (${sp.id}): Herdr asks "Close space?" for it (alone in its space's only tab, v0.1.21 window.rs pane.close → tab.close → space.close), a close comet and RAM never ask (a check expecting it sets h.closeSpaceOk, for one question)`;
           REFUSED.push(why);
           h.errors.push(new Error(why));
         }
@@ -784,6 +788,13 @@ export function stubSharedWhy(why) {
   if (typeof why !== "string" || why.trim().split(/\s+/).length < 3) throw new TypeError(`stubShared: the stub's old rule for a shared change needs its reason in words (got ${JSON.stringify(why)})`);
   return why;
 }
+// ((FIX-2Cf, REV-FIX-2Cb's Nit 2) WHY: the reason a check expects Herdr's "Close space?" for a comet pane (h.closeSpaceOk,
+// one question: panesCommand), at least a few words, as stubSharedWhy; none (null, false), no question expected.)
+export function closeSpaceWhy(why) {
+  if (why == null || why === false) return null;
+  if (typeof why !== "string" || why.trim().split(/\s+/).length < 3) throw new TypeError(`closeSpaceOk: a "Close space?" a check expects for a comet pane needs its reason in words (got ${JSON.stringify(why)})`);
+  return why;
+}
 // ((POLISH-2Cb, REV-MERGE-2M2i's Nit) Each host's shared writes during a render, for the harness's guard (renderLog()): one
 // record per host made here, in order, holding the keys only, never the host (soak.mjs 20 checks that the builds before are
 // collected; a list of hosts would keep them). The guard read world()'s host alone: a host a check makes with newHost
@@ -805,6 +816,9 @@ export function newHost(opts = {}) {
   // ((MERGE-2M2i) The old rule's opt-out, checked as it's set (stubSharedWhy): newHost({ stubShared }) or h.stubShared = why.)
   let why = stubSharedWhy(opts.stubShared);
   Object.defineProperty(h, "stubShared", { get: () => why, set: v => { why = stubSharedWhy(v); }, enumerable: true });
+  // ((FIX-2Cf) h.closeSpaceOk checked as it's set (closeSpaceWhy); the one question it lets be sets it back to null.)
+  let spaceOk = null;
+  Object.defineProperty(h, "closeSpaceOk", { get: () => spaceOk, set: v => { spaceOk = closeSpaceWhy(v); }, enumerable: true });
   // ((POLISH-2Cb) Its render writes (setShared's h.renderWrites) are its record's in RENDER_LOG.)
   const rec = { n: RENDER_LOG.length + 1, writes: [] };
   RENDER_LOG.push(rec);
