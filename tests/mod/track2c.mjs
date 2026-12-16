@@ -1686,9 +1686,10 @@ if (on(20)) {
   }
   // (r) RAM's untrack (its HEAP menu's Track in comet again: comet.track cleared) with a picture coming in the same turn, so
   // the take that ends the narrowing is that picture's: its touches ripple drawn only, so T1's rows show lit in the first
-  // frame. (e) A process of T1's that ran and ended while T3 was tracked (cp, ended 0.8 s before the ✕): its cable, made
-  // as the narrowing ends, is drawn as it would be had the view never been narrowed: faded out (its end over GONE_MS ago),
-  // never drawn again at full; its row lit.
+  // frame. (e) A process of T1's that ran and ended while T3 was tracked ((FIX-2Ce, item 2) cp, ended 0.1 s before the ✕,
+  // so its fade (GONE_MS, 0.3 s) hasn't run out; one whose fade has gets no cable at all: section 23): its cable, made as
+  // the narrowing ends, is drawn as it would be had the view never been narrowed: fading from its end, never at full,
+  // gone 0.3 s after its end and never drawn again; its row lit.
   for (const p of ["r", "e"]) {
     if (!part(p)) continue;
     const CP = "1@2/cp", what = p === "r" ? "20r RAM's untrack, a picture in the same turn" : "20e a process of T1's ended while T3 was tracked";
@@ -1708,7 +1709,7 @@ if (on(20)) {
     const was = Object.fromEntries(ROWS.map(x => [x, look(w.root, m, x)]));
     await dropOnButton(all);
     await frames(1000);
-    if (p === "e") { cpAt = H().clock; await frames(1000); assert(!m.flow?.byId?.has?.(CP) && look(w.root, m, "src/cp.rs") === null, `(${what}: cp hidden while T3 is tracked)`); }
+    if (p === "e") { cpAt = H().clock; await frames(300); assert(!m.flow?.byId?.has?.(CP) && look(w.root, m, "src/cp.rs") === null, `(${what}: cp hidden while T3 is tracked)`); }
     else await frames(500);
     if (p === "r") { S.setShared("comet.track", null); w.seq++; w.core.push(mk(w.seq, H().clock)); await all(); }
     else await w.click("top-track-x");
@@ -1718,16 +1719,17 @@ if (on(20)) {
       assert(m.pic?.seq === w.seq, `(${what}: the first frame draws the new picture: ${m.pic?.seq} of ${w.seq})`);
       assert(ROWS.every(x => now[x] === was[x]), `${what}: its first frame draws every T1 row lit as before the narrowing (${JSON.stringify(now)}; before ${JSON.stringify(was)})`);
     } else {
-      const F = m.flow, gone = () => { const c = F?.byId?.get?.(CP); return !c || F.level(c, F.now) === 0; };
-      const cpRow = look(w.root, m, "src/cp.rs");
-      assert(gone() && cpRow && !cpRow.startsWith(String(TD.LIST_PLAIN_FRAME)), `${what}: in the ✕'s frame cp's row is lit and its cable drawn as had the view never been narrowed: faded out, its end 0.8 s ago (${JSON.stringify({ row: cpRow, level: F?.byId?.get?.(CP) ? F.level(F.byId.get(CP), F.now) : null })})`);
-      const bad = [];
-      await frames(600, t => { if (!gone()) bad.push(`${t} ms`); });
-      assert(!bad.length, `${what}: cp's cable never drawn again after (${bad.slice(0, 3).join(", ")})`);
+      const F = m.flow, lv = () => { const c = F?.byId?.get?.(CP); return c ? F.level(c, F.now) : 0; }, gone = () => lv() === 0;
+      const cpRow = look(w.root, m, "src/cp.rs"), l0 = lv(), ended = F.ctx?.pic?.procs?.find?.(x => x.id === CP)?.ended;
+      assert(Number.isFinite(ended) && F.now - ended > 50 && F.now - ended < 200, `(${what}: cp ended ${F.now - ended} ms before the ✕)`);
+      assert(l0 > 0 && l0 < 1 && cpRow && !cpRow.startsWith(String(TD.LIST_PLAIN_FRAME)), `${what}: in the ✕'s frame cp's row is lit and its cable drawn as had the view never been narrowed: fading from its end ${F.now - ended} ms ago, never at full (${JSON.stringify({ row: cpRow, level: l0 })})`);
+      const bad = [], left = [];
+      await frames(600, t => { const x = lv(); if (t >= 250 && !gone()) bad.push(`${t} ms: ${x.toFixed(2)}`); if (x >= l0 + 1e-9) left.push(`${t} ms: ${x.toFixed(2)}`); });
+      assert(!bad.length && !left.length, `${what}: cp's cable gone 0.3 s after its end and never drawn again, never brighter than in the ✕'s frame (${[...left, ...bad].slice(0, 3).join(", ")})`);
     }
     noErrors(w);
   }
-  pass("20: untracking (the chip's \u2715, in the layout and in a pane; RAM's untrack with a picture in the same turn) or clearing a search brings every other process back in the frame it ends in: its rows drawn lit as before the narrowing, the files Inspector listing them, its comet on a grown cable (one that ended meanwhile faded out, as had the view never been narrowed); never growing again after");
+  pass("20: untracking (the chip's \u2715, in the layout and in a pane; RAM's untrack with a picture in the same turn) or clearing a search brings every other process back in the frame it ends in: its rows drawn lit as before the narrowing, the files Inspector listing them, its comet on a grown cable (one that ended meanwhile fading from its end, as had the view never been narrowed); never growing again after");
 }
 
 // ---- 21. ((FIX-2Ca, item 3) a change of target draws no row in the old target's look ---------------------------------------
@@ -1979,6 +1981,67 @@ if (on(22)) {
     noErrors(w);
   }
   pass("22: the turn only for what the narrowing hid: a keystroke keeping the same processes is no turn; a staying process's growing cable grows on and its rows light when their ripples arrive (at the narrowing's start and at the untrack), a leaving one takes its look, a fresh one's rows light at once; a narrowing typed and taken back before a frame changes nothing; a tracked view's chips ripple no other process's held touch");
+}
+
+// ---- 23. ((FIX-2Ce, item 2; REV-FIX-2Ca's issue 1) an ended command's cable takes no slot at a turn ---------------------
+// (FIX-2Ca made a cable at a turn for a process of T1's that ended 0.3 to 5 s before (its fade from its end, so drawn at 0),
+// and it still took a slot on the prism: the visible cables were drawn spaced for it in the ✕'s frame and jumped a frame
+// later, 9 px with one ended command, 27 with three (REV-FIX-2Ca's probes 90, 95).) No alert; ssh (T1) and rg (T3) busy;
+// T3 tracked; then T1 runs (o) one command, cp, or (t) three, ls, cat and git, 0.3 s apart, each 150 ms long and ending
+// 1.05-1.65 s before the ✕ (its fade, GONE_MS, 0.3 s, run out, and in a view never narrowed its cable, grown and faded from
+// when that view first saw it, gone too); the chip's ✕. Against the same pictures in a view never narrowed: in the ✕'s
+// frame and each 16 ms frame after, the same cables with the same exits on the prism, none for an ended command, and ssh's
+// head (back at once) landed. Fails on cae6558a and 0de7b4f5 (the ended commands' cables spaced in, the other exits moving
+// a frame later, the heads gliding).
+if (on(23)) {
+  const quiet = (s, T, o) => { const p = scene(s, T, o); p.alerts = []; p.unseen = 0; p.outside = [];
+    p.procs = p.procs.map(x => x.id === SSH ? { ...x, at: "src/t1.rs", files: x.files.filter(f => f[0] !== KEY), places: x.places.filter(f => f[0] !== KEY) } : x); return p; };
+  const SETS = { o: [["1@2/cp", "cp", 0]], t: [["1@2/ls", "ls", 0], ["1@3/cat", "cat", 300], ["1@4/git", "git", 600]] };
+  for (const [how, cmds] of Object.entries(SETS)) {
+    if (!part(how)) continue;
+    const what = `23${how} ${how === "o" ? "one command" : "three commands"} of T1's ended while T3 was tracked`;
+    const runs = {};
+    for (const narrowed of [true, false]) {
+      const { w, all, m } = await open("layout");
+      let at0 = null;
+      const mk = (s, T) => {
+        const pic = quiet(s, T, { rg: true });
+        if (at0 !== null) for (const [id, name, d] of cmds) {
+          const st = at0 + d; if (T < st) continue;
+          const end = st + 150, t = st + 50, ended = T >= end, f = `src/${name}.rs`;
+          pic.procs.push(proc(id, name, { terminal: T1, started: st, running: !ended, ended: ended ? end : null, at: f, files: [[f, 1, t]], places: [[f, "read", t]] }));
+          pic.files.push(entry(f, [row(id, "read", t)]));
+        }
+        return pic;
+      };
+      const frames = async ms => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(mk(w.seq, H().clock)); } await all(50); } };
+      await frames(1500);
+      if (narrowed) await dropOnButton(all); else await all(10);
+      await frames(1000);
+      at0 = H().clock; await frames(1800);
+      if (narrowed) { assert(m.tracked()?.terminal === T3, `(${what}: T3 tracked)`); await w.click("top-track-x"); assert(!m.tracked(), `(${what}: untracked)`); }
+      else await w.frame();
+      const F = m.flow, ends = cmds.map(([id]) => F.ctx?.pic?.procs?.find?.(x => x.id === id)?.ended);
+      assert(ends.every(e => Number.isFinite(e) && F.now - e >= 1000 && F.now - e <= 1700), `(${what}: ended ${ends.map(e => F.now - e)} ms before)`);
+      // (Each cable's exit on the prism, and whether ssh's head is landed (flow.js heads): FIX-2Ca's turn spaced the exits for
+      // the ended commands in the ✕'s frame, and a frame later moved them, the heads gliding. rg's head may glide here: the
+      // rows of T1's back above src/t3.rs move its comet down, as they moved it when they came in a view never narrowed.)
+      const snap = () => ({ cables: F.cables.map(c => `${c.id}@${c.exit?.y?.toFixed?.(1)}`).join(" "), ssh: F.heads.get(SSH)?.landed ? "landed" : "gliding" });
+      const seq = [snap()];
+      for (let i = 1; i <= 5; i++) { await all(16); seq.push(snap()); }
+      // (Then 1 s more of pictures: no cable for an ended command, ever: none grows for it at a later take.)
+      const later = [];
+      for (let t = 0; t < 1000; t += 50) { if (t % 250 === 0) { w.seq++; w.core.push(mk(w.seq, H().clock)); } await all(50); for (const [id] of cmds) if (F.byId.has(id)) later.push(`${t} ms: ${id}`); }
+      seq.later = later;
+      runs[narrowed ? "n" : "c"] = seq;
+      noErrors(w);
+    }
+    const bad = runs.n.map((x, i) => x.cables === runs.c[i].cables && x.ssh === "landed" ? null : `frame ${i}: ${x.cables}, ssh's head ${x.ssh} (never narrowed: ${runs.c[i].cables})`).filter(Boolean);
+    assert(!cmds.some(([id]) => runs.n[0].cables.includes(id)), `${what}: the ✕'s frame makes no cable for a command whose fade had run out (${runs.n[0].cables})`);
+    assert(!bad.length, `${what}: in the ✕'s frame and every frame after, the cables and their exits on the prism are the never-narrowed view's, ssh's head landed (cae6558a: ${bad.slice(0, 2).join("; ")})`);
+    assert(!runs.n.later.length && !runs.c.later.length, `${what}: no cable for an ended command at a later take (${[...runs.n.later, ...runs.c.later.map(x => `never narrowed: ${x}`)].slice(0, 3).join(", ")})`);
+  }
+  pass("23: an ended command's cable takes no slot at a turn: one or three commands of T1's that ended while T3 was tracked get no cable at the ✕, and the other cables' exits are the never-narrowed view's from the ✕'s frame on, ssh's head (back at once) landed");
 }
 
 console.log(`\n${passed} passed`);

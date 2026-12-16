@@ -837,6 +837,11 @@ export class Flow {
       // ((FIX-2Ce, item 1) For a fresh process alone (C.turn.fresh: the last drawn frame didn't show it); a staying one's goes
       // as ever (it had none then, or it grows on: the turn keeps it).)
       const back = !c && C.turn != null && C.turn.fresh.has(pr.id);
+      // ((FIX-2Ce, item 2; REV-FIX-2Ca's issue 1) A fresh process whose fade has run out by the turn (it ended GONE_MS ago or
+      // more): no cable, as had the view never been narrowed, so no slot on the prism (a cable faded out took one in the
+      // turn's frame, every other exit spaced for it and moving a frame later, heads gliding: 9 px with one such command, 27
+      // with three) and nothing lit or counted for it on the joined stretch or the beam.)
+      if (back && !pr.running && Number.isFinite(pr.ended) && now >= pr.ended + GONE_MS) { this.went.add(pr.id); continue; }
       if (!c) { c = { id: pr.id, born: back ? now - GROW_MS : now, g: back ? 1 : 0, grown: back, ends: null, cut: null, kFrom: kTo, kAt: now, kTo }; this.byId.set(c.id, c); }
       else if (c.kTo !== kTo) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = kTo; this.changed = true; }
       Object.assign(c, { pr, color: procColor(pr), running: Boolean(pr.running), at: last ? last.t : c.at, gen: C.gen.get(pr.id) ?? 1, up: C.up.get(pr.id) ?? null });
