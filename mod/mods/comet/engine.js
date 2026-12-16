@@ -61,23 +61,20 @@ export async function core(args, timeout = 30000, back = null, live = null) {
   return { ok: true, answer: a, ms, wall, gc };
 }
 
-// ((MEM-2C3c) A closing view's last call to comet-core (main.js close(): seen, or close --space for a pane gone): sent,
-// never read, and waited on at most END_WAIT_MS (CX's sleep). Herdr gives a closing copy 250 ms from its close's start
-// (v0.1.21 src/window.rs remove_copy) and then cuts whatever of its script still runs (sandbox.rs deadline: its
-// application's close_deadline; logged with a task's words, "error in a promise continuation: interrupted"). Read through
-// core(), that answer's reading ran 252-304 ms after the close began at every comet -> RAM switch traced on the Cloud
-// Desktop (m2c3b-t1..t4: the fake answered 78-114 ms in, the main thread busy with the switch's frame), and once Herdr cut
-// it (m2c3b-t4 at 454.7 s, engine.js core). Herdr's exec runs the program to its end whatever becomes of the copy
-// (src/mods.rs run_blocking: no cancel), so the engine gets the call; once close() settles Herdr lets the copy go and drops
-// its later completions (scheduler.rs readiness), so none of its script runs past those 250 ms. At quit Herdr pumps a
-// close's host calls and sleeps itself (scheduler.rs SYNCHRONOUS_CLOSE): the call is made there too, and waited on as long.
-export const END_WAIT_MS = 100;
-export function coreEnd(args, cx, wait = END_WAIT_MS) {
-  let done;
-  try { done = exec(coreBin(), args, { timeout: 240 }).then(() => undefined, () => undefined); } catch (_) { return Promise.resolve(); }
-  let nap = null;
-  try { if (typeof cx?.sleep === "function") nap = cx.sleep(wait); } catch (_) { nap = null; }
-  return nap ? Promise.race([done, nap]).then(() => undefined) : done;
+// ((MEM-2C3c) A closing view's last call to comet-core (main.js close(): seen, or close --space for a pane gone): sent, and
+// neither read nor waited on, so close() settles in its own turn and Herdr lets the copy go at its close loop's first look
+// (v0.1.21 lifecycle.rs close: spawned as the close begins, it runs before any later completion of the copy), dropping the
+// copy's later completions (scheduler.rs readiness). Herdr gives a closing copy 250 ms from its close's start (src/window.rs
+// remove_copy) and then cuts whatever of its script still runs (sandbox.rs deadline: its application's close_deadline;
+// logged with a task's words, "error in a promise continuation: interrupted"). Awaited and read through core(), that answer's
+// reading ran 252-304 ms after the close began at every comet -> RAM switch traced on the Cloud Desktop (m2c3b-t1..t4: the
+// fake answered 78-114 ms in), and once Herdr cut it (m2c3b-t4 at 454.7 s, engine.js core); waited on unread for at most
+// 100 ms (7d3a002b), close() still settled 246-286 ms in (m2c3c-t5): no turn of the copy's comes there before the
+// switch's first frame ends. Herdr's exec starts the program at the call, on a thread of its own, and runs it to its end
+// whatever becomes of the copy (src/mods.rs exec_future, run_blocking: no cancel); at quit the app then writes shared.json,
+// telemetry and an update before it ends (src/main.rs on_app_quit).
+export function coreEnd(args) {
+  try { exec(coreBin(), args, { timeout: 240 }).then(() => undefined, () => undefined); } catch (_) { /* nothing more */ }
 }
 
 // What the map and the hint line say when there's no picture, by code.

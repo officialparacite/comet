@@ -3250,7 +3250,7 @@ export class Monitor {
     }
   }
 
-  async close(cx) {
+  async close(_cx) {
     this.closed = true;
     PARTS.delete(this.pk);
     // ((RENDERCUT-2C) The pump's timer, when this copy holds it, stops (pump.js: another copy's render arms its own).)
@@ -3297,15 +3297,16 @@ export class Monitor {
     this.nav.ended();
     this.canvas.save();
     // ((PS) A pane gone (Herdr's close): its space closed in the engine when no other view shows it; close() has 250 ms.)
-    // ((CAP-2Cb) Nav mayLetGo: the same rule as every letGo.) ((MEM-2C3c) Each last call sent unread, waited on at most
-    // END_WAIT_MS (engine.js coreEnd: read, its reading ran past Herdr's 250 ms on the Cloud Desktop and was cut once).)
+    // ((CAP-2Cb) Nav mayLetGo: the same rule as every letGo.) ((MEM-2C3c) Each last call sent, neither read nor waited on,
+    // so close() settles in its own turn (engine.js coreEnd: awaited and read, its reading ran past Herdr's 250 ms on the
+    // Cloud Desktop at every switch and was cut once).)
     if (gone && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
       this.nav.letGone = this.space.id;
-      await coreEnd(["close", "--space", this.space.id], cx);
+      coreEnd(["close", "--space", this.space.id]);
       return;
     }
     // The owner has looked: the alert count starts again from now (close() has 250 ms).
-    if (this.space && this.state === "ok") await coreEnd(["seen", "--space", this.space.id], cx);
+    if (this.space && this.state === "ok") coreEnd(["seen", "--space", this.space.id]);
   }
 
   // ---------------------------------------------------------------- the keyboard and the pointer
