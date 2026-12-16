@@ -1933,8 +1933,13 @@ if (on(22)) {
     await w.frame();
     const rgC = rowOf(m, "src/t3.rs")?.color ?? m.flow.byId.get(RG)?.color;
     const shared = () => { const L = look(w.root, m, "src/shared.rs"); return `${L ? `${String(L.frame).slice(0, 7)} ${L.icons.join("+")}` : "none"}${idsIn(w.root).includes("files-kind:src/shared.rs:write") ? " files-write" : ""}`; };
-    const sh1 = look(w.root, m, "src/shared.rs");
-    const seen = await watch(w, all, mk, 2500, "src/t3.rs", rgC, () => `cable ${(m.flow.byId.get(RG)?.g ?? -1).toFixed(2)} shared ${shared()}`);
+    // ((FIX-2Ci, item 5; REV-FIX-2Ce's RV-G, RV-H, RV-K) What else a frame draws of what ssh left: ✏'s count, the colour of
+    // src/shared.rs's meter (none: not drawn) and of the folder src/'s frame.)
+    const meterOf = p => { const r = rowOf(m, p); if (!r) return null; const n = S.tree(w.root).all.find(x => String(S.idOf(x) ?? "").startsWith(`meter:${r.id}~`)); if (!n) return null; const b = walk(n).map(x => x.ops?.find(o => o[0] === "bg")?.[1]).find(Boolean); return b ? String(b).slice(0, 7) : "?"; };
+    const folder = () => { const n = S.tree(w.root).all.find(x => S.idOf(x) === "row:src"); if (!n) return null; const f = walk(n).map(x => x.ops?.find(o => o[0] === "border_color")?.[1]).find(Boolean); return f ? String(f).slice(0, 7) : "?"; };
+    const also = () => ({ write: counts(w.root).write, meter: meterOf("src/shared.rs"), src: folder() });
+    const a0 = also(), sh1 = look(w.root, m, "src/shared.rs");
+    const seen = await watch(w, all, mk, 2500, "src/t3.rs", rgC, () => `cable ${(m.flow.byId.get(RG)?.g ?? -1).toFixed(2)} shared ${shared()} ${JSON.stringify(also())}`);
     const early = seen.filter(x => x.t <= 400);
     assert(early.every(x => !x.lit), `22g "rg" typed while rg's cable grows: src/t3.rs not drawn lit before the cable lands (cae6558a: lit at once; ${say(seen)})`);
     assert(early.every(x => /cable 0\.[0-9]/.test(x.more) && !x.more.startsWith("cable 1")), `22g: rg's cable grows on (${say(seen)})`);
@@ -1943,6 +1948,14 @@ if (on(22)) {
     assert(!idsIn(w.root).includes("files-kind:src/shared.rs:write") && seen.every(x => !x.more.includes("files-write")), `22g: the files Inspector never lists ssh's write on src/shared.rs in rg's view (${say(seen)})`);
     const end = look(w.root, m, "src/shared.rs");
     assert(litIn(end, rgC) && !end.icons.includes("pencil") && seen.at(-1).lit, `22g: then src/shared.rs and src/t3.rs lit in rg's look (${JSON.stringify(end)}; ${say(seen.slice(-2))})`);
+    // (✏ counts nothing of ssh's write from the key's frame on (RV-H: the counts held it as the view before counted it); the
+    // meter of src/shared.rs is never ssh's (RV-G: kept as last drawn); src/ isn't drawn in rg's colour before a row of rg's
+    // under it lights (RV-K: a folder held for its staying toucher's look).)
+    const ex = seen.map(x => ({ ...x, a: JSON.parse(x.more.slice(x.more.indexOf("{"))) })), sshS = String(sshC).slice(0, 7), rgS = String(rgC).slice(0, 7);
+    assert(a0.write === 0 && ex.every(x => x.a.write === 0), `22g: ✏ counts nothing of ssh's write in rg's view, from the key's frame on (${JSON.stringify(a0)}; ${say(seen)})`);
+    assert(a0.meter !== sshS && ex.every(x => x.a.meter !== sshS), `22g: src/shared.rs's meter never drawn in ssh's colour in rg's view (${JSON.stringify(a0)}; ${say(seen)})`);
+    const before = [a0, ...ex.filter(x => !x.lit).map(x => x.a)];
+    assert(before.every(x => x.src !== rgS), `22g: src/ not drawn in rg's colour before a row of rg's under it lights (${JSON.stringify(before.slice(0, 4))})`);
     noErrors(w);
   }
   // (u) the untrack: a staying process's ripple on its way keeps going; a fresh one's rows lit at once; ssh's part of a row
@@ -1986,8 +1999,13 @@ if (on(22)) {
     o = { n1At: H().clock }; w.seq++; w.core.push(mk(w.seq, H().clock)); await all(10);
     const filesRows = () => idsIn(w.root).filter(x => x.startsWith("files-row:")).sort().join(" "), files0 = filesRows();
     assert(!litIn(look(w.root, m, N1), sshC), "(22f: ssh's first write of src/n1.rs on its way)");
+    // ((FIX-2Ci, item 5; REV-FIX-2Ce's RV-M) The sparks on their way before the key: each still on its way after it.)
+    const sparkOf = x => `${x.key}|${x.by}|${x.start}`, sp0 = m.flow.sparks.filter(x => m.flow.now < x.start + 400).map(sparkOf);
+    assert(sp0.length, `(22f: sparks on their way before the key)`);
     S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("x", cx); m.filters.setText("", cx); m.filters.typeKey({ key: "escape" }, cx); });
     await w.frame();
+    const sp1 = new Set(m.flow.sparks.map(sparkOf)), lost = sp0.filter(k => !sp1.has(k));
+    assert(!lost.length, `22f: the sparks on their way before the key still on their way after it (${lost.slice(0, 3).join(", ")})`);
     const n0 = look(w.root, m, N1), c = m.flow.byId.get(SSH), now = Object.fromEntries(Object.keys(before).map(p => [p, look(w.root, m, p)]));
     assert(!m.filters.good && Object.keys(before).every(p => JSON.stringify(now[p]) === JSON.stringify(before[p])), `22f "x" typed and taken back in one turn: every row as before (${m.filters.good} ${JSON.stringify(now)}; before ${JSON.stringify(before)})`);
     assert(c?.grown === true && m.flow.heads.get(SSH)?.landed === true, `22f: ssh's cable as drawn, grown, its head landed (${JSON.stringify(c && { g: c.g, grown: c.grown })})`);
@@ -2552,6 +2570,67 @@ if (on(27)) {
     assert(!off.length, `27${v}: at every frame the files Inspector lists the row with ssh's write, its read exactly while the tree draws its eye, and 👁 counts that read exactly then, ✏ ssh's write throughout (139fa391: ${say(off)})`);
   }
   pass("27: at the ✕, a row the staying process reads for the first time, which the returning one writes, is drawn from the ✕'s frame in the returning one's look, the staying one's read lighting when its own ripple arrives; the files Inspector and the chips list and count it by the parts drawn at every frame");
+}
+
+// ---- 28. ((FIX-2Ci, item 5; REV-FIX-2Ce's RV-C, RV-P) the turn's parts no check saw ------------------------------------------
+// (c) A narrowing typed and taken back before a frame (fast typing) gives back the touches the chips held: ✏ alone, a picture
+// (ssh's read of src/r1.rs held for its kind), "x" typed and taken back, then 👁 clicked: that read ripples as with nothing
+// typed (RV-C: unpark put no held touch back). (p) A fresh process's touch at a turn never ripples over a staying
+// one's on its way to that row: T3 tracked, rg's first read of src/p.rs (its ripple on its way), then RAM's untrack with a
+// picture in the same turn in which ssh writes src/p.rs after rg reads it again: the ripple to src/p.rs stays rg's, rg's eye
+// on it no sooner than a view never narrowed draws it, ssh's write drawn from the untrack's frame (RV-P: FXE-10's line).
+if (on(28)) {
+  const quiet = (s, T) => { const p = scene(s, T, { rg: true }); p.alerts = []; p.unseen = 0; p.outside = [];
+    p.procs = p.procs.map(x => x.id === SSH ? { ...x, at: "src/t1.rs", files: x.files.filter(f => f[0] !== KEY), places: x.places.filter(f => f[0] !== KEY) } : x); return p; };
+  if (part("c")) {
+    const got = {};
+    for (const typed of [false, true]) {
+      const { w, all, m, take, frames } = await SP.open([SSH, RG]);
+      const beat = () => take([[SSH, "src/t1.rs", "write", -50], [RG, "src/t3.rs", "read", -40]]);
+      beat(); await all(50); await frames(450);
+      await w.click("top-kind:write");
+      assert(JSON.stringify(m.filters.kinds) === JSON.stringify(["write"]), `(28c: ✏ alone: ${JSON.stringify(m.filters.kinds)})`);
+      await frames(450); beat(); await all(50); await frames(450);
+      take([[SSH, "src/r1.rs", "read", -40]]); await all(10);
+      assert(m.flow.held.some(b => b.list.some(t => t.pr?.id === SSH && t.path === "src/r1.rs")) && !m.flow.ripples.some(r => r.path === "src/r1.rs"), "(28c: ssh's read of src/r1.rs held for its kind, no ripple)");
+      if (typed) S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("x", cx); m.filters.setText("", cx); m.filters.typeKey({ key: "escape" }, cx); });
+      await w.frame();
+      await w.click("top-kind:read");
+      got[typed ? "t" : "c"] = m.flow.ripples.filter(r => r.by === SSH && r.path === "src/r1.rs").map(r => `${r.path}${r.mid ? " (fading in)" : ""}`);
+      noErrors(w);
+    }
+    assert(got.c.length && JSON.stringify(got.t) === JSON.stringify(got.c), `28c "x" typed and taken back before a frame, ✏ alone: 👁 clicked ripples ssh's held read of src/r1.rs as with nothing typed (${JSON.stringify(got)})`);
+  }
+  if (part("p")) {
+    const PP = "src/p.rs", runs = {};
+    for (const narrowed of [false, true]) {
+      const { w, all, m, take, frames } = await SP.open([SSH, RG]);
+      const beat = () => take([[SSH, "src/t1.rs", "write", -50], [RG, "src/t3.rs", "read", -40]]);
+      beat(); await all(50); await frames(450);
+      if (narrowed) await dropOnButton(all); else await all(10);
+      await frames(490); beat(); await all(50); await frames(950);
+      if (narrowed) assert(m.tracked()?.terminal === T3, "(28p: T3 tracked)");
+      const X = H().clock;
+      take([[RG, PP, "read", -40]]); await all(50); await all(50);
+      const F = m.flow, k = m.L.rowOf.get(PP), r0 = F.ripples.find(r => r.key === k && r.by === RG && !r.mid);
+      assert(k !== undefined && r0 && (r0.first ?? r0.start + 400) > F.now, `(28p: rg's first read of src/p.rs on its way)`);
+      if (narrowed) S.setShared("comet.track", null);
+      take([[SSH, PP, "write", -20], [RG, PP, "read", -40]]); await all();
+      if (narrowed) assert(!m.tracked(), "(28p: untracked)");
+      const rgC = F.byId.get(RG)?.color, seen = [];
+      const snap = () => { const L = shownOf(w.root, m, PP, rgC); seen.push({ rel: F.now - X, ...L, rip: F.ripples.filter(r => r.key === k && !r.mid).map(r => r.by === RG ? "rg" : "ssh").join(",") }); };
+      snap();
+      for (let t = 0; t < 900; t += 50) { if (t % 250 === 0 && t > 0) take(); await all(50); snap(); }
+      runs[narrowed ? "n" : "c"] = seen;
+      noErrors(w);
+    }
+    const say = a => a.filter((x, i) => i % 2 === 0).slice(0, 10).map(x => `${Math.round(x.rel)}:${x.drawn ? `${x.pencil ? "pencil" : ""}${x.eye ? "+eye" : ""}` : "-"}${x.rip ? ` [${x.rip}]` : ""}`).join(", ");
+    const N = runs.n, C = runs.c.find(x => x.eye)?.rel;
+    assert(Number.isFinite(C), `(28p: the never-narrowed view draws rg's eye: ${say(runs.c)})`);
+    const bad = N.filter(x => !x.drawn || !x.pencil || (x.eye && x.rel < C) || (x.rel < C - 60 && x.rip !== "rg"));
+    assert(!bad.length && N.at(-1).eye, `28p RAM's untrack with ssh's write on src/p.rs after rg's read, rg's first read's ripple on its way: ssh's write drawn from the untrack's frame, the ripple to it rg's until it arrives, rg's eye no sooner than the never-narrowed view draws it (+${Math.round(C)} ms) (${say(bad.length ? bad : N)})`);
+  }
+  pass("28: fast typing gives back the touches the chips held (👁 then ripples them as with nothing typed); a fresh process's touch at a turn never ripples over a staying one's on its way to that row");
 }
 
 console.log(`\n${passed} passed`);
