@@ -762,12 +762,17 @@ export function listMeters(L, G, P, ui = {}) {
     // ((POLISH-2Cd, REV-POLISH-2Cb's issue 3) Drawn again from its true age (AGAIN) too when its record names it but it wasn't
     // drawn last render (not in @ids): its row left the tree a while (a folder closed and opened again, the tree scrolled
     // past what's built and back), so it's a new element in Herdr: given its run-down's end there, its dot, it took it at
-    // once (the review's probes: 6 of 6 meters back from a folder, 22 of 22 from a scroll).)
-    const again = Boolean(run?.back) || Boolean(runs && run && run.id === id && !drew.has(id));
+    // once (the review's probes: 6 of 6 meters back from a folder, 22 of 22 from a scroll).) ((POLISH-2Cf, REV-POLISH-2Cd's
+    // issue 2) And when its bar's full width changed since its run-down began (MW, kept with the run: the pane or the window
+    // resized, the rows wider or narrower): its run-down is one width target on one linear transition, set when it began, so
+    // Herdr kept sliding it from the old width to the old end (-25% to +34% of the bar for the rest of its row's life). Only its
+    // own run's meter (its id the row's end now): a renewed row's old meter riding its row (holdMeter) drawn again at the new
+    // end's life would jump +40%.)
+    const again = Boolean(run?.back) || Boolean(runs && run && run.id === id && (!drew.has(id) || (id === `meter:${r.id}~list~${Math.round(end)}` && Number.isFinite(run.mw) && Math.abs(run.mw - mw) > 0.5)));
     const down = Boolean(run && run.id === id && !again);
     // ((MOD-2C6d) Its run-down a render on, asked here: rowmove.js meterDue is asked at the layout, and a meter first drawn
     // after it (its row's light waited) stayed at its first width until a layout came, up to its flicker with an alert alone.)
-    if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }
+    if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw }); mv?.soon(now + LATER_MS); }
     // ((POLISH-2Cc) Marked back (AGAIN): at the life it has left by its end now (the layout's level is as old as the layout,
     // the spell's length on); one held at its own run's (to its id's end), BACK false keeping it held to its run-down a render
     // on.) ((POLISH-2Ce, REV-POLISH-2Cc's issue 2) And a running meter drawn for the first time (its run-down not begun: RUNS,

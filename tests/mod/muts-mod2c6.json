@@ -356,14 +356,14 @@
  [
   "M2C6d-2c (MOD-2C6d item 5) a running meter's first render asks no render for its run-down (an alert alone: still until its flicker)",
   "treedraw.js",
-  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }",
-  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); }"
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw }); mv?.soon(now + LATER_MS); }",
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw }); }"
  ],
  [
   "M2C6d-2d (MOD-2C6d item 5) its run-down render asked late (4 renders' worth)",
   "treedraw.js",
-  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }",
-  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + 4 * LATER_MS); }"
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw }); mv?.soon(now + LATER_MS); }",
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw }); mv?.soon(now + 4 * LATER_MS); }"
  ],
  [
   "M2C6e-1a (MOD-2C6e, REV-MOD-2C6d's issue 1) a meter held before its run-down render a still bar at its layout's goal again (70 px lower till a row under it lights) (re-aimed POLISH-2Cc: its line changed)",
@@ -386,7 +386,7 @@
  [
   "M2C6e-3a (MOD-2C6e, REV-MOD-2C6d's issue 3) a run-down render asked at every draw of a running meter (16 a second for its Row life)",
   "treedraw.js",
-  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }",
-  "if (runs && !down) ui.was?.set(rk, { id, dur: null }); if (runs) mv?.soon(now + LATER_MS);"
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw }); mv?.soon(now + LATER_MS); }",
+  "if (runs && !down) ui.was?.set(rk, { id, dur: null, mw }); if (runs) mv?.soon(now + LATER_MS);"
  ]
 ]

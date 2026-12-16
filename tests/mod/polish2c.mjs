@@ -40,6 +40,7 @@
 //             waits on the first frame back), or still on their way when it comes back (those rows by their life as before);
 //   first     ((POLISH-2Ce, REV-POLISH-2Cc's issue 2) every running meter, as Herdr shows it, within 1% of the life its row
 //             has left from its first frame: a build-up, renewed after a spell, a long tree's, scrolled back (treedraw.js);
+//             ((POLISH-2Cf, REV-POLISH-2Cd's issue 2) and after a resize, narrower and wider, a docked pane and the layout;
 //   zoomrec   ((POLISH-2Ce, the lead's call on REV-POLISH-2Cc's issue 3) behind a zoomed neighbour alone the space stays
 //             recorded (no close, no hint of a stop) while nothing is asked or drawn; a tab not shown keeps the 25 s rule;
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
@@ -1205,16 +1206,23 @@ if (on("first")) {
   // 20 ms apart, the newest 100 ms before T.)
   const pic = (T, seq, n, at = T - 100) => picOf(T, seq, Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, at - (n - 1 - i) * 500]));
   const picMany = (T, seq, n) => picOf(T, seq, Array.from({ length: n }, (_, i) => [`${al(Math.floor(i / 3))}dir/${al(i)}file.rs`, T - 100 - (n - 1 - i) * 20]));
-  // (POLISH_FIRST=nvim or long: one of them.)
-  for (const key of ["nvim", "long"]) {
+  // ((POLISH-2Cf, REV-POLISH-2Cd's issue 2) And resized, every light landed: "resize", a docked pane 900 px wide made 700 px,
+  // then 1100 px; "resize-own", comet's own layout 1800 px wide made 1300 px, then 2300 px (its tree's rows, and so each bar,
+  // wider or narrower). Every running meter within 1% from the first frame after each: its run-down drawn again from the
+  // new width (treedraw.js listMeters' MW). 60b4d98e kept each one's old run-down: -12.7% and -24.9% of the bar in the pane,
+  // for the rest of its row's life.)
+  const SIZES = { resize: [[900, 700], [700, 700], [1100, 700]], "resize-own": [[1800, 1100], [1300, 900], [2300, 1200]] };
+  // (POLISH_FIRST=nvim, long, resize or resize-own: one of them.)
+  for (const key of ["nvim", "long", "resize", "resize-own"]) {
     if (process.env.POLISH_FIRST && process.env.POLISH_FIRST !== key) continue;
-    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const own = key === "resize-own", Z = SIZES[key] ?? [[900, 700]];
+    const w = await world({ pics: [], history: "off", size: Z[0], ...(own ? { shared: { layout: "comet" } } : { props: { dock: "tokR" }, shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } }) });
     const m = w.monitor(), sim = shown(w);
     let phase = null;
     const ST = new Map(), bad = [];
     const look = () => {
       const now = m.now(), life = (Number(m.L?.rowlife) > 0 ? Number(m.L.rowlife) : 10) * 1000, z = m.list.geo().text / MD.look.U, at = m.list.places().at, rows = new Map((m.L?.rows ?? []).map(r => [String(r.id), r]));
-      const q = ST.get(phase) ?? { n: 0, born: new Set(), long: 0, short: 0 };
+      const q = ST.get(phase) ?? { n: 0, born: new Set(), long: 0, short: 0, mws: new Set() };
       ST.set(phase, q);
       for (const nd of w.tree().all) {
         const id = String(S.idOf(nd) ?? "");
@@ -1225,6 +1233,7 @@ if (on("first")) {
         if (!p) continue;
         const mw = p.w - 2 * MD.tree.ROW_PAD * z, want = Math.max(hh, mw * Math.min(1, Math.max(0, (end - now) / life))), v = sim.at(nd, "w"), err = (v - want) / mw;
         q.n++;
+        q.mws.add(Math.round(mw));
         if (sim.born(nd) === sim.frames) q.born.add(id);
         if (err > q.long) q.long = err;
         if (err < q.short) q.short = err;
@@ -1245,6 +1254,17 @@ if (on("first")) {
       await S.settle(); sim.away(); w.draw(); look();
       w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
       await frames(5000);
+    } else if (SIZES[key]) {
+      phase = "the build-up";
+      for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k)); await frames(500); }
+      await frames(2500);
+      assert(!m.rowsWait?.size, `(${key}) (every light landed before the resize: ${m.rowsWait?.size} rows wait)`);
+      phase = `resized to ${Z[1][0]} px`;
+      await w.resize(...Z[1]); look();
+      await frames(1500);
+      phase = `resized to ${Z[2][0]} px`;
+      await w.resize(...Z[2]); look();
+      await frames(1500);
     } else {
       phase = "a long tree's build-up";
       w.core.push(picMany(H().clock + 50, 1, 120));
@@ -1257,10 +1277,17 @@ if (on("first")) {
       for (let i = 0; i < 6; i++) { by(400); await frames(400); }
       await frames(1000);
     }
-    for (const [ph, q] of ST) if (ph !== null) assert(q.n >= 200 && q.born.size >= 3, `(${ph}) (meter-frames checked: ${q.n}, meters drawn for the first time: ${q.born.size})`);
+    // (A resize's phase: its bars' full widths all new (none the phase before's), the resize having changed them.)
+    let mwBefore = null;
+    for (const [ph, q] of ST) {
+      if (ph === null) continue;
+      if (ph.startsWith("resized")) assert(q.n >= 200 && mwBefore && [...q.mws].every(v => [...mwBefore].every(u => Math.abs(v - u) > 0.02 * u)), `(${ph}) (meter-frames checked: ${q.n}; bars' full widths ${[...q.mws].join(",")} px, before ${[...(mwBefore ?? [])].join(",")})`);
+      else assert(q.n >= 200 && q.born.size >= 3, `(${ph}) (meter-frames checked: ${q.n}, meters drawn for the first time: ${q.born.size})`);
+      mwBefore = q.mws;
+    }
     assert.deepEqual(bad.slice(0, 6), [], `every running meter as Herdr shows it within 1% of its full width from the life its row has left, from its first frame (${bad.length} meter-frames off)`);
     noErrors(w);
-    pass(`each meter drawn for the first time starts at the life its row has left (16 ms frames, as Herdr shows it): ${[...ST].filter(([ph]) => ph !== null).map(([ph, q]) => `${ph}: ${q.born.size} new, ${q.n} meter-frames, worst +${(100 * q.long).toFixed(1)}%/${(100 * q.short).toFixed(1)}%`).join("; ")}`);
+    pass(`${SIZES[key] ? `every running meter after a resize (${own ? "comet's own layout" : "a docked pane"}) runs down from the new width` : "each meter drawn for the first time starts at the life its row has left"} (16 ms frames, as Herdr shows it): ${[...ST].filter(([ph]) => ph !== null).map(([ph, q]) => `${ph}: ${ph.startsWith("resized") ? `bars ${[...q.mws].join(",")} px` : `${q.born.size} new`}, ${q.n} meter-frames, worst +${(100 * q.long).toFixed(1)}%/${(100 * q.short).toFixed(1)}%`).join("; ")}`);
   }
 }
 
