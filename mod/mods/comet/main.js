@@ -4882,8 +4882,7 @@ export class Monitor {
     const G = this.flowG();
     F.geo(G, F.now);
     // ((PT) The pointing's eased levels at the flow's now: flowFade.)
-    // ((SHOW-M) The cable cap's pill: its words on the hint line.)
-    const ui = { G, now: F.now, fade: this.flowFade(F.now), hover: (on, cx) => this.act.hover({ id: "flow-capped", kind: "flow-capped", n: F.capped }, 1, on, cx) }, el = flowTails(L, F, ui);
+    const ui = { G, now: F.now, fade: this.flowFade(F.now) }, el = flowTails(L, F, ui);
     // ((FXJ) Drawn as it is: what the steps changed is on screen now.)
     F.changed = false;
     // ((FRAMES-B1, cut 4) Its key kept: what this draw read.)
@@ -4899,7 +4898,9 @@ export class Monitor {
     return el;
   }
   // ((FRAMES-B1, cut 4) What the Circles part's draw reads besides the flow (flowCirclesNow, flowKey).)
-  flowCirclesUi() { return { G: this.flowG(), sel: this.sel, focus: this.canvas.focus(), now: this.flow.now, fade: this.flowFade(this.flow.now) }; }
+  // ((SHOW-M) The cable cap's pill: its words on the hint line. (POLISH-2C) Drawn by this part since, over the heads.)
+  flowCirclesUi() { return { G: this.flowG(), sel: this.sel, focus: this.canvas.focus(), now: this.flow.now, fade: this.flowFade(this.flow.now),
+    hover: (on, cx) => this.act.hover({ id: "flow-capped", kind: "flow-capped", n: this.flow?.capped ?? 0 }, 1, on, cx) }; }
   // ((FRAMES-B1, cut 4) Flow part P's key ("tails", "circles", "lines": what its draw would read now), kept as its draw's
   // (flowKept: with the layout and the flow it drew), and whether a draw now would draw anything new (flowAnew; always,
   // with FRAMES.keys off or no key kept).)

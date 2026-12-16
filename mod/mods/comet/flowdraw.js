@@ -7,7 +7,7 @@
 //   stretch into `/`'s input with its beads, the ripples (a trace from `/` down the guides with its front, each row it
 //   reaches flashing, a folded busy row pulsing) and the sparks into the second pillar;
 // - flowCircles (the Circles part): `/`'s input port while a cable reaches it, the rows' output ports while a spark
-//   leaves, and the heads (draw.js circleEl, stepped by comet: no springs);
+//   leaves, the heads (draw.js circleEl, stepped by comet: no springs), and over them the cable cap's `+N` pill;
 // - flowBeams (the Lines part, screen px): the white beams from the process Inspector's slot to the prism's input and
 //   from the second pillar's output to the files Inspector's slot, dim while nothing flows.
 // A path's brightness goes through its paint (draw.js pathPaint: Herdr ignores a path's opacity); built paths are kept.
@@ -155,16 +155,7 @@ export function flowTails(L, flow, ui) {
       }
     }
   }
-  // ((SHOW-M, show-contract.md §4.2) The cable cap: a small gray pill `+N` at the join before `/`'s input, N the cables
-  // the cap left undrawn (flow.capped); its words on the hint line (UI.hover).)
-  if (flow.capped > 0) {
-    const label = `+${num(flow.capped)}`, ts = 10 * U * text, pw = textW(label, ts) + 10 * U * text, ph = ts * 1.5;
-    const x = J ? J.x - pw - 4 * text : (geo.tree?.x ?? 0) - pw - 4 * text, y = J ? J.y - ph - 3 * text : (geo.tree?.y ?? 0) + 4 * text;
-    let pill = div().id("flow-capped").absolute().left(x).top(y).w(pw).h(ph).rounded(ph / 2).bg(RAISED).border(1).border_color(alpha(GRAY, 0.7))
-      .flex().items_center().justify_center().text_size(ts).font_weight(600).text_color(GRAY).child(label);
-    if (typeof ui.hover === "function") pill = pill.on_hover((on, cx) => ui.hover(on, cx));
-    kids.push(pill);
-  }
+  // ((SHOW-M) The cable cap's `+N` pill: over the heads, in flowCircles (capPill).)
   // Ripples: from `/` down the guides to their rows, each row reached flashing, a folded busy row pulsing at the end.
   if (G?.rowBox) for (const r of flow.ripples) {
     const age = now - r.start;
@@ -254,7 +245,30 @@ export function flowCircles(L, flow, ui) {
   // ((PT) The heads' levels: UI.fade's ("proc", its id); (F2c) times its cable's fade once its process ended.)
   const level = (k, r) => (typeof ui.fade === "function" ? ui.fade(k, r) : 1) * flow.levelOf(r, now);
   kids.push(circlesContent(headsOf(L, S), { act: ui.act ?? null, sel: ui.sel, view: HEADS_VIEW, focus: ui.focus ?? null, fade: level }));
+  const pill = capPill(flow, G, S, ui);
+  if (pill) kids.push(pill);
   return div().id("flow-circles").absolute().left(0).top(0).w(S.w).h(S.h).children(kids);
+}
+/** ((SHOW-M, show-contract.md §4.2) The cable cap: a small gray pill `+N` at the join before `/`'s input, N the cables the
+ * cap left undrawn (flow.capped); its words on the hint line (UI.hover). ((POLISH-2C, PC-2C's open difference 2) Drawn
+ * over the heads, in the Circles part: they gather at the join, and drawn under them in the Tails part it showed in no
+ * real-app shot. Up and left of the join as before, moved in as far as it must to lie inside the layer (S, map-scroll's
+ * box, which clips): with `/` the tree's top row the join is 13 px down, so its top 8.75 px were cut off above the edge.)
+ * Its box {x, y, w, h, label, ts} in the layer's px, or null while nothing is capped. */
+export function capBox(flow, G, S) {
+  if (!(flow?.capped > 0)) return null;
+  const geo = G?.geo ?? {}, J = flow.join, text = Number.isFinite(geo.text) ? geo.text : 1, m = 3 * text;
+  const label = `+${num(flow.capped)}`, ts = 10 * U * text, pw = textW(label, ts) + 10 * U * text, ph = ts * 1.5;
+  const x0 = J ? J.x - pw - 4 * text : (geo.tree?.x ?? 0) - pw - 4 * text, y0 = J ? J.y - ph - 3 * text : (geo.tree?.y ?? 0) + 4 * text;
+  return { x: Math.max(m, Math.min(x0, S.w - m - pw)), y: Math.max(m, Math.min(y0, S.h - m - ph)), w: pw, h: ph, label, ts };
+}
+function capPill(flow, G, S, ui) {
+  const b = capBox(flow, G, S);
+  if (!b) return null;
+  let pill = div().id("flow-capped").absolute().left(b.x).top(b.y).w(b.w).h(b.h).rounded(b.h / 2).bg(RAISED).border(1).border_color(alpha(GRAY, 0.7))
+    .flex().items_center().justify_center().text_size(b.ts).font_weight(600).text_color(GRAY).child(b.label);
+  if (typeof ui.hover === "function") pill = pill.on_hover((on, cx) => ui.hover(on, cx));
+  return pill;
 }
 /** The Lines part's beams in tree mode (screen px, the lines' layer): from slot A (the process Inspector's) to the prism's
  * input PIN, and from the second pillar's output POUT to slot B (the files Inspector's); each lit while LIT says
@@ -297,8 +311,6 @@ export function tailsKey(L, flow, ui) {
   }
   const J = flow.join;
   if (J) k.push([J.x, J.y, J.inp?.x, J.inp?.y, flow.cables.some(c => flow.plugged(c))]);
-  // ((SHOW-M) The cap's pill.)
-  k.push(flow.capped ?? 0);
   if (flow.flows(now)) { moves = true; for (const c of flow.cables) if (c.running && c.grown) k.push([c.color, fade("cable", c.id)]); }
   for (const r of flow.ripples) if (now - r.start >= 0) { moves = true; k.push(fade("proc", r.by) * (flow.rippleLevel?.(r, now) ?? 1)); }
   for (const s of flow.sparks) if (now - s.start >= 0) { moves = true; k.push(fade("proc", s.by) * (flow.rippleLevel?.(s, now) ?? 1)); }
@@ -310,7 +322,8 @@ export function tailsKey(L, flow, ui) {
 // its level.)
 export function circlesKey(L, flow, ui) {
   const G = ui.G ?? flow.G, now = ui.now ?? flow.now, fade = fadeOf(ui), S = sizeOf(G, L);
-  const k = [S.w, S.h, ui.sel ?? null, ui.focus ?? null, Boolean(ui.act), rootPort(flow, now, fade), sparkPorts(flow, G, now, fade), placeKey(L, G)];
+  // ((POLISH-2C) And the cable cap's pill, drawn here since: its count and place (capBox).)
+  const k = [S.w, S.h, ui.sel ?? null, ui.focus ?? null, Boolean(ui.act), rootPort(flow, now, fade), sparkPorts(flow, G, now, fade), placeKey(L, G), capBox(flow, G, S)];
   const level = (kind, r) => (typeof ui.fade === "function" ? ui.fade(kind, r) : 1) * flow.levelOf(r, now);
   for (const c of L.circles ?? []) {
     const own = [];

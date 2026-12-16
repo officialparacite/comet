@@ -1,0 +1,56 @@
+[
+ [
+  "PC-0 comment only (must survive)",
+  "flowdraw.js",
+  " * Its box {x, y, w, h, label, ts} in the layer's px, or null while nothing is capped. */",
+  " * Its box {x, y, w, h, label, ts} in the layer's px; null while nothing is capped. */"
+ ],
+ [
+  "PC-1 the pill up and left of the join, its top above the layer's edge (8ac49200's place)",
+  "flowdraw.js",
+  "y: Math.max(m, Math.min(y0, S.h - m - ph))",
+  "y: y0"
+ ],
+ [
+  "PC-2 the pill's left unclamped",
+  "flowdraw.js",
+  "x: Math.max(m, Math.min(x0, S.w - m - pw))",
+  "x: x0"
+ ],
+ [
+  "PC-3 the pill kept off the layer's bottom edge only",
+  "flowdraw.js",
+  "y: Math.max(m, Math.min(y0, S.h - m - ph))",
+  "y: Math.min(y0, S.h - m - ph)"
+ ],
+ [
+  "PC-4 the pill painted under the heads",
+  "flowdraw.js",
+  "  kids.push(circlesContent(headsOf(L, S), { act: ui.act ?? null, sel: ui.sel, view: HEADS_VIEW, focus: ui.focus ?? null, fade: level }));\n  const pill = capPill(flow, G, S, ui);\n  if (pill) kids.push(pill);\n",
+  "  const pill = capPill(flow, G, S, ui);\n  if (pill) kids.push(pill);\n  kids.push(circlesContent(headsOf(L, S), { act: ui.act ?? null, sel: ui.sel, view: HEADS_VIEW, focus: ui.focus ?? null, fade: level }));\n"
+ ],
+ [
+  "PC-5 the Circles part's key without the pill (must survive (equivalent: the cap is counted only as a layout is taken, flow.js wire, and every take's map refresh draws the Circles part again, canvas.js redraw; the key only lets a flow frame skip it))",
+  "flowdraw.js",
+  "placeKey(L, G), capBox(flow, G, S)];",
+  "placeKey(L, G)];"
+ ],
+ [
+  "PC-6 the pill without its words (no hover)",
+  "flowdraw.js",
+  "  if (typeof ui.hover === \"function\") pill = pill.on_hover((on, cx) => ui.hover(on, cx));\n  return pill;",
+  "  return pill;"
+ ],
+ [
+  "PC-7 the Circles part handed no hover for the pill",
+  "main.js",
+  ",\n    hover: (on, cx) => this.act.hover({ id: \"flow-capped\", kind: \"flow-capped\", n: this.flow?.capped ?? 0 }, 1, on, cx) }; }",
+  " }; }"
+ ],
+ [
+  "PC-8 the pill never drawn (capPill gives nothing)",
+  "flowdraw.js",
+  "  const pill = capPill(flow, G, S, ui);\n  if (pill) kids.push(pill);\n",
+  ""
+ ]
+]

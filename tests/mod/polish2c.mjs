@@ -10,13 +10,16 @@
 //   own       a tree row rested on, through a key and the next move on it: its pointing never let go (the tree's rows are
 //             found by the list's own hit test, which tells their exits itself);
 //   settings  comet's settings window: a row's choices and steppers, the section tabs;
+//   cap       the cable cap's `+N` pill (PC-2C: never seen in a real-app shot): its box inside the visible layer (the tree's
+//             map-scroll, which clips), drawn over the heads gathered at the join, clear of the Inspectors' columns and
+//             strips, in a wide and a medium layout and a medium and a narrow docked pane; its words;
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { world, S, text, loadMod, riftSpace } from "./harness.mjs";
+import { world, S, text, opv, loadMod, modFile, riftSpace } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 let passed = 0;
@@ -253,6 +256,71 @@ if (on("settings")) {
   assert.doesNotMatch(W.hint(), /Save the settings as they are now as a preset of your own/, `Save as preset gone: its words gone too (${W.hint().slice(0, 80)})`);
   noErrors(w);
   pass(`comet's settings window: each part says its own words in GPUI's order, after a key, and a row's after a key and a move onto it (${controls} choices and steppers inside rows); a part gone from under the pointer takes its words with it`);
+}
+
+// ---- cap: the cable cap's pill ---------------------------------------------------------------------------------------
+if (on("cap")) {
+  // (show.mjs section 4's storm: kiro ran cargo, whose 100 runs of rustc each read a file at once, every run its own comet;
+  // the Safety limit on: 64 cables drawn, 37 counted on the pill.)
+  const T0 = 1_800_000_000_000, at = T0 + 900, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+  let pn = 0;
+  const proc = (id, name, o = {}) => ({ id, pid: o.pid ?? 100 + (++pn), name, argv: [name], argc: 1, terminal: "w1:p1", tab: 1, agent: o.agent ?? null, parent: o.parent ?? null, running: true,
+    started: o.started ?? T0, ended: null, count: 1, at: o.at ?? null, trail: o.trail ?? [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0,
+    written_out: 0, last30: Z30(), outside: false });
+  const entry = (path, by, t) => ({ path, did: "read", last: t, score: 1, who: [[by, "read", 1, t]] });
+  const kiro = proc("1@1/kiro", "kiro", { agent: "kiro", at: "src/k.rs", trail: [["src/k.rs", at - 500]], files: [["src/k.rs", 1, at - 500]], places: [["src/k.rs", "read", at - 500]] });
+  const runs = Array.from({ length: 100 }, (_, i) => { const path = `src/r${i}.rs`, tt = at - 100 + i;
+    return proc(`1@1/kiro/cargo/rustc@${2000 + i}@${T0 + i}`, "rustc", { pid: 2000 + i, parent: kiro.id, agent: "kiro", started: T0 + i, at: path, trail: [[path, tt]], files: [[path, 1, tt]], places: [[path, "read", tt]] }); });
+  const storm = () => ({ comet: 1, kind: "picture", seq: 1, at, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [kiro, ...runs], files: [entry("src/k.rs", kiro.id, at - 500), ...runs.map(r => entry(r.at, r.id, r.trail[0][1]))],
+    outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0, show: { library: false, devices: false, busy: false, backups: false, repeats: true, shells: false, wrappers: false, others: false } });
+  const pane = size => ({ props: { dock: "tokR" }, size, shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } } } });
+  const views = [["a wide layout", { size: [2016, 1085] }], ["a medium layout", { size: [1300, 900] }], ["a medium pane", pane([900, 700])], ["a narrow pane", pane([640, 700])]];
+  const box = (t, n) => { let x = 0, y = 0; for (let u = n; u && S.idOf(u) !== "map-scroll"; u = t.parent.get(u)) { x += opv(u, "left") ?? 0; y += opv(u, "top") ?? 0; } return { x, y, w: opv(n, "w") ?? opv(n, "size") ?? 0, h: opv(n, "h") ?? opv(n, "size") ?? 0 }; };
+  const meets = (a, b) => Boolean(a && b) && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (const [name, o] of views) {
+    const w = await world({ pics: [storm()], ...o, shared: { "comet.safety": true, ...(o.shared ?? {}) } }), m = w.monitor();
+    await w.frame(); await w.frame(700); await w.frame();
+    for (let i = 0; i < 10; i++) await w.frame(50);
+    assert(m.flow.cables.length === 64 && m.flow.capped === 37, `(${name}) the cap: 64 cables, 37 left out (${m.flow.cables.length}, ${m.flow.capped})`);
+    const t = w.tree(), pill = w.byId("flow-capped"), ms = w.byId("map-scroll"), G = m.list.geo();
+    assert(pill && text(pill) === "+37", `(${name}) the pill +37`);
+    assert(w.ancestors(pill, t).includes(ms), `(${name}) (the pill in the tree's layer)`);
+    const b = box(t, pill);
+    assert(b.x >= 0 && b.y >= 0 && b.x + b.w <= G.w && b.y + b.h <= G.h, `(${name}) the pill's box inside the visible layer (map-scroll ${G.w} x ${G.h}, which clips): ${JSON.stringify(b)}`);
+    // (Painted after every head: their pile gathers at the join.)
+    const ix = new Map(t.all.map((n, i) => [n, i])), heads = t.all.filter(n => /^core:/.test(S.idOf(n) ?? ""));
+    assert(heads.length >= 60, `(${name}) (the heads drawn: ${heads.length})`);
+    assert(heads.every(n => ix.get(n) < ix.get(pill)), `(${name}) the pill painted over the heads`);
+    // (Nothing painted after it in the layer meets it; nor the Inspectors' columns and strips, nor `/`'s row.)
+    const later = t.all.filter(n => ix.get(n) > ix.get(pill) && w.ancestors(n, t).includes(ms) && opv(n, "left") != null && (opv(n, "w") ?? opv(n, "size")) != null);
+    const hit = later.filter(n => meets(box(t, n), b));
+    assert.deepEqual(hit.map(n => S.idOf(n) ?? "(no id)"), [], `(${name}) nothing drawn over the pill in the layer`);
+    for (const which of ["procs", "files"]) for (const k of ["box", "strip"]) assert(!meets(G[which]?.[k], b), `(${name}) clear of the ${which} Inspector's ${k} (${JSON.stringify(G[which]?.[k])})`);
+    assert(!meets(m.rowBox(m.list.pinned()), b), `(${name}) clear of \`/\`'s row`);
+    // (Its words.)
+    await w.point("flow-capped");
+    // (A pane's hint bar cuts its words to fit.)
+    assert.match(hintNow(w), /^37 more processes are touching files now; their cables aren't drawn/, `(${name}) its words (${hintNow(w).slice(0, 200)})`);
+    // (One of the runs left out ends and leaves the picture, the 64 drawn the same: the pill says +36 within a few frames.)
+    if (name === "a wide layout") {
+      const p2 = storm(); p2.seq = 2; p2.at = m.now();
+      p2.procs = p2.procs.filter(x => x.id !== runs[0].id); p2.files = p2.files.filter(e => e.path !== runs[0].at);
+      w.core.push(p2);
+      for (let i = 0; i < 20 && m.pic?.seq !== 2; i++) await w.frame(50);
+      for (let i = 0; i < 4; i++) await w.frame(50);
+      assert.equal(m.flow.capped, 36, `(${name}) (36 left out once run 0 is gone)`);
+      assert.equal(text(w.byId("flow-capped")), "+36", `(${name}) the pill drawn again with its count: +36`);
+    }
+    noErrors(w);
+  }
+  // (Its box for a join at each edge of the layer, and with no join: inside it, MARGIN in.)
+  const { capBox } = await import(modFile("flowdraw"));
+  const S0 = { w: 640, h: 500 }, G0 = { geo: { text: 1, tree: { x: 0, y: 0 } } };
+  for (const J of [{ x: 10, y: 5 }, { x: 630, y: 495 }, { x: 320, y: -40 }, null]) {
+    const b = capBox({ capped: 1234, join: J }, G0, S0);
+    assert(b && b.x >= 0 && b.y >= 0 && b.x + b.w <= S0.w && b.y + b.h <= S0.h, `capBox inside the layer for a join at ${JSON.stringify(J)}: ${JSON.stringify(b)}`);
+  }
+  pass("the cable cap's +37 pill: inside the tree's visible layer, painted over the heads at the join, clear of the Inspectors and `/`'s row, its words, in a wide and a medium layout and a medium and a narrow pane; +36 once a run left out is gone; its box inside the layer for a join at any edge");
 }
 
 console.log(`${passed} passed`);
