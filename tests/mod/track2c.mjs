@@ -1171,4 +1171,178 @@ if (on(14)) {
   pass("14: Q then ← RAM before comet-core answered forgets the mark, the track, the search and the pane's pick at once, comet-core still asked to close; with SWITCH_KEEPS false a switch is a whole close: comet-core asked to stop recording the space, and on Init the terminal it records");
 }
 
+// ---- 15. ((TRACK-2Cf; the lead's call on TRACK-2Cc's choice 1) an Init watched all the time is spared at a close ----------
+// (The lead, Dec 16: an Init set to be watched all the time (RAM's Settings › Monitor) is spared at a close, as every other
+// space watched all the time already is: its terminals keep recording, a fresh start spares it too; his explicit setting
+// wins; where a close spares it, its words say so (nav.js MAC_KEPT).) Init watched all the time (the fake's always list),
+// T4 recorded and its npm at work, then: (a) the layout's Q, its ✕'s words first; (c) a docked pane's ✕ (the layout on rift),
+// its ✕'s words first, comet.open as RAM writes it (id and name alone: the pane's picture says Init is watched all the
+// time); (d) Herdr closing that pane's tab; (e) a quit and the next start, comet.open as RAM writes it (comet-core asked);
+// (f) the mark moved off Init; (s) ← RAM with SWITCH_KEEPS false; (h) a lone pane's ✕ (it stays, and says so); (b) Init's
+// tab in the layout on rift has no ✕ while a pane shows Init, and its tab's close (nav.js stopSpace) spares it too. Each:
+// no off asked and comet-core still records T4; Init shown again (or still) records T4, its npm at work. Each fails on
+// 9b3804a4 but (f) and (b)'s missing ✕ (guards: as it was).
+const KEPT = "Init is watched all the time: it goes on recording the terminals dropped on it";
+const asRam = w => { const o = w.h.shared.get("comet.open"); return { at: Date.now(), spaces: (o?.spaces ?? []).map(s => ({ id: s.id, name: s.name })) }; };
+// View V on Init again (or still): T4 recorded, by comet-core and the view, its npm at work (NPM: a fresh engine has none).
+async function initKept(w, v, all, what, npm = true) {
+  for (let i = 0; i < 8 && !(Array.isArray(v.monitor.macTerms) && v.monitor.macTerms.length); i++) await all(250);
+  await all(50);
+  const m = v.monitor;
+  assert(!offAsked(w) && w.core.tracks.includes(T4), `15${what}: Init watched all the time: comet-core not asked to stop recording T4, and still records it (${JSON.stringify(w.core.tracks)}, off asked: ${offAsked(w)})`);
+  assert(m.space?.id === MACID && (m.macTerms ?? []).includes(T4) && (!npm || (m.pic?.procs ?? []).some(p => p.id === NPM && p.running)),
+    `15${what}: Init shown again records T4${npm ? ", its npm at work" : ""} (${JSON.stringify({ space: m.space?.id, terms: m.macTerms, procs: (m.pic?.procs ?? []).map(p => [p.id, p.running]) })})`);
+}
+// The words view V's hint line shows with the pointer on its part ID.
+async function hoverWords(w, v, id, all) {
+  const n = byIdIn(v, id);
+  assert(n, `(15: ${id} drawn: ${idsIn(v).filter(x => x.startsWith("top-")).join(",")})`);
+  w.fire(n, "on_hover", true); await all();
+  const t = text(byIdIn(v, "hint-text"));
+  w.fire(byIdIn(v, id), "on_hover", false); await all();
+  return t;
+}
+if (on(15)) {
+  const ALWAYS = [MACID];
+  // (a) The layout's Q on Init watched all the time: its ✕'s words say so, the hint line after it too; Init marked again.
+  if (part("a")) {
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, always: ALWAYS, panes: [TERM(1), TERM(3), TERM4], focused: FOCUS, shared: { "comet.mark": { space: MACID, at: 1 } } });
+    const all = draws(w, []), m = w.monitor();
+    w.views = [w.root];
+    await all(10); await all(10);
+    await initWatched(w, w.root, all, "15a");
+    const words = await hoverWords(w, w.root, "top-close", all);
+    assert(words.includes(KEPT), `15a: the ✕'s words on Init watched all the time say it goes on recording its terminals: ${words}`);
+    await w.click("top-close"); await all(); await all(50);
+    assert(!m.space && !w.h.shared.get("comet.mark") && String(m.note?.text ?? "").includes(KEPT), `15a: the layout's Q: no space, no mark, and the hint line says Init goes on recording (${m.note?.text})`);
+    await markInit(all);
+    await initKept(w, w.root, all, "a, the layout's Q");
+    noErrors(w);
+  }
+  // (c, d) A docked pane on Init watched all the time, the layout on rift: (c) its ✕ (its words first; comet.open as RAM
+  // writes it), (d) Herdr closing its tab; a pane docked again on Init.
+  for (const p of ["c", "d"]) {
+    if (!part(p)) continue;
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, always: ALWAYS, panes: [TERM(1), PANE, TERM(3), TERM4], focused: FOCUS,
+      shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    const v = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    w.views = [w.root, v];
+    const all = draws(w, [v]);
+    await all(10); await all(10);
+    await initWatched(w, v, all, `15${p}`);
+    if (p === "c") {
+      const words = await hoverWords(w, v, "top-close", all);
+      assert(words.includes(KEPT), `15c: the pane's ✕'s words on Init watched all the time say it goes on recording its terminals: ${words}`);
+      S.setShared("comet.open", asRam(w)); await all();
+      S.call(v, "event", cx => v.monitor.nav.close(cx));
+    } else S.run("pane.close", { pane: "p50" });
+    await all(); await all(300);
+    assert(H().dead.has(v), `(15${p}: the pane closed)`);
+    H().panes = [TERM(1), TERM(3), TERM4, { ...PANE, pane: "p60" }];
+    S.setShared("comet.panes", { tok2: { pane: "p60", beside: "p1", at: Date.now() } });
+    const again = S.open(w.mod.main.default, { dock: "tok2" }, "p60");
+    w.views = [w.root, again];
+    const all2 = draws(w, [again]);
+    await all2(10); await all2(10);
+    S.call(again, "event", cx => again.monitor.nav.point(MACID, "Init", cx));
+    await initKept(w, again, all2, `${p}, ${p === "c" ? "the pane's ✕" : "the pane's tab closed by Herdr"}`);
+    noErrors(w);
+  }
+  // (e) A quit, then Herdr's next start, comet.open as RAM writes it (no word of Init's): comet-core asked, T4 kept.
+  if (part("e")) {
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, always: ALWAYS, panes: [TERM(1), TERM(3), TERM4], focused: FOCUS, shared: { "comet.mark": { space: MACID, at: 1 } } });
+    const all = draws(w, []);
+    w.views = [w.root];
+    await all(10); await all(10);
+    await initWatched(w, w.root, all, "15e");
+    await S.closeCopy(w.root);
+    const kept = { "comet.mark": w.h.shared.get("comet.mark") ?? null, "comet.open": asRam(w) }, tracks = [...w.core.tracks];
+    const later = H().clock + 60_000;
+    const w2 = await world({ fresh: true, clock: later, start: false, pics: [scene(1, later)], size: [2400, 1100], claim: false, always: ALWAYS, panes: [TERM(1), TERM(3), TERM4], focused: FOCUS, opened: [MACID], shared: kept });
+    w2.core.tracks = tracks;
+    w2.h.terminals = [TERMREC4];
+    await S.advance(5);
+    const v2 = w2.open();
+    w2.views = [v2];
+    const all2 = draws({ root: v2 }, []);
+    await all2(10); await all2(10); await all2(50);
+    await markInit(all2);
+    await initKept(w2, v2, all2, "e, a quit and the next start", false);
+    assert(w2.core.calls.some(c => c.join(" ") === "always"), `15e: the first copy asked comet-core which spaces are watched all the time (comet.open as RAM writes it says nothing of Init's): ${JSON.stringify(w2.core.calls.map(c => c.join(" ")).slice(0, 12))}`);
+    noErrors(w2);
+  }
+  // (f) The mark moved off Init (nav.js markSpace's keepOld) and back.
+  if (part("f")) {
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, always: ALWAYS, panes: [TERM(1), TERM(3), TERM4], focused: FOCUS, shared: { "comet.mark": { space: MACID, at: 1 } } });
+    const all = draws(w, []), m = w.monitor();
+    w.views = [w.root];
+    await all(10); await all(10);
+    await initWatched(w, w.root, all, "15f");
+    S.call(w.root, "event", cx => m.nav.markSpace(RIFT, "rift", cx));
+    await all(); await all(50); await all(50);
+    assert(m.space?.id === RIFT, `(15f: rift marked: ${m.space?.id})`);
+    S.call(w.root, "event", cx => m.nav.markSpace(MACID, "Init", cx));
+    await all(); await all(50);
+    await initKept(w, w.root, all, "f, the mark moved off Init and back");
+    noErrors(w);
+  }
+  // (s) ← RAM with SWITCH_KEEPS false (a switch as a close), then comet's layout again, Init marked.
+  if (part("s")) {
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, always: ALWAYS, panes: [TERM(1), TERM(3), TERM4], focused: FOCUS, shared: { "comet.mark": { space: MACID, at: 1 } } });
+    w.mod.main.keepSwitch?.(false);
+    const all = draws(w, []);
+    w.views = [w.root];
+    await all(10); await all(10);
+    await initWatched(w, w.root, all, "15s");
+    await w.click("top-back");
+    await S.closeCopy(w.root);
+    await S.advance(500); await S.settle();
+    const v = S.open(w.mod.main.default, {});
+    w.views = [v];
+    const all2 = draws({ root: v }, []);
+    await all2(10); await all2(10);
+    await markInit(all2);
+    await initKept(w, v, all2, "s, ← RAM with SWITCH_KEEPS false");
+    noErrors(w);
+  }
+  // (h) A pane alone in its space's only tab on Init: its ✕ leaves it standing, showing nothing, and says so.
+  if (part("h")) {
+    const solo = { id: "sp-solo", index: 2, name: "solo", named: false, folder: "/x/solo", machine: null, branch: null, active: true, status: null, tabs: [{ id: "tbS", index: 1, name: "1", active: true }] };
+    const w = await world({ spaces: [riftSpace({ active: false }), solo], pics: [scene(0, START)], size: [900, 800], claim: false, always: ALWAYS, props: { dock: "tok1" },
+      panes: [TERM(1), TERM(3), TERM4, { ...PANE, tab: "tbS" }], focused: FOCUS, shared: { "comet.mark": null, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    S.inPane(w.root, "p50");
+    w.views = [w.root];
+    const all = draws(w, []), m = w.monitor();
+    await all(10); await all(10);
+    await initWatched(w, w.root, all, "15h");
+    S.call(w.root, "event", cx => m.nav.close(cx));
+    await all(); await all(300);
+    assert(!H().dead.has(w.root) && !m.space && String(m.note?.text ?? "").includes(KEPT), `15h: a lone pane's ✕ on Init watched all the time: it stays, showing nothing, and says Init goes on recording (${m.note?.text})`);
+    S.call(w.root, "event", cx => m.nav.point(MACID, "Init", cx));
+    await initKept(w, w.root, all, "h, a lone pane's ✕");
+    noErrors(w);
+  }
+  // (b) The layout on rift, a docked pane on Init: Init's tab has no ✕ in the layout (comet.open says it's watched all the
+  // time, as comet-core answers); its tab's close all the same (nav.js stopSpace, as with comet.open as RAM writes it):
+  // T4 kept, and said.
+  if (part("b")) {
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, always: ALWAYS, panes: [TERM(1), PANE, TERM(3), TERM4], focused: FOCUS,
+      shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    const v = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
+    w.views = [w.root, v];
+    const all = draws(w, [v]);
+    await all(10); await all(10);
+    await initWatched(w, v, all, "15b");
+    await w.hover("top-tab:mac"); await all(10);
+    assert(!w.byId("top-tab-x:mac"), `15b: Init watched all the time has no tab ✕ in the layout (${w.ids(x => x.startsWith("top-tab")).join(",")})`);
+    S.call(w.root, "event", cx => m.nav.stopSpace(MACID, "Init", cx));
+    await all(); await all(300);
+    assert(String(m.note?.text ?? "").includes(KEPT), `15b: Init's tab closed: the hint line says Init goes on recording (${m.note?.text})`);
+    S.call(v, "event", cx => v.monitor.nav.point(MACID, "Init", cx));
+    await initKept(w, v, all, "b, Init's tab closed");
+    noErrors(w);
+  }
+  pass("15: an Init watched all the time is spared at a close: the layout's Q, a pane's ✕, Herdr closing its tab, a quit and the next start, the mark moved off it, ← RAM with SWITCH_KEEPS false, a lone pane's ✕ and its tab's close each leave comet-core recording the terminal dropped on it, and say so where a close is said");
+}
+
 console.log(`\n${passed} passed`);

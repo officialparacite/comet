@@ -126,10 +126,10 @@
   "    setShared(PANES, {});\n  }"
  ],
  [
-  "X27 its own pane refused: the record lost",
+  "X27 its own pane refused: the record lost (re-aimed TRACK-2Cf: its line changed)",
   "nav.js",
-  "      else if (r && typeof r === \"object\") setShared(PANES, { ...record(), [t]: unpointed(r) });",
-  "      else if (r && typeof r === \"object\") { const next = { ...record() }; delete next[t]; setShared(PANES, next); }"
+  "      else { if (r && typeof r === \"object\") setShared(PANES, { ...record(), [t]: unpointed(r) });",
+  "      else { if (r && typeof r === \"object\") { const next = { ...record() }; delete next[t]; setShared(PANES, next); }"
  ],
  [
   "X28 closeMine says closed when it isn't",

@@ -63,7 +63,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, switchKeeps, freshForget, calmPlace, macForget, MAC_CHANGED } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, switchKeeps, freshForget, calmPlace, macForget, macAlways, MAC_KEPT, MAC_CHANGED } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -3296,7 +3296,8 @@ export class Monitor {
     if (this.form === "pane") { if (ends) { this.nav.forgetShown(this.space?.id); calmPlace(this.space?.id); this.nav.done = true; } }
     else if (ends) { this.nav.forgetShown(this.space.id); this.nav.unmark(this.space.id); calmPlace(this.space.id); this.nav.done = true; }
     else this.nav.saved = null;
-    const mac = ends && isMac(this.space?.id) ? macForget(this.macTerms ?? null, 240, 1) : null;
+    // ((TRACK-2Cf) But not an Init watched all the time: spared (nav.js macAlways), as comet-core goes on recording it.)
+    const mac = ends && isMac(this.space?.id) && !macAlways(this) ? macForget(this.macTerms ?? null, 240, 1) : null;
     for (const id of this.nav.ending) this.nav.emptyPanes(id);
     this.nav.ending.clear();
     // ((RENDERCUT-2C) The pump's timer, when this copy holds it, stops (pump.js: another copy's render arms its own).)
@@ -4078,8 +4079,11 @@ export class Monitor {
       // ((TRACK-2Cc, REV-TRACK-2C's Low 5) While narrowed, what the list holds: the tracked terminal's comets, the search's.)
       case "insp-list": return { text: `Comets: ${this.listWhat()} (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       case "path": return it.hidden ? { text: `\u2026 stands for ${it.hidden.map(p => shown(baseName(p))).join(" \u203a ")} · a click on a part of the path goes there` } : this.nav.partHint(it.path);
-      // ((TRACK-2C) A close ends the tracking it showed: said while it tracks.)
-      case "close": { const tr = this.tracked(), stop = tr ? `, and stops tracking ${shown(tr.label)}` : "";
+      // ((TRACK-2C) A close ends the tracking it showed: said while it tracks.) ((TRACK-2Cf) On an Init watched all the time,
+      // that it goes on recording the terminals dropped on it (nav.js MAC_KEPT): the close spares them.)
+      case "close": { const tr = this.tracked(), stop = tr ? `, and stops tracking ${shown(tr.label)}` : "", kept = isMac(this.space?.id) && macAlways(this);
+        if (kept) return this.form === "pane" ? { text: `Close this pane \u00b7 ${MAC_KEPT}`, click: "close it" }
+          : { text: `Close the monitor for ${space} and clear the mark (the panes showing it stay, showing nothing) \u00b7 ${MAC_KEPT} \u00b7 \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" };
         return this.form === "pane"
         ? (this.space ? { text: `Close this pane: comet stops watching ${space} unless the mark or another pane shows it (or it's watched all the time)${stop}`, click: "close it" } : { text: "Close this pane", click: "close it" })
         : { text: `Close the monitor for ${space} and clear the mark${tr ? `, and stop tracking ${shown(tr.label)}` : ""}: comet stops watching it (unless it's watched all the time), and the panes showing it stay, showing nothing · \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" }; }

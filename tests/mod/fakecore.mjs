@@ -758,7 +758,11 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
             if (o.space === "mac" && !core.always.has("mac")) core.mac = { procs: new Map(), files: new Map(), alerts: [], pics: [], seq: core.mac.seq, hidden: 0 };
           }
         }
-        return later(ok({ kind: "open", spaces: [...core.open].map(([id, since]) => ({ id, name: core.names[id] ?? id, since, unseen: core.unseen[id] ?? 0 })) }));
+        // ((TRACK-2Cf) As serve's open_list answers: each open space's `always`, then the spaces watched all the time that
+        // aren't open (Herdr's, and Whole Mac's, comet-core's own), `since` null: a view's comet.open then says which are.)
+        const listed = [...core.open].map(([id, since]) => ({ id, name: core.names[id] ?? id, since, unseen: core.unseen[id] ?? 0, always: core.always.has(id) }));
+        for (const id of core.always) if (!core.open.has(id) && (core.spaces.has(id) || (id === "mac" && !core.noTrack && !core.noMac))) listed.push({ id, name: core.names[id] ?? id, since: null, unseen: core.unseen[id] ?? 0, always: true });
+        return later(ok({ kind: "open", spaces: listed }));
       }
       if (cmd === "track") {
         if (core.noTrack) return refuse("no such command: track");

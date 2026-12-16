@@ -258,10 +258,10 @@
 "listed = true;"
 ],
 [
-"CAP2C-43 (call 2) a closing copy lets go even what's watched all the time (re-aimed TRACK-2Cc: its line changed)",
+"CAP2C-43 (call 2) a closing copy lets go even what's watched all the time (re-aimed TRACK-2Cc: its line changed) (re-aimed TRACK-2Cf: its line changed)",
 "main.js",
-"    if ((gone || (ends && this.form !== \"pane\")) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {",
-"    if ((gone || (ends && this.form !== \"pane\")) && this.nav.mayLetGo(this.space, false)) {"
+"    if ((gone || (ends && (this.form !== \"pane\" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {",
+"    if ((gone || (ends && (this.form !== \"pane\" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, false)) {"
 ],
 [
 "CAP2C-44 (test hook) a raised cap ignored",

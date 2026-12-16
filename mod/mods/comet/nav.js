@@ -38,7 +38,7 @@ import { shown } from "./words.js";
 // A path's folders from the top, itself last: "src/net" gives ["src", "src/net"] ("" none).
 export const prefixes = p => { const parts = String(p ?? "").split("/").filter(Boolean); return parts.map((_, i) => parts.slice(0, i + 1).join("/")); };
 import { BOX_BUDGET, FOLDER_BUDGET, parentOf, baseName, tilde } from "./look.js";
-import { MAC, MAC_SPACE, isMac, trackArgs, trackList } from "./tabs.js";
+import { MAC, MAC_NAME, MAC_SPACE, isMac, trackArgs, trackList } from "./tabs.js";
 
 export const OPEN = "comet.open", MARK = "comet.mark", PANES = "comet.panes", BACK = "comet.back";
 // ((CAP-2C) Shared comet.note {pane, text, at}: what the one-pane cap closed at a dock (Nav capTo), for the new pane
@@ -144,6 +144,9 @@ export function calmPlace(id) {
 // showing it: main.js follow;) the layout's end at a switch when SWITCH_KEEPS is false) has comet-core stop recording each terminal Init
 // records, whatever else shows Init (one list, as one comet.track), so Init opens again recording nothing until a terminal
 // is dropped on it. comet-core's track has no "all off": each terminal is turned off as Init's list names it.
+// ((TRACK-2Ce) And each of them that leaves no view on Init closes it in comet-core too (Herdr closing a pane on it as well:
+// main.js close), so Init opened again is empty: its drop outline.) ((TRACK-2Cf) Every one of them but for an Init watched
+// all the time, which keeps its terminals (MAC_KEPT, below).)
 // Shared comet.mac {at}: what Init records changed at AT (macForget; a view's drop or row click recording a terminal there,
 // or its ✕ stopping one: main.js macTrack, macStop); every other view showing Init asks comet-core again which it records
 // (main.js render), so a terminal stopped elsewhere shows ended there too, and one recorded elsewhere isn't shown ended.
@@ -167,6 +170,29 @@ export async function macForget(known = null, timeout = OPEN_TIMEOUT, rounds = 2
   }
   if (sent.size) setShared(MAC_CHANGED, { at: Date.now() });
   return list;
+}
+// ((TRACK-2Cf; the lead's call on TRACK-2Cc's choice 1, Dec 16 2026: an Init set to be watched all the time is spared at a
+// close, as every other space watched all the time already is; his explicit setting wins) Init watched all the time (RAM's
+// Settings › Monitor, the pin) keeps the terminals it records through every close above and a fresh start: comet-core goes
+// on recording them (no macForget), as it goes on recording any space watched all the time (serve's close_space keeps such
+// a space's record). The rest of a close goes as ever (the mark, the track, what narrowed the view); where the close is
+// said (its ✕'s and Q's words, the hint line after it, a tab's ✕), MAC_KEPT says Init goes on recording.
+export const MAC_KEPT = `${MAC_NAME} is watched all the time: it goes on recording the terminals dropped on it (RAM's settings or the pin stop that)`;
+/** ((TRACK-2Cf) Whether Init is watched all the time: view M's word when it shows Init and knows it (its picture's
+ * space.always, the pin's answer), else comet.open's as comet-core last listed it ({id: "mac", always: true}). */
+export function macAlways(m = null) {
+  if (m && isMac(m.space?.id)) { const a = m.always ?? m.pic?.space?.always; if (typeof a === "boolean") return a; }
+  const open = shared(OPEN)?.spaces;
+  return Array.isArray(open) && open.some(x => x && isMac(x.id) && x.always === true);
+}
+/** ((TRACK-2Cf) The same where no view of Init has a picture yet (a fresh start): comet-core asked (its `always` list),
+ * else comet.open's word. (comet.open is from before the VM then, and can lack the word: RAM writes it as RAM's comet.js
+ * openSpaces keeps it, id and name alone.) */
+export async function macAlwaysNow(m = null, timeout = OPEN_TIMEOUT) {
+  if (m && isMac(m.space?.id) && typeof (m.always ?? m.pic?.space?.always) === "boolean") return macAlways(m);
+  const a = await core(["always"], timeout);
+  if (a.ok && a.answer?.kind === "always" && Array.isArray(a.answer.spaces)) return a.answer.spaces.includes(MAC);
+  return macAlways(null);
 }
 // (main.js JOINED: the spaces added to each view, which the views keep in memory.)
 const JOINED_KEY = "comet.joined";
@@ -677,9 +703,10 @@ export class Nav {
     m.canvas?.forget();
     for (const k of viewKeys(s.id)) setShared(k, null);
     this.unmark(s.id);
-    // ((TRACK-2C) And the terminal it tracked there; (TRACK-2Cc) Init's terminals, those it knows sent at once.)
+    // ((TRACK-2C) And the terminal it tracked there; (TRACK-2Cc) Init's terminals, those it knows sent at once; ((TRACK-2Cf)
+    // not for an Init watched all the time: spared (macAlways), and said.)
     this.forgetShown(s.id);
-    if (isMac(s.id)) macForget(m.macTerms ?? null);
+    if (isMac(s.id)) { if (macAlways(m)) m.say(MAC_KEPT, cx); else macForget(m.macTerms ?? null); }
     this.ending.add(s.id);
     cx.spawn(async cx => {
       const a = this.noOpen ? { ok: true, answer: null } : await core(["close", "--space", s.id], OPEN_TIMEOUT);
@@ -703,6 +730,8 @@ export class Nav {
   closePane(cx) {
     const m = this.m, s = m.space, always = Boolean(m.always ?? m.pic?.space?.always);
     const last = Boolean(s && !s.missing && m.state !== "remote" && !always && !this.othersShow(s.id));
+    // ((TRACK-2Cf) Init watched all the time: spared (macAlways), said when the pane stays.)
+    const keepMac = isMac(s?.id) && macAlways(m);
     this.closing = true;
     cx.spawn(async cx => {
       const a = !last || this.noOpen ? { ok: true, answer: null } : await core(["close", "--space", s.id], OPEN_TIMEOUT);
@@ -719,10 +748,11 @@ export class Nav {
       // ((TRACK-2C) The terminal it tracked goes with it, whatever else shows its space (the mark stays: the layout's).)
       // ((TRACK-2Cb) And what narrowed it, its space's place calmed whatever else shows the space (another view's own stays
       // in that view: main.js close writes the layout's back as it switches away).)
-      // ((TRACK-2Cc) And on Init the terminals it records, whatever else shows Init (macForget).)
+      // ((TRACK-2Cc) And on Init the terminals it records, whatever else shows Init (macForget).) ((TRACK-2Cf) But not on an
+      // Init watched all the time (keepMac, above).)
       this.forgetShown(s?.id);
       calmPlace(s?.id);
-      if (isMac(s?.id)) macForget(m.macTerms ?? null);
+      if (isMac(s?.id) && !keepMac) macForget(m.macTerms ?? null);
       if (last) {
         m.canvas?.forget();
         for (const k of viewKeys(s.id)) setShared(k, null);
@@ -731,7 +761,7 @@ export class Nav {
       // showing nothing.)
       const t = this.token, r = t ? record()[t] : null;
       if (this.closeMine(cx)) { if (r) shutDone(r.pane); }
-      else if (r && typeof r === "object") setShared(PANES, { ...record(), [t]: unpointed(r) });
+      else { if (r && typeof r === "object") setShared(PANES, { ...record(), [t]: unpointed(r) }); if (keepMac) m.say(MAC_KEPT, cx); }
     });
   }
   // (B1) The @ list's Enter: space ID (named NAME) marked. comet-core close for the space marked before (unless
@@ -751,8 +781,9 @@ export class Nav {
         const keepOld = Boolean(old && ((old === m.space?.id && (m.always ?? m.pic?.space?.always)) || this.othersShow(old, false) || m.addedAnywhere?.(old)));
         if (old && !keepOld && !this.noOpen) { const a = await core(["close", "--space", old], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); }
         // ((TRACK-2Cc) Init so left, no other view showing it: the terminals it records stop too (macForget), as the
-        // track of a space no view shows goes (main.js render).)
-        if (old && !keepOld && isMac(old)) await macForget(isMac(m.space?.id) ? m.macTerms ?? null : null);
+        // track of a space no view shows goes (main.js render). ((TRACK-2Cf) Not when it's watched all the time: KEEP_OLD
+        // holds that for the Init shown here, macAlways (comet.open just written from the close's answer) otherwise.)
+        if (old && !keepOld && isMac(old) && !macAlways(m)) await macForget(isMac(m.space?.id) ? m.macTerms ?? null : null);
         if (!this.noOpen) { const a = await core(["open", "--space", id], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); }
         if (m.closed) return;
         setShared(MARK, { space: id, at: Date.now() });
@@ -770,10 +801,13 @@ export class Nav {
     // close in the engine"): the mark when it names it, the terminal tracked there, ((TRACK-2Cb) what narrowed its views
     // (calmPlace; a view showing it, moved to no space, writes none of it back: main.js follow)), for Init its terminals
     // (macForget); the panes showing it emptied once comet-core answers, or as this copy ends first (ENDING).
+    // ((TRACK-2Cf) Not the terminals of an Init watched all the time (its tab has no ✕ then, tabs.js tabsOf, unless comet.open
+    // lacks the word: KEPT, macAlways), and said.)
     this.unmark(id);
     this.forgetShown(id);
     calmPlace(id);
-    if (isMac(id)) macForget(isMac(m.space?.id) ? m.macTerms ?? null : null);
+    const kept = isMac(id) && macAlways(isMac(m.space?.id) ? m : null);
+    if (isMac(id) && !kept) macForget(isMac(m.space?.id) ? m.macTerms ?? null : null);
     this.ending.add(id);
     cx.spawn(async cx => {
       const a = this.noOpen ? { ok: true, answer: null } : await core(["close", "--space", id], OPEN_TIMEOUT);
@@ -786,7 +820,7 @@ export class Nav {
       }
       if (a.ok && a.answer?.kind === "open") this.share(a.answer);
       this.emptyPanes(id);
-      m.say(`comet stopped recording ${name}`, cx);
+      m.say(kept ? MAC_KEPT : `comet stopped recording ${name}`, cx);
     });
   }
   // The mark cleared, when it still names space ID (another copy may have moved it meanwhile).
@@ -796,9 +830,11 @@ export class Nav {
   // ((TRACK-2C) The spaces IDS (freshForget's) comet-core stops recording, each answer into comet.open; one it no longer
   // has (no_space), or no engine, is nothing to close.) ((TRACK-2Cc) And with MAC (that start: freshForget answered, the
   // first copy of the VM) the terminals Init records: each is from before the VM (a quit closed every view, and only comet
-  // records terminals in Init), so all stop (macForget).)
+  // records terminals in Init), so all stop (macForget).) ((TRACK-2Cf) But not when Init is watched all the time: a fresh
+  // start spares it, as it spares every space watched all the time (freshForget); comet-core asked, since comet.open is
+  // from before the VM (macAlwaysNow).)
   closeLeft(ids, cx, mac = false) {
-    if (mac) cx.spawn(async () => { await macForget(); });
+    if (mac) cx.spawn(async () => { if (!(await macAlwaysNow(null))) await macForget(); });
     if (!Array.isArray(ids) || !ids.length || this.noOpen) return;
     cx.spawn(async () => { for (const id of ids) { const a = await core(["close", "--space", id], OPEN_TIMEOUT); if (this.m.closed) return; if (a.ok && a.answer?.kind === "open") this.share(a.answer); } });
   }
