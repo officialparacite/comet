@@ -393,6 +393,9 @@ LIST_SUITES["muts-fix2ch-forget.json"] = "fix2ch.mjs"
 # ((FIX-2Cj, REV-FIX-2Ch's issue 1) A terminal let go on Init during a round drawn recorded only as comet-core says (macAsk the
 # round's KNOWN, comet.mac its TERMS: fix2ch.mjs 12).)
 LIST_SUITES["muts-fix2cj-draw.json"] = "fix2ch.mjs"
+# ((FIX-2Cj, REV-FIX-2Ch's issue 2) A round after a failed try closes Init in comet-core when no view shows its record (nav.js
+# macRound, Nav macUnshown: fix2ch.mjs 13).)
+LIST_SUITES["muts-fix2cj-close.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

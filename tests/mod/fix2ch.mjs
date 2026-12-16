@@ -33,10 +33,16 @@
 //  12. (FIX-2Cj, REV-FIX-2Ch's issue 1) a HEAP row let go on Init during a round is drawn recorded only as comet-core says:
 //      (a) T5, never recorded, (b) T4, which the rounds turn off as it's let go; its own on failing, no frame lights it,
 //      the hint says it couldn't record it, comet.mac lists it as the round leaves it (fails on 708f541f);
+//  13. (FIX-2Cj, REV-FIX-2Ch's issue 2) serve down as a view of Init ends (its close of Init lost): the round after the failed
+//      try closes Init in comet-core when no view shows its record, so Init's next view draws nothing read after his close
+//      and comet-core lists no Init (a, b, f fail on 708f541f); not under a view on Init the whole time (c), nor for a
+//      pinned Init (d), nor while the mark shows Init (e) (guards);
+//  14. Init's next view running the round over a record another view on Init keeps: its first picture, drawn before its own
+//      list, shows nothing recorded (FIX-2Ch's FXI-15, which 9a killed until 13's close; a guard on 708f541f);
 // 9 also has (c) serve down at the layout's Q (macForget gets no list: Init's round marked). Each but 6, 8, 10 and 11
 // (guards: 6 of the pin, 8 and 10 of the round's own rules, 11 of macForget's comet.mac offs, which 0ee07d2c has) fails
 // on 0ee07d2c (COMET_MOD=<its mod>). (track2c 10q has macForget's list round: TK-89's.)
-// Run: node tests/mod/fix2ch.mjs (FIX2CH_ONLY=1,3; FIX2CH_12=a or b)
+// Run: node tests/mod/fix2ch.mjs (FIX2CH_ONLY=1,3; FIX2CH_12=a or b; FIX2CH_13=a,...,f)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, text, loadMod, riftSpace, RIFT, modFile } from "./harness.mjs";
@@ -668,6 +674,181 @@ if (on(12)) {
     noErrors(w);
   }
   pass("12: a HEAP row let go on Init's next view during its round (T5, never recorded; or T4, which the rounds turned off, every off late), its own on failing: no frame draws it recorded (the layout's dot unlit), the hint says it couldn't record it, comet.mac still lists it, comet-core records nothing");
+}
+
+// ---- 13. (FIX-2Cj, REV-FIX-2Ch's issue 2; the lead's call: take the fix) serve down as a view of Init ends: Init closed too -
+// (That end's `close --space mac` is lost with its offs, and serve, back, keeps Init open (open.json) recording what its
+// terminals run until the round turns them off: Init's next view drew npm's package.json, read after his close, and
+// comet-core's own list (RAM's poll) named Init again. A round run after a failed try closes Init in comet-core too, its
+// offs done, when no view shows Init's record (nav.js macRound, Nav macUnshown), never for an Init watched all the time.
+// Every frame of Init's next view is judged: no package.json drawn anywhere (the map's row, the files Inspector, a
+// process's file), npm never at work, T4 never lit. (a) The review's probe P2: the layout on rift (living on) runs the
+// round again about 1 s after serve is back, RAM's poll having listed Init again meanwhile (its tab's ✕ drawn: recorded);
+// once it has run, the ✕ is gone and comet-core lists no Init; Init marked 3 s on; (b) Init marked 200 ms after serve is
+// back: its next view runs the round, closing Init under itself before it opens a fresh one; (c) a guard: the layout on
+// Init the whole time (that end closed nothing: the mark shows Init): its own round after the failed try closes nothing,
+// its record (package.json) still drawn, npm ended; (d) a guard: Init pinned (watched all the time) after the failed try:
+// the round turns nothing off and closes nothing; (e) a guard: the mark on Init with the layout's copy gone (← RAM), a pane
+// on rift living on runs the round: it closes nothing (the mark shows Init), and the layout back on Init draws its record;
+// (f) that round's close failing (serve gone again for it): the round is run again ROUND_AGAIN_MS on and closes Init then.
+// (a), (b) and (f) fail on 708f541f.)
+if (on(13)) {
+  const pkgDrawn = v => S.tree(v).all.some(n => String(S.idOf(n) ?? "").includes("package.json") || (n.kids ?? []).some(k => typeof k === "string" && k.includes("package.json")));
+  const closes = log => log.filter(([, c]) => c === "close --space mac").length;
+  // (RAM's poll (its main.js askComet, every 2 s): comet-core's own list written into comet.open.)
+  const ramPoll = w => S.setShared("comet.open", { at: Date.now(), spaces: [...w.core.open.keys()].map(id => ({ id, name: w.core.names?.[id] ?? id, ...(w.core.always.has(id) ? { always: true } : {}) })) });
+  // (Init's tab under the pointer draws its ✕ (stop recording) only while comet.open lists Init as recorded: draw.js treeTabs.)
+  const tabX = async (w, only) => { await only(10); await w.hover(`top-tab:${MACID}`); await only(10); const x = Boolean(w.byId(`top-tab-x:${MACID}`)); await w.hover(`top-tab:${MACID}`, false); await only(10); return x; };
+  // (Init marked: its next view's frames for 2.5 s, the programs at work.)
+  async function nextView(w, m, only, said) {
+    S.setShared("comet.mark", { space: MACID, at: Date.now() });
+    const bad = [];
+    let frames = 0;
+    for (let t = 0; t < 2500; t += 25) {
+      work(w);
+      await only(25);
+      if (m.space?.id !== MACID) continue;
+      frames++;
+      const d = drawn(w.root), pkg = pkgDrawn(w.root);
+      if ((pkg || d.live.includes(NPM) || d.lit.includes(T4)) && bad.length < 3) bad.push(`at ${t + 25} ms: package.json ${pkg ? "drawn" : "not drawn"}, live ${JSON.stringify(d.live)}, lit ${JSON.stringify(d.lit)}`);
+    }
+    assert(frames > 50, `(13: the layout drew Init: ${frames} frames)`);
+    assert(!bad.length && !w.core.tracks.length && drawn(w.root).rows >= 2,
+      `${said}: no frame draws npm's package.json, read after his close, nor npm at work or T4 recorded; Init empty (${bad.join("; ") || JSON.stringify({ tracks: w.core.tracks, rows: drawn(w.root).rows })})`);
+  }
+  for (const how of (process.env.FIX2CH_13 ?? "a,b,c,d,e,f").split(",")) {
+    if (how === "e") continue;
+    const onInit = how === "c";
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS,
+      shared: { "comet.mark": { space: onInit ? MACID : RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const v = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
+    const all = draws(w, () => [w.root, v]);
+    await all(10); await all(10); await all(50);
+    if (onInit) { for (let t = 0; t < 500; t += 50) { work(w); await all(50); } }
+    assert((v.monitor.macTerms ?? []).includes(T4) && (!onInit || (pkgDrawn(w.root) && drawn(w.root).live.includes(NPM))), `(13${how}: the pane on Init knows T4${onInit ? "; the layout on Init draws npm at work and its package.json" : ""}: ${JSON.stringify({ terms: v.monitor.macTerms, layout: drawn(w.root) })})`);
+    // (serve down as Herdr closes the pane on Init: its offs and (but for c) Init's close lost.)
+    w.core.mode = "no_engine";
+    S.run("pane.close", { pane: "p50" });
+    const only = draws(w, () => [w.root]);
+    for (let t = 0; t < 3000; t += 100) await only(100);
+    assert(H().dead.has(v) && w.core.tracks.includes(T4) && w.core.open.has(MACID) && w.h.shared.get("comet.mac")?.forget?.failed, `(13${how}: serve down at the close: T4 still in track.json, Init still open in serve, the round tried and failed: ${JSON.stringify({ tracks: w.core.tracks, open: [...w.core.open.keys()], mac: w.h.shared.get("comet.mac") })})`);
+    if (how === "d") w.core.always.add(MACID);
+    w.core.mode = "ok";
+    // ((f) The round's close answered as if serve were down again, once.)
+    const ex = w.core.exec.bind(w.core);
+    let failOnce = how === "f";
+    if (failOnce) w.core.exec = (args, opts, rec) => { if (failOnce && args.join(" ") === "close --space mac") { failOnce = false; const was = w.core.mode; w.core.mode = "no_engine"; const r = ex(args, opts, rec); w.core.mode = was; return r; } return ex(args, opts, rec); };
+    const C = callLog(w);
+    if (how === "a" || how === "f") {
+      ramPoll(w);
+      await only(50);
+      assert(await tabX(w, only), `(13${how}: RAM's poll lists Init again (still open in serve): its tab's ✕ drawn under the pointer: ${JSON.stringify({ tabs: S.tree(w.root).all.map(n => S.idOf(n)).filter(x => typeof x === "string" && x.startsWith("top-tab")), open: w.h.shared.get("comet.open") })})`);
+    }
+    if (how === "b") {
+      for (let t = 0; t < 200; t += 50) { work(w); await only(50); }
+      assert(w.h.shared.get("comet.mac")?.forget?.done !== true, `(13b: serve back 200 ms, the round not run again yet: ${JSON.stringify(w.h.shared.get("comet.mac"))})`);
+    } else {
+      for (let t = 0; t < (how === "f" ? 7000 : 4000); t += 100) { work(w); await only(100); }
+    }
+    w.core.exec = ex;
+    // ((a), (f) What comet-core holds and the layout's Init tab draws before Init is marked again: judged after the frames.)
+    const before = { tracks: [...w.core.tracks], open: [...w.core.open.keys()], closes: closes(C.log), tabX: how === "a" || how === "f" ? await tabX(w, only) : null, comet: w.h.shared.get("comet.open") ?? null };
+    if (how === "a" || how === "b" || how === "f") {
+      await nextView(w, m, only, `13${how}: Init marked ${how === "b" ? "200 ms after serve is back (its next view runs the round)" : `after the living copy's round${how === "f" ? " (its close failed once, then run again)" : ""}`}`);
+      if (how === "b") assert(closes(C.log) === 1 && C.log.findIndex(([, c]) => c === "close --space mac") < C.log.findIndex(([, c]) => c === "open --space mac"), `13b: Init's next view closed Init before it opened it (${JSON.stringify(C.log.filter(([, c]) => /mac/.test(c)).map(([t, c]) => `${t} ${c}`))})`);
+      else assert(!before.tracks.length && !before.open.includes(MACID) && before.closes === (how === "f" ? 2 : 1) && !before.tabX && !(before.comet?.spaces ?? []).some(s => s?.id === MACID),
+        `13${how}: serve down as a view of Init ended, back 3 s on: the layout living on ran the round again, T4 off, and closed Init in comet-core${how === "f" ? " (its first close failing: again ROUND_AGAIN_MS on)" : ""}, so comet-core's own list (RAM's poll) names no Init, nor comet.open: Init's tab draws no ✕ (${JSON.stringify(before)})`);
+    }
+    if (how === "c") {
+      const d = drawn(w.root);
+      assert(!w.core.tracks.length && w.core.open.has(MACID) && !closes(C.log) && pkgDrawn(w.root) && !d.live.includes(NPM),
+        `13c: the layout on Init the whole time: after the failed try its round turns T4 off and closes nothing (Init open in comet-core, its record kept: package.json still drawn, npm ended) (${JSON.stringify({ tracks: w.core.tracks, open: [...w.core.open.keys()], closes: closes(C.log), drawn: d })})`);
+    }
+    if (how === "d") {
+      assert(w.core.tracks.includes(T4) && w.core.open.has(MACID) && !closes(C.log) && !C.log.some(([, c]) => c.endsWith(" off")),
+        `13d: Init watched all the time after the failed try: the round turns nothing off and closes nothing (${JSON.stringify({ tracks: w.core.tracks, open: [...w.core.open.keys()], calls: C.log.filter(([, c]) => /mac/.test(c)).map(([t, c]) => `${t} ${c}`) })})`);
+    }
+    C.done();
+    noErrors(w);
+  }
+  // (e) The mark on Init, the layout's copy gone (← RAM: SWITCH_KEEPS keeps the mark), a pane on rift (p70) living on.
+  if ((process.env.FIX2CH_13 ?? "e").split(",").includes("e")) {
+    const L70 = { ...PANE, pane: "p70" };
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [...PANES, L70], focused: FOCUS,
+      shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 }, tok7: { pane: "p70", beside: "p1", point: RIFT, at: 1 } } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const v = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), L = S.open(w.mod.main.default, { dock: "tok7" }, "p70"), m = w.monitor();
+    let views = [w.root, v, L];
+    const all = draws(w, () => views);
+    await all(10); await all(10);
+    for (let t = 0; t < 500; t += 50) { work(w); await all(50); }
+    assert(pkgDrawn(w.root) && L.monitor.space?.id === RIFT && (v.monitor.macTerms ?? []).includes(T4), `(13e: the layout on Init draws npm's package.json, the pane p70 shows rift: ${JSON.stringify({ L: L.monitor.space?.id, terms: v.monitor.macTerms })})`);
+    await S.closeCopy(w.root);
+    views = [v, L];
+    w.core.mode = "no_engine";
+    S.run("pane.close", { pane: "p50" });
+    views = [L];
+    for (let t = 0; t < 3000; t += 100) await all(100);
+    assert(H().dead.has(v) && w.h.shared.get("comet.mark")?.space === MACID && w.h.shared.get("comet.mac")?.forget?.failed, `(13e: serve down at the close, the mark still on Init, the round tried and failed: ${JSON.stringify(w.h.shared.get("comet.mac"))})`);
+    w.core.mode = "ok";
+    const C = callLog(w);
+    for (let t = 0; t < 4000; t += 100) { work(w); await all(100); }
+    assert(!w.core.tracks.length && w.h.shared.get("comet.mac")?.forget?.done === true, `(13e: the pane on rift ran the round again: T4 off: ${JSON.stringify({ tracks: w.core.tracks, mac: w.h.shared.get("comet.mac") })})`);
+    const shut = { closes: closes(C.log), open: w.core.open.has(MACID) };
+    // (Back in the layout: a new copy on Init.)
+    const L2 = S.open(w.mod.main.default, {});
+    views = [L2, L];
+    for (let t = 0; t < 1000; t += 50) await all(50);
+    const d = drawn(L2);
+    assert(L2.monitor.space?.id === MACID && pkgDrawn(L2) && !d.live.includes(NPM) && !shut.closes && shut.open && !closes(C.log),
+      `13e: the mark on Init with the layout's copy gone, a pane on rift living on runs the round after the failed try: it closes nothing (the mark shows Init), and the layout back on Init draws its record (package.json), npm ended (${JSON.stringify({ space: L2.monitor.space?.id, drawn: d, shut, closes: closes(C.log) })})`);
+    C.done();
+    noErrors(w);
+  }
+  pass("13: serve down as a view of Init ended (that end's close of Init lost), back 3 s on: the round run after the failed try closes Init in comet-core too (no package.json read after his close, npm never at work, in Init's next view, opened after that round or running it itself; comet-core's own list names no Init, Init's tab no ✕), run again when that close fails; not under a view on Init the whole time, nor while the mark shows Init, nor for an Init watched all the time");
+}
+
+// ---- 14. Init's next view running the round over a record another view keeps: nothing drawn recorded before its list ----
+// (Init's next view takes its terminals as none while its round runs (main.js macGated), so its first picture, drawn
+// before its own list comes, shows no terminal recorded. 9a saw it (FIX-2Ch's FXI-15) until the round after a failed try
+// closed Init (13b): a record kept from before the end is one another view on Init keeps. A pane on Init in a hidden tab
+// (never drawn, its loop asleep), a pane W on Init with T4's npm at work; Herdr closes W (Init stays open: the hidden pane
+// shows it), Init marked 100 ms on, before the layout living on would run the round: its next view runs it and opens the
+// record, npm's process kept as it was (running); every frame draws npm ended, T4 unlit.)
+if (on(14)) {
+  const tabs = [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }];
+  const HID = { ...PANE, pane: "p70", tab: "tb2" };
+  const w = await world({ spaces: [riftSpace({ tabs })], pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [...PANES, HID], focused: FOCUS,
+    shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 }, tok7: { pane: "p70", beside: "p1", point: MACID, at: 1 } } } });
+  w.h.terminals = RECS;
+  w.core.tracks.push(T4);
+  const W = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), V = S.open(w.mod.main.default, { dock: "tok7" }, "p70"), m = w.monitor();
+  const all = draws(w, () => [w.root, W]);
+  await all(10); await all(10);
+  for (let t = 0; t < 500; t += 50) { work(w); await all(50); }
+  assert(drawn(W).live.includes(NPM) && V.monitor.space?.id === MACID && !V.monitor.pic && m.space?.id === RIFT, `(14: W on Init draws npm at work, the hidden pane on Init never drew, the layout on rift: ${JSON.stringify({ W: drawn(W), V: V.monitor.space?.id, layout: m.space?.id })})`);
+  S.run("pane.close", { pane: "p50" });
+  const only = draws(w, () => [w.root]);
+  for (let t = 0; t < 100; t += 50) await only(50);
+  assert(H().dead.has(W) && w.core.open.has(MACID) && !w.core.tracks.length && [...w.core.mac.procs.values()].some(p => p.id === NPM && p.running), `(14: W closed, Init still open in comet-core (the hidden pane shows it) with npm's process kept running, T4 off: ${JSON.stringify({ open: [...w.core.open.keys()], tracks: w.core.tracks })})`);
+  S.setShared("comet.mark", { space: MACID, at: Date.now() });
+  const bad = [];
+  let frames = 0, pics = 0;
+  for (let t = 0; t < 1500; t += 25) {
+    await only(25);
+    if (m.space?.id !== MACID) continue;
+    frames++;
+    if (m.pic) pics++;
+    const d = drawn(w.root);
+    if ((d.live.includes(NPM) || d.lit.includes(T4)) && bad.length < 3) bad.push(`at ${t + 25} ms: live ${JSON.stringify(d.live)}, lit ${JSON.stringify(d.lit)} (its list ${JSON.stringify(m.macTerms)})`);
+  }
+  assert(frames > 30 && pics > 10, `(14: the layout drew Init's record: ${frames} frames, ${pics} with a picture)`);
+  assert(!bad.length, `14: Init's next view runs the round over the record a hidden view on Init keeps: no frame draws npm at work or T4 recorded, its first picture before its own list included (${bad.join("; ")})`);
+  noErrors(w);
+  pass("14: Init's next view running the round over the record another view on Init keeps (npm's process kept running): from its first picture, drawn before its own list, npm ended and T4 unlit");
 }
 
 console.log(`fix2ch: ${passed} passed`);

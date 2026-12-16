@@ -3141,7 +3141,7 @@ export class Monitor {
     if (g && g.live && g.at === Number(f.at) && now - g.since < ROUND_STALE_MS) return g.p;
     if (this.macTerms == null) this.macTerms = [];
     const n = { at: Number(f.at), since: now, live: true, p: null };
-    n.p = macRound(this).then(r => { n.live = false; return r; }, () => { n.live = false; return { how: "failed" }; });
+    n.p = macRound(this, { nav: this.nav }).then(r => { n.live = false; return r; }, () => { n.live = false; return { how: "failed" }; });
     this.macGate = n;
     return n.p;
   }
