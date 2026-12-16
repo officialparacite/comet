@@ -22,5 +22,11 @@
   "nav.js",
   "[k, { ...unpointed(rec[k]), back: now }]",
   "[k, { ...rec[k], back: now }]"
+ ],
+ [
+  "CAP2CK-4 (REV-CAP-2Ch's Nit 2) keptOpen counts a pane alone in its space's only tab as refused: \"Herdr didn't close this pane\" while Herdr's \"Close space?\" may still wait for his answer",
+  "nav.js",
+  "    if (this.lone(pane)) return false;\n    CLOSING.delete(pane);",
+  "    CLOSING.delete(pane);"
  ]
 ]

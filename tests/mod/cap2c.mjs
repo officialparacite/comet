@@ -1540,7 +1540,9 @@ if (on()) {
 // ---- left its age, and the watch closed it again as the older pane); its ✕, its close asked again and the mark gone
 // ---- with its record, marked again when it's back again; its own move, a move as ever.) (a) its ✕, (b) its own move, (c)
 // ---- the same with a record from before the stamp, (d) RAM's close, (e) the cap's watch in another copy, (f) a record naming
-// ---- the pane written while it was closing, (g) its own move again ----
+// ---- the pane written while it was closing, (g) its own move again ((CAP-2Ck, REV-CAP-2Ch's Nit 1) (f) its own record
+// ---- written back beside another token's, every record it marks without a point; (Nit 2) (h) alone in its space's only
+// ---- tab as Herdr took the close: Herdr's "Close space?" may wait, so never counted as refused while it's so) ----
 if (on()) {
   const blank = v => { const t = S.tree(v); return t.all.length === 1 && S.idOf(t.root) === "comet" && text(t.root) === ""; };
   const words = v => text(S.tree(v).root).slice(0, 160);
@@ -1727,6 +1729,31 @@ if (on()) {
     assert(tok2 && made2 && recs(w)[tok2]?.pane === made2, `(g) its own move again: the new tab's pane made and recorded (${JSON.stringify(recs(w))})`);
     assert.deepEqual(asked(w), [made, "p50"], `(g) then the first move's pane closed by the cap, and its own asked again by its move (${JSON.stringify(asked(w))})`);
     await S.closeCopy(n);
+    noErrors(w);
+  }
+  // (h) ((CAP-2Ck, REV-CAP-2Ch's Nit 2) Its ✕, then its tab-mates gone before Herdr took the close (p1 closed, rift's second
+  // tab with p9): alone in its space's only tab, its close became Herdr's "Close space?", which waits for his answer (v0.1.21
+  // window.rs pane.close → tab.close → space.close, asking a person; here never answered: commandLag 1e8). It never counts as
+  // refused while that question may be open: no "Herdr didn't close this pane", nothing drawn, written or asked again, 30 s
+  // on too. Then a terminal in its tab (he said no, then split one; the question covers the window): it counts as a close
+  // not carried out, as in (a).
+  {
+    const w = await moverWorld();
+    w.h.commandLag = 1e8;
+    await pressX(w);
+    for (let i = w.h.panes.length - 1; i >= 0; i--) if (["p1", "p9"].includes(w.h.panes[i].pane)) w.h.panes.splice(i, 1);
+    const rift = w.h.spaces.find(s => s.id === RIFT);
+    rift.tabs = rift.tabs.filter(t => t.id === "tb1");
+    assert(w.monitor().nav.lone("p50"), "(h) (p50 alone in rift's only tab)");
+    await steps([w.root], 23);
+    assert.deepEqual([blank(w.root), recs(w), Object.keys(closing(w))], [true, {}, ["p50"]], `(h) alone in its space's only tab, 11.5 s on: still closing, nothing drawn or written (${words(w.root)})`);
+    await steps([w.root], 4, 5100);
+    assert.deepEqual([blank(w.root), recs(w), asked(w)], [true, {}, ["p50"]], `(h) 32 s on: still nothing drawn or written, no second close (${JSON.stringify(recs(w))})`);
+    w.h.panes.push(term("p2", "tb1"));
+    await steps([w.root], 3);
+    assert(!blank(w.root), `(h) a terminal in its tab: it draws its view again (${words(w.root)})`);
+    assert.match(hintOf(w, w.root), DIDNT, "(h) its hint line says it didn't close, and that its \u2715 closes it");
+    assert.deepEqual([closing(w), Object.keys(recs(w)), shape(recs(w).tok1)], [{}, ["tok1"], { pane: "p50", beside: "p1", at: 5, back: "number" }], `(h) its entry gone, its record back, marked (${JSON.stringify(recs(w))})`);
     noErrors(w);
   }
   pass("(CAP-2Ch, REV-CAP-2Cg's Nit 3; CAP-2Ci, the lead's call 1) a close Herdr never carries out, the pane's copy running: nothing drawn up to SHUT_WAIT_MS, then the pane draws its view again, its hint line saying it didn't close, its comet.closing entry and its CLOSING mark gone, its record back showing nothing and marked as come back; the cap's watch leaves it alone until he acts on it: a space picked in it ((CAP-2Cj) it's the one kept from then: stamped as the newest, the other comet pane closed at once, once, the hint line in a move's words, Herdr carrying out that close or refusing it too), its ✕ (asked again, marked again when back again), its own move (a move as ever); for its ✕, its own move, RAM's close and the cap's watch");

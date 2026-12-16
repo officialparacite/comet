@@ -791,10 +791,18 @@ export class Nav {
   // record too: with another token's record alone, this copy didn't know its pane (myPane), so its ✕ asked no close while
   // its hint line said "its ✕ closes it", and a pick said it didn't know its own pane. And every record it marks loses its
   // point, as its own does: the pane shows no space, as its hint line says, and nothing reads it as showing one.)
+  // ((CAP-2Ck, REV-CAP-2Ch's Nit 2) Not while Herdr lists it alone in its space's only tab: a close of such a pane is
+  // Herdr's "Close space?" (v0.1.21 window.rs pane.close → tab.close → space.close, which asks a person and returns), and
+  // it waits for his answer, the pane listed and its copy running, as long as he takes. Comet can't see that question, and
+  // a yes closes the space with the pane, so the pane never counts as refused while the question may be open: it goes on
+  // drawing nothing. (No closer asks the close of such a pane: it became one as Herdr took the close, its tab-mates gone
+  // first. The question covers the window, so a pane or a tab he adds to its space comes after his answer: then it counts
+  // as any pane again.)
   // An empty list from Herdr tells nothing: not now. Whether it still listed the pane.
   keptOpen(all = panes() ?? []) {
     const pane = this.ownPane;
     if (typeof pane !== "string" || !pane || !Array.isArray(all) || !all.some(p => p?.pane === pane)) return false;
+    if (this.lone(pane)) return false;
     CLOSING.delete(pane);
     const v = closingsOf();
     if (Object.prototype.hasOwnProperty.call(v, pane)) { const n = { ...v }; delete n[pane]; setShared(CLOSINGS, n); }

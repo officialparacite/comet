@@ -50,8 +50,8 @@
  [
   "CAP2CH-8 keptOpen doesn't ask whether Herdr still lists the pane",
   "nav.js",
-  " || !all.some(p => p?.pane === pane)) return false;\n    CLOSING.delete(pane);",
-  ") return false;\n    CLOSING.delete(pane);"
+  " || !all.some(p => p?.pane === pane)) return false;\n    if (this.lone(pane)) return false;",
+  ") return false;\n    if (this.lone(pane)) return false;"
  ],
  [
   "CAP2CH-9 unshut doesn't wait SHUT_WAIT_MS: a pane whose close Herdr carries out a moment late draws again first",

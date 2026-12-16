@@ -5070,13 +5070,14 @@ export class Monitor {
   // keptOpen: its CLOSING mark, its comet.closing entry, its record back showing nothing), and the pane draws its view again,
   // its hint line saying it didn't close. ((CAP-2Ci, the lead's call 1) The caps leave it alone until he acts on it: its
   // record's mark, nav.js cameBack.) Each loop check (LOOP_CHECK_MS), so a copy that draws nothing meanwhile (its tab not
-  // shown) sees it too. Whether it did.
+  // shown) sees it too. ((CAP-2Ck, REV-CAP-2Ch's Nit 2) Never while Herdr lists it alone in its space's only tab: its close
+  // is then Herdr's "Close space?", which may still wait for his answer (keptOpen), so it goes on drawing nothing. So the
+  // pane that comes back has company, and its ✕ closes it.) Whether it did.
   unshut(cx) {
     if (!this.shutting() || Date.now() - (this.shutAt ?? Date.now()) < SHUT_WAIT_MS || !this.nav.keptOpen()) return false;
     this.shutSeen = false;
     this.shutAt = null;
-    const mine = this.nav.myPane(), lone = Boolean(mine) && this.nav.lone(mine);
-    this.say(`Herdr didn't close this pane, so it stays, showing no space \u00b7 ${lone ? "it's its space's only pane: Herdr's own pane close closes it" : "its \u2715 closes it"}`, cx);
+    this.say(`Herdr didn't close this pane, so it stays, showing no space \u00b7 its \u2715 closes it`, cx);
     this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
     cx.notify();
     return true;
