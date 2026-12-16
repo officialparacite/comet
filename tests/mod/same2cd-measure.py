@@ -23,6 +23,15 @@ scene is the same, his reel's scene included (or both mods have the same .js fil
 scene), else 1 with each run that differs. (SAME-2Cb) Without his reel's scene (no --reel, or --scenes without reel) and
 other files, check never passes: it ends 3, "NOT CHECKED", after the scenes it drew. measure's last part ends the same way.
 
+Where a merge measures (SAME-2Cb, REV-SAME-2C's issue 3): MEASURED is the reviewed branch head the merge takes (for
+MERGE-2M2l, the polish branch's final head), never the merged head. For a mod with MEASURED's own .js files same2cd runs
+no measured build and checks the named frames only for differing from BASE, so entries measured on HEAD's own files prove
+nothing on HEAD: measure refuses such a MEASURED (exit 2, before drawing) unless --head-files-ok, meant for a HEAD that only
+adds tests to a reviewed MEASURED (as afd74a6c does to c50b7a8d), and then warns at its start and its end. After measure,
+`check HEAD MEASURED --reel ...` shows that HEAD moved nothing else; a check against a build with HEAD's own files passes
+with nothing drawn and says nothing about those frames. A frame only the merged head draws has no reviewed build to be
+measured on: it is a bug to fix first, or is named only after check's kinds are read against what the change meant to draw.
+
 What differs: the kinds of drawn parts whose number or ops differ in a run, by same2cd.mjs's SAME2CD_KINDS (an id's part
 before ':' or '~': meter, life, row, files-row, insp-proc…), each with the number of the run's frames it differs in, and
 where their number differs at the run's first frame, the first build's count for the second's. Nothing else of a frame
@@ -165,7 +174,7 @@ def compare(A, B):
 
 def main():
     global TMP
-    ap = argparse.ArgumentParser(description="same2cd's named differences, measured for a merge (see the file's head).")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=("measure", "check"))
     ap.add_argument("revs", nargs="+", help="measure: HEAD BASE MEASURED; check: HEAD MEASURED (full ids)")
     ap.add_argument("--reel", help="his reel's folder (COMET_REEL): the reel scene runs only with it")
@@ -173,6 +182,8 @@ def main():
     ap.add_argument("--out", help="measure: write HEAD's same2cd-named.json with these entries here")
     ap.add_argument("--join", action="store_true", help="measure: one entry per scene holding all its runs")
     ap.add_argument("--head-mod", help="check: this commit's mod against MEASURED's, with HEAD's tests")
+    ap.add_argument("--head-files-ok", action="store_true",
+                    help="measure: go on (warned) when MEASURED has HEAD's own .js files: a HEAD that only adds tests to a reviewed MEASURED")
     ap.add_argument("--types", help="Herdr's gpui-kit.d.ts to copy into each mod (default: this repo's, if there)")
     a = ap.parse_args()
     if len(a.revs) != (3 if a.what == "measure" else 2):
@@ -223,8 +234,25 @@ def main():
             return drawn[(rev, scene)]
 
         bad = 0
+        own = False
         if a.what == "measure":
             base, meas = revs[1], revs[2]
+            # ((SAME-2Cb, REV-SAME-2C's issue 3) Entries measured on HEAD's own files name HEAD's frames after themselves:
+            # same2cd runs no child for them on HEAD (the same files), so there they're checked only for differing from BASE.)
+            own = same_mod(mod_of(head), mod_of(meas))
+            if own and not a.head_files_ok:
+                die(f"MEASURED {meas} has HEAD {head[:8]}'s own .js files, so on HEAD (and on any build with these files) same2cd runs "
+                    f"no measured build and checks the frames named here only for differing from BASE: measured on it, they would "
+                    f"prove nothing there (REV-SAME-2C's issue 3). A merge measures on the reviewed branch head it takes (for "
+                    f"MERGE-2M2l the polish branch's final head), never on the merged head, then runs check HEAD MEASURED --reel. A "
+                    f"frame only the merged head draws is a bug to fix first, or is named only after check's kinds are read against "
+                    f"what the change meant to draw. If MEASURED was reviewed and HEAD only adds tests to it (as afd74a6c does to "
+                    f"c50b7a8d), give --head-files-ok.")
+            if own:
+                warn = (f"WARNING: MEASURED {meas[:8]} has HEAD {head[:8]}'s own .js files (--head-files-ok): on HEAD and on any build "
+                        f"with these files same2cd checks these named frames only for differing from BASE, so they stand on "
+                        f"MEASURED's own review alone")
+                print(warn)
             print(f"measure: MEASURED {meas} against BASE {base}, drawn by HEAD {head}'s tests")
             entries, sums = {}, {}
             for sc in scenes:
@@ -282,6 +310,8 @@ def main():
             n = sum(len(v) for v in entries.values())
             print(f"wrote {a.out}: {n} entr{'ies' if n != 1 else 'y'} for {', '.join(entries)}; each one's commit and why to fill")
         who = f"{'HEAD' if hmod == head else '--head-mod'} {hmod[:8]}'s mod"
+        if own:
+            print(warn)
         if bad:
             print(f"FAIL: {bad} frames of {who} differ from MEASURED {meas[:8]}'s (scenes {', '.join(scenes)})")
             return 1
