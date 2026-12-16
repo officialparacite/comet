@@ -1,0 +1,20 @@
+[
+ [
+  "RL2CBF-0 (comment only) must survive",
+  "list.js",
+  "  /** Every ask for the rows' render counted since the entity was watched (watchWorld's box). */",
+  "  /**  Every ask for the rows' render counted since the entity was watched (watchWorld's box). */"
+ ],
+ [
+  "RL2CBF-1 the counting set_props counts nothing (a keep render though something else asked for the rows, as FB2-13)",
+  "list.js",
+  "const worldCounted = (raw, w, asks) => p => { asks.n++; return raw.call(w, p); };",
+  "const worldCounted = (raw, w, asks) => p => { return raw.call(w, p); };"
+ ],
+ [
+  "RL2CBF-2 the asks read from nothing",
+  "list.js",
+  "  get worldAsks() { return this.worldCount?.n ?? 0; }",
+  "  get worldAsks() { return 0; }"
+ ]
+]

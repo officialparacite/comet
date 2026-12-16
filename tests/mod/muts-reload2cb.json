@@ -1,0 +1,50 @@
+[
+ [
+  "RL2CB-0 (comment only) must survive",
+  "list.js",
+  "    // ((RELOAD-2Cb) The count in a box the counting set_props holds (worldCounted), read through worldAsks: the entity",
+  "    // ((RELOAD-2Cb)  The count in a box the counting set_props holds (worldCounted), read through worldAsks: the entity"
+ ],
+ [
+  "RL2CB-1 the rows' entity's counting set_props a closure over the List (8ac49200's: the MapPart Herdr keeps holds the List, so the Monitor)",
+  "list.js",
+  "    try { w.set_props = worldCounted(raw, w, asks); } catch { return; }",
+  "    try { w.set_props = p => { this.worldCount.n++; return raw.call(w, p); }; } catch { return; }"
+ ],
+ [
+  "RL2CB-2 the count's box the List itself",
+  "list.js",
+  "    const asks = { n: 0 };",
+  "    const asks = this; this.n = 0;"
+ ],
+ [
+  "RL2CB-3 the count's box holding the List",
+  "list.js",
+  "    const asks = { n: 0 };",
+  "    const asks = { n: 0, of: this };"
+ ],
+ [
+  "RL2CB-4 the rows' entity holding the List that watches it",
+  "list.js",
+  "    this.worldWatched = w; this.worldRaw = null; this.worldCount = asks; this.asksSeen = 0;",
+  "    this.worldWatched = w; w.watcher = this; this.worldRaw = null; this.worldCount = asks; this.asksSeen = 0;"
+ ],
+ [
+  "RL2CB-5 the uncounted asker kept on the rows' entity, a closure over the List",
+  "list.js",
+  "    if (w.set_props !== raw) this.worldRaw = p => raw.call(w, p);",
+  "    if (w.set_props !== raw) this.worldRaw = w.rawAsk = p => raw.call(this.worldWatched, p);"
+ ],
+ [
+  "RL2CB-6 the MapPart holding its Monitor",
+  "main.js",
+  "    if (m) m.mapPart = this;",
+  "    if (m) { m.mapPart = this; this.m = m; }"
+ ],
+ [
+  "RL2CB-7 a part holding the Monitor it last drew",
+  "main.js",
+  "    const m = PARTS.get(this.key);\n    renderIn(this, m, cx);",
+  "    const m = this.drew = PARTS.get(this.key);\n    renderIn(this, m, cx);"
+ ]
+]
