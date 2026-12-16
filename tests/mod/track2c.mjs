@@ -1222,7 +1222,8 @@ if (on(14)) {
 }
 
 // ---- 15. ((TRACK-2Cf; the lead's call on TRACK-2Cc's choice 1) an Init watched all the time is spared at a close ----------
-// (The lead, Dec 16: an Init set to be watched all the time (RAM's Settings › Monitor) is spared at a close, as every other
+// (The lead, Dec 16: an Init set to be watched all the time (comet's pin, "…" › Watched all the time: the lead's
+// correction, TRACK-2Ch) is spared at a close, as every other
 // space watched all the time already is: its terminals keep recording, a fresh start spares it too; his explicit setting
 // wins; where a close spares it, its words say so (nav.js MAC_KEPT).) Init watched all the time (the fake's always list),
 // T4 recorded and its npm at work, then: (a) the layout's Q, its ✕'s words first; (c) a docked pane's ✕ (the layout on rift),
@@ -1231,8 +1232,11 @@ if (on(14)) {
 // (f) the mark moved off Init; (s) ← RAM with SWITCH_KEEPS false; (h) a lone pane's ✕ (it stays, and says so); (b) Init's
 // tab in the layout on rift has no ✕ while a pane shows Init, and its tab's close (nav.js stopSpace) spares it too. Each:
 // no off asked and comet-core still records T4; Init shown again (or still) records T4, its npm at work. Each fails on
-// 9b3804a4 but (f) and (b)'s missing ✕ (guards: as it was).
-const KEPT = "Init is watched all the time: it goes on recording the terminals dropped on it";
+// 9b3804a4 but (f) and (b)'s missing ✕ (guards: as it was). ((TRACK-2Ch, REV-TRACK-2Cc's Medium) The words name the one
+// thing that stops it, comet's pin by its menu path (RAM's Settings › Monitor has no Init row), and (a) that route is real:
+// the "…" menu of the view on Init holds "Watched all the time", on; its click asks comet-core to stop, and the next Q
+// stops T4. (b) a tab's close with no ✕ on Init says so too. The words fail on feae5edd.)
+const KEPT = "Init is watched all the time: it goes on recording the terminals dropped on it (\u2026 \u203a Watched all the time on Init stops that)";
 const asRam = w => { const o = w.h.shared.get("comet.open"); return { at: Date.now(), spaces: (o?.spaces ?? []).map(s => ({ id: s.id, name: s.name })) }; };
 // View V on Init again (or still): T4 recorded, by comet-core and the view, its npm at work (NPM: a fresh engine has none).
 async function initKept(w, v, all, what, npm = true) {
@@ -1267,6 +1271,16 @@ if (on(15)) {
     assert(!m.space && !w.h.shared.get("comet.mark") && String(m.note?.text ?? "").includes(KEPT), `15a: the layout's Q: no space, no mark, and the hint line says Init goes on recording (${m.note?.text})`);
     await markInit(all);
     await initKept(w, w.root, all, "a, the layout's Q");
+    {
+      const id = await w.viaMore("top-mark");
+      const it = (w.monitor().menu?.items ?? []).find(x => x.id === "top-mark");
+      assert(text(w.byId("top-overflow")) === "\u2026" && text(w.byId(id)).startsWith("Watched all the time") && it?.label === "Watched all the time" && it.state === "on",
+        `15a: the route the words name is there: the view on Init has "\u2026", and in it "Watched all the time", on (${text(w.byId("top-overflow"))} | ${text(w.byId(id))} | ${it?.state})`);
+      await w.click(id); await all(); await all(50);
+      assert(w.core.calls.some(c => c.join(" ") === `always ${MACID} off`) && !w.core.always.has(MACID), `15a: its click has comet-core stop watching Init all the time (${JSON.stringify([...w.core.always])})`);
+      await w.click("top-close"); await all(); await all(300);
+      assert(offAsked(w) && !w.core.tracks.includes(T4), `15a: after the route the words name, the layout's Q stops T4 (${JSON.stringify(w.core.tracks)})`);
+    }
     noErrors(w);
   }
   // (c, d) A docked pane on Init watched all the time, the layout on rift: (c) its ✕ (its words first; comet.open as RAM
@@ -1385,6 +1399,8 @@ if (on(15)) {
     await initWatched(w, v, all, "15b");
     await w.hover("top-tab:mac"); await all(10);
     assert(!w.byId("top-tab-x:mac"), `15b: Init watched all the time has no tab ✕ in the layout (${w.ids(x => x.startsWith("top-tab")).join(",")})`);
+    S.call(w.root, "event", cx => m.tabClose(MACID, cx)); await all();
+    assert(String(m.note?.text ?? "") === KEPT, `15b: a tab's close with no ✕ on Init says what stops it (${m.note?.text})`);
     S.call(w.root, "event", cx => m.nav.stopSpace(MACID, "Init", cx));
     await all(); await all(300);
     assert(String(m.note?.text ?? "").includes(KEPT), `15b: Init's tab closed: the hint line says Init goes on recording (${m.note?.text})`);

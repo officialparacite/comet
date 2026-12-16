@@ -2492,10 +2492,11 @@ export class Monitor {
     if (how === "point") this.nav.point(id, shown(t.name), cx); else this.nav.markSpace(id, shown(t.name), cx);
   }
   // A tab's ✕: comet-core stops recording its space and the panes showing it show nothing (the layout's own space: as its
-  // ✕, Q, does; a space watched all the time has no ✕).
+  // ✕, Q, does; a space watched all the time has no ✕). ((TRACK-2Ch, REV-TRACK-2Cc's Medium) Init's words name the pin
+  // alone (nav.js MAC_KEPT): RAM's Settings › Monitor has no Init row.)
   tabClose(id, cx) {
     const t = this.tabsNow().find(x => x.id === id);
-    if (!t || !t.close) { if (t) this.say(`${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx); return; }
+    if (!t || !t.close) { if (t) this.say(t.mac && t.always ? MAC_KEPT : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx); return; }
     if (this.form !== "pane" && t.here) { this.nav.close(cx); return; }
     this.nav.stopSpace(id, shown(t.name), cx);
   }

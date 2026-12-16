@@ -172,12 +172,15 @@ export async function macForget(known = null, timeout = OPEN_TIMEOUT, rounds = 2
   return list;
 }
 // ((TRACK-2Cf; the lead's call on TRACK-2Cc's choice 1, Dec 16 2026: an Init set to be watched all the time is spared at a
-// close, as every other space watched all the time already is; his explicit setting wins) Init watched all the time (RAM's
-// Settings › Monitor, the pin) keeps the terminals it records through every close above and a fresh start: comet-core goes
-// on recording them (no macForget), as it goes on recording any space watched all the time (serve's close_space keeps such
-// a space's record). The rest of a close goes as ever (the mark, the track, what narrowed the view); where the close is
-// said (its ✕'s and Q's words, the hint line after it, a tab's ✕), MAC_KEPT says Init goes on recording.
-export const MAC_KEPT = `${MAC_NAME} is watched all the time: it goes on recording the terminals dropped on it (RAM's settings or the pin stop that)`;
+// close, as every other space watched all the time already is; his explicit setting wins) Init watched all the time (comet's
+// pin: "Watched all the time" in the "…" menu of a view showing Init, main.js mark) keeps the terminals it records through
+// every close above and a fresh start: comet-core goes on recording them (no macForget), as it goes on recording any space
+// watched all the time (serve's close_space keeps such a space's record). The rest of a close goes as ever (the mark, the
+// track, what narrowed the view); where the close is said (its ✕'s and Q's words, the hint line after it, a tab's ✕),
+// MAC_KEPT says Init goes on recording. ((TRACK-2Ch, REV-TRACK-2Cc's Medium) And names the one thing that stops it, the
+// pin, by its menu path: RAM's Settings › Monitor lists Herdr's spaces alone (Init isn't one), and the pin turns off only
+// the space its view shows, hence "on Init" (after a Q or a lone pane's ✕ the view shows nothing).)
+export const MAC_KEPT = `${MAC_NAME} is watched all the time: it goes on recording the terminals dropped on it (\u2026 \u203a Watched all the time on ${MAC_NAME} stops that)`;
 /** ((TRACK-2Cf) Whether Init is watched all the time: view M's word when it shows Init and knows it (its picture's
  * space.always, the pin's answer), else comet.open's as comet-core last listed it ({id: "mac", always: true}). */
 export function macAlways(m = null) {

@@ -101,5 +101,7 @@
  ["TK-126 a change of target holds every files row back for its light again (main.js filesFollow, REV-TRACK-2Cb's Low 5)", "main.js", "if (lk !== null && (this.filesDrawnLk ?? null) !== null && this.filesDrawnLk !== lk) {", "if (false) {"],
  ["TK-128 the History process list's words speak of every process while narrowed (main.js hint, REV-TRACK-2Cb's Nit 7)", "main.js", "History: the processes ${who ? `${who} ` : \"\"}that ended", "History: the processes that ended"],
  ["TK-129 the History file list's words speak of every process while narrowed (main.js hint)", "main.js", "History: the files ${who ? `the processes ${who} touched ` : \"\"}whose rows", "History: the files whose rows"],
- ["TK-130 tracked and searched, the History lists name the terminal alone (main.js histWho)", "main.js", "    if (t && find) return `of ${shown(t.label)} the search matches`;\n", ""]
+ ["TK-130 tracked and searched, the History lists name the terminal alone (main.js histWho)", "main.js", "    if (t && find) return `of ${shown(t.label)} the search matches`;\n", ""],
+ ["TK-131 Init's words send him to RAM's settings again (nav.js MAC_KEPT, REV-TRACK-2Cc's Medium)", "nav.js", "(\\u2026 \\u203a Watched all the time on ${MAC_NAME} stops that)", "(RAM's settings or the pin stop that)"],
+ ["TK-132 a tab's close with no ✕ on Init says the older words (main.js tabClose)", "main.js", "this.say(t.mac && t.always ? MAC_KEPT : `", "this.say(`"]
 ]
