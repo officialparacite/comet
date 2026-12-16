@@ -3816,14 +3816,18 @@ export class Monitor {
   }
   // The parts under the pointer, each by its element's id (a circle's core and tag are two).
   // GPUI reports each part's entry and exit, top part first: they're kept until their exit
-  // (or until the part goes away), and the deepest one speaks.
-  hover(it, depth, on, cx, el = it.id) {
+  // (or until the part goes away), and the deepest one speaks. ((POLISH-2C) OWN: told by comet's own hit test (the canvas's
+  // parts, the tree's rows: canvas.js and list.js rehit, which tell their exits themselves), not by a GPUI hover listener.)
+  hover(it, depth, on, cx, el = it.id, own = false) {
     // ((FIXF-2, N6) The moment column sliding back (closed: drawn MOMENT_GONE_MS more, behind the files Inspector) takes no
     // pointer: GPUI's hit test reaches it under the files Inspector's rows, and its head's words (a process's) stood in
     // for a files row's for 0.25 s+ (VR6, t 6.5). momentNow drops its entries as it closes.)
     if (on && /^moment-/.test(String(el)) && !this.moment?.open) return;
+    // ((POLISH-2C) A part GPUI tells hovered again while its entry is still here (toldAgain): the parts deeper than it that
+    // this move didn't tell again were left unseen, their exits told now.)
+    if (on && !own) { const again = this.hovers.some(h => h.el === el); this.toldIn(el, cx); if (again) this.toldAgain(el, depth, cx); }
     const rest = this.hovers.filter(h => h.el !== el), gone = on ? null : this.hovers.find(h => h.el === el);
-    this.hovers = on ? [...rest, { it, depth, el }] : rest;
+    this.hovers = on ? [...rest, { it, depth, el, ...(own ? { own: true } : {}) }] : rest;
     // ((H2) A box held at 0 ticks by what the pointer named goes once it names it no more.)
     if (gone) this.unhold(gone, cx);
     // (A2b) A row of the Inspector's lists under the pointer lights its comet's family on the map; (U1) and names
@@ -3853,6 +3857,34 @@ export class Monitor {
     this.lifeHover(cx);
   }
   topHover() { return this.hovers.reduce((a, h) => !a || h.depth >= a.depth ? h : a, null); }
+  // ((POLISH-2C) The parts GPUI told hovered in the move going on: one move's hover listeners run one after another, the
+  // part before the parts around it (v0.1.21 window.rs dispatch_mouse_event: reverse paint order, and a part registers its
+  // listener before its children paint), and neither a timer nor a draw runs until they're all done: the first after
+  // them ends it (Monitor.render too).)
+  toldIn(el, cx) {
+    if (!this.told) { this.told = new Set(); cx?.timer?.after(0, () => { this.told = null; }); }
+    this.told.add(el);
+  }
+  // ((POLISH-2C) Part EL (DEPTH deep) told hovered again while its entry is still here: GPUI counted nothing as hovered after
+  // a key (its input modality) while Herdr dropped each part's "left" as long as the pointer stayed inside it
+  // (materialize.rs), so this move tells again every part the pointer is in, EL after the parts inside it. An entry deeper
+  // than EL that this move didn't tell is a part the pointer left with its "left" dropped (the rows' and the steppers'
+  // words stood over the part around them): its exit told now. Not the canvas's or the tree's own (their hit tests tell
+  // their exits themselves).)
+  toldAgain(el, depth, cx) {
+    for (const h of this.hovers.filter(x => x.el !== el && !x.own && x.depth > depth && !this.told?.has(x.el))) this.hover(h.it, h.depth, false, cx, h.el);
+  }
+  // ((POLISH-2C) A part with no words of its own told entered or left by GPUI (a strip, its slid-out panel, the tree's list:
+  // list.js), the parts inside it DEPTH deep and more: kept as entered, so its entry told again with no exit between is
+  // toldAgain's case too (a key, then the pointer onto the strip's own part: the chip's words stood).)
+  toldPart(el, on, cx, depth = 0) {
+    this.inParts ??= new Set();
+    if (!on) { this.inParts.delete(el); return; }
+    const again = this.inParts.has(el);
+    this.inParts.add(el);
+    this.toldIn(el, cx);
+    if (again) this.toldAgain(el, depth - 1, cx);
+  }
   // ((MOTION, item 4) A chip's words go when the pointer has left comet: GPUI tells no part the pointer went when it leaves
   // the window (its hover events come with moves; VR-PC1 saw a chip's words stay 12 s after the pointer was taken off
   // the window). While a chip is under the pointer, one timer: no move over comet for CHIP_REST_MS, its entry goes.)
@@ -6686,6 +6718,8 @@ export class Monitor {
     // while it's made leaves the last good build's views as they were: their PARTS, polls, History and caches. Once taken
     // over, one property read.)
     takeOver();
+    // ((POLISH-2C) A draw ends the move whose hover listeners ran before it: toldIn.)
+    this.told = null;
     // ((CRASH4) A job of this copy Herdr cut off: the drawn values back first (cutSeen).)
     this.cutSeen(cx);
     this.seenAgain(cx);

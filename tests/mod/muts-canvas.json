@@ -420,9 +420,9 @@
   "    if (list) for (let i = 0; i < list.length; i++) {"
  ],
  [
-  "the old part's exit not told",
+  "the old part's exit not told (re-aimed POLISH-2C)",
   "canvas.js",
-  "    if (was) this.m.hover(was.item, was.depth, false, cx, was.el);\n",
+  "    if (was) this.m.hover(was.item, was.depth, false, cx, was.el, true);\n",
   ""
  ],
  [

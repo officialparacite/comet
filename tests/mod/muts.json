@@ -168,10 +168,10 @@
   "  claim(_cx) { }"
  ],
  [
-  "leaving a part clears every hint",
+  "leaving a part clears every hint (re-aimed POLISH-2C)",
   "main.js",
-  "    this.hovers = on ? [...rest, { it, depth, el }] : rest;",
-  "    this.hovers = on ? [...rest, { it, depth, el }] : [];"
+  "    this.hovers = on ? [...rest, { it, depth, el, ...(own ? { own: true } : {}) }] : rest;",
+  "    this.hovers = on ? [...rest, { it, depth, el, ...(own ? { own: true } : {}) }] : [];"
  ],
  [
   "a picture always redraws the top bar (re-aimed by SHOW-M8)",

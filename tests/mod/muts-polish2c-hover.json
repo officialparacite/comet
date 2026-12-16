@@ -1,0 +1,128 @@
+[
+ [
+  "PH-0 comment only (must survive)",
+  "files.js",
+  "// ((POLISH-2C, PC-2Cb's open difference 1) The held-back mark too while it's drawn",
+  "// ((POLISH-2C, PC-2Cb's open difference 1) The held-back mark as well while it's drawn"
+ ],
+ [
+  "PH-1 filesIds leaves the eye-off mark out (8ac49200's: a picture's redraw drops its hover)",
+  "files.js",
+  "...(F?.held ? [\"files-held\"] : []), ",
+  ""
+ ],
+ [
+  "PH-2 the text size control's − and + as deep as the control again",
+  "list.js",
+  "on_hover(hov(id, { kind: \"list-text\", part: id, t }, 3))",
+  "on_hover(hov(id, { kind: \"list-text\", part: id, t }, 2))"
+ ],
+ [
+  "PH-3 a part told again tells no exits (toldAgain does nothing)",
+  "main.js",
+  "    for (const h of this.hovers.filter(x => x.el !== el && !x.own && x.depth > depth && !this.told?.has(x.el))) this.hover(h.it, h.depth, false, cx, h.el);\n",
+  ""
+ ],
+ [
+  "PH-4 hover() never asks toldAgain",
+  "main.js",
+  "if (again) this.toldAgain(el, depth, cx); }",
+  "}"
+ ],
+ [
+  "PH-5 the move's set of parts told never ends (its timer and the draw's reset gone)",
+  "main.js",
+  "    if (!this.told) { this.told = new Set(); cx?.timer?.after(0, () => { this.told = null; }); }\n",
+  "    this.told ??= new Set();\n"
+ ],
+ [
+  "PH-6 the draw doesn't end the move, only its 0 ms timer (must survive (equivalent: that timer runs as soon as the move's listeners are done, before any next move, in Herdr as in the harness's moveTo; the draw's reset is a spare))",
+  "main.js",
+  "    this.told = null;\n    // ((CRASH4) A job of this copy Herdr cut off",
+  "    // ((CRASH4) A job of this copy Herdr cut off"
+ ],
+ [
+  "PH-7 toldAgain drops the parts the move told too",
+  "main.js",
+  "x.depth > depth && !this.told?.has(x.el)",
+  "x.depth > depth"
+ ],
+ [
+  "PH-8 toldPart never sees an entry told again (the strips, their panels, the tree's list)",
+  "main.js",
+  "    if (again) this.toldAgain(el, depth - 1, cx);\n",
+  ""
+ ],
+ [
+  "PH-9 the strip tells the monitor nothing (list.js stripEl's toldPart gone)",
+  "list.js",
+  "      .on_hover((on, cx) => { this.m.toldPart?.(`list-strip:${which}`, on, cx); this.stripHover(which, on, cx); })",
+  "      .on_hover((on, cx) => this.stripHover(which, on, cx))"
+ ],
+ [
+  "PH-10 the tree's own rows not marked own (list.js rehit)",
+  "list.js",
+  "    if (hot) this.m.hover?.(hot, 1, true, cx, el(hot), true);",
+  "    if (hot) this.m.hover?.(hot, 1, true, cx, el(hot));"
+ ],
+ [
+  "PH-11 settings: every part as deep (rows' steppers at 1)",
+  "settings.js",
+  "      .on_hover(this.said(id, text, id.endsWith(\"less\") ? \"-\" : \"+\", 2))",
+  "      .on_hover(this.said(id, text, id.endsWith(\"less\") ? \"-\" : \"+\"))"
+ ],
+ [
+  "PH-12 settings: the choices as deep as their row",
+  "settings.js",
+  "\" \\u00b7 Click: set it\"}`, \"click\", 2))",
+  "\" \\u00b7 Click: set it\"}`, \"click\"))"
+ ],
+ [
+  "PH-13 settings: the handler keeps the last part entered (must survive (equivalent: its cx.notify draws the window, whose render works out the part that speaks again, topSaid))",
+  "settings.js",
+  "      this.hover = topSaid(this.hovers);\n      cx.notify();",
+  "      if (on) this.hover = { id, text, key }; else if (this.hover?.id === id) this.hover = null;\n      cx.notify();"
+ ],
+ [
+  "PH-14 settings: a part told again drops nothing",
+  "settings.js",
+  "        if (again) for (const [k, h] of [...this.hovers]) if (k !== id && h.depth > depth && !this.told.has(k)) this.hovers.delete(k);\n",
+  ""
+ ],
+ [
+  "PH-15 settings: a part no longer drawn keeps its entry",
+  "settings.js",
+  "    for (const k of [...this.hovers.keys()]) if (!this.drawing.has(k)) this.hovers.delete(k);\n",
+  ""
+ ],
+ [
+  "PH-16 settings: said() records nothing drawn",
+  "settings.js",
+  "    this.drawing?.add(id);\n    return (on, cx) => {",
+  "    return (on, cx) => {"
+ ],
+ [
+  "PH-17 settings: the move's set never ends by its timer (must survive (equivalent: the window's render ends it too, and a move's listeners all run before a render))",
+  "settings.js",
+  "        if (!this.told) { this.told = new Set(); cx.timer?.after?.(0, () => { this.told = null; }); }\n",
+  "        this.told ??= new Set();\n"
+ ],
+ [
+  "PH-18 hover() keeps the own mark off every entry",
+  "main.js",
+  "    this.hovers = on ? [...rest, { it, depth, el, ...(own ? { own: true } : {}) }] : rest;",
+  "    this.hovers = on ? [...rest, { it, depth, el }] : rest;"
+ ],
+ [
+  "PH-13b settings: of the parts under the pointer the last entered speaks (8ac49200's rule)",
+  "settings.js",
+  "const topSaid = hovers => [...hovers.values()].reduce((a, h) => !a || h.depth >= a.depth ? h : a, null);",
+  "const topSaid = hovers => [...hovers.values()].at(-1) ?? null;"
+ ],
+ [
+  "PH-17b settings: the render doesn't end the move, only its 0 ms timer (must survive (equivalent: that timer runs before any next move; PH-17 is the other half))",
+  "settings.js",
+  "    this.drawing = new Set();\n    this.told = null;\n    const p = props() ?? {};",
+  "    this.drawing = new Set();\n    const p = props() ?? {};"
+ ]
+]

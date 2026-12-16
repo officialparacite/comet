@@ -638,7 +638,10 @@ export function drawnTops(rows, from, to, topOf, key = r => r.path) {
 export function filesIds(F) {
   const rows = F?.rows ?? [], W = F?.list ?? filesWindow(rows.length, filesBoxH(NaN), 0);
   const hist = F?.hist ?? [], H = F?.hlist ?? null;
-  return ["files-head", "files-pin", "files-chip", ...(F?.left ? ["files-left"] : []), ...(rows.length ? ["files-list"] : []), ...rows.slice(W.from, W.to).map(r => `files-row:${r.path}`),
+  // ((POLISH-2C, PC-2Cb's open difference 1) The held-back mark too while it's drawn (filesInspector's F.held): left out, a
+  // picture's redraw (main.js filesRedraw) dropped its hover while the pointer stayed on it, and GPUI tells no part
+  // hovered again while it stays, so the head around it spoke (the owner's PC: "Files: the 2,455 files …" over the mark).)
+  return ["files-head", "files-pin", "files-chip", ...(F?.left ? ["files-left"] : []), ...(F?.held ? ["files-held"] : []), ...(rows.length ? ["files-list"] : []), ...rows.slice(W.from, W.to).map(r => `files-row:${r.path}`),
     // ((H2) The history half's parts.)
     ...(F?.half?.line ? ["files-line", "files-hist"] : []), ...(H ? hist.slice(H.from, H.to).map(h => `files-hist:${h.path}`) : [])];
 }

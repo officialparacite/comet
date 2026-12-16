@@ -195,6 +195,8 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
     return hit;
   };
   // The pointer onto part ID, or off it: an element's own hover, or on the canvas a move to a spot on it (off: off the canvas).
+  // ((POLISH-2C) Its own handler alone, not the parts around it: GPUI tells those too, the part first (w.point), so a check
+  // of which words the hint bar shows points with w.point.)
   w.hover = async (id, on = true) => {
     const t = w.tree(), n = w.byId(id, t);
     if (!n) throw new Error(`nothing drawn with id ${id}`);
@@ -208,18 +210,52 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   // ever (its listener and state went with it). w.pointer: the parts GPUI last told "hovered". w.moveTo(IDS):
   // the pointer (moved, or still while the picture changed under it) is now over the parts IDS (the part and
   // those around it with a hover handler): an exit for each part it left that's still drawn, then an entry for
-  // each new one. A key in between: GPUI reads nothing as hovered at the next paint (input modality), moveTo([]).
+  // each new one. A key in between: GPUI reads nothing as hovered at the next paint (input modality); ((POLISH-2C) Herdr drops
+  // the exits that brings while the pointer stays inside each part: w.keyed()).
+  // ((POLISH-2C) In GPUI's real order, whatever order IDS come in: one move's listeners run in the reverse of their paint
+  // order (window.rs dispatch_mouse_event; a part registers its hover listener before its children paint), so a part is
+  // told before the parts around it and a later-painted part before an earlier one, exits and entries alike (the
+  // memory herdr-mod-runtime-rules: confirmed in the real app on the Linux PC). O.paint: a paint's order instead (a part
+  // that came under a still pointer: the part around it first). moveTo([]): the pointer moved off every part (each told its
+  // exit); a key pressed is w.keyed(), which tells nothing.)
   w.pointer = new Set();
+  // (NS in the order GPUI tells them: a move's, or (PAINT) a paint's.)
+  w.gpuiOrder = (ns, t = w.tree(), paint = false) => { const ix = new Map(t.all.map((n, i) => [n, i])); return [...ns].sort((a, b) => paint ? ix.get(a[0]) - ix.get(b[0]) : ix.get(b[0]) - ix.get(a[0])); };
   // Map parts in IDS are the canvas's: the canvas is what GPUI tells, and the pointer moves to a spot on the first.
-  w.moveTo = async (ids = []) => {
+  w.moveTo = async (ids = [], o = {}) => {
+    // ((POLISH-2C) A move comes after the timers due before it (a 0 ms timer runs as soon as the move before it is done).)
+    await S.advance(0);
     const t = w.tree(), mapIds = ids.filter(id => { const n = w.byId(id, t); return n && !n.handlers.on_hover && w.onCanvas(n, t); });
     const want = [...ids.filter(id => !mapIds.includes(id)), ...(mapIds.length ? ["map-scroll"] : [])];
-    const on = new Set(want), drawn = id => { const n = w.byId(id, t); return n && n.handlers.on_hover ? n : null; };
-    for (const id of [...w.pointer]) if (!on.has(id)) { w.pointer.delete(id); const n = drawn(id); if (n) w.fire(n, "on_hover", false); }
-    for (const id of want) if (!w.pointer.has(id)) { const n = drawn(id); if (!n) throw new Error(`nothing drawn with id ${id} and a hover handler`); w.pointer.add(id); w.fire(n, "on_hover", true); }
+    const on = new Set(want), drawn = id => { const n = w.byId(id, t); return n && n.handlers.on_hover ? n : null; }, tells = [];
+    for (const id of [...w.pointer]) if (!on.has(id)) { w.pointer.delete(id); const n = drawn(id); if (n) tells.push([n, false]); }
+    for (const id of want) if (!w.pointer.has(id)) { const n = drawn(id); if (!n) throw new Error(`nothing drawn with id ${id} and a hover handler`); w.pointer.add(id); tells.push([n, true]); }
+    for (const [n, hov] of w.gpuiOrder(tells, t, o.paint)) w.fire(n, "on_hover", hov);
     if (mapIds.length) w.fire(w.canvasNode(t), "on_mouse_move", w.canvasEvent(w.spot(mapIds[0], t)));
     return w.frame();
   };
+  // ((POLISH-2C) Part ID and every element around it with a hover handler, the part first: what GPUI tells hovered when the
+  // pointer is on the part and on no other part drawn over it.)
+  w.chain = (id, t = w.tree()) => {
+    const n = w.byId(id, t);
+    if (!n) throw new Error(`nothing drawn with id ${id}`);
+    const up = w.ancestors(n, t).filter(x => x.handlers.on_hover);
+    for (const x of up) if (!S.idOf(x)) throw new Error(`a hover handler with no id around ${id}`);
+    return [id, ...up.map(x => S.idOf(x))];
+  };
+  // ((POLISH-2C) The pointer moved onto part ID (null: off every part): w.moveTo of its chain in GPUI's order, then the
+  // move itself bubbling from the part (GPUI calls the root's on_mouse_move in the same pass: comet's hintMoved).)
+  w.point = async (id, o = {}) => {
+    const ids = id == null ? [] : w.chain(id), t = w.tree(), n = id == null ? null : w.byId(id, t);
+    const out = await w.moveTo(ids, o);
+    // (A map part's move is the canvas's own, which moveTo sends.)
+    if (n?.handlers.on_hover && w.byId(id)) { w.bubble(w.byId(id), "on_mouse_move", { position: { x: 10, y: 10 }, pressed_button: null, modifiers: {} }); return w.frame(); }
+    return out;
+  };
+  // ((POLISH-2C) A key pressed: GPUI counts nothing as hovered from its next paint while Herdr drops each part's "left" as
+  // long as the pointer stays inside it (materialize.rs), so no part is told anything, and the next move tells every part
+  // the pointer is in as entered again, the part first.)
+  w.keyed = () => { w.pointer = new Set(); };
   // The map's canvas (canvas.js) finds what's under the pointer itself: the map's parts have no handlers. To
   // point at one, the checks find a spot (Herdr's px in the canvas) where it's the topmost part drawn, from
   // what's drawn (each part's box summed up from the canvas, in paint order: GPUI's rule for hitboxes, the
