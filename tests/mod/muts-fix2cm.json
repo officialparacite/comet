@@ -130,5 +130,53 @@
 "main.js",
 "this.ownPart(r, id => fresh.has(id), colorOf)",
 "this.ownPart(r, () => true, colorOf)"
+],
+[
+"FXM-U2 (REV-FIX-2Ci's U2) past the caps, the row's light isn't held for the touches it stands for (flow.js take's absorbed; track2c 26c)",
+"flow.js",
+"if (arr === null) { const l = this.lights.get(t.row.key), la = this.landOf(a.pr.id, now); if (l > now || la > now) this.lightLater(t.row.key, Math.max(l ?? -Infinity, la), a.pr.id); continue; }",
+"if (arr === null) { continue; }"
+],
+[
+"FXM-U3 (REV-FIX-2Ci's U3) at a turn, a staying touch a fresh process's drawn-only ripple stands for gets no light handed on (flow.js take; track2c 28q)",
+"flow.js",
+"          absorbed(t, on ?? null, on ? null : st + RIPPLE_MS);\n",
+""
+],
+[
+"FXM-U4 (REV-FIX-2Ci's U4) hand gives the staying touch's path no light of its own (flow.js hand; track2c 29)",
+"flow.js",
+"    if (Number.isFinite(a.t) && typeof a.path === \"string\") {\n      const r0 = this.lit.get(a.path);",
+"    if (false) {\n      const r0 = this.lit.get(a.path);"
+],
+[
+"FXM-U5 (REV-FIX-2Ci's U5) a ripple replacing one that stood for others doesn't carry them (flow.js ripple's old.also; track2c 26w)",
+"flow.js",
+"const also = old && !mid ? [...(old.also ?? []).map(a => ({ ...a, at: alsoAt(old, a) })), ...(old.by",
+"const also = old && !mid ? [...(old.by"
+],
+[
+"FXM-U9 (REV-FIX-2Ci's U9) a held row's files row keeps the hover time of the row as it is now (main.js filesAsDrawn last; track2c 27c)",
+"main.js",
+"return { ...r, last: filesLastOf(d.e) ?? r.last, kinds, kc, color: r.sens ? RED : rec.color ?? r.color };",
+"return { ...r, kinds, kc, color: r.sens ? RED : rec.color ?? r.color };"
+],
+[
+"FXM-U10 (REV-FIX-2Ci's U10) a held row's files kinds drawn without their processes' colours (main.js filesAsDrawn kc; track2c 31k)",
+"main.js",
+"const kc = d.parts.length > 1 ? Object.fromEntries(d.parts.map(x => [x.k, x.color])) : null;",
+"const kc = null;"
+],
+[
+"FXM-U11 (REV-FIX-2Ci's U11) a held row's files row in its colour as it is now (main.js filesAsDrawn color; track2c 27)",
+"main.js",
+"return { ...r, last: filesLastOf(d.e) ?? r.last, kinds, kc, color: r.sens ? RED : rec.color ?? r.color };",
+"return { ...r, last: filesLastOf(d.e) ?? r.last, kinds, kc };"
+],
+[
+"FXM-U15 (REV-FIX-2Ci's U15) touches given back of a process still left out are dropped, not parked again (flow.js take's BACK; track2c 22f)",
+"flow.js",
+"else if (this.drawnIds?.has(t.pr.id) && now - t.t <= REST_MS) ((this.parkedR ??= { ripples: [], sparks: [], held: [] }).touches ??= []).push(t); }",
+"}"
 ]
 ]
