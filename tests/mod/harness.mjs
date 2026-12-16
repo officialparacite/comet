@@ -124,7 +124,7 @@ process.on("exit", () => {
   process.stderr.write(`harness: a shared value written during a render (${[...new Set(k)].join(", ")})\n`);
   process.exitCode = 1;
 });
-export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {}, props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off", stubShared = null } = {}) {
+export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {}, props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off", stubShared = null, fresh = false, clock } = {}) {
   const mod = await loadMod();
   renderWritten(current?.h);
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
@@ -140,8 +140,16 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   mod.main.forgetFeeds?.();
   // ((CAP-2Cb) And the one-pane cap's first sightings (nav.js FIRST_SEEN, module scope): none, as a new Herdr.)
   mod.main.forgetSeen?.();
-  const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win, stubShared });
+  // ((TRACK-2C) Herdr's start as nav.js tells it (freshForget: the first comet or RAM copy of a window's new VM forgets what
+  // comet watched before it): a world goes on in a Herdr that has run comet already (FRESH_KEY set, every shared value
+  // this VM's), unless FRESH: a new start after a quit, the VM begun now and nothing of it run yet, so the shared values a
+  // check sets are from before it (the harness's own mark too).)
+  if (fresh) { delete globalThis["comet.fresh"]; globalThis["comet.vm"] = { at: null }; }
+  else { globalThis["comet.fresh"] = { at: 0, by: "harness" }; globalThis["comet.vm"] = { at: 0 }; }
+  // ((TRACK-2C) CLOCK: the new Herdr's clock (a start after a quit comes later than the world before).)
+  const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win, stubShared, ...(clock !== undefined ? { clock } : {}) });
   Date.now = () => globalThis.__cometHost.clock;
+  if (fresh) globalThis["comet.vm"] = { at: h.clock };
   if (panes) h.panes = JSON.parse(JSON.stringify(panes));
   if (focused !== undefined) h.focused = JSON.parse(JSON.stringify(focused));
   const core = fakeCore(h, { spaces: spaces.filter(s => !s.machine).map(s => s.id), always, names: Object.fromEntries(spaces.map(s => [s.id, s.name])) });

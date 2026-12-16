@@ -72,6 +72,61 @@ export const unpointed = r => { const n = { ...r }; delete n.point; return n; };
 // A space's monitor closed while the mark still names it is opened again this much later: a move of the mark closes
 // the old space before it writes the new mark, and the copy follows the mark instead.
 export const REOPEN_WAIT = 1500;
+
+// ---------------------------------------------------------------- (TRACK-2C) closing ends what a view watched
+// (The owner, Dec 16 2026: "closing init does not forget the last terminal I was monitoring", and "I close a tab and open it
+// again, it does [resume] from whichever process I was previously watching. That's just bad design ... Why would anyone
+// assume it does that.") Any close of a comet view forgets what it watched: the tracked terminal it showed (comet.track),
+// and the layout's marked space (comet.mark), so the next view opens showing no space and tracking nothing until he picks.
+// How each close is told, as Herdr v0.1.21 runs them (window.rs switch_layout -> drop_layout_copies -> runtime.close before
+// load_layout; close_mods_now at a quit; watch.rs reload swaps the object with no close()):
+// - the layout's ✕ or Q, a pane's ✕ or Q: comet's own (Nav close, closePane): forgets there;
+// - Close every comet: RAM's (it clears both already);
+// - Herdr closing a pane, its tab or its space, a cap's close: that pane's copy's close() (main.js close: forgetShown), a
+//   pane's copy never ends at a layout switch; comet's own move of a pane (Dock where?) isn't a close (MOVING);
+// - quitting Herdr: every copy's close(), which can't tell it from a switch (the layout's) or from its pane's close (a
+//   pane's); the next start is told instead: the first comet or RAM copy in a window's new VM finds no FRESH_KEY on
+//   globalThis (one VM a window, kept through a hot reload, new at each start) and forgets every value written before
+//   the VM began (VM_KEY: the first of comet's or RAM's modules to load stamps it), freshForget;
+// - going back to RAM (q, ←, the back command) and coming back, or any layout switch: the layout's copy ends as at a
+//   quit, and SWITCH_KEEPS says what that end does.
+// SWITCH_KEEPS: the layout's copy ending at a layout switch keeps the mark and the track (the lead's suggested answer to
+// him, Dec 16 ~04:36, not answered yet: a switch, not a close). The one place to change it: false forgets them there too.
+export const SWITCH_KEEPS = true;
+export const VM_KEY = "comet.vm", FRESH_KEY = "comet.fresh";
+globalThis[VM_KEY] ??= { at: Date.now() };
+/** When this window's VM began for comet (VM_KEY's stamp, ms). */
+export const vmAt = () => { const v = globalThis[VM_KEY]; return v && Number.isFinite(Number(v.at)) ? Number(v.at) : (globalThis[VM_KEY] = { at: Date.now() }).at; };
+/** Whether shared value V ({at, ...}) was written before this VM began: no `at`, or an older one. */
+export const leftOver = v => Boolean(v) && typeof v === "object" && !(Number(v.at) >= vmAt());
+// (main.js JOINED: the spaces added to each view, which the views keep in memory.)
+const JOINED_KEY = "comet.joined";
+/** ((TRACK-2C) A comet copy starting: when it's the first of this VM (no FRESH_KEY yet: a new Herdr start, after a quit;
+ * RAM's first copy does the same when it comes first), what comet watched before the VM began is forgotten: the mark and
+ * the track written before it, every pane's pick recorded before it (its pane, which Herdr brings back at its start with
+ * its id and props, shows nothing until a space is picked in it), and the spaces added to views. Returns the spaces comet-core
+ * may still record for them that no view of this VM shows (for Nav closeLeft), or null when it isn't the first copy. */
+export function freshForget() {
+  if (globalThis[FRESH_KEY]) return null;
+  globalThis[FRESH_KEY] = { at: Date.now(), by: "comet" };
+  const left = new Set(), mark = shared(MARK), track = shared(TRACK);
+  if (leftOver(mark)) { if (typeof mark.space === "string" && mark.space) left.add(mark.space); setShared(MARK, null); }
+  if (leftOver(track)) setShared(TRACK, null);
+  const rec = record(), next = {};
+  let changed = false;
+  for (const [t, r] of Object.entries(rec)) {
+    const s = paneShows(r);
+    if (s && leftOver(r)) { left.add(s); next[t] = unpointed(r); changed = true; } else next[t] = r;
+  }
+  if (changed) setShared(PANES, next);
+  const j = shared(JOINED_KEY);
+  if (j && typeof j === "object" && !Array.isArray(j) && Object.keys(j).length) { for (const l of Object.values(j)) if (Array.isArray(l)) for (const id of l) if (typeof id === "string") left.add(id); setShared(JOINED_KEY, null); }
+  // (And every space comet-core was last said to record: none of this VM's views shows it yet but the mark and picks above.)
+  const open = shared(OPEN)?.spaces;
+  if (Array.isArray(open)) for (const s of open) if (s && typeof s.id === "string" && s.always !== true) left.add(s.id);
+  const kept = new Set([markOf(), ...Object.values(record()).map(paneShows)].filter(Boolean));
+  return [...left].filter(id => !kept.has(id) && !(Array.isArray(open) && open.some(s => s?.id === id && s.always === true)));
+}
 export const placeKey = id => `comet.place.${id}`;
 // The view's own keys (part M1's: its zoom and where the canvas is), removed when the monitor closes.
 export const viewKeys = id => [`comet.view.${id}.layout`, `comet.view.${id}.pane`];
@@ -527,7 +582,7 @@ export class Nav {
     if (this.form === "pane") { this.closePane(cx); return; }
     // ((ALERT-2Cc, HANDTEST-2C's finding) What really lists them in tree mode's bar: "…" › Marked space.)
     if (!s) { m.say(`No space is marked: ${m.treeOn() ? "\u2026 \u203a Marked space" : "the chip at the top left"} lists the spaces to mark one`, cx); return; }
-    if (s.missing || m.state === "remote") { this.unmark(s.id); this.emptyPanes(s.id); return; }
+    if (s.missing || m.state === "remote") { this.unmark(s.id); this.emptyPanes(s.id); this.forgetShown(s.id); return; }
     this.closing = true;
     cx.spawn(async cx => {
       const a = this.noOpen ? { ok: true, answer: null } : await core(["close", "--space", s.id], OPEN_TIMEOUT);
@@ -547,6 +602,8 @@ export class Nav {
       for (const k of viewKeys(s.id)) setShared(k, null);
       this.unmark(s.id);
       this.emptyPanes(s.id);
+      // ((TRACK-2C) And the terminal it tracked there.)
+      this.forgetShown(s.id);
     });
   }
   // (PS) Q and the ✕ in a pane: this pane alone closes, by its id (one alone in its space's only tab stays and says so,
@@ -569,6 +626,8 @@ export class Nav {
       if (a.ok && a.answer?.kind === "open") this.share(a.answer);
       if (last) this.letGone = s.id;
       this.done = true;
+      // ((TRACK-2C) The terminal it tracked goes with it, whatever else shows its space (the mark stays: the layout's).)
+      this.forgetShown(s?.id);
       if (last) {
         setShared(placeKey(s.id), this.place(null));
         m.canvas?.forget();
@@ -621,11 +680,21 @@ export class Nav {
       if (a.ok && a.answer?.kind === "open") this.share(a.answer);
       this.unmark(id);
       this.emptyPanes(id);
+      // ((TRACK-2C) No view shows it now: the terminal tracked there goes too, at once.)
+      this.forgetShown(id);
       m.say(`comet stopped recording ${name}`, cx);
     });
   }
   // The mark cleared, when it still names space ID (another copy may have moved it meanwhile).
   unmark(id) { if (markOf() === id) setShared(MARK, null); }
+  // ((TRACK-2C) A view of space ID closing: the terminal it tracked there forgotten (comet.track names its space).)
+  forgetShown(id) { const t = trackOf(); if (id && t && t.space === id) setShared(TRACK, null); }
+  // ((TRACK-2C) The spaces IDS (freshForget's) comet-core stops recording, each answer into comet.open; one it no longer
+  // has (no_space), or no engine, is nothing to close.)
+  closeLeft(ids, cx) {
+    if (!Array.isArray(ids) || !ids.length || this.noOpen) return;
+    cx.spawn(async () => { for (const id of ids) { const a = await core(["close", "--space", id], OPEN_TIMEOUT); if (this.m.closed) return; if (a.ok && a.answer?.kind === "open") this.share(a.answer); } });
+  }
   // ((DOCK-2C) A docked pane closes only by its own ✕.) Space ID's monitor closed elsewhere (the layout's Q, a tab's ✕):
   // every pane comet.panes names that Herdr still has and that shows ID left standing, its point dropped, so it shows
   // nothing until a space is picked in its @ list; the others as they are; the records of panes Herdr no longer has
@@ -965,8 +1034,13 @@ export class Nav {
     if (this.lone(mine)) { m.say(`The monitor is ${there ? "there already" : "there now"}: this pane stays, as it's alone in its space's only tab and closing it would close the space`, cx); return; }
     // ((PS) The space it showed closed in the engine when no view shows it now.) ((CAP-2Ce) Its record goes with it now,
     // after the new pane's (written before this), whatever Herdr lists yet: shutDone.)
+    // ((TRACK-2C) A move, not a close: this copy's end keeps the track (main.js close; MOVING, for as long as a close may take).)
+    this.moving = Date.now();
     if (this.shut(mine, cx)) { shutDone(mine); this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }
+    else this.moving = 0;
   }
+  // ((TRACK-2C) Whether this copy is ending as its own move's old pane (moved(): within CLOSING_MS of asking its close).)
+  movingNow() { return Boolean(this.moving) && Date.now() - this.moving < CLOSING_MS; }
   // ((CAP-2C) Pane KEEP just recorded (docked()), or ((CAP-2Cb, rule 4) the newest comet pane, capWatch() with ORDER, the
   // others newest first): the comet panes Herdr lists over PANE_CAP close, KEEP kept (SPARE, a pane's own old pane on its
   // move, is moved()'s to close; with a PANE_CAP over 1 the first others in ORDER, else Herdr's, stay). Each closes by its

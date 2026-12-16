@@ -112,11 +112,12 @@ if (on(2)) {
   pass("2: a chip clicked while a search is on (the click's one-turn way): kiro's read ripple in flight fades out over 0.25 s from the click once written alone is on, its write ripple stays whole");
 }
 
-// ---- 3. A search on and an unseen alert whose process has left: the alert's row stays -----------------------------
+// ---- 3. A search on and an unseen alert whose process has left: ((TRACK-2C)) the alert's row goes with the search -----
 if (on(3)) {
   // (cargo reads Cargo.toml and writes target/y; a `cat` that read ~/.ssh/id_rsa 0.4 s ago has ended and left the picture's
-  // processes, its alert still unseen. The search "cargo" narrows the tree to cargo's rows: the alert's file is lit by its
-  // alert (treevis.js look: no shown process touched it), so it stays a row, red, as the files Inspector's.)
+  // processes, its alert still unseen.) ((TRACK-2C, re-aimed: it asserted the alert's file lit by its alert under the
+  // search, the exception we had built; the owner, Dec 16: "comet is a visual debugger") The search "cargo" narrows the
+  // tree to cargo's rows alone: the alert's file is no row, not in the files Inspector, not red; cleared, it's back at once.
   const SECRET = "/Users/x/.ssh/id_rsa", CAT = "9@1/cat", G = "3@1/cargo";
   const w = await world({ pics: [], history: 300 }), m = w.monitor(), F = m.filters;
   await w.frame(100);
@@ -137,12 +138,15 @@ if (on(3)) {
   for (let i = 0; i < 4; i++) await w.frame(50);
   assert.equal(F.good, "cargo", "(the search on)");
   assert(!(m.pic.procs ?? []).some(p => p.id === CAT), "(the alert's process not in the picture)");
-  assert.deepEqual(rows(), [true, true, true], `searching "cargo": cargo's rows and the alert's file, lit by its alert (Cargo.toml, target/y, ${SECRET}: ${rows()})`);
-  assert(listed().has(SECRET), `and the files Inspector still lists it (${[...listed()].join(", ")})`);
-  assert(red(), "the alert's row still red");
+  assert.deepEqual(rows(), [true, true, false], `searching "cargo": cargo's rows alone, not the alert's file (Cargo.toml, target/y, ${SECRET}: ${rows()})`);
+  assert(!listed().has(SECRET), `and the files Inspector doesn't list it (${[...listed()].join(", ")})`);
+  assert(!red(), "no red row for it");
+  S.call(w.root, "event", cx => { F.focus(cx); F.setText("", cx); F.typeKey({ key: "escape" }, cx); });
+  for (let i = 0; i < 4; i++) await w.frame(50);
+  assert.deepEqual([F.good, ...rows(), red(), listed().has(SECRET)], ["", true, true, true, true, true], `the search cleared: the alert's row back at once, red, listed (${rows()})`);
   noErrors(w);
   S.closeCopy(w.root);
-  pass(`3: a search on and an unseen alert whose process has left the picture: its file stays a row of the tree and of the files Inspector, lit by the alert`);
+  pass(`3: a search on and an unseen alert whose process has left the picture: ((TRACK-2C)) its file is no row of the tree nor of the files Inspector while the search narrows; cleared, it's back at once`);
 }
 
 console.log(`\n${passed} passed`);

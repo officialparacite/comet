@@ -33,11 +33,112 @@ export const alertPathsOf = pic => (pic?.alerts ?? []).map(a => a?.path).filter(
 const MADE = keep(new Map()), NO_ENTRY = Object.freeze({});
 const madeFor = key => { let m = MADE.get(key); if (!m) { if (MADE.size >= 32) MADE.clear(); MADE.set(key, m = new WeakMap()); } return m; };
 
+// ((TRACK-2C; the owner, Dec 16 2026: "comet is a visual debugger", after a view tracking his idle `&3 sleep 10` showed
+// other terminals' ssh alerts with all their files, which we had let in: treevis.js `alone`, ALERT-2Cd/2Ce) A narrowed view
+// (a tracked terminal, a search) shows only its target: the processes its visible set shows (P, treevis.js). Its lens
+// (narrowLens) carries P, so every reader that takes an entry through the lens sees only P's touches of it (procEntry: its
+// `who` rows of P's processes, its deletion only when one of them made it, `last`, `did` and a late touch's `real` from
+// those), and only the alerts P's processes raised (pAlerts, pAlertPaths, times). The chips, when they narrow too, see
+// that entry through their own lens (BASE: theirs, with ⚠'s files those P's alerts name). CHIPS: whether they do: what only
+// the chips do (a program with no row of a kind on dims, its cable fades, a kind's ripples fade: lensLevel, flow.js) acts
+// only then. KEY: the chips' key and P's ids.
+const ALL_TOUCH = Object.freeze(new Set(TOUCH_KINDS));
+export function narrowLens(lens, procs, pic) {
+  const P = procs instanceof Set ? procs : new Set(procs ?? []);
+  const pAlerts = (Array.isArray(pic?.alerts) ? pic.alerts : []).filter(a => a && typeof a === "object" && typeof a.proc === "string" && P.has(a.proc));
+  const paths = new Set(pAlerts.map(a => a.path).filter(p => typeof p === "string"));
+  const times = new Map();
+  for (const a of pAlerts) {
+    if (typeof a.path !== "string") continue;
+    const v = Number(a.at), was = times.get(a.path);
+    if (was === undefined || (Number.isFinite(v) && !(was >= v))) times.set(a.path, Number.isFinite(v) ? v : was ?? NaN);
+  }
+  const ids = [...P].map(String).sort().join("\u0001");
+  const base = lens ? { ...lens, alerts: lens.alert ? paths : NONE } : null;
+  return { kinds: lens ? lens.kinds : ALL_TOUCH, alert: lens ? lens.alert : false, alerts: lens?.alert ? paths : NONE, chips: lens !== null, base,
+    procs: P, pkey: `p\u0002${ids}`, pAlerts, pAlertPaths: paths, times, key: `${lens ? lens.key : "*"}|${ids}` };
+}
+/** ((TRACK-2C) The alerts picture PIC's view shows through lens LENS: P's alone when it narrows to a target, else all. */
+export const alertsThrough = (pic, lens) => lens?.procs ? lens.pAlerts : Array.isArray(pic?.alerts) ? pic.alerts : [];
+/** ((TRACK-2C) The paths those alerts name (a Set). */
+export const alertPathsThrough = (pic, lens) => lens?.procs ? lens.pAlertPaths : new Set(alertPathsOf(pic));
+/** ((TRACK-2C) Entry E as narrowed lens NL's target sees it (P = NL.procs): E itself when every touch of it is P's, a copy
+ * with only P's `who` rows (`gone` only when its deletion is a P process's; `last` its newest kept touch; `did` that touch's
+ * kind, as see() keeps them; a late touch's `real` moved with it), or null when none is P's: an entry nobody touched (the
+ * space's map: tree.js takes it bare, bareEntry) or one with no who rows to say who did is no P process's. */
+export function procEntry(e, nl) {
+  if (!nl?.procs || !e || typeof e !== "object") return e ?? null;
+  let m = PROC_MADE.get(nl.pkey);
+  if (m === undefined) { if (PROC_MADE.size >= 32) PROC_MADE.clear(); PROC_MADE.set(nl.pkey, m = new WeakMap()); }
+  const had = m.get(e);
+  if (had !== undefined) return had === NO_ENTRY ? null : had;
+  const out = seeProcs(e, nl.procs);
+  m.set(e, out ?? NO_ENTRY);
+  return out;
+}
+const PROC_MADE = keep(new Map());
+/** ((TRACK-2C) Entry E with none of its touches: the space's map alone (its path, folder and fold, how many files a fold
+ * holds, sensitive or a library's), as a narrowed view's whole space draws a file its target never touched: plain. */
+export function bareEntry(e) {
+  if (!e || typeof e !== "object") return e ?? null;
+  const had = BARE.get(e);
+  if (had !== undefined) return had;
+  const c = { ...e };
+  for (const k of ["who", "last", "did", "gone", "real"]) delete c[k];
+  BARE.set(e, c);
+  return c;
+}
+const BARE = new WeakMap();
+function seeProcs(e, P) {
+  const who = Array.isArray(e.who) ? e.who : null, gone = e.gone !== undefined && e.gone !== null && e.gone !== false;
+  if (!who || !who.length) return null;
+  let kept = null, all = true, t = -Infinity, did = null, td = -Infinity;
+  const kindAt = (k, at) => { if (k !== "gone" && Number.isFinite(at) && (at > td || (at === td && (RANK[k] ?? 0) > (RANK[did] ?? 0)))) { td = at; did = k; } };
+  for (let i = 0; i < who.length; i++) {
+    const w = who[i];
+    if (!Array.isArray(w) || !P.has(w[0])) { all = false; continue; }
+    (kept ??= []).push(w);
+    const at = Number(w[3]);
+    if (Number.isFinite(at) && at >= t) t = at;
+    const o = timesOf(w);
+    if (o !== null) { for (const k0 in o) { const k = kindOfKey(o, k0); if (k !== null) kindAt(k, timeOfKind(o, k)); } }
+    else kindAt(w[1], at);
+  }
+  const keepGone = gone && P.has(goneBy(e));
+  if (all && (!gone || keepGone)) return e;
+  if (!kept && !keepGone) return null;
+  const c = { ...e, who: kept ?? [] };
+  if (!keepGone) delete c.gone;
+  const tg = keepGone && typeof e.gone === "number" ? e.gone : -Infinity, last = Math.max(t, tg);
+  if (Number.isFinite(last)) c.last = last; else delete c.last;
+  if (did !== null) c.did = did; else delete c.did;
+  // (A late touch's own time (changes.js: `real`, `last` its arrival) moved by the same delay as the kept touches.)
+  if (typeof e.real === "number" && typeof e.last === "number" && Number.isFinite(last)) c.real = last - (e.last - e.real); else delete c.real;
+  return c;
+}
+/** ((TRACK-2C) Who made entry E's deletion: the who row whose kinds say `gone`, the newest; with none saying it, its newest
+ * toucher (lensTouchers' rule). Null: none known. */
+export function goneBy(e) {
+  const who = Array.isArray(e?.who) ? e.who : null;
+  if (!who) return null;
+  let by = null, at = -Infinity, last = null, lt = -Infinity;
+  for (const w of who) {
+    if (!Array.isArray(w) || typeof w[0] !== "string") continue;
+    const o = timesOf(w), g = o !== null && o.gone !== undefined ? Number(o.gone) : NaN;
+    if (Number.isFinite(g) && g >= at) { at = g; by = w[0]; }
+    const t = Number(w[3]) || 0;
+    if (last === null || t >= lt) { lt = t; last = w[0]; }
+  }
+  return by ?? last;
+}
+
 /** Entry E as lens LENS sees it: E itself when every touch of it is of a kind on (or an alert names it while ⚠ is on),
  * a copy with only those touches (`who` rows of the kinds on; `gone` only while deleted is on; `last` its newest kept
- * touch's time; `did` that touch's kind), or null when none is. A folder (no touch of its own) is itself. */
+ * touch's time; `did` that touch's kind), or null when none is. A folder (no touch of its own) is itself. ((TRACK-2C) A
+ * narrowed lens (narrowLens): its target's touches first (procEntry), then the chips' when they narrow too.) */
 export function lensEntry(e, lens) {
   if (!lens || !e || typeof e !== "object") return e ?? null;
+  if (lens.procs) { const pe = procEntry(e, lens); return pe === null || lens.base === null ? pe : lensEntry(pe, lens.base); }
   // ((ALERT-2Cc) An alert's file under ⚠: its touches that are more than a details read (seeAlarm: its row lives as long as
   // its alert's look does), whole while 👁 is on too (a details read is a read).)
   if (lens.alert && lens.alerts.has(e.path)) {
@@ -428,5 +529,6 @@ const inLife = (t, since, p, lit, floor) => t >= since || (lit !== null && t > f
 // 0.15 s back; its cable fades out and back the same way (flow.js).)
 export const LENS_DIM = 0.28, LENS_OUT_MS = 250, LENS_IN_MS = 150;
 export const lensFade = level => ({ duration: level < 1 ? LENS_OUT_MS : LENS_IN_MS, easing: "linear" });
-/** The level of process ID in layout L: LENS_DIM while L's lens leaves it out (no row of a kind on in the tree now), else 1. */
-export const lensLevel = (L, id) => L?.lens && L.bright instanceof Set && !L.bright.has(String(id)) ? LENS_DIM : 1;
+/** The level of process ID in layout L: LENS_DIM while L's lens leaves it out (no row of a kind on in the tree now), else 1.
+ * ((TRACK-2C) Only while the chips narrow: a narrowed view's own lens without them dims nothing (its ancestors are V.dim's).) */
+export const lensLevel = (L, id) => L?.lens && L.lens.chips !== false && L.bright instanceof Set && !L.bright.has(String(id)) ? LENS_DIM : 1;

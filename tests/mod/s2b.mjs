@@ -45,12 +45,15 @@ const pick = (R, a) => a[Math.floor(R() * a.length)];
 // ((ALERT-2Cb) A file entry without `alert`: merge-r2b's History marks each (it kept the unseen alerts until seen); the
 // mod's marks none since History stopped waiting for "seen".)
 const noAlert = h => { if (!h || typeof h !== "object" || !("alert" in h)) return h; const { alert, ...rest } = h; return rest; };
+// ((TRACK-2C) A process entry without `terminal`: the mod's keeps each one's terminal (history.js procBits), so a tracked
+// view's history half keeps the tracked terminal's alone; merge-r2b's kept none.)
+const noTerm = h => { if (!h || typeof h !== "object" || !("terminal" in h)) return h; const { terminal, ...rest } = h; return rest; };
 function stateOf(h, spaces, probe) {
   const out = { rev: h.rev, spaces: [...h.by.keys()] };
   // (The lists first: History.rows names each entry's space on it, in place, as before the copies without `alert`.)
-  const lists = [h.procs(spaces), h.files(spaces).map(noAlert)];
+  const lists = [h.procs(spaces).map(noTerm), h.files(spaces).map(noAlert)];
   for (const [id, S] of h.by) {
-    out[id] = { procs: [...S.procs], files: [...S.files].map(([p, f]) => [p, noAlert(f)]), live: [...S.live.keys()], names: [...S.names], cleared: S.cleared };
+    out[id] = { procs: [...S.procs].map(x => Array.isArray(x) ? x.map(noTerm) : noTerm(x)), files: [...S.files].map(([p, f]) => [p, noAlert(f)]), live: [...S.live.keys()], names: [...S.names], cleared: S.cleared };
   }
   out.lists = lists;
   out.touch = probe.map(p => h.touchers(p, spaces));

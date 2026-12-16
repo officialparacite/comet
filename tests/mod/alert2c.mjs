@@ -827,72 +827,64 @@ if (on(10)) {
     const ft = FL.folderTouches({ files: [{ path: "~/.ssh", folder: true, last: 9, who: [[LS, "read", 1, 9, { details: 9 }], [CT, "read", 1, 8, { read: 8 }], [ST, "read", 1, 7, { read: 7, details: 3 }], [CT2, "read", 1, 6, { read: 6, details: 6 }]] }], outside: [] });
     assert.deepEqual([LS, CT, ST, CT2].map(id => ft.get(id)?.map(t => t.det)), [[true], [false], [false], [false]], "10a folderTouches: a folder's details read carries det, its listing (a read newer than its details, or with it) not");
   }
-  // (b) A search keeps a file lit for its alert only while its alarm lives.
+  // (b) ((TRACK-2C, re-aimed: it asserted a search kept a file lit for its alert while its alarm lived, and cat shown for
+  // its alert with its src/x.rs, the exception we had built; the owner, Dec 16: "comet is a visual debugger") A search for
+  // nvim never shows cat's alert: .env is no lit row (the whole space's unlit one), never red, cat never on the map, its
+  // src/x.rs never lit, while cat's read lives and after it (the prompt's stat or ls's then); nvim's row lit throughout.
   // (ALERT2C_HOW: only the ways whose words hold it.)
   if (part(10, "b")) for (const view of VIEWS) for (const how of ["the prompt's stat, cat gone", "ls -la, cat running", "👁 lit, ls -la, cat running"].filter(h => !process.env.ALERT2C_HOW || h.includes(process.env.ALERT2C_HOW))) {
     const what = `10b ${view}, ${how}`, busy = how.includes("running"), { w, m } = await open10(view, { find: "nvim" });
     if (how.startsWith("👁")) await w.click("top-kind:read");
     const TC = H().clock + 50;
     w.core.push(pic10(1, TC + 30, TC, [], { nvim: TC, busy: busy ? TC + 10 : null }));
-    assert(await until(w, () => rowOf(m, ENV)?.live === true && rowOf(m, ENV)?.sens === true && !rowOf(m, ENV)?.unlit), `(${what}: cat .env red, lit for its alert under the search) (${JSON.stringify(rowOf(m, ENV))})`);
-    // (nvim's write shows unless 👁 alone narrows the chips.)
-    const nv = !how.startsWith("👁");
+    await take(w, m, 1);
+    const nv = !how.startsWith("👁"), fr = [];
+    await w.frame(16); await w.frame(16);
     assert(m.filters.good === "nvim" && (!nv || (rowOf(m, "src/c.rs")?.live && !rowOf(m, "src/c.rs")?.unlit)), `(${what}: the search for nvim on, nvim's row lit)`);
-    if (busy) assert(m.L.circles?.some(c => c.id === CT) && rowOf(m, "src/x.rs")?.live && !rowOf(m, "src/x.rs")?.unlit, `${what}: cat shown for its alert while it lives, its src/x.rs lit`);
-    assert(await until(w, () => !rowOf(m, ENV)?.live, 100, 60), `(${what}: cat's read's life over)`);
+    const look = () => { const r = rowOf(m, ENV), x = rowOf(m, "src/x.rs"); return { env: r ? { live: Boolean(r.live), unlit: Boolean(r.unlit), sens: Boolean(r.sens) } : null, x: x ? Boolean(x.live && !x.unlit) : false, cat: Boolean(m.L?.circles?.some(c => c.id === CT) || m.flow?.byId?.has?.(CT)), red: Boolean(m.L?.alarms?.has(ENV)) }; };
+    for (let i = 0; i < Math.ceil((LIFE + 600) / 50); i++) { await w.frame(50); fr.push(look()); }
+    const bad = fr.find(f => (f.env && !f.env.unlit) || f.env?.sens || f.red || f.x || f.cat);
+    assert(!bad, `${what}: while cat's read lives and after, nothing of cat's: no lit or red .env row, no src/x.rs, no cat on the map (8ac49200: ${JSON.stringify(bad)})`);
+    if (view === "whole") assert(fr.at(-1)?.env?.unlit === true, `${what}: the whole space keeps .env's row, unlit (${JSON.stringify(fr.at(-1))})`);
+    else assert(fr.every(f => f.env === null), `${what}: no row for .env (${JSON.stringify(fr.find(f => f.env))})`);
     const TL = H().clock + 50, [id, name] = busy ? [LS, "ls"] : [ST, "starship"];
     w.core.push(pic10(2, TL + 30, TC, [[id, name, TL, "details"]], { since: TC + 30, nvim: TL, busy: busy ? TL : null, cat: busy ? undefined : false }));
     await take(w, m, 2);
-    const fr = [];
-    for (let i = 0; i < 60; i++) { await w.frame(16); const r = rowOf(m, ENV); fr.push(r ? { live: Boolean(r.live), unlit: Boolean(r.unlit), sens: Boolean(r.sens) } : null); }
-    const shown = fr.filter(f => f && !f.unlit), red = fr.filter(f => f?.sens);
-    assert(!red.length && !m.L.alarms.has(ENV), `(${what}: no alert drawn)`);
-    assert(!shown.length, `${what}: .env not lit for the search once its alert's look has ended (dcbf2d85: ${shown.length} frames a plain row the search doesn't match)`);
-    if (view === "whole") assert(fr.at(-1)?.unlit === true, `${what}: the whole space keeps its row, unlit (${JSON.stringify(fr.at(-1))})`);
-    else assert(fr.every(f => f === null), `${what}: no row (${JSON.stringify(fr.find(f => f))})`);
+    const fr2 = [];
+    for (let i = 0; i < 60; i++) { await w.frame(16); fr2.push(look()); }
+    const bad2 = fr2.find(f => (f.env && !f.env.unlit) || f.env?.sens || f.red || f.x || f.cat);
+    assert(!bad2, `${what}: then ${name}'s details read: still nothing of cat's or ${name}'s (${JSON.stringify(bad2)})`);
     assert(!nv || (rowOf(m, "src/c.rs")?.live && !rowOf(m, "src/c.rs")?.unlit), `(${what}: nvim's row still lit)`);
-    // ((ALERT-2Ce, REV-ALERT-2Cc's finding 1) A process shown only for its alert goes with the alert's look: its comet, its
-    // cable and its other files (88df44a4 kept cat and its src/x.rs lit for as long as comet-core listed the alert).)
-    if (busy) {
-      const x = rowOf(m, "src/x.rs");
-      assert(!m.L.circles?.some(c => c.id === CT), `${what}: cat, shown for its alert alone, gone with its alert's look (88df44a4: still on the map)`);
-      assert(view === "whole" ? x?.unlit === true : !x || x.unlit === true, `${what}: cat's src/x.rs no longer lit for its alert (${JSON.stringify(x)})`);
-    }
     noErrors(w);
   }
   if (part(10, "b")) {
-    // (treevis.js pure: which paths a search lights only for an alert (alertLit).)
+    // (treevis.js pure. ((TRACK-2C, re-aimed: these asserted which paths a search lit only for an alert, alertLit, and that
+    // cat stayed while its alarm lived, ALERT-2Ce's O.alarm; both went) A search lights a file only by a touch of a process
+    // it shows: never for another process's alert, cat never in the set, whatever its alarm's life.)
     const T = 1_796_731_700_000, TC = T - 30_000, vis = (p, o = {}) => TV.treeVisible(p, { now: T + 30, find: "nvim", lens: null, count: null, whole: false, health: new V.Health(), point: null, delta: false, ...o });
-    const has = V0 => Boolean(V0.alertLit?.has(ENV)) && V0.lit.has(ENV);
+    const none = V0 => !V0.lit.has(ENV) && !V0.procs.has(CT);
     const p0 = pic10(1, T + 30, TC, [[ST, "starship", T, "details"]], { cat: false, nvim: T });
-    assert(has(vis(p0)), "10b treeVisible: cat gone, the prompt's stat: lit only for its alert");
+    assert(none(vis(p0)), "10b treeVisible: cat gone, the prompt's stat: .env not lit for the search");
     const p1 = pic10(1, T + 30, TC, [[LS, "ls", T, "details"]], { busy: T, nvim: T });
-    assert(has(vis(p1)), "10b treeVisible: cat running, shown for its alert alone: lit only for it");
-    // ((ALERT-2Ce) O.alarm (main.js alarmRule): cat, shown for its alert alone, stays while .env's alarm lives, by the light
-    // the drawn layout kept for its read (L.alarmK) once a later stat has taken the flow's, and goes at its end.)
-    const AR = (now, kept) => vis(p1, { now, alarm: { life: 2000, floor: -Infinity, lit: (q, t) => t, kept } }).procs.has(CT);
-    assert(AR(TC + 1990, null) && !AR(TC + 2010, null), "10b treeVisible: cat shown for its alert while .env's alarm lives, not after");
-    const KL = new Map([[ENV, [TC, TC + 400]]]);
-    assert(AR(TC + 2200, KL) && !AR(TC + 2410, KL), "10b treeVisible: the alarm's end by the light the drawn layout kept for cat's read (lens.js keptLit)");
+    assert(none(vis(p1)) && !vis(p1).lit.has("src/x.rs"), "10b treeVisible: cat running, its alert: cat not in the set, .env and its src/x.rs not lit");
+    assert(none(vis(p1, { now: TC + 1990 })) && none(vis(p1, { now: TC + 2010 })), "10b treeVisible: not while .env's alarm lives, nor after");
     const p2 = pic10(1, T + 30, TC, [[NVM, "nvim", T, "details"]], { busy: T, nvim: T });
     p2.procs = p2.procs.filter((x, i, a) => a.findIndex(y => y.id === x.id) === i);
-    const v2 = vis(p2);
-    assert(v2.lit.has(ENV) && !v2.alertLit?.has(ENV), "10b treeVisible: nvim (the search's) stat'ed it too: lit for the search");
-    const l1 = vis(p1, { lens: LN.lensOf(["read"], [ENV]) });
-    assert(has(l1), "10b treeVisible: 👁 lit, cat running: lit only for its alert");
+    const v2 = vis(p2), seen2 = LN.lensEntry(p2.files[0], v2.lens);
+    assert(v2.lit.has(ENV) && !v2.procs.has(CT) && seen2?.who?.length === 1 && seen2.who[0][0] === NVM, `10b treeVisible: nvim (the search's) stat'ed it too: lit by nvim's touch alone (${JSON.stringify(seen2?.who)})`);
+    assert(none(vis(p1, { lens: LN.lensOf(["read"], [ENV]) })), "10b treeVisible: 👁 lit, cat running: none of cat's");
     const pg = pic10(1, T + 30, TC, [], { busy: T, nvim: T });
     pg.files[0] = { ...pg.files[0], gone: T, last: T, who: [[CT, "read", 1, TC, { read: TC }], [CT, "write", 1, T, { gone: T }]] };
-    assert(has(vis(pg, { lens: LN.lensOf(["gone"], [ENV]) })), "10b treeVisible: ✕ lit, deleted by cat (shown for its alert alone): lit only for its alert");
+    assert(none(vis(pg, { lens: LN.lensOf(["gone"], [ENV]) })), "10b treeVisible: ✕ lit, deleted by cat: not lit for the search");
     const pn = { ...pg, files: [{ ...pg.files[0], who: [[CT, "read", 1, TC, { read: TC }], [NVM, "write", 1, T, { gone: T }]] }, ...pg.files.slice(1)] };
     const vn = vis(pn, { lens: LN.lensOf(["gone"], [ENV]) });
-    assert(vn.lit.has(ENV) && !vn.alertLit?.has(ENV), "10b treeVisible: ✕ lit, deleted by nvim: lit for the search");
-    assert(!vis(p0, { find: "" }).alertLit?.size, "10b treeVisible: no search, none");
-    const pz = { ...p0, procs: p0.procs.filter(x => x.id !== ST) };
-    assert(!vis(pz, { find: "", lens: LN.lensOf(["read"], [ENV]) }).alertLit?.has(ENV), "10b treeVisible: 👁 alone, no search, every toucher gone: none (the chips don't narrow by program)");
+    assert(vn.lit.has(ENV) && LN.lensEntry(pn.files[0], vn.lens)?.gone === T, "10b treeVisible: ✕ lit, deleted by nvim: lit for the search, its deletion nvim's");
+    assert(vis(p0, { find: "" }).lit === null, "10b treeVisible: no search, nothing narrows");
   }
-  // ((CHECKS-2Cg, REV-MERGE-2M2g's issue 2) The search's rule (treevis.js O.alarm) against the tree's red in three more
-  // shapes, at one NOW (a search for nvim, Row life 2 s, cat's read 500 ms before NOW): the search keeps cat for its alert
-  // (treeVisible's procs) exactly while the tree draws the alert's file red (treeLayout's L.alarms). (1) An alert on a file
+  // ((CHECKS-2Cg, REV-MERGE-2M2g's issue 2) The search against the tree's red in three more shapes, at one NOW (a search for
+  // nvim, Row life 2 s, cat's read 500 ms before NOW). ((TRACK-2C, re-aimed: they asserted the search kept cat for its
+  // alert exactly while the tree drew the file red, ALERT-2Ce's rule) The search never keeps cat (treeVisible's procs) and
+  // the tree never draws cat's alert's file red (treeLayout's L.alarms), alive or not. (1) An alert on a file
   // outside the project, ~/.aws/credentials (an agent reading ~/.aws or ~/.ssh), its alarm alive: kept and red. (2) cfg/.env
   // read below Row life's floor (Row life changed since: the read is dead), with the monitor's own rule (main.js alarmRule)
   // and the floor as treeOpts hands it to the tree: neither (with no floor: both). (3) cat's who row pushed out by five stats
@@ -906,23 +898,23 @@ if (on(10)) {
       const e = entry(path, who, { sensitive: true }), files = [entry("src/x.rs", [[CT, "read", 1, T - 10, { read: T - 10 }]]), entry("src/c.rs", [[NVM, "write", 1, T, { write: T }]])];
       return picture(1, T, procs, outside ? files : [...files, e], { outside: outside ? [e] : [], alerts: [{ path, proc: CT, at: TC }], unseen: 1 });
     };
-    const both = (p, alarm, floor) => {
-      const V0 = TV.treeVisible(p, { now: T, find: "nvim", lens: null, count: null, whole: false, health: new V.Health(), point: null, delta: false, alarm });
+    const both = (p, _alarm, floor) => {
+      const V0 = TV.treeVisible(p, { now: T, find: "nvim", lens: null, count: null, whole: false, health: new V.Health(), point: null, delta: false });
       const L = TR.treeLayout(p, { now: T, rowlife: LIFE / 1000, floor, visible: V0, width: 900, open: {} });
       return { kept: V0.procs.has(CT), red: Boolean(L.alarms?.has(p.alerts[0].path)) };
     };
     const own = { life: LIFE, floor: -Infinity, lit: (q, t) => t, kept: null }, say = x => JSON.stringify(x);
     const s1 = both(aePic("~/.aws/credentials", [[CT, "read", 1, TC, { read: TC }]], true), own);
-    assert(s1.kept && s1.red, `10b the search's rule: an alert on a file outside the project (~/.aws/credentials), its alarm alive: cat kept while the tree draws it red (${say(s1)})`);
+    assert(!s1.kept && !s1.red, `10b the search: an alert on a file outside the project (~/.aws/credentials), its alarm alive: cat not kept, no red (${say(s1)})`);
     const p2 = aePic(ENV, [[CT, "read", 1, TC, { read: TC }]], false), { w, m } = await open10("tree", { find: "nvim" });
     w.h.shared.set(FLOOR, TC + 1);
-    const R = m.alarmRule(T), s2 = both(p2, R, w.h.shared.get(FLOOR)), s2n = both(p2, own);
-    assert(s2n.kept && s2n.red, `(10b the floor's shape with no floor: kept and red ${say(s2n)})`);
-    assert(!s2.kept && !s2.red, `10b the search's rule: cat's read below Row life's floor, by the monitor's alarm rule (main.js alarmRule): no red and cat not kept (${say(s2)}; the rule's floor ${R.floor === -Infinity ? "none" : R.floor - TC} ms after the read)`);
+    const s2 = both(p2, null, w.h.shared.get(FLOOR)), s2n = both(p2, own);
+    assert(!s2n.kept && !s2n.red, `10b the search: the floor's shape with no floor: not kept, no red (${say(s2n)})`);
+    assert(!s2.kept && !s2.red, `10b the search: cat's read below Row life's floor: no red and cat not kept (${say(s2)})`);
     noErrors(w);
     const st = [1, 2, 3, 4, 5].map(i => [`9@${i}/stat${i}`, "read", 1, TC + 50 * i, { details: TC + 50 * i }]);
     const s3 = both(aePic(ENV, st, false, st.map(([id], i) => proc(id, `stat${i + 1}`, { parent: K, started: TC, at: ENV }))), own);
-    assert(s3.kept && s3.red, `10b the search's rule: cat's who row pushed out by five stats within its Row life: cat kept by the alert's own time while the tree draws .env red (${say(s3)})`);
+    assert(!s3.kept && !s3.red, `10b the search: cat's who row pushed out by five stats within its Row life: cat not kept, no red (${say(s3)})`);
   }
   // (c) Under ⚠ alone cat's row in the process Inspector dims with its red row.
   if (part(10, "c")) {
@@ -985,13 +977,12 @@ if (on(10)) {
     assert.equal(m.heldAlarmEnd(L, own)(e), TC + 2400, "10c the held ⚠ count ends cat's alert by the light the layout kept for its read (as its red row)");
     assert.equal(m.heldAlarmEnd({ ...L, alarmK: new Map() }, own)(e), TC + 2000, "10c with none kept: by the flow's light");
     assert.equal(m.heldAlarmEnd(L, (q, t) => t + 600)(e), TC + 2600, "10c a later flow light wins over the kept one");
-    // (The wiring: with .env's alert drawn, the search's alarm rule hands the drawn layout's kept lights (main.js alarmRule)
-    // and alertCount asks heldAlarmEnd for its OLD.)
+    // (The wiring: with .env's alert drawn, alertCount asks heldAlarmEnd for its OLD. ((TRACK-2C) The search's alarm rule,
+    // main.js alarmRule, went with the search's alert exception.))
     const T1 = H().clock + 50;
     w.core.push(pic10(1, T1 + 30, T1, [], { nvim: T1 }));
     assert(await until(w, () => rowOf(m, ENV)?.sens === true), "(10c .env's alert drawn)");
-    const R = m.alarmRule(m.now());
-    assert(R.life === LIFE && m.L.alarmK instanceof Map && m.L.alarmK.has(ENV) && R.kept === m.L.alarmK, `10c alarmRule: Row life and the drawn layout's kept lights (${JSON.stringify({ life: R.life, kept: R.kept instanceof Map })})`);
+    assert(m.L.alarmK instanceof Map && m.L.alarmK.has(ENV) && m.alarmRule === undefined, "10c the drawn layout keeps .env's alert's light; no search alarm rule left (TRACK-2C)");
     const hae = m.heldAlarmEnd;
     let asked = 0;
     m.heldAlarmEnd = (...a) => { asked++; return hae.apply(m, a); };
@@ -1119,7 +1110,7 @@ if (on(10)) {
       await S.closeCopy(w.root);
     }
   }
-  pass("10 (ALERT-2Cd): a details read of a file that alerted earlier never looks like an alert: under ⚠ alone it starts no ripple (tree, whole space, pane), a search lights the file for its alert only while its alarm lives (the prompt's stat with cat gone, ls's with cat running), cat's row in the process Inspector dims with its red row (and is bright in a ⚠ click's own frame), and History's triangle belongs to the alert touch: the moment column on cat's moment only, the files history while cat's read is inside History's window (its setting, the 🧹, the files cap)");
+  pass("10 (ALERT-2Cd): a details read of a file that alerted earlier never looks like an alert: under ⚠ alone it starts no ripple (tree, whole space, pane), ((TRACK-2C)) a search for nvim never shows cat's alert (no lit or red .env row, no cat, no src/x.rs, during cat's read's life and after), cat's row in the process Inspector dims with its red row (and is bright in a ⚠ click's own frame), and History's triangle belongs to the alert touch: the moment column on cat's moment only, the files history while cat's read is inside History's window (its setting, the 🧹, the files cap)");
 }
 
 console.log(`alert2c: ${passed} passed`);

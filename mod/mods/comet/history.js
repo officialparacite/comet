@@ -137,8 +137,9 @@ export function filesAt(pr, byPath, when, life, floor = -Infinity) {
   return { files: out, more: n - keep };
 }
 // A process's words: its name and count, its command line (the hint bar's), when it started.
+// ((TRACK-2C) And its terminal (null: none known), so a tracked view's history half keeps the tracked terminal's alone.)
 const procBits = pr => ({ id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), started: Number.isFinite(pr.started) ? pr.started : null,
-  cmd: Array.isArray(pr.argv) && pr.argv.length ? pr.argv.map(String).join(" ") : String(pr.name ?? "") });
+  cmd: Array.isArray(pr.argv) && pr.argv.length ? pr.argv.map(String).join(" ") : String(pr.name ?? ""), terminal: typeof pr.terminal === "string" && pr.terminal ? pr.terminal : null });
 /** A history process: PR ended at END (ms), its files then (filesAt: those whose rows were alive at END, under the rule
  * then, LIFE and FLOOR: rowlife.js ruleAt), its colour from COLOR(id) (main.js: its hue). */
 export function procEntry(pr, end, byPath, life, color, floor = -Infinity) {
@@ -182,6 +183,27 @@ export function fileEntry(e, last, moved, color, names) {
   // ((ALERT-2Cd) History.take keeps it only while the touch that alerted is inside History's window (h.tm).)
   return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id), ...(x.k === "gone" && away ? { moved: true } : {}) })), who, by, sens: alarmOf(e), color: col(by), ...(e.library === true && !e.sensitive ? { lib: true } : {}),
     ...(e.folder && !e.folded ? { dir: true } : {}) };
+}
+
+/** ((TRACK-2C) History file H (fileEntry's) as a narrowed view's target touched it (main.js histNarrow): WHO its kept touches
+ * (H's own who rows), GONE whether its deletion is theirs; its kinds counted from those as fileEntry counts them, each in
+ * the colour (COLOR(id)) of the one of them who did it last, its colour and `by` its newest toucher's, its time their
+ * newest (never later than H's), its triangle only while one of them did more than read its details (alarmOf's rule). */
+export function histFileThrough(h, who, gone, color) {
+  const n = { read: 0, write: 0, new: 0, gone: 0 }, kb = {};
+  let by = null, byAt = -Infinity;
+  for (const w of who) {
+    const k = w.k in n ? w.k : "read", o = w.t && typeof w.t === "object" ? w.t : null, at = Number.isFinite(w.at) ? w.at : -Infinity;
+    n[k] += o === null || Number.isFinite(Number(o[k])) ? Math.max(1, Number(w.n) || 0) : 0;
+    if (o !== null) for (const x in o) if (x !== k && x !== "gone" && x in n && Number.isFinite(Number(o[x]))) n[x] += 1;
+    if (at >= byAt) { byAt = at; by = w.id; }
+    if (o !== null) { for (const x in o) if (x in n && x !== "gone") { const tx = Number(o[x]); if (Number.isFinite(tx) && (!kb[x] || tx >= kb[x].at)) kb[x] = { id: w.id, at: tx }; } }
+    else if (k !== "gone" && (!kb[k] || at >= kb[k].at)) kb[k] = { id: w.id, at };
+  }
+  if (gone) n.gone = 1;
+  const col = id => id && typeof color === "function" ? color(id) ?? null : null, moved = (h.kinds ?? []).some(x => x.k === "gone" && x.moved);
+  return { ...h, who, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id), ...(x.k === "gone" && moved ? { moved: true } : {}) })), by,
+    sens: Boolean(h.sens) && (gone || who.some(w => w.details !== true)), color: col(by), last: Number.isFinite(byAt) && Number.isFinite(h.last) ? Math.min(byAt, h.last) : h.last };
 }
 
 // ((SHOW-M2, part ENG-LAG) A late touch's entry (changes.js: `last` its arrival, `real` its own time, its `who` times moved

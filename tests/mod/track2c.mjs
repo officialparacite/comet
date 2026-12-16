@@ -1,0 +1,341 @@
+// Part TRACK-2C (Dec 16 2026): comet as a debugger. The owner, that night: "I dragged a process into it. but nothing is
+// happening on the terminal but I see live files constantly increasing and decreasing count why?", "why would I even want
+// to see files being read or written when I don't have anything running on that terminal", "I said comet is a visual
+// debugger and this is not something one would want in a visual debugger" (he tracked `&3 sleep 10`; the live files were
+// other terminals' processes let in by their alerts: treevis.js `alone`, ALERT-2Cd/2Ce, which we built). And "closing init
+// does not forget the last terminal I was monitoring", "I close a tab and open it again, it does [resume] from whichever
+// process I was previously watching. That's just bad design". Checks that act as he did, under Herdr's redraw rule (the
+// stub's default), reading what's drawn a frame on:
+//    1. a HEAP row let go on a docked pane tracking T3 (sleep, touching nothing) while T1's ssh reads ~/.ssh/id_ed25519
+//       (an alert) and reads, writes and makes other files, T1's scp having ended: every frame for 3 s nothing of T1
+//       (no tree row, comet, cable, ripple, process or files Inspector row, history row, red); every count T3's (the
+//       chips, ⚠, the live files, the strips' words); then T3's rg reads a file ssh writes and one of its own: those two
+//       alone, the shared one rg's read alone; the chip's ✕: T1 back at once;
+//    2. the same in comet's layout, the row let go on RAM's comet button (RAM's writes: the mark, then comet.track);
+//    3. the same with a search that matches only T3's rg, in the layout and in a pane; cleared: T1 back at once;
+//    4. a pick outside the target dropped as the narrowing starts (its card gone), one inside it kept;
+//    5. closing ends what comet watched: (a) tracked in a pane, its tab closed by Herdr, comet docked again: nothing
+//       tracked, no space, the same space picked again: still not tracked; (b) the layout: marked and tracked (a pane
+//       showing the space too), ✕, open again: nothing; (c) marked and tracked, ← RAM and back: kept; (d) every copy
+//       ended (a quit), a fresh start: the layout and the restored pane show nothing, nothing tracked, comet-core asked
+//       to stop recording it; a mark RAM wrote since the start kept; a hot reload's copy (comet ran in this VM) forgets
+//       nothing; (e) a pane's own move (Dock where?) keeps the track.
+// Each fails on 8ac49200 (COMET_MOD=<its mod>) but 5c, which shows what it kept as it did then (its planted bug forgets it).
+//   node tests/mod/track2c.mjs        (TRACK2C_ONLY=1,5)
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { world, S, text, loadMod, riftSpace, RIFT } from "./harness.mjs";
+
+await loadMod();
+const ONLY = process.env.TRACK2C_ONLY ? new Set(process.env.TRACK2C_ONLY.split(",").map(Number)) : null;
+const on = n => ONLY === null || ONLY.has(n);
+// (TRACK2C_PART: only these parts of section 5, "a,d".)
+const PARTS = process.env.TRACK2C_PART ? new Set(process.env.TRACK2C_PART.split(",")) : null, part = x => PARTS === null || PARTS.has(x);
+let passed = 0;
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const H = () => globalThis.__cometHost;
+const FOLDER = riftSpace().folder;
+const START = 1796731733998, T1 = "w1:p1", T3 = "w1:p3", SSH = "1@1/ssh", SCP = "1@1/scp", SLEEP = "3@1/sleep", RG = "3@1/rg", KEY = "~/.ssh/id_ed25519";
+const T1_PATHS = [KEY, "src/t1.rs", "notes/t1.md", "src/scp.rs", "notes"], T1_IDS = [SSH, SCP];
+const Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+function proc(id, name, o = {}) {
+  return { id, pid: o.pid ?? 100, name, argv: o.argv ?? [name], argc: 1, terminal: o.terminal ?? null, tab: 1, agent: null, parent: o.parent ?? null, running: o.running ?? true,
+    started: o.started, ended: o.ended ?? null, count: 1, at: o.at ?? null, trail: [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0,
+    read_out: 0, written_out: 0, last30: Z30(), outside: false };
+}
+const row = (id, did, t) => [id, did, 1, t, { [did]: t }];
+const entry = (path, who, o = {}) => { const w = [...who].sort((a, b) => a[3] - b[3]); return { path, did: w.at(-1)[1], last: w.at(-1)[3], score: 1, who: w, ...o }; };
+// (Picture SEQ at T: T1's ssh reads the key (its alert), reads src/t1.rs, writes src/shared.rs and makes notes/t1.md, at
+// T - 50; with SCP, T1's scp ended a moment ago, having read src/scp.rs; T3's sleep runs, touching nothing; with RG, T3's rg
+// reads src/shared.rs and src/t3.rs at T - 40. src/plain.rs: untouched, the space's map.)
+function scene(seq, T, o = {}) {
+  const t1 = T - 50, t3 = T - 40, started = T - 60_000;
+  const procs = [
+    proc(SSH, "ssh", { terminal: T1, argv: ["ssh", "pc"], started, at: KEY, files: [[KEY, 1, t1], ["src/t1.rs", 1, t1], ["src/shared.rs", 1, t1], ["notes/t1.md", 1, t1]],
+      places: [[KEY, "read", t1], ["src/t1.rs", "read", t1], ["src/shared.rs", "write", t1], ["notes/t1.md", "new", t1]] }),
+    proc(SLEEP, "sleep", { terminal: T3, argv: ["sleep", "10"], started: T - 5000 }),
+  ];
+  if (o.scp) procs.push(proc(SCP, "scp", { terminal: T1, argv: ["scp", "a", "pc:"], started: T - 3000, running: false, ended: T - 900, at: "src/scp.rs", files: [["src/scp.rs", 1, T - 1000]] }));
+  if (o.rg) procs.push(proc(RG, "rg", { terminal: T3, argv: ["rg", "int", "."], started: T - 2000, at: "src/t3.rs", files: [["src/shared.rs", 1, t3], ["src/t3.rs", 1, t3]],
+    places: [["src/shared.rs", "read", t3], ["src/t3.rs", "read", t3]] }));
+  const files = [entry("src/t1.rs", [row(SSH, "read", t1)]), entry("src/shared.rs", o.rg ? [row(SSH, "write", t1), row(RG, "read", t3)] : [row(SSH, "write", t1)]),
+    entry("notes/t1.md", [row(SSH, "new", t1)]), { path: "src", folder: true, score: 1 }, { path: "notes", folder: true, score: 1 }, { path: "src/plain.rs" }];
+  if (o.scp) files.push(entry("src/scp.rs", [row(SCP, "read", T - 1000)]));
+  if (o.rg) files.push(entry("src/t3.rs", [row(RG, "read", t3)]));
+  return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [entry(KEY, [row(SSH, "read", t1)], { sensitive: true })],
+    alerts: [{ path: KEY, proc: SSH, at: t1, kind: "read" }], unseen: 1, hidden_reads: 0, missed: 0 };
+}
+const TERM = id => ({ pane: `p${id}`, terminal: id === 1 ? T1 : T3, tab: "tb1", title: "zsh", name: null, focused: id === 1, zoomed: false });
+const PANE = { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: T1, shown: null, agent: null, cwd: "/" };
+const PANE_REC = { tok1: { pane: "p50", beside: "p1", point: RIFT, at: 1 } };
+// (A pane copy beside the layout's: opened as Herdr opens a mod pane, drawn as Herdr draws every copy.)
+const draws = (w, extra) => async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); if (!H().dead.has(w.root)) S.draw(w.root); for (const v of extra) if (!H().dead.has(v)) S.draw(v); await S.settle(); };
+const byIdIn = (v, id) => S.tree(v).all.find(n => S.idOf(n) === id) ?? null;
+const idsIn = v => S.tree(v).all.map(n => S.idOf(n)).filter(Boolean);
+const rowOf = (m, p) => { const k = m.L?.rowOf?.get(p); return k === undefined ? null : m.L.row?.get(k) ?? null; };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+const num = s => { const t = String(s ?? "").replace(/[^0-9.k]/g, ""); return t === "" ? null : Number(t); };
+
+// What view V draws of T1 now (its words, for the message): every place T1's activity could show.
+function ofT1(v) {
+  const m = v.monitor, L = m.L, ids = new Set(idsIn(v)), out = [];
+  for (const p of T1_PATHS) {
+    const r = rowOf(m, p);
+    if (r && r.live && !r.unlit && !r.gray) out.push(`tree row ${p}`);
+    if (ids.has(`files-name:${p}`)) out.push(`files row ${p}`);
+  }
+  if (ids.has("files-kind:src/shared.rs:write")) out.push("ssh's write on src/shared.rs (files Inspector)");
+  const sh = rowOf(m, "src/shared.rs");
+  if (sh?.live && sh.color && m.hues && sh.color === m.hues.palette?.[m.hues.of?.get(SSH)]) out.push("src/shared.rs in ssh's colour");
+  for (const id of T1_IDS) {
+    if (ids.has(`insp-proc:${id}`)) out.push(`process row ${id}`);
+    if (m.flow?.byId?.has?.(id)) out.push(`cable ${id}`);
+    if (L?.circles?.some(c => c.id === id)) out.push(`comet ${id}`);
+  }
+  for (const r of [...(m.flow?.ripples ?? []), ...(m.flow?.sparks ?? [])]) if (T1_IDS.includes(r.by) || T1_PATHS.includes(r.path)) out.push(`ripple ${r.by} ${r.path}`);
+  if (L?.alarms?.size) out.push(`red ${[...L.alarms]}`);
+  for (const id of ["insp-hist", "files-hist"]) { const t = text(byIdIn(v, id)); if (/\bssh\b|\bscp\b|t1\.rs|t1\.md|scp\.rs|id_ed25519/.test(t)) out.push(`${id}: ${t.slice(0, 60)}`); }
+  return out;
+}
+// The counts view V draws: each chip (the top bar's, else the files strip's), the live files (the files Inspector's head or
+// its strip), the process Inspector's head (running).
+function counts(v) {
+  const chip = k => { for (const id of [`top-kind:${k}`, `strip-kind:${k}`]) { const n = byIdIn(v, id); if (n) return num(text(n)); } return null; };
+  const head = byIdIn(v, "files-head"), strip = byIdIn(v, "list-strip:files");
+  const stripK = strip ? (strip.kidsResolved ?? strip.kids ?? []).filter(x => x && typeof x === "object")[1] : null;
+  return { read: chip("read"), write: chip("write"), new: chip("new"), gone: chip("gone"), alert: chip("alert"),
+    live: head ? num(text(head)) : stripK ? num(text(stripK)) : null, running: num(text(byIdIn(v, "insp-head"))) };
+}
+// Frames for MS, a picture every 250 ms (T1 busy throughout; RG from its picture on), each frame looked at: what of T1 it
+// draws (none expected) and its counts.
+async function busy(w, all, ms, o = {}) {
+  const seen = [], cs = [];
+  for (let t = 0; t < ms; t += 50) {
+    if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(scene(w.seq, H().clock, o)); }
+    await all(50);
+    for (const v of w.views) { const x = ofT1(v); if (x.length) seen.push(`${v.monitor.form} at ${t} ms: ${x.join(", ")}`); cs.push([v.monitor.form, counts(v)]); }
+  }
+  return { seen, cs };
+}
+// (A world showing RIFT: the layout (VIEW "layout"), or a docked pane beside T1 (VIEW "pane"), at SIZE.)
+async function open(view, o = {}) {
+  const pane = view === "pane", size = o.size ?? (pane ? [900, 800] : [1800, 1100]);
+  const w = await world({ pics: [scene(0, START, { scp: true })], size, history: o.history ?? "off", claim: false,
+    ...(pane ? { props: { dock: "tok1" }, panes: [TERM(1), PANE, TERM(3)], focused: FOCUS, shared: { "comet.panes": PANE_REC, ...(o.shared ?? {}) } } : { panes: o.panes ?? [TERM(1), TERM(3)], focused: FOCUS, shared: o.shared ?? {} }) });
+  // (The pane's copy is the one in pane p50: Herdr ends it with its pane, its tab or its space.)
+  if (pane) S.inPane(w.root, "p50");
+  w.views = [w.root];
+  const all = draws(w, []);
+  await all(10); await all(10);
+  return { w, all, m: w.monitor() };
+}
+// RAM's side column dragging T3's HEAP row (shared ram.track.drag), let go over the pane (its own window observers).
+async function dropOnPane(w, all) {
+  const box = { x: 0, y: 0, width: 900, height: 800 }, ev = (x, y, more = {}) => ({ position: { x, y }, local_position: { x, y }, bounds: box, modifiers: {}, ...more });
+  S.setShared("ram.track.drag", { at: Date.now(), space: RIFT, terminal: T3, label: "&3 sleep 10" });
+  await all(); await all(30);
+  const root = () => S.tree(w.root).root;
+  w.fire(root(), "on_window_mouse_move", ev(300, 200, { pressed_button: "left" })); await all();
+  w.fire(root(), "on_window_mouse_up:left", ev(300, 200, { button: "left", click_count: 1 })); await all(60);
+  S.setShared("ram.track.drag", null);
+  await all(); await all(10);
+}
+// RAM's comet button taking the row (main.js cometMark "track": the mark, then comet.track).
+async function dropOnButton(all) {
+  S.setShared("comet.mark", { space: RIFT, at: Date.now() });
+  S.setShared("comet.track", { space: RIFT, terminal: T3, label: "&3 sleep 10", at: Date.now() });
+  await all(); await all(10);
+}
+// The search typed in the field as he types it, Esc to leave it (kept).
+async function searchFor(w, all, what) {
+  await w.click("top-find");
+  for (const ch of what) await w.key(ch, { key_char: ch });
+  await w.key("escape");
+  await all(); await all(10);
+}
+const T3_ONLY = c => c.read === 0 && c.write === 0 && c.new === 0 && c.alert === 0 && (c.live === null || c.live === 0);
+const T3_RG = c => c.read === 2 && c.write === 0 && c.new === 0 && c.alert === 0 && (c.live === null || c.live === 2);
+
+// ---- 1-3. a narrowed view shows only its target ----------------------------------------------------------------------------
+for (const [n, view, how] of [[1, "pane", "drop"], [2, "layout", "button"], [3, "layout", "search"], [3, "pane", "search"]]) {
+  if (!on(n)) continue;
+  const what = `${n} ${view}, ${how === "drop" ? "T3's HEAP row let go on the pane" : how === "button" ? "T3's HEAP row let go on RAM's comet button" : "a search for rg"}`;
+  const { w, all, m } = await open(view, { history: 300 });
+  // (Before: T1 shows, as it is.)
+  await busy(w, all, 600, { scp: true });
+  assert(ofT1(w.root).length > 0 && counts(w.root).alert === 1, `(${what}: before, T1's activity shows: ${ofT1(w.root).slice(0, 3)} ${JSON.stringify(counts(w.root))})`);
+  if (how === "drop") await dropOnPane(w, all);
+  else if (how === "button") await dropOnButton(all);
+  else await searchFor(w, all, "sleep");
+  assert(how === "search" ? m.filters.good === "sleep" : m.tracked()?.terminal === T3, `(${what}: narrowed: ${m.filters.good} ${JSON.stringify(m.tracked())})`);
+  // (T3's sleep alone, touching nothing: as he saw it, nothing at all should move.)
+  const idle = await busy(w, all, 3000, { scp: true });
+  assert(!idle.seen.length, `${what}: T3 idle, T1 busy: nothing of T1 drawn (8ac49200: ${idle.seen[0]})`);
+  const badIdle = idle.cs.find(([, c]) => !T3_ONLY(c));
+  assert(!badIdle, `${what}: every count T3's (none) at every frame: the chips, ⚠, the live files (8ac49200: ${JSON.stringify(badIdle)})`);
+  assert(m.L?.comets?.some(c => c.id === SLEEP) && (!byIdIn(w.root, "insp-list") || byIdIn(w.root, `insp-proc:${SLEEP}`)), `${what}: T3's sleep listed in the process Inspector`);
+  // (T3's rg reads src/shared.rs, which ssh writes, and src/t3.rs; a search for rg now.)
+  if (how === "search") { await w.click("top-find"); for (let i = 0; i < 5; i++) await w.key("backspace"); for (const ch of "rg") await w.key(ch, { key_char: ch }); await w.key("escape"); await all(); }
+  const rgB = await busy(w, all, 3000, { scp: true, rg: true });
+  assert(!rgB.seen.length, `${what}: T3's rg busy too: still nothing of T1 drawn (8ac49200: ${rgB.seen[0]})`);
+  const last = rgB.cs.filter(([f]) => f === m.form).at(-1)[1], badRg = rgB.cs.slice(-10).find(([, c]) => !T3_RG(c));
+  assert(!badRg, `${what}: the counts rg's two files alone (read 2, none written, made or alerted; 2 live files) (8ac49200: ${JSON.stringify(badRg)})`);
+  const shared = rowOf(m, "src/shared.rs");
+  assert(shared?.live && !shared.unlit && !idsIn(w.root).includes("files-kind:src/shared.rs:write"), `${what}: src/shared.rs a row of rg's read alone (8ac49200: ssh's write on it too) (${JSON.stringify(shared && { live: shared.live, did: shared.did })})`);
+  if (view === "layout" && how === "search") {
+    // (The hint words: the process Inspector's list counts T3's alone.)
+    await w.hover("insp-list");
+    const hint = text(w.byId("hint-text"));
+    assert(/\(2\)/.test(hint) || /\(1\)/.test(hint), `${what}: the list's words count the target's comets alone (${hint})`);
+    await w.hover("insp-list", false);
+  }
+  // (Untracked, or the search cleared: T1 back at once.)
+  if (how === "search") { await w.click("top-find"); for (let i = 0; i < 5; i++) await w.key("backspace"); await w.key("escape"); }
+  else if (view === "pane") { const x = byIdIn(w.root, "top-track-x"); assert(x, `(${what}: the chip's ✕ drawn)`); w.bubble(x, "on_click", { click_count: 1, modifiers: {} }, S.tree(w.root)); }
+  else await w.click("top-track-x");
+  await all();
+  w.seq++; w.core.push(scene(w.seq, H().clock, { scp: true, rg: true }));
+  await all(50); await all(50);
+  const back = counts(w.root);
+  assert(!m.tracked() && !m.filters.good && back.alert === 1 && back.write === 1 && back.new === 1 && back.read >= 4, `${what}: untracked: T1 back at once, every count with it (${JSON.stringify(back)})`);
+  assert(ofT1(w.root).some(x => x.startsWith("tree row")) && byIdIn(w.root, `insp-proc:${SSH}`), `${what}: T1's rows and ssh's process row back (${ofT1(w.root).slice(0, 4)})`);
+  noErrors(w);
+  pass(`${what}: T3 alone at every frame for 6 s, nothing of T1's (no tree or files Inspector row, comet, cable, ripple, process or history row, red; src/shared.rs rg's read alone); every count T3's; then T1 back at once`);
+}
+
+// ---- 4. a pick outside the target dropped as the narrowing starts ----------------------------------------------------------
+if (on(4)) {
+  const { w, all, m } = await open("layout");
+  await busy(w, all, 600, { rg: true });
+  await w.click(`insp-proc:${SSH}`);
+  assert.equal(m.sel, `circle:${SSH}`, "(4: ssh picked)");
+  await dropOnButton(all);
+  await busy(w, all, 500, { rg: true });
+  assert(m.sel === null && !text(w.byId("comet-inspector")).startsWith("ssh") && !ofT1(w.root).length, `4: tracking T3: ssh's pick dropped, its card gone (8ac49200: ${m.sel}; ${ofT1(w.root).slice(0, 3)})`);
+  await w.click("top-track-x"); await all();
+  await busy(w, all, 300, { rg: true });
+  assert(m.sel === null, "4: untracked: the old pick doesn't come back (it was dropped)");
+  await w.click(`insp-proc:${RG}`);
+  await dropOnButton(all);
+  await busy(w, all, 500, { rg: true });
+  assert.equal(m.sel, `circle:${RG}`, "4: a pick inside the target stays");
+  noErrors(w);
+  pass("4: a pick outside the target is dropped as the narrowing starts (its card gone, not back after it); one inside it stays");
+}
+
+// ---- 5. closing ends what comet watched -----------------------------------------------------------------------------------------
+if (on(5)) {
+  // (a) Tracked in a pane; Herdr closes its tab (the pane with it: its copy's close() while Herdr still lists it); comet docked
+  // again (RAM's dock: a new pane, its record); nothing tracked, no space; the same space picked: not tracked.
+  if (part("a")) {
+    const { w, all, m } = await open("pane");
+    await dropOnPane(w, all);
+    assert(m.tracked()?.terminal === T3, "(5a: the pane tracks T3)");
+    S.run("pane.close", { pane: "p50" });
+    await all(); await all(300);
+    assert(H().dead.has(w.root), "(5a: the pane's copy ended with its tab)");
+    H().panes = [TERM(1), TERM(3), { ...PANE, pane: "p60" }];
+    S.setShared("comet.panes", { tok2: { pane: "p60", beside: "p1", at: Date.now() } });
+    const v = S.open(w.mod.main.default, { dock: "tok2" }, "p60");
+    w.views = [v];
+    const all2 = draws({ root: v }, []);
+    await all2(10); await all2(10);
+    const n = v.monitor;
+    assert(!n.space && !w.h.shared.get("comet.track") && !byIdIn(v, "top-track"), `5a: its tab closed, comet docked again: no space, nothing tracked (8ac49200: comet.track ${JSON.stringify(w.h.shared.get("comet.track"))})`);
+    S.call(v, "event", cx => n.nav.point(RIFT, "rift", cx));
+    await all2(10); await all2(10);
+    assert(n.space?.id === RIFT && !n.tracked() && !byIdIn(v, "top-track"), `5a: rift picked in it again: shown, not tracked (8ac49200: ${JSON.stringify(n.tracked())})`);
+    noErrors(w);
+  }
+  // (b) The layout marked and tracked, a pane showing the space too; the layout's ✕; open again: nothing.
+  if (part("b")) {
+    const { w, all, m } = await open("layout", { shared: { "comet.panes": PANE_REC }, panes: [TERM(1), PANE, TERM(3)] });
+    const p = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    const all2 = draws(w, [p]);
+    await dropOnButton(all2); await all2(10);
+    assert(m.tracked()?.terminal === T3 && p.monitor.tracked()?.terminal === T3, "(5b: the layout and the pane track T3)");
+    await w.hover("top-close");
+    assert(text(w.byId("hint-text")).includes("stop tracking &3 sleep 10"), `5b: the ✕'s words say the tracking stops (${text(w.byId("hint-text"))})`);
+    await w.hover("top-close", false);
+    await w.click("top-close"); await all2(); await all2(10);
+    assert(!w.h.shared.get("comet.mark") && !w.h.shared.get("comet.track"), `5b: the layout's ✕: no mark, nothing tracked (8ac49200: comet.track ${JSON.stringify(w.h.shared.get("comet.track"))}, a pane showing its space kept it)`);
+    await S.closeCopy(w.root);
+    const v = S.open(w.mod.main.default, {});
+    const all3 = draws({ root: v }, [p]);
+    await all3(10); await all3(10);
+    assert(!v.monitor.space && !v.monitor.tracked() && !byIdIn(v, "top-track") && !p.monitor.tracked(), "5b: open again: no space, nothing tracked, in the layout and the pane");
+    noErrors(w);
+  }
+  // (c) Marked and tracked; ← RAM (comet's own back: a layout switch, its copy ended); back: kept.
+  if (part("c")) {
+    const { w, all, m } = await open("layout");
+    await dropOnButton(all);
+    w.h.ran.length = 0;
+    await w.click("top-back");
+    assert(w.h.ran.some(x => x.name === "layout.switch"), "(5c: ← RAM switched the layout)");
+    await S.closeCopy(w.root);
+    assert(w.h.shared.get("comet.mark")?.space === RIFT && w.h.shared.get("comet.track")?.terminal === T3, "5c: ← RAM: the mark and the track kept (a switch, not a close)");
+    const v = S.open(w.mod.main.default, {});
+    const all2 = draws({ root: v }, []);
+    await all2(10); await all2(10);
+    assert(v.monitor.space?.id === RIFT && v.monitor.tracked()?.terminal === T3 && byIdIn(v, "top-track"), "5c: back in comet: the same space, T3 tracked, its chip");
+    noErrors(w);
+  }
+  // (d) Every copy ended (a quit: the layout's and the pane's close()); Herdr's next start (a new VM: the panes it brings back,
+  // shared.json as it was): nothing shown, nothing tracked, comet-core asked to stop recording rift.
+  if (part("d")) {
+    const { w, all, m } = await open("layout", { shared: { "comet.panes": PANE_REC }, panes: [TERM(1), PANE, TERM(3)] });
+    const p = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    const all2 = draws(w, [p]);
+    await dropOnButton(all2); await all2(10);
+    assert(m.space?.id === RIFT && p.monitor.space?.id === RIFT && m.tracked(), "(5d: both show rift, T3 tracked)");
+    await Promise.all([S.closeCopy(w.root), S.closeCopy(p)]);
+    const kept = Object.fromEntries(["comet.mark", "comet.track", "comet.panes", "comet.open"].map(k => [k, w.h.shared.get(k) ?? null]));
+    const later = H().clock + 60_000;
+    const w2 = await world({ fresh: true, clock: later, pics: [scene(1, later, { rg: true })], size: [1800, 1100], claim: false, opened: [RIFT],
+      panes: [TERM(1), PANE, TERM(3)], focused: FOCUS, shared: { ...kept, "comet.mark": kept["comet.mark"] ?? { space: RIFT, at: 1 } } });
+    const p2 = S.open(w2.mod.main.default, { dock: "tok1" }, "p50");
+    const all3 = draws(w2, [p2]);
+    await all3(10); await all3(10); await all3(50);
+    const L2 = w2.monitor();
+    assert(!L2.space && !p2.monitor.space && !w2.h.shared.get("comet.mark") && !w2.h.shared.get("comet.track"), `5d: a quit, a fresh start: the layout and the restored pane show no space, nothing tracked (8ac49200: ${L2.space?.id} ${p2.monitor.space?.id} ${JSON.stringify(w2.h.shared.get("comet.track"))})`);
+    assert(!w2.h.shared.get("comet.panes")?.tok1?.point && w2.h.shared.get("comet.panes")?.tok1?.pane === "p50", "5d: the pane's record kept, its pick dropped");
+    assert(w2.core.calls.some(c => c[0] === "close" && c[2] === RIFT), `5d: comet-core asked to stop recording rift (${JSON.stringify(w2.core.calls.filter(c => c[0] === "open" || c[0] === "close"))})`);
+    noErrors(w2);
+    // (A mark RAM wrote since the start (its `at` after the VM began): kept; then a hot reload's copy (comet ran in this VM): nothing forgotten.)
+    const later3 = H().clock + 60_000;
+    const w3 = await world({ fresh: true, clock: later3, start: false, pics: [scene(1, later3)], size: [1800, 1100], claim: false, opened: [RIFT], panes: [TERM(1), TERM(3)], focused: FOCUS,
+      shared: { "comet.mark": null } });
+    await S.advance(1000);
+    w3.h.shared.set("comet.mark", { space: RIFT, at: Date.now() });
+    w3.h.shared.set("comet.track", { space: RIFT, terminal: T3, label: "&3 sleep 10", at: Date.now() });
+    await S.advance(20);
+    const v3 = w3.open();
+    const all4 = draws({ root: v3 }, []);
+    await all4(10); await all4(10);
+    assert(v3.monitor.space?.id === RIFT && v3.monitor.tracked()?.terminal === T3, "5d: a mark and a track RAM wrote since Herdr's start: kept by comet's first copy");
+    await S.closeCopy(v3);
+    const v4 = S.open(w3.mod.main.default, {});
+    const all5 = draws({ root: v4 }, []);
+    await all5(10); await all5(10);
+    assert(v4.monitor.space?.id === RIFT && v4.monitor.tracked()?.terminal === T3, "5d: a later copy of the same VM (a switch back, a hot reload's): nothing forgotten");
+    noErrors(w3);
+  }
+  // (e) A pane's own move (Dock where?) to another tab: not a close: the track kept.
+  if (part("e")) {
+    const { w, all, m } = await open("pane");
+    await dropOnPane(w, all);
+    assert(m.tracked()?.terminal === T3, "(5e: the pane tracks T3)");
+    H().spaces = [{ ...H().spaces[0], tabs: [...H().spaces[0].tabs, { id: "tb2", index: 2, name: "2", active: false }] }];
+    H().panes = [...H().panes, { pane: "p7", terminal: "w1:p7", tab: "tb2", title: "zsh", name: null, focused: false, zoomed: false }];
+    S.call(w.root, "event", cx => m.nav.moveTo({ kind: "tab", tab: "tb2", space: RIFT, spaceName: "rift", label: "2" }, cx));
+    for (let i = 0; i < 10; i++) await all(60);
+    assert(H().dead.has(w.root) || w.h.paneClosed?.some(x => x.pane === "p50"), `(5e: the old pane closed by the move: ${JSON.stringify(w.h.paneClosed)})`);
+    assert.equal(w.h.shared.get("comet.track")?.terminal, T3, "5e: a pane's own move keeps the track (not a close)");
+    noErrors(w);
+  }
+  pass("5: closing ends what comet watched: a pane's tab closed by Herdr, then docked again: nothing tracked, no space (rift picked again: not tracked); the layout's ✕ with a pane on its space: no mark, no track, open again: nothing; ← RAM and back: kept; a quit and a fresh start: nothing shown or tracked in the layout or the restored pane, comet-core asked to stop recording; a mark RAM wrote since the start kept; a later copy of the same VM forgets nothing; a pane's own move keeps the track");
+}
+
+console.log(`\n${passed} passed`);
