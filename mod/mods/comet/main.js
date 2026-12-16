@@ -5329,12 +5329,17 @@ export class Monitor {
   }
   // The pane back from a close Herdr didn't carry out (unshut, shutClick): nothing counts it as closing (Nav keptOpen, while
   // Herdr still lists it), its view drawn again, the hint line saying it didn't close. Whether it came back.
+  // ((FIX-2Cb, REV-CAP-2Cm's Nit 2) What its ✕ does right after "Herdr didn't close this pane": the hint line cuts its words
+  // to the pane's width (draw.js hintLine, fit), and with "so it stays, showing no space" before it a docked pane 560 px wide
+  // or less lost it ("… showing no space · …"). That part went: the pane shows the empty grid, and once the note is done
+  // its hint line says "This pane shows no space yet: …" (a tail after it cut "its space" at 560 px). Whole down to 556 px
+  // alone in its space's only tab, 423 px with company.)
   shutBack(cx) {
     if (this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return false;
     this.shutSeen = false;
     this.shutAt = null;
     const mine = this.nav.myPane(), lone = Boolean(mine) && this.nav.lone(mine);
-    this.say(`Herdr didn't close this pane, so it stays, showing no space \u00b7 ${lone ? "closing it would close its space" : "its \u2715 closes it"}`, cx);
+    this.say(`Herdr didn't close this pane \u00b7 ${lone ? "closing it would close its space" : "its \u2715 closes it"}`, cx);
     this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
     cx.notify();
     return true;

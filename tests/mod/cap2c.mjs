@@ -1554,7 +1554,8 @@ if (on()) {
   const closing = w => w.h.shared.get("comet.closing") ?? {};
   // (A record with its mark's time shown as its type.)
   const shape = r => r && typeof r === "object" ? { ...r, ...("back" in r ? { back: typeof r.back } : {}) } : r;
-  const DIDNT = /Herdr didn't close this pane, so it stays, showing no space · its ✕ closes it/;
+  // ((FIX-2Cb, REV-CAP-2Cm's Nit 2) What its ✕ does right after "Herdr didn't close this pane": (k).)
+  const DIDNT = /^Herdr didn't close this pane · its ✕ closes it$/;
   // Time on in STEP ms steps, N of them, each copy of VIEWS drawn after each.
   const steps = async (views, n, step = 500) => { for (let i = 0; i < n; i++) { await S.advance(step); for (const v of views) S.draw(v); await S.settle(); } };
   const pressX = async w => {
@@ -1758,7 +1759,7 @@ if (on()) {
   // it would close its space (its ✕ leaves it standing). (CAP-2Ck's rule kept it blank, its ✕ and @ list gone, until a pane
   // or tab joined its space: REV-CAP-2Ck's probe 48, still blank 300 s after his No.)
   {
-    const LONE = /^Herdr didn't close this pane, so it stays, showing no space · closing it would close its space$/;
+    const LONE = /^Herdr didn't close this pane · closing it would close its space$/;
     const w = await moverWorld();
     // ((FIX-2Cb) Herdr's rule is every host's now (stub.mjs newHost); this question is this check's own race.)
     w.h.closeSpaceOk = "its tab-mates gone before Herdr ran its close (CAP-2Cm's race)";
@@ -1814,7 +1815,7 @@ if (on()) {
   // entry gone, its record back and marked. (While Herdr's question is open its dialog's dim takes every click: a click that
   // reaches the pane means none is.) (It stayed blank for good: no click handler in the blank frame.)
   for (const how of ["with company", "alone in its space's only tab"]) {
-    const LONE = /^Herdr didn't close this pane, so it stays, showing no space · closing it would close its space$/;
+    const LONE = /^Herdr didn't close this pane · closing it would close its space$/;
     const w = await moverWorld(), at = `(j) ${how}`, lone = how.startsWith("alone");
     const click = async () => { w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 300, y: 300 }, modifiers: {} }); await S.settle(); S.draw(w.root); await S.settle(); };
     w.h.statusFails = true;
@@ -1845,6 +1846,29 @@ if (on()) {
     await steps([w.root], 6);
     await click();
     assert.deepEqual([blank(w.root), (w.h.statusAsks ?? 0) - after, w.h.ran.filter(x => x.name === "pane.close").length], [false, 0, 1], `${at}: 3 s on and clicked again: still drawn, no more asks, no second close`);
+    noErrors(w);
+  }
+  // (k) ((FIX-2Cb, REV-CAP-2Cm's Nit 2 and probe 47) The words it comes back with, drawn at a docked pane's widths: what its
+  // ✕ does right after "Herdr didn't close this pane", whole at 560 px (and at 480 with company), as much of it as fits
+  // narrower. (With "so it stays, showing no space" first, 560 px drew "… showing no space · …" and 480 "… showing n…".)
+  for (const how of ["with company", "alone in its space's only tab"]) {
+    const w = await moverWorld(), at = `(k) ${how}`, lone = how.startsWith("alone");
+    if (lone) { w.h.closeSpaceOk = "its tab-mates gone before Herdr ran its close, as (h)"; w.h.commandLag = 100; } else w.h.commandLag = 1e8;
+    await pressX(w);
+    if (lone) {
+      for (let i = w.h.panes.length - 1; i >= 0; i--) if (["p1", "p9"].includes(w.h.panes[i].pane)) w.h.panes.splice(i, 1);
+      w.h.spaces = w.h.spaces.map(s => s.id === RIFT ? { ...s, tabs: s.tabs.filter(t => t.id === "tb1") } : s);
+      await steps([w.root], 1);
+      w.h.statusOverlays = [];
+    }
+    await steps([w.root], 22);
+    assert(!blank(w.root), `${at}: back (${words(w.root)})`);
+    const said = lone ? "Herdr didn't close this pane \u00b7 closing it would close its space" : "Herdr didn't close this pane \u00b7 its \u2715 closes it";
+    assert.equal(w.monitor().note?.text, said, `${at}: its words, what its \u2715 does right after what happened`);
+    for (const [width, drawn] of lone ? [[900, said], [560, said], [480, "Herdr didn't close this pane \u00b7 closing it would"]] : [[560, said], [480, said], [400, "Herdr didn't close this pane \u00b7 its \u2715"]]) {
+      await w.resize(width, 700);
+      assert(hintText(w).startsWith(drawn), `${at}, ${width} px: drawn, "${drawn}" (${hintText(w)})`);
+    }
     noErrors(w);
   }
   pass("(CAP-2Ch, REV-CAP-2Cg's Nit 3; CAP-2Ci, the lead's call 1) a close Herdr never carries out, the pane's copy running: nothing drawn up to SHUT_WAIT_MS, then the pane draws its view again, its hint line saying it didn't close, its comet.closing entry and its CLOSING mark gone, its record back showing nothing and marked as come back; the cap's watch leaves it alone until he acts on it: a space picked in it ((CAP-2Cj) it's the one kept from then: stamped as the newest, the other comet pane closed at once, once, the hint line in a move's words, Herdr carrying out that close or refusing it too), its ✕ (asked again, marked again when back again), its own move (a move as ever); for its ✕, its own move, RAM's close and the cap's watch");

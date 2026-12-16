@@ -52,5 +52,17 @@
   "main.js",
   "    this.state = \"none\";\n    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n    cx.notify();\n  }\n  joinsBack()",
   "    this.state = \"closed\";\n    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n    cx.notify();\n  }\n  joinsBack()"
+ ],
+ [
+  "FIX2CB-9 (REV-CAP-2Cm's Nit 2) the come-back words in the old order: \"so it stays, showing no space\" before what its ✕ does, cut at 560 px",
+  "main.js",
+  "    this.say(`Herdr didn't close this pane \\u00b7 ${lone",
+  "    this.say(`Herdr didn't close this pane, so it stays, showing no space \\u00b7 ${lone"
+ ],
+ [
+  "FIX2CB-10 (REV-CAP-2Cm's Nit 2) a tail after a lone pane's words: at 560 px the line cuts \"its space\"",
+  "main.js",
+  "\"closing it would close its space\" : \"its \\u2715 closes it\"}`",
+  "\"closing it would close its space \\u00b7 it stays, showing no space\" : \"its \\u2715 closes it\"}`"
  ]
 ]
