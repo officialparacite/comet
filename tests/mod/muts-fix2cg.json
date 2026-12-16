@@ -52,5 +52,17 @@
   "main.js",
   "    n.text = said;\n    this.showHint(true);",
   "    n.text = said;"
+ ],
+ [
+  "FIX2CG-9 shutBack says a pane with company's words whatever the panes: a pane back alone in its space's only tab says its ✕ closes it until backNow puts it right, a loop check on",
+  "main.js",
+  "    this.say(this.backSaid(lone), cx);",
+  "    this.say(this.backSaid(false), cx);"
+ ],
+ [
+  "FIX2CG-10 shutBack says the lone words whatever the panes: a pane back with company says closing it would close its space until backNow puts it right, a loop check on",
+  "main.js",
+  "    this.say(this.backSaid(lone), cx);",
+  "    this.say(this.backSaid(true), cx);"
  ]
 ]
