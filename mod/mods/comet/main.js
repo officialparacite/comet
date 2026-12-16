@@ -2773,10 +2773,16 @@ export class Monitor {
   // rows), the row waits of a flow seconds behind 10-17 ms of a rows' render (3,309 rows, all but 2 waiting), the rows'
   // index for the places the flow's first step made 11-15 ms of the next, the glide after the take hundreds of rows on
   // their way; two WorldPart renders cut. Off: unmarked (-Infinity), as before.
+  // ((MEM-2C3b) With the switch off, the first rows' kinds all the same (unseenKinds; the marking, the flow's step and the
+  // frameless warming stay the switch's: the first two change what the first frame back draws). Traced on the Cloud Desktop
+  // (m2c3b-t1, his look, the 2c path): at each comet -> RAM switch the pane's first WorldPart render back took 42.5, 37 and
+  // 42.4 ms (Herdr cuts at 50), no collection in it; its kinds 14-21 ms of that (1.4-1.8 ms in the renders after): it drew
+  // a picture taken off screen, so every kind was worked out there, and dropping the List's kinds of the picture drawn
+  // before the spell (its last hold) freed that picture there (refcount). f2c-old-p1's two cut renders were such renders.)
   unseenMark() {
     const mv = this.list?.rowMove;
     if (!mv) return;
-    if (!showOn(shared(SHOW_BUSY))) { mv.unseenTo = -Infinity; return; }
+    if (!showOn(shared(SHOW_BUSY))) { mv.unseenTo = -Infinity; if (!this.closed && !this.swap && this.L?.mode === "tree") this.unseenKinds(); return; }
     mv.unseenTo = Infinity;
     if (this.closed || this.swap || this.L?.mode !== "tree") return;
     const F = this.flow;

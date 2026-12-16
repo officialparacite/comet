@@ -1,4 +1,6 @@
 [
  ["MEM2C3B-0 (comment only) the loop's let-go words", "main.js", "a picture no view draws.)\n        pic = null;", "a picture that no view draws.)\n        pic = null;"],
- ["MEM2C3B-1 the applied picture kept in the loop's frame (MEM-2C3's node leftover: ~7.5 MB on the old path)", "main.js", "a picture no view draws.)\n        pic = null;", "a picture no view draws.)"]
+ ["MEM2C3B-1 the applied picture kept in the loop's frame (MEM-2C3's node leftover: ~7.5 MB on the old path)", "main.js", "a picture no view draws.)\n        pic = null;", "a picture no view draws.)"],
+ ["MEM2C3B-2 a spell with Busy folders open off works out no kinds (the first render back at each comet -> RAM switch works them all out: 14-21 ms of 37-43 on the Cloud Desktop)", "main.js", "{ mv.unseenTo = -Infinity; if (!this.closed && !this.swap && this.L?.mode === \"tree\") this.unseenKinds(); return; }", "{ mv.unseenTo = -Infinity; return; }"],
+ ["MEM2C3B-3 the switch-off spell's kinds only for a copy not in tree mode", "main.js", "{ mv.unseenTo = -Infinity; if (!this.closed && !this.swap && this.L?.mode === \"tree\") this.unseenKinds(); return; }", "{ mv.unseenTo = -Infinity; if (!this.closed && !this.swap && this.L?.mode !== \"tree\") this.unseenKinds(); return; }"]
 ]

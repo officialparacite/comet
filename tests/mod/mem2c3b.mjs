@@ -3,12 +3,18 @@
 //    view asked and applied a picture (changesTake) and then waits on the other's asks keeps none of the pictures it
 //    applied once the Feed and both views have moved on (WeakRefs after collections): MEM-2C3's node leftover on the
 //    old path (gl.mjs, his reel: the layout's loop frame held its last applied picture, with its change logs, ~7.5 MB).
+// 2. A docked pane's first render back after a spell off screen (comet's own layout shown) with Settings › Show › Busy
+//    folders open off, a picture taken off screen: its rows' kinds were worked out in the spell's turns (main.js
+//    unseenMark: unseenKinds, warmRows), so that render works out none (list.js kindsOf), and the List no longer holds the
+//    picture drawn before the spell (a WeakRef after collections): in Herdr's engine dropping that hold in the render freed
+//    the picture there (refcount). m2c3b-t1 traced each comet -> RAM switch: the pane's first WorldPart render back 37-43 ms
+//    (Herdr cuts at 50), no collection in it, its kinds 14-21 ms of that; f2c-old-p1's two cut renders were those.
 // Run: node tests/mod/mem2c3b.mjs; MEM2C3B_ONLY=n runs one section.
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import v8 from "node:v8";
 import vm from "node:vm";
-import { world, S, loadMod, riftSpace } from "./harness.mjs";
+import { world, S, loadMod, riftSpace, modFile } from "./harness.mjs";
 
 let passed = 0;
 const pass = what => {
@@ -97,6 +103,52 @@ if (on(1)) {
     assert.deepEqual(left.map(x => `${x.by}:${x.seq}`), [], `no picture a view applied is alive past its take but the Feed's, the views' and the Book's (applied by ${[...forms].join(" and ")}: ${applied.map(x => `${x.by[0]}${x.seq}`).join(" ")})`);
     pass(`1: a view's loop keeps no picture past its take (${applied.length} applied by ${[...forms].join(" and ")}, none alive after collections but the Feed's, the views' and the Book's)`);
   } finally { MP.changesTake = was; }
+}
+
+// ---- 2. A docked pane's first render back: its kinds worked out in the spell, the picture before let go -----------------
+if (on(2)) {
+  const LI = await import(modFile("list"));
+  // (Pictures whose rows are files on screen: 24 files, 3 a folder (words, not numbers: the tree folds numbered names into
+  // one row; few enough that no folder folds busy), read by one program and written by another, so each file row has kinds
+  // to work out.)
+  const DIRS = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel"];
+  const SYL = ["ka", "lo", "mi", "nu", "po", "ra", "si", "tu"], NAMES = Array.from({ length: 48 }, (_, i) => `${SYL[i % 8]}${SYL[Math.floor(i / 8) % 8]}${["x", "y", "z", "w", "v", "q"][Math.floor(i / 8)]}`);
+  const filesPic = (seq, at) => {
+    const files = [];
+    for (let i = 0; i < 24; i++) files.push({ path: `${DIRS[i % 8]}/${NAMES[i]}.rs`, did: i % 2 ? "write" : "read", last: at - 50 - i * 30, score: 1,
+      who: [[K1, "read", 1, at - 400 - i * 30], [K2, "write", 1, at - 50 - i * 30]] });
+    return picture(seq, at, [proc(K1, "kiro", { agent: "kiro", started: at - 60_000 }), proc(K2, "cargo", { started: at - 30_000 })], files);
+  };
+  const w = await world({ spaces: [riftSpace()], pics: [], panes: panesOf(1), focused: FOCUS, claim: false, size: [900, 1000], opened: [RIFT], history: 0,
+    shared: { "comet.panes": recsOf(1), "comet.show.busy": false, layout: "ram" }, props: { dock: "tok1" } });
+  const pane = w.root, m = pane.monitor;
+  let shown = true;
+  const frame = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); if (shown) S.draw(pane); await S.settle(); };
+  let k = 0;
+  const serve = async () => { k++; await frame(700); w.core.push(filesPic(k, H().clock)); w.core.pictures.splice(0, w.core.pictures.length - 1); await frame(0); };
+  for (let i = 0; i < 6; i++) { await serve(); for (let j = 0; j < 20 && (m.pic?.seq !== k || m.staging); j++) await frame(50); }
+  noErrors(w);
+  const fileRows = (m.L?.rows ?? []).filter(r => r?.kind === "file" && r.did).length;
+  assert(m.pic?.seq === 6 && fileRows >= 12 && (m.list.kindsMemo?.size ?? 0) >= 12, `(the pane draws picture 6 with its file rows' kinds worked out: seq ${m.pic?.seq}, ${fileRows} file rows, kinds ${m.list.kindsMemo?.size ?? 0})`);
+  // (Off screen: comet's own layout shown; the ask out then answered just after, so a picture is taken off screen; 6 s of
+  // the spell's turns.)
+  const drawn = new WeakRef(m.pic), went = H().clock;
+  shown = false; S.setShared("layout", "comet");
+  await serve();
+  for (let t = 0; t < 6000; t += 500) await frame(500);
+  const took = m.pic?.seq, laid = (m.L?.now ?? 0) - went;
+  await collect();
+  const heldBefore = drawn.deref() !== undefined;
+  // (Back on screen: its first frame; places made by its renders counted as busy2c 4 counts them.)
+  const k0 = m.list.kindsMemo ?? null, n0 = k0?.size ?? 0, pl = m.list.places;
+  let placesIn = 0;
+  m.list.places = function (...a) { const P0 = this.P, P = pl.apply(this, a); if (w.h.phase === "render" && P !== P0) placesIn++; return P; };
+  try { shown = true; S.setShared("layout", "ram"); S.call(pane, "event", cx => cx.notify()); await frame(16); } finally { m.list.places = pl; }
+  noErrors(w);
+  const miss = m.list.kindsMemo === k0 ? (m.list.kindsMemo?.size ?? 0) - n0 : -1;
+  assert(took === 7 && laid > 0, `(the picture asked before the spell went taken off screen: seq ${took}, laid out ${laid} ms into the spell)`);
+  assert.deepEqual([placesIn, miss, heldBefore], [0, 0, false], `back on screen with Busy folders open off, the first frame's renders made no places (${placesIn}) and worked out no row's kinds (${miss}; -1: every kind of the picture taken off screen, made there), and the picture drawn before the spell was no longer held (${heldBefore ? "held" : "let go"}; 286bc1cd: the List's kinds of it kept it to that render)`);
+  pass(`2: a docked pane back on screen after a spell with Busy folders open off, a picture taken in it: its first frame made no places and worked out no kinds (${n0} kept from the spell's turns), and the picture drawn before the spell was let go in the spell`);
 }
 
 console.log(`mem2c3b: ${passed} passed`);
