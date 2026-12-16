@@ -1,0 +1,26 @@
+[
+[
+"FXM-0 comment only (must survive)",
+"flow.js",
+"    // till a frame draws, put back should that ripple be put back (unpark).)",
+"    // till a frame draws, and put back should that ripple be put back (unpark).)"
+],
+[
+"FXM-1 (item 1) a handed light's Row life from the touch again: the path's light kept the leaving one's (flow.js hand; track2c 29)",
+"flow.js",
+"      if (r0 !== undefined && r0.t > a.t && at > a.t) { const W = this.litWas ??= new Map(); if (!W.has(a.path)) W.set(a.path, r0); this.lit.set(a.path, { t: a.t, at }); this.relit.add(a.path); }\n      else this.litSet(a.path, a.t, at);",
+"      this.litSet(a.path, a.t, at);"
+],
+[
+"FXM-2 (item 1) a handed light's Row life from the leaving touch's light (flow.js hand; track2c 29)",
+"flow.js",
+"this.lit.set(a.path, { t: a.t, at }); this.relit.add(a.path); }",
+"this.lit.set(a.path, { t: a.t, at: r0.at }); this.relit.add(a.path); }"
+],
+[
+"FXM-3 (item 1) a hand-over taken back keeps the staying touch's light: the path's light not put back (flow.js unpark; track2c 29's typed and taken back)",
+"flow.js",
+"if (lw !== undefined) { this.litWas.delete(a.path); this.lit.set(a.path, lw); this.relit.add(a.path); }",
+"if (lw !== undefined) { this.litWas.delete(a.path); }"
+]
+]

@@ -2431,10 +2431,10 @@ SP.pic = (seq, T, prev, ev, run) => {
   return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
 };
 // (A world on rift in the layout with the sparse scene: TAKE(more, run) a picture now, MORE's touches [id, path, kind, dt]
-// at now + dt; FRAMES(ms) a frame every 50 ms, a picture every 250 ms.)
-SP.open = async run0 => {
+// at now + dt; FRAMES(ms) a frame every 50 ms, a picture every 250 ms. ((FIX-2Cm) SH: shared values to start with.)
+SP.open = async (run0, sh = {}) => {
   const ev = [], st = { run: run0, prev: START };
-  const w = await world({ pics: [SP.pic(0, START, null, ev, run0)], size: [1800, 1100], history: "off", claim: false, panes: [TERM(1), TERM(3)], focused: FOCUS, shared: {} });
+  const w = await world({ pics: [SP.pic(0, START, null, ev, run0)], size: [1800, 1100], history: "off", claim: false, panes: [TERM(1), TERM(3)], focused: FOCUS, shared: { ...sh } });
   w.views = [w.root];
   const all = draws(w, []), m = w.monitor();
   await all(10); await all(10);
@@ -2631,6 +2631,53 @@ if (on(28)) {
     assert(!bad.length && N.at(-1).eye, `28p RAM's untrack with ssh's write on src/p.rs after rg's read, rg's first read's ripple on its way: ssh's write drawn from the untrack's frame, the ripple to it rg's until it arrives, rg's eye no sooner than the never-narrowed view draws it (+${Math.round(C)} ms) (${say(bad.length ? bad : N)})`);
   }
   pass("28: fast typing gives back the touches the chips held (👁 then ripples them as with nothing typed); a fresh process's touch at a turn never ripples over a staying one's on its way to that row");
+}
+
+// ---- 29. ((FIX-2Cm, item 1; REV-FIX-2Ci's issue 1, probe 82) a handed light's Row life --------------------------------------
+// (A light a narrowing hands to a staying process (flow.js hand: the row's one ripple gone with the leaving process) came on
+// time, but its Row life counted from the touch, not from the light: the path's kept light is the newest touch's, the leaving
+// one's, so at Row life 0.5 s rg's read of src/plain.rs was never drawn lit, listed or counted, and at 1 s lit 8 frames
+// against the never-narrowed view's 19.) 26n's scene (rg's first picture has rg's read of src/plain.rs and ssh's write of it
+// 18 ms later, rg's cable just born), "rg" typed 10 ms on, at Row life 0.5 s, 1 s and 10 s, against the same pictures never
+// narrowed: the row drawn lit in rg's look for as many frames as the never-narrowed view draws it lit, from no sooner than
+// rg's cable lands, in one run; the files Inspector lists it, and 👁 counts it, exactly while it's drawn lit. And at 0.5 s
+// "rg" typed and taken back before a frame (the hand-over taken back, unpark): every frame as the never-narrowed view's, its
+// end too (the path's light put back as it was). Fails on e031d459 (0.5 s: never lit; 1 s: 8 frames against 19).
+if (on(29)) {
+  const P = "src/plain.rs";
+  for (const life of [0.5, 1, 10]) {
+    if (!part(String(life))) continue;
+    const runs = {};
+    for (const typed of life === 0.5 ? [false, true, "back"] : [false, true]) {
+      const { w, all, m, take, frames } = await SP.open([SSH], { "comet.rowlife": life });
+      take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950); take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(450);
+      const X = H().clock;
+      take([[RG, P, "read", -48], [SSH, P, "write", -30]], [SSH, RG]); await all(10);
+      const F = m.flow, rgC = F.byId.get(RG)?.color, sshC = F.byId.get(SSH)?.color;
+      assert(F.byId.get(RG) && !F.byId.get(RG).grown && m.L?.rowlife === life, `(29: rg's cable just born, Row life ${life} s: ${m.L?.rowlife})`);
+      if (typed === "back") S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("rg", cx); m.filters.setText("", cx); m.filters.typeKey({ key: "escape" }, cx); });
+      else if (typed) S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("rg", cx); m.filters.typeKey({ key: "escape" }, cx); });
+      await w.frame();
+      const seen = [], base = counts(w.root).read;
+      const snap = () => { const L = shownOf(w.root, m, P, typed === true ? rgC : sshC); seen.push({ rel: Math.round(F.now - X), lit: L.lit, eye: L.eye, listed: idsIn(w.root).includes(`files-row:${P}`), read: counts(w.root).read - base, grown: Boolean(F.byId.get(RG)?.grown) }); };
+      snap();
+      for (let t = 0; t < life * 1000 + 2500; t += 50) { if (t % 250 === 0 && t > 0) take(); await all(50); snap(); }
+      runs[typed === "back" ? "b" : typed ? "t" : "c"] = seen;
+      noErrors(w);
+    }
+    const span = a => { const l = a.filter(x => x.lit); return l.length ? `${l[0].rel}..${l.at(-1).rel} (${l.length} frames)` : "never"; };
+    const C = runs.c.filter(x => x.lit).length, T = runs.t, lit = T.filter(x => x.lit), i0 = T.findIndex(x => x.lit);
+    assert(C > 0, `(29: the never-narrowed view draws src/plain.rs lit at Row life ${life} s: ${span(runs.c)})`);
+    assert(lit.length === C && lit.every((x, i) => T[i0 + i] === x) && lit.every(x => x.eye) && lit[0].grown,
+      `29 Row life ${life} s, "rg" typed 10 ms after rg's read of src/plain.rs and ssh's write of it: the row drawn lit in rg's look for as many frames as the never-narrowed view draws it lit (${span(runs.c)}), in one run, from no sooner than rg's cable lands (e031d459: ${span(T)})`);
+    const off = T.filter(x => x.listed !== x.lit || x.read !== (x.lit ? 1 : 0));
+    assert(!off.length, `29 Row life ${life} s: the files Inspector lists src/plain.rs, and 👁 counts rg's read, exactly while the tree draws it lit (${off.slice(0, 4).map(x => `${x.rel}:${x.lit ? "lit" : "-"}${x.listed ? "+listed" : ""} 👁${x.read}`).join(", ")})`);
+    if (runs.b) {
+      const B = runs.b, Cn = runs.c, dif = B.filter((x, i) => !Cn[i] || x.lit !== Cn[i].lit || x.listed !== Cn[i].listed || x.read !== Cn[i].read);
+      assert(B.length === Cn.length && !dif.length, `29 Row life ${life} s, "rg" typed and taken back before a frame: every frame as the never-narrowed view's, its end too (${span(B)} against ${span(Cn)}; ${dif.slice(0, 3).map(x => `${x.rel}:${x.lit ? "lit" : "-"}${x.listed ? "+listed" : ""} 👁${x.read}`).join(", ")})`);
+    }
+  }
+  pass("29: a light a narrowing hands to a staying process counts that process's Row life from its own light: drawn lit, listed and counted for as many frames as a view never narrowed draws it lit, at Row life 0.5 s, 1 s and 10 s");
 }
 
 console.log(`\n${passed} passed`);

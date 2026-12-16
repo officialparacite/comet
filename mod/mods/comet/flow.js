@@ -328,6 +328,8 @@ export class Flow {
     this.handed = null;
     // ((FIX-2Ci, item 4) The touches unpark gave back to the take under way (take: BACK).)
     this.backT = null;
+    // ((FIX-2Cm, item 1) The lights a hand-over replaced since the last drawn frame (hand): path -> {t, at} as it was.)
+    this.litWas = null;
     // ((FIX-2Ce, item 1) The processes whose touch makes each row wait (WAIT_BY: key -> Set of ids, beside `waiting`) or
     // holds its light (LIGHT_BY, beside `lights`), so a turn lets go only of what no process it keeps holds.)
     this.waitBy = new Map();
@@ -352,7 +354,7 @@ export class Flow {
     this.lit.clear(); this.relit.clear();
     this.kl = {}; this.sid = undefined;
     this.drawnIds = undefined; this.drawnTk = undefined; this.takeIds = undefined; this.takeTk = undefined; this.turn = null;
-    this.parked.clear(); this.parkedR = null; this.waitBy.clear(); this.lightBy.clear(); this.drawnKnown = null; this.handed = null; this.backT = null;
+    this.parked.clear(); this.parkedR = null; this.waitBy.clear(); this.lightBy.clear(); this.drawnKnown = null; this.handed = null; this.backT = null; this.litWas = null;
   }
   // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) Another space shown, or the shown one's picture gone (main.js follow, fail):
   // the layout taken and the picture it was of let go with the rest (clear), so nothing holds the old space's layout and
@@ -742,6 +744,9 @@ export class Flow {
       if (!h.size) this.handed.delete(r.key);
       const by = this.lightBy.get(r.key);
       if (by) { by.delete(a.id); if (!by.size) { this.lightBy.delete(r.key); this.lights.delete(r.key); } }
+      // ((FIX-2Cm, item 1) And the path's light as it was before the hand-over.)
+      const lw = this.litWas?.get(a.path);
+      if (lw !== undefined) { this.litWas.delete(a.path); this.lit.set(a.path, lw); this.relit.add(a.path); }
     }
     if (ss.length) { const keys = new Set(this.sparks.map(s => s.key)); this.sparks = [...this.sparks, ...ss.filter(s => !keys.has(s.key))]; this.changed = true; }
     if (R.held.length) this.held = [...this.held, ...R.held];
@@ -774,7 +779,15 @@ export class Flow {
     const at = Math.max(arr, this.landOf(a.id, now));
     if (!(at > now)) return;
     this.lightLater(key, at, a.id);
-    if (Number.isFinite(a.t) && typeof a.path === "string") this.litSet(a.path, a.t, at);
+    // ((FIX-2Cm, item 1; REV-FIX-2Ci's issue 1) Its Row life from that light: the path's kept light is the newest touch's, the
+    // leaving one's (litSet keeps no older touch), so the staying touch lived from its own time, up to a second before its row
+    // lit (at Row life 0.5 s rg's read of src/plain.rs was never drawn lit). The leaving touch's light kept aside (LIT_WAS)
+    // till a frame draws, put back should that ripple be put back (unpark).)
+    if (Number.isFinite(a.t) && typeof a.path === "string") {
+      const r0 = this.lit.get(a.path);
+      if (r0 !== undefined && r0.t > a.t && at > a.t) { const W = this.litWas ??= new Map(); if (!W.has(a.path)) W.set(a.path, r0); this.lit.set(a.path, { t: a.t, at }); this.relit.add(a.path); }
+      else this.litSet(a.path, a.t, at);
+    }
     this.holdBy(this.handed ??= new Map(), key, a.id);
   }
   /** ((FIX-2Ce, item 1) The processes whose light on row KEY is still to come at NOW: their ripples to it on their way, the
@@ -1097,6 +1110,7 @@ export class Flow {
     if (this.parked.size) this.parked.clear();
     this.parkedR = null;
     this.handed = null;
+    this.litWas = null;
     const K = this.known;
     if (this.waiting.size) for (const k of [...this.waiting.keys()]) if (!K.has(k)) { this.waiting.delete(k); this.waitBy.delete(k); }
     if (this.lights.size) for (const k of [...this.lights.keys()]) if (!K.has(k)) { this.lights.delete(k); this.lightBy.delete(k); }
