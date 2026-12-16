@@ -127,14 +127,30 @@ const heldIn = (r, u) => Boolean(r?.held) || (typeof u?.holds === "function" ? B
  * Row R's life as drawn now in one layer: {level (its opacity's target), ms (the transition's duration), dying (null, or
  * {left: ms to its end, loops})}. U (main.js lifeUi, one per layer and render): {now (ms, the monitor's clock), ends
  * (endsOf's map), flicker (ms), dead ("go" | "gray"), holds (key -> held, or a boolean: the whole tree held), waits (key
- * -> its pulse hasn't arrived: drawn as before), was (Map key -> {target, ms}: drawn in this layer's last render, its
- * transition's ms), put (the
+ * -> its pulse hasn't arrived: drawn as before), was (Map key -> {target, ms, end, k}: drawn in this layer's last render, its
+ * transition's ms, ((POLISH-2Cf)) the end it was drawn by and the row's key), put (the
  * same for this render), later() (a dying row's div new here: a render LATER_MS on, to start its way down), ((POLISH-2Ce))
- * aged (R's layout's age, a share of Row life, while it's the one drawn on a first frame back: rowLevel's AGED)}. ID: what the
+ * aged (R's layout's age, a share of Row life, while it's the one drawn on a first frame back: rowLevel's AGED), ((POLISH-2Cf))
+ * life (Row life, ms)}. ID: what the
  * layer keeps it by (default its key; a files Inspector row's, its path: several can stand on one tree row).
  */
 export function lifeOf(r, u = null, id = r?.key) {
-  const had = u?.was?.get(id), prev = had?.target, level = rowLevel(r, u?.aged);
+  // ((POLISH-2Cf) A record drawn by another row (K: a files row's path now on another tree row, a folder it was folded in
+  // opened) counts as none: what it stands for changed, its level taken at once, not glided to from the folder's over a
+  // second (+0.075 over its life on his reel, after the first frame back's light-aware folder).)
+  const had0 = u?.was?.get(id), had = had0 !== undefined && (had0.k === undefined || had0.k === r?.key) ? had0 : undefined, prev = had?.target;
+  // ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) TIMED: R's life read by its end (U.ends, the lights the flow took included; U.life,
+  // Row life in ms); E1 that end. WAITS: R's light waits (drawn as before its touch); BEFORE: the end it was drawn by before
+  // then (its record's, kept while it waits).)
+  const timed = lives(r) && u?.life > 0 && Number.isFinite(u?.now), e1 = timed ? u.ends?.get(r.key) : undefined;
+  const waits = typeof u?.waits === "function" && Boolean(u.waits(r.key)), before = timed && waits && Number.isFinite(had?.end) ? had.end : undefined;
+  const atEnd = (e, ms) => levelOf(Math.max(0, (e - u.now - ms) / u.life));
+  // ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) On a layout drawn on a first frame back (U.aged), each row's level from its end
+  // now (U.ends: the lights the flow took included), a second on: that layout was laid out before those lights (a row's life
+  // counts from its light since MOD-2C6), so its goal less its age was too dim by the way the row's pulse had to go (0.083,
+  // a folder 0.165). Not a row whose light waits: that end is its light's, still on its way.)
+  const e0 = u?.aged > 0 && !waits && Number.isFinite(e1) ? e1 : undefined;
+  const level = Number.isFinite(e0) ? atEnd(e0, 1000) : rowLevel(r, u?.aged);
   let target = level, dying = null, back = false;
   // ((M3) A row that ran out while the pointer held the tree: U.left(key), its bulb's end once the hold let go.)
   const over = typeof u?.left === "function" ? u.left(r.key) : undefined;
@@ -158,14 +174,20 @@ export function lifeOf(r, u = null, id = r?.key) {
       if (prev === undefined || had?.back) { target = low + (level - low) * clamp01(left / F); u.later?.(); back = had?.back === true; } else target = low;
     }
   }
-  if (!dying && prev !== undefined && u?.waits?.(r.key)) target = prev;
+  // ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) A row waiting for its pulse drawn as before its touch. On a first render back (its
+  // record marked back), or while the layout drawn then is drawn (U.aged), by the end it was drawn by before (BEFORE), a second
+  // on as a layout's (no end known: its layout's level as of now): its target from before the spell (POLISH-2Cd's hold) was as
+  // old as the spell (+0.09 over its life, +0.145 a second on, +0.249 on his reel). Otherwise its target held, as ever.)
+  if (!dying && prev !== undefined && waits) target = had?.back || u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, 1000) : level) : prev;
   // ((M8c) An unchanged target keeps the transition it was given (kept beside it, was -> put): Herdr samples a running
   // transition with the last render's policy and ends it at once when that says 0 ms, so a fall (LIFE_MS) or a dying
   // row's way down given again at RISE_MS jumped to its end at the next render of the rows. A rise is at once, a fall
   // LIFE_MS, a gray row's way up GRAY_MS, a dying one's the time it has left.)
   const ms = back ? RISE_MS : prev !== undefined && target === prev && Number.isFinite(had.ms) ? had.ms
     : dying ? Math.max(1, Math.round(dying.left)) : prev === undefined || target >= prev ? (r.gray && prev !== undefined && target > prev ? GRAY_MS : RISE_MS) : LIFE_MS;
-  u?.put?.set(id, { target, ms });
+  // ((POLISH-2Cf) END: the end this target is drawn by, kept while R waits (its life as before its touch; none for a row first
+  // drawn while it waits).)
+  u?.put?.set(id, { target, ms, end: waits ? (prev !== undefined ? had?.end : undefined) : Number.isFinite(e1) ? e1 : undefined, k: r?.key });
   return { level: target, ms, dying };
 }
 

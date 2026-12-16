@@ -910,10 +910,16 @@ export class Monitor {
   // one, each life layer reads its rows' levels as of now (lifeUi's aged), the level a layout made now would give, so the
   // first frame back (every div new: its target at once) is right; the next layout's fall glides on from there, where it
   // glided from the level before the spell (0.165 over its life at the first layout, a second back).)
+  // ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) And the flow at now first (flowCatch): its frames stop off screen, so its clock
+  // stayed where the pane went, and the waits that fell due meanwhile (the pulses on their way then) were still waits: the
+  // rows they renew, and their folders, drawn as before the spell (+0.09 over their life on the first frame back, +0.145 a
+  // second on, +0.249 on his reel) until the first layout stepped it. Its frames go on from the 0 ms timer, which draws what
+  // the step lit that this frame's parts didn't take in (flowRowsDue: the files Inspector's held rows, the chips' counts).)
   drawnAgain(cx) {
     if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === "string" && k.startsWith("run:") && r) { r.dur = null; r.back = true; }
     for (const map of Object.values(this.lifeWas ?? {})) if (map instanceof Map) for (const rec of map.values()) if (rec && typeof rec === "object") rec.back = true;
     if (this.L) BACK_LAYOUTS.add(this.L);
+    this.flowCatch();
     this.awayDrawn = false;
     this.backDue = new Set(LIFE_LAYERS);
     this.backFresh = true;
@@ -921,10 +927,23 @@ export class Monitor {
       this.backFresh = false;
       const due = this.backDue;
       this.backDue = null;
-      if (!this.closed && this.pic && tcx?.timer) this.keepFading(tcx);
+      if (!this.closed && this.pic && tcx?.timer) { this.keepFading(tcx); this.flowNext(tcx); if (this.flow && this.L?.mode === "tree" && this.flowRowsDue(this.flow)) this.flowRowsShow(tcx); }
       if (this.closed || !due?.size) return;
       this.lifeDraw(due);
     });
+  }
+  // ((POLISH-2Cf) The flow stepped to now without a frame (as a frame steps it, nothing drawn: what it changed is drawn by its
+  // next frame, or by the render going on): what's still on its way at now waits, nothing else. Not in a spell marked under
+  // Settings › Show › Busy folders open (rowmove.js unseenTo): BUSY-2Cd steps its flow in the spell's turns and keeps the work
+  // of rows shown by a step out of the first renders back (flowRowsShow's warmRows, from a timer); a step here, in the first
+  // render, made the rows' render work out their kinds and places (busy2c on his reel, frameless: 6 rows' kinds).)
+  flowCatch() {
+    const F = this.flow;
+    if (!F || this.closed || this.L?.mode !== "tree" || this.list?.rowMove?.unseenTo === Infinity) return;
+    const now = this.flowNow();
+    if (!(now > F.now)) return;
+    F.geo(this.flowG(), now);
+    F.step(now);
   }
   cutSeen(cx) {
     if (this.swap) this.swapCut = stageOut(this) ?? true;
@@ -4884,12 +4903,20 @@ export class Monitor {
     const aged = BACK_LAYOUTS.has(L) && Number.isFinite(L.now) ? Math.max(0, this.now() - L.now) / ((Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000) : 0;
     // ((ALERT-2Cc) LIT: the lights' rule, for when an alert's look ends (life.js nextLife's redNextOf).)
     const u = { now: this.now(), ends: this.lifeFn ? this.litEnds(L, endsOf(L, this.lifeFn)) : null, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)), lit: this.litFn(),
-      holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(), aged,
+      holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(), aged, life: (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000,
       later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } },
       // ((FP2) A dying row's next loop joins at its window's middle: the rows drawn again then (the one life timer).)
       soon: ms => { if (cx && ms > 0) this.lifeTimer(cx, ms, false); } };
     if (layer === "rows") { this.lifeHeldDrawn = held.tree; this.lifeU = u; if (cx) this.lifeNext(cx, u); }
-    if (layer === "files") this.lifeFilesHeld = held.files;
+    if (layer === "files") {
+      this.lifeFilesHeld = held.files;
+      // ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) A files row whose tree row's light waits drawn as before too, as the tree's rows
+      // and meters are (treedraw.js: rowWaits): by the flow's waits as filesFollow holds those rows (once it has taken this
+      // layout). It took its layout's level at the take, a second before its tree row lit (+0.13 over its life as before its
+      // touch), and on a first frame back its light's, still on its way (+0.09).)
+      const F = this.flow, W = F && F.took === L && !F.first && typeof F.lightWaits === "function" ? F.lightWaits(F.now) : null;
+      if (W?.size) u.waits = key => W.has(key);
+    }
     return u;
   }
   // ((BUSY-2Cb) Each row's end (life.js endsOf, with the lights the flow took: litEnds) for the layout now, worked out once a

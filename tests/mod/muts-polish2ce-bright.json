@@ -8,14 +8,14 @@
  [
   "PE-1 the once-a-second layouts not started again on the way back (d6c72d72: none until the next death)",
   "main.js",
-  "      if (!this.closed && this.pic && tcx?.timer) this.keepFading(tcx);\n",
-  ""
+  "{ this.keepFading(tcx); this.flowNext(tcx);",
+  "{ this.flowNext(tcx);"
  ],
  [
   "PE-2 started again only when a layer didn't draw in the first frame back (awayDraw drew them all: never)",
   "main.js",
-  "      if (!this.closed && this.pic && tcx?.timer) this.keepFading(tcx);\n      if (this.closed || !due?.size) return;\n",
-  "      if (this.closed || !due?.size) return;\n      if (!this.closed && this.pic && tcx?.timer) this.keepFading(tcx);\n"
+  "      if (!this.closed && this.pic && tcx?.timer) { this.keepFading(tcx); this.flowNext(tcx); if (this.flow && this.L?.mode === \"tree\" && this.flowRowsDue(this.flow)) this.flowRowsShow(tcx); }\n      if (this.closed || !due?.size) return;\n",
+  "      if (this.closed || !due?.size) return;\n      if (!this.closed && this.pic && tcx?.timer) { this.keepFading(tcx); this.flowNext(tcx); if (this.flow && this.L?.mode === \"tree\" && this.flowRowsDue(this.flow)) this.flowRowsShow(tcx); }\n"
  ],
  [
   "PE-3 the layout drawn on a first frame back never marked (the review's try: rows from their level before the spell)",
@@ -30,7 +30,7 @@
   "    const aged = false && Number.isFinite(L.now) ?"
  ],
  [
-  "PE-5 the age taken twice (rows too dim)",
+  "PE-5 the age taken twice (rows too dim; a named equivalent since POLISH-2Cf, as PE-7: on a back layout a row with a known end is drawn by it, life.js e0)",
   "main.js",
   "Math.max(0, this.now() - L.now) / ((Number(L.rowlife)",
   "Math.max(0, 2 * (this.now() - L.now)) / ((Number(L.rowlife)"
@@ -42,10 +42,10 @@
   "  return levelOf(Number.isFinite(g) ? g + (aged > 0 ? aged : 0) : 0);\n"
  ],
  [
-  "PE-7 lifeOf gives rowLevel no age",
+  "PE-7 lifeOf gives rowLevel no age (a named equivalent since POLISH-2Cf: on a back layout a row with a known end is drawn by it, life.js e0; the age reaches only one with none, a comet's own box, and polish2c judges no such row)",
   "life.js",
-  "level = rowLevel(r, u?.aged);\n",
-  "level = rowLevel(r);\n"
+  ": rowLevel(r, u?.aged);\n",
+  ": rowLevel(r);\n"
  ],
  [
   "PE-8 the age left off a dying row's level only (its bulb from its level before the spell)",

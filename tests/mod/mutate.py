@@ -359,6 +359,11 @@ LIST_SUITES["muts-polish2ce-first.json"] = "polish2c.mjs"
 # ((POLISH-2Ce, the lead's call on REV-POLISH-2Cc's issue 3) Behind a zoomed neighbour alone the space stays recorded, nothing
 # asked or drawn (nav.js zoomAlone, offScreen; main.js the loop's off-screen turn and its hint): polish2c.mjs (POLISH_ONLY=zoomrec).)
 LIST_SUITES["muts-polish2ce-zoom.json"] = "polish2c.mjs"
+# ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) The rows after a return with pulses in flight, as Herdr shows it: the flow stepped to
+# now on the way back (main.js drawnAgain's flowCatch, its 0 ms timer's frames), a waiting row by its life as before its touch
+# (life.js lifeOf's END), the files layer's waits, a record drawn by another row counted as none (K): polish2c.mjs
+# (POLISH_ONLY=bright,unfold,meters,bulb; PG-11 busy2c.mjs with his reel).)
+LIST_SUITES["muts-polish2cf-bright.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

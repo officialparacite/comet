@@ -54,9 +54,9 @@
   "    this.lifeWas = {};\n"
  ],
  [
-  "PB-9 a waiting row's record marked back taken as none too (its old level dropped)",
+  "PB-9 a waiting row's record marked back taken as none (its layout's level on the first frame back, before its pulse)",
   "life.js",
-  "  if (!dying && prev !== undefined && u?.waits?.(r.key)) target = prev;\n",
-  "  if (!dying && prev !== undefined && !had?.back && u?.waits?.(r.key)) target = prev;\n"
+  "target = had?.back || u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, 1000) : level) : prev;",
+  "target = had?.back ? level : u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, 1000) : level) : prev;"
  ]
 ]
