@@ -11,6 +11,8 @@ export const CACHES = new Set();
 const ME = { caches: CACHES, n: 0 };
 /** This build takes over from the one before (main.js's first Monitor): the build before's caches emptied. */
 export function takeOver() {
+  // ((RELOAD-2Cb) Marked: the next build's take-overs find this one on globalThis, so endBefore leaves it to them.)
+  LOAD.took = true;
   const before = globalThis[K];
   if (before === ME) return;
   ME.n = (before?.n ?? 0) + 1;
@@ -21,22 +23,25 @@ export function takeOver() {
 /** Cache M (a Map or a Set), kept for this build only: emptied when the next build takes over. */
 export const keep = m => { CACHES.add(m); return m; };
 // ((RELOAD-2Cb) Every build this VM loaded, oldest first, each with its caches and its modules' let-go (atEnd: main.js's
-// PARTS, histories and late stores, polls.js's polls, changes.js's series tables, feed.js's Feeds). A take-over lets go of
-// every build loaded before it (endBefore), not only of the one that took over last, which the take-overs find on
-// globalThis: a build none of whose copies drew (a hot reload with comet's layout closed and its docked pane's tab not
-// shown, then another reload before the pane showed) never took over, so the take-over after it let go of the build before
-// it and left this one's views in its PARTS, a Monitor and all it holds, for the VM's life.)
+// PARTS, histories and late stores, polls.js's polls, changes.js's series tables, feed.js's Feeds), and whether it took
+// over. The take-overs let go of the build they find on globalThis, the one that took over last. A build none of whose
+// copies drew (a hot reload with comet's layout closed and its docked pane's tab not shown, then another reload before
+// the pane showed) never took over, so the take-over after it let go of the build before it and left this one's views in
+// its PARTS, a Monitor and all it holds, for the VM's life: endBefore lets go of each such build loaded before this one.)
 const LOADS_KEY = "comet.loads";
-const LOAD = { me: ME, ends: [] };
+const LOAD = { me: ME, ends: [], took: false };
 { const L = globalThis[LOADS_KEY]; if (Array.isArray(L)) L.push(LOAD); else globalThis[LOADS_KEY] = [LOAD]; }
 /** F lets go of a module's state of this build once a newer build takes over (endBefore). */
 export const atEnd = f => { LOAD.ends.push(f); return f; };
-/** The last step of this build's take-over (main.js takeOver): every build loaded before this one let go, once each, as
- * the take-overs let go of the build before (its caches emptied, its modules' ends run), and dropped from the list. */
+/** The last step of this build's take-over (main.js takeOver): every build loaded before this one dropped from the list,
+ * and each that never took over let go, as the take-overs let go of the build before (its caches emptied, its modules'
+ * ends run). One that took over is the take-overs' own (the last one found on globalThis, the ones before it by the
+ * take-overs after them). */
 export function endBefore() {
   const L = globalThis[LOADS_KEY], i = Array.isArray(L) ? L.indexOf(LOAD) : -1;
   if (i <= 0) return;
   for (const b of L.splice(0, i)) {
+    if (b.took) continue;
     for (const m of b.me.caches) { try { m.clear(); } catch (_) { /* not a cache */ } }
     b.me.caches.clear();
     for (const f of b.ends) { try { f(); } catch (_) { /* that build's own */ } }

@@ -70,5 +70,11 @@
   "feed.js",
   "atEnd(() => { for (const F of FEEDS.values()) feedEnd(F); FEEDS.clear(); });",
   "atEnd(() => { });"
+ ],
+ [
+  "RL2CB-12 (c) every build taken for one that took over (endBefore leaves them all to the take-overs)",
+  "build.js",
+  "const LOAD = { me: ME, ends: [], took: false };",
+  "const LOAD = { me: ME, ends: [], took: true };"
  ]
 ]
