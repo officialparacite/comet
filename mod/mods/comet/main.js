@@ -487,6 +487,9 @@ class MapPart extends Part {
 const PART_AT = new Map([[TopPart, "top"], [ChipsPart, "chipsPart"], [MapPart, "map"], [InspPart, "insp"], [FilesPart, "filesPart"], [HintPart, "hint"],
   [NestPart, "nest"], [MenuPart, "menuPart"], [OverPart, "over"], [LinesPart, "lines"], [KindsPart, "kinds"], [LookPart, "lookPart"], [MomentPart, "momentPart"]]);
 const MAP_AT = new Map([[WorldPart, "world"], [LightPart, "light"], [CirclesPart, "circles"], [TailsPart, "tails"], [MetersPart, "meters"]]);
+// ((POLISH-2Cd) The layers whose drawing lives on native motion from what they drew last (lifeUi's: the rows' life, the
+// meters' run-downs and life, the files rows' life), drawn again after a spell Herdr drew none of the pane in.)
+const LIFE_LAYERS = Object.freeze(["rows", "meters", "files"]);
 
 export class Monitor {
   constructor(cx) {
@@ -842,11 +845,20 @@ export class Monitor {
   // nothing of a pane it doesn't draw, so the part renders in the pane's first frame back, after that frame's first render
   // has marked their records (seenAgain's drawnAgain), and each meter is drawn at the life it has left from that first frame.
   // A spell with nothing new (an agent gone quiet) dirtied nothing: its first frame back drew the part's last tree, every
-  // running meter its run-down's end, a dot, for the rest of its row's life.)
+  // running meter its run-down's end, a dot, for the rest of its row's life.) ((POLISH-2Cd, REV-POLISH-2Cb's issue 4) The
+  // rows' and the files rows' parts too, whose life divs dim natively (a dying row's bulb): drawn from the marks too; and the
+  // rows' render plans the life timer again, which a spell let go (lifeTimer does nothing off screen).)
   awayDraw() {
     if (this.awayDrawn || this.closed) return;
     this.awayDrawn = true;
-    this.mapPart?.meters?.set_props({ key: this.pk });
+    this.lifeDraw(new Set(LIFE_LAYERS));
+  }
+  // ((POLISH-2Cd) The parts of the layers in DUE (LIFE_LAYERS' names) asked to draw.)
+  lifeDraw(due) {
+    const part = this.mapPart, key = { key: this.pk };
+    if (due.has("rows")) part?.world?.set_props(key);
+    if (due.has("meters")) part?.meters?.set_props(key);
+    if (due.has("files") && this.L?.mode === "tree") this.filesPart?.set_props(key);
   }
   seenAgain(cx) {
     // ((MERGE-2M2c2) A render of the copy or a part: the draw asked for has come (frameless()).)
@@ -879,19 +891,23 @@ export class Monitor {
   // row.))
   // ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) From the first render back after a spell (seenAgain), or from the root's size
   // told again (sized: Herdr's sign that it drew none of the pane for a frame or more, a spell too short for any mark). The
-  // meters' part asked to draw (a 0 ms timer: once this frame is drawn) unless it draws in this frame (listMetersNow):
-  // a part nothing dirtied would paint its last tree as new elements. BACKFRESH: done for this frame (sized's check).)
+  // meters' part asked to draw (a 0 ms timer: once this frame is drawn) unless it draws in this frame (lifeUi): a part
+  // nothing dirtied would paint its last tree as new elements. BACKFRESH: done for this frame (sized's check).)
+  // ((POLISH-2Cd, REV-POLISH-2Cb's issue 4) And each layer's life records (lifeWas: the rows', the meters' and the files
+  // rows' targets drawn last) marked BACK: a dying row's div, new now, starts from its share of the way down (life.js
+  // lifeOf), not at its end's level; the rows and the files rows asked to draw too.)
   drawnAgain(cx) {
     if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === "string" && k.startsWith("run:") && r) { r.dur = null; r.back = true; }
+    for (const map of Object.values(this.lifeWas ?? {})) if (map instanceof Map) for (const rec of map.values()) if (rec && typeof rec === "object") rec.back = true;
     this.awayDrawn = false;
-    this.backDue = new Set(["meters"]);
+    this.backDue = new Set(LIFE_LAYERS);
     this.backFresh = true;
     cx?.timer?.after?.(0, () => {
       this.backFresh = false;
       const due = this.backDue;
       this.backDue = null;
       if (this.closed || !due?.size) return;
-      if (due.has("meters")) this.mapPart?.meters?.set_props({ key: this.pk });
+      this.lifeDraw(due);
     });
   }
   cutSeen(cx) {
@@ -4491,8 +4507,6 @@ export class Monitor {
     const meters = listMeters(this.L, this.list.geo(), P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,
       built: this.list.built ?? this.list.window(), pinned: this.list.pinned(), goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null });
     pruneWas(this.metersWas, this.L);
-    // ((POLISH-2Cd) Drawn after the records were marked back (drawnAgain): its first render back done.)
-    this.backDue?.delete("meters");
     this.list.moveNext(cx);
     // (The meters in their scrolling layer, and the pinned `/` with its pointing level and life: list.js metersEl.)
     // ((MOD-2C4d, issue 10) `/` waits for its light as the rows do: their waits, its own last-drawn record.)
@@ -4818,6 +4832,8 @@ export class Monitor {
   // each keeps the targets it drew last, so a fall glides, a rise is at once and a dying row's div new there starts its
   // way down a render later). The rows' layer (CX given) plans the one timer from it: lifeNext.)
   lifeUi(layer, cx = null) {
+    // ((POLISH-2Cd) This layer drawn after its records were marked back (drawnAgain): its first render back done.)
+    this.backDue?.delete(layer);
     const L = this.L;
     if (L?.mode !== "tree") return null;
     const T = this.filters.ticks();

@@ -133,7 +133,7 @@ const heldIn = (r, u) => Boolean(r?.held) || (typeof u?.holds === "function" ? B
  */
 export function lifeOf(r, u = null, id = r?.key) {
   const had = u?.was?.get(id), prev = had?.target, level = rowLevel(r);
-  let target = level, dying = null;
+  let target = level, dying = null, back = false;
   // ((M3) A row that ran out while the pointer held the tree: U.left(key), its bulb's end once the hold let go.)
   const over = typeof u?.left === "function" ? u.left(r.key) : undefined;
   // (Only a row still living on its ticks dies: one at 0 kept by another rule (a comet's own box, a held one) stays dim.)
@@ -148,7 +148,12 @@ export function lifeOf(r, u = null, id = r?.key) {
       const n = mid > MID_SLACK ? 1 : LOOPS;
       dying = { left, loops: loopsOf(r.key).slice(0, n), lows: lowsOf(r.key).slice(0, n) };
       if (n < LOOPS) u.soon?.(mid);
-      if (prev === undefined) { target = low + (level - low) * clamp01(left / F); u.later?.(); } else target = low;
+      // ((POLISH-2Cd, REV-POLISH-2Cb's issue 4) A record marked BACK (main.js drawnAgain: the first render back after a spell
+      // Herdr drew none of the pane in, its div new there) counts as none: given its low then, the new div took it at once
+      // (0.261 where one new then starts at 0.488, its share of the way down by the time left). That start given at once
+      // (BACK): a div already drawn since the spell, from its part's last tree (a spell too short for any mark, seen by the
+      // root's size told again only after that frame), would else glide to it over the time left.)
+      if (prev === undefined || had?.back) { target = low + (level - low) * clamp01(left / F); u.later?.(); back = had?.back === true; } else target = low;
     }
   }
   if (!dying && prev !== undefined && u?.waits?.(r.key)) target = prev;
@@ -156,7 +161,7 @@ export function lifeOf(r, u = null, id = r?.key) {
   // transition with the last render's policy and ends it at once when that says 0 ms, so a fall (LIFE_MS) or a dying
   // row's way down given again at RISE_MS jumped to its end at the next render of the rows. A rise is at once, a fall
   // LIFE_MS, a gray row's way up GRAY_MS, a dying one's the time it has left.)
-  const ms = prev !== undefined && target === prev && Number.isFinite(had.ms) ? had.ms
+  const ms = back ? RISE_MS : prev !== undefined && target === prev && Number.isFinite(had.ms) ? had.ms
     : dying ? Math.max(1, Math.round(dying.left)) : prev === undefined || target >= prev ? (r.gray && prev !== undefined && target > prev ? GRAY_MS : RISE_MS) : LIFE_MS;
   u?.put?.set(id, { target, ms });
   return { level: target, ms, dying };

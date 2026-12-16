@@ -200,7 +200,7 @@
  [
   "LF38 a new dying div jumps to its end",
   "life.js",
-  "if (prev === undefined) { target = low + (level - low) * clamp01(left / F); u.later?.(); } else target = low;",
+  "if (prev === undefined || had?.back) { target = low + (level - low) * clamp01(left / F); u.later?.(); back = had?.back === true; } else target = low;",
   "target = low;"
  ],
  [

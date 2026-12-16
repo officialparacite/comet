@@ -1,0 +1,62 @@
+[
+ [
+  "PB-0 comment only (must survive)",
+  "life.js",
+  "      // (0.261 where one new then starts at 0.488, its share of the way down by the time left). That start given at once",
+  "      // (0.261 where a div new then starts at 0.488, its share of the way down by the time left). That start given at once"
+ ],
+ [
+  "PB-1 a record marked back taken for the last render's (cf28933d: a dying row's new div at its end's level at once)",
+  "life.js",
+  "      if (prev === undefined || had?.back) {",
+  "      if (prev === undefined) {"
+ ],
+ [
+  "PB-2 drawnAgain marks no life record back",
+  "main.js",
+  "    for (const map of Object.values(this.lifeWas ?? {})) if (map instanceof Map) for (const rec of map.values()) if (rec && typeof rec === \"object\") rec.back = true;\n",
+  ""
+ ],
+ [
+  "PB-3 a back record's start glided to over the time left (not at once)",
+  "life.js",
+  "  const ms = back ? RISE_MS : prev !== undefined",
+  "  const ms = prev !== undefined"
+ ],
+ [
+  "PB-4 the spell's mark asks the meters' part alone to draw (the rows' and files rows' first frame back their last tree)",
+  "main.js",
+  "    this.lifeDraw(new Set(LIFE_LAYERS));\n",
+  "    this.lifeDraw(new Set([\"meters\"]));\n"
+ ],
+ [
+  "PB-5 drawnAgain's timer asks the meters' part alone",
+  "main.js",
+  "    this.backDue = new Set(LIFE_LAYERS);\n",
+  "    this.backDue = new Set([\"meters\"]);\n"
+ ],
+ [
+  "PB-6 the files rows' part never asked to draw (lifeDraw)",
+  "main.js",
+  "    if (due.has(\"files\") && this.L?.mode === \"tree\") this.filesPart?.set_props(key);\n",
+  ""
+ ],
+ [
+  "PB-7 the rows' part never asked to draw (lifeDraw)",
+  "main.js",
+  "    if (due.has(\"rows\")) part?.world?.set_props(key);\n",
+  ""
+ ],
+ [
+  "PB-8 every life record let go at the first render back (the review's warning: a row waiting for its pulse loses its old level)",
+  "main.js",
+  "    for (const map of Object.values(this.lifeWas ?? {})) if (map instanceof Map) for (const rec of map.values()) if (rec && typeof rec === \"object\") rec.back = true;\n",
+  "    this.lifeWas = {};\n"
+ ],
+ [
+  "PB-9 a waiting row's record marked back taken as none too (its old level dropped)",
+  "life.js",
+  "  if (!dying && prev !== undefined && u?.waits?.(r.key)) target = prev;\n",
+  "  if (!dying && prev !== undefined && !had?.back && u?.waits?.(r.key)) target = prev;\n"
+ ]
+]

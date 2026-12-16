@@ -32,8 +32,8 @@
  [
   "PD-5 the meters' part not asked to draw as the spell is marked (its first frame back paints its last tree)",
   "main.js",
-  "    this.awayDrawn = true;\n    this.mapPart?.meters?.set_props({ key: this.pk });\n",
-  "    this.awayDrawn = true;\n"
+  "    this.lifeDraw(new Set(LIFE_LAYERS));\n",
+  "    this.lifeDraw(new Set([\"rows\", \"files\"]));\n"
  ],
  [
   "PD-6 asked once ever, not once a spell (a second spell's first frame back paints the last tree)",
@@ -56,13 +56,13 @@
  [
   "PD-9 the meters' part never asked to draw after the marks (drawnAgain's timer)",
   "main.js",
-  "      if (due.has(\"meters\")) this.mapPart?.meters?.set_props({ key: this.pk });\n",
-  ""
+  "    this.backDue = new Set(LIFE_LAYERS);\n",
+  "    this.backDue = new Set([\"rows\", \"files\"]);\n"
  ],
  [
-  "PD-10 (an equivalent: one more meters render, the run-down a frame on instead of LATER_MS) the meters' render never says it drew after the marks",
+  "PD-10 (an equivalent: one more render of each life layer, the run-down a frame on instead of LATER_MS) the layers' renders never say they drew after the marks",
   "main.js",
-  "    this.backDue?.delete(\"meters\");\n",
+  "    this.backDue?.delete(layer);\n",
   ""
  ],
  [
@@ -74,7 +74,7 @@
  [
   "PD-12 drawnAgain marks no run record back",
   "main.js",
-  "    if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === \"string\" && k.startsWith(\"run:\") && r) { r.dur = null; r.back = true; }\n    this.awayDrawn = false;\n",
-  "    this.awayDrawn = false;\n"
+  "    if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === \"string\" && k.startsWith(\"run:\") && r) { r.dur = null; r.back = true; }\n",
+  ""
  ]
 ]

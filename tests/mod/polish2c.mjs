@@ -26,6 +26,9 @@
 //             each at the life its row has left then, none at its dot (main.js seenAgain lets go of their run-downs);
 //             ((POLISH-2Cd, REV-POLISH-2Cb's issues 1-2) with no picture while away, twice, behind a zoomed neighbour,
 //             after a spell under a second (the root's size told again), and with that first meters render cut;
+//             ((POLISH-2Cd, REV-POLISH-2Cb's issue 3) a meter out of the tree and back (a folder, a scroll);
+//   bulb      ((POLISH-2Cd, REV-POLISH-2Cb's issue 4) a dying row's life divs on a docked pane's first frame back: their share
+//             of the way down, not their end's level (life.js lifeOf, main.js drawnAgain), with a picture while away or none;
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -685,6 +688,11 @@ if (on("meters")) {
     const before = meters();
     assert(before.filter(dot).length >= 3, `(${what}) (meters running down before the pane goes: ${before.filter(dot).length} of ${before.length})`);
     const MV = m.mapPart?.meters?.view, renders = () => H().renders.get(MV) ?? 0;
+    // ((POLISH-2Cd, REV-POLISH-2Cb's issue 4) Each row's life divs' levels in the rows' and the meters' layers (in tree
+    // order; the files rows' follow the layout's level, waiting or not), for the rows still waiting for their pulse on the
+    // first frame back: they keep these.)
+    const lifeLevels = () => { const t = w.tree(), out = new Map(); for (const n of t.all) { const id = String(S.idOf(n) ?? ""); if (id.startsWith("life:") && !w.ancestors(n, t).some(u => S.idOf(u) === "files-list")) out.set(id, [...(out.get(id) ?? []), opv(n, "opacity")]); } return out; };
+    const lifeBefore = lifeLevels();
     // (Away, nothing drawn: comet's own layout shown, or its tab's terminal zoomed (Herdr's refresh draws the root again once
     // it's drawn); a short spell begins just after the loop's check (its 1 s timer).)
     if (V.short) {
@@ -732,6 +740,14 @@ if (on("meters")) {
       if (Math.abs(x.w - want) > 0.02 * mw) offLine.push(`${x.id.slice(6, 40)}: ${x.w.toFixed(1)} px for ${want.toFixed(1)} (${x.end - m.now()} ms left of ${life})`);
     }
     assert.deepEqual(offLine, [], `(${what}) on ${tag} each at the life it has left`);
+    if (V.pic === "retouch" && !V.cut) {
+      // ((POLISH-2Cd, REV-POLISH-2Cb's issue 4) The rows waiting for their touches' pulse keep their life divs' levels from
+      // before the spell (life.js lifeOf reads them from the records drawnAgain marks back, which it keeps).)
+      const waiting = [...(m.rowsWait?.keys?.() ?? [])].filter(k => lifeBefore.has(`life:${k}`)), now = lifeLevels(), moved = [];
+      for (const k of waiting) { const a = lifeBefore.get(`life:${k}`), b = now.get(`life:${k}`) ?? []; if (a.length !== b.length || a.some((x, i) => Math.abs(x - b[i]) > 0.005)) moved.push(`${k}: ${a.map(x => x.toFixed(3))} then ${b.map(x => x.toFixed(3))}`); }
+      assert(waiting.length >= 3, `(${what}) (rows waiting for their pulse on the first frame back: ${waiting.length})`);
+      assert.deepEqual(moved, [], `(${what}) on the first frame back the rows waiting for their pulse keep their life divs' levels from before the spell`);
+    }
     // (The frames after: a meter drawn new (its id not drawn the frame before: a renewed row's, its end later) never first at
     // its dot either; each run-down begins over the time its row has left then, by comet's clock, within 20 ms, at the
     // meters' next render (a meter drawn at its level again instead would step down in Herdr, not glide); and every row
@@ -840,6 +856,80 @@ if (on("meters")) {
     assert.deepEqual(bad, [], `(${what}) each meter drawn again at the life its row has left, then run down`);
     noErrors(w);
     pass(`a meter out of the tree and back within its row's life (${what}): each of the ${back.size} drawn again at the life its row has left (none at its dot), then run down over the time left`);
+  }
+}
+
+// ---- bulb: a dying row's bulb on a docked pane's first frame back (REV-POLISH-2Cb's issue 4) -----------------------------
+// (One file touched once, the pane off screen (comet's own layout shown) until 700 ms of its row's life is left, inside its
+// dying window (life.js FLICKER_MAX, 1.5 s): with a picture taken while away, or none (an agent gone quiet). On the first
+// frame back every life div of the row (the rows', the meters' and the files rows' layers) is new in Herdr: each must be
+// given its share of the way down by the time left (life.js lifeOf's start for a div new now), not its end's level, then
+// that end's level over the time left a render on. b66cbeb2 gave each its end's level at once (0.261 for 0.472), and with
+// no picture drew the rows' and the files rows' from their last tree (0.747: no bulb). And a spell under a second between the
+// loop's checks ("short"), inside the window: its first frame back is the parts' last trees (nothing marked it); after the
+// root's size told again, the frame after gives each div that start at once (it's drawn already: a glide would hide it).)
+if (on("bulb")) {
+  const LF = await import(modFile("life"));
+  const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) }), NV = "2@1/nvim", KEY = "src/a.rs";
+  const pic = (T, seq, touchAt) => {
+    const touches = [[KEY, touchAt]];
+    const nvim = { id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: T0 - 300_000, ended: null,
+      count: 1, at: KEY, trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
+      skipped: 0, read: 0, written: 1, read_out: 0, written_out: 0, last30: Z30(), outside: false };
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [nvim],
+      files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  // (POLISH_BULB=pic, quiet or short: one of them.)
+  for (const key of ["pic", "quiet", "short"]) {
+    if (process.env.POLISH_BULB && process.env.POLISH_BULB !== key) continue;
+    const withPic = key === "pic", short = key === "short";
+    const what = withPic ? "a picture taken while it was away" : short ? "a spell under a second between the loop's checks, no picture" : "no picture while it was away";
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const touch = H().clock - 100;
+    w.core.push(pic(H().clock + 50, 1, touch));
+    for (let i = 0; i < 80; i++) await w.frame(50);
+    // (Each life div of the row drawn now: its opacity and its transition's duration.)
+    const divs = () => w.tree().all.filter(n => S.idOf(n) === `life:${KEY}`).map(n => ({ o: opv(n, "opacity"), ms: (n.ops ?? []).filter(o => o[0] === "transition" && o[1] === "opacity").at(-1)?.[2]?.duration ?? null }));
+    assert.equal(divs().length, 3, `(${what}) (the row's life divs: the rows', the meters' and the files rows')`);
+    const end = m.lifeU?.ends?.get(KEY);
+    assert(Number.isFinite(end) && end - m.now() > 3000, `(${what}) (its row lives on: ${end - m.now()} ms left)`);
+    const step = async ms => { await S.settle(); await S.advance(ms); await S.settle(); };
+    if (short) {
+      // (Frames to just after the loop's check whose next 400 ms end inside the dying window: away then.)
+      const tick = Math.min(...H().timers.filter(t => !t.cancelled && t.every === 1000 && t.view === w.root).map(t => t.at));
+      let at = tick;
+      while (end - at - 10 >= 1900) at += 1000;
+      while (H().clock < at + 10) await w.frame(Math.min(50, at + 10 - H().clock));
+      S.setShared("layout", "comet");
+      for (let t = 0; t < 400; t += 100) await step(100);
+      assert.notEqual(m.hidSpell, true, `(${what}) (nothing marked the spell)`);
+    } else {
+      S.setShared("layout", "comet");
+      if (withPic) w.core.push(pic(H().clock + 50, 2, touch));
+      while (end - H().clock > 950) await step(250);
+      while (end - H().clock > 700) await step(10);
+      assert.equal(m.hidSpell, true, `(${what}) (the spell marked)`);
+    }
+    S.setShared("layout", "ram"); S.call(w.root, "event", cx => cx.notify());
+    await S.settle(); w.draw();
+    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    if (short) await w.frame(16);
+    // (What a div new now is given: life.js lifeOf's start, from the row's level and the time left.)
+    const r = m.L?.row?.get(KEY), F = LF.flickerMs(m.filters.ticks().tick_s), level = LF.rowLevel(r), low = LF.DIE_FRAC * level, left = end - m.now();
+    const fresh = low + (level - low) * Math.max(0, Math.min(1, left / F));
+    assert(left > 0 && left < F, `(${what}) (back within its dying window: ${left} ms left of ${F})`);
+    const first = divs(), tag = short ? "the frame after the root's size told again" : "the first frame back";
+    assert.deepEqual(first.filter(d => Math.abs(d.o - fresh) > 0.01 || (short && d.ms !== 0)).map(d => `opacity ${d.o.toFixed(3)} over ${d.ms} ms`), [],
+      `(${what}) on ${tag} each of the row's ${first.length} life divs at its share of the way down by the time left (${fresh.toFixed(3)}; its end's level ${low.toFixed(3)})${short ? ", at once" : ", as a div new now"}`);
+    // (A render on: its end's level over the time left.)
+    let down = null;
+    for (let i = 0; i < 12 && !down; i++) { await w.frame(16); const d = divs(); if (d.length && d.every(x => Math.abs(x.o - low) < 0.005)) down = { d, left: end - m.now() }; }
+    assert(down, `(${what}) its life divs then dim to their end's level (${low.toFixed(3)}): ${JSON.stringify(divs())}`);
+    assert.deepEqual(down.d.filter(x => Math.abs(x.ms - down.left) > 20).map(x => `${x.o} over ${x.ms} ms with ${down.left} ms left`), [], `(${what}) over the time left`);
+    noErrors(w);
+    pass(`a dying row's bulb on a docked pane back (${what}): on ${tag} each of its ${first.length} life divs at its share of the way down (${fresh.toFixed(3)}, not its end's ${low.toFixed(3)}), then down to its end over the ${down.left} ms left`);
   }
 }
 
