@@ -691,12 +691,19 @@ export class Nav {
   // Whether PANE is alone in its space's only tab (closing it would close the space). ((CAP-2Cb, the review's finding 4)
   // GOING: panes a close was asked for and Herdr may still list, gone already.) ((CAP-2Cl) GROWS: a space a dock not made
   // yet adds a tab to (a New tab row's), counted with that tab: a pane alone in its only tab now isn't alone after it.)
-  lone(pane, going = null, grows = null) {
+  // ((CAP-2Cm, REV-CAP-2Ck's Low 1 and probe 49) A tab whose every pane Herdr lists is going is gone too: Herdr closes a tab
+  // with its only pane (v0.1.21 window.rs pane.close → tab.close), so of two comet panes each alone in a tab of a two-tab
+  // space one cap run closed both, and once Herdr took the first, the second's close was Herdr's "Close space?". (A tab Herdr
+  // lists no pane in counts as there.) GOING defaults to the closes either mod asked (closingSet()), for every closer that
+  // asks lone(): its ✕ or Q, a move's old pane, the caps.)
+  lone(pane, going = closingSet(), grows = null) {
     const all = panes() ?? [], info = all.find(p => p.pane === pane);
     if (!info) return false;
-    const alone = !all.some(p => p.tab === info.tab && p.pane !== pane && !going?.has(p.pane));
+    const stays = p => p.pane !== pane && !going?.has(p.pane);
+    if (all.some(p => p.tab === info.tab && stays(p))) return false;
     const space = (spaces() ?? []).find(s => (s.tabs ?? []).some(t => t.id === info.tab));
-    return alone && (space?.tabs?.length ?? 1) + (grows !== null && space?.id === grows ? 1 : 0) <= 1;
+    const tabs = space ? (space.tabs ?? []).filter(t => t.id === info.tab || !all.some(p => p.tab === t.id) || all.some(p => p.tab === t.id && stays(p))).length : 1;
+    return tabs + (grows !== null && space?.id === grows ? 1 : 0) <= 1;
   }
   closeMine(cx, mine = this.myPane()) {
     if (!mine || !this.shut(mine, cx)) {

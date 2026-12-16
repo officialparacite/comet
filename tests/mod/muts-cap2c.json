@@ -308,8 +308,8 @@
 [
 "CAP2C-51 (the review's finding 4) lone() counts the panes going",
 "nav.js",
-"p.pane !== pane && !going?.has(p.pane));",
-"p.pane !== pane);"
+"    const stays = p => p.pane !== pane && !going?.has(p.pane);",
+"    const stays = p => p.pane !== pane;"
 ],
 [
 "CAP2C-52 (the review's finding 4) capTo never notes a closed pane as going",

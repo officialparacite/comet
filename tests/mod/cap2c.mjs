@@ -2035,4 +2035,77 @@ if (on()) {
   pass("(CAP-2Cl) a dock into a new tab of a space whose only tab holds a comet pane alone: the cap closes that pane as it runs, and the words before say so (a pane that came back, its New tab row; the layout's New tab row)");
 }
 
+// ---- 45. (CAP-2Cm, REV-CAP-2Ck's probe 49) two comet panes, each alone in a tab of a two-tab space (solo: pA in tb8, pB in
+// ---- tb9): Herdr closes a tab with its only pane, so once it takes pA, pB is alone in solo's only tab, and a close of pB is
+// ---- Herdr's "Close space?" (the stub as Herdr has it: h.herdrTabs, h.closeSpace). The cap closes one and empties the other,
+// ---- as two alone together in one tab (16): (a) the layout's dock; (b) the cap's watch (newest first: pB closes, pA is
+// ---- emptied); (c) pB's own ✕ while pA's close is asked and Herdr hasn't carried it out yet: pB stays, alone in its space's
+// ---- only tab once pA goes (nav.js lone: a tab whose every pane is going is gone). (Before, lone() counted solo's two tabs
+// ---- while one's only pane closed: both closed, the second Herdr's question.) ----
+if (on()) {
+  const SOLO2 = () => { const s = SOLO(); s.tabs.push({ id: "tb9", index: 2, name: "2", active: false }); return s; };
+  const asked = w => w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane);
+  const soloTabs = w => w.h.spaces.find(s => s.id === "sp4")?.tabs.map(t => t.id);
+  const ONE = "comet keeps one pane for now", both = (shut, kept) => `The comet pane in solo \u203a ${shut} closed; the one in solo \u203a ${kept} stays, showing nothing (alone in its space): ${ONE}`;
+  const world2 = (extra = {}, more = []) => layoutWith({ old: cpane("pA", "tb8"), oldRec: { pane: "pA", beside: null, point: "sp2", at: 3 }, more: [cpane("pB", "tb9"), ...more],
+    extra: { kB: { pane: "pB", beside: null, point: "sp2", at: 4 }, ...extra }, spaces: [riftSpace({ tabs: TABS }), API(), SOLO2()] });
+  // (a) The layout's dock beside the terminal you came from.
+  {
+    const w = await world2();
+    w.h.herdrTabs = true;
+    await besideDock(w);
+    for (let n = 0; n < 4; n++) await S.advance(60);
+    assert.deepEqual([asked(w), w.h.closeSpace ?? [], recs(w).kB, soloTabs(w)], [["pA"], [], { pane: "pB", beside: null, at: 4 }, ["tb9"]],
+      `(a) the layout's dock: pA closed, its tab with it; pB, alone in solo's only tab then, never asked (no "Close space?"), its point dropped (${JSON.stringify(asked(w))}, ${JSON.stringify(w.h.closeSpace ?? [])})`);
+    assert.equal(w.h.shared.get("comet.note")?.text, both(1, 2), "(a) the note names both");
+    noErrors(w);
+  }
+  // (b) The cap's watch, p91 the newest (its copy K running).
+  {
+    const w = await world2({ new1: { pane: "p91", beside: "p70", point: "sp2", at: 9 } }, [cpane("p91", "tb7")]);
+    w.h.herdrTabs = true;
+    const k = S.open(w.mod.main.default, { dock: "new1" }, "p91");
+    for (let i = 0; i < 30 && !asked(w).length; i++) { await w.frame(500); S.draw(k); }
+    for (let n = 0; n < 4; n++) await S.advance(60);
+    assert.deepEqual([asked(w), w.h.closeSpace ?? [], recs(w).old1, soloTabs(w), recs(w).new1?.pane], [["pB"], [], { pane: "pA", beside: null, at: 3 }, ["tb8"], "p91"],
+      `(b) the watch: pB closed (the newer of the two), its tab with it; pA, alone in solo's only tab then, never asked, its point dropped; p91 kept (${JSON.stringify(asked(w))}, ${JSON.stringify(w.h.closeSpace ?? [])})`);
+    assert.equal(k.monitor.note?.text, both(2, 1), "(b) p91's copy says the note, naming both");
+    await S.closeCopy(k);
+    noErrors(w);
+  }
+  // (c) pB's own ✕, pA's close asked a moment before (as RAM's or comet's cap asks it: comet.closing) and Herdr 1 s late.
+  {
+    const panes = [term("p1", "tb1"), term("p9", "tb2"), term("p70", "tb7"), cpane("pA", "tb8"), cpane("pB", "tb9")];
+    const w = await world({ spaces: [riftSpace({ tabs: TABS }), API(), SOLO2()], pics: [FAM], props: { dock: "kB" }, panes, focused: FOCUS, claim: false, size: [900, 700],
+      shared: { "comet.mark": null, "comet.panes": { kA: { pane: "pA", beside: null, at: 3 }, kB: { pane: "pB", beside: null, point: RIFT, at: 4 } } } });
+    S.inPane(w.root, "pB");
+    await w.frame(600);
+    w.h.herdrTabs = true;
+    w.h.commandLag = 1000;
+    w.h.ran.length = 0;
+    S.run("pane.close", { pane: "pA" });
+    S.setShared("comet.closing", { pA: Date.now() });
+    await S.settle();
+    w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    const x = w.byId("top-close");
+    assert(x, "(c) pB's ✕ is there");
+    w.bubble(x, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 0, y: 0 }, modifiers: {} });
+    w.bubble(x, "on_click", { click_count: 1, modifiers: {} });
+    for (let n = 0; n < 6; n++) await w.frame(500);
+    assert.deepEqual([asked(w), w.h.closeSpace ?? [], soloTabs(w), w.monitor().state, recs(w).kB], [["pA"], [], ["tb9"], "lone", { pane: "pB", beside: null, at: 4 }],
+      `(c) pB's ✕ with pA closing: pB never asked (alone in solo's only tab once pA's tab goes: no "Close space?"); it stays, saying so, showing nothing (${JSON.stringify(asked(w))}, ${JSON.stringify(w.h.closeSpace ?? [])})`);
+    noErrors(w);
+  }
+  // (d) A tab Herdr lists no pane in counts as there: pB alone in solo › 2, solo › 1 listing none; the layout's dock closes pB.
+  {
+    const w = await layoutWith({ old: cpane("pB", "tb9"), oldRec: { pane: "pB", beside: null, point: "sp2", at: 4 }, spaces: [riftSpace({ tabs: TABS }), API(), SOLO2()] });
+    w.h.herdrTabs = true;
+    await besideDock(w);
+    for (let n = 0; n < 4; n++) await S.advance(60);
+    assert.deepEqual([asked(w), w.h.closeSpace ?? [], soloTabs(w)], [["pB"], [], ["tb8"]], `(d) solo › 1 listing no pane: pB isn't alone in its space, so the dock closes it, its tab with it (${JSON.stringify(asked(w))})`);
+    noErrors(w);
+  }
+  pass("(CAP-2Cm, REV-CAP-2Ck's probe 49) two comet panes each alone in a tab of a two-tab space: the cap closes one and empties the other, never asking a close Herdr turns into \"Close space?\" (the layout's dock, the cap's watch); a pane's own ✕ while the other's close is asked leaves it standing");
+}
+
 console.log(`\n${passed} sections passed`);

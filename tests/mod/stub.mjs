@@ -552,6 +552,14 @@ export function run(name, args) {
 // only after that close() has run, or once Herdr's 250 ms for it are up (v0.1.21 window.rs remove_copy: runtime.close
 // with a 250 ms deadline). Herdr's own model has let it go at once (model.rs remove_pane): a command naming a pane on its
 // way out is refused as one Herdr doesn't have (h.panesGoing). A pane with no copy goes at once, as before.)
+// ((CAP-2Cm, REV-CAP-2Ck's probe 49) h.herdrTabs (a check opts in): Herdr's rule for a tab's only pane, as v0.1.21 has it.
+// A pane.close of the only pane its tab keeps (none other listed, or each on its way out) is tab.close (window.rs
+// "pane.close"), and that tab leaves its space with the pane (h.tabsGoing until then; "tab.close": remove_tab). Of the only
+// tab its space keeps (the others going), tab.close is space.close, which for a mod's run (a person's) opens Herdr's
+// "Close space?" dialog and returns (:3460-3467, :3404-3413): h.closeSpace records it, `herdr-app status` lists its copy's
+// name, "confirm", in h.statusOverlays (:4213-4216, :4503-4506), and the pane stays listed, its copy running. A check answers
+// No by taking "confirm" out of h.statusOverlays (the pane stays, as Herdr leaves it). A tab Herdr lists no pane in is kept.)
+const tabKeeps = (h, tab, going, but = null) => h.panes.some(q => q !== but && q.tab === tab && !going.has(q.pane));
 let paneSerial = 100;
 function panesCommand(h, name, a) {
   const going = h.panesGoing ??= new Set();
@@ -569,6 +577,18 @@ function panesCommand(h, name, a) {
   } else if (name === "pane.close") {
     const target = a.pane ?? h.focused?.pane, i = find(target);
     if (i < 0) throw hostError("run", `pane.close: no pane ${JSON.stringify(target ?? null)}`);
+    // ((CAP-2Cm) h.herdrTabs: its tab's only pane closes the tab, its space's only tab asks "Close space?" (tabKeeps' comment).)
+    let tabGoes = null;
+    if (h.herdrTabs && !tabKeeps(h, h.panes[i].tab, going, h.panes[i])) {
+      const tab = h.panes[i].tab, sp = (h.spaces ?? []).find(s => (s.tabs ?? []).some(t => t.id === tab)), tg = h.tabsGoing ??= new Set();
+      const kept = (sp?.tabs ?? []).filter(t => t.id === tab || (!tg.has(t.id) && (tabKeeps(h, t.id, going) || !h.panes.some(q => q.tab === t.id))));
+      if (sp && kept.length <= 1) {
+        (h.closeSpace ??= []).push({ pane: target, space: sp.id });
+        h.statusOverlays = [...(h.statusOverlays ?? []), "confirm"];
+        return;
+      }
+      if (sp) { tg.add(tab); tabGoes = { space: sp.id, tab }; }
+    }
     (h.paneClosed ??= []).push({ pane: target, bare: a.pane == null });
     const ends = copyIn(h, h.panes[i]);
     let left = false;
@@ -579,6 +599,7 @@ function panesCommand(h, name, a) {
       const j = h.panes.findIndex(p => p.pane === target);
       if (j >= 0) h.panes.splice(j, 1);
       if (h.focused?.pane === target) h.focused = { ...h.focused, pane: null, terminal: null };
+      if (tabGoes) { h.tabsGoing.delete(tabGoes.tab); h.spaces = (h.spaces ?? []).map(s => s.id === tabGoes.space ? { ...s, tabs: (s.tabs ?? []).filter(t => t.id !== tabGoes.tab) } : s); }
     };
     if (!ends) { leave(); return; }
     going.add(target);

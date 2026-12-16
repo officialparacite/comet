@@ -1,0 +1,26 @@
+[
+ [
+  "CAP2CM-0 comment only (must survive)",
+  "nav.js",
+  "  // asks lone(): its ✕ or Q, a move's old pane, the caps.)",
+  "  // asks lone(): its ✕ or Q,  a move's old pane, the caps.)"
+ ],
+ [
+  "CAP2CM-1 (REV-CAP-2Ck's probe 49) lone() counts every tab of the space, one whose only pane is closing too: of two comet panes each alone in a tab of a two-tab space the cap closes both, the second Herdr's \"Close space?\"",
+  "nav.js",
+  "    const tabs = space ? (space.tabs ?? []).filter(t => t.id === info.tab || !all.some(p => p.tab === t.id) || all.some(p => p.tab === t.id && stays(p))).length : 1;",
+  "    const tabs = space ? (space.tabs ?? []).length : 1;"
+ ],
+ [
+  "CAP2CM-2 (CAP-2Cm) lone() counts nothing as going unless asked (GOING null): a pane's own ✕ while its space's other tab's only pane closes asks its close, Herdr's \"Close space?\" once the other goes",
+  "nav.js",
+  "  lone(pane, going = closingSet(), grows = null) {",
+  "  lone(pane, going = null, grows = null) {"
+ ],
+ [
+  "CAP2CM-3 (CAP-2Cm) a tab Herdr lists no pane in counts as gone: a comet pane beside it, alone in its own tab, is taken for one alone in its space and never closed",
+  "nav.js",
+  "    const tabs = space ? (space.tabs ?? []).filter(t => t.id === info.tab || !all.some(p => p.tab === t.id) || all.some(p => p.tab === t.id && stays(p))).length : 1;",
+  "    const tabs = space ? (space.tabs ?? []).filter(t => t.id === info.tab || all.some(p => p.tab === t.id && stays(p))).length : 1;"
+ ]
+]
