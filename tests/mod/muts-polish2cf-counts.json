@@ -1,0 +1,32 @@
+[
+ [
+  "PC-0 comment only (must survive)",
+  "main.js",
+  "    // Inspector draw them with the rows from that frame (awayDraw asked their parts to draw). They were worked out at the\n",
+  "    // Inspector draw them with the rows from that frame (awayDraw asked their parts to draw). They were made at the\n"
+ ],
+ [
+  "PC-1 the counts not worked out again from the step (2ff40135: the first frame back drew them held)",
+  "main.js",
+  "      this.counts(true); this.alertCount(true);\n",
+  ""
+ ],
+ [
+  "PC-2 the ⚠ chip's not worked out again",
+  "main.js",
+  "      this.counts(true); this.alertCount(true);\n",
+  "      this.counts(true);\n"
+ ],
+ [
+  "PC-3 the files Inspector's held rows not described again (its strip's count held)",
+  "main.js",
+  "      if (this.filesHeldBack && this.filesPart && this.treeOn()) this.F = this.filesDescribe();\n",
+  ""
+ ],
+ [
+  "PC-4 the parts that draw the counts not asked to draw for the first frame back (their last trees painted)",
+  "main.js",
+  "    if (this.L?.mode === \"tree\") { const key = { key: this.pk }; this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key); }\n",
+  ""
+ ]
+]

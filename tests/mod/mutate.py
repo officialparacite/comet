@@ -373,6 +373,9 @@ LIST_SUITES["muts-polish2cf-dead.json"] = "polish2c.mjs"
 # ((POLISH-2Cf, REV-POLISH-2Cd's issue 5) The first render back at the level as of now, the level a second on a render later
 # (life.js lifeOf's FRESH; main.js lifeUi's first): polish2c.mjs (POLISH_ONLY=bright,bulb,meters).)
 LIST_SUITES["muts-polish2cf-now.json"] = "polish2c.mjs"
+# ((POLISH-2Cf, the lead's item 6) What a docked pane counts drawn with its rows from the first frame back (main.js flowCatch's
+# counts, alertCount and files rows; awayDraw's parts): polish2c.mjs (POLISH_ONLY=counts,bright).)
+LIST_SUITES["muts-polish2cf-counts.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

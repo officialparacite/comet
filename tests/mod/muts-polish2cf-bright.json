@@ -14,8 +14,8 @@
  [
   "PG-2 stepped only when more than 1.5 s behind (a spell of a second or so left to the first layout)",
   "main.js",
-  "    if (!(now > F.now)) return;\n",
-  "    if (!(now > F.now + 1500)) return;\n"
+  "    if (!(now > F.now)) return false;\n",
+  "    if (!(now > F.now + 1500)) return false;\n"
  ],
  [
   "PG-3 its frames not started again from the 0 ms timer (the rows still waiting lit only at the first layout)",
@@ -68,8 +68,8 @@
  [
   "PG-11 stepped in a spell marked under Busy folders open too (its first rows' render back working out rows' kinds: busy2c on his reel)",
   "main.js",
-  " || this.list?.rowMove?.unseenTo === Infinity) return;",
-  ") return;"
+  " || this.list?.rowMove?.unseenTo === Infinity) return false;",
+  ") return false;"
  ],
  [
   "PG-12 a back layout's rows by its goal less its age alone (60b4d98e: too dim by the way the pulse had to go)",

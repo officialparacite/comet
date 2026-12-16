@@ -858,6 +858,10 @@ export class Monitor {
     if (this.awayDrawn || this.closed) return;
     this.awayDrawn = true;
     this.lifeDraw(new Set(LIFE_LAYERS));
+    // ((POLISH-2Cf, the lead's item 6) And the parts that draw what the pane counts (the bar and its chips, the strips, the kinds
+    // menu): drawnAgain's step works their counts out again for the first frame back, which a part nothing dirtied would
+    // paint from its last tree.)
+    if (this.L?.mode === "tree") { const key = { key: this.pk }; this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key); }
   }
   // ((POLISH-2Cd) The parts of the layers in DUE (LIFE_LAYERS' names) asked to draw.)
   lifeDraw(due) {
@@ -939,11 +943,24 @@ export class Monitor {
   // render, made the rows' render work out their kinds and places (busy2c on his reel, frameless: 6 rows' kinds).)
   flowCatch() {
     const F = this.flow;
-    if (!F || this.closed || this.L?.mode !== "tree" || this.list?.rowMove?.unseenTo === Infinity) return;
+    if (!F || this.closed || this.L?.mode !== "tree" || this.list?.rowMove?.unseenTo === Infinity) return false;
     const now = this.flowNow();
-    if (!(now > F.now)) return;
+    if (!(now > F.now)) return false;
     F.geo(this.flowG(), now);
     F.step(now);
+    // ((POLISH-2Cf, the lead's item 6) And what the pane counts by the flow's clock worked out again from that step, before the
+    // first frame back draws it: the chips' counts and the ⚠ chip's (counts, alertCount: a change held for a light that came
+    // meanwhile let go) and the files Inspector's rows (held back for their light: filesFollow), so the bar, the strips and the
+    // Inspector draw them with the rows from that frame (awayDraw asked their parts to draw). They were worked out at the
+    // flow's frames alone, outside renders: the first frame back drew the counts held (2ff40135: the write chip 3 for 6, ⚠ 0
+    // for 1, the files strip 3 for 7), and before the flow was stepped back until the next take (the gates' docked pane: one
+    // or two files short for 1.1-1.2 s after a comet/RAM switch). Cheap (the held changes and the rows held: LiveCounts.shown,
+    // filesFollow); the files rows only when some were held.)
+    if (F.took === this.L) {
+      this.counts(true); this.alertCount(true);
+      if (this.filesHeldBack && this.filesPart && this.treeOn()) this.F = this.filesDescribe();
+    }
+    return true;
   }
   cutSeen(cx) {
     if (this.swap) this.swapCut = stageOut(this) ?? true;

@@ -33,6 +33,8 @@
 //   winexit   ((POLISH-2Cd, REV-POLISH-2Cb's issue 6) comet's settings window drawn once as the pointer leaves it, not again
 //             by its observer's timer (settings.js windowMoved);
 //   unfold    ((POLISH-2Cf) a files row whose tree row changes (its folder opened) at its new row's life at once (life.js lifeOf);
+//   counts    ((POLISH-2Cf, the lead's item 6) a docked pane's kind chips, ⚠ chip and files strip's count with its rows from the
+//             first frame back, the lights come while it was away (main.js drawnAgain, awayDraw);
 //   bright    ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) the rows' brightness after a quiet return, as Herdr shows it (shown.mjs:
 //             gpui-kit's transitions frame by frame), by each way comet goes off screen: within 0.05 over its life from the
 //             first frame back, the once-a-second layouts started again within about a second (main.js drawnAgain);
@@ -1125,6 +1127,82 @@ if (on("bright")) {
     if (M.key === "landing") assert(waitingBack < waitedAway, `(${what}) on ${tag0} the rows whose pulse fell due while it was away no longer wait (${waitingBack} of the ${waitedAway} as it went still do)`);
     noErrors(w);
     pass(`the rows' brightness after a return (${what}, ${spell / 1000} s): the first layout at +${laid} ms; on ${tag0} each of its ${first.n} living life divs at its life now (within ${nowOff.toFixed(3)}), from there within 0.05 over its life${M.key === "landing" ? ` (the ${waitingBack} rows still waiting for their pulse by their life as before it)` : ""} (at most ${most >= 0 ? "+" : ""}${most.toFixed(3)}) and no further below than its life a second on${M.key === "quiet" ? ", as before the spell" : M.key === "inflight" ? `, none waiting (${waitedAway} did as it went)` : ""}`);
+  }
+}
+
+// ---- counts: what the pane counts drawn with its rows from the first frame back (the lead's item 6, two 90-minute gates) ----
+// (The kind chips, the ⚠ chip and the files strip's count follow the rows' lights by the flow's clock: a file whose row's
+// light waits is counted as it was until its row lights (main.js counts, alertCount; filesFollow). nvim's build-up and, in
+// its sixth picture, a new file and cat reading .env (an alert), the pane gone 120 ms after that take (their lights on their
+// way), away 3 s by comet's own layout or another tab, back. On the first frame back every light has come by the flow's
+// clock (main.js flowCatch): the strip's chips, its ⚠ and its files count must be what they are once settled (+1.5 s on, no
+// picture meanwhile) from that frame. The gates' docked pane drew its old picture's counts one or two files short for 1.1-1.2
+// s after a comet/RAM switch, until its next take (ad6286a1, 0ee07d2c: the flow's clock from before the switch); 2ff40135 drew
+// them a frame late (the first frame back held, +16 ms right: the counts and the files rows worked out outside renders).)
+if (on("counts")) {
+  const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+  const NV = "2@1/nvim", K = "1@1/kiro", CT = "1@1/kiro/cat", ENV = "cfg/.env";
+  let pn = 0;
+  const proc = (id, name, o = {}) => ({ id, pid: o.pid ?? 300 + (++pn), name, argv: o.argv ?? [name], argc: 1, terminal: o.terminal ?? "w1:p1", tab: 1, agent: o.agent ?? null, parent: o.parent ?? null,
+    running: true, started: o.started ?? T0, ended: null, count: 1, at: o.at ?? null, trail: o.trail ?? [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0,
+    written_out: 0, last30: Z30(), outside: false });
+  // (Picture SEQ at T: nvim's last N touches, half a second apart up to 100 ms before T; with ALERT, cat (kiro's) reading .env
+  // 300 ms before T, an alert.)
+  const pic = (T, seq, n, alert = false) => {
+    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]);
+    const procs = [proc(NV, "nvim", { pid: 400, started: T0 - 300_000, at: touches.at(-1)[0], trail: touches, files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]) })];
+    const files = touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
+    if (alert) {
+      procs.push(proc(K, "kiro", { agent: "kiro", started: T0 - 900_000, terminal: "w1:p2" }));
+      procs.push(proc(CT, "cat", { parent: K, terminal: "w1:p2", started: T - 350, at: ENV, argv: ["cat", ENV], trail: [[ENV, T - 300]], places: [[ENV, "read", T - 300]] }));
+      files.push({ path: ENV, did: "read", last: T - 300, score: 1, who: [[CT, "read", 1, T - 300]], sensitive: true });
+    }
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: alert ? [{ path: ENV, proc: CT, at: T - 300 }] : [],
+      unseen: alert ? 1 : 0, hidden_reads: 0, missed: 0 };
+  };
+  const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+  const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+  // (What the strip draws: each kind chip's number, the ⚠ chip's, the files strip's count (its rows).)
+  const drawnOf = (w, m) => {
+    const out = {};
+    for (const k of ["read", "write", "new", "gone", "alert"]) { const el = w.byId(`strip-kind:${k}`); out[k] = el ? text(el).trim() : null; }
+    // (The files strip's count as drawn: its first child with words of its own, outside the chips.)
+    const strip = w.byId("list-strip:files"), cnt = strip ? (strip.kidsResolved ?? strip.kids ?? []).find(k => k && typeof k === "object" && (k.kidsResolved ?? k.kids ?? []).some(x => typeof x === "string") && /^[0-9,.kM]+$/.test(text(k).trim())) : null;
+    out.files = cnt ? text(cnt).trim() : null;
+    return out;
+  };
+  // (POLISH_COUNTS=layout,tab: one of them.)
+  for (const how of ["layout", "tab"]) {
+    if (process.env.POLISH_COUNTS && process.env.POLISH_COUNTS !== how) continue;
+    const what = how === "layout" ? "comet's own layout shown 3 s" : "another tab shown 3 s";
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k, k === 6)); if (k < 6) for (let i = 0; i < 10; i++) await w.frame(50); }
+    for (let t = 0; t < 120; t += 16) await w.frame(16);
+    assert(w.byId("list-strip:files"), `(${what}) (the docked pane's files strip drawn)`);
+    const held = drawnOf(w, m);
+    assert((m.rowsWait?.size ?? 0) >= 3, `(${what}) (rows waiting for their pulse as the pane goes: ${m.rowsWait?.size ?? 0})`);
+    if (how === "layout") S.setShared("layout", "comet");
+    else H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
+    S.call(w.root, "event", cx => cx.notify());
+    for (let t = 0; t < 3000; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+    assert.equal(m.hidSpell, true, `(${what}) (the spell marked)`);
+    if (how === "layout") S.setShared("layout", "ram");
+    else H().spaces = [riftSpace()];
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    w.draw();
+    const first = drawnOf(w, m), seq0 = m.pic?.seq;
+    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    for (let i = 0; i < 30; i++) await w.frame(50);
+    const settled = drawnOf(w, m);
+    assert.equal(m.pic?.seq, seq0, `(${what}) (no picture taken since the first frame back)`);
+    assert(!m.rowsWait?.size, `(${what}) (no row waits once settled: ${m.rowsWait?.size})`);
+    assert(JSON.stringify(held) !== JSON.stringify(settled) && held.alert !== settled.alert && held.files !== settled.files, `(${what}) (the counts held as the pane went (${JSON.stringify(held)}) differ from the settled ones (${JSON.stringify(settled)}): the scene holds a count, the ⚠ and a files row)`);
+    assert.deepEqual(first, settled, `(${what}) on the first frame back the strip's kind chips, its ⚠ chip and its files count are its rows' (as settled), not those held for lights that came while it was away`);
+    noErrors(w);
+    pass(`what a docked pane counts after a return (${what}) with the rows' lights come while it was away: from the first frame back its strip draws ${JSON.stringify(settled)} (held as it went: ${JSON.stringify(held)})`);
   }
 }
 
