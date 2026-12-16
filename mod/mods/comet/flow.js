@@ -493,7 +493,10 @@ export class Flow {
     const back = this.backT;
     this.backT = null;
     let backs = null;
-    if (back) for (const t of back) { if (ids.has(t.pr.id)) (backs ??= []).push(t); else if (this.drawnIds?.has(t.pr.id)) ((this.parkedR ??= { ripples: [], sparks: [], held: [] }).touches ??= []).push(t); }
+    // ((FIX-2Cm, item 2; REV-FIX-2Ci's issue 2, probe 86) Parked again only while it could still ripple (REST_MS: see drops an
+    // older one), so while no frame draws (a hidden window, a screen that's off, the narrowing changed from elsewhere) they
+    // don't pile up take after take: 93 of ssh's touches after 60 s, the oldest 60 s old, each holding its picture's process.)
+    if (back) for (const t of back) { if (ids.has(t.pr.id)) (backs ??= []).push(t); else if (this.drawnIds?.has(t.pr.id) && now - t.t <= REST_MS) ((this.parkedR ??= { ripples: [], sparks: [], held: [] }).touches ??= []).push(t); }
     const newPic = pic !== this.pic;
     if (newPic || backs) {
       const after = this.picAt, was = this.pic;
@@ -548,7 +551,9 @@ export class Flow {
       let parked = null;
       if (newPic && lens?.procs && this.drawnIds !== undefined && !spaceNew) for (const pr of pic.procs ?? []) {
         if (!pr || typeof pr.id !== "string" || pr.outside || ids.has(pr.id) || !this.drawnIds.has(pr.id)) continue;
-        for (const t of touchesOf(pr)) if (now - t.t <= REST_MS && !(libs !== null && libs.has(t.path))) (parked ??= []).push({ ...t, pr, b0: now });
+        // ((FIX-2Cm, item 2) Its process by its id alone: the take that gives it back finds the process in its own picture
+        // (BACKS: those it shows), so no parked touch holds a picture's process object.)
+        for (const t of touchesOf(pr)) if (now - t.t <= REST_MS && !(libs !== null && libs.has(t.path))) (parked ??= []).push({ ...t, pr: { id: pr.id }, b0: now });
       }
       if (fl) for (const [k, t] of fl) if (!last.has(k)) { last.set(k, t); const a = alsoF.get(k); if (a) also.set(k, a); }
       // (T0: the first of this take's own touches, the replay's start; one given back keeps its picture's: b0, z0.)

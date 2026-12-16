@@ -22,5 +22,17 @@
 "flow.js",
 "if (lw !== undefined) { this.litWas.delete(a.path); this.lit.set(a.path, lw); this.relit.add(a.path); }",
 "if (lw !== undefined) { this.litWas.delete(a.path); }"
+],
+[
+"FXM-5 (item 2) a parked touch parked again whatever its age, take after take while no frame draws (flow.js take's BACK; track2c 30)",
+"flow.js",
+"else if (this.drawnIds?.has(t.pr.id) && now - t.t <= REST_MS) ((this.parkedR",
+"else if (this.drawnIds?.has(t.pr.id)) ((this.parkedR"
+],
+[
+"FXM-6 (item 2) a parked touch holds its picture's process object (flow.js take's parked; track2c 30)",
+"flow.js",
+"(parked ??= []).push({ ...t, pr: { id: pr.id }, b0: now });",
+"(parked ??= []).push({ ...t, pr, b0: now });"
 ]
 ]

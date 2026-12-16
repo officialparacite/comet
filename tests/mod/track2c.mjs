@@ -2680,4 +2680,52 @@ if (on(29)) {
   pass("29: a light a narrowing hands to a staying process counts that process's Row life from its own light: drawn lit, listed and counted for as many frames as a view never narrowed draws it lit, at Row life 0.5 s, 1 s and 10 s");
 }
 
+// ---- 30. ((FIX-2Cm, item 2; REV-FIX-2Ci's issue 2, probe 86) the touches parked while no frame draws -------------------------
+// (A picture taken under a narrowing no frame drew keeps the touches it leaves out of a process the last drawn frame showed
+// (FIX-2Ci, item 4: flow.js parkedR.touches), and each take gave them back and parked them again with no age check, each with
+// its picture's process object, kept until a frame draws: with the window hidden and T3 tracked meanwhile the flow held 93 of
+// ssh's touches after 60 s, the oldest 60 s old.) The layout drawn with ssh and rg busy, the window hidden, RAM's comet button
+// tracking T3 (its writes: the mark, then comet.track), a picture every 250 ms for 3 minutes: at every take no parked touch is
+// older than REST_MS (past it, it can't ripple), they stay few, and an early picture's process object of ssh's is let go (a
+// WeakRef to it gone after a collection); shown again, nothing parked. Fails on e031d459 (the oldest 3 minutes old, every
+// picture's ssh kept).
+if (on(30)) {
+  const v8 = (await import("node:v8")).default, vm = (await import("node:vm")).default, { REST_MS } = await import(modFile("comets"));
+  v8.setFlagsFromString("--expose-gc");
+  const gc = vm.runInNewContext("gc");
+  // (A WeakRef's target is kept to the end of the job that made or read it: a few turns first.)
+  const collect = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); gc(); gc(); };
+  const quiet = (s, T) => { const p = scene(s, T, { rg: true }); p.alerts = []; p.unseen = 0; p.outside = [];
+    p.procs = p.procs.map(x => x.id === SSH ? { ...x, at: "src/t1.rs", files: x.files.filter(f => f[0] !== KEY), places: x.places.filter(f => f[0] !== KEY) } : x); return p; };
+  const { w, all, m } = await open("layout");
+  for (let t = 0; t < 1500; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(quiet(w.seq, H().clock)); } await all(50); }
+  const F = m.flow;
+  assert(F.drawnIds?.has(SSH) && F.drawnIds?.has(RG), `(30: ssh and rg drawn before the window hides)`);
+  w.h.win = { visible: false };
+  S.setShared("comet.mark", { space: RIFT, at: Date.now() });
+  S.setShared("comet.track", { space: RIFT, terminal: T3, label: "&3 sleep 10", at: Date.now() });
+  let ref = null, refAt = null, most = 0, oldest = 0, bad = null;
+  const seq0 = m.pic?.seq;
+  for (let t = 250; t <= 180_000; t += 250) {
+    w.seq++; w.core.push(quiet(w.seq, H().clock));
+    await S.settle(); await S.advance(250); await S.settle();
+    // (The mod's own copy of the first picture it takes in the spell (a hidden copy takes one every 2 s): its ssh, the process
+    // object a parked touch held.)
+    if (ref === null && m.pic && m.pic.seq !== seq0) { ref = new WeakRef(m.pic.procs.find(x => x.id === SSH)); refAt = t; }
+    const ts = F.parkedR?.touches ?? [], now = F.now, age = ts.length ? Math.max(...ts.map(x => now - x.t)) : 0;
+    if (ts.length > most) most = ts.length;
+    if (age > oldest) oldest = age;
+    if (bad === null && (age > REST_MS || ts.some(x => x.pr && Object.keys(x.pr).some(k => k !== "id")))) bad = `${t / 1000} s hidden: ${ts.length} parked, the oldest ${Math.round(age)} ms old${ts.some(x => x.pr?.files) ? ", holding a picture's process" : ""}`;
+  }
+  assert(m.tracked()?.terminal === T3 && F.drawnIds?.has(SSH) && !F.takeIds?.has(SSH), `(30: T3 tracked while hidden, the last drawn frame's ssh left out: ${m.tracked()?.terminal})`);
+  assert(bad === null && most <= 24, `30 the window hidden 3 minutes, T3 tracked meanwhile: no parked touch older than REST_MS (${REST_MS} ms) at any take, none holding a picture's process object, a few at most (${bad ?? `the most ${most}, the oldest ${Math.round(oldest)} ms`})`);
+  await collect();
+  assert(ref !== null && ref.deref() === undefined, `30: ssh's process object of the first picture taken in the spell (${refAt} ms in) let go after a collection (no parked touch holds it)`);
+  w.h.win = { visible: true };
+  await all(10); await all(50); await all(50);
+  assert(!(F.parkedR?.touches?.length), `30: shown again, nothing parked (${F.parkedR?.touches?.length})`);
+  noErrors(w);
+  pass("30: while no frame draws (the window hidden 3 minutes, T3 tracked meanwhile), the touches a narrowing parks are kept only while they could still ripple and by their process's id alone, so they stay few and an old picture's process is let go");
+}
+
 console.log(`\n${passed} passed`);
