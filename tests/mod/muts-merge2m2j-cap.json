@@ -1,0 +1,26 @@
+[
+ [
+  "MJ-0 comment only (must survive)",
+  "nav.js",
+  "// ((MERGE-2M2j) When pane PANE's close was asked (CLOSING, or a live comet.closing entry), or null: a pane's end then\n",
+  "// ((MERGE-2M2j) When the close of pane PANE was asked (CLOSING, or a live comet.closing entry), or null: a pane's end then\n"
+ ],
+ [
+  "MJ-1 a pane's end forgets a tracking begun after its close was asked (forgetShown's since unread)",
+  "nav.js",
+  "  forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id && !(since !== null && Number(t.at) >= since)) setShared(TRACK, null); }\n",
+  "  forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id) setShared(TRACK, null); }\n"
+ ],
+ [
+  "MJ-2 a tracking begun in the same ms as the close's ask forgotten (> for >=)",
+  "nav.js",
+  "  forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id && !(since !== null && Number(t.at) >= since)) setShared(TRACK, null); }\n",
+  "  forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id && !(since !== null && Number(t.at) > since)) setShared(TRACK, null); }\n"
+ ],
+ [
+  "MJ-4 close() gives no time of its pane's close",
+  "main.js",
+  "this.nav.forgetShown(this.space?.id, closingAsked(this.nav.myPane() ?? this.nav.ownPane ?? null));",
+  "this.nav.forgetShown(this.space?.id, null);"
+ ]
+]

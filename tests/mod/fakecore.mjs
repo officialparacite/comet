@@ -630,9 +630,19 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       // Herdr can't start it (src/mods.rs run_blocking: "cannot run <program>: <the system's reason>").
       if (core.mode === "missing") return later().then(() => { throw hostError("exec", `cannot run ${rec?.command}: No such file or directory (os error 2)`); });
       if (core.mode === "unrunnable") return later().then(() => { throw hostError("exec", `cannot run ${rec?.command}: Permission denied (os error 13)`); });
-      // A slow comet-core: nothing for a while; stopped by Herdr meanwhile, it does nothing more.
+      // A slow comet-core: nothing for a while; stopped by Herdr meanwhile, it does nothing more. ((TRACK-2Cf, REV-TRACK-2Cb's
+      // Low 3) Its copy closed meanwhile, the command still runs to its end, as Herdr runs it on its own thread (v0.1.21
+      // mods.rs exec_future), and only its answer is dropped with the copy's tasks (scheduler.rs): a timer of no copy's,
+      // its answer kept from a copy closed by then.)
       const nap = core.sleep[args[0]] ?? 0;
-      if (nap > 0) return onClock(nap, rec).then(() => rec?.timedOut ? new Promise(() => {}) : core.answer(args, opts, rec));
+      if (nap > 0) {
+        const copy = rec?.view ?? null;
+        return new Promise(r => host.timers.push({ at: host.clock + nap, sleep: true, view: null, copy: null, fn: () => {
+          if (rec?.timedOut) return;
+          const a = core.answer(args, opts, rec);
+          if (!(copy && host.deadCopies?.has(copy))) r(a);
+        } }));
+      }
       return core.answer(args, opts, rec);
     },
     answer(args, _opts, rec) {
@@ -766,9 +776,17 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
             core.open.delete(o.space);
             // (serve answers the nexts waiting for the space first, their picture saying space.open false, then close.)
             for (const w of core.waiting.splice(0)) if (!w.drop) { if (w.space === o.space) w.answer(true); else core.waiting.push(w); }
+            // ((TRACK-2Cc) Whole Mac closed and not watched all the time forgets its record, as serve's close_space has the
+            // engine forget a space's (core/src/serve.rs); the terminals it tracks stay (track.json): opened again, it records
+            // them from then on, its seq going on.)
+            if (o.space === "mac" && !core.always.has("mac")) core.mac = { procs: new Map(), files: new Map(), alerts: [], pics: [], seq: core.mac.seq, hidden: 0 };
           }
         }
-        return later(ok({ kind: "open", spaces: [...core.open].map(([id, since]) => ({ id, name: core.names[id] ?? id, since, unseen: core.unseen[id] ?? 0 })) }));
+        // ((TRACK-2Cf) As serve's open_list answers: each open space's `always`, then the spaces watched all the time that
+        // aren't open (Herdr's, and Whole Mac's, comet-core's own), `since` null: a view's comet.open then says which are.)
+        const listed = [...core.open].map(([id, since]) => ({ id, name: core.names[id] ?? id, since, unseen: core.unseen[id] ?? 0, always: core.always.has(id) }));
+        for (const id of core.always) if (!core.open.has(id) && (core.spaces.has(id) || (id === "mac" && !core.noTrack && !core.noMac))) listed.push({ id, name: core.names[id] ?? id, since: null, unseen: core.unseen[id] ?? 0, always: true });
+        return later(ok({ kind: "open", spaces: listed }));
       }
       if (cmd === "track") {
         if (core.noTrack) return refuse("no such command: track");

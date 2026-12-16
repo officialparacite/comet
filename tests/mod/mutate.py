@@ -331,6 +331,16 @@ LIST_SUITES["muts-mem2c3e.json"] = "mem2c3e.mjs"
 # ((MEM-2C3f) A stage's room grows with its picture: its last run's scaled by the entries now over then, the estimate run
 # or not (mem2c3f.mjs).)
 LIST_SUITES["muts-mem2c3f.json"] = "mem2c3f.mjs"
+# ((TRACK-2C, TRACK-2Cb) A narrowed view shows only its target, closing ends what comet watched (the track, the mark, what
+# narrowed the view), the whole space's counts hidden while narrowed: tests/mod/track2c.mjs (TRACK2C_ONLY, TRACK2C_PART).
+# muts-track2c-retired.json records the entries aimed at the code TRACK-2C removed (alone, alertLit, ALERT-2Ce's alarm
+# rule), each with why: not a list mutate.py runs.)
+LIST_SUITES["muts-track2c.json"] = "track2c.mjs"
+# ((MERGE-2M2j) The joins: a pane's end forgets only a tracking from before its close was asked (nav.js closingAsked,
+# forgetShown; cap2c 43 (c)); close() awaits only Init's forgetting, its close and seen sent unread, comet.open by Nav
+# openWithout (track2c 10g, 14).)
+LIST_SUITES["muts-merge2m2j-cap.json"] = "cap2c.mjs"
+LIST_SUITES["muts-merge2m2j-track.json"] = "track2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

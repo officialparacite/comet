@@ -29,7 +29,7 @@ import { ICON as ICONS, DID_ICON } from "./look.js";
 import { RowMove } from "./rowmove.js";
 import { CTL_BOX_H, CTL_R, CTL_TEXT, TEXT_CTL_W } from "./chrome.js";
 // ((SHOW-M5) A row's kinds through the chips' lens.)
-import { lensEntry, kindsDone, alarmOf } from "./lens.js";
+import { lensEntry, kindsDone, alarmOf, alertPathsThrough, procEntry } from "./lens.js";
 
 // The list's scroll and a strip's slide: native springs on pixel properties (contract: epsilon 0.5).
 // ((FIXF-1, item 2) The scroll's response the closest a damping 1 spring comes to layout3's ease (tau 0.16 s): 418 ms,
@@ -127,11 +127,13 @@ export function busyEntries(row, L, pic) {
   const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, now = Number(L.now) || 0, out = [], seen = new Set();
   // ((MOD-2C4d, the review's issue 1) Each one's red by lens.js alarmOf, as its tree row's would be.) ((ALERT-2Cc) As the tree
   // draws it: L.alarms, its touch that's more than a details read living.)
-  const alerted = new Set((pic?.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string")), am = L.alarms instanceof Set ? L.alarms : null;
+  // ((TRACK-2C) A narrowed view's (lens.js narrowLens: the tree's lens): its target's touches and alerts alone.)
+  const NV = L.lens?.procs ? L.lens : null;
+  const alerted = alertPathsThrough(pic, NV), am = L.alarms instanceof Set ? L.alarms : null;
   for (const path of row.members) {
     if (seen.has(path)) continue;
     seen.add(path);
-    const e = ix.by.get(path), t = lastOf(e);
+    const e = NV !== null ? procEntry(ix.by.get(path), NV) : ix.by.get(path), t = lastOf(e);
     // ((MOD-2C4, TRUTH-2C's finding 1) A folder's own entry with a touch is one of the folder's rows, as a file's.)
     if (t === null || !alive(t, now, L)) continue;
     const a = PL.abs(path);
@@ -882,10 +884,13 @@ export class List {
       // count centred 40 px down, the chips' boxes from 58 px, no line between.)
       kids.push(svg(ICONS.file ?? "mods/comet/icons/file.svg").absolute().left(cxm - 7.5).top(10).size(15).text_color(MUTED));
       // ((R2F-c) With comet-core's budget's badge under it when touched files were left out: files.js stripCount.)
-      kids.push(...stripCount(n, leftOf(this.m.pic), b.w, 32, (it, on, cx) => this.m.hover?.(it, 3, on, cx, it.id)));
+      // ((TRACK-2Cb) Neither the budget's badge nor the held-back mark while the view is narrowed to a target (main.js
+      // narrowed): both count the whole space.)
+      const whole = !this.m.narrowed?.();
+      kids.push(...stripCount(n, whole ? leftOf(this.m.pic) : null, b.w, 32, (it, on, cx) => this.m.hover?.(it, 3, on, cx, it.id)));
       // ((SHOW-M, show-contract.md §5) The held-back mark while something is held back: beside the file icon at the strip's
       // top (the count and the budget's badge under it, and the chips from 58 px, keep their places).)
-      if (heldBackOf(this.m.pic)) kids.push(div().absolute().left(cxm + 8.5).top(9).child(heldEl("list-held", 9, (on, cx) => this.m.hover?.({ id: "list-held", kind: "files-held" }, 3, on, cx, "list-held"), cx => this.m.act?.showHeld?.(cx))));
+      if (whole && heldBackOf(this.m.pic)) kids.push(div().absolute().left(cxm + 8.5).top(9).child(heldEl("list-held", 9, (on, cx) => this.m.hover?.({ id: "list-held", kind: "files-held" }, 3, on, cx, "list-held"), cx => this.m.act?.showHeld?.(cx))));
       const chips = typeof this.m.stripChips === "function" ? this.m.stripChips({ stacked: true, w: b.w - 8 }) : this.chipsStandIn(b);
       if (chips) kids.push(div().absolute().left(4).top(58).w(b.w - 8).child(chips));
     }
@@ -895,9 +900,11 @@ export class List {
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => this.stripClick(which, cx)).children(kids);
   }
-  // The process strip's dots: the live processes (running), the newest at the top.
+  // The process strip's dots: the live processes (running), the newest at the top. ((TRACK-2C) A narrowed view's: its
+  // target's alone, the drawn layout's lens's processes (lens.js narrowLens).)
   liveProcs() {
-    const procs = (this.m.pic?.procs ?? []).filter(p => p && p.running && !p.outside);
+    const P = this.m.L?.lens?.procs instanceof Set ? this.m.L.lens.procs : null;
+    const procs = (this.m.pic?.procs ?? []).filter(p => p && p.running && !p.outside && (P === null || P.has(p.id)));
     return procs.sort((a, b) => (Number(b.started) || 0) - (Number(a.started) || 0));
   }
   // Until the top bar's part gives its chips: each kind's icon over its count, in its colour, gray at 0.

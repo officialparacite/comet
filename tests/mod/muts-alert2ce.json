@@ -1,12 +1,5 @@
 [
- ["AE-0 comment only (must survive)", "treevis.js", "// again). No O.alarm: every alert's process, as before (the pure checks that hand none).)", "// again). No O.alarm: every alert's process, as before (pure checks that hand none).)"],
- ["AE-1 a search keeps an alert's process however old its alarm (treeVisible)", "treevis.js", "alive.set(p, alarmEnd(e, at.get(p), AR.life, floor, lit) > now);", "alive.set(p, true);"],
- ["AE-2 the search's alarm end ignores the drawn layout's kept light (treeVisible)", "treevis.js", "? keptLit(lit0, k[0], k[1]) : lit0;", "? lit0 : lit0;"],
- ["AE-3 the search is handed no alarm rule (filter.js)", "filter.js", "alarm: this.m.alarmRule?.(now) ?? undefined });", "alarm: undefined });"],
- ["AE-4 the alarm rule hands no kept lights (main.js alarmRule)", "main.js", "kept: L?.alarmK instanceof Map ? L.alarmK : null };", "kept: null };"],
+ ["AE-0b comment only (must survive; TRACK-2Cb: AE-0's line went with the alarm rule)", "main.js", "  // as tabs.js brightUnder's), since flow.js keeps a path's newest touch's light alone: a stat lit since gives cat's read its", "  // as tabs.js brightUnder's), since flow.js keeps the path's newest touch's light alone: a stat lit since gives cat's read its"],
  ["AE-5 the held count's end ignores the kept light (heldAlarmEnd)", "main.js", "? keptLit(lit, k[0], k[1]) : lit); };", "? lit : lit); };"],
- ["AE-6 alertCount's OLD by the flow's light alone (88df44a4's)", "main.js", "old = L ? this.heldAlarmEnd(L, lit) : null;", "old = L ? (e => alarmEnd(e, undefined, L.rowlife * 1000, L.floor, lit)) : null;"],
- ["AE-9 (REV-MERGE-2M2g's R-1) the search's alert process: the files outside the project not looked at (treeVisible's alive): cat dropped while ~/.aws/credentials is still red", "treevis.js", "look: for (const list of [pic.files ?? [], pic.outside ?? []]) for (const e of list) {", "look: for (const list of [pic.files ?? []]) for (const e of list) {"],
- ["AE-10 (REV-MERGE-2M2g's R-2) the search's alarm rule without Row life's floor (main.js alarmRule): cat kept for a read below the floor, beside no red", "main.js", "floor: floorFor(shared(FLOOR_KEY), now), lit: this.litFn(), kept:", "floor: -Infinity, lit: this.litFn(), kept:"],
- ["AE-11 (REV-MERGE-2M2g's R-3) the search's alarm end by the entry's who rows alone, not the alert's own time (treeVisible): cat dropped once five stats push its row out, .env still red", "treevis.js", "alive.set(p, alarmEnd(e, at.get(p), AR.life, floor, lit) > now);", "alive.set(p, alarmEnd(e, undefined, AR.life, floor, lit) > now);"]
+ ["AE-6 alertCount's OLD by the flow's light alone (88df44a4's)", "main.js", "old = L ? this.heldAlarmEnd(L, lit) : null;", "old = L ? (e => alarmEnd(e, undefined, L.rowlife * 1000, L.floor, lit)) : null;"]
 ]

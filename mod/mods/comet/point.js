@@ -22,7 +22,7 @@ import { LIB_LEVEL } from "./look.js";
 import { alive } from "./rowlife.js";
 // ((SHOW-M2) The picture's library paths (one Set a picture, made once).)
 import { libPaths } from "./flow.js";
-import { alarmOf } from "./lens.js";
+import { alarmOf, procEntry } from "./lens.js";
 export const FADED = 0.22, UP = 0.8;
 // How long a fade takes each way (ms) and its curve: a div's native transition; fadeNow eases the same way.
 export const POINT_MS = 250;
@@ -74,7 +74,10 @@ export function touchesOf(L, pic, since = null, own = null) {
   const am = L?.alarms instanceof Set ? L.alarms : null;
   if (am !== null) for (const p of am) sens.add(p);
   else for (const a of pic?.alerts ?? []) if (typeof a?.path === "string") sens.add(a.path);
-  for (const list of [pic?.files, pic?.outside]) for (const e of list ?? []) {
+  // ((TRACK-2C) A narrowed view's (L.lens with its target, lens.js narrowLens): its target's touches alone link.)
+  const NV = L?.lens?.procs ? L.lens : null;
+  for (const list of [pic?.files, pic?.outside]) for (const e0 of list ?? []) {
+    const e = NV !== null ? procEntry(e0, NV) : e0;
     if (!e || typeof e.path !== "string") continue;
     // ((MOD-2C4d, the review's issue 1) Kept lit while pointing only when it's an alert (lens.js alarmOf).)
     if (am === null && alarmOf(e)) sens.add(e.path);

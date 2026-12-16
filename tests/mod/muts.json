@@ -102,7 +102,7 @@
   "await idle(cx.sleep(a.code === \"missing\" ? 10000 : a.code === \"io\" ? 1000 : 0), \"sleep\");"
  ],
  [
-  "no seen on close",
+  "no seen on close (re-aimed TRACK-2Cc: its line changed)",
   "main.js",
   "    if (this.space && this.state === \"ok\") coreEnd([\"seen\", \"--space\", this.space.id]);",
   "    if (false) coreEnd([\"seen\", \"--space\", this.space.id]);"

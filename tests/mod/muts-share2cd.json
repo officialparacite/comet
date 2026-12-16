@@ -60,10 +60,10 @@
   "cache: this.filesLens(this.L), log: logOf(this.pic) })"
  ],
  [
-  "SH-D11 the counts read the newest log",
+  "SH-D11 the counts read the newest log (re-aimed TRACK-2C: its line changed)",
   "main.js",
-  ".take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R)",
-  ".take(p, L.now, L.rowlife * 1000, logOf(p), L.floor, R)"
+  "logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null)",
+  "logOf(p), L.floor, R, L.lens?.procs ? L.lens : null)"
  ],
  [
   "SH-D12 History reads the newest log",

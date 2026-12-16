@@ -84,16 +84,10 @@
   "!this.done &&"
  ],
  [
-  "N49 q keeps the place",
+  "N50 q keeps the view's keys (re-aimed TRACK-2Cc: its line changed)",
   "nav.js",
-  "      setShared(placeKey(s.id), this.place(null));\n      // (The view kept",
-  "      // (The view kept"
- ],
- [
-  "N50 q keeps the view's keys",
-  "nav.js",
-  "      m.canvas?.forget();\n      for (const k of viewKeys(s.id)) setShared(k, null);\n      this.unmark(s.id);",
-  "      m.canvas?.forget();\n      this.unmark(s.id);"
+  "    m.canvas?.forget();\n    for (const k of viewKeys(s.id)) setShared(k, null);\n    this.unmark(s.id);",
+  "    m.canvas?.forget();\n    this.unmark(s.id);"
  ],
  [
   "N53 a bare pane.close",

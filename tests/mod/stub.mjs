@@ -689,11 +689,17 @@ export function exec(command, args = [], opts = {}) {
     rec.timer = timer;
     // (A closed copy's exec never settles: Herdr drops it, its answer and its time-out with it.)
     const gone = () => h.deadCopies.has(copy);
+    // ((MERGE-2M2j) But its limit is the runner thread's (v0.1.21 mods.rs run_blocking, :1139-1145: the child killed past
+    // LIMIT whatever became of the copy): a closed copy's command still stops at its time, so a slow comet-core then does
+    // nothing more (fakecore.mjs reads rec.timedOut); only the error goes with the copy. A close() that sends its last
+    // calls unread (main.js coreEnd) leaves them to this.)
+    const runner = { at: h.clock + limit, sleep: true, view: null, copy: null, cancelled: false, fn: () => { if (gone()) rec.timedOut = true; } };
+    h.timers.push(runner);
     // ((SHARE-2C, the settle model) Each exec settled in a turn of its own, as Herdr resumes each finished task on its own
     // (scheduler.rs resume): two answers settled in one turn ran the second one's scope for the first one's continuation.)
     const own = f => SETTLE ? setImmediate(() => { if (!rec.timedOut && !gone()) f(); }) : f();
     Promise.resolve().then(() => h.core.exec(args, opts, rec))
-      .then(v => { if (!rec.timedOut && !gone()) { timer.cancelled = true; own(() => inScope({ copy, view: sc0.view }, () => resolve(v))); } }, e => { if (!rec.timedOut && !gone()) { timer.cancelled = true; own(() => inScope({ copy, view: sc0.view }, () => reject(e))); } });
+      .then(v => { if (!rec.timedOut && !gone()) { timer.cancelled = true; runner.cancelled = true; own(() => inScope({ copy, view: sc0.view }, () => resolve(v))); } }, e => { if (!rec.timedOut && !gone()) { timer.cancelled = true; runner.cancelled = true; own(() => inScope({ copy, view: sc0.view }, () => reject(e))); } });
   });
 }
 // (Part P) Herdr's text files as v0.1.21 src/mod_files.rs has them, on a folder of the check's own that stands for

@@ -31,7 +31,7 @@ import { libOf } from "./look.js";
 import { agoOf } from "./history.js";
 import { compact } from "./screen.js";
 // ((SHOW-M5) The chips' lens: the files Inspector lists the tree's files through it, only the kinds on.)
-import { lensEntry, timesOf, kindsDone, ownCount, alarmOf, alarmEnd, alertTimes, movedAway, unlistedOf } from "./lens.js";
+import { lensEntry, timesOf, kindsDone, ownCount, alarmOf, alarmEnd, alertTimes, movedAway, unlistedOf, alertPathsThrough } from "./lens.js";
 
 // Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
@@ -283,7 +283,8 @@ export function filesRows(L, pic, o = {}) {
   if (quick !== null) return quick;
   const byPath = new Map(), byId = o.byId ?? new Map((pic.procs ?? []).map(p => [p.id, p]));
   for (const l of [pic.files ?? [], pic.outside ?? []]) for (let i = 0; i < l.length; i++) { const e = l[i]; if (e && typeof e.path === "string") byPath.set(e.path, e); }
-  const alerts = new Set((pic.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string"));
+  // ((TRACK-2C) A narrowed view's (lens.js narrowLens): the files its target's alerts name alone.)
+  const alerts = alertPathsThrough(pic, lens);
   const seen = new Set(), out = [], alive = L.rowOf instanceof Map ? L.rowOf : null;
   const PL = L.places?.abs && L.places?.show ? L.places : null, pk = PL ? `${PL.home}\u0000${PL.tmp}\u0000${PL.F}` : "";
   const was = C && C.rows && C.pk === pk && C.group === group ? C.rows : null, rows = C ? new Map() : null, made = [];

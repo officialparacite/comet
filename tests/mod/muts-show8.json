@@ -72,16 +72,16 @@
   "    if (!C || C.pic !== pic) return false;"
  ],
  [
-  "SM8-12 (finding 6) the alerts' files sorted out again at every layout",
+  "SM8-12 (finding 6) the alerts' files sorted out again at every layout (re-aimed TRACK-2C: its line changed)",
   "main.js",
-  "    const P = c && c.p === p ? c.P : alertPaths(p);",
-  "    const P = alertPaths(p);"
+  "    const P = c && c.p === p && c.ak === ak ? c.P : alertPaths(NV !== null ? { alerts: NV.pAlerts } : p);",
+  "    const P = alertPaths(NV !== null ? { alerts: NV.pAlerts } : p);"
  ],
  [
-  "SM8-13 (finding 6) a picture's alerts' files kept for the next picture (MOD-2C2: show8 18a leaves another picture's memo, as a let-go without alertsMoved would)",
+  "SM8-13 (finding 6) a picture's alerts' files kept for the next picture (MOD-2C2: show8 18a leaves another picture's memo, as a let-go without alertsMoved would) (re-aimed TRACK-2C: its line changed)",
   "main.js",
-  "    const P = c && c.p === p ? c.P : alertPaths(p);",
-  "    const P = c ? c.P : alertPaths(p);"
+  "    const P = c && c.p === p && c.ak === ak ? c.P : alertPaths(NV !== null ? { alerts: NV.pAlerts } : p);",
+  "    const P = c ? c.P : alertPaths(NV !== null ? { alerts: NV.pAlerts } : p);"
  ],
  [
   "SM8-14 (finding 6) the lives pass skipped at a layout (an alert's file counted after its row has gone) (re-aimed by ALERT-2C)",

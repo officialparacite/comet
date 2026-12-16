@@ -6,16 +6,16 @@
   "      // ((FINAL-2C,  the smoke m2h-s1's kind chips) RELIT: the paths whose light a take kept since the counts looked last, as"
  ],
  [
-  "FN2CC-1 the counts read no relit path again (8da5867e's: a touch dead at its take but alive by its light never counted)",
+  "FN2CC-1 the counts read no relit path again (8da5867e's: a touch dead at its take but alive by its light never counted) (re-aimed TRACK-2C: its line changed)",
   "tabs.js",
-  "      if (relit !== null) for (const p of relit) { const e = log.recs?.get(p)?.e ?? this.by.get(p)?.e ?? null; if (e) { this.was(p, now); this.set(p, kindEnds(e, life, ENDS, floor, this.litFn()), now, e); } }\n",
+  "      if (relit !== null) for (const p of relit) { const r = log.recs?.get(p)?.e, e = r ? (view !== null ? view(r) : r) : this.by.get(p)?.e ?? null; if (e) { this.was(p, now); this.set(p, kindEnds(e, life, ENDS, floor, this.litFn()), now, e); } }\n",
   ""
  ],
  [
-  "FN2CC-2 counts() hands LiveCounts no relit paths",
+  "FN2CC-2 counts() hands LiveCounts no relit paths (re-aimed TRACK-2C: its line changed)",
   "main.js",
-  "logOf(p, this.filters?.health), L.floor, R) : kindCounts(p, V)",
-  "logOf(p, this.filters?.health), L.floor, null) : kindCounts(p, V)"
+  "L.floor, R, L.lens?.procs ? L.lens : null) : kindCounts(p, V)",
+  "L.floor, null, L.lens?.procs ? L.lens : null) : kindCounts(p, V)"
  ],
  [
   "FN2CC-3 treeOpts keeps no relit path for the counts",
@@ -24,10 +24,10 @@
   ""
  ],
  [
-  "FN2CC-4 a relit path read again without its own entry (only one the counts had counted)",
+  "FN2CC-4 a relit path read again without its own entry (only one the counts had counted) (re-aimed TRACK-2C: its line changed)",
   "tabs.js",
-  "const e = log.recs?.get(p)?.e ?? this.by.get(p)?.e ?? null;",
-  "const e = this.by.get(p)?.e ?? null;"
+  "const r = log.recs?.get(p)?.e, e = r ?",
+  "const r = undefined, e = r ?"
  ],
  [
   "FN2CC-5 a relit path read again by its touch alone, not its light",

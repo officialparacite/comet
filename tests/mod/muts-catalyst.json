@@ -18,10 +18,10 @@
   "const backLabel = String(T.backName), bw"
  ],
  [
-  "the close button's hint names the layout raw",
+  "the close button's hint names the layout raw (re-aimed TRACK-2Cf: its line changed)",
   "main.js",
-  "\\u2190 ${layoutWord(this.backTo())} keeps it",
-  "\\u2190 ${this.backTo()} keeps it"
+  "showing nothing · \\u2190 ${layoutWord(this.backTo())} keeps it",
+  "showing nothing · \\u2190 ${this.backTo()} keeps it"
  ],
  [
   "the back button's hint names the layout raw",

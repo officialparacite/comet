@@ -18,9 +18,9 @@
   "const rn = Infinity;"
  ],
  [
-  "M2G-3 a view's new records take the light another view of its picture kept for an alert's touch (REV-MERGE-2M2g's plant: a kept-light map shared by picture, tree.js BA): a pane docked late ends cat's red at the layout's end, drawing none",
+  "M2G-3 a view's new records take the light another view of its picture kept for an alert's touch (REV-MERGE-2M2g's plant: a kept-light map shared by picture, tree.js BA): a pane docked late ends cat's red at the layout's end, drawing none (re-aimed TRACK-2C: its line changed)",
   "tree.js",
-  "const alertAt = alertTimes(pic), BA = B?.alarmK instanceof Map ? B.alarmK : null;",
-  "const alertAt = alertTimes(pic), BA = ((M, k) => pic && typeof pic === \"object\" ? (k !== null && M.set(pic, k), M.get(pic) ?? null) : k)(globalThis.__m2g3 ??= new WeakMap(), B?.alarmK instanceof Map ? B.alarmK : null);"
+  "const alertAt = NV !== null ? NV.times : alertTimes(pic), BA = B?.alarmK instanceof Map ? B.alarmK : null;",
+  "const alertAt = NV !== null ? NV.times : alertTimes(pic), BA = ((M, k) => pic && typeof pic === \"object\" ? (k !== null && M.set(pic, k), M.get(pic) ?? null) : k)(globalThis.__m2g3 ??= new WeakMap(), B?.alarmK instanceof Map ? B.alarmK : null);"
  ]
 ]

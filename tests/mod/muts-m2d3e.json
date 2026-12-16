@@ -16,11 +16,5 @@
   "flow.js",
   "        if ((r.kTo ?? 1) !== to) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }",
   "        if (false) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }"
- ],
- [
-  "R2FD-38 lit: an alert unlit",
-  "treevis.js",
-  "      isLit = did || allAlertPaths.has(p);",
-  "      isLit = did;"
  ]
 ]

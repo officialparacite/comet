@@ -60,10 +60,10 @@
   "{ drawn.add(e.path); held.add(e.path); decaying = true; }"
  ],
  [
-  "H10 the pointer not handed to the visible set",
+  "H10 the pointer not handed to the visible set (re-aimed TRACK-2C: its line changed)",
   "filter.js",
-  "point: this.m.pointed?.() ?? null, alarm: this.m.alarmRule?.(now) ?? undefined });",
-  "point: null, alarm: this.m.alarmRule?.(now) ?? undefined });"
+  "health: this.health, point: this.m.pointed?.() ?? null });",
+  "health: this.health, point: null });"
  ],
  [
   "H11 letting go never seen",

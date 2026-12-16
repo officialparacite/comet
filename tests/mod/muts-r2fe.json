@@ -120,10 +120,10 @@
 "      case \"alerts\": return { ...this.filters.hint(it, space), click: \"show the newest\" };"
 ],
 [
-"R2FE20 (item 5) a click on the ⚠ at 0 picks a seen alert",
+"R2FE20 (item 5) a click on the ⚠ at 0 picks a seen alert (re-aimed TRACK-2C: its line changed)",
 "main.js",
-"    if (!((this.pic?.unseen ?? 0) > 0)) { this.say(\"No alerts since you last looked\", cx); return; }",
-"    if (false) { this.say(\"No alerts since you last looked\", cx); return; }"
+"    if (!((this.pic?.unseen ?? 0) > 0) || !shownAlerts.length) { this.say(\"No alerts since you last looked\", cx); return; }",
+"    if (!shownAlerts.length) { this.say(\"No alerts since you last looked\", cx); return; }"
 ],
 [
 "R2FE21 (item 6) the ⚠ on the tree picks the deepest row on the way (/)",
@@ -168,10 +168,10 @@
 "    S.pending = was.pending;"
 ],
 [
-"R2FE28 (item 7) process rows on the tree draw a kind icon",
+"R2FE28 (item 7) process rows on the tree draw a kind icon (re-aimed TRACK-2C: its line changed)",
 "words.js",
-"const pr = c.pr, e = pr.at ? L?.where?.(pr.at)?.entry ?? null : null;",
-"const pr = c.pr, e = pr.at ? L?.where?.(pr.at)?.entry ?? { did: \"read\" } : null;"
+"e = pr.at ? L?.where?.(pr.at)?.entry ?? null : null;",
+"e = pr.at ? L?.where?.(pr.at)?.entry ?? { did: \"read\" } : null;"
 ],
 [
 "R2FE29 (item 2) ended processes dropped under the pointer's hold",

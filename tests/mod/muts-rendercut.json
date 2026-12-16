@@ -330,10 +330,10 @@
   "    try { this.monitor.feedRun(cx); const out = this.monitor.render(cx);"
  ],
  [
-  "RC-10e (issue 1) the monitor never told its root (Comet.init): no copy's root woken",
+  "RC-10e (issue 1) the monitor never told its root (Comet.init): no copy's root woken (re-aimed TRACK-2C: its line changed)",
   "main.js",
-  "    else { this.monitor = new Monitor(cx); this.monitor.root = this; }\n",
-  "    else { this.monitor = new Monitor(cx); }\n"
+  "      this.monitor = new Monitor(cx); this.monitor.root = this;\n",
+  "      this.monitor = new Monitor(cx);\n"
  ],
  [
   "RC-10f (issue 1) the root's timer asks the parts and forgets the step (cutRun without cutSafe)",

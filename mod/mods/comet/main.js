@@ -59,11 +59,11 @@ import { core, coreEnd, trouble, hostWords } from "./engine.js";
 // its timer while a copy is on screen.)
 import { pump, pumpArm, pumpLeave, nearNow, roomOf, stageFrom, stageTo, PUMP_GC_MS } from "./pump.js";
 import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, settingsOpen } from "./settings.js";
-import { DEFAULTS, DEAD, deadOf } from "./view.js";
+import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
-import { lensLevel, unlistedOf, alarmEnd, keptLit } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS } from "./nav.js";
+import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry } from "./lens.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macAlways, MAC_KEPT, MAC_CHANGED } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -119,7 +119,7 @@ import { joinPics, joinMark, pollIds } from "./join.js";
 import { presetsFor, sameIn } from "./settings.js";
 // ((H2, round 2) History per view, the Inspectors' halves, the moment column, the 🧹.)
 // ((M5) Row life read once, by the tree's own rule: tree.js's rowLifeOf and ROWLIFE (the same key, comet.rowlife).)
-import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
+import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords, histFileThrough } from "./history.js";
 // ((CRASH2) One background poll per space for every view (polls.js).)
 import { pollJoin, pollLeave, pollAsk, pollsNow, forgetPolls, pollsTakeOver, pollsCut, pollJoined, pollJoinMs } from "./polls.js";
 // ((SHARE-2C) One Book and one picture per space for every view of it (feed.js).)
@@ -484,7 +484,7 @@ export { pollsNow, forgetPolls };
 // ((SHARE-2C) For the checks: the Feeds by space; TEST-ONLY, a world starts with none; the switch (off: a Book a view).)
 export { feedsNow, forgetFeeds, FEED_ON, PANES_PRUNE_MS };
 // ((CAP-2Cb) For the checks: the cap's first sightings; TEST-ONLY, a world starts with none.)
-export { forgetSeen, raiseCap, CLOSINGS, CLOSING_MS, SHUT_WAIT_MS } from "./nav.js";
+export { forgetSeen, raiseCap, keepSwitch, CLOSINGS, CLOSING_MS, SHUT_WAIT_MS } from "./nav.js";
 // ((R2F-a) Whether a view's History H keeps any added space (its joins: shown space -> [ids]).)
 const joinsIn = H => [...(H?.joins?.values() ?? [])].some(l => Array.isArray(l) && l.length > 0);
 export const MOMENT_GONE_MS = 400, MOMENT_TOP = 12 * U, UNFOLD_MOST = 200;
@@ -962,13 +962,20 @@ export class Monitor {
     if (!id && this.nav.done && this.form === "pane" && !this.shutting()) return;
     const was = this.space, wasName = was && !was.missing ? this.pic?.space?.name || was.name || null : null;
     if (!again) {
-      if (this.space && !this.space.missing) this.nav.save();
+      // ((TRACK-2Cb) Not when it goes to no space: its space was closed under it (the layout's ✕, a tab's ✕, RAM's Clear or
+      // Close every comet, emptying the panes showing it), and what narrowed it went with that close (nav.js calmPlace):
+      // a pick or a search this copy hadn't written yet isn't written back.)
+      if (this.space && !this.space.missing && id) this.nav.save();
       this.canvas.save();
       // ((PS) To no space: its point dropped by whoever closed that space.) ((CAP-2Cb, the lead's call 2) Or by a cap, which
       // closes no space (an old pane alone in its space's only tab, emptied by comet's or RAM's): this copy lets it go,
       // unless comet.open says it's closed already (Q, a tab's ✕, RAM's Clear and Close every comet write comet.open first).
+      // ((TRACK-2Ce, REV-TRACK-2Cb's Medium 1) Init so let go (no other view on it, not watched all the time: nav.js
+      // mayLetGo) stops the terminals it records too (nav.js macForget, those this copy knows sent at once), as the mark
+      // moved off Init does (markSpace): its pick of another space (its @ list, its tab) left them recorded, and Init opened
+      // again recording the last one.)
       const open = shared(OPEN)?.spaces, listed = !Array.isArray(open) || open.some(s => s?.id === this.space?.id);
-      if (this.form === "pane" && this.space && (id || listed)) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);
+      if (this.form === "pane" && this.space && (id || listed) && this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx) && isMac(this.space.id)) { const known = this.macTerms ?? null; cx.spawn(async () => { await macForget(known); }); }
       // ((CAP-2Cc, REV-CAP-2C's issue 4) Its cap's entry (nav.js LETGO) done with: this copy decided. ((CAP-2Cd, REV-CAP-2Cb's
       // Low 3) Decided above only when it was this space's; one of another space is decided there by the watch's rule first:
       // nav.js letGoOwn.)
@@ -2168,12 +2175,7 @@ export class Monitor {
     const K = L?.alarmK instanceof Map ? L.alarmK : null, life = L.rowlife * 1000;
     return e => { const k = K !== null && e ? K.get(e.path) : undefined; return alarmEnd(e, undefined, life, L.floor, k !== undefined && k[0] > -Infinity && k[1] > -Infinity ? keptLit(lit, k[0], k[1]) : lit); };
   }
-  // ((ALERT-2Ce) The tree's rule for when an alert stops being drawn at NOW, for the search's visible set (treevis.js
-  // O.alarm): Row life and its floor as treeOpts gives them, the lights, and the drawn layout's kept lights (L.alarmK).)
-  alarmRule(now) {
-    const L = this.L?.mode === "tree" ? this.L : null;
-    return { life: rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floor: floorFor(shared(FLOOR_KEY), now), lit: this.litFn(), kept: L?.alarmK instanceof Map ? L.alarmK : null };
-  }
+  // ((TRACK-2C) ALERT-2Ce's alarmRule went with the search's alert rule (treevis.js): a search lets no other process in.)
   splitsCold(St) {
     const B = this.L?.held ? this.treeReal : this.L, sid = St.pic?.space?.id ?? null;
     if (B?.mode === "tree" && B.spaceId === sid) return false;
@@ -2547,10 +2549,11 @@ export class Monitor {
     if (how === "point") this.nav.point(id, shown(t.name), cx); else this.nav.markSpace(id, shown(t.name), cx);
   }
   // A tab's ✕: comet-core stops recording its space and the panes showing it show nothing (the layout's own space: as its
-  // ✕, Q, does; a space watched all the time has no ✕).
+  // ✕, Q, does; a space watched all the time has no ✕). ((TRACK-2Ch, REV-TRACK-2Cc's Medium) Init's words name the pin
+  // alone (nav.js MAC_KEPT): RAM's Settings › Monitor has no Init row.)
   tabClose(id, cx) {
     const t = this.tabsNow().find(x => x.id === id);
-    if (!t || !t.close) { if (t) this.say(`${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx); return; }
+    if (!t || !t.close) { if (t) this.say(t.mac && t.always ? MAC_KEPT : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx); return; }
     if (this.form !== "pane" && t.here) { this.nav.close(cx); return; }
     this.nav.stopSpace(id, shown(t.name), cx);
   }
@@ -2803,7 +2806,8 @@ export class Monitor {
     // then; due: the next such time, when the counts are worked out again and the chips drawn: flowFrame).)
     const p = this.pic ?? null, V = this.filters?.last ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.countsFor;
     // ((FINAL-2C) With the paths lit since the counts looked last (treeOpts' countsRelit), read again: LiveCounts.take.)
-    if (!c || c.p !== p || c.V !== V || c.L !== L) { const R = L ? this.countsRelit ?? null : null; if (L) this.countsRelit = null; this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R) : kindCounts(p, V), took: undefined, shown: null, next: Infinity }; }
+    // ((TRACK-2C) A narrowed view's (L.lens with its target, lens.js narrowLens): its target's touches alone, every chip.)
+    if (!c || c.p !== p || c.V !== V || c.L !== L) { const R = L ? this.countsRelit ?? null : null; if (L) this.countsRelit = null; this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null) : kindCounts(p, V), took: undefined, shown: null, next: Infinity }; }
     const k = this.countsFor;
     if (!L) return k.n;
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them: a file whose row's light waits (its cable growing
@@ -2958,14 +2962,16 @@ export class Monitor {
     const lives = C ? q => C.alarmShown(q, L.now, waits, now, L.alarms ?? null, old) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floorFor(shared(FLOOR_KEY), p?.at ?? Date.now()));
     // ((SHOW-M8, the review of SHOW-M7's finding 6) The alerts' files sorted out once a picture (tabs.js alertPaths: a
     // death's layout, up to 30 a second with Busy folders open, sorted every alert again), the lives pass a layout.)
-    const P = c && c.p === p ? c.P : alertPaths(p);
+    // ((TRACK-2C) A narrowed view's: only the alerts its target raised (lens.js narrowLens), kept with its target's key.)
+    const NV = L?.lens?.procs ? L.lens : null, ak = NV?.pkey ?? null;
+    const P = c && c.p === p && c.ak === ak ? c.P : alertPaths(NV !== null ? { alerts: NV.pAlerts } : p);
     // ((MOD-2C4e) An alert's file whose row's light waits counts as its row shows it (LiveCounts.livesShown: as it was
     // until its row lights). ((ALERT-2C) Every alert's file so, seen or not (no unseen part counted from the take): the
     // count worked out again when the first of those held lights, next.)
     const n = alertFiles(p, lives, P);
     let next = Infinity;
     if (C && waits !== null) for (const q of P.files) { const at = C.heldTo(q, waits); if (at !== null && at > now && at < next) next = at; }
-    this.alertsFor = { p, L, P, n, took, next };
+    this.alertsFor = { p, L, P, n, took, next, ak };
     if (!L || took === L) this.alertsShown = n;
     return this.alertsFor.n;
   }
@@ -3051,12 +3057,15 @@ export class Monitor {
     cx.spawn(async cx => {
       const a = await core(args, OPEN_TIMEOUT), list = trackList(a);
       if (this.closed) return;
-      if (list) { this.macTerms = list; this.macWhyOf(a); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.askNow?.(); return; }
+      if (list) { this.macTerms = list; this.macWhyOf(a); this.macSay(); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.askNow?.(); return; }
       const no = noMac(a, "track");
       if (no) { this.macLost(no, cx); return; }
       this.say(`${MAC_NAME} couldn't record ${shown(d.label)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : macWords(a)}`, cx);
     });
   }
+  // ((TRACK-2Cc) This view changed what Init records: shared comet.mac stamped for the other views showing Init (render asks
+  // them again), this one's own render taking the stamp as seen.)
+  macSay() { const at = Date.now(); this.macSeenAt = at; setShared(MAC_CHANGED, { at }); }
   // ((FP) This comet-core has no Whole Mac (NO: noMac's, an engine from before it or one standing aside for Herdr's own
   // space mac): Whole Mac's view says so (the cue in its empty process Inspector, the map's notice and the hint line: the
   // state "nomac") and asks it nothing more, its loop ended (a call waiting let go), the drop outline and the running
@@ -3138,6 +3147,7 @@ export class Monitor {
       if (list) {
         this.macTerms = list;
         this.macWhyOf(a);
+        this.macSay();
         this.macStops = { ...(this.macStops ?? {}), [terminal]: this.now() };
         this.macHot = null;
         this.say(`${MAC_NAME} stopped recording ${shown(name)}: what it recorded stays, its programs dimmed as ended`, cx);
@@ -3335,6 +3345,32 @@ export class Monitor {
   async close(_cx) {
     this.closed = true;
     PARTS.delete(this.pk);
+    // ((TRACK-2C) Herdr ending this copy (nav.js "closing ends what a view watched"): a pane's end (its pane, tab or space
+    // closed, a cap's close, a quit) forgets the terminal it tracked, its own move's (Dock where?) not; the layout's (any
+    // layout switch, q / ← RAM, a quit: Herdr can't tell them apart here) only when SWITCH_KEEPS says a switch forgets too.
+    // A quit is caught at the next start either way (freshForget).)
+    // ((TRACK-2Cb) And what narrowed it (nav.js calmPlace), the copy done so its end writes none of it back; the layout's copy
+    // ending at a switch writes its own place as it was drawn (its saved stamp dropped), whatever another view's close
+    // forgot meanwhile, so q / ← RAM and back show its search, chips and pick again.)
+    // ((TRACK-2Cc) A view of Init so ended: the terminals Init records stop too (nav.js macForget, those this copy knows sent
+    // at once, before close()'s 250 ms run out). SWITCH_KEEPS false (switchKeeps): the layout's end is a close, comet-core
+    // asked to stop recording its space below, by the rule a pane's end uses (mayLetGo). A Q or a tab's ✕ still waiting for
+    // comet-core (nav.js ENDING): the panes showing that space emptied now, as its answer would have.)
+    // ((MERGE-2M2j) A pane's end forgets only a tracking from before its close was asked (nav.js closingAsked, forgetShown).)
+    const ends = this.form === "pane" ? !this.nav.movingNow() : !switchKeeps() && Boolean(this.space?.id);
+    if (this.form === "pane") { if (ends) { this.nav.forgetShown(this.space?.id, closingAsked(this.nav.myPane() ?? this.nav.ownPane ?? null)); calmPlace(this.space?.id); this.nav.done = true; } }
+    else if (ends) { this.nav.forgetShown(this.space.id); this.nav.unmark(this.space.id); calmPlace(this.space.id); this.nav.done = true; }
+    else this.nav.saved = null;
+    // ((TRACK-2Cf) But not an Init watched all the time: spared (nav.js macAlways), as comet-core goes on recording it.)
+    const mac = ends && isMac(this.space?.id) && !macAlways(this) ? macForget(this.macTerms ?? null, 240, 1) : null;
+    // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) Their close's answer comes to no one once this copy has gone (Herdr runs the command
+    // to its end but drops its answer with the copy's tasks), so comet.open went on listing them and RAM's icon said
+    // comet-core still records them: dropped from comet.open now, their close on its way, comet.open asking the next copy to
+    // ask comet-core's own list, in case it refused (Nav openWithout, askOpen).)
+    const left = [...this.nav.ending];
+    for (const id of left) this.nav.emptyPanes(id);
+    this.nav.ending.clear();
+    if (left.length) this.nav.openWithout(left);
     // ((RENDERCUT-2C) The pump's timer, when this copy holds it, stops (pump.js: another copy's render arms its own).)
     pumpLeave(this);
     // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 9) And a cut render's mark that names this copy: with no other comet render to
@@ -3381,14 +3417,31 @@ export class Monitor {
     // ((PS) A pane gone (Herdr's close): its space closed in the engine when no other view shows it; close() has 250 ms.)
     // ((CAP-2Cb) Nav mayLetGo: the same rule as every letGo.) ((MEM-2C3c) Each last call sent, neither read nor waited on,
     // so close() settles in its own turn (engine.js coreEnd: awaited and read, its reading ran past Herdr's 250 ms on the
-    // Cloud Desktop at every switch and was cut once).)
-    if (gone && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
+    // Cloud Desktop at every switch and was cut once).) ((TRACK-2Cc) The layout ended as a close (SWITCH_KEEPS false)
+    // too; Init's terminals (MAC, above) with it.) ((TRACK-2Ce, REV-TRACK-2Cb's Medium 2) And a pane on Init ended
+    // (ENDS: not its own move), by the same rule: Herdr lists a pane until its close() has run, so GONE is false as Herdr
+    // closes its tab, and Init stayed open in comet-core with its record of the last terminal's programs, which the next
+    // view on Init showed, ended, with their files and no drop outline. (A pane's other ends, a quit or a mods restart,
+    // close it at the next start anyway: Nav closeLeft.))
+    // ((MERGE-2M2j, joining MEM-2C3c and TRACK-2Cc/2Cf) The close and the seen are sent unread (coreEnd), the branch's awaited
+    // reads of their answers gone with them: at a switch close() awaits nothing, as MEM-2C3c traced it must. MAC alone is
+    // awaited, after them: a view of Init ending (not its own move; never at a switch while SWITCH_KEEPS holds), its known
+    // terminals' offs sent as close() began, then Init's list asked, the rest turned off and comet.mac stamped for the other
+    // views on Init (nav.js macForget), which Herdr would drop once close() had settled.)
+    if ((gone || (ends && (this.form !== "pane" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
       this.nav.letGone = this.space.id;
+      // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) comet.open as the close leaves it, so RAM's icon doesn't say comet-core still
+      // records it. ((MERGE-2M2j) Its answer isn't read (coreEnd, MEM-2C3c), so as for a copy ending before its close's
+      // answer: the space dropped from comet.open now, its close on its way, and comet.open marked so the next copy asks
+      // comet-core's own list once, should comet-core have refused it or been too slow (Nav openWithout, askOpen).)
       coreEnd(["close", "--space", this.space.id]);
+      this.nav.openWithout([this.space.id]);
+      if (mac) await mac;
       return;
     }
     // The owner has looked: the alert count starts again from now (close() has 250 ms).
     if (this.space && this.state === "ok") coreEnd(["seen", "--space", this.space.id]);
+    if (mac) await mac;
   }
 
   // ---------------------------------------------------------------- the keyboard and the pointer
@@ -3450,7 +3503,10 @@ export class Monitor {
     if (!L || !id) return null;
     if (id.startsWith("circle:")) { const c = L.circles.find(x => x.id === id.slice(7)) ?? L.strip?.circles.find(x => x.id === id.slice(7));
       if (c) return { ...c, id, kind: "circle" };
-      const pr = this.pic.procs.find(p => p.id === id.slice(7)); return pr ? { id, kind: "circle", pr, pid: pr.id } : null; }
+      // ((TRACK-2C) A narrowed view's pick only among its target (L.lens's processes, lens.js narrowLens): one outside it isn't
+      // found, so the next layout's prune drops it as the narrowing starts.)
+      const P = L.lens?.procs instanceof Set ? L.lens.procs : null;
+      const pr = this.pic.procs.find(p => p.id === id.slice(7) && (P === null || P.has(p.id))); return pr ? { id, kind: "circle", pr, pid: pr.id } : null; }
     return L.order.find(x => x.id === id) ?? L.strip?.items.find(x => x.id === id) ?? null;
   }
   select(id, cx, { reveal = false } = {}) {
@@ -3619,7 +3675,9 @@ export class Monitor {
     // ((SHOW-M, show-contract.md §4.1, §4.6) A library read's row and a backup's row say what they are, who and when.)
     // ((MOD-2C4) A folder's row by its own entry (its path, the row's key, among its members while it lives).)
     const at = r.kind === "file" && Array.isArray(r.members) ? r.members[0] : r.kind === "dir" && Array.isArray(r.members) && r.members.includes(r.key) ? r.key : null;
-    const e = typeof at === "string" ? (this.pic?.files ?? []).find(x => x?.path === at) ?? (this.pic?.outside ?? []).find(x => x?.path === at) ?? null : null;
+    // ((TRACK-2Cc, REV-TRACK-2C's Low 4) Through the narrowing, as its row was drawn (narrowEntry): a narrowed view's words
+    // name the target's touches alone (a folder both rg and ssh listed: rg's listing), their times its own.)
+    const e = this.narrowEntry(typeof at === "string" ? (this.pic?.files ?? []).find(x => x?.path === at) ?? (this.pic?.outside ?? []).find(x => x?.path === at) ?? null : null);
     // ((SHOW-M2, part ENG-LAG) A late touch's row says when it really happened (its row lives from its arrival).)
     const late = e && typeof e.real === "number" ? ` \u00b7 ${lateWords(e.real, this.now())}` : "";
     if (!r.sens && e && (e.library === true || typeof e.backup_of === "string" || e.device === true)) {
@@ -3717,8 +3775,9 @@ export class Monitor {
     try { run("layout.switch", { name: this.backTo() }); } catch (err) { this.say(`Couldn't go back: ${hostWords(err)}`, cx); }
   }
   // ! and the alert count: the newest alert's file (on the map, or the strip's box for it).
+  // ((TRACK-2C) A narrowed view's: its target's alerts alone (lens.js alertsThrough).)
   alerts(cx) {
-    const list = this.pic?.alerts ?? [];
+    const list = alertsThrough(this.pic, this.L?.lens);
     if (!list.length) { this.say("No alerts", cx); return; }
     // ((R2F-e) The tree: the alert's own row (treeAlert).)
     if (this.L?.mode === "tree") { this.treeAlert(cx); return; }
@@ -3731,8 +3790,9 @@ export class Monitor {
   // (or never had) is unfolded to, as pointing at a file does (held in the visible set while it stays picked: alertUnfold),
   // never its folder's or `/`; at 0 the chip has nothing to show.)
   treeAlert(cx) {
-    if (!((this.pic?.unseen ?? 0) > 0)) { this.say("No alerts since you last looked", cx); return; }
-    const a = [...(this.pic?.alerts ?? [])].sort((x, y) => y.at - x.at)[0], rowOf = () => this.L?.rowOf?.get(a.path);
+    const shownAlerts = alertsThrough(this.pic, this.L?.lens);
+    if (!((this.pic?.unseen ?? 0) > 0) || !shownAlerts.length) { this.say("No alerts since you last looked", cx); return; }
+    const a = [...shownAlerts].sort((x, y) => y.at - x.at)[0], rowOf = () => this.L?.rowOf?.get(a.path);
     this.alertHeld = { path: a.path, sel: null };
     let key = rowOf();
     if (key === undefined) { this.relayout(); key = rowOf(); }
@@ -4109,11 +4169,17 @@ export class Monitor {
       case "mac-no": return this.macNo ? { text: trouble("nomac", this.macNo, this.platform).hint, click: "ask comet-core again" } : null;
       // ((FP) The track answer's why: Whole Mac can't keep the terminals it records.)
       case "mac-why": return this.macWhy ? { text: `${MAC_NAME}'s recorded terminals: ${shown(this.macWhy)} \u00b7 comet-core doctor says how to fix it`, click: null } : null;
-      case "insp-list": return { text: `Comets: every comet in this space (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
+      // ((TRACK-2Cc, REV-TRACK-2C's Low 5) While narrowed, what the list holds: the tracked terminal's comets, the search's.)
+      case "insp-list": return { text: `Comets: ${this.listWhat()} (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       case "path": return it.hidden ? { text: `\u2026 stands for ${it.hidden.map(p => shown(baseName(p))).join(" \u203a ")} · a click on a part of the path goes there` } : this.nav.partHint(it.path);
-      case "close": return this.form === "pane"
-        ? (this.space ? { text: `Close this pane: comet stops watching ${space} unless the mark or another pane shows it (or it's watched all the time)`, click: "close it" } : { text: "Close this pane", click: "close it" })
-        : { text: `Close the monitor for ${space} and clear the mark: comet stops watching it (unless it's watched all the time), and the panes showing it stay, showing nothing · \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" };
+      // ((TRACK-2C) A close ends the tracking it showed: said while it tracks.) ((TRACK-2Cf) On an Init watched all the time,
+      // that it goes on recording the terminals dropped on it (nav.js MAC_KEPT): the close spares them.)
+      case "close": { const tr = this.tracked(), stop = tr ? `, and stops tracking ${shown(tr.label)}` : "", kept = isMac(this.space?.id) && macAlways(this);
+        if (kept) return this.form === "pane" ? { text: `Close this pane \u00b7 ${MAC_KEPT}`, click: "close it" }
+          : { text: `Close the monitor for ${space} and clear the mark (the panes showing it stay, showing nothing) \u00b7 ${MAC_KEPT} \u00b7 \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" };
+        return this.form === "pane"
+        ? (this.space ? { text: `Close this pane: comet stops watching ${space} unless the mark or another pane shows it (or it's watched all the time)${stop}`, click: "close it" } : { text: "Close this pane", click: "close it" })
+        : { text: `Close the monitor for ${space} and clear the mark${tr ? `, and stop tracking ${shown(tr.label)}` : ""}: comet stops watching it (unless it's watched all the time), and the panes showing it stay, showing nothing · \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" }; }
       // ((DOCK-2C2, the review's finding 4) In a pane a move; in the layout where its first row docks now (nav.js dockPlace).)
       // ((CAP-2Ck, REV-CAP-2Ch's Low 1) In a pane that came back a move closes the comet pane kept elsewhere: said first.)
       // ((CAP-2Cm, REV-CAP-2Ck's Nit 1) In every pane, what every row of Dock where? does, no more: nav.js dockLead.)
@@ -4149,7 +4215,9 @@ export class Monitor {
       // ((SHOW-M5) The kinds' menu: its rows turn kinds on or off, as the chips.)
       case "kinds-all": return { text: `The kinds: an eye read, a pencil written, a plus new, a \u2715 deleted, \u26a0 alerts, each with how many rows it counts \u00b7 ${chipsSaid(this.filters.kinds)} \u00b7 a row turns its kind on or off`, click: "the menu" };
       // (A2b) The tracking chip and its ✕.
-      case "track": { const t = this.tracked(); return t ? { text: `Tracking ${shown(t.label)}: comet shows only what runs in that terminal, and where it came from (dim)` } : null; }
+      // ((TRACK-2Cc, REV-TRACK-2C's Low 5) No "and where it came from (dim)": tree mode draws no process a target came from
+      // (flow.js L.comets: the visible set's own).)
+      case "track": { const t = this.tracked(); return t ? { text: `Tracking ${shown(t.label)}: comet shows only what runs in that terminal` } : null; }
       case "track-x": { const t = this.tracked(); return t ? { text: `Stop tracking ${shown(t.label)}: every comet shows again, ${space} stays marked`, click: "stop" } : null; }
       // ((SHOW-M5) The ⚠ chip is the fifth toggle: the chips' words (filter.js), as every chip says them. ((ALERT-2C, the
       // owner: "It behaves like any other") Nothing more: no "alerts since you last looked" (nothing shows an alert not seen
@@ -5165,7 +5233,31 @@ export class Monitor {
   histSecs() { return historyOf(shared(HISTORY)); }
   // ((SHOW-M, show-contract.md §5) What History's caps let go in the view's spaces since their history was last cleared
   // (WHICH "procs" | "files": history.js droppedOf, a space's count), for each Inspector's "+N older let go".)
-  histDropped(which) { const hv = this.histView(); return this.histSpaces().reduce((n, s) => n + hv.droppedOf(s, which), 0); }
+  // ((TRACK-2Cb; the lead's call on TRACK-2C's choices, Dec 16 2026: a count that can't be narrowed to the target is not shown
+  // while the view is narrowed, rather than shown for the whole space) None while a tracked terminal or a search narrows the
+  // drawn layout (narrowed()): History's caps let go of the space's entries, not the target's.)
+  histDropped(which) { if (this.narrowed()) return 0; const hv = this.histView(); return this.histSpaces().reduce((n, s) => n + hv.droppedOf(s, which), 0); }
+  // ((TRACK-2Cb) Whether the drawn layout is narrowed to a target, a tracked terminal or a search (its lens with the target's
+  // processes: lens.js narrowLens), so the whole space's counts no reader can narrow to it (History's "+N older let go",
+  // comet-core's "+N" left out, the held-back mark: files.js leftOf, heldBackOf) aren't shown.)
+  narrowed() { return this.L?.mode === "tree" && this.L.lens?.procs instanceof Set; }
+  // ((TRACK-2Cc, REV-TRACK-2C's Low 5) What the process Inspector's comets are, in words: while narrowed, the tracked
+  // terminal's and the search's ("every comet in this space" said so while it held the target's alone).)
+  listWhat() {
+    const t = this.narrowed() ? this.tracked() : null, find = this.narrowed() ? this.filters?.good ?? "" : "";
+    if (t && find) return `the comets of ${shown(t.label)} the search matches`;
+    if (t) return `the comets of ${shown(t.label)}`;
+    if (find) return "the comets the search matches";
+    return "every comet in this space";
+  }
+  // ((TRACK-2Cf, REV-TRACK-2Cb's Nit 7) Whose History the narrowed lists hold, in words to put after "the processes" (the
+  // tracked terminal's, the search's), or null when nothing narrows (every process's).)
+  histWho() {
+    const t = this.narrowed() ? this.tracked() : null, find = this.narrowed() ? this.filters?.good ?? "" : "";
+    if (t && find) return `of ${shown(t.label)} the search matches`;
+    if (t) return `of ${shown(t.label)}`;
+    return find ? "the search matches" : null;
+  }
   histOn() { return this.treeOn() && this.histSecs() > 0; }
   // ((SHOW-M2) The setting as its steps read it (chips.js rowLifeOf: 0.5 s to 10 s by halves), as the layout's.)
   histLife() { return rowLifeOf(stepLifeOf(shared(ROWLIFE))); }
@@ -5218,8 +5310,49 @@ export class Monitor {
   }
   histHeld(which, rows) { const H = this.histHolds?.[which]; return H ? holdList(rows, H, which === "procs" ? h => h.id : h => h.path) : rows; }
   // The history rows of the spaces shown, newest first.
-  histProcs() { return this.histOn() ? this.histView().procs(this.histSpaces()) : []; }
-  histFiles() { return this.histOn() ? this.histView().files(this.histSpaces()) : []; }
+  histProcs() { return this.histOn() ? this.histNarrow(this.histView().procs(this.histSpaces()), "procs") : []; }
+  histFiles() { return this.histOn() ? this.histNarrow(this.histView().files(this.histSpaces()), "files") : []; }
+  // ((TRACK-2C; the owner, Dec 16, of a view tracking his terminal: "comet is a visual debugger"; ((TRACK-2Cc) a search
+  // narrowing the same way is the lead's call, stated to him without objection, not his words) A narrowed view's history halves (the drawn layout's lens
+  // with its target, lens.js narrowLens): its target's alone. A process below the line is the target's when it's one of the
+  // visible set's (NV.procs) or, ended, it ran in the tracked terminal (its row's `terminal`) and matches the search (the
+  // bar's pattern over its name and command line, as the search reads a running one); a file keeps only its touches by the
+  // target's processes, living or ended, its kinds, counts, colours and triangle worked out from those (as History's
+  // fileEntry does), and goes when none is left. The groups' lines and "+N older let go" stay as they are: History's caps
+  // let go of the space's entries, not the target's (main.js histDropped). Kept while the rows and the target are the same.)
+  histNarrow(rows, which) {
+    const NV = this.L?.lens?.procs ? this.L.lens : null;
+    if (NV === null || !Array.isArray(rows)) return rows;
+    const t = this.tracked(), find = this.filters?.good ?? "", key = `${NV.pkey}\u0000${t?.terminal ?? ""}\u0000${find}`;
+    const M = this.histNarrowMemo ??= { procs: null, files: null };
+    if (M[which] && M[which].rows === rows && M[which].key === key) return M[which].out;
+    const p = find ? pattern(find) : null, re = p?.ok ? p.re : null;
+    let matchOK = true;
+    const pred = h => {
+      if (NV.procs.has(h.id)) return true;
+      if (t && h.terminal !== t.terminal) return false;
+      if (!re || !matchOK) return !re;
+      try { re.pass?.(); return matches(re, { name: h.name, argv: [h.cmd ?? ""] }); } catch (_) { matchOK = false; return false; }
+    };
+    let out;
+    if (which === "procs") out = rows.filter(h => !h || h.lost || h.group || typeof h.id !== "string" || pred(h));
+    else {
+      const ids = new Set(NV.procs), hues = new Map();
+      for (const h of this.histView().procs(this.histSpaces())) if (h && typeof h.id === "string" && !h.lost && !h.group) { if (h.color) hues.set(h.id, h.color); if (pred(h)) ids.add(h.id); }
+      const colorOf = id => this.histColor(id) ?? hues.get(id) ?? null;
+      out = [];
+      for (const h of rows) {
+        if (!h || h.lost || h.group || typeof h.path !== "string") { out.push(h); continue; }
+        const who = (h.who ?? []).filter(w => ids.has(w?.id));
+        if (who.length === (h.who ?? []).length && who.length) { out.push(h); continue; }
+        const gone = (h.kinds ?? []).some(x => x.k === "gone") && who.some(w => w?.t && Number.isFinite(Number(w.t.gone)));
+        if (!who.length && !gone) continue;
+        out.push(histFileThrough(h, who, gone, colorOf));
+      }
+    }
+    M[which] = { rows, key, out };
+    return out;
+  }
   // ((SHOW-M5) The files history half through the chips' lens (the tree's, L.lens), as the video's files Inspector lists
   // the kinds on below its line too: a file with a touch of a kind on, its kinds and touches only those, its time its newest
   // kept touch's, newest first; an alert's file whole while ⚠ is on. Kept while the rows and the lens are the same.)
@@ -5598,16 +5731,23 @@ export class Monitor {
     const now = this.now(), life = this.histLife();
     switch (it.kind) {
       case "hist-proc": { const h = this.histLinks().proc(String(it.pid)); return h ? { text: `${procWords(h, now, life, shown)}${h.cmd && h.cmd !== h.name ? ` \u00b7 ${shown(h.cmd)}` : ""}`, click: null } : null; }
-      case "files-hist": { const h = this.histLinks().file(it.path); return h ? { text: `${fileWords(h.path, h.who, now, shown)} \u00b7 ${shown(this.pathView(h.path, h.space))}${h.dir ? "/" : ""}`, click: null } : { text: shown(this.pathView(it.path)), click: null }; }
+      case "files-hist": { const h = this.histFileShown(it.path); return h ? { text: `${fileWords(h.path, h.who, now, shown)} \u00b7 ${shown(this.pathView(h.path, h.space))}${h.dir ? "/" : ""}`, click: null } : { text: shown(this.pathView(it.path)), click: null }; }
       case "moment-head": { const M = this.moment?.M; return M ? { text: M.live ? procWords({ ...M, live: true }, now, life, shown) : procWords(M, now, life, shown), click: null } : null; }
       case "moment-row": { const M = this.moment?.M, f = M?.files.find(x => x.path === it.path); return f ? { text: `${shown(f.view ?? f.path)} \u00b7 ${shown(M.name)}: ${f.kinds.map(kindSaid).join(", ")}${f.at != null ? ` \u00b7 ${agoOf(now - f.at)}` : ""}`, click: null } : null; }
-      case "insp-hist-list": return { text: `History: the processes that ended in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
-      case "files-hist-list": return { text: `History: the files whose rows ran out in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
+      // ((TRACK-2Cf, REV-TRACK-2Cb's Nit 7) While narrowed, whose History they hold (histWho: as listWhat names them).)
+      case "insp-hist-list": { const who = this.histWho(); return { text: `History: the processes ${who ? `${who} ` : ""}that ended in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null }; }
+      case "files-hist-list": { const who = this.histWho(); return { text: `History: the files ${who ? `the processes ${who} touched ` : ""}whose rows ran out in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null }; }
       case "clear-history": return { text: "Clear history: both Inspectors and the tree's gray rows; from now on only new things show", click: "clear it" };
     }
     return null;
   }
   histWords() { const s = this.histSecs(); return s >= 60 ? `${s / 60} min` : `${s} s`; }
+  // ((TRACK-2Cc, REV-TRACK-2C's Low 4) History file P as its row shows it: while a target narrows the view, the narrowed
+  // History's row (histFiles: the target's touches alone), so its words name no other process; else the whole History's.)
+  histFileShown(p) {
+    if (!this.narrowed()) return this.histLinks().file(p);
+    return (this.histFiles() ?? []).find(h => h && !h.lost && !h.group && h.path === p) ?? null;
+  }
   // ---- (R2F-a, round 2's hovering) The guides traced in a pointed process's colour (trace.js; checklist 95, video 25
   // at 10.5-15 s): while a process (a live or history entry, a head) is pointed at, the guides from / down each path to
   // its lit files in its colour, the folders on the way plain; leaving, they fade back with everything else. The layer
@@ -5981,12 +6121,20 @@ export class Monitor {
     return it.kind === "circle" ? inspectProc(it.pr, pic, this.L, now) : inspectBox(it, pic, now);
   }
   // ((B2-Y) Tree row R's picture entry by its key first, the engine's path (the space's own files are space-relative there;
-  // the row's `path` is the tree's spelling, ~/… or $TMPDIR/…), then by its path; null when none.)
+  // the row's `path` is the tree's spelling, ~/… or $TMPDIR/…), then by its path; null when none.) ((TRACK-2Cc, REV-TRACK-2C's
+  // Medium 3) Through the narrowing as the tree took the row (tree.js take: the target's touches alone, procEntry; one it
+  // never touched the map's bare entry), so a picked file's card in a narrowed view names no other terminal's process.)
   rowEntry(r) {
     const pic = this.pic;
     if (!pic || !r) return null;
     const at = p => p == null ? null : (pic.files ?? []).find(x => x?.path === p) ?? (pic.outside ?? []).find(x => x?.path === p) ?? null;
-    return at(r.key) ?? at(r.path);
+    return this.narrowEntry(at(r.key) ?? at(r.path));
+  }
+  // ((TRACK-2Cc) Entry E as the drawn layout's narrowing has it (its lens with a target: a tracked terminal's or a search's):
+  // the target's touches alone, or the map's bare entry when it never touched it; E itself when nothing narrows.)
+  narrowEntry(e) {
+    const NV = this.L?.lens?.procs ? this.L.lens : null;
+    return NV !== null && e ? procEntry(e, NV) ?? bareEntry(e) : e ?? null;
   }
   // ((M1) A picked tree row (a file row's click, a files Inspector row's) shown as the box it stands for (words.js
   // inspectBox): its picture entry, its colour as a box's (a box's by is its toucher's colour, a row's the process id), a
@@ -6321,9 +6469,10 @@ export class Monitor {
     const liveTop = i => i * FILES_STEP, was = this.filesGlide, glide = glideOK(was?.live, rows, W.from, W.to, liveTop, FILES_ROW);
     this.filesGlide = { live: drawnTops(rows, W.from, W.to, liveTop), hist: was?.hist ?? null };
     // ((R2F-c) The touched files comet-core left out of the picture (its budget), for the head's badge.)
-    const left = this.treeOn() ? leftOf(this.pic) : null;
+    // ((TRACK-2Cb) Neither while the view is narrowed to a target (narrowed()): both count the whole space.)
+    const left = this.treeOn() && !this.narrowed() ? leftOf(this.pic) : null;
     // ((SHOW-M, show-contract.md §5) What the shown view holds back, for the head's eye-off mark.)
-    const held = this.treeOn() ? heldBackOf(this.pic) : null;
+    const held = this.treeOn() && !this.narrowed() ? heldBackOf(this.pic) : null;
     if (!half) return { rows, list: W, half: null, left, held, glide };
     // ((SHOW-M, show-contract.md §5) Its oldest end: what History's caps let go, counted.)
     const hist = withLost(this.histViews(hist0), this.histDropped("files")), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
@@ -6361,12 +6510,27 @@ export class Monitor {
     // (DUE: each held row's light as it was first seen, the most it's held: a row touched again while its light waits, or
     // lit later with a newer ripple, joins at the first.)
     const due = this.filesDue ??= new Map();
-    if (!W?.size) { this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; due.clear(); return all; }
+    if (!W?.size) { this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; this.filesDrawnTk = L?.lens?.procs ? L.lens.target : null; due.clear(); return all; }
     for (const k of [...due.keys()]) if (!W.has(k)) due.delete(k);
     // ((MOD-2C4g, REV-MOD-2C4f's finding 6) What's held worked out in locals and set at the end: a cut in the loop (Herdr
     // stopping a turn that ran too long) leaves the rows held as they were, so the next frame describes the Inspector again
     // as they light; they were let go before the loop, and a cut there left it short of lit rows until a relayout.)
     let by = null, out = null, moved = false, back = false, keys = null;
+    // ((TRACK-2C) A row is kept as it was drawn only through the same narrowing (((TRACK-2Ch, REV-TRACK-2Cc's Low) the
+    // layout's lens target: the tracked terminal, the search's text, lens.js narrowLens; not its key, which changes with
+    // every new process of the target, so a new command's files were listed at once beside their rows' waiting lights,
+    // spec-checklist 77)): drawn before the narrowing started (or changed) it holds another process's
+    // touches, so it waits unlisted for its light as a new one does.) ((TRACK-2Cc, REV-TRACK-2C's Medium 2) Or with no
+    // narrowing now: a row drawn under a target holds that target's touches alone, still true once the narrowing ends, so
+    // the list keeps it while its light waits; dropping them emptied the Inspector, "0 live files" for about 0.3 s, as he
+    // untracked (every cable is aimed again then, so every row waited).)
+    const tk = L?.lens?.procs ? L.lens.target : null, drawnOK = tk === null || (this.filesDrawnTk ?? null) === tk;
+    // ((TRACK-2Cf, REV-TRACK-2Cb's Low 5) The narrowing changed from one target to another (the tracked terminal changed
+    // directly, a search changed): its rows listed at once, as they are now, and so kept as drawn while their lights wait,
+    // a row new after it waiting as ever. Its touches were there already and only its cables are drawn anew (the re-aim),
+    // so holding every row back for its light emptied the Inspector ("0 live files" for about 1 s beside the tree's lit
+    // rows), as untracking did before TRACK-2Cc kept the target's rows.)
+    if (tk !== null && (this.filesDrawnTk ?? null) !== null && this.filesDrawnTk !== tk) { this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; this.filesDrawnTk = tk; due.clear(); return all; }
     for (let i = 0; i < all.length; i++) {
       const r = all[i];
       let t = r?.key != null ? W.get(r.key) : undefined;
@@ -6375,12 +6539,12 @@ export class Monitor {
       out ??= all.slice(0, i);
       back = true;
       (keys ??= new Set()).add(r.key);
-      by ??= new Map((this.filesDrawn ?? []).map(x => [x.path, x]));
+      by ??= new Map((drawnOK ? this.filesDrawn ?? [] : []).map(x => [x.path, x]));
       const old = by.get(r.path);
       if (old) { out.push(old); if (old !== r) moved = true; }
     }
     const res = out === null ? all : moved ? out.sort(filesOrder) : out;
-    this.filesDrawn = res; this.filesHeldBack = back; this.filesHeldKeys = keys;
+    this.filesDrawn = res; this.filesDrawnTk = tk; this.filesHeldBack = back; this.filesHeldKeys = keys;
     return res;
   }
   // ((H2, SPEED-3) The files rows ALL whose tree row isn't gray (History on: a gray row's files are below the line): all of
@@ -6509,8 +6673,10 @@ export class Monitor {
       case "files-row": {
         const r = (this.F?.rows ?? []).find(x => x.path === it.path);
         if (!r) return { text: shown(this.pathView(it.path)), click: null };
-        // ((SHOW-M2, part ENG-LAG) A late touch's real time.)
-        const e = (this.pic?.files ?? []).find(x => x?.path === r.path) ?? (this.pic?.outside ?? []).find(x => x?.path === r.path), real = typeof e?.real === "number" ? e.real : null;
+        // ((SHOW-M2, part ENG-LAG) A late touch's real time.) ((TRACK-2Cf, REV-TRACK-2Cb's Low 4) The narrowed view's own: the
+        // entry as its narrowing has it (narrowEntry, as the row's tree words take it), whose `real` lens.js moves by the
+        // whole entry's delay, the delay changes.js gave every touch of it: the target's own touch time, not another's.)
+        const e = this.narrowEntry((this.pic?.files ?? []).find(x => x?.path === r.path) ?? (this.pic?.outside ?? []).find(x => x?.path === r.path)), real = typeof e?.real === "number" ? e.real : null;
         // ((MOD-2C4d, issue 11) A move's old name "moved away", as its tree row's words say.) ((MOD-2C4e, the review of
         // MOD-2C4d's issue 6) Reads that were all details reads (a stat: ls -la, the prompt) "details read N\u00d7".)
         const did = r.kinds.map(kindSaid).join(", "), when = real !== null ? ` \u00b7 last ${lateWords(real, this.now())}` : r.last != null ? ` \u00b7 last ${ago(this.now() - r.last)}${ago(this.now() - r.last) === "now" ? "" : " ago"}` : "";
@@ -6881,6 +7047,12 @@ export class Monitor {
       this.markSeen = seenKey;
       if (tr0 && !this.showsSpace(tr0.space)) cx.timer.after(0, () => { const t = trackOf(); if (t && !this.showsSpace(t.space)) setShared(TRACK, null); });
     }
+    // ((TRACK-2Cc) What Init records changed in another view (shared comet.mac's stamp: nav.js macForget at a close, macTrack,
+    // macStop): a copy showing Init asks comet-core again which it records (macAsk), so a terminal stopped there shows ended
+    // here too, and one recorded there isn't shown ended (each view held its own list).)
+    const macAt = isMac(this.space?.id) ? Number(shared(MAC_CHANGED)?.at) || 0 : null;
+    if (macAt !== null && this.macSeenAt != null && macAt !== this.macSeenAt && this.macAsked) cx.timer.after(0, cx => this.macAsk(cx));
+    this.macSeenAt = macAt;
     // (M2) A pane that just became Herdr's focused pane (pane.focus: docking where it is already) takes the keyboard.
     if (this.form === "pane") {
       const mine = this.nav.myPane(), on = Boolean(mine) && focused()?.pane === mine;
@@ -7078,7 +7250,16 @@ export default class Comet extends View {
     const p = props() ?? {};
     if (p.role === "settings") this.window = new SettingsWindow(cx, p);
     // ((RENDERCUT-2Cd) The monitor knows its root: a cut of its copy wakes it (Monitor.renderCut, cutRun).)
-    else { this.monitor = new Monitor(cx); this.monitor.root = this; }
+    // ((TRACK-2C) The first comet copy of this window's VM (a new Herdr start: after a quit, or the first since it began):
+    // what comet watched before the VM began forgotten before the monitor reads it (nav.js freshForget), and the spaces
+    // comet-core still records for it let go a turn on ((TRACK-2Cc) with the terminals Init records: closeLeft's MAC).)
+    else {
+      const left = freshForget();
+      this.monitor = new Monitor(cx); this.monitor.root = this;
+      // ((TRACK-2Cf) And comet-core's own list asked once when a copy that ended before its close's answer left comet.open
+      // so marked (Nav askOpen): only then, so no other start sets a timer.)
+      if (left || shared(OPEN)?.ask === true) cx?.timer?.after?.(0, c => { const n = this.monitor?.nav; if (left) n?.closeLeft(left, c, true); n?.askOpen(c); });
+    }
   }
   // ((RENDERCUT-2Cc) This root's cut render asked again (Monitor.renderCut): from a 0 ms timer of CX's (a render's cx can't
   // notify), through its own cx; before its init's timer fired, when it fires.) ((RENDERCUT-2Cd) And so woken for a cut part

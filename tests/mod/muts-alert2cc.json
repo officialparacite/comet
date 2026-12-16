@@ -8,7 +8,7 @@
  ["AC-6 an entry with no who rows has no alert's touch (alarmAt)", "lens.js", "  if (rows === 0 && L !== null && L > t) t = L;", ""],
  ["AC-7 the alert lives from its touch, not its light (alarmEnd)", "lens.js", "return t > floor ? (lit !== null ? lit(e.path, t) : t) + life : -Infinity; };", "return t > floor ? t + life : -Infinity; };"],
  ["AC-8 Row life's floor ignored (alarmEnd)", "lens.js", "{ const t = alarmAt(e, at); return t > floor ?", "{ const t = alarmAt(e, at); return t > -Infinity ?"],
- ["AC-9 alertTimes keeps a path's first alert, not its newest", "lens.js", "if (was === undefined || (Number.isFinite(v) && !(was >= v)))", "if (was === undefined)"],
+ ["AC-9 alertTimes keeps a path's first alert, not its newest (re-aimed TRACK-2C: its line changed)", "lens.js", "if (was === undefined || (Number.isFinite(v) && !(was >= v))) m.set(p,", "if (was === undefined) m.set(p,"],
  ["AC-10 under ⚠ an alert's file whole again (its details reads kept)", "lens.js", "    if (lens.kinds.has(\"read\")) return e;\n    const had = ALARM_SEEN.get(e);", "    return e;\n    const had = ALARM_SEEN.get(e);"],
  ["AC-11 under ⚠ and 👁 the details reads dropped too", "lens.js", "    if (lens.kinds.has(\"read\")) return e;\n    const had = ALARM_SEEN.get(e);", "    const had = ALARM_SEEN.get(e);"],
  ["AC-12 seeAlarm keeps a row's details read with its read", "lens.js", "    for (const k in o) {\n      if (k === \"details\") continue;\n      const at = Number(o[k]);", "    for (const k in o) {\n      const at = Number(o[k]);"],

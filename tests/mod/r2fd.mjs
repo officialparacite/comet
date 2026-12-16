@@ -51,15 +51,24 @@ function sameSet(a, b, where, probe = [], list = true) {
 // ((ALERT-2C) Picture PIC as merge-r2's set takes it: with nothing unseen (one copy a picture, so a picture given again is
 // the same object; a picture with none unseen is itself).)
 const SEEN_PIC = new WeakMap();
+// ((TRACK-2C, re-aimed: merge-r2's set lets every alert's process and file into a search, its ids or a tracked terminal,
+// which tree mode no longer does; the owner, Dec 16, of a tracked terminal: "comet is a visual debugger"; ((TRACK-2Cc) a search
+// narrowing the same way is the lead's call, not his words) Under such a target merge-r2's set is
+// asked with the picture's alerts left out (none of them lets anything in), so the two answer alike: P's own touches alone.)
+const QUIET_PIC = new WeakMap();
+const quietOf = pic => { if (!pic || typeof pic !== "object" || !(pic.alerts ?? []).length) return pic; let c = QUIET_PIC.get(pic); if (!c) { c = { ...pic, alerts: [], unseen: 0 }; QUIET_PIC.set(pic, c); } return c; };
+// (And the comet count, which tree mode never draws since L2 (filter.js visible: null there): it lets no alert in either.)
+const targetOf = o => Boolean(o.find) || o.ids instanceof Set || Boolean(o.track) || (Number.isInteger(o.count) && o.count >= 1);
+const refPic = (pic, o) => targetOf(o) ? quietOf(seenOf(pic)) : seenOf(pic);
 const seenOf = pic => { if (!pic || typeof pic !== "object" || !(Number(pic.unseen) > 0)) return pic; let c = SEEN_PIC.get(pic); if (!c) { c = { ...pic, unseen: 0 }; SEEN_PIC.set(pic, c); } return c; };
-function sameHealth(a, b, where) {
+function sameHealth(a, b, where, ref = seenOf) {
   assert.equal(a.boxes.size, b.boxes.size, `${where}: the Health's boxes`);
   for (const [p, x] of b.boxes) {
     const y = a.boxes.get(p);
     assert(y, `${where}: the Health has ${p}`);
     assert.deepEqual([y.h, y.at, y.last, y.from, [...y.by].sort()], [x.h, x.at, x.last, x.from, [...x.by].sort()], `${where}: the Health of ${p}`);
   }
-  assert.equal(seenOf(a.pic), b.pic, `${where}: the Health's picture`);
+  assert.equal(ref(a.pic), b.pic, `${where}: the Health's picture`);
 }
 const SEEN = { held: 0, folded: 0, lit: 0, decaying: 0, still: 0, none: 0, matches: 0 };
 const reached = (...ks) => { for (const k of ks) assert(SEEN[k] > 0, `the series reached ${k}`); for (const k of Object.keys(SEEN)) SEEN[k] = 0; };
@@ -72,7 +81,7 @@ function series(name, pics, O = () => ({}), UNFOLD = null, OLD = null) {
     // ((MD, round 2: "nothing is exempt") Tree mode folds no program's own files: merge-r2's set is asked with own off for
     // every variant (ownOff and ownFlip are plain's now).)
     const o = { now: pic.at, ...O(pic, i), own: false }, where = `${name}, picture ${i + 1}`;
-    const r = REF.visibleSet(seenOf(pic), { ...o, health: Hr }), n = OLD?.(pic, i) ? NV.visibleSet(seenOf(pic), { ...o, health: Hn }) : NEW.treeVisible(pic, { ...o, health: Hn });
+    const r = REF.visibleSet(refPic(pic, o), { ...o, health: Hr }), n = OLD?.(pic, i) ? NV.visibleSet(seenOf(pic), { ...o, health: Hn }) : NEW.treeVisible(pic, { ...o, health: Hn });
     const probe = [...(pic.procs ?? []).map(p => p.at).filter(x => typeof x === "string"), ...(pic.files ?? []).map(e => e.path), ...(pic.outside ?? []).map(e => e.path)];
     // (The set before's drawn set, not listed, answers no more once this one's made: nothing holds one so long.)
     if (kept && !OLD?.(pic, i) && kept[0].boxes instanceof NEW.Drawn && !kept[0].boxes.made && kept[0].boxes.tv === Hn.tv) assert.throws(() => kept[0].boxes.has("x"), /older visible set/, `${where}: an older drawn set refused`);
@@ -84,7 +93,7 @@ function series(name, pics, O = () => ({}), UNFOLD = null, OLD = null) {
     if (r.decaying) SEEN.decaying++; else SEEN.still++;
     if (r.boxes === null) SEEN.none++;
     if (r.matches !== null) SEEN.matches++;
-    sameHealth(Hn, Hr, where);
+    sameHealth(Hn, Hr, where, q => OLD?.(pic, i) ? seenOf(q) : refPic(q, o));
     // (A set kept is never changed by the next: its Sets as they were, checked against merge-r2's kept set.)
     if (kept) for (const k of ["procs", "dim", "lit", "found", "folded", "held"]) assert.deepEqual(sorted(kept[0][k]), sorted(kept[1][k]), `${where}: the set before's ${k} kept as it was`);
     kept = [n, r];

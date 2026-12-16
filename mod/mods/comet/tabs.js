@@ -1,4 +1,4 @@
-import { kindTimesOf, kindsDone, lensEntry, lensTouchers, alarmEnd, alertTimes, keptLit } from "./lens.js";
+import { kindTimesOf, kindsDone, lensEntry, lensTouchers, alarmEnd, alertTimes, keptLit, procEntry } from "./lens.js";
 // ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back (FLOOR, ms: rowlife.js; none: -Infinity).)
 import { floorFor, sinceOf } from "./rowlife.js";
 // (FTop, the flow redesign's top bar; contract.md "Started early") The tabs, the Whole Mac tab and the kind chips'
@@ -236,32 +236,36 @@ export class LiveCounts {
   // ((MOD-2C6) The lights' rule (LIT: set by main.js; kindEnds), or null.)
   litFn() { return typeof this.lit === "function" ? this.lit : null; }
   lives(p, now) { const x = this.by.get(p); if (x === undefined) return false; for (let j = 0; j < 4; j++) if (x.end[j] > now) return true; return false; }
-  take(pic, now, life, log = null, floor = -Infinity, relit = null) {
+  // ((TRACK-2C) NV: a narrowed view's lens (lens.js narrowLens: a tracked terminal, a search), or null: each entry counted
+  // as its target touched it (procEntry: its processes' touches alone, every kind: each chip counts its own), so every chip
+  // follows the narrowed set; another target (NV's pkey) counts afresh.)
+  take(pic, now, life, log = null, floor = -Infinity, relit = null, nv = null) {
     if (!pic) return countsOf([0, 0, 0, 0, 0]);
+    const vk = nv?.procs ? nv.pkey : null, view = vk !== null ? e => procEntry(e, nv) : null;
     // ((LAYOUT-2C2) The picture the counts took last, fed to the index again (a relayout of the drawn picture after a staged
     // one's visible stage fed the newer: a log number skipped, as a chip click's second turn does): its records are that
     // picture's already, so only what ran out is taken (580c15a counted every entry afresh: ~20 ms of the click's turn in
     // the PC's real app).)
     const again = pic === this.pic;
-    const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && this.floor === floor && now >= this.now && (log.n === this.n + 1 || again);
+    const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && this.floor === floor && now >= this.now && (log.n === this.n + 1 || again) && (this.vk ?? null) === vk;
     if (log !== null) COUNTS_LOGS[ok ? "log" : "fresh"]++;
-    if (!ok) { this.fresh(pic, now, life, floor); this.prev.clear(); }
+    if (!ok) { this.fresh(pic, now, life, floor, view); this.prev.clear(); }
     else {
       if (log.n !== this.n && !again) {
         // ((MOD-2C4e) What each changed path counted before, kept PREV_MS: no row's light waits longer.)
         if (this.prev.size) for (const [p, x] of this.prev) if (now - x.at > PREV_MS) this.prev.delete(p);
         for (const p of log.gone) { this.was(p, now); this.set(p, null, now); }
-        for (const t of log.changed) { this.was(t.p, now); this.set(t.p, kindEnds(t.e, life, ENDS, floor, this.litFn()), now, t.e); }
+        for (const t of log.changed) { const e = view !== null ? view(t.e) : t.e; this.was(t.p, now); this.set(t.p, e ? kindEnds(e, life, ENDS, floor, this.litFn()) : null, now, e ?? null); }
       }
       // ((FINAL-2C, the smoke m2h-s1's kind chips) RELIT: the paths whose light a take kept since the counts looked last, as
       // this layout's tree took them (main.js treeOpts; tree.js relit): their kinds' ends read again with their lights, as
       // the tree reads their rows'. The counts are worked out before the take keeps its own lights, and expire reads an end
       // again only when it was counted, so a touch dead by its own time at its take (the view's clock past it by over Row
       // life) but alive by the light that take kept was never counted while the tree drew its row lit.)
-      if (relit !== null) for (const p of relit) { const e = log.recs?.get(p)?.e ?? this.by.get(p)?.e ?? null; if (e) { this.was(p, now); this.set(p, kindEnds(e, life, ENDS, floor, this.litFn()), now, e); } }
+      if (relit !== null) for (const p of relit) { const r = log.recs?.get(p)?.e, e = r ? (view !== null ? view(r) : r) : this.by.get(p)?.e ?? null; if (e) { this.was(p, now); this.set(p, kindEnds(e, life, ENDS, floor, this.litFn()), now, e); } }
       this.expire(now);
     }
-    Object.assign(this, { ix: log?.ix ?? null, n: log?.n ?? null, now, life, floor, pic });
+    Object.assign(this, { ix: log?.ix ?? null, n: log?.n ?? null, now, life, floor, pic, vk });
     return countsOf(this.c);
   }
   // ((MOD-2C4e) Path P's count before its change at NOW, kept once (the first while it's kept: the one its row still shows).)
@@ -361,11 +365,12 @@ export class LiveCounts {
       }
     }
   }
-  fresh(pic, now, life, floor = -Infinity) {
+  // ((TRACK-2C) VIEW: each entry as a narrowed view's target touched it (null: not at all), or null: as it is.)
+  fresh(pic, now, life, floor = -Infinity, view = null) {
     this.by = new Map(); this.c = [0, 0, 0, 0, 0]; this.hk = []; this.hx = []; this.hj = [];
     const by = new Map();
     for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === "string") by.set(e.path, e);
-    for (const e of by.values()) this.set(e.path, kindEnds(e, life, ENDS, floor, this.litFn()), now, e);
+    for (const e0 of by.values()) { const e = view !== null ? view(e0) : e0; if (e) this.set(e.path, kindEnds(e, life, ENDS, floor, this.litFn()), now, e); }
   }
 }
 /** ((SHOW-M7, the lead's call, by the rule "a chip's count is what that chip alone would show") The ⚠ chip's count: the

@@ -644,15 +644,20 @@ if (on()) {
   }
   {
     // A slow close leaves the monitor open and says why; no engine: the mark cleared all the same.
+    // ((TRACK-2Cc, re-aimed; the lead, on REV-TRACK-2C's Low 7: "forget at once on the ask, then close in the engine") The view
+    // closes as Q is pressed, its mark cleared at once; comet-core too slow to answer leaves the space recorded, said.)
     const w = await tw({ pics: [FAM], claim: true });
     w.core.sleep.close = 11000;
     await w.click("top-close");
     await S.advance(11000);
     await w.frame();
-    assert(w.monitor().nav.done === false && hintText(w).startsWith("The monitor stays open: comet-core took longer than 10 s"), hintText(w));
+    assert(w.h.shared.get("comet.mark") === null && !w.monitor().space && hintText(w).startsWith("comet still records rift: comet-core took longer than 10 s"), hintText(w));
     w.core.sleep.close = 0;
     w.core.mode = "no_engine";
     w.h.ran.length = 0;
+    // ((TRACK-2Cc) Marked again (RAM's icon): the slow close above closed the view already.)
+    S.setShared("comet.mark", { space: RIFT, at: Date.now() });
+    await w.frame(); await w.frame(10);
     await w.click("top-close");
     await w.frame();
     assert.deepEqual(w.h.ran.map(x => x.name), [], "no engine: nothing watched, the layout stays");
@@ -1338,7 +1343,9 @@ if (on()) {
     const n = w.core.calls.length;
     await w.click("top-close");
     for (let i = 0; i < 4; i++) { w.core.push({ ...FAM, seq: FAM.seq + 1 + i }); await S.advance(2000); await w.frame(); }
-    assert(w.monitor().nav.closing && !w.core.calls.slice(n).some(c => c[0] === "open"), `nothing opened while closing: ${w.core.calls.slice(n).map(c => c[0])}`);
+    // ((TRACK-2Cc, re-aimed: the view closes as Q is pressed, the lead's "forget at once on the ask, then close in the engine",
+    // so it's at no space while comet-core is slow, not "closing" there) Nothing opened all the same.)
+    assert(!w.monitor().space && w.h.shared.get("comet.mark") === null && !w.core.calls.slice(n).some(c => c[0] === "open"), `nothing opened while closing: ${w.core.calls.slice(n).map(c => c[0])}`);
     noErrors(w);
   }
   {
@@ -3072,7 +3079,10 @@ if (on()) {
     assert(!("find" in place()), "not written at each key (each write redraws every mod)");
     const shownNames = () => [...F.last.procs].map(id => CAT.procs.find(p => p.id === id).name).sort();
     assert(shownNames().includes("cargo") && !shownNames().includes("nvim") && !shownNames().includes("git"), `cargo's comets: ${shownNames()}`);
-    assert(shownNames().includes("cat"), "cat for its alert");
+    // ((TRACK-2C, re-aimed: it asserted "cat for its alert", the alert exception we had built) A search shows only what it
+    // matches: cat's alert lets nothing in (the owner, Dec 16, of a tracked terminal: "comet is a visual debugger";
+    // ((TRACK-2Cc) a search narrowing the same way is the lead's call, not his words).)
+    assert(!shownNames().includes("cat"), "a search for cargo: cat isn't shown for its alert");
     await w.key("(", { key_char: "(" });
     assert.deepEqual([F.find, F.good, F.bad()], ["cargo(", "cargo", true], "an invalid pattern keeps the last good filter");
     await w.key("backspace");
@@ -3376,16 +3386,19 @@ if (run83) {
   S.setShared("comet.track", { space: RIFT, terminal: "t2", label: "&2 nvim", at: 5 });
   await w.frame(); await w.frame(10);
   const t2 = lit();
-  assert(t2.length >= 1 && t2.every(id => byId.get(id).terminal === "t2" || alerted.has(id)) && t2.some(id => byId.get(id).name === "nvim"), `only t2's comets (and an alert's): ${t2.map(id => byId.get(id).name)}`);
+  // ((TRACK-2C, re-aimed: these allowed "an alert's" process in, the exception we had built) Only t2's, no other terminal's
+  // alert (FAM's cat in t1 read ~/.ssh/id_ed25519).)
+  assert(t2.length >= 1 && t2.every(id => byId.get(id).terminal === "t2") && t2.some(id => byId.get(id).name === "nvim") && ![...alerted].some(id => t2.includes(id)), `only t2's comets, no other terminal's alert's: ${t2.map(id => byId.get(id).name)}`);
   assert(every.some(id => !t2.includes(id) && byId.get(id).name === "claude"), "claude's, in another terminal, gone");
   const V = m.filters.last;
-  assert(V && [...V.procs].every(id => byId.get(id).terminal === "t2" || alerted.has(id)), "the visible set: that terminal's processes");
+  assert(V && [...V.procs].every(id => byId.get(id).terminal === "t2"), "the visible set: that terminal's processes alone");
   assert(V.lit instanceof Set, "tracking narrows what's lit");
-  // Its boxes lit: only what they (and an alert's process) touched.
+  // Its boxes lit: only what they touched ((TRACK-2C, re-aimed: an alert's path was let in too) no other terminal's alert's file).
   for (const path of V.lit) {
     const e = [...FAM.files, ...FAM.outside].find(f => f.path === path);
-    assert((e?.who ?? []).some(x => V.procs.has(x[0])) || (FAM.alerts ?? []).some(a => a.path === path), `${path}: touched by a tracked comet`);
+    assert((e?.who ?? []).some(x => V.procs.has(x[0])), `${path}: touched by a tracked comet`);
   }
+  assert(!V.lit.has("~/.ssh/id_ed25519"), "cat's alert (another terminal's) isn't lit");
   // The chip: "tracking &2 nvim" right of the mark chip, with its ✕.
   const ids = w.ids(x => x.startsWith("top-"));
   // ((M7) P1's bar: the chip right of the space's name (the mark's chip went into the "…" menu).)
@@ -4252,7 +4265,9 @@ if (run100) {
     noErrors(w);
   }
   // 2. An alert arriving mid-pass: the set kept is made from the new picture (the kept set's comets standing in for
-  // the search), so the alert's process and box are drawn at once and ! finds it; new processes wait for the pass.
+  // the search); new processes wait for the pass. ((TRACK-2C, re-aimed: it asserted the alert's process and box drawn at
+  // once, the exception we had built) A cat the search doesn't match, reading a key with its alert, never shows: not
+  // during the pass, not under ⚠ alone, not once it's done.)
   {
     const P = "--test|benchmarks", CAT = "9999@1", PATH = "~/.aws/credentials";
     assert(!V.pattern(P).slow, "(P fresh)");
@@ -4270,14 +4285,14 @@ if (run100) {
     assert(F.going?.find === P, `(still unfinished on the new picture: ${JSON.stringify(F.going)})`);
     // ((MD, round 2: own files are tree rows) In the whole space's view with no own files folded the set's boxes are null:
     // every box (treevis.js), the alert's among them.)
-    assert.deepEqual([F.last.procs.has(CAT), F.last.boxes === null ? true : F.last.boxes?.has(PATH) ?? null, Boolean(w.byId(`insp-proc:${CAT}`)), m.L.row.has(PATH)], [true, true, true, true], "the alert's process and file in the set, its process row drawn and its row laid out at once");
+    assert.deepEqual([F.last.procs.has(CAT), F.last.lit?.has(PATH) ?? null, Boolean(w.byId(`insp-proc:${CAT}`)), m.L.row.has(PATH)], [false, false, false, false], "the alert's process and file not in the set, no process row, no row laid out");
     assert.deepEqual([...F.last.procs].filter(id => id !== CAT).sort(), kept, "the kept set's comets, no new one before the pass is done");
-    // ((SHOW-M5) The ⚠ chip alone: the alert's row in the tree while the pass goes on.)
+    // ((SHOW-M5) The ⚠ chip alone while the pass goes on: ((TRACK-2C)) still none of cat's (its alert isn't the search's).)
     await w.click("top-kind:alert");
-    assert(m.L.rowOf?.has(PATH) && m.filters.kinds?.[0] === "alert", "the ⚠ chip alone keeps the alert's row");
+    assert(!m.L.rowOf?.has(PATH) && m.filters.kinds?.[0] === "alert", "the ⚠ chip alone: no row for an alert the search doesn't match");
     await w.click("top-kind:alert");
     for (let k = 0; k < 20 && F.going; k++) await w.frame(FL.GO_ON_MS);
-    assert(!F.going && F.last.procs.has(CAT) && F.last.procs.has("7179@1"), "done: the new lines too");
+    assert(!F.going && !F.last.procs.has(CAT) && F.last.procs.has("7179@1"), "done: the new lines too, cat still not shown");
     noErrors(w);
   }
   // 3. A closed monitor's queued tick does nothing (no pass, no layout).

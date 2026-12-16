@@ -192,10 +192,10 @@
   "    if (!was && !c.chain && !c.loop) { this.liveCounts = null; return true; }"
  ],
  [
-  "L2C2-1 the drawn picture fed again after a staged one is counted afresh (the again shortcut gone) (re-aimed MERGE-2M2b: ROWLIFE-2C's floor term joined its line)",
+  "L2C2-1 the drawn picture fed again after a staged one is counted afresh (the again shortcut gone) (re-aimed MERGE-2M2b: ROWLIFE-2C's floor term joined its line) (re-aimed TRACK-2C: its line changed)",
   "tabs.js",
-  "    const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && this.floor === floor && now >= this.now && (log.n === this.n + 1 || again);",
-  "    const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && this.floor === floor && now >= this.now && (log.n === this.n + 1 || (log.n === this.n && again));"
+  "(log.n === this.n + 1 || again) && (this.vk ?? null) === vk;",
+  "(log.n === this.n + 1 || (log.n === this.n && again)) && (this.vk ?? null) === vk;"
  ],
  [
   "L2C2-2 the drawn picture fed again takes the log's changes too (made against the staged picture)",

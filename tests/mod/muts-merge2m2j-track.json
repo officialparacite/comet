@@ -1,0 +1,20 @@
+[
+ [
+  "MJT-0 comment only (must survive)",
+  "nav.js",
+  "// ((MERGE-2M2j) When pane PANE's close was asked (CLOSING, or a live comet.closing entry), or null: a pane's end then\n",
+  "// ((MERGE-2M2j) When the close of pane PANE was asked (CLOSING, or a live comet.closing entry), or null: a pane's end then\n"
+ ],
+ [
+  "MJT-1 a view of Init ending lets Init's forgetting go unawaited (its list round and comet.mac stamp dropped with the copy)",
+  "main.js",
+  "      this.nav.openWithout([this.space.id]);\n      if (mac) await mac;\n      return;",
+  "      this.nav.openWithout([this.space.id]);\n      return;"
+ ],
+ [
+  "MJT-2 the same where no close is due (MAC unawaited after the seen)",
+  "main.js",
+  "    if (this.space && this.state === \"ok\") coreEnd([\"seen\", \"--space\", this.space.id]);\n    if (mac) await mac;\n  }",
+  "    if (this.space && this.state === \"ok\") coreEnd([\"seen\", \"--space\", this.space.id]);\n  }"
+ ]
+]

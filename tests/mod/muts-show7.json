@@ -66,10 +66,10 @@
   "      if (!out) {"
  ],
  [
-  "SM7-14 the lens entry's kind a deletion's (no kind icon from a newer kept kind)",
+  "SM7-14 the lens entry's kind a deletion's (no kind icon from a newer kept kind) (re-aimed TRACK-2C: its line changed)",
   "lens.js",
-  "  const kindAt = (k, at) => { if (k !== \"gone\" && Number.isFinite(at)",
-  "  const kindAt = (k, at) => { if (Number.isFinite(at)"
+  "  // reads \"write\".)\n  const kindAt = (k, at) => { if (k !== \"gone\" && Number.isFinite(at)",
+  "  // reads \"write\".)\n  const kindAt = (k, at) => { if (Number.isFinite(at)"
  ],
  [
   "SM7-15 the lens entry's kind from the newest kept row's own kind again (re-aimed MOD-2C4d)",

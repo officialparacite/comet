@@ -246,10 +246,10 @@
 "    return true;\n  }"
 ],
 [
-"CAP2C-41 (call 2) a pane emptied by a cap keeps its space recorded",
+"CAP2C-41 (call 2) a pane emptied by a cap keeps its space recorded (re-aimed TRACK-2Ce: its line changed)",
 "main.js",
-"if (this.form === \"pane\" && this.space && (id || listed)) this.nav.letGo(",
-"if (this.form === \"pane\" && this.space && id) this.nav.letGo("
+"if (this.form === \"pane\" && this.space && (id || listed) && this.nav.letGo(",
+"if (this.form === \"pane\" && this.space && id && this.nav.letGo("
 ],
 [
 "CAP2C-42 (call 2) a space closed already is closed again",
@@ -258,10 +258,10 @@
 "listed = true;"
 ],
 [
-"CAP2C-43 (call 2) a closing copy lets go even what's watched all the time",
+"CAP2C-43 (call 2) a closing copy lets go even what's watched all the time (re-aimed TRACK-2Cc: its line changed) (re-aimed TRACK-2Cf: its line changed)",
 "main.js",
-"    if (gone && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {",
-"    if (gone && this.nav.mayLetGo(this.space, false)) {"
+"    if ((gone || (ends && (this.form !== \"pane\" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {",
+"    if ((gone || (ends && (this.form !== \"pane\" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, false)) {"
 ],
 [
 "CAP2C-44 (test hook) a raised cap ignored",

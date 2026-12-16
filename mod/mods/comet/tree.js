@@ -33,7 +33,7 @@ import { procColor } from "./hues.js";
 import { U, RED, textW, num } from "./look.js";
 // ((SHOW-M5) The chips' lens: the tree's entries as it sees them, and the processes a row in the tree owes to them.)
 // ((CLOSE-RUNS) And a who row's run and kind runs, for the close rule.)
-import { lensEntry, lensTouchers, timesOf, alarmAt, alertTimes, keptLit, runOfRow, kindRunsOf } from "./lens.js";
+import { lensEntry, lensTouchers, timesOf, alarmAt, alertTimes, keptLit, runOfRow, kindRunsOf, procEntry, bareEntry } from "./lens.js";
 // ((CLOSE-RUNS) The close rule's runs: each picture's run table, the walk to a run's top, the prompt test (runs.js).)
 import { runsOf, walkCtx, runWalk, PROMPT_PROGRAMS } from "./runs.js";
 // ((ROWLIFE-2C) Row life's floor: a change of Row life never brings dead rows back.)
@@ -425,7 +425,11 @@ export function treeLayout(pic, o = {}) {
   // ALARMS: the paths drawn as alerts in this layout (L.alarms, for every reader that draws one: files.js, list.js,
   // point.js, flow.js, main.js's ⚠ count); ALARML: each one's touch and its light (L.alarmL: life.js redNextOf, when the
   // first stops while its row lives on: the tree is laid out again then).)
-  const alertAt = alertTimes(pic), BA = B?.alarmK instanceof Map ? B.alarmK : null;
+  // ((TRACK-2C) NV: a narrowed view's lens (lens.js narrowLens: a tracked terminal or a search), or null. Its rows are made
+  // from its target's touches alone (take: procEntry), so a row's life, kinds, colour and red are theirs; only the alerts
+  // its processes raised name a file (NV.times).)
+  const NV = V?.lens?.procs ? V.lens : null;
+  const alertAt = NV !== null ? NV.times : alertTimes(pic), BA = B?.alarmK instanceof Map ? B.alarmK : null;
   const alarmTa = e => alarmAt(e, alertAt.get(e.path));
   const alarmLit = (ta, p, kt, kl, t0) => {
     if (!(ta > LF.floor)) return -Infinity;
@@ -441,12 +445,12 @@ export function treeLayout(pic, o = {}) {
   // left out (the visible set folds none in tree mode, treevis.js).)
   const ownOut = NO_OWN;
   const lit = V?.lit instanceof Set ? V.lit : null, held = V?.held instanceof Set ? V.held : new Set(), whole = Boolean(V?.gray);
-  // ((ALERT-2Cd) The paths a search lights only for an alert (treevis.js alertLit): lit while their alert's look lives.)
-  const aLit = lit !== null && V?.alertLit instanceof Set && V.alertLit.size ? V.alertLit : null;
   // ((SHOW-M5) The chips' lens (treevis.js hands it with the set): each entry the tree takes is its lens entry (lens.js), so
   // a row's life and kinds are its touches of the kinds on; BRIGHT: the processes with a touch of a kind on behind a live
   // row of this layout (the process Inspector lights only them, and only they keep a cable: the list matches the tree).)
-  const LENS = V?.lens ?? null, bright = LENS ? new Set() : null;
+  // ((TRACK-2C) A narrowed view's lens (lens.js narrowLens: its target's touches alone) dims nothing by itself: BRIGHT only
+  // while the chips narrow.)
+  const LENS = V?.lens ?? null, bright = LENS && LENS.chips !== false ? new Set() : null;
   const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
   // ((MOD-2C4, TRUTH-2C's finding 1; the owner: `ls` "only shows the files in the file tree and not the folders") A folder's
   // own entry with a touch (listed, its details read, made, removed, moved: changes-protocol.md, ENG-2C3's section) is a row
@@ -770,6 +774,9 @@ export function treeLayout(pic, o = {}) {
     const inFirst = a => F !== null && under(a, F);
     const take = (e0, mine) => {
       if (!e0 || typeof e0.path !== "string" || (!e0.path && !e0.folder)) return;
+      // ((TRACK-2C) A narrowed view's entry: its target's touches alone; one it never touched, the map's bare entry (the whole
+      // space's plain row, no one's activity: no life, kind or red).)
+      if (NV !== null) e0 = procEntry(e0, NV) ?? bareEntry(e0);
       // ((ALERT-2Cc) An alert's while its touch that's more than a details read lives (SA: till then).)
       const ta = alarmTa(e0), k0 = BA?.get(e0.path), tl = alarmLit(ta, e0.path, k0?.[0], k0?.[1], lastOf(e0)), sens = tl + life > now;
       if (ta > -Infinity) (alarmK ??= new Map()).set(e0.path, [ta, tl]);
@@ -777,7 +784,7 @@ export function treeLayout(pic, o = {}) {
       const folder = Boolean(e0.folder && !e0.folded), fo = folder && foOf(e0);
       if (folder && !fo && !(whole && mine)) return;
       if (!sens && ownOut.size > 0 && ownOut.has(e0.path)) return;
-      const unlit = lit ? !lit.has(e0.path) || (aLit !== null && !sens && aLit.has(e0.path)) : false;
+      const unlit = lit ? !lit.has(e0.path) : false;
       if (unlit && !whole) return;
       // ((SHOW-M5) Through the lens: its touches of the kinds on (none: the whole space's untouched row).)
       const le = LENS && (!folder || fo) ? lensEntry(e0, LENS) : e0, e = le ?? e0;

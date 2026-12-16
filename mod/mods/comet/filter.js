@@ -171,9 +171,9 @@ export class Filters {
     // ((R2F-d) The tree's visible set: treevis.js's, from what changed since the picture before. ((M6b) The tree is the
     // only map since B2-X: view.js's visibleSet, afresh, was the boxes'.)
     // ((SHOW-M5) The chips' lens (lens.js), not a list of kinds: the processes stay, the tree's entries are the lens's.)
-    const set = (find, ids) => treeVisible(pic, { now, find, ids, lens: this.lens(pic), count, rank: this.settings.rank, pick,
+    const set = (find, ids, text = find) => treeVisible(pic, { now, find, ids, text, lens: this.lens(pic), count, rank: this.settings.rank, pick,
       whole: this.whole, ticks: this.ticks(), places: this.settings.places, track: this.m.tracked?.()?.terminal ?? null,
-      health: this.health, point: this.m.pointed?.() ?? null, alarm: this.m.alarmRule?.(now) ?? undefined });
+      health: this.health, point: this.m.pointed?.() ?? null });
     const g0 = this.going;
     if (!tick && g0 && g0.find === this.good && g0.space === (this.m.space?.id ?? null) && this.lastPic === pic && pattern(this.good).ok) return this.kept(pic, set);
     for (;;) {
@@ -214,7 +214,7 @@ export class Filters {
   // fades are this picture's; new processes wait for the pass. SET makes a set with the filters.)
   kept(pic, set) {
     const d = this.drawn?.set === this.last ? this.drawn : null;
-    this.last = d?.find && d.set?.found ? set("", d.set.found) : set("");
+    this.last = d?.find && d.set?.found ? set("", d.set.found, d.find) : set("");
     this.lastPic = pic;
     this.drawn = { set: this.last, find: d?.find && d.set?.found ? d.find : "" };
     return this.last;

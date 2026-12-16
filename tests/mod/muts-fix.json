@@ -49,7 +49,7 @@
  ["FIX-48 (8a) the shown tab not lit (muts-ftop D1 on topbar.js)", "topbar.js", ".bg(t.here || added ? RAISED : CLEAR)", ".bg(added ? RAISED : CLEAR)"],
  ["FIX-49 (8a) the shown tab's frame not green", "topbar.js", ".border_color(t.here ? alpha(GREEN, 0.8) : added", ".border_color(false ? alpha(GREEN, 0.8) : added"],
  ["FIX-50 (8a) another tab's ✕ closes the layout's own (muts-ftop M7)", "main.js", "if (this.form !== \"pane\" && t.here) { this.nav.close(cx); return; }", "if (this.form !== \"pane\") { this.nav.close(cx); return; }"],
- ["FIX-51 (8a) a stopped space stays in comet.open (muts-ftop N1)", "nav.js", "      if (a.ok && a.answer?.kind === \"open\") this.share(a.answer);\n      this.unmark(id);", "      this.unmark(id);"],
+ ["FIX-51 (8a) a stopped space stays in comet.open (muts-ftop N1) (re-aimed TRACK-2Cc: its line changed)", "nav.js", "      if (a.ok && a.answer?.kind === \"open\") this.share(a.answer);\n      this.emptyPanes(id);", "      this.emptyPanes(id);"],
  ["FIX-52 (8a) Whole Mac a lost space (muts-ftop N2)", "nav.js", "    if (id === MAC) return { ...MAC_SPACE };\n", ""],
  ["FIX-53 (8b) an engine's fold opens on a click (muts-ft F44)", "main.js", "if (n < 2 && found.canOpen) this.toggleRow(found, cx);", "if (n < 2) this.toggleRow(found, cx);"],
  ["FIX-54 (8b) the hint without its folder (muts-ft F47) (re-aimed FIXF-2)", "main.js", "\"a sensitive file\"}` : pillName(r)) + late, click };", "\"a sensitive file\"}` : r.name) + late, click };"],

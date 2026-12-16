@@ -102,6 +102,8 @@ if (on()) {
     await S.advance(60);
     movedOrder(v, "p60", `(always by ${by}, two records naming it)`);
     if (by === "comet.open") v.h.shared.set("comet.open", { at: 1, spaces: [{ id: "sp2", name: "api", since: 1, unseen: 0, always: true }] });
+    // ((TRACK-2Cf) By its picture alone: comet.open without the word, since the fake's answers now carry it as serve's do.)
+    else v.h.shared.set("comet.open", { at: 1, spaces: [{ id: "sp2", name: "api", since: 1, unseen: 0 }] });
     await S.closeCopy(vo);
     assert.equal(closes(v), 0, `api watched all the time (by ${by}): comet-core keeps recording it`);
     noErrors(v);

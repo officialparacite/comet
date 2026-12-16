@@ -60,10 +60,10 @@
   "      if (last) this.letGone = s.id;\n      this.done = true;\n      this.unmark(s.id);"
  ],
  [
-  "S18 a lone pane's own Q leaves its record open",
+  "S18 a lone pane's own Q leaves its record open (re-aimed TRACK-2Cf: its line changed)",
   "nav.js",
-  "      else if (r && typeof r === \"object\") setShared(PANES, { ...record(), [t]: unpointed(r) });",
-  "      else if (r && typeof r === \"object\") setShared(PANES, record());"
+  "      else { if (r && typeof r === \"object\") setShared(PANES, { ...record(), [t]: unpointed(r) });",
+  "      else { if (r && typeof r === \"object\") setShared(PANES, record());"
  ],
  [
   "S19 a pane's Q keeps its record when closed",
@@ -108,16 +108,16 @@
   "      this.canvas.save();\n      { const tr0 = trackOf(); if (tr0 && tr0.space !== markOf()) setShared(TRACK, null); }\n      // ((PS) To no space:"
  ],
  [
-  "S32 a pane gone closes nothing",
+  "S32 a pane gone closes nothing (re-aimed TRACK-2Cc: its line changed) (re-aimed TRACK-2Cf: its line changed)",
   "main.js",
-  "    if (gone && this.nav.mayLetGo(",
-  "    if (false && gone && this.nav.mayLetGo("
+  "    if ((gone || (ends && (this.form !== \"pane\" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {",
+  "    if (((ends && (this.form !== \"pane\" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {"
  ],
  [
-  "S33 a pane gone closes a space another view shows",
+  "S33 a pane gone closes a space another view shows (re-aimed TRACK-2Cc: its line changed) (re-aimed TRACK-2Cf: its line changed)",
   "main.js",
-  "    if (gone && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {",
-  "    if (gone && this.space && !this.space.missing && !this.space.machine && !(this.always ?? this.pic?.space?.always) && !this.nav.noOpen && this.nav.letGone !== this.space.id) {"
+  "    if ((gone || (ends && (this.form !== \"pane\" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {",
+  "    if ((gone || (ends && (this.form !== \"pane\" || isMac(this.space?.id)))) && this.space && !this.space.missing && !this.space.machine && !(this.always ?? this.pic?.space?.always) && !this.nav.noOpen && this.nav.letGone !== this.space.id) {"
  ],
  [
   "S35 a pane on screen whatever tab is shown",
@@ -138,9 +138,9 @@
   "    this.saved = null;\n  }"
  ],
  [
-  "S38 a pane whose space was closed lets it go again",
+  "S38 a pane whose space was closed lets it go again (re-aimed TRACK-2Ce: its line changed)",
   "main.js",
-  "    if (this.form === \"pane\" && this.space && (id || listed)) this.nav.letGo(",
-  "    if (this.form === \"pane\" && this.space) this.nav.letGo("
+  "    if (this.form === \"pane\" && this.space && (id || listed) && this.nav.letGo(",
+  "    if (this.form === \"pane\" && this.space && this.nav.letGo("
  ]
 ]

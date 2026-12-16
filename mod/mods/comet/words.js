@@ -7,7 +7,7 @@ import { procColor } from "./hues.js";
 import { plain, shellOf, wrapperOf, foldOf, isRoot, leadOf } from "./comets.js";
 // ((SHOW-M5) A late process's real end (its `ended` moved to its arrival).)
 import { realEnd } from "./history.js";
-import { movedAway } from "./lens.js";
+import { movedAway, alertsThrough } from "./lens.js";
 
 export const DID = { read: "read", write: "written", new: "made" };
 // A layout's name on screen: the ram layout is CATALYST, as its own strip says (the owner, Dec 10 2026: "The
@@ -281,8 +281,11 @@ export function inspectSpace(pic, now, L = null, o = {}) {
   for (const c of circles) { const u = upOf(c.id); (kids.get(u) ?? kids.set(u, []).get(u)).push(c); }
   const order = list => [...list].sort((a, b) => Number(Boolean(b.pr.running)) - Number(Boolean(a.pr.running)) || (a.pr.started ?? 0) - (b.pr.started ?? 0) || (a.id < b.id ? -1 : 1));
   const rows = [], seen = new Set();
+  // ((TRACK-2C) In a narrowed view (L.lens with its target, lens.js narrowLens) a dim row (one the target came from, not
+  // the target) names the process and how long it ran, not what it's doing: its file is no part of the target.)
+  const narrow = Boolean(L?.lens?.procs);
   const row = (c, depth) => {
-    const pr = c.pr, e = pr.at ? L?.where?.(pr.at)?.entry ?? null : null;
+    const pr0 = c.pr, pr = narrow && c.dim && pr0.at ? { ...pr0, at: null } : pr0, e = pr.at ? L?.where?.(pr.at)?.entry ?? null : null;
     const mine = (Array.isArray(e?.who) ? e.who : []).find(w => Array.isArray(w) && w[0] === pr.id);
     // ((SHOW-M) An idle terminal's entry reads "idle" where a file would be, its time column how long its terminal has been
     // open (12:00; the hover words "zsh · idle 12 min"); another account's process names it.)
@@ -294,5 +297,6 @@ export function inspectSpace(pic, now, L = null, o = {}) {
   };
   const walk = (u, depth) => { for (const c of order(kids.get(u) ?? [])) { if (seen.has(c.id)) continue; seen.add(c.id); rows.push(row(c, depth)); walk(c.id, depth + 1); } };
   walk(null, 0);
-  return { kind: "space", title: shown(space.name ?? ""), procs: rows, alerts: (pic?.alerts ?? []).length, unseen: pic?.unseen ?? 0 };
+  // ((TRACK-2C) A narrowed view's: its target's alerts alone (lens.js alertsThrough).)
+  return { kind: "space", title: shown(space.name ?? ""), procs: rows, alerts: alertsThrough(pic, L?.lens).length, unseen: pic?.unseen ?? 0 };
 }

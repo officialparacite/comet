@@ -14,8 +14,8 @@
  [
   "MEM2C3C-2 a gone pane's close --space read and awaited through core",
   "main.js",
-  "      coreEnd([\"close\", \"--space\", this.space.id]);\n      return;",
-  "      await core([\"close\", \"--space\", this.space.id], 240);\n      return;"
+  "      coreEnd([\"close\", \"--space\", this.space.id]);\n      this.nav.openWithout([this.space.id]);",
+  "      await core([\"close\", \"--space\", this.space.id], 240);\n      this.nav.openWithout([this.space.id]);"
  ],
  [
   "MEM2C3C-3 close() waits 100 ms after its seen (7d3a002b's bounded wait: on the Cloud Desktop it still ended 246-286 ms in)",

@@ -153,7 +153,8 @@ export function lastTouch(pr) {
 // ((SHOW-M5) Whether lens LENS (lens.js; null: everything) shows a touch of kind DID at PATH: its kind on, or an alert's
 // file while ⚠ is on.) ((ALERT-2Cd) DET: the touch is a details read (a place's `details`), which ⚠ doesn't show: the tree
 // under ⚠ with 👁 off sees an alert's file without its details reads (lens.js seeAlarm), so it starts no ripple there.)
-export const lensShows = (lens, did, path, det = false) => !lens || (typeof did === "string" && lens.kinds.has(did)) || (!det && lens.alert && typeof path === "string" && lens.alerts.has(path));
+// ((TRACK-2C) A narrowed view's own lens (lens.js narrowLens, CHIPS false) leaves no kind out: only the chips do.)
+export const lensShows = (lens, did, path, det = false) => !lens || lens.chips === false || (typeof did === "string" && lens.kinds.has(did)) || (!det && lens.alert && typeof path === "string" && lens.alerts.has(path));
 // ((SHOW-M6) Touch T into OUT, a process's held touches of a picture: its newest HELD_PER by time, oldest first.)
 export function heldKeep(out, t) {
   if (out.length >= HELD_PER && t.t <= out[0].t) return;
@@ -350,7 +351,8 @@ export class Flow {
     // fades each kind's ripples with the kind, from where they are) A ripple's lens level goes as a cable's: linear from
     // where it is, LENS_OUT_MS to nothing and LENS_IN_MS back (a kind turned off and on again comes back from where its
     // fade was); the touches it left out ripple mid-flight once their kind is turned on (unhold).)
-    const lens = L.lens ?? null, bright = lens && L.bright instanceof Set ? L.bright : null;
+    // ((TRACK-2C) A narrowed view's own lens (lens.js narrowLens) fades nothing unless the chips narrow too: CHIPSON.)
+    const lens = L.lens ?? null, chipsOn = Boolean(lens) && lens.chips !== false, bright = chipsOn && L.bright instanceof Set ? L.bright : null;
     // ((SHOW-M8, the review of SHOW-M7's finding 4) The flow's first layout of a space (the monitor opened, another space
     // shown, the flow cleared): each touch kind's level starts at its target, as a new cable starts at its own (wire), so
     // a space shown with chips kept on holds the first picture's left-out touches instead of rippling them from full.)
@@ -374,7 +376,15 @@ export class Flow {
       }
     }
     this.lens = lens;
-    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)), cap, keepIds, bright: lens ? bright ?? new Set() : null, pic };
+    // ((TRACK-2C) A narrowed view (L.lens with its target, lens.js narrowLens): the ripples, sparks and held touches of a
+    // process outside its target end at once, as its cable does, so nothing of it moves on the tree from the layout the
+    // narrowing starts with.)
+    if (lens?.procs) {
+      const P = lens.procs, mine = r => !r.by || P.has(r.by);
+      if (this.ripples.some(r => !mine(r)) || this.sparks.some(r => !mine(r))) { this.ripples = this.ripples.filter(mine); this.sparks = this.sparks.filter(mine); this.changed = true; }
+      if (this.held.length) this.held = this.held.filter(t => !t.pr || P.has(t.pr.id));
+    }
+    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)), cap, keepIds, bright: chipsOn ? bright ?? new Set() : null, pic };
     // (The rows new in this layout: not shown yet, so a ripple's way may make them wait.)
     const rows = Array.isArray(L.rows) ? L.rows : [], fresh = new Set();
     for (const r of rows) if (!this.known.has(r.key)) fresh.add(r.key);

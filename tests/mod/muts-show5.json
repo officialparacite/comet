@@ -36,22 +36,22 @@
   "  if (false) {\n    if (lens.kinds.has(\"read\")) return e;"
  ],
  [
-  "SM5-6 a row's life from its newest touch of any kind",
+  "SM5-6 a row's life from its newest touch of any kind (re-aimed TRACK-2C: its line changed)",
   "lens.js",
-  "  if (Number.isFinite(last)) c.last = last; else delete c.last;",
-  ""
+  "  if (Number.isFinite(last)) c.last = last; else delete c.last;\n  // (Its own kind",
+  "  // (Its own kind"
  ],
  [
-  "SM5-7 a row's kind its last touch's (re-aimed by SHOW-M7: the newest kept kind that isn't a delete)",
+  "SM5-7 a row's kind its last touch's (re-aimed by SHOW-M7: the newest kept kind that isn't a delete) (re-aimed TRACK-2C: its line changed)",
   "lens.js",
-  "  if (did !== null) c.did = did; else delete c.did;\n",
-  "\n"
+  "a deletion alone has none (its ✕ says it).)\n  if (did !== null) c.did = did; else delete c.did;\n",
+  "a deletion alone has none (its ✕ says it).)\n\n"
  ],
  [
-  "SM5-8 a deletion kept with deleted off",
+  "SM5-8 a deletion kept with deleted off (re-aimed TRACK-2C: its line changed)",
   "lens.js",
-  "  if (!keepGone) delete c.gone;\n  const tg",
-  "  const tg"
+  "  if (!keepGone) delete c.gone;\n  const tg = keepGone && typeof e.gone === \"number\" ? e.gone : -Infinity, last = Math.max(t, tg);\n  if (Number.isFinite(last)) c.last = last; else delete c.last;\n  // (Its own kind",
+  "  const tg = keepGone && typeof e.gone === \"number\" ? e.gone : -Infinity, last = Math.max(t, tg);\n  if (Number.isFinite(last)) c.last = last; else delete c.last;\n  // (Its own kind"
  ],
  [
   "SM5-9 the tree takes the whole entry",
