@@ -1,0 +1,8 @@
+[
+ ["FXN-0 comment only (must survive)", "nav.js", "// ((FIX-2Cl, REV-FIX-2Cj's issue 1) The mark's stamp as a mark of Init's round is written (macOff, macForget): {mark: its", "// ((FIX-2Cl, REV-FIX-2Cj's issue 1) The mark's stamp as a mark for Init's round is written (macOff, macForget): {mark: its"],
+ ["FXN-1 the layout's own copy counts no mark (74f42664's: back on a mark kept on Init through a switch, it closes Init under itself, its record gone)", "nav.js", "    const mark = own ? markKept(f) : true;", "    const mark = own ? false : true;"],
+ ["FXN-2 the kept mark's stamp not compared (a mark moved off Init and back after the end taken for the one kept: Init's next view opens the record serve kept)", "nav.js", "&& markNow() === Number(f.mark);", "&& markNow() !== null;"],
+ ["FXN-3 a view's end records no mark (macOff: the layout back on its kept mark closes Init under itself)", "nav.js", "terms: [], forget: { at: now, keep: [], ...macMarkKept() } });", "terms: [], forget: { at: now, keep: [] } });"],
+ ["FXN-4 macForget's mark when it gets no list records no mark (his ✕ on a pane on Init that stays, serve down: the layout back closes Init under itself)", "nav.js", "forget: { at: Date.now(), keep: [], ...macMarkKept() } }); }", "forget: { at: Date.now(), keep: [] } }); }"],
+ ["FXN-5 a pane on Init counts no mark (REV-FIX-2Cj's RFX-2: Init's next view a pane on Init closes Init under the layout's kept mark)", "nav.js", "    const mark = own ? markKept(f) : true;", "    const mark = own ? markKept(f) : !mine;"]
+]

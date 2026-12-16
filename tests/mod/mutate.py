@@ -399,6 +399,9 @@ LIST_SUITES["muts-fix2cj-close.json"] = "fix2ch.mjs"
 # ((FIX-2Cj, REV-FIX-2Ch's last point) The round's closing stamp: a view whose list came from comet-core before the round asks
 # again at it (fix2ch.mjs 15).)
 LIST_SUITES["muts-fix2cj-stamp.json"] = "fix2ch.mjs"
+# ((FIX-2Cl, REV-FIX-2Cj's issue 1) A layout left on Init by a switch keeps Init: the round counts the mark kept through the end
+# for the layout's own copy (nav.js macOff's and macForget's MARK, Nav macUnshown: fix2ch.mjs 16).)
+LIST_SUITES["muts-fix2cl-kept.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

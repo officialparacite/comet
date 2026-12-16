@@ -922,5 +922,140 @@ if (on(15)) {
   pass("15: the round's closing stamp: a view on Init whose list came from comet-core (a drop's on) before the round ran again asks again at it, and draws the terminal the round turned off ended");
 }
 
+// ---- 16. (FIX-2Cl, REV-FIX-2Cj's issue 1, its probe R6) a layout left on Init by a switch keeps Init ------------------------
+// (The rules in force: closing comet ends what it watched; going back to RAM is a switch, not a close (SWITCH_KEEPS: the mark
+// kept). The layout on Init (its record: npm's package.json, npm at work), a pane P on Init; ← RAM (the layout's copy ends,
+// the mark kept); P closed; no comet copy lives on; 2 s on the layout shown again: a new copy, on Init, not opened yet.
+// While the layout's kept mark is on Init, Init's round counts it as a view of Init: it closes nothing, and the layout back
+// draws its record in every frame with a picture (package.json), npm ended and T4 unlit (P's end turned T4 off, as every
+// close of a view of Init does), as 708f541f drew it and as with another comet pane alive (13e). (a) P closed by Herdr, serve
+// up (the review's R6); (b) P closed by his ✕ (nav.js closePane); (c) serve down at Herdr's close of P (its offs lost), back
+// 1 s on: the layout's round turns T4 off and closes nothing; (d) a guard: Init pinned while serve was down: nothing off,
+// nothing closed, npm at work; (h) (REV-FIX-2Cj's Nit 4, its RFX-2) Init's next view a pane docked on Init (p60) while the
+// mark is kept there: its round counts the mark and closes nothing, and the layout back draws its record. And the round as
+// for a close once the mark isn't the one kept (guards): (e) the mark moved off Init on RAM (RAM's moveMark, then its
+// initForget; serve up), the layout shown on rift runs the round; (e2) the mark moved off Init and back onto it on RAM while
+// serve was down (RAM's close of Init lost): the layout back on Init is Init's next view and closes Init before its open;
+// (f) RAM's Clear of the mark while serve was down, serve back: the layout shown with no space runs the round, closing Init;
+// in each, Init's next view draws nothing of before (no package.json, npm never at work, T4 unlit). (a), (b), (c) fail on
+// 74f42664: Init closed under the layout back, no package.json from its first frame.)
+if (on(16)) {
+  const fileDrawn = (v, name) => S.tree(v).all.some(n => String(S.idOf(n) ?? "").includes(name) || (n.kids ?? []).some(k => typeof k === "string" && k.includes(name)));
+  const closes = log => log.filter(([, c]) => c === "close --space mac").length;
+  // (RAM's move of the mark as its main.js cometMark runs it at db160f65 (comet.js moveMark, then initForget): FROM closed (no
+  // docked pane shows it, not watched all the time; serve down counts as closed), TO opened, comet.open from the answers,
+  // then the mark; off Init, Init's terminals turned off after (its list, each one off). TO null: RAM's Clear. Its calls go
+  // through the fake comet-core as RAM's own exec would.)
+  const ask = async (w, args) => { const r = await w.core.exec(args, {}, null); try { return JSON.parse(String(r?.stdout ?? "").trim().split("\n").pop()); } catch { return null; } };
+  async function ramMove(w, from, to) {
+    let list = null, mark = null;
+    if (from) { const a = await ask(w, ["close", "--space", from]); if (a?.kind === "open") list = a.spaces; }
+    if (to) { const a = await ask(w, ["open", "--space", to]); if (a?.kind === "open") list = a.spaces; mark = { space: to, at: Date.now() }; }
+    if (list) S.setShared("comet.open", { at: Date.now(), spaces: list.map(s => ({ id: s.id, name: String(s.name ?? ""), ...(s.always ? { always: true } : {}) })) });
+    S.setShared("comet.mark", mark);
+    if (from === MACID && to !== MACID) { const l = await ask(w, ["track", "--space", MACID]); for (const t of Array.isArray(l?.terminals) ? l.terminals : []) await ask(w, ["track", "--space", MACID, "--terminal", t, "off"]); }
+  }
+  for (const how of (process.env.FIX2CH_16 ?? "a,b,b2,c,d,h,e,e2,f").split(",")) {
+    // ((b2) P alone in its space's only tab (space solo), so his ✕ leaves it standing, showing nothing (nav.js closeMine).)
+    const lone = how === "b2", SOLO = { ...riftSpace(), id: "sp5010e0000000000000000000000000aa", index: 2, name: "solo", active: false, tabs: [{ id: "tb9", index: 1, name: "1", active: true }] };
+    const w = await world({ ...(lone ? { spaces: [riftSpace(), SOLO] } : {}), pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: lone ? PANES.map(p => p.pane === "p50" ? { ...p, tab: "tb9" } : p) : PANES, focused: FOCUS,
+      shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const P = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
+    let views = [w.root, P];
+    const all = draws(w, () => views);
+    await all(10); await all(10);
+    for (let t = 0; t < 500; t += 50) { work(w); await all(50); }
+    assert(m.space?.id === MACID && fileDrawn(w.root, "package.json") && drawn(w.root).live.includes(NPM) && (P.monitor.macTerms ?? []).includes(T4),
+      `(16${how}: the layout on Init draws npm at work and its package.json, the pane on Init knows T4: ${JSON.stringify({ space: m.space?.id, layout: drawn(w.root), pane: P.monitor.macTerms })})`);
+    // (← RAM: the layout's copy ends at the switch, the mark kept.)
+    await S.closeCopy(w.root);
+    views = [P];
+    await all(100);
+    const down = ["b2", "c", "d", "e2", "f"].includes(how);
+    if (down) w.core.mode = "no_engine";
+    if (how === "b" || lone) S.call(P, "event", cx => P.monitor.nav.close(cx)); else S.run("pane.close", { pane: "p50" });
+    views = lone ? [P] : [];
+    await all(); await all(10); await all(10);
+    const f0 = w.h.shared.get("comet.mac")?.forget;
+    assert((lone ? !H().dead.has(P) && !P.monitor.space : H().dead.has(P)) && w.h.shared.get("comet.mark")?.space === MACID && f0 && f0.done !== true && w.core.open.has(MACID) && (down ? w.core.tracks.includes(T4) : !w.core.tracks.length),
+      `(16${how}: P closed ${how === "b" ? "by its ✕" : lone ? "by its ✕, left standing (alone in its space's only tab), showing nothing," : "by Herdr"}${down ? " while serve was down" : ""}, ${lone ? "no other" : "no"} comet copy left, the mark kept on Init, Init's round marked, Init still open in comet-core: ${JSON.stringify({ mark: w.h.shared.get("comet.mark"), mac: w.h.shared.get("comet.mac"), open: [...w.core.open.keys()], tracks: w.core.tracks })})`);
+    const C = callLog(w);
+    let N = null;
+    for (let t = 0; t < 2000; t += 100) {
+      if (how === "h" && t === 300) {
+        // (A pane docked on Init: Init's next view, while the layout's kept mark is on Init.)
+        H().panes = [...PANES.filter(p => p.pane !== "p50"), { ...PANE, pane: "p60" }];
+        S.setShared("comet.panes", { tok2: { pane: "p60", beside: "p1", point: MACID, at: Date.now() } });
+        N = S.open(w.mod.main.default, { dock: "tok2" }, "p60");
+        views = [N];
+      }
+      if (how === "d" && t === 500) w.core.always.add(MACID);
+      if (how === "e" && t === 500) await ramMove(w, MACID, RIFT);
+      if (how === "e2" && t === 500) await ramMove(w, MACID, RIFT);
+      if (how === "e2" && t === 800) await ramMove(w, RIFT, MACID);
+      if (how === "f" && t === 500) await ramMove(w, MACID, null);
+      // ((b2) Back 1.5 s on, after the round P (standing, showing nothing) tried at 1 s and failed.)
+      if (down && t === (lone ? 1500 : 1000)) w.core.mode = "ok";
+      work(w);
+      await all(100);
+    }
+    if (how === "h") assert(N.monitor.space?.id === MACID && w.h.shared.get("comet.mac")?.forget?.done === true && !closes(C.log), `(16h: the pane docked on Init ran the round, closing nothing: ${JSON.stringify({ space: N.monitor.space?.id, mac: w.h.shared.get("comet.mac"), calls: C.log.filter(([, c]) => /mac/.test(c)).map(([t, c]) => `${t} ${c}`) })})`);
+    // (Back in comet's layout: a new copy.)
+    const L2 = S.open(w.mod.main.default, {}), lm = L2.monitor;
+    views = N ? [L2, N] : [L2];
+    if (["a", "b", "b2", "c", "d", "h"].includes(how)) {
+      const bad = [];
+      let frames = 0, pics = 0;
+      for (let t = 0; t < 1500; t += 25) {
+        work(w);
+        await all(25);
+        if (lm.space?.id !== MACID) continue;
+        frames++;
+        if (!lm.pic) continue;
+        pics++;
+        const d = drawn(L2), pkg = fileDrawn(L2, "package.json");
+        // ((h) The layout back runs no round there (the pane's ended the mark), so its first picture comes before its own list,
+        // as every view of Init's does with no mark left (FIX-2Ch's what's left 11, older than this): npm and T4 judged from
+        // its list on. In a, b, c and d its round takes its terminals as none until then (macGated), so from its first frame.)
+        const known = Array.isArray(lm.macTerms);
+        if ((!pkg || (how !== "d" && known && (d.live.includes(NPM) || d.lit.includes(T4)))) && bad.length < 3) bad.push(`at ${t + 25} ms: package.json ${pkg ? "drawn" : "not drawn"}, live ${JSON.stringify(d.live)}, lit ${JSON.stringify(d.lit)}`);
+      }
+      const d = drawn(L2), comet = closes(C.log);
+      assert(frames > 30 && pics > 30, `(16${how}: the layout back drew Init's pictures: ${frames} frames, ${pics} with a picture)`);
+      assert(!bad.length && !comet && w.core.open.has(MACID),
+        `16${how}: a layout left on Init by a switch (← RAM), ${how === "h" ? "Init's next view a pane docked on Init meanwhile" : `P on Init closed ${how === "b" ? "by its ✕" : lone ? "by its ✕ and left standing (alone in its tab)" : "by Herdr"}${down ? ` while serve was down (back ${lone ? "1.5" : "1"} s on)` : ""}`}, no comet copy living on: the layout back on Init draws its record (package.json) in every frame${how === "d" ? "" : ", npm ended, T4 unlit"}, and nothing closed Init (${bad.join("; ") || JSON.stringify({ closes: comet, open: [...w.core.open.keys()] })}; ${JSON.stringify(C.log.filter(([, c]) => /mac/.test(c)).map(([t, c]) => `${t} ${c}`).slice(0, 12))})`);
+      if (how === "d") assert(w.core.tracks.includes(T4) && d.live.includes(NPM) && !C.log.some(([, c]) => c.endsWith(" off")), `16d: Init pinned while serve was down: the round turns nothing off, npm drawn at work (${JSON.stringify({ tracks: w.core.tracks, drawn: d })})`);
+      else assert(!w.core.tracks.length, `16${how}: T4 recorded no more (${JSON.stringify(w.core.tracks)})`);
+    } else {
+      // (e, f: the layout shown on rift or with no space runs the round; then Init marked. e2: the layout back on Init.)
+      if (how !== "e2") {
+        for (let t = 0; t < 2000; t += 100) { work(w); await all(100); }
+        assert(lm.space?.id !== MACID && w.h.shared.get("comet.mac")?.forget?.done === true && !w.core.open.has(MACID) && !w.core.tracks.length,
+          `16${how}: ${how === "e" ? "the mark moved off Init on RAM" : "RAM's Clear of the mark while serve was down"}: the layout shown ${how === "e" ? "on rift" : "with no space"} ran Init's round as for a close, Init closed in comet-core, T4 off (${JSON.stringify({ space: lm.space?.id ?? null, mac: w.h.shared.get("comet.mac"), open: [...w.core.open.keys()], tracks: w.core.tracks, calls: C.log.filter(([, c]) => /mac/.test(c)).map(([t, c]) => `${t} ${c}`).slice(0, 12) })})`);
+        S.setShared("comet.mark", { space: MACID, at: Date.now() });
+      }
+      const bad = [];
+      let frames = 0;
+      for (let t = 0; t < 2500; t += 25) {
+        work(w);
+        await all(25);
+        if (lm.space?.id !== MACID) continue;
+        frames++;
+        const d = drawn(L2), pkg = fileDrawn(L2, "package.json");
+        if ((pkg || d.live.includes(NPM) || d.lit.includes(T4)) && bad.length < 3) bad.push(`at ${t + 25} ms: package.json ${pkg ? "drawn" : "not drawn"}, live ${JSON.stringify(d.live)}, lit ${JSON.stringify(d.lit)}`);
+      }
+      assert(frames > 50, `(16${how}: the layout drew Init: ${frames} frames)`);
+      assert(!bad.length && !w.core.tracks.length && drawn(L2).rows >= 2,
+        `16${how}: ${how === "e" ? "the mark moved off Init on RAM" : how === "e2" ? "the mark moved off Init and back on RAM while serve was down" : "RAM's Clear while serve was down"}: Init's next view draws nothing of before (no package.json, npm never at work, T4 unlit), Init empty (${bad.join("; ") || JSON.stringify({ tracks: w.core.tracks, rows: drawn(L2).rows })})`);
+      if (how === "e2") assert(closes(C.log) >= 2 && C.log.findLastIndex(([, c]) => c === "close --space mac") < C.log.findLastIndex(([, c]) => c === "open --space mac"), `16e2: the layout back on Init, the mark not the one kept, closed Init before it opened it (${JSON.stringify(C.log.filter(([, c]) => /mac/.test(c)).map(([t, c]) => `${t} ${c}`))})`);
+    }
+    C.done();
+    noErrors(w);
+  }
+  pass("16: a layout left on Init by a switch (← RAM) keeps Init: P on Init closed (by Herdr or its ✕, serve up or down), Init's next view a pane docked on Init meanwhile, or Init pinned, the layout back draws its record in every frame and nothing closes Init; once the mark isn't the one kept (moved off Init on RAM, off and back, RAM's Clear) the round runs as for a close and Init's next view draws nothing of before");
+}
+
 console.log(`fix2ch: ${passed} passed`);
 process.exit(0);
