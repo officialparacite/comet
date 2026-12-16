@@ -6,10 +6,10 @@
   "  // line whole: comet draws no tooltips,  and the hint line takes no hover.)"
  ],
  [
-  "FIX2CF-1 (REV-FIX-2Cb's Nit 1) FIX-2Cb's order back: \"Herdr didn't close this pane\" first, what closing does after it, so a narrow docked pane cuts what closing does",
+  "FIX2CF-1 (REV-FIX-2Cb's Nit 1; re-aimed in FIX-2Cg: the words are backSaid's) FIX-2Cb's order back: \"Herdr didn't close this pane\" first, what closing does after it, so a narrow docked pane cuts what closing does",
   "main.js",
-  "    this.say(`${lone ? \"Closing it would close its space\" : \"Its \\u2715 closes it\"} \\u00b7 Herdr didn't close this pane`, cx);",
-  "    this.say(`Herdr didn't close this pane \\u00b7 ${lone ? \"Closing it would close its space\" : \"Its \\u2715 closes it\"}`, cx);"
+  "backSaid(lone) { return `${lone ? \"Closing it would close its space\" : \"Its \\u2715 closes it\"} \\u00b7 Herdr didn't close this pane`; }",
+  "backSaid(lone) { return `Herdr didn't close this pane \\u00b7 ${lone ? \"Closing it would close its space\" : \"Its \\u2715 closes it\"}`; }"
  ],
  [
   "FIX2CF-2 (REV-FIX-2Cb's Nit 1) only a pane alone in its space's only tab keeps FIX-2Cb's order: below 556 px its line cuts \"closing it would close its space\"",

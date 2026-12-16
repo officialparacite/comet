@@ -1902,7 +1902,68 @@ if (on()) {
     }
     noErrors(w);
   }
-  pass("(CAP-2Ch, REV-CAP-2Cg's Nit 3; CAP-2Ci, the lead's call 1) a close Herdr never carries out, the pane's copy running: nothing drawn up to SHUT_WAIT_MS, then the pane draws its view again, its hint line saying it didn't close, its comet.closing entry and its CLOSING mark gone, its record back showing nothing and marked as come back; the cap's watch leaves it alone until he acts on it: a space picked in it ((CAP-2Cj) it's the one kept from then: stamped as the newest, the other comet pane closed at once, once, the hint line in a move's words, Herdr carrying out that close or refusing it too), its ✕ (asked again, marked again when back again), its own move (a move as ever); for its ✕, its own move, RAM's close and the cap's watch");
+  // (l) ((FIX-2Cg, REV-FIX-2Cf's probe N; the lead's call) The come-back note says only what's true for its whole 6 s: what
+  // its ✕ does follows the panes. A terminal joining its tab or its space while the note shows turns its words, at the next
+  // loop check, into a pane with company's (its ✕ then closes it), and they turn back once it's alone again; Herdr listing
+  // no pane leaves them; the note keeps its time and ends then, and a note said after it is left as it is. Seen as drawn,
+  // at the world's 900 px (both whole). (The lone words stayed for the note's 6 s, its ✕ then closing it: probe N.)
+  for (const how of ["alone in its space's only tab", "with company"]) {
+    const w = await moverWorld(), m = w.monitor(), at = `(l) ${how}`, lone = how.startsWith("alone");
+    const ALONE = "Closing it would close its space \u00b7 Herdr didn't close this pane", COMPANY = "Its \u2715 closes it \u00b7 Herdr didn't close this pane";
+    const leave = ids => { for (let i = w.h.panes.length - 1; i >= 0; i--) if (ids.includes(w.h.panes[i].pane)) w.h.panes.splice(i, 1); };
+    // (Its tab-mates gone: p1 from rift › 1, and rift › 2 with p9.)
+    const aloneNow = () => { leave(["p1", "p9"]); w.h.spaces = w.h.spaces.map(s => s.id === RIFT ? { ...s, tabs: s.tabs.filter(t => t.id === "tb1") } : s); };
+    let until = null;
+    // (One loop check on, the pane drawn every 500 ms: what its hint line draws, the note's time as it was and not over.)
+    const next = async (want, what) => {
+      await steps([w.root], 2);
+      assert.deepEqual([hintText(w), m.note?.until, Date.now() < until], [want, until, true], `${at}: ${what}: at the next loop check its hint line draws "${want}", the note keeping its time (${hintText(w)})`);
+    };
+    if (lone) { w.h.closeSpaceOk = "p50's \u2715, then p1 and rift \u203a 2 gone before Herdr ran its close: alone in rift's only tab, as (h), for (l)"; w.h.commandLag = 100; } else w.h.commandLag = 1e8;
+    await pressX(w);
+    if (lone) {
+      aloneNow();
+      await steps([w.root], 1);
+      assert.deepEqual([w.h.closeSpace, w.h.closeSpaceOk], [[{ pane: "p50", space: RIFT }], null], `${at}: Herdr took the close as "Close space?", the one question this check expects (${JSON.stringify(w.h.closeSpace)})`);
+      w.h.statusOverlays = [];
+    }
+    for (let i = 0; i < 30 && blank(w.root); i++) await steps([w.root], 1);
+    until = m.note?.until;
+    assert.deepEqual([blank(w.root), hintText(w), until - Date.now() > 5000], [false, lone ? ALONE : COMPANY, true], `${at}: back, its come-back words drawn, the note just said (${hintText(w)})`);
+    if (lone) {
+      const all = w.h.panes;
+      w.h.panes = [];
+      await next(ALONE, "Herdr listing no pane");
+      w.h.panes = all;
+      w.h.panes.push(term("p2", "tb1", false));
+      await next(COMPANY, "terminal p2 joining its tab");
+      leave(["p2"]);
+      await next(ALONE, "p2 gone, alone in its space's only tab again");
+      w.h.spaces = w.h.spaces.map(s => s.id === RIFT ? { ...s, tabs: [...s.tabs, { id: "tb3", index: 2, name: "2", active: false }] } : s);
+      w.h.panes.push(term("p3", "tb3", false));
+      await next(COMPANY, "terminal p3 in a new tab of its space");
+      // (Its ✕ does what its words say: its close asked, and Herdr takes the pane, its tab with it, no question.)
+      w.h.ran.length = 0;
+      await pressX(w);
+      for (let i = 0; i < 3; i++) await S.advance(100);
+      assert.deepEqual([asked(w), w.h.panes.some(p => p.pane === "p50"), w.h.closeSpace.length], [["p50"], false, 1], `${at}: its \u2715 closes it, as its words said (${JSON.stringify(asked(w))})`);
+    } else {
+      aloneNow();
+      await next(ALONE, "its tab-mates gone (p1, and rift \u203a 2 with p9): alone in its space's only tab");
+      w.h.panes.push(term("p2", "tb1", false));
+      await next(COMPANY, "terminal p2 joining its tab");
+      // (Its 6 s end when they would have: then the words of a pane showing no space.)
+      while (Date.now() < until + 500) await steps([w.root], 1);
+      assert.match(hintText(w), /^This pane shows no space yet: /, `${at}: the note over at its 6 s: a pane's words showing no space`);
+      // (A note said after it, its alerts' with no space shown, is left as it is.)
+      S.call(w.root, "event", cx => m.alerts(cx));
+      await S.settle();
+      await steps([w.root], 2);
+      assert.equal(hintText(w), "No alerts", `${at}: a note said after it, a loop check on: drawn as it was said`);
+    }
+    noErrors(w);
+  }
+  pass("(CAP-2Ch, REV-CAP-2Cg's Nit 3; CAP-2Ci, the lead's call 1) a close Herdr never carries out, the pane's copy running: nothing drawn up to SHUT_WAIT_MS, then the pane draws its view again, its hint line saying it didn't close, its comet.closing entry and its CLOSING mark gone, its record back showing nothing and marked as come back; the cap's watch leaves it alone until he acts on it: a space picked in it ((CAP-2Cj) it's the one kept from then: stamped as the newest, the other comet pane closed at once, once, the hint line in a move's words, Herdr carrying out that close or refusing it too), its ✕ (asked again, marked again when back again), its own move (a move as ever); for its ✕, its own move, RAM's close and the cap's watch; ((FIX-2Cg) its come-back words follow the panes for the note's 6 s, at each loop check: a pane with company's once a terminal joins its tab or its space, back when it's alone again)");
 }
 
 // ---- 42. (CAP-2Ci, the lead's call 1) a pane that came back (its record's `back`: Herdr didn't carry out its close, 41) is

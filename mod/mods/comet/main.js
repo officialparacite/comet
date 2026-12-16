@@ -763,6 +763,8 @@ export class Monitor {
     this.unshut(cx);
     // ((FIX-2Cb, REV-CAP-2Cm's Nit 1) Its "lone" words only while they're true (loneNow).)
     this.loneNow(cx);
+    // ((FIX-2Cg, REV-FIX-2Cf's probe N) And its come-back note's (backNow).)
+    this.backNow(cx);
     // ((CRASH4) A job cut off, seen from the marks it left: undone and gone on from at once (cutOff).)
     this.cutOff(cx);
     const now = Date.now();
@@ -5341,10 +5343,31 @@ export class Monitor {
     this.shutSeen = false;
     this.shutAt = null;
     const mine = this.nav.myPane(), lone = Boolean(mine) && this.nav.lone(mine);
-    this.say(`${lone ? "Closing it would close its space" : "Its \u2715 closes it"} \u00b7 Herdr didn't close this pane`, cx);
+    this.say(this.backSaid(lone), cx);
+    // ((FIX-2Cg) Its words follow the panes while it shows: backNow.)
+    this.note.back = true;
     this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
     cx.notify();
     return true;
+  }
+  // ((FIX-2Cg) The come-back words (shutBack, backNow): what its ✕ does, then that Herdr didn't close it. LONE: the pane is
+  // alone in its space's only tab (nav.js lone), so its ✕ leaves it standing (closeMine).)
+  backSaid(lone) { return `${lone ? "Closing it would close its space" : "Its \u2715 closes it"} \u00b7 Herdr didn't close this pane`; }
+  // ((FIX-2Cg, REV-FIX-2Cf's probe N; the lead's call) The come-back note says only what's true for its whole NOTE_MS. What
+  // its ✕ does follows the panes (closeMine leaves a pane alone in its space's only tab standing), and a terminal joining
+  // its tab or its space while the note showed left "Closing it would close its space" for the rest of its 6 s, its ✕ then
+  // closing it. Each loop check while it shows, Herdr listing the pane, its words are those for the panes as they are now
+  // (lone()): a pane with company's, and back once it's alone again. (Its "lone" state's words follow the panes too:
+  // loneNow.) An empty list from Herdr tells nothing (they stay as they are); the note keeps its time and the part it's on.)
+  backNow(_cx) {
+    const n = this.note;
+    if (!n?.back || this.closed || this.form !== "pane" || !(Date.now() < n.until) || this.shutting()) return;
+    const mine = this.nav.myPane();
+    if (!mine || !(panes() ?? []).some(p => p?.pane === mine)) return;
+    const said = this.backSaid(this.nav.lone(mine));
+    if (said === n.text) return;
+    n.text = said;
+    this.showHint(true);
   }
   // ((FIX-2Cb, REV-CAP-2Cm's Nit 1; the lead's call) A pane's "lone" words (its ✕ left it standing as its space's only pane:
   // nav.js closeMine) follow the panes as they are. lone() counts a pane whose close is asked as gone, so a ✕ while another

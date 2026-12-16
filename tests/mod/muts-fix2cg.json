@@ -1,0 +1,56 @@
+[
+ [
+  "FIX2CG-0 comment only (must survive)",
+  "main.js",
+  "  // loneNow.) An empty list from Herdr tells nothing (they stay as they are); the note keeps its time and the part it's on.)",
+  "  // loneNow.)  An empty list from Herdr tells nothing (they stay as they are); the note keeps its time and the part it's on.)"
+ ],
+ [
+  "FIX2CG-1 (REV-FIX-2Cf's probe N) the loop check never asks backNow: the come-back words stay those it came back with, \"Closing it would close its space\" with a terminal in its tab, its ✕ then closing it",
+  "main.js",
+  "    this.backNow(cx);\n",
+  ""
+ ],
+ [
+  "FIX2CG-2 shutBack doesn't mark its note as the come-back one: backNow leaves its words as they were said",
+  "main.js",
+  "    this.note.back = true;\n",
+  ""
+ ],
+ [
+  "FIX2CG-3 backNow only ever writes a pane with company's words: alone again, it still says its ✕ closes it",
+  "main.js",
+  "    const said = this.backSaid(this.nav.lone(mine));",
+  "    const said = this.backSaid(false);"
+ ],
+ [
+  "FIX2CG-4 backNow counts a pane as alone only in its tab: a terminal in another tab of its space leaves \"Closing it would close its space\"",
+  "main.js",
+  "    const said = this.backSaid(this.nav.lone(mine));",
+  "    const all = panes() ?? [], tab = all.find(p => p?.pane === mine)?.tab, said = this.backSaid(!all.some(p => p?.pane !== mine && p?.tab === tab));"
+ ],
+ [
+  "FIX2CG-5 backNow gives the note a new 6 s each time its words change: it outlives the time it was said for",
+  "main.js",
+  "    n.text = said;\n    this.showHint(true);",
+  "    n.text = said;\n    n.until = Date.now() + NOTE_MS;\n    this.showHint(true);"
+ ],
+ [
+  "FIX2CG-6 backNow takes an empty list from Herdr for the panes as they are: Herdr listing no pane turns a lone pane's words into a pane with company's",
+  "main.js",
+  "    if (!mine || !(panes() ?? []).some(p => p?.pane === mine)) return;\n    const said = this.backSaid(",
+  "    if (!mine) return;\n    const said = this.backSaid("
+ ],
+ [
+  "FIX2CG-7 backNow follows any note shown, not only the come-back one: a note said after it turns into the come-back words",
+  "main.js",
+  "    if (!n?.back || this.closed || this.form !== \"pane\"",
+  "    if (!n || this.closed || this.form !== \"pane\""
+ ],
+ [
+  "FIX2CG-8 backNow writes the words but doesn't draw them: the hint line keeps the old ones until something else draws it",
+  "main.js",
+  "    n.text = said;\n    this.showHint(true);",
+  "    n.text = said;"
+ ]
+]

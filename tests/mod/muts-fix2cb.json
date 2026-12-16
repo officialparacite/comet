@@ -54,10 +54,10 @@
   "    this.state = \"closed\";\n    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n    cx.notify();\n  }\n  joinsBack()"
  ],
  [
-  "FIX2CB-9 (REV-CAP-2Cm's Nit 2) the come-back words in the old order: \"so it stays, showing no space\" before what its ✕ does, cut at 560 px",
+  "FIX2CB-9 (REV-CAP-2Cm's Nit 2; re-aimed in FIX-2Cg: the words are backSaid's) the come-back words in the old order: \"so it stays, showing no space\" before what its ✕ does, cut at 560 px",
   "main.js",
-  "    this.say(`${lone ? \"Closing it would close its space\" : \"Its \\u2715 closes it\"} \\u00b7 Herdr didn't close this pane`",
-  "    this.say(`Herdr didn't close this pane, so it stays, showing no space \\u00b7 ${lone ? \"closing it would close its space\" : \"its \\u2715 closes it\"}`"
+  "backSaid(lone) { return `${lone ? \"Closing it would close its space\" : \"Its \\u2715 closes it\"} \\u00b7 Herdr didn't close this pane`; }",
+  "backSaid(lone) { return `Herdr didn't close this pane, so it stays, showing no space \\u00b7 ${lone ? \"closing it would close its space\" : \"its \\u2715 closes it\"}`; }"
  ],
  [
   "FIX2CB-10 (REV-CAP-2Cm's Nit 2; re-aimed in FIX-2Cf) a tail after a lone pane's words, \"it stays, showing no space\": more words than its hint line has room for",
