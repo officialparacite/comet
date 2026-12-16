@@ -245,6 +245,23 @@ export const KB_BACK = "comet.kb";
 // ~05:30), written by whoever changes them (the monitor's W and the mark; RAM's settings window): RAM asks
 // `comet-core always` again only when it changes.
 export const ALWAYS_AT = "comet.always.at";
+// ((FIX-2Ce, item 9; REV-TRACK-2Ci's issue 3) comet.open's word of which spaces are watched all the time, from the pin's
+// answer (IDS: comet-core's `always` list): each entry's `always` as the answer has it, the rest of the record as it was
+// (its `ask` too). Nav openWithout keeps a closing space comet.open calls watched all the time, and RAM's icon and Close
+// every comet count by it, so a word left from before the pin (turned off, then Q, then ← RAM before comet-core answered
+// the close) kept Init listed as watched all the time till a comet copy next started.)
+function openAlways(ids) {
+  const v = shared(OPEN), list = Array.isArray(v?.spaces) ? v.spaces : null;
+  if (!list || !Array.isArray(ids)) return;
+  let moved = false;
+  const spaces = list.map(s => {
+    if (!s || typeof s.id !== "string" || ids.includes(s.id) === (s.always === true)) return s;
+    moved = true;
+    const { always: _was, ...rest } = s;
+    return ids.includes(s.id) ? { ...rest, always: true } : rest;
+  });
+  if (moved) setShared(OPEN, { ...v, at: Date.now(), spaces });
+}
 const kbAt = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
 // ((SHOW-M5) The overlays that never hold the keyboard (RAM's bar's TOASTS, part L-RAM8: Herdr's and RAM's cards, Herdr's
 // What's new, Welcome and Feedback windows); how often a pointer move may ask; how long `herdr-app status` may take.)
@@ -3819,6 +3836,7 @@ export class Monitor {
       if (a.ok && a.answer.kind === "always") {
         setShared(ALWAYS_AT, Date.now());
         this.always = (a.answer.spaces ?? []).includes(this.space.id);
+        openAlways(a.answer.spaces ?? []);
         this.say(this.always ? `${shown(this.space.name)} is watched all the time now` : `${shown(this.space.name)} is watched only while this monitor is open`, cx);
       } else {
         // Not changed: the mark back as it was, and why (a slow comet-core isn't one that isn't there).

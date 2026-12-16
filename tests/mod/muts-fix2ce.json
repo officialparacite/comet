@@ -31,6 +31,8 @@
 ["FXE-32 (item 8) the note after a close gives the route alone, not the step that works first (nav.js MAC_KEPT)", "nav.js", "export const MAC_KEPT = macKept(false);", "export const MAC_KEPT = macKept(true);"],
 ["FXE-33 (item 8) the pin's row kept in \"…\" with no space shown (main.js moreItems)", "main.js", "    if (!this.space) delete all[\"top-mark\"];\n", ""],
 ["FXE-34 (item 8) the pin's click with no space shown says comet watches this machine's spaces only, as before (main.js mark)", "main.js", "    if (!this.space) { this.say(\"No space is shown: show one, then \\u2026 \\u203a Watched all the time\", cx); return; }\n", ""],
+["FXE-35 (item 9) the pin's answer writes nothing into comet.open (main.js mark)", "main.js", "        openAlways(a.answer.spaces ?? []);\n", ""],
+["FXE-36 (item 9) the pin's answer sets comet.open's word but never clears it (main.js openAlways)", "main.js", "    return ids.includes(s.id) ? { ...rest, always: true } : rest;", "    return ids.includes(s.id) ? { ...rest, always: true } : s;"],
 ["FXE-37 (item 10) a stale ✕ on an Init comet-core no longer records says it's watched all the time, as before (main.js tabClose)", "main.js", "this.say(t.mac ? (t.always ? macKept(t.here) : `comet no longer records ${MAC_NAME}`) : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx)", "this.say(t.mac && t.always ? macKept(t.here) : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx)"],
 ["FXE-38 (item 7) a tab's close in a view not showing Init gives the route alone (main.js tabClose)", "main.js", "(t.always ? macKept(t.here) :", "(t.always ? macKept(true) :"]
 ]
