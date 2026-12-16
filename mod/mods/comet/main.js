@@ -1114,7 +1114,25 @@ export class Monitor {
       // the window hidden): shown again by a tab or a layout switch it asks at once too (seenAgain, once it's on screen:
       // Herdr renders the copy then), not up to 2 s on.) ((MOD-2C3, REV-MOD-2C2 finding 1) With a picture or without one (the
       // engine stopped while it was shown, a new copy after a reload): without, it waited out its sleep, up to 2 s.)
-      if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) return; this.wake = null; continue; }
+      if (this.form === "pane" && !this.nav.onScreen()) {
+        this.nav.away = true;
+        this.nav.offScreen(this.always ?? this.pic?.space?.always, cx);
+        this.hidSpell = true;
+        // ((POLISH-2Ce, the lead's call on REV-POLISH-2Cc's issue 3) Behind a zoomed neighbour alone its space is recorded
+        // (nav.js zoomAlone): one an earlier spell stopped (another tab shown 25 s), or not opened yet, is opened now, not at
+        // the unzoom, and the hint says since when once the pane is seen (its trouble too, as then). Nothing is asked or drawn
+        // meanwhile: what comet-core records comes with the first ask back (--after: every place since).)
+        if (this.nav.zoomAlone() && this.nav.mayOpen()) {
+          const { a, wait } = await idle(this.nav.open(cx), "ask");
+          if (stale() || this.nav.done) return;
+          if (this.macGone(a, cx)) return;
+          if (wait) { await idle(cx.sleep(wait), "sleep"); if (stale()) return; continue; }
+        }
+        await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), "sleep");
+        if (stale()) return;
+        this.wake = null;
+        continue;
+      }
       // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.
       if (this.nav.mayOpen()) {
         const { a, wait } = await idle(this.nav.open(cx), "ask");
@@ -1125,8 +1143,10 @@ export class Monitor {
       if (this.nav.away) {
         this.nav.away = false;
         this.asap = true;
-        // ((F3) Stopped while off screen: recorded again from now, the hint line says since when.)
-        if (this.nav.backOnScreen()) { this.since = { text: `Recording ${shown(this.space?.name ?? "the space")} again since ${hhmm(Date.now())}: comet stopped while this pane was off screen`, until: Date.now() + SINCE_MS }; this.showHint(true); }
+        // ((F3) Stopped while off screen: recorded again from now, the hint line says since when.) ((POLISH-2Ce) From when it was
+        // opened again after that: behind a zoomed neighbour that was before this first turn back (openAt).)
+        const closed = this.nav.backOnScreen();
+        if (closed) { const at = Number(this.nav.openAt) > closed ? this.nav.openAt : Date.now(); this.since = { text: `Recording ${shown(this.space?.name ?? "the space")} again since ${hhmm(at)}: comet stopped while this pane was off screen`, until: Date.now() + SINCE_MS }; this.showHint(true); }
       }
       // While the window isn't on screen the space stays open, asked slowly.
       // ((CRASH3, the crash-fix2 review's L2) Checked again after it: a loop restarted meanwhile (loopCheck, after a Mac sleep)

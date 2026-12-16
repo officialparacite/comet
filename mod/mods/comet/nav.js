@@ -315,6 +315,10 @@ export class Nav {
   // (backOnScreen). Whether it closed it now.
   offScreen(always, cx) {
     const s = this.m.space, now = Date.now();
+    // ((POLISH-2Ce, the lead's call on REV-POLISH-2Cc's issue 3: a zoom is how one watches an agent's terminal up close)
+    // Behind a zoomed neighbour alone (zoomAlone) the space stays recorded: never closed for it, the rule's clock started
+    // again from the next spell that isn't one (a tab not shown, comet's own layout, the window hidden keep the rule).)
+    if (this.zoomAlone()) { this.offSince = null; return false; }
     this.offSince ??= now;
     if (!s || s.missing || s.machine || this.offClosed || !this.opened || this.noOpen || now - this.offSince < OFF_CLOSE_MS) return false;
     if (always || this.othersShow(s.id, true, true)) return false;
@@ -711,6 +715,14 @@ export class Nav {
     const list = panes() ?? [], p = this.myPane(), info = p ? list.find(x => x.pane === p) : null, tab = shownTab();
     if (info && list.some(x => x.tab === info.tab && x.zoomed === true && x.pane !== p)) return false;
     return !info || !tab || info.tab === tab;
+  }
+  // ((POLISH-2Ce, the lead's call on REV-POLISH-2Cc's issue 3) Off screen only because another pane of its own tab is zoomed:
+  // its tab shown, in a layout that shows tabs, the window shown. Not drawn, so it draws and asks nothing as off screen
+  // (onScreen), but its space stays recorded as if it were shown (offScreen's 25 s rule, the loop's opening).)
+  zoomAlone() {
+    if (this.form !== "pane" || shared("layout") === "comet" || hostWindow()?.visible === false) return false;
+    const list = panes() ?? [], p = this.myPane(), info = p ? list.find(x => x.pane === p) : null, tab = shownTab();
+    return Boolean(info && tab && info.tab === tab && list.some(x => x.tab === info.tab && x.zoomed === true && x.pane !== p));
   }
   // Whether a popup closing over this copy (shared comet.kb) gives it the keyboard: the layout's always; a pane's
   // only while it's the focused pane (the owner was in it).

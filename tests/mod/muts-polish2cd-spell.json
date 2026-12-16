@@ -18,16 +18,16 @@
   ""
  ],
  [
-  "PD-3 the pane's own zoom taken for a neighbour's",
+  "PD-3 the pane's own zoom taken for a neighbour's ((POLISH-2Ce) re-aimed: the off-screen turn on lines of its own, with the zoom's opening)",
   "nav.js",
-  "list.some(x => x.tab === info.tab && x.zoomed === true && x.pane !== p)",
-  "list.some(x => x.tab === info.tab && x.zoomed === true)"
+  "    if (info && list.some(x => x.tab === info.tab && x.zoomed === true && x.pane !== p)) return false;\n",
+  "    if (info && list.some(x => x.tab === info.tab && x.zoomed === true)) return false;\n"
  ],
  [
-  "PD-4 a zoom in another tab taken for one in its own",
+  "PD-4 a zoom in another tab taken for one in its own ((POLISH-2Ce) re-aimed: the off-screen turn on lines of its own, with the zoom's opening)",
   "nav.js",
-  "list.some(x => x.tab === info.tab && x.zoomed === true && x.pane !== p)",
-  "list.some(x => x.zoomed === true && x.pane !== p)"
+  "    if (info && list.some(x => x.tab === info.tab && x.zoomed === true && x.pane !== p)) return false;\n",
+  "    if (info && list.some(x => x.zoomed === true && x.pane !== p)) return false;\n"
  ],
  [
   "PD-5 the meters' part not asked to draw as the spell is marked (its first frame back paints its last tree)",

@@ -356,6 +356,9 @@ LIST_SUITES["muts-polish2ce-bright.json"] = "polish2c.mjs"
 # ((POLISH-2Ce, REV-POLISH-2Cc's issue 2) A running meter drawn for the first time at the life its row has left by its id's
 # end (treedraw.js listMeters' backAt), as Herdr shows it: polish2c.mjs (POLISH_ONLY=first,meters).)
 LIST_SUITES["muts-polish2ce-first.json"] = "polish2c.mjs"
+# ((POLISH-2Ce, the lead's call on REV-POLISH-2Cc's issue 3) Behind a zoomed neighbour alone the space stays recorded, nothing
+# asked or drawn (nav.js zoomAlone, offScreen; main.js the loop's off-screen turn and its hint): polish2c.mjs (POLISH_ONLY=zoomrec).)
+LIST_SUITES["muts-polish2ce-zoom.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

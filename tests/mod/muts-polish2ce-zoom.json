@@ -1,0 +1,56 @@
+[
+ [
+  "PZ-0 comment only (must survive)",
+  "nav.js",
+  "  // its tab shown, in a layout that shows tabs, the window shown. Not drawn, so it draws and asks nothing as off screen\n",
+  "  // its tab shown, in a layout that shows tabs, the window shown. Not drawn, so it draws and asks nought as off screen\n"
+ ],
+ [
+  "PZ-1 the 25 s rule behind a zoomed neighbour too (d6c72d72: comet-core told close, the hint at the unzoom)",
+  "nav.js",
+  "    if (this.zoomAlone()) { this.offSince = null; return false; }\n",
+  ""
+ ],
+ [
+  "PZ-2 a zoom alone leaves the rule's clock running from a tab spell before it",
+  "nav.js",
+  "    if (this.zoomAlone()) { this.offSince = null; return false; }\n",
+  "    if (this.zoomAlone()) return false;\n"
+ ],
+ [
+  "PZ-3 a zoom in its tab counted alone whatever tab is shown (another tab shown never stops recording)",
+  "nav.js",
+  "    return Boolean(info && tab && info.tab === tab && list.some(",
+  "    return Boolean(info && tab && list.some("
+ ],
+ [
+  "PZ-4 a zoom counted alone with the window hidden",
+  "nav.js",
+  "    if (this.form !== \"pane\" || shared(\"layout\") === \"comet\" || hostWindow()?.visible === false) return false;\n    const list = panes() ?? [], p = this.myPane(), info = p ? list.find(x => x.pane === p) : null, tab = shownTab();\n    return Boolean(",
+  "    if (this.form !== \"pane\" || shared(\"layout\") === \"comet\") return false;\n    const list = panes() ?? [], p = this.myPane(), info = p ? list.find(x => x.pane === p) : null, tab = shownTab();\n    return Boolean("
+ ],
+ [
+  "PZ-5 a space stopped by a tab spell not opened again behind the zoom (recorded again only at the unzoom)",
+  "main.js",
+  "        if (this.nav.zoomAlone() && this.nav.mayOpen()) {\n",
+  "        if (false && this.nav.zoomAlone() && this.nav.mayOpen()) {\n"
+ ],
+ [
+  "PZ-6 the hint's since from the first turn back, not from when it was opened again",
+  "main.js",
+  "        if (closed) { const at = Number(this.nav.openAt) > closed ? this.nav.openAt : Date.now();",
+  "        if (closed) { const at = Date.now();"
+ ],
+ [
+  "PZ-7 behind a zoom alone the loop asks on as if on screen (cf28933d's cost)",
+  "main.js",
+  "      if (this.form === \"pane\" && !this.nav.onScreen()) {\n        this.nav.away = true;\n",
+  "      if (this.form === \"pane\" && !this.nav.onScreen() && !this.nav.zoomAlone()) {\n        this.nav.away = true;\n"
+ ],
+ [
+  "PZ-8 onScreen blind to a zoomed neighbour (cf28933d: drawing and asking behind it)",
+  "nav.js",
+  "    if (info && list.some(x => x.tab === info.tab && x.zoomed === true && x.pane !== p)) return false;\n    return !info || !tab || info.tab === tab;\n",
+  "    return !info || !tab || info.tab === tab;\n"
+ ]
+]

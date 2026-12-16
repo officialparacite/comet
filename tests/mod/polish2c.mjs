@@ -35,6 +35,10 @@
 //   bright    ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) the rows' brightness after a quiet return, as Herdr shows it (shown.mjs:
 //             gpui-kit's transitions frame by frame), by each way comet goes off screen: within 0.05 over its life from the
 //             first frame back, the once-a-second layouts started again within about a second (main.js drawnAgain);
+//   first     ((POLISH-2Ce, REV-POLISH-2Cc's issue 2) every running meter, as Herdr shows it, within 1% of the life its row
+//             has left from its first frame: a build-up, renewed after a spell, a long tree's, scrolled back (treedraw.js);
+//   zoomrec   ((POLISH-2Ce, the lead's call on REV-POLISH-2Cc's issue 3) behind a zoomed neighbour alone the space stays
+//             recorded (no close, no hint of a stop) while nothing is asked or drawn; a tab not shown keeps the 25 s rule;
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -1131,6 +1135,140 @@ if (on("first")) {
     assert.deepEqual(bad.slice(0, 6), [], `every running meter as Herdr shows it within 1% of its full width from the life its row has left, from its first frame (${bad.length} meter-frames off)`);
     noErrors(w);
     pass(`each meter drawn for the first time starts at the life its row has left (16 ms frames, as Herdr shows it): ${[...ST].filter(([ph]) => ph !== null).map(([ph, q]) => `${ph}: ${q.born.size} new, ${q.n} meter-frames, worst +${(100 * q.long).toFixed(1)}%/${(100 * q.short).toFixed(1)}%`).join("; ")}`);
+  }
+}
+
+// ---- zoomrec: behind a zoomed neighbour the space stays recorded (REV-POLISH-2Cc's issue 3, the lead's call) ------------
+// (A docked pane over a space neither marked nor watched all the time, nvim touching its files. Behind a zoomed terminal of
+// its tab for 60 s, with nvim touching a file while it's away: comet-core is never told to stop recording (close), and the
+// pane still saves what drawing costs (0e24f784's rule): from the loop's first turn behind the zoom it asks nothing, takes
+// and lays out nothing and its timers draw nothing (relayouts, refreshes, redraws, the flow's frames); back, the first ask
+// names the picture it had (--after: comet-core brings every place since), the touch made while away is drawn, and no hint
+// says recording stopped. Another tab shown keeps the 25 s rule: comet-core told close, and the hint says so back on screen.
+// A zoom before a tab spell gives the rule no head start (its clock starts at the tab); a tab spell that stopped recording,
+// then the tab shown with the zoom on: opened again at once, the hint at the unzoom naming that time. d6c72d72 told
+// comet-core close 25 s after its first turn behind the zoom and said "Recording rift again since …" at the unzoom.)
+if (on("zoomrec")) {
+  const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) }), NV = "2@1/nvim";
+  const pic = (T, seq, n, at = T - 100) => {
+    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, at - (n - 1 - i) * 500]);
+    const nvim = { id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: T0 - 300_000, ended: null,
+      count: 1, at: touches.at(-1)[0], trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
+      skipped: 0, read: 0, written: n, read_out: 0, written_out: 0, last30: Z30(), outside: false };
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [nvim],
+      files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+  const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+  const zoomed = () => { H().panes = [{ ...TERM, zoomed: true }, PANE_R]; }, unzoomed = () => { H().panes = [TERM, PANE_R]; };
+  const otherTab = () => { H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })]; }, ownTab = () => { H().spaces = [riftSpace()]; };
+  const hhmm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  // (POLISH_ZOOM=zoom,tab,…: some of them.)
+  const PICK = process.env.POLISH_ZOOM ? process.env.POLISH_ZOOM.split(",") : null;
+  const scene = async () => {
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram", "comet.mark": null } });
+    const m = w.monitor();
+    await w.frame(100);
+    for (let k = 1; k <= 3; k++) { w.core.push(pic(H().clock + 50, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    for (let i = 0; i < 20; i++) await w.frame(50);
+    assert(w.core.open.has(RIFT) && m.nav.opened && Number(m.pic?.seq) === 3, `(the pane's space recorded and drawn: open ${w.core.open.has(RIFT)}, seq ${m.pic?.seq})`);
+    assert(!w.core.always.has(RIFT) && w.h.shared.get("comet.mark") == null, "(the space neither watched all the time nor marked)");
+    return { w, m };
+  };
+  const away = async (w, m, ms, step = 250) => { for (let t = 0; t < ms; t += step) { await S.settle(); await S.advance(step); await S.settle(); } };
+  const calls = (w, from, name) => w.core.calls.slice(from).filter(a => a[0] === name);
+  const backFrame = async w => { S.call(w.root, "event", cx => cx.notify()); await S.settle(); w.draw(); w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 }); for (let i = 0; i < 20; i++) await w.frame(50); };
+  const hintSays = m => String(m.since?.text ?? "");
+  if (!PICK || PICK.includes("zoom")) {
+    const { w, m } = await scene();
+    const c0 = w.core.calls.length, seq0 = Number(m.pic.seq), L0 = m.L;
+    zoomed(); S.call(w.root, "event", cx => cx.notify());
+    const zoomAt = H().clock;
+    // (To the loop's first turn behind the zoom: its ask in flight (comet-core's 20 s wait) answered first.)
+    for (let t = 0; t < 25000 && !m.nav.away; t += 250) await away(w, m, 250);
+    assert(m.nav.away, "(the loop's first turn behind the zoom)");
+    const turn = H().clock, c1 = w.core.calls.length;
+    // (nvim touches a file meanwhile: comet-core records it.)
+    w.core.push(pic(H().clock + 50, 4, 4));
+    const spies = {}, wrap = (o, k, tag) => { const f = o?.[k]; if (typeof f !== "function") return; spies[tag] = 0; o[k] = function (...a) { spies[tag]++; return f.apply(this, a); }; };
+    wrap(m, "relaySoon", "relayouts"); wrap(m, "refresh", "refreshes"); wrap(m.canvas, "redraw", "redraws"); wrap(m, "filesRedraw", "files redraws"); wrap(m, "takeStaged", "takes"); wrap(m.flow, "step", "flow steps");
+    await away(w, m, 60000 - (H().clock - turn));
+    const closes = calls(w, c0, "close"), asks = calls(w, c1, "next"), done = Object.entries(spies).filter(([, n]) => n > 0);
+    assert.deepEqual(closes, [], `(behind a zoomed neighbour 60 s) comet-core never told to stop recording`);
+    assert(w.core.open.has(RIFT) && m.nav.opened, `(behind a zoomed neighbour 60 s) its space still open in comet-core`);
+    assert.deepEqual(asks.map(a => a.join(" ")), [], `(behind a zoomed neighbour) nothing asked from the loop's first turn behind it`);
+    assert(m.L === L0 && Number(m.pic.seq) === seq0, `(behind a zoomed neighbour) nothing taken or laid out (seq ${m.pic.seq})`);
+    assert.deepEqual(done, [], `(behind a zoomed neighbour) its timers draw nothing`);
+    const c2 = w.core.calls.length;
+    unzoomed();
+    await backFrame(w);
+    const back = calls(w, c2, "next")[0] ?? [];
+    assert.equal(back[back.indexOf("--after") + 1], String(seq0), `(back) the first ask names the picture it had, so every place since comes with it (${back.join(" ")})`);
+    assert.equal(Number(m.pic?.seq), 4, `(back) the touch made behind the zoom drawn (seq ${m.pic?.seq})`);
+    assert(!/stopped/.test(hintSays(m)), `(back) no hint says recording stopped (${hintSays(m)})`);
+    noErrors(w);
+    pass(`behind a zoomed neighbour 60 s, the space neither marked nor watched all the time: comet-core never told close, the space open all along; from the loop's first turn behind it (+${((turn - zoomAt) / 1000).toFixed(1)} s) nothing asked, taken, laid out or redrawn; back, its first ask --after ${seq0} brings the touch made meanwhile, no hint of a stop`);
+  }
+  // (Today's rule wherever it isn't a zoom alone: another tab shown, its own tab's terminal zoomed meanwhile (Herdr keeps a
+  // tab's zoom); the window hidden, the zoom on.)
+  for (const how of ["tab", "window"]) {
+    if (PICK && !PICK.includes(how)) continue;
+    const what = how === "tab" ? "another tab shown, its own tab's terminal zoomed" : "the window hidden, its tab's terminal zoomed";
+    const { w, m } = await scene();
+    const c0 = w.core.calls.length;
+    zoomed(); if (how === "tab") otherTab(); else H().win = { visible: false };
+    S.call(w.root, "event", cx => cx.notify());
+    const went = H().clock;
+    let closedAt = null;
+    for (let t = 0; t < 50000; t += 250) { await away(w, m, 250); if (closedAt === null && calls(w, c0, "close").length) closedAt = H().clock; }
+    assert(closedAt !== null && closedAt - went >= 25000, `(${what}, 50 s) comet-core told to stop recording, 25 s or more after (${closedAt === null ? "never" : `+${closedAt - went} ms`})`);
+    unzoomed(); if (how === "tab") ownTab(); else H().win = {};
+    await backFrame(w);
+    assert(/^Recording rift again since \d\d:\d\d: comet stopped while this pane was off screen$/.test(hintSays(m)) && calls(w, c0, "open").length === 1, `(${what}: back) opened again, the hint says recording stopped (${hintSays(m)})`);
+    noErrors(w);
+    pass(`${what} 50 s keeps the 25 s rule: comet-core told close at +${Math.round((closedAt - went) / 1000)} s, opened again back on screen, the hint "${hintSays(m)}"`);
+  }
+  if (!PICK || PICK.includes("zoomtab")) {
+    // (A tab spell under the rule's 25 s, its clock running (10 s from the loop's first turn away), then its tab shown with the
+    // zoom on 60 s, then another tab again: the rule's clock starts again at that tab, not at the first.)
+    const { w, m } = await scene();
+    const c0 = w.core.calls.length;
+    otherTab(); S.call(w.root, "event", cx => cx.notify());
+    for (let t = 0; t < 25000 && m.nav.offSince == null; t += 250) await away(w, m, 250);
+    assert(m.nav.offSince != null, "(the rule's clock running in the first tab spell)");
+    await away(w, m, 10000);
+    zoomed(); ownTab(); S.call(w.root, "event", cx => cx.notify());
+    await away(w, m, 60000);
+    assert.deepEqual(calls(w, c0, "close"), [], "(10 s of a tab spell, then 60 s behind a zoom) (no close)");
+    otherTab(); S.call(w.root, "event", cx => cx.notify());
+    const went = H().clock;
+    let closedAt = null;
+    for (let t = 0; t < 30000; t += 250) { await away(w, m, 250); if (closedAt === null && calls(w, c0, "close").length) closedAt = H().clock; }
+    assert(closedAt !== null && closedAt - went >= 25000, `(then another tab shown) the 25 s rule counts from that tab (close ${closedAt === null ? "never" : `+${closedAt - went} ms`} after it)`);
+    noErrors(w);
+    pass(`a zoom alone stops the 25 s rule's clock: 10 s into a tab spell, then 60 s behind a zoom with no close, then another tab shown: close at +${Math.round((closedAt - went) / 1000)} s after it`);
+  }
+  if (!PICK || PICK.includes("tabzoom")) {
+    const { w, m } = await scene();
+    const c0 = w.core.calls.length;
+    otherTab(); S.call(w.root, "event", cx => cx.notify());
+    for (let t = 0; t < 50000 && !calls(w, c0, "close").length; t += 250) await away(w, m, 250);
+    assert(calls(w, c0, "close").length === 1 && !w.core.open.has(RIFT), "(another tab shown: recording stopped)");
+    const c1 = w.core.calls.length;
+    // (Its tab shown again with its terminal zoomed: opened again at once, not at the unzoom.)
+    zoomed(); ownTab(); S.call(w.root, "event", cx => cx.notify());
+    const shownAt = H().clock;
+    let openedAt = null;
+    for (let t = 0; t < 10000; t += 250) { await away(w, m, 250); if (openedAt === null && calls(w, c1, "open").length) openedAt = H().clock; }
+    assert(openedAt !== null && openedAt - shownAt <= 2500 && w.core.open.has(RIFT), `(its tab shown with the zoom on) recorded again within its loop's next turn (${openedAt === null ? "never" : `+${openedAt - shownAt} ms`})`);
+    assert.deepEqual(calls(w, c1, "next"), [], "(behind the zoom) still nothing asked");
+    const at = hhmm(openedAt);
+    await away(w, m, 70000);
+    unzoomed();
+    await backFrame(w);
+    assert.equal(hintSays(m), `Recording rift again since ${at}: comet stopped while this pane was off screen`, "(the unzoom) the hint names when recording began again");
+    noErrors(w);
+    pass(`a tab spell that stopped recording, then the tab shown with its terminal zoomed: opened again at once (+${((openedAt - shownAt) / 1000).toFixed(2)} s), the hint at the unzoom 70 s later "${hintSays(m)}"`);
   }
 }
 
