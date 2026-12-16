@@ -1799,4 +1799,186 @@ if (on(21)) {
   pass("21: a change of target (the tracked terminal T3 to T1, a search rg to ssh, rg's read past the ripple caps, the narrowing's start) draws no row in the old target's look: a row both touched is drawn as the new target has it from the first frame");
 }
 
+// ---- 22. ((FIX-2Ce, item 1; the lead's call, Dec 16 18:31) the turn only for what the narrowing hid ------------------------
+// (FIX-2Ca made every change of what narrows the view a turn at which nothing waits: a keystroke that kept the same processes
+// lit their rows ahead of their ripples (REV-FIX-2Ca's probe 92), a search typed while the target's cable grew lit its rows
+// before the cable landed (probe 94), and an untrack lit a staying process's rows ahead of its ripple (probe 91). The
+// flow's own order (the cable lands, `/` lights, the ripple runs, then the row lights) must never be drawn backwards: comet
+// is a visual debugger, and an effect drawn before its cause is untrue.) No alert; rg (T3) reads src/t3.rs and
+// src/shared.rs every picture, ssh (T1) writes src/shared.rs; read from what each frame draws: (k) the search "r", then
+// "rg" (rg alone either way: no turn), rg's first read of src/new.rs just taken: src/new.rs neither lit, listed nor counted
+// before its ripple arrives (0.3 s), then all three; (g) rg new in the picture just taken (its cable at the prism) and "rg"
+// typed at once: its cable grows on, src/t3.rs not lit before it lands, and src/shared.rs (ssh's write lit, rg's read not
+// yet) drawn neither in ssh's look nor lit before rg's light comes, then in rg's (the leaving process takes its look, the
+// staying one lights when its light comes); (u) T3 tracked, rg's first read of src/new.rs just taken, the chip's ✕: ssh's
+// rows lit in that frame (fresh: at once), src/new.rs not before its ripple; (f) "x" typed and taken back before a frame
+// drew it (fast typing), ssh's first write of src/n1.rs just taken: no change at all, src/n1.rs not lit before its
+// ripple, ssh's cable never growing again. Each fails on cae6558a (lit at once) but f's cable.
+if (on(22)) {
+  const NEW = "src/new.rs", N1 = "src/n1.rs";
+  const kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
+  const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of kidsOf(n)) walk(k, out); return out; };
+  // (Row P as drawn now: {frame, icons}; null when no row of it is drawn.)
+  const look = (v, m, p) => {
+    const k = m.L?.rowOf?.get(p), n = k === undefined ? null : S.tree(v).all.find(x => S.idOf(x) === `row:${k}`);
+    if (!n) return null;
+    const all = walk(n);
+    return { frame: all.map(x => x.ops?.find(o => o[0] === "border_color")?.[1]).find(Boolean) ?? null,
+      icons: all.map(x => x.ops?.find(o => o[0] === "src")?.[1]).filter(Boolean).map(x => String(x).split("/").pop().replace(".svg", "")) };
+  };
+  const litIn = (L, c) => Boolean(L) && String(L.frame).startsWith(c) && L.icons.some(i => i === "eye" || i === "pencil" || i === "plus");
+  const quiet = (s, T, o = {}) => {
+    const p = scene(s, T, { rg: o.rg !== false }); p.alerts = []; p.unseen = 0; p.outside = [];
+    p.procs = p.procs.map(x => x.id === SSH ? { ...x, at: "src/t1.rs", files: x.files.filter(f => f[0] !== KEY), places: x.places.filter(f => f[0] !== KEY) } : x);
+    // (NEW: rg's read of src/new.rs from that time on; N1: ssh's one write of src/n1.rs then.)
+    if (o.newAt != null && T >= o.newAt) {
+      // (With CAPS once, in the picture at newAt: a row re-touched past the caps every picture keeps its light put off.)
+      const t = o.caps ? o.newAt - 30 : T - 30, more = o.caps ? [1, 2, 3, 4, 5, 6].map(i => [`src/r${i}.rs`, t - 7 + i]) : [], placed = !o.caps || T < o.newAt + 1;
+      p.procs = p.procs.map(x => x.id === RG ? { ...x, files: [...x.files, ...more.map(([f, u]) => [f, 1, u]), [NEW, 1, t]], places: placed ? [...x.places, ...more.map(([f, u]) => [f, "read", u]), [NEW, "read", t]] : x.places } : x);
+      p.files.push(...more.map(([f, u]) => entry(f, [row(RG, "read", u)])), entry(NEW, [row(RG, "read", t)]));
+    }
+    if (o.n1At != null && T >= o.n1At) { const t = o.n1At - 45, now1 = T < o.n1At + 1; p.procs = p.procs.map(x => x.id === SSH ? { ...x, files: [...x.files, [N1, 1, t]], places: now1 ? [...x.places, [N1, "write", t]] : x.places } : x); p.files.push(entry(N1, [row(SSH, "write", t)])); }
+    return p;
+  };
+  const listed = (v, p) => idsIn(v).includes(`files-row:${p}`);
+  // (What frames show of path P for MS after the change, a picture every 250 ms: [t, lit in colour C, listed, read count].)
+  const watch = async (w, all, mk, ms, p, c, more = null) => {
+    const out = [];
+    for (let t = 0; t < ms; t += 50) {
+      if (t % 250 === 0 && t > 0) { w.seq++; w.core.push(mk(w.seq, H().clock)); }
+      await all(50);
+      const L = look(w.root, w.monitor(), p);
+      out.push({ t: t + 50, drawn: L !== null, lit: litIn(L, c), listed: listed(w.root, p), read: counts(w.root).read, more: more?.() ?? null });
+    }
+    return out;
+  };
+  const say = a => a.slice(0, 8).map(x => `${x.t}:${x.lit ? "lit" : x.drawn ? "plain" : "-"}${x.listed ? "+listed" : ""} read ${x.read}${x.more != null ? ` ${x.more}` : ""}`).join(", ");
+  // (k) a keystroke that keeps the same processes is no turn.
+  if (part("k")) {
+    const { w, all, m } = await open("layout");
+    let o = {};
+    const mk = (s, T) => quiet(s, T, o);
+    const frames = async ms => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(mk(w.seq, H().clock)); } await all(50); } };
+    await frames(1500);
+    await searchFor(w, all, "r");
+    await frames(1500);
+    const rgC = rowOf(m, "src/t3.rs")?.color;
+    assert(m.filters.good === "r" && rgC && [...(m.L?.comets ?? [])].map(c => c.id).join() === RG, `(22k: "r" shows rg alone: ${[...(m.L?.comets ?? [])].map(c => c.id)})`);
+    o = { newAt: H().clock }; w.seq++; w.core.push(mk(w.seq, H().clock)); await all(10);
+    assert(!litIn(look(w.root, m, NEW), rgC) && m.flow.lightWaits(m.flow.now).has(m.L.rowOf.get(NEW)), `(22k: rg's first read of src/new.rs on its way before the key)`);
+    S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("rg", cx); m.filters.typeKey({ key: "escape" }, cx); });
+    await w.frame();
+    const at0 = { lit: litIn(look(w.root, m, NEW), rgC), listed: listed(w.root, NEW), read: counts(w.root).read };
+    const seen = await watch(w, all, mk, 1500, NEW, rgC);
+    assert(m.filters.good === "rg" && [...(m.L?.comets ?? [])].map(c => c.id).join() === RG, `(22k: "rg" shows rg alone)`);
+    const early = [at0, ...seen.filter(x => x.t <= 350)];
+    assert(early.every(x => !x.lit && !x.listed && x.read === 2) && seen.filter(x => x.t <= 200).every(x => !x.drawn), `22k a keystroke that keeps the same processes ("r" then "rg"): src/new.rs neither drawn lit, listed nor counted before its ripple arrives, nor on the tree before it reaches src/ (cae6558a: ${JSON.stringify(at0)}; ${say(seen)})`);
+    assert(seen.at(-1).lit && seen.at(-1).listed && seen.at(-1).read === 3, `22k: then lit, listed and counted (${say(seen.slice(-3))})`);
+    noErrors(w);
+  }
+  // (g) the narrowing's start while the target's cable still grows; a row a leaving process lit and the staying one hasn't yet.
+  if (part("g")) {
+    const { w, all, m } = await open("layout");
+    let o = { rg: false };
+    const mk = (s, T) => quiet(s, T, o);
+    const frames = async ms => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(mk(w.seq, H().clock)); } await all(50); } };
+    await frames(1500);
+    const sshC = rowOf(m, "src/t1.rs")?.color, sh0 = look(w.root, m, "src/shared.rs");
+    assert(sshC && litIn(sh0, sshC) && sh0.icons.includes("pencil"), `(22g: src/shared.rs drawn in ssh's look first: ${JSON.stringify(sh0)})`);
+    o = {}; w.seq++; w.core.push(mk(w.seq, H().clock)); await all(10);
+    const c0 = m.flow.byId.get(RG);
+    assert(c0 && !c0.grown && c0.g < 0.2, `(22g: rg's cable just begun: ${JSON.stringify(c0 && { g: c0.g, grown: c0.grown })})`);
+    S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("rg", cx); m.filters.typeKey({ key: "escape" }, cx); });
+    await w.frame();
+    const rgC = rowOf(m, "src/t3.rs")?.color ?? m.flow.byId.get(RG)?.color;
+    const shared = () => { const L = look(w.root, m, "src/shared.rs"); return `${L ? `${String(L.frame).slice(0, 7)} ${L.icons.join("+")}` : "none"}${idsIn(w.root).includes("files-kind:src/shared.rs:write") ? " files-write" : ""}`; };
+    const sh1 = look(w.root, m, "src/shared.rs");
+    const seen = await watch(w, all, mk, 2500, "src/t3.rs", rgC, () => `cable ${(m.flow.byId.get(RG)?.g ?? -1).toFixed(2)} shared ${shared()}`);
+    const early = seen.filter(x => x.t <= 400);
+    assert(early.every(x => !x.lit), `22g "rg" typed while rg's cable grows: src/t3.rs not drawn lit before the cable lands (cae6558a: lit at once; ${say(seen)})`);
+    assert(early.every(x => /cable 0\.[0-9]/.test(x.more) && !x.more.startsWith("cable 1")), `22g: rg's cable grows on (${say(seen)})`);
+    assert(!sh1 || (!String(sh1.frame).startsWith(sshC) && !sh1.icons.includes("pencil") && !litIn(sh1, rgC)), `22g: in the key's frame src/shared.rs is drawn neither in ssh's look (gone with it) nor lit in rg's before rg's light comes (cae6558a: ${JSON.stringify(sh1)})`);
+    assert(early.every(x => !x.more.includes("pencil") && !x.more.includes(`shared ${String(rgC).slice(0, 7)}`)), `22g: nor at any frame before rg's light comes (${say(seen)})`);
+    assert(!idsIn(w.root).includes("files-kind:src/shared.rs:write") && seen.every(x => !x.more.includes("files-write")), `22g: the files Inspector never lists ssh's write on src/shared.rs in rg's view (${say(seen)})`);
+    const end = look(w.root, m, "src/shared.rs");
+    assert(litIn(end, rgC) && !end.icons.includes("pencil") && seen.at(-1).lit, `22g: then src/shared.rs and src/t3.rs lit in rg's look (${JSON.stringify(end)}; ${say(seen.slice(-2))})`);
+    noErrors(w);
+  }
+  // (u) the untrack: a staying process's ripple on its way keeps going; a fresh one's rows lit at once; ssh's part of a row
+  // rg's ripple still holds (its write on src/shared.rs) listed at once. (c) The same with rg's read of src/new.rs past the
+  // ripple caps (its light kept for it: flow.js lightLater). (r) RAM's untrack (comet.track cleared) with the picture of
+  // rg's first read in the same turn: rg stays, so that picture's touch goes its normal way.
+  for (const u of ["u", "c", "r"]) {
+    if (!part(u)) continue;
+    const { w, all, m } = await open("layout");
+    let o = {};
+    const mk = (s, T) => quiet(s, T, o);
+    const frames = async ms => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(mk(w.seq, H().clock)); } await all(50); } };
+    await frames(1500);
+    const sshC = rowOf(m, "src/t1.rs")?.color, rgC = rowOf(m, "src/t3.rs")?.color;
+    await dropOnButton(all);
+    await frames(1500);
+    assert(m.tracked()?.terminal === T3 && look(w.root, m, "src/t1.rs") === null, `(22u: T3 tracked, ssh hidden)`);
+    o = { newAt: H().clock, caps: u === "c" };
+    if (u === "r") { S.setShared("comet.track", null); w.seq++; w.core.push(mk(w.seq, H().clock)); await all(); }
+    else { w.seq++; w.core.push(mk(w.seq, H().clock)); await all(10); await w.click("top-track-x"); }
+    const what = `22${u}${u === "r" ? " RAM's untrack, a picture in the same turn" : u === "c" ? " the ✕, rg's read past the caps" : " the chip's ✕"}`;
+    assert(!m.tracked(), `(${what}: untracked)`);
+    const t1 = look(w.root, m, "src/t1.rs"), nw0 = look(w.root, m, NEW), read0 = u === "c" ? 3 : 3, ids0 = idsIn(w.root);
+    assert(litIn(t1, sshC) && litIn(look(w.root, m, "notes/t1.md"), sshC), `${what}: ssh's rows lit in its frame, at once (${JSON.stringify(t1)})`);
+    assert(counts(w.root).read === read0, `${what}: in its frame 👁 counts src/t1.rs, src/t3.rs and src/shared.rs, not rg's src/new.rs before its light (cae6558a: ${counts(w.root).read})`);
+    if (u === "u") assert(ids0.includes("files-kind:src/shared.rs:write"), `${what}: in its frame the files Inspector lists ssh's write on src/shared.rs (a fresh process's part, at once) while rg's ripple there still runs (${ids0.filter(x => x.startsWith("files-kind:src/shared.rs"))})`);
+    const seen = await watch(w, all, mk, 1500, NEW, rgC);
+    assert(!litIn(nw0, rgC) && seen.filter(x => x.t <= 350).every(x => !x.lit && !x.listed && x.read === read0) && seen.filter(x => x.t <= 200).every(x => !x.drawn),
+      `${what}: rg's src/new.rs (rg stays in view) not lit, listed nor counted before its light, nor on the tree before its ripple reaches src/ (cae6558a: ${JSON.stringify(nw0)}; ${say(seen)})`);
+    assert(seen.at(-1).lit && seen.at(-1).listed && seen.at(-1).read >= read0 + 1, `${what}: then lit, listed and counted (${say(seen.slice(-2))})`);
+    noErrors(w);
+  }
+  // (f) fast typing: a narrowing typed and taken back before a frame drew it changes nothing.
+  if (part("f")) {
+    const { w, all, m } = await open("layout");
+    let o = {};
+    const mk = (s, T) => quiet(s, T, o);
+    const frames = async ms => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(mk(w.seq, H().clock)); } await all(50); } };
+    await frames(1500);
+    const sshC = rowOf(m, "src/t1.rs")?.color, before = Object.fromEntries(["src/t1.rs", "notes/t1.md", "src/t3.rs"].map(p => [p, look(w.root, m, p)]));
+    o = { n1At: H().clock }; w.seq++; w.core.push(mk(w.seq, H().clock)); await all(10);
+    const filesRows = () => idsIn(w.root).filter(x => x.startsWith("files-row:")).sort().join(" "), files0 = filesRows();
+    assert(!litIn(look(w.root, m, N1), sshC), "(22f: ssh's first write of src/n1.rs on its way)");
+    S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("x", cx); m.filters.setText("", cx); m.filters.typeKey({ key: "escape" }, cx); });
+    await w.frame();
+    const n0 = look(w.root, m, N1), c = m.flow.byId.get(SSH), now = Object.fromEntries(Object.keys(before).map(p => [p, look(w.root, m, p)]));
+    assert(!m.filters.good && Object.keys(before).every(p => JSON.stringify(now[p]) === JSON.stringify(before[p])), `22f "x" typed and taken back in one turn: every row as before (${m.filters.good} ${JSON.stringify(now)}; before ${JSON.stringify(before)})`);
+    assert(c?.grown === true && m.flow.heads.get(SSH)?.landed === true, `22f: ssh's cable as drawn, grown, its head landed (${JSON.stringify(c && { g: c.g, grown: c.grown })})`);
+    assert(filesRows() === files0, `22f: the files Inspector lists the rows it listed before, none more or fewer (${filesRows()}; before ${files0})`);
+    const seen = await watch(w, all, mk, 1500, N1, sshC, () => { const k = m.flow.byId.get(SSH); return k ? (k.grown ? "grown" : `growing ${k.g.toFixed(2)}`) : "none"; });
+    assert(!litIn(n0, sshC) && seen.filter(x => x.t <= 350).every(x => !x.lit && !x.listed) && n0 === null && seen.filter(x => x.t <= 200).every(x => !x.drawn), `22f: src/n1.rs not lit nor listed before its ripple arrives, nor on the tree before it reaches src/ (cae6558a: ${JSON.stringify(n0)}; ${say(seen)})`);
+    assert(seen.every(x => x.more === "grown") && seen.at(-1).lit, `22f: ssh's cable never grows again, src/n1.rs lit once its ripple came (${say(seen.slice(-3))})`);
+    noErrors(w);
+  }
+  // (h) ((FIX-2Ce) the narrowing's filter of held touches, by their own process) the chips leave reads and new files out (✏
+  // alone), a picture just taken (ssh's make of notes/t1.md held for its kind), T3 tracked, then ✚ clicked within a second:
+  // nothing of ssh's ripples on T3's view (its held make of notes/t1.md would ripple to the row on its way there, the
+  // space's). Fails on cae6558a.
+  if (part("h")) {
+    const { w, all, m } = await open("layout");
+    const mk = (s, T) => quiet(s, T, {});
+    const frames = async ms => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(mk(w.seq, H().clock)); } await all(50); } };
+    await frames(1500);
+    await w.click("top-kind:write");
+    assert(JSON.stringify(m.filters.kinds) === JSON.stringify(["write"]), `(22h: ✏ alone: ${JSON.stringify(m.filters.kinds)})`);
+    await frames(500);
+    w.seq++; w.core.push(mk(w.seq, H().clock)); await all(10);
+    assert(m.flow.held.some(b => b.list.some(t => t.pr?.id === SSH)), "(22h: ssh's reads held for their kind)");
+    await dropOnButton(all);
+    assert(m.tracked()?.terminal === T3, "(22h: T3 tracked)");
+    await w.click("top-kind:new");
+    const bad = [];
+    for (let t = 0; t < 600; t += 50) { await all(50); for (const r of [...m.flow.ripples, ...m.flow.sparks]) if (r.by === SSH) bad.push(`${t} ms: ${r.path}`); }
+    assert(!bad.length, `22h T3 tracked, ✚ clicked: none of ssh's held touches ripples on T3's view (cae6558a: ${bad.slice(0, 3).join("; ")})`);
+    noErrors(w);
+  }
+  pass("22: the turn only for what the narrowing hid: a keystroke keeping the same processes is no turn; a staying process's growing cable grows on and its rows light when their ripples arrive (at the narrowing's start and at the untrack), a leaving one takes its look, a fresh one's rows light at once; a narrowing typed and taken back before a frame changes nothing; a tracked view's chips ripple no other process's held touch");
+}
+
 console.log(`\n${passed} passed`);

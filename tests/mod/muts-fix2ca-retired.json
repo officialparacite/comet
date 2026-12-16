@@ -1,0 +1,3 @@
+[
+{"list": "muts-fix2ca.json", "mutant": ["FXA-8 (item 2) the ripples on their way as the narrowing ends still hold their rows (flow.js take)", "flow.js", "      for (const r of this.ripples) r.mid = true;\n", ""], "why": "FIX-2Ce (item 1; the lead's call, Dec 16 18:31, replacing FIX-2Ca's choice 2): at a turn a staying process's ripples on their way keep holding their rows (its rows light when they arrive), so FXA-8's bug (those ripples still hold their rows) is now the rule; the turn mids only the ripples of processes that don't stay (flow.js take), whose rows track2c 20 and 22u check."}
+]

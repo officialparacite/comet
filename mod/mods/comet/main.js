@@ -48,9 +48,9 @@ import { notice, topBar, hintLine, inspector, inspectorIds, menuEl, MENU_ROW, ki
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
 import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf, REOPENED } from "./tree.js";
-import { listRows, listMeters, pillName, rowsWarm, rowsAt } from "./treedraw.js";
+import { listRows, listMeters, pillName, rowsWarm, rowsAt, turnLook } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
-import { List, indexPic, BUILT_VIEWS, BUILT_MOST } from "./list.js";
+import { List, indexPic, BUILT_VIEWS, BUILT_MOST, picEntry, picProc } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, widthOf } from "./comets.js";
@@ -2834,7 +2834,16 @@ export class Monitor {
     const p = this.pic ?? null, V = this.filters?.last ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.countsFor;
     // ((FINAL-2C) With the paths lit since the counts looked last (treeOpts' countsRelit), read again: LiveCounts.take.)
     // ((TRACK-2C) A narrowed view's (L.lens with its target, lens.js narrowLens): its target's touches alone, every chip.)
-    if (!c || c.p !== p || c.V !== V || c.L !== L) { const R = L ? this.countsRelit ?? null : null; if (L) this.countsRelit = null; this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null) : kindCounts(p, V), took: undefined, shown: null, next: Infinity }; }
+    // ((FIX-2Ce, item 1) At a turn of the flow, the files a staying process's light still holds as the rows show them:
+    // countsHold.)
+    if (!c || c.p !== p || c.V !== V || c.L !== L) {
+      // (Only when the processes the view shows changed, as LiveCounts then counts afresh (its view key, the lens's pkey): once
+      // the flow has taken L (HOLD_DUE, below), with the set the view before showed (HOLD_SD).)
+      const vk = L?.lens?.procs ? L.lens.pkey : null, R = L ? this.countsRelit ?? null : null, moved = Boolean(L) && vk !== (this.countsVk ?? null);
+      if (L) this.countsRelit = null;
+      this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null) : kindCounts(p, V), took: undefined, shown: null, next: Infinity, holdDue: moved, holdSd: this.countsSet };
+      if (L) { this.countsSet = L.lens?.procs ?? null; this.countsVk = vk; }
+    }
     const k = this.countsFor;
     if (!L) return k.n;
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them: a file whose row's light waits (its cable growing
@@ -2853,10 +2862,39 @@ export class Monitor {
     if (took !== L && this.countsShown !== undefined) return this.countsShown;
     if (k.took === undefined || k.took !== took || (due && now >= k.next)) {
       const C = this.liveCounts;
+      // ((FIX-2Ce, item 1) A fresh count for a view that moved, taken before the flow had taken its layout: its held files
+      // now (countsHold, LiveCounts.holdOld).)
+      if (k.holdDue && took === L) { k.holdDue = false; C.holdOld(this.countsHold(L, k.holdSd), now); }
       k.shown = C.shown(now, this.pathWaits(L), took === L);
       k.took = took; k.next = C.next;
     }
     return this.countsShown = k.shown ?? k.n;
+  }
+  // ((FIX-2Ce, item 1) For a fresh count of layout L (LiveCounts.take counts afresh whenever the processes the view shows
+  // change: a turn of the flow, a new process of the target), once the flow has taken L: each file whose row's light still
+  // waits (the flow's waits: at a turn, a staying process's alone), [path, how]: "old", counted as the view before counted
+  // it, when no process that left the view since (SD: the set the view before showed, countsSet then, null for the whole
+  // view) nor one fresh at a turn (drawn as it stands) touched it, so the view before counted the touches that stay alone;
+  // else as it is now once the tree draws its row lit (turnLooks: in a staying process's look), "none" before (that one's
+  // light never came). Before, a fresh count let every held file go, counted at once ahead of its row. Null: none held.
+  countsHold(L, Sd) {
+    const F = this.flow;
+    if (!F || F.took !== L || F.first) return null;
+    const W = F.lightWaits(F.now);
+    if (!W.size) return null;
+    const S1 = L.lens?.procs ?? null, turn = F.turn ?? null, root = this.list?.pinned?.() ?? null, out = [];
+    const litNow = k => { const rec = (k === root && this.rootWas?.has(k) ? this.rootWas : this.rowsWas)?.get(k); return Boolean(rec && (rec.by != null || rec.color)); };
+    for (const k of W.keys()) {
+      const r = L.row?.get(k);
+      if (!r) continue;
+      for (const p of r.members ?? []) {
+        const e = picEntry(this.pic, p), who = Array.isArray(e?.who) ? e.who : [];
+        const left = S1 !== null && Sd !== undefined && who.some(w => Array.isArray(w) && !S1.has(w[0]) && (Sd === null || Sd.has(w[0])));
+        const fresh = turn !== null && who.some(w => Array.isArray(w) && turn.fresh.has(w[0]));
+        out.push([p, left || fresh ? (litNow(k) ? null : "none") : "old"]);
+      }
+    }
+    return out.length ? out : null;
   }
   // ((RENDERCUT-2C) The chips' counts (counts) and the ⚠ chip's (alertCount) worked out in the turn that changed the layout
   // or the picture (a relayout, a commit), after the flow has taken it, so the bar's and the chips' renders find them made:
@@ -5068,6 +5106,42 @@ export class Monitor {
     // keep theirs.)
     const keepIds = new Set([this.listHot?.(), ...(String(this.sel ?? "").startsWith("circle:") ? [String(this.sel).slice(7)] : [])].filter(x => typeof x === "string" && x));
     (this.flow ??= new Flow()).take(L, this.pic, now, { visible: vis ?? null, G: this.flowG(), cap: safetyOf(shared(SAFETY)) ? CABLES_MOST : Infinity, keep: keepIds });
+    // ((FIX-2Ce, item 1) A turn of the flow: the rows a staying process's light still holds drawn in the look it leaves them.)
+    if (this.flow.turn) this.turnLooks();
+  }
+  // ((FIX-2Ce, item 1; the lead's rules, Dec 16 18:31) At a turn of the flow (flow.js take: what narrows the view changed and
+  // the processes shown aren't those the last drawn frame showed), a row a staying process's light still holds (its ripple
+  // on its way, its cable growing: the flow's waits; a folder or a red parent held with them: redWaits, lookWaits) is drawn
+  // as it was last drawn until that light comes, as ever (treedraw.js asBefore: its records, rowsWas or rootWas for `/`,
+  // metersWas for its meter). But a process leaving view takes its look with it and a fresh one's is drawn as it stands: so
+  // each such record is made again from the row as the turn's layout has it, with each part of a process whose light is
+  // still to come (flow.js pendingBy) put back as it was drawn, or left out when it wasn't (treedraw.js turnLook). A row both
+  // a staying and a leaving process touched is drawn at once in the staying one's look, lit only once that one's own light
+  // has come; a fresh process's part of a row a staying one's ripple still holds shows at once (its rows lit at once).
+  turnLooks() {
+    const F = this.flow, L = this.L, R = L?.row;
+    if (!F?.turn || !(R instanceof Map)) return;
+    const W = F.lightWaits(F.now);
+    if (!W.size) return;
+    const keys = new Set(W.keys()), red = this.redWaits(W), look = this.lookWaits(W), meterOnly = this.lookMeter ?? null;
+    if (red) for (const k of red) keys.add(k);
+    if (look) for (const k of look) keys.add(k);
+    if (meterOnly) for (const k of meterOnly) keys.add(k);
+    const pic = this.pic, colorOf = id => { const pr = picProc(pic, id); return pr ? procColor(pr) : undefined; }, root = this.list?.pinned?.() ?? null;
+    for (const k of keys) {
+      const r = R.get(k);
+      if (!r) continue;
+      // (A folder held for its look: its own toucher's, while that one's rows wait.)
+      const pend = F.pendingBy(k);
+      if (!W.has(k) && r.by != null && F.turn.stay.has(r.by)) pend.add(r.by);
+      const was = k === root && this.rootWas?.has(k) ? this.rootWas : (this.rowsWas ??= new Map()), rec = was.get(k) ?? null;
+      const t = turnLook(r, rec, pend, this.list?.kindsOf?.(r) ?? null, colorOf);
+      if (!meterOnly?.has(k) || W.has(k)) was.set(k, t);
+      // (Its meter as its look leaves it: none when nothing of it is lit, else in its look's colour.)
+      const M = this.metersWas ??= new Map(), m = M.get(r.id);
+      if (t.by === null && !t.sens && !t.sensIn) M.set(r.id, { goal: 0, color: null, sens: false });
+      else M.set(r.id, { goal: m ? m.goal : r.goal ?? r.meter ?? 0, color: t.color, sens: t.sens === true });
+    }
   }
   // (F2) The flow's geometry source ({geo, rowBox(key)}: the px of the layer the flow's parts are drawn in): L2's
   // monitor.geo and monitor.rowBox (round 2b) once they're there; until then a stand-in of the same shape from FT's layout
@@ -6609,30 +6683,35 @@ export class Monitor {
   filesFollow(all) {
     const F = this.flow, L = this.L, settled = Boolean(F) && F.took === L, W = settled && !F.first && F.lightWaits ? F.lightWaits(F.now) : null;
     if (!settled) return all;
+    // ((FIX-2Ce, item 1) S1: the processes the narrowed view shows (its lens's), null for the whole view.)
+    const S1 = L?.lens?.procs ?? null;
     // (DUE: each held row's light as it was first seen, the most it's held: a row touched again while its light waits, or
     // lit later with a newer ripple, joins at the first.)
     const due = this.filesDue ??= new Map();
-    if (!W?.size) { this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; this.filesDrawnTk = L?.lens?.procs ? L.lens.target : null; due.clear(); return all; }
+    if (!W?.size) { if (this.filesN !== F.drawnN) { this.filesSeen = this.filesDrawn; this.filesSeenSet = this.filesDrawnSet; this.filesN = F.drawnN; } this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; this.filesDrawnSet = S1; due.clear(); return all; }
     for (const k of [...due.keys()]) if (!W.has(k)) due.delete(k);
     // ((MOD-2C4g, REV-MOD-2C4f's finding 6) What's held worked out in locals and set at the end: a cut in the loop (Herdr
     // stopping a turn that ran too long) leaves the rows held as they were, so the next frame describes the Inspector again
     // as they light; they were let go before the loop, and a cut there left it short of lit rows until a relayout.)
     let by = null, out = null, moved = false, back = false, keys = null;
-    // ((TRACK-2C) A row is kept as it was drawn only through the same narrowing (((TRACK-2Ch, REV-TRACK-2Cc's Low) the
-    // layout's lens target: the tracked terminal, the search's text, lens.js narrowLens; not its key, which changes with
-    // every new process of the target, so a new command's files were listed at once beside their rows' waiting lights,
-    // spec-checklist 77)): drawn before the narrowing started (or changed) it holds another process's
-    // touches, so it waits unlisted for its light as a new one does.) ((TRACK-2Cc, REV-TRACK-2C's Medium 2) Or with no
-    // narrowing now: a row drawn under a target holds that target's touches alone, still true once the narrowing ends, so
-    // the list keeps it while its light waits; dropping them emptied the Inspector, "0 live files" for about 0.3 s, as he
-    // untracked (every cable is aimed again then, so every row waited).)
-    const tk = L?.lens?.procs ? L.lens.target : null, drawnOK = tk === null || (this.filesDrawnTk ?? null) === tk;
-    // ((TRACK-2Cf, REV-TRACK-2Cb's Low 5) The narrowing changed from one target to another (the tracked terminal changed
-    // directly, a search changed): its rows listed at once, as they are now, and so kept as drawn while their lights wait,
-    // a row new after it waiting as ever. Its touches were there already and only its cables are drawn anew (the re-aim),
-    // so holding every row back for its light emptied the Inspector ("0 live files" for about 1 s beside the tree's lit
-    // rows), as untracking did before TRACK-2Cc kept the target's rows.)
-    if (tk !== null && (this.filesDrawnTk ?? null) !== null && this.filesDrawnTk !== tk) { this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; this.filesDrawnTk = tk; due.clear(); return all; }
+    // ((FIX-2Ce, item 1; the lead's rules, Dec 16 18:31) A row whose tree row's light waits is listed as it was drawn (a new
+    // one isn't listed yet), as ever, the files Inspector following the rows: since the flow's turn (flow.js take) keeps
+    // waiting only what a process the last drawn frame showed and that stays holds, its rows go in their order, and a fresh
+    // process's aren't held at all (listed as they are, at once). But a row drawn under a set of processes one of which has
+    // left the view since (SD: the set the rows were last described under, null for the whole view) held that one's touches:
+    // it's listed as it is now, through the narrowing, once the tree draws it lit in a staying process's look (turnLooks),
+    // else not yet; and at a turn a held row a fresh process touched too is listed as it is now, its part with its rows.
+    // (Before: TRACK-2C's rule (a row drawn under another target waits unlisted for its light) and TRACK-2Cf's (a change of
+    // target lists every row at once), keyed on the target's text: they listed a staying process's new file at once at a
+    // change of search that kept the same processes, and left the Inspector short of its rows at the narrowing's start.)
+    // ((FIX-2Ce, item 1) As last drawn: the rows of the describe before the frame the flow drew last (FILES_SEEN; a describe
+    // no frame drew since, as a narrowing typed and taken back between two frames, isn't what's on screen).)
+    if (this.filesN !== F.drawnN) { this.filesSeen = this.filesDrawn; this.filesSeenSet = this.filesDrawnSet; this.filesN = F.drawnN; }
+    const Sd = this.filesSeen !== undefined ? this.filesSeenSet : this.filesDrawnSet, turn = F.turn ?? null, root = this.list?.pinned?.() ?? null;
+    const whoOf = p => { const e = picEntry(this.pic, p); return Array.isArray(e?.who) ? e.who : null; };
+    const leaks = p => { if (S1 === null || Sd === undefined) return false; const who = whoOf(p); return Boolean(who) && who.some(w => Array.isArray(w) && !S1.has(w[0]) && (Sd === null || Sd.has(w[0]))); };
+    const shares = p => { if (turn === null) return false; const who = whoOf(p); return Boolean(who) && who.some(w => Array.isArray(w) && turn.fresh.has(w[0])); };
+    const litNow = k => { const rec = (k === root && this.rootWas?.has(k) ? this.rootWas : this.rowsWas)?.get(k); return Boolean(rec && (rec.by != null || rec.color)); };
     for (let i = 0; i < all.length; i++) {
       const r = all[i];
       let t = r?.key != null ? W.get(r.key) : undefined;
@@ -6641,12 +6720,13 @@ export class Monitor {
       out ??= all.slice(0, i);
       back = true;
       (keys ??= new Set()).add(r.key);
-      by ??= new Map((drawnOK ? this.filesDrawn ?? [] : []).map(x => [x.path, x]));
+      if (leaks(r.path) || shares(r.path)) { if (litNow(r.key)) out.push(r); continue; }
+      by ??= new Map((this.filesSeen ?? this.filesDrawn ?? []).map(x => [x.path, x]));
       const old = by.get(r.path);
       if (old) { out.push(old); if (old !== r) moved = true; }
     }
     const res = out === null ? all : moved ? out.sort(filesOrder) : out;
-    this.filesDrawn = res; this.filesDrawnTk = tk; this.filesHeldBack = back; this.filesHeldKeys = keys;
+    this.filesDrawn = res; this.filesDrawnSet = S1; this.filesHeldBack = back; this.filesHeldKeys = keys;
     return res;
   }
   // ((H2, SPEED-3) The files rows ALL whose tree row isn't gray (History on: a gray row's files are below the line): all of

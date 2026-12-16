@@ -68,8 +68,8 @@
  [
   "M2C6-2c (item 2) a light the caps or an alert wait for (no ripple) not kept",
   "flow.js",
-  "        if (at > now) { this.lightLater(t.row.key, at); this.litSet(t.path, t.t, at); }\n",
-  "        if (at > now) this.lightLater(t.row.key, at);\n"
+  "        if (at > now) { this.lightLater(t.row.key, at, t.pr.id); this.litSet(t.path, t.t, at); }\n",
+  "        if (at > now) this.lightLater(t.row.key, at, t.pr.id);\n"
  ],
  [
   "M2C6-2d (item 2) the chips' counts from the touch again",

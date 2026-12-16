@@ -164,7 +164,7 @@
 [
 "MOD2C4-27 (item 3) a light come never let go (the flow keeps moving)",
 "flow.js",
-"    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.lights.delete(k); this.changed = true; }",
+"    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.lights.delete(k); this.lightBy.delete(k); this.changed = true; }",
 "    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.changed = true; }"
 ],
 [
@@ -920,8 +920,8 @@
 [
 "MOD2C4-155 (MOD-2C4e, issue 4) the files Inspector lists a touch before its row lights (no follow) (re-aimed MOD-2C4g)",
 "main.js",
-"    if (!settled) return all;\n    // (DUE: each held row's light",
-"    return all;\n    // (DUE: each held row's light"
+"    if (!settled) return all;\n    // ((FIX-2Ce, item 1) S1:",
+"    return all;\n    // ((FIX-2Ce, item 1) S1:"
 ],
 [
 "MOD2C4-156 (MOD-2C4e, issue 4) the chips count a touch before its row lights",
@@ -1118,7 +1118,7 @@
 [
 "MOD2C4-188 (MOD-2C4g, REV-MOD-2C4f's finding 4) a growing cable's library read lights, is listed and counted at the take (no wait for the cable) (re-aimed MERGE-2M2e: its line changed)",
 "flow.js",
-"        if (land > now) { const row = rowFor(L, e.path); if (row) { this.landRow(L, row, land, fresh); this.litSet(e.path, Number(e.last), land); } }\n",
+"        if (land > now) { const row = rowFor(L, e.path); if (row) { this.landRow(L, row, land, fresh, by); this.litSet(e.path, Number(e.last), land); } }\n",
 "\n"
 ],
 [

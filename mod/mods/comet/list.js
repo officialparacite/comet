@@ -117,6 +117,9 @@ function picIndex(pic) {
   return ix;
 }
 export const indexPic = pic => { picIndex(pic); };
+// ((FIX-2Ce, item 1) Picture PIC's entry at PATH and its process ID, from that index (main.js turnLooks, filesFollow), or null.)
+export const picEntry = (pic, path) => picIndex(pic)?.by.get(path) ?? null;
+export const picProc = (pic, id) => picIndex(pic)?.procs.get(id) ?? null;
 // (TEST-ONLY: whether picture PIC's index is made.)
 export const indexed = pic => ENTRIES.has(pic);
 const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
@@ -271,7 +274,8 @@ export class List {
     return list;
   }
   /** ((R2F-b, the lead from R2F-a's report; video 25 at 23 s) The kinds done to file row R, each in the colour of the
-   * process that did it last (its entry's `who` rows): [{k, color}] with R's own kind (its last toucher's) first, then
+   * process that did it last (its entry's `who` rows): [{k, color, id}] ((FIX-2Ce) ID: that process, for main.js
+   * turnLooks) with R's own kind (its last toucher's) first, then
    * the rest in the files Inspector's order; null with one kind or none (the row's own icon then). Kept a picture. */
   kindsOf(r) {
     if (r?.kind !== "file" || r.sens || r.gone || !r.did) return null;
@@ -291,7 +295,7 @@ export class List {
     let out = null;
     if (ks.length > 1) {
       const order = ["read", "write", "new"], own = by[r.did] ? r.did : null;
-      out = [own, ...order.filter(k => k !== own)].filter(k => k && by[k]).map(k => { const pr = ix.procs.get(by[k].id); return { k, color: pr ? procColor(pr) : null }; });
+      out = [own, ...order.filter(k => k !== own)].filter(k => k && by[k]).map(k => { const pr = ix.procs.get(by[k].id); return { k, color: pr ? procColor(pr) : null, id: by[k].id }; });
     }
     memo.set(path, out);
     return out;
@@ -771,7 +775,7 @@ export class List {
     // ((MOD-2C4d, the review of mod-2c-truth's issue 10) While its light waits for its ripple (UI.waits: a `/` lit by its own
     // touch), drawn as it was last drawn (UI.was), as every row is: it lit at the take, ahead of the folders touched first.)
     const wait = Boolean(ui.waits?.(R.key));
-    if (!wait) ui.was?.set(R.key, { color: R.color, did: R.did, gone: R.gone, kinds: R.kinds ?? null, self: R.self === true, sens: R.sens === true, sensIn: R.sensIn === true });
+    if (!wait) ui.was?.set(R.key, { color: R.color, did: R.did, gone: R.gone, kinds: R.kinds ?? null, self: R.self === true, sens: R.sens === true, sensIn: R.sensIn === true, by: R.by ?? null });
     const at = { ...(wait ? asBefore(R, ui.was) : R), x: 0, y: 0, w: b.w / z, h: b.h / z, cut: undefined, bold: true };
     // ((P2, item 2) `/` plain and bright: never dimmed by its life (treedraw.js listLife).)
     const row = listRowEl(at, null, V, R.id != null && R.id === this.m.sel, ui.fade ?? null, listLife(R, ui.life ?? null));

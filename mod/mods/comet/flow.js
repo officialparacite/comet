@@ -250,6 +250,13 @@ export function rowFor(L, path) {
 }
 // The root row of layout L (T2's L.root; before T2, the `/` row, else the first row).
 export const rootOf = L => L?.root && L.root.key != null ? L.root : L?.row instanceof Map && L.row.get("/") ? L.row.get("/") : L?.rows?.[0] ?? null;
+// ((FIX-2Ce, item 1) Whether Sets A and B hold the same ids.)
+export function sameIds(a, b) {
+  if (a === b) return true;
+  if (!(a instanceof Set) || !(b instanceof Set) || a.size !== b.size) return false;
+  for (const x of a) if (!b.has(x)) return false;
+  return true;
+}
 // The rows from the root down to ROW (their keys, the root first): its parents by key; the root put first when the
 // chain stands alone (a space's folder row not joined yet).
 export function chainOf(L, row) {
@@ -301,11 +308,29 @@ export class Flow {
     this.picAt = null;
     // ((MOD-2C4e) Whether the picture taken last was the view's first of its space (take).)
     this.first = true;
-    // ((FIX-2Ca) What narrowed the layout taken last (lens.js narrowLens's target: the tracked terminal, the search's text),
-    // null for nothing; undefined before the flow's first take and once it's cleared (take: TURNED); whether a turn holds
-    // (until a frame draws its rows: drew).)
-    this.tk = undefined;
-    this.turning = false;
+    // ((FIX-2Ce, item 1; FIX-2Ca's choices 1 and 2 replaced) The turn of the flow, judged against the last drawn frame: the
+    // processes the take of the layout that frame drew showed (DRAWN_IDS) and what narrowed it (DRAWN_TK: lens.js
+    // narrowLens's target, the tracked terminal and the search's text; null for nothing), set when a frame draws the layout
+    // taken last (drew); undefined until one has, and once the flow is cleared. TAKE_IDS, TAKE_TK: the last take's. TURN:
+    // the last take's turn, null when it was none: {fresh: the processes shown now that the last drawn frame didn't show,
+    // stay: those it showed that stay} (take).)
+    this.drawnIds = undefined;
+    this.drawnTk = undefined;
+    this.takeIds = undefined;
+    this.takeTk = undefined;
+    this.turn = null;
+    // ((FIX-2Ce, item 1) What a take no frame has drawn yet let go of for a process the last drawn frame showed (its cable
+    // and head, its ripples, sparks and held touches: a narrowing typed and taken back between two frames), kept until a
+    // frame draws, so a take that shows that process again finds it as it was drawn (take: unpark; drew lets it go).)
+    this.parked = new Map();
+    this.parkedR = null;
+    // ((FIX-2Ce, item 1) The processes whose touch makes each row wait (WAIT_BY: key -> Set of ids, beside `waiting`) or
+    // holds its light (LIGHT_BY, beside `lights`), so a turn lets go only of what no process it keeps holds.)
+    this.waitBy = new Map();
+    this.lightBy = new Map();
+    // ((FIX-2Ce, item 1) The rows of the layout the last drawn frame drew (drew), beside KNOWN (the last take's): a row a
+    // take no frame drew left out and the next one has again was never gone from the screen, so it isn't new there.)
+    this.drawnKnown = null;
     this.now = 0;
     // The geometry source ({geo, rowBox(key)}: L2's, or main.js's stand-in) and the places it gave last (gsig).
     this.G = null;
@@ -321,7 +346,9 @@ export class Flow {
     this.heads.clear(); this.cables = []; this.byId.clear(); this.circleOf.clear(); this.join = null; this.ripples = []; this.sparks = []; this.held = [];
     this.waiting.clear(); this.lights.clear(); this.known = new Set(); this.L = null; this.ctx = null; this.gsig = null;
     this.lit.clear(); this.relit.clear();
-    this.kl = {}; this.sid = undefined; this.tk = undefined; this.turning = false;
+    this.kl = {}; this.sid = undefined;
+    this.drawnIds = undefined; this.drawnTk = undefined; this.takeIds = undefined; this.takeTk = undefined; this.turn = null;
+    this.parked.clear(); this.parkedR = null; this.waitBy.clear(); this.lightBy.clear(); this.drawnKnown = null;
   }
   // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) Another space shown, or the shown one's picture gone (main.js follow, fail):
   // the layout taken and the picture it was of let go with the rest (clear), so nothing holds the old space's layout and
@@ -381,37 +408,68 @@ export class Flow {
       }
     }
     this.lens = lens;
-    // ((FIX-2Ca, item 2) The narrowing ended at this take (untracked, the search cleared): TURNED. What it hid shows again as
-    // it is, at once (TRACK-2C's rule as the lead briefed it: untracking, or clearing the search, brings everything back at
-    // once): those touches were there already, so a cable made now is drawn grown, its head at its place (wire, place), and
-    // nothing waits at this take: the rows not shown yet show, no light is held (the ripples on their way and this picture's
-    // drawn, holding no row: `mid`), so the tree, the files Inspector and the chips have every row as the narrowing ends.
-    // Before, each cable grew again from the prism (GROW_MS) and its touches waited for it and for their ripples: the rows
-    // came back about a second late (REV-TRACK-2C's Low 8). A view's first take of a space is no turn (`first`). A turn
-    // lasts until a frame draws its rows (drew: main.js listWorld), so a picture taken before that frame waits for nothing
-    // either: its rows' looks from before the turn would stand in for theirs (treedraw.js asBefore).)
-    // ((FIX-2Ca, item 3) And any change of target: its start, and one target for another (the tracked terminal changed
-    // straight, a search changed). A row both targets touched waited for the new target's light drawn as it was last drawn,
-    // in the old target's look (rg's read on src/shared.rs for 1.9 s after T3 -> T1, ssh writing it every picture); at a turn
-    // it's drawn as the new target has it, as are those its start leaves.)
-    const tk = lens?.procs ? lens.target ?? null : null, turned = !spaceNew && ((this.tk !== undefined && tk !== this.tk) || this.turning === true);
-    this.tk = tk;
-    this.turning = turned;
+    // ((FIX-2Ce, item 1; the lead's call, Dec 16 18:31, replacing FIX-2Ca's choices 1 and 2: the flow's own order (the cable
+    // lands, `/` lights, the ripple runs, then the row lights) is never drawn backwards, since comet is a visual debugger and
+    // an effect drawn before its cause is untrue) A TURN: what narrows the view changed (its start, its end: untracked, the
+    // search cleared; one target for another: the tracked terminal changed straight, a search changed) and the processes it
+    // shows (SEEN: the visible set's) aren't those the last drawn frame showed, both judged against that frame (drew), so a
+    // middle state no frame drew (fast typing) is no change, and a keystroke that shows the same processes is no turn at all.
+    // At a turn each process goes by what the last drawn frame showed of it:
+    // - FRESH, one it didn't show (coming back, or the new target's): drawn as it stands, as FIX-2Ca drew every process: its
+    //   cable made grown, its head at its place (wire, place), this picture's touches rippling drawn only (`mid`: no row
+    //   waits for them, no light held), so its rows light at once (FIX-2Ca, REV-TRACK-2C's Low 8: they came back a second
+    //   late, their cables growing again);
+    // - STAY, one it showed that stays in view: its order as ever: a growing cable grows on, its ripples on their way go on
+    //   holding their rows, its rows light when they arrive (REV-FIX-2Ca's probes 91, 92 and 94: FIX-2Ca lit them 0.4-1 s
+    //   early, ahead of their ripples and cables);
+    // - one it showed that leaves takes its look with it: what it held let go (its ripples end at once below, the waits and
+    //   lights only it held go: waitBy, lightBy), and a row both a staying and a leaving one touched is drawn at once in the
+    //   staying one's look, lit only once that one's own light has come (main.js turnLooks; (FIX-2Ca, item 3) rg's look on
+    //   src/shared.rs for 1.9 s after T3 -> T1).
+    // A view's first take of a space is no turn (SPACE_NEW, and none before a frame has drawn).
+    const tk = lens?.procs ? lens.target ?? null : null;
+    const seen = shown ?? new Set((pic.procs ?? []).map(pr => pr?.id).filter(id => typeof id === "string"));
+    let turn = null;
+    if (!spaceNew && this.drawnIds !== undefined && tk !== this.drawnTk && !sameIds(seen, this.drawnIds)) {
+      const freshIds = new Set(), stay = new Set();
+      for (const id of seen) (this.drawnIds.has(id) ? stay : freshIds).add(id);
+      turn = { fresh: freshIds, stay };
+    }
+    this.takeIds = seen; this.takeTk = tk; this.turn = turn;
+    // ((FIX-2Ce, item 1) What a take since the last drawn frame let go of, back first (another space: let go for good); the
+    // filter below and the wiring let go of it again for a process this take doesn't show either.)
+    if (spaceNew) { this.parked.clear(); this.parkedR = null; } else this.unpark(now);
     // ((TRACK-2C) A narrowed view (L.lens with its target, lens.js narrowLens): the ripples, sparks and held touches of a
     // process outside its target end at once, as its cable does, so nothing of it moves on the tree from the layout the
-    // narrowing starts with.)
+    // narrowing starts with.) ((FIX-2Ce, item 1) Those of a process the last drawn frame showed parked till a frame draws.)
+    // ((FIX-2Ce) The held touches by their own process: each held entry is a picture's list of them, so the filter kept every
+    // one before (an entry has no `pr`), and a chip turned on in a narrowed view rippled another process's held touch.)
     if (lens?.procs) {
-      const P = lens.procs, mine = r => !r.by || P.has(r.by);
-      if (this.ripples.some(r => !mine(r)) || this.sparks.some(r => !mine(r))) { this.ripples = this.ripples.filter(mine); this.sparks = this.sparks.filter(mine); this.changed = true; }
-      if (this.held.length) this.held = this.held.filter(t => !t.pr || P.has(t.pr.id));
+      const P = lens.procs, mine = r => !r.by || P.has(r.by), seenThen = id => this.drawnIds?.has(id) === true;
+      if (this.ripples.some(r => !mine(r)) || this.sparks.some(r => !mine(r))) {
+        const out = this.ripples.filter(r => !mine(r) && seenThen(r.by)), outS = this.sparks.filter(r => !mine(r) && seenThen(r.by));
+        if (out.length || outS.length) { const R = this.parkedR ??= { ripples: [], sparks: [], held: [] }; R.ripples.push(...out); R.sparks.push(...outS); }
+        this.ripples = this.ripples.filter(mine); this.sparks = this.sparks.filter(mine); this.changed = true;
+      }
+      if (this.held.length) {
+        const kept = [];
+        for (const b of this.held) {
+          const list = b.list.filter(t => !t.pr || P.has(t.pr.id)), gone = b.list.filter(t => t.pr && !P.has(t.pr.id) && seenThen(t.pr.id));
+          if (gone.length) (this.parkedR ??= { ripples: [], sparks: [], held: [] }).held.push({ ...b, list: gone });
+          if (list.length) kept.push(list.length === b.list.length ? b : { ...b, list });
+        }
+        this.held = kept;
+      }
     }
-    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)), cap, keepIds, bright: chipsOn ? bright ?? new Set() : null, pic, turned };
-    // (The rows new in this layout: not shown yet, so a ripple's way may make them wait.)
-    const rows = Array.isArray(L.rows) ? L.rows : [], fresh = new Set();
-    for (const r of rows) if (!this.known.has(r.key)) fresh.add(r.key);
+    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)), cap, keepIds, bright: chipsOn ? bright ?? new Set() : null, pic, turn };
+    // (The rows new in this layout: not shown yet, so a ripple's way may make them wait.) ((FIX-2Ce, item 1) Nor a row the
+    // last drawn frame drew (DRAWN_KNOWN): one a take no frame drew left out was never gone from the screen; its waits and
+    // lights kept till a frame draws without it (drew).)
+    const rows = Array.isArray(L.rows) ? L.rows : [], fresh = new Set(), dk = this.drawnKnown;
+    for (const r of rows) if (!this.known.has(r.key) && !(dk !== null && dk.has(r.key))) fresh.add(r.key);
     this.known = new Set(rows.map(r => r.key));
-    for (const k of [...this.waiting.keys()]) if (!this.known.has(k)) this.waiting.delete(k);
-    for (const k of [...this.lights.keys()]) if (!this.known.has(k)) this.lights.delete(k);
+    for (const k of [...this.waiting.keys()]) if (!this.known.has(k) && !(dk !== null && dk.has(k))) { this.waiting.delete(k); this.waitBy.delete(k); }
+    for (const k of [...this.lights.keys()]) if (!this.known.has(k) && !(dk !== null && dk.has(k))) { this.lights.delete(k); this.lightBy.delete(k); }
     this.wire(now);
     // ((M1) Every shown process, cable or not, for the process Inspector's list (words.js inspectSpace); the heads alone are
     // L.circles.)
@@ -501,9 +559,15 @@ export class Flow {
       // ((MOD-2C6) The lights kept no longer than any Row life needs them.)
       if (this.lit.size) for (const [p, r] of this.lit) if (r.at + LIT_KEEP_MS < now) this.lit.delete(p);
       for (const t of list) {
-        // ((FIX-2Ca, item 2) At a turn each touch's ripple runs in the picture's rhythm, drawn only: it makes no row wait
-        // and holds no light (its row lit as the layout has it), and leaves nothing on its cable for later lights.)
-        if (turned) { this.ripple(t.row, t.pr, t.did, now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), null, sens.has(t.path) || Boolean(t.row.sens), t.path, now, t.det); continue; }
+        // ((FIX-2Ca, item 2; FIX-2Ce, item 1) At a turn a fresh process's touch ripples in the picture's rhythm, drawn only:
+        // it makes no row wait and holds no light (its row lit as the layout has it), and leaves nothing on its cable for
+        // later lights; never over a staying process's ripple on its way to that row (one ripple a row: that one goes on,
+        // its row's light with it). A staying one's goes as ever.)
+        if (turn !== null && !turn.stay.has(t.pr.id)) {
+          if (!this.ripples.some(r => r.key === t.row.key && !r.mid && turn.stay.has(r.by) && (r.first ?? r.start + RIPPLE_MS) > now))
+            this.ripple(t.row, t.pr, t.did, now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), null, sens.has(t.path) || Boolean(t.row.sens), t.path, now, t.det);
+          continue;
+        }
         const land = this.landOf(t.pr.id, now), sensT = sens.has(t.path) || Boolean(t.row.sens), c = this.byId.get(t.pr.id);
         const base = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));
         let shift = SH.get(t.pr.id), start = base;
@@ -532,12 +596,14 @@ export class Flow {
         // light still waits keeps it: touched again, it lights once, as its first ripple arrives).)
         const isRoot = t.row.key === rootOf(L)?.key, mine = Boolean(c) && !sensT && !isRoot && this.lightAt(t.row.key, now) === null;
         const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh = sensT || isRoot ? land : Math.max(shows, land, mine && c.sh > now ? c.sh : -Infinity);
-        if (at > now) { this.lightLater(t.row.key, at); this.litSet(t.path, t.t, at); }
+        if (at > now) { this.lightLater(t.row.key, at, t.pr.id); this.litSet(t.path, t.t, at); }
         if (mine && !(c.lit >= at)) c.lit = at;
         if (sh > now && fresh.has(t.row.key)) for (const k of chainOf(L, t.row) ?? [t.row.key]) {
           if (!fresh.has(k)) continue;
           const wk = this.waiting.get(k);
           if (k === t.row.key ? !(wk >= sh) : wk == null) this.waiting.set(k, sh);
+          // ((FIX-2Ce, item 1) Its process holds the wait whoever's time it has.)
+          if (k === t.row.key || this.waiting.get(k) === sh) this.holdBy(this.waitBy, k, t.pr.id);
         }
       }
       // ((MOD-2C4g, REV-MOD-2C4f's finding 4) A library read (Library reads on) is no place: by its entry's who rows, a row a
@@ -546,29 +612,77 @@ export class Flow {
       if (libs !== null && libs.size) for (const ls of [pic.files, pic.outside]) for (const e of Array.isArray(ls) ? ls : []) {
         if (e?.library !== true || !Array.isArray(e.who) || !libs.has(e.path)) continue;
         let land = -Infinity;
-        for (const w of e.who) { const id = w?.[0], t = Number(w?.[3]); if (typeof id === "string" && ids.has(id) && now - t <= REST_MS) { const l = this.landOf(id, now); if (l > land) land = l; } }
-        if (land > now) { const row = rowFor(L, e.path); if (row) { this.landRow(L, row, land, fresh); this.litSet(e.path, Number(e.last), land); } }
+        const by = [];
+        for (const w of e.who) { const id = w?.[0], t = Number(w?.[3]); if (typeof id === "string" && ids.has(id) && now - t <= REST_MS) { const l = this.landOf(id, now); if (l > land) land = l; if (l > now) by.push(id); } }
+        if (land > now) { const row = rowFor(L, e.path); if (row) { this.landRow(L, row, land, fresh, by); this.litSet(e.path, Number(e.last), land); } }
       }
       if (hid) for (const t of hid) t.land = this.landOf(t.pr.id, now);
       this.hold(hid, now, list.length ? Math.min(t0, first) : first);
-      // (A new row with no ripple of its own shows with its parent, never before it.)
+      // (A new row with no ripple of its own shows with its parent, never before it.) ((FIX-2Ce, item 1) Held by its
+      // parent's processes.)
       if (this.waiting.size) for (const r of rows) {
         if (!fresh.has(r.key) || r.parent == null) continue;
         const pw = this.waiting.get(r.parent), w = this.waiting.get(r.key);
-        if (pw != null && pw > now && !(w >= pw)) this.waiting.set(r.key, pw);
+        if (pw != null && pw > now && !(w >= pw)) { this.waiting.set(r.key, pw); for (const id of this.waitBy.get(r.parent) ?? []) this.holdBy(this.waitBy, r.key, id); }
       }
     }
-    // ((FIX-2Ca, item 2) A turn (above): what waited from before it lets go, the rows not shown yet shown, the lights on their
-    // way lit now, the ripples still running drawn on, holding no row.)
-    if (turned) {
-      if (this.waiting.size) { this.waiting.clear(); this.shown = true; }
-      this.lights.clear();
-      for (const r of this.ripples) r.mid = true;
+    // ((FIX-2Ca, item 2; FIX-2Ce, item 1) A turn (above): what only processes that don't stay held lets go (the rows not
+    // shown yet shown, the lights on their way lit now), their ripples still running drawn on, holding no row; what a
+    // staying process holds goes on (its waits, its lights, its ripples on their way: pendingBy, and main.js turnLooks draws
+    // the rows they hold in the look the turn leaves them). A wait or a light nothing says who holds lets go, as at FIX-2Ca.)
+    if (turn !== null) {
+      // ((FIX-2Ce, item 1) One a leaving process held (one the last drawn frame showed) parked till a frame draws, as its
+      // ripples are: a take showing it again before then finds it waiting, as drawn.)
+      const S = turn.stay, kept = by => { if (!by) return false; let any = false; for (const id of [...by]) { if (S.has(id)) any = true; else by.delete(id); } return any; };
+      const park = (w, k, by) => { if (by && [...by].some(id => this.drawnIds?.has(id))) (this.parkedR ??= { ripples: [], sparks: [], held: [] }).waits = [...(this.parkedR.waits ?? []), { w, k, t: (w ? this.waiting : this.lights).get(k), by: new Set(by) }]; };
+      for (const k of [...this.waiting.keys()]) { const by = this.waitBy.get(k), was = by ? new Set(by) : null; if (!kept(by)) { park(true, k, was); this.waiting.delete(k); this.waitBy.delete(k); this.shown = true; } }
+      for (const k of [...this.lights.keys()]) { const by = this.lightBy.get(k), was = by ? new Set(by) : null; if (!kept(by)) { park(false, k, was); this.lights.delete(k); this.lightBy.delete(k); } }
+      for (const r of this.ripples) if (!r.mid && !S.has(r.by)) r.mid = true;
       this.changed = true;
     }
     this.now = now;
     // ((P4) The layout whose waits are all set: list.js steps its rows' motion only on places made after this.)
     this.took = L;
+  }
+  // ((FIX-2Ce, item 1) What the takes since the last drawn frame parked (take, wire), back where it was: the cables and heads
+  // that aren't there again, the ripples and sparks still running at NOW, the held touches; let go of again by this take
+  // for a process it doesn't show either.)
+  unpark(now) {
+    if (this.parked.size) {
+      for (const [id, p] of this.parked) if (!this.byId.has(id)) { this.byId.set(id, p.c); if (p.h) this.heads.set(id, p.h); if (p.k) this.circleOf.set(id, p.k); }
+      this.parked.clear();
+    }
+    const R = this.parkedR;
+    if (R === null) return;
+    this.parkedR = null;
+    const over = Math.max(TRACE_MS, PULSE_MS, FLASH_MS);
+    const rs = R.ripples.filter(r => now < r.start + RIPPLE_MS + over), ss = R.sparks.filter(s => now < s.start + SPARK_MS + LAND_MS);
+    if (rs.length) { const keys = new Set(this.ripples.map(r => r.key)); this.ripples = [...this.ripples, ...rs.filter(r => !keys.has(r.key))]; this.changed = true; }
+    if (ss.length) { const keys = new Set(this.sparks.map(s => s.key)); this.sparks = [...this.sparks, ...ss.filter(s => !keys.has(s.key))]; this.changed = true; }
+    if (R.held.length) this.held = [...this.held, ...R.held];
+    // (The waits and lights a turn let go of for a process that left: back while still to come.)
+    if (R.waits) for (const x of R.waits) {
+      if (!(x.t > now)) continue;
+      const M = x.w ? this.waiting : this.lights, B = x.w ? this.waitBy : this.lightBy;
+      if (M.get(x.k) == null) { M.set(x.k, x.t); B.set(x.k, new Set(x.by)); } else for (const id of x.by) this.holdBy(B, x.k, id);
+      this.changed = true;
+    }
+  }
+  // ((FIX-2Ce, item 1) Process ID holds row KEY's wait or light (MAP: waitBy or lightBy).)
+  holdBy(map, key, id) {
+    if (typeof id !== "string") return;
+    const s = map.get(key);
+    if (s) s.add(id); else map.set(key, new Set([id]));
+  }
+  /** ((FIX-2Ce, item 1) The processes whose light on row KEY is still to come at NOW: their ripples to it on their way, the
+   * waits and lights they hold. After a turn's take, the staying processes' alone (main.js turnLooks). */
+  pendingBy(key, now = this.now) {
+    const out = new Set();
+    for (const r of this.ripples) if (r.key === key && !r.mid && typeof r.by === "string" && (r.first ?? r.start + RIPPLE_MS) > now) out.add(r.by);
+    const w = this.waiting.get(key), l = this.lights.get(key);
+    if (w != null && w > now) for (const id of this.waitBy.get(key) ?? []) out.add(id);
+    if (l != null && l > now) for (const id of this.lightBy.get(key) ?? []) out.add(id);
+    return out;
   }
   // Row ROW's ripple by process PR (DID: what it did) from START: its way from the root (chainOf), the rows on it not shown
   // yet (FRESH, or waiting already) waiting until it reaches their parents; one a row (the newest); none past the caps
@@ -604,6 +718,8 @@ export class Flow {
       if (!fresh?.has(k) && !this.waiting.has(k)) continue;
       const t = start + RIPPLE_MS * (i - 1) / n, w = this.waiting.get(k);
       if (w == null || t < w) this.waiting.set(k, t);
+      // ((FIX-2Ce, item 1) Its process among those that hold the wait.)
+      this.holdBy(this.waitBy, k, pr.id);
     }
     return true;
   }
@@ -612,13 +728,15 @@ export class Flow {
   // rule: one that starts within RIPPLE_MS + TRACE_MS before it), else the first time that's so, HI at most (GROW_MS after
   // its own time: a ripple the cap refuses there is refused, as before).)
   // ((MOD-2C4g) Row ROW (no ripple of its own) lighting at LAND, its cable's landing, and showing no sooner when it's new
-  // in this layout (FRESH), with the new folders on its way that nothing else made wait.)
-  landRow(L, row, land, fresh) {
-    this.lightLater(row.key, land);
+  // in this layout (FRESH), with the new folders on its way that nothing else made wait.) ((FIX-2Ce, item 1) BY: the
+  // processes whose cables it waits for, holding its light and waits.)
+  landRow(L, row, land, fresh, by = []) {
+    this.lightLater(row.key, land, by);
     if (fresh.has(row.key)) for (const k of chainOf(L, row) ?? [row.key]) {
       if (!fresh.has(k)) continue;
       const wk = this.waiting.get(k);
       if (k === row.key ? !(wk >= land) : wk == null) this.waiting.set(k, land);
+      if (k === row.key || this.waiting.get(k) === land) for (const id of by) this.holdBy(this.waitBy, k, id);
     }
   }
   catchUp(id, key, lo, hi) {
@@ -650,9 +768,12 @@ export class Flow {
   takeRelit() { if (!this.relit.size) return null; const s = this.relit; this.relit = new Set(); return s; }
   // ((MOD-2C4) Row KEY's light at T (ms, later than now): a touch the caps leave without a ripple lights then, with the
   // ripple of the touch before it, never before it; a ripple of its own later on keeps its own time (lightAt's latest).)
-  lightLater(key, t) {
+  // ((FIX-2Ce, item 1) BY: the process (an id) or processes (a list) whose touch it is, among those that hold it.)
+  lightLater(key, t, by = null) {
     const w = this.lights.get(key);
     if (w == null || t > w) { this.lights.set(key, t); this.changed = true; }
+    if (typeof by === "string") this.holdBy(this.lightBy, key, by);
+    else if (by) for (const id of by) this.holdBy(this.lightBy, key, id);
   }
   // ((SHOW-M6) The touches the lens left out at the take at NOW (LIST: each process's newest HELD_PER, with pr and sens;
   // T0: the picture's first touch, its replay's start), held while their ripples would still run; the held ones over
@@ -713,7 +834,9 @@ export class Flow {
       const kTo = C.bright === null || C.bright === undefined || C.bright.has(pr.id) ? 1 : 0;
       // ((FIX-2Ca, item 2) One made at a turn (take: the narrowing ended, (item 3) or changed): its process's touches were
       // there already, so it's drawn grown, an ended one's fade from its end, as it would be had the view never been narrowed.)
-      const back = !c && C.turned === true;
+      // ((FIX-2Ce, item 1) For a fresh process alone (C.turn.fresh: the last drawn frame didn't show it); a staying one's goes
+      // as ever (it had none then, or it grows on: the turn keeps it).)
+      const back = !c && C.turn != null && C.turn.fresh.has(pr.id);
       if (!c) { c = { id: pr.id, born: back ? now - GROW_MS : now, g: back ? 1 : 0, grown: back, ends: null, cut: null, kFrom: kTo, kAt: now, kTo }; this.byId.set(c.id, c); }
       else if (c.kTo !== kTo) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = kTo; this.changed = true; }
       Object.assign(c, { pr, color: procColor(pr), running: Boolean(pr.running), at: last ? last.t : c.at, gen: C.gen.get(pr.id) ?? 1, up: C.up.get(pr.id) ?? null });
@@ -747,7 +870,12 @@ export class Flow {
     // (One the cap let be again: its own fade's rule from now on.)
     for (const c of cables) if (c.cut != null && !fading.has(c.id)) c.cut = null;
     cables.sort((a, b) => spectrumOf(a.color) - spectrumOf(b.color) || C.order.get(a.id) - C.order.get(b.id));
-    for (const id of [...this.byId.keys()]) if (!live.has(id)) { this.byId.delete(id); this.heads.delete(id); this.circleOf.delete(id); }
+    for (const id of [...this.byId.keys()]) if (!live.has(id)) {
+      // ((FIX-2Ce, item 1) A cable the last drawn frame drew for a process this take doesn't show: parked till a frame draws
+      // (unpark), so a take showing it again before then finds it as it was drawn, not grown anew.)
+      if (this.drawnIds?.has(id)) this.parked.set(id, { c: this.byId.get(id), h: this.heads.get(id), k: this.circleOf.get(id) });
+      this.byId.delete(id); this.heads.delete(id); this.circleOf.delete(id);
+    }
     this.cables = cables;
     this.gsig = null;
     this.place(now);
@@ -833,8 +961,8 @@ export class Flow {
         h.at = now;
       }
     }
-    if (this.waiting.size) for (const [k, t] of this.waiting) if (t <= now) { this.waiting.delete(k); this.shown = true; this.changed = true; }
-    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.lights.delete(k); this.changed = true; }
+    if (this.waiting.size) for (const [k, t] of this.waiting) if (t <= now) { this.waiting.delete(k); this.waitBy.delete(k); this.shown = true; this.changed = true; }
+    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.lights.delete(k); this.lightBy.delete(k); this.changed = true; }
     const over = Math.max(TRACE_MS, PULSE_MS, FLASH_MS);
     this.ripples = this.ripples.filter(r => now < r.start + RIPPLE_MS + over);
     this.sparks = this.sparks.filter(s => now < s.start + SPARK_MS + LAND_MS);
@@ -845,9 +973,20 @@ export class Flow {
   /** Whether row KEY is not shown yet at NOW: when it shows (its ripple at its parent, ms), or null. L2's rows read it:
    * a waiting row is left out, then glides in. */
   waits(key, now = this.now) { const t = this.waiting.get(key); return t != null && t > now ? t : null; }
-  /** ((FIX-2Ca, item 2) Layout L's rows drawn (main.js listWorld): a turn (take) ends once the layout it took, or a later one,
-   * is drawn. */
-  drew(L) { if (L === this.took) this.turning = false; }
+  /** ((FIX-2Ca, item 2; FIX-2Ce, item 1) Layout L's rows drawn (main.js listWorld): when it's the layout taken last, the
+   * frame a turn is judged against (take) is this one: what its take showed and narrowed to; what the takes before it
+   * parked is let go, and the waits and lights of rows it doesn't have. */
+  drew(L) {
+    if (L !== this.took) return;
+    this.drawnIds = this.takeIds; this.drawnTk = this.takeTk; this.drawnKnown = this.known;
+    // (DRAWN_N: how many frames have drawn the layout taken last, for main.js filesFollow's rows as last drawn.)
+    this.drawnN = (this.drawnN ?? 0) + 1;
+    if (this.parked.size) this.parked.clear();
+    this.parkedR = null;
+    const K = this.known;
+    if (this.waiting.size) for (const k of [...this.waiting.keys()]) if (!K.has(k)) { this.waiting.delete(k); this.waitBy.delete(k); }
+    if (this.lights.size) for (const k of [...this.lights.keys()]) if (!K.has(k)) { this.lights.delete(k); this.lightBy.delete(k); }
+  }
   /** When row KEY's light comes (its colour, its kind icon: its ripple arriving, ms), or null when it isn't waiting. */
   lightAt(key, now = this.now) {
     let t = null;

@@ -98,8 +98,8 @@
  [
   "F2-16 a new row with no ripple shows before its parent",
   "flow.js",
-  "if (pw != null && pw > now && !(w >= pw)) this.waiting.set(r.key, pw);",
-  "if (false) this.waiting.set(r.key, pw);"
+  "if (pw != null && pw > now && !(w >= pw)) { this.waiting.set(r.key, pw);",
+  "if (false) { this.waiting.set(r.key, pw);"
  ],
  [
   "F2-17 no cap a process",
@@ -146,8 +146,8 @@
  [
   "F2-24 rows that waited never told shown",
   "flow.js",
-  "if (t <= now) { this.waiting.delete(k); this.shown = true; this.changed = true; }",
-  "if (t <= now) { this.waiting.delete(k); this.changed = true; }"
+  "if (t <= now) { this.waiting.delete(k); this.waitBy.delete(k); this.shown = true; this.changed = true; }",
+  "if (t <= now) { this.waiting.delete(k); this.waitBy.delete(k); this.changed = true; }"
  ],
  [
   "F2-25 beads flow for any grown cable (re-aimed MERGE-2M2d2: a cable the chips hide flows no beads)",

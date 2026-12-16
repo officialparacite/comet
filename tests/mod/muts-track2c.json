@@ -8,7 +8,7 @@
  ["TK-6 every alert through the target (narrowLens pAlerts)", "lens.js", "typeof a.proc === \"string\" && P.has(a.proc));", "typeof a.proc === \"string\");"],
  ["TK-7 the tree takes an untargeted entry whole (tree.js take)", "tree.js", "      if (NV !== null) e0 = procEntry(e0, NV) ?? bareEntry(e0);\n", ""],
  ["TK-8 the tree's alert times every alert's (tree.js alertAt)", "tree.js", "const alertAt = NV !== null ? NV.times : alertTimes(pic)", "const alertAt = alertTimes(pic)"],
- ["TK-9 the ripples of processes outside the target go on flying (flow.js)", "flow.js", "    if (lens?.procs) {\n      const P = lens.procs, mine = r => !r.by || P.has(r.by);", "    if (false) {\n      const P = lens.procs, mine = r => !r.by || P.has(r.by);"],
+ ["TK-9 the ripples of processes outside the target go on flying (flow.js)", "flow.js", "    if (lens?.procs) {\n      const P = lens.procs, mine = r => !r.by || P.has(r.by), seenThen", "    if (false) {\n      const P = lens.procs, mine = r => !r.by || P.has(r.by), seenThen"],
  ["TK-10 the chips' counts take no target (main.js counts)", "main.js", "L.floor, R, L.lens?.procs ? L.lens : null) : kindCounts(p, V)", "L.floor, R, null) : kindCounts(p, V)"],
  ["TK-11 the chips' counts go on from their log across the narrowing (tabs.js take's target key)", "tabs.js", " && (this.vk ?? null) === vk;", ";"],
  ["TK-12 the chips' counts read entries whole under a target (tabs.js take's view)", "tabs.js", "const vk = nv?.procs ? nv.pkey : null, view = vk !== null ? e => procEntry(e, nv) : null;", "const vk = nv?.procs ? nv.pkey : null, view = null;"],
@@ -101,7 +101,7 @@
  ["TK-131 Init's words send him to RAM's settings again (nav.js MAC_KEPT, REV-TRACK-2Cc's Medium)", "nav.js", "(\\u2026 \\u203a Watched all the time on ${MAC_NAME} stops that)", "(RAM's settings or the pin stop that)"],
  ["TK-132 a tab's close with no ✕ on Init says the older words (main.js tabClose)", "main.js", "this.say(t.mac && t.always ? MAC_KEPT : `", "this.say(`"],
  ["TK-133 the lens's target holds the ids of the target's processes, as its key does: each new one a change of target (treevis.js NL, REV-TRACK-2Cc's Low)", "treevis.js", "${searched ? String(o.text ?? o.find ?? \"\") : \"\"}`) : lens;", "${[...P].sort().join(\",\")}`) : lens;"],
- ["TK-134 under a target no files row is kept as drawn while its light waits (main.js filesFollow drawnOK; REV-TRACK-2Cc's scratch fix's gap)", "main.js", "drawnOK = tk === null || (this.filesDrawnTk ?? null) === tk;", "drawnOK = tk === null;"],
+ ["TK-134 under a target no files row is kept as drawn while its light waits (main.js filesFollow; re-aimed FIX-2Ce: drawnOK went, every held row kept as drawn unless a process that left view touched it)", "main.js", "      if (old) { out.push(old); if (old !== r) moved = true; }", "      if (false) { out.push(old); if (old !== r) moved = true; }"],
  ["TK-135 the set a search keeps while its pass goes on narrows to no text (filter.js kept)", "filter.js", "set(\"\", d.set.found, d.find)", "set(\"\", d.set.found)"],
  ["TK-136 narrowLens keeps no target (lens.js)", "lens.js", "key: `${lens ? lens.key : \"*\"}|${ids}`, target };", "key: `${lens ? lens.key : \"*\"}|${ids}` };"],
  ["TK-137 a Q's copy ending before comet-core answers drops a space watched all the time from comet.open again (nav.js openWithout, REV-TRACK-2Cc's Nit)", "nav.js", "spaces: list.filter(s => !ids.includes(s?.id) || s?.always === true), ask: true", "spaces: list.filter(s => !ids.includes(s?.id)), ask: true"]
