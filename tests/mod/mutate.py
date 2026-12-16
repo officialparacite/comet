@@ -372,6 +372,8 @@ LIST_SUITES["muts-fix2cc-open.json"] = "track2c.mjs"
 # ((FIX-2Cc, found measuring the stage room on the Cloud Desktop) No gap collection right after another: the heap grown
 # NEAR_GROWN or less since the last (fix2cc.mjs 5; 2-4 keep the needed ones).)
 LIST_SUITES["muts-fix2cc-guard.json"] = "fix2cc.mjs"
+# ((FIX-2Cc, REV-MEM-2C3's Medium) nearNow on a stage gap's first pass only (fix2cc.mjs 6; 2-5 the collections it takes).)
+LIST_SUITES["muts-fix2cc-gap.json"] = "fix2cc.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

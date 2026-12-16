@@ -1660,7 +1660,10 @@ export class Monitor {
       // GAP_ROOM at least (pump.js roomOf).)
       // ((MEM-2C3f) The largest of GAP_ROOM, its last run's scaled by this picture's entries over that run's, and the
       // estimate, run or not.)
-      if (left <= 0) { const gc = pump("gap") >= PUMP_GC_MS || nearNow("gap", roomOf(this.al, stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }
+      // ((FIX-2Cc, REV-MEM-2C3's Medium) nearNow on the first pass only: the second pass returns whatever it finds and the
+      // stage runs in its task, so a collection nearNow took there shared the stage's task (a 500 ms cut on the Cloud
+      // Desktop). Its pump stays (RENDERCUT-2Cc's), as right after a collection the pump's 4 MiB takes none.)
+      if (left <= 0) { const gc = pump("gap") >= PUMP_GC_MS || (!regap && nearNow("gap", roomOf(this.al, stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS); if (!gc || regap) return; regap = true; continue; }
       await this.chainIdle(St, cx.sleep(left));
     }
   }

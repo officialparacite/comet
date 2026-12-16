@@ -182,8 +182,8 @@
  [
   "RC-6a (RENDERCUT-2C, plant-rc1's cut task) a stage gap's pump that took a collection shares its turn with the stage",
   "main.js",
-  "      if (left <= 0) { const gc = pump(\"gap\") >= PUMP_GC_MS || nearNow(\"gap\", roomOf(this.al, stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }",
-  "      if (left <= 0) { const gc = pump(\"gap\") >= PUMP_GC_MS || nearNow(\"gap\", roomOf(this.al, stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS; return; }"
+  "      if (left <= 0) { const gc = pump(\"gap\") >= PUMP_GC_MS || (!regap && nearNow(\"gap\", roomOf(this.al, stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS); if (!gc || regap) return; regap = true; continue; }",
+  "      if (left <= 0) { const gc = pump(\"gap\") >= PUMP_GC_MS || (!regap && nearNow(\"gap\", roomOf(this.al, stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS); return; }"
  ],
  [
   "RC-6b (plant-rc1) the answer's apply in the turn its pump's collection had",

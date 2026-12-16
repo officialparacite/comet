@@ -17,6 +17,9 @@
 // 5. (Found measuring 1 on the Cloud Desktop) No gap collection right after another: the heap grown 2 MiB or less since
 //    what the last collection left, none (it would free and move the threshold next to nothing); two staged pictures at
 //    that heap take none at their gaps (c50b7a8d and 5d5557c4: one at each); sections 2-4's still come.
+// 6. (REV-MEM-2C3's Medium) A gap's second pass takes no collection through nearNow: the heap 5 MiB up between the
+//    passes (past NEAR_GROWN), a room over half of what the first left: one collection, a turn, the pump, the stage
+//    (e17f69c6: a second collection, the stage in its task).
 // Run: node tests/mod/fix2cc.mjs; FIX2CC_ONLY=n runs one section.
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -263,6 +266,49 @@ if (on(5)) {
     noErrors(w);
   } finally { P.forgetPump(); }
   pass("5: no gap collection right after another (the heap grown 2 MiB or less since the last): the rule's boundaries; two staged pictures at the heap the last collection left took none");
+}
+
+// ---- 6. A gap's second pass takes no collection through nearNow (REV-MEM-2C3's Medium) -------------------------------
+// (RENDERCUT-2Cc's second pass returns whatever it finds, and the stage then runs in its task: nearNow there put a
+// collection in the stage's task.) One copy over 4,000 entries: picture 1's tree +40 MiB (the tree's room 40 MiB after
+// it); picture 2 with the heap 35 MiB under the threshold (165): its first gap pass collects (leaving 60: the threshold
+// 90), then 5 MiB more come before the second pass (a render's, another copy's), so the heap is 65, 25 under 90 and over
+// NEAR_GROWN past 60; its tree adds 20 MiB. The second pass only pumps and the tree runs, one collection in that gap and
+// none inside. On e17f69c6 (NEAR_GROWN's guard alone) the second pass collected too and the tree ran in its task.
+if (on(6)) {
+  const P = await import(modFile("pump"));
+  P.forgetPump();
+  try {
+    const { w, lay } = await copies(false), at0 = H().clock;
+    const st = { U: 0, now: null, bump: 0 }, ev = [], inside = [], trees = [], asked = [];
+    staged(P, lay, st, inside, trees, asked, p => (p?.seq === 1 ? 40 : p?.seq === 2 ? 20 : 0) * MiB);
+    const wasTL = lay.treeLay;
+    lay.treeLay = function (...a) { if (this.layCopy && this.stage && !this.stage.relay) ev.push(`tree:${this.stage.pic?.seq}`); return wasTL.apply(this, a); };
+    const wasCI = lay.chainIdle;
+    lay.chainIdle = function (St, p) { ev.push("sleep"); if (st.bump) { st.U += st.bump; st.bump = 0; } return wasCI.call(this, St, p); };
+    heapOf(P, st, asked, 110);
+    P.PUMP.trace = { push: where => ev.push(where) };
+    // (The gap's collection leaves st.now; the next sleep then brings st.bump more.)
+    const wasC = P.PUMP.collect;
+    P.PUMP.collect = where => { const r = wasC(where); if (where === "now:gap" && st.afterGap) st.bump = st.afterGap; return r; };
+    st.U = 40 * MiB;
+    await play(w, lay, pic(RIFTS, 1, at0 + 700, 100, 3900));
+    assert(trees.some(t => t.seq === 1) && !inside.length, `(6: picture 1's tree staged, +40 MiB, far from the threshold: ${JSON.stringify(trees)}, ${JSON.stringify(inside)})`);
+    st.U = 130 * MiB; st.now = 60 * MiB; st.afterGap = 5 * MiB;
+    const e0 = ev.length;
+    await play(w, lay, pic(RIFTS, 2, at0 + 1400, 100, 3900));
+    const e = ev.slice(e0), i = e.indexOf("tree:2");
+    assert(i > 0, `(6: picture 2's tree laid out in a stage: ${JSON.stringify(e.slice(0, 40))})`);
+    let j = i - 1;
+    while (j >= 0 && !/^tree:/.test(e[j])) j--;
+    const gap = e.slice(j + 1, i + 1).filter(x => x === "sleep" || x === "gap" || x === "now:gap" || x === "tree:2");
+    // (The gap right before the tree: from the last sleep run of that gap's passes.)
+    const n = gap.filter(x => x === "now:gap").length;
+    assert(n === 1 && gap[gap.length - 2] === "gap" && gap[gap.length - 3] === "sleep", `6: the gap before picture 2's tree: one collection, then a turn, then a pump and the tree (${JSON.stringify(gap.slice(-8))}; e17f69c6: two, the second followed by the tree in its task)`);
+    assert(!inside.length, `6: no collection inside a stage (${JSON.stringify(inside)})`);
+    noErrors(w);
+  } finally { P.forgetPump(); }
+  pass("6: a gap's second pass takes no collection through nearNow: one collection in its first pass, then a turn, then the second pass's pump and the stage (the heap 5 MiB up between the passes, past NEAR_GROWN)");
 }
 
 console.log(`fix2cc: ${passed} passed`);
