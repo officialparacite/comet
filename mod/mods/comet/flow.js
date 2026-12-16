@@ -566,6 +566,9 @@ export class Flow {
         if (turn !== null && !turn.stay.has(t.pr.id)) {
           if (!this.ripples.some(r => r.key === t.row.key && !r.mid && turn.stay.has(r.by) && (r.first ?? r.start + RIPPLE_MS) > now))
             this.ripple(t.row, t.pr, t.did, now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), null, sens.has(t.path) || Boolean(t.row.sens), t.path, now, t.det);
+          // ((FIX-2Ce, item 3) Its row lit in the turn's frame: its Row life from it (litOf), the files Inspector and the chips
+          // with it, not from its touch.)
+          this.litSet(t.path, t.t, now);
           continue;
         }
         const land = this.landOf(t.pr.id, now), sensT = sens.has(t.path) || Boolean(t.row.sens), c = this.byId.get(t.pr.id);
@@ -638,6 +641,17 @@ export class Flow {
       for (const k of [...this.waiting.keys()]) { const by = this.waitBy.get(k), was = by ? new Set(by) : null; if (!kept(by)) { park(true, k, was); this.waiting.delete(k); this.waitBy.delete(k); this.shown = true; } }
       for (const k of [...this.lights.keys()]) { const by = this.lightBy.get(k), was = by ? new Set(by) : null; if (!kept(by)) { park(false, k, was); this.lights.delete(k); this.lightBy.delete(k); } }
       for (const r of this.ripples) if (!r.mid && !S.has(r.by)) r.mid = true;
+      // ((FIX-2Ce, item 3; REV-FIX-2Ca's issue 3) A row lit at the turn (its own row, live in the turn's layout, no wait or
+      // light of a staying process left on it) whose touch's light was still to come (kept: litSet) counts its Row life, and
+      // the files Inspector's and the chips' that follow it, from the turn's frame, the frame that lit it: from the light the
+      // turn let go of, it ran up to a second long (a returning process's light behind its growing cable; 390 ms in probe 91).
+      // Not a row the turn doesn't light (a leaving process's alone, plain or not drawn: its light stays to come, so it counts
+      // from the frame that lights it, should that process come back).)
+      if (this.lit.size) for (const [p, r] of this.lit) {
+        if (!(r.at > now)) continue;
+        const k = L?.rowOf instanceof Map ? L.rowOf.get(p) : undefined, row = k === undefined || !(L.row instanceof Map) ? null : L.row.get(k);
+        if (row && row.live && !(this.waiting.get(k) > now) && this.lightAt(k, now) === null) { r.at = now; this.relit.add(p); }
+      }
       this.changed = true;
     }
     this.now = now;

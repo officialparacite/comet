@@ -2044,4 +2044,121 @@ if (on(23)) {
   pass("23: an ended command's cable takes no slot at a turn: one or three commands of T1's that ended while T3 was tracked get no cable at the ✕, and the other cables' exits are the never-narrowed view's from the ✕'s frame on, ssh's head (back at once) landed");
 }
 
+// ---- 24. ((FIX-2Ce, item 3; REV-FIX-2Ca's issue 3) a row lit at a turn lives its Row life from the frame that lit it -----
+// (FIX-2Ca's turn lit a row whose light was still on its way, but its Row life counted from that light (390 ms on in probe
+// 91, up to a second behind a growing cable), so it lived longer than Row life, the files Inspector and the chips with it;
+// and a returning process's touch in the turn's own picture counted from the touch, so less.) Row life 2 s; no alert; rg
+// (T3) busy, ssh's other touches as ever: (a) a new command of T1's, cp, writes src/cp2.rs once (its cable growing, its
+// light about 1 s off), T3 is tracked at once and the chip's ✕ comes 0.6 s after cp's picture: src/cp2.rs (cp back as it
+// stands) lit in the ✕'s frame, drawn lit, listed and counted by the chips until 2 s after that frame and gone from all three
+// 0.3 s after it; (b) RAM's untrack with the picture of ssh's one write of src/n2.rs (0.3 s old) in the same turn: lit in
+// that frame, the same; (c) as (a) in the whole space's view (tree.js: T1's rows drawn plain while T3 is tracked, so
+// src/cp2.rs has a row the narrowing's start doesn't light: its light stays to come). Fails on cae6558a and 0de7b4f5 ((a, c)
+// still lit 0.3 s after its Row life; (b) gone before it). (d) A row the turn doesn't light (rg's read just taken at the
+// ✕, rg staying): lit when its ripple arrives, its Row life from that light (fails on cae6558a: lit at once).
+if (on(24)) {
+  const CP2 = "1@5/cp", N2 = "src/n2.rs";
+  const kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
+  const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of kidsOf(n)) walk(k, out); return out; };
+  const look = (v, m, p) => {
+    const k = m.L?.rowOf?.get(p), n = k === undefined ? null : S.tree(v).all.find(x => S.idOf(x) === `row:${k}`);
+    if (!n) return null;
+    const all = walk(n);
+    return { frame: all.map(x => x.ops?.find(o => o[0] === "border_color")?.[1]).find(Boolean) ?? null, icons: all.map(x => x.ops?.find(o => o[0] === "src")?.[1]).filter(Boolean).map(x => String(x).split("/").pop().replace(".svg", "")) };
+  };
+  const litIn = (L, c) => Boolean(L) && String(L.frame).startsWith(c) && L.icons.some(i => i === "eye" || i === "pencil" || i === "plus");
+  // (The chips' count of written files, the write and new chips together.)
+  const wrote = v => { const c = counts(v); return (c.write ?? 0) + (c.new ?? 0); };
+  for (const how of ["a", "c", "b"]) {
+    if (!part(how)) continue;
+    const what = how === "a" ? "24a the ✕ 0.6 s after a new command's write, its light still behind its cable" : how === "c" ? "24c the same in the whole space's view (T1's rows drawn plain while T3 is tracked)" : "24b RAM's untrack with ssh's write in the same turn's picture";
+    const path = how === "b" ? N2 : "src/cp2.rs";
+    const { w, all, m } = await open("layout", { shared: { "comet.rowlife": 2 } });
+    if (how === "c") S.call(w.root, "event", cx => m.filters.setDead("gray", cx));
+    let o = {};
+    const mk = (s, T) => {
+      const p = scene(s, T, { rg: true }); p.alerts = []; p.unseen = 0; p.outside = [];
+      p.procs = p.procs.map(x => x.id === SSH ? { ...x, at: "src/t1.rs", files: x.files.filter(f => f[0] !== KEY), places: x.places.filter(f => f[0] !== KEY) } : x);
+      if (o.cpAt != null && T >= o.cpAt) {
+        const t = o.cpAt - 10, first = T < o.cpAt + 1;
+        p.procs.push(proc(CP2, "cp", { terminal: T1, argv: ["cp", "a", path], started: o.cpAt - 20, at: path, files: [[path, 1, t]], places: first ? [[path, "write", t]] : [] }));
+        p.files.push(entry(path, [row(CP2, "write", t)]));
+      }
+      if (o.n2At != null && T >= o.n2At) {
+        const t = o.n2At - 300, first = T < o.n2At + 1;
+        p.procs = p.procs.map(x => x.id === SSH ? { ...x, files: [...x.files, [N2, 1, t]], places: first ? [...x.places, [N2, "write", t]] : x.places } : x);
+        p.files.push(entry(N2, [row(SSH, "write", t)]));
+      }
+      return p;
+    };
+    const frames = async ms => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(mk(w.seq, H().clock)); } await all(50); } };
+    await frames(1500);
+    assert(m.L?.rowlife === 2, `(${what}: Row life 2 s: ${m.L?.rowlife})`);
+    const sshC = rowOf(m, "src/t1.rs")?.color;
+    if (how !== "b") {
+      o = { cpAt: H().clock }; w.seq++; w.core.push(mk(w.seq, H().clock)); await all(10);
+      const c0 = m.flow.byId.get(CP2);
+      assert(c0 && !c0.grown && m.flow.lightWaits(m.flow.now).has(m.L.rowOf.get(path)), `(${what}: cp's cable growing, src/cp2.rs's light on its way)`);
+      await dropOnButton(all);
+      assert(m.tracked()?.terminal === T3 && (how === "c" ? rowOf(m, path) && !rowOf(m, path).live : look(w.root, m, path) === null), `(${what}: T3 tracked, cp hidden${how === "c" ? ", its row drawn plain" : ""})`);
+      await all(550);
+      const r0 = m.flow.lit.get(path);
+      assert(r0 && r0.at > m.flow.now, `(${what}: src/cp2.rs's kept light still to come at the ✕: ${r0 ? r0.at - m.flow.now : "none"} ms)`);
+      await w.click("top-track-x");
+    } else {
+      await dropOnButton(all); await frames(1000);
+      o = { n2At: H().clock }; S.setShared("comet.track", null); w.seq++; w.core.push(mk(w.seq, H().clock)); await all();
+    }
+    assert(!m.tracked(), `(${what}: untracked)`);
+    const F0 = m.flow.now, cC = rowOf(m, path)?.color ?? sshC, L0 = look(w.root, m, path), n0 = wrote(w.root);
+    assert(litIn(L0, cC), `${what}: ${path} lit in that frame, at once (${JSON.stringify(L0)})`);
+    const seen = [];
+    for (let t = 0; t < 2600; t += 50) {
+      if (t % 250 === 0 && t > 0) { w.seq++; w.core.push(mk(w.seq, H().clock)); }
+      await all(50);
+      seen.push({ t: m.flow.now - F0, lit: litIn(look(w.root, m, path), cC), listed: idsIn(w.root).includes(`files-row:${path}`), n: wrote(w.root) });
+    }
+    const early = seen.filter(x => x.t <= 1800), late = seen.filter(x => x.t >= 2300);
+    const say = a => a.filter((x, i) => i % 4 === 0).map(x => `${x.t}:${x.lit ? "lit" : "-"}${x.listed ? "+l" : ""} ${x.n}`).join(" ");
+    assert(early.every(x => x.lit && x.listed && x.n === n0), `${what}: drawn lit, listed and counted (${n0} written) for its Row life from that frame (gone early before: ${say(seen)})`);
+    // ((c) The whole space's view lists a file whose row life ran out as the plain map has it: there, gone from the lit rows
+    // and the chips.)
+    assert(late.length && late.every(x => !x.lit && (how === "c" || !x.listed) && x.n === n0 - 1), `${what}: gone, from the files Inspector and the chips too, 0.3 s after its Row life from that frame (cae6558a: ${say(seen)})`);
+    noErrors(w);
+  }
+  // (d) A row the turn doesn't light: rg's (staying) read of src/new4.rs just taken at the ✕, its ripple on its way: lit
+  // when its ripple arrives, its Row life from then, not brought forward to the ✕'s frame.
+  if (part("d")) {
+    const what = "24d rg's read just taken at the ✕ (a staying process's ripple on its way)", P = "src/new4.rs";
+    const { w, all, m } = await open("layout", { shared: { "comet.rowlife": 2 } });
+    let at = null;
+    const mk = (s, T) => {
+      const p = scene(s, T, { rg: true }); p.alerts = []; p.unseen = 0; p.outside = [];
+      p.procs = p.procs.map(x => x.id === SSH ? { ...x, at: "src/t1.rs", files: x.files.filter(f => f[0] !== KEY), places: x.places.filter(f => f[0] !== KEY) } : x);
+      if (at !== null && T >= at) { const t = at - 30, first = T < at + 1; p.procs = p.procs.map(x => x.id === RG ? { ...x, files: [...x.files, [P, 1, t]], places: first ? [...x.places, [P, "read", t]] : x.places } : x); p.files.push(entry(P, [row(RG, "read", t)])); }
+      return p;
+    };
+    const frames = async ms => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(mk(w.seq, H().clock)); } await all(50); } };
+    await frames(1500); await dropOnButton(all); await frames(1000);
+    const rgC = rowOf(m, "src/t3.rs")?.color;
+    at = H().clock; w.seq++; w.core.push(mk(w.seq, H().clock)); await all(10);
+    assert(m.tracked()?.terminal === T3 && m.flow.lightWaits(m.flow.now).has(m.L.rowOf.get(P)), `(${what}: T3 tracked, the light on its way before the ✕)`);
+    await w.click("top-track-x");
+    assert(!m.tracked(), `(${what}: untracked)`);
+    const F0 = m.flow.now, seen = [];
+    for (let t = 0; t < 3000; t += 50) {
+      if (t % 250 === 0 && t > 0) { w.seq++; w.core.push(mk(w.seq, H().clock)); }
+      await all(50);
+      seen.push({ t: m.flow.now - F0, lit: litIn(look(w.root, m, P), rgC), listed: idsIn(w.root).includes(`files-row:${P}`), n: counts(w.root).read });
+    }
+    const on = seen.find(x => x.lit)?.t, say = a => a.filter((x, i) => i % 4 === 0).map(x => `${x.t}:${x.lit ? "lit" : "-"}${x.listed ? "+l" : ""} ${x.n}`).join(" ");
+    assert(Number.isFinite(on) && on >= 150, `${what}: lit when its ripple arrives, not in the ✕'s frame (cae6558a: ${say(seen)})`);
+    const n1 = seen.find(x => x.t === on).n;
+    assert(seen.filter(x => x.t >= on && x.t <= on + 1800).every(x => x.lit && x.listed && x.n === n1), `${what}: lit, listed and counted for its Row life from its light (${say(seen)})`);
+    assert(seen.some(x => x.t >= on + 2300) && seen.filter(x => x.t >= on + 2300).every(x => !x.lit && !x.listed && x.n === n1 - 1), `${what}: gone 0.3 s after its Row life from its light (${say(seen)})`);
+    noErrors(w);
+  }
+  pass("24: a row lit at a turn lives its Row life from the frame that lit it: a returning command's row whose light was still behind its cable (in the whole space's view too), and ssh's write in the turn's own picture, lit, listed and counted for Row life from that frame and gone after it; a staying process's row, lit when its ripple arrives, from that light");
+}
+
 console.log(`\n${passed} passed`);
