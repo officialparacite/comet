@@ -152,14 +152,21 @@ export const partsOf = x => Array.isArray(x?.kinds) && x.kinds.length > 1 ? x.ki
  * (the turn's layout has none of it), a fresh one's shows at once, and a staying one's lights when its own light comes;
  * its red too (`sens`, `sensIn`: kept only as drawn while its own toucher's light waits). COLOR_OF(id): a process's colour
  * now, or undefined. */
-export function turnLook(r, rec, pend, kinds, colorOf) {
+// ((FIX-2Cm, items 3 and 4) ALT(k): when REC drew no part of a pending one's kind, that kind as a process drawn as it stands did
+// it ({k, color, id, t}: main.js ownPart, its own touch), or null; the parts then led by the newest touch among them, as the
+// row's own kind leads (list.js kindsOf). ANY: a part of that kind REC drew stands for a pending one whoever's it was (no
+// process left the view: main.js partLooks); at a turn only that process's own (a leaving one's look goes).)
+export function turnLook(r, rec, pend, kinds, colorOf, alt = null, any = false) {
   const file = r.kind === "file";
   const cur = file && Array.isArray(kinds) && kinds.length > 1 ? kinds : partsOf(r), drawn = partsOf(rec), parts = [];
+  let fell = false;
   for (const p of cur) {
     if (!pend.has(p.id)) { parts.push(p); continue; }
-    const q = drawn.find(x => x.id === p.id && (!file || x.k === p.k));
-    if (q) parts.push(q);
+    let q = drawn.find(x => (any || x.id === p.id) && (!file || x.k === p.k)) ?? null;
+    if (!q && file && alt && !parts.some(x => x.k === p.k)) { q = alt(p.k); if (q) fell = true; }
+    if (q && !parts.some(x => x.k === q.k && x.id === q.id)) parts.push(q);
   }
+  if (fell && parts.length > 1) { let i = 0; for (let j = 1; j < parts.length; j++) if (Number.isFinite(parts[j].t) && !(parts[i].t >= parts[j].t)) i = j; if (i > 0) parts.unshift(...parts.splice(i, 1)); }
   const main = parts[0] ?? null, held = r.by != null && pend.has(r.by);
   const sens = Boolean(r.sens) && (rec?.sens === true || !held), sensIn = Boolean(r.sensIn) && (rec?.sensIn === true || !held);
   const tint = p => colorOf(p.id) ?? p.color ?? null;

@@ -257,6 +257,21 @@ export function sameIds(a, b) {
   for (const x of a) if (!b.has(x)) return false;
   return true;
 }
+// ((FIX-2Cm, item 3; the lead's rule, Dec 17: an effect is never drawn before its cause, and no cause's effect waits longer
+// than it must) A ripple's parts: each process whose touch of the row it stands for lights its part of the row (its look,
+// eye or pencil) at its own cause, no sooner and no later. ARR_OF: the ripple's first light (its `first`: the earliest part
+// still to come when it replaced another on its way; else its own arrival); OWN_AT: its own process's part's (`own` when that
+// isn't the first: a process whose ripple replaced another process's lights at its own arrival, not at that one's); ALSO_AT:
+// a touch it stands for (its `at`: no sooner than the ripple carrying it arrives and that process's cable lands); LAST_OF:
+// the last of them, the row's whole light from it (lightAt, lightWaits).)
+export const arrOf = r => r.first ?? r.start + RIPPLE_MS;
+export const ownAt = r => r.own ?? arrOf(r);
+export const alsoAt = (r, a) => a.at ?? arrOf(r);
+export function lastOf(r) {
+  let t = ownAt(r);
+  if (r.also) for (const a of r.also) { const x = alsoAt(r, a); if (x > t) t = x; }
+  return t;
+}
 // The rows from the root down to ROW (their keys, the root first): its parents by key; the root put first when the
 // chain stands alone (a space's folder row not joined yet).
 export function chainOf(L, row) {
@@ -354,7 +369,7 @@ export class Flow {
     this.lit.clear(); this.relit.clear();
     this.kl = {}; this.sid = undefined;
     this.drawnIds = undefined; this.drawnTk = undefined; this.takeIds = undefined; this.takeTk = undefined; this.turn = null;
-    this.parked.clear(); this.parkedR = null; this.waitBy.clear(); this.lightBy.clear(); this.drawnKnown = null; this.handed = null; this.backT = null; this.litWas = null;
+    this.parked.clear(); this.parkedR = null; this.waitBy.clear(); this.lightBy.clear(); this.drawnKnown = null; this.handed = null; this.backT = null; this.litWas = null; this.drawnAt = undefined;
   }
   // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) Another space shown, or the shown one's picture gone (main.js follow, fail):
   // the layout taken and the picture it was of let go with the rest (clear), so nothing holds the old space's layout and
@@ -455,7 +470,8 @@ export class Flow {
       if (this.ripples.some(r => !mine(r)) || this.sparks.some(r => !mine(r))) {
         // ((FIX-2Ci, item 1; REV-FIX-2Ce's issue 1) A ripple of a process the narrowing leaves out hands the row's light on to
         // the touches it stood for of the processes the view shows (hand), so their row waits for them as it waited.)
-        for (const r of this.ripples) if (!mine(r) && !r.mid && r.also && (r.first ?? r.start + RIPPLE_MS) > now) for (const a of r.also) if (P.has(a.id)) this.hand(r.key, a, r.first ?? r.start + RIPPLE_MS, now);
+        // ((FIX-2Cm, item 3) Each at its own part's light.)
+        for (const r of this.ripples) if (!mine(r) && !r.mid && r.also && lastOf(r) > now) for (const a of r.also) if (P.has(a.id) && alsoAt(r, a) > now) this.hand(r.key, a, alsoAt(r, a), now);
         const out = this.ripples.filter(r => !mine(r) && seenThen(r.by)), outS = this.sparks.filter(r => !mine(r) && seenThen(r.by));
         if (out.length || outS.length) { const R = this.parkedR ??= { ripples: [], sparks: [], held: [] }; R.ripples.push(...out); R.sparks.push(...outS); }
         this.ripples = this.ripples.filter(mine); this.sparks = this.sparks.filter(mine); this.changed = true;
@@ -616,8 +632,12 @@ export class Flow {
           if (a.pr.id === t.pr.id) continue;
           if (turn !== null && !turn.stay.has(a.pr.id)) { this.litSet(a.path, a.t, now); continue; }
           for (const k of chainOf(L, t.row) ?? [t.row.key]) { const by = this.waitBy.get(k); if (by?.has(t.pr.id) && this.waiting.get(k) > now) by.add(a.pr.id); }
-          if (rr) { if (a.pr.id !== rr.by) this.alsoOn(rr, { id: a.pr.id, path: a.path, t: a.t }); continue; }
-          if (arr === null) { if (this.lights.get(t.row.key) > now) this.holdBy(this.lightBy, t.row.key, a.pr.id); continue; }
+          // ((FIX-2Cm, item 3; REV-FIX-2Ci's issue 3, probe 83) Its part lights as the ripple carrying it arrives and no sooner
+          // than its own cable lands (alsoOn's `at`), not with the row's first light: in a view never narrowed rg's eye was drawn
+          // on src/plain.rs with ssh's ripple, 200 ms before rg's cable landed; ssh's pencil still lights with ssh's ripple.)
+          if (rr) { if (a.pr.id !== rr.by) this.alsoOn(rr, { id: a.pr.id, path: a.path, t: a.t, at: Math.max(rr.start + RIPPLE_MS, this.landOf(a.pr.id, now)) }, now); continue; }
+          // ((FIX-2Cm, item 3) Past the caps (no ripple: one light a row), the row's light no sooner than its cable lands either.)
+          if (arr === null) { const l = this.lights.get(t.row.key), la = this.landOf(a.pr.id, now); if (l > now || la > now) this.lightLater(t.row.key, Math.max(l ?? -Infinity, la), a.pr.id); continue; }
           this.hand(t.row.key, { id: a.pr.id, path: a.path, t: a.t }, arr, now, false);
         }
       };
@@ -627,7 +647,7 @@ export class Flow {
         // later lights; never over a staying process's ripple on its way to that row (one ripple a row: that one goes on,
         // its row's light with it). A staying one's goes as ever.)
         if (turn !== null && !turn.stay.has(t.pr.id)) {
-          const on = this.ripples.find(r => r.key === t.row.key && !r.mid && turn.stay.has(r.by) && (r.first ?? r.start + RIPPLE_MS) > now), st = (t.b0 ?? now) + Math.min(REPLAY_MS, Math.max(0, t.t - (t.z0 ?? t0)));
+          const on = this.ripples.find(r => r.key === t.row.key && !r.mid && turn.stay.has(r.by) && lastOf(r) > now), st = (t.b0 ?? now) + Math.min(REPLAY_MS, Math.max(0, t.t - (t.z0 ?? t0)));
           if (!on) this.ripple(t.row, t.pr, t.did, st, null, sens.has(t.path) || Boolean(t.row.sens), t.path, now, t.det, t.t);
           // ((FIX-2Ce, item 3) Its row lit in the turn's frame: its Row life from it (litOf), the files Inspector and the chips
           // with it, not from its touch.)
@@ -652,7 +672,8 @@ export class Flow {
         if (this.ripple(t.row, t.pr, t.did, start, fresh, sensT, t.path, null, t.det, t.t)) {
           // ((MOD-2C6) Its light: the ripple's arrival (a row touched again before it arrived lights with the first).)
           const rr = this.ripples[this.ripples.length - 1];
-          if (!rr.mid) this.litSet(t.path, t.t, rr.first ?? rr.start + RIPPLE_MS);
+          // ((FIX-2Cm, item 3) Its own part's light.)
+          if (!rr.mid) this.litSet(t.path, t.t, ownAt(rr));
           if (start + RIPPLE_MS > lit) lit = start + RIPPLE_MS;
           const ws = this.waiting.get(t.row.key);
           if (ws != null && ws > shows) shows = ws;
@@ -772,9 +793,11 @@ export class Flow {
     if (s) s.add(id); else map.set(key, new Set([id]));
   }
   // ((FIX-2Ci, item 1) Touch A ({id, path, t}) of another process among those ripple R stands for (its newest).)
-  alsoOn(r, a) {
+  // ((FIX-2Cm, item 3) A.at: its part's light; one still to come at NOW for that process's earlier touch is kept (its newer
+  // touch lights with it, as a row touched again before its ripple arrived lights as that one arrives).)
+  alsoOn(r, a, now = this.now) {
     const l = r.also ??= [], i = l.findIndex(x => x.id === a.id);
-    if (i < 0) l.push(a); else if (!(l[i].t >= a.t)) l[i] = a;
+    if (i < 0) l.push(a); else if (!(l[i].t >= a.t)) l[i] = alsoAt(r, l[i]) > now ? { ...a, at: l[i].at } : a;
   }
   // ((FIX-2Ci, item 1) Row KEY's light handed on to touch A ({id, path, t}) of a process the view shows, which the ripple
   // that held it stood for (that ripple gone with its own process, or a fresh one's drawn only at a turn): as that ripple
@@ -800,10 +823,27 @@ export class Flow {
   pendingBy(key, now = this.now) {
     const out = new Set();
     // ((FIX-2Ci, item 1) A ripple's light is the touches' it stands for too (its `also`).)
-    for (const r of this.ripples) if (r.key === key && !r.mid && typeof r.by === "string" && (r.first ?? r.start + RIPPLE_MS) > now) { out.add(r.by); if (r.also) for (const a of r.also) out.add(a.id); }
+    // ((FIX-2Cm, item 3) Each part by its own light.)
+    for (const r of this.ripples) if (r.key === key && !r.mid && typeof r.by === "string") { if (ownAt(r) > now) out.add(r.by); if (r.also) for (const a of r.also) if (alsoAt(r, a) > now) out.add(a.id); }
     const w = this.waiting.get(key), l = this.lights.get(key);
     if (w != null && w > now) for (const id of this.waitBy.get(key) ?? []) out.add(id);
     if (l != null && l > now) for (const id of this.lightBy.get(key) ?? []) out.add(id);
+    return out;
+  }
+  /** ((FIX-2Cm, item 3) The rows whose parts light apart at NOW (a Set of keys, or null): a ripple on its way whose parts'
+   * lights aren't all one, or a row's light kept for another process than its ripple's at another time. Until the last
+   * comes, each such row is drawn with the parts whose light has come as they are now and the rest as last drawn (main.js
+   * partLooks), the files Inspector and the chips with it. */
+  apartKeys(now = this.now) {
+    let out = null;
+    for (const r of this.ripples) {
+      if (r.mid || typeof r.by !== "string" || !(lastOf(r) > now)) continue;
+      const o = ownAt(r);
+      let apart = false;
+      if (r.also) for (const a of r.also) if (alsoAt(r, a) !== o && (alsoAt(r, a) > now || o > now)) { apart = true; break; }
+      if (!apart) { const l = this.lights.get(r.key); if (l > now && l !== o) for (const id of this.lightBy.get(r.key) ?? []) if (id !== r.by) { apart = true; break; } }
+      if (apart) (out ??= new Set()).add(r.key);
+    }
     return out;
   }
   // Row ROW's ripple by process PR (DID: what it did) from START: its way from the root (chainOf), the rows on it not shown
@@ -829,12 +869,28 @@ export class Flow {
     // ((MOD-2C4e) A row touched again before its ripple arrived lights as that first one arrives (FIRST: the earliest arrival
     // still to come among the ripples this one replaces): one touched every picture (a file written on) lit once, not put
     // off picture after picture, and the files Inspector and the chips that follow its light with it.)
-    const old = this.ripples.find(x => x.key === row.key && !x.mid && (x.first ?? x.start + RIPPLE_MS) > this.now), first = old ? Math.min(old.first ?? old.start + RIPPLE_MS, start + RIPPLE_MS) : undefined;
+    // ((FIX-2Cm, item 3) One with a part still to come: lastOf. ((FIX-2Cm, item 7; REV-FIX-2Ce's older finding) Or one whose
+    // light came since the last drawn frame (SEEN: that frame's clock), never drawn: a row re-touched in every picture whose
+    // ripple landed between a frame and the next take stayed unlit, the new ripple holding it as last drawn, picture after
+    // picture; it lights as that light, as one touched again before its ripple arrived.)
+    const seen = Math.min(this.now, this.drawnAt ?? this.now);
+    const old = this.ripples.find(x => x.key === row.key && !x.mid && lastOf(x) > seen), A = start + RIPPLE_MS;
     // ((FIX-2Ci, item 1) The touches the ripple it replaces stood for, that one's own (another process's) among them: this one
     // stands for them now (ALSO, {id, path, t}: pendingBy, and handed on at a narrowing that leaves this one's process out).)
-    const also = old && !mid ? [...(old.also ?? []), ...(old.by !== pr.id ? [{ id: old.by, path: old.path, t: old.t }] : [])].filter(a => a.id !== pr.id) : null;
-    const r = { key: row.key, chain, n, by: pr.id, color, did: did ?? null, start, busy: Boolean(row.busy), path, mid: mid !== null || fading, ...lv, ...(first !== undefined ? { first } : {}), ...(det ? { det } : {}),
-      ...(Number.isFinite(tt) ? { t: tt } : {}), ...(also?.length ? { also } : {}) };
+    // ((FIX-2Cm, item 3) Each with its part's light as it had it there (`at`): ssh's write lights with ssh's ripple, which this
+    // one replaced on its way.)
+    const also = old && !mid ? [...(old.also ?? []).map(a => ({ ...a, at: alsoAt(old, a) })), ...(old.by !== pr.id ? [{ id: old.by, path: old.path, t: old.t, at: ownAt(old) }] : [])].filter(a => a.id !== pr.id) : null;
+    // ((FIX-2Cm, item 3; REV-FIX-2Ci's issue 3, probe 87) This process's own part: its earlier touch's light still to come among
+    // those OLD stood for (a row touched again before its ripple arrived lights as that first one arrives), else this ripple's
+    // arrival. Before, every ripple took OLD's arrival (FIRST), another process's too: in section 20's whole view rg's eye was
+    // drawn on src/shared.rs at +436 ms, its ripple replacing ssh's, while rg's cable landed at +620 and its ripple arrived later.)
+    let own = A;
+    if (old) { const mine = old.by === pr.id ? ownAt(old) : (x => x ? alsoAt(old, x) : null)(old.also?.find(a => a.id === pr.id)); if (mine !== null && mine > seen && mine < own) own = mine; }
+    // (FIRST: the row's first light from it, its earliest part not drawn yet.)
+    let first;
+    if (old) { first = own; if (also) for (const a of also) if (a.at > seen && a.at < first) first = a.at; }
+    const r = { key: row.key, chain, n, by: pr.id, color, did: did ?? null, start, busy: Boolean(row.busy), path, mid: mid !== null || fading, ...lv, ...(first !== undefined ? { first } : {}), ...(own !== (first ?? A) ? { own } : {}),
+      ...(det ? { det } : {}), ...(Number.isFinite(tt) ? { t: tt } : {}), ...(also?.length ? { also } : {}) };
     this.ripples = [...was, r];
     this.sparks = [...this.sparks.filter(s => s.key !== row.key), { key: row.key, by: pr.id, color, start: start + RIPPLE_MS, did: did ?? null, path, ...lv, ...(det ? { det } : {}) }];
     this.changed = true;
@@ -1095,6 +1151,8 @@ export class Flow {
     if (this.waiting.size) for (const [k, t] of this.waiting) if (t <= now) { this.waiting.delete(k); this.waitBy.delete(k); this.shown = true; this.changed = true; }
     if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.lights.delete(k); this.lightBy.delete(k); this.changed = true; }
     const over = Math.max(TRACE_MS, PULSE_MS, FLASH_MS);
+    // ((FIX-2Cm, item 3) A ripple whose drawing is over with a part still to come leaves that light on its row (lights).)
+    for (const r of this.ripples) if (!(now < r.start + RIPPLE_MS + over) && !r.mid && lastOf(r) > now) { if (ownAt(r) > now) this.lightLater(r.key, ownAt(r), r.by); for (const a of r.also ?? []) if (alsoAt(r, a) > now) this.lightLater(r.key, alsoAt(r, a), a.id); }
     this.ripples = this.ripples.filter(r => now < r.start + RIPPLE_MS + over);
     this.sparks = this.sparks.filter(s => now < s.start + SPARK_MS + LAND_MS);
     const L = this.L;
@@ -1110,6 +1168,8 @@ export class Flow {
   drew(L) {
     if (L !== this.took) return;
     this.drawnIds = this.takeIds; this.drawnTk = this.takeTk; this.drawnKnown = this.known;
+    // ((FIX-2Cm, item 7) Its clock: a light that comes after it isn't drawn yet (ripple's OLD).)
+    this.drawnAt = this.now;
     // (DRAWN_N: how many frames have drawn the layout taken last, for main.js filesFollow's rows as last drawn.)
     this.drawnN = (this.drawnN ?? 0) + 1;
     if (this.parked.size) this.parked.clear();
@@ -1123,7 +1183,8 @@ export class Flow {
   /** When row KEY's light comes (its colour, its kind icon: its ripple arriving, ms), or null when it isn't waiting. */
   lightAt(key, now = this.now) {
     let t = null;
-    for (const r of this.ripples) { const a = r.first ?? r.start + RIPPLE_MS; if (r.key === key && !r.mid && a > now && !(t >= a)) t = a; }
+    // ((FIX-2Cm, item 3) Its last part's: the row as last drawn till then, each part lit at its own (main.js partLooks).)
+    for (const r of this.ripples) { if (r.key !== key || r.mid) continue; const a = lastOf(r); if (a > now && !(t >= a)) t = a; }
     const w = this.lights.get(key);
     if (w != null && w > now && !(t >= w)) t = w;
     return t;
@@ -1135,7 +1196,7 @@ export class Flow {
   lightWaits(now = this.now) {
     const out = new Map();
     for (const [k, t] of this.waiting) if (t > now) out.set(k, t);
-    for (const r of this.ripples) { const a = r.first ?? r.start + RIPPLE_MS; if (!r.mid && a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }
+    for (const r of this.ripples) { if (r.mid) continue; const a = lastOf(r); if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }
     for (const [k, t] of this.lights) if (t > now && !(out.get(k) >= t)) out.set(k, t);
     return out;
   }

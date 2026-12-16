@@ -1,350 +1,350 @@
 [
- [
-  "comment only (must survive)",
-  "flow.js",
-  "// The flow in tree mode, round 2 (part F2,",
-  "// The flow in tree mode, round two (part F2,"
- ],
- [
-  "F2-1 cables end at the root row's top, not its input",
-  "flow.js",
-  "const narrow = geo.tier === \"narrow\", inp = inpOf(rb),",
-  "const narrow = geo.tier === \"narrow\", inp = { x: rb.x, y: rb.y },"
- ],
- [
-  "F2-2 narrow joins as far back as wide",
-  "flow.js",
-  "J = { x: inp.x - (narrow ? JOIN_IN_NARROW : JOIN_IN), y: inp.y };",
-  "J = { x: inp.x - JOIN_IN, y: inp.y };"
- ],
- [
-  "F2-3 exits not centred on the prism's middle",
-  "flow.js",
-  "y0 = P.y + P.h / 2 - step * (n - 1) / 2;",
-  "y0 = P.y + P.h / 2;"
- ],
- [
-  "F2-4 narrow exits from the prism's middle",
-  "flow.js",
-  "y0 = (geo.tree?.y ?? P.y) + NARROW_TOP;",
-  "y0 = P.y + P.h / 2;"
- ],
- [
-  "F2-5 (re-aimed FIXF-2: the heads at the video's place) the heads halfway down their cables at wide",
-  "flow.js",
-  "c.u = narrow ? HEAD_U_NARROW : HEAD_U;",
-  "c.u = narrow ? HEAD_U_NARROW : 0.5;"
- ],
- [
-  "F2-6 exits in the picture's order, not by hue",
-  "flow.js",
-  "cables.sort((a, b) => spectrumOf(a.color) - spectrumOf(b.color) || C.order.get(a.id) - C.order.get(b.id));",
-  "cables.sort((a, b) => C.order.get(a.id) - C.order.get(b.id));"
- ],
- [
-  "F2-7 a cable for a process resting past 3 s",
-  "flow.js",
-  "      const rests = !last || now - last.t > REST_MS;\n",
-  "      const rests = !last;\n"
- ],
- [
-  "F2-8 a cable grown at once",
-  "flow.js",
-  "c.g = smooth((now - c.born) / GROW_MS);",
-  "c.g = 1;"
- ],
- [
-  "F2-9 a moved place never taken by a head",
-  "flow.js",
-  "if (h.to.x !== c.to.x || h.to.y !== c.to.y) { h.to = c.to; if (c.grown) { h.landed = false; h.at = now; } }",
-  "if (!h.to) h.to = c.to;"
- ],
- [
-  "F2-10 the geometry never placed again",
-  "flow.js",
-  "    if (sig === this.gsig) return false;\n",
-  "    if (this.gsig !== null) return false;\n"
- ],
- [
-  "F2-11 a new place mid-glide stops the head",
-  "flow.js",
-  "if (c.grown) { h.landed = false; h.at = now; }",
-  "if (c.grown) { h.landed = false; h.at = now; h.ux = 0; h.uy = 0; }"
- ],
- [
-  "F2-12 a gliding head never lands",
-  "flow.js",
-  "if (Math.hypot(ax.d, ay.d) <= LAND && Math.hypot(ax.u, ay.u) * FLOW_FRAME <= LAND)",
-  "if (Math.hypot(ax.d, ay.d) <= 0 && Math.hypot(ax.u, ay.u) * FLOW_FRAME <= LAND)"
- ],
- [
-  "F2-13 a ripple's way from the file up",
-  "flow.js",
-  "  return keys.reverse();\n",
-  "  return keys;\n"
- ],
- [
-  "F2-14 the ripple's arrival grows with the depth (re-aimed MOD-2C4e)",
-  "flow.js",
-  "for (const r of this.ripples) { const a = r.first ?? r.start + RIPPLE_MS; if (r.key === key",
-  "for (const r of this.ripples) { const a = r.first ?? r.start + RIPPLE_MS * r.n / 3; if (r.key === key"
- ],
- [
-  "F2-15 a row waits till the ripple reaches it, not its parent",
-  "flow.js",
-  "const t = start + RIPPLE_MS * (i - 1) / n, w = this.waiting.get(k);",
-  "const t = start + RIPPLE_MS * i / n, w = this.waiting.get(k);"
- ],
- [
-  "F2-16 a new row with no ripple shows before its parent",
-  "flow.js",
-  "if (pw != null && pw > now && !(w >= pw)) { this.waiting.set(r.key, pw);",
-  "if (false) { this.waiting.set(r.key, pw);"
- ],
- [
-  "F2-17 no cap a process",
-  "flow.js",
-  "if (at.length >= RIPPLES_MAX || at.filter(r => r.by === pr.id).length >= RIPPLES_PER) return false;",
-  "if (at.length >= RIPPLES_MAX) return false;"
- ],
- [
-  "F2-18 no cap in all",
-  "flow.js",
-  "if (at.length >= RIPPLES_MAX || at.filter(r => r.by === pr.id).length >= RIPPLES_PER) return false;",
-  "if (at.filter(r => r.by === pr.id).length >= RIPPLES_PER) return false;"
- ],
- [
-  "F2-19 a picture's touches all at once (no rhythm) (re-aimed MOD-2C4e) (re-aimed MOD-2C4g) (re-aimed FIX-2Ci: its line changed)",
-  "flow.js",
-  "const base = Math.max((t.b0 ?? now) + Math.min(REPLAY_MS, Math.max(0, t.t - (t.z0 ?? t0))), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
-  "const base = Math.max(now, land);"
- ],
- [
-  "F2-20 a sensitive file's ripple in its process's colour",
-  "flow.js",
-  "const n = chain.length - 1, color = sens ? RED : procColor(pr);",
-  "const n = chain.length - 1, color = procColor(pr);"
- ],
- [
-  "F2-21 a folded busy row never pulses (re-aimed MERGE-2M2d2: the ripple carries its path)",
-  "flow.js",
-  "start, busy: Boolean(row.busy), path,",
-  "start, busy: false, path,"
- ],
- [
-  "F2-22 the same picture again ripples again (re-aimed FIX-2Ci: its line changed)",
-  "flow.js",
-  "    const newPic = pic !== this.pic;\n",
-  "    const newPic = true;\n"
- ],
- [
-  "F2-23 follow's oldest ripple",
-  "flow.js",
-  "if (r.start <= now && (!best || r.start >= best.start)) best = r;",
-  "if (r.start <= now && (!best || r.start < best.start)) best = r;"
- ],
- [
-  "F2-24 rows that waited never told shown",
-  "flow.js",
-  "if (t <= now) { this.waiting.delete(k); this.waitBy.delete(k); this.shown = true; this.changed = true; }",
-  "if (t <= now) { this.waiting.delete(k); this.waitBy.delete(k); this.changed = true; }"
- ],
- [
-  "F2-25 beads flow for any grown cable (re-aimed MERGE-2M2d2: a cable the chips hide flows no beads)",
-  "flow.js",
-  "flows(now = this.now) { return this.cables.some(c => c.running && c.grown && now - c.at <= REST_MS && (c.kTo ?? 1) > 0); }",
-  "flows(now = this.now) { return this.cables.some(c => c.grown); }"
- ],
- [
-  "F2-26 T2's where not asked",
-  "flow.js",
-  "  if (typeof L?.where === \"function\" && typeof path === \"string\") { const r = L.where(path); if (r && r.key != null) return r; }\n",
-  ""
- ],
- [
-  "F2-27 sparks fly past the second pillar",
-  "flowdraw.js",
-  "x1 = P2.x + Math.min(4, P2.w / 2);",
-  "x1 = P2.x + P2.w + 60;"
- ],
- [
-  "F2-28 a spark lands past the pillar",
-  "flowdraw.js",
-  "dotEl(P2.x + Math.min(6, P2.w / 2 + 2), a.y, 3 * text,",
-  "dotEl(P2.x + P2.w + 30, a.y, 3 * text,"
- ],
- [
-  "F2-29 flashes not at their process's level",
-  "flowdraw.js",
-  "kids.push(boxEl(b, 2, alpha(r.color, q50(FLASH_O * (1 - gq / FLASH_MS) * o)), FLASH_W));",
-  "kids.push(boxEl(b, 2, alpha(r.color, q50(FLASH_O * (1 - gq / FLASH_MS))), FLASH_W));"
- ],
- [
-  "F2-30 the port white for one cable",
-  "flowdraw.js",
-  "on.length === 1 ? on[0].color : WHITE",
-  "WHITE"
- ],
- [
-  "F2-31 the port before a cable reaches the join (re-aimed MERGE-2M2d2: the port also waits for a cable the chips show)",
-  "flowdraw.js",
-  "const on = flow.cables.filter(c => flow.plugged(c) && flow.level(c, now) > 0), J = flow.join;",
-  "const on = flow.cables.filter(c => flow.level(c, now) > 0), J = flow.join;"
- ],
- [
-  "F2-32 beads at full for a faded cable",
-  "flowdraw.js",
-  "alpha(c.color, Math.min(1, fade(\"cable\", c.id)))",
-  "alpha(c.color, 1)"
- ],
- [
-  "F2-33 thin pillars drawn as glass",
-  "flowdraw.js",
-  "  if (R.w < GLASS_LEAST) {\n",
-  "  if (R.w < 0) {\n"
- ],
- [
-  "F2-34 a ripple's levels at half its time",
-  "flowdraw.js",
-  "Math.ceil(Math.max(1e-9, age) / (RIPPLE_MS / r.n))));",
-  "Math.ceil(Math.max(1e-9, age) / (RIPPLE_MS / 2))));"
- ],
- [
-  "F2-35 the ripple's front a level behind",
-  "flowdraw.js",
-  "const f = Math.max(0, Math.min(1, age / (RIPPLE_MS / r.n) - (lv - 1))), a = W.ends[lv - 1], b = W.ends[lv];",
-  "const f = 0, a = W.ends[lv - 1], b = W.ends[lv];"
- ],
- [
-  "F2-36 cables not through their paints' level (a going one at full)",
-  "flowdraw.js",
-  "const o = Math.min(1, q50(flow.level(c, now)) * fade(\"cable\", c.id));",
-  "const o = Math.min(1, fade(\"cable\", c.id));"
- ],
- [
-  "F2-37 follow without the frame's cx",
-  "main.js",
-  "if (typeof this.followTo === \"function\") this.followTo(r.key, cx);",
-  "if (typeof this.followTo === \"function\") this.followTo(r.key);"
- ],
- [
-  "F2-38 follow told every frame",
-  "main.js",
-  "    if (!r || r === this.followRipple) return;\n",
-  "    if (!r) return;\n"
- ],
- [
-  "F2-39 rows that waited never drawn again (re-aimed MOD-2C4e)",
-  "main.js",
-  "    part?.world?.set_props(key);\n    part?.meters?.set_props(key);\n    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) The files Inspector's rows",
-  "    void part;\n    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) The files Inspector's rows"
- ],
- [
-  "F2-40 the flow's frames never stop",
-  "main.js",
-  "    if (!F.moving(F.now) && !easing) return;\n    this.flowWait = true;",
-  "    this.flowWait = true;"
- ],
- [
-  "F2-41 a frame timer per draw",
-  "main.js",
-  "    if (this.flowWait || !F || !cx?.timer || this.closed || this.offScreen()) return;\n    // ((PT) And while",
-  "    if (!F || !cx?.timer || this.closed || this.offScreen()) return;\n    // ((PT) And while"
- ],
- [
-  "F2-42 an ended process's cable never fades (at full till KEEP_MS) (re-aimed FIX-2Ca: its line changed)",
-  "flow.js",
-  "      c.ends = pr.running && !rests ? null : c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : Math.max(now, c.born + GROW_MS));",
-  "      c.ends = null;"
- ],
- [
-  "F2-43 the fade drawn at full until the cable goes (re-aimed MERGE-2M2d2: the level times the chips' lens)",
-  "flow.js",
-  "level(c, now = this.now) { return (c?.ends == null || now <= c.ends ? 1 : Math.max(0, 1 - smooth((now - c.ends) / GONE_MS))) * this.lensAt(c, now); }",
-  "level(c, now = this.now) { return this.lensAt(c, now); }"
- ],
- [
-  "F2-44 a faded cable never dropped between pictures",
-  "flow.js",
-  "    if (this.cables.some(c => this.over(c, now))) {",
-  "    if (false) {"
- ],
- [
-  "F2-45 no frames for the fade",
-  "flow.js",
-  "    if (this.cables.some(c => c.ends != null)) return true;\n",
-  ""
- ],
- [
-  "F2-46 a cable that went comes back at the next picture",
-  "flow.js",
-  "        if (this.went.has(pr.id)) continue;",
-  "        if (false) continue;"
- ],
- [
-  "F2-47 a quick process's cable fades while it grows (never hits the root) (re-aimed FIX-2Ca: its line changed)",
-  "flow.js",
-  "c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : Math.max(now, c.born + GROW_MS));",
-  "c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : now);"
- ],
- [
-  "F2-48 a fade cut short at its rest",
-  "flow.js",
-  "      if (c?.ends == null) {\n        if (rests && !c) continue;",
-  "      if (rests && !pr.running) continue;\n      if (c?.ends == null) {\n        if (rests && !c) continue;"
- ],
- [
-  "F2-49 went never forgotten",
-  "flow.js",
-  "    for (const id of this.went) if (!C.listed?.has(id)) this.went.delete(id);\n",
-  ""
- ],
- [
-  "F2-50 running again, still no cable",
-  "flow.js",
-  "      if (pr.running) this.went.delete(pr.id);\n",
-  ""
- ],
- [
-  "F2-51 a going head drawn dim at once",
-  "flow.js",
-  "running: c.running || c.ends != null,",
-  "running: c.running,"
- ],
- [
-  "F2-52 the head not faded with its cable",
-  "flowdraw.js",
-  "  const level = (k, r) => (typeof ui.fade === \"function\" ? ui.fade(k, r) : 1) * flow.levelOf(r, now);",
-  "  const level = (k, r) => (typeof ui.fade === \"function\" ? ui.fade(k, r) : 1);"
- ],
- [
-  "F2-53 the root's port at full while its cable fades",
-  "flowdraw.js",
-  "Math.max(...on.map(c => flow.level(c, now) * fade(\"cable\", c.id)))",
-  "Math.max(...on.map(c => fade(\"cable\", c.id)))"
- ],
- [
-  "F2-54 the rest not placed again when a cable goes (its head left in the circles)",
-  "flow.js",
-  "      if (this.L) this.place(now);\n    }\n    for (const c of this.cables) {",
-  "    }\n    for (const c of this.cables) {"
- ],
- [
-  "F2-55 a cable dropped by a frame comes back at the next picture",
-  "flow.js",
-  "for (const id of out) { if (!this.byId.get(id)?.running) this.went.add(id); this.byId.delete(id);",
-  "for (const id of out) { this.byId.delete(id);"
- ],
- [
-  "F2-56 (FXJ30, moved from muts-fxj.json: its check went with the travel) the call at once without --after",
-  "main.js",
-  "      if (named.seq !== null && way !== \"whole\") args.push(\"--after\", String(named.seq));",
-  "      if (named.seq !== null && way !== \"whole\" && !this.asap) args.push(\"--after\", String(named.seq));"
- ],
- [
-  "F2-57 (FXJ43, moved from muts-fxj.json: its check went with the travel) a frame draws even when nothing changed",
-  "main.js",
-  "      const drawn = was || easing || F.takeChanged() || F.moving(F.now);",
-  "      const drawn = true;"
- ]
+[
+"comment only (must survive)",
+"flow.js",
+"// The flow in tree mode, round 2 (part F2,",
+"// The flow in tree mode, round two (part F2,"
+],
+[
+"F2-1 cables end at the root row's top, not its input",
+"flow.js",
+"const narrow = geo.tier === \"narrow\", inp = inpOf(rb),",
+"const narrow = geo.tier === \"narrow\", inp = { x: rb.x, y: rb.y },"
+],
+[
+"F2-2 narrow joins as far back as wide",
+"flow.js",
+"J = { x: inp.x - (narrow ? JOIN_IN_NARROW : JOIN_IN), y: inp.y };",
+"J = { x: inp.x - JOIN_IN, y: inp.y };"
+],
+[
+"F2-3 exits not centred on the prism's middle",
+"flow.js",
+"y0 = P.y + P.h / 2 - step * (n - 1) / 2;",
+"y0 = P.y + P.h / 2;"
+],
+[
+"F2-4 narrow exits from the prism's middle",
+"flow.js",
+"y0 = (geo.tree?.y ?? P.y) + NARROW_TOP;",
+"y0 = P.y + P.h / 2;"
+],
+[
+"F2-5 (re-aimed FIXF-2: the heads at the video's place) the heads halfway down their cables at wide",
+"flow.js",
+"c.u = narrow ? HEAD_U_NARROW : HEAD_U;",
+"c.u = narrow ? HEAD_U_NARROW : 0.5;"
+],
+[
+"F2-6 exits in the picture's order, not by hue",
+"flow.js",
+"cables.sort((a, b) => spectrumOf(a.color) - spectrumOf(b.color) || C.order.get(a.id) - C.order.get(b.id));",
+"cables.sort((a, b) => C.order.get(a.id) - C.order.get(b.id));"
+],
+[
+"F2-7 a cable for a process resting past 3 s",
+"flow.js",
+"      const rests = !last || now - last.t > REST_MS;\n",
+"      const rests = !last;\n"
+],
+[
+"F2-8 a cable grown at once",
+"flow.js",
+"c.g = smooth((now - c.born) / GROW_MS);",
+"c.g = 1;"
+],
+[
+"F2-9 a moved place never taken by a head",
+"flow.js",
+"if (h.to.x !== c.to.x || h.to.y !== c.to.y) { h.to = c.to; if (c.grown) { h.landed = false; h.at = now; } }",
+"if (!h.to) h.to = c.to;"
+],
+[
+"F2-10 the geometry never placed again",
+"flow.js",
+"    if (sig === this.gsig) return false;\n",
+"    if (this.gsig !== null) return false;\n"
+],
+[
+"F2-11 a new place mid-glide stops the head",
+"flow.js",
+"if (c.grown) { h.landed = false; h.at = now; }",
+"if (c.grown) { h.landed = false; h.at = now; h.ux = 0; h.uy = 0; }"
+],
+[
+"F2-12 a gliding head never lands",
+"flow.js",
+"if (Math.hypot(ax.d, ay.d) <= LAND && Math.hypot(ax.u, ay.u) * FLOW_FRAME <= LAND)",
+"if (Math.hypot(ax.d, ay.d) <= 0 && Math.hypot(ax.u, ay.u) * FLOW_FRAME <= LAND)"
+],
+[
+"F2-13 a ripple's way from the file up",
+"flow.js",
+"  return keys.reverse();\n",
+"  return keys;\n"
+],
+[
+"F2-14 the ripple's arrival grows with the depth (re-aimed MOD-2C4e) (re-aimed FIX-2Cm: its line changed)",
+"flow.js",
+"export const arrOf = r => r.first ?? r.start + RIPPLE_MS;",
+"export const arrOf = r => r.first ?? r.start + RIPPLE_MS * r.n / 3;"
+],
+[
+"F2-15 a row waits till the ripple reaches it, not its parent",
+"flow.js",
+"const t = start + RIPPLE_MS * (i - 1) / n, w = this.waiting.get(k);",
+"const t = start + RIPPLE_MS * i / n, w = this.waiting.get(k);"
+],
+[
+"F2-16 a new row with no ripple shows before its parent",
+"flow.js",
+"if (pw != null && pw > now && !(w >= pw)) { this.waiting.set(r.key, pw);",
+"if (false) { this.waiting.set(r.key, pw);"
+],
+[
+"F2-17 no cap a process",
+"flow.js",
+"if (at.length >= RIPPLES_MAX || at.filter(r => r.by === pr.id).length >= RIPPLES_PER) return false;",
+"if (at.length >= RIPPLES_MAX) return false;"
+],
+[
+"F2-18 no cap in all",
+"flow.js",
+"if (at.length >= RIPPLES_MAX || at.filter(r => r.by === pr.id).length >= RIPPLES_PER) return false;",
+"if (at.filter(r => r.by === pr.id).length >= RIPPLES_PER) return false;"
+],
+[
+"F2-19 a picture's touches all at once (no rhythm) (re-aimed MOD-2C4e) (re-aimed MOD-2C4g) (re-aimed FIX-2Ci: its line changed)",
+"flow.js",
+"const base = Math.max((t.b0 ?? now) + Math.min(REPLAY_MS, Math.max(0, t.t - (t.z0 ?? t0))), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
+"const base = Math.max(now, land);"
+],
+[
+"F2-20 a sensitive file's ripple in its process's colour",
+"flow.js",
+"const n = chain.length - 1, color = sens ? RED : procColor(pr);",
+"const n = chain.length - 1, color = procColor(pr);"
+],
+[
+"F2-21 a folded busy row never pulses (re-aimed MERGE-2M2d2: the ripple carries its path)",
+"flow.js",
+"start, busy: Boolean(row.busy), path,",
+"start, busy: false, path,"
+],
+[
+"F2-22 the same picture again ripples again (re-aimed FIX-2Ci: its line changed)",
+"flow.js",
+"    const newPic = pic !== this.pic;\n",
+"    const newPic = true;\n"
+],
+[
+"F2-23 follow's oldest ripple",
+"flow.js",
+"if (r.start <= now && (!best || r.start >= best.start)) best = r;",
+"if (r.start <= now && (!best || r.start < best.start)) best = r;"
+],
+[
+"F2-24 rows that waited never told shown",
+"flow.js",
+"if (t <= now) { this.waiting.delete(k); this.waitBy.delete(k); this.shown = true; this.changed = true; }",
+"if (t <= now) { this.waiting.delete(k); this.waitBy.delete(k); this.changed = true; }"
+],
+[
+"F2-25 beads flow for any grown cable (re-aimed MERGE-2M2d2: a cable the chips hide flows no beads)",
+"flow.js",
+"flows(now = this.now) { return this.cables.some(c => c.running && c.grown && now - c.at <= REST_MS && (c.kTo ?? 1) > 0); }",
+"flows(now = this.now) { return this.cables.some(c => c.grown); }"
+],
+[
+"F2-26 T2's where not asked",
+"flow.js",
+"  if (typeof L?.where === \"function\" && typeof path === \"string\") { const r = L.where(path); if (r && r.key != null) return r; }\n",
+""
+],
+[
+"F2-27 sparks fly past the second pillar",
+"flowdraw.js",
+"x1 = P2.x + Math.min(4, P2.w / 2);",
+"x1 = P2.x + P2.w + 60;"
+],
+[
+"F2-28 a spark lands past the pillar",
+"flowdraw.js",
+"dotEl(P2.x + Math.min(6, P2.w / 2 + 2), a.y, 3 * text,",
+"dotEl(P2.x + P2.w + 30, a.y, 3 * text,"
+],
+[
+"F2-29 flashes not at their process's level",
+"flowdraw.js",
+"kids.push(boxEl(b, 2, alpha(r.color, q50(FLASH_O * (1 - gq / FLASH_MS) * o)), FLASH_W));",
+"kids.push(boxEl(b, 2, alpha(r.color, q50(FLASH_O * (1 - gq / FLASH_MS))), FLASH_W));"
+],
+[
+"F2-30 the port white for one cable",
+"flowdraw.js",
+"on.length === 1 ? on[0].color : WHITE",
+"WHITE"
+],
+[
+"F2-31 the port before a cable reaches the join (re-aimed MERGE-2M2d2: the port also waits for a cable the chips show)",
+"flowdraw.js",
+"const on = flow.cables.filter(c => flow.plugged(c) && flow.level(c, now) > 0), J = flow.join;",
+"const on = flow.cables.filter(c => flow.level(c, now) > 0), J = flow.join;"
+],
+[
+"F2-32 beads at full for a faded cable",
+"flowdraw.js",
+"alpha(c.color, Math.min(1, fade(\"cable\", c.id)))",
+"alpha(c.color, 1)"
+],
+[
+"F2-33 thin pillars drawn as glass",
+"flowdraw.js",
+"  if (R.w < GLASS_LEAST) {\n",
+"  if (R.w < 0) {\n"
+],
+[
+"F2-34 a ripple's levels at half its time",
+"flowdraw.js",
+"Math.ceil(Math.max(1e-9, age) / (RIPPLE_MS / r.n))));",
+"Math.ceil(Math.max(1e-9, age) / (RIPPLE_MS / 2))));"
+],
+[
+"F2-35 the ripple's front a level behind",
+"flowdraw.js",
+"const f = Math.max(0, Math.min(1, age / (RIPPLE_MS / r.n) - (lv - 1))), a = W.ends[lv - 1], b = W.ends[lv];",
+"const f = 0, a = W.ends[lv - 1], b = W.ends[lv];"
+],
+[
+"F2-36 cables not through their paints' level (a going one at full)",
+"flowdraw.js",
+"const o = Math.min(1, q50(flow.level(c, now)) * fade(\"cable\", c.id));",
+"const o = Math.min(1, fade(\"cable\", c.id));"
+],
+[
+"F2-37 follow without the frame's cx",
+"main.js",
+"if (typeof this.followTo === \"function\") this.followTo(r.key, cx);",
+"if (typeof this.followTo === \"function\") this.followTo(r.key);"
+],
+[
+"F2-38 follow told every frame",
+"main.js",
+"    if (!r || r === this.followRipple) return;\n",
+"    if (!r) return;\n"
+],
+[
+"F2-39 rows that waited never drawn again (re-aimed MOD-2C4e)",
+"main.js",
+"    part?.world?.set_props(key);\n    part?.meters?.set_props(key);\n    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) The files Inspector's rows",
+"    void part;\n    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) The files Inspector's rows"
+],
+[
+"F2-40 the flow's frames never stop",
+"main.js",
+"    if (!F.moving(F.now) && !easing) return;\n    this.flowWait = true;",
+"    this.flowWait = true;"
+],
+[
+"F2-41 a frame timer per draw",
+"main.js",
+"    if (this.flowWait || !F || !cx?.timer || this.closed || this.offScreen()) return;\n    // ((PT) And while",
+"    if (!F || !cx?.timer || this.closed || this.offScreen()) return;\n    // ((PT) And while"
+],
+[
+"F2-42 an ended process's cable never fades (at full till KEEP_MS) (re-aimed FIX-2Ca: its line changed)",
+"flow.js",
+"      c.ends = pr.running && !rests ? null : c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : Math.max(now, c.born + GROW_MS));",
+"      c.ends = null;"
+],
+[
+"F2-43 the fade drawn at full until the cable goes (re-aimed MERGE-2M2d2: the level times the chips' lens)",
+"flow.js",
+"level(c, now = this.now) { return (c?.ends == null || now <= c.ends ? 1 : Math.max(0, 1 - smooth((now - c.ends) / GONE_MS))) * this.lensAt(c, now); }",
+"level(c, now = this.now) { return this.lensAt(c, now); }"
+],
+[
+"F2-44 a faded cable never dropped between pictures",
+"flow.js",
+"    if (this.cables.some(c => this.over(c, now))) {",
+"    if (false) {"
+],
+[
+"F2-45 no frames for the fade",
+"flow.js",
+"    if (this.cables.some(c => c.ends != null)) return true;\n",
+""
+],
+[
+"F2-46 a cable that went comes back at the next picture",
+"flow.js",
+"        if (this.went.has(pr.id)) continue;",
+"        if (false) continue;"
+],
+[
+"F2-47 a quick process's cable fades while it grows (never hits the root) (re-aimed FIX-2Ca: its line changed)",
+"flow.js",
+"c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : Math.max(now, c.born + GROW_MS));",
+"c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : now);"
+],
+[
+"F2-48 a fade cut short at its rest",
+"flow.js",
+"      if (c?.ends == null) {\n        if (rests && !c) continue;",
+"      if (rests && !pr.running) continue;\n      if (c?.ends == null) {\n        if (rests && !c) continue;"
+],
+[
+"F2-49 went never forgotten",
+"flow.js",
+"    for (const id of this.went) if (!C.listed?.has(id)) this.went.delete(id);\n",
+""
+],
+[
+"F2-50 running again, still no cable",
+"flow.js",
+"      if (pr.running) this.went.delete(pr.id);\n",
+""
+],
+[
+"F2-51 a going head drawn dim at once",
+"flow.js",
+"running: c.running || c.ends != null,",
+"running: c.running,"
+],
+[
+"F2-52 the head not faded with its cable",
+"flowdraw.js",
+"  const level = (k, r) => (typeof ui.fade === \"function\" ? ui.fade(k, r) : 1) * flow.levelOf(r, now);",
+"  const level = (k, r) => (typeof ui.fade === \"function\" ? ui.fade(k, r) : 1);"
+],
+[
+"F2-53 the root's port at full while its cable fades",
+"flowdraw.js",
+"Math.max(...on.map(c => flow.level(c, now) * fade(\"cable\", c.id)))",
+"Math.max(...on.map(c => fade(\"cable\", c.id)))"
+],
+[
+"F2-54 the rest not placed again when a cable goes (its head left in the circles)",
+"flow.js",
+"      if (this.L) this.place(now);\n    }\n    for (const c of this.cables) {",
+"    }\n    for (const c of this.cables) {"
+],
+[
+"F2-55 a cable dropped by a frame comes back at the next picture",
+"flow.js",
+"for (const id of out) { if (!this.byId.get(id)?.running) this.went.add(id); this.byId.delete(id);",
+"for (const id of out) { this.byId.delete(id);"
+],
+[
+"F2-56 (FXJ30, moved from muts-fxj.json: its check went with the travel) the call at once without --after",
+"main.js",
+"      if (named.seq !== null && way !== \"whole\") args.push(\"--after\", String(named.seq));",
+"      if (named.seq !== null && way !== \"whole\" && !this.asap) args.push(\"--after\", String(named.seq));"
+],
+[
+"F2-57 (FXJ43, moved from muts-fxj.json: its check went with the travel) a frame draws even when nothing changed",
+"main.js",
+"      const drawn = was || easing || F.takeChanged() || F.moving(F.now);",
+"      const drawn = true;"
+]
 ]

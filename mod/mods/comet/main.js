@@ -65,7 +65,7 @@ import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, setti
 import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
-import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry } from "./lens.js";
+import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry, kindsDone } from "./lens.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macAlways, macKept, MAC_KEPT_PANE, MAC_CHANGED } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
@@ -5171,6 +5171,8 @@ export class Monitor {
     (this.flow ??= new Flow()).take(L, this.pic, now, { visible: vis ?? null, G: this.flowG(), cap: safetyOf(shared(SAFETY)) ? CABLES_MOST : Infinity, keep: keepIds });
     // ((FIX-2Ce, item 1) A turn of the flow: the rows a staying process's light still holds drawn in the look it leaves them.)
     if (this.flow.turn) this.turnLooks();
+    // ((FIX-2Cm, item 3) The rows whose parts light apart.)
+    this.partLooks();
   }
   // ((FIX-2Ce, item 1; the lead's rules, Dec 16 18:31) At a turn of the flow (flow.js take: what narrows the view changed and
   // the processes shown aren't those the last drawn frame showed), a row a staying process's light still holds (its ripple
@@ -5210,6 +5212,60 @@ export class Monitor {
       if (t.by === null && !t.sens && !t.sensIn) M.set(r.id, { goal: 0, color: null, sens: false });
       else M.set(r.id, { goal: m ? m.goal : r.goal ?? r.meter ?? 0, color: t.color, sens: t.sens === true });
     }
+  }
+  // ((FIX-2Cm, item 3; the lead's rule, Dec 17: an effect is never drawn before its cause, and no cause's effect waits longer
+  // than it must) A row two processes touched whose parts light apart (flow.js apartKeys: ssh's ripple carries rg's read of
+  // src/plain.rs, and rg's cable lands 200 ms after that ripple arrives) is drawn until its last light with each part whose
+  // light has come as it is now and the rest as last drawn (treedraw.js turnLook, with ANY: a part of that kind stands as
+  // drawn whoever's it was, as no process left the view), or (OWN_PART) as the processes lit so far did that kind, when none
+  // was drawn: ssh's pencil with ssh's ripple, rg's eye when rg's cable has landed. The files Inspector lists it, and the chips
+  // count it, by those parts (filesFollow: the record's APART; LiveCounts.asDrawn). Worked out again when a part lights (the
+  // processes whose light is still to come changed: PART_SIG) or the layout is another; a row nothing of which has lit yet is
+  // drawn as last drawn, as every waiting row. Whether a record changed (flowRowsDue: drawn again).
+  partLooks() {
+    const F = this.flow, L = this.L, R = L?.row;
+    if (!F || !(R instanceof Map) || F.took !== L || F.first) { this.partSig = null; this.partL = null; return false; }
+    // ((PART_L: the layout they were worked out for, the drawn one's, never an older one's: a spell without frames would keep
+    // its picture.)
+    const keys = F.apartKeys(F.now), S = this.partSig ?? null, same = this.partL === L;
+    this.partL = L;
+    if (keys === null && S === null) return false;
+    const sig = new Map(), pic = this.pic, root = this.list?.pinned?.() ?? null, colorOf = id => { const pr = picProc(pic, id); return pr ? procColor(pr) : undefined; };
+    let moved = false;
+    for (const k of keys ?? []) {
+      const r = R.get(k);
+      if (!r) continue;
+      const pend = F.pendingBy(k), s = [...pend].sort().join("\u0001");
+      sig.set(k, s);
+      if (same && S !== null && S.get(k) === s) continue;
+      const kinds = this.list?.kindsOf?.(r) ?? null, cur = r.kind === "file" && Array.isArray(kinds) && kinds.length > 1 ? kinds : partsOf(r);
+      if (!cur.some(p => !pend.has(p.id))) continue;
+      const was = k === root && this.rootWas?.has(k) ? this.rootWas : (this.rowsWas ??= new Map()), rec = was.get(k) ?? null;
+      const t = turnLook(r, rec, pend, kinds, colorOf, this.ownPart(r, id => !pend.has(id), colorOf), true);
+      t.apart = true;
+      was.set(k, t);
+      const M = this.metersWas ??= new Map(), m = M.get(r.id);
+      if (t.by === null && !t.sens && !t.sensIn) M.set(r.id, { goal: 0, color: null, sens: false });
+      else M.set(r.id, { goal: m ? m.goal : r.goal ?? r.meter ?? 0, color: t.color, sens: t.sens === true });
+      // (The chips count its files by those parts till its last light: LiveCounts.shown then takes them as they are.)
+      const C = this.liveCounts;
+      if (C) for (const p of r.members ?? []) C.asDrawn(p, this.drawnEntry(p, t), F.now);
+      if (this.countsFor && !(this.countsFor.next <= F.now)) this.countsFor.next = F.now;
+      moved = true;
+    }
+    this.partSig = sig.size ? sig : null;
+    return moved;
+  }
+  // ((FIX-2Cm, items 3 and 4) For row R's look: its part of kind K as a process OK(id) did it, that process drawn as it stands
+  // (its own newest touch of that kind in R's entry, seen through a narrowed view's lens), or null: K => {k, color, id, t}.)
+  ownPart(r, ok, colorOf) {
+    const p0 = Array.isArray(r.members) ? r.members[0] : null, NV = this.L?.lens?.procs ? this.L.lens : null, e0 = p0 == null ? null : picEntry(this.pic, p0), e = NV !== null && e0 ? procEntry(e0, NV) : e0;
+    if (!Array.isArray(e?.who)) return null;
+    return k2 => {
+      let best = null;
+      for (const w of e.who) if (Array.isArray(w) && ok(String(w[0]))) kindsDone(w, (k, tk) => { if (k === k2 && !(best?.t >= tk)) best = { t: tk, id: String(w[0]) }; }, false);
+      return best ? { k: k2, color: colorOf(best.id) ?? null, id: best.id, t: best.t } : null;
+    };
   }
   // (F2) The flow's geometry source ({geo, rowBox(key)}: the px of the layer the flow's parts are drawn in): L2's
   // monitor.geo and monitor.rowBox (round 2b) once they're there; until then a stand-in of the same shape from FT's layout
@@ -5334,8 +5390,10 @@ export class Monitor {
   // check, and ((MERGE-2M2c2, MOD-2C4g's found 2) the pointer's rest's and leave's after their own step (pointNow,
   // pointLeft), which drew the tree's rows lit a frame before the chips and the files Inspector took them in.)
   flowRowsDue(F) {
+    // ((FIX-2Cm, item 3) A part of a row lit apart from the rest: its record made again, the rows drawn again.)
+    const parts = this.partLooks();
     // ((M1) A row whose light waited for its pulse, (F2) or that waited to show: the rows drawn again once it's there.)
-    if (F.takeShown()) return true;
+    if (F.takeShown() || parts) return true;
     const W = this.rowsWait;
     if (W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) return true; }
     // ((MOD-2C4e) Or a row the files Inspector held back, or the chips, lit now (whether or not the tree drew it waiting).)
@@ -6793,7 +6851,8 @@ export class Monitor {
       (keys ??= new Set()).add(r.key);
       // ((FIX-2Ci, item 2; REV-FIX-2Ce's issue 2) Listed by the parts its tree row draws (filesAsDrawn), not as it is now: at
       // the ✕ it listed rg's read of src/shared.rs 400 ms before the row drew it.)
-      if (leaks(r.path) || shares(r.path)) { const d = this.filesAsDrawn(r, recOf(r.key)); if (d) { out.push(d); if (d !== r) moved = true; } continue; }
+      // ((FIX-2Cm, item 3) And a row whose parts light apart, once one has (partLooks: its record's APART).)
+      if (leaks(r.path) || shares(r.path) || recOf(r.key)?.apart === true) { const d = this.filesAsDrawn(r, recOf(r.key)); if (d) { out.push(d); if (d !== r) moved = true; } continue; }
       by ??= new Map((this.filesSeen ?? this.filesDrawn ?? []).map(x => [x.path, x]));
       const old = by.get(r.path);
       if (old) { out.push(old); if (old !== r) moved = true; }

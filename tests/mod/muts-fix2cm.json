@@ -34,5 +34,83 @@
 "flow.js",
 "(parked ??= []).push({ ...t, pr: { id: pr.id }, b0: now });",
 "(parked ??= []).push({ ...t, pr, b0: now });"
+],
+[
+"FXM-7 (item 3) a touch a ripple stands for lights with that ripple whatever its own cable (flow.js take's absorbed: no landing; track2c 31n)",
+"flow.js",
+"at: Math.max(rr.start + RIPPLE_MS, this.landOf(a.pr.id, now)) }, now); continue; }",
+"at: rr.start + RIPPLE_MS }, now); continue; }"
+],
+[
+"FXM-8 (item 3) a ripple replacing another process's takes that one's arrival for its own part (flow.js ripple: no own; track2c 31w)",
+"flow.js",
+"...(own !== (first ?? A) ? { own } : {}),",
+""
+],
+[
+"FXM-9 (item 3) a ripple's parts all pending till its first light, none after (flow.js pendingBy; track2c 31n)",
+"flow.js",
+"{ if (ownAt(r) > now) out.add(r.by); if (r.also) for (const a of r.also) if (alsoAt(r, a) > now) out.add(a.id); }",
+"{ if (arrOf(r) > now) { out.add(r.by); if (r.also) for (const a of r.also) out.add(a.id); } }"
+],
+[
+"FXM-10 (item 3) a row's light its ripple's first part's, not its last's (flow.js lightAt, lightWaits; track2c 31n)",
+"flow.js",
+"for (const r of this.ripples) { if (r.mid) continue; const a = lastOf(r); if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }",
+"for (const r of this.ripples) { if (r.mid) continue; const a = arrOf(r); if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }"
+],
+[
+"FXM-11 (item 3) a part lit apart waits for the next take to be drawn (main.js flowRowsDue without partLooks; track2c 31n)",
+"main.js",
+"    const parts = this.partLooks();",
+"    const parts = false;"
+],
+[
+"FXM-12 (item 3) no row's parts drawn apart: the flow's apart rows never found (flow.js apartKeys; track2c 31n)",
+"flow.js",
+"      if (apart) (out ??= new Set()).add(r.key);",
+"      if (apart && false) (out ??= new Set()).add(r.key);"
+],
+[
+"FXM-13 (item 3) the files Inspector lists a row lit apart as before its touches (main.js filesFollow; track2c 31n)",
+"main.js",
+"if (leaks(r.path) || shares(r.path) || recOf(r.key)?.apart === true) {",
+"if (leaks(r.path) || shares(r.path)) {"
+],
+[
+"FXM-14 (item 3) the chips count a row lit apart as before its touches (main.js partLooks without LiveCounts.asDrawn; track2c 31n)",
+"main.js",
+"      if (C) for (const p of r.members ?? []) C.asDrawn(p, this.drawnEntry(p, t), F.now);",
+""
+],
+[
+"FXM-15 (item 3) the chips not counted again as a part lights (main.js partLooks: countsFor.next; track2c 31n)",
+"main.js",
+"      if (this.countsFor && !(this.countsFor.next <= F.now)) this.countsFor.next = F.now;",
+""
+],
+[
+"FXM-16 (item 3) a part with no drawn part of its kind left out though a lit process did that kind (main.js partLooks: no ownPart; track2c 31r)",
+"main.js",
+"this.ownPart(r, id => !pend.has(id), colorOf), true);",
+"null, true);"
+],
+[
+"FXM-17 (item 3) partLooks keeps the layout it last worked on through a spell with no rows apart (main.js partL; track2c 30)",
+"main.js",
+"    const keys = F.apartKeys(F.now), S = this.partSig ?? null, same = this.partL === L;\n    this.partL = L;\n    if (keys === null && S === null) return false;",
+"    const keys = F.apartKeys(F.now), S = this.partSig ?? null, same = this.partL === L;\n    if (keys === null && S === null) return false;\n    this.partL = L;"
+],
+[
+"FXM-18 (item 3) a ripple's own part's light not its Row life's start (flow.js take's litSet; track2c 31l)",
+"flow.js",
+"          if (!rr.mid) this.litSet(t.path, t.t, ownAt(rr));",
+"          if (!rr.mid) this.litSet(t.path, t.t, arrOf(rr));"
+],
+[
+"FXM-19 (item 7) a ripple whose light came since the last drawn frame isn't taken over: the row re-touched every picture stays as last drawn (flow.js ripple's SEEN; track2c 31w)",
+"flow.js",
+"    const seen = Math.min(this.now, this.drawnAt ?? this.now);",
+"    const seen = this.now;"
 ]
 ]

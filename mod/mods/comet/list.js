@@ -295,7 +295,8 @@ export class List {
     let out = null;
     if (ks.length > 1) {
       const order = ["read", "write", "new"], own = by[r.did] ? r.did : null;
-      out = [own, ...order.filter(k => k !== own)].filter(k => k && by[k]).map(k => { const pr = ix.procs.get(by[k].id); return { k, color: pr ? procColor(pr) : null, id: by[k].id }; });
+      // ((FIX-2Cm, item 4) T: its newest time, for a turn's look that leads with another part (treedraw.js turnLook).)
+      out = [own, ...order.filter(k => k !== own)].filter(k => k && by[k]).map(k => { const pr = ix.procs.get(by[k].id); return { k, color: pr ? procColor(pr) : null, id: by[k].id, t: by[k].t }; });
     }
     memo.set(path, out);
     return out;

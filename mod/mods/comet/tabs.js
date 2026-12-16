@@ -297,6 +297,21 @@ export class LiveCounts {
       }
     }
   }
+  /** ((FIX-2Cm, item 3) Path P, whose row's parts light apart (main.js partLooks), counted until its row's last light as that
+   * row draws it now (HOW: main.js drawnEntry's {e, kinds}: the kinds its drawn parts show, from their touches; null or no
+   * entry: nothing of it), its light as first seen kept (shown's `due`). */
+  asDrawn(p, how, now) {
+    const w = this.prev.get(p);
+    let ends = null, e = null;
+    if (how && typeof how === "object" && how.e) {
+      ends = kindEnds(how.e, this.life, [0, 0, 0, 0, 0], this.floor, this.litFn());
+      for (let j = 0; j < 4; j++) if (!how.kinds.has(COUNT_KINDS[j])) ends[j] = -Infinity;
+      if (!how.kinds.has("read")) ends[4] = -Infinity;
+      if (!ends.some(t => t > -Infinity)) ends = null;
+      e = how.e;
+    }
+    this.prev.set(p, { at: w?.at ?? now, ends, e, ...(w?.due !== undefined ? { due: w.due } : {}) });
+  }
   // ((MOD-2C4e) Path P's count before its change at NOW, kept once (the first while it's kept: the one its row still shows).)
   // ((ALERT-2Cc) And its entry then (e), for the ⚠ count of a held change (alarmShown).)
   was(p, now) {
