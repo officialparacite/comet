@@ -946,8 +946,12 @@ export class Monitor {
       // ((PS) To no space: its point dropped by whoever closed that space.) ((CAP-2Cb, the lead's call 2) Or by a cap, which
       // closes no space (an old pane alone in its space's only tab, emptied by comet's or RAM's): this copy lets it go,
       // unless comet.open says it's closed already (Q, a tab's ✕, RAM's Clear and Close every comet write comet.open first).
+      // ((TRACK-2Ce, REV-TRACK-2Cb's Medium 1) Init so let go (no other view on it, not watched all the time: nav.js
+      // mayLetGo) stops the terminals it records too (nav.js macForget, those this copy knows sent at once), as the mark
+      // moved off Init does (markSpace): its pick of another space (its @ list, its tab) left them recorded, and Init opened
+      // again recording the last one.)
       const open = shared(OPEN)?.spaces, listed = !Array.isArray(open) || open.some(s => s?.id === this.space?.id);
-      if (this.form === "pane" && this.space && (id || listed)) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);
+      if (this.form === "pane" && this.space && (id || listed) && this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx) && isMac(this.space.id)) { const known = this.macTerms ?? null; cx.spawn(async () => { await macForget(known); }); }
       // ((CAP-2Cc, REV-CAP-2C's issue 4) Its cap's entry (nav.js LETGO) done with: this copy decided. ((CAP-2Cd, REV-CAP-2Cb's
       // Low 3) Decided above only when it was this space's; one of another space is decided there by the watch's rule first:
       // nav.js letGoOwn.)

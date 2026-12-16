@@ -140,7 +140,8 @@ export function calmPlace(id) {
 // once. Every close of a view showing Init (the layout's ✕ or Q and Init's tab ✕: Nav close, stopSpace; a pane's ✕ or Q:
 // closePane; Herdr or the cap closing a pane on it: main.js close; RAM's Close every comet and its Clear of the mark on it:
 // RAM's comet.js initForget; a quit, told at the next start: closeLeft; the mark moved off it with no other view showing
-// it: markSpace; the layout's end at a switch when SWITCH_KEEPS is false) has comet-core stop recording each terminal Init
+// it: markSpace; ((TRACK-2Ce) a docked pane on it picked onto another space (its @ list, its tab) with no other view
+// showing it: main.js follow;) the layout's end at a switch when SWITCH_KEEPS is false) has comet-core stop recording each terminal Init
 // records, whatever else shows Init (one list, as one comet.track), so Init opens again recording nothing until a terminal
 // is dropped on it. comet-core's track has no "all off": each terminal is turned off as Init's list names it.
 // Shared comet.mac {at}: what Init records changed at AT (macForget; a view's drop or row click recording a terminal there,

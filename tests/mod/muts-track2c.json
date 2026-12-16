@@ -71,5 +71,8 @@
  ["TK-95 the list's words name no tracked terminal (main.js listWhat)", "main.js", "    if (t) return `the comets of ${shown(t.label)}`;\n", ""],
  ["TK-96 the list's words name no search (main.js listWhat)", "main.js", "    if (find) return \"the comets the search matches\";\n", ""],
  ["TK-97 the list's words name the terminal, not its search (main.js listWhat)", "main.js", "    if (t && find) return `the comets of ${shown(t.label)} the search matches`;\n", ""],
- ["TK-98 the track chip promises dim parents again (main.js hint)", "main.js", "comet shows only what runs in that terminal` } : null; }", "comet shows only what runs in that terminal, and where it came from (dim)` } : null; }"]
+ ["TK-98 the track chip promises dim parents again (main.js hint)", "main.js", "comet shows only what runs in that terminal` } : null; }", "comet shows only what runs in that terminal, and where it came from (dim)` } : null; }"],
+ ["TK-99 a pane on Init picked onto another space keeps its terminals (main.js follow, REV-TRACK-2Cb's Medium 1)", "main.js", "{ const known = this.macTerms ?? null; cx.spawn(async () => { await macForget(known); }); }", "{ const known = this.macTerms ?? null; }"],
+ ["TK-100 a pane picked off Init forgets its terminals while another view shows Init (main.js follow)", "main.js", "&& this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx) && isMac(this.space.id)) {", "&& (this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx) || true) && isMac(this.space.id)) {"],
+ ["TK-101 a pane picked off any space forgets Init's terminals (main.js follow)", "main.js", "&& isMac(this.space.id)) { const known = this.macTerms ?? null;", "&& true) { const known = this.macTerms ?? null;"]
 ]

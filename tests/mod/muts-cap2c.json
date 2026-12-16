@@ -246,10 +246,10 @@
 "    return true;\n  }"
 ],
 [
-"CAP2C-41 (call 2) a pane emptied by a cap keeps its space recorded",
+"CAP2C-41 (call 2) a pane emptied by a cap keeps its space recorded (re-aimed TRACK-2Ce: its line changed)",
 "main.js",
-"if (this.form === \"pane\" && this.space && (id || listed)) this.nav.letGo(",
-"if (this.form === \"pane\" && this.space && id) this.nav.letGo("
+"if (this.form === \"pane\" && this.space && (id || listed) && this.nav.letGo(",
+"if (this.form === \"pane\" && this.space && id && this.nav.letGo("
 ],
 [
 "CAP2C-42 (call 2) a space closed already is closed again",

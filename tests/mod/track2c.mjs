@@ -765,9 +765,11 @@ if (on(9)) {
 // it: Init shown, T4's HEAP row let go on its process Inspector (RAM's drag), T4's npm seen at work there; then each close:
 // (a) the layout's Q; (b) Init's tab ✕ in the layout while a docked pane shows Init; (c) that pane's ✕; (d) Herdr closing
 // that pane's tab; (e) every copy ended (a quit) and Herdr's next start; (f) the mark moved off Init with no other view on it
-// (a switch to another tab of comet's); (g) the pane's ✕ while the layout shows Init too: the layout's Init shows T4 stopped.
+// (a switch to another tab of comet's); (g) the pane's ✕ while the layout shows Init too: the layout's Init shows T4 stopped;
+// ((TRACK-2Ce) (i) the pane picked onto rift (its @ list, its tab) with no other view on Init, and back.)
 // Each: comet-core asked to stop recording T4 (track --space mac --terminal T4 off) and recording nothing; Init opened again
-// (or still shown) records nothing: its drop outline, no terminal listed, T4's npm ended. Each fails on f7d438c5.
+// (or still shown) records nothing: its drop outline, no terminal listed, T4's npm ended. Each fails on f7d438c5 ((i) on
+// f84fd533).
 const T4 = "w1:p4", T4_LABEL = "&4 npm install", NPM = "4@1/npm", PKG = "Users/owner/app/package.json", MACID = "mac";
 const TERM4 = { pane: "p4", terminal: T4, tab: "tb1", title: "npm", name: null, focused: false, zoomed: false };
 // (T4's npm reading a file Init records: the fake engine keeps it only while T4 is tracked.)
@@ -941,7 +943,45 @@ if (on(10)) {
     assert(offAsked(w) && !w.core.tracks.length, `10h: a lone pane's ✕ on Init: comet-core asked to stop recording T4 (f7d438c5: ${JSON.stringify(w.core.tracks)})`);
     noErrors(w);
   }
-  pass("10: closing Init forgets the terminals it records: the layout's Q, Init's tab ✕, a pane's ✕ on Init, Herdr closing that pane's tab, a quit and the next start, the mark moved off Init with no other view on it: each has comet-core stop recording the terminal dropped on it, and Init opened again records nothing (its drop outline); a pane's ✕ while the layout shows Init too: the layout's Init shows it stopped");
+  // (i) ((TRACK-2Ce, REV-TRACK-2Cb's Medium 1) A docked pane on Init, the layout on rift: the pane picks rift (its @ list's
+  // pick, nav.js point; its tab's click, tabPick), so no view shows Init now: comet-core closes Init and stops recording T4
+  // (main.js follow); Init picked again in the pane: records nothing, its drop outline. Fails on f84fd533 (no off asked).
+  for (const how of ["point", "tab"]) {
+    if (!part("i")) continue;
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [TERM(1), PANE, TERM(3), TERM4], focused: FOCUS,
+      shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    const v = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    w.views = [w.root, v];
+    const all = draws(w, [v]);
+    await all(10); await all(10);
+    await initWatched(w, v, all, `i (${how})`);
+    if (how === "point") S.call(v, "event", cx => v.monitor.nav.point(RIFT, "rift", cx));
+    else S.call(v, "event", cx => v.monitor.tabPick(RIFT, cx));
+    await all(); await all(300); await all(50);
+    assert(v.monitor.space?.id === RIFT && w.core.calls.some(c => c.join(" ") === "close --space mac"), `(10i ${how}: the pane shows rift, Init closed in comet-core: ${v.monitor.space?.id})`);
+    assert(offAsked(w) && !w.core.tracks.length, `10i: a pane on Init ${how === "point" ? "picked onto rift (its @ list)" : "moved to rift's tab"}, no other view on Init: comet-core asked to stop recording T4 (f84fd533: ${JSON.stringify(w.core.tracks)}, off asked: ${offAsked(w)})`);
+    S.call(v, "event", cx => v.monitor.nav.point(MACID, "Init", cx));
+    await initEmpty(w, v, all, `i (${how}), the pane picked onto rift and back onto Init`);
+    noErrors(w);
+  }
+  // (Guards: the layout on Init too, the pane on Init picked onto rift: Init still shown, T4 stays recorded (as the mark
+  // moved off Init with another view on it, markSpace); a pane on rift picked onto Init while the layout's Init records T4:
+  // T4 stays (rift let go, not Init).)
+  for (const how of ["kept", "other"]) {
+    if (!part("i")) continue;
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [TERM(1), PANE, TERM(3), TERM4], focused: FOCUS,
+      shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: how === "kept" ? MACID : RIFT, at: 1 } } } });
+    const v = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    w.views = [w.root, v];
+    const all = draws(w, [v]);
+    await all(10); await all(10);
+    await initWatched(w, how === "kept" ? v : w.root, all, `i (${how})`);
+    S.call(v, "event", cx => v.monitor.nav.point(how === "kept" ? RIFT : MACID, how === "kept" ? "rift" : "Init", cx));
+    await all(); await all(300); await all(50);
+    assert(!offAsked(w) && w.core.tracks.includes(T4), `10i: ${how === "kept" ? "the pane on Init picked onto rift while the layout shows Init" : "a pane on rift picked onto Init while the layout's Init records T4"}: T4 stays recorded (${JSON.stringify(w.core.tracks)}, off asked: ${offAsked(w)})`);
+    noErrors(w);
+  }
+  pass("10: closing Init forgets the terminals it records: the layout's Q, Init's tab ✕, a pane's ✕ on Init, Herdr closing that pane's tab, a quit and the next start, the mark moved off Init with no other view on it, a pane on Init picked onto another space with no other view on it: each has comet-core stop recording the terminal dropped on it, and Init opened again records nothing (its drop outline); a pane's ✕ while the layout shows Init too: the layout's Init shows it stopped");
 }
 
 // ---- 11. ((TRACK-2Cc, REV-TRACK-2C's Medium 2) untracking never empties the files Inspector -----------------------------------
