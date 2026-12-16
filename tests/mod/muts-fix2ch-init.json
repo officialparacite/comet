@@ -7,11 +7,11 @@
  ["FXI-5 the round turns off what's asked on since the view's end too (KEEP ignored)", "nav.js", "todo = list.filter(t => !kept().has(t));", "todo = list.filter(t => t);"],
  ["FXI-6 what's spared goes as the first round ends (a round still on its way turns it off)", "nav.js", "next.forget = { at: cur.at, keep: [...keepOf(cur)], done: true };", "next.forget = { at: cur.at, keep: [], done: true };"],
  ["FXI-7 the round stamps comet.mac before its offs land (the other views ask before them)", "nav.js", "  if (todo.length) await Promise.all(todo.map(t => core(trackArgs(t, false), OPEN_TIMEOUT)));", "  if (todo.length) todo.forEach(t => coreEnd(trackArgs(t, false)));"],
- ["FXI-8 a terminal asked on again during a round's offs left off (no asking on again)", "nav.js", "  if (again.length) await Promise.all(again.map(t => core(trackArgs(t, true), OPEN_TIMEOUT)));\n", "\n"],
+ ["FXI-8 a terminal asked on again during a round's offs left off (no asking on again)", "nav.js", "  const back = again.length ? await Promise.all(again.map(t => core(trackArgs(t, true), OPEN_TIMEOUT))) : [];\n", "  const back = [];\n"],
  ["FXI-9 a round that got no list (serve down) ends the mark: never tried again", "nav.js", "    forgetPatch(f, { by: null, since: null, failed: Date.now() });\n    return { how: \"failed\", a };", "    forgetDone(f);\n    return { how: \"failed\", a };"],
  ["FXI-10 a new VM's first copy doesn't run the round at once (nav.js closeLeft)", "nav.js", "    if (mac) cx.spawn(async () => { await macRound(null); });\n", "\n"],
  ["FXI-11 Init's next view opens and asks pictures before its round (the loop's gate gone)", "main.js", "      if (isMac(this.space?.id) && macPending()) { const g = this.macGated(); if (g) { await idle(g, \"ask\"); if (stale() || this.nav.done) return; } }\n", "\n"],
- ["FXI-12 Init's list asked before the round (macAsk's gate gone)", "main.js", "      const g = this.macGated();\n      let a = null, list = null;", "      const g = null;\n      let a = null, list = null;"],
+ ["FXI-12 Init's list asked before the round (macAsk's gate gone)", "main.js", "      const g = this.macGated();\n      let a = null, list = null, round = false;", "      const g = null;\n      let a = null, list = null, round = false;"],
  ["FXI-13 a drop on Init asked on before the view's own round's offs", "main.js", "      const g = this.macGate?.live ? this.macGate.p : null;\n", "      const g = null;\n"],
  ["FXI-14 a drop on Init not spared by a round of the view's end (macKeep gone)", "main.js", "    macKeep(String(d.terminal));\n", "\n"],
  ["FXI-15 Init's next view draws the terminals as comet-core sent them while its round runs (its list not taken as none)", "main.js", "    if (this.macTerms == null) this.macTerms = [];\n", "\n"]

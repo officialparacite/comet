@@ -1,0 +1,7 @@
+[
+ ["FXJ-0 comment only (must survive)", "nav.js", "  // it records, the list's terminals the round left on and each it asked on again whose answer lists it. TERMS (comet.mac's)", "  // it records, the list's terminals the round left on and each it asked on again whose answer names it. TERMS (comet.mac's)"],
+ ["FXJ-1 macAsk draws the round's terms (708f541f's: a terminal let go during the round lit before its on is answered, and for good when that on fails)", "main.js", "        if (r?.how === \"done\" && r.a) { a = r.a; list = r.known; round = true;", "        if (r?.how === \"done\" && r.a) { a = r.a; list = r.terms; round = true;"],
+ ["FXJ-2 macAsk draws the round's terms its list named (REV-FIX-2Ch's three lines: one the round turned off, let go as it did, lit)", "main.js", "        if (r?.how === \"done\" && r.a) { a = r.a; list = r.known; round = true;", "        if (r?.how === \"done\" && r.a) { a = r.a; list = r.terms.filter(t => (trackList(r.a) ?? []).includes(t)); round = true;"],
+ ["FXJ-3 the round's asking on again taken as answered (its answers unread: lit when that on failed)", "nav.js", "...again.filter((t, i) => trackList(back[i])?.includes(t))];", "...again];"],
+ ["FXJ-4 macAsk writes comet.mac from the round's answer (the terminal let go during the round dropped from it: a view ending before its answer wouldn't ask it off)", "main.js", "      if (list && !round) macShare(list);\n", "      if (list) macShare(list);\n"]
+]

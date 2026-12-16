@@ -3077,12 +3077,15 @@ export class Monitor {
       // the list comes after its offs: a view on Init asking at a closing view's stamp asked before that view's unread offs
       // landed, and went on showing the terminal recorded.)
       const g = this.macGated();
-      let a = null, list = null;
+      let a = null, list = null, round = false;
       if (g) {
         const r = await g;
         if (this.closed || !isMac(this.space?.id)) return;
-        // (Its list as the round left it, comet.mac stamped with it: this view's answer, that stamp seen.)
-        if (r?.how === "done" && r.a) { a = r.a; list = r.terms; this.macSeenAt = Number(shared(MAC_CHANGED)?.at) || 0; }
+        // (Its list as the round left it, comet.mac stamped with it: this view's answer, that stamp seen.) ((FIX-2Cj,
+        // REV-FIX-2Ch's issue 1) Only what comet-core said it records (the round's KNOWN): a terminal asked on during the
+        // round is drawn recorded once its own on is answered, never on the round's word; comet.mac keeps the round's TERMS
+        // (no macShare below), so a view ending before that answer still asks it off.)
+        if (r?.how === "done" && r.a) { a = r.a; list = r.known; round = true; this.macSeenAt = Number(shared(MAC_CHANGED)?.at) || 0; }
       }
       if (!a) { a = await core(trackArgs(), OPEN_TIMEOUT); list = trackList(a); }
       if (this.closed || !isMac(this.space?.id)) return;
@@ -3091,7 +3094,7 @@ export class Monitor {
       if (no) { this.macLost(no, cx); return; }
       this.macTerms = list ?? [];
       // ((FIX-2Cc) comet.mac's list as comet-core answered it, no change stamped (nav.js macShare).)
-      if (list) macShare(list);
+      if (list && !round) macShare(list);
       this.macWhyOf(a);
       this.insp?.set_props({ key: this.pk });
       // ((FW) A terminal it no longer records: its processes ended in the picture shown.)

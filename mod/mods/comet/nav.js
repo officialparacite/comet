@@ -229,7 +229,8 @@ let rounds = 0;
 /** ((FIX-2Ch) Init's round for comet.mac's mark, M the view asking when it shows Init (its pin's word), else null. BUSY: a
  * round another copy holds (its claim younger than ROUND_STALE_MS) is left to it. {how: "none" (no mark, or no Whole Mac in
  * this comet-core), "kept" (Init watched all the time), "busy", "failed" (no list: no engine, a time-out; the mark stays)
- * or "done", A: the list's answer, TERMS: those Init records after it (comet.mac's, stamped with them), when done}. */
+ * or "done", A: the list's answer, TERMS: those Init records after it (comet.mac's, stamped with them), when done;
+ * ((FIX-2Cj) KNOWN: those of them comet-core said it records, for the view to draw)}. */
 export async function macRound(m = null, { busy = false } = {}) {
   const f = macPending();
   if (!f) return { how: "none" };
@@ -247,10 +248,17 @@ export async function macRound(m = null, { busy = false } = {}) {
   if (todo.length) await Promise.all(todo.map(t => core(trackArgs(t, false), OPEN_TIMEOUT)));
   // (One asked on meanwhile that this round had already turned off: asked on again, after its off.)
   const again = todo.filter(t => kept().has(t));
-  if (again.length) await Promise.all(again.map(t => core(trackArgs(t, true), OPEN_TIMEOUT)));
+  const back = again.length ? await Promise.all(again.map(t => core(trackArgs(t, true), OPEN_TIMEOUT))) : [];
   const terms = [...new Set([...list.filter(t => !todo.includes(t)), ...again, ...kept()])];
+  // ((FIX-2Cj, REV-FIX-2Ch's issue 1) KNOWN, what the view that ran the round draws as recorded: only what comet-core said
+  // it records, the list's terminals the round left on and each it asked on again whose answer lists it. TERMS (comet.mac's)
+  // also names every terminal asked on since the view's end, answered or not, so a view ending before that answer still
+  // asks it off; drawn, a HEAP row let go on Init during the round was lit before its own on was answered, and stayed lit
+  // when that on failed. (A terminal the list named that the round turned off and that was asked on after its `again` was
+  // reckoned is in neither: its own on, answered, lights it.))
+  const known = [...list.filter(t => !todo.includes(t)), ...again.filter((t, i) => trackList(back[i])?.includes(t))];
   forgetDone(f, terms);
-  return { how: "done", a, terms };
+  return { how: "done", a, terms, known };
 }
 /** ((TRACK-2Cc) comet-core stops recording every terminal Init records: those KNOWN (the list a view showing Init holds,
  * or null) each turned off at once (track --space mac --terminal T off), every call sent before anything is awaited (a
