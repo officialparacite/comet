@@ -19,12 +19,15 @@ same scene and N under other pictures is dropped: HEAD's tests never draw it), "
 children report for BASE, MEASURED and every build a kept entry names.
 
 check: HEAD's mod (or --head-mod REV's, with HEAD's tests) against MEASURED's, no list: exit 0 when every frame of every
-scene is the same (or both mods have the same .js files, which draw the same frames), else 1 with each run that differs.
+scene is the same, his reel's scene included (or both mods have the same .js files, which draw the same frames in every
+scene), else 1 with each run that differs. (SAME-2Cb) Without his reel's scene (no --reel, or --scenes without reel) and
+other files, check never passes: it ends 3, "NOT CHECKED", after the scenes it drew. measure's last part ends the same way.
 
 What differs: the kinds of drawn parts whose number or ops differ in a run, by same2cd.mjs's SAME2CD_KINDS (an id's part
 before ':' or '~': meter, life, row, files-row, insp-proc…), each with the number of the run's frames it differs in, and
 where their number differs at the run's first frame, the first build's count for the second's. Nothing else of a frame
-(no path a row's id holds) is read or printed. Exit 2 on a refused input or a run that failed.
+(no path a row's id holds) is read or printed. Exit 2 on a refused input or a run that failed, 3 when his reel's scene
+wasn't drawn and nothing else differs.
 """
 import argparse
 import collections
@@ -179,7 +182,9 @@ def main():
         die(f"--scenes: some of {','.join(SCENES)}")
     if "reel" in scenes and not a.reel:
         scenes.remove("reel")
-        print("(no --reel: his reel's scene not run)")
+        # ((SAME-2Cb, REV-SAME-2C's issue 2) Not a pass without it: his reel's scene is the PC's lane 1 run, the one likeliest
+        # to fail alone, so a run that skipped it ends 3 (at the end of main()), never 0.)
+        print("(no --reel: his reel's scene NOT drawn, so this run can't pass: give --reel <his reel's folder>)")
     if a.reel and not os.path.isdir(a.reel):
         die(f"--reel {a.reel}: not a folder")
     R = repo()
@@ -240,8 +245,10 @@ def main():
             meas = revs[1]
             print(f"check: {'HEAD' if hmod == head else '--head-mod'} {hmod}'s mod against MEASURED {meas}'s, no list, drawn by HEAD {head}'s tests")
         if same_mod(mod_of(hmod), mod_of(meas)):
+            same_files = True
             print(f"  the same .js files: the same frames in every scene")
         else:
+            same_files = False
             for sc in scenes:
                 H, M = frames_of(hmod, sc), frames_of(meas, sc)
                 d = compare(H, M)
@@ -261,6 +268,9 @@ def main():
                         continue
                     new["scenes"][k] = v
             new["scenes"].update(entries)
+            kept = [k for k in new["scenes"] if k not in entries]
+            if kept:
+                print(f"(kept from HEAD's list as they were, not measured here: {', '.join(kept)})")
             keep = {e.get("measured") for v in new["scenes"].values() for e in v}
             for k, v in old.get("mods", {}).items():
                 if k in keep and k not in sums:
@@ -275,6 +285,16 @@ def main():
         if bad:
             print(f"FAIL: {bad} frames of {who} differ from MEASURED {meas[:8]}'s (scenes {', '.join(scenes)})")
             return 1
+        # ((SAME-2Cb) Two mods with the same .js files draw the same frames in every scene, his reel's too; else a pass needs
+        # his reel's scene drawn.)
+        if "reel" not in scenes and not same_files:
+            why = "no --reel" if "reel" in a.scenes.split(",") else "--scenes leaves it out"
+            print(f"NOT CHECKED: his reel's scene wasn't drawn ({why}): {who} draws MEASURED {meas[:8]}'s frames in "
+                  f"{', '.join(scenes)}, but check passes only with his reel's scene drawn too (--reel <his reel's folder>)")
+            return 3
+        if same_files:
+            print(f"PASS: {who} has MEASURED {meas[:8]}'s .js files, so it draws its frames in every scene, his reel's too (nothing drawn)")
+            return 0
         print(f"PASS: {who} draws MEASURED {meas[:8]}'s frames in every scene run ({', '.join(scenes)})")
         return 0
     finally:
