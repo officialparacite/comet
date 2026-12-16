@@ -3344,8 +3344,12 @@ export class Monitor {
     this.canvas.save();
     // ((PS) A pane gone (Herdr's close): its space closed in the engine when no other view shows it; close() has 250 ms.)
     // ((CAP-2Cb) Nav mayLetGo: the same rule as every letGo.) ((TRACK-2Cc) The layout ended as a close (SWITCH_KEEPS false)
-    // too; Init's terminals (MAC, above) awaited with it.)
-    if ((gone || (ends && this.form !== "pane")) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
+    // too; Init's terminals (MAC, above) awaited with it.) ((TRACK-2Ce, REV-TRACK-2Cb's Medium 2) And a pane on Init ended
+    // (ENDS: not its own move), by the same rule: Herdr lists a pane until its close() has run, so GONE is false as Herdr
+    // closes its tab, and Init stayed open in comet-core with its record of the last terminal's programs, which the next
+    // view on Init showed, ended, with their files and no drop outline. (A pane's other ends, a quit or a mods restart,
+    // close it at the next start anyway: Nav closeLeft.))
+    if ((gone || (ends && (this.form !== "pane" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
       this.nav.letGone = this.space.id;
       await Promise.all([core(["close", "--space", this.space.id], 240), mac]);
       return;
