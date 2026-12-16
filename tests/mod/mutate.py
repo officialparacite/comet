@@ -383,6 +383,9 @@ LIST_SUITES["muts-fix2cc-vm.json"] = "fix2cc.mjs"
 LIST_SUITES["muts-fix2cc-end.json"] = "mem2c3c.mjs"
 # ((FIX-2Ch, REV-FIX-2Cc's Nit 3) A stale reckoning collectNow can't reach is tried once (fix2cc.mjs 9; 7 the collection it takes).)
 LIST_SUITES["muts-fix2ch-stale.json"] = "fix2cc.mjs"
+# ((FIX-2Ch, REV-FIX-2Cc's issues 1 and 2) Init's round: a view of Init that ends marks comet.mac, a copy living on runs it
+# about OPEN_ASK_MS on, Init's next view runs it before it opens, asks or draws (fix2ch.mjs 1-10).)
+LIST_SUITES["muts-fix2ch-init.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

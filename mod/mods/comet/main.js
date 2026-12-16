@@ -63,7 +63,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, MAC_KEPT, MAC_CHANGED } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, MAC_KEPT, MAC_CHANGED, macPending, macKeep, macRound, ROUND_STALE_MS } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -767,6 +767,9 @@ export class Monitor {
     // ((FIX-2Cc, REV-MERGE-2M2j's Nit 4) comet.open marked to be asked by a copy that ended: comet-core's list, once (Nav
     // askOpenLive).)
     this.nav.askOpenLive(cx);
+    // ((FIX-2Ch, REV-FIX-2Cc's issues 1 and 2) comet.mac marked by a view of Init that ended: Init's round, about OPEN_ASK_MS
+    // on, by one copy that lives on (Nav macLive).)
+    this.nav.macLive(cx);
     // ((CRASH4) A job cut off, seen from the marks it left: undone and gone on from at once (cutOff).)
     this.cutOff(cx);
     const now = Date.now();
@@ -1088,6 +1091,11 @@ export class Monitor {
       // Herdr renders the copy then), not up to 2 s on.) ((MOD-2C3, REV-MOD-2C2 finding 1) With a picture or without one (the
       // engine stopped while it was shown, a new copy after a reload): without, it waited out its sleep, up to 2 s.)
       if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) return; this.wake = null; continue; }
+      // ((FIX-2Ch, REV-FIX-2Cc's issue 1; the lead's call) Init while comet.mac's mark for its round is there (a view of it
+      // ended, and no copy that lived on has run it yet: Init's next view, or one before the round's time): the round
+      // first (macGated: what comet-core lists turned off), so nothing it recorded before that end is opened, asked or
+      // drawn here.)
+      if (isMac(this.space?.id) && macPending()) { const g = this.macGated(); if (g) { await idle(g, "ask"); if (stale() || this.nav.done) return; } }
       // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.
       if (this.nav.mayOpen()) {
         const { a, wait } = await idle(this.nav.open(cx), "ask");
@@ -3065,7 +3073,18 @@ export class Monitor {
   // say (an engine without Whole Mac).
   macAsk(cx) {
     cx.spawn(async cx => {
-      const a = await core(trackArgs(), OPEN_TIMEOUT), list = trackList(a);
+      // ((FIX-2Ch, REV-FIX-2Cc's issue 2) While comet.mac's mark for Init's round is there, the round first (macGated), so
+      // the list comes after its offs: a view on Init asking at a closing view's stamp asked before that view's unread offs
+      // landed, and went on showing the terminal recorded.)
+      const g = this.macGated();
+      let a = null, list = null;
+      if (g) {
+        const r = await g;
+        if (this.closed || !isMac(this.space?.id)) return;
+        // (Its list as the round left it, comet.mac stamped with it: this view's answer, that stamp seen.)
+        if (r?.how === "done" && r.a) { a = r.a; list = r.terms; this.macSeenAt = Number(shared(MAC_CHANGED)?.at) || 0; }
+      }
+      if (!a) { a = await core(trackArgs(), OPEN_TIMEOUT); list = trackList(a); }
       if (this.closed || !isMac(this.space?.id)) return;
       // ((FP) An engine without Whole Mac (track unknown to it), or one standing aside for Herdr's own space mac: said.)
       const no = list ? null : noMac(a, "track");
@@ -3089,7 +3108,12 @@ export class Monitor {
     if (!args) { this.say(`${MAC_NAME} couldn't record ${shown(d?.label ?? "it")}: comet doesn't know which terminal it is`, cx); return; }
     // ((FIX-2Cc) Listed in comet.mac as it's asked: a view of Init ending before the answer still asks it off (main.js close).)
     macShare([...macTermsShared(), String(d.terminal)]);
+    // ((FIX-2Ch) And spared by Init's round while its mark is there (nav.js macKeep): asked on since the view's end.)
+    macKeep(String(d.terminal));
     cx.spawn(async cx => {
+      // ((FIX-2Ch; the lead's "then records what it's asked to") This view's own round first, when it's running one.)
+      const g = this.macGate?.live ? this.macGate.p : null;
+      if (g) { await g; if (this.closed) return; }
       const a = await core(args, OPEN_TIMEOUT), list = trackList(a);
       if (this.closed) return;
       if (list) { this.macTerms = list; this.macWhyOf(a); this.macSay(); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.askNow?.(); return; }
@@ -3102,6 +3126,22 @@ export class Monitor {
   // them again), this one's own render taking the stamp as seen.)
   // ((FIX-2Cc) With the list it holds now (comet.mac's terms: nav.js macShare), for a view of Init ending (main.js close).)
   macSay() { this.macSeenAt = macShare(this.macTerms ?? [], true); }
+  // ((FIX-2Ch, REV-FIX-2Cc's issues 1 and 2; the lead's call) This view on Init while comet.mac's mark for Init's round is
+  // there: the round run here (nav.js macRound), not waiting on another copy's (each round turns off what it lists, so two
+  // at once only ask twice), its promise for the loop, the list's ask and a drop's on to wait on; null with no mark. Until
+  // its list is asked after it, nothing is drawn as recorded (macTerms none, the picture's running ones ended: macSeen).
+  // One at a time for a mark (a round older than ROUND_STALE_MS is taken for cut off: a reload).
+  macGated() {
+    const f = macPending();
+    if (!f || !isMac(this.space?.id)) return null;
+    const g = this.macGate, now = Date.now();
+    if (g && g.live && g.at === Number(f.at) && now - g.since < ROUND_STALE_MS) return g.p;
+    if (this.macTerms == null) this.macTerms = [];
+    const n = { at: Number(f.at), since: now, live: true, p: null };
+    n.p = macRound(this).then(r => { n.live = false; return r; }, () => { n.live = false; return { how: "failed" }; });
+    this.macGate = n;
+    return n.p;
+  }
   // ((FP) This comet-core has no Whole Mac (NO: noMac's, an engine from before it or one standing aside for Herdr's own
   // space mac): Whole Mac's view says so (the cue in its empty process Inspector, the map's notice and the hint line: the
   // state "nomac") and asks it nothing more, its loop ended (a call waiting let go), the drop outline and the running

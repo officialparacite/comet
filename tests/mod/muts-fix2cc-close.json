@@ -4,6 +4,6 @@
  ["FXC-2 a terminal dropped on Init not listed in comet.mac as it's asked (a view ending before the answer leaves it recorded)", "main.js", "    macShare([...macTermsShared(), String(d.terminal)]);\n", "\n"],
  ["FXC-3 Init's list a view was told not put in comet.mac (macAsk)", "main.js", "      if (list) macShare(list);\n", "\n"],
  ["FXC-4 a view of Init ending asks off only its own list, not comet.mac's", "nav.js", "  const all = [...new Set([...(Array.isArray(known) ? known : []), ...macTermsShared()].filter(", "  const all = [...new Set([...(Array.isArray(known) ? known : [])].filter("],
- ["FXC-5 comet.mac stamped at a view of Init's end still listing what it asked off", "nav.js", "  if (all.length) macShare([], true);", "  if (all.length) macShare(all, true);"],
+ ["FXC-5 comet.mac stamped at a view of Init's end still listing what it asked off (re-aimed FIX-2Ch: macOff writes comet.mac whole)", "nav.js", "at: now, terms: [], forget: { at: now, keep: [] } });", "at: now, terms: all, forget: { at: now, keep: [] } });"],
  ["FXC-6 a drop's or a stop's answer stamped without its list (macSay)", "main.js", "  macSay() { this.macSeenAt = macShare(this.macTerms ?? [], true); }", "  macSay() { this.macSeenAt = macShare([], true); }"]
 ]
