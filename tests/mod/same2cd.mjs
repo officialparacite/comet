@@ -4,8 +4,9 @@
 // picture taken just after it went, back on screen for 3 s; every frame's whole drawn tree (nested views resolved, handlers
 // left out) as JSON, compared frame by frame with the same scene run under COMET_BASE in a child process. Without COMET_BASE
 // it prints the frames' hashes (SAME2CD_OUT=<file> writes them, the child's way). BUSY-2Cd's change only runs once the
-// switch is on (main.js unseenMark's guard), so the two must agree to the byte.
-//   COMET_BASE=<a mod folder> node tests/mod/same2cd.mjs        (COMET_REEL=<folder>, SAME_N=n)
+// switch is on (main.js unseenMark's guard), so the two must agree to the byte, but for the frames that later commits
+// change on purpose, named in same2cd-named.json (MERGE-2M2k: each run with its commit and why).
+//   COMET_BASE=<a mod folder> node tests/mod/same2cd.mjs   (COMET_REEL=<folder>, SAME_N=n, SAME2CD_NAMED=<file> or 0)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -18,6 +19,11 @@ import { world, S, loadMod } from "./harness.mjs";
 
 const BASE = process.env.COMET_BASE ?? null, OUT = process.env.SAME2CD_OUT ?? null;
 const REEL = process.env.COMET_REEL ?? null, N = Number(process.env.SAME_N ?? (REEL ? 120 : 60));
+// ((MERGE-2M2k) The frames that differ from the base's by design are named in same2cd-named.json beside this file (or the
+// file SAME2CD_NAMED gives; SAME2CD_NAMED=0 names none): by scene, each run of frames with the commit that makes it and
+// why, so a merge that brings more such commits only swaps its ranges there. The run then passes only when exactly the
+// named frames differ: every other frame the base's to the byte, and every named one not (the difference still shows).
+const NAMED_FILE = process.env.SAME2CD_NAMED === "0" ? null : process.env.SAME2CD_NAMED || fileURLToPath(new URL("./same2cd-named.json", import.meta.url));
 let base = null;
 if (BASE && !OUT) {
   // (The base's frames first, in a child with its own mod: one process can't load two copies of the mod.)
@@ -49,7 +55,9 @@ const looks = k => {
 };
 const names = REEL ? readdirSync(REEL).filter(f => /^\d+\.json(\.gz)?$/.test(f)).sort().slice(0, N + 40) : null;
 const { gunzipSync } = REEL ? await import("node:zlib") : {};
-const picOf = k => REEL ? { comet: 1, kind: "picture", ...JSON.parse((names[k].endsWith(".gz") ? gunzipSync(readFileSync(join(REEL, names[k]))) : readFileSync(join(REEL, names[k]))).toString("utf8")) } : looks(k);
+// ((MERGE-2M2k) Each picture served, hashed in order: his reel's id in same2cd-named.json's scenes.)
+const reelSum = createHash("sha256");
+const picOf = k => { if (!REEL) return looks(k); const raw = readFileSync(join(REEL, names[k])); reelSum.update(raw); return { comet: 1, kind: "picture", ...JSON.parse((names[k].endsWith(".gz") ? gunzipSync(raw) : raw).toString("utf8")) }; };
 const P0 = picOf(0);
 const SP = { id: P0.space.id, index: 1, name: P0.space.name ?? "hl", named: true, folder: P0.space.folder, machine: null, branch: "main", active: true, status: "working", tabs: [{ id: "tb1", index: 1, name: "1", active: true }] };
 const PANES = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
@@ -98,9 +106,27 @@ while (w.h.clock - back < 3000) { await frame(16); if (w.h.clock - back > 1500 &
 if (w.h.errors.length) throw w.h.errors[0];
 if (OUT) { writeFileSync(OUT, JSON.stringify(frames)); process.exit(0); }
 if (!base) { console.log(`same2cd: ${frames.length} frames drawn (no COMET_BASE: nothing compared); first ${frames.slice(0, 3).join(" ")}`); process.exit(0); }
-const first = frames.findIndex((h, i) => h !== base[i]);
-assert(first === -1 && frames.length === base.length, `Busy folders open off: frame ${first} of ${frames.length} differs from COMET_BASE's (${base.length} frames; ${frames[first]} against ${base[first]})`);
+// ((MERGE-2M2k) This scene's named differences (NAMED_FILE above): every frame outside them the base's, none in them.)
+const OLD = process.env.SAME2CD_OLD === "1";
+const scene = REEL ? `${OLD ? "reel-old" : "reel"}:${N}:${reelSum.digest("hex").slice(0, 16)}` : `${OLD ? "old" : "look"}:${N}`;
+const NF = NAMED_FILE ? JSON.parse(readFileSync(NAMED_FILE, "utf8")) : null, at = new Map();
+const named = (NF?.scenes?.[scene] ?? []).flatMap(({ frames: fr, commit, why }) => String(fr).split(",").map(r => {
+  const m = /^\s*(\d+)(?:\s*-\s*(\d+))?\s*$/.exec(r), a = m ? +m[1] : NaN, b = m ? +(m[2] ?? m[1]) : NaN;
+  assert(m && b >= a && commit && why, `${NAMED_FILE}: scene ${scene}'s entry "${fr}" (${commit}) reads badly at "${r}" (frames "a-b, c", a commit and why)`);
+  for (let i = a; i <= b; i++) { assert(!at.has(i), `${NAMED_FILE}: scene ${scene} names frame ${i} twice (${at.get(i)} and ${commit})`); at.set(i, commit); }
+  return [a, b, commit, why];
+}));
+const runs = xs => xs.reduce((r, i) => { if (r.length && i === r[r.length - 1][1] + 1) r[r.length - 1][1] = i; else r.push([i, i]); return r; }, []).map(([a, b]) => a === b ? `${a}` : `${a}-${b}`).join(", ");
+assert.equal(frames.length, base.length, `Busy folders open off: ${frames.length} frames drawn, COMET_BASE's run drew ${base.length}`);
+const unnamed = frames.flatMap((h, i) => h !== base[i] && !at.has(i) ? [i] : []);
+const first = unnamed.length ? unnamed[0] : -1;
+assert(first === -1, `Busy folders open off: frame ${first} of ${frames.length} differs from COMET_BASE's (${base.length} frames; ${frames[first]} against ${base[first]}) and isn't named (scene ${scene}${named.length ? "" : `, which ${NAMED_FILE ? "same2cd-named.json" : "SAME2CD_NAMED=0"} names none`}); all the frames that differ and aren't named: ${runs(unnamed)}`);
+for (const [a, b, commit, why] of named) {
+  const same = []; for (let i = a; i <= b; i++) if (frames[i] === base[i]) same.push(i);
+  assert(same.length === 0, `Busy folders open off: the difference named at frames ${a}-${b} (${commit}: ${why}) doesn't show at ${runs(same)}: they match COMET_BASE's (scene ${scene}; a base that has ${commit} compares with SAME2CD_NAMED=0)`);
+}
+const nN = named.reduce((s, [a, b]) => s + b - a + 1, 0);
 // ((MEM-2C3) How the pane's asks were answered (changes, whole), so a run on the old engine shows which way it went.)
 const asked = pane?.monitor?.changesN ?? null;
-console.log(`PASS: Busy folders open off: all ${frames.length} frames of a pane drawn, off screen 6 s and back, byte for byte COMET_BASE's (${REEL ? "his own pictures" : "the look-alike"}, ${N} pictures${process.env.SAME2CD_OLD === "1" ? ", his old engine" : ""}; asked ${JSON.stringify(asked)})`);
+console.log(`PASS: Busy folders open off: all ${frames.length} frames of a pane drawn, off screen 6 s and back, byte for byte COMET_BASE's${nN ? ` but the ${nN} named, which all differ (${named.map(([a, b, c]) => `${a}-${b} ${c.replace(" ", "+")}`).join(", ")})` : ""} (${REEL ? "his own pictures" : "the look-alike"}, ${N} pictures${OLD ? ", his old engine" : ""}; asked ${JSON.stringify(asked)})`);
 console.log("same2cd: 1 passed");

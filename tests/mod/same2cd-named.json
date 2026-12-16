@@ -1,0 +1,21 @@
+{
+  "about": [
+    "same2cd.mjs's named differences (part MERGE-2M2k): by scene, the frames of its docked pane that differ from COMET_BASE's by design, each run of frames with the commit that makes it and why. same2cd passes only when exactly these frames differ: every other frame the base's to the byte, and every named one not. 'frames' takes runs as merge2m2j/sd/cmp.py prints them ('27-124, 151-186'); no frame twice in a scene.",
+    "A scene: 'look:N' (the look-alike, SAME_N pictures), 'old:N' (the same on his old engine, SAME2CD_OLD=1), 'reel:N:ID' (COMET_REEL; ID is the first 16 hex digits of the sha256 of the pictures served, in order, so the PC's copy of his first pictures is the same scene), 'reel-old:N:ID'. A scene not listed names none.",
+    "Base ad6286a1's mod (the build this round's gates ran on). Measured on c50b7a8d (merge2m2j/sd: every frame's hash with ad6286a1, 8ac49200, 8a0afb12, 2a1c6b49, d0b1ac0e, 8f3244f5, cf28933d, cd9f2bb0 and c50b7a8d as the mod): 8ac49200, 8a0afb12 and cd9f2bb0 draw ad6286a1's frames in every scene; 2a1c6b49 (on 8a0afb12) changes only his reel's 27-124, 151-186, 190-194 and 212-404; 8f3244f5 (on d0b1ac0e) only 122-125 of the look-alike (both engines) and his reel's 242-404; c50b7a8d draws cf28933d's frames. A base that has these commits (cf28933d or later) compares with SAME2CD_NAMED=0."
+  ],
+  "base": "ad6286a1",
+  "measured": "c50b7a8d",
+  "scenes": {
+    "look:60": [
+      { "frames": "122-125", "commit": "8f3244f5", "why": "POLISH-2Cc item 2, a docked pane's meters on its first frames back start at the life their rows have left: the first four frames back after 6 s off screen draw three meters at about 40% (w 187, 182 and 180 px) where ad6286a1 drew the layout's 470, 458 and 452" }
+    ],
+    "old:60": [
+      { "frames": "122-125", "commit": "8f3244f5", "why": "POLISH-2Cc item 2, as in look:60 (each of these frames hashes the same on both engines): the first four frames back draw three meters at about 40% (w 187, 182 and 180 px) where ad6286a1 drew 470, 458 and 452" }
+    ],
+    "reel:120:79c015b7d812a1b3": [
+      { "frames": "27-124, 151-186, 190-194, 212-241", "commit": "2a1c6b49", "why": "POLISH-2C item 3, a move that brings in a red row is taken at once: its rows drawn at their new places with no spring and the rows leaving gone at once, where ad6286a1's rows glide (frame 27, just after picture 13: 80 rows for 93)" },
+      { "frames": "242-365", "commit": "8f3244f5 2a1c6b49", "why": "POLISH-2Cc item 2 over POLISH-2C item 3: from the first frame back after 6 s off screen, meters only, each drawn at the life its row has left and run down over that time: bars where ad6286a1 drew 2.6 px dots, run-downs of 2,956 ms where ad6286a1's took 9,497 (2a1c6b49 alone changes 212-404, 8f3244f5 on it 242-404; with both, 366-404 are ad6286a1's again)" }
+    ]
+  }
+}
