@@ -6,9 +6,9 @@
   "// the space shown when it opened, or a mod pane next to a terminal (props"
  ],
  [
-  "3 a shallower part drops the deeper one",
+  "3 a shallower part drops the deeper one (re-aimed POLISH-2C)",
   "main.js",
-  "    this.hovers = on ? [...rest, { it, depth, el }] : rest;",
-  "    this.hovers = on ? [...rest.filter(h => h.depth < depth), { it, depth, el }] : rest;"
+  "    this.hovers = on ? [...rest, { it, depth, el, ...(own ? { own: true } : {}) }] : rest;",
+  "    this.hovers = on ? [...rest.filter(h => h.depth < depth), { it, depth, el, ...(own ? { own: true } : {}) }] : rest;"
  ]
 ]

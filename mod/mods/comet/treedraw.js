@@ -738,8 +738,12 @@ export function listMeters(L, G, P, ui = {}) {
     // seconds (an alert alone: no box loses ticks); the still bar is for one not running last render.) ((MOD-2C6e,
     // REV-MOD-2C6d's issue 1) So does one held before its run-down render, LATER_MS after its first draw: the still bar
     // dropped it 70 px until its row lit. Its run-down starts now, to the end its id carries (`end` is the new layout's).)
-    const rk = `run:${r.id}`, held = p0 || wait ? ui.was?.get(rk) : null, keep = Boolean(held && (held.dur != null || wait) && drew.has(held.id)), asRun = runs || keep;
-    const run = runs ? ui.was?.get(rk) : keep ? held : null;
+    const rk = `run:${r.id}`, rec = ui.was?.get(rk), held = p0 || wait ? rec : null;
+    // ((POLISH-2Cc, REV-POLISH-2C's issue 2) A record marked BACK (main.js seenAgain, the first render back after a spell):
+    // Herdr dropped its element's motion while the pane wasn't drawn, so it's drawn again from its true age: at the life it
+    // has left by its end now (a running meter's its row's, one held its own run's), its run-down a render on.)
+    const keep = Boolean(held && (held.dur != null || held.back != null || wait) && drew.has(held.id)), asRun = runs || keep;
+    const run = runs ? rec : keep ? held : null, again = Boolean(run?.back);
     let id = runs ? `meter:${r.id}~list~${Math.round(end)}` : keep ? held.id : `meter:${r.id}~list`;
     // ((MOTION) A meter new now while its row glides would take the row's new place at once, off its row (VR-PC1: lines
     // through the names of the rows it crossed): it waits for its row to rest (rowmove.js holdMeter: a render then); a
@@ -755,13 +759,19 @@ export function listMeters(L, G, P, ui = {}) {
     // once): drawn at 0 first with its fade on it, it's given its level LATER_MS on, so the fade runs.)
     const late = Boolean(mv && !p0 && !drew.has(id) && mo?.tr && mo.o > 0);
     if (late) mv.soon(now + LATER_MS);
-    const down = Boolean(run && run.id === id);
+    const down = Boolean(run && run.id === id && !again);
     // ((MOD-2C6d) Its run-down a render on, asked here: rowmove.js meterDue is asked at the layout, and a meter first drawn
     // after it (its row's light waited) stayed at its first width until a layout came, up to its flicker with an alert alone.)
     if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }
+    // ((POLISH-2Cc) Marked back (AGAIN): at the life it has left by its end now (the layout's level is as old as the layout,
+    // the spell's length on); one held at its own run's (to its id's end), BACK false keeping it held to its run-down a render
+    // on.)
+    const backAt = !again ? NaN : keep ? Number(held.id.slice(held.id.lastIndexOf("~") + 1)) : end;
+    if (keep && again) { held.back = false; mv?.soon(now + LATER_MS); }
     if (down && run.dur == null) run.dur = Math.max(1, Math.round((runs ? end : Number(run.id.slice(run.id.lastIndexOf("~") + 1))) - lu.now));
+    const level = Number.isFinite(backAt) ? Math.max(0, (backAt - (lu?.now ?? now)) / ((Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000)) : runs ? r.meter : goal;
     let el = div().id(id).absolute().left(x).top(y + mt).h(hh)
-      .w(down ? hh : Math.max(hh, mw * Math.min(1, runs ? r.meter : goal))).rounded(hh / 2).opacity(late ? 0 : 0.85 * Math.max(0, Math.min(1, a)));
+      .w(down ? hh : Math.max(hh, mw * Math.min(1, level))).rounded(hh / 2).opacity(late ? 0 : 0.85 * Math.max(0, Math.min(1, a)));
     if (ui.springs !== false && !mo?.jump) el = asRun ? glided(el.spring("top", ROW_SPRING), Boolean(G.glides), "left") : glided(el.spring("width", METER_SPRING).spring("top", ROW_SPRING), Boolean(G.glides), "left");
     if (typeof ui.fade === "function" || mo) el = el.transition("opacity", mo?.tr ?? POINT_FADE);
     if (asRun) el = el.transition("width", { duration: down ? run.dur : 1, easing: "linear" });

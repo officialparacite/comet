@@ -123,6 +123,11 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   const w = await treeWorld({ pics: [livePic()] }), m = w.monitor();
   beadsStill(m);
   await still(w);
+  // ((POLISH-2Cb) And the rows' last move made: rows that came in as the flow ended are drawn at their start, at 0, until
+  // it (rowmove.js dueAt: LATER_MS after the last row or meter drawn new, MOVE_MOST at most). Since a move bringing the
+  // scene's alert row in is taken at once (POLISH-2C's item 3), its rows' meters are drawn new at other moments than when
+  // that move glided, and the flow's end found the last move (20 rows of target/debug/build) still to come.)
+  for (let k = 0; k < 40 && m.list.rowMove.pending; k++) await w.frame(16);
   const rowA = k => opv(w.byId(`row:${k}`), "opacity"), trans = id => op(w.byId(id), "transition");
   // ((M5) L2's list builds the rows near its view (E8's scene is taller than it): every row drawn.)
   const drawnRows = m.L.rows.filter(r => w.byId(`row:${r.key}`));

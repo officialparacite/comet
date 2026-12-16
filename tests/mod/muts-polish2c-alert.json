@@ -1,0 +1,38 @@
+[
+ [
+  "PA-0 comment only (must survive)",
+  "rowmove.js",
+  "    // in that render, the rows going gone, as a picture seconds late: none drawn over another.)",
+  "    // in that render, the rows going gone, as a picture seconds late: no row drawn over another.)"
+ ],
+ [
+  "PA-1 a move bringing an alert's row in glides as any other (8ac49200's)",
+  "rowmove.js",
+  "    if (alarm) { this.takenAtOnce(now, this.enter.size + this.leave.size); this.onceLast.which = \"alert\"; return; }\n",
+  ""
+ ],
+ [
+  "PA-2 only a sensitive file's own row takes the move at once, not a folder above one (must survive (equivalent: a red folder comes in only with its file's row, which takes the move at once itself; one coming in later, a sibling making it a row of its own, comes after ⚠ and the list changed))",
+  "rowmove.js",
+  "      if (r.sens || r.sensIn) alarm = true;",
+  "      if (r.sens) alarm = true;"
+ ],
+ [
+  "PA-3 only a folder above one takes it at once",
+  "rowmove.js",
+  "      if (r.sens || r.sensIn) alarm = true;",
+  "      if (r.sensIn) alarm = true;"
+ ],
+ [
+  "PA-4 every move but an alert's taken at once",
+  "rowmove.js",
+  "      if (r.sens || r.sensIn) alarm = true;",
+  "      if (!(r.sens || r.sensIn)) alarm = true;"
+ ],
+ [
+  "PA-5 the alert's rows forgotten before the check (alarm cleared)",
+  "rowmove.js",
+  "    if (!moves && !fresh) return;\n    // ((POLISH-2C, PC-2C's open difference 3)",
+  "    alarm = false;\n    if (!moves && !fresh) return;\n    // ((POLISH-2C, PC-2C's open difference 3)"
+ ]
+]

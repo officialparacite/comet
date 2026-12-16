@@ -162,10 +162,10 @@
   "this.trackWhy = null;"
  ],
  [
-  "FP42 the track warning not drawn",
+  "FP42 the track warning not drawn (re-aimed POLISH-2C)",
   "settings.js",
-  ".children([...this.warningEl(), ...this.trackWarningEl()])",
-  ".children([...this.warningEl()])"
+  "    const warnings = [...this.warningEl(), ...this.trackWarningEl()];",
+  "    const warnings = [...this.warningEl()];"
  ],
  [
   "FP-MF3-18 a row still in the layout now never a leftover",

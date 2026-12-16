@@ -1,0 +1,80 @@
+[
+ [
+  "PK-0 comment only (must survive)",
+  "main.js",
+  "  // ((POLISH-2Cc) The tree's and the canvas's own parts let go (their hit tests tell their exits): the pointer isn't over them.)",
+  "  // ((POLISH-2Cc) The tree's and the canvas's own parts let go (their own hit tests tell their exits): the pointer isn't over them.)"
+ ],
+ [
+  "PK-1 comet's root told nothing (73e8774e's root)",
+  "main.js",
+  "    root = root.on_hover(on.hovered);\n",
+  ""
+ ],
+ [
+  "PK-2 the root told entered again drops nothing",
+  "main.js",
+  "    this.toldPart(\"comet\", on, cx);\n    if (again && !this.told?.has(\"map-scroll\")) this.ownLeft(cx);",
+  "    if (!on) this.inParts?.delete(\"comet\"); else (this.inParts ??= new Set()).add(\"comet\");\n    if (again && !this.told?.has(\"map-scroll\")) this.ownLeft(cx);"
+ ],
+ [
+  "PK-3 the root told entered again keeps the tree's own row",
+  "main.js",
+  "    if (again && !this.told?.has(\"map-scroll\")) this.ownLeft(cx);\n",
+  ""
+ ],
+ [
+  "PK-4 the root told entered again lets the tree's own row go over the list too",
+  "main.js",
+  "    if (again && !this.told?.has(\"map-scroll\")) this.ownLeft(cx);",
+  "    if (again) this.ownLeft(cx);"
+ ],
+ [
+  "PK-5 no move off comet watched (73e8774e)",
+  "main.js",
+  "    this.offTask = cx.timer.after(0, cx => { this.offTask = null; if (this.offComet && !this.closed) this.leftUnseen(cx); });\n",
+  ""
+ ],
+ [
+  "PK-6 a move off comet taken for one over it",
+  "main.js",
+  "    this.offComet = !(l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height);",
+  "    this.offComet = l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height;"
+ ],
+ [
+  "PK-7 off comet, the tree's own row kept",
+  "main.js",
+  "    for (const h of this.hovers.filter(x => !x.own)) this.hover(h.it, h.depth, false, cx, h.el);\n    this.ownLeft(cx);",
+  "    for (const h of this.hovers.filter(x => !x.own)) this.hover(h.it, h.depth, false, cx, h.el);"
+ ],
+ [
+  "PK-8 off comet, the words of parts GPUI still counts hovered let go at once (no exit told: their entries dropped)",
+  "main.js",
+  "    for (const h of this.hovers.filter(x => !x.own)) this.hover(h.it, h.depth, false, cx, h.el);",
+  "    this.hovers = this.hovers.filter(x => x.own); this.showHint(false);"
+ ],
+ [
+  "PK-9 the settings window's move off it not watched",
+  "settings.js",
+  ".on_window_mouse_move((e, cx) => this.windowMoved(e, cx))",
+  ""
+ ],
+ [
+  "PK-10 a move off the settings window taken for one over it",
+  "settings.js",
+  "    this.off = !(l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height);",
+  "    this.off = l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height;"
+ ],
+ [
+  "PK-11 comet watches the window's moves with the pointer anywhere (not only over it)",
+  "main.js",
+  " : this.rootIn ? root.on_window_mouse_move(on.winMoved) : root;",
+  " : root.on_window_mouse_move(on.winMoved);"
+ ],
+ [
+  "PK-12 off comet, its window observer kept",
+  "main.js",
+  "    if (this.rootIn) { this.rootIn = false; cx?.notify?.(); }\n",
+  ""
+ ]
+]

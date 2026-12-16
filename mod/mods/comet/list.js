@@ -552,10 +552,11 @@ export class List {
     const el = it => it.id ?? `row:${it.key}`;
     // ((FIXF-2, item 55) The same row: the monitor told again when its entry went (a layout without it, GPUI's order), so
     // its words and its pointing come back with its pill.)
-    if (hk === (was ? was.hk ?? was.key : null)) { this.hot = hot; if (hot && !(this.m.hovers ?? []).some(h => h.el === el(hot))) this.m.hover?.(hot, 1, true, cx, el(hot)); return; }
+    // ((POLISH-2C) Told as the tree's own (main.js hover's OWN): this hit test tells their exits itself.)
+    if (hk === (was ? was.hk ?? was.key : null)) { this.hot = hot; if (hot && !(this.m.hovers ?? []).some(h => h.el === el(hot))) this.m.hover?.(hot, 1, true, cx, el(hot), true); return; }
     this.hot = hot;
-    if (was && (!hot || el(was) !== el(hot))) this.m.hover?.(was, 1, false, cx, el(was));
-    if (hot) this.m.hover?.(hot, 1, true, cx, el(hot));
+    if (was && (!hot || el(was) !== el(hot))) this.m.hover?.(was, 1, false, cx, el(was), true);
+    if (hot) this.m.hover?.(hot, 1, true, cx, el(hot), true);
     this.busyHover(r, pi !== null, cx);
     this.m.mapPart?.light?.set_props({ key: this.m.pk });
   }
@@ -699,7 +700,9 @@ export class List {
       .on_mouse_down("left", (e, cx) => this.down(e, cx))
       .on_click((e, cx) => this.click(e, cx))
       .on_mouse_move((e, cx) => this.move(e, cx))
-      .on_hover((on, cx) => { if (!on) this.left(cx); })
+      // ((POLISH-2C) Told to the monitor as a part with no words (main.js toldPart): entered again after a key, the parts
+      // in it the move didn't tell again were left unseen.)
+      .on_hover((on, cx) => { this.m.toldPart?.("map-scroll", on, cx); if (!on) this.left(cx); })
       .on_scroll_wheel((e, cx) => this.wheel(e, cx));
     // ((FIXF-1, item 4) No darker edges under the tree (the free map's, verify #30): the videos' background is even, the
     // edges' gradients drew a lighter band across the tree's middle (VR6 N7).)
@@ -849,7 +852,7 @@ export class List {
       .child(div().absolute().left(0).top(0).size_full().rounded(10 * U).bg(OVERLAY_WASH))
       .child(view ?? div());
     let el = div().id(id).absolute().left(x).top(o.y).w(w).h(o.h).spring("left", SLIDE_SPRING).spring("width", SLIDE_SPRING).overflow_hidden()
-      .on_hover((on, cx) => this.stripHover(which, on, cx)).child(inner);
+      .on_hover((on, cx) => { this.m.toldPart?.(id, on, cx); this.stripHover(which, on, cx); }).child(inner);
     // ((P3) No slot on the slid-out panel: its strip keeps it (stripSlotEl).)
     return el;
   }
@@ -896,7 +899,8 @@ export class List {
     }
     return glided(div().id(`list-strip:${which}`).absolute().left(b.x).top(b.y).w(b.w).h(b.h), G.glides, "left", "height").rounded(10 * U).bg(HEADER_BG).border(1.5)
       .border_color(open || kept ? MUTED : FRAME_STROKE)
-      .on_hover((on, cx) => this.stripHover(which, on, cx))
+      // ((POLISH-2C) And told as a part with no words (main.js toldPart), as its slid-out panel.)
+      .on_hover((on, cx) => { this.m.toldPart?.(`list-strip:${which}`, on, cx); this.stripHover(which, on, cx); })
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => this.stripClick(which, cx)).children(kids);
   }
@@ -922,10 +926,13 @@ export class List {
    * parts' elements, the Row life stepper and the 🧹: monitor.ctlLeft()), the text size control at its bottom right. */
   ctlEl(left = []) {
     const G = this.geo(), C = G.ctl, t = this.text(), act = this.m.act;
-    const hov = (id, it) => (on, cx) => this.m.hover?.(it, 2, on, cx, id);
+    // ((POLISH-2C) Each part one deeper than the part around it: GPUI tells the − or + before the control around it (its
+    // hover listeners run child first), and of two entries as deep the later one speaks (main.js topHover), so at the same
+    // depth the control's words stood over its buttons'.)
+    const hov = (id, it, depth = 2) => (on, cx) => this.m.hover?.(it, depth, on, cx, id);
     // ((P1) As the videos draw it (35 at 1.5 s: "Aa  − 100% +" in a 150 x 28 box, 8 px round, 13 px in MUTED; chrome.js).)
     const btn = (id, label, d, off) => div().id(id).w(22).h(22).rounded(6).flex().items_center().justify_center().text_size(CTL_TEXT)
-      .text_color(off ? alpha(DIM, 0.6) : MUTED).hover(st => st.bg(alpha(FG, 0.06))).on_hover(hov(id, { kind: "list-text", part: id, t }))
+      .text_color(off ? alpha(DIM, 0.6) : MUTED).hover(st => st.bg(alpha(FG, 0.06))).on_hover(hov(id, { kind: "list-text", part: id, t }, 3))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setText(d, cx)).child(label);
     // ((R2F-b) At the tree's bottom right, its place gliding on a resize: placed from the left, its width its parts'.)
     const tw = TEXT_CTL_W, th = CTL_BOX_H;

@@ -863,6 +863,17 @@ export class Monitor {
     if (this.hidSpell && this.form === "pane" && !this.closed && !this.nav.onScreen()) return;
     if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;
     this.hidSpell = false;
+    // ((POLISH-2Cc, REV-POLISH-2C's issue 2) Every meter's run-down drawn again from its true age: Herdr keeps an element's
+    // motion only while each frame draws it (gpui-base motion.rs: keyed state lives only while its element renders), so on
+    // the first frame back every meter is a new element and takes its first value at once. One drawn in its run-down (its
+    // `run:` record: the dot over the time its row had left) showed its dot at once for the rest of its row's life, where
+    // its bar should read that time as a share of Row life (up to 34% at the 10 s default; 13 meters on his reel, ~/.ssh's
+    // among them, 10 of them begun before the pane went). Each record marked BACK (its run-down not begun): treedraw.js
+    // listMeters draws the meter at the life it has left now (a running one its row's level, one held its own run's end),
+    // then runs it down a render later (LATER_MS), as a meter new now: within a dot's width of an unbroken run-down.
+    // COUNTS-2C's cut rule (renderCut) lets go only those with no run-down yet. (`/` has none: listMeters skips the pinned
+    // row.))
+    if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === "string" && k.startsWith("run:") && r) { r.dur = null; r.back = true; }
     // ((BUSY-2Cd) A spell marked under Settings › Show › Busy folders open (unseenMark): its takes stay at once through this
     // first frame back only (to the next turn: a timer), as a late picture's rows light at once; from the next frame every
     // move goes as before. The switch turned off since: unmarked now.)
@@ -1756,6 +1767,13 @@ export class Monitor {
   // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
   // gesture going on (the picture held, taken at its end: gestureOver). Null: nothing to take now. Else the stage record.
   stageBegin(pic, cx) {
+    // ((POLISH-2Cb, REV-FINALBUSY-2C's Nit 1) A spell marked under Settings › Show › Busy folders open (unseenMark: rowmove.js
+    // unseenTo Infinity) whose switch went off while the copy drew no frames (its root's render, which reads the switch, never
+    // ran): let go here, at the take's start, at once (take) or in stages (picStaged), so neither this take nor its commit's
+    // warmRows works for frames nobody draws. It outlived the switch by one turn of the loop before (1.5-2 s: its next mark).
+    // One shared read a picture, only while marked.)
+    const mv0 = this.list?.rowMove;
+    if (mv0?.unseenTo === Infinity && !showOn(shared(SHOW_BUSY))) mv0.unseenTo = -Infinity;
     // ((RENDERCUT-2C) The pump before the turn's work, outside its time (pump.js).)
     pump("begin");
     const t0 = clockMs(), w0 = Date.now(), read = this.parseMs ?? 0, rwall = this.parseWall ?? 0;
@@ -2359,7 +2377,11 @@ export class Monitor {
     for (const x of this.tabsDrawn ?? []) here.add(x);
     // ((FTop2) The "…" button gone (the bar wide enough again): its words let go.)
     if (!this.overGone?.length) this.hovers = this.hovers.filter(h => h.el !== "top-overflow");
-    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|row|top-path|top-kind|kind-menu|top-tab|top-tab-x):|band$|top-tab-more$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|find-clear|whole|track|track-x)$)/.test(h.el) || here.has(h.el));
+    // ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill while it's drawn (flowdraw.js capBox: something capped, in
+    // tree mode): the flow is taken again before this refresh, so a storm's end lets the pill's words go with it ("0 more
+    // processes are touching files now…" stood on the hint line, its listener gone with the pill).)
+    if (this.L?.mode === "tree" && this.flow?.capped > 0) here.add("flow-capped");
+    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|row|top-path|top-kind|kind-menu|top-tab|top-tab-x):|band$|top-tab-more$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|find-clear|whole|track|track-x)$|flow-capped$)/.test(h.el) || here.has(h.el));
     // ((R2F-e) A tree row's hover goes with its row (`row:` above; L.order is the tree's rows): the engine stopped, the
     // map gone, its words with it. The list's row under the pointer let go too, so the row back under it later says
     // its words again.)
@@ -3950,14 +3972,18 @@ export class Monitor {
   }
   // The parts under the pointer, each by its element's id (a circle's core and tag are two).
   // GPUI reports each part's entry and exit, top part first: they're kept until their exit
-  // (or until the part goes away), and the deepest one speaks.
-  hover(it, depth, on, cx, el = it.id) {
+  // (or until the part goes away), and the deepest one speaks. ((POLISH-2C) OWN: told by comet's own hit test (the canvas's
+  // parts, the tree's rows: canvas.js and list.js rehit, which tell their exits themselves), not by a GPUI hover listener.)
+  hover(it, depth, on, cx, el = it.id, own = false) {
     // ((FIXF-2, N6) The moment column sliding back (closed: drawn MOMENT_GONE_MS more, behind the files Inspector) takes no
     // pointer: GPUI's hit test reaches it under the files Inspector's rows, and its head's words (a process's) stood in
     // for a files row's for 0.25 s+ (VR6, t 6.5). momentNow drops its entries as it closes.)
     if (on && /^moment-/.test(String(el)) && !this.moment?.open) return;
+    // ((POLISH-2C) A part GPUI tells hovered again while its entry is still here (toldAgain): the parts deeper than it that
+    // this move didn't tell again were left unseen, their exits told now.)
+    if (on && !own) { const again = this.hovers.some(h => h.el === el); this.toldIn(el, cx); if (again) this.toldAgain(el, depth, cx); }
     const rest = this.hovers.filter(h => h.el !== el), gone = on ? null : this.hovers.find(h => h.el === el);
-    this.hovers = on ? [...rest, { it, depth, el }] : rest;
+    this.hovers = on ? [...rest, { it, depth, el, ...(own ? { own: true } : {}) }] : rest;
     // ((H2) A box held at 0 ticks by what the pointer named goes once it names it no more.)
     if (gone) this.unhold(gone, cx);
     // (A2b) A row of the Inspector's lists under the pointer lights its comet's family on the map; (U1) and names
@@ -3987,6 +4013,70 @@ export class Monitor {
     this.lifeHover(cx);
   }
   topHover() { return this.hovers.reduce((a, h) => !a || h.depth >= a.depth ? h : a, null); }
+  // ((POLISH-2C) The parts GPUI told hovered in the move going on: one move's hover listeners run one after another, the
+  // part before the parts around it (v0.1.21 window.rs dispatch_mouse_event: reverse paint order, and a part registers its
+  // listener before its children paint), and neither a timer nor a draw runs until they're all done: the first after
+  // them ends it (Monitor.render too).)
+  toldIn(el, cx) {
+    if (!this.told) { this.told = new Set(); cx?.timer?.after(0, () => { this.told = null; }); }
+    this.told.add(el);
+  }
+  // ((POLISH-2C) Part EL (DEPTH deep) told hovered again while its entry is still here: GPUI counted nothing as hovered after
+  // a key (its input modality) while Herdr dropped each part's "left" as long as the pointer stayed inside it
+  // (materialize.rs), so this move tells again every part the pointer is in, EL after the parts inside it. An entry deeper
+  // than EL that this move didn't tell is a part the pointer left with its "left" dropped (the rows' and the steppers'
+  // words stood over the part around them): its exit told now. Not the canvas's or the tree's own (their hit tests tell
+  // their exits themselves).)
+  toldAgain(el, depth, cx) {
+    for (const h of this.hovers.filter(x => x.el !== el && !x.own && x.depth > depth && !this.told?.has(x.el))) this.hover(h.it, h.depth, false, cx, h.el);
+  }
+  // ((POLISH-2C) A part with no words of its own told entered or left by GPUI (a strip, its slid-out panel, the tree's list:
+  // list.js), the parts inside it DEPTH deep and more: kept as entered, so its entry told again with no exit between is
+  // toldAgain's case too (a key, then the pointer onto the strip's own part: the chip's words stood).)
+  toldPart(el, on, cx, depth = 0) {
+    this.inParts ??= new Set();
+    if (!on) { this.inParts.delete(el); return; }
+    const again = this.inParts.has(el);
+    this.inParts.add(el);
+    this.toldIn(el, cx);
+    if (again) this.toldAgain(el, depth - 1, cx);
+  }
+  // ((POLISH-2Cc, REV-POLISH-2C's issue 4) comet's whole view (its root), the part around every part: GPUI tells it after all
+  // of them, so told entered again (a key, then a first move anywhere over comet: the top bar's search field and the hint
+  // bar as well as the map's column, whose map-scroll did it alone) the entries its move didn't tell go (toldPart), a files
+  // row's words over the search field's among them; and so does the tree's own row unless the move is over the tree's list
+  // (map-scroll told in it: its hit test tells its own; after a key its "left" was dropped and it heard nothing since).)
+  toldRoot(on, cx) {
+    const again = Boolean(on && this.inParts?.has("comet"));
+    this.toldPart("comet", on, cx);
+    if (again && !this.told?.has("map-scroll")) this.ownLeft(cx);
+    // (Moves in the window watched (winMoved) only while the pointer is over comet, or GPUI dropped the root's "left" after a
+    // key: b2.mjs 124's rule, no window observer otherwise. The root drawn again for it, once each way.)
+    if (Boolean(on) !== Boolean(this.rootIn)) { this.rootIn = Boolean(on); cx?.notify?.(); }
+  }
+  // ((POLISH-2Cc) The tree's and the canvas's own parts let go (their hit tests tell their exits): the pointer isn't over them.)
+  ownLeft(cx) { this.list?.left?.(cx); this.canvas?.hovered?.(false, cx); }
+  // ((POLISH-2Cc, REV-POLISH-2C's issue 4) Every pointer move in the window while the pointer is over comet (the root's window
+  // observer, which runs before any part's listeners; drawn while rootIn): one off comet's box while entries are kept arms
+  // one 0 ms timer, which runs once the move's listeners have. The entries still kept then are parts GPUI won't tell an exit
+  // for (after a key it counted nothing as hovered and Herdr dropped each "left" while the pointer stayed inside, and a move
+  // off comet tells comet nothing: a files row's words stood until HINT_REST_MS passed with no move over comet, and came
+  // back with the next): their exits are told then and the observer goes (leftUnseen). A move over comet, or off it with
+  // nothing kept, sets no timer.)
+  winMoved(e, cx) {
+    const l = e?.local_position, b = e?.bounds;
+    if (!l || !b || !(b.width > 0 && b.height > 0)) return;
+    this.offComet = !(l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height);
+    if (!this.offComet || this.offTask || this.closed || !cx?.timer || (!this.hovers.length && !this.inParts?.size)) return;
+    this.offTask = cx.timer.after(0, cx => { this.offTask = null; if (this.offComet && !this.closed) this.leftUnseen(cx); });
+  }
+  leftUnseen(cx) {
+    if (this.rootIn) { this.rootIn = false; cx?.notify?.(); }
+    if (!this.hovers.length && !this.inParts?.size) return;
+    for (const h of this.hovers.filter(x => !x.own)) this.hover(h.it, h.depth, false, cx, h.el);
+    this.ownLeft(cx);
+    this.inParts?.clear();
+  }
   // ((MOTION, item 4) A chip's words go when the pointer has left comet: GPUI tells no part the pointer went when it leaves
   // the window (its hover events come with moves; VR-PC1 saw a chip's words stay 12 s after the pointer was taken off
   // the window). While a chip is under the pointer, one timer: no move over comet for CHIP_REST_MS, its entry goes.)
@@ -4994,8 +5084,7 @@ export class Monitor {
     const G = this.flowG();
     F.geo(G, F.now);
     // ((PT) The pointing's eased levels at the flow's now: flowFade.)
-    // ((SHOW-M) The cable cap's pill: its words on the hint line.)
-    const ui = { G, now: F.now, fade: this.flowFade(F.now), hover: (on, cx) => this.act.hover({ id: "flow-capped", kind: "flow-capped", n: F.capped }, 1, on, cx) }, el = flowTails(L, F, ui);
+    const ui = { G, now: F.now, fade: this.flowFade(F.now) }, el = flowTails(L, F, ui);
     // ((FXJ) Drawn as it is: what the steps changed is on screen now.)
     F.changed = false;
     // ((FRAMES-B1, cut 4) Its key kept: what this draw read.)
@@ -5011,7 +5100,9 @@ export class Monitor {
     return el;
   }
   // ((FRAMES-B1, cut 4) What the Circles part's draw reads besides the flow (flowCirclesNow, flowKey).)
-  flowCirclesUi() { return { G: this.flowG(), sel: this.sel, focus: this.canvas.focus(), now: this.flow.now, fade: this.flowFade(this.flow.now) }; }
+  // ((SHOW-M) The cable cap's pill: its words on the hint line. (POLISH-2C) Drawn by this part since, over the heads.)
+  flowCirclesUi() { return { G: this.flowG(), sel: this.sel, focus: this.canvas.focus(), now: this.flow.now, fade: this.flowFade(this.flow.now),
+    hover: (on, cx) => this.act.hover({ id: "flow-capped", kind: "flow-capped", n: this.flow?.capped ?? 0 }, 1, on, cx) }; }
   // ((FRAMES-B1, cut 4) Flow part P's key ("tails", "circles", "lines": what its draw would read now), kept as its draw's
   // (flowKept: with the layout and the flow it drew), and whether a draw now would draw anything new (flowAnew; always,
   // with FRAMES.keys off or no key kept).)
@@ -6976,6 +7067,8 @@ export class Monitor {
     // while it's made leaves the last good build's views as they were: their PARTS, polls, History and caches. Once taken
     // over, one property read.)
     takeOver();
+    // ((POLISH-2C) A draw ends the move whose hover listeners ran before it: toldIn.)
+    this.told = null;
     // ((CRASH4) A job of this copy Herdr cut off: the drawn values back first (cutSeen).)
     this.cutSeen(cx);
     this.seenAgain(cx);
@@ -7108,7 +7201,11 @@ export class Monitor {
     // ((MOTION, item 4) Every pointer move over comet marked: a chip's words go once there's been none for CHIP_REST_MS.)
     // ((FIXF-2) And any hover's words: hintMoved.)
     root = root.on_mouse_move(on.moved);
-    if (heap) root = root.on_window_mouse_move(on.heapMove).on_window_mouse_up("left", on.heapUp);
+    // ((POLISH-2Cc, REV-POLISH-2C's issue 4) comet's whole view told as the part around every part (toldRoot), and while the
+    // pointer is over it every pointer move in the window watched for one off it (winMoved): the words a key left behind go
+    // once the pointer is on the top bar or the hint bar, or off comet.)
+    root = root.on_hover(on.hovered);
+    root = heap ? root.on_window_mouse_move(on.heapMove).on_window_mouse_up("left", on.heapUp) : this.rootIn ? root.on_window_mouse_move(on.winMoved) : root;
     const ch = this.chrome(), body = h_flex().id("comet-body").relative().flex_1().min_h(0).w_full().overflow_hidden().px(ch.x).py(ch.y)
       .on_mouse_down("left", on.press).child(col);
     return root.child(this.top).child(body).child(this.hint).child(this.kinds).child(this.menuPart).child(this.lookPart);
@@ -7223,7 +7320,10 @@ function rootOn(pk) {
     sized: (size, cx) => mine()?.sized(size, cx),
     // (A pane takes the keyboard only when clicked: a pointer passing over it leaves it with the terminal.)
     moved: (_e, cx) => { const m = mine(); if (!m) return; m.hintMoved(cx); if (m.form !== "pane") m.claimMoved(cx); },
-    heapMove: (e, cx) => mine()?.heapMove(e, cx),
+    // ((POLISH-2Cc) The root told entered or left (toldRoot); a move anywhere in the window (winMoved), a HEAP drag's too.)
+    hovered: (on, cx) => mine()?.toldRoot(on, cx),
+    winMoved: (e, cx) => mine()?.winMoved(e, cx),
+    heapMove: (e, cx) => { const m = mine(); if (!m) return; m.heapMove(e, cx); m.winMoved(e, cx); },
     heapUp: (e, cx) => mine()?.heapUp(e, cx),
     press: (_e, cx) => mine()?.press(cx),
   };

@@ -1,0 +1,44 @@
+[
+ [
+  "PB-0 comment only (must survive)",
+  "main.js",
+  "    // One shared read a picture, only while marked.)",
+  "    // One shared read per picture, only while marked.)"
+ ],
+ [
+  "PB-1 the mark kept at the take's start (8ac49200's)",
+  "main.js",
+  "    if (mv0?.unseenTo === Infinity && !showOn(shared(SHOW_BUSY))) mv0.unseenTo = -Infinity;\n",
+  ""
+ ],
+ [
+  "PB-2 let go only while the switch reads on",
+  "main.js",
+  "    if (mv0?.unseenTo === Infinity && !showOn(shared(SHOW_BUSY))) mv0.unseenTo = -Infinity;",
+  "    if (mv0?.unseenTo === Infinity && showOn(shared(SHOW_BUSY))) mv0.unseenTo = -Infinity;"
+ ],
+ [
+  "PB-3 let go only in a take at once, not in stages (picStaged)",
+  "main.js",
+  "    if (mv0?.unseenTo === Infinity && !showOn(shared(SHOW_BUSY))) mv0.unseenTo = -Infinity;",
+  "    if (mv0?.unseenTo === Infinity && !showOn(shared(SHOW_BUSY)) && !this.staging) mv0.unseenTo = -Infinity;"
+ ],
+ [
+  "PB-4 let go only in stages, not in a take at once (take)",
+  "main.js",
+  "    if (mv0?.unseenTo === Infinity && !showOn(shared(SHOW_BUSY))) mv0.unseenTo = -Infinity;",
+  "    if (mv0?.unseenTo === Infinity && !showOn(shared(SHOW_BUSY)) && this.staging) mv0.unseenTo = -Infinity;"
+ ],
+ [
+  "PB-5 the mark moved to the take's clock instead of let go",
+  "main.js",
+  "    if (mv0?.unseenTo === Infinity && !showOn(shared(SHOW_BUSY))) mv0.unseenTo = -Infinity;",
+  "    if (mv0?.unseenTo === Infinity && !showOn(shared(SHOW_BUSY))) mv0.unseenTo = Date.now();"
+ ],
+ [
+  "PB-6 warmRows works for a frameless copy whatever the mark (the check's warm reading)",
+  "main.js",
+  "|| (this.frameless() && this.list.rowMove?.unseenTo !== Infinity)) return false;",
+  "|| (false && this.frameless() && this.list.rowMove?.unseenTo !== Infinity)) return false;"
+ ]
+]

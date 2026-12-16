@@ -341,6 +341,29 @@ LIST_SUITES["muts-track2c.json"] = "track2c.mjs"
 # openWithout (track2c 10g, 14).)
 LIST_SUITES["muts-merge2m2j-cap.json"] = "cap2c.mjs"
 LIST_SUITES["muts-merge2m2j-track.json"] = "track2c.mjs"
+# ((POLISH-2C) The hint bar's words in GPUI's real order (the part first; a key's next move tells the whole chain again), the
+# eye-off mark through a picture's redraw, the text size control, every hovered part, the settings window: polish2c.mjs
+# (POLISH_ONLY=held,text,sweep,settings).)
+LIST_SUITES["muts-polish2c-hover.json"] = "polish2c.mjs"
+# ((POLISH-2C) The cable cap's pill inside the visible layer and over the heads: polish2c.mjs (POLISH_ONLY=cap).)
+LIST_SUITES["muts-polish2c-cap.json"] = "polish2c.mjs"
+# ((POLISH-2C) An alert's rows coming in drawn in the frame ⚠ and the files Inspector change: polish2c.mjs (POLISH_ONLY=alert).)
+LIST_SUITES["muts-polish2c-alert.json"] = "polish2c.mjs"
+# ((POLISH-2Cb, REV-FINALBUSY-2C's Nit 1) Busy folders open turned off mid-spell with no frame drawn: the busy mark let go at
+# a take's start, at once and in stages (main.js stageBegin): polish2c.mjs (POLISH_ONLY=busyoff).)
+LIST_SUITES["muts-polish2c-busy.json"] = "polish2c.mjs"
+# ((POLISH-2Cc, REV-POLISH-2C's issues 1 and 5) The settings window told as a part around every part (settings.js windowSaid):
+# a key, then a first move onto another row or onto no part: polish2c.mjs (POLISH_ONLY=settings).)
+LIST_SUITES["muts-polish2cc-settings.json"] = "polish2c.mjs"
+# ((POLISH-2Cc, REV-POLISH-2C's issue 2) A docked pane's meters on its first frame back after a spell drawn from their true
+# age (main.js seenAgain marks the run records back; treedraw.js listMeters): polish2c.mjs (POLISH_ONLY=meters).)
+LIST_SUITES["muts-polish2cc-meters.json"] = "polish2c.mjs"
+# ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
+# (POLISH_ONLY=cap).)
+LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
+# ((POLISH-2Cc, REV-POLISH-2C's issues 4 and 5) After a key, a first move onto another part or off comet (main.js toldRoot,
+# winMoved, leftUnseen; settings.js windowMoved): polish2c.mjs (POLISH_ONLY=sweep,own,settings).)
+LIST_SUITES["muts-polish2cc-keys.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

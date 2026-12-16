@@ -940,8 +940,9 @@ export class Canvas {
     const hit = this.ptr && !(this.drag && this.moved) ? this.hit(this.ptr) : null, was = this.hot;
     if ((hit?.el ?? null) === (was?.el ?? null)) { this.hot = hit; return; }
     this.hot = hit;
-    if (was) this.m.hover(was.item, was.depth, false, cx, was.el);
-    if (hit) this.m.hover(hit.item, hit.depth, true, cx, hit.el);
+    // ((POLISH-2C) Told as the canvas's own (main.js hover's OWN): this hit test tells their exits itself.)
+    if (was) this.m.hover(was.item, was.depth, false, cx, was.el, true);
+    if (hit) this.m.hover(hit.item, hit.depth, true, cx, hit.el, true);
     // (A comet under the pointer lights its family: the tails and the heads drawn again when that changes.)
     this.redraw({ light: true, comets: this.focus() !== (this.lit ?? null) }, cx);
   }

@@ -1,0 +1,32 @@
+[
+ [
+  "PS-0 comment only (must survive)",
+  "settings.js",
+  "  // then a first move onto no part, or onto another row and then off it, kept the last part's words over the window.)",
+  "  // then a first move onto no part, or onto another row and off it, kept the last part's words over the window.)"
+ ],
+ [
+  "PS-1 the window's own listener not drawn (73e8774e's window)",
+  "settings.js",
+  ".on_hover((on, cx) => this.windowSaid(on, cx))",
+  ""
+ ],
+ [
+  "PS-2 the window told entered drops nothing",
+  "settings.js",
+  "    for (const k of [...this.hovers.keys()]) if (!this.told?.has(k)) this.hovers.delete(k);\n    if (this.hovers.size === n) return;",
+  "    if (this.hovers.size === n) return;"
+ ],
+ [
+  "PS-3 the window drops the parts its move told too",
+  "settings.js",
+  "    for (const k of [...this.hovers.keys()]) if (!this.told?.has(k)) this.hovers.delete(k);\n    if (this.hovers.size === n) return;",
+  "    for (const k of [...this.hovers.keys()]) this.hovers.delete(k);\n    if (this.hovers.size === n) return;"
+ ],
+ [
+  "PS-4 said() drops only for a part told again (73e8774e's rule) (must survive (equivalent while the window is told after every part: windowSaid))",
+  "settings.js",
+  "        for (const [k, h] of [...this.hovers]) if (k !== id && h.depth > depth && !this.told.has(k)) this.hovers.delete(k);\n",
+  "        if (this.hovers.has(id)) for (const [k, h] of [...this.hovers]) if (k !== id && h.depth > depth && !this.told.has(k)) this.hovers.delete(k);\n"
+ ]
+]

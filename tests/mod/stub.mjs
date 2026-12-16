@@ -772,6 +772,13 @@ export function stubSharedWhy(why) {
   if (typeof why !== "string" || why.trim().split(/\s+/).length < 3) throw new TypeError(`stubShared: the stub's old rule for a shared change needs its reason in words (got ${JSON.stringify(why)})`);
   return why;
 }
+// ((POLISH-2Cb, REV-MERGE-2M2i's Nit) Each host's shared writes during a render, for the harness's guard (renderLog()): one
+// record per host made here, in order, holding the keys only, never the host (soak.mjs 20 checks that the builds before are
+// collected; a list of hosts would keep them). The guard read world()'s host alone: a host a check makes with newHost
+// (soak's reload sections' new build; f2, fp, r2fc and verify make their own) was looked at only at exit, and only when it
+// was the last.)
+const RENDER_LOG = [];
+export const renderLog = () => RENDER_LOG;
 export function newHost(opts = {}) {
   const h = {
     methods: opts.methods, commands: opts.commands ?? [], home: opts.home ?? "/Users/owner",
@@ -784,6 +791,10 @@ export function newHost(opts = {}) {
   // ((MERGE-2M2i) The old rule's opt-out, checked as it's set (stubSharedWhy): newHost({ stubShared }) or h.stubShared = why.)
   let why = stubSharedWhy(opts.stubShared);
   Object.defineProperty(h, "stubShared", { get: () => why, set: v => { why = stubSharedWhy(v); }, enumerable: true });
+  // ((POLISH-2Cb) Its render writes (setShared's h.renderWrites) are its record's in RENDER_LOG.)
+  const rec = { n: RENDER_LOG.length + 1, writes: [] };
+  RENDER_LOG.push(rec);
+  Object.defineProperty(h, "renderWrites", { get: () => rec.writes, set: v => { rec.writes = Array.isArray(v) ? v : []; } });
   globalThis.__cometHost = h;
   return h;
 }

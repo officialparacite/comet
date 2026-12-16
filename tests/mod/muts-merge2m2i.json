@@ -54,9 +54,9 @@
   "    if (tryKey !== this.tryKey && this.look) cx.timer.after(0, () => { if (this.menu) this.menuPart"
  ],
  [
-  "M2I-9 a render writes a shared value (the same one it read: the harness fails the world)",
+  "M2I-9 a render writes a shared value (the same one it read: the harness fails the world) (re-aimed POLISH-2C)",
   "main.js",
-  "    takeOver();\n    // ((CRASH4) A job of this copy Herdr cut off: the drawn values back first (cutSeen).)\n",
-  "    takeOver();\n    setShared(\"comet.try\", shared(\"comet.try\"));\n    // ((CRASH4) A job of this copy Herdr cut off: the drawn values back first (cutSeen).)\n"
+  "    takeOver();\n    // ((POLISH-2C) A draw ends the move whose hover listeners ran before it: toldIn.)\n",
+  "    takeOver();\n    setShared(\"comet.try\", shared(\"comet.try\"));\n    // ((POLISH-2C) A draw ends the move whose hover listeners ran before it: toldIn.)\n"
  ]
 ]

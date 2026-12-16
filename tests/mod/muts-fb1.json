@@ -72,10 +72,10 @@
   ""
  ],
  [
-  "FB1-12 the sparks' ports left out of the heads' key",
+  "FB1-12 the sparks' ports left out of the heads' key (re-aimed POLISH-2C)",
   "flowdraw.js",
-  "rootPort(flow, now, fade), sparkPorts(flow, G, now, fade), placeKey(L, G)];",
-  "rootPort(flow, now, fade), placeKey(L, G)];"
+  "rootPort(flow, now, fade), sparkPorts(flow, G, now, fade), placeKey(L, G), capBox(flow, G, S)];",
+  "rootPort(flow, now, fade), placeKey(L, G), capBox(flow, G, S)];"
  ],
  [
   "FB1-13 a head's level left out of its key",

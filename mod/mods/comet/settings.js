@@ -278,6 +278,8 @@ export function openSettings(section = null) {
 }
 
 const stop = (_e, cx) => cx.stop_propagation();
+// ((POLISH-2C) The part that speaks of those under the pointer (said()): the deepest, of two as deep the later.)
+const topSaid = hovers => [...hovers.values()].reduce((a, h) => !a || h.depth >= a.depth ? h : a, null);
 const objOf = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 
 export class SettingsWindow {
@@ -290,6 +292,10 @@ export class SettingsWindow {
     this.problem = null;
     this.busy = false;
     this.hover = null;
+    // ((POLISH-2C) The parts under the pointer (id: {text, key, depth}), the moves' parts told and the parts drawn: said().)
+    this.hovers = new Map();
+    this.told = null;
+    this.drawing = null;
     this.leaving = false;
     this.platform = hostWindow()?.platform ?? "macos";
     // (Part B2) The view settings comet-core refused (an engine before them): their rows say so.
@@ -633,12 +639,59 @@ export class SettingsWindow {
     cx.notify();
   }
 
-  said(id, text, key = "") {
+  // ((POLISH-2C) Each part under the pointer kept until its exit (or until it isn't drawn: render), the deepest speaking (of
+  // two as deep, the later). GPUI tells a part before the parts around it (v0.1.21 window.rs dispatch_mouse_event: reverse
+  // paint order), so keeping the last one entered put a row's words over its choice's or stepper's, and a preset's over its
+  // ✕. DEPTH: 2 for a part inside a row or a preset. A part told entered (GPUI counted nothing as hovered after a key, and
+  // Herdr dropped the "left" while the pointer stayed inside it): the deeper parts that move didn't tell were left unseen,
+  // and go. ((POLISH-2Cc, REV-POLISH-2C's issue 1) Whenever it's told entered, not only again: a key on Row life's −, then a
+  // first move straight onto another row (a fresh entry) kept the −'s words over that row's. Each part of depth 2 sits
+  // inside one row or preset and rows don't overlap, so one the move didn't tell is one the pointer has left.)
+  said(id, text, key = "", depth = 1) {
+    this.drawing?.add(id);
     return (on, cx) => {
-      if (on) this.hover = { id, text, key };
-      else if (this.hover?.id === id) this.hover = null;
+      if (on) {
+        if (!this.told) { this.told = new Set(); cx.timer?.after?.(0, () => { this.told = null; }); }
+        this.told.add(id);
+        for (const [k, h] of [...this.hovers]) if (k !== id && h.depth > depth && !this.told.has(k)) this.hovers.delete(k);
+        this.hovers.delete(id);
+        this.hovers.set(id, { id, text, key, depth });
+      } else this.hovers.delete(id);
+      this.hover = topSaid(this.hovers);
       cx.notify();
     };
+  }
+  // ((POLISH-2Cc, REV-POLISH-2C's issues 1 and 5) The window itself, around every part: GPUI tells it after all of them, so
+  // when it's told entered (the first move after a key, the pointer back from outside), every part under the pointer has
+  // been told in that move, and an entry it didn't tell (a row's too) is a part the pointer left unseen: those go. A key,
+  // then a first move onto no part, or onto another row and then off it, kept the last part's words over the window.)
+  windowSaid(on, cx) {
+    // ((POLISH-2Cc) Moves in the window watched (windowMoved) only while the pointer is over this window.)
+    if (Boolean(on) !== Boolean(this.inWin)) { this.inWin = Boolean(on); cx.notify(); }
+    if (!on) return;
+    const n = this.hovers.size;
+    for (const k of [...this.hovers.keys()]) if (!this.told?.has(k)) this.hovers.delete(k);
+    if (this.hovers.size === n) return;
+    this.hover = topSaid(this.hovers);
+    cx.notify();
+  }
+  // ((POLISH-2Cc, REV-POLISH-2C's issue 4) Every pointer move in the window while the pointer is over this one (an observer,
+  // run before any part's listeners): one off this window while entries are kept arms one 0 ms timer, which runs once the
+  // move's listeners have; the entries still kept then are parts GPUI won't tell an exit for (a key, then a move off the
+  // window), and go, the observer with them.)
+  windowMoved(e, cx) {
+    const l = e?.local_position, b = e?.bounds;
+    if (!l || !b || !(b.width > 0 && b.height > 0)) return;
+    this.off = !(l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height);
+    if (!this.off || this.offTask || !cx?.timer) return;
+    this.offTask = cx.timer.after(0, cx => {
+      this.offTask = null;
+      if (!this.off || this.leaving) return;
+      this.inWin = false;
+      this.hovers.clear();
+      this.hover = null;
+      cx.notify();
+    });
   }
 
   // ((CUR) No cursor row outlined: there's no keyboard.)
@@ -676,7 +729,7 @@ export class SettingsWindow {
       const on = i === r.at, id = `settings-${r.id}-${o[1]}`;
       return div().id(id).h(24 * U).px(10 * U).flex().items_center().rounded(4).border(1).border_color(on ? AMBER : INPUT).bg(on ? AMBER : CLEAR)
         .text_size(11.5 * U).font_weight(on ? 600 : 400).text_color(on ? "#0a100d" : FG).hover(st => st.bg(on ? AMBER : RAISED))
-        .on_hover(this.said(id, `${r.title}: ${o[2]}${on ? " (set)" : " \u00b7 Click: set it"}`, "click"))
+        .on_hover(this.said(id, `${r.title}: ${o[2]}${on ? " (set)" : " \u00b7 Click: set it"}`, "click", 2))
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); r.set(i, cx); cx.notify(); })
         .child(o[2]);
@@ -697,7 +750,7 @@ export class SettingsWindow {
     this.saved.forEach((p, i) => {
       const id = `settings-preset-mine-${i}`, on = now === p, asking = this.deleting === p.name, del = `${id}-delete`;
       pills.push(pill(p, id, on, [div().id(del).h(18 * U).px(4 * U).flex().items_center().rounded(3).hover(st => st.bg(on ? "#c79a3a" : HOVER))
-        .on_hover(this.said(del, asking ? `Click again: delete ${shown(p.name)} from ~${PRESETS_FILE}` : `Delete ${shown(p.name)} (a second click deletes it)`, ""))
+        .on_hover(this.said(del, asking ? `Click again: delete ${shown(p.name)} from ~${PRESETS_FILE}` : `Delete ${shown(p.name)} (a second click deletes it)`, "", 2))
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); this.remove(p, cx); cx.notify(); })
         .children(asking ? [div().text_size(10.5 * U).font_weight(600).text_color(on ? "#0a100d" : AMBER).child("delete?")] : [svg(ICON.close).size(10 * U).text_color(on ? "#0a100d" : MUTED)])]));
@@ -735,7 +788,7 @@ export class SettingsWindow {
   stepper(id, icon, can, act, text) {
     return div().id(id).size(24 * U).flex_none().flex().items_center().justify_center().rounded(4).border(1).border_color(INPUT)
       .opacity(can ? 1 : 0.35).hover(st => st.bg(RAISED))
-      .on_hover(this.said(id, text, id.endsWith("less") ? "-" : "+"))
+      .on_hover(this.said(id, text, id.endsWith("less") ? "-" : "+", 2))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); if (can) act(cx); cx.notify(); })
       .child(svg(icon).size(12 * U).text_color(FG));
@@ -766,6 +819,9 @@ export class SettingsWindow {
       .child(div().id("settings-track-warning-text").flex_1().min_w(0).text_size(11.5 * U).text_color(AMBER).child(words))];
   }
   render(cx) {
+    // ((POLISH-2C) The parts drawn with words this render (said()), and a draw ends the move before it.)
+    this.drawing = new Set();
+    this.told = null;
     const p = props() ?? {};
     if (p.at && shared(SETTINGS_TOP) !== p.at && !this.leaving) { this.leaving = true; cx.spawn(async () => this.close()); }
     // ((SHOW-M5) Still counted open (a copy reloaded puts itself back), and the keyboard back on a newer comet.kb.)
@@ -819,6 +875,12 @@ export class SettingsWindow {
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.close(); })
       .child(svg(ICON.close).size(14 * U));
+    // ((POLISH-2C) The warnings' parts said before the hint line is made; a part no longer drawn (another section, a row
+    // gone) took its listener with it, so GPUI tells it nothing more: its entry goes.)
+    const warnings = [...this.warningEl(), ...this.trackWarningEl()];
+    for (const k of [...this.hovers.keys()]) if (!this.drawing.has(k)) this.hovers.delete(k);
+    this.drawing = null;
+    this.hover = topSaid(this.hovers);
     const h = this.hover, keys = this.naming !== null ? [["type", "the preset's name"], ["enter", "save"], ["backspace", "erase"], ["escape", "cancel"]]
       : [["click", "a row: switch or pick it"], ["\u2212 +", "a number"], ["click \u2715", "close"]];
     const line = h_flex().id("settings-hint").h(24 * U).flex_none().gap(10 * U).items_center().overflow_hidden().border_t(1).border_color(BORDER).pt(2 * U)
@@ -828,10 +890,11 @@ export class SettingsWindow {
           .child(div().text_size(11 * U).font_semibold().text_color(AMBER).child(k))
           .child(div().text_size(11 * U).text_color(DIM).child(w))));
     return v_flex().id("comet-settings").size_full().bg(POPOVER)
+      .on_hover((on, cx) => this.windowSaid(on, cx)).when(Boolean(this.inWin), el => el.on_window_mouse_move((e, cx) => this.windowMoved(e, cx)))
       .when(this.naming !== null, el => el.key_context(NAME_CONTEXT))
       .track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .on_action(UNNAME, (_e, cx) => this.unname(cx))
-      .children([...this.warningEl(), ...this.trackWarningEl()])
+      .children(warnings)
       .child(h_flex().flex_1().min_h(0).items_start()
         .child(nav)
         .child(div().id("settings-body").relative().flex_1().min_w(0).h_full()

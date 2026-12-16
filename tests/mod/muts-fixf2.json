@@ -60,9 +60,9 @@
   "el = el.children(frameGrips(\"files\", o.grips ?? act));"
  ],
  [
-  "FIXF2-10 a lost row entry never told again",
+  "FIXF2-10 a lost row entry never told again (re-aimed POLISH-2C)",
   "list.js",
-  "if (hot && !(this.m.hovers ?? []).some(h => h.el === el(hot))) this.m.hover?.(hot, 1, true, cx, el(hot)); return; }",
+  "if (hot && !(this.m.hovers ?? []).some(h => h.el === el(hot))) this.m.hover?.(hot, 1, true, cx, el(hot), true); return; }",
   "return; }"
  ],
  [
