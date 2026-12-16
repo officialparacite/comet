@@ -1,0 +1,26 @@
+[
+ [
+  "PP-0 comment only (must survive)",
+  "main.js",
+  "    // tree mode): the flow is taken again before this refresh, so a storm's end lets the pill's words go with it (\"0 more",
+  "    // tree mode): the flow is taken again before this refresh, so the storm's end lets the pill's words go with it (\"0 more"
+ ],
+ [
+  "PP-1 the pill's entry never let go (73e8774e)",
+  "main.js",
+  "|top-(missed|alerts|find|find-clear|whole|track|track-x)$|flow-capped$)/.test(h.el)",
+  "|top-(missed|alerts|find|find-clear|whole|track|track-x)$)/.test(h.el)"
+ ],
+ [
+  "PP-2 the pill's entry kept whether it's drawn or not",
+  "main.js",
+  "    if (this.L?.mode === \"tree\" && this.flow?.capped > 0) here.add(\"flow-capped\");",
+  "    here.add(\"flow-capped\");"
+ ],
+ [
+  "PP-3 the pill's entry let go at every refresh, the pill still drawn",
+  "main.js",
+  "    if (this.L?.mode === \"tree\" && this.flow?.capped > 0) here.add(\"flow-capped\");\n",
+  ""
+ ]
+]

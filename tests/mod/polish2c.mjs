@@ -16,7 +16,8 @@
 //             7.34 s, the red rows at 7.54 with the alert's place lost), its place lost or on time;
 //   cap       the cable cap's `+N` pill (PC-2C: never seen in a real-app shot): its box inside the visible layer (the tree's
 //             map-scroll, which clips), drawn over the heads gathered at the join, clear of the Inspectors' columns and
-//             strips, in a wide and a medium layout and a medium and a narrow docked pane; its words;
+//             strips, in a wide and a medium layout and a medium and a narrow docked pane; its words, ((POLISH-2Cc)
+//             gone with it once the storm is over);
 //   busyoff   Settings › Show › Busy folders open turned off mid-spell with no frame drawn (REV-FINALBUSY-2C's Nit 1): the
 //             next picture's take, at once and in stages, lets the busy mark go at its start (main.js stageBegin);
 //   guard     the harness's render-write guard (REV-MERGE-2M2i's Nit): a host a check makes itself is read too;
@@ -406,6 +407,24 @@ if (on("cap")) {
       for (let i = 0; i < 4; i++) await w.frame(50);
       assert.equal(m.flow.capped, 36, `(${name}) (36 left out once run 0 is gone)`);
       assert.equal(text(w.byId("flow-capped")), "+36", `(${name}) the pill drawn again with its count: +36`);
+      // ((POLISH-2Cc) The pointer still on it through that picture: its words, with the new count.)
+      assert.match(hintNow(w), /^36 more processes are touching files now/, `(${name}) the pointer still on the pill: its words, +36's (${hintNow(w).slice(0, 120)})`);
+    }
+    // ((POLISH-2Cc, REV-POLISH-2C's issue 3) The storm over (a picture with kiro alone), the pointer still where the pill was:
+    // the pill gone and its words with it (its listener went with it, so GPUI tells nothing), nothing kept of it, and a move
+    // over the map there doesn't bring them back.)
+    {
+      await w.point("flow-capped");
+      assert.match(hintNow(w), /more processes are touching files now/, `(${name}) (the pointer on the pill: its words)`);
+      const p3 = storm(); p3.seq = 3; p3.at = m.now(); p3.procs = [kiro]; p3.files = [entry("src/k.rs", kiro.id, at - 500)];
+      w.core.push(p3);
+      for (let i = 0; i < 40 && m.pic?.seq !== 3; i++) await w.frame(50);
+      for (let i = 0; i < 10; i++) await w.frame(50);
+      assert(m.pic?.seq === 3 && !w.byId("flow-capped") && !(m.flow.capped > 0), `(${name}) (the storm over: no pill, nothing capped)`);
+      assert.doesNotMatch(hintNow(w), /more process(es are| is) touching files now/, `(${name}) the pill gone: its words gone from the hint line (${hintNow(w).slice(0, 120)})`);
+      assert(!m.hovers.some(h => h.el === "flow-capped"), `(${name}) and nothing kept of it`);
+      w.fire(w.byId("map-scroll"), "on_mouse_move", w.canvasEvent({ x: 450, y: 10 })); await w.frame(16);
+      assert.doesNotMatch(hintNow(w), /more process(es are| is) touching files now/, `(${name}) a move over the map there: still not its words (${hintNow(w).slice(0, 120)})`);
     }
     noErrors(w);
   }
@@ -416,7 +435,7 @@ if (on("cap")) {
     const b = capBox({ capped: 1234, join: J }, G0, S0);
     assert(b && b.x >= 0 && b.y >= 0 && b.x + b.w <= S0.w && b.y + b.h <= S0.h, `capBox inside the layer for a join at ${JSON.stringify(J)}: ${JSON.stringify(b)}`);
   }
-  pass("the cable cap's +37 pill: inside the tree's visible layer, painted over the heads at the join, clear of the Inspectors and `/`'s row, its words, in a wide and a medium layout and a medium and a narrow pane; +36 once a run left out is gone; its box inside the layer for a join at any edge");
+  pass("the cable cap's +37 pill: inside the tree's visible layer, painted over the heads at the join, clear of the Inspectors and `/`'s row, its words, in a wide and a medium layout and a medium and a narrow pane; +36 once a run left out is gone; the storm over, the pointer still there: its words gone with it (POLISH-2Cc); its box inside the layer for a join at any edge");
 }
 
 // ---- busyoff: Busy folders open turned off mid-spell, no frame drawn (REV-FINALBUSY-2C's Nit 1) ----------------------

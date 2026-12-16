@@ -2324,7 +2324,11 @@ export class Monitor {
     for (const x of this.tabsDrawn ?? []) here.add(x);
     // ((FTop2) The "…" button gone (the bar wide enough again): its words let go.)
     if (!this.overGone?.length) this.hovers = this.hovers.filter(h => h.el !== "top-overflow");
-    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|row|top-path|top-kind|kind-menu|top-tab|top-tab-x):|band$|top-tab-more$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|find-clear|whole|track|track-x)$)/.test(h.el) || here.has(h.el));
+    // ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill while it's drawn (flowdraw.js capBox: something capped, in
+    // tree mode): the flow is taken again before this refresh, so a storm's end lets the pill's words go with it ("0 more
+    // processes are touching files now…" stood on the hint line, its listener gone with the pill).)
+    if (this.L?.mode === "tree" && this.flow?.capped > 0) here.add("flow-capped");
+    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|row|top-path|top-kind|kind-menu|top-tab|top-tab-x):|band$|top-tab-more$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|find-clear|whole|track|track-x)$|flow-capped$)/.test(h.el) || here.has(h.el));
     // ((R2F-e) A tree row's hover goes with its row (`row:` above; L.order is the tree's rows): the engine stopped, the
     // map gone, its words with it. The list's row under the pointer let go too, so the row back under it later says
     // its words again.)

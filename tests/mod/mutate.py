@@ -327,6 +327,9 @@ LIST_SUITES["muts-polish2cc-settings.json"] = "polish2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 2) A docked pane's meters on its first frame back after a spell drawn from their true
 # age (main.js seenAgain marks the run records back; treedraw.js listMeters): polish2c.mjs (POLISH_ONLY=meters).)
 LIST_SUITES["muts-polish2cc-meters.json"] = "polish2c.mjs"
+# ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
+# (POLISH_ONLY=cap).)
+LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
