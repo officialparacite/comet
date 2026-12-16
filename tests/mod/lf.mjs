@@ -280,7 +280,13 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   assert(rows.length >= 5, `files rows drawn: ${rows.length}`);
   for (const f of rows) {
     const r = m.L.row.get(f.key), el = w.byId(`files-row:${f.path}`), life = kidsOf(el).find(x => S.idOf(x) === `life:${f.path}`);
-    assert(life && near(opv(life, "opacity"), LF.rowLevel(r)), `${f.path}: a life div with its tree row's brightness (${life && opv(life, "opacity")} vs ${LF.rowLevel(r)})`);
+    // ((POLISH-2Ch, item 7) Its tree row's brightness as that row's own life div draws it (rowLevel, its layout's level, is
+    // a row lit after its layout's no more: lit by its light's end, life.js lifeOf's `lit`).)
+    const T = w.tree(), tl = T.all.find(x => S.idOf(x) === `life:${r.key}` && !w.ancestors(x, T).some(u => S.idOf(u) === "files-list" || String(S.idOf(u) ?? "").startsWith("meter:")));
+    // (A tree row not drawn (scrolled past what's built): the level the rows' layer would draw it at, lifeOf with that layer's
+    // last life (its records read, nothing written).)
+    const want = tl ? opv(tl, "opacity") : LF.lifeOf(r, { ...m.lifeU, put: new Map(), later() {}, soon() {} }, r.key).level;
+    assert(life && near(opv(life, "opacity"), want), `${f.path}: a life div with its tree row's brightness (${life && opv(life, "opacity")} vs ${want}${tl ? "" : " (its tree row not drawn: as the rows' layer would draw it)"}; its layout's level ${LF.rowLevel(r)})`);
     assert(op(el, "spring")?.[1] === "top", `${f.path}: its place on a top spring`);
   }
   assert(w.byId("files-items"), "the rows in the list's items (the scroll moves them at once)");

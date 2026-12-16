@@ -391,6 +391,9 @@ LIST_SUITES["muts-polish2cg-rest.json"] = "polish2c.mjs"
 # ((POLISH-2Ch, REV-POLISH-2Ce's Nit 6) A meter stepped with its row while a resize glides (treedraw.js listMeters' steps,
 # main.js listMetersNow's boxAt, list.js glideStep): polish2c.mjs (POLISH_ONLY=first).
 LIST_SUITES["muts-polish2cg-glide.json"] = "polish2c.mjs"
+# ((POLISH-2Ch, the lead's item 7) A row lit by its pulse after its layout drawn by its light's end (life.js lifeOf's `lit`,
+# main.js lifeUi's ends0): polish2c.mjs (POLISH_ONLY=lit).
+LIST_SUITES["muts-polish2cg-lit.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

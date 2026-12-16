@@ -84,10 +84,10 @@
   "\n"
  ],
  [
-  "M2C6-2f (item 2) the death timer's ends without the lights (laid out at the touch's end)",
+  "M2C6-2f (item 2) the death timer's ends without the lights (laid out at the touch's end) (re-aimed POLISH-2Ch: item 7's lines)",
   "main.js",
-  "ends: this.lifeFn ? this.litEnds(L, endsOf(L, this.lifeFn)) : null,",
-  "ends: this.lifeFn ? endsOf(L, this.lifeFn) : null,"
+  "ends: ends0 ? this.litEnds(L, ends0) : null,",
+  "ends: ends0,"
  ],
  [
   "M2C6-2g (item 2) a sensitive row's end not timed (on a quiet map it stays red past its life)",

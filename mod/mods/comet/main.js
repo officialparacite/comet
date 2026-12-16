@@ -4976,7 +4976,9 @@ export class Monitor {
     // levels read as of now, its age (a share of Row life) taken off each (life.js rowLevel's AGED).)
     const aged = BACK_LAYOUTS.has(L) && Number.isFinite(L.now) ? Math.max(0, this.now() - L.now) / ((Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000) : 0;
     // ((ALERT-2Cc) LIT: the lights' rule, for when an alert's look ends (life.js nextLife's redNextOf).)
-    const u = { now: this.now(), ends: this.lifeFn ? this.litEnds(L, endsOf(L, this.lifeFn)) : null, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)), lit: this.litFn(),
+    // ((POLISH-2Cg, item 7) ENDS0: the layout's own ends, before the lights the flow took since (life.js lifeOf's `lit`).)
+    const ends0 = this.lifeFn ? endsOf(L, this.lifeFn) : null;
+    const u = { now: this.now(), ends: ends0 ? this.litEnds(L, ends0) : null, ends0, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)), lit: this.litFn(),
       holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(), aged, life: (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, first,
       later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } },
       // ((FP2) A dying row's next loop joins at its window's middle: the rows drawn again then (the one life timer).)

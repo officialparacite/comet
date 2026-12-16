@@ -47,6 +47,8 @@
 //             ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) and with pulses on their way when it went: due while it was away (none
 //             waits on the first frame back), or still on their way when it comes back (those rows by their life as before);
 //             ((POLISH-2Cf, REV-POLISH-2Cd's issue 5) on the first frame back each at its life now (life.js lifeOf's FRESH);
+//   lit       ((POLISH-2Ch, item 7) in normal operation (no spell) a row lit by its pulse after its layout drawn at its life,
+//             as Herdr shows it, from its light on: no further below than its life a second on (life.js lifeOf's `lit`);
 //   first     ((POLISH-2Ce, REV-POLISH-2Cc's issue 2) every running meter, as Herdr shows it, within 1% of the life its row
 //             has left from its first frame: a build-up, renewed after a spell, a long tree's, scrolled back (treedraw.js);
 //             ((POLISH-2Cf, REV-POLISH-2Cd's issue 2) and after a resize, narrower and wider, a docked pane and the layout;
@@ -1148,6 +1150,67 @@ if (on("bright")) {
     noErrors(w);
     pass(`the rows' brightness after a return (${what}, ${spell / 1000} s): the first layout at +${laid} ms; on ${tag0} each of its ${first.n} living life divs at its life now (within ${nowOff.toFixed(3)}), from there within 0.05 over its life${M.key === "landing" ? ` (the ${waitingBack} rows still waiting for their pulse by their life as before it)` : ""} (at most ${most >= 0 ? "+" : ""}${most.toFixed(3)}) and no further below than its life a second on${M.key === "quiet" ? ", as before the spell" : M.key === "inflight" ? `, none waiting (${waitedAway} did as it went)` : ""}`);
   }
+}
+
+// ---- lit: a row lit by its pulse at its life (POLISH-2Cf's find, REV-POLISH-2Ce's issue 4; the lead's item 7) ---------------
+// (A row's life counts from its light (MOD-2C6), and the once-a-second layouts draw each row at its life a second on. A row
+// whose light lands after the layout that took its touch was drawn by that layout's level, counted from its touch, until
+// the next layout counted it from its light: up to 0.077 under its life a second on, then a step up at that layout (a second,
+// smaller brightening; POLISH-2Cf's pf-normal probe). A docked pane, no spell: nvim's build-up, every light landed, then
+// the sixth picture renews its six files, their pulses landing over the next 2 s. Every 16 ms frame for 2.6 s, each living
+// life div (the rows', the meters' and the files rows' layers) as Herdr shows it (shown.mjs): a row lit since that picture
+// within 0.05 over its life now and no further below than its life a second on (by its end with the lights the flow took:
+// main.js lifeEnds); a row still waiting for its pulse by its life as before that picture, the same band.)
+if (on("lit")) {
+  const LF = await import(modFile("life"));
+  const { shown } = await import("./shown.mjs");
+  const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) }), NV = "2@1/nvim";
+  const pic = (T, seq, n) => {
+    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]);
+    const nvim = { id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: T0 - 300_000, ended: null,
+      count: 1, at: touches.at(-1)[0], trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
+      skipped: 0, read: 0, written: n, read_out: 0, written_out: 0, last30: Z30(), outside: false };
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [nvim],
+      files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+  const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+  const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+  const m = w.monitor(), sim = shown(w);
+  await w.frame(100);
+  for (let k = 1; k <= 5; k++) { w.core.push(pic(H().clock + 50, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); }
+  await w.lights(6000);
+  for (let i = 0; i < 10; i++) await w.frame(50);
+  assert(!m.rowsWait?.size, `(lit) (every light landed before the sixth picture: ${m.rowsWait?.size} rows wait)`);
+  const before = new Map(m.lifeEnds?.() ?? []);
+  w.core.push(pic(H().clock + 50, 6, 6));
+  const t0 = H().clock, bad = [], lit = new Set();
+  let waited = 0, most = -Infinity, least = Infinity, n = 0, hi = null, lo = null;
+  for (let i = 0; i < 160; i++) {
+    await w.frame(16);
+    waited = Math.max(waited, m.rowsWait?.size ?? 0);
+    const now = m.now(), L = m.L, life = (Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, t = w.tree(), ends = m.lifeEnds?.(), F = LF.flickerMs(m.filters.ticks().tick_s);
+    for (const nd of t.all) {
+      const id = String(S.idOf(nd) ?? "");
+      if (!id.startsWith("life:")) continue;
+      const up = w.ancestors(nd, t), layer = up.some(u => S.idOf(u) === "files-list") ? "files" : up.some(u => String(S.idOf(u) ?? "").startsWith("meter:")) ? "meters" : "rows";
+      const key = layer === "files" ? L?.rowOf?.get(id.slice(5)) : id.slice(5), r = key == null ? null : L?.row?.get(key);
+      const waits = Boolean(m.rowsWait?.has?.(key) || m.lookWait?.has?.(key) || m.redWait?.has?.(key)), end = key == null ? undefined : waits ? before.get(key) : ends?.get(key);
+      if (!r || !LF.lives(r) || !(r.ticks > 0) || !Number.isFinite(end) || end - now <= F + 60) continue;
+      if (!waits && Number.isFinite(before.get(key)) && end > before.get(key)) lit.add(key);
+      const v = sim.at(nd, "opacity"), over = v - LF.levelOf(Math.max(0, (end - now) / life)), under = v - LF.levelOf(Math.max(0, (end - now - 1000) / life));
+      n++;
+      const tag = `+${H().clock - t0} ms: ${layer} ${id.slice(5, 40)}${waits ? " (waiting: its life as before)" : ""} at ${v.toFixed(3)}`;
+      if (over > most) { most = over; hi = `${tag}, ${(over >= 0 ? "+" : "") + over.toFixed(3)} on its life`; }
+      if (under < least) { least = under; lo = `${tag}, ${under.toFixed(3)} on its life a second on`; }
+      if (over > 0.05) bad.push(`${tag}, ${(over >= 0 ? "+" : "") + over.toFixed(3)} on its life (${Math.round(end - now)} ms left)`);
+      if (under < -0.01) bad.push(`${tag}, ${under.toFixed(3)} on its life a second on`);
+    }
+  }
+  assert(waited >= 3 && !m.rowsWait?.size && lit.size >= 4 && n > 1000, `(lit) (rows waiting for the sixth picture's pulses: ${waited}, none at the end: ${m.rowsWait?.size}; rows lit since: ${lit.size}; life div-frames judged: ${n})`);
+  assert.deepEqual(bad.slice(0, 6), [], `(lit) every living row as Herdr shows it within 0.05 over its life and no further below than its life a second on while the sixth picture's pulses land (${bad.length} life div-frames off)`);
+  noErrors(w);
+  pass(`(POLISH-2Ch) in normal operation the ${lit.size} rows lit by the sixth picture's pulses (${waited} waited), as Herdr shows them each 16 ms for 2.6 s, are at their life from their light on: ${n} life div-frames, at most ${most >= 0 ? "+" : ""}${most.toFixed(3)} over (${hi}), at least ${least.toFixed(3)} on their life a second on (${lo})`);
 }
 
 // ---- counts: what the pane counts drawn with its rows from the first frame back (the lead's item 6, two 90-minute gates) ----

@@ -148,8 +148,12 @@ export function lifeOf(r, u = null, id = r?.key) {
   // ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) On a layout drawn on a first frame back (U.aged), each row's level from its end
   // now (U.ends: the lights the flow took included), a second on: that layout was laid out before those lights (a row's life
   // counts from its light since MOD-2C6), so its goal less its age was too dim by the way the row's pulse had to go (0.083,
-  // a folder 0.165). Not a row whose light waits: that end is its light's, still on its way.)
-  const e0 = u?.aged > 0 && !waits && Number.isFinite(e1) ? e1 : undefined;
+  // a folder 0.165). Not a row whose light waits: that end is its light's, still on its way.) ((POLISH-2Cg, item 7) And on
+  // any layout a row whose light came after it (its end by U.ends later than the layout's own, U.ends0): by that end, a
+  // second on. It was drawn by its layout's level, counted from its touch, until the next layout counted it from its
+  // light: up to 0.077 under its life a second on, then a step up (a second, smaller brightening).)
+  const own = u?.ends0?.get?.(r?.key), lit = Number.isFinite(e1) && Number.isFinite(own) && e1 > own;
+  const e0 = (u?.aged > 0 || lit) && !waits && Number.isFinite(e1) ? e1 : undefined;
   const level = Number.isFinite(e0) ? atEnd(e0, 1000) : rowLevel(r, u?.aged);
   // ((POLISH-2Cf, REV-POLISH-2Cd's issue 5) FRESH: this layer's first render back after a spell (its record marked back by
   // main.js drawnAgain, or none then: U.first), every div new in Herdr, taking its target at once: the level as of now (NOW0),
