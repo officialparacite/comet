@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """same2cd's named differences, measured for a merge (part SAME-2C).
 
-    python3 tests/mod/same2cd-measure.py measure HEAD BASE MEASURED [--reel DIR] [--out FILE] [--join]
+    python3 tests/mod/same2cd-measure.py measure HEAD BASE MEASURED [--reel DIR] [--out FILE] [--join] [--head-files-ok]
     python3 tests/mod/same2cd-measure.py check HEAD MEASURED [--reel DIR] [--head-mod REV]
 
 Every REV is a commit's full id (40 hex digits). The tool works in this repo: each commit's files are taken by git
@@ -15,8 +15,9 @@ becomes an entry: its frames, "measured" MEASURED, "differs" (what differs in it
 the merge to fill (same2cd refuses an entry without them; --join gives one entry per scene with all its runs). Then
 HEAD's own mod against MEASURED's with no list, as check does: so the merge can show that HEAD moved nothing but those
 frames. --out FILE writes HEAD's same2cd-named.json with these scenes' entries in place of the ones it had (a key of the
-same scene and N under other pictures is dropped: HEAD's tests never draw it), "base" BASE, and "mods" the sums the
-children report for BASE, MEASURED and every build a kept entry names.
+same scene and N under other pictures is dropped: HEAD's tests never draw it), "base" BASE, "base_files" BASE's .js files
+by name (SAME-2Cb: same2cd knows the base by them too), and "mods" the sums the children report for BASE, MEASURED and
+every build a kept entry names.
 
 check: HEAD's mod (or --head-mod REV's, with HEAD's tests) against MEASURED's, no list: exit 0 when every frame of every
 scene is the same, his reel's scene included (or both mods have the same .js files, which draw the same frames in every
@@ -287,7 +288,7 @@ def main():
         if a.what == "measure" and a.out:
             with open(os.path.join(tree, "tests", "mod", "same2cd-named.json")) as f:
                 old = json.load(f)
-            new = {"about": old.get("about", []), "base": revs[1], "mods": {}, "scenes": {}}
+            new = {"about": old.get("about", []), "base": revs[1], "base_files": mod_files(mod_of(revs[1])), "mods": {}, "scenes": {}}
             if old.get("base") != revs[1]:
                 print(f"(HEAD's list names its frames against {old.get('base')}: its other scenes dropped)")
             else:

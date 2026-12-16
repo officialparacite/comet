@@ -39,8 +39,10 @@ const REEL = process.env.COMET_REEL ?? null, N = Number(process.env.SAME_N ?? (R
 const NAMED_FILE = process.env.SAME2CD_NAMED === "0" ? null : process.env.SAME2CD_NAMED || fileURLToPath(new URL("./same2cd-named.json", import.meta.url));
 const CHILD = Boolean(OUT || INFO);
 // ((SAME-2C) A mod folder's identity: the sha256, by name, of each top-level .js file in it, the files the harness loads
-// (harness.mjs loadMod) and so all that decides its frames here.)
-const modSum = dir => { const h = createHash("sha256"); for (const f of readdirSync(dir).filter(f => f.endsWith(".js")).sort()) h.update(`${f}\0${createHash("sha256").update(readFileSync(join(dir, f))).digest("hex")}\n`); return h.digest("hex"); };
+// (harness.mjs loadMod) and so all that decides its frames here. (SAME-2Cb) sumOf: the same sum over the files named.)
+const jsOf = dir => readdirSync(dir).filter(f => f.endsWith(".js")).sort();
+const sumOf = (dir, names) => { const h = createHash("sha256"); for (const f of [...names].sort()) h.update(`${f}\0${createHash("sha256").update(readFileSync(join(dir, f))).digest("hex")}\n`); return h.digest("hex"); };
+const modSum = dir => sumOf(dir, jsOf(dir));
 // (A build's frames, scene and mod sum, from this scene run in a child with that build's mod: one process can't load two
 // copies of the mod. The child takes this environment, SAME2CD_OLD and COMET_REEL too.)
 const child = (dir, who) => {
@@ -87,9 +89,17 @@ if (BASE && !CHILD) {
     const B = NF.base, want = NF.mods?.[B];
     assert(/^[0-9a-f]{40}$/.test(String(B ?? "")) && /^[0-9a-f]{64}$/.test(String(want ?? "")), `${NAMED_FILE}: no base by full id with its mod files' sum ("base": the 40 hex digits of the build its frames are named against, "mods": {that id: its sha256})`);
     assert(baseSum === want, `COMET_BASE isn't the base ${NAMED_FILE.endsWith("/same2cd-named.json") ? "same2cd-named.json" : NAMED_FILE} names its frames against: its files' sum is ${short(baseSum)}, ${short(B)}'s (${B}) ${short(want)}. Give that build's mod (git archive ${B} mod), or for another base a list named against it (SAME2CD_NAMED=<file>) or none (SAME2CD_NAMED=0)`);
+    // ((SAME-2Cb, REV-SAME-2C's issue 7) `base_files` names the base's own .js files, so that SAME2CD_NAMED=0 below knows
+    // the base by them too: on every run with the list they must be exactly COMET_BASE's.)
+    assert(Array.isArray(NF.base_files) && JSON.stringify([...NF.base_files].sort()) === JSON.stringify(jsOf(BASE)), `${NAMED_FILE}: "base_files" isn't the base's own .js files (${jsOf(BASE).length} in COMET_BASE, ${Array.isArray(NF.base_files) ? NF.base_files.length : "none"} in the list): name them, as tests/mod/same2cd-measure.py measure --out writes them`);
   } else if (existsSync(DEFAULT)) {
-    const D = JSON.parse(readFileSync(DEFAULT, "utf8"));
-    assert(baseSum !== D.mods?.[D.base], `SAME2CD_NAMED=0 against same2cd-named.json's own base (${D.base}) is refused: a build that lost a change the list names draws that base's frames again and would pass. Run with the list (no SAME2CD_NAMED)`);
+    // ((SAME-2Cb, REV-SAME-2C's issue 7) Refused by the base's identity, not its exact sum alone: a COMET_BASE that holds
+    // each of the base's own .js files (the list's `base_files`) byte for byte, whatever else it holds, is that base too
+    // (the harness loads only what main.js and the suites import, so a file more draws nothing).)
+    const D = JSON.parse(readFileSync(DEFAULT, "utf8")), want = D.mods?.[D.base];
+    const bf = Array.isArray(D.base_files) && D.base_files.every(f => /^[\w-][\w.-]*\.js$/.test(String(f))) ? D.base_files : [];
+    const holds = bf.length > 0 && bf.every(f => existsSync(join(BASE, f))) && sumOf(BASE, bf) === want;
+    assert(baseSum !== want && !holds, `SAME2CD_NAMED=0 against same2cd-named.json's own base (${D.base}${baseSum !== want ? `: COMET_BASE holds each of its ${bf.length} .js files byte for byte, and ${jsOf(BASE).length - bf.length} more` : ""}) is refused: a build that lost a change the list names draws that base's frames again and would pass. Run with the list (no SAME2CD_NAMED)`);
   }
   // (The base's frames first; its run tells this scene's key, and so which entries and measured builds apply.)
   baseRun = child(BASE, "the base"); base = baseRun.frames;
@@ -107,7 +117,15 @@ if (BASE && !CHILD) {
   const places = String(process.env.COMET_MEASURED ?? "").split(":").filter(Boolean);
   for (const M of new Set(named.map(e => e[4]))) {
     const want = NF.mods[M];
-    if (want === mine) { measured.set(M, null); continue; }
+    if (want === mine) {
+      // ((SAME-2Cb, REV-SAME-2C's issue 6) Only the list's stored sum turns this child off, so COMET_MEASURED's folder of
+      // that build by its id, when there is one, must sum to it too: a sum stored wrong (this build's, under another
+      // build's id) is refused, never taken for that build's frames. pc.sh build checks every stored sum against its
+      // commit's files.)
+      const off = places.map(p => join(p, M, "mod", "mods", "comet")).filter(d => existsSync(join(d, "main.js"))).find(d => modSum(d) !== want);
+      assert(!off, `${NAMED_FILE}'s stored sum for ${M}, ${short(want)}, is this build's files' sum, but COMET_MEASURED's folder of that build (${off}) sums to ${off ? short(modSum(off)) : ""}: the list's "mods" isn't that build's, so this build can't be taken for its own measured build (measure the list again: tests/mod/same2cd-measure.py writes "mods" from the builds it draws)`);
+      measured.set(M, null); continue;
+    }
     const dirs = places.flatMap(p => [join(p, M, "mod", "mods", "comet"), p]).filter(d => existsSync(join(d, "main.js")));
     const dir = dirs.find(d => modSum(d) === want);
     assert(dir, `the frames ${runsOf(named.filter(e => e[4] === M))} were measured on ${M}, and this build's mod isn't that build's (its files' sum ${short(mine)}, ${short(M)}'s ${short(want)}): give that build's mod as COMET_MEASURED (a folder holding ${M}/mod/mods/comet, made by git archive ${M} mod)${dirs.length ? `; COMET_MEASURED holds ${dirs.length === 1 ? "another build's mod" : "other builds' mods"} (its files' sum ${dirs.map(d => short(modSum(d))).join(", ")})` : ""}`);
