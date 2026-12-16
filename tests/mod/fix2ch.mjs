@@ -39,9 +39,13 @@
 //      pinned Init (d), nor while the mark shows Init (e) (guards);
 //  14. Init's next view running the round over a record another view on Init keeps: its first picture, drawn before its own
 //      list, shows nothing recorded (FIX-2Ch's FXI-15, which 9a killed until 13's close; a guard on 708f541f);
-// 9 also has (c) serve down at the layout's Q (macForget gets no list: Init's round marked). Each but 6, 8, 10 and 11
-// (guards: 6 of the pin, 8 and 10 of the round's own rules, 11 of macForget's comet.mac offs, which 0ee07d2c has) fails
-// on 0ee07d2c (COMET_MOD=<its mod>). (track2c 10q has macForget's list round: TK-89's.)
+//  15. (FIX-2Cj, REV-FIX-2Ch's last point) the round's closing stamp: a view on Init whose list came from comet-core (a drop's
+//      on, answered while T4 was still recorded) before the round ran again asks again at it and draws T4's npm ended
+//      (fails without the stamp: REV-FIX-2Ch's MY-3);
+// 9 also has (c) serve down at the layout's Q (macForget gets no list: Init's round marked). Each of 1-11 but 6, 8, 10 and
+// 11 (guards: 6 of the pin, 8 and 10 of the round's own rules, 11 of macForget's comet.mac offs, which 0ee07d2c has; 8 runs
+// to its judgment there since FIX-2Cj) fails on 0ee07d2c (COMET_MOD=<its mod>). (track2c 10q has macForget's list round:
+// TK-89's.)
 // Run: node tests/mod/fix2ch.mjs (FIX2CH_ONLY=1,3; FIX2CH_12=a or b; FIX2CH_13=a,...,f)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -407,7 +411,9 @@ if (on(7)) {
 // the time, so its round asks no pin) and a pane docked on Init as pane q closes (Init's next view, no picture yet: its
 // round asks the pin first, 300 ms, so it lists Init last). T5 is let go on pane A (a) after A's round has ended, (b)
 // during it (every track call 100 ms: its on goes after A's round, and A's round ends before the later one lists): the
-// later round lists T5 and spares it, never asking it off; T5 recorded and drawn at work in both panes, T4 off.)
+// later round lists T5 and spares it, never asking it off; T5 recorded and drawn at work in both panes, T4 off. ((FIX-2Cj) A
+// guard on 0ee07d2c too, which has no round: there nothing asks T5 off, and the judgment holds as well; at the head it
+// guards that a round still on its way spares a terminal asked on since the view's end, FXI-5/6's.)
 if (on(8)) {
   for (const when of ["after", "during"]) {
     const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [...PANES, { ...PANE, pane: "p51" }], focused: FOCUS,
@@ -432,8 +438,10 @@ if (on(8)) {
     views = [w.root, A, B];
     if (when === "after") { await all(10); await all(10); await all(30); }
     else { await all(10); await all(20); }
-    const aLive = Boolean(A.monitor.macGate?.live);
-    assert(B.monitor.space?.id === MACID && (when === "after" ? !aLive : aLive), `(8${when}: the new pane shows Init; pane A's round ${when === "after" ? "ended" : "on its way"}: ${JSON.stringify({ space: B.monitor.space?.id, aLive })})`);
+    // ((FIX-2Cj, REV-FIX-2Ch's last point) A's round asked of a mod that has rounds (Monitor.macGated) only: on 0ee07d2c, which has
+    // none, this runs to its judgment.)
+    const rounds = typeof A.monitor.macGated === "function", aLive = Boolean(A.monitor.macGate?.live);
+    assert(B.monitor.space?.id === MACID && (!rounds || (when === "after" ? !aLive : aLive)), `(8${when}: the new pane shows Init; pane A's round ${when === "after" ? "ended" : "on its way"}: ${JSON.stringify({ space: B.monitor.space?.id, rounds, aLive })})`);
     // (T5 let go on pane A: RAM's side column dragging T5's HEAP row over its process Inspector.)
     const m = A.monitor, z = m.zoom || 1, ch = m.chrome(), r = m.dropBox();
     assert(r, `(8${when}: pane A shows Init's drop box)`);
@@ -849,6 +857,66 @@ if (on(14)) {
   assert(!bad.length, `14: Init's next view runs the round over the record a hidden view on Init keeps: no frame draws npm at work or T4 recorded, its first picture before its own list included (${bad.join("; ")})`);
   noErrors(w);
   pass("14: Init's next view running the round over the record another view on Init keeps (npm's process kept running): from its first picture, drawn before its own list, npm ended and T4 unlit");
+}
+
+// ---- 15. (FIX-2Cj, REV-FIX-2Ch's last point) the round's closing stamp: a view's list taken from comet-core before it ran --
+// (The round stamps comet.mac as it ends (nav.js forgetDone), so every view on Init that didn't run it asks again. A view
+// asking while a mark is there runs the round first, but a drop's on or a row's ✕ asks comet-core itself, and its answer
+// lists every terminal comet-core records then, those the round will turn off too. Serve down as Herdr closes a pane W on
+// Init while pane V on Init lives on (the layout on rift): V's round gets no list, V draws npm ended. Serve back: T5 let go
+// on V at once (V's own round not live: its on goes at once): its on's answer lists T4 too (still recorded), so V draws
+// T4's npm at work. The round run again (V's loop, woken by that answer) turns T4 off and stamps comet.mac: V asks again and draws npm ended, T5's rg at work. Without the
+// stamp V drew npm at work for good, T4 recorded no more.)
+if (on(15)) {
+  const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [...PANES, { ...PANE, pane: "p51" }], focused: FOCUS,
+    shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 }, tok2: { pane: "p51", beside: "p1", point: MACID, at: 1 } } } });
+  w.h.terminals = RECS;
+  w.core.tracks.push(T4);
+  const W = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), V = S.open(w.mod.main.default, { dock: "tok2" }, "p51");
+  let views = [w.root, W, V];
+  const all = draws(w, () => views);
+  await all(10); await all(10);
+  for (let t = 0; t < 500; t += 50) { work(w); await all(50); }
+  assert(drawn(V).live.includes(NPM) && (V.monitor.macTerms ?? []).includes(T4), `(15: V on Init draws T4's npm at work: ${JSON.stringify({ V: drawn(V), terms: V.monitor.macTerms })})`);
+  w.core.mode = "no_engine";
+  S.run("pane.close", { pane: "p50" });
+  views = [w.root, V];
+  for (let t = 0; t < 500; t += 50) await all(50);
+  const vm = V.monitor;
+  assert(H().dead.has(W) && w.core.tracks.includes(T4) && w.h.shared.get("comet.mac")?.forget?.failed && !vm.macGate?.live && Array.isArray(vm.macTerms) && !vm.macTerms.length && !drawn(V).live.includes(NPM),
+    `(15: serve down at W's close: V's round got no list, V draws npm ended: ${JSON.stringify({ tracks: w.core.tracks, mac: w.h.shared.get("comet.mac"), terms: vm.macTerms, V: drawn(V) })})`);
+  w.core.mode = "ok";
+  // (Each track call 20 ms, as comet-core's take some: the stub's clock stands still within a turn, and a round run in the
+  // turn of T5's answer stamped comet.mac with that answer's own millisecond.)
+  w.core.sleep.track = 20;
+  // (T5 let go on V at once: RAM's side column dragging T5's HEAP row over its process Inspector.)
+  const z = vm.zoom || 1, ch = vm.chrome(), r = vm.dropBox();
+  assert(r, "(15: V shows Init's drop box)");
+  const x = (ch.x + r.x + r.w / 2) * z, y = (ch.top + ch.y + r.y + r.h / 2) * z;
+  const ev = (more = {}) => ({ position: { x, y }, local_position: { x, y }, bounds: { x: 0, y: 0, width: 5000, height: 5000 }, modifiers: {}, ...more });
+  S.setShared("ram.track.drag", { at: Date.now(), space: RIFT, terminal: T5, label: "&5 rg" });
+  await all();
+  w.fire(S.tree(V).root, "on_window_mouse_move", ev({ pressed_button: "left" })); await all();
+  w.fire(S.tree(V).root, "on_window_mouse_up:left", ev({ button: "left", click_count: 1 })); await all(10);
+  S.setShared("ram.track.drag", null);
+  work(w); await all(20);
+  assert((vm.macTerms ?? []).includes(T4) && (vm.macTerms ?? []).includes(T5), `(15: T5's on answered with T4 still recorded: V lists ${JSON.stringify(vm.macTerms)}; ${JSON.stringify(w.h.shared.get("comet.mac"))})`);
+  // (Frames for 6 s: the round runs again (V's loop, woken by the drop's answer, or the layout living on), then V judged from
+  // 300 ms after it.)
+  let doneAt = null;
+  const bad = [];
+  for (let t = 0; t < 6000; t += 50) {
+    work(w);
+    await all(50);
+    if (doneAt === null && w.h.shared.get("comet.mac")?.forget?.done === true) doneAt = t;
+    if (doneAt === null || t < doneAt + 300) continue;
+    const d = drawn(V);
+    if ((d.live.includes(NPM) || !d.live.includes(RG5)) && bad.length < 3) bad.push(`at ${t} ms (the round done at ${doneAt}): live ${JSON.stringify(d.live)} (V lists ${JSON.stringify(vm.macTerms)}; comet-core records ${JSON.stringify(w.core.tracks)})`);
+  }
+  assert(doneAt !== null && JSON.stringify(w.core.tracks) === JSON.stringify([T5]), `(15: the round ran again after serve's return: T4 off, T5 recorded: ${JSON.stringify({ doneAt, tracks: w.core.tracks })})`);
+  assert(!bad.length, `15: a view on Init whose list came from comet-core (T5's on) before the round ran again asks again at the round's closing stamp: from 300 ms after it, npm (T4, turned off) drawn ended and T5's rg at work (${bad.join("; ")})`);
+  noErrors(w);
+  pass("15: the round's closing stamp: a view on Init whose list came from comet-core (a drop's on) before the round ran again asks again at it, and draws the terminal the round turned off ended");
 }
 
 console.log(`fix2ch: ${passed} passed`);
