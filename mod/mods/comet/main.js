@@ -6328,8 +6328,11 @@ export class Monitor {
     let by = null, out = null, moved = false, back = false, keys = null;
     // ((TRACK-2C) A row is kept as it was drawn only through the same narrowing (the layout's lens key: a tracked terminal's or
     // a search's target, lens.js narrowLens): drawn before the narrowing started (or changed) it holds another process's
-    // touches, so it waits unlisted for its light as a new one does.)
-    const lk = L?.lens?.procs ? L.lens.key : null, drawnOK = (this.filesDrawnLk ?? null) === lk;
+    // touches, so it waits unlisted for its light as a new one does.) ((TRACK-2Cc, REV-TRACK-2C's Medium 2) Or with no
+    // narrowing now: a row drawn under a target holds that target's touches alone, still true once the narrowing ends, so
+    // the list keeps it while its light waits; dropping them emptied the Inspector, "0 live files" for about 0.3 s, as he
+    // untracked (every cable is aimed again then, so every row waited).)
+    const lk = L?.lens?.procs ? L.lens.key : null, drawnOK = lk === null || (this.filesDrawnLk ?? null) === lk;
     for (let i = 0; i < all.length; i++) {
       const r = all[i];
       let t = r?.key != null ? W.get(r.key) : undefined;

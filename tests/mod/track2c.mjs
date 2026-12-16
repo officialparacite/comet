@@ -915,4 +915,36 @@ if (on(10)) {
   pass("10: closing Init forgets the terminals it records: the layout's Q, Init's tab ✕, a pane's ✕ on Init, Herdr closing that pane's tab, a quit and the next start, the mark moved off Init with no other view on it: each has comet-core stop recording the terminal dropped on it, and Init opened again records nothing (its drop outline); a pane's ✕ while the layout shows Init too: the layout's Init shows it stopped");
 }
 
+// ---- 11. ((TRACK-2Cc, REV-TRACK-2C's Medium 2) untracking never empties the files Inspector -----------------------------------
+// (Untracking aims every cable again, so every files row waits for its light; TRACK-2C's lens check dropped the rows drawn
+// under the target then, and the Inspector said "0 live files" for about 0.3 s beside a full tree.) No alert anywhere, T3's rg
+// and T1's ssh busy, T3 tracked a while; the chip's ✕: at every frame for 1.3 s the files Inspector lists the target's rows at
+// least (src/shared.rs, src/t3.rs) and never says 0 live files. The same with a search for rg cleared (a guard: it showed no
+// gap before either). Fails on f7d438c5 (tracked).
+if (on(11)) {
+  const quiet = (s, T, o) => { const p = scene(s, T, o); p.alerts = []; p.unseen = 0; p.outside = [];
+    p.procs = p.procs.map(x => x.id === SSH ? { ...x, at: "src/t1.rs", files: x.files.filter(f => f[0] !== KEY), places: x.places.filter(f => f[0] !== KEY) } : x); return p; };
+  for (const how of ["track", "search"]) {
+    if (!part(how === "track" ? "t" : "s")) continue;
+    const { w, all, m } = await open("layout");
+    const frames = async (ms, look) => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(quiet(w.seq, H().clock, { rg: true })); } await all(50); look?.(t); } };
+    await frames(1500);
+    if (how === "track") await dropOnButton(all); else await searchFor(w, all, "rg");
+    await frames(1500);
+    const ids0 = new Set(idsIn(w.root));
+    assert(ids0.has("files-row:src/shared.rs") && ids0.has("files-row:src/t3.rs") && !ids0.has("files-row:src/t1.rs"), `(11 ${how}: narrowed, the files Inspector lists rg's two rows alone: ${[...ids0].filter(x => x.startsWith("files-row:"))})`);
+    if (how === "track") await w.click("top-track-x"); else { await w.click("top-find"); for (let i = 0; i < 3; i++) await w.key("backspace"); await w.key("escape"); }
+    const bad = [];
+    await frames(1300, t => {
+      const ids = new Set(idsIn(w.root)), head = text(w.byId("files-head")), n = num(head);
+      if (!ids.has("files-row:src/shared.rs") || !ids.has("files-row:src/t3.rs") || n === 0) bad.push(`${t} ms: [${[...ids].filter(x => x.startsWith("files-row:")).map(x => x.slice(10)).join(" ")}] "${head.slice(0, 20)}"`);
+    });
+    assert(!bad.length, `11 ${how === "track" ? "untracked (the chip's ✕)" : "the search cleared"}: every frame's files Inspector lists the target's rows at least and never says 0 live files (f7d438c5: ${bad.slice(0, 3).join("; ")})`);
+    const ids1 = new Set(idsIn(w.root));
+    assert(ids1.has("files-row:src/t1.rs"), `11 ${how}: T1's rows back once their lights come (${[...ids1].filter(x => x.startsWith("files-row:"))})`);
+    noErrors(w);
+  }
+  pass("11: untracking (or clearing a search) never empties the files Inspector: at every frame the target's rows stay listed and the Inspector never says 0 live files while the other rows wait for their lights");
+}
+
 console.log(`\n${passed} passed`);
