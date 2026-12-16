@@ -644,15 +644,20 @@ if (on()) {
   }
   {
     // A slow close leaves the monitor open and says why; no engine: the mark cleared all the same.
+    // ((TRACK-2Cc, re-aimed; the lead, on REV-TRACK-2C's Low 7: "forget at once on the ask, then close in the engine") The view
+    // closes as Q is pressed, its mark cleared at once; comet-core too slow to answer leaves the space recorded, said.)
     const w = await tw({ pics: [FAM], claim: true });
     w.core.sleep.close = 11000;
     await w.click("top-close");
     await S.advance(11000);
     await w.frame();
-    assert(w.monitor().nav.done === false && hintText(w).startsWith("The monitor stays open: comet-core took longer than 10 s"), hintText(w));
+    assert(w.h.shared.get("comet.mark") === null && !w.monitor().space && hintText(w).startsWith("comet still records rift: comet-core took longer than 10 s"), hintText(w));
     w.core.sleep.close = 0;
     w.core.mode = "no_engine";
     w.h.ran.length = 0;
+    // ((TRACK-2Cc) Marked again (RAM's icon): the slow close above closed the view already.)
+    S.setShared("comet.mark", { space: RIFT, at: Date.now() });
+    await w.frame(); await w.frame(10);
     await w.click("top-close");
     await w.frame();
     assert.deepEqual(w.h.ran.map(x => x.name), [], "no engine: nothing watched, the layout stays");
@@ -1338,7 +1343,9 @@ if (on()) {
     const n = w.core.calls.length;
     await w.click("top-close");
     for (let i = 0; i < 4; i++) { w.core.push({ ...FAM, seq: FAM.seq + 1 + i }); await S.advance(2000); await w.frame(); }
-    assert(w.monitor().nav.closing && !w.core.calls.slice(n).some(c => c[0] === "open"), `nothing opened while closing: ${w.core.calls.slice(n).map(c => c[0])}`);
+    // ((TRACK-2Cc, re-aimed: the view closes as Q is pressed, the lead's "forget at once on the ask, then close in the engine",
+    // so it's at no space while comet-core is slow, not "closing" there) Nothing opened all the same.)
+    assert(!w.monitor().space && w.h.shared.get("comet.mark") === null && !w.core.calls.slice(n).some(c => c[0] === "open"), `nothing opened while closing: ${w.core.calls.slice(n).map(c => c[0])}`);
     noErrors(w);
   }
   {

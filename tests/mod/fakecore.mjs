@@ -752,6 +752,10 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
             core.open.delete(o.space);
             // (serve answers the nexts waiting for the space first, their picture saying space.open false, then close.)
             for (const w of core.waiting.splice(0)) if (!w.drop) { if (w.space === o.space) w.answer(true); else core.waiting.push(w); }
+            // ((TRACK-2Cc) Whole Mac closed and not watched all the time forgets its record, as serve's close_space has the
+            // engine forget a space's (core/src/serve.rs); the terminals it tracks stay (track.json): opened again, it records
+            // them from then on, its seq going on.)
+            if (o.space === "mac" && !core.always.has("mac")) core.mac = { procs: new Map(), files: new Map(), alerts: [], pics: [], seq: core.mac.seq, hidden: 0 };
           }
         }
         return later(ok({ kind: "open", spaces: [...core.open].map(([id, since]) => ({ id, name: core.names[id] ?? id, since, unseen: core.unseen[id] ?? 0 })) }));

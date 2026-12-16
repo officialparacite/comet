@@ -63,7 +63,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SWITCH_KEEPS, freshForget, calmPlace } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, switchKeeps, freshForget, calmPlace, macForget, MAC_CHANGED } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -465,7 +465,7 @@ export { pollsNow, forgetPolls };
 // ((SHARE-2C) For the checks: the Feeds by space; TEST-ONLY, a world starts with none; the switch (off: a Book a view).)
 export { feedsNow, forgetFeeds, FEED_ON, PANES_PRUNE_MS };
 // ((CAP-2Cb) For the checks: the cap's first sightings; TEST-ONLY, a world starts with none.)
-export { forgetSeen, raiseCap, CLOSINGS, CLOSING_MS } from "./nav.js";
+export { forgetSeen, raiseCap, keepSwitch, CLOSINGS, CLOSING_MS } from "./nav.js";
 // ((R2F-a) Whether a view's History H keeps any added space (its joins: shown space -> [ids]).)
 const joinsIn = H => [...(H?.joins?.values() ?? [])].some(l => Array.isArray(l) && l.length > 0);
 export const MOMENT_GONE_MS = 400, MOMENT_TOP = 12 * U, UNFOLD_MOST = 200;
@@ -2989,12 +2989,15 @@ export class Monitor {
     cx.spawn(async cx => {
       const a = await core(args, OPEN_TIMEOUT), list = trackList(a);
       if (this.closed) return;
-      if (list) { this.macTerms = list; this.macWhyOf(a); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.askNow?.(); return; }
+      if (list) { this.macTerms = list; this.macWhyOf(a); this.macSay(); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.askNow?.(); return; }
       const no = noMac(a, "track");
       if (no) { this.macLost(no, cx); return; }
       this.say(`${MAC_NAME} couldn't record ${shown(d.label)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : macWords(a)}`, cx);
     });
   }
+  // ((TRACK-2Cc) This view changed what Init records: shared comet.mac stamped for the other views showing Init (render asks
+  // them again), this one's own render taking the stamp as seen.)
+  macSay() { const at = Date.now(); this.macSeenAt = at; setShared(MAC_CHANGED, { at }); }
   // ((FP) This comet-core has no Whole Mac (NO: noMac's, an engine from before it or one standing aside for Herdr's own
   // space mac): Whole Mac's view says so (the cue in its empty process Inspector, the map's notice and the hint line: the
   // state "nomac") and asks it nothing more, its loop ended (a call waiting let go), the drop outline and the running
@@ -3076,6 +3079,7 @@ export class Monitor {
       if (list) {
         this.macTerms = list;
         this.macWhyOf(a);
+        this.macSay();
         this.macStops = { ...(this.macStops ?? {}), [terminal]: this.now() };
         this.macHot = null;
         this.say(`${MAC_NAME} stopped recording ${shown(name)}: what it recorded stays, its programs dimmed as ended`, cx);
@@ -3280,9 +3284,17 @@ export class Monitor {
     // ((TRACK-2Cb) And what narrowed it (nav.js calmPlace), the copy done so its end writes none of it back; the layout's copy
     // ending at a switch writes its own place as it was drawn (its saved stamp dropped), whatever another view's close
     // forgot meanwhile, so q / ← RAM and back show its search, chips and pick again.)
-    if (this.form === "pane") { if (!this.nav.movingNow()) { this.nav.forgetShown(this.space?.id); calmPlace(this.space?.id); this.nav.done = true; } }
-    else if (!SWITCH_KEEPS && this.space?.id) { this.nav.forgetShown(this.space.id); this.nav.unmark(this.space.id); calmPlace(this.space.id); this.nav.done = true; }
+    // ((TRACK-2Cc) A view of Init so ended: the terminals Init records stop too (nav.js macForget, those this copy knows sent
+    // at once, before close()'s 250 ms run out). SWITCH_KEEPS false (switchKeeps): the layout's end is a close, comet-core
+    // asked to stop recording its space below, by the rule a pane's end uses (mayLetGo). A Q or a tab's ✕ still waiting for
+    // comet-core (nav.js ENDING): the panes showing that space emptied now, as its answer would have.)
+    const ends = this.form === "pane" ? !this.nav.movingNow() : !switchKeeps() && Boolean(this.space?.id);
+    if (this.form === "pane") { if (ends) { this.nav.forgetShown(this.space?.id); calmPlace(this.space?.id); this.nav.done = true; } }
+    else if (ends) { this.nav.forgetShown(this.space.id); this.nav.unmark(this.space.id); calmPlace(this.space.id); this.nav.done = true; }
     else this.nav.saved = null;
+    const mac = ends && isMac(this.space?.id) ? macForget(this.macTerms ?? null, 240, 1) : null;
+    for (const id of this.nav.ending) this.nav.emptyPanes(id);
+    this.nav.ending.clear();
     // ((RENDERCUT-2C) The pump's timer, when this copy holds it, stops (pump.js: another copy's render arms its own).)
     pumpLeave(this);
     // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 9) And a cut render's mark that names this copy: with no other comet render to
@@ -3327,14 +3339,16 @@ export class Monitor {
     this.nav.ended();
     this.canvas.save();
     // ((PS) A pane gone (Herdr's close): its space closed in the engine when no other view shows it; close() has 250 ms.)
-    // ((CAP-2Cb) Nav mayLetGo: the same rule as every letGo.)
-    if (gone && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
+    // ((CAP-2Cb) Nav mayLetGo: the same rule as every letGo.) ((TRACK-2Cc) The layout ended as a close (SWITCH_KEEPS false)
+    // too; Init's terminals (MAC, above) awaited with it.)
+    if ((gone || (ends && this.form !== "pane")) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
       this.nav.letGone = this.space.id;
-      await core(["close", "--space", this.space.id], 240);
+      await Promise.all([core(["close", "--space", this.space.id], 240), mac]);
       return;
     }
     // The owner has looked: the alert count starts again from now (close() has 250 ms).
-    if (this.space && this.state === "ok") await core(["seen", "--space", this.space.id], 240);
+    if (this.space && this.state === "ok") await Promise.all([core(["seen", "--space", this.space.id], 240), mac]);
+    else await mac;
   }
 
   // ---------------------------------------------------------------- the keyboard and the pointer
@@ -6827,6 +6841,12 @@ export class Monitor {
       this.markSeen = seenKey;
       if (tr0 && !this.showsSpace(tr0.space)) cx.timer.after(0, () => { const t = trackOf(); if (t && !this.showsSpace(t.space)) setShared(TRACK, null); });
     }
+    // ((TRACK-2Cc) What Init records changed in another view (shared comet.mac's stamp: nav.js macForget at a close, macTrack,
+    // macStop): a copy showing Init asks comet-core again which it records (macAsk), so a terminal stopped there shows ended
+    // here too, and one recorded there isn't shown ended (each view held its own list).)
+    const macAt = isMac(this.space?.id) ? Number(shared(MAC_CHANGED)?.at) || 0 : null;
+    if (macAt !== null && this.macSeenAt != null && macAt !== this.macSeenAt && this.macAsked) cx.timer.after(0, cx => this.macAsk(cx));
+    this.macSeenAt = macAt;
     // (M2) A pane that just became Herdr's focused pane (pane.focus: docking where it is already) takes the keyboard.
     if (this.form === "pane") {
       const mine = this.nav.myPane(), on = Boolean(mine) && focused()?.pane === mine;
@@ -7013,11 +7033,11 @@ export default class Comet extends View {
     // ((RENDERCUT-2Cd) The monitor knows its root: a cut of its copy wakes it (Monitor.renderCut, cutRun).)
     // ((TRACK-2C) The first comet copy of this window's VM (a new Herdr start: after a quit, or the first since it began):
     // what comet watched before the VM began forgotten before the monitor reads it (nav.js freshForget), and the spaces
-    // comet-core still records for it let go a turn on.)
+    // comet-core still records for it let go a turn on ((TRACK-2Cc) with the terminals Init records: closeLeft's MAC).)
     else {
       const left = freshForget();
       this.monitor = new Monitor(cx); this.monitor.root = this;
-      if (left?.length) cx?.timer?.after?.(0, c => this.monitor?.nav.closeLeft(left, c));
+      if (left) cx?.timer?.after?.(0, c => this.monitor?.nav.closeLeft(left, c, true));
     }
   }
   // ((RENDERCUT-2Cc) This root's cut render asked again (Monitor.renderCut): from a 0 ms timer of CX's (a render's cx can't
