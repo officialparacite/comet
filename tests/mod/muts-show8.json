@@ -36,10 +36,10 @@
   "    if (this.sid === undefined) {"
  ],
  [
-  "SM8-6 (finding 4) an off touch whose kind keeps no level ripples at full level",
+  "SM8-6 (finding 4) an off touch whose kind keeps no level ripples at full level (re-aimed FIX-2Ci: its line changed)",
   "flow.js",
-  "          if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }",
-  "          if (off && K && !(this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }"
+  "        if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); return; }",
+  "        if (off && K && !(this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); return; }"
  ],
  [
   "SM8-7 (finding 5) a search takes the two-turn path",

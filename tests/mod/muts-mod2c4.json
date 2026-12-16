@@ -906,9 +906,9 @@
 "    return now;"
 ],
 [
-"MOD2C4-153 (MOD-2C4e, issue 4) the ripples start at the take, only the ripple-less rows wait for the cable (re-aimed MOD-2C4g)",
+"MOD2C4-153 (MOD-2C4e, issue 4) the ripples start at the take, only the ripple-less rows wait for the cable (re-aimed MOD-2C4g) (re-aimed FIX-2Ci: its line changed)",
 "flow.js",
-"const base = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
+"const base = Math.max((t.b0 ?? now) + Math.min(REPLAY_MS, Math.max(0, t.t - (t.z0 ?? t0))), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
 "const base = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0));"
 ],
 [

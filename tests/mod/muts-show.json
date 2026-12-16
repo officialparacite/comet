@@ -114,16 +114,16 @@
   "false && r.color ? libOf"
  ],
  [
-  "SH-19 a ripple for a library read",
+  "SH-19 a ripple for a library read (re-aimed FIX-2Ci: its line changed)",
   "flow.js",
-  "        if (libs !== null && libs.has(t.path)) continue;",
+  "        if (libs !== null && libs.has(t.path)) return;\n",
   ""
  ],
  [
-  "SH-20 a library read takes a ripple slot",
+  "SH-20 a library read takes a ripple slot (re-aimed FIX-2Ci: its line changed)",
   "flow.js",
-  "        if (libs !== null && libs.has(t.path)) continue;",
-  "        if (libs !== null && libs.has(t.path)) { this.ripples.push({ key: `@lib:${t.path}`, chain: [], n: 1, by: pr.id, color: pr.hue ?? \"#000000\", did: null, start: now, busy: false }); continue; }"
+  "        if (libs !== null && libs.has(t.path)) return;",
+  "        if (libs !== null && libs.has(t.path)) { this.ripples.push({ key: `@lib:${t.path}`, chain: [], n: 1, by: pr.id, color: pr.hue ?? \"#000000\", did: null, start: now, busy: false }); return; }"
  ],
  [
   "SH-21 pointing lights a library row to full",

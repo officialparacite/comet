@@ -1996,6 +1996,40 @@ if (on(22)) {
     assert(!litIn(n0, sshC) && seen.filter(x => x.t <= 350).every(x => !x.lit && !x.listed) && n0 === null && seen.filter(x => x.t <= 200).every(x => !x.drawn), `22f: src/n1.rs not lit nor listed before its ripple arrives, nor on the tree before it reaches src/ (cae6558a: ${JSON.stringify(n0)}; ${say(seen)})`);
     assert(seen.every(x => x.more === "grown") && seen.at(-1).lit, `22f: ssh's cable never grows again, src/n1.rs lit once its ripple came (${say(seen.slice(-3))})`);
     noErrors(w);
+    // ((FIX-2Ci, item 4; REV-FIX-2Ce's issue 4, probe 92) A picture in between: "x" typed, a picture with ssh's first write of
+    // src/n1.rs taken under it, "x" taken back, all before a frame (that picture's touches were never read: src/n1.rs lit and
+    // listed in the first frame, no ripple); against the same picture with nothing typed, every frame for 1.5 s: src/n1.rs on
+    // the tree, lit and listed at the same frames, every row drawn before drawn at each (one the undrawn take left out isn't
+    // new again: its ripple doesn't hide it), ssh's cable never growing again. Fails on 139fa391.)
+    const runs = {};
+    for (const typed of [false, true]) {
+      const { w, all, m } = await open("layout");
+      let o = {};
+      const mk = (s, T) => quiet(s, T, o);
+      const frames = async ms => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(mk(w.seq, H().clock)); } await all(50); } };
+      await frames(1500);
+      const sshC = rowOf(m, "src/t1.rs")?.color, F = m.flow, PREV = ["src/t1.rs", "notes/t1.md", "src/t3.rs", "src/shared.rs"];
+      assert(PREV.every(p => look(w.root, m, p) !== null), `(22f, a picture in between: ${PREV} drawn before)`);
+      if (typed) S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("x", cx); });
+      await S.settle(); await S.advance(5); await S.settle();
+      o = { n1At: H().clock }; w.seq++; w.core.push(mk(w.seq, H().clock));
+      await S.settle(); await S.advance(10); await S.settle();
+      const took = m.pic?.seq === w.seq && (!typed || m.filters.good === "x");
+      if (typed) S.call(w.root, "event", cx => { m.filters.setText("", cx); m.filters.typeKey({ key: "escape" }, cx); });
+      await w.frame();
+      const out = [], snap = t => { const L = look(w.root, m, N1); out.push({ t, drawn: L !== null, lit: litIn(L, sshC), listed: listed(w.root, N1), gone: PREV.filter(p => look(w.root, m, p) === null), cable: F.byId.get(SSH)?.grown === true }); };
+      snap(0);
+      for (let t = 0; t < 1500; t += 50) { if (t % 250 === 0 && t > 0) { w.seq++; w.core.push(mk(w.seq, H().clock)); } await all(50); snap(t + 50); }
+      runs[typed ? "t" : "c"] = { out, took };
+      noErrors(w);
+    }
+    const sayI = a => a.filter((x, i) => i % 2 === 0).slice(0, 12).map(x => `${x.t}:${x.lit ? "lit" : x.drawn ? "plain" : "-"}${x.listed ? "+listed" : ""}${x.gone.length ? ` (${x.gone} not drawn)` : ""}${x.cable ? "" : " (ssh's cable growing)"}`).join(", ");
+    const T = runs.t.out, Cn = runs.c.out;
+    assert(runs.t.took && runs.c.took, "(22f, a picture in between: the picture taken under \"x\", before a frame)");
+    const off = T.filter((x, i) => !Cn[i] || x.drawn !== Cn[i].drawn || x.lit !== Cn[i].lit || x.listed !== Cn[i].listed);
+    assert(!off.length, `22f, a picture in between: src/n1.rs on the tree, lit and listed at the same frames as with nothing typed (139fa391: ${sayI(T)}; nothing typed: ${sayI(Cn)})`);
+    const hid = T.filter(x => x.gone.length || !x.cable);
+    assert(!hid.length, `22f, a picture in between: every row drawn before drawn at every frame, ssh's cable never growing again (${sayI(hid)})`);
   }
   // (h) ((FIX-2Ce) the narrowing's filter of held touches, by their own process) the chips leave reads and new files out (✏
   // alone), a picture just taken (ssh's make of notes/t1.md held for its kind), T3 tracked, then ✚ clicked within a second:

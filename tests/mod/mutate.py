@@ -350,7 +350,7 @@ LIST_SUITES["muts-fix2ca.json"] = "track2c.mjs"
 LIST_SUITES["muts-fix2ce.json"] = "track2c.mjs"
 # ((FIX-2Ci) A docked pane's ✕ on a pinned Init in Init's words alone (track2c 25p); a staying process's touch that a leaving
 # or fresh one's ripple stands for holds its row (26); at the ✕, a row the staying process reads first drawn at once in the
-# returning one's look, listed and counted by the parts drawn (27).)
+# returning one's look, listed and counted by the parts drawn (27); a picture taken under a narrowing no frame drew (22f).)
 LIST_SUITES["muts-fix2ci.json"] = "track2c.mjs"
 # ((POLISH-2C) The hint bar's words in GPUI's real order (the part first; a key's next move tells the whole chain again), the
 # eye-off mark through a picture's redraw, the text size control, every hovered part, the settings window: polish2c.mjs

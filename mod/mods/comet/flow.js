@@ -326,6 +326,8 @@ export class Flow {
     this.parkedR = null;
     // ((FIX-2Ci, item 1) The lights a narrowing's ripple handed on since the last drawn frame (hand): row key -> Set of ids.)
     this.handed = null;
+    // ((FIX-2Ci, item 4) The touches unpark gave back to the take under way (take: BACK).)
+    this.backT = null;
     // ((FIX-2Ce, item 1) The processes whose touch makes each row wait (WAIT_BY: key -> Set of ids, beside `waiting`) or
     // holds its light (LIGHT_BY, beside `lights`), so a turn lets go only of what no process it keeps holds.)
     this.waitBy = new Map();
@@ -350,7 +352,7 @@ export class Flow {
     this.lit.clear(); this.relit.clear();
     this.kl = {}; this.sid = undefined;
     this.drawnIds = undefined; this.drawnTk = undefined; this.takeIds = undefined; this.takeTk = undefined; this.turn = null;
-    this.parked.clear(); this.parkedR = null; this.waitBy.clear(); this.lightBy.clear(); this.drawnKnown = null; this.handed = null;
+    this.parked.clear(); this.parkedR = null; this.waitBy.clear(); this.lightBy.clear(); this.drawnKnown = null; this.handed = null; this.backT = null;
   }
   // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) Another space shown, or the shown one's picture gone (main.js follow, fail):
   // the layout taken and the picture it was of let go with the rest (clear), so nothing holds the old space's layout and
@@ -481,15 +483,27 @@ export class Flow {
     L.comets = (pic.procs ?? []).filter(pr => pr && typeof pr.id === "string" && (!shown || shown.has(pr.id)))
       .map(pr => ({ id: pr.id, pr, color: procColor(pr), dim: Boolean(dim?.has(pr.id)), behind: null }));
     if (lensMoved && this.held.length) this.unhold(now);
-    if (pic !== this.pic) {
+    // ((FIX-2Ci, item 4; REV-FIX-2Ce's issue 4, probe 92) The touches a picture taken under a narrowing no frame drew left out
+    // for a process the last drawn frame showed (BACK: unpark gave them back, each with its take's clock and first touch, b0
+    // and z0): those of a process this take shows go their way now, in that picture's rhythm, as had the narrowing never been
+    // typed; the others are parked again till a frame draws. Before, such a picture's touches were never read: "x" typed, a
+    // picture, "x" taken back, all between two frames, lit ssh's new src/n1.rs at once, with no ripple.)
+    const back = this.backT;
+    this.backT = null;
+    let backs = null;
+    if (back) for (const t of back) { if (ids.has(t.pr.id)) (backs ??= []).push(t); else if (this.drawnIds?.has(t.pr.id)) ((this.parkedR ??= { ripples: [], sparks: [], held: [] }).touches ??= []).push(t); }
+    const newPic = pic !== this.pic;
+    if (newPic || backs) {
       const after = this.picAt, was = this.pic;
       // ((MOD-2C4e) The view's first picture of a space (comet opened, another space shown, the flow cleared): what it finds,
       // its touches made before the view showed them: its cables grow as they come but nothing waits for them, and the
       // files Inspector and the chips list and count it at once (main.js filesFollow, counts: `first`). From the next
       // picture on a new cable's touches wait for it to land and they follow the rows (round 2's videos all start at rest).)
-      this.first = was == null || spaceNew;
-      this.pic = pic;
-      this.picAt = Number.isFinite(pic.at) ? pic.at : now;
+      if (newPic) {
+        this.first = was == null || spaceNew;
+        this.pic = pic;
+        this.picAt = Number.isFinite(pic.at) ? pic.at : now;
+      }
       // (Each row's newest touch since the picture before, within REST_MS, in the order they came.)
       // ((SHOW-M, show-contract.md §4.1) A library read (Library reads on: its entry's `library`) runs no ripple, takes no
       // slot of RIPPLES_PER or RIPPLES_MAX and is never followed: its row lights at once, as a touch past the caps does. The
@@ -505,30 +519,39 @@ export class Flow {
       // touch in the picture after the one it happened before (eza's at 869-876 ms came at 1,000, after the picture at
       // 900), so its time can be older than that `at`, and such folders lit at once, before their ripples and before the
       // files touched ahead of them (as places, those wait).)
-      const FT = folderTouches(pic), FT0 = was && after != null ? folderTouchTimes(was) : null;
+      const FT = newPic ? folderTouches(pic) : null, FT0 = newPic && was && after != null ? folderTouchTimes(was) : null;
+      const touchesOf = pr => { const mine = newTouches(pr, after), ft = FT?.get(pr.id); if (ft) for (const t of ft) if (after == null || (FT0 ? !(FT0.get(`${t.id}\u0000${t.path}`) >= t.t) : t.t > after)) mine.push(t); return mine; };
       let first = Infinity;
-      for (const pr of procs) {
-        const out = hid ? [] : null, mine = newTouches(pr, after), ft = FT?.get(pr.id);
-        if (ft) for (const t of ft) if (after == null || (FT0 ? !(FT0.get(`${t.id}\u0000${t.path}`) >= t.t) : t.t > after)) mine.push(t);
-        for (const t of mine) {
-          if (now - t.t > REST_MS) continue;
-          if (libs !== null && libs.has(t.path)) continue;
-          // ((SHOW-M6) One the lens leaves out: held (each process's newest HELD_PER), for its kind turned on mid-flight.)
-          // ((SHOW-M7, the review of SHOW-M6, finding 5) Unless its kind is still fading out: it ripples at its kind's
-          // level, as V4 draws it (a row's one ripple a touch of a kind on's first: fl).) ((SHOW-M8, finding 4) One whose
-          // kind keeps no level (none: an older engine's trail; a word the chips don't know) is held, as before SHOW-M7.)
-          const off = lens !== null && !lensShows(lens, t.did, t.path, t.det), K = off && typeof t.did === "string" ? this.kl[t.did] : undefined;
-          if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }
-          const row = rowFor(L, t.path), M = off ? fl : last, A = off ? alsoF : also;
-          if (!row) continue;
-          const had = M.get(row.key);
-          if (!(had?.t > t.t)) { M.set(row.key, { ...t, pr, row }); if (had && had.pr.id !== pr.id) absorb(A, row.key, had); }
-          else if (had.pr.id !== pr.id) absorb(A, row.key, { ...t, pr, row });
-        }
-        if (out?.length) for (const t of out) { t.pr = pr; t.sens = sens.has(t.path); hid.push(t); }
+      const see = (pr, t, out) => {
+        if (now - t.t > REST_MS) return;
+        if (libs !== null && libs.has(t.path)) return;
+        // ((SHOW-M6) One the lens leaves out: held (each process's newest HELD_PER), for its kind turned on mid-flight.)
+        // ((SHOW-M7, the review of SHOW-M6, finding 5) Unless its kind is still fading out: it ripples at its kind's
+        // level, as V4 draws it (a row's one ripple a touch of a kind on's first: fl).) ((SHOW-M8, finding 4) One whose
+        // kind keeps no level (none: an older engine's trail; a word the chips don't know) is held, as before SHOW-M7.)
+        const off = lens !== null && !lensShows(lens, t.did, t.path, t.det), K = off && typeof t.did === "string" ? this.kl[t.did] : undefined;
+        if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); return; }
+        const row = rowFor(L, t.path), M = off ? fl : last, A = off ? alsoF : also;
+        if (!row) return;
+        const had = M.get(row.key);
+        if (!(had?.t > t.t)) { M.set(row.key, { ...t, pr, row }); if (had && had.pr.id !== pr.id) absorb(A, row.key, had); }
+        else if (had.pr.id !== pr.id) absorb(A, row.key, { ...t, pr, row });
+      };
+      const seeAll = (pr, ts) => { const out = hid ? [] : null; for (const t of ts) see(pr, t, out); if (out?.length) for (const t of out) { t.pr = pr; t.sens = sens.has(t.path); hid.push(t); } };
+      if (newPic) for (const pr of procs) seeAll(pr, touchesOf(pr));
+      // ((FIX-2Ci, item 4) The touches given back, by their process as this picture has it.)
+      if (backs) { const by = new Map(); for (const t of backs) { const l = by.get(t.pr.id); if (l) l.push(t); else by.set(t.pr.id, [t]); } for (const [id, ts] of by) seeAll(procs.find(x => x.id === id) ?? ts[0].pr, ts.map(({ pr: _p, ...t }) => t)); }
+      // ((FIX-2Ci, item 4) A new picture's touches by a process the last drawn frame showed that this take's narrowing leaves
+      // out: parked with this take's clock, till a frame draws (unpark gives them back to the next take).)
+      let parked = null;
+      if (newPic && lens?.procs && this.drawnIds !== undefined && !spaceNew) for (const pr of pic.procs ?? []) {
+        if (!pr || typeof pr.id !== "string" || pr.outside || ids.has(pr.id) || !this.drawnIds.has(pr.id)) continue;
+        for (const t of touchesOf(pr)) if (now - t.t <= REST_MS && !(libs !== null && libs.has(t.path))) (parked ??= []).push({ ...t, pr, b0: now });
       }
       if (fl) for (const [k, t] of fl) if (!last.has(k)) { last.set(k, t); const a = alsoF.get(k); if (a) also.set(k, a); }
-      const list = [...last.values()].sort((a, b) => a.t - b.t), t0 = list.length ? list[0].t : 0;
+      // (T0: the first of this take's own touches, the replay's start; one given back keeps its picture's: b0, z0.)
+      const list = [...last.values()].sort((a, b) => a.t - b.t), own = list.find(t => t.b0 === undefined), t0 = own ? own.t : 0;
+      if (parked) { const z0 = Math.min(own ? t0 : Infinity, ...parked.map(t => t.t)); for (const t of parked) t.z0 = z0; ((this.parkedR ??= { ripples: [], sparks: [], held: [] }).touches ??= []).push(...parked); }
       // ((MOD-2C4, TRUTH-2C's finding 10) In the order they were touched: a touch past the caps gets no ripple and lights
       // with the latest ripple of the touches before it (lit: the latest light so far), not at once before them (`ls`
       // lit its last two files first, the five before them 0.4-1.2 s later). No row lights later than the last ripple's.)
@@ -597,7 +620,7 @@ export class Flow {
         // later lights; never over a staying process's ripple on its way to that row (one ripple a row: that one goes on,
         // its row's light with it). A staying one's goes as ever.)
         if (turn !== null && !turn.stay.has(t.pr.id)) {
-          const on = this.ripples.find(r => r.key === t.row.key && !r.mid && turn.stay.has(r.by) && (r.first ?? r.start + RIPPLE_MS) > now), st = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0));
+          const on = this.ripples.find(r => r.key === t.row.key && !r.mid && turn.stay.has(r.by) && (r.first ?? r.start + RIPPLE_MS) > now), st = (t.b0 ?? now) + Math.min(REPLAY_MS, Math.max(0, t.t - (t.z0 ?? t0)));
           if (!on) this.ripple(t.row, t.pr, t.did, st, null, sens.has(t.path) || Boolean(t.row.sens), t.path, now, t.det, t.t);
           // ((FIX-2Ce, item 3) Its row lit in the turn's frame: its Row life from it (litOf), the files Inspector and the chips
           // with it, not from its touch.)
@@ -608,7 +631,7 @@ export class Flow {
           continue;
         }
         const land = this.landOf(t.pr.id, now), sensT = sens.has(t.path) || Boolean(t.row.sens), c = this.byId.get(t.pr.id);
-        const base = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));
+        const base = Math.max((t.b0 ?? now) + Math.min(REPLAY_MS, Math.max(0, t.t - (t.z0 ?? t0))), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));
         let shift = SH.get(t.pr.id), start = base;
         if (shift === undefined) { shift = c && Number.isFinite(c.rs) && c.rs > now ? Math.min(GROW_MS, Math.max(0, c.rs + Math.min(REPLAY_MS, Math.max(0, t.t - c.rt)) - base)) : 0; SH.set(t.pr.id, shift); }
         if (c && c.cu === undefined && land <= now) c.cu = shift > 0 && now < c.born + GROW_MS + CATCH_MS;
@@ -722,6 +745,8 @@ export class Flow {
     }
     if (ss.length) { const keys = new Set(this.sparks.map(s => s.key)); this.sparks = [...this.sparks, ...ss.filter(s => !keys.has(s.key))]; this.changed = true; }
     if (R.held.length) this.held = [...this.held, ...R.held];
+    // ((FIX-2Ci, item 4) A picture's touches parked under a narrowing no frame drew: to this take (take: BACK).)
+    if (R.touches?.length) this.backT = R.touches;
     // (The waits and lights a turn let go of for a process that left: back while still to come.)
     if (R.waits) for (const x of R.waits) {
       if (!(x.t > now)) continue;

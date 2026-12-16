@@ -132,10 +132,10 @@
   "    const lv = !alertOn && K !== null && (K.kTo !== 1 || mid !== null) ?"
  ],
  [
-  "SM7-26 a touch of a kind fading out held again (no ripple) (re-aimed by SHOW-M8)",
+  "SM7-26 a touch of a kind fading out held again (no ripple) (re-aimed by SHOW-M8) (re-aimed FIX-2Ci: its line changed)",
   "flow.js",
-  "          if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }",
-  "          if (off) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }"
+  "        if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); return; }",
+  "        if (off) { if (t.t < first) first = t.t; heldKeep(out, t); return; }"
  ],
  [
   "SM7-27 a ripple of a kind fading out makes rows wait",
