@@ -2,8 +2,8 @@
  [
   "PM-0 comment only (must survive)",
   "main.js",
-  "    // then runs it down a render later (LATER_MS), as a meter new now: within a dot's width of an unbroken run-down.",
-  "    // then runs it down a render on (LATER_MS), as a meter new now: within a dot's width of an unbroken run-down."
+  "  // then runs it down a render later (LATER_MS), as a meter new now: within a dot's width of an unbroken run-down.",
+  "  // then runs it down a render on (LATER_MS), as a meter new now: within a dot's width of an unbroken run-down."
  ],
  [
   "PM-1 the run records let go at the first render back (REV-POLISH-2C's suggestion: held meters drawn as still bars at their level before the spell, running ones at the layout's)",

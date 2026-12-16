@@ -333,6 +333,10 @@ LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issues 4 and 5) After a key, a first move onto another part or off comet (main.js toldRoot,
 # winMoved, leftUnseen; settings.js windowMoved): polish2c.mjs (POLISH_ONLY=sweep,own,settings).)
 LIST_SUITES["muts-polish2cc-keys.json"] = "polish2c.mjs"
+# ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) A docked pane's meters on its first frame back after a spell no loop's turn marked
+# (an agent gone quiet, a zoomed neighbour, a spell under a second: main.js loopCheck, awayDraw, drawnAgain, sized; nav.js
+# onScreen): polish2c.mjs (POLISH_ONLY=meters).)
+LIST_SUITES["muts-polish2cd-spell.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

@@ -702,10 +702,14 @@ export class Nav {
   // The pane on screen: its tab the one shown, in a layout that shows tabs (not the monitor's own), the window
   // not hidden. A pane's copy outlives a layout switch (Herdr keeps a tab's mod panes), so it stops asking while
   // it's off screen.
+  // ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) Nor while another pane of its tab is zoomed: Herdr draws only the zoomed pane
+  // of a tab then (herdr-app model.rs Tab::shown; panes() says which, `zoomed`), so this one isn't drawn, as in a tab not
+  // shown.)
   onScreen() {
     if (this.form !== "pane") return true;
     if (shared("layout") === "comet" || hostWindow()?.visible === false) return false;
-    const p = this.myPane(), info = p ? (panes() ?? []).find(x => x.pane === p) : null, tab = shownTab();
+    const list = panes() ?? [], p = this.myPane(), info = p ? list.find(x => x.pane === p) : null, tab = shownTab();
+    if (info && list.some(x => x.tab === info.tab && x.zoomed === true && x.pane !== p)) return false;
     return !info || !tab || info.tab === tab;
   }
   // Whether a popup closing over this copy (shared comet.kb) gives it the keyboard: the layout's always; a pane's

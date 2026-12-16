@@ -24,6 +24,8 @@
 //   guard     the harness's render-write guard (REV-MERGE-2M2i's Nit): a host a check makes itself is read too;
 //   meters    ((POLISH-2Cc, REV-POLISH-2C's issue 2) a docked pane's running meters on its first frame back after a spell:
 //             each at the life its row has left then, none at its dot (main.js seenAgain lets go of their run-downs);
+//             ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) with no picture while away, twice, behind a zoomed neighbour, after
+//             a spell under a second (the root's size told again);
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -593,13 +595,20 @@ if (on("guard")) {
   noErrors(w);
   pass(`the render-write guard reads every host made: a write in the render of a host S.newHost made (not world()'s) fails the next world(), named (${err.message.slice(0, 70)}…)`);
 }
-// ---- meters: a docked pane's meters on its first frame back (REV-POLISH-2C's issue 2) ------------------------------------
+// ---- meters: a docked pane's meters on its first frame back (REV-POLISH-2C's issue 2, REV-POLISH-2Cb's issue 1) --------
 // (A docked pane over a space where nvim touches a file every half second (each touch lights its row for Row life, 10 s,
-// its meter running down to its dot over the time its row has left), off screen 3 s (comet's own layout shown) with a
-// picture taken just after it went (its loop marks the spell: hidSpell), back on screen. Herdr keeps an element's motion
-// only while each frame draws it (gpui-base motion.rs), so on the first frame back every meter is a new element and takes
-// its first value at once: each must be drawn at the life its row has left then, and run down from there a render on (to
-// the end its id carries, over the time left). 73e8774e drew those begun before the pane went at their dot at once.)
+// its meter running down to its dot over the time its row has left), off screen 3 s, back on screen. Herdr keeps an
+// element's motion only while each frame draws it (gpui-base motion.rs), so on the first frame back every meter is a new
+// element and takes its first value at once: each must be drawn at the life its row has left then, and run down from
+// there a render on (to the end its id carries, over the time left). The first frame back is drawn with no timer run
+// before it, as Herdr paints the frame the switch asks for, and nothing is drawn while the pane is away (Herdr renders
+// nothing of a pane it doesn't draw). Away: comet's own layout shown, with a picture taken just after it went (its rows'
+// touches taken again: their meters held, then renewed; or nothing new). ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) Or no
+// picture at all (an agent gone quiet: the loop sits in comet-core's 20 s wait and its turns mark nothing), behind a zoomed
+// neighbour of its tab (Herdr draws the zoomed pane alone), and a spell under a second between the loop's checks (nothing
+// marks it: Herdr's root size told again after the first frame back does, so the frame after it is checked). 73e8774e
+// drew those begun before the pane went at their dot at once; cf28933d did so with no picture, behind a zoom and after a
+// short spell.)
 if (on("meters")) {
   const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
   const NV = "2@1/nvim";
@@ -612,11 +621,28 @@ if (on("meters")) {
     return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [nvim],
       files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
   };
-  // (RETOUCH: the picture taken while the pane is away touches every file again (back on screen their rows wait for those
-  // touches' cables, so their meters are held, then renewed), or touches nothing new (their rows run on).)
-  for (const retouch of [true, false]) {
-    const what = retouch ? "its rows waiting for the touches taken while it was away" : "nothing touched while it was away";
-    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+  // (PIC: the picture taken while the pane is away touches every file again ("retouch": back on screen their rows wait for
+  // those touches' cables, so their meters are held, then renewed), touches nothing new ("same": their rows run on), or none
+  // is taken (null). ZOOM: away behind its tab's terminal, zoomed. SHORT: away 400 ms just after the loop's check. TWICE: a
+  // quiet spell before, back, a picture renewing the rows. After the first frame back Herdr tells the root its size again,
+  // unchanged (its keyed state was new: herdr-shell materialize.rs observe_size), in every variant.)
+  const VARIANTS = [
+    { key: "retouch", what: "its rows waiting for the touches taken while it was away", pic: "retouch" },
+    { key: "same", what: "nothing touched while it was away", pic: "same" },
+    { key: "quiet", what: "no picture while it was away (its loop in comet-core's wait)", pic: null },
+    { key: "twice", what: "no picture while it was away, the second of two such spells", pic: null, twice: true },
+    { key: "zoom", what: "behind a zoomed neighbour of its tab, no picture", pic: null, zoom: true },
+    { key: "short", what: "a spell under a second between the loop's checks, no picture", pic: null, short: true },
+  ];
+  // (POLISH_METERS=quiet,zoom,…: some of them.)
+  const PICK = process.env.POLISH_METERS ? process.env.POLISH_METERS.split(",") : null;
+  const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+  const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+  for (const V of VARIANTS) {
+    if (PICK && !PICK.includes(V.key)) continue;
+    const what = V.what;
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, ...(V.zoom ? { panes: [TERM, PANE_R] } : {}),
+      shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
     const m = w.monitor();
     await w.frame(100);
     let at = null;
@@ -629,20 +655,58 @@ if (on("meters")) {
       return { id, w: opv(n, "w"), hh: opv(n, "h"), dur: tr?.duration ?? null, end: Number(id.slice(id.lastIndexOf("~") + 1)) };
     });
     const dot = x => x.dur != null && x.dur > 1 && Math.abs(x.w - x.hh) < 0.01;
+    // (Herdr after the first frame back: the root's size told again, the same.)
+    const sizedAgain = () => w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    if (V.zoom) {
+      // ((POLISH-2Cd) Off screen only behind another pane of its own tab zoomed: its own zoom, or a zoom in another tab, isn't.)
+      const seen = list => { H().panes = list; return S.call(w.root, "event", () => m.nav.onScreen()); };
+      assert.equal(seen([TERM, { ...PANE_R, zoomed: true }]), true, `(${what}) the pane itself zoomed: on screen`);
+      assert.equal(seen([TERM, PANE_R, { pane: "p9", terminal: "t9", tab: "tb2", title: "zsh", name: null, focused: false, zoomed: true }]), true, `(${what}) a pane of another tab zoomed: on screen`);
+      assert.equal(seen([{ ...TERM, zoomed: true }, PANE_R]), false, `(${what}) its tab's terminal zoomed: off screen`);
+      H().panes = [TERM, PANE_R];
+    }
+    if (V.twice) {
+      // (A quiet spell first (its first frame back right too: the meters drawn then), then a picture touching every file
+      // again, its rows lit.)
+      S.setShared("layout", "comet");
+      for (let t = 0; t < 1500; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+      S.setShared("layout", "ram"); S.call(w.root, "event", cx => cx.notify());
+      await S.settle(); w.draw(); sizedAgain();
+      assert.deepEqual(meters().filter(x => Number.isFinite(x.end) && x.end > m.now() + 100 && dot(x)).map(x => x.id.slice(6, 40)), [], `(${what}) the first spell's first frame back: no meter at its dot`);
+      for (let i = 0; i < 10; i++) await w.frame(50);
+      const T = H().clock + 50; at = T - 100; w.core.push(pic(T, 7, 6));
+      for (let i = 0; i < 50; i++) await w.frame(50);
+    }
     const before = meters();
     assert(before.filter(dot).length >= 3, `(${what}) (meters running down before the pane goes: ${before.filter(dot).length} of ${before.length})`);
-    // (Off screen: comet's own layout shown, a picture taken just after, 3 s with no frame drawn.)
-    S.setShared("layout", "comet");
-    const T = H().clock + 50;
-    w.core.push(pic(T, 7, 6, retouch ? T - 100 : at));
-    for (let t = 0; t < 3000; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
-    assert.equal(m.hidSpell, true, `(${what}) (the loop marked the spell)`);
-    S.setShared("layout", "ram"); S.call(w.root, "event", cx => cx.notify());
-    await w.frame(16);
+    const MV = m.mapPart?.meters?.view, renders = () => H().renders.get(MV) ?? 0;
+    // (Away, nothing drawn: comet's own layout shown, or its tab's terminal zoomed (Herdr's refresh draws the root again once
+    // it's drawn); a short spell begins just after the loop's check (its 1 s timer).)
+    if (V.short) {
+      const tick = Math.min(...H().timers.filter(t => !t.cancelled && t.every === 1000 && t.view === w.root).map(t => t.at));
+      assert(Number.isFinite(tick), `(${what}) (the loop's check timer found)`);
+      while (H().clock < tick + 10) { await S.settle(); await S.advance(Math.min(50, tick + 10 - H().clock)); await S.settle(); }
+    }
+    if (V.zoom) { H().panes = [{ ...TERM, zoomed: true }, PANE_R]; S.call(w.root, "event", cx => cx.notify()); }
+    else S.setShared("layout", "comet");
+    if (V.pic) { const T = H().clock + 50; w.core.push(pic(T, 8, 6, V.pic === "retouch" ? T - 100 : at)); }
+    for (let t = 0; t < (V.short ? 400 : 3000); t += V.short ? 100 : 250) { await S.settle(); await S.advance(V.short ? 100 : 250); await S.settle(); }
+    if (V.pic) assert.equal(m.hidSpell, true, `(${what}) (the loop marked the spell)`);
+    if (V.short) assert.notEqual(m.hidSpell, true, `(${what}) (nothing marked the spell: it fell between the loop's checks)`);
+    // (Back: the first frame drawn with no timer run before it.)
+    if (V.zoom) H().panes = [TERM, PANE_R];
+    else S.setShared("layout", "ram");
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    w.draw();
+    let tag = "the first frame back";
+    sizedAgain();
+    // (A short spell: nothing marked it before the root's size told again, after that frame: the frame after it.)
+    if (V.short) { await w.frame(16); tag = "the frame after the root's size told again"; }
     const back = meters(), running = back.filter(x => Number.isFinite(x.end) && x.end > m.now() + 100);
-    assert(running.length >= 3, `(${what}) (meters whose rows live on drawn on the first frame back: ${running.length})`);
+    assert(running.length >= 3, `(${what}) (meters whose rows live on drawn on ${tag}: ${running.length})`);
     const dots = running.filter(dot);
-    assert.deepEqual(dots.map(x => `${x.id.slice(6, 40)} at its dot over ${x.dur} ms`), [], `(${what}) on the first frame back no meter is drawn at its dot (a new element in Herdr takes it at once)`);
+    assert.deepEqual(dots.map(x => `${x.id.slice(6, 40)} at its dot over ${x.dur} ms`), [], `(${what}) on ${tag} no meter is drawn at its dot (a new element in Herdr takes it at once)`);
     // (Each at the life it has left now: its full width (its row's box less the meter's padding) times the time its row has
     // left by the end its id carries over Row life, within 2% of that width (a level kept from before the spell, or a
     // layout's a second old, would be off by a tenth or more).)
@@ -654,13 +718,12 @@ if (on("meters")) {
       const mw = p.w - 2 * MD.tree.ROW_PAD * z, want = Math.max(x.hh, mw * Math.min(1, Math.max(0, (x.end - m.now()) / life)));
       if (Math.abs(x.w - want) > 0.02 * mw) offLine.push(`${x.id.slice(6, 40)}: ${x.w.toFixed(1)} px for ${want.toFixed(1)} (${x.end - m.now()} ms left of ${life})`);
     }
-    assert.deepEqual(offLine, [], `(${what}) on the first frame back each at the life it has left`);
+    assert.deepEqual(offLine, [], `(${what}) on ${tag} each at the life it has left`);
     // (The frames after: a meter drawn new (its id not drawn the frame before: a renewed row's, its end later) never first at
     // its dot either; each run-down begins over the time its row has left then, by comet's clock, within 20 ms, at the
     // meters' next render (a meter drawn at its level again instead would step down in Herdr, not glide); and every row
     // running on the first frame back has begun one within 30 frames.)
     const rowOf = id => id.slice(6, id.indexOf("~list")), began = new Set(), bad = [];
-    const MV = m.mapPart?.meters?.view, renders = () => H().renders.get(MV) ?? 0;
     let was = new Map(back.map(x => [x.id, x])), r0 = renders(), next = new Set(running.map(x => x.id));
     for (let i = 0; i < 30; i++) {
       await w.frame(16);
@@ -681,7 +744,7 @@ if (on("meters")) {
     for (const x of running) if (!began.has(rowOf(x.id))) bad.push(`${x.id.slice(6, 40)}: no run-down begun`);
     assert.deepEqual(bad, [], `(${what}) each then runs down over the time its row has left`);
     noErrors(w);
-    pass(`a docked pane back on screen after a spell (${what}): on its first frame back each of its ${running.length} running meters drawn at the life it has left (none at its dot), then run down over the time left${retouch ? ", a renewed one's from its new life" : ""} (${before.filter(dot).length} were running down when it went)`);
+    pass(`a docked pane back on screen after a spell (${what}): on ${tag} each of its ${running.length} running meters drawn at the life it has left (none at its dot), then run down over the time left${V.pic === "retouch" ? ", a renewed one's from its new life" : ""} (${before.filter(dot).length} were running down when it went)`);
   }
 }
 

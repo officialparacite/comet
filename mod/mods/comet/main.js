@@ -742,6 +742,11 @@ export class Monitor {
     if (this.closed) return;
     // ((CRASH4) A job cut off, seen from the marks it left: undone and gone on from at once (cutOff).)
     this.cutOff(cx);
+    // ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) A docked pane off screen marks its spell here too: the loop marks it only at its
+    // own turns (as it goes to sleep), and it can sit the whole spell in comet-core's wait (--wait 20: answered when
+    // something new comes), so a pane taken away while its agent was quiet came back unmarked. Read only while none is
+    // marked (nav.onScreen: the layout, the window, the pane's tab and its zoom).)
+    if (!this.hidSpell && this.form === "pane" && !this.nav.onScreen()) this.hidSpell = true;
     const now = Date.now();
     // ((SHARE-2C) comet.panes's records of panes Herdr no longer has let go, at most once a PANES_PRUNE_MS (nav.js).)
     if (!(now - (this.prunedAt ?? -Infinity) < PANES_PRUNE_MS)) { this.prunedAt = now; prunePanes(); }
@@ -832,7 +837,17 @@ export class Monitor {
   // let go by the first render back, seenAgain) marks the rows' spell too, each time it's set (unseenMark: under Settings ›
   // Show › Busy folders open only).)
   get hidSpell() { return this.hidOn; }
-  set hidSpell(v) { this.hidOn = v; if (v) this.unseenMark(); }
+  set hidSpell(v) { this.hidOn = v; if (v) { this.unseenMark(); this.awayDraw(); } }
+  // ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) The meters' part asked to draw again once a spell, as it's marked: Herdr renders
+  // nothing of a pane it doesn't draw, so the part renders in the pane's first frame back, after that frame's first render
+  // has marked their records (seenAgain's drawnAgain), and each meter is drawn at the life it has left from that first frame.
+  // A spell with nothing new (an agent gone quiet) dirtied nothing: its first frame back drew the part's last tree, every
+  // running meter its run-down's end, a dot, for the rest of its row's life.)
+  awayDraw() {
+    if (this.awayDrawn || this.closed) return;
+    this.awayDrawn = true;
+    this.mapPart?.meters?.set_props({ key: this.pk });
+  }
   seenAgain(cx) {
     // ((MERGE-2M2c2) A render of the copy or a part: the draw asked for has come (frameless()).)
     this.drawAsked = null;
@@ -842,17 +857,7 @@ export class Monitor {
     if (this.hidSpell && this.form === "pane" && !this.closed && !this.nav.onScreen()) return;
     if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;
     this.hidSpell = false;
-    // ((POLISH-2Cc, REV-POLISH-2C's issue 2) Every meter's run-down drawn again from its true age: Herdr keeps an element's
-    // motion only while each frame draws it (gpui-base motion.rs: keyed state lives only while its element renders), so on
-    // the first frame back every meter is a new element and takes its first value at once. One drawn in its run-down (its
-    // `run:` record: the dot over the time its row had left) showed its dot at once for the rest of its row's life, where
-    // its bar should read that time as a share of Row life (up to 34% at the 10 s default; 13 meters on his reel, ~/.ssh's
-    // among them, 10 of them begun before the pane went). Each record marked BACK (its run-down not begun): treedraw.js
-    // listMeters draws the meter at the life it has left now (a running one its row's level, one held its own run's end),
-    // then runs it down a render later (LATER_MS), as a meter new now: within a dot's width of an unbroken run-down.
-    // COUNTS-2C's cut rule (renderCut) lets go only those with no run-down yet. (`/` has none: listMeters skips the pinned
-    // row.))
-    if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === "string" && k.startsWith("run:") && r) { r.dur = null; r.back = true; }
+    this.drawnAgain(cx);
     // ((BUSY-2Cd) A spell marked under Settings › Show › Busy folders open (unseenMark): its takes stay at once through this
     // first frame back only (to the next turn: a timer), as a late picture's rows light at once; from the next frame every
     // move goes as before. The switch turned off since: unmarked now.)
@@ -861,6 +866,33 @@ export class Monitor {
     // ((MOD-2C1, REV-MOD-2C finding 6) And no pace wait before it (the loop woken from its sleep would else wait out the
     // pace after the last picture: up to 250 ms, 500 at the safety limit's step 1).)
     cx?.timer?.after?.(0, () => { if (!this.closed) { this.paceOn = false; this.askNow(); } });
+  }
+  // ((POLISH-2Cc, REV-POLISH-2C's issue 2) Every meter's run-down drawn again from its true age: Herdr keeps an element's
+  // motion only while each frame draws it (gpui-base motion.rs: keyed state lives only while its element renders), so on
+  // the first frame back every meter is a new element and takes its first value at once. One drawn in its run-down (its
+  // `run:` record: the dot over the time its row had left) showed its dot at once for the rest of its row's life, where
+  // its bar should read that time as a share of Row life (up to 34% at the 10 s default; 13 meters on his reel, ~/.ssh's
+  // among them, 10 of them begun before the pane went). Each record marked BACK (its run-down not begun): treedraw.js
+  // listMeters draws the meter at the life it has left now (a running one its row's level, one held its own run's end),
+  // then runs it down a render later (LATER_MS), as a meter new now: within a dot's width of an unbroken run-down.
+  // COUNTS-2C's cut rule (renderCut) lets go only those with no run-down yet. (`/` has none: listMeters skips the pinned
+  // row.))
+  // ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) From the first render back after a spell (seenAgain), or from the root's size
+  // told again (sized: Herdr's sign that it drew none of the pane for a frame or more, a spell too short for any mark). The
+  // meters' part asked to draw (a 0 ms timer: once this frame is drawn) unless it draws in this frame (listMetersNow):
+  // a part nothing dirtied would paint its last tree as new elements. BACKFRESH: done for this frame (sized's check).)
+  drawnAgain(cx) {
+    if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === "string" && k.startsWith("run:") && r) { r.dur = null; r.back = true; }
+    this.awayDrawn = false;
+    this.backDue = new Set(["meters"]);
+    this.backFresh = true;
+    cx?.timer?.after?.(0, () => {
+      this.backFresh = false;
+      const due = this.backDue;
+      this.backDue = null;
+      if (this.closed || !due?.size) return;
+      if (due.has("meters")) this.mapPart?.meters?.set_props({ key: this.pk });
+    });
   }
   cutSeen(cx) {
     if (this.swap) this.swapCut = stageOut(this) ?? true;
@@ -4454,6 +4486,8 @@ export class Monitor {
     const meters = listMeters(this.L, this.list.geo(), P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,
       built: this.list.built ?? this.list.window(), pinned: this.list.pinned(), goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null });
     pruneWas(this.metersWas, this.L);
+    // ((POLISH-2Cd) Drawn after the records were marked back (drawnAgain): its first render back done.)
+    this.backDue?.delete("meters");
     this.list.moveNext(cx);
     // (The meters in their scrolling layer, and the pinned `/` with its pointing level and life: list.js metersEl.)
     // ((MOD-2C4d, issue 10) `/` waits for its light as the rows do: their waits, its own last-drawn record.)
@@ -6731,6 +6765,12 @@ export class Monitor {
     this.zoom = z;
     this.winW = w;
     this.winH = Number(size.height) / z;
+    // ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) The same size told again: Herdr tells a size at an element's first layout and
+    // keeps it in that element's keyed state (herdr-shell materialize.rs observe_size), which it dropped while it drew none
+    // of this pane, so this is the pane's first frame back after a spell, however short (loopCheck marks one only at its
+    // second's checks; the loop at its turns). Every element is new then: drawnAgain, unless that frame's first render did
+    // it (BACKFRESH).)
+    if (Math.abs(old - w) <= 0.5 && Math.abs(hWas - this.winH) <= 0.5 && !this.backFresh && !this.closed) { if (this.hidSpell) this.seenAgain(cx); else this.drawnAgain(cx); }
     if (Math.abs(old - w) > 0.5) { cx.notify(); this.over?.set_props({ key: this.pk }); this.refresh({ top: true, insp: true, hint: true }, cx); }
     // ((U1) A pane as wide as PANE_SIDE or no longer: its Inspector shown or not at first, its lines with it.)
     if (this.form === "pane" && (old >= PANE_SIDE) !== (w >= PANE_SIDE)) { this.over?.set_props({ key: this.pk }); this.lines.set_props({ key: this.pk }); this.portsMoved(); }
