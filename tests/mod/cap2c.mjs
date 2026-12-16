@@ -24,7 +24,11 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; assert.deepE
   assert.deepEqual((w.h.foreign ?? []).map(r => r.command), [], "comet runs no program but comet-core");
   // ((CAP-2Cg) No pane.close that Herdr refused as it ran it (stub.mjs runFailed): a second close of a pane Herdr took out
   // shows its red toast "pane.close failed: no pane …" (v0.1.21 window.rs run() → command_error).)
-  assert.deepEqual((w.h.runFailed ?? []).filter(r => r.name === "pane.close"), [], "no pane.close Herdr refuses as it runs it (its red toast)"); };
+  assert.deepEqual((w.h.runFailed ?? []).filter(r => r.name === "pane.close"), [], "no pane.close Herdr refuses as it runs it (its red toast)");
+  // ((FIX-2Cg, REV-FIX-2Cf's Nit) The "Close space?" a check expects came: h.closeSpaceOk, for one question, is used up by it
+  // (stub.mjs panesCommand), so its reason still set at the world's end is a question that never came. (Its check passed
+  // without it, and a later "Close space?" in that world was let be on it: REV-FIX-2Cf's probe A.))
+  assert.equal(w.h.closeSpaceOk, null, `the "Close space?" this world expects came (h.closeSpaceOk still set: ${JSON.stringify(w.h.closeSpaceOk)})`); };
 const FAM = picture("families");
 const hintText = w => text(w.byId("hint-text"));
 const menuRow = w => `menu-${w.monitor().menu?.i}`;
@@ -1867,6 +1871,8 @@ if (on()) {
   // space's only tab at 480, 400 and 322 px ("Closing it would close its space" is 32 characters: the hint line keeps
   // (W - 64) / 7.8, the last one "…", so 322 px is its least, and at 320 px it reads "Closing it would close its spac…").
   // (With "Herdr didn't close this pane" first, 480 px drew "… · closing it would clos…" and 400 px "… · its ✕ close…".)
+  // ((FIX-2Cg, REV-FIX-2Cf's Nit) Alone, its "Close space?" came, the one question it expects, as (h) and (j) check. (It
+  // didn't look: with its close never reaching Herdr its checks passed, h.closeSpaceOk left set: REV-FIX-2Cf's probe A.))
   for (const how of ["with company", "alone in its space's only tab"]) {
     const w = await moverWorld(), at = `(k) ${how}`, lone = how.startsWith("alone");
     if (lone) { w.h.closeSpaceOk = "p50's \u2715, then p1 and rift \u203a 2 gone before Herdr ran its close: alone in rift's only tab, as (h)"; w.h.commandLag = 100; } else w.h.commandLag = 1e8;
@@ -1875,6 +1881,7 @@ if (on()) {
       for (let i = w.h.panes.length - 1; i >= 0; i--) if (["p1", "p9"].includes(w.h.panes[i].pane)) w.h.panes.splice(i, 1);
       w.h.spaces = w.h.spaces.map(s => s.id === RIFT ? { ...s, tabs: s.tabs.filter(t => t.id === "tb1") } : s);
       await steps([w.root], 1);
+      assert.deepEqual([w.h.closeSpace, w.h.closeSpaceOk], [[{ pane: "p50", space: RIFT }], null], `${at}: Herdr took the close as "Close space?", the one question this check expects (${JSON.stringify(w.h.closeSpace)})`);
       w.h.statusOverlays = [];
     }
     await steps([w.root], 22);
@@ -2367,7 +2374,8 @@ if (on()) {
 // ---- the next PASS line (refused()) and the world's noErrors (h.errors) fail on, naming the pane; (c) a check expecting it
 // ---- (h.closeSpaceOk) is let be; a terminal's close is the person's, never refused; (d) ((FIX-2Cf, REV-FIX-2Cb's Nit 2))
 // ---- h.closeSpaceOk is for one question, used up by it (a second in that world is refused, a terminal's leaves it), and
-// ---- takes only a reason in words, as stubShared does (it let every later question in its world be, and took any value) ----
+// ---- takes only a reason in words, as stubShared does (it let every later question in its world be, and took any value);
+// ---- (e) ((FIX-2Cg, REV-FIX-2Cf's Nit)) one it expects that never comes fails the world's noErrors (its check passed) ----
 if (on()) {
   const SOLO2 = () => { const s = SOLO(); s.tabs.push({ id: "tb9", index: 2, name: "2", active: false }); return s; };
   const soloTabs = w => w.h.spaces.find(s => s.id === "sp4")?.tabs.map(t => t.id);
@@ -2437,7 +2445,21 @@ if (on()) {
     assert.deepEqual([w.h.closeSpace.length, w.h.closeSpaceOk, refusedNow(), w.h.errors.length], [5, null, [], 0], "(d) then pB's: let be, and h.closeSpaceOk used up");
     noErrors(w);
   }
-  pass("(FIX-2Cb, REV-CAP-2Cm's Nit 3) the stub plays Herdr's tab and space close in every world: a comet pane alone in its tab closes with it, and a close Herdr turns into \"Close space?\" for a comet pane fails the next PASS line and the world's noErrors unless the check expects it; a terminal's is the person's; ((FIX-2Cf, REV-FIX-2Cb's Nit 2) h.closeSpaceOk is for one question, with its reason in words)");
+  // (e) ((FIX-2Cg, REV-FIX-2Cf's Nit) The question a check expects never coming: h.closeSpaceOk still set at the world's end
+  // fails its noErrors, naming the reason. (It passed: REV-FIX-2Cf's probe A, (k) alone with its close never reaching Herdr.)
+  {
+    const w = await world3();
+    w.h.closeSpaceOk = "pB closed by this check, alone in solo's only tab: a question that never comes";
+    S.run("pane.close", { pane: "pA" });
+    await S.settle();
+    assert.deepEqual([listed(w, "pA"), w.h.closeSpace ?? [], w.h.closeSpaceOk], [false, [], "pB closed by this check, alone in solo's only tab: a question that never comes"],
+      "(e) pA closes with its tab, no question asked: h.closeSpaceOk still set");
+    assert.throws(() => noErrors(w), /the "Close space\?" this world expects came \(h\.closeSpaceOk still set: "pB closed by this check, alone in solo's only tab: a question that never comes"\)/,
+      "(e) the world's noErrors fails, naming the question it expected");
+    w.h.closeSpaceOk = null;
+    noErrors(w);
+  }
+  pass("(FIX-2Cb, REV-CAP-2Cm's Nit 3) the stub plays Herdr's tab and space close in every world: a comet pane alone in its tab closes with it, and a close Herdr turns into \"Close space?\" for a comet pane fails the next PASS line and the world's noErrors unless the check expects it; a terminal's is the person's; ((FIX-2Cf, REV-FIX-2Cb's Nit 2) h.closeSpaceOk is for one question, with its reason in words; (FIX-2Cg, REV-FIX-2Cf's Nit) one it expects that never comes fails the world's noErrors)");
 }
 
 // ---- 47. (FIX-2Cf, REV-FIX-2Cb's Nit 3) the stub's dim, as Herdr's: while its "Close space?" is open (h.statusOverlays
