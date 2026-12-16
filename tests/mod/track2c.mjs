@@ -1287,8 +1287,12 @@ if (on(14)) {
 // 9b3804a4 but (f) and (b)'s missing ✕ (guards: as it was). ((TRACK-2Ch, REV-TRACK-2Cc's Medium) The words name the one
 // thing that stops it, comet's pin by its menu path (RAM's Settings › Monitor has no Init row), and (a) that route is real:
 // the "…" menu of the view on Init holds "Watched all the time", on; its click asks comet-core to stop, and the next Q
-// stops T4. (b) a tab's close with no ✕ on Init says so too. The words fail on feae5edd.)
-const KEPT = "Init is watched all the time: it goes on recording the terminals dropped on it (\u2026 \u203a Watched all the time on Init stops that)";
+// stops T4. (b) a tab's close with no ✕ on Init says so too. The words fail on feae5edd.) ((FIX-2Ce, items 7 and 8;
+// REV-TRACK-2Ci's issues 1 and 2) The route first, right after "Init is watched all the time": KEPT_HERE in a view showing
+// Init (the ✕'s words), KEPT, the step that works first (show Init), in a view showing no space or another (the notes
+// after a close, a tab's close from the layout on rift); section 25 reads them as drawn.)
+const KEPT = "Init is watched all the time (show Init, then \u2026 \u203a Watched all the time stops that): it goes on recording its terminals";
+const KEPT_HERE = "Init is watched all the time (\u2026 \u203a Watched all the time stops that): it goes on recording its terminals";
 const asRam = w => { const o = w.h.shared.get("comet.open"); return { at: Date.now(), spaces: (o?.spaces ?? []).map(s => ({ id: s.id, name: s.name })) }; };
 // View V on Init again (or still): T4 recorded, by comet-core and the view, its npm at work (NPM: a fresh engine has none).
 async function initKept(w, v, all, what, npm = true) {
@@ -1318,7 +1322,7 @@ if (on(15)) {
     await all(10); await all(10);
     await initWatched(w, w.root, all, "15a");
     const words = await hoverWords(w, w.root, "top-close", all);
-    assert(words.includes(KEPT), `15a: the ✕'s words on Init watched all the time say it goes on recording its terminals: ${words}`);
+    assert(words.includes(KEPT_HERE), `15a: the ✕'s words on Init watched all the time say it goes on recording its terminals: ${words}`);
     await w.click("top-close"); await all(); await all(50);
     assert(!m.space && !w.h.shared.get("comet.mark") && String(m.note?.text ?? "").includes(KEPT), `15a: the layout's Q: no space, no mark, and the hint line says Init goes on recording (${m.note?.text})`);
     await markInit(all);
@@ -1348,7 +1352,7 @@ if (on(15)) {
     await initWatched(w, v, all, `15${p}`);
     if (p === "c") {
       const words = await hoverWords(w, v, "top-close", all);
-      assert(words.includes(KEPT), `15c: the pane's ✕'s words on Init watched all the time say it goes on recording its terminals: ${words}`);
+      assert(words.includes(KEPT_HERE), `15c: the pane's ✕'s words on Init watched all the time say it goes on recording its terminals: ${words}`);
       S.setShared("comet.open", asRam(w)); await all();
       S.call(v, "event", cx => v.monitor.nav.close(cx));
     } else S.run("pane.close", { pane: "p50" });
@@ -2163,6 +2167,113 @@ if (on(24)) {
     noErrors(w);
   }
   pass("24: a row lit at a turn lives its Row life from the frame that lit it: a returning command's row whose light was still behind its cable (in the whole space's view too), and ssh's write in the turn's own picture, lit, listed and counted for Row life from that frame and gone after it; a staying process's row, lit when its ripple arrives, from that light");
+}
+
+// ---- 25. ((FIX-2Ce, items 7, 8, 10; REV-TRACK-2Ci's issues 1, 2 and 5) a pinned Init's words, as drawn ---------------
+// (The route the words name was the end of every sentence, and the hint line cuts from the end (look.js fit): a 900 px pane
+// lost all of it, the layout below about 1,880 px its end; after a close the view shows no space, and its "…" still had
+// the pin's row, which read the view's leftover word and whose click did nothing it said.) Init watched all the time
+// (comet's pin), T4 recorded; read from the hint line as drawn (hint-text): (a) item 7, the layout at 1,512 px: the ✕'s words
+// draw the route whole, no "on Init" (the view shows Init); after its Q the note draws the step that works first whole
+// (show Init, then … › Watched all the time); (p) a docked pane at 900 px with company: its ✕'s words draw the route whole;
+// (h) a lone pane at 900 px: after its ✕ (it stays, showing nothing) the note as (a)'s. (m) item 8, the lead's call: after
+// the layout's Q and after a lone pane's ✕, the "…" menu has no pin's row; following the words, Init shown (its tab), the
+// row is there, on, and its click asks comet-core to stop. (t) item 10: the layout on rift, comet-core not recording Init
+// (its tab has no ✕), a click on a ✕ drawn before: the hint line says so, nothing of watched all the time. Each fails on
+// cae6558a.
+if (on(25)) {
+  const ALWAYS = [MACID], ROUTE = "Init is watched all the time (\u2026 \u203a Watched all the time stops that)",
+    STEP = "Init is watched all the time (show Init, then \u2026 \u203a Watched all the time stops that)";
+  const drawn = v => text(byIdIn(v, "hint-text"));
+  const solo = { id: "sp-solo", index: 2, name: "solo", named: false, folder: "/x/solo", machine: null, branch: null, active: true, status: null, tabs: [{ id: "tbS", index: 1, name: "1", active: true }] };
+  // (The "…" menu opened: whether it lists the pin's row; then shut.)
+  const menuHasPin = async (w, all) => {
+    const m = w.monitor();
+    if (!w.byId("comet-menu-overflow")) await w.click("top-overflow");
+    await all();
+    const items = m.menu?.kind === "overflow" ? m.menu.items : null, rows = idsIn(w.root).filter(x => /^menu-\d+$/.test(x)).map(x => text(w.byId(x)));
+    assert(items && items.length, `(25: the "…" menu opened: ${JSON.stringify(rows)})`);
+    const has = items.some(x => x.id === "top-mark") || rows.some(r => r.startsWith("Watched all the time"));
+    S.call(w.root, "event", cx => m.closeMenu(cx)); await all();
+    return { has, rows };
+  };
+  // (Following the words: Init shown through its tab, then "…" › Watched all the time: there, on; its click turns it off.)
+  const follow = async (w, all, what) => {
+    const m = w.monitor();
+    await w.click("top-tab-name:mac"); await all(); await all(50); await all(50);
+    assert(m.space?.id === MACID, `(${what}: Init shown again through its tab: ${m.space?.id})`);
+    const id = await w.viaMore("top-mark"), it = (m.menu?.items ?? []).find(x => x.id === "top-mark");
+    assert(it && it.state === "on" && text(w.byId(id)).startsWith("Watched all the time"), `${what}: Init shown, "\u2026" has "Watched all the time", on (${it?.state} | ${text(w.byId(id))})`);
+    await w.click(id); await all(); await all(50);
+    assert(w.core.calls.some(c => c.join(" ") === `always ${MACID} off`) && !w.core.always.has(MACID), `${what}: its click has comet-core stop watching Init all the time (${JSON.stringify([...w.core.always])})`);
+  };
+  if (part("a") || part("m")) {
+    const w = await world({ pics: [scene(0, START)], size: [1512, 982], claim: false, always: ALWAYS, panes: [TERM(1), TERM(3), TERM4], focused: FOCUS, shared: { "comet.mark": { space: MACID, at: 1 } } });
+    const all = draws(w, []), m = w.monitor();
+    w.views = [w.root];
+    await all(10); await all(10);
+    await initWatched(w, w.root, all, "25a");
+    const words = await hoverWords(w, w.root, "top-close", all);
+    if (part("a")) assert(m.winW === 1512 && words.includes(ROUTE) && !words.includes("on Init"), `25a: the layout's ✕'s words at 1,512 px draw the route whole, no "on Init" (cae6558a: "${words}")`);
+    await w.click("top-close"); await all(); await all(50);
+    assert(!m.space && !offAsked(w), `(25a: the layout's Q: no space shown, T4 kept)`);
+    if (part("a")) assert(drawn(w.root).includes(STEP), `25a: after the layout's Q at 1,512 px the note draws the step that works first, whole (cae6558a: "${drawn(w.root)}")`);
+    if (part("m")) {
+      const { has, rows } = await menuHasPin(w, all);
+      assert(!has, `25m: after the layout's Q (no space shown) the "\u2026" menu has no pin's row (cae6558a: ${JSON.stringify(rows)})`);
+      // (A "…" menu drawn before the space went still has the row: its click asks nothing and says what works.)
+      const asked = w.core.calls.length;
+      S.call(w.root, "event", cx => m.mark(cx)); await all();
+      assert(!w.core.calls.slice(asked).some(c => c[0] === "always") && drawn(w.root).startsWith("No space is shown: show one, then"), `25m: the pin's click with no space shown asks nothing and says what works (cae6558a: "${drawn(w.root)}")`);
+      await follow(w, all, "25m (the layout)");
+    }
+    noErrors(w);
+  }
+  // (p) A docked pane on Init with company (its ✕ closes it), 900 px wide.
+  if (part("p")) {
+    const w = await world({ pics: [scene(0, START)], size: [900, 800], claim: false, always: ALWAYS, props: { dock: "tok1" }, panes: [TERM(1), PANE, TERM(3), TERM4], focused: FOCUS,
+      shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    S.inPane(w.root, "p50");
+    w.views = [w.root];
+    const all = draws(w, []), m = w.monitor();
+    await all(10); await all(10);
+    await initWatched(w, w.root, all, "25p");
+    const words = await hoverWords(w, w.root, "top-close", all);
+    assert(m.form === "pane" && m.winW === 900 && words.includes(ROUTE) && !words.includes("on Init"), `25p: a docked pane's ✕'s words at 900 px draw the route whole, no "on Init" (cae6558a: "${words}")`);
+    noErrors(w);
+  }
+  // (h, and m in a pane) A pane alone in its space's only tab on Init, 900 px wide: its ✕ leaves it standing, showing nothing.
+  if (part("h") || part("m")) {
+    const w = await world({ spaces: [riftSpace({ active: false }), solo], pics: [scene(0, START)], size: [900, 800], claim: false, always: ALWAYS, props: { dock: "tok1" },
+      panes: [TERM(1), TERM(3), TERM4, { ...PANE, tab: "tbS" }], focused: FOCUS, shared: { "comet.mark": null, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    S.inPane(w.root, "p50");
+    w.views = [w.root];
+    const all = draws(w, []), m = w.monitor();
+    await all(10); await all(10);
+    await initWatched(w, w.root, all, "25h");
+    S.call(w.root, "event", cx => m.nav.close(cx));
+    await all(); await all(300);
+    assert(!H().dead.has(w.root) && !m.space, `(25h: the lone pane stays, showing nothing)`);
+    if (part("h")) assert(drawn(w.root).includes(STEP), `25h: after a lone pane's ✕ at 900 px the note draws the step that works first, whole (cae6558a: "${drawn(w.root)}")`);
+    if (part("m")) {
+      const { has, rows } = await menuHasPin(w, all);
+      assert(!has, `25m: after a lone pane's ✕ (no space shown) its "\u2026" menu has no pin's row (cae6558a: ${JSON.stringify(rows)})`);
+      await follow(w, all, "25m (a lone pane)");
+    }
+    noErrors(w);
+  }
+  // (t) Item 10: a click on a ✕ drawn before Init's tab lost it, comet-core no longer recording Init.
+  if (part("t")) {
+    const { w, all, m } = await open("layout");
+    await all(50);
+    const tab = m.tabsNow().find(x => x.mac);
+    assert(tab && !tab.close && !tab.always && !(w.h.shared.get("comet.open")?.spaces ?? []).some(x => x.id === MACID), `(25t: comet-core records no Init: its tab has no ✕: ${JSON.stringify(tab)})`);
+    S.call(w.root, "event", cx => m.tabClose(MACID, cx)); await all();
+    const said = drawn(w.root);
+    assert(said.includes("no longer records Init") && !said.includes("watched all the time"), `25t: a ✕ drawn before on an Init comet-core no longer records says so, nothing of watched all the time (cae6558a: "${said}")`);
+    noErrors(w);
+  }
+  pass("25: a pinned Init's words as drawn: the route whole right after \"Init is watched all the time\" in the layout's \u2715 at 1,512 px and a docked pane's at 900 px, no \"on Init\" there; after a close (no space shown) the step that works first, whole, and no pin's row in \"\u2026\", the route then working; a stale \u2715 on an Init no longer recorded says so");
 }
 
 console.log(`\n${passed} passed`);

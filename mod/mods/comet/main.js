@@ -63,7 +63,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macAlways, MAC_KEPT, MAC_CHANGED } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macAlways, macKept, MAC_CHANGED } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -2577,10 +2577,13 @@ export class Monitor {
   }
   // A tab's ✕: comet-core stops recording its space and the panes showing it show nothing (the layout's own space: as its
   // ✕, Q, does; a space watched all the time has no ✕). ((TRACK-2Ch, REV-TRACK-2Cc's Medium) Init's words name the pin
-  // alone (nav.js MAC_KEPT): RAM's Settings › Monitor has no Init row.)
+  // alone (nav.js MAC_KEPT): RAM's Settings › Monitor has no Init row.) ((FIX-2Ce, items 7 and 10; REV-TRACK-2Ci's issues 1
+  // and 5) Only a ✕ drawn in the frame before its tab lost it comes here with none: for Init watched all the time, the
+  // route from where this view is (nav.js macKept: it shows Init, or the step that works first); for an Init comet-core no
+  // longer records (its tab has no ✕ then either, tabs.js tabsOf), that, and nothing of being watched all the time.)
   tabClose(id, cx) {
     const t = this.tabsNow().find(x => x.id === id);
-    if (!t || !t.close) { if (t) this.say(t.mac && t.always ? MAC_KEPT : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx); return; }
+    if (!t || !t.close) { if (t) this.say(t.mac ? (t.always ? macKept(t.here) : `comet no longer records ${MAC_NAME}`) : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx); return; }
     if (this.form !== "pane" && t.here) { this.nav.close(cx); return; }
     this.nav.stopSpace(id, shown(t.name), cx);
   }
@@ -2817,6 +2820,10 @@ export class Monitor {
       "top-missed": { label: "Missed events", icon: ICON.alert, state: num(missed), hint: { kind: "missed" } },
       kinds: { label: "Kinds", icon: ICON.eye, state: F.kinds ? F.kinds.map(k => KIND_MENU_WORDS[k]).join(", ") : "all", lit: Boolean(F.kinds), hint: { kind: "kinds-all" }, run: cx => F.openMenu(cx), sub: true },
     };
+    // ((FIX-2Ce, item 8; the lead's call on REV-TRACK-2Ci's issue 2) No pin's row while the view shows no space (after the
+    // layout's Q, a lone pane's ✕): the pin is the shown space's, so the row read the view's leftover word and its click did
+    // nothing it said; the words after such a close name the step that works first (nav.js macKept: show Init).)
+    if (!this.space) delete all["top-mark"];
     return (this.overGone ?? []).filter(id => all[id]).map(id => ({ kind: "overflow", id, ...all[id] }));
   }
   // ((P1) The bar's and the hint line's heights: tree mode's are the videos' (topbar.js), boxes mode's as before.)
@@ -3799,7 +3806,9 @@ export class Monitor {
   }
   // W and the mark: watched all the time, on or off (comet-core always ID on|off).
   mark(cx) {
-    if (!this.space || this.state === "remote") { this.say("comet watches this machine's spaces only", cx); return; }
+    // ((FIX-2Ce, item 8) With no space shown (only a "…" menu drawn before the space went still has the row): what works.)
+    if (!this.space) { this.say("No space is shown: show one, then \u2026 \u203a Watched all the time", cx); return; }
+    if (this.state === "remote") { this.say("comet watches this machine's spaces only", cx); return; }
     const on = !(this.always ?? this.pic?.space?.always ?? false);
     this.marked = Date.now();
     this.always = on;
@@ -4309,10 +4318,13 @@ export class Monitor {
       case "insp-list": return { text: `Comets: ${this.listWhat()} (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       case "path": return it.hidden ? { text: `\u2026 stands for ${it.hidden.map(p => shown(baseName(p))).join(" \u203a ")} · a click on a part of the path goes there` } : this.nav.partHint(it.path);
       // ((TRACK-2C) A close ends the tracking it showed: said while it tracks.) ((TRACK-2Cf) On an Init watched all the time,
-      // that it goes on recording the terminals dropped on it (nav.js MAC_KEPT): the close spares them.)
+      // that it goes on recording the terminals dropped on it (nav.js MAC_KEPT): the close spares them.) ((FIX-2Ce, item 7;
+      // REV-TRACK-2Ci's issue 1) Right after what the click does, the route first (nav.js macKept: this view shows Init, so
+      // the route alone, no "on Init"), the rest after it: the hint line cuts from the end, and the route is whole in a
+      // 900 px pane and in the layout from about 1,070 px.)
       case "close": { const tr = this.tracked(), stop = tr ? `, and stops tracking ${shown(tr.label)}` : "", kept = isMac(this.space?.id) && macAlways(this);
-        if (kept) return this.form === "pane" ? { text: `Close this pane \u00b7 ${MAC_KEPT}`, click: "close it" }
-          : { text: `Close the monitor for ${space} and clear the mark (the panes showing it stay, showing nothing) \u00b7 ${MAC_KEPT} \u00b7 \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" };
+        if (kept) return this.form === "pane" ? { text: `Close this pane \u00b7 ${macKept(true)}`, click: "close it" }
+          : { text: `Close the monitor for ${space} and clear the mark \u00b7 ${macKept(true)} \u00b7 the panes showing it stay, showing nothing \u00b7 \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" };
         return this.form === "pane"
         ? (this.space ? { text: `Close this pane: comet stops watching ${space} unless the mark or another pane shows it (or it's watched all the time)${stop}`, click: "close it" } : { text: "Close this pane", click: "close it" })
         : { text: `Close the monitor for ${space} and clear the mark${tr ? `, and stop tracking ${shown(tr.label)}` : ""}: comet stops watching it (unless it's watched all the time), and the panes showing it stay, showing nothing · \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" }; }
