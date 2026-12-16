@@ -1796,12 +1796,13 @@ if (on()) {
   }
   // (i) ((CAP-2Cm) Its ✕, the close never carried out, as (a), with a "confirm" dialog listed as the wait ends (the question
   // for a pane that has company since, or another's): it waits for the dialog to go, then comes back as in (a); other
-  // overlays listed don't hold it.)
+  // overlays listed don't hold it. ((FIX-2Cf, REV-FIX-2Cb's Nit 3) The question opens after his ✕: while it's open Herdr's dim
+  // takes every click, the ✕'s too.)
   {
     const w = await moverWorld();
     w.h.commandLag = 1e8;
-    w.h.statusOverlays = ["confirm"];
     await pressX(w);
+    w.h.statusOverlays = ["confirm"];
     await steps([w.root], 25);
     assert(blank(w.root), `(i) 12.5 s on, a "confirm" listed: still nothing drawn (${words(w.root)})`);
     w.h.statusOverlays = ["toast", "palette"];
@@ -1811,15 +1812,24 @@ if (on()) {
     noErrors(w);
   }
   // (j) ((FIX-2Cb, CAP-2Cm's what's left 3; the lead's call) `herdr-app status` never answering (h.statusFails): its ✕, the
-  // close never carried out, as (a), and alone in its space's only tab after his No to "Close space?", as (h). It stays blank
-  // (no answer tells nothing), and a click in it within SHUT_WAIT_MS brings nothing back (a Herdr only late may still close
-  // it); his first click past it brings it back as in (a) and (h): its view drawn, its hint line saying it didn't close, its
-  // entry gone, its record back and marked. (While Herdr's question is open its dialog's dim takes every click: a click that
-  // reaches the pane means none is.) (It stayed blank for good: no click handler in the blank frame.)
-  for (const how of ["with company", "alone in its space's only tab"]) {
+  // close never carried out, as (a), and alone in its space's only tab with Herdr's "Close space?" open, as (h). It stays
+  // blank (no answer tells nothing), and a click in it within SHUT_WAIT_MS brings nothing back (a Herdr only late may still
+  // close it); his first click in it past that, no question open, brings it back as in (a) and (h): its view drawn, its hint
+  // line saying it didn't close, its entry gone, its record back and marked. (It stayed blank for good: no click handler in
+  // the blank frame.) ((FIX-2Cf, REV-FIX-2Cb's Nit 3) While the question is open Herdr's dim takes every click (harness.mjs
+  // w.fire, 47): a click then is his No and reaches no view, 5 s on (alone) or past SHUT_WAIT_MS (alone, the question still
+  // open), and the pane stays blank until his next click. The stub handed the pane that click, the question still listed.)
+  for (const how of ["with company", "alone in its space's only tab", "alone, the question still open past SHUT_WAIT_MS"]) {
     const LONE = /^Closing it would close its space · Herdr didn't close this pane$/;
-    const w = await moverWorld(), at = `(j) ${how}`, lone = how.startsWith("alone");
+    const w = await moverWorld(), at = `(j) ${how}`, lone = how.startsWith("alone"), late = how.includes("past");
     const click = async () => { w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 300, y: 300 }, modifiers: {} }); await S.settle(); S.draw(w.root); await S.settle(); };
+    // (His click with the question open: his No, the click reaching no view.)
+    const no = async when => {
+      const was = w.dimmed;
+      await click();
+      assert.deepEqual([w.dimmed - was, w.h.statusOverlays, w.h.closeSpace.length, w.h.panes.some(p => p.pane === "p50"), blank(w.root)], [1, [], 1, true, true],
+        `${at}: his click ${when}, "Close space?" open: Herdr's dim takes it as his No ("confirm" gone) and it reaches no view: p50 still listed, still blank (${words(w.root)})`);
+    };
     w.h.statusFails = true;
     if (lone) { w.h.closeSpaceOk = "p50's \u2715, then p1 and rift \u203a 2 gone before Herdr ran its close: alone in rift's only tab, as (h)"; w.h.commandLag = 100; } else w.h.commandLag = 1e8;
     w.h.ran.length = 0;
@@ -1831,11 +1841,12 @@ if (on()) {
       assert.deepEqual([w.h.closeSpace, w.h.statusOverlays], [[{ pane: "p50", space: RIFT }], ["confirm"]], `${at}: Herdr took the close as "Close space?" (${JSON.stringify(w.h.closeSpace)})`);
     }
     await steps([w.root], 9);
-    await click();
-    assert(blank(w.root), `${at}: a click 5 s on, within SHUT_WAIT_MS: nothing back (${words(w.root)})`);
+    if (!lone) {
+      await click();
+      assert(blank(w.root) && w.dimmed === 0, `${at}: a click 5 s on, within SHUT_WAIT_MS: nothing back (${words(w.root)})`);
+    } else if (!late) await no("5 s on");
     await steps([w.root], 12);
-    // (His No: the question gone, Herdr's status still not answering.)
-    if (lone) w.h.statusOverlays = [];
+    if (late) await no("11 s on, past SHUT_WAIT_MS");
     await steps([w.root], 40);
     const asks = w.h.statusAsks ?? 0;
     assert.deepEqual([blank(w.root), recs(w), Object.keys(closing(w)), asks > 0], [true, {}, ["p50"], true], `${at}: 31 s on, Herdr's status never answering: still blank, nothing written (${asks} asks)`);
@@ -2427,6 +2438,47 @@ if (on()) {
     noErrors(w);
   }
   pass("(FIX-2Cb, REV-CAP-2Cm's Nit 3) the stub plays Herdr's tab and space close in every world: a comet pane alone in its tab closes with it, and a close Herdr turns into \"Close space?\" for a comet pane fails the next PASS line and the world's noErrors unless the check expects it; a terminal's is the person's; ((FIX-2Cf, REV-FIX-2Cb's Nit 2) h.closeSpaceOk is for one question, with its reason in words)");
+}
+
+// ---- 47. (FIX-2Cf, REV-FIX-2Cb's Nit 3) the stub's dim, as Herdr's: while its "Close space?" is open (h.statusOverlays
+// ---- lists "confirm"), a left mouse down is his No (v0.1.21 window.rs:5459-5469: a Dialog overlay is a dim over the whole
+// ---- window, above every pane (:6297-6298), occluding them, and a left mouse down on it closes it; the stub has no
+// ---- positions, so every press lands on the dim): "confirm" goes, and neither the press nor the rest of its click reaches
+// ---- a view; then a click is a click. (a) a press made of three calls (pressX: the root's, the ✕'s mouse down and its
+// ---- on_click), (b) w.click, (c) the next press closes the pane, a toast listed (its card, in a stack at the window's
+// ---- bottom right, takes only its own clicks: render_overlays). (The stub handed every click to the view, so 41 (j)'s
+// ---- click with the question open reached the pane.) ----
+if (on()) {
+  const w = await moverWorld();
+  const asked = () => w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane);
+  const pressX = async () => {
+    w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    const x = w.byId("top-close");
+    assert(x, "its \u2715 is there");
+    w.bubble(x, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 0, y: 0 }, modifiers: {} });
+    w.bubble(x, "on_click", { click_count: 1, modifiers: {} });
+    await S.advance(10); S.draw(w.root); await S.settle();
+  };
+  // (A terminal alone in api's only tab: his close of it is Herdr's question, never refused.)
+  // (Its own run of that close isn't comet's: taken off h.ran. Comet's closes then wait (commandLag), so p50's copy runs on.)
+  const ask = async () => {
+    w.h.commandLag = 0;
+    S.run("pane.close", { pane: "p70" }); await S.settle();
+    assert.deepEqual(w.h.statusOverlays, ["confirm"], "Herdr's \"Close space?\" open for p70");
+    w.h.ran.length = 0; w.h.commandLag = 1e8;
+  };
+  await ask();
+  await pressX();
+  assert.deepEqual([w.dimmed, w.h.statusOverlays, asked(), w.h.panes.some(p => p.pane === "p50"), Boolean(w.byId("top-close"))], [1, [], [], true, true],
+    `(a) the \u2715 pressed with the question open (three calls): his No, "confirm" gone; no part of that click reached comet: no close asked (${JSON.stringify(asked())})`);
+  await ask();
+  await w.click("top-close");
+  assert.deepEqual([w.dimmed, w.h.statusOverlays, asked()], [2, [], []], `(b) w.click on the \u2715 with the question open: his No, its on_click reaching nothing (${JSON.stringify(asked())})`);
+  w.h.statusOverlays = ["toast"];
+  await pressX();
+  assert.deepEqual([w.dimmed, w.h.statusOverlays, asked()], [2, ["toast"], ["p50"]], `(c) no question open, a toast listed: the next press is a press, p50's close asked (${JSON.stringify(asked())})`);
+  noErrors(w);
+  pass("(FIX-2Cf, REV-FIX-2Cb's Nit 3) the stub's dim, as Herdr's: while \"Close space?\" is open a left mouse down is his No, and no part of that click reaches a view; then a click is a click");
 }
 
 console.log(`\n${passed} sections passed`);

@@ -574,6 +574,8 @@ export function run(name, args) {
 // "Close space?" dialog and returns (:3460-3467, :3404-3413): h.closeSpace records it, `herdr-app status` lists its copy's
 // name, "confirm", in h.statusOverlays (:4213-4216, :4503-4506), and the pane stays listed, its copy running. A check answers
 // No by taking "confirm" out of h.statusOverlays (the pane stays, as Herdr leaves it). A tab Herdr lists no pane in is kept.)
+// ((FIX-2Cf, REV-FIX-2Cb's Nit 3) So does a left click while it's listed: Herdr's dim takes it, reaching no view (harness.mjs
+// w.fire).)
 // ((FIX-2Cb) Such a question for a comet pane is refused (refused(), h.errors: comet and RAM never ask a close Herdr turns
 // into it) unless the check expects it, h.closeSpaceOk naming why (cap2c 41 (h): its tab-mates gone before Herdr ran it).)
 // ((FIX-2Cf, REV-FIX-2Cb's Nit 2) For one question: the one it lets be uses it up (null again), so a second in that world is

@@ -190,13 +190,33 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   w.ids = (pred, t = w.tree()) => t.all.map(n => S.idOf(n)).filter(x => x && pred(x));
   w.ancestors = (n, t = w.tree()) => { const out = []; for (let u = t.parent.get(n); u; u = t.parent.get(u)) out.push(u); return out; };
   // A handler as Herdr calls it: its view's own cx, the event phase.
-  w.fire = (n, name, ev) => { const hd = n.handlers[name]; if (!hd) return false; S.call(hd.owner, "event", hd.fn, [ev]); return true; };
+  // ((FIX-2Cf, REV-FIX-2Cb's Nit 3) Herdr's dim: while its "Close space?" is open (h.statusOverlays lists "confirm"), a click
+  // reaches no view. v0.1.21 draws a Dialog overlay as a dim over the whole window, above every pane (window.rs:5459-5469:
+  // absolute, inset_0, occlude; the window's root :6297-6298), and a left mouse down on the dim closes the dialog: his No
+  // (confirm() asks for no modal). So a left mouse down takes the last "confirm" out (w.dimmed counts them), and neither it
+  // nor the rest of its click (what a check fires for that click before it next waits: a press's other parts, w.click's
+  // on_click) reaches a view. (The dim takes every button's press, and only a left one closes it; comet has no other's.)
+  w.dimmed = 0;
+  let dimHeld = false;
+  const dim = name => {
+    if (dimHeld) return name.startsWith("on_mouse_down") || name === "on_click";
+    if (name !== "on_mouse_down:left" || !(h.statusOverlays ?? []).includes("confirm")) return false;
+    const i = h.statusOverlays.lastIndexOf("confirm");
+    h.statusOverlays = h.statusOverlays.filter((_, j) => j !== i);
+    w.dimmed++;
+    dimHeld = true;
+    queueMicrotask(() => { dimHeld = false; });
+    return true;
+  };
+  const fire = (n, name, ev) => { const hd = n.handlers[name]; if (!hd) return false; S.call(hd.owner, "event", hd.fn, [ev]); return true; };
+  w.fire = (n, name, ev) => !dim(name) && fire(n, name, ev);
   // GPUI's bubble: the part, then each element around it, until one stops it.
   w.bubble = (n, name, ev, t = w.tree()) => {
+    if (dim(name)) return [];
     h.stopped = false;
     const path = [n, ...w.ancestors(n, t)], hit = [];
     let stopped = false;
-    for (const x of path) { if (w.fire(x, name, ev)) hit.push(x); if (h.stopped) { stopped = true; break; } }
+    for (const x of path) { if (fire(x, name, ev)) hit.push(x); if (h.stopped) { stopped = true; break; } }
     h.stopped = false;
     // (Past the mod's root: Herdr's pane wrapper, for a mod pane.)
     if (!stopped && slot && name.startsWith("on_mouse_down") && h.panes) {
