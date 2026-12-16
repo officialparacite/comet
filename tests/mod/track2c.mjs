@@ -1425,6 +1425,75 @@ if (on(14)) {
       `14o: the pane living on asked comet-core which spaces it records, once, within 2.5 s: comet.open lists rift again, unmarked (${JSON.stringify({ asks: opens() - n0, open: w.h.shared.get("comet.open") })})`);
     noErrors(w);
   }
+  // ((FIX-2Ch, REV-FIX-2Cc's Nit 4, its reverts M1 and M2) Two more of 14o's, the same copies. (o2) comet-core's close takes
+  // 300 ms, and ← RAM comes 100 ms before the pane's next loop check: the pane asks comet-core's list OPEN_ASK_MS after the
+  // mark, not at that check, so the close has landed and comet.open doesn't list rift, which comet-core no longer records
+  // (asked at once, it listed rift, which comet-core stopped recording 200 ms later). (o3) comet-core too slow for the close
+  // (as 14o), the pane's ask answered 300 ms after comet-core made it, and meanwhile a newer write of comet.open (RAM's poll
+  // after a space marked: gamma, which comet-core now records): the older answer isn't written over it, and the pane draws
+  // gamma's tab.)
+  for (const o of ["o2", "o3"]) {
+    if (!part(o)) continue;
+    const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+    const GAMMA = { id: "sp3", index: 3, name: "gamma", named: true, folder: "/Users/owner/work/gamma", machine: null, branch: null, active: false, status: null, tabs: [{ id: "td1", index: 1, name: "1", active: true }] };
+    const w = await world({ spaces: [riftSpace(), BETA, GAMMA], pics: [scene(0, START)], size: [1800, 1100], claim: false, panes: [TERM(1), PANE, TERM(3)], focused: FOCUS, opened: [RIFT, BETA.id],
+      shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: BETA.id, at: 1 } } } });
+    w.core.bySpace = { [BETA.id]: [] };
+    const p = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    w.views = [w.root, p];
+    const all = draws(w, [p]);
+    await all(10); await all(10); await all(50);
+    assert(w.monitor().space?.id === RIFT && p.monitor.space?.id === BETA.id, `(14${o}: the layout on rift, the pane on beta: ${w.monitor().space?.id}, ${p.monitor.space?.id})`);
+    w.mod.main.keepSwitch?.(false);
+    // (The pane's loop checks, when they run.)
+    const checks = [], was = p.monitor.loopCheck.bind(p.monitor);
+    p.monitor.loopCheck = cx => { checks.push(H().clock); return was(cx); };
+    for (let i = 0; i < 12 && !checks.length; i++) await all(100);
+    assert(checks.length, `(14${o}: the pane's loop checks run)`);
+    const listed = () => (w.h.shared.get("comet.open")?.spaces ?? []).map(s => s.id);
+    const opens = () => w.core.calls.filter(c => c.join(" ") === "open").length;
+    if (o === "o2") {
+      w.core.sleep.close = 300;
+      // (← RAM 100 ms before the pane's next check.)
+      const next = checks.at(-1) + 1000;
+      while (H().clock < next - 100) { await S.advance(Math.min(50, next - 100 - H().clock)); if (!H().dead.has(p)) S.draw(p); await S.settle(); }
+      const n0 = opens(), at0 = H().clock, asks = [], push = w.core.calls.push.bind(w.core.calls);
+      w.core.calls.push = (...a) => { if (a[0].join(" ") === "open") asks.push(H().clock - at0); return push(...a); };
+      await w.click("top-back");
+      const q = S.closeCopy(w.root);
+      await S.settle(); await q; await S.settle();
+      for (let i = 0; i < 25; i++) { await S.advance(100); if (!H().dead.has(p)) S.draw(p); await S.settle(); }
+      w.core.calls.push = push;
+      assert(!w.core.open.has(RIFT) && !listed().includes(RIFT) && w.h.shared.get("comet.open")?.ask !== true && opens() - n0 === 1 && asks[0] >= 1000,
+        `14o2: comet-core's close landing 300 ms on, ← RAM 100 ms before the pane's loop check: the pane asked comet-core's list once, OPEN_ASK_MS after the mark, so comet.open lists no rift, unmarked (${JSON.stringify({ recorded: w.core.open.has(RIFT), asks, open: w.h.shared.get("comet.open") })})`);
+    } else {
+      w.core.sleep.close = 40_000;
+      // (The pane's ask of comet-core's list answered 300 ms after comet-core made it.)
+      const ex = w.core.exec.bind(w.core);
+      w.core.exec = (args, opts, rec) => args.join(" ") === "open" ? (a => new Promise(r => H().timers.push({ at: H().clock + 300, sleep: true, view: null, copy: null, fn: () => r(a) })))(ex(args, opts, rec)) : ex(args, opts, rec);
+      await w.click("top-back");
+      const q = S.closeCopy(w.root);
+      await S.advance(300); await q; await S.settle();
+      w.core.sleep.close = 0;
+      let wrote = false;
+      for (let i = 0; i < 25; i++) {
+        await S.advance(100);
+        // (Once the pane's ask is on its way: gamma marked elsewhere, comet-core records it, RAM's poll writes comet.open.)
+        if (!wrote && opens() >= 1 && w.core.calls.filter(c => c.join(" ") === "open").length) {
+          wrote = true;
+          w.core.open.set(GAMMA.id, H().clock);
+          S.setShared("comet.open", { at: Date.now(), spaces: [{ id: RIFT, name: "rift" }, { id: BETA.id, name: "beta" }, { id: GAMMA.id, name: "gamma" }] });
+        }
+        if (!H().dead.has(p)) S.draw(p);
+        await S.settle();
+      }
+      w.core.exec = ex;
+      const tabs = S.tree(p).all.map(n => S.idOf(n)).filter(x => typeof x === "string" && x.startsWith("top-tab:"));
+      assert(wrote && listed().includes(GAMMA.id) && tabs.includes(`top-tab:${GAMMA.id}`),
+        `14o3: comet.open written anew (gamma) while the pane's older ask was on its way: the older answer isn't written over it, and the pane draws gamma's tab (${JSON.stringify({ wrote, open: w.h.shared.get("comet.open"), tabs })})`);
+    }
+    noErrors(w);
+  }
   if (part("p")) {
     const w = await world({ pics: [scene(0, START, { scp: true })], size: [1800, 1100], claim: false, always: [RIFT], panes: [TERM(1), PANE, TERM(3)], focused: FOCUS,
       shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });

@@ -1,0 +1,4 @@
+[
+ ["FXF-0 comment only (must survive)", "nav.js", "  // ((FIX-2Cc) With those comet.mac lists (macTermsShared), as macOff.)", "  // ((FIX-2Cc) With the ones comet.mac lists (macTermsShared), as macOff.)"],
+ ["FXF-1 macForget asks off only the terminals its view knows (REV-FIX-2Cc's revert M3: those only comet.mac lists stay recorded when Init's list isn't had)", "nav.js", "  const first = [...new Set([...(Array.isArray(known) ? known : []), ...macTermsShared()])];", "  const first = [...new Set([...(Array.isArray(known) ? known : [])])];"]
+]

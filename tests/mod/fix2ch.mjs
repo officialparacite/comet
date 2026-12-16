@@ -28,7 +28,10 @@
 //   9. serve down as a view of Init ends (its offs lost), back 3 s on: the round is run again (Init's next view; a copy
 //      living on, ROUND_AGAIN_MS on);
 //  10. a terminal let go on Init again while another round's off of it is on its way: asked on again after it.
-// Each but 6, 8 and 10 (guards: 6 of the pin, 8 and 10 of the round's own rules) fails on 0ee07d2c (COMET_MOD=<its mod>).
+//  11. (REV-FIX-2Cc's Nit 4, its revert M3) the layout's Q on Init with Init's list not to be had asks off the terminal only
+//      comet.mac lists (nav.js macForget).
+// Each but 6, 8, 10 and 11 (guards: 6 of the pin, 8 and 10 of the round's own rules, 11 of macForget's comet.mac offs,
+// which 0ee07d2c has) fails on 0ee07d2c (COMET_MOD=<its mod>).
 // Run: node tests/mod/fix2ch.mjs (FIX2CH_ONLY=1,3)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -522,6 +525,35 @@ if (on(10)) {
     `10: T4 let go on Init again while a later round's off of it was on its way: asked on again after it, recorded and drawn at work in both panes (${JSON.stringify({ tracks: w.core.tracks, A: drawn(A), B: drawn(B), calls })})`);
   noErrors(w);
   pass("10: a terminal let go on Init again while another view's round still had its off on the way: that round asks it on again after its offs, so it ends recorded and drawn at work");
+}
+
+// ---- 11. (REV-FIX-2Cc's Nit 4, its revert M3) macForget asks off the terminals comet.mac lists -------------------------
+// (A close a living copy runs itself, the layout's Q on Init (nav.js close, macForget), with Init's list not to be had
+// (comet-core's answer to it garbled) and the layout not knowing T9 (its list never came): T9, which comet.mac lists (as a
+// view gone without a close, a hot reload's, left it), is asked off from that list alone. Init marked again: T9 not drawn
+// lit, comet-core records nothing. Its revert (macForget's known terminals alone) leaves T9 recorded and lit.)
+if (on(11)) {
+  const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS,
+    shared: { "comet.mark": { space: MACID, at: 1 }, "comet.mac": { at: 1, terms: [T9] } } });
+  w.h.terminals = RECS;
+  w.core.tracks.push(T9);
+  const ex = w.core.exec.bind(w.core);
+  let garble = true;
+  w.core.exec = (args, opts, rec) => garble && args.join(" ") === "track --space mac" ? (w.core.calls.push(args), Promise.resolve({ code: 0, stdout: "not json\n", stderr: "" })) : ex(args, opts, rec);
+  const m = w.monitor(), all = draws(w, () => [w.root]);
+  await all(10); await all(10); await all(50);
+  assert(m.space?.id === MACID && Array.isArray(m.macTerms) && !m.macTerms.length, `(11: the layout on Init, its list not had: ${JSON.stringify({ space: m.space?.id, terms: m.macTerms })})`);
+  await w.click("top-close"); await all(); await all(50); await all(50);
+  assert(!m.space && !w.h.shared.get("comet.mark"), "(11: the layout's Q: no space, no mark)");
+  garble = false;
+  S.setShared("comet.mark", { space: MACID, at: Date.now() });
+  const seen = await watchInit(w, () => [w.root], 1500, 25, [T9], "11: Init marked again after the layout's Q");
+  w.core.exec = ex;
+  assert(seen.frames > 30, `(11: the layout drew Init: ${seen.frames} frames)`);
+  assert(offsOf(w, T9) >= 1 && !w.core.tracks.length && !seen.bad.length && seen.rows >= 2,
+    `11: the layout's Q on Init with Init's list not to be had: T9, which only comet.mac listed, asked off; Init marked again never draws it lit or at work (${seen.bad.join("; ") || `${seen.rows} rows`}; ${JSON.stringify({ tracks: w.core.tracks, calls: w.core.calls.filter(c => c[0] === "track").map(c => c.join(" ")) })})`);
+  noErrors(w);
+  pass("11: a close a living copy runs (the layout's Q on Init) with Init's list not to be had asks off the terminal only comet.mac lists; Init opened again shows it unrecorded");
 }
 
 console.log(`fix2ch: ${passed} passed`);
