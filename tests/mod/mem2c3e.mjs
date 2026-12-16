@@ -6,7 +6,8 @@
 //    STAGE_RATE, GAP_ROOM at least; once run, what its last run added to the heap (after less before), GAP_ROOM at least;
 //    a run with a collection in it (PUMP.inStage) keeps at least the room it had to the threshold, and the collection is
 //    seen (what's there then); nearNow takes one when the heap is within the room given (GAP_ROOM at least) of 1.5 x
-//    what the last collection left, none further.
+//    what the last collection left, none further. ((MEM-2C3f) Since the lead's call the estimate counts whether the stage
+//    ran or not, and the last run's allocation is scaled by its picture's entries now over then: mem2c3f.mjs 1.)
 // 2. A staged picture's tree stage that would pass the threshold gets its collection in the gap before it: the layout's
 //    pictures taken in stages, each picture's tree stage adding 24 MiB to the stub's heap, QuickJS's rule played (past
 //    1.5 x what the last collection left, a collection inside the stage, counted); the first far from the threshold, a
@@ -89,12 +90,13 @@ if (on(1)) {
     P.stageTo("tree", St);
     assert.equal(P.roomOf("tree", 1000), 25 * MiB, `1: a run that added 25 MiB: its room 25 MiB (${P.roomOf("tree", 1000) / MiB})`);
     assert.equal(P.roomOf("visible", 1000), P.GAP_ROOM, "1: kept by stage: another stage's room its own");
-    // (The last run counts, GAP_ROOM at least; the estimate no longer used once it ran.)
+    // (The last run counts, GAP_ROOM at least. ((MEM-2C3f) The estimate counts too, run or not (the lead's call), so a
+    // picture of 1,000 entries here, its estimate under GAP_ROOM: mem2c3f.mjs 1 has the rule.))
     St = P.stageFrom(); U += 2 * MiB; P.stageTo("tree", St);
-    assert.equal(P.roomOf("tree", 6000), P.GAP_ROOM, `1: its last run added 2 MiB: GAP_ROOM (${P.roomOf("tree", 6000) / MiB})`);
+    assert.equal(P.roomOf("tree", 1000), P.GAP_ROOM, `1: its last run added 2 MiB: GAP_ROOM (${P.roomOf("tree", 1000) / MiB})`);
     // (More freed than made: none added.)
     St = P.stageFrom(); U -= 10 * MiB; P.stageTo("files", St);
-    assert.equal(P.roomOf("files", 9000), P.GAP_ROOM, "1: a run that freed more than it made: GAP_ROOM");
+    assert.equal(P.roomOf("files", 1000), P.GAP_ROOM, "1: a run that freed more than it made: GAP_ROOM");
     // (A run with a collection in it: at least the room it had to the threshold, and the collection seen.)
     U = 60 * MiB; P.pump("seed");
     assert.equal(P.gcSeen().after, 60 * MiB, "1: (the seed's collection seen: 60 MiB left, the threshold 90)");

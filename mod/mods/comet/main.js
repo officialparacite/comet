@@ -233,6 +233,7 @@ const clockMs = () => (typeof performance !== "undefined" && typeof performance.
 // ((MEM-2C3e) A staged run's key for its allocation (pump.js stageTo, roomOf): a relayout's stages apart from a picture's
 // (a relayout's tree is laid out again from the drawn rows); NAME a stage.js STAGES name or "commit". A picture's entries:
 // the estimate's size for a stage that hasn't run yet.)
+// ((MEM-2C3f) And the size a run's allocation is scaled by: this picture's entries over its last run's (pump.js roomOf).)
 const stageKey = (St, name) => St?.relay ? `relay:${name}` : name;
 const entriesOf = pic => (Array.isArray(pic?.files) ? pic.files.length : 0) + (Array.isArray(pic?.outside) ? pic.outside.length : 0);
 // Shared comet.kb ({at: ms}): a popup over the monitor closed (comet's settings window, the prefix
@@ -1613,6 +1614,8 @@ export class Monitor {
       // ((MEM-2C3b) Or, the heap within pump.js GAP_ROOM of its next threshold, a collection now (nearNow).)
       // ((MEM-2C3e) Within the next stage's own room: what its last run added (or, not run yet, its picture's estimate),
       // GAP_ROOM at least (pump.js roomOf).)
+      // ((MEM-2C3f) The largest of GAP_ROOM, its last run's scaled by this picture's entries over that run's, and the
+      // estimate, run or not.)
       if (left <= 0) { const gc = pump("gap") >= PUMP_GC_MS || nearNow("gap", roomOf(stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }
       await this.chainIdle(St, cx.sleep(left));
     }
@@ -1707,7 +1710,8 @@ export class Monitor {
   relayCommit(St, cx) {
     // ((RENDERCUT-2Cc) No pump of its own: the gap's ran in its turn (stageGap).)
     // ((MEM-2C3e) Its allocation read around it, as a stage's (stageRun).)
-    const S = stageFrom();
+    // ((MEM-2C3f) With its picture's entries, as a stage's.)
+    const S = stageFrom(entriesOf(St.pic));
     const t0 = clockMs(), w0 = Date.now();
     stageSet(this, St);
     this.alertsMoved();
@@ -1791,7 +1795,8 @@ export class Monitor {
     // ((RENDERCUT-2Cc) Its pump comes before it: the gap's in its own turn (stageGap), take()'s at once.)
     // ((MEM-2C3e) A staged run's allocation read around it (pump.js stageFrom, stageTo: its next gap's room), outside its
     // times. take()'s stages, in one turn, have no gaps.)
-    const S = St.run !== undefined ? stageFrom() : null;
+    // ((MEM-2C3f) With its picture's entries: the next run's room scales it by its picture's entries over these.)
+    const S = St.run !== undefined ? stageFrom(entriesOf(St.pic)) : null;
     const t0 = clockMs(), w0 = Date.now();
     stageIn(this, St, () => {
       const pic = St.pic, base = St.base;
@@ -1865,7 +1870,8 @@ export class Monitor {
   stageCommit(St, cx) {
     // ((RENDERCUT-2Cc) Its pump before it: the gap's in its own turn (stageGap), take()'s at once.)
     // ((MEM-2C3e) A staged picture's allocation read around it, as a stage's (stageRun); take()'s not.)
-    const S = St.run !== undefined ? stageFrom() : null;
+    // ((MEM-2C3f) With its picture's entries, as a stage's.)
+    const S = St.run !== undefined ? stageFrom(entriesOf(St.pic)) : null;
     const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;
     stageSet(this, St);
     this.alertsMoved();

@@ -167,6 +167,8 @@ export function pace() {
 // ((MEM-2C3e) The room is the stage's own (roomOf): what its last run added to the heap (stageFrom, stageTo), or, for a
 // stage that hasn't run yet, STAGE_RATE an entry of its picture; GAP_ROOM at least. m2c3c-t6, the start: the layout's
 // first big tree pass, +13-14 MiB in m2c3b-t3/t4 and m2c3c-t5, was cut at Herdr's 500 ms with a collection inside it.)
+// ((MEM-2C3f) Now the largest of GAP_ROOM, the last run's scaled by the picture's entries now over then, and the
+// estimate, whether the stage ran or not: roomOf's words.)
 export const GAP_ROOM = 16 * 1048576, STAGE_RATE = 4096;
 /** A collection now (collectNow) when the heap is within ROOM (GAP_ROOM at least) of the next threshold: its ms, else 0.
  * Never throws. */
@@ -182,12 +184,15 @@ export function nearNow(where, room = GAP_ROOM) {
 // meanwhile is taken off), kept by KEY (main.js stageKey: a picture's or a relayout's stage, by name) from its last run. A
 // run with a collection in it (its sentinel gone) had more than the threshold's room when it began: that, and the
 // collection seen (gcTook). One table for every copy (all share the VM).)
+// ((MEM-2C3f) Kept with the entries of the picture it ran over ({b: bytes, e: entries, null when not given}), so the next
+// run's room scales it by its picture's entries now over then (roomOf).)
 const AL = keep(new Map());
-/** A stage's run begins: the heap then ({u, w: a sentinel, thr: the next threshold}), or null where none is read. */
-export function stageFrom() {
+/** A stage's run begins over a picture of ENTRIES entries: the heap then ({u, w: a sentinel, thr: the next threshold, e:
+ * the entries, null when not given}), or null where none is read. */
+export function stageFrom(entries) {
   try {
-    const u = heap();
-    return u === null ? null : { u, w: sentinel(), thr: GC.after === null ? null : GC.after * 1.5 };
+    const u = heap(), e = Number(entries);
+    return u === null ? null : { u, w: sentinel(), thr: GC.after === null ? null : GC.after * 1.5, e: entries !== undefined && entries !== null && Number.isFinite(e) && e >= 0 ? e : null };
   } catch (_) { return null; }
 }
 /** The stage KEY's run ended (S: stageFrom's): its allocation kept for its next gap. Never throws. (TEST-ONLY:
@@ -198,15 +203,24 @@ export function stageTo(key, S) {
     const u = heap();
     if (u === null) return;
     const gone = typeof PUMP.inStage === "function" ? PUMP.inStage(key) === true : S.w !== null && S.w.deref() === undefined;
-    AL.set(String(key), Math.max(0, u - S.u, gone && S.thr !== null ? S.thr - S.u : 0));
+    AL.set(String(key), { b: Math.max(0, u - S.u, gone && S.thr !== null ? S.thr - S.u : 0), e: S.e ?? null });
     if (gone) gcTook();
   } catch (_) { /* none */ }
 }
-/** The room before stage KEY (a picture of ENTRIES entries): its last run's allocation, or ENTRIES x STAGE_RATE for one
- * that hasn't run yet; GAP_ROOM at least. */
+// ((MEM-2C3f, the lead's call) The room is the largest of GAP_ROOM, the stage's last run's allocation scaled by its
+// picture's entries now over then, and ENTRIES x STAGE_RATE. MEM-2C3e took the last run's allocation as it was, so a
+// small run of a stage, then a picture 10x larger, got GAP_ROOM's 16 MiB against 10x the small run's; and its estimate
+// counted only before a stage's first run, so a stage whose last run added little had GAP_ROOM alone before a big pass
+// over many entries. A run over entries not given, or none, or entries not given now: its allocation as it was. (The
+// engine sends at most 4,000 touched entries a picture, core picture.rs TOUCHED, a folded folder's own entry not one:
+// the look-alike's and his reel's pictures hold ~4,139 each, so there the ratio is ~1 and the estimate ~16.2 MiB, and
+// m2c3e-t4's first big tree pass, +13-14 MiB after a small run of its stage over as many entries, keeps ~2 MiB.))
+/** The room before stage KEY (a picture of ENTRIES entries): the largest of GAP_ROOM, its last run's allocation scaled by
+ * ENTRIES over that run's, and ENTRIES x STAGE_RATE. */
 export function roomOf(key, entries) {
-  const b = AL.get(String(key)), e = Number(entries);
-  return Math.max(GAP_ROOM, b !== undefined ? b : Number.isFinite(e) && e > 0 ? e * STAGE_RATE : 0);
+  const a = AL.get(String(key)), n = Number(entries), known = entries !== undefined && entries !== null && Number.isFinite(n) && n >= 0;
+  const grown = a === undefined ? 0 : known && a.e !== null && a.e > 0 ? a.b * (n / a.e) : a.b;
+  return Math.max(GAP_ROOM, grown, known ? n * STAGE_RATE : 0);
 }
 /** TEST-ONLY: the last collection the pump saw ({after: the heap's bytes just after it, at}). */
 export const gcSeen = () => ({ after: GC.after, at: GC.at });
