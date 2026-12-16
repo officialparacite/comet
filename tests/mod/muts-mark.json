@@ -14,8 +14,8 @@
  [
   "the mark moving moves nothing (re-aimed DOCK-2C3: the line changed, the same intent)",
   "main.js",
-  "    if (id === (this.space?.id ?? null) && !again) return;\n    if (!id && this.nav.done",
-  "    if (id !== \"never\") return;\n    if (!id && this.nav.done"
+  "    if (id === (this.space?.id ?? null) && !again) return;\n    // ((CAP-2Ch, REV-CAP-2Cg's Low 2)",
+  "    if (id !== \"never\") return;\n    // ((CAP-2Ch, REV-CAP-2Cg's Low 2)"
  ],
  [
   "a move doesn't bring the new space's place back",

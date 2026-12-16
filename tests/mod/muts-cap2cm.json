@@ -1,0 +1,116 @@
+[
+ [
+  "CAP2CM-0 comment only (must survive)",
+  "nav.js",
+  "  // asks lone(): its ✕ or Q, a move's old pane, the caps.)",
+  "  // asks lone(): its ✕ or Q,  a move's old pane, the caps.)"
+ ],
+ [
+  "CAP2CM-1 (REV-CAP-2Ck's probe 49) lone() counts every tab of the space, one whose only pane is closing too: of two comet panes each alone in a tab of a two-tab space the cap closes both, the second Herdr's \"Close space?\"",
+  "nav.js",
+  "    const tabs = space ? (space.tabs ?? []).filter(t => t.id === info.tab || !all.some(p => p.tab === t.id) || all.some(p => p.tab === t.id && stays(p))).length : 1;",
+  "    const tabs = space ? (space.tabs ?? []).length : 1;"
+ ],
+ [
+  "CAP2CM-2 (CAP-2Cm) lone() counts nothing as going unless asked (GOING null): a pane's own ✕ while its space's other tab's only pane closes asks its close, Herdr's \"Close space?\" once the other goes",
+  "nav.js",
+  "  lone(pane, going = closingSet(), grows = null) {",
+  "  lone(pane, going = null, grows = null) {"
+ ],
+ [
+  "CAP2CM-3 (CAP-2Cm) a tab Herdr lists no pane in counts as gone: a comet pane beside it, alone in its own tab, is taken for one alone in its space and never closed",
+  "nav.js",
+  "    const tabs = space ? (space.tabs ?? []).filter(t => t.id === info.tab || !all.some(p => p.tab === t.id) || all.some(p => p.tab === t.id && stays(p))).length : 1;",
+  "    const tabs = space ? (space.tabs ?? []).filter(t => t.id === info.tab || all.some(p => p.tab === t.id && stays(p))).length : 1;"
+ ],
+ [
+  "CAP2CM-4 (REV-CAP-2Ck's Low 1) the closing pane comes back past the wait whatever Herdr's status lists: back while \"Close space?\" (its \"confirm\") still waits for his answer",
+  "main.js",
+  "if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;",
+  "if (open === null || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;"
+ ],
+ [
+  "CAP2CM-5 (CAP-2Cm) no answer from Herdr's status is taken for one listing no \"confirm\": back while the question may still wait",
+  "main.js",
+  "if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;",
+  "if (open?.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;"
+ ],
+ [
+  "CAP2CM-6 (CAP-2Cm) the status ask's limit is a claim's 150 ms: a busy Mac's answer 0.5 s late never comes in time, and the pane stays blank",
+  "main.js",
+  "try { open = await overlaysOpen(SHUT_ASK_MS); }",
+  "try { open = await overlaysOpen(); }"
+ ],
+ [
+  "CAP2CM-7 (REV-CAP-2Ck's Low 1) CAP-2Ck's rule kept: keptOpen does nothing while Herdr lists the pane alone in its space's only tab, so after his No to \"Close space?\" it stays blank for good",
+  "nav.js",
+  "    if (typeof pane !== \"string\" || !pane || !Array.isArray(all) || !all.some(p => p?.pane === pane)) return false;",
+  "    if (typeof pane !== \"string\" || !pane || !Array.isArray(all) || !all.some(p => p?.pane === pane)) return false;\n    if (this.lone(pane)) return false;"
+ ],
+ [
+  "CAP2CM-8 (CAP-2Cm) the pane that comes back alone in its space's only tab says \"its ✕ closes it\", which its ✕ can't (closing it would close the space)",
+  "main.js",
+  "${lone ? \"closing it would close its space\" : \"its \\u2715 closes it\"}",
+  "its \\u2715 closes it"
+ ],
+ [
+  "CAP2CM-9 (CAP-2Cm) only a pane alone in its space's only tab waits for a \"confirm\" listed: one with company comes back under it",
+  "main.js",
+  "if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;",
+  "if (open === null || (open.includes(CONFIRM) && this.nav.lone(this.nav.ownPane)) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;"
+ ],
+ [
+  "CAP2CM-10 (REV-CAP-2Ck's Low 2) the cap's words before a move or a pick name the place before the verb: \"The comet pane in api › server closes\", so a docked pane's hint line cuts the verb at 480 px and narrower",
+  "nav.js",
+  "    const lead = !empty.length ? `Closes the comet pane in ${at(shut)}` :",
+  "    const lead = !empty.length ? `The comet pane in ${at(shut)} closes` :"
+ ],
+ [
+  "CAP2CM-11 (REV-CAP-2Ck's Low 2) the reason before the row's own words: \"Closes the comet pane in … (comet keeps one pane for now) · Move this pane …\"",
+  "nav.js",
+  "    return `${lead} \\u00b7 ${what} \\u00b7 comet keeps one pane for now`;",
+  "    return `${lead} (comet keeps one pane for now) \\u00b7 ${what}`;"
+ ],
+ [
+  "CAP2CM-12 (CAP-2Cm) the words for an emptied pane keep the place first: \"The comet pane in solo › 1 stays, showing nothing\"",
+  "nav.js",
+  "!shut.length ? `Empties the comet pane in ${at(empty)} (${stays})`",
+  "!shut.length ? `The comet pane in ${at(empty)} stays, showing nothing (${stays})`"
+ ],
+ [
+  "CAP2CM-13 (REV-CAP-2Ck's Low 3) a pane's Dock where? tab rows name the cap's close only in a pane that came back (pickLead): a pane that didn't come back moves and closes the comet pane elsewhere unsaid",
+  "main.js",
+  "text: this.nav.moveLead(`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`)",
+  "text: this.nav.pickLead(`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`)"
+ ],
+ [
+  "CAP2CM-14 (REV-CAP-2Ck's Low 3 and probe 47) a pane's New tab rows name the cap's close only in a pane that came back (pickLead): \"Move this pane to a new tab in solo\" while the move closes the comet pane alone there",
+  "main.js",
+  "text: this.nav.moveLead(`Move this pane to a new tab in ${it.spaceName}`, it.space)",
+  "text: this.nav.pickLead(`Move this pane to a new tab in ${it.spaceName}`, it.space)"
+ ],
+ [
+  "CAP2CM-15 (CAP-2Cm) moveLead works out the move's cap without the New tab row's space (GROWS)",
+  "nav.js",
+  "  moveLead(what, grows = null) { return this.capLead(what, this.movePlan(grows)); }",
+  "  moveLead(what, grows = null) { return this.capLead(what, this.movePlan()); }"
+ ],
+ [
+  "CAP2CM-16 (REV-CAP-2Ck's Nit 1) a pane's dock button names the cap's plan only in a pane that came back, and there the tab rows' plan: \"Empties the comet pane in solo › 1\" while the New tab in solo row closes it",
+  "main.js",
+  "{ text: this.nav.dockLead(\"Move this pane to another tab or space\"), click: \"choose\" }",
+  "{ text: this.nav.pickLead(\"Move this pane to another tab or space\"), click: \"choose\" }"
+ ],
+ [
+  "CAP2CM-17 (REV-CAP-2Ck's Nit 1) dockLead names the tab rows' plan alone, as if no New tab row added a tab",
+  "nav.js",
+  "    const plans = [this.movePlan(), ...(spaces() ?? []).map(s => this.movePlan(s.id))];",
+  "    const plans = [this.movePlan()];"
+ ],
+ [
+  "CAP2CM-18 (CAP-2Cm) dockLead names what any row does, not what every row does",
+  "nav.js",
+  "plans[0][key].filter(p => plans.every(q => q[key].some(x => x.pane === p.pane)))",
+  "plans[0][key].filter(p => plans.some(q => q[key].some(x => x.pane === p.pane)))"
+ ]
+]

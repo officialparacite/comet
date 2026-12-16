@@ -1,0 +1,104 @@
+[
+ [
+  "CAP2CK-0 comment only (must survive)",
+  "nav.js",
+  "// and point write).",
+  "// and point  write)."
+ ],
+ [
+  "CAP2CK-1 (REV-CAP-2Ch's Nit 3) comet's cameBack reads the mark under another name than the one RAM's reads (and keptOpen writes): every other check passed",
+  "nav.js",
+  "const cameBack = r => Boolean(r && typeof r === \"object\" && Number(r.back) > 0);",
+  "const cameBack = r => Boolean(r && typeof r === \"object\" && Number(r.came) > 0);"
+ ],
+ [
+  "CAP2CK-2 (REV-CAP-2Ch's Nit 1) keptOpen writes its own record back only when no record names the pane: with another token's alone, its ✕ asks no close while its hint line says it closes it",
+  "nav.js",
+  "const own = t && r && typeof r === \"object\" && r.pane === pane && !rec[t] ?",
+  "const own = !named.length && t && r && typeof r === \"object\" && r.pane === pane && !rec[t] ?"
+ ],
+ [
+  "CAP2CK-3 (REV-CAP-2Ch's Nit 1) keptOpen keeps the point of a record it marks (one written meanwhile): the pane shows a space while its hint line says none, and the caps leave it alone",
+  "nav.js",
+  "[k, { ...unpointed(rec[k]), back: now }]",
+  "[k, { ...rec[k], back: now }]"
+ ],
+ [
+  "CAP2CK-4 (REV-CAP-2Ch's Nit 2; re-aimed by CAP-2Cm, whose unshut asks Herdr's status) a pane alone in its space's only tab counts as refused while Herdr's \"Close space?\" (its \"confirm\") still waits for his answer",
+  "main.js",
+  "if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;",
+  "if (open === null || (open.includes(CONFIRM) && !this.nav.lone(this.nav.ownPane)) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;"
+ ],
+ [
+  "CAP2CK-5 (REV-CAP-2Ch's Low 1) a pane that came back: its dock button's words leave out what its move closes",
+  "main.js",
+  "{ text: this.nav.dockLead(\"Move this pane to another tab or space\"), click: \"choose\" }",
+  "{ text: \"Move this pane to another tab or space\", click: \"choose\" }"
+ ],
+ [
+  "CAP2CK-6 (REV-CAP-2Ch's Low 1) a pane that came back: Dock where?'s tab rows leave out what its move closes",
+  "main.js",
+  "text: this.nav.moveLead(`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`)",
+  "text: `Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`"
+ ],
+ [
+  "CAP2CK-7 (REV-CAP-2Ch's Low 1) a pane that came back: Dock where?'s New tab rows leave out what its move closes",
+  "main.js",
+  "text: this.nav.moveLead(`Move this pane to a new tab in ${it.spaceName}`, it.space)",
+  "text: `Move this pane to a new tab in ${it.spaceName}`"
+ ],
+ [
+  "CAP2CK-8 (REV-CAP-2Ch's Lows 1 and 2) a pane that came back: a tab row says what its move closes at the end, where a docked pane's hint line cuts it",
+  "main.js",
+  "text: this.nav.moveLead(`Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`)",
+  "text: `Move this pane to ${it.spaceName} \\u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)${this.nav.movesWords({ kind: \"pick\" })}`"
+ ],
+ [
+  "CAP2CK-9 (REV-CAP-2Ch's Low 2) a pane that came back: the @ list's row says what the pick closes at the end, where a docked pane's hint line cuts it",
+  "main.js",
+  "      if (lead !== show) return { text: lead, click: \"show it\" };",
+  "      if (lead !== show) return { text: `${show}${this.nav.movesWords({ kind: \"pick\" })}`, click: \"show it\" };"
+ ],
+ [
+  "CAP2CK-10 (REV-CAP-2Ch's Low 2) a HEAP row over a pane that came back: what the pick closes at the end of its words, cut there in a docked pane",
+  "main.js",
+  "text: other ? this.nav.pickLead(say) : say",
+  "text: other ? `${say}${this.nav.movesWords({ kind: \"pick\" })}` : say"
+ ],
+ [
+  "CAP2CK-11 (REV-CAP-2Ch's Low 2) a HEAP row let go on a pane that came back: what closed after the tracking's words, cut there in a docked pane",
+  "main.js",
+  "${closed ? `${closed} \\u00b7 ` : \"\"}Tracking ${shown(d.label)} in comet: only its comets show (the chip's \\u2715 stops it)`",
+  "Tracking ${shown(d.label)} in comet: only its comets show (the chip's \\u2715 stops it)${closed ? ` \\u00b7 ${closed}` : \"\"}`"
+ ],
+ [
+  "CAP2CK-12 (REV-CAP-2Ch's Low 2) a tab's words in a pane that came back: what the pick closes at their end",
+  "main.js",
+  "text: this.form === \"pane\" ? this.nav.pickLead(words) : words",
+  "text: this.form === \"pane\" ? `${words}${this.nav.movesWords({ kind: \"pick\" })}` : words"
+ ],
+ [
+  "CAP2CK-13 (CAP-2Cl) lone never counts the tab a dock into a new tab of its space adds: a New tab row's words say the comet pane alone in that space's only tab stays, while the cap closes it",
+  "nav.js",
+  " + (grows !== null && space?.id === grows ? 1 : 0) <= 1;",
+  " <= 1;"
+ ],
+ [
+  "CAP2CK-14 (CAP-2Cl) movesWords leaves out the space a New tab row adds a tab to",
+  "nav.js",
+  "this.capPlan(null, this.myPane(), null, P?.grows ?? null)",
+  "this.capPlan(null, this.myPane(), null, null)"
+ ],
+ [
+  "CAP2CK-15 (CAP-2Cl) a pane's New tab row works out the cap without its new tab",
+  "main.js",
+  "this.nav.moveLead(`Move this pane to a new tab in ${it.spaceName}`, it.space)",
+  "this.nav.moveLead(`Move this pane to a new tab in ${it.spaceName}`)"
+ ],
+ [
+  "CAP2CK-16 (CAP-2Cl) the layout's New tab row works out the cap without its new tab",
+  "main.js",
+  "this.nav.movesWords({ kind: \"tab\", grows: it.space })",
+  "this.nav.movesWords({ kind: \"tab\" })"
+ ]
+]

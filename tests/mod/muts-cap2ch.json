@@ -1,0 +1,80 @@
+[
+ [
+  "CAP2CH-0 comment only (must survive)",
+  "main.js",
+  "    // to no space, its picture, layout and place among the space's Feed holders let go at once, as on every other closer's",
+  "    // to no space,  its picture, layout and place among the space's Feed holders let go at once, as on every other closer's"
+ ],
+ [
+  "CAP2CH-1 (REV-CAP-2Cg's Low 2) the ✕ and Q path keeps its picture, its layout and its Feed holder while the pane draws nothing (543c5322)",
+  "main.js",
+  "    if (!id && this.nav.done && this.form === \"pane\" && !this.shutting()) return;",
+  "    if (!id && this.nav.done && this.form === \"pane\") return;"
+ ],
+ [
+  "CAP2CH-2 (REV-CAP-2Cg's Nit 3) the loop check never asks whether its own close was carried out: a close Herdr never carries out leaves the pane blank for good (543c5322)",
+  "main.js",
+  "    this.unshut(cx);\n",
+  ""
+ ],
+ [
+  "CAP2CH-3 keptOpen keeps the CLOSING mark: the cap's watch never counts the pane again",
+  "nav.js",
+  "    CLOSING.delete(pane);\n",
+  ""
+ ],
+ [
+  "CAP2CH-4 keptOpen keeps the comet.closing entry: RAM's reader and the watches count the pane as closing for CLOSING_MS more",
+  "nav.js",
+  "    if (Object.prototype.hasOwnProperty.call(v, pane)) { const n = { ...v }; delete n[pane]; setShared(CLOSINGS, n); }\n",
+  ""
+ ],
+ [
+  "CAP2CH-5 keptOpen writes no record back: its ✕ and @ list can't work (it doesn't know its own pane)",
+  "nav.js",
+  "!rec[t] ? { [t]: { ...unpointed(r), back: now } } : null;",
+  "!rec[t] ? null : null;"
+ ],
+ [
+  "CAP2CH-6 keptOpen writes the record back with its point: the pane shows the space it was closed from again",
+  "nav.js",
+  "[t]: { ...unpointed(r), back: now } } : null;",
+  "[t]: { ...r, back: now } } : null;"
+ ],
+ [
+  "CAP2CH-7 the watch drops a closing pane's first sighting (543c5322): one whose record has no `at` comes back first seen now, the newest, and the pane kept closes",
+  "nav.js",
+  "ids = new Set(cometPanes(all).map(p => p.pane));",
+  "ids = new Set(list.map(p => p.pane));"
+ ],
+ [
+  "CAP2CH-8 keptOpen doesn't ask whether Herdr still lists the pane",
+  "nav.js",
+  " || !all.some(p => p?.pane === pane)) return false;\n    CLOSING.delete(pane);",
+  ") return false;\n    CLOSING.delete(pane);"
+ ],
+ [
+  "CAP2CH-9 unshut doesn't wait SHUT_WAIT_MS: a pane whose close Herdr carries out a moment late draws again first",
+  "main.js",
+  "Date.now() - (this.shutAt ?? Date.now()) < SHUT_WAIT_MS",
+  "false"
+ ],
+ [
+  "CAP2CH-10 unshut says nothing on the hint line",
+  "main.js",
+  "    this.say(`Herdr didn't close this pane",
+  "    void (`Herdr didn't close this pane"
+ ],
+ [
+  "CAP2CH-11 unshut keeps the first sight: the pane stays blank",
+  "main.js",
+  "      this.shutSeen = false;\n      this.shutAt = null;\n",
+  "      this.shutAt = null;\n"
+ ],
+ [
+  "CAP2CH-12 want() keeps no record of its own (ownRec): nothing to write back",
+  "nav.js",
+  "{ this.ownPane = r.pane; this.ownRec = r; }",
+  "{ this.ownPane = r.pane; }"
+ ]
+]

@@ -63,7 +63,7 @@ import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -250,6 +250,11 @@ const kbAt = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
 // What's new, Welcome and Feedback windows); how often a pointer move may ask; how long `herdr-app status` may take.)
 export const NO_KEYS = Object.freeze(new Set(["toast", "ram-toast", "frame-whatsnew", "frame-welcome", "frame-feedback"]));
 export const OVERLAY_ASK_MS = 400, STATUS_WAIT_MS = 150;
+// ((CAP-2Cm, REV-CAP-2Ck's Low 1) The name `herdr-app status` gives Herdr's "Close space?" dialog: v0.1.21 window.rs confirm()
+// opens an overlay of the shipped mod "confirm", and the answer lists each open overlay by its copy's mod name (:4213-4216,
+// :4503-4506). How long the closing pane's ask of it may take (Nav keptOpen's wait, main.js unshut): no pointer is waiting
+// on it, so longer than a claim's STATUS_WAIT_MS, and a busy Mac still answers.)
+export const CONFIRM = "confirm", SHUT_ASK_MS = 1000;
 // ((MOD-2C1, REV-MOD-2C finding 10) A status ask's stamp older than this is free (its exec's 150 ms long past: the job that
 // would have cleared it was cut off).)
 export const OVERLAY_STALE_MS = 2000;
@@ -258,10 +263,10 @@ export const MOVE_FRESH_MS = 50;
 // ((SHOW-M6) The least time between two layouts for rows' deaths: about a frame (lifeNext).)
 export const DEATH_EVERY_MS = 33;
 /** ((SHOW-M5) The overlays open now that may hold the keyboard (`herdr-app status`'s overlays, by mod name, less NO_KEYS),
- * or null when it can't say (no answer in STATUS_WAIT_MS, not JSON, no list). */
-export async function overlaysOpen() {
+ * or null when it can't say (no answer in STATUS_WAIT_MS, not JSON, no list). ((CAP-2Cm) WAIT: another limit, unshut's.) */
+export async function overlaysOpen(wait = STATUS_WAIT_MS) {
   try {
-    const r = await exec("herdr-app", ["status"], { timeout: STATUS_WAIT_MS });
+    const r = await exec("herdr-app", ["status"], { timeout: wait });
     const list = JSON.parse(r?.stdout ?? "")?.overlays;
     return Array.isArray(list) ? list.filter(m => typeof m === "string" && !NO_KEYS.has(m)) : null;
   } catch (_e) { return null; }
@@ -479,7 +484,7 @@ export { pollsNow, forgetPolls };
 // ((SHARE-2C) For the checks: the Feeds by space; TEST-ONLY, a world starts with none; the switch (off: a Book a view).)
 export { feedsNow, forgetFeeds, FEED_ON, PANES_PRUNE_MS };
 // ((CAP-2Cb) For the checks: the cap's first sightings; TEST-ONLY, a world starts with none.)
-export { forgetSeen, raiseCap, CLOSINGS, CLOSING_MS } from "./nav.js";
+export { forgetSeen, raiseCap, CLOSINGS, CLOSING_MS, SHUT_WAIT_MS } from "./nav.js";
 // ((R2F-a) Whether a view's History H keeps any added space (its joins: shown space -> [ids]).)
 const joinsIn = H => [...(H?.joins?.values() ?? [])].some(l => Array.isArray(l) && l.length > 0);
 export const MOMENT_GONE_MS = 400, MOMENT_TOP = 12 * U, UNFOLD_MOST = 200;
@@ -754,6 +759,8 @@ export class Monitor {
   // for BG_STUCK_MS is replaced by a new one that goes on from its picture.)
   loopCheck(cx) {
     if (this.closed) return;
+    // ((CAP-2Ch, REV-CAP-2Cg's Nit 3) Its own close not carried out SHUT_WAIT_MS on: closing no more (unshut).)
+    this.unshut(cx);
     // ((CRASH4) A job cut off, seen from the marks it left: undone and gone on from at once (cutOff).)
     this.cutOff(cx);
     const now = Date.now();
@@ -949,7 +956,10 @@ export class Monitor {
     if (this.closed) return;
     const id = this.nav.want(), again = same && id !== null && id === (this.space?.id ?? null);
     if (id === (this.space?.id ?? null) && !again) return;
-    if (!id && this.nav.done && this.form === "pane") return;
+    // ((CAP-2Ch, REV-CAP-2Cg's Low 2) Unless its own close is asked (shutting: its ✕ or Q set done, then asked it): it follows
+    // to no space, its picture, layout and place among the space's Feed holders let go at once, as on every other closer's
+    // path; kept, they stayed while the pane drew nothing, until Herdr ended the copy (for its life when Herdr never did).)
+    if (!id && this.nav.done && this.form === "pane" && !this.shutting()) return;
     const was = this.space, wasName = was && !was.missing ? this.pic?.space?.name || was.name || null : null;
     if (!again) {
       if (this.space && !this.space.missing) this.nav.save();
@@ -2491,9 +2501,12 @@ export class Monitor {
     if (isMac(this.space?.id)) { if (this.overInsp(e)) this.macTrack(d, cx); else this.say(`Let go on the process Inspector: ${MAC_NAME} records only the terminals dropped there`, cx); return; }
     const name = shown(String((spaces() ?? []).find(x => x.id === d.space)?.name ?? d.space));
     // ((A pane that can't point elsewhere, its record unknown, says so and tracks nothing: no view would show it.))
-    if (d.space !== (this.space?.id ?? null)) { this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }
+    // ((CAP-2Cj) A pane that came back is the one kept from the pick on: what the cap closed goes with the tracking's words.)
+    // ((CAP-2Ck, REV-CAP-2Ch's Low 2) Before them: after them, a docked pane's hint line cut it ("· The com…" at 700 px).)
+    let closed = null;
+    if (d.space !== (this.space?.id ?? null)) { closed = this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }
     setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });
-    this.say(`Tracking ${shown(d.label)} in comet: only its comets show (the chip's \u2715 stops it)`, cx);
+    this.say(`${closed ? `${closed} \u00b7 ` : ""}Tracking ${shown(d.label)} in comet: only its comets show (the chip's \u2715 stops it)`, cx);
   }
   untrack(cx) {
     const t = this.tracked();
@@ -2521,7 +2534,10 @@ export class Monitor {
     // ((DOCK-2C4, the review of DOCK-2C3's issue 1) The shown space gone: nothing of it shows here.)
     if (t.here && this.space?.missing) return { text: `${what} isn't in Herdr any more: nothing of it is shown` };
     if (t.here) return { text: `${what} shows here${t.always ? " \u00b7 watched all the time" : ""}` };
-    return { text: `${what}${t.always ? " \u00b7 watched all the time" : ""}`, click: this.form === "pane" ? "show it in this pane" : "show it" };
+    // ((CAP-2Cj) A pane that came back: its pick closes the other comet pane (nav.js pickWords).) ((CAP-2Ck, REV-CAP-2Ch's
+    // Low 2) Said first, as for the @ list's row: Whole Mac's words before it are long.)
+    const words = `${what}${t.always ? " \u00b7 watched all the time" : ""}`;
+    return { text: this.form === "pane" ? this.nav.pickLead(words) : words, click: this.form === "pane" ? "show it in this pane" : "show it" };
   }
   // A tab's click: the layout marks its space, a pane shows it (nav.js markSpace, point).
   tabPick(id, cx) {
@@ -3814,9 +3830,15 @@ export class Monitor {
     // ((FTop2) A "…" row: what its part says in the bar.)
     if (M.kind === "overflow") return it.hint ? this.hintOf(it.hint) : null;
     // ((PS) In a pane, @ picks what this pane alone shows; in the layout, the mark: the layout and RAM's icon show it.)
-    // ((DOCK-2C) The space it sits in named as a cue: Enter shows it as it shows any other.)
-    if (M.kind === "mark" && this.form === "pane") return it.marked ? { text: `${it.label} shows in this pane${it.own ? " \u00b7 the space it sits in" : ""}` }
-      : { text: it.own ? `Show ${it.label} in this pane alone \u00b7 the space it sits in` : `Show ${it.label} in this pane alone (the mark and the other panes stay as they are)`, click: "show it" };
+    // ((DOCK-2C) The space it sits in named as a cue: Enter shows it as it shows any other.) ((CAP-2Cj, the lead's call 2 on
+    // CAP-2Ci) In a pane that came back the pick makes it the one kept: what the cap will close, in a move's words.)
+    // ((CAP-2Ck, REV-CAP-2Ch's Low 2) First: at the end, a docked pane's hint line cut it before naming it (560 px wide).)
+    if (M.kind === "mark" && this.form === "pane") {
+      if (it.marked) return { text: `${it.label} shows in this pane${it.own ? " \u00b7 the space it sits in" : ""}` };
+      const show = `Show ${it.label} in this pane alone${it.own ? " \u00b7 the space it sits in" : ""}`, lead = this.nav.pickLead(show);
+      if (lead !== show) return { text: lead, click: "show it" };
+      return { text: it.own ? show : `${show} (the mark and the other panes stay as they are)`, click: "show it" };
+    }
     if (M.kind === "mark") return it.marked ? { text: `${it.label} is the marked space: the comet layout shows it (each pane shows the space picked in it)` }
       : { text: `Mark ${it.label}: the comet layout shows it (each pane shows the space picked in it)${markOf() ? ", and comet stops watching the space marked now (unless it's watched all the time or a pane shows it)" : ""}`, click: "mark it" };
     // ((DOCK-2C2, the review's finding 4) What a click does: from the layout a dock (an empty comet), in a pane a move of
@@ -3830,14 +3852,17 @@ export class Monitor {
       const there = Object.values(record()).find(r => r && typeof r === "object" && r.pane !== mine && tabOf(r.pane) === it.tab);
       if (there) return pane ? { text: `${it.spaceName} \u203a ${it.label} has a comet already, showing ${this.nav.spaceWord(paneShows(there))} (one comet a tab): this pane can't move there` }
         : { text: `${it.spaceName} \u203a ${it.label} has a comet already, showing ${this.nav.spaceWord(paneShows(there))} (one comet a tab): the keyboard goes to it`, click: "go there" };
-      // ((CAP-2C) From the layout with a comet pane elsewhere: a move (nav.js movesWords).)
+      // ((CAP-2C) From the layout with a comet pane elsewhere: a move (nav.js movesWords).) ((CAP-2Ck, REV-CAP-2Ch's Low 1) In
+      // a pane its move closes the comet panes over the cap too (docked()'s cap, this pane spared): what closes, first (nav.js
+      // moveLead, (CAP-2Cm, REV-CAP-2Ck's Low 3) in every pane; at the end a narrow pane's hint line cut it).)
       const moves = pane ? "" : this.nav.movesWords({ kind: "tab" });
-      return pane ? { text: `Move this pane to ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`, click: "move it there" }
+      return pane ? { text: this.nav.moveLead(`Move this pane to ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`), click: "move it there" }
         : moves ? { text: `Move comet to ${it.spaceName} \u203a ${it.label}, beside one of its terminals: it opens empty${moves}`, click: "move it there" }
         : { text: `Dock an empty comet in ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`, click: "dock it there" };
     }
-    const moves = pane ? "" : this.nav.movesWords({ kind: "tab" });
-    return pane ? { text: `Move this pane to a new tab in ${it.spaceName}`, click: "move it there" } : moves ? { text: `Move comet to a new tab in ${it.spaceName}: it opens empty${moves}`, click: "move it there" } : { text: `Dock an empty comet in a new tab in ${it.spaceName}`, click: "dock it there" };
+    // ((CAP-2Cl) A new tab in its space: one alone in that space's only tab closes as the cap runs (nav.js movesWords).)
+    const moves = pane ? "" : this.nav.movesWords({ kind: "tab", grows: it.space });
+    return pane ? { text: this.nav.moveLead(`Move this pane to a new tab in ${it.spaceName}`, it.space), click: "move it there" } : moves ? { text: `Move comet to a new tab in ${it.spaceName}: it opens empty${moves}`, click: "move it there" } : { text: `Dock an empty comet in a new tab in ${it.spaceName}`, click: "dock it there" };
   }
   drawMenu(_cx) {
     if (!this.menu) return div().id("comet-menu-none").absolute().left(0).top(0).size(0);
@@ -4090,7 +4115,9 @@ export class Monitor {
         ? (this.space ? { text: `Close this pane: comet stops watching ${space} unless the mark or another pane shows it (or it's watched all the time)`, click: "close it" } : { text: "Close this pane", click: "close it" })
         : { text: `Close the monitor for ${space} and clear the mark: comet stops watching it (unless it's watched all the time), and the panes showing it stay, showing nothing · \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" };
       // ((DOCK-2C2, the review's finding 4) In a pane a move; in the layout where its first row docks now (nav.js dockPlace).)
-      case "dock": { if (this.form === "pane") return { text: "Move this pane to another tab or space", click: "choose" };
+      // ((CAP-2Ck, REV-CAP-2Ch's Low 1) In a pane that came back a move closes the comet pane kept elsewhere: said first.)
+      // ((CAP-2Cm, REV-CAP-2Ck's Nit 1) In every pane, what every row of Dock where? does, no more: nav.js dockLead.)
+      case "dock": { if (this.form === "pane") return { text: this.nav.dockLead("Move this pane to another tab or space"), click: "choose" };
         const P = this.nav.dockPlace(), first = P.kind === "space" ? "In a new space, beside its terminal" : this.nav.besideRow(P).label;
         return { text: `Dock where? ${first}${P.kind === "space" ? "" : ", or in another tab or space"}`, click: "choose" }; }
       case "expand": return { text: `The monitor for ${space} in its own layout, filling the window`, click: "open it" };
@@ -5088,6 +5115,51 @@ export class Monitor {
     if (this.form !== "pane") return false;
     const myPane = this.nav.myPane(), own = myPane ?? this.nav.ownPane ?? null;
     return Boolean(own) && (!myPane || !(panes() ?? []).some(p => p.pane === own));
+  }
+  // ((CAP-2Cg; REV-CAP-2Ce's probe P2) Whether this pane's own close is asked, by this copy (its ✕ or Q, its own move) or by
+  // another closer, comet's or RAM's: its pane counts as closing (nav.js paneClosing), once seen kept (shutSeen; RAM's entry
+  // counts CLOSING_MS, Herdr's close may come later). Its records go as the close is asked, so the copy follows to no space
+  // until Herdr ends it: meanwhile it draws nothing (render), never "This pane shows no space yet: …".) ((CAP-2Ch,
+  // REV-CAP-2Cg's Nit 3) Kept until Herdr ends the copy, or SHUT_WAIT_MS on with Herdr still listing the pane: a close it
+  // never carries out (unshut). SHUTAT: when the copy first saw it.
+  shutting() {
+    if (this.form !== "pane") return false;
+    if (!this.shutSeen && paneClosing(this.nav.myPane() ?? this.nav.ownPane ?? null)) { this.shutSeen = true; this.shutAt = Date.now(); }
+    return this.shutSeen === true;
+  }
+  // ((CAP-2Ch, REV-CAP-2Cg's Nit 3; the lead's call) A close Herdr never carries out (it refused it as it ran it, with its own
+  // red toast, or he said no to "Close space?") left a blank pane he couldn't use: SHUT_WAIT_MS after this copy first saw
+  // its pane closing, Herdr still listing it (this copy runs, so it's alive), nothing counts it as closing any more (Nav
+  // keptOpen: its CLOSING mark, its comet.closing entry, its record back showing nothing), and the pane draws its view again,
+  // its hint line saying it didn't close. ((CAP-2Ci, the lead's call 1) The caps leave it alone until he acts on it: its
+  // record's mark, nav.js cameBack.) Each loop check (LOOP_CHECK_MS), so a copy that draws nothing meanwhile (its tab not
+  // shown) sees it too. ((CAP-2Cm, REV-CAP-2Ck's Low 1; the lead's call) And only once Herdr shows no "Close space?": a close
+  // of a pane alone in its space's only tab is that question (v0.1.21 window.rs pane.close → tab.close → space.close, a
+  // person's), which waits for his answer as long as he takes, the pane listed and its copy running, and a yes closes the
+  // space with it. `herdr-app status` lists each open overlay by its mod's name, the question's CONFIRM (overlaysOpen), so
+  // past the wait the copy asks it, one ask in flight at most and once a loop check, and the pane comes back once an answer
+  // lists no CONFIRM: his No, or a click on the dimmed window around the dialog, closes it. No answer (none in SHUT_ASK_MS,
+  // not JSON): it asks again at the next check. One alone in its space's only tab comes back too, its words saying that
+  // closing it would close its space (its ✕ leaves it: closeMine).) Whether it asked.
+  unshut(cx) {
+    if (!this.shutting() || Date.now() - (this.shutAt ?? Date.now()) < SHUT_WAIT_MS) return false;
+    const now = Date.now();
+    // (A stamp, as claimMoved's: an ask cut off after its await, no finally run, is free past OVERLAY_STALE_MS.)
+    if (this.shutAsk && now - this.shutAsk >= OVERLAY_STALE_MS) this.shutAsk = false;
+    if (this.shutAsk) return false;
+    this.shutAsk = now;
+    cx.spawn(async cx => {
+      let open = null;
+      try { open = await overlaysOpen(SHUT_ASK_MS); } finally { this.shutAsk = false; }
+      if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;
+      this.shutSeen = false;
+      this.shutAt = null;
+      const mine = this.nav.myPane(), lone = Boolean(mine) && this.nav.lone(mine);
+      this.say(`Herdr didn't close this pane, so it stays, showing no space \u00b7 ${lone ? "closing it would close its space" : "its \u2715 closes it"}`, cx);
+      this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
+      cx.notify();
+    });
+    return true;
   }
   joinsBack() { if (joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(); }
   histSecs() { return historyOf(shared(HISTORY)); }
@@ -6563,7 +6635,10 @@ export class Monitor {
     if (hd && isMac(this.space?.id) && this.macNo) return line({ text: trouble("nomac", this.macNo, this.platform).hint, click: null }, keys);
     if (hd && isMac(this.space?.id)) return line({ text: this.heapInsp ? `Let go to record ${shown(hd.label)} in ${MAC_NAME}: comet-core then records what it runs anywhere on this Mac` : `Drop it on the process Inspector to record ${shown(hd.label)} in ${MAC_NAME}`, click: null }, keys);
     if (hd) { const other = hd.space !== (this.space?.id ?? null) ? shown(String((spaces() ?? []).find(x => x.id === hd.space)?.name ?? hd.space)) : null;
-      return line({ text: `Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})` : ""}`, click: null }, keys); }
+      // ((CAP-2Ck, REV-CAP-2Ch's Low 2) In a pane that came back, what the pick closes first: at the end, a docked pane's hint
+      // line cut it before naming it ("…the comet pane in ap…" at 700 px).)
+      const say = `Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})` : ""}`;
+      return line({ text: other ? this.nav.pickLead(say) : say, click: null }, keys); }
     if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) return line({ text: this.note.text, click: null }, keys);
     // (Part B2) Typing in the search bar: what it does, and how to leave it.
     if (this.filters.typing) return line({ text: this.filters.typingWords(), click: null }, keys);
@@ -6834,6 +6909,11 @@ export class Monitor {
     if (io !== this.inspNow) { const was = this.inspNow; this.inspNow = io; if (was !== undefined) cx.timer.after(0, () => { this.lines.set_props({ key: this.pk }); this.portsMoved(); }); }
     // (The lines aren't drawn while the Inspector is hidden: none to move with the view.)
     if (!io) this.linesDrawn = null;
+    // ((CAP-2Cg; REV-CAP-2Ce's probe P2) A pane whose own close is asked draws nothing, its parts with it, until Herdr ends
+    // its copy: the closing pane's blank last frame (shutting; (CAP-2Ch) one Herdr never closes draws again SHUT_WAIT_MS on,
+    // ((CAP-2Cm) once Herdr shows no "Close space?"), unshut). What's above still runs: it follows to no space, letting its
+    // picture go.)
+    if (this.shutting()) return div().id("comet").size_full().bg(BG);
     // The map's area: the map (part M1's canvas), the nesting's control in its corner, (FP1) the Inspector floating over
     // it in every form; under it the strip "elsewhere" (fixed: it doesn't zoom or move).
     // ((RELOAD-2C) The handlers of this render are the copy's own (rootOn), which hold its key, never its Monitor.)

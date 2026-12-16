@@ -188,7 +188,7 @@
  [
   "N77 the new pane not recorded",
   "nav.js",
-  "    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, beside: d.beside, ...(d.point ? { point: d.point } : {}), at: Date.now() } });\n",
+  "    setShared(PANES, { ...liveRecords(), [d.token]: { pane: made.pane, beside: d.beside, ...(d.point ? { point: d.point } : {}), at: Date.now() } });\n",
   ""
  ],
  [

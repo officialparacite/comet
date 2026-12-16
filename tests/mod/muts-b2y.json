@@ -59,7 +59,7 @@
  ["B2Y59 (27, #116) a pane off screen stops recording after 60 s", "nav.js", "export const OFF_CLOSE_MS = 25000;", "export const OFF_CLOSE_MS = 60000;"],
  ["B2Y60 (28, #118) the ram layout named RAM", "words.js", "export const layoutWord = name => (name === \"ram\" ? \"CATALYST\" : String(name ?? \"\"));", "export const layoutWord = name => (name === \"ram\" ? \"RAM\" : String(name ?? \"\"));"],
  ["B2Y61 (29, #124) a HEAP row's drag followed 1.2 s", "main.js", "export const HEAP_DRAG = \"ram.track.drag\", HEAP_DRAG_MS = 120000;", "export const HEAP_DRAG = \"ram.track.drag\", HEAP_DRAG_MS = 1200;"],
- ["B2Y62 (29, #124) the drop words name another action", "main.js", "return line({ text: `Let go to track ${shown(hd.label)} in comet", "return line({ text: `Let go to follow ${shown(hd.label)} in comet"],
+ ["B2Y62 (29, #124) the drop words name another action", "main.js", "Let go to track ${shown(hd.label)} in comet", "Let go to follow ${shown(hd.label)} in comet"],
  ["B2Y-muts (section 10) settings: a kind not installed switches on", "settings.js", "      const can = k.installed || k.on;", "      const can = true;"],
  ["B2Y-muts (section 10) settings: no cost shown", "settings.js", "      const cost = [k.cost, rate].filter(Boolean).join(\" \\u00b7 \");", "      const cost = \"\";"],
  ["B2Y-muts (section 10) 2 comet.kb not set when the settings close (re-aimed MERGE-2M2d2: the close tells the window first)", "main.js", "    else if (this.window) { this.window.closed(); setShared(KB_BACK, { at: Date.now() }); }", "    else if (this.window) { this.window.closed(); }"],
