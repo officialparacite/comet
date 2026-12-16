@@ -1,0 +1,26 @@
+[
+ [
+  "PX-0 comment only (must survive)",
+  "treedraw.js",
+  "    // after a spell longer than its life the layout drawn back is from before the spell, so the rows that died meanwhile drew\n",
+  "    // after a spell longer than its life the layout drawn back was from before the spell, so the rows that died meanwhile drew\n"
+ ],
+ [
+  "PX-1 a still bar whose row's end has passed at its layout's goal (d456e64a: bars of 70-85% on the first frame back)",
+  "treedraw.js",
+  ": runs ? r.meter : Number.isFinite(end) && end <= (lu?.now ?? now) ? 0 : goal;",
+  ": runs ? r.meter : goal;"
+ ],
+ [
+  "PX-2 such a meter left out (its row, leaving, draws a new one at the goal: the review's warning)",
+  "treedraw.js",
+  "    if (!(goal > 0)) continue;\n    // ((SHOW-M) A library row's meter half bright, as its name.)\n",
+  "    if (!(goal > 0) || (Number.isFinite(Number(r.ends)) && Number(r.ends) <= (lu?.now ?? now) && !p0)) continue;\n    // ((SHOW-M) A library row's meter half bright, as its name.)\n"
+ ],
+ [
+  "PX-3 at its dot only when its end is past by its layout's clock (the layout from before the spell: never)",
+  "treedraw.js",
+  ": runs ? r.meter : Number.isFinite(end) && end <= (lu?.now ?? now) ? 0 : goal;",
+  ": runs ? r.meter : Number.isFinite(end) && end <= (Number(L?.now) || -Infinity) ? 0 : goal;"
+ ]
+]

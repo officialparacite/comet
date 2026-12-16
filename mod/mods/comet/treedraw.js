@@ -783,7 +783,11 @@ export function listMeters(L, G, P, ui = {}) {
     const backAt = again ? (keep ? Number(held.id.slice(held.id.lastIndexOf("~") + 1)) : end) : runs && !down ? end : NaN;
     if (keep && again) { held.back = false; mv?.soon(now + LATER_MS); }
     if (down && run.dur == null) run.dur = Math.max(1, Math.round((runs ? end : Number(run.id.slice(run.id.lastIndexOf("~") + 1))) - lu.now));
-    const level = Number.isFinite(backAt) ? Math.max(0, (backAt - (lu?.now ?? now)) / ((Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000)) : runs ? r.meter : goal;
+    // ((POLISH-2Cf, REV-POLISH-2Cd's issue 3) A still bar whose row's end has passed at its dot, the width a run-down ends at:
+    // after a spell longer than its life the layout drawn back is from before the spell, so the rows that died meanwhile drew
+    // bars at that layout's goal (70-85% of the bar) until the death's layout, and left with them (a leaving row keeps the
+    // meter drawn last render).)
+    const level = Number.isFinite(backAt) ? Math.max(0, (backAt - (lu?.now ?? now)) / ((Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000)) : runs ? r.meter : Number.isFinite(end) && end <= (lu?.now ?? now) ? 0 : goal;
     let el = div().id(id).absolute().left(x).top(y + mt).h(hh)
       .w(down ? hh : Math.max(hh, mw * Math.min(1, level))).rounded(hh / 2).opacity(late ? 0 : 0.85 * Math.max(0, Math.min(1, a)));
     if (ui.springs !== false && !mo?.jump) el = asRun ? glided(el.spring("top", ROW_SPRING), Boolean(G.glides), "left") : glided(el.spring("width", METER_SPRING).spring("top", ROW_SPRING), Boolean(G.glides), "left");

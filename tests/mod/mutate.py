@@ -367,6 +367,9 @@ LIST_SUITES["muts-polish2cf-bright.json"] = "polish2c.mjs"
 # ((POLISH-2Cf, REV-POLISH-2Cd's issue 2) A running meter after a resize drawn again from its new width (treedraw.js listMeters'
 # MW): polish2c.mjs (POLISH_ONLY=first,meters).)
 LIST_SUITES["muts-polish2cf-resize.json"] = "polish2c.mjs"
+# ((POLISH-2Cf, REV-POLISH-2Cd's issue 3) A row whose life ran out while comet was away draws no bar: its still meter at its dot
+# (treedraw.js listMeters): polish2c.mjs (POLISH_ONLY=first,meters).)
+LIST_SUITES["muts-polish2cf-dead.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

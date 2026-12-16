@@ -41,6 +41,8 @@
 //   first     ((POLISH-2Ce, REV-POLISH-2Cc's issue 2) every running meter, as Herdr shows it, within 1% of the life its row
 //             has left from its first frame: a build-up, renewed after a spell, a long tree's, scrolled back (treedraw.js);
 //             ((POLISH-2Cf, REV-POLISH-2Cd's issue 2) and after a resize, narrower and wider, a docked pane and the layout;
+//             ((POLISH-2Cf, REV-POLISH-2Cd's issue 3) a row whose life ran out while away: its meter at its dot from the first
+//             frame back;
 //   zoomrec   ((POLISH-2Ce, the lead's call on REV-POLISH-2Cc's issue 3) behind a zoomed neighbour alone the space stays
 //             recorded (no close, no hint of a stop) while nothing is asked or drawn; a tab not shown keeps the 25 s rule;
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
@@ -1212,8 +1214,13 @@ if (on("first")) {
   // new width (treedraw.js listMeters' MW). 60b4d98e kept each one's old run-down: -12.7% and -24.9% of the bar in the pane,
   // for the rest of its row's life.)
   const SIZES = { resize: [[900, 700], [700, 700], [1100, 700]], "resize-own": [[1800, 1100], [1300, 900], [2300, 1200]] };
-  // (POLISH_FIRST=nvim, long, resize or resize-own: one of them.)
-  for (const key of ["nvim", "long", "resize", "resize-own"]) {
+  // ((POLISH-2Cf, REV-POLISH-2Cd's issue 3) And "dead": a docked pane over nvim's build-up, every light landed, off screen 12 s
+  // (longer than every row's life: comet's own layout shown), back. Every meter of a row whose end has passed (by its row's end
+  // with the lights the flow took) at its dot from the first frame back, and while that row leaves. 60b4d98e drew them at the
+  // goal of the layout from before the spell (bars of 70-85%) until the death's layout, and they left with those bars.)
+  const DOT = 0.5;
+  // (POLISH_FIRST=nvim, long, resize, resize-own or dead: one of them.)
+  for (const key of ["nvim", "long", "resize", "resize-own", "dead"]) {
     if (process.env.POLISH_FIRST && process.env.POLISH_FIRST !== key) continue;
     const own = key === "resize-own", Z = SIZES[key] ?? [[900, 700]];
     const w = await world({ pics: [], history: "off", size: Z[0], ...(own ? { shared: { layout: "comet" } } : { props: { dock: "tokR" }, shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } }) });
@@ -1254,6 +1261,37 @@ if (on("first")) {
       await S.settle(); sim.away(); w.draw(); look();
       w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
       await frames(5000);
+    } else if (key === "dead") {
+      phase = "the build-up";
+      for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k)); await frames(500); }
+      await frames(2500);
+      S.setShared("layout", "comet");
+      for (let t = 0; t < 12000; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+      S.setShared("layout", "ram"); S.call(w.root, "event", cx => cx.notify());
+      await S.settle(); sim.away(); w.draw();
+      // (Each meter drawn of a row whose end has passed: on the first frame back by the layout drawn then (its rows' ends,
+      // lights included), after it by the ids seen dead then (a leaving row keeps its id).)
+      const ends = m.lifeEnds?.(), now0 = m.now(), deadIds = new Set(), seenDead = new Set(), wide = [];
+      const deadLook = tag => {
+        for (const nd of w.tree().all) {
+          const id = String(S.idOf(nd) ?? "");
+          if (!id.startsWith("meter:")) continue;
+          const rid = id.slice(6, id.indexOf("~list")), r = (m.L?.rows ?? []).find(x => String(x.id) === rid), e = r ? ends?.get(r.key) : undefined;
+          if (tag === "the first frame back" && Number.isFinite(e) && e <= now0) deadIds.add(id);
+          if (!deadIds.has(id)) continue;
+          seenDead.add(id);
+          const v = sim.at(nd, "w"), hh = opv(nd, "h");
+          if (v > hh + DOT) wide.push(`${tag}: ${id.slice(6, 46)} at ${v.toFixed(1)} px, its dot ${hh.toFixed(1)}`);
+        }
+      };
+      deadLook("the first frame back");
+      w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+      for (let t = 16; t <= 1000; t += 16) { await w.frame(16); deadLook(`+${t} ms`); }
+      assert(deadIds.size >= 3, `(meters of rows whose end passed while away, on the first frame back: ${deadIds.size})`);
+      assert.deepEqual(wide.slice(0, 6), [], `every meter of a row whose end passed while away at its dot from the first frame back, and while it leaves (${wide.length} meter-frames wider)`);
+      noErrors(w);
+      pass(`a row whose life ran out while comet was away (12 s) draws no bar: its meter at its dot from the first frame back and while it leaves (${deadIds.size} such meters)`);
+      continue;
     } else if (SIZES[key]) {
       phase = "the build-up";
       for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k)); await frames(500); }
