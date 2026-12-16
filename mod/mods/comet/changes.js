@@ -24,6 +24,8 @@
 import { ruleAt } from "./rowlife.js";
 // ((CLOSE-RUNS) The run table each picture handed has (runs.js): made from the procs an answer set and let go.)
 import { runsWhole, runsApply, runsMark } from "./runs.js";
+// ((RELOAD-2Cb) This build's series tables let go when a newer build takes over, if this one never did (build.js endBefore).)
+import { atEnd } from "./build.js";
 
 // FNV-1a 32 over the UTF-16 code units of S (Math.imul keeps it in 32 bits, as the engine's u32 wrapping multiply).
 // ((SHOW-M6) A who row's fields past its time (its kinds' newest times, changes-protocol.md "Per-kind times in a file's who
@@ -285,6 +287,8 @@ const shareGone = T => { if (SHARES.get(T.key) === T) SHARES.delete(T.key); T.f.
 const forget = R => { for (const T of R.values()) { T.f.clear(); T.o.clear(); T.users = 0; } R.clear(); };
 /** (main.js takeOver) The build before's series tables let go (its module stays in the VM after a reload); this
  * build's on globalThis from now. */
+// ((RELOAD-2Cb) As sharesTakeOver lets go of the build before's, for a newer build's take-over (build.js endBefore).)
+atEnd(() => forget(SHARES));
 export function sharesTakeOver() {
   const old = globalThis[SHARE];
   if (old instanceof Map && old !== SHARES) forget(old);

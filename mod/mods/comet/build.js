@@ -20,5 +20,27 @@ export function takeOver() {
 // ((RENDERCUT-2Cc) Or module state kept as one, with its size and clear(): pump.js's timer, main.js's render mark.)
 /** Cache M (a Map or a Set), kept for this build only: emptied when the next build takes over. */
 export const keep = m => { CACHES.add(m); return m; };
+// ((RELOAD-2Cb) Every build this VM loaded, oldest first, each with its caches and its modules' let-go (atEnd: main.js's
+// PARTS, histories and late stores, polls.js's polls, changes.js's series tables, feed.js's Feeds). A take-over lets go of
+// every build loaded before it (endBefore), not only of the one that took over last, which the take-overs find on
+// globalThis: a build none of whose copies drew (a hot reload with comet's layout closed and its docked pane's tab not
+// shown, then another reload before the pane showed) never took over, so the take-over after it let go of the build before
+// it and left this one's views in its PARTS, a Monitor and all it holds, for the VM's life.)
+const LOADS_KEY = "comet.loads";
+const LOAD = { me: ME, ends: [] };
+{ const L = globalThis[LOADS_KEY]; if (Array.isArray(L)) L.push(LOAD); else globalThis[LOADS_KEY] = [LOAD]; }
+/** F lets go of a module's state of this build once a newer build takes over (endBefore). */
+export const atEnd = f => { LOAD.ends.push(f); return f; };
+/** The last step of this build's take-over (main.js takeOver): every build loaded before this one let go, once each, as
+ * the take-overs let go of the build before (its caches emptied, its modules' ends run), and dropped from the list. */
+export function endBefore() {
+  const L = globalThis[LOADS_KEY], i = Array.isArray(L) ? L.indexOf(LOAD) : -1;
+  if (i <= 0) return;
+  for (const b of L.splice(0, i)) {
+    for (const m of b.me.caches) { try { m.clear(); } catch (_) { /* not a cache */ } }
+    b.me.caches.clear();
+    for (const f of b.ends) { try { f(); } catch (_) { /* that build's own */ } }
+  }
+}
 /** (For the checks) The build that took over last in this VM: {caches, n} (n 1 for the first). */
 export const build = () => globalThis[K];

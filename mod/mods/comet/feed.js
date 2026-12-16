@@ -25,6 +25,8 @@
 // it go at its loop's stand-down, after it left this Feed: the views left then take one whole picture (their next changes
 // answer misfits once on the Book let go, and the whole picture is asked), a cost of a rare moment no lone view pays.
 // feedLeave doesn't clear the Book: follow() runs it too, and there that cost a second whole picture.
+// ((RELOAD-2Cb) This build's Feeds let go when a newer build takes over, if this one never did (build.js endBefore).)
+import { atEnd } from "./build.js";
 const K = "comet.feeds";
 const FEEDS = new Map();
 // (TEST-ONLY switch: off, every view keeps a Book of its own, as before SHARE-2C.)
@@ -50,6 +52,8 @@ export function feedsTakeOver() {
   if (old instanceof Map) { for (const F of old.values()) feedEnd(F); old.clear(); }
   globalThis[K] = FEEDS;
 }
+// ((RELOAD-2Cb) As feedsTakeOver lets go of the build before's, for a newer build's take-over (build.js endBefore).)
+atEnd(() => { for (const F of FEEDS.values()) feedEnd(F); FEEDS.clear(); });
 /** (For the checks) the Feeds by space. */
 export const feedsNow = () => FEEDS;
 /** (TEST-ONLY: a check's world starts with none, as a new Herdr does.) */

@@ -124,7 +124,7 @@ import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, file
 import { pollJoin, pollLeave, pollAsk, pollsNow, forgetPolls, pollsTakeOver, pollsCut, pollJoined, pollJoinMs } from "./polls.js";
 // ((SHARE-2C) One Book and one picture per space for every view of it (feed.js).)
 import { FEED_ON, feedJoin, feedLeave, feedJoinable, feedAsk, feedAskEnd, feedAskDrop, feedPublish, feedsTakeOver, feedsNow, forgetFeeds, JOIN_SLACK_MS, FEED_POLL_MS } from "./feed.js";
-import { takeOver as cachesTakeOver, keep } from "./build.js";
+import { takeOver as cachesTakeOver, keep, atEnd, endBefore } from "./build.js";
 // ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
 import { logOf, logLeave, coldOf, coldParts } from "./treevis.js";
 import { whoFiles, halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
@@ -176,6 +176,8 @@ function takeOver() {
   sharesTakeOver();
   // ((SHARE-2C) And the build before's Feeds (feed.js).)
   feedsTakeOver();
+  // ((RELOAD-2Cb) And every build loaded before this one, one that never took over among them (build.js endBefore).)
+  endBefore();
 }
 // $EDITOR (or $VISUAL) on the file, its words as git reads them, the file one
 // argument (RAM's Files' EDIT); a ~ or $TMPDIR path as comet writes it is
@@ -407,6 +409,9 @@ const HISTORIES = new Map();
 // shown again) finds it, so rows a view drew and saw die aren't taken for late ones (REV-MOD-2C2 finding 5). The newest
 // LATE_SPACES spaces' (lateOf); on globalThis as PARTS is, the build before's let go by this build's first Monitor.)
 const LATES = new Map();
+// ((RELOAD-2Cb) This build's PARTS, histories and late stores let go when a newer build takes over, as takeOver lets go of
+// the build before's, if this one never took over (build.js endBefore: a build none of whose copies drew).)
+atEnd(() => { PARTS.clear(); HISTORIES.clear(); LATES.clear(); });
 // ((MOD-2C3d, REV-MOD-2C3c finding 5) How long a folder with a key in comet.tree.open may have no row before its key goes
 // (at the next chevron click in its space: toggleRow).)
 export const OPEN_GONE_MS = 3_600_000;

@@ -15,6 +15,8 @@
 // drawn through its own Task cx, whose render's timer wakes it, main.js feedRun), then takes the answer kept on the ask.
 // An ask given up (its view stopped polling or closed, its reading cut off) wakes them the same way, to ask themselves.)
 import { core } from "./engine.js";
+// ((RELOAD-2Cb) This build's polls let go when a newer build takes over, if this one never did (build.js endBefore).)
+import { atEnd } from "./build.js";
 import { JOIN_SLACK_MS, FEED_POLL_MS } from "./feed.js";
 import { SpaceIndex } from "./history.js";
 
@@ -37,6 +39,8 @@ export function pollsTakeOver() {
   if (old instanceof Map) { for (const P of old.values()) letGo(P); old.clear(); }
   globalThis[K] = POLLS;
 }
+// ((RELOAD-2Cb) As pollsTakeOver lets go of the build before's, for a newer build's take-over (build.js endBefore).)
+atEnd(() => { for (const P of POLLS.values()) letGo(P); POLLS.clear(); });
 
 /** A view's poll of space ID: its own record of it (main.js bgLoop's B: {id, pic, got, seq, run, stop, wake}; M its
  * monitor, which wakes it in its own copy: woken) and the space's poll, shared with every view polling it (B.poll: {subs,

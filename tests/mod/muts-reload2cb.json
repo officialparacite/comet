@@ -46,5 +46,29 @@
   "main.js",
   "    const m = PARTS.get(this.key);\n    renderIn(this, m, cx);",
   "    const m = this.drew = PARTS.get(this.key);\n    renderIn(this, m, cx);"
+ ],
+ [
+  "RL2CB-8 (c) the take-over lets go of the build before it only (endBefore not called: 8ac49200's)",
+  "main.js",
+  "  endBefore();\n",
+  "\n"
+ ],
+ [
+  "RL2CB-9 (c) endBefore lets go of no build",
+  "build.js",
+  "  if (i <= 0) return;",
+  "  if (i <= 0 || i > 0) return;"
+ ],
+ [
+  "RL2CB-10 (c) a build's end leaves its PARTS",
+  "main.js",
+  "atEnd(() => { PARTS.clear(); HISTORIES.clear(); LATES.clear(); });",
+  "atEnd(() => { HISTORIES.clear(); LATES.clear(); });"
+ ],
+ [
+  "RL2CB-11 (c) a build's Feeds not let go at its end (their holders: its Monitors)",
+  "feed.js",
+  "atEnd(() => { for (const F of FEEDS.values()) feedEnd(F); FEEDS.clear(); });",
+  "atEnd(() => { });"
  ]
 ]
