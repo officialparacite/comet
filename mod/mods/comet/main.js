@@ -62,7 +62,7 @@ import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, setti
 import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
-import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough } from "./lens.js";
+import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry } from "./lens.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, switchKeeps, freshForget, calmPlace, macForget, MAC_CHANGED } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
@@ -5939,12 +5939,20 @@ export class Monitor {
     return it.kind === "circle" ? inspectProc(it.pr, pic, this.L, now) : inspectBox(it, pic, now);
   }
   // ((B2-Y) Tree row R's picture entry by its key first, the engine's path (the space's own files are space-relative there;
-  // the row's `path` is the tree's spelling, ~/… or $TMPDIR/…), then by its path; null when none.)
+  // the row's `path` is the tree's spelling, ~/… or $TMPDIR/…), then by its path; null when none.) ((TRACK-2Cc, REV-TRACK-2C's
+  // Medium 3) Through the narrowing as the tree took the row (tree.js take: the target's touches alone, procEntry; one it
+  // never touched the map's bare entry), so a picked file's card in a narrowed view names no other terminal's process.)
   rowEntry(r) {
     const pic = this.pic;
     if (!pic || !r) return null;
     const at = p => p == null ? null : (pic.files ?? []).find(x => x?.path === p) ?? (pic.outside ?? []).find(x => x?.path === p) ?? null;
-    return at(r.key) ?? at(r.path);
+    return this.narrowEntry(at(r.key) ?? at(r.path));
+  }
+  // ((TRACK-2Cc) Entry E as the drawn layout's narrowing has it (its lens with a target: a tracked terminal's or a search's):
+  // the target's touches alone, or the map's bare entry when it never touched it; E itself when nothing narrows.)
+  narrowEntry(e) {
+    const NV = this.L?.lens?.procs ? this.L.lens : null;
+    return NV !== null && e ? procEntry(e, NV) ?? bareEntry(e) : e ?? null;
   }
   // ((M1) A picked tree row (a file row's click, a files Inspector row's) shown as the box it stands for (words.js
   // inspectBox): its picture entry, its colour as a box's (a box's by is its toucher's colour, a row's the process id), a

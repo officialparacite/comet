@@ -947,4 +947,34 @@ if (on(11)) {
   pass("11: untracking (or clearing a search) never empties the files Inspector: at every frame the target's rows stay listed and the Inspector never says 0 live files while the other rows wait for their lights");
 }
 
+// ---- 12. ((TRACK-2Cc, REV-TRACK-2C's Medium 3) a picked file's card in a narrowed view names the target's touches alone -----
+// (A file row's click picks row:<key>, and its card was built from the whole picture's entry: tracking T3, src/shared.rs's
+// card named ssh and its write.) T3 tracked in the layout, T3's rg reading src/shared.rs, which T1's ssh writes: picked by its
+// files Inspector row's click and by its tree row: the card names rg's read alone (one who row, rg's; no ssh, no write).
+// Untracked: ssh's write in it again (a guard). Fails on f7d438c5.
+if (on(12)) {
+  const { w, all, m } = await open("layout");
+  await busy(w, all, 600, { rg: true });
+  await dropOnButton(all);
+  await busy(w, all, 2000, { rg: true });
+  const pick = async how => {
+    if (how === "files") await w.click("files-row:src/shared.rs");
+    else { const k = m.L?.rowOf?.get("src/shared.rs"); assert(k !== undefined, "(12: src/shared.rs has a tree row)"); S.call(w.root, "event", cx => m.select(`row:${k}`, cx)); }
+    await all(); await all(10);
+    return { card: text(w.byId("comet-inspector")), who: w.ids(x => x.startsWith("insp-who:")) };
+  };
+  for (const how of ["files", "tree"]) {
+    const { card, who } = await pick(how);
+    assert(String(m.sel ?? "").startsWith("row:") && !card.includes("ssh") && !card.includes("written") && JSON.stringify(who) === JSON.stringify([`insp-who:${RG}`]),
+      `12 ${how === "files" ? "its files Inspector row clicked" : "its tree row picked"}, T3 tracked: src/shared.rs's card names rg's read alone (f7d438c5: ${JSON.stringify({ who, card: card.slice(0, 160) })})`);
+    S.call(w.root, "event", cx => m.select(null, cx)); await all(); await all(10);
+  }
+  await w.click("top-track-x");
+  await busy(w, all, 300, { rg: true });
+  const { card, who } = await pick("files");
+  assert(card.includes("ssh") && card.includes("written") && who.includes(`insp-who:${SSH}`) && who.includes(`insp-who:${RG}`), `(12: untracked, the card names ssh's write and rg's read: ${JSON.stringify({ who, card: card.slice(0, 160) })})`);
+  noErrors(w);
+  pass("12: a picked file's card in a narrowed view names the target's touches alone (its files Inspector row clicked, its tree row picked); untracked, every process's again");
+}
+
 console.log(`\n${passed} passed`);
