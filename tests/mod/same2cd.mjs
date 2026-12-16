@@ -214,10 +214,19 @@ const unnamed = frames.flatMap((h, i) => h !== base[i] && !at.has(i) ? [i] : [])
 const first = unnamed.length ? unnamed[0] : -1;
 assert(first === -1, `Busy folders open off: frame ${first} of ${frames.length} differs from COMET_BASE's (${base.length} frames; ${frames[first]} against ${base[first]}) and isn't named (scene ${scene}${named.length ? "" : `, which ${NAMED_FILE ? "same2cd-named.json" : "SAME2CD_NAMED=0"} names none`}); all the frames that differ and aren't named: ${runs(unnamed)}`);
 for (const [a, b, commit, why, M] of named) {
-  const same = [], other = [], mf = measured.get(M) ?? frames;
-  for (let i = a; i <= b; i++) { if (frames[i] === base[i]) same.push(i); else if (frames[i] !== mf[i]) other.push(i); }
-  assert(same.length === 0, `Busy folders open off: the difference named at frames ${a}-${b} (${commit}: ${why}) doesn't show at ${runs(same)}: this build draws the base's frames there (${NF.base}, the list's base), so the change named there (${commit}) is lost from this build (scene ${scene})`);
-  assert(other.length === 0, `Busy folders open off: ${other.length > 1 ? "frames" : "frame"} ${runs(other)} of the difference named at ${a}-${b} (${commit}: ${why}) ${other.length > 1 ? "aren't the frames" : "isn't the frame"} the build it was measured on draws (${M}): this build draws ${other.length > 1 ? "them" : "it"} otherwise than both COMET_BASE and that build (scene ${scene}). A drawing meant to differ there is measured again (tests/mod/same2cd-measure.py) and named with its own reason.`);
+  // ((SAME-2Cb, REV-SAME-2C's issue 1) A named frame that the measured build itself draws as the base's is the list's
+  // mistake (a range too wide, or one gone stale after a change to the tests or the scene), not a change lost from this
+  // build. On the measured build's own files (no child: its frames are this build's) every such frame is that; a change is
+  // lost only where the measured build draws otherwise than the base and this build doesn't.)
+  const lost = [], stale = [], other = [], mm = measured.get(M), own = mm === null, mf = mm ?? frames;
+  for (let i = a; i <= b; i++) {
+    if (frames[i] === base[i]) (mf[i] === base[i] ? stale : lost).push(i);
+    else if (frames[i] !== mf[i]) other.push(i);
+  }
+  const both = other.filter(i => mf[i] === base[i]);
+  assert(lost.length === 0, `Busy folders open off: the difference named at frames ${a}-${b} (${commit}: ${why}) doesn't show at ${runs(lost)}: this build draws the base's frames there (${NF.base}, the list's base), where the build it was measured on (${M}) doesn't, so the change named there (${commit}) is lost from this build (scene ${scene})`);
+  assert(other.length === 0, `Busy folders open off: ${other.length > 1 ? "frames" : "frame"} ${runs(other)} of the difference named at ${a}-${b} (${commit}: ${why}) ${other.length > 1 ? "aren't the frames" : "isn't the frame"} the build it was measured on draws (${M}): this build draws ${other.length > 1 ? "them" : "it"} otherwise than both COMET_BASE and that build (scene ${scene})${both.length ? `, and at ${runs(both)} that build draws the base's frames, so the list's range is wrong there too` : ""}. A drawing meant to differ there is measured again (tests/mod/same2cd-measure.py) and named with its own reason.`);
+  assert(stale.length === 0, `Busy folders open off: the list's range is wrong at ${runs(stale)} of the difference named at frames ${a}-${b} (${commit}: ${why}): the build it was measured on (${M}${own ? ", whose .js files this build has" : ""}) draws the base's frames there too (${NF.base}, the list's base), as this build does, so nothing named differs there and nothing is missing from this build. The range is too wide there, or went stale after a change to the tests or the scene: measure it again (tests/mod/same2cd-measure.py measure prints each run where ${short(M)} differs from the base) (scene ${scene})`);
 }
 const nN = named.reduce((s, [a, b]) => s + b - a + 1, 0);
 // ((MEM-2C3) How the pane's asks were answered (changes, whole), so a run on the old engine shows which way it went.)
