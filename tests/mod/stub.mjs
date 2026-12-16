@@ -372,8 +372,18 @@ export function open(Root, props, pane = null) {
   const { cx } = makeCx(v, "event", true, INIT_AMBIENT), was = [h.phase, h.copy];
   h.phase = "event"; h.copy = copy; const cv0 = h.curView; h.curView = v;
   // Herdr gives init no props (read props() there).
-  try { v.init?.(undefined, cx); } finally { [h.phase, h.copy] = was; h.curView = cv0; }
+  // ((RELOAD-2Cc) An init that throws: Herdr releases the new generation (engine/quickjs/mod.rs instantiate_for_view ->
+  // release_application_generation -> cancel_application_tasks), so nothing the init set going runs: its timers, sleeps
+  // and pending execs go, as a closed copy's do (closeOnce), with no close().)
+  try { v.init?.(undefined, cx); } catch (e) { initFailed(h, copy, v); throw e; } finally { [h.phase, h.copy] = was; h.curView = cv0; }
   return v;
+}
+function initFailed(h, copy, view) {
+  for (const [v, c] of h.viewCopy) if (c === copy) h.dead.add(v);
+  h.dead.add(view);
+  h.deadCopies.add(copy);
+  h.timers = h.timers.filter(t => !h.dead.has(t.view) && !h.deadCopies.has(t.copy));
+  for (const w of h.core?.waiting ?? []) if (h.dead.has(w.view) || h.deadCopies.has(w.view)) w.drop = true;
 }
 // ((CHECKS-2Cg) Copy VIEW is the one in mod pane PANE (a copy a world opened itself: open()'s PANE after the fact).)
 export function inPane(view, pane) { const c = H().viewCopy.get(view); if (c) c.pane = pane ?? null; }

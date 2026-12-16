@@ -302,6 +302,14 @@ LIST_SUITES["muts-merge2m2g.json"] = "share2c.mjs"
 # ((RELOAD-2C) A hot reload with comet's layout shown and a docked pane not drawn: Herdr keeps each root's last handlers,
 # and the build before's Monitors are collected all the same (main.js rootOn): soak.mjs 20. Run with SOAK_ONLY=20.)
 LIST_SUITES["muts-reload2c.json"] = "soak.mjs"
+# ((RELOAD-2Cb) And the part objects of the nested views a kept root snapshot names (spec.rs ChildViewSpec): none holds
+# its Monitor or its List (list.js watchWorld's count in a box of its own): soak.mjs 20, SOAK_ONLY=20; the count itself
+# still told apart from other asks: fb2.mjs.)
+LIST_SUITES["muts-reload2cb.json"] = "soak.mjs"
+LIST_SUITES["muts-reload2cb-fb2.json"] = "fb2.mjs"
+# ((RELOAD-2Cc) REV-RELOAD-2Cb's follow-ups: a reload's own sweep (Comet.init's 0 ms timer), the never-drawn build's state
+# let go, the let-go's order: soak.mjs 20 (c), SOAK_ONLY=20.)
+LIST_SUITES["muts-reload2cc.json"] = "soak.mjs"
 # ((MERGE-2M2i) The files strip's count told as the rows change (main.js filesShown, list.js stripEl's drawn count), the
 # open "…" menu's Look row after a Look change made elsewhere, and a render's shared write failing the world (harness.mjs):
 # told2c.mjs. The strip's entries are caught by layout2c 10f too (COMET_SUITE=layout2c.mjs LAYOUT2C_ONLY=10).)

@@ -124,7 +124,7 @@ import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, file
 import { pollJoin, pollLeave, pollAsk, pollsNow, forgetPolls, pollsTakeOver, pollsCut, pollJoined, pollJoinMs } from "./polls.js";
 // ((SHARE-2C) One Book and one picture per space for every view of it (feed.js).)
 import { FEED_ON, feedJoin, feedLeave, feedJoinable, feedAsk, feedAskEnd, feedAskDrop, feedPublish, feedsTakeOver, feedsNow, forgetFeeds, JOIN_SLACK_MS, FEED_POLL_MS } from "./feed.js";
-import { takeOver as cachesTakeOver, keep } from "./build.js";
+import { takeOver as cachesTakeOver, keep, atEnd, endBefore } from "./build.js";
 // ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
 import { logOf, logLeave, coldOf, coldParts } from "./treevis.js";
 import { whoFiles, halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
@@ -176,6 +176,8 @@ function takeOver() {
   sharesTakeOver();
   // ((SHARE-2C) And the build before's Feeds (feed.js).)
   feedsTakeOver();
+  // ((RELOAD-2Cb) And every build loaded before this one, one that never took over among them (build.js endBefore).)
+  endBefore();
 }
 // $EDITOR (or $VISUAL) on the file, its words as git reads them, the file one
 // argument (RAM's Files' EDIT); a ~ or $TMPDIR path as comet writes it is
@@ -407,6 +409,9 @@ const HISTORIES = new Map();
 // shown again) finds it, so rows a view drew and saw die aren't taken for late ones (REV-MOD-2C2 finding 5). The newest
 // LATE_SPACES spaces' (lateOf); on globalThis as PARTS is, the build before's let go by this build's first Monitor.)
 const LATES = new Map();
+// ((RELOAD-2Cb) This build's PARTS, histories and late stores let go when a newer build takes over, as takeOver lets go of
+// the build before's, if this one never took over (build.js endBefore: a build none of whose copies drew).)
+atEnd(() => { PARTS.clear(); HISTORIES.clear(); LATES.clear(); });
 // ((MOD-2C3d, REV-MOD-2C3c finding 5) How long a folder with a key in comet.tree.open may have no row before its key goes
 // (at the next chevron click in its space: toggleRow).)
 export const OPEN_GONE_MS = 3_600_000;
@@ -460,6 +465,9 @@ export const lateCaught = A => {
 export const FRAMES = { keys: true, chips: true };
 // (TEST-ONLY: a check's world starts with no view's history, as a new Herdr does.)
 export const forgetHistories = () => HISTORIES.clear();
+// ((RELOAD-2Cc) For the checks: the build's histories by view and its late stores by space.)
+export const historiesNow = () => HISTORIES;
+export const latesNow = () => LATES;
 // ((CRASH2) For the checks: the background polls by space; TEST-ONLY, a check's world starts with none.)
 export { pollsNow, forgetPolls };
 // ((SHARE-2C) For the checks: the Feeds by space; TEST-ONLY, a world starts with none; the switch (off: a Book a view).)
@@ -6938,6 +6946,14 @@ export default class Comet extends View {
     this.cx0 = null;
     // ((SHARE-2C) A wake from another copy before it fires (feedWake) asked when it fires, as a cut is.)
     cx?.timer?.after?.(0, c => { this.cx0 = c; if (this.cutEarly || this.feedEarly) { this.cutEarly = false; this.feedEarly = false; try { c.notify(); } catch (_) { /* closed or reloaded */ } } });
+    // ((RELOAD-2Cc, REV-RELOAD-2Cb's issue 1) Every build loaded before this one that never took over let go (build.js
+    // endBefore) at the reload, not at this build's first draw: each hot reload while no comet copy was drawn kept one more
+    // build's views until a copy drew (the stub: that draw freed 10.8, 22.2, 33.5 and 44.8 MB after 1 to 4 such reloads;
+    // now only the build that took over last is kept, however many). Herdr drops this timer when the init fails, and after
+    // a good init only the object's swap follows, so it fires in a copy whose new object is in. The build that took over
+    // last stays the take-overs' own until this build first draws (CRASH3's rule: a copy whose reload failed may be on
+    // screen running it).)
+    cx?.timer?.after?.(0, () => endBefore());
     const p = props() ?? {};
     if (p.role === "settings") this.window = new SettingsWindow(cx, p);
     // ((RENDERCUT-2Cd) The monitor knows its root: a cut of its copy wakes it (Monitor.renderCut, cutRun).)

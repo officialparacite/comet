@@ -159,6 +159,15 @@ export function stripHeadEl(cx, cy, color = MUTED, r = STRIP_HEAD_R) {
 }
 // ((FIXF-2) ms past its time after which a still pointer's re-hit timer that never ran is let go: rehitAt.)
 const REHIT_LOST_MS = 250;
+// ((RELOAD-2Cb) The rows' entity's set_props as List.watchWorld counts it: RAW (the entity's own) called on W, each ask
+// counted in the box ASKS. Made out here, in no method of the List, so it holds the box and never the List (V8 shares one
+// context among a scope's closures; QuickJS captures each variable). The entity is the MapPart's (its `world`), and Herdr
+// 0.1.21 keeps that part's script object while a kept root snapshot names its view (spec.rs ChildViewSpec: a strong
+// Entity<ScriptView>; a release clears the view's snapshots, not its object): a docked pane not drawn while comet's layout
+// shows keeps its root's snapshot of the build before across a hot reload, so a count kept on the List held that build's
+// List, its Monitor and the whole view (the smoke rl30-2c3 on 8ac49200: the pane's old view kept after the reloads at 415
+// and 830 s).)
+const worldCounted = (raw, w, asks) => p => { asks.n++; return raw.call(w, p); };
 export class List {
   constructor(m) {
     this.m = m;
@@ -413,10 +422,15 @@ export class List {
     if (!w || w === this.worldWatched) return;
     const raw = w.set_props;
     if (typeof raw !== "function") return;
-    this.worldWatched = w; this.worldRaw = null; this.worldAsks = 0; this.asksSeen = 0;
-    try { w.set_props = p => { this.worldAsks++; return raw.call(w, p); }; } catch { return; }
+    // ((RELOAD-2Cb) The count in a box the counting set_props holds (worldCounted), read through worldAsks: the entity
+    // holds nothing of this List.)
+    const asks = { n: 0 };
+    this.worldWatched = w; this.worldRaw = null; this.worldCount = asks; this.asksSeen = 0;
+    try { w.set_props = worldCounted(raw, w, asks); } catch { return; }
     if (w.set_props !== raw) this.worldRaw = p => raw.call(w, p);
   }
+  /** Every ask for the rows' render counted since the entity was watched (watchWorld's box). */
+  get worldAsks() { return this.worldCount?.n ?? 0; }
   /** Where the list's layer can be from NOW on while it glides to scroll S: [least, most]. ((SHOW-M3) Its spring modelled
    * (layAim: each new scroll aimed from where the layer is, its speed kept, as Herdr does; one farther than GLIDE_MOST px
    * from there cut): where it can be from now on (layReach), no longer every scroll since it last rested: with Settings ›

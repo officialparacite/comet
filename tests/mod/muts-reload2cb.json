@@ -1,0 +1,80 @@
+[
+ [
+  "RL2CB-0 (comment only) must survive",
+  "list.js",
+  "    // ((RELOAD-2Cb) The count in a box the counting set_props holds (worldCounted), read through worldAsks: the entity",
+  "    // ((RELOAD-2Cb)  The count in a box the counting set_props holds (worldCounted), read through worldAsks: the entity"
+ ],
+ [
+  "RL2CB-1 the rows' entity's counting set_props a closure over the List (8ac49200's: the MapPart Herdr keeps holds the List, so the Monitor)",
+  "list.js",
+  "    try { w.set_props = worldCounted(raw, w, asks); } catch { return; }",
+  "    try { w.set_props = p => { this.worldCount.n++; return raw.call(w, p); }; } catch { return; }"
+ ],
+ [
+  "RL2CB-2 the count's box the List itself",
+  "list.js",
+  "    const asks = { n: 0 };",
+  "    const asks = this; this.n = 0;"
+ ],
+ [
+  "RL2CB-3 the count's box holding the List",
+  "list.js",
+  "    const asks = { n: 0 };",
+  "    const asks = { n: 0, of: this };"
+ ],
+ [
+  "RL2CB-4 the rows' entity holding the List that watches it",
+  "list.js",
+  "    this.worldWatched = w; this.worldRaw = null; this.worldCount = asks; this.asksSeen = 0;",
+  "    this.worldWatched = w; w.watcher = this; this.worldRaw = null; this.worldCount = asks; this.asksSeen = 0;"
+ ],
+ [
+  "RL2CB-5 the uncounted asker kept on the rows' entity, a closure over the List",
+  "list.js",
+  "    if (w.set_props !== raw) this.worldRaw = p => raw.call(w, p);",
+  "    if (w.set_props !== raw) this.worldRaw = w.rawAsk = p => raw.call(this.worldWatched, p);"
+ ],
+ [
+  "RL2CB-6 the MapPart holding its Monitor",
+  "main.js",
+  "    if (m) m.mapPart = this;",
+  "    if (m) { m.mapPart = this; this.m = m; }"
+ ],
+ [
+  "RL2CB-7 a part holding the Monitor it last drew",
+  "main.js",
+  "    const m = PARTS.get(this.key);\n    renderIn(this, m, cx);",
+  "    const m = this.drew = PARTS.get(this.key);\n    renderIn(this, m, cx);"
+ ],
+ [
+  "RL2CB-8 (c) the take-over lets go of the build before it only (endBefore not called: 8ac49200's) (must survive (equivalent, RELOAD-2Cc): the reload's own sweep, each copy's init timer (main.js Comet.init), lets go of the builds before that never took over; the take-over's call is a backstop for a copy let go between its first draw and that timer, whose builds the next reload's sweep lets go of)",
+  "main.js",
+  "  endBefore();\n",
+  "\n"
+ ],
+ [
+  "RL2CB-9 (c) endBefore lets go of no build",
+  "build.js",
+  "  if (i <= 0) return;",
+  "  if (i <= 0 || i > 0) return;"
+ ],
+ [
+  "RL2CB-10 (c) a build's end leaves its PARTS",
+  "main.js",
+  "atEnd(() => { PARTS.clear(); HISTORIES.clear(); LATES.clear(); });",
+  "atEnd(() => { HISTORIES.clear(); LATES.clear(); });"
+ ],
+ [
+  "RL2CB-11 (c) a build's Feeds not let go at its end (their holders: its Monitors)",
+  "feed.js",
+  "atEnd(() => { for (const F of FEEDS.values()) feedEnd(F); FEEDS.clear(); });",
+  "atEnd(() => { });"
+ ],
+ [
+  "RL2CB-12 (c) every build taken for one that took over (endBefore leaves them all to the take-overs)",
+  "build.js",
+  "const LOAD = { me: ME, ends: [], took: false };",
+  "const LOAD = { me: ME, ends: [], took: true };"
+ ]
+]
