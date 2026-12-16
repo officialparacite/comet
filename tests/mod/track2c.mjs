@@ -2928,4 +2928,46 @@ if (on(31)) {
   pass("31: in views never narrowed each process's part of a row lights at its own cause (ssh's pencil with ssh's ripple, rg's eye once rg's cable has landed, or once rg's own ripple has run when it's rg's), the files Inspector and the chips with the parts drawn");
 }
 
+// ---- 32. ((FIX-2Cm, item 7; REV-FIX-2Ce's older two, FIX-2Ce's gaps 19 and 20) a row re-touched in every picture ------------
+// (a) ssh's cable born with its first write of src/n1.rs, a write of it in every picture (every 200 ms, 250 ms): the row lit
+// from the frame after its first ripple arrives (+1,000 ms: the cable lands at +600, the ripple runs 400) and at every frame
+// after. Its ripple's light came between a frame and the next take, and that take's ripple waited anew (flow.js ripple's
+// OLD: the light passed but never drawn): on e031d459 never lit at 200 ms, lit at +1,916 at 250. (b) Past the caps: ssh writes
+// five other files and then src/n1.rs in every picture (its write past the ripple caps: no ripple, one light): at every frame
+// the files Inspector lists src/n1.rs exactly while the tree draws it lit, and it lights; on e031d459 its light was put off
+// picture after picture while the files Inspector listed it at its first due (listed from +416, never lit).
+if (on(32)) {
+  const N1 = "src/n1.rs";
+  for (const per of [200, 250]) {
+    if (!part(`a${per}`)) continue;
+    const { w, all, m, take, frames } = await SP.open([RG]);
+    take([[RG, "src/t3.rs", "read", -40]]); await all(50); await frames(950);
+    const X = H().clock, seen = [];
+    for (let t = 0; t < 2500; t += 50) {
+      if (t % per === 0) take([[SSH, N1, "write", -30]], [SSH, RG]);
+      await all(50);
+      const L = SP.look(w.root, m, N1), c = String(m.flow.byId.get(SSH)?.color ?? "").slice(0, 7);
+      seen.push({ rel: Math.round(m.flow.now - X), lit: L !== null && String(L.frame).startsWith(c) && L.icons.includes("pencil") });
+    }
+    const i = seen.findIndex(x => x.lit), say = a => a.filter((x, j) => j % 2 === 0).slice(0, 14).map(x => `${x.rel}:${x.lit ? "lit" : "-"}`).join(" ");
+    assert(i >= 0 && seen[i].rel <= 1066 && seen.slice(i).every(x => x.lit), `32a src/n1.rs written every ${per} ms, ssh's cable born with its first write: lit from the frame after its first ripple arrives (+1,000 ms) and at every frame after (e031d459: ${say(seen.slice(15))})`);
+    noErrors(w);
+  }
+  if (part("b")) {
+    const { w, all, m, take, frames } = await SP.open([SSH, RG]);
+    take([[RG, "src/t3.rs", "read", -40], [SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950);
+    const X = H().clock, seen = [];
+    for (let t = 0; t < 2500; t += 50) {
+      if (t % 250 === 0) take([[SSH, "src/c1.rs", "write", -60], [SSH, "src/c2.rs", "write", -58], [SSH, "src/c3.rs", "write", -56], [SSH, "src/c4.rs", "write", -54], [SSH, "src/c5.rs", "write", -52], [SSH, N1, "write", -30]]);
+      await all(50);
+      const L = SP.look(w.root, m, N1), c = String(m.flow.byId.get(SSH)?.color ?? "").slice(0, 7);
+      seen.push({ rel: Math.round(m.flow.now - X), lit: L !== null && String(L.frame).startsWith(c) && L.icons.includes("pencil"), listed: idsIn(w.root).includes(`files-row:${N1}`) });
+    }
+    const off = seen.filter(x => x.lit !== x.listed), say = a => a.slice(0, 10).map(x => `${x.rel}:${x.lit ? "lit" : "-"}${x.listed ? "+listed" : ""}`).join(" ");
+    assert(seen.some(x => x.lit) && !off.length, `32b src/n1.rs written past the ripple caps in every picture: the files Inspector lists it exactly while the tree draws it lit, and it lights (e031d459: ${say(off)})`);
+    noErrors(w);
+  }
+  pass("32: a row re-touched in every picture lights as its first ripple arrives, though that light comes between a frame and the next take; past the ripple caps it lights at its first due, as the files Inspector lists it");
+}
+
 console.log(`\n${passed} passed`);

@@ -108,7 +108,7 @@
 "          if (!rr.mid) this.litSet(t.path, t.t, arrOf(rr));"
 ],
 [
-"FXM-19 (item 7) a ripple whose light came since the last drawn frame isn't taken over: the row re-touched every picture stays as last drawn (flow.js ripple's SEEN; track2c 31w)",
+"FXM-19 (item 7) a ripple whose light came since the last drawn frame isn't taken over: the row re-touched every picture stays as last drawn (flow.js ripple's SEEN; track2c 31w, 32a)",
 "flow.js",
 "    const seen = Math.min(this.now, this.drawnAt ?? this.now);",
 "    const seen = this.now;"
@@ -184,5 +184,17 @@
 "nav.js",
 "export const MAC_KEPT_PANE = \"Stays watched: \\u2026 \\u203a Watched all the time is on\";",
 "export const MAC_KEPT_PANE = \"Stays watched (\\u2026 \\u203a Watched all the time stops it)\";"
+],
+[
+"FXM-25 (item 7) the last drawn frame's clock not kept: a light that came between it and the next take never drawn (flow.js drew; track2c 32a)",
+"flow.js",
+"    this.drawnAt = this.now;\n",
+""
+],
+[
+"FXM-26 (item 7) a row touched again past the caps puts its light off, not lit at its first due (flow.js take's DUE; track2c 32b)",
+"flow.js",
+"at = due !== null && due < at0 ? due : at0,",
+"at = at0,"
 ]
 ]

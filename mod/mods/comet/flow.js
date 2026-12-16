@@ -685,8 +685,12 @@ export class Flow {
         // starts there) lights as its ripple would start, the cable landed: `/` lights as the cable lands, the rows after.)
         // ((MOD-2C4g) Nor sooner than its process's own latest light and row, from this picture or one before (a row whose
         // light still waits keeps it: touched again, it lights once, as its first ripple arrives).)
-        const isRoot = t.row.key === rootOf(L)?.key, mine = Boolean(c) && !sensT && !isRoot && this.lightAt(t.row.key, now) === null;
-        const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh = sensT || isRoot ? land : Math.max(shows, land, mine && c.sh > now ? c.sh : -Infinity);
+        const isRoot = t.row.key === rootOf(L)?.key, due = sensT || isRoot ? null : this.lightAt(t.row.key, now), mine = Boolean(c) && !sensT && !isRoot && due === null;
+        // ((FIX-2Cm, item 7; REV-FIX-2Ce's older finding) A row touched again past the caps before its light came lights as that
+        // light comes (DUE), as one touched again before its ripple arrived: re-touched past the caps in every picture, its light
+        // was put off picture after picture (the latest ripple of the new picture's touches before it), the tree never lighting
+        // it while the files Inspector listed it at its first due.)
+        const at0 = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), at = due !== null && due < at0 ? due : at0, sh = sensT || isRoot ? land : Math.max(shows, land, mine && c.sh > now ? c.sh : -Infinity);
         if (at > now) { this.lightLater(t.row.key, at, t.pr.id); this.litSet(t.path, t.t, at); }
         if (mine && !(c.lit >= at)) c.lit = at;
         if (sh > now && fresh.has(t.row.key)) for (const k of chainOf(L, t.row) ?? [t.row.key]) {
