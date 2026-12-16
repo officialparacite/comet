@@ -94,5 +94,23 @@
   "nav.js",
   "  moveLead(what, grows = null) { return this.capLead(what, this.movePlan(grows)); }",
   "  moveLead(what, grows = null) { return this.capLead(what, this.movePlan()); }"
+ ],
+ [
+  "CAP2CM-16 (REV-CAP-2Ck's Nit 1) a pane's dock button names the cap's plan only in a pane that came back, and there the tab rows' plan: \"Empties the comet pane in solo › 1\" while the New tab in solo row closes it",
+  "main.js",
+  "{ text: this.nav.dockLead(\"Move this pane to another tab or space\"), click: \"choose\" }",
+  "{ text: this.nav.pickLead(\"Move this pane to another tab or space\"), click: \"choose\" }"
+ ],
+ [
+  "CAP2CM-17 (REV-CAP-2Ck's Nit 1) dockLead names the tab rows' plan alone, as if no New tab row added a tab",
+  "nav.js",
+  "    const plans = [this.movePlan(), ...(spaces() ?? []).map(s => this.movePlan(s.id))];",
+  "    const plans = [this.movePlan()];"
+ ],
+ [
+  "CAP2CM-18 (CAP-2Cm) dockLead names what any row does, not what every row does",
+  "nav.js",
+  "plans[0][key].filter(p => plans.every(q => q[key].some(x => x.pane === p.pane)))",
+  "plans[0][key].filter(p => plans.some(q => q[key].some(x => x.pane === p.pane)))"
  ]
 ]

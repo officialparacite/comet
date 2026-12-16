@@ -952,10 +952,19 @@ export class Nav {
   // the move closed the comet pane alone in solo's only tab (the review's probe 47), and nothing of a second comet pane it
   // closed. GROWS: a New tab row's space (CAP-2Cl).)
   moveLead(what, grows = null) { return this.capLead(what, this.movePlan(grows)); }
-  // ((CAP-2Cj, the lead's call 2 on CAP-2Ci) WHAT, a pick's words (the @ list's rows, a tab's, a HEAP row held over the pane)
-  // ((CAP-2Ck) and its dock button's, in a pane that came back (cameBack): a pick there makes it the one kept (point), so they
-  // say what the cap will close or empty, as a move's words do (capLead, this pane spared); WHAT alone in any other pane,
-  // whose pick changes nothing else.)
+  // ((CAP-2Cm, REV-CAP-2Ck's Nit 1) WHAT, a pane's dock button's words, in every pane: the button opens Dock where?, whose rows
+  // move this pane to a tab (one plan: movePlan()) or to a new tab of a space (each its own: GROWS), so it names only what
+  // every one of them does, the panes each plan closes and those each empties. It said a comet pane alone in its space's only
+  // tab "stays, showing nothing" while the New tab row into that space closes it (the review's probe 46). Rows that move
+  // nothing (this pane's own tab, a tab with a comet already) are counted too: it may name less, never what a move won't do.)
+  dockLead(what) {
+    const plans = [this.movePlan(), ...(spaces() ?? []).map(s => this.movePlan(s.id))];
+    const every = key => plans[0][key].filter(p => plans.every(q => q[key].some(x => x.pane === p.pane)));
+    return this.capLead(what, { shut: every("shut"), empty: every("empty") });
+  }
+  // ((CAP-2Cj, the lead's call 2 on CAP-2Ci) WHAT, a pick's words (the @ list's rows, a tab's, a HEAP row held over the pane),
+  // in a pane that came back (cameBack): a pick there makes it the one kept (point), so they say what the cap will close or
+  // empty, as a move's words do (capLead, this pane spared); WHAT alone in any other pane, whose pick changes nothing else.)
   pickLead(what, grows = null) { const mine = this.myPane(); return mine && backPanes().has(mine) ? this.capLead(what, this.movePlan(grows)) : what; }
   docked(cx) {
     const d = this.docking, m = this.m;

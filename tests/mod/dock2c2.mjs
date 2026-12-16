@@ -171,7 +171,10 @@ if (on()) {
   await p.frame(600);
   press(p);
   await p.hover(await p.viaMore("top-dock"));
-  assert.equal(hintText(p), "Move this pane to another tab or space", hintText(p));
+  // ((CAP-2Cm, REV-CAP-2Ck's Nit 1) Every row of its Dock where? closes web › 1's comet pane: the button says so (nav.js
+  // dockLead), drawn first.)
+  assert.equal(p.monitor().hintOf({ kind: "dock" })?.text, "Closes the comet pane in web \u203a 1 \u00b7 Move this pane to another tab or space \u00b7 comet keeps one pane for now", hintText(p));
+  assert(hintText(p).startsWith("Closes the comet pane in web \u203a 1"), hintText(p));
   await p.hover(await p.viaMore("top-dock"), false);
   await p.click(await p.viaMore("top-dock"));
   // ((CAP-2Cm, REV-CAP-2Ck's Low 3) A pane's move is a dock, whose cap closes web › 1's comet pane (this pane spared): its rows

@@ -2074,9 +2074,14 @@ if (on()) {
     await w.frame(10); S.draw(k); await w.frame(10);
     const m = w.monitor();
     w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    // ((CAP-2Cm, REV-CAP-2Ck's Nit 1, probe 46) Its dock button names only what every row does: here nothing, since the New
+    // tab in solo row closes p80 and the others leave it, emptied (it said p80 "stays, showing nothing").)
+    assert.equal(m.hintOf({ kind: "dock" })?.text, "Move this pane to another tab or space", `(a) its dock button names nothing the rows don't all do (${m.hintOf({ kind: "dock" })?.text})`);
     await w.click(await w.viaMore("top-dock"));
-    const i = m.menu.items.findIndex(x => x.kind === "new" && x.space === "sp4");
+    const i = m.menu.items.findIndex(x => x.kind === "new" && x.space === "sp4"), j = m.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb2");
     assert.equal(m.menuHint(i)?.text, `Closes the comet pane in solo \u203a 1 \u00b7 Move this pane to a new tab in solo \u00b7 ${ONE}`, `(a) its New tab in solo row: p80 closes (${m.menuHint(i)?.text})`);
+    assert.equal(m.menuHint(j)?.text, `Empties the comet pane in solo \u203a 1 (alone in its space, it stays) \u00b7 Move this pane to rift \u203a 2, beside one of its terminals (the keyboard goes to that terminal) \u00b7 ${ONE}`,
+      `(a) its rift › 2 row: p80 emptied, staying (${m.menuHint(j)?.text})`);
     w.h.ran.length = 0;
     await w.click(`menu-${i}`);
     for (let n = 0; n < 6; n++) await S.advance(60);
@@ -2111,6 +2116,7 @@ if (on()) {
     assert.deepEqual([w.h.ran.filter(x => x.name === "pane.close").length, Object.keys(recs(w)).sort()], [0, ["new1", "tok1"]], "(c) the watches leave p80, alone and empty");
     const m = w.monitor();
     w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    assert.equal(m.hintOf({ kind: "dock" })?.text, "Move this pane to another tab or space", `(c) its dock button: only the New tab in solo row closes p80, so nothing (${m.hintOf({ kind: "dock" })?.text})`);
     await w.click(await w.viaMore("top-dock"));
     const i = m.menu.items.findIndex(x => x.kind === "new" && x.space === "sp4"), j = m.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb2");
     assert.deepEqual([m.menuHint(i)?.text, m.menuHint(j)?.text], [`Closes the comet pane in solo \u203a 1 \u00b7 Move this pane to a new tab in solo \u00b7 ${ONE}`,
@@ -2131,6 +2137,7 @@ if (on()) {
     await w.frame(10);
     const m = w.monitor();
     w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    assert.equal(m.hintOf({ kind: "dock" })?.text, `Closes the comet pane in api \u203a server \u00b7 Move this pane to another tab or space \u00b7 ${ONE}`, `(d) its dock button: every row closes p91 (${m.hintOf({ kind: "dock" })?.text})`);
     await w.click(await w.viaMore("top-dock"));
     const i = m.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb2"), j = m.menu.items.findIndex(x => x.kind === "new" && x.space === "sp2");
     assert.deepEqual([m.menuHint(i)?.text, m.menuHint(j)?.text], [`Closes the comet pane in api \u203a server \u00b7 Move this pane to rift \u203a 2, beside one of its terminals (the keyboard goes to that terminal) \u00b7 ${ONE}`,

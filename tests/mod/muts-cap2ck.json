@@ -32,7 +32,7 @@
  [
   "CAP2CK-5 (REV-CAP-2Ch's Low 1) a pane that came back: its dock button's words leave out what its move closes",
   "main.js",
-  "{ text: this.nav.pickLead(\"Move this pane to another tab or space\"), click: \"choose\" }",
+  "{ text: this.nav.dockLead(\"Move this pane to another tab or space\"), click: \"choose\" }",
   "{ text: \"Move this pane to another tab or space\", click: \"choose\" }"
  ],
  [

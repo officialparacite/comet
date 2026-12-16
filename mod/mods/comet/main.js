@@ -4067,7 +4067,8 @@ export class Monitor {
         : { text: `Close the monitor for ${space} and clear the mark: comet stops watching it (unless it's watched all the time), and the panes showing it stay, showing nothing · \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" };
       // ((DOCK-2C2, the review's finding 4) In a pane a move; in the layout where its first row docks now (nav.js dockPlace).)
       // ((CAP-2Ck, REV-CAP-2Ch's Low 1) In a pane that came back a move closes the comet pane kept elsewhere: said first.)
-      case "dock": { if (this.form === "pane") return { text: this.nav.pickLead("Move this pane to another tab or space"), click: "choose" };
+      // ((CAP-2Cm, REV-CAP-2Ck's Nit 1) In every pane, what every row of Dock where? does, no more: nav.js dockLead.)
+      case "dock": { if (this.form === "pane") return { text: this.nav.dockLead("Move this pane to another tab or space"), click: "choose" };
         const P = this.nav.dockPlace(), first = P.kind === "space" ? "In a new space, beside its terminal" : this.nav.besideRow(P).label;
         return { text: `Dock where? ${first}${P.kind === "space" ? "" : ", or in another tab or space"}`, click: "choose" }; }
       case "expand": return { text: `The monitor for ${space} in its own layout, filling the window`, click: "open it" };
