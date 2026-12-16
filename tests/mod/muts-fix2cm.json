@@ -112,5 +112,23 @@
 "flow.js",
 "    const seen = Math.min(this.now, this.drawnAt ?? this.now);",
 "    const seen = this.now;"
+],
+[
+"FXM-21 (item 4) at a turn a staying process's part never drawn left out though the returning one did that kind (main.js turnLooks: no ownPart; track2c 27b)",
+"main.js",
+"fresh.size ? this.ownPart(r, id => fresh.has(id), colorOf) : null);",
+"null);"
+],
+[
+"FXM-22 (item 4) a look with a part from the returning process's own touch not led by its newest touch (treedraw.js turnLook; track2c 27b)",
+"treedraw.js",
+"  if (fell && parts.length > 1) {",
+"  if (false) {"
+],
+[
+"FXM-23 (item 4) at a turn the kind's part taken from any process's touch, the staying one's still to come too (main.js turnLooks' ownPart; track2c 27b)",
+"main.js",
+"this.ownPart(r, id => fresh.has(id), colorOf)",
+"this.ownPart(r, () => true, colorOf)"
 ]
 ]

@@ -5200,7 +5200,11 @@ export class Monitor {
       const pend = F.pendingBy(k);
       if (!W.has(k) && r.by != null && F.turn.stay.has(r.by)) pend.add(r.by);
       const was = k === root && this.rootWas?.has(k) ? this.rootWas : (this.rowsWas ??= new Map()), rec = was.get(k) ?? null;
-      const t = turnLook(r, rec, pend, this.list?.kindsOf?.(r) ?? null, colorOf);
+      // ((FIX-2Cm, item 4; the lead's gap (b), REV-FIX-2Ci's issue 4, probe 84) A kind whose part is a staying process's still
+      // to come, never drawn, shows as the returning process did it (ownPart): at the ✕, ssh read src/shared.rs before rg's first
+      // read of it, and ssh's eye was missing 416 ms (a row has one read part, the newest reader's), while a view never narrowed
+      // drew it throughout.)
+      const t = turnLook(r, rec, pend, this.list?.kindsOf?.(r) ?? null, colorOf, fresh.size ? this.ownPart(r, id => fresh.has(id), colorOf) : null);
       if (!meterOnly?.has(k) || W.has(k)) was.set(k, t);
       // ((FIX-2Ci, item 2; REV-FIX-2Ce's issue 2) A row not shown yet (a staying process's ripple on its way to it) whose look
       // has a part of a fresh process shows at once in that look, as that process is drawn as it stands, the staying one's

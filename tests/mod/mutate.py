@@ -354,7 +354,8 @@ LIST_SUITES["muts-fix2ce.json"] = "track2c.mjs"
 # the turn's parts no check saw before (22f's sparks, 22g's counts, meter and folder, 28).)
 LIST_SUITES["muts-fix2ci.json"] = "track2c.mjs"
 # ((FIX-2Cm) A handed light's Row life (track2c 29); the touches parked while no frame draws (30); each process's part of a
-# row at its own cause, in a view never narrowed too (31; 20, 22g, 26, 27 for the narrowed views).)
+# row at its own cause, in a view never narrowed too (31; 20, 22g, 26, 27 for the narrowed views); at the ✕, the returning
+# process's own earlier read (27b).)
 LIST_SUITES["muts-fix2cm.json"] = "track2c.mjs"
 # ((POLISH-2C) The hint bar's words in GPUI's real order (the part first; a key's next move tells the whole chain again), the
 # eye-off mark through a picture's redraw, the text size control, every hovered part, the settings window: polish2c.mjs

@@ -2557,7 +2557,11 @@ if (on(27)) {
       const sshC = F.byId.get(SSH)?.color ?? rowOf(m, P)?.color;
       if (narrowed) { await w.click("top-track-x"); assert(!m.tracked(), "(27: untracked)"); } else await w.frame();
       const seen = [];
-      const snap = () => { const L = shownOf(w.root, m, P, sshC), ids = idsIn(w.root), c = counts(w.root); seen.push({ rel: F.now - X, ...L, listed: ids.includes(`files-row:${P}`), fr: ids.includes(`files-kind:${P}:read`), fw: ids.includes(`files-kind:${P}:write`), read: c.read, write: c.write }); };
+      // ((FIX-2Cm, item 4) PARTS: its kind icons in their order, each with its colour, and its frame's colour, as drawn.)
+      const partsNow = () => { const k = m.L?.rowOf?.get(P), n = k === undefined ? null : S.tree(w.root).all.find(x => S.idOf(x) === `row:${k}`); if (!n) return "-";
+        const all = SP.walk(n), fr = String(all.map(x => x.ops?.find(o => o[0] === "border_color")?.[1]).find(Boolean) ?? "").slice(0, 7);
+        return `${fr}[${all.map(x => { const s0 = x.ops?.find(o => o[0] === "src")?.[1]; const ic = s0 ? String(s0).split("/").pop().replace(".svg", "") : null; return ["eye", "pencil", "plus"].includes(ic) ? `${ic}:${String(x.ops?.find(o => o[0] === "text_color")?.[1] ?? "").slice(0, 7)}` : null; }).filter(Boolean).join("+")}]`; };
+      const snap = () => { const L = shownOf(w.root, m, P, sshC), ids = idsIn(w.root), c = counts(w.root); seen.push({ rel: F.now - X, ...L, parts: partsNow(), listed: ids.includes(`files-row:${P}`), fr: ids.includes(`files-kind:${P}:read`), fw: ids.includes(`files-kind:${P}:write`), read: c.read, write: c.write }); };
       snap();
       for (let t = 0; t < 900; t += 50) { if (t % 250 === 0 && t > 0) take(); await all(50); snap(); }
       runs[narrowed ? "n" : "c"] = seen;
@@ -2573,6 +2577,11 @@ if (on(27)) {
     }
     const off = N.filter(x => !x.listed || !x.fw || x.fr !== x.eye || x.read !== 1 + (x.eye ? 1 : 0) || x.write !== 1);
     assert(!off.length, `27${v}: at every frame the files Inspector lists the row with ssh's write, its read exactly while the tree draws its eye, and 👁 counts that read exactly then, ✏ ssh's write throughout (139fa391: ${say(off)})`);
+    // ((FIX-2Cm, item 4; the lead's gap (b)) The returning process drawn as it stands from the ✕'s frame, its own earlier read
+    // too: at every frame src/shared.rs's parts, their order and colours, and its frame are the never-narrowed view's (e031d459,
+    // 27b: ssh's eye missing for 416 ms).)
+    const dif = N.filter((x, i) => runs.c[i] && x.parts !== runs.c[i].parts);
+    assert(N.length === runs.c.length && !dif.length, `27${v}: at every frame from the \u2715's src/shared.rs drawn as the never-narrowed view draws it, its parts in their order and colours (${dif.slice(0, 4).map(x => `${Math.round(x.rel)}: ${x.parts} against ${runs.c[N.indexOf(x)]?.parts}`).join("; ")})`);
   }
   pass("27: at the ✕, a row the staying process reads for the first time, which the returning one writes, is drawn from the ✕'s frame in the returning one's look, the staying one's read lighting when its own ripple arrives; the files Inspector and the chips list and count it by the parts drawn at every frame");
 }
