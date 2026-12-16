@@ -151,9 +151,10 @@ async function open(view, o = {}) {
   return { w, all, m: w.monitor() };
 }
 // RAM's side column dragging T3's HEAP row (shared ram.track.drag), let go over the pane (its own window observers).
-async function dropOnPane(w, all) {
+// ((FIX-2Ce, item 6) TERM, LABEL: another terminal's row.)
+async function dropOnPane(w, all, term = T3, label = "&3 sleep 10") {
   const box = { x: 0, y: 0, width: 900, height: 800 }, ev = (x, y, more = {}) => ({ position: { x, y }, local_position: { x, y }, bounds: box, modifiers: {}, ...more });
-  S.setShared("ram.track.drag", { at: Date.now(), space: RIFT, terminal: T3, label: "&3 sleep 10" });
+  S.setShared("ram.track.drag", { at: Date.now(), space: RIFT, terminal: term, label });
   await all(); await all(30);
   const root = () => S.tree(w.root).root;
   w.fire(root(), "on_window_mouse_move", ev(300, 200, { pressed_button: "left" })); await all();
@@ -1741,7 +1742,8 @@ if (on(20)) {
 // reading six more files before src/shared.rs, so its read of it is past the ripple caps and waits for a light of its own
 // (flow.js lightLater); at every frame for 1.5 s src/shared.rs is drawn in ssh's look (ssh's colour, its write's pencil,
 // never rg's read's eye), T1's rows from the first frame. (b) The narrowing's start (whole -> T3): src/shared.rs never drawn
-// with ssh's write in T3's view. Fails on c50b7a8d (t, s, c: rg's look; b: ssh's pencil).
+// with ssh's write in T3's view. Fails on c50b7a8d (t, s, c: rg's look; b: ssh's pencil). ((FIX-2Ce, item 6; REV-FIX-2Ca's
+// issue 5) (p) As t in a docked pane: T3's HEAP row let go on it, then T1's: a guard, as at cae6558a.)
 if (on(21)) {
   const kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
   const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of kidsOf(n)) walk(k, out); return out; };
@@ -1764,18 +1766,19 @@ if (on(21)) {
     }
     return p;
   };
-  for (const p of ["t", "s", "c", "b"]) {
+  for (const p of ["t", "s", "c", "b", "p"]) {
     if (!part(p)) continue;
-    const what = `21${p} ${p === "t" ? "T3 tracked, then T1" : p === "s" ? "a search for rg, then ssh" : p === "c" ? "T3 tracked, then T1, rg's read past the caps" : "the narrowing's start (whole -> T3)"}`;
-    const { w, all, m } = await open("layout");
+    const what = `21${p} ${p === "t" ? "T3 tracked, then T1" : p === "s" ? "a search for rg, then ssh" : p === "c" ? "T3 tracked, then T1, rg's read past the caps" : p === "p" ? "a docked pane: T3's HEAP row let go on it, then T1's" : "the narrowing's start (whole -> T3)"}`;
+    const { w, all, m } = await open(p === "p" ? "pane" : "layout");
     const mk = (s, T) => quiet(s, T, { rg: true }, p === "c");
     const frames = async (ms, see) => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(mk(w.seq, H().clock)); } await all(50); see?.(t); } };
     await frames(1500);
     const sshC = rowOf(m, "src/t1.rs")?.color, rgC = rowOf(m, "src/t3.rs")?.color;
     assert(sshC && rgC && sshC !== rgC, `(${what}: ssh's and rg's colours: ${sshC} ${rgC})`);
     if (p !== "b") {
-      if (p === "s") await searchFor(w, all, "rg"); else await dropOnButton(all);
+      if (p === "s") await searchFor(w, all, "rg"); else if (p === "p") await dropOnPane(w, all); else await dropOnButton(all);
       await frames(1500);
+      assert(p === "s" || m.tracked()?.terminal === T3, `(${what}: T3 tracked: ${JSON.stringify(m.tracked())})`);
     }
     // (A picture just taken: its ripples (rg's to src/shared.rs among them) on their way as the target changes.)
     w.seq++; w.core.push(mk(w.seq, H().clock)); await all(10);
@@ -1783,6 +1786,7 @@ if (on(21)) {
     assert(m.flow.lightWaits(m.flow.now).has(key), `(${what}: src/shared.rs's light on its way as the target changes)`);
     if (p === "t" || p === "c") { S.setShared("comet.track", { space: RIFT, terminal: T1, label: "&1 ssh pc", at: Date.now() }); await all(); }
     else if (p === "s") S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("ssh", cx); m.filters.typeKey({ key: "escape" }, cx); });
+    else if (p === "p") await dropOnPane(w, all, T1, "&1 ssh pc");
     else await dropOnButton(all);
     const bad = [];
     const see = t => {
@@ -1798,7 +1802,7 @@ if (on(21)) {
     assert(!bad.length, `${what}: at every frame for 1.5 s ${p === "b" ? "T3's view never draws src/shared.rs with ssh's write" : "src/shared.rs is drawn in the new target's look (ssh's colour and write, never rg's read) and T1's rows are drawn"} (c50b7a8d: ${bad.slice(0, 3).join("; ")})`);
     noErrors(w);
   }
-  pass("21: a change of target (the tracked terminal T3 to T1, a search rg to ssh, rg's read past the ripple caps, the narrowing's start) draws no row in the old target's look: a row both touched is drawn as the new target has it from the first frame");
+  pass("21: a change of target (the tracked terminal T3 to T1 in the layout and in a docked pane, a search rg to ssh, rg's read past the ripple caps, the narrowing's start) draws no row in the old target's look: a row both touched is drawn as the new target has it from the first frame");
 }
 
 // ---- 22. ((FIX-2Ce, item 1; the lead's call, Dec 16 18:31) the turn only for what the narrowing hid ------------------------
