@@ -193,6 +193,12 @@ const CLOSING = new Map();
 // Herdr's red toast), and a pane whose own entry is there draws nothing (paneClosing, main.js shutting).)
 export const CLOSINGS = "comet.closing";
 export const CLOSING_MS = 60_000;
+// ((CAP-2Ch, REV-CAP-2Cg's Nit 3; the lead's pick: 5 s) How long a pane copy waits, once it sees its own pane's close asked,
+// before it takes a close Herdr still hasn't carried out for one it never carries out (Herdr refused it as it ran it, with
+// its own red toast, or he said no to "Close space?"): Herdr takes a closed pane out at once and lists it only until its
+// copy has closed (250 ms at most), so a copy still running with its pane listed this long after has a pane that stays
+// (main.js unshut, Nav keptOpen).
+export const SHUT_WAIT_MS = 5000;
 const closingsOf = () => { const v = shared(CLOSINGS); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
 const closingLive = (at, now = Date.now()) => Math.abs(now - Number(at)) < CLOSING_MS;
 // (The live entries whose pane ALL (panes()) lists; with WRITE, written back when that dropped any.)
@@ -317,8 +323,9 @@ export class Nav {
     const r = this.token ? record()[this.token] : null;
     // ((CAP-2Cb, the lead's call 2) Its own pane kept as soon as its record is read (which() at the start, every render
     // after): a cap drops a closed pane's record before Herdr closes it, and its copy still knows it was its own as it ends
-    // (main.js close).)
-    if (r && typeof r === "object" && typeof r.pane === "string") this.ownPane = r.pane;
+    // (main.js close).) ((CAP-2Ch, REV-CAP-2Cg's Nit 3) And the record as last read (ownRec), for a close Herdr never carries
+    // out: keptOpen writes it back.)
+    if (r && typeof r === "object" && typeof r.pane === "string") { this.ownPane = r.pane; this.ownRec = r; }
     return paneShows(r);
   }
   // (PS) Whether a view other than this copy shows space ID: the marked space (the layout and RAM's icon; MARK false:
@@ -756,6 +763,24 @@ export class Nav {
     const rec = record(), r = rec[this.token];
     if (r && !(panes() ?? []).some(p => p.pane === r.pane)) { const next = { ...rec }; delete next[this.token]; setShared(PANES, next); }
   }
+  // ((CAP-2Ch, REV-CAP-2Cg's Nit 3; the lead's call) This pane copy's own pane (ownPane), whose close was asked SHUT_WAIT_MS
+  // ago or more, while Herdr still lists it (ALL: panes()): a close Herdr never carries out (main.js unshut). Nothing counts
+  // it as closing from now: its CLOSING mark and its comet.closing entry go (RAM's reader and every copy's watch count it as
+  // a comet pane again: one over the cap closes again, as any other), and its record comes back as this copy last read it
+  // (ownRec), its point dropped, so it shows nothing and its ✕ and @ list work again; its `at` keeps its place in the cap's
+  // watch (no `at`: its first sighting, kept while Herdr lists it, capWatch), so the pane kept stays the newest. Unless a
+  // record names the pane already. An empty list from Herdr tells nothing: not now. Whether it still listed the pane.
+  keptOpen(all = panes() ?? []) {
+    const pane = this.ownPane;
+    if (typeof pane !== "string" || !pane || !Array.isArray(all) || !all.some(p => p?.pane === pane)) return false;
+    CLOSING.delete(pane);
+    const v = closingsOf();
+    if (Object.prototype.hasOwnProperty.call(v, pane)) { const n = { ...v }; delete n[pane]; setShared(CLOSINGS, n); }
+    const t = this.token, r = this.ownRec, rec = record();
+    if (t && r && typeof r === "object" && r.pane === pane && !rec[t] && !Object.values(rec).some(x => x && typeof x === "object" && x.pane === pane))
+      setShared(PANES, { ...liveRecords(all), [t]: unpointed(r) });
+    return true;
+  }
 
   // ---------------------------------------------------------------- docking
 
@@ -988,7 +1013,7 @@ export class Nav {
     if (this.lone(mine)) { m.say(`The monitor is ${there ? "there already" : "there now"}: this pane stays, as it's alone in its space's only tab and closing it would close the space`, cx); return; }
     // ((PS) The space it showed closed in the engine when no view shows it now.) ((CAP-2Ce) Its record goes with it now,
     // after the new pane's (written before this), whatever Herdr lists yet: shutDone.) ((CAP-2Cg) Closed, it draws nothing
-    // from now, whatever Herdr's delay: main.js shutting.)
+    // from now, until Herdr ends its copy ((CAP-2Ch) or SHUT_WAIT_MS on, a close Herdr never carries out): main.js shutting.)
     if (this.shut(mine, cx)) { shutDone(mine); this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }
   }
   // ((CAP-2C) Pane KEEP just recorded (docked()), or ((CAP-2Cb, rule 4) the newest comet pane, capWatch() with ORDER, the
@@ -1051,7 +1076,10 @@ export class Nav {
     // pane Herdr no longer lists go.)
     this.adoptPending(cx, all);
     this.letGoLeft(cx, all);
-    const now = Date.now(), going = closingsKept(all, true), list = cometPanes(all).filter(p => !closingNow(p.pane, going)), rec = record(), ids = new Set(list.map(p => p.pane));
+    // ((CAP-2Ch, REV-CAP-2Cg's Nit 3) A first sighting stays while Herdr lists the pane, closing or not (IDS: every comet pane
+    // it lists): one whose close Herdr never carried out keeps its age when it counts again (Nav keptOpen) and goes before
+    // the pane kept, not after it as one first seen now.)
+    const now = Date.now(), going = closingsKept(all, true), list = cometPanes(all).filter(p => !closingNow(p.pane, going)), rec = record(), ids = new Set(cometPanes(all).map(p => p.pane));
     for (const id of [...FIRST_SEEN.keys()]) if (!ids.has(id)) FIRST_SEEN.delete(id);
     for (const id of [...CLOSING.keys()]) if (!all.some(p => p?.pane === id)) CLOSING.delete(id);
     for (const p of list) if (!FIRST_SEEN.has(p.pane)) FIRST_SEEN.set(p.pane, now);

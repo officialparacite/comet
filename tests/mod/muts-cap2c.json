@@ -230,8 +230,8 @@
 [
 "CAP2C-38 (call 2) want() doesn't keep the copy's own pane",
 "nav.js",
-"    if (r && typeof r === \"object\" && typeof r.pane === \"string\") this.ownPane = r.pane;\n",
-""
+"    if (r && typeof r === \"object\" && typeof r.pane === \"string\") { this.ownPane = r.pane; this.ownRec = r; }\n",
+"    if (r && typeof r === \"object\" && typeof r.pane === \"string\") { this.ownRec = r; }\n"
 ],
 [
 "CAP2C-39 (call 2) comet.open's always ignored",

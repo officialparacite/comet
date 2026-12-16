@@ -63,7 +63,7 @@ import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -465,7 +465,7 @@ export { pollsNow, forgetPolls };
 // ((SHARE-2C) For the checks: the Feeds by space; TEST-ONLY, a world starts with none; the switch (off: a Book a view).)
 export { feedsNow, forgetFeeds, FEED_ON, PANES_PRUNE_MS };
 // ((CAP-2Cb) For the checks: the cap's first sightings; TEST-ONLY, a world starts with none.)
-export { forgetSeen, raiseCap, CLOSINGS, CLOSING_MS } from "./nav.js";
+export { forgetSeen, raiseCap, CLOSINGS, CLOSING_MS, SHUT_WAIT_MS } from "./nav.js";
 // ((R2F-a) Whether a view's History H keeps any added space (its joins: shown space -> [ids]).)
 const joinsIn = H => [...(H?.joins?.values() ?? [])].some(l => Array.isArray(l) && l.length > 0);
 export const MOMENT_GONE_MS = 400, MOMENT_TOP = 12 * U, UNFOLD_MOST = 200;
@@ -740,6 +740,8 @@ export class Monitor {
   // for BG_STUCK_MS is replaced by a new one that goes on from its picture.)
   loopCheck(cx) {
     if (this.closed) return;
+    // ((CAP-2Ch, REV-CAP-2Cg's Nit 3) Its own close not carried out SHUT_WAIT_MS on: closing no more (unshut).)
+    this.unshut(cx);
     // ((CRASH4) A job cut off, seen from the marks it left: undone and gone on from at once (cutOff).)
     this.cutOff(cx);
     const now = Date.now();
@@ -5044,14 +5046,31 @@ export class Monitor {
     return Boolean(own) && (!myPane || !(panes() ?? []).some(p => p.pane === own));
   }
   // ((CAP-2Cg; REV-CAP-2Ce's probe P2) Whether this pane's own close is asked, by this copy (its ✕ or Q, its own move) or by
-  // another closer, comet's or RAM's: its pane counts as closing (nav.js paneClosing), once seen kept for the copy's life
-  // (shutSeen; RAM's entry counts CLOSING_MS, Herdr's close may come later or never). Its records go as the close is asked,
-  // so the copy follows to no space until Herdr ends it: meanwhile it draws nothing (render), whatever Herdr's delay, never
-  // "This pane shows no space yet: …".)
+  // another closer, comet's or RAM's: its pane counts as closing (nav.js paneClosing), once seen kept (shutSeen; RAM's entry
+  // counts CLOSING_MS, Herdr's close may come later). Its records go as the close is asked, so the copy follows to no space
+  // until Herdr ends it: meanwhile it draws nothing (render), never "This pane shows no space yet: …".) ((CAP-2Ch,
+  // REV-CAP-2Cg's Nit 3) Kept until Herdr ends the copy, or SHUT_WAIT_MS on with Herdr still listing the pane: a close it
+  // never carries out (unshut). SHUTAT: when the copy first saw it.
   shutting() {
     if (this.form !== "pane") return false;
-    if (!this.shutSeen && paneClosing(this.nav.myPane() ?? this.nav.ownPane ?? null)) this.shutSeen = true;
+    if (!this.shutSeen && paneClosing(this.nav.myPane() ?? this.nav.ownPane ?? null)) { this.shutSeen = true; this.shutAt = Date.now(); }
     return this.shutSeen === true;
+  }
+  // ((CAP-2Ch, REV-CAP-2Cg's Nit 3; the lead's call) A close Herdr never carries out (it refused it as it ran it, with its own
+  // red toast, or he said no to "Close space?") left a blank pane he couldn't use: SHUT_WAIT_MS after this copy first saw
+  // its pane closing, Herdr still listing it (this copy runs, so it's alive), nothing counts it as closing any more (Nav
+  // keptOpen: its CLOSING mark, its comet.closing entry, its record back showing nothing), and the pane draws its view again,
+  // its hint line saying it didn't close. Each loop check (LOOP_CHECK_MS), so a copy that draws nothing meanwhile (its tab
+  // not shown) sees it too. Whether it did.
+  unshut(cx) {
+    if (!this.shutting() || Date.now() - (this.shutAt ?? Date.now()) < SHUT_WAIT_MS || !this.nav.keptOpen()) return false;
+    this.shutSeen = false;
+    this.shutAt = null;
+    const mine = this.nav.myPane(), lone = Boolean(mine) && this.nav.lone(mine);
+    this.say(`Herdr didn't close this pane, so it stays, showing no space \u00b7 ${lone ? "it's its space's only pane: Herdr's own pane close closes it" : "its \u2715 closes it"}`, cx);
+    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
+    cx.notify();
+    return true;
   }
   joinsBack() { if (joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(); }
   histSecs() { return historyOf(shared(HISTORY)); }
@@ -6799,8 +6818,8 @@ export class Monitor {
     // (The lines aren't drawn while the Inspector is hidden: none to move with the view.)
     if (!io) this.linesDrawn = null;
     // ((CAP-2Cg; REV-CAP-2Ce's probe P2) A pane whose own close is asked draws nothing, its parts with it, until Herdr ends
-    // its copy: the closing pane's blank last frame (shutting), whatever Herdr's delay. What's above still runs: it follows
-    // to no space, letting its picture go.)
+    // its copy: the closing pane's blank last frame (shutting; (CAP-2Ch) one Herdr never closes draws again SHUT_WAIT_MS on,
+    // unshut). What's above still runs: it follows to no space, letting its picture go.)
     if (this.shutting()) return div().id("comet").size_full().bg(BG);
     // The map's area: the map (part M1's canvas), the nesting's control in its corner, (FP1) the Inspector floating over
     // it in every form; under it the strip "elsewhere" (fixed: it doesn't zoom or move).

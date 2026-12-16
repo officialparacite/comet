@@ -18,9 +18,9 @@
   "    if (this.shutting()) return div().id(\"comet\").size_full().bg(BG).child(this.hint);"
  ],
  [
-  "CAP2CG-3 no first sight kept: a pane RAM closed draws again once its entry lapses (Herdr's close later, or never)",
+  "CAP2CG-3 no first sight kept: a pane RAM closed draws again once its entry lapses (Herdr's close later, or never) ((CAP-2Ch) re-aimed to the first sight's time too)",
   "main.js",
-  "    if (!this.shutSeen && paneClosing(this.nav.myPane() ?? this.nav.ownPane ?? null)) this.shutSeen = true;\n    return this.shutSeen === true;",
+  "    if (!this.shutSeen && paneClosing(this.nav.myPane() ?? this.nav.ownPane ?? null)) { this.shutSeen = true; this.shutAt = Date.now(); }\n    return this.shutSeen === true;",
   "    return paneClosing(this.nav.myPane() ?? this.nav.ownPane ?? null);"
  ],
  [

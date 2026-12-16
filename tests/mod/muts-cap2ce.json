@@ -12,10 +12,10 @@
   "  if (false && Object.keys(next).length !== Object.keys(rec).length) setShared(PANES, next);"
  ],
  [
-  "CAP2CE-2 shutDone leaves the pane out of CLOSING ((CAP-2Cg, REV-CAP-2Ce's Nit 2) comet.closing still written): a close Herdr never carries out lets the watch age the pane by its first sighting once its entry lapses, and close the new pane",
+  "CAP2CE-2 shutDone leaves the pane out of CLOSING ((CAP-2Ch, REV-CAP-2Cg's Nit 3: and out of comet.closing; CLOSING alone is equivalent now, as comet.closing covers the pane until SHUT_WAIT_MS on, when its copy, which asked the close, takes it for one Herdr never carries out): the watches count the moving pane while Herdr's close is late, and close it again",
   "nav.js",
   "  CLOSING.set(pane, Date.now());\n  closingAdd([pane]);\n  const rec = record(), next = {};",
-  "  closingAdd([pane]);\n  const rec = record(), next = {};"
+  "  const rec = record(), next = {};"
  ],
  [
   "CAP2CE-3 shutDone drops only the first record naming the pane (an older one stays)",

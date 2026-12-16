@@ -44,8 +44,8 @@
  [
   "RG-C14a a pane shows the mark",
   "nav.js",
-  "    if (r && typeof r === \"object\" && typeof r.pane === \"string\") this.ownPane = r.pane;\n    return paneShows(r);",
-  "    if (r && typeof r === \"object\" && typeof r.pane === \"string\") this.ownPane = r.pane;\n    return markOf() ?? paneShows(r);"
+  "this.ownRec = r; }\n    return paneShows(r);",
+  "this.ownRec = r; }\n    return markOf() ?? paneShows(r);"
  ],
  [
   "RG-C14b the layout shows a pane's pick",

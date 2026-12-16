@@ -525,6 +525,9 @@ if (on()) {
   await w.frame(5000);
   assert(w.monitor().nav.docking, "at 5 s the dock still looks for its pane");
   assert.deepEqual([w.h.splits?.length ?? 0, closed(w), Object.keys(recs(w))], [0, [], ["old1"]], "nothing made yet, nothing closed, the old record as it was");
+  // ((CAP-2Ch, REV-CAP-2Cg's Nit 3) The old pane's close, asked as the late pane comes, carried out within SHUT_WAIT_MS: a
+  // close Herdr hasn't carried out by then, its pane's copy alive, is one it never carries out (41).)
+  w.h.commandLag = 4000;
   await w.frame(1500);
   const made = w.h.splits?.at(-1)?.pane, r = Object.values(recs(w)).find(x => x.pane === made);
   assert(made && r && r.beside === "p1" && Number.isFinite(r.at), `the pane 6 s late is the dock's: recorded, stamped (${JSON.stringify(recs(w))})`);
@@ -1108,25 +1111,30 @@ if (on()) {
   pass("(CAP-2Ce, guards) with each closing copy in its pane and Herdr listing the pane through its close(): the layout's dock, the cap's watch and RAM's Dock leave one record at once and after; RAM's Close every comet's empty table stays empty; a pane Herdr closed itself loses its record at the next prune, and a quit keeps it");
 }
 
-// ---- 34. (CAP-2Ce) a pane's own move with Herdr's close 30 s late: the moved pane counts as closing (its record gone, it
+// ---- 34. (CAP-2Ce) a pane's own move with Herdr's close late: the moved pane counts as closing (its record gone, it
 // ---- isn't aged by its first sighting), so the watches ask no second close of it and never close the new pane ----
+// ((CAP-2Ch, REV-CAP-2Cg's Nit 3) Late within SHUT_WAIT_MS (4 s), two watch runs of the new pane's copy meanwhile: a close
+// Herdr hasn't carried out by then, its pane's copy alive, is one it never carries out (41).)
 if (on()) {
   const w = await moverWorld();
   await moveRow(w, "tab");
   await S.settle();
-  w.h.commandLag = 30000;
+  w.h.commandLag = 4000;
   await S.advance(60);
   const made = w.h.splits?.at(-1)?.pane, tok = w.h.ran.find(x => x.name === "pane.split")?.args?.props?.dock;
   const n = S.open(w.mod.main.default, { dock: tok }, made);
   await w.frame(10); S.draw(n);
   const asked = () => w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane);
-  for (let i = 0; i < 7; i++) { await S.advance(5100); S.draw(n); }
+  S.call(n, "event", cx => { n.monitor.nav.capWatch(cx); n.monitor.nav.capWatch(cx); });
+  S.call(w.root, "event", cx => { w.monitor().nav.capWatch(cx); w.monitor().nav.capWatch(cx); });
+  assert.deepEqual(asked(), ["p50"], `two watch runs in each copy while Herdr is late: no second close of the moved pane, the new pane never asked to close (${JSON.stringify(asked())})`);
+  for (let i = 0; i < 3; i++) { await S.advance(5100); S.draw(n); }
   assert.deepEqual(asked(), ["p50"], `one close asked, the moved pane's own; the new pane never asked to close (${JSON.stringify(asked())})`);
   assert.deepEqual([w.h.panes.filter(p => p.mod === "comet").map(p => p.pane), Object.keys(recs(w)), w.h.shared.get("comet.note") ?? null], [[made], [tok], null],
     `Herdr closed it at last: the new pane and its record alone, no note of a second close (${JSON.stringify(recs(w))})`);
   await S.closeCopy(n);
   noErrors(w);
-  pass("(CAP-2Ce) a pane's own move with Herdr carrying out its close 30 s late: the watches count the moved pane as closing, so no second close is asked and the new pane is never closed; then the new pane and its record alone");
+  pass("(CAP-2Ce) a pane's own move with Herdr carrying out its close late (within SHUT_WAIT_MS): the watches count the moved pane as closing, so no second close is asked and the new pane is never closed; then the new pane and its record alone");
 }
 
 // ---- 35. (CAP-2Ceb) a pane's own move whose old pane Herdr won't close (pane.close refused): its record goes only with a
@@ -1250,7 +1258,7 @@ if (on()) {
 // ---- 37. (CAP-2Cg, REV-CAP-2Ce's Nit 2) Herdr never carries out comet's close of a comet pane (commandLag 1e8), and the
 // ---- watches run on past CLOSING_MS (about 76 s on the fake clock): comet.closing's entry lapses, and comet's own mark
 // ---- (CLOSING) alone keeps the pane uncounted, so one close is asked and the kept pane and its record stay: (a) the cap's
-// ---- watch's close, (b) a pane's own move's ----
+// ---- watch's close, (b) a pane's own move's ((CAP-2Ch) whose copy runs: from SHUT_WAIT_MS on it counts again, 41) ----
 if (on()) {
   const asked = w => w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane);
   const comets = w => w.h.panes.filter(p => p.mod === "comet").map(p => p.pane);
@@ -1269,7 +1277,9 @@ if (on()) {
     await S.closeCopy(k);
     noErrors(w);
   }
-  // (b) A pane's own move to api › server (as 34).
+  // (b) A pane's own move to api › server (as 34), its close never carried out. ((CAP-2Ch, REV-CAP-2Cg's Nit 3) Its copy runs,
+  // with Herdr listing its pane: SHUT_WAIT_MS on it counts again (41), so the watches close it again as the older pane, each
+  // time it's back, at most once a CAP_WATCH_MS and its wait; never the new pane, which keeps its record.)
   {
     const w = await moverWorld();
     await moveRow(w, "tab");
@@ -1280,47 +1290,50 @@ if (on()) {
     const n = S.open(w.mod.main.default, { dock: tok }, made);
     await w.frame(10); S.draw(n);
     for (let i = 0; i < STEPS; i++) { await S.advance(5100); S.draw(n); }
-    assert.deepEqual([asked(w), comets(w), Object.keys(recs(w)), w.h.shared.get("comet.closing") ?? {}], [["p50"], ["p50", made], [tok], {}],
-      `(b) a pane's own move, ${STEPS * 5.1} s on, Herdr still listing p50 and its comet.closing entry gone: one close asked, the moved pane's own; the new pane and its record kept (${JSON.stringify(asked(w))})`);
+    const most = Math.ceil(STEPS * 5100 / (w.mod.main.SHUT_WAIT_MS + 5000));
+    assert(asked(w).length >= 2 && asked(w).length <= most && asked(w).every(p => p === "p50"), `(b) a pane's own move, ${STEPS * 5.1} s on, Herdr never closing p50: p50 closed again each time it's back (at most ${most} asks), never the new pane (${JSON.stringify(asked(w))})`);
+    assert.deepEqual([comets(w), recs(w)[tok]?.pane ?? null], [["p50", made], made], `(b) the new pane and its record kept (${JSON.stringify(recs(w))})`);
     await S.closeCopy(n);
     noErrors(w);
   }
-  pass("(CAP-2Cg, REV-CAP-2Ce's Nit 2) with Herdr never carrying out comet's close of a comet pane (the cap's watch's, a pane's own move's), the watches run on past CLOSING_MS: comet.closing's entry lapses, comet's own CLOSING mark keeps the pane uncounted, so one close is asked and the kept pane and its record stay");
+  pass("(CAP-2Cg, REV-CAP-2Ce's Nit 2) with Herdr never carrying out comet's close of a comet pane whose copy never ran (the cap's watch's), the watches run on past CLOSING_MS: comet.closing's entry lapses, comet's own CLOSING mark keeps the pane uncounted, so one close is asked and the kept pane and its record stay; ((CAP-2Ch) a pane's own move's, its copy running: it counts again from SHUT_WAIT_MS on, and the watches close it again, never the new pane)");
 }
 
 // ---- 38. (CAP-2Cg; REV-CAP-2Ce's probe P2) a pane whose own close is asked draws nothing (its blank last frame) until Herdr
-// ---- ends its copy, whatever Herdr's delay, never "This pane shows no space yet": its own move and its ✕ (Herdr 30 s late,
-// ---- and never), the cap's watch in another copy, RAM's close (comet.closing alone, Herdr never carrying it out: past
-// ---- CLOSING_MS too); a stale entry naming it (CLOSING_MS old, or dated further ahead) blanks nothing. (A close Herdr
-// ---- refuses keeps its words: 35.) ----
+// ---- ends its copy, never "This pane shows no space yet": its own move and its ✕, the cap's watch in another copy, RAM's
+// ---- close (comet.closing alone); a stale entry naming it (CLOSING_MS old, or dated further ahead) blanks nothing. (A close
+// ---- Herdr refuses as comet asks it keeps its words: 35.) ((CAP-2Ch, REV-CAP-2Cg's Nit 3) Herdr's close 4.5 s late, within
+// ---- SHUT_WAIT_MS: a close it hasn't carried out by then, its pane's copy running, is one it never carries out, 41.) ----
 if (on()) {
   const blank = v => { const t = S.tree(v); return t.all.length === 1 && S.idOf(t.root) === "comet" && text(t.root) === ""; };
   const words = v => text(S.tree(v).root).slice(0, 140);
   const asked = w => w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane);
-  // (a) Its own move to api › server, Herdr's close 30 s late, then never.
-  for (const lag of [30000, 1e8]) {
-    const w = await moverWorld(), at = `(a) the move, Herdr's close ${lag === 30000 ? "30 s late" : "never"}`;
+  const LATE = 4500;
+  // (a) Its own move to api › server.
+  {
+    const w = await moverWorld(), at = "(a) the move, Herdr's close 4.5 s late";
+    assert(LATE < w.mod.main.SHUT_WAIT_MS, `(Herdr late within SHUT_WAIT_MS, ${w.mod.main.SHUT_WAIT_MS} ms)`);
     assert(!blank(w.root) && /rift/.test(words(w.root)), `${at}: before it, the pane draws (${words(w.root)})`);
     await moveRow(w, "tab");
     await S.settle();
-    w.h.commandLag = lag;
+    w.h.commandLag = LATE;
     await S.advance(60); await S.advance(20);
     S.draw(w.root); await S.settle();
     assert(blank(w.root), `${at}: its own close asked, it draws nothing at once (${words(w.root)})`);
     // (Its render follows to no space: a timer.)
     await S.advance(10); S.draw(w.root); await S.settle();
-    assert.deepEqual([asked(w), blank(w.root), w.monitor().space ?? null, w.monitor().pic ?? null], [["p50"], true, null, null],
+    assert.deepEqual([asked(w), blank(w.root), w.monitor().space?.id ?? null, Boolean(w.monitor().pic)], [["p50"], true, null, false],
       `${at}: its own close asked, it draws nothing and holds no picture (${words(w.root)})`);
-    const steps = lag === 30000 ? 5 : 15;
-    for (let i = 0; i < steps; i++) { await S.advance(5100); S.draw(w.root); await S.settle(); assert(blank(w.root), `${at}: still nothing ${((i + 1) * 5.1).toFixed(1)} s on (${words(w.root)})`); }
-    if (lag === 30000) { await S.advance(5000); await S.advance(300); assert(w.h.dead.has(w.root), `${at}: then Herdr closed it, its copy ended`); }
+    for (let i = 0; i < 4; i++) { await S.advance(1000); S.draw(w.root); await S.settle(); assert(blank(w.root), `${at}: still nothing ${i + 1} s on (${words(w.root)})`); }
+    await S.advance(500); await S.advance(300);
+    assert(w.h.dead.has(w.root), `${at}: then Herdr closed it, its copy ended`);
     noErrors(w);
   }
-  // (b) Its ✕, Herdr's close 30 s late. ((CAP-2Ch, REV-CAP-2Cg's Low 2) It lets its picture, its layout and its place among
-  // rift's Feed holders go at once, as every other closer's pane does, comet-core asked once to stop recording rift.)
+  // (b) Its ✕. ((CAP-2Ch, REV-CAP-2Cg's Low 2) It lets its picture, its layout and its place among rift's Feed holders go at
+  // once, as every other closer's pane does, comet-core asked once to stop recording rift.)
   {
     const w = await moverWorld();
-    w.h.commandLag = 30000;
+    w.h.commandLag = LATE;
     w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
     w.h.ran.length = 0;
     const x = w.byId("top-close");
@@ -1331,42 +1344,47 @@ if (on()) {
     const held = () => { const m = w.monitor(); return [m.space?.id ?? null, Boolean(m.pic), Boolean(m.L), Boolean(m.feed), Boolean(w.mod.main.feedsNow().get(RIFT)?.holders?.has(m)), closes(w, RIFT)]; };
     await S.advance(10); S.draw(w.root); await S.settle();
     assert.deepEqual(held(), [null, false, false, false, false, 1], `(b) its ✕: it holds no picture, layout or place among rift's Feed holders, comet-core asked once to stop recording rift (${JSON.stringify(held())})`);
-    await S.advance(20000); S.draw(w.root); await S.settle();
-    assert(blank(w.root), `(b) 20 s on, Herdr still listing it: nothing (${words(w.root)})`);
-    assert.deepEqual(held(), [null, false, false, false, false, 1], "(b) 20 s on: still nothing held, rift asked to stop once");
+    await S.advance(4000); S.draw(w.root); await S.settle();
+    assert(blank(w.root), `(b) 4 s on, Herdr still listing it: nothing (${words(w.root)})`);
+    assert.deepEqual(held(), [null, false, false, false, false, 1], "(b) 4 s on: still nothing held, rift asked to stop once");
+    await S.advance(500); await S.advance(300);
+    assert(w.h.dead.has(w.root), "(b) then Herdr closed it, its copy ended");
     noErrors(w);
   }
-  // (c) The cap's watch in the kept pane's copy closes p60 (as 33 b), Herdr's close 30 s late: p60's own copy draws nothing.
+  // (c) The cap's watch in the kept pane's copy closes p60 (as 33 b): p60's own copy draws nothing.
   {
     const w = await layoutWith({ oldRec: { pane: "p60", beside: "p9", at: 5 }, extra: { new1: { pane: "p91", beside: "p70", point: "sp2", at: 7 } }, more: [cpane("p91", "tb7")] });
     const old = await oldCopy(w), k = S.open(w.mod.main.default, { dock: "new1" }, "p91");
     S.inPane(old, "p60");
     await w.frame(10); S.draw(k); S.draw(old);
     assert(!blank(old) && /api/.test(words(old)), `(c) before the watch, p60's copy draws api (${words(old)})`);
-    w.h.commandLag = 30000;
-    for (let i = 0; i < 4 && !asked(w).length; i++) { await w.frame(5100); S.draw(k); S.draw(old); }
+    w.h.commandLag = LATE;
+    for (let i = 0; i < 40 && !asked(w).length; i++) { await w.frame(500); S.draw(k); S.draw(old); }
     await S.settle(); S.draw(old);
     assert.deepEqual([asked(w), blank(old)], [["p60"], true], `(c) the watch closed p60: its copy draws nothing (${words(old)})`);
-    await w.frame(20000); S.draw(old);
-    assert(blank(old), `(c) 20 s on, Herdr still listing p60: nothing (${words(old)})`);
+    await w.frame(3500); S.draw(old);
+    assert(blank(old), `(c) 3.5 s on, Herdr still listing p60: nothing (${words(old)})`);
+    await w.frame(1500);
+    assert(w.h.dead.has(old), "(c) then Herdr closed p60, its copy ended");
     await S.closeCopy(k);
     noErrors(w);
   }
-  // (d) RAM's close of p60 (its cometCap or Close every comet: the record dropped, comet.closing written, the close asked),
-  // Herdr never carrying it out: p60's copy draws nothing at once, and still once the entry lapsed (its first sight kept).
+  // (d) RAM's close of p60 (its cometCap or Close every comet: the record dropped, comet.closing written, the close asked):
+  // p60's copy draws nothing.
   {
     const w = await layoutWith(), old = await oldCopy(w);
     S.inPane(old, "p60");
     assert(!blank(old), `(d) before RAM's close, p60's copy draws (${words(old)})`);
-    w.h.commandLag = 1e8;
+    w.h.commandLag = LATE;
     S.run("pane.close", { pane: "p60" });
     S.setShared("comet.closing", { p60: Date.now() });
     S.setShared("comet.panes", {});
     await S.settle(); S.draw(old); await S.settle();
     assert(blank(old), `(d) RAM's close asked: p60's copy draws nothing (${words(old)})`);
-    for (let i = 0; i < 15; i++) { await w.frame(5100); S.draw(old); }
-    assert.deepEqual([w.h.shared.get("comet.closing") ?? {}, w.h.panes.some(p => p.pane === "p60"), blank(old)], [{}, true, true],
-      `(d) ${15 * 5.1} s on, the entry gone, Herdr still listing p60: nothing (${words(old)})`);
+    await w.frame(4000); S.draw(old);
+    assert(blank(old), `(d) 4 s on, Herdr still listing p60: nothing (${words(old)})`);
+    await w.frame(800);
+    assert(w.h.dead.has(old), "(d) then Herdr closed p60, its copy ended");
     noErrors(w);
   }
   // (e) A stale entry naming the pane (Herdr keeps shared values across a restart and brings panes back): CLOSING_MS old, or
@@ -1386,7 +1404,7 @@ if (on()) {
     await S.closeCopy(old);
     noErrors(w);
   }
-  pass("(CAP-2Cg, REV-CAP-2Ce's probe P2) a pane whose own close is asked draws nothing until Herdr ends its copy, whatever Herdr's delay, never \"This pane shows no space yet\": its own move and its ✕ (Herdr 30 s late, and never), the cap's watch in another copy, RAM's close past CLOSING_MS; it lets its picture go meanwhile; a stale entry naming it blanks nothing");
+  pass("(CAP-2Cg, REV-CAP-2Ce's probe P2) a pane whose own close is asked draws nothing until Herdr ends its copy, never \"This pane shows no space yet\": its own move and its ✕, the cap's watch in another copy, RAM's close, Herdr's close late within SHUT_WAIT_MS ((CAP-2Ch) one never carried out: 41); it lets its picture go meanwhile, its ✕ too; a stale entry naming it blanks nothing");
 }
 
 // ---- 39. (CAP-2Cg, REV-CAP-2Ce's Nit 3) a dock's new record goes onto the records whose pane Herdr lists: after Herdr closed
@@ -1455,6 +1473,117 @@ if (on()) {
     `after Herdr's closes: one comet pane and its record, the moving copy ended (${JSON.stringify([w.h.panes.filter(p => p.mod === "comet").map(p => p.pane), recs(w)])})`);
   noErrors(w);
   pass("(CAP-2Cg) a pane's own move with RAM's Dock at once, RAM closing the moving pane first: the moving copy records its new pane and asks no second close of its own pane (nor of any), draws nothing from RAM's close on, and one comet pane and its record are left");
+}
+
+// ---- 41. (CAP-2Ch, REV-CAP-2Cg's Nit 3; the lead's call) a close Herdr never carries out (it refused it as it ran it, with
+// ---- its own red toast, or he said no to "Close space?"; here commandLag 1e8), the closing pane's copy running: it draws
+// ---- nothing up to SHUT_WAIT_MS (the lead's 5 s), then, Herdr still listing the pane, it draws its view again, its hint
+// ---- line says it didn't close, and nothing counts it as closing any more: its comet.closing entry gone (RAM reads it),
+// ---- its CLOSING mark too (the cap's watch counts it again: one over the cap, the older, closes again, never the pane
+// ---- kept), its record back showing nothing (its ✕ and its @ list work again). (a) its ✕, (b) its own move, (c) the same
+// ---- with a record from before the stamp (no `at`: ranked by its first sighting, kept while Herdr listed it), (d) RAM's
+// ---- close, (e) the cap's watch in another copy ----
+if (on()) {
+  const blank = v => { const t = S.tree(v); return t.all.length === 1 && S.idOf(t.root) === "comet" && text(t.root) === ""; };
+  const words = v => text(S.tree(v).root).slice(0, 160);
+  const hintOf = (w, v) => text(w.byId("hint-text", S.tree(v)));
+  const asked = w => w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane);
+  const closing = w => w.h.shared.get("comet.closing") ?? {};
+  const DIDNT = /Herdr didn't close this pane, so it stays, showing no space · its ✕ closes it/;
+  // Time on in STEP ms steps, N of them, each copy of VIEWS drawn after each.
+  const steps = async (views, n, step = 500) => { for (let i = 0; i < n; i++) { await S.advance(step); for (const v of views) S.draw(v); await S.settle(); } };
+  const pressX = async w => {
+    w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    const x = w.byId("top-close");
+    assert(x, `its ✕ is there (${words(w.root)})`);
+    w.bubble(x, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 0, y: 0 }, modifiers: {} });
+    w.bubble(x, "on_click", { click_count: 1, modifiers: {} });
+    await S.advance(10); S.draw(w.root); await S.settle();
+  };
+  // (a) Its ✕.
+  {
+    const w = await moverWorld(), WAIT = w.mod.main.SHUT_WAIT_MS;
+    assert.equal(WAIT, 5000, "SHUT_WAIT_MS is the lead's 5 s");
+    w.h.commandLag = 1e8;
+    w.h.ran.length = 0;
+    await pressX(w);
+    assert.deepEqual([asked(w), blank(w.root), Object.keys(closing(w)), Object.keys(recs(w))], [["p50"], true, ["p50"], []], `(a) its ✕: its close asked, it draws nothing, its entry written, its record gone (${JSON.stringify(recs(w))})`);
+    await steps([w.root], 9);
+    assert(blank(w.root), `(a) 4.5 s on, Herdr still listing it: nothing yet (${words(w.root)})`);
+    await steps([w.root], 4);
+    assert(!blank(w.root) && w.byId("top-close", S.tree(w.root)), `(a) past SHUT_WAIT_MS, Herdr still listing it: it draws its view again, its ✕ there (${words(w.root)})`);
+    assert.match(hintOf(w, w.root), DIDNT, "(a) its hint line says it didn't close");
+    assert.deepEqual([closing(w), recs(w)], [{}, { tok1: { pane: "p50", beside: "p1", at: 5 } }], `(a) nothing counts it as closing: its entry gone; its record back, showing nothing (${JSON.stringify(recs(w))})`);
+    // (Its ✕ works again: a close of a pane Herdr still has, asked again.)
+    w.h.ran.length = 0;
+    await pressX(w);
+    assert.deepEqual([asked(w), blank(w.root)], [["p50"], true], `(a) its ✕ again: its close asked again, it draws nothing (${words(w.root)})`);
+    noErrors(w);
+  }
+  // (b) Its own move to api › server (as 34), its record stamped (at 5); (c) the same, its record from before the stamp.
+  for (const stamped of [true, false]) {
+    const at = stamped ? "(b) its own move" : "(c) its own move, its record from before the stamp";
+    const w = await moverWorld();
+    if (!stamped) { S.setShared("comet.panes", { tok1: { pane: "p50", beside: "p1", point: RIFT } }); await S.settle(); S.draw(w.root); await S.settle(); }
+    await moveRow(w, "tab");
+    await S.settle();
+    w.h.commandLag = 1e8;
+    await S.advance(60);
+    const made = w.h.splits?.at(-1)?.pane, tok = w.h.ran.find(x => x.name === "pane.split")?.args?.props?.dock;
+    const n = S.open(w.mod.main.default, { dock: tok }, made);
+    await w.frame(10); S.draw(n); S.draw(w.root); await S.settle();
+    assert.deepEqual([asked(w), blank(w.root), Object.keys(recs(w))], [["p50"], true, [tok]], `${at}: p50's close asked, it draws nothing, the new pane's record alone (${JSON.stringify(recs(w))})`);
+    await steps([w.root, n], 9);
+    assert(blank(w.root), `${at}: 4.5 s on: nothing yet (${words(w.root)})`);
+    await steps([w.root, n], 4);
+    assert(!blank(w.root), `${at}: past SHUT_WAIT_MS: it draws its view again (${words(w.root)})`);
+    assert.match(hintOf(w, w.root), DIDNT, `${at}: its hint line says it didn't close`);
+    assert.deepEqual([Object.keys(closing(w)), recs(w).tok1, recs(w)[tok]?.pane], [[], stamped ? { pane: "p50", beside: "p1", at: 5 } : { pane: "p50", beside: "p1" }, made],
+      `${at}: its entry gone, its record back showing nothing, the new pane's kept (${JSON.stringify(recs(w))})`);
+    // The cap's watch counts it again: the older of the two, closed again; never the new pane.
+    for (let i = 0; i < 4 && asked(w).length < 2; i++) { await S.advance(5100); S.draw(n); S.draw(w.root); await S.settle(); }
+    assert.deepEqual([asked(w), blank(w.root), recs(w)[tok]?.pane], [["p50", "p50"], true, made], `${at}: the cap's watch counts it again: p50, the older, closed again (it draws nothing), never the new pane (${JSON.stringify(asked(w))})`);
+    await S.closeCopy(n);
+    noErrors(w);
+  }
+  // (d) RAM's close of p60 (its cometCap or Close every comet: the record dropped, comet.closing written, the close asked).
+  {
+    const w = await layoutWith(), old = await oldCopy(w);
+    S.inPane(old, "p60");
+    w.h.commandLag = 1e8;
+    S.run("pane.close", { pane: "p60" });
+    S.setShared("comet.closing", { p60: Date.now() });
+    S.setShared("comet.panes", {});
+    await S.settle(); S.draw(old); await S.settle();
+    assert(blank(old), `(d) RAM's close asked: p60's copy draws nothing (${words(old)})`);
+    await steps([old], 9);
+    assert(blank(old), `(d) 4.5 s on: nothing yet (${words(old)})`);
+    await steps([old], 4);
+    assert(!blank(old), `(d) past SHUT_WAIT_MS, Herdr still listing p60: it draws its view again (${words(old)})`);
+    assert.match(hintOf(w, old), DIDNT, "(d) its hint line says it didn't close");
+    assert.deepEqual([closing(w), recs(w)], [{}, { old1: { pane: "p60", beside: "p9" } }], `(d) its entry gone (RAM's reader leaves it as a comet pane), its record back showing nothing (${JSON.stringify(recs(w))})`);
+    await S.closeCopy(old);
+    noErrors(w);
+  }
+  // (e) The cap's watch in the kept pane's copy closes p60 (as 38 c), its copy running.
+  {
+    const w = await layoutWith({ oldRec: { pane: "p60", beside: "p9", at: 5 }, extra: { new1: { pane: "p91", beside: "p70", point: "sp2", at: 7 } }, more: [cpane("p91", "tb7")] });
+    const old = await oldCopy(w), k = S.open(w.mod.main.default, { dock: "new1" }, "p91");
+    S.inPane(old, "p60");
+    await w.frame(10); S.draw(k); S.draw(old);
+    w.h.commandLag = 1e8;
+    for (let i = 0; i < 40 && !asked(w).length; i++) { await w.frame(500); S.draw(k); S.draw(old); }
+    await S.settle(); S.draw(old);
+    assert.deepEqual([asked(w), blank(old)], [["p60"], true], `(e) the watch closed p60: its copy draws nothing (${words(old)})`);
+    await steps([old, k], 13);
+    assert(!blank(old), `(e) past SHUT_WAIT_MS, Herdr still listing p60: it draws its view again (${words(old)})`);
+    assert.deepEqual([Object.keys(closing(w)), recs(w).old1, recs(w).new1?.pane], [[], { pane: "p60", beside: "p9", at: 5 }, "p91"], `(e) its entry gone, its record back showing nothing, p91's kept (${JSON.stringify(recs(w))})`);
+    for (let i = 0; i < 4 && asked(w).length < 2; i++) { await w.frame(5100); S.draw(k); S.draw(old); }
+    assert.deepEqual(asked(w), ["p60", "p60"], `(e) the cap's watch counts it again: p60, the older, closed again; never p91 (${JSON.stringify(asked(w))})`);
+    await S.closeCopy(k); await S.closeCopy(old);
+    noErrors(w);
+  }
+  pass("(CAP-2Ch, REV-CAP-2Cg's Nit 3) a close Herdr never carries out, the pane's copy running: nothing drawn up to SHUT_WAIT_MS, then the pane draws its view again, its hint line saying it didn't close, its comet.closing entry and its CLOSING mark gone, its record back showing nothing, its ✕ working again; the cap's watch counts it again and closes it again as the older pane, never the pane kept, its first sighting ranking a record from before the stamp; for its ✕, its own move, RAM's close and the cap's watch");
 }
 
 console.log(`\n${passed} sections passed`);
