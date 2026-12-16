@@ -29,6 +29,8 @@
 //             ((POLISH-2Cd, REV-POLISH-2Cb's issue 3) a meter out of the tree and back (a folder, a scroll);
 //   bulb      ((POLISH-2Cd, REV-POLISH-2Cb's issue 4) a dying row's life divs on a docked pane's first frame back: their share
 //             of the way down, not their end's level (life.js lifeOf, main.js drawnAgain), with a picture while away or none;
+//   winexit   ((POLISH-2Cd, REV-POLISH-2Cb's issue 6) comet's settings window drawn once as the pointer leaves it, not again
+//             by its observer's timer (settings.js windowMoved);
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -931,6 +933,56 @@ if (on("bulb")) {
     noErrors(w);
     pass(`a dying row's bulb on a docked pane back (${what}): on ${tag} each of its ${first.length} life divs at its share of the way down (${fresh.toFixed(3)}, not its end's ${low.toFixed(3)}), then down to its end over the ${down.left} ms left`);
   }
+}
+
+// ---- winexit: comet's settings window drawn once as the pointer leaves it (REV-POLISH-2Cb's issue 6) --------------------
+// (The pointer on a row, then off the window with no key between: GPUI runs the window's observer first (the pointer
+// outside its box), then tells the row and the window their exits, which Herdr draws the window for; then the observer's
+// 0 ms timer, with nothing left to let go, draws nothing. After a key (GPUI tells nothing: Herdr dropped the "left"s), the
+// timer lets the entries go and draws once. cf28933d's timer drew the window a second time on every plain exit.)
+if (on("winexit")) {
+  const w = await sceneWorld("wide");
+  w.core.settings ??= {};
+  const W = await settingsWin(w);
+  const copy = H().viewCopy.get(W.win), renders = () => [...H().renders].filter(([v]) => H().viewCopy.get(v) === copy).reduce((a, [, n]) => a + n, 0);
+  const observer = () => Boolean(W.sid("comet-settings")?.handlers.on_window_mouse_move);
+  // (Off the window: its observers with the pointer outside its box, then the parts told hovered their exits, the part
+  // first; the frame Herdr draws for that move; then the timers, and a frame.)
+  const off = async () => {
+    await S.advance(0);
+    const ev = { position: { x: 20, y: 20 }, local_position: { x: -60, y: -60 }, bounds: { x: 80, y: 80, width: 900, height: 600 }, modifiers: {} };
+    for (const n of W.t.all.filter(n => n.handlers.on_window_mouse_move)) w.fire(n, "on_window_mouse_move", ev);
+    const ix = new Map(W.t.all.map((n, i) => [n, i])), tells = [];
+    for (const id of [...W.pointer]) { W.pointer.delete(id); const n = W.sid(id); if (n?.handlers.on_hover) tells.push(n); }
+    for (const n of tells.sort((a, b) => ix.get(b) - ix.get(a))) w.fire(n, "on_hover", false);
+    const r0 = renders(); await W.draw(); const r1 = renders();
+    await S.advance(0); await W.draw(); const r2 = renders();
+    return { exits: r1 - r0, timer: r2 - r1 };
+  };
+  const rows = W.ids(/^settings-row-/).filter(id => W.sid(id)).slice(0, 6), bad = [];
+  assert(rows.length >= 3, `(rows drawn: ${rows.length})`);
+  for (const id of rows) {
+    await W.point(null); await W.point(id);
+    assert(observer(), `(${id}: the window's observer drawn while the pointer is over the window)`);
+    const plain = await off();
+    if (!(plain.exits >= 1 && plain.timer === 0)) bad.push(`${id}, a plain exit: drawn ${plain.exits}x for the exits, then ${plain.timer}x by the timer`);
+    if (observer()) bad.push(`${id}, a plain exit: the observer still drawn`);
+    // (After a key: the timer's one draw lets the entries go.)
+    await W.point(null); await W.point(id); W.pointer = new Set();
+    const keyed = await off();
+    if (keyed.timer !== 1) bad.push(`${id}, a key, then off the window: drawn ${keyed.timer}x by the timer (once lets the row's words go)`);
+    if (observer()) bad.push(`${id}, a key, then off the window: the observer still drawn`);
+  }
+  // (A key with the pointer on no part of the window (the window alone counted under it), then off it: the timer's one draw
+  // lets the window's own mark go, the observer with it.)
+  await W.point(null); await W.moveTo(["comet-settings"]);
+  assert(observer(), "(the observer drawn with the pointer on the window alone)");
+  W.pointer = new Set();
+  const bare = await off();
+  if (bare.timer !== 1 || observer()) bad.push(`a key on no part, then off the window: drawn ${bare.timer}x by the timer, the observer ${observer() ? "still drawn" : "gone"}`);
+  assert.deepEqual(bad, [], "the settings window drawn once as the pointer leaves it: by the exits on a plain exit (not again by its observer's timer), by the timer after a key");
+  noErrors(w);
+  pass(`comet's settings window as the pointer leaves it (${rows.length} rows): drawn once for a plain exit's exits and not again by its observer's timer; after a key (on a row or on no part), once by the timer; the observer gone each time`);
 }
 
 console.log(`${passed} passed`);

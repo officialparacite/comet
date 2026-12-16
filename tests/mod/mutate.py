@@ -346,6 +346,9 @@ LIST_SUITES["muts-polish2cd-tree.json"] = "polish2c.mjs"
 # ((POLISH-2Cd, REV-POLISH-2Cb's issue 4) A dying row's bulb on a docked pane's first frame back (life.js lifeOf's BACK; main.js
 # drawnAgain, awayDraw, lifeDraw): polish2c.mjs (POLISH_ONLY=bulb,meters).)
 LIST_SUITES["muts-polish2cd-bulb.json"] = "polish2c.mjs"
+# ((POLISH-2Cd, REV-POLISH-2Cb's issue 6) The settings window drawn once as the pointer leaves it (settings.js windowMoved):
+# polish2c.mjs (POLISH_ONLY=winexit,settings).)
+LIST_SUITES["muts-polish2cd-winexit.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
