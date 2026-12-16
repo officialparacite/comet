@@ -50,7 +50,7 @@
  [
   "S16 a pane's Q closes the space the mark shows",
   "nav.js",
-  "    const last = Boolean(s && !s.missing && m.state !== \"remote\" && !always && !this.othersShow(s.id));",
+  "    const last = Boolean(s && !s.missing && m.state !== \"remote\" && !always && !(isMac(s.id) ? macHeld(this.token) : this.othersShow(s.id)));",
   "    const last = Boolean(s && !s.missing && m.state !== \"remote\" && !always);"
  ],
  [
@@ -140,7 +140,7 @@
  [
   "S38 a pane whose space was closed lets it go again (re-aimed TRACK-2Ce: its line changed)",
   "main.js",
-  "    if (this.form === \"pane\" && this.space && (id || listed) && this.nav.letGo(",
-  "    if (this.form === \"pane\" && this.space && this.nav.letGo("
+  "      if (this.form === \"pane\" && this.space && (id || listed)) this.nav.letGo(",
+  "      if (this.form === \"pane\" && this.space) this.nav.letGo("
  ]
 ]

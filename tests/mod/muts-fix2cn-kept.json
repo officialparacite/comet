@@ -1,0 +1,19 @@
+[
+ ["FXS-0 comment only (must survive)", "nav.js", "// whatever its stamp (FIX-2Cl's markKept counted it); the layout coming is Init's next view.)", "// whatever its stamp (FIX-2Cl's markKept counted it): the layout coming is Init's next view.)"],
+ ["FXS-1 a view's end spares nothing (dc294127's: the layout's kept T4 turned off with the pane)", "nav.js", "  const spared = others instanceof Set ? others : new Set(), off = all.filter(t => !spared.has(t));", "  const spared = new Set(), off = all.filter(t => !spared.has(t));"],
+ ["FXS-2 a view's end with another pane on Init turns every terminal off (ALL taken for none)", "nav.js", "  if (others === ALL) return [];", "  if (false) return [];"],
+ ["FXS-3 the round spares nothing the layout's view records", "nav.js", "  const held = new Set(layoutTerms() ?? []);", "  const held = new Set();"],
+ ["FXS-4 a pane's ✕ or pick of another space spares nothing (macForget)", "nav.js", "  const spared = others instanceof Set ? others : new Set(), sent = new Set();", "  const spared = new Set(), sent = new Set();"],
+ ["FXS-5 a pane's ✕ with another pane on Init turns every terminal off (macForget's ALL taken for none)", "nav.js", "  if (others === ALL) return null;", "  if (false) return null;"],
+ ["FXS-6 the layout's record read whatever the mark's stamp (a mark moved off and back keeps the old one)", "nav.js", "Number(L.mark) === s && Array.isArray(L.terms)", "Array.isArray(L.terms)"],
+ ["FXS-7 the layout's copy keeps no record of Init (layoutHeld)", "nav.js", "  if (s === null || !Array.isArray(list)) return;", "  if (true) return;"],
+ ["FXS-8 a terminal the layout asks on isn't its own until the answer (layoutAsked)", "nav.js", "  if (s === null || typeof t !== \"string\" || !t) return;", "  if (true) return;"],
+ ["FXS-9 a ✕'s stop leaves the terminal in the layout's record (layoutDrop)", "nav.js", "  if (!L || !Array.isArray(L.terms) || !L.terms.includes(t)) return;", "  if (true) return;"],
+ ["FXS-10 the layout's record written while a round is to run (a next view's list still naming what the round turns off)", "main.js", "&& !macPending()) layoutHeld(this.macTerms); }", ") layoutHeld(this.macTerms); }"],
+ ["FXS-11 the round's list not taken at its end (the first picture drawn with none before macAsk's)", "main.js", "{ this.macTerms = r.known; this.macHold(); }", "{ this.macHold(); }"],
+ ["FXS-12 a pinned Init's round asks no list (its first picture drawn with none)", "nav.js", "    const a = m && isMac(m.space?.id) ? await core(trackArgs(), OPEN_TIMEOUT) : null;", "    const a = null;"],
+ ["FXS-13 the layout back on its kept view draws its first picture as it is (no list yet)", "main.js", "    if (this.macTerms == null && this.form !== \"pane\" && !macPending() && layoutTerms() !== null", "    if (false && this.macTerms == null && this.form !== \"pane\" && !macPending() && layoutTerms() !== null"],
+ ["FXS-14 a kept view needs no record (FIX-2Cl's stamp alone: a mark no layout copy drew Init under keeps Init's record)", "nav.js", "export const keptView = f => markKept(f) && layoutTerms() !== null;", "export const keptView = f => markKept(f);"],
+ ["FXS-15 Init held at a pane's end by a bare mark (mayLetGo, closePane: FIX-2Cl's othersShow)", "nav.js", "export const macHeld = (token = null) => macPanes(token).length > 0 || layoutTerms() !== null;", "export const macHeld = (token = null) => macPanes(token).length > 0 || markOf() === MAC;"],
+ ["FXS-16 a pane picking another space keeps what it alone recorded (main.js follow)", "main.js", "      if (offMac) { const others = macOthers(this.nav.token);", "      if (false) { const others = macOthers(this.nav.token);"]
+]

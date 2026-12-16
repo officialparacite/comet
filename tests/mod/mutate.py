@@ -410,6 +410,10 @@ LIST_SUITES["muts-fix2cl-stamp.json"] = "fix2ch.mjs"
 # ((FIX-2Cl, REV-FIX-2Cj's Nits 4 and 5) The round's close asked just before it (fix2ch.mjs 18) and ROUND_STALE_MS for its five
 # calls (fix2ch.mjs 19).)
 LIST_SUITES["muts-fix2cl-guard.json"] = "fix2ch.mjs"
+# ((FIX-2Cn; the lead's rule: "Of Init's terminals, the round turns off only those no live or kept view of Init records") What
+# a view of Init records: a pane on Init every terminal, the layout's view its list (nav.js layoutTerms), kept through a switch;
+# a view's end and the round spare them (fix2ch.mjs 2, 14, 15, 16).)
+LIST_SUITES["muts-fix2cn-kept.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
