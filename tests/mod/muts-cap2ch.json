@@ -1,0 +1,14 @@
+[
+ [
+  "CAP2CH-0 comment only (must survive)",
+  "main.js",
+  "    // to no space, its picture, layout and place among the space's Feed holders let go at once, as on every other closer's",
+  "    // to no space,  its picture, layout and place among the space's Feed holders let go at once, as on every other closer's"
+ ],
+ [
+  "CAP2CH-1 (REV-CAP-2Cg's Low 2) the ✕ and Q path keeps its picture, its layout and its Feed holder while the pane draws nothing (543c5322)",
+  "main.js",
+  "    if (!id && this.nav.done && this.form === \"pane\" && !this.shutting()) return;",
+  "    if (!id && this.nav.done && this.form === \"pane\") return;"
+ ]
+]

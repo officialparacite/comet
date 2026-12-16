@@ -1316,7 +1316,8 @@ if (on()) {
     if (lag === 30000) { await S.advance(5000); await S.advance(300); assert(w.h.dead.has(w.root), `${at}: then Herdr closed it, its copy ended`); }
     noErrors(w);
   }
-  // (b) Its ✕, Herdr's close 30 s late.
+  // (b) Its ✕, Herdr's close 30 s late. ((CAP-2Ch, REV-CAP-2Cg's Low 2) It lets its picture, its layout and its place among
+  // rift's Feed holders go at once, as every other closer's pane does, comet-core asked once to stop recording rift.)
   {
     const w = await moverWorld();
     w.h.commandLag = 30000;
@@ -1327,8 +1328,12 @@ if (on()) {
     w.bubble(x, "on_click", { click_count: 1, modifiers: {} });
     await S.advance(10); S.draw(w.root); await S.settle();
     assert.deepEqual([asked(w), blank(w.root)], [["p50"], true], `(b) its ✕: its own close asked, it draws nothing (${words(w.root)})`);
+    const held = () => { const m = w.monitor(); return [m.space?.id ?? null, Boolean(m.pic), Boolean(m.L), Boolean(m.feed), Boolean(w.mod.main.feedsNow().get(RIFT)?.holders?.has(m)), closes(w, RIFT)]; };
+    await S.advance(10); S.draw(w.root); await S.settle();
+    assert.deepEqual(held(), [null, false, false, false, false, 1], `(b) its ✕: it holds no picture, layout or place among rift's Feed holders, comet-core asked once to stop recording rift (${JSON.stringify(held())})`);
     await S.advance(20000); S.draw(w.root); await S.settle();
     assert(blank(w.root), `(b) 20 s on, Herdr still listing it: nothing (${words(w.root)})`);
+    assert.deepEqual(held(), [null, false, false, false, false, 1], "(b) 20 s on: still nothing held, rift asked to stop once");
     noErrors(w);
   }
   // (c) The cap's watch in the kept pane's copy closes p60 (as 33 b), Herdr's close 30 s late: p60's own copy draws nothing.

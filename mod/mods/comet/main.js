@@ -935,7 +935,10 @@ export class Monitor {
     if (this.closed) return;
     const id = this.nav.want(), again = same && id !== null && id === (this.space?.id ?? null);
     if (id === (this.space?.id ?? null) && !again) return;
-    if (!id && this.nav.done && this.form === "pane") return;
+    // ((CAP-2Ch, REV-CAP-2Cg's Low 2) Unless its own close is asked (shutting: its ✕ or Q set done, then asked it): it follows
+    // to no space, its picture, layout and place among the space's Feed holders let go at once, as on every other closer's
+    // path; kept, they stayed while the pane drew nothing, until Herdr ended the copy (for its life when Herdr never did).)
+    if (!id && this.nav.done && this.form === "pane" && !this.shutting()) return;
     const was = this.space, wasName = was && !was.missing ? this.pic?.space?.name || was.name || null : null;
     if (!again) {
       if (this.space && !this.space.missing) this.nav.save();
