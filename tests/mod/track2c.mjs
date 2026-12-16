@@ -744,6 +744,14 @@ if (on(9)) {
   const t1 = ["src/t1.rs", "notes/t1.md"].map(look), plain = rowOf(m, "src/plain.rs");
   assert(t1.every(r => r && !r.gray && !r.sens && r.did === null && r.color === null && !r.live) && plain && !plain.gray,
     `9: tracking T3 in the whole space's view: T1's files drawn as the plain map (no gray, red, kind or colour), as src/plain.rs (${JSON.stringify(t1)})`);
+  // ((TRACK-2Cc, REV-TRACK-2C's Medium 3) Picked, such a plain row's card names no one's touch: the map's bare entry.)
+  {
+    const k = m.L?.rowOf?.get("src/t1.rs");
+    S.call(w.root, "event", cx => m.select(`row:${k}`, cx)); await all(); await all(10);
+    const card = text(w.byId("comet-inspector")), who = w.ids(x => x.startsWith("insp-who:"));
+    assert(String(m.sel ?? "").startsWith("row:") && !who.length && !card.includes("ssh"), `9: src/t1.rs picked while T3 is tracked: its card names no one's touch (f7d438c5: ${JSON.stringify({ who, card: card.slice(0, 120) })})`);
+    S.call(w.root, "event", cx => m.select(null, cx)); await all(); await all(10);
+  }
   await w.click("top-track-x"); await go(500);
   assert(rowOf(m, "src/t1.rs")?.sens === true, "9: untracked: src/t1.rs red again");
   noErrors(w);
@@ -915,6 +923,24 @@ if (on(10)) {
     assert(m.space?.id === MACID && Array.isArray(m.macTerms) && !m.macTerms.length && npm && !npm.running, `10g: the layout's Init shows T4 stopped: no terminal listed, its npm ended (${JSON.stringify({ terms: m.macTerms, npm: npm && { running: npm.running, stopped: npm.stopped } })})`);
     noErrors(w);
   }
+  // (h) A pane alone in its space's only tab showing Init: its ✕ leaves it standing (closing it would close the space), its
+  // copy goes on, so its ✕ (nav.js closePane) is what stops Init's terminals. (Its space in front: a pane off screen opens
+  // nothing, F3.)
+  if (part("h")) {
+    const solo = { id: "sp-solo", index: 2, name: "solo", named: false, folder: "/x/solo", machine: null, branch: null, active: true, status: null, tabs: [{ id: "tbS", index: 1, name: "1", active: true }] };
+    const w = await world({ spaces: [riftSpace({ active: false }), solo], pics: [scene(0, START)], size: [900, 800], claim: false, props: { dock: "tok1" },
+      panes: [TERM(1), TERM(3), TERM4, { ...PANE, tab: "tbS" }], focused: FOCUS, shared: { "comet.mark": null, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    S.inPane(w.root, "p50");
+    w.views = [w.root];
+    const all = draws(w, []), m = w.monitor();
+    await all(10); await all(10);
+    await initWatched(w, w.root, all, "h");
+    S.call(w.root, "event", cx => m.nav.close(cx));
+    await all(); await all(300);
+    assert(!H().dead.has(w.root) && !m.space, "(10h: the lone pane stays, showing nothing)");
+    assert(offAsked(w) && !w.core.tracks.length, `10h: a lone pane's ✕ on Init: comet-core asked to stop recording T4 (f7d438c5: ${JSON.stringify(w.core.tracks)})`);
+    noErrors(w);
+  }
   pass("10: closing Init forgets the terminals it records: the layout's Q, Init's tab ✕, a pane's ✕ on Init, Herdr closing that pane's tab, a quit and the next start, the mark moved off Init with no other view on it: each has comet-core stop recording the terminal dropped on it, and Init opened again records nothing (its drop outline); a pane's ✕ while the layout shows Init too: the layout's Init shows it stopped");
 }
 
@@ -999,12 +1025,12 @@ if (on(13)) {
     { keep: 1800, life: 10, alive: () => false });
   await go(600);
   const hint = async id => { assert(w.byId(id), `(13: ${id} drawn: ${w.ids(x => x.startsWith(id.split(":")[0])).slice(0, 6)})`); await w.hover(id); const t = text(w.byId("hint-text")); await w.hover(id, false); return t; };
-  // (The pointer on src/'s tree row: the list's own hit test, as GPUI sends the pointer to it.)
-  const srcHint = async () => {
-    const k = m.L?.rowOf?.get("src"), b = k === undefined ? null : showRow(m, k);
-    assert(b, "(13: src/ has a tree row)");
+  // (The pointer on a folder's tree row (DIR, src/ unless said): the list's own hit test, as GPUI sends the pointer to it.)
+  const srcHint = async (dir = "src") => {
+    const k = m.L?.rowOf?.get(dir), b = k === undefined ? null : showRow(m, k);
+    assert(b, `(13: ${dir}/ has a tree row)`);
     const p = { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 };
-    assert.equal(m.list.hit(p)?.el, `row:${k}`, "(13: src/ under the pointer)");
+    assert.equal(m.list.hit(p)?.el, `row:${k}`, `(13: ${dir}/ under the pointer)`);
     await w.pointAt(p); const t = text(w.byId("hint-text")); await w.leaveCanvas(); return t;
   };
   const before = { src: await srcHint(), hist: await hint("files-hist:src/hist.rs"), list: await hint("insp-list") };

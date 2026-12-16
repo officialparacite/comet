@@ -108,10 +108,10 @@
   "    if (!key) return;"
  ],
  [
-  "M22 Q forgets the view only in shared state",
+  "M22 Q forgets the view only in shared state (re-aimed TRACK-2Cc: its line changed)",
   "nav.js",
-  "      // (The view kept for the space forgotten, the layout's and a pane's; the canvas writes it no more.)\n      m.canvas?.forget();\n",
-  "      // (The view kept for the space forgotten, the layout's and a pane's; the canvas writes it no more.)\n"
+  "    // (The view kept for the space forgotten, the layout's and a pane's; the canvas writes it no more.)\n    m.canvas?.forget();\n",
+  "    // (The view kept for the space forgotten, the layout's and a pane's; the canvas writes it no more.)\n"
  ],
  [
   "M24 the canvas sized before the layout",

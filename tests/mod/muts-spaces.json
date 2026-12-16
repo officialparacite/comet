@@ -108,16 +108,16 @@
   "      this.canvas.save();\n      { const tr0 = trackOf(); if (tr0 && tr0.space !== markOf()) setShared(TRACK, null); }\n      // ((PS) To no space:"
  ],
  [
-  "S32 a pane gone closes nothing",
+  "S32 a pane gone closes nothing (re-aimed TRACK-2Cc: its line changed)",
   "main.js",
-  "    if (gone && this.nav.mayLetGo(",
-  "    if (false && gone && this.nav.mayLetGo("
+  "    if ((gone || (ends && this.form !== \"pane\")) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {",
+  "    if ((ends && this.form !== \"pane\") && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {"
  ],
  [
-  "S33 a pane gone closes a space another view shows",
+  "S33 a pane gone closes a space another view shows (re-aimed TRACK-2Cc: its line changed)",
   "main.js",
-  "    if (gone && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {",
-  "    if (gone && this.space && !this.space.missing && !this.space.machine && !(this.always ?? this.pic?.space?.always) && !this.nav.noOpen && this.nav.letGone !== this.space.id) {"
+  "    if ((gone || (ends && this.form !== \"pane\")) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {",
+  "    if ((gone || (ends && this.form !== \"pane\")) && this.space && !this.space.missing && !this.space.machine && !(this.always ?? this.pic?.space?.always) && !this.nav.noOpen && this.nav.letGone !== this.space.id) {"
  ],
  [
   "S35 a pane on screen whatever tab is shown",

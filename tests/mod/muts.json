@@ -102,10 +102,10 @@
   "await idle(cx.sleep(a.code === \"missing\" ? 10000 : a.code === \"io\" ? 1000 : 0), \"sleep\");"
  ],
  [
-  "no seen on close",
+  "no seen on close (re-aimed TRACK-2Cc: its line changed)",
   "main.js",
-  "    if (this.space && this.state === \"ok\") await core([\"seen\", \"--space\", this.space.id], 240);",
-  "    if (false) await core([\"seen\", \"--space\", this.space.id], 240);"
+  "    if (this.space && this.state === \"ok\") await Promise.all([core([\"seen\", \"--space\", this.space.id], 240), mac]);",
+  "    if (false) await Promise.all([core([\"seen\", \"--space\", this.space.id], 240), mac]);"
  ],
  [
   "asks for another machine's space",
