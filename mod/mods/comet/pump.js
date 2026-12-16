@@ -21,8 +21,9 @@ const sentinel = () => { if (!WR) return null; const o = {}; o.o = o; return new
 const PUMP_LAST = 16;
 // (Comet's own readout of it, for the checks and the gates' tracer, nothing on screen: pumps run, their ms without a
 // collection, collections taken (gcs), their ms in all and the longest, the newest PUMP_LAST [at, where, ms], buffers
-// the VM refused.)
-export const PUMP = { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, trace: null, collect: null };
+// the VM refused; ((MEM-2C3b) collectNow's runs (nows) and the collections they took (nowGcs), counted in gcMs, most and
+// last too; the ticks that took one past the heap's line (highs, pace).))
+export const PUMP = { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, nows: 0, nowGcs: 0, highs: 0, trace: null, collect: null, used: null, seen: null, inStage: null };
 const clock = () => typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
 /** One pump (WHERE: what it ran before, for the readout): 0 when it took no collection, else its ms (PUMP_GC_MS at least).
  * (TEST-ONLY: PUMP.trace, an array, gets each WHERE; PUMP.collect(WHERE), a function, says whether it took one.) */
@@ -46,8 +47,183 @@ export function pump(where) {
   if (ms > PUMP.most) PUMP.most = ms;
   PUMP.last.push([Date.now(), String(where), Math.round(ms * 10) / 10]);
   if (PUMP.last.length > PUMP_LAST) PUMP.last.shift();
+  gcTook();
   return Math.max(ms, PUMP_GC_MS);
 }
+// ((MEM-2C3b) The VM's heap read, and a collection now that leaves the next threshold at 1.5 x what's live.)
+// Herdr gives a mod no heap counter. QuickJS's heap (its malloc size: all that's live and the garbage no collection has
+// freed yet, what the gates' memprobe reads) is Herdr's ceiling (VM_CEILING, sandbox.rs memory_limit_bytes) less the
+// largest ArrayBuffer the VM gives now, found by halves to VM_STEP: one buffer at a time, let go at once (refcount), each
+// buffer's object made before its bytes, so the reading asks for no collection that isn't due anyway (in Herdr's engine
+// on the Mac it read the memprobe's own 49 MiB in 0.1-37 ms against the memprobe's 2.9 s, and took no collection).
+// null: no ceiling found (a buffer of all but VM_STEP of it given: not Herdr's VM, e.g. node).
+export const VM_CEILING = 256 * 1048576, VM_STEP = 1048576;
+/** The VM's heap in bytes (VM_STEP's precision), or null where no ceiling holds it. */
+// (A VM that gives all but VM_STEP of it has no ceiling (node): known from its first reading, never searched again.)
+let NO_CEILING = false;
+export function vmUsed() {
+  if (NO_CEILING) return null;
+  try { if (new ArrayBuffer(VM_CEILING - VM_STEP).byteLength === VM_CEILING - VM_STEP) { NO_CEILING = true; return null; } } catch (_) { /* a ceiling */ }
+  let lo = 0, hi = VM_CEILING;
+  while (hi - lo > VM_STEP) {
+    const mid = Math.floor((lo + hi) / 2);
+    let ok = false;
+    try { ok = new ArrayBuffer(mid).byteLength === mid; } catch (_) { ok = false; }
+    if (ok) lo = mid; else hi = mid;
+  }
+  return VM_CEILING - lo;
+}
+// (A collection now (collectNow): garbage only a collection frees (a self-held object holding a COLLECT_CHUNK buffer, made
+// one by one, its weak reference kept) until one runs (the sentinel gone), COLLECT_MOST is made, or the ceiling is
+// COLLECT_ROOM away. That collection frees the chunks with the rest of the garbage, so its threshold is 1.5 x what's live
+// (a pump's buffer, held while it collects, lifts it by 1.5 x its size). Each chunk's buffer still held after it (the one
+// made in the collection's turn of the loop; all of them when none ran) let go at once (its holder's fields cleared:
+// refcount), nothing of it left for a collection. In Herdr's engine on the Mac
+// (mem2c3b/cnprobe): with 35 MiB live and 8 MiB of garbage, a collection after 3 chunks, 39 MiB left, and the next one
+// due 20 MiB on (1.5 x 39 = 58.5); capped short of the threshold, none, 39 MiB left. Its cost is the collection's, which
+// was due anyway, here in comet's own turn instead of a render's.)
+export const COLLECT_CHUNK = 4 * 1048576, COLLECT_MOST = 128 * 1048576, COLLECT_ROOM = 24 * 1048576;
+/** A collection now (WHERE: for the readout), in this turn: its ms when one ran (PUMP_GC_MS at least), else 0. Never
+ * throws. (TEST-ONLY: PUMP.collect(WHERE) says whether it took one; then no chunk is made.) */
+export function collectNow(where) {
+  const w0 = `now:${where}`;
+  if (PUMP.trace) PUMP.trace.push(w0);
+  PUMP.nows++;
+  let gc = false, ms = 0;
+  if (typeof PUMP.collect === "function") gc = PUMP.collect(w0) === true;
+  else {
+    if (!WR) return 0;
+    const used = vmUsed();
+    if (used === null) return 0;
+    const room = Math.min(COLLECT_MOST, VM_CEILING - used - COLLECT_ROOM);
+    if (room < COLLECT_CHUNK) return 0;
+    const refs = [];
+    let w = null, t0 = 0, n = 0;
+    try {
+      w = sentinel(); t0 = clock();
+      while (w.deref() !== undefined && n * COLLECT_CHUNK < room) {
+        let o = {};
+        o.o = o;
+        refs.push(new WR(o));
+        o.b = new ArrayBuffer(COLLECT_CHUNK);
+        o = null;
+        n++;
+      }
+      // (The last chunk asked about too: an object made after it.)
+      const tail = { n };
+      tail.n = 0;
+    } catch (_) { PUMP.refused++; }
+    ms = clock() - t0;
+    gc = w !== null && w.deref() === undefined;
+    // ((MEM-2C3e) Every chunk still held let go here, a collection or none: the one made after the collection (in its
+    // turn of the loop) stayed garbage until the next, and gcTook read it as left, though QuickJS sets its threshold at
+    // 1.5 x what the collection itself left. In Herdr's engine (mem2c3e/thprobe-a) the next collection then came 7 MiB
+    // under 1.5 x the reading, every time (46 MiB read, next at 62; 76, 107), so the gap's reckoning (nearNow) was that
+    // much short: m2c3c-t6's tree pass at 102 MiB, 19.5 under 1.5 x the 81 read after the gap's collection, had ~12.5.)
+    for (const r of refs) { const o = r.deref(); if (o) { o.b = null; o.o = null; } }
+  }
+  if (!gc) return 0;
+  PUMP.nowGcs++; PUMP.gcMs += ms;
+  if (ms > PUMP.most) PUMP.most = ms;
+  PUMP.last.push([Date.now(), w0, Math.round(ms * 10) / 10]);
+  if (PUMP.last.length > PUMP_LAST) PUMP.last.shift();
+  gcTook();
+  return Math.max(ms, PUMP_GC_MS);
+}
+// ((MEM-2C3b) The VM held under a line. QuickJS sets its next collection at 1.5 x what the last one left, so a collection
+// while a busy stretch's staging is live (the drawn picture's state and the staged one's) lifts it for a minute: traced on
+// the Cloud Desktop (m2c3b-t1, his look, the 2c path, 10 min), every collection fell in a pump, but one 68 s in left
+// 111 MiB (the others 75-89), and the VM rose to 167 MiB (the 171 line: out of memory near) before the next, 22 s on,
+// which took 359 ms inside a 382 ms task (Herdr cuts a task at 500); at those heaps a collection took 180-390 ms. So the
+// pump's timer reads the heap (vmUsed: p50 0.1 ms, p99 8 ms there) at each tick and, once it's past VM_HIGH or VM_ROOM
+// over what the last collection comet saw left (the higher), takes a collection in that tick (collectNow: the line
+// doesn't lift), at most once a HIGH_GAP_MS. A collection is seen as comet's pumps take one, or by a sentinel at a tick.)
+export const VM_HIGH = 120 * 1048576, VM_ROOM = 24 * 1048576, HIGH_GAP_MS = 2000;
+const GC = { w: null, after: null, at: 0, tried: 0 };
+// (TEST-ONLY: PUMP.used(), a function, gives the heap's bytes in vmUsed's place.)
+const heap = () => typeof PUMP.used === "function" ? PUMP.used() : vmUsed();
+function gcTook() { GC.w = sentinel(); GC.after = heap(); GC.at = Date.now(); }
+/** The heap held under its line, from the pump's timer: a collection's ms when one was taken, else 0. Never throws. */
+export function pace() {
+  try {
+    // ((TEST-ONLY: PUMP.seen(), a function, says whether a collection ran since the last look, in the sentinel's place: node
+    // collects a sentinel whenever it likes.))
+    if (typeof PUMP.seen === "function") { if (PUMP.seen() === true) gcTook(); }
+    else if (GC.w === null) GC.w = sentinel();
+    else if (GC.w.deref() === undefined) gcTook();
+    const u = heap();
+    // ((A try that took none (the threshold further than collectNow may go) waits the gap too.))
+    if (u === null || u <= Math.max(VM_HIGH, (GC.after ?? 0) + VM_ROOM) || Date.now() - Math.max(GC.at, GC.tried) < HIGH_GAP_MS) return 0;
+    GC.tried = Date.now();
+    PUMP.highs++;
+    return collectNow("high");
+  } catch (_) { return 0; }
+}
+// ((MEM-2C3b) A collection due within a stage, taken in the gap's turn before it. The pump's 4 MiB catches one due that
+// close; a stage of a busy stretch allocates more (m2c3b-t2: a collection inside a tree stage, 477 ms of Herdr's 500 a
+// task, 62.6 s in, the heap 96 MiB at the gap before it and the threshold ~106, 1.5 x the 71 the last collection left).
+// So the gap also takes one when the heap is within GAP_ROOM of 1.5 x what the last collection comet saw left (its
+// threshold, QuickJS's rule), in the gap's own turn (stageGap: the stage then runs in the next).)
+// ((MEM-2C3e) The room is the stage's own (roomOf): what its last run added to the heap (stageFrom, stageTo), or, for a
+// stage that hasn't run yet, STAGE_RATE an entry of its picture; GAP_ROOM at least. m2c3c-t6, the start: the layout's
+// first big tree pass, +13-14 MiB in m2c3b-t3/t4 and m2c3c-t5, was cut at Herdr's 500 ms with a collection inside it.)
+// ((MEM-2C3f) Now the largest of GAP_ROOM, the last run's scaled by the picture's entries now over then, and the
+// estimate, whether the stage ran or not: roomOf's words.)
+export const GAP_ROOM = 16 * 1048576, STAGE_RATE = 4096;
+/** A collection now (collectNow) when the heap is within ROOM (GAP_ROOM at least) of the next threshold: its ms, else 0.
+ * Never throws. */
+export function nearNow(where, room = GAP_ROOM) {
+  try {
+    if (GC.after === null) return 0;
+    const u = heap(), r = Number.isFinite(room) && room > GAP_ROOM ? room : GAP_ROOM;
+    if (u === null || u + r <= GC.after * 1.5) return 0;
+    return collectNow(where);
+  } catch (_) { return 0; }
+}
+// ((MEM-2C3e) A stage's allocation: the heap after its run less before it (QuickJS's malloc size, so what refcount freed
+// meanwhile is taken off), kept by KEY (main.js stageKey: a picture's or a relayout's stage, by name) from its last run. A
+// run with a collection in it (its sentinel gone) had more than the threshold's room when it began: that, and the
+// collection seen (gcTook). One table for every copy (all share the VM).)
+// ((MEM-2C3f) Kept with the entries of the picture it ran over ({b: bytes, e: entries, null when not given}), so the next
+// run's room scales it by its picture's entries now over then (roomOf).)
+const AL = keep(new Map());
+/** A stage's run begins over a picture of ENTRIES entries: the heap then ({u, w: a sentinel, thr: the next threshold, e:
+ * the entries, null when not given}), or null where none is read. */
+export function stageFrom(entries) {
+  try {
+    const u = heap(), e = Number(entries);
+    return u === null ? null : { u, w: sentinel(), thr: GC.after === null ? null : GC.after * 1.5, e: entries !== undefined && entries !== null && Number.isFinite(e) && e >= 0 ? e : null };
+  } catch (_) { return null; }
+}
+/** The stage KEY's run ended (S: stageFrom's): its allocation kept for its next gap. Never throws. (TEST-ONLY:
+ * PUMP.inStage(KEY), a function, says whether a collection ran in it, in the sentinel's place.) */
+export function stageTo(key, S) {
+  try {
+    if (!S) return;
+    const u = heap();
+    if (u === null) return;
+    const gone = typeof PUMP.inStage === "function" ? PUMP.inStage(key) === true : S.w !== null && S.w.deref() === undefined;
+    AL.set(String(key), { b: Math.max(0, u - S.u, gone && S.thr !== null ? S.thr - S.u : 0), e: S.e ?? null });
+    if (gone) gcTook();
+  } catch (_) { /* none */ }
+}
+// ((MEM-2C3f, the lead's call) The room is the largest of GAP_ROOM, the stage's last run's allocation scaled by its
+// picture's entries now over then, and ENTRIES x STAGE_RATE. MEM-2C3e took the last run's allocation as it was, so a
+// small run of a stage, then a picture 10x larger, got GAP_ROOM's 16 MiB against 10x the small run's; and its estimate
+// counted only before a stage's first run, so a stage whose last run added little had GAP_ROOM alone before a big pass
+// over many entries. A run over entries not given, or none, or entries not given now: its allocation as it was. (The
+// engine sends at most 4,000 touched entries a picture, core picture.rs TOUCHED, a folded folder's own entry not one:
+// the look-alike's and his reel's pictures hold ~4,139 each, so there the ratio is ~1 and the estimate ~16.2 MiB, and
+// m2c3e-t4's first big tree pass, +13-14 MiB after a small run of its stage over as many entries, keeps ~2 MiB.))
+/** The room before stage KEY (a picture of ENTRIES entries): the largest of GAP_ROOM, its last run's allocation scaled by
+ * ENTRIES over that run's, and ENTRIES x STAGE_RATE. */
+export function roomOf(key, entries) {
+  const a = AL.get(String(key)), n = Number(entries), known = entries !== undefined && entries !== null && Number.isFinite(n) && n >= 0;
+  const grown = a === undefined ? 0 : known && a.e !== null && a.e > 0 ? a.b * (n / a.e) : a.b;
+  return Math.max(GAP_ROOM, grown, known ? n * STAGE_RATE : 0);
+}
+/** TEST-ONLY: the last collection the pump saw ({after: the heap's bytes just after it, at}). */
+export const gcSeen = () => ({ after: GC.after, at: GC.at });
 // (One timer for every copy (this module is the build's, every copy shares it): armed by a render of a copy that's on
 // screen, it pumps every PUMP_EVERY_MS while that copy says it's on screen (its pumpShown(): not closed, the window shown,
 // not frameless, a pane on its screen), then hands its copy the look for a render left open (main.js cutLook: the cut
@@ -72,6 +248,7 @@ function pumpTick(gen, cx) {
   if (!m || m.closed || !m.pumpShown()) { PT.m = null; return; }
   PT.at = Date.now();
   pump("timer");
+  pace();
   m.cutLook?.(cx);
   try { cx.timer.after(PUMP_EVERY_MS, cx => pumpTick(gen, cx)); } catch (_) { PT.m = null; }
 }
@@ -79,4 +256,4 @@ function pumpTick(gen, cx) {
 export const pumpLeave = m => { if (PT.m === m) { PT.m = null; PT.gen++; } };
 /** TEST-ONLY: the timer's state ({m, at}) and a check's world started with none. */
 export const pumpTimer = () => ({ m: PT.m, at: PT.at });
-export const forgetPump = () => { PT.m = null; PT.gen++; PT.at = 0; Object.assign(PUMP, { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, trace: null, collect: null }); };
+export const forgetPump = () => { PT.m = null; PT.gen++; PT.at = 0; GC.w = null; GC.after = null; GC.at = 0; GC.tried = 0; AL.clear(); Object.assign(PUMP, { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, nows: 0, nowGcs: 0, highs: 0, trace: null, collect: null, used: null, seen: null, inStage: null }); };

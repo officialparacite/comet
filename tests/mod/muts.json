@@ -104,8 +104,8 @@
  [
   "no seen on close",
   "main.js",
-  "    if (this.space && this.state === \"ok\") await core([\"seen\", \"--space\", this.space.id], 240);",
-  "    if (false) await core([\"seen\", \"--space\", this.space.id], 240);"
+  "    if (this.space && this.state === \"ok\") coreEnd([\"seen\", \"--space\", this.space.id]);",
+  "    if (false) coreEnd([\"seen\", \"--space\", this.space.id]);"
  ],
  [
   "asks for another machine's space",

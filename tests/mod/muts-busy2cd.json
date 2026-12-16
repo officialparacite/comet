@@ -14,8 +14,8 @@
  [
   "BD-3 (main.js unseenMark) the spell marked whatever the switch (Busy folders open off too)",
   "main.js",
-  "    if (!showOn(shared(SHOW_BUSY))) { mv.unseenTo = -Infinity; return; }\n",
-  "    if (false) { mv.unseenTo = -Infinity; return; }\n"
+  "    if (!showOn(shared(SHOW_BUSY))) { mv.unseenTo = -Infinity; if (!this.closed && !this.swap && this.L?.mode === \"tree\") this.unseenKinds(); return; }\n",
+  "    if (false) { mv.unseenTo = -Infinity; if (!this.closed && !this.swap && this.L?.mode === \"tree\") this.unseenKinds(); return; }\n"
  ],
  [
   "BD-4 (main.js unseenMark) the spell never marked",

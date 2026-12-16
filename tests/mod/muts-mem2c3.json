@@ -1,0 +1,13 @@
+[
+ ["MEM2C3-0 (comment only) the old engine's words", "changes.js", "an engine before processes as changes (his engine until round 2c's) sends", "an engine from before processes as changes (his engine until round 2c's) sends"],
+ ["MEM2C3-1 an engine's procs whole never held (ad6286a1: every picture of his old engine whole)", "changes.js", "this.P !== null && (this.P.vOK || this.pWhole) && !this.busy; }", "this.P !== null && this.P.vOK && !this.busy; }"],
+ ["MEM2C3-2 the first whole picture's procs-whole mark not kept", "changes.js", "this.O = O; this.P = P; this.pWhole = pWhole;", "this.O = O; this.P = P; this.pWhole = false;"],
+ ["MEM2C3-3 a later whole picture's procs-whole mark not kept (an upgraded engine's changes let go)", "changes.js", "    this.P = P; this.pWhole = pWhole; this.at = Number(pic.at);\n    this.seq = seq;", "    this.P = P; this.at = Number(pic.at);\n    this.seq = seq;"],
+ ["MEM2C3-4 procs whole counted by a procs_n the old engine doesn't send", "changes.js", "nP = W ? this.P.size : Number(a.procs_n);", "nP = Number(a.procs_n);"],
+ ["MEM2C3-5 the answer's whole procs not taken (the procs held before drawn)", "changes.js", "  B.P = P;\n  return { whole: true, moved: 0 };", "  return { whole: true, moved: 0 };"],
+ ["MEM2C3-6 procs whole handed with a procs delta", "changes.js", "return this.hand(a, W ? [f, o] : [f, o, pr], same);", "return this.hand(a, [f, o, pr], same);"],
+ ["MEM2C3-7 the same picture counted by procs set and gone that a whole list hasn't", "changes.js", "(W ? 0 : pr.set.length + pr.gone.length)", "pr.set.length + pr.gone.length"],
+ ["MEM2C3-8 procs some with v and some without taken as whole", "changes.js", "const pWhole = !P.vOK && P.list.every(x => !Number.isFinite(x.v));", "const pWhole = !P.vOK;"],
+ ["MEM2C3-9 a changes answer's procs always applied as changes", "changes.js", "const pr = this.pWhole ? procsWhole(this, a.procs) : yield* this.P.applySteps(a.procs, k);", "const pr = yield* this.P.applySteps(a.procs, k);"],
+ ["MEM2C3-10 a whole list with v taken by a Book holding procs whole", "changes.js", "  if (P.list.some(x => Number.isFinite(x.v))) return \"its procs have v (the picture held had them whole, without)\";\n", ""]
+]

@@ -255,6 +255,15 @@ export function runKeys(pic) {
   }
   return runOf;
 }
+// ((MEM-2C3) Answer X (a whole picture or a changes answer of built picture B) as an engine before processes as changes
+// sent it: B's procs whole, without v; a changes answer without procs_n, its digest of files and outside alone.)
+export function oldShape(x, B) {
+  if (!x || typeof x !== "object") return x;
+  const procs = (Array.isArray(B?.procs) ? B.procs : []).map(e => { if (!e || typeof e !== "object") return e; const { v: _v, ...r } = e; return r; });
+  if (x.kind !== "changes") return { ...x, procs };
+  const { procs_n: _n, ...r } = x;
+  return { ...r, procs, digest: digestOf(B.files, B.outside) };
+}
 /** ((MD) One series of E10's, pure (the fake engine's, and the checks' that drive the Book without a world): build(pic,
  * made) gives each entry of whole picture PIC (as sent; changed in place) its v (a path's sent form the same as in the
  * picture built before it: its v kept, else PIC's seq), once per seq (a seq built again: the first build); changes(after,
@@ -482,6 +491,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     run: null, noRun: false,
     // ((MOD-2C1, REV-MOD-2C finding 7) An engine from before ENG-LAG4: it refuses --lag-drawn as any unknown option.)
     noLagDrawn: false,
+    // ((MEM-2C3) An engine before processes as changes (changesAnswer's oldShape): procs whole in every answer, no v on them.)
+    procsWhole: false,
     // ((MD, E10) next --changes: how this engine takes it (true, "refuse", "ignore", "whole"), a seq whose changes answer
     // is spoilt, the series built (changesKey -> {built: seq -> {pic, made}, order, forms}), every changes answer given.)
     changes: true, changesBad: null, series: new Map(), changesGiven: [],
@@ -606,7 +617,10 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       // ((SHOW-M4) behind_ms and backlog are the engine's state as it answers, never the built picture's (changes-protocol.md:
       // "they count no seq of their own"): a picture of a seq answered again after comet-core caught up says 0.)
       // ((SHOW-M8) And lag_s, the badge's seconds: core.lagOf.)
-      const lag = x => ({ ...x, ...core.lagOf(p) });
+      // ((MEM-2C3) An engine before processes as changes (procsWhole: his engine until round 2c's, the gates' old fake,
+      // crash/gatev/comet-fake-gatev.py changes_answer): v on files and outside alone; every answer's procs the picture's
+      // whole list without v; a changes answer with no procs_n, its digest of files and outside alone.)
+      const lag = x0 => { const x = core.procsWhole ? oldShape(x0, B) : x0; return { ...x, ...core.lagOf(p) }; };
       if (!a) return lag(B);
       core.changesGiven.push({ seq: p.seq, after: a.after, set: a.files.set.length + a.outside.set.length, gone: a.files.gone.length + a.outside.gone.length, procsSet: a.procs.set.length, procsGone: a.procs.gone.length });
       return lag(a);

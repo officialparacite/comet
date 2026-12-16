@@ -491,6 +491,17 @@ class Slots {
   }
 }
 
+// ((MEM-2C3) A changes answer's procs whole (LIST: the engine's whole list, none with v) taken into Book B as a whole
+// picture's: {whole: true, moved: 0}, or a string (why not: the Book lets go and the loop asks a whole picture).)
+function procsWhole(B, list) {
+  if (!Array.isArray(list)) return "its procs aren't a whole list (the picture held had them whole)";
+  const P = new Procs(list);
+  if (P.bad) return P.bad;
+  if (P.list.some(x => Number.isFinite(x.v))) return "its procs have v (the picture held had them whole, without)";
+  B.P = P;
+  return { whole: true, moved: 0 };
+}
+
 // ((SHOW-M) The held picture's procs by id (BY), in the whole picture's order (LIST), the XOR of their digest parts (DIG);
 // BAD: why a whole list can't be held (a proc without an id, an id twice); vOK: every one has v.)
 class Procs {
@@ -633,7 +644,7 @@ export class Book {
   constructor(late = null, life = null, space = null, rule = null) { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.job = null; this.busy = false; this.space = space; this.shared = null; this.late = late ?? lateStore(); this.life = typeof life === "function" ? life : null; this.rule = typeof rule === "function" ? rule : null; this.drop(null); }
   get came() { return this.late.came; }
   // ((CLOSE-RUNS) RUNS: the run table of the picture handed last (RUNSFOR), runs.js's.)
-  drop(why) { this.end(); this.leave(); this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.at = null; this.last = null; this.runs = null; this.runsFor = null; this.trust = false; if (why) this.why = why; }
+  drop(why) { this.end(); this.leave(); this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.pWhole = false; this.at = null; this.last = null; this.runs = null; this.runsFor = null; this.trust = false; if (why) this.why = why; }
   // ((CRASH4) Its series' table joined (its held entries as the table holds them), or the one before left for another.)
   join(run, ask) {
     if (!SHARE_ON.on || this.space === null || this.F === null) return;
@@ -668,7 +679,12 @@ export class Book {
   // whole picture is placed against the picture handed last.)
   end() { const j = this.job; if (!j) return; this.job = null; j.out = null; this.spoilt(); for (const S of [this.F, this.O]) if (S) S.cut = true; }
   spoilt() { for (const S of [this.F, this.O]) if (S) { S.dig = null; S.g++; } }
-  get holds() { return this.job === null && this.F !== null && this.trust && this.F.vOK && this.O.vOK && this.P !== null && this.P.vOK && !this.busy; }
+  // ((MEM-2C3) Or with procs whole (pWhole): an engine before processes as changes (his engine until round 2c's) sends
+  // files and outside with v and every answer's procs whole, none with v; its pictures are held for changes too, as the
+  // builds before round 2c held them (the procs taken whole from each answer). Before, every picture of such an engine
+  // came whole ("ignored": 5,736 of them in the gate f2c-old-p1's 90 minutes, each ~1.4 MB of text parsed and placed,
+  // where the build he ran took 2,922 changes answers in 45).)
+  get holds() { return this.job === null && this.F !== null && this.trust && this.F.vOK && this.O.vOK && this.P !== null && (this.P.vOK || this.pWhole) && !this.busy; }
   // ((MOD-2C1, REV-MOD-2C finding 1) A whole picture's placing, a picture's handing and an apply's end change the slots, their
   // digests and the late store in place, each in one job (none sliced). Herdr cuts off a job past its budget and runs no
   // finally, so each marks the Book busy and clears the mark at its end: a Book found busy (whole, applyJob) was cut off
@@ -844,10 +860,12 @@ export class Book {
     // ((SHOW-M) Its procs held by id, as it sends them.)
     const P = new Procs(pic.procs);
     if (P.bad) { this.drop(P.bad); return pic; }
+    // ((MEM-2C3) Procs whole: some sent, none with v (an engine before processes as changes; holds).)
+    const pWhole = !P.vOK && P.list.every(x => !Number.isFinite(x.v));
     if (this.F === null) {
       const F = new Slots("f", files), O = new Slots("o", outside);
       if (F.bad || O.bad) { this.drop(F.bad ?? O.bad); return pic; }
-      this.F = F; this.O = O; this.P = P; this.at = Number(pic.at); this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;
+      this.F = F; this.O = O; this.P = P; this.pWhole = pWhole; this.at = Number(pic.at); this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;
       this.join(run, ask);
       // ((SHOW-M4, finding 6) Every entry of a Book's first picture is new to it: a late one among them is copied too (comet
       // opened, or the space switched to, while comet-core is behind).) ((MERGE-2M) After join: fresh holds the entries as
@@ -867,7 +885,7 @@ export class Book {
     const ref = this.F.cut || this.O.cut ? refOf(this.last) : null;
     const sq = Number.isFinite(Number(seq)) ? Number(seq) : null, same = this.trust && this.ask === ask && this.run === run, f = this.F.place(files, same, ref, sq), o = typeof f === "string" ? null : this.O.place(outside, same, ref, sq);
     if (typeof f === "string" || typeof o === "string") { this.drop(typeof f === "string" ? f : o); return pic; }
-    this.P = P; this.at = Number(pic.at);
+    this.P = P; this.pWhole = pWhole; this.at = Number(pic.at);
     this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;
     this.join(run, ask);
     // ((MOD-2C1, REV-CRASH5 Low 4) And after a whole place: unshare met only the paths this Book held.)
@@ -893,7 +911,9 @@ export class Book {
     if (typeof f === "string" || typeof o === "string") { this.job = null; this.spoilt(); this.clear(`files: ${typeof f === "string" ? f : o}`); return null; }
     // ((SHOW-M) The procs: held ones moved on by the whole seconds between the held picture and this one.)
     const sec = t => Math.floor(Number(t) / 1000), k = Number.isFinite(Number(a.at)) && Number.isFinite(this.at) ? sec(a.at) - sec(this.at) : 0;
-    const pr = yield* this.P.applySteps(a.procs, k);
+    // ((MEM-2C3) Procs whole (pWhole): the answer's list taken as a whole picture's (pr.whole: no ids set or gone, none
+    // moved on: each is as sent).)
+    const pr = this.pWhole ? procsWhole(this, a.procs) : yield* this.P.applySteps(a.procs, k);
     if (typeof pr === "string") { this.job = null; this.clear(`procs: ${pr}`); return null; }
     this.job = null;
     // ((MOD-2C1, REV-MOD-2C finding 1) The apply's end, the slots changed and the picture not handed yet: marked busy.)
@@ -904,14 +924,18 @@ export class Book {
   }
   stepsEnd(a, ask, f, o, pr) {
     // ((MOD-2C1, REV-MOD-2C finding 5) Nothing set, gone or moved at the seq held: the same picture (hand keeps its number).)
-    const same = Number(a.seq) === this.seq && (a.run ?? null) === this.run && !(f.set.length + f.gone.length + o.set.length + o.gone.length + pr.set.length + pr.gone.length) && !(pr.moved > 0);
-    const nF = Number(a.files_n), nO = Number(a.outside_n), nP = Number(a.procs_n);
+    // ((MEM-2C3) Procs whole (pr.whole): the same picture by its files and outside alone (the engine sends a seq's procs
+    // the same each time); no procs_n to count and a digest of files and outside alone (that engine's); the delta's procs
+    // null (look at every one), as a whole picture's.)
+    const W = pr.whole === true;
+    const same = Number(a.seq) === this.seq && (a.run ?? null) === this.run && !(f.set.length + f.gone.length + o.set.length + o.gone.length + (W ? 0 : pr.set.length + pr.gone.length)) && !(pr.moved > 0);
+    const nF = Number(a.files_n), nO = Number(a.outside_n), nP = W ? this.P.size : Number(a.procs_n);
     if (this.F.size !== nF || this.O.size !== nO || this.P.size !== nP) { this.clear(`the counts: ${this.F.size}/${this.O.size}/${this.P.size} held, ${a.files_n}/${a.outside_n}/${a.procs_n} sent`); return null; }
-    const dig = hex8(this.F.digest() ^ this.O.digest() ^ this.P.dig);
+    const dig = hex8(this.F.digest() ^ this.O.digest() ^ (W ? 0 : this.P.dig));
     if (dig !== String(a.digest)) { this.clear(`the digest: ${dig} held, ${a.digest} sent`); return null; }
     this.seq = Number(a.seq); this.run = a.run ?? null; this.ask = ask; this.why = null;
     if (Number.isFinite(Number(a.at))) this.at = Number(a.at);
-    return this.hand(a, [f, o, pr], same);
+    return this.hand(a, W ? [f, o] : [f, o, pr], same);
   }
   // Why answer A can't be applied to the held picture (null: it can).
   misfit(a, ask) {

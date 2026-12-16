@@ -1,0 +1,56 @@
+[
+ [
+  "MEM2C3C-0 (comment only) coreEnd's words",
+  "engine.js",
+  "// ((MEM-2C3c) A closing view's last call to comet-core",
+  "// ((MEM-2C3c) A closing view's final call to comet-core"
+ ],
+ [
+  "MEM2C3C-1 close()'s seen read and awaited through core (its reading ran past Herdr's 250 ms on the Cloud Desktop: m2c3b-t4's cut)",
+  "main.js",
+  "if (this.space && this.state === \"ok\") coreEnd([\"seen\", \"--space\", this.space.id]);",
+  "if (this.space && this.state === \"ok\") await core([\"seen\", \"--space\", this.space.id], 240);"
+ ],
+ [
+  "MEM2C3C-2 a gone pane's close --space read and awaited through core",
+  "main.js",
+  "      coreEnd([\"close\", \"--space\", this.space.id]);\n      return;",
+  "      await core([\"close\", \"--space\", this.space.id], 240);\n      return;"
+ ],
+ [
+  "MEM2C3C-3 close() waits 100 ms after its seen (7d3a002b's bounded wait: on the Cloud Desktop it still ended 246-286 ms in)",
+  "main.js",
+  "if (this.space && this.state === \"ok\") coreEnd([\"seen\", \"--space\", this.space.id]);",
+  "if (this.space && this.state === \"ok\") { coreEnd([\"seen\", \"--space\", this.space.id]); await _cx.sleep(100); }"
+ ],
+ [
+  "MEM2C3C-4 coreEnd sends nothing (the engine's seen and close --space lost)",
+  "engine.js",
+  "try { exec(coreBin(), args, { timeout: 240 }).then(() => undefined, () => undefined); }",
+  "try { void args; }"
+ ],
+ [
+  "MEM2C3C-5 core reads a closed view's answer (LIVE ignored)",
+  "engine.js",
+  "if (typeof live === \"function\" && !live()) return { ok: false, code: \"unread\"",
+  "if (false && typeof live === \"function\" && !live()) return { ok: false, code: \"unread\""
+ ],
+ [
+  "MEM2C3C-6 the loop's ask without LIVE (a closing copy parses its long-poll's answer)",
+  "main.js",
+  "const call = core(args, NEXT_TIMEOUT, back(tok), () => !this.closed);",
+  "const call = core(args, NEXT_TIMEOUT, back(tok));"
+ ],
+ [
+  "MEM2C3C-7 a background poll's ask without LIVE (a closing copy parses it)",
+  "polls.js",
+  "core(args, timeout, () => { a.settled = Date.now(); }, () => !b.stop).then(",
+  "core(args, timeout, () => { a.settled = Date.now(); }).then("
+ ],
+ [
+  "MEM2C3C-8 the loop's LIVE turned around (an open view reads nothing)",
+  "main.js",
+  "const call = core(args, NEXT_TIMEOUT, back(tok), () => !this.closed);",
+  "const call = core(args, NEXT_TIMEOUT, back(tok), () => this.closed);"
+ ]
+]

@@ -1,7 +1,7 @@
 [
  ["CR5-0 (comment only) polls.js pollsCut's words", "polls.js", "/** ((CRASH5, REV-CRASH4 finding 2) Poll P's asks whose exec settled over MS ago", "/** ((CRASH5, REV-CRASH4 finding 2) Poll P's asks whose exec settled more than MS ago"],
  ["CR5-1 (finding 1) a let-go picture the loop isn't waiting on: the loop not woken", "main.js", "    this.asap = true;\n    this.wake?.();\n    return true;", "    return true;"],
- ["CR5-2 (finding 2) a background poll's exec end never stamped", "polls.js", "core(args, timeout, () => { a.settled = Date.now(); })", "core(args, timeout)"],
+ ["CR5-2 (finding 2) a background poll's exec end never stamped", "polls.js", "core(args, timeout, () => { a.settled = Date.now(); }, () => !b.stop)", "core(args, timeout, null, () => !b.stop)"],
  ["CR5-3 (finding 2) loopCheck never ends a poll's cut ask (re-aimed SHARE-2C: pollsCut ends the record's own asks)", "main.js", "      if (!b.stop && b.poll) { const n = pollsCut(b.poll, LOOP_BACK_MS, now, b);", "      if (false && !b.stop && b.poll) { const n = pollsCut(b.poll, LOOP_BACK_MS, now, b);"],
  ["CR5-4 (finding 3) seq and run misfits never counted (bb7a077's rule)", "main.js", "!(/^changes (after|of run) /.test(String(B.why ?? \"\")) && this.namedBook === false)", "!/^changes (after|of run) /.test(String(B.why ?? \"\"))"],
  ["CR5-5 (finding 4) a gone path lets go of the table's object only when it's the Book's own", "changes.js", "    if (t !== undefined && (t === h || (seq !== null && Number.isFinite(t.v) && t.v <= seq))) this.T.delete(p);", "    if (t !== undefined && t === h) this.T.delete(p);"],

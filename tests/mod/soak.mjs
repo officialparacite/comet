@@ -344,8 +344,8 @@ if (on(7)) {
   // treevis ((SHOW-M3) tree.js's shortDigits by name the 19th). A new cache that isn't would stay full in the VM after
   // every deploy: keep() it and count it here.)
   // ((SHOW-M5) 20: lens.js's lens entries too.) ((RENDERCUT-2Cc) 22: pump.js's timer and main.js's render mark, module state
-  // kept as a cache (its size and clear()).)
-  assert(maps.length === 22 && maps.filter(m => m.size > 0).length >= 3, `the module-scope caches are kept (${maps.length}, ${maps.filter(m => m.size > 0).length} in use after a draw)`);
+  // kept as a cache (its size and clear()).) ((MEM-2C3e, counted at MERGE-2M2j) 23: pump.js's stages' allocations (AL).)
+  assert(maps.length === 23 && maps.filter(m => m.size > 0).length >= 3, `the module-scope caches are kept (${maps.length}, ${maps.filter(m => m.size > 0).length} in use after a draw)`);
   // (A deploy as Herdr does it: the whole build loaded again into the same VM, here from a copy of its files, so every
   // module is a new one; the old ones stay, as QuickJS keeps them.)
   const dir = dirname(fileURLToPath(modFile("main")));

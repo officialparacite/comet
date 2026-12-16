@@ -308,7 +308,7 @@
  [
   "SH-51 the digest without procs",
   "changes.js",
-  "const dig = hex8(this.F.digest() ^ this.O.digest() ^ this.P.dig);",
+  "const dig = hex8(this.F.digest() ^ this.O.digest() ^ (W ? 0 : this.P.dig));",
   "const dig = hex8(this.F.digest() ^ this.O.digest());"
  ],
  [

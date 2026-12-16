@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, realpathSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { changesSeries, digestOf } from "./fakecore.mjs";
+import { changesSeries, digestOf, oldShape } from "./fakecore.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MOD = process.env.COMET_MOD ?? join(here, "..", "..", "mod", "mods", "comet");
@@ -188,6 +188,31 @@ if (on(1)) {
   { const X = fresh(); assert.equal(X.apply(copy(ans[1]), '["target"]'), null, "other --unfold folders: not applied"); assert(/unfold/.test(X.why), X.why); }
   { const X = new CH.Book(); const w = copy(whole[0]); for (const e of w.files) delete e.v; X.whole(w, "[]"); assert(!X.holds && X.F !== null, "a whole picture with no v: placed, not held for changes"); assert.equal(X.apply(copy(ans[1]), "[]"), null, "(so changes aren't applied)"); }
   { const X = new CH.Book(), w = copy(whole[0]); w.files.push({ ...w.files[0] }); const p = X.whole(w, "[]"); assert(p === w && !X.holds && /twice/.test(X.why), `a path twice: the picture as it came, nothing held (${X.why})`); }
+  // ((MEM-2C3) His engine before round 2c's (oldShape: the procs whole in every answer, none with v; no procs_n; a
+  // digest of files and outside alone): held for changes, every picture as the engine's whole one, the procs as sent.)
+  {
+    const { whole: W2, ans: A2 } = both([...series(77, { pictures: 12, drop: 0.1 })]), X = new CH.Book();
+    X.whole(oldShape(copy(W2[0]), W2[0]), "[]");
+    assert(X.holds, `an engine before processes as changes: its whole picture held for changes (${X.why})`);
+    for (let k = 1; k < W2.length; k++) {
+      const pa = X.apply(oldShape(copy(A2[k]), W2[k]), "[]");
+      assert(pa !== null && X.holds, `an engine before processes as changes, picture ${k}: applied and held (${X.why})`);
+      assert.deepEqual(byPath(pa), byPath(W2[k]), `its picture ${k}: the engine's whole picture's entries`);
+      assert.deepEqual(pa.procs.map(x => JSON.stringify(x)), oldShape(copy(W2[k]), W2[k]).procs.map(x => JSON.stringify(x)), `its picture ${k}: the procs as sent, in their order`);
+      assert.equal(CH.deltaOf(pa)?.procs ?? null, null, `its picture ${k}: no procs delta (each looked at, as a whole picture's)`);
+    }
+    // (A 2c engine's answer to a Book holding procs whole, and an old answer to a Book holding procs with v: let go.)
+    { const Y = new CH.Book(); Y.whole(oldShape(copy(W2[0]), W2[0]), "[]"); assert.equal(Y.apply(copy(A2[1]), "[]"), null, "procs as changes to a Book holding them whole: not applied"); assert(!Y.holds && /procs/.test(Y.why), `(let go: ${Y.why})`); }
+    { const Y = new CH.Book(); Y.whole(copy(W2[0]), "[]"); assert.equal(Y.apply(oldShape(copy(A2[1]), W2[1]), "[]"), null, "procs whole to a Book holding them as changes: not applied"); assert(!Y.holds && /procs/.test(Y.why), `(let go: ${Y.why})`); }
+    // (Some procs with v and some without: no engine's; placed, not held.)
+    { const Y = new CH.Book(), w = copy(W2[0]); if (w.procs.length < 2) w.procs.push({ ...w.procs[0], id: "pz@1" }); delete w.procs[0].v; Y.whole(w, "[]"); assert(!Y.holds && Y.F !== null, "procs some with v and some without: placed, not held for changes"); }
+    // (An old answer whose files don't check out still lets go: its digest of files and outside alone.)
+    { const Y = new CH.Book(); Y.whole(oldShape(copy(W2[0]), W2[0]), "[]"); const a = oldShape(copy(A2[1]), W2[1]); a.digest = CH.hex8(parseInt(a.digest, 16) ^ 1); assert.equal(Y.apply(a, "[]"), null, "an old answer's digest a step off: not applied"); assert(/digest/.test(Y.why), Y.why); }
+    // (The engine upgraded: an old whole picture, then a 2c one (procs with v): its changes applied as procs as changes.)
+    { const Y = new CH.Book(); Y.whole(oldShape(copy(W2[0]), W2[0]), "[]"); Y.whole(copy(W2[1]), "[]"); assert(Y.apply(copy(A2[2]), "[]") !== null && Y.holds, `an old engine's picture, then a 2c one: the 2c changes applied (${Y.why})`); }
+    // (A whole list whose procs have v, to a Book holding them whole: no engine's; let go.)
+    { const Y = new CH.Book(); Y.whole(oldShape(copy(W2[0]), W2[0]), "[]"); const a = oldShape(copy(A2[1]), W2[1]); a.procs = copy(W2[1].procs); assert.equal(Y.apply(a, "[]"), null, "procs whole with v to a Book holding them whole: not applied"); assert(/procs/.test(Y.why), Y.why); }
+  }
   assert.equal(CH.unfoldKey(["b/", "a", "b"]), CH.unfoldKey(["a", "b"]), "an --unfold list keyed as E10 keys it: trimmed, sorted, once");
   // (The digest worked out a chunk at a time: a whole picture placed meanwhile starts it again.)
   { const X = new CH.Book(); X.whole(copy(whole[0]), "[]"); X.warm(3); X.whole(copy(whole[1]), "[]");
@@ -292,11 +317,15 @@ if (on(3)) {
   const { world, riftSpace } = await import("./harness.mjs");
   const RS = riftSpace();
   // MODES: how each world's engine takes --changes (fakecore `changes`), BAD: a seq whose changes answer is spoilt.
-  const MODES = [["changes", true, null], ["whole pictures", "whole", null], ["an engine before E10", "refuse", null], ["a mismatch injected", true, "third"], ["an engine ignoring --changes", "ignore", null]];
-  async function run(list, mode, bad, space) {
+  // ((MEM-2C3) MORE: the engine's own flags. An engine before processes as changes (his engine until round 2c's, the gates'
+  // old fake): procs whole in every answer and without v, and --lag-drawn refused as any unknown option.)
+  const MODES = [["changes", true, null], ["whole pictures", "whole", null], ["an engine before E10", "refuse", null], ["a mismatch injected", true, "third"], ["an engine ignoring --changes", "ignore", null],
+    ["an engine before processes as changes", true, null, { procsWhole: true, noLagDrawn: true }]];
+  async function run(list, mode, bad, space, more = null) {
     // (The engine's way set before the monitor opens: its first ask already meets it.)
     const w = await world({ pics: [], history: 300, spaces: [space], start: false });
     w.core.changes = mode;
+    if (more) Object.assign(w.core, more);
     if (bad === "third") w.core.changesBad = list[3]?.seq ?? null;
     w.open();
     const m = w.monitor();
@@ -323,7 +352,7 @@ if (on(3)) {
   for (const [name, list] of sets) {
     const space = { ...RS, id: list[0].space.id, name: list[0].space.name ?? RS.name, folder: list[0].space.folder ?? RS.folder };
     const runs = [];
-    for (const [label, mode, bad] of MODES) runs.push([label, await run(list, mode, bad, space)]);
+    for (const [label, mode, bad, more] of MODES) runs.push([label, await run(list, mode, bad, space, more)]);
     const [, A] = runs[0];
     for (const [label, B] of runs.slice(1)) for (let i = 0; i < A.out.length; i++) if (A.out[i] !== B.out[i]) {
       const a = JSON.parse(A.out[i]), b = JSON.parse(B.out[i]), diff = Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
@@ -336,6 +365,11 @@ if (on(3)) {
     if (list.length > 4) assert(x.n.misfit === 1 && x.n.changes >= list.length - 3, `${name}: a mismatch: one misfit, a whole picture, then changes again (${JSON.stringify(x.n)})`);
     const ig = runs[4][1];
     assert(ig.n.changes === 0 && ig.log.includes("ignored") && !ig.log.includes("misfit"), `${name}: an engine ignoring --changes (no v): asked as before (${JSON.stringify(ig.n)} ${ig.log})`);
+    // ((MEM-2C3) His engine before round 2c's: the procs whole in each answer, no v on them. Its pictures held for changes
+    // (the files and outside lists as changes, the procs taken whole): ad6286a1 asked it a whole picture every time ("ignored"),
+    // 5,736 of them in the gate f2c-old-p1's 90 minutes.)
+    const op = runs[5][1];
+    assert(op.n.changes >= list.length - 2 && op.n.misfit === 0 && !op.log.includes("ignored") && (op.n.whole ?? 0) <= 2, `${name}: an engine before processes as changes: its pictures taken as changes, the procs whole (${JSON.stringify(op.n)} ${op.log})`);
     pictures += list.length;
   }
   console.log(JSON.stringify(stats, null, 1).slice(0, 2000));

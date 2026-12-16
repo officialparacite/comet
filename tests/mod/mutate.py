@@ -318,6 +318,19 @@ LIST_SUITES["muts-merge2m2i.json"] = "told2c.mjs"
 # regress2c.mjs (REGRESS_ONLY=C1,C2,... for sections); muts-regress2c-life.json is C1's, on LIFE-2C's code.)
 LIST_SUITES["muts-regress2c.json"] = "regress2c.mjs"
 LIST_SUITES["muts-regress2c-life.json"] = "regress2c.mjs"
+# ((MEM-2C3) His old engine's procs whole: its pictures held for changes (md.mjs sections 1 and 3). Run as it is: md.mjs
+# runs every section (~11 s).)
+LIST_SUITES["muts-mem2c3.json"] = "md.mjs"
+# ((MEM-2C3b) A view's loop keeps no picture past its take (mem2c3b.mjs 1).)
+LIST_SUITES["muts-mem2c3b.json"] = "mem2c3b.mjs"
+# ((MEM-2C3c) A closing view runs nothing past Herdr's 250 ms (mem2c3c.mjs).)
+LIST_SUITES["muts-mem2c3c.json"] = "mem2c3c.mjs"
+# ((MEM-2C3e) No collection inside a staged stage: each gap within the next stage's own room (mem2c3e.mjs). collectNow's
+# chunks let go after its collection (its reckoning of what that left) are Herdr's engine's alone: mem2c3e/thprobe.)
+LIST_SUITES["muts-mem2c3e.json"] = "mem2c3e.mjs"
+# ((MEM-2C3f) A stage's room grows with its picture: its last run's scaled by the entries now over then, the estimate run
+# or not (mem2c3f.mjs).)
+LIST_SUITES["muts-mem2c3f.json"] = "mem2c3f.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
