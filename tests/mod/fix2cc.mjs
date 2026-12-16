@@ -20,6 +20,9 @@
 // 6. (REV-MEM-2C3's Medium) A gap's second pass takes no collection through nearNow: the heap 5 MiB up between the
 //    passes (past NEAR_GROWN), a room over half of what the first left: one collection, a turn, the pump, the stage
 //    (e17f69c6: a second collection, the stage in its task).
+// 7. (REV-MEM-2C3's Low 3) A collection comet didn't take, seen late (pace, stageTo, the gap itself): the next gap collects
+//    in its own turn (the reckoning stale), whatever the room; after it, the plain rule again (e17f69c6: none, and a
+//    tree collected inside).
 // Run: node tests/mod/fix2cc.mjs; FIX2CC_ONLY=n runs one section.
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -309,6 +312,79 @@ if (on(6)) {
     noErrors(w);
   } finally { P.forgetPump(); }
   pass("6: a gap's second pass takes no collection through nearNow: one collection in its first pass, then a turn, then the second pass's pump and the stage (the heap 5 MiB up between the passes, past NEAR_GROWN)");
+}
+
+// ---- 7. A collection comet didn't take, seen late: the next gap collects (REV-MEM-2C3's Low 3) -------------------------
+// (Seen late, its reading holds what was made since, so the threshold reckoned from it (1.5 x that) is too high.)
+// (a) One copy over 4,139 entries (room 20.2 MiB). Comet's last collection left 60 (the threshold 90). A collection comet
+//     didn't take leaves 50 (the true threshold 75), the heap is 62 when the pump's tick sees it (pace: reckoned 93), and
+//     the next picture's tree adds 16 MiB: the picture's first gap collects (the reckoning stale), so its tree runs under
+//     the threshold. On e17f69c6 no gap collected (62 + 20.2 under 93) and the tree collected inside (78 over 75).
+// (b) A run with a collection inside it (stageTo): the next gap collects though the plain rule asks for none.
+// (c) A collection seen first at the gap (its sentinel gone): the same. (d) After that collection the reckoning is
+//     exact: the next gap's plain rule again, none.
+if (on(7)) {
+  const P = await import(modFile("pump"));
+  P.forgetPump();
+  try {
+    const { w, lay } = await copies(false), at0 = H().clock;
+    const st = { U: 0, trueAfter: 0, now: null }, asked = [], inside = [];
+    let seenOnce = false;
+    P.PUMP.used = () => st.U;
+    P.PUMP.seen = () => { if (seenOnce) { seenOnce = false; return true; } return false; };
+    P.PUMP.collect = where => { asked.push(where); if (where === "seed") { st.trueAfter = st.U; return true; } if (where === "now:gap") { st.U = st.now; st.trueAfter = st.now; return true; } return false; };
+    const wasTS = lay.takeStaged, wasTL = lay.treeLay;
+    lay.takeStaged = function (...a) { this.workWas = 1e6; return wasTS.apply(this, a); };
+    lay.treeLay = function (...a) {
+      if (this.layCopy && this.stage && !this.stage.relay) {
+        asked.push(`tree:${this.stage.pic?.seq}`);
+        st.U += (this.stage.pic?.seq === 2 ? 16 : 0) * MiB;
+        // (QuickJS's rule against the true threshold: 1.5 x what the last collection, comet's or not, left.)
+        if (st.U > 1.5 * st.trueAfter) { inside.push({ seq: this.stage.pic?.seq, U: r1(st.U), thr: r1(1.5 * st.trueAfter) }); st.U = st.trueAfter = 50 * MiB; }
+      }
+      return wasTL.apply(this, a);
+    };
+    st.U = 60 * MiB; P.pump("seed"); st.now = 55 * MiB;
+    await play(w, lay, pic(RIFTS, 1, at0 + 700, 150, 3989));
+    assert(!inside.length && !asked.includes("now:gap"), `(7a: picture 1 staged at 60 MiB, the threshold 90: no collection: ${JSON.stringify(asked)})`);
+    // (A collection comet didn't take, leaving 50; 12 MiB made before the pump's tick sees it.)
+    st.U = 50 * MiB; st.trueAfter = 50 * MiB; st.U = 62 * MiB;
+    seenOnce = true; P.pace();
+    assert.equal(P.gcSeen().after, 62 * MiB, "(7a: seen at the pump's tick: reckoned from 62 MiB)");
+    const a0 = asked.length;
+    await play(w, lay, pic(RIFTS, 2, at0 + 1400, 150, 3989));
+    const a2 = asked.slice(a0), t2 = a2.indexOf("tree:2"), before = a2.slice(0, t2).filter(x => x === "now:gap").length;
+    assert.deepEqual(inside, [], `7a: a collection comet didn't take, seen late: no collection inside the next picture's tree (${JSON.stringify(inside)}; e17f69c6: 78 over 75)`);
+    const g1 = a2.indexOf("gap");
+    assert(t2 >= 0 && before === 1 && g1 >= 0 && a2[g1 + 1] === "now:gap", `7a: one collection before that picture's tree, at its first gap (${JSON.stringify(a2.slice(0, Math.max(0, t2) + 1))})`);
+    noErrors(w);
+  } finally { P.forgetPump(); }
+  P.forgetPump();
+  try {
+    let U = 60 * MiB, seen = false;
+    const asked = [], T = P.stageTable();
+    P.PUMP.used = () => U;
+    P.PUMP.seen = () => { if (seen) { seen = false; return true; } return false; };
+    P.PUMP.collect = where => { asked.push(where); if (where === "now:gap") U = 55 * MiB; return where === "seed" || where === "now:gap"; };
+    P.pump("seed");
+    const bad = [];
+    // (b) A run with a collection in it: stale, the next gap collects (62 + 16 under 90 by the plain rule).
+    U = 58 * MiB; const S0 = P.stageFrom(4000);
+    P.PUMP.inStage = () => true; U = 62 * MiB; P.stageTo(T, "files", S0); P.PUMP.inStage = null;
+    let n = asked.length; P.nearNow("gap", 16 * MiB);
+    if (asked.length === n) bad.push("7b: after a run with a collection in it, the next gap took none");
+    // (d) Exact again: none (55 + 16 under 82.5).
+    n = asked.length; P.nearNow("gap", 16 * MiB);
+    if (asked.length !== n) bad.push("7d: after the stale reckoning's collection, the next gap took another");
+    // (c) Seen first at the gap: 60 + 16 under 82.5 by the plain rule, the sentinel gone: a collection.
+    U = 60 * MiB; seen = true;
+    n = asked.length; P.nearNow("gap", 16 * MiB);
+    if (asked.length === n) bad.push("7c: a collection seen first at the gap: the gap took none");
+    n = asked.length; P.nearNow("gap", 16 * MiB);
+    if (asked.length !== n) bad.push("7d: after it, the next gap took another");
+    assert(!bad.length, bad.join("; "));
+  } finally { P.forgetPump(); }
+  pass("7: a collection comet didn't take, seen late (at the pump's tick, at the end of the stage it landed in, at the gap): the next gap collects in its own turn, so the reckoning is exact again; no collection inside the next tree");
 }
 
 console.log(`fix2cc: ${passed} passed`);

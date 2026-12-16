@@ -108,7 +108,10 @@ if (on(1)) {
     P.PUMP.inStage = null;
     assert.equal(P.roomOf(T, "tree", 1000), 24 * MiB, `1: a run with a collection in it, begun 24 MiB under the threshold: its room 24 MiB (${P.roomOf(T, "tree", 1000) / MiB})`);
     assert.equal(P.gcSeen().after, 70 * MiB, `1: that collection seen, what's there after the run taken for what it left (${P.gcSeen().after / MiB})`);
-    // (nearNow with a room: 70 left, the threshold 105.)
+    // (nearNow with a room: 70 left, the threshold 105. ((FIX-2Cc, REV-MEM-2C3's Low 3) A collection seen inside a run
+    // marks the reckoning stale, so the next gap collects whatever the room (fix2cc.mjs 7b): one of comet's own here first,
+    // the reckoning exact again.))
+    U = 70 * MiB; P.pump("seed");
     U = 86 * MiB;
     assert.equal(P.nearNow("gap"), 0, "1: 86 MiB, 19 under 105: GAP_ROOM's 16, none");
     assert.equal(P.nearNow("gap", NaN), 0, "1: no room: GAP_ROOM's, none");

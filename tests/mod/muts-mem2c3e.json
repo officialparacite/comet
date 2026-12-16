@@ -9,7 +9,7 @@
  ["MEM2C3E-7 a run's allocation not kept", "pump.js", "T.set(String(key), { b: Math.max(0, u - S.u, gone && S.thr !== null ? S.thr - S.u : 0), e: S.e ?? null });", "T.set(String(key), { b: 0, e: S.e ?? null });"],
  ["MEM2C3E-8 a run's allocation read the wrong way round", "pump.js", "Math.max(0, u - S.u, gone", "Math.max(0, S.u - u, gone"],
  ["MEM2C3E-9 a run with a collection in it keeps only what the heap shows after it", "pump.js", "gone && S.thr !== null ? S.thr - S.u : 0", "0"],
- ["MEM2C3E-10 a collection inside a run not seen", "pump.js", "    if (gone) gcTook();\n", ""],
+ ["MEM2C3E-10 a collection inside a run not seen", "pump.js", "    if (gone) gcTook(true);\n", ""],
  ["MEM2C3E-11 a relayout's stages kept under a picture's (a staged relayout's tree, laid out from the drawn rows, sets the picture's tree room)", "main.js", "const stageKey = (St, name) => St?.relay ? `relay:${name}` : name;", "const stageKey = (St, name) => name;"],
  ["MEM2C3E-12 a staged picture's commit's allocation not read", "main.js", "    // ((MEM-2C3f) With its picture's entries, as a stage's.)\n    const S = St.run !== undefined ? stageFrom(entriesOf(St.pic)) : null;", "    // ((MEM-2C3f) With its picture's entries, as a stage's.)\n    const S = null;"],
  ["MEM2C3E-13 the commit's gap given the last stage's room", "main.js", "await this.stageGap(St, cx, STAGES[i] ?? \"commit\");\n      if (St.dead) { if", "await this.stageGap(St, cx, STAGES[i] ?? \"counts\");\n      if (St.dead) { if"]

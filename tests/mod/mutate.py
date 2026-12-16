@@ -374,6 +374,8 @@ LIST_SUITES["muts-fix2cc-open.json"] = "track2c.mjs"
 LIST_SUITES["muts-fix2cc-guard.json"] = "fix2cc.mjs"
 # ((FIX-2Cc, REV-MEM-2C3's Medium) nearNow on a stage gap's first pass only (fix2cc.mjs 6; 2-5 the collections it takes).)
 LIST_SUITES["muts-fix2cc-gap.json"] = "fix2cc.mjs"
+# ((FIX-2Cc, REV-MEM-2C3's Low 3) A collection comet didn't take, seen late: the reckoning stale, the next gap collects (fix2cc.mjs 7).)
+LIST_SUITES["muts-fix2cc-late.json"] = "fix2cc.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

@@ -139,18 +139,22 @@ export function collectNow(where) {
 // over what the last collection comet saw left (the higher), takes a collection in that tick (collectNow: the line
 // doesn't lift), at most once a HIGH_GAP_MS. A collection is seen as comet's pumps take one, or by a sentinel at a tick.)
 export const VM_HIGH = 120 * 1048576, VM_ROOM = 24 * 1048576, HIGH_GAP_MS = 2000;
-const GC = { w: null, after: null, at: 0, tried: 0 };
+const GC = { w: null, after: null, at: 0, tried: 0, stale: false };
 // (TEST-ONLY: PUMP.used(), a function, gives the heap's bytes in vmUsed's place.)
 const heap = () => typeof PUMP.used === "function" ? PUMP.used() : vmUsed();
-function gcTook() { GC.w = sentinel(); GC.after = heap(); GC.at = Date.now(); }
+// ((FIX-2Cc, REV-MEM-2C3's Low 3) LATE: a collection comet didn't take, seen only now (pace's tick, the end of the stage it
+// landed in, a gap): its reading holds what was made since, so the threshold it reckons (1.5 x that) is too high by half
+// as much again, and a gap could skip a due collection. Marked stale: the next gap takes one in its own turn (nearNow),
+// whatever the room, and the reckoning after it is exact again. Comet's own collections read it at once.)
+function gcTook(late = false) { GC.w = sentinel(); GC.after = heap(); GC.at = Date.now(); GC.stale = late === true; }
 /** The heap held under its line, from the pump's timer: a collection's ms when one was taken, else 0. Never throws. */
 export function pace() {
   try {
     // ((TEST-ONLY: PUMP.seen(), a function, says whether a collection ran since the last look, in the sentinel's place: node
     // collects a sentinel whenever it likes.))
-    if (typeof PUMP.seen === "function") { if (PUMP.seen() === true) gcTook(); }
+    if (typeof PUMP.seen === "function") { if (PUMP.seen() === true) gcTook(true); }
     else if (GC.w === null) GC.w = sentinel();
-    else if (GC.w.deref() === undefined) gcTook();
+    else if (GC.w.deref() === undefined) gcTook(true);
     const u = heap();
     // ((A try that took none (the threshold further than collectNow may go) waits the gap too.))
     if (u === null || u <= Math.max(VM_HIGH, (GC.after ?? 0) + VM_ROOM) || Date.now() - Math.max(GC.at, GC.tried) < HIGH_GAP_MS) return 0;
@@ -187,6 +191,10 @@ export const NEAR_GROWN = 2 * 1048576;
 export function nearNow(where, room = GAP_ROOM) {
   try {
     if (GC.after === null) return 0;
+    // ((FIX-2Cc, REV-MEM-2C3's Low 3) A collection comet didn't take, seen here first (the sentinel gone: in Herdr's engine;
+    // TEST-ONLY: PUMP.seen), or before (pace, stageTo): the reckoning stale, a collection now, whatever the room.)
+    if (typeof PUMP.seen === "function" ? PUMP.seen() === true : GC.w !== null && GC.w.deref() === undefined) gcTook(true);
+    if (GC.stale) return collectNow(where);
     const u = heap(), r = Number.isFinite(room) && room > GAP_ROOM ? room : GAP_ROOM;
     if (u === null || u + r <= GC.after * 1.5 || u - GC.after <= NEAR_GROWN) return 0;
     return collectNow(where);
@@ -221,7 +229,7 @@ export function stageTo(T, key, S) {
     if (u === null) return;
     const gone = typeof PUMP.inStage === "function" ? PUMP.inStage(key) === true : S.w !== null && S.w.deref() === undefined;
     if (T instanceof Map) T.set(String(key), { b: Math.max(0, u - S.u, gone && S.thr !== null ? S.thr - S.u : 0), e: S.e ?? null });
-    if (gone) gcTook();
+    if (gone) gcTook(true);
   } catch (_) { /* none */ }
 }
 // ((MEM-2C3f, the lead's call) The room is the largest of GAP_ROOM, the stage's last run's allocation scaled by its
@@ -277,4 +285,4 @@ function pumpTick(gen, cx) {
 export const pumpLeave = m => { if (PT.m === m) { PT.m = null; PT.gen++; } };
 /** TEST-ONLY: the timer's state ({m, at}) and a check's world started with none. */
 export const pumpTimer = () => ({ m: PT.m, at: PT.at });
-export const forgetPump = () => { PT.m = null; PT.gen++; PT.at = 0; GC.w = null; GC.after = null; GC.at = 0; GC.tried = 0; Object.assign(PUMP, { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, nows: 0, nowGcs: 0, highs: 0, trace: null, collect: null, used: null, seen: null, inStage: null }); };
+export const forgetPump = () => { PT.m = null; PT.gen++; PT.at = 0; GC.w = null; GC.after = null; GC.at = 0; GC.tried = 0; GC.stale = false; Object.assign(PUMP, { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, nows: 0, nowGcs: 0, highs: 0, trace: null, collect: null, used: null, seen: null, inStage: null }); };
