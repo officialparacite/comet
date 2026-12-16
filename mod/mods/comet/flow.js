@@ -390,7 +390,11 @@ export class Flow {
     // came back about a second late (REV-TRACK-2C's Low 8). A view's first take of a space is no turn (`first`). A turn
     // lasts until a frame draws its rows (drew: main.js listWorld), so a picture taken before that frame waits for nothing
     // either: its rows' looks from before the turn would stand in for theirs (treedraw.js asBefore).)
-    const tk = lens?.procs ? lens.target ?? null : null, turned = !spaceNew && ((this.tk != null && tk === null) || this.turning === true);
+    // ((FIX-2Ca, item 3) And any change of target: its start, and one target for another (the tracked terminal changed
+    // straight, a search changed). A row both targets touched waited for the new target's light drawn as it was last drawn,
+    // in the old target's look (rg's read on src/shared.rs for 1.9 s after T3 -> T1, ssh writing it every picture); at a turn
+    // it's drawn as the new target has it, as are those its start leaves.)
+    const tk = lens?.procs ? lens.target ?? null : null, turned = !spaceNew && ((this.tk !== undefined && tk !== this.tk) || this.turning === true);
     this.tk = tk;
     this.turning = turned;
     // ((TRACK-2C) A narrowed view (L.lens with its target, lens.js narrowLens): the ripples, sparks and held touches of a
@@ -707,8 +711,8 @@ export class Flow {
       }
       // ((SHOW-M5) Its lens level's target: 1, or 0 while the chips leave its process out (C.bright); a new cable starts at it.)
       const kTo = C.bright === null || C.bright === undefined || C.bright.has(pr.id) ? 1 : 0;
-      // ((FIX-2Ca, item 2) One made at a turn (take: the narrowing ended): its process's touches were there already, so it's
-      // drawn grown, an ended one's fade from its end, as it would be had the view never been narrowed.)
+      // ((FIX-2Ca, item 2) One made at a turn (take: the narrowing ended, (item 3) or changed): its process's touches were
+      // there already, so it's drawn grown, an ended one's fade from its end, as it would be had the view never been narrowed.)
       const back = !c && C.turned === true;
       if (!c) { c = { id: pr.id, born: back ? now - GROW_MS : now, g: back ? 1 : 0, grown: back, ends: null, cut: null, kFrom: kTo, kAt: now, kTo }; this.byId.set(c.id, c); }
       else if (c.kTo !== kTo) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = kTo; this.changed = true; }

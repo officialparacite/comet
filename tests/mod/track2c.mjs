@@ -1730,4 +1730,73 @@ if (on(20)) {
   pass("20: untracking (the chip's \u2715, in the layout and in a pane; RAM's untrack with a picture in the same turn) or clearing a search brings every other process back in the frame it ends in: its rows drawn lit as before the narrowing, the files Inspector listing them, its comet on a grown cable (one that ended meanwhile faded out, as had the view never been narrowed); never growing again after");
 }
 
+// ---- 21. ((FIX-2Ca, item 3) a change of target draws no row in the old target's look ---------------------------------------
+// (TRACK-2Ce's debug run read it, unchecked: after the tracked terminal changed straight from T3 to T1, a row both touched kept
+// the look it was last drawn in, T3's, while its light waited for T1's cable to grow anew (treedraw.js asBefore): FIX-2Ca's
+// probe saw src/shared.rs drawn in rg's colour with rg's read alone for 1.9 s, ssh writing it every picture.) No alert, T1's
+// ssh writes src/shared.rs and rg reads it, a picture just taken as the target changes (its ripples on their way): (t) T3
+// tracked, then T1's HEAP row let go on RAM's button; (s) a search for rg, then "ssh" typed over it; (c) as (t) with rg
+// reading six more files before src/shared.rs, so its read of it is past the ripple caps and waits for a light of its own
+// (flow.js lightLater); at every frame for 1.5 s src/shared.rs is drawn in ssh's look (ssh's colour, its write's pencil,
+// never rg's read's eye), T1's rows from the first frame. (b) The narrowing's start (whole -> T3): src/shared.rs never drawn
+// with ssh's write in T3's view. Fails on c50b7a8d (t, s, c: rg's look; b: ssh's pencil).
+if (on(21)) {
+  const kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
+  const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of kidsOf(n)) walk(k, out); return out; };
+  // (Row P as drawn now: {frame, icons}; null when no row of it is drawn.)
+  const look = (v, m, p) => {
+    const k = m.L?.rowOf?.get(p), n = k === undefined ? null : S.tree(v).all.find(x => S.idOf(x) === `row:${k}`);
+    if (!n) return null;
+    const all = walk(n);
+    return { frame: all.map(x => x.ops?.find(o => o[0] === "border_color")?.[1]).find(Boolean) ?? null,
+      icons: all.map(x => x.ops?.find(o => o[0] === "src")?.[1]).filter(Boolean).map(x => String(x).split("/").pop().replace(".svg", "")) };
+  };
+  const quiet = (s, T, o, busy = false) => {
+    const p = scene(s, T, o); p.alerts = []; p.unseen = 0; p.outside = [];
+    p.procs = p.procs.map(x => x.id === SSH ? { ...x, at: "src/t1.rs", files: x.files.filter(f => f[0] !== KEY), places: x.places.filter(f => f[0] !== KEY) } : x);
+    if (busy) {
+      // (rg reads src/r1.rs .. src/r6.rs just before src/shared.rs: src/shared.rs's read past the caps.)
+      const t3 = T - 40, more = [1, 2, 3, 4, 5, 6].map(i => [`src/r${i}.rs`, t3 - 7 + i]);
+      p.procs = p.procs.map(x => x.id === RG ? { ...x, files: [...more.map(([f, t]) => [f, 1, t]), ...x.files], places: [...more.map(([f, t]) => [f, "read", t]), ...x.places] } : x);
+      p.files.push(...more.map(([f, t]) => entry(f, [row(RG, "read", t)])));
+    }
+    return p;
+  };
+  for (const p of ["t", "s", "c", "b"]) {
+    if (!part(p)) continue;
+    const what = `21${p} ${p === "t" ? "T3 tracked, then T1" : p === "s" ? "a search for rg, then ssh" : p === "c" ? "T3 tracked, then T1, rg's read past the caps" : "the narrowing's start (whole -> T3)"}`;
+    const { w, all, m } = await open("layout");
+    const mk = (s, T) => quiet(s, T, { rg: true }, p === "c");
+    const frames = async (ms, see) => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(mk(w.seq, H().clock)); } await all(50); see?.(t); } };
+    await frames(1500);
+    const sshC = rowOf(m, "src/t1.rs")?.color, rgC = rowOf(m, "src/t3.rs")?.color;
+    assert(sshC && rgC && sshC !== rgC, `(${what}: ssh's and rg's colours: ${sshC} ${rgC})`);
+    if (p !== "b") {
+      if (p === "s") await searchFor(w, all, "rg"); else await dropOnButton(all);
+      await frames(1500);
+    }
+    // (A picture just taken: its ripples (rg's to src/shared.rs among them) on their way as the target changes.)
+    w.seq++; w.core.push(mk(w.seq, H().clock)); await all(10);
+    const key = m.L.rowOf.get("src/shared.rs");
+    assert(m.flow.lightWaits(m.flow.now).has(key), `(${what}: src/shared.rs's light on its way as the target changes)`);
+    if (p === "t" || p === "c") { S.setShared("comet.track", { space: RIFT, terminal: T1, label: "&1 ssh pc", at: Date.now() }); await all(); }
+    else if (p === "s") S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("ssh", cx); m.filters.typeKey({ key: "escape" }, cx); });
+    else await dropOnButton(all);
+    const bad = [];
+    const see = t => {
+      const L = look(w.root, m, "src/shared.rs");
+      if (p === "b") { if (L && L.icons.includes("pencil")) bad.push(`${t} ms: ${JSON.stringify(L)}`); return; }
+      const t1 = look(w.root, m, "src/t1.rs");
+      if (!L || !String(L.frame).startsWith(sshC) || !L.icons.includes("pencil") || L.icons.includes("eye") || !t1) bad.push(`${t} ms: ${JSON.stringify(L)} t1 ${JSON.stringify(t1)}`);
+    };
+    // (From the first frame drawn once comet has laid the change out: RAM's write is laid out a turn after the render that
+    // sees it, as every shared change is; the search's in its own key's turn.)
+    await frames(1500, see);
+    assert(p === "s" ? m.filters.good === "ssh" : m.tracked()?.terminal === (p === "b" ? T3 : T1), `(${what}: the new target taken: ${m.filters.good} ${JSON.stringify(m.tracked())})`);
+    assert(!bad.length, `${what}: at every frame for 1.5 s ${p === "b" ? "T3's view never draws src/shared.rs with ssh's write" : "src/shared.rs is drawn in the new target's look (ssh's colour and write, never rg's read) and T1's rows are drawn"} (c50b7a8d: ${bad.slice(0, 3).join("; ")})`);
+    noErrors(w);
+  }
+  pass("21: a change of target (the tracked terminal T3 to T1, a search rg to ssh, rg's read past the ripple caps, the narrowing's start) draws no row in the old target's look: a row both touched is drawn as the new target has it from the first frame");
+}
+
 console.log(`\n${passed} passed`);

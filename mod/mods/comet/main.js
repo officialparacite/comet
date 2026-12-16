@@ -4597,7 +4597,8 @@ export class Monitor {
     const el = listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
       life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r), shows: this.list.shows() });
     pruneWas(this.rowsWas, this.L);
-    // ((FIX-2Ca, item 2) A turn of the flow (the narrowing ended) holds until its rows are drawn: flow.js drew.)
+    // ((FIX-2Ca, item 2) A turn of the flow (the narrowing ended, (item 3) or changed) holds until its rows are drawn:
+    // flow.js drew.)
     this.flow?.drew?.(this.L);
     // ((MOTION) The rows' motion's next render, once this one has drawn it (a set of places taken here sets a move).)
     this.list.moveNext(cx);
