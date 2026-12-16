@@ -1,8 +1,8 @@
 [
   ["RL2CC-0 (comment only) must survive",
    "main.js",
-   "    // take-overs' own until this build first draws (CRASH3's rule: a copy whose reload failed may be on screen running it).)\n",
-   "    // take-overs' own until this build first draws  (CRASH3's rule: a copy whose reload failed may be on screen running it).)\n"],
+   "    // screen running it).)\n",
+   "    // screen  running it).)\n"],
   ["RL2CC-1 (c) no sweep at a copy's init: each reload with no comet copy drawn keeps one more build until a copy draws (7ea3780f's)",
    "main.js",
    "    cx?.timer?.after?.(0, () => endBefore());\n",

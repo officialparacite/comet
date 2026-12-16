@@ -6950,9 +6950,9 @@ export default class Comet extends View {
     // endBefore) at the reload, not at this build's first draw: each hot reload while no comet copy was drawn kept one more
     // build's views until a copy drew (the stub: that draw freed 10.8, 22.2, 33.5 and 44.8 MB after 1 to 4 such reloads;
     // now only the build that took over last is kept, however many). Herdr drops this timer when the init fails, and after
-    // a good init only the
-    // object's swap follows, so it fires in a copy whose new object is in. The build that took over last stays the
-    // take-overs' own until this build first draws (CRASH3's rule: a copy whose reload failed may be on screen running it).)
+    // a good init only the object's swap follows, so it fires in a copy whose new object is in. The build that took over
+    // last stays the take-overs' own until this build first draws (CRASH3's rule: a copy whose reload failed may be on
+    // screen running it).)
     cx?.timer?.after?.(0, () => endBefore());
     const p = props() ?? {};
     if (p.role === "settings") this.window = new SettingsWindow(cx, p);

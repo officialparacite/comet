@@ -2788,10 +2788,12 @@ if (on(20)) {
       const core = fakeCore(h, { spaces: [RIFT, "sp2"], names: { [RIFT]: "rift", sp2: "beta" } }); core.mode = "ok"; core.open.set(RIFT, h.clock); core.open.set("sp2", h.clock); core.bySpace = { sp2: [picB(1)] }; core.pictures.push(picN(7)); return h; };
     // ((RELOAD-2Cc) What build TAG keeps: its views, polls, Feeds, series tables, caches (those holding anything), histories
     // and late stores.)
+    // (A reader a build hasn't (an older one's): that part not counted.)
     const keptBy = async (tag, caches) => {
       const M = await modIn(tag, "main"), P = await modIn(tag, "polls"), F = await modIn(tag, "feed"), C = await modIn(tag, "changes"), Bd = await modIn(tag, "build");
-      return { parts: M.PARTS.size, polls: P.pollsNow().size, feeds: F.feedsNow().size, shares: C.sharesNow().length, caches: (caches ?? [...Bd.CACHES]).filter(c => (c.size ?? 0) > 0).length,
-        cacheSet: Bd.CACHES.size, histories: M.historiesNow().size, lates: M.latesNow().size };
+      const n = { parts: M.PARTS?.size, polls: P.pollsNow?.().size, feeds: F.feedsNow?.().size, shares: C.sharesNow?.().length, caches: (caches ?? [...(Bd.CACHES ?? [])]).filter(c => (c.size ?? 0) > 0).length,
+        cacheSet: Bd.CACHES?.size, histories: M.historiesNow?.().size, lates: M.latesNow?.().size };
+      return Object.fromEntries(Object.entries(n).filter(([, v]) => v !== undefined));
     };
     // ((RELOAD-2Cc) The checks' own build's caches, emptied by the take-overs here, kept for it again at the end.)
     const B0 = await import(modFile("build")), keptA = [...B0.CACHES];
@@ -2859,14 +2861,15 @@ if (on(20)) {
     assert(Object.values(B2.was).every(n => n > 0), `(c) (build 2, never drawn, holds views, polls, Feeds, series tables, caches, histories and late stores: ${JSON.stringify(B2.was)})`);
     const next3 = await copyBuild("c3"), h3 = hostOf(B2.st), pane3 = S.open(next3.default, { dock: "tok1" }, "p50");
     for (let i = 0; i < 10; i++) { await S.settle(); await S.advance(200); await S.settle(); }
-    // ((RELOAD-2Cc) Not shown yet: build 2's views let go at the reload, build 1's kept for the take-over.)
-    // ((RELOAD-2Cc, issue 3) And all else build 2 held: nothing left of it.)
-    const now2 = await keptBy("c2", B2.caches);
+    // ((RELOAD-2Cc, issue 4) Not shown yet: none of build 2's views woken by its let-go,
     assert.equal(B2.woke.n, 0, `(c) the reload's sweep empties build 2's PARTS before its polls' let-go, as a take-over empties the build before's first, so that let-go wakes none of build 2's views (a copy Herdr released) (its pane's root woken ${B2.woke.n}x; 840f0db6: its PARTS emptied last, the pane's root woken through the released copy's Task cx)`);
-    assert.deepEqual(now2, { parts: 0, polls: 0, feeds: 0, shares: 0, caches: 0, cacheSet: 0, histories: 0, lates: 0 }, `(c) the reload to build 3 lets go of all build 2 (never drawn) held, as a take-over lets go of the build before's: its views (PARTS), background polls, Feeds, series tables, caches, histories and late stores (left: ${JSON.stringify(now2)}; before: ${JSON.stringify(B2.was)})`);
+    // ((RELOAD-2Cc) its views let go at the reload, build 1's kept for the take-over,
     for (let i = 0; i < 4; i++) { await new Promise(r => setImmediate(r)); gc(); }
     const early = [["build 1", B1.ref], ["build 2", B2.ref]].filter(([, r]) => r.deref() !== undefined).map(([k]) => k);
     assert.deepEqual(early, ["build 1"], `(c) before the pane is shown, the reload to build 3 lets go of build 2, which never drew (its copy's init: endBefore), and keeps build 1, the build that took over last, until a copy of build 3 draws (CRASH3's rule: a copy whose reload failed may be on screen running it) (left: ${early}; 7ea3780f: build 1 and build 2, each reload with no comet copy drawn keeping one more build until a copy draws)`);
+    // ((RELOAD-2Cc, issue 3) and nothing left of all else build 2 held.)
+    const now2 = await keptBy("c2", B2.caches);
+    assert.deepEqual(now2, Object.fromEntries(Object.keys(B2.was).map(x => [x, 0])), `(c) the reload to build 3 lets go of all build 2 (never drawn) held, as a take-over lets go of the build before's: its views (PARTS), background polls, Feeds, series tables, caches, histories and late stores (left: ${JSON.stringify(now2)}; before: ${JSON.stringify(B2.was)})`);
     // (Shown: drawn twice, Herdr's snapshot of build 1 let go with the second.)
     for (let k = 0; k < 2; k++) { h3.dirty.add(pane3); S.draw(pane3); await S.settle(); await S.advance(200); await S.settle(); }
     B1.kept = null;
@@ -2879,7 +2882,7 @@ if (on(20)) {
     assert.deepEqual(left, [], `(c) two hot reloads with no comet copy drawn, then the pane shown: every build before's pane Monitor collected (left: ${left}; ef4f22b3: build 2's, a build that never drew never took over, and the take-over after it let go only of the build before it)`);
     B1 = null; B2 = null;
   }
-  pass("(RELOAD-2C) a hot reload with comet's layout shown and a docked pane of its space not drawn: Herdr keeps each root's last handlers (the pane's to the end, (b) its window handlers too) ((RELOAD-2Cb) and the part objects of the nested views they name), and the build before's Monitors are collected all the same; the kept handlers, called, do nothing; ((RELOAD-2Cb) (c) two reloads with no comet copy drawn, then the pane shown: every build before's Monitor collected; ((RELOAD-2Cc) build 2 already at the reload to build 3, build 1 kept for the take-over, and nothing let go by a reload that failed in the copy)");
+  pass("(RELOAD-2C) a hot reload with comet's layout shown and a docked pane of its space not drawn: Herdr keeps each root's last handlers (the pane's to the end, (b) its window handlers too) ((RELOAD-2Cb) and the part objects of the nested views they name), and the build before's Monitors are collected all the same; the kept handlers, called, do nothing; ((RELOAD-2Cb) (c) two reloads with no comet copy drawn, then the pane shown: every build before's Monitor collected; ((RELOAD-2Cc) build 2 let go at the reload to build 3, all it held with it (its polls, Feeds, series tables, caches, histories and late stores) and none of its views woken, build 1 kept for the take-over, and nothing let go by a reload that failed in the copy)");
 }
 
 console.log(`soak: ${passed} PASS`);
