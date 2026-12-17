@@ -3500,6 +3500,35 @@ if (on(35)) {
       noErrors(w);
     } finally { SP.pic = pic0; }
   }
+  // ((FIX-2Cs, item 6; REV-FIX-2Cp's Low 5, probe 205: RVP-1, the put-back at any turn, survived) (s) 26n's scene, "rg" typed
+  // 10 ms on, after a frame "rg|sleep" typed at +300 ms (sleep fresh, ssh still out): at Row life 0.5 s and 1 s the row drawn
+  // lit at exactly the frames "rg" kept draws it lit, and 👁 counting it exactly while lit (the light the hand-over took from
+  // ssh's write goes back only when ssh comes back; put back at sleep's turn, rg's read was never drawn lit at 0.5 s and lit
+  // 350 ms short at 1 s).
+  if (part("s")) for (const life of [0.5, 1]) {
+    const out = {};
+    for (const second of [false, true]) {
+      const { w, all, m, take, frames } = await SP.open([SSH, SLEEP], { "comet.rowlife": life });
+      take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950); take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(450);
+      const X = H().clock;
+      take([[RG, P, "read", -48], [SSH, P, "write", -30]], [SSH, SLEEP, RG]); await all(10);
+      type(w, m, "rg"); await w.frame();
+      const F = m.flow, seen = [];
+      let done = !second;
+      for (let t = 0; t < life * 1000 + 1500; t += 50) {
+        if (t % 250 === 0 && t > 0) take();
+        if (!done && F.now - X >= 300) { type(w, m, "rg|sleep"); done = true; await w.frame(); assert(m.filters.good === "rg|sleep", `(35s: "rg|sleep" typed: ${m.filters.good})`); }
+        await all(50);
+        const L = SP.look(w.root, m, P);
+        seen.push({ rel: Math.round(F.now - X), lit: Boolean(L) && L.icons.some(i => i === "eye" || i === "pencil"), read: counts(w.root).read });
+      }
+      out[second ? "s" : "k"] = seen;
+      noErrors(w);
+    }
+    const K = out.k, S2 = out.s, lit = a => { const l = a.filter(x => x.lit); return l.length ? `${l[0].rel}..${l.at(-1).rel} (${l.length} frames)` : "never"; };
+    const dif = S2.filter((x, i) => !K[i] || K[i].rel !== x.rel || K[i].lit !== x.lit), cnt = S2.filter(x => (x.read > 0) !== x.lit);
+    assert(K.length === S2.length && K.some(x => x.lit) && !dif.length && !cnt.length, `35s Row life ${life} s: "rg|sleep" typed at +300 ms (sleep fresh, ssh still out) draws src/plain.rs lit at exactly the frames "rg" kept does (${lit(K)}), 👁 counting it exactly while lit (with the put-back at any turn: ${lit(S2)}; 👁 off at ${cnt.slice(0, 3).map(x => x.rel).join(", ")})`);
+  }
   pass("35: a search typed and cleared after a frame: from the clear on the row lives, is listed and is counted as a view never narrowed has it; a process coming back draws a folder both list in its look at once");
 }
 

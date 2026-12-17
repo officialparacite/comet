@@ -363,7 +363,7 @@ LIST_SUITES["muts-fix2cm.json"] = "track2c.mjs"
 # after a frame (Row life from each touch's own light); REV-FIX-2Cm's planted bugs that change what's drawn.)
 LIST_SUITES["muts-fix2cp.json"] = "track2c.mjs"
 # ((FIX-2Cs) Each process's touch of a file counted and listed from its own part, the touches lit before kept (track2c 38); a
-# touch a picture ahead of its place held to its cable (39).)
+# touch a picture ahead of its place held to its cable (39); the put-back guard (35s).)
 LIST_SUITES["muts-fix2cs.json"] = "track2c.mjs"
 # ((POLISH-2C) The hint bar's words in GPUI's real order (the part first; a key's next move tells the whole chain again), the
 # eye-off mark through a picture's redraw, the text size control, every hovered part, the settings window: polish2c.mjs
