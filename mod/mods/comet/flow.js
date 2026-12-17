@@ -633,9 +633,7 @@ export class Flow {
         }
         return out ?? ts;
       };
-      // ((FIX-2Cw2, item 4) PLACED: each process's touches this take has places for (AT_ONCE below).)
-      const placed = newPic ? new Map() : null;
-      if (newPic) for (const pr of procs) { const ts = litAlready(pr, touchesOf(pr)); placed.set(pr.id, ts); if (aheadOf(pr)) placedBy.set(pr.id, new Set(ts.map(t => t.path))); seeAll(pr, ts); }
+      if (newPic) for (const pr of procs) { const ts = litAlready(pr, touchesOf(pr)); if (aheadOf(pr)) placedBy.set(pr.id, new Set(ts.map(t => t.path))); seeAll(pr, ts); }
       // ((FIX-2Ci, item 4) The touches given back, by their process as this picture has it.)
       if (backs) { const by = new Map(); for (const t of backs) { const l = by.get(t.pr.id); if (l) l.push(t); else by.set(t.pr.id, [t]); } for (const [id, ts] of by) seeAll(procs.find(x => x.id === id) ?? ts[0].pr, ts.map(({ pr: _p, ...t }) => t)); }
       // ((FIX-2Ci, item 4) A new picture's touches by a process the last drawn frame showed that this take's narrowing leaves
@@ -841,41 +839,6 @@ export class Flow {
         if (!fresh.has(r.key) || r.parent == null) continue;
         const pw = this.waiting.get(r.parent), w = this.waiting.get(r.key);
         if (pw != null && pw > now && !(w >= pw)) { this.waiting.set(r.key, pw); for (const id of this.waitBy.get(r.parent) ?? []) this.holdBy(this.waitBy, r.key, id); }
-      }
-      // ((FIX-2Cw2, item 4; REV-FIX-2Cw's issue 7) AT_ONCE: a touch of a process already drawn (a growing cable's are AHEAD's
-      // above) that this take has no place for (its place a picture later, or none: most of a process's files), new since the
-      // picture before, whose row lights at once (no wait or light still to come on it): its light kept at this take, so it
-      // lives its Row life from the frame that draws it lit, as Settings says ("a row stays N after it lights"), not from its
-      // touch, most of a second before (his reel's dropped late places were 600 ms old at their take, at the median). One whose
-      // row waits (another process's ripple on its way) lights with that row (main.js litMerge's WHOLE) and keeps litOf's
-      // rule. A process fresh at a turn so too, as its touches a ripple carries are (absorbed: the turn's frame). Not in the
-      // view's first picture: it's drawn as it stands, its rows living from their touches. Its late place is then a touch whose
-      // own light has come: litAlready drops it.)
-      if (newPic && !this.first && was) {
-        let olds = null, ents = null;
-        for (const pr of procs) {
-          if (placedBy.has(pr.id) || !Array.isArray(pr.files) || !pr.files.length) continue;
-          if (olds === null) { olds = new Map(); for (const q of was.procs ?? []) if (q && typeof q.id === "string" && Array.isArray(q.files)) olds.set(q.id, q.files); }
-          const old = olds.get(pr.id), ts = placed.get(pr.id) ?? [];
-          let had = null, P = null;
-          for (const f of pr.files) {
-            if (!Array.isArray(f) || typeof f[0] !== "string") continue;
-            const p = f[0], t = Number(f[2]);
-            if (!Number.isFinite(t) || !(now > t) || now - t > REST_MS || (libs !== null && libs.has(p))) continue;
-            if (old) { if (had === null) { had = new Map(); for (const g of old) if (Array.isArray(g) && typeof g[0] === "string") had.set(g[0], Number(g[2])); } if (had.get(p) >= t) continue; }
-            if (P === null) P = new Set(ts.map(x => x.path));
-            if (P.has(p) || this.litHas(p, t)) continue;
-            const row = rowFor(L, p);
-            if (!row || this.waiting.get(row.key) > now || this.lightAt(row.key, now) !== null) continue;
-            if (lens !== null) {
-              if (ents === null) { ents = new Map(); for (const ls of [pic.files, pic.outside]) for (const e of Array.isArray(ls) ? ls : []) if (e && typeof e.path === "string") ents.set(e.path, e); }
-              let did = null, dt = -Infinity;
-              for (const w of ents.get(p)?.who ?? []) if (Array.isArray(w) && w[0] === pr.id) kindsDone(w, (k, tk) => { if (k !== "gone" && tk >= dt) { dt = tk; did = k; } });
-              if (!lensShows(lens, did, p)) continue;
-            }
-            this.litSet(p, t, now);
-          }
-        }
       }
     }
     // ((FIX-2Ca, item 2; FIX-2Ce, item 1) A turn (above): what only processes that don't stay held lets go (the rows not
