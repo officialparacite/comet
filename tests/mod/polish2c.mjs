@@ -2177,6 +2177,138 @@ if (on("long")) {
     assert(outOk(envKey) && (DEEPW ? outOk(prodKey) && !OUT.has(cfgKey) : outOk(cfgKey) && !OUT.has(prodKey) && chainSeen) && free !== null && judged >= 100, `(held, ${way}) (kept by the hold once gone from the layout: ${outAt.join(", ") || "none"} past .env's end${DEEPW ? "" : `; the chain cfg/prod/ ${chainSeen ? "laid out" : "never laid out"} under the hold`}; the hold let go ${free === null ? "never" : `${Math.round(free - EV)} ms past .env's end`}; ${judged} frames judged)`);
     pass(`(FIX-2Cz4) a red folder leaving the layout under the pointer's hold (${way}: ${DEEPW ? "at cfg/prod/.env's death's layout prod/ goes with it, cfg/ living on" : "at app.toml's death's layout cfg/ goes as a row, the chain cfg/prod/ in its place (red while .env lives, gray after)"}): ${DEEPW ? "prod/ and" : "cfg/, lit with the chain while .env lived, and"} .env kept by the hold from their end (${outAt.join(", ")}) drawn dead, red no more (OUT's sensIn and sens), and so as the hold lets go; the strip ${strips.join(" then ")}`);
   }
+  // ((FIX-2Cz5, item 1; REV-FIX-2Cz3's issues 1 and 2; the lead's calls: a waiting row whose part's life ended goes dark until the
+  // new touch lights, an alert's look ends at its end, in a hold too, and an effect is never drawn before its cause) A red row
+  // whose re-touch's light is still on its way when its alert's look ends. Cat reads cfg/.env (an alert); ls -la stats it 300 ms
+  // before the alert's look ends, so .env's new light (ls's ripple) lands after that end and the row waits through it, drawn
+  // from its record (cat's red read, dead at the alert's end). By WAY: "waitred", no hold; "waitredwheel", his wheel every 100
+  // ms from 700 ms before the end to 700 ms after (ls's picture laid out after the hold); "waitredlate", his wheel from 200 ms
+  // before the end (ls's layout already made, its light on its way) to 1.2 s after; "waitreddeath", "waitredlate"'s with nvim
+  // writing src/f3.rs a quarter second before cat's read, so its row's end, inside ls's wait, draws the rows again (the hold's
+  // dead draw) while .env waits (nothing written into its record meanwhile shows then). At every 16 ms frame from a second before
+  // the end to past ls's light, judged by what's drawn (each part's ops: red, a process's colour, its kind icons; its life div
+  // as Herdr shows it, shown.mjs) and the strip: in every frame .env drawn red and alive (above the dead level) exactly while ⚠
+  // counts it, drawn lit and alive exactly while 👁 counts it and the files Inspector lists it, and its files row marked ⚠ and
+  // red exactly while ⚠ counts it; 40 ms or more before the end .env and cfg/ red and alive, ⚠ 1; from 40 ms past the end no
+  // red on .env, its meter, cfg/ or its files row (but the dead red tint, at the dead level, of the hold's own red row past its
+  // end in "waitredwheel", FIX-2Cz3's look), ⚠ 0 and no ⚠ mark;
+  // until ls's light, nothing of ls's look (its colour, the eye) on .env, its meter, cfg/ or its files row, and from 40 ms past
+  // the end .env not listed and 👁 0 (cat's read is dead, ls's not lit: the row dark); from two frames after the light .env in
+  // ls's colour with its eye, listed so, 👁 1. 7d942f60 drew .env and cfg/ red at full 0.7 s past the end with no hold (the files
+  // Inspector red with its ⚠ mark, ⚠ 0, 👁 0), .env in ls's colour with cat's eye before ls's ripple landed in "waitredlate",
+  // and .env red (dead) with its files row red and marked ⚠ for a second after the hold in "waitredwheel"; d1d826fc kept .env
+  // red and counted 0.8 s past the end in "waitredlate".)
+  for (const way of ["waitred", "waitredwheel", "waitredlate", "waitreddeath"]) {
+    if (process.env.POLISH_HELD && !process.env.POLISH_HELD.split(",").includes(way)) continue;
+    const WHEEL = way === "waitredwheel", DEATH = way === "waitreddeath", LATE = way === "waitredlate" || DEATH, LS = "1@1/kiro/ls", F3 = "src/f3.rs", DEAD = LF.DIE_FRAC * LF.LIFE_LOW, tt = [];
+    let TC = null, TL = null, seq = 0;
+    // (The picture after nvim's touches TT at T, with cat's read of .env at TC and ls's details read of it at TL.)
+    const wpic = T => {
+      const p = pic(T, ++seq, 1, TC !== null), nv = p.procs[0], q = [...tt].sort((a, b) => a[1] - b[1]);
+      nv.trail = q.map(([f, t]) => [f, t]); nv.files = q.map(([f, t]) => [f, 1, t]); nv.places = q.map(([f, t]) => [f, "write", t]); nv.at = q.at(-1)[0];
+      p.files = q.map(([f, t]) => ({ path: f, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
+      if (TC !== null) {
+        const ct = p.procs.find(x => x.id === CT), who = [[CT, "read", 1, TC, { read: TC }]];
+        Object.assign(ct, { started: TC - 50, at: ENV, argv: ["cat", ENV], trail: [[ENV, TC]], places: [[ENV, "read", TC]] });
+        if (TL !== null) { p.procs.push(proc(LS, "ls", { parent: K, terminal: "w1:p2", started: TL - 50, at: ENV, argv: ["ls", "-la", ENV], trail: [[ENV, TL]], places: [[ENV, "details", TL]] })); who.push([LS, "read", 1, TL, { details: TL }]); }
+        p.files.push({ path: ENV, did: "read", last: TL ?? TC, score: 1, who, sensitive: true });
+        p.alerts = [{ path: ENV, proc: CT, at: TC }];
+      }
+      return p;
+    };
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor(), sim = shown(w);
+    await w.frame(100);
+    for (let k = 0; k < 3; k++) { tt.push([`src/f${k}.rs`, H().clock - 10]); w.core.push(wpic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    // ("waitreddeath": nvim writes src/f3.rs a quarter second before cat's read, its light half a second after cat's: nvim's
+    // cable regrows to its folder's row while cat's alert lights at once.)
+    if (DEATH) { tt.push([F3, H().clock - 10]); w.core.push(wpic(H().clock + 20)); for (let i = 0; i < 5; i++) await w.frame(50); }
+    TC = H().clock - 10; w.core.push(wpic(H().clock + 20)); for (let i = 0; i < (DEATH ? 5 : 10); i++) await w.frame(50);
+    await w.lights();
+    for (let i = 0; i < 125; i++) await w.frame(16);
+    const AE = LF.redNextOf(m.L, m.litFn()), envKey = m.L.rowOf.get(ENV), cfgKey = m.L.row.get(envKey)?.parent ?? null, f3End = DEATH ? m.lifeEnds()?.get(m.L.rowOf.get(F3)) - AE : null;
+    assert(m.L.row.get(envKey)?.sens && m.L.row.get(cfgKey)?.sensIn && m.L.row.get(cfgKey)?.name === "cfg" && AE - m.now() > 2000 && (!DEATH || (f3End > 100 && f3End < 600)), `(held, ${way}) (.env red, cfg/ red above it; the alert's look ends in ${Math.round(AE - m.now())} ms${DEATH ? `, src/f3.rs's row ${Math.round(f3End)} ms after it` : ""})`);
+    const hueOf = id => { const pr = m.pic?.procs?.find(x => x.id === id); return typeof pr?.hue === "string" ? pr.hue.slice(0, 7).toLowerCase() : null; };
+    // (Each part's ops: red, the colours in them (cat's and ls's are judged, as the picture's processes have them), its kind
+    // icons, as drawn.)
+    const looks = n => {
+      const out = { red: false, hues: new Set(), kinds: new Set() };
+      const icon = a => out.kinds.add(a.split("/").pop().replace(".svg", ""));
+      const walk = x => {
+        if (!x || typeof x !== "object") return;
+        if (typeof x.svg === "string") icon(x.svg);
+        for (const o of x.ops ?? []) for (const a of o.slice(1)) if (typeof a === "string") { if (a === RED_C) out.red = true; else if (/^#[0-9a-f]{6}/i.test(a)) out.hues.add(a.slice(0, 7).toLowerCase()); else if (a.endsWith(".svg")) icon(a); }
+        for (const k of x.kidsResolved ?? x.kids ?? []) walk(k);
+      };
+      walk(n);
+      for (const k of ["file", "folder", "folder-open", "chevron-down", "chevron"]) out.kinds.delete(k);
+      return out;
+    };
+    const lifeIn = (t, id, files) => t.all.find(n => S.idOf(n) === id && w.ancestors(n, t).some(u => S.idOf(u) === "files-list") === files) ?? null;
+    const wheel = () => w.fire(w.byId("map-scroll"), "on_scroll_wheel", { position: { x: 300, y: 300 }, local_position: { x: 200, y: 200 }, modifiers: {}, delta: { x: 0, y: 3 } });
+    // (Each frame's facts, judged once ls's light is known. L0: the layout his wheel holds ("waitredwheel": cat's, laid out
+    // before ls's touch; "waitredlate": ls's, made before his wheel), as drawn at its first wheel.)
+    const frames = [], strips = [];
+    let L0 = null, L0e = null, pushed = null, taken = null;
+    const held = () => { if (L0 === null) { L0 = m.L; const r = L0?.row?.get(envKey); L0e = r ? { by: r.by, sens: r.sens === true } : null; } };
+    const see = () => {
+      const now = m.now(), tr = w.tree(), d = drawnOf(w);
+      if (strips.at(-1) !== JSON.stringify(d)) strips.push(JSON.stringify(d));
+      const part = (el, life) => { if (!el) return null; const x = looks(el), nd = life ? lifeIn(tr, life, false) : null; x.level = nd ? Number(sim.at(nd, "opacity") ?? 1) : 1; return x; };
+      const fr = w.byId(`files-row:${ENV}`, tr);
+      frames.push({ t: now - AE, now, hold: L0 !== null && m.L === L0, env: part(w.byId(`row:${envKey}`, tr), `life:${envKey}`), cfg: part(w.byId(`row:${cfgKey}`, tr), `life:${cfgKey}`),
+        meters: w.ids(x => x.startsWith(`meter:row:${envKey}~`), tr).map(id => looks(w.byId(id, tr))), file: fr ? looks(fr) : null, mark: Boolean(w.byId(`files-alert:${ENV}`, tr)), alert: d.alert, read: d.read });
+    };
+    while (m.now() < AE - 1000) await w.frame(16);
+    let last = -Infinity;
+    while (m.now() < AE + 2700) {
+      const t = m.now() - AE;
+      if (pushed === null && t >= -300) { TL = H().clock - 10; w.core.push(wpic(H().clock + 20)); pushed = t; }
+      if (pushed !== null && taken === null && m.pic?.seq === seq) taken = t;
+      if (WHEEL && t >= -700 && t < 700 && m.now() - last >= 100) { held(); wheel(); last = m.now(); }
+      if (LATE && t >= -200 && t < 1200 && m.now() - last >= 100) { held(); wheel(); last = m.now(); }
+      await w.frame(16);
+      see();
+    }
+    noErrors(w);
+    const lr = m.flow?.lit?.get(ENV), LT = lr && lr.t === TL ? lr.at - AE : null, ls = hueOf(LS), cat = hueOf(CT);
+    assert(LT !== null && LT > 300 && ls && cat && ls !== cat && (WHEEL ? taken > 700 : taken < -200) && (!LATE || (L0e?.by === LS && L0e?.sens)) && (!DEATH || f3End + 40 < LT), `(held, ${way}) (ls's light ${LT === null ? "never known" : `${Math.round(LT)} ms past the alert's end`}; ls's picture taken ${taken === null ? "never" : `at ${Math.round(taken)} ms`}; ls's colour ${ls}, cat's ${cat}${LATE ? `; the layout his wheel holds made with ls's touch: ${L0e?.by === LS}, .env red there: ${L0e?.sens}` : ""}${DEATH ? `; src/f3.rs's end at ${Math.round(f3End)} ms` : ""})`);
+    const bad = [], tag = f => `+${Math.round(f.t)} ms past the alert's end`;
+    const alive = x => Boolean(x) && x.level > DEAD + 1e-6, litOf = x => Boolean(x) && (x.red || x.hues.has(ls) || x.hues.has(cat) || x.kinds.size > 0);
+    let judged = 0, lit = 0;
+    for (const f of frames) {
+      const e = f.env;
+      if (!e) { bad.push(`${tag(f)}: .env not drawn`); continue; }
+      judged++;
+      // (In every frame: drawn as counted.)
+      const redAlive = e.red && alive(e), litAlive = litOf(e) && alive(e);
+      if (redAlive !== (f.alert === "1")) bad.push(`${tag(f)}: .env drawn ${e.red ? "red" : "without red"} at ${e.level.toFixed(3)}, ⚠ ${f.alert}`);
+      if (litAlive !== (f.read === "1")) bad.push(`${tag(f)}: .env drawn ${litAlive ? "lit" : "dark or dead"} (${e.red ? "red, " : ""}${e.hues.has(ls) ? "ls's colour, " : ""}${e.hues.has(cat) ? "cat's colour, " : ""}${[...e.kinds].join(",") || "no icon"}) at ${e.level.toFixed(3)}, 👁 ${f.read}`);
+      if (Boolean(f.file) !== (f.read === "1")) bad.push(`${tag(f)}: .env ${f.file ? "listed" : "not listed"} in the files Inspector, 👁 ${f.read}`);
+      if (f.mark !== (f.alert === "1") || (f.file?.red ?? false) !== f.mark) bad.push(`${tag(f)}: .env's files row ${f.file?.red ? "red" : "not red"}${f.mark ? " with its ⚠ mark" : ""}, ⚠ ${f.alert}`);
+      // (Before the alert's end: .env and cfg/ red and alive, ⚠ 1.)
+      if (f.t <= -40 && !(redAlive && f.cfg?.red && alive(f.cfg) && f.alert === "1")) bad.push(`${tag(f)}: .env ${redAlive ? "red" : "not red"}, cfg/ ${f.cfg?.red ? "red" : "not red"} at ${f.cfg ? f.cfg.level.toFixed(3) : "-"}, ⚠ ${f.alert}, before the alert's end`);
+      if (f.t >= 40) {
+        // (Past the alert's end: red no more, but the hold's own red row past its end, drawn dead in "waitredwheel".)
+        const deadRed = x => WHEEL && f.hold && !alive(x);
+        if (e.red && !deadRed(e)) bad.push(`${tag(f)}: .env drawn red at ${e.level.toFixed(3)}${f.hold ? " (in the hold)" : ""}`);
+        if (f.cfg?.red && !deadRed(f.cfg)) bad.push(`${tag(f)}: cfg/ drawn red at ${f.cfg.level.toFixed(3)}`);
+        if (f.meters.some(x => x.red)) bad.push(`${tag(f)}: .env's meter drawn red`);
+        if (f.file?.red || f.mark || f.alert !== "0") bad.push(`${tag(f)}: ⚠ ${f.alert}, .env's files row ${f.file?.red ? "red" : f.file ? "listed" : "not listed"}${f.mark ? " with its ⚠ mark" : ""}`);
+      }
+      if (f.t < LT) {
+        // (Before ls's light: nothing of ls's look; past the end nothing of cat's either.)
+        if (e.hues.has(ls) || e.kinds.has("eye") || f.cfg?.hues.has(ls) || f.meters.some(x => x.hues.has(ls)) || f.file?.hues.has(ls)) bad.push(`${tag(f)}: ls's look (${e.hues.has(ls) ? ".env in its colour" : ""}${e.kinds.has("eye") ? " .env's eye" : ""}${f.cfg?.hues.has(ls) ? " cfg/ in its colour" : ""}${f.meters.some(x => x.hues.has(ls)) ? " its meter" : ""}${f.file?.hues.has(ls) ? " the files row" : ""}) ${Math.round(LT - f.t)} ms before its light`);
+        if (f.t >= 40 && (litOf(e) && alive(e) || f.file || f.read !== "0")) bad.push(`${tag(f)}: .env ${litOf(e) && alive(e) ? "drawn lit" : "dark"}, ${f.file ? "listed" : "not listed"}, 👁 ${f.read}, ${Math.round(LT - f.t)} ms before ls's light (cat's read dead)`);
+      } else if (f.t >= LT + 32) {
+        lit++;
+        if (!(e.hues.has(ls) && e.kinds.has("eye") && !e.red && f.file?.hues.has(ls) && f.read === "1")) bad.push(`${tag(f)}: .env ${e.hues.has(ls) ? "in ls's colour" : "not in ls's colour"}${e.kinds.has("eye") ? " with its eye" : " without its eye"}, ${f.file ? (f.file.hues.has(ls) ? "listed in ls's colour" : "listed not in ls's colour") : "not listed"}, 👁 ${f.read}, ${Math.round(f.t - LT)} ms after ls's light`);
+      }
+    }
+    assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) at every frame from a second before the alert's look's end to ${Math.round(frames.at(-1).t)} ms past it (ls's light at ${Math.round(LT)} ms${WHEEL ? ", his wheel to 700 ms" : LATE ? ", his wheel from -200 to 1200 ms" : ", no hold"}): .env drawn red, lit and listed exactly as ⚠, 👁 and the files Inspector count it; past the end no red (but the hold's dead red tint), ⚠ 0; nothing of ls's look before its light, .env dark and not counted from the end to it; in ls's look from it (${bad.length} off)`);
+    assert(judged >= 200 && lit >= 20 && JSON.parse(strips[0]).alert === "1" && JSON.parse(strips.at(-1)).read === "1", `(held, ${way}) (${judged} frames judged, ${lit} after ls's light; the strip ${strips.join(" then ")})`);
+    pass(`(FIX-2Cz5) a red row whose re-touch's light still waits as its alert's look ends (${way}: ls -la 300 ms before the end${WHEEL ? ", his wheel over it, ls's picture laid out after the hold" : LATE ? `, his wheel from after ls's layout${DEATH ? `, src/f3.rs's end ${Math.round(f3End)} ms past it drawing the rows again in the wait` : ""}` : ", no hold"}): from its end .env and cfg/ drawn without red (${WHEEL ? "but the hold's dead tint, " : ""}dark: no colour, no icon), not listed, ⚠ 0 and 👁 0, until ls's light at ${Math.round(LT)} ms, then in ls's colour with its eye, listed so, 👁 1; never drawn before it as ls did it; the strip ${strips.join(" then ")}`);
+  }
 }
 
 // ---- unfold: a files row whose tree row changes takes its new row's life at once (REV-POLISH-2Cd's issue 1, his reel) -------

@@ -507,7 +507,15 @@ export function listRows(L, G, P, ui = {}) {
     const y = mo ? mo.y : p.y;
     // ((FIX-2Cz4, item 2) On a layout read as of now, a red row whose alert's look has ended while it lives on (LU.redOff: main.js
     // redOffAt) drawn plain, its life as a living row's, and kept so as drawn (its record: a later wait draws it as it was).)
-    const plain = lu?.redOff?.(r) ?? null, pr = plain ? { ...row, sens: false, sensIn: false, color: plain.color } : row;
+    // ((FIX-2Cz5, item 1; REV-FIX-2Cz3's issues 1 and 2; the lead's calls: a waiting row whose part's life ended goes dark until
+    // the new touch lights, and an alert's look ends at its end, in a hold too) Not while the row waits for its light: drawn red
+    // from its record (asBefore) once its alert's look has ended (the layout's row red no more, or LU.redOff's plain look), that
+    // red was the alert's part, dead now. Drawn dark (no colour, no icon) until its new light lands, never in the waiting
+    // toucher's colour, and nothing written into its record meanwhile. Drawn red, .env and cfg/ stayed bright red 0.7 s past the
+    // alert's end with no hold, while ⚠ and 👁 read 0; in a hold, .env took ls's colour with cat's eye before ls's ripple landed.)
+    const plain0 = lu?.redOff?.(r) ?? null, redGone = wait && (row.sens || row.sensIn) && (plain0 !== null || !(r.sens || r.sensIn));
+    if (redGone) row = { ...row, sens: false, sensIn: false, color: null, did: null, kinds: null, by: null };
+    const plain = wait ? null : plain0, pr = plain ? { ...row, sens: false, sensIn: false, color: plain.color } : row;
     if (plain) { const rec = ui.was?.get(r.key); if (rec) { rec.color = plain.color; rec.sens = false; rec.sensIn = false; rec.plainOf = r; } }
     draw(mo?.tr ? keep.coming : keep.kept, mo?.tr ? coming : kids, pr, above === null ? null : above / z, r.id === sel, listLife(plain ? pr : r, lu), wayOf(r.key, y, above));
   }

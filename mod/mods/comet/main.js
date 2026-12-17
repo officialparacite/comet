@@ -7560,6 +7560,9 @@ export class Monitor {
     const leaks = p => { if (S1 === null || Sd === undefined) return false; const who = whoOf(p); return Boolean(who) && who.some(w => Array.isArray(w) && !S1.has(w[0]) && (Sd === null || Sd.has(w[0]))); };
     const shares = p => { if (turn === null) return false; const who = whoOf(p); return Boolean(who) && who.some(w => Array.isArray(w) && turn.fresh.has(w[0])); };
     const recOf = k => (k === root && this.rootWas?.has(k) ? this.rootWas : this.rowsWas)?.get(k) ?? null;
+    // ((FIX-2Cz5, item 1) Whether the alert at path P, as last listed, has ended by now: its look's end (redEnds) passed while the
+    // layout drawn still draws it, or the layout draws it no more.)
+    const ended = p => (L?.alarms?.has?.(p) ? this.redEnds(L)?.get(p) <= this.now() : true);
     // ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1) A file folded in a folder row waits for its own last toucher's part of that row
     // (partWait), not the row's last part, its due its own (by its path): every file folded in the comet-dev state folder was
     // listed as the folder's newest process had touched it, the head 699 falling to 667 on his reel. PART_NEXT: the first of
@@ -7585,6 +7588,10 @@ export class Monitor {
       // A file row's: a folder row's one part isn't its folded files'.)
       if (leaks(r.path) || shares(r.path) || (!fold && recOf(r.key)?.apart === true)) { const d = this.filesAsDrawn(r, recOf(r.key)); if (d) { out.push(d); if (d !== r) moved = true; } continue; }
       by ??= new Map((this.filesSeen ?? this.filesDrawn ?? []).map(x => [x.path, x]));
+      // ((FIX-2Cz5, item 1; REV-FIX-2Cz3's issue 2) Not an alert whose look has ended while its row waits: its part died with it,
+      // its tree row is dark till its new light (treedraw.js listRows), so it's held back, listed again as that light lands. Listed
+      // as last drawn, .env stayed red with its ⚠ mark 0.7 s past the alert's end while ⚠ and 👁 read 0.)
+      if (by.get(r.path)?.alert && ended(r.path)) continue;
       const old = by.get(r.path);
       if (old) { out.push(old); if (old !== r) moved = true; }
     }

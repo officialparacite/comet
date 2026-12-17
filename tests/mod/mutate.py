@@ -606,6 +606,11 @@ LIST_SUITES["muts-fix2cz4-alertend.json"] = "polish2c.mjs"
 # that chain row is while its file lives (heldTree's stand-in): polish2c.mjs "long" (POLISH_ONLY=long;
 # POLISH_HELD=pfolder,pfolderdeep).)
 LIST_SUITES["muts-fix2cz4-folder.json"] = "polish2c.mjs"
+# ((FIX-2Cz5, item 1; REV-FIX-2Cz3's issues 1 and 2) A row waiting for its light whose record drew it red, once its alert's look
+# has ended: drawn dark until its light lands, never in the waiting toucher's colour nor written into its record (treedraw.js
+# listRows), and its files row held back until then (main.js filesFollow): polish2c.mjs "long" (POLISH_ONLY=long;
+# POLISH_HELD=waitred,waitredwheel,waitredlate,waitreddeath).)
+LIST_SUITES["muts-fix2cz5-waitred.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
