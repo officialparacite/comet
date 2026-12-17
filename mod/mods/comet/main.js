@@ -66,7 +66,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry, kindsDone } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, macKept, MAC_KEPT_PANE } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macKeeps, macUnkeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, macKept, MAC_KEPT_PANE } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -3449,6 +3449,9 @@ export class Monitor {
     if (this.macNo) { this.say(trouble("nomac", this.macNo, this.platform).hint, cx); return; }
     const args = trackArgs(d?.terminal, true);
     if (!args) { this.say(`${MAC_NAME} couldn't record ${shown(d?.label ?? "it")}: comet doesn't know which terminal it is`, cx); return; }
+    // ((FIX-2Cr, item 1; REV-FIX-2Cq's issue 1) Whether comet.mac's list, the round's KEEP and the layout's record named it before
+    // this ask: a failed answer takes it back out of each that didn't (below).)
+    const T = String(d.terminal), had = macTermsShared().includes(T), kept = macKeeps(T), held = Boolean(layoutTerms()?.includes(T));
     // ((FIX-2Cc) Listed in comet.mac as it's asked: a view of Init ending before the answer still asks it off (main.js close).)
     macShare([...macTermsShared(), String(d.terminal)]);
     // ((FIX-2Ch) And spared by Init's round while its mark is there (nav.js macKeep): asked on since the view's end.)
@@ -3466,6 +3469,13 @@ export class Monitor {
       // drew it, so the row's dot stayed unlit for seconds while the hint said it was recorded, and a second click, which
       // the unlit dot invited, stopped it.)
       if (list) { this.macTerms = list; this.macWhyOf(a); this.macSay(); this.macHold(); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.refresh({ insp: true }, cx); this.askNow?.(); return; }
+      // ((FIX-2Cr, item 1; REV-FIX-2Cq's issue 1) Not recorded: out of comet.mac's list, the round's KEEP and the layout's record
+      // again, each that didn't name it before the ask. Left there, the kept layout back drew its dot lit for one to three
+      // frames (main.js macStart reads the record while a round is to run, comet.mac's list when none is; the round writes its
+      // KEEP into that list as it ends), though comet-core never recorded it.)
+      if (!had) macShare(macTermsShared().filter(x => x !== T));
+      if (!kept) macUnkeep(T);
+      if (this.form !== "pane" && !held) layoutDrop(T);
       const no = noMac(a, "track");
       if (no) { this.macLost(no, cx); return; }
       this.say(`${MAC_NAME} couldn't record ${shown(d.label)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : macWords(a)}`, cx);

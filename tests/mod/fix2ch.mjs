@@ -1873,5 +1873,129 @@ if (on(23)) {
   pass("23: a pane on Init closed by Herdr during the live layout's first comet-core call on Init (its open, its list) neither closes Init under it nor stops what it draws: package.json and npm at work in every frame, T4 recorded");
 }
 
+// ---- 24. (FIX-2Cr, item 1; REV-FIX-2Cq's issue 1, its probes A3, A4, A6) a drop on Init that fails leaves no dot lit -----------
+// (A HEAP row let go on Init's process Inspector is listed in comet.mac as it's asked, spared by Init's round (its KEEP) and, the
+// layout's, put in its view's record (main.js macTrack: a view ending before the answer still asks it off). Its failure paths
+// left it in all three, and the kept layout back draws from them before its own list (main.js macStart: the record while a round
+// is to run, comet.mac's list when none is; the round writes its KEEP into that list as it ends), so it lit the dot of a terminal
+// comet-core never recorded for one to three frames. T9 (make) let go, its on answered garbled (as by a serve restarting), every
+// comet-core call 15 ms once the layout is back, each of its frames judged every 5 ms from its first: T9 never lit (T4 lit before
+// the first picture, as recorded), make never at work. (a) The layout on Init recording T4 drops T9; ← RAM and back, no end (no
+// round: comet.mac's list; the review's probe A3); (b) the same drop, then ← RAM, T5 let go on P, Herdr closes P (R6: a round to
+// run: the layout's record; probe A4); (c) P on Init drops T9 while the layout is away, P living on (comet.mac's list; probe A6);
+// (d) Init's next view waiting after a failed round (21b's scene, L a pane on rift living on) drops T9, ← RAM, L runs the round
+// again, the layout back with no round left (the round's KEEP, written into comet.mac's list as it ended). a, b, c and d fail on
+// ececf260. Guards (a failed answer takes back only what the ask added): (e) a's scene with T4, recorded already, let go again
+// and failing: T4 still lit back (comet.mac's list had it); (f) b's scene with that T4: P's end and the round still spare T4, lit
+// and npm at work back (the record had it); (g) d's scene with N, a pane docked on Init after P's end (Init's next view too, its
+// round failing as the layout's), recording T5 first, then the layout letting T5 go again and failing: the round still spares T5,
+// lit back (the round's KEEP had it; the layout's record didn't).)
+if (on(24)) {
+  const garbled = (w, t) => { const ex = w.core.exec.bind(w.core); w.core.exec = (args, opts, rec) => args.join(" ") === `track --space mac --terminal ${t} on` ? (w.core.calls.push(args), Promise.resolve({ code: 0, stdout: "not json\n", stderr: "" })) : ex(args, opts, rec); return () => { w.core.exec = ex; }; };
+  const reads = (w, t) => did(w, t), macPendingIn = v => Boolean(v?.forget && v.forget.done !== true);
+  const NAMES = { [T4]: "&4 npm", [T5]: "&5 rg", [T9]: "&9 make" };
+  for (const how of (process.env.FIX2CH_24 ?? "a,b,c,d,e,f,g").split(",")) {
+    const r6 = how === "b" || how === "c" || how === "f", next = how === "d" || how === "g";
+    // (The terminal whose on fails; (g) T5 let go first, recorded; what the layout back draws lit before its first picture.)
+    const failing = how === "e" || how === "f" ? T4 : how === "g" ? T5 : T9, first = how === "g" ? T5 : null;
+    const want = next ? (how === "g" ? [T5] : []) : [T4], never = [T4, T5, T9].filter(t => !want.includes(t));
+    // ((d, g) 15's world: L, a pane on rift living on, runs the round's retry while he's on RAM.)
+    const L70 = { ...PANE, pane: "p70" };
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: next ? [...PANES, L70] : PANES, focused: FOCUS,
+      shared: { "comet.mark": { space: next ? RIFT : MACID, at: 1 }, ...(r6 || next ? { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 }, ...(next ? { tok7: { pane: "p70", beside: "p1", point: RIFT, at: 1 } } : {}) } } : {}) } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const P = r6 || next ? S.open(w.mod.main.default, { dock: "tok1" }, "p50") : null, LP = next ? S.open(w.mod.main.default, { dock: "tok7" }, "p70") : null, m = w.monitor();
+    let views = [w.root, ...(P ? [P] : []), ...(LP ? [LP] : [])];
+    const all = draws(w, () => views);
+    await all(10); await all(10);
+    for (let t = 0; t < 500; t += 50) { reads(w, T4); await all(50); }
+    let listOk = null, N = null;
+    if (next) {
+      // ((d, g) 21b's scene: Herdr closes P, Init marked 100 ms on, the layout's round's list garbled (until he's on RAM, below):
+      // it owes Init's close and waits, the round to run again, no picture.)
+      S.run("pane.close", { pane: "p50" });
+      views = [w.root, LP];
+      await all(); await all(10);
+      const ex = w.core.exec.bind(w.core);
+      let garble = true;
+      w.core.exec = (args, opts, rec) => garble && args.join(" ") === "track --space mac" ? (w.core.calls.push(args), Promise.resolve({ code: 0, stdout: "not json\n", stderr: "" })) : ex(args, opts, rec);
+      listOk = () => { garble = false; w.core.exec = ex; };
+      await all(90);
+      S.setShared("comet.mark", { space: MACID, at: Date.now() });
+      await all(); await all(10); await all(100);
+      const f = w.h.shared.get("comet.mac")?.forget;
+      assert(m.space?.id === MACID && !m.pic && m.nav.macOwe === true && f?.failed && f.done !== true, `(24${how}: the layout on Init, Init's next view, its round failed, waiting: ${JSON.stringify({ space: m.space?.id, pic: Boolean(m.pic), owe: m.nav.macOwe, mac: w.h.shared.get("comet.mac") })})`);
+      if (how === "g") {
+        // ((g) N docked on Init: Init's next view too, its round failing as the list is garbled.)
+        H().panes = [...H().panes, { ...PANE, pane: "p60" }];
+        S.setShared("comet.panes", { ...w.h.shared.get("comet.panes"), tok6: { pane: "p60", beside: "p1", point: MACID, at: Date.now() } });
+        N = S.open(w.mod.main.default, { dock: "tok6" }, "p60");
+        views = [w.root, LP, N];
+        await all(); await all(10); await all(200);
+        assert(N.monitor.space?.id === MACID && !N.monitor.macGate?.live, `(24g: N on Init, its round failed: ${JSON.stringify({ space: N.monitor.space?.id, mac: w.h.shared.get("comet.mac") })})`);
+      }
+    }
+    // (FAILING let go on the layout's Inspector ((c) on P's, once the layout is away), its on answered garbled; (g) T5 let go and
+    // answered first.)
+    if (how === "c") { await S.closeCopy(w.root); views = [P]; await all(100); }
+    const V = how === "c" ? P : w.root;
+    if (first) {
+      S.call(N, "event", cx => N.monitor.macTrack({ terminal: first, label: NAMES[first], space: null, at: Date.now() }, cx));
+      await all(); await all(20); await all(50);
+      assert(w.core.tracks.includes(first), `(24${how}: ${NAMES[first]} let go first, recorded: ${JSON.stringify(w.core.tracks)})`);
+    }
+    const undo = garbled(w, failing);
+    S.call(V, "event", cx => V.monitor.macTrack({ terminal: failing, label: NAMES[failing], space: null, at: Date.now() }, cx));
+    await all(); await all(20); await all(50);
+    undo();
+    assert(w.core.tracks.includes(failing) === (failing !== T9) && text(byIdIn(V, "hint-text")).includes(`couldn't record ${NAMES[failing]}`), `(24${how}: the drop of ${NAMES[failing]} failed, its hint says so: ${JSON.stringify({ tracks: w.core.tracks, hint: text(byIdIn(V, "hint-text")).slice(0, 70) })})`);
+    if (next) {
+      // ((d, g) ← RAM while the round still waits; L, living on, runs it again (Nav macLive): T4 off (from before his close), and
+      // comet.mac stamped with what it spared. No view of Init asks after it.)
+      await S.closeCopy(w.root);
+      views = N ? [LP, N] : [LP];
+      listOk();
+      for (let t = 0; t < 4500; t += 100) { reads(w, T4); await all(100); }
+      assert(w.h.shared.get("comet.mac")?.forget?.done === true && JSON.stringify(w.core.tracks) === JSON.stringify(first ? [first] : []), `(24${how}: L ran the round again while he was on RAM: ${JSON.stringify({ mac: w.h.shared.get("comet.mac"), tracks: w.core.tracks })})`);
+    }
+    if (how === "a" || how === "b" || how === "e" || how === "f") { await S.closeCopy(w.root); views = r6 ? [P] : []; await all(100); }
+    if (how === "b" || how === "f") {
+      // (R6: T5 let go on P, then Herdr closes P: a round to run, the layout's view kept through its switch.)
+      S.call(P, "event", cx => P.monitor.macTrack({ terminal: T5, label: "&5 rg", space: null, at: Date.now() }, cx));
+      await all(); await all(20);
+      for (let t = 0; t < 300; t += 50) { reads(w, T4); reads(w, T5); await all(50); }
+      S.run("pane.close", { pane: "p50" });
+      views = [];
+    }
+    for (let t = 0; t < 1000; t += 100) { reads(w, T4); await all(100); }
+    const mac = w.h.shared.get("comet.mac");
+    assert(r6 && how !== "c" ? mac?.forget && mac.forget.done !== true : !macPendingIn(mac), `(24${how}: ${r6 && how !== "c" ? "P's end left Init's round to run" : "no round to run"} as the layout comes back: ${JSON.stringify(mac)})`);
+    // (Back in comet's layout: a new copy, every comet-core call 15 ms, judged every 5 ms from its first frame.)
+    for (const k of ["track", "open", "next", "always", "close"]) w.core.sleep[k] = 15;
+    const L2 = S.open(w.mod.main.default, {}), lm = L2.monitor;
+    views = how === "c" ? [L2, P] : next ? [L2, LP, ...(N ? [N] : [])] : [L2];
+    const bad = [];
+    let early = 0, pics = 0;
+    for (let t = 0; t < 600; t += t < 300 ? 5 : 25) {
+      reads(w, T4); reads(w, T5);
+      await all(t < 300 ? 5 : 25);
+      if (lm.space?.id !== MACID) continue;
+      const d = drawn(L2), lit = d.lit.filter(x => [T4, T5, T9].includes(x)).sort();
+      if (lm.pic) pics++;
+      else early++;
+      // (Before the first picture: the dots of WANT lit, none of NEVER; after it: none of NEVER's programs at work, WANT's at work.)
+      const wrong = lm.pic ? never.some(t => d.live.includes(WORK[t][0])) || want.some(t => !d.live.includes(WORK[t][0])) : d.rows && JSON.stringify(lit) !== JSON.stringify([...want].sort());
+      if ((wrong || never.some(t => d.lit.includes(t))) && bad.length < 3) bad.push(`at ${t} ms${lm.pic ? "" : ", no picture yet"}: lit ${JSON.stringify(d.lit)}, live ${JSON.stringify(d.live)} (its list ${JSON.stringify(lm.macTerms)}; comet.mac ${JSON.stringify(w.h.shared.get("comet.mac")?.terms)})`);
+    }
+    for (const k of ["track", "open", "next", "always", "close"]) delete w.core.sleep[k];
+    assert(early >= 1 && pics > 5, `(24${how}: the layout back drew its first frames (${early} before the first picture) and its pictures (${pics}))`);
+    const recorded = JSON.stringify([...w.core.tracks].sort()) === JSON.stringify([...want].sort());
+    assert(!bad.length && recorded, `24${how}: ${{ a: "the layout's own drop of T9 failed, ← RAM and back (no round)", b: "the layout's failed drop of T9, then R6 (a round to run)", c: "P's failed drop of T9 while the layout was away (P living on)", d: "Init's next view's failed drop of T9 while its round waited, the round run again, ← RAM and back", e: "a guard: the layout's failed drop of T4, recorded already, ← RAM and back", f: "a guard: the layout's failed drop of T4, then R6", g: "a guard: Init's next view's failed drop of T5, recorded by N's drop" }[how]}: the layout back lights ${want.length ? want.map(t => NAMES[t]).join(", ") : "nothing"} before its first picture and draws ${want.length ? "its program at work" : "no program at work"} after it, never ${never.map(t => NAMES[t]).join(" or ")}; comet-core records ${JSON.stringify(want)} (${bad.join("; ") || JSON.stringify(w.core.tracks)})`);
+    noErrors(w);
+  }
+  pass("24: a drop on Init whose answer failed (the layout's, a pane's; with no round, with a round to run, and during a round's wait) is taken back out of comet.mac's list, the round's KEEP and the layout's record, each that didn't name it before: the kept layout back never lights that terminal's dot, and still lights a terminal recorded before the failed drop");
+}
+
 console.log(`fix2ch: ${passed} passed`);
 process.exit(0);

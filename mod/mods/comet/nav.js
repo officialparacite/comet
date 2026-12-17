@@ -376,6 +376,15 @@ export function macKeep(t) {
   if (!f || typeof t !== "string" || !t || keepOf(f).has(t)) return;
   setShared(MAC_CHANGED, { ...v, forget: { ...f, keep: [...keepOf(f), t] } });
 }
+/** ((FIX-2Cr, item 1) Whether comet.mac's mark for Init's round (done or not) spares terminal T (its KEEP). */
+export const macKeeps = t => keepOf(forgetIn(shared(MAC_CHANGED))).has(t);
+/** ((FIX-2Cr, item 1; REV-FIX-2Cq's issue 1) Terminal T's on failed (main.js macTrack): out of the mark's KEEP again, so the
+ * round neither spares it nor lists it in comet.mac as it ends (forgetDone's TERMS), where the kept layout back drew it lit. */
+export function macUnkeep(t) {
+  const v = shared(MAC_CHANGED), f = forgetIn(v);
+  if (!f || !keepOf(f).has(t)) return;
+  setShared(MAC_CHANGED, { ...v, forget: { ...f, keep: [...keepOf(f)].filter(x => x !== t) } });
+}
 // (The round's end for mark F: comet.mac stamped, listing TERMS (as they are when null), the mark done when it's still F
 // (its KEEP kept: another view's round of it may still be on its way); a newer one (a view's end during the round) stays
 // as it is, for its own round.)

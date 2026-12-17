@@ -1,0 +1,56 @@
+[
+ [
+  "FXR-0 comment only (must survive)",
+  "main.js",
+  "// ((FIX-2Cr, item 1; REV-FIX-2Cq's issue 1) Not recorded: out of comet.mac's list, the round's KEEP and the layout's record",
+  "// ((FIX-2Cr, item 1; REV-FIX-2Cq's issue 1) Not recorded: out of comet.mac's list, the round's KEEP and the layout's own record"
+ ],
+ [
+  "FXR-1 a failed drop left in comet.mac's list (ececf260's: the kept layout back with no round lit it)",
+  "main.js",
+  "      if (!had) macShare(macTermsShared().filter(x => x !== T));\n",
+  ""
+ ],
+ [
+  "FXR-2 a failed drop left in the round's KEEP (the round's end lists it in comet.mac)",
+  "main.js",
+  "      if (!kept) macUnkeep(T);\n",
+  ""
+ ],
+ [
+  "FXR-3 a failed drop left in the layout's record (the kept layout back with a round to run lit it)",
+  "main.js",
+  "      if (this.form !== \"pane\" && !held) layoutDrop(T);\n",
+  ""
+ ],
+ [
+  "FXR-4 a failed drop of a terminal comet.mac listed before taken out of it all the same",
+  "main.js",
+  "      if (!had) macShare(macTermsShared().filter(x => x !== T));\n",
+  "      macShare(macTermsShared().filter(x => x !== T));\n"
+ ],
+ [
+  "FXR-5 a failed drop of a terminal the layout's record held before taken out of it all the same",
+  "main.js",
+  "      if (this.form !== \"pane\" && !held) layoutDrop(T);\n",
+  "      if (this.form !== \"pane\") layoutDrop(T);\n"
+ ],
+ [
+  "FXR-6 a failed drop of a terminal the round's KEEP held before taken out of it all the same",
+  "main.js",
+  "      if (!kept) macUnkeep(T);\n",
+  "      macUnkeep(T);\n"
+ ],
+ [
+  "FXR-7 macKeeps never says the round spares it (nav.js)",
+  "nav.js",
+  "export const macKeeps = t => keepOf(forgetIn(shared(MAC_CHANGED))).has(t);",
+  "export const macKeeps = t => false;"
+ ],
+ [
+  "FXR-8 macUnkeep takes nothing out (nav.js)",
+  "nav.js",
+  "  setShared(MAC_CHANGED, { ...v, forget: { ...f, keep: [...keepOf(f)].filter(x => x !== t) } });\n}",
+  "  return;\n}"
+ ]
+]
