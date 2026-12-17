@@ -303,7 +303,7 @@ export class Flow {
     // (The processes whose cables went after they ended: none again while the picture lists them, unless they run again.)
     this.went = new Set();
     // ((FIX-2Cv, item 3) The processes the cap left out (wire: its +N, drawn or not), each with its newest touch then: one
-    // that has ended with no touch since gets no cable later.)
+    // with no touch since gets no cable later ((FIX-2Cv2, item 3) running or ended).)
     this.capOut = new Map();
     this.join = null;
     // The ripples ({key, chain (row keys, the root first), n (levels), by, color, did, start, busy}) and their sparks
@@ -1111,7 +1111,11 @@ export class Flow {
       // them and faded, an effect drawn before its cause (the review's scene: 101-103 such cables at steps, 27 at takes
       // once those were gone). Nor is it held back any more: the +N leaves it out. A touch since (the write it ended
       // with) gets its cable as ever, and waits for it.)
-      if (!c && !pr.running && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id))) continue;
+      // ((FIX-2Cv2, item 3; REV-FIX-2Cv's issue 6, the lead's call) A running one the same: a cable only for a touch since.
+      // ld held back at its reads got one as a place freed, 0.4 s after they lit, and with its next touch over 3 s away it
+      // rested and faded having carried nothing. So the +N counts a running process from a wiring that saw a new touch of
+      // it to the next.)
+      if (!c && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id))) continue;
       if (!c) { c = { id: pr.id, born: back ? now - GROW_MS : now, g: back ? 1 : 0, grown: back, ends: null, cut: null, kFrom: kTo, kAt: now, kTo }; this.byId.set(c.id, c); }
       else if (c.kTo !== kTo) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = kTo; this.changed = true; }
       Object.assign(c, { pr, color: procColor(pr), running: Boolean(pr.running), at: last ? last.t : c.at, gen: C.gen.get(pr.id) ?? 1, up: C.up.get(pr.id) ?? null });

@@ -304,9 +304,15 @@ if (on(3)) {
 if (on(4)) {
   // (12 runs of rustc under cargo, each its own entry (`{cargo}/rustc@pid@start`, count 1): 12 rows, 12 cables.)
   const at = T0 + 900, kiro = proc("1@1/kiro", "kiro", { agent: "kiro", at: "src/k.rs", trail: [["src/k.rs", at - 500]], files: [["src/k.rs", 1, at - 500]], places: [["src/k.rs", "read", at - 500]] });
-  const runs = n => Array.from({ length: n }, (_, i) => { const path = `src/r${i}.rs`, tt = at - 100 + i;
+  // ((FIX-2Cv2) A: the picture's time, the runs touching just before it; SEQ its number.)
+  const runs = (n, A = at) => Array.from({ length: n }, (_, i) => { const path = `src/r${i}.rs`, tt = A - 100 + i;
     return proc(`1@1/kiro/cargo/rustc@${2000 + i}@${T0 + i}`, "rustc", { pid: 2000 + i, parent: "1@1/kiro", agent: "kiro", started: T0 + i, at: path, trail: [[path, tt]], files: [[path, 1, tt]], places: [[path, "read", tt]] }); });
-  const picOf = n => { const rs = runs(n); return picture(1, at, [kiro, ...rs], [entry("src/k.rs", kiro.id, "read", at - 500), ...rs.map(r => entry(r.at, r.id, "read", r.trail[0][1]))], { show: showWith({ repeats: true }) }); };
+  const kiroAt = A => A === at ? kiro : proc("1@1/kiro", "kiro", { agent: "kiro", at: "src/k.rs", trail: [["src/k.rs", A - 500]], files: [["src/k.rs", 1, A - 500]], places: [["src/k.rs", "read", A - 500]] });
+  const picOf = (n, A = at, seq = 1) => { const rs = runs(n, A); return picture(seq, A, [kiroAt(A), ...rs], [entry("src/k.rs", kiro.id, "read", A - 500), ...rs.map(r => entry(r.at, r.id, "read", r.trail[0][1]))], { show: showWith({ repeats: true }) }); };
+  // ((FIX-2Cv2) The +N counts a held-back process from a wiring that saw a new touch of it to the next (flow.js wire's
+  // capOut): so the cap's count is read just after a second picture whose runs touch again (Q: that picture), not after a
+  // relayout of the first.)
+  const again = async (w, m, q) => { w.core.push(q); for (let i = 0; i < 40 && m.pic?.seq !== q.seq; i++) await w.frame(16); await w.frame(); await w.frame(); };
   {
     const w = await world({ pics: [picOf(12)] }), m = w.monitor();
     await w.frame(); await w.frame(700); await w.frame();
@@ -321,6 +327,7 @@ if (on(4)) {
   {
     const w = await world({ pics: [picOf(100)], shared: { "comet.safety": true }, size: [2000, 1100] }), m = w.monitor();
     await w.frame(); await w.frame(700); await w.frame();
+    await again(w, m, picOf(100, m.now(), 2));
     assert.equal(m.flow.cables.length, 64, `the Safety limit on: 64 cables (${m.flow.cables.length})`);
     assert.equal(m.flow.capped, 37, "37 not drawn (101 touching)");
     const pill = w.byId("flow-capped");
@@ -332,11 +339,11 @@ if (on(4)) {
     assert(!m.flow.byId.has(kiro.id) && !m.flow.byId.has("1@1/kiro/cargo/rustc@2000@" + T0) && m.flow.byId.has("1@1/kiro/cargo/rustc@2099@" + (T0 + 99)), "the newest-touching first");
     noErrors(w);
     // (A process with an alert keeps its cable: kiro, the oldest, alerted: drawn, one more rustc left out.)
-    const pa = picOf(100);
-    pa.alerts = [{ path: "src/k.rs", kind: "read", proc: kiro.id, at: at - 500, seen: false }];
-    pa.files.find(e => e.path === "src/k.rs").sensitive = true;
+    const alerted = q => { q.alerts = [{ path: "src/k.rs", kind: "read", proc: kiro.id, at: at - 500, seen: false }]; q.files.find(e => e.path === "src/k.rs").sensitive = true; return q; };
+    const pa = alerted(picOf(100));
     const wa = await world({ pics: [pa], shared: { "comet.safety": true }, size: [2000, 1100] }), ma = wa.monitor();
     await wa.frame(); await wa.frame(700); await wa.frame();
+    await again(wa, ma, alerted(picOf(100, ma.now(), 2)));
     assert(ma.flow.byId.has(kiro.id) && ma.flow.cables.length === 64 && ma.flow.capped === 37, `an alerted process keeps its cable under the cap (${ma.flow.byId.has(kiro.id)}, ${ma.flow.cables.length}, ${ma.flow.capped})`);
     noErrors(wa);
     const w2 = await world({ pics: [picOf(100)], shared: { "comet.safety": false }, size: [2000, 1100] }), m2 = w2.monitor();

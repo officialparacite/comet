@@ -501,6 +501,17 @@ if (on("cap")) {
     return proc(`1@1/kiro/cargo/rustc@${2000 + i}@${T0 + i}`, "rustc", { pid: 2000 + i, parent: kiro.id, agent: "kiro", started: T0 + i, at: path, trail: [[path, tt]], files: [[path, 1, tt]], places: [[path, "read", tt]] }); });
   const storm = () => ({ comet: 1, kind: "picture", seq: 1, at, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [kiro, ...runs], files: [entry("src/k.rs", kiro.id, at - 500), ...runs.map(r => entry(r.at, r.id, r.trail[0][1]))],
     outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0, show: { library: false, devices: false, busy: false, backups: false, repeats: true, shells: false, wrappers: false, others: false } });
+  // ((FIX-2Cv2) The storm again as picture SEQ at A: every touch moved by A - at, so each is new. The +N counts a held-back
+  // process from a wiring that saw a new touch of it to the next (flow.js wire's capOut), so the pill is read just after such
+  // a picture's take: a relayout of the same picture counts none of them.)
+  const stormAt = (seq, A) => {
+    const q = JSON.parse(JSON.stringify(storm())), d = A - at;
+    q.seq = seq; q.at = A;
+    for (const e of q.files) { e.last += d; for (const x of e.who) x[3] += d; }
+    for (const pr of q.procs) { for (const x of pr.trail) x[1] += d; for (const x of pr.files) x[2] += d; for (const x of pr.places) x[2] += d; }
+    return q;
+  };
+  const again = async (w, m, q) => { w.core.push(q); for (let i = 0; i < 40 && m.pic?.seq !== q.seq; i++) await w.frame(16); for (let i = 0; i < 3; i++) await w.frame(16); };
   const pane = size => ({ props: { dock: "tokR" }, size, shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } } } });
   const views = [["a wide layout", { size: [2016, 1085] }], ["a medium layout", { size: [1300, 900] }], ["a medium pane", pane([900, 700])], ["a narrow pane", pane([640, 700])]];
   const box = (t, n) => { let x = 0, y = 0; for (let u = n; u && S.idOf(u) !== "map-scroll"; u = t.parent.get(u)) { x += opv(u, "left") ?? 0; y += opv(u, "top") ?? 0; } return { x, y, w: opv(n, "w") ?? opv(n, "size") ?? 0, h: opv(n, "h") ?? opv(n, "size") ?? 0 }; };
@@ -509,6 +520,7 @@ if (on("cap")) {
     const w = await world({ pics: [storm()], ...o, shared: { "comet.safety": true, ...(o.shared ?? {}) } }), m = w.monitor();
     await w.frame(); await w.frame(700); await w.frame();
     for (let i = 0; i < 10; i++) await w.frame(50);
+    await again(w, m, stormAt(2, m.now()));
     assert(m.flow.cables.length === 64 && m.flow.capped === 37, `(${name}) the cap: 64 cables, 37 left out (${m.flow.cables.length}, ${m.flow.capped})`);
     const t = w.tree(), pill = w.byId("flow-capped"), ms = w.byId("map-scroll"), G = m.list.geo();
     assert(pill && text(pill) === "+37", `(${name}) the pill +37`);
@@ -531,11 +543,9 @@ if (on("cap")) {
     assert.match(hintNow(w), /^37 more processes are touching files now; their cables aren't drawn/, `(${name}) its words (${hintNow(w).slice(0, 200)})`);
     // (One of the runs left out ends and leaves the picture, the 64 drawn the same: the pill says +36 within a few frames.)
     if (name === "a wide layout") {
-      const p2 = storm(); p2.seq = 2; p2.at = m.now();
+      const p2 = stormAt(3, m.now());
       p2.procs = p2.procs.filter(x => x.id !== runs[0].id); p2.files = p2.files.filter(e => e.path !== runs[0].at);
-      w.core.push(p2);
-      for (let i = 0; i < 20 && m.pic?.seq !== 2; i++) await w.frame(50);
-      for (let i = 0; i < 4; i++) await w.frame(50);
+      await again(w, m, p2);
       assert.equal(m.flow.capped, 36, `(${name}) (36 left out once run 0 is gone)`);
       assert.equal(text(w.byId("flow-capped")), "+36", `(${name}) the pill drawn again with its count: +36`);
       // ((POLISH-2Cc) The pointer still on it through that picture: its words, with the new count.)
@@ -547,11 +557,11 @@ if (on("cap")) {
     {
       await w.point("flow-capped");
       assert.match(hintNow(w), /more processes are touching files now/, `(${name}) (the pointer on the pill: its words)`);
-      const p3 = storm(); p3.seq = 3; p3.at = m.now(); p3.procs = [kiro]; p3.files = [entry("src/k.rs", kiro.id, at - 500)];
+      const p3 = storm(); p3.seq = 4; p3.at = m.now(); p3.procs = [kiro]; p3.files = [entry("src/k.rs", kiro.id, at - 500)];
       w.core.push(p3);
-      for (let i = 0; i < 40 && m.pic?.seq !== 3; i++) await w.frame(50);
+      for (let i = 0; i < 40 && m.pic?.seq !== 4; i++) await w.frame(50);
       for (let i = 0; i < 10; i++) await w.frame(50);
-      assert(m.pic?.seq === 3 && !w.byId("flow-capped") && !(m.flow.capped > 0), `(${name}) (the storm over: no pill, nothing capped)`);
+      assert(m.pic?.seq === 4 && !w.byId("flow-capped") && !(m.flow.capped > 0), `(${name}) (the storm over: no pill, nothing capped)`);
       assert.doesNotMatch(hintNow(w), /more process(es are| is) touching files now/, `(${name}) the pill gone: its words gone from the hint line (${hintNow(w).slice(0, 120)})`);
       assert(!m.hovers.some(h => h.el === "flow-capped"), `(${name}) and nothing kept of it`);
       w.fire(w.byId("map-scroll"), "on_mouse_move", w.canvasEvent({ x: 450, y: 10 })); await w.frame(16);

@@ -6,9 +6,9 @@
   "      // once those were gone). Nor is it held back now: the +N leaves it out. A touch since (the write it ended"
  ],
  [
-  "FVL-1 a held-back ended process gets a cable later again (4e1d8bee: grown into `/` after its rows lit, at a step's recount or the next take)",
+  "FVL-1 a held-back ended process gets a cable later again (4e1d8bee: grown into `/` after its rows lit, at a step's recount or the next take) ((FIX-2Cv2) re-aimed: the rule holds for a running process too)",
   "flow.js",
-  "      if (!c && !pr.running && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id))) continue;\n",
+  "      if (!c && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id))) continue;\n",
   ""
  ],
  [
@@ -18,10 +18,10 @@
   "        if (c.cut != null || was.has(c.id)) this.capOut.set(c.id, Number.isFinite(c.at) ? c.at : -Infinity);\n"
  ],
  [
-  "FVL-3 a held-back process that ends gets no cable even for the touch it ended with (that touch lights from `/` with none)",
+  "FVL-3 a held-back process that ends gets no cable even for the touch it ended with (that touch lights from `/` with none) ((FIX-2Cv2) re-aimed: the rule holds for a running process too)",
   "flow.js",
-  "      if (!c && !pr.running && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id))) continue;",
-  "      if (!c && !pr.running && this.capOut.has(pr.id)) continue;"
+  "      if (!c && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id))) continue;",
+  "      if (!c && this.capOut.has(pr.id)) continue;"
  ],
  [
   "FVL-4 what the cap held back forgotten at every wiring (each step's recount and take starts afresh)",
