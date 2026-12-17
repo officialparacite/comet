@@ -19,6 +19,11 @@
 //          while it shows, those words stepping aside as they do for hovered words (main.js drawHint: safeAside); one that
 //          fits keeps them beside it. A docked pane at 565, 754 and 900 px with step 2 on, judged by the drawn text at
 //          every frame the note shows and after. (4e1d8bee: "A do…" at 565 px, "A double-click on a…" at 754.)
+//   cut    (the review's Nit 7) A drawn cable the cable cap cuts for a firm one (an alert's) fades its whole 300 ms
+//          (flow.js wire's cut, from the take's own clock): 64 cargos fill the cap, two alerts' processes take places,
+//          every picture staged. Every Tails draw: each cut cable drawn whole before its cut, then fading from its start,
+//          only down, to its end and gone then; none gone from over half bright. (Drawn right on 4e1d8bee too: a scene
+//          no suite had, its planted bugs muts-fix2cv-cut.json.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -361,6 +366,76 @@ if (on("pane")) {
   assert(seen.some(x => x.fits) && seen.some(x => !x.fits), `(pane) (the widths give a note beside the Safety words and one on the whole line: ${seen.map(x => `${x.width} ${x.fits}`).join(", ")})`);
   assert.deepEqual(bad.map(x => `${x.width} px: ${x.off.slice(0, 2).join("; ")}`), [], `(pane) a note in a docked pane with step 2 on drawn whole at every frame it shows, the Safety words beside it only where it fits there and aside otherwise, back once it's gone (${bad.length} widths off)`);
   pass(`(pane) "${seen[0].note}" in a docked pane with step 2 on at ${WIDTHS.join(", ")} px: whole at every frame it showed (${seen.map(x => `${x.width}: ${x.fits ? "beside the Safety words" : "the whole line, the Safety words aside"}`).join("; ")}), the Safety words back once it was gone`);
+}
+
+// ---- cut: a drawn cable the cap cuts fades its whole 300 ms (the review's Nit 7) ----
+// (64 cargos touching every picture fill the cap (64, the Safety setting on), their cables drawn; then cat-a and, a second
+// later, cat-b read cfg/.env (sensitive: an alert's), each one firm (flow.js wire: an alert's cable kept first), so each
+// takes the place of a drawn cable: the cap cuts that one, its fade from the take on. Every picture staged, each gap's turn
+// 50 ms later, as on the PC. Every Tails draw: each cut cable drawn whole before its cut, then fading from its start (its
+// first fading draw at 0.9 or more), only down, drawn to its fade's end GONE_MS after its cut, gone only then.)
+if (on("cut")) {
+  const T0 = 1_800_000_000_000, EVERY = 100, ENV = "cfg/.env", N = 64, CATS = [["cat-a@1", 15], ["cat-b@1", 25]];
+  const looks = k => {
+    const at = T0 + k * EVERY, procs = [], alerts = [];
+    for (let c = 0; c < N; c++) procs.push(procOf(`k-${c}@1`, 100 + c, "cargo", null, T0 - 50_000, null, [...Array(k + 1).keys()].slice(-10).map(j => [`app/c${c}/a${j % 4}.rs`, "read", T0 + j * EVERY - 30 + (c % 20)]), at));
+    for (const [id, k0] of CATS) {
+      if (k < k0) continue;
+      const t = T0 + k0 * EVERY - 20;
+      procs.push(procOf(id, 900 + k0, "cat", null, t - 10, t + 30, [[ENV, "read", t]], at));
+      alerts.push({ path: ENV, proc: id, at: t });
+    }
+    return picOf(4000 + k, at, procs, { sens: new Set([ENV]), alerts });
+  };
+  const shiftTo = (q, d) => {
+    q = JSON.parse(JSON.stringify(q)); q.at += d;
+    for (const e of q.files) { e.last += d; for (const x of e.who) x[3] += d; }
+    for (const pr of q.procs) { for (const k of ["started", "ended"]) if (typeof pr[k] === "number") pr[k] += d; for (const x of pr.trail) x[1] += d; for (const x of pr.places) x[2] += d; for (const x of pr.files) x[2] += d; }
+    for (const a of q.alerts) a.at += d;
+    return q;
+  };
+  const w = await layoutOn(), m = w.monitor(), base = H().clock + 100, rel = () => (H().clock - base) / 1000;
+  const sg = m.stageGap.bind(m), sc = m.stageCommit.bind(m), rc = m.relayCommit.bind(m);
+  m.stageGap = async (St, cx, name) => { await cx.sleep(50); return sg(St, cx, name); };
+  m.stageCommit = (St, cx) => { const r = sc(St, cx); m.workWas = 50; m.layWas = 50; return r; };
+  m.relayCommit = (St, cx) => { const r = rc(St, cx); m.layWas = 50; return r; };
+  m.workWas = 50; m.layWas = 50;
+  const draws = [], ft = m.flowTailsNow.bind(m);
+  m.flowTailsNow = cx => { const el = ft(cx), F = m.flow; if (F) draws.push({ t: rel(), now: F.now, cables: (F.cables ?? []).map(c => ({ id: c.id, cut: c.cut ?? null, l: F.level(c, F.now) })) }); return el; };
+  const TO = 5.0;
+  let next = 0;
+  while (rel() <= TO) {
+    while (next * EVERY / 1000 <= rel() && next <= TO * 1000 / EVERY) { w.core.push(shiftTo(looks(next), base - T0)); next++; }
+    await w.frame(16);
+  }
+  noErrors(w);
+  const GONE = FLm.GONE_MS, cuts = new Map(), off = [], say = (id, x) => `${id.split("@")[0]} ${x}`;
+  for (let i = 0; i < draws.length; i++) for (const c of draws[i].cables) if (c.cut != null) { const k = `${c.id}|${c.cut}`; if (!cuts.has(k)) cuts.set(k, { id: c.id, cut: c.cut, first: i }); }
+  for (const x of cuts.values()) {
+    const i0 = x.first, before = draws[i0 - 1]?.cables.find(c => c.id === x.id);
+    if (!before || before.cut != null || before.l < 0.98) off.push(say(x.id, `not drawn whole the draw before its cut (${before ? before.l.toFixed(2) : "not drawn"})`));
+    let last = null, was = Infinity;
+    for (let i = i0; i < draws.length; i++) {
+      const c = draws[i].cables.find(y => y.id === x.id);
+      if (!c) break;
+      if (i === i0 && c.l < 0.9) off.push(say(x.id, `first drawn fading at ${c.l.toFixed(2)}, ${Math.round(draws[i].now - x.cut)} ms into its fade`));
+      if (c.l > was + 0.01) off.push(say(x.id, `back up ${was.toFixed(2)} -> ${c.l.toFixed(2)} at ${draws[i].t.toFixed(2)} s`));
+      was = c.l; last = { i, now: draws[i].now, l: c.l };
+    }
+    if (last && last.now < x.cut + GONE - 2 * 16 && last.l > 0.05) off.push(say(x.id, `gone ${Math.round(last.now - x.cut)} ms into its ${GONE} ms fade, last drawn at ${last.l.toFixed(2)}`));
+    // (Its fade done by its end: nothing of it drawn a frame past GONE_MS.)
+    const after = draws.find(D => D.now >= x.cut + GONE + 16), still = after?.cables.find(y => y.id === x.id && y.cut === x.cut);
+    if (still && still.l > 0.05) off.push(say(x.id, `still drawn at ${still.l.toFixed(2)} ${Math.round(after.now - x.cut)} ms after its cut`));
+    x.ran = last ? Math.round(last.now - x.cut) : 0;
+  }
+  // (And no cable gone between two draws while drawn over half bright: a cut one goes by its fade.)
+  for (let i = 1; i < draws.length; i++) { const here = new Set(draws[i].cables.map(c => c.id)); for (const c of draws[i - 1].cables) if (!here.has(c.id) && c.l > 0.5) off.push(say(c.id, `gone between two draws from level ${c.l.toFixed(2)} at ${draws[i].t.toFixed(2)} s`)); }
+  console.log(`(cut) ${draws.length} Tails draws; ${cuts.size} drawn cables cut: ${[...cuts.values()].map(x => `${x.id.split("@")[0]} drawn fading ${x.ran} ms`).join(", ")}`);
+  const full = Math.max(...draws.map(D => D.cables.length)), cats = CATS.filter(([id]) => draws.some(D => D.cables.some(c => c.id === id))).length;
+  assert(draws.length >= 200 && full >= N && cats === CATS.length, `(cut) (the scene: ${draws.length} draws, at most ${full} cables drawn (the cap's ${N} and those fading), ${cats} of the alerts' processes drawn)`);
+  assert.deepEqual(off.slice(0, 4), [], `(cut) each drawn cable the cap cuts for a firm one drawn whole before, then fading its whole ${GONE} ms from its cut, only down, done by its end; none gone from over half bright (${off.length} off)`);
+  assert(cuts.size >= CATS.length, `(cut) each alert's process took a drawn cable's place by its cut (${cuts.size} cuts for ${CATS.length})`);
+  pass(`(cut) the cap full of drawn cables, two alerts' processes taking places: ${cuts.size} drawn cables cut, each drawn whole before and fading its whole ${GONE} ms from its cut, only down`);
 }
 
 console.log(`ALL ${passed} PASS`);

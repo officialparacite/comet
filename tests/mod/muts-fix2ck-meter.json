@@ -42,7 +42,7 @@
   "    const F = this.flow, lit = F?.lit, rowOf = L?.rowOf, R = L?.row, at = this.now() + 400;"
  ],
  [
-  "FM-7 a light-aware end a hair past the layout's taken too (float noise: the meter drawn anew under a new id; survives the stub's integer clocks, seen on his reel by same2cd)",
+  "FM-7 a light-aware end a hair past the layout's taken too (the meter drawn anew under a new id for nothing; FIX-2Ck's same2cd reel run: 18 meter-frames). Survives every stub scene, named (FIX-2Cv): no scene here makes the two ends differ by under 1 ms, and the two formulas (the layout's now + left, litEnds' light + Row life) agree exactly on doubles at these clocks (2 million random fractional cases in node), so where his reel's hair comes from is unknown",
   "treedraw.js",
   "    const end = Number.isFinite(le) && le > Number(r.ends) + 1 && Number.isFinite(lu?.now) && le <= lu.now + lifeMs ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;",
   "    const end = Number.isFinite(le) && le > Number(r.ends) && Number.isFinite(lu?.now) && le <= lu.now + lifeMs ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;"

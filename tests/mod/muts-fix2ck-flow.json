@@ -22,5 +22,17 @@
   "main.js",
   "    this.flowTake(this.now(), St.vis);\n    this.histTickSoon(cx);",
   "    this.flowTake(this.now() - 150, St.vis);\n    this.histTickSoon(cx);"
+ ],
+ [
+  "FK-4 relayCommit takes the flow 150 ms early (REV-FIX-2Ck's variant: its scene's Tails judges alone passed it)",
+  "main.js",
+  "    this.flowTake(this.now(), St.vis);\n    this.refresh(St.what, cx);",
+  "    this.flowTake(this.now() - 150, St.vis);\n    this.refresh(St.what, cx);"
+ ],
+ [
+  "FK-5 relayCommit takes the flow 300 ms early (REV-FIX-2Ck's variant: its scene's Tails judges alone passed it)",
+  "main.js",
+  "    this.flowTake(this.now(), St.vis);\n    this.refresh(St.what, cx);",
+  "    this.flowTake(this.now() - 300, St.vis);\n    this.refresh(St.what, cx);"
  ]
 ]

@@ -7,7 +7,8 @@
 //          next; a fade is first drawn at level 0.5 or more; no fading cable is drawn brighter than the draw before, nor any
 //          cable with no picture since (a relayout's take at its stages' start made a cable resting by then whole again);
 //          no cable goes between two draws while drawn over half bright; a new cable is first drawn as it grows from `/`. (ececf260: the clock back by the staging, cables
-//          full and gone in one or two frames, some back at full first: PC-2Cd's finding 2.)
+//          full and gone in one or two frames, some back at full first: PC-2Cd's finding 2.) ((FIX-2Cv) And no take of the
+//          flow at a clock earlier than its own (REV-FIX-2Ck's Low 4: a relayout's take 150 or 300 ms early passed).)
 //   pill   (PC-2Ce's Q3) The cable cap's +N pill counted again as cables drop (flow.js step: wire, not place, while the cap
 //          holds some back), so it counts only what the cap still holds back and leaves with the last of its cables. A
 //          burst of 100 rustc in the layout with the Safety limit's setting on (cap 64), then no picture for 9 s. Every
@@ -158,6 +159,12 @@ if (on("flow")) {
   m.stageCommit = (St, cx) => { const r = sc(St, cx); commits++; if (St.run !== undefined) staged++; m.workWas = 50; m.layWas = 50; return r; };
   m.relayCommit = (St, cx) => { const r = rc(St, cx); relays++; m.layWas = 50; return r; };
   m.workWas = 50; m.layWas = 50;
+  // ((FIX-2Cv, REV-FIX-2Ck's Low 4) Every take of the flow (main.js flowTake: a picture's commit or a relayout's) at a clock
+  // no earlier than the flow's own. One set back is drawn on from an earlier time (its ripples, lights and fades begun
+  // early), and the next frame's step moves the clock on before any draw sees it, so the Tails judges below caught a
+  // relayout's stale take only where its base fell just before a rest (4 ms here: 150 or 300 ms early passed).)
+  const takeBack = [], fk = m.flowTake.bind(m);
+  m.flowTake = (now, vis) => { if (m.flow && Number.isFinite(m.flow.now) && now < m.flow.now - 0.5) takeBack.push(`${Math.round(m.flow.now - now)} ms back at ${rel().toFixed(2)} s`); return fk(now, vis); };
   // (Every Tails draw: the flow's now and each cable's level at it, as the part draws them.)
   const draws = [], ft = m.flowTailsNow.bind(m);
   m.flowTailsNow = cx => {
@@ -207,13 +214,14 @@ if (on("flow")) {
   for (const k of Object.keys(ex)) for (const e of ex[k]) console.log(`  ${e}`);
   assert(staged >= 10 && relays >= 2 && first.size >= 20 && draws.length >= 100, `(flow) (the scene: ${what})`);
   assert.equal(back, 0, `(flow) the flow's clock never goes back between two Tails draws (${back} times, at most ${Math.round(worstBack)} ms): ${ex.back.join("; ")}`);
+  assert.deepEqual(takeBack.slice(0, 3), [], `(flow) no take of the flow at a clock earlier than its own (${takeBack.length} takes)`);
   assert.equal(gone, 0, `(flow) no cable goes between two draws while drawn over half bright (${gone} times): ${ex.gone.join("; ")}`);
   assert.equal(low, 0, `(flow) every fade first drawn at level 0.5 or more (${low} of ${first.size} under): ${ex.low.join("; ")}`);
   assert.equal(flash, 0, `(flow) no fading cable drawn brighter than the draw before (${flash} times): ${ex.flash.join("; ")}`);
   assert.equal(up, 0, `(flow) no cable drawn brighter than the draw before with no picture since (${up} times): ${ex.up.join("; ")}`);
   assert(born >= 20, `(flow) (cables new in the window: ${born})`);
   assert.equal(grown, 0, `(flow) every new cable first drawn within ${NEW_MS} ms of its birth, growing from \`/\` (${grown} of ${born} later): ${ex.grown.join("; ")}`);
-  pass(`(flow) ${what}: the flow's clock never back, every fade first drawn at 0.5 or more and only going down, no cable gone from over half bright, none brighter with no picture since, every new cable drawn from its birth`);
+  pass(`(flow) ${what}: the flow's clock never back, no take behind it, every fade first drawn at 0.5 or more and only going down, no cable gone from over half bright, none brighter with no picture since, every new cable drawn from its birth`);
 }
 
 // ---- pill: the cable cap's +N goes with its cables (PC-2Ce's Q3) ----
