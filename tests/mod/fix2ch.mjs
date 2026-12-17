@@ -966,8 +966,8 @@ if (on(15)) {
     await all(10);
     assert(S.tree(L2).all.some(x => S.idOf(x) === `insp-mac:${T5}`), `(15: T5's row drawn among the layout's running commands)`);
     S.call(L2, "event", cx => lm.macPick({ terminal: T5, label: "&5 rg" }, cx)); await all(); await all(10);
-    // (With no picture yet nothing else draws its Inspector again after the click's answer: drawn here.)
-    S.call(L2, "event", cx => lm.refresh({ insp: true }, cx));
+    // ((FIX-2Cr, item 8; FIX-2Cn's what's left 12) No hand-drawn frame after the click's answer any more: since FIX-2Cq's item 1 the
+    // answer draws the Inspector again itself (main.js macTrack), with no picture yet too.)
     work(w); await all(20);
     assert((onAnswer ?? []).includes(T4) && (onAnswer ?? []).includes(T5) && drawn(L2).lit.includes(T5) && !drawn(L2).lit.includes(T4), `(15, ${LAT} ms: T5's on answered with T4 still recorded: its answer lists ${JSON.stringify(onAnswer)}, the layout takes T5 alone from it (the round to run: FIX-2Cr): it lists ${JSON.stringify(lm.macTerms)} and lights ${JSON.stringify(drawn(L2).lit)}; ${JSON.stringify(w.h.shared.get("comet.mac"))})`);
     // (Frames for 6 s: L's round runs again (ROUND_AGAIN_MS after its failed try), then the layout judged from 300 ms after it.)
