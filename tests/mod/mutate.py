@@ -579,6 +579,10 @@ LIST_SUITES["muts-fix2cz-backheld.json"] = "polish2c.mjs"
 # DEAD_LEVEL; main.js deadOnBack, endNext): polish2c.mjs "long" (POLISH_ONLY=long; POLISH_HELD=redstay,redalone,redback,
 # redroot,redpointed for its ways, dense and pspell judge .env so too).)
 LIST_SUITES["muts-fix2cz3-red.json"] = "polish2c.mjs"
+# ((FIX-2Cz3, item 2; REV-FIX-2Cz's issues 2 and 3) A row the pointer's hold keeps once gone from the layout now drawn dead, at
+# once and still (its leftover bulb too), its red cleared (life.js lifeOf's `dead`; point.js OUT): polish2c.mjs "long"
+# (POLISH_ONLY=long; POLISH_HELD=pspell,pspellstill,pstill for the pointer's ways).)
+LIST_SUITES["muts-fix2cz3-kept.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

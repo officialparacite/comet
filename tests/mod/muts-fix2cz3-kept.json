@@ -1,0 +1,38 @@
+[
+ [
+  "FZ3K-0 comment only (must survive)",
+  "point.js",
+  "// drawn dead (life.js lifeOf: `dead`), as the counts leave it out.)",
+  "// drawn dead (life.js lifeOf: its `dead`), as the counts leave it out.)"
+ ],
+ [
+  "FZ3K-1 a row the pointer's hold keeps once gone from the layout drawn by its ticks (d1d826fc: LIFE_LOW, 0.45, a living row's last tick)",
+  "life.js",
+  "  if (r?.dead === true) { target = DEAD_LEVEL; dying = null; back = true; }",
+  "  if (false && r?.dead === true) { target = DEAD_LEVEL; dying = null; back = true; }"
+ ],
+ [
+  "FZ3K-2 a kept row's leftover bulb as the pointer lets go (its dying kept: drawn alive again, flickering)",
+  "life.js",
+  "  if (r?.dead === true) { target = DEAD_LEVEL; dying = null; back = true; }",
+  "  if (r?.dead === true && !dying) { target = DEAD_LEVEL; back = true; }"
+ ],
+ [
+  "FZ3K-3 a kept row's dead look glided to over a second (not at once)",
+  "life.js",
+  "  if (r?.dead === true) { target = DEAD_LEVEL; dying = null; back = true; }",
+  "  if (r?.dead === true) { target = DEAD_LEVEL; dying = null; }"
+ ],
+ [
+  "FZ3K-4 a kept row keeps its red (point.js OUT without sens and sensIn: .env red at full past its end, ⚠ 0)",
+  "point.js",
+  "dead: true, held: false, unlit: true, sens: false, sensIn: false };",
+  "dead: true, held: false, unlit: true };"
+ ],
+ [
+  "FZ3K-5 a kept row drawn dead only on a layout drawn back (U.aged)",
+  "life.js",
+  "  if (r?.dead === true) { target = DEAD_LEVEL; dying = null; back = true; }",
+  "  if (r?.dead === true && u?.aged > 0) { target = DEAD_LEVEL; dying = null; back = true; }"
+ ]
+]

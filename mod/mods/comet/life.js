@@ -211,6 +211,12 @@ export function lifeOf(r, u = null, id = r?.key) {
     const end = u.ends?.get(r.key);
     if (Number.isFinite(end) && end <= u.now) { target = DEAD_LEVEL; dying = null; back = true; }
   }
+  // ((FIX-2Cz3, item 2; REV-FIX-2Cz's issue 2) A row the pointer's hold keeps after its row has gone from the layout now
+  // (point.js heldTree's OUT: `dead`, no light, no red) drawn dead: at the dead level, at once and still, its leftover bulb
+  // too (the hold's leftovers, LEFTOVER_MS once the pointer lets go: it's already drawn dead). Drawn by its ticks (none: LIFE_LOW,
+  // a living row's last tick), six such rows at 0.45 read as alive while the strip counted write 0 and the files Inspector
+  // was empty, for as long as the pointer rested on the tree.)
+  if (r?.dead === true) { target = DEAD_LEVEL; dying = null; back = true; }
   // ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) A row waiting for its pulse drawn as before its touch. On a first render back (its
   // record marked back), or while the layout drawn then is drawn (U.aged), by the end it was drawn by before (BEFORE), a second
   // on as a layout's (no end known: its layout's level as of now): its target from before the spell (POLISH-2Cd's hold) was as

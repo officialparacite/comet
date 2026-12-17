@@ -262,7 +262,9 @@ export function holdList(rows, H, id = r => r.id, keep = null) {
 // A row's fields that are its place, its shape and its name (held); the rest is its light (taken from the layout now).
 const PLACE = new Set(["id", "key", "path", "root", "depth", "kind", "name", "open", "canOpen", "group", "bold", "engine", "parent", "x", "y", "w", "h", "inp", "out", "guideX", "cut", "members"]);
 // What a held row shows once its row has gone from the layout now (its ticks ran out): in place, without its light.
-const OUT = { by: null, color: null, did: null, gone: null, ticks: 0, meter: 0, goal: 0, dead: true, held: false, unlit: true };
+// ((FIX-2Cz3, item 2; REV-FIX-2Cz's issue 2) Its red too (sens, sensIn): cat's .env stayed red at full past its end, ⚠ 0. It's
+// drawn dead (life.js lifeOf: `dead`), as the counts leave it out.)
+const OUT = { by: null, color: null, did: null, gone: null, ticks: 0, meter: 0, goal: 0, dead: true, held: false, unlit: true, sens: false, sensIn: false };
 
 /** The tree held still from layout L (tree mode; KEY: what arranged it: the nesting, the open folders, the group
  * switch, Dead boxes, the space): its rows' places copied (the layouts after it keep and move their own rows). */

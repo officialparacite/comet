@@ -1460,6 +1460,7 @@ if (on("counts") || on("rest")) {
 // 25b6794e: the chips 1/6/0/0, ⚠ 1, files 7 for the 1.1 s, every row flickering at its bulb's end.)
 if (on("long")) {
   const LF = await import(modFile("life")), DEATH_MS = (await loadMod()).main.DEATH_EVERY_MS;
+  const { shown } = await import("./shown.mjs"), { RED: RED_C } = await import(modFile("look"));
   const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
   const NV = "2@1/nvim", K = "1@1/kiro", CT = "1@1/kiro/cat", ENV = "cfg/.env";
   let pn = 0;
@@ -1564,12 +1565,13 @@ if (on("long")) {
   // stays, counted, as "pointed"'s). 1cd99f54 drew the two rows dead before the return alive (held) on the first frame back
   // while the strip counted write 4 and the files Inspector listed 5 of 7.) POLISH_HELD=back,stay,staged,dense,pointed,
   // pstaged,pspell,pspellstill: some of them.)
-  for (const way of ["back", "stay", "staged", "dense", "pointed", "pstaged", "pspell", "pspellstill"]) {
+  for (const way of ["back", "stay", "staged", "dense", "pointed", "pstaged", "pspell", "pspellstill", "pstill"]) {
     if (process.env.POLISH_HELD && !process.env.POLISH_HELD.split(",").includes(way)) continue;
-    const SPELL = way.startsWith("pspell"), STILL = way === "pspellstill";
+    const SPELL = way.startsWith("pspell"), PSTILL = way === "pstill", STILL = way === "pspellstill" || PSTILL;
     const DENSE = way === "dense", POINTED = way === "pointed" || way === "pstaged", SRC = Array.from({ length: DENSE ? 24 : 6 }, (_, i) => `src/f${i}.rs`), F6 = "src/f6.rs", STAGED = way === "staged" || way === "pstaged";
     const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
-    const m = w.monitor();
+    // ((FIX-2Cz3, item 2) The pointer's ways judged by what Herdr shows (shown.mjs: a life div's opacity as its transition has it).)
+    const m = w.monitor(), sim = SPELL || PSTILL ? shown(w) : null;
     await w.frame(100);
     let T6 = null;
     if (DENSE) {
@@ -1581,7 +1583,10 @@ if (on("long")) {
     await w.lights();
     for (let i = 0; i < 10; i++) await w.frame(50);
     const before = drawnOf(w), endOf = p => { const k = m.L?.rowOf?.get(p); return k == null ? undefined : m.lifeEnds()?.get(k); };
-    const ENDS = new Map(SRC.map(p => [p, endOf(p)])), E = [...ENDS.values()].sort((a, b) => a - b), E1 = E[0], back = SPELL ? E[1] + 200 : E1 - 300, holdEnd = STAGED ? back + 450 : DENSE ? E1 + 400 : SPELL ? back + 1000 : E1 + 1200;
+    const ENDS = new Map(SRC.map(p => [p, endOf(p)])), E = [...ENDS.values()].sort((a, b) => a - b), E1 = E[0], back = SPELL ? E[1] + 200 : E1 - 300, holdEnd = STAGED ? back + 450 : DENSE ? E1 + 400 : SPELL ? back + 1000 : PSTILL ? E1 + 3000 : E1 + 1200;
+    // ((FIX-2Cz3, item 2) Each row's key and end before the hold: a row the pointer's hold keeps once its row has gone from the
+    // layout now is in no path map of the layout drawn (point.js heldTree's rowOf is the layout now's), but still drawn.)
+    const K0 = new Map([...SRC, ENV].map(p => [p, m.L.rowOf.get(p)])), END0 = new Map([...SRC, ENV].map(p => [p, endOf(p)]));
     assert(Number(before.write) === SRC.length && before.files === String(SRC.length + 1) && E.every(Number.isFinite), `(held, ${way}) (nvim's ${SRC.length} files and cat's .env counted, each file's row with an end: ${JSON.stringify(before)})`);
     if (SPELL) assert(E1 - m.now() > 1000 && E.filter(e => e < back).length === 2 && E.filter(e => e > back && e < holdEnd - 100).length >= 2, `(held, ${way}) (a spell with two ends in it and two or more after the return: ${E.map(e => Math.round(e - back)).join(", ")} ms after it)`);
     else assert(back - m.now() > 1000 && E.filter(e => e > back && e < holdEnd - 100).length >= (STAGED ? 1 : 4), `(held, ${way}) (a spell of a second or more, and ${STAGED ? "an end" : "four ends"} in the hold: ${E.map(e => Math.round(e - back)).join(", ")} ms after the return)`);
@@ -1616,21 +1621,34 @@ if (on("long")) {
     // level, a loop), against the strip and the files Inspector's rows. ((FIX-2Cz3, item 1; REV-FIX-2Cz's Nit 7) Cat's .env
     // (red) by what's drawn too: counted while its row is drawn alive, drawn dead from 40 ms past its end on the layout drawn
     // back, as the other rows; by its life as of now, it passed with .env drawn bright red past its end, uncounted.)
+    // ((FIX-2Cz3, item 2; REV-FIX-2Cz's issue 3) Each row found by its key before the hold (K0), its end then (END0): after the
+    // first relayout under the hold the rows it keeps aren't in the layout's path map, so looked up by path they were never
+    // judged, and the check passed with six of them drawn at 0.45 while the strip counted write 0. "pstill": the pointer
+    // resting on src/f0.rs's row from 300 ms before it ends, no wheel, 3 s (the layout's own relayouts under the hold), then
+    // off the tree for the hold's grace, its leftovers and its let-go.) (A row the layout drawn no longer has, drawn only as it
+    // fades out on its way, and a gray one (an untouched row, drawn plain) aren't drawn alive.)
     const agree = () => {
       const now = m.now(), t = w.tree(), L = m.L, tag = `+${Math.round(now - t0)} ms`, d = drawnOf(w), aged = m.lifeU?.aged > 0;
       if (strips.at(-1) !== JSON.stringify(d)) strips.push(JSON.stringify(d));
-      const life = new Map();
+      const life = new Map(), all = new Map();
       let listed = 0;
-      for (const nd of t.all) { const id = String(S.idOf(nd) ?? ""); if (!id.startsWith("life:")) continue; if (w.ancestors(nd, t).some(u => S.idOf(u) === "files-list")) listed++; else life.set(id.slice(5), nd); }
-      const alive = p => { const k = L?.rowOf?.get(p), nd = k == null ? null : life.get(k); if (!nd) return false; const loops = (nd.kidsResolved ?? nd.kids ?? []).some(x => x && typeof x === "object" && (x.ops ?? []).some(o => o[0] === "loop")); return loops || opv(nd, "opacity") > LF.DIE_FRAC * LF.LIFE_LOW + 1e-6; };
-      for (const p of [...SRC, ENV]) { const e = endOf(p); if (aged && now - e >= 40 && alive(p)) bad.push(`${tag}: ${p} dead ${Math.round(now - e)} ms drawn alive on the layout drawn back (the pointer holding it)`); }
-      if ([...E, endOf(ENV)].some(e => now - e >= 0 && now - e < 40)) return;
+      for (const nd of t.all) { const id = String(S.idOf(nd) ?? ""); if (!id.startsWith("life:")) continue; if (w.ancestors(nd, t).some(u => S.idOf(u) === "files-list")) listed++; else { life.set(id.slice(5), nd); all.set(id.slice(5), [...(all.get(id.slice(5)) ?? []), nd]); } }
+      const lifeNd = p => { const k = K0.get(p), r = k == null ? null : L?.row?.get(k); return r && !r.gray ? life.get(k) ?? null : null; };
+      const level = nd => (sim ? sim.at(nd, "opacity") : opv(nd, "opacity")) ?? 1;
+      const alive = p => { const nd = lifeNd(p); if (!nd) return false; const loops = (nd.kidsResolved ?? nd.kids ?? []).some(x => x && typeof x === "object" && (x.ops ?? []).some(o => o[0] === "loop")); return loops || level(nd) > LF.DIE_FRAC * LF.LIFE_LOW + 1e-6; };
+      const kept = p => { const r = L?.row?.get(K0.get(p)); return r?.dead === true ? ` (kept by the hold, gone from the layout now: drawn at ${Number(level(lifeNd(p))).toFixed(3)})` : ""; };
+      // ((FIX-2Cz3, item 2) A row the hold keeps once gone from the layout drawn without its red (its row's frame and its meter in
+      // the alert's red: .env stayed red at full past its end, ⚠ 0).)
+      const redIn = n => Boolean(n) && typeof n === "object" && ((n.ops ?? []).some(o => o.slice(1).includes(RED_C)) || (n.kidsResolved ?? n.kids ?? []).some(redIn));
+      for (const p of [...SRC, ENV]) if (L?.row?.get(K0.get(p))?.dead === true && (all.get(K0.get(p)) ?? []).some(redIn)) bad.push(`${tag}: ${p} kept by the hold, gone from the layout now, drawn red${p === ENV ? ` (⚠ ${d.alert})` : ""}`);
+      for (const p of [...SRC, ENV]) { const e = END0.get(p); if (aged && now - e >= 40 && alive(p)) bad.push(`${tag}: ${p} dead ${Math.round(now - e)} ms drawn alive on the layout drawn back (the pointer holding it)`); }
+      if ([...END0.values()].some(e => now - e >= 0 && now - e < 40)) return;
       const env = alive(ENV), n = SRC.filter(alive).length, want = { write: String(n), files: String(n + (env ? 1 : 0)), read: env ? "1" : "0", alert: env ? "1" : "0" };
-      for (const [k, v] of Object.entries(want)) if (d[k] !== v) bad.push(`${tag}: the strip's ${k} ${d[k]} where ${v} files' rows are drawn alive${aged ? " (the layout drawn back)" : ""}`);
+      for (const [k, v] of Object.entries(want)) if (d[k] !== v) bad.push(`${tag}: the strip's ${k} ${d[k]} where ${v} files' rows are drawn alive${aged ? " (the layout drawn back)" : ""}${[...SRC, ENV].filter(alive).map(kept).filter(Boolean).slice(0, 1).join("")}`);
       if (String(listed) !== want.files) bad.push(`${tag}: the files Inspector lists ${listed} files where ${want.files} files' rows are drawn alive`);
     };
     const judge = () => {
-      if (SPELL) { agree(); return; }
+      if (SPELL || PSTILL) { agree(); return; }
       const now = m.now(), t = w.tree(), ends = m.lifeEnds(), L = m.L, tag = `+${Math.round(now - t0)} ms`, d = drawnOf(w);
       if (strips.at(-1) !== JSON.stringify(d)) strips.push(JSON.stringify(d));
       let envNd = null;
@@ -1657,8 +1675,8 @@ if (on("long")) {
       const all = STAGED ? [...SRC, F6] : SRC, want = { write: String(all.filter(counted).length), files: String(all.filter(counted).length + (envAlive ? 1 : 0)), read: envAlive ? "1" : "0", alert: envAlive ? "1" : "0" };
       for (const [k, v] of Object.entries(want)) if (d[k] !== v) bad.push(`${tag}: the strip's ${k} ${d[k]} where ${v} files' rows live${STAGED ? ` (seq ${m.pic?.seq}, f6 ${L?.rowOf?.has(F6) ? (W?.has(L.rowOf.get(F6)) ? "waiting" : "lit") : "no row"})` : ""}`);
     };
-    // ("pointed": the pointer on src/f0.rs's row, the tree held.)
-    if (POINTED) {
+    // ("pointed": the pointer on src/f0.rs's row, the tree held. ((FIX-2Cz3, item 2) "pstill" too.)
+    if (POINTED || PSTILL) {
       const k = m.L.rowOf.get(SRC[0]), b = showRow(m, k);
       await w.pointAt({ x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 });
       assert(m.lifeHolds().tree, `(held, ${way}) (the pointer on a row holds the tree)`);
@@ -1692,6 +1710,21 @@ if (on("long")) {
       assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) through his ${Math.round(holdEnd - t0)} ms wheel with the pointer on a row${STAGED ? ", the staged picture's commit and a second on" : ""}, every row stays (held, dimmed, none dead) and the strip counts every one${STAGED ? " (f6 once lit)" : ""} (${bad.length} off)`);
       assert(died >= (STAGED ? 1 : 3) && (STAGED ? Number(m.pic?.seq) === 7 : strips.length === 1) && drew.length === 0, `(held, ${way}) (${died} ends in the hold; the strip ${strips.join(" then ")}; seq ${m.pic?.seq}; the hold drew nothing dead: ${drew.length})`);
       pass(`(FIX-2Cz) the pointer on a row while his wheel holds the tree${STAGED ? " and a picture's stages" : ""}: ${died} rows' lives run out in the hold, every row stays (held, dimmed) and the strip counts every one (${strips.join(" then ")}); nothing read as of now`);
+      continue;
+    }
+    if (PSTILL) {
+      // ("pstill": a second on, then the pointer off the tree: the hold's grace, its leftovers (LEFTOVER_MS), then let go and laid
+      // out as it is now; a second after that.)
+      for (let i = 0; i < 62; i++) { await w.frame(16); judge(); }
+      const kept = SRC.filter(p => m.L?.row?.get(K0.get(p))?.dead === true).length;
+      await w.leaveCanvas();
+      let free = null;
+      for (let i = 0; i < 125 && free === null; i++) { await w.frame(16); judge(); if (!m.holds?.tree && !m.L?.held) free = m.now(); }
+      for (let i = 0; i < 62; i++) { await w.frame(16); judge(); }
+      noErrors(w);
+      assert(kept >= 4 && free !== null, `(held, ${way}) (${kept} of nvim's rows kept by the hold once gone from the layout; the hold let go ${free === null ? "never" : `${Math.round(free - t0)} ms on`})`);
+      assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) with the pointer resting on a row for ${Math.round(holdEnd - t0)} ms and a second, then off the tree to the hold's let-go and a second on: each row the hold keeps once gone from the layout drawn dead (its leftover bulb too), and the strip and the files Inspector counting exactly the files whose rows are drawn alive (${bad.length} off)`);
+      pass(`(FIX-2Cz3) the pointer resting on a row while nvim's files' lives run out (the layout's own relayouts under the hold): the ${kept} rows it keeps once gone from the layout drawn dead, the strip ${strips.join(" then ")} counting exactly the rows drawn alive; off the tree, its leftovers and its let-go the same`);
       continue;
     }
     if (SPELL) {
@@ -1740,7 +1773,6 @@ if (on("long")) {
   // away from an end's 40 ms, the strip's read, write, ⚠ and files and the files Inspector's rows count exactly the rows drawn
   // alive. d1d826fc drew .env bright red past its end while 👁 and ⚠ read 0 and the files Inspector left it out (redstay 48
   // frames, redalone 62, redback 47) and, in redroot, red and counted to the hold's end. POLISH_HELD=redstay,...: some.)
-  const { shown } = await import("./shown.mjs");
   for (const way of ["redstay", "redalone", "redback", "redroot", "redrootstay", "redpointed"]) {
     if (process.env.POLISH_HELD && !process.env.POLISH_HELD.split(",").includes(way)) continue;
     const ROOT = way.startsWith("redroot"), ALONE = way === "redalone" || way === "redroot", AWAY = way === "redback", POINTED = way === "redpointed", RED = ROOT ? ".env" : ENV, SRC = Array.from({ length: 6 }, (_, i) => `src/f${i}.rs`);
