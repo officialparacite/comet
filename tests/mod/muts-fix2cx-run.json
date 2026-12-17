@@ -1,0 +1,38 @@
+[
+ [
+  "FXX-0 comment only (must survive)",
+  "nav.js",
+  "// ((FIX-2Cx, item 1; REV-FIX-2Cr's issue 1) Each terminal's ons asked by any copy in this VM (main.js macTrack), by a serial: the",
+  "// ((FIX-2Cx, item 1; REV-FIX-2Cr's issue 1) Each terminal's ons asked by any copy of this VM (main.js macTrack), by a serial: the"
+ ],
+ [
+  "FXX-1 each on its own notes, no run (the review's three lines: both ons failing left the terminal named by all three)",
+  "nav.js",
+  "run = open.size ? r : { before, ok: false, layout: false };",
+  "run = { before, ok: false, layout: false };"
+ ],
+ [
+  "FXX-2 a failure takes back at once while another on of its run is unanswered (the first recorded later: the round turned it off)",
+  "nav.js",
+  "  if (r.open.size) return null;\n",
+  ""
+ ],
+ [
+  "FXX-3 a failure takes back though an on of its run recorded it (probe 92: rg dark at the round's retry)",
+  "nav.js",
+  "  return r.ok ? null : { ...r.before, layout: r.layout };",
+  "  return { ...r.before, layout: r.layout };"
+ ],
+ [
+  "FXX-4 a failure with nothing to take back still says it couldn't record (probe 96's hint while make is lit)",
+  "main.js",
+  "      if (!back) return;\n",
+  "      if (!back) { this.say(`${MAC_NAME} couldn't record ${shown(d.label)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : macWords(a)}`, cx); return; }\n"
+ ],
+ [
+  "FXX-5 the layout's ask not noted in its run (its record never taken back)",
+  "nav.js",
+  "  onRuns.set(t, { ...run, open, layout: run.layout || Boolean(before?.layout) });",
+  "  onRuns.set(t, { ...run, open, layout: false });"
+ ]
+]

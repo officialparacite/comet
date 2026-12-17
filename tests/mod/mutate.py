@@ -480,6 +480,10 @@ LIST_SUITES["muts-fix2cr-quit.json"] = "track2c.mjs"
 # fix2ch.mjs 26) and layoutLeft keeping the chips and the comet count (nav.js: track2c.mjs 37).)
 LIST_SUITES["muts-fix2cr-guards.json"] = "fix2ch.mjs"
 LIST_SUITES["muts-fix2cr-guards-track.json"] = "track2c.mjs"
+# ((FIX-2Cx, item 1; REV-FIX-2Cr's issue 1) Ons of one terminal whose answers overlap are one run: a failure takes it back only as
+# the run's last answer, by what was named before the run's first ask, and not once one recorded it (nav.js macOnAsked,
+# macOnAnswered; main.js macTrack: fix2ch.mjs 27, 24).)
+LIST_SUITES["muts-fix2cx-run.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

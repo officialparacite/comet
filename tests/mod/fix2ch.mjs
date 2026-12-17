@@ -2209,5 +2209,160 @@ if (on(26)) {
   pass("26: a layout come to Init live, with no round to run, draws nothing from comet.mac's list (its record seeded from it): after RAM's Clear on Init and a new mark, no frame lights a terminal comet-core no longer records");
 }
 
+// ---- 27. (FIX-2Cx, item 1; REV-FIX-2Cr's issue 1, its probes 92 and 96) a late failed answer takes back no on that recorded ----
+// (Two ons of one terminal at once (a second click on a row whose dot hasn't lit yet: macPick tests the view's list, which only
+// an answer changes), the first answered last and garbled: by its own ask's notes (nothing named the terminal before it) its
+// take-back removed what the second on had recorded from comet.mac's list, the round's KEEP and the layout's record, so the
+// terminal, recorded in comet-core, went dark by itself. Now ons whose answers overlap are one run (nav.js macOnAsked): a failure
+// takes the terminal back only as the run's last answer, by what was named before the run's first ask, and not at all once one
+// of the run's ons recorded it. (a) Probe 92: Init's next view waiting after a failed round (25a's scene, serve back), T5's row
+// clicked twice 50 ms apart, the first on answered garbled 200 ms late, the second at once: from the second answer, through the
+// round's retry and 1 s after, T5 lit (or rg at work) in every frame, T4 never, and the hint never says it couldn't record rg;
+// comet-core records T5. (b) Probe 96: no round, the layout on Init recording T4, make's row clicked twice the same way: the hint
+// says Init records make, not that it couldn't; ← RAM, P docked on Init, Herdr closes P: the layout back draws make at work
+// (npm too); comet-core records T4 and T9. a and b fail on 48da115e. Guards of the run's rules: (c) b's double click with both
+// ons garbled, ← RAM and back with no round, every comet-core call 15 ms, each frame judged every 5 ms from its first: make never
+// lit and comet.mac lists no T9 (fails on the review's three lines alone, which left T9 named by all three); (d) a's scene with
+// the second on answered garbled at once and the first recorded 200 ms late: T5 lit from the first's answer, through the
+// round's retry and after (a failure taking it back while another on of its run was unanswered left the round to turn T5 off).)
+if (on(27)) {
+  const NAMES = { [T5]: "&5 rg", [T9]: "&9 make" };
+  // (The first on of T answered MS late, garbled or (RECORD) as comet-core answers it then; (BOTH) every later on garbled at once.)
+  const late = (w, t, ms, { record = false, both = false } = {}) => {
+    const ex = w.core.exec.bind(w.core);
+    let n = 0;
+    w.core.exec = (args, opts, rec) => {
+      if (args.join(" ") !== `track --space mac --terminal ${t} on`) return ex(args, opts, rec);
+      if (++n === 1) {
+        w.core.calls.push(args);
+        const a = record ? w.core.answer(args, opts, rec) : { code: 0, stdout: "not json\n", stderr: "" };
+        return new Promise(r => H().timers.push({ at: H().clock + ms, sleep: true, view: null, copy: null, fn: () => r(a) }));
+      }
+      if (both || record) { w.core.calls.push(args); return Promise.resolve({ code: 0, stdout: "not json\n", stderr: "" }); }
+      return ex(args, opts, rec);
+    };
+    return { sent: () => n, undo: () => { w.core.exec = ex; } };
+  };
+  for (const how of (process.env.FIX2CH_27 ?? "a,b,c,d").split(",")) {
+    if (how === "a" || how === "d") {
+      // (25a's scene: P on Init recording T4, ← RAM, serve down as Herdr closes P (its off of T4 lost), Init marked on RAM, the
+      // layout shown: Init's next view, its round failed; serve back.)
+      const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS,
+        shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+      w.h.terminals = RECS;
+      w.core.tracks.push(T4);
+      const P = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+      let views = [w.root, P];
+      const all = draws(w, () => views);
+      await all(10); await all(10);
+      for (let t = 0; t < 500; t += 50) { work(w); await all(50); }
+      await S.closeCopy(w.root);
+      w.core.mode = "no_engine";
+      S.run("pane.close", { pane: "p50" });
+      views = [];
+      for (let t = 0; t < 1500; t += 50) await all(50);
+      S.setShared("comet.mark", { space: MACID, at: Date.now() });
+      const L2 = S.open(w.mod.main.default, {}), lm = L2.monitor;
+      w.root = L2;
+      views = [L2];
+      for (let t = 0; t < 300; t += 25) { work(w); await all(25); }
+      w.core.mode = "ok";
+      const f0 = w.h.shared.get("comet.mac")?.forget;
+      assert(lm.space?.id === MACID && lm.nav.macOwe === true && f0 && f0.done !== true, `(27${how}: Init's next view waiting after its failed round: ${JSON.stringify({ space: lm.space?.id, owe: lm.nav.macOwe, mac: w.h.shared.get("comet.mac") })})`);
+      const L = late(w, T5, 200, { record: how === "d" });
+      S.call(L2, "event", cx => lm.refresh({ insp: true }, cx)); await all(10);
+      await w.click(`insp-mac:${T5}`);
+      await all(50);
+      await w.click(`insp-mac:${T5}`);
+      assert(L.sent() === 2, `(27${how}: two ons of T5 sent: ${L.sent()})`);
+      const bad = [];
+      let frames = 0, doneAt = null, litFrom = null;
+      // ((a) Judged from the second's answer; (d) from the first's, 200 ms on.)
+      const from = how === "a" ? 25 : 200;
+      for (let t = 0; t < 9000; t += 25) {
+        work(w);
+        await all(25);
+        if (lm.space?.id !== MACID) continue;
+        frames++;
+        if (doneAt === null && w.h.shared.get("comet.mac")?.forget?.done === true) doneAt = t;
+        const d = drawn(L2), lit5 = d.lit.includes(T5) || d.live.includes(RG5), hint = text(byIdIn(L2, "hint-text"));
+        if (lit5 && litFrom === null) litFrom = t;
+        if ((d.lit.includes(T4) || d.live.includes(NPM) || (t >= from && !lit5) || (how === "a" && hint.includes("couldn't record"))) && bad.length < 3) bad.push(`at ${t + 25} ms after the second click${doneAt !== null ? ` (the round done at ${doneAt})` : ""}: lit ${JSON.stringify(d.lit)}, live ${JSON.stringify(d.live)}, hint ${JSON.stringify(hint.slice(0, 60))} (its list ${JSON.stringify(lm.macTerms)}; comet-core records ${JSON.stringify(w.core.tracks)})`);
+        if (doneAt !== null && t > doneAt + 1000) break;
+      }
+      L.undo();
+      assert(frames > 100 && doneAt !== null, `(27${how}: the round ran again: ${JSON.stringify({ frames, doneAt, tracks: w.core.tracks })})`);
+      assert(!bad.length && JSON.stringify(w.core.tracks) === JSON.stringify([T5]), `27${how}: Init's next view waiting after a failed round, T5's row clicked twice, ${how === "a" ? "the first on answered garbled after the second recorded it" : "the second on answered garbled at once, the first recorded 200 ms later"}: T5 lit ${how === "a" ? "from the second's answer" : "from the first's answer"} through the round's retry and after (lit from ${litFrom} ms), T4 never${how === "a" ? ", no frame says it couldn't record rg" : ""}; comet-core records T5 (${bad.join("; ") || JSON.stringify(w.core.tracks)})`);
+      noErrors(w);
+      continue;
+    }
+    // ((b, c) Probe 96's scene: the layout on Init recording T4, no round; make's row clicked twice 50 ms apart, the first on
+    // answered garbled 200 ms late, the second at once ((c) garbled too).)
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS, shared: { "comet.mark": { space: MACID, at: 1 } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    let views = [w.root];
+    const all = draws(w, () => views);
+    await all(10); await all(10);
+    for (let t = 0; t < 300; t += 50) { did(w, T4); await all(50); }
+    const m = w.monitor(), L = late(w, T9, 200, { both: how === "c" });
+    S.call(w.root, "event", cx => m.macPick({ terminal: T9, label: NAMES[T9] }, cx)); await all();
+    await all(50);
+    S.call(w.root, "event", cx => m.macPick({ terminal: T9, label: NAMES[T9] }, cx)); await all();
+    assert(L.sent() === 2, `(27${how}: two ons of T9 sent: ${L.sent()})`);
+    const said = [];
+    for (let t = 0; t < 400; t += 50) {
+      did(w, T4); did(w, T9); await all(50);
+      const h = text(byIdIn(w.root, "hint-text")), d = drawn(w.root);
+      if (h.includes(NAMES[T9])) said.push(`${d.live.includes(MAKE) ? "make at work" : "make ended"}: ${h.slice(0, 50)}`);
+    }
+    L.undo();
+    const mac0 = w.h.shared.get("comet.mac");
+    if (how === "b") {
+      const last = said.at(-1) ?? "";
+      assert(said.length && !said.some(s => s.includes("couldn't record")) && last.includes(`records ${NAMES[T9]} now`) && drawn(w.root).live.includes(MAKE), `(27b: in the layout after both answers, make at work and the hint says Init records it, never that it couldn't: ${JSON.stringify({ said: [...new Set(said)], d: drawn(w.root), mac: mac0 })})`);
+    } else assert(!(mac0?.terms ?? []).includes(T9) && !(mac0?.layout?.terms ?? []).includes(T9) && !w.core.tracks.includes(T9), `(27c: both ons failed: comet.mac and the layout's record name no T9, comet-core doesn't record it: ${JSON.stringify({ mac: mac0, tracks: w.core.tracks })})`);
+    // (← RAM; (b) P docked on Init, Herdr closes P (R6), then the layout back; (c) the layout back with no round, every call 15 ms.)
+    await S.closeCopy(w.root); views = []; await all(100);
+    if (how === "b") {
+      H().panes = [...PANES];
+      S.setShared("comet.panes", { tok1: { pane: "p50", beside: "p1", point: MACID, at: Date.now() } });
+      const P = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+      views = [P];
+      for (let t = 0; t < 500; t += 50) { did(w, T4); did(w, T9); await all(50); }
+      S.run("pane.close", { pane: "p50" });
+      views = [];
+      for (let t = 0; t < 1000; t += 50) { did(w, T4); did(w, T9); await all(50); }
+      assert(JSON.stringify([...w.core.tracks].sort()) === JSON.stringify([T4, T9]), `(27b: P's end turned nothing off: comet-core records ${JSON.stringify(w.core.tracks)}; comet.mac ${JSON.stringify(w.h.shared.get("comet.mac"))})`);
+      const L2 = S.open(w.mod.main.default, {});
+      views = [L2];
+      let at = null;
+      for (let t = 0; t < 1000; t += 50) { did(w, T4); did(w, T9); await all(50); const d = drawn(L2); if (at === null && L2.monitor.pic && d.live.includes(MAKE) && d.live.includes(NPM)) at = t; }
+      const d = drawn(L2);
+      assert(at !== null && d.live.includes(MAKE) && d.live.includes(NPM) && JSON.stringify([...w.core.tracks].sort()) === JSON.stringify([T4, T9]), `27b: the layout on Init recording T4, make's row clicked twice, the first on answered garbled after the second recorded it; ← RAM, P on Init closed by Herdr: the layout back draws make at work (and npm) from ${at} ms, comet-core records T4 and T9 (${JSON.stringify({ d, tracks: w.core.tracks })})`);
+      noErrors(w);
+      continue;
+    }
+    for (const k of ["track", "open", "next", "always", "close"]) w.core.sleep[k] = 15;
+    const L2 = S.open(w.mod.main.default, {}), lm = L2.monitor;
+    views = [L2];
+    const bad = [];
+    let frames = 0;
+    for (let t = 0; t < 400; t += 5) {
+      did(w, T4);
+      await all(5);
+      if (lm.space?.id !== MACID) continue;
+      const d = drawn(L2);
+      if (!d.rows && !lm.pic) continue;
+      frames++;
+      if ((d.lit.includes(T9) || d.live.includes(MAKE)) && bad.length < 3) bad.push(`at ${t + 5} ms${lm.pic ? "" : ", no picture yet"}: lit ${JSON.stringify(d.lit)}, live ${JSON.stringify(d.live)} (its list ${JSON.stringify(lm.macTerms)}; comet.mac ${JSON.stringify(w.h.shared.get("comet.mac")?.terms)})`);
+    }
+    for (const k of ["track", "open", "next", "always", "close"]) delete w.core.sleep[k];
+    assert(frames > 20 && !bad.length, `27c: the layout's double click on make, both ons garbled, ← RAM and back with no round: make never lit nor at work in ${frames} frames (${bad.join("; ") || "ok"})`);
+    noErrors(w);
+  }
+  pass("27: two ons of one terminal at once, the first answered last with a failure, take back nothing the second recorded: the dot stays lit through Init's round and a pane's end, the hint says it records; both failing, nothing of it is left lit; a failure first and a later record lights it for good");
+}
+
 console.log(`fix2ch: ${passed} passed`);
 process.exit(0);

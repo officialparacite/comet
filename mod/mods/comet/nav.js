@@ -404,6 +404,35 @@ export function macKeep(t) {
 }
 /** ((FIX-2Cr, item 1) Whether comet.mac's mark for Init's round (done or not) spares terminal T (its KEEP). */
 export const macKeeps = t => keepOf(forgetIn(shared(MAC_CHANGED))).has(t);
+// ((FIX-2Cx, item 1; REV-FIX-2Cr's issue 1) Each terminal's ons asked by any copy in this VM (main.js macTrack), by a serial: the
+// ons whose answers overlap (a second click on a row whose dot hasn't lit yet) are one run, which keeps what comet.mac's list,
+// the round's KEEP and the layout's record named before its first (BEFORE: {had, kept, held}; LAYOUT: the layout's copy asked
+// in it, which writes the record). A failed answer takes the terminal back out of them only when it's the run's last answer
+// and none of the run's was recorded: taken back by its own ask's notes, the first on's failure answered after a later on that
+// recorded took back what that on had recorded, and the terminal, recorded in comet-core, went dark by itself (at the round's
+// retry, or at the next pane's end on Init). An ask unanswered past OPEN_TIMEOUT (and a second) holds no run open: Herdr
+// drops an ended copy's answer.)
+const onRuns = new Map();
+let onAsks = 0;
+/** ((FIX-2Cx, item 1) An on of terminal T asked, BEFORE what the three named then: its serial. */
+export function macOnAsked(t, before) {
+  const r = onRuns.get(t), now = Date.now(), n = ++onAsks;
+  const open = new Map([...(r?.open ?? [])].filter(([, at]) => now - at <= OPEN_TIMEOUT + 1000)), run = open.size ? r : { before, ok: false, layout: false };
+  open.set(n, now);
+  onRuns.set(t, { ...run, open, layout: run.layout || Boolean(before?.layout) });
+  return n;
+}
+/** ((FIX-2Cx, item 1) On N of terminal T answered, OK when comet-core records T: for a failure, what to take T back out of
+ * ({had, kept, held, layout}: the run's), null when nothing (another on of the run still unanswered, or one recorded). */
+export function macOnAnswered(t, n, ok) {
+  const r = onRuns.get(t);
+  if (!r?.open.has(n)) return null;
+  r.open.delete(n);
+  if (ok) r.ok = true;
+  if (r.open.size) return null;
+  onRuns.delete(t);
+  return r.ok ? null : { ...r.before, layout: r.layout };
+}
 /** ((FIX-2Cr, item 1; REV-FIX-2Cq's issue 1) Terminal T's on failed (main.js macTrack): out of the mark's KEEP again, so the
  * round neither spares it nor lists it in comet.mac as it ends (forgetDone's TERMS), where the kept layout back drew it lit. */
 export function macUnkeep(t) {
