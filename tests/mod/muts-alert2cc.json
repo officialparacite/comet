@@ -32,7 +32,7 @@
  ["AC-25 an alert's end as a redraw, not a layout", "life.js", "if (t <= at) { at = t; death = true; } }", "if (t <= at) { at = t; death = false; } }"],
  ["AC-26 a held change's ⚠ by its row alone (alarmShown)", "tabs.js", "        for (let j = 0; j < 4; j++) if (w.ends[j] > now) return old(w.e) > now;", "        for (let j = 0; j < 4; j++) if (w.ends[j] > now) return true;"],
  ["AC-27 ⚠ by the row's life again, not the layout's alerts (alarmShown)", "tabs.js", "    return alarms !== null && alarms.has(p);\n  }", "    return this.lives(p, now);\n  }"],
- ["AC-28 a held change's entry not kept (was)", "tabs.js", "ends: x === undefined || !x.on ? null : x.end.slice(), e: x === undefined || !x.on ? null : x.e });", "ends: x === undefined || !x.on ? null : x.end.slice(), e: null });"],
+ ["AC-28 a held change's entry not kept (was)", "tabs.js", "this.prev.set(p, { at: now, ends: x === undefined || !x.on ? null : x.end.slice(), e: x === undefined || !x.on ? null : x.e });", "this.prev.set(p, { at: now, ends: x === undefined || !x.on ? null : x.end.slice(), e: null });"],
  ["AC-29 entryLives by the row's life alone", "tabs.js", " && alarmEnd(e, at.get(p), life, floor) > now; };", "; };"],
  ["AC-30 the ⚠ count told no layout's alerts", "main.js", "C.alarmShown(q, L.now, waits, now, L.alarms ?? null,", "C.alarmShown(q, L.now, waits, now, null,"],
  ["AC-31 the chips not drawn again when only ⚠ moved", "main.js", " || this.alertCount() !== this.alertsKey)) { this.chipsCounted();", ")) { this.chipsCounted();"],

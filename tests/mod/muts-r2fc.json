@@ -120,10 +120,10 @@
   "      if (true) {\n        if (rests) continue;\n"
  ],
  [
-  "R2FC20 a layout brings a resting cable back at full",
+  "R2FC20 a layout brings a resting cable back at full (re-aimed FIX-2Ca: its line changed)",
   "flow.js",
-  "      c.ends = pr.running && !rests ? null : c.ends ?? Math.max(now, c.born + GROW_MS);",
-  "      c.ends = pr.running ? null : c.ends ?? Math.max(now, c.born + GROW_MS);"
+  "      c.ends = pr.running && !rests ? null : c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : Math.max(now, c.born + GROW_MS));",
+  "      c.ends = pr.running ? null : c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : Math.max(now, c.born + GROW_MS));"
  ],
  [
   "R2FC21 a resting cable kept gone as an ended one's",

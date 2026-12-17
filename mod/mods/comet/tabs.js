@@ -209,7 +209,7 @@ export class LiveCounts {
   // ((MOD-2C4e, the review of MOD-2C4d's issue 4: the chips' counts follow the rows) PREV: each path changed in the last
   // pictures and what it counted before ({at: the take, ends: its kinds' ends then, null: not counted}), so the counts as
   // the rows show them (shown) take a file whose row's light still waits as it was until its row lights.)
-  constructor() { this.by = new Map(); this.c = [0, 0, 0, 0, 0]; this.hk = []; this.hx = []; this.hj = []; this.ix = null; this.n = null; this.now = -Infinity; this.life = null; this.pic = null; this.prev = new Map(); }
+  constructor() { this.by = new Map(); this.c = [0, 0, 0, 0, 0]; this.hk = []; this.hx = []; this.hj = []; this.ix = null; this.n = null; this.now = -Infinity; this.life = null; this.pic = null; this.prev = new Map(); this.old = null; }
   /** ((SHOW-M7, job 2: a chip's click dims and fades in its own frame) The processes lens LENS shows bright at NOW with
    * Row life LIFE (ms): tree.js L.bright's rule (the touchers of each live entry seen through the lens, lens.js
    * lensTouchers), from the live files kept here instead of a layout. Every entry live under a lens has a kind live, so
@@ -249,7 +249,12 @@ export class LiveCounts {
     const again = pic === this.pic;
     const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && this.floor === floor && now >= this.now && (log.n === this.n + 1 || again) && (this.vk ?? null) === vk;
     if (log !== null) COUNTS_LOGS[ok ? "log" : "fresh"]++;
-    if (!ok) { this.fresh(pic, now, life, floor, view); this.prev.clear(); }
+    if (!ok) {
+      // ((FIX-2Ce, item 1) When the view moved (another set of processes shown), what the view before counted and held, kept
+      // for the files whose rows' lights still wait (holdOld, once the flow has taken the layout: main.js counts).)
+      this.old = (this.vk ?? null) !== vk ? { by: this.by, prev: new Map(this.prev) } : null;
+      this.fresh(pic, now, life, floor, view); this.prev.clear();
+    }
     else {
       if (log.n !== this.n && !again) {
         // ((MOD-2C4e) What each changed path counted before, kept PREV_MS: no row's light waits longer.)
@@ -267,6 +272,45 @@ export class LiveCounts {
     }
     Object.assign(this, { ix: log?.ix ?? null, n: log?.n ?? null, now, life, floor, pic, vk });
     return countsOf(this.c);
+  }
+  /** ((FIX-2Ce, item 1) After a fresh count for a view that moved (take), the files HOLD names ([path, how]: main.js
+   * countsHold, the paths whose rows' lights still wait) counted as the view before showed them ("old": its count of them,
+   * or the count it held while their lights waited), ((FIX-2Ci, item 2) as their rows draw them ({e, kinds})) or not yet
+   * ("none") until their rows light (shown); the rest as the new view has them. Once: what the view before counted is let
+   * go. */
+  holdOld(hold, now) {
+    const O = this.old;
+    this.old = null;
+    if (!O || !hold) return;
+    for (const [p, how] of hold) {
+      if (how === "old") {
+        const pv = O.prev.get(p), x = O.by.get(p);
+        this.prev.set(p, pv !== undefined ? { ...pv, at: now } : { at: now, ends: x === undefined || !x.on ? null : x.end.slice(), e: x === undefined || !x.on ? null : x.e });
+      } else if (how === "none") this.prev.set(p, { at: now, ends: null, e: null });
+      // ((FIX-2Ci, item 2) As its row draws it ({e, kinds}: main.js drawnEntry): the kinds its drawn parts show, from their
+      // touches.)
+      else if (how && typeof how === "object" && how.e) {
+        const ends = kindEnds(how.e, this.life, [0, 0, 0, 0, 0], this.floor, this.litFn());
+        for (let j = 0; j < 4; j++) if (!how.kinds.has(COUNT_KINDS[j])) ends[j] = -Infinity;
+        if (!how.kinds.has("read")) ends[4] = -Infinity;
+        this.prev.set(p, { at: now, ends: ends.some(t => t > -Infinity) ? ends : null, e: how.e });
+      }
+    }
+  }
+  /** ((FIX-2Cm, item 3) Path P, whose row's parts light apart (main.js partLooks), counted until its row's last light as that
+   * row draws it now (HOW: main.js drawnEntry's {e, kinds}: the kinds its drawn parts show, from their touches; null or no
+   * entry: nothing of it), its light as first seen kept (shown's `due`). */
+  asDrawn(p, how, now) {
+    const w = this.prev.get(p);
+    let ends = null, e = null;
+    if (how && typeof how === "object" && how.e) {
+      ends = kindEnds(how.e, this.life, [0, 0, 0, 0, 0], this.floor, this.litFn());
+      for (let j = 0; j < 4; j++) if (!how.kinds.has(COUNT_KINDS[j])) ends[j] = -Infinity;
+      if (!how.kinds.has("read")) ends[4] = -Infinity;
+      if (!ends.some(t => t > -Infinity)) ends = null;
+      e = how.e;
+    }
+    this.prev.set(p, { at: w?.at ?? now, ends, e, ...(w?.due !== undefined ? { due: w.due } : {}) });
   }
   // ((MOD-2C4e) Path P's count before its change at NOW, kept once (the first while it's kept: the one its row still shows).)
   // ((ALERT-2Cc) And its entry then (e), for the ⚠ count of a held change (alarmShown).)

@@ -48,10 +48,10 @@
   "if (h) {}"
  ],
  [
-  "FF17 ripples again at every layout",
+  "FF17 ripples again at every layout (re-aimed FIX-2Ci: its line changed)",
   "flow.js",
-  "if (pic !== this.pic) {",
-  "if (true) {"
+  "const newPic = pic !== this.pic;",
+  "const newPic = true;"
  ],
  [
   "FF27 sparks lit before their start",

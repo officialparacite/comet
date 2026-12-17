@@ -38,7 +38,7 @@
  [
   "FN2CC-6 the relit paths kept for the counts never let go (each counts take reads every path lit since the space was shown)",
   "main.js",
-  "const R = L ? this.countsRelit ?? null : null; if (L) this.countsRelit = null;",
-  "const R = L ? this.countsRelit ?? null : null;"
+  "      if (L) this.countsRelit = null;\n      this.countsFor = {",
+  "      this.countsFor = {"
  ]
 ]

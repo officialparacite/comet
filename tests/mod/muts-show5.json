@@ -102,10 +102,10 @@
   "      const kTo = 1;"
  ],
  [
-  "SM5-17 ripples for every kind (re-aimed by SHOW-M6: the held touches' line; SHOW-M7: off); SHOW-M8 (re-aimed ALERT-2Cd)",
+  "SM5-17 ripples for every kind (re-aimed by SHOW-M6: the held touches' line; SHOW-M7: off); SHOW-M8 (re-aimed ALERT-2Cd) (re-aimed FIX-2Ci: its line changed)",
   "flow.js",
-  "          const off = lens !== null && !lensShows(lens, t.did, t.path, t.det), K = off && typeof t.did === \"string\" ? this.kl[t.did] : undefined;",
-  "          const off = false, K = off && typeof t.did === \"string\" ? this.kl[t.did] : undefined;"
+  "        const off = lens !== null && !lensShows(lens, t.did, t.path, t.det), K = off && typeof t.did === \"string\" ? this.kl[t.did] : undefined;",
+  "        const off = false, K = off && typeof t.did === \"string\" ? this.kl[t.did] : undefined;"
  ],
  [
   "SM5-19 an off chip flashes whole",

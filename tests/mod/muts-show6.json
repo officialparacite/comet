@@ -36,10 +36,10 @@
   "    .child(chipFlash(id, BAR_CHIP_R, c, flash, Boolean(o.anyOn)));"
  ],
  [
-  "SM6-6 the touches the lens leaves out not held (re-aimed by SHOW-M7) (re-aimed by SHOW-M8)",
+  "SM6-6 the touches the lens leaves out not held (re-aimed by SHOW-M7) (re-aimed by SHOW-M8) (re-aimed FIX-2Ci: its line changed)",
   "flow.js",
-  "          if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }",
-  "          if (off && !(K && this.lensAt(K, now) > 0)) continue;"
+  "        if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); return; }",
+  "        if (off && !(K && this.lensAt(K, now) > 0)) return;"
  ],
  [
   "SM6-7 a lens change never ripples the held touches",
@@ -48,16 +48,16 @@
   ""
  ],
  [
-  "SM6-9 a mid-flight ripple holds its row's light (lightAt)",
+  "SM6-9 a mid-flight ripple holds its row's light (lightAt) (re-aimed FIX-2Cm: its line changed)",
   "flow.js",
-  "if (r.key === key && !r.mid && a > now && !(t >= a)) t = a;",
-  "if (r.key === key && a > now && !(t >= a)) t = a;"
+  "if (r.key !== key || r.mid) continue; const a = lastOf(r); if (a > now && !(t >= a)) t = a;",
+  "if (r.key !== key) continue; const a = lastOf(r); if (a > now && !(t >= a)) t = a;"
  ],
  [
-  "SM6-10 a mid-flight ripple holds its row's light (lightWaits)",
+  "SM6-10 a mid-flight ripple holds its row's light (lightWaits) (re-aimed FIX-2Cm: its line changed)",
   "flow.js",
-  "if (!r.mid && a > now && !(out.get(r.key) >= a)) out.set(r.key, a);",
-  "if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a);"
+  "for (const r of this.ripples) { if (r.mid) continue; const a = lastOf(r); if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }",
+  "for (const r of this.ripples) { const a = lastOf(r); if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }"
  ],
  [
   "SM6-11 a held touch ripples from the click, not from its take (re-aimed MOD-2C4e)",

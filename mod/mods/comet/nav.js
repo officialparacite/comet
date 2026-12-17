@@ -486,8 +486,23 @@ export async function macForget(known = null, timeout = OPEN_TIMEOUT, rounds = 2
 // track, what narrowed the view); where the close is said (its ✕'s and Q's words, the hint line after it, a tab's ✕),
 // MAC_KEPT says Init goes on recording. ((TRACK-2Ch, REV-TRACK-2Cc's Medium) And names the one thing that stops it, the
 // pin, by its menu path: RAM's Settings › Monitor lists Herdr's spaces alone (Init isn't one), and the pin turns off only
-// the space its view shows, hence "on Init" (after a Q or a lone pane's ✕ the view shows nothing).)
-export const MAC_KEPT = `${MAC_NAME} is watched all the time: it goes on recording the terminals dropped on it (\u2026 \u203a Watched all the time on ${MAC_NAME} stops that)`;
+// the space its view shows (after a Q or a lone pane's ✕ the view shows nothing).) ((FIX-2Ce, item 7; REV-TRACK-2Ci's
+// issue 1) The route first, right after "Init is watched all the time", the rest shorter after it: the hint line cuts its
+// words from the end (look.js fit), and the route that ended them was cut in a 900 px pane and in the layout below about
+// 1,880 px. macKept(HERE): from a view showing Init (HERE), whose "…" holds the pin's row, the route alone; ((item 8, the
+// lead's call) from any other, a view showing another space or none (whose "…" has no pin's row for Init: another
+// space's, or none), the step that works first: show Init. MAC_KEPT: the latter, for the notes after a close (the view
+// saying it shows Init no more).)
+export const macKept = (here = false) => `${MAC_NAME} is watched all the time (${here ? "" : `show ${MAC_NAME}, then `}\u2026 \u203a Watched all the time stops that): it goes on recording its terminals`;
+export const MAC_KEPT = macKept(false);
+// ((FIX-2Ci, item 3; REV-FIX-2Ce's issue 3) A docked pane's ✕ on Init watched all the time: RAM docks comet's pane about
+// 565 px wide on the Mac and 754 px on the PC, where "Close this pane · " and Init's words before the route left it cut
+// ("Close this pane · Init is watched all the time (…" at 565 px). Init's words alone (the line's right end, "click  close
+// it", says what the click does), the shortest that stay true: the pane shows Init, and its "…" holds the pin's row. The
+// hint line keeps (width - textW(that right end) - 64) / 7.8 characters, 49 at 565 px. ((FIX-2Cm, item 6; REV-FIX-2Ci's
+// issue 7) These are 45: whole at 540 px (46), 4 to spare at 565 (FIX-2Ci's 49 filled it, "stops i…" at 563 px). The
+// reason, not the step: the "…" menu's row reads "Watched all the time" with its "on", so "is on" names what to turn off.)
+export const MAC_KEPT_PANE = "Stays watched: \u2026 \u203a Watched all the time is on";
 /** ((TRACK-2Cf) Whether Init is watched all the time: view M's word when it shows Init and knows it (its picture's
  * space.always, the pin's answer), else comet.open's as comet-core last listed it ({id: "mac", always: true}). */
 export function macAlways(m = null) {
@@ -1068,16 +1083,14 @@ export class Nav {
   }
   // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) Spaces IDS dropped from comet.open: their close is on its way as this copy ends,
   // its answer coming to no one (main.js close). And comet.open marked so the next copy asks comet-core's own list
-  // (`ask`: askOpen), should comet-core have refused one; openAsk marks it alone (a close stopped at its timeout).)
+  // (`ask`: askOpen), should comet-core have refused one, or its close have stopped at its timeout: no copy reads the
+  // close's answer (MEM-2C3c's engine.js coreEnd), so every close marks it so. ((FIX-2Ce, item 5) openAsk, which marked it
+  // alone on a close's timeout, went: its one call went with the read of the close's answer at the merge cd9f2bb0.)
   // ((TRACK-2Ch, REV-TRACK-2Cc's Nit) But for a space watched all the time: a close leaves it recorded, and comet-core's
   // answer lists it (serve's open_list), so it stays, its tab in the other views with it until RAM's next poll.)
   openWithout(ids) {
     const v = shared(OPEN), list = Array.isArray(v?.spaces) ? v.spaces : [];
     setShared(OPEN, { at: Date.now(), spaces: list.filter(s => !ids.includes(s?.id) || s?.always === true), ask: true });
-  }
-  openAsk() {
-    const v = shared(OPEN);
-    setShared(OPEN, { at: Date.now(), spaces: Array.isArray(v?.spaces) ? v.spaces : [], ask: true });
   }
   // ((TRACK-2Cf) A copy starting with comet.open so marked: comet-core's own list (open, no space) asked once, written as
   // every answer is (share: unmarked).)

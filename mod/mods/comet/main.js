@@ -42,15 +42,18 @@ import { filesRows, filesWarm, FilesCache, filesInspector, filesChipEl, filesWin
 import { leftOf, heldBackOf, heldWords, heldSection } from "./files.js";
 // ((P3) Rows never overlap: when a list's rows may glide; the files Inspector's row height.)
 import { glideOK, drawnTops, FILES_STEP, FILES_ROW, filesAll, FilesOwn } from "./files.js";
+// ((FIX-2Ci, item 2) A files row's kinds and last touch from an entry, for a row held at a turn (filesAsDrawn).)
+import { kindsOf as filesKindsOf, lastOf as filesLastOf } from "./files.js";
+import { RED } from "./look.js";
 // (FS) A panel dragged or resized snaps to the dots the canvas shows.
 import { snapped } from "./snap.js";
 import { notice, topBar, hintLine, inspector, inspectorIds, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
 import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf, REOPENED } from "./tree.js";
-import { listRows, listMeters, pillName, rowsWarm, rowsAt } from "./treedraw.js";
+import { listRows, listMeters, pillName, rowsWarm, rowsAt, turnLook, partsOf } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
-import { List, indexPic, BUILT_VIEWS, BUILT_MOST } from "./list.js";
+import { List, indexPic, BUILT_VIEWS, BUILT_MOST, picEntry, picProc } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, widthOf } from "./comets.js";
@@ -62,8 +65,8 @@ import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, setti
 import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
-import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_KEPT, MAC_CHANGED, macPending, macKeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded } from "./nav.js";
+import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry, kindsDone } from "./lens.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, macKept, MAC_KEPT_PANE } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -245,6 +248,23 @@ export const KB_BACK = "comet.kb";
 // ~05:30), written by whoever changes them (the monitor's W and the mark; RAM's settings window): RAM asks
 // `comet-core always` again only when it changes.
 export const ALWAYS_AT = "comet.always.at";
+// ((FIX-2Ce, item 9; REV-TRACK-2Ci's issue 3) comet.open's word of which spaces are watched all the time, from the pin's
+// answer (IDS: comet-core's `always` list): each entry's `always` as the answer has it, the rest of the record as it was
+// (its `ask` too). Nav openWithout keeps a closing space comet.open calls watched all the time, and RAM's icon and Close
+// every comet count by it, so a word left from before the pin (turned off, then Q, then ← RAM before comet-core answered
+// the close) kept Init listed as watched all the time till a comet copy next started.)
+function openAlways(ids) {
+  const v = shared(OPEN), list = Array.isArray(v?.spaces) ? v.spaces : null;
+  if (!list || !Array.isArray(ids)) return;
+  let moved = false;
+  const spaces = list.map(s => {
+    if (!s || typeof s.id !== "string" || ids.includes(s.id) === (s.always === true)) return s;
+    moved = true;
+    const { always: _was, ...rest } = s;
+    return ids.includes(s.id) ? { ...rest, always: true } : rest;
+  });
+  if (moved) setShared(OPEN, { ...v, at: Date.now(), spaces });
+}
 const kbAt = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
 // ((SHOW-M5) The overlays that never hold the keyboard (RAM's bar's TOASTS, part L-RAM8: Herdr's and RAM's cards, Herdr's
 // What's new, Welcome and Feedback windows); how often a pointer move may ask; how long `herdr-app status` may take.)
@@ -2606,6 +2626,11 @@ export class Monitor {
     const t = this.tracked();
     if (!t) return;
     setShared(TRACK, null);
+    // ((FIX-2Ca, item 2) Laid out again now, as a search cleared is (filter.js changed), so every process comes back in the
+    // frame of the ✕ (flow.js take: the narrowing ended, nothing waits); the render's watch takes the key as it is now, so
+    // it doesn't lay out again. Before, the render's watch laid it out a turn later, from a timer.)
+    this.trackKey = JSON.stringify(this.tracked());
+    if (this.pic) { this.canvas?.reaim?.(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }
     this.say(`Stopped tracking ${shown(t.label)}: every comet shows again (the mark stays)`, cx);
   }
   // ---------------------------------------------------------------- (FTop) the tabs, Whole Mac, the kinds' counts
@@ -2642,10 +2667,13 @@ export class Monitor {
   }
   // A tab's ✕: comet-core stops recording its space and the panes showing it show nothing (the layout's own space: as its
   // ✕, Q, does; a space watched all the time has no ✕). ((TRACK-2Ch, REV-TRACK-2Cc's Medium) Init's words name the pin
-  // alone (nav.js MAC_KEPT): RAM's Settings › Monitor has no Init row.)
+  // alone (nav.js MAC_KEPT): RAM's Settings › Monitor has no Init row.) ((FIX-2Ce, items 7 and 10; REV-TRACK-2Ci's issues 1
+  // and 5) Only a ✕ drawn in the frame before its tab lost it comes here with none: for Init watched all the time, the
+  // route from where this view is (nav.js macKept: it shows Init, or the step that works first); for an Init comet-core no
+  // longer records (its tab has no ✕ then either, tabs.js tabsOf), that, and nothing of being watched all the time.)
   tabClose(id, cx) {
     const t = this.tabsNow().find(x => x.id === id);
-    if (!t || !t.close) { if (t) this.say(t.mac && t.always ? MAC_KEPT : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx); return; }
+    if (!t || !t.close) { if (t) this.say(t.mac ? (t.always ? macKept(t.here) : `comet no longer records ${MAC_NAME}`) : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx); return; }
     if (this.form !== "pane" && t.here) { this.nav.close(cx); return; }
     this.nav.stopSpace(id, shown(t.name), cx);
   }
@@ -2882,6 +2910,10 @@ export class Monitor {
       "top-missed": { label: "Missed events", icon: ICON.alert, state: num(missed), hint: { kind: "missed" } },
       kinds: { label: "Kinds", icon: ICON.eye, state: F.kinds ? F.kinds.map(k => KIND_MENU_WORDS[k]).join(", ") : "all", lit: Boolean(F.kinds), hint: { kind: "kinds-all" }, run: cx => F.openMenu(cx), sub: true },
     };
+    // ((FIX-2Ce, item 8; the lead's call on REV-TRACK-2Ci's issue 2) No pin's row while the view shows no space (after the
+    // layout's Q, a lone pane's ✕): the pin is the shown space's, so the row read the view's leftover word and its click did
+    // nothing it said; the words after such a close name the step that works first (nav.js macKept: show Init).)
+    if (!this.space) delete all["top-mark"];
     return (this.overGone ?? []).filter(id => all[id]).map(id => ({ kind: "overflow", id, ...all[id] }));
   }
   // ((P1) The bar's and the hint line's heights: tree mode's are the videos' (topbar.js), boxes mode's as before.)
@@ -2899,7 +2931,16 @@ export class Monitor {
     const p = this.pic ?? null, V = this.filters?.last ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.countsFor;
     // ((FINAL-2C) With the paths lit since the counts looked last (treeOpts' countsRelit), read again: LiveCounts.take.)
     // ((TRACK-2C) A narrowed view's (L.lens with its target, lens.js narrowLens): its target's touches alone, every chip.)
-    if (!c || c.p !== p || c.V !== V || c.L !== L) { const R = L ? this.countsRelit ?? null : null; if (L) this.countsRelit = null; this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null) : kindCounts(p, V), took: undefined, shown: null, next: Infinity }; }
+    // ((FIX-2Ce, item 1) At a turn of the flow, the files a staying process's light still holds as the rows show them:
+    // countsHold.)
+    if (!c || c.p !== p || c.V !== V || c.L !== L) {
+      // (Only when the processes the view shows changed, as LiveCounts then counts afresh (its view key, the lens's pkey): once
+      // the flow has taken L (HOLD_DUE, below), with the set the view before showed (HOLD_SD).)
+      const vk = L?.lens?.procs ? L.lens.pkey : null, R = L ? this.countsRelit ?? null : null, moved = Boolean(L) && vk !== (this.countsVk ?? null);
+      if (L) this.countsRelit = null;
+      this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null) : kindCounts(p, V), took: undefined, shown: null, next: Infinity, holdDue: moved, holdSd: this.countsSet };
+      if (L) { this.countsSet = L.lens?.procs ?? null; this.countsVk = vk; }
+    }
     const k = this.countsFor;
     if (!L) return k.n;
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them: a file whose row's light waits (its cable growing
@@ -2918,10 +2959,68 @@ export class Monitor {
     if (took !== L && this.countsShown !== undefined) return this.countsShown;
     if (k.took === undefined || k.took !== took || (due && now >= k.next)) {
       const C = this.liveCounts;
+      // ((FIX-2Ce, item 1) A fresh count for a view that moved, taken before the flow had taken its layout: its held files
+      // now (countsHold, LiveCounts.holdOld).)
+      if (k.holdDue && took === L) { k.holdDue = false; C.holdOld(this.countsHold(L, k.holdSd), now); }
       k.shown = C.shown(now, this.pathWaits(L), took === L);
       k.took = took; k.next = C.next;
     }
     return this.countsShown = k.shown ?? k.n;
+  }
+  // ((FIX-2Ce, item 1) For a fresh count of layout L (LiveCounts.take counts afresh whenever the processes the view shows
+  // change: a turn of the flow, a new process of the target), once the flow has taken L: each file whose row's light still
+  // waits (the flow's waits: at a turn, a staying process's alone), [path, how]: "old", counted as the view before counted
+  // it, when no process that left the view since (SD: the set the view before showed, countsSet then, null for the whole
+  // view) nor one fresh at a turn (drawn as it stands) touched it, so the view before counted the touches that stay alone;
+  // else as it is now once the tree draws its row lit (turnLooks: in a staying process's look), "none" before (that one's
+  // light never came). Before, a fresh count let every held file go, counted at once ahead of its row. Null: none held.
+  countsHold(L, Sd) {
+    const F = this.flow;
+    if (!F || F.took !== L || F.first) return null;
+    const W = F.lightWaits(F.now);
+    if (!W.size) return null;
+    const S1 = L.lens?.procs ?? null, turn = F.turn ?? null, root = this.list?.pinned?.() ?? null, out = [];
+    const recOf = k => (k === root && this.rootWas?.has(k) ? this.rootWas : this.rowsWas)?.get(k) ?? null, litNow = rec => Boolean(rec && (rec.by != null || rec.color));
+    for (const k of W.keys()) {
+      const r = L.row?.get(k);
+      if (!r) continue;
+      for (const p of r.members ?? []) {
+        const e = picEntry(this.pic, p), who = Array.isArray(e?.who) ? e.who : [];
+        const left = S1 !== null && Sd !== undefined && who.some(w => Array.isArray(w) && !S1.has(w[0]) && (Sd === null || Sd.has(w[0])));
+        const fresh = turn !== null && who.some(w => Array.isArray(w) && turn.fresh.has(w[0]));
+        // ((FIX-2Ci, item 2) Drawn lit: counted by the parts its row draws (drawnEntry), not as it is now: at the ✕, 👁 counted
+        // rg's read of src/shared.rs 400 ms before the row drew it.)
+        const rec = left || fresh ? recOf(k) : null, d = litNow(rec) ? this.drawnEntry(p, rec) : null;
+        out.push([p, left || fresh ? (litNow(rec) ? (d === null ? null : d.e === null ? "none" : d) : "none") : "old"]);
+      }
+    }
+    return out.length ? out : null;
+  }
+  // ((FIX-2Ci, item 2; REV-FIX-2Ce's issue 2: "count and list a row by the parts it's drawn with") Path P's entry as the
+  // record REC of its row draws it at a turn (turnLooks): the view's entry (a narrowed view's, its target's touches alone, as
+  // the counts and the files rows take it) with only the touches of the processes whose parts REC draws, and the kinds those
+  // parts draw: {e, kinds, parts} (E null when none of those processes touched P: a folded row's other files); null when REC
+  // draws no process's part (only its red), so it's taken as it is now.
+  drawnEntry(p, rec) {
+    const parts = partsOf(rec);
+    if (!parts.length) return null;
+    const NV = this.L?.lens?.procs ? this.L.lens : null, e0 = picEntry(this.pic, p), ev = NV !== null && e0 ? procEntry(e0, NV) : e0;
+    const ids = new Set(parts.map(x => x.id)), kinds = new Set(parts.map(x => x.k));
+    const e = ev ? procEntry(ev, { procs: ids, pkey: `\u0002drawn:${[...ids].sort().join("\u0001")}` }) : null;
+    return { e, kinds, parts };
+  }
+  // ((FIX-2Ci, item 2) Files row R as the record REC of its tree row draws it at a turn: its kinds those REC's parts draw, in
+  // their colours, its colour the row's, its last touch theirs; R itself when REC draws no process's part but is lit (its
+  // red); null when nothing of it is lit.)
+  filesAsDrawn(r, rec) {
+    if (!rec || !(rec.by != null || rec.color)) return null;
+    const d = this.drawnEntry(r.path, rec);
+    if (d === null) return r;
+    if (d.e === null) return null;
+    const kinds = filesKindsOf(d.e).filter(x => d.kinds.has(x.k));
+    if (!kinds.length) return null;
+    const kc = d.parts.length > 1 ? Object.fromEntries(d.parts.map(x => [x.k, x.color])) : null;
+    return { ...r, last: filesLastOf(d.e) ?? r.last, kinds, kc, color: r.sens ? RED : rec.color ?? r.color };
   }
   // ((RENDERCUT-2C) The chips' counts (counts) and the ⚠ chip's (alertCount) worked out in the turn that changed the layout
   // or the picture (a relayout, a commit), after the flow has taken it, so the bar's and the chips' renders find them made:
@@ -2989,7 +3088,28 @@ export class Monitor {
   pathWaits(L) {
     const F = this.flow, W = F?.lightWaits && F.took === L && !F.first ? F.lightWaits(F.now) : null;
     if (!W?.size) return null;
-    return p => { const r = rowFor(L, p); const t = r ? W.get(r.key) : undefined; return t === undefined ? null : t; };
+    // ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1) A file folded in a folder row (a busy fold, a group, one closed by hand) by its
+    // own last toucher's part of that row (partWait), not the row's last part.)
+    return p => { const r = rowFor(L, p); const t = r ? W.get(r.key) : undefined; return t === undefined ? null : r.kind === "file" ? t : this.partWait(r, p, t); };
+  }
+  // ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1, the lead's rule: every count and list agrees with what's drawn) When file P,
+  // folded in row R (not a file row) whose light waits till T (its last part's), is counted and listed as it is now: when its
+  // own last toucher's part of R lights (flow.js partAt), null once that has lit; T when no toucher of it is known (an older
+  // engine's entry, no who rows). Before, every file folded in such a row was counted and listed by the row's one drawn part,
+  // its newest process's (partLooks, filesFollow): on his reel ✏ fell 23 to 12, ✚ 32 to 12 and the files Inspector's head 699
+  // to 667 for a frame or two whenever two tools touched the comet-dev state folder within a second.)
+  partWait(r, p, t) {
+    const id = this.lastToucher(p);
+    return id === null ? t : this.flow.partAt(r.key, id, this.flow.now);
+  }
+  // ((FIX-2Cp, item 1) The process that touched path P last, as the view sees it (a narrowed view's, through its lens): its
+  // newest touch of any kind (lens.js kindsDone, a removal too), or null.)
+  lastToucher(p) {
+    const NV = this.L?.lens?.procs ? this.L.lens : null, e0 = picEntry(this.pic, p), e = NV !== null && e0 ? procEntry(e0, NV) : e0;
+    if (!Array.isArray(e?.who)) return null;
+    let id = null, at = -Infinity;
+    for (const w of e.who) if (Array.isArray(w)) kindsDone(w, (_k, t) => { if (t >= at) { at = t; id = String(w[0]); } });
+    return id;
   }
 
   // ((SHOW-M7, the lead's call: a chip's count is what that chip alone would show) The ⚠ chip's count: the files ⚠ alone
@@ -3611,6 +3731,7 @@ export class Monitor {
     this.nav.ended();
     this.canvas.save();
     // ((PS) A pane gone (Herdr's close): its space closed in the engine when no other view shows it; close() has 250 ms.)
+    // (ENDS: a pane's end that isn't its own move (nav.js movingNow), or the layout's when SWITCH_KEEPS is false.)
     // ((CAP-2Cb) Nav mayLetGo: the same rule as every letGo.) ((MEM-2C3c) Each last call sent, neither read nor waited on,
     // so close() settles in its own turn (engine.js coreEnd: awaited and read, its reading ran past Herdr's 250 ms on the
     // Cloud Desktop at every switch and was cut once).) ((TRACK-2Cc) The layout ended as a close (SWITCH_KEEPS false)
@@ -3625,7 +3746,9 @@ export class Monitor {
     // terminals' offs sent as close() began, then Init's list asked, the rest turned off and comet.mac stamped for the other
     // views on Init (nav.js macForget), which Herdr would drop once close() had settled.) ((FIX-2Cc) Not even MAC now: its
     // offs, every terminal this view and comet.mac know, sent unread as close() begins, comet.mac stamped then (macOff).)
-    if ((gone || (ends && (this.form !== "pane" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
+    // ((FIX-2Ca, item 4) A pane on any space so ended, as on Init: Herdr closing a docked pane on another space closed
+    // nothing in comet-core, which went on recording a space no view shows.)
+    if ((gone || ends) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
       this.nav.letGone = this.space.id;
       // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) comet.open as the close leaves it, so RAM's icon doesn't say comet-core still
       // records it. ((MERGE-2M2j) Its answer isn't read (coreEnd, MEM-2C3c), so as for a copy ending before its close's
@@ -3926,7 +4049,9 @@ export class Monitor {
   }
   // W and the mark: watched all the time, on or off (comet-core always ID on|off).
   mark(cx) {
-    if (!this.space || this.state === "remote") { this.say("comet watches this machine's spaces only", cx); return; }
+    // ((FIX-2Ce, item 8) With no space shown (only a "…" menu drawn before the space went still has the row): what works.)
+    if (!this.space) { this.say("No space is shown: show one, then \u2026 \u203a Watched all the time", cx); return; }
+    if (this.state === "remote") { this.say("comet watches this machine's spaces only", cx); return; }
     const on = !(this.always ?? this.pic?.space?.always ?? false);
     this.marked = Date.now();
     this.always = on;
@@ -3937,6 +4062,7 @@ export class Monitor {
       if (a.ok && a.answer.kind === "always") {
         setShared(ALWAYS_AT, Date.now());
         this.always = (a.answer.spaces ?? []).includes(this.space.id);
+        openAlways(a.answer.spaces ?? []);
         this.say(this.always ? `${shown(this.space.name)} is watched all the time now` : `${shown(this.space.name)} is watched only while this monitor is open`, cx);
       } else {
         // Not changed: the mark back as it was, and why (a slow comet-core isn't one that isn't there).
@@ -4436,10 +4562,14 @@ export class Monitor {
       case "insp-list": return { text: `Comets: ${this.listWhat()} (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       case "path": return it.hidden ? { text: `\u2026 stands for ${it.hidden.map(p => shown(baseName(p))).join(" \u203a ")} · a click on a part of the path goes there` } : this.nav.partHint(it.path);
       // ((TRACK-2C) A close ends the tracking it showed: said while it tracks.) ((TRACK-2Cf) On an Init watched all the time,
-      // that it goes on recording the terminals dropped on it (nav.js MAC_KEPT): the close spares them.)
+      // that it goes on recording the terminals dropped on it (nav.js MAC_KEPT): the close spares them.) ((FIX-2Ce, item 7;
+      // REV-TRACK-2Ci's issue 1) Right after what the click does, the route first (nav.js macKept: this view shows Init, so
+      // the route alone, no "on Init"), the rest after it: the hint line cuts from the end, and the route is whole in the
+      // layout from about 1,070 px. ((FIX-2Ci, item 3; REV-FIX-2Ce's issue 3) A docked pane's, Init's words alone and short
+      // (nav.js MAC_KEPT_PANE): whole in the pane RAM docks, 565 px on the Mac, 754 on the PC.)
       case "close": { const tr = this.tracked(), stop = tr ? `, and stops tracking ${shown(tr.label)}` : "", kept = isMac(this.space?.id) && macAlways(this);
-        if (kept) return this.form === "pane" ? { text: `Close this pane \u00b7 ${MAC_KEPT}`, click: "close it" }
-          : { text: `Close the monitor for ${space} and clear the mark (the panes showing it stay, showing nothing) \u00b7 ${MAC_KEPT} \u00b7 \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" };
+        if (kept) return this.form === "pane" ? { text: MAC_KEPT_PANE, click: "close it" }
+          : { text: `Close the monitor for ${space} and clear the mark \u00b7 ${macKept(true)} \u00b7 the panes showing it stay, showing nothing \u00b7 \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" };
         return this.form === "pane"
         ? (this.space ? { text: `Close this pane: comet stops watching ${space} unless the mark or another pane shows it (or it's watched all the time)${stop}`, click: "close it" } : { text: "Close this pane", click: "close it" })
         : { text: `Close the monitor for ${space} and clear the mark${tr ? `, and stop tracking ${shown(tr.label)}` : ""}: comet stops watching it (unless it's watched all the time), and the panes showing it stay, showing nothing · \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" }; }
@@ -4762,6 +4892,9 @@ export class Monitor {
     const el = listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
       life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r), shows: this.list.shows() });
     pruneWas(this.rowsWas, this.L);
+    // ((FIX-2Ca, item 2) A turn of the flow (the narrowing ended, (item 3) or changed) holds until its rows are drawn:
+    // flow.js drew.)
+    this.flow?.drew?.(this.L);
     // ((MOTION) The rows' motion's next render, once this one has drawn it (a set of places taken here sets a move).)
     this.list.moveNext(cx);
     return el;
@@ -5230,6 +5363,114 @@ export class Monitor {
     // keep theirs.)
     const keepIds = new Set([this.listHot?.(), ...(String(this.sel ?? "").startsWith("circle:") ? [String(this.sel).slice(7)] : [])].filter(x => typeof x === "string" && x));
     (this.flow ??= new Flow()).take(L, this.pic, now, { visible: vis ?? null, G: this.flowG(), cap: safetyOf(shared(SAFETY)) ? CABLES_MOST : Infinity, keep: keepIds });
+    // ((FIX-2Ce, item 1) A turn of the flow: the rows a staying process's light still holds drawn in the look it leaves them.)
+    if (this.flow.turn) this.turnLooks();
+    // ((FIX-2Cm, item 3) The rows whose parts light apart.)
+    this.partLooks();
+  }
+  // ((FIX-2Ce, item 1; the lead's rules, Dec 16 18:31) At a turn of the flow (flow.js take: what narrows the view changed and
+  // the processes shown aren't those the last drawn frame showed), a row a staying process's light still holds (its ripple
+  // on its way, its cable growing: the flow's waits; a folder or a red parent held with them: redWaits, lookWaits) is drawn
+  // as it was last drawn until that light comes, as ever (treedraw.js asBefore: its records, rowsWas or rootWas for `/`,
+  // metersWas for its meter). But a process leaving view takes its look with it and a fresh one's is drawn as it stands: so
+  // each such record is made again from the row as the turn's layout has it, with each part of a process whose light is
+  // still to come (flow.js pendingBy) put back as it was drawn, or left out when it wasn't (treedraw.js turnLook). A row both
+  // a staying and a leaving process touched is drawn at once in the staying one's look, lit only once that one's own light
+  // has come; a fresh process's part of a row a staying one's ripple still holds shows at once (its rows lit at once).
+  turnLooks() {
+    const F = this.flow, L = this.L, R = L?.row;
+    if (!F?.turn || !(R instanceof Map)) return;
+    const W = F.lightWaits(F.now);
+    if (!W.size) return;
+    const keys = new Set(W.keys()), red = this.redWaits(W), look = this.lookWaits(W), meterOnly = this.lookMeter ?? null;
+    if (red) for (const k of red) keys.add(k);
+    if (look) for (const k of look) keys.add(k);
+    if (meterOnly) for (const k of meterOnly) keys.add(k);
+    const pic = this.pic, colorOf = id => { const pr = picProc(pic, id); return pr ? procColor(pr) : undefined; }, root = this.list?.pinned?.() ?? null, fresh = F.turn.fresh, stay = F.turn.stay;
+    for (const k of keys) {
+      const r = R.get(k);
+      if (!r) continue;
+      // (A folder held for its look: its own toucher's, while that one's rows wait.)
+      const pend = F.pendingBy(k);
+      if (!W.has(k) && r.by != null && F.turn.stay.has(r.by)) pend.add(r.by);
+      const was = k === root && this.rootWas?.has(k) ? this.rootWas : (this.rowsWas ??= new Map()), rec = was.get(k) ?? null;
+      // ((FIX-2Cm, item 4; the lead's gap (b), REV-FIX-2Ci's issue 4, probe 84) A kind whose part is a staying process's still
+      // to come, never drawn, shows as the returning process did it (ownPart): at the ✕, ssh read src/shared.rs before rg's first
+      // read of it, and ssh's eye was missing 416 ms (a row has one read part, the newest reader's), while a view never narrowed
+      // drew it throughout.)
+      // ((FIX-2Cp, item 2; the lead's gap (b) from the other side, REV-FIX-2Cm's issue 2, probe 104) And a staying process's own
+      // touch whose light has come (flow.js touchLit), for a kind whose drawn part was a leaving process's: at "ssh" typed,
+      // ssh's earlier read of src/plain.rs, drawn till then under rg's eye (a row has one read part, the newest reader's),
+      // was missing 416 ms, 👁 0, while ssh's new write's ripple was on its way. Its new touch, its ripple on its way, waits.)
+      const t = turnLook(r, rec, pend, this.list?.kindsOf?.(r) ?? null, colorOf, this.ownPart(r, (id, tk) => fresh.has(id) || (stay.has(id) && F.touchLit(k, id, tk)), colorOf));
+      if (!meterOnly?.has(k) || W.has(k)) was.set(k, t);
+      // ((FIX-2Ci, item 2; REV-FIX-2Ce's issue 2) A row not shown yet (a staying process's ripple on its way to it) whose look
+      // has a part of a fresh process shows at once in that look, as that process is drawn as it stands, the staying one's
+      // part still waiting for its own light: it was left out of the tree a quarter second at the ✕ while the files Inspector
+      // listed it and 👁 counted it. (Its folders show with it: list.js hidden.)
+      if (fresh.size && F.waits(k) !== null && partsOf(t).some(p => fresh.has(p.id))) { F.waiting.delete(k); F.waitBy.delete(k); F.shown = true; }
+      // (Its meter as its look leaves it: none when nothing of it is lit, else in its look's colour.)
+      const M = this.metersWas ??= new Map(), m = M.get(r.id);
+      if (t.by === null && !t.sens && !t.sensIn) M.set(r.id, { goal: 0, color: null, sens: false });
+      else M.set(r.id, { goal: m ? m.goal : r.goal ?? r.meter ?? 0, color: t.color, sens: t.sens === true });
+    }
+  }
+  // ((FIX-2Cm, item 3; the lead's rule, Dec 17: an effect is never drawn before its cause, and no cause's effect waits longer
+  // than it must) A row two processes touched whose parts light apart (flow.js apartKeys: ssh's ripple carries rg's read of
+  // src/plain.rs, and rg's cable lands 200 ms after that ripple arrives) is drawn until its last light with each part whose
+  // light has come as it is now and the rest as last drawn (treedraw.js turnLook, with ANY: a part of that kind stands as
+  // drawn whoever's it was, as no process left the view), or (OWN_PART) as the processes lit so far did that kind, when none
+  // was drawn: ssh's pencil with ssh's ripple, rg's eye when rg's cable has landed. The files Inspector lists it, and the chips
+  // count it, by those parts (filesFollow: the record's APART; LiveCounts.asDrawn). Worked out again when a part lights (the
+  // processes whose light is still to come changed: PART_SIGS) or the layout is another; a row nothing of which has lit yet is
+  // drawn as last drawn, as every waiting row. Whether a record changed (flowRowsDue: drawn again).
+  partLooks() {
+    const F = this.flow, L = this.L, R = L?.row;
+    if (!F || !(R instanceof Map) || F.took !== L || F.first) return false;
+    // (PART_SIGS: by layout, what each row's parts waited on when its record was last made; a WeakMap, so it holds no layout:
+    // one kept for itself held an emptied pane's picture, layout and index (share2c), and a hidden window's first picture
+    // through a spell with no rows apart (track2c 30).)
+    const keys = F.apartKeys(F.now), PS = this.partSigs ??= new WeakMap(), S = PS.get(L) ?? null;
+    if (keys === null && S === null) return false;
+    const sig = new Map(), pic = this.pic, root = this.list?.pinned?.() ?? null, colorOf = id => { const pr = picProc(pic, id); return pr ? procColor(pr) : undefined; };
+    let moved = false;
+    for (const k of keys ?? []) {
+      const r = R.get(k);
+      if (!r) continue;
+      const pend = F.pendingBy(k), s = [...pend].sort().join("\u0001");
+      sig.set(k, s);
+      if (S !== null && S.get(k) === s) continue;
+      const kinds = this.list?.kindsOf?.(r) ?? null, cur = r.kind === "file" && Array.isArray(kinds) && kinds.length > 1 ? kinds : partsOf(r);
+      if (!cur.some(p => !pend.has(p.id))) continue;
+      const was = k === root && this.rootWas?.has(k) ? this.rootWas : (this.rowsWas ??= new Map()), rec = was.get(k) ?? null;
+      const t = turnLook(r, rec, pend, kinds, colorOf, this.ownPart(r, id => !pend.has(id), colorOf), true);
+      t.apart = true;
+      was.set(k, t);
+      const M = this.metersWas ??= new Map(), m = M.get(r.id);
+      if (t.by === null && !t.sens && !t.sensIn) M.set(r.id, { goal: 0, color: null, sens: false });
+      else M.set(r.id, { goal: m ? m.goal : r.goal ?? r.meter ?? 0, color: t.color, sens: t.sens === true });
+      // (The chips count its files by those parts till its last light: LiveCounts.shown then takes them as they are.)
+      // ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1) A file row's alone: a folder row draws one part, its newest toucher's, and
+      // each file folded in it is counted by its own last toucher's part (pathWaits), not as that one process did it.)
+      const C = this.liveCounts;
+      if (C && r.kind === "file") for (const p of r.members ?? []) C.asDrawn(p, this.drawnEntry(p, t), F.now);
+      if (this.countsFor && !(this.countsFor.next <= F.now)) this.countsFor.next = F.now;
+      moved = true;
+    }
+    if (sig.size) PS.set(L, sig); else PS.delete(L);
+    return moved;
+  }
+  // ((FIX-2Cm, items 3 and 4) For row R's look: its part of kind K as a process OK(id) did it, that process drawn as it stands
+  // (its own newest touch of that kind in R's entry, seen through a narrowed view's lens), or null: K => {k, color, id, t}.)
+  // ((FIX-2Cp, item 2) OK(id, t): that touch's time too.)
+  ownPart(r, ok, colorOf) {
+    const p0 = Array.isArray(r.members) ? r.members[0] : null, NV = this.L?.lens?.procs ? this.L.lens : null, e0 = p0 == null ? null : picEntry(this.pic, p0), e = NV !== null && e0 ? procEntry(e0, NV) : e0;
+    if (!Array.isArray(e?.who)) return null;
+    return k2 => {
+      let best = null;
+      for (const w of e.who) if (Array.isArray(w)) kindsDone(w, (k, tk) => { if (k === k2 && !(best?.t >= tk) && ok(String(w[0]), tk)) best = { t: tk, id: String(w[0]) }; }, false);
+      return best ? { k: k2, color: colorOf(best.id) ?? null, id: best.id, t: best.t } : null;
+    };
   }
   // (F2) The flow's geometry source ({geo, rowBox(key)}: the px of the layer the flow's parts are drawn in): L2's
   // monitor.geo and monitor.rowBox (round 2b) once they're there; until then a stand-in of the same shape from FT's layout
@@ -5354,15 +5595,18 @@ export class Monitor {
   // check, and ((MERGE-2M2c2, MOD-2C4g's found 2) the pointer's rest's and leave's after their own step (pointNow,
   // pointLeft), which drew the tree's rows lit a frame before the chips and the files Inspector took them in.)
   flowRowsDue(F) {
+    // ((FIX-2Cm, item 3) A part of a row lit apart from the rest: its record made again, the rows drawn again.)
+    const parts = this.partLooks();
     // ((M1) A row whose light waited for its pulse, (F2) or that waited to show: the rows drawn again once it's there.)
-    if (F.takeShown()) return true;
+    if (F.takeShown() || parts) return true;
     const W = this.rowsWait;
     if (W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) return true; }
     // ((MOD-2C4e) Or a row the files Inspector held back, or the chips, lit now (whether or not the tree drew it waiting).)
     if (this.filesHeldKeys?.size) { const lit = F.lightWaits(F.now); for (const k of this.filesHeldKeys) if (!lit.has(k)) return true; }
-    // ((MOD-2C4g) By the flow's clock, as the rows and the counts are judged.)
+    // ((MOD-2C4g) By the flow's clock, as the rows and the counts are judged.) ((FIX-2Cp, item 1) A folded file the files
+    // Inspector held back whose own last toucher's part lit (filesFollow's PART_NEXT), its folder's own light still to come.)
     const t = F.now;
-    return t >= (this.countsFor?.next ?? Infinity) || t >= (this.alertsFor?.next ?? Infinity);
+    return t >= (this.countsFor?.next ?? Infinity) || t >= (this.alertsFor?.next ?? Infinity) || t >= (this.filesPartNext ?? Infinity);
   }
   // (F2) The rows that waited (flow.waits: not shown until their ripple reached their parents; or their light, lightWaits)
   // drawn now: the tree's rows and meters again (L2's rows read flow.waits as they're drawn).
@@ -6840,44 +7084,70 @@ export class Monitor {
   filesFollow(all) {
     const F = this.flow, L = this.L, settled = Boolean(F) && F.took === L, W = settled && !F.first && F.lightWaits ? F.lightWaits(F.now) : null;
     if (!settled) return all;
+    // ((FIX-2Ce, item 1) S1: the processes the narrowed view shows (its lens's), null for the whole view.)
+    const S1 = L?.lens?.procs ?? null;
     // (DUE: each held row's light as it was first seen, the most it's held: a row touched again while its light waits, or
     // lit later with a newer ripple, joins at the first.)
     const due = this.filesDue ??= new Map();
-    if (!W?.size) { this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; this.filesDrawnTk = L?.lens?.procs ? L.lens.target : null; due.clear(); return all; }
-    for (const k of [...due.keys()]) if (!W.has(k)) due.delete(k);
+    // ((FIX-2Ci, item 1) A light a turn handed on (flow.js hand: its ripple gone with its process, the row waiting for a staying
+    // one's cable) is that row's light as first seen from the turn on: the row waits for it, unlisted.)
+    // ((FIX-2Cp, item 1) A folded file's due by its row's key and its path (KEY_OF: the row's key of either).)
+    const keyOf = k => { const j = typeof k === "string" ? k.indexOf("\u0000") : -1; return j < 0 ? k : k.slice(0, j); };
+    if (F.turn !== null && F.handed?.size && this.filesTurnSeen !== F.turn) { this.filesTurnSeen = F.turn; for (const k of [...due.keys()]) if (F.handed.has(keyOf(k))) due.delete(k); }
+    if (!W?.size) { if (this.filesN !== F.drawnN) { this.filesSeen = this.filesDrawn; this.filesSeenSet = this.filesDrawnSet; this.filesN = F.drawnN; } this.filesHeldBack = false; this.filesHeldKeys = null; this.filesPartNext = Infinity; this.filesDrawn = all; this.filesDrawnSet = S1; due.clear(); return all; }
+    for (const k of [...due.keys()]) if (!W.has(keyOf(k))) due.delete(k);
     // ((MOD-2C4g, REV-MOD-2C4f's finding 6) What's held worked out in locals and set at the end: a cut in the loop (Herdr
     // stopping a turn that ran too long) leaves the rows held as they were, so the next frame describes the Inspector again
     // as they light; they were let go before the loop, and a cut there left it short of lit rows until a relayout.)
     let by = null, out = null, moved = false, back = false, keys = null;
-    // ((TRACK-2C) A row is kept as it was drawn only through the same narrowing (((TRACK-2Ch, REV-TRACK-2Cc's Low) the
-    // layout's lens target: the tracked terminal, the search's text, lens.js narrowLens; not its key, which changes with
-    // every new process of the target, so a new command's files were listed at once beside their rows' waiting lights,
-    // spec-checklist 77)): drawn before the narrowing started (or changed) it holds another process's
-    // touches, so it waits unlisted for its light as a new one does.) ((TRACK-2Cc, REV-TRACK-2C's Medium 2) Or with no
-    // narrowing now: a row drawn under a target holds that target's touches alone, still true once the narrowing ends, so
-    // the list keeps it while its light waits; dropping them emptied the Inspector, "0 live files" for about 0.3 s, as he
-    // untracked (every cable is aimed again then, so every row waited).)
-    const tk = L?.lens?.procs ? L.lens.target : null, drawnOK = tk === null || (this.filesDrawnTk ?? null) === tk;
-    // ((TRACK-2Cf, REV-TRACK-2Cb's Low 5) The narrowing changed from one target to another (the tracked terminal changed
-    // directly, a search changed): its rows listed at once, as they are now, and so kept as drawn while their lights wait,
-    // a row new after it waiting as ever. Its touches were there already and only its cables are drawn anew (the re-aim),
-    // so holding every row back for its light emptied the Inspector ("0 live files" for about 1 s beside the tree's lit
-    // rows), as untracking did before TRACK-2Cc kept the target's rows.)
-    if (tk !== null && (this.filesDrawnTk ?? null) !== null && this.filesDrawnTk !== tk) { this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; this.filesDrawnTk = tk; due.clear(); return all; }
+    // ((FIX-2Ce, item 1; the lead's rules, Dec 16 18:31) A row whose tree row's light waits is listed as it was drawn (a new
+    // one isn't listed yet), as ever, the files Inspector following the rows: since the flow's turn (flow.js take) keeps
+    // waiting only what a process the last drawn frame showed and that stays holds, its rows go in their order, and a fresh
+    // process's aren't held at all (listed as they are, at once). But a row drawn under a set of processes one of which has
+    // left the view since (SD: the set the rows were last described under, null for the whole view) held that one's touches:
+    // it's listed as it is now, through the narrowing, once the tree draws it lit in a staying process's look (turnLooks),
+    // else not yet; and at a turn a held row a fresh process touched too is listed as it is now, its part with its rows.
+    // (Before: TRACK-2C's rule (a row drawn under another target waits unlisted for its light) and TRACK-2Cf's (a change of
+    // target lists every row at once), keyed on the target's text: they listed a staying process's new file at once at a
+    // change of search that kept the same processes, and left the Inspector short of its rows at the narrowing's start.)
+    // ((FIX-2Ce, item 1) As last drawn: the rows of the describe before the frame the flow drew last (FILES_SEEN; a describe
+    // no frame drew since, as a narrowing typed and taken back between two frames, isn't what's on screen).)
+    if (this.filesN !== F.drawnN) { this.filesSeen = this.filesDrawn; this.filesSeenSet = this.filesDrawnSet; this.filesN = F.drawnN; }
+    const Sd = this.filesSeen !== undefined ? this.filesSeenSet : this.filesDrawnSet, turn = F.turn ?? null, root = this.list?.pinned?.() ?? null;
+    const whoOf = p => { const e = picEntry(this.pic, p); return Array.isArray(e?.who) ? e.who : null; };
+    const leaks = p => { if (S1 === null || Sd === undefined) return false; const who = whoOf(p); return Boolean(who) && who.some(w => Array.isArray(w) && !S1.has(w[0]) && (Sd === null || Sd.has(w[0]))); };
+    const shares = p => { if (turn === null) return false; const who = whoOf(p); return Boolean(who) && who.some(w => Array.isArray(w) && turn.fresh.has(w[0])); };
+    const recOf = k => (k === root && this.rootWas?.has(k) ? this.rootWas : this.rowsWas)?.get(k) ?? null;
+    // ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1) A file folded in a folder row waits for its own last toucher's part of that row
+    // (partWait), not the row's last part, its due its own (by its path): every file folded in the comet-dev state folder was
+    // listed as the folder's newest process had touched it, the head 699 falling to 667 on his reel. PART_NEXT: the first of
+    // those lights to come (flowRowsDue describes the list again then; the row's own light still waits).)
+    let partNext = Infinity;
     for (let i = 0; i < all.length; i++) {
       const r = all[i];
       let t = r?.key != null ? W.get(r.key) : undefined;
-      if (t !== undefined) { const d = due.get(r.key); if (d === undefined) due.set(r.key, t); else if (d < t) t = d; }
+      const tr = t !== undefined ? L.row?.get?.(r.key) ?? null : null, fold = tr !== null && tr.kind !== "file";
+      if (fold) {
+        const dk = `${r.key}\u0000${r.path}`;
+        t = this.partWait(tr, r.path, t) ?? undefined;
+        if (t === undefined) due.delete(dk);
+        else { const d = due.get(dk); if (d === undefined) due.set(dk, t); else if (d < t) t = d; if (t > F.now && t < partNext) partNext = t; }
+      } else if (t !== undefined) { const d = due.get(r.key); if (d === undefined) due.set(r.key, t); else if (d < t) t = d; }
       if (t === undefined || !(t > F.now)) { if (out) out.push(r); continue; }
       out ??= all.slice(0, i);
       back = true;
       (keys ??= new Set()).add(r.key);
-      by ??= new Map((drawnOK ? this.filesDrawn ?? [] : []).map(x => [x.path, x]));
+      // ((FIX-2Ci, item 2; REV-FIX-2Ce's issue 2) Listed by the parts its tree row draws (filesAsDrawn), not as it is now: at
+      // the ✕ it listed rg's read of src/shared.rs 400 ms before the row drew it.)
+      // ((FIX-2Cm, item 3) And a row whose parts light apart, once one has (partLooks: its record's APART).) ((FIX-2Cp, item 1)
+      // A file row's: a folder row's one part isn't its folded files'.)
+      if (leaks(r.path) || shares(r.path) || (!fold && recOf(r.key)?.apart === true)) { const d = this.filesAsDrawn(r, recOf(r.key)); if (d) { out.push(d); if (d !== r) moved = true; } continue; }
+      by ??= new Map((this.filesSeen ?? this.filesDrawn ?? []).map(x => [x.path, x]));
       const old = by.get(r.path);
       if (old) { out.push(old); if (old !== r) moved = true; }
     }
     const res = out === null ? all : moved ? out.sort(filesOrder) : out;
-    this.filesDrawn = res; this.filesDrawnTk = tk; this.filesHeldBack = back; this.filesHeldKeys = keys;
+    this.filesDrawn = res; this.filesDrawnSet = S1; this.filesHeldBack = back; this.filesHeldKeys = keys; this.filesPartNext = partNext;
     return res;
   }
   // ((H2, SPEED-3) The files rows ALL whose tree row isn't gray (History on: a gray row's files are below the line): all of

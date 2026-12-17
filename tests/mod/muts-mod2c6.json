@@ -60,16 +60,16 @@
   "t = t0, ta = alarmTa(e);"
  ],
  [
-  "M2C6-2b (item 2) a ripple's light not kept (a rippled row lives from its touch)",
+  "M2C6-2b (item 2) a ripple's light not kept (a rippled row lives from its touch) (re-aimed FIX-2Cm: its line changed)",
   "flow.js",
-  "          if (!rr.mid) this.litSet(t.path, t.t, rr.first ?? rr.start + RIPPLE_MS);\n",
-  "\n"
+  "          if (!rr.mid) this.litSet(t.path, t.t, ownAt(rr));\n",
+  ""
  ],
  [
   "M2C6-2c (item 2) a light the caps or an alert wait for (no ripple) not kept",
   "flow.js",
-  "        if (at > now) { this.lightLater(t.row.key, at); this.litSet(t.path, t.t, at); }\n",
-  "        if (at > now) this.lightLater(t.row.key, at);\n"
+  "        if (at > now) { this.lightLater(t.row.key, at, t.pr.id); this.litSet(t.path, t.t, at); }\n",
+  "        if (at > now) this.lightLater(t.row.key, at, t.pr.id);\n"
  ],
  [
   "M2C6-2d (item 2) the chips' counts from the touch again",
@@ -96,10 +96,10 @@
   "    if (!lives(r) || !(r.ticks > 0)) continue;\n"
  ],
  [
-  "M2C6-2h (item 2) a light kept for the wrong path (the row's key, a folder's for its file)",
+  "M2C6-2h (item 2) a light kept for the wrong path (the row's key, a folder's for its file) (re-aimed FIX-2Cm: its line changed)",
   "flow.js",
-  "          if (!rr.mid) this.litSet(t.path, t.t, rr.first ?? rr.start + RIPPLE_MS);\n",
-  "          if (!rr.mid) this.litSet(t.row.key + \"/\", t.t, rr.first ?? rr.start + RIPPLE_MS);\n"
+  "          if (!rr.mid) this.litSet(t.path, t.t, ownAt(rr));\n",
+  "          if (!rr.mid) this.litSet(t.row.key + \"/\", t.t, ownAt(rr));\n"
  ],
  [
   "M2C6b-0 (comment only, must survive) lensTouchers' words",

@@ -84,10 +84,10 @@
   "  return keys;\n"
  ],
  [
-  "F2-14 the ripple's arrival grows with the depth (re-aimed MOD-2C4e)",
+  "F2-14 the ripple's arrival grows with the depth (re-aimed MOD-2C4e) (re-aimed FIX-2Cm: its line changed)",
   "flow.js",
-  "for (const r of this.ripples) { const a = r.first ?? r.start + RIPPLE_MS; if (r.key === key",
-  "for (const r of this.ripples) { const a = r.first ?? r.start + RIPPLE_MS * r.n / 3; if (r.key === key"
+  "export const arrOf = r => r.first ?? r.start + RIPPLE_MS;",
+  "export const arrOf = r => r.first ?? r.start + RIPPLE_MS * r.n / 3;"
  ],
  [
   "F2-15 a row waits till the ripple reaches it, not its parent",
@@ -98,8 +98,8 @@
  [
   "F2-16 a new row with no ripple shows before its parent",
   "flow.js",
-  "if (pw != null && pw > now && !(w >= pw)) this.waiting.set(r.key, pw);",
-  "if (false) this.waiting.set(r.key, pw);"
+  "if (pw != null && pw > now && !(w >= pw)) { this.waiting.set(r.key, pw);",
+  "if (false) { this.waiting.set(r.key, pw);"
  ],
  [
   "F2-17 no cap a process",
@@ -114,9 +114,9 @@
   "if (at.filter(r => r.by === pr.id).length >= RIPPLES_PER) return false;"
  ],
  [
-  "F2-19 a picture's touches all at once (no rhythm) (re-aimed MOD-2C4e) (re-aimed MOD-2C4g)",
+  "F2-19 a picture's touches all at once (no rhythm) (re-aimed MOD-2C4e) (re-aimed MOD-2C4g) (re-aimed FIX-2Ci: its line changed)",
   "flow.js",
-  "const base = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
+  "const base = Math.max((t.b0 ?? now) + Math.min(REPLAY_MS, Math.max(0, t.t - (t.z0 ?? t0))), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
   "const base = Math.max(now, land);"
  ],
  [
@@ -132,10 +132,10 @@
   "start, busy: false, path,"
  ],
  [
-  "F2-22 the same picture again ripples again",
+  "F2-22 the same picture again ripples again (re-aimed FIX-2Ci: its line changed)",
   "flow.js",
-  "    if (pic !== this.pic) {\n",
-  "    if (true) {\n"
+  "    const newPic = pic !== this.pic;\n",
+  "    const newPic = true;\n"
  ],
  [
   "F2-23 follow's oldest ripple",
@@ -146,8 +146,8 @@
  [
   "F2-24 rows that waited never told shown",
   "flow.js",
-  "if (t <= now) { this.waiting.delete(k); this.shown = true; this.changed = true; }",
-  "if (t <= now) { this.waiting.delete(k); this.changed = true; }"
+  "if (t <= now) { this.waiting.delete(k); this.waitBy.delete(k); this.shown = true; this.changed = true; }",
+  "if (t <= now) { this.waiting.delete(k); this.waitBy.delete(k); this.changed = true; }"
  ],
  [
   "F2-25 beads flow for any grown cable (re-aimed MERGE-2M2d2: a cable the chips hide flows no beads)",
@@ -252,9 +252,9 @@
   "    if (!F || !cx?.timer || this.closed || this.offScreen()) return;\n    // ((PT) And while"
  ],
  [
-  "F2-42 an ended process's cable never fades (at full till KEEP_MS)",
+  "F2-42 an ended process's cable never fades (at full till KEEP_MS) (re-aimed FIX-2Ca: its line changed)",
   "flow.js",
-  "      c.ends = pr.running && !rests ? null : c.ends ?? Math.max(now, c.born + GROW_MS);",
+  "      c.ends = pr.running && !rests ? null : c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : Math.max(now, c.born + GROW_MS));",
   "      c.ends = null;"
  ],
  [
@@ -282,10 +282,10 @@
   "        if (false) continue;"
  ],
  [
-  "F2-47 a quick process's cable fades while it grows (never hits the root)",
+  "F2-47 a quick process's cable fades while it grows (never hits the root) (re-aimed FIX-2Ca: its line changed)",
   "flow.js",
-  "c.ends ?? Math.max(now, c.born + GROW_MS);",
-  "c.ends ?? now;"
+  "c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : Math.max(now, c.born + GROW_MS));",
+  "c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : now);"
  ],
  [
   "F2-48 a fade cut short at its rest",

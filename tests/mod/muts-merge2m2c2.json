@@ -38,8 +38,8 @@
  [
   "M2C2-2a (MERGE-2M2c2 item 2) a sensitive row never waits again in the tree's list rows (drawn red at the take, before ⚠ and the files Inspector)",
   "treedraw.js",
-  "    const wait = Boolean(ui.waits?.(r.key));\n    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true });",
-  "    const wait = !r.sens && Boolean(ui.waits?.(r.key));\n    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true });"
+  "    const wait = Boolean(ui.waits?.(r.key));\n    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true, by: r.by ?? null });",
+  "    const wait = !r.sens && Boolean(ui.waits?.(r.key));\n    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true, by: r.by ?? null });"
  ],
  [
   "M2C2-2b (item 2) a waiting row drawn with its sensitivity now, not as last drawn (asBefore: a new alert's row red while its light waits)",
@@ -56,8 +56,8 @@
  [
   "M2C2-2d (item 2) a list row's last-drawn record without its red (a red row touched again drawn plain while its new light waits)",
   "treedraw.js",
-  "kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true });",
-  "kinds: at.kinds ?? null, self: r.self === true });"
+  "kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true, by: r.by ?? null });",
+  "kinds: at.kinds ?? null, self: r.self === true, by: r.by ?? null });"
  ],
  [
   "M2C2-4a (MERGE-2M2c2 item 4) the loop's hidden path only when Herdr says hidden (a frameless window asked on at its pace)",

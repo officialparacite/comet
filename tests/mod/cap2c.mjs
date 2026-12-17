@@ -303,10 +303,14 @@ if (on()) {
   await S.closeCopy(vo);
   assert.equal(closes(o), 1, "the copy ended while Herdr still lists its pane, its record dropped: api let go once");
   noErrors(o);
-  // A quit or a reload ends the copy with its pane and its record still there: nothing let go.
+  // A quit or a reload ends the copy with its pane and its record still there. ((FIX-2Ca, item 4; re-aimed from "nothing let
+  // go") Herdr can't tell that end from its closing the pane's tab (it lists the pane until close() has run), and a pane's
+  // end that isn't its own move now lets its space go when no other view shows it, as on Init (TRACK-2Cf) and as the next
+  // start would (Nav closeLeft): api let go once. Letting nothing go here left comet-core recording a space no view shows
+  // after Herdr closed the pane's tab.)
   const q = await layoutWith(), vq = await oldCopy(q);
   await S.closeCopy(vq);
-  assert.equal(closes(q), 0, "a copy ending with its pane and record (a quit, a reload): api still recorded");
+  assert.equal(closes(q), 1, "a copy ending with its pane and record (a quit, a reload, Herdr closing its tab): api let go once (FIX-2Ca: as on Init)");
   noErrors(q);
   // ((CAP-2Cb, the review's finding 5) api added to another view (M5, comet.joined): kept, as markSpace keeps it.)
   const j = await layoutWith(), vj = await oldCopy(j);
@@ -323,7 +327,7 @@ if (on()) {
     assert.equal(closes(k), 0, `${way}: api marked (the layout shows it): kept`);
     noErrors(k);
   }
-  pass("(CAP-2Cb, the lead's call 2) a dock from RAM and one from comet end in the same state: one comet pane, one stamped record, and the old pane's space let go once, by that pane's own copy as Herdr ends it (never by the dock); a copy ending with its pane and record (a quit, a reload) or a space another view shows lets nothing go");
+  pass("(CAP-2Cb, the lead's call 2) a dock from RAM and one from comet end in the same state: one comet pane, one stamped record, and the old pane's space let go once, by that pane's own copy as Herdr ends it (never by the dock); a space another view shows lets nothing go; (FIX-2Ca) a copy ending with its pane and record (a quit, a reload, its tab closed) lets its space go once");
 }
 
 // ---- 11. (CAP-2Cb, the lead's call 4) a lone old pane, from either way: it goes empty, lets its space go once, costs nothing ----

@@ -138,10 +138,10 @@
 "    if (!always && !past) for (const n of ns) for (const it of n.items) if (!it.fo && (it.e.did || it.e.gone) && (!own || beats(it, own))) own = it;"
 ],
 [
-"MOD2C4-23 (item 3) a touch past the caps lights at once again (ahead of the ripples before it) (re-aimed MOD-2C4d) (re-aimed MOD-2C4e) (re-aimed MOD-2C4g)",
+"MOD2C4-23 (item 3) a touch past the caps lights at once again (ahead of the ripples before it) (re-aimed MOD-2C4d) (re-aimed MOD-2C4e) (re-aimed MOD-2C4g) (re-aimed FIX-2Cm: its line changed)",
 "flow.js",
-"const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh",
-"const at = isRoot ? start : land, sh"
+"const at0 = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), at =",
+"const at0 = isRoot ? start : land, at ="
 ],
 [
 "MOD2C4-24 (item 3) the latest light not moved on by the ripples (re-aimed MOD-2C4d)",
@@ -164,7 +164,7 @@
 [
 "MOD2C4-27 (item 3) a light come never let go (the flow keeps moving)",
 "flow.js",
-"    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.lights.delete(k); this.changed = true; }",
+"    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.lights.delete(k); this.lightBy.delete(k); this.changed = true; }",
 "    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.changed = true; }"
 ],
 [
@@ -906,22 +906,22 @@
 "    return now;"
 ],
 [
-"MOD2C4-153 (MOD-2C4e, issue 4) the ripples start at the take, only the ripple-less rows wait for the cable (re-aimed MOD-2C4g)",
+"MOD2C4-153 (MOD-2C4e, issue 4) the ripples start at the take, only the ripple-less rows wait for the cable (re-aimed MOD-2C4g) (re-aimed FIX-2Ci: its line changed)",
 "flow.js",
-"const base = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
+"const base = Math.max((t.b0 ?? now) + Math.min(REPLAY_MS, Math.max(0, t.t - (t.z0 ?? t0))), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
 "const base = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0));"
 ],
 [
-"MOD2C4-154 (MOD-2C4e, issue 4) a new cable's touch of / itself (no ripple) lights at once (re-aimed MOD-2C4g)",
+"MOD2C4-154 (MOD-2C4e, issue 4) a new cable's touch of / itself (no ripple) lights at once (re-aimed MOD-2C4g) (re-aimed FIX-2Cm: its line changed)",
 "flow.js",
-"const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh",
-"const at = isRoot ? now : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh"
+"const at0 = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), at =",
+"const at0 = isRoot ? now : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), at ="
 ],
 [
 "MOD2C4-155 (MOD-2C4e, issue 4) the files Inspector lists a touch before its row lights (no follow) (re-aimed MOD-2C4g)",
 "main.js",
-"    if (!settled) return all;\n    // (DUE: each held row's light",
-"    return all;\n    // (DUE: each held row's light"
+"    if (!settled) return all;\n    // ((FIX-2Ce, item 1) S1:",
+"    return all;\n    // ((FIX-2Ce, item 1) S1:"
 ],
 [
 "MOD2C4-156 (MOD-2C4e, issue 4) the chips count a touch before its row lights",
@@ -1032,10 +1032,10 @@
 "W = settled && F.lightWaits ? F.lightWaits(F.now) : null;"
 ],
 [
-"MOD2C4-174 (MOD-2C4e, issue 4) `/` touched after the files lights with their ripples, not as the cable lands (re-aimed MOD-2C4g)",
+"MOD2C4-174 (MOD-2C4e, issue 4) `/` touched after the files lights with their ripples, not as the cable lands (re-aimed MOD-2C4g) (re-aimed FIX-2Cm: its line changed)",
 "flow.js",
-"const at = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh",
-"const at = sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), sh"
+"const at0 = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), at =",
+"const at0 = sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), at ="
 ],
 [
 "MOD2C4-175 (MOD-2C4f) flowRowsShow doesn't move a held alert's count on as its row lights",
@@ -1098,10 +1098,10 @@
 "Math.max(lit, land)"
 ],
 [
-"MOD2C4-185 (MOD-2C4g, finding 5) a row touched again past the caps while its light waits is put off to its process's latest light",
+"MOD2C4-185 (MOD-2C4g, finding 5) a row touched again past the caps while its light waits is put off to its process's latest light (re-aimed FIX-2Cm: its line changed)",
 "flow.js",
-"&& this.lightAt(t.row.key, now) === null;",
-";"
+"at = due !== null && due < at0 ? due : at0,",
+"at = due !== null && c?.lit > now ? Math.max(at0, c.lit) : at0,"
 ],
 [
 "MOD2C4-186 (MOD-2C4g, the lead's item 9) the chips' counts never moved on between pictures as held rows light (stale while no row waits)",
@@ -1118,7 +1118,7 @@
 [
 "MOD2C4-188 (MOD-2C4g, REV-MOD-2C4f's finding 4) a growing cable's library read lights, is listed and counted at the take (no wait for the cable) (re-aimed MERGE-2M2e: its line changed)",
 "flow.js",
-"        if (land > now) { const row = rowFor(L, e.path); if (row) { this.landRow(L, row, land, fresh); this.litSet(e.path, Number(e.last), land); } }\n",
+"        if (land > now) { const row = rowFor(L, e.path); if (row) { this.landRow(L, row, land, fresh, by); this.litSet(e.path, Number(e.last), land); } }\n",
 "\n"
 ],
 [
