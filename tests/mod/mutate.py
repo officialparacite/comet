@@ -564,6 +564,9 @@ LIST_SUITES["muts-fix2cv-words.json"] = "fix2cv.mjs"
 # ((FIX-2Cv2, REV-FIX-2Cv's issue 6; the lead's call) A process the cable cap held back, running or ended, gets a cable only
 # for a touch since, so every cable carries a touch (flow.js wire's capOut): fix2cv.mjs (FIX2CV_ONLY=empty).)
 LIST_SUITES["muts-fix2cv-empty.json"] = "fix2cv.mjs"
+# ((FIX-2Cv2, REV-FIX-2Cv's issue 8) The +N pill's words name what sets the cable cap, the Safety limit's setting by its path
+# in the settings window, and fit RAM's pane (main.js hintOf's flow-capped): fix2cv.mjs (FIX2CV_ONLY=capwords).)
+LIST_SUITES["muts-fix2cv-capwords.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

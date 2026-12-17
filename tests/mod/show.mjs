@@ -333,7 +333,8 @@ if (on(4)) {
     const pill = w.byId("flow-capped");
     assert(pill && text(pill) === "+37", `the join's pill +37 (${pill && text(pill)})`);
     await w.hover("flow-capped");
-    assert(hintNow(w).startsWith("37 more processes are touching files now; their cables aren't drawn (64 at most while the Safety limit is on); each is in the process Inspector"), `its words (${hintNow(w)})`);
+    // ((FIX-2Cv2) Its words name the setting that sets the cap, by its path in the settings window.)
+    assert(hintNow(w).startsWith("37 cables not drawn: Settings \u203a Map \u203a Safety limit is on"), `its words (${hintNow(w)})`);
     await w.hover("flow-capped", false);
     // (The newest-touching kept: the 36 oldest runs and kiro (oldest of all) left out.)
     assert(!m.flow.byId.has(kiro.id) && !m.flow.byId.has("1@1/kiro/cargo/rustc@2000@" + T0) && m.flow.byId.has("1@1/kiro/cargo/rustc@2099@" + (T0 + 99)), "the newest-touching first");

@@ -45,6 +45,11 @@
 //          carrying a touch (one waiting for it to land); the +N counting ld only from the wiring that saw its reads to the
 //          next, and only while the cap's places are all taken. (659cc6c0: ld's cable grew into `/` 0.4 s after its reads
 //          lit and carried nothing; the +N counted ld for 0.7 s after the next picture.)
+//   capwords (the review's issue 8, older) The +N pill's words name what sets the cable cap: the Safety limit's setting by its
+//          path as the settings window draws it (Settings › Map › Safety limit), not the step the hint line calls "Safety
+//          limit on/off", and fit RAM's pane. After the step back to off, the pointer on the pill in a docked pane at 540, 565
+//          and 754 px and in comet's own layout, each by the drawn text. (659cc6c0: "(64 at most while the Safety limit is
+//          on)" after "Safety limit off", the 143 characters cut at 565 px.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -695,6 +700,88 @@ if (on("empty")) {
     ...seen.flatMap(x => x.free.map(y => `the +N with a place free: ${y}`)), ...seen.flatMap(x => x.long.map(y => `the +N counting ld past the wiring after its reads: ${y}`))];
   assert.deepEqual(bad, [], `(empty) no cable drawn whose touches all lit before it, every cable carrying a touch (one waiting for it to land), the +N only while the cap's ${CAP} places are all taken and counting a running process only from a wiring that saw a new touch of it to the next`);
   pass(`(empty) a running ld held back at its reads, a place freed and its write at ${seen.map(x => `${x.KE.toFixed(2)} and ${x.LW.toFixed(2)} s`).join(", ")}: its cable only with the write, which waits for it; no cable after all its touches lit, every cable carrying a touch; the +N counting ld only from the wiring that saw its reads to the next, never with a place free`);
+}
+
+// ---- capwords: the +N pill's words name what sets the cap (REV-FIX-2Cv's issue 8) ----
+// (The cable cap follows the Safety limit's setting (main.js flowTake: comet.safety, on unless false), not its step, so the
+// pill shows after the hint line's "Safety limit off: …" too. polish2c cap's storm (kiro and 100 runs of rustc touching,
+// the setting on) in a docked pane at 540, 565 and 754 px and in comet's own layout at 2016 px: the limit stepped on and
+// back to off (its off note said), then a second picture whose runs touch again, and the pointer on the pill. Judged by
+// the drawn text: the pill's words whole on the hint line, beginning with the pill's own count, and naming the setting by
+// its path as the settings window draws it (its heading, the section and the row: Settings › Map › Safety limit), with
+// the setting on. (659cc6c0: "(64 at most while the Safety limit is on)" after "Safety limit off", the words 143
+// characters, cut at 565 px after "their cables aren't d…".))
+if (on("capwords")) {
+  const RIFT = riftSpace().id, FOLDER = riftSpace().folder, T0 = 1_800_000_000_000, W = main.SAFE_WORDS, NOTE_MS = main.NOTE_MS;
+  let pn = 0;
+  const proc = (id, name, A, o = {}) => ({ id, pid: o.pid ?? 100 + (++pn), name, argv: [name], argc: 1, terminal: "w1:p1", tab: 1, agent: "kiro", parent: o.parent ?? null, running: true,
+    started: o.started ?? T0, ended: null, count: 1, at: o.path, trail: [[o.path, A]], files: [[o.path, 1, A]], places: [[o.path, "read", A]], skipped: 0, read: 1, written: 0, read_out: 0,
+    written_out: 0, last30: Z30(), outside: false });
+  const entry = (path, by, t) => ({ path, did: "read", last: t, score: 1, who: [[by, "read", 1, t]] });
+  // (The storm as picture SEQ at A: kiro and 100 runs, each touching just before it.)
+  const storm = (seq, A) => {
+    const kiro = proc("1@1/kiro", "kiro", A - 500, { path: "src/k.rs", started: T0 - 10_000 });
+    const runs = Array.from({ length: 100 }, (_, i) => proc(`1@1/kiro/cargo/rustc@${2000 + i}@${T0 + i}`, "rustc", A - 100 + i, { pid: 2000 + i, parent: kiro.id, started: T0 + i, path: `src/r${i}.rs` }));
+    return { comet: 1, kind: "picture", seq, at: A, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [kiro, ...runs], files: [entry("src/k.rs", kiro.id, A - 500), ...runs.map(r => entry(r.at, r.id, r.trail[0][1]))],
+      outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0, show: { library: false, devices: false, busy: false, backups: false, repeats: true, shells: false, wrappers: false, others: false } };
+  };
+  const pane = size => ({ props: { dock: "tokR" }, size, panes: [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }],
+    shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+  const views = [["a 540 px pane", pane([540, 800])], ["a 565 px pane (his Mac)", pane([565, 800])], ["a 754 px pane (his PC)", pane([754, 800])], ["comet's own layout", { size: [2016, 1085] }]];
+  const seen = [];
+  let path = null;
+  for (const [name, o] of views) {
+    const w = await world({ pics: [storm(1, T0 + 900)], history: "off", ...o, shared: { "comet.safety": true, ...(o.shared ?? {}) } }), m = w.monitor();
+    await w.frame(); await w.frame(700); await w.frame();
+    // (The limit stepped on and back to off: its off note on the line.)
+    S.call(w.root, "event", cx => m.safeStep(1, cx)); await w.frame(0);
+    S.call(w.root, "event", cx => m.safeStep(0, cx)); await w.frame(0);
+    assert(m.note?.text === W[0] && text(w.byId("comet-hint")).includes(W[0].slice(0, 20)), `(capwords) (${name}: the step back to off said: ${JSON.stringify(text(w.byId("comet-hint")).slice(0, 80))})`);
+    // (A second picture whose runs touch again, within the note's 6 s, and the pointer on the pill.)
+    w.core.push(storm(2, m.now()));
+    for (let i = 0; i < 40 && m.pic?.seq !== 2; i++) await w.frame(16);
+    await w.frame(); await w.frame();
+    const n = m.flow?.capped ?? 0, pill = w.byId("flow-capped");
+    assert(n >= 30 && pill && text(pill) === `+${n}` && Date.now() < m.note.until, `(capwords) (${name}: the pill +${n} drawn (${pill ? text(pill) : "none"}) while the off note stands)`);
+    await w.point("flow-capped"); await w.frame();
+    const said = m.hintOf?.({ id: "flow-capped", kind: "flow-capped" })?.text ?? "", drawn = text(w.byId("hint-text"));
+    // (And with a count of 1 to 9,999 (its words as the hint says them for that count): whole on this hint line by comet's
+    // own measure (draw.js hintWhole at the line's width: they take the whole line beside any step's words).)
+    const D = await import(modFile("draw")), wide = [];
+    for (const k of [1, 99, 999, 9999]) {
+      const was = m.flow.capped;
+      m.flow.capped = k;
+      const t = m.hintOf?.({ id: "flow-capped", kind: "flow-capped" })?.text ?? "";
+      m.flow.capped = was;
+      if (!D.hintWhole({ text: t, click: null }, m.winW, m.form === "pane", m.treeOn())) wide.push(`+${k}: ${JSON.stringify(t)} (${[...t].length})`);
+    }
+    seen.push({ name, n, said, drawn, winW: m.winW, wide });
+    noErrors(w);
+    // (The setting's path as the settings window draws it, from comet's own layout's "…" › Settings.)
+    if (o.props === undefined) {
+      await w.click(await w.viaMore("top-gear"));
+      const spec = w.h.overlays.at(-1), win = S.open(mod.main.default, spec.props);
+      w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
+      let t = null;
+      const draw = async () => { await S.settle(); S.draw(win); t = S.tree(win); };
+      const sid = id => t.all.find(n => S.idOf(n) === id);
+      await draw(); await draw();
+      w.bubble(sid("settings-section-map"), "on_click", { click_count: 1, modifiers: {} }, t); await draw(); await draw(); await w.frame(); await draw();
+      const nav = sid("settings-sections"), head = nav ? text(nav).split(/\b/)[0] : "", sec = text(sid("settings-section-map")), row = text(sid("settings-row-safety"));
+      assert(text(nav).startsWith("Settings") && sec === "Map" && row.startsWith("Safety limit") && w.h.shared.get("comet.safety") === true, `(capwords) (the settings window: its heading ${JSON.stringify(head)}, the section ${JSON.stringify(sec)}, the row ${JSON.stringify(row.slice(0, 30))}, the setting ${w.h.shared.get("comet.safety")})`);
+      path = `Settings \u203a ${sec} \u203a ${row.slice(0, "Safety limit".length)}`;
+    }
+  }
+  const off = [];
+  for (const x of seen) {
+    if (x.drawn !== x.said) off.push(`${x.name}: drawn ${JSON.stringify(x.drawn.slice(0, 70))}${x.drawn.length > 70 ? "…" : ""} (${[...x.drawn].length} of its ${[...x.said].length} characters)`);
+    if (!x.said.startsWith(`${x.n} `)) off.push(`${x.name}: the words don't begin with the pill's count ${x.n} (${JSON.stringify(x.said.slice(0, 30))})`);
+    if (!x.said.includes(path)) off.push(`${x.name}: the words don't name the setting that sets the cap, ${path} (${JSON.stringify(x.said)})`);
+    for (const y of x.wide) off.push(`${x.name}: too long for its hint line with ${y}`);
+  }
+  console.log(`(capwords) ${seen.map(x => `${x.name}: +${x.n} "${x.said}" (${[...x.said].length} characters), drawn ${x.drawn === x.said ? "whole" : `as ${[...x.drawn].length}`}`).join("; ")}`);
+  assert.deepEqual(off, [], `(capwords) after "Safety limit off", the pointer on the +N pill: its words whole at every width, beginning with its count and naming what sets the cap, ${path}, as the settings window draws it`);
+  pass(`(capwords) after "Safety limit off", the +N pill's words "${seen[0].said}" drawn whole at ${seen.map(x => `${x.winW}`).join(", ")} px, naming ${path} as the settings window draws it`);
 }
 
 console.log(`ALL ${passed} PASS`);

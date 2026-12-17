@@ -540,7 +540,8 @@ if (on("cap")) {
     // (Its words.)
     await w.point("flow-capped");
     // (A pane's hint bar cuts its words to fit.)
-    assert.match(hintNow(w), /^37 more processes are touching files now; their cables aren't drawn/, `(${name}) its words (${hintNow(w).slice(0, 200)})`);
+    // ((FIX-2Cv2) Its words name the setting that sets the cap.)
+    assert.match(hintNow(w), /^37 cables not drawn: Settings › Map › Safety limit is on/, `(${name}) its words (${hintNow(w).slice(0, 200)})`);
     // (One of the runs left out ends and leaves the picture, the 64 drawn the same: the pill says +36 within a few frames.)
     if (name === "a wide layout") {
       const p2 = stormAt(3, m.now());
@@ -549,23 +550,23 @@ if (on("cap")) {
       assert.equal(m.flow.capped, 36, `(${name}) (36 left out once run 0 is gone)`);
       assert.equal(text(w.byId("flow-capped")), "+36", `(${name}) the pill drawn again with its count: +36`);
       // ((POLISH-2Cc) The pointer still on it through that picture: its words, with the new count.)
-      assert.match(hintNow(w), /^36 more processes are touching files now/, `(${name}) the pointer still on the pill: its words, +36's (${hintNow(w).slice(0, 120)})`);
+      assert.match(hintNow(w), /^36 cables not drawn/, `(${name}) the pointer still on the pill: its words, +36's (${hintNow(w).slice(0, 120)})`);
     }
     // ((POLISH-2Cc, REV-POLISH-2C's issue 3) The storm over (a picture with kiro alone), the pointer still where the pill was:
     // the pill gone and its words with it (its listener went with it, so GPUI tells nothing), nothing kept of it, and a move
     // over the map there doesn't bring them back.)
     {
       await w.point("flow-capped");
-      assert.match(hintNow(w), /more processes are touching files now/, `(${name}) (the pointer on the pill: its words)`);
+      assert.match(hintNow(w), /cables not drawn: Settings/, `(${name}) (the pointer on the pill: its words)`);
       const p3 = storm(); p3.seq = 4; p3.at = m.now(); p3.procs = [kiro]; p3.files = [entry("src/k.rs", kiro.id, at - 500)];
       w.core.push(p3);
       for (let i = 0; i < 40 && m.pic?.seq !== 4; i++) await w.frame(50);
       for (let i = 0; i < 10; i++) await w.frame(50);
       assert(m.pic?.seq === 4 && !w.byId("flow-capped") && !(m.flow.capped > 0), `(${name}) (the storm over: no pill, nothing capped)`);
-      assert.doesNotMatch(hintNow(w), /more process(es are| is) touching files now/, `(${name}) the pill gone: its words gone from the hint line (${hintNow(w).slice(0, 120)})`);
+      assert.doesNotMatch(hintNow(w), /cables? not drawn: Settings/, `(${name}) the pill gone: its words gone from the hint line (${hintNow(w).slice(0, 120)})`);
       assert(!m.hovers.some(h => h.el === "flow-capped"), `(${name}) and nothing kept of it`);
       w.fire(w.byId("map-scroll"), "on_mouse_move", w.canvasEvent({ x: 450, y: 10 })); await w.frame(16);
-      assert.doesNotMatch(hintNow(w), /more process(es are| is) touching files now/, `(${name}) a move over the map there: still not its words (${hintNow(w).slice(0, 120)})`);
+      assert.doesNotMatch(hintNow(w), /cables? not drawn: Settings/, `(${name}) a move over the map there: still not its words (${hintNow(w).slice(0, 120)})`);
     }
     noErrors(w);
   }
