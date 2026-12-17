@@ -239,7 +239,12 @@ export function layoutVoid(id) {
  * and ended before it drew the new space) hid the narrowing comet.left kept for it, and the layout back drew plain (38q3).) */
 export function calmEnded(id) {
   const r = layoutKept(id) ?? leftOf(id);
-  if (!r?.narrows || typeof r.narrows !== "object") { calmPlace(id); return; }
+  // ((FIX-2Cx5, item 3; the lead's rule: RAM's Clear leaves the space plain) Nothing put back into a place RAM's Clear or Close every
+  // comet stamped: the layout keeps a narrowing only while no Clear came under it (its end at a switch writes the place, dropping a
+  // stamp; its follow keeps nothing over a Clear it never drew: main.js), so a stamp beside a kept narrowing is a Clear's after it.
+  // Herdr closing a pane within a frame of RAM's Clear of its space (the pane not drawn since, so it still showed the space) wrote
+  // the layout's kept narrowing back over the Clear, and the layout back drew rg (FIX-2Cx4's probe c).)
+  if (!r?.narrows || typeof r.narrows !== "object" || calmOf(shared(placeKey(id)))) { calmPlace(id); return; }
   const k = placeKey(id), p = shared(k), next = p && typeof p === "object" && !Array.isArray(p) ? { ...p } : {};
   for (const n of NARROWS) delete next[n];
   Object.assign(next, r.narrows);

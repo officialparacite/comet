@@ -547,6 +547,9 @@ LIST_SUITES["muts-fix2cx5-save.json"] = "track2c.mjs"
 # wrote none (its comet.js calmPlaces' MAKE) is RAM's RX-16 and RX-17. FX4B-3 (muts-fix2cx4-calm.json) retired as equivalent, with why
 # (muts-fix2cx-retired.json): no record is written beside a stamp newer than its take now, so its age test decides nothing.)
 LIST_SUITES["muts-fix2cx5-kept.json"] = "track2c.mjs"
+# ((FIX-2Cx5, item 3; FIX-2Cx4's edge (c)) A pane's end puts nothing back into a place RAM's Clear or Close every comet stamped (nav.js
+# calmEnded: track2c.mjs 38y7, RAM_DIR's code).)
+LIST_SUITES["muts-fix2cx5-ended.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
