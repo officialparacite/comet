@@ -24,9 +24,9 @@
   "c.cut = Math.max(now, c.born + GROW_MS);"
  ],
  [
-  "FVC-4 a cut cable keeps its own end (a running one drawn whole while cut, never fading)",
+  "FVC-4 a cut cable keeps its own end (a running one drawn whole while cut, never fading) ((FIX-2Cv4) re-aimed: the line the cap cuts with, its fade's end now written twice)",
   "flow.js",
-  "c.ends = c.ends != null && c.ends < c.cut ? c.ends : c.cut; fading.add(c.id); }",
-  "c.ends = c.ends != null && c.ends < c.cut ? c.ends : null; fading.add(c.id); }"
+  "c.cut ??= Math.max(now, c.born + GROW_MS); c.ends = c.ends != null && c.ends < c.cut ? c.ends : c.cut; fading.add(c.id); }",
+  "c.cut ??= Math.max(now, c.born + GROW_MS); c.ends = c.ends != null && c.ends < c.cut ? c.ends : null; fading.add(c.id); }"
  ]
 ]

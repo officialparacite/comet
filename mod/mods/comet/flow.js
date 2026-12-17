@@ -296,7 +296,8 @@ export class Flow {
     this.heads = new Map();
     // The cables top to bottom ({id, pr, color, running, at, gen, up, born, g (its growth 0..1), grown, exit, bend, acc,
     // u (its head's place along it), to, r, head, drawn}), kept by id (byId) so their built paths are; the joined stretch
-    // ({x, y, inp, ids, colors}, null with no cable).
+    // ({x, y, inp, ids, colors}, null with no cable). ((FIX-2Cv4, item 5) byId holds a firm one waiting for a seat too (due:
+    // made, born when the seat frees, not in cables, so neither placed nor drawn till then: wire).)
     this.cables = [];
     this.byId = new Map();
     this.circleOf = new Map();
@@ -1075,7 +1076,7 @@ export class Flow {
   // one's fade starts (ends) now, or when it reaches the join if it's still growing; one fading finishes it, whatever its
   // rest; step drops it after (went).) Their places: place.
   wire(now) {
-    const C = this.ctx, live = new Set();
+    const C = this.ctx, live = new Set(), made = new Set();
     let cables = [];
     for (const id of this.went) if (!C.listed?.has(id)) this.went.delete(id);
     for (const id of this.capOut.keys()) if (!C.listed?.has(id)) this.capOut.delete(id);
@@ -1116,7 +1117,7 @@ export class Flow {
       // rested and faded having carried nothing. So the +N counts a running process from a wiring that saw a new touch of
       // it to the next.)
       if (!c && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id))) continue;
-      if (!c) { c = { id: pr.id, born: back ? now - GROW_MS : now, g: back ? 1 : 0, grown: back, ends: null, cut: null, kFrom: kTo, kAt: now, kTo }; this.byId.set(c.id, c); }
+      if (!c) { c = { id: pr.id, born: back ? now - GROW_MS : now, g: back ? 1 : 0, grown: back, ends: null, cut: null, kFrom: kTo, kAt: now, kTo }; this.byId.set(c.id, c); made.add(c.id); }
       else if (c.kTo !== kTo) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = kTo; this.changed = true; }
       Object.assign(c, { pr, color: procColor(pr), running: Boolean(pr.running), at: last ? last.t : c.at, gen: C.gen.get(pr.id) ?? 1, up: C.up.get(pr.id) ?? null });
       c.ends = pr.running && !rests ? null : c.ends ?? (back && Number.isFinite(pr.ended) ? Math.min(now, pr.ended) : Math.max(now, c.born + GROW_MS));
@@ -1128,32 +1129,53 @@ export class Flow {
     // the ones drawn at the wiring before come before the newest-touching, so a newcomer takes the place of one that rests
     // and goes, never of one drawn (in a storm the newest 64 changed every picture: a fifth vanished and as many grew from
     // `/`'s join); a drawn one the cap cuts fades out over GONE_MS, as a resting one does (cut: when its fade began; still
-    // counted in the +N), and an undrawn one is simply not made.)
+    // counted in the +N), and an undrawn one is simply not made.) ((FIX-2Cv4, item 5; REV-FIX-2Cv2's Nit) A cut one fading is
+    // drawn, so it counts as drawn, not in the +N, and keeps its seat till its fade ends: the cap's order puts it after the
+    // ones drawn and before any newcomer (a firm one waiting for a seat next, by its wait, then the newest).)
     this.capped = 0;
-    const fading = new Set();
+    const fading = new Set(), was = new Set();
+    for (const c of this.cables) if (c.cut == null) was.add(c.id);
+    const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id);
+    const seat = c => c.cut == null && was.has(c.id) ? 3 : c.cut != null ? 2 : c.due ? 1 : 0;
+    const order = (a, b) => Number(firm(b)) - Number(firm(a)) || seat(b) - seat(a) || (a.due && b.due ? a.born - b.born : 0) || (Number(b.at) || 0) - (Number(a.at) || 0) || C.order.get(a.id) - C.order.get(b.id);
     if (cables.length > C.cap) {
-      const was = new Set();
-      for (const c of this.cables) if (c.cut == null) was.add(c.id);
-      const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id), drawn = c => Number(c.cut == null && was.has(c.id));
-      const pick = [...cables].sort((a, b) => Number(firm(b)) - Number(firm(a)) || drawn(b) - drawn(a) || (Number(b.at) || 0) - (Number(a.at) || 0) || C.order.get(a.id) - C.order.get(b.id));
+      const pick = [...cables].sort(order);
       const kept = new Set(pick.filter(firm).map(c => c.id));
       for (const c of pick) { if (kept.size >= C.cap) break; kept.add(c.id); }
       const out = cables.filter(c => !kept.has(c.id));
-      this.capped = out.length;
       for (const c of out) {
         this.capOut.set(c.id, Number.isFinite(c.at) ? c.at : -Infinity);
         if (c.cut != null || was.has(c.id)) { c.cut ??= Math.max(now, c.born + GROW_MS); c.ends = c.ends != null && c.ends < c.cut ? c.ends : c.cut; fading.add(c.id); }
-        else live.delete(c.id);
+        else { live.delete(c.id); this.capped++; }
       }
       cables = cables.filter(c => kept.has(c.id) || fading.has(c.id));
     }
     // (One the cap let be again: its own fade's rule from now on.) ((FIX-2Cv4, item 2; REV-FIX-2Cv2's Medium) Only once its
-    // process touched since its cut (capOut: its newest touch then); else its cut's fade goes on, still counted: a recount
-    // with a place free (step's, as another cable's fade ended) drew a cable faded to 0.30 at full brightness again in one
-    // frame, lit about 1.3 s with nothing new to carry, a cable back with no cause.)
+    // process touched since its cut (capOut: its newest touch then); else its cut's fade goes on: a recount with a place free
+    // (step's, as another cable's fade ended) drew a cable faded to 0.30 at full brightness again in one frame, lit about
+    // 1.3 s with nothing new to carry, a cable back with no cause.)
     for (const c of cables) if (c.cut != null && !fading.has(c.id)) {
       if (c.at > (this.capOut.get(c.id) ?? -Infinity)) c.cut = null;
-      else { c.ends = c.ends != null && c.ends < c.cut ? c.ends : c.cut; fading.add(c.id); this.capped++; }
+      else { c.ends = c.ends != null && c.ends < c.cut ? c.ends : c.cut; fading.add(c.id); }
+    }
+    // ((FIX-2Cv4, item 5; REV-FIX-2Cv2's Nit) Seats: the cables drawn in a frame (those drawn before, the cut ones fading, the
+    // ones made now) never pass C.cap, so Settings' "at most 64" holds at every frame. A firm one (an alert's, the one pointed
+    // at or picked) the cap keeps with no seat free waits for the fade that frees one (DUE: its cable made, its birth then,
+    // not drawn or placed meanwhile, so its touches wait for it: landOf), counted in the +N till it's drawn; step's recount as
+    // the cut one goes gives it the seat. (Before, the cut one faded while the firm one's grew: 65 cables drawn for GONE_MS,
+    // the fading one counted as not drawn.) Drawn at once still: one a turn brings back (grown, as it stands), firm ones past
+    // C.cap with nothing fading, and, with no cap (the setting off), one that was waiting.)
+    const fresh = cables.filter(c => c.due || (made.has(c.id) && !c.grown));
+    if (fresh.length) {
+      let used = cables.length - fresh.length, soon = null;
+      const waits = new Set();
+      for (const c of fading.size ? fresh.sort(order) : fresh) {
+        if (!(used >= C.cap && fading.size)) { if (c.due) { c.due = false; c.born = Math.min(c.born, now); } used++; continue; }
+        if (!c.due) { soon ??= Math.max(now, ...cables.filter(x => fading.has(x.id)).map(x => x.ends + GONE_MS)); c.due = true; c.born = soon; c.g = 0; c.grown = false; if (c.ends != null) c.ends = Math.max(c.ends, soon + GROW_MS); }
+        waits.add(c.id);
+        this.capped++;
+      }
+      if (waits.size) cables = cables.filter(c => !waits.has(c.id));
     }
     cables.sort((a, b) => spectrumOf(a.color) - spectrumOf(b.color) || C.order.get(a.id) - C.order.get(b.id));
     for (const id of [...this.byId.keys()]) if (!live.has(id)) {

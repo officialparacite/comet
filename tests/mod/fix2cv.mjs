@@ -85,6 +85,13 @@
 //          and come back while their minute lasts (main.js safeStep no longer ends them; drawHint's said() for words said
 //          before the step): a pane back on screen as a build steps the limit in, at 540-900 px. The hold and answer (N3)
 //          sections moved with it. (3b429241: drawn 0.3-0.6 s, never again.)
+//   capnum (the review's Nit; the lead's e.g.) The cap's numbers true at every frame (flow.js wire's seats): a cut cable fading
+//          counts as drawn, not in the +N, and keeps its place till its fade ends; a firm one (an alert's) waits for that
+//          place, counted in the +N meanwhile, its cable then growing and its touches waiting for it. The cap full, alerts'
+//          processes taking two drawn cables' places 200 ms apart (with pictures going on, and with none after), and in one
+//          picture: at every Circles draw at most 64 cables placed, the +N counting no placed cable, a wait only while all
+//          64 places are taken. The cut section's cat-b moved with it. (3b429241: 65 placed for each cut's 300 ms, the
+//          fading one counted in "N cables not drawn".)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -835,7 +842,9 @@ if (on("hold")) {
 // 50 ms later, as on the PC. Every Tails draw: each cut cable drawn whole before its cut, then fading from its start (its
 // first fading draw at 0.9 or more), only down, drawn to its fade's end GONE_MS after its cut, gone only then.)
 if (on("cut")) {
-  const T0 = 1_800_000_000_000, EVERY = 100, ENV = "cfg/.env", N = 64, CATS = [["cat-a@1", 15], ["cat-b@1", 25]];
+  // ((FIX-2Cv4, item 5) cat-b's read in picture 35, not 25: cat-a's cable now waits for the place its cut frees (300 ms),
+  // so its own fade ended just before picture 25 and cat-b took that free place with no cut.)
+  const T0 = 1_800_000_000_000, EVERY = 100, ENV = "cfg/.env", N = 64, CATS = [["cat-a@1", 15], ["cat-b@1", 35]];
   const looks = k => {
     const at = T0 + k * EVERY, procs = [], alerts = [];
     for (let c = 0; c < N; c++) procs.push(procOf(`k-${c}@1`, 100 + c, "cargo", null, T0 - 50_000, null, [...Array(k + 1).keys()].slice(-10).map(j => [`app/c${c}/a${j % 4}.rs`, "read", T0 + j * EVERY - 30 + (c % 20)]), at));
@@ -1507,6 +1516,96 @@ if (on("back")) {
   for (const x of seen) console.log(`(back) ${x.what}: the back-on-screen words drawn ${x.drawn} frames, ${x.back} of them after a step's hold${x.off.length ? ` (${x.off.length} frames off)` : ""}`);
   assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 2).join("; ")} (${x.off.length} frames off)`), [], `(back) back on screen as a build steps the Safety limit in: the back-on-screen words from their say, each step's ${HOLD} ms its amber words alone, then the words again within their minute`);
   pass(`(back) at ${WIDTHS.join(", ")} px a pane back on screen as a build steps the Safety limit in: the back-on-screen words drawn from their say, each step's ${HOLD} ms taking the line from them, then drawn again within their minute`);
+}
+
+// ---- capnum: the cap's numbers true at every frame (REV-FIX-2Cv2's Nit; the lead's e.g.) ----
+// (62 cargos touching every picture and old-1 and old-2, running, touched once at the start (the oldest touches), fill the
+// cap's 64 places (the Safety setting on); cat-a's read of cfg/.env (an alert, so its process keeps a cable) takes old-1's
+// place and cat-b's old-2's: (a) 200 ms apart, the pictures going on; (b) the same with no picture after cat-b's, so the
+// recount as a cut cable goes gives the place; (c) both in one picture; (d) cat-a alone, k-61 having ended, so its fade
+// frees a place during old-1's (FIX-2Cv3's cv3-uncut scene: the cut one let be, still fading). Every Circles draw (the
+// pill: flowdraw.js capBox, flow.capped) with the cables placed then: at most 64 placed, the cut ones fading among them
+// (Settings' "at most 64"); the +N counting no process whose cable is placed ("N cables not drawn": no more than the shown
+// processes touching within REST_MS that have none); while an alert's process waits for a place (its picture taken, its
+// cable not drawn yet) all 64 places taken and the +N counting it; every cable first drawn growing from its exit, and an
+// alert's cfg/.env row lit no sooner than its cable lands; a cut one fading only down. (3b429241: 65 placed for each cut's
+// 300 ms, the fading one counted in the +N.))
+if (on("capnum")) {
+  const T0 = 1_800_000_000_000, EVERY = 100, ENV = "cfg/.env", N = 62, CAP = FLm.CABLES_MOST, REST = 3000, GROW = FLm.GROW_MS, seen = [];
+  const shift = (q0, d) => { const q = JSON.parse(JSON.stringify(q0)), mv = x => typeof x === "number" ? x + d : x; q.at = mv(q.at);
+    for (const e of q.files) { e.last = mv(e.last); for (const x of e.who) x[3] = mv(x[3]); }
+    for (const pr of q.procs) { for (const k of ["started", "ended"]) if (typeof pr[k] === "number") pr[k] = mv(pr[k]); for (const x of pr.trail) x[1] = mv(x[1]); for (const x of pr.places) x[2] = mv(x[2]); for (const x of pr.files) x[2] = mv(x[2]); }
+    for (const a of q.alerts) a.at = mv(a.at); return q; };
+  // (Picture K at T0 + K * EVERY, each process's places its touches since the picture before, as comet-core sends them;
+  // CATS: each alert's process and the picture its read comes in, ending 30 ms after it; END: the picture by which the last
+  // cargo, k-61, has ended (its cable's fade then frees a place), or none.)
+  const scene = (k, cats, end = null) => {
+    const at = T0 + k * EVERY, procs = [], touched = new Map(), alerts = [];
+    const touch = (path, id, did, t) => { let L = touched.get(path); if (!L) touched.set(path, L = []); L.push([id, did, 1, t]); };
+    const one = (id, pid, name, started, ended, places) => {
+      const pl = places.filter(x => x[2] <= at);
+      for (const [p, did, t] of pl) touch(p, id, did, t);
+      procs.push({ ...PROC, id, pid, name, argv: [name], argc: 1, parent: null, running: ended === null || ended > at, started, ended: ended !== null && ended <= at ? ended : null, at: pl.at(-1)?.[0] ?? null,
+        trail: pl.map(([p, , t]) => [p, t]), places: pl.filter(x => x[2] > at - EVERY).map(([p, did, t]) => [p, did, t]), files: pl.map(([p, , t]) => [p, 1, t]), read: pl.length, written: 0, last30: Z30() });
+    };
+    for (let c = 0; c < N; c++) { const ends = c === N - 1 && end !== null ? T0 + end * EVERY - 10 : null; one(`k-${c}@1`, 100 + c, "cargo", T0 - 50_000, ends, [...Array(k + 1).keys()].slice(-10).map(j => [`app/c${c}/a${j % 4}.rs`, "read", T0 + j * EVERY - 30 + (c % 20)]).filter(x => ends === null || x[2] <= ends)); }
+    one("old-1@1", 801, "ld", T0 - 1000, null, [["old/o1.o", "read", T0 + EVERY - 50]]);
+    one("old-2@1", 802, "ld", T0 - 1000, null, [["old/o2.o", "read", T0 + 2 * EVERY - 50]]);
+    for (const [id, k0] of cats) {
+      if (k < k0) continue;
+      const t = T0 + k0 * EVERY - 20;
+      one(id, 900 + k0 + (id === "cat-b@1" ? 1 : 0), "cat", t - 10, t + 30, [[ENV, "read", t]]);
+      alerts.push({ path: ENV, proc: id, at: t });
+    }
+    const files = [...touched].map(([path, who]) => { who.sort((a, b) => b[3] - a[3]); return { path, did: who[0][1], last: who[0][3], who: who.slice(0, 3), ...(path === ENV ? { sensitive: true } : {}) }; });
+    return { comet: 1, kind: "picture", seq: 3000 + k, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 3 }, files, outside: [], procs, alerts, unseen: alerts.length, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0 };
+  };
+  for (const [what, cats, last, end] of [["(a) cat-a and cat-b 200 ms apart, the pictures going on", [["cat-a@1", 15], ["cat-b@1", 17]], 40, null],
+    ["(b) cat-a and cat-b 200 ms apart, no picture after cat-b's", [["cat-a@1", 15], ["cat-b@1", 17]], 17, null], ["(c) cat-a and cat-b in one picture", [["cat-a@1", 15], ["cat-b@1", 15]], 40, null],
+    ["(d) cat-a alone, k-61 ended by picture 14, so a place frees during old-1's fade (no picture after cat-a's)", [["cat-a@1", 15]], 15, 14]]) {
+    const w = await layoutOn(), m = w.monitor(), base = H().clock + 100, rel = () => (H().clock - base) / 1000;
+    const D = [], fc = m.flowCirclesNow.bind(m), once = new Set(), firstAt = new Map();
+    const newest = pr => Math.max(-Infinity, ...(pr.trail ?? []).map(x => x[1]));
+    m.flowCirclesNow = cx => {
+      const el = fc(cx), F = m.flow;
+      if (!F) return el;
+      const placed = F.cables ?? [], ids = new Set(placed.map(c => c.id)), seq = Number(F.pic?.seq);
+      // (The shown processes touching within REST_MS that have no cable placed, but those whose cable was drawn and went as
+      // they ended: the most "N cables not drawn" can be.)
+      const none = (F.pic?.procs ?? []).filter(pr => F.now - newest(pr) <= REST && !ids.has(pr.id) && !(pr.running === false && once.has(pr.id))).map(pr => pr.id);
+      const fresh = placed.filter(c => !once.has(c.id)).map(c => ({ id: c.id, g: Number(c.g) || 0 }));
+      for (const c of placed) if (!once.has(c.id)) { once.add(c.id); firstAt.set(c.id, rel()); }
+      // (An alert's process waiting for a place: its picture taken, its cable not drawn yet.)
+      const waits = cats.filter(([id, k0]) => seq >= 3000 + k0 && !once.has(id)).map(([id]) => id);
+      const env = FLm.rowFor(m.L, ENV)?.key ?? null;
+      const early = cats.filter(([id, k0]) => { const c = F.byId?.get(id); return c && env !== null && F.now < c.born + GROW - 1 && F.touchLit(env, id, base + k0 * EVERY - 20, F.now); }).map(([id]) => id);
+      D.push({ t: rel(), pill: F.capped > 0 ? F.capped : 0, placed: placed.length, cut: placed.filter(c => c.cut != null).length, none: none.length, fresh, waits, early, cuts: placed.filter(c => c.cut != null).map(c => [c.id, F.level(c, F.now)]) });
+      return el;
+    };
+    let k = 0;
+    while (rel() <= last * EVERY / 1000 + 2.6) {
+      while (k <= last && k * EVERY / 1000 <= rel()) { w.core.push(shift(scene(k, cats, end), base - T0)); k++; }
+      await w.frame(16);
+    }
+    noErrors(w);
+    const off = [], at = d => `at ${d.t.toFixed(3)} s`;
+    for (const d of D) {
+      if (d.placed > CAP) off.push(`${d.placed} cables placed (${d.cut} of them cut and fading) ${at(d)}`);
+      if (d.pill > d.none) off.push(`+${d.pill} with ${d.none} shown processes touching without a cable (a cable placed counted as not drawn) ${at(d)}`);
+      if (d.waits.length && d.placed < CAP) off.push(`${d.waits.map(x => x.split("@")[0]).join(", ")} waiting for a place with ${d.placed} placed ${at(d)}`);
+      if (d.pill < d.waits.length) off.push(`+${d.pill} with ${d.waits.length} alerts' processes waiting for a place ${at(d)}`);
+      for (const c of d.fresh) if (c.g >= 0.1 && d.t > 0.2) off.push(`${c.id.split("@")[0]}'s cable first drawn ${Math.round(c.g * 100)}% grown ${at(d)}`);
+      for (const id of d.early) off.push(`${id.split("@")[0]}'s ${ENV} lit before its cable landed ${at(d)}`);
+    }
+    // (A cut one fades only down: old-1 and old-2 never touch again, so nothing brings them back up.)
+    for (let i = 1; i < D.length; i++) for (const [id, l] of D[i].cuts) { const was = D[i - 1].cuts.find(x => x[0] === id); if (was && l > was[1] + 0.01) off.push(`${id.split("@")[0]} cut and back up ${was[1].toFixed(2)} -> ${l.toFixed(2)} ${at(D[i])}`); }
+    const cuts = Math.max(0, ...D.map(d => d.cut)), lost = cats.filter(([id]) => !firstAt.has(id)).map(([id]) => id), waited = cats.map(([id, k0]) => `${id.split("@")[0]} drawn ${((firstAt.get(id) ?? NaN) - k0 * EVERY / 1000).toFixed(2)} s after its picture`);
+    assert(D.length >= 100 && Math.max(...D.map(d => d.placed)) >= CAP - 1 && D.some(d => d.cut > 0) && !lost.length, `(capnum) (${what}: ${D.length} Circles draws, at most ${Math.max(...D.map(d => d.placed))} placed, cut ones ${cuts}; ${lost.length ? `${lost.join(", ")} never drawn` : waited.join(", ")})`);
+    seen.push({ what, off: [...new Set(off)], waited });
+  }
+  for (const x of seen) console.log(`(capnum) ${x.what}: ${x.waited.join(", ")}${x.off.length ? `; off: ${x.off.slice(0, 2).join("; ")} (${x.off.length})` : ""}`);
+  assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 3).join("; ")} (${x.off.length} draws off)`), [], `(capnum) at every Circles draw at most ${CAP} cables placed, the cut ones fading among them; the +N counting no placed cable; an alert's process waiting only while all ${CAP} places are taken, counted meanwhile; every cable first drawn growing; an alert's row lit no sooner than its cable lands; a cut one fading only down`);
+  pass(`(capnum) the cap full, alerts' processes taking two drawn cables' places (200 ms apart, with no picture after, in one picture): at most ${CAP} cables placed at every Circles draw, the cut ones fading counted as drawn, not in the +N; each alert's process waiting for its place only while all ${CAP} are taken and counted meanwhile, its cable then growing from its exit and its row lit as it lands; each cut one fading only down`);
 }
 
 console.log(`ALL ${passed} PASS`);

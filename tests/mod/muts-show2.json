@@ -138,22 +138,16 @@
   "      const c = p;\n      if (came.size || wasP.size || lateOn || floorOn) lateProc("
  ],
  [
-  "SM2-29 the cap prefers the newest-touching to the cables it drew",
+  "SM2-29 the cap prefers the newest-touching to the cables it drew ((FIX-2Cv4) re-aimed: the cap's order by seat, item 5)",
   "flow.js",
-  "Number(firm(b)) - Number(firm(a)) || drawn(b) - drawn(a) || (Number(b.at)",
-  "Number(firm(b)) - Number(firm(a)) || (Number(b.at)"
+  "Number(firm(b)) - Number(firm(a)) || seat(b) - seat(a) || (a.due && b.due",
+  "Number(firm(b)) - Number(firm(a)) || (a.due && b.due"
  ],
  [
   "SM2-30 a drawn cable the cap cuts gone at once",
   "flow.js",
   "if (c.cut != null || was.has(c.id)) { c.cut ??=",
   "if (false) { c.cut ??="
- ],
- [
-  "SM2-31 the +N leaves out the cut ones fading",
-  "flow.js",
-  "      this.capped = out.length;\n      for (const c of out) {",
-  "      this.capped = out.filter(c => !(c.cut != null || was.has(c.id))).length;\n      for (const c of out) {"
  ],
  [
   "SM2-32 the slots' apply never pauses in its set (re-aimed MERGE-2M: the merge's let x)",

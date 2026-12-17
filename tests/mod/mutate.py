@@ -553,7 +553,9 @@ LIST_SUITES["muts-fix2cv-late.json"] = "fix2cv.mjs"
 # shows, those words stepping aside (main.js drawHint): fix2cv.mjs (FIX2CV_ONLY=pane).)
 LIST_SUITES["muts-fix2cv-pane.json"] = "fix2cv.mjs"
 # ((FIX-2Cv, REV-FIX-2Ck's Nit 7) A drawn cable the cap cuts for a firm one fades its whole 300 ms (flow.js wire's cut):
-# fix2cv.mjs (FIX2CV_ONLY=cut).)
+# fix2cv.mjs (FIX2CV_ONLY=cut).) ((FIX-2Cv4, item 5) FIX2CV_ONLY=cut,capnum: with the firm one now waiting for the place,
+# the cut scene's staged takes no longer fall inside a cut's fade, so FVC-3 (the fade begun again at every wiring) is killed
+# by capnum's cut ones fading only down, its pictures every 100 ms.)
 LIST_SUITES["muts-fix2cv-cut.json"] = "fix2cv.mjs"
 # ((FIX-2Cv2, REV-FIX-2Cv's issue 3) A step of the Safety limit that comes on or changes ends a note that takes the whole hint
 # line beside its words, so its amber words show from its frame (main.js safeStep, noteTakesLine): fix2cv.mjs (FIX2CV_ONLY=step).)
@@ -590,6 +592,10 @@ LIST_SUITES["muts-fix2cv-lag.json"] = "fix2cv.mjs"
 # said during a hold, by answer and hold alone). FVH-4..6 went to
 # muts-fix2cv-retired.json, with why.)
 LIST_SUITES["muts-fix2cv-back.json"] = "fix2cv.mjs"
+# ((FIX-2Cv4, REV-FIX-2Cv2's Nit; the lead's e.g.) The cap's numbers true at every frame: a cut cable fading counts as drawn,
+# not in the +N, and keeps its place; a firm one waits for it, counted meanwhile (flow.js wire's seats): fix2cv.mjs
+# (FIX2CV_ONLY=capnum). SM2-31 (muts-show2.json), whose planted change is that fix now, went to muts-fix2cv-retired.json.)
+LIST_SUITES["muts-fix2cv-capnum.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
