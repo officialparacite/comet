@@ -9,10 +9,12 @@
 //       turns (main.js splitsCold), each tree turn taking at most GROW_MOST (1,500) live paths more than the layout it's made
 //       from, and ends as the same picture laid out in one turn (JUMPS.on false: the rule before) draws it, the drawn layout's
 //       fold-back memory kept: the layout's rows when it's first drawn, then at every frame the tree's rows, the kind chips and
-//       the files Inspector's head as drawn. (a) A look-alike: a pane drawing ~1,150 live paths, a gray row of its fold-back
-//       memory and a busy fold of 45 files takes a picture with 3,000 more and that fold down to 35 (folded still, as a folder
-//       that was); (b) his reel: INV-2D's replay, A (2496 in the pane back, from 603 live paths)
-//       and B (the whole picture 2500 asked after a cut job's undoing, from 0), each stage's turn of the jumped picture under
+//       the files Inspector's head as drawn, and ((FIX-2Cw4, item 4) the whole tree as a person sees it: the life divs' opacity
+//       and the meters' width as on screen within OPACITY_TOL (0.005) and WIDTH_TOL (0.5 px), the rest exactly). (a) A
+//       look-alike: a pane drawing ~1,150 live paths, a gray row of its fold-back memory and a busy fold of 45 files takes a
+//       picture with 3,000 more and that fold down to 35 (folded still, as a folder that was); (b) his reel: INV-2D's replay,
+//       A (2496 in the pane back, from 603 live paths) and B (the whole picture 2500 asked after a cut job's undoing, from 0),
+//       each stage's turn of the jumped picture under
 //       TURN_MS (15 ms) in node, node's collections taken out (the commit and the turns after it are timed and shown, not
 //       judged by time: section 3 judges the commit's counts by their work); (c) a
 //       picture that jumps no further makes no pass over its entries (JUMPS.passes: its change log says so), on the look-alike
@@ -157,37 +159,79 @@ const looked = L => {
   };
 }
 const sayCount = c => `${c.held} held at ${c.seq}, ${c.gone} of them gone from the picture (${c.may} counted before or held already): ${c.looks} row lookups for those, ${c.pic} for the rest`;
-// ---- A frame's whole tree as drawn (3): its nodes' kinds and ops in order (a handler as "f"), hashed whole and by the kind of
-// node it's in (its nearest id's first word: row, life, meter, chip...), so two ways' frames compare whole and a difference is
-// said by kind, never by a row's name or path.
-const serOf = n => typeof n === "string" ? n : !n || typeof n !== "object" ? n : { k: n.kind ?? null, o: (n.ops ?? []).map(o => Array.isArray(o) ? o.map(x => typeof x === "function" ? "f" : x) : o), c: (n.kidsResolved ?? n.kids ?? []).map(serOf) };
+// ---- A frame's whole tree as drawn (3, 2a, 2b): its nodes' kinds and ops in order (a handler as "f"), hashed whole (H, the
+// exact tree: section 3's comparison) and by the kind of node it's in (its nearest id's first word: row, life, meter, chip...),
+// so a difference is said by kind, never by a row's name or path. ((FIX-2Cw4, item 4) And as a person sees it (M, VIS:
+// sameFrames' comparison): the life divs' and meters' moving values taken out of the hash (their opacity and width, a meter's
+// end in its id, the durations of their transitions) and kept as each is on screen at the frame, from where it was to its
+// target over its transition (Herdr's native motion; a spring's at once; an element new, a meter whose id carries a new end
+// among them, takes its first value at once), compared within OPACITY_TOL and WIDTH_TOL: what a person can't see. F2's jump
+// drew ~60 life divs a frame 0.0004 of opacity and one still meter 0.3 px unlike one turn on the look-alike (REV-FIX-2Cw2),
+// where the smallest faults found in them were 0.055 of a level and 2.18 px a meter's step.)
+const OPACITY_TOL = 0.005, WIDTH_TOL = 0.5;
 const jsonOf = v => JSON.stringify(v, (_k, x) => x instanceof Map ? [...x] : x instanceof Set ? [...x] : x);
 const hashOf = s => createHash("sha256").update(s).digest("hex").slice(0, 16);
 const wordOf = id => { const x = String(id).split(/[:~/#]/)[0]; return /^[a-z][a-z0-9-]{0,30}$/.test(x) ? x : "?"; };
-const wholeOf = view => {
-  const T = serOf(S.tree(view).root), by = new Map();
-  const walk = (t, word) => { if (!t || typeof t !== "object") { by.set(word, (by.get(word) ?? "") + jsonOf(t)); return; } const id = (t.o ?? []).find(o => Array.isArray(o) && o[0] === "id"); const w = id ? wordOf(id[1]) : word; by.set(w, (by.get(w) ?? "") + jsonOf([t.k, t.o])); for (const c of t.c ?? []) walk(c, w); };
-  walk(T, "root");
-  return { h: hashOf(jsonOf(T)), by: new Map([...by].map(([k, v]) => [k, hashOf(v)])) };
+const moves = id => id.startsWith("life:") || id.startsWith("meter:");
+const atNow = (s, t) => s.dur > 0 ? s.from + (s.to - s.from) * Math.min(1, Math.max(0, (t - s.t0) / s.dur)) : s.to;
+// (MV: the run's motion so far, by each moving element's place (its ids from the root), each value's {from, to, dur, t0};
+// T: the frame's time.)
+const seenOf = (view, T, MV) => {
+  const ex = [], mk = [], byX = new Map(), byM = new Map(), vis = new Map(), here = new Set();
+  const add = (M, w, v) => M.set(w, (M.get(w) ?? "") + v);
+  const walk = (n, word, rp, mp) => {
+    if (n == null || typeof n !== "object") { const v = jsonOf(n); ex.push(v); mk.push(v); add(byX, word, v); add(byM, word, v); return; }
+    const ops = (n.ops ?? []).map(o => Array.isArray(o) ? o.map(x => typeof x === "function" ? "f" : x) : o), io = ops.find(o => Array.isArray(o) && o[0] === "id"), id = io ? String(io[1]) : null;
+    const w = id !== null ? wordOf(id) : word, v = jsonOf([n.kind ?? null, ops]);
+    ex.push(v); add(byX, w, v);
+    let r = rp, m = mp;
+    if (id !== null && moves(id)) {
+      const mid = id.replace(/~-?\d+(\.\d+)?$/, "~E"), to = {}, dur = { opacity: 0, w: 0 };
+      const ops2 = ops.map(o => {
+        if (!Array.isArray(o)) return o;
+        if (o[0] === "id") return ["id", mid];
+        if ((o[0] === "opacity" || o[0] === "w") && typeof o[1] === "number") { to[o[0]] = o[1]; return [o[0], "V"]; }
+        if (o[0] === "transition" && (o[1] === "opacity" || o[1] === "width")) { dur[o[1] === "width" ? "w" : "opacity"] = typeof o[2] === "number" ? o[2] : Number(o[2]?.duration ?? 0); return ["transition", o[1], o[2] && typeof o[2] === "object" ? { ...o[2], duration: "D" } : "D"]; }
+        return o;
+      });
+      const v2 = jsonOf([n.kind ?? null, ops2]);
+      mk.push(v2); add(byM, w, v2);
+      r = `${rp}/${id}`; m = `${mp}/${mid}`;
+      here.add(r);
+      const st = MV.get(r) ?? {};
+      for (const k of Object.keys(to)) {
+        const s0 = st[k];
+        if (!s0 || s0.to !== to[k] || s0.dur !== dur[k]) st[k] = { from: s0 ? atNow(s0, T) : to[k], to: to[k], dur: dur[k], t0: T };
+        vis.set(`${m}#${k}`, atNow(st[k], T));
+      }
+      MV.set(r, st);
+    } else { mk.push(v); add(byM, w, v); if (id !== null) { r = `${rp}/${id}`; m = `${mp}/${id}`; } }
+    for (const c of n.kidsResolved ?? n.kids ?? []) walk(c, w, r, m);
+  };
+  walk(S.tree(view).root, "root", "", "");
+  // (An element gone from the frame is new if it comes back.)
+  for (const k of MV.keys()) if (!here.has(k)) MV.delete(k);
+  const hashes = M => new Map([...M].map(([k, v]) => [k, hashOf(v)]));
+  return { h: hashOf(ex.join("\u0001")), by: hashes(byX), m: hashOf(mk.join("\u0001")), byM: hashes(byM), vis };
 };
-// (Two ways' whole frames compared at the same times: null when every one is the same, else how many differ and by which
-// kinds of node.)
+// (Two ways' whole frames compared at the same times, exactly: null when every one is the same, else how many differ and by
+// which kinds of node.)
 const sameWhole = (X, Y) => {
   const by = new Map(Y.frames.map(f => [f.at, f]));
   let n = 0, bad = 0, first = null;
   const kinds = new Map();
   for (const f of X.frames) {
     const g = by.get(f.at);
-    if (!g || !f.whole || !g.whole) continue;
+    if (!g || !f.seen || !g.seen) continue;
     n++;
-    if (f.whole.h === g.whole.h) continue;
+    if (f.seen.h === g.seen.h) continue;
     bad++; first ??= f.at - X.frames[0].at;
-    for (const k of new Set([...f.whole.by.keys(), ...g.whole.by.keys()])) if (f.whole.by.get(k) !== g.whole.by.get(k)) kinds.set(k, (kinds.get(k) ?? 0) + 1);
+    for (const k of new Set([...f.seen.by.keys(), ...g.seen.by.keys()])) if (f.seen.by.get(k) !== g.seen.by.get(k)) kinds.set(k, (kinds.get(k) ?? 0) + 1);
   }
   WHOLE_SEEN = n;
   return n < 5 ? `only ${n} frames at the same time` : bad ? `${bad} of ${n} frames differ, first at +${first} ms; by kind of node, frames: ${[...kinds].map(([k, v]) => `${k} ${v}`).join(", ")}` : null;
 };
-let WHOLE_SEEN = 0, TREES = false;
+let WHOLE_SEEN = 0;
 // ---- What a pane draws at a frame: the jumped picture's layout's rows (once a layout), the tree's rows as drawn (id and
 // words), the kind chips and the files Inspector's head (busy2c 5's readers).
 const rowSig = L => (L?.rows ?? []).map(r => [r.key, r.depth, r.kind, r.name, r.gray ? 1 : 0, r.live ? 1 : 0, r.busy ? 1 : 0, r.members?.length ?? 0, r.group ? 1 : 0, r.more ?? 0, r.open ? 1 : 0].join("|"));
@@ -219,9 +263,28 @@ const sameFrames = (X, Y, seq) => {
     for (const k of ["chips", "head", "rows"]) if (JSON.stringify(f.d[k]) !== JSON.stringify(g.d[k])) { bad++; first ??= `${k} at +${f.at - fx[0].at} ms: ${k === "rows" ? `${f.d.rows.length} rows drawn against ${g.d.rows.length}, ${f.d.rows.filter(x => !g.d.rows.includes(x)).length} of them not drawn the other way` : `${JSON.stringify(f.d[k])} against ${JSON.stringify(g.d[k])}`}`; break; }
   }
   FRAMES_SEEN = n;
-  return n < 5 ? `only ${n} frames at the same time` : bad ? `${bad} of ${n} frames differ, first ${first}` : null;
+  if (n < 5) return `only ${n} frames at the same time`;
+  if (bad) return `${bad} of ${n} frames differ, first ${first}`;
+  // ((FIX-2Cw4, item 4; REV-FIX-2Cw2's Nit) And the whole tree as a person sees it: the rest exactly, the life divs' and
+  // meters' values as on screen within OPACITY_TOL and WIDTH_TOL.)
+  const kinds = new Map(), most = { opacity: 0, w: 0 };
+  let tbad = 0, tfirst = null, vbad = 0, vfirst = null;
+  for (const f of fx) {
+    const g = by.get(f.at);
+    if (!g || !f.seen || !g.seen) continue;
+    if (f.seen.m !== g.seen.m) { tbad++; tfirst ??= f.at - fx[0].at; for (const k of new Set([...f.seen.byM.keys(), ...g.seen.byM.keys()])) if (f.seen.byM.get(k) !== g.seen.byM.get(k)) kinds.set(k, (kinds.get(k) ?? 0) + 1); continue; }
+    let off = false;
+    for (const [k, a] of f.seen.vis) { const b = g.seen.vis.get(k), prop = k.slice(k.lastIndexOf("#") + 1), d = Math.abs(a - b); if (!(d <= most[prop])) most[prop] = d; if (!(d <= (prop === "w" ? WIDTH_TOL : OPACITY_TOL))) off = true; }
+    if (off) { vbad++; vfirst ??= f.at - fx[0].at; }
+  }
+  SEEN_MOST = most;
+  const say = x => x.toFixed(x < 0.01 ? 4 : 2);
+  if (tbad) return `${tbad} of ${n} frames differ in the whole tree, first at +${tfirst} ms; by kind of node, frames: ${[...kinds].map(([k, v]) => `${k} ${v}`).join(", ")}`;
+  if (vbad) return `${vbad} of ${n} frames differ in the life divs or meters as a person sees them, first at +${vfirst} ms: opacity off by up to ${say(most.opacity)} (${OPACITY_TOL} at most), width ${say(most.w)} px (${WIDTH_TOL} at most)`;
+  return null;
 };
-let FRAMES_SEEN = 0;
+let FRAMES_SEEN = 0, SEEN_MOST = { opacity: 0, w: 0 };
+const sayMost = () => `the whole tree the same, its life divs within ${SEEN_MOST.opacity.toFixed(4)} of opacity and its meters within ${SEEN_MOST.w.toFixed(2)} px`;
 
 // ---- The look-alikes' pictures.
 const HOME = "/Users/owner", TMP = "/private/var/folders/00/owner/T", T0 = 1_800_000_000_000;
@@ -307,7 +370,7 @@ const cutMarks = m => {
   m.swap = { St: CUTTING.St, keep, local, fkeep, hs: null };
 };
 // (A pane's frames while REC: its clock, the picture drawn, the layout's rows when the layout is new, what's drawn.)
-const framer = (w, view, frames) => { let L = null, sig = null; return () => { const m = view.monitor; if (!REC || w.h.dead.has(view)) return; if (m.L !== L) { L = m.L; sig = rowSig(L); } frames.push({ at: w.h.clock, seq: Number(m.pic?.seq), sig, d: drawnOf(view), whole: TREES ? wholeOf(view) : null }); }; };
+const framer = (w, view, frames) => { let L = null, sig = null; const MV = new Map(); return () => { const m = view.monitor; if (!REC || w.h.dead.has(view)) return; if (m.L !== L) { L = m.L; sig = rowSig(L); } frames.push({ at: w.h.clock, seq: Number(m.pic?.seq), sig, d: drawnOf(view), seen: seenOf(view, w.h.clock, MV) }); }; };
 
 // ---- 1a. The look-alike: one folder of 3,000 numbered folders in 120 groups (`ab-…` style names: letters, then the number),
 // each holding a file rg read within the last 5 s; a docked pane, Busy folders open off (the folder folds busy; its plan is
@@ -330,13 +393,13 @@ if (on(1, "a")) {
 }
 
 // ---- 2a. The look-alike's jump: a pane drawing ~600 live paths (and the space's docs folder, read before the first picture
-// alone: gray in its fold-back memory once its Row life ran out) takes, 11 s on, a picture with 3,000 more (rg's reads of 120 groups of
-// numbered folders) and 10 files fewer in the space's hold folder (busy: 45 live files, 35 then); every picture in stages. 5.5 s before,
-// a picture brought 1,500 new entries, only 500 of them live (one pass over the entries, no split). Each way once: the jump
-// split (JUMPS.on) and the rule before (in one turn).
+// alone: gray in its fold-back memory once its Row life ran out) takes, 11 s on (picture O.J, 22; 2a's 23), a picture with 3,000 more
+// (rg's reads of 120 groups of numbered folders) and 10 files fewer in the space's hold folder (busy: 45 live files, 35 then); every
+// picture in stages. Before it, picture 10 brought 1,500 new entries, only 500 of them live (one pass over the entries, no
+// split). Each way once: the jump split (JUMPS.on) and the rule before (in one turn).
 async function lookJump(split, o = {}) {
   jumps(split);
-  const J = 22, P0 = lookPic(0, { small: 600, keep: true, old: true, hold: J }), w = await paneWorld(spaceOf(SPL), P0), frames = [], split0 = JUMPS?.split ?? 0;
+  const J = o.J ?? 22, P0 = lookPic(0, { small: 600, keep: true, old: true, hold: J }), w = await paneWorld(spaceOf(SPL), P0), frames = [], split0 = JUMPS?.split ?? 0;
   const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
   const look = framer(w, pane, frames);
   let marked = false;
@@ -359,8 +422,13 @@ async function lookJump(split, o = {}) {
   jumps(true);
   return { w, m: pane.monitor, cuts: pane.monitor.cuts ?? 0, frames, all: LAYS.filter(x => x.form === "pane"), lays: LAYS.filter(x => x.form === "pane" && x.seq === 100 + J), turns: TURNS.filter(x => x.form === "pane").slice(), passes, splits: (JUMPS?.split ?? 0) - split0, seq: 100 + J };
 }
+// ((FIX-2Cw4, item 4) At picture 23, not 22: the pane's 1-s refresh (main.js keepFading's relayout) fell 7 ms after one turn's
+// commit of 22 and inside the split's stages, which put it off a second (stagingNow), so one way took the take's lights in a
+// picture sooner: REV-FIX-2Cw2's 10 of 89 frames (60 life divs 0.0004 of opacity apart, a meter 0.32 px: invisible) were that,
+// and with item 3's lights at the take the space row's meter in another process's colour for 500 ms. At 23 the refresh falls
+// 507 ms after the take, the two ways' whole trees the same at every frame.)
 if (on(2, "a")) {
-  const X = await lookJump(true), Y = await lookJump(false);
+  const X = await lookJump(true, { J: 23 }), Y = await lookJump(false, { J: 23 });
   const gray = s => s.filter(r => r.split("|")[4] === "1").length, sig = Y.frames.find(f => f.seq === Y.seq)?.sig ?? [], one = Y.lays[0], parts = X.lays.slice(0, 4);
   const hold = sig.find(r => r.split("|")[0] === "hold")?.split("|") ?? null;
   assert(gray(sig) >= 1 && hold?.[6] === "1" && hold?.[7] === "35" && one && one.after - one.before >= 2500, `(2a: the scene: in one turn the jump is laid out ${one ? sayLay(one) : "-"}, ${gray(sig)} gray rows of its fold-back memory, the hold folder ${hold ? `busy ${hold[6]} of ${hold[7]}` : "not a row"})`);
@@ -370,8 +438,8 @@ if (on(2, "a")) {
   assert(d === null, `(2a: the jump split against it laid out in one turn: ${d})`);
   // (2c's look-alike: the one pass at the picture of 1,500 new entries (10), none at the others, the jump alone split.)
   assert(X.splits === 1 && X.passes.every((n, i) => n === (i + 1 === 10 ? 1 : 0)), `(2c: passes over a picture's entries before the jump, by picture: ${X.passes.join(",")}; jumps split ${X.splits})`);
-  pass(`2a. a pane drawing ${one.before} live paths, ${gray(sig)} gray row and a busy fold of 45 takes ${one.after} (that fold 35, folded still): 4 tree turns (${parts.map(x => `+${x.after - x.before}`).join(", ")}), drawn as in one turn from its first frame (${FRAMES_SEEN} frames: its layout's rows, then the tree's rows, the chips and the files head)`);
-  pass(`2c. the look-alike: one pass over the entries, at the picture of 1,500 new entries (500 live: not split), none at the 20 others before the jump; the jump alone split`);
+  pass(`2a. a pane drawing ${one.before} live paths, ${gray(sig)} gray row and a busy fold of 45 takes ${one.after} (that fold 35, folded still): 4 tree turns (${parts.map(x => `+${x.after - x.before}`).join(", ")}), drawn as in one turn from its first frame (${FRAMES_SEEN} frames: its layout's rows, then the tree's rows, the chips and the files head; ${sayMost()})`);
+  pass(`2c. the look-alike: one pass over the entries, at the picture of 1,500 new entries (500 live: not split), none at the ${X.passes.length - 1} others before the jump; the jump alone split`);
 }
 // ---- 2d. A jump's chain cut after its first stage (its visible set made: its change log against the picture before) and
 // undone (cutOff: the drawn picture laid out again, its visible pass feeding it again; a whole picture asked): the next picture
@@ -472,7 +540,7 @@ function judgeJump(X, Y, seq, what) {
   const d = sameFrames(X, Y, seq);
   assert(d === null, `(${what}: the jump split against it laid out in one turn: ${d})`);
   const after = X.turns.slice(ci), most = after.reduce((a, t) => t.ms > a.ms ? t : a, { ms: 0, lab: "-" }), most0 = Y.turns.reduce((a, t) => t.seq === seq && t.lab === "stage:tree" && t.ms > a.ms ? t : a, { ms: 0 });
-  return `${parts.map(x => `+${x.after - x.before}`).join(", ")} live paths, ${parts.map(x => x.scanned).join("/")} kids; its stages ${f1(Math.max(...stages.map(t => t.ms)))} ms at most (${stages.map(t => f1(t.ms)).join(", ")}; in one turn its tree ${f1(most0.ms)}); drawn as in one turn from its first frame (${FRAMES_SEEN} frames); the commit and after it, timed (section 3 judges their counts by work): ${f1(X.turns[ci].ms)} ms, then ${most.lab} ${f1(most.ms)} at most`;
+  return `${parts.map(x => `+${x.after - x.before}`).join(", ")} live paths, ${parts.map(x => x.scanned).join("/")} kids; its stages ${f1(Math.max(...stages.map(t => t.ms)))} ms at most (${stages.map(t => f1(t.ms)).join(", ")}; in one turn its tree ${f1(most0.ms)}); drawn as in one turn from its first frame (${FRAMES_SEEN} frames; ${sayMost()}); the commit and after it, timed (section 3 judges their counts by work): ${f1(X.turns[ci].ms)} ms, then ${most.lab} ${f1(most.ms)} at most`;
 }
 if (REEL && on(2, "b")) {
   const X = await replay({ split: true }), Y = await replay({ split: false });
@@ -494,9 +562,9 @@ if (REEL && on(2, "b")) {
 const holdAll = v => { if (GONE_HOLDS) GONE_HOLDS.on = !v; };
 async function countsOf(run, all) {
   const pn = performance.now;
-  holdAll(all); TREES = true; COUNTS.length = 0;
+  holdAll(all); COUNTS.length = 0;
   performance.now = () => Date.now();
-  try { const R = await run(); return { ...R, counts: COUNTS.slice() }; } finally { performance.now = pn; TREES = false; holdAll(false); }
+  try { const R = await run(); return { ...R, counts: COUNTS.slice() }; } finally { performance.now = pn; holdAll(false); }
 }
 function judgeCounts(X, Y, seq, what) {
   const over = cs => cs.filter(c => c.looks > LOOK_PER * c.may), firstOf = cs => cs.find(c => c.seq === seq) ?? null, y0 = firstOf(Y.counts), x0 = firstOf(X.counts);

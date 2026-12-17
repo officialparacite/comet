@@ -64,5 +64,17 @@
   "treedraw.js",
   "&& e1 - lu.now <= lifeMs ? e1 : Number(r.ends)",
   "? e1 : Number(r.ends)"
+ ],
+ [
+  "FXW4-11 (item 4) a jump's rows drawn 400 ms short of their life (their ends moved after the jump's whole: its meters and life divs only, its rows, chips and files Inspector as before; main.js stageRun; inv2d 2a, 2b by the whole tree as seen; f417ff3f's inv2d passes it)",
+  "main.js",
+  "        if (St.half && this.L?.mode === \"tree\") this.L.how = St.jump ? \"patched\" : \"fresh\";\n",
+  "        if (St.half && this.L?.mode === \"tree\") { this.L.how = St.jump ? \"patched\" : \"fresh\"; if (St.jump) for (const r of this.L.rows) if (Number.isFinite(r.ends)) r.ends -= 400; }\n"
+ ],
+ [
+  "FXW4-12 (item 4) the same, 100 ms short (a still meter 1% short; main.js stageRun; inv2d 2a, 2b)",
+  "main.js",
+  "        if (St.half && this.L?.mode === \"tree\") this.L.how = St.jump ? \"patched\" : \"fresh\";\n",
+  "        if (St.half && this.L?.mode === \"tree\") { this.L.how = St.jump ? \"patched\" : \"fresh\"; if (St.jump) for (const r of this.L.rows) if (Number.isFinite(r.ends)) r.ends -= 100; }\n"
  ]
 ]
