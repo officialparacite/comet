@@ -28,5 +28,11 @@
   "main.js",
   "{ this.safeAside = true; return hintLine(h, k, this.winW, pane, this.see.panels, tree); }",
   "{ this.safeAside = true; return hintLine(h, k, room, pane, this.see.panels, tree); }"
+ ],
+ [
+  "FVP-5 the whole line only at step 2 (REV-FIX-2Cv's RV-5: step 1's words still cut a note in a pane, to 23 characters at 565 px)",
+  "main.js",
+  "      if (sw && !hintWhole(h, room, pane, tree)) { this.safeAside = true;",
+  "      if (sw && this.safe?.step === 2 && !hintWhole(h, room, pane, tree)) { this.safeAside = true;"
  ]
 ]

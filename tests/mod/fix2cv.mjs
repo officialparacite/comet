@@ -14,11 +14,14 @@
 //          A busy build's look-alike (the cap holding up to ~130 back), staged as on the PC. Every Tails draw: no cable
 //          first drawn for an ended process after all its rows lit, nor one with no touch of it waiting for it; a
 //          held-back one that ends with a new touch still gets its cable. (4e1d8bee: 24 cables after all their rows lit,
-//          27 with nothing waiting for them.)
+//          27 with nothing waiting for them.) ((FIX-2Cv2, REV-FIX-2Cv's issue 4) And (c) the turn back: narrowed to nvim
+//          while zork, held back at its read, ends with nothing new; the search cleared: no cable for zork. (4e1d8bee:
+//          zork's cable drawn grown and fading from the turn's frame.))
 //   pane   (the review's Low 5) A note that wouldn't show whole beside the Safety limit's words gets the whole hint line
 //          while it shows, those words stepping aside as they do for hovered words (main.js drawHint: safeAside); one that
-//          fits keeps them beside it. A docked pane at 565, 754 and 900 px with step 2 on, judged by the drawn text at
-//          every frame the note shows and after. (4e1d8bee: "A do…" at 565 px, "A double-click on a…" at 754.)
+//          fits keeps them beside it. A docked pane at 565, 754 and 900 px with step 2 on ((FIX-2Cv2, REV-FIX-2Cv's issue
+//          5) and with step 1), judged by the drawn text at every frame the note shows and after. (4e1d8bee: "A do…" at
+//          565 px, "A double-click on a…" at 754; at step 1 23 characters at 565 px.)
 //   cut    (the review's Nit 7) A drawn cable the cable cap cuts for a firm one (an alert's) fades its whole 300 ms
 //          (flow.js wire's cut, from the take's own clock): 64 cargos fill the cap, two alerts' processes take places,
 //          every picture staged. Every Tails draw: each cut cable drawn whole before its cut, then fading from its start,
@@ -346,8 +349,80 @@ if (on("late")) {
   pass(`(late b) a process held back at its start that ends with a write while a place is free gets its cable, the write waiting for it`);
 }
 
+// (late, c) The turn back (REV-FIX-2Cv's issue 4, its probe T2): 63 cargos and nvim fill the cap; zork reads at its start
+// (held back: its read lights from `/` with no cable) and runs on; a search for "nvim" narrows the view to nvim; five cargos
+// end meanwhile, and zork ends with no touch since; just after the take that shows zork ended, the search is cleared: the
+// turn back, zork fresh (the narrowed frames didn't show it) and places free. Each picture's places are those since the one
+// before, as comet-core sends them. Every Tails draw from the turn on: no cable for zork, nor any new cable for an ended
+// process whose touches had all lit. (4e1d8bee: zork's cable drawn grown and fading from the turn's frame.)
+if (on("late")) {
+  const T0 = 1_800_000_000_000, EVERY = 100, Z = "zork-1@1", ZS = T0 + 5 * EVERY - 30, ZE = T0 + 15 * EVERY - 40, CE = T0 + 12 * EVERY - 50;
+  const since = (pr, prev) => { pr.places = pr.places.filter(x => x[2] > prev); return pr; };
+  const looks = k => {
+    const at = T0 + k * EVERY, prev = T0 + (k - 1) * EVERY, procs = [];
+    for (let c = 0; c < 63; c++) {
+      const end = c < 5 ? CE : null;
+      procs.push(since(procOf(`k-${c}@1`, 100 + c, "cargo", null, T0 - 50_000, end, [...Array(k + 1).keys()].slice(-10).map(j => [`app/c${c}/a${j % 4}.rs`, "read", T0 + j * EVERY - 20]).filter(x => end === null || x[2] <= end), at), prev));
+    }
+    const v = procOf("nv-1@1", 99, "nvim", null, T0 - 50_000, null, [...Array(k + 1).keys()].slice(-10).map(j => [`doc/n${j % 3}.md`, "write", T0 + j * EVERY - 25]), at);
+    v.argv = ["nvim"]; procs.push(since(v, prev));
+    if (k >= 5) { const z = procOf(Z, 900, "zork", null, ZS, ZE, [["src/zz/f.rs", "read", ZS + 10]].filter(x => x[2] <= at), at); z.argv = ["zork"]; procs.push(since(z, prev)); }
+    return picOf(6000 + k, at, procs);
+  };
+  const shiftTo = (q, d) => {
+    q = JSON.parse(JSON.stringify(q)); q.at += d;
+    for (const e of q.files) { e.last += d; for (const x of e.who) x[3] += d; }
+    for (const pr of q.procs) { for (const k of ["started", "ended"]) if (typeof pr[k] === "number") pr[k] += d; for (const x of pr.trail) x[1] += d; for (const x of pr.places) x[2] += d; for (const x of pr.files) x[2] += d; }
+    return q;
+  };
+  const w = await layoutOn(), m = w.monitor(), base = H().clock + 100, rel = t => ((t ?? H().clock) - base) / 1000;
+  const byProc = new Map(), seenT = new Set(), seenC = new Set(), made = [], zDrawn = [];
+  let searched = null, cleared = null, sawEnded = null, heldAt = null, turnAt = null, hooked = null;
+  const ft = m.flowTailsNow.bind(m);
+  m.flowTailsNow = cx => {
+    const F0 = m.flow;
+    if (F0 && hooked !== F0) {
+      hooked = F0;
+      const tk = F0.take.bind(F0);
+      F0.take = (L, pic, now, o) => {
+        const r = tk(L, pic, now, o), zp = (pic?.procs ?? []).find(p => p.id === Z);
+        if (zp && zp.places?.length && heldAt === null && F0.ctx?.procs?.some(p => p.id === Z)) heldAt = { capped: F0.capped, cable: F0.byId.has(Z) };
+        if (zp && !zp.running && sawEnded === null && searched !== null) sawEnded = rel(now);
+        if (cleared !== null && turnAt === null && F0.turn?.fresh?.has(Z)) turnAt = rel(now);
+        return r;
+      };
+    }
+    const el = ft(cx), F = m.flow;
+    if (!F) return el;
+    for (const pr of m.pic?.procs ?? []) for (const [p, , t] of pr.places ?? []) { const k = `${p}\u0000${t}`; if (!seenT.has(k)) { seenT.add(k); let l = byProc.get(pr.id); if (!l) byProc.set(pr.id, l = []); l.push([p, t]); } }
+    const c = F.byId?.get(Z);
+    if (c && (F.cables ?? []).includes(c)) zDrawn.push(`${rel().toFixed(2)} s: zork's cable drawn at ${F.level(c, F.now).toFixed(2)}, ${c.grown ? "grown" : "growing"}`);
+    for (const x of F.cables ?? []) {
+      const k = `${x.id}|${x.born}`;
+      if (seenC.has(k)) continue;
+      seenC.add(k);
+      if (cleared === null || x.pr?.running !== false) continue;
+      const touches = (byProc.get(x.id) ?? []).map(([p, t]) => { const rk = FLm.rowFor(m.L, p)?.key ?? null; return { p, lit: rk !== null && F.touchLit(rk, x.id, t, F.now) }; });
+      if (touches.length && touches.every(y => y.lit)) made.push(`${x.id.split("@")[0]}'s cable new at ${rel().toFixed(2)} s, every touch of it lit`);
+    }
+    return el;
+  };
+  let next = 0;
+  while (rel() <= 3.0) {
+    while (next * EVERY / 1000 <= rel() && next <= 30) { w.core.push(shiftTo(looks(next), base - T0)); next++; }
+    if (searched === null && rel() >= 0.9) { searched = rel(); S.call(w.root, "event", cx => { const F = m.filters; F.focus(cx); F.setText("nvim", cx); F.typeKey({ key: "escape" }, cx); }); }
+    if (searched !== null && cleared === null && sawEnded !== null) { cleared = rel(); S.call(w.root, "event", cx => { const F = m.filters; F.focus(cx); F.setText("", cx); F.typeKey({ key: "escape" }, cx); }); }
+    await w.frame(16);
+  }
+  noErrors(w);
+  assert(heldAt?.capped >= 1 && heldAt.cable === false && searched !== null && cleared !== null && turnAt !== null, `(late c) (the scene: zork held back at its read ${JSON.stringify(heldAt)}; the search at ${searched?.toFixed(2)} s, zork taken ended at ${sawEnded?.toFixed(2)} s, cleared at ${cleared?.toFixed(2)} s, the turn back with zork fresh at ${turnAt?.toFixed(2)} s)`);
+  assert.deepEqual([...zDrawn.slice(0, 3), ...made.slice(0, 3)], [], `(late c) the turn back that brings zork (held back, ended with no touch since) into view draws it no cable, nor any ended process a cable after all its touches lit`);
+  pass(`(late c) narrowed to nvim while zork, held back at its read, ended with nothing new; the search cleared at ${cleared.toFixed(2)} s, the turn back: no cable for zork, none for an ended process after its touches lit`);
+}
+
 // ---- pane: a note in a narrow pane gets the whole line while it shows (the review's Low 5) ----
-// (A pane docked beside its terminal at WIDTHS px (RAM's on his Mac, on his PC, and wider), step 2 of the Safety limit on.)
+// (A pane docked beside its terminal at WIDTHS px (RAM's on his Mac, on his PC, and wider), step 2 of the Safety limit on,
+// ((FIX-2Cv2, REV-FIX-2Cv's issue 5) and step 1: its shorter words left a note 23 characters at 565 px on 4e1d8bee).)
 if (on("pane")) {
   const RIFT = riftSpace().id, FOLDER = riftSpace().folder, NV = "2@1/nvim", W = main.SAFE_WORDS, NOTE_MS = main.NOTE_MS;
   const D = await import(modFile("draw")), LK = await import(modFile("look"));
@@ -368,32 +443,34 @@ if (on("pane")) {
     noErrors(w);
     const bar = () => text(w.byId("comet-hint")), amber = () => Boolean(w.byId("hint-safety")), hintText = () => text(w.byId("hint-text"));
     assert(m.form === "pane" && m.winW === width && m.treeOn(), `(pane) (a ${width} px docked pane in tree mode: form ${m.form}, winW ${m.winW}, tree ${m.treeOn()})`);
-    S.call(w.root, "event", cx => m.safeStep(2, cx)); await w.frame(0);
-    assert(amber() && count(bar(), W[2]) === 1, `(pane) (${width} px: step 2's words on the bar: ${JSON.stringify(bar())})`);
-    // (A note, as a double-click with no file picked says: where it fits beside the Safety words by hintLine's own room
-    // there, both; else the note on the whole line, the Safety words aside while it shows, back once it's gone.)
-    S.call(w.root, "event", cx => m.edit(cx)); await w.frame(0);
-    const note = m.note?.text ?? "", sw = m.safeWords(), SB = m.safeBox(), room = m.winW - (LK.textW(sw, SB.size) + SB.pl + SB.pr);
-    const fits = D.hintWhole({ text: note, click: null }, room, true, m.treeOn());
-    assert(note.length > 20 && note !== W[0], `(pane) (a note said: ${JSON.stringify(note)})`);
-    const off = [];
-    for (let t = 0; t + 200 < NOTE_MS; t += 200) {
-      const b = bar(), ht = hintText();
-      if (ht !== note) off.push(`${t} ms: the note drawn ${JSON.stringify(ht)}`);
-      else if (fits ? !amber() || count(b, W[2]) !== 1 : amber() || count(b, W[2]) !== 0) off.push(`${t} ms: the Safety words ${amber() ? "beside it" : "aside"} (${count(b, W[2])} times) though the note ${fits ? "fits" : "doesn't fit"} beside them`);
-      await w.frame(200);
+    for (const step of [1, 2]) {
+      S.call(w.root, "event", cx => m.safeStep(step, cx)); await w.frame(0);
+      assert(amber() && count(bar(), W[step]) === 1, `(pane) (${width} px: step ${step}'s words on the bar: ${JSON.stringify(bar())})`);
+      // (A note, as a double-click with no file picked says: where it fits beside the Safety words by hintLine's own room
+      // there, both; else the note on the whole line, the Safety words aside while it shows, back once it's gone.)
+      S.call(w.root, "event", cx => m.edit(cx)); await w.frame(0);
+      const note = m.note?.text ?? "", sw = m.safeWords(), SB = m.safeBox(), room = m.winW - (LK.textW(sw, SB.size) + SB.pl + SB.pr);
+      const fits = D.hintWhole({ text: note, click: null }, room, true, m.treeOn());
+      assert(note.length > 20 && note !== W[0], `(pane) (a note said: ${JSON.stringify(note)})`);
+      const off = [];
+      for (let t = 0; t + 200 < NOTE_MS; t += 200) {
+        const b = bar(), ht = hintText();
+        if (ht !== note) off.push(`${t} ms: the note drawn ${JSON.stringify(ht)}`);
+        else if (fits ? !amber() || count(b, W[step]) !== 1 : amber() || count(b, W[step]) !== 0) off.push(`${t} ms: the Safety words ${amber() ? "beside it" : "aside"} (${count(b, W[step])} times) though the note ${fits ? "fits" : "doesn't fit"} beside them`);
+        await w.frame(200);
+      }
+      await w.frame(400);
+      const after = bar();
+      if (hintText() === note || !amber() || count(after, W[step]) !== 1) off.push(`after its ${NOTE_MS} ms: ${JSON.stringify(after)} (amber ${amber()})`);
+      noErrors(w);
+      seen.push({ width, step, fits, off, note, drawn: hintText() });
     }
-    await w.frame(400);
-    const after = bar();
-    if (hintText() === note || !amber() || count(after, W[2]) !== 1) off.push(`after its ${NOTE_MS} ms: ${JSON.stringify(after)} (amber ${amber()})`);
-    noErrors(w);
-    seen.push({ width, fits, off, note, drawn: hintText() });
   }
   const bad = seen.filter(x => x.off.length);
-  console.log(`(pane) ${seen.map(x => `${x.width} px: the note ${x.fits ? "beside" : "on the whole line"}`).join("; ")}`);
-  assert(seen.some(x => x.fits) && seen.some(x => !x.fits), `(pane) (the widths give a note beside the Safety words and one on the whole line: ${seen.map(x => `${x.width} ${x.fits}`).join(", ")})`);
-  assert.deepEqual(bad.map(x => `${x.width} px: ${x.off.slice(0, 2).join("; ")}`), [], `(pane) a note in a docked pane with step 2 on drawn whole at every frame it shows, the Safety words beside it only where it fits there and aside otherwise, back once it's gone (${bad.length} widths off)`);
-  pass(`(pane) "${seen[0].note}" in a docked pane with step 2 on at ${WIDTHS.join(", ")} px: whole at every frame it showed (${seen.map(x => `${x.width}: ${x.fits ? "beside the Safety words" : "the whole line, the Safety words aside"}`).join("; ")}), the Safety words back once it was gone`);
+  console.log(`(pane) ${seen.map(x => `${x.width} px, step ${x.step}: the note ${x.fits ? "beside" : "on the whole line"}`).join("; ")}`);
+  assert(seen.some(x => x.fits) && seen.some(x => !x.fits) && [1, 2].every(s => seen.some(x => x.step === s && !x.fits)), `(pane) (the widths give a note beside the Safety words and one on the whole line, at each step: ${seen.map(x => `${x.width}/${x.step} ${x.fits}`).join(", ")})`);
+  assert.deepEqual(bad.map(x => `${x.width} px, step ${x.step}: ${x.off.slice(0, 2).join("; ")}`), [], `(pane) a note in a docked pane with step 1 or 2 on drawn whole at every frame it shows, the Safety words beside it only where it fits there and aside otherwise, back once it's gone (${bad.length} cases off)`);
+  pass(`(pane) "${seen[0].note}" in a docked pane with step 1 and with step 2 on at ${WIDTHS.join(", ")} px: whole at every frame it showed (${seen.map(x => `${x.width}/${x.step}: ${x.fits ? "beside the Safety words" : "the whole line, the Safety words aside"}`).join("; ")}), the Safety words back once it was gone`);
 }
 
 // ---- step: a step that comes on or changes ends a note on the whole line (REV-FIX-2Cv's issue 3; the lead's call) ----
