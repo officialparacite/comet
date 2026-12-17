@@ -3312,8 +3312,12 @@ export class Monitor {
     // ((FIX-2Cs, item 5) Each path's answer kept while the flow has taken no picture since (its EPOCH), the layout and the
     // picture are the same and none of its touches has lit since (its AT), for the same entry before: the chips and the
     // files Inspector ask for the same held files at every describe until their parts light.)
-    let K = this.mergeKept;
-    if (!K || K.F !== F || K.epoch !== F.epoch || K.L !== L || K.pic !== pic) K = this.mergeKept = { F, epoch: F.epoch, L, pic, map: new Map() };
+    // ((FIX-2Cw, the lead's item; REV-FIX-2Cv's issue 1) Kept by layout in a WeakMap, as FIX-2Ck's f2703c72 keeps the meters'
+    // memo: in a plain field, replaced only when asked again for another layout or picture, it held one layout and its picture
+    // per view through a quiet spell (nothing asks then), after another space was shown and with no space shown.)
+    const KM = this.mergeKeptBy ??= new WeakMap();
+    let K = KM.get(L);
+    if (!K || K.F !== F || K.epoch !== F.epoch || K.pic !== pic) KM.set(L, K = { F, epoch: F.epoch, pic, map: new Map() });
     const kept = K.map;
     return (p, b, key = null) => {
       const k = key ?? rowFor(L, p)?.key;

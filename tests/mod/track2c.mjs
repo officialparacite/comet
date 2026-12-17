@@ -4363,4 +4363,44 @@ if (on(45)) {
   pass("45: survivors' scenes: (a) a dead file read again in the first take after its read's end (the ticks stopped), listed exactly while its row draws the eye and 👁 counts it; (d) a deletion by a just-born process counted by ✕ from that process's part's light");
 }
 
+// ---- 46. ((FIX-2Cw, the lead's item after item 7; REV-FIX-2Cv's issue 1) the merge's memo lets go of its layout ----------
+// (main.js litMerge kept its answers in a plain field naming its layout and picture (FIX-2Cs 946c60a4), replaced only when it
+// was asked again for another: through a quiet spell (no light on its way, so nothing asks), after a relayout, after another
+// space was shown, or with no space shown, one layout and its picture stayed alive per view. ececf260 holds none. Kept by
+// layout in a WeakMap now, as FIX-2Ck's f2703c72 keeps the meters' memo.) ssh writes src/m0..m5.rs again and again for 2 s
+// (rows waiting for their ripples: the chips and the files Inspector ask the merge), then (q) 12 s of pictures with nothing
+// new and a relayout, or (n) the mark cleared (no space shown): after a second more and a collection, every layout the
+// merge was asked for and the view no longer draws is let go (a WeakRef to each). (q) fails on 25a9257a.
+if (on(46)) {
+  const v8 = (await import("node:v8")).default, vm = (await import("node:vm")).default;
+  v8.setFlagsFromString("--expose-gc");
+  const gc = vm.runInNewContext("gc"), collect = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); gc(); gc(); };
+  for (const v of ["q", "n"]) {
+    if (!part(v)) continue;
+    const { w, all, m, take, frames } = await SP.open([SSH]);
+    const asked = [], seenL = new WeakSet(), lm = m.litMerge.bind(m);
+    m.litMerge = L => { if (L && typeof L === "object" && !seenL.has(L)) { seenL.add(L); asked.push(new WeakRef(L)); } return lm(L); };
+    take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950);
+    // (2 s: every 250 ms a picture writing the six files again, their ripples on their way at each one.)
+    for (let i = 0; i < 8; i++) { take(Array.from({ length: 6 }, (_, j) => [SSH, `src/m${j}.rs`, "write", -40 + j * 5])); for (let t = 0; t < 250; t += 50) await all(50); }
+    const during = asked.length;
+    if (v === "q") {
+      // (12 s of pictures with nothing new, then a relayout and a second.)
+      for (let i = 0; i < 48; i++) { take(); for (let t = 0; t < 250; t += 50) await all(50); }
+      S.call(w.root, "event", cx => m.relaySoon(cx));
+      for (let i = 0; i < 20; i++) await all(50);
+    } else {
+      S.setShared("comet.mark", null);
+      for (let i = 0; i < 20; i++) await all(50);
+    }
+    noErrors(w);
+    const drawn = new Set([m.L, m.flow?.L, m.flow?.took].filter(Boolean));
+    await collect();
+    const kept = asked.filter(r => { const L = r.deref(); return L !== undefined && !drawn.has(L); }).length;
+    assert(during >= 2, `(46${v}: ${during} layouts asked of the merge while the files' ripples were on their way)`);
+    assert.equal(kept, 0, `46${v}: ${v === "q" ? "12 s with no light on its way and a relayout" : "the mark cleared, no space shown"}, then a collection: every layout the merge was asked for and the view no longer draws let go (${kept} of ${asked.length} still reachable; 25a9257a: the merge's memo held its last)`);
+  }
+  pass("46: the merge's memo holds no layout the view no longer draws: after a quiet spell and a relayout, and with no space shown, each layout it was asked for let go after a collection");
+}
+
 console.log(`\n${passed} passed`);
