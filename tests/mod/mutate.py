@@ -601,6 +601,11 @@ LIST_SUITES["muts-fix2cz4-gone.json"] = "polish2c.mjs"
 # treedraw.js listRows, listMeters): polish2c.mjs "long" (POLISH_ONLY=long; POLISH_HELD=alertend,alertendback,alertendstaged,
 # alertendfolder,alertendtwo,alertendlong,alertendroot).)
 LIST_SUITES["muts-fix2cz4-alertend.json"] = "polish2c.mjs"
+# ((FIX-2Cz4, item 3; FIX-2Cz3's not-covered) A red folder leaving the layout under the pointer's hold: kept in place (point.js
+# heldTree's OUT) drawn dead and without red from its end, and one a chain took in (its folder holding one folder alone) lit as
+# that chain row is while its file lives (heldTree's stand-in): polish2c.mjs "long" (POLISH_ONLY=long;
+# POLISH_HELD=pfolder,pfolderdeep).)
+LIST_SUITES["muts-fix2cz4-folder.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

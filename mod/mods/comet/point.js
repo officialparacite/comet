@@ -288,8 +288,16 @@ export function heldTree(H, real) {
     const m = members.get(hk);
     if (m) m.push(p); else members.set(hk, [p]);
   }
+  // ((FIX-2Cz4, item 3) A held folder gone from the layout now because a chain took it in (its folder holds one folder alone
+  // now: tree.js lays the run out as one row, `cfg/prod/` where cfg/ and prod/ were) lit as that row is: it lives on in it, red
+  // over a live alert. As OUT it was drawn dead and plain while cfg/prod/.env lived on, red, under it.)
+  let inChain = null;
+  const chained = k => {
+    if (inChain === null) { inChain = new Map(); for (const q of real.rows ?? []) if (Array.isArray(q.chain)) for (const c of q.chain) if (!inChain.has(c)) inChain.set(c, q); }
+    return inChain.get(k) ?? null;
+  };
   for (const r of H.rows) {
-    const now = rr.get(r.key), folded = r.folded;
+    const now = rr.get(r.key) ?? (r.kind === "dir" ? chained(r.key) : null), folded = r.folded;
     if (now) { for (const f in now) if (!PLACE.has(f)) r[f] = now[f]; }
     else Object.assign(r, OUT);
     r.members = members.get(r.key) ?? [];

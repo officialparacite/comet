@@ -1,0 +1,26 @@
+[
+ [
+  "FZ4F-0 comment only (must survive)",
+  "point.js",
+  "  // ((FIX-2Cz4, item 3) A held folder gone from the layout now because a chain took it in (its folder holds one folder alone",
+  "  // ((FIX-2Cz4, item 3) And a held folder gone from the layout now because a chain took it in (its folder holds one folder alone"
+ ],
+ [
+  "FZ4F-1 a kept row keeps its folder's red mark (OUT without sensIn) (an equivalent by what's drawn: OUT's colour null draws a folder plain, and the readers of sensIn itself, turnLook, partLooks, redWaits and rowmove's alarm, look at rows whose light waits, apart or coming, which a kept row with no light never is: survives)",
+  "point.js",
+  "dead: true, held: false, unlit: true, sens: false, sensIn: false };",
+  "dead: true, held: false, unlit: true, sens: false };"
+ ],
+ [
+  "FZ4F-2 no stand-in: a folder a chain took in kept as gone from the layout (15699ea0: cfg/ dead and plain from app.toml's death while cfg/prod/.env lives on, red, under it)",
+  "point.js",
+  "const now = rr.get(r.key) ?? (r.kind === \"dir\" ? chained(r.key) : null), folded = r.folded;",
+  "const now = rr.get(r.key), folded = r.folded;"
+ ],
+ [
+  "FZ4F-3 a kept folder keeps its red (OUT without its colour and sensIn: prod/ red past its end, ⚠ 0)",
+  "point.js",
+  "const OUT = { by: null, color: null, did: null, gone: null, ticks: 0, meter: 0, goal: 0, dead: true, held: false, unlit: true, sens: false, sensIn: false };",
+  "const OUT = { by: null, did: null, gone: null, ticks: 0, meter: 0, goal: 0, dead: true, held: false, unlit: true, sens: false };"
+ ]
+]

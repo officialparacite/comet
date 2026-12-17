@@ -2077,6 +2077,106 @@ if (on("long")) {
     assert(judged >= 60 && JSON.parse(strips[0]).alert === (TWO ? "2" : "1") && (!STAGED || m.pic?.seq === seq) && m.L !== L0 && (!LONG || JSON.parse(strips.at(-1)).read === "0"), `(held, ${way}) (${judged} frames judged past the end; the strip ${strips.join(" then ")}; ${STAGED ? `seq ${m.pic?.seq}; ` : ""}a layout after the hold)`);
     pass(`(FIX-2Cz4) an alert's look ending while his wheel holds the tree (${way}: ${FOLD ? "its row's life ending with it, cfg/ living on" : "its row living on, ls -la's details read"}${AWAY ? ", a layout drawn back" : STAGED ? ", a picture's stages waiting behind it" : TWO ? ", a second alert under cfg/ lasting past the hold" : LONG ? `${ROOT ? ", .env right under the space row" : ""}, its row's end ${Math.round(envEnd - AE)} ms later in the same hold` : ""}): its red goes at its end (.env${FOLD ? " drawn dead" : " plain and counted"}, ${TWO ? "cfg/ and .key still red" : ROOT ? "the space row plain" : "cfg/ plain"}${LONG ? `; at its row's end drawn dead, red no more` : ""}), ⚠ drops then, the strip ${strips.join(" then ")}`);
   }
+  // ((FIX-2Cz4, item 3; FIX-2Cz3's not-covered) A red folder that leaves the layout while the pointer's hold keeps the tree:
+  // point.js heldTree keeps it in place as an OUT row once gone from the layout now, its red (sensIn, as `sens` for its file)
+  // cleared, drawn dead (life.js lifeOf: `dead`). In the scenes before, no red folder left the layout (cfg/ right under the
+  // space row turns gray there: fold back keeps the first level), so OUT's sensIn had no check. Cat reads cfg/prod/.env (an
+  // alert), nvim writes src/f0.rs and cfg/app.toml, and src/f1.rs 2 s after cat's read; the pane drawn throughout, the pointer
+  // rests on src/f1.rs's row from a second before .env's end to 1.5 s after it, then leaves the tree for the hold's grace, its
+  // leftovers and its let-go, and a second on. By WAY: "pfolderdeep", app.toml written with src/f1.rs, so cfg/ lives on
+  // (plain once .env is gone) and prod/ (red, a level under it) leaves the layout with .env at its death's layout; "pfolder",
+  // app.toml written before cat's read, so at app.toml's death's layout (under the hold, before .env's end) cfg/ holds prod/
+  // alone and leaves the layout as a row, the chain cfg/prod/ taking its place (red while .env lives, gray after). At every
+  // 16 ms frame, judged by what's drawn (each row's ops red or not) and what Herdr shows (shown.mjs), each row found by its key
+  // before the hold: before .env's end cfg/, prod/ and .env drawn alive and red, ⚠ 1; from 40 ms past it (its death's layout
+  // come under the hold) none of them red, the rows kept by the hold or going too, ⚠ 0 and 👁 0; each row 40 ms past its own
+  // end drawn dead (at the dead level or below, no loop), gray or gone. 15699ea0 (and 6011f993) kept "pfolder"'s cfg/ as a row
+  // gone from the layout (point.js OUT): drawn dead and plain from app.toml's death while .env lived on, red, under it.)
+  for (const way of ["pfolder", "pfolderdeep"]) {
+    if (process.env.POLISH_HELD && !process.env.POLISH_HELD.split(",").includes(way)) continue;
+    const DEEPW = way === "pfolderdeep", DEEP = "cfg/prod/.env", APP = "cfg/app.toml", DEAD = LF.DIE_FRAC * LF.LIFE_LOW, tt = [];
+    let TC = null, seq = 0;
+    // (The picture after nvim's touches TT at T, with cat's read of cfg/prod/.env at TC.)
+    const fpic = T => {
+      const p = pic(T, ++seq, 1, TC !== null), nv = p.procs[0], q = [...tt].sort((a, b) => a[1] - b[1]);
+      nv.trail = q.map(([f, t]) => [f, t]); nv.files = q.map(([f, t]) => [f, 1, t]); nv.places = q.map(([f, t]) => [f, "write", t]); nv.at = q.at(-1)[0];
+      p.files = q.map(([f, t]) => ({ path: f, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
+      if (TC !== null) {
+        const ct = p.procs.find(x => x.id === CT);
+        Object.assign(ct, { started: TC - 50, at: DEEP, argv: ["cat", DEEP], trail: [[DEEP, TC]], places: [[DEEP, "read", TC]] });
+        p.files.push({ path: DEEP, did: "read", last: TC, score: 1, who: [[CT, "read", 1, TC, { read: TC }]], sensitive: true });
+        p.alerts = [{ path: DEEP, proc: CT, at: TC }];
+      }
+      return p;
+    };
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor(), sim = shown(w);
+    await w.frame(100);
+    tt.push(["src/f0.rs", H().clock - 10]); w.core.push(fpic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50);
+    if (!DEEPW) { tt.push([APP, H().clock - 10]); w.core.push(fpic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    TC = H().clock - 10; w.core.push(fpic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50);
+    await w.lights();
+    for (let i = 0; i < 125; i++) await w.frame(16);
+    tt.push(["src/f1.rs", H().clock - 10]);
+    if (DEEPW) tt.push([APP, H().clock - 10]);
+    w.core.push(fpic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50);
+    await w.lights();
+    for (let i = 0; i < 10; i++) await w.frame(50);
+    const envKey = m.L.rowOf.get(DEEP), prodKey = m.L.row.get(envKey)?.parent ?? null, cfgKey = prodKey == null ? null : m.L.row.get(prodKey)?.parent ?? null, f1Key = m.L.rowOf.get("src/f1.rs");
+    const endOf = k => m.lifeEnds()?.get(k), EV = endOf(envKey), R0 = k => m.L.row.get(k);
+    // (Each row by its key before the hold, with its end then.)
+    const NAMES = [["cfg/", cfgKey], ["prod/", prodKey], [DEEP, envKey]], END0 = new Map(NAMES.map(([, k]) => [k, endOf(k)]));
+    assert(R0(envKey)?.sens && R0(prodKey)?.sensIn && R0(prodKey)?.name === "prod" && R0(cfgKey)?.sensIn && R0(cfgKey)?.name === "cfg" && Math.abs(END0.get(prodKey) - EV) < 50 && (DEEPW ? END0.get(cfgKey) - EV >= 1600 : Math.abs(END0.get(cfgKey) - EV) < 50) && endOf(f1Key) - EV >= 1600 && EV - m.now() > 1500, `(held, ${way}) (cfg/prod/.env red, prod/ and cfg/ red above it, prod/ ending with it, cfg/ ${Math.round(END0.get(cfgKey) - EV)} ms after it, src/f1.rs ${Math.round(endOf(f1Key) - EV)} ms after; .env ends in ${Math.round(EV - m.now())} ms)`);
+    while (m.now() < EV - 1000) await w.frame(16);
+    { const b = showRow(m, f1Key); await w.pointAt({ x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }); }
+    assert(m.lifeHolds().tree, `(held, ${way}) (the pointer on a row holds the tree)`);
+    // (OUT: each row's first moment kept by the hold as gone from the layout now, ms past .env's end.)
+    const bad = [], strips = [], OUT = new Map();
+    let judged = 0, chainSeen = false;
+    const redIn = n => Boolean(n) && typeof n === "object" && ((n.ops ?? []).some(o => o.slice(1).includes(RED_C)) || (n.kidsResolved ?? n.kids ?? []).some(redIn));
+    const lifeIn = (t, id) => t.all.find(n => S.idOf(n) === id && !w.ancestors(n, t).some(u => S.idOf(u) === "files-list")) ?? null;
+    const judge = () => {
+      const now = m.now(), tr = w.tree(), d = drawnOf(w), pe = now - EV, tag = `+${Math.round(pe)} ms past .env's end`;
+      if (strips.at(-1) !== JSON.stringify(d)) strips.push(JSON.stringify(d));
+      for (const [, k] of NAMES) if (m.L?.row?.get(k)?.dead === true && !OUT.has(k)) OUT.set(k, pe);
+      if (m.treeReal?.row?.get(prodKey)?.chain?.includes?.(cfgKey) && m.L?.held) chainSeen = true;
+      if (pe > -40 && pe < 40) return;
+      if (pe <= -40) {
+        for (const [name, k] of NAMES) {
+          const el = w.byId(`row:${k}`, tr), nd = lifeIn(tr, `life:${k}`), lv = nd ? sim.at(nd, "opacity") ?? 1 : null, lp = Boolean(nd) && (nd.kidsResolved ?? nd.kids ?? []).some(x => x && typeof x === "object" && (x.ops ?? []).some(o => o[0] === "loop"));
+          if (!(el && redIn(el))) bad.push(`${tag}: ${name} ${el ? "plain" : "not drawn"} before .env's end${m.L?.row?.get(k)?.dead === true ? " (kept by the hold, gone from the layout now)" : ""}`);
+          if (!(nd && (lp || lv > DEAD + 1e-6))) bad.push(`${tag}: ${name} drawn dead before .env's end${nd ? ` (shown at ${Number(lv).toFixed(3)})` : ""}${m.L?.row?.get(k)?.dead === true ? " (kept by the hold, gone from the layout now)" : ""}`);
+        }
+        if (d.alert !== "1") bad.push(`${tag}: ⚠ ${d.alert} before .env's end`);
+        return;
+      }
+      judged++;
+      for (const [name, k] of NAMES) {
+        const el = w.byId(`row:${k}`, tr), r = m.L?.row?.get(k), how = r?.dead === true ? "kept by the hold, gone from the layout now" : r ? (r.gray ? "gray in the layout" : "in the layout") : "going";
+        if (el && redIn(el)) bad.push(`${tag}: ${name} drawn red (${how}; ⚠ ${d.alert})`);
+        if (w.ids(x => x.startsWith(`meter:row:${k}~`), tr).some(id => redIn(w.byId(id, tr)))) bad.push(`${tag}: ${name}'s meter drawn red (${how})`);
+        if (!(now - END0.get(k) >= 40)) continue;
+        const nd = r?.gray ? null : lifeIn(tr, `life:${k}`), lv = nd ? sim.at(nd, "opacity") ?? 1 : null, lp = Boolean(nd) && (nd.kidsResolved ?? nd.kids ?? []).some(x => x && typeof x === "object" && (x.ops ?? []).some(o => o[0] === "loop"));
+        if (nd && (lv > DEAD + 1e-6 || lp)) bad.push(`${tag}: ${name} ${Math.round(now - END0.get(k))} ms past its end drawn alive (${how}; shown at ${Number(lv).toFixed(3)}${lp ? ", flickering" : ""})`);
+      }
+      if (d.alert !== "0" || d.read !== "0") bad.push(`${tag}: ⚠ ${d.alert}, 👁 ${d.read} past .env's end`);
+    };
+    judge();
+    while (m.now() < EV + 1500) { await w.frame(16); judge(); }
+    assert(m.lifeHolds().tree && m.L?.held, `(held, ${way}) (the pointer still holds the tree, a held layout drawn)`);
+    const outAt = NAMES.filter(([, k]) => OUT.has(k)).map(([n, k]) => `${n} from ${Math.round(OUT.get(k))} ms`);
+    await w.leaveCanvas();
+    let free = null;
+    for (let i = 0; i < 125 && free === null; i++) { await w.frame(16); judge(); if (!m.holds?.tree && !m.L?.held) free = m.now(); }
+    for (let i = 0; i < 62; i++) { await w.frame(16); judge(); }
+    noErrors(w);
+    assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) with the pointer resting on a row from a second before cfg/prod/.env's end to 1.5 s after it, then off the tree to the hold's let-go and a second on: cfg/, prod/ and .env alive and red before .env's end; from 40 ms past it none red (${DEEPW ? "prod/ and .env" : ".env"} kept by the hold once gone from the layout, then going), each dead from its end, ⚠ 0 and 👁 0 (${bad.length} off)`);
+    // (Kept by the hold as gone from the layout (OUT), from .env's end: "pfolderdeep" prod/ and .env, cfg/ never; "pfolder" cfg/
+    // and .env (cfg/ standing for the chain cfg/prod/ until then, the chain gray after: prod/ stands for it), prod/ never.)
+    const outOk = k => OUT.has(k) && OUT.get(k) >= 0;
+    assert(outOk(envKey) && (DEEPW ? outOk(prodKey) && !OUT.has(cfgKey) : outOk(cfgKey) && !OUT.has(prodKey) && chainSeen) && free !== null && judged >= 100, `(held, ${way}) (kept by the hold once gone from the layout: ${outAt.join(", ") || "none"} past .env's end${DEEPW ? "" : `; the chain cfg/prod/ ${chainSeen ? "laid out" : "never laid out"} under the hold`}; the hold let go ${free === null ? "never" : `${Math.round(free - EV)} ms past .env's end`}; ${judged} frames judged)`);
+    pass(`(FIX-2Cz4) a red folder leaving the layout under the pointer's hold (${way}: ${DEEPW ? "at cfg/prod/.env's death's layout prod/ goes with it, cfg/ living on" : "at app.toml's death's layout cfg/ goes as a row, the chain cfg/prod/ in its place (red while .env lives, gray after)"}): ${DEEPW ? "prod/ and" : "cfg/, lit with the chain while .env lived, and"} .env kept by the hold from their end (${outAt.join(", ")}) drawn dead, red no more (OUT's sensIn and sens), and so as the hold lets go; the strip ${strips.join(" then ")}`);
+  }
 }
 
 // ---- unfold: a files row whose tree row changes takes its new row's life at once (REV-POLISH-2Cd's issue 1, his reel) -------
