@@ -87,6 +87,10 @@
 // ((FIX-2Cy4, item 2; REV-FIX-2Cy3's Medium 1) 9's pointer-on-the-group way judges the row against the chips in every frame,
 //    the hold's too, and reads it on after the pointer leaves until it's gone (b78d6904: the held row gone from the layout
 //    drawn dead with the hold's ×6 +60 from +16 ms, its pill and hint ×6, and ×6 while it left).)
+// ((FIX-2Cy4, item 3; REV-FIX-2Cy3's Low 3) 16. a group a layout made while away dropped (the e8 core: pictures taken off screen),
+//    on the first frame back: its row, if drawn, says what the chips count, and its meter goes with it (b78d6904: `×6 +60` at
+//    full strength beside the write chip's 11, fading 250 ms with them); settled, a group the person saw leaves fading with
+//    the numbers its last frames showed.)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -1088,6 +1092,74 @@ if (on(15)) {
     noErrors(w);
   }
   MP.loopCheck = lc0;
+}
+// ---- 16. (FIX-2Cy4, item 3) a folded row a layout made while away dropped, on the first frame back ----------------------
+// (REV-FIX-2Cy3's leave0.mjs scene: a docked pane on the e8 fake core (pictures taken while it's off screen), six numbered
+// folders of ten (run1/ to run6/: one group row, `run…/ ×6 +60`), the 50 in run1-5 running out while away; a picture taken
+// away after that (a new file in src/zz/) lays the tree out without the group; then back. b78d6904 drew the group row leaving
+// on the first frame back at full strength with its numbers from before the spell, `×6 +60` beside the write chip's 11, and
+// faded it out over 250 ms with them: nobody saw it leave, and its numbers weren't true any more. In every frame from the
+// first back, the group's row, if drawn, says what the chips count (×1 +10), and its meter is drawn with it or not at all.
+// Dead boxes go and gray. SETTLED: no spell, the 50 run out on screen: the group's row, which the person saw, leaves at its
+// death's layout with the numbers its last frames showed and fades out (the lead's call), drawn so in some frame.)
+if (on(16)) {
+  const FK = await import("./fakecore.mjs");
+  for (const [dead, settled] of [["go", false], ["gray", false], ["go", true]]) {
+    const SPID = "sp0c9a7e5b2d4f6081a3c5e7d9b1f2a40", FOLD = "/Users/owner/work/hl", C0 = T0 + 600_000;
+    const SP = { id: SPID, index: 1, name: "hl", named: true, folder: FOLD, machine: null, branch: "main", active: true, status: "working", tabs: [{ id: "tb1", index: 1, name: "1", active: true }] };
+    const PANES = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+    const w = await world({ spaces: [SP], start: false, history: 0, props: {}, panes: PANES, claim: false, opened: [SP.id], zoom: 0.75, clock: C0, focused: { space: SP.id, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" },
+      shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: SP.id } }, "comet.show.busy": false, "comet.dead": dead, "comet.rowlife": 10, layout: "ram" } });
+    const core = w.core, series = new Map();
+    core.e8 = true;
+    core.series = { get: k => { let X = series.get(k); if (!X) series.set(k, X = FK.changesSeries([60000, 4])); return X; }, set: (k, v) => series.set(k, v), clear: () => series.clear(), has: k => series.has(k) };
+    const nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`, T1 = C0 + 200, touches = new Map(), D = T1 + 2500;
+    // (Picture SEQ at T of TOUCHES (path -> nvim's write at its time), in SP.)
+    const pic16 = (T, seq) => { const list = [...touches].sort((a, b) => a[1] - b[1]);
+      return { comet: 1, kind: "picture", seq, at: T, space: { id: SPID, name: "hl", folder: FOLD }, procs: [proc(NV, "nvim", { started: T0 - 300_000, at: list.at(-1)[0], trail: list.slice(-200), files: list.map(([p, t]) => [p, 1, t]), places: list.map(([p, t]) => [p, "write", t]) })],
+        files: list.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 }; };
+    for (let i = 0; i < 60; i++) touches.set(`src/run${Math.floor(i / 10) + 1}/${nm(i)}`, i < 50 ? D - 10000 + 10 * i : T1 - 500 + 10 * (i - 50));
+    core.push(pic16(T1, 1));
+    const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
+    let shown = true;
+    const frame = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); if (shown) { S.draw(pane); await S.settle(); } };
+    await frame(); await w.resize(605 * 0.75, 775 * 0.75); await frame(100);
+    const m = pane.monitor;
+    while (w.h.clock < T1 + 1000) await frame(50);
+    const gk = (m.L?.rows ?? []).find(r => r.group > 0)?.key ?? null, as0 = gk ? folded9(w, gk) : null;
+    assert(gk && as0?.times === "6" && as0.pill === "+60", `(16: the group row ×6 +60 as the pane goes: ${gk}, ${JSON.stringify(as0)})`);
+    if (settled) {
+      // (On screen: until the group's last frame before its death's layout, then each frame as it leaves.)
+      const L0 = m.L, seen16 = [];
+      while (m.L?.row?.get(gk) && w.h.clock < D + 3000) await frame(16);
+      for (let j = 0; j < 30; j++) { const a = folded9(w, gk); seen16.push({ at: w.h.clock - D, as: a, leaving: Boolean(m.list?.rowMove?.leave?.get(gk)) }); if (!a) break; await frame(16); }
+      const out16 = seen16.filter(f => f.as && f.leaving);
+      judge(m.L !== L0 && !m.L?.row?.get(gk) && out16.length > 0 && out16.every(f => f.as.times === "6" && f.as.pill === "+60") && seen16.at(-1).as === null,
+        `16. Dead boxes ${dead}, settled (no spell): the group's row leaves at its death's layout drawn with the numbers its last frames showed (×6 +60) in ${out16.length} frames, then gone`,
+        `16. Dead boxes ${dead}, settled (no spell): the group's row the person saw leaves at its death's layout with the numbers its last frames showed and fades out (treedraw.js listRows: only a first frame back's layout drops a leaving folded row at once); drawn leaving in ${out16.length} frames: ${JSON.stringify(seen16.slice(0, 6).map(f => [f.at, f.as && `×${f.as.times} ${f.as.pill}`, f.leaving]))}`);
+      noErrors(w);
+      continue;
+    }
+    shown = false; S.setShared("layout", "comet");
+    const off = w.h.clock;
+    let pushed = false;
+    while (w.h.clock < off + 4000) {
+      await frame(250);
+      if (!pushed && w.h.clock > D + 500) { pushed = true; touches.set("src/zz/new.rs", w.h.clock - 20); core.push(pic16(w.h.clock, 2)); core.pictures.splice(0, core.pictures.length - 1); await frame(0); }
+    }
+    assert(m.hidSpell === true && m.pic?.seq === 2 && !m.L?.row?.get(gk), `(16: away, the picture after the deaths taken and laid out without the group: ${m.hidSpell}, ${m.pic?.seq}, ${Boolean(m.L?.row?.get(gk))})`);
+    shown = true; S.setShared("layout", "ram"); S.call(pane, "event", cx => cx.notify());
+    const back = w.h.clock, frames = [];
+    const meterOf = () => w.ids(id => id.startsWith(`meter:row:${gk}~`)).length;
+    await frame(0);
+    frames.push({ at: 0, chips: drawnOf(w), as: folded9(w, gk), meters: meterOf() });
+    for (let j = 0; j < 30; j++) { await frame(16); frames.push({ at: w.h.clock - back, chips: drawnOf(w), as: folded9(w, gk), meters: meterOf() }); }
+    const off16 = frames.filter(f => (f.as !== null && !(f.as.times === "1" && f.as.pill === "+10")) || (f.as === null && f.meters > 0));
+    judge(off16.length === 0 && frames[0].chips.write === "11",
+      `16. Dead boxes ${dead}: a group a layout made while away dropped isn't drawn on the first frame back with its numbers from before the spell (the write chip ${frames[0].chips.write}; the row ${frames.some(f => f.as !== null) ? "drawn as the chips count it" : "not drawn"} in ${frames.length} frames to +${frames.at(-1).at} ms)`,
+      `16. Dead boxes ${dead}: a group a layout made while away dropped, on the first frame back: in every frame its row, if drawn, says what the chips count (×1 +10), its meter only with it (treedraw.js listRows: a folded row leaving with no numbers kept for it on a layout drawn on a first frame back goes at once); ${off16.length} of ${frames.length} frames differ: ${JSON.stringify(off16.slice(0, 4).map(f => [f.at, f.chips.write, f.as && `×${f.as.times} ${f.as.pill}`, f.meters]))}`);
+    noErrors(w);
+  }
 }
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);

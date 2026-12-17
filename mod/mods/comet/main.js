@@ -5191,7 +5191,8 @@ export class Monitor {
       life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r), shows: this.list.shows(),
       // ((FIX-2Cy2, item 2) On a layout drawn on a first frame back, a folded row's own numbers as the live counts hold them.)
       // ((FIX-2Cy4, item 1) And on any tree layout a folded row whose light waits (foldNow), as the chips count its files.)
-      fold: this.foldFn ??= r => this.foldNow(r) });
+      // ((Item 3) BACK: a layout drawn on a first frame back, where a folded row leaving with no numbers kept for it goes at once.)
+      fold: this.foldFn ??= r => this.foldNow(r), back: BACK_LAYOUTS.has(this.L) });
     pruneWas(this.rowsWas, this.L);
     // ((FIX-2Ca, item 2) A turn of the flow (the narrowing ended, (item 3) or changed) holds until its rows are drawn:
     // flow.js drew.)

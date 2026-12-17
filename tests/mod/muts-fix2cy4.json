@@ -14,8 +14,8 @@
  [
   "FXY4-2 item 1: listWorld's fold on a layout drawn on a first frame back only (the rows drawn with the layout's numbers on a settled one)",
   "main.js",
-  "      fold: this.foldFn ??= r => this.foldNow(r) });\n",
-  "      fold: BACK_LAYOUTS.has(this.L) ? this.foldFn ??= r => this.foldNow(r) : null });\n"
+  "      fold: this.foldFn ??= r => this.foldNow(r), back: BACK_LAYOUTS.has(this.L) });\n",
+  "      fold: BACK_LAYOUTS.has(this.L) ? this.foldFn ??= r => this.foldNow(r) : null, back: BACK_LAYOUTS.has(this.L) });\n"
  ],
  [
   "FXY4-3 item 1: a held member's kind as its entry is now (rg's reread files gave the meter a read segment and icon beside the read chip's 0)",
@@ -112,5 +112,23 @@
   "main.js",
   "    if (!r || r.slot != null || this.L?.row?.get?.(r.key) !== r) return r;\n    const fo = r.dead === true",
   "    if (!r || r.slot != null || !foldsFiles(r) || this.L?.row?.get?.(r.key) !== r) return r;\n    const fo = r.dead === true"
+ ],
+ [
+  "FXY4-19 item 3: a folded row a layout made while away dropped drawn leaving on the first frame back (b78d6904: the dissolved group `×6 +60` at full strength beside the write chip's 11, fading 250 ms with them)",
+  "treedraw.js",
+  "    if (!fo && ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n",
+  ""
+ ],
+ [
+  "FXY4-20 item 3: every folded row leaving with no numbers kept goes at once, on a settled layout too (one drawn with its own numbers last frames stops fading out)",
+  "treedraw.js",
+  "    if (!fo && ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n",
+  "    if (!fo && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n"
+ ],
+ [
+  "FXY4-21 item 3: a folded row leaving on a first frame back's layout goes at once even with the numbers its last frames showed kept (survives, named: no suite's scene has a folded row leave on a first frame back with numbers kept from frames before the spell: a row drawn with fold numbers when the pane went, its record kept since)",
+  "treedraw.js",
+  "    if (!fo && ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n",
+  "    if (ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n"
  ]
 ]
