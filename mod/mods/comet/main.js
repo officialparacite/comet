@@ -5425,10 +5425,14 @@ export class Monitor {
     if (got && got.now === F.now && got.n === wait.size) return got.set;
     const under = new Set();
     for (const r of L.rows ?? []) if (r.parent != null && red(r)) under.add(r.parent);
+    // ((FIX-2Cv6, item 1) A red row drawn red already while its last part's light waits (partLooks: one alert's process lit,
+    // another's touch still to come; its record APART and red, for a row apart now: PART_SIGS) leads its red parents as a lit
+    // one does: cfg/ turned red 208 ms after cfg/.env, with the second alert's light.)
+    const PS = this.partSigs?.get(L) ?? null, drawnRed = k => PS !== null && PS.has(k) && this.rowsWas?.get(k)?.apart === true && this.rowsWas.get(k).sens === true;
     let held = null, lit = null;
     for (const r of L.rows ?? []) {
       if (!(r.sens && r.live) && !(r.sensIn && !under.has(r.key))) continue;
-      const w = wait.has(r.key);
+      const w = wait.has(r.key) && !drawnRed(r.key);
       for (let p = r.parent; p != null; p = R.get(p)?.parent ?? null) {
         if (!R.get(p)?.sensIn) break;
         if (w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);
@@ -5767,9 +5771,23 @@ export class Monitor {
       sig.set(k, s);
       if (S !== null && S.get(k) === s) continue;
       const kinds = this.list?.kindsOf?.(r) ?? null, cur = r.kind === "file" && Array.isArray(kinds) && kinds.length > 1 ? kinds : partsOf(r);
-      if (!cur.some(p => !pend.has(p.id))) continue;
       const was = k === root && this.rootWas?.has(k) ? this.rootWas : (this.rowsWas ??= new Map()), rec = was.get(k) ?? null;
-      const t = turnLook(r, rec, pend, kinds, colorOf, this.ownPart(r, id => !pend.has(id), colorOf), true);
+      // ((FIX-2Cv6, item 1; REV-FIX-2Cv4's issue 1, older; the lead's rule: no alert waits longer than it must) A file row whose
+      // drawn parts are all still to come, none of it drawn before, is drawn (OWN) as the processes of its own ripples lit so
+      // far did it (TOLD: each ripple's own and carried parts; LIT: one of those with nothing still to come): cat-a and cat-b
+      // read cfg/.env 200 ms apart, cat-b's touch took cat-a's ripple on before it started, the row's one read part was
+      // cat-b's, and the row stayed plain from cat-a's light (⚠ and the files Inspector counting it red) until cat-b's,
+      // 216 ms on. Only those: a process with no part on its way (an alert's row lit and dead long since) stands in for
+      // nothing, nor does a part drawn before (the row as last drawn stays, as ever).)
+      const told = new Set();
+      for (const x of F.ripples) if (x.key === k && !x.mid && typeof x.by === "string") { told.add(x.by); for (const a of x.also ?? []) told.add(a.id); }
+      const lit = id => told.has(id) && !pend.has(id), lit0 = cur.some(p => !pend.has(p.id));
+      const own = !lit0 && r.kind === "file" && !partsOf(rec).length ? this.ownPart(r, lit, colorOf) : null;
+      if (!lit0 && !cur.some(p => own?.(p.k))) continue;
+      const t = turnLook(r, rec, pend, kinds, colorOf, lit0 ? this.ownPart(r, id => !pend.has(id), colorOf) : own, true);
+      // ((FIX-2Cv6, item 1) And red once a process whose alert names its file has lit (the view's alerts: lens.js alertsThrough),
+      // as a lone alert's row is at its ripple: turnLook holds the red while the row's newest toucher waits.)
+      if (r.kind === "file" && r.sens && !t.sens && alertsThrough(pic, L.lens).some(a => typeof a?.proc === "string" && lit(a.proc) && (r.members ?? []).includes(a.path))) { t.sens = true; t.color = RED; }
       t.apart = true;
       was.set(k, t);
       const M = this.metersWas ??= new Map(), m = M.get(r.id);

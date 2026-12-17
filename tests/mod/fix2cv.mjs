@@ -110,6 +110,17 @@
 //          past it (an alert's, the picked, the pointed at), the words still in the row's four lines at the window's
 //          narrowest. capwords at 900 px too, and words giving the cap's most name the firm ones. (2e5faef3: "(an alert's
 //          always shows)", the picked and pointed-at ones not named.)
+// (Part FIX-2Cv6, Dec 18 2026) REV-FIX-2Cv4's findings on FIX-2Cv5's head (55344d63), each judged by what's drawn and each
+// failing there (or on an older build for an older fault):
+//   capnum (the review's issue 1, older: ececf260 too) Two alerts reading one file 200 ms apart, the second's touch taking the
+//          first's ripple on before it starts: the file's row and its red folder drawn red from the first alert's ripple
+//          frame, as a lone alert's are (main.js partLooks: the row drawn as the processes of its own ripples lit so far did
+//          it; redWaits). (55344d63: both red only with the second's ripple, 216 ms on, while ⚠ and the files Inspector
+//          counted it red from the first's.)
+//   red    (item 1's guard) A process with no part on its way stands in for nothing: an alert's row lit and dead long since,
+//          two alerts on it 200 ms apart, in the tree and the whole-space view; the files Inspector's row and ⚠ from the
+//          first new one's ripple frame, never before, ⚠ never falling, the whole-space view's row red from it. (The review's
+//          fixR: drawn 792 ms early, ⚠ 1, 0, 1; 55344d63: the whole-space view's row red 192 ms late.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -1754,8 +1765,9 @@ if (on("capnum")) {
       return el;
     };
     // (Every frame: each firm one's touched row as drawn: red (an alert's cfg/.env), or in pk's colour (obj/q.o: drawn at its
-    // ripple's way to obj/, lit as the ripple arrives).)
+    // ripple's way to obj/, lit as the ripple arrives).) ((FIX-2Cv6, item 1) And the red folder above cfg/.env, cfg/ (DIR).)
     const rowEl = (t, path) => { const k = m.L?.rowOf?.get(path), r = k === undefined ? null : m.L.row?.get(k); return r ? t.all.find(n => S.idOf(n) === r.id) ?? null : null; };
+    const DIR = "cfg/", dirEl = (t, path) => { const k = m.L?.rowOf?.get(path), r = k === undefined ? null : m.L.row?.get(k), p = r?.parent == null ? null : m.L.row.get(r.parent); return p ? t.all.find(n => S.idOf(n) === p.id) ?? null : null; };
     const inColor = (el, c) => Boolean(el && c) && walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && v.toLowerCase().startsWith(String(c).toLowerCase()))));
     const lit = new Map();
     let k = 0, acted = null;
@@ -1767,6 +1779,7 @@ if (on("capnum")) {
       }
       const t = await w.frame(FRAME);
       for (const x of firm) if (!lit.has(x.row)) { const e = rowEl(t, x.row); if (x.row === ENV ? anyRed(e) : inColor(e, color)) lit.set(x.row, rel()); }
+      if (sc.cats.length && !lit.has(DIR) && anyRed(dirEl(t, ENV))) lit.set(DIR, rel());
     }
     noErrors(w);
     const off = [], at = d => `at ${d.t.toFixed(3)} s`;
@@ -1786,14 +1799,15 @@ if (on("capnum")) {
     // (A cut one fades only down: old-1 and old-2 never touch again, so nothing brings them back up.)
     for (let i = 1; i < D.length; i++) for (const [id, l] of D[i].cuts) { const was = D[i - 1].cuts.find(x => x[0] === id); if (was && l > was[1] + 0.01) off.push(`${id.split("@")[0]} cut and back up ${was[1].toFixed(2)} -> ${l.toFixed(2)} ${at(D[i])}`); }
     // (Each firm one's touched row: lit from its ripple's frame, GROW_MS and RIPPLE_MS after its picture's take (its cable
-    // born there, landed GROW_MS on, the ripple RIPPLE_MS from `/`), a frame or two's slack. The red row of two alerts, the
-    // second's touch coming before the first's ripple arrives ((a), (b)): from the first's ripple's frame, by the second's at
-    // the latest (as built, the row's red comes with the second's ripple, 216 ms on: FIX-2Cv5's report, found).)
+    // born there, landed GROW_MS on, the ripple RIPPLE_MS from `/`), a frame or two's slack.) ((FIX-2Cv6, item 1; REV-FIX-2Cv4's
+    // issue 1) The red row of two alerts, the second's touch coming before the first's ripple arrives ((a), (b)), from the
+    // first's ripple's frame, as a lone alert's is, and its red folder cfg/ with it: before, both came with the second's
+    // ripple, 216 ms on (main.js partLooks, redWaits).)
     const told = [];
-    for (const row of new Set(firm.map(x => x.row))) {
-      const arr = firm.filter(x => x.row === row).map(x => { const tk = takes.get(3000 + x.k0); return tk === undefined ? NaN : rel(tk) + (GROW + RIP) / 1000; }).sort((a, b) => a - b);
-      const lo = arr[0], hi = Math.max(...arr.filter(a => a - (GROW + RIP) / 1000 < lo)), got = lit.get(row) ?? null;
-      const name = row === ENV ? `${ENV}'s red row` : `${row}'s row`, how = row === ENV ? "drawn red" : "lit";
+    for (const row of [...new Set(firm.map(x => x.row)), ...(sc.cats.length ? [DIR] : [])]) {
+      const arr = firm.filter(x => x.row === (row === DIR ? ENV : row)).map(x => { const tk = takes.get(3000 + x.k0); return tk === undefined ? NaN : rel(tk) + (GROW + RIP) / 1000; }).sort((a, b) => a - b);
+      const lo = arr[0], hi = lo, got = lit.get(row) ?? null;
+      const name = row === ENV ? `${ENV}'s red row` : row === DIR ? `${DIR}'s red row (the folder above ${ENV})` : `${row}'s row`, how = row === ENV || row === DIR ? "drawn red" : "lit";
       if (got === null) off.push(`${name} never ${how}`);
       else if (!(got <= hi + (2 * FRAME + 1) / 1000)) off.push(`${name} ${how} at ${got.toFixed(3)} s, its ripple's frame ${hi.toFixed(3)} s (${Math.round((got - hi) * 1000)} ms late)`);
       else if (!(got >= lo - (FRAME + 1) / 1000)) off.push(`${name} ${how} at ${got.toFixed(3)} s, before its ripple's frame ${lo.toFixed(3)} s`);
@@ -1806,8 +1820,92 @@ if (on("capnum")) {
     seen.push({ what, off: [...new Set(off)], waited: [...waited, ...told, ...(rs ? [rs] : [])], most: Math.max(...D.map(d => d.placed)) });
   }
   for (const x of seen) console.log(`(capnum) ${x.what}: ${x.waited.join(", ")}; at most ${x.most} placed${x.off.length ? `; off: ${x.off.slice(0, 2).join("; ")} (${x.off.length})` : ""}`);
-  assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 3).join("; ")} (${x.off.length} draws off)`), [], `(capnum) at every Circles draw each firm one (an alert's, the picked, the pointed) drawn from its picture's take, growing, its touched row lit from its ripple's frame (the alert's red); at most ${CAP} placed besides the cut ones fading; a non-firm newcomer first drawn only with a place free, counted while held back; the +N counting no placed cable; every cable first drawn growing; a cut one fading only down`);
-  pass(`(capnum) the cap full: each alert's process (200 ms apart, with no picture after, in one picture, staged as on the PC), the picked comet and the pointed one drawn from its picture's take, growing, the cable it takes the place of fading beside it (at most ${CAP} placed besides the cut ones fading), the alert's row red from its ripple's frame and the picked or pointed one's row lit from its own; rustc, not firm, waiting for a fade (first drawn only with a place free, counted meanwhile); the +N counting no placed cable; each cut one fading only down`);
+  assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 3).join("; ")} (${x.off.length} draws off)`), [], `(capnum) at every Circles draw each firm one (an alert's, the picked, the pointed) drawn from its picture's take, growing, its touched row lit from its ripple's frame (the alert's red, from the first alert's, its folder's with it); at most ${CAP} placed besides the cut ones fading; a non-firm newcomer first drawn only with a place free, counted while held back; the +N counting no placed cable; every cable first drawn growing; a cut one fading only down`);
+  pass(`(capnum) the cap full: each alert's process (200 ms apart, with no picture after, in one picture, staged as on the PC), the picked comet and the pointed one drawn from its picture's take, growing, the cable it takes the place of fading beside it (at most ${CAP} placed besides the cut ones fading), the alert's row and its folder red from its ripple's frame (two alerts 200 ms apart: the first's) and the picked or pointed one's row lit from its own; rustc, not firm, waiting for a fade (first drawn only with a place free, counted meanwhile); the +N counting no placed cable; each cut one fading only down`);
+}
+
+// ---- red: two alerts on a row whose last alert lit and died long since (FIX-2Cv6, item 1's guard) ----
+// (Row life 1 s: cat-a's alert on cfg/.env lit in picture 5 and gone; cat-b and cat-c read it again 200 ms apart, cat-c's
+// touch taking cat-b's ripple on before it starts. cat-a's read is still in the file's `who` and its alert in the picture's
+// alerts (comet-core keeps 200), but nothing of it is on its way: its part stands in for nothing (main.js partLooks' TOLD).
+// (tree) The row left the tree with its life; (whole) the whole-space view (Settings › Show › Dead rows gray: comet.dead),
+// the row staying, gray. Every frame from picture 38: the files Inspector lists .env, and ⚠ counts it, from cat-b's ripple
+// frame, never before, and ⚠ never falls while the alerts' rows live; in (whole) the row itself red from that frame, as a
+// lone alert's (55344d63: with cat-c's ripple, 192 ms on). (REV-FIX-2Cv4's fixR, a stand-in from any process with nothing
+// pending: the files Inspector's red .env row and ⚠ from cat-c's take, 792 ms early, then ⚠ 1, 0, 1.) In (tree) the row itself
+// isn't judged: it comes back drawn red from its last look 120 ms before its ripple arrives, on 55344d63 too and for a lone
+// re-touch as well (an older fault, FIX-2Cv6's report).)
+if (on("red")) {
+  const LK = await import(modFile("look"));
+  const T0 = 1_800_000_000_000, EVERY = 100, ENV = "cfg/.env", GROW = FLm.GROW_MS, RIP = FLm.RIPPLE_MS, FRAME = 16, CATS = [["cat-a@1", 5], ["cat-b@1", 40], ["cat-c@1", 42]], LAST = 70;
+  const RED = LK.RED.toLowerCase(), SBG = LK.SENS_BG.toLowerCase();
+  const walk = (n, out = []) => { if (!n || typeof n !== "object") return out; out.push(n); for (const k of n.kidsResolved ?? n.kids ?? []) walk(k, out); return out; };
+  const anyRed = el => Boolean(el) && walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && (v.toLowerCase().startsWith(RED) || v.toLowerCase() === SBG))));
+  const shift = (q0, d) => { const q = JSON.parse(JSON.stringify(q0)), mv = x => typeof x === "number" ? x + d : x; q.at = mv(q.at);
+    for (const e of q.files) { e.last = mv(e.last); for (const x of e.who) x[3] = mv(x[3]); }
+    for (const pr of q.procs) { for (const k of ["started", "ended"]) if (typeof pr[k] === "number") pr[k] = mv(pr[k]); for (const x of pr.trail) x[1] = mv(x[1]); for (const x of pr.places) x[2] = mv(x[2]); for (const x of pr.files) x[2] = mv(x[2]); }
+    for (const a of q.alerts) a.at = mv(a.at); return q; };
+  // (Picture K: nvim reading src/m0..m3.rs one a picture, each cat its read of .env in its picture, ending 30 ms after it.)
+  const scene = k => {
+    const at = T0 + k * EVERY, procs = [], touched = new Map(), alerts = [];
+    const touch = (path, id, did, t) => { let L = touched.get(path); if (!L) touched.set(path, L = []); L.push([id, did, 1, t]); };
+    const one = (id, pid, name, started, ended, places) => {
+      const pl = places.filter(x => x[2] <= at);
+      for (const [p, did, t] of pl) touch(p, id, did, t);
+      procs.push({ ...PROC, id, pid, name, argv: [name], argc: 1, parent: null, running: ended === null || ended > at, started, ended: ended !== null && ended <= at ? ended : null, at: pl.at(-1)?.[0] ?? null,
+        trail: pl.map(([p, , t]) => [p, t]), places: pl.filter(x => x[2] > at - EVERY).map(([p, did, t]) => [p, did, t]), files: pl.map(([p, , t]) => [p, 1, t]), read: pl.length, written: 0, last30: Z30() });
+    };
+    one("ed-1@1", 801, "nvim", T0 - 1000, null, [...Array(k + 1).keys()].slice(-10).map(j => [`src/m${j % 4}.rs`, "read", T0 + j * EVERY - 30]));
+    for (const [id, k0] of CATS) {
+      if (k < k0) continue;
+      const t = T0 + k0 * EVERY - 20;
+      one(id, 900 + k0, "cat", t - 10, t + 30, [[ENV, "read", t]]);
+      alerts.push({ path: ENV, proc: id, at: t });
+    }
+    const files = [...touched].map(([path, who]) => { who.sort((a, b) => b[3] - a[3]); return { path, did: who[0][1], last: who[0][3], who: who.slice(0, 5), ...(path === ENV ? { sensitive: true } : {}) }; });
+    return { comet: 1, kind: "picture", seq: 3000 + k, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 3 }, files, outside: [], procs, alerts, unseen: alerts.length, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0 };
+  };
+  const SP = { id: SPH.id, index: 1, name: SPH.name, named: true, folder: SPH.folder, machine: null, branch: null, active: true, status: null, tabs: [{ id: "tab-1", index: 1, name: "1", active: true }] };
+  const seen = [];
+  for (const view of ["tree", "whole"]) {
+    main.forgetHistories?.();
+    const w = await world({ spaces: [SP], pics: [], history: 300, size: [2016, 1085], shared: { "comet.safety": true, "comet.rowlife": 1, ...(view === "whole" ? { "comet.dead": "gray" } : {}) } });
+    await w.frame(5);
+    const m = w.monitor(), base = H().clock + 100, rel = (t = H().clock) => (t - base) / 1000, takes = new Map();
+    const rowEl = (t, path) => { const k = m.L?.rowOf?.get(path), r = k === undefined ? null : m.L.row?.get(k); return r ? t.all.find(n => S.idOf(n) === r.id) ?? null : null; };
+    let hooked = null, k = 0, listed = null, red = null, wasN = null, at38 = null;
+    const fell = [];
+    while (rel() <= LAST * EVERY / 1000 + 1.5) {
+      while (k <= LAST && k * EVERY / 1000 <= rel()) { w.core.push(shift(scene(k), base - T0)); k++; }
+      const t = await w.frame(FRAME), F = m.flow;
+      if (F && hooked !== F) { hooked = F; const tk = F.take.bind(F); F.take = (L, pic, now, o) => { const r = tk(L, pic, now, o); if (!takes.has(Number(pic?.seq))) takes.set(Number(pic?.seq), now); return r; }; }
+      // (cat-a's alert lit and gone by picture 38: ⚠ 0, no files row and the row not red then, or the scene says nothing.)
+      if (k < 38) continue;
+      // (The files Inspector's row as an alert's: red or with its ⚠. In the whole-space view it lists the row plain from
+      // cat-b's take, as 55344d63 does: not an alert drawn, and not judged here.)
+      const n = Number(text(w.byId("top-kind:alert", t) ?? null).trim() || 0), fr = w.byId(`files-row:${ENV}`, t), row = Boolean(fr) && (anyRed(fr) || Boolean(w.byId(`files-alert:${ENV}`, t))), r = anyRed(rowEl(t, ENV));
+      at38 ??= { n, row, red: r };
+      if ((row || n >= 1) && listed === null) listed = rel();
+      if (r && red === null) red = rel();
+      // (Till 0.6 s after cat-c's ripple frame: the rows live their Row life, 1 s from their light.)
+      if (wasN !== null && n < wasN && !(rel() > rel(takes.get(3042) ?? Infinity) + (GROW + RIP) / 1000 + 0.6)) fell.push(`⚠ ${wasN} -> ${n} at ${rel().toFixed(3)} s`);
+      wasN = n;
+    }
+    noErrors(w);
+    const tb = takes.get(3040), frameB = tb === undefined ? NaN : rel(tb) + (GROW + RIP) / 1000, off = [];
+    assert(Number.isFinite(frameB) && takes.has(3042) && at38 && at38.n === 0 && !at38.row && !at38.red, `(red) (${view}: cat-b's picture taken: ${tb !== undefined}, cat-c's: ${takes.has(3042)}; at picture 38 ${JSON.stringify(at38)}: cat-a's alert gone by then)`);
+    if (!(listed !== null && listed >= frameB - (FRAME + 1) / 1000)) off.push(`the files Inspector's .env row red or ⚠ counting it first at ${listed?.toFixed(3)} s, before cat-b's ripple frame ${frameB.toFixed(3)} s`);
+    off.push(...fell);
+    if (view === "whole") {
+      if (red === null) off.push(`${ENV}'s row never drawn red`);
+      else if (!(red >= frameB - (FRAME + 1) / 1000)) off.push(`${ENV}'s row drawn red at ${red.toFixed(3)} s, before cat-b's ripple frame ${frameB.toFixed(3)} s`);
+      else if (!(red <= frameB + (2 * FRAME + 1) / 1000)) off.push(`${ENV}'s row drawn red at ${red.toFixed(3)} s, cat-b's ripple frame ${frameB.toFixed(3)} s (${Math.round((red - frameB) * 1000)} ms late)`);
+    }
+    seen.push({ view, off, listed: Math.round((listed - frameB) * 1000), red: red === null ? null : Math.round((red - frameB) * 1000) });
+  }
+  for (const x of seen) console.log(`(red) ${x.view}: the files Inspector's row and ⚠ ${x.listed} ms after cat-b's ripple frame${x.view === "whole" ? `, the row red ${x.red} ms after it` : ""}${x.off.length ? `; off: ${x.off.join("; ")}` : ""}`);
+  assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.view}: ${x.off.slice(0, 3).join("; ")}`), [], `(red) cat-a's alert lit and gone, cat-b and cat-c reading ${ENV} 200 ms apart: the files Inspector's row and ⚠ from cat-b's ripple frame, never before (no stand-in from cat-a's long-dead read), ⚠ never falling, and in the whole-space view the row red from that frame`);
+  pass(`(red) cat-a's alert on ${ENV} lit and gone, cat-b and cat-c reading it 200 ms apart, in the tree and in the whole-space view: the files Inspector's row and ⚠ from cat-b's ripple frame, never before, ⚠ never falling, and the whole-space view's row red from that frame: a process with nothing on its way stands in for nothing`);
 }
 
 console.log(`ALL ${passed} PASS`);

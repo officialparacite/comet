@@ -608,6 +608,11 @@ LIST_SUITES["muts-fix2cv-back.json"] = "fix2cv.mjs"
 # planted change the fix), FVX-4..8 (the seats loop's lines, gone) and FVX-9 (no `due`: it changes nothing) went to
 # muts-fix2cv-retired.json, with FVE-8 (muts-fix2cv-empty.json).)
 LIST_SUITES["muts-fix2cv-capnum.json"] = "fix2cv.mjs"
+# ((FIX-2Cv6, item 1; REV-FIX-2Cv4's issue 1, older) Two alerts on one file 200 ms apart: its row and its red folder red from
+# the first alert's ripple frame (main.js partLooks: the row drawn as the processes of its own ripples lit so far did it, red
+# once an alert's has; redWaits), and a process with nothing on its way standing in for nothing: fix2cv.mjs
+# (FIX2CV_ONLY=capnum,red).)
+LIST_SUITES["muts-fix2cv-red.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
