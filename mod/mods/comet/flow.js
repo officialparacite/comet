@@ -1147,8 +1147,14 @@ export class Flow {
       }
       cables = cables.filter(c => kept.has(c.id) || fading.has(c.id));
     }
-    // (One the cap let be again: its own fade's rule from now on.)
-    for (const c of cables) if (c.cut != null && !fading.has(c.id)) c.cut = null;
+    // (One the cap let be again: its own fade's rule from now on.) ((FIX-2Cv4, item 2; REV-FIX-2Cv2's Medium) Only once its
+    // process touched since its cut (capOut: its newest touch then); else its cut's fade goes on, still counted: a recount
+    // with a place free (step's, as another cable's fade ended) drew a cable faded to 0.30 at full brightness again in one
+    // frame, lit about 1.3 s with nothing new to carry, a cable back with no cause.)
+    for (const c of cables) if (c.cut != null && !fading.has(c.id)) {
+      if (c.at > (this.capOut.get(c.id) ?? -Infinity)) c.cut = null;
+      else { c.ends = c.ends != null && c.ends < c.cut ? c.ends : c.cut; fading.add(c.id); this.capped++; }
+    }
     cables.sort((a, b) => spectrumOf(a.color) - spectrumOf(b.color) || C.order.get(a.id) - C.order.get(b.id));
     for (const id of [...this.byId.keys()]) if (!live.has(id)) {
       // ((FIX-2Ce, item 1) A cable the last drawn frame drew for a process this take doesn't show: parked till a frame draws

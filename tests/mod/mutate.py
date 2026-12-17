@@ -579,6 +579,9 @@ LIST_SUITES["muts-fix2cv-about.json"] = "fix2cv.mjs"
 # words (main.js drawHint's line()): fix2cv.mjs (FIX2CV_ONLY=answer). muts-fix2cv-retired.json records FVH-11 and FVH-14,
 # whose planted change is that fix now, with why: not a list mutate.py runs.)
 LIST_SUITES["muts-fix2cv-answer.json"] = "fix2cv.mjs"
+# ((FIX-2Cv4, REV-FIX-2Cv2's Medium, older) A cut cable the cap lets be again keeps its fade unless its process touched since
+# the cap left it out (flow.js wire): fix2cv.mjs (FIX2CV_ONLY=uncut).)
+LIST_SUITES["muts-fix2cv-uncut.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

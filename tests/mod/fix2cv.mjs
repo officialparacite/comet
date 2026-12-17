@@ -73,6 +73,10 @@
 //          back-on-screen words said during a hold, and the answer in a heavy build, each drawn from its say's own frame for
 //          as long as it stands, at 540, 565, 754 and 900 px. The hold section's "said during a hold" cases moved with it.
 //          (3b429241: at 565 px such an answer came 2.5 s late, or never when the step changed again inside the 3 s.)
+//   uncut  (the review's Medium, older: FIX-2Ck's 90157ae2) A cut cable the cap lets be again keeps its fade unless its process
+//          touched since its cut (flow.js wire): cv3-uncut's scene under fix2cv cut's judge, no cut cable back up without a
+//          touch since, gone by its fade's end; and with a touch the cap held back, no cable back for it. (3b429241: old-1
+//          0.30 to 1.00 in one frame at a recount with a place free, lit about 1.3 s; ececf260 lets it fade.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -1275,6 +1279,75 @@ if (on("answer")) {
   for (const x of seen) console.log(`(answer) ${x.what}: drawn ${x.drawn} frames from its say, ended by ${x.why}${x.off.length ? ` (${x.off.length} frames off)` : ""}`);
   assert.deepEqual(bad.map(x => `${x.what}: ${x.off.slice(0, 2).join("; ") || "never drawn"} (${x.off.length} frames off)`), [], `(answer) each answer said after a step drawn from its say's own frame for as long as it stands, until a step that comes on or changes takes the line from it or the step back to off says its own`);
   pass(`(answer) at ${WIDTHS.join(", ")} px a double-click's answer said 0.5 s after a step on or back (N1, N2, N4) and the back-on-screen words said during a hold (N3), and in a heavy build at 565 px (R): each drawn from its say's own frame for as long as it stood, until the next step took the line from it`);
+}
+
+// ---- uncut: a cut cable never comes back without a touch since its cut (REV-FIX-2Cv2's Medium, older) ----
+// (FIX-2Cv3's cv3-uncut scene, the review's rv2-uncut: the Safety setting on, 62 cargos touching every picture and old-1 and
+// old-2 (running, touched once at the start: the oldest touches) fill the cap's 64; cargo k-61 ends at picture 14 (its
+// cable fades from its end); cat-a's read of cfg/.env (an alert's: firm) at picture 15 takes old-1's place, so the cap cuts
+// old-1; no picture after. k-61's fade ends during old-1's, and step's recount (flow.js step: wire) then has a place free.
+// (b) old-1 reads again 100 ms into its fade (a touch since its cut), in a picture the cap holds it back at again. Every
+// Tails draw judged as fix2cv cut judges: each cut cable, from its first fading draw, never back up without a touch since
+// its cut, and drawn no longer than GONE_MS after its cut with none; in (b) its touch since, taken while the cap held it
+// back (its ripple from `/` with no cable), brings no cable back either. (3b429241: old-1 0.30 to 1.00 in one frame at
+// 1.708 s with no touch, lit to 3.05 s; ececf260 lets it fade, with no recount at a drop.))
+if (on("uncut")) {
+  const T0 = 1_800_000_000_000, EVERY = 100, ENV = "cfg/.env", A = 15, END = 14, N = 62, seen = [];
+  const shift = (q0, d) => { const q = JSON.parse(JSON.stringify(q0)), mv = x => typeof x === "number" ? x + d : x; q.at = mv(q.at);
+    for (const e of q.files) { e.last = mv(e.last); for (const x of e.who) x[3] = mv(x[3]); }
+    for (const pr of q.procs) { for (const k of ["started", "ended"]) if (typeof pr[k] === "number") pr[k] = mv(pr[k]); for (const x of pr.trail) x[1] = mv(x[1]); for (const x of pr.places) x[2] = mv(x[2]); for (const x of pr.files) x[2] = mv(x[2]); }
+    for (const a of q.alerts) a.at = mv(a.at); return q; };
+  // (Picture K at T0 + K * EVERY, or at EXTRA with old-1's read of old/o3.o 5 ms before it.)
+  const scene = (k, extra = null) => {
+    const at = extra ?? T0 + k * EVERY, procs = [], touched = new Map(), alerts = [];
+    const touch = (path, id, did, t) => { let L = touched.get(path); if (!L) touched.set(path, L = []); L.push([id, did, 1, t]); };
+    const one = (id, pid, name, started, ended, places) => {
+      const pl = places.filter(x => x[2] <= at);
+      for (const [p, did, t] of pl) touch(p, id, did, t);
+      procs.push({ ...PROC, id, pid, name, argv: [name], argc: 1, parent: null, running: ended === null || ended > at, started, ended: ended !== null && ended <= at ? ended : null, at: pl.at(-1)?.[0] ?? null,
+        trail: pl.map(([p, , t]) => [p, t]), places: pl.map(([p, did, t]) => [p, did, t]), files: pl.map(([p, , t]) => [p, 1, t]), read: pl.length, written: 0, last30: Z30() });
+    };
+    for (let c = 0; c < N; c++) { const end = c === N - 1 ? T0 + END * EVERY - 10 : null; one(`k-${c}@1`, 100 + c, "cargo", T0 - 50_000, end, [...Array(Math.min(k, A) + 1).keys()].slice(-10).map(j => [`app/c${c}/a${j % 4}.rs`, "read", T0 + j * EVERY - 30 + (c % 20)]).filter(x => end === null || x[2] <= end)); }
+    one("old-1@1", 801, "ld", T0 - 1000, null, [["old/o1.o", "read", T0 + EVERY - 50], ...(extra !== null ? [["old/o3.o", "read", extra - 5]] : [])]);
+    one("old-2@1", 802, "ld", T0 - 1000, null, [["old/o2.o", "read", T0 + 2 * EVERY - 50]]);
+    if (k >= A) { const t = T0 + A * EVERY - 20; one("cat-a@1", 915, "cat", t - 10, null, [[ENV, "read", t]]); alerts.push({ path: ENV, proc: "cat-a@1", at: t }); }
+    const files = [...touched].map(([path, who]) => { who.sort((a, b) => b[3] - a[3]); return { path, did: who[0][1], last: who[0][3], who: who.slice(0, 3), ...(path === ENV ? { sensitive: true } : {}) }; });
+    return { comet: 1, kind: "picture", seq: 3000 + k, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 3 }, files, outside: [], procs, alerts, unseen: alerts.length, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0 };
+  };
+  for (const touchAgain of [false, true]) {
+    const w = await layoutOn(), m = w.monitor(), base = H().clock + 100, rel = () => (H().clock - base) / 1000, draws = [], ft = m.flowTailsNow.bind(m);
+    m.flowTailsNow = cx => { const el = ft(cx), F = m.flow; if (F) draws.push({ t: rel(), now: F.now, capped: F.capped, cables: (F.cables ?? []).map(c => ({ id: c.id, cut: c.cut ?? null, l: F.level(c, F.now), at: c.at })), ripples: (F.ripples ?? []).filter(r => r.by === "old-1@1").map(r => r.start) }); return el; };
+    let k = 0, cutAt = null, touched = null;
+    while (rel() <= A * EVERY / 1000 + 2.4) {
+      while (k <= A && k * EVERY / 1000 <= rel()) { w.core.push(shift(scene(k), base - T0)); k++; }
+      const o1 = m.flow?.cables?.find(c => c.id === "old-1@1");
+      if (cutAt === null && o1?.cut != null) cutAt = o1.cut;
+      // ((b) old-1's read 100 ms into its fade, in a picture of its own.)
+      if (touchAgain && touched === null && cutAt !== null && m.flow.now >= cutAt + 100) { touched = m.flow.now; w.core.push(shift(scene(A + 1, m.flow.now - (base - T0) + 1), base - T0)); }
+      await w.frame(16);
+    }
+    noErrors(w);
+    const GONE = FLm.GONE_MS, cuts = new Map(), off = [], say = x => `old-1 ${x}`;
+    for (let i = 0; i < draws.length; i++) for (const c of draws[i].cables) if (c.cut != null) { const key = `${c.id}|${c.cut}`; if (!cuts.has(key)) cuts.set(key, { id: c.id, cut: c.cut, first: i, at0: c.at }); }
+    for (const x of cuts.values()) {
+      let was = Infinity;
+      for (let i = x.first; i < draws.length; i++) {
+        const D = draws[i], c = D.cables.find(y => y.id === x.id);
+        if (!c) break;
+        // (A touch since its cut; in (b) one the cable carries: its ripple not started from `/` before the cable came back.)
+        const since = Number.isFinite(c.at) && c.at > x.at0, carried = since && !D.ripples.some(st => st <= D.now);
+        if (c.l > was + 0.01 && !(since && (!touchAgain || carried))) off.push(`${x.id.split("@")[0]} back up ${was.toFixed(2)} -> ${c.l.toFixed(2)} at ${D.t.toFixed(3)} s, ${since ? "its touch since its cut rippling from `/` with no cable" : "no touch since its cut"}`);
+        if (D.now >= x.cut + GONE + 16 && c.l > 0.05 && !(since && (!touchAgain || carried))) off.push(`${x.id.split("@")[0]} still drawn at ${c.l.toFixed(2)} ${Math.round(D.now - x.cut)} ms after its cut, ${since ? "its touch since rippling with no cable" : "no touch since"}`);
+        was = c.l;
+      }
+    }
+    const old1 = [...cuts.values()].filter(x => x.id === "old-1@1"), o1Lit = draws.filter(D => D.cables.some(c => c.id === "old-1@1" && c.cut == null && c.l > 0.5 && D.t > (old1[0]?.cut - base) / 1000 + 0.05));
+    assert(old1.length >= 1 && draws.length >= 150 && (!touchAgain || touched !== null), `(uncut) (${touchAgain ? "(b)" : "(a)"} the scene: ${draws.length} draws, old-1 cut ${old1.length} times${touchAgain ? `, its touch since ${touched === null ? "not made" : "made"}` : ""})`);
+    seen.push({ what: touchAgain ? "(b) old-1 reading again 100 ms into its fade, held back at that take" : "(a) no touch since its cut", off: [...new Set(off)], lit: o1Lit.length, cuts: cuts.size });
+  }
+  for (const x of seen) console.log(`(uncut) ${x.what}: ${x.cuts} cut cables; old-1 drawn whole again after its cut in ${x.lit} draws${x.off.length ? `; off: ${x.off.slice(0, 2).join("; ")}` : ""}`);
+  assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 3).join("; ")}`), [], `(uncut) a cut cable, a recount giving it a place mid-fade, never back up without a touch since its cut that it carries, gone by its fade's end`);
+  pass(`(uncut) the cap full, cat-a's alert cutting old-1 and a place freed mid-fade (k-61's fade ending): old-1 never back up with no touch since, nor for a touch the cap held back, its fade run out by ${FLm.GONE_MS} ms after its cut`);
 }
 
 console.log(`ALL ${passed} PASS`);
