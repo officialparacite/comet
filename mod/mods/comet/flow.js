@@ -1207,7 +1207,11 @@ export class Flow {
       // its next touch.)
       for (const id of out) { if (!this.byId.get(id)?.running) this.went.add(id); this.byId.delete(id); this.heads.delete(id); this.circleOf.delete(id); }
       this.cables = this.cables.filter(c => !out.has(c.id));
-      if (this.L) this.place(now);
+      // ((PC-2Ce) With some cables left undrawn by the cap (capped: the +N pill), the cap worked out again now from the
+      // take's processes (wire, as the next take of the same picture would): one held back that still touches takes a
+      // place a cable left, and the +N counts only what the cap still holds back. Worked out at a take alone, the pill
+      // stayed beside an empty map until the next picture (PC-2Cd's finding 1: "+11" at 16.6 with no cable).)
+      if (this.L) { if (this.capped > 0 && this.ctx) this.wire(now); else this.place(now); }
     }
     for (const c of this.cables) {
       const h = c.head;

@@ -7,6 +7,12 @@
 //          next; a fade is first drawn at level 0.5 or more; no fading cable is drawn brighter than the draw before; no
 //          cable goes between two draws while drawn over half bright. (ececf260: the clock back by the staging, cables
 //          full and gone in one or two frames, some back at full first: PC-2Cd's finding 2.)
+//   pill   (PC-2Ce's Q3) The cable cap's +N pill counted again as cables drop (flow.js step: wire, not place, while the cap
+//          holds some back), so it counts only what the cap still holds back and leaves with the last of its cables. A
+//          burst of 100 rustc in the layout with the Safety limit's setting on (cap 64), then no picture for 9 s. Every
+//          Circles draw after the last take: the pill only while all 64 places are taken (a cap holds nothing back with a
+//          place free), never with no cable drawn, its count never up, none 8 s on.
+//          (ececf260: "+N" beside an empty map until the next picture: PC-2Cd's "+11" at 16.6.)
 // Run: node tests/mod/fix2ck.mjs   (FIX2CK_ONLY=flow,…: some sections; FIX2CK_REEL=<a folder of NNN.json>: the flow on that
 // reel instead of the look-alike, e.g. comet-dev's vr/reels/mac-scene-2c-allon, as PC-2Ce's own checks ran)
 process.env.TZ = "UTC";
@@ -53,6 +59,31 @@ function looks(k) {
   }
   const files = [...touched].map(([path, who]) => { who.sort((a, b) => b[3] - a[3]); return { path, did: who[0][1], last: who[0][3], who: who.slice(0, 3) }; });
   return { comet: 1, kind: "picture", seq: 1000 + k, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 3 },
+    files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0 };
+}
+// (The pill's burst: the agent and three cargos touching every picture until BURST_LAST (1.0 s), and from picture 5 to 9 twenty rustc a
+// picture, each running 500 ms, reading a file as it starts and writing one as it ends: 100 ended by 1.5 s, listed 6 s.)
+const BURST_LAST = 10;
+function burst(k) {
+  const at = T0 + k * EVERY, procs = [], touched = new Map();
+  const touch = (path, id, did, t) => { let L = touched.get(path); if (!L) touched.set(path, L = []); L.push([id, did, 1, t]); };
+  const one = (id, pid, name, parent, started, ended, places) => {
+    const pl = places.filter(p => p[2] <= at);
+    for (const [p, did, t] of pl) touch(p, id, did, t);
+    procs.push({ ...PROC, id, pid, name, argv: [name, "build"], argc: 2, parent, running: ended === null || ended > at, started, ended: ended !== null && ended <= at ? ended : null,
+      at: pl.at(-1)?.[0] ?? null, trail: pl.map(([p, , t]) => [p, t]), places: pl.map(([p, did, t]) => [p, did, t]), files: pl.map(([p, , t]) => [p, 1, t]),
+      read: pl.filter(p => p[1] === "read").length, written: pl.filter(p => p[1] !== "read").length, last30: Z30() });
+  };
+  const upTo = j => [...Array(Math.min(k, BURST_LAST) + 1).keys()].slice(-20).map(j);
+  one("k-0@1", 100, "kiro", null, T0 - 60_000, null, upTo(j => [`docs/d${j % 8}.md`, "read", T0 + j * EVERY - 40]));
+  for (let c = 1; c <= 3; c++) one(`k-${c}@1`, 100 + c, "cargo", "k-0@1", T0 - 50_000, null, upTo(j => [`app/k${c}/a${(j + c) % 8}.rs`, "read", T0 + j * EVERY - 20 * c]));
+  for (let i = 0; i < 100; i++) {
+    const s = T0 + (5 + Math.floor(i / 20)) * EVERY + (i % 20) * 4, e = s + 500;
+    if (s > at || (e <= at && e < at - LISTED_MS)) continue;
+    one(`rustc-${i}@1`, 1000 + i, "rustc", "k-1@1", s, e, [[`src/m${i % 6}/f${i % 9}.rs`, "read", s + 10], [`lib/n${i % 4}/g${i % 7}.rs`, "write", e - 10]]);
+  }
+  const files = [...touched].map(([path, who]) => { who.sort((a, b) => b[3] - a[3]); return { path, did: who[0][1], last: who[0][3], who: who.slice(0, 3) }; });
+  return { comet: 1, kind: "picture", seq: 2000 + k, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 3 },
     files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0 };
 }
 // (A reel's pictures moved to the stub's clock, as PC-2Ce's checks moved them.)
@@ -157,6 +188,37 @@ if (on("flow")) {
   assert(born >= 20, `(flow) (cables new in the window: ${born})`);
   assert.equal(grown, 0, `(flow) every new cable first drawn within ${NEW_MS} ms of its birth, growing from \`/\` (${grown} of ${born} later): ${ex.grown.join("; ")}`);
   pass(`(flow) ${what}: the flow's clock never back, every fade first drawn at 0.5 or more and only going down, no cable gone from over half bright, every new cable drawn from its birth`);
+}
+
+// ---- pill: the cable cap's +N goes with its cables (PC-2Ce's Q3) ----
+if (on("pill")) {
+  const w = await layoutOn(SPH), m = w.monitor(), base = H().clock + 100, rel = () => (H().clock - base) / 1000;
+  // (Every Circles draw: the pill (drawn while flow.capped is over 0: flowdraw.js capBox) and the cables drawn at it.)
+  const draws = [], fc = m.flowCirclesNow.bind(m);
+  m.flowCirclesNow = cx => {
+    const el = fc(cx), FL = m.flow;
+    if (FL) draws.push({ t: rel(), seq: m.pic?.seq ?? null, pill: FL.capped > 0 ? FL.capped : 0, cables: (FL.cables ?? []).filter(c => FL.level(c, FL.now) > 0.001).length, placed: (FL.cables ?? []).length });
+    return el;
+  };
+  let next = 0, lastTake = null, most = 0;
+  while (rel() <= BURST_LAST * EVERY / 1000 + 9) {
+    while (next <= BURST_LAST && next * EVERY / 1000 <= rel()) { w.core.push(shift(burst(next), base - T0)); next++; }
+    if (m.pic && Number(m.pic.seq) === 2000 + BURST_LAST && lastTake === null) lastTake = rel();
+    most = Math.max(most, m.flow?.capped ?? 0);
+    await w.frame(16);
+  }
+  noErrors(w);
+  const after = draws.filter(d => lastTake !== null && d.t >= lastTake && d.seq === 2000 + BURST_LAST);
+  const CAP = mod.flow?.CABLES_MOST ?? 64, free = after.filter(d => d.pill > 0 && d.placed < CAP), empty = after.filter(d => d.pill > 0 && d.cables === 0), up = after.filter((d, i) => i > 0 && d.pill > after[i - 1].pill), late = after.filter(d => d.t >= lastTake + 8 && d.pill > 0);
+  const counts = [...new Set(after.map(d => d.pill))].join(" ");
+  console.log(`(pill) the burst: at most +${most} while it ran; the last take at ${lastTake?.toFixed(2)} s, then ${after.length} Circles draws, the pill's counts ${counts}`);
+  assert(most >= 20 && lastTake !== null && after.length >= 20 && after[0].pill > 0, `(pill) (the scene: the cap held at most ${most} back; the last take at ${lastTake}; ${after.length} draws after it, the first with +${after[0]?.pill})`);
+  // (A cap holds a process back only while its places are all taken: the pill with a place free counts one that isn't held.)
+  assert.deepEqual(free.slice(0, 3).map(d => `+${d.pill} with ${d.placed} cables at ${d.t.toFixed(2)} s`), [], `(pill) the +N pill drawn only while the cap's ${CAP} places are all taken (${free.length} Circles draws with one free)`);
+  assert.deepEqual(empty.slice(0, 3).map(d => `+${d.pill} at ${d.t.toFixed(2)} s`), [], `(pill) never the +N pill with no cable drawn (${empty.length} Circles draws)`);
+  assert.deepEqual(up.slice(0, 3).map(d => `+${d.pill} at ${d.t.toFixed(2)} s`), [], `(pill) the pill's count never up with no picture (${up.length} draws)`);
+  assert.deepEqual(late.slice(0, 3).map(d => `+${d.pill} at ${d.t.toFixed(2)} s`), [], `(pill) no pill 8 s after the last take (${late.length} draws)`);
+  pass(`(pill) a burst the cap held up to ${most} back, then no picture for 9 s: the pill counted ${counts} over ${after.length} Circles draws after the last take, only while the cap's places were all taken, never with no cable drawn, never up, gone with its cables`);
 }
 
 console.log(`ALL ${passed} PASS`);

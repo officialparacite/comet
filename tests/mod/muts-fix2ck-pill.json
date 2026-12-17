@@ -1,0 +1,26 @@
+[
+ [
+  "FP-0 comment only (must survive): step's note on the cap worked out again",
+  "flow.js",
+  "      // place a cable left, and the +N counts only what the cap still holds back. Worked out at a take alone, the pill",
+  "      // place a cable left, and the +N counts only what the cap holds back still. Worked out at a take alone, the pill"
+ ],
+ [
+  "FP-1 step places the cables again as before (the cap worked out at a take alone)",
+  "flow.js",
+  "      if (this.L) { if (this.capped > 0 && this.ctx) this.wire(now); else this.place(now); }",
+  "      if (this.L) this.place(now);"
+ ],
+ [
+  "FP-2 the cap worked out again only once every cable has gone",
+  "flow.js",
+  "      if (this.L) { if (this.capped > 0 && this.ctx) this.wire(now); else this.place(now); }",
+  "      if (this.L) { if (this.capped > 0 && this.ctx && !this.cables.length) this.wire(now); else this.place(now); }"
+ ],
+ [
+  "FP-3 the pill let go at the first drop, none held back let in",
+  "flow.js",
+  "      if (this.L) { if (this.capped > 0 && this.ctx) this.wire(now); else this.place(now); }",
+  "      if (this.L) { if (this.capped > 0 && this.ctx) this.capped = 0; this.place(now); }"
+ ]
+]
