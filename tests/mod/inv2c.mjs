@@ -72,6 +72,11 @@
 //    hint line name its ×N as the row draws it in every frame (aedd6f99: ×6 beside the row's ×1 on the first frame back).)
 // ((FIX-2Cy3, item 6; REV-FIX-2Cy2's Low 6) 14. the layout drawn on the first frame back collected once the next one is drawn
 //    (a WeakRef to it; aedd6f99: kept by the fold's memo and foldKeep's rows until the copy's next spell).)
+// ((FIX-2Cy3, item 7; REV-FIX-2Cy2's Low 7) The pieces of FIX-2Cy2's item 2 each held by a drawn check: 7 also bounds the
+//    folded members main.js foldOf walks inside the first frame back's renders (foldKeep's work); 12 gains a busy folder whose
+//    light waits at the return (its label the files count's in every frame); 15. a busy row with its folder's own readdir and
+//    a tie of kinds, one seen through the write chip's lens, and a long-named folder whose +N pill goes: the first frame back
+//    draws the folded row's numbers, kinds, icons and name as its next layout does.)
 // ((FIX-2Cy3, item 3; the lead's call on REV-FIX-2Cy2's choice 3) 13. files ending after the first frame back (the review's
 //    scene, comet's own layout and a docked pane): the write chip, the files count, the busy row and the card alike in every
 //    frame (aedd6f99: the files head 47 beside 50 for 670 ms; the card 50 beside 47).)
@@ -321,23 +326,31 @@ const picBig = (T, seq, k, T0B) => {
 // step in the first render back with the switch off, none under Busy folders open's mark), the rows' indexes it builds
 // (treedraw.js FB2.idx), and each tree row drawn one a render at rest draws over what's built (treedraw.js rowsAt over
 // list.js built), the pinned root, or a row on its way (going or coming: none under the mark, at most AT_ONCE_ROWS).)
-const N8 = TD.AT_ONCE_ROWS ?? 200, W7 = { on: false, warm: 0, places: 0 };
+const N8 = TD.AT_ONCE_ROWS ?? 200, W7 = { on: false, warm: 0, places: 0, fold: 0 };
 { const f = MAIN.Monitor.prototype.warmRows; MAIN.Monitor.prototype.warmRows = function (...a) { if (W7.on && inRender()) W7.warm++; return f.apply(this, a); }; }
-const firstWork = (w, m, draw) => {
+// ((FIX-2Cy3, item 7; REV-FIX-2Cy2's RV-1) And the folded rows' members main.js foldOf walks inside those renders (its reads of
+// the live counts' records): at most the files living at the spell's last 1 s check (living now, or let go by the first
+// frame back's take: POPPED), which foldKeep worked the rows out from off screen, and the members of the rows whose light
+// still waited by the flow's clock as the pane came back (WAITED: foldKeep leaves those to the look that draws them);
+// without it the first frame back walked every member of each busy row (his reel's 3,831 for its 9 living).)
+{ const f = MAIN.Monitor.prototype.foldOf; MAIN.Monitor.prototype.foldOf = function (L, r, C, ...a) { if (!W7.on || !inRender() || !(C?.by instanceof Map)) return f.call(this, L, r, C, ...a); const by = C.by, g = by.get; let n = 0; by.get = function (k) { n++; return g.call(this, k); }; try { return f.call(this, L, r, C, ...a); } finally { delete by.get; W7.fold += n; } }; }
+const waitedOf = m => { const F = m.flow, W = F?.lightWaits && F.took === m.L ? F.lightWaits(F.now) : null; let n = 0; for (const k of W?.keys() ?? []) { const r = m.L?.row?.get(k); if (r && (r.busy || r.closed || (r.group > 0 && !r.open2)) && Array.isArray(r.members)) n += r.members.length; } return n; };
+const firstWork = (w, m, draw, waited = 0) => {
   const li = m.list, pf = li.places;
   li.places = function (...a) { const P0 = this.P, P = pf.apply(this, a); if (W7.on && inRender() && P !== P0) W7.places++; return P; };
-  W7.warm = 0; W7.places = 0; W7.on = true;
+  W7.warm = 0; W7.places = 0; W7.fold = 0; W7.on = true;
   const i0 = TD.FB2.idx;
   try { draw(); } finally { W7.on = false; li.places = pf; }
   const keep = m.rowsWas?.get?.("@rows"), way = new Set([...(keep?.going ?? []), ...(keep?.coming ?? [])].map(x => `row:${x.row?.key}`));
   const rest = new Set(TD.rowsAt(li.P, li.geo(), li.built).map(r => `row:${r.key}`)), pin = `row:${li.pinned()}`, drawn = w.ids(id => id.startsWith("row:"));
-  return { warm: W7.warm, places: W7.places, idx: TD.FB2.idx - i0, drawn: drawn.length, rest: rest.size, way: way.size, stray: drawn.filter(id => !rest.has(id) && id !== pin && !way.has(id)).length };
+  return { warm: W7.warm, places: W7.places, idx: TD.FB2.idx - i0, drawn: drawn.length, rest: rest.size, way: way.size, stray: drawn.filter(id => !rest.has(id) && id !== pin && !way.has(id)).length,
+    fold: W7.fold, foldMost: (m.liveCounts?.by?.size ?? 0) + popped + waited + 8 };
 };
 // (The live counts' ends that ran out before the last 1 s check (main.js LOOP_CHECK_MS) and are still to let go: none once
 // countsKeep has kept them current, whatever the spell's length or how many end a second.)
 const staleEnds = m => { const C = m.liveCounts, t = Date.now() - MAIN.LOOP_CHECK_MS; return C ? C.hk.filter(e => e <= t).length : 0; };
-const workOk = (k, busy) => k.warm === 0 && k.places <= (busy ? 0 : 1) && k.idx <= (busy ? 0 : 1) && k.stray === 0 && k.way <= (busy ? 0 : N8);
-const workSay = k => `${k.drawn} tree rows drawn (${k.rest} at rest over what's built, ${k.way} on their way, ${k.stray} neither), warmRows ${k.warm} times inside a render, ${k.places} sets of places and ${k.idx} rows' indexes made by its renders`;
+const workOk = (k, busy) => k.warm === 0 && k.places <= (busy ? 0 : 1) && k.idx <= (busy ? 0 : 1) && k.stray === 0 && k.way <= (busy ? 0 : N8) && k.fold <= k.foldMost;
+const workSay = k => `${k.drawn} tree rows drawn (${k.rest} at rest over what's built, ${k.way} on their way, ${k.stray} neither), warmRows ${k.warm} times inside a render, ${k.places} sets of places and ${k.idx} rows' indexes made by its renders, ${k.fold} folded members walked (at most ${k.foldMost}: the files living at the spell's last check and the members of rows whose light still waited, main.js foldKeep)`;
 if (on(7)) {
   let described = 0;
   const MP = MAIN.Monitor.prototype, d0 = MP.filesDescribe;
@@ -360,8 +373,8 @@ if (on(7)) {
     S.setShared("layout", "ram");
     S.call(w.root, "event", cx => cx.notify());
     await S.settle();
-    const stale = staleEnds(m);
-    const work = firstWork(w, m, () => w.draw());
+    const stale = staleEnds(m), waited = waitedOf(m);
+    const work = firstWork(w, m, () => w.draw(), waited);
     const inFirst = { popped, described, freshIn }, first = drawnOf(w);
     w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
     for (let i = 0; i < 30; i++) await w.frame(50);
@@ -419,7 +432,7 @@ if (on(7)) {
       popped = 0; described = 0; freshIn = 0;
       shown = true; S.setShared("layout", "ram"); S.call(pane, "event", cx => cx.notify());
       await S.settle();
-      const stale = staleEnds(m), work = firstWork(w, m, () => S.draw(pane)), inFirst = { popped, described, freshIn };
+      const stale = staleEnds(m), work = firstWork(w, m, () => S.draw(pane), waitedOf(m)), inFirst = { popped, described, freshIn };
       const what = `his reel's picture ${LEAVE} (${rows} rows), Busy folders open ${busy ? "on" : "off"}, away ${spell} s`;
       judge(stale === 0 && inFirst.described <= 1 && inFirst.freshIn === 0 && workOk(work, busy),
         `7. ${what}: its first frame back lets go of ${inFirst.popped} of ${heap} ends, none older than a check, describes the files rows ${inFirst.described} time(s), counts nothing afresh; ${workSay(work)}`,
@@ -762,17 +775,23 @@ if (on(11)) {
 if (on(12)) {
   const MP = MAIN.Monitor.prototype, lc0 = MP.loopCheck, checks = [];
   MP.loopCheck = function (...a) { checks.push(H().clock); return lc0.apply(this, a); };
-  for (const [busy, spell, lead] of [[false, 700, 60], [true, 700, 60], [true, 1500, null]]) {
+  // ((FIX-2Cy3, item 7; REV-FIX-2Cy2's RV-4) And one with the files in one busy folder (Busy folders open off): its 60 lit as
+  // the first picture's, the second's 30 new ones in it too, so the busy row's light waits on the first frame back; its label
+  // is the files count's in every frame (a folded row whose light waits counted as of now ran ahead of the files listed).)
+  for (const [busy, spell, lead, fold = false] of [[false, 700, 60], [true, 700, 60], [true, 1500, null], [false, 250, 60, true]]) {
     checks.length = 0;
     const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": busy, layout: "ram" } });
     const m = w.monitor();
     await w.frame(100);
-    const T1 = H().clock + 50, touches = new Map([["src/zz/first.rs", T1 - 100]]);
-    w.core.push(picOf(T1, 1, touches));
+    const T1 = H().clock + 50, nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`, touches = new Map(fold ? Array.from({ length: 60 }, (_, i) => [`src/bus/${nm(i)}`, [T1 - 2000 + 8 * i, "write", NV]]) : [["src/zz/first.rs", T1 - 100]]);
+    w.core.push(fold ? picBy(T1, 1, touches) : picOf(T1, 1, touches));
     for (let t = 0; t < 2000; t += 50) await w.frame(50);
-    const T2 = H().clock + 50, AB = ["ga", "gb", "gc"], nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`;
-    for (let i = 0; i < 90; i++) touches.set(`src/${AB[i % 3]}/${nm(i)}`, i < 60 ? T2 - 2000 + 8 * i : T2 - 40 - (89 - i) * 25);
-    w.core.push(picOf(T2, 2, touches));
+    const T2 = H().clock + 50, AB = ["ga", "gb", "gc"];
+    // ((FIX-2Cy3) The busy folder's 30 new ones rg's reads, a process new to the view: its cable grows first, so the busy row's
+    // light still waits at the return.)
+    if (fold) for (let i = 60; i < 90; i++) touches.set(`src/bus/${nm(i)}`, [T2 - 40 - (89 - i) * 25, "read", RG]);
+    else for (let i = 0; i < 90; i++) touches.set(`src/${AB[i % 3]}/${nm(i)}`, i < 60 ? T2 - 2000 + 8 * i : T2 - 40 - (89 - i) * 25);
+    w.core.push(fold ? picBy(T2, 2, touches) : picOf(T2, 2, touches));
     for (let i = 0; i < 6 && m.pic?.seq !== 2; i++) await w.frame(50);
     for (let t = 0; t < 120; t += 16) await w.frame(16);
     if (lead !== null) {
@@ -791,16 +810,16 @@ if (on(12)) {
     S.setShared("layout", "ram");
     S.call(w.root, "event", cx => cx.notify());
     await S.settle();
-    const back = H().clock, frames = [];
+    const back = H().clock, frames = [], label = () => { const b = w.byId("busy:src/bus"); return b ? text(b).trim() || null : null; };
     w.draw();
-    frames.push({ at: 0, ...drawnOf(w) });
+    frames.push({ at: 0, ...drawnOf(w), label: label() });
     w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
-    for (let i = 0; i < 75; i++) { await w.frame(16); frames.push({ at: H().clock - back, ...drawnOf(w) }); }
-    const off = frames.filter(f => f.write !== f.files), lit = frames.slice(1).some(f => f.files !== frames[0].files), last = frames.at(-1);
-    const what = `Busy folders open ${busy ? "on" : "off"}, a docked pane back ${spell / 1000} s after it went${lead === null ? "" : ` (its 1 s check ${lead} ms after it went)`}`;
-    judge(off.length === 0 && lit && last.files === "91",
-      `12. ${what}, its rows lighting on the first frame back's layout: every frame from the first back draws the write chip equal to the files count (${frames[0].files} → ${last.files})`,
-      `12. ${what}, its rows lighting on the first frame back's layout: every frame from the first back draws the write chip equal to the files count (${frames[0].files} → 91 as they light${lit ? "" : `: nothing lit after the first frame, ${frames[0].files}`}); ${off.length} of ${frames.length} frames differ${off.length ? `, from +${off[0].at} ms (write ${off[0].write}, files ${off[0].files}) to +${off.at(-1).at} ms (write ${off.at(-1).write}, files ${off.at(-1).files})` : ""} (main.js flowRowsShow: the counts' due read before the files rows' describe, whose liveNow takes the counts to now and moves their next light on)`);
+    for (let i = 0; i < 75; i++) { await w.frame(16); frames.push({ at: H().clock - back, ...drawnOf(w), label: label() }); }
+    const off = frames.filter(f => fold ? f.label !== f.files : f.write !== f.files), lit = frames.slice(1).some(f => f.files !== frames[0].files), last = frames.at(-1), want = fold ? "90" : "91";
+    const what = `Busy folders open ${busy ? "on" : "off"}${fold ? ", the files in one busy folder" : ""}, a docked pane back ${spell / 1000} s after it went${lead === null ? "" : ` (its 1 s check ${lead} ms after it went)`}`;
+    judge(off.length === 0 && lit && last.files === want && (!fold || frames[0].label !== null),
+      `12. ${what}, its rows lighting on the first frame back's layout: every frame from the first back draws ${fold ? "the busy row's label equal to the files count" : "the write chip equal to the files count"} (${frames[0].files} → ${last.files})`,
+      `12. ${what}, its rows lighting on the first frame back's layout: every frame from the first back draws ${fold ? "the busy row's label equal to the files count (main.js foldOf: a row whose light waits counted as the chips count it, livesShown)" : "the write chip equal to the files count"} (${frames[0].files} → ${want} as they light${lit ? "" : `: nothing lit after the first frame, ${frames[0].files}`}; drawn ${frames[0].files} → ${last.files}${fold ? `, the busy label ${frames[0].label} → ${last.label}` : ""}); ${off.length} of ${frames.length} frames differ${off.length ? `, from +${off[0].at} ms (write ${off[0].write}, files ${off[0].files}${fold ? `, busy ${off[0].label}` : ""}) to +${off.at(-1).at} ms (write ${off.at(-1).write}, files ${off.at(-1).files}${fold ? `, busy ${off.at(-1).label}` : ""})` : ""} (main.js flowRowsShow: the counts' due read before the files rows' describe, whose liveNow takes the counts to now and moves their next light on)`);
     noErrors(w);
   }
   MP.loopCheck = lc0;
@@ -908,6 +927,85 @@ if (on(14)) {
       `14. Busy folders open ${busy ? "on" : "off"}, a docked pane back after 3 s (foldKeep keeping the layout's folded rows off screen: ${kept}), then 3 s of frames (the layout moved on: ${moved}): the layout drawn on the first frame back is collected once the next is drawn (main.js listWorld lets foldMemo and foldRows go); after a collection it's ${L0 ? `alive, held by ${by}` : "gone"}`);
     noErrors(w);
   }
+}
+// ---- 15. (FIX-2Cy3, item 7) a folded row's numbers on the first frame back are those its next layout draws ---------------
+// (REV-FIX-2Cy2's Low 7: undoing a piece of FIX-2Cy2's item 2 passed every suite. Picture SEQ at T over FILES ([path,
+// [[process, kind, time], ...]]: each file's touches, its entry's kind its newest) and, with OWN ([folder, time]), rg's
+// readdir of that folder itself.)
+const picMix = (T, seq, files, own = null) => {
+  const by = new Map([[NV, []], [RG, []]]), entries = [];
+  for (const [p, ws] of files) {
+    const w = [...ws].sort((a, b) => a[2] - b[2]), last = w.at(-1);
+    for (const [id, k, t] of w) by.get(id).push([p, k, t]);
+    entries.push({ path: p, did: last[1], last: last[2], score: 1, who: w.map(([id, k, t]) => [id, k, 1, t]) });
+  }
+  if (own !== null) { const [q, t] = own; by.get(RG).push([q, "read", t]); entries.push({ path: q, folder: true, did: "read", last: t, score: 1, who: [[RG, "read", 1, t]] }); }
+  entries.sort((a, b) => a.last - b.last);
+  const procs = [[NV, "nvim", 400, "w1:p1"], [RG, "rg", 500, "w1:p3"]].filter(([id]) => by.get(id).length).map(([id, name, pid, terminal]) => { const l = by.get(id).sort((a, b) => a[2] - b[2]);
+    return proc(id, name, { pid, terminal, started: T0 - 300_000, at: l.at(-1)[0], trail: l.slice(-200).map(([q, , t]) => [q, t]), files: l.map(([q, , t]) => [q, 1, t]), places: l.map(([q, k, t]) => [q, k, t]) }); });
+  return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files: entries, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+};
+// (A busy row's two kind icons as drawn, in their order (their colours' kinds), and a row's own words (its name as cut).)
+const icons15 = (w, key) => { const b = w.byId(`busy:${key}`); if (!b) return null; const K = Object.entries(TD.KIND_COLOR); return walk9(b).map(n => ((n.node ?? n).ops ?? []).find(o => o[0] === "text_color")?.[1]).map(c => K.find(([, v]) => v === c)?.[0] ?? null).filter(Boolean).join(","); };
+const name15 = (w, key) => { const r = w.byId(`row:${key}`); return r ? walk9(r).map(own9).filter(x => x && !/^\+[0-9,]+$/.test(x.trim()) && !/^[0-9,]+$/.test(x.trim())).join("|") : null; };
+if (on(15)) {
+  // (The 1 s checks' times, as 9's: the dying files end after the spell's last one, the return before the next.)
+  const MP = MAIN.Monitor.prototype, lc0 = MP.loopCheck, checks = [];
+  MP.loopCheck = function (...a) { checks.push(H().clock); return lc0.apply(this, a); };
+  // (Ways: a busy row of 60 whose 30 live ones are 15 nvim writes and 15 rg reads, writes met first, and rg's readdir of the
+  // folder itself (OWN: tree.js leaves a folder's own entry out of its count; KIND_RANK's order for the tie); its 30 files
+  // each written then read, the write chip alone on (LENS: the kinds through the view's lens); a folder closed by hand with
+  // a long name whose files all run out, its own readdir keeping its row (CUT: the +N pill goes, its name cut again).)
+  const LONG = "src/the-folder-with-a-long-name-that-the-tree-cuts-in-its-middle-for-the-pill-and-again-without-it";
+  for (const way of ["own", "lens", "cut"]) {
+    checks.length = 0;
+    const cut = way === "cut", dir = cut ? LONG : "src/bus";
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": cut, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    for (let i = 0; i < 40 && checks.length < 2; i++) await w.frame(50);
+    const T1 = H().clock + 50, leave = T1 + 1000, nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`;
+    let ck = checks.at(-1) ?? NaN;
+    while (ck < leave + 1000) ck += 1000;
+    const D = ck + 300, R = ck + 900, files = [];
+    for (let i = 0; i < 60; i++) {
+      const p = `${dir}/${nm(i)}`, dead = cut || i < 30, t = dead ? D - 10000 + 10 * i : T1 - 500 + 10 * (i - 30);
+      files.push([p, way === "lens" ? [[NV, "write", t], [RG, "read", t + 5]] : way === "own" && !dead && i >= 45 ? [[RG, "read", t + 200]] : [[NV, "write", t]]]);
+    }
+    // (A sibling kept alive, so src/ isn't a chain and the long folder keeps its own row and key at the next layout.)
+    if (cut) files.push(["src/zz/keep.rs", [[NV, "write", T1 - 500]]]);
+    w.core.push(picMix(T1, 1, files, way === "lens" ? null : [dir, T1 - 300]));
+    for (let i = 0; i < 4; i++) await w.frame(50);
+    if (cut) { const r = m.L?.row?.get(dir); assert(r?.kind === "dir" && r.canOpen, `(the folder's row to close: ${JSON.stringify(r && [r.kind, r.canOpen])})`); S.call(w.root, "event", cx => m.toggleRow(r, cx)); }
+    if (way === "lens") { await w.frame(50); await w.click("strip-kind:write"); }
+    while (H().clock < leave) await w.frame(50);
+    const r0 = m.L?.row?.get(dir), as0 = folded9(w, dir);
+    assert(cut ? r0?.closed === true && as0?.pill === "+60" : r0?.busy && as0?.label === (way === "own" ? "60" : "60"), `(the ${cut ? "closed folder" : "busy row"} as the pane goes: ${JSON.stringify(as0)}, ${JSON.stringify(r0 && [r0.closed, r0.busy?.count, r0.members?.length])}${way === "lens" ? `, the lens ${JSON.stringify(m.L?.lens?.kinds ?? null)}` : ""})`);
+    S.setShared("layout", "comet");
+    S.call(w.root, "event", cx => cx.notify());
+    for (let left = R - H().clock; left > 0; left = R - H().clock) { await S.settle(); await S.advance(Math.min(250, left)); await S.settle(); }
+    assert(m.hidSpell === true && checks.includes(ck) && !checks.some(x => x > ck), `(the spell marked, its last check before the first death: ${checks.map(x => x - D).join(",")})`);
+    S.setShared("layout", "ram");
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    const L0 = m.L, back = H().clock;
+    w.draw();
+    const at = () => ({ at: H().clock - back, L: m.L, as: folded9(w, dir), icons: icons15(w, dir), name: name15(w, dir), chips: drawnOf(w) });
+    const frames = [at()];
+    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    for (let i = 0; i < 12 && m.L === L0; i++) { await w.frame(50); frames.push(at()); }
+    await w.frame(50); frames.push(at());
+    const first = frames[0], next = frames.at(-1), laid = next.L !== L0 && Boolean(m.L?.row?.has?.(dir));
+    const say = f => f ? `+${f.at} ms: ${cut ? `pill ${f.as?.pill}, name "${f.name}"` : `label ${f.as?.label}, meter ${JSON.stringify((f.as?.segs ?? []).map(c => Object.entries(TD.KIND_COLOR).find(([, v]) => v === c)?.[0]))}, icons ${f.icons}`}` : "none";
+    const same = f => cut ? f.as?.pill === next.as?.pill && f.name === next.name : f.as?.label === next.as?.label && JSON.stringify(f.as?.segs) === JSON.stringify(next.as?.segs) && f.icons === next.icons;
+    const off = frames.filter(f => f.L === L0 && !same(f));
+    const what = way === "own" ? "a busy row of 60 whose 30 live ones are 15 writes and 15 reads, rg's readdir of the folder itself alive" : way === "lens" ? "a busy row of 60 whose files were each written then read, the write chip alone on" : "a folder with a long name closed by hand (Busy folders open on), all 60 of its files out of life, its own readdir alive";
+    judge(laid && off.length === 0 && (cut ? !next.as?.pill : Boolean(next.as?.label)),
+      `15. ${what}, a docked pane back after 50 of 60 ran out away: the first frame back draws the folded row's own numbers as its next layout does (${say(first)}; the layout at +${next.at} ms)`,
+      `15. ${what}, a docked pane back after its files ran out away: every frame from the first back draws the folded row's own numbers as the next layout draws them (main.js foldNow/foldOf: a folder's own entry left out of its count, KIND_RANK's order for a tie, the kinds through the view's lens; treedraw.js foldedAs: the name cut again when the +N pill goes); ${off.length} of ${frames.filter(f => f.L === L0).length} differ: first ${say(first)}, next layout ${say(next)}${laid ? "" : " (no next layout with the row's own key)"}`);
+    noErrors(w);
+  }
+  MP.loopCheck = lc0;
 }
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);

@@ -184,5 +184,53 @@
   "main.js",
   "!BACK_LAYOUTS.has(this.L) && !this.hidSpell) this.foldMemo = this.foldRows = null;",
   "!BACK_LAYOUTS.has(this.L) && !this.hidSpell) this.foldMemo = null;"
+ ],
+ [
+  "FXY3-31 item 7 (REV-FIX-2Cy2's RV-1): no foldKeep while a spell is marked (the first frame back walks every folded row's members in the WorldPart's render: inv2c 7's work bound)",
+  "main.js",
+  "    if (this.hidSpell) this.foldKeep();\n",
+  ""
+ ],
+ [
+  "FXY3-32 item 7 (RV-2): a busy or closed folder's own entry counted in its number (31 where the next layout draws 30; tree.js leaves it out)",
+  "main.js",
+  "      if (p === own) continue;\n",
+  ""
+ ],
+ [
+  "FXY3-33 item 7 (RV-3, re-aimed: today's foldNow): the folded rows' counts taken to now in every render (survives: since item 3 counts takes none in a render after the first frame back, so foldNow's liveNow there reads the counts as last taken, and outside a render (rowFiles, rowDrawn) a take that moves them draws every counting part again: nothing drawn changes; its rule's form today is FXY3-12, a render's own take, killed by inv2c 13)",
+  "main.js",
+  "    return this.foldOf(L, r, this.backFresh ? this.liveNow() : this.liveCounts);\n",
+  "    return this.foldOf(L, r, this.liveNow());\n"
+ ],
+ [
+  "FXY3-34 item 7 (RV-4): a folded row whose light waits counted as of now (the busy row's label ahead of the files listed while its new touches' light comes: inv2c 12's busy folder way)",
+  "main.js",
+  "    const waits = M.lit !== null && M.lit.has(r.key);\n",
+  "    const waits = false;\n"
+ ],
+ [
+  "FXY3-35 item 7 (RV-5): a busy row's kinds not through the view's lens (read where the next layout, through the write chip's lens, draws write)",
+  "main.js",
+  "e = e0 && LENS ? lensEntry(e0, LENS) ?? e0 : e0",
+  "e = e0"
+ ],
+ [
+  "FXY3-36 item 7 (RV-7): the early layout also when a row died (survives: with a row dead by now the death's own layout comes from the same 0 ms timer at lifeTimer's 16 ms floor, as the early one does (probe dead7: both +16 ms, the dead rows gone by +352 ms in either), and a staged job or a gesture holds both alike (deadDraw): nothing drawn changes)",
+  "main.js",
+  "const gone = dead && !this.deadOnBack();",
+  "const gone = dead;"
+ ],
+ [
+  "FXY3-37 item 7 (RV-8): a folded row's name not cut again when its +N pill goes (the long name cut for the pill's room beside the next layout's whole cut: inv2c 15)",
+  "treedraw.js",
+  "  if (row.group !== r.group || (row.folded > 0) !== (r.folded > 0)) row.cut",
+  "  if (row.group !== r.group) row.cut"
+ ],
+ [
+  "FXY3-38 item 7 (RV-9): a busy row's kinds in the order met, not KIND_RANK's (its two icons write, read where the next layout draws read, write for the tie: inv2c 15)",
+  "main.js",
+  "for (const k of [\"read\", \"write\", \"new\", \"create\", \"gone\", ...Object.keys(K).sort()])",
+  "for (const k of Object.keys(K))"
  ]
 ]
