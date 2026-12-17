@@ -39,7 +39,14 @@
 //    9. a docked pane back 0.1-0.6 s after 50 of a busy folder's 60 files ran out of life away (the other 10 keep its row
 //    alive; the spell's last check before the first death): the first frame back lists the 10 it counts, the switch off (the
 //    fold: 67532c76 60 for 10), on with the folder closed by hand, and on.)
-//   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3)
+// ((FIX-2Cy, item 3) 7 also bounds the WorldPart's first-frame-back work by counts the Mac's load doesn't move: no warmRows
+//    inside a render, at most one set of places and one rows' index made by its renders (none under Busy folders open's
+//    mark), and each tree row drawn one a render at rest draws over what's built, the pinned root or one on its way (none on
+//    its way under the mark); with COMET_REEL, also at his reel's moment of cut 2 (picture 110), away 1 and 6 s, Busy
+//    folders open on and off. A warmRows planted at drawnAgain's start (REV-FIX-2Cu's mB: +1-4 ms to the WorldPart's first
+//    render back on his reel) fails it.)
+//   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
+//   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, text, loadMod, modFile, riftSpace, herdrDrawsAll } from "./harness.mjs";
@@ -279,6 +286,29 @@ const picBig = (T, seq, k, T0B) => {
   const files = touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
   return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
 };
+// ((FIX-2Cy, item 3; REV-FIX-2Cu's Medium test gap) The WorldPart's work in the first frame back, by counts the Mac's load
+// doesn't move (its slowest render on his reel: 4-8 ms in node, the rows' first draw): warmRows called inside a render (none:
+// the rows' work is done off screen or in the turns before), the sets of places a render makes (list.js places: the flow's
+// step in the first render back with the switch off, none under Busy folders open's mark), the rows' indexes it builds
+// (treedraw.js FB2.idx), and each tree row drawn one a render at rest draws over what's built (treedraw.js rowsAt over
+// list.js built), the pinned root, or a row on its way (going or coming: none under the mark, at most AT_ONCE_ROWS).)
+const N8 = TD.AT_ONCE_ROWS ?? 200, W7 = { on: false, warm: 0, places: 0 };
+{ const f = MAIN.Monitor.prototype.warmRows; MAIN.Monitor.prototype.warmRows = function (...a) { if (W7.on && inRender()) W7.warm++; return f.apply(this, a); }; }
+const firstWork = (w, m, draw) => {
+  const li = m.list, pf = li.places;
+  li.places = function (...a) { const P0 = this.P, P = pf.apply(this, a); if (W7.on && inRender() && P !== P0) W7.places++; return P; };
+  W7.warm = 0; W7.places = 0; W7.on = true;
+  const i0 = TD.FB2.idx;
+  try { draw(); } finally { W7.on = false; li.places = pf; }
+  const keep = m.rowsWas?.get?.("@rows"), way = new Set([...(keep?.going ?? []), ...(keep?.coming ?? [])].map(x => `row:${x.row?.key}`));
+  const rest = new Set(TD.rowsAt(li.P, li.geo(), li.built).map(r => `row:${r.key}`)), pin = `row:${li.pinned()}`, drawn = w.ids(id => id.startsWith("row:"));
+  return { warm: W7.warm, places: W7.places, idx: TD.FB2.idx - i0, drawn: drawn.length, rest: rest.size, way: way.size, stray: drawn.filter(id => !rest.has(id) && id !== pin && !way.has(id)).length };
+};
+// (The live counts' ends that ran out before the last 1 s check (main.js LOOP_CHECK_MS) and are still to let go: none once
+// countsKeep has kept them current, whatever the spell's length or how many end a second.)
+const staleEnds = m => { const C = m.liveCounts, t = Date.now() - MAIN.LOOP_CHECK_MS; return C ? C.hk.filter(e => e <= t).length : 0; };
+const workOk = (k, busy) => k.warm === 0 && k.places <= (busy ? 0 : 1) && k.idx <= (busy ? 0 : 1) && k.stray === 0 && k.way <= (busy ? 0 : N8);
+const workSay = k => `${k.drawn} tree rows drawn (${k.rest} at rest over what's built, ${k.way} on their way, ${k.stray} neither), warmRows ${k.warm} times inside a render, ${k.places} sets of places and ${k.idx} rows' indexes made by its renders`;
 if (on(7)) {
   let described = 0;
   const MP = MAIN.Monitor.prototype, d0 = MP.filesDescribe;
@@ -300,7 +330,8 @@ if (on(7)) {
     S.setShared("layout", "ram");
     S.call(w.root, "event", cx => cx.notify());
     await S.settle();
-    w.draw();
+    const stale = staleEnds(m);
+    const work = firstWork(w, m, () => w.draw());
     const inFirst = { popped, described, freshIn }, first = drawnOf(w);
     w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
     for (let i = 0; i < 30; i++) await w.frame(50);
@@ -314,10 +345,57 @@ if (on(7)) {
     // count is the write chip's, as in every settled frame (67532c76, Busy folders open off, 6 s: 1,080 listed for 600, the
     // files folded in the busy rows listed by their rows' life).)
     const agree = first.files === first.write;
-    judge(inFirst.popped <= most && inFirst.described <= 1 && inFirst.freshIn === 0 && same && agree,
-      `7. ${what}: its first frame back lets go of ${inFirst.popped} of ${heap} ends (at most ${most}), describes the files rows ${inFirst.described} time(s), counts nothing afresh, lists the ${first.files} files it counts${spell < 10 ? "" : `, and draws ${JSON.stringify(first)} as settled`}`,
-      `7. ${what}: the renders of the first frame back let go of ${inFirst.popped} of the live counts' ${heap} ends (at most ${most}, about the last second's), describe the files rows ${inFirst.described} times (at most once), count ${inFirst.freshIn} afresh (none), list the files counted (files ${first.files}, write chip ${first.write}) and draw the counts as the settled frames do${same ? "" : `: ${JSON.stringify(first)} for ${JSON.stringify(settled)}`}`);
+    judge(inFirst.popped <= most && stale === 0 && inFirst.described <= 1 && inFirst.freshIn === 0 && same && agree && workOk(work, busy),
+      `7. ${what}: its first frame back lets go of ${inFirst.popped} of ${heap} ends (at most ${most}, none older than a check), describes the files rows ${inFirst.described} time(s), counts nothing afresh, lists the ${first.files} files it counts${spell < 10 ? "" : `, and draws ${JSON.stringify(first)} as settled`}; ${workSay(work)}`,
+      `7. ${what}: the renders of the first frame back let go of ${inFirst.popped} of the live counts' ${heap} ends (at most ${most}, about the last second's; ${stale} older than the last 1 s check's, none), describe the files rows ${inFirst.described} times (at most once), count ${inFirst.freshIn} afresh (none), list the files counted (files ${first.files}, write chip ${first.write}) and draw the counts as the settled frames do${same ? "" : `: ${JSON.stringify(first)} for ${JSON.stringify(settled)}`}; the WorldPart's work: ${workSay(work)} (at most: none drawn neither at rest nor on its way, warmRows never, ${busy ? "no places or index, nothing on its way under the mark" : `one set of places and one index (the flow's step), at most ${N8} on their way`})`);
     noErrors(w);
+  }
+  // ((FIX-2Cy, item 3) And at his reel's moment of cut 2 (COMET_REEL=<a folder of his pictures>, read in place, never in the
+  // repo: picture 110, 3,903 files touched within Row life, 6,220 rows with Busy folders open, 252 without), one docked pane
+  // at the gate's size (605 x 775 at zoom 0.75), his pictures in order on their own clock, away INV2C_REEL_SPELLS s (1 and 6:
+  // shorter than Row life, every row's work still to draw) with the pictures going on, back: the same work bounds.)
+  const REEL = process.env.COMET_REEL ?? null;
+  if (REEL) {
+    const { readFileSync, readdirSync } = await import("node:fs"), { join } = await import("node:path"), { gunzipSync } = await import("node:zlib"), FK = await import("./fakecore.mjs");
+    const names = readdirSync(REEL).filter(f => /^\d+\.json(\.gz)?$/.test(f)).sort(), LEAVE = Number(process.env.INV2C_LEAVE ?? 110);
+    const picOfReel = k => { const b = readFileSync(join(REEL, names[k])); return { comet: 1, kind: "picture", ...JSON.parse((names[k].endsWith(".gz") ? gunzipSync(b) : b).toString("utf8")) }; };
+    for (const busy of [true, false]) for (const spell of String(process.env.INV2C_REEL_SPELLS ?? "1,6").split(",").map(Number)) {
+      const P0 = picOfReel(0);
+      const SP = { id: P0.space.id, index: 1, name: P0.space.name ?? "hl", named: true, folder: P0.space.folder, machine: null, branch: "main", active: true, status: "working", tabs: [{ id: "tb1", index: 1, name: "1", active: true }] };
+      const PANES = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+      const w = await world({ spaces: [SP], start: false, history: 0, props: {}, panes: PANES, claim: false, opened: [SP.id], zoom: 0.75, clock: P0.at - 50, focused: { space: SP.id, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" },
+        shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: SP.id } }, "comet.show.busy": busy, "comet.dead": "gray", "comet.rowlife": 10, layout: "ram" } });
+      const core = w.core, series = new Map();
+      core.e8 = true;
+      core.series = { get: k => { let X = series.get(k); if (!X) series.set(k, X = FK.changesSeries([60000, 4])); return X; }, set: (k, v) => series.set(k, v), clear: () => series.clear(), has: k => series.has(k) };
+      core.push(P0);
+      const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
+      let shown = true, k = 1;
+      const frame = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); if (shown) { S.draw(pane); await S.settle(); } };
+      const until = async at => { while (w.h.clock + 100 < at) await frame(100); if (at > w.h.clock) await frame(at - w.h.clock); };
+      const push = p => { k++; core.push(p); core.pictures.splice(0, core.pictures.length - 1); for (const a of [core.calls, core.unfolds, core.changesGiven, w.h.events, w.h.execs, w.h.setProps, w.h.reads]) if (Array.isArray(a) && a.length > 50) a.splice(0, a.length - 20); };
+      await frame(); await w.resize(605 * 0.75, 775 * 0.75); await frame(100);
+      const m = pane.monitor;
+      for (; k <= LEAVE;) { const p = picOfReel(k); await until(p.at); push(p); await frame(0); }
+      await frame(16);
+      const rows = m.L?.rows?.length ?? 0, heap = m.liveCounts?.hk?.length ?? 0;
+      shown = false; S.setShared("layout", "comet");
+      const off = w.h.clock;
+      while (w.h.clock < off + spell * 1000) {
+        const p = k < names.length ? picOfReel(k) : null, at = p ? p.at : Infinity;
+        if (at <= off + spell * 1000) { while (w.h.clock + 250 < at) await frame(250); if (at > w.h.clock) await frame(at - w.h.clock); push(p); await frame(0); }
+        else await frame(Math.min(250, off + spell * 1000 - w.h.clock));
+      }
+      popped = 0; described = 0; freshIn = 0;
+      shown = true; S.setShared("layout", "ram"); S.call(pane, "event", cx => cx.notify());
+      await S.settle();
+      const stale = staleEnds(m), work = firstWork(w, m, () => S.draw(pane)), inFirst = { popped, described, freshIn };
+      const what = `his reel's picture ${LEAVE} (${rows} rows), Busy folders open ${busy ? "on" : "off"}, away ${spell} s`;
+      judge(stale === 0 && inFirst.described <= 1 && inFirst.freshIn === 0 && workOk(work, busy),
+        `7. ${what}: its first frame back lets go of ${inFirst.popped} of ${heap} ends, none older than a check, describes the files rows ${inFirst.described} time(s), counts nothing afresh; ${workSay(work)}`,
+        `7. ${what}: the renders of the first frame back let go of ${inFirst.popped} of the live counts' ${heap} ends, ${stale} of them older than the last 1 s check's (none: his reel's bursts end thousands a second, so its bound is the ends' age, not their number), describe the files rows ${inFirst.described} times (at most once), count ${inFirst.freshIn} afresh (none); the WorldPart's work: ${workSay(work)} (at most: none drawn neither at rest nor on its way, warmRows never, ${busy ? "no places or index, nothing on its way under the mark" : `one set of places and one index (the flow's step), at most ${N8} on their way`})`);
+      if (w.h.errors.length) throw w.h.errors[0];
+    }
   }
   MP.filesDescribe = d0;
 }
