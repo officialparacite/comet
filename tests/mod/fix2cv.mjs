@@ -66,6 +66,13 @@
 //          cable cap that follows the setting (64 cables, an alert's kept; drawn so with no step on), step 1's pace, step
 //          2's rows and what steps it in, every number one of the code's, in no more lines than its words before took at
 //          the settings window's narrowest. (d4f4b425: "at most every 0.2 s", no cap named.)
+// (Part FIX-2Cv4, Dec 17 2026) REV-FIX-2Cv2's findings on FIX-2Cv3's head (3b429241), each judged by what's drawn and each
+// failing there (or on an older build for an older fault):
+//   answer (the review's Medium) Words said after a Safety step take the hint line at once (main.js drawHint: the note and
+//          back-on-screen branches through line()): a double-click's answer said 0.5 s after a step on or back, the
+//          back-on-screen words said during a hold, and the answer in a heavy build, each drawn from its say's own frame for
+//          as long as it stands, at 540, 565, 754 and 900 px. The hold section's "said during a hold" cases moved with it.
+//          (3b429241: at 565 px such an answer came 2.5 s late, or never when the step changed again inside the 3 s.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -666,10 +673,10 @@ if (on("words")) {
 // 1). By the drawn text at every frame, 100 ms apart, from the step's own: for 3 s (the lead's) the new step's words once,
 // in amber, and none of the kind's words; then the lag and the typing words, still true, on the whole
 // line again as it holds them, the Safety words aside; the note and the back-on-screen words, said already, never again,
-// the amber words beside the keys. And a note said 1 s into a step's hold waits for its end, then takes the whole line for
-// the rest of its 6 s, as back-on-screen words said during one do; a row's words under the pointer keep the line through
-// a hold, as before. (d4f4b425: the lag, back-on-screen and typing words held the whole line, no amber words drawn for
-// as long as they showed.))
+// the amber words beside the keys. And a note said 1 s into a step's hold takes the whole line at once for its 6 s, as
+// back-on-screen words said during one do ((FIX-2Cv4, item 1) they waited for its end); a row's words under the pointer
+// keep the line through a hold, as before. (d4f4b425: the lag, back-on-screen and typing words held the whole line, no
+// amber words drawn for as long as they showed.))
 if (on("hold")) {
   // (HOLD: the lead's 3 s, not the build's own constant.)
   const W = main.SAFE_WORDS, NOTE_MS = main.NOTE_MS, HOLD = 3000;
@@ -760,7 +767,8 @@ if (on("hold")) {
       if (kind === "typing") { S.call(w.root, "event", cx => m.filters.typeKey({ key: "escape" }, cx)); await w.frame(0); }
       seen.push({ what, off, fits });
     }
-    // (Back on screen during a step's hold: the back-on-screen words, said meanwhile, wait for its end, then take the line.)
+    // (Back on screen during a step's hold: the back-on-screen words, said meanwhile, take the whole line at once ((FIX-2Cv4,
+    // item 1) they waited for the hold's end, then took it).)
     if (kind === "since" && takes(m, "Recording rift again since 00:00: comet stopped while this pane was off screen", 1)) {
       const what = `${width} px, back on screen during a step's hold`, off = [];
       if ((m.safe?.step ?? 0) !== 0) { await step(w, m, 0); await frames(w, NOTE_MS + 500); }
@@ -772,17 +780,17 @@ if (on("hold")) {
       w.h.spaces = [riftSpace()];
       await S.advance(2100);
       await w.frame(0);
-      const since = m.since && Date.now() < m.since.until ? m.since.text : null, mark = String(since).slice(0, 24);
-      assert(since && H().clock - t0 < HOLD - 300, `(hold) (${what}: the since words said ${H().clock - t0} ms into the hold: ${JSON.stringify(since)})`);
+      const since = m.since && Date.now() < m.since.until ? m.since.text : null, tSay = H().clock - t0;
+      assert(since && tSay < HOLD - 300, `(hold) (${what}: the since words said ${tSay} ms into the hold: ${JSON.stringify(since)})`);
       while (H().clock - t0 <= HOLD + 1500) {
         const ms = H().clock - t0, L = looks(w);
-        if (ms < HOLD) { if (L.bar.includes(mark) || L.amber !== W[1]) off.push(`${ms} ms: during the hold, the since words ${L.bar.includes(mark) ? "drawn" : "not drawn"}, amber ${JSON.stringify(L.amber)}`); }
-        else if (ms >= HOLD + 100 && (L.ht !== whole(m, since) || L.amber !== null)) off.push(`${ms} ms: after the hold, the since words not on the whole line (drawn ${JSON.stringify(L.ht.slice(0, 50))}, amber ${JSON.stringify(L.amber)})`);
+        if (L.ht !== whole(m, since) || L.amber !== null) off.push(`${ms} ms: ${ms < HOLD ? "during" : "after"} the hold, the since words said ${tSay} ms into it not on the whole line (drawn ${JSON.stringify(L.ht.slice(0, 50))}, amber ${JSON.stringify(L.amber)})`);
         await w.frame(100);
       }
       seen.push({ what, off });
     }
-    // (A note said 1 s into a step's hold waits for its end, then takes the whole line for the rest of its 6 s.)
+    // (A note said 1 s into a step's hold takes the whole line at once for its 6 s ((FIX-2Cv4, item 1) it waited for the
+    // hold's end, then took the line for the rest of its 6 s).)
     if (kind === "note") {
       const s1 = (m.safe?.step ?? 0) === 1 ? 2 : 1, what = `${width} px, a note said 1 s into the hold of a step to ${s1}`, off = [];
       await frames(w, NOTE_MS + 500);
@@ -790,11 +798,10 @@ if (on("hold")) {
       const t0 = H().clock;
       await frames(w, 1000);
       S.call(w.root, "event", cx => m.say(NOTE, cx)); await w.frame(0);
-      const tSay = H().clock, mark = NOTE.slice(0, 24);
+      const tSay = H().clock;
       while (takes(m, NOTE, s1) && H().clock - tSay < NOTE_MS - 100) {
         const ms = H().clock - t0, L = looks(w);
-        if (ms < HOLD) { if (L.bar.includes(mark) || L.amber !== W[s1]) off.push(`${ms} ms: during the hold, the note ${L.bar.includes(mark) ? "drawn" : "not drawn"}, amber ${JSON.stringify(L.amber)}`); }
-        else if (ms >= HOLD + 100 && (L.ht !== whole(m, NOTE) || L.amber !== null)) off.push(`${ms} ms: after the hold, the note not on the whole line (drawn ${JSON.stringify(L.ht.slice(0, 50))}, amber ${JSON.stringify(L.amber)})`);
+        if (L.ht !== whole(m, NOTE) || L.amber !== null) off.push(`${ms} ms: ${ms < HOLD ? "during" : "after"} the hold, the note said 1 s into it not on the whole line (drawn ${JSON.stringify(L.ht.slice(0, 50))}, amber ${JSON.stringify(L.amber)})`);
         await w.frame(100);
       }
       seen.push({ what, off });
@@ -804,8 +811,8 @@ if (on("hold")) {
   const bad = seen.filter(x => x.off.length);
   console.log(`(hold) ${seen.length} cases (${seen.filter(x => x.fits).length} with words that fit beside the new step's): ${seen.filter(x => !x.off.length).length} as they should be`);
   assert(WIDTHS.filter(x => x <= 900).every(x => seen.filter(y => y.what.startsWith(`${x} px, the `)).every(y => !y.fits)), `(hold) (at 540 to 900 px every kind's words take the whole line beside the new step's)`);
-  assert.deepEqual(bad.map(x => `${x.what}: ${x.off.slice(0, 2).join("; ")} (${x.off.length} frames off)`), [], `(hold) a step that comes on or changes takes the line from whole-line words: its words in amber from its own frame for ${HOLD} ms, those words not drawn; then the lag and typing words, still true, back on the whole line, the note and back-on-screen words never again; a note said during the hold after it`);
-  pass(`(hold) at ${WIDTHS.join(", ")} px, the ${KINDS.join(", ")} words standing on the whole line as a step came on, changed and changed back: the step's amber words from its own frame for ${HOLD} ms with none of them, then the lag and typing words back on the whole line while true, the note and the back-on-screen words never again; a note said during a hold drawn after it; a row's words under the pointer kept through one`);
+  assert.deepEqual(bad.map(x => `${x.what}: ${x.off.slice(0, 2).join("; ")} (${x.off.length} frames off)`), [], `(hold) a step that comes on or changes takes the line from whole-line words: its words in amber from its own frame for ${HOLD} ms, those words not drawn; then the lag and typing words, still true, back on the whole line, the note and back-on-screen words never again; a note or back-on-screen words said during the hold drawn at once`);
+  pass(`(hold) at ${WIDTHS.join(", ")} px, the ${KINDS.join(", ")} words standing on the whole line as a step came on, changed and changed back: the step's amber words from its own frame for ${HOLD} ms with none of them, then the lag and typing words back on the whole line while true, the note and the back-on-screen words never again; a note or back-on-screen words said during a hold drawn at once; a row's words under the pointer kept through one`);
 }
 
 // ---- cut: a drawn cable the cap cuts fades its whole 300 ms (the review's Nit 7) ----
@@ -1111,6 +1118,163 @@ if (on("about")) {
   console.log(`(about) the cap with no step: ${cap.drawn} cables of ${N + 1}, the alert's drawn, +${cap.capped}; the Safety limit's words (${[...words].length} characters, ${R.lines} lines at ${Math.round(D)} px, its words before ${room}, the section's longest ${longest}): ${JSON.stringify(words)}`);
   assert.deepEqual(off, [], `(about) Settings › Map › Safety limit's words say what the code does, in the row's room at the window's narrowest`);
   pass(`(about) Settings › Map › Safety limit's words name ${pace}, the ${newest}, ${stage} or half the time and the ${cables} the setting caps (drawn so with no step on, the alert's kept), every number the code's, in ${R.lines} lines at ${Math.round(D)} px (its words before ${room}), the row still Safety limit`);
+}
+
+// ---- answer: words said after a Safety step take the line at once (REV-FIX-2Cv2's Medium) ----
+// (A pane docked beside its terminal, tree mode, at 540 and 565 px (about his Mac's), 754 (his PC's) and 900 px. The
+// review's rv2-note and rv2-real, judged by the drawn text at every frame, 100 ms apart:
+//   N1  the step comes on; 0.5 s on, a double-click on no file (its answer, main.js edit: "A double-click on a file opens
+//       it"); the step to 2 at 1.5 s, as a heavy build's steps come;
+//   N2  the same with no second step;
+//   N3  off screen 28 s, the step on meanwhile, back on screen 2.1 s later (the back-on-screen words said during its hold),
+//       the step to 2 0.4 s after that;
+//   N4  the step back from 2 to 1; the double-click 0.5 s on; the step back to off at 2 s, as safeLook steps back;
+//   R   s2a's heavy build in a 565 px pane (each picture's tree stage measured 35 ms, one every 100 ms): the limit steps in
+//       by its own clock, the double-click 0.5 s after step 1.
+// Each answer is drawn from its say's own frame (whole beside the step's words where it fits there, else on the whole line
+// as it holds it, the Safety words aside) for as long as it stands: a note its 6 s, back-on-screen words their minute,
+// until a step that comes on or changes takes the line from it (the lead's call: a note that takes the line beside the new
+// step's words ends then) or the step back to off says its own. And a note ended so isn't drawn again. (3b429241: at 540
+// and 565 px N1, N4 and R's answers never drawn, N2's from 3.0 s; N3's never at any width: the hold kept them back, and
+// the next step ended them.))
+if (on("answer")) {
+  const W = main.SAFE_WORDS, NOTE_MS = main.NOTE_MS;
+  const D = await import(modFile("draw")), LK = await import(modFile("look"));
+  const WIDTHS = (process.env.FIX2CV_ANSWER_WIDTHS ?? "540,565,754,900").split(",").map(Number);
+  const CASES = (process.env.FIX2CV_ANSWER_CASES ?? "N1,N2,N3,N4,R").split(",");
+  const built = n => !n ? "" : typeof n === "string" ? n : (n.kids ?? []).map(built).join("");
+  const looks = w => ({ ht: text(w.byId("hint-text")), amber: w.byId("hint-safety") ? text(w.byId("hint-safety")) : null });
+  // (WORDS as the line draws them with step S on: whole beside its words where they fit there by hintLine's own room, else
+  // on the whole line as it holds them, the Safety words aside.)
+  const want = (m, words, s) => {
+    const sw = s > 0 ? W[s] : null, SB = m.safeBox(), tree = m.treeOn(), room = sw ? m.winW - (LK.textW(sw, SB.size) + SB.pl + SB.pr) : m.winW;
+    const fits = !sw || D.hintWhole({ text: words, click: null }, room, true, tree);
+    return { ht: built(D.hintLine({ text: words, click: null }, [], fits ? room : m.winW, true, 0, tree)), amber: fits ? sw : null, fits };
+  };
+  const step = async (w, m, s) => { S.call(w.root, "event", cx => m.safeStep(s, cx)); await w.frame(0); };
+  // (A frame looked at: its time, the step on, the drawn words.)
+  const look = (w, m, t0) => ({ ms: H().clock - t0, s: m.safe?.step ?? 0, ...looks(w) });
+  // (Frames 100 ms apart for MS, each looked at into REC.)
+  const watch = async (w, m, t0, ms, rec) => { const end = H().clock + ms; while (H().clock < end) { rec.push(look(w, m, t0)); await w.frame(100); } };
+  // (The judge: the answer WORDS said at SAY (ms from t0) and lasting LAST ms: from its say every frame draws it as want()
+  // says, until it ends: its LAST run out, or a step after the say that comes on or changes where it takes the line beside
+  // the new step's words (ENDS: true; the lead's call), or the step back to off. After such an end, never drawn again.)
+  const judge = (m, what, words, say, last, rec, ends = true) => {
+    const off = [], mark = words.slice(0, 24);
+    let end = say + last, why = "its own end", was = rec.find(f => f.ms >= say)?.s ?? 0, drawn = 0;
+    for (const f of rec) {
+      if (f.ms < say) { was = f.s; continue; }
+      if (f.s !== was && f.ms < end) {
+        if (f.s === 0) { end = f.ms; why = "the step back to off"; }
+        else if (ends && !want(m, words, f.s).fits) { end = f.ms; why = `the step to ${f.s}`; }
+      }
+      was = f.s;
+      if (f.ms < end - 100) {
+        const x = want(m, words, f.s);
+        if (f.ht !== x.ht || f.amber !== x.amber) off.push(`${f.ms} ms (said at ${say}): not drawn ${x.fits && x.amber ? "whole beside the Safety words" : "on the whole line"} (drawn ${JSON.stringify(f.ht.slice(0, 44))}, amber ${JSON.stringify(f.amber)}, step ${f.s})`);
+        else drawn++;
+      } else if (f.ms >= end && f.ht.includes(mark) && why !== "its own end") off.push(`${f.ms} ms: drawn again after ${why} ended it at ${end} ms`);
+    }
+    return { what, off, drawn, end, why };
+  };
+  const seen = [];
+  for (const width of WIDTHS) {
+    if (CASES.includes("N1") || CASES.includes("N2")) for (const id of ["N1", "N2"]) {
+      if (!CASES.includes(id)) continue;
+      const { w, m } = await dockedPane(width);
+      for (let i = 0; i < 30; i++) await w.frame(100);
+      const t0 = H().clock, rec = [];
+      await step(w, m, 1);
+      await watch(w, m, t0, 500, rec);
+      S.call(w.root, "event", cx => m.edit(cx)); await w.frame(0);
+      const note = m.note?.text ?? "", say = H().clock - t0;
+      assert(note === "A double-click on a file opens it", `(answer) (${width} px ${id}: the double-click's answer said: ${JSON.stringify(note)})`);
+      if (id === "N1") { await watch(w, m, t0, 1000, rec); await step(w, m, 2); await watch(w, m, t0, 6000, rec); }
+      else await watch(w, m, t0, 7000, rec);
+      noErrors(w);
+      seen.push(judge(m, `${width} px ${id}: the double-click's answer 0.5 s after the step on${id === "N1" ? ", the step to 2 1 s later" : ""}`, note, say, NOTE_MS, rec));
+    }
+    if (CASES.includes("N3")) {
+      const { w, m } = await dockedPane(width, { off: true });
+      for (let i = 0; i < 30; i++) await w.frame(100);
+      w.h.spaces = [{ ...riftSpace(), tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] }];
+      w.core.timeout();
+      await S.advance(28000);
+      const t0 = H().clock, rec = [];
+      await step(w, m, 1);
+      w.h.spaces = [riftSpace()];
+      await S.advance(2100);
+      await w.frame(0);
+      const since = m.since && Date.now() < m.since.until ? m.since.text : "", say = H().clock - t0;
+      assert(/^Recording rift again since \d\d:\d\d: comet stopped while this pane was off screen$/.test(since), `(answer) (${width} px N3: back on screen during the step's hold, the since words said: ${JSON.stringify(since)})`);
+      await watch(w, m, t0, 400, rec);
+      await step(w, m, 2);
+      await watch(w, m, t0, 600, rec);
+      noErrors(w);
+      seen.push(judge(m, `${width} px N3: back on screen 2.1 s into the step's hold, the step to 2 0.4 s later`, since, say, main.SINCE_MS, rec));
+    }
+    if (CASES.includes("N4")) {
+      const { w, m } = await dockedPane(width);
+      await step(w, m, 1); await step(w, m, 2);
+      for (let i = 0; i < 40; i++) await w.frame(100);
+      const t0 = H().clock, rec = [];
+      await step(w, m, 1);
+      await watch(w, m, t0, 500, rec);
+      S.call(w.root, "event", cx => m.edit(cx)); await w.frame(0);
+      const note = m.note?.text ?? "", say = H().clock - t0;
+      assert(note === "A double-click on a file opens it", `(answer) (${width} px N4: the double-click's answer said: ${JSON.stringify(note)})`);
+      await watch(w, m, t0, 1500, rec);
+      await step(w, m, 0);
+      await watch(w, m, t0, 7000, rec);
+      noErrors(w);
+      const r = judge(m, `${width} px N4: the double-click's answer 0.5 s after the step back to 1, the step back to off 1.5 s later`, note, say, NOTE_MS, rec);
+      // (The step back to off's own words from its frame, as ever.)
+      const offAt = rec.find(f => f.s === 0)?.ms ?? null, offNote = rec.filter(f => f.ms >= offAt && f.ms < offAt + NOTE_MS - 200);
+      if (offAt === null || offNote.some(f => !f.ht.startsWith(W[0].slice(0, 20)))) r.off.push(`the step back to off's words not drawn from its frame (${JSON.stringify(offNote.find(f => !f.ht.startsWith(W[0].slice(0, 20)))?.ht?.slice(0, 40))})`);
+      seen.push(r);
+    }
+  }
+  if (CASES.includes("R")) {
+    // (s2a's heavy(): each picture's tree stage measured TREE_MS long, by moving comet's clock on while it runs.)
+    const TREE_MS = 35, CLICK_MS = 500, RIFT = riftSpace().id, FOLDER = riftSpace().folder, NV = "2@1/nvim";
+    const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+    const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+    const w = await world({ pics: [], history: "off", size: [565, 800], props: { dock: "tokR" }, panes: [TERM, PANE_R],
+      shared: { "comet.safety": true, "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    let extra = 0, cur = null, seq = 0;
+    Date.now = () => w.h.clock + extra;
+    const m = w.monitor(), run = m.stageRun, commit = m.stageCommit, tl = m.treeLay;
+    m.stageRun = function (St, name, cx) { cur = name; try { return run.call(this, St, name, cx); } finally { cur = null; } };
+    m.stageCommit = function (St, cx) { cur = "commit"; try { return commit.call(this, St, cx); } finally { cur = null; } };
+    m.treeLay = function (...a) { if (cur === "tree") extra += TREE_MS; return tl.apply(this, a); };
+    const pic = () => {
+      const at = Date.now(), touches = Array.from({ length: 12 }, (_, i) => [`src/m${String(i).padStart(2, "0")}.rs`, at - 10 - i]);
+      const nvim = { id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: at - 300_000, ended: null,
+        count: 1, at: touches[0][0], trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
+        skipped: 0, read: 0, written: 12, read_out: 0, written_out: 0, last30: Z30(), outside: false };
+      return { comet: 1, kind: "picture", seq: ++seq, at, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [nvim],
+        files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+    };
+    const rec = [];
+    let t0 = null, say = null, note = null;
+    for (let i = 0; i < 160; i++) {
+      w.core.push(pic());
+      await w.frame(100);
+      const s = m.safe?.step ?? 0;
+      if (s >= 1 && t0 === null) t0 = Date.now();
+      if (t0 !== null && say === null && Date.now() - t0 >= CLICK_MS) { S.call(w.root, "event", cx => m.edit(cx)); await w.frame(0); say = Date.now() - t0; note = m.note?.text ?? null; }
+      if (t0 !== null) { const L = looks(w); rec.push({ ms: Date.now() - t0, s: m.safe?.step ?? 0, ...L }); }
+      if (t0 !== null && Date.now() - t0 > 8000) break;
+    }
+    noErrors(w);
+    const steps = rec.filter((f, i) => i === 0 || f.s !== rec[i - 1].s).map(f => `${f.s} at ${(f.ms / 1000).toFixed(2)} s`);
+    assert(t0 !== null && note === "A double-click on a file opens it" && rec.some(f => f.s === 2), `(answer) (R: the limit stepped in by its own clock (${steps.join(", ")}), the double-click's answer said: ${JSON.stringify(note)})`);
+    seen.push(judge(m, `565 px R: a heavy build (steps ${steps.join(", ")} from step 1), the double-click's answer ${(say / 1000).toFixed(2)} s after step 1`, note, say, NOTE_MS, rec));
+  }
+  const bad = seen.filter(x => x.off.length || !x.drawn);
+  for (const x of seen) console.log(`(answer) ${x.what}: drawn ${x.drawn} frames from its say, ended by ${x.why}${x.off.length ? ` (${x.off.length} frames off)` : ""}`);
+  assert.deepEqual(bad.map(x => `${x.what}: ${x.off.slice(0, 2).join("; ") || "never drawn"} (${x.off.length} frames off)`), [], `(answer) each answer said after a step drawn from its say's own frame for as long as it stands, until a step that comes on or changes takes the line from it or the step back to off says its own`);
+  pass(`(answer) at ${WIDTHS.join(", ")} px a double-click's answer said 0.5 s after a step on or back (N1, N2, N4) and the back-on-screen words said during a hold (N3), and in a heavy build at 565 px (R): each drawn from its say's own frame for as long as it stood, until the next step took the line from it`);
 }
 
 console.log(`ALL ${passed} PASS`);

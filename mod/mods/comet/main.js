@@ -7742,10 +7742,14 @@ export class Monitor {
     };
     // ((FIX-2Cv3, item 1; FIX-2Cv2's what's left 2, the lead's call) While the words of a step that came on or changed hold
     // the line (safeHeld: SAFE_LINE_MS), these words wait where they'd take the whole line beside them, the keys drawn
-    // beside them as with nothing to say: a note, the search's typing words, the lag words, the back-on-screen words. So a
-    // step that comes on while they show is drawn at once. What he points at, drags or opens (a part's words, a HEAP row's,
-    // a menu's), what keeps the view from showing its space, and a search pass's words (GO_ON_PASSES of GO_ON_MS at most)
-    // keep the line as before.)
+    // beside them as with nothing to say: the search's typing words, the lag words. So a step that comes on while they show
+    // is drawn at once. What he points at, drags or opens (a part's words, a HEAP row's, a menu's), what keeps the view from
+    // showing its space, and a search pass's words (GO_ON_PASSES of GO_ON_MS at most) keep the line as before.)
+    // ((FIX-2Cv4, item 1; REV-FIX-2Cv2's Medium) A note and the back-on-screen words don't wait (line): a step ends those
+    // standing when it comes that would take the line (safeStep), so the hold only ever held ones said after it, an answer
+    // to his click among them ("… comet doesn't open it", "Couldn't open …"). In a 565 px pane such an answer came 2.5 s
+    // late, or never when the step changed again inside the 3 s (a heavy build's step 2 came 1.44 s after step 1). Words
+    // said after the step take the line at once.)
     const held = sw !== null && this.safeHeld();
     const said = (h, k) => held && !hintWhole(h, room, pane, tree) ? line(null, k) : line(h, k);
     // ((U2) A HEAP row from RAM dragged over this pane: what letting go does.)
@@ -7761,7 +7765,7 @@ export class Monitor {
       // ((FIX-2Cv, REV-FIX-2Ck's Low 5) A note too long for the room beside the safety limit's words takes the whole line
       // while it shows (line): in a 565 px docked pane step 2's words left a note its first four letters ("Copi…"). One that
       // fits keeps them beside it.)
-      return said({ text: this.note.text, click: null }, keys);
+      return line({ text: this.note.text, click: null }, keys);
     }
     // (Part B2) Typing in the search bar: what it does, and how to leave it.
     if (this.filters.typing) return said({ text: this.filters.typingWords(), click: null }, keys);
@@ -7787,7 +7791,7 @@ export class Monitor {
     if (this.filters.going) return line({ text: this.filters.goingWords(), click: null }, keys);
     // (A picture on the map, comet-core slow or not ready with the next one: said calmly where the keys go.)
     if (this.lag) return said({ text: this.lag, click: null }, keys);
-    if (this.since && Date.now() < this.since.until) return said({ text: this.since.text, click: null }, keys);
+    if (this.since && Date.now() < this.since.until) return line({ text: this.since.text, click: null }, keys);
     return line(null, keys);
   }
   // (FP1) Its width now (a drag's while one goes on); a pane's the same.
