@@ -6,13 +6,13 @@
   "    // Inspector draw them with the rows from that frame (awayDraw asked their parts to draw). They were made at the\n"
  ],
  [
-  "PC-1 the counts not worked out again from the step (2ff40135: the first frame back drew them held)",
+  "PC-1 the counts not worked out again from the step (2ff40135: the first frame back drew them held) (a named equivalent since 37296304 (FIX-2Co2): flowCatch runs only from drawnAgain, which marks the layout drawn back first (BACK_LAYOUTS), and on such a layout counts() and alertCount() work their values out again as of now at their next call (their asOf older than now), which the first frame back's parts make; killed on 25b6794e)",
   "main.js",
   "      this.counts(true); this.alertCount(true);\n",
   ""
  ],
  [
-  "PC-2 the ⚠ chip's not worked out again",
+  "PC-2 the ⚠ chip's not worked out again (a named equivalent since 37296304 (FIX-2Co2), as PC-1: on a layout drawn back alertCount() works the chip out again as of now at its next call)",
   "main.js",
   "      this.counts(true); this.alertCount(true);\n",
   "      this.counts(true);\n"

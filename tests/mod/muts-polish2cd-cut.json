@@ -6,7 +6,7 @@
   "    // the spell (361.8 px for a true 239.9), a held one as a still bar at its goal from before. One new in a cut render"
  ],
  [
-  "PC-1 the cut render's records with no run-down let go (cf28933d: the render asked again draws the meters at the layout's level, too long)",
+  "PC-1 the cut render's records with no run-down let go (cf28933d: the render asked again draws the meters at the layout's level, too long) ((FIX-2Co2) killed again by polish2c meters \"cut-late\": a row waiting for its pulse keeps its meter held at its own run's life; with no record it was drawn at its layout's goal from before the spell)",
   "main.js",
   "r && r.dur == null) r.back = true;\n",
   "r && r.dur == null) this.metersWas.delete(k);\n"

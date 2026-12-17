@@ -684,6 +684,10 @@ if (on("meters")) {
     { key: "notimer", what: "a spell no timer sees, no picture", pic: null, short: true, notimer: true },
     { key: "cut-same", what: "nothing touched while it was away, its first meters render back cut", pic: "same", cut: true },
     { key: "cut-retouch", what: "its rows waiting for the touches taken while it was away, its first meters render back cut", pic: "retouch", cut: true },
+    // ((FIX-2Co2, item 6) A picture taken just before the return, its rows' pulses still on their way (their meters held), the
+    // first meters render back cut: muts-polish2cd-cut's PC-1 (the cut render's records let go) survived every scene above,
+    // as since POLISH-2Ce a running meter with no record is drawn at its life left as one marked back is; a held one isn't.)
+    { key: "cut-late", what: "its rows waiting for the touches of a picture taken just before it came back, its first meters render back cut", pic: "late", cut: true },
   ];
   // (POLISH_METERS=quiet,zoom,…: some of them.)
   const PICK = process.env.POLISH_METERS ? process.env.POLISH_METERS.split(",") : null;
@@ -790,6 +794,26 @@ if (on("meters")) {
       tag = "the meters render asked again after the cut";
     }
     const back = meters(), running = back.filter(x => Number.isFinite(x.end) && x.end > m.now() + 100);
+    // ((FIX-2Co2, item 6) A row waiting for its pulse (a picture taken just before the return): its meter held, a still bar at
+    // the life its own run has left (by the end its meter carried before the spell), as Herdr shows it from that render.
+    // With muts-polish2cd-cut's PC-1 a cut render's records went, and the render asked again drew each such meter at its
+    // layout's goal from before the spell: 274.4 px for a true 175.1 in "cut-late".)
+    if (V.pic === "late") {
+      const MD0 = await loadMod(), z0 = m.list.geo().text / MD0.look.U, life0 = (Number(m.L?.rowlife) > 0 ? Number(m.L.rowlife) : 10) * 1000;
+      const endB = new Map(before.map(x => [x.id.slice(6, x.id.indexOf("~list")), x.end])), heldOff = [];
+      let nHeld = 0;
+      for (const k of m.rowsWait?.keys?.() ?? []) {
+        const r = m.L?.row?.get(k), p = r ? m.list.places().at.get(k) : null, e = r ? endB.get(String(r.id)) : undefined;
+        if (!p || !(e > m.now() + 100)) continue;
+        nHeld++;
+        const x = back.find(q => q.id.slice(6, q.id.indexOf("~list")) === String(r.id)), mw = p.w - 2 * MD0.tree.ROW_PAD * z0;
+        const want = Math.max(x?.hh ?? 0, mw * Math.min(1, (e - m.now()) / life0));
+        if (!x) heldOff.push(`${k}: no meter`);
+        else if (Math.abs(x.w - want) > 0.02 * mw) heldOff.push(`${k}: ${x.w.toFixed(1)} px for ${want.toFixed(1)}`);
+      }
+      assert(nHeld >= 3, `(${what}) (rows waiting for their pulse, each with a meter running before the spell: ${nHeld})`);
+      assert.deepEqual(heldOff, [], `(${what}) on ${tag} each waiting row's meter held at the life its own run has left`);
+    }
     assert(running.length >= 3, `(${what}) (meters whose rows live on drawn on ${tag}: ${running.length})`);
     const dots = running.filter(dot);
     assert.deepEqual(dots.map(x => `${x.id.slice(6, 40)} at its dot over ${x.dur} ms`), [], `(${what}) on ${tag} no meter is drawn at its dot (a new element in Herdr takes it at once)`);
