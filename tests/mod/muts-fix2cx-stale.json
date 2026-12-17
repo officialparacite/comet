@@ -6,18 +6,6 @@
   "// order), made before a round's offs and handed back after the round, it lists what the round turned off, and taken whole (a click's,"
  ],
  [
-  "FXY-1 an answer to an ask made while a round was to run taken as fresh once the round is done (probe 93: npm lit for good)",
-  "nav.js",
-  "export const macStale = n => Boolean(n) && !macPending() && (n.p || macRoundAt() !== n.r);",
-  "export const macStale = n => Boolean(n) && !macPending() && (macRoundAt() !== n.r);"
- ],
- [
-  "FXY-2 an answer after a round marked and done since its ask taken as fresh (28d: make lit for good)",
-  "nav.js",
-  "export const macStale = n => Boolean(n) && !macPending() && (n.p || macRoundAt() !== n.r);",
-  "export const macStale = n => Boolean(n) && !macPending() && (n.p);"
- ],
- [
   "FXY-3 a click's stale answer taken whole, Init's list asked again after (npm lit until that answer)",
   "main.js",
   "this.macTerms = stale ? [...new Set([...(this.macTerms ?? []), ...list.filter(t => t === T)])] : macPending() ? list.filter(t => t === T || (this.macTerms ?? []).includes(t)) : list;",

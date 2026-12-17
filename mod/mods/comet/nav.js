@@ -479,11 +479,16 @@ export const macRoundAt = () => Number(forgetIn(shared(MAC_CHANGED))?.at) || 0;
 // a stop's, the view's own list) it lit npm for good, since its view stamped comet.mac as its own and never asked again. A view's ask
 // notes the round as it's sent (macAskNote); its answer is stale (macStale) when no round is to run now but one was at the ask, or
 // one was marked since: then only the ask's own change is taken and Init's list asked again (main.js macAsk, macTrack, macStop).
-/** ((FIX-2Cx, item 2) What a view's ask to comet-core notes of Init's round as it's sent: P, a round to run; R, macRoundAt. */
-export const macAskNote = () => ({ p: Boolean(macPending()), r: macRoundAt() });
+// ((FIX-2Cx3, item 2; REV-FIX-2Cx's issue 2) Or a round ended since: two views of Init each run the round of one mark, and the first
+// to end marks it done with the same stamp, so an answer asked then and handed back after the second's end looked fresh and lit,
+// for good, what the second turned off (the review's probe 97). roundsDone counts the rounds' ends in this VM (forgetDone).)
+let roundsDone = 0;
+/** ((FIX-2Cx, item 2) What a view's ask to comet-core notes of Init's round as it's sent: P, a round to run; R, macRoundAt;
+ * ((FIX-2Cx3, item 2) D, the rounds ended so far. */
+export const macAskNote = () => ({ p: Boolean(macPending()), r: macRoundAt(), d: roundsDone });
 /** ((FIX-2Cx, item 2) Whether the answer to the ask that noted N may come from before a round's offs: no round to run now, but
- * one was at the ask or was marked since. */
-export const macStale = n => Boolean(n) && !macPending() && (n.p || macRoundAt() !== n.r);
+ * one was at the ask or was marked since, ((FIX-2Cx3, item 2) or one ended since. */
+export const macStale = n => Boolean(n) && !macPending() && (n.p || macRoundAt() !== n.r || n.d !== roundsDone);
 const keepOf = f => new Set((Array.isArray(f?.keep) ? f.keep : []).filter(t => typeof t === "string" && t));
 // (comet.mac's mark F, while it's still that one (its AT), with PATCH: whether it was.)
 function forgetPatch(f, patch) {
@@ -541,6 +546,8 @@ export function macUnkeep(t) {
 // (its KEEP kept: another view's round of it may still be on its way); a newer one (a view's end during the round) stays
 // as it is, for its own round.)
 function forgetDone(f, terms = null) {
+  // ((FIX-2Cx3, item 2) One more round ended: an answer asked before it is stale (macStale).)
+  roundsDone++;
   const v = shared(MAC_CHANGED), cur = forgetIn(v), next = { ...macRest(v), at: macStamp(v), terms: terms ? [...new Set(terms)] : macTermsShared() };
   // ((FIX-2Cl) Its mark's stamp kept too (macMarkKept), for a view's close of Init owed after the mark is done: main.js loop.)
   // ((FIX-2Cn) And when a view opened Init since (macOpened), for the same.)

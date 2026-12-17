@@ -500,6 +500,10 @@ LIST_SUITES["muts-fix2cx-sent.json"] = "fix2ch.mjs"
 # ((FIX-2Cx3, item 1; REV-FIX-2Cx's issue 1) His untrack (the chip's ✕) ends the layout's kept track of the space whatever terminal
 # it names (nav.js leftUntrack: track2c.mjs 38 ut2; RAM's half, its comet.js leftUntrack, is RAM's RX-8 and track2c 38 ru2).)
 LIST_SUITES["muts-fix2cx3-untrack.json"] = "track2c.mjs"
+# ((FIX-2Cx3, item 2; REV-FIX-2Cx's issue 2) An answer asked before a round's end and handed back after it is stale, two rounds of one
+# mark included (nav.js forgetDone's serial, macAskNote, macStale: fix2ch.mjs 31). FXY-1 and FXY-2 (muts-fix2cx-stale.json) retired
+# with why (muts-fix2cx-retired.json): within one VM the serial covers both terms they drop.)
+LIST_SUITES["muts-fix2cx3-round.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
