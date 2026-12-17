@@ -386,6 +386,10 @@ export function treeLayout(pic, o = {}) {
   // ((MOD-2C6, the lead's call, Dec 14 18:55) O.lit(path, t): the time a touch lives its Row life from (its light, main.js
   // from flow.js litOf); O.relit: paths whose light came since (looked at again).)
   const LIT = typeof o.lit === "function" ? o.lit : null;
+  // ((FIX-2Cs, item 4; the lead's rule, Dec 17: each part of a row lives its own Row life from its own light, the row as long
+  // as its longest part) O.litRow(path, e, t0, floor): the latest light among entry E's kinds' touches (main.js from flow.js
+  // litRowOf), the row's own clock; T0's light (LIT) without it.)
+  const LITROW = LIT !== null && typeof o.litRow === "function" ? o.litRow : null;
   const mapIn = v => v instanceof Map ? v : new Map(Object.entries(v && typeof v === "object" ? v : {}));
   const open = new Map(mapIn(o.open)), listed = mapIn(o.listed);
   const cap = Number.isFinite(o.cap) && o.cap >= 1 ? Math.floor(o.cap) : Infinity;
@@ -657,7 +661,7 @@ export function treeLayout(pic, o = {}) {
       if (x !== undefined && x.s === w0) return;
       // ((MOD-2C6) Its Row life from its light (LIT); the floor by the touch's own time.)
       // ((ALERT-2Cc) An alert's while its touch that's more than a details read lives (SA: till then; isSens).)
-      const t0 = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, t = t0 === null || LIT === null ? t0 : LIT(p, t0), ta = alarmTa(e);
+      const t0 = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, t = t0 === null || LIT === null ? t0 : LITROW !== null ? LITROW(p, e, t0, LF.floor) : LIT(p, t0), ta = alarmTa(e);
       const k0 = x === undefined ? BA?.get(p) : undefined, tl = alarmLit(ta, p, x !== undefined ? x.ta : k0?.[0], x !== undefined ? x.tl : k0?.[1], t0), sa = tl + life, sens = sa > now;
       // ((MOD-2C4) A folder's own entry counts once it has a touch (foOf), as a file's.)
       const fo = foOf(e), counts = (fo || !(e.folder && !e.folded)) && (sens || ownOut.size === 0 || !ownOut.has(p));
@@ -793,7 +797,7 @@ export function treeLayout(pic, o = {}) {
       // death timer from the light. Its touchers bright by the same rule (lens.js lensTouchers' LIT).)
       // ((ALERT-2Cc) A row whose newest touch is its alert's (⚠'s lens keeps only those) lives from that touch's light as
       // its red does (TL: kept once known; flow.js keeps a path's newest touch's light alone, a details read's since).)
-      const t0 = LENS && (le === null || unlit) ? null : lastOf(e), t1 = t0 === null || LIT === null ? t0 : LIT(e.path, t0), t = t0 !== null && t0 === ta && tl > t1 ? tl : t1;
+      const t0 = LENS && (le === null || unlit) ? null : lastOf(e), t1 = t0 === null || LIT === null ? t0 : LITROW !== null ? LITROW(e.path, e, t0, LF.floor) : LIT(e.path, t0), t = t0 !== null && t0 === ta && tl > t1 ? tl : t1;
       const left = t === null || (folder && !fo) || !(t0 > LF.floor) ? 0 : Math.min(life, life - (now - t));
       const live = left > 0;
       // ((ALERT-2Cd) Its alert's touch lit as its red row is (TL), so its toucher dims with that row, not up to a cable's wait

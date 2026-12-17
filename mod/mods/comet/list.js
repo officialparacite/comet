@@ -21,7 +21,7 @@ import { procColor } from "./hues.js";
 import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2, asBefore } from "./treedraw.js";
 import { lifeOf } from "./life.js";
 // ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back.)
-import { alive } from "./rowlife.js";
+import { alive, floorFor, lifeMs } from "./rowlife.js";
 import { slotEl } from "./panel.js";
 import { leftOf, stripCount, heldBackOf, heldEl } from "./files.js";
 import { ICON as ICONS, DID_ICON } from "./look.js";
@@ -117,6 +117,12 @@ function picIndex(pic) {
   return ix;
 }
 export const indexPic = pic => { picIndex(pic); };
+// ((FIX-2Cs, item 4; the lead's rule, Dec 17: each part of a row lives its own Row life from its own light) Whether a part of
+// path P's row (its kind's newest touch at T) lives at layout L's clock: T past Row life's floor (rowlife.js), its own light
+// (LIT: flow.js litOf) within Row life, tabs.js kindEnds' rule for the chips.)
+export const partAlive = (L, lit, p) => { const now = Number.isFinite(L?.now) ? L.now : Date.now(), floor = floorFor(L?.floor, now), life = lifeMs(L); return t => t > floor && (lit ? lit(p, t) : t) + life > now; };
+// ((FIX-2Cs, item 4) Whether kinds lists A and B (kindsOf's) say the same, each part by its kind, process, colour and time.)
+const sameParts = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x.k === b[i].k && x.id === b[i].id && x.color === b[i].color && x.t === b[i].t));
 // ((FIX-2Ce, item 1) Picture PIC's entry at PATH and its process ID, from that index (main.js turnLooks, filesFollow), or null.)
 export const picEntry = (pic, path) => picIndex(pic)?.by.get(path) ?? null;
 export const picProc = (pic, id) => picIndex(pic)?.procs.get(id) ?? null;
@@ -282,23 +288,42 @@ export class List {
     const pic = this.m.pic, ix = picIndex(pic);
     if (!ix) return null;
     // ((SHOW-M5) Seen through the layout's lens (tree.js L.lens): only the kinds on; kept a picture and a lens.)
-    const lens = this.m.L?.lens ?? null, lk = lens?.key ?? null;
+    // ((FIX-2Cs, item 4) And a layout: each part lives its own Row life from its own light (flow.js litOf), as of the
+    // layout's clock, so a kind whose touch's life is over leaves the row as the chips stop counting it (a read 3 s before a
+    // write: the eye goes 10 s after the read's light, the pencil stays); a part's end is a layout (main.js partNext).)
+    const L = this.m.L, lens = L?.lens ?? null, lk = lens?.key ?? null;
     if (this.kindsPic !== pic || this.kindsLens !== lk) { this.kindsPic = pic; this.kindsLens = lk; this.kindsMemo = new Map(); }
     const path = Array.isArray(r.members) ? r.members[0] : null, memo = this.kindsMemo;
     if (path == null) return null;
-    if (memo.has(path)) return memo.get(path);
-    const e0 = ix.by.get(path), e = lens && e0 ? lensEntry(e0, lens) : e0, by = {};
-    // ((SHOW-M7, the review of SHOW-M6, finding 3) Each kind the programs did at its own newest time (lens.js kindsDone),
-    // as the files list has them: Kiro's read-then-edited file shows both icons in the tree too.)
-    for (const w of Array.isArray(e?.who) ? e.who : []) kindsDone(w, (k, t) => { if ((k === "read" || k === "write" || k === "new") && (!by[k] || t >= by[k].t)) by[k] = { id: String(w[0]), t }; }, false);
-    const ks = Object.keys(by);
-    let out = null;
-    if (ks.length > 1) {
-      const order = ["read", "write", "new"], own = by[r.did] ? r.did : null;
-      // ((FIX-2Cm, item 4) T: its newest time, for a turn's look that leads with another part (treedraw.js turnLook).)
-      out = [own, ...order.filter(k => k !== own)].filter(k => k && by[k]).map(k => { const pr = ix.procs.get(by[k].id); return { k, color: pr ? procColor(pr) : null, id: by[k].id, t: by[k].t }; });
+    // ((FIX-2Cs, item 4) Each path's kinds kept a picture and a lens (BY: worked out before the first render back, BUSY-2Cd),
+    // its parts still alive worked out again at each layout (AT: its clock; a part's end is a layout, main.js partNext), as
+    // the chips count them (LiveCounts, taken again with the layout), the layout itself held by nothing here.)
+    let x = memo.get(path);
+    if (x === undefined) {
+      const e0 = ix.by.get(path), e = lens && e0 ? lensEntry(e0, lens) : e0, by = {};
+      // ((SHOW-M7, the review of SHOW-M6, finding 3) Each kind the programs did at its own newest time (lens.js kindsDone),
+      // as the files list has them: Kiro's read-then-edited file shows both icons in the tree too.)
+      for (const w of Array.isArray(e?.who) ? e.who : []) kindsDone(w, (k, t) => { if ((k === "read" || k === "write" || k === "new") && (!by[k] || t >= by[k].t)) by[k] = { id: String(w[0]), t }; }, false);
+      memo.set(path, x = { by, all: Object.keys(by), out: null });
     }
-    memo.set(path, out);
+    const by = x.by, all = x.all;
+    // (One kind or none: the row's own icon.)
+    if (all.length < 2) return null;
+    const now = Number.isFinite(L?.now) ? L.now : Date.now(), own = `${r.did}\u0000${r.by}\u0000${L?.rowlife}\u0000${L?.floor}`;
+    if (x.at === now && x.own === own) return x.out;
+    const lit = this.m.litFn?.() ?? null, live = partAlive(L, lit, path);
+    const ks = all.filter(k => live(by[k].t));
+    let out = null;
+    if (ks.length > 1 || (ks.length === 1 && (ks[0] !== r.did || by[ks[0]].id !== r.by))) {
+      const order = ["read", "write", "new"], own = by[r.did] && ks.includes(r.did) ? r.did : null;
+      // ((FIX-2Cm, item 4) T: its newest time, for a turn's look that leads with another part (treedraw.js turnLook).)
+      // ((FIX-2Cs, item 4) One part left that isn't the row's own (its newest part's life over first, an older part's light
+      // the later): that one alone, the row drawn as it (treedraw.js listRows).)
+      out = (own ? [own, ...order.filter(k => k !== own)] : [...order].sort((a, b) => (by[b]?.t ?? -Infinity) - (by[a]?.t ?? -Infinity))).filter(k => k && by[k] && ks.includes(k)).map(k => { const pr = ix.procs.get(by[k].id); return { k, color: pr ? procColor(pr) : null, id: by[k].id, t: by[k].t }; });
+    }
+    // (The same answer, the same list: the rows' memo keeps a row whose kinds are.)
+    if (sameParts(x.out, out)) out = x.out;
+    x.out = out; x.at = now; x.own = own;
     return out;
   }
   /** ((R2F-b) Entry I's box on screen (the map area's px), or null outside the pocket's window.) */

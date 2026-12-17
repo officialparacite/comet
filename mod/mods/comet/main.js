@@ -53,7 +53,7 @@ import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf, REOPENED } from "./tree.js";
 import { listRows, listMeters, pillName, rowsWarm, rowsAt, turnLook, partsOf } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
-import { List, indexPic, BUILT_VIEWS, BUILT_MOST, picEntry, picProc } from "./list.js";
+import { List, indexPic, BUILT_VIEWS, BUILT_MOST, picEntry, picProc, partAlive } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, widthOf } from "./comets.js";
@@ -65,7 +65,7 @@ import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, setti
 import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
-import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry, kindsDone, litEntry } from "./lens.js";
+import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry, kindsDone, litEntry, lensEntry, kindTimesOf } from "./lens.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, macKept, MAC_KEPT_PANE } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor, partLit, ownAt, alsoAt } from "./flow.js";
@@ -95,7 +95,7 @@ import { alpha } from "./look.js";
 // history by the tree's rule (tree.js rowLifeOf): one key, the same value for every value the settings write.)
 import { chipCounts, FLASH_MS, ROWLIFE_KEY, ROWLIFE_STEPS, rowLifeOf as stepLifeOf, lifeWords, stepOf, rowLifeStepper } from "./chips.js";
 // ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back (rowlife.js).)
-import { FLOOR_KEY, STEPS_KEY, floorAt, floorFor, ruleAt, stepsAt, stepsOf } from "./rowlife.js";
+import { FLOOR_KEY, STEPS_KEY, floorAt, floorFor, ruleAt, stepsAt, stepsOf, lifeMs } from "./rowlife.js";
 // (C2) The chip flash's second draw, a frame after its rise (the fade then runs natively).
 const CHIP_FRAME_MS = 34;
 // ((SHOW-M7, job 2) A chip's click's second turn at the latest this long after its first (chipClick), when no Inspector
@@ -2424,13 +2424,16 @@ export class Monitor {
     return { width: this.layWidth(), now, ...this.nav.opts(), tries: T, visible: vis, open: this.treeOpen(),
       group: groupOf(shared("comet.try")), rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))), floor: shared(FLOOR_KEY), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
       // ((MOD-2C6) Row life from the light: flow.js litOf, and the paths lit since the layout before.)
-      lit: this.litFn(), relit,
+      lit: this.litFn(), relit, litRow: this.litRowFn(),
       cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined, busyOpen: showOn(shared(SHOW_BUSY)) };
   }
   // ((S2A) Whether staged picture St's tree is a cold one worth two turns: no layout of its space to work from,
   // COLD_SPLIT entries or more.)
   // ((MOD-2C6, the lead's call, Dec 14 18:55) The time a touch lives its Row life from: its row's light (flow.js litOf).)
   litFn() { return this.litBound ??= (p, t) => (this.flow ? this.flow.litOf(p, t) : t); }
+  // ((FIX-2Cs, item 4) The time path P's row (entry E, its newest touch T0) lives its Row life from: its longest part's light
+  // (flow.js litRowOf), each part living its own from its own.)
+  litRowFn() { return this.litRowBound ??= (p, e, t0, floor) => (this.flow ? this.flow.litRowOf(p, e, t0, floor) : t0); }
   // ((ALERT-2Ce, REV-ALERT-2Cc's finding 3) When a held alert's entry as it was (alertCount's OLD, tabs.js alarmShown) stops
   // being drawn as one: lens.js alarmEnd from its alert touch's light, the one layout L kept for it (L.alarmK, by keptLit,
   // as tabs.js brightUnder's), since flow.js keeps a path's newest touch's light alone: a stat lit since gives cat's read its
@@ -5590,12 +5593,77 @@ export class Monitor {
     // before, whose rows' ends it is laying out now, so a death found there is that job's own (it would lay the map out
     // again for nothing); its commit's render looks again, from the new layout.)
     if (this.stagingNow()) return;
-    const ev = nextLife(this.L, u);
+    let ev = nextLife(this.L, u);
+    // ((FIX-2Cs, item 4) Or a part's end while its row lives on: a layout then, as at a death (partNext).)
+    const pn = this.partNext(this.L);
+    if (pn !== null && pn > u.now && (!ev || pn <= ev.at)) ev = { at: pn, death: true };
     // (A death's layout a little after the end, so the row's last tick has gone by then.) ((SHOW-M6, SHOW-M3's next step 2)
     // Deaths within a frame batched into one layout: a death's layout no sooner than DEATH_EVERY_MS after the last one
     // began, so with Settings › Show › Busy folders open's ~290 deaths a second each layout takes every row that died
     // in the frame before (a row goes at most that much later), not one or two of them.)
     if (ev) this.lifeTimer(cx, ev.death ? Math.max(ev.at - u.now + LIFE_PAST, (this.deathAt ?? -Infinity) + DEATH_EVERY_MS - Date.now()) : ev.at - u.now, ev.death);
+  }
+  /** ((FIX-2Cs, item 4; the lead's rule, Dec 17: each part of a row lives its own Row life from its own light, the row as long
+   * as its longest part) The first end after layout L's clock of a part of a live file row that dies while its row lives on
+   * (each kind's newest touch, its own light: flow.js litOf, through L's lens), or null: a layout then (lifeNext, as at a
+   * death), so its icon (list.js kindsOf), its kind in the files Inspector (filesParts) and the chip counting it (LiveCounts:
+   * the counts taken again with the layout) go together. Once a layout; a file with one kind skipped at once. */
+  partNext(L) {
+    if (L?.mode !== "tree" || !Array.isArray(L.rows) || !this.pic) return null;
+    const M = this.partNextFor ??= new WeakMap(), k = M.get(L);
+    if (k !== undefined) return k;
+    const lit = this.litFn(), now = Number(L.now), floor = floorFor(L.floor, now), life = lifeMs(L), lens = L.lens ?? null, KT = [0, 0, 0, 0];
+    let at = Infinity;
+    for (const r of L.rows) {
+      if (r.kind !== "file" || !r.live || !Array.isArray(r.members)) continue;
+      const p = r.members[0], e0 = picEntry(this.pic, p), who = e0?.who;
+      if (!Array.isArray(who) || (who.length < 2 && typeof e0.gone !== "number" && !(who[0]?.[4] !== null && typeof who[0]?.[4] === "object" && Object.keys(who[0][4]).length > 1))) continue;
+      const e = lens && e0 ? lensEntry(e0, lens) : e0;
+      if (!e) continue;
+      kindTimesOf(e, KT);
+      let end = -Infinity, first = Infinity;
+      for (let j = 0; j < 4; j++) { if (!(KT[j] > floor)) continue; const x = lit(p, KT[j]) + life; if (x > end) end = x; if (x > now && x < first) first = x; }
+      if (first < end && first < at) at = first;
+    }
+    const out = at < Infinity ? at : null;
+    M.set(L, out);
+    return out;
+  }
+  /** ((FIX-2Cs, item 4) Files rows ROWS each with only its kinds whose parts live at layout L's clock (list.js partAlive), its
+   * name in the colour of its newest part still alive: a read 3 s before a write leaves the row 10 s after the read's light
+   * as its eye leaves the tree's row; the same row kept while the layout and the row are. */
+  filesParts(rows) {
+    const L = this.L;
+    if (L?.mode !== "tree" || !Array.isArray(rows) || !this.pic) return rows;
+    const M = this.filesPartsFor ??= new WeakMap(), lit = this.litFn(), lens = L.lens ?? null;
+    // (Kept a layout: its rows' answers held by nothing once the layout's let go.)
+    let R = M.get(L);
+    if (R === undefined) M.set(L, R = new WeakMap());
+    let out = null;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r || !Array.isArray(r.kinds) || r.kinds.length < 2 || r.alert) { if (out) out.push(r); continue; }
+      let d = R.get(r);
+      if (d === undefined) {
+        d = r;
+        const e0 = picEntry(this.pic, r.path), e = lens && e0 ? lensEntry(e0, lens) : e0, by = {};
+        if (e) {
+          for (const w of Array.isArray(e.who) ? e.who : []) kindsDone(w, (q, t) => { if (!by[q] || t >= by[q].t) by[q] = { id: String(w[0]), t }; });
+          if (typeof e.gone === "number" && !(by.gone?.t >= e.gone)) by.gone = { id: by.gone?.id ?? null, t: e.gone };
+          const live = partAlive(L, lit, r.path), ks = r.kinds.filter(x => !by[x.k] || live(by[x.k].t));
+          if (ks.length && ks.length < r.kinds.length) {
+            let top = null;
+            for (const x of ks) { const b = by[x.k]; if (b && (!top || b.t > top.t)) top = b; }
+            const pr = top?.id ? picProc(this.pic, top.id) : null;
+            d = { ...r, kinds: ks, color: r.sens ? r.color : pr ? procColor(pr) : r.color };
+          }
+        }
+        R.set(r, d);
+      }
+      if (d !== r) out ??= rows.slice(0, i);
+      if (out) out.push(d);
+    }
+    return out ?? rows;
   }
   // ((POLISH-2Cg, item 4) Whether the layout drawn is one drawn on a first frame back (BACK_LAYOUTS) with a row whose life has
   // run out by now (its end, the lights taken: lifeEnds), which it draws dead until its death's layout or the next take.)
@@ -7320,7 +7388,7 @@ export class Monitor {
     // taken, as of now) left out, as its row is drawn dead (life.js lifeOf) until its death's layout or the next take.)
     const L = this.L, ends = this.treeOn() && BACK_LAYOUTS.has(L) ? this.lifeEnds() : null, t = this.now();
     const alive = f => { const r = ends ? rowFor(L, f?.path) : null, e = r ? ends.get(r.key) : undefined; return !(e <= t); };
-    const all1 = this.treeOn() ? this.filesFollow(all0) : all0, all = ends ? all1.filter(alive) : all1, rows = this.filesHeld(on ? this.filesLive(all) : all);
+    const all1 = this.treeOn() ? this.filesParts(this.filesFollow(all0)) : all0, all = ends ? all1.filter(alive) : all1, rows = this.filesHeld(on ? this.filesLive(all) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
     // ((FIX) The line fixed in the middle, in a column and slid out alike (the owner's choice in the design questions; the
     // lead's corrected bullet, Dec 12 ~04:30): P3's halfRide and P3b's halfFit reverted. Slid out, its live half lists every

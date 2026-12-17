@@ -170,8 +170,8 @@
  [
   "SM4-31 the list's last-drawn record without kinds (re-aimed MOD-2C4d, then MERGE-2M2c2)",
   "treedraw.js",
-  "ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self:",
-  "ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, self:"
+  "ui.was?.set(r.key, { color: at.color, did: at.did, gone: r.gone, kinds: at.kinds ?? null, self:",
+  "ui.was?.set(r.key, { color: at.color, did: at.did, gone: r.gone, self:"
  ],
  [
   "SM4-32 an agent by its name alone",

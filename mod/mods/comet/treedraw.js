@@ -406,6 +406,17 @@ export function busyKinds(b) {
  * same ids and motion). Each render's rows are kept (UI.was "@rows": what each was drawn with), so a keep render draws
  * them again exactly so, a row coming within the band dressed: nothing of the rows' motion, life or bookkeeping is asked
  * again, and every element with a motion is what it was.) */
+// ((FIX-2Cs, item 4; the lead's rule, Dec 17: each part of a row lives its own Row life from its own light, the row as long as
+// its longest part) Row record AT drawn as the newest of its parts still alive (KINDS: list.js kindsOf, the dead left out) when
+// its own part's life is over first (its newest touch's light came before an older one's, a touch a ripple carried till its
+// cable landed): that part's kind, process and colour; its icon alone when it's the only one left.)
+function livingOwn(at, kinds) {
+  if (!Array.isArray(kinds) || !kinds.length || at.sens || at.gone || kinds.some(x => x.k === at.did && x.id === at.by)) return;
+  const m = kinds[0];
+  at.did = m.k; at.by = m.id;
+  if (m.color) at.color = m.color;
+  if (kinds.length === 1) at.kinds = null;
+}
 export function listRows(L, G, P, ui = {}) {
   const z = G.text / U, S = ui.shows ?? null, band = S?.band ?? null, was = ui.was ?? null;
   const last = was?.get(ROWS_KEPT) ?? null;
@@ -490,9 +501,9 @@ export function listRows(L, G, P, ui = {}) {
     const kept = memo?.rows.get(r.key);
     let at = kept && kept.kinds === kinds ? kept.at : null;
     if (at) FB2.hits++;
-    else { at = { ...r, ...listGeo(r, p, pp, G, z), kinds, ...busy }; memo?.rows.set(r.key, { kinds, at }); }
+    else { at = { ...r, ...listGeo(r, p, pp, G, z), kinds, ...busy }; livingOwn(at, kinds); memo?.rows.set(r.key, { kinds, at }); }
     const wait = Boolean(ui.waits?.(r.key));
-    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true, by: r.by ?? null });
+    if (!wait) ui.was?.set(r.key, { color: at.color, did: at.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true, by: at.by ?? null });
     let row = wait ? asBefore(at, ui.was) : at;
     const mo = mv ? mv.rowOf(r.key, p.y, now) : null;
     // ((FRAMES-B2) A kept row's place is never changed: a row on its way drawn from a copy.)

@@ -44,7 +44,7 @@ import { KEEP_MS, RED, HUES, ROWLIFE_MOST } from "./look.js";
 import { headR, folded, REST_MS } from "./comets.js";
 import { procColor } from "./hues.js";
 // ((SHOW-M5) The chips as toggles: what the lens leaves out fades as the video's, linear, 0.25 s out and 0.15 s back.)
-import { LENS_OUT_MS, LENS_IN_MS, timesOf, kindOfKey, timeOfKind, alarmOf, kindsDone } from "./lens.js";
+import { LENS_OUT_MS, LENS_IN_MS, timesOf, kindOfKey, timeOfKind, alarmOf, kindsDone, kindTimesOf } from "./lens.js";
 
 // The prism's exits top to bottom by hue (look.js HUES names). White is the beams' (no process has it); a hue not in
 // the list (an outsider's gray, a missing hue) goes after them.
@@ -83,6 +83,9 @@ export const CATCH_MS = 1000;
 // ((MOD-2C6, the lead's call, Dec 14 18:55: Row life counts from the light) How long a touch's light is kept past it (ms):
 // Row life's longest, and a second's slack (Flow.lit).
 export const LIT_KEEP_MS = ROWLIFE_MOST * 1000 + 1000;
+// ((FIX-2Cs, item 4) Older touches' lights kept a path, at most.)
+export const LIT_OLD = 8;
+const KT4 = [0, 0, 0, 0];
 // Ripples at once: of one process, in all.
 export const RIPPLES_PER = 5, RIPPLES_MAX = 16;
 // ((SHOW-M6) Touches the chips' lens leaves out, held a picture's take for a ripple of their kind turned on mid-flight:
@@ -326,6 +329,11 @@ export class Flow {
     // them last (takeRelit). A row's Row life counts from its light (litOf), so a row that waited for its cable (up to
     // about a second) lives its whole Row life lit, its chips and the files Inspector with it.)
     this.lit = new Map();
+    // ((FIX-2Cs, item 4; the lead's rule, Dec 17: each part of a row lives its own Row life from its own light) The lights of a
+    // path's older touches (path -> [{t, at}] by T, the newest LIT_OLD): a touch a ripple carried for another process, the one
+    // a newer touch's light replaced in LIT, each read by litOf for that touch, so each kind (each part of the row: its icon,
+    // the chip counting it) lives from its own light, and the row as long as its longest part (litRowOf).)
+    this.litOld = new Map();
     this.relit = new Set();
     this.known = new Set();
     this.L = null;
@@ -381,7 +389,7 @@ export class Flow {
   clear() {
     this.heads.clear(); this.cables = []; this.byId.clear(); this.circleOf.clear(); this.join = null; this.ripples = []; this.sparks = []; this.held = [];
     this.waiting.clear(); this.lights.clear(); this.known = new Set(); this.L = null; this.ctx = null; this.gsig = null;
-    this.lit.clear(); this.relit.clear();
+    this.lit.clear(); this.relit.clear(); this.litOld.clear();
     this.kl = {}; this.sid = undefined;
     this.drawnIds = undefined; this.drawnTk = undefined; this.takeIds = undefined; this.takeTk = undefined; this.turn = null;
     this.parked.clear(); this.parkedR = null; this.waitBy.clear(); this.lightBy.clear(); this.drawnKnown = null; this.handed = null; this.backT = null; this.litWas = null; this.drawnAt = undefined;
@@ -654,6 +662,7 @@ export class Flow {
       const SH = new Map();
       // ((MOD-2C6) The lights kept no longer than any Row life needs them.)
       if (this.lit.size) for (const [p, r] of this.lit) if (r.at + LIT_KEEP_MS < now) this.lit.delete(p);
+      if (this.litOld.size) for (const [p, a] of this.litOld) { const k = a.filter(x => x.at + LIT_KEEP_MS >= now); if (!k.length) this.litOld.delete(p); else if (k.length !== a.length) this.litOld.set(p, k); }
       // ((FIX-2Ci, item 1; REV-FIX-2Ce's issue 1: one ripple a row, the newest touch's, so a staying process's touch under a
       // leaving one's had nothing left to wait for at the narrowing's start, and was drawn lit in the key's frame, its cable at
       // 0, 👁 counting it a second later) Each touch the row's ripple stands for (ALSO) is held with it: its process holds
@@ -673,7 +682,10 @@ export class Flow {
           // ((FIX-2Cm, item 3; REV-FIX-2Ci's issue 3, probe 83) Its part lights as the ripple carrying it arrives and no sooner
           // than its own cable lands (alsoOn's `at`), not with the row's first light: in a view never narrowed rg's eye was drawn
           // on src/plain.rs with ssh's ripple, 200 ms before rg's cable landed; ssh's pencil still lights with ssh's ripple.)
-          if (rr) { if (a.pr.id !== rr.by) this.alsoOn(rr, { id: a.pr.id, path: a.path, t: a.t, at: Math.max(rr.start + RIPPLE_MS, this.landOf(a.pr.id, now)), t0: t0Of(t.row.key, a.pr.id) }, now); continue; }
+          // ((FIX-2Cs, item 4) Its own light kept for its touch (litOld), so its part lives its Row life from it; a touch lit
+          // already (a place the picture sends again) keeps its first light (alert2c 8a: cat's read of .env, sent again with ls's
+          // stat, lit red again 2.5 s after its life).)
+          if (rr) { if (a.pr.id !== rr.by) { this.alsoOn(rr, { id: a.pr.id, path: a.path, t: a.t, at: Math.max(rr.start + RIPPLE_MS, this.landOf(a.pr.id, now)), t0: t0Of(t.row.key, a.pr.id) }, now); const x = rr.also?.find(q => q.id === a.pr.id); if (x && !rr.mid && !this.litHas(a.path, a.t)) this.litSet(a.path, a.t, alsoAt(rr, x)); } continue; }
           // ((FIX-2Cm, item 3) Past the caps (no ripple: one light a row), the row's light no sooner than its cable lands either.)
           if (arr === null) { const l = this.lights.get(t.row.key), la = this.landOf(a.pr.id, now); if (l > now || la > now) this.lightLater(t.row.key, Math.max(l ?? -Infinity, la), a.pr.id); continue; }
           this.hand(t.row.key, { id: a.pr.id, path: a.path, t: a.t }, arr, now);
@@ -826,6 +838,12 @@ export class Flow {
         const k = L?.rowOf instanceof Map ? L.rowOf.get(p) : undefined, row = k === undefined || !(L.row instanceof Map) ? null : L.row.get(k);
         if (row && row.live && !(this.waiting.get(k) > now) && this.lightAt(k, now) === null) { r.at = now; this.relit.add(p); }
       }
+      // ((FIX-2Cs, item 4) And an older touch's own light so (litOld).)
+      if (this.litOld.size) for (const [p, a] of this.litOld) {
+        if (!a.some(x => x.at > now)) continue;
+        const k = L?.rowOf instanceof Map ? L.rowOf.get(p) : undefined, row = k === undefined || !(L.row instanceof Map) ? null : L.row.get(k);
+        if (row?.live && !(this.waiting.get(k) > now) && this.lightAt(k, now) === null) { for (const x of a) if (x.at > now) x.at = now; this.relit.add(p); }
+      }
       this.changed = true;
     }
     this.now = now;
@@ -899,7 +917,10 @@ export class Flow {
     // Row life from rg's light, the row lit 200 ms past a view never narrowed.)
     if (Number.isFinite(a.t) && typeof a.path === "string") {
       const r0 = this.lit.get(a.path);
-      if (r0 !== undefined && r0.t > a.t && at > a.t) { const W = this.litWas ??= new Map(); if (!W.has(a.path)) W.set(a.path, { r: r0, by, t: a.t }); this.lit.set(a.path, { t: a.t, at }); this.relit.add(a.path); }
+      // ((FIX-2Cs, item 4) The replaced light kept as its own touch's too (litOld), so that touch lives from it whatever comes
+      // in between: rg reading the row again while narrowed let the light go before ssh came back, ssh's write then living from
+      // its own time (track2c 35c).)
+      if (r0 !== undefined && r0.t > a.t && at > a.t) { const W = this.litWas ??= new Map(); if (!W.has(a.path)) W.set(a.path, { r: r0, by, t: a.t }); if (r0.at > r0.t) this.litKeep(a.path, r0.t, r0.at); this.lit.set(a.path, { t: a.t, at }); this.relit.add(a.path); }
       else this.litSet(a.path, a.t, at);
     }
     this.holdBy(this.handed ??= new Map(), key, a.id);
@@ -1067,17 +1088,46 @@ export class Flow {
     return !this.first && c && !c.grown && Number.isFinite(c.born) ? Math.max(now, c.born + GROW_MS) : now;
   }
   // ((MOD-2C6) Path P's touch at T lights at AT (later): kept unless a newer touch's light is kept already.)
+  // ((FIX-2Cs, item 4) An older touch's own light kept beside (litOld), and the one a newer touch's light replaces.)
   litSet(p, t, at) {
     if (typeof p !== "string" || !Number.isFinite(t) || !(at > t)) return;
     const r = this.lit.get(p);
-    if (r !== undefined && r.t > t) return;
+    if (r !== undefined && r.t > t) { this.litKeep(p, t, at); return; }
+    if (r !== undefined && r.t < t && r.at > r.t) this.litKeep(p, r.t, r.at);
     this.lit.set(p, { t, at });
     this.relit.add(p);
     this.litN = (this.litN ?? 0) + 1;
   }
+  litKeep(p, t, at) {
+    let a = this.litOld.get(p);
+    if (!a) this.litOld.set(p, a = []);
+    if (a.some(q => q.t === t)) return;
+    a.push({ t, at }); a.sort((u, v) => u.t - v.t); if (a.length > LIT_OLD) a.shift();
+    this.relit.add(p);
+  }
+  // ((FIX-2Cs, item 4) Whether path P's touch at T has a light kept for it, its own.)
+  litHas(p, t) { const r = this.lit.get(p); if (r !== undefined && r.t === t) return true; const a = this.litOld.size ? this.litOld.get(p) : undefined; return Boolean(a && a.some(q => q.t === t)); }
   /** ((MOD-2C6) The time path P's touch at T lives its Row life from: its light when one is kept for that touch (or an
-   * older one still to light after it), else T. */
-  litOf(p, t) { const r = this.lit.get(p); return r !== undefined && t >= r.t && r.at > t ? r.at : t; }
+   * older one still to light after it), else T. ((FIX-2Cs, item 4) An older touch than the one LIT keeps by its own light
+   * (litOld: that touch's alone; a touch touched again before its light came has its own kept with that light, flow.js
+   * ripple's OWN), else T: the nearest older one's would give another process's light to a touch it never lit with.) */
+  litOf(p, t) {
+    const r = this.lit.get(p);
+    if (r !== undefined && t >= r.t) return r.at > t ? r.at : t;
+    const a = this.litOld.size ? this.litOld.get(p) : undefined;
+    if (a) for (let i = a.length - 1; i >= 0; i--) if (a[i].t === t) return a[i].at > t ? a[i].at : t;
+    return t;
+  }
+  /** ((FIX-2Cs, item 4) The time path P's row (entry E, its newest touch T0) lives its Row life from: its longest part's, the
+   * latest light among its kinds' touches past FLOOR (lens.js kindTimesOf); T0's when no older touch keeps a light. */
+  litRowOf(p, e, t0, floor = -Infinity) {
+    const l = this.litOf(p, t0);
+    if (!this.litOld.size || !this.litOld.has(p)) return l;
+    let best = l;
+    kindTimesOf(e, KT4);
+    for (let j = 0; j < 4; j++) { const t = KT4[j]; if (t > floor && t !== t0) { const x = this.litOf(p, t); if (x > best) best = x; } }
+    return best;
+  }
   /** ((MOD-2C6) The paths whose light was kept since the last call (the layout looks at them again), read once. */
   takeRelit() { if (!this.relit.size) return null; const s = this.relit; this.relit = new Set(); return s; }
   // ((MOD-2C4) Row KEY's light at T (ms, later than now): a touch the caps leave without a ripple lights then, with the
