@@ -132,10 +132,10 @@
   "      if (false) { for (const k in o) {"
  ],
  [
-  "SM6-24 the chips count a kind for its entry's whole life (finding 3) (re-aimed MERGE-2M2e: its line changed)",
+  "SM6-24 the chips count a kind for its entry's whole life (finding 3) (re-aimed MERGE-2M2e: its line changed) (re-aimed FIX-2Cw item 2: the floor by the light, its line changed)",
   "tabs.js",
-  "  for (let j = 0; j < 4; j++) if (KT[j] > floor) out[j] = (lit !== null ? lit(e.path, KT[j]) : KT[j]) + life;",
-  "  for (let j = 0; j < 4; j++) if (KT[j] > floor) out[j] = (lit !== null ? lit(e.path, lastIn(e)) : lastIn(e)) + life;"
+  "  for (let j = 0; j < 4; j++) { const t = KT[j]; if (!(t > -Infinity)) continue;",
+  "  for (let j = 0; j < 4; j++) { const t = KT[j] > -Infinity ? lastIn(e) : KT[j]; if (!(t > -Infinity)) continue;"
  ],
  [
   "SM6-25 the files list says only the most a program did (finding 4) (re-aimed MOD-2C4d)",

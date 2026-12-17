@@ -419,7 +419,7 @@ export function treeLayout(pic, o = {}) {
   // and more than its details were read; a stat of .env or ~/.ssh is drawn as the details read it is.)
   // ((ALERT-2Cc, the lead's rule, Dec 15) Only while that touch lives: ALARMTA(E), its touch (lens.js alarmAt: its newest
   // that's more than a details read, or the one an alert names; -Infinity: none), drawn as an alert while ALARMLIT (its
-  // light) plus Row life is after NOW, the floor by the touch (tabs.js kindEnds' rule), so a later details read of a file
+  // light) plus Row life is after NOW, the floor by the touch ((FIX-2Cw, item 2) by its light now) (tabs.js kindEnds' rule), so a later details read of a file
   // that alerted earlier (ls -la, the prompt's stat) is drawn as the details read it is. ALARMLIT: that touch's light, LIT's, else the one kept for it (KT, KL: the touch and light a record or the layout before kept;
   // flow.js keeps a path's newest touch's light alone, so a details read lit since leaves LIT the content read's own time),
   // else, while none was ever seen for it, the light of the row's newest touch T0 when that came within SAME_TAKE_MS of it
@@ -435,13 +435,15 @@ export function treeLayout(pic, o = {}) {
   const NV = V?.lens?.procs ? V.lens : null;
   const alertAt = NV !== null ? NV.times : alertTimes(pic), BA = B?.alarmK instanceof Map ? B.alarmK : null;
   const alarmTa = e => alarmAt(e, alertAt.get(e.path));
-  const alarmLit = (ta, p, kt, kl, t0) => {
-    if (!(ta > LF.floor)) return -Infinity;
+  const alarmLight = (ta, p, kt, kl, t0) => {
+    if (!(ta > -Infinity)) return -Infinity;
     const l = LIT !== null ? LIT(p, ta) : ta;
     if (kt === ta && kl > l) return kl;
     if (l === ta && LIT !== null && t0 !== null && t0 >= ta) { const lr = LIT(p, t0); if (lr > t0 && lr - ta <= SAME_TAKE_MS) return lr; }
     return l;
   };
+  // ((FIX-2Cw, item 2) The floor by that light, as the rows read it.)
+  const alarmLit = (ta, p, kt, kl, t0) => { const x = alarmLight(ta, p, kt, kl, t0); return x > LF.floor ? x : -Infinity; };
   const isSens = e => { const ta = alarmTa(e), k = BA?.get(e.path); return alarmLit(ta, e.path, k?.[0], k?.[1], lastOf(e)) + life > now; };
   const alarms = new Set(), alarmL = new Map();
   let alarmK = null;
@@ -659,7 +661,9 @@ export function treeLayout(pic, o = {}) {
       const p = e.path;
       let x = recs.get(p);
       if (x !== undefined && x.s === w0) return;
-      // ((MOD-2C6) Its Row life from its light (LIT); the floor by the touch's own time.)
+      // ((MOD-2C6) Its Row life from its light (LIT); the floor by the touch's own time.) ((FIX-2Cw, item 2; the lead's call, Dec
+      // 17, from Settings' words "a row stays N after it lights") The floor by the light too: a raise of Row life ended rows still
+      // alive by their light (scene 402: 2 of 4 lit rows at a raise from 1 s to 2 s).)
       // ((ALERT-2Cc) An alert's while its touch that's more than a details read lives (SA: till then; isSens).)
       const t0 = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, t = t0 === null || LIT === null ? t0 : LITROW !== null ? LITROW(p, e, t0, LF.floor) : LIT(p, t0), ta = alarmTa(e);
       const k0 = x === undefined ? BA?.get(p) : undefined, tl = alarmLit(ta, p, x !== undefined ? x.ta : k0?.[0], x !== undefined ? x.tl : k0?.[1], t0), sa = tl + life, sens = sa > now;
@@ -668,7 +672,7 @@ export function treeLayout(pic, o = {}) {
       if (!counts) { if (x !== undefined) { off(x, p); tally(x, -1); recs.delete(p); ix.alarmed.delete(x); } return; }
       // ((ROWLIFE-2C2, the review's finding F) rowlife.js alive() written out (LF.floor is floorFor's already): it ran for
       // every entry of every layout, about a quarter of the whole entries' way in an interpreter.)
-      const show = t !== null && t0 > LF.floor && life - (now - t) > 0;
+      const show = t !== null && t > LF.floor && life - (now - t) > 0;
       // ((R2F-c, E9) Every entry weighs 1, an engine's folded folder too (its own listing's touch: its touched files are
       // entries of their own since E8, so weighing it by its count counted them twice, the review of E8's finding 2:
       // target read 3,103 for 1,675 files); one with no touch time is never a row and weighs nothing in a +N.)
@@ -794,11 +798,12 @@ export function treeLayout(pic, o = {}) {
       const le = LENS && (!folder || fo) ? lensEntry(e0, LENS) : e0, e = le ?? e0;
       // ((MOD-2C6b, REV-MOD-2C6's Medium) Its Row life from its light (LIT), the floor by the touch's own time, as the index
       // path has it: a search, a chip's lens, tracking, held rows and Dead boxes "gray" counted from the touch, 👁 and the
-      // death timer from the light. Its touchers bright by the same rule (lens.js lensTouchers' LIT).)
+      // death timer from the light. Its touchers bright by the same rule (lens.js lensTouchers' LIT).) ((FIX-2Cw, item 2) The
+      // floor by the light now, as the index path's.)
       // ((ALERT-2Cc) A row whose newest touch is its alert's (⚠'s lens keeps only those) lives from that touch's light as
       // its red does (TL: kept once known; flow.js keeps a path's newest touch's light alone, a details read's since).)
       const t0 = LENS && (le === null || unlit) ? null : lastOf(e), t1 = t0 === null || LIT === null ? t0 : LITROW !== null ? LITROW(e.path, e, t0, LF.floor) : LIT(e.path, t0), t = t0 !== null && t0 === ta && tl > t1 ? tl : t1;
-      const left = t === null || (folder && !fo) || !(t0 > LF.floor) ? 0 : Math.min(life, life - (now - t));
+      const left = t === null || (folder && !fo) || !(t > LF.floor) ? 0 : Math.min(life, life - (now - t));
       const live = left > 0;
       // ((ALERT-2Cd) Its alert's touch lit as its red row is (TL), so its toucher dims with that row, not up to a cable's wait
       // before it.)

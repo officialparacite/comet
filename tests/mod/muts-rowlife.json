@@ -54,15 +54,15 @@
   "KI.ix.life === life && "
  ],
  [
-  "RL-9 the tree's index entries by their age alone (re-aimed MERGE-2M2e: its line changed)",
+  "RL-9 the tree's index entries by their age alone (re-aimed MERGE-2M2e: its line changed) (re-aimed FIX-2Cw item 2: the floor by the light, its line changed)",
   "tree.js",
-  "      const show = t !== null && t0 > LF.floor && life - (now - t) > 0;\n",
+  "      const show = t !== null && t > LF.floor && life - (now - t) > 0;\n",
   "      const show = t !== null && life - (now - t) > 0;\n"
  ],
  [
-  "RL-10 the tree's whole way by age alone (re-aimed MERGE-2M2b2: MOD-2C4's folder term on its line) (re-aimed MOD-2C6b: its line changed)",
+  "RL-10 the tree's whole way by age alone (re-aimed MERGE-2M2b2: MOD-2C4's folder term on its line) (re-aimed MOD-2C6b: its line changed) (re-aimed FIX-2Cw item 2: the floor by the light, its line changed)",
   "tree.js",
-  "left = t === null || (folder && !fo) || !(t0 > LF.floor) ? 0 :",
+  "left = t === null || (folder && !fo) || !(t > LF.floor) ? 0 :",
   "left = t === null || (folder && !fo) ? 0 :"
  ],
  [
@@ -96,10 +96,10 @@
   "return t !== null && life - (now - t) > 0; };"
  ],
  [
-  "RL-16 the chips' kinds' ends ignore the floor (re-aimed MERGE-2M2e: its line changed)",
+  "RL-16 the chips' kinds' ends ignore the floor (re-aimed MERGE-2M2e: its line changed) (re-aimed FIX-2Cw item 2: the floor by the light, its line changed)",
   "tabs.js",
-  "if (KT[j] > floor) out[j] = (lit !== null ? lit(e.path, KT[j]) : KT[j]) + life;",
-  "if (KT[j] > -Infinity) out[j] = (lit !== null ? lit(e.path, KT[j]) : KT[j]) + life;"
+  "if (l > floor) out[j] = l + life; }",
+  "if (l > -Infinity) out[j] = l + life; }"
  ],
  [
   "RL-17 the chips' counts kept across a floor moved with Row life back at its value",
@@ -108,9 +108,9 @@
   "this.life === life && now >= this.now"
  ],
  [
-  "RL-18 a chip click's bright processes by age alone (re-aimed MOD-2C6b: its line changed)",
+  "RL-18 a chip click's bright processes by age alone (re-aimed MOD-2C6b: its line changed) (re-aimed FIX-2Cw item 2: the floor by the light, its line changed)",
   "tabs.js",
-  "      if (t === null || !(t0 > fl) || !(life - (now - t) > 0)) continue;\n",
+  "      if (t === null || !(t > fl) || !(life - (now - t) > 0)) continue;\n",
   "      if (t === null || !(life - (now - t) > 0)) continue;\n"
  ],
  [
@@ -366,22 +366,22 @@
   "m = lateMs;"
  ],
  [
-  "RL-61 (ROWLIFE-2C2, finding F) the tree's index way asks rowlife.js for the floor at every entry (re-aimed MERGE-2M2e: its line changed)",
+  "RL-61 (ROWLIFE-2C2, finding F) the tree's index way asks rowlife.js for the floor at every entry (re-aimed MERGE-2M2e: its line changed) (re-aimed FIX-2Cw item 2: the floor by the light, its line changed)",
   "tree.js",
-  "      const show = t !== null && t0 > LF.floor && life - (now - t) > 0;\n",
-  "      const show = t !== null && t0 > floorFor(o.floor, now) && life - (now - t) > 0;\n"
+  "      const show = t !== null && t > LF.floor && life - (now - t) > 0;\n",
+  "      const show = t !== null && t > floorFor(o.floor, now) && life - (now - t) > 0;\n"
  ],
  [
-  "RL-62 (ROWLIFE-2C2, finding F) the tree's whole entries' way asks rowlife.js for the floor at every entry (re-aimed MERGE-2M2b2: MOD-2C4's folder term on its line) (re-aimed MOD-2C6b: its line changed)",
+  "RL-62 (ROWLIFE-2C2, finding F) the tree's whole entries' way asks rowlife.js for the floor at every entry (re-aimed MERGE-2M2b2: MOD-2C4's folder term on its line) (re-aimed MOD-2C6b: its line changed) (re-aimed FIX-2Cw item 2: the floor by the light, its line changed)",
   "tree.js",
-  "left = t === null || (folder && !fo) || !(t0 > LF.floor) ? 0 :",
-  "left = t === null || (folder && !fo) || !(t0 > floorFor(o.floor, now)) ? 0 :"
+  "left = t === null || (folder && !fo) || !(t > LF.floor) ? 0 :",
+  "left = t === null || (folder && !fo) || !(t > floorFor(o.floor, now)) ? 0 :"
  ],
  [
-  "RL-63 (ROWLIFE-2C2, finding F) the whole entries' way: a touch at the floor alive (re-aimed MERGE-2M2b2: MOD-2C4's folder term on its line) (re-aimed MOD-2C6b: its line changed)",
+  "RL-63 (ROWLIFE-2C2, finding F) the whole entries' way: a touch at the floor alive (re-aimed MERGE-2M2b2: MOD-2C4's folder term on its line) (re-aimed MOD-2C6b: its line changed) (re-aimed FIX-2Cw item 2: the floor by the light, its line changed)",
   "tree.js",
-  "left = t === null || (folder && !fo) || !(t0 > LF.floor) ? 0 :",
-  "left = t === null || (folder && !fo) || t0 < LF.floor ? 0 :"
+  "left = t === null || (folder && !fo) || !(t > LF.floor) ? 0 :",
+  "left = t === null || (folder && !fo) || t < LF.floor ? 0 :"
  ],
  [
   "RL-64 (ROWLIFE-2C2) Row life's changes kept with no cap",

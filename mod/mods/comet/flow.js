@@ -1119,13 +1119,14 @@ export class Flow {
     return t;
   }
   /** ((FIX-2Cs, item 4) The time path P's row (entry E, its newest touch T0) lives its Row life from: its longest part's, the
-   * latest light among its kinds' touches past FLOOR (lens.js kindTimesOf); T0's when no older touch keeps a light. */
+   * latest light among its kinds' touches past FLOOR (lens.js kindTimesOf); T0's when no older touch keeps a light.
+   * ((FIX-2Cw, item 2) A part past the floor by its light, as every reader takes the floor now.) */
   litRowOf(p, e, t0, floor = -Infinity) {
     const l = this.litOf(p, t0);
     if (!this.litOld.size || !this.litOld.has(p)) return l;
     let best = l;
     kindTimesOf(e, KT4);
-    for (let j = 0; j < 4; j++) { const t = KT4[j]; if (t > floor && t !== t0) { const x = this.litOf(p, t); if (x > best) best = x; } }
+    for (let j = 0; j < 4; j++) { const t = KT4[j]; if (t > -Infinity && t !== t0) { const x = this.litOf(p, t); if (x > floor && x > best) best = x; } }
     return best;
   }
   /** ((MOD-2C6) The paths whose light was kept since the last call (the layout looks at them again), read once. */

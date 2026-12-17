@@ -381,8 +381,9 @@ export function alarmAt(e, at) {
   return t;
 }
 /** ((ALERT-2Cc) When entry E stops being drawn as an alert (ms): alarmAt's touch's Row life from its light (LIT(path, t),
- * else t) as kindEnds ends a kind, that touch past Row life's FLOOR; -Infinity when it's none. */
-export const alarmEnd = (e, at, life, floor = -Infinity, lit = null) => { const t = alarmAt(e, at); return t > floor ? (lit !== null ? lit(e.path, t) : t) + life : -Infinity; };
+ * else t) as kindEnds ends a kind, that touch past Row life's FLOOR; -Infinity when it's none. ((FIX-2Cw, item 2) Past the
+ * floor by its light, as kindEnds reads it now.) */
+export const alarmEnd = (e, at, life, floor = -Infinity, lit = null) => { const t = alarmAt(e, at); if (!(t > -Infinity)) return -Infinity; const l = lit !== null ? lit(e.path, t) : t; return l > floor ? l + life : -Infinity; };
 /** ((ALERT-2Cd) The lights' rule LIT (main.js litFn; null: none) with an alert's touch at TA lit at TL, its light as it was
  * first seen (tree.js L.alarmK): flow.js keeps a path's newest touch's light alone, so once a later stat has lit, LIT gives
  * cat's read its own time and its toucher would dim (lensTouchers) up to a cable's wait before its red row goes. */
@@ -608,6 +609,7 @@ export function litEntry(e, b, litAt) {
  * ((MOD-2C6b, REV-MOD-2C6's Medium) LIT given (the tree's light rule, main.js litFn), an older touch too while its light
  * (LIT(E's path, its time)) is SINCE or later and the touch is past FLOOR (Row life's floor, by the touch): its row lives
  * its Row life from its light, its toucher bright with it.) */
+// ((FIX-2Cw, item 2) The touch past FLOOR by its light now (inLife), as kindEnds reads it.)
 export function lensTouchers(e, since, out, orig = e, lit = null, floor = -Infinity) {
   for (const w of Array.isArray(e?.who) ? e.who : []) if (Array.isArray(w) && typeof w[0] === "string" && inLife(Number(w[3]) || 0, since, e.path, lit, floor)) out.add(w[0]);
   if (typeof e?.gone === "number" && inLife(e.gone, since, e.path, lit, floor)) {
@@ -618,7 +620,8 @@ export function lensTouchers(e, since, out, orig = e, lit = null, floor = -Infin
   return out;
 }
 // ((MOD-2C6b) A touch at T within Row life by lensTouchers' rule: SINCE or later, or (LIT given) past FLOOR with its light then.)
-const inLife = (t, since, p, lit, floor) => t >= since || (lit !== null && t > floor && lit(p, t) >= since);
+// ((FIX-2Cw, item 2) Its light past the floor, as kindEnds reads it now.)
+const inLife = (t, since, p, lit, floor) => { if (t >= since) return true; if (lit === null) return false; const l = lit(p, t); return l > floor && l >= since; };
 
 // ((SHOW-M5) How a part the chips leave out dims, as the video's (r3v4_view.py DIM_TO, OUT_T, IN_T): a program with no row of
 // a kind on in the tree now to 0.28 in the process Inspector (its live row and its history row), linear, 0.25 s out and

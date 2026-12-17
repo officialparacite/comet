@@ -119,8 +119,9 @@ function picIndex(pic) {
 export const indexPic = pic => { picIndex(pic); };
 // ((FIX-2Cs, item 4; the lead's rule, Dec 17: each part of a row lives its own Row life from its own light) Whether a part of
 // path P's row (its kind's newest touch at T) lives at layout L's clock: T past Row life's floor (rowlife.js), its own light
-// (LIT: flow.js litOf) within Row life, tabs.js kindEnds' rule for the chips.)
-export const partAlive = (L, lit, p) => { const now = Number.isFinite(L?.now) ? L.now : Date.now(), floor = floorFor(L?.floor, now), life = lifeMs(L); return t => t > floor && (lit ? lit(p, t) : t) + life > now; };
+// (LIT: flow.js litOf) within Row life, tabs.js kindEnds' rule for the chips. ((FIX-2Cw, item 2) Its light past the floor, as
+// kindEnds reads it now.)
+export const partAlive = (L, lit, p) => { const now = Number.isFinite(L?.now) ? L.now : Date.now(), floor = floorFor(L?.floor, now), life = lifeMs(L); return t => { const l = lit ? lit(p, t) : t; return l > floor && l + life > now; }; };
 // ((FIX-2Cs, item 4) Whether kinds lists A and B (kindsOf's) say the same, each part by its kind, process, colour and time.)
 const sameParts = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x.k === b[i].k && x.id === b[i].id && x.color === b[i].color && x.t === b[i].t));
 // ((FIX-2Ce, item 1) Picture PIC's entry at PATH and its process ID, from that index (main.js turnLooks, filesFollow), or null.)

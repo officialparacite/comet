@@ -172,12 +172,14 @@ const countsOf = c => c[4] > 0 ? { read: c[0], write: c[1], new: c[2], gone: c[3
 // folder's own entry with no touch, an engine's folded folder not listed itself): every end -Infinity.)
 const KT = [0, 0, 0, 0];
 // ((MOD-2C6, the lead's call, Dec 14 18:55) LIT(path, t): the time a touch lives its Row life from (its row's light: main.js
-// from flow.js litOf), the tree's rule; null: its own time.)
+// from flow.js litOf), the tree's rule; null: its own time.) ((FIX-2Cw, item 2; the lead's call, Dec 17, from the words Settings
+// draws, "a row stays N after it lights") The floor read by that light too (rowlife.js floorAt): a raise of Row life ends
+// nothing still alive by its light, a lowering what lit longer ago than the new Row life.)
 export function kindEnds(e, life, out, floor = -Infinity, lit = null) {
   out[0] = out[1] = out[2] = out[3] = out[4] = -Infinity;
   if (!e || (e.folded && !e.did) || lastIn(e) === null) return out;
   kindTimesOf(e, KT);
-  for (let j = 0; j < 4; j++) if (KT[j] > floor) out[j] = (lit !== null ? lit(e.path, KT[j]) : KT[j]) + life;
+  for (let j = 0; j < 4; j++) { const t = KT[j]; if (!(t > -Infinity)) continue; const l = lit !== null ? lit(e.path, t) : t; if (l > floor) out[j] = l + life; }
   if (out[0] > -Infinity && e.library === true && !e.sensitive) out[4] = out[0];
   return out;
 }
@@ -217,7 +219,8 @@ export class LiveCounts {
   // ((ALERT-2Cd) KEPT: the drawn layout's alert touches and their lights (tree.js L.alarmK, path -> [touch, light]): an alert's
   // touch lives from its light as its red row does (lens.js keptLit), so cat's row dims with that row.)
   brightUnder(lens, now, life, floor = -Infinity, kept = null) {
-    // ((MOD-2C6b, REV-MOD-2C6's Medium) Each entry's Row life from its light (LIT), the floor by the touch: the tree's rule.)
+    // ((MOD-2C6b, REV-MOD-2C6's Medium) Each entry's Row life from its light (LIT), the floor by the touch: the tree's rule.
+    // ((FIX-2Cw, item 2) The floor by the light now, the tree's rule still.))
     const out = new Set(), lit0 = this.litFn(), LF = { rowlife: life / 1000, floor }, fl = floorFor(floor, now), K = kept instanceof Map && kept.size ? kept : null;
     for (const x of this.by.values()) {
       const e0 = x.e;
@@ -226,7 +229,7 @@ export class LiveCounts {
       if (!le) continue;
       const k = K !== null ? K.get(e0.path) : undefined, lit = k !== undefined && k[0] > -Infinity && k[1] > -Infinity ? keptLit(lit0, k[0], k[1]) : lit0;
       const t0 = Number.isFinite(le.last) ? le.last : typeof le.gone === "number" ? le.gone : null, t = t0 === null || lit === null ? t0 : lit(le.path, t0);
-      if (t === null || !(t0 > fl) || !(life - (now - t) > 0)) continue;
+      if (t === null || !(t > fl) || !(life - (now - t) > 0)) continue;
       lensTouchers(le, sinceOf(now, LF), out, e0, lit, fl);
     }
     return out;

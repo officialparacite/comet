@@ -3953,34 +3953,40 @@ if (on(39)) {
 // full Row life from ssh's light, the eye its full Row life from rg's light (the row lit till then, in rg's look once the
 // pencil has gone), 👁, ✏ and the list with them at every frame; fails on ececf260 (0.5 s: 👁 never counts rg's read). (f) Row
 // life raised (1 s to 2 s by the stepper) 500 ms after the write, the read's touch before the raise's floor (the raise less
-// 1 s; the floor by the touch's own time, the rows' and the chips' rule): its eye goes at the raise, as 👁 and the list have
-// it, and never comes back with the longer Row life; the pencil lives its new Row life from the write's light; fails on
-// ececf260 (the eye drawn with the row).
+// 1 s) but its light after it: ((FIX-2Cw, item 2; the lead's call, Dec 17, from Settings' words "a row stays N after it
+// lights": the floor by the light, a rule change, the lead's) its eye stays at the raise and lives its new Row life, 2 s, from its
+// light, as the pencil does from the write's (before FIX-2Cw: the floor by the touch's own time, the eye gone at the raise,
+// which this part asserted); fails on 94de29d4 (the eye gone at the raise). (g) The raise 900 ms after the write, the read's
+// Row life over by then: its eye never back; the pencil its new Row life from its light (a guard). (l) Row life 2 s lowered to
+// 1 s a second after the write: the eye, lit more than 1 s before, gone at the press (by the frame after), the pencil on till
+// 1 s after its light (a guard).
 if (on(40)) {
   const P = "src/plain.rs";
   const look = (v, m) => { const k = m.L?.rowOf?.get(P), n = k === undefined ? null : S.tree(v).all.find(x => S.idOf(x) === `row:${k}`); if (!n) return null;
     const all = SP.walk(n), fr = String(all.map(x => x.ops?.find(o => o[0] === "border_color")?.[1]).find(Boolean) ?? "").slice(0, 7);
     const ic = [...new Set(all.map(x => { const s0 = x.ops?.find(o => o[0] === "src")?.[1]; const i = s0 ? String(s0).split("/").pop().replace(".svg", "") : null; return ["eye", "pencil", "plus"].includes(i) ? `${i}:${String(x.ops?.find(o => o[0] === "text_color")?.[1] ?? "").slice(0, 7)}` : null; }).filter(Boolean))];
     return { fr, eye: ic.some(x => x.startsWith("eye:")), pen: ic.some(x => x.startsWith("pencil:")), ic }; };
-  for (const v of ["r", "n0.5", "n1", "f"]) {
+  for (const v of ["r", "n0.5", "n1", "f", "g", "l"]) {
     if (!part(v)) continue;
-    const life = v === "r" ? 10 : v === "f" ? 1 : Number(v.slice(1));
+    const ch = v === "f" || v === "g" || v === "l", life = v === "r" ? 10 : v === "l" ? 2 : ch ? 1 : Number(v.slice(1));
     const { w, all, m, take, frames } = await SP.open([SSH], { "comet.rowlife": life });
     // ((r) Nothing touched before but src/plain.rs, so 👁 and ✏ count its kinds alone; (n) ssh's cable grown with src/t1.rs,
     // its write long dead at Row life 1 s.)
-    if (v === "r" || v === "f") { take(); await all(50); await frames(950); } else { take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950); take(); await all(50); await frames(1950); }
+    if (v === "r" || ch) { take(); await all(50); await frames(950); } else { take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950); take(); await all(50); await frames(1950); }
     const F = m.flow, X = H().clock, base = counts(w.root), seen = [];
     // (Each frame by the harness's clock: the flow's stands still while nothing of it moves.)
     const snap = () => { const L = look(w.root, m), c = counts(w.root), fl = filesLook(w.root, P), now = H().clock; seen.push({ rel: Math.round(now - X), now, L, read: c.read - base.read, write: c.write - base.write, fr: fl.includes("read:"), fw: fl.includes("write:") }); };
-    if (v === "r" || v === "f") { take([[SSH, P, "read", -30]]); await all(10); await w.frame(); snap(); for (let t = 0; t < (v === "f" ? 1200 : 3000); t += 50) { if (t % 250 === 0 && t > 0) take(); await all(50); snap(); } take([[SSH, P, "write", -30]]); await all(10); }
+    if (v === "r" || ch) { take([[SSH, P, "read", -30]]); await all(10); await w.frame(); snap(); for (let t = 0; t < (ch ? 1200 : 3000); t += 50) { if (t % 250 === 0 && t > 0) take(); await all(50); snap(); } take([[SSH, P, "write", -30]]); await all(10); }
     else { take([[RG, P, "read", -48], [SSH, P, "write", -30]], [SSH, RG]); await all(10); }
     await w.frame();
     const sshC = String(F.byId.get(SSH)?.color).slice(0, 7), rgC = String(F.byId.get(RG)?.color ?? "").slice(0, 7);
     snap();
     // ((f) The stepper twice, 500 ms after the write: its floor the raise less the Row life before it, 1 s.)
     let raise = null;
-    for (let t = 0; t < (v === "f" ? 3500 : life * 1000 + 1500); t += 50) {
-      if (v === "f" && t === 500) { for (let i = 0; i < 2; i++) S.call(w.root, "event", cx => m.rowLifeStep(1, cx)); raise = Math.round(H().clock - X); }
+    // ((FIX-2Cw, item 2) (g) 900 ms after the write; (l) down twice, 2 s to 1 s, a second after it.)
+    const at = { f: 500, g: 900, l: 1000 }[v];
+    for (let t = 0; t < (ch ? 3500 : life * 1000 + 1500); t += 50) {
+      if (ch && t === at) { for (let i = 0; i < 2; i++) S.call(w.root, "event", cx => m.rowLifeStep(v === "l" ? -1 : 1, cx)); raise = Math.round(H().clock - X); }
       if (t % 250 === 0 && t > 0) take(); await all(50); snap();
     }
     const cols = { [sshC]: "ssh", [rgC]: "rg" }, nm = c => cols[c] ?? c, say = a => a.slice(0, 10).map(x => `${x.rel}:${x.L ? `${nm(x.L.fr)}[${x.L.ic.map(i => i.replace(/#[0-9a-f]+/i, q => nm(q.slice(0, 7)))).join("+")}]` : "-"} 👁${x.read} ✏${x.write}${x.fr ? " files read" : ""}${x.fw ? " files write" : ""}`).join(", ");
@@ -3993,11 +3999,18 @@ if (on(40)) {
       const e1 = eyes[0], eEnd = eyes.at(-1), p1 = pens[0], pEnd = pens.at(-1), rl = e1 ? e1.now : null, wl = p1 ? p1.now : null;
       assert(e1 && p1 && eEnd && pEnd && eEnd.rel < pEnd.rel - 2000 && eEnd.now - rl >= life * 1000 - 120 && eEnd.now - rl <= life * 1000 + 60 && pEnd.now - wl >= life * 1000 - 120,
         `40r: the eye gone 10 s after the read lit (drawn ${e1?.rel}..${eEnd?.rel}), the pencil on till 10 s after the write lit (${p1?.rel}..${pEnd?.rel}) (ececf260: the eye with the row: ${say(seen.filter(x => x.rel > 9800).slice(0, 10))})`);
-    } else if (v === "f") {
-      const e1 = eyes[0], eEnd = eyes.at(-1), p1 = pens[0], pEnd = pens.at(-1);
-      assert(raise !== null && m.L?.rowlife === 2 && e1 && eEnd && eEnd.rel <= raise && eEnd.now - e1.now <= life * 1000 + 60 && !seen.some(x => x.rel > raise && (x.L?.eye || x.fr || x.read > 0)),
-        `40f: the read's eye gone by Row life's raise at ${raise} (${e1?.rel}..${eEnd?.rel}) and never back (Row life ${m.L?.rowlife} s; after: ${say(seen.filter(x => x.rel > raise && (x.L?.eye || x.fr || x.read > 0)))})`);
-      assert(p1 && pEnd && pEnd.now - p1.now >= 2000 - 120 && pEnd.now - p1.now <= 2000 + 120, `40f: the pencil its new Row life, 2 s, from the write's light (${p1?.rel}..${pEnd?.rel})`);
+    } else if (ch) {
+      // ((FIX-2Cw, item 2) The floor by the light: (f) nothing alive by its light ends at the raise, (g) nothing dead comes back,
+      // (l) a lowering ends exactly what lit longer ago than the new Row life.)
+      const e1 = eyes[0], eEnd = eyes.at(-1), p1 = pens[0], pEnd = pens.at(-1), n = v === "l" ? 1 : 2, after = seen.filter(x => x.rel > raise + 60 && (x.L?.eye || x.fr || x.read > 0));
+      assert(raise !== null && m.L?.rowlife === n && e1 && eEnd && p1 && pEnd && eyes.length === seen.filter(x => x.now >= e1.now && x.now <= eEnd.now).length, `(40${v}: Row life ${m.L?.rowlife} s after the change at ${raise}; the eye drawn ${e1?.rel}..${eEnd?.rel} without a gap)`);
+      if (v === "f") assert(eEnd.rel > raise && eEnd.now - e1.now >= 2000 - 120 && eEnd.now - e1.now <= 2000 + 60,
+        `40f: the read's eye, alive by its light at Row life's raise (+${raise}), stays and lives its new Row life, 2 s, from its light (${e1?.rel}..${eEnd?.rel}) (94de29d4: gone at the raise)`);
+      if (v === "g") assert(eEnd.rel < raise && eEnd.now - e1.now >= 1000 - 120 && eEnd.now - e1.now <= 1000 + 60 && !after.length,
+        `40g: the read's eye, its 1 s over before the raise (+${raise}), never back (${e1?.rel}..${eEnd?.rel}; after: ${say(after)})`);
+      if (v === "l") assert(eEnd.rel <= raise + 60 && eEnd.now - e1.now >= 1000 && !after.length,
+        `40l: the read's eye, lit more than 1 s before Row life's lowering to 1 s (+${raise}), gone at the press, by the frame after (${e1?.rel}..${eEnd?.rel}; after: ${say(after)})`);
+      assert(pEnd.now - p1.now >= n * 1000 - 120 && pEnd.now - p1.now <= n * 1000 + 120, `40${v}: the pencil its new Row life, ${n} s, from the write's light (${p1?.rel}..${pEnd?.rel})`);
     } else {
       const e1 = eyes[0], eEnd = eyes.at(-1), p1 = pens[0], pEnd = pens.at(-1);
       assert(e1 && p1 && eEnd && pEnd && eEnd.now - e1.now >= life * 1000 - 120 && pEnd.now - p1.now >= life * 1000 - 120 && e1.rel > p1.rel && eEnd.rel > pEnd.rel,
@@ -4007,7 +4020,7 @@ if (on(40)) {
     }
     noErrors(w);
   }
-  pass("40: each part of a row lives its own Row life from its own light (an older kind's eye gone at its own end while the pencil stays; a part lit after the newest its full life; a part dead before Row life's raise kept dead by its floor), the row as long as its longest part, in the look of the part still alive; 👁, ✏ and the files Inspector with the parts drawn at every frame");
+  pass("40: each part of a row lives its own Row life from its own light (an older kind's eye gone at its own end while the pencil stays; a part lit after the newest its full life; a part alive by its light at Row life's raise living its new Row life, one dead before it kept dead, a lowering ending what lit longer ago than the new Row life: the floor by the light), the row as long as its longest part, in the look of the part still alive; 👁, ✏ and the files Inspector with the parts drawn at every frame");
 }
 
 // ---- 41. ((FIX-2Cw, item 1; REV-FIX-2Cs's Medium, scenes 401w and 401p; the lead's call, Dec 17: a row whose only part dies
@@ -4086,6 +4099,118 @@ if (on(41)) {
     noErrors(w);
   }
   pass("41: a part whose life ends while its row waits for a re-touch's ripple leaves the row then (the tree's eye, 👁 and the files Inspector's read together), the row dark from its only part's end till the new touch lights, a row drawn as its living part kept so through the wait; nothing holds a dead part");
+}
+
+// ---- 42. ((FIX-2Cw, item 2; REV-FIX-2Cs's Low, scene 402; the lead's call, Dec 17, from the words Settings draws: "a row stays N
+// after it lights") Row life changed: the floor by each touch's light ---------------------------------------------------------
+// (Row life's floor was read by the touch's own time while a touch lives from its light: a raise ended every row touched more
+// than the old Row life ago, alive by its light or not: from 1 s to 2 s, 2 of 4 lit rows vanished at the press.) ssh (grown)
+// makes a new file every 250 ms (src/a0.rs to a11.rs), each lit by its ripple about 400 ms on; at +3,050 ms (r) Row life raised
+// from 1 s to 2 s, (l) lowered from 2 s to 1 s, by the stepper. At every frame each row drawn lit (its pencil) exactly while
+// its light is past and its light plus Row life isn't (Row life the old one before the press, the new one after it, a row dead
+// at the press staying dead), within a frame of each moment; the files Inspector's head counts the rows drawn lit, at every
+// frame. (r) fails on 94de29d4 (a7.rs and a8.rs gone at the press); (l) is a guard (a lowering ended what lit longer ago).
+if (on(42)) {
+  const look = (v, m, p) => { const k = m.L?.rowOf?.get(p), n = k === undefined ? null : S.tree(v).all.find(x => S.idOf(x) === `row:${k}`); if (!n) return null;
+    return SP.walk(n).some(x => { const s0 = x.ops?.find(o => o[0] === "src")?.[1]; return s0 && String(s0).split("/").pop() === "pencil.svg"; }); };
+  for (const v of ["r", "l"]) {
+    if (!part(v)) continue;
+    const life0 = v === "r" ? 1 : 2, life1 = v === "r" ? 2 : 1;
+    const { w, all, m, take, frames } = await SP.open([SSH], { "comet.rowlife": life0 });
+    take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950); await frames(2000);
+    const F = m.flow, X = H().clock, files = Array.from({ length: 12 }, (_, i) => ({ p: `src/a${i}.rs`, t: null })), seen = [];
+    const snap = () => { const c = counts(w.root), now = H().clock; seen.push({ now, rel: Math.round(now - X), lit: files.map(f => Boolean(look(w.root, m, f.p))), live: c.live, write: c.write }); };
+    let raise = null;
+    for (let i = 0; i < 12; i++) {
+      const f = files[i];
+      f.t = H().clock - 20; take([[SSH, f.p, "write", -20]]);
+      for (let t = 0; t < 250; t += 50) { await all(50); snap(); }
+      if (i === 11) break;
+    }
+    // (The press 3,050 ms on, then 2.5 s of frames, a picture every 250 ms.)
+    while (H().clock - X < 3050) { await all(10); snap(); }
+    for (let i = 0; i < 2; i++) S.call(w.root, "event", cx => m.rowLifeStep(v === "r" ? 1 : -1, cx));
+    raise = H().clock;
+    for (let t = 0; t < 2500; t += 50) { if (t % 250 === 0 && t > 0) take(); await all(50); snap(); }
+    assert(m.L?.rowlife === life1, `(42${v}: Row life ${m.L?.rowlife} s after the press)`);
+    // (Each file's light: the flow's for its touch.)
+    for (const f of files) f.l = F.litOf(f.p, f.t);
+    const due = (f, now) => { if (!(now >= f.l)) return false; const alive0 = f.l + life0 * 1000 > raise; return now < raise ? now < f.l + life0 * 1000 : alive0 && now < f.l + life1 * 1000; };
+    const near = (f, now) => [f.l, f.l + life0 * 1000, f.l + life1 * 1000, raise].some(b => Math.abs(now - b) <= 60);
+    const off = [];
+    for (const x of seen) files.forEach((f, i) => { if (x.lit[i] !== due(f, x.now) && !near(f, x.now)) off.push(`${x.rel}: ${f.p.slice(4)} ${x.lit[i] ? "lit" : "dark"} (light +${Math.round(f.l - X)})`); });
+    assert(!off.length, `42${v} Row life ${life0} s -> ${life1} s at +${Math.round(raise - X)}: each row drawn lit exactly while its light is past and its light plus Row life isn't, a row dead at the press staying dead (94de29d4: ${off.slice(0, 8).join(", ")})`);
+    const bad = seen.filter(x => x.rel > 600 && x.live !== x.lit.filter(Boolean).length);
+    assert(!bad.length, `42${v}: the files Inspector's head counts the rows drawn lit, at every frame (${bad.slice(0, 6).map(x => `${x.rel}: ${x.live} for ${x.lit.filter(Boolean).length}`).join(", ")})`);
+    noErrors(w);
+  }
+  pass("42: Row life raised or lowered: each row lives its Row life from its light, the old one before the press and the new one after it, a raise ending nothing alive by its light, a lowering what lit longer ago than the new Row life, nothing dead coming back; the files Inspector's head with the rows drawn");
+}
+
+// ((FIX-2Cw, item 2) The other readers of the floor, each by the light now, one touch alive by its light at a raise from 1 s to
+// 2 s 1.3 s after it, its touch before the raise's floor (the press less 1 s): (b) ssh's write of src/w.rs, the ✏ chip clicked
+// 200 ms after the press: its row drawn lit through the chip's lens (the tree's whole way), ssh bright in the click's own frame
+// (tabs.js brightUnder) and in each layout after while the row lives (lens.js lensTouchers), to its light plus 2 s; (a) ssh's
+// read of ~/.ssh/id_ed25519, an alert: its row drawn red and ⚠ counting it at every frame to its light plus 2 s (tree.js
+// alarmLit, lens.js alarmEnd); (n) 40n's scene (rg's read riding ssh's ripple, ssh's write 18 ms later), the press when the
+// pencil has gone: the row lit in rg's look, 👁 counting the eye, to rg's light plus 2 s (flow.js litRowOf: the row's longest
+// part). And touched again before that end, its ripple on its way across it (item 1's wait): (a) read again 700 ms before it,
+// the row red and ⚠ counting it through the wait (the held count's alert by lens.js alarmEnd) to the new read's light plus 2 s;
+// (b) written again 260 ms before it: the row dark from the old write's end till the new one lights (main.js waitPartNext's
+// end by the light). Each fails on 94de29d4 (gone at the press, dimmed, ⚠ 0).
+if (on(42)) {
+  const { RED } = await import(modFile("look"));
+  for (const v of ["b", "a", "n"]) {
+    if (!part(v)) continue;
+    const P = v === "a" ? KEY : v === "b" ? "src/w.rs" : "src/plain.rs";
+    const { w, all, m, take, frames } = await SP.open(v === "n" ? [SSH] : [SSH], { "comet.rowlife": 1 });
+    take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950); await frames(2000);
+    const F = m.flow, X = H().clock, base = counts(w.root), seen = [];
+    // (An alert: the key's entry sensitive and outside the space, an alert naming ssh's read, as comet-core sends one.)
+    const alertOf = (p, T) => { const i = p.files.findIndex(e => e.path === KEY); if (i < 0) return; const [e] = p.files.splice(i, 1); p.outside.push({ ...e, sensitive: true }); p.alerts.push({ path: KEY, proc: SSH, at: X - 30, kind: "read" }); };
+    const run = v === "n" ? [SSH, RG] : [SSH];
+    const tk = (more = []) => take(more, run, v === "a" ? alertOf : null);
+    if (v === "n") take([[RG, P, "read", -48], [SSH, P, "write", -30]], run, null);
+    else tk([[SSH, P, v === "a" ? "read" : "write", -30]]);
+    await all(10);
+    const T = v === "n" ? X - 48 : X - 30;
+    let press = null, click = null, own = null, again = null, newT = null;
+    const snap = () => { const L = SP.look(w.root, m, P), c = counts(w.root), now = H().clock; seen.push({ now, rel: Math.round(now - X), drawn: L !== null, red: Boolean(L) && String(L.frame).toLowerCase().startsWith(RED), icons: L ? L.icons : [], read: c.read - base.read, write: c.write - base.write, alert: c.alert - base.alert, bright: m.L?.lens ? Boolean(m.L.bright?.has(SSH)) : null }); };
+    for (let t = 0; t < 4000; t += 50) {
+      if (press === null && H().clock - X >= 1300) { for (let i = 0; i < 2; i++) S.call(w.root, "event", cx => m.rowLifeStep(1, cx)); press = H().clock; }
+      else if (press !== null && again === null && v !== "n" && H().clock >= F.litOf(P, T) + 2000 - (v === "a" ? 700 : 260)) { newT = H().clock - 10; tk([[SSH, P, v === "a" ? "read" : "write", -10]]); again = H().clock; await all(10); snap(); }
+      else if (v === "b" && press !== null && click === null && H().clock - press >= 200) {
+        const F0 = m.flow, was = F0.lensTargets;
+        F0.lensTargets = function (lens, bright, now) { own ??= bright instanceof Set ? new Set(bright) : null; return was.call(this, lens, bright, now); };
+        await w.click("top-kind:write");
+        F0.lensTargets = was; click = H().clock;
+      }
+      // (No picture in the wait: nothing but the part's own end lays the tree out again then.)
+      if (t % 250 === 0 && t > 0 && !(again !== null && H().clock < again + 600)) tk();
+      await all(50); snap();
+    }
+    assert(m.L?.rowlife === 2 && press !== null, `(42${v}: Row life ${m.L?.rowlife} s after the press)`);
+    // (The touch's light (rg's, the eye's, in (n)): past the floor though its touch isn't.)
+    const l = F.litOf(P, T), floor = press - 1000, end = l + 2000, R = Math.round(press - X);
+    assert(T < floor && l > floor, `(42${v}: the touch at +${Math.round(T - X)} before the floor (+${Math.round(floor - X)}), its light at +${Math.round(l - X)} after it)`);
+    const lit = x => v === "a" ? x.red && x.alert > 0 : v === "b" ? x.icons.includes("pencil") && x.write > 0 : x.icons.includes("eye") && x.read > 0;
+    const say = a => a.slice(0, 8).map(x => `${x.rel}:${x.drawn ? `${x.red ? "red" : ""}[${x.icons.join("+")}]` : "-"} 👁${x.read} ✏${x.write} ⚠${x.alert}${x.bright === null ? "" : x.bright ? " bright" : " dim"}`).join(", ");
+    // ((a) to the new read's light plus 2 s, through the wait; (b) to the old write's end, dark till the new one lights.)
+    const nl = newT === null ? null : F.litOf(P, newT), last = v === "a" ? nl + 2000 : end;
+    assert(v === "n" || (again !== null && nl > again && (v === "a" ? again < end : again < end && nl > end + 60)), `(42${v}: touched again at +${again && Math.round(again - X)}, before its end (+${Math.round(end - X)}), lit +${nl && Math.round(nl - X)})`);
+    const want = seen.filter(x => x.now >= press && x.now < last - 60), gone = want.filter(x => !lit(x));
+    assert(want.length > 10 && !gone.length, `42${v}: ${v === "a" ? "the alert's row red and ⚠ counting it" : v === "b" ? "the row's pencil and ✏" : "the row in rg's look, its eye and 👁"} through Row life's raise at +${R} to its light plus 2 s (+${Math.round(end - X)})${v === "a" ? `, and through its read again's wait (+${Math.round(again - X)}..+${Math.round(nl - X)}) to that one's light plus 2 s` : ""} (94de29d4: ${say(gone)})`);
+    const after = seen.filter(x => x.now > last + 60 && (v !== "b" || x.now < nl - 10) && (lit(x) || (v === "b" && (x.icons.includes("pencil") || x.write > 0))));
+    assert(!after.length, `42${v}: gone after ${v === "a" ? "the new read's light plus 2 s" : v === "b" ? "its end till the new write lights" : "its light plus 2 s"} (${say(after)})`);
+    if (v === "b") { const back = seen.filter(x => x.now >= nl + 60).slice(0, 8); assert(back.length && back.every(lit), `42b: the new write lit from its light on (${say(back)})`); }
+    if (v === "b") {
+      assert(own instanceof Set && own.has(SSH), `42b: ssh bright in the ✏ click's own frame, its write alive by its light (tabs.js brightUnder; 94de29d4: dimmed) (${own && [...own]})`);
+      const dim = seen.filter(x => x.now > click + 20 && x.now < Math.min(end, again ?? Infinity) - 60 && x.bright !== true);
+      assert(!dim.length, `42b: and in every layout after, through the chip's lens, while its row lives (lens.js lensTouchers) (${say(dim)})`);
+    }
+    noErrors(w);
+  }
+  pass("42 (b, a, n): the other readers by the light too: a chip's lens and its click's bright processes, an alert's red and ⚠, a row's longest part, each alive through Row life's raise to its light plus the new Row life");
 }
 
 console.log(`\n${passed} passed`);

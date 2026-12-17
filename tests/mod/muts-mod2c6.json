@@ -72,10 +72,10 @@
   "        if (at > now) this.lightLater(t.row.key, at, t.pr.id);\n"
  ],
  [
-  "M2C6-2d (item 2) the chips' counts from the touch again",
+  "M2C6-2d (item 2) the chips' counts from the touch again (re-aimed FIX-2Cw item 2: the floor by the light, its line changed)",
   "tabs.js",
-  "out[j] = (lit !== null ? lit(e.path, KT[j]) : KT[j]) + life;",
-  "out[j] = KT[j] + life;"
+  "const l = lit !== null ? lit(e.path, t) : t; if (l > floor) out[j] = l + life; }",
+  "const l = t; if (l > floor) out[j] = l + life; }"
  ],
  [
   "M2C6-2e (item 2) a count's end that ran out not read again with its light",
@@ -132,10 +132,10 @@
   "lensTouchers(le, sinceOf(now, LF), out, e0)"
  ],
  [
-  "M2C6b-1e (item 1) lensTouchers takes no light (every caller from the touch)",
+  "M2C6b-1e (item 1) lensTouchers takes no light (every caller from the touch) (re-aimed FIX-2Cw item 2: the floor by the light, its line changed)",
   "lens.js",
-  "t >= since || (lit !== null && t > floor && lit(p, t) >= since)",
-  "t >= since"
+  "{ if (t >= since) return true; if (lit === null) return false;",
+  "{ if (t >= since) return true; if (true) return false;"
  ],
  [
   "M2C6b-2a (MOD-2C6b item 2) the layouts' second look at the lights removed (tree.js relit: the review's plant)",

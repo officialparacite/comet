@@ -5630,7 +5630,8 @@ export class Monitor {
       if (!e) continue;
       kindTimesOf(e, KT);
       let end = -Infinity, first = Infinity;
-      for (let j = 0; j < 4; j++) { if (!(KT[j] > floor)) continue; const x = lit(p, KT[j]) + life; if (x > end) end = x; if (x > now && x < first) first = x; }
+      // ((FIX-2Cw, item 2) The floor by each part's light.)
+      for (let j = 0; j < 4; j++) { if (!(KT[j] > -Infinity)) continue; const l = lit(p, KT[j]); if (!(l > floor)) continue; const x = l + life; if (x > end) end = x; if (x > now && x < first) first = x; }
       if (first < end && first < at) at = first;
     }
     const out = at < Infinity ? at : null;
@@ -5650,7 +5651,7 @@ export class Monitor {
     for (const key of W.keys()) {
       const r = L.row?.get?.(key), rec = r?.kind === "file" && Array.isArray(r.members) ? was.get(key) : undefined;
       if (!rec || rec.sens || rec.gone) continue;
-      for (const x of partsOf(rec)) { if (!Number.isFinite(x.t) || !(x.t > floor)) continue; const e = lit(r.members[0], x.t) + life; if (e > now && e < at) at = e; }
+      for (const x of partsOf(rec)) { if (!Number.isFinite(x.t)) continue; const l = lit(r.members[0], x.t); if (!(l > floor)) continue; const e = l + life; if (e > now && e < at) at = e; }
     }
     return at < Infinity ? at : null;
   }
