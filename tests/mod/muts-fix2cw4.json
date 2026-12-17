@@ -52,5 +52,17 @@
   "stage.js",
   "  for (const [k, v] of M) C.set(k, v && typeof v === \"object\" ? { ...v } : v);\n",
   "  for (const [k, v] of M) C.set(k, v);\n"
+ ],
+ [
+  "FXW4-9 (item 3) the meters by the layout's end again (162446a4's: a row lit at once at a take had its meter jump 19 px at the next layout; treedraw.js listMeters; p4 5, COMET_SUITE=p4.mjs)",
+  "treedraw.js",
+  "e1 > eo && Number.isFinite(lu?.now) && e1 - lu.now <= lifeMs ? e1 : Number(r.ends)",
+  "false ? e1 : Number(r.ends)"
+ ],
+ [
+  "FXW4-10 (item 3) the lit end taken before its light has come (REV-FIX-2Cw2's first trial: a folder's meter ran down from full, its end a child's light on its way; treedraw.js listMeters; polish2c, COMET_SUITE=polish2c.mjs)",
+  "treedraw.js",
+  "&& e1 - lu.now <= lifeMs ? e1 : Number(r.ends)",
+  "? e1 : Number(r.ends)"
  ]
 ]

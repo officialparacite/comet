@@ -801,7 +801,14 @@ export function listMeters(L, G, P, ui = {}) {
     // first at the life it has left now, then (a render on: rowmove.js meterDue) given its end's width on a linear transition
     // lasting until then. Its id carries that end, so a touch that renews it draws a new meter at once (the rise, a
     // flash); one id whatever its width ((R2F-b): a resize glides its left with its row).)
-    const end = Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;
+    // ((FIX-2Cw4, item 3; REV-FIX-2Cw2's Nit, its trial v2) A row whose light came after its layout (its end by the lights,
+    // U.ends, later than the layout's own, U.ends0), once that light has come (the end no more than Row life on): its meter by
+    // that end, as lifeOf draws its level (POLISH-2Cg, item 7). A touch lit at once at a take (flow.js AT_ONCE) lives its Row
+    // life from that take, which comes after the layout that draws its row lit: by the layout's end its meter ran down from the
+    // touch and jumped up 19 px at the next layout (p4 5). A light still to come (a folder's end from a child's light on its
+    // way) waits for it: taken, the folder's meter ran down from full, its end more than Row life away (polish2c).)
+    const e1 = lu?.ends?.get?.(r.key), eo = lu?.ends0?.get?.(r.key), lifeMs = (Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000;
+    const end = !wait && Number.isFinite(e1) && Number.isFinite(eo) && e1 > eo && Number.isFinite(lu?.now) && e1 - lu.now <= lifeMs ? e1 : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;
     // ((MOTION-b) A row going keeps the meter drawn for it last render, running down as it was.) ((MOD-2C6d) So does a meter
     // held (WAIT): a still bar at its last goal (its layout's, a second on from it) moved it, up where no layout came for
     // seconds (an alert alone: no box loses ticks); the still bar is for one not running last render.) ((MOD-2C6e,
