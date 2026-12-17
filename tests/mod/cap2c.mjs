@@ -336,37 +336,60 @@ if (on()) {
 // ---- 11. (CAP-2Cb, the lead's call 4) a lone old pane, from either way: it goes empty, lets its space go once, costs nothing ----
 if (on()) {
   const LONE = { old: cpane("p80", "tb8"), oldRec: { pane: "p80", beside: null, point: "sp2" }, spaces: [riftSpace({ tabs: TABS }), API(), SOLO()] };
-  // ((POLISH-2Cg, its survey: for the lead) The lone pane sits in another space, which Herdr doesn't draw (stub.mjs drawnNow), and
-  // it follows its dropped point only in its next render (main.js render: follow from a 0 ms timer), so under Herdr's rule it
-  // keeps showing api (its Book, Feed and sleeping loop) until its space is shown, api let go by the 25 s off-screen rule
-  // meanwhile. Drawn here as the check was written.)
-  const LONE_WHY = "the lone pane in another space follows its dropped point only when drawn; listed for the lead by POLISH-2Cg";
+  // ((FIX-2Co, REV-POLISH-2Cf's Medium) As Herdr draws it (stub.mjs drawnNow): the lone pane's copy started while he looked at
+  // solo (Herdr starts a pane's copy as its tab is first shown), then rift shown again, so Herdr draws none of it while the
+  // dock drops its point. Within a second (its 1 s check: main.js loopCheck) it shows nothing and api is let go, where
+  // ececf260's copy followed only in its next render: api kept recorded for nobody (its Book, Feed and loop) until solo was
+  // shown, whose first frame drew api and asked for its picture, then opened api again and closed it.)
+  const loneCopy = async w => {
+    const shown = id => { w.h.spaces = w.h.spaces.map(s => ({ ...s, active: s.id === id })); };
+    shown("sp4"); const v = await oldCopy(w);
+    assert(S.drawnNow(v), "(the lone pane drawn while solo is shown)");
+    shown(RIFT); await w.frame(10);
+    assert(!S.drawnNow(v), "(rift shown again: Herdr draws none of the lone pane)");
+    return { v, show: () => shown("sp4") };
+  };
+  const opens = (w, id = "sp2") => w.core.calls.filter(c => c.join(" ") === `open --space ${id}`).length;
+  // (What a frame draws of api: its tab in the top bar (top-tab:sp2), its tree's rows (row:…), the asking words.)
+  const ofApi = v => { const t = S.tree(v), ids = t.all.map(n => S.idOf(n)).filter(x => typeof x === "string"); return [...ids.filter(id => /^top-tab(-name)?:sp2$/.test(id) || /^row:/.test(id)).slice(0, 3), ...(/Asking comet-core/.test(text(t.root)) ? ["Asking comet-core…"] : [])]; };
   for (const way of ["comet", "ram"]) {
-    const w = await layoutWith(LONE), lone = await oldCopy(w);
-    w.h.stubDraws = LONE_WHY;
+    const w = await layoutWith(LONE), { v: lone, show } = await loneCopy(w);
     assert.equal(lone.monitor.space?.id, "sp2", `${way}: the lone pane shows api`);
     if (way === "comet") { await besideDock(w); await S.advance(60); } else await ramDock(w, null, { old1: { pane: "p80", beside: null } });
     assert.deepEqual([closed(w), recs(w).old1], [[], { pane: "p80", beside: null }], `${way}: not closed, its point dropped`);
-    S.draw(lone); await w.frame(50); S.draw(lone); await w.frame(10);
+    const n0 = w.core.calls.length, o0 = opens(w);
+    for (let i = 0; i < 12; i++) await w.frame(100);
+    assert(!S.drawnNow(lone), `${way}: (solo still not shown)`);
     const m = lone.monitor;
-    assert.deepEqual([m.state, m.space ?? null], ["none", null], `${way}: it shows nothing`);
+    assert.deepEqual([m.state, m.space ?? null], ["none", null], `${way}: it shows nothing within a second, while Herdr draws none of it`);
     assert.equal(closes(w), 1, `${way}: api let go once, by the lone pane's own copy as it stopped showing it`);
     assert(!m.book?.holds && !m.feed && !m.looping, `${way}: no Book holding a picture, no Feed, no loop (${[m.book?.holds, Boolean(m.feed), m.looping]})`);
+    // (He shows solo: its first frame draws the pane as it is now, showing nothing, and nothing of api is asked again.)
+    show();
+    const first = S.draw(lone);
+    assert(first.drawn, `${way}: (solo shown: the lone pane drawn)`);
+    assert.deepEqual(ofApi(lone), [], `${way}: its first frame back draws nothing of api (no tab of it, no rows of its picture, no asking words)`);
+    for (let i = 0; i < 8; i++) { await S.settle(); await S.advance(16); await S.settle(); S.draw(lone); assert.deepEqual(ofApi(lone), [], `${way}: nor any frame after it`); }
+    assert.deepEqual([opens(w) - o0, closes(w), lone.monitor.state], [0, 1, "none"], `${way}: shown, it opens api no more and closes it no more`);
+    assert.deepEqual(w.core.calls.slice(n0).filter(c => c.includes("sp2") && c[0] !== "close"), [], `${way}: nothing of api asked since the dock`);
     const n = w.core.calls.length;
     for (let i = 0; i < 6; i++) { await S.advance(5000); S.draw(lone); await w.frame(10); }
     assert.deepEqual(w.core.calls.slice(n), [], `${way}: nothing asked of comet-core for 30 s`);
+    // (And it follows again: api picked for it once more (its record's point), drawn, it shows api.)
+    S.setShared("comet.panes", { ...recs(w), old1: { pane: "p80", beside: null, point: "sp2" } });
+    for (let i = 0; i < 4; i++) { await S.settle(); await S.advance(50); await S.settle(); S.draw(lone); }
+    assert.equal(lone.monitor.space?.id, "sp2", `${way}: api picked for it again: it shows api`);
     noErrors(w);
   }
   // Q (or a tab's ✕, RAM's Clear) closed api first: comet.open no longer lists it, then the point goes: no second close.
-  const w = await layoutWith(LONE), lone = await oldCopy(w);
-  w.h.stubDraws = LONE_WHY;
+  const w = await layoutWith(LONE), { v: lone } = await loneCopy(w);
   const open = w.h.shared.get("comet.open");
   S.setShared("comet.open", { ...open, spaces: (open?.spaces ?? []).filter(x => x.id !== "sp2") });
   S.setShared("comet.panes", { old1: { pane: "p80", beside: null } });
-  S.draw(lone); await w.frame(50); S.draw(lone); await w.frame(10);
+  for (let i = 0; i < 12; i++) await w.frame(100);
   assert.deepEqual([lone.monitor.state, closes(w)], ["none", 0], "api closed by whoever dropped the point: nothing asked again");
   noErrors(w);
-  pass("(CAP-2Cb, the lead's call 4) a lone old pane, from comet's dock or RAM's: it stays, shows nothing, lets its space go once as it stops showing it, and then costs nothing (no Book, no Feed, no loop, no asks in 30 s); emptied after its space was closed (comet.open no longer lists it), it asks nothing");
+  pass("(CAP-2Cb, the lead's call 4; FIX-2Co) a lone old pane, from comet's dock or RAM's, in a space Herdr isn't drawing: within a second it shows nothing and lets its space go once (no Book, no Feed, no loop), and when he shows it, its first frame draws nothing of the old space and nothing of it is opened or asked again, nor anything in 30 s; emptied after its space was closed (comet.open no longer lists it), it asks nothing");
 }
 
 // ---- 12. (CAP-2Cb) after a lone pane went empty, the next dock elsewhere leaves exactly one live comet pane ----

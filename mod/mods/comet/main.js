@@ -813,6 +813,12 @@ export class Monitor {
     // ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) And, while a spell is marked, a docked pane behind a zoomed neighbour alone seen
     // here (zoomSeen): Herdr renders nothing of a pane it doesn't draw, so this 1 s check is what sees the zoomed tab shown.)
     if (this.hidSpell && this.form === "pane" && !this.closed) this.zoomSeen(cx);
+    // ((FIX-2Co, REV-POLISH-2Cf's Medium; cap2c §11) The space this copy shows changed while Herdr draws none of it (a dock
+    // elsewhere dropped a lone old pane's point, the mark moved while the window was hidden): followed from here, as its
+    // render's test follows a drawn copy (render: (B1, PS)). Herdr renders nothing of a copy it doesn't draw, so a lone pane
+    // in a space not shown kept its old space, its Book, its Feed and its loop (comet-core recording that space for nobody)
+    // until he next looked, and then drew the old space for a frame, opened it again and closed it.)
+    if (!this.following && (this.nav.want() ?? null) !== (this.space?.id ?? null)) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx); }); }
     const now = Date.now();
     // ((SHARE-2C) comet.panes's records of panes Herdr no longer has let go, at most once a PANES_PRUNE_MS (nav.js).)
     if (!(now - (this.prunedAt ?? -Infinity) < PANES_PRUNE_MS)) { this.prunedAt = now; prunePanes(); }

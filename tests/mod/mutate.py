@@ -525,6 +525,9 @@ LIST_SUITES["muts-polish2cg-lit.json"] = "polish2c.mjs"
 # ((MERGE-2M2l) The join of POLISH-2Ce's zoom with FIX-2Ch/2Cl's round: a pane on Init behind a zoomed neighbour opens
 # nothing while Init's round is to run or its close is owed (main.js loop): fix2ch.mjs 17 (z).)
 LIST_SUITES["muts-merge2m2l.json"] = "fix2ch.mjs"
+# ((FIX-2Co, REV-POLISH-2Cf's Medium) A copy Herdr doesn't draw follows a changed space from its 1 s check (main.js loopCheck):
+# a lone old pane in a space not shown lets its dropped point's space go within a second: cap2c.mjs 11.)
+LIST_SUITES["muts-fix2co-lone.json"] = "cap2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
