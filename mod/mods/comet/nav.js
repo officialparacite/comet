@@ -108,7 +108,9 @@ export const REOPEN_WAIT = 1500;
 // forgets what narrows the view of its space, kept in the space's place (comet.place.<id>, NARROWS: the pick, the search,
 // the kind chips, the comet count): calmPlace, the rest of the place as it was; a fresh start forgets it for every space.
 // A view whose space is closed under it (moved to no space: main.js follow) writes none of it back; the layout's copy
-// ending at a switch writes its own as it was drawn (main.js close), whatever another view's close forgot meanwhile.
+// ending at a switch writes its own as it was drawn (main.js close), whatever another view's close forgot meanwhile, and
+// ((FIX-2Cx5, item 1) so does its follow to another space while no comet pane shows it, unless RAM's Clear calmed the place under
+// it: Nav clearedUnder).
 export const SWITCH_KEEPS = true;
 // (TEST-ONLY: SWITCH_KEEPS taken as V for a check of a switch that forgets (track2c.mjs 13: flipping it is safe); null:
 // SWITCH_KEEPS. A new world (forgetSeen) sets it back.)
@@ -145,6 +147,8 @@ export function calmPlace(id) {
 // 38x). comet's own closes calm only places no kept narrowing names (the layout shows that space, or a pane's end found none:
 // calmEnded), so they stamp nothing.
 export const CALMED = "calmed";
+// ((FIX-2Cx5, item 1) Place P's CALMED stamp, else null.)
+const calmOf = p => p && typeof p === "object" && !Array.isArray(p) && p[CALMED] ? p[CALMED] : null;
 // ((FIX-2Cq, REV-FIX-2Cl's Low 2; the lead's call, Dec 17 2026: the same rule as Init's terminals) A pane's end (Herdr closing
 // it, its tab or its space, a cap's close; its ✕ or Q) forgot the tracked terminal and calmed its space's place whatever else
 // showed the space, so in R6's steps on rift (the layout tracking T1, ← RAM, his docked pane on rift closed) the layout came
@@ -1035,6 +1039,9 @@ export class Nav {
     this.checking = false;
     this.away = false;
     this.saved = null;
+    // ((FIX-2Cx5, item 1) The CALMED stamp its space's place carried as this copy took it (restore), else null: a stamp other than
+    // that one is a Clear that came under the copy (clearedUnder).)
+    this.calmSeen = null;
   }
 
   // ---------------------------------------------------------------- which space, and where in it
@@ -1154,6 +1161,14 @@ export class Nav {
       if (typeof p.sel === "string" && p.sel) this.m.sel = p.sel;
     }
     this.saved = JSON.stringify(this.place());
+    this.calmSeen = calmOf(p);
+  }
+  // ((FIX-2Cx5, item 1) Whether RAM's Clear or Close every comet calmed this copy's space's place since the copy took it: the place
+  // stamped (CALMED) other than as the copy found it. A view's own write drops the stamp, so one the copy found is an older Clear's,
+  // from before it came (its voids ran as it took the place).)
+  clearedUnder() {
+    const s = this.m.space, c = s ? calmOf(shared(placeKey(s.id))) : null;
+    return c !== null && c !== this.calmSeen;
   }
   // The place as kept.
   place(sel = this.m.sel ?? null) { return { sel, ...(this.m.filters?.place() ?? {}) }; }

@@ -1,0 +1,44 @@
+[
+ [
+  "FX5A-0 comment only (must survive)",
+  "main.js",
+  "      // never drew, RAM's next mark landing in the same turn): the Clear wins and its stamp stays. Before, a pick changed since the\n",
+  "      // never drew, RAM's next mark landing in the same turn): the Clear wins and its stamp stays. Before, a pick changed after the\n"
+ ],
+ [
+  "FX5A-1 the layout's follow writes its place only when it changed since its last write (7a32d6e0's: a pane's end under the living layout calmed the place, and the layout back after RAM's move away and back drew plain: 38y1)",
+  "main.js",
+  "{ if (this.form !== \"pane\" && !panesOn(this.space.id)) this.nav.saved = null; this.nav.save(); }",
+  "{ this.nav.save(); }"
+ ],
+ [
+  "FX5A-2 the layout's follow writes its place over a Clear that came under it (no guard: the forced save writes the narrowing over RAM's Clear and its next mark back to back: 38w1, 38y3 back narrowed, tracking T3)",
+  "main.js",
+  "      const cleared = this.form !== \"pane\" && Boolean(this.space && !this.space.missing && id) && this.nav.clearedUnder();\n",
+  "      const cleared = false;\n"
+ ],
+ [
+  "FX5A-3 only the forced write held back over such a Clear (7a32d6e0's unforced write: a pick let go since its last write written over the Clear's stamp, the layout back narrowed and tracking T3: 38y3)",
+  "main.js",
+  "      if (this.space && !this.space.missing && id && !cleared) { if (this.form !== \"pane\" && !panesOn(this.space.id)) this.nav.saved = null; this.nav.save(); }\n",
+  "      if (this.space && !this.space.missing && id) { if (this.form !== \"pane\" && !panesOn(this.space.id) && !cleared) this.nav.saved = null; this.nav.save(); }\n"
+ ],
+ [
+  "FX5A-4 any stamp counts as a Clear under the copy, the one it found as it came too (a pick made after an older Clear not written at a move: 38y4 back unpicked)",
+  "nav.js",
+  "    return c !== null && c !== this.calmSeen;\n",
+  "    return c !== null;\n"
+ ],
+ [
+  "FX5A-5 the stamp found as the copy took the place not noted (every stamp then a Clear under it: 38y4 back unpicked)",
+  "nav.js",
+  "    this.calmSeen = calmOf(p);\n",
+  ""
+ ],
+ [
+  "FX5A-6 the layout's place forced at its follow while a pane shows the space too (the views share one narrowing while a pane is open, the place's last writer's: 38f back drawing the layout's own search, not P's)",
+  "main.js",
+  "if (this.form !== \"pane\" && !panesOn(this.space.id)) this.nav.saved = null;",
+  "if (this.form !== \"pane\") this.nav.saved = null;"
+ ]
+]

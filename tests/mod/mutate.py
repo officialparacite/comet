@@ -537,6 +537,11 @@ LIST_SUITES["muts-fix2cx4-switch.json"] = "track2c.mjs"
 # and re-aimed (out of muts-fix2cx-retired.json): the stamp check it dropped is gone, so it puts it back. FXZ-1 (muts-fix2cx-kept.json)
 # and FXW-2 (muts-fix2cx-left.json) re-aimed: their line changed.)
 LIST_SUITES["muts-fix2cx4-stamp.json"] = "track2c.mjs"
+# ((FIX-2Cx5, item 1; FIX-2Cx4's edge (a)) The layout's follow to another space writes its own place as it was drawn, as its end at a
+# switch does, unless RAM's Clear calmed the place since the copy took it (main.js follow; nav.js Nav clearedUnder, calmSeen:
+# track2c.mjs 38 y1, y3, y4; w1 guards it; y3 and w1 need RAM_DIR). TK-59 (muts-track2c.json) and DOCK-2C3's "a move forgets to
+# write the old space's place" (muts-dock2c-b2.json) re-aimed: their line changed.)
+LIST_SUITES["muts-fix2cx5-save.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

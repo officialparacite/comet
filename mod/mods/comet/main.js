@@ -66,7 +66,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry, kindsDone } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macKeeps, macUnkeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, layoutVoid, layoutWent, leftVoid, leftBack, leftUntrack, leftClosed, macKept, MAC_KEPT_PANE, macOnAsked, macOnAnswered, macAskNote, macStale } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macKeeps, macUnkeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, layoutVoid, layoutWent, leftVoid, leftBack, leftUntrack, leftClosed, panesOn, macKept, MAC_KEPT_PANE, macOnAsked, macOnAnswered, macAskNote, macStale } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -1152,9 +1152,18 @@ export class Monitor {
       // leaves kept for that space, with the track it drew there (nav.js layoutWent: comet.left, beside the shared place, so a
       // pane closing there meanwhile doesn't lose it); to no space (its Q or ✕, RAM's Clear or Close every comet: a close), every
       // kept track goes (leftClosed).)
+      // ((FIX-2Cx5, item 1; the lead's rules: the mark's move is a switch and the layout comes back as he left it; RAM's Clear leaves
+      // the space plain) The layout's place written as it was drawn (its saved stamp dropped), as its end at a switch writes it (close),
+      // when no comet pane shows that space: a pane's end under the living layout calmed the place (no kept narrowing names a space the
+      // layout lives on), the save here was skipped while `saved` matched what the copy last wrote, and the layout back drew plain
+      // (FIX-2Cx4's probe a). While a pane shows it the views share one narrowing, the place's last writer's (left as it is: track2c
+      // 38f). Nothing written when RAM's Clear calmed the place since this copy took it (nav.js clearedUnder: a Clear the living layout
+      // never drew, RAM's next mark landing in the same turn): the Clear wins and its stamp stays. Before, a pick changed since the
+      // last write was written over it too.)
+      const cleared = this.form !== "pane" && Boolean(this.space && !this.space.missing && id) && this.nav.clearedUnder();
       if (this.form !== "pane" && this.space && !this.space.missing && id && id !== this.space.id) layoutWent(this.space.id, this.nav.place(), this.trackRaw ?? null);
       if (this.form !== "pane" && !id) leftClosed();
-      if (this.space && !this.space.missing && id) this.nav.save();
+      if (this.space && !this.space.missing && id && !cleared) { if (this.form !== "pane" && !panesOn(this.space.id)) this.nav.saved = null; this.nav.save(); }
       this.canvas.save();
       // ((PS) To no space: its point dropped by whoever closed that space.) ((CAP-2Cb, the lead's call 2) Or by a cap, which
       // closes no space (an old pane alone in its space's only tab, emptied by comet's or RAM's): this copy lets it go,
