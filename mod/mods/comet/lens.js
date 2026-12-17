@@ -482,6 +482,20 @@ export function kindsDone(w, f, gone = true) {
   if (o !== null) { for (const k0 in o) { const k = k0 === "details" ? "read" : k0; if (k === "gone" && !gone) continue; const at = Number(o[k0]); if (Number.isFinite(at) && RANK[k] !== undefined) f(k, at); } return; }
   if (typeof w[1] === "string" && (w[1] !== "gone" || gone)) f(w[1], Number(w[3]) || 0);
 }
+/** ((FIX-2Cw, item 7; REV-FIX-2Cs's issue 8) Entry E's own kind as its touches say it: its `did` when one of its who rows did
+ * that kind (or it has no who rows), else the newest kind its who rows did (a tie by RANK). comet-core's `did` is the most done
+ * to the file while watched (core touch.rs Did: "a file written and then read stays written"), with no time, while its who rows
+ * are its 5 most recent circles (touch.rs WHO): a file written or made by one process and read since by 5 others kept `did`
+ * "write" or "new" with only reads in its who rows (his reel: 25,390 entry-pictures, 61 files outside the space, every one
+ * with 5 who rows), so its row drew a pencil, lit by a read's light, while 👁 counted it and ✏ didn't. A narrowed view's entries
+ * already take the newest kind of the rows they keep (seeProcs, seeAlarm). */
+export function ownKind(e) {
+  const d = typeof e?.did === "string" ? e.did : null, who = Array.isArray(e?.who) ? e.who : null;
+  if (d === null || d === "read" || who === null || !who.length) return d;
+  let has = false, best = null, bt = -Infinity;
+  for (const w of who) kindsDone(w, (k, t) => { if (k === d) has = true; else if (k !== "gone" && (t > bt || (t === bt && (RANK[k] ?? 0) > (RANK[best] ?? 0)))) { bt = t; best = k; } }, false);
+  return has || best === null ? d : best;
+}
 /** ((SHOW-M7, finding 3) The touches who row W counts under its own kind: its count when its kind is one of its kinds (or
  * it has no times), else none (a delete-only row's "write"); each other kind it did counts once. */
 export const ownCount = w => { const o = timesOf(w); return o === null || Number.isFinite(Number(o[w[1]])) || (w[1] === "read" && Number.isFinite(Number(o.details))) ? Math.max(1, Number(w[2]) || 0) : 0; };

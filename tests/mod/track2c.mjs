@@ -4403,4 +4403,34 @@ if (on(46)) {
   pass("46: the merge's memo holds no layout the view no longer draws: after a quiet spell and a relayout, and with no space shown, each layout it was asked for let go after a collection");
 }
 
+// ---- 47. ((FIX-2Cw, item 7; REV-FIX-2Cs's issue 8) a row's own kind is one its who rows did --------------------------------
+// (comet-core's `did` is the most done to a file while watched ("a file written and then read stays written", core touch.rs),
+// with no time; its who rows are its 5 most recent circles. On his reel 61 files outside the space, each with 5 who rows, came
+// with `did` "write" or "new" and only reads (or reads and writes) in their who rows (25,390 entry-pictures): the row drew a
+// pencil (or a plus) lit by a read, while 👁 counted the file and ✏ didn't.) ssh reads src/plain.rs, its entry sent with did
+// (w) "write" or (n) "new" and ssh's read its only who row, as comet-core sends a file written before by a process no longer
+// among them: at every frame from its light the row draws the eye and no pencil or plus, 👁 counts it and ✏ and ✚ don't, the
+// files Inspector lists the read. Fails on 94de29d4 and ececf260 (the pencil or the plus drawn).
+if (on(47)) {
+  const P = "src/plain.rs";
+  for (const v of ["w", "n"]) {
+    if (!part(v)) continue;
+    const { w, all, m, take, frames } = await SP.open([SSH]);
+    take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950);
+    const X = H().clock, base = counts(w.root), seen = [], did = v === "w" ? "write" : "new";
+    const patch = p => { const e = p.files.find(x => x.path === P); if (e) e.did = did; };
+    take([[SSH, P, "read", -30]], [SSH], patch); await all(10);
+    const snap = () => { const L = SP.look(w.root, m, P), c = counts(w.root); seen.push({ rel: Math.round(H().clock - X), drawn: L !== null, icons: L ? L.icons : [], read: c.read - base.read, write: c.write - base.write, new: c.new - base.new, fl: filesLook(w.root, P) }); };
+    await w.frame(); snap();
+    for (let t = 0; t < 2000; t += 50) { if (t % 250 === 0 && t > 0) take([], [SSH], patch); await all(50); snap(); }
+    const say = a => a.slice(0, 8).map(x => `${x.rel}:[${x.icons.filter(i => ["eye", "pencil", "plus"].includes(i)).join("+")}] 👁${x.read} ✏${x.write} ✚${x.new}${x.fl.includes("read:") ? " list:read" : ""}`).join(", ");
+    const lit = seen.filter(x => x.icons.includes("eye") || x.icons.includes("pencil") || x.icons.includes("plus"));
+    assert(lit.length > 10, `(47${v}: the row drawn lit: ${say(seen)})`);
+    const off = lit.filter(x => !x.icons.includes("eye") || x.icons.includes("pencil") || x.icons.includes("plus") || x.read < 1 || x.write > 0 || x.new > 0 || !x.fl.includes("read:"));
+    assert(!off.length, `47${v}: an entry sent with did "${did}" and only a read in its who rows: its row drawn with the eye alone, 👁 counting it, ✏ and ✚ not, the files Inspector listing the read, at every lit frame (94de29d4: ${say(off)})`);
+    noErrors(w);
+  }
+  pass("47: a row's own kind is one its who rows did: an entry comet-core sends with did write or new (the most done while watched) and only a read among its who rows is drawn as the read, with 👁 and the files Inspector");
+}
+
 console.log(`\n${passed} passed`);

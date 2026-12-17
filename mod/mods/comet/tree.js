@@ -33,7 +33,7 @@ import { procColor } from "./hues.js";
 import { U, RED, textW, num } from "./look.js";
 // ((SHOW-M5) The chips' lens: the tree's entries as it sees them, and the processes a row in the tree owes to them.)
 // ((CLOSE-RUNS) And a who row's run and kind runs, for the close rule.)
-import { lensEntry, lensTouchers, timesOf, alarmAt, alertTimes, keptLit, runOfRow, kindRunsOf, procEntry, bareEntry } from "./lens.js";
+import { lensEntry, lensTouchers, timesOf, alarmAt, alertTimes, keptLit, runOfRow, kindRunsOf, procEntry, bareEntry, ownKind } from "./lens.js";
 // ((CLOSE-RUNS) The close rule's runs: each picture's run table, the walk to a run's top, the prompt test (runs.js).)
 import { runsOf, walkCtx, runWalk, PROMPT_PROGRAMS } from "./runs.js";
 // ((ROWLIFE-2C) Row life's floor: a change of Row life never brings dead rows back.)
@@ -935,7 +935,7 @@ export function treeLayout(pic, o = {}) {
   const leftOf = n => n.live ? Math.min(life, life - (now - n.newest)) : 0;
   const membersUnder = (n, out = []) => { for (const it of n.items) out.push(it.e.path); for (const k of n.kids) membersUnder(k, out); return out; };
   const kindsUnder = (n, out = {}) => {
-    for (const it of n.items) if (it.live) { const k = it.e.gone ? "gone" : it.e.did ?? "read"; out[k] = (out[k] ?? 0) + it.w; }
+    for (const it of n.items) if (it.live) { const k = it.e.gone ? "gone" : ownKind(it.e) ?? "read"; out[k] = (out[k] ?? 0) + it.w; }
     for (const k of n.kids) kindsUnder(k, out);
     return out;
   };
@@ -1531,7 +1531,7 @@ export function treeLayout(pic, o = {}) {
     // entry's `device`) drawn dim as a library read's.)
     const lib = (r.kind === "file" || Boolean(best?.fo)) && !sens && (be?.library === true || be?.device === true);
     // ((MOD-2C4) A row lit by its own touch alone (self: `/`, a space's) ends with it: its light, not the row, goes then.)
-    LT.by = off ? null : pr?.id ?? null; LT.color = off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null; LT.sensIn = sensIn; LT.did = off ? null : be?.did ?? null;
+    LT.by = off ? null : pr?.id ?? null; LT.color = off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null; LT.sensIn = sensIn; LT.did = off ? null : be ? ownKind(be) : null;
     LT.gone = own?.e?.gone ?? null; LT.sens = sens && !past; LT.lib = lib; LT.gray = Boolean(r.gray) || past;
     LT.ticks = live ? Math.ceil(left / 1000) : 0; LT.meter = meter; LT.goal = live ? Math.max(0, (left - 1000) / life) : 0; LT.dead = false; LT.held = !live && allHeld; LT.unlit = !isLit; LT.last = lastOf(be);
     LT.live = live; LT.ends = live && (!always || self) ? now + left : Infinity; LT.self = self !== null;
@@ -1834,7 +1834,8 @@ function rowInto(r, f) {
 // patched as records come on, go off or change kind below it (keptPatch: a copy of the list the first time a layout
 // changes it (mf: the one before, ma: the paths that came), so the drawn rows keep theirs); MW: the layout's stamp (mu:
 // last used). A record's kind as kindsUnder counts it: kindOf.)
-const kindOf = e => e.gone ? "gone" : e.did ?? "read";
+// ((FIX-2Cw, item 7) The own kind its who rows say (lens.js ownKind).)
+const kindOf = e => e.gone ? "gone" : ownKind(e) ?? "read";
 function keptOf(ix, n, mw) {
   n.mu = mw;
   if (n.mb !== undefined) return n;

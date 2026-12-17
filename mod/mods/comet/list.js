@@ -29,7 +29,7 @@ import { ICON as ICONS, DID_ICON } from "./look.js";
 import { RowMove } from "./rowmove.js";
 import { CTL_BOX_H, CTL_R, CTL_TEXT, TEXT_CTL_W } from "./chrome.js";
 // ((SHOW-M5) A row's kinds through the chips' lens.)
-import { lensEntry, kindsDone, alarmOf, alertPathsThrough, procEntry } from "./lens.js";
+import { lensEntry, kindsDone, alarmOf, alertPathsThrough, procEntry, ownKind } from "./lens.js";
 
 // The list's scroll and a strip's slide: native springs on pixel properties (contract: epsilon 0.5).
 // ((FIXF-1, item 2) The scroll's response the closest a damping 1 spring comes to layout3's ease (tau 0.16 s): 418 ms,
@@ -150,7 +150,7 @@ export function busyEntries(row, L, pic) {
     if (typeof a !== "string" || !a.startsWith(`${base}/`)) continue;
     const dir = Boolean(e.folded) || Boolean(e.folder) || (Number.isFinite(e.count) && e.count > 0), left = Math.min(life, life - (now - t)), w = whoLast(e), pr = w ? ix.procs.get(String(w[0])) : null;
     out.push({ key: `pocket:${path}`, id: `pocket:${path}`, path: PL.show(a), real: a, name: a.slice(base.length + 1) + (dir ? "/" : ""), kind: dir ? "dir" : "file",
-      by: pr?.id ?? null, color: pr ? procColor(pr) : null, did: e.did ?? null, gone: e.gone ?? null, sens: am !== null ? am.has(path) : alarmOf(e, alerted), t,
+      by: pr?.id ?? null, color: pr ? procColor(pr) : null, did: ownKind(e), gone: e.gone ?? null, sens: am !== null ? am.has(path) : alarmOf(e, alerted), t,
       meter: Math.min(1, left / life), goal: Math.max(0, (left - 1000) / life) });
   }
   // (The newest first; two touched at once by path, code unit order: Herdr's engine has no working localeCompare.)
