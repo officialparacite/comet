@@ -4,8 +4,9 @@
 //          this.now()), not the clock when its stages began (St.base). Each stage gap's turn comes STAGE_MS later, as
 //          in the real app (Herdr's main thread busy between: on the PC a picture's staging spans 0.1-0.5 s). Every Tails
 //          draw (Monitor.flowTailsNow) is judged from FROM s on: the flow's clock never goes back from one draw to the
-//          next; a fade is first drawn at level 0.5 or more; no fading cable is drawn brighter than the draw before; no
-//          cable goes between two draws while drawn over half bright. (ececf260: the clock back by the staging, cables
+//          next; a fade is first drawn at level 0.5 or more; no fading cable is drawn brighter than the draw before, nor any
+//          cable with no picture since (a relayout's take at its stages' start made a cable resting by then whole again);
+//          no cable goes between two draws while drawn over half bright; a new cable is first drawn as it grows from `/`. (ececf260: the clock back by the staging, cables
 //          full and gone in one or two frames, some back at full first: PC-2Cd's finding 2.)
 //   pill   (PC-2Ce's Q3) The cable cap's +N pill counted again as cables drop (flow.js step: wire, not place, while the cap
 //          holds some back), so it counts only what the cap still holds back and leaves with the last of its cables. A
@@ -144,7 +145,7 @@ async function layoutOn(space) {
 
 // ---- flow: the flow's clock at a staged commit (PC-2Ce's Q2) ----
 if (on("flow")) {
-  const FROM = Number(process.env.FIX2CK_FROM ?? (REEL ? 13.0 : 2.0)), TO = Number(process.env.FIX2CK_TO ?? (REEL ? 15.8 : 6.0)), STAGE_MS = Number(process.env.FIX2CK_STAGE_MS ?? 50), NEW_MS = 100;
+  const FROM = Number(process.env.FIX2CK_FROM ?? (REEL ? 13.0 : 2.0)), TO = Number(process.env.FIX2CK_TO ?? (REEL ? 15.8 : 9.0)), STAGE_MS = Number(process.env.FIX2CK_STAGE_MS ?? 50), NEW_MS = 100;
   const F = feed(TO * 1000), w = await layoutOn(F.space), m = w.monitor();
   const base = H().clock + 100, rel = () => (H().clock - base) / 1000;
   // (The real app's staging: every picture taken in stages (the stub's work is light: the last picture's work held at 50
@@ -161,21 +162,24 @@ if (on("flow")) {
   const draws = [], ft = m.flowTailsNow.bind(m);
   m.flowTailsNow = cx => {
     const el = ft(cx), FL = m.flow, r = rel();
-    if (FL && r >= FROM && r <= TO) draws.push({ t: r, now: FL.now, capped: FL.capped ?? 0, cables: (FL.cables ?? []).map(c => ({ id: c.id, ends: c.ends ?? null, born: c.born, l: FL.level(c, FL.now) })) });
+    if (FL && r >= FROM && r <= TO) draws.push({ t: r, now: FL.now, seq: m.pic?.seq ?? null, capped: FL.capped ?? 0, cables: (FL.cables ?? []).map(c => ({ id: c.id, ends: c.ends ?? null, born: c.born, l: FL.level(c, FL.now) })) });
     return el;
   };
   // (Two quiet spells with no new picture, as when comet-core waits for a change, each with a relayout asked at its start
-  // (a timer's or a setting's: relaySoon), so a staged relayout commits too.)
-  const QUIET = REEL ? [] : [[3.0, 3.8], [4.6, 5.4]], quiet = t => QUIET.some(([a, b]) => t >= a && t < b), asked = new Set();
+  // (a timer's or a setting's: relaySoon), so a staged relayout commits too; the second long enough for the running ones to
+  // rest (REST_MS after their last touch, its picture's), with one more relayout asked 40 ms before that rest begins, so its
+  // stages begin before it and it commits after.)
+  const QUIET = REEL ? [] : [[3.0, 3.8], [4.6, 8.6]], quiet = t => QUIET.some(([a, b]) => t >= a && t < b), asked = new Set();
+  const ASK = REEL ? [] : [3.05, 4.65, 4.5 - 0.04 + (mod.flow?.REST_MS ?? 3000) / 1000 - 0.04];
   let next = 0;
   while (rel() <= TO) {
     while (next < F.at.length && F.at[next] / 1000 <= rel()) { if (!quiet(F.at[next] / 1000)) w.core.push(F.pic(next, base)); next++; }
-    for (const [a] of QUIET) if (rel() >= a + 0.05 && !asked.has(a)) { asked.add(a); S.call(w.root, "event", cx => m.relaySoon(cx)); }
+    for (const a of ASK) if (rel() >= a && !asked.has(a)) { asked.add(a); S.call(w.root, "event", cx => m.relaySoon(cx)); }
     await w.frame(16);
   }
   noErrors(w);
-  let back = 0, worstBack = 0, low = 0, flash = 0, gone = 0, shown = 0, grown = 0, born = 0;
-  const first = new Map(), last = new Map(), seen = new Set(), short = id => String(id).split("/").pop(), ex = { back: [], gone: [], low: [], flash: [], grown: [] };
+  let back = 0, worstBack = 0, low = 0, flash = 0, gone = 0, shown = 0, grown = 0, born = 0, up = 0;
+  const first = new Map(), last = new Map(), seen = new Set(), short = id => String(id).split("/").pop(), ex = { back: [], gone: [], low: [], flash: [], grown: [], up: [] };
   const say = (k, s) => { if (ex[k].length < 3) ex[k].push(s); };
   for (let i = 0; i < draws.length; i++) {
     const D = draws[i], P = draws[i - 1];
@@ -184,6 +188,8 @@ if (on("flow")) {
     // (A cable new since the draw before grows from `/`: first drawn within a frame or two of its birth, not part-grown.)
     if (P) for (const c of D.cables) if (!seen.has(`${c.id}|${c.born}`) && Number.isFinite(c.born)) { born++; if (D.now - c.born > NEW_MS) { grown++; say("grown", `${short(c.id)} first drawn ${Math.round(D.now - c.born)} ms into its growth (${D.t.toFixed(2)} s)`); } }
     for (const c of D.cables) seen.add(`${c.id}|${c.born}`);
+    // (With no picture since the draw before, no cable brighter: only a touch brings a resting one back.)
+    if (P && P.seq === D.seq) { const was = new Map(P.cables.map(c => [c.id, c.l])); for (const c of D.cables) if (was.has(c.id) && c.l > was.get(c.id) + 0.01) { up++; say("up", `${short(c.id)} up ${was.get(c.id).toFixed(2)} -> ${c.l.toFixed(2)} with no picture since (${D.t.toFixed(2)} s)`); } }
     if (P) for (const c of P.cables) if (!here.has(c.id) && c.l > 0.5) { gone++; say("gone", `${short(c.id)} gone between two draws from level ${c.l.toFixed(2)} (${D.t.toFixed(2)} s)`); }
     for (const c of D.cables) {
       if (c.ends == null || !(D.now > c.ends)) continue;
@@ -199,14 +205,15 @@ if (on("flow")) {
   const what = `${REEL ? "the reel" : "the look-alike"}: ${draws.length} Tails draws ${FROM}-${TO} s, ${commits} commits (${staged} staged) and ${relays} staged relayouts, each gap ${STAGE_MS} ms later, ${first.size} fades drawn (${shown} part-faded cable draws), ${born} cables new`;
   console.log(`(flow) ${what}`);
   for (const k of Object.keys(ex)) for (const e of ex[k]) console.log(`  ${e}`);
-  assert(staged >= 10 && relays >= 1 && first.size >= 20 && draws.length >= 100, `(flow) (the scene: ${what})`);
+  assert(staged >= 10 && relays >= 2 && first.size >= 20 && draws.length >= 100, `(flow) (the scene: ${what})`);
   assert.equal(back, 0, `(flow) the flow's clock never goes back between two Tails draws (${back} times, at most ${Math.round(worstBack)} ms): ${ex.back.join("; ")}`);
   assert.equal(gone, 0, `(flow) no cable goes between two draws while drawn over half bright (${gone} times): ${ex.gone.join("; ")}`);
   assert.equal(low, 0, `(flow) every fade first drawn at level 0.5 or more (${low} of ${first.size} under): ${ex.low.join("; ")}`);
   assert.equal(flash, 0, `(flow) no fading cable drawn brighter than the draw before (${flash} times): ${ex.flash.join("; ")}`);
+  assert.equal(up, 0, `(flow) no cable drawn brighter than the draw before with no picture since (${up} times): ${ex.up.join("; ")}`);
   assert(born >= 20, `(flow) (cables new in the window: ${born})`);
   assert.equal(grown, 0, `(flow) every new cable first drawn within ${NEW_MS} ms of its birth, growing from \`/\` (${grown} of ${born} later): ${ex.grown.join("; ")}`);
-  pass(`(flow) ${what}: the flow's clock never back, every fade first drawn at 0.5 or more and only going down, no cable gone from over half bright, every new cable drawn from its birth`);
+  pass(`(flow) ${what}: the flow's clock never back, every fade first drawn at 0.5 or more and only going down, no cable gone from over half bright, none brighter with no picture since, every new cable drawn from its birth`);
 }
 
 // ---- pill: the cable cap's +N goes with its cables (PC-2Ce's Q3) ----
