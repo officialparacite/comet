@@ -1,0 +1,50 @@
+[
+ [
+  "FXY-0 comment only (must survive): loopCheck's flowKeep words",
+  "main.js",
+  "    // ((FIX-2Cy, item 1) And, under Busy folders open's mark, the flow's frame work (flowKeep).)\n",
+  "    // ((FIX-2Cy, item 1) And, under Busy folders open's mark, the flow's frame work done (flowKeep).)\n"
+ ],
+ [
+  "FXY-1 item 1: no flowKeep while a spell is marked (a docked pane's first frame back under Busy folders open drawn as it left)",
+  "main.js",
+  "    if (this.hidSpell) this.flowKeep(cx);\n",
+  "\n"
+ ],
+ [
+  "FXY-2 item 1: flowKeep steps the flow but shows nothing that lit (the chips and the files Inspector held as the pane left, the rows lit)",
+  "main.js",
+  "    this.flowRowsShow(cx);\n    this.unseenKinds();\n",
+  "    this.unseenKinds();\n"
+ ],
+ [
+  "FXY-3 item 1: flowKeep for comet's own layout alone (a docked pane in comet-core's wait never stepped off screen)",
+  "main.js",
+  "    if (this.hidSpell) this.flowKeep(cx);\n",
+  "    if (this.hidSpell && this.form !== \"pane\") this.flowKeep(cx);\n"
+ ],
+ [
+  "FXY-4 item 1: flowKeep works out no kinds for the rows it showed (the first rows' render back works them out)",
+  "main.js",
+  "    this.flowRowsShow(cx);\n    this.unseenKinds();\n",
+  "    this.flowRowsShow(cx);\n"
+ ],
+ [
+  "FXY-5 item 1: flowKeep never steps the flow (nothing lit off screen, so nothing shown)",
+  "main.js",
+  "    F.step(now);\n    if (!this.flowRowsDue(F)) return;\n",
+  "    if (!this.flowRowsDue(F)) return;\n"
+ ],
+ [
+  "FXY-6 item 1: flowKeep gives the flow its geometry first, as the frames do (the rows' boxes take the rows' move off screen: a move taken at once as unseen after the switch went off while away)",
+  "main.js",
+  "    if (!(now > F.now)) return;\n    F.step(now);\n    if (!this.flowRowsDue(F)) return;\n",
+  "    if (!(now > F.now)) return;\n    F.geo(this.flowG(), now);\n    F.step(now);\n    if (!this.flowRowsDue(F)) return;\n"
+ ],
+ [
+  "FXY-7 item 1: flowKeep with Busy folders open off too (the switch's spells stepped and described off screen, flowCatch's work moved out of the first render back)",
+  "main.js",
+  "    if (!F || this.L?.mode !== \"tree\" || this.list?.rowMove?.unseenTo !== Infinity) return;\n    const now = this.flowNow();\n",
+  "    if (!F || this.L?.mode !== \"tree\") return;\n    const now = this.flowNow();\n"
+ ]
+]

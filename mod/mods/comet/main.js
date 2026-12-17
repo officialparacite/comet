@@ -815,6 +815,8 @@ export class Monitor {
     if (this.hidSpell && this.form === "pane" && !this.closed) this.zoomSeen(cx);
     // ((INV-2C) And, while a spell is marked, the live counts' expiry kept up to now (countsKeep).)
     if (this.hidSpell) this.countsKeep();
+    // ((FIX-2Cy, item 1) And, under Busy folders open's mark, the flow's frame work (flowKeep).)
+    if (this.hidSpell) this.flowKeep(cx);
     const now = Date.now();
     // ((SHARE-2C) comet.panes's records of panes Herdr no longer has let go, at most once a PANES_PRUNE_MS (nav.js).)
     if (!(now - (this.prunedAt ?? -Infinity) < PANES_PRUNE_MS)) { this.prunedAt = now; prunePanes(); }
@@ -3156,6 +3158,28 @@ export class Monitor {
     const t = Math.max(L.now, this.now());
     if (!(t > C.now)) return;
     C.take(p, t, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, null, L.lens?.procs ? L.lens : null);
+  }
+  // ((FIX-2Cy, item 1; REV-FIX-2Cu's Medium (a)) While a spell is marked under Settings › Show › Busy folders open (rowmove.js
+  // unseenTo Infinity: flowCatch steps nothing in the first render back, which kept BUSY-2Cd's work out of it), the flow's
+  // frame work off screen, each second (loopCheck, a timer's task: never a render): the flow stepped to now, the rows that
+  // lit shown (flowRowsShow: their places worked out there, the files Inspector's held rows described, the chips moved on)
+  // and the layout's rows' kinds worked out (unseenKinds), so the first frame back draws the flow within a second of now, its
+  // tree rows, chips and files count those of the frame after it. The loop's turns alone stepped it (unseenMark), and a
+  // docked pane sitting in comet-core's wait takes none: its first frame back drew the pane as it left (2 tree rows and the
+  // write chip 1, then 95 rows and 91 a frame later; inv2c 7's 438, then 586). Nothing is asked of comet-core. Nothing done
+  // when nothing lit (flowRowsDue): a step alone is a few loops over the cables and the waits. No geometry given (F.geo,
+  // as the frames do): it reads the rows' boxes (list.js rowBox), whose places take the rows' move (busy2c 4's switch
+  // turned off while away then drew a move taken at once as unseen), and nothing moved off screen; the first frame's tails
+  // give it. (loopCheck goes on only while open, and its cutOff has put a stage's swap back.))
+  flowKeep(cx) {
+    const F = this.flow;
+    if (!F || this.L?.mode !== "tree" || this.list?.rowMove?.unseenTo !== Infinity) return;
+    const now = this.flowNow();
+    if (!(now > F.now)) return;
+    F.step(now);
+    if (!this.flowRowsDue(F)) return;
+    this.flowRowsShow(cx);
+    this.unseenKinds();
   }
   // ((FIX-2Ce, item 1) For a fresh count of layout L (LiveCounts.take counts afresh whenever the processes the view shows
   // change: a turn of the flow, a new process of the target), once the flow has taken L: each file whose row's light still
