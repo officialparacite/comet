@@ -7,7 +7,7 @@
  ["R0-6 the rows below not moved down by the list", "screen.js", "      pocket = { key: r.key, top: y, h, n: want.n, x: px, w: Math.max(0, G.tree.x + G.tree.w - px) };\n      y += h;", "      pocket = { key: r.key, top: y, h, n: want.n, x: px, w: Math.max(0, G.tree.x + G.tree.w - px) };"],
  ["R0-7 the list without its padding", "screen.js", "Math.min(n, POCKET_ROWS) * G.rowH + POCKET_PAD * G.text : 0;", "Math.min(n, POCKET_ROWS) * G.rowH : 0;"],
  ["R0-8 the list at the busy row's own left edge", "screen.js", "const px = x + POCKET_IN * G.text, h = pocketTall(want.n, G);", "const px = x, h = pocketTall(want.n, G);"],
- ["R0-9 the entry's pill on its busy row", "list.js", "b = !r ? null : r.slot != null ? this.entryBox(r.slot) : this.rowBox(r.key);", "b = !r ? null : this.rowBox(r.key);"],
+ ["R0-9 the entry's pill on its busy row", "list.js", "b = !h ? null : h.slot != null ? this.entryBox(h.slot) : this.rowBox(h.key),", "b = !h ? null : this.rowBox(h.key),"],
  ["R0-10 the hint bar names the busy row, not the entry", "list.js", "return { ...E, hk: E.key, slot: i,", "return { ...E, ...host, hk: E.key, slot: i,"],
  ["R0-11 an entry's box ignores the list's scroll", "screen.js", "+ i * G.rowH - s + pad,", "+ i * G.rowH + pad,"],
  ["R0-12 a click in the list clears the pick", "list.js", "    if (pocketAt(p, this.geo(), this.places(), this.pocketS) !== null) return;\n", ""],

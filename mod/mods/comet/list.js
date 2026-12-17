@@ -825,8 +825,9 @@ export class List {
   }
 
   /** The hover light and pill (LightPart). */
+  // ((FIX-2Cy3, item 5) Its pill names the row as drawn (main.js rowDrawn: a group's ×N as its row says it).)
   lightEl() {
-    const r = this.hot, b = !r ? null : r.slot != null ? this.entryBox(r.slot) : this.rowBox(r.key);
+    const h = this.hot, b = !h ? null : h.slot != null ? this.entryBox(h.slot) : this.rowBox(h.key), r = h && h.slot == null ? this.m.rowDrawn?.(h) ?? h : h;
     return listLightEl(r, b, this.geo()) ?? div().id("map-lit-none").absolute().left(0).top(0).size(0);
   }
   /** Over the map (OverPart: main.js drawOver in tree mode): each Inspector at its box (a column; slid out of its strip:

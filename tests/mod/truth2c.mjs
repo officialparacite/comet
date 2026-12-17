@@ -1986,7 +1986,8 @@ if (on(18)) {
       // `/` whose own light had ended, the whole layout "/".)
       // ((TRACK-2Cd) rowHint reads its entry through narrowEntry since TRACK-2Cc (44dc770f), so the object lends it too; no
       // terminal is tracked and no search is on here, so narrowEntry gives the entry itself, as rowHint read it before.)
-      const words = w => [w.B.root, w.B.rows.find(r => r.space != null)].map(r => r ? main.Monitor.prototype.rowHint.call({ pic: w.pics.get(p0), now: () => now, L: w.B, narrowEntry: main.Monitor.prototype.narrowEntry }, r)?.text ?? null : null);
+      // ((FIX-2Cy3, item 5) And rowDrawn, which it reads first (the row as drawn: neither row folds files, so the row itself).)
+      const words = w => [w.B.root, w.B.rows.find(r => r.space != null)].map(r => r ? main.Monitor.prototype.rowHint.call({ pic: w.pics.get(p0), now: () => now, L: w.B, narrowEntry: main.Monitor.prototype.narrowEntry, rowDrawn: main.Monitor.prototype.rowDrawn }, r)?.text ?? null : null);
       assert.deepEqual(words(W[1]), words(W[0]), `18 ${what}: the hover words of \`/\` and the space's row the same with the shortcuts on as off`);
       const L = W[1].B, sp = L.rows.find(r => r.space != null), root = L.root;
       seen.push(`${what}: space ${sp?.self ? `self to ${sp.ends - T}` : TD.plainRow(sp) ? "plain" : "lit"}, / ${root?.self ? `self to ${root.ends - T}` : TD.plainRow(root) ? "plain" : "lit"}`);

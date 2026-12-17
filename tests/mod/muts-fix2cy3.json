@@ -142,5 +142,35 @@
   "list.js",
   "    if (t === null || !(live !== null ? live.lives(path) : alive(t, now, L))) continue;\n",
   "    if (t === null || !alive(t, now, L)) continue;\n"
+ ],
+ [
+  "FXY3-24 item 5: the hover pill names the row under the pointer as laid out (aedd6f99: `×6` over the group's row drawn `×1 +10` on the first frame back)",
+  "list.js",
+  "r = h && h.slot == null ? this.m.rowDrawn?.(h) ?? h : h;",
+  "r = h;"
+ ],
+ [
+  "FXY3-25 item 5: the hint line names the row as laid out (`×6` beside its row's `×1`)",
+  "main.js",
+  "    const r = this.rowDrawn(r0);\n",
+  "    const r = r0;\n"
+ ],
+ [
+  "FXY3-26 item 5: the pill and the hint line not asked to draw by awayDraw (their parts' last trees, `×6`, painted on the first frame back)",
+  "main.js",
+  "    if (this.L?.mode === \"tree\" && foldsFiles(this.list?.hot)) { this.mapPart?.light?.set_props({ key: this.pk }); this.hint?.set_props({ key: this.pk }); }\n",
+  ""
+ ],
+ [
+  "FXY3-27 item 5: the hint line's words not made again by drawnAgain (its words from before the spell, `×6`)",
+  "main.js",
+  "    if (foldsFiles(this.list?.hot)) { this.showHint(true, RENDERING !== null); if (!asked && RENDERING === null) this.mapPart?.light?.set_props({ key: this.pk }); }\n",
+  ""
+ ],
+ [
+  "FXY3-28 item 5: the hint line's part told inside the first frame back's render (Herdr refuses set_props there)",
+  "main.js",
+  "    if (!quiet) this.hint.set_props({ key: this.pk });\n",
+  "    this.hint.set_props({ key: this.pk });\n"
  ]
 ]

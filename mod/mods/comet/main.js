@@ -939,6 +939,9 @@ export class Monitor {
     // ((FIX-2Cy3, item 2) And the Inspector while its card counts a picked folder's files (pickFiles): drawnAgain describes it
     // again for the first frame back, which its part's last tree would paint as before the spell.)
     if (this.L?.mode === "tree" && this.pickFiles()) this.insp?.set_props({ key: this.pk });
+    // ((FIX-2Cy3, item 5) And the pill and the hint line while the pointer is on a folded row (its numbers as drawn:
+    // rowDrawn).)
+    if (this.L?.mode === "tree" && foldsFiles(this.list?.hot)) { this.mapPart?.light?.set_props({ key: this.pk }); this.hint?.set_props({ key: this.pk }); }
   }
   // ((POLISH-2Cd) The parts of the layers in DUE (LIFE_LAYERS' names) asked to draw.)
   lifeDraw(due) {
@@ -1050,6 +1053,8 @@ export class Monitor {
     // ((FIX-2Cy3, item 2; REV-FIX-2Cy2's Medium 2) A picked folder's card described again with its files as the rows draw them
     // now (rowFiles): the first frame back drew the description from before the spell ("files 60" beside the row's 10).)
     if (this.pickFiles()) { this.D = this.describe(); if (!asked && RENDERING === null) this.insp?.set_props({ key: this.pk }); }
+    // ((FIX-2Cy3, item 5) The hint line's words over a folded row worked out again (rowHint's ×N as its row draws it now).)
+    if (foldsFiles(this.list?.hot)) { this.showHint(true, RENDERING !== null); if (!asked && RENDERING === null) this.mapPart?.light?.set_props({ key: this.pk }); }
     cx?.timer?.after?.(0, tcx => {
       this.backFresh = false;
       const due = this.backDue;
@@ -4246,7 +4251,9 @@ export class Monitor {
     if (R instanceof Map) this.hovers = this.hovers.map(h => String(h.el).startsWith("row:") && R.has(h.it?.key) ? { ...h, it: R.get(h.it.key) } : h);
   }
   // ((FT) A tree row's words: its full name, its folder, who touched it last and what it did, its +N.)
-  rowHint(r) {
+  // ((FIX-2Cy3, item 5; REV-FIX-2Cy2's Low 5) Of the row as drawn (rowDrawn): a group's ×N as its row says it.)
+  rowHint(r0) {
+    const r = this.rowDrawn(r0);
     // ((FIXF-2, item 55; videos 34 at 14 and 27 s) Its full name as its pill writes it (treedraw.js pillName: "~/…",
     // "$TMPDIR/…", "/…", a folder's with its slash, a group's with its count), and no more: the videos' hint bar names
     // the row so; a sensitive file's says so as the videos' files Inspector does (real_view3.py describe: "⚠ a sensitive
@@ -4754,7 +4761,9 @@ export class Monitor {
   listHot() { const h = this.hovers.find(x => /^insp-(proc|child|who):/.test(x.el) && x.it?.kind === "circle"); return h ? String(h.it.pid ?? "") || null : null; }
   // The comets drawn again when the family lit changed (canvas.js focus: the comet under the pointer, a row's, the pick).
   relight(cx) { if (this.L && this.canvas.focus() !== (this.canvas.lit ?? null)) this.canvas.redraw({ comets: true }, cx); }
-  showHint(force) {
+  // ((FIX-2Cy3, item 5) QUIET: the words worked out, its part not told (drawnAgain inside the first frame back's render, its
+  // part asked by awayDraw).)
+  showHint(force, quiet = false) {
     const top = this.topHover();
     // ((FK) The pointer on nothing while the Look menu is open: the mouse ways, as with no menu.)
     let H = top ? this.hintOf(top.it) : null;
@@ -4773,7 +4782,7 @@ export class Monitor {
     if (!force && key === this.hintKey) return;
     this.hintKey = key;
     this.H = H;
-    this.hint.set_props({ key: this.pk });
+    if (!quiet) this.hint.set_props({ key: this.pk });
   }
   // ((FIXF-2, items 55 and N5) While a hover's words show, one timer: with no pointer move over comet for HINT_REST_MS (the
   // pointer has left the window: Herdr tells no part so) the hint bar goes back to its idle words until the next move (the
@@ -7193,6 +7202,20 @@ export class Monitor {
     if (!BACK_LAYOUTS.has(L) || L !== this.L || !C || C.pic !== this.pic || !Number.isFinite(C.now)) return null;
     const F = this.flow, t = C.now, wnow = F && F.took === L && !F.first ? F.now : t, W = this.pathWaits(L);
     return { now: t, lives: p => (W !== null ? C.livesShown(p, t, W, wnow) : C.lives(p, t)) };
+  }
+  // ((FIX-2Cy3, item 5; REV-FIX-2Cy2's Low 5) Row R as it's drawn, for its pill and the hint line: a folded row of a layout
+  // drawn on a first frame back with its numbers as the live counts hold them (foldNow, as listRows draws it); R itself
+  // otherwise (a copy only when its numbers differ). Over a group the pill and the hint said ×6 while its row said ×1 on the
+  // first frame back. (The row under the pointer is the drawn layout's: the pointer on the tree holds it, point.js heldTree.)
+  rowDrawn(r) {
+    if (!r || r.slot != null || !foldsFiles(r) || this.L?.row?.get?.(r.key) !== r) return r;
+    const fo = this.foldNow(r);
+    if (!fo) return r;
+    const d = { ...r };
+    if (fo.group !== undefined) d.group = fo.group;
+    if (fo.folded !== undefined) d.folded = fo.folded;
+    if (r.busy && fo.count !== undefined) d.busy = { ...r.busy, count: fo.count, kinds: fo.kinds ?? r.busy.kinds };
+    return d;
   }
   // ((FIX-2Cy3, item 2) Whether the Inspector's card is a picked folder row's (its files counted from the rows: rowFiles).)
   pickFiles() {
