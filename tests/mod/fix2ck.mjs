@@ -14,7 +14,10 @@
 //          burst of 100 rustc in the layout with the Safety limit's setting on (cap 64), then no picture for 9 s. Every
 //          Circles draw after the last take: the pill only while all 64 places are taken (a cap holds nothing back with a
 //          place free), never with no cable drawn, its count never up, none 8 s on.
-//          (ececf260: "+N" beside an empty map until the next picture: PC-2Cd's "+11" at 16.6.)
+//          (ececf260: "+N" beside an empty map until the next picture: PC-2Cd's "+11" at 16.6.) ((FIX-2Cv3, FIX-2Cv2's what's
+//          left 5) And (b) a recount during a cut cable's fade: two alerts' processes take drawn cables' places 200 ms
+//          apart, the first cut one's fade ends while the second's goes on, and the pill still counts it, at every Circles
+//          draw (FP-3, the pill let go at the first drop, drew no pill for the second's last 200 ms; the burst cuts none).)
 //   hint   (PC-2Ce's Q4; his saved rule: hovered text shows in full in the hint bar, a status said once) With the Safety
 //          limit stepped on, its words show once, at the hint bar's right end in amber, not again as the line's note (said
 //          only for the step back to off: main.js safeStep); hovered words too long for the room left of them take the
@@ -253,6 +256,60 @@ if (on("pill")) {
   assert.deepEqual(up.slice(0, 3).map(d => `+${d.pill} at ${d.t.toFixed(2)} s`), [], `(pill) the pill's count never up with no picture (${up.length} draws)`);
   assert.deepEqual(late.slice(0, 3).map(d => `+${d.pill} at ${d.t.toFixed(2)} s`), [], `(pill) no pill 8 s after the last take (${late.length} draws)`);
   pass(`(pill) a burst the cap held up to ${most} back, then no picture for 9 s: the pill counted ${counts} over ${after.length} Circles draws after the last take, only while the cap's places were all taken, never with no cable drawn, never up, gone with its cables`);
+  // ((FIX-2Cv3, item 3; FIX-2Cv2's what's left 5) (b) A recount during a cut cable's fade: a drawn cable the cap cuts is still
+  // counted in the +N while it fades (flow.js wire: cut), so when another cable drops meanwhile and step counts again (wire,
+  // not place), the pill still counts it. 62 cargos touching every picture and old-1 and old-2, running, touched once at
+  // the start (the oldest touches), fill the cap's 64 places; then cat-a's read of cfg/.env (an alert, so its process keeps
+  // a cable) takes old-1's place, and cat-b's 200 ms later takes old-2's; no picture after that. old-1's fade ends while
+  // old-2's goes on: the recount there must keep counting old-2. Every Circles draw from the first cut: the pill counts at
+  // least the cut cables drawn fading. (FP-3, the pill let go at the first drop, drew none for old-2's last 200 ms; the
+  // burst above cuts none, so it couldn't tell.))
+  {
+    const ENV = "cfg/.env", A = 15, LAST = A + 2, N = 62;
+    const cutScene = k => {
+      const at = T0 + k * EVERY, procs = [], touched = new Map(), alerts = [];
+      const touch = (path, id, did, t) => { let L = touched.get(path); if (!L) touched.set(path, L = []); L.push([id, did, 1, t]); };
+      const one = (id, pid, name, started, places) => {
+        const pl = places.filter(p => p[2] <= at);
+        for (const [p, did, t] of pl) touch(p, id, did, t);
+        procs.push({ ...PROC, id, pid, name, argv: [name, "build"], argc: 2, parent: null, running: true, started, ended: null, at: pl.at(-1)?.[0] ?? null, trail: pl.map(([p, , t]) => [p, t]),
+          places: pl.map(([p, did, t]) => [p, did, t]), files: pl.map(([p, , t]) => [p, 1, t]), read: pl.length, written: 0, last30: Z30() });
+      };
+      for (let c = 0; c < N; c++) one(`k-${c}@1`, 100 + c, "cargo", T0 - 50_000, [...Array(k + 1).keys()].slice(-10).map(j => [`app/c${c}/a${j % 4}.rs`, "read", T0 + j * EVERY - 30 + (c % 20)]));
+      one("old-1@1", 801, "ld", T0 - 1000, [["old/o1.o", "read", T0 + EVERY - 50]]);
+      one("old-2@1", 802, "ld", T0 - 1000, [["old/o2.o", "read", T0 + 2 * EVERY - 50]]);
+      for (const [id, k0] of [["cat-a@1", A], ["cat-b@1", LAST]]) {
+        if (k < k0) continue;
+        const t = T0 + k0 * EVERY - 20;
+        one(id, 900 + k0, "cat", t - 10, [[ENV, "read", t]]);
+        alerts.push({ path: ENV, proc: id, at: t });
+      }
+      const files = [...touched].map(([path, who]) => { who.sort((a, b) => b[3] - a[3]); return { path, did: who[0][1], last: who[0][3], who: who.slice(0, 3), ...(path === ENV ? { sensitive: true } : {}) }; });
+      return { comet: 1, kind: "picture", seq: 3000 + k, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 3 },
+        files, outside: [], procs, alerts, unseen: alerts.length, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0 };
+    };
+    const w2 = await layoutOn(SPH), m2 = w2.monitor(), base2 = H().clock + 100, rel2 = () => (H().clock - base2) / 1000;
+    const D2 = [], fc2 = m2.flowCirclesNow.bind(m2);
+    m2.flowCirclesNow = cx => {
+      const el = fc2(cx), FL = m2.flow;
+      if (FL) D2.push({ t: rel2(), pill: FL.capped > 0 ? FL.capped : 0, placed: (FL.cables ?? []).length, cut: (FL.cables ?? []).filter(c => c.cut != null && FL.level(c, FL.now) > 0.001).map(c => c.id) });
+      return el;
+    };
+    let k2 = 0;
+    while (rel2() <= LAST * EVERY / 1000 + 3) {
+      while (k2 <= LAST && k2 * EVERY / 1000 <= rel2()) { w2.core.push(shift(cutScene(k2), base2 - T0)); k2++; }
+      await w2.frame(16);
+    }
+    noErrors(w2);
+    const i0 = D2.findIndex(d => d.cut.length > 0), from = i0 < 0 ? [] : D2.slice(i0);
+    const both = from.filter(d => d.cut.includes("old-1@1") && d.cut.includes("old-2@1")).length, alone = from.filter((d, i) => d.cut.length === 1 && d.cut[0] === "old-2@1" && from.slice(0, i).some(x => x.cut.includes("old-1@1"))).length;
+    const short = from.filter(d => d.pill < d.cut.length), CAP2 = mod.flow?.CABLES_MOST ?? 64, free2 = from.filter(d => d.pill > 0 && d.placed < CAP2);
+    console.log(`(pill b) ${from.length} Circles draws from the first cut: ${both} with old-1 and old-2 both fading, ${alone} with old-2 fading after old-1's fade ended; the pill's counts ${[...new Set(from.map(d => d.pill))].join(" ")}`);
+    assert(i0 >= 0 && both >= 2 && alone >= 3, `(pill b) (the scene: the first cut drawn ${i0 >= 0}; ${both} draws with both cut cables fading, ${alone} with old-2 fading after old-1's fade ended)`);
+    assert.deepEqual(short.slice(0, 3).map(d => `+${d.pill} with ${d.cut.length} cut cables fading (${d.cut.map(x => x.split("@")[0]).join(", ")}) at ${d.t.toFixed(2)} s`), [], `(pill b) the +N counts every cut cable while it fades, through the recount at another cable's drop (${short.length} Circles draws short)`);
+    assert.deepEqual(free2.slice(0, 3).map(d => `+${d.pill} with ${d.placed} cables at ${d.t.toFixed(2)} s`), [], `(pill b) the +N pill drawn only while the cap's ${CAP2} places are all taken (${free2.length} draws with one free)`);
+    pass(`(pill) (b) two alerts' processes taking drawn cables' places 200 ms apart, no picture after: the pill counted each cut cable while it faded, ${alone} Circles draws of old-2 fading after old-1's fade ended and step counted again`);
+  }
 }
 
 // ---- hint: the Safety limit's words once, hovered words whole (PC-2Ce's Q4) ----
