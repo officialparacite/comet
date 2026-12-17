@@ -106,5 +106,11 @@
   "main.js",
   "    this.backFiles = false;\n    if (files && (held || dead)) this.F = this.filesDescribe(true);\n",
   "    if (files && (held || dead)) this.F = this.filesDescribe(true);\n"
+ ],
+ [
+  "FXY-19 (item 5; REV-FIX-2Cy's k4, its Nit 9) the History half's tops on a first frame back compared with those from before the spell, not with none (AGAIN) (main.js filesDescribe; survives: History takes entries only at a layout (histTake) and every layout describes the files rows, off screen too, and nothing moves the half while it's off screen (no scroll, wheel or hold), so at the first frame back's describe the History half is the one its last describe drew and both comparisons find nothing moved: no scene reaches the History half's AGAIN case; the line kept so the first frame back's rule is stated once for both halves, and the History half doesn't lean on that coupling)",
+  "main.js",
+  "hglide = glideOK(cmp?.hist, hist, hlist.from, hlist.to, histTop, HALF_STEP - HALF_GAP);",
+  "hglide = glideOK(was?.hist, hist, hlist.from, hlist.to, histTop, HALF_STEP - HALF_GAP);"
  ]
 ]
