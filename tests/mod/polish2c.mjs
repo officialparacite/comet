@@ -677,6 +677,10 @@ if (on("meters")) {
     { key: "twice", what: "no picture while it was away, the second of two such spells", pic: null, twice: true },
     { key: "zoom", what: "behind a zoomed neighbour of its tab, no picture", pic: null, zoom: true },
     { key: "short", what: "a spell under a second between the loop's checks, no picture", pic: null, short: true },
+    // ((FIX-2Co, REV-POLISH-2Cf's Low 4) A spell no timer at all sees (between every timer due, the copy's and comet-core's):
+    // unmarked, the root's size told again is its only sign (sized: drawnAgain), as in Herdr a look away under a frame or one
+    // with nothing moving between the copy's seconds. Since POLISH-2Cg's item 3 the copy's own timers mark "short".)
+    { key: "notimer", what: "a spell no timer sees, no picture", pic: null, short: true, notimer: true },
     { key: "cut-same", what: "nothing touched while it was away, its first meters render back cut", pic: "same", cut: true },
     { key: "cut-retouch", what: "its rows waiting for the touches taken while it was away, its first meters render back cut", pic: "retouch", cut: true },
   ];
@@ -737,23 +741,35 @@ if (on("meters")) {
     const lifeBefore = lifeLevels();
     // (Away, nothing drawn: comet's own layout shown, or its tab's terminal zoomed (Herdr's refresh draws the root again once
     // it's drawn); a short spell begins just after the loop's check (its 1 s timer).)
-    if (V.short) {
+    if (V.short && !V.notimer) {
       const tick = Math.min(...H().timers.filter(t => !t.cancelled && t.every === 1000 && t.view === w.root).map(t => t.at));
       assert(Number.isFinite(tick), `(${what}) (the loop's check timer found)`);
       while (H().clock < tick + 10) { await S.settle(); await S.advance(Math.min(50, tick + 10 - H().clock)); await S.settle(); }
+    }
+    // ((FIX-2Co) "notimer": on until the next timer of any kind is 140 ms off or more; the spell ends 20 ms before it.)
+    let gapMs = null;
+    if (V.notimer) {
+      for (let i = 0; i < 400 && gapMs === null; i++) {
+        const next = Math.min(...H().timers.filter(t => !t.cancelled).map(t => t.at));
+        if (next - H().clock >= 140) gapMs = next - H().clock - 20;
+        else { await S.settle(); await S.advance(Math.max(1, next - H().clock + 1)); await S.settle(); }
+      }
+      assert(gapMs !== null, `(${what}) (a gap of 140 ms with no timer due)`);
     }
     const beat0 = m.loopAt, tick0 = V.short ? H().timers.find(t => !t.cancelled && t.every === 1000 && t.view === w.root)?.at : null;
     if (V.zoom) { H().panes = [{ ...TERM, zoomed: true }, PANE_R]; S.call(w.root, "event", cx => cx.notify()); }
     else S.setShared("layout", "comet");
     if (V.pic && V.pic !== "late") { const T = H().clock + 50; w.core.push(pic(T, 8, 6, V.pic === "retouch" ? T - 100 : at)); }
-    for (let t = 0; t < (V.short ? 400 : 3000); t += V.short ? 100 : 250) {
+    if (V.notimer) { await S.settle(); await S.advance(gapMs); await S.settle(); }
+    else for (let t = 0; t < (V.short ? 400 : 3000); t += V.short ? 100 : 250) {
       if (V.pic === "late" && t === 2500) { const T = H().clock + 50; w.core.push(pic(T, 8, 6, T - 100)); }
       await S.settle(); await S.advance(V.short ? 100 : 250); await S.settle();
     }
     if (V.pic) assert.equal(m.hidSpell, true, `(${what}) (the loop marked the spell)`);
     // ((POLISH-2Cg) Between the loop's checks and turns: none of them saw it (the copy's own timers may mark it now: main.js
-    // offSeen).)
+    // offSeen).) ((FIX-2Co) "notimer": no timer of any kind came due in it, so nothing marked it.)
     if (V.short) assert(m.loopAt === beat0 && tick0 > H().clock, `(${what}) (no check of the copy's and no turn of its loop in the spell: it fell between them)`);
+    if (V.notimer) assert(m.hidSpell !== true && Math.min(...H().timers.filter(t => !t.cancelled).map(t => t.at)) > H().clock, `(${what}) (no timer came due in the spell (${gapMs} ms): unmarked)`);
     // (Back: the first frame drawn with no timer run before it.)
     if (V.zoom) H().panes = [TERM, PANE_R];
     else S.setShared("layout", "ram");
@@ -1334,6 +1350,49 @@ if (on("counts") || on("rest")) {
     return { out, held, quiet, back, m };
   };
   const stay = on("counts") ? await shortRun("stay") : null, at = new Map(stay?.out ?? []);
+  // ((FIX-2Co, REV-POLISH-2Cf's Low 4) A spell no timer at all sees, the strip's counts moving on in it: the pane looked away for
+  // under a frame (another tab, between two of the flow's frames and every other timer) while a light of the sixth picture
+  // landed. Nothing marks it; Herdr's size told again is its only sign (sized: drawnAgain), and its step back (flowCatch) moves
+  // the counts on: the strip drawn from the frame after it must be what its parts draw afresh then (main.js drawnAgain's
+  // fallback asks them), not their last trees. Since POLISH-2Cg's item 3 every other spell in these scenes is marked by the
+  // copy's own timers.)
+  if (on("counts") && (!process.env.POLISH_COUNTS || process.env.POLISH_COUNTS === "notimer")) {
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k, k === 6)); if (k < 6) for (let i = 0; i < 10; i++) await w.frame(50); }
+    // (On in 1 ms steps, drawn each 16 ms, to a moment where a light lands (by the flow's clock, m.flowNow, as the host's time)
+    // before the next timer of any kind.)
+    let plan = null;
+    for (let i = 0; i < 2000 && plan === null; i++) {
+      const now = H().clock, next = Math.min(...H().timers.filter(t => !t.cancelled).map(t => t.at)), F = m.flow, off = m.flowNow() - now;
+      const land = F ? [...F.lightWaits(F.now).values()].map(x => x - off).filter(x => x > now + 1 && x < next - 1) : [];
+      if (land.length && next - now >= 4) { plan = { next, land: Math.min(...land) }; break; }
+      if (i % 16 === 15) await w.frame(1); else { await S.settle(); await S.advance(1); await S.settle(); }
+    }
+    assert(plan, "(notimer) (a light landing before the next timer of any kind)");
+    const held = drawnOf(w, m), t0 = H().clock;
+    H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle(); await S.advance(plan.next - 1 - H().clock); await S.settle();
+    assert(m.hidSpell !== true && Math.min(...H().timers.filter(t => !t.cancelled).map(t => t.at)) > H().clock && H().clock > plan.land, `(notimer) (no timer came due in the ${H().clock - t0} ms spell, a light landing in it: unmarked)`);
+    H().spaces = [riftSpace()];
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    w.draw();
+    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    await S.settle(); await S.advance(0); await S.settle();
+    w.draw();
+    const drawn = drawnOf(w, m);
+    // (What the counting parts draw afresh now: each asked to draw, then a frame.)
+    S.call(w.root, "event", () => { const key = { key: m.pk }; m.top?.set_props(key); m.chipsPart?.set_props(key); m.over?.set_props(key); m.kinds?.set_props(key); });
+    w.draw();
+    const fresh = drawnOf(w, m);
+    assert(JSON.stringify(fresh) !== JSON.stringify(held), `(notimer) (the counts moved on in the spell: ${JSON.stringify(held)} as it went, ${JSON.stringify(fresh)} now)`);
+    assert.deepEqual(drawn, fresh, `(notimer) from the frame after the root's size told again the strip draws what its parts draw afresh (${JSON.stringify(drawn)} where they draw ${JSON.stringify(fresh)})`);
+    noErrors(w);
+    pass(`(FIX-2Co) a look away of ${plan.next - 1 - t0} ms no timer saw, a light landing in it: from the frame after Herdr's size told again the strip draws its counts as of now (${JSON.stringify(fresh)}; as it went ${JSON.stringify(held)})`);
+  }
   for (const how of on("counts") ? ["tab", "layout", "zoom"] : []) {
     if (process.env.POLISH_COUNTS && process.env.POLISH_COUNTS !== `short-${how}`) continue;
     const r = await shortRun(how);
