@@ -550,6 +550,11 @@ LIST_SUITES["muts-fix2cx5-kept.json"] = "track2c.mjs"
 # ((FIX-2Cx5, item 3; FIX-2Cx4's edge (c)) A pane's end puts nothing back into a place RAM's Clear or Close every comet stamped (nav.js
 # calmEnded: track2c.mjs 38y7, RAM_DIR's code).)
 LIST_SUITES["muts-fix2cx5-ended.json"] = "track2c.mjs"
+# ((FIX-2Cx6, item 1; REV-FIX-2Cx4's Lows 1 and 2) The layout's follow forces its save only on a bare place, as a pane's end leaves it
+# (nav.js placeBare; main.js follow: track2c.mjs 38w2a, and 38w2c with RAM_DIR; w2b guards it). FX5A-1, FX5A-3, FX5A-6
+# (muts-fix2cx5-save.json) and DOCK-2C3's "a move forgets to write the old space's place" (muts-dock2c-b2.json) re-aimed: their line
+# changed. FX5A-6 (the force while a pane shows the space) is 38pc's since: 38f's place, P's "sleep", isn't bare.)
+LIST_SUITES["muts-fix2cx6-bare.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

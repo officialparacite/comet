@@ -110,7 +110,7 @@ export const REOPEN_WAIT = 1500;
 // A view whose space is closed under it (moved to no space: main.js follow) writes none of it back; the layout's copy
 // ending at a switch writes its own as it was drawn (main.js close), whatever another view's close forgot meanwhile, and
 // ((FIX-2Cx5, item 1) so does its follow to another space while no comet pane shows it, unless RAM's Clear calmed the place under
-// it: Nav clearedUnder).
+// it: Nav clearedUnder; ((FIX-2Cx6, item 1) forced only on a bare place, as a pane's end leaves it: placeBare).
 export const SWITCH_KEEPS = true;
 // (TEST-ONLY: SWITCH_KEEPS taken as V for a check of a switch that forgets (track2c.mjs 13: flipping it is safe); null:
 // SWITCH_KEEPS. A new world (forgetSeen) sets it back.)
@@ -149,6 +149,9 @@ export function calmPlace(id) {
 export const CALMED = "calmed";
 // ((FIX-2Cx5, item 1) Place P's CALMED stamp, else null.)
 const calmOf = p => p && typeof p === "object" && !Array.isArray(p) && p[CALMED] ? p[CALMED] : null;
+/** ((FIX-2Cx6, item 1; REV-FIX-2Cx4's Lows 1 and 2) Whether space ID's place is bare, as a pane's end leaves it: nothing in it narrows
+ * the view and no Clear's stamp (main.js follow forces the layout's save only then). */
+export const placeBare = id => { const p = shared(placeKey(id)); return calmed(p) === (p ?? null) && !calmOf(p); };
 // ((FIX-2Cq, REV-FIX-2Cl's Low 2; the lead's call, Dec 17 2026: the same rule as Init's terminals) A pane's end (Herdr closing
 // it, its tab or its space, a cap's close; its ✕ or Q) forgot the tracked terminal and calmed its space's place whatever else
 // showed the space, so in R6's steps on rift (the layout tracking T1, ← RAM, his docked pane on rift closed) the layout came

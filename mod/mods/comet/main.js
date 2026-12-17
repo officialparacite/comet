@@ -66,7 +66,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry, kindsDone } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macKeeps, macUnkeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, layoutVoid, layoutWent, leftVoid, leftBack, leftUntrack, leftClosed, panesOn, macKept, MAC_KEPT_PANE, macOnAsked, macOnAnswered, macAskNote, macStale } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macKeeps, macUnkeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, layoutVoid, layoutWent, leftVoid, leftBack, leftUntrack, leftClosed, panesOn, placeBare, macKept, MAC_KEPT_PANE, macOnAsked, macOnAnswered, macAskNote, macStale } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -1164,10 +1164,15 @@ export class Monitor {
       // comet.left then: the late follow kept the track it drew there, and with nothing narrowed its record matched the plain place,
       // so no void dropped it and the layout following RAM's next mark back tracked "&3 sleep 10" from before the Clear (FIX-2Cx4's
       // probe b; RAM stamps a place comet never wrote at its Clear since, so the Clear can be told).)
+      // ((FIX-2Cx6, item 1; REV-FIX-2Cx4's Lows 1 and 2) Forced only on a bare place (nav.js placeBare: nothing narrows it and no Clear's
+      // stamp), the state a pane's end leaves. With his layout in two Herdr windows, each window's copy keeps its own narrowing and the
+      // place is written by whichever wrote last: forced at every follow, the copy that followed last wrote its older narrowing over his
+      // newer one (the review's probe w2a: window A came back plain), and a plain one written over a Clear's stamp dropped the only trace
+      // a window hidden through the Clear could read, so its late follow wrote back what the Clear ended (w2c: "rg" and its track).)
       const cleared = this.form !== "pane" && Boolean(this.space && !this.space.missing && id) && this.nav.clearedUnder();
       if (this.form !== "pane" && this.space && !this.space.missing && id && id !== this.space.id && !cleared) layoutWent(this.space.id, this.nav.place(), this.trackRaw ?? null);
       if (this.form !== "pane" && !id) leftClosed();
-      if (this.space && !this.space.missing && id && !cleared) { if (this.form !== "pane" && !panesOn(this.space.id)) this.nav.saved = null; this.nav.save(); }
+      if (this.space && !this.space.missing && id && !cleared) { if (this.form !== "pane" && !panesOn(this.space.id) && placeBare(this.space.id)) this.nav.saved = null; this.nav.save(); }
       this.canvas.save();
       // ((PS) To no space: its point dropped by whoever closed that space.) ((CAP-2Cb, the lead's call 2) Or by a cap, which
       // closes no space (an old pane alone in its space's only tab, emptied by comet's or RAM's): this copy lets it go,
