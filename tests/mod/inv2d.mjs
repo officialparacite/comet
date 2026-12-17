@@ -122,13 +122,14 @@ const drawnOf = view => {
   return { chips: ["read", "write", "new", "gone"].map(chip), head: head ? numOf(head) : stripK ? numOf(stripK) : null, rows };
 };
 // (Two ways' frames of one scene compared from the first frame each drew picture SEQ: the layout's rows then, and every frame's
-// drawing from then on at the same times. Null: the same.)
+// drawing from then on at the same times. Null: the same. Said by counts and a differing row's place, kind and state, never
+// its name or path: his reel's are his.)
 const sameFrames = (X, Y, seq) => {
   const fx = X.frames.slice(Math.max(0, X.frames.findIndex(f => f.seq === seq))).filter(f => f.seq >= seq), fy = Y.frames.slice(Math.max(0, Y.frames.findIndex(f => f.seq === seq))).filter(f => f.seq >= seq);
   if (!fx.length || !fy.length) return `one way never drew ${seq} (${fx.length} and ${fy.length} frames)`;
   const sx = fx[0].sig, sy = fy[0].sig;
   if (JSON.stringify(sx) !== JSON.stringify(sy)) {
-    const a = new Set(sx), b = new Set(sy), only = (p, q) => [...p].filter(x => !q.has(x)).map(x => x.split("|").slice(1).join("|")).slice(0, 3);
+    const a = new Set(sx), b = new Set(sy), only = (p, q) => [...p].filter(x => !q.has(x)).map(x => { const f = x.split("|"); return `depth ${f[1]} ${f[2]}${f[4] === "1" ? " gray" : ""}${f[5] === "1" ? " live" : ""}${f[6] === "1" ? " busy" : ""} of ${f[7]}`; }).slice(0, 3);
     return `its first layout drawn: ${sx.length} rows (${sx.filter(r => r.split("|")[4] === "1").length} gray) against ${sy.length} (${sy.filter(r => r.split("|")[4] === "1").length} gray); only this way: ${only(a, b).join("; ")}; only the other: ${only(b, a).join("; ")}`;
   }
   const by = new Map(fy.map(f => [f.at, f]));
@@ -137,7 +138,7 @@ const sameFrames = (X, Y, seq) => {
     const g = by.get(f.at);
     if (!g) continue;
     n++;
-    for (const k of ["chips", "head", "rows"]) if (JSON.stringify(f.d[k]) !== JSON.stringify(g.d[k])) { bad++; first ??= `${k} at +${f.at - fx[0].at} ms: ${k === "rows" ? `${f.d.rows.length} rows drawn against ${g.d.rows.length}, e.g. ${f.d.rows.filter(x => !g.d.rows.includes(x))[0] ?? "-"} / ${g.d.rows.filter(x => !f.d.rows.includes(x))[0] ?? "-"}` : `${JSON.stringify(f.d[k])} against ${JSON.stringify(g.d[k])}`}`; break; }
+    for (const k of ["chips", "head", "rows"]) if (JSON.stringify(f.d[k]) !== JSON.stringify(g.d[k])) { bad++; first ??= `${k} at +${f.at - fx[0].at} ms: ${k === "rows" ? `${f.d.rows.length} rows drawn against ${g.d.rows.length}, ${f.d.rows.filter(x => !g.d.rows.includes(x)).length} of them not drawn the other way` : `${JSON.stringify(f.d[k])} against ${JSON.stringify(g.d[k])}`}`; break; }
   }
   FRAMES_SEEN = n;
   return n < 5 ? `only ${n} frames at the same time` : bad ? `${bad} of ${n} frames differ, first ${first}` : null;
