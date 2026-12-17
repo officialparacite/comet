@@ -366,6 +366,9 @@ LIST_SUITES["muts-fix2cp.json"] = "track2c.mjs"
 # touch a picture ahead of its place held to its cable (39); the put-back guard (35s); each part of a row its own Row life
 # from its own light, the row as long as its longest part (40; alert2c 8a for FXS-39: COMET_SUITE=alert2c.mjs).)
 LIST_SUITES["muts-fix2cs.json"] = "track2c.mjs"
+# ((FIX-2Cw) A part whose life ends while its row waits for a re-touch's ripple leaves the tree's row, the chips and the files
+# Inspector together, the row dark when none is left (track2c 41).)
+LIST_SUITES["muts-fix2cw.json"] = "track2c.mjs"
 # ((POLISH-2C) The hint bar's words in GPUI's real order (the part first; a key's next move tells the whole chain again), the
 # eye-off mark through a picture's redraw, the text size control, every hovered part, the settings window: polish2c.mjs
 # (POLISH_ONLY=held,text,sweep,settings).)

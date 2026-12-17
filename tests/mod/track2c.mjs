@@ -4010,4 +4010,82 @@ if (on(40)) {
   pass("40: each part of a row lives its own Row life from its own light (an older kind's eye gone at its own end while the pencil stays; a part lit after the newest its full life; a part dead before Row life's raise kept dead by its floor), the row as long as its longest part, in the look of the part still alive; 👁, ✏ and the files Inspector with the parts drawn at every frame");
 }
 
+// ---- 41. ((FIX-2Cw, item 1; REV-FIX-2Cs's Medium, scenes 401w and 401p; the lead's call, Dec 17: a row whose only part dies
+// during the wait goes dark until the new touch lights, nothing holds a dead part) a part whose life ends while its row waits ---
+// (While a row waited for a re-touch's ripple the tree drew it as last drawn (treedraw.js asBefore), so a part whose life had
+// ended stayed: its eye 5 frames (250 ms) after 👁 and the files Inspector had dropped the read; the files Inspector judged a
+// held row's kinds by the picture's newest touch of each kind, alive by a light still to come, and listed the read 3 frames
+// after 👁 dropped it; and with nothing laid out or counted again in the wait, the tree, 👁 and the list all kept a dead read
+// till the new one lit.) Row life 2 s: ssh reads src/plain.rs and writes it 1.2 s later, and 260 ms before the read's part ends
+// (its light + 2 s) touches it again: (w) writes it; (p) reads it, a picture (nothing new) 250 ms on, inside the wait; (r) reads
+// it, no picture; (o) the read alone, no write (the row's only part), read again. At every frame the eye drawn exactly while 👁
+// counts the read and the files Inspector lists it, the pencil exactly while ✏ counts the write and the list has it; no frame
+// from the first read's end until the new touch's light draws the eye, 👁's read or the list's (r, p, o: back from the new
+// read's light, by the frame after; w: never back); (o) the row dark then, drawn as before it first lit (no colour, no icon).
+// (v) a row drawn as its living part (40n's scene at Row life 1 s: rg's read riding ssh's ripple, ssh's pencil gone first, the
+// row in rg's look), ssh writing it again while rg's eye lives: the eye exactly while 👁 counts it through the wait, the row
+// dark from the eye's end till the new write lights (RVS-6: drawn as its own dead part). Each fails on 94de29d4: (w) the eye
+// with 👁 0, 4 frames; (p) the eye and the list's read with 👁 0, 3; (o) the same, 4; (r) the eye, 👁 and the list's read all
+// kept past the read's end till the new read lit; (v) the list's dead write listed with ✏ 0 through the wait, the eye kept past
+// its end.
+if (on(41)) {
+  const P = "src/plain.rs";
+  const look = (v, m) => { const k = m.L?.rowOf?.get(P), n = k === undefined ? null : S.tree(v).all.find(x => S.idOf(x) === `row:${k}`); if (!n) return null;
+    const all = SP.walk(n), fr = String(all.map(x => x.ops?.find(o => o[0] === "border_color")?.[1]).find(Boolean) ?? "").slice(0, 7);
+    const ic = [...new Set(all.map(x => { const s0 = x.ops?.find(o => o[0] === "src")?.[1]; const i = s0 ? String(s0).split("/").pop().replace(".svg", "") : null; return ["eye", "pencil", "plus"].includes(i) ? `${i}:${String(x.ops?.find(o => o[0] === "text_color")?.[1] ?? "").slice(0, 7)}` : null; }).filter(Boolean))];
+    return { fr, eye: ic.some(x => x.startsWith("eye:")), pen: ic.some(x => x.startsWith("pencil:")), ic }; };
+  for (const v of ["w", "p", "r", "o", "v"]) {
+    if (!part(v)) continue;
+    const life = v === "v" ? 1 : 2;
+    const { w, all, m, take, frames } = await SP.open([SSH], { "comet.rowlife": life });
+    if (v === "v") { take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950); take(); await all(50); await frames(1950); }
+    else { take(); await all(50); await frames(950); }
+    const F = m.flow, X = H().clock, base = counts(w.root), seen = [];
+    const snap = (tag = "") => { const L = look(w.root, m), c = counts(w.root), fl = filesLook(w.root, P), now = H().clock; seen.push({ rel: Math.round(now - X), now, L, read: c.read - base.read, write: c.write - base.write, fr: fl.includes("read:"), fw: fl.includes("write:"), tag }); };
+    let again = null, oldEnd = null, newT = null;
+    if (v !== "v") {
+      take([[SSH, P, "read", -30]]); await all(10); await w.frame(); snap();
+      for (let t = 0; t < 1200; t += 50) { if (t % 250 === 0 && t > 0) take(); await all(50); snap(); }
+      if (v !== "o") { take([[SSH, P, "write", -30]]); await all(10); snap(); }
+      // (The read's part's end: its own light (flow.js litOf) + Row life; the touch again 260 ms before it.)
+      for (let t = 0; t < 4000; t += 50) {
+        if (again === null) oldEnd = F.litOf(P, X - 30) + life * 1000;
+        if (again === null && H().clock >= oldEnd - 260) { newT = H().clock - 10; take([[SSH, P, v === "w" ? "write" : "read", -10]]); again = H().clock; await all(10); snap("again"); }
+        else if (v === "p" && again !== null && H().clock >= again + 250 && H().clock < again + 300) take();
+        else if (t % 250 === 0 && t > 0) take();
+        await all(50); snap();
+      }
+    } else {
+      take([[RG, P, "read", -48], [SSH, P, "write", -30]], [SSH, RG]); await all(10); await w.frame(); snap();
+      const rgT = X - 48;
+      for (let t = 0; t < 3000; t += 50) {
+        // (Once the pencil is gone and the eye drawn alone (rg's look), ssh writes it again: its ripple on its way across the
+        // eye's end.)
+        const L = seen.at(-1)?.L;
+        if (again === null && L?.eye && !L.pen && seen.some(x => x.L?.pen)) { oldEnd = F.litOf(P, rgT) + life * 1000; newT = H().clock - 10; take([[SSH, P, "write", -10]], [SSH, RG]); again = H().clock; await all(10); snap("again"); }
+        else if (t % 250 === 0 && t > 0) take([], [SSH, RG]);
+        await all(50); snap();
+      }
+    }
+    // (The plain row's frame: as drawn before anything of it lit.)
+    const e0 = seen.findIndex(x => x.L?.eye || x.L?.pen), plain = seen.slice(0, Math.max(0, e0)).find(x => x.L && !x.L.eye && !x.L.pen)?.L.fr ?? null;
+    const sshC = String(F.byId.get(SSH)?.color).slice(0, 7), rgC = String(F.byId.get(RG)?.color ?? "").slice(0, 7), cols = { [sshC]: "ssh", [rgC]: "rg", [plain]: "plain" }, nm = c => cols[c] ?? c;
+    const say = a => a.slice(0, 12).map(x => `${x.rel}${x.tag ? `(${x.tag})` : ""}:${x.L ? `${nm(x.L.fr)}[${x.L.ic.map(i => i.replace(/#[0-9a-f]+/i, q => nm(q.slice(0, 7)))).join("+")}]` : "-"} 👁${x.read} ✏${x.write}${x.fr ? " files read" : ""}${x.fw ? " files write" : ""}`).join(", ");
+    assert(again !== null && oldEnd !== null, `(41${v}: touched again inside the ${v === "v" ? "eye's" : "read's"} life)`);
+    const newLit = F.litOf(P, newT), A = Math.round(again - X), E = Math.round(oldEnd - X), N = Math.round(newLit - X);
+    const off = seen.filter(x => (x.read > 0) !== Boolean(x.L?.eye) || (x.write > 0) !== Boolean(x.L?.pen) || x.fr !== Boolean(x.L?.eye) || x.fw !== Boolean(x.L?.pen));
+    assert(!off.length, `41${v} Row life ${life} s, touched again at +${A} (the ${v === "v" ? "eye" : "read"}'s end +${E}, the new touch lit +${N}): at every frame the eye drawn exactly while 👁 counts the read and the files Inspector lists it, the pencil exactly while ✏ counts the write and the list has it (94de29d4: ${say(off)})`);
+    // (Nothing of the dead part from a frame after its end until the new touch's light (the new one's own, w and v: a write).)
+    const gap = seen.filter(x => x.now > oldEnd + 60 && x.now < newLit - 10), kept = gap.filter(x => x.L?.eye || x.read > 0 || x.fr);
+    assert(gap.length >= 2 && !kept.length, `41${v}: from the ${v === "v" ? "eye" : "read"}'s end (+${E}) till the new touch lit (+${N}), no frame draws its eye, counts it or lists it (94de29d4: ${say(kept)})`);
+    if (v === "o" || v === "v") { const lit = gap.filter(x => !x.L || x.L.fr !== plain || x.L.ic.length || x.write > 0 || x.fw); assert(plain !== null && !lit.length, `41${v}: the row dark from the dead part's end till the new touch lights, drawn as before it first lit (${plain}: ${say(lit)})`); }
+    if (v === "v") { const held = seen.filter(x => x.now >= again && x.now < oldEnd - 10); assert(held.length >= 2 && held.every(x => x.L?.eye && x.L.fr === rgC && !x.L.pen && x.read > 0 && x.fr), `41v: rg's eye drawn and counted through the wait till its end, the row in rg's look (${say(held)})`); }
+    const back = seen.filter(x => x.now >= newLit + 60).slice(0, 10);
+    if (v === "w" || v === "v") assert(back.length && back.every(x => x.L?.pen && x.write > 0 && x.fw && !x.L.eye && x.read === 0), `41${v}: the new write lit from its light (+${N}), the pencil alone (${say(back)})`);
+    else assert(back.length && back.every(x => x.L?.eye && x.read > 0 && x.fr), `41${v}: the new read's eye, 👁 and the list from its light (+${N}) on (${say(back)})`);
+    noErrors(w);
+  }
+  pass("41: a part whose life ends while its row waits for a re-touch's ripple leaves the row then (the tree's eye, 👁 and the files Inspector's read together), the row dark from its only part's end till the new touch lights, a row drawn as its living part kept so through the wait; nothing holds a dead part");
+}
+
 console.log(`\n${passed} passed`);

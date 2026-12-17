@@ -142,8 +142,26 @@ function guideEls(r, prevMid, V) {
 export const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null, kinds: b?.kinds ?? null, self: b?.self === true, sens: b?.sens === true, sensIn: b?.sensIn === true }; };
 /** ((FIX-2Ce, item 1) The parts a row or its record X draws: its kinds ([{k, color, id}]) when it has several, else its own
  * kind by its own process (`by`); none when no process lit it. ((FIX-2Ci, item 2) main.js lists and counts a row held at a
- * turn by them.) */
-export const partsOf = x => Array.isArray(x?.kinds) && x.kinds.length > 1 ? x.kinds : x?.by != null ? [{ k: x.did ?? null, color: x.color ?? null, id: x.by }] : [];
+ * turn by them.) ((FIX-2Cw, item 1) The own one's touch `t` too: a record's (listRows keeps it), else a drawn row's own part's
+ * (livingOwn's PT) or its newest touch's (LAST); list.js kindsOf's parts carry theirs.) */
+export const partsOf = x => Array.isArray(x?.kinds) && x.kinds.length > 1 ? x.kinds : x?.by != null ? [{ k: x.did ?? null, color: x.color ?? null, id: x.by, t: x.t ?? x.pt ?? x.last ?? null }] : [];
+/** ((FIX-2Cw, item 1; REV-FIX-2Cs's Medium; the lead's call, Dec 17: a row whose only part dies during the wait goes dark until
+ * the new touch lights, nothing holds a dead part) Row ROW drawn as its last-drawn record REC while its light waits (asBefore),
+ * with each of REC's parts (partsOf: its kind, process, colour and touch) whose life is over by ALIVE(t) (list.js partAlive at
+ * the layout's clock: its own light and Row life) left out, as list.js kindsOf leaves it out of a lit row (livingOwn): drawn as
+ * its newest part still alive, its icon alone when that's the only one, and with none left dark (no colour, no icon) until
+ * the new touch's light comes. So a re-touch's ripple on its way no longer keeps the eye of a read whose life has ended while
+ * 👁 and the files Inspector drop it (scene 401w: 5 frames). A part whose touch isn't known stays.) */
+function livingWas(row, rec, alive) {
+  if (!rec || row.sens || row.gone || typeof alive !== "function") return row;
+  const parts = partsOf(rec), dead = x => Number.isFinite(x.t) && !alive(x.t);
+  if (!parts.some(dead)) return row;
+  const ok = parts.filter(x => !dead(x));
+  if (!ok.length) return { ...row, color: null, did: null, kinds: null, by: null };
+  let m = ok.find(x => x.k === rec.did && x.id === rec.by) ?? null;
+  if (m === null) { m = ok[0]; for (const x of ok) if (x.t > m.t) m = x; }
+  return { ...row, did: m.k, by: m.id, color: m.color ?? row.color, kinds: ok.length > 1 ? [m, ...ok.filter(x => x !== m)] : null };
+}
 /** ((FIX-2Ce, item 1; the lead's rules, Dec 16 18:31) Row R's record at a turn of the flow (main.js turnLooks), drawn by
  * asBefore while a staying process's light still holds the row: R's look as the turn's layout has it (its parts: KINDS,
  * list.js kindsOf's [{k, color, id}] for a file with several kinds, else its own kind by its own process: `by`), each part of
@@ -171,8 +189,8 @@ export function turnLook(r, rec, pend, kinds, colorOf, alt = null, any = false) 
   const sens = Boolean(r.sens) && (rec?.sens === true || !held), sensIn = Boolean(r.sensIn) && (rec?.sensIn === true || !held);
   const tint = p => colorOf(p.id) ?? p.color ?? null;
   return { color: sens || sensIn ? RED : main ? tint(main) : null, did: main?.k ?? null, gone: held ? rec?.gone ?? null : r.gone ?? null,
-    kinds: parts.length > 1 ? parts.map(p => ({ k: p.k, color: tint(p), id: p.id })) : null, self: Boolean(r.self) && (rec?.self === true || !held),
-    sens, sensIn, by: main?.id ?? null };
+    kinds: parts.length > 1 ? parts.map(p => ({ k: p.k, color: tint(p), id: p.id, t: p.t })) : null, self: Boolean(r.self) && (rec?.self === true || !held),
+    sens, sensIn, by: main?.id ?? null, t: main?.t ?? null };
 }
 /** ((CRASH, Dec 12 2026) Memory: the last-drawn records WAS (main.js rowsWas, metersWas: a row's key or id, a meter's
  * `run:` id, and the "@" entries) kept only for layout L's rows once they're more than twice its rows: one record per row
@@ -413,7 +431,8 @@ export function busyKinds(b) {
 function livingOwn(at, kinds) {
   if (!Array.isArray(kinds) || !kinds.length || at.sens || at.gone || kinds.some(x => x.k === at.did && x.id === at.by)) return;
   const m = kinds[0];
-  at.did = m.k; at.by = m.id;
+  // ((FIX-2Cw, item 1) PT: that part's touch, kept in the row's record (listRows) for while it waits.)
+  at.did = m.k; at.by = m.id; at.pt = m.t;
   if (m.color) at.color = m.color;
   if (kinds.length === 1) at.kinds = null;
 }
@@ -504,7 +523,12 @@ export function listRows(L, G, P, ui = {}) {
     else { at = { ...r, ...listGeo(r, p, pp, G, z), kinds, ...busy }; livingOwn(at, kinds); memo?.rows.set(r.key, { kinds, at }); }
     const wait = Boolean(ui.waits?.(r.key));
     if (!wait) ui.was?.set(r.key, { color: at.color, did: at.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true, by: at.by ?? null });
+    // ((FIX-2Cw, item 1) And its own part's touch (partsOf's T), so a part whose life ends while the row waits leaves it then.)
+    if (!wait && ui.was) ui.was.get(r.key).t = at.pt ?? at.last ?? null;
     let row = wait ? asBefore(at, ui.was) : at;
+    // ((FIX-2Cw, item 1) A file row waiting for its light: its record's parts still alive (livingWas; UI.partLive(r): list.js
+    // partAlive for its path, from main.js).)
+    if (wait && r.kind === "file" && ui.partLive) row = livingWas(row, ui.was?.get(r.key), ui.partLive(r));
     const mo = mv ? mv.rowOf(r.key, p.y, now) : null;
     // ((FRAMES-B2) A kept row's place is never changed: a row on its way drawn from a copy.)
     if (mo) { if (row === at && memo) row = { ...at }; row.move = mo; row.y = mo.y / z; }

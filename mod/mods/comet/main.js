@@ -5132,7 +5132,9 @@ export class Monitor {
   listWorld(cx) {
     const P = this.list.places();
     const el = listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
-      life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r), shows: this.list.shows() });
+      life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r), shows: this.list.shows(),
+      // ((FIX-2Cw, item 1) Whether a part of a waiting file row's record still lives (list.js partAlive, the layout's clock).)
+      partLive: r => { const p = Array.isArray(r?.members) ? r.members[0] : null; return p == null ? null : partAlive(this.L, this.litFn(), p); } });
     pruneWas(this.rowsWas, this.L);
     // ((FIX-2Ca, item 2) A turn of the flow (the narrowing ended, (item 3) or changed) holds until its rows are drawn:
     // flow.js drew.)
@@ -5611,6 +5613,11 @@ export class Monitor {
    * the counts taken again with the layout) go together. Once a layout; a file with one kind skipped at once. */
   partNext(L) {
     if (L?.mode !== "tree" || !Array.isArray(L.rows) || !this.pic) return null;
+    // ((FIX-2Cw, item 1) And a waiting row's record's part (waitPartNext), worked out each time: the waits move within a layout.)
+    const w = this.waitPartNext(L), k0 = this.livePartNext(L);
+    return w !== null && !(k0 !== null && k0 <= w) ? w : k0;
+  }
+  livePartNext(L) {
     const M = this.partNextFor ??= new WeakMap(), k = M.get(L);
     if (k !== undefined) return k;
     const lit = this.litFn(), now = Number(L.now), floor = floorFor(L.floor, now), life = lifeMs(L), lens = L.lens ?? null, KT = [0, 0, 0, 0];
@@ -5630,39 +5637,63 @@ export class Monitor {
     M.set(L, out);
     return out;
   }
+  /** ((FIX-2Cw, item 1; REV-FIX-2Cs's Medium; the lead's call, Dec 17: nothing holds a dead part) The first end after layout
+   * L's clock of a part a waiting file row is drawn with (its last-drawn record's parts: treedraw.js livingWas leaves the dead
+   * ones out), or null: a layout then, so the part leaves the tree's row, the chips and the files Inspector together while a
+   * re-touch's ripple is on its way (scene 401r: ssh's read again 240 ms before the first read's end, its eye kept 220 ms past
+   * it, 👁 and the list with it, as nothing was laid out or counted again before the new read lit). */
+  waitPartNext(L) {
+    const F = this.flow, W = F?.lightWaits ? F.lightWaits(F.now) : null, was = this.rowsWas;
+    if (!W?.size || !was?.size) return null;
+    const lit = this.litFn(), now = Number(L.now), floor = floorFor(L.floor, now), life = lifeMs(L);
+    let at = Infinity;
+    for (const key of W.keys()) {
+      const r = L.row?.get?.(key), rec = r?.kind === "file" && Array.isArray(r.members) ? was.get(key) : undefined;
+      if (!rec || rec.sens || rec.gone) continue;
+      for (const x of partsOf(rec)) { if (!Number.isFinite(x.t) || !(x.t > floor)) continue; const e = lit(r.members[0], x.t) + life; if (e > now && e < at) at = e; }
+    }
+    return at < Infinity ? at : null;
+  }
   /** ((FIX-2Cs, item 4) Files rows ROWS each with only its kinds whose parts live at layout L's clock (list.js partAlive), its
    * name in the colour of its newest part still alive: a read 3 s before a write leaves the row 10 s after the read's light
-   * as its eye leaves the tree's row; the same row kept while the layout and the row are. */
+   * as its eye leaves the tree's row; the same row kept while the layout and the row are. ((FIX-2Cw, item 1; REV-FIX-2Cs's
+   * Medium) A row filesFollow listed from the merge's entry while its tree row waits (FILES_FROM: that entry) judged by that
+   * entry's touches, as the chips count it, not by the picture's newest touch of each kind: that one, a re-touch still to
+   * light, lies ahead and kept alive a read whose life had ended (scene 401p: 3 frames after 👁 dropped it); none of its
+   * kinds alive, not listed.) */
   filesParts(rows) {
     const L = this.L;
     if (L?.mode !== "tree" || !Array.isArray(rows) || !this.pic) return rows;
-    const M = this.filesPartsFor ??= new WeakMap(), lit = this.litFn(), lens = L.lens ?? null;
-    // (Kept a layout: its rows' answers held by nothing once the layout's let go.)
+    const M = this.filesPartsFor ??= new WeakMap(), lit = this.litFn(), lens = L.lens ?? null, FR = this.filesFrom ?? null;
+    // (Kept a layout: its rows' answers held by nothing once the layout's let go; each with the entry it was judged by.)
     let R = M.get(L);
     if (R === undefined) M.set(L, R = new WeakMap());
     let out = null;
     for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      if (!r || !Array.isArray(r.kinds) || r.kinds.length < 2 || r.alert) { if (out) out.push(r); continue; }
-      let d = R.get(r);
-      if (d === undefined) {
+      const r = rows[i], fe = FR !== null && r ? FR.get(r) : undefined;
+      if (!r || !Array.isArray(r.kinds) || (r.kinds.length < 2 && fe === undefined) || r.alert) { if (out) out.push(r); continue; }
+      const e0 = fe !== undefined ? fe : picEntry(this.pic, r.path), x = R.get(r);
+      let d;
+      if (x !== undefined && x.e0 === e0) d = x.d;
+      else {
         d = r;
-        const e0 = picEntry(this.pic, r.path), e = lens && e0 ? lensEntry(e0, lens) : e0, by = {};
+        const e = lens && e0 ? lensEntry(e0, lens) : e0, by = {};
         if (e) {
           for (const w of Array.isArray(e.who) ? e.who : []) kindsDone(w, (q, t) => { if (!by[q] || t >= by[q].t) by[q] = { id: String(w[0]), t }; });
           if (typeof e.gone === "number" && !(by.gone?.t >= e.gone)) by.gone = { id: by.gone?.id ?? null, t: e.gone };
           const live = partAlive(L, lit, r.path), ks = r.kinds.filter(x => !by[x.k] || live(by[x.k].t));
-          if (ks.length && ks.length < r.kinds.length) {
+          if (!ks.length && fe !== undefined) d = null;
+          else if (ks.length && ks.length < r.kinds.length) {
             let top = null;
             for (const x of ks) { const b = by[x.k]; if (b && (!top || b.t > top.t)) top = b; }
             const pr = top?.id ? picProc(this.pic, top.id) : null;
             d = { ...r, kinds: ks, color: r.sens ? r.color : pr ? procColor(pr) : r.color };
           }
         }
-        R.set(r, d);
+        R.set(r, { e0, d });
       }
       if (d !== r) out ??= rows.slice(0, i);
-      if (out) out.push(d);
+      if (out && d) out.push(d);
     }
     return out ?? rows;
   }
@@ -7448,6 +7479,8 @@ export class Monitor {
   }
   filesFollow(all) {
     const F = this.flow, L = this.L, settled = Boolean(F) && F.took === L, W = settled && !F.first && F.lightWaits ? F.lightWaits(F.now) : null;
+    // ((FIX-2Cw, item 1) FILES_FROM: each row listed from the merge's entry, with it (filesParts judges it by it), this call's.)
+    this.filesFrom = null;
     if (!settled) return all;
     // ((FIX-2Ce, item 1) S1: the processes the narrowed view shows (its lens's), null for the whole view.)
     const S1 = L?.lens?.procs ?? null;
@@ -7527,6 +7560,7 @@ export class Monitor {
         else if (mg.e === null) d = null;
         else if (mg.same) d = by.get(r.path) ?? null;
         else d = C && !C.livesAs(mg.e, F.now) ? null : rowAs(r, mg.e, byId, L.lens ?? null);
+        if (d && rec?.apart !== true) (this.filesFrom ??= new Map()).set(d, mg.e);
         if (d) { out.push(d); if (d.last !== r.last) moved = true; }
         continue;
       }
