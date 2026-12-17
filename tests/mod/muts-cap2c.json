@@ -68,7 +68,7 @@
 [
 "CAP2C-11 docked() leaves no note",
 "nav.js",
-"    if (note) setShared(PANE_NOTE, { pane: made.pane, text: note, at: Date.now() });",
+"    if (said) setShared(PANE_NOTE, { pane: made.pane, text: said, at: Date.now() });",
 ""
 ],
 [

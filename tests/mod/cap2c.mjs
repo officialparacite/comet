@@ -1003,8 +1003,8 @@ if (on()) {
 // its own check of the stub's order fails with that stub. 33 holds the paths that were right already (they pass on
 // ad6286a1): the closing copies in their panes, one record at once.
 // The world of a pane's own move: the moving copy (TOKEN tok1) in p50, beside p1 in rift's tab 1, showing rift.
-async function moverWorld(more = {}) {
-  const panes = [term("p1", "tb1"), cpane("p50", "tb1"), term("p9", "tb2"), term("p70", "tb7")];
+async function moverWorld(more = {}, extraPanes = []) {
+  const panes = [term("p1", "tb1"), cpane("p50", "tb1"), term("p9", "tb2"), term("p70", "tb7"), ...extraPanes];
   const w = await world({ spaces: [riftSpace({ tabs: TABS }), API()], pics: [FAM], props: { dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [900, 700],
     shared: { "comet.mark": null, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT, at: 5 }, ...more } } });
   S.inPane(w.root, "p50");
@@ -1217,10 +1217,16 @@ if (on()) {
 // ---- 35. (CAP-2Ceb) a pane's own move whose old pane Herdr won't close (pane.close refused): its record goes only with a
 // ---- close asked, so both panes and both records stay, as Herdr lists both, and its hint says why ----
 if (on()) {
+  // ((FIX-2Co, REV-POLISH-2Cf's Low) As Herdr draws it (stub.mjs drawnNow): pane.focus shows the new pane's tab, so the old
+  // pane, the only place ececf260 said why, isn't drawn any more (its words gone after NOTE_MS, 6 s): the new pane's hint
+  // says which pane stays and why (shared comet.note, nav.js moved()), drawn as he looks there.)
+  const newPane = async (w, tok, made) => {
+    const nv = S.open(w.mod.main.default, { dock: tok }, made);
+    for (let i = 0; i < 6; i++) { await S.settle(); await S.advance(50); await S.settle(); S.draw(nv); }
+    return nv;
+  };
+  const hintOfCopy = v => text(S.tree(v).all.find(n => S.idOf(n) === "hint-text"));
   const w = await moverWorld();
-  // ((POLISH-2Cg, its survey: for the lead) The words below are drawn on the old pane, which Herdr stops drawing as pane.focus
-  // shows the new pane's tab (stub.mjs drawnNow): he doesn't see them there. Drawn here as the check was written.)
-  w.h.stubDraws = "the refusal's words are drawn on the old pane Herdr no longer draws; listed for the lead by POLISH-2Cg";
   w.h.refuseRun = { "pane.close": "pane.close: refused" };
   await moveRow(w, "tab");
   for (let i = 0; i < 4; i++) await S.advance(60);
@@ -1229,9 +1235,70 @@ if (on()) {
   assert(made && tok, `the new pane made (${JSON.stringify(w.h.ran.map(x => x.name))})`);
   assert.deepEqual([Object.keys(recs(w)).sort(), recs(w).tok1?.pane, recs(w)[tok]?.pane, w.h.panes.filter(p => p.mod === "comet").map(p => p.pane).sort()],
     [["tok1", tok].sort(), "p50", made, ["p50", made].sort()], `refused: both panes and both records stay (${JSON.stringify(recs(w))})`);
-  assert.match(hintText(w), /Couldn't close a pane of this monitor/, "its hint says why");
+  const nv = await newPane(w, tok, made);
+  assert(S.drawnNow(nv) && !S.drawnNow(w.root), "(the new pane drawn, the old one not: pane.focus showed api's tab)");
+  assert.equal(hintOfCopy(nv), "The comet pane in rift \u203a 1 stays: Herdr didn't close it (pane.close: refused)", "the new pane's hint says which pane stays and why");
+  await S.closeCopy(nv);
   noErrors(w);
-  pass("(CAP-2Ceb) a pane's own move whose old pane Herdr won't close: both panes and both records stay (a record goes only with a close asked), its hint saying why");
+  // (With a third comet pane, p66 in rift › 2, closed by the cap as the new pane is recorded (nav.js capTo's words), and only
+  // the move's own close refused: the new pane's note says both, the cap's words first.)
+  {
+    const v = await moverWorld({ x66: { pane: "p66", beside: "p9", at: 3 } }, [cpane("p66", "tb2")]);
+    // (Refused from the second close asked on: pane.close's runs so far, as the stub reads the refusal (twice a run).)
+    const nClose = () => v.h.ran.filter(x => x.name === "pane.close").length;
+    v.h.refuseRun = { get "pane.close"() { return nClose() >= 1 ? "pane.close: refused" : null; } };
+    await moveRow(v, "tab");
+    for (let i = 0; i < 4; i++) await S.advance(60);
+    const vMade = v.h.splits?.at(-1)?.pane, vTok = v.h.ran.find(x => x.name === "pane.split")?.args?.props?.dock;
+    assert.deepEqual([closed(v), nClose()], [["p66"], 1], `(the cap closed p66, then the move's own close was refused: ${JSON.stringify(closed(v))})`);
+    const vv = await newPane(v, vTok, vMade);
+    assert.equal(hintOfCopy(vv), "The comet pane in rift \u203a 2 closed: comet keeps one pane for now; The comet pane in rift \u203a 1 stays: Herdr didn't close it (pane.close: refused)", "the cap's words, then which pane stays and why");
+    await S.closeCopy(vv);
+    noErrors(v);
+  }
+  // (The layout's dock with a comet pane elsewhere that Herdr won't close (the cap's close, nav.js capTo): the layout goes back,
+  // so its own hint line isn't drawn either; the new pane's says it.)
+  const l = await layoutWith();
+  l.h.refuseRun = { "pane.close": "pane.close: refused" };
+  await besideDock(l);
+  for (let i = 0; i < 4; i++) await S.advance(60);
+  const lMade = l.h.splits?.at(-1)?.pane, lTok = l.h.ran.find(x => x.name === "pane.split")?.args?.props?.dock;
+  assert(lMade && lTok && l.h.ran.some(x => x.name === "layout.switch"), `(the layout's dock: the new pane made, the layout going back: ${JSON.stringify(l.h.ran.map(x => x.name))})`);
+  assert.deepEqual(l.h.panes.filter(p => p.mod === "comet").map(p => p.pane).sort(), ["p60", lMade].sort(), "the layout's dock, the close refused: both comet panes stay");
+  const lv = await newPane(l, lTok, lMade);
+  assert.equal(hintOfCopy(lv), "The comet pane in rift \u203a 2 stays: Herdr didn't close it (pane.close: refused)", "the layout's dock: the new pane's hint says which pane stays and why");
+  await S.closeCopy(lv);
+  // (Docked again, Herdr closing it now (the first new pane closed meanwhile by Herdr's own close): the new note says what
+  // closed, nothing of the refusal before.)
+  l.h.refuseRun = null;
+  l.h.panes = l.h.panes.filter(p => p.pane !== lMade);
+  S.setShared("comet.note", null);
+  await besideDock(l);
+  for (let i = 0; i < 4; i++) await S.advance(60);
+  const again = l.h.shared.get("comet.note");
+  assert(again?.text && !/Herdr didn't close it/.test(again.text), `docked again, Herdr closing: the new note says nothing of the refusal before (${JSON.stringify(again)})`);
+  noErrors(l);
+  // (A cut dock (its copy ended before its record) adopted by the old pane's own copy at its watch (nav.js adoptPending), Herdr
+  // refusing that pane's close: the old pane, in rift › 2, isn't drawn, so the new pane's note says it.)
+  const c = await layoutWith();
+  c.h.spaces = c.h.spaces.map(s => s.id === RIFT ? { ...s, tabs: s.tabs.map(t => ({ ...t, active: t.id === "tb2" })) } : s);
+  const cOld = await oldCopy(c);
+  c.h.spaces = c.h.spaces.map(s => s.id === RIFT ? { ...s, tabs: s.tabs.map(t => ({ ...t, active: t.id === "tb1" })) } : s);
+  c.h.ran.length = 0; c.h.events.length = 0;
+  c.h.refuseRun = { "pane.close": "pane.close: refused" };
+  await besideDock(c);
+  const cTok = c.h.ran.find(x => x.name === "pane.split")?.args?.props?.dock;
+  await S.closeCopy(c.root);
+  await c.frame(10);
+  const cMade = c.h.splits?.at(-1)?.pane;
+  for (let i = 0; i < 2; i++) { await c.frame(5100); S.draw(cOld); }
+  assert.equal(recs(c)[cTok]?.pane, cMade, `(the old pane's copy recorded the cut dock: ${JSON.stringify(recs(c))})`);
+  assert(!S.drawnNow(cOld), "(the old pane, in rift › 2, not drawn)");
+  const cv = await newPane(c, cTok, cMade);
+  assert.equal(hintOfCopy(cv), "The comet pane in rift \u203a 2 stays: Herdr didn't close it (pane.close: refused)", "a cut dock adopted by the old pane's copy: the new pane's hint says which pane stays and why");
+  await S.closeCopy(cv); await S.closeCopy(cOld);
+  noErrors(c);
+  pass("(CAP-2Ceb; FIX-2Co) a pane's own move whose old pane Herdr won't close: both panes and both records stay (a record goes only with a close asked), and the new pane he's looking at says which pane stays and why; so does the new pane after the layout's dock, or a cut dock another copy adopts, whose old comet pane Herdr won't close (a later dock's words carry none of it)");
 }
 
 // ---- 36. (CAP-2Cf; CAP-2Ce's open item 2) RAM's closes, and comet's across a reload, count as closing in every comet copy's

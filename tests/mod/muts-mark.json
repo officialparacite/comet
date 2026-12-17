@@ -104,7 +104,7 @@
  [
   "a move leaves the old pane (re-aimed TRACK-2C: its line changed)",
   "nav.js",
-  "    if (this.shut(mine, cx)) { shutDone(mine); this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }\n    else this.moving = 0;\n  }",
+  "    if (this.shut(mine, cx)) { shutDone(mine); this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }\n    else { this.moving = 0; if (this.shutWhy) paneNote(made, `The comet pane in ${place} stays: Herdr didn't close it (${this.shutWhy})`); }\n  }",
   "  }"
  ],
  [
