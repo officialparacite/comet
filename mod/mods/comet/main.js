@@ -89,6 +89,8 @@ import { KEEP_MS } from "./look.js";
 import { asError } from "./look.js";
 // ((CRASH) The rows' and meters' last-drawn records kept for the layout's rows only.)
 import { pruneWas, wasMoved } from "./treedraw.js";
+// ((FIX-2Cy4, item 2) The fold numbers each row was last drawn with (listRows' record), for a held row gone from the layout.)
+import { FOLDS_KEPT } from "./treedraw.js";
 // ((FIX-2Cy2, item 2) A folded row's numbers as of now on a first frame back (foldNow): its kinds as treedraw.js reads them,
 // its files' entries through the view's lens as tree.js sees them.)
 import { busyKinds } from "./treedraw.js";
@@ -7264,9 +7266,12 @@ export class Monitor {
   // drawn on a first frame back with its numbers as the live counts hold them (foldNow, as listRows draws it); R itself
   // otherwise (a copy only when its numbers differ). Over a group the pill and the hint said ×6 while its row said ×1 on the
   // first frame back. (The row under the pointer is the drawn layout's: the pointer on the tree holds it, point.js heldTree.)
+  // ((FIX-2Cy4, item 1) And a settled layout's folded row whose light waits (foldNow). (Item 2; REV-FIX-2Cy3's Medium 1) A held
+  // row gone from the layout (dead: true) with the numbers its last frames showed, as listRows draws it (FOLDS_KEPT): over the
+  // dissolved group the pill and the hint said ×6 beside the write chip's 10 while the pointer rested.)
   rowDrawn(r) {
-    if (!r || r.slot != null || !foldsFiles(r) || this.L?.row?.get?.(r.key) !== r) return r;
-    const fo = this.foldNow(r);
+    if (!r || r.slot != null || this.L?.row?.get?.(r.key) !== r) return r;
+    const fo = r.dead === true ? this.rowsWas?.get(FOLDS_KEPT)?.get(r.key) ?? null : foldsFiles(r) ? this.foldNow(r) : null;
     if (!fo) return r;
     const d = { ...r };
     if (fo.group !== undefined) d.group = fo.group;

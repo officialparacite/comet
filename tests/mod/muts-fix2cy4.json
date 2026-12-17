@@ -94,5 +94,23 @@
   "main.js",
   "if (x !== undefined || C.prev.has(p)) cand.push(p);",
   "if (x !== undefined) cand.push(p);"
+ ],
+ [
+  "FXY4-16 item 2: a held row gone from the layout drawn with the hold's numbers (b78d6904: the dissolved group under the resting pointer `×6 +60`, dimmed, from +16 ms beside the write chip's 10)",
+  "treedraw.js",
+  "    const fo = r.dead === true ? folds0?.get(r.key) ?? null : ui.fold ? ui.fold(r) : null;\n",
+  "    const fo = ui.fold ? ui.fold(r) : null;\n"
+ ],
+ [
+  "FXY4-17 item 2: the pill and the hint over a held row gone from the layout by the hold's numbers (×6 over the row's ×1)",
+  "main.js",
+  "    const fo = r.dead === true ? this.rowsWas?.get(FOLDS_KEPT)?.get(r.key) ?? null : foldsFiles(r) ? this.foldNow(r) : null;\n",
+  "    const fo = foldsFiles(r) ? this.foldNow(r) : null;\n"
+ ],
+ [
+  "FXY4-18 item 2: rowDrawn for rows that fold files alone (a held row gone from the layout folds none now: its pill and hint by the hold's ×6)",
+  "main.js",
+  "    if (!r || r.slot != null || this.L?.row?.get?.(r.key) !== r) return r;\n    const fo = r.dead === true",
+  "    if (!r || r.slot != null || !foldsFiles(r) || this.L?.row?.get?.(r.key) !== r) return r;\n    const fo = r.dead === true"
  ]
 ]

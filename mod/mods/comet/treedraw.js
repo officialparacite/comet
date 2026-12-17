@@ -504,7 +504,11 @@ export function listRows(L, G, P, ui = {}) {
     let row = wait ? asBefore(at, ui.was) : at;
     // ((FIX-2Cy2, item 2; REV-FIX-2Cy's Medium 2) On a layout drawn on a first frame back, a folded row's own numbers as of now
     // (UI.fold: main.js foldNow), on a copy: the kept row's are the layout's, from before the spell.)
-    const fo = ui.fold ? ui.fold(r) : null;
+    // ((FIX-2Cy4, item 2; REV-FIX-2Cy3's Medium 1) A held row gone from the layout (point.js heldTree's OUT: the only rows with
+    // dead: true) with the numbers its last frames showed (FOLDS_KEPT), as a leaving row: the hold keeps its other fields from
+    // the hold's layout, so a group dissolved under the resting pointer turned from `×1 +10` into a dimmed `run…/ ×6 +60` 16 ms
+    // after the return, beside the write chip's 10, for as long as the pointer stayed.)
+    const fo = r.dead === true ? folds0?.get(r.key) ?? null : ui.fold ? ui.fold(r) : null;
     if (fo) row = foldedAs(row === at ? { ...at } : row, fo, r, p, pp, G, z);
     if (fo) folds.set(r.key, fo);
     drawnK?.add(r.key);
