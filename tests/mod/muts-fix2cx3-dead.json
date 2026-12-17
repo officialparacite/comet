@@ -18,9 +18,9 @@
   "  // ((FIX-2Cx3, item 5) Those of the run whose copies ended since are answered by no one.)\n"
  ],
  [
-  "FX3E-3 the asking copy not noted (654b4c65's: every ask held open as if its copy lived: 32a, b, c)",
+  "FX3E-3 the asking copy not noted (654b4c65's: every ask held open as if its copy lived: 32a, b, c) (re-aimed FIX-2Cx4: its line changed)",
   "main.js",
-  "layout: this.form !== \"pane\" }, this);",
+  "layout: this.form !== \"pane\" }, this.alive);",
   "layout: this.form !== \"pane\" });"
  ]
 ]

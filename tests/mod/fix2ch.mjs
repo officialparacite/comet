@@ -2910,5 +2910,61 @@ if (on(32)) {
   pass("32: a failed on after an on whose copy ended before its answer says Init couldn't record it and lights nothing: the ended copy's ask holds no run open");
 }
 
+// ---- 33. (FIX-2Cx4, item 1; REV-FIX-2Cx3's Low 1, its probe 96) an ask whose copy ended keeps no Monitor ----------------------
+// (FIX-2Cx3's item 5 noted the asking copy itself in the run of ons (nav.js macOnAsked), a module-scope table: an ask whose copy ended
+// before its answer left that Monitor there, with what close() leaves on it (its last picture and layout among them), until the
+// same terminal was asked on again. The layout on Init recording T4; T5's row clicked, its on answered garbled 200 ms on; the
+// layout's copy ended 20 ms after the click (its answer comes to no one); that world let go (every table of its host emptied, as
+// soak's reload checks do), a new world drawn, a few collections: a WeakRef to the ended copy's Monitor is empty. On 8c3634bb the
+// Monitor was still held.)
+if (on(33)) {
+  const v8 = await import("node:v8"), vm = await import("node:vm");
+  v8.setFlagsFromString("--expose-gc");
+  const gc = vm.runInNewContext("gc");
+  // (A WeakRef's target is kept to the end of the job that made or read it: a few turns before each collection.)
+  const collect = async () => { for (let i = 0; i < 6; i++) { await S.settle(); await new Promise(r => setImmediate(r)); gc(); } };
+  const made = async () => {
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS, shared: { "comet.mark": { space: MACID, at: 1 } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const all = draws(w, () => [w.root]);
+    const m = w.monitor();
+    await all(10); await all(10);
+    S.call(w.root, "event", cx => m.refresh({ insp: true }, cx));
+    await all(10); await all(50);
+    assert(m.space?.id === MACID && drawn(w.root).lit.includes(T4), `(33: the layout on Init, T4 lit: ${JSON.stringify(drawn(w.root))})`);
+    const ex = w.core.exec.bind(w.core);
+    let asked = 0;
+    w.core.exec = (args, opts, rec) => {
+      if (args.join(" ") !== `track --space mac --terminal ${T5} on`) return ex(args, opts, rec);
+      asked++;
+      w.core.calls.push(args);
+      return new Promise(r => H().timers.push({ at: H().clock + 200, sleep: true, view: null, copy: null, fn: () => r({ code: 0, stdout: "not json\n", stderr: "" }) }));
+    };
+    await w.click(`insp-mac:${T5}`);
+    await all(20);
+    await S.closeCopy(w.root);
+    const ended = H().dead.has(w.root);
+    for (let i = 0; i < 40; i++) { await S.settle(); await S.advance(10); await S.settle(); }
+    const ref = new WeakRef(m), h = w.h;
+    for (const k of Object.keys(w)) delete w[k];
+    for (const [k, v] of Object.entries(h)) { if (k === "methods" || k === "commands") continue; if (v instanceof Map || v instanceof Set) v.clear(); else if (Array.isArray(v)) v.length = 0; else if (v && typeof v === "object") h[k] = null; }
+    return { ref, asked, ended };
+  };
+  const { ref, asked, ended } = await made();
+  assert(asked === 1 && ended, `(33: T5's on asked once, the layout's copy ended before its answer: ${JSON.stringify({ asked, ended })})`);
+  const w2 = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS, shared: { "comet.mark": { space: MACID, at: 1 } } });
+  w2.h.terminals = RECS;
+  w2.core.tracks.push(T4);
+  const all2 = draws(w2, () => [w2.root]);
+  await all2(10); await all2(10);
+  S.call(w2.root, "event", cx => w2.monitor().refresh({ insp: true }, cx));
+  await all2(10); await all2(50);
+  await collect();
+  assert(ref.deref() === undefined, "33: the layout's copy ended before its on's answer, its world let go and a new one drawn: its Monitor is collected (nothing of comet's keeps it; on 8c3634bb the run of ons held it until T5 was asked on again)");
+  noErrors(w2);
+  pass("33: an ask whose copy ended before its answer keeps no Monitor: the run of ons notes the copy's token, not the copy");
+}
+
 console.log(`fix2ch: ${passed} passed`);
 process.exit(0);

@@ -523,7 +523,8 @@ export const macKeeps = t => keepOf(forgetIn(shared(MAC_CHANGED))).has(t);
 const onRuns = new Map();
 let onAsks = 0;
 /** ((FIX-2Cx, item 1) An on of terminal T asked, BEFORE what the three named then: its serial. ((FIX-2Cx3, item 5) BY the copy
- * that asks it. */
+ * that asks it ((FIX-2Cx4, item 1; REV-FIX-2Cx3's Low 1) as its token, {closed} (main.js Monitor.alive): this table is module
+ * scope, and holding the copy itself kept an ended copy's Monitor until the same terminal was asked on again). */
 export function macOnAsked(t, before, by = null) {
   const r = onRuns.get(t), now = Date.now(), n = ++onAsks;
   const open = new Map([...(r?.open ?? [])].filter(([, a]) => now - a.at <= OPEN_TIMEOUT + 1000 && !a.by?.closed)), run = open.size ? r : { before, ok: false, layout: false };
