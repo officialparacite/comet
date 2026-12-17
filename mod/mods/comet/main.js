@@ -2750,7 +2750,9 @@ export class Monitor {
   // (F3) Whether a view shows space ID: this copy (what it should show), the mark, a pane comet.panes names.
   showsSpace(id) { return this.nav.want() === id || this.nav.othersShow(id); }
   // (A2b) The terminal tracked here (shared comet.track, for this copy's space), or null.
-  tracked() { const t = trackOf(); return t && this.space && t.space === this.space.id ? t : null; }
+  // ((FIX-2Cr, item 5; the lead's call) Not while its space is one Herdr closed (the gone state): no tracking chip beside "The marked
+  // space isn't one of Herdr's spaces any more" (the review's probe B4), the track itself forgotten after the render.)
+  tracked() { const t = trackOf(); return t && this.space && !this.space.missing && t.space === this.space.id ? t : null; }
   // (U2) A HEAP row dragged from RAM, the pointer moving (this pane's window observer: RAM's drag is its own pointer
   // tracking, not a GPUI drag): over the pane (its map, its Inspector, its top bar) it shows it takes it, an amber
   // outline round its map and the hint line's words; the button no longer held, the drag is over here. The keyboard
@@ -7926,6 +7928,13 @@ export class Monitor {
       this.markSeen = seenKey;
       if (tr0 && !this.showsSpace(tr0.space)) cx.timer.after(0, () => { const t = trackOf(); if (t && !this.showsSpace(t.space)) setShared(TRACK, null); });
     }
+    // ((FIX-2Cr, item 5; the lead's call, Dec 17 2026, told to him as ours) A space Herdr closed ends its tracks, whatever showed it:
+    // the layout kept on it through a switch kept its record of the track, so a pane's end there spared it, and with no pane
+    // nothing forgot it, so the layout back drew its tracking chip beside "The marked space isn't one of Herdr's spaces any more"
+    // (the review's probe B4). Every copy watches for it, as for the mark above (no copy may show that space).)
+    const trGone = tr0 && !isMac(tr0.space) && this.nav.spaceOf(tr0.space)?.missing === true ? tr0.space : null;
+    if (trGone && trGone !== this.trackGone) cx.timer.after(0, () => { const t = trackOf(); if (t && t.space === trGone && this.nav.spaceOf(t.space)?.missing === true) setShared(TRACK, null); });
+    this.trackGone = trGone;
     // ((TRACK-2Cc) What Init records changed in another view (shared comet.mac's stamp: nav.js macForget at a close, macTrack,
     // macStop): a copy showing Init asks comet-core again which it records (macAsk), so a terminal stopped there shows ended
     // here too, and one recorded there isn't shown ended (each view held its own list).)

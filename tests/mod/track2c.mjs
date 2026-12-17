@@ -144,7 +144,7 @@ async function busy(w, all, ms, o = {}) {
 // (A world showing RIFT: the layout (VIEW "layout"), or a docked pane beside T1 (VIEW "pane"), at SIZE.)
 async function open(view, o = {}) {
   const pane = view === "pane", size = o.size ?? (pane ? [900, 800] : [1800, 1100]);
-  const w = await world({ pics: [scene(0, START, { scp: true, ...(o.scene ?? {}) })], size, history: o.history ?? "off", claim: false,
+  const w = await world({ pics: [scene(0, START, { scp: true, ...(o.scene ?? {}) })], size, history: o.history ?? "off", claim: false, ...(o.spaces ? { spaces: o.spaces } : {}),
     ...(pane ? { props: { dock: "tok1" }, panes: [TERM(1), PANE, TERM(3)], focused: FOCUS, shared: { "comet.panes": PANE_REC, ...(o.shared ?? {}) } } : { panes: o.panes ?? [TERM(1), TERM(3)], focused: FOCUS, shared: o.shared ?? {} }) });
   // (The pane's copy is the one in pane p50: Herdr ends it with its pane, its tab or its space.)
   if (pane) S.inPane(w.root, "p50");
@@ -3901,6 +3901,69 @@ if (on(38)) {
     noErrors(w);
   }
   pass("38: moving the mark ends the layout's view of the old space, pane or no pane: after RAM moved the mark off rift and back (a pane docked there and closed meanwhile, or none), or the living layout followed it away and back, the layout on rift starts plain, no search, chip, pick or comet count; ← RAM and back with no move keeps them; while a pane on rift lives on, the layout draws the pane's narrowing, as before");
+}
+
+// ---- 39. ((FIX-2Cr, item 5; the lead's call, Dec 17 2026, told to him as ours) a space Herdr closes ends its tracks -------------
+// (The layout kept on rift through ← RAM kept its record of the track, so a pane's end there spared it, and with no pane nothing
+// forgot it when Herdr closed the space: the layout back drew "tracking &3 sleep 10" beside "The marked space isn't one of
+// Herdr's spaces any more" (the review's probe B4). The layout on rift tracking T3 (RAM's button), ← RAM; (a) P docked on rift,
+// Herdr closes P, then the space rift; (b) Herdr closes rift, no pane; the layout back judged from its first frame: the gone
+// state, no tracking chip, and comet.track forgotten. (c) P docked in another space's tab (solo), showing Init, living on: Herdr
+// closes rift while he's on RAM, and comet.track goes at once (P's watch), so RAM's icons don't name a closed space's terminal
+// either. Each fails on ececf260.)
+if (on(39)) {
+  const tick = async ms => { await S.settle(); await S.advance(ms); await S.settle(); };
+  const SOLO = { id: "sp-solo", index: 2, name: "solo", named: false, folder: "/x/solo", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tbS", index: 1, name: "1", active: true }] };
+  for (const how of (process.env.TRACK2C_39 ?? "a,b,c").split(",")) {
+    const { w, m } = await open("layout", { scene: { rg: true }, ...(how === "c" ? { spaces: [riftSpace(), SOLO] } : {}) });
+    const all = draws(w, []);
+    await busy(w, all, 300, { rg: true });
+    await dropOnButton(all);
+    await busy(w, all, 300, { rg: true });
+    assert(m.tracked()?.terminal === T3 && byIdIn(w.root, "top-track"), `(39${how}: the layout on rift tracks T3, its chip drawn)`);
+    await w.click("top-back");
+    await S.closeCopy(w.root);
+    await tick(200);
+    let P = null;
+    if (how !== "b") {
+      // (P docked as RAM docks it: in rift's tab, showing rift (a); in solo's tab, showing Init (c).)
+      H().panes = [TERM(1), how === "c" ? { ...PANE, tab: "tbS" } : PANE, TERM(3)];
+      S.setShared("comet.panes", { tok1: { pane: "p50", beside: "p1", point: how === "a" ? RIFT : "mac", at: Date.now() } });
+      P = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+      w.views = [P];
+      const allP = draws({ root: P }, []);
+      await allP(10); await allP(10);
+      await busy(w, allP, 300, { rg: true });
+      if (how === "a") { S.run("pane.close", { pane: "p50" }); await tick(10); }
+    }
+    // (Herdr closes the space rift, its panes with it ((c) solo the active space then: P's tab shown).)
+    H().spaces = (H().spaces ?? []).filter(x => x.id !== RIFT).map(x => how === "c" ? { ...x, active: true } : x);
+    H().panes = how === "c" ? [{ ...PANE, tab: "tbS" }] : [];
+    await tick(10);
+    if (how === "c") {
+      // (Herdr draws a copy's root again when the spaces it read change: dock2c3's spacesNow.)
+      H().dirty.add(P);
+      const allP = draws({ root: P }, []);
+      await allP(10); await allP(10); await allP(100);
+      assert(!H().dead.has(P) && P.monitor.space?.id === "mac" && !w.h.shared.get("comet.track"), `39c: Herdr closed rift while he's on RAM, P (in solo's tab, showing Init) living on: comet.track forgotten at once (${JSON.stringify(w.h.shared.get("comet.track"))})`);
+    }
+    await tick(300); await tick(700);
+    const v = S.open(w.mod.main.default, {});
+    w.views = P && !H().dead.has(P) ? [v, P] : [v];
+    const allv = draws({ root: v }, P && !H().dead.has(P) ? [P] : []);
+    const bad = [];
+    let n = 0;
+    for (let t = 0; t < 600; t += 50) {
+      await allv(t ? 50 : 0);
+      n++;
+      const mm = v.monitor, chip = byIdIn(v, "top-track"), hint = text(byIdIn(v, "hint-text"));
+      if ((mm.state !== "gone" || chip || mm.tracked() || !/isn't one of Herdr's spaces any more/.test(hint) || (t >= 100 && w.h.shared.get("comet.track"))) && bad.length < 3)
+        bad.push(`at ${t} ms: state ${mm.state}, chip ${chip ? `"${text(chip).slice(0, 30)}"` : "-"}, hint "${hint.slice(0, 60)}", comet.track ${JSON.stringify(w.h.shared.get("comet.track"))}`);
+    }
+    assert(n >= 10 && !bad.length, `39${how}: ${{ a: "P docked on rift, Herdr closes P, then rift", b: "Herdr closes rift, no pane", c: "P in solo's tab living on, Herdr closes rift" }[how]}: the layout back shows the gone state from its first frame with no tracking chip, and comet.track is forgotten (${bad.join("; ") || "ok"})`);
+    noErrors(w);
+  }
+  pass("39: a space Herdr closes ends its tracks: the layout kept on it through ← RAM comes back to the gone state with no tracking chip (a pane on it closed first, or none), and a copy living elsewhere forgets the track at once");
 }
 
 console.log(`\n${passed} passed`);

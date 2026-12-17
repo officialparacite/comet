@@ -471,6 +471,8 @@ LIST_SUITES["muts-fix2cr-mark-b2.json"] = "b2.mjs"
 # 37h), and its own time for MERGE-2M2j's rule (comet.track's `again`, nav.js trackSince: cap2c.mjs 43 (c2)).)
 LIST_SUITES["muts-fix2cr-redrop.json"] = "track2c.mjs"
 LIST_SUITES["muts-fix2cr-redrop-cap.json"] = "cap2c.mjs"
+# ((FIX-2Cr, item 5; the lead's call) A space Herdr closes ends its tracks (main.js tracked, render: track2c.mjs 39).)
+LIST_SUITES["muts-fix2cr-gone.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
