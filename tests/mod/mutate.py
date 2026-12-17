@@ -484,6 +484,10 @@ LIST_SUITES["muts-fix2cr-guards-track.json"] = "track2c.mjs"
 # the run's last answer, by what was named before the run's first ask, and not once one recorded it (nav.js macOnAsked,
 # macOnAnswered; main.js macTrack: fix2ch.mjs 27, 24).)
 LIST_SUITES["muts-fix2cx-run.json"] = "fix2ch.mjs"
+# ((FIX-2Cx, item 2; REV-FIX-2Cr's issue 4) An answer to a view of Init's ask made while a round was to run, or answered after a
+# round marked since, is stale: only its own change taken, Init's list asked again (nav.js macAskNote, macStale; main.js macTrack,
+# macStop, macAsk: fix2ch.mjs 28).)
+LIST_SUITES["muts-fix2cx-stale.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

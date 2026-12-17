@@ -66,7 +66,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry, kindsDone } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macKeeps, macUnkeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, layoutEnded, panesOn, macKept, MAC_KEPT_PANE, macOnAsked, macOnAnswered } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macKeeps, macUnkeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, layoutEnded, panesOn, macKept, MAC_KEPT_PANE, macOnAsked, macOnAnswered, macAskNote, macStale } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -3441,11 +3441,16 @@ export class Monitor {
         // ((FIX-2Cn) An Init watched all the time: the round's list taken as any answer (nothing was turned off).)
         else if (r?.how === "kept" && r.a && Array.isArray(r.known)) { a = r.a; list = r.known; }
       }
-      if (!a) { a = await core(trackArgs(), OPEN_TIMEOUT); list = trackList(a); }
+      // ((FIX-2Cx, item 2) Its ask noting Init's round as it's sent (nav.js macAskNote).)
+      let note = null;
+      if (!a) { note = macAskNote(); a = await core(trackArgs(), OPEN_TIMEOUT); list = trackList(a); }
       if (this.closed || !isMac(this.space?.id)) return;
       // ((FP) An engine without Whole Mac (track unknown to it), or one standing aside for Herdr's own space mac: said.)
       const no = list ? null : noMac(a, "track");
       if (no) { this.macLost(no, cx); return; }
+      // ((FIX-2Cx, item 2; REV-FIX-2Cr's issue 4) An answer that may come from before a round's offs (the round to run at the ask
+      // is done, or one was marked since: nav.js macStale) taken for nothing: Init's list asked again, what it draws kept.)
+      if (list && macStale(note)) { this.macAsk(cx); return; }
       // ((FIX-2Cr, item 2; the review's "older" case of its issue 2) Its own list while Init's round is still to run (the round
       // failed: serve answering this list but not the round's) names what the round will turn off too: only what this view
       // draws already taken from it, as a click's answer then (macTrack).)
@@ -3483,6 +3488,8 @@ export class Monitor {
       // ((FIX-2Ch; the lead's "then records what it's asked to") This view's own round first, when it's running one.)
       const g = this.macGate?.live ? this.macGate.p : null;
       if (g) { await g; if (this.closed) return; }
+      // ((FIX-2Cx, item 2) Init's round noted as the on is sent (nav.js macAskNote).)
+      const note = macAskNote();
       const a = await core(args, OPEN_TIMEOUT), list = trackList(a);
       if (this.closed) return;
       // ((FIX-2Cx, item 1) What a failure takes back: the run's notes, once its last on is answered and none recorded.)
@@ -3494,8 +3501,9 @@ export class Monitor {
       // ((FIX-2Cr, item 2; REV-FIX-2Cq's issue 2) While Init's round is still to run (a view waiting after a failed round), the
       // answer lists every terminal comet-core records, those the round will turn off too: only this terminal and what the view
       // draws already taken from it. Taken whole, a click on rg lit npm too, which the round's retry turned off by itself 3 s
-      // on (10 s when comet-core can't be started).)
-      if (list) { this.macTerms = macPending() ? list.filter(t => t === T || (this.macTerms ?? []).includes(t)) : list; this.macWhyOf(a); this.macSay(); this.macHold(); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.refresh({ insp: true }, cx); this.askNow?.(); return; }
+      // on (10 s when comet-core can't be started).) ((FIX-2Cx, item 2; REV-FIX-2Cr's issue 4) And one that may come from before a
+      // round's offs (nav.js macStale) is not taken: this terminal added to what the view draws, Init's list asked again.)
+      if (list) { const stale = macStale(note); this.macTerms = stale ? [...new Set([...(this.macTerms ?? []), ...list.filter(t => t === T)])] : macPending() ? list.filter(t => t === T || (this.macTerms ?? []).includes(t)) : list; this.macWhyOf(a); this.macSay(); this.macHold(); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.refresh({ insp: true }, cx); this.askNow?.(); if (stale) this.macAsk(cx); return; }
       // ((FIX-2Cr, item 1; REV-FIX-2Cq's issue 1) Not recorded: out of comet.mac's list, the round's KEEP and the layout's record
       // again, each that didn't name it before the ask. Left there, the kept layout back drew its dot lit for one to three
       // frames (main.js macStart reads the record while a round is to run, comet.mac's list when none is; the round writes its
@@ -3623,13 +3631,17 @@ export class Monitor {
     const args = trackArgs(terminal, false);
     if (!args) { this.say(`${MAC_NAME} couldn't stop recording ${shown(name)}: comet doesn't know which terminal it is`, cx); return; }
     cx.spawn(async cx => {
+      // ((FIX-2Cx, item 2) Init's round noted as the off is sent (nav.js macAskNote).)
+      const note = macAskNote();
       const a = await core(args, OPEN_TIMEOUT), list = trackList(a);
       if (this.closed) return;
       if (list) {
         // ((FIX-2Cr, item 2) While Init's round is still to run, as a click's answer that records (macTrack): only what this view
         // draws already taken from it. A second click on the lit row in the wait after a failed round (its ✕) lit npm, which the
-        // round then turned off by itself.)
-        this.macTerms = macPending() ? list.filter(t => (this.macTerms ?? []).includes(t)) : list;
+        // round then turned off by itself.) ((FIX-2Cx, item 2) One that may come from before a round's offs (nav.js macStale) not
+        // taken: this terminal out of what the view draws, Init's list asked again.)
+        const stale = macStale(note);
+        this.macTerms = stale ? (this.macTerms ?? []).filter(t => t !== terminal) : macPending() ? list.filter(t => (this.macTerms ?? []).includes(t)) : list;
         this.macWhyOf(a);
         this.macSay();
         // ((FIX-2Cn) Stopped for every view of Init: the layout's view's record without it (nav.js layoutDrop), this one's
@@ -3641,6 +3653,7 @@ export class Monitor {
         this.say(`${MAC_NAME} stopped recording ${shown(name)}: what it recorded stays, its programs dimmed as ended`, cx);
         this.macApply(cx);
         this.refresh({ insp: true, hint: true }, cx);
+        if (stale) this.macAsk(cx);
         return;
       }
       const no = noMac(a, "track");

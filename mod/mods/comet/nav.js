@@ -387,6 +387,19 @@ const forgetIn = v => { const f = v && typeof v === "object" ? v.forget : null; 
 /** ((FIX-2Ch) comet.mac's mark for Init's round ({at, keep, by?, since?, failed?}), or null when there's none (or its
  * round is done: DONE, kept with its KEEP until the next view's end, for a round still on its way). */
 export const macPending = () => { const f = forgetIn(shared(MAC_CHANGED)); return f && f.done !== true ? f : null; };
+/** ((FIX-2Cx, item 2) The stamp of comet.mac's last mark for Init's round, done or not (0: none): one marked since a view's ask
+ * changed it. */
+export const macRoundAt = () => Number(forgetIn(shared(MAC_CHANGED))?.at) || 0;
+// ((FIX-2Cx, item 2; REV-FIX-2Cr's issue 4) An answer of comet-core's to a view of Init can come behind later ones (answers out of
+// order): made before a round's offs and handed back after the round, it lists what the round turned off, and taken whole (a click's,
+// a stop's, the view's own list) it lit npm for good, since its view stamped comet.mac as its own and never asked again. A view's ask
+// notes the round as it's sent (macAskNote); its answer is stale (macStale) when no round is to run now but one was at the ask, or
+// one was marked since: then only the ask's own change is taken and Init's list asked again (main.js macAsk, macTrack, macStop).
+/** ((FIX-2Cx, item 2) What a view's ask to comet-core notes of Init's round as it's sent: P, a round to run; R, macRoundAt. */
+export const macAskNote = () => ({ p: Boolean(macPending()), r: macRoundAt() });
+/** ((FIX-2Cx, item 2) Whether the answer to the ask that noted N may come from before a round's offs: no round to run now, but
+ * one was at the ask or was marked since. */
+export const macStale = n => Boolean(n) && !macPending() && (n.p || macRoundAt() !== n.r);
 const keepOf = f => new Set((Array.isArray(f?.keep) ? f.keep : []).filter(t => typeof t === "string" && t));
 // (comet.mac's mark F, while it's still that one (its AT), with PATCH: whether it was.)
 function forgetPatch(f, patch) {

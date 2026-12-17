@@ -2364,5 +2364,129 @@ if (on(27)) {
   pass("27: two ons of one terminal at once, the first answered last with a failure, take back nothing the second recorded: the dot stays lit through Init's round and a pane's end, the hint says it records; both failing, nothing of it is left lit; a failure first and a later record lights it for good");
 }
 
+// ---- 28. (FIX-2Cx, item 2; REV-FIX-2Cr's issue 4, its probe 93) an answer made before a round's offs lights nothing they turned off --
+// (comet-core can hand an answer back behind later ones. One made before Init's round turned terminals off and handed back after
+// the round was taken whole (no round to run at the answer), so a click's answer, a stop's and the view's own list each took the
+// list as it was, and the first two stamped comet.mac as the view's own, so it never asked again: npm's dot stayed lit while
+// comet-core recorded only rg. Now a view's ask notes Init's round as it's sent (nav.js macAskNote); the answer to one asked while
+// a round was to run, or answered after a round marked since, is stale (macStale): only the ask's own change is taken from it and
+// Init's list is asked again (main.js macTrack, macStop, macAsk). Nothing at work, so the running commands' list is drawn under
+// the empty Inspector (the review's probe 93 with nothing at work); the held answer is handed back 500 ms after the round is done
+// (its list and the views' asks after it answered); from then comet-core's track calls take 15 ms and each frame is judged every
+// 5 ms for 1 s (every 25 ms before). (a) Probe 93: Init's next view waiting after a failed round (25a's scene, serve back), T5's
+// row clicked, its on made at once (T4 still recorded); (b) the stop's: T5's row clicked, then again 350 ms on (its ✕), the off
+// made at once; (c) macAsk's: serve back before he shows it and Init's list answered garbled twice (25b's scene), the view's own
+// list made at once; (d) no round at the ask: the layout and P on Init recording T4, T9 recorded by another client (no view told),
+// T5's row clicked on the layout, its on made at once, then Herdr closes P: the round marked, run by the layout 1 s on, turns T9
+// off. In every frame of the view no terminal comet-core no longer records is lit nor its program at work (T4 and npm in a-c, T9
+// and make in d), in (a) T5 lit from the answer on, and at the end the view's list is what comet-core records; Init's list is
+// asked again after the answer (the briefing's "rather than trust the answer"). Each fails on 48da115e by what's drawn.)
+if (on(28)) {
+  // (The first call ARGS0 asks: comet-core answers it at once (its change made then); the answer is handed back at release().)
+  const hold = (w, args0) => {
+    const ex = w.core.exec.bind(w.core);
+    let sent = null, give = null;
+    w.core.exec = (args, opts, rec) => {
+      if (sent !== null || args.join(" ") !== args0) return ex(args, opts, rec);
+      sent = H().clock;
+      w.core.calls.push(args);
+      const a = w.core.answer(args, opts, rec);
+      return new Promise(r => { give = () => r(a); });
+    };
+    return { sent: () => sent, release: () => { const g = give; give = null; g?.(); return Boolean(g); }, undo: () => { w.core.exec = ex; } };
+  };
+  const sorted = x => JSON.stringify([...(x ?? [])].sort());
+  for (const how of (process.env.FIX2CH_28 ?? "a,b,c,d").split(",")) {
+    const nxt = how !== "d";
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS,
+      shared: { "comet.mark": { space: nxt ? RIFT : MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const P = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+    let views = [w.root, P];
+    const all = draws(w, () => views);
+    await all(10); await all(10);
+    for (let t = 0; t < 500; t += 50) await all(50);
+    let L = w.root, lm = w.monitor(), Hd = null, garbler = null;
+    const gone = nxt ? T4 : T9;
+    if (nxt) {
+      // (← RAM; serve down as Herdr closes P: its off of T4 lost, Init's round to run.)
+      await S.closeCopy(w.root);
+      w.core.mode = "no_engine";
+      S.run("pane.close", { pane: "p50" });
+      views = [];
+      for (let t = 0; t < 1500; t += 50) await all(50);
+      if (how === "c") {
+        // ((c) Serve back before he shows comet, Init's list garbled twice (the loop's round, then the round its own list's ask
+        // runs), so that ask goes on to its own list: the one held.)
+        w.core.mode = "ok";
+        Hd = hold(w, "track --space mac");
+        const ex = w.core.exec.bind(w.core);
+        let garble = 2;
+        w.core.exec = (args, opts, rec) => garble > 0 && args.join(" ") === "track --space mac" ? (garble--, w.core.calls.push(args), Promise.resolve({ code: 0, stdout: "not json\n", stderr: "" })) : ex(args, opts, rec);
+        garbler = () => { w.core.exec = ex; };
+      }
+      // (He marks Init on RAM and shows comet's layout: Init's next view.)
+      S.setShared("comet.mark", { space: MACID, at: Date.now() });
+      L = S.open(w.mod.main.default, {}); lm = L.monitor;
+      w.root = L;
+      views = [L];
+      for (let t = 0; t < 300; t += 25) await all(25);
+      w.core.mode = "ok";
+      const f0 = w.h.shared.get("comet.mac")?.forget;
+      assert(lm.space?.id === MACID && f0 && f0.done !== true && w.core.tracks.includes(T4), `(28${how}: Init's next view, its round failed and still to run, T4 still recorded: ${JSON.stringify({ space: lm.space?.id, mac: w.h.shared.get("comet.mac"), tracks: w.core.tracks })})`);
+      if (how !== "c") {
+        S.call(L, "event", cx => lm.refresh({ insp: true }, cx)); await all(10);
+        if (how === "a") Hd = hold(w, `track --space mac --terminal ${T5} on`);
+        await w.click(`insp-mac:${T5}`);
+        if (how === "b") {
+          for (let t = 0; t < 350; t += 25) await all(25);
+          assert((lm.macTerms ?? []).includes(T5) && drawn(L).lit.includes(T5), `(28b: T5 lit from its on's answer: ${JSON.stringify({ list: lm.macTerms, d: drawn(L) })})`);
+          Hd = hold(w, `track --space mac --terminal ${T5} off`);
+          await w.click(`insp-mac:${T5}`);
+        }
+      }
+    } else {
+      // ((d) T9 recorded by another client: no view told, the layout's list doesn't name it.)
+      w.core.tracks.push(T9);
+      for (let t = 0; t < 300; t += 50) await all(50);
+      const mac = w.h.shared.get("comet.mac");
+      assert(!(lm.macTerms ?? []).includes(T9) && (lm.macTerms ?? []).includes(T4) && !(mac?.forget && mac.forget.done !== true), `(28d: the layout on Init records T4, its list doesn't name T9, no round to run: ${JSON.stringify({ list: lm.macTerms, mac })})`);
+      Hd = hold(w, `track --space mac --terminal ${T5} on`);
+      S.call(w.root, "event", cx => lm.macPick({ terminal: T5, label: "&5 rg" }, cx)); await all();
+      // (Herdr closes P: the round marked, the layout to run it.)
+      S.run("pane.close", { pane: "p50" });
+      views = [L];
+    }
+    const bad = [];
+    let doneAt = null, gave = null, frames = 0, t = 0, calls0 = null;
+    const judge = () => {
+      if (lm.space?.id !== MACID) return;
+      frames++;
+      const d = drawn(L), lit5 = d.lit.includes(T5) || d.live.includes(RG5);
+      if ((d.lit.includes(gone) || d.live.includes(WORK[gone][0]) || (how === "a" && gave !== null && !lit5)) && bad.length < 3) bad.push(`at ${t} ms${doneAt !== null ? ` (the round done at ${doneAt})` : ""}${gave !== null ? ` (the answer handed back at ${gave})` : ""}: lit ${JSON.stringify(d.lit)}, live ${JSON.stringify(d.live)} (its list ${JSON.stringify(lm.macTerms)}; comet-core records ${JSON.stringify(w.core.tracks)})`);
+    };
+    for (; t < 9000 && gave === null; t += 25) {
+      await all(25);
+      if (doneAt === null && w.h.shared.get("comet.mac")?.forget?.done === true) doneAt = t;
+      judge();
+      if (doneAt !== null && t >= doneAt + 500 && Hd?.sent() != null) {
+        w.core.sleep.track = 15;
+        if (Hd.release()) { gave = t; calls0 = w.core.calls.length; }
+      }
+    }
+    for (const end = t + 1000; t < end; t += 5) { await all(5); judge(); }
+    delete w.core.sleep.track;
+    garbler?.(); Hd?.undo();
+    assert(frames > 100 && doneAt !== null && gave !== null, `(28${how}: the round ran, then the held answer was handed back: ${JSON.stringify({ frames, doneAt, gave, sent: Hd?.sent(), tracks: w.core.tracks })})`);
+    const want = { a: [T5], b: [], c: [], d: [T4, T5] }[how];
+    const again = w.core.calls.slice(calls0).filter(c => c.join(" ") === "track --space mac").length;
+    assert(!bad.length && sorted(w.core.tracks) === sorted(want) && sorted(lm.macTerms) === sorted(want), `28${how}: ${{ a: "Init's next view waiting after a failed round, T5's row clicked, its on answered before the round's offs", b: "Init's next view waiting after a failed round, T5's row clicked twice, its off answered before the round's offs", c: "Init's next view after two garbled rounds, its own list answered before the round's offs", d: "the layout on Init, T5's row clicked, its on answered before the round P's end marked turned T9 off" }[how]} and handed back after the round: ${gone === T4 ? "T4 (npm)" : "T9 (make)"} never lit nor at work${how === "a" ? ", T5 lit from the answer on" : ""}, and its list as comet-core records (${bad.join("; ") || JSON.stringify({ list: lm.macTerms, tracks: w.core.tracks })})`);
+    assert(again >= 1, `(28${how}: Init's list asked again after the answer: ${again} asks in the 1 s after it)`);
+    noErrors(w);
+  }
+  pass("28: an answer of comet-core's made before Init's round turned terminals off and handed back after it (a click's, a stop's, the view's own list; with a round to run at the ask, or one marked since) lights none of them: only its own change taken, Init's list asked again");
+}
+
 console.log(`fix2ch: ${passed} passed`);
 process.exit(0);
