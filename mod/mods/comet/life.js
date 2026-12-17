@@ -28,6 +28,10 @@ export const FLICKER_MAX = 1500, FLICKER_TICKS = 3;
 // ((FP2) Where the dying brightness ends, a share of the row's level (the reference's "on" falls from 0.85 to 0.35 of
 // it): the row then goes (Dead boxes go) or turns gray, never fading out first (no empty gap before it goes).)
 export const DIE_FRAC = 0.35;
+// ((FIX-2Cz3, item 1; the lead's call, with REV-FIX-2Cz's conditions) The dead look: the level a row whose life has run out is
+// drawn at, still, where a hold or a layout drawn back keeps it (its bulb's end at its last tick, DIE_FRAC of LIFE_LOW: about
+// 0.16), a red row's too.)
+export const DEAD_LEVEL = DIE_FRAC * LIFE_LOW;
 // The loops ((FP2) the reference's flick(), "a bulb going to die": deep, uneven blinks, not a shimmer nor a sine): LOOPS of
 // them, the i-th from 1 down to its own low (LOOP_LOWS[i], by the key) and back, eased in and out (LOOP_EASE: Herdr's
 // loop dwells near both ends, so each reads as on and off); their periods unrelated (one in each of LOOPS bands of
@@ -196,6 +200,16 @@ export function lifeOf(r, u = null, id = r?.key) {
   if (!dying && u?.aged > 0 && heldIn(r, u) && lives(r) && r.ticks > 0 && Number.isFinite(u?.now) && !Number.isFinite(over)) {
     const end = u.ends?.get(r.key);
     if (Number.isFinite(end) && end <= u.now) { target = DIE_FRAC * level; back = true; }
+  }
+  // ((FIX-2Cz3, item 1; the lead's call, with REV-FIX-2Cz's conditions) And a red row whose life has run out on such a layout
+  // (U.aged: one drawn back, or one a hold drew rows dead on), held or not: drawn dead as every other row is there, at the dead
+  // level (DEAD_LEVEL, not a share of its own full level), at once and still. Red has no dimming or bulb (it goes at its life,
+  // red to the end), so cat's .env stayed bright red past its end for as long as his wheel or a staged take held the tree,
+  // while 👁 and ⚠ read 0 and the files Inspector left it out (main.js counts, alertCount, filesDescribe read that layout as of
+  // now). Its own end starts the hold's dead draw (main.js deadOnBack, endNext), a folder above it or not.)
+  if (r?.sens && !r.gray && r.ticks > 0 && u?.aged > 0 && Number.isFinite(u?.now)) {
+    const end = u.ends?.get(r.key);
+    if (Number.isFinite(end) && end <= u.now) { target = DEAD_LEVEL; dying = null; back = true; }
   }
   // ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) A row waiting for its pulse drawn as before its touch. On a first render back (its
   // record marked back), or while the layout drawn then is drawn (U.aged), by the end it was drawn by before (BEFORE), a second

@@ -1,0 +1,44 @@
+[
+ [
+  "FZ3R-0 comment only (must survive)",
+  "life.js",
+  "  // ((FIX-2Cz3, item 1; the lead's call, with REV-FIX-2Cz's conditions) And a red row whose life has run out on such a layout",
+  "  // ((FIX-2Cz3, item 1; the lead's call, with REV-FIX-2Cz's conditions) And so a red row whose life has run out on such a layout"
+ ],
+ [
+  "FZ3R-1 no dead look for a red row (d1d826fc: bright red past its end while 👁 and ⚠ read 0)",
+  "life.js",
+  "  if (r?.sens && !r.gray && r.ticks > 0 && u?.aged > 0 && Number.isFinite(u?.now)) {",
+  "  if (false && r?.sens && !r.gray && r.ticks > 0 && u?.aged > 0 && Number.isFinite(u?.now)) {"
+ ],
+ [
+  "FZ3R-2 a red row's dead look a share of its own full level (DIE_FRAC of 1: 0.35, the review's first condition)",
+  "life.js",
+  "if (Number.isFinite(end) && end <= u.now) { target = DEAD_LEVEL; dying = null; back = true; }",
+  "if (Number.isFinite(end) && end <= u.now) { target = DIE_FRAC * level; dying = null; back = true; }"
+ ],
+ [
+  "FZ3R-3 a red row's end doesn't start the hold's dead draw (deadOnBack: living rows only; the review's second condition)",
+  "main.js",
+  "for (const r of L.rows ?? []) if ((lives(r) || (r.sens && r.ticks != null && !r.gray)) && r.ticks > 0) { const e = ends.get(r.key); if (e <= now && e > since) return true; }",
+  "for (const r of L.rows ?? []) if (lives(r) && r.ticks > 0) { const e = ends.get(r.key); if (e <= now && e > since) return true; }"
+ ],
+ [
+  "FZ3R-4 the hold's next look not at a red row's end (endNext: living rows only)",
+  "main.js",
+  "if (ends) for (const r of L.rows ?? []) if ((lives(r) || (r.sens && r.ticks != null && !r.gray)) && r.ticks > 0) { const e = ends.get(r.key); if (e > now && e < next) next = e; }",
+  "if (ends) for (const r of L.rows ?? []) if (lives(r) && r.ticks > 0) { const e = ends.get(r.key); if (e > now && e < next) next = e; }"
+ ],
+ [
+  "FZ3R-5 a red row drawn dead past its end on any layout (the pointer's hold too, where it stays counted)",
+  "life.js",
+  "  if (r?.sens && !r.gray && r.ticks > 0 && u?.aged > 0 && Number.isFinite(u?.now)) {",
+  "  if (r?.sens && !r.gray && r.ticks > 0 && Number.isFinite(u?.now)) {"
+ ],
+ [
+  "FZ3R-6 a red row's dead look glided to over a second (not at once)",
+  "life.js",
+  "if (Number.isFinite(end) && end <= u.now) { target = DEAD_LEVEL; dying = null; back = true; }",
+  "if (Number.isFinite(end) && end <= u.now) { target = DEAD_LEVEL; dying = null; }"
+ ]
+]

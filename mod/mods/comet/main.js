@@ -5581,19 +5581,22 @@ export class Monitor {
   // ((POLISH-2Cg, item 4) Whether the layout drawn is one drawn on a first frame back (BACK_LAYOUTS) with a row whose life has
   // run out by now (its end, the lights taken: lifeEnds), which it draws dead until its death's layout or the next take.)
   // ((FIX-2Co2, item 5) SINCE: a row whose life ran out after that time only.) ((FIX-2Cz, item 1) ANY: on any tree layout.)
+  // ((FIX-2Cz3, item 1; REV-FIX-2Cz's issue 1) A red row's own end too, as nextLife counts it (it goes at its life): a red file
+  // right under the space row has no folder whose end would start the dead draw for it.)
   deadOnBack(since = -Infinity, any = false) {
     const L = this.L;
     if (L?.mode !== "tree" || !(any || BACK_LAYOUTS.has(L))) return false;
     const ends = this.lifeEnds(), now = this.now();
     if (!ends) return false;
-    for (const r of L.rows ?? []) if (lives(r) && r.ticks > 0) { const e = ends.get(r.key); if (e <= now && e > since) return true; }
+    for (const r of L.rows ?? []) if ((lives(r) || (r.sens && r.ticks != null && !r.gray)) && r.ticks > 0) { const e = ends.get(r.key); if (e <= now && e > since) return true; }
     return false;
   }
   // ((FIX-2Co2, item 5) The time to the next end of a row living on its ticks on the layout drawn (ms; Infinity: none).)
+  // ((FIX-2Cz3, item 1) A red row's too.)
   endNext() {
     const L = this.L, ends = L?.mode === "tree" ? this.lifeEnds() : null, now = this.now();
     let next = Infinity;
-    if (ends) for (const r of L.rows ?? []) if (lives(r) && r.ticks > 0) { const e = ends.get(r.key); if (e > now && e < next) next = e; }
+    if (ends) for (const r of L.rows ?? []) if ((lives(r) || (r.sens && r.ticks != null && !r.gray)) && r.ticks > 0) { const e = ends.get(r.key); if (e > now && e < next) next = e; }
     return next - now;
   }
   // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back whose death's layout waits: the rows, meters and files rows
