@@ -6491,11 +6491,19 @@ export class Monitor {
   runRows(drawn = false) {
     const D = this.D, pic = this.pic, out = [];
     if (!D || !pic) return out;
+    // ((FIX-2Cz, item 5; REV-FIX-2Co's issue 1; the lead's call on the tick's cost: exact times, no tick while folded) None in
+    // view while the process Inspector is folded into its strip (procsFolded: drawn 0 px wide, under 900 px of comet's width,
+    // as his docked panes are): the tick redrew a folded list about 12.5 times a second on his reel. drawInsp writes the
+    // times again and starts the tick as it slides out or unfolds.)
+    if (drawn && this.procsFolded()) return out;
     const add = r => { const pr = r?.running ? picProc(pic, r.id) : null, t0 = Number(pr?.started); if (pr?.running && Number.isFinite(t0)) out.push([r, t0]); };
     if (D.kind === "space") { const L = D.procs ?? [], W = drawn ? D.list : null; for (let i = W ? Math.max(0, W.from) : 0, n = W ? Math.min(L.length, W.to) : L.length; i < n; i++) add(L[i]); }
     else if (D.kind === "proc") add(D);
     return out;
   }
+  // ((FIX-2Cz, item 5) Whether the process Inspector is drawn 0 px wide, folded into its strip (list.js procsHidden: its rows
+  // in a 0-wide clipped box once its box has narrowed to nothing on its spring).)
+  procsFolded() { return Boolean(this.list?.on?.() && this.list.procsHidden()); }
   // (Each run time D shows written as of NOW; whether one changed.)
   runRetime(now = this.now()) {
     let moved = false;
@@ -6514,6 +6522,8 @@ export class Monitor {
       if (gen !== this.runGen) return;
       this.runDue = null;
       if (this.closed || !this.pic || this.offSeen()) return;
+      // ((FIX-2Cz, item 5) Folded since it was armed: it stops, nothing drawn (drawInsp starts it again).)
+      if (!this.runRows(true).length) return;
       if (this.runRetime()) this.insp?.set_props({ key: this.pk });
       this.runTickSoon(cx);
     });
@@ -6760,6 +6770,9 @@ export class Monitor {
     });
   }
   drawInsp(cx) {
+    // ((FIX-2Cz, item 5) Its run times as of this frame and their tick on: while the process Inspector was folded the tick
+    // skipped it (runRows), so the frame that slides it out or unfolds it draws them true.)
+    if (this.runRows(true).length) { this.runRetime(); this.runTickSoon(cx); }
     // ((SHOW-M7, job 2) A chip's click waiting for its second turn: asked once this frame, with the Inspector's dims in
     // it, is drawn (chipClick).)
     if (this.clickRest && !this.clickRest.armed) { const R = this.clickRest; R.armed = true; cx?.timer?.after?.(0, cx => { if (this.clickRest === R) this.clickRestNow(cx); }); }

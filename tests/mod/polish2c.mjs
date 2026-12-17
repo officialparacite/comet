@@ -2474,6 +2474,135 @@ if (on("runtime")) {
     assert.equal(awayRetimes, 0, `(${V.key}) while another tab was shown the run times' tick wrote nothing (${awayRetimes} times): it stops while Herdr draws none of the copy`);
     pass(`(${V.key}) the Inspector's run times read true at every frame: ${n0} running processes in view${V.makes ? ` of ${all}, the list scrolled` : ""}, each at its own millisecond of the second, 4 s with no picture (the Inspector drawn ${quietDraws} times), a 2.5 s look away and back (its first frame back too)`);
   }
+  // ((FIX-2Cz, item 5; REV-FIX-2Co's issue 1; the lead's call on the tick's cost: exact times, no tick while folded) "folded": a
+  // docked pane his Mac's width, 565 px, under 900 px, where the process Inspector folds into its strip (list.js sideEl: its
+  // rows in a 0-wide clipped box). 4 s with four times running: the Inspector drawn not once, no tick waiting (94617037 drew it
+  // at each time's second, about 4 a second here, 12.5 on his reel). His pointer on the strip slides it out: from that first
+  // frame every running time is its run, and the tick on, for 3 s. The pointer off as a second is about to turn, it slides
+  // back: while its box narrows on its spring (its width as Herdr shows it: shown.mjs with springs) the times in it are still
+  // true, that second's turn too; once the box is 0 px wide (SLIDE_SETTLE_MS) the tick stops: nothing drawn in the next 3 s.
+  // The pane made 1000 px wide then unfolds it into a column: true from its first frame, on the tick; made 565 px again as a
+  // second is about to turn, it folds, true while the column's box narrows, then the tick stops again. Every frame the box is
+  // shown is judged.)
+  if (!process.env.POLISH_RUNTIME || process.env.POLISH_RUNTIME === "folded") {
+    const { shown } = await import("./shown.mjs"), LS = await import(modFile("list"));
+    let pn = 0;
+    const proc = (id, name, o = {}) => ({ id, pid: o.pid ?? 500 + (++pn), name, argv: o.argv ?? [name], argc: 1, terminal: o.terminal ?? "w1:p1", tab: 1, agent: o.agent ?? null, parent: o.parent ?? null,
+      running: true, started: o.started, ended: null, count: 1, at: o.at ?? null, trail: o.trail ?? [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0,
+      written_out: 0, last30: Z30(), outside: false });
+    const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+    const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+    const w = await world({ pics: [], history: "off", size: [565, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor(), T0 = H().clock, sim = shown(w, ["w"], { springs: true });
+    const pic = (T, seq, n) => {
+      const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]), reads = [["1@1/kiro/cargo", "Cargo.toml", T - 300], ["1@1/kiro/cargo/rustc", "src/lib.rs", T - 200]];
+      const procs = [proc("2@1/nvim", "nvim", { pid: 400, started: T0 - 300_137, at: touches.at(-1)[0], trail: touches, files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]) }),
+        proc("1@1/kiro", "kiro", { agent: "kiro", started: T0 - 900_611, terminal: "w1:p2" }),
+        proc("1@1/kiro/cargo", "cargo", { parent: "1@1/kiro", terminal: "w1:p2", started: T0 - 41_289, argv: ["cargo", "build"], at: "Cargo.toml", trail: [["Cargo.toml", T - 300]], places: [["Cargo.toml", "read", T - 300]] }),
+        proc("1@1/kiro/cargo/rustc", "rustc", { parent: "1@1/kiro/cargo", terminal: "w1:p2", started: T0 - 7_853, argv: ["rustc", "--crate-name=a"], at: "src/lib.rs", trail: [["src/lib.rs", T - 200]], places: [["src/lib.rs", "read", T - 200]] })];
+      return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs,
+        files: [...touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [["2@1/nvim", "write", 1, t]] })), ...reads.map(([id, p, t]) => ({ path: p, did: "read", last: t, score: 1, who: [[id, "read", 1, t]] }))],
+        outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+    };
+    await w.frame(100);
+    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    // (Folded in comet's geometry: a strip, not slid out.)
+    const P = () => m.list.geo().procs, tucked = () => !P().column && !P().open;
+    // (The run times drawn, against each one's run now: [id, drawn, true].)
+    const judge = () => {
+      const now = m.now(), byId = new Map((m.pic?.procs ?? []).map(p => [String(p.id), p])), out = [];
+      for (const n of w.tree().all) {
+        const id = String(S.idOf(n) ?? "");
+        if (!id.startsWith("insp-time:")) continue;
+        const pr = byId.get(id.slice(10));
+        if (pr?.running) out.push([id.slice(10), text(n).trim(), LK.clock(now - pr.started)]);
+      }
+      return out;
+    };
+    // (The process Inspector's box as Herdr shows it now: its width on its spring.)
+    const boxW = () => { const n = w.byId("comet-insp"); return n ? sim.at(n, "w") : 0; };
+    // (Each frame drawn while TAG is set and the box is shown (slid out or a column, or still narrowing): its times judged; a
+    // turn of a true second among them counted.)
+    const bad = [];
+    let tag = null, judged = 0, turned = 0, wantWas = null;
+    { const d0 = w.draw; w.draw = () => { const out = d0(); if (tag && out?.drawn !== false && (!tucked() || boxW() > 0.5)) { judged++; const J = judge(), kw = JSON.stringify(J.map(x => x[2])); if (wantWas !== null && kw !== wantWas) turned++; wantWas = kw; for (const [id, d, want] of J) if (d !== want) bad.push(`(folded) ${tag} +${H().clock - T0} ms (box ${boxW().toFixed(1)} px wide): ${id.split("/").pop()} drawn ${d}, its run ${want}`); } return out; }; }
+    const frames = async ms => { for (let t = 0; t < ms; t += 16) await w.frame(16); };
+    // (How soon cargo's next second turns: its millisecond is far from the layout's own once-a-second refresh here, which
+    // describes the Inspector afresh.)
+    const turnIn = () => { const now = m.now(), p = (m.pic?.procs ?? []).find(x => x.id === "1@1/kiro/cargo"); return p.started + (Math.floor((now - p.started) / 1000) + 1) * 1000 - now; };
+    const waitTurn = async (lo, hi) => { for (let i = 0; i < 300 && !(turnIn() >= lo && turnIn() <= hi); i++) await w.frame(4); assert(turnIn() >= lo && turnIn() <= hi, `(folded) (cargo's second ${lo}-${hi} ms away: ${turnIn()})`); };
+    // (From a fold: the frames while its box narrows (shown wider than half a px), the turns judged meanwhile, how long it took.)
+    const narrowing = async () => { const t0 = H().clock, n0 = turned; wantWas = null; for (let t = 0; t < 1500 && boxW() > 0.5; t += 16) await w.frame(16); return { ms: H().clock - t0, turned: turned - n0 }; };
+    // (The tick's count: its arms (runGen), the Inspector's renders, and the refreshes that describe it again (the layout's
+    // own once a second while a process runs, keepFading: not the tick's).)
+    const IV = m.insp?.view, insps = () => H().renders.get(IV) ?? 0;
+    let refreshes = 0;
+    { const rf = m.refresh; m.refresh = function (what, ...a) { if (what?.insp) refreshes++; return rf.call(this, what, ...a); }; }
+    const mark = () => ({ r: insps(), f: refreshes, g: m.runGen ?? 0 }), since = c => ({ draws: insps() - c.r, refreshes: refreshes - c.f, arms: (m.runGen ?? 0) - c.g, due: m.runDue ?? null });
+    assert(m.list.on() && tucked() && boxW() <= 0.5, `(folded) (565 px: the process Inspector folded into its strip, drawn ${boxW()} px wide: ${JSON.stringify({ column: P().column, open: P().open })})`);
+    await frames(160);
+    // (Folded, 4 s.)
+    tag = "folded";
+    const c0 = mark();
+    await frames(4000);
+    const F0 = since(c0);
+    // (His pointer on the strip: it slides out; its first frame judged as drawn.)
+    tag = "slid out";
+    S.call(w.root, "event", cx => m.list.stripHover("procs", true, cx));
+    await S.settle();
+    w.draw();
+    const n0 = judge().length;
+    assert(!tucked() && n0 === 4, `(folded) (slid out: the four run times drawn: ${n0}, ${JSON.stringify({ column: P().column, open: P().open })})`);
+    const c1 = mark();
+    await frames(3000);
+    const F1 = since(c1);
+    // (The pointer off with cargo's second 180-200 ms away: it folds SLIDE_LET_MS on, and that second turns as its box starts
+    // to narrow.)
+    await waitTurn(180, 200);
+    tag = "sliding back";
+    S.call(w.root, "event", cx => m.list.stripHover("procs", false, cx));
+    for (let t = 0; t < 1000 && !tucked(); t += 16) await w.frame(16);
+    assert(tucked(), "(folded) (the pointer off: folded again)");
+    const fold1 = H().clock, N1 = await narrowing();
+    await frames(Math.max(0, LS.SLIDE_SETTLE_MS + 100 - (H().clock - fold1)));
+    tag = "slid back";
+    const c2 = mark();
+    await frames(3000);
+    const F2 = since(c2);
+    // (The pane made 1000 px wide: a column.)
+    tag = "a column";
+    await w.resize(1000, 700);
+    assert(!tucked() && P().column, `(folded) (1000 px: the process Inspector a column: ${JSON.stringify({ column: P().column, open: P().open })})`);
+    const c3 = mark();
+    await frames(3000);
+    const F3 = since(c3);
+    // (Made 565 px again with cargo's second 20-40 ms away: it folds, and that second turns as the column's box starts to
+    // narrow.)
+    await waitTurn(20, 40);
+    tag = "narrowed";
+    await w.resize(565, 700);
+    assert(tucked(), `(folded) (565 px again: folded: ${JSON.stringify({ column: P().column, open: P().open })})`);
+    const fold2 = H().clock, N2 = await narrowing();
+    await frames(Math.max(0, LS.SLIDE_SETTLE_MS + 100 - (H().clock - fold2)));
+    tag = "narrowed, folded";
+    const c4 = mark();
+    await frames(3000);
+    const F4 = since(c4);
+    tag = null;
+    noErrors(w);
+    // (Folded: the tick armed not once and waiting for nothing; the Inspector drawn only by the refreshes that describe it.)
+    const idle = F => F.arms === 0 && F.due === null && F.draws <= F.refreshes;
+    assert(idle(F0), `(folded) folded at 565 px with four times running, 4 s: the run-time tick armed ${F0.arms} times, ${F0.due === null ? "waiting for nothing" : "waiting"}, the Inspector drawn ${F0.draws} times for ${F0.refreshes} of the layout's own refreshes: no tick while it's drawn 0 px wide`);
+    assert.deepEqual(bad.slice(0, 6), [], `(folded) at each of ${judged} frames its box is shown (slid out from its first frame, sliding back, a column, narrowing), each running time drawn is its run (${bad.length} off)`);
+    assert(N1.turned >= 1 && N2.turned >= 1, `(folded) (a second turned while its box narrowed: ${N1.turned} as it slid back in ${N1.ms} ms, ${N2.turned} as the column narrowed in ${N2.ms} ms)`);
+    // (The tick runs on for as long as the box narrows as Herdr shows it, so a turn late in the narrowing is drawn too.)
+    assert(LS.SLIDE_SETTLE_MS >= Math.max(N1.ms, N2.ms), `(folded) the tick runs on SLIDE_SETTLE_MS (${LS.SLIDE_SETTLE_MS} ms) after a fold, as long as its box narrows (${N1.ms} ms slid back, ${N2.ms} ms narrowed)`);
+    // (Shown, the tick on: about once a second for each of the four times.)
+    const ticking = F => F.arms >= 8 && F.draws - F.refreshes >= 8 && F.draws - F.refreshes <= 4 * 3 + 4;
+    assert(ticking(F1) && ticking(F3), `(folded) slid out, then a column, the tick runs on, 3 s each: armed ${F1.arms} and ${F3.arms} times, the Inspector drawn ${F1.draws} and ${F3.draws} times (${F1.refreshes} and ${F3.refreshes} of them the layout's refreshes) for four times (about once a second each)`);
+    assert(idle(F2) && idle(F4), `(folded) slid back, then narrowed again, its box at 0 px the tick stops, 3 s each: armed ${F2.arms} and ${F4.arms} times, ${F2.due === null && F4.due === null ? "waiting for nothing" : "waiting"}, the Inspector drawn ${F2.draws} and ${F4.draws} times for ${F2.refreshes} and ${F4.refreshes} refreshes`);
+    pass(`(FIX-2Cz) a docked pane 565 px wide (the process Inspector folded into its strip): no run-time tick while it's drawn 0 px wide (armed 0 times in 4 s); slid out, a column at 1000 px, and while its box narrows back (${N1.ms} and ${N2.ms} ms), every running time true at each of ${judged} frames shown (the first slid out too), on the tick (armed ${F1.arms} and ${F3.arms} times in 3 s); folded again, the tick stops`);
+  }
 }
 
 console.log(`${passed} passed`);
