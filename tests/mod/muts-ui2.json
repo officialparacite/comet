@@ -132,10 +132,10 @@
   ""
  ],
  [
-  "H5 tracked before the pane is pointed",
+  "H5 tracked before the pane is pointed (re-aimed FIX-2Cr: its line changed)",
   "main.js",
-  "    if (d.space !== (this.space?.id ?? null)) { closed = this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }\n    setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });",
-  "    setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });\n    if (d.space !== (this.space?.id ?? null)) { closed = this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }"
+  "    if (d.space !== (this.space?.id ?? null)) { closed = this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }\n    setShared(TRACK, again ? { ...again, label: d.label, again: Date.now() } : { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });",
+  "    setShared(TRACK, again ? { ...again, label: d.label, again: Date.now() } : { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });\n    if (d.space !== (this.space?.id ?? null)) { closed = this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }"
  ],
  [
   "H6 no outline",
@@ -174,16 +174,16 @@
   "    this.claim(cx);\n    const d = heapDragOf(), over = inside(e), was = this.heapOver;"
  ],
  [
-  "H12 the label not RAM's",
+  "H12 the label not RAM's (re-aimed FIX-2Cr: its line changed)",
   "main.js",
-  "setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });",
-  "setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.terminal, at: Date.now() });"
+  "{ space: d.space, terminal: d.terminal, label: d.label, at: Date.now() }",
+  "{ space: d.space, terminal: d.terminal, label: d.terminal, at: Date.now() }"
  ],
  [
-  "H13 the track's time the drag's",
+  "H13 the track's time the drag's (re-aimed FIX-2Cr: its line changed)",
   "main.js",
-  "setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });",
-  "setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: d.at });"
+  "{ space: d.space, terminal: d.terminal, label: d.label, at: Date.now() }",
+  "{ space: d.space, terminal: d.terminal, label: d.label, at: d.at }"
  ],
  [
   "H14 the outline and words stay after the release",

@@ -1,0 +1,20 @@
+[
+ [
+  "FXR-46 comment only (must survive)",
+  "nav.js",
+  "// ((FIX-2Cr, item 4) When comet.track V was last let go: its `at`, or a later `again` (the same terminal let go on a pane again:",
+  "// ((FIX-2Cr, item 4) When comet.track V was last let go: its `at`, or a later `again` (that terminal let go on a pane again:"
+ ],
+ [
+  "FXR-42 the re-drop's own time not kept (a pane's end whose close was asked before it forgets the track)",
+  "main.js",
+  "{ ...again, label: d.label, again: Date.now() }",
+  "{ ...again, label: d.label }"
+ ],
+ [
+  "FXR-43 a pane's end reads the track's `at` alone (MERGE-2M2j's rule blind to a re-drop)",
+  "nav.js",
+  "export const trackSince = (v = shared(TRACK)) => Math.max(Number(v?.at) || 0, Number(v?.again) || 0);",
+  "export const trackSince = (v = shared(TRACK)) => Number(v?.at) || 0;"
+ ]
+]

@@ -2783,8 +2783,13 @@ export class Monitor {
     // ((CAP-2Cj) A pane that came back is the one kept from the pick on: what the cap closed goes with the tracking's words.)
     // ((CAP-2Ck, REV-CAP-2Ch's Low 2) Before them: after them, a docked pane's hint line cut it ("· The com…" at 700 px).)
     let closed = null;
+    // ((FIX-2Cr, item 4; the lead's call) The terminal tracked there already, let go again: its track kept, stamp and all (`at`),
+    // so the layout's view of the space kept through a switch still shows that track and the pane's end doesn't forget it (the
+    // review's probe B5: a new `at` made the pane's close drop the layout's tracking chip); AGAIN, this drop's time, for a pane's
+    // end to tell that it was let go after its close was asked (nav.js forgetShown: MERGE-2M2j's rule).)
+    const t0 = trackOf(), again = t0 && t0.space === d.space && t0.terminal === d.terminal ? shared(TRACK) : null;
     if (d.space !== (this.space?.id ?? null)) { closed = this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }
-    setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });
+    setShared(TRACK, again ? { ...again, label: d.label, again: Date.now() } : { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });
     this.say(`${closed ? `${closed} \u00b7 ` : ""}Tracking ${shown(d.label)} in comet: only its comets show (the chip's \u2715 stops it)`, cx);
   }
   untrack(cx) {

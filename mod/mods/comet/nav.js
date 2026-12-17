@@ -55,6 +55,9 @@ export const TRACK = "comet.track";
 export const trackOf = (v = shared(TRACK)) => v && typeof v === "object" && typeof v.space === "string" && v.space && typeof v.terminal === "string" && v.terminal
   ? { space: v.space, terminal: v.terminal, label: typeof v.label === "string" && v.label ? v.label : v.terminal, at: Number.isFinite(Number(v.at)) ? Number(v.at) : 0 } : null;
 export const markOf = () => { const v = shared(MARK); return v && typeof v === "object" && typeof v.space === "string" && v.space ? v.space : null; };
+// ((FIX-2Cr, item 4) When comet.track V was last let go: its `at`, or a later `again` (the same terminal let go on a pane again:
+// main.js heapUp keeps its `at`).)
+export const trackSince = (v = shared(TRACK)) => Math.max(Number(v?.at) || 0, Number(v?.again) || 0);
 // (PS) The space pane PANE sits in (its tab's, by Herdr's panes() and spaces()), or null while Herdr doesn't list it.
 // ((DOCK-2C) Only a cue now: the @ list's words name it; what a pane shows is paneShows().)
 export const sitsIn = pane => {
@@ -1344,7 +1347,7 @@ export class Nav {
   // closingAsked): another view's, which goes on. A pick in a pane that came back closes the other comet panes at once
   // (capTo) and a HEAP row let go on it tracks its terminal in the same turn (main.js heapUp), so the closed pane's end,
   // on the space just picked, forgot the tracking the pick had just begun.)
-  forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id && !(since !== null && Number(t.at) >= since)) setShared(TRACK, null); }
+  forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id && !(since !== null && trackSince() >= since)) setShared(TRACK, null); }
   // ((FIX-2Cq; the lead's call: the same rule as Init's terminals) A pane's view of space ID ended (main.js close, closePane):
   // the terminal tracked there forgotten as forgetShown does, but not while the layout's view of ID, live or kept through a
   // switch (comet.layout under the mark's stamp), shows that same track (layoutShows).

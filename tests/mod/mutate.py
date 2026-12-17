@@ -467,6 +467,10 @@ LIST_SUITES["muts-fix2cr-mark.json"] = "track2c.mjs"
 # ((FIX-2Cr, item 3) The layout's copy following the mark off a space calms that space's place itself, record or not (b2.mjs verify
 # #88: it left api before its record was written).)
 LIST_SUITES["muts-fix2cr-mark-b2.json"] = "b2.mjs"
+# ((FIX-2Cr, item 4; the lead's call) The tracked terminal let go on a pane again keeps its track's stamp (main.js heapUp: track2c.mjs
+# 37h), and its own time for MERGE-2M2j's rule (comet.track's `again`, nav.js trackSince: cap2c.mjs 43 (c2)).)
+LIST_SUITES["muts-fix2cr-redrop.json"] = "track2c.mjs"
+LIST_SUITES["muts-fix2cr-redrop-cap.json"] = "cap2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
