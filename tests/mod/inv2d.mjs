@@ -5,31 +5,48 @@
 //       the tree's nodes look at no more than SCAN_PER (4) kids an entry of the picture: (a) a look-alike, one folder of 3,000
 //       numbered folders in 120 groups, each holding a live file; (b) his reel (COMET_REEL), INV-2D's replay of picture 2496's
 //       tree stage in the pane back from comet's layout. A filter per group looked at 469,994 kids there (4,139 entries).
+//    2. (F2) A staged picture with COLD_SPLIT (1,000) or more live paths beyond the drawn layout's is laid out over the cold
+//       turns (main.js splitsCold), each tree turn taking at most GROW_MOST (1,500) live paths more than the layout it's made
+//       from, and ends as the same picture laid out in one turn (JUMPS.on false: the rule before) draws it, the drawn layout's
+//       fold-back memory kept: the layout's rows when it's first drawn, then at every frame the tree's rows, the kind chips and
+//       the files Inspector's head as drawn. (a) A look-alike: a pane drawing ~1,150 live paths, a gray row of its fold-back
+//       memory and a busy fold of 45 files takes a picture with 3,000 more and that fold down to 35 (folded still, as a folder
+//       that was); (b) his reel: INV-2D's replay, A (2496 in the pane back, from 603 live paths)
+//       and B (the whole picture 2500 asked after a cut job's undoing, from 0), each stage's turn of the jumped picture under
+//       TURN_MS (15 ms) in node, node's collections taken out (the commit and the turns after it are timed and shown, not
+//       judged: there the chips' counts of ~3,900 waiting files take 9-20 ms on this branch, the tree's work none); (c) a
+//       picture that jumps no further makes no pass over its entries (JUMPS.passes: its change log says so), on the look-alike
+//       and on his reel's pictures before the switch back; one with 1,500 new entries, 500 of them live, isn't split; (d) a
+//       jump's chain cut after its first stage and undone: the next picture, the same jump, split.
 // The replay (his reel only): the pane docked beside a terminal (Busy folders open off, Row life 10, Dead boxes go) takes
 // pictures 2467-2478 as the run's fake comet-core served them (the reel's pictures 85-96, each moved to the time it was made);
 // the switch to comet's layout (1248.81 s) comes before 2478's answer, which the pane takes off screen; comet's layout copy
 // takes 2485, 2489 and 2496 (reel 103, 107, 114) into the space's Feed; the switch back (1258.58 s) ends the copy, and the
 // pane's loop takes the Feed's 2496 in stages, as the run's cloud took every picture (takeStaged's rule fed the cloud's slower
-// work: the picture before as STAGE_WORK_MS).
+// work: the picture before as STAGE_WORK_MS). B: that picture's chain stopped after its first stage (Herdr's cut, here before
+// its tree, so both ways start from the same drawn layout), the marks a cut leaves set at 1259.686 s, the job's undoing asking
+// a whole picture: 2500 (reel 118), at 1260.093 s.
 //   node tests/mod/inv2d.mjs        (COMET_REEL=<his reel's folder>, read where it is: the replay too; INV2D_ONLY=n: one section,
-//   INV2D_PART=letters: those of its parts)
+//   INV2D_PART=letters: those of its parts; INV2D_MS=ms)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { world, S, loadMod, herdrDrawsAll } from "./harness.mjs";
+import { performance, PerformanceObserver } from "node:perf_hooks";
+import { world, S, loadMod, text, herdrDrawsAll } from "./harness.mjs";
 // (Every world here draws only what Herdr draws: stub.mjs drawnNow.)
 herdrDrawsAll();
 
 const mod = await loadMod(), FK = await import(new URL("./fakecore.mjs", import.meta.url).href);
-const MP = mod.main.Monitor.prototype;
+const MP = mod.main.Monitor.prototype, JUMPS = mod.main.JUMPS ?? null, COLD_SPLIT = 1000;
 const REEL = process.env.COMET_REEL ?? null, ONLY = process.env.INV2D_ONLY ? Number(process.env.INV2D_ONLY) : null, PART = process.env.INV2D_PART ?? null;
 const on = (n, p = null) => (ONLY === null || ONLY === n) && (PART === null || p === null || PART.includes(p));
-const SCAN_PER = 4;
+const SCAN_PER = 4, GROW_MOST = 1500, TURN_MS = Number(process.env.INV2D_MS ?? 15);
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+const jumps = v => { if (JUMPS) JUMPS.on = v; };
 
 // ---- What planOf's filters look at: every Array.prototype.filter over the tree's nodes (tree.js mk: a place, its kids and its
 // entries) while a tree layout is made (main.js treeLay, treeHalf), counted by the nodes it went over.
@@ -38,64 +55,176 @@ let SCAN = null;
 Array.prototype.filter = function (f, t) { if (SCAN !== null && this.length > 0 && isNode(this[0])) SCAN.n += this.length; return AF.call(this, f, t); };
 const entriesOf = pic => (pic?.files?.length ?? 0) + (pic?.outside?.length ?? 0);
 const pathsOf = L => L?.mode === "tree" && L.rowOf instanceof Map ? L.rowOf.size : 0;
-// (Each tree layout a view makes while LAYS_ON: its picture, the kids looked at, its layout before's live paths and its own.)
+// (Each tree layout a view makes while REC: its picture, the kids looked at, its layout before's live paths and its own.)
 const LAYS = [];
-let LAYS_ON = false;
+let REC = false;
 {
   const lay0 = MP.treeLay, half0 = MP.treeHalf;
   MP.treeLay = function (pic, now, T, vis, cx) {
-    if (!LAYS_ON) return lay0.call(this, pic, now, T, vis, cx);
-    const B0 = this.layHalf ?? (this.L?.held ? this.treeReal : this.L), was = SCAN, s = SCAN = { n: 0 };
-    try { return lay0.call(this, pic, now, T, vis, cx); } finally { SCAN = was; LAYS.push({ how: "whole", form: this.form, seq: Number(pic?.seq), entries: entriesOf(pic), before: pathsOf(B0), after: pathsOf(this.treeReal), scanned: s.n }); }
+    if (!REC) return lay0.call(this, pic, now, T, vis, cx);
+    // (Its layout before's paths counted first: a layout made from its parts patches their rowOf in place.)
+    const before = pathsOf(this.layHalf ?? (this.L?.held ? this.treeReal : this.L)), was = SCAN, s = SCAN = { n: 0 };
+    try { return lay0.call(this, pic, now, T, vis, cx); } finally { SCAN = was; LAYS.push({ how: "whole", form: this.form, seq: Number(pic?.seq), entries: entriesOf(pic), before, after: pathsOf(this.treeReal), scanned: s.n }); }
   };
   MP.treeHalf = function (St, T, share) {
-    if (!LAYS_ON) return half0.call(this, St, T, share);
-    const was = SCAN, s = SCAN = { n: 0 };
+    if (!REC) return half0.call(this, St, T, share);
+    const before = pathsOf(St.half), was = SCAN, s = SCAN = { n: 0 };
     let L1 = null;
-    try { return (L1 = half0.call(this, St, T, share)); } finally { SCAN = was; LAYS.push({ how: `part ${share}`, form: this.form, seq: Number(St.pic?.seq), entries: entriesOf(St.pic), before: pathsOf(St.half), after: pathsOf(L1), scanned: s.n }); }
+    try { return (L1 = half0.call(this, St, T, share)); } finally { SCAN = was; LAYS.push({ how: `part ${share}`, form: this.form, seq: Number(St.pic?.seq), entries: entriesOf(St.pic), before, after: pathsOf(L1), scanned: s.n }); }
   };
 }
 const sayLay = x => `${x.how} of ${x.seq}: ${x.scanned} kids looked at for ${x.entries} entries, ${x.before} -> ${x.after} live paths`;
+// ---- Each top-level piece of a view's work while REC (a stage, a commit, a take, a relayout, a cut job's undoing, a timer's
+// counts...), timed in node with node's own collections inside it taken out: {lab, form, seq, ms}.
+const TURNS = [], GCS = [];
+new PerformanceObserver(l => { for (const e of l.getEntries()) GCS.push([e.startTime, e.startTime + e.duration]); }).observe({ entryTypes: ["gc"] });
+const gcIn = (a, b) => { let g = 0; for (const [g0, g1] of GCS) if (g0 < b && g1 > a) g += Math.min(b, g1) - Math.max(a, g0); return g; };
+{
+  let depth = 0;
+  const time = (name, labOf) => {
+    const f = MP[name];
+    if (typeof f !== "function") return;
+    MP[name] = function (...a) {
+      if (!REC || depth > 0) { depth++; try { return f.apply(this, a); } finally { depth--; } }
+      depth++;
+      const t0 = performance.now();
+      try { return f.apply(this, a); } finally {
+        depth--;
+        const t1 = performance.now(), St = labOf ? a[0] : null;
+        TURNS.push({ lab: labOf ? labOf(a) : name, form: this.form, seq: Number((St?.pic ?? this.pic)?.seq), ms: t1 - t0 - gcIn(t0, t1) });
+      }
+    };
+  };
+  time("stageRun", a => `stage:${a[1]}${a[0]?.relay ? " (a relayout's)" : ""}`);
+  time("stageCommit", a => `commit${a[0]?.relay ? " (a relayout's)" : ""}`);
+  for (const n of ["take", "relayout", "refresh", "counts", "alertCount", "cutOff", "loopCheck", "lifeEnds", "flowTake", "describe", "filesDescribe", "seenAgain", "drawnAgain", "warmRows"]) time(n);
+}
+// ---- Each of splitsCold's answers on a picture's tree stage (a staged picture's first tree turn): the view, the picture,
+// whether it was a jump split (St.jump), and the passes over the entries it made (JUMPS.passes).
+const COLDS = [];
+{
+  const f = MP.splitsCold;
+  MP.splitsCold = function (St) {
+    const p0 = JUMPS?.passes ?? 0, r = f.call(this, St);
+    if (Array.isArray(St?.times)) COLDS.push({ form: this.form, seq: Number(St.pic?.seq), cold: r && !St.jump, jump: Boolean(r && St.jump), passes: (JUMPS?.passes ?? 0) - p0 });
+    return r;
+  };
+}
+// ---- What a pane draws at a frame: the jumped picture's layout's rows (once a layout), the tree's rows as drawn (id and
+// words), the kind chips and the files Inspector's head (busy2c 5's readers).
+const rowSig = L => (L?.rows ?? []).map(r => [r.key, r.depth, r.kind, r.name, r.gray ? 1 : 0, r.live ? 1 : 0, r.busy ? 1 : 0, r.members?.length ?? 0, r.group ? 1 : 0, r.more ?? 0, r.open ? 1 : 0].join("|"));
+const numOf = n => { const t = String(text(n) ?? "").replace(/[^0-9]/g, ""); return t === "" ? null : Number(t); };
+const drawnOf = view => {
+  const all = S.tree(view).all, byId = id => all.find(n => S.idOf(n) === id) ?? null;
+  const chip = k => { for (const id of [`top-kind:${k}`, `strip-kind:${k}`]) { const n = byId(id); if (n) return numOf(n); } return null; };
+  const head = byId("files-head"), strip = byId("list-strip:files"), stripK = strip ? (strip.kidsResolved ?? strip.kids ?? []).filter(x => x && typeof x === "object")[1] : null;
+  const rows = all.filter(n => String(S.idOf(n) ?? "").startsWith("row:")).map(n => `${S.idOf(n)}=${text(n)}`).sort();
+  return { chips: ["read", "write", "new", "gone"].map(chip), head: head ? numOf(head) : stripK ? numOf(stripK) : null, rows };
+};
+// (Two ways' frames of one scene compared from the first frame each drew picture SEQ: the layout's rows then, and every frame's
+// drawing from then on at the same times. Null: the same.)
+const sameFrames = (X, Y, seq) => {
+  const fx = X.frames.slice(Math.max(0, X.frames.findIndex(f => f.seq === seq))).filter(f => f.seq >= seq), fy = Y.frames.slice(Math.max(0, Y.frames.findIndex(f => f.seq === seq))).filter(f => f.seq >= seq);
+  if (!fx.length || !fy.length) return `one way never drew ${seq} (${fx.length} and ${fy.length} frames)`;
+  const sx = fx[0].sig, sy = fy[0].sig;
+  if (JSON.stringify(sx) !== JSON.stringify(sy)) {
+    const a = new Set(sx), b = new Set(sy), only = (p, q) => [...p].filter(x => !q.has(x)).map(x => x.split("|").slice(1).join("|")).slice(0, 3);
+    return `its first layout drawn: ${sx.length} rows (${sx.filter(r => r.split("|")[4] === "1").length} gray) against ${sy.length} (${sy.filter(r => r.split("|")[4] === "1").length} gray); only this way: ${only(a, b).join("; ")}; only the other: ${only(b, a).join("; ")}`;
+  }
+  const by = new Map(fy.map(f => [f.at, f]));
+  let n = 0, bad = 0, first = null;
+  for (const f of fx) {
+    const g = by.get(f.at);
+    if (!g) continue;
+    n++;
+    for (const k of ["chips", "head", "rows"]) if (JSON.stringify(f.d[k]) !== JSON.stringify(g.d[k])) { bad++; first ??= `${k} at +${f.at - fx[0].at} ms: ${k === "rows" ? `${f.d.rows.length} rows drawn against ${g.d.rows.length}, e.g. ${f.d.rows.filter(x => !g.d.rows.includes(x))[0] ?? "-"} / ${g.d.rows.filter(x => !f.d.rows.includes(x))[0] ?? "-"}` : `${JSON.stringify(f.d[k])} against ${JSON.stringify(g.d[k])}`}`; break; }
+  }
+  FRAMES_SEEN = n;
+  return n < 5 ? `only ${n} frames at the same time` : bad ? `${bad} of ${n} frames differ, first ${first}` : null;
+};
+let FRAMES_SEEN = 0;
 
-// ---- 1a. The look-alike: one folder of 3,000 numbered folders in 120 groups (`ab-…` style names: letters, then the number),
-// each holding a file rg read within the last 5 s; a docked pane, Busy folders open off (the folder folds busy; its plan is
-// still made for its live rows).
+// ---- The look-alikes' pictures.
 const HOME = "/Users/owner", TMP = "/private/var/folders/00/owner/T", T0 = 1_800_000_000_000;
 const al = n => { let s = ""; do { s = String.fromCharCode(97 + n % 26) + s; n = Math.floor(n / 26); } while (n > 0); return s; };
 const PROC = { tab: "1", agent: "kiro", terminal: "t1", files: [], trail: [], places: [], skipped: 0, read: 0, written: 0, read_out: 0, written_out: 0, outside: false, last30: { read: new Array(30).fill(0), written: new Array(30).fill(0) } };
 const SPL = { id: "sp7d1e3a5c9b2f4e6081a3c5e7d9b1f2a4", name: "lk", folder: `${HOME}/work/lk` };
+// (Picture K, every 500 ms: 12 space files; O.small live reads in 20 folders under ~/.cache/small (re-read each picture);
+// O.groups x O.per numbered folders under ~/.cache/many, each holding a file rg read within 5 s before O.manyAt (its time); O.keep: the space's
+// docs/a.md, read before picture 0 alone (its folder a first-level row: fold back's gray once its Row life ran out); O.old: from picture 10 on, 1,500 files of ~/.cache/old, 500 of them read just
+// before picture 10, the rest a minute before; O.hold: 45 files of the space's hold folder read at every picture (a busy fold;
+// a space's folder never folds, so it never folds them back), only 35 from picture O.hold on (between BUSY_OPEN and BUSY_AT:
+// folded still for a folder that was).)
 const lookPic = (k, o = {}) => {
-  const at = T0 + k * 500, groups = o.groups ?? 120, per = o.per ?? 25, files = [], outside = [];
+  const at = T0 + k * 500, groups = o.groups ?? 0, per = o.per ?? 25, files = [], outside = [];
   for (let i = 0; i < 12; i++) files.push({ path: `src/m${i % 3}/f${i}.rs`, did: "read", last: at - 1000 - i * 50, who: [["k-0@1", "read", 1, at - 1000 - i * 50]] });
+  for (let j = 0; j < (o.small ?? 0); j++) { const t = at - 100 - (j * 7) % 400; outside.push({ path: `${HOME}/.cache/small/${al(j % 20)}/f${al(j)}.o`, did: "read", last: t, who: [["rg-1@1", "read", 1, t]] }); }
+  if (o.keep) { const t = T0 - 100; files.push({ path: "docs/a.md", did: "read", last: t, who: [["k-0@1", "read", 1, t]] }); }
+  if (o.hold) for (let j = 0; j < (k >= o.hold ? 35 : 45); j++) { const t = at - 150 - j * 3; files.push({ path: `hold/h${al(j)}.o`, did: "read", last: t, who: [["rg-1@1", "read", 1, t]] }); }
+  if (o.old && k >= 10) for (let j = 0; j < 1500; j++) { const t = j < 500 ? T0 + 10 * 500 - 300 : T0 - 60000; outside.push({ path: `${HOME}/.cache/old/${al(j % 30)}/g${al(j)}.o`, did: "read", last: t, who: [["rg-1@1", "read", 1, t]] }); }
   for (let g = 0; g < groups; g++) for (let n = 0; n < per; n++) {
-    const t = at - 200 - ((g * per + n) * 37) % 4800, p = `${HOME}/.cache/many/${al(g + 26)}${n}/f.o`;
+    const t = (o.manyAt ?? at) - 200 - ((g * per + n) * 37) % 4800, p = `${HOME}/.cache/many/${al(g + 26)}${n}/f.o`;
     outside.push({ path: p, did: "read", last: t, who: [["rg-1@1", "read", 1, t]] });
   }
   const procs = [{ ...PROC, id: "k-0@1", pid: 100, name: "kiro", argv: ["kiro"], argc: 1, parent: null, running: true, started: T0 - 60000, ended: null, count: 1, at: files[0].path, files: [[files[0].path, 1, at - 1000]] },
-    { ...PROC, id: "rg-1@1", pid: 200, name: "rg", argv: ["rg", "x"], argc: 2, parent: "k-0@1", running: true, started: at - 5000, ended: null, count: 1, at: null, files: outside.slice(0, 50).map(e => [e.path, 1, e.last]) }];
+    { ...PROC, id: "rg-1@1", pid: 200, name: "rg", argv: ["rg", "x"], argc: 2, parent: "k-0@1", running: true, started: T0 - 5000, ended: null, count: 1, at: null, files: outside.slice(0, 50).map(e => [e.path, 1, e.last]) }];
   return { comet: 1, kind: "picture", seq: 100 + k, at, run: 7, space: { ...SPL, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 7, depth_all: 7 }, files, outside, procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0 };
 };
-const paneWorld = async (SP, P0, shared = {}) => {
+const paneWorld = async (SP, P0, o = {}) => {
   const PANES = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-  const w = await world({ spaces: [SP], start: false, history: 0, props: {}, panes: PANES, claim: false, opened: [SP.id], ...(shared.zoom ? { zoom: shared.zoom } : {}), ...(shared.clock !== undefined ? { clock: shared.clock } : {}),
+  const w = await world({ spaces: [SP], start: false, history: 0, props: {}, panes: PANES, claim: false, opened: [SP.id], ...(o.zoom ? { zoom: o.zoom } : {}), ...(o.clock !== undefined ? { clock: o.clock } : {}),
     focused: { space: SP.id, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" },
-    shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: SP.id } }, "comet.mark": { space: SP.id, at: 1 }, "comet.show.busy": false, "comet.dead": "go", ...(shared.values ?? {}) } });
+    shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: SP.id } }, "comet.mark": { space: SP.id, at: 1 }, "comet.show.busy": false, "comet.dead": "go", ...(o.values ?? {}) } });
   const core = w.core, series = new Map();
   core.e8 = true;
   core.series = { get: k => { let X = series.get(k); if (!X) series.set(k, X = FK.changesSeries([60000, 4])); return X; }, set: (k, v) => series.set(k, v), clear: () => series.clear(), has: k => series.has(k) };
-  if (shared.clock === undefined) w.h.clock = P0.at;
+  if (o.clock === undefined) w.h.clock = P0.at;
   core.push(P0);
   return w;
 };
 const spaceOf = s => ({ id: s.id, index: 1, name: s.name ?? "sp", named: true, folder: s.folder, machine: null, branch: "main", active: true, status: "working", tabs: [{ id: "tb1", index: 1, name: "1", active: true }] });
+// (The takes as the run's cloud made them (STAGED): every picture in stages, the picture before taken as STAGE_WORK_MS of work
+// for the at-once rule alone.)
+let STAGED = false;
+{
+  const f = MP.takeStaged;
+  MP.takeStaged = function (pic, cx) { if (!STAGED) return f.call(this, pic, cx); const w0 = this.workWas; if (!(w0 >= 12)) this.workWas = 12; try { return f.call(this, pic, cx); } finally { if (this.workWas === 12) this.workWas = w0; } };
+}
+// (A cut job (CUTTING: {seq}): the pane's first stage of picture SEQ runs, then its chain goes on no more (its next gap never
+// ends); cutMarks sets the marks Herdr's cut of a stage leaves (stage.js stageIn's swap), so a render's cutSeen and cutOff undo
+// it as in the run, asking a whole picture.)
+let CUTTING = null;
+{
+  const run0 = MP.stageRun, gap0 = MP.stageGap;
+  MP.stageRun = function (St, name, cx) {
+    const r = run0.call(this, St, name, cx);
+    if (CUTTING && !CUTTING.St && this.form === "pane" && !St.relay && Number(St.pic?.seq) === CUTTING.seq) { CUTTING.St = St; St.inv2dCut = true; }
+    return r;
+  };
+  MP.stageGap = function (St, cx, name) { return St?.inv2dCut ? new Promise(() => {}) : gap0.call(this, St, cx, name); };
+}
+const cutMarks = m => {
+  const ST = ["pic", "L", "hues", "T", "base", "got", "treeReal", "countsFor", "filesCache", "filesKept"], LOC = ["filesScroll", "filesGlide"], FKS = ["last", "lastPic", "drawn", "going", "good"];
+  const keep = {}, local = {}, fkeep = {};
+  for (const k of ST) keep[k] = m[k];
+  for (const k of LOC) local[k] = m[k];
+  if (m.filters) for (const k of FKS) fkeep[k] = m.filters[k];
+  m.swap = { St: CUTTING.St, keep, local, fkeep, hs: null };
+};
+// (A pane's frames while REC: its clock, the picture drawn, the layout's rows when the layout is new, what's drawn.)
+const framer = (w, view, frames) => { let L = null, sig = null; return () => { const m = view.monitor; if (!REC || w.h.dead.has(view)) return; if (m.L !== L) { L = m.L; sig = rowSig(L); } frames.push({ at: w.h.clock, seq: Number(m.pic?.seq), sig, d: drawnOf(view) }); }; };
+
+// ---- 1a. The look-alike: one folder of 3,000 numbered folders in 120 groups (`ab-…` style names: letters, then the number),
+// each holding a file rg read within the last 5 s; a docked pane, Busy folders open off (the folder folds busy; its plan is
+// still made for its live rows).
 if (on(1, "a")) {
-  const P0 = lookPic(0), w = await paneWorld(spaceOf(SPL), P0);
-  LAYS.length = 0; LAYS_ON = true;
+  const P0 = lookPic(0, { groups: 120 }), w = await paneWorld(spaceOf(SPL), P0);
+  LAYS.length = 0; REC = true;
   const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
   const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); };
   await fr(); await w.resize(700, 800); await fr(200);
-  for (let k = 1; k <= 2; k++) { w.core.push(lookPic(k)); w.core.pictures.splice(0, w.core.pictures.length - 1); for (let i = 0; i < 12; i++) await fr(50); }
-  LAYS_ON = false;
+  for (let k = 1; k <= 2; k++) { w.core.push(lookPic(k, { groups: 120 })); w.core.pictures.splice(0, w.core.pictures.length - 1); for (let i = 0; i < 12; i++) await fr(50); }
+  REC = false;
   noErrors(w);
   const m = pane.monitor, L = m.L, busy = (L?.rows ?? []).filter(r => r?.busy);
   const mine = LAYS.filter(x => x.form === "pane" && x.entries >= 3000);
@@ -105,14 +234,68 @@ if (on(1, "a")) {
   pass(`1a. a folder of 3,000 numbered folders in 120 groups: each of ${mine.length} tree layouts looked at ${Math.min(...mine.map(x => x.scanned))}-${Math.max(...mine.map(x => x.scanned))} kids over ${mine[0].entries} entries (at most ${SCAN_PER} an entry)`);
 }
 
+// ---- 2a. The look-alike's jump: a pane drawing ~600 live paths (and the space's docs folder, read before the first picture
+// alone: gray in its fold-back memory once its Row life ran out) takes, 11 s on, a picture with 3,000 more (rg's reads of 120 groups of
+// numbered folders) and 10 files fewer in the space's hold folder (busy: 45 live files, 35 then); every picture in stages. 5.5 s before,
+// a picture brought 1,500 new entries, only 500 of them live (one pass over the entries, no split). Each way once: the jump
+// split (JUMPS.on) and the rule before (in one turn).
+async function lookJump(split, o = {}) {
+  jumps(split);
+  const J = 22, P0 = lookPic(0, { small: 600, keep: true, old: true, hold: J }), w = await paneWorld(spaceOf(SPL), P0), frames = [], split0 = JUMPS?.split ?? 0;
+  const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
+  const look = framer(w, pane, frames);
+  let marked = false;
+  const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); if (CUTTING?.St && !marked) { cutMarks(pane.monitor); marked = true; } };
+  STAGED = true;
+  await fr(); await w.resize(700, 800); await fr(200);
+  const passes = [];
+  for (let k = 1; k <= J + 8; k++) {
+    const p = lookPic(k, { small: 600, keep: true, old: true, hold: J, groups: k >= J ? 120 : 0, manyAt: T0 + J * 500 });
+    await fr(Math.max(0, p.at - w.h.clock));
+    const p0 = JUMPS?.passes ?? 0;
+    if (k === J) { LAYS.length = 0; TURNS.length = 0; REC = true; if (o.cut) CUTTING = { seq: 100 + J, St: null }; }
+    w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
+    for (let i = 0; i < 9; i++) await fr(50);
+    if (k < J) passes.push((JUMPS?.passes ?? 0) - p0);
+  }
+  REC = false; STAGED = false; CUTTING = null;
+  noErrors(w);
+  jumps(true);
+  return { w, m: pane.monitor, cuts: pane.monitor.cuts ?? 0, frames, all: LAYS.filter(x => x.form === "pane"), lays: LAYS.filter(x => x.form === "pane" && x.seq === 100 + J), turns: TURNS.filter(x => x.form === "pane").slice(), passes, splits: (JUMPS?.split ?? 0) - split0, seq: 100 + J };
+}
+if (on(2, "a")) {
+  const X = await lookJump(true), Y = await lookJump(false);
+  const gray = s => s.filter(r => r.split("|")[4] === "1").length, sig = Y.frames.find(f => f.seq === Y.seq)?.sig ?? [], one = Y.lays[0], parts = X.lays.slice(0, 4);
+  const hold = sig.find(r => r.split("|")[0] === "hold")?.split("|") ?? null;
+  assert(gray(sig) >= 1 && hold?.[6] === "1" && hold?.[7] === "35" && one && one.after - one.before >= 2500, `(2a: the scene: in one turn the jump is laid out ${one ? sayLay(one) : "-"}, ${gray(sig)} gray rows of its fold-back memory, the hold folder ${hold ? `busy ${hold[6]} of ${hold[7]}` : "not a row"})`);
+  const over = parts.filter(x => x.after - x.before > GROW_MOST || x.scanned > SCAN_PER * x.entries);
+  assert(parts.length === 4 && parts.slice(0, 3).every(x => x.how.startsWith("part")) && parts[3].how === "whole" && !over.length, `(2a: the jump's tree turns: ${parts.map(sayLay).join("; ")}${over.length ? `; over: ${over.map(sayLay).join("; ")}` : ""})`);
+  const d = sameFrames(X, Y, X.seq);
+  assert(d === null, `(2a: the jump split against it laid out in one turn: ${d})`);
+  // (2c's look-alike: the one pass at the picture of 1,500 new entries (10), none at the others, the jump alone split.)
+  assert(X.splits === 1 && X.passes.every((n, i) => n === (i + 1 === 10 ? 1 : 0)), `(2c: passes over a picture's entries before the jump, by picture: ${X.passes.join(",")}; jumps split ${X.splits})`);
+  pass(`2a. a pane drawing ${one.before} live paths, ${gray(sig)} gray row and a busy fold of 45 takes ${one.after} (that fold 35, folded still): 4 tree turns (${parts.map(x => `+${x.after - x.before}`).join(", ")}), drawn as in one turn from its first frame (${FRAMES_SEEN} frames: its layout's rows, then the tree's rows, the chips and the files head)`);
+  pass(`2c. the look-alike: one pass over the entries, at the picture of 1,500 new entries (500 live: not split), none at the 20 others before the jump; the jump alone split`);
+}
+// ---- 2d. A jump's chain cut after its first stage (its visible set made: its change log against the picture before) and
+// undone (cutOff: the drawn picture laid out again, its visible pass feeding it again; a whole picture asked): the next picture
+// the pane takes brings the same jump with a few changes, and is split (its log follows the drawn layout's, laid out again,
+// and names the jump's entries).
+if (on(2, "d")) {
+  const X = await lookJump(true, { cut: true }), S = X.all.find(x => x.seq > X.seq)?.seq ?? null, parts = X.all.filter(x => x.seq === S).slice(0, 4), over = parts.filter(x => x.after - x.before > GROW_MOST);
+  assert(X.cuts === 1 && S !== null && !X.all.some(x => x.seq === X.seq), `(2d: the cut undone ${X.cuts}, the next picture laid out ${S}, the one cut laid out ${X.all.filter(x => x.seq === X.seq).length} times)`);
+  assert(parts.length === 4 && parts.slice(0, 3).every(x => x.how.startsWith("part")) && !over.length, `(2d: picture ${S}'s tree turns after the cut: ${parts.map(sayLay).join("; ")})`);
+  pass(`2d. a jump's chain cut after its first stage: the next picture (${S - X.seq} on) split, 4 tree turns (${parts.map(x => `+${x.after - x.before}`).join(", ")})`);
+}
+
 // ---- The replay (his reel): the run's served pictures (seq: the reel's picture, when it was made, its clock, when its answer
 // came; seconds from the run's start).
 const BASE = 1_797_517_705_087, RUNID = 1797517694944000;
 const SERVED = new Map([[2467, [85, 1243.120, 1243.443, 1243.535]], [2471, [89, 1245.126, 1245.402, 1245.530]], [2474, [92, 1246.632, 1246.887, 1247.014]],
   [2475, [93, 1247.154, 1247.641, 1247.770]], [2478, [96, 1248.654, 1248.848, 1248.998]], [2485, [103, 1252.171, 1252.738, 1252.845]],
   [2489, [107, 1254.183, 1254.470, 1254.556]], [2496, [114, 1257.711, 1258.148, 1258.252]], [2500, [118, 1259.743, 1260.032, 1260.093]]]);
-const wall = s => Math.round(BASE + s * 1000), runOf = ms => (ms - BASE) / 1000;
-const PANE_SEQS = [2467, 2471, 2474, 2475, 2478], LAY_SEQS = [2485, 2489, 2496], SW1 = 1248.808, SW2 = 1258.579;
+const wall = s => Math.round(BASE + s * 1000);
+const PANE_SEQS = [2467, 2471, 2474, 2475, 2478], LAY_SEQS = [2485, 2489, 2496], SW1 = 1248.808, SW2 = 1258.579, CUT_AT = 1259.686, WHOLE = 2500;
 const shift = (o, at, d) => Array.isArray(o) ? o.map(v => shift(v, at, d)) : o && typeof o === "object" ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, shift(v, at, d)]))
   : typeof o === "number" && Math.abs(o - at) < 30 * 86400000 ? o + d : o;
 const reelPic = seq => {
@@ -122,57 +305,91 @@ const reelPic = seq => {
   p.at = wall(at); p.seq = seq; p.run = RUNID; p.space = { ...(p.space ?? {}), always: false };
   return { comet: 1, kind: "picture", ...p };
 };
-// (One replay: what the pane laid out from the switch back on (LAYS), its end.)
-async function replay({ end = 1260.5 } = {}) {
-  const P0 = reelPic(PANE_SEQS[0]);
+// (One replay, the jump split (SPLIT) or as before: the pane's layouts, turns and frames from the switch back on.)
+async function replay({ split = true, cut = false, end = cut ? 1263.0 : 1260.5 } = {}) {
+  jumps(split);
+  const P0 = reelPic(PANE_SEQS[0]), frames = [], passes0 = JUMPS?.passes ?? 0;
+  COLDS.length = 0;
   const w = await paneWorld(spaceOf(P0.space), P0, { zoom: 0.75, clock: wall(SERVED.get(PANE_SEQS[0])[3]) - 50,
     values: { "comet.show.wrappers": true, "comet.rowlife": 10, "comet.try": { family: false, wrappers: true }, "comet.ticks": { tick_s: 0.25, start: 10, feed: 5 }, layout: "ram" } });
   const core = w.core;
   const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
-  const m = pane.monitor;
-  let paneShown = true, lay = null, layShown = false, switched = false;
-  const drawAll = async () => { await S.settle(); if (paneShown && !w.h.dead.has(pane)) S.draw(pane); if (lay && layShown && !w.h.dead.has(lay)) S.draw(lay); await S.settle(); };
-  const frame = async ms => { await S.settle(); if (ms) await S.advance(ms); await drawAll(); };
-  const until = async at => { while (w.h.clock + 100 < at) await frame(100); if (at > w.h.clock) await frame(at - w.h.clock); };
+  const m = pane.monitor, look = framer(w, pane, frames);
+  let paneShown = true, lay = null, layShown = false, switched = false, marked = false, pushed = false;
   const push = seq => { core.push(reelPic(seq)); core.pictures.splice(0, core.pictures.length - 1); for (const a of [core.calls, core.unfolds, core.changesGiven, w.h.events, w.h.execs, w.h.setProps, w.h.reads]) if (Array.isArray(a) && a.length > 60) a.splice(0, a.length - 30); };
+  const tick = () => {
+    if (!cut || CUTTING === null) return;
+    // (B: the marks at CUT_AT; comet-core's answer to the whole picture asked then waits for 2500's time.)
+    if (CUTTING.St && !marked && w.h.clock >= wall(CUT_AT)) { cutMarks(m); marked = true; core.sleep.next = Math.max(0, wall(SERVED.get(WHOLE)[3]) - w.h.clock); }
+    if (marked && !pushed && w.h.clock >= wall(SERVED.get(WHOLE)[3]) - 15) { push(WHOLE); pushed = true; }
+    if (pushed && core.sleep.next && w.h.clock > wall(SERVED.get(WHOLE)[3]) + 5) core.sleep.next = 0;
+  };
+  const drawAll = async () => { await S.settle(); if (paneShown && !w.h.dead.has(pane)) { S.draw(pane); look(); } if (lay && layShown && !w.h.dead.has(lay)) S.draw(lay); await S.settle(); };
+  const frame = async ms => { await S.settle(); if (ms) await S.advance(ms); tick(); await drawAll(); };
+  const until = async at => { while (w.h.clock + 100 < at) await frame(100); if (at > w.h.clock) await frame(at - w.h.clock); };
   const toComet = async () => {
     switched = true;
     S.setShared("layout", "comet"); paneShown = false;
     lay = S.open(mod.main.default, {}); layShown = true;
     const was = w.root; w.root = lay; await w.frame(); await w.resize(1512 * 0.75, 814 * 0.75); w.root = was;
   };
+  STAGED = true;
   await frame(); await w.resize(605 * 0.75, 775 * 0.75); await frame(100);
   for (const seq of PANE_SEQS.slice(1)) { const t = wall(SERVED.get(seq)[3]); if (!switched && t > wall(SW1)) { await until(wall(SW1)); await toComet(); } await until(t); push(seq); await frame(0); await frame(16); }
   if (!switched) { await until(wall(SW1)); await toComet(); }
   for (const seq of LAY_SEQS) { await until(wall(SERVED.get(seq)[3])); push(seq); await frame(0); await frame(16); }
   await until(wall(SW2));
-  const feed = lay?.monitor?.pic?.seq ?? null, held = m.pic?.seq ?? null, heldPaths = pathsOf(m.L);
-  // (The switch back: the layout copy ends, the pane drawn again; what it lays out from here on is recorded.)
-  LAYS.length = 0; LAYS_ON = true;
+  const feed = lay?.monitor?.pic?.seq ?? null, held = m.pic?.seq ?? null, heldPaths = pathsOf(m.L), passes = (JUMPS?.passes ?? 0) - passes0, split0 = JUMPS?.split ?? 0, colds = COLDS.slice();
+  // (The switch back: the layout copy ends, the pane drawn again; what it lays out, its turns and its frames from here on.)
+  LAYS.length = 0; TURNS.length = 0; REC = true;
+  if (cut) CUTTING = { seq: 2496, St: null };
   layShown = false; S.setShared("layout", "ram"); await S.closeCopy(lay);
   paneShown = true; S.call(pane, "event", cx => cx.notify());
   while (w.h.clock < wall(end)) await frame(16);
-  LAYS_ON = false;
+  REC = false; STAGED = false; CUTTING = null;
   noErrors(w);
-  return { w, m, feed, held, heldPaths, lays: LAYS.filter(x => x.form === "pane").slice() };
-}
-// (The takes as the run's cloud made them (STAGED): every picture in stages, the picture before taken as STAGE_WORK_MS of work
-// for the at-once rule alone.)
-let STAGED = false;
-{
-  const f = MP.takeStaged;
-  MP.takeStaged = function (pic, cx) { if (!STAGED) return f.call(this, pic, cx); const w0 = this.workWas; if (!(w0 >= 12)) this.workWas = 12; try { return f.call(this, pic, cx); } finally { if (this.workWas === 12) this.workWas = w0; } };
+  jumps(true);
+  return { w, m, feed, held, heldPaths, passes, colds, splits: (JUMPS?.split ?? 0) - split0, cuts: m.cuts ?? 0, frames, lays: LAYS.filter(x => x.form === "pane").slice(), turns: TURNS.filter(x => x.form === "pane").slice() };
 }
 
 if (REEL && on(1, "b")) {
-  STAGED = true;
   const R = await replay();
-  STAGED = false;
   const A = R.lays.filter(x => x.seq === 2496);
   assert(R.feed === 2496 && R.held === 2478 && R.heldPaths >= 500 && R.m.pic?.seq === 2496 && A.length >= 1, `(1b: the replay as the run: the Feed's ${R.feed}, the pane back on ${R.held} (${R.heldPaths} live paths), ending on ${R.m.pic?.seq}, ${A.length} layouts of 2496)`);
   const over = A.filter(x => x.scanned > SCAN_PER * x.entries);
   assert(!over.length, `(1b: planOf's filters went over more than ${SCAN_PER} kids an entry: ${over.map(sayLay).join("; ")})`);
   pass(`1b. his reel, picture 2496 in the pane back from comet's layout (${R.heldPaths} live paths drawn): ${A.map(x => `${x.how} ${x.scanned} kids for ${x.entries} entries`).join(", ")}`);
+}
+
+// ---- 2b, 2c. His reel: A and B, each way.
+const STAGE_LABS = new Set(["stage:visible", "stage:tree", "stage:history", "stage:files", "stage:counts"]);
+const f1 = x => x.toFixed(1);
+function judgeJump(X, Y, seq, what) {
+  const parts = X.lays.filter(x => x.seq === seq).slice(0, 4), one = Y.lays.filter(x => x.seq === seq)[0];
+  assert(one && one.after - one.before >= 2500, `(${what}: the scene: in one turn ${one ? sayLay(one) : "no layout"})`);
+  const over = parts.filter(x => x.after - x.before > GROW_MOST || x.scanned > SCAN_PER * x.entries);
+  assert(parts.length === 4 && parts.slice(0, 3).every(x => x.how.startsWith("part")) && !over.length, `(${what}: the jump's tree turns: ${parts.map(sayLay).join("; ")}${over.length ? `; over: ${over.map(sayLay).join("; ")}` : ""})`);
+  // (Its stages' turns, up to its commit.)
+  const ci = X.turns.findIndex(t => t.seq === seq && t.lab === "commit"), stages = X.turns.slice(0, ci < 0 ? X.turns.length : ci).filter(t => t.seq === seq && STAGE_LABS.has(t.lab));
+  const slow = stages.filter(t => t.ms > TURN_MS);
+  assert(ci >= 0 && stages.filter(t => t.lab === "stage:tree").length === 4 && !slow.length, `(${what}: the jumped picture's stages, each under ${TURN_MS} ms: ${stages.map(t => `${t.lab} ${f1(t.ms)}`).join(", ")}${ci < 0 ? "; no commit" : ""})`);
+  const d = sameFrames(X, Y, seq);
+  assert(d === null, `(${what}: the jump split against it laid out in one turn: ${d})`);
+  const after = X.turns.slice(ci), most = after.reduce((a, t) => t.ms > a.ms ? t : a, { ms: 0, lab: "-" }), most0 = Y.turns.reduce((a, t) => t.seq === seq && t.lab === "stage:tree" && t.ms > a.ms ? t : a, { ms: 0 });
+  return `${parts.map(x => `+${x.after - x.before}`).join(", ")} live paths, ${parts.map(x => x.scanned).join("/")} kids; its stages ${f1(Math.max(...stages.map(t => t.ms)))} ms at most (${stages.map(t => f1(t.ms)).join(", ")}; in one turn its tree ${f1(most0.ms)}); drawn as in one turn from its first frame (${FRAMES_SEEN} frames); the commit and after it, not judged: ${f1(X.turns[ci].ms)} ms, then ${most.lab} ${f1(most.ms)} at most`;
+}
+if (REEL && on(2, "b")) {
+  const X = await replay({ split: true }), Y = await replay({ split: false });
+  assert(X.held === 2478 && X.heldPaths >= 500 && X.splits === 1, `(2b A: the pane back on ${X.held} (${X.heldPaths} live paths), ${X.splits} jumps split)`);
+  pass(`2b. A, 2496 in the pane back from ${X.heldPaths} live paths: ${judgeJump(X, Y, 2496, "2b A")}`);
+  const XB = await replay({ split: true, cut: true }), YB = await replay({ split: false, cut: true });
+  assert(XB.cuts === 1 && YB.cuts === 1 && XB.m.pic?.seq === WHOLE && YB.m.pic?.seq === WHOLE, `(2b B: the cut undone ${XB.cuts}/${YB.cuts}, ending on ${XB.m.pic?.seq}/${YB.m.pic?.seq})`);
+  pass(`2b. B, the whole picture 2500 after the cut job's undoing: ${judgeJump(XB, YB, WHOLE, "2b B")}`);
+  // (2c: before the switch back, a pass over a picture's entries only where it was a jump: comet's layout's 2485, the read
+  // sweep (584 -> 3,900 live paths); none at the pane's 2471-2478 nor the layout's 2489 and 2496, whose change logs say so.)
+  const C = X.colds, bad = C.filter(c => c.passes > 0 && !c.jump), steady = C.filter(c => !c.jump && !c.cold);
+  assert(!bad.length && steady.length >= 4 && steady.every(c => c.passes === 0) && C.some(c => c.jump && c.form === "layout" && c.seq === 2485), `(2c: before the switch back ${C.map(c => `${c.form} ${c.seq}${c.cold ? " cold" : c.jump ? " jump" : ""}${c.passes ? ` ${c.passes} pass` : ""}`).join(", ")})`);
+  pass(`2c. his reel before the switch back: ${steady.length} pictures that jump no further made no pass over their entries (${steady.map(c => `${c.form} ${c.seq}`).join(", ")}); ${C.filter(c => c.jump).map(c => `${c.form} ${c.seq}`).join(", ")} jumped and split`);
 }
 
 console.log(`inv2d: ${passed} passed`);

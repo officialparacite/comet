@@ -225,6 +225,9 @@ export const CHANGES_WARM = 400;
 export const SAME_SLACK_MS = 1000;
 // ((M8b, FRAMES-A's cut 6) TEST-ONLY switch, on in the app: the files Inspector drawn once a picture (Monitor.filesFolded).
 export const FILES_ONCE = { on: true };
+// ((FIX-2Cw3, INV-2D's F2) TEST-ONLY switch, on in the app: a staged picture far from the drawn layout of its space laid out
+// over the cold turns (splitsCold); SPLIT: how many were, PASSES: how many times splitsCold went over a picture's entries.)
+export const JUMPS = { on: true, split: 0, passes: 0 };
 // ((T2) The safety limit: the work budget a picture (ms), how many pictures in a row decide, the step 1 rate, step 2's
 // newest rows a folder, how long a step holds before stepping back, the share of the budget that fits; its hint words.)
 // ((M5) Shared comet.joined: each copy's spaces added to its views ({view: [ids]}), so none of them stops being recorded
@@ -2123,12 +2126,14 @@ export class Monitor {
         // collection inside (Herdr cut it: plant-rc1 at 55.6 s).)
         if (St.copy && (St.coldT ?? 0) < COLD_TREE_PARTS - 1 && ((St.coldT ?? 0) > 0 || this.splitsCold(St))) { St.coldT = (St.coldT ?? 0) + 1; St.half = this.treeHalf(St, T, St.coldT / COLD_TREE_PARTS); St.repeat = true; return; }
         // ((S2A) A staged picture's tree from a copy of the drawn layout's rows (treeLay: stage.js beforeOf), or from its
-        // first half.)
+        // first half.) ((FIX-2Cw3) A jump's (St.jump: splitsCold) from its three quarters with the drawn layout's fold-back
+        // memory, busy folders and alerts' kept lights, as the whole laid out from the drawn layout in one turn takes them.)
         this.layCopy = Boolean(St.copy);
-        this.layHalf = St.half ?? null;
+        this.layHalf = St.half ? (St.jump ? { ...St.half, kept: St.jump.kept, busyKeys: St.jump.busyKeys, alarmK: St.jump.alarmK } : St.half) : null;
         try { this.L = this.treeLay(pic, base, T, St.vis, cx); } finally { this.layCopy = false; this.layHalf = null; }
-        // (Laid out from its first half, it's still the space's first layout.)
-        if (St.half && this.L?.mode === "tree") this.L.how = "fresh";
+        // (Laid out from its first half, it's still the space's first layout.) ((FIX-2Cw3) A jump's is patched from the drawn
+        // layout, as laid out from it in one turn (its rows changed, the root's and the space's kept), not kept from its parts.)
+        if (St.half && this.L?.mode === "tree") this.L.how = St.jump ? "patched" : "fresh";
         this.hues = St.hues;
         // ((S2C) A relayout keeps the picture's clock: it's laid out as of its begin, the picture's time unchanged.)
         if (!St.relay) { this.base = base; this.got = St.got; this.spaceClock(); }
@@ -2396,7 +2401,9 @@ export class Monitor {
     // still: treeHeldOf.)
     // ((SPEED-2b) log: the visible set's change log of this picture, the index's entries follow it. (M7) Not in treeOpts:
     // treeHalf's half picture has no log of its own, so its index takes every entry, and the whole after it too.)
-    const o = this.treeOpts(now, T, vis), real = treeLayout(pic, { before, ...o, log: logOf(pic, this.filters?.health) });
+    const o = this.treeOpts(now, T, vis), lg = logOf(pic, this.filters?.health), real = treeLayout(pic, { before, ...o, log: lg });
+    // ((FIX-2Cw3) The change log it was laid out from, for the next picture's (jumpOf: whether that one follows it).)
+    real.logIx = lg?.ix ?? null; real.logN = lg?.n ?? null;
     this.treeReal = real;
     this.openMark(real, o.open, now);
     if (real.reopened?.length || real.letGo?.length) this.treeReopen(real.reopened ?? [], pic, real.letGo ?? []);
@@ -2443,18 +2450,50 @@ export class Monitor {
     return e => { const k = K !== null && e ? K.get(e.path) : undefined; return alarmEnd(e, undefined, life, L.floor, k !== undefined && k[0] > -Infinity && k[1] > -Infinity ? keptLit(lit, k[0], k[1]) : lit); };
   }
   // ((TRACK-2C) ALERT-2Ce's alarmRule went with the search's alert rule (treevis.js): a search lets no other process in.)
+  // ((FIX-2Cw3, INV-2D's F2) Or a big jump from the drawn layout, a tree of the same space: COLD_SPLIT more paths live in the
+  // picture than it has (jumpOf), as a pane back from comet's layout met (603 -> 3,902 paths in one tree turn, past Herdr's
+  // 500 ms on the Cloud Desktop: rnd-gp16-s17). Its parts are laid out as from none (treeHalf), its whole from them with the
+  // drawn layout's fold-back memory, busy folders and alerts' kept lights (St.jump: stageRun), so it ends as laid out at once.)
   splitsCold(St) {
-    const B = this.L?.held ? this.treeReal : this.L, sid = St.pic?.space?.id ?? null;
-    if (B?.mode === "tree" && B.spaceId === sid) return false;
-    return (St.pic?.files?.length ?? 0) + (St.pic?.outside?.length ?? 0) >= COLD_SPLIT;
+    const pic = St.pic, B = this.L?.held ? this.treeReal : this.L, sid = pic?.space?.id ?? null, n = (pic?.files?.length ?? 0) + (pic?.outside?.length ?? 0);
+    St.jump = null;
+    if (n < COLD_SPLIT) return false;
+    if (!(B?.mode === "tree" && B.spaceId === sid)) return true;
+    if (!JUMPS.on || this.jumpOf(St, B, n) < COLD_SPLIT) return false;
+    JUMPS.split++;
+    St.jump = { spaceId: sid, kept: B.kept, busyKeys: B.busyKeys, alarmK: B.alarmK ?? null };
+    return true;
+  }
+  // ((FIX-2Cw3) How many more paths are live in picture St.pic (N entries) than drawn layout B has: each by its newest touch
+  // (above Row life's floor, within Row life of the picture's clock), B's by its rows' paths (rowOf). Known to be under
+  // COLD_SPLIT with no pass when the entries alone are fewer than COLD_SPLIT more, or when the picture's change log (treevis.js
+  // logOf) follows the one B was laid out from (treeLay: logIx, logN) and names fewer than COLD_SPLIT entries with the paths lit
+  // since (flow.js relit): no other path can have come alive. Else one pass over the entries (JUMPS.passes): his reel's pictures
+  // hold ~4,140 against ~600 laid out, so before the log's word nearly every tree turn made one.)
+  jumpOf(St, B, n) {
+    const pic = St.pic, had = B.rowOf instanceof Map ? B.rowOf.size : 0;
+    if (n - had < COLD_SPLIT) return n - had;
+    const log = logOf(pic, this.filters?.health), more = this.flow?.relit?.size ?? 0;
+    if (log !== null && !log.dup && log.ix === B.logIx && log.n === B.logN + 1 && log.changed.length + more < COLD_SPLIT) return log.changed.length + more;
+    JUMPS.passes++;
+    const at = Number(St.base ?? pic?.at), from = at - feedLife(), floor = floorFor(shared(FLOOR_KEY), at);
+    let live = 0;
+    for (const l of [pic?.files, pic?.outside]) if (Array.isArray(l)) for (const e of l) {
+      const t = Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
+      if (t !== null && t > from && t > floor) live++;
+    }
+    return live - had;
   }
   // ((S2A) St's picture's first half laid out (its files and outside entries' first halves; nobody draws it), as the
   // layout before its whole: its fold-back memory and busy folders let go, so the whole is laid out as from none.)
   // ((RENDERCUT-2C) SHARE of its entries (a half before, now a quarter, a half, three quarters), each from the part before.)
+  // ((FIX-2Cw3) A jump's parts (St.jump) read the drawn layout's alerts' kept lights as the whole laid out at once from it would
+  // (its alarmK), and nothing else of it.)
   treeHalf(St, T, share = 0.5) {
-    const pic = St.pic;
+    const pic = St.pic, J = St.jump ?? null, B = St.half ?? null;
     const half = l => Array.isArray(l) ? l.slice(0, Math.ceil(l.length * share)) : l;
-    const L1 = treeLayout({ ...pic, files: half(pic.files), outside: half(pic.outside) }, { before: St.half ?? null, ...this.treeOpts(St.base, T, St.vis) });
+    const before = J === null ? B : B === null ? { mode: "tree", spaceId: J.spaceId, alarmK: J.alarmK } : { ...B, alarmK: J.alarmK };
+    const L1 = treeLayout({ ...pic, files: half(pic.files), outside: half(pic.outside) }, { before, ...this.treeOpts(St.base, T, St.vis) });
     L1.clearKept?.();
     L1.busyKeys = new Set();
     return L1;

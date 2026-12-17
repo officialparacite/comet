@@ -48,10 +48,10 @@
   "const LOGS_MOST = 1;"
  ],
  [
-  "SH-D9 the tree's layout reads the newest log",
+  "SH-D9 the tree's layout reads the newest log (re-aimed to its line in FIX-2Cw3)",
   "main.js",
-  "real = treeLayout(pic, { before, ...o, log: logOf(pic, this.filters?.health) });",
-  "real = treeLayout(pic, { before, ...o, log: logOf(pic) });"
+  "lg = logOf(pic, this.filters?.health), real = treeLayout",
+  "lg = logOf(pic), real = treeLayout"
  ],
  [
   "SH-D10 the files rows read the newest log",

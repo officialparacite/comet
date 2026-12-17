@@ -90,9 +90,9 @@
   "if (false && St.copy && (St.coldT ?? 0) < COLD_TREE_PARTS - 1 && ((St.coldT ?? 0) > 0 || this.splitsCold(St))) {"
  ],
  [
-  "S2A-19 the split cold layout said patched",
+  "S2A-19 the split cold layout said patched (re-aimed to its line in FIX-2Cw3)",
   "main.js",
-  "        if (St.half && this.L?.mode === \"tree\") this.L.how = \"fresh\";",
+  "        if (St.half && this.L?.mode === \"tree\") this.L.how = St.jump ? \"patched\" : \"fresh\";",
   "        if (false) this.L.how = \"fresh\";"
  ],
  [
