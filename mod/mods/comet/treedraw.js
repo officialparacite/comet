@@ -494,6 +494,10 @@ export function listRows(L, G, P, ui = {}) {
     const wait = Boolean(ui.waits?.(r.key));
     if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true, by: r.by ?? null });
     let row = wait ? asBefore(at, ui.was) : at;
+    // ((FIX-2Cy2, item 2; REV-FIX-2Cy's Medium 2) On a layout drawn on a first frame back, a folded row's own numbers as of now
+    // (UI.fold: main.js foldNow), on a copy: the kept row's are the layout's, from before the spell.)
+    const fo = ui.fold ? ui.fold(r) : null;
+    if (fo) row = foldedAs(row === at ? { ...at } : row, fo, r, p, pp, G, z);
     const mo = mv ? mv.rowOf(r.key, p.y, now) : null;
     // ((FRAMES-B2) A kept row's place is never changed: a row on its way drawn from a copy.)
     if (mo) { if (row === at && memo) row = { ...at }; row.move = mo; row.y = mo.y / z; }
@@ -505,6 +509,16 @@ export function listRows(L, G, P, ui = {}) {
 }
 // ((FRAMES-B2) Where a render's rows are kept in UI.was, and the rows of KEEP drawn again with BAND.)
 const ROWS_KEPT = "@rows";
+// ((FIX-2Cy2, item 2) Copy ROW of layout row R (at place P, its folder's PP) drawn with FO's numbers (main.js foldNow: COUNT
+// and KINDS a busy row's, FOLDED its +N, GROUP a group's ×N), its name cut again when ×N or the +N pill's room changed
+// (listGeo).)
+function foldedAs(row, fo, r, p, pp, G, z) {
+  if (row.busy && fo.count !== undefined) row.busy = { ...row.busy, count: fo.count, kinds: fo.kinds ?? row.busy.kinds };
+  if (fo.folded !== undefined) row.folded = fo.folded;
+  if (fo.group !== undefined) row.group = fo.group;
+  if (row.group !== r.group || (row.folded > 0) !== (r.folded > 0)) row.cut = listGeo({ ...r, group: row.group, folded: row.folded }, p, pp, G, z).cut;
+  return row;
+}
 // ((SHOW-M3) Places P's rows by index, made once a set of places (P.order: the rows placed, in order; list.js places):
 // each one's top, its guide's start as listRows works it out (its sibling before's middle, else its folder's bottom; NaN:
 // none), its index by key, and the rows whose guide starts more than a pitch above them (a sibling after its sibling's

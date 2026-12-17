@@ -52,6 +52,14 @@
 // ((FIX-2Cy, item 5; REV-FIX-2Cu's Lows) 11. two spells in one copy (the first with rows held for their light, the second with
 //    nothing held, dead or gone: no describe on its first frame back), and with History on a return with rows dead while
 //    away and one with nothing due: the first frame back draws every History row on its top spring.)
+// ((FIX-2Cy2, item 1; REV-FIX-2Cy's Medium 1) 12. section 8's scene back before its rows' lights land (0.7 s, its 1 s check
+//    60 ms in, Busy folders open off and on; 1.5 s under the mark): every frame from the first back draws the write chip
+//    equal to the files count (789c47b4: 21 or 61 beside 91 for up to a second, as the held rows lit on the first frame
+//    back's layout).)
+// ((FIX-2Cy2, item 2; REV-FIX-2Cy's Medium 2 and Low 6) 9 also reads the folded row's own numbers as drawn (the busy label,
+//    the +N pill, a group's ×N, the busy meter's kinds) in every frame until the next layout, each against its write chip,
+//    and wants that layout within 150 ms where no row died, with two more ways: six numbered folders (a group) and the busy
+//    fold with the 50 rg's reads (789c47b4: 60, +60, ×6 +60, the read and write meter, a second on).)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -467,6 +475,26 @@ if (on(8)) {
   if (typeof k0 === "function") MP.flowKeep = k0;
 }
 // ---- 9. (FIX-2Cy, item 2) a busy folder whose older files' life runs out while away -----------------------------------
+// ((FIX-2Cy2, item 2) Picture SEQ at T of TOUCHES (path -> [time, kind, process]): each file touched once, nvim's writes and
+// rg's reads.)
+const picBy = (T, seq, touches) => {
+  const list = [...touches].sort((a, b) => a[1][0] - b[1][0]), of = id => list.filter(([, x]) => x[2] === id);
+  const procs = [[NV, "nvim", 400, "w1:p1"], [RG, "rg", 500, "w1:p3"]].filter(([id]) => of(id).length).map(([id, name, pid, terminal]) => { const l = of(id);
+    return proc(id, name, { pid, terminal, started: T0 - 300_000, at: l.at(-1)[0], trail: l.slice(-200).map(([q, x]) => [q, x[0]]), files: l.map(([q, x]) => [q, 1, x[0]]), places: l.map(([q, x]) => [q, x[1], x[0]]) }); });
+  const files = list.map(([q, [t, k, id]]) => ({ path: q, did: k, last: t, score: 1, who: [[id, k, 1, t]] }));
+  return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+};
+// ((FIX-2Cy2, item 2) What a folded row draws of its own numbers (null: not drawn): its busy label, its +N pill, a group's ×N,
+// and its kind meter's segments' colours.)
+const walk9 = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of n.kidsResolved ?? n.kids ?? []) if (k && typeof k === "object") walk9(k, out); return out; };
+const own9 = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => typeof k === "string").join("");
+const folded9 = (w, key) => {
+  const row = key ? w.byId(`row:${key}`) : null, busy = key ? w.byId(`busy:${key}`) : null, meter = key ? w.byId(`busy-meter:${key}`) : null;
+  if (!row) return null;
+  const strs = walk9(row).map(own9).filter(Boolean), times = strs.map(x => x.match(/\u00d7([0-9,]+)/)).find(Boolean);
+  const segs = meter ? (meter.kidsResolved ?? meter.kids ?? []).filter(k => k && typeof k === "object").map(k => ((k.node ?? k).ops ?? []).find(o => o[0] === "bg")?.[1] ?? null) : null;
+  return { label: busy ? text(busy).trim() || null : null, pill: strs.find(x => /^\+[0-9,]+$/.test(x.trim()))?.trim() ?? null, times: times ? times[1] : null, segs };
+};
 if (on(9)) {
   // (The 1 s checks' times (loopCheck): the 50 files' lives end after one of them and the return comes before the next, so
   // the live counts kept off screen (countsKeep) still hold them at the return, as a spell's last second does.)
@@ -474,8 +502,15 @@ if (on(9)) {
   MP.loopCheck = function (...a) { checks.push(H().clock); return lc0.apply(this, a); };
   // (Three ways: the switch off (the busy fold); on with the folder closed by hand (its row folds them: flowCatch takes
   // nothing in the first render back under the switch's mark, so only the describe's own take reads the counts as of now);
-  // on with every file its own row (the dead rows' describe).)
-  for (const [busy, closed] of [[false, false], [true, true], [true, false]]) {
+  // on with every file its own row (the dead rows' describe).) ((FIX-2Cy2, item 2; REV-FIX-2Cy's Medium 2 and Low 6) Two
+  // more: six numbered folders of ten (run1/ to run6/: a group, "run-…/ ×6"), the 50 in five of them; and the busy fold
+  // with the 50 rg's reads (the busy row's kind meter). The folded row's own numbers as drawn on the first frame back (the
+  // busy label, the +N pill, the group's ×N, the meter's kinds) are the counts' (the write chip), and the map is laid out
+  // again within 150 ms (the fold opens, the group goes: drawnAgain's 0 ms timer) where no row died (67532c76 to 789c47b4:
+  // `src/bus/` 60, `+60`, `run-…/ ×6` `+60` for 10, the read and write meter, until the next layout a second on).)
+  const WAYS = [{ busy: false }, { busy: true, closed: true }, { busy: true }, { busy: false, group: true }, { busy: false, reads: true }];
+  for (const way of WAYS) {
+    const { busy, closed = false, group = false, reads = false } = way;
     checks.length = 0;
     const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": busy, layout: "ram" } });
     const m = w.monitor();
@@ -487,14 +522,16 @@ if (on(9)) {
     const T1 = H().clock + 50, leave = T1 + 1000, nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`, touches = new Map();
     let ck = checks.at(-1) ?? NaN;
     while (ck < leave + 1000) ck += 1000;
-    const D = ck + 300, R = ck + 900;
-    for (let i = 0; i < 60; i++) touches.set(`src/bus/${nm(i)}`, i < 50 ? D - 10000 + 10 * i : T1 - 500 + 10 * (i - 50));
-    w.core.push(picOf(T1, 1, touches));
+    const D = ck + 300, R = ck + 900, pathOf = i => group ? `src/run${Math.floor(i / 10) + 1}/${nm(i)}` : `src/bus/${nm(i)}`;
+    for (let i = 0; i < 60; i++) { const t = i < 50 ? D - 10000 + 10 * i : T1 - 500 + 10 * (i - 50); touches.set(pathOf(i), reads ? [t, i < 50 ? "read" : "write", i < 50 ? RG : NV] : t); }
+    w.core.push(reads ? picBy(T1, 1, touches) : picOf(T1, 1, touches));
     for (let i = 0; i < 4; i++) await w.frame(50);
     if (closed) { const r = m.L?.row?.get("src/bus"); assert(r?.kind === "dir" && r.canOpen, `(the folder's row to close: ${JSON.stringify(r && [r.kind, r.canOpen])})`); S.call(w.root, "event", cx => m.toggleRow(r, cx)); }
     while (H().clock < leave) await w.frame(50);
-    const leaving = drawnOf(w), row = m.L?.row?.get("src/bus");
-    assert(leaving.write === "60" && leaving.files === "60" && (!closed || (row?.closed === true && row.members?.length === 60)), `(the pane goes with the 60 files live${closed ? ", their folder closed by hand" : ""}: ${JSON.stringify(leaving)}, ${JSON.stringify(row && [row.closed, row.members?.length])})`);
+    const key = group ? (m.L?.rows ?? []).find(r => r.group > 0)?.key ?? null : "src/bus", leaving = drawnOf(w), row = key ? m.L?.row?.get(key) : null, as = folded9(w, busy && !closed ? null : key);
+    const folds = !busy || closed, n0 = { label: !busy && !group ? "60" : null, pill: closed || group ? "+60" : null, times: group ? "6" : null };
+    assert(leaving.files === "60" && leaving.write === (reads ? "10" : "60") && (!reads || leaving.read === "50") && (!closed || (row?.closed === true && row.members?.length === 60)) && (!group || (row?.group === 6 && row.folded === 60))
+      && (!folds || (as?.label === n0.label && as?.pill === n0.pill && as?.times === n0.times)), `(the pane goes with the 60 files live${closed ? ", their folder closed by hand" : group ? " in a group of six folders" : ""}: ${JSON.stringify(leaving)}, ${JSON.stringify(row && [row.closed, row.members?.length, row.group, row.folded])}, drawn ${JSON.stringify(as)})`);
     S.setShared("layout", "comet");
     S.call(w.root, "event", cx => cx.notify());
     for (let left = R - H().clock; left > 0; left = R - H().clock) { await S.settle(); await S.advance(Math.min(250, left)); await S.settle(); }
@@ -502,12 +539,24 @@ if (on(9)) {
     S.setShared("layout", "ram");
     S.call(w.root, "event", cx => cx.notify());
     await S.settle();
+    const L0 = m.L, back = H().clock;
     w.draw();
     const first = drawnOf(w), C = m.liveCounts, listed = m.F?.rows ?? [], out = C ? listed.filter(r => !C.lives(r.path, m.now())).length : -1;
-    const what = `Busy folders open ${busy ? "on" : "off"}${closed ? ", the folder closed by hand" : ""}`;
-    judge(first.write === "10" && first.files === "10" && out === 0,
-      `9. ${what}, a docked pane back 0.1-0.6 s after 50 of a folder's 60 files ran out of life away: its first frame lists the 10 it counts (${JSON.stringify(first)})`,
-      `9. ${what}, a docked pane back 0.1-0.6 s after 50 of a folder's 60 files ran out of life away (its row alive by the other 10, the spell's last check before the first death): its first frame's files count is its write chip's, 10, and the files Inspector lists no file whose own life ran out (main.js filesDescribe's alive, drawnAgain's filesGone, the counts taken to now first: liveNow); drawn ${JSON.stringify(first)}, ${out} of ${listed.length} listed out of life`);
+    // (The folded row's numbers as drawn, from the first frame back until the map is laid out again (150 ms at most), each
+    // frame's against its write chip; the meter's kinds: write alone.)
+    const frames = [{ at: 0, chips: first, as: folds ? folded9(w, key) : null }];
+    for (let i = 0; i < 3 && m.L === L0; i++) { await w.frame(50); frames.push({ at: H().clock - back, chips: drawnOf(w), as: folds && m.L === L0 ? folded9(w, key) : null }); }
+    const fits = f => { const a = f.as, c = f.chips.write;
+      if (!folds || !a) return true;
+      if (group) return a.pill === `+${c}` && a.times === "1";
+      if (closed) return a.pill === `+${c}`;
+      return a.label === c && (!reads || (Array.isArray(a.segs) && a.segs.length === 1 && a.segs[0] === TD.KIND_COLOR.write)); };
+    const off9 = frames.filter(f => !fits(f)), laid = !folds || m.L !== L0, firstAs = frames[0].as;
+    const what = `Busy folders open ${busy ? "on" : "off"}${closed ? ", the folder closed by hand" : group ? ", six numbered folders (a group)" : reads ? ", the 50 rg's reads" : ""}`;
+    const drew = !folds ? "" : `, its ${group ? "group row" : closed ? "closed folder" : "busy row"} drawing ${group ? `×${firstAs?.times} ${firstAs?.pill}` : closed ? firstAs?.pill : `${firstAs?.label}${reads ? ` (meter ${firstAs?.segs?.length} kind${firstAs?.segs?.length === 1 ? "" : "s"})` : ""}`}`;
+    judge(first.write === "10" && first.files === "10" && out === 0 && (!reads || first.read === null || first.read === "0") && (!folds || firstAs !== null) && off9.length === 0 && laid,
+      `9. ${what}, a docked pane back 0.1-0.6 s after 50 of the 60 files ran out of life away: its first frame lists the 10 it counts (${JSON.stringify(first)})${drew}${folds ? ", the map laid out again by +" + frames.at(-1).at + " ms" : ""}`,
+      `9. ${what}, a docked pane back 0.1-0.6 s after 50 of the 60 files ran out of life away (the folded row alive by the other 10, the spell's last check before the first death): its first frame's files count is its write chip's, 10, the files Inspector lists no file whose own life ran out (main.js filesDescribe's alive, drawnAgain's filesGone, the counts taken to now first: liveNow)${folds ? `, and the folded row's own numbers are the counts' in every frame until the map is laid out again within 150 ms (main.js foldNow, treedraw.js listRows' UI.fold; drawnAgain's 0 ms timer): ${group ? "×1 and +10" : closed ? "+10" : `10${reads ? ", its meter write alone" : ""}`}` : ""}; drawn ${JSON.stringify(first)}, ${out} of ${listed.length} listed out of life${folds ? `, the row ${JSON.stringify(frames.map(f => [f.at, f.chips.write, f.as && (group ? `×${f.as.times} ${f.as.pill}` : closed ? f.as.pill : `${f.as.label}${reads ? ` ${f.as.segs?.length} kinds` : ""}`)]))}, laid out again ${laid}` : ""}`);
     noErrors(w);
   }
   MP.loopCheck = lc0;

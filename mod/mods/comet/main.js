@@ -89,6 +89,10 @@ import { KEEP_MS } from "./look.js";
 import { asError } from "./look.js";
 // ((CRASH) The rows' and meters' last-drawn records kept for the layout's rows only.)
 import { pruneWas, wasMoved } from "./treedraw.js";
+// ((FIX-2Cy2, item 2) A folded row's numbers as of now on a first frame back (foldNow): its kinds as treedraw.js reads them,
+// its files' entries through the view's lens as tree.js sees them.)
+import { busyKinds } from "./treedraw.js";
+import { lensEntry } from "./lens.js";
 // (C2, round 2) The kind chips coloured, the Row life stepper, the round 2 settings; several spaces in one view.
 import { alpha } from "./look.js";
 // ((M5) The stepper reads comet.rowlife by its own steps (chips.js: a value off its steps shows as 10 s); the tree and the
@@ -532,6 +536,8 @@ const LIFE_LAYERS = Object.freeze(["rows", "meters", "files"]);
 // ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) The layouts drawn on a first frame back (drawnAgain): laid out before the pane came
 // back, their rows' levels are as old as they are. Held weakly: a layout gone is let go with it.)
 const BACK_LAYOUTS = new WeakSet();
+// ((FIX-2Cy2, item 2) Whether layout row R folds files of its own count (a busy row, a folder closed by hand, a closed group).)
+const foldsFiles = r => Boolean(r && (r.busy || r.closed || (r.group > 0 && !r.open2)) && Array.isArray(r.members) && r.members.length);
 
 export class Monitor {
   constructor(cx) {
@@ -817,6 +823,8 @@ export class Monitor {
     if (this.hidSpell) this.countsKeep();
     // ((FIX-2Cy, item 1) And, under Busy folders open's mark, the flow's frame work (flowKeep).)
     if (this.hidSpell) this.flowKeep(cx);
+    // ((FIX-2Cy2, item 2) And the folded rows' numbers as the counts hold them (foldKeep).)
+    if (this.hidSpell) this.foldKeep();
     const now = Date.now();
     // ((SHARE-2C) comet.panes's records of panes Herdr no longer has let go, at most once a PANES_PRUNE_MS (nav.js).)
     if (!(now - (this.prunedAt ?? -Infinity) < PANES_PRUNE_MS)) { this.prunedAt = now; prunePanes(); }
@@ -1023,6 +1031,8 @@ export class Monitor {
     // glideOK). Compared with the tops from before the spell, rows that passed each other were placed at once, or F kept the
     // last describe's placing at once, until the next describe: the next move after the return jumped (8 rows closing up).)
     const held = this.backFiles === true, files = this.filesPart && this.treeOn(), dead = files && (this.deadOnBack() || this.filesGone());
+    // ((FIX-2Cy2, item 2) Whether that was a listed file gone with no row dead: the map laid out from the 0 ms timer below.)
+    const gone = dead && !this.deadOnBack();
     this.backFiles = false;
     if (files && (held || dead)) this.F = this.filesDescribe(true);
     else if (this.F) { this.F.glide = true; this.F.hglide = true; }
@@ -1038,6 +1048,10 @@ export class Monitor {
       // moved the counts on: the bar, its chips, the strips and the kinds menu drawn now, as awayDraw asks them in a marked one
       // (flowRowsShow finds nothing due: the step took the changes in already).)
       if (caught && !asked && !this.closed && this.L?.mode === "tree") { const key = { key: this.pk }; this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key); }
+      // ((FIX-2Cy2, item 2; REV-FIX-2Cy's Medium 2, its trial fold2) A file listed the live counts let go (GONE), no row dead
+      // (a death's layout comes for one): the map laid out now, as a death's layout, so a busy fold opens (or a group goes) a
+      // frame on, not at the next layout a second on. (The files rows list every live file, a folded row's too.))
+      if (gone && !this.closed && this.pic && tcx?.timer && this.L?.mode === "tree" && BACK_LAYOUTS.has(this.L)) this.lifeTimer(tcx, 0, true);
       if (this.closed || !due?.size) return;
       this.lifeDraw(due);
     });
@@ -5138,7 +5152,9 @@ export class Monitor {
   listWorld(cx) {
     const P = this.list.places();
     const el = listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
-      life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r), shows: this.list.shows() });
+      life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r), shows: this.list.shows(),
+      // ((FIX-2Cy2, item 2) On a layout drawn on a first frame back, a folded row's own numbers as the live counts hold them.)
+      fold: BACK_LAYOUTS.has(this.L) ? this.foldFn ??= r => this.foldNow(r) : null });
     pruneWas(this.rowsWas, this.L);
     // ((FIX-2Ca, item 2) A turn of the flow (the narrowing ended, (item 3) or changed) holds until its rows are drawn:
     // flow.js drew.)
@@ -5630,6 +5646,80 @@ export class Monitor {
   liveNow() {
     this.counts();
     return this.liveCounts ?? null;
+  }
+  // ((FIX-2Cy2, item 2; REV-FIX-2Cy's Medium 2) Row R's own numbers as the live counts hold them when it folds files (a busy
+  // row's count and kinds: its meter and two icons; a folder closed by hand's +N; a numbered group's ×N and +N) on a layout
+  // drawn on a first frame back (BACK_LAYOUTS), whose numbers are from before the spell: for about a second after a return
+  // (to the next layout) the tree said a folder held 60 (`+60`, `run-…/ ×6`) while the chips, the strip and the files
+  // Inspector said 10. The counts as of their last take, taken to now on the first frame back (liveNow); foldOf.)
+  foldNow(r) {
+    const L = this.L;
+    if (!BACK_LAYOUTS.has(L) || !foldsFiles(r)) return null;
+    return this.foldOf(L, r, this.backFresh ? this.liveNow() : this.liveCounts);
+  }
+  // ((FIX-2Cy2, item 2) Folded row R of layout L as live counts C hold its files (its members) as the rows show them (the
+  // chips' own rule: LiveCounts.livesShown while its light waits; filesDescribe's alive lists them so), a busy or closed
+  // folder's own entry left out as tree.js counts it, the group's ×N its folders holding one: {count, kinds, folded} for a busy
+  // row (its kinds by tree.js's kindOf through the view's lens, KIND_RANK's order: busyKinds' two icons take the first of a
+  // tie), {folded} for a closed one, {group, folded} for a group; null when they're its own. Kept per row (L and C the same)
+  // until its first counted member's end, a row whose light waits for the same clocks only; worked out again from the members
+  // it counted (within a layout a member let go never comes back), so a later look walks only those still living.)
+  foldOf(L, r, C, ahead = false) {
+    if (!C || C.pic !== this.pic || !Number.isFinite(C.now)) return null;
+    const F = this.flow, t = C.now, took = Boolean(F) && F.took === L && !F.first, wnow = took ? F.now : t, group = r.group > 0 && !r.open2;
+    let M = this.foldMemo;
+    if (!M || M.L !== L || M.C !== C) M = this.foldMemo = { L, C, at: NaN, lit: null, W: null, rows: new Map() };
+    if (M.at !== wnow) { M.at = wnow; M.lit = took ? F.lightWaits(F.now) : null; M.W = null; }
+    // (A member waits for its light only when its row does: every member's row is R, the files it folds. AHEAD (foldKeep): such
+    // a row left to the look that draws it, by its clocks.)
+    const waits = M.lit !== null && M.lit.has(r.key);
+    if (waits && ahead) return null;
+    const W = waits ? M.W ??= this.pathWaits(L) : null, had = M.rows.get(r.key);
+    if (had && (W !== null ? had.t === t && had.wnow === wnow : !had.held && had.t <= t && t < had.next)) return had.out;
+    const from = W === null && had && !had.held && had.t <= t ? had.alive : r.members, alive = W === null ? [] : null;
+    const own = group ? null : r.key, LENS = r.busy ? L.lens ?? null : null;
+    const k0 = group ? String(r.parent ?? "") : "", pre = k0 === "" || k0.endsWith("/") ? k0 : `${k0}/`, segs = group ? new Set() : null, K = r.busy ? {} : null;
+    let n = 0, next = Infinity, stray = false;
+    for (const p of from) {
+      if (p === own) continue;
+      const x = C.by.get(p);
+      if (W !== null) { if (!C.livesShown(p, t, W, wnow)) continue; }
+      else {
+        if (x === undefined) continue;
+        const E = x.end;
+        let d = E[0];
+        if (E[1] > d) d = E[1];
+        if (E[2] > d) d = E[2];
+        if (E[3] > d) d = E[3];
+        if (!(d > t)) continue;
+        if (d < next) next = d;
+        alive.push(p);
+      }
+      n++;
+      if (segs !== null) { if (typeof p === "string" && p.startsWith(pre)) { const i = p.indexOf("/", pre.length); segs.add(i < 0 ? p.slice(pre.length) : p.slice(pre.length, i)); } else stray = true; }
+      if (K !== null) { const e0 = x?.e ?? null, e = e0 && LENS ? lensEntry(e0, LENS) ?? e0 : e0, k = e?.gone ? "gone" : e?.did ?? "read"; K[k] = (K[k] ?? 0) + 1; }
+    }
+    let out = null;
+    if (r.busy) {
+      const kinds = {}, b = busyKinds(r.busy);
+      for (const k of ["read", "write", "new", "create", "gone", ...Object.keys(K).sort()]) if (K[k] > 0 && !(k in kinds)) kinds[k] = K[k];
+      const ka = Object.keys(kinds), kb = Object.keys(b).filter(k => Number(b[k]) > 0);
+      if (n !== r.busy.count || ka.length !== kb.length || ka.some(k => Number(b[k]) !== kinds[k])) out = { count: n, kinds, folded: n };
+    } else if (group) { const g = stray ? r.group : segs.size; if (n !== r.folded || g !== r.group) out = { group: g, folded: n }; }
+    else if (n !== r.folded) out = { folded: n };
+    M.rows.set(r.key, { t, wnow, next, held: W !== null, out, alive });
+    return out;
+  }
+  // ((FIX-2Cy2, item 2) While a spell is marked (loopCheck, each second, after countsKeep: a timer's task, never a render),
+  // every folded row's numbers worked out as the counts hold them (foldOf), so the first frame back walks no member after a
+  // quiet last second and only those still living at the last check otherwise (his reel's busy row folds 3,831 files).)
+  foldKeep() {
+    const L = this.L, C = this.liveCounts;
+    if (this.closed || this.staging || L?.mode !== "tree" || !C || this.countsFor?.L !== L) return;
+    // (L's folded rows found once a layout: with Busy folders open its thousands of rows fold few.)
+    let R = this.foldRows;
+    if (R?.L !== L) R = this.foldRows = { L, rows: (L.rows ?? []).filter(foldsFiles) };
+    for (const r of R.rows) this.foldOf(L, r, C, true);
   }
   // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back whose death's layout waits: the rows, meters and files rows
   // drawn again (those whose life ran out drawn dead: life.js lifeOf), the files Inspector's rows described again without

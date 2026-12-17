@@ -10,5 +10,47 @@
   "main.js",
   "    const moved = now >= Math.min(due0, this.countsFor?.next ?? Infinity) && Boolean(this.top) && JSON.stringify(this.counts(true)) !== this.countsKey;\n",
   "    const moved = now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top) && JSON.stringify(this.counts(true)) !== this.countsKey;\n"
+ ],
+ [
+  "FXY2-2 item 2: no fold hook in the rows' ui (the layout's own numbers from before the spell: the busy row 60, `+60`, `run-…/ ×6` `+60` beside the write chip's 10 until the next layout)",
+  "main.js",
+  "      fold: BACK_LAYOUTS.has(this.L) ? this.foldFn ??= r => this.foldNow(r) : null });\n",
+  "      fold: null });\n"
+ ],
+ [
+  "FXY2-3 item 2: a group's ×N and +N as laid out (the review's trial counted busy and closed rows only: `run-…/ ×6` `+60` for 10)",
+  "main.js",
+  "const foldsFiles = r => Boolean(r && (r.busy || r.closed || (r.group > 0 && !r.open2)) && Array.isArray(r.members) && r.members.length);\n",
+  "const foldsFiles = r => Boolean(r && (r.busy || r.closed) && Array.isArray(r.members) && r.members.length);\n"
+ ],
+ [
+  "FXY2-4 item 2: the busy row's count as of now, its kinds as laid out (its meter and icons still the 50 dead reads' beside the write chip's 10)",
+  "main.js",
+  "out = { count: n, kinds, folded: n };",
+  "out = { count: n, folded: n };"
+ ],
+ [
+  "FXY2-5 item 2: a group's +N as of now, its ×N as laid out (`run-…/ ×6` over one live folder)",
+  "main.js",
+  "const g = stray ? r.group : segs.size;",
+  "const g = r.group;"
+ ],
+ [
+  "FXY2-6 item 2: the group row's name not cut again for its new ×N (the layout's cut `run-…/ ×6` drawn)",
+  "treedraw.js",
+  "  if (row.group !== r.group || (row.folded > 0) !== (r.folded > 0)) row.cut = listGeo({ ...r, group: row.group, folded: row.folded }, p, pp, G, z).cut;\n",
+  ""
+ ],
+ [
+  "FXY2-7 item 2: no layout from drawnAgain's 0 ms timer when a listed file has gone (the fold opens and the group goes at the next layout, a second on)",
+  "main.js",
+  "      if (gone && !this.closed && this.pic && tcx?.timer && this.L?.mode === \"tree\" && BACK_LAYOUTS.has(this.L)) this.lifeTimer(tcx, 0, true);\n",
+  ""
+ ],
+ [
+  "FXY2-8 item 2: a folded row's numbers kept once worked out (foldKeep's, from the spell's last check, drawn on the first frame back: the 50 that ended after it counted)",
+  "main.js",
+  "    if (had && (W !== null ? had.t === t && had.wnow === wnow : !had.held && had.t <= t && t < had.next)) return had.out;\n",
+  "    if (had) return had.out;\n"
  ]
 ]
