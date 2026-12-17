@@ -14,7 +14,7 @@
  [
   "FXY2-2 item 2: no fold hook in the rows' ui (the layout's own numbers from before the spell: the busy row 60, `+60`, `run-…/ ×6` `+60` beside the write chip's 10 until the next layout)",
   "main.js",
-  "      fold: BACK_LAYOUTS.has(this.L) ? this.foldFn ??= r => this.foldNow(r) : null });\n",
+  "      fold: this.foldFn ??= r => this.foldNow(r) });\n",
   "      fold: null });\n"
  ],
  [

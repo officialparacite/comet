@@ -1,0 +1,98 @@
+[
+ [
+  "FXY4-0 comment only (must survive): foldsMoved's words",
+  "main.js",
+  "  // ((FIX-2Cy4, item 1) The fold's memo and foldKeep's rows let go once their layout isn't the drawn one: neither is read for\n",
+  "  // ((FIX-2Cy4, item 1) The fold's memo and foldKeep's rows let go when their layout isn't the drawn one: neither is read for\n"
+ ],
+ [
+  "FXY4-1 item 1: foldNow nothing on a settled layout (b78d6904: a busy row of 60 said 90, with a read segment and icon, while rg's light waited and the strip said 60)",
+  "main.js",
+  "    if (this.countsFor?.L !== L) this.counts();\n    return this.foldOf(L, r, this.liveCounts, false, true);\n",
+  "    return null;\n"
+ ],
+ [
+  "FXY4-2 item 1: listWorld's fold on a layout drawn on a first frame back only (the rows drawn with the layout's numbers on a settled one)",
+  "main.js",
+  "      fold: this.foldFn ??= r => this.foldNow(r) });\n",
+  "      fold: BACK_LAYOUTS.has(this.L) ? this.foldFn ??= r => this.foldNow(r) : null });\n"
+ ],
+ [
+  "FXY4-3 item 1: a held member's kind as its entry is now (rg's reread files gave the meter a read segment and icon beside the read chip's 0)",
+  "main.js",
+  "const e0 = W !== null ? C.entryShown(p, W, wnow) : x?.e ?? null,",
+  "const e0 = x?.e ?? null,"
+ ],
+ [
+  "FXY4-4 item 1: the hover list by the live counts on a layout drawn on a first frame back only (on a settled one it listed rg's 30 new reads, 90, beside the row's 60)",
+  "main.js",
+  "    if (!BACK_LAYOUTS.has(L)) { if (!took || key == null || !F.lightWaits(F.now).has(key)) return null; if (this.countsFor?.L !== L) this.counts(); }\n",
+  "    if (!BACK_LAYOUTS.has(L)) return null;\n"
+ ],
+ [
+  "FXY4-5 item 1: the hover list's held files drawn as they are now (rg's colour and touch on a file nvim wrote, before rg's light)",
+  "list.js",
+  "const held = live?.entry ? live.entry(path) : undefined,",
+  "const held = undefined,"
+ ],
+ [
+  "FXY4-6 item 1: the hover list's memo by the take alone while a light waits (survives, named: each file is listed as its own toucher's part of the row lights, and no suite's scene lights a busy row's parts apart within one settled layout with its list open; track2c 33 lights them apart without the list)",
+  "list.js",
+  "asOf = B?.key ?? null;",
+  "asOf = B?.now ?? null;"
+ ],
+ [
+  "FXY4-7 item 1: a picked folder's card not described again as a row it counts lights (it said 60 beside the row's 90 after rg's light landed)",
+  "main.js",
+  "    if (this.pickWaited()) { this.D = this.describe(); this.insp?.set_props(key); }\n",
+  ""
+ ],
+ [
+  "FXY4-8 item 1: the card described again only for the picked row's own light (an open folder above it went on counting 60)",
+  "main.js",
+  "    for (const k of W.keys()) for (let q = k, n = 0; q != null && n < 512; q = R.get(q)?.parent ?? null, n++) if (q === k0) return true;\n",
+  "    for (const k of W.keys()) if (k === k0) return true;\n"
+ ],
+ [
+  "FXY4-9 item 1: a picked folded row's card by its layout's count on a settled layout (90 while its light waited)",
+  "main.js",
+  "    if (foldsFiles(r)) return this.foldNow(r)?.folded ?? r.folded;\n",
+  "    if (foldsFiles(r)) return (back ? this.foldNow(r)?.folded : undefined) ?? r.folded;\n"
+ ],
+ [
+  "FXY4-10 item 1: an open folder's card counting a folded row below it by its layout's count on a settled layout",
+  "main.js",
+  "      if (foldsFiles(d)) { n += this.foldNow(d)?.folded ?? d.folded ?? 0; continue; }\n",
+  "      if (foldsFiles(d)) { n += (back ? this.foldNow(d)?.folded : undefined) ?? d.folded ?? 0; continue; }\n"
+ ],
+ [
+  "FXY4-11 item 1: the fold's memo never let go (it keeps the layout it was made for)",
+  "main.js",
+  "    if (this.foldMemo && this.foldMemo.L !== this.L) this.foldMemo = null;\n",
+  ""
+ ],
+ [
+  "FXY4-12 item 1: foldKeep's rows never let go (they keep the layout they were found in)",
+  "main.js",
+  "    if (this.foldRows && this.foldRows.L !== this.L) this.foldRows = null;\n",
+  ""
+ ],
+ [
+  "FXY4-13 item 1: foldNow on a settled layout without the counts taken for it first (survives, named: the stub draws the bar, whose chips take the counts, before the rows in every frame of the suites' scenes; a guard for a rows' render alone after a new layout)",
+  "main.js",
+  "    if (this.countsFor?.L !== L) this.counts();\n    return this.foldOf(L, r, this.liveCounts, false, true);\n",
+  "    return this.foldOf(L, r, this.liveCounts, false, true);\n"
+ ],
+ [
+  "FXY4-14 item 1: every folded row of a settled layout worked out by the counts, waiting or not (survives, named: equivalent in what's drawn, foldOf gives null for a row whose numbers are its layout's; only its cost)",
+  "main.js",
+  "    if (waits ? ahead : waiting) return null;\n",
+  "    if (waits && ahead) return null;\n"
+ ],
+ [
+  "FXY4-15 item 1: the walk again from the candidates without the files only the counts' records from before hold (survives, named: a guard; such a member counts while its light waits only when the picture dropped it since and its row is still the layout's, which no suite's scene makes)",
+  "main.js",
+  "if (x !== undefined || C.prev.has(p)) cand.push(p);",
+  "if (x !== undefined) cand.push(p);"
+ ]
+]

@@ -80,6 +80,10 @@
 // ((FIX-2Cy3, item 3; the lead's call on REV-FIX-2Cy2's choice 3) 13. files ending after the first frame back (the review's
 //    scene, comet's own layout and a docked pane): the write chip, the files count, the busy row and the card alike in every
 //    frame (aedd6f99: the files head 47 beside 50 for 670 ms; the card 50 beside 47).)
+// ((FIX-2Cy4, item 1; REV-FIX-2Cy3's Medium 2) 12 also on a settled layout: a busy folder of 60 lit, rg's 30 new reads into it
+//    (its light waits about a second): every frame draws the folded row's label, meter and icons, its open hover list, a
+//    picked row's card (or the open row's above it) and a group's +N as the chips count them (b78d6904: 90 with a read
+//    segment and icon beside the files count's 60 and the read chip's 0, from +16 to +992 ms).)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -820,6 +824,70 @@ if (on(12)) {
     judge(off.length === 0 && lit && last.files === want && (!fold || frames[0].label !== null),
       `12. ${what}, its rows lighting on the first frame back's layout: every frame from the first back draws ${fold ? "the busy row's label equal to the files count" : "the write chip equal to the files count"} (${frames[0].files} → ${last.files})`,
       `12. ${what}, its rows lighting on the first frame back's layout: every frame from the first back draws ${fold ? "the busy row's label equal to the files count (main.js foldOf: a row whose light waits counted as the chips count it, livesShown)" : "the write chip equal to the files count"} (${frames[0].files} → ${want} as they light${lit ? "" : `: nothing lit after the first frame, ${frames[0].files}`}; drawn ${frames[0].files} → ${last.files}${fold ? `, the busy label ${frames[0].label} → ${last.label}` : ""}); ${off.length} of ${frames.length} frames differ${off.length ? `, from +${off[0].at} ms (write ${off[0].write}, files ${off[0].files}${fold ? `, busy ${off[0].label}` : ""}) to +${off.at(-1).at} ms (write ${off.at(-1).write}, files ${off.at(-1).files}${fold ? `, busy ${off.at(-1).label}` : ""})` : ""} (main.js flowRowsShow: the counts' due read before the files rows' describe, whose liveNow takes the counts to now and moves their next light on)`);
+    noErrors(w);
+  }
+  // ((FIX-2Cy4, item 1; REV-FIX-2Cy3's Medium 2) And the busy folder way on a settled layout (no spell, Busy folders open off):
+  // its 60 lit as the first picture's, a second picture brings rg's 30 new reads into it (a process new to the view: its
+  // cable grows, the row's light waits about a second). In every frame from that picture until the light has landed, the
+  // busy row draws what the chips count: its label the files count, its meter's kinds and its icons only kinds a chip counts
+  // (b78d6904: 90 with a read segment and icon beside the files count's 60 and the read chip's 0, from +16 to +1,008 ms).
+  // REREAD: rg also reads 10 of nvim's files again (their kind as the rows show it: written, until rg's light). POCKET: its
+  // hover list open (as many listed as its label, none of rg's touches before its light). PICK: the row picked (the card's
+  // files its label's), UP: the space's row above it picked instead (open: the card counts the rows below it). GROUP: the 60 in six
+  // numbered folders (a group, `run…/ ×6 +60`), rg's 30 five in each (its +N).)
+  for (const way of [{}, { reread: true }, { reread: true, pocket: true }, { pick: true }, { pick: true, up: true }, { group: true }]) {
+    const { reread = false, pocket = false, pick = false, up = false, group = false } = way;
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`, pathOf = i => group ? `src/run${(i % 6) + 1}/${nm(i)}` : `src/bus/${nm(i)}`;
+    const T1 = H().clock + 50, touches = new Map(Array.from({ length: 60 }, (_, i) => [pathOf(i), [[T1 - 2000 + 8 * i, "write", NV]]]));
+    // (Picture SEQ at T of TOUCHES (path -> its touches [time, kind, process], oldest first): a file's newest touch its own.)
+    const picOf2 = (T, seq, tt) => {
+      const list = [...tt].map(([q, l]) => [q, l]).sort((a, b) => a[1].at(-1)[0] - b[1].at(-1)[0]), by = id => list.flatMap(([q, l]) => l.filter(x => x[2] === id).map(x => [q, x])).sort((a, b) => a[1][0] - b[1][0]);
+      const procs = [[NV, "nvim", 400, "w1:p1"], [RG, "rg", 500, "w1:p3"]].filter(([id]) => by(id).length).map(([id, name, pid, terminal]) => { const l = by(id);
+        return proc(id, name, { pid, terminal, started: T0 - 300_000, at: l.at(-1)[0], trail: l.slice(-200).map(([q, x]) => [q, x[0]]), files: l.map(([q, x]) => [q, 1, x[0]]), places: l.map(([q, x]) => [q, x[1], x[0]]) }); });
+      const files = list.map(([q, l]) => ({ path: q, did: l.at(-1)[1], last: l.at(-1)[0], score: 1, who: l.map(([t, k, id]) => [id, k, 1, t]) }));
+      return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+    };
+    w.core.push(picOf2(T1, 1, touches));
+    for (let t = 0; t < 2000; t += 50) await w.frame(50);
+    const key = group ? (m.L?.rows ?? []).find(r => r.group > 0)?.key ?? null : "src/bus", row0 = key === null ? null : m.L?.row?.get(key);
+    assert(group ? row0?.group === 6 && row0.folded === 60 : row0?.busy, `(the 60 files one ${group ? "group row" : "busy row"}: ${JSON.stringify(row0 && [row0.kind, row0.busy, row0.group, row0.folded])})`);
+    if (pocket) { S.call(w.root, "event", cx => m.list.busyClick(m.L.row.get("src/bus"), cx)); for (let i = 0; i < 4; i++) await w.frame(50); }
+    if (pick) { const pk = up ? "" : "src/bus", pr = m.L?.row?.get(pk); assert(pr?.kind === "dir" && (!up || pr.open), `(the row to pick: ${pk}, ${JSON.stringify(pr && [pr.kind, pr.open])})`); S.call(w.root, "event", cx => m.select(`row:${pk}`, cx)); for (let i = 0; i < 4; i++) await w.frame(50); }
+    const T2 = H().clock + 50;
+    for (let i = 60; i < 90; i++) touches.set(pathOf(i), [[T2 - 40 - (89 - i) * 25, "read", RG]]);
+    if (reread) for (let i = 0; i < 10; i++) touches.set(pathOf(i), [...touches.get(pathOf(i)), [T2 - 800 + 20 * i, "read", RG]]);
+    w.core.push(picOf2(T2, 2, touches));
+    const KC = Object.entries(TD.KIND_COLOR), kindOf = c => KC.find(([, v]) => v === c)?.[0] ?? null, frames = [], t2 = H().clock;
+    // (What the folded row draws: its label (or +N), its meter's kinds and its kind icons (the svgs in its busy box); the chips
+    // a kind counts; the hover list (listed, the drawn entries of rg's before its light), the card's files.)
+    const see = () => {
+      const c = drawnOf(w), b = w.byId(`busy:${key}`), me = w.byId(`busy-meter:${key}`), row = w.byId(`row:${key}`);
+      const segs = me ? (me.kidsResolved ?? me.kids ?? []).filter(k => k && typeof k === "object").map(k => kindOf(((k.node ?? k).ops ?? []).find(o => o[0] === "bg")?.[1])) : [];
+      const icons = b ? walk9(b).filter(n => (n.ops ?? []).some(o => o[0] === "src")).map(n => kindOf((n.ops ?? []).find(o => o[0] === "text_color")?.[1])) : [];
+      const strs = row ? walk9(row).map(own9).filter(Boolean) : [], pill = strs.find(x => /^\+[0-9,]+$/.test(x.trim()))?.trim() ?? null, times = strs.map(x => x.match(/\u00d7([0-9,]+)/)).find(Boolean)?.[1] ?? null;
+      const E = pocket ? m.list?.pocketMemo?.list ?? [] : null, drawnP = pocket ? new Set(w.ids(id => id.startsWith("pocket:"))) : null;
+      return { at: H().clock - t2, ...c, label: b ? text(b).trim() || null : null, pill, times, segs, icons, seq: m.pic?.seq ?? null, waits: m.flow ? m.flow.lightWaits(m.flow.now).size : 0,
+        n: E ? E.length : null, drawnN: drawnP ? drawnP.size : null, rgListed: E ? E.filter(e => e.by === RG).length : null, card: pick ? card9(w) : null };
+    };
+    for (let i = 0; i < 90; i++) { await w.frame(16); frames.push(see()); }
+    const counted = f => k => f[k] !== null && f[k] !== undefined && f[k] !== "0" && f[k] !== "";
+    const fits = f => {
+      if (f.seq !== 2) return true;
+      const has = counted(f);
+      if (group ? f.pill !== `+${f.files}` || f.times !== "6" : f.label !== f.files) return false;
+      if (!group && (f.segs.some(k => k === null || !has(k)) || f.icons.some(k => k === null || !has(k)))) return false;
+      if (pocket && (String(f.n) !== f.label || (!has("read") && f.rgListed > 0))) return false;
+      if (pick && f.card !== f.files) return false;
+      return true; };
+    const off = frames.filter(f => !fits(f)), waited = frames.filter(f => f.seq === 2 && f.waits > 0), last = frames.at(-1);
+    const what = `a settled layout (no spell), rg's 30 new reads into ${group ? "a group of six numbered folders" : "a busy folder"} of 60${reread ? " and 10 of its files read again" : ""}${pocket ? ", its hover list open" : ""}${pick ? up ? ", the space's open row above it picked" : ", the row picked" : ""}`;
+    const end = group ? last.pill : last.label;
+    judge(off.length === 0 && waited.length > 0 && last.files === "90" && end === (group ? "+90" : "90") && last.waits === 0,
+      `12. ${what}: while rg's light waits (${waited.length} frames) the folded row draws what the chips count in every frame (${group ? "+N" : "label"} ${group ? waited[0]?.pill : waited[0]?.label} beside files ${waited[0]?.files}, then ${end} beside ${last.files}${group ? "" : `, meter ${last.segs.join("+")}`}${pocket ? `, ${last.n} listed` : ""}${pick ? `, card ${last.card}` : ""})`,
+      `12. ${what}: in every frame the folded row draws what the chips count (main.js foldNow on a settled layout while its light waits; list.js busyEntries by pocketLive; rowFiles and flowRowsShow's describe): its ${group ? "×6 and +N" : "label"} the files count${group ? "" : ", its meter's kinds and icons only kinds a chip counts"}${pocket ? ", its hover list as many as its label and none of rg's touches before its light" : ""}${pick ? ", the card's files its label's" : ""}; ${off.length} of ${frames.length} frames differ${off.length ? `, from +${off[0].at} ms (${JSON.stringify(off[0])}) to +${off.at(-1).at} ms (${JSON.stringify(off.at(-1))})` : ""}; ${waited.length} frames waited, last ${JSON.stringify(last)}`);
     noErrors(w);
   }
   MP.loopCheck = lc0;

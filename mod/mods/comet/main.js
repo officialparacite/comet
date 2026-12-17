@@ -3399,6 +3399,7 @@ export class Monitor {
     // shown again.)
     if (this.lifeFnL && this.lifeFnL !== this.L) this.lifeFnL = null;
     wasMoved(this.rowsWas, this.L);
+    this.foldsMoved();
   }
   // ((CAP-2Cd, REV-MERGE-2M2h's Low 2) What the view kept of the space it showed beside its picture and layout, let go as it
   // follows to another space or none (follow(), after alertsMoved): the raw picture (joinPic), the files Inspector's cache
@@ -5176,16 +5177,19 @@ export class Monitor {
   clearGray(_cx) { for (const L of new Set([this.treeReal, this.L])) L?.clearKept?.(); }
   // The world in tree mode: the rows at the list's places, those around the view (list.js window()).
   listWorld(cx) {
-    // ((FIX-2Cy3, item 6; REV-FIX-2Cy2's Low 6) The fold's memo and foldKeep's rows let go once the layout drawn isn't one
-    // drawn on a first frame back and no spell is marked: they held that layout until the copy's next spell (4.45 MB on his
-    // reel with Busy folders open on, 0.76 MB off), which BACK_LAYOUTS holds weakly to let go; and the layouts a copy kept
-    // frameless while another view applied pictures held those pictures past their take (mem2c3b 1: pictures 8 and 9).)
-    if ((this.foldMemo || this.foldRows) && !BACK_LAYOUTS.has(this.L) && !this.hidSpell) this.foldMemo = this.foldRows = null;
+    // ((FIX-2Cy3, item 6; REV-FIX-2Cy2's Low 6) The fold's memo and foldKeep's rows let go: they held the layout drawn on a first
+    // frame back until the copy's next spell (4.45 MB on his reel with Busy folders open on, 0.76 MB off), and the layouts a
+    // copy kept frameless while another view applied pictures held those pictures past their take (mem2c3b 1: pictures 8
+    // and 9).) ((FIX-2Cy4, item 1; REV-FIX-2Cy3's Medium 2) Once their layout isn't the drawn one (foldsMoved): a settled
+    // layout's rows whose light waits are worked out through the memo too (foldNow), which a release at every render on a
+    // settled layout would walk again in each. Neither is read for another layout (foldOf, foldKeep).)
+    this.foldsMoved();
     const P = this.list.places();
     const el = listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
       life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r), shows: this.list.shows(),
       // ((FIX-2Cy2, item 2) On a layout drawn on a first frame back, a folded row's own numbers as the live counts hold them.)
-      fold: BACK_LAYOUTS.has(this.L) ? this.foldFn ??= r => this.foldNow(r) : null });
+      // ((FIX-2Cy4, item 1) And on any tree layout a folded row whose light waits (foldNow), as the chips count its files.)
+      fold: this.foldFn ??= r => this.foldNow(r) });
     pruneWas(this.rowsWas, this.L);
     // ((FIX-2Ca, item 2) A turn of the flow (the narrowing ended, (item 3) or changed) holds until its rows are drawn:
     // flow.js drew.)
@@ -5685,8 +5689,24 @@ export class Monitor {
   // Inspector said 10. The counts as of their last take, taken to now on the first frame back (liveNow); foldOf.)
   foldNow(r) {
     const L = this.L;
-    if (!BACK_LAYOUTS.has(L) || !foldsFiles(r)) return null;
-    return this.foldOf(L, r, this.backFresh ? this.liveNow() : this.liveCounts);
+    if (L?.mode !== "tree" || !foldsFiles(r)) return null;
+    if (BACK_LAYOUTS.has(L)) return this.foldOf(L, r, this.backFresh ? this.liveNow() : this.liveCounts);
+    // ((FIX-2Cy4, item 1; REV-FIX-2Cy3's Medium 2) On a settled layout, while the flow's light still waits for R (foldOf's WAITS,
+    // the only way its files are counted otherwise than the layout counts them): its numbers as the chips count its files
+    // (livesShown), the counts taken for L first (a rows' render can come before the bar's). A busy row of 60 said 90, with a
+    // read segment and icon, as soon as rg's 30 new reads came in, while the strip said 60 and the read chip 0 until rg's
+    // light landed about a second later: whenever a new process touched a busy folder.)
+    const F = this.flow;
+    if (!F || F.took !== L || F.first) return null;
+    if (this.countsFor?.L !== L) this.counts();
+    return this.foldOf(L, r, this.liveCounts, false, true);
+  }
+  // ((FIX-2Cy4, item 1) The fold's memo and foldKeep's rows let go once their layout isn't the drawn one: neither is read for
+  // another (foldOf, foldKeep). From listWorld and as the drawn layout moves on (alertsMoved), so a copy kept frameless holds
+  // neither past its layout.)
+  foldsMoved() {
+    if (this.foldMemo && this.foldMemo.L !== this.L) this.foldMemo = null;
+    if (this.foldRows && this.foldRows.L !== this.L) this.foldRows = null;
   }
   // ((FIX-2Cy2, item 2) Folded row R of layout L as live counts C hold its files (its members) as the rows show them (the
   // chips' own rule: LiveCounts.livesShown while its light waits; filesDescribe's alive lists them so), a busy or closed
@@ -5695,26 +5715,32 @@ export class Monitor {
   // tie), {folded} for a closed one, {group, folded} for a group; null when they're its own. Kept per row (L and C the same)
   // until its first counted member's end, a row whose light waits for the same clocks only; worked out again from the members
   // it counted (within a layout a member let go never comes back), so a later look walks only those still living.)
-  foldOf(L, r, C, ahead = false) {
+  // ((FIX-2Cy4, item 1) WAITING (foldNow on a settled layout): null unless R's light waits.)
+  foldOf(L, r, C, ahead = false, waiting = false) {
     if (!C || C.pic !== this.pic || !Number.isFinite(C.now)) return null;
     const F = this.flow, t = C.now, took = Boolean(F) && F.took === L && !F.first, wnow = took ? F.now : t, group = r.group > 0 && !r.open2;
+    if (waiting && !took) return null;
     let M = this.foldMemo;
     if (!M || M.L !== L || M.C !== C) M = this.foldMemo = { L, C, at: NaN, lit: null, W: null, rows: new Map() };
     if (M.at !== wnow) { M.at = wnow; M.lit = took ? F.lightWaits(F.now) : null; M.W = null; }
     // (A member waits for its light only when its row does: every member's row is R, the files it folds. AHEAD (foldKeep): such
     // a row left to the look that draws it, by its clocks.)
     const waits = M.lit !== null && M.lit.has(r.key);
-    if (waits && ahead) return null;
+    if (waits ? ahead : waiting) return null;
     const W = waits ? M.W ??= this.pathWaits(L) : null, had = M.rows.get(r.key);
     if (had && (W !== null ? had.t === t && had.wnow === wnow : !had.held && had.t <= t && t < had.next)) return had.out;
-    const from = W === null && had && !had.held && had.t <= t ? had.alive : r.members, alive = W === null ? [] : null;
+    // ((FIX-2Cy4, item 1) While its light waits, worked out again at each step of the flow's clock from the members it could
+    // count (CAND: those the counts held a record of, LiveCounts.by or prev, at the walk before, within the same take and no
+    // record come since), not all of them: on a settled layout a busy row of his reel's folds 3,831 files, few living.)
+    const again = W !== null && had && had.held && had.t === t && had.cand && C.prev.size <= had.pn && C.by.size <= had.bn;
+    const from = W === null && had && !had.held && had.t <= t ? had.alive : again ? had.cand : r.members, alive = W === null ? [] : null, cand = W !== null ? [] : null;
     const own = group ? null : r.key, LENS = r.busy ? L.lens ?? null : null;
     const k0 = group ? String(r.parent ?? "") : "", pre = k0 === "" || k0.endsWith("/") ? k0 : `${k0}/`, segs = group ? new Set() : null, K = r.busy ? {} : null;
     let n = 0, next = Infinity, stray = false;
     for (const p of from) {
       if (p === own) continue;
       const x = C.by.get(p);
-      if (W !== null) { if (!C.livesShown(p, t, W, wnow)) continue; }
+      if (W !== null) { if (x !== undefined || C.prev.has(p)) cand.push(p); if (!C.livesShown(p, t, W, wnow)) continue; }
       else {
         if (x === undefined) continue;
         const E = x.end;
@@ -5728,7 +5754,9 @@ export class Monitor {
       }
       n++;
       if (segs !== null) { if (typeof p === "string" && p.startsWith(pre)) { const i = p.indexOf("/", pre.length); segs.add(i < 0 ? p.slice(pre.length) : p.slice(pre.length, i)); } else stray = true; }
-      if (K !== null) { const e0 = x?.e ?? null, e = e0 && LENS ? lensEntry(e0, LENS) ?? e0 : e0, k = e?.gone ? "gone" : e?.did ?? "read"; K[k] = (K[k] ?? 0) + 1; }
+      // ((FIX-2Cy4, item 1) A member whose light waits by its kind as it was (LiveCounts.entryShown), as the chips count it: a
+      // file nvim wrote and rg read since gave the meter a read segment and icon while the read chip said 0.)
+      if (K !== null) { const e0 = W !== null ? C.entryShown(p, W, wnow) : x?.e ?? null, e = e0 && LENS ? lensEntry(e0, LENS) ?? e0 : e0, k = e?.gone ? "gone" : e?.did ?? "read"; K[k] = (K[k] ?? 0) + 1; }
     }
     let out = null;
     if (r.busy) {
@@ -5738,7 +5766,7 @@ export class Monitor {
       if (n !== r.busy.count || ka.length !== kb.length || ka.some(k => Number(b[k]) !== kinds[k])) out = { count: n, kinds, folded: n };
     } else if (group) { const g = stray ? r.group : segs.size; if (n !== r.folded || g !== r.group) out = { group: g, folded: n }; }
     else if (n !== r.folded) out = { folded: n };
-    M.rows.set(r.key, { t, wnow, next, held: W !== null, out, alive });
+    M.rows.set(r.key, { t, wnow, next, held: W !== null, out, alive, cand, pn: C.prev.size, bn: C.by.size });
     return out;
   }
   // ((FIX-2Cy2, item 2) While a spell is marked (loopCheck, each second, after countsKeep: a timer's task, never a render),
@@ -6081,6 +6109,21 @@ export class Monitor {
     // the counts as last counted).)
     const moved = now >= Math.min(due0, this.countsFor?.next ?? Infinity) && Boolean(this.top) && JSON.stringify(this.counts(true)) !== this.countsKey;
     if ((an || moved) && this.top) { this.chipsCounted(); this.kinds?.set_props(key); this.chipsDrawn?.(); }
+    // ((FIX-2Cy4, item 1) A picked folder's card counts its files as the rows draw them (rowFiles: a folded row whose light
+    // waits as the chips count it, an open folder's files below it likewise): described again while a row it counts waited
+    // at the last rows' render (rowsWait), so its "files" light with that row (it said 60 beside the busy row's 90 after rg's
+    // light landed, until the next picture).)
+    if (this.pickWaited()) { this.D = this.describe(); this.insp?.set_props(key); }
+  }
+  // ((FIX-2Cy4, item 1) Whether the pick is a folder row (pickFiles) that is, or holds, a row whose light waited at the last
+  // rows' render (rowsWait).)
+  pickWaited() {
+    const W = this.rowsWait, R = this.L?.row;
+    if (!W?.size || !(R instanceof Map) || !this.pickFiles()) return false;
+    const k0 = this.find(this.sel)?.key;
+    if (k0 == null) return false;
+    for (const k of W.keys()) for (let q = k, n = 0; q != null && n < 512; q = R.get(q)?.parent ?? null, n++) if (q === k0) return true;
+    return false;
   }
   // (F2) Follow: the newest ripple's row, once each, to L2's monitor.followTo(key, cx) (it scrolls the least, at most once
   // every 0.8 s, and waits while the owner scrolls; CX for its one timer).
@@ -7180,7 +7223,8 @@ export class Monitor {
   // once a fold opened with 10 live files in it). A file row's, its layout's.)
   rowFiles(r) {
     const L = this.L, back = BACK_LAYOUTS.has(L);
-    if (foldsFiles(r)) return (back ? this.foldNow(r)?.folded : undefined) ?? r.folded;
+    // ((FIX-2Cy4, item 1) foldNow on a settled layout too, where it gives a folded row whose light waits its numbers as drawn.)
+    if (foldsFiles(r)) return this.foldNow(r)?.folded ?? r.folded;
     const rows = L?.rows, C = back && this.backFresh ? this.liveNow() : this.liveCounts;
     if (r?.kind !== "dir" || r.engine || !Array.isArray(rows) || !C || C.pic !== this.pic || !Number.isFinite(C.now)) return r?.folded;
     let i = rows.indexOf(r);
@@ -7192,7 +7236,7 @@ export class Monitor {
     for (let j = i + 1; j < rows.length && rows[j].depth > r.depth; j++) {
       const d = rows[j];
       if (!d || d.gray || !Array.isArray(d.members)) continue;
-      if (foldsFiles(d)) { n += (back ? this.foldNow(d)?.folded : undefined) ?? d.folded ?? 0; continue; }
+      if (foldsFiles(d)) { n += this.foldNow(d)?.folded ?? d.folded ?? 0; continue; }
       // (A folder's own entries (its listing) aren't its files, as tree.js counts them; an open group's are its rows below.)
       if (d.kind === "dir") continue;
       for (const p of d.members) if (W !== null ? C.livesShown(p, t, W, wnow) : C.lives(p, t)) n++;
@@ -7201,12 +7245,20 @@ export class Monitor {
   }
   // ((FIX-2Cy3, item 4; REV-FIX-2Cy2's Low 4) On a layout L drawn on a first frame back, how the busy row's hover list judges
   // its entries (list.js busyEntries): {now: the live counts' last take, lives(path): counted as the rows show it, foldOf's
-  // rule}; null on any other layout (the layout's own clock).)
-  pocketLive(L) {
+  // rule}; null otherwise (the layout's own clock).)
+  // ((FIX-2Cy4, item 1; REV-FIX-2Cy3's Medium 2) And on a settled layout while the open row KEY's light waits, as its row's
+  // count then (foldNow): the list held rg's 30 new reads, their meters and colours, while the row said 60 and the read chip
+  // 0. KEY: the memo's (list.js pocketList), with the flow's clock while a light waits (each file is listed as its own
+  // toucher's part of the row lights). ENTRY: a file whose light waits as it was (LiveCounts.entryShown), else undefined.)
+  pocketLive(L, key = null) {
+    if (L !== this.L || L?.mode !== "tree") return null;
+    const F = this.flow, took = Boolean(F) && F.took === L && !F.first;
+    if (!BACK_LAYOUTS.has(L)) { if (!took || key == null || !F.lightWaits(F.now).has(key)) return null; if (this.countsFor?.L !== L) this.counts(); }
     const C = this.liveCounts;
-    if (!BACK_LAYOUTS.has(L) || L !== this.L || !C || C.pic !== this.pic || !Number.isFinite(C.now)) return null;
-    const F = this.flow, t = C.now, wnow = F && F.took === L && !F.first ? F.now : t, W = this.pathWaits(L);
-    return { now: t, lives: p => (W !== null ? C.livesShown(p, t, W, wnow) : C.lives(p, t)) };
+    if (!C || C.pic !== this.pic || !Number.isFinite(C.now)) return null;
+    const t = C.now, wnow = took ? F.now : t, W = this.pathWaits(L);
+    return { now: t, key: W !== null ? `${t}|${wnow}` : t, lives: p => (W !== null ? C.livesShown(p, t, W, wnow) : C.lives(p, t)),
+      entry: W !== null ? p => C.prev.has(p) ? C.entryShown(p, W, wnow) : undefined : null };
   }
   // ((FIX-2Cy3, item 5; REV-FIX-2Cy2's Low 5) Row R as it's drawn, for its pill and the hint line: a folded row of a layout
   // drawn on a first frame back with its numbers as the live counts hold them (foldNow, as listRows draws it); R itself

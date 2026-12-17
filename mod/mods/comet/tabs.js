@@ -348,6 +348,13 @@ export class LiveCounts {
     if (w !== undefined) { let at = waits(p); if (at !== null && w.due !== undefined && w.due < at) at = w.due; if (at !== null && at > wnow) { if (w.ends === null) return false; for (let j = 0; j < 4; j++) if (w.ends[j] > now) return true; return false; } }
     return this.lives(p, now);
   }
+  /** ((FIX-2Cy4, item 1; REV-FIX-2Cy3's Medium 2) Path P's entry as the rows show it at WNOW (WAITS as livesShown's): as it
+   * was while its row's light waits (null: it wasn't counted then), else its own as last taken (null: none). */
+  entryShown(p, waits, wnow) {
+    const w = waits !== null ? this.prev.get(p) : undefined;
+    if (w !== undefined) { let at = waits(p); if (at !== null && w.due !== undefined && w.due < at) at = w.due; if (at !== null && at > wnow) return w.e ?? null; }
+    return this.by.get(p)?.e ?? null;
+  }
   /** ((ALERT-2Cc, the lead's rule, Dec 15) Whether path P is drawn as an alert at NOW (the layout's clock) as the rows show
    * it at WNOW: while its change's light waits (WAITS as livesShown's), as it was (its row living by its ends then and
    * OLD(its entry then) after NOW: lens.js alarmEnd's, its alert's look's end); else as the layout draws it (ALARMS: tree.js

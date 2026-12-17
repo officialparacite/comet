@@ -127,7 +127,8 @@ const whoLast = e => { let b = null; for (const w of e?.who ?? []) if (Array.isA
 // ((FIX-2Cy3, item 4; REV-FIX-2Cy2's Low 4) LIVE (main.js pocketLive, on a layout drawn on a first frame back): {now: the live
 // counts' last take, lives(path): whether they count it as the rows show it}: each entry judged so and its meter from that
 // clock, as the busy row's own count (foldNow); the layout's clock is from before the spell (the row said 10 while its open
-// list held 60, 14 of the 24 drawn out of life, their meters as before the spell).)
+// list held 60, 14 of the 24 drawn out of life, their meters as before the spell). ((FIX-2Cy4, item 1) Also on a settled
+// layout while the row's light waits, with entry(path): a file whose light waits as it was, else undefined.))
 export function busyEntries(row, L, pic, live = null) {
   const PL = L?.places, base = typeof row?.real === "string" ? row.real : null, ix = picIndex(pic);
   if (!row?.busy || !PL || !base || base === "/" || !ix || !Array.isArray(row.members) || !row.members.length) return NO_ENTRIES;
@@ -140,7 +141,8 @@ export function busyEntries(row, L, pic, live = null) {
   for (const path of row.members) {
     if (seen.has(path)) continue;
     seen.add(path);
-    const e = NV !== null ? procEntry(ix.by.get(path), NV) : ix.by.get(path), t = lastOf(e);
+    // ((FIX-2Cy4, item 1) A file whose light waits as it was (LIVE.entry: its touch, colour and meter before the new one).)
+    const held = live?.entry ? live.entry(path) : undefined, e = held !== undefined ? held : NV !== null ? procEntry(ix.by.get(path), NV) : ix.by.get(path), t = lastOf(e);
     // ((MOD-2C4, TRUTH-2C's finding 1) A folder's own entry with a touch is one of the folder's rows, as a file's.)
     if (t === null || !(live !== null ? live.lives(path) : alive(t, now, L))) continue;
     const a = PL.abs(path);
@@ -270,8 +272,9 @@ export class List {
     // opening, as hidL did: after a cut's fresh node tree, a second tree until the next opening.)
     if (key == null || L?.mode !== "tree") { this.pocketMemo = null; return NO_ENTRIES; }
     // ((FIX-2Cy3, item 4) On a layout drawn on a first frame back, by the live counts' last take (main.js pocketLive), kept
-    // while that take is the same.)
-    const c = this.pocketMemo, B = this.m.pocketLive?.(L) ?? null, asOf = B?.now ?? null;
+    // while that take is the same.) ((FIX-2Cy4, item 1) And on a settled layout while the row's light waits; with a light
+    // waiting, kept for the flow's clock (pocketLive's key).)
+    const c = this.pocketMemo, B = this.m.pocketLive?.(L, key) ?? null, asOf = B?.key ?? null;
     if (c && c.L === L && c.key === key && c.pic === pic && c.asOf === asOf) return c.list;
     const r = L.row?.get?.(key) ?? null, list = r?.busy ? busyEntries(r, L, pic, B) : NO_ENTRIES;
     // (No longer a busy fold (it opened in place under BUSY_OPEN, or went): its list let go.)

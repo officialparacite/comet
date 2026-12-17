@@ -44,7 +44,7 @@
  [
   "FXY3-7 item 2: a folded row's card count as laid out on a first frame back's layout (\"files 60\" beside its 10)",
   "main.js",
-  "    if (foldsFiles(r)) return (back ? this.foldNow(r)?.folded : undefined) ?? r.folded;\n",
+  "    if (foldsFiles(r)) return this.foldNow(r)?.folded ?? r.folded;\n",
   "    if (foldsFiles(r)) return r.folded;\n"
  ],
  [
@@ -176,14 +176,14 @@
  [
   "FXY3-29 item 6: the fold's memo and foldKeep's rows never let go (aedd6f99's way: the first frame back's layout kept until the copy's next spell; mem2c3b's pane pictures 8 and 9 kept past their take)",
   "main.js",
-  "    if ((this.foldMemo || this.foldRows) && !BACK_LAYOUTS.has(this.L) && !this.hidSpell) this.foldMemo = this.foldRows = null;\n",
+  "    if (this.foldMemo && this.foldMemo.L !== this.L) this.foldMemo = null;\n    if (this.foldRows && this.foldRows.L !== this.L) this.foldRows = null;\n",
   ""
  ],
  [
   "FXY3-30 item 6: only the fold's memo let go (foldKeep's rows keep the layout: with Busy folders open on the only holder)",
   "main.js",
-  "!BACK_LAYOUTS.has(this.L) && !this.hidSpell) this.foldMemo = this.foldRows = null;",
-  "!BACK_LAYOUTS.has(this.L) && !this.hidSpell) this.foldMemo = null;"
+  "    if (this.foldRows && this.foldRows.L !== this.L) this.foldRows = null;\n",
+  ""
  ],
  [
   "FXY3-31 item 7 (REV-FIX-2Cy2's RV-1): no foldKeep while a spell is marked (the first frame back walks every folded row's members in the WorldPart's render: inv2c 7's work bound)",
@@ -200,8 +200,8 @@
  [
   "FXY3-33 item 7 (RV-3, re-aimed: today's foldNow): the folded rows' counts taken to now in every render (survives: since item 3 counts takes none in a render after the first frame back, so foldNow's liveNow there reads the counts as last taken, and outside a render (rowFiles, rowDrawn) a take that moves them draws every counting part again: nothing drawn changes; its rule's form today is FXY3-12, a render's own take, killed by inv2c 13)",
   "main.js",
-  "    return this.foldOf(L, r, this.backFresh ? this.liveNow() : this.liveCounts);\n",
-  "    return this.foldOf(L, r, this.liveNow());\n"
+  "    if (BACK_LAYOUTS.has(L)) return this.foldOf(L, r, this.backFresh ? this.liveNow() : this.liveCounts);\n",
+  "    if (BACK_LAYOUTS.has(L)) return this.foldOf(L, r, this.liveNow());\n"
  ],
  [
   "FXY3-34 item 7 (RV-4): a folded row whose light waits counted as of now (the busy row's label ahead of the files listed while its new touches' light comes: inv2c 12's busy folder way)",

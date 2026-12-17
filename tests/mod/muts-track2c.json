@@ -14,7 +14,7 @@
  ["TK-12 the chips' counts read entries whole under a target (tabs.js take's view)", "tabs.js", "const vk = nv?.procs ? nv.pkey : null, view = vk !== null ? e => procEntry(e, nv) : null;", "const vk = nv?.procs ? nv.pkey : null, view = null;"],
  ["TK-14 ! picks among every alert under a target (main.js treeAlert)", "main.js", "const shownAlerts = alertsThrough(this.pic, this.L?.lens);", "const shownAlerts = this.pic?.alerts ?? [];"],
  ["TK-16 the process strip's dots every running program (list.js liveProcs)", "list.js", "!p.outside && (P === null || P.has(p.id)));", "!p.outside);"],
- ["TK-17 a busy fold's list every process's touches (list.js busyEntries)", "list.js", "const e = NV !== null ? procEntry(ix.by.get(path), NV) : ix.by.get(path), t = lastOf(e);", "const e = ix.by.get(path), t = lastOf(e);"],
+ ["TK-17 a busy fold's list every process's touches (list.js busyEntries)", "list.js", "e = held !== undefined ? held : NV !== null ? procEntry(ix.by.get(path), NV) : ix.by.get(path), t = lastOf(e);", "e = held !== undefined ? held : ix.by.get(path), t = lastOf(e);"],
  ["TK-18 pointing links every process's touches (point.js touchesOf)", "point.js", "    const e = NV !== null ? procEntry(e0, NV) : e0;", "    const e = e0;"],
  ["TK-20 the space card counts every alert (words.js)", "words.js", "alerts: alertsThrough(pic, L?.lens).length", "alerts: (pic?.alerts ?? []).length"],
  ["TK-21 the history halves aren't narrowed (main.js histNarrow)", "main.js", "    if (NV === null || !Array.isArray(rows)) return rows;\n    const t = this.tracked()", "    if (true) return rows;\n    const t = this.tracked()"],
