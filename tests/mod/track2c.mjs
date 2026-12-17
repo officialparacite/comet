@@ -3824,6 +3824,8 @@ if (on(37)) {
 // layout tracking T3 follows RAM's move to Init; RAM's Clear of Init and its mark of rift run back to back with no frame of the
 // layout's between (it never sees the Clear): RAM's Clear drops comet.left's kept tracks itself (RAM's comet.js leftCleared), so
 // the layout on rift tracks nothing; with RAM 8d872620 it tracked T3 again. RAM_DIR's own code; skipped without RAM_DIR.)
+// ((FIX-2Cx4, item 2; the lead's call: make it consistent) His own clear in a pane is no Clear: x1..x6, and with RAM_DIR's code xr and
+// w1, in a loop of their own after the others (their words there).)
 if (on(38)) {
   const tick = async ms => { await S.settle(); await S.advance(ms); await S.settle(); };
   const said = mm => JSON.stringify({ space: mm.space?.id ?? null, find: mm.filters.good, kinds: mm.filters.kinds, count: mm.filters.count, sel: mm.sel });
@@ -3837,11 +3839,12 @@ if (on(38)) {
     S.call(v, "event", cx => F.fewer(cx)); await all(); await all(10);
   };
   // (RAM's Clear of rift (main.js cometMark "unmark"): the mark cleared, comet.track with it, rift's place calmed as comet.js
-  // calmPlaces calms it (comet's nav.js calmed: no pick, search, chips or count); then RAM marks rift again.)
+  // calmPlaces calms it (comet's nav.js calmed: no pick, search, chips or count); then RAM marks rift again. ((FIX-2Cx4, item 2) And
+  // stamped calmed, whatever it held, as RAM's calmPlaces stamps it since: comet's voids act only on a place so stamped.))
   const ramClear = async w => {
     S.setShared("comet.mark", null); S.setShared("comet.track", null);
     const k = `comet.place.${RIFT}`, p = w.h.shared.get(k);
-    if (p && typeof p === "object" && ["sel", "find", "kinds", "count"].some(n => p[n] !== undefined && p[n] !== null)) { const c = { ...p }; for (const n of ["sel", "find", "kinds", "count"]) delete c[n]; c.sel = null; S.setShared(k, c); }
+    if (p && typeof p === "object" && !Array.isArray(p)) { const c = { ...p }; for (const n of ["sel", "find", "kinds", "count"]) delete c[n]; c.sel = null; c.calmed = Date.now(); S.setShared(k, c); }
     await tick(300);
     S.setShared("comet.mark", { space: RIFT, at: Date.now() }); await tick(300);
   };
@@ -3902,8 +3905,10 @@ if (on(38)) {
     const body = cm.replace(/^import \{[^}]*\} from "[^"]+";$/gm, "").replace(/^export (?=(?:async )?function |const |let |class )/gm, "");
     return { loop, fromComet, imported, body };
   })();
-  // (MORE: further moves [ACTION, ID] queued behind it, RAM's loop taking each in turn with no frame drawn between.)
-  const ramDo = async (w, action, id, more = []) => {
+  // (MORE: further moves [ACTION, ID] queued behind it, RAM's loop taking each in turn with no frame drawn between.) ((FIX-2Cx4, item 2)
+  // O.panes: RAM with comet panes open, its cometKeep and cometEmptyPanes as its main.js has them (the spaces the comet panes Herdr
+  // lists show; the records showing the space keep their entries, their point dropped), by its comet.js paneShows and unpointed.)
+  const ramDo = async (w, action, id, more = [], o = {}) => {
     const { loop, fromComet, imported, body } = ramCode();
     const notes = [];
     const get = k => w.h.shared.get(k) ?? null, put = (k, v) => S.setShared(k, v);
@@ -3918,9 +3923,12 @@ if (on(38)) {
     const names = [...new Set(loop.match(/(?<![\w$.])[A-Za-z_$][\w$]*/g))].filter(n => !RESERVED.has(n) && (fromComet.includes(n) || ["shared", "setShared", "errorWords", "notify", "cx"].includes(n)));
     const vals = names.map(n => n === "cx" ? { notify() {} } : fromComet.includes(n) ? cmGet(n) : herdr[n]);
     const recs = Object.values(get("comet.panes") ?? {});
+    const live = () => new Set((H().panes ?? []).filter(p => p?.mod === "comet").map(p => p.pane));
+    const shows = e => cmGet("paneShows")(e), kept = () => Object.entries(get("comet.panes") ?? {}).filter(([, e]) => live().has(e?.pane));
     const me = { cometMoves: [[action, id], ...more].map(([a, x]) => ({ action: a, id: x, track: null })), cometClosed: false,
-      cometKeep: () => { if (recs.length) throw new Error("38: RAM's cometKeep stood in for no comet pane, but comet.panes has one"); return new Set(); },
-      cometEmptyPanes: x => { if (recs.some(r => r?.point === x)) throw new Error("38: RAM's cometEmptyPanes stood in for no comet pane on the space, but one shows it"); },
+      cometKeep: o.panes ? () => new Set(kept().map(([, e]) => shows(e)).filter(Boolean)) : () => { if (recs.length) throw new Error("38: RAM's cometKeep stood in for no comet pane, but comet.panes has one"); return new Set(); },
+      cometEmptyPanes: o.panes ? x => { const all = get("comet.panes") ?? {}, ks = kept(), left = {}; let changed = ks.length !== Object.keys(all).length; for (const [t, e] of ks) { if (shows(e) === x) { left[t] = cmGet("unpointed")(e); changed = true; } else left[t] = e; } if (changed) put("comet.panes", left); }
+        : x => { if (recs.some(r => r?.point === x)) throw new Error("38: RAM's cometEmptyPanes stood in for no comet pane on the space, but one shows it"); },
       cometNamed: x => x, initAlways: () => false, cometCloseAll: no("cometCloseAll") };
     const run = new Function(...names, `"use strict";\nreturn async function () {\n  while (this.cometMoves.length && !this.cometClosed) {\n${loop}\n  }\n};`)(...vals);
     let done = false, err = null;
@@ -3932,9 +3940,14 @@ if (on(38)) {
   };
   // ((FIX-2Cx3, item 7; REV-FIX-2Cx's Nit 8) The scenes that run RAM's own code (RAM_DIR's) pass apart from the rest of 38, and without
   // RAM_DIR each is a SKIP line of its own after 38's PASS, counted in the suite's last line: a SKIP inside 38's PASS read as checked.)
-  const RAM38 = ["ru", "ru2", "rc", "rq"], ran38 = [], skip38 = [];
-  for (const how of (process.env.TRACK2C_38 ?? "a,b,c,d,e,f,g,clr,mv,gc,live,lt,ut,lc,ls,lv,lp,lpt,ru,ut2,ru2,sw1,sw2,lv1,rn,rp,rc,rq").split(",")) {
+  const RAM38 = ["ru", "ru2", "rc", "rq", "xr", "w1"], ran38 = [], skip38 = [];
+  let main38 = 0;
+  // ((FIX-2Cx4, item 2) His own clear in a pane: scenes of their own, after this loop.)
+  const HAND38 = ["x1", "x2", "x3", "x4", "x5", "x6", "xr", "w1"];
+  const LIST38 = (process.env.TRACK2C_38 ?? "a,b,c,d,e,f,g,clr,mv,gc,live,lt,ut,lc,ls,lv,lp,lpt,ru,ut2,ru2,sw1,sw2,lv1,rn,rp,rc,rq,x1,x2,x3,x4,x5,x6,xr,w1").split(",");
+  for (const how of LIST38) {
     if (RAM38.includes(how) && !process.env.RAM_DIR) { skip38.push(how); continue; }
+    if (HAND38.includes(how)) continue;
     const live = how === "f", shared0 = how === "e" || live || how === "lp", cleared = how === "clr" || how === "mv" || how === "gc" || how === "lv";
     const retrack = how === "ut2" || how === "ru2", untracks = how === "ut" || how === "ru" || retrack;
     const tracks = ["lt", "ut", "lc", "ls", "lpt", "ru", "ut2", "ru2", "rn", "rp", "rc", "rq"].includes(how), lives = ["live", "lt", "ut", "lc", "ls", "lv", "lp", "lpt", "ru", "ut2", "ru2", "lv1", "rn", "rp", "rc", "rq"].includes(how), withP = live || untracks;
@@ -4221,10 +4234,120 @@ if (on(38)) {
     if (tracks) assert(how === "lt" ? trNow?.terminal === T3 && Number(trNow.at) === Number(tr0.at) : trNow === null, `38${how}: comet.track after the layout came back: ${JSON.stringify(trNow)} (${how === "lt" ? "T3's, with the stamp it had" : "none"})`);
     noErrors(w);
     if (RAM38.includes(how)) ran38.push(how);
+    main38++;
   }
-  pass("38: the mark's moves keep each space as he left it: after RAM moved the mark off rift and back (a pane docked there and closed meanwhile, or none), or the living layout followed it away and back, or a pane living on picked rift, the layout on rift draws its search, chips, pick and comet count as he left them, as ← RAM and back with no move does; after RAM's Clear of rift, plain; while a pane on rift lives on, the layout draws the pane's narrowing, as before");
+  if (main38) pass("38: the mark's moves keep each space as he left it: after RAM moved the mark off rift and back (a pane docked there and closed meanwhile, or none), or the living layout followed it away and back, or a pane living on picked rift, the layout on rift draws its search, chips, pick and comet count as he left them, as ← RAM and back with no move does; after RAM's Clear of rift, plain; while a pane on rift lives on, the layout draws the pane's narrowing, as before");
   if (ran38.length) pass(`38${ran38.join(", ")}: RAM's own Stop tracking in comet, moves and Clear, compiled from RAM_DIR's source: no track he ended, or the copy that kept it ended with, comes back`);
-  for (const how of skip38) skip(`38${how} needs RAM_DIR (a RAM archive) for RAM's ${how === "rc" || how === "rq" ? "moves and Clear" : "Stop tracking in comet"}: not run`);
+  // ((FIX-2Cx4, item 2; the lead's call: make it consistent, the layout back as he left it; REV-FIX-2Cx3's Low 2, its probe 38x) His own
+  // clear in a pane is no Clear. The layout on rift narrowed (rg, 👁, rg picked, a comet fewer; (x4) its search alone); P docked on rift
+  // (it draws rift's narrowing) clears every narrowing by hand (the pick, the chip, the comet count, the search): (x1) after ← RAM, P
+  // alone, Herdr closes it, the layout shown; (x2) Q docked on rift too after P's clearing (it takes the place P cleared), both closed
+  // by Herdr; (x3) P's @ list Init and then rift (P takes the place again), Herdr closes P; (x4) as x2, the layout narrowed by its
+  // search alone; (x5) the living layout away on Init (RAM's move), P and Q as in x2, the mark back; (x6) as x5 with P alone. The layout
+  // back on rift draws his narrowing as he left it in every frame from its first, and rift's place keeps it: the voids (nav.js
+  // layoutVoid, leftVoid) act only on a place RAM's Clear or Close every comet stamped calmed, which his own clear leaves unstamped.
+  // On 8c3634bb x2 to x5 came back plain (the second copy took the hand-cleared place for a Clear's), x1 and x6 as he left it.
+  // RAM_DIR's own code (skipped without it): (xr) ← RAM, P docked on rift cleared by hand and still open, RAM's Clear of rift (it
+  // empties P), RAM's mark of rift, Q docked on rift and closed by Herdr, the layout shown: plain from its first frame, since RAM's
+  // Clear stamps a place that held nothing too (with RAM 7a9c8aa9 the kept narrowing came back across the Clear at Q's end); (w1) the
+  // review's probe 38w w1: the living layout on rift tracking T3 and narrowed, RAM's Clear of rift and its mark of Init back to back
+  // (no frame of the layout's between: its late follow keeps rift's narrowing and T3 after the Clear), then RAM's mark of rift: plain
+  // and tracking nothing in every frame (the void goes by the stamp, not by its age).)
+  const ranHand = [], ranRamHand = [];
+  const clearAll = async (w, V, allV) => {
+    const mm = V.monitor, F = mm.filters;
+    S.call(V, "event", cx => mm.select(null, cx)); await allV(); await allV(10);
+    for (const k of [...(F.kinds ?? [])]) { S.call(V, "event", cx => F.chip(k, cx)); await allV(); await allV(10); }
+    for (let i = 0; i < 25 && F.count !== null; i++) { S.call(V, "event", cx => F.more(cx)); await allV(); await allV(10); }
+    S.call(V, "event", cx => { F.focus(cx); F.setText("", cx); F.typeKey({ key: "escape" }, cx); }); await allV(); await allV(10);
+    await busy(w, allV, 300, { rg: true });
+  };
+  const narrowsIn = p => p && typeof p === "object" ? ["sel", "find", "kinds", "count"].filter(k => p[k] !== undefined && p[k] !== null) : [];
+  for (const how of LIST38.filter(x => HAND38.includes(x) && !skip38.includes(x))) {
+    const { w, m } = await open("layout", { scene: { rg: true } });
+    w.views = [w.root];
+    const all = draws(w, []);
+    await busy(w, all, 300, { rg: true });
+    const ramSide = how === "xr" || how === "w1", living = how === "x5" || how === "x6", two = how === "x2" || how === "x4" || how === "x5";
+    if (how === "w1") { await dropOnButton(all); await busy(w, all, 300, { rg: true }); assert(m.tracked()?.terminal === T3, "(38w1: the layout on rift tracks T3)"); }
+    if (how === "x4") await searchIn(w, w.root, all, "rg"); else await narrowOn(w.root, all);
+    await busy(w, all, 300, { rg: true });
+    const left = { find: m.filters.good, kinds: m.filters.kinds, count: m.filters.count, sel: m.sel };
+    assert(m.space?.id === RIFT && left.find === "rg" && (how === "x4" ? left.kinds === null && left.count === null : left.kinds?.includes("read") && Number.isInteger(left.count) && left.sel === `circle:${RG}`), `(38${how}: the layout on rift narrowed: ${said(m)})`);
+    let v = w.root;
+    if (how === "w1") {
+      await ramDo(w, "unmark", RIFT, [["mark", "mac"]]);
+      assert(w.h.shared.get("comet.mark")?.space === "mac" && m.space?.id === RIFT, `(38w1: RAM's Clear of rift and its mark of Init ran with no frame of the layout's between: ${JSON.stringify([w.h.shared.get("comet.mark"), m.space?.id])})`);
+      await all(); await all(10); await all(300);
+      const kept = w.h.shared.get("comet.left")?.spaces?.[RIFT];
+      assert(m.space?.id === "mac" && kept?.narrows?.find === "rg" && kept?.track?.terminal === T3, `(38w1: the layout's late follow to Init kept rift's narrowing and T3 after the Clear: ${JSON.stringify(kept)})`);
+      await ramDo(w, "mark", RIFT);
+    } else {
+      if (living) {
+        S.setShared("comet.mark", { space: "mac", at: Date.now() });
+        await all(); await all(10); await all(300);
+        assert(m.space?.id === "mac", `(38${how}: the living layout followed RAM's move to Init: ${said(m)})`);
+      } else {
+        await w.click("top-back");
+        await S.closeCopy(w.root);
+        await tick(200);
+      }
+      const extra = living ? [w.root] : [];
+      const { V: P1, allV: allP1 } = await dockRift(w, "p50", "tok1", extra, two || how === "xr" ? ["p50", "p60"] : ["p50"]);
+      w.views = [...extra, P1];
+      assert(P1.monitor.space?.id === RIFT && P1.monitor.filters.good === left.find && JSON.stringify(P1.monitor.filters.kinds) === JSON.stringify(left.kinds) && P1.monitor.filters.count === left.count, `(38${how}: P docked on rift draws rift's narrowing, as the layout left it: ${said(P1.monitor)})`);
+      await clearAll(w, P1, allP1);
+      assert(plain(P1.monitor) && !narrowsIn(w.h.shared.get(`comet.place.${RIFT}`)).length, `(38${how}: P cleared every narrowing by hand: ${said(P1.monitor)}; rift's place ${JSON.stringify(w.h.shared.get(`comet.place.${RIFT}`))})`);
+      if (how === "xr") {
+        // ((xr) RAM's Clear of rift while P, cleared by hand, still shows it: P emptied, rift's place calmed (RAM's comet.js calmPlaces);
+        // RAM marks rift.)
+        await ramDo(w, "unmark", RIFT, [], { panes: true });
+        assert(w.h.shared.get("comet.mark") == null && !w.h.shared.get("comet.panes")?.tok1?.point, `(38xr: RAM's Clear of rift cleared the mark and emptied P: ${JSON.stringify([w.h.shared.get("comet.mark"), w.h.shared.get("comet.panes"), w.h.shared.get(`comet.place.${RIFT}`)])})`);
+        await allP1(); await allP1(10);
+        await ramDo(w, "mark", RIFT, [], { panes: true });
+        await allP1(); await allP1(10);
+        assert(P1.monitor.space == null && w.h.shared.get("comet.mark")?.space === RIFT, `(38xr: P shows nothing, RAM marked rift: ${said(P1.monitor)})`);
+      }
+      if (two || how === "xr") {
+        const { V: Q } = await dockRift(w, "p60", "tok2", [...extra, P1], ["p50", "p60"]);
+        w.views = [...extra, P1, Q];
+        assert(Q.monitor.space?.id === RIFT && plain(Q.monitor), `(38${how}: Q docked on rift takes the place ${how === "xr" ? "RAM's Clear calmed" : "P cleared"}: ${said(Q.monitor)})`);
+      }
+      if (how === "x3") {
+        for (const [to, name] of [["mac", "Init"], [RIFT, "rift"]]) { S.call(P1, "event", cx => P1.monitor.nav.point(to, name, cx)); await allP1(); await allP1(10); await busy(w, allP1, 300, { rg: true }); }
+        assert(P1.monitor.space?.id === RIFT && plain(P1.monitor), `(38x3: P picked Init and then rift again in its @ list, his own clear on: ${said(P1.monitor)})`);
+      }
+      S.run("pane.close", { pane: "p50" });
+      if (two || how === "xr") S.run("pane.close", { pane: "p60" });
+      await tick(10); await tick(300);
+      assert(H().dead.has(P1), `(38${how}: Herdr closed P${two || how === "xr" ? " and Q" : ""})`);
+      await tick(700);
+      if (living) { w.views = [w.root]; S.setShared("comet.mark", { space: RIFT, at: Date.now() }); }
+      else { v = S.open(w.mod.main.default, {}); w.views = [v]; }
+    }
+    const allv = draws({ root: v }, []);
+    const bad = [];
+    let n = 0;
+    for (let t = 0; t < 1500; t += 50) {
+      if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(scene(w.seq, H().clock, { rg: true })); }
+      await allv(t ? 50 : 0);
+      const mm = v.monitor, f = findDrawn(v);
+      if (mm.space?.id !== RIFT) continue;
+      n++;
+      const chip = byIdIn(v, "top-track");
+      const wrong = ramSide ? !plain(mm) || f.clear || f.text !== "search" || Boolean(mm.tracked()) || Boolean(chip)
+        : mm.filters.good !== left.find || f.text !== left.find || !f.clear || JSON.stringify(mm.filters.kinds) !== JSON.stringify(left.kinds) || mm.filters.count !== left.count || (t >= 300 && mm.pic && mm.sel !== left.sel);
+      if (wrong && bad.length < 3) bad.push(`at ${t} ms: ${said(mm)}, its search field ${JSON.stringify(f)}, tracking ${mm.tracked()?.terminal ?? "nothing"}${chip ? ` (chip "${text(chip).slice(0, 30)}")` : ""}`);
+    }
+    const pl = w.h.shared.get(`comet.place.${RIFT}`) ?? null;
+    const placeOk = ramSide ? !narrowsIn(pl).length : pl?.find === left.find && JSON.stringify(pl?.kinds ?? null) === JSON.stringify(left.kinds) && (pl?.count ?? null) === left.count && (pl?.sel ?? null) === left.sel;
+    assert(n >= 25 && !bad.length && placeOk && (!ramSide || w.h.shared.get("comet.track") == null), `38${how}: ${{ x1: "← RAM, P docked on rift cleared every narrowing by hand, Herdr closed it, the layout shown", x2: "← RAM, P docked on rift cleared every narrowing by hand, Q docked on rift, Herdr closed both, the layout shown", x3: "← RAM, P docked on rift cleared every narrowing by hand, picked Init and rift again in its @ list, Herdr closed it, the layout shown", x4: "the layout narrowed by its search alone, ← RAM, P docked on rift cleared it by hand, Q docked on rift, Herdr closed both, the layout shown", x5: "the living layout followed RAM's move to Init, P docked on rift cleared every narrowing by hand, Q docked on rift, Herdr closed both, the mark back", x6: "the living layout followed RAM's move to Init, P docked on rift cleared every narrowing by hand, Herdr closed it, the mark back", xr: "← RAM, P docked on rift cleared every narrowing by hand, RAM's Clear of rift while P lived (RAM_DIR's own code), RAM marked rift, Q docked on rift and closed by Herdr, the layout shown", w1: "the living layout on rift tracking T3 and narrowed, RAM's Clear of rift and its mark of Init back to back (RAM_DIR's own code), RAM marked rift" }[how]}: the layout back on rift ${ramSide ? "starts plain from its first frame and tracks nothing: no search drawn, no chip on, no pick, every comet, no tracking chip; rift's place keeps none of it" : "draws his narrowing as he left it from its first frame: its search, its chips, its comet count, its pick once a picture shows; rift's place keeps them"} (${bad.join("; ") || JSON.stringify([pl, w.h.shared.get("comet.track") ?? null])})`);
+    noErrors(w);
+    (ramSide ? ranRamHand : ranHand).push(how);
+  }
+  if (ranHand.length) pass(`38${ranHand.join(", ")}: his own clear in a pane is no Clear: whether that pane alone took the place or a second copy took it after him (another pane, or the pane back from its @ list), the layout back on rift draws his narrowing as he left it`);
+  if (ranRamHand.length) pass(`38${ranRamHand.join(", ")}: RAM's own Clear (RAM_DIR's source) stamps the place it calms, one a hand clear left plain too: the layout back on rift starts plain and tracks nothing, whatever copy took the place after it`);
+  for (const how of skip38) skip(`38${how} needs RAM_DIR (a RAM archive) for RAM's ${["rc", "rq", "xr", "w1"].includes(how) ? "moves and Clear" : "Stop tracking in comet"}: not run`);
 }
 
 // ---- 39. ((FIX-2Cr, item 5; the lead's call, Dec 17 2026, told to him as ours) a space Herdr closes ends its tracks -------------

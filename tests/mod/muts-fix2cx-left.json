@@ -42,9 +42,9 @@
   ""
  ],
  [
-  "FXW-7 the kept record never voided by a calmed place (RAM's Clear) (re-aimed FIX-2Cx3, item 3: its line changed)",
+  "FXW-7 the kept record never voided by a calmed place (RAM's Clear) (re-aimed FIX-2Cx3, item 3, and FIX-2Cx4: its line changed)",
   "nav.js",
-  "  if (r && (calmed(p) !== p || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;\n",
+  "  if (r && (calmed(p) !== p || !p[CALMED] || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;\n",
   "  if (r) return;\n"
  ],
  [

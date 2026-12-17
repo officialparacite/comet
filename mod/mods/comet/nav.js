@@ -137,6 +137,14 @@ export function calmPlace(id) {
   const k = placeKey(id), p = shared(k), c = calmed(p);
   if (c !== (p ?? null)) setShared(k, c);
 }
+// ((FIX-2Cx4, item 2; the lead's call: make it consistent, the layout back as he left it; REV-FIX-2Cx3's Low 2) RAM's Clear and Close
+// every comet stamp each place they calm (RAM's comet.js calmPlaces: CALMED, the time), whatever it held; a view's own write of its
+// place (Nav save) drops the stamp. His own clear in a pane (the search, the kind chips, the pick and the comet count cleared by hand)
+// leaves a place as plain as a Clear's, so the voids below took it for one: the layout back drew his narrowing as he left it when that
+// pane alone took the place, and plain once a second copy had (another pane, or the pane back from its @ list: the review's probe
+// 38x). comet's own closes calm only places no kept narrowing names (the layout shows that space, or a pane's end found none:
+// calmEnded), so they stamp nothing.
+export const CALMED = "calmed";
 // ((FIX-2Cq, REV-FIX-2Cl's Low 2; the lead's call, Dec 17 2026: the same rule as Init's terminals) A pane's end (Herdr closing
 // it, its tab or its space, a cap's close; its ✕ or Q) forgot the tracked terminal and calmed its space's place whatever else
 // showed the space, so in R6's steps on rift (the layout tracking T1, ← RAM, his docked pane on rift closed) the layout came
@@ -203,12 +211,13 @@ export function layoutKept(id) {
  * comet.layout when ID's place no longer holds it (RAM's Clear, a close: they calm the place, and comet.layout is theirs to leave).
  * ((FIX-2Cx3, item 3; the lead's call: the layout comes back as he left it; REV-FIX-2Cx's issue 3) Only when the place is calmed
  * (it holds no narrowing): a pane's own search there, taken by a second copy (another pane, or the pane back from its @ list), made
- * a place that differs too, and the layout back drew plain (the review's probe 91). */
+ * a place that differs too, and the layout back drew plain (the review's probe 91). ((FIX-2Cx4, item 2) And calmed by RAM's Clear or
+ * Close every comet (its CALMED stamp), not by his own clear in a view. */
 export function layoutVoid(id) {
   const v = layoutKept(id);
   if (!v) return;
   const p = shared(placeKey(id)) ?? {};
-  if (calmed(p) !== p || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(v.narrows[k] ?? null))) return;
+  if (calmed(p) !== p || !p[CALMED] || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(v.narrows[k] ?? null))) return;
   const n = { ...v };
   delete n.narrows;
   setShared(LAYOUT_VIEW, n);
@@ -265,12 +274,12 @@ export function layoutWent(id, place, track) {
 }
 /** ((FIX-2Cx, item 5 (c)) A copy taking space ID's place (its start, its follow): the layout's kept narrowing of ID dropped when ID's
  * place no longer holds it (RAM's Clear, Close every comet: they calm the place and leave comet.left as it is), or ID is gone.
- * ((FIX-2Cx3, item 3) Only a calmed place, as layoutVoid. */
+ * ((FIX-2Cx3, item 3) Only a calmed place, as layoutVoid; ((FIX-2Cx4, item 2) one RAM's Clear or Close every comet stamped. */
 export function leftVoid(id) {
   const all = leftSpaces();
   if (typeof id !== "string" || !id || all[id] === undefined) return;
   const r = leftOf(id), p = shared(placeKey(id)) ?? {};
-  if (r && (calmed(p) !== p || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;
+  if (r && (calmed(p) !== p || !p[CALMED] || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;
   const n = { ...all };
   delete n[id];
   leftWrite(n);

@@ -523,6 +523,11 @@ LIST_SUITES["muts-fix2cx3-quit.json"] = "track2c.mjs"
 # ((FIX-2Cx4, item 1; REV-FIX-2Cx3's Low 1) The run of ons notes the asking copy's token, not the copy: an ask whose copy ended keeps no
 # Monitor (main.js Monitor.alive, close, macTrack: fix2ch.mjs 33, 32). FX3E-3 (muts-fix2cx3-dead.json) re-aimed: its line changed.)
 LIST_SUITES["muts-fix2cx4-token.json"] = "fix2ch.mjs"
+# ((FIX-2Cx4, item 2; the lead's call: make it consistent; REV-FIX-2Cx3's Low 2) The voids act only on a place RAM's Clear or Close every
+# comet stamped calmed (nav.js CALMED; layoutVoid, leftVoid: track2c.mjs 38 x1..x6, xr, w1; xr and w1 need RAM_DIR). FX3C-0..4
+# (muts-fix2cx3-calm.json) and FXW-7 (muts-fix2cx-left.json) re-aimed: their lines changed. RAM's stamp (its comet.js calmPlaces) is
+# RAM's RX-14 and RX-15.)
+LIST_SUITES["muts-fix2cx4-calm.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
