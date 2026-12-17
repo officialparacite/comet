@@ -2829,7 +2829,9 @@ if (on(32)) {
   // ((b) A run whose recorded on left only a dead copy's ask open: P docked on Init beside the layout; T5 asked on in P (its answer
   // never comes: Herdr closes P first) and then in the layout (answered: recorded); Herdr closes P; the layout stops T5 (its dot's
   // click) and asks it on again, answered garbled: the hint says so and T5 is lit in no frame. Joining that old run, recorded once,
-  // the failure said nothing and took nothing back, and the layout lit T5 unrecorded.)
+  // the failure said nothing and took nothing back: on 654b4c65 the hint still said "Init stopped recording &1 rg…" from the stop,
+  // and comet.mac's list and the layout's record named T5 while comet-core didn't record it; T5 drew unlit in the frames judged here.
+  // ((FIX-2Cx4, item 5; REV-FIX-2Cx3's Nit 6) This said the layout lit T5 there: it doesn't.))
   if (p32("b")) {
     const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS,
       shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
