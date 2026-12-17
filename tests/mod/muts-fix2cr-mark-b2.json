@@ -1,0 +1,14 @@
+[
+ [
+  "FXR-30 comment only (must survive)",
+  "main.js",
+  "      // Left to its record (nav.js layoutEnded), a space the layout left before its record was written kept it all.)",
+  "      // Left to its record (nav.js layoutEnded), a space the layout left before its record was written kept all of it.)"
+ ],
+ [
+  "FXR-26 the layout's copy following the mark writes its narrowing back (ececf260's) (b2.mjs 88: the layout left api before its record was written)",
+  "main.js",
+  "{ if (this.form === \"pane\") this.nav.save(); else if (!panesOn(this.space.id)) calmPlace(this.space.id); }",
+  "this.nav.save();"
+ ]
+]

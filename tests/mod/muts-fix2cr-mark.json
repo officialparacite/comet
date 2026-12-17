@@ -1,0 +1,56 @@
+[
+ [
+  "FXR-20 comment only (must survive)",
+  "nav.js",
+  "// of the old one, pane or no pane, so a return to it starts plain, the way a close and reopen does. The layout's narrowing of",
+  "// of the old one, pane or no pane, so a return to it starts plain, as a close and reopen does. The layout's narrowing of"
+ ],
+ [
+  "FXR-21 an ended record's space keeps its narrowing (the record dropped only)",
+  "nav.js",
+  "  if (!panesOn(v.space, token)) calmPlace(v.space);\n  setShared(LAYOUT_VIEW, null);",
+  "  setShared(LAYOUT_VIEW, null);"
+ ],
+ [
+  "FXR-22 the layout's view never ended by a moved mark (layoutEnded does nothing)",
+  "nav.js",
+  "export function layoutEnded(token = null) {\n  const v = shared(LAYOUT_VIEW);",
+  "export function layoutEnded(token = null) {\n  return;\n  const v = shared(LAYOUT_VIEW);"
+ ],
+ [
+  "FXR-23 an ended record's space calmed even while a pane shows it",
+  "nav.js",
+  "  if (!panesOn(v.space, token)) calmPlace(v.space);",
+  "  calmPlace(v.space);"
+ ],
+ [
+  "FXR-24 a copy's start ends no layout view (main.js constructor)",
+  "main.js",
+  "    layoutEnded(this.form === \"pane\" ? this.nav.token : null);\n    if (this.space && this.state !== \"gone\") { this.filters.restore(); this.nav.restore(); }\n    this.kb",
+  "    if (this.space && this.state !== \"gone\") { this.filters.restore(); this.nav.restore(); }\n    this.kb"
+ ],
+ [
+  "FXR-25 a copy's follow ends no layout view (main.js follow)",
+  "main.js",
+  "    layoutEnded(this.form === \"pane\" ? this.nav.token : null);\n    // (Fix 2) The filters first",
+  "    // (Fix 2) The filters first"
+ ],
+ [
+  "FXR-27 the layout's copy following the mark calms its space even while a pane shows it",
+  "main.js",
+  "else if (!panesOn(this.space.id)) calmPlace(this.space.id); }",
+  "else calmPlace(this.space.id); }"
+ ],
+ [
+  "FXR-28 panesOn counts the asking pane itself",
+  "nav.js",
+  "  return Object.entries(record()).some(([t, r]) => t !== token && r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id);",
+  "  return Object.entries(record()).some(([t, r]) => r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id);"
+ ],
+ [
+  "FXR-29 an ended record kept (not dropped)",
+  "nav.js",
+  "  if (!panesOn(v.space, token)) calmPlace(v.space);\n  setShared(LAYOUT_VIEW, null);",
+  "  if (!panesOn(v.space, token)) calmPlace(v.space);"
+ ]
+]

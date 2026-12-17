@@ -940,7 +940,7 @@ if (on()) {
 
 // ---- 7. (verify #47) the mark and Dock where?: the chip lists the spaces (the marked one with comet's icon; Esc or a
 // ---- click outside closes it); a row marks: close the old space (not one watched all the time), open the new, then
-// ---- comet.mark, the copy moves there (the old space's pick written); comet.mark from another copy moves the layout's
+// ---- comet.mark, the copy moves there ((FIX-2Cr, item 3) the old space's narrowing ended: its pick not kept); comet.mark from another copy moves the layout's
 // ---- copy, cleared shows the plain grid and asks nothing; the Inspector never hides; Dock where? under the dock button
 // ---- (beside the terminal, each space with its tabs, New tab): a tab gets a comet pane right of its terminal; in a pane
 // ---- the old pane closes by its id, New tab is tab.new, a lone pane stays and says why, the tab it's in says so. -----
@@ -976,7 +976,7 @@ if (on()) {
     assert.equal(w.h.shared.get("comet.mark").space, "sp2");
     assert(!w.core.open.has(RIFT) && w.core.open.has("sp2"), "rift no longer watched, api watched");
     assert.equal(m.space.id, "sp2", "the copy moved");
-    assert.equal(w.h.shared.get(`comet.place.${RIFT}`)?.sel, "row:src/b.rs", "rift's place written as it was left, its pick too");
+    assert.equal(w.h.shared.get(`comet.place.${RIFT}`)?.sel ?? null, null, "((FIX-2Cr, item 3; the lead's call) the mark moved off rift ends the layout's view of it: rift's place keeps no pick (it kept it before)");
     await w.frame(10);
     assert(w.core.calls.some(c => c[0] === "next" && c[2] === "sp2"), "api's picture asked for");
     w.core.push({ ...FAM, seq: FAM.seq + 5, space: { ...FAM.space, id: "sp2", name: "api" } });
@@ -1975,7 +1975,9 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
 if (run88) {
   // Finding 1: each space shows its own search, kinds, comet count and view as the mark moves, and nothing of one
   // space's is kept in the other's place. rift keeps none (everything); api keeps written files only. ((GR1) Dead boxes is
-  // every space's, comet.dead: gray here, in both, as the mark moves.)
+  // every space's, comet.dead: gray here, in both, as the mark moves.) ((FIX-2Cr, item 3; the lead's call) And the space the
+  // mark leaves keeps none of its narrowing (its search, chips, pick, comet count): a return there starts plain. Before, rift
+  // came back with its search and comet count, and api's place kept its search x.)
   // ((B2-Xb) A place as it's kept now: the pick and the filters (the folder and the nesting went with boxes mode).)
   const apiPlace = { sel: null, kinds: ["write"] };
   const w = await tw({ spaces: [riftSpace(), API2()], pics: [FAM], claim: true, whole: false, shared: { "comet.place.sp2": apiPlace, "comet.dead": "gray" } });
@@ -2003,7 +2005,7 @@ if (run88) {
   m.nav.save();
   assert.equal(apiWrites(), aw, "api's place recorded as kept, its filters with it: a save with nothing changed writes nothing");
   // ((M6b) B2-X's re-aim of verify's copy: a place is {sel, ...filters} since B2-X.)
-  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { sel: null, ...riftF }, "rift's kept as it was left");
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { sel: null }, "rift's narrowing ended as the mark left it: its place keeps none (FIX-2Cr)");
   // A change on api (the whole-space button twice: (GR1) Dead boxes gray and back, every space's) leaves api's own place as
   // it was: nothing of rift's.
   await shiftA(); await shiftA();
@@ -2016,12 +2018,16 @@ if (run88) {
   S.setShared("comet.mark", { space: RIFT, at: 6 });
   await w.frame(); await w.frame(10);
   assert.equal(m.space?.id, RIFT);
-  assert.deepEqual(state(), { ...none, find: "cargo", good: "cargo", count: riftF.count }, "rift: its search and comet count again, dead boxes gray still, every kind, not typing");
-  assert.deepEqual(F.place(), riftF);
-  assert.deepEqual(w.h.shared.get("comet.place.sp2"), { ...kept, find: "x" }, "api's place as left: its own search x, nothing of rift's");
-  // api keeping a search of its own: until api's first picture comes, the bar has no count (rift's isn't api's).
+  assert.deepEqual(state(), { ...none }, "rift plain again (FIX-2Cr: its narrowing ended as the mark left it), dead boxes gray still, every kind, not typing");
+  assert.deepEqual(F.place(), {});
+  assert.deepEqual(w.h.shared.get("comet.place.sp2"), { sel: null }, "api's narrowing ended as the mark left it (its search x and its chip): its place keeps none, nothing of rift's (FIX-2Cr)");
+  // api keeping a search of its own: until api's first picture comes, the bar has no count (rift's isn't api's). ((FIX-2Cr) rift
+  // came back plain, so "cargo" searched on it again first.)
+  await w.click("top-find");
+  for (const ch of "cargo") await w.key(ch, { key_char: ch });
+  await w.key("escape");
   await w.frame(600);
-  assert(Number.isInteger(F.bar().matches), "rift's picture: its count");
+  assert(F.good === "cargo" && Number.isInteger(F.bar().matches), "rift's picture: its count");
   w.core.sleep.next = 60000;
   S.setShared("comet.place.sp2", { ...w.h.shared.get("comet.place.sp2"), find: "test" });
   S.setShared("comet.mark", { space: "sp2", at: 7 });
@@ -2029,7 +2035,7 @@ if (run88) {
   assert(F.bar().find === "test" && F.bar().matches === null, `api's search, no count before its picture: ${JSON.stringify(F.bar())}`);
   w.core.sleep.next = 0;
   noErrors(w);
-  pass("(verify #88, on the tree) (fix 2) the filters follow the mark: a moved mark brings the new space's own search, kinds, comet count and view (each back to its default where its place keeps none), the typing ended and the kinds' menu closed; nothing of one space's filters is shown in or kept into another's place");
+  pass("(verify #88, on the tree) (fix 2) the filters follow the mark: a moved mark brings the new space's own search, kinds, comet count and view (each back to its default where its place keeps none), the typing ended and the kinds' menu closed; nothing of one space's filters is shown in or kept into another's place; ((FIX-2Cr, item 3) the space the mark leaves keeps none of its narrowing)");
 }
 
 // ---- (moved from verify #90, L7448-7467) ----
@@ -3614,20 +3620,24 @@ if (run95) {
   assert.deepEqual([F.find, F.good, F.bad(), V.pattern(SLOW1).slow, red(), shown(), drawn()], [SLOW1, GOOD, true, true, true, want(GOOD), want(GOOD)], "rift: too slow, its last good one in use");
   assert.equal(text(w.byId("hint-text")), `Too slow: ${SLOW1} \u00b7 ${X.TOO_SLOW} \u00b7 the map keeps the last good one (${GOOD})`, "rift's hint");
   // The mark moves while it's typed: api's own pattern, not red, nothing of rift's refusal; rift's place keeps its last
-  // good one, never the refused one.
+  // good one, never the refused one. ((FIX-2Cr, item 3; the lead's call) Until the move: the mark moved off rift ends the
+  // layout's view of it, so rift's place keeps no search after it.)
+  assert.equal(place(RID).find, GOOD, "(rift's place: its last good one, not the refused one)");
   await move("sp2", 5);
   look(B, "api");
   assert(!F.typing, "the typing ended with the move");
-  assert.deepEqual([place(RID).find, place("sp2").find], [GOOD, B], "the places: rift's last good one (not the refused one), api's own");
+  assert.deepEqual([place(RID).find, place("sp2").find], [undefined, B], "the places: rift's keeps no search once the mark left it (never the refused one), api's own");
   await w.click("top-find");
   assert(text(w.byId("hint-text")).startsWith("Searching names and command lines"), `api's hint: ${text(w.byId("hint-text"))}`);
   await w.key("escape");
-  // Back on rift: its own last good one, not red.
+  // Back on rift: ((FIX-2Cr) plain: its narrowing ended as the mark left it), not red.
   await move(RID, 6);
-  look(GOOD, "rift again");
+  assert.deepEqual([F.find, F.good, F.bad(), red()], ["", "", false, false], `rift again: no search, not red (${JSON.stringify([F.find, F.good])})`);
   // A kept pattern that's too slow on rift's texts (an older copy's), the mark coming from api: the hook falls back to
   // no search, never api's pattern (the visible set it was made with went with the move): every comet, the bar red,
-  // the hint saying the map shows every process; a save keeps no refused text.
+  // the hint saying the map shows every process; a save keeps no refused text. ((FIX-2Cr) api's place as a copy left it again:
+  // its own ended too as the mark left api.)
+  S.setShared("comet.place.sp2", { whole: true, find: B });
   await move("sp2", 7);
   look(B, "api again");
   S.setShared(`comet.place.${RID}`, { whole: true, find: SLOW2 });
@@ -3642,7 +3652,7 @@ if (run95) {
   assert.equal(place(RID).find, undefined, `a save keeps no refused text (${JSON.stringify(place(RID))})`);
   noErrors(w);
   // ((Round 2) Its follow-and-count block went: follow on the tree follows the ripples, not a comet; the count is not drawn.)
-  pass("(verify #95, on the tree) (merge 5) the parts together: a pattern too slow on rift's command lines (RX2) as it's typed keeps rift's last good one in use; the mark moved while typing: api's own pattern, not red, its hint its own, rift's place keeping its last good one and never the refused text; back on rift its own again; a kept pattern too slow on rift after a move from api falls back to no search (every comet, the bar red, the hint saying so), never api's pattern, and a save keeps no refused text; follow and the comet count keep working through a refusal (one comet followed, then } two )");
+  pass("(verify #95, on the tree) (merge 5) the parts together: a pattern too slow on rift's command lines (RX2) as it's typed keeps rift's last good one in use; the mark moved while typing: api's own pattern, not red, its hint its own, rift's place keeping its last good one and never the refused text ((FIX-2Cr) until the move ends rift's view: none after it, back on rift plain); a kept pattern too slow on rift after a move from api falls back to no search (every comet, the bar red, the hint saying so), never api's pattern, and a save keeps no refused text; follow and the comet count keep working through a refusal (one comet followed, then } two )");
 }
 
 // ---- (moved from verify #96, L7808-7905) ----
@@ -3832,8 +3842,12 @@ if (run93) {
   look(A, "rift");
   await move("sp2", 5);
   look(B, "api");
+  // ((FIX-2Cr, item 3; the lead's call) The mark moved off a space ends the layout's view of it (a return starts plain): each
+  // space's pattern kept again in its place before the mark comes back, as a copy showing it would keep it.)
+  S.setShared(`comet.place.${RID}`, { whole: true, find: A });
   await move(RID, 6);
   look(A, "rift again");
+  S.setShared("comet.place.sp2", { whole: true, find: B });
   await move("sp2", 7);
   look(B, "api again");
   // A refused pattern kept on one space (JS's RegExp takes (cargo)\1: an older copy may have kept it) sticks to no
@@ -3846,6 +3860,7 @@ if (run93) {
   assert.equal(opv(w.byId("top-find"), "border_color"), RED, "rift's bar red");
   await w.click("top-find");
   assert.equal(text(w.byId("hint-text")), `Not a pattern yet: ${REFUSED} \u00b7 comet's search has no backreferences \u00b7 the map keeps the last good one`, "the hint: rx.js's reason, no last good pattern of api's");
+  S.setShared("comet.place.sp2", { whole: true, find: B });
   await move("sp2", 9);
   look(B, "api after rift's refused one");
   assert.notEqual(opv(w.byId("top-find"), "border_color"), RED, "api's bar not red");
