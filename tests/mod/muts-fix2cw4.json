@@ -1,0 +1,32 @@
+[
+ [
+  "FXW4-0 comment only (must survive)",
+  "tabs.js",
+  "  // ((FIX-2Cw4, item 1; REV-FIX-2Cw2's Medium) Whether a change that took path P out of the picture is kept (was): only when P\n",
+  "  // ((FIX-2Cw4, item 1; REV-FIX-2Cw2's Medium)  Whether a change that took path P out of the picture is kept (was): only when P\n"
+ ],
+ [
+  "FXW4-1 (item 1) every file that left the picture held again, counted or not (f417ff3f's rule: ~3,800 walks up the tree a count after the jump; tabs.js keepsGone; inv2d 3a, 3b)",
+  "tabs.js",
+  "  keepsGone(p) { return !GONE_HOLDS.on || this.prev.has(p) || Boolean(this.by.get(p)?.on); }\n",
+  "  keepsGone(p) { return true; }\n"
+ ],
+ [
+  "FXW4-2 (item 1) a file counted before it left not held: its count dropped at once while its row's light waits (tabs.js keepsGone; inv2d 3a's frames)",
+  "tabs.js",
+  "  keepsGone(p) { return !GONE_HOLDS.on || this.prev.has(p) || Boolean(this.by.get(p)?.on); }\n",
+  "  keepsGone(p) { return !GONE_HOLDS.on || this.prev.has(p); }\n"
+ ],
+ [
+  "FXW4-3 (item 1) every file that left held again at a take in step, the Row life change's take keeping the rule (tabs.js take; inv2d 3a, 3b)",
+  "tabs.js",
+  "        for (const p of log.gone) { if (this.keepsGone(p)) this.was(p, now); this.set(p, null, now); }\n",
+  "        for (const p of log.gone) { this.was(p, now); this.set(p, null, now); }\n"
+ ],
+ [
+  "FXW4-4 (item 1) every file that left held again at a Row life change's take alone (tabs.js take; survives: no suite has a new picture in a Row life change's take, as FXW-24 says, and that take's held files go at its first settled count)",
+  "tabs.js",
+  "        if (log.n !== this.n && !again) { for (const p of log.gone) if (this.keepsGone(p)) this.was(p, now); for (const t of log.changed) this.was(t.p, now); }\n",
+  "        if (log.n !== this.n && !again) { for (const p of log.gone) this.was(p, now); for (const t of log.changed) this.was(t.p, now); }\n"
+ ]
+]

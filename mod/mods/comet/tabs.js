@@ -204,6 +204,10 @@ export const COUNTS_LOGS = { log: 0, fresh: 0 };
 // ((MOD-2C4e) How long a changed path's count before is kept (ms): longer than any row's light waits (a cable's growth, the
 // replay, the ripple: flow.js GROW_MS + REPLAY_MS + RIPPLE_MS, 2 s).)
 export const PREV_MS = 3000;
+// ((FIX-2Cw4, item 1) TEST-ONLY switch, on in the app: a file that left the picture (a log's gone path) held through its row's
+// light only when it was counted before it left or is held already (LiveCounts.keepsGone); off: every one, the rule before
+// (inv2d 3's comparison).)
+export const GONE_HOLDS = { on: true };
 export class LiveCounts {
   // ((SHOW-M7, the review of SHOW-M6, finding 8) The heap in parallel arrays (hk: the ends, hx: the records, hj: the kinds),
   // no object a push, and a kind's end pushed only when it changed or wasn't counted: its item already in the heap stays
@@ -276,7 +280,7 @@ export class LiveCounts {
         // was two changes back (m2d3h 4, RVA-1).)
         for (const [p, x] of this.prev) { if (x.mAt === undefined && x.due === undefined) { x.loose = true; continue; } if (!(x.mAt !== undefined ? x.mAt > now : x.due > now)) this.prev.delete(p); }
         // ((FIX-2Cw, item 3) A new picture's changes in the same take kept as the log's way keeps them, by the counts before it.)
-        if (log.n !== this.n && !again) { for (const p of log.gone) this.was(p, now); for (const t of log.changed) this.was(t.p, now); }
+        if (log.n !== this.n && !again) { for (const p of log.gone) if (this.keepsGone(p)) this.was(p, now); for (const t of log.changed) this.was(t.p, now); }
       }
       this.fresh(pic, now, life, floor, view);
       if (rule) this.holdRule(life, floor); else this.prev.clear();
@@ -285,7 +289,7 @@ export class LiveCounts {
       if (log.n !== this.n && !again) {
         // ((MOD-2C4e) What each changed path counted before, kept PREV_MS: no row's light waits longer.)
         if (this.prev.size) for (const [p, x] of this.prev) if (now - x.at > PREV_MS) this.prev.delete(p);
-        for (const p of log.gone) { this.was(p, now); this.set(p, null, now); }
+        for (const p of log.gone) { if (this.keepsGone(p)) this.was(p, now); this.set(p, null, now); }
         for (const t of log.changed) { const e = view !== null ? view(t.e) : t.e; this.was(t.p, now); this.set(t.p, e ? kindEnds(e, life, ENDS, floor, this.litFn()) : null, now, e ?? null); }
       }
       // ((FINAL-2C, the smoke m2h-s1's kind chips) RELIT: the paths whose light a take kept since the counts looked last, as
@@ -367,6 +371,12 @@ export class LiveCounts {
     const x = this.by.get(p);
     this.prev.set(p, { at: now, ends: x === undefined || !x.on ? null : x.end.slice(), e: x === undefined || !x.on ? null : x.e, b: x === undefined ? null : x.e });
   }
+  // ((FIX-2Cw4, item 1; REV-FIX-2Cw2's Medium) Whether a change that took path P out of the picture is kept (was): only when P
+  // was counted before it left, or is held already (a loose hold is then replaced by the count now). A file counted neither
+  // before nor after changes no count while its row's light waits (its record is gone, its count before none), yet every
+  // count looked for its row by a walk up the tree, once or twice (litMerge, pathWaits): after a jump's commit (his reel's replay of
+  // 2496 and 2500) ~3,800 such files a count, 76% of the counts' work: B's commit 19-24 ms in node, 3-5 ms so.)
+  keepsGone(p) { return !GONE_HOLDS.on || this.prev.has(p) || Boolean(this.by.get(p)?.on); }
   /** ((MOD-2C4e) The counts as the rows show them at NOW: a path changed in the last pictures whose row's light still waits
    * (WAITS(path): when its row lights, or null) counted as it was before its change; the rest as the picture has them.
    * SETTLED: the waits are the flow's for the layout these counts were taken with (the rows that lit are then let go;

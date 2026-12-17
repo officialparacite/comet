@@ -150,9 +150,9 @@
   "      if ((x.on & (1 << j)) && x.end[j] === end && end < now - 1e9 && this.by.get(x.p) === x) {"
  ],
  [
-  "S2B-25 a gone path keeps its chips (re-aimed by SHOW-M6: per-kind ends) (re-aimed MOD-2C4e)",
+  "S2B-25 a gone path keeps its chips (re-aimed by SHOW-M6: per-kind ends) (re-aimed MOD-2C4e) (re-aimed to its line in FIX-2Cw4)",
   "tabs.js",
-  "        for (const p of log.gone) { this.was(p, now); this.set(p, null, now); }\n",
+  "        for (const p of log.gone) { if (this.keepsGone(p)) this.was(p, now); this.set(p, null, now); }\n",
   ""
  ],
  [

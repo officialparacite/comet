@@ -14,10 +14,19 @@
 //       that was); (b) his reel: INV-2D's replay, A (2496 in the pane back, from 603 live paths)
 //       and B (the whole picture 2500 asked after a cut job's undoing, from 0), each stage's turn of the jumped picture under
 //       TURN_MS (15 ms) in node, node's collections taken out (the commit and the turns after it are timed and shown, not
-//       judged: there the chips' counts of ~3,900 waiting files take 9-20 ms on this branch, the tree's work none); (c) a
+//       judged by time: section 3 judges the commit's counts by their work); (c) a
 //       picture that jumps no further makes no pass over its entries (JUMPS.passes: its change log says so), on the look-alike
 //       and on his reel's pictures before the switch back; one with 1,500 new entries, 500 of them live, isn't split; (d) a
 //       jump's chain cut after its first stage and undone: the next picture, the same jump, split.
+//    3. (FIX-2Cw4, item 1; REV-FIX-2Cw2's Medium) The jump's commit and the counts after it: from the jump on, each count (the
+//       chips' counts as the rows show them, tabs.js LiveCounts.shown) looks up rows for files that left the picture only for
+//       those it counted before they left or held already, LOOK_PER (2) lookups each at most (litMerge's and pathWaits' way to
+//       a held file's row: flow.js rowFor, a walk up the tree for a file with no row); and every frame from the jump on draws
+//       the same whole tree as with every file that left held (GONE_HOLDS.on false: the rule before), comet's work timed on
+//       the stub's clock so both ways run alike. (a) A look-alike: 2a's jump with 1,000 dead files gone from the jumped
+//       picture, and rg's read of the hold folder sent as its place (its 10 files that left held till its ripple lands);
+//       (b) his reel, INV-2D's replay: A (2496) and B (2500), where the rule before looked up rows for ~3,800 files a count
+//       that it counted neither before nor after (76% of the counts' work: B's commit 19-24 ms in node, 3-5 without them).
 // The replay (his reel only): the pane docked beside a terminal (Busy folders open off, Row life 10, Dead boxes go) takes
 // pictures 2467-2478 as the run's fake comet-core served them (the reel's pictures 85-96, each moved to the time it was made);
 // the switch to comet's layout (1248.81 s) comes before 2478's answer, which the pane takes off screen; comet's layout copy
@@ -27,14 +36,15 @@
 // its tree, so both ways start from the same drawn layout), the marks a cut leaves set at 1259.686 s, the job's undoing asking
 // a whole picture: 2500 (reel 118), at 1260.093 s.
 //   node tests/mod/inv2d.mjs        (COMET_REEL=<his reel's folder>, read where it is: the replay too; INV2D_ONLY=n: one section,
-//   INV2D_PART=letters: those of its parts; INV2D_MS=ms)
+//   INV2D_PART=letters: those of its parts (3: a, b); INV2D_MS=ms)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { performance, PerformanceObserver } from "node:perf_hooks";
-import { world, S, loadMod, text, herdrDrawsAll } from "./harness.mjs";
+import { createHash } from "node:crypto";
+import { world, S, loadMod, text, herdrDrawsAll, modFile } from "./harness.mjs";
 // (Every world here draws only what Herdr draws: stub.mjs drawnNow.)
 herdrDrawsAll();
 
@@ -110,6 +120,66 @@ const COLDS = [];
     return r;
   };
 }
+// ---- Each count's row lookups (3): every tree layout's where() (flow.js rowFor's way to a path's row: its own row, else a walk
+// up the tree), counted while a count works out its held files (tabs.js LiveCounts.shown: litMerge's and pathWaits' rows of
+// them), by the file: in the counts' picture (PIC) or gone from it (GONE); what the count may look up for the gone (MAY, LOOK_PER
+// each): those it counted before they left (their count then kept) or held already when the take let them go.
+const TB = await import(modFile("tabs")), GONE_HOLDS = TB.GONE_HOLDS ?? null, LOOK_PER = 2;
+const LOOK = { in: null, pic: 0, gone: 0 }, COUNTS = [], PICPATHS = new WeakMap();
+const pathsIn = pic => { let s = PICPATHS.get(pic); if (!s) { PICPATHS.set(pic, s = new Set()); for (const l of [pic?.files, pic?.outside]) if (Array.isArray(l)) for (const e of l) if (typeof e?.path === "string") s.add(e.path); } return s; };
+const looked = L => {
+  if (!L || typeof L.where !== "function" || L.inv2dLook) return;
+  const w0 = L.where;
+  L.where = p => { const I = LOOK.in; if (I !== null) { if (I.has(p)) LOOK.pic++; else LOOK.gone++; } return w0(p); };
+  L.inv2dLook = true;
+};
+{
+  const lay1 = MP.treeLay;
+  MP.treeLay = function (...a) { const r = lay1.apply(this, a); looked(this.treeReal); looked(r); return r; };
+  const LC = TB.LiveCounts.prototype, take0 = LC.take, shown0 = LC.shown;
+  LC.take = function (...a) { this.inv2dHeld = new Set(this.prev.keys()); return take0.apply(this, a); };
+  LC.shown = function (now, waits, settled, merge) {
+    if (!REC || LOOK.in !== null || !this.pic) return shown0.call(this, now, waits, settled, merge);
+    const I = pathsIn(this.pic);
+    let gone = 0, may = 0;
+    for (const [p, w] of this.prev) if (!I.has(p)) { gone++; if (w.ends !== null || this.inv2dHeld?.has(p)) may++; }
+    const held = this.prev.size, p0 = LOOK.pic, g0 = LOOK.gone;
+    LOOK.in = I;
+    try { return shown0.call(this, now, waits, settled, merge); } finally { LOOK.in = null; COUNTS.push({ seq: Number(this.pic?.seq), held, gone, may, pic: LOOK.pic - p0, looks: LOOK.gone - g0 }); }
+  };
+}
+const sayCount = c => `${c.held} held at ${c.seq}, ${c.gone} of them gone from the picture (${c.may} counted before or held already): ${c.looks} row lookups for those, ${c.pic} for the rest`;
+// ---- A frame's whole tree as drawn (3): its nodes' kinds and ops in order (a handler as "f"), hashed whole and by the kind of
+// node it's in (its nearest id's first word: row, life, meter, chip...), so two ways' frames compare whole and a difference is
+// said by kind, never by a row's name or path.
+const serOf = n => typeof n === "string" ? n : !n || typeof n !== "object" ? n : { k: n.kind ?? null, o: (n.ops ?? []).map(o => Array.isArray(o) ? o.map(x => typeof x === "function" ? "f" : x) : o), c: (n.kidsResolved ?? n.kids ?? []).map(serOf) };
+const jsonOf = v => JSON.stringify(v, (_k, x) => x instanceof Map ? [...x] : x instanceof Set ? [...x] : x);
+const hashOf = s => createHash("sha256").update(s).digest("hex").slice(0, 16);
+const wordOf = id => { const x = String(id).split(/[:~/#]/)[0]; return /^[a-z][a-z0-9-]{0,30}$/.test(x) ? x : "?"; };
+const wholeOf = view => {
+  const T = serOf(S.tree(view).root), by = new Map();
+  const walk = (t, word) => { if (!t || typeof t !== "object") { by.set(word, (by.get(word) ?? "") + jsonOf(t)); return; } const id = (t.o ?? []).find(o => Array.isArray(o) && o[0] === "id"); const w = id ? wordOf(id[1]) : word; by.set(w, (by.get(w) ?? "") + jsonOf([t.k, t.o])); for (const c of t.c ?? []) walk(c, w); };
+  walk(T, "root");
+  return { h: hashOf(jsonOf(T)), by: new Map([...by].map(([k, v]) => [k, hashOf(v)])) };
+};
+// (Two ways' whole frames compared at the same times: null when every one is the same, else how many differ and by which
+// kinds of node.)
+const sameWhole = (X, Y) => {
+  const by = new Map(Y.frames.map(f => [f.at, f]));
+  let n = 0, bad = 0, first = null;
+  const kinds = new Map();
+  for (const f of X.frames) {
+    const g = by.get(f.at);
+    if (!g || !f.whole || !g.whole) continue;
+    n++;
+    if (f.whole.h === g.whole.h) continue;
+    bad++; first ??= f.at - X.frames[0].at;
+    for (const k of new Set([...f.whole.by.keys(), ...g.whole.by.keys()])) if (f.whole.by.get(k) !== g.whole.by.get(k)) kinds.set(k, (kinds.get(k) ?? 0) + 1);
+  }
+  WHOLE_SEEN = n;
+  return n < 5 ? `only ${n} frames at the same time` : bad ? `${bad} of ${n} frames differ, first at +${first} ms; by kind of node, frames: ${[...kinds].map(([k, v]) => `${k} ${v}`).join(", ")}` : null;
+};
+let WHOLE_SEEN = 0, TREES = false;
 // ---- What a pane draws at a frame: the jumped picture's layout's rows (once a layout), the tree's rows as drawn (id and
 // words), the kind chips and the files Inspector's head (busy2c 5's readers).
 const rowSig = L => (L?.rows ?? []).map(r => [r.key, r.depth, r.kind, r.name, r.gray ? 1 : 0, r.live ? 1 : 0, r.busy ? 1 : 0, r.members?.length ?? 0, r.group ? 1 : 0, r.more ?? 0, r.open ? 1 : 0].join("|"));
@@ -153,7 +223,10 @@ const SPL = { id: "sp7d1e3a5c9b2f4e6081a3c5e7d9b1f2a4", name: "lk", folder: `${H
 // (Picture K, every 500 ms: 12 space files; O.small live reads in 20 folders under ~/.cache/small (re-read each picture);
 // O.groups x O.per numbered folders under ~/.cache/many, each holding a file rg read within 5 s before O.manyAt (its time); O.keep: the space's
 // docs/a.md, read before picture 0 alone (its folder a first-level row: fold back's gray once its Row life ran out); O.old: from picture 10 on, 1,500 files of ~/.cache/old, 500 of them read just
-// before picture 10, the rest a minute before; O.hold: 45 files of the space's hold folder read at every picture (a busy fold;
+// before picture 10, the rest a minute before (O.oldGone: those 1,000 gone from picture O.oldGone on, and rg's newest read of
+// the hold folder sent as its place: its ripple on its way at the take, so the counts look up their held files' rows and
+// hold the hold folder's 10 files that left, counted, till it lands);
+// O.hold: 45 files of the space's hold folder read at every picture (a busy fold;
 // a space's folder never folds, so it never folds them back), only 35 from picture O.hold on (between BUSY_OPEN and BUSY_AT:
 // folded still for a folder that was).)
 const lookPic = (k, o = {}) => {
@@ -162,13 +235,14 @@ const lookPic = (k, o = {}) => {
   for (let j = 0; j < (o.small ?? 0); j++) { const t = at - 100 - (j * 7) % 400; outside.push({ path: `${HOME}/.cache/small/${al(j % 20)}/f${al(j)}.o`, did: "read", last: t, who: [["rg-1@1", "read", 1, t]] }); }
   if (o.keep) { const t = T0 - 100; files.push({ path: "docs/a.md", did: "read", last: t, who: [["k-0@1", "read", 1, t]] }); }
   if (o.hold) for (let j = 0; j < (k >= o.hold ? 35 : 45); j++) { const t = at - 150 - j * 3; files.push({ path: `hold/h${al(j)}.o`, did: "read", last: t, who: [["rg-1@1", "read", 1, t]] }); }
-  if (o.old && k >= 10) for (let j = 0; j < 1500; j++) { const t = j < 500 ? T0 + 10 * 500 - 300 : T0 - 60000; outside.push({ path: `${HOME}/.cache/old/${al(j % 30)}/g${al(j)}.o`, did: "read", last: t, who: [["rg-1@1", "read", 1, t]] }); }
+  if (o.old && k >= 10) for (let j = 0; j < 1500; j++) { if (j >= 500 && k >= (o.oldGone ?? Infinity)) continue; const t = j < 500 ? T0 + 10 * 500 - 300 : T0 - 60000; outside.push({ path: `${HOME}/.cache/old/${al(j % 30)}/g${al(j)}.o`, did: "read", last: t, who: [["rg-1@1", "read", 1, t]] }); }
   for (let g = 0; g < groups; g++) for (let n = 0; n < per; n++) {
     const t = (o.manyAt ?? at) - 200 - ((g * per + n) * 37) % 4800, p = `${HOME}/.cache/many/${al(g + 26)}${n}/f.o`;
     outside.push({ path: p, did: "read", last: t, who: [["rg-1@1", "read", 1, t]] });
   }
   const procs = [{ ...PROC, id: "k-0@1", pid: 100, name: "kiro", argv: ["kiro"], argc: 1, parent: null, running: true, started: T0 - 60000, ended: null, count: 1, at: files[0].path, files: [[files[0].path, 1, at - 1000]] },
     { ...PROC, id: "rg-1@1", pid: 200, name: "rg", argv: ["rg", "x"], argc: 2, parent: "k-0@1", running: true, started: T0 - 5000, ended: null, count: 1, at: null, files: outside.slice(0, 50).map(e => [e.path, 1, e.last]) }];
+  if (k >= (o.oldGone ?? Infinity) && o.hold) { const e = files.find(x => x.path.startsWith("hold/")); procs[1].places = [[e.path, "read", e.last]]; procs[1].at = e.path; }
   return { comet: 1, kind: "picture", seq: 100 + k, at, run: 7, space: { ...SPL, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 7, depth_all: 7 }, files, outside, procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0 };
 };
 const paneWorld = async (SP, P0, o = {}) => {
@@ -213,7 +287,7 @@ const cutMarks = m => {
   m.swap = { St: CUTTING.St, keep, local, fkeep, hs: null };
 };
 // (A pane's frames while REC: its clock, the picture drawn, the layout's rows when the layout is new, what's drawn.)
-const framer = (w, view, frames) => { let L = null, sig = null; return () => { const m = view.monitor; if (!REC || w.h.dead.has(view)) return; if (m.L !== L) { L = m.L; sig = rowSig(L); } frames.push({ at: w.h.clock, seq: Number(m.pic?.seq), sig, d: drawnOf(view) }); }; };
+const framer = (w, view, frames) => { let L = null, sig = null; return () => { const m = view.monitor; if (!REC || w.h.dead.has(view)) return; if (m.L !== L) { L = m.L; sig = rowSig(L); } frames.push({ at: w.h.clock, seq: Number(m.pic?.seq), sig, d: drawnOf(view), whole: TREES ? wholeOf(view) : null }); }; };
 
 // ---- 1a. The look-alike: one folder of 3,000 numbered folders in 120 groups (`ab-…` style names: letters, then the number),
 // each holding a file rg read within the last 5 s; a docked pane, Busy folders open off (the folder folds busy; its plan is
@@ -251,7 +325,7 @@ async function lookJump(split, o = {}) {
   await fr(); await w.resize(700, 800); await fr(200);
   const passes = [];
   for (let k = 1; k <= J + 8; k++) {
-    const p = lookPic(k, { small: 600, keep: true, old: true, hold: J, groups: k >= J ? 120 : 0, manyAt: T0 + J * 500 });
+    const p = lookPic(k, { small: 600, keep: true, old: true, hold: J, groups: k >= J ? 120 : 0, manyAt: T0 + J * 500, oldGone: o.oldGone ? J : undefined });
     await fr(Math.max(0, p.at - w.h.clock));
     const p0 = JUMPS?.passes ?? 0;
     if (k === J) { LAYS.length = 0; TURNS.length = 0; REC = true; if (o.cut) CUTTING = { seq: 100 + J, St: null }; }
@@ -377,7 +451,7 @@ function judgeJump(X, Y, seq, what) {
   const d = sameFrames(X, Y, seq);
   assert(d === null, `(${what}: the jump split against it laid out in one turn: ${d})`);
   const after = X.turns.slice(ci), most = after.reduce((a, t) => t.ms > a.ms ? t : a, { ms: 0, lab: "-" }), most0 = Y.turns.reduce((a, t) => t.seq === seq && t.lab === "stage:tree" && t.ms > a.ms ? t : a, { ms: 0 });
-  return `${parts.map(x => `+${x.after - x.before}`).join(", ")} live paths, ${parts.map(x => x.scanned).join("/")} kids; its stages ${f1(Math.max(...stages.map(t => t.ms)))} ms at most (${stages.map(t => f1(t.ms)).join(", ")}; in one turn its tree ${f1(most0.ms)}); drawn as in one turn from its first frame (${FRAMES_SEEN} frames); the commit and after it, not judged: ${f1(X.turns[ci].ms)} ms, then ${most.lab} ${f1(most.ms)} at most`;
+  return `${parts.map(x => `+${x.after - x.before}`).join(", ")} live paths, ${parts.map(x => x.scanned).join("/")} kids; its stages ${f1(Math.max(...stages.map(t => t.ms)))} ms at most (${stages.map(t => f1(t.ms)).join(", ")}; in one turn its tree ${f1(most0.ms)}); drawn as in one turn from its first frame (${FRAMES_SEEN} frames); the commit and after it, timed (section 3 judges their counts by work): ${f1(X.turns[ci].ms)} ms, then ${most.lab} ${f1(most.ms)} at most`;
 }
 if (REEL && on(2, "b")) {
   const X = await replay({ split: true }), Y = await replay({ split: false });
@@ -391,6 +465,44 @@ if (REEL && on(2, "b")) {
   const C = X.colds, bad = C.filter(c => c.passes > 0 && !c.jump), steady = C.filter(c => !c.jump && !c.cold);
   assert(!bad.length && steady.length >= 4 && steady.every(c => c.passes === 0) && C.some(c => c.jump && c.form === "layout" && c.seq === 2485), `(2c: before the switch back ${C.map(c => `${c.form} ${c.seq}${c.cold ? " cold" : c.jump ? " jump" : ""}${c.passes ? ` ${c.passes} pass` : ""}`).join(", ")})`);
   pass(`2c. his reel before the switch back: ${steady.length} pictures that jump no further made no pass over their entries (${steady.map(c => `${c.form} ${c.seq}`).join(", ")}); ${C.filter(c => c.jump).map(c => `${c.form} ${c.seq}`).join(", ")} jumped and split`);
+}
+
+// ---- 3. The counts after a jump's commit, each way: with every file that left the picture held (the rule before) and as now;
+// comet's work timed on the stub's clock (performance.now: the harness's Date.now) both ways, as same2cd draws, so their frames
+// come at the same times from the same work (changes.js cuts an answer's apply into slices by performance.now).
+const holdAll = v => { if (GONE_HOLDS) GONE_HOLDS.on = !v; };
+async function countsOf(run, all) {
+  const pn = performance.now;
+  holdAll(all); TREES = true; COUNTS.length = 0;
+  performance.now = () => Date.now();
+  try { const R = await run(); return { ...R, counts: COUNTS.slice() }; } finally { performance.now = pn; TREES = false; holdAll(false); }
+}
+function judgeCounts(X, Y, seq, what) {
+  const over = cs => cs.filter(c => c.looks > LOOK_PER * c.may), firstOf = cs => cs.find(c => c.seq === seq) ?? null, y0 = firstOf(Y.counts), x0 = firstOf(X.counts);
+  const x = over(X.counts);
+  assert(x0 && !x.length, `(${what}: ${x0 ? `${x.length} of ${X.counts.length} counts looked up rows for files that left the picture beyond ${LOOK_PER} each counted before or held already: ${x.slice(0, 3).map(sayCount).join("; ")}` : `no count of ${seq}`})`);
+  // (The scene: the rule before looks up rows at the jumped picture for files it counted neither before nor after.)
+  assert(GONE_HOLDS && y0 && over(Y.counts).length && y0.gone - y0.may >= 1000, `(${what}: the scene: with every file that left held, ${y0 ? sayCount(y0) : `no count of ${seq}`})`);
+  const d = sameWhole(X, Y);
+  assert(d === null, `(${what}: the frames from the jump on against every file that left held: ${d})`);
+  const most = cs => cs.reduce((a, c) => Math.max(a, c.looks), 0);
+  return `${X.counts.length} counts; at ${seq}'s first, ${sayCount(x0)} (every one held: ${y0.looks} lookups, ${y0.gone - y0.may} of the files counted neither before nor after); at most ${most(X.counts)} lookups a count for gone files (${most(Y.counts)} every one held); the same whole tree at all ${WHOLE_SEEN} frames`;
+}
+// (3a. The look-alike: 2a's jump with the 1,000 dead files of ~/.cache/old gone from the jumped picture, counted neither before
+// nor after, and a ripple of rg's on its way to the hold folder, whose 10 files that left are held, counted as they were, till
+// it lands.)
+if (on(3, "a")) {
+  const run = () => lookJump(true, { oldGone: true }), X = await countsOf(run, false), Y = await countsOf(run, true);
+  pass(`3a. the look-alike's jump, 1,000 dead files gone from it: ${judgeCounts(X, Y, X.seq, "3a")}`);
+}
+// (3b. His reel: A and B.)
+if (REEL && on(3, "b")) {
+  const A = () => replay({ split: true }), B = () => replay({ split: true, cut: true });
+  const X = await countsOf(A, false), Y = await countsOf(A, true);
+  pass(`3b. A, 2496 in the pane back: ${judgeCounts(X, Y, 2496, "3b A")}`);
+  const XB = await countsOf(B, false), YB = await countsOf(B, true);
+  assert(XB.cuts === 1 && YB.cuts === 1 && XB.m.pic?.seq === WHOLE && YB.m.pic?.seq === WHOLE, `(3b B: the cut undone ${XB.cuts}/${YB.cuts}, ending on ${XB.m.pic?.seq}/${YB.m.pic?.seq})`);
+  pass(`3b. B, the whole picture 2500 after the cut job's undoing: ${judgeCounts(XB, YB, WHOLE, "3b B")}`);
 }
 
 console.log(`inv2d: ${passed} passed`);
