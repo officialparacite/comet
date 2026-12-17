@@ -62,10 +62,14 @@
 //          changes back (2 to 1); at 1512 px words that fit beside the new step's stay. (d4f4b425: the lag, back-on-screen
 //          and typing words kept the whole line, no amber words for as long as they showed.) The pane and words sections
 //          moved with it: what they judge while no step changes is said after a step's hold.
+//   about  (its what's left 4) Settings › Map › Safety limit's words say what the code does (settings.js round2Rows): the
+//          cable cap that follows the setting (64 cables, an alert's kept; drawn so with no step on), step 1's pace, step
+//          2's rows and what steps it in, every number one of the code's, in no more lines than its words before took at
+//          the settings window's narrowest. (d4f4b425: "at most every 0.2 s", no cap named.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, S, loadMod, text, riftSpace, modFile, herdrDrawsAll } from "./harness.mjs";
+import { world, S, loadMod, text, riftSpace, modFile, herdrDrawsAll, op, opv } from "./harness.mjs";
 
 // (Every world draws only what Herdr draws: stub.mjs drawnNow.)
 herdrDrawsAll();
@@ -1035,6 +1039,78 @@ if (on("capwords")) {
   console.log(`(capwords) ${seen.map(x => `${x.name}: +${x.n} "${x.said}" (${[...x.said].length} characters), drawn ${x.drawn === x.said ? "whole" : `as ${[...x.drawn].length}`}`).join("; ")}`);
   assert.deepEqual(off, [], `(capwords) after "Safety limit off", the pointer on the +N pill: its words whole at every width, beginning with its count and naming what sets the cap, ${path}, as the settings window draws it`);
   pass(`(capwords) after "Safety limit off", the +N pill's words "${seen[0].said}" drawn whole at ${seen.map(x => `${x.winW}`).join(", ")} px, naming ${path} as the settings window draws it`);
+}
+
+// ---- about: Settings › Map › Safety limit's words say what the code does (FIX-2Cv2's what's left 4) ----
+// (Comet's own layout, the setting on and no step on: 70 cargos and a cat whose read of cfg/.env is an alert, the cat's the
+// oldest touch, all running: the cap draws 64 cables, the cat's among them, +7 counted. Then its settings window ("…" › Settings, the Map
+// section): the Safety limit row's words as drawn, judged against the code's own values: step 1's pace (stage.js
+// PACE_SAFE_MS), step 2's rows (main.js SAFE_NEWEST), what steps it in (stage.js SAFE_STAGE_MS, SAFE_SHARE) and the cable
+// cap that follows the setting (flow.js CABLES_MOST: on with no step, as just drawn), every number in them one of the
+// code's; the row still named Safety limit; and in its row's room: wrapped by comet's own measure (look.js textW) at the
+// row's own column in the window at its narrowest (Herdr's dialog, its width's share of his Mac's 1,512 px window), no
+// more lines than its words before took there (d4f4b425's, BEFORE). (d4f4b425: "updates the tree at most every 0.2 s",
+// no cable cap.))
+if (on("about")) {
+  const ST = await import(modFile("stage")), LK = await import(modFile("look"));
+  const ENV = "cfg/.env", N = 70, MAC_W = 1512;
+  const BEFORE = "When comet's own work for a picture takes over about 30 ms, it first updates the tree at most every 0.2 s, then shows each folder's newest rows with +N more; it steps back when the work fits. The hint line says when it's on.";
+  const w = await layoutOn(), m = w.monitor(), T0 = H().clock;
+  const procs = [procOf("cat-1@1", 900, "cat", null, T0 - 2000, null, [[ENV, "read", T0 - 400]], T0),
+    ...Array.from({ length: N }, (_, c) => procOf(`k-${c}@1`, 100 + c, "cargo", null, T0 - 50_000, null, [[`app/c${c}/a.rs`, "read", T0 - 300 + c]], T0))];
+  w.core.push(picOf(7001, T0, procs, { sens: new Set([ENV]), alerts: [{ path: ENV, proc: "cat-1@1", at: T0 - 400 }] }));
+  // (The +N counts the held-back ones from the wiring that saw their touches to the next: its most over the frames.)
+  let most = 0;
+  for (let i = 0; i < 20; i++) { await w.frame(50); most = Math.max(most, m.flow?.capped ?? 0); }
+  noErrors(w);
+  const F = m.flow, live = (F?.cables ?? []).filter(c => c.cut == null);
+  const cap = { step: m.safe?.step ?? 0, drawn: live.length, cat: live.some(c => c.id === "cat-1@1"), capped: most };
+  assert(cap.step === 0 && cap.drawn === FLm.CABLES_MOST && cap.cat && cap.capped === N + 1 - FLm.CABLES_MOST, `(about) (the setting on, no step: ${cap.drawn} cables drawn of ${N + 1}, the alert's ${cap.cat ? "among them" : "not drawn"}, +${cap.capped}; step ${cap.step})`);
+  // (The settings window, its Map section.)
+  await w.click(await w.viaMore("top-gear"));
+  const spec = w.h.overlays.at(-1), win = S.open(mod.main.default, spec.props);
+  w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
+  let t = null;
+  const draw = async () => { await S.settle(); S.draw(win); t = S.tree(win); };
+  const sid = id => t.all.find(n => S.idOf(n) === id);
+  await draw(); await draw();
+  w.bubble(sid("settings-section-map"), "on_click", { click_count: 1, modifiers: {} }, t); await draw(); await draw(); await w.frame(); await draw();
+  const kids = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
+  // (A part's width as drawn: its own w or size, else its words (look.js textW at their size) or its parts, with its padding,
+  // gap and border.)
+  const widthOf = n => {
+    const own = opv(n, "w") ?? opv(n, "size");
+    if (Number.isFinite(own)) return own;
+    const K = kids(n), px = opv(n, "px") ?? 0, b = op(n, "border") ? 2 * (opv(n, "border") ?? 1) : 0;
+    if (!K.length) return LK.textW(text(n), opv(n, "text_size") ?? 0) + 2 * px + b;
+    return K.reduce((a, k) => a + widthOf(k), 0) + (opv(n, "gap") ?? 0) * (K.length - 1) + 2 * px + b;
+  };
+  // (The window at its narrowest: Herdr's dialog at its width's share of his Mac's window; each row's words' column there.)
+  const D = spec.width <= 1 ? spec.width * MAC_W : spec.width, nav = sid("settings-sections"), page = sid("settings-page");
+  const colOf = r => Math.min(D - opv(nav, "w") - 1, opv(page, "max_w")) - 2 * opv(page, "px") - 2 * opv(r, "px") - opv(r, "gap") - widthOf(kids(r)[1]);
+  const linesOf = (s, px, size) => { let n = 0, cur = ""; for (const word of s.split(" ")) { const tr = cur ? `${cur} ${word}` : word; if (LK.textW(tr, size) <= px || !cur) cur = tr; else { n++; cur = word; } } return n + (cur ? 1 : 0); };
+  const rows = t.all.filter(n => /^settings-row-/.test(S.idOf(n) ?? "")).map(r => {
+    const col = kids(r)[0], [title, about] = kids(col);
+    return { id: S.idOf(r).slice(13), title: text(title), about: text(about), lines: linesOf(text(about), colOf(r), opv(about, "text_size")), col: colOf(r), size: opv(about, "text_size") };
+  });
+  const R = rows.find(r => r.id === "safety"), others = rows.filter(r => r !== R), longest = Math.max(...others.map(r => r.lines));
+  const room = R ? linesOf(BEFORE, R.col, R.size) : 0;
+  assert(R && others.length >= 8, `(about) (Settings › Map drawn with its Safety limit row: ${rows.map(r => r.id).join(", ")})`);
+  const words = R.about, off = [];
+  if (R.title !== "Safety limit") off.push(`the row is named ${JSON.stringify(R.title)}, not Safety limit`);
+  const pace = `${ST.PACE_SAFE_MS / 1000} s`, newest = `newest ${main.SAFE_NEWEST} rows`, cables = `${FLm.CABLES_MOST} cables`, stage = `${ST.SAFE_STAGE_MS} ms`;
+  for (const [what, x] of [["step 1's pace (stage.js PACE_SAFE_MS)", pace], ["step 2's rows (main.js SAFE_NEWEST)", newest], ["the cable cap (flow.js CABLES_MOST)", cables], ["what steps it in (stage.js SAFE_STAGE_MS)", stage]]) if (!words.includes(x)) off.push(`no ${x}: ${what}`);
+  if (ST.SAFE_SHARE === 0.5 && !/\bhalf\b/.test(words)) off.push("no half: the share of the time that steps it in (stage.js SAFE_SHARE)");
+  // (Every number they give, one the code has.)
+  const times = new Set([`${ST.SAFE_STAGE_MS} ms`, `${ST.PACE_SAFE_MS / 1000} s`, `${ST.SAFE_WINDOW_MS / 1000} s`, `${main.SAFE_HOLD_MS / 1000} s`]);
+  for (const x of words.matchAll(/(\d+(?:\.\d+)?)\s*(ms|s)\b/g)) if (!times.has(`${x[1]} ${x[2]}`)) off.push(`${x[0]}: no time of the code's (${[...times].join(", ")})`);
+  for (const x of words.matchAll(/(\d+) cables/g)) if (Number(x[1]) !== FLm.CABLES_MOST) off.push(`${x[0]}: the cap is ${FLm.CABLES_MOST}`);
+  for (const x of words.matchAll(/newest (\d+) rows/g)) if (Number(x[1]) !== main.SAFE_NEWEST) off.push(`${x[0]}: step 2 shows ${main.SAFE_NEWEST}`);
+  if (R.lines > room) off.push(`${R.lines} lines in the window at its narrowest (${Math.round(D)} px, its words' column ${Math.round(R.col)} px), where its words before took ${room}`);
+  if (process.env.FIX2CV_ABOUT_ROWS) for (const r of rows) console.log(`(about) ${r.id}: ${r.lines} lines at ${Math.round(r.col)} px`);
+  console.log(`(about) the cap with no step: ${cap.drawn} cables of ${N + 1}, the alert's drawn, +${cap.capped}; the Safety limit's words (${[...words].length} characters, ${R.lines} lines at ${Math.round(D)} px, its words before ${room}, the section's longest ${longest}): ${JSON.stringify(words)}`);
+  assert.deepEqual(off, [], `(about) Settings › Map › Safety limit's words say what the code does, in the row's room at the window's narrowest`);
+  pass(`(about) Settings › Map › Safety limit's words name ${pace}, the ${newest}, ${stage} or half the time and the ${cables} the setting caps (drawn so with no step on, the alert's kept), every number the code's, in ${R.lines} lines at ${Math.round(D)} px (its words before ${room}), the row still Safety limit`);
 }
 
 console.log(`ALL ${passed} PASS`);
