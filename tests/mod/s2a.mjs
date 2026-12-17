@@ -351,7 +351,8 @@ if (on(5)) {
   for (let i = 0; i < 3; i++) { next(); await w.frame(); await w.frame(600); }
   assert.equal(m.safe?.step, 1, `the longest stage over 30 ms three pictures running: step 1 (${m.safe?.step})`);
   await w.frame();
-  assert(words() === "Safety limit on: updating every 0.5 s" && m.note?.text === words(), `its words on the hint bar's right side (${words()})`);
+  // ((PC-2Ce) And not said again as the line's soft note on its left.)
+  assert(words() === "Safety limit on: updating every 0.5 s" && !String(m.note?.text ?? "").startsWith("Safety limit"), `its words on the hint bar's right side (${words()}; the note ${m.note?.text})`);
   // (Step 1: pictures 0.1 s apart asked for at most every 0.5 s.)
   work.set({ ...LIVE, tree: 20 });
   const A0 = A.length;

@@ -917,6 +917,12 @@ export function hintLine(H, keys, width, pane = false, s = 0, tree = false) {
   }
   return row.children(parts);
 }
+/** ((PC-2Ce) Whether H's words ({text, click}) show whole on a hint line WIDTH wide: hintLine's own room for them. */
+export function hintWhole(H, width, pane = false, tree = false) {
+  if (!H?.text) return true;
+  const NAME = tree ? HINT_TEXT : NAME_U, k = tree ? 1 / U : 1, right = H.click ? `click  ${H.click}` : "";
+  return fit(H.text, NAME, Math.max(40, width - textW(right, NAME) - 64 * U * k)) === [...String(H.text)].join("");
+}
 
 // ---------------------------------------------------------------- the Inspector
 

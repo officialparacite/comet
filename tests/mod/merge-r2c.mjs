@@ -306,9 +306,11 @@ if (on()) {
   // ((FIXF-2, item 55) re-aimed: a row's words are its full name alone now (video 34), which fits here; the room the drawn
   // safety words leave is checked with a name longer than it below.)
   assert(cut === want, `the hint's words fill the room the drawn safety words leave (${JSON.stringify(cut)} vs ${JSON.stringify(want)} of ${said.length})`);
-  { const long = `${said}/${"x".repeat(160)}`, lw = LK.fit(long, TOPB.HINT_TEXT, Math.max(40, room - rw - 64));
+  // ((PC-2Ce) A name longer than the room the safety words leave: the whole line its own, the safety words stepping aside
+  // while it's shown (drawHint's safeAside), cut only where the line ends.)
+  { const long = `${said}/${"x".repeat(160)}`, lw = LK.fit(long, TOPB.HINT_TEXT, Math.max(40, W5 - rw - 64));
     S.call(w.root, "event", () => { m.H = { ...m.H, text: long }; m.hint.set_props({ key: m.pk }); }); await w.frame(0);
-    assert(lw.length < long.length && text(w.byId("hint-text")) === lw, `a name longer than the room: cut where the room the safety words leave ends (${text(w.byId("hint-text")).length} of ${long.length})`);
+    assert(LK.fit(long, TOPB.HINT_TEXT, Math.max(40, room - rw - 64)).length < long.length && text(w.byId("hint-text")) === lw && !w.byId("hint-safety"), `a name longer than the room the safety words leave: the whole line its own, the safety words aside (${text(w.byId("hint-text")).length} of ${long.length}; hint-safety ${Boolean(w.byId("hint-safety"))})`);
     S.call(w.root, "event", () => { m.showHint(true); }); await w.frame(0); }
   assert(16 + LK.textW(cut, TOPB.HINT_TEXT) + rw <= W5 - (LK.textW(words, size) + pl + pr), "(never under the safety words)");
   // Idle: R2F-b's video words in P4's order, as many as fit left of the safety words.

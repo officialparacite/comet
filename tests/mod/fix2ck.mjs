@@ -13,13 +13,21 @@
 //          Circles draw after the last take: the pill only while all 64 places are taken (a cap holds nothing back with a
 //          place free), never with no cable drawn, its count never up, none 8 s on.
 //          (ececf260: "+N" beside an empty map until the next picture: PC-2Cd's "+11" at 16.6.)
+//   hint   (PC-2Ce's Q4; his saved rule: hovered text shows in full in the hint bar, a status said once) With the Safety
+//          limit stepped on, its words show once, at the hint bar's right end in amber, not again as the line's note (said
+//          only for the step back to off: main.js safeStep); hovered words too long for the room left of them take the
+//          whole line, the Safety words stepping aside until the pointer leaves (draw.js hintWhole, drawHint's safeAside);
+//          words that fit keep the Safety words beside them, and the line's own words decide it (click words included).
+//          The layout at 2016 x 1085 over a picture with the files
+//          Inspector's eye-off mark (its ~200-character words). (ececf260: the words twice, dim left and amber right; the
+//          mark's cut at "… Watch › File …": PC-2Cd's findings 4 and 5.)
 // Run: node tests/mod/fix2ck.mjs   (FIX2CK_ONLY=flow,…: some sections; FIX2CK_REEL=<a folder of NNN.json>: the flow on that
 // reel instead of the look-alike, e.g. comet-dev's vr/reels/mac-scene-2c-allon, as PC-2Ce's own checks ran)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { world, S, loadMod } from "./harness.mjs";
+import { world, S, loadMod, text, modFile } from "./harness.mjs";
 
 const mod = await loadMod(), main = mod.main;
 const H = () => globalThis.__cometHost;
@@ -219,6 +227,67 @@ if (on("pill")) {
   assert.deepEqual(up.slice(0, 3).map(d => `+${d.pill} at ${d.t.toFixed(2)} s`), [], `(pill) the pill's count never up with no picture (${up.length} draws)`);
   assert.deepEqual(late.slice(0, 3).map(d => `+${d.pill} at ${d.t.toFixed(2)} s`), [], `(pill) no pill 8 s after the last take (${late.length} draws)`);
   pass(`(pill) a burst the cap held up to ${most} back, then no picture for 9 s: the pill counted ${counts} over ${after.length} Circles draws after the last take, only while the cap's places were all taken, never with no cable drawn, never up, gone with its cables`);
+}
+
+// ---- hint: the Safety limit's words once, hovered words whole (PC-2Ce's Q4) ----
+if (on("hint")) {
+  const w = await layoutOn(SPH), m = w.monitor();
+  // (A busy picture whose view holds back what the eye-off mark counts: its words name each, ~200 characters.)
+  const P = { ...shift(looks(20), H().clock - (T0 + 20 * EVERY)), hidden_reads: 7098, held: { others: 0, backups: 1, idle: 0, devices: 404, details: 2643 } };
+  w.core.push(P);
+  for (let i = 0; i < 40; i++) await w.frame(50);
+  noErrors(w);
+  const W = main.SAFE_WORDS, bar = () => text(w.byId("comet-hint")), hintText = () => text(w.byId("hint-text") ?? w.byId("comet-hint"));
+  const count = (s, x) => s.split(x).length - 1, amber = () => Boolean(w.byId("hint-safety"));
+  assert(m.pic && Boolean(w.byId("files-held")), `(hint) (the eye-off mark drawn: ${Boolean(w.byId("files-held"))})`);
+  // (a) The step on, nothing under the pointer: its words once, at the right end, the line drawn again for them at once.
+  S.call(w.root, "event", cx => m.safeStep(2, cx));
+  await w.frame(0);
+  const a = bar();
+  assert(count(a, W[2]) === 1 && amber() && !String(m.note?.text ?? "").startsWith("Safety limit"), `(hint) the step's words on the bar once, at its right end, not said again as a note (${count(a, W[2])} times; hint-safety ${amber()}; the note ${m.note?.text}): ${JSON.stringify(a.slice(0, 160))}`);
+  S.call(w.root, "event", cx => m.safeStep(1, cx));
+  await w.frame(0);
+  assert(count(bar(), W[1]) === 1 && count(bar(), W[2]) === 0 && amber(), `(hint) step 2 to 1: step 1's words once, at the right end (${JSON.stringify(bar().slice(0, 160))})`);
+  S.call(w.root, "event", cx => m.safeStep(2, cx));
+  await w.frame(0);
+  // (b) The eye-off mark hovered (GPUI's order: the mark, then the head it sits in): its words whole, the step's aside.
+  const said = m.hintOf?.({ id: "files-held", kind: "files-held" })?.text ?? "";
+  await w.hover("files-held"); await w.hover("files-head");
+  const bt = hintText();
+  assert(said.length > 150 && bt === said && !amber(), `(hint) the eye-off mark's ${said.length}-character words whole on the line, the Safety words aside (${bt.length} drawn: ${JSON.stringify(bt.slice(-50))}; hint-safety ${amber()})`);
+  // (c) The pointer leaves: the Safety words back, once.
+  await w.hover("files-head", false); await w.hover("files-held", false);
+  await w.frame(0);
+  assert(amber() && count(bar(), W[2]) === 1, `(hint) the pointer gone: the Safety words back, once (hint-safety ${amber()}; ${count(bar(), W[2])} times)`);
+  // (d) A tree row whose words fit beside them: both shown, the row's whole.
+  const rb = m.rowBox?.("docs");
+  assert(rb, "(hint) (docs' row drawn)");
+  await w.pointAt({ x: rb.x + 40, y: rb.y + rb.h / 2 }); await w.frame(50);
+  const dt = hintText();
+  assert(amber() && dt.includes("docs") && !/\u2026/.test(dt), `(hint) a row's short words and the Safety words both shown (${JSON.stringify(dt)}; hint-safety ${amber()})`);
+  await w.leaveCanvas?.(); await w.frame(50);
+  // (f) Around the room's edge, with click words at the line's right end: beside the Safety words only words drawn whole
+  // there, aside only words that wouldn't be (hintLine's own line at the room left of them, as drawHint gives it).
+  const D = await import(modFile("draw")), LK = await import(modFile("look"));
+  const sw = m.safeWords(), SB = m.safeBox(), room = m.winW - (LK.textW(sw, SB.size) + SB.pl + SB.pr);
+  const textOf = (el, id) => { const f = n => n && typeof n === "object" ? (S.idOf(n) === id ? n : (n.kids ?? []).map(f).find(Boolean) ?? null) : null; return text(f(el)); };
+  let beside = 0, aside = 0;
+  const off = [];
+  for (let n = 120; n <= 280; n += 2) {
+    const words = "src/abcdefghij-".repeat(20).slice(0, n), h = { text: words, click: "open it" };
+    S.call(w.root, "event", () => { m.H = h; m.hint.set_props({ key: m.pk }); }); await w.frame(0);
+    const drawn = hintText(), there = textOf(D.hintLine(h, [], room, false, m.see.panels, m.treeOn()), "hint-text");
+    if (amber()) { beside++; if (drawn !== words) off.push(`${n} characters beside them, drawn ${drawn.length}`); }
+    else { aside++; if (there === words) off.push(`${n} characters aside though whole beside them`); }
+  }
+  S.call(w.root, "event", () => { m.H = null; m.showHint(true); }); await w.frame(0);
+  assert(beside >= 5 && aside >= 5 && off.length === 0, `(hint) hovered words with click words, 120 to 280 characters: beside the Safety words only when drawn whole there, aside only when they wouldn't be (${beside} beside, ${aside} aside): ${off.slice(0, 3).join("; ")}`);
+  // (e) The step back to off: said once, as the line's note.
+  S.call(w.root, "event", cx => m.safeStep(0, cx));
+  await w.frame(0);
+  assert(count(bar(), W[0]) === 1 && !amber() && m.note?.text === W[0], `(hint) the step back to off said once, as the line's note (${JSON.stringify(bar().slice(0, 120))}; hint-safety ${amber()})`);
+  noErrors(w);
+  pass(`(hint) the Safety limit's words once at the bar's right end (step 2, step 1, step 2 again), the eye-off mark's ${said.length}-character words whole while hovered with the Safety words aside and back once the pointer left, a short row's words beside them, hovered words with click words beside them only when whole there (${beside} lengths) and aside only when not (${aside}), the step back to off said once`);
 }
 
 console.log(`ALL ${passed} PASS`);

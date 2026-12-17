@@ -47,7 +47,7 @@ import { kindsOf as filesKindsOf, lastOf as filesLastOf } from "./files.js";
 import { RED } from "./look.js";
 // (FS) A panel dragged or resized snaps to the dots the canvas shows.
 import { snapped } from "./snap.js";
-import { notice, topBar, hintLine, inspector, inspectorIds, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
+import { notice, topBar, hintLine, hintWhole, inspector, inspectorIds, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
 import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf, REOPENED } from "./tree.js";
@@ -2514,7 +2514,10 @@ export class Monitor {
     const was = S.step;
     S.step = step; S.since = Date.now(); S.runs = []; S.fits = Date.now();
     // ((P4) Said on the hint line's left as a soft note: the words of a part under the pointer (a row's full name) win.)
-    if (step > 0 || was > 0) { this.say(SAFE_WORDS[step], cx); this.note.soft = true; }
+    // ((PC-2Ce) Only the step back to off: while a step is on, hintNow draws its words at the line's right end, so the
+    // note said them twice on one line (dim left, amber right); the line drawn again at once for them.)
+    if (step === 0 && was > 0) { this.say(SAFE_WORDS[0], cx); this.note.soft = true; }
+    else if (step > 0) this.showHint(true);
   }
   // ((S2A) The loop's pace (ms): PACE_MS, PACE_SAFE_MS at the safety limit's step 1; the wait left before the next ask,
   // PACE after the last picture's answer (paceFrom; paceOn: it cost PACE_WORK_MS or more), else none.)
@@ -2542,7 +2545,7 @@ export class Monitor {
   // amber, over whatever the line has there (the header's own ground under them), so they always show. (P1b) In tree
   // mode at the line's own size: its 13 px words, 16 px in (draw.js hintLine's TREE), not the old 1.25x.)
   hintNow(cx) {
-    const el = this.drawHint(cx), words = this.safeWords();
+    const el = this.drawHint(cx), words = this.safeAside ? null : this.safeWords();
     if (!words) return el;
     const SB = this.safeBox();
     return el.child(div().id("hint-safety").absolute().right(0).top(0).h_full().flex().items_center().pl(SB.pl).pr(SB.pr)
@@ -7633,6 +7636,8 @@ export class Monitor {
     // ((P4) While a step of the safety limit is on its words sit at the line's right end (hintNow): the line's own words
     // fit in the room left of them. ((M7) That room by the words' box as hintNow draws it: P1b's sizes in tree mode.)
     const sw = this.safeWords(), SB = sw ? this.safeBox() : null, room = this.winW - (sw ? textW(sw, SB.size) + SB.pl + SB.pr : 0);
+    // ((PC-2Ce) Set by the hover's line below when its words take the whole line (hintNow then draws no safety words).)
+    this.safeAside = false;
     const H = this.H, keys = mouseWays(this.form, this.list?.on() ? this.list.geo().tier : null), pane = this.form === "pane", line = (h, k) => hintLine(h, k, room, pane, this.see.panels, this.treeOn());
     // ((U2) A HEAP row from RAM dragged over this pane: what letting go does.)
     const hd = this.heapOver ? heapDragOf(this.heapSeen) : null;
@@ -7648,7 +7653,12 @@ export class Monitor {
     if (this.filters.typing) return line({ text: this.filters.typingWords(), click: null }, keys);
     if (H) {
       const click = [H.click ? H.click : null, H.double ? `double-click  ${H.double}` : null].filter(Boolean).join("  \u00b7  ");
-      return line({ text: H.text, click: click ? `${click}${H.key ? `  ${H.key}` : ""}` : H.key ? H.key : null, plain: !H.click }, keys);
+      const h = { text: H.text, click: click ? `${click}${H.key ? `  ${H.key}` : ""}` : H.key ? H.key : null, plain: !H.click };
+      // ((PC-2Ce) A part's words that wouldn't show whole beside the safety limit's take the whole line, the limit's words
+      // stepping aside while they're shown (hintNow: safeAside): cut to the room left of them, the eye-off mark's lost
+      // "· a click opens Settings › Show" (PC-2Cd's finding 5). Words that fit keep the limit's beside them, as before.)
+      if (sw && !hintWhole(h, room, pane, this.treeOn())) { this.safeAside = true; return hintLine(h, keys, this.winW, pane, this.see.panels, this.treeOn()); }
+      return line(h, keys);
     }
     if (this.menu) return line({ text: this.menu.kind === "overflow" ? (this.treeOn() ? "More: comet's other controls" : "What doesn't fit in this bar") : this.menu.kind === "mark" ? (this.form === "pane" ? "The space this pane shows" : "Mark a space: the comet layout shows it") : "Dock where?", click: `a row  \u00b7  a click outside closes it` }, keys);
     // ((DOCK-2C) A pane shows nothing until a space is picked in its @ list: what to do, here only (the panel has no words).)

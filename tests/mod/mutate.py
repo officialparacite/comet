@@ -528,6 +528,9 @@ LIST_SUITES["muts-fix2ck-flow.json"] = "fix2ck.mjs"
 # ((FIX-2Ck, PC-2Ce's Q3) The cable cap worked out again as cables drop (flow.js step: wire while some are held back), so the
 # +N pill counts what the cap holds back now and goes with its cables: fix2ck.mjs (FIX2CK_ONLY=pill).)
 LIST_SUITES["muts-fix2ck-pill.json"] = "fix2ck.mjs"
+# ((FIX-2Ck, PC-2Ce's Q4) The Safety limit's words once on the hint bar, hovered words too long for the room left of them on
+# the whole line with those words aside (main.js safeStep, hintNow, drawHint; draw.js hintWhole): fix2ck.mjs (FIX2CK_ONLY=hint).)
+LIST_SUITES["muts-fix2ck-hint.json"] = "fix2ck.mjs"
 # ((MERGE-2M2l) The join of POLISH-2Ce's zoom with FIX-2Ch/2Cl's round: a pane on Init behind a zoomed neighbour opens
 # nothing while Init's round is to run or its close is owed (main.js loop): fix2ch.mjs 17 (z).)
 LIST_SUITES["muts-merge2m2l.json"] = "fix2ch.mjs"
