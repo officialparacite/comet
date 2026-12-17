@@ -1,0 +1,20 @@
+[
+ [
+  "FVM-0 comment only (must survive): litEndsLanded's note on its memo kept by layout",
+  "main.js",
+  "  // ((FIX-2Cv, REV-FIX-2Ck's Low 2) Kept by layout in a WeakMap, as litEnds's memo and the parts' are: a strong field held",
+  "  // ((FIX-2Cv, REV-FIX-2Ck's Low 2) Kept by layout in a WeakMap, as litEnds's memo and the parts' are: a plain field held"
+ ],
+ [
+  "FVM-1 the memo kept in a Map by layout (every layout a meter asked for kept)",
+  "main.js",
+  "    const M = this.landedFor ??= new WeakMap(), k = M.get(L);",
+  "    const M = this.landedFor ??= new Map(), k = M.get(L);"
+ ],
+ [
+  "FVM-2 the newest memo kept in a field with its layout too (4e1d8bee's this.landedEnds)",
+  "main.js",
+  "    M.set(L, rec);\n    return rec;",
+  "    M.set(L, rec);\n    this.landedEnds = { L, rec };\n    return rec;"
+ ]
+]

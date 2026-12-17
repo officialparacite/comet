@@ -4,10 +4,14 @@
 //          to off and on again within the note's 6 s, the hint bar never shows "Safety limit off: …" beside the amber
 //          "Safety limit on: …" (nor the reverse), the step's words said once; a note about anything else stays.
 //          (4e1d8bee: both on the bar for the rest of the note's 6 s.)
+//   memo   (the review's Low 2) The meters' memo of their rows' ends as drawn (main.js litEndsLanded) kept by layout in a
+//          WeakMap, as its neighbours are: fix2ck meter's scene (the sixth picture's pulses landing, the meters asking),
+//          then 30 s with no light on its way and a relayout: every layout asked for and no longer drawn let go after a
+//          collection (a WeakRef to each). (4e1d8bee: the newest asked for still reachable, held by this.landedEnds.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, S, loadMod, text, herdrDrawsAll } from "./harness.mjs";
+import { world, S, loadMod, text, riftSpace, herdrDrawsAll } from "./harness.mjs";
 
 // (Every world draws only what Herdr draws: stub.mjs drawnNow.)
 herdrDrawsAll();
@@ -126,6 +130,54 @@ if (on("note")) {
   assert.deepEqual(e2.slice(0, 3), [], `(note) on again with the pointer on the row, then the pointer gone: at every frame the bar says only what's true, no "${W[0]}" back beside the step's words (${e2.length} frames off)`);
   noErrors(w);
   pass(`(note) the Safety limit back on 1.5 s after a step off, and straight to step 2 2 s after another: at every frame the step's words once in amber, never "Safety limit off" beside them; off within 6 s of a step on: the off note alone; another note kept through a step on; the off note said under the pointer gone at the next step`);
+}
+
+// ---- memo: the meters' memo lets go of its layout (the review's Low 2) ----
+if (on("memo")) {
+  const v8 = (await import("node:v8")).default, vm = (await import("node:vm")).default;
+  v8.setFlagsFromString("--expose-gc");
+  const gc = vm.runInNewContext("gc"), collect = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); gc(); gc(); };
+  const RIFT = riftSpace().id, FOLDER = riftSpace().folder, NV = "2@1/nvim", T0 = 1_800_000_000_000;
+  // (fix2ck meter's pictures: nvim writes src/f0..f(n-1).rs, 500 ms apart, the last LAST (100 ms before the picture).)
+  const pic = (T, seq, n, last = T - 100) => {
+    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, last - (n - 1 - i) * 500]);
+    const nvim = { id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: T0 - 300_000, ended: null,
+      count: 1, at: touches.at(-1)[0], trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
+      skipped: 0, read: 0, written: n, read_out: 0, written_out: 0, last30: Z30(), outside: false };
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [nvim],
+      files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+  const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+  const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+  const m = w.monitor();
+  // (Each layout a meter asked its rows' ends as drawn for (main.js litEndsLanded: a light still on its way under its row),
+  // held only by a WeakRef.)
+  const asked = [], seenL = new WeakSet(), lel = m.litEndsLanded.bind(m);
+  m.litEndsLanded = (L, e) => { if (L && typeof L === "object" && !seenL.has(L)) { seenL.add(L); asked.push(new WeakRef(L)); } return lel(L, e); };
+  await w.frame(100);
+  for (let k = 1; k <= 5; k++) { w.core.push(pic(H().clock + 50, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); }
+  await w.lights(6000);
+  for (let i = 0; i < 10; i++) await w.frame(50);
+  // (The sixth picture renews src/f0..f5.rs: their pulses travel, the meters ask.)
+  const T6 = H().clock + 50;
+  w.core.push(pic(T6, 6, 6));
+  for (let i = 0; i < 160; i++) await w.frame(16);
+  const during = asked.length;
+  // (Then 30 s with no new touch (the same touches again in each picture) and a relayout: no light on its way, no ask.)
+  for (let k = 7; k <= 12; k++) { w.core.push(pic(H().clock + 50, k, 6, T6 - 100)); for (let i = 0; i < 20; i++) await w.frame(250); }
+  S.call(w.root, "event", cx => m.relaySoon(cx));
+  for (let i = 0; i < 20; i++) await w.frame(250);
+  noErrors(w);
+  const drawn = new Set([m.L, m.flow?.L, m.flow?.took].filter(Boolean)), old = asked.filter(r => { const L = r.deref(); return L !== undefined && !drawn.has(L); });
+  // (Some may be gone already, by a collection of the engine's own.)
+  assert(during >= 1 && !asked.some(r => drawn.has(r.deref())), `(memo) (the scene: ${during} layouts asked for while the sixth picture's pulses landed, none drawn now)`);
+  const n = old.length;
+  old.length = 0;
+  await collect();
+  const kept = asked.filter(r => r.deref() !== undefined).length;
+  assert.equal(kept, 0, `(memo) 30 s with no light on its way, then a collection: every layout the meters asked their rows' ends for, none drawn now, let go (${kept} of ${asked.length} still reachable, ${n} before the collection: the meters' memo holds its layout)`);
+  pass(`(memo) the ${during} layouts the meters asked for while the sixth picture's pulses landed, none drawn after 30 s with no light on its way and a relayout: each let go after a collection (no memo holds a layout)`);
 }
 
 console.log(`ALL ${passed} PASS`);

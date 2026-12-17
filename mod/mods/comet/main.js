@@ -5124,11 +5124,14 @@ export class Monitor {
   // lights change kept, over ENDS0 (on his reel up to 1,074 lights kept and thousands of rows); made when a meter asks
   // (treedraw.js listMeters: one with a light still on its way under it), kept a layout and its lights until the next
   // landing.)
+  // ((FIX-2Cv, REV-FIX-2Ck's Low 2) Kept by layout in a WeakMap, as litEnds's memo and the parts' are: a strong field held
+  // the layout it was made for (thousands of rows on his reel) through a quiet spell with no light on its way, after
+  // another space was shown, and in a pane left showing none.)
   litEndsLanded(L, ends0) {
     const F = this.flow, lit = F?.lit, rowOf = L?.rowOf, R = L?.row, at = F?.now;
     if (!ends0 || !lit?.size || !(rowOf instanceof Map) || !(R instanceof Map) || !Number.isFinite(at)) return ends0 ?? null;
-    const k = this.landedEnds;
-    if (k && k.L === L && k.ends === ends0 && k.n === F.litN && at >= k.at && at < k.next) return k;
+    const M = this.landedFor ??= new WeakMap(), k = M.get(L);
+    if (k && k.ends === ends0 && k.n === F.litN && at >= k.at && at < k.next) return k;
     const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, over = new Map();
     let next = Infinity;
     for (const [p, r] of lit) {
@@ -5142,7 +5145,9 @@ export class Monitor {
         over.set(q, end);
       }
     }
-    return this.landedEnds = { L, ends: ends0, n: F.litN, at, next, get: q => (over.has(q) ? over.get(q) : ends0.get(q)) };
+    const rec = { ends: ends0, n: F.litN, at, next, get: q => (over.has(q) ? over.get(q) : ends0.get(q)) };
+    M.set(L, rec);
+    return rec;
   }
   drawCircles(_cx) {
     // ((FT, FF) In tree mode the heads are the flow's, with its ports: nothing from the boxes.)

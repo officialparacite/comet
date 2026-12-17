@@ -32,8 +32,8 @@
  [
   "FM-5 litEndsLanded's ends kept past the next landing",
   "main.js",
-  "    if (k && k.L === L && k.ends === ends0 && k.n === F.litN && at >= k.at && at < k.next) return k;",
-  "    if (k && k.L === L && k.ends === ends0 && k.n === F.litN && at >= k.at) return k;"
+  "    if (k && k.ends === ends0 && k.n === F.litN && at >= k.at && at < k.next) return k;",
+  "    if (k && k.ends === ends0 && k.n === F.litN && at >= k.at) return k;"
  ],
  [
   "FM-6 litEndsLanded by the monitor's clock 400 ms on, not the flow's",

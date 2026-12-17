@@ -543,6 +543,9 @@ LIST_SUITES["muts-merge2m2l.json"] = "fix2ch.mjs"
 # ((FIX-2Cv, REV-FIX-2Ck's Medium) A new step of the Safety limit ends the last step's note, so the bar never says "off" beside
 # "on" (main.js safeStep): fix2cv.mjs (FIX2CV_ONLY=note).)
 LIST_SUITES["muts-fix2cv-note.json"] = "fix2cv.mjs"
+# ((FIX-2Cv, REV-FIX-2Ck's Low 2) The meters' memo of the rows' ends as drawn kept by layout in a WeakMap, so it holds no
+# layout the view no longer draws (main.js litEndsLanded): fix2cv.mjs (FIX2CV_ONLY=memo).)
+LIST_SUITES["muts-fix2cv-memo.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
