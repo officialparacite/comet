@@ -6,12 +6,6 @@
   "      // stamp), the state a pane's end makes. With his layout in two Herdr windows, each window's copy keeps its own narrowing and the\n"
  ],
  [
-  "FX6A-1 a place RAM's Clear stamped counts as bare when nothing in it narrows (the follow's forced save drops the stamp, and a window hidden through the Clear writes back what it ended: 38w2c)",
-  "nav.js",
-  "return calmed(p) === (p ?? null) && !calmOf(p); };",
-  "return calmed(p) === (p ?? null); };"
- ],
- [
   "FX6A-2 a narrowed place counts as bare (the other window's follow forces its older narrowing over his: 38w2a)",
   "nav.js",
   "return calmed(p) === (p ?? null) && !calmOf(p); };",

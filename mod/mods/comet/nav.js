@@ -150,6 +150,13 @@ export function calmPlace(id) {
 export const CALMED = "calmed";
 // ((FIX-2Cx5, item 1) Place P's CALMED stamp, else null.)
 const calmOf = p => p && typeof p === "object" && !Array.isArray(p) && p[CALMED] ? p[CALMED] : null;
+// ((FIX-2Cx6, item 5; REV-FIX-2Cx4's Nit 6, its probe w2d) The last Clear's stamp, which a view's own write carries on (LAST_CLEAR:
+// Nav save). A view's write drops CALMED (the voids, calmEnded and placeBare read a place no view wrote since the Clear), and with it
+// went the only trace of the Clear that a layout copy hidden through it could read: window A searched "sleep" after RAM's Clear of
+// rift, window B's late follow then found no stamp and kept its old track for rift, and the layout back tracked "&3 sleep 10" again.
+// Only Nav restore and clearedUnder read it (clearOf: CALMED, else LAST_CLEAR).
+export const LAST_CLEAR = "lastClear";
+const clearOf = p => calmOf(p) ?? (p && typeof p === "object" && !Array.isArray(p) && p[LAST_CLEAR] ? p[LAST_CLEAR] : null);
 /** ((FIX-2Cx6, item 1; REV-FIX-2Cx4's Lows 1 and 2) Whether space ID's place is bare, as a pane's end leaves it: nothing in it narrows
  * the view and no Clear's stamp (main.js follow forces the layout's save only then). */
 export const placeBare = id => { const p = shared(placeKey(id)); return calmed(p) === (p ?? null) && !calmOf(p); };
@@ -1055,7 +1062,7 @@ export class Nav {
     this.away = false;
     this.saved = null;
     // ((FIX-2Cx5, item 1) The CALMED stamp its space's place carried as this copy took it (restore), else null: a stamp other than
-    // that one is a Clear that came under the copy (clearedUnder).)
+    // that one is a Clear that came under the copy (clearedUnder). ((FIX-2Cx6, item 5) The last Clear's, CALMED or LAST_CLEAR: clearOf.))
     this.calmSeen = null;
   }
 
@@ -1176,13 +1183,15 @@ export class Nav {
       if (typeof p.sel === "string" && p.sel) this.m.sel = p.sel;
     }
     this.saved = JSON.stringify(this.place());
-    this.calmSeen = calmOf(p);
+    this.calmSeen = clearOf(p);
   }
   // ((FIX-2Cx5, item 1) Whether RAM's Clear or Close every comet calmed this copy's space's place since the copy took it: the place
   // stamped (CALMED) other than as the copy found it. A view's own write drops the stamp, so one the copy found is an older Clear's,
   // from before it came (its voids ran as it took the place).)
+  // ((FIX-2Cx6, item 5) Or the last Clear's stamp a view's write carried on (LAST_CLEAR): a Clear under the copy that another view's
+  // write since would hide.)
   clearedUnder() {
-    const s = this.m.space, c = s ? calmOf(shared(placeKey(s.id))) : null;
+    const s = this.m.space, c = s ? clearOf(shared(placeKey(s.id))) : null;
     return c !== null && c !== this.calmSeen;
   }
   // The place as kept.
@@ -1195,7 +1204,9 @@ export class Nav {
     const v = this.place(), s = JSON.stringify(v);
     if (s === this.saved) return;
     this.saved = s;
-    setShared(placeKey(m.space.id), v);
+    // ((FIX-2Cx6, item 5) The last Clear's stamp carried on (LAST_CLEAR), for the copies that took the place before it: clearedUnder.)
+    const k = placeKey(m.space.id), c = clearOf(shared(k));
+    setShared(k, c ? { ...v, [LAST_CLEAR]: c } : v);
   }
 
   // What layout() needs of the place.

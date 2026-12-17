@@ -30,9 +30,9 @@
   "    return c !== null;\n"
  ],
  [
-  "FX5A-5 the stamp found as the copy took the place not noted (every stamp then a Clear under it: 38y4 back unpicked)",
+  "FX5A-5 the stamp found as the copy took the place not noted (every stamp then a Clear under it: 38y4 back unpicked) (re-aimed FIX-2Cx6: its line changed)",
   "nav.js",
-  "    this.calmSeen = calmOf(p);\n",
+  "    this.calmSeen = clearOf(p);\n",
   ""
  ],
  [

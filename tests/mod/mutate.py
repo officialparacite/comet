@@ -568,6 +568,11 @@ LIST_SUITES["muts-fix2cx6-end.json"] = "track2c.mjs"
 LIST_SUITES["muts-fix2cx6-pane.json"] = "track2c.mjs"
 # ((FIX-2Cx6, item 4; REV-FIX-2Cx4's Nit 5) FXW-4 (muts-fix2cx-left.json: the kept track taken back at a copy's start too) is 38w4's
 # (two windows: a copy started in the second while the first is hidden starts plain; RAM_DIR's code), not retired.)
+# ((FIX-2Cx6, item 5; REV-FIX-2Cx4's Nit 6) The last Clear's stamp a view's write carries on (nav.js LAST_CLEAR, clearOf; Nav save,
+# restore, clearedUnder: track2c.mjs 38w2d with RAM_DIR, 38y8). FX5A-5 (muts-fix2cx5-save.json) re-aimed: its line changed. FX6A-1
+# (muts-fix2cx6-bare.json, placeBare's stamp test) retired as equivalent since, with why (muts-fix2cx-retired.json): forced over a
+# stamped plain place, the save now drops CALMED alone, and lastClear keeps the Clear's trace.)
+LIST_SUITES["muts-fix2cx6-clear.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
