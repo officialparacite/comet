@@ -570,6 +570,10 @@ LIST_SUITES["muts-fix2cz-lone.json"] = "cap2c.mjs"
 # procsFolded, the tick's firing, drawInsp; list.js sideEl, procsHidden, SLIDE_SETTLE_MS): polish2c.mjs "runtime"
 # (POLISH_ONLY=runtime POLISH_RUNTIME=folded runs that case alone).)
 LIST_SUITES["muts-fix2cz-fold.json"] = "polish2c.mjs"
+# ((FIX-2Cz, item 7) On a layout drawn back a row whose life ran out drawn dead though the pointer holds the tree, its end an
+# event there, the hold's dead draw under the pointer's hold too (life.js lifeOf, nextLife; main.js lifeTimer):
+# polish2c.mjs "long" (POLISH_ONLY=long; POLISH_HELD=pspell,pspellstill,pointed,pstaged for the pointer's ways).)
+LIST_SUITES["muts-fix2cz-backheld.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

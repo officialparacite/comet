@@ -5643,7 +5643,9 @@ export class Monitor {
       // as deaths' layouts are batched: never one every frame.)
       if (this.gesture() || this.stagingNow()) {
         const L = this.L, was = BACK_DEAD.get(L);
-        if (!this.lifeHolds().tree && this.deadOnBack(was?.[0] ?? -Infinity, true)) { BACK_LAYOUTS.add(L); BACK_DEAD.set(L, [this.now(), Date.now()]); this.deadDraw(cx); }
+        // ((FIX-2Cz, item 7) Under the pointer's hold too on a layout drawn back: its rows read as of now die there (life.js
+        // lifeOf draws a held one dead), so they're drawn dead and leave the counts at once.)
+        if ((!this.lifeHolds().tree || BACK_LAYOUTS.has(L)) && this.deadOnBack(was?.[0] ?? -Infinity, true)) { BACK_LAYOUTS.add(L); BACK_DEAD.set(L, [this.now(), Date.now()]); this.deadDraw(cx); }
         const drew = BACK_DEAD.get(L)?.[1];
         this.lifeTimer(cx, Math.max(Math.min(250, this.endNext() + LIFE_PAST), Number.isFinite(drew) ? drew + DEATH_EVERY_MS - Date.now() : 0), death);
         return;

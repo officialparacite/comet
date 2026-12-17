@@ -1556,9 +1556,17 @@ if (on("long")) {
   // never one every frame. "pointed", the pane drawn throughout and the pointer on a row before his wheel: the pointer holds
   // the tree, its rows stay, dimmed (life.js heldIn), so no row's life runs out in the hold and the strip counts every one
   // (the hold reads nothing as of now meanwhile: lifeHolds); "pstaged", that and "staged"'s picture (its layout committed under
-  // the pointer's hold: its rows stay too, deadLaid). POLISH_HELD=back,stay,staged,dense,pointed,pstaged: some of them.)
-  for (const way of ["back", "stay", "staged", "dense", "pointed", "pstaged"]) {
+  // the pointer's hold: its rows stay too, deadLaid). ((FIX-2Cz, item 7) "pspell": the pointer on nvim's last row before a
+  // spell in which two of its files end, his wheel after the return; "pspellstill", the same with no wheel. The layout drawn
+  // back is read as of now (its counts, its files Inspector), so though the pointer holds the tree each row whose life ran
+  // out is drawn dead there, from the first frame back and within 40 ms of an end in the hold, and the strip and the files
+  // Inspector count exactly the files whose rows are drawn alive, at every frame, the death's layout too (a held row it keeps
+  // stays, counted, as "pointed"'s). 1cd99f54 drew the two rows dead before the return alive (held) on the first frame back
+  // while the strip counted write 4 and the files Inspector listed 5 of 7.) POLISH_HELD=back,stay,staged,dense,pointed,
+  // pstaged,pspell,pspellstill: some of them.)
+  for (const way of ["back", "stay", "staged", "dense", "pointed", "pstaged", "pspell", "pspellstill"]) {
     if (process.env.POLISH_HELD && !process.env.POLISH_HELD.split(",").includes(way)) continue;
+    const SPELL = way.startsWith("pspell"), STILL = way === "pspellstill";
     const DENSE = way === "dense", POINTED = way === "pointed" || way === "pstaged", SRC = Array.from({ length: DENSE ? 24 : 6 }, (_, i) => `src/f${i}.rs`), F6 = "src/f6.rs", STAGED = way === "staged" || way === "pstaged";
     const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
     const m = w.monitor();
@@ -1573,11 +1581,18 @@ if (on("long")) {
     await w.lights();
     for (let i = 0; i < 10; i++) await w.frame(50);
     const before = drawnOf(w), endOf = p => { const k = m.L?.rowOf?.get(p); return k == null ? undefined : m.lifeEnds()?.get(k); };
-    const ENDS = new Map(SRC.map(p => [p, endOf(p)])), E = [...ENDS.values()].sort((a, b) => a - b), E1 = E[0], back = E1 - 300, holdEnd = STAGED ? back + 450 : DENSE ? E1 + 400 : E1 + 1200;
+    const ENDS = new Map(SRC.map(p => [p, endOf(p)])), E = [...ENDS.values()].sort((a, b) => a - b), E1 = E[0], back = SPELL ? E[1] + 200 : E1 - 300, holdEnd = STAGED ? back + 450 : DENSE ? E1 + 400 : SPELL ? back + 1000 : E1 + 1200;
     assert(Number(before.write) === SRC.length && before.files === String(SRC.length + 1) && E.every(Number.isFinite), `(held, ${way}) (nvim's ${SRC.length} files and cat's .env counted, each file's row with an end: ${JSON.stringify(before)})`);
-    assert(back - m.now() > 1000 && E.filter(e => e > back && e < holdEnd - 100).length >= (STAGED ? 1 : 4), `(held, ${way}) (a spell of a second or more, and ${STAGED ? "an end" : "four ends"} in the hold: ${E.map(e => Math.round(e - back)).join(", ")} ms after the return)`);
+    if (SPELL) assert(E1 - m.now() > 1000 && E.filter(e => e < back).length === 2 && E.filter(e => e > back && e < holdEnd - 100).length >= 2, `(held, ${way}) (a spell with two ends in it and two or more after the return: ${E.map(e => Math.round(e - back)).join(", ")} ms after it)`);
+    else assert(back - m.now() > 1000 && E.filter(e => e > back && e < holdEnd - 100).length >= (STAGED ? 1 : 4), `(held, ${way}) (a spell of a second or more, and ${STAGED ? "an end" : "four ends"} in the hold: ${E.map(e => Math.round(e - back)).join(", ")} ms after the return)`);
     assert(!DENSE || new Set(E.map(Math.round)).size >= 5 && E.at(-1) - E1 < DEATH_MS, `(held, dense) (five ends or more within ${DEATH_MS} ms: ${E.map(e => Math.round(e - E1)).join(", ")})`);
-    if (way === "back") {
+    // ("pspell": the pointer on nvim's last file's row before the spell, the tree held through it.)
+    if (SPELL) {
+      const k = m.L.rowOf.get(SRC.at(-1)), b = showRow(m, k);
+      await w.pointAt({ x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 });
+      assert(m.lifeHolds().tree, `(held, ${way}) (the pointer on a row holds the tree)`);
+    }
+    if (way === "back" || SPELL) {
       H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
       S.call(w.root, "event", cx => cx.notify());
       while (m.now() < back) { await S.settle(); await S.advance(Math.max(1, Math.min(250, back - m.now()))); await S.settle(); }
@@ -1597,7 +1612,24 @@ if (on("long")) {
     const drew = [];
     { const dd = m.deadDraw; m.deadDraw = function (...a) { drew.push(H().clock); return dd.apply(this, a); }; }
     const wheel = () => w.fire(w.byId("map-scroll"), "on_scroll_wheel", { position: { x: 300, y: 300 }, local_position: { x: 200, y: 200 }, modifiers: {}, delta: { x: 0, y: 3 } });
+    // ((FIX-2Cz, item 7) "pspell", "pspellstill": each of nvim's rows as the frame draws it, alive or dead (its life div's
+    // level, a loop), against the strip and the files Inspector's rows. Cat's .env is red, which has no dead look (it goes at
+    // its life, red to the end): counted as "back" counts it, by its life as of now.)
+    const agree = () => {
+      const now = m.now(), t = w.tree(), L = m.L, tag = `+${Math.round(now - t0)} ms`, d = drawnOf(w), aged = m.lifeU?.aged > 0;
+      if (strips.at(-1) !== JSON.stringify(d)) strips.push(JSON.stringify(d));
+      const life = new Map();
+      let listed = 0;
+      for (const nd of t.all) { const id = String(S.idOf(nd) ?? ""); if (!id.startsWith("life:")) continue; if (w.ancestors(nd, t).some(u => S.idOf(u) === "files-list")) listed++; else life.set(id.slice(5), nd); }
+      const alive = p => { const k = L?.rowOf?.get(p), nd = k == null ? null : life.get(k); if (!nd) return false; const loops = (nd.kidsResolved ?? nd.kids ?? []).some(x => x && typeof x === "object" && (x.ops ?? []).some(o => o[0] === "loop")); return loops || opv(nd, "opacity") > LF.DIE_FRAC * LF.LIFE_LOW + 1e-6; };
+      for (const p of SRC) { const e = endOf(p); if (aged && now - e >= 40 && alive(p)) bad.push(`${tag}: ${p} dead ${Math.round(now - e)} ms drawn alive on the layout drawn back (the pointer holding it)`); }
+      if ([...E, endOf(ENV)].some(e => now - e >= 0 && now - e < 40)) return;
+      const env = L?.rowOf?.get(ENV) != null && !(endOf(ENV) <= now), n = SRC.filter(alive).length, want = { write: String(n), files: String(n + (env ? 1 : 0)), read: env ? "1" : "0" };
+      for (const [k, v] of Object.entries(want)) if (d[k] !== v) bad.push(`${tag}: the strip's ${k} ${d[k]} where ${v} files' rows are drawn alive${aged ? " (the layout drawn back)" : ""}`);
+      if (String(listed) !== want.files) bad.push(`${tag}: the files Inspector lists ${listed} files where ${want.files} files' rows are drawn alive`);
+    };
     const judge = () => {
+      if (SPELL) { agree(); return; }
       const now = m.now(), t = w.tree(), ends = m.lifeEnds(), L = m.L, tag = `+${Math.round(now - t0)} ms`, d = drawnOf(w);
       if (strips.at(-1) !== JSON.stringify(d)) strips.push(JSON.stringify(d));
       for (const nd of t.all) {
@@ -1637,8 +1669,9 @@ if (on("long")) {
     judge();
     let last = -Infinity;
     while (m.now() < holdEnd) {
-      if (m.now() - last >= 100) { wheel(); last = m.now(); }
+      if (!STILL && m.now() - last >= 100) { wheel(); last = m.now(); }
       await w.frame(16);
+      if (STILL) { judge(); continue; }
       assert(m.L === L0 && m.gesture(), `(held, ${way}) (+${Math.round(m.now() - t0)} ms: his wheel holds the death's layout${STAGED ? " and the staged picture" : ""}: the layout ${way === "back" ? "drawn back" : "drawn"} still drawn)`);
       judge();
     }
@@ -1650,6 +1683,16 @@ if (on("long")) {
       assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) through his ${Math.round(holdEnd - t0)} ms wheel with the pointer on a row${STAGED ? ", the staged picture's commit and a second on" : ""}, every row stays (held, dimmed, none dead) and the strip counts every one${STAGED ? " (f6 once lit)" : ""} (${bad.length} off)`);
       assert(died >= (STAGED ? 1 : 3) && (STAGED ? Number(m.pic?.seq) === 7 : strips.length === 1) && drew.length === 0, `(held, ${way}) (${died} ends in the hold; the strip ${strips.join(" then ")}; seq ${m.pic?.seq}; the hold drew nothing dead: ${drew.length})`);
       pass(`(FIX-2Cz) the pointer on a row while his wheel holds the tree${STAGED ? " and a picture's stages" : ""}: ${died} rows' lives run out in the hold, every row stays (held, dimmed) and the strip counts every one (${strips.join(" then ")}); nothing read as of now`);
+      continue;
+    }
+    if (SPELL) {
+      // (A second on, the death's layout in it (the pointer still on the row).)
+      for (let i = 0; i < 62; i++) { await w.frame(16); judge(); }
+      noErrors(w);
+      const first = JSON.parse(strips[0]);
+      assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) from the first frame back${STILL ? "" : ` through his ${Math.round(holdEnd - t0)} ms wheel`} and a second on, with the pointer on a row since before the spell: each row whose life ran out drawn dead on the layout drawn back (from the first frame back for the two that ended in the spell), and the strip and the files Inspector counting exactly the files whose rows are drawn alive (${bad.length} off)`);
+      assert.deepEqual([first.write, first.files], [String(SRC.length - 2), String(SRC.length - 1)], `(held, ${way}) the first frame back's strip counts the four files whose rows live (${strips[0]})`);
+      pass(`(FIX-2Cz) the pointer on a row since before a spell in which two of nvim's files ended${STILL ? "" : ", his wheel after the return"}: on the layout drawn back each row whose life ran out drawn dead though held, from the first frame back, and the strip (${strips.join(" then ")}) and the files Inspector counting exactly the rows drawn alive at every frame`);
       continue;
     }
     let after = null, laid = 0;

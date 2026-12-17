@@ -189,6 +189,14 @@ export function lifeOf(r, u = null, id = r?.key) {
       if (left <= 0 && u.aged > 0 && !Number.isFinite(over)) { dying = null; target = low; back = true; }
     }
   }
+  // ((FIX-2Cz, item 7) And so though the pointer holds the tree: on a layout drawn on a first frame back (U.aged) a row whose
+  // life has run out is drawn dead, at its bulb's end and still, in its place (the hold keeps the layout), as that layout's
+  // counts and files Inspector are as of now (main.js counts, alertCount, filesDescribe). Drawn at its level, it was left
+  // out of them while drawn: back from a spell with the pointer resting on the tree, write 4 with six rows drawn alive.)
+  if (!dying && u?.aged > 0 && heldIn(r, u) && lives(r) && r.ticks > 0 && Number.isFinite(u?.now) && !Number.isFinite(over)) {
+    const end = u.ends?.get(r.key);
+    if (Number.isFinite(end) && end <= u.now) { target = DIE_FRAC * level; back = true; }
+  }
   // ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) A row waiting for its pulse drawn as before its touch. On a first render back (its
   // record marked back), or while the layout drawn then is drawn (U.aged), by the end it was drawn by before (BEFORE), a second
   // on as a layout's (no end known: its layout's level as of now): its target from before the spell (POLISH-2Cd's hold) was as
@@ -249,7 +257,8 @@ export function nextLife(L, u) {
     if (!(lives(r) || (r.sens && r.ticks != null && !r.gray)) || !(r.ticks > 0)) continue;
     const end = u.ends.get(r.key);
     // (A row past its end at the last death's layout (U.after) is kept by something else: no layout again for it.)
-    if (!Number.isFinite(end) || heldIn(r, u) || end <= (u.after ?? -Infinity)) continue;
+    // ((FIX-2Cz, item 7) A held row's end counts on a layout drawn back (U.aged): it's drawn dead from there (lifeOf).)
+    if (!Number.isFinite(end) || (heldIn(r, u) && !(u.aged > 0)) || end <= (u.after ?? -Infinity)) continue;
     const start = end - u.flicker, t = start > u.now ? start : end > u.now ? end : u.now, d = start <= u.now;
     if (t < at || (t === at && d)) { at = t; death = d; }
   }
