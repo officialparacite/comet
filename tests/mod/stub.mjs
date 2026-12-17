@@ -8,6 +8,9 @@
 // - an element used twice; an entity mounted twice in one description;
 // - (OP1) an opacity set on a paint_path element, or a motion of its opacity: Herdr paints a path with its
 //   Background's own factor alone, so it never shows (refused(): verify.mjs's next PASS line fails on it);
+// - ((FIX-2Cb, REV-CAP-2Cm's Nit 3) a pane.close of a comet pane that Herdr turns into its "Close space?" (h.herdrTabs,
+//   on in every host: panesCommand), unless the check expects it (h.closeSpaceOk): refused() and h.errors, so the next
+//   PASS line and the world's noErrors fail on it, as RAM's verify fails a PASS line after one;
 // - in render: cx.notify(), cx.new(), cx.focus_handle(), a focus(), a
 //   set_props(), ScrollHandle.new() (Herdr: "not allowed during render");
 // - a cx used after its call ended ("cx is no longer valid");
@@ -562,13 +565,22 @@ export function run(name, args) {
 // only after that close() has run, or once Herdr's 250 ms for it are up (v0.1.21 window.rs remove_copy: runtime.close
 // with a 250 ms deadline). Herdr's own model has let it go at once (model.rs remove_pane): a command naming a pane on its
 // way out is refused as one Herdr doesn't have (h.panesGoing). A pane with no copy goes at once, as before.)
-// ((CAP-2Cm, REV-CAP-2Ck's probe 49) h.herdrTabs (a check opts in): Herdr's rule for a tab's only pane, as v0.1.21 has it.
+// ((CAP-2Cm, REV-CAP-2Ck's probe 49) h.herdrTabs ((FIX-2Cb, REV-CAP-2Cm's Nit 3) on in every host, as RAM's verify stub
+// has it: newHost; CAP-2Cm's opt-in let a later change that asks such a close pass every suite but cap2c 41 (h) and 45):
+// Herdr's rule for a tab's only pane, as v0.1.21 has it.
 // A pane.close of the only pane its tab keeps (none other listed, or each on its way out) is tab.close (window.rs
 // "pane.close"), and that tab leaves its space with the pane (h.tabsGoing until then; "tab.close": remove_tab). Of the only
 // tab its space keeps (the others going), tab.close is space.close, which for a mod's run (a person's) opens Herdr's
 // "Close space?" dialog and returns (:3460-3467, :3404-3413): h.closeSpace records it, `herdr-app status` lists its copy's
 // name, "confirm", in h.statusOverlays (:4213-4216, :4503-4506), and the pane stays listed, its copy running. A check answers
 // No by taking "confirm" out of h.statusOverlays (the pane stays, as Herdr leaves it). A tab Herdr lists no pane in is kept.)
+// ((FIX-2Cf, REV-FIX-2Cb's Nit 3) So does a left click while it's listed: Herdr's dim takes it, reaching no view (harness.mjs
+// w.fire).)
+// ((FIX-2Cb) Such a question for a comet pane is refused (refused(), h.errors: comet and RAM never ask a close Herdr turns
+// into it) unless the check expects it, h.closeSpaceOk naming why (cap2c 41 (h): its tab-mates gone before Herdr ran it).)
+// ((FIX-2Cf, REV-FIX-2Cb's Nit 2) For one question: the one it lets be uses it up (null again), so a second in that world is
+// refused; and its reason in words, checked as it's set (closeSpaceWhy, newHost), as stubShared's. It let every later
+// question in its world be, and took any value.)
 const tabKeeps = (h, tab, going, but = null) => h.panes.some(q => q !== but && q.tab === tab && !going.has(q.pane));
 let paneSerial = 100;
 function panesCommand(h, name, a) {
@@ -595,6 +607,12 @@ function panesCommand(h, name, a) {
       if (sp && kept.length <= 1) {
         (h.closeSpace ??= []).push({ pane: target, space: sp.id });
         h.statusOverlays = [...(h.statusOverlays ?? []), "confirm"];
+        if (h.panes[i].mod === "comet" && h.closeSpaceOk) h.closeSpaceOk = null;
+        else if (h.panes[i].mod === "comet") {
+          const why = `pane.close of comet pane ${target} (${sp.id}): Herdr asks "Close space?" for it (alone in its space's only tab, v0.1.21 window.rs pane.close → tab.close → space.close), a close comet and RAM never ask (a check expecting it sets h.closeSpaceOk, for one question)`;
+          REFUSED.push(why);
+          h.errors.push(new Error(why));
+        }
         return;
       }
       if (sp) { tg.add(tab); tabGoes = { space: sp.id, tab }; }
@@ -772,6 +790,13 @@ export function stubSharedWhy(why) {
   if (typeof why !== "string" || why.trim().split(/\s+/).length < 3) throw new TypeError(`stubShared: the stub's old rule for a shared change needs its reason in words (got ${JSON.stringify(why)})`);
   return why;
 }
+// ((FIX-2Cf, REV-FIX-2Cb's Nit 2) WHY: the reason a check expects Herdr's "Close space?" for a comet pane (h.closeSpaceOk,
+// one question: panesCommand), at least a few words, as stubSharedWhy; none (null, false), no question expected.)
+export function closeSpaceWhy(why) {
+  if (why == null || why === false) return null;
+  if (typeof why !== "string" || why.trim().split(/\s+/).length < 3) throw new TypeError(`closeSpaceOk: a "Close space?" a check expects for a comet pane needs its reason in words (got ${JSON.stringify(why)})`);
+  return why;
+}
 // ((POLISH-2Cb, REV-MERGE-2M2i's Nit) Each host's shared writes during a render, for the harness's guard (renderLog()): one
 // record per host made here, in order, holding the keys only, never the host (soak.mjs 20 checks that the builds before are
 // collected; a list of hosts would keep them). The guard read world()'s host alone: a host a check makes with newHost
@@ -787,10 +812,15 @@ export function newHost(opts = {}) {
     dead: new Set(), deadCopies: new Set(), timers: [], errors: [], setProps: [], shared: new Map(), execs: [], ran: [], events: [], overlays: [], closedOverlays: [],
     notes: [], hcs: [], commandWaiters: [], keyboard: null, spaces: opts.spaces ?? [], layoutNames: opts.layoutNames, zoom: opts.zoom ?? 1,
     win: opts.win, checking: false, core: null, reads: [], pathCalls: 0,
+    // ((FIX-2Cb, REV-CAP-2Cm's Nit 3) Herdr's tab and space close in every host (panesCommand), as RAM's verify stub has it.)
+    herdrTabs: opts.herdrTabs ?? true,
   };
   // ((MERGE-2M2i) The old rule's opt-out, checked as it's set (stubSharedWhy): newHost({ stubShared }) or h.stubShared = why.)
   let why = stubSharedWhy(opts.stubShared);
   Object.defineProperty(h, "stubShared", { get: () => why, set: v => { why = stubSharedWhy(v); }, enumerable: true });
+  // ((FIX-2Cf) h.closeSpaceOk checked as it's set (closeSpaceWhy); the one question it lets be sets it back to null.)
+  let spaceOk = null;
+  Object.defineProperty(h, "closeSpaceOk", { get: () => spaceOk, set: v => { spaceOk = closeSpaceWhy(v); }, enumerable: true });
   // ((POLISH-2Cb) Its render writes (setShared's h.renderWrites) are its record's in RENDER_LOG.)
   const rec = { n: RENDER_LOG.length + 1, writes: [] };
   RENDER_LOG.push(rec);

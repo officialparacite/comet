@@ -761,6 +761,10 @@ export class Monitor {
     if (this.closed) return;
     // ((CAP-2Ch, REV-CAP-2Cg's Nit 3) Its own close not carried out SHUT_WAIT_MS on: closing no more (unshut).)
     this.unshut(cx);
+    // ((FIX-2Cb, REV-CAP-2Cm's Nit 1) Its "lone" words only while they're true (loneNow).)
+    this.loneNow(cx);
+    // ((FIX-2Cg, REV-FIX-2Cf's probe N) And its come-back note's (backNow).)
+    this.backNow(cx);
     // ((CRASH4) A job cut off, seen from the marks it left: undone and gone on from at once (cutOff).)
     this.cutOff(cx);
     const now = Date.now();
@@ -5310,15 +5314,75 @@ export class Monitor {
     cx.spawn(async cx => {
       let open = null;
       try { open = await overlaysOpen(SHUT_ASK_MS); } finally { this.shutAsk = false; }
-      if (open === null || open.includes(CONFIRM) || this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return;
-      this.shutSeen = false;
-      this.shutAt = null;
-      const mine = this.nav.myPane(), lone = Boolean(mine) && this.nav.lone(mine);
-      this.say(`Herdr didn't close this pane, so it stays, showing no space \u00b7 ${lone ? "closing it would close its space" : "its \u2715 closes it"}`, cx);
-      this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
-      cx.notify();
+      if (open === null || open.includes(CONFIRM)) return;
+      this.shutBack(cx);
     });
     return true;
+  }
+  // ((FIX-2Cb, CAP-2Cm's what's left 3; the lead's call) His click in the blank pane, past SHUT_WAIT_MS: it comes back, as
+  // unshut brings it once Herdr's status lists no "Close space?". With `herdr-app status` never answering (not found, the Mac
+  // stalled, not JSON) the pane stayed blank for good. The click is itself the answer: while Herdr's question is open its
+  // dialog's dim covers the window and takes every click (v0.1.21 window.rs, an OverlayKind::Dialog: absolute, inset_0,
+  // occlude; a click on the dim closes it), so a click that reaches this pane means no question is open. Within
+  // SHUT_WAIT_MS it does nothing: a Herdr that's only late may still carry the close out.)
+  shutClick(cx) {
+    if (!this.shutting() || Date.now() - (this.shutAt ?? Date.now()) < SHUT_WAIT_MS) return;
+    this.shutBack(cx);
+  }
+  // The pane back from a close Herdr didn't carry out (unshut, shutClick): nothing counts it as closing (Nav keptOpen, while
+  // Herdr still lists it), its view drawn again, the hint line saying it didn't close. Whether it came back.
+  // ((FIX-2Cb, REV-CAP-2Cm's Nit 2) The tail "so it stays, showing no space" went: the pane shows the empty grid, and once the
+  // note is done its hint line says "This pane shows no space yet: …".) ((FIX-2Cf, REV-FIX-2Cb's Nit 1) What closing does
+  // comes first, "Herdr didn't close this pane" after it: the hint line cuts its words to the pane's width (draw.js hintLine,
+  // look.js fit: (W - 64) / 7.8 characters, the last one "…"), so a docked pane too narrow for both cuts the less needed
+  // half. "Its ✕ closes it" is whole down to 189 px, "Closing it would close its space" down to 322 px. (After "Herdr didn't
+  // close this pane" it was cut below 423 px with company, 556 px alone in its space's only tab.) Nothing shows a cut hint
+  // line whole: comet draws no tooltips, and the hint line takes no hover.)
+  shutBack(cx) {
+    if (this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return false;
+    this.shutSeen = false;
+    this.shutAt = null;
+    const mine = this.nav.myPane(), lone = Boolean(mine) && this.nav.lone(mine);
+    this.say(this.backSaid(lone), cx);
+    // ((FIX-2Cg) Its words follow the panes while it shows: backNow.)
+    this.note.back = true;
+    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
+    cx.notify();
+    return true;
+  }
+  // ((FIX-2Cg) The come-back words (shutBack, backNow): what its ✕ does, then that Herdr didn't close it. LONE: the pane is
+  // alone in its space's only tab (nav.js lone), so its ✕ leaves it standing (closeMine).)
+  backSaid(lone) { return `${lone ? "Closing it would close its space" : "Its \u2715 closes it"} \u00b7 Herdr didn't close this pane`; }
+  // ((FIX-2Cg, REV-FIX-2Cf's probe N; the lead's call) The come-back note says only what's true for its whole NOTE_MS. What
+  // its ✕ does follows the panes (closeMine leaves a pane alone in its space's only tab standing), and a terminal joining
+  // its tab or its space while the note showed left "Closing it would close its space" for the rest of its 6 s, its ✕ then
+  // closing it. Each loop check while it shows, Herdr listing the pane, its words are those for the panes as they are now
+  // (lone()): a pane with company's, and back once it's alone again. (Its "lone" state's words follow the panes too:
+  // loneNow.) An empty list from Herdr tells nothing (they stay as they are); the note keeps its time and the part it's on.)
+  backNow(_cx) {
+    const n = this.note;
+    if (!n?.back || this.closed || this.form !== "pane" || !(Date.now() < n.until) || this.shutting()) return;
+    const mine = this.nav.myPane();
+    if (!mine || !(panes() ?? []).some(p => p?.pane === mine)) return;
+    const said = this.backSaid(this.nav.lone(mine));
+    if (said === n.text) return;
+    n.text = said;
+    this.showHint(true);
+  }
+  // ((FIX-2Cb, REV-CAP-2Cm's Nit 1; the lead's call) A pane's "lone" words (its ✕ left it standing as its space's only pane:
+  // nav.js closeMine) follow the panes as they are. lone() counts a pane whose close is asked as gone, so a ✕ while another
+  // pane of the space is closing leaves this one standing, and when Herdr never carries that other close out (its copy takes
+  // it back past SHUT_WAIT_MS, or its marks run out: comet.closing's CLOSING_MS, CLOSING once Herdr stops listing it) the
+  // words "This pane is its space's only pane" were untrue until he acted on it. Each loop check, a pane in that state that
+  // Herdr lists and that isn't alone in its space's only tab any more goes to a pane's words showing no space (true whatever
+  // comes; its next ✕ closes it, as a pane with company's does).)
+  loneNow(cx) {
+    if (this.closed || this.form !== "pane" || this.state !== "lone" || this.shutting()) return;
+    const mine = this.nav.myPane();
+    if (!mine || !(panes() ?? []).some(p => p?.pane === mine) || this.nav.lone(mine)) return;
+    this.state = "none";
+    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
+    cx.notify();
   }
   joinsBack() { if (joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(); }
   histSecs() { return historyOf(shared(HISTORY)); }
@@ -7177,12 +7241,12 @@ export class Monitor {
     // ((CAP-2Cg; REV-CAP-2Ce's probe P2) A pane whose own close is asked draws nothing, its parts with it, until Herdr ends
     // its copy: the closing pane's blank last frame (shutting; (CAP-2Ch) one Herdr never closes draws again SHUT_WAIT_MS on,
     // ((CAP-2Cm) once Herdr shows no "Close space?"), unshut). What's above still runs: it follows to no space, letting its
-    // picture go.)
-    if (this.shutting()) return div().id("comet").size_full().bg(BG);
-    // The map's area: the map (part M1's canvas), the nesting's control in its corner, (FP1) the Inspector floating over
-    // it in every form; under it the strip "elsewhere" (fixed: it doesn't zoom or move).
+    // picture go.) ((FIX-2Cb) His click in it brings it back past SHUT_WAIT_MS too, whatever Herdr's status says (shutClick).)
     // ((RELOAD-2C) The handlers of this render are the copy's own (rootOn), which hold its key, never its Monitor.)
     const on = this.rootOn ??= rootOn(this.pk);
+    if (this.shutting()) return div().id("comet").size_full().bg(BG).on_mouse_down("left", on.shutDown);
+    // The map's area: the map (part M1's canvas), the nesting's control in its corner, (FP1) the Inspector floating over
+    // it in every form; under it the strip "elsewhere" (fixed: it doesn't zoom or move).
     let map = div().id("comet-map").relative().flex_1().min_h(0).w_full().overflow_hidden().on_size_change(on.mapSized).child(this.map).child(this.nest);
     // (A2b) The lines from its list: over the map and (U1) over the Inspector, so they leave it at its rows' sides.
     // ((IG1) Always: it never hides.)
@@ -7326,6 +7390,8 @@ function rootOn(pk) {
     heapMove: (e, cx) => { const m = mine(); if (!m) return; m.heapMove(e, cx); m.winMoved(e, cx); },
     heapUp: (e, cx) => mine()?.heapUp(e, cx),
     press: (_e, cx) => mine()?.press(cx),
+    // ((FIX-2Cb) A click in the closing pane's blank frame (Comet shutClick).)
+    shutDown: (_e, cx) => mine()?.shutClick(cx),
   };
 }
 export default class Comet extends View {

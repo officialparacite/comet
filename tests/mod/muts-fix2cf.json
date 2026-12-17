@@ -1,0 +1,32 @@
+[
+ [
+  "FIX2CF-0 comment only (must survive)",
+  "main.js",
+  "  // line whole: comet draws no tooltips, and the hint line takes no hover.)",
+  "  // line whole: comet draws no tooltips,  and the hint line takes no hover.)"
+ ],
+ [
+  "FIX2CF-1 (REV-FIX-2Cb's Nit 1; re-aimed in FIX-2Cg: the words are backSaid's) FIX-2Cb's order back: \"Herdr didn't close this pane\" first, what closing does after it, so a narrow docked pane cuts what closing does",
+  "main.js",
+  "backSaid(lone) { return `${lone ? \"Closing it would close its space\" : \"Its \\u2715 closes it\"} \\u00b7 Herdr didn't close this pane`; }",
+  "backSaid(lone) { return `Herdr didn't close this pane \\u00b7 ${lone ? \"Closing it would close its space\" : \"Its \\u2715 closes it\"}`; }"
+ ],
+ [
+  "FIX2CF-2 (REV-FIX-2Cb's Nit 1) only a pane alone in its space's only tab keeps FIX-2Cb's order: below 556 px its line cuts \"closing it would close its space\"",
+  "main.js",
+  "${lone ? \"Closing it would close its space\" : \"Its \\u2715 closes it\"} \\u00b7 Herdr didn't close this pane`",
+  "${lone ? \"Herdr didn't close this pane \\u00b7 closing it would close its space\" : \"Its \\u2715 closes it \\u00b7 Herdr didn't close this pane\"}`"
+ ],
+ [
+  "FIX2CF-3 (REV-FIX-2Cb's Nit 1) the hint line keeps 32 px less room than it has: a docked pane's words cut early",
+  "draw.js",
+  ".child(fit(H.text, NAME, Math.max(40, width - rw - 64 * U * k))))",
+  ".child(fit(H.text, NAME, Math.max(40, width - rw - 96 * U * k))))"
+ ],
+ [
+  "FIX2CF-4 (REV-FIX-2Cb's Nit 1) a cut text keeps one character past its room before the \"…\" (look.js fit): wider than it's drawn",
+  "look.js",
+  "  return room <= 1 ? \"\\u2026\" : chars.slice(0, room - 1).join(\"\") + \"\\u2026\";",
+  "  return room <= 1 ? \"\\u2026\" : chars.slice(0, room).join(\"\") + \"\\u2026\";"
+ ]
+]

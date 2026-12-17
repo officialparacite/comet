@@ -1,0 +1,68 @@
+[
+ [
+  "FIX2CB-0 comment only (must survive)",
+  "main.js",
+  "  // occlude; a click on the dim closes it), so a click that reaches this pane means no question is open. Within",
+  "  // occlude;  a click on the dim closes it), so a click that reaches this pane means no question is open. Within"
+ ],
+ [
+  "FIX2CB-1 (CAP-2Cm's what's left 3) the closing pane's blank frame takes no click: Herdr's status never answering, it stays blank for good",
+  "main.js",
+  "return div().id(\"comet\").size_full().bg(BG).on_mouse_down(\"left\", on.shutDown);",
+  "return div().id(\"comet\").size_full().bg(BG);"
+ ],
+ [
+  "FIX2CB-2 (CAP-2Cm's what's left 3) a click within SHUT_WAIT_MS brings the pane back: a Herdr only late is told as a refusal",
+  "main.js",
+  "    if (!this.shutting() || Date.now() - (this.shutAt ?? Date.now()) < SHUT_WAIT_MS) return;\n    this.shutBack(cx);",
+  "    if (!this.shutting()) return;\n    this.shutBack(cx);"
+ ],
+ [
+  "FIX2CB-3 (CAP-2Cm's what's left 3) a click only asks Herdr's status, as the wait does: no answer, still blank",
+  "main.js",
+  "    this.shutBack(cx);\n  }\n  // The pane back",
+  "    this.unshut(cx);\n  }\n  // The pane back"
+ ],
+ [
+  "FIX2CB-4 (CAP-2Cm's what's left 3) the blank frame's handler reaches nothing (rootOn)",
+  "main.js",
+  "    shutDown: (_e, cx) => mine()?.shutClick(cx),",
+  "    shutDown: () => {},"
+ ],
+ [
+  "FIX2CB-5 (REV-CAP-2Cm's Nit 1) the loop check never asks loneNow: the \"lone\" words outlive the close they counted on",
+  "main.js",
+  "    this.loneNow(cx);\n",
+  ""
+ ],
+ [
+  "FIX2CB-6 (REV-CAP-2Cm's Nit 1) loneNow doesn't ask lone(): a pane its ✕ left standing says at once it shows no space",
+  "main.js",
+  "|| !(panes() ?? []).some(p => p?.pane === mine) || this.nav.lone(mine)) return;",
+  "|| !(panes() ?? []).some(p => p?.pane === mine)) return;"
+ ],
+ [
+  "FIX2CB-7 (REV-CAP-2Cm's Nit 1) loneNow takes an empty list from Herdr for the panes as they are",
+  "main.js",
+  "    if (!mine || !(panes() ?? []).some(p => p?.pane === mine) || this.nav.lone(mine)) return;",
+  "    if (!mine || this.nav.lone(mine)) return;"
+ ],
+ [
+  "FIX2CB-8 (REV-CAP-2Cm's Nit 1) loneNow goes to the \"closed\" words (a pane comet didn't put there) instead of a pane's showing no space",
+  "main.js",
+  "    this.state = \"none\";\n    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n    cx.notify();\n  }\n  joinsBack()",
+  "    this.state = \"closed\";\n    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n    cx.notify();\n  }\n  joinsBack()"
+ ],
+ [
+  "FIX2CB-9 (REV-CAP-2Cm's Nit 2; re-aimed in FIX-2Cg: the words are backSaid's) the come-back words in the old order: \"so it stays, showing no space\" before what its ✕ does, cut at 560 px",
+  "main.js",
+  "backSaid(lone) { return `${lone ? \"Closing it would close its space\" : \"Its \\u2715 closes it\"} \\u00b7 Herdr didn't close this pane`; }",
+  "backSaid(lone) { return `Herdr didn't close this pane, so it stays, showing no space \\u00b7 ${lone ? \"closing it would close its space\" : \"its \\u2715 closes it\"}`; }"
+ ],
+ [
+  "FIX2CB-10 (REV-CAP-2Cm's Nit 2; re-aimed in FIX-2Cf) a tail after a lone pane's words, \"it stays, showing no space\": more words than its hint line has room for",
+  "main.js",
+  "\"Closing it would close its space\" : \"Its \\u2715 closes it\"} \\u00b7 Herdr",
+  "\"Closing it would close its space \\u00b7 it stays, showing no space\" : \"Its \\u2715 closes it\"} \\u00b7 Herdr"
+ ]
+]

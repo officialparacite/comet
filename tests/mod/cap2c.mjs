@@ -24,7 +24,11 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; assert.deepE
   assert.deepEqual((w.h.foreign ?? []).map(r => r.command), [], "comet runs no program but comet-core");
   // ((CAP-2Cg) No pane.close that Herdr refused as it ran it (stub.mjs runFailed): a second close of a pane Herdr took out
   // shows its red toast "pane.close failed: no pane …" (v0.1.21 window.rs run() → command_error).)
-  assert.deepEqual((w.h.runFailed ?? []).filter(r => r.name === "pane.close"), [], "no pane.close Herdr refuses as it runs it (its red toast)"); };
+  assert.deepEqual((w.h.runFailed ?? []).filter(r => r.name === "pane.close"), [], "no pane.close Herdr refuses as it runs it (its red toast)");
+  // ((FIX-2Cg, REV-FIX-2Cf's Nit) The "Close space?" a check expects came: h.closeSpaceOk, for one question, is used up by it
+  // (stub.mjs panesCommand), so its reason still set at the world's end is a question that never came. (Its check passed
+  // without it, and a later "Close space?" in that world was let be on it: REV-FIX-2Cf's probe A.))
+  assert.equal(w.h.closeSpaceOk, null, `the "Close space?" this world expects came (h.closeSpaceOk still set: ${JSON.stringify(w.h.closeSpaceOk)})`); };
 const FAM = picture("families");
 const hintText = w => text(w.byId("hint-text"));
 const menuRow = w => `menu-${w.monitor().menu?.i}`;
@@ -1554,7 +1558,9 @@ if (on()) {
   const closing = w => w.h.shared.get("comet.closing") ?? {};
   // (A record with its mark's time shown as its type.)
   const shape = r => r && typeof r === "object" ? { ...r, ...("back" in r ? { back: typeof r.back } : {}) } : r;
-  const DIDNT = /Herdr didn't close this pane, so it stays, showing no space · its ✕ closes it/;
+  // ((FIX-2Cb, REV-CAP-2Cm's Nit 2; FIX-2Cf, REV-FIX-2Cb's Nit 1) What its ✕ does first, then "Herdr didn't close this
+  // pane": (k).)
+  const DIDNT = /^Its ✕ closes it · Herdr didn't close this pane$/;
   // Time on in STEP ms steps, N of them, each copy of VIEWS drawn after each.
   const steps = async (views, n, step = 500) => { for (let i = 0; i < n; i++) { await S.advance(step); for (const v of views) S.draw(v); await S.settle(); } };
   const pressX = async w => {
@@ -1758,9 +1764,11 @@ if (on()) {
   // it would close its space (its ✕ leaves it standing). (CAP-2Ck's rule kept it blank, its ✕ and @ list gone, until a pane
   // or tab joined its space: REV-CAP-2Ck's probe 48, still blank 300 s after his No.)
   {
-    const LONE = /^Herdr didn't close this pane, so it stays, showing no space · closing it would close its space$/;
+    const LONE = /^Closing it would close its space · Herdr didn't close this pane$/;
     const w = await moverWorld();
-    w.h.herdrTabs = true;
+    // ((FIX-2Cb) Herdr's rule is every host's now (stub.mjs newHost); this question is this check's own race. (FIX-2Cf,
+    // REV-FIX-2Cb's Nit 2) For this one question, its reason in words: a second in this world fails.)
+    w.h.closeSpaceOk = "p50's \u2715, then p1 and rift \u203a 2 gone before Herdr ran its close: alone in rift's only tab (CAP-2Cm's race)";
     w.h.commandLag = 100;
     await pressX(w);
     for (let i = w.h.panes.length - 1; i >= 0; i--) if (["p1", "p9"].includes(w.h.panes[i].pane)) w.h.panes.splice(i, 1);
@@ -1786,18 +1794,19 @@ if (on()) {
     w.h.statusDelay = 500;
     await steps([w.root], 4);
     assert(!blank(w.root) && w.byId("top-close", S.tree(w.root)), `(h) an answer listing no "confirm", 0.5 s late: it draws its view again, its ✕ there (${words(w.root)})`);
-    assert.match(hintOf(w, w.root), LONE, "(h) its hint line says it didn't close, and that closing it would close its space (its \u2715 leaves it standing)");
+    assert.match(hintOf(w, w.root), LONE, "(h) its hint line says that closing it would close its space (its \u2715 leaves it standing), and that Herdr didn't close it");
     assert.deepEqual([closing(w), Object.keys(recs(w)), shape(recs(w).tok1)], [{}, ["tok1"], { pane: "p50", beside: "p1", at: 5, back: "number" }], `(h) its entry gone, its record back, marked (${JSON.stringify(recs(w))})`);
     noErrors(w);
   }
   // (i) ((CAP-2Cm) Its ✕, the close never carried out, as (a), with a "confirm" dialog listed as the wait ends (the question
   // for a pane that has company since, or another's): it waits for the dialog to go, then comes back as in (a); other
-  // overlays listed don't hold it.)
+  // overlays listed don't hold it. ((FIX-2Cf, REV-FIX-2Cb's Nit 3) The question opens after his ✕: while it's open Herdr's dim
+  // takes every click, the ✕'s too.)
   {
     const w = await moverWorld();
     w.h.commandLag = 1e8;
-    w.h.statusOverlays = ["confirm"];
     await pressX(w);
+    w.h.statusOverlays = ["confirm"];
     await steps([w.root], 25);
     assert(blank(w.root), `(i) 12.5 s on, a "confirm" listed: still nothing drawn (${words(w.root)})`);
     w.h.statusOverlays = ["toast", "palette"];
@@ -1806,7 +1815,155 @@ if (on()) {
     assert.match(hintOf(w, w.root), DIDNT, "(i) its hint line says it didn't close, and that its \u2715 closes it");
     noErrors(w);
   }
-  pass("(CAP-2Ch, REV-CAP-2Cg's Nit 3; CAP-2Ci, the lead's call 1) a close Herdr never carries out, the pane's copy running: nothing drawn up to SHUT_WAIT_MS, then the pane draws its view again, its hint line saying it didn't close, its comet.closing entry and its CLOSING mark gone, its record back showing nothing and marked as come back; the cap's watch leaves it alone until he acts on it: a space picked in it ((CAP-2Cj) it's the one kept from then: stamped as the newest, the other comet pane closed at once, once, the hint line in a move's words, Herdr carrying out that close or refusing it too), its ✕ (asked again, marked again when back again), its own move (a move as ever); for its ✕, its own move, RAM's close and the cap's watch");
+  // (j) ((FIX-2Cb, CAP-2Cm's what's left 3; the lead's call) `herdr-app status` never answering (h.statusFails): its ✕, the
+  // close never carried out, as (a), and alone in its space's only tab with Herdr's "Close space?" open, as (h). It stays
+  // blank (no answer tells nothing), and a click in it within SHUT_WAIT_MS brings nothing back (a Herdr only late may still
+  // close it); his first click in it past that, no question open, brings it back as in (a) and (h): its view drawn, its hint
+  // line saying it didn't close, its entry gone, its record back and marked. (It stayed blank for good: no click handler in
+  // the blank frame.) ((FIX-2Cf, REV-FIX-2Cb's Nit 3) While the question is open Herdr's dim takes every click (harness.mjs
+  // w.fire, 47): a click then is his No and reaches no view, 5 s on (alone) or past SHUT_WAIT_MS (alone, the question still
+  // open), and the pane stays blank until his next click. The stub handed the pane that click, the question still listed.)
+  for (const how of ["with company", "alone in its space's only tab", "alone, the question still open past SHUT_WAIT_MS"]) {
+    const LONE = /^Closing it would close its space · Herdr didn't close this pane$/;
+    const w = await moverWorld(), at = `(j) ${how}`, lone = how.startsWith("alone"), late = how.includes("past");
+    const click = async () => { w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 300, y: 300 }, modifiers: {} }); await S.settle(); S.draw(w.root); await S.settle(); };
+    // (His click with the question open: his No, the click reaching no view.)
+    const no = async when => {
+      const was = w.dimmed;
+      await click();
+      assert.deepEqual([w.dimmed - was, w.h.statusOverlays, w.h.closeSpace.length, w.h.panes.some(p => p.pane === "p50"), blank(w.root)], [1, [], 1, true, true],
+        `${at}: his click ${when}, "Close space?" open: Herdr's dim takes it as his No ("confirm" gone) and it reaches no view: p50 still listed, still blank (${words(w.root)})`);
+    };
+    w.h.statusFails = true;
+    if (lone) { w.h.closeSpaceOk = "p50's \u2715, then p1 and rift \u203a 2 gone before Herdr ran its close: alone in rift's only tab, as (h)"; w.h.commandLag = 100; } else w.h.commandLag = 1e8;
+    w.h.ran.length = 0;
+    await pressX(w);
+    if (lone) {
+      for (let i = w.h.panes.length - 1; i >= 0; i--) if (["p1", "p9"].includes(w.h.panes[i].pane)) w.h.panes.splice(i, 1);
+      w.h.spaces = w.h.spaces.map(s => s.id === RIFT ? { ...s, tabs: s.tabs.filter(t => t.id === "tb1") } : s);
+      await steps([w.root], 1);
+      assert.deepEqual([w.h.closeSpace, w.h.statusOverlays], [[{ pane: "p50", space: RIFT }], ["confirm"]], `${at}: Herdr took the close as "Close space?" (${JSON.stringify(w.h.closeSpace)})`);
+    }
+    await steps([w.root], 9);
+    if (!lone) {
+      await click();
+      assert(blank(w.root) && w.dimmed === 0, `${at}: a click 5 s on, within SHUT_WAIT_MS: nothing back (${words(w.root)})`);
+    } else if (!late) await no("5 s on");
+    await steps([w.root], 12);
+    if (late) await no("11 s on, past SHUT_WAIT_MS");
+    await steps([w.root], 40);
+    const asks = w.h.statusAsks ?? 0;
+    assert.deepEqual([blank(w.root), recs(w), Object.keys(closing(w)), asks > 0], [true, {}, ["p50"], true], `${at}: 31 s on, Herdr's status never answering: still blank, nothing written (${asks} asks)`);
+    await click();
+    assert(!blank(w.root) && w.byId("top-close", S.tree(w.root)), `${at}: his click past SHUT_WAIT_MS: it draws its view again, its ✕ there (${words(w.root)})`);
+    assert.match(hintOf(w, w.root), lone ? LONE : DIDNT, `${at}: its hint line says it didn't close`);
+    assert.deepEqual([closing(w), Object.keys(recs(w)), shape(recs(w).tok1)], [{}, ["tok1"], { pane: "p50", beside: "p1", at: 5, back: "number" }], `${at}: its entry gone, its record back, marked (${JSON.stringify(recs(w))})`);
+    // (Back for good: the asks stop, nothing more written, a second click is a click.)
+    const after = w.h.statusAsks ?? 0;
+    await steps([w.root], 6);
+    await click();
+    assert.deepEqual([blank(w.root), (w.h.statusAsks ?? 0) - after, w.h.ran.filter(x => x.name === "pane.close").length], [false, 0, 1], `${at}: 3 s on and clicked again: still drawn, no more asks, no second close`);
+    noErrors(w);
+  }
+  // (k) ((FIX-2Cb, REV-CAP-2Cm's Nit 2 and probe 47; FIX-2Cf, REV-FIX-2Cb's Nit 1) The words it comes back with, drawn at a
+  // docked pane's widths: what closing does first, so a pane too narrow for both cuts "Herdr didn't close this pane" after
+  // it. Its first part whole at 480, 400 and 320 px with company ("Its ✕ closes it", whole down to 189 px); alone in its
+  // space's only tab at 480, 400 and 322 px ("Closing it would close its space" is 32 characters: the hint line keeps
+  // (W - 64) / 7.8, the last one "…", so 322 px is its least, and at 320 px it reads "Closing it would close its spac…").
+  // (With "Herdr didn't close this pane" first, 480 px drew "… · closing it would clos…" and 400 px "… · its ✕ close…".)
+  // ((FIX-2Cg, REV-FIX-2Cf's Nit) Alone, its "Close space?" came, the one question it expects, as (h) and (j) check. (It
+  // didn't look: with its close never reaching Herdr its checks passed, h.closeSpaceOk left set: REV-FIX-2Cf's probe A.))
+  for (const how of ["with company", "alone in its space's only tab"]) {
+    const w = await moverWorld(), at = `(k) ${how}`, lone = how.startsWith("alone");
+    if (lone) { w.h.closeSpaceOk = "p50's \u2715, then p1 and rift \u203a 2 gone before Herdr ran its close: alone in rift's only tab, as (h)"; w.h.commandLag = 100; } else w.h.commandLag = 1e8;
+    await pressX(w);
+    if (lone) {
+      for (let i = w.h.panes.length - 1; i >= 0; i--) if (["p1", "p9"].includes(w.h.panes[i].pane)) w.h.panes.splice(i, 1);
+      w.h.spaces = w.h.spaces.map(s => s.id === RIFT ? { ...s, tabs: s.tabs.filter(t => t.id === "tb1") } : s);
+      await steps([w.root], 1);
+      assert.deepEqual([w.h.closeSpace, w.h.closeSpaceOk], [[{ pane: "p50", space: RIFT }], null], `${at}: Herdr took the close as "Close space?", the one question this check expects (${JSON.stringify(w.h.closeSpace)})`);
+      w.h.statusOverlays = [];
+    }
+    await steps([w.root], 22);
+    assert(!blank(w.root), `${at}: back (${words(w.root)})`);
+    const first = lone ? "Closing it would close its space" : "Its \u2715 closes it", said = `${first} \u00b7 Herdr didn't close this pane`;
+    assert.equal(w.monitor().note?.text, said, `${at}: its words, what closing does first`);
+    const widths = lone
+      ? [[900, said], [560, said], [480, `${first} \u00b7 Herdr didn't clos\u2026`], [400, `${first} \u00b7 Herdr d\u2026`], [322, `${first}\u2026`]]
+      : [[560, said], [480, said], [400, `${first} \u00b7 Herdr didn't close this \u2026`], [320, `${first} \u00b7 Herdr didn't \u2026`]];
+    for (const [width, drawn] of widths) {
+      await w.resize(width, 700);
+      assert(hintText(w).startsWith(first), `${at}, ${width} px: what closing does drawn whole, "${first}" (${hintText(w)})`);
+      assert.equal(hintText(w), drawn, `${at}, ${width} px: "Herdr didn't close this pane" cut first`);
+    }
+    if (lone) {
+      await w.resize(320, 700);
+      assert.equal(hintText(w), "Closing it would close its spac\u2026", `${at}, 320 px: under its least width its last letter goes`);
+    }
+    noErrors(w);
+  }
+  // (l) ((FIX-2Cg, REV-FIX-2Cf's probe N; the lead's call) The come-back note says only what's true for its whole 6 s: what
+  // its ✕ does follows the panes. A terminal joining its tab or its space while the note shows turns its words, at the next
+  // loop check, into a pane with company's (its ✕ then closes it), and they turn back once it's alone again; Herdr listing
+  // no pane leaves them; the note keeps its time and ends then, and a note said after it is left as it is. Seen as drawn,
+  // at the world's 900 px (both whole). (The lone words stayed for the note's 6 s, its ✕ then closing it: probe N.)
+  for (const how of ["alone in its space's only tab", "with company"]) {
+    const w = await moverWorld(), m = w.monitor(), at = `(l) ${how}`, lone = how.startsWith("alone");
+    const ALONE = "Closing it would close its space \u00b7 Herdr didn't close this pane", COMPANY = "Its \u2715 closes it \u00b7 Herdr didn't close this pane";
+    const leave = ids => { for (let i = w.h.panes.length - 1; i >= 0; i--) if (ids.includes(w.h.panes[i].pane)) w.h.panes.splice(i, 1); };
+    // (Its tab-mates gone: p1 from rift › 1, and rift › 2 with p9.)
+    const aloneNow = () => { leave(["p1", "p9"]); w.h.spaces = w.h.spaces.map(s => s.id === RIFT ? { ...s, tabs: s.tabs.filter(t => t.id === "tb1") } : s); };
+    let until = null;
+    // (One loop check on, the pane drawn every 500 ms: what its hint line draws, the note's time as it was and not over.)
+    const next = async (want, what) => {
+      await steps([w.root], 2);
+      assert.deepEqual([hintText(w), m.note?.until, Date.now() < until], [want, until, true], `${at}: ${what}: at the next loop check its hint line draws "${want}", the note keeping its time (${hintText(w)})`);
+    };
+    if (lone) { w.h.closeSpaceOk = "p50's \u2715, then p1 and rift \u203a 2 gone before Herdr ran its close: alone in rift's only tab, as (h), for (l)"; w.h.commandLag = 100; } else w.h.commandLag = 1e8;
+    await pressX(w);
+    if (lone) {
+      aloneNow();
+      await steps([w.root], 1);
+      assert.deepEqual([w.h.closeSpace, w.h.closeSpaceOk], [[{ pane: "p50", space: RIFT }], null], `${at}: Herdr took the close as "Close space?", the one question this check expects (${JSON.stringify(w.h.closeSpace)})`);
+      w.h.statusOverlays = [];
+    }
+    for (let i = 0; i < 30 && blank(w.root); i++) await steps([w.root], 1);
+    until = m.note?.until;
+    assert.deepEqual([blank(w.root), hintText(w), until - Date.now() > 5000], [false, lone ? ALONE : COMPANY, true], `${at}: back, its come-back words drawn, the note just said (${hintText(w)})`);
+    if (lone) {
+      const all = w.h.panes;
+      w.h.panes = [];
+      await next(ALONE, "Herdr listing no pane");
+      w.h.panes = all;
+      w.h.panes.push(term("p2", "tb1", false));
+      await next(COMPANY, "terminal p2 joining its tab");
+      leave(["p2"]);
+      await next(ALONE, "p2 gone, alone in its space's only tab again");
+      w.h.spaces = w.h.spaces.map(s => s.id === RIFT ? { ...s, tabs: [...s.tabs, { id: "tb3", index: 2, name: "2", active: false }] } : s);
+      w.h.panes.push(term("p3", "tb3", false));
+      await next(COMPANY, "terminal p3 in a new tab of its space");
+      // (Its ✕ does what its words say: its close asked, and Herdr takes the pane, its tab with it, no question.)
+      w.h.ran.length = 0;
+      await pressX(w);
+      for (let i = 0; i < 3; i++) await S.advance(100);
+      assert.deepEqual([asked(w), w.h.panes.some(p => p.pane === "p50"), w.h.closeSpace.length], [["p50"], false, 1], `${at}: its \u2715 closes it, as its words said (${JSON.stringify(asked(w))})`);
+    } else {
+      aloneNow();
+      await next(ALONE, "its tab-mates gone (p1, and rift \u203a 2 with p9): alone in its space's only tab");
+      w.h.panes.push(term("p2", "tb1", false));
+      await next(COMPANY, "terminal p2 joining its tab");
+      // (Its 6 s end when they would have: then the words of a pane showing no space.)
+      while (Date.now() < until + 500) await steps([w.root], 1);
+      assert.match(hintText(w), /^This pane shows no space yet: /, `${at}: the note over at its 6 s: a pane's words showing no space`);
+      // (A note said after it, its alerts' with no space shown, is left as it is.)
+      S.call(w.root, "event", cx => m.alerts(cx));
+      await S.settle();
+      await steps([w.root], 2);
+      assert.equal(hintText(w), "No alerts", `${at}: a note said after it, a loop check on: drawn as it was said`);
+    }
+    noErrors(w);
+  }
+  pass("(CAP-2Ch, REV-CAP-2Cg's Nit 3; CAP-2Ci, the lead's call 1) a close Herdr never carries out, the pane's copy running: nothing drawn up to SHUT_WAIT_MS, then the pane draws its view again, its hint line saying it didn't close, its comet.closing entry and its CLOSING mark gone, its record back showing nothing and marked as come back; the cap's watch leaves it alone until he acts on it: a space picked in it ((CAP-2Cj) it's the one kept from then: stamped as the newest, the other comet pane closed at once, once, the hint line in a move's words, Herdr carrying out that close or refusing it too), its ✕ (asked again, marked again when back again), its own move (a move as ever); for its ✕, its own move, RAM's close and the cap's watch; ((FIX-2Cg) its come-back words follow the panes for the note's 6 s, at each loop check: a pane with company's once a terminal joins its tab or its space, back when it's alone again)");
 }
 
 // ---- 42. (CAP-2Ci, the lead's call 1) a pane that came back (its record's `back`: Herdr didn't carry out its close, 41) is
@@ -2170,7 +2327,6 @@ if (on()) {
   // (a) The layout's dock beside the terminal you came from.
   {
     const w = await world2();
-    w.h.herdrTabs = true;
     await besideDock(w);
     for (let n = 0; n < 4; n++) await S.advance(60);
     assert.deepEqual([asked(w), w.h.closeSpace ?? [], recs(w).kB, soloTabs(w)], [["pA"], [], { pane: "pB", beside: null, at: 4 }, ["tb9"]],
@@ -2181,7 +2337,6 @@ if (on()) {
   // (b) The cap's watch, p91 the newest (its copy K running).
   {
     const w = await world2({ new1: { pane: "p91", beside: "p70", point: "sp2", at: 9 } }, [cpane("p91", "tb7")]);
-    w.h.herdrTabs = true;
     const k = S.open(w.mod.main.default, { dock: "new1" }, "p91");
     for (let i = 0; i < 30 && !asked(w).length; i++) { await w.frame(500); S.draw(k); }
     for (let n = 0; n < 4; n++) await S.advance(60);
@@ -2198,7 +2353,6 @@ if (on()) {
       shared: { "comet.mark": null, "comet.panes": { kA: { pane: "pA", beside: null, at: 3 }, kB: { pane: "pB", beside: null, point: RIFT, at: 4 } } } });
     S.inPane(w.root, "pB");
     await w.frame(600);
-    w.h.herdrTabs = true;
     w.h.commandLag = 1000;
     w.h.ran.length = 0;
     S.run("pane.close", { pane: "pA" });
@@ -2217,13 +2371,197 @@ if (on()) {
   // (d) A tab Herdr lists no pane in counts as there: pB alone in solo › 2, solo › 1 listing none; the layout's dock closes pB.
   {
     const w = await layoutWith({ old: cpane("pB", "tb9"), oldRec: { pane: "pB", beside: null, point: "sp2", at: 4 }, spaces: [riftSpace({ tabs: TABS }), API(), SOLO2()] });
-    w.h.herdrTabs = true;
     await besideDock(w);
     for (let n = 0; n < 4; n++) await S.advance(60);
     assert.deepEqual([asked(w), w.h.closeSpace ?? [], soloTabs(w)], [["pB"], [], ["tb8"]], `(d) solo › 1 listing no pane: pB isn't alone in its space, so the dock closes it, its tab with it (${JSON.stringify(asked(w))})`);
     noErrors(w);
   }
+  // (e) ((FIX-2Cb, REV-CAP-2Cm's Nit 1 and probe 46) As (c), Herdr never carrying out pA's close (commandLag 1e8): pB's "lone"
+  // words last only while they're true. Once pA isn't closing any more, at the next loop check, pB has a pane's words showing
+  // no space, and its next ✕ closes it, its tab with it, no "Close space?": pA's copy running (it takes its close back past
+  // SHUT_WAIT_MS, 41) or none (pA's comet.closing entry runs out at CLOSING_MS, before the cap's watch, which needs two
+  // sightings CAP_WATCH_MS apart, closes pA again). (They said "This pane is its space's only pane" until he acted on pB:
+  // probe 46, still at 64 s.)
+  for (const copyA of [true, false]) {
+    const at = `(e) ${copyA ? "pA's copy running" : "no copy of pA"}`;
+    const panes = [term("p1", "tb1"), term("p9", "tb2"), term("p70", "tb7"), cpane("pA", "tb8"), cpane("pB", "tb9")];
+    const w = await world({ spaces: [riftSpace({ tabs: TABS }), API(), SOLO2()], pics: [FAM], props: { dock: "kB" }, panes, focused: FOCUS, claim: false, size: [900, 700],
+      shared: { "comet.mark": null, "comet.panes": { kA: { pane: "pA", beside: null, at: 3 }, kB: { pane: "pB", beside: null, point: RIFT, at: 4 } } } });
+    S.inPane(w.root, "pB");
+    const a = copyA ? S.open(w.mod.main.default, { dock: "kA" }, "pA") : null;
+    if (a) S.inPane(a, "pA");
+    const frames = async (n, ms = 500) => { for (let i = 0; i < n; i++) { await w.frame(ms); if (a) S.draw(a); } };
+    await frames(1, 600);
+    w.h.commandLag = 1e8;
+    w.h.ran.length = 0;
+    S.run("pane.close", { pane: "pA" });
+    S.setShared("comet.closing", { pA: Date.now() });
+    await S.settle();
+    const x = () => { w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} }); const b = w.byId("top-close"); assert(b, `${at}: pB's ✕ is there`);
+      w.bubble(b, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 0, y: 0 }, modifiers: {} }); w.bubble(b, "on_click", { click_count: 1, modifiers: {} }); };
+    const body = () => text(S.tree(w.root).root);
+    x();
+    await frames(4);
+    assert.deepEqual([asked(w), w.monitor().state, /This pane is its space's only pane/.test(body())], [["pA"], "lone", true], `${at}: pB's ✕ with pA closing: it stays, saying it's its space's only pane (${hintText(w)})`);
+    if (copyA) {
+      // (An empty list from Herdr tells nothing: three loop checks with no pane listed leave its words.)
+      const all = w.h.panes;
+      w.h.panes = [];
+      await frames(3);
+      w.h.panes = all;
+      assert.equal(w.monitor().state, "lone", `${at}: Herdr listing no pane for 1.5 s: its words stay`);
+    }
+    // (Up to pA's return, or its entry's end; then one loop check.)
+    await frames(copyA ? 21 : 119);
+    assert.deepEqual([asked(w), w.h.panes.some(p => p.pane === "pA"), Object.keys(w.h.shared.get("comet.closing") ?? {}).filter(p => p === "pA" && Date.now() - w.h.shared.get("comet.closing").pA < 60000)], [["pA"], true, []],
+      `${at}: pA still listed, closing no more (${JSON.stringify(w.h.shared.get("comet.closing"))})`);
+    assert.deepEqual([w.monitor().state, /only pane|This monitor is closed/.test(body())], ["none", false], `${at}: pB's words follow: it shows no space, no "only pane" (${body().slice(0, 120)})`);
+    assert.match(hintText(w), /^This pane shows no space yet: /, `${at}: its hint line, a pane's showing no space`);
+    // (Its next ✕ closes it, Herdr taking the close now: its tab with it, no "Close space?".)
+    w.h.commandLag = 0;
+    x();
+    for (let n = 0; n < 4; n++) await S.advance(60);
+    assert.deepEqual([asked(w), w.h.closeSpace ?? [], soloTabs(w), w.h.panes.some(p => p.pane === "pB")], [["pA", "pB"], [], ["tb8"], false], `${at}: its next ✕ closes it, solo › 2 with it, no "Close space?" (${JSON.stringify(asked(w))})`);
+    if (a) await S.closeCopy(a);
+    noErrors(w);
+  }
   pass("(CAP-2Cm, REV-CAP-2Ck's probe 49) two comet panes each alone in a tab of a two-tab space: the cap closes one and empties the other, never asking a close Herdr turns into \"Close space?\" (the layout's dock, the cap's watch); a pane's own ✕ while the other's close is asked leaves it standing");
+}
+
+// ---- 46. (FIX-2Cb, REV-CAP-2Cm's Nit 3) the stub plays Herdr's tab and space close in every world, as RAM's verify stub
+// ---- does (CAP-2Cm's h.herdrTabs was opt-in: a later change asking a close Herdr turns into "Close space?" passed every
+// ---- suite but 41 (h) and 45): (a) a world that sets nothing: a comet pane alone in its tab closes with its tab; (b) then
+// ---- the other, alone in its space's only tab: Herdr's "Close space?" (h.closeSpace, "confirm" listed, the pane kept), which
+// ---- the next PASS line (refused()) and the world's noErrors (h.errors) fail on, naming the pane; (c) a check expecting it
+// ---- (h.closeSpaceOk) is let be; a terminal's close is the person's, never refused; (d) ((FIX-2Cf, REV-FIX-2Cb's Nit 2))
+// ---- h.closeSpaceOk is for one question, used up by it (a second in that world is refused, a terminal's leaves it), and
+// ---- takes only a reason in words, as stubShared does (it let every later question in its world be, and took any value);
+// ---- (e) ((FIX-2Cg, REV-FIX-2Cf's Nit)) one it expects that never comes fails the world's noErrors (its check passed) ----
+if (on()) {
+  const SOLO2 = () => { const s = SOLO(); s.tabs.push({ id: "tb9", index: 2, name: "2", active: false }); return s; };
+  const soloTabs = w => w.h.spaces.find(s => s.id === "sp4")?.tabs.map(t => t.id);
+  const listed = (w, pane) => w.h.panes.some(p => p.pane === pane);
+  const world3 = (more = []) => layoutWith({ old: cpane("pA", "tb8"), oldRec: { pane: "pA", beside: null, at: 3 }, more: [cpane("pB", "tb9"), ...more], spaces: [riftSpace({ tabs: TABS }), API(), SOLO2()] });
+  const refusedNow = () => S.refused().filter(r => /Close space\?/.test(r));
+  // (a), (b)
+  {
+    const w = await world3();
+    S.run("pane.close", { pane: "pA" });
+    await S.settle();
+    assert.deepEqual([listed(w, "pA"), soloTabs(w), w.h.closeSpace ?? []], [false, ["tb9"], []], `(a) a world that sets nothing: pA, alone in solo › 1, closes with its tab (${JSON.stringify(soloTabs(w))})`);
+    assert.equal(w.h.herdrTabs, true, "(a) every host plays Herdr's tab and space close (stub.mjs newHost)");
+    const was = S.refused().length;
+    S.run("pane.close", { pane: "pB" });
+    await S.settle();
+    assert.deepEqual([w.h.closeSpace, w.h.statusOverlays, listed(w, "pB")], [[{ pane: "pB", space: "sp4" }], ["confirm"], true], `(b) pB alone in solo's only tab: Herdr's "Close space?", the pane kept (${JSON.stringify(w.h.closeSpace)})`);
+    const why = refusedNow();
+    assert(S.refused().length === was + 1 && why.length === 1 && /comet pane pB \(sp4\)/.test(why[0]), `(b) refused, so the next PASS line fails, naming pB (${why[0]})`);
+    assert(w.h.errors.length === 1 && w.h.errors[0].message === why[0], "(b) and the world's noErrors (h.errors), in the same words");
+    // (This check's own: taken back, so its PASS line stands.)
+    S.refused().splice(S.refused().indexOf(why[0]), 1);
+    w.h.errors.length = 0;
+    noErrors(w);
+  }
+  // (c) Expected (h.closeSpaceOk naming why), and a terminal's close (the person's): neither refused.
+  {
+    const w = await world3([term("p80", "tb9")]);
+    for (let i = w.h.panes.length - 1; i >= 0; i--) if (w.h.panes[i].pane === "pA") w.h.panes.splice(i, 1);
+    w.h.spaces = w.h.spaces.map(s => s.id === "sp4" ? { ...s, tabs: s.tabs.filter(t => t.id === "tb9") } : s);
+    S.run("pane.close", { pane: "p80" });
+    await S.settle();
+    assert.deepEqual([listed(w, "p80"), w.h.closeSpace ?? [], refusedNow(), w.h.errors.length], [false, [], [], 0], "(c) a terminal beside pB in solo's only tab: its close takes it, nothing asked");
+    w.h.panes.push(term("p81", "tb10"));
+    w.h.spaces = [...w.h.spaces, riftSpace({ id: "sp5", name: "lone", active: false, folder: "/Users/owner/lone", tabs: [{ id: "tb10", index: 1, name: "1", active: true }] })];
+    S.run("pane.close", { pane: "p81" });
+    await S.settle();
+    assert.deepEqual([listed(w, "p81"), w.h.closeSpace, refusedNow(), w.h.errors.length], [true, [{ pane: "p81", space: "sp5" }], [], 0], "(c) a terminal alone in its space's only tab: Herdr's question for the person's close, never refused");
+    w.h.closeSpaceOk = "pB closed by this check, alone in solo's only tab: the question it asks for";
+    S.run("pane.close", { pane: "pB" });
+    await S.settle();
+    assert.deepEqual([listed(w, "pB"), w.h.closeSpace.length, refusedNow(), w.h.errors.length], [true, 2, [], 0], "(c) pB's question with h.closeSpaceOk set: recorded, not refused");
+    // (d) Used up by that question: a second one in this world is refused, naming pB; a check takes it back here.
+    assert.equal(w.h.closeSpaceOk, null, "(d) the question it let be used h.closeSpaceOk up");
+    const was = S.refused().length;
+    S.run("pane.close", { pane: "pB" });
+    await S.settle();
+    const why = refusedNow();
+    assert(w.h.closeSpace.length === 3 && S.refused().length === was + 1 && why.length === 1 && /comet pane pB \(sp4\)/.test(why[0]) && w.h.errors.length === 1 && w.h.errors[0].message === why[0],
+      `(d) a second question for pB in that world: refused, the next PASS line and noErrors failing on it, naming pB (${why[0]})`);
+    S.refused().splice(S.refused().indexOf(why[0]), 1);
+    w.h.errors.length = 0;
+    // (A value without a reason in words is refused as it's set, as stubShared's (stub.mjs closeSpaceWhy); none clears it.)
+    for (const v of [true, 1, "ok", "its reason", {}, ["a reason in words"]])
+      assert.throws(() => { w.h.closeSpaceOk = v; }, /^TypeError: closeSpaceOk: a "Close space\?" a check expects for a comet pane needs its reason in words/, `(d) h.closeSpaceOk = ${JSON.stringify(v)}: refused, no reason in words`);
+    assert.equal(w.h.closeSpaceOk, null, "(d) and left unset");
+    for (const v of [null, false, undefined]) { w.h.closeSpaceOk = v; assert.equal(w.h.closeSpaceOk, null, `(d) h.closeSpaceOk = ${v}: none expected`); }
+    // (A terminal's question, the person's, leaves it for the comet pane's.)
+    w.h.closeSpaceOk = "pB's question after a terminal's, this check's own";
+    w.h.panes.push(term("p82", "tb11"));
+    w.h.spaces = [...w.h.spaces, riftSpace({ id: "sp6", name: "one", active: false, folder: "/Users/owner/one", tabs: [{ id: "tb11", index: 1, name: "1", active: true }] })];
+    S.run("pane.close", { pane: "p82" });
+    await S.settle();
+    assert.deepEqual([w.h.closeSpace.at(-1), w.h.closeSpaceOk, refusedNow(), w.h.errors.length], [{ pane: "p82", space: "sp6" }, "pB's question after a terminal's, this check's own", [], 0], "(d) a terminal's question: not refused, h.closeSpaceOk kept");
+    S.run("pane.close", { pane: "pB" });
+    await S.settle();
+    assert.deepEqual([w.h.closeSpace.length, w.h.closeSpaceOk, refusedNow(), w.h.errors.length], [5, null, [], 0], "(d) then pB's: let be, and h.closeSpaceOk used up");
+    noErrors(w);
+  }
+  // (e) ((FIX-2Cg, REV-FIX-2Cf's Nit) The question a check expects never coming: h.closeSpaceOk still set at the world's end
+  // fails its noErrors, naming the reason. (It passed: REV-FIX-2Cf's probe A, (k) alone with its close never reaching Herdr.)
+  {
+    const w = await world3();
+    w.h.closeSpaceOk = "pB closed by this check, alone in solo's only tab: a question that never comes";
+    S.run("pane.close", { pane: "pA" });
+    await S.settle();
+    assert.deepEqual([listed(w, "pA"), w.h.closeSpace ?? [], w.h.closeSpaceOk], [false, [], "pB closed by this check, alone in solo's only tab: a question that never comes"],
+      "(e) pA closes with its tab, no question asked: h.closeSpaceOk still set");
+    assert.throws(() => noErrors(w), /the "Close space\?" this world expects came \(h\.closeSpaceOk still set: "pB closed by this check, alone in solo's only tab: a question that never comes"\)/,
+      "(e) the world's noErrors fails, naming the question it expected");
+    w.h.closeSpaceOk = null;
+    noErrors(w);
+  }
+  pass("(FIX-2Cb, REV-CAP-2Cm's Nit 3) the stub plays Herdr's tab and space close in every world: a comet pane alone in its tab closes with it, and a close Herdr turns into \"Close space?\" for a comet pane fails the next PASS line and the world's noErrors unless the check expects it; a terminal's is the person's; ((FIX-2Cf, REV-FIX-2Cb's Nit 2) h.closeSpaceOk is for one question, with its reason in words; (FIX-2Cg, REV-FIX-2Cf's Nit) one it expects that never comes fails the world's noErrors)");
+}
+
+// ---- 47. (FIX-2Cf, REV-FIX-2Cb's Nit 3) the stub's dim, as Herdr's: while its "Close space?" is open (h.statusOverlays
+// ---- lists "confirm"), a left mouse down is his No (v0.1.21 window.rs:5459-5469: a Dialog overlay is a dim over the whole
+// ---- window, above every pane (:6297-6298), occluding them, and a left mouse down on it closes it; the stub has no
+// ---- positions, so every press lands on the dim): "confirm" goes, and neither the press nor the rest of its click reaches
+// ---- a view; then a click is a click. (a) a press made of three calls (pressX: the root's, the ✕'s mouse down and its
+// ---- on_click), (b) w.click, (c) the next press closes the pane, a toast listed (its card, in a stack at the window's
+// ---- bottom right, takes only its own clicks: render_overlays). (The stub handed every click to the view, so 41 (j)'s
+// ---- click with the question open reached the pane.) ----
+if (on()) {
+  const w = await moverWorld();
+  const asked = () => w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane);
+  const pressX = async () => {
+    w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    const x = w.byId("top-close");
+    assert(x, "its \u2715 is there");
+    w.bubble(x, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 0, y: 0 }, modifiers: {} });
+    w.bubble(x, "on_click", { click_count: 1, modifiers: {} });
+    await S.advance(10); S.draw(w.root); await S.settle();
+  };
+  // (A terminal alone in api's only tab: his close of it is Herdr's question, never refused.)
+  // (Its own run of that close isn't comet's: taken off h.ran. Comet's closes then wait (commandLag), so p50's copy runs on.)
+  const ask = async () => {
+    w.h.commandLag = 0;
+    S.run("pane.close", { pane: "p70" }); await S.settle();
+    assert.deepEqual(w.h.statusOverlays, ["confirm"], "Herdr's \"Close space?\" open for p70");
+    w.h.ran.length = 0; w.h.commandLag = 1e8;
+  };
+  await ask();
+  await pressX();
+  assert.deepEqual([w.dimmed, w.h.statusOverlays, asked(), w.h.panes.some(p => p.pane === "p50"), Boolean(w.byId("top-close"))], [1, [], [], true, true],
+    `(a) the \u2715 pressed with the question open (three calls): his No, "confirm" gone; no part of that click reached comet: no close asked (${JSON.stringify(asked())})`);
+  await ask();
+  await w.click("top-close");
+  assert.deepEqual([w.dimmed, w.h.statusOverlays, asked()], [2, [], []], `(b) w.click on the \u2715 with the question open: his No, its on_click reaching nothing (${JSON.stringify(asked())})`);
+  w.h.statusOverlays = ["toast"];
+  await pressX();
+  assert.deepEqual([w.dimmed, w.h.statusOverlays, asked()], [2, ["toast"], ["p50"]], `(c) no question open, a toast listed: the next press is a press, p50's close asked (${JSON.stringify(asked())})`);
+  noErrors(w);
+  pass("(FIX-2Cf, REV-FIX-2Cb's Nit 3) the stub's dim, as Herdr's: while \"Close space?\" is open a left mouse down is his No, and no part of that click reaches a view; then a click is a click");
 }
 
 console.log(`\n${passed} sections passed`);
