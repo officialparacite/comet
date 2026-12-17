@@ -102,10 +102,10 @@
   "if (l > -Infinity) out[j] = l + life; }"
  ],
  [
-  "RL-17 the chips' counts kept across a floor moved with Row life back at its value",
+  "RL-17 the chips' counts kept across a floor moved with Row life back at its value (re-aimed FIX-2Cw item 3: its line changed)",
   "tabs.js",
-  "this.life === life && this.floor === floor && now >= this.now",
-  "this.life === life && now >= this.now"
+  "const ok = step && this.life === life && this.floor === floor;",
+  "const ok = step && this.life === life;"
  ],
  [
   "RL-18 a chip click's bright processes by age alone (re-aimed MOD-2C6b: its line changed) (re-aimed FIX-2Cw item 2: the floor by the light, its line changed)",

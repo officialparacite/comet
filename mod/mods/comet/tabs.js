@@ -253,13 +253,27 @@ export class LiveCounts {
     // picture's already, so only what ran out is taken (580c15a counted every entry afresh: ~20 ms of the click's turn in
     // the PC's real app).)
     const again = pic === this.pic;
-    const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && this.floor === floor && now >= this.now && (log.n === this.n + 1 || again) && (this.vk ?? null) === vk;
+    const step = log !== null && !log.dup && this.ix === log.ix && now >= this.now && (log.n === this.n + 1 || again) && (this.vk ?? null) === vk;
+    const ok = step && this.life === life && this.floor === floor;
+    // ((FIX-2Cw, item 3; REV-FIX-2Cs's Low, scene 402's ✏) Row life or its floor changed, the log in step else: counted afresh by
+    // the new Row life, what each changed path counted before its change kept through it while its row's light is known to be
+    // still to come (shown's: its merge's next light, else its light as first seen; one never shown settled is let go, as
+    // before: m2d3h 4, RVA-1), its ends read again by the new Row life and floor (holdRule), as holdOld keeps them when the
+    // view moves. Dropped, ✏ counted a file whose ripple was still on its way at the press, its row still dark and the files
+    // Inspector holding it.)
+    const rule = !ok && step && this.life !== null;
     if (log !== null) COUNTS_LOGS[ok ? "log" : "fresh"]++;
     if (!ok) {
       // ((FIX-2Ce, item 1) When the view moved (another set of processes shown), what the view before counted and held, kept
       // for the files whose rows' lights still wait (holdOld, once the flow has taken the layout: main.js counts).)
       this.old = (this.vk ?? null) !== vk ? { by: this.by, prev: new Map(this.prev) } : null;
-      this.fresh(pic, now, life, floor, view); this.prev.clear();
+      if (rule) {
+        for (const [p, x] of this.prev) if (!(x.mAt !== undefined ? x.mAt > now : x.due > now)) this.prev.delete(p);
+        // ((FIX-2Cw, item 3) A new picture's changes in the same take kept as the log's way keeps them, by the counts before it.)
+        if (log.n !== this.n && !again) { for (const p of log.gone) this.was(p, now); for (const t of log.changed) this.was(t.p, now); }
+      }
+      this.fresh(pic, now, life, floor, view);
+      if (rule) this.holdRule(life, floor); else this.prev.clear();
     }
     else {
       if (log.n !== this.n && !again) {
@@ -280,6 +294,19 @@ export class LiveCounts {
     // count before from its record).)
     Object.assign(this, { ix: log?.ix ?? null, n: log?.n ?? null, now, life, floor, pic, vk, afresh: !ok });
     return countsOf(this.c);
+  }
+  /** ((FIX-2Cw, item 3) The changes kept through a fresh count at a change of Row life (take's RULE): each one's ends read again
+   * from the entry it counted (its kinds as it counted them: one it left out stays out) by Row life LIFE (ms) and FLOOR, so a
+   * raise keeps it alive by its light, a lowering ends what lit longer ago, as the rows and the chips count the rest. */
+  holdRule(life, floor) {
+    const E = [0, 0, 0, 0, 0], lit = this.litFn();
+    for (const w of this.prev.values()) {
+      if (w.ends === null || !w.e) continue;
+      kindEnds(w.e, life, E, floor, lit);
+      const ends = w.ends.slice();
+      for (let j = 0; j < 5; j++) if (ends[j] > -Infinity) ends[j] = E[j];
+      w.ends = ends;
+    }
   }
   /** ((FIX-2Ce, item 1) After a fresh count for a view that moved (take), the files HOLD names ([path, how]: main.js
    * countsHold, the paths whose rows' lights still wait) counted as the view before showed them ("old": its count of them,

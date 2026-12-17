@@ -174,10 +174,10 @@
   " && (log.n"
  ],
  [
-  "S2B-29 Row life's change not seen by the counts",
+  "S2B-29 Row life's change not seen by the counts (re-aimed FIX-2Cw item 3: its line changed)",
   "tabs.js",
-  " && this.life === life && this.floor === floor && now",
-  " && this.floor === floor && now"
+  "const ok = step && this.life === life && this.floor === floor;",
+  "const ok = step && this.floor === floor;"
  ],
  [
   "S2B-31 a live file counted at its end (re-aimed by SHOW-M6: per-kind ends)",

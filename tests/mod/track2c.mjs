@@ -4110,12 +4110,16 @@ if (on(41)) {
 // its light is past and its light plus Row life isn't (Row life the old one before the press, the new one after it, a row dead
 // at the press staying dead), within a frame of each moment; the files Inspector's head counts the rows drawn lit, at every
 // frame. (r) fails on 94de29d4 (a7.rs and a8.rs gone at the press); (l) is a guard (a lowering ended what lit longer ago).
+// ((FIX-2Cw, item 3; REV-FIX-2Cs's Low, scene 402's ✏) And ✏ counts the rows drawn lit (each its pencil), at every frame: the
+// fresh count at the press let go of what each changed file counted before, so ✏ counted a11.rs, whose ripple was still on its
+// way, before its row lit (94de29d4: ✏ 3 with 2 pencils drawn). (w) is r's scene judged by ✏ alone, failing on 94de29d4 and
+// on 96372da9; r and l judge it after their rows.
 if (on(42)) {
   const look = (v, m, p) => { const k = m.L?.rowOf?.get(p), n = k === undefined ? null : S.tree(v).all.find(x => S.idOf(x) === `row:${k}`); if (!n) return null;
     return SP.walk(n).some(x => { const s0 = x.ops?.find(o => o[0] === "src")?.[1]; return s0 && String(s0).split("/").pop() === "pencil.svg"; }); };
-  for (const v of ["r", "l"]) {
+  for (const v of ["r", "l", "w"]) {
     if (!part(v)) continue;
-    const life0 = v === "r" ? 1 : 2, life1 = v === "r" ? 2 : 1;
+    const life0 = v === "l" ? 2 : 1, life1 = v === "l" ? 1 : 2;
     const { w, all, m, take, frames } = await SP.open([SSH], { "comet.rowlife": life0 });
     take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950); await frames(2000);
     const F = m.flow, X = H().clock, files = Array.from({ length: 12 }, (_, i) => ({ p: `src/a${i}.rs`, t: null })), seen = [];
@@ -4129,7 +4133,7 @@ if (on(42)) {
     }
     // (The press 3,050 ms on, then 2.5 s of frames, a picture every 250 ms.)
     while (H().clock - X < 3050) { await all(10); snap(); }
-    for (let i = 0; i < 2; i++) S.call(w.root, "event", cx => m.rowLifeStep(v === "r" ? 1 : -1, cx));
+    for (let i = 0; i < 2; i++) S.call(w.root, "event", cx => m.rowLifeStep(v === "l" ? -1 : 1, cx));
     raise = H().clock;
     for (let t = 0; t < 2500; t += 50) { if (t % 250 === 0 && t > 0) take(); await all(50); snap(); }
     assert(m.L?.rowlife === life1, `(42${v}: Row life ${m.L?.rowlife} s after the press)`);
@@ -4137,14 +4141,19 @@ if (on(42)) {
     for (const f of files) f.l = F.litOf(f.p, f.t);
     const due = (f, now) => { if (!(now >= f.l)) return false; const alive0 = f.l + life0 * 1000 > raise; return now < raise ? now < f.l + life0 * 1000 : alive0 && now < f.l + life1 * 1000; };
     const near = (f, now) => [f.l, f.l + life0 * 1000, f.l + life1 * 1000, raise].some(b => Math.abs(now - b) <= 60);
+    // ((FIX-2Cw, item 3) ✏ against the pencils drawn, at every frame.)
+    const pens = seen.filter(x => x.rel > 600 && x.write !== x.lit.filter(Boolean).length);
+    const sayPens = () => pens.slice(0, 6).map(x => `${x.rel}: ✏${x.write} for ${x.lit.filter(Boolean).length} pencils`).join(", ");
+    if (v === "w") { assert(!pens.length, `42w Row life 1 s -> 2 s at +${Math.round(raise - X)}: ✏ counts the rows drawn lit, at every frame, a file whose ripple is on its way at the press not counted before its row lights (96372da9: ${sayPens()})`); noErrors(w); continue; }
     const off = [];
     for (const x of seen) files.forEach((f, i) => { if (x.lit[i] !== due(f, x.now) && !near(f, x.now)) off.push(`${x.rel}: ${f.p.slice(4)} ${x.lit[i] ? "lit" : "dark"} (light +${Math.round(f.l - X)})`); });
     assert(!off.length, `42${v} Row life ${life0} s -> ${life1} s at +${Math.round(raise - X)}: each row drawn lit exactly while its light is past and its light plus Row life isn't, a row dead at the press staying dead (94de29d4: ${off.slice(0, 8).join(", ")})`);
     const bad = seen.filter(x => x.rel > 600 && x.live !== x.lit.filter(Boolean).length);
+    assert(!pens.length, `42${v}: ✏ counts the rows drawn lit, at every frame (${sayPens()})`);
     assert(!bad.length, `42${v}: the files Inspector's head counts the rows drawn lit, at every frame (${bad.slice(0, 6).map(x => `${x.rel}: ${x.live} for ${x.lit.filter(Boolean).length}`).join(", ")})`);
     noErrors(w);
   }
-  pass("42: Row life raised or lowered: each row lives its Row life from its light, the old one before the press and the new one after it, a raise ending nothing alive by its light, a lowering what lit longer ago than the new Row life, nothing dead coming back; the files Inspector's head with the rows drawn");
+  pass("42: Row life raised or lowered: each row lives its Row life from its light, the old one before the press and the new one after it, a raise ending nothing alive by its light, a lowering what lit longer ago than the new Row life, nothing dead coming back; ✏ and the files Inspector's head with the rows drawn, a file whose ripple is on its way at the press not counted before its row lights");
 }
 
 // ((FIX-2Cw, item 2) The other readers of the floor, each by the light now, one touch alive by its light at a raise from 1 s to
