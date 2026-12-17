@@ -321,9 +321,10 @@ if (on(6)) {
     assert.equal(m.flow.capped, 37, "still +37");
     drawn = now;
   }
-  // (An alert on a run whose cable isn't drawn: it takes a place; the cable it takes it from fades out first.)
-  // ((FIX-2Cv4, item 5; REV-FIX-2Cv2's Nit) At most 64 drawn at every frame: the cut one, fading, is drawn and counted as
-  // drawn, so the alerted run's cable waits for its place (counted in the +N meanwhile) and grows once the fade is done.)
+  // (An alert on a run whose cable isn't drawn: it takes a place; the cable it takes it from fades out.)
+  // ((FIX-2Cv4, item 5; REV-FIX-2Cv2's Nit) The cut one, fading, is drawn and counted as drawn, not in the +N.) ((FIX-2Cv5,
+  // item 1; the lead's call, Dec 17 23:58) And a firm one never waits for its fade: the alerted run's cable is drawn at once,
+  // growing, beside it (65 drawn for GONE_MS), its touches with it; FIX-2Cv4 held it back for the fade, its row 300 ms late.)
   const pic7 = picOf(8, H().clock + 250, 7), undrawn = pic7.procs.find(p => p.id !== "1@1/kiro" && !drawn.has(p.id));
   pic7.alerts = [{ path: undrawn.at, proc: undrawn.id }];
   w.core.push(pic7);
@@ -331,26 +332,27 @@ if (on(6)) {
   const cut = m.flow.cables.filter(c => c.cut != null), alerted = m.flow.byId.get(undrawn.id);
   assert.equal(cut.length, 1, `one drawn cable cut for it (${cut.length})`);
   assert(drawn.has(cut[0].id) && cut[0].ends != null, "it was drawn, and it fades (a1a2f74: gone at once)");
-  assert(alerted && !m.flow.cables.includes(alerted) && m.flow.cables.length === mod.flow.CABLES_MOST, `the alerted run's cable waits for that place: ${m.flow.cables.length} drawn, the cut one among them (3b429241: 65)`);
-  assert.equal(m.flow.capped, 37, "+37: the 36 runs held back and the alerted run waiting, not the cut one (drawn)");
+  assert(alerted && m.flow.cables.includes(alerted) && !alerted.grown && m.flow.cables.length === mod.flow.CABLES_MOST + 1, `the alerted run's cable drawn at once, growing, beside the cut one: ${m.flow.cables.length} drawn (2e5faef3: it waited, 64)`);
+  assert.equal(m.flow.capped, 36, "+36: the runs held back, not the alerted run nor the cut one (both drawn)");
   await w.frame(mod.flow.GONE_MS / 2);
   const lv = m.flow.level(cut[0]);
-  assert(lv > 0 && lv < 1 && !m.flow.cables.includes(alerted), `half way through its fade (${lv}), the alerted run still waiting`);
+  assert(lv > 0 && lv < 1 && m.flow.cables.includes(alerted), `half way through its fade (${lv}), the alerted run's cable drawn beside it`);
   await w.frame(mod.flow.GONE_MS); await w.frame(); await w.frame();
-  assert(!m.flow.byId.has(cut[0].id) && m.flow.cables.length === mod.flow.CABLES_MOST && m.flow.cables.includes(alerted) && !alerted.grown, `faded and gone, the alerted run's cable growing in its place: 64 drawn (${m.flow.cables.length})`);
-  // (The one picked keeps its cable too (the review's M4): a run whose cable isn't drawn, picked, gets one, ((FIX-2Cv4)
-  // once the place it takes is free.)
+  assert(!m.flow.byId.has(cut[0].id) && m.flow.cables.length === mod.flow.CABLES_MOST && m.flow.cables.includes(alerted), `faded and gone: 64 drawn, the alerted run's among them (${m.flow.cables.length})`);
+  // (The one picked keeps its cable too (the review's M4): a run whose cable isn't drawn, picked, gets one, ((FIX-2Cv5) at
+  // once, the cable it takes the place of fading beside it.)
   const pic9 = picOf(9, H().clock + 250, 8), other = pic9.procs.find(p => p.id !== "1@1/kiro" && p.id !== undrawn.id && !m.flow.byId.has(p.id));
   pic9.alerts = pic7.alerts;
   m.sel = `circle:${other.id}`;
   w.core.push(pic9);
   await w.frame(250); await w.frame();
-  assert(m.flow.byId.has(other.id) && !m.flow.cables.some(c => c.id === other.id) && m.flow.cables.length === mod.flow.CABLES_MOST, `the picked run's cable waits for the place a cut frees (${m.flow.cables.length} drawn)`);
+  const picked = m.flow.cables.find(c => c.id === other.id);
+  assert(picked && !picked.grown && m.flow.cables.length === mod.flow.CABLES_MOST + 1 && m.flow.cables.filter(c => c.cut != null).length === 1, `the picked run's cable drawn under the cap at once, growing, the cable cut for it fading beside it (${m.flow.cables.length} drawn; 2e5faef3: it waited)`);
   await w.frame(mod.flow.GONE_MS); await w.frame(100); await w.frame(); await w.frame();
-  assert(m.flow.cables.some(c => c.id === other.id) && m.flow.cables.length === mod.flow.CABLES_MOST, `the picked run's cable drawn under the cap (${m.flow.cables.length} drawn)`);
+  assert(m.flow.cables.some(c => c.id === other.id) && m.flow.cables.length === mod.flow.CABLES_MOST, `the cut one gone: 64 drawn, the picked run's among them (${m.flow.cables.length} drawn)`);
   m.sel = null;
   noErrors(w);
-  pass("6: with 100 runs touching and the newest 64 changing each picture, the cable cap keeps the cables it drew (none cut, none grown anew); one an alert's or a pick's cable displaces fades out over GONE_MS, drawn and counted as drawn meanwhile, and the alerted or picked run's cable grows in its place once it's gone, never 65 drawn");
+  pass("6: with 100 runs touching and the newest 64 changing each picture, the cable cap keeps the cables it drew (none cut, none grown anew); the alerted or picked run's cable drawn at once, growing, the one it displaces fading out over GONE_MS beside it (65 drawn then), drawn and counted as drawn, not in the +N");
 }
 
 // ---- 7. A Show row on that can't act here ---------------------------------------------------------------------------

@@ -16,11 +16,5 @@
   "flow.js",
   "      if (this.L) { if (this.capped > 0 && this.ctx) this.wire(now); else this.place(now); }",
   "      if (this.L) { if (this.capped > 0 && this.ctx && !this.cables.length) this.wire(now); else this.place(now); }"
- ],
- [
-  "FP-3 the pill let go at the first drop, none held back let in",
-  "flow.js",
-  "      if (this.L) { if (this.capped > 0 && this.ctx) this.wire(now); else this.place(now); }",
-  "      if (this.L) { if (this.capped > 0 && this.ctx) this.capped = 0; this.place(now); }"
  ]
 ]

@@ -526,7 +526,9 @@ LIST_SUITES["muts-polish2cg-lit.json"] = "polish2c.mjs"
 # St.base): fix2ck.mjs (FIX2CK_ONLY=flow).)
 LIST_SUITES["muts-fix2ck-flow.json"] = "fix2ck.mjs"
 # ((FIX-2Ck, PC-2Ce's Q3) The cable cap worked out again as cables drop (flow.js step: wire while some are held back), so the
-# +N pill counts what the cap holds back now and goes with its cables: fix2ck.mjs (FIX2CK_ONLY=pill).)
+# +N pill counts what the cap holds back now and goes with its cables: fix2ck.mjs (FIX2CK_ONLY=pill).) ((FIX-2Cv5, item 1)
+# FP-3 went to muts-fix2cv-retired.json, with why: with no firm one waiting, step's recount lets nothing in and counts
+# nothing, so letting the pill go at the first drop changes nothing.)
 LIST_SUITES["muts-fix2ck-pill.json"] = "fix2ck.mjs"
 # ((FIX-2Ck, PC-2Ce's Q4) The Safety limit's words once on the hint bar, hovered words too long for the room left of them on
 # the whole line with those words aside (main.js safeStep, hintNow, drawHint; draw.js hintWhole): fix2ck.mjs (FIX2CK_ONLY=hint).)
@@ -555,7 +557,8 @@ LIST_SUITES["muts-fix2cv-pane.json"] = "fix2cv.mjs"
 # ((FIX-2Cv, REV-FIX-2Ck's Nit 7) A drawn cable the cap cuts for a firm one fades its whole 300 ms (flow.js wire's cut):
 # fix2cv.mjs (FIX2CV_ONLY=cut).) ((FIX-2Cv4, item 5) FIX2CV_ONLY=cut,capnum: with the firm one now waiting for the place,
 # the cut scene's staged takes no longer fall inside a cut's fade, so FVC-3 (the fade begun again at every wiring) is killed
-# by capnum's cut ones fading only down, its pictures every 100 ms.)
+# by capnum's cut ones fading only down, its pictures every 100 ms.) ((FIX-2Cv5, item 1) Still cut,capnum with the firm one
+# drawn at once again: the cut scene alone lets FVC-3 survive (its staged takes, ~300 ms apart, fall outside a cut's fade).)
 LIST_SUITES["muts-fix2cv-cut.json"] = "fix2cv.mjs"
 # ((FIX-2Cv2, REV-FIX-2Cv's issue 3) A step of the Safety limit that comes on or changes ends a note that takes the whole hint
 # line beside its words, so its amber words show from its frame (main.js safeStep, noteTakesLine): fix2cv.mjs (FIX2CV_ONLY=step).)
@@ -584,7 +587,8 @@ LIST_SUITES["muts-fix2cv-about.json"] = "fix2cv.mjs"
 # whose planted change is that fix now, with why: not a list mutate.py runs.)
 LIST_SUITES["muts-fix2cv-answer.json"] = "fix2cv.mjs"
 # ((FIX-2Cv4, REV-FIX-2Cv2's Medium, older) A cut cable the cap lets be again keeps its fade unless its process touched since
-# the cap left it out (flow.js wire): fix2cv.mjs (FIX2CV_ONLY=uncut).)
+# the cap left it out (flow.js wire): fix2cv.mjs (FIX2CV_ONLY=uncut).) ((FIX-2Cv5, item 1) Its scene holds rustc back at
+# cat-a's take, so step still counts again at k-61's drop: with no firm one waiting, nothing else is held back there.)
 LIST_SUITES["muts-fix2cv-uncut.json"] = "fix2cv.mjs"
 # ((FIX-2Cv4, REV-FIX-2Cv2's Low) A step's 3 s hold of the hint line counts from the first frame its words are drawn (main.js
 # hintNow, safeStep, safeHeld): fix2cv.mjs (FIX2CV_ONLY=lag).)
@@ -597,6 +601,10 @@ LIST_SUITES["muts-fix2cv-back.json"] = "fix2cv.mjs"
 # ((FIX-2Cv4, REV-FIX-2Cv2's Nit; the lead's e.g.) The cap's numbers true at every frame: a cut cable fading counts as drawn,
 # not in the +N, and keeps its place; a firm one waits for it, counted meanwhile (flow.js wire's seats): fix2cv.mjs
 # (FIX2CV_ONLY=capnum). SM2-31 (muts-show2.json), whose planted change is that fix now, went to muts-fix2cv-retired.json.)
+# ((FIX-2Cv5, item 1; the lead's call) No firm one waits: it's drawn from its picture's take beside the cut one fading, its
+# touches with it; a newcomer that isn't firm still waits for a fade, counted (flow.js wire's cap order). FVX-1 (its
+# planted change the fix), FVX-4..8 (the seats loop's lines, gone) and FVX-9 (no `due`: it changes nothing) went to
+# muts-fix2cv-retired.json, with FVE-8 (muts-fix2cv-empty.json).)
 LIST_SUITES["muts-fix2cv-capnum.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
