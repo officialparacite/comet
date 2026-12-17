@@ -227,10 +227,12 @@ export const SAME_SLACK_MS = 1000;
 export const FILES_ONCE = { on: true };
 // ((T2) The safety limit: the work budget a picture (ms), how many pictures in a row decide, the step 1 rate, step 2's
 // newest rows a folder, how long a step holds before stepping back, the share of the budget that fits; its hint words.)
+// ((FIX-2Cv4, item 6; REV-FIX-2Cv2's Nit) The work budget (SAFE_BUDGET_MS, 30) and the step 1 rate (SAFE_EVERY_MS, 200)
+// went: nothing read them. The budget is stage.js SAFE_STAGE_MS, step 1's pace stage.js PACE_SAFE_MS (0.5 s).)
 // ((M5) Shared comet.joined: each copy's spaces added to its views ({view: [ids]}), so none of them stops being recorded
 // while it's added (the lead's answer to C2: moving the layout's mark doesn't close it).)
 export const JOINED = "comet.joined";
-export const SAFE_BUDGET_MS = 30, SAFE_RUNS = 3, SAFE_EVERY_MS = 200, SAFE_NEWEST = 5, SAFE_HOLD_MS = 2000, SAFE_BACK = 0.6;
+export const SAFE_RUNS = 3, SAFE_NEWEST = 5, SAFE_HOLD_MS = 2000, SAFE_BACK = 0.6;
 // ((S2A) Step 1 paces the loop's asks at 0.5 s (stage.js PACE_SAFE_MS) instead of holding the tree for 0.2 s.)
 export const SAFE_WORDS = ["Safety limit off: the tree updates with every picture again", "Safety limit on: updating every 0.5 s", "Safety limit: each folder's newest rows (+N more opens the rest)"];
 // ((FIX-2Cv3, item 1; FIX-2Cv2's what's left 2, the lead's call) How long the words of a step that comes on or changes hold

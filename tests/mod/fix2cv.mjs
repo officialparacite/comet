@@ -92,6 +92,11 @@
 //          picture: at every Circles draw at most 64 cables placed, the +N counting no placed cable, a wait only while all
 //          64 places are taken. The cut section's cat-b moved with it. (3b429241: 65 placed for each cut's 300 ms, the
 //          fading one counted in "N cables not drawn".)
+//   empty  (the review's Nit: its RV2-1 and RV2-2 survived every suite; the lead's accepted rule) Pointing at, picking and
+//          narrowing to a held-back running process, and a turn bringing one back, grow it no cable until its next touch
+//          (a cable then would carry touches already lit), with no +N in the view narrowed to it; its write's cable carries
+//          the write. The review's rv2-pick scene, added to the section. (659cc6c0: a cable grew at the point, the pick
+//          or the narrowing and carried nothing.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -986,6 +991,90 @@ if (on("empty")) {
     ...seen.flatMap(x => x.free.map(y => `the +N with a place free: ${y}`)), ...seen.flatMap(x => x.long.map(y => `the +N counting ld past the wiring after its reads: ${y}`))];
   assert.deepEqual(bad, [], `(empty) no cable drawn whose touches all lit before it, every cable carrying a touch (one waiting for it to land), the +N only while the cap's ${CAP} places are all taken and counting a running process only from a wiring that saw a new touch of it to the next`);
   pass(`(empty) a running ld held back at its reads, a place freed and its write at ${seen.map(x => `${x.KE.toFixed(2)} and ${x.LW.toFixed(2)} s`).join(", ")}: its cable only with the write, which waits for it; no cable after all its touches lit, every cable carrying a touch; the +N counting ld only from the wiring that saw its reads to the next, never with a place free`);
+  // ((FIX-2Cv4, item 6; REV-FIX-2Cv2's Nit: its RV2-1 and RV2-2 survived every suite) Pointing at, picking and narrowing to a
+  // held-back running process, and the turn that brings one back, by the lead's accepted rule (no cable and no +N until its
+  // next touch: a cable then would carry touches already lit; its row's words and lit rows stay). The review's rv2-pick: 64
+  // cargos touching every picture fill the cap; aln starts at 0.47 s and reads obj/a.o and obj/b.o (held back: they ripple
+  // from `/` with no cable and light), runs on, and writes bin/app at 4.67 s; each picture's places are those since the one
+  // before, its files every touch so far, as comet-core sends them. At 1.3 s, its reads lit: (point) the pointer on its
+  // process Inspector row, (pick) a pick of its circle, (narrow) a search for "aln"; (turn) a search for "cargo" at 0.9 s,
+  // five cargos ending at 1.45 s meanwhile, cleared at 2.0 s: aln fresh at the turn back, places free. Every Tails draw from
+  // then: no cable for aln before its write, its row's words on the hint line while it's pointed at, no +N in the view
+  // narrowed to it; with its write a cable that carries it (bin/app not lit before the cable lands). (659cc6c0: a cable
+  // grew 1.31-1.92 s at the point, pick or narrowing and carried nothing.))
+  {
+    const LN = "aln-1@1", LS = T0 + 5 * EVERY - 30, LW = T0 + 47 * EVERY - 30, LE = LW + 20, seen2 = [];
+    const since2 = (pr, prev) => { pr._all = pr.places.slice(); pr.places = pr.places.filter(x => x[2] > prev); return pr; };
+    const picAll = (seq, at, procs) => {
+      const touched = new Map();
+      for (const pr of procs) { for (const [p, did, t] of pr._all ?? pr.places) { let L = touched.get(p); if (!L) touched.set(p, L = []); L.push([pr.id, did, 1, t]); } delete pr._all; }
+      const files = [...touched].map(([path, who]) => { who.sort((a, b) => b[3] - a[3]); return { path, did: who[0][1], last: who[0][3], who: who.slice(0, 3) }; });
+      return { comet: 1, kind: "picture", seq, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 3 }, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0 };
+    };
+    // (GONE: how many cargos end at 1.45 s, while the view is narrowed in (turn), so the turn back finds places free.)
+    const looks2 = (k, gone = 0) => {
+      const at = T0 + k * EVERY, prev = T0 + (k - 1) * EVERY, procs = [], CE = T0 + 15 * EVERY - 50;
+      for (let c = 0; c < CAP; c++) { const end = c < gone ? CE : null; procs.push(since2(procOf(`k-${c}@1`, 100 + c, "cargo", null, T0 - 50_000, end, [...Array(k + 1).keys()].slice(-10).map(j => [`app/c${c}/a${j % 4}.rs`, "read", T0 + j * EVERY - 20]).filter(x => end === null || x[2] <= end), at), prev)); }
+      if (k >= 5) { const l = since2(procOf(LN, 900, "aln", null, T0 - 60_000, LE, [["obj/a.o", "read", LS + 10], ["obj/b.o", "read", LS + 20], ["bin/app", "write", LW]].filter(x => x[2] <= at), at), prev); l.argv = ["aln"]; l.argc = 1; procs.push(l); }
+      return picAll(7000 + k, at, procs);
+    };
+    const shift2 = (q, d) => {
+      q = JSON.parse(JSON.stringify(q)); q.at += d;
+      for (const e of q.files) { e.last += d; for (const x of e.who) x[3] += d; }
+      for (const pr of q.procs) { for (const k of ["started", "ended"]) if (typeof pr[k] === "number") pr[k] += d; for (const x of pr.trail) x[1] += d; for (const x of pr.places) x[2] += d; for (const x of pr.files) x[2] += d; }
+      return q;
+    };
+    for (const how of ["point", "pick", "narrow", "turn"]) {
+      const w = await layoutOn(), m = w.monitor(), base = H().clock + 100, rel = t => ((t ?? H().clock) - base) / 1000, wrote = (LW - T0) / 1000, ACT = how === "turn" ? 0.9 : 1.3;
+      const rec = [], ft = m.flowTailsNow.bind(m);
+      let acted = null, cleared = null, rowWords = null, heldAt = null, turnAt = null, hooked = null;
+      m.flowTailsNow = cx => {
+        const F0 = m.flow;
+        if (F0 && hooked !== F0) {
+          hooked = F0;
+          const tk = F0.take.bind(F0);
+          F0.take = (L, pic, now, o) => {
+            const r = tk(L, pic, now, o), lp = (pic?.procs ?? []).find(p => p.id === LN);
+            if (lp && lp.places?.length && heldAt === null) heldAt = { capped: F0.capped, cable: F0.byId.has(LN) };
+            if (cleared !== null && turnAt === null && F0.turn?.fresh?.has(LN)) turnAt = rel(now);
+            return r;
+          };
+        }
+        const el = ft(cx), F = m.flow;
+        if (F && acted !== null) {
+          const c = (F.cables ?? []).find(x => x.id === LN), kb = FLm.rowFor(m.L, "bin/app")?.key ?? null;
+          rec.push({ t: rel(), cable: c ? `born at ${rel(c.born).toFixed(2)} s, ${c.grown ? "grown" : "growing"}` : null, capped: F.capped ?? 0, ht: text(w.byId("hint-text")),
+            early: Boolean(c) && kb !== null && F.now < c.born + FLm.GROW_MS - 1 && F.touchLit(kb, LN, LW + base - T0, F.now) });
+        }
+        return el;
+      };
+      let next = 0;
+      while (rel() <= wrote + 1.1) {
+        while (next * EVERY / 1000 <= rel() && next <= 58) { w.core.push(shift2(looks2(next, how === "turn" ? 5 : 0), base - T0)); next++; }
+        if (acted === null && rel() >= ACT) {
+          acted = rel();
+          if (how === "point") { const r = w.byId(`insp-proc:${LN}`); rowWords = r ? text(r) : null; if (r) { await w.hover(`insp-proc:${LN}`); await w.frame((mod.point?.POINT_DWELL_MS ?? 80) + 20); } }
+          else if (how === "pick") S.call(w.root, "event", cx => m.select(`circle:${LN}`, cx));
+          else S.call(w.root, "event", cx => { const F = m.filters; F.focus(cx); F.setText(how === "narrow" ? "aln" : "cargo", cx); F.typeKey({ key: "escape" }, cx); });
+        }
+        if (how === "turn" && acted !== null && cleared === null && rel() >= 2.0) { cleared = rel(); S.call(w.root, "event", cx => { const F = m.filters; F.focus(cx); F.setText("", cx); F.typeKey({ key: "escape" }, cx); }); }
+        await w.frame(16);
+      }
+      noErrors(w);
+      assert(heldAt?.capped >= 1 && heldAt.cable === false && rec.length >= 100 && (how !== "point" || rowWords !== null) && (how !== "pick" || m.sel === `circle:${LN}`) && (how !== "turn" || turnAt !== null),
+        `(empty, ${how}) (the scene: aln held back at its reads ${JSON.stringify(heldAt)}; ${rec.length} Tails draws from ${acted?.toFixed(2)} s${how === "point" ? `; its Inspector row ${rowWords === null ? "not drawn" : "drawn"}` : ""}${how === "turn" ? `; the turn back with aln fresh at ${turnAt?.toFixed(2)} s` : ""})`);
+      const before = rec.filter(r => r.t < wrote + 0.02), after = rec.filter(r => r.t >= wrote + 0.02), off = [];
+      for (const r of before) if (r.cable) off.push(`a cable for aln at ${r.t.toFixed(2)} s with no touch since its hold-back (${r.cable})`);
+      if (how === "point") for (const r of before) if (r.t > acted + 0.2 && !r.ht.startsWith("aln")) off.push(`its row's words not on the hint line at ${r.t.toFixed(2)} s (${JSON.stringify(r.ht.slice(0, 40))})`);
+      if (how === "narrow") for (const r of before) if (r.capped > 0) off.push(`+${r.capped} in the view narrowed to aln at ${r.t.toFixed(2)} s`);
+      if (!after.some(r => r.cable)) off.push(`no cable for its write by ${(wrote + 1.1).toFixed(2)} s`);
+      for (const r of rec) if (r.early) off.push(`bin/app lit before aln's cable landed at ${r.t.toFixed(2)} s`);
+      seen2.push({ how, off: [...new Set(off)], first: after.find(r => r.cable)?.t ?? null });
+    }
+    for (const x of seen2) console.log(`(empty, ${x.how}) ${x.off.length ? `off: ${x.off.slice(0, 2).join("; ")} (${x.off.length})` : `no cable before its write; its write's cable drawn at ${x.first.toFixed(2)} s`}`);
+    assert.deepEqual(seen2.filter(x => x.off.length).map(x => `${x.how}: ${x.off.slice(0, 3).join("; ")} (${x.off.length} off)`), [], `(empty) pointing at, picking or narrowing to a held-back running process, or a turn bringing it back, grows it no cable until its next touch (none carrying touches already lit), no +N in the view narrowed to it; its write's cable carries the write`);
+    pass(`(empty) aln held back at its reads: pointed at, picked, narrowed to (no +N there) or brought back by a turn with places free, no cable until its write; its write's cable carries it (${seen2.map(x => `${x.how} ${x.first.toFixed(2)} s`).join(", ")})`);
+  }
 }
 
 // ---- capwords: the +N pill's words name what sets the cap (REV-FIX-2Cv's issue 8) ----

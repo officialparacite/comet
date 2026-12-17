@@ -1135,7 +1135,7 @@ export class Flow {
     this.capped = 0;
     const fading = new Set(), was = new Set();
     for (const c of this.cables) if (c.cut == null) was.add(c.id);
-    const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id);
+    const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id) || c.due === true;
     const seat = c => c.cut == null && was.has(c.id) ? 3 : c.cut != null ? 2 : c.due ? 1 : 0;
     const order = (a, b) => Number(firm(b)) - Number(firm(a)) || seat(b) - seat(a) || (a.due && b.due ? a.born - b.born : 0) || (Number(b.at) || 0) - (Number(a.at) || 0) || C.order.get(a.id) - C.order.get(b.id);
     if (cables.length > C.cap) {
@@ -1164,7 +1164,10 @@ export class Flow {
     // not drawn or placed meanwhile, so its touches wait for it: landOf), counted in the +N till it's drawn; step's recount as
     // the cut one goes gives it the seat. (Before, the cut one faded while the firm one's grew: 65 cables drawn for GONE_MS,
     // the fading one counted as not drawn.) Drawn at once still: one a turn brings back (grown, as it stands), firm ones past
-    // C.cap with nothing fading, and, with no cap (the setting off), one that was waiting.)
+    // C.cap with nothing fading, and, with no cap (the setting off), one that was waiting. ((FIX-2Cv4, item 6) One waiting
+    // keeps its claim, firm or not (firm: due): the cap cut a drawn one for it and its touches wait for its landing. When
+    // the pointer left it, or the row pointed at went as its process ended, it was dropped: a cargo cut for nothing, and the
+    // write it was made for lit 0.9 s later with no cable.))
     const fresh = cables.filter(c => c.due || (made.has(c.id) && !c.grown));
     if (fresh.length) {
       let used = cables.length - fresh.length, soon = null;
