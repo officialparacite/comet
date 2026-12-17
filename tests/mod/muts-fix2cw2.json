@@ -82,5 +82,29 @@
 "lens.js",
 "else if (k !== \"gone\" && (t > bt || (t === bt && (RANK[k] ?? 0) > (RANK[best] ?? 0)))) { bt = t; best = k; }",
 "else if (k !== \"gone\" && t > bt) { bt = t; best = k; }"
+],
+[
+"FXW2-14 (item 4) a placeless touch lit at once lives from its touch again (flow.js take AT_ONCE; track2c 48a)",
+"flow.js",
+"            this.litSet(p, t, now);\n          }\n        }\n      }\n    }",
+"          }\n        }\n      }\n    }"
+],
+[
+"FXW2-15 (item 4) a placeless touch's light kept at the take even when its row waits (flow.js take AT_ONCE; track2c 48w)",
+"flow.js",
+"            if (!row || this.waiting.get(row.key) > now || this.lightAt(row.key, now) !== null) continue;\n            if (lens !== null) {\n              if (ents === null)",
+"            if (!row) continue;\n            if (lens !== null) {\n              if (ents === null)"
+],
+[
+"FXW2-16 (item 4) AT_ONCE in the view's first picture too (flow.js take; survives: the first picture of a space shown anew, drawn as it stands, its rows living from their touches as before; no check pins its Row life, and his words don't settle it: the lead's call)",
+"flow.js",
+"      if (newPic && !this.first && was) {\n        let olds = null, ents = null;",
+"      if (newPic && was) {\n        let olds = null, ents = null;"
+],
+[
+"FXW2-17 (item 4) AT_ONCE for a touch the picture before had too (flow.js take; track2c 48w)",
+"flow.js",
+"if (old) { if (had === null) { had = new Map(); for (const g of old) if (Array.isArray(g) && typeof g[0] === \"string\") had.set(g[0], Number(g[2])); } if (had.get(p) >= t) continue; }\n            if (P === null) P = new Set(ts.map(x => x.path));",
+"if (P === null) P = new Set(ts.map(x => x.path));"
 ]
 ]
