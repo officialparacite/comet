@@ -1,0 +1,32 @@
+[
+ [
+  "PR-0 comment only (must survive)",
+  "treedraw.js",
+  "    // resized, the rows wider or narrower): its run-down is one width target on one linear transition, set when it began, so\n",
+  "    // resized, the rows wider or narrower): its run-down is one width target on one linear transition, set as it began, so\n"
+ ],
+ [
+  "PR-1 the bar's width not kept with its run (d4711be4: the old run-down kept through a resize) (a named equivalent since POLISH-2Ch: every resize in polish2c's scenes glides, so each running meter steps with its row and starts its run-down afresh at the landing; the width kept with a run is for a resize that doesn't glide, a move taken at once or a row whose box isn't known)",
+  "treedraw.js",
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw });",
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null });"
+ ],
+ [
+  "PR-2 a change of the bar's width not looked at (a named equivalent since POLISH-2Ch, as PR-1: no scene resizes without a glide)",
+  "treedraw.js",
+  "(!drew.has(id) || (id === `meter:${r.id}~list~${Math.round(end)}` && Number.isFinite(run.mw) && Math.abs(run.mw - mw) > 0.5))",
+  "!drew.has(id)"
+ ],
+ [
+  "PR-3 the own run's guard dropped (a named equivalent in polish2c: no scene resizes while a renewed row's old meter rides its row; his reel's resize drew one +40.3% at the new end's life, polish2cf/probes/pf-vis.mjs)",
+  "treedraw.js",
+  "(id === `meter:${r.id}~list~${Math.round(end)}` && Number.isFinite(run.mw)",
+  "(Number.isFinite(run.mw)"
+ ],
+ [
+  "PR-4 only a change of more than 200 px looked at (a named equivalent since POLISH-2Ch, as PR-1: no scene resizes without a glide)",
+  "treedraw.js",
+  "Math.abs(run.mw - mw) > 0.5",
+  "Math.abs(run.mw - mw) > 200"
+ ]
+]

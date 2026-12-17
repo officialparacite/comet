@@ -84,10 +84,10 @@
   "\n"
  ],
  [
-  "M2C6-2f (item 2) the death timer's ends without the lights (laid out at the touch's end)",
+  "M2C6-2f (item 2) the death timer's ends without the lights (laid out at the touch's end) (re-aimed POLISH-2Ch: item 7's lines)",
   "main.js",
-  "ends: this.lifeFn ? this.litEnds(L, endsOf(L, this.lifeFn)) : null,",
-  "ends: this.lifeFn ? endsOf(L, this.lifeFn) : null,"
+  "ends: ends0 ? this.litEnds(L, ends0) : null,",
+  "ends: ends0,"
  ],
  [
   "M2C6-2g (item 2) a sensitive row's end not timed (on a quiet map it stays red past its life)",
@@ -222,10 +222,10 @@
   "const color = (wait ? b?.sens : r.sens) ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (wait ? b?.color : r.color) ?? MUTED, y = p.y;"
  ],
  [
-  "M2C6c-1e (item 1) a red folder's meter not held for its level (the meters never given lookMeter)",
+  "M2C6c-1e (item 1) a red folder's meter not held for its level (the meters never given lookMeter) (re-aimed POLISH-2Ch: item 6's lines)",
   "main.js",
-  "goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null });",
-  "goalOnly: null });"
+  "goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null,",
+  "goalOnly: null,"
  ],
  [
   "M2C6c-2a (MOD-2C6c item 2) a held meter drawn at its new level (the review's plant: listMeters' goal from the layout while held)",
@@ -354,16 +354,16 @@
   "held = p0 || only ? rec : null"
  ],
  [
-  "M2C6d-2c (MOD-2C6d item 5) a running meter's first render asks no render for its run-down (an alert alone: still until its flicker)",
+  "M2C6d-2c (MOD-2C6d item 5) a running meter's first render asks no render for its run-down (an alert alone: still until its flicker) (re-aimed POLISH-2Ch: item 6's lines)",
   "treedraw.js",
-  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }",
-  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); }"
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw }); if (steps) ui.stepped?.(); else mv?.soon(now + LATER_MS); }",
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw }); if (steps) ui.stepped?.(); }"
  ],
  [
-  "M2C6d-2d (MOD-2C6d item 5) its run-down render asked late (4 renders' worth)",
+  "M2C6d-2d (MOD-2C6d item 5) its run-down render asked late (4 renders' worth) (re-aimed POLISH-2Ch: item 6's lines)",
   "treedraw.js",
-  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }",
-  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + 4 * LATER_MS); }"
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw }); if (steps) ui.stepped?.(); else mv?.soon(now + LATER_MS); }",
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw }); if (steps) ui.stepped?.(); else mv?.soon(now + 4 * LATER_MS); }"
  ],
  [
   "M2C6e-1a (MOD-2C6e, REV-MOD-2C6d's issue 1) a meter held before its run-down render a still bar at its layout's goal again (70 px lower till a row under it lights) (re-aimed POLISH-2Cc: its line changed)",
@@ -384,9 +384,9 @@
   "const wait = asWas || only, b = wait ? ui.was?.get(r.id) : null, goal = wait ? (b?.goal ?? 0) * 0.5 : r.goal ?? r.meter;"
  ],
  [
-  "M2C6e-3a (MOD-2C6e, REV-MOD-2C6d's issue 3) a run-down render asked at every draw of a running meter (16 a second for its Row life)",
+  "M2C6e-3a (MOD-2C6e, REV-MOD-2C6d's issue 3) a run-down render asked at every draw of a running meter (16 a second for its Row life) (re-aimed POLISH-2Ch: item 6's lines)",
   "treedraw.js",
-  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }",
-  "if (runs && !down) ui.was?.set(rk, { id, dur: null }); if (runs) mv?.soon(now + LATER_MS);"
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw }); if (steps) ui.stepped?.(); else mv?.soon(now + LATER_MS); }",
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null, mw }); if (steps) ui.stepped?.(); } if (runs) mv?.soon(now + LATER_MS);"
  ]
 ]

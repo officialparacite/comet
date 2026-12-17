@@ -144,10 +144,10 @@
   "    this.offClosed = now;\n"
  ],
  [
-  "F31 back on screen: no words of since when",
+  "F31 back on screen: no words of since when ((POLISH-2Ce) re-aimed: the off-screen turn on lines of its own, with the zoom's opening)",
   "main.js",
-  "        if (this.nav.backOnScreen()) {",
-  "        if (this.nav.backOnScreen() && false) {"
+  "        if (closed) { const at = Number(",
+  "        if (closed && false) { const at = Number("
  ],
  [
   "F32 ⤢ doesn't mark the pane's space",

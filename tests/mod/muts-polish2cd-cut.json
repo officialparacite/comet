@@ -1,0 +1,26 @@
+[
+ [
+  "PC-0 comment only (must survive)",
+  "main.js",
+  "    // the spell (361.8 px for a true 239.9), a held one as a still bar at its goal from before it. One new in a cut render",
+  "    // the spell (361.8 px for a true 239.9), a held one as a still bar at its goal from before. One new in a cut render"
+ ],
+ [
+  "PC-1 the cut render's records with no run-down let go (cf28933d: the render asked again draws the meters at the layout's level, too long)",
+  "main.js",
+  "r && r.dur == null) r.back = true;\n",
+  "r && r.dur == null) this.metersWas.delete(k);\n"
+ ],
+ [
+  "PC-2 only those marked back already marked (the first render back's new records left as written: drawn run down at once)",
+  "main.js",
+  "r && r.dur == null) r.back = true;\n",
+  "r && r.dur == null && r.back) r.back = true;\n"
+ ],
+ [
+  "PC-3 marked held, not back (their run-down drawn at once)",
+  "main.js",
+  "r && r.dur == null) r.back = true;\n",
+  "r && r.dur == null) r.back = false;\n"
+ ]
+]

@@ -1,0 +1,32 @@
+[
+ [
+  "PLT-0 comment only (must survive)",
+  "life.js",
+  "  // second on. It was drawn by its layout's level, counted from its touch, until the next layout counted it from its\n",
+  "  // second on. It was drawn at its layout's level, counted from its touch, until the next layout counted it from its\n"
+ ],
+ [
+  "PLT-1 a row lit after its layout drawn by its layout's level (58004209's: counted from its touch, up to 0.077 under its life a second on)",
+  "life.js",
+  "const own = u?.ends0?.get?.(r?.key), lit = Number.isFinite(e1) && Number.isFinite(own) && e1 > own;",
+  "const own = u?.ends0?.get?.(r?.key), lit = false;"
+ ],
+ [
+  "PLT-2 the layout's own ends not given to the rows' life (main.js lifeUi: no row seen lit after its layout)",
+  "main.js",
+  "ends: ends0 ? this.litEnds(L, ends0) : null, ends0, flicker:",
+  "ends: ends0 ? this.litEnds(L, ends0) : null, ends0: null, flicker:"
+ ],
+ [
+  "PLT-3 a row lit after its layout drawn at its life now, held there till the next layout (over its life by then) (a named equivalent: in polish2c's scene every light lands within about half a second of a layout, which gives its row its level a second on; held at its life now for longer it would read over by 0.05 a half second)",
+  "life.js",
+  "  const level = Number.isFinite(e0) ? atEnd(e0, 1000) : rowLevel(r, u?.aged);\n",
+  "  const level = Number.isFinite(e0) ? atEnd(e0, lit && !(u?.aged > 0) ? 0 : 1000) : rowLevel(r, u?.aged);\n"
+ ],
+ [
+  "PLT-4 only a light over a second after its layout's end counts (rows lit sooner drawn by their layout's level)",
+  "life.js",
+  "Number.isFinite(own) && e1 > own;",
+  "Number.isFinite(own) && e1 > own + 1000;"
+ ]
+]

@@ -32,14 +32,14 @@
  [
   "BD-6 (main.js hidSpell's setter) a spell without frames never marked for the rows",
   "main.js",
-  "  set hidSpell(v) { this.hidOn = v; if (v) this.unseenMark(); }\n",
-  "  set hidSpell(v) { this.hidOn = v; }\n"
+  "  set hidSpell(v) { this.hidOn = v; if (v) { this.unseenMark(); this.awayDraw(); } }\n",
+  "  set hidSpell(v) { this.hidOn = v; if (v) { this.awayDraw(); } }\n"
  ],
  [
   "BD-7 (main.js hidSpell's setter) only a pane off screen marks its spell (a frameless one doesn't)",
   "main.js",
-  "  set hidSpell(v) { this.hidOn = v; if (v) this.unseenMark(); }\n",
-  "  set hidSpell(v) { this.hidOn = v; if (v && this.form === \"pane\" && !this.nav.onScreen()) this.unseenMark(); }\n"
+  "  set hidSpell(v) { this.hidOn = v; if (v) { this.unseenMark(); this.awayDraw(); } }\n",
+  "  set hidSpell(v) { this.hidOn = v; if (v) { if (this.form === \"pane\" && !this.nav.onScreen()) this.unseenMark(); this.awayDraw(); } }\n"
  ],
  [
   "BD-8 (main.js seenAgain) the spell's end unmarks nothing (its takes at once for ever)",

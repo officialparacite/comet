@@ -1,0 +1,80 @@
+[
+ [
+  "PD-0 comment only (must survive)",
+  "main.js",
+  "  // A spell with nothing new (an agent gone quiet) dirtied nothing: its first frame back drew the part's last tree, every",
+  "  // A spell with nothing new (an agent gone still) dirtied nothing: its first frame back drew the part's last tree, every"
+ ],
+ [
+  "PD-1 loopCheck marks no spell (cf28933d: a pane taken away while its loop waits on comet-core comes back unmarked) ((POLISH-2Ce) re-aimed: the line marks comet's own layout's hidden window too)",
+  "main.js",
+  "    if (!this.hidSpell && (this.form === \"pane\" ? !this.nav.onScreen() : Boolean(this.pic) && hostWindow()?.visible === false)) this.hidSpell = true;\n",
+  ""
+ ],
+ [
+  "PD-2 onScreen counts no zoom (a pane behind a zoomed neighbour taken for on screen)",
+  "nav.js",
+  "    if (info && list.some(x => x.tab === info.tab && x.zoomed === true && x.pane !== p)) return false;\n",
+  ""
+ ],
+ [
+  "PD-3 the pane's own zoom taken for a neighbour's ((POLISH-2Ce) re-aimed: the off-screen turn on lines of its own, with the zoom's opening)",
+  "nav.js",
+  "    if (info && list.some(x => x.tab === info.tab && x.zoomed === true && x.pane !== p)) return false;\n",
+  "    if (info && list.some(x => x.tab === info.tab && x.zoomed === true)) return false;\n"
+ ],
+ [
+  "PD-4 a zoom in another tab taken for one in its own ((POLISH-2Ce) re-aimed: the off-screen turn on lines of its own, with the zoom's opening)",
+  "nav.js",
+  "    if (info && list.some(x => x.tab === info.tab && x.zoomed === true && x.pane !== p)) return false;\n",
+  "    if (info && list.some(x => x.zoomed === true && x.pane !== p)) return false;\n"
+ ],
+ [
+  "PD-5 the meters' part not asked to draw as the spell is marked (its first frame back paints its last tree)",
+  "main.js",
+  "    this.lifeDraw(new Set(LIFE_LAYERS));\n",
+  "    this.lifeDraw(new Set([\"rows\", \"files\"]));\n"
+ ],
+ [
+  "PD-6 asked once ever, not once a spell (a second spell's first frame back paints the last tree)",
+  "main.js",
+  "    this.awayDrawn = false;\n",
+  ""
+ ],
+ [
+  "PD-7 the root's same size told again ignored (a spell under a second never handled)",
+  "main.js",
+  "    if (Math.abs(old - w) <= 0.5 && Math.abs(hWas - this.winH) <= 0.5 && !this.backFresh && !this.closed) { if (this.hidSpell) this.seenAgain(cx); else this.drawnAgain(cx); }\n",
+  ""
+ ],
+ [
+  "PD-8 the same size handled only with a spell marked",
+  "main.js",
+  "    if (Math.abs(old - w) <= 0.5 && Math.abs(hWas - this.winH) <= 0.5 && !this.backFresh && !this.closed) { if (this.hidSpell) this.seenAgain(cx); else this.drawnAgain(cx); }\n",
+  "    if (Math.abs(old - w) <= 0.5 && Math.abs(hWas - this.winH) <= 0.5 && !this.backFresh && !this.closed) { if (this.hidSpell) this.seenAgain(cx); }\n"
+ ],
+ [
+  "PD-9 the meters' part never asked to draw after the marks (drawnAgain's timer)",
+  "main.js",
+  "    this.backDue = new Set(LIFE_LAYERS);\n",
+  "    this.backDue = new Set([\"rows\", \"files\"]);\n"
+ ],
+ [
+  "PD-10 (an equivalent: one more render of each life layer, the run-down a frame on instead of LATER_MS) the layers' renders never say they drew after the marks",
+  "main.js",
+  "    this.backDue?.delete(layer);\n",
+  ""
+ ],
+ [
+  "PD-11 the same size told after a first render back that marked them taken again (the records marked back twice: drawn at their level at their run-down render)",
+  "main.js",
+  " <= 0.5 && !this.backFresh && !this.closed) {",
+  " <= 0.5 && !this.closed) {"
+ ],
+ [
+  "PD-12 drawnAgain marks no run record back",
+  "main.js",
+  "    if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === \"string\" && k.startsWith(\"run:\") && r) { r.dur = null; r.back = true; }\n",
+  ""
+ ]
+]

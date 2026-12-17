@@ -20,7 +20,10 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, S, text, opv, loadMod, riftSpace, MOD } from "./harness.mjs";
+import { world, S, text, opv, loadMod, riftSpace, MOD, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 import { changesSeries, digestOf, SHOW_KEYS, SHOW_WORDS, SHOW_WHY_LINUX, procOrder as fakeOrder, moved30 as fakeMoved } from "./fakecore.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));

@@ -23,7 +23,10 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { performance, PerformanceObserver } from "node:perf_hooks";
-import { world, S, loadMod, modFile, text } from "./harness.mjs";
+import { world, S, loadMod, modFile, text, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 
 const mod = await loadMod(), TD = await import(modFile("treedraw")), { U } = await import(modFile("look"));
 const N8 = TD.AT_ONCE_ROWS ?? 200, MS = Number(process.env.BUSY2C_MS ?? 12);
@@ -174,8 +177,9 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
   const serve = async () => { const p = picOf(Math.min(K4, (names ? names.length : Infinity) - 1)); K4++; await draw4(Math.max(50, Math.min(2000, p.at - w.h.clock))); core.push(p); core.pictures.splice(0, core.pictures.length - 1); await draw4(0); };
   // (HOW "off": comet's own layout shown; "frameless": the pane's tab shown but no frame drawn (a screen that's off),
   // the reel's pictures still taken, so its layouts come frameless.)
-  // (TURN: Busy folders open turned off 4 s into the spell, the copy's root rendered then off screen, as Herdr renders a
-  // copy whose reads changed.)
+  // (TURN: Busy folders open turned off 4 s into the spell. ((POLISH-2Cg) Nothing of the copy rendered then: Herdr renders no
+  // copy it isn't drawing (stub.mjs drawnNow), so the mark is let go by the next take (stageBegin) or the first render back
+  // (seenAgain). The check before this part rendered the root off screen, as it took Herdr to do.))
   const spell = async (busy, SPELL = 6000, how = "off", turn = false) => {
     S.setShared("comet.show.busy", busy);
     for (let i = 0; i < 12; i++) await serve();
@@ -187,7 +191,7 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
     for (let t = 0; t < SPELL; t += 500) {
       if (how === "frameless") await serve(); else await draw4(500);
       seen.marks.push(mv4.unseenTo);
-      if (turn && t === 4000) { S.setShared("comet.show.busy", false); S.draw(pane); await S.settle(); seen.turned = mv4.unseenTo; }
+      if (turn && t === 4000) { S.setShared("comet.show.busy", false); await S.settle(); seen.turned = mv4.unseenTo; }
     }
     const once0 = mv4.onceN, pl = m.list.places, dw = m.drawWorld, dm = m.drawMeters;
     m.list.places = function (...a) { const P0 = this.P; const P = pl.apply(this, a); if (w.h.phase === "render" && P !== P0) seen.placesIn++; return P; };
@@ -253,7 +257,7 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
   assert(marked(on), `Busy folders open on: the spell marked unseen within its first 2.5 s and on after (${on.marks.join(",")})`);
   assert(on.first.unseen > 0 && on.first.which === "unseen", `the move back taken at once as unseen, in the spell or the first frame back (${say1(on)})`);
   assert(on.afterFirst === -Infinity && dark.afterFirst === -Infinity, `the at-once ends with the first frame back: every move after it goes as before (${on.afterFirst}, ${dark.afterFirst})`);
-  assert(turned.turned === -Infinity && turned.afterFirst === -Infinity && turned.first.which !== "unseen", `Busy folders open turned off during a marked spell: unmarked at the root's render off screen, nothing taken at once as unseen after (${turned.turned}; ${say1(turned)})`);
+  assert(turned.afterFirst === -Infinity && turned.first.which !== "unseen", `Busy folders open turned off during a marked spell: nothing taken at once as unseen from the first frame back, unmarked after it (off screen ${turned.turned}; ${say1(turned)})`);
   assert(off.marks[off.marks.length - 1] === -Infinity && !off.marks.includes(Infinity) && mv4.unseenTo === -Infinity && off.last !== "unseen", `Busy folders open off: nothing marked, nothing taken at once as unseen (${off.marks.join(",")}; ${say(off)})`);
   assert(marked(dark, 11) && dark.first.renders > 0 && dark.first.placesIn === 0 && dark.first.idxIn === 0 && dark.first.endsCold === 0 && dark.first.wayMost === 0 && dark.first.unseen > 0 && dark.first.which === "unseen", `frameless 6 s with its pictures taken, Busy folders open on: marked, its first renders back made no places, index or ends and drew no row on its way (${dark.marks.slice(-3).join(",")}; ${say(dark)})`);
   pass(`4: a pane back on screen after 6 s off screen, Busy folders open on: ${say(on)}; after 6 s frameless with its pictures taken: ${say(dark)}; off: nothing marked unseen (${say(off)})`);

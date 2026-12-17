@@ -37,7 +37,10 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import v8 from "node:v8";
 import vm from "node:vm";
-import { world, S, loadMod, riftSpace, modFile, builderMethods, COMMANDS } from "./harness.mjs";
+import { world, S, loadMod, riftSpace, modFile, builderMethods, COMMANDS, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 // ((RENDERCUT-2Cc) Section 6's reload: a host of the new build's own.)
 import { fakeCore } from "./fakecore.mjs";
 // ((SHOW-M) Section 9 lets go of each run's History between runs.)

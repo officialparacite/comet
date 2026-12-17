@@ -9,6 +9,9 @@
 //   runs with COMET_SUITE=rowlife.mjs)
 import assert from "node:assert/strict";
 import * as H from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+H.herdrDrawsAll();
 
 const { world, S, text, loadMod, modFile } = H;
 const mod = await loadMod(), main = mod.main;

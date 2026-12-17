@@ -6,7 +6,10 @@
 //   COMET_MOD=<a mod folder> ...      another copy of the mod (tests/mod/mutate.py, COMET_SUITE=keys-gone.mjs)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world as hworld, picture, loadMod, text, opv, S, RIFT, riftSpace } from "./harness.mjs";
+import { world as hworld, picture, loadMod, text, opv, S, RIFT, riftSpace, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 
 // ((B2-X) The tree is the only map (round 2): every check runs on it once (M2's boxes run went with boxes mode).)
 const world = (o = {}) => hworld(o);

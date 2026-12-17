@@ -678,15 +678,18 @@ export class SettingsWindow {
   // ((POLISH-2Cc, REV-POLISH-2C's issue 4) Every pointer move in the window while the pointer is over this one (an observer,
   // run before any part's listeners): one off this window while entries are kept arms one 0 ms timer, which runs once the
   // move's listeners have; the entries still kept then are parts GPUI won't tell an exit for (a key, then a move off the
-  // window), and go, the observer with them.)
+  // window), and go, the observer with them.) ((POLISH-2Cd, REV-POLISH-2Cb's issue 6) As main.js winMoved: armed only with
+  // something kept (an entry, or the window counted under the pointer), and drawing again only if something still is once
+  // the move's listeners ran: on a plain exit the parts' and the window's exits have emptied it and drawn the window, and
+  // the timer drew it a second time.)
   windowMoved(e, cx) {
     const l = e?.local_position, b = e?.bounds;
     if (!l || !b || !(b.width > 0 && b.height > 0)) return;
     this.off = !(l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height);
-    if (!this.off || this.offTask || !cx?.timer) return;
+    if (!this.off || this.offTask || !cx?.timer || (!this.hovers.size && !this.inWin)) return;
     this.offTask = cx.timer.after(0, cx => {
       this.offTask = null;
-      if (!this.off || this.leaving) return;
+      if (!this.off || this.leaving || (!this.hovers.size && !this.inWin)) return;
       this.inWin = false;
       this.hovers.clear();
       this.hover = null;

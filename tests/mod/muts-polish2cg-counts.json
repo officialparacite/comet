@@ -1,0 +1,26 @@
+[
+ [
+  "PS-0 comment only (must survive)",
+  "main.js",
+  "  // for 1, files 3 for 7). While an agent works the flow's frames (every 16 ms while anything moves) find it within a frame.)\n",
+  "  // for 1, files 3 for 7). While an agent works the flow's frames (every 16 ms while anything moves) see it within a frame.)\n"
+ ],
+ [
+  "PS-1 a timer that finds the copy off screen marks nothing (a look away no check saw stays unmarked)",
+  "main.js",
+  "    if (!this.hidSpell && !this.closed && (this.form === \"pane\" || this.pic)) this.hidSpell = true;\n    return true;\n  }",
+  "    return true;\n  }"
+ ],
+ [
+  "PS-2 the flow's frames don't mark a spell (only the life timer and the fade's second do)",
+  "main.js",
+  "      if (this.closed || this.L?.mode !== \"tree\" || this.flow !== F || this.offSeen()) return;",
+  "      if (this.closed || this.L?.mode !== \"tree\" || this.flow !== F || this.offScreen()) return;"
+ ],
+ [
+  "PS-3 an unmarked spell's step back draws none of the counting parts (REV-POLISH-2Ce's trial fix gone)",
+  "main.js",
+  "      if (caught && !asked && !this.closed && this.L?.mode === \"tree\") { const key = { key: this.pk }; this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key); }\n",
+  ""
+ ]
+]

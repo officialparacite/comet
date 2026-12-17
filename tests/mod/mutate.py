@@ -457,6 +457,67 @@ LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issues 4 and 5) After a key, a first move onto another part or off comet (main.js toldRoot,
 # winMoved, leftUnseen; settings.js windowMoved): polish2c.mjs (POLISH_ONLY=sweep,own,settings).)
 LIST_SUITES["muts-polish2cc-keys.json"] = "polish2c.mjs"
+# ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) A docked pane's meters on its first frame back after a spell no loop's turn marked
+# (an agent gone quiet, a zoomed neighbour, a spell under a second: main.js loopCheck, awayDraw, drawnAgain, sized; nav.js
+# onScreen): polish2c.mjs (POLISH_ONLY=meters).)
+LIST_SUITES["muts-polish2cd-spell.json"] = "polish2c.mjs"
+# ((POLISH-2Cd, REV-POLISH-2Cb's issue 2) A cut first meters render back: its records marked back, not let go (main.js
+# renderCut): polish2c.mjs (POLISH_ONLY=meters).)
+LIST_SUITES["muts-polish2cd-cut.json"] = "polish2c.mjs"
+# ((POLISH-2Cd, REV-POLISH-2Cb's issue 3) A meter out of the tree and back (a folder closed and opened, a scroll past what's
+# built and back) drawn from its true age (treedraw.js listMeters' AGAIN): polish2c.mjs (POLISH_ONLY=meters).)
+LIST_SUITES["muts-polish2cd-tree.json"] = "polish2c.mjs"
+# ((POLISH-2Cd, REV-POLISH-2Cb's issue 4) A dying row's bulb on a docked pane's first frame back (life.js lifeOf's BACK; main.js
+# drawnAgain, awayDraw, lifeDraw): polish2c.mjs (POLISH_ONLY=bulb,meters).)
+LIST_SUITES["muts-polish2cd-bulb.json"] = "polish2c.mjs"
+# ((POLISH-2Cd, REV-POLISH-2Cb's issue 6) The settings window drawn once as the pointer leaves it (settings.js windowMoved):
+# polish2c.mjs (POLISH_ONLY=winexit,settings).)
+LIST_SUITES["muts-polish2cd-winexit.json"] = "polish2c.mjs"
+# ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) The rows' brightness after a return, as Herdr shows it (tests/mod/shown.mjs): the
+# once-a-second layouts started again (main.js drawnAgain's keepFading), the layout drawn back read as of now (BACK_LAYOUTS,
+# lifeUi's aged, life.js rowLevel), comet's own layout's hidden window marked (loopCheck): polish2c.mjs (POLISH_ONLY=bright,bulb).)
+LIST_SUITES["muts-polish2ce-bright.json"] = "polish2c.mjs"
+# ((POLISH-2Ce, REV-POLISH-2Cc's issue 2) A running meter drawn for the first time at the life its row has left by its id's
+# end (treedraw.js listMeters' backAt), as Herdr shows it: polish2c.mjs (POLISH_ONLY=first,meters).)
+LIST_SUITES["muts-polish2ce-first.json"] = "polish2c.mjs"
+# ((POLISH-2Ce, the lead's call on REV-POLISH-2Cc's issue 3) Behind a zoomed neighbour alone the space stays recorded, nothing
+# asked or drawn (nav.js zoomAlone, offScreen; main.js the loop's off-screen turn and its hint): polish2c.mjs (POLISH_ONLY=zoomrec).)
+LIST_SUITES["muts-polish2ce-zoom.json"] = "polish2c.mjs"
+# ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) The rows after a return with pulses in flight, as Herdr shows it: the flow stepped to
+# now on the way back (main.js drawnAgain's flowCatch, its 0 ms timer's frames), a waiting row by its life as before its touch
+# (life.js lifeOf's END), the files layer's waits, a record drawn by another row counted as none (K): polish2c.mjs
+# (POLISH_ONLY=bright,unfold,meters,bulb; PG-11 busy2c.mjs with his reel).)
+LIST_SUITES["muts-polish2cf-bright.json"] = "polish2c.mjs"
+# ((POLISH-2Cf, REV-POLISH-2Cd's issue 2) A running meter after a resize drawn again from its new width (treedraw.js listMeters'
+# MW): polish2c.mjs (POLISH_ONLY=first,meters).)
+LIST_SUITES["muts-polish2cf-resize.json"] = "polish2c.mjs"
+# ((POLISH-2Cf, REV-POLISH-2Cd's issue 3) A row whose life ran out while comet was away draws no bar: its still meter at its dot
+# (treedraw.js listMeters): polish2c.mjs (POLISH_ONLY=first,meters).)
+LIST_SUITES["muts-polish2cf-dead.json"] = "polish2c.mjs"
+# ((POLISH-2Cf, REV-POLISH-2Cd's issue 5) The first render back at the level as of now, the level a second on a render later
+# (life.js lifeOf's FRESH; main.js lifeUi's first): polish2c.mjs (POLISH_ONLY=bright,bulb,meters).)
+LIST_SUITES["muts-polish2cf-now.json"] = "polish2c.mjs"
+# ((POLISH-2Cf, the lead's item 6) What a docked pane counts drawn with its rows from the first frame back (main.js flowCatch's
+# counts, alertCount and files rows; awayDraw's parts): polish2c.mjs (POLISH_ONLY=counts,bright).)
+LIST_SUITES["muts-polish2cf-counts.json"] = "polish2c.mjs"
+# ((POLISH-2Cf, REV-POLISH-2Cd's issue 7) Behind a zoomed neighbour alone, acted on as the copy is rendered at the change: the 25 s
+# rule's clock let go, a stopped space opened again at once (main.js zoomSeen): polish2c.mjs (POLISH_ONLY=zoomrec).)
+LIST_SUITES["muts-polish2cf-zoom.json"] = "polish2c.mjs"
+# ((POLISH-2Cg, REV-POLISH-2Ce's issue 1) A look away no check saw: the copy's own timers mark the spell (main.js offSeen), and
+# an unmarked one's step back draws the counting parts (drawnAgain): polish2c.mjs (POLISH_ONLY=counts).)
+LIST_SUITES["muts-polish2cg-counts.json"] = "polish2c.mjs"
+# ((POLISH-2Cg, REV-POLISH-2Ce's issue 3) After a spell longer than Row life: dead rows drawn dead and counted out on a back
+# layout (life.js lifeOf, main.js counts, alertCount, filesDescribe, deadDraw): polish2c.mjs (POLISH_ONLY=long).)
+LIST_SUITES["muts-polish2cg-long.json"] = "polish2c.mjs"
+# ((POLISH-2Cg, REV-POLISH-2Ce's Nit 5) A resting cable after a return: its fade from its rest's own time (flow.js step), the
+# flow's parts drawn for the first frame back (main.js awayDraw): polish2c.mjs (POLISH_ONLY=rest).)
+LIST_SUITES["muts-polish2cg-rest.json"] = "polish2c.mjs"
+# ((POLISH-2Ch, REV-POLISH-2Ce's Nit 6) A meter stepped with its row while a resize glides (treedraw.js listMeters' steps,
+# main.js listMetersNow's boxAt, list.js glideStep): polish2c.mjs (POLISH_ONLY=first).
+LIST_SUITES["muts-polish2cg-glide.json"] = "polish2c.mjs"
+# ((POLISH-2Ch, the lead's item 7) A row lit by its pulse after its layout drawn by its light's end (life.js lifeOf's `lit`,
+# main.js lifeUi's ends0): polish2c.mjs (POLISH_ONLY=lit).
+LIST_SUITES["muts-polish2cg-lit.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

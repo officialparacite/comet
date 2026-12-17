@@ -14,7 +14,10 @@ import { readFileSync, existsSync, readdirSync, mkdtempSync, mkdirSync, realpath
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
-import { world, picture, text, op, opv, has, paintOf, S, MOD, REPO, RIFT, riftSpace } from "./harness.mjs";
+import { world, picture, text, op, opv, has, paintOf, S, MOD, REPO, RIFT, riftSpace, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 import { big, deep } from "./pictures.mjs";
 import { ENGINE_WORDS } from "./fakecore.mjs";
 
@@ -931,6 +934,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   S.setShared("comet.track", { space: "spA", terminal: "tpA1", label: "&1 cargo test", at: 5 });
   await w.all(10);
   assert(A.tracked()?.terminal === "tpA1" && B.tracked() === null && L.tracked() === null, "tracking in alpha: pane A tracks, pane B and the layout are left alone");
+  // ((POLISH-2Cg) Pointed from its own @ list, so the owner is in beta, where pane B is: Herdr draws it there alone (stub.mjs
+  // drawnNow).)
+  for (const x of w.h.spaces) x.active = x.id === "spB";
   S.call(pb, "event", cx => B.nav.point("spA", "alpha", cx));
   await w.all(10); await w.all(10);
   assert(B.space?.id === "spA" && B.tracked()?.terminal === "tpA1" && w.h.shared.get("comet.track"), "pane B pointed at alpha: it tracks too, and its move cleared nothing");

@@ -172,10 +172,12 @@ if (on()) {
   run(AT - 100 + C.REST_MS - 20);
   const c = f.byId.get("a");
   assert(c?.grown && f.levelOf("a", t) === 1 && f.flows(t) && f.moving(t), "running, touched 2.9 s ago: its cable grown, at full, its beads flowing (frames)");
-  // (Its rest begins: the frame that sees it starts the fade; nothing taken meanwhile.)
+  // (Its rest begins: the frame that sees it starts the fade; nothing taken meanwhile. ((POLISH-2Cg, REV-POLISH-2Ce's Nit 5)
+  // From the rest's own time (its last touch + REST_MS), whichever frame first sees it: after a spell without frames it's
+  // drawn as far into its fade as it is.))
   run(AT - 100 + C.REST_MS + 20);
   const seen = c.ends;
-  assert(Number.isFinite(seen) && seen > AT - 100 + C.REST_MS && seen <= AT - 100 + C.REST_MS + 16 && !f.flows(t) && f.moving(t), `rests: its fade starts at the frame that sees it (${seen - (AT - 100 + C.REST_MS)} ms after), no beads, frames for the fade`);
+  assert(Number.isFinite(seen) && seen === AT - 100 + C.REST_MS && !f.flows(t) && f.moving(t), `rests: its fade starts at its rest's own time (${seen - (AT - 100 + C.REST_MS)} ms after it), no beads, frames for the fade`);
   run(seen + F.GONE_MS / 2);
   const half = f.levelOf("a", t), paint = cubics(D.flowTails(L, f, { G, now: t })).map(n => op(n, "path")[3].o);
   assert(half > 0.3 && half < 0.7 && paint.length === 1 && paint[0] > 0.3 && paint[0] < 0.7, `half way: its cable half faded, drawn so (${half.toFixed(2)}, ${paint})`);
@@ -200,13 +202,20 @@ if (on()) {
     tz = ez + F.GONE_MS + 16; fz.step(tz);
     assert(!fz.byId.has("a"), "then gone at its time"); }
   // (A layout that first sees the rest (no frame ran since: its beads stilled, off screen): the cable fades from then, not
-  // gone at once.)
+  // gone at once.) ((POLISH-2Cg, REV-POLISH-2Ce's Nit 5, the lead's item 5: a cable drawn as of now on the way back) As far into
+  // its fade as its rest's own time says: 50 ms into it, drawn and fading; one whose fade ran meanwhile, gone.)
   { const fy = new F.Flow(), py = pic([], [touch("/etc/hosts", AT - 100, "read", "a")], { procs: [rg(AT - 100)] });
     fy.take(L, py, AT, { G });
     for (let ty = AT; ty < AT + 1000; ty += 16) fy.step(ty);
     const ty = AT - 100 + C.REST_MS + 50;
     fy.take(L, py, ty, { G });
-    assert(fy.byId.get("a")?.ends === ty && fy.levelOf("a", ty) === 1 && fy.moving(ty), "a layout first seeing the rest: its fade starts then (not gone at once)"); }
+    const ly = fy.levelOf("a", ty);
+    assert(fy.byId.get("a")?.ends === AT - 100 + C.REST_MS && ly < 1 && ly > 0.5 && fy.moving(ty), `a layout first seeing the rest 50 ms into it: its fade from the rest's time (${ly.toFixed(2)}), not gone at once`);
+    const fx = new F.Flow();
+    fx.take(L, py, AT, { G });
+    for (let tx = AT; tx < AT + 1000; tx += 16) fx.step(tx);
+    fx.take(L, py, AT - 100 + C.REST_MS + F.GONE_MS + 50, { G });
+    assert(!fx.byId.has("a"), "a layout first seeing the rest after its fade's time: gone"); }
   // (A touch while it fades: back at full.)
   t = t2; run(t2 - 50 + C.REST_MS + 60);
   const cc = f.byId.get("a");
@@ -231,7 +240,7 @@ if (on()) {
   for (let i = 0; i < 7; i++) await w.frame(1000);
   assert.equal(lays, 0, `no layout in the 7 s after its end (${lays})`);
   noErrors(w);
-  pass("a cable that rests fades out over GONE_MS from the frame that sees its rest (half way half faded, drawn so; gone at GONE_MS, no frame after), with no picture in between; taken again at rest no cable; its next touch draws it again; a touch while it fades brings it back; an ended process costs no extra layouts (lifeWarm)");
+  pass("a cable that rests fades out over GONE_MS from its rest's own time, whichever frame or layout first sees it (half way half faded, drawn so; gone at GONE_MS, no frame after), with no picture in between; taken again at rest no cable; its next touch draws it again; a touch while it fades brings it back; an ended process costs no extra layouts (lifeWarm)");
 }
 
 console.log(`r2fc.mjs: ${passed} sections passed`);

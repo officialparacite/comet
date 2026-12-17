@@ -1,0 +1,32 @@
+[
+ [
+  "PN-0 comment only (must survive)",
+  "life.js",
+  "  // main.js drawnAgain, or none then: U.first), every div new in Herdr, taking its target at once: the level as of now (NOW0),\n",
+  "  // main.js drawnAgain, or none then: U.first), every div new in Herdr, taking its target at once, the level as of now (NOW0),\n"
+ ],
+ [
+  "PN-1 a first render back at the level a second on (3be89828: up to 0.055 dimmer than its life for a second)",
+  "life.js",
+  "  let target = fresh ? now0 : level, dying = null, back = false;\n",
+  "  let target = level, dying = null, back = false;\n"
+ ],
+ [
+  "PN-2 no render a second on after it (a named equivalent in polish2c's scenes: another render of the rows comes within 100 ms back, a dying row's timer; with none the rows would hold their level as of then up to a second, +0.055 at most)",
+  "life.js",
+  "  if (fresh && !dying) { back = true; u?.later?.(); }\n",
+  "  if (fresh && !dying) back = true;\n"
+ ],
+ [
+  "PN-3 only a row with a record marked back drawn as of now (one new on the first render back at its level a second on)",
+  "life.js",
+  "  const fresh = had?.back === true || (prev === undefined && u?.first === true);\n",
+  "  const fresh = had?.back === true;\n"
+ ],
+ [
+  "PN-4 a waiting row on the first render back by its end as before a second on",
+  "life.js",
+  "atEnd(before, fresh ? 0 : 1000)",
+  "atEnd(before, 1000)"
+ ]
+]

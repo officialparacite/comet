@@ -1112,8 +1112,8 @@
 [
 "MOD2C4-187 (MOD-2C4g, REV-MOD-2C4f's finding 3: its MR2D28) the ⚠ count moves on at any draw once a held alert's light has come (alertCount's due ignored)",
 "main.js",
-"c.took === took && !(due && now >= c.next)) return c.n;",
-"c.took === took && !(now >= c.next)) return c.n;"
+"c.took === took && !(due && now >= c.next) && (back === null || c.asOf === back)) return c.n;",
+"c.took === took && !(now >= c.next) && (back === null || c.asOf === back)) return c.n;"
 ],
 [
 "MOD2C4-188 (MOD-2C4g, REV-MOD-2C4f's finding 4) a growing cable's library read lights, is listed and counted at the take (no wait for the cable) (re-aimed MERGE-2M2e: its line changed)",

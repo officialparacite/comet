@@ -1,0 +1,32 @@
+[
+ [
+  "PF-0 comment only (must survive)",
+  "treedraw.js",
+  "    // build-up, +9.5% with 120 files, +7.5% scrolled back into view, +30.6% renewed after such a spell).)\n",
+  "    // build-up, +9.5% with 120 files, +7.5% scrolled back in view, +30.6% renewed after such a spell).)\n"
+ ],
+ [
+  "PF-1 a running meter drawn for the first time at its layout's level (d6c72d72: too long for its row's whole life)",
+  "treedraw.js",
+  "    const backAt = again ? (keep ? Number(held.id.slice(held.id.lastIndexOf(\"~\") + 1)) : end) : runs && !down ? end : NaN;\n",
+  "    const backAt = !again ? NaN : keep ? Number(held.id.slice(held.id.lastIndexOf(\"~\") + 1)) : end;\n"
+ ],
+ [
+  "PF-2 one drawn first under its row's fade-in (LATE) at its layout's level (a named equivalent: a meter is late only while its row fades in at the layout that brought it, so that layout's level is its life left to within the layout's age; none is drawn in polish2c's scenes, counted: 0)",
+  "treedraw.js",
+  " : runs && !down ? end : NaN;\n",
+  " : runs && !down && !late ? end : NaN;\n"
+ ],
+ [
+  "PF-3 one drawn first at its life a second on (its row's goal: too short by a tenth of the bar)",
+  "treedraw.js",
+  " : runs && !down ? end : NaN;\n",
+  " : runs && !down ? end - 1000 : NaN;\n"
+ ],
+ [
+  "PF-4 the meters' first render's new meters at their layout's level (none drawn before it)",
+  "treedraw.js",
+  " : runs && !down ? end : NaN;\n",
+  " : runs && !down && drew.size > 0 ? end : NaN;\n"
+ ]
+]

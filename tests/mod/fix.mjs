@@ -14,7 +14,10 @@
 //   node tests/mod/fix.mjs          (FIX_ONLY=N: one section; COMET_MOD=<a mod folder>: the planted bugs' copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, S, op, opv, text, loadMod, modFile, paintOf } from "./harness.mjs";
+import { world, S, op, opv, text, loadMod, modFile, paintOf, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 
 const ONLY = process.env.FIX_ONLY ? Number(process.env.FIX_ONLY) : null;
 let passed = 0;

@@ -82,7 +82,10 @@
 //   copy; T2C_PART: one part of 17, 19, 24 or 25)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, S, opv, text, loadMod, modFile } from "./harness.mjs";
+import { world, S, opv, text, loadMod, modFile, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 import { NOT_WATCHED_ITEMS, runKeys, whoKinds } from "./fakecore.mjs";
 
 let passed = 0;
@@ -3222,10 +3225,11 @@ if (on(26)) {
     for (let i = 0; i < 20; i++) await w3.frame(16);
     const L3 = m3.L;
     assert(L3?.mode === "tree" && m3.countsFor?.L === L3, `(26c: sp's layout drawn and the chips counted for it: ${Boolean(L3)} ${m3.countsFor?.L === L3})`);
-    w3.h.win = { visible: false };
-    w3.h.shared.set("comet.mark", { space: "sp2", at: H().clock }); S.call(w3.root, "event", cx => cx.notify());
     // (One frame for the root's render to see the mark (it asks follow() in a 0 ms timer), then no frame: timers only.)
+    // ((POLISH-2Cg) That frame drawn before the window hides: Herdr draws nothing in a hidden window (stub.mjs drawnNow).)
+    w3.h.shared.set("comet.mark", { space: "sp2", at: H().clock }); S.call(w3.root, "event", cx => cx.notify());
     await w3.frame(16);
+    w3.h.win = { visible: false };
     for (let i = 0; i < 40 && m3.space?.id !== "sp2"; i++) { await S.settle(); await S.advance(25); await S.settle(); }
     const kept = { space: m3.space?.id ?? null, L: m3.L != null, counts: m3.countsFor?.L === L3, alerts: m3.alertsFor?.L === L3 };
     noErrors(w3);

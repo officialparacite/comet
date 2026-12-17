@@ -14,7 +14,10 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { world, picture, text, op, opv, has, S, RIFT, riftSpace, showRow, MOD, REPO, paintOf } from "./harness.mjs";
+import { world, picture, text, op, opv, has, S, RIFT, riftSpace, showRow, MOD, REPO, paintOf, herdrDrawsAll } from "./harness.mjs";
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 import { big, deep } from "./pictures.mjs";
 
 const ONLY = process.env.B2_ONLY ? Number(process.env.B2_ONLY) : null;
@@ -375,8 +378,10 @@ if (section === 3 && (ONLY === null || ONLY === 3)) {
   // ((ALERT-2Cc, HANDTEST-2C's finding) What marks a space in tree mode's bar: "…" › Marked space (no chip at its top left).)
   assert.equal(hintText(w2), "No space is marked: \u2026 \u203a Marked space picks the space comet shows");
   noErrors(w2);
-  // The window off screen: the space stays open, asked again slowly (2 s on).
-  const w3 = await tw({ pics: [CAT], win: { visible: false } });
+  // The window off screen: the space stays open, asked again slowly (2 s on). ((POLISH-2Cg) Started shown, then hidden: Herdr
+  // draws nothing in a hidden window (stub.mjs drawnNow), so a copy started there has no first frame or size to start from.)
+  const w3 = await tw({ pics: [CAT] });
+  w3.h.win = { visible: false };
   await w3.frame();
   const n3 = w3.core.calls.length;
   w3.core.push(newerOf(CAT));
@@ -1110,7 +1115,9 @@ if (on()) {
     assert.deepEqual(w2.h.ran.map(x => [x.name, x.args.pane]), [["tab.new", undefined], ["pane.focus", nt.pane], ["pane.close", "p50"]], "the new tab shown, the old pane closed");
     assert.deepEqual(noAt(w2.h.shared.get("comet.panes")[w2.h.ran[0].args.props.dock]), { pane: nt.pane, beside: null, point: RIFT }, "(DOCK-2C) recorded with the point it had: it shows rift still");
     await S.closeCopy(w2.root);
-    const w3 = await tw({ spaces: [riftSpace(), API()], pics: [FAM], props: { dock: "tok1" }, claim: false, slot: "p50", shared: B1TOK(), panes: [{ pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false },
+    // ((POLISH-2Cg, its survey: for the lead) The note below is drawn on this old pane, which Herdr stops drawing as pane.focus
+    // shows api's tab (stub.mjs drawnNow): he doesn't see it there. Drawn here as the check was written.)
+    const w3 = await tw({ stubDraws: "the old pane's note is drawn where Herdr no longer draws it; listed for the lead by POLISH-2Cg", spaces: [riftSpace(), API()], pics: [FAM], props: { dock: "tok1" }, claim: false, slot: "p50", shared: B1TOK(), panes: [{ pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false },
         { pane: "p70", terminal: "t70", tab: "tb7", title: "zsh", name: null, focused: true, zoomed: false }], focused: { ...FOCUS, pane: "p50", terminal: null } }), m3 = w3.monitor();
     w3.fire(w3.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
     await w3.click(await w3.viaMore("top-dock"));
@@ -2510,6 +2517,9 @@ if (run110) {
   S.setShared("comet.track", { space: "spA", terminal: "tpA1", label: "&1 cargo test", at: 5 });
   await w.all(10);
   assert(A.tracked()?.terminal === "tpA1" && B.tracked() === null && L.tracked() === null, "tracking in alpha: pane A tracks, pane B and the layout are left alone");
+  // ((POLISH-2Cg) Pointed from its own @ list, so the owner is in beta, where pane B is: Herdr draws it there alone (stub.mjs
+  // drawnNow).)
+  for (const x of w.h.spaces) x.active = x.id === "spB";
   S.call(pb, "event", cx => B.nav.point("spA", "alpha", cx));
   await w.all(10); await w.all(10);
   assert(B.space?.id === "spA" && B.tracked()?.terminal === "tpA1" && w.h.shared.get("comet.track"), "pane B pointed at alpha: it tracks too, and its move cleared nothing");

@@ -62,13 +62,13 @@
  [
   "SM8-10 (finding 5) LiveCounts holding a staged picture taken for the drawn one",
   "main.js",
-  "    if (!C || C.pic !== pic || C.now !== L.now) return false;",
-  "    if (!C || C.now !== L.now) return false;"
+  "    if (!C || C.pic !== pic || (C.now !== L.now && !(BACK_LAYOUTS.has(L) && C.now > L.now))) return false;",
+  "    if (!C || (C.now !== L.now && !(BACK_LAYOUTS.has(L) && C.now > L.now))) return false;"
  ],
  [
   "SM8-11 (finding 5) LiveCounts at a staged relayout's clock taken for the drawn layout's",
   "main.js",
-  "    if (!C || C.pic !== pic || C.now !== L.now) return false;",
+  "    if (!C || C.pic !== pic || (C.now !== L.now && !(BACK_LAYOUTS.has(L) && C.now > L.now))) return false;",
   "    if (!C || C.pic !== pic) return false;"
  ],
  [
@@ -192,16 +192,16 @@
   ""
  ],
  [
-  "MOD2C1-22 (REV-MOD-2C 6) a docked pane's off-screen sleep can't be woken (shown again, up to 2 s on)",
+  "MOD2C1-22 (REV-MOD-2C 6) a docked pane's off-screen sleep can't be woken (shown again, up to 2 s on) ((POLISH-2Ce) re-aimed: the off-screen turn on lines of its own, with the zoom's opening)",
   "main.js",
-  "this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), \"sleep\"); if (stale()) return; this.wake = null; continue; }",
-  "this.hidSpell = true; await idle(cx.sleep(2000), \"sleep\"); continue; }"
+  "        await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), \"sleep\");\n        if (stale()) return;\n        this.wake = null;\n        continue;\n",
+  "        await idle(cx.sleep(2000), \"sleep\");\n        continue;\n"
  ],
  [
-  "MOD2C1-23 (REV-MOD-2C 6) a docked pane's hidden spell never marked (re-aimed MOD-2C2: any off-screen spell marked) (re-aimed MOD-2C3: the pane's spell marked without a picture too)",
+  "MOD2C1-23 (REV-MOD-2C 6) a docked pane's hidden spell never marked (re-aimed MOD-2C2: any off-screen spell marked) (re-aimed MOD-2C3: the pane's spell marked without a picture too) ((POLISH-2Ce) re-aimed: the off-screen turn on lines of its own, with the zoom's opening)",
   "main.js",
-  "cx); this.hidSpell = true; await idle(Promise.race(",
-  "cx); await idle(Promise.race("
+  "        this.nav.offScreen(this.always ?? this.pic?.space?.always, cx);\n        this.hidSpell = true;\n",
+  "        this.nav.offScreen(this.always ?? this.pic?.space?.always, cx);\n"
  ],
  [
   "MOD2C2-6 (REV-MOD-2C1 4) fail() lets the picture go without alertsMoved (the ⚠ memo keeps it until the bar draws again)",
@@ -228,10 +228,10 @@
   "    cx?.timer?.after?.(0, () => { if (!this.closed) { this.askNow(); } });"
  ],
  [
-  "MOD2C2-10 (the lead's item 8) a docked pane's spell marked only while the window is hidden (shown again by a tab or a layout switch, up to 2 s on) (re-aimed MOD-2C3: the pane's spell marked without a picture too)",
+  "MOD2C2-10 (the lead's item 8) a docked pane's spell marked only while the window is hidden (shown again by a tab or a layout switch, up to 2 s on) (re-aimed MOD-2C3: the pane's spell marked without a picture too) ((POLISH-2Ce) re-aimed: the off-screen turn on lines of its own, with the zoom's opening)",
   "main.js",
-  "cx); this.hidSpell = true; await idle(Promise.race(",
-  "cx); if (this.pic && hostWindow()?.visible === false) this.hidSpell = true; await idle(Promise.race("
+  "        this.nav.offScreen(this.always ?? this.pic?.space?.always, cx);\n        this.hidSpell = true;\n",
+  "        this.nav.offScreen(this.always ?? this.pic?.space?.always, cx);\n        if (this.pic && hostWindow()?.visible === false) this.hidSpell = true;\n"
  ],
  [
   "MOD2C2-11 (the lead's item 8) a docked pane's spell ends at any render, on screen or not (each render off screen wakes its loop)",
@@ -240,10 +240,10 @@
   ""
  ],
  [
-  "MOD2C3-P1 (REV-MOD-2C2 1) a docked pane's spell marked only with a picture (one with none, shown again, waits out its 2 s sleep)",
+  "MOD2C3-P1 (REV-MOD-2C2 1) a docked pane's spell marked only with a picture (one with none, shown again, waits out its 2 s sleep) ((POLISH-2Ce) re-aimed: the off-screen turn on lines of its own, with the zoom's opening)",
   "main.js",
-  "cx); this.hidSpell = true; await idle(Promise.race(",
-  "cx); if (this.pic) this.hidSpell = true; await idle(Promise.race("
+  "        this.nav.offScreen(this.always ?? this.pic?.space?.always, cx);\n        this.hidSpell = true;\n",
+  "        this.nav.offScreen(this.always ?? this.pic?.space?.always, cx);\n        if (this.pic) this.hidSpell = true;\n"
  ],
  [
   "SM8-31 (DOCK-2C2, the review of MOD-2C2's finding 3) closeMine lets the picture go without alertsMoved",

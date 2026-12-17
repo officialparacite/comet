@@ -526,6 +526,12 @@ class MapPart extends Part {
 const PART_AT = new Map([[TopPart, "top"], [ChipsPart, "chipsPart"], [MapPart, "map"], [InspPart, "insp"], [FilesPart, "filesPart"], [HintPart, "hint"],
   [NestPart, "nest"], [MenuPart, "menuPart"], [OverPart, "over"], [LinesPart, "lines"], [KindsPart, "kinds"], [LookPart, "lookPart"], [MomentPart, "momentPart"]]);
 const MAP_AT = new Map([[WorldPart, "world"], [LightPart, "light"], [CirclesPart, "circles"], [TailsPart, "tails"], [MetersPart, "meters"]]);
+// ((POLISH-2Cd) The layers whose drawing lives on native motion from what they drew last (lifeUi's: the rows' life, the
+// meters' run-downs and life, the files rows' life), drawn again after a spell Herdr drew none of the pane in.)
+const LIFE_LAYERS = Object.freeze(["rows", "meters", "files"]);
+// ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) The layouts drawn on a first frame back (drawnAgain): laid out before the pane came
+// back, their rows' levels are as old as they are. Held weakly: a layout gone is let go with it.)
+const BACK_LAYOUTS = new WeakSet();
 
 export class Monitor {
   constructor(cx) {
@@ -796,6 +802,17 @@ export class Monitor {
     this.nav.macLive(cx);
     // ((CRASH4) A job cut off, seen from the marks it left: undone and gone on from at once (cutOff).)
     this.cutOff(cx);
+    // ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) A docked pane off screen marks its spell here too: the loop marks it only at its
+    // own turns (as it goes to sleep), and it can sit the whole spell in comet-core's wait (--wait 20: answered when
+    // something new comes), so a pane taken away while its agent was quiet came back unmarked. Read only while none is
+    // marked (nav.onScreen: the layout, the window, the pane's tab and its zoom).)
+    // ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) And comet's own layout's copy in a hidden window, as the loop marks it at its
+    // turns: sitting in comet-core's wait on a quiet space, it came back unmarked, its first frame back the parts' last trees
+    // (the rows as bright as before the spell, the meters at their dots) until the root's size was told again.)
+    if (!this.hidSpell && (this.form === "pane" ? !this.nav.onScreen() : Boolean(this.pic) && hostWindow()?.visible === false)) this.hidSpell = true;
+    // ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) And, while a spell is marked, a docked pane behind a zoomed neighbour alone seen
+    // here (zoomSeen): Herdr renders nothing of a pane it doesn't draw, so this 1 s check is what sees the zoomed tab shown.)
+    if (this.hidSpell && this.form === "pane" && !this.closed) this.zoomSeen(cx);
     const now = Date.now();
     // ((SHARE-2C) comet.panes's records of panes Herdr no longer has let go, at most once a PANES_PRUNE_MS (nav.js).)
     if (!(now - (this.prunedAt ?? -Infinity) < PANES_PRUNE_MS)) { this.prunedAt = now; prunePanes(); }
@@ -886,27 +903,45 @@ export class Monitor {
   // let go by the first render back, seenAgain) marks the rows' spell too, each time it's set (unseenMark: under Settings ›
   // Show › Busy folders open only).)
   get hidSpell() { return this.hidOn; }
-  set hidSpell(v) { this.hidOn = v; if (v) this.unseenMark(); }
+  set hidSpell(v) { this.hidOn = v; if (v) { this.unseenMark(); this.awayDraw(); } }
+  // ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) The meters' part asked to draw again once a spell, as it's marked: Herdr renders
+  // nothing of a pane it doesn't draw, so the part renders in the pane's first frame back, after that frame's first render
+  // has marked their records (seenAgain's drawnAgain), and each meter is drawn at the life it has left from that first frame.
+  // A spell with nothing new (an agent gone quiet) dirtied nothing: its first frame back drew the part's last tree, every
+  // running meter its run-down's end, a dot, for the rest of its row's life.) ((POLISH-2Cd, REV-POLISH-2Cb's issue 4) The
+  // rows' and the files rows' parts too, whose life divs dim natively (a dying row's bulb): drawn from the marks too; and the
+  // rows' render plans the life timer again, which a spell let go (lifeTimer does nothing off screen).)
+  awayDraw() {
+    if (this.awayDrawn || this.closed) return;
+    this.awayDrawn = true;
+    this.lifeDraw(new Set(LIFE_LAYERS));
+    // ((POLISH-2Cf, the lead's item 6) And the parts that draw what the pane counts (the bar and its chips, the strips, the kinds
+    // menu): drawnAgain's step works their counts out again for the first frame back, which a part nothing dirtied would
+    // paint from its last tree.)
+    if (this.L?.mode === "tree") { const key = { key: this.pk }; this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key); }
+    // ((POLISH-2Cg, REV-POLISH-2Ce's Nit 5) And the flow's tails and heads: drawnAgain's step works the flow out to now (a cable
+    // whose rest's fade ran meanwhile gone, one mid-fade at its level), which their parts' last trees would paint as it was.)
+    if (this.L?.mode === "tree") { const key = { key: this.pk }; this.mapPart?.tails?.set_props(key); this.mapPart?.circles?.set_props(key); }
+  }
+  // ((POLISH-2Cd) The parts of the layers in DUE (LIFE_LAYERS' names) asked to draw.)
+  lifeDraw(due) {
+    const part = this.mapPart, key = { key: this.pk };
+    if (due.has("rows")) part?.world?.set_props(key);
+    if (due.has("meters")) part?.meters?.set_props(key);
+    if (due.has("files") && this.L?.mode === "tree") this.filesPart?.set_props(key);
+  }
   seenAgain(cx) {
     // ((MERGE-2M2c2) A render of the copy or a part: the draw asked for has come (frameless()).)
     this.drawAsked = null;
     // ((MOD-2C2, the lead's item 8) A docked pane's spell ends only once it's on screen again (its tab shown, not comet's
-    // own layout, the window shown): a render while it's still off screen (Herdr renders a copy whose reads changed)
-    // neither asks nor wakes its loop. Its reads (nav.onScreen) only while a spell is marked.)
+    // own layout, the window shown): a render while its reads still say it's off screen neither asks nor wakes its loop. Its
+    // reads (nav.onScreen) only while a spell is marked. ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Herdr renders no copy it isn't
+    // drawing (v0.1.21 src/window.rs:5146, :5122; a refresh off screen only marks the view stale: crates/herdr-shell/src/
+    // view.rs:159-162), so what a spell needs done off screen is done by the copy's timers: loopCheck's zoomSeen.)
     if (this.hidSpell && this.form === "pane" && !this.closed && !this.nav.onScreen()) return;
     if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;
     this.hidSpell = false;
-    // ((POLISH-2Cc, REV-POLISH-2C's issue 2) Every meter's run-down drawn again from its true age: Herdr keeps an element's
-    // motion only while each frame draws it (gpui-base motion.rs: keyed state lives only while its element renders), so on
-    // the first frame back every meter is a new element and takes its first value at once. One drawn in its run-down (its
-    // `run:` record: the dot over the time its row had left) showed its dot at once for the rest of its row's life, where
-    // its bar should read that time as a share of Row life (up to 34% at the 10 s default; 13 meters on his reel, ~/.ssh's
-    // among them, 10 of them begun before the pane went). Each record marked BACK (its run-down not begun): treedraw.js
-    // listMeters draws the meter at the life it has left now (a running one its row's level, one held its own run's end),
-    // then runs it down a render later (LATER_MS), as a meter new now: within a dot's width of an unbroken run-down.
-    // COUNTS-2C's cut rule (renderCut) lets go only those with no run-down yet. (`/` has none: listMeters skips the pinned
-    // row.))
-    if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === "string" && k.startsWith("run:") && r) { r.dur = null; r.back = true; }
+    this.drawnAgain(cx);
     // ((BUSY-2Cd) A spell marked under Settings › Show › Busy folders open (unseenMark): its takes stay at once through this
     // first frame back only (to the next turn: a timer), as a late picture's rows light at once; from the next frame every
     // move goes as before. The switch turned off since: unmarked now.)
@@ -915,6 +950,101 @@ export class Monitor {
     // ((MOD-2C1, REV-MOD-2C finding 6) And no pace wait before it (the loop woken from its sleep would else wait out the
     // pace after the last picture: up to 250 ms, 500 at the safety limit's step 1).)
     cx?.timer?.after?.(0, () => { if (!this.closed) { this.paceOn = false; this.askNow(); } });
+  }
+  // ((POLISH-2Cf, REV-POLISH-2Cd's issue 7; POLISH-2Cg, REV-POLISH-2Ce's issue 2) Off screen behind a zoomed neighbour alone
+  // (nav.js zoomAlone), as loopCheck's 1 s timer sees it while a spell is marked (Herdr renders no copy it isn't drawing, so no
+  // render sees it): the 25 s rule's clock let go now, and a space not open (an earlier tab spell stopped it, or never opened)
+  // opened now, the loop woken from its 2 s sleep. Both waited for the loop's next off-screen turn, every 2 s: a look at the
+  // zoomed tab shorter than a turn left the clock running (a later tab spell then stopped recording up to all its 25 s early),
+  // and recording began again up to 2 s after the tab came back with its terminal zoomed. Now within a second of either; a
+  // look under a second that falls between two checks is still missed.)
+  zoomSeen(_cx) {
+    if (!this.nav.zoomAlone()) return;
+    this.nav.offSince = null;
+    if (this.closed || !this.nav.mayOpen()) return;
+    this.wake?.();
+  }
+  // ((POLISH-2Cc, REV-POLISH-2C's issue 2) Every meter's run-down drawn again from its true age: Herdr keeps an element's
+  // motion only while each frame draws it (gpui-base motion.rs: keyed state lives only while its element renders), so on
+  // the first frame back every meter is a new element and takes its first value at once. One drawn in its run-down (its
+  // `run:` record: the dot over the time its row had left) showed its dot at once for the rest of its row's life, where
+  // its bar should read that time as a share of Row life (up to 34% at the 10 s default; 13 meters on his reel, ~/.ssh's
+  // among them, 10 of them begun before the pane went). Each record marked BACK (its run-down not begun): treedraw.js
+  // listMeters draws the meter at the life it has left now (a running one its row's level, one held its own run's end),
+  // then runs it down a render later (LATER_MS), as a meter new now: within a dot's width of an unbroken run-down.
+  // COUNTS-2C's cut rule (renderCut) lets go only those with no run-down yet. (`/` has none: listMeters skips the pinned
+  // row.))
+  // ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) From the first render back after a spell (seenAgain), or from the root's size
+  // told again (sized: Herdr's sign that it drew none of the pane for a frame or more, a spell too short for any mark). The
+  // meters' part asked to draw (a 0 ms timer: once this frame is drawn) unless it draws in this frame (lifeUi): a part
+  // nothing dirtied would paint its last tree as new elements. BACKFRESH: done for this frame (sized's check).)
+  // ((POLISH-2Cd, REV-POLISH-2Cb's issue 4) And each layer's life records (lifeWas: the rows', the meters' and the files
+  // rows' targets drawn last) marked BACK: a dying row's div, new now, starts from its share of the way down (life.js
+  // lifeOf), not at its end's level; the rows and the files rows asked to draw too.)
+  // ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) And the rows' brightness on from there. A row's level is its layout's (life.js
+  // rowLevel: its ticks a second on), and the layouts that move it each second while anything lives (keepFading) stop off
+  // screen: nothing started them again on the way back (an answer with nothing new lays out nothing), so a quiet space's
+  // rows stayed as bright as before the spell until the next death (0.30 over their life 3 s on, after 3 s away). Started
+  // again from the 0 ms timer: the first layout a second on. And the layout drawn now marked (BACK_LAYOUTS): until the next
+  // one, each life layer reads its rows' levels as of now (lifeUi's aged), the level a layout made now would give, so the
+  // first frame back (every div new: its target at once) is right; the next layout's fall glides on from there, where it
+  // glided from the level before the spell (0.165 over its life at the first layout, a second back).)
+  // ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) And the flow at now first (flowCatch): its frames stop off screen, so its clock
+  // stayed where the pane went, and the waits that fell due meanwhile (the pulses on their way then) were still waits: the
+  // rows they renew, and their folders, drawn as before the spell (+0.09 over their life on the first frame back, +0.145 a
+  // second on, +0.249 on his reel) until the first layout stepped it. Its frames go on from the 0 ms timer, which draws what
+  // the step lit that this frame's parts didn't take in (flowRowsDue: the files Inspector's held rows, the chips' counts).)
+  drawnAgain(cx) {
+    if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === "string" && k.startsWith("run:") && r) { r.dur = null; r.back = true; }
+    for (const map of Object.values(this.lifeWas ?? {})) if (map instanceof Map) for (const rec of map.values()) if (rec && typeof rec === "object") rec.back = true;
+    if (this.L) BACK_LAYOUTS.add(this.L);
+    // ((POLISH-2Cg, REV-POLISH-2Ce's issue 1; its trial fix) ASKED: whether awayDraw asked the parts that draw the counts to draw
+    // this spell (a spell marked); CAUGHT: whether flowCatch stepped the flow and so worked the counts out again.)
+    const asked = this.awayDrawn === true, caught = this.flowCatch();
+    // ((POLISH-2Cg, item 4) A row whose life ran out while away, on this layout: the files Inspector's rows described again
+    // without its files before the first frame back draws them (filesDescribe), as the counts leave them out (counts).)
+    if (this.filesPart && this.treeOn() && this.deadOnBack()) this.F = this.filesDescribe();
+    this.awayDrawn = false;
+    this.backDue = new Set(LIFE_LAYERS);
+    this.backFresh = true;
+    cx?.timer?.after?.(0, tcx => {
+      this.backFresh = false;
+      const due = this.backDue;
+      this.backDue = null;
+      if (!this.closed && this.pic && tcx?.timer) { this.keepFading(tcx); this.flowNext(tcx); if (this.flow && this.L?.mode === "tree" && this.flowRowsDue(this.flow)) this.flowRowsShow(tcx); }
+      // ((POLISH-2Cg; REV-POLISH-2Ce's trial fix) A spell no mark saw (one under a frame, or with nothing moving) whose step
+      // moved the counts on: the bar, its chips, the strips and the kinds menu drawn now, as awayDraw asks them in a marked one
+      // (flowRowsShow finds nothing due: the step took the changes in already).)
+      if (caught && !asked && !this.closed && this.L?.mode === "tree") { const key = { key: this.pk }; this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key); }
+      if (this.closed || !due?.size) return;
+      this.lifeDraw(due);
+    });
+  }
+  // ((POLISH-2Cf) The flow stepped to now without a frame (as a frame steps it, nothing drawn: what it changed is drawn by its
+  // next frame, or by the render going on): what's still on its way at now waits, nothing else. Not in a spell marked under
+  // Settings › Show › Busy folders open (rowmove.js unseenTo): BUSY-2Cd steps its flow in the spell's turns and keeps the work
+  // of rows shown by a step out of the first renders back (flowRowsShow's warmRows, from a timer); a step here, in the first
+  // render, made the rows' render work out their kinds and places (busy2c on his reel, frameless: 6 rows' kinds).)
+  flowCatch() {
+    const F = this.flow;
+    if (!F || this.closed || this.L?.mode !== "tree" || this.list?.rowMove?.unseenTo === Infinity) return false;
+    const now = this.flowNow();
+    if (!(now > F.now)) return false;
+    F.geo(this.flowG(), now);
+    F.step(now);
+    // ((POLISH-2Cf, the lead's item 6) And what the pane counts by the flow's clock worked out again from that step, before the
+    // first frame back draws it: the chips' counts and the ⚠ chip's (counts, alertCount: a change held for a light that came
+    // meanwhile let go) and the files Inspector's rows (held back for their light: filesFollow), so the bar, the strips and the
+    // Inspector draw them with the rows from that frame (awayDraw asked their parts to draw). They were worked out at the
+    // flow's frames alone, outside renders: the first frame back drew the counts held (2ff40135: the write chip 3 for 6, ⚠ 0
+    // for 1, the files strip 3 for 7), and before the flow was stepped back until the next take (the gates' docked pane: one
+    // or two files short for 1.1-1.2 s after a comet/RAM switch). Cheap (the held changes and the rows held: LiveCounts.shown,
+    // filesFollow); the files rows only when some were held.)
+    if (F.took === this.L) {
+      this.counts(true); this.alertCount(true);
+      if (this.filesHeldBack && this.filesPart && this.treeOn()) this.F = this.filesDescribe();
+    }
+    return true;
   }
   cutSeen(cx) {
     if (this.swap) this.swapCut = stageOut(this) ?? true;
@@ -1120,7 +1250,29 @@ export class Monitor {
       // the window hidden): shown again by a tab or a layout switch it asks at once too (seenAgain, once it's on screen:
       // Herdr renders the copy then), not up to 2 s on.) ((MOD-2C3, REV-MOD-2C2 finding 1) With a picture or without one (the
       // engine stopped while it was shown, a new copy after a reload): without, it waited out its sleep, up to 2 s.)
-      if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) return; this.wake = null; continue; }
+      if (this.form === "pane" && !this.nav.onScreen()) {
+        this.nav.away = true;
+        this.nav.offScreen(this.always ?? this.pic?.space?.always, cx);
+        this.hidSpell = true;
+        // ((POLISH-2Ce, the lead's call on REV-POLISH-2Cc's issue 3) Behind a zoomed neighbour alone its space is recorded
+        // (nav.js zoomAlone): one an earlier spell stopped (another tab shown 25 s), or not opened yet, is opened now, not at
+        // the unzoom, and the hint says since when once the pane is seen (its trouble too, as then). Nothing is asked or drawn
+        // meanwhile: what comet-core records comes with the first ask back (--after: every place since).)
+        // ((MERGE-2M2l, joining POLISH-2Ce's zoom with FIX-2Ch/2Cl's round) Not Init while its round is to run or its close
+        // is owed (macPending, Nav macOwe): the round turns off first what comet-core recorded past a view's end, so Init's
+        // next view opens nothing before it (the round once the pane is on screen, below, or by a copy that lives on: Nav
+        // macLive; then the zoom's opening, at the loop's next turn).)
+        if (this.nav.zoomAlone() && this.nav.mayOpen() && !(isMac(this.space?.id) && (macPending() || this.nav.macOwe))) {
+          const { a, wait } = await idle(this.nav.open(cx), "ask");
+          if (stale() || this.nav.done) return;
+          if (this.macGone(a, cx)) return;
+          if (wait) { await idle(cx.sleep(wait), "sleep"); if (stale()) return; continue; }
+        }
+        await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), "sleep");
+        if (stale()) return;
+        this.wake = null;
+        continue;
+      }
       // ((FIX-2Ch, REV-FIX-2Cc's issue 1; the lead's call) Init while comet.mac's mark for its round is there (a view of it
       // ended, and no copy that lived on has run it yet: Init's next view, or one before the round's time): the round
       // first (macGated: what comet-core lists turned off), so nothing it recorded before that end is opened, asked or
@@ -1179,8 +1331,12 @@ export class Monitor {
       if (this.nav.away) {
         this.nav.away = false;
         this.asap = true;
-        // ((F3) Stopped while off screen: recorded again from now, the hint line says since when.)
-        if (this.nav.backOnScreen()) { this.since = { text: `Recording ${shown(this.space?.name ?? "the space")} again since ${hhmm(Date.now())}: comet stopped while this pane was off screen`, until: Date.now() + SINCE_MS }; this.showHint(true); }
+        // ((F3) Stopped while off screen: recorded again from now, the hint line says since when.) ((POLISH-2Ce) From when it was
+        // opened again after that: behind a zoomed neighbour that was before this first turn back (openAt).)
+        const closed = this.nav.backOnScreen();
+        // ((POLISH-2Cf) Opened again at the very time of the close or after it: a zoomed tab shown right as the close went
+        // out opens at once now (zoomSeen).)
+        if (closed) { const at = Number(this.nav.openAt) >= closed ? this.nav.openAt : Date.now(); this.since = { text: `Recording ${shown(this.space?.name ?? "the space")} again since ${hhmm(at)}: comet stopped while this pane was off screen`, until: Date.now() + SINCE_MS }; this.showHint(true); }
       }
       // While the window isn't on screen the space stays open, asked slowly.
       // ((CRASH3, the crash-fix2 review's L2) Checked again after it: a loop restarted meanwhile (loopCheck, after a Mac sleep)
@@ -2957,6 +3113,10 @@ export class Monitor {
     // plain `/`).)
     const F = this.flow, took = F?.took ?? null, now = F && took === L ? F.now : this.now();
     if (took !== L && this.countsShown !== undefined) return this.countsShown;
+    // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back (BACK_LAYOUTS), the live files as of now (LiveCounts.take
+    // of the same picture again: only what ran out is let go), so a file whose row's life ran out while away isn't counted
+    // while its row is drawn dead (life.js lifeOf), until its death's layout or the next take.)
+    if (BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) { k.n = this.liveCounts.take(p, t, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, null); k.asOf = t; k.took = undefined; } }
     if (k.took === undefined || k.took !== took || (due && now >= k.next)) {
       const C = this.liveCounts;
       // ((FIX-2Ce, item 1) A fresh count for a view that moved, taken before the flow had taken its layout: its held files
@@ -3163,15 +3323,18 @@ export class Monitor {
     // ((MOD-2C4g, REV-MOD-2C4f's finding 1) By the flow's clock once it has taken L, as counts'.)
     const took = L ? this.flow?.took ?? null : null, now = L && took === L ? this.flow.now : this.now();
     if (L && took !== L && this.alertsShown !== undefined) return this.alertsShown;
+    // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back, an alert's file counts while its row lives as of now
+    // (BACK: counts' clock there), as its row is drawn.)
+    const back = L && BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now) ? Math.max(L.now, this.now()) : null;
     // ((MOD-2C4f) A held alert's row lighting moves it on only when DUE says, as counts'.)
-    if (c && c.p === p && c.L === L && c.took === took && !(due && now >= c.next)) return c.n;
+    if (c && c.p === p && c.L === L && c.took === took && !(due && now >= c.next) && (back === null || c.asOf === back)) return c.n;
     const C = L ? this.liveCounts : null, waits = L ? this.pathWaits(L) : null;
     // ((ALERT-2Cc, the lead's rule, Dec 15) An alert's file counts while it's drawn as one: its touch that's more than a
     // details read living (the layout's L.alarms; a change whose row's light waits as it was: LiveCounts.alarmShown, by
     // that entry's own touches alone, the picture's alerts being the change's), so a later ls -la or prompt stat of it
     // counts none.)
     const lit = L ? this.litFn() : null, old = L ? this.heldAlarmEnd(L, lit) : null;
-    const lives = C ? q => C.alarmShown(q, L.now, waits, now, L.alarms ?? null, old) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floorFor(shared(FLOOR_KEY), p?.at ?? Date.now()));
+    const lives = C ? q => C.alarmShown(q, L.now, waits, now, L.alarms ?? null, old) && (back === null || C.lives(q, back)) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floorFor(shared(FLOOR_KEY), p?.at ?? Date.now()));
     // ((SHOW-M8, the review of SHOW-M7's finding 6) The alerts' files sorted out once a picture (tabs.js alertPaths: a
     // death's layout, up to 30 a second with Busy folders open, sorted every alert again), the lives pass a layout.)
     // ((TRACK-2C) A narrowed view's: only the alerts its target raised (lens.js narrowLens), kept with its target's key.)
@@ -3183,7 +3346,7 @@ export class Monitor {
     const n = alertFiles(p, lives, P);
     let next = Infinity;
     if (C && waits !== null) for (const q of P.files) { const at = C.heldTo(q, waits); if (at !== null && at > now && at < next) next = at; }
-    this.alertsFor = { p, L, P, n, took, next, ak };
+    this.alertsFor = { p, L, P, n, took, next, ak, asOf: back };
     if (!L || took === L) this.alertsShown = n;
     return this.alertsFor.n;
   }
@@ -3629,7 +3792,7 @@ export class Monitor {
     cx.timer.after(1000, cx => {
       this.fading = false;
       if (this.closed || !this.pic) return;
-      if (hostWindow()?.visible === false || !this.nav.onScreen()) return;
+      if (this.offSeen()) return;
       // (LAG: not during a drag, a wheel or a pinch of the map ((S2A) or a scroll of the list): a second later.)
       if (this.gesture() || this.stagingNow()) { this.keepFading(cx); return; }
       // ((S2C) In stages when heavy: relaySoon.)
@@ -4737,6 +4900,18 @@ export class Monitor {
   // (Moving dots: settings' grid_motion, off by default; the monitor off screen: its window hidden, a pane's tab not shown.)
   motion() { return this.filters?.settings?.grid_motion === true; }
   offScreen() { return hostWindow()?.visible === false || !this.nav.onScreen(); }
+  // ((POLISH-2Cg, REV-POLISH-2Ce's issue 1) Off screen (offScreen) as one of the copy's own timers finds it (the flow's frames,
+  // the life timer, the fade's second; never a render): its spell marked then (hidSpell), as loopCheck marks it at its 1 s
+  // checks and the loop at its turns. Herdr renders nothing of the pane meanwhile, so a look away under a second that fell
+  // between two checks while the loop waited on comet-core came back unmarked: no part was asked to draw (awayDraw), the first
+  // frame back drew every part's last tree, and the step back (flowCatch, from the root's size told again) moved the counts on
+  // with nothing told to draw them: the strip's chips, its ⚠ and its files count held for about a second (write 3 for 6, ⚠ 0
+  // for 1, files 3 for 7). While an agent works the flow's frames (every 16 ms while anything moves) find it within a frame.)
+  offSeen() {
+    if (!this.offScreen()) return false;
+    if (!this.hidSpell && !this.closed && (this.form === "pane" || this.pic)) this.hidSpell = true;
+    return true;
+  }
   // ((MERGE-2M2c2, HARNESS-6C §2) A draw asked for (a new picture taken; a relayout alone, a row's death, doesn't count: no
   // new picture, little work): when, unless one is waiting already (the oldest not drawn yet counts), and how many new
   // pictures came after it (drawMore); any render of the copy or a part lets it go (seenAgain).)
@@ -4770,7 +4945,12 @@ export class Monitor {
     // render, so the render asked again found them and drew those meters run down already (a new element takes its first
     // value at once): a renewed file's meter a dot for its whole Row life. Without them it draws them at their level
     // first, then runs them down, as a render that wasn't cut does.)
-    if (view?.constructor === MetersPart && this.metersWas) for (const [k, r] of [...this.metersWas]) if (typeof k === "string" && k.startsWith("run:") && r && r.dur == null) this.metersWas.delete(k);
+    // ((POLISH-2Cd, REV-POLISH-2Cb's issue 2) Marked BACK instead (seenAgain's mark: drawn at the life they have left by
+    // their end now, then run down a render on): let go, the first meters render back after a spell, cut, lost every mark
+    // (each record there has no `dur`), and the render asked again drew each running meter at the layout's level, as old as
+    // the spell (361.8 px for a true 239.9), a held one as a still bar at its goal from before it. One new in a cut render
+    // with no spell gets its level now, which the layout's approximates.)
+    if (view?.constructor === MetersPart && this.metersWas) for (const [k, r] of [...this.metersWas]) if (typeof k === "string" && k.startsWith("run:") && r && r.dur == null) r.back = true;
     if (twice) this.cutTwice = true;
     if ((view !== now || twice) && now !== this.root) this.root?.cutAsk(cx);
   }
@@ -4900,9 +5080,13 @@ export class Monitor {
     return el;
   }
   listMetersNow(cx) {
-    const P = this.list.places(), fade = this.fadeHook(), life = this.lifeUi("meters", cx);
-    const meters = listMeters(this.L, this.list.geo(), P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,
-      built: this.list.built ?? this.list.window(), pinned: this.list.pinned(), goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null });
+    const P = this.list.places(), fade = this.fadeHook(), life = this.lifeUi("meters", cx), G = this.list.geo();
+    // ((POLISH-2Ch, REV-POLISH-2Ce's Nit 6) While the layout glides to a new size: each row's box on its way (list.js drawBox),
+    // and the glide's frames asked to draw the meters again while one steps with its row (treedraw.js listMeters).)
+    const boxAt = this.list.gliding?.() ? (k, t) => this.list.drawBox(k, t) : null;
+    const meters = listMeters(this.L, G, P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,
+      built: this.list.built ?? this.list.window(), pinned: this.list.pinned(), goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null,
+      boxAt, stepped: () => { this.list.metersStep = true; } });
     pruneWas(this.metersWas, this.L);
     this.list.moveNext(cx);
     // (The meters in their scrolling layer, and the pinned `/` with its pointing level and life: list.js metersEl.)
@@ -5229,6 +5413,10 @@ export class Monitor {
   // each keeps the targets it drew last, so a fall glides, a rise is at once and a dying row's div new there starts its
   // way down a render later). The rows' layer (CX given) plans the one timer from it: lifeNext.)
   lifeUi(layer, cx = null) {
+    // ((POLISH-2Cd) This layer drawn after its records were marked back (drawnAgain): its first render back done. (POLISH-2Cf)
+    // FIRST: this render is that one (life.js lifeOf draws a row new then as of now, too).)
+    const first = this.backDue?.has(layer) === true;
+    this.backDue?.delete(layer);
     const L = this.L;
     if (L?.mode !== "tree") return null;
     const T = this.filters.ticks();
@@ -5238,14 +5426,27 @@ export class Monitor {
     this.lifeWas[layer] = put;
     const held = this.lifeHolds();
     let soon = false;
+    // ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) A layout drawn on a first frame back, still the one drawn (BACK_LAYOUTS): its rows'
+    // levels read as of now, its age (a share of Row life) taken off each (life.js rowLevel's AGED).)
+    const aged = BACK_LAYOUTS.has(L) && Number.isFinite(L.now) ? Math.max(0, this.now() - L.now) / ((Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000) : 0;
     // ((ALERT-2Cc) LIT: the lights' rule, for when an alert's look ends (life.js nextLife's redNextOf).)
-    const u = { now: this.now(), ends: this.lifeFn ? this.litEnds(L, endsOf(L, this.lifeFn)) : null, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)), lit: this.litFn(),
-      holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(),
+    // ((POLISH-2Cg, item 7) ENDS0: the layout's own ends, before the lights the flow took since (life.js lifeOf's `lit`).)
+    const ends0 = this.lifeFn ? endsOf(L, this.lifeFn) : null;
+    const u = { now: this.now(), ends: ends0 ? this.litEnds(L, ends0) : null, ends0, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)), lit: this.litFn(),
+      holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(), aged, life: (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, first,
       later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } },
       // ((FP2) A dying row's next loop joins at its window's middle: the rows drawn again then (the one life timer).)
       soon: ms => { if (cx && ms > 0) this.lifeTimer(cx, ms, false); } };
     if (layer === "rows") { this.lifeHeldDrawn = held.tree; this.lifeU = u; if (cx) this.lifeNext(cx, u); }
-    if (layer === "files") this.lifeFilesHeld = held.files;
+    if (layer === "files") {
+      this.lifeFilesHeld = held.files;
+      // ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) A files row whose tree row's light waits drawn as before too, as the tree's rows
+      // and meters are (treedraw.js: rowWaits): by the flow's waits as filesFollow holds those rows (once it has taken this
+      // layout). It took its layout's level at the take, a second before its tree row lit (+0.13 over its life as before its
+      // touch), and on a first frame back its light's, still on its way (+0.09).)
+      const F = this.flow, W = F && F.took === L && !F.first && typeof F.lightWaits === "function" ? F.lightWaits(F.now) : null;
+      if (W?.size) u.waits = key => W.has(key);
+    }
     return u;
   }
   // ((BUSY-2Cb) Each row's end (life.js endsOf, with the lights the flow took: litEnds) for the layout now, worked out once a
@@ -5337,6 +5538,26 @@ export class Monitor {
     // in the frame before (a row goes at most that much later), not one or two of them.)
     if (ev) this.lifeTimer(cx, ev.death ? Math.max(ev.at - u.now + LIFE_PAST, (this.deathAt ?? -Infinity) + DEATH_EVERY_MS - Date.now()) : ev.at - u.now, ev.death);
   }
+  // ((POLISH-2Cg, item 4) Whether the layout drawn is one drawn on a first frame back (BACK_LAYOUTS) with a row whose life has
+  // run out by now (its end, the lights taken: lifeEnds), which it draws dead until its death's layout or the next take.)
+  deadOnBack() {
+    const L = this.L;
+    if (L?.mode !== "tree" || !BACK_LAYOUTS.has(L)) return false;
+    const ends = this.lifeEnds(), now = this.now();
+    if (!ends) return false;
+    for (const r of L.rows ?? []) if (lives(r) && r.ticks > 0 && ends.get(r.key) <= now) return true;
+    return false;
+  }
+  // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back whose death's layout waits: the rows, meters and files rows
+  // drawn again (those whose life ran out drawn dead: life.js lifeOf), the files Inspector's rows described again without
+  // theirs, and the bar, its chips, the strips and the kinds menu drawn with the counts as of now (counts, alertCount).)
+  deadDraw(cx) {
+    if (this.closed || this.L?.mode !== "tree") return;
+    this.canvas.redraw({ world: true }, cx);
+    if (this.filesPart && this.treeOn()) { this.F = this.filesDescribe(); this.filesRedraw(); }
+    const key = { key: this.pk };
+    this.mapPart?.meters?.set_props(key); this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key);
+  }
   lifeTimer(cx, ms, death) {
     if (!cx?.timer || this.closed) return;
     const wait = Math.max(16, Math.round(ms)), due = Date.now() + wait;
@@ -5346,9 +5567,11 @@ export class Monitor {
     cx.timer.after(wait, cx => {
       if (gen !== this.lifeGen) return;
       this.lifeDue = null;
-      if (this.closed || !this.pic || this.L?.mode !== "tree" || this.offScreen()) return;
+      if (this.closed || !this.pic || this.L?.mode !== "tree" || this.offSeen()) return;
       // (LAG: not during a drag, a wheel or a pinch of the map ((S2A) or a scroll of the list): a little later.)
-      if (this.gesture() || this.stagingNow()) { this.lifeTimer(cx, 250, death); return; }
+      // ((POLISH-2Cg, item 4) A death's layout waiting so on a layout drawn on a first frame back (a take staged first, as the
+      // gate's after its 180 s spell): the rows whose life ran out drawn dead now and the counts without them (deadDraw).)
+      if (this.gesture() || this.stagingNow()) { if (death && BACK_LAYOUTS.has(this.L)) this.deadDraw(cx); this.lifeTimer(cx, 250, death); return; }
       // ((S2C) In stages when heavy: relaySoon.)
       if (death) { this.lifeAfter = this.now(); this.deathAt = Date.now(); this.relaySoon(cx); }
       else { this.canvas.redraw({ world: true }, cx); if (this.filesPart) this.filesRedraw(); }
@@ -5570,7 +5793,7 @@ export class Monitor {
     this.flowWait = true;
     cx.timer.after(FRAME_MS, cx => {
       this.flowWait = false;
-      if (this.closed || this.L?.mode !== "tree" || this.flow !== F || this.offScreen()) return;
+      if (this.closed || this.L?.mode !== "tree" || this.flow !== F || this.offSeen()) return;
       const was = F.moving(F.now), now = this.flowNow();
       F.geo(this.flowG(), now);
       F.step(now);
@@ -6050,7 +6273,9 @@ export class Monitor {
     if (L?.mode !== "tree" || !pic || !cx?.timer || F.good || F.typing || this.tracked()) return false;
     this.counts();
     const C = this.liveCounts;
-    if (!C || C.pic !== pic || C.now !== L.now) return false;
+    // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back the live files are counted as of now (counts), so their
+    // clock may be past the layout's.)
+    if (!C || C.pic !== pic || (C.now !== L.now && !(BACK_LAYOUTS.has(L) && C.now > L.now))) return false;
     // ((SHOW-M8, the review of SHOW-M7's finding 2) A staged picture or relayout begun before the click begins again from
     // its visible set with the new chips, as relayout() has it: committed between the two turns with the old chips', it
     // would put their dims and cables back.)
@@ -7032,7 +7257,11 @@ export class Monitor {
     const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesLens(this.L), log: logOf(this.pic, this.filters?.health) }) : [];
     const all0 = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [];
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the tree's rows show them: filesFollow.)
-    const all = this.treeOn() ? this.filesFollow(all0) : all0, rows = this.filesHeld(on ? this.filesLive(all) : all);
+    // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back, a file whose tree row's life ran out (its end, the lights
+    // taken, as of now) left out, as its row is drawn dead (life.js lifeOf) until its death's layout or the next take.)
+    const L = this.L, ends = this.treeOn() && BACK_LAYOUTS.has(L) ? this.lifeEnds() : null, t = this.now();
+    const alive = f => { const r = ends ? rowFor(L, f?.path) : null, e = r ? ends.get(r.key) : undefined; return !(e <= t); };
+    const all1 = this.treeOn() ? this.filesFollow(all0) : all0, all = ends ? all1.filter(alive) : all1, rows = this.filesHeld(on ? this.filesLive(all) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
     // ((FIX) The line fixed in the middle, in a column and slid out alike (the owner's choice in the design questions; the
     // lead's corrected bullet, Dec 12 ~04:30): P3's halfRide and P3b's halfFit reverted. Slid out, its live half lists every
@@ -7533,6 +7762,12 @@ export class Monitor {
     this.zoom = z;
     this.winW = w;
     this.winH = Number(size.height) / z;
+    // ((POLISH-2Cd, REV-POLISH-2Cb's issue 1) The same size told again: Herdr tells a size at an element's first layout and
+    // keeps it in that element's keyed state (herdr-shell materialize.rs observe_size), which it dropped while it drew none
+    // of this pane, so this is the pane's first frame back after a spell, however short (loopCheck marks one only at its
+    // second's checks; the loop at its turns). Every element is new then: drawnAgain, unless that frame's first render did
+    // it (BACKFRESH).)
+    if (Math.abs(old - w) <= 0.5 && Math.abs(hWas - this.winH) <= 0.5 && !this.backFresh && !this.closed) { if (this.hidSpell) this.seenAgain(cx); else this.drawnAgain(cx); }
     if (Math.abs(old - w) > 0.5) { cx.notify(); this.over?.set_props({ key: this.pk }); this.refresh({ top: true, insp: true, hint: true }, cx); }
     // ((U1) A pane as wide as PANE_SIDE or no longer: its Inspector shown or not at first, its lines with it.)
     if (this.form === "pane" && (old >= PANE_SIDE) !== (w >= PANE_SIDE)) { this.over?.set_props({ key: this.pk }); this.lines.set_props({ key: this.pk }); this.portsMoved(); }

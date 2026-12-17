@@ -689,6 +689,9 @@ export class List {
     }
     const key = { key: this.m.pk }, part = this.m.mapPart;
     part?.tails?.set_props(key); part?.circles?.set_props(key); this.m.lines?.set_props(key);
+    // ((POLISH-2Ch, REV-POLISH-2Ce's Nit 6) And the meters while one steps with its row (treedraw.js listMeters: its render
+    // marks it), the landing's frame too, where its run-down starts.)
+    if (this.metersStep) { this.metersStep = false; part?.meters?.set_props(key); }
     if (!still) this.glideNext(cx);
   }
   // ---------------------------------------------------------------- drawing

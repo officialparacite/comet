@@ -104,14 +104,14 @@
  [
   "R2FC17 a resting cable never starts to fade by frames",
   "flow.js",
-  "for (const c of this.cables) if (c.running && c.ends == null && Number.isFinite(c.at) && now - c.at > REST_MS) { c.ends = Math.max(now, c.born + GROW_MS); this.changed = true; }",
-  "for (const c of this.cables) if (false) { c.ends = Math.max(now, c.born + GROW_MS); this.changed = true; }"
+  "for (const c of this.cables) if (c.running && c.ends == null && Number.isFinite(c.at) && now - c.at > REST_MS) { c.ends = Math.max(c.at + REST_MS, c.born + GROW_MS); this.changed = true; }",
+  "for (const c of this.cables) if (false) { c.ends = Math.max(c.at + REST_MS, c.born + GROW_MS); this.changed = true; }"
  ],
  [
   "R2FC18 a resting cable's fade starts late",
   "flow.js",
-  "now - c.at > REST_MS) { c.ends = Math.max(now, c.born + GROW_MS); this.changed = true; }",
-  "now - c.at > REST_MS) { c.ends = Math.max(now + GONE_MS, c.born + GROW_MS); this.changed = true; }"
+  "now - c.at > REST_MS) { c.ends = Math.max(c.at + REST_MS, c.born + GROW_MS); this.changed = true; }",
+  "now - c.at > REST_MS) { c.ends = Math.max(c.at + REST_MS + GONE_MS, c.born + GROW_MS); this.changed = true; }"
  ],
  [
   "R2FC19 a layout drops a resting drawn cable at once",

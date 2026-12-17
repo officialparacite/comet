@@ -19,13 +19,16 @@ import { readFileSync, writeFileSync, readdirSync, mkdtempSync, rmSync, existsSy
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { world, S, loadMod, MOD } from "./harness.mjs";
+import { world, S, loadMod, MOD, herdrDrawsAll } from "./harness.mjs";
 // ((SAME-2C) Comet's own work timed on the clock this scene moves (the harness's Date.now), never the machine's:
 // changes.js applies an answer in slices of APPLY_SLICE_MS by performance.now, so on a busy machine a slice cut sooner
 // lands a picture a frame later and the frames differ from a quiet run's (with a clock that moves 11 ms a read, 332 of the
 // look-alike's 389 frames and 425 of his reel's 428 differ; on this clock none do, as on a quiet Mac). Every child runs
 // this file, so the base, the measured builds and the build checked all draw as on a machine with time to spare.)
 performance.now = () => Date.now();
+// ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) Its checks put a copy off screen: every world here draws only what Herdr draws
+// (stub.mjs drawnNow), so none renders a copy Herdr isn't drawing.)
+herdrDrawsAll();
 
 const BASE = process.env.COMET_BASE ?? null, OUT = process.env.SAME2CD_OUT ?? null, INFO = process.env.SAME2CD_INFO ?? null;
 const REEL = process.env.COMET_REEL ?? null, N = Number(process.env.SAME_N ?? (REEL ? 120 : 60)), OLD = process.env.SAME2CD_OLD === "1";
@@ -186,13 +189,14 @@ const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
 // (A frame's whole tree as JSON: each node's kind, its ops, its kids; nested views resolved.)
 // ((POLISH-2Cc, REV-POLISH-2C's issue 6 and POLISH-2Cb's finding) Each node's kids as they are now: `kidsResolved` is what
 // the harness's tree() wrote, once here (at w.resize), so in every frame whose root wasn't drawn again the nested parts' new
-// renders never reached the hash (41 distinct frames of 308 on the look-alike, 160 with this). And handlers left out (an
-// `on_*` op: nothing it draws), as this file's head says: comet's root told as the part around every part (80684da8) gave
-// every frame one more.)
+// renders never reached the hash (41 distinct frames of 308 on the look-alike, 160 with this).) ((POLISH-2Cd, REV-POLISH-2Cb's
+// issue 5) Handlers are left out by the stub itself, as this file's head says: it keeps each `on_*` call in the node's
+// `handlers`, never in its ops (stub.mjs element), and the hash reads ops and kids alone. cf28933d's filter of `on_*` ops
+// changed no hash (all 308 the same without it: comet's root's on_hover, 80684da8, never was an op); dropped.)
 const ser = n => {
   if (n == null || typeof n !== "object") return n;
   if (n.__entity) return ser(w.h.trees.get(n.view));
-  const ops = (n.ops ?? []).filter(o => !(Array.isArray(o) && typeof o[0] === "string" && o[0].startsWith("on_"))).map(o => Array.isArray(o) ? o.map(x => typeof x === "function" ? "f" : x) : o);
+  const ops = (n.ops ?? []).map(o => Array.isArray(o) ? o.map(x => typeof x === "function" ? "f" : x) : o);
   return { k: n.kind ?? null, o: ops, c: (n.kids ?? []).map(ser) };
 };
 const frames = [];

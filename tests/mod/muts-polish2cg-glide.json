@@ -1,0 +1,38 @@
+[
+ [
+  "PGL-0 comment only (must survive)",
+  "treedraw.js",
+  "    // drawn again at each of the glide's frames (list.js glideStep asks the meters while one steps) at the life it has left on\n",
+  "    // drawn again at each of the glide's frames (list.js glideStep asks the meters while one steps) at the life left on\n"
+ ],
+ [
+  "PGL-1 no meter stepped with its row (58004209: a wider bar's width at once, past its gliding row)",
+  "treedraw.js",
+  "    const steps = Number.isFinite(bar) && (Math.abs(b0.w - p.w) > 0.5 || Math.abs(b1.w - p.w) > 0.5);",
+  "    const steps = false;"
+ ],
+ [
+  "PGL-2 the glide's frames don't draw the meters (a stepped meter left at its first step, its run-down not begun at the landing)",
+  "list.js",
+  "    if (this.metersStep) { this.metersStep = false; part?.meters?.set_props(key); }\n",
+  "    if (this.metersStep) { this.metersStep = false; }\n"
+ ],
+ [
+  "PGL-3 a stepped meter on its row's bar as it is now only (past a narrowing row between the glide's frames) (a named equivalent: no scene narrows a row by over 5% of its bar within 8 ms while its meter is over 95% full, Row life being 10 s at most; at a 120 Hz screen such a meter would show up to 8 ms past its row)",
+  "treedraw.js",
+  "Math.min(b0.w, b1.w) - 2 * ROW_PAD * z",
+  "b0.w - 2 * ROW_PAD * z"
+ ],
+ [
+  "PGL-4 a stepped meter's bar without the row's padding (past its row)",
+  "treedraw.js",
+  "Math.min(b0.w, b1.w) - 2 * ROW_PAD * z",
+  "Math.min(b0.w, b1.w)"
+ ],
+ [
+  "PGL-5 a meters render that stepped doesn't say so (the glide's frames never ask the meters)",
+  "main.js",
+  "boxAt, stepped: () => { this.list.metersStep = true; } });",
+  "boxAt, stepped: () => {} });"
+ ]
+]

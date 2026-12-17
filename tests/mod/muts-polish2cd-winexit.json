@@ -1,0 +1,32 @@
+[
+ [
+  "PW-0 comment only (must survive)",
+  "settings.js",
+  "  // the move's listeners ran: on a plain exit the parts' and the window's exits have emptied it and drawn the window, and",
+  "  // the move's listeners ran: on a plain exit the parts' and the window's exits emptied it and drew the window, and"
+ ],
+ [
+  "PW-1 the timer draws again with nothing kept (cf28933d: the window drawn twice on every plain exit)",
+  "settings.js",
+  "      if (!this.off || this.leaving || (!this.hovers.size && !this.inWin)) return;\n",
+  "      if (!this.off || this.leaving) return;\n"
+ ],
+ [
+  "PW-2 (an equivalent: one more 0 ms timer, which draws nothing) armed with nothing kept",
+  "settings.js",
+  "    if (!this.off || this.offTask || !cx?.timer || (!this.hovers.size && !this.inWin)) return;\n",
+  "    if (!this.off || this.offTask || !cx?.timer) return;\n"
+ ],
+ [
+  "PW-3 the window's own mark not counted as kept (a key on no part, then off: the observer stays)",
+  "settings.js",
+  "      if (!this.off || this.leaving || (!this.hovers.size && !this.inWin)) return;\n",
+  "      if (!this.off || this.leaving || !this.hovers.size) return;\n"
+ ],
+ [
+  "PW-4 the timer lets go and draws nothing (a key, then off the window: the row's words stay)",
+  "settings.js",
+  "      this.hover = null;\n      cx.notify();\n    });\n  }\n",
+  "      this.hover = null;\n    });\n  }\n"
+ ]
+]

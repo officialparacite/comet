@@ -1,0 +1,80 @@
+[
+ [
+  "PG-0 comment only (must survive)",
+  "main.js",
+  "  // second on, +0.249 on his reel) until the first layout stepped it. Its frames go on from the 0 ms timer, which draws what\n",
+  "  // second on, +0.249 on his reel) until the first layout stepped it. Its frames go on from the 0 ms timer, that draws what\n"
+ ],
+ [
+  "PG-1 the flow not stepped to now on the way back (60b4d98e: its waits let go only at the first layout, a second on)",
+  "main.js",
+  "    const asked = this.awayDrawn === true, caught = this.flowCatch();\n",
+  "    const asked = this.awayDrawn === true, caught = false;\n"
+ ],
+ [
+  "PG-2 stepped only when more than 1.5 s behind (a spell of a second or so left to the first layout)",
+  "main.js",
+  "    if (!(now > F.now)) return false;\n",
+  "    if (!(now > F.now + 1500)) return false;\n"
+ ],
+ [
+  "PG-3 its frames not started again from the 0 ms timer (the rows still waiting lit only at the first layout)",
+  "main.js",
+  "{ this.keepFading(tcx); this.flowNext(tcx); if",
+  "{ this.keepFading(tcx); if"
+ ],
+ [
+  "PG-4 what the step lit not drawn from the 0 ms timer (the files Inspector's held rows, the chips' counts; a named equivalent in these scenes: the flow's own frame 16 ms on draws them, as whenever the flow still moves after the step, and its first frame back shows them a frame behind the rows either way)",
+  "main.js",
+  " if (this.flow && this.L?.mode === \"tree\" && this.flowRowsDue(this.flow)) this.flowRowsShow(tcx); }",
+  " }"
+ ],
+ [
+  "PG-5 the files layer without the flow's waits (a files row's level its layout's, waiting or not: 60b4d98e)",
+  "main.js",
+  "      if (W?.size) u.waits = key => W.has(key);\n",
+  ""
+ ],
+ [
+  "PG-6 a waiting row held at its target from before the spell (POLISH-2Cd's hold, choice 7)",
+  "life.js",
+  "target = had?.back || u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, fresh ? 0 : 1000) : fresh ? now0 : level) : prev;",
+  "target = prev;"
+ ],
+ [
+  "PG-7 a waiting row on a back layout at its layout's level (its touch's, before its pulse)",
+  "life.js",
+  "target = had?.back || u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, fresh ? 0 : 1000) : fresh ? now0 : level) : prev;",
+  "target = had?.back || u?.aged > 0 ? (fresh ? now0 : level) : prev;"
+ ],
+ [
+  "PG-8 the end a waiting row was drawn by not kept (its record the light's end, still on its way)",
+  "life.js",
+  "end: waits ? (prev !== undefined ? had?.end : undefined) : Number.isFinite(e1) ? e1 : undefined",
+  "end: Number.isFinite(e1) ? e1 : undefined"
+ ],
+ [
+  "PG-9 a record drawn by another row taken as its own (a files row's fall glided from its folder's level)",
+  "life.js",
+  "had = had0 !== undefined && (had0.k === undefined || had0.k === r?.key) ? had0 : undefined",
+  "had = had0"
+ ],
+ [
+  "PG-10 a waiting row's level from its light's end too (a named equivalent: only a row first drawn while it waits, on a back layout, takes LEVEL; no scene draws one) (re-aimed POLISH-2Ch: item 7's lines)",
+  "life.js",
+  "const e0 = (u?.aged > 0 || lit) && !waits && Number.isFinite(e1) ? e1 : undefined;",
+  "const e0 = (u?.aged > 0 || lit) && Number.isFinite(e1) ? e1 : undefined;"
+ ],
+ [
+  "PG-11 stepped in a spell marked under Busy folders open too (its first rows' render back working out rows' kinds: busy2c on his reel)",
+  "main.js",
+  " || this.list?.rowMove?.unseenTo === Infinity) return false;",
+  ") return false;"
+ ],
+ [
+  "PG-12 a back layout's rows by its goal less its age alone (60b4d98e: too dim by the way the pulse had to go)",
+  "life.js",
+  "const level = Number.isFinite(e0) ? atEnd(e0, 1000) : rowLevel(r, u?.aged);",
+  "const level = rowLevel(r, u?.aged);"
+ ]
+]

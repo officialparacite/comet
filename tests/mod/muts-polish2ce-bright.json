@@ -1,0 +1,62 @@
+[
+ [
+  "PE-0 comment only (must survive)",
+  "main.js",
+  "  // first frame back (every div new: its target at once) is right; the next layout's fall glides on from there, where it\n",
+  "  // first frame back (every div new: its target at once) is right; the next layout's fall glides on from here, where it\n"
+ ],
+ [
+  "PE-1 the once-a-second layouts not started again on the way back (d6c72d72: none until the next death)",
+  "main.js",
+  "{ this.keepFading(tcx); this.flowNext(tcx);",
+  "{ this.flowNext(tcx);"
+ ],
+ [
+  "PE-2 started again only when a layer didn't draw in the first frame back (awayDraw drew them all: never)",
+  "main.js",
+  "      if (!this.closed && this.pic && tcx?.timer) { this.keepFading(tcx); this.flowNext(tcx); if (this.flow && this.L?.mode === \"tree\" && this.flowRowsDue(this.flow)) this.flowRowsShow(tcx); }\n      // ((POLISH-2Cg; REV-POLISH-2Ce's trial fix)",
+  "      if (this.closed || !due?.size) return;\n      if (!this.closed && this.pic && tcx?.timer) { this.keepFading(tcx); this.flowNext(tcx); if (this.flow && this.L?.mode === \"tree\" && this.flowRowsDue(this.flow)) this.flowRowsShow(tcx); }\n      // ((POLISH-2Cg; REV-POLISH-2Ce's trial fix)"
+ ],
+ [
+  "PE-3 the layout drawn on a first frame back never marked (the review's try: rows from their level before the spell)",
+  "main.js",
+  "    if (this.L) BACK_LAYOUTS.add(this.L);\n",
+  ""
+ ],
+ [
+  "PE-4 lifeUi reads no age (aged 0)",
+  "main.js",
+  "    const aged = BACK_LAYOUTS.has(L) && Number.isFinite(L.now) ?",
+  "    const aged = false && Number.isFinite(L.now) ?"
+ ],
+ [
+  "PE-5 the age taken twice (rows too dim; a named equivalent since POLISH-2Cf, as PE-7: on a back layout a row with a known end is drawn by it, life.js e0)",
+  "main.js",
+  "Math.max(0, this.now() - L.now) / ((Number(L.rowlife)",
+  "Math.max(0, 2 * (this.now() - L.now)) / ((Number(L.rowlife)"
+ ],
+ [
+  "PE-6 rowLevel adds the age instead of taking it off",
+  "life.js",
+  "  return levelOf(Number.isFinite(g) ? g - (aged > 0 ? aged : 0) : 0);\n",
+  "  return levelOf(Number.isFinite(g) ? g + (aged > 0 ? aged : 0) : 0);\n"
+ ],
+ [
+  "PE-7 lifeOf gives rowLevel no age (a named equivalent since POLISH-2Cf: on a back layout a row with a known end is drawn by it, life.js e0; the age reaches only one with none, a comet's own box, and polish2c judges no such row)",
+  "life.js",
+  ": rowLevel(r, u?.aged);\n",
+  ": rowLevel(r);\n"
+ ],
+ [
+  "PE-8 the age left off a dying row's level only (its bulb from its level before the spell)",
+  "life.js",
+  "      const left = Math.max(0, end - u.now), low = DIE_FRAC * level, mid = left - F * (1 - MID);\n",
+  "      const left = Math.max(0, end - u.now), low = DIE_FRAC * rowLevel(r), mid = left - F * (1 - MID);\n"
+ ],
+ [
+  "PE-9 comet's own layout's hidden window not marked by loopCheck (a pane's spell only, as d6c72d72)",
+  "main.js",
+  "    if (!this.hidSpell && (this.form === \"pane\" ? !this.nav.onScreen() : Boolean(this.pic) && hostWindow()?.visible === false)) this.hidSpell = true;\n",
+  "    if (!this.hidSpell && this.form === \"pane\" && !this.nav.onScreen()) this.hidSpell = true;\n"
+ ]
+]
