@@ -4222,4 +4222,52 @@ if (on(42)) {
   pass("42 (b, a, n): the other readers by the light too: a chip's lens and its click's bright processes, an alert's red and ⚠, a row's longest part, each alive through Row life's raise to its light plus the new Row life");
 }
 
+// ---- 43. ((FIX-2Cw, item 4; REV-FIX-2Cs's Low, scenes 403grown and 403late; the lead's call, Dec 17) a place whose touch has
+// already lit its row makes no ripple at all ------------------------------------------------------------------------------
+// (A touch can reach a process's files and who rows a picture before its place. A grown cable's such touch lights its row at
+// once, a growing one's as its cable lands (AHEAD); when the place came a picture later its ripple ran to the lit row, a
+// cause drawn after its effect: his reel 12 times in 80 s, up to 928 ms.) rg reads src/w.rs, its place left out of that
+// picture and sent in one after: (g) rg's cable grown, the place 250 ms on; (l) rg just born, the place 750 ms on, after its
+// cable landed; (e) rg just born, the place 250 ms on, before the landing (a guard: its light still to come, its ripple runs
+// and lights the row at its arrival). At every frame: no ripple of rg's drawn to the row once the row is drawn lit by that
+// read ((g), (l): no ripple at all), the row lit from its first light on with 👁 counting the read and the files Inspector
+// listing it; (e) the row not lit before its ripple's first frame. (g) and (l) fail on 94de29d4 (a ripple to the lit row).
+if (on(43)) {
+  const W = "src/w.rs";
+  for (const v of ["g", "l", "e"]) {
+    if (!part(v)) continue;
+    const { w, all, m, take, frames } = await SP.open(v === "g" ? [SSH, RG] : [SSH]);
+    const beat = () => take([[SSH, "src/t1.rs", "write", -50], ...(v === "g" ? [[RG, "src/t3.rs", "read", -40]] : [])], v === "g" ? [SSH, RG] : [SSH]);
+    beat(); await all(50); await frames(950); beat(); await all(50); await frames(950);
+    const base = counts(w.root), X = H().clock, F = m.flow;
+    take([[RG, W, "read", -48]], [SSH, RG], p => { const pr = p.procs.find(x => x.id === RG); pr.places = pr.places.filter(x => x[0] !== W); });
+    await all(10);
+    const rgC = String(F.byId.get(RG)?.color).slice(0, 7), seen = [];
+    let placed = null;
+    const snap = () => { const c = counts(w.root), L = SP.look(w.root, m, W), k = m.L?.rowOf?.get(W); seen.push({ rel: Math.round(H().clock - X), lit: Boolean(L) && String(L.frame).startsWith(rgC) && L.icons.includes("eye"), read: c.read - base.read, listed: idsIn(w.root).includes(`files-row:${W}`), land: m.flow.landOf(RG, m.flow.now) <= m.flow.now, rip: F.ripples.some(r => r.by === RG && !r.mid && r.key === k), ran: F.ripples.some(r => r.by === RG && !r.mid && r.key === k && r.start <= F.now) }); };
+    await w.frame(); snap();
+    const placeAt = v === "l" ? 750 : 250;
+    for (let t = 0; t < 2000; t += 50) {
+      if (t === placeAt) { take([[SSH, "src/t1.rs", "write", -50]], [SSH, RG], p => { const pr = p.procs.find(x => x.id === RG); pr.places.push([W, "read", X - 48]); }); placed = Math.round(H().clock - X); await all(10); }
+      else if (t % 250 === 0 && t > 0) take([[SSH, "src/t1.rs", "write", -50]], [SSH, RG]);
+      await all(50); snap();
+    }
+    const say = a => a.slice(0, 12).map(x => `${x.rel}:${x.lit ? "lit" : "-"}${x.rip ? "~" : ""}${x.land ? "" : "(g)"} 👁${x.read}${x.listed ? "L" : ""}`).join(", ");
+    const L1 = seen.find(x => x.lit), rips = seen.filter(x => x.rip);
+    assert(L1 && placed !== null, `(43${v}: the row drawn lit at +${L1?.rel}; the place sent at +${placed}: ${say(seen)})`);
+    if (v === "e") {
+      const ran = seen.find(x => x.ran);
+      assert(rips.length && ran && L1.rel >= ran.rel, `43e: a place before rg's cable landed: its ripple drawn (from +${ran?.rel}) and the row lit no sooner than it (+${L1.rel}) (${say(seen)})`);
+    } else {
+      assert(!rips.length, `43${v}: no ripple of rg's to the row, its read lit at +${L1.rel} before its place came (+${placed}) (94de29d4: ${say(rips)})`);
+      if (v === "l") assert(seen.filter(x => x.lit && !x.land).length === 0, `43l: the row not lit before rg's cable landed (AHEAD) (${say(seen)})`);
+    }
+    const after = seen.filter(x => x.rel >= L1.rel), off = after.filter(x => !x.lit || x.read < 1 || !x.listed);
+    assert(!off.length, `43${v}: the row lit from its first light on, 👁 counting the read and the files Inspector listing it at every frame (${say(off)})`);
+    assert(!seen.some(x => x.rel < L1.rel && (x.read > 0 || x.listed)), `43${v}: nothing of the read counted or listed before its row lit (${say(seen.filter(x => x.rel < L1.rel && (x.read > 0 || x.listed)))})`);
+    noErrors(w);
+  }
+  pass("43: a place whose touch has already lit its row (a grown cable's touch a picture ahead of its place, a growing one's after its cable landed) makes no ripple at all, its row lit from its light on with 👁 and the files Inspector; one whose light is still to come ripples and lights at its arrival");
+}
+
 console.log(`\n${passed} passed`);

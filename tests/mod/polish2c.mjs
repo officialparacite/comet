@@ -1013,8 +1013,12 @@ if (on("bright")) {
   const LF = await import(modFile("life"));
   const { shown } = await import("./shown.mjs");
   const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) }), NV = "2@1/nvim";
-  const pic = (T, seq, n) => {
-    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]);
+  // ((FIX-2Cw, item 4) BURST: each of the files written again 1 ms after its touch the picture before had, in the same rhythm,
+  // so the picture's places are new touches: each picture sends every touch's place again, and since FIX-2Cw a place whose
+  // touch has already lit its row makes no ripple (flow.js take's litAlready), so "inflight"'s sixth picture had one new
+  // file's pulse on its way, not six.)
+  const pic = (T, seq, n, burst = false) => {
+    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, burst ? T - 99 - (n - 1 - i) * 500 : T - 100 - (n - 1 - i) * 500]);
     const nvim = { id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: T0 - 300_000, ended: null,
       count: 1, at: touches.at(-1)[0], trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
       skipped: 0, read: 0, written: n, read_out: 0, written_out: 0, last30: Z30(), outside: false };
@@ -1053,7 +1057,7 @@ if (on("bright")) {
     // (BEFORE: each row's end before the picture whose pulses are on their way (lights included): a row still waiting for its
     // pulse is drawn as before that picture.)
     let before = null;
-    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k)); if (k < 6 || M.key !== "inflight") for (let i = 0; i < 10; i++) await w.frame(50); }
+    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k, k === 6 && M.key === "inflight")); if (k < 6 || M.key !== "inflight") for (let i = 0; i < 10; i++) await w.frame(50); }
     if (M.key !== "inflight") {
       await w.lights(6000);
       assert(!m.rowsWait?.size, `(${what}) (every light landed: ${m.rowsWait?.size} rows wait)`);
@@ -1230,9 +1234,12 @@ if (on("counts") || on("rest")) {
     running: true, started: o.started ?? T0, ended: null, count: 1, at: o.at ?? null, trail: o.trail ?? [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0,
     written_out: 0, last30: Z30(), outside: false });
   // (Picture SEQ at T: nvim's last N touches, half a second apart up to 100 ms before T; with ALERT, cat (kiro's) reading .env
-  // 300 ms before T, an alert.)
+  // 300 ms before T, an alert.) ((FIX-2Cw, item 4) With ALERT (the sixth picture) nvim's N writes each made again 1 ms after
+  // its touch the picture before had, in the same rhythm: each picture sends every touch's place again, and since FIX-2Cw a
+  // place whose touch has already lit its row makes no ripple (flow.js take's litAlready), so the sixth picture's lights
+  // landing were one new file's and cat's, not six.)
   const pic = (T, seq, n, alert = false) => {
-    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]);
+    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, alert ? T - 99 - (n - 1 - i) * 500 : T - 100 - (n - 1 - i) * 500]);
     const procs = [proc(NV, "nvim", { pid: 400, started: T0 - 300_000, at: touches.at(-1)[0], trail: touches, files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]) })];
     const files = touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
     if (alert) {

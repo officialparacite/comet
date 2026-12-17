@@ -605,7 +605,30 @@ export class Flow {
       // ((FIX-2Cs, item 3) PLACED_BY: a process whose cable still grows (not in the view's first picture, nor fresh at a turn:
       // those are drawn as they stand) -> the paths its touches of this take name (AHEAD below).)
       const placedBy = new Map(), aheadOf = pr => { if (this.first || (turn !== null && !turn.stay.has(pr.id)) || !Array.isArray(pr.files) || !pr.files.length) return false; const c = this.byId.get(pr.id); return Boolean(c) && !c.grown && this.landOf(pr.id, now) > now; };
-      if (newPic) for (const pr of procs) { const ts = touchesOf(pr); if (aheadOf(pr)) placedBy.set(pr.id, new Set(ts.map(t => t.path))); seeAll(pr, ts); }
+      // ((FIX-2Cw, item 4; REV-FIX-2Cs's Low, scenes 403grown and 403late; the lead's call, Dec 17) A place whose touch (its
+      // path, process and time) the picture before already had (its process's `files`: the touch reached the who rows a picture
+      // ahead of its place) and whose row has lit by it (no light of it still to come: litOf; a grown cable's such touch lit at
+      // once, a growing one's as its cable landed, AHEAD) makes no ripple at all: it ran to a row lit for most of a second, a
+      // cause drawn after its effect (his reel: 12 in 80 s, up to 928 ms; a drawn-only one would draw the same). Not in the
+      // view's first picture nor for a process fresh at a turn: those are drawn as they stand. One whose light is still to come
+      // (AHEAD's, its cable still growing) ripples as before, lighting it at its own arrival.)
+      let had0 = null;
+      const litAlready = (pr, ts) => {
+        if (this.first || !was || (turn !== null && !turn.stay.has(pr.id)) || !Array.isArray(pr.places) || !pr.places.length) return ts;
+        if (had0 === null) { had0 = new Map(); for (const q of was.procs ?? []) if (q && typeof q.id === "string" && Array.isArray(q.files)) had0.set(q.id, q.files); }
+        const old = had0.get(pr.id);
+        if (!old || !old.length) return ts;
+        let m = null, out = null;
+        for (let i = 0; i < ts.length; i++) {
+          const t = ts[i];
+          if (m === null) { m = new Map(); for (const g of old) if (Array.isArray(g) && typeof g[0] === "string") m.set(g[0], Number(g[2])); }
+          const gone = m.get(t.path) >= t.t && !(this.litOf(t.path, t.t) > now);
+          if (gone && out === null) out = ts.slice(0, i);
+          else if (!gone && out !== null) out.push(t);
+        }
+        return out ?? ts;
+      };
+      if (newPic) for (const pr of procs) { const ts = litAlready(pr, touchesOf(pr)); if (aheadOf(pr)) placedBy.set(pr.id, new Set(ts.map(t => t.path))); seeAll(pr, ts); }
       // ((FIX-2Ci, item 4) The touches given back, by their process as this picture has it.)
       if (backs) { const by = new Map(); for (const t of backs) { const l = by.get(t.pr.id); if (l) l.push(t); else by.set(t.pr.id, [t]); } for (const [id, ts] of by) seeAll(procs.find(x => x.id === id) ?? ts[0].pr, ts.map(({ pr: _p, ...t }) => t)); }
       // ((FIX-2Ci, item 4) A new picture's touches by a process the last drawn frame showed that this take's narrowing leaves
