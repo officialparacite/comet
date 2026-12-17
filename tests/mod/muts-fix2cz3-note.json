@@ -1,0 +1,44 @@
+[
+ [
+  "FZ3N-0 comment only (must survive)",
+  "nav.js",
+  "    // ((FIX-2Cz3, item 4) And of those it emptied.)",
+  "    // ((FIX-2Cz3, item 4) And the places of those it emptied.)"
+ ],
+ [
+  "FZ3N-1 the combined words without the panes the cap emptied (d1d826fc's: solo › 1 never named, or named after Herdr's reason)",
+  "nav.js",
+  "  if (emptied.length) return `Comet panes: ",
+  "  if (false && emptied.length) return `Comet panes: "
+ ],
+ [
+  "FZ3N-2 capTo keeps no place of the panes it emptied",
+  "nav.js",
+  "    this.capStayed = stayed.map(placeWord);",
+  "    this.capStayed = [];"
+ ],
+ [
+  "FZ3N-3 paneNote drops the emptied panes of the note before (a move's own close refused after the cap's)",
+  "nav.js",
+  "    emptied: [...(w?.emptied ?? []), ...(parts.emptied ?? [])] };",
+  "    emptied: [...(parts.emptied ?? [])] };"
+ ],
+ [
+  "FZ3N-4 docked's note without the panes its cap emptied",
+  "nav.js",
+  "    paneNote(made.pane, { note, closed: this.capGone ?? [], stays: this.capRefused ?? [], emptied: this.capStayed ?? [] });\n    if (d.move)",
+  "    paneNote(made.pane, { note, closed: this.capGone ?? [], stays: this.capRefused ?? [] });\n    if (d.move)"
+ ],
+ [
+  "FZ3N-5 adoptPending's note without the panes its cap emptied",
+  "nav.js",
+  "      paneNote(made.pane, { note, closed: this.capGone ?? [], stays: this.capRefused ?? [], emptied: this.capStayed ?? [] });\n    }\n    return n;",
+  "      paneNote(made.pane, { note, closed: this.capGone ?? [], stays: this.capRefused ?? [] });\n    }\n    return n;"
+ ],
+ [
+  "FZ3N-6 the panes that stay named after what closed",
+  "nav.js",
+  "  if (emptied.length) return `Comet panes: ${and([...stays.map(x => x[0]), ...emptied])} stay${closed.length ? `, ${and(closed)} closed` : \"\"}.",
+  "  if (emptied.length) return `Comet panes: ${closed.length ? `${and(closed)} closed, ` : \"\"}${and([...stays.map(x => x[0]), ...emptied])} stay."
+ ]
+]

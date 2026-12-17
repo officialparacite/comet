@@ -586,6 +586,10 @@ LIST_SUITES["muts-fix2cz3-kept.json"] = "polish2c.mjs"
 # ((FIX-2Cz3, item 3; REV-FIX-2Cz's issues 4 and 5) A lone pane's ✕ resets the filters as follow() does (nav.js closeMine):
 # cap2c.mjs 45 (c), its WeakRefs taken as closeMine runs (CAP2C_ONLY=45).)
 LIST_SUITES["muts-fix2cz3-lone.json"] = "cap2c.mjs"
+# ((FIX-2Cz3, item 4; REV-FIX-2Cz's issue 6) A dock's note names every comet pane that stays, a lone one its cap emptied too,
+# first and whole at his pane widths (nav.js dockNote's emptied, paneNote, capTo's capStayed, docked and adoptPending): cap2c.mjs
+# 35 (CAP2C_ONLY=35).)
+LIST_SUITES["muts-fix2cz3-note.json"] = "cap2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

@@ -66,9 +66,9 @@
 "const mine = d.move ? this.myPane() : null, note = null;"
 ],
 [
-"CAP2C-11 docked() leaves no note ((FIX-2Cz) re-aimed: the dock's note from its parts, nav.js paneNote and dockNote)",
+"CAP2C-11 docked() leaves no note ((FIX-2Cz) re-aimed: the dock's note from its parts, nav.js paneNote and dockNote) ((FIX-2Cz3) re-aimed: the dock's note's parts carry the panes its cap emptied too)",
 "nav.js",
-"dockNote's words.)\n    paneNote(made.pane, { note, closed: this.capGone ?? [], stays: this.capRefused ?? [] });",
+"dockNote's words.)\n    paneNote(made.pane, { note, closed: this.capGone ?? [], stays: this.capRefused ?? [], emptied: this.capStayed ?? [] });",
 "dockNote's words.)\n"
 ],
 [
