@@ -45,6 +45,10 @@
 //    its way under the mark); with COMET_REEL, also at his reel's moment of cut 2 (picture 110), away 1 and 6 s, Busy
 //    folders open on and off. A warmRows planted at drawnAgain's start (REV-FIX-2Cu's mB: +1-4 ms to the WorldPart's first
 //    render back on his reel) fails it.)
+// ((FIX-2Cy, item 4; the lead's call) 10. comet's own layout shown again after 3 s, with one describe due (rows held for
+//    their light) or none (rows placed at once as they passed, before the spell): the first frame back draws every files
+//    row on its top spring, and the next move (a file gone, the eight rows below it closing up) glides (15d4c43a: 0 of 24 on
+//    their springs, all 8 jump).)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -504,6 +508,61 @@ if (on(9)) {
     noErrors(w);
   }
   MP.loopCheck = lc0;
+}
+// ---- 10. (FIX-2Cy, item 4) the files rows on their springs after a return, so the next move glides -------------------------
+// (Picture SEQ at T over 24 files of three folders of eight (inv2c 6's), written OLD ms before T0W: with AGAIN the first six
+// written again 40 ms before T (they move from the list's foot to its head, passing the others); with DROP, MOVE(14) gone.)
+const picMove10 = (T, seq, T0W, again, drop = false) => {
+  const touches = new Map(Array.from({ length: 24 }, (_, i) => [MOVE(i), T0W - 3000 + 100 * i]));
+  if (again) for (let i = 0; i < 6; i++) touches.set(MOVE(i), T - 40 - 5 * i);
+  if (drop) touches.delete(MOVE(14));
+  const list = [...touches].sort((a, b) => a[1] - b[1]);
+  const procs = [proc(NV, "nvim", { started: T0 - 300_000, at: list.at(-1)[0], trail: list.slice(-200), files: list.map(([p, t]) => [p, 1, t]), places: list.map(([p, t]) => [p, "write", t]) })];
+  const files = list.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
+  return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+};
+if (on(10)) {
+  // (Two ways back, no row dead by then: the six still held for their light as the window hides (one describe due, flowCatch's),
+  // or already lit and described, placed at once as they passed the others (none due: the rows from before the spell drawn).)
+  for (const wait of ["held", "lit"]) {
+    const w = await world({ pics: [], history: "off", size: [1800, 1100], shared: { layout: "comet" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T0W = H().clock + 50;
+    w.core.push(picMove10(T0W, 1, T0W, false));
+    for (let i = 0; i < 50; i++) await w.frame(50);
+    w.core.push(picMove10(H().clock + 50, 2, T0W, true));
+    for (let i = 0; i < 4 && m.pic?.seq !== 2; i++) await w.frame(50);
+    await w.frame(16);
+    if (wait === "lit") for (let i = 0; i < 200 && (m.filesHeldBack || m.F?.glide !== false); i++) await w.frame(16);
+    const rowsOf = () => w.ids(id => id.startsWith("files-row:")), springOn = id => Boolean(w.byId(id)?.ops?.some(o => o[0] === "spring" && o[1] === "top"));
+    const topsOf = ids => new Map(ids.map(id => [id, (w.byId(id)?.ops ?? []).find(o => o[0] === "top")?.[1]]));
+    assert(m.pic?.seq === 2 && (wait === "held" ? m.filesHeldBack === true : m.filesHeldBack !== true && m.F?.glide === false), `(as the window hides: seq ${m.pic?.seq}, held ${m.filesHeldBack}, glide ${m.F?.glide})`);
+    H().win = { visible: false };
+    for (let t = 0; t < 3000; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+    assert.equal(m.hidSpell, true, "(the spell marked)");
+    H().win = {};
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    w.draw();
+    const first = rowsOf(), firstOn = first.filter(springOn).length;
+    for (let i = 0; i < 10; i++) await w.frame(50);
+    // (The move: MOVE(14) gone, the eight rows below it close up.)
+    w.core.push(picMove10(H().clock + 50, 3, T0W, true, true));
+    let prev = { ids: rowsOf(), on: new Set(rowsOf().filter(springOn)), tops: topsOf(rowsOf()) }, moved = [], glided = 0;
+    for (let i = 0; i < 80 && !moved.length; i++) {
+      await w.frame(50);
+      const ids = rowsOf(), tops = topsOf(ids);
+      moved = ids.filter(id => prev.tops.has(id) && tops.get(id) !== prev.tops.get(id));
+      glided = moved.filter(id => prev.on.has(id) && springOn(id)).length;
+      prev = { ids, on: new Set(ids.filter(springOn)), tops };
+    }
+    const why = wait === "held" ? "one describe due on the first frame back" : "none due, the rows from before the spell drawn";
+    judge(first.length > 0 && firstOn === first.length && moved.length > 0 && glided === moved.length,
+      `10. comet's own layout shown again after 3 s (${why}): its first frame draws its ${first.length} files rows on their top springs, and the next move's ${moved.length} rows glide`,
+      `10. comet's own layout shown again after 3 s (${why}): the first frame back draws every files row on its top spring (${firstOn} of ${first.length}: main.js drawnAgain's filesDescribe(true), and F.glide on when nothing is described), so the next move glides like any other (${glided} of the ${moved.length} rows moved glide, the rest jump: Herdr glides a top only when the frame before drew its spring)`);
+    noErrors(w);
+  }
 }
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);

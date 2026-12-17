@@ -1017,9 +1017,15 @@ export class Monitor {
     // folded in a folder or busy row, which lives by its newest file, its own life ran out while away with no row dying, and
     // the list from before the spell was drawn as it was (one busy folder of 60, 50 of them out of life: the strip 60 for the
     // write chip's 10 until the next layout, a second on).)
+    // ((FIX-2Cy, item 4; the lead's call on REV-FIX-2Cu's item 4) Its rows on their springs at rest whether one describe was
+    // due or both (AGAIN), and the rows from before the spell too when none is: every element of the first frame back is new
+    // and takes its first value at once, and Herdr glides a top only when the frame before drew it with its spring on (P3's
+    // glideOK). Compared with the tops from before the spell, rows that passed each other were placed at once, or F kept the
+    // last describe's placing at once, until the next describe: the next move after the return jumped (8 rows closing up).)
     const held = this.backFiles === true, files = this.filesPart && this.treeOn(), dead = files && (this.deadOnBack() || this.filesGone());
     this.backFiles = false;
-    if (files && (held || dead)) this.F = this.filesDescribe(held && dead);
+    if (files && (held || dead)) this.F = this.filesDescribe(true);
+    else if (this.F) { this.F.glide = true; this.F.hglide = true; }
     this.awayDrawn = false;
     this.backDue = new Set(LIFE_LAYERS);
     this.backFresh = true;
@@ -7322,7 +7328,8 @@ export class Monitor {
   }
   // Its rows and their window now (files.js filesRows; the scroll kept by the row at its top, as the comet list's).
   // ((FIX-2Cu, item 2) AGAIN: described as a second describe of the same rows would be (drawnAgain's one describe for two):
-  // its tops compared with its own (CMP none: glideOK finds no move), so the rows glide, their springs drawn at rest.)
+  // its tops compared with its own (CMP none: glideOK finds no move), so the rows glide, their springs drawn at rest.
+  // ((FIX-2Cy, item 4) drawnAgain's every describe: the first frame back draws every element anew.))
   filesDescribe(again = false) {
     const on = this.histOn(), here = this.space?.id ?? null;
     // ((H2) With History on, a file whose tree row is gray (its life ran out) is below the line, not above it.)

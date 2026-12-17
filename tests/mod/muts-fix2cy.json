@@ -82,5 +82,17 @@
   "rowmove.js",
   "    if (now <= this.unseenTo) { this.takenAtOnce(now, -1); this.onceLast.which = \"unseen\"; return; }\n",
   "\n"
+ ],
+ [
+  "FXY-15 item 4: the first frame back's describe on the springs at rest only when both describes were due (one due: compared with the tops from before the spell, rows that passed placed at once)",
+  "main.js",
+  "    if (files && (held || dead)) this.F = this.filesDescribe(true);\n",
+  "    if (files && (held || dead)) this.F = this.filesDescribe(held && dead);\n"
+ ],
+ [
+  "FXY-16 item 4: nothing described, the rows from before the spell drawn as the last describe placed them (at once: the next move jumps)",
+  "main.js",
+  "    else if (this.F) { this.F.glide = true; this.F.hglide = true; }\n",
+  "\n"
  ]
 ]
