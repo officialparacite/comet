@@ -57,12 +57,15 @@
 //  20. (FIX-2Cn, the lead's item 2) a mark moved onto Init after a view of Init ended, and a pane on Init that hasn't opened
 //      it, are Init's next views in every copy: another copy's round closes Init, the layout arriving draws nothing of
 //      before (b, d fail on dc294127); a view that has opened Init counts (c, a guard);
+//  21. (FIX-2Cq, REV-FIX-2Cl's Low 1) a click on a running command before the first picture (serve just started; Init's next
+//      view waiting after a failed round) or a HEAP row let go there lights its dot from the frame of the answer, and a
+//      second click stops it (a, b, c fail on b9a0f193: unlit until the first picture);
 // 9 also has (c) serve down at the layout's Q (macForget gets no list: Init's round marked). Each of 1-11 but 6, 8, 10 and
 // 11 (guards: 6 of the pin, 8 and 10 of the round's own rules, 11 of macForget's comet.mac offs, which 0ee07d2c has; 8 runs
 // to its judgment there since FIX-2Cj) fails on 0ee07d2c (COMET_MOD=<its mod>). (track2c 10q has macForget's list round:
 // TK-89's.)
 // Run: node tests/mod/fix2ch.mjs (FIX2CH_ONLY=1,3; FIX2CH_12=a or b; FIX2CH_13=a,...,g; FIX2CH_16=a,b,b2,...; FIX2CH_17=a,...,h;
-// FIX2CH_20=a,...,d)
+// FIX2CH_20=a,...,d; FIX2CH_21=a,b,c)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, text, loadMod, riftSpace, RIFT, modFile } from "./harness.mjs";
@@ -1645,6 +1648,74 @@ if (on(20)) {
     noErrors(w);
   }
   pass("20: a mark moved onto Init after a view of Init ended (serve up, or down at the close) is Init's next view in every copy, and so is a pane on Init that hasn't opened it (FIX-2Cl's third view): the round in another copy closes Init, and the layout arriving draws nothing of before; once that layout has opened Init, a round still on its way closes nothing under it (macOpened)");
+}
+
+// ---- 21. (FIX-2Cq, REV-FIX-2Cl's Low 1) a click before the first picture lights its dot at once -----------------------------
+// (A click on a running command under the layout's empty Inspector records its terminal (main.js macPick, then macTrack).
+// With no picture yet nothing drew the Inspector again after the click's answer (macApply draws again only a picture it
+// changed), so the row's dot stayed unlit for seconds while the hint said "Init records &5 rg now", and his second click,
+// which the unlit dot invited, stopped it (the review's probes Q4, Q6, Q7). (a) The layout on Init with serve just started
+// (its open waits while serve reads Herdr's spaces, 3 s here; its track answers at once), T4 recorded: T5's row clicked as
+// he clicks it (the drawn row's press and click); (b) Init's next view waiting after a failed round (its round's list garbled
+// once: it owes Init's close and waits, cdc62fac), the same click; (c) (a) with T5's HEAP row let go on the Inspector instead
+// (heapUp's macTrack). Every frame from the click's answer to the first picture is judged: T5's dot lit (and in (a) T4's still
+// lit), the hint saying Init records it, comet-core recording it; then a second click stops it, its dot unlit in the next
+// frame. Each fails on b9a0f193 (the dot unlit until the first picture, 2.9 s on).)
+if (on(21)) {
+  for (const how of (process.env.FIX2CH_21 ?? "a,b,c").split(",")) {
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS,
+      shared: { "comet.mark": { space: RIFT, at: 1 }, ...(how === "b" ? { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } : {}) } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const P = how === "b" ? S.open(w.mod.main.default, { dock: "tok1" }, "p50") : null, m = w.monitor();
+    let views = P ? [w.root, P] : [w.root];
+    const all = draws(w, () => views);
+    await all(10); await all(10); await all(100);
+    if (how === "b") {
+      for (let t = 0; t < 300; t += 50) { work(w); await all(50); }
+      S.run("pane.close", { pane: "p50" });
+      views = [w.root];
+      await all(); await all(10);
+      // (Init's next view: the layout, Init marked 100 ms after P's close; its round's list garbled once.)
+      const ex = w.core.exec.bind(w.core);
+      let garble = true;
+      w.core.exec = (args, opts, rec) => garble && args.join(" ") === "track --space mac" ? (garble = false, w.core.calls.push(args), Promise.resolve({ code: 0, stdout: "not json\n", stderr: "" })) : ex(args, opts, rec);
+      await all(90);
+      S.setShared("comet.mark", { space: MACID, at: Date.now() });
+      await all(); await all(10); await all(100);
+      w.core.exec = ex;
+      assert(m.space?.id === MACID && !m.pic && !m.nav.opened && m.nav.macOwe === true, `(21b: the layout on Init, Init's next view, its round failed, waiting and owing Init's close, no picture: ${JSON.stringify({ space: m.space?.id, pic: Boolean(m.pic), opened: m.nav.opened, owe: m.nav.macOwe })})`);
+    } else {
+      // (A serve just started: its open waits as it reads Herdr's spaces; its track answers at once.)
+      w.core.sleep.open = 3000;
+      S.setShared("comet.mark", { space: MACID, at: Date.now() });
+      await all(); await all(10); await all(100);
+      assert(m.space?.id === MACID && !m.pic && drawn(w.root).lit.includes(T4), `(21${how}: the layout on Init, its open waiting, no picture, T4's dot lit: ${JSON.stringify({ space: m.space?.id, pic: Boolean(m.pic), d: drawn(w.root) })})`);
+    }
+    assert(S.tree(w.root).all.some(n => S.idOf(n) === `insp-mac:${T5}`) && !drawn(w.root).lit.includes(T5), `(21${how}: T5's row drawn among the running commands, unlit)`);
+    if (how === "c") S.call(w.root, "event", cx => m.macTrack({ terminal: T5, label: "&5 rg", space: null, at: Date.now() }, cx));
+    else await w.click(`insp-mac:${T5}`);
+    const bad = [];
+    let frames = 0;
+    for (let t = 0; t < 2500; t += 50) {
+      await all(t ? 50 : 0);
+      if (m.pic) break;
+      const d = drawn(w.root), hint = text(byIdIn(w.root, "hint-text"));
+      frames++;
+      if ((!w.core.tracks.includes(T5) || !d.lit.includes(T5) || (how !== "b" && !d.lit.includes(T4)) || !/records &\d+ rg now/.test(hint)) && bad.length < 3)
+        bad.push(`at ${t} ms: comet-core records ${JSON.stringify(w.core.tracks)}, lit ${JSON.stringify(d.lit)}, hint "${hint.slice(0, 60)}"`);
+    }
+    assert(frames >= 30 && !bad.length, `21${how}: ${how === "b" ? "Init's next view waiting after a failed round" : "the layout on Init while serve's open waits"}, no picture yet: ${how === "c" ? "T5 let go on its Inspector" : "T5's row clicked"}, its dot lit from the frame of the answer (${frames} frames before the first picture), the hint saying Init records it (${bad.join("; ") || "ok"})`);
+    // (A second click: it stops recording T5, its dot unlit in the next frame.)
+    if (how !== "c") {
+      await w.click(`insp-mac:${T5}`);
+      await all();
+      const d = drawn(w.root), hint = text(byIdIn(w.root, "hint-text"));
+      assert(!w.core.tracks.includes(T5) && !d.lit.includes(T5) && /stopped recording &\d+ rg/.test(hint), `21${how}: a second click on the lit row stops recording T5, its dot unlit at once (${JSON.stringify({ tracks: w.core.tracks, lit: d.lit, hint: hint.slice(0, 60) })})`);
+    }
+    noErrors(w);
+  }
+  pass("21: a click before the first picture (serve just started; Init's next view waiting after a failed round) or a HEAP row let go there records the terminal and lights its dot from the frame of the answer, the hint saying so; a second click stops it, unlit at once");
 }
 
 console.log(`fix2ch: ${passed} passed`);

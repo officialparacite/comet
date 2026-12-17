@@ -417,6 +417,9 @@ LIST_SUITES["muts-fix2cn-kept.json"] = "fix2ch.mjs"
 # ((FIX-2Cn, the lead's item 2) A mark moved onto Init after a view's end, and a pane on Init that hasn't opened it, are Init's
 # next view in every copy; a view that opened Init says so (nav.js macShown, macOpened: fix2ch.mjs 20).)
 LIST_SUITES["muts-fix2cn-moved.json"] = "fix2ch.mjs"
+# ((FIX-2Cq, REV-FIX-2Cl's Low 1) A click or a drop on Init's running commands before the first picture lights its dot with the
+# answer (main.js macTrack: fix2ch.mjs 21).)
+LIST_SUITES["muts-fix2cq-click.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

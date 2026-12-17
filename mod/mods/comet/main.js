@@ -3167,7 +3167,11 @@ export class Monitor {
       if (g) { await g; if (this.closed) return; }
       const a = await core(args, OPEN_TIMEOUT), list = trackList(a);
       if (this.closed) return;
-      if (list) { this.macTerms = list; this.macWhyOf(a); this.macSay(); this.macHold(); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.askNow?.(); return; }
+      // ((FIX-2Cq, REV-FIX-2Cl's Low 1) Its Inspector drawn again with the answer, as macStop does: macApply draws again only a
+      // picture it changed, and with no picture yet (serve just started, a view waiting after a failed round) nothing else
+      // drew it, so the row's dot stayed unlit for seconds while the hint said it was recorded, and a second click, which
+      // the unlit dot invited, stopped it.)
+      if (list) { this.macTerms = list; this.macWhyOf(a); this.macSay(); this.macHold(); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.refresh({ insp: true }, cx); this.askNow?.(); return; }
       const no = noMac(a, "track");
       if (no) { this.macLost(no, cx); return; }
       this.say(`${MAC_NAME} couldn't record ${shown(d.label)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : macWords(a)}`, cx);
