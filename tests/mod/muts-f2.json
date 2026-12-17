@@ -236,8 +236,8 @@
  [
   "F2-39 rows that waited never drawn again (re-aimed MOD-2C4e)",
   "main.js",
-  "    part?.world?.set_props(key);\n    part?.meters?.set_props(key);\n    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) The files Inspector's rows",
-  "    void part;\n    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) The files Inspector's rows"
+  "    part?.world?.set_props(key);\n    part?.meters?.set_props(key);\n    // ((FIX-2Cy2, item 1; REV-FIX-2Cy's Medium 1) The counts' next light",
+  "    void part;\n    // ((FIX-2Cy2, item 1; REV-FIX-2Cy's Medium 1) The counts' next light"
  ],
  [
   "F2-40 the flow's frames never stop",

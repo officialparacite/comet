@@ -640,6 +640,58 @@ if (on(11)) {
   }
   MP.filesDescribe = d0;
 }
+// ---- 12. (FIX-2Cy2, item 1) the kind chips with the files count in every frame after a return ---------------------------
+// (Section 8's scene: a docked pane, a picture of 90 new files taken as it goes, their rows' lights on their way. With LEAD the
+// pane goes LEAD ms before its next 1 s check, so that check marks the spell (under Busy folders open flowKeep steps the flow
+// off screen there) while the lights are still to come, and it's back SPELL ms after it went, before they land: they light
+// on the first frame back's layout. Without, away 1.5 s under the mark: the first frame back draws the flow as of the last
+// check (the lead's call), the next frame brings the rest in at once.)
+if (on(12)) {
+  const MP = MAIN.Monitor.prototype, lc0 = MP.loopCheck, checks = [];
+  MP.loopCheck = function (...a) { checks.push(H().clock); return lc0.apply(this, a); };
+  for (const [busy, spell, lead] of [[false, 700, 60], [true, 700, 60], [true, 1500, null]]) {
+    checks.length = 0;
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": busy, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T1 = H().clock + 50, touches = new Map([["src/zz/first.rs", T1 - 100]]);
+    w.core.push(picOf(T1, 1, touches));
+    for (let t = 0; t < 2000; t += 50) await w.frame(50);
+    const T2 = H().clock + 50, AB = ["ga", "gb", "gc"], nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`;
+    for (let i = 0; i < 90; i++) touches.set(`src/${AB[i % 3]}/${nm(i)}`, i < 60 ? T2 - 2000 + 8 * i : T2 - 40 - (89 - i) * 25);
+    w.core.push(picOf(T2, 2, touches));
+    for (let i = 0; i < 6 && m.pic?.seq !== 2; i++) await w.frame(50);
+    for (let t = 0; t < 120; t += 16) await w.frame(16);
+    if (lead !== null) {
+      assert(checks.length > 0, "(the 1 s checks running)");
+      let nx = checks.at(-1);
+      while (nx - lead <= H().clock) nx += 1000;
+      while (H().clock + 16 < nx - lead) await w.frame(16);
+      if (nx - lead > H().clock) await w.frame(nx - lead - H().clock);
+    }
+    const waits = m.flow ? m.flow.lightWaits(m.flow.now).size : 0;
+    assert(m.pic?.seq === 2 && waits > 0, `(the pane goes with the second picture's rows' lights on their way: seq ${m.pic?.seq}, ${waits} rows waiting)`);
+    S.setShared("layout", "comet");
+    S.call(w.root, "event", cx => cx.notify());
+    for (let t = 0; t < spell; t += 50) { await S.settle(); await S.advance(Math.min(50, spell - t)); await S.settle(); }
+    assert.equal(m.hidSpell, true, "(the spell marked)");
+    S.setShared("layout", "ram");
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    const back = H().clock, frames = [];
+    w.draw();
+    frames.push({ at: 0, ...drawnOf(w) });
+    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    for (let i = 0; i < 75; i++) { await w.frame(16); frames.push({ at: H().clock - back, ...drawnOf(w) }); }
+    const off = frames.filter(f => f.write !== f.files), lit = frames.slice(1).some(f => f.files !== frames[0].files), last = frames.at(-1);
+    const what = `Busy folders open ${busy ? "on" : "off"}, a docked pane back ${spell / 1000} s after it went${lead === null ? "" : ` (its 1 s check ${lead} ms after it went)`}`;
+    judge(off.length === 0 && lit && last.files === "91",
+      `12. ${what}, its rows lighting on the first frame back's layout: every frame from the first back draws the write chip equal to the files count (${frames[0].files} → ${last.files})`,
+      `12. ${what}, its rows lighting on the first frame back's layout: every frame from the first back draws the write chip equal to the files count (${frames[0].files} → 91 as they light${lit ? "" : `: nothing lit after the first frame, ${frames[0].files}`}); ${off.length} of ${frames.length} frames differ${off.length ? `, from +${off[0].at} ms (write ${off[0].write}, files ${off[0].files}) to +${off.at(-1).at} ms (write ${off.at(-1).write}, files ${off.at(-1).files})` : ""} (main.js flowRowsShow: the counts' due read before the files rows' describe, whose liveNow takes the counts to now and moves their next light on)`);
+    noErrors(w);
+  }
+  MP.loopCheck = lc0;
+}
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);
 process.exit(0);

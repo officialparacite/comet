@@ -1,0 +1,14 @@
+[
+ [
+  "FXY2-0 comment only (must survive): flowRowsShow's words on the counts' due",
+  "main.js",
+  "    // ((FIX-2Cy2, item 1; REV-FIX-2Cy's Medium 1) The counts' next light read before the describe below: on a layout drawn on a\n",
+  "    // ((FIX-2Cy2, item 1; REV-FIX-2Cy's Medium 1) The counts' next light read first, before the describe below: on a layout drawn on a\n"
+ ],
+ [
+  "FXY2-1 item 1: the chips' due read after the files rows' describe (8b4884e9's line: on a first frame back's layout its liveNow moves the counts' next on, so the write chip says 21 beside the files count's 91 for up to a second)",
+  "main.js",
+  "    const moved = now >= Math.min(due0, this.countsFor?.next ?? Infinity) && Boolean(this.top) && JSON.stringify(this.counts(true)) !== this.countsKey;\n",
+  "    const moved = now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top) && JSON.stringify(this.counts(true)) !== this.countsKey;\n"
+ ]
+]

@@ -5923,6 +5923,11 @@ export class Monitor {
     const part = this.mapPart, key = { key: this.pk };
     part?.world?.set_props(key);
     part?.meters?.set_props(key);
+    // ((FIX-2Cy2, item 1; REV-FIX-2Cy's Medium 1) The counts' next light read before the describe below: on a layout drawn on a
+    // first frame back its liveNow takes the counts to now, which works out what they show and moves that next on, so the
+    // chips' check found nothing due and drew no chips (the write chip 21, 61 under Busy folders open, beside the files
+    // count's 91 for up to a second, until the next layout's refresh).)
+    const due0 = this.countsFor?.next ?? Infinity;
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) The files Inspector's rows and the chips' counts that waited for these
     // rows (filesFollow, counts): described and drawn again as they light.)
     if (this.filesHeldBack) this.filesShown(_cx);
@@ -5934,7 +5939,7 @@ export class Monitor {
     // ((MOD-2C4g, REV-MOD-2C4f's finding 2) The kinds' counts moved on first, whether or not a held alert lit with them: a
     // held alert's row lighting with a file's held 👁 back a frame (`an ||` passed over counts(true), and chipsCounted drew
     // the counts as last counted).)
-    const moved = now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top) && JSON.stringify(this.counts(true)) !== this.countsKey;
+    const moved = now >= Math.min(due0, this.countsFor?.next ?? Infinity) && Boolean(this.top) && JSON.stringify(this.counts(true)) !== this.countsKey;
     if ((an || moved) && this.top) { this.chipsCounted(); this.kinds?.set_props(key); this.chipsDrawn?.(); }
   }
   // (F2) Follow: the newest ripple's row, once each, to L2's monitor.followTo(key, cx) (it scrolls the least, at most once

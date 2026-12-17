@@ -1064,8 +1064,8 @@
 [
 "MOD2C4-179 (MOD-2C4g, REV-MOD-2C4f's finding 2) a held alert lighting with other rows: the kinds' counts not moved on in that frame (f5416e1f's `an ||`)",
 "main.js",
-"const moved = now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top)",
-"const moved = !an && now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top)"
+"const moved = now >= Math.min(due0, this.countsFor?.next ?? Infinity) && Boolean(this.top)",
+"const moved = !an && now >= Math.min(due0, this.countsFor?.next ?? Infinity) && Boolean(this.top)"
 ],
 [
 "MOD2C4-180 (MOD-2C4g, REV-MOD-2C4f's finding 5) no catch-up after the landing: the shift kept for as long as the program touches (5518df17's rule, 1.1 s from touch to light; item 9's long as-drawn stretches)",
