@@ -28,5 +28,29 @@
   "tabs.js",
   "        if (log.n !== this.n && !again) { for (const p of log.gone) if (this.keepsGone(p)) this.was(p, now); for (const t of log.changed) this.was(t.p, now); }\n",
   "        if (log.n !== this.n && !again) { for (const p of log.gone) this.was(p, now); for (const t of log.changed) this.was(t.p, now); }\n"
+ ],
+ [
+  "FXW4-5 (item 2) a staged picture's layout before (beforeOf's lazy form) shares the drawn layout's fold-back memory again (stage.js; inv2d 4a: a folder only the cut picture had drawn gray)",
+  "stage.js",
+  "  if (lazy) return { ...B, cow: true, kept: keptCopy(B.kept), rowOf:",
+  "  if (lazy) return { ...B, cow: true, rowOf:"
+ ],
+ [
+  "FXW4-6 (item 2) the held tree's layout before (beforeOf's whole copy, the pointer on the tree) shares it again (stage.js; inv2d 4a, the tree held)",
+  "stage.js",
+  "row, kept: keptCopy(B.kept), rowOf: B.rowOf instanceof Map",
+  "row, rowOf: B.rowOf instanceof Map"
+ ],
+ [
+  "FXW4-7 (item 2) a jump's whole laid out with the drawn layout's own memory again (main.js stageRun; inv2d 4b)",
+  "main.js",
+  "kept: keptCopy(St.jump.kept), busyKeys: St.jump.busyKeys",
+  "kept: St.jump.kept, busyKeys: St.jump.busyKeys"
+ ],
+ [
+  "FXW4-8 (item 2) keptCopy's own Map with the drawn memory's entries in it (REV-FIX-2Cw2's trial as it was: tree.js changes them in place; stage.js; inv2d 4a: a write's kinds, 4b: a chain split's names)",
+  "stage.js",
+  "  for (const [k, v] of M) C.set(k, v && typeof v === \"object\" ? { ...v } : v);\n",
+  "  for (const [k, v] of M) C.set(k, v);\n"
  ]
 ]

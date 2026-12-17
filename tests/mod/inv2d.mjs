@@ -27,6 +27,14 @@
 //       picture, and rg's read of the hold folder sent as its place (its 10 files that left held till its ripple lands);
 //       (b) his reel, INV-2D's replay: A (2496) and B (2500), where the rule before looked up rows for ~3,800 files a count
 //       that it counted neither before nor after (76% of the counts' work: B's commit 19-24 ms in node, 3-5 without them).
+//    4. (FIX-2Cw4, item 2; REV-FIX-2Cw2's Low) A staged tree stage leaves the drawn layout's fold-back memory as it was (its
+//       own copy, entries and all: stage.js keptCopy), so a stage cut or begun again draws nothing of its picture: every
+//       staged tree stage of the pane is checked to leave the drawn memory's keys, order and entries as they were, and no frame
+//       from the cut picture on draws a gray row of a folder only that picture had. (a) The review's look-alike: a pane
+//       drawing the space's files and ~/.other takes picture J, which alone brings kiro's read of lab/a.md (a new first-level
+//       folder), its write of src/m0/f0.rs and rg's reads of 30 files under ~/.cache/small, in stages; J's chain cut after its
+//       tree stage (also with the pointer holding the tree, and after its visible stage) and undone. 368bd971 and f417ff3f
+//       drew lab/ gray in 290 of 309 frames. (b) 2a's jump with lab/a.md read in it alone, cut after its whole tree stage.
 // The replay (his reel only): the pane docked beside a terminal (Busy folders open off, Row life 10, Dead boxes go) takes
 // pictures 2467-2478 as the run's fake comet-core served them (the reel's pictures 85-96, each moved to the time it was made);
 // the switch to comet's layout (1248.81 s) comes before 2478's answer, which the pane takes off screen; comet's layout copy
@@ -36,7 +44,7 @@
 // its tree, so both ways start from the same drawn layout), the marks a cut leaves set at 1259.686 s, the job's undoing asking
 // a whole picture: 2500 (reel 118), at 1260.093 s.
 //   node tests/mod/inv2d.mjs        (COMET_REEL=<his reel's folder>, read where it is: the replay too; INV2D_ONLY=n: one section,
-//   INV2D_PART=letters: those of its parts (3: a, b); INV2D_MS=ms)
+//   INV2D_PART=letters: those of its parts (3 and 4: a, b); INV2D_MS=ms)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -268,12 +276,24 @@ let STAGED = false;
 // (A cut job (CUTTING: {seq}): the pane's first stage of picture SEQ runs, then its chain goes on no more (its next gap never
 // ends); cutMarks sets the marks Herdr's cut of a stage leaves (stage.js stageIn's swap), so a render's cutSeen and cutOff undo
 // it as in the run, asking a whole picture.)
-let CUTTING = null;
+// ((4) CUTTING.after: the stage after which it's cut, its last turn (a tree stage's cold parts and a jump's run on to its whole).)
+// ((4) While MEMWATCH, each staged tree stage of a pane is checked to leave the drawn layout's fold-back memory as it was (its
+// keys in order and its entries' fields, by memOf): MEMLEAK, the pictures and what changed.)
+let CUTTING = null, MEMWATCH = false;
+const MEMLEAK = [];
+const memOf = L => L?.kept instanceof Map ? JSON.stringify([...L.kept].map(([k, v]) => [k, v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([f]) => f !== "sk")) : v])) : null;
+const memDiff = (a, b) => {
+  const A = new Map(JSON.parse(a ?? "[]")), B = new Map(JSON.parse(b ?? "[]")), got = [...B.keys()].filter(k => !A.has(k)).length, lost = [...A.keys()].filter(k => !B.has(k)).length;
+  const fields = new Set(); for (const [k, v] of A) { const u = B.get(k); if (u) for (const f of new Set([...Object.keys(v), ...Object.keys(u)])) if (JSON.stringify(v[f]) !== JSON.stringify(u[f])) fields.add(f); }
+  return `${got} rows added, ${lost} let go${fields.size ? `, entries' ${[...fields].join(", ")} changed` : ""}${!got && !lost && !fields.size ? ", the order changed" : ""}`;
+};
 {
   const run0 = MP.stageRun, gap0 = MP.stageGap;
   MP.stageRun = function (St, name, cx) {
+    const watch = MEMWATCH && this.form === "pane" && name === "tree" && St?.copy, B = watch ? (this.L?.held ? this.treeReal : this.L) : null, m0 = watch ? memOf(B) : null;
     const r = run0.call(this, St, name, cx);
-    if (CUTTING && !CUTTING.St && this.form === "pane" && !St.relay && Number(St.pic?.seq) === CUTTING.seq) { CUTTING.St = St; St.inv2dCut = true; }
+    if (watch) { const m1 = memOf(B); if (m1 !== m0) MEMLEAK.push(`${St.relay ? "a relayout's" : `picture ${St.pic?.seq}'s`} tree stage${St.jump ? " (a jump's)" : ""}: ${memDiff(m0, m1)}`); }
+    if (CUTTING && !CUTTING.St && this.form === "pane" && !St.relay && Number(St.pic?.seq) === CUTTING.seq && (CUTTING.after === undefined || (name === CUTTING.after && !St.repeat))) { CUTTING.St = St; CUTTING.held = Boolean(this.holds?.tree); St.inv2dCut = true; }
     return r;
   };
   MP.stageGap = function (St, cx, name) { return St?.inv2dCut ? new Promise(() => {}) : gap0.call(this, St, cx, name); };
@@ -328,7 +348,8 @@ async function lookJump(split, o = {}) {
     const p = lookPic(k, { small: 600, keep: true, old: true, hold: J, groups: k >= J ? 120 : 0, manyAt: T0 + J * 500, oldGone: o.oldGone ? J : undefined });
     await fr(Math.max(0, p.at - w.h.clock));
     const p0 = JUMPS?.passes ?? 0;
-    if (k === J) { LAYS.length = 0; TURNS.length = 0; REC = true; if (o.cut) CUTTING = { seq: 100 + J, St: null }; }
+    if (k === J && o.lab) { const t = p.at - 120; p.files.push({ path: "lab/a.md", did: "read", last: t, who: [["k-0@1", "read", 1, t]] }); }
+    if (k === J) { LAYS.length = 0; TURNS.length = 0; REC = true; if (o.cut) CUTTING = { seq: 100 + J, St: null, after: o.after }; }
     w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
     for (let i = 0; i < 9; i++) await fr(50);
     if (k < J) passes.push((JUMPS?.passes ?? 0) - p0);
@@ -503,6 +524,58 @@ if (REEL && on(3, "b")) {
   const XB = await countsOf(B, false), YB = await countsOf(B, true);
   assert(XB.cuts === 1 && YB.cuts === 1 && XB.m.pic?.seq === WHOLE && YB.m.pic?.seq === WHOLE, `(3b B: the cut undone ${XB.cuts}/${YB.cuts}, ending on ${XB.m.pic?.seq}/${YB.m.pic?.seq})`);
   pass(`3b. B, the whole picture 2500 after the cut job's undoing: ${judgeCounts(XB, YB, WHOLE, "3b B")}`);
+}
+
+// ---- 4. A staged tree stage and the drawn layout's fold-back memory: the frames from the cut picture on, gray rows of a folder
+// only that picture had (lab/, ~/.cache) by the layout drawn then (its rows) and as drawn (a row: id).
+const onlyJ = k => k === "lab" || /(^|\/)lab$/.test(k) || k.includes(".cache");
+const grayJ = frames => frames.filter(f => f.sig?.some(x => { const q = x.split("|"); return q[4] === "1" && onlyJ(q[0]); }) && f.d.rows.some(r => onlyJ(r.slice(4, r.indexOf("=")))));
+// (4a. The review's look-alike, cut after AFTER: picture J alone brings kiro's read of lab/a.md (a new first-level folder of the
+// space) and its write of src/m0/f0.rs (a remembered folder shown again with a write), and rg's reads of 30 files under
+// ~/.cache/small; ~/.other/f.o read at every picture.)
+async function memScene(after, hold = false) {
+  const J = 12, P0 = lookPic(0), frames = [], other = p => { const t = p.at - 100; p.outside.push({ path: `${HOME}/.other/f.o`, did: "read", last: t, who: [["rg-1@1", "read", 1, t]] }); };
+  other(P0);
+  const w = await paneWorld(spaceOf(SPL), P0), pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
+  const look = framer(w, pane, frames);
+  let marked = false;
+  const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); if (CUTTING?.St && !marked) { cutMarks(pane.monitor); marked = true; } };
+  STAGED = true; MEMLEAK.length = 0; MEMWATCH = true;
+  try {
+    await fr(); await w.resize(700, 800); await fr(200);
+    for (let k = 1; k <= J + 30; k++) {
+      const p = lookPic(k, { small: k === J ? 30 : 0 });
+      if (k === J) { const t = p.at - 120; p.files.push({ path: "lab/a.md", did: "read", last: t, who: [["k-0@1", "read", 1, t]] }); const f = p.files.find(x => x.path === "src/m0/f0.rs"); Object.assign(f, { did: "write", last: t, who: [["k-0@1", "write", 1, t]] }); }
+      other(p);
+      await fr(Math.max(0, p.at - w.h.clock));
+      if (k === J) { REC = true; CUTTING = { seq: 100 + J, St: null, after }; }
+      // (HOLD: the pointer on a folder row from the picture before J on, so the tree is held (point.js) and J's stages are laid
+      // out from a whole copy of the drawn rows: stage.js beforeOf's other form.)
+      if (hold && k === J - 1) { const m = pane.monitor, r = m.L?.rows?.find(x => x.kind === "dir" && x.parent !== null); S.call(pane, "event", cx => m.hover({ id: `row:${r.key}` }, 6, true, cx)); }
+      w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
+      for (let i = 0; i < 9; i++) await fr(50);
+    }
+  } finally { REC = false; STAGED = false; MEMWATCH = false; }
+  const cut = CUTTING; CUTTING = null;
+  noErrors(w);
+  return { m: pane.monitor, frames, cut, leaks: MEMLEAK.slice(), gray: grayJ(frames), held: Boolean(cut?.held) };
+}
+if (on(4, "a")) {
+  const V = await memScene("visible"), X = await memScene("tree"), XH = await memScene("tree", true);
+  assert(V.cut?.St && X.cut?.St && XH.cut?.St && V.m.cuts === 1 && X.m.cuts === 1 && XH.m.cuts === 1 && XH.held, `(4a: the cuts: after its visible stage ${V.m.cuts}, after its tree stage ${X.m.cuts}, the same with the tree held ${XH.m.cuts} (held ${XH.held}))`);
+  const leaks = [...V.leaks, ...X.leaks, ...XH.leaks];
+  assert(!X.gray.length && !XH.gray.length && !V.gray.length && !leaks.length, `(4a: frames drawing a gray row of a folder only the cut picture had: cut after its tree stage ${X.gray.length} of ${X.frames.length}, the tree held ${XH.gray.length}, after its visible stage ${V.gray.length} of ${V.frames.length}; staged tree stages that changed the drawn layout's fold-back memory: ${leaks.length ? leaks.slice(0, 3).join("; ") : "none"})`);
+  pass(`4a. a picture cut after its tree stage (and with the pointer holding the tree; and after its visible stage) and undone: every staged tree stage left the drawn layout's fold-back memory as it was, and none of ${X.frames.length} frames drew a gray row of a folder only that picture had`);
+}
+// (4b. A jump's whole (F2): 2a's jump with lab/a.md read in it alone, cut after its whole tree stage and undone.)
+if (on(4, "b")) {
+  MEMLEAK.length = 0; MEMWATCH = true;
+  let X;
+  try { X = await lookJump(true, { cut: true, after: "tree", lab: true }); } finally { MEMWATCH = false; }
+  const leaks = MEMLEAK.slice(), gray = grayJ(X.frames);
+  assert(X.cuts === 1 && X.lays.length >= 4, `(4b: the cut undone ${X.cuts}, the jump laid out ${X.lays.length} times before)`);
+  assert(!gray.length && !leaks.length, `(4b: frames drawing a gray row of a folder only the cut jump had: ${gray.length} of ${X.frames.length}; staged tree stages that changed the drawn layout's fold-back memory: ${leaks.length ? leaks.slice(0, 3).join("; ") : "none"})`);
+  pass(`4b. a jump cut after its whole tree stage and undone: its ${X.lays.length} tree turns left the drawn layout's fold-back memory as it was, and none of ${X.frames.length} frames drew a gray row of a folder only it had`);
 }
 
 console.log(`inv2d: ${passed} passed`);

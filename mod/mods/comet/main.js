@@ -143,7 +143,7 @@ import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
 // ((S2A) A picture's work in stages on separate turns, the loop's pace, the safety limit's clock, the list's scroll as a gesture.)
-import { STAGES, COLD_SPLIT, COLD_TREE_PARTS, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, PACE_MIN_MS, PACE_SHARE, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageOut, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
+import { STAGES, COLD_SPLIT, COLD_TREE_PARTS, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, PACE_MIN_MS, PACE_SHARE, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageOut, stageSet, beforeOf, keptCopy, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
 // ((P4) The safety words' width on the hint line.)
 import { textW } from "./look.js";
 // ((MD) Pictures of what changed: the held picture each loop applies them to.)
@@ -2129,7 +2129,9 @@ export class Monitor {
         // first half.) ((FIX-2Cw3) A jump's (St.jump: splitsCold) from its three quarters with the drawn layout's fold-back
         // memory, busy folders and alerts' kept lights, as the whole laid out from the drawn layout in one turn takes them.)
         this.layCopy = Boolean(St.copy);
-        this.layHalf = St.half ? (St.jump ? { ...St.half, kept: St.jump.kept, busyKeys: St.jump.busyKeys, alarmK: St.jump.alarmK } : St.half) : null;
+        // ((FIX-2Cw4, item 2) Its own copy of that memory (stage.js keptCopy): tree.js writes it in place, and a jump's chain cut
+        // after this stage left the jump's rows in the drawn layout's (inv2d 4b: a folder only the jump had drawn gray after).)
+        this.layHalf = St.half ? (St.jump ? { ...St.half, kept: keptCopy(St.jump.kept), busyKeys: St.jump.busyKeys, alarmK: St.jump.alarmK } : St.half) : null;
         try { this.L = this.treeLay(pic, base, T, St.vis, cx); } finally { this.layCopy = false; this.layHalf = null; }
         // (Laid out from its first half, it's still the space's first layout.) ((FIX-2Cw3) A jump's is patched from the drawn
         // layout, as laid out from it in one turn (its rows changed, the root's and the space's kept), not kept from its parts.)

@@ -112,17 +112,30 @@ export function stageSet(m, St) {
 
 /** The layout before B as tree.js treeLayout may patch it. ((LAYOUT-2C) LAZY: B's rows as they are, marked copy on write
  * (cow): the layout copies a row before it changes it and keeps the clocks of the rest for the commit (stageSet); rowOf
- * copied (patched in place), the rest shared (the index, the node tree, the fold-back memory: no render reads them). Not
- * LAZY (the pointer holds the tree: point.js copies the rows it holds from the layout made now, clocks and all): its rows
- * copied (row and rows the same copies), as before.) */
+ * copied (patched in place), the rest shared (the index, the node tree: no render reads them). Not LAZY (the pointer holds
+ * the tree: point.js copies the rows it holds from the layout made now, clocks and all): its rows copied (row and rows the
+ * same copies), as before.) ((FIX-2Cw4, item 2) Either way its own fold-back memory (keptCopy). */
 export function beforeOf(B, lazy = false) {
   if (!B || B.mode !== "tree" || !Array.isArray(B.rows)) return B;
-  if (lazy) return { ...B, cow: true, rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };
+  if (lazy) return { ...B, cow: true, kept: keptCopy(B.kept), rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };
   const row = new Map(), rows = new Array(B.rows.length);
   for (let i = 0; i < rows.length; i++) { const c = { ...B.rows[i] }; rows[i] = c; row.set(c.key, c); }
   // (A row the map indexes that isn't in its list (none today: tree.js sets both from one list): copied too.)
   if (B.row instanceof Map && B.row.size !== row.size) for (const [k, r] of B.row) if (!row.has(k)) row.set(k, { ...r });
-  return { ...B, rows, order: B.order === B.rows ? rows : B.order, row, rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };
+  return { ...B, rows, order: B.order === B.rows ? rows : B.order, row, kept: keptCopy(B.kept), rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };
+}
+
+/** ((FIX-2Cw4, item 2; REV-FIX-2Cw2's Low) A layout's fold-back memory (tree.js L.kept: key -> the row remembered) for a layout
+ * made from it in stages: its own Map and its own entries, which tree.js changes in place (a chain's split renames and moves
+ * one; a row shown again takes its kinds, alert mark, name and busy tail from the picture). Shared, a stage cut or begun
+ * again after its tree stage left its picture in the drawn layout's memory: a folder only that picture had (never drawn)
+ * was drawn gray from cutOff's relayout on, in 290 of 309 frames of the review's look-alike, till 🧹 (inv2d 4). Its cost in
+ * node: 0.01-0.02 ms for his reel's 28-52 rows, 0.5 ms at KEPT_MAX (4,000). */
+export function keptCopy(M) {
+  if (!(M instanceof Map)) return M;
+  const C = new Map();
+  for (const [k, v] of M) C.set(k, v && typeof v === "object" ? { ...v } : v);
+  return C;
 }
 
 /** A copy of a files.js FilesCache (its own fields; the rows map shared, which filesRows replaces, never changes). */

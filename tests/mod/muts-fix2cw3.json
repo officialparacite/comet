@@ -12,9 +12,9 @@
   "        for (const k of ok) drop.add(k);\n        kids = kids.filter(k => !drop.has(k));\n      }\n"
  ],
  [
-  "FXW3-2 (F2) a jump's whole laid out from its parts without the drawn layout's fold-back memory, busy folders and kept lights (INV-2D's patch as it was: one gray row not drawn; main.js stageRun; inv2d 2a, 2b)",
+  "FXW3-2 (F2) a jump's whole laid out from its parts without the drawn layout's fold-back memory, busy folders and kept lights (INV-2D's patch as it was: one gray row not drawn; main.js stageRun; inv2d 2a, 2b) (re-aimed to its line in FIX-2Cw4)",
   "main.js",
-  "        this.layHalf = St.half ? (St.jump ? { ...St.half, kept: St.jump.kept, busyKeys: St.jump.busyKeys, alarmK: St.jump.alarmK } : St.half) : null;\n",
+  "        this.layHalf = St.half ? (St.jump ? { ...St.half, kept: keptCopy(St.jump.kept), busyKeys: St.jump.busyKeys, alarmK: St.jump.alarmK } : St.half) : null;\n",
   "        this.layHalf = St.half ?? null;\n"
  ],
  [
@@ -48,10 +48,10 @@
   "    const before = B;\n"
  ],
  [
-  "FXW3-8 (F2) a jump's whole without the drawn layout's busy folders (their fold kept down to BUSY_OPEN; main.js stageRun)",
+  "FXW3-8 (F2) a jump's whole without the drawn layout's busy folders (their fold kept down to BUSY_OPEN; main.js stageRun) (re-aimed to its line in FIX-2Cw4)",
   "main.js",
-  "kept: St.jump.kept, busyKeys: St.jump.busyKeys, alarmK",
-  "kept: St.jump.kept, busyKeys: new Set(), alarmK"
+  "kept: keptCopy(St.jump.kept), busyKeys: St.jump.busyKeys, alarmK",
+  "kept: keptCopy(St.jump.kept), busyKeys: new Set(), alarmK"
  ],
  [
   "FXW3-9 (F2) a layout's change log not kept: no picture's log follows it, a pass at every picture (main.js treeLay; inv2d 2c)",
