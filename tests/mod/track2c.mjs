@@ -3913,13 +3913,16 @@ if (on(38)) {
     if (!loop || !fromComet) throw new Error(`38: RAM's cometMark loop or its comet.js import not found in ${process.env.RAM_DIR}`);
     const imported = [...cm.matchAll(/^import \{([^}]*)\} from "[^"]+";$/gm)].flatMap(m => m[1].split(",").map(s => s.trim()).filter(Boolean));
     const body = cm.replace(/^import \{[^}]*\} from "[^"]+";$/gm, "").replace(/^export (?=(?:async )?function |const |let |class )/gm, "");
-    return { loop, fromComet, imported, body };
+    return { loop, fromComet, imported, body, main };
   })();
   // (MORE: further moves [ACTION, ID] queued behind it, RAM's loop taking each in turn with no frame drawn between.) ((FIX-2Cx4, item 2)
   // O.panes: RAM with comet panes open, its cometKeep and cometEmptyPanes as its main.js has them (the spaces the comet panes Herdr
   // lists show; the records showing the space keep their entries, their point dropped), by its comet.js paneShows and unpointed.)
+  // ((FIX-2Cx6, item 5; REV-FIX-2Cx4's Nit 8) RAM's own: cometKeep, cometEmptyPanes and the cometPanes they read compiled from RAM_DIR's
+  // main.js as the loop is (its comet.js names from the compiled comet.js, Herdr's panes() the stub's list), on a RAM with no space
+  // watched all the time; they were copies of RAM's, which a later change to RAM's methods would have hidden behind.)
   const ramDo = async (w, action, id, more = [], o = {}) => {
-    const { loop, fromComet, imported, body } = ramCode();
+    const { loop, fromComet, imported, body, main } = ramCode();
     const notes = [];
     const get = k => w.h.shared.get(k) ?? null, put = (k, v) => S.setShared(k, v);
     const exec = async (bin, args, opts) => w.core.exec(args, opts ?? {}, null);
@@ -3931,14 +3934,21 @@ if (on(38)) {
     const cmGet = new Function(...imported, "globalThis", `"use strict";\n${body}\nreturn n => eval(n);`)(...cmArgs, herdr.globalThis);
     const RESERVED = new Set(["this", "if", "else", "const", "let", "var", "return", "continue", "break", "await", "async", "new", "typeof", "of", "in", "for", "while", "true", "false", "null", "undefined", "try", "catch", "finally", "function", "do", "instanceof", "void", "delete", "throw", "class", "default", "switch", "case"]);
     const names = [...new Set(loop.match(/(?<![\w$.])[A-Za-z_$][\w$]*/g))].filter(n => !RESERVED.has(n) && (fromComet.includes(n) || ["shared", "setShared", "errorWords", "notify", "cx"].includes(n)));
+    // (RAM's method NAME from RAM_DIR's main.js, its free names bound as the loop's are: comet.js's from the compiled comet.js, and
+    // Herdr's shared, setShared and panes.)
+    const ramMethod = name => {
+      const mm = main.match(new RegExp(`^  ${name}\\(([^)]*)\\) \\{\\n([\\s\\S]*?)\\n  \\}$`, "m"));
+      if (!mm) throw new Error(`38: RAM's ${name} not found in ${process.env.RAM_DIR}`);
+      const ids = [...new Set(mm[2].match(/(?<![\w$.])[A-Za-z_$][\w$]*/g))].filter(n => !RESERVED.has(n) && (fromComet.includes(n) || ["shared", "setShared", "panes"].includes(n)));
+      const vals = ids.map(n => n === "panes" ? () => H().panes ?? [] : n === "shared" ? get : n === "setShared" ? put : cmGet(n));
+      return new Function(...ids, `"use strict";\nreturn function (${mm[1]}) {\n${mm[2]}\n};`)(...vals);
+    };
     const vals = names.map(n => n === "cx" ? { notify() {} } : fromComet.includes(n) ? cmGet(n) : herdr[n]);
     const recs = Object.values(get("comet.panes") ?? {});
-    const live = () => new Set((H().panes ?? []).filter(p => p?.mod === "comet").map(p => p.pane));
-    const shows = e => cmGet("paneShows")(e), kept = () => Object.entries(get("comet.panes") ?? {}).filter(([, e]) => live().has(e?.pane));
-    const me = { cometMoves: [[action, id], ...more].map(([a, x]) => ({ action: a, id: x, track: null })), cometClosed: false,
-      cometKeep: o.panes ? () => new Set(kept().map(([, e]) => shows(e)).filter(Boolean)) : () => { if (recs.length) throw new Error("38: RAM's cometKeep stood in for no comet pane, but comet.panes has one"); return new Set(); },
-      cometEmptyPanes: o.panes ? x => { const all = get("comet.panes") ?? {}, ks = kept(), left = {}; let changed = ks.length !== Object.keys(all).length; for (const [t, e] of ks) { if (shows(e) === x) { left[t] = cmGet("unpointed")(e); changed = true; } else left[t] = e; } if (changed) put("comet.panes", left); }
-        : x => { if (recs.some(r => r?.point === x)) throw new Error("38: RAM's cometEmptyPanes stood in for no comet pane on the space, but one shows it"); },
+    const me = { cometMoves: [[action, id], ...more].map(([a, x]) => ({ action: a, id: x, track: null })), cometClosed: false, cometAlways: new Set(),
+      ...(o.panes ? { cometPanes: ramMethod("cometPanes"), cometKeep: ramMethod("cometKeep"), cometEmptyPanes: ramMethod("cometEmptyPanes") } : {
+        cometKeep: () => { if (recs.length) throw new Error("38: RAM's cometKeep stood in for no comet pane, but comet.panes has one"); return new Set(); },
+        cometEmptyPanes: x => { if (recs.some(r => r?.point === x)) throw new Error("38: RAM's cometEmptyPanes stood in for no comet pane on the space, but one shows it"); } }),
       cometNamed: x => x, initAlways: () => false, cometCloseAll: no("cometCloseAll") };
     const run = new Function(...names, `"use strict";\nreturn async function () {\n  while (this.cometMoves.length && !this.cometClosed) {\n${loop}\n  }\n};`)(...vals);
     let done = false, err = null;
@@ -4607,15 +4617,20 @@ if (on(38)) {
       v = S.open(w.mod.main.default, {});
       w.views = [v];
     } else if (how === "y4") {
-      // (RAM's Clear of rift as the hand stand-in ramClear makes it (the mark and the track cleared, rift's place calmed and stamped as
-      // RAM's calmPlaces stamps it), drawn by the living layout (it follows to no space), then rift marked again (it follows back).)
-      S.setShared("comet.mark", null); S.setShared("comet.track", null);
-      const k = `comet.place.${RIFT}`, p = w.h.shared.get(k), c = { ...p };
-      for (const x of ["sel", "find", "kinds", "count"]) delete c[x];
-      c.sel = null; c.calmed = Date.now(); S.setShared(k, c);
+      // (RAM's Clear of rift, drawn by the living layout (it follows to no space), then rift marked again (it follows back). ((FIX-2Cx6,
+      // item 5; REV-FIX-2Cx4's Nit 7) With RAM_DIR, RAM's own Clear and mark (its loop and comet.js calmPlaces: the stamp RAM really
+      // writes); without it, the hand stand-in ramClear makes (the mark and the track cleared, rift's place calmed and stamped as RAM's
+      // calmPlaces stamps it).)
+      if (process.env.RAM_DIR) await ramDo(w, "unmark", RIFT);
+      else {
+        S.setShared("comet.mark", null); S.setShared("comet.track", null);
+        const k = `comet.place.${RIFT}`, p = w.h.shared.get(k), c = { ...p };
+        for (const x of ["sel", "find", "kinds", "count"]) delete c[x];
+        c.sel = null; c.calmed = Date.now(); S.setShared(k, c);
+      }
       await all(); await all(10); await all(300);
-      assert(m.space == null, `(38y4: the living layout followed RAM's Clear to no space: ${said(m)})`);
-      S.setShared("comet.mark", { space: RIFT, at: Date.now() });
+      assert(m.space == null && w.h.shared.get("comet.mark") == null, `(38y4: the living layout followed ${process.env.RAM_DIR ? "RAM_DIR's own" : "the stand-in's"} Clear of rift to no space: ${said(m)}; rift's place ${JSON.stringify(w.h.shared.get(`comet.place.${RIFT}`))})`);
+      if (process.env.RAM_DIR) await ramDo(w, "mark", RIFT); else S.setShared("comet.mark", { space: RIFT, at: Date.now() });
       await all(); await all(10); await all(300);
       const p0 = w.h.shared.get(`comet.place.${RIFT}`);
       assert(m.space?.id === RIFT && plain(m) && p0?.calmed, `(38y4: after RAM's Clear of rift and rift marked again the layout on rift is plain, rift's place stamped: ${said(m)}; rift's place ${JSON.stringify(p0)})`);
