@@ -7702,9 +7702,18 @@ export class Monitor {
     // ((P4) While a step of the safety limit is on its words sit at the line's right end (hintNow): the line's own words
     // fit in the room left of them. ((M7) That room by the words' box as hintNow draws it: P1b's sizes in tree mode.)
     const sw = this.safeWords(), room = this.hintRoom(sw);
-    // ((PC-2Ce) Set by the hover's line below when its words take the whole line (hintNow then draws no safety words).)
+    // ((PC-2Ce) Set by line() below when its words take the whole line (hintNow then draws no safety words).)
     this.safeAside = false;
-    const H = this.H, keys = mouseWays(this.form, this.list?.on() ? this.list.geo().tier : null), pane = this.form === "pane", line = (h, k) => hintLine(h, k, room, pane, this.see.panels, this.treeOn());
+    const H = this.H, keys = mouseWays(this.form, this.list?.on() ? this.list.geo().tier : null), pane = this.form === "pane", tree = this.treeOn();
+    // ((FIX-2Cv2, item 2; REV-FIX-2Cv's issue 7) Any line's words that wouldn't show whole beside the safety limit's take the
+    // whole line, those words stepping aside while they're shown (hintNow: safeAside), as a note's and a part's did (FIX-2Cv,
+    // PC-2Ce): in a 565 px docked pane step 2's words left the lag words, the back-on-screen words and the search's typing
+    // words hintLine's 40 px floor, their first four letters ("come…", "Reco…", "Sear…"). Words that fit keep the limit's
+    // beside them, and so do the keys.)
+    const line = (h, k) => {
+      if (sw && !hintWhole(h, room, pane, tree)) { this.safeAside = true; return hintLine(h, k, this.winW, pane, this.see.panels, tree); }
+      return hintLine(h, k, room, pane, this.see.panels, tree);
+    };
     // ((U2) A HEAP row from RAM dragged over this pane: what letting go does.)
     const hd = this.heapOver ? heapDragOf(this.heapSeen) : null;
     if (hd && isMac(this.space?.id) && this.macNo) return line({ text: trouble("nomac", this.macNo, this.platform).hint, click: null }, keys);
@@ -7715,23 +7724,19 @@ export class Monitor {
       const say = `Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})` : ""}`;
       return line({ text: other ? this.nav.pickLead(say) : say, click: null }, keys); }
     if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) {
-      // ((FIX-2Cv, REV-FIX-2Ck's Low 5) A note that wouldn't show whole beside the safety limit's words takes the whole line
-      // while it shows, those words stepping aside (hintNow: safeAside), as a part's words do below: in a 565 px docked
-      // pane step 2's words left a note hintLine's 40 px floor (its first four letters, "Copi…"). One that fits keeps
-      // them beside it.)
-      const n = { text: this.note.text, click: null };
-      if (sw && !hintWhole(n, room, pane, this.treeOn())) { this.safeAside = true; return hintLine(n, keys, this.winW, pane, this.see.panels, this.treeOn()); }
-      return line(n, keys);
+      // ((FIX-2Cv, REV-FIX-2Ck's Low 5) A note too long for the room beside the safety limit's words takes the whole line
+      // while it shows (line): in a 565 px docked pane step 2's words left a note its first four letters ("Copi…"). One that
+      // fits keeps them beside it.)
+      return line({ text: this.note.text, click: null }, keys);
     }
     // (Part B2) Typing in the search bar: what it does, and how to leave it.
     if (this.filters.typing) return line({ text: this.filters.typingWords(), click: null }, keys);
     if (H) {
       const click = [H.click ? H.click : null, H.double ? `double-click  ${H.double}` : null].filter(Boolean).join("  \u00b7  ");
       const h = { text: H.text, click: click ? `${click}${H.key ? `  ${H.key}` : ""}` : H.key ? H.key : null, plain: !H.click };
-      // ((PC-2Ce) A part's words that wouldn't show whole beside the safety limit's take the whole line, the limit's words
-      // stepping aside while they're shown (hintNow: safeAside): cut to the room left of them, the eye-off mark's lost
-      // "· a click opens Settings › Show" (PC-2Cd's finding 5). Words that fit keep the limit's beside them, as before.)
-      if (sw && !hintWhole(h, room, pane, this.treeOn())) { this.safeAside = true; return hintLine(h, keys, this.winW, pane, this.see.panels, this.treeOn()); }
+      // ((PC-2Ce) A part's words too long for the room beside the safety limit's take the whole line (line): cut to that room,
+      // the eye-off mark's lost "· a click opens Settings › Show" (PC-2Cd's finding 5). Words that fit keep the limit's
+      // beside them.)
       return line(h, keys);
     }
     if (this.menu) return line({ text: this.menu.kind === "overflow" ? (this.treeOn() ? "More: comet's other controls" : "What doesn't fit in this bar") : this.menu.kind === "mark" ? (this.form === "pane" ? "The space this pane shows" : "Mark a space: the comet layout shows it") : "Dock where?", click: `a row  \u00b7  a click outside closes it` }, keys);

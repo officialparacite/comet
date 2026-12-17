@@ -1,32 +1,32 @@
 [
  [
-  "FVP-0 comment only (must survive): drawHint's note on a note's whole line",
+  "FVP-0 comment only (must survive): drawHint's note on a note's whole line ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s)",
   "main.js",
-  "      // pane step 2's words left a note hintLine's 40 px floor (its first four letters, \"Copi…\"). One that fits keeps",
-  "      // pane step 2's words left a note hintLine's 40 px floor (its first four letters: \"Copi…\"). One that fits keeps"
+  "      // while it shows (line): in a 565 px docked pane step 2's words left a note its first four letters (\"Copi…\"). One that",
+  "      // while it shows (line); in a 565 px docked pane step 2's words left a note its first four letters (\"Copi…\"). One that"
  ],
  [
-  "FVP-1 a note cut to the room left of the Safety words again (4e1d8bee: its first letters in a 565 px pane)",
+  "FVP-1 a note cut to the room left of the Safety words again (4e1d8bee: its first letters in a 565 px pane) ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s), the note's line drawn in the room left of the Safety words",
   "main.js",
-  "      if (sw && !hintWhole(n, room, pane, this.treeOn())) { this.safeAside = true; return hintLine(n, keys, this.winW, pane, this.see.panels, this.treeOn()); }\n",
-  ""
+  "      return line({ text: this.note.text, click: null }, keys);",
+  "      return hintLine({ text: this.note.text, click: null }, keys, room, pane, this.see.panels, tree);"
  ],
  [
-  "FVP-2 a note on the whole line with the Safety words still drawn over its end",
+  "FVP-2 a note on the whole line with the Safety words still drawn over its end ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s)",
   "main.js",
-  "{ this.safeAside = true; return hintLine(n, keys, this.winW, pane, this.see.panels, this.treeOn()); }",
-  "{ return hintLine(n, keys, this.winW, pane, this.see.panels, this.treeOn()); }"
+  "{ this.safeAside = true; return hintLine(h, k, this.winW, pane, this.see.panels, tree); }",
+  "{ return hintLine(h, k, this.winW, pane, this.see.panels, tree); }"
  ],
  [
-  "FVP-3 every note on the whole line while a step is on, one that fits beside the Safety words too",
+  "FVP-3 every note on the whole line while a step is on, one that fits beside the Safety words too ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s), the note's line drawn on the whole line whatever its fit",
   "main.js",
-  "      if (sw && !hintWhole(n, room, pane, this.treeOn())) {",
-  "      if (sw) {"
+  "      return line({ text: this.note.text, click: null }, keys);",
+  "      this.safeAside = Boolean(sw); return hintLine({ text: this.note.text, click: null }, keys, this.winW, pane, this.see.panels, tree);"
  ],
  [
-  "FVP-4 a note's whole line cut to the room left of the Safety words",
+  "FVP-4 a note's whole line cut to the room left of the Safety words ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s)",
   "main.js",
-  "{ this.safeAside = true; return hintLine(n, keys, this.winW, pane, this.see.panels, this.treeOn()); }",
-  "{ this.safeAside = true; return hintLine(n, keys, room, pane, this.see.panels, this.treeOn()); }"
+  "{ this.safeAside = true; return hintLine(h, k, this.winW, pane, this.see.panels, tree); }",
+  "{ this.safeAside = true; return hintLine(h, k, room, pane, this.see.panels, tree); }"
  ]
 ]

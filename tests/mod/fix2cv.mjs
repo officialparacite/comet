@@ -32,6 +32,11 @@
 //          and 1 to 2 1 s into a double-click's note, 2 back to 1 1 s into the come-back note), and at 754 px a note that
 //          fits beside step 1's words kept through the step on and ended at the step to 2. (659cc6c0: no amber words for
 //          4.9 s after each step at 565 px.)
+//   words  (the review's issue 7, older) Every hint line's words get the whole-line rule (main.js drawHint's line()): words
+//          that wouldn't show whole beside the Safety limit's take the whole line, those words stepping aside while they show.
+//          A docked pane at 540, 565, 754, 900 and 1512 px: the back-on-screen words (the pane off screen 28 s, then back),
+//          the search's typing words and the lag words (comet-core slow) at steps 0, 1 and 2, each by the drawn text; the
+//          keys back beside the Safety words once they're gone. (659cc6c0: "Reco…", "Sear…", "come…" at 565 px, step 2.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -382,11 +387,15 @@ if (on("pane")) {
 // double-click's note, and from 2 back to 1 1 s into the come-back note. From the step's own frame to the note's end and 1 s
 // more, every frame 100 ms apart: the new step's words once, in amber, and the note not drawn (nor said again). At 754 px
 // (his PC) a note that fits beside step 1's words stays through the step on, whole beside them, and ends at the step to 2.)
-async function dockedPane(width) {
+// (O.off: as b2's F3 world, so that off screen 28 s its space is closed and back on screen opened again: the terminal it's
+// beside focused, no space marked.)
+async function dockedPane(width, o = {}) {
   const RIFT = riftSpace().id, FOLDER = riftSpace().folder, NV = "2@1/nvim";
   const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
   const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
-  const w = await world({ pics: [], history: "off", size: [width, 800], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.safety": true, "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+  const off = o.off ? { focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, claim: false } : {};
+  const w = await world({ pics: [], history: "off", size: [width, 800], props: { dock: "tokR" }, panes: [TERM, PANE_R], ...off,
+    shared: { "comet.safety": true, "comet.panes": { tokR: { pane: "pR", beside: o.off ? "p1" : null, point: RIFT } }, layout: "ram", ...(o.off ? { "comet.mark": null } : {}) } });
   const m = w.monitor();
   await w.frame(100);
   const at = H().clock, touches = Array.from({ length: 6 }, (_, i) => [`src/f${i}.rs`, at - 600 + i * 50]);
@@ -453,6 +462,78 @@ if (on("step")) {
   const bad = seen.filter(x => x.off.length);
   assert.deepEqual(bad.map(x => `${x.what}: ${x.off.slice(0, 2).join("; ")} (${x.off.length} frames off)`), [], `(step) a step that comes on or changes 1 s into a note that would take the whole line ends it: the new step's words in amber from the step's own frame, the note not drawn again; a note that fits beside them stays whole beside them`);
   pass(`(step) ${seen.map(x => x.what).join("; ")}: the new step's amber words from the step's own frame at every frame after, the note ended when it would take the whole line and kept whole beside them when it fits`);
+}
+
+// ---- words: every hint line's words get the whole-line rule (REV-FIX-2Cv's issue 7) ----
+// (A pane docked beside its terminal at 540, 565, 754 and 900 px (and 1512 px, a pane as wide as his own layout, where they
+// fit beside the Safety words), tree mode. Three standing words drawHint draws after the note: back on screen (the pane off
+// screen 28 s, its space closed, then shown again: the since words), typing in the search, and comet-core slow (main.js
+// fail: the lag words). At steps 0, 1 and 2 each is judged by the drawn text: words that fit beside the step's words drawn
+// whole beside them; else on the whole line as hintLine draws them at the pane's width (whole, or cut only where that line
+// can't hold them), the Safety words aside. (659cc6c0: "Reco…", "Sear…" and "come…" at 565 px with step 2.))
+if (on("words")) {
+  const W = main.SAFE_WORDS, NOTE_MS = main.NOTE_MS, RIFT = riftSpace().id;
+  const D = await import(modFile("draw")), LK = await import(modFile("look"));
+  const WIDTHS = (process.env.FIX2CV_WORDS_WIDTHS ?? "540,565,754,900,1512").split(",").map(Number), seen = [];
+  const looks = w => ({ ht: text(w.byId("hint-text")), amber: w.byId("hint-safety") ? text(w.byId("hint-safety")) : null });
+  // (The text of an element built here (never drawn, so its kids as made).)
+  const built = n => !n ? "" : typeof n === "string" ? n : (n.kids ?? []).map(built).join("");
+  // (What the line must show for WORDS at the step on: whole beside the step's words where they fit there by hintLine's own
+  // room, else on the whole line as hintLine draws them at the pane's width.)
+  const judge = (w, m, kind, words, off, also = {}) => {
+    const s = m.safe?.step ?? 0, sw = s > 0 ? W[s] : null, SB = m.safeBox(), tree = m.treeOn(), pane = m.form === "pane";
+    const room = sw ? m.winW - (LK.textW(sw, SB.size) + SB.pl + SB.pr) : m.winW, fits = !sw || D.hintWhole({ text: words, click: null }, room, pane, tree);
+    const want = built(D.hintLine({ text: words, click: null }, [], fits ? room : m.winW, pane, 0, tree)), L = looks(w);
+    also[`${kind} ${s}`] = sw ? (fits ? "beside" : want === words ? "whole line" : `whole line, cut to ${[...want].length}`) : want === words ? "whole" : `cut to ${[...want].length}`;
+    if (L.ht !== want) off.push(`${m.winW} px, step ${s}, ${kind} (${[...words].length}): drawn ${JSON.stringify(L.ht.length > 40 ? `${L.ht.slice(0, 40)}…(${[...L.ht].length})` : L.ht)}, the line holds ${[...want].length} of them`);
+    else if (sw ? (L.amber === sw) !== fits : L.amber !== null) off.push(`${m.winW} px, step ${s}, ${kind}: the Safety words ${L.amber ? "beside it" : "aside"}, though the words ${fits ? "fit beside them" : "take the whole line"}`);
+  };
+  const stepTo = async (w, m, s) => {
+    const was = m.safe?.step ?? 0;
+    if (was === s) return;
+    S.call(w.root, "event", cx => m.safeStep(s, cx)); await w.frame(0);
+    // (A step back to off says its soft note, which a note's place draws over these words: its 6 s waited out.)
+    if (s === 0) for (let t = 0; t <= NOTE_MS + 200; t += 100) await w.frame(100);
+  };
+  for (const width of WIDTHS) {
+    const { w, m } = await dockedPane(width, { off: true }), off = [], also = {};
+    // (Back on screen: off screen 28 s (its tab not the one shown), then shown again.)
+    w.h.spaces = [{ ...riftSpace(), tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] }];
+    w.core.timeout();
+    await S.advance(28000);
+    w.h.spaces = [riftSpace()];
+    await S.advance(2100);
+    await w.frame();
+    const since = m.since?.text ?? "";
+    assert(/^Recording rift again since \d\d:\d\d: comet stopped while this pane was off screen$/.test(since) && looks(w).ht.startsWith(since.slice(0, 4)), `(words) (${width} px: back on screen, the since words said and drawn: ${JSON.stringify(since)}, drawn ${JSON.stringify(looks(w).ht)})`);
+    for (const s of [0, 1, 2]) { await stepTo(w, m, s); judge(w, m, "the back-on-screen words", since, off, also); }
+    // (Typing in the search bar.)
+    await stepTo(w, m, 0);
+    S.call(w.root, "event", cx => { const F = m.filters; F.focus(cx); F.setText("rg", cx); }); await w.frame(0);
+    const typing = m.filters.typingWords();
+    assert(m.filters.typing && typing.startsWith("Searching"), `(words) (${width} px: typing in the search: ${JSON.stringify(typing)})`);
+    for (const s of [0, 1, 2]) { await stepTo(w, m, s); judge(w, m, "the search's typing words", m.filters.typingWords(), off, also); }
+    S.call(w.root, "event", cx => m.filters.typeKey({ key: "escape" }, cx)); await w.frame(0);
+    // (comet-core slow: an ask that timed out (main.js fail), the picture kept.)
+    await stepTo(w, m, 0);
+    for (const s of [0, 1, 2]) {
+      await stepTo(w, m, s);
+      S.call(w.root, "event", cx => m.fail({ code: "timeout", secs: 5 }, cx)); await w.frame(0);
+      assert(typeof m.lag === "string" && m.lag.startsWith("comet-core took longer"), `(words) (${width} px, step ${s}: the lag words: ${JSON.stringify(m.lag)})`);
+      judge(w, m, "the lag words", m.lag, off, also);
+    }
+    // (Once they're all gone (the since words' minute run out, the lag over), the keys: the Safety words beside them.)
+    for (let t = 0; t < 62_000 && (m.since && Date.now() < m.since.until || m.lag); t += 500) await w.frame(500);
+    const end = looks(w);
+    if (m.lag || (m.since && Date.now() < m.since.until) || end.amber !== W[2] || end.ht) off.push(`${width} px, step 2, the words gone: the Safety words ${JSON.stringify(end.amber)}, the line's words ${JSON.stringify(end.ht)} (lag ${Boolean(m.lag)})`);
+    noErrors(w);
+    seen.push({ width, off, also });
+  }
+  const bad = seen.filter(x => x.off.length);
+  for (const x of seen) console.log(`(words) ${x.width} px: ${Object.entries(x.also).map(([k, v]) => `${k}: ${v}`).join("; ")}`);
+  assert(seen.some(x => Object.values(x.also).includes("beside")) && seen.some(x => Object.values(x.also).some(v => v.startsWith("whole line"))), `(words) (the widths give words beside the Safety words and words on the whole line)`);
+  assert.deepEqual(bad.map(x => x.off.slice(0, 3).join("; ")), [], `(words) the back-on-screen, typing and lag words at steps 0, 1 and 2: whole beside the Safety words where they fit there, else on the whole line as it holds them, the Safety words aside (${bad.length} widths off)`);
+  pass(`(words) the back-on-screen, typing and lag words in a docked pane at ${WIDTHS.join(", ")} px, steps 0 to 2: drawn whole beside the Safety words where they fit, else on the whole line, the Safety words aside; the keys back beside them once the words are gone`);
 }
 
 // ---- cut: a drawn cable the cap cuts fades its whole 300 ms (the review's Nit 7) ----

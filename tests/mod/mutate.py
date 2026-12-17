@@ -558,6 +558,9 @@ LIST_SUITES["muts-fix2cv-cut.json"] = "fix2cv.mjs"
 # ((FIX-2Cv2, REV-FIX-2Cv's issue 3) A step of the Safety limit that comes on or changes ends a note that takes the whole hint
 # line beside its words, so its amber words show from its frame (main.js safeStep, noteTakesLine): fix2cv.mjs (FIX2CV_ONLY=step).)
 LIST_SUITES["muts-fix2cv-step.json"] = "fix2cv.mjs"
+# ((FIX-2Cv2, REV-FIX-2Cv's issue 7) Every hint line's words too long for the room beside the Safety limit's take the whole
+# line, those words stepping aside (main.js drawHint's line()): fix2cv.mjs (FIX2CV_ONLY=words).)
+LIST_SUITES["muts-fix2cv-words.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

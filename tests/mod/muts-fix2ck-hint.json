@@ -18,16 +18,16 @@
   "    else if (step > 0) void 0;"
  ],
  [
-  "FH-3 hovered words given the whole line with the Safety words still drawn over its end",
+  "FH-3 hovered words given the whole line with the Safety words still drawn over its end ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s)",
   "main.js",
-  "{ this.safeAside = true; return hintLine(h, keys, this.winW, pane, this.see.panels, this.treeOn()); }",
-  "{ this.safeAside = false; return hintLine(h, keys, this.winW, pane, this.see.panels, this.treeOn()); }"
+  "{ this.safeAside = true; return hintLine(h, k, this.winW, pane, this.see.panels, tree); }",
+  "{ this.safeAside = false; return hintLine(h, k, this.winW, pane, this.see.panels, tree); }"
  ],
  [
-  "FH-4 hovered words cut to the room left of the Safety words again",
+  "FH-4 hovered words cut to the room left of the Safety words again ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s), the part's line drawn in the room left of the Safety words",
   "main.js",
-  "      if (sw && !hintWhole(h, room, pane, this.treeOn())) {",
-  "      if (sw && !hintWhole(h, room, pane, this.treeOn()) && false) {"
+  "      return line(h, keys);\n    }\n    if (this.menu)",
+  "      return hintLine(h, keys, room, pane, this.see.panels, tree);\n    }\n    if (this.menu)"
  ],
  [
   "FH-5 the step back to off not said",
