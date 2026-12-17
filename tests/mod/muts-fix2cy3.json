@@ -34,5 +34,41 @@
   "treedraw.js",
   "  if (folds0 !== null) for (const [k, fo] of folds0) if (!folds.has(k) && !drawnK.has(k) && L?.row?.has?.(k)) folds.set(k, fo);\n",
   ""
+ ],
+ [
+  "FXY3-6 item 2: the picked row's card counts as the layout's (aedd6f99's `count: e?.count ?? r.folded`: \"files 60\" beside the row's 10 on the first frame back, \"files 0\" once the fold opened)",
+  "main.js",
+  "entry: e ?? {}, count: e?.count ?? this.rowFiles(r) };",
+  "entry: e ?? {}, count: e?.count ?? r.folded };"
+ ],
+ [
+  "FXY3-7 item 2: a folded row's card count as laid out on a first frame back's layout (\"files 60\" beside its 10)",
+  "main.js",
+  "    if (foldsFiles(r)) return (back ? this.foldNow(r)?.folded : undefined) ?? r.folded;\n",
+  "    if (foldsFiles(r)) return r.folded;\n"
+ ],
+ [
+  "FXY3-8 item 2: an open folder's card count its r.folded (the older fault: \"files 0\" once a fold opened, 10 live files in it)",
+  "main.js",
+  "    if (i < 0) return r.folded;\n",
+  "    if (i >= -1) return r.folded;\n"
+ ],
+ [
+  "FXY3-9 item 2: no describe of a picked folder's card in drawnAgain (the first frame back draws its description from before the spell)",
+  "main.js",
+  "    if (this.pickFiles()) { this.D = this.describe(); if (!asked && RENDERING === null) this.insp?.set_props({ key: this.pk }); }\n",
+  ""
+ ],
+ [
+  "FXY3-10 item 2: the Inspector not asked to draw by awayDraw (its part's last tree painted on the first frame back)",
+  "main.js",
+  "    if (this.L?.mode === \"tree\" && this.pickFiles()) this.insp?.set_props({ key: this.pk });\n",
+  ""
+ ],
+ [
+  "FXY3-11 item 2: an open folder's count takes every file row below it in (Busy folders open on, the folder open: the 50 rows whose life ran out while away, drawn dead, counted: \"files 60\")",
+  "main.js",
+  "      for (const p of d.members) if (W !== null ? C.livesShown(p, t, W, wnow) : C.lives(p, t)) n++;\n",
+  "      for (const p of d.members) n++;\n"
  ]
 ]

@@ -934,6 +934,9 @@ export class Monitor {
     // ((POLISH-2Cg, REV-POLISH-2Ce's Nit 5) And the flow's tails and heads: drawnAgain's step works the flow out to now (a cable
     // whose rest's fade ran meanwhile gone, one mid-fade at its level), which their parts' last trees would paint as it was.)
     if (this.L?.mode === "tree") { const key = { key: this.pk }; this.mapPart?.tails?.set_props(key); this.mapPart?.circles?.set_props(key); }
+    // ((FIX-2Cy3, item 2) And the Inspector while its card counts a picked folder's files (pickFiles): drawnAgain describes it
+    // again for the first frame back, which its part's last tree would paint as before the spell.)
+    if (this.L?.mode === "tree" && this.pickFiles()) this.insp?.set_props({ key: this.pk });
   }
   // ((POLISH-2Cd) The parts of the layers in DUE (LIFE_LAYERS' names) asked to draw.)
   lifeDraw(due) {
@@ -1039,6 +1042,9 @@ export class Monitor {
     this.awayDrawn = false;
     this.backDue = new Set(LIFE_LAYERS);
     this.backFresh = true;
+    // ((FIX-2Cy3, item 2; REV-FIX-2Cy2's Medium 2) A picked folder's card described again with its files as the rows draw them
+    // now (rowFiles): the first frame back drew the description from before the spell ("files 60" beside the row's 10).)
+    if (this.pickFiles()) { this.D = this.describe(); if (!asked && RENDERING === null) this.insp?.set_props({ key: this.pk }); }
     cx?.timer?.after?.(0, tcx => {
       this.backFresh = false;
       const due = this.backDue;
@@ -7121,7 +7127,39 @@ export class Monitor {
   // folder as a card, an engine's fold as folded, a file outside the space as an outside box.)
   rowAsBox(r) {
     const e = this.rowEntry(r);
-    return { ...r, kind: r.kind === "dir" ? (r.engine ? "folded" : "card") : r.root === "" ? "file" : "out", by: r.color, sensitive: r.sens, entry: e ?? {}, count: e?.count ?? r.folded };
+    return { ...r, kind: r.kind === "dir" ? (r.engine ? "folded" : "card") : r.root === "" ? "file" : "out", by: r.color, sensitive: r.sens, entry: e ?? {}, count: e?.count ?? this.rowFiles(r) };
+  }
+  // ((FIX-2Cy3, item 2; REV-FIX-2Cy2's Medium 2) The files folder row R holds as the rows draw them, for its card: a folded
+  // row's own number as drawn (its +N, a busy row's count: on a layout drawn on a first frame back the live counts', foldNow;
+  // the layout's said 60 beside the row's 10 on the first frame back, and 50 beside 47 after a pick then); an open folder's,
+  // the files of the rows below it as the chips count them (each folded one's number as drawn; its r.folded is 0: "files 0"
+  // once a fold opened with 10 live files in it). A file row's, its layout's.)
+  rowFiles(r) {
+    const L = this.L, back = BACK_LAYOUTS.has(L);
+    if (foldsFiles(r)) return (back ? this.foldNow(r)?.folded : undefined) ?? r.folded;
+    const rows = L?.rows, C = back && this.backFresh ? this.liveNow() : this.liveCounts;
+    if (r?.kind !== "dir" || r.engine || !Array.isArray(rows) || !C || C.pic !== this.pic || !Number.isFinite(C.now)) return r?.folded;
+    let i = rows.indexOf(r);
+    if (i < 0) i = rows.findIndex(x => x?.key === r.key);
+    if (i < 0) return r.folded;
+    // (The chips' rule, foldOf's: each file as the rows show it (livesShown while its row's light waits), at the counts' clock.)
+    const F = this.flow, t = C.now, wnow = F && F.took === L && !F.first ? F.now : t, W = this.pathWaits(L);
+    let n = 0;
+    for (let j = i + 1; j < rows.length && rows[j].depth > r.depth; j++) {
+      const d = rows[j];
+      if (!d || d.gray || !Array.isArray(d.members)) continue;
+      if (foldsFiles(d)) { n += (back ? this.foldNow(d)?.folded : undefined) ?? d.folded ?? 0; continue; }
+      // (A folder's own entries (its listing) aren't its files, as tree.js counts them; an open group's are its rows below.)
+      if (d.kind === "dir") continue;
+      for (const p of d.members) if (W !== null ? C.livesShown(p, t, W, wnow) : C.lives(p, t)) n++;
+    }
+    return n;
+  }
+  // ((FIX-2Cy3, item 2) Whether the Inspector's card is a picked folder row's (its files counted from the rows: rowFiles).)
+  pickFiles() {
+    const s = this.sel;
+    if (typeof s !== "string" || !s.startsWith("row:") || this.L?.mode !== "tree") return false;
+    return this.find(s)?.kind === "dir";
   }
   // (U2) The comet list's scroll, the copy's own (listAt {space, top, id, off}: px down the list, the row at its top and
   // how far into it): kept while the list changes, a row coming in above leaving the rows in view where they are (the
