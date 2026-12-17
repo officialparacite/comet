@@ -18,17 +18,28 @@
 //          only for the step back to off: main.js safeStep); hovered words too long for the room left of them take the
 //          whole line, the Safety words stepping aside until the pointer leaves (draw.js hintWhole, drawHint's safeAside);
 //          words that fit keep the Safety words beside them, and the line's own words decide it (click words included).
-//          The layout at 2016 x 1085 over a picture with the files
-//          Inspector's eye-off mark (its ~200-character words). (ececf260: the words twice, dim left and amber right; the
-//          mark's cut at "… Watch › File …": PC-2Cd's findings 4 and 5.)
+//          The layout at 2016 x 1085 over a picture with the files Inspector's eye-off mark (its 225-character words).
+//          (ececf260: the words twice, dim left and amber right; the mark's cut at "… Watch › File …": PC-2Cd's findings 4
+//          and 5.)
+//   meter  (REV-POLISH-2Cf's issue 3) A lit row's meter drawn at its life from its light on, with no jump at the next layout
+//          (treedraw.js listMeters: a running meter's end its row's as drawn, main.js litEndsLanded: the lights the flow
+//          took after its layout that have landed, a folder by the rows under it). polish2c "lit"'s scene: nvim's build-up
+//          of five pictures in a docked pane, then a sixth renewing src/f0..f5.rs, their pulses landing over ~2 s. Every
+//          running meter as Herdr shows it (shown.mjs), each 16 ms for 2.6 s, within 1% of its bar from the life its row
+//          has as drawn: a file row's by its light-aware end once its pulse has landed (before that it waits, drawn as
+//          before), a folder's the latest of its rows' as drawn. (ececf260: f0's meter 18.5% of its bar short from its
+//          light until the next layout, then a jump; the review's probe read 23.5%. The review's trial, its end by lifeEnds
+//          clamped to now plus Row life: src's meter 5% short while a child's pulse travelled.)
 // Run: node tests/mod/fix2ck.mjs   (FIX2CK_ONLY=flow,…: some sections; FIX2CK_REEL=<a folder of NNN.json>: the flow on that
 // reel instead of the look-alike, e.g. comet-dev's vr/reels/mac-scene-2c-allon, as PC-2Ce's own checks ran)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { world, S, loadMod, text, modFile } from "./harness.mjs";
+import { world, S, loadMod, text, opv, modFile, riftSpace, herdrDrawsAll } from "./harness.mjs";
 
+// (Every world draws only what Herdr draws: stub.mjs drawnNow.)
+herdrDrawsAll();
 const mod = await loadMod(), main = mod.main;
 const H = () => globalThis.__cometHost;
 const ONLY = process.env.FIX2CK_ONLY ?? null, on = id => ONLY === null || ONLY.split(",").includes(id);
@@ -288,6 +299,65 @@ if (on("hint")) {
   assert(count(bar(), W[0]) === 1 && !amber() && m.note?.text === W[0], `(hint) the step back to off said once, as the line's note (${JSON.stringify(bar().slice(0, 120))}; hint-safety ${amber()})`);
   noErrors(w);
   pass(`(hint) the Safety limit's words once at the bar's right end (step 2, step 1, step 2 again), the eye-off mark's ${said.length}-character words whole while hovered with the Safety words aside and back once the pointer left, a short row's words beside them, hovered words with click words beside them only when whole there (${beside} lengths) and aside only when not (${aside}), the step back to off said once`);
+}
+
+// ---- meter: a lit row's meter at its life from its light (REV-POLISH-2Cf's issue 3) ----
+if (on("meter")) {
+  const { shown } = await import("./shown.mjs");
+  const RIFT = riftSpace().id, FOLDER = riftSpace().folder, NV = "2@1/nvim";
+  // (polish2c "lit"'s pictures: nvim writes src/f0..f(n-1).rs, 500 ms apart, the last 100 ms before the picture.)
+  const pic = (T, seq, n) => {
+    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]);
+    const nvim = { id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: T0 - 300_000, ended: null,
+      count: 1, at: touches.at(-1)[0], trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
+      skipped: 0, read: 0, written: n, read_out: 0, written_out: 0, last30: Z30(), outside: false };
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [nvim],
+      files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+  const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+  const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+  const m = w.monitor(), sim = shown(w), U = mod.look.U, PAD = mod.tree.ROW_PAD;
+  await w.frame(100);
+  for (let k = 1; k <= 5; k++) { w.core.push(pic(H().clock + 50, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); }
+  await w.lights(6000);
+  for (let i = 0; i < 10; i++) await w.frame(50);
+  assert(!m.rowsWait?.size, `(meter) (every light landed before the sixth picture: ${m.rowsWait?.size} rows wait)`);
+  const before = new Map(m.lifeEnds?.() ?? []);
+  w.core.push(pic(H().clock + 50, 6, 6));
+  const t0 = H().clock, bad = [], lit = new Set(), kinds = new Set();
+  let n = 0, worst = 0, tag = "", waited = 0;
+  for (let i = 0; i < 160; i++) {
+    await w.frame(16);
+    waited = Math.max(waited, m.rowsWait?.size ?? 0);
+    const now = m.now(), L = m.L, rows = L?.rows ?? [], life = (Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, ends = m.lifeEnds?.(), z = m.list.geo().text / U, at = m.list.places().at;
+    const waits = k => Boolean(m.rowsWait?.has?.(k) || m.lookWait?.has?.(k) || m.redWait?.has?.(k));
+    // (Each row's end as drawn: a row whose light waits by its end before the sixth picture, else by its light-aware end;
+    // a folder's the latest of its rows' as drawn.)
+    const drawnEnd = new Map(), kids = new Map();
+    for (const r of rows) if (r.parent != null) { let K = kids.get(r.parent); if (!K) kids.set(r.parent, K = []); K.push(r.key); }
+    for (let j = rows.length - 1; j >= 0; j--) {
+      const r = rows[j], K = kids.get(r.key);
+      drawnEnd.set(r.key, K ? Math.max(...K.map(k => drawnEnd.get(k)).filter(Number.isFinite), -Infinity) : waits(r.key) ? before.get(r.key) : ends?.get(r.key));
+    }
+    for (const nd of w.tree().all) {
+      const id = String(S.idOf(nd) ?? "");
+      if (!id.startsWith("meter:") || !id.includes("~list~")) continue;
+      const rid = id.slice(6, id.indexOf("~list")), r = rows.find(x => String(x.id) === rid), p = r ? at.get(r.key) : null, e = r ? drawnEnd.get(r.key) : undefined;
+      if (!r || !p || waits(r.key) || !Number.isFinite(e) || e - now < 1000) continue;
+      if (Number.isFinite(before.get(r.key)) && e > before.get(r.key) + 1) lit.add(r.key);
+      kinds.add(kids.has(r.key) ? "folder" : "file");
+      n++;
+      const hh = opv(nd, "h"), mw = p.w - 2 * PAD * z, v = sim.at(nd, "w"), want = Math.max(hh, mw * Math.min(1, (e - now) / life)), err = (v - want) / mw;
+      if (Math.abs(err) > Math.abs(worst)) { worst = err; tag = `+${H().clock - t0} ms ${rid} ${(100 * err).toFixed(1)}%`; }
+      if (Math.abs(err) > 0.01) bad.push(`+${H().clock - t0} ms: ${rid} drawn ${v.toFixed(1)} px for ${want.toFixed(1)} (${(100 * err).toFixed(1)}% of its bar; its id's end ${Math.round(Number(id.slice(id.lastIndexOf("~") + 1)) - e)} ms from its end as drawn)`);
+    }
+  }
+  noErrors(w);
+  console.log(`(meter) ${n} meter-frames judged, ${lit.size} rows lit by the sixth picture (${waited} waited), the worst ${tag || "none"}`);
+  assert(n > 300 && lit.size >= 4 && waited >= 3 && kinds.has("folder") && kinds.has("file"), `(meter) (the scene: ${n} meter-frames, ${lit.size} rows lit, ${waited} waited, kinds ${[...kinds]})`);
+  assert.deepEqual(bad.slice(0, 4), [], `(meter) every running meter as Herdr shows it within 1% of its bar from its row's life as drawn (${bad.length} meter-frames off)`);
+  pass(`(meter) the sixth picture's ${lit.size} lit rows and their folders: ${n} running meter-frames as Herdr shows them, each 16 ms for 2.6 s, within 1% of their rows' life as drawn (the worst ${tag || "none"}), no jump at the next layout`);
 }
 
 console.log(`ALL ${passed} PASS`);

@@ -5101,7 +5101,9 @@ export class Monitor {
     // ((POLISH-2Ch, REV-POLISH-2Ce's Nit 6) While the layout glides to a new size: each row's box on its way (list.js drawBox),
     // and the glide's frames asked to draw the meters again while one steps with its row (treedraw.js listMeters).)
     const boxAt = this.list.gliding?.() ? (k, t) => this.list.drawBox(k, t) : null;
-    const meters = listMeters(this.L, G, P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,
+    // ((FIX-2Ck) A row's end as drawn, for a running meter's end with a light still on its way under it: litEndsLanded.)
+    const L0 = this.L, drawnEnd = life?.ends0 ? key => this.litEndsLanded(L0, life.ends0)?.get(key) : null;
+    const meters = listMeters(this.L, G, P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life, drawnEnd,
       built: this.list.built ?? this.list.window(), pinned: this.list.pinned(), goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null,
       boxAt, stepped: () => { this.list.metersStep = true; } });
     pruneWas(this.metersWas, this.L);
@@ -5109,6 +5111,34 @@ export class Monitor {
     // (The meters in their scrolling layer, and the pinned `/` with its pointing level and life: list.js metersEl.)
     // ((MOD-2C4d, issue 10) `/` waits for its light as the rows do: their waits, its own last-drawn record.)
     return this.list.metersEl(meters, { fade, life, waits: this.rowWaits(), was: this.rootWas ??= new Map() });
+  }
+  // ((FIX-2Ck, REV-POLISH-2Cf's issue 3) The rows' ends as the meters draw them, {get(key)}: layout L's own (ENDS0, life.js
+  // endsOf) with the lights the flow took after L that have landed by the flow's clock, by litEnds's rule (a row and the
+  // folders above it no sooner than its light plus Row life). A row whose light is still on its way waits, drawn as before
+  // its touch, so a folder lives by the rows under it as drawn: lifeEnds counts the lights to come too, and a folder's meter
+  // by it ran down from full over more than Row life while a child's pulse travelled (polish2c "first"). Only the rows the
+  // lights change kept, over ENDS0 (on his reel up to 1,074 lights kept and thousands of rows); made when a meter asks
+  // (treedraw.js listMeters: one with a light still on its way under it), kept a layout and its lights until the next
+  // landing.)
+  litEndsLanded(L, ends0) {
+    const F = this.flow, lit = F?.lit, rowOf = L?.rowOf, R = L?.row, at = F?.now;
+    if (!ends0 || !lit?.size || !(rowOf instanceof Map) || !(R instanceof Map) || !Number.isFinite(at)) return ends0 ?? null;
+    const k = this.landedEnds;
+    if (k && k.L === L && k.ends === ends0 && k.n === F.litN && at >= k.at && at < k.next) return k;
+    const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, over = new Map();
+    let next = Infinity;
+    for (const [p, r] of lit) {
+      if (!(r.at <= at)) { if (r.at < next) next = r.at; continue; }
+      const key = rowOf.get(p);
+      if (key == null) continue;
+      const end = r.at + life;
+      for (let q = key; q != null; q = R.get(q)?.parent ?? null) {
+        const e = over.has(q) ? over.get(q) : ends0.get(q);
+        if (e === undefined || !(e < end)) break;
+        over.set(q, end);
+      }
+    }
+    return this.landedEnds = { L, ends: ends0, n: F.litN, at, next, get: q => (over.has(q) ? over.get(q) : ends0.get(q)) };
   }
   drawCircles(_cx) {
     // ((FT, FF) In tree mode the heads are the flow's, with its ports: nothing from the boxes.)
