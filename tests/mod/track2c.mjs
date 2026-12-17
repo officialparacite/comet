@@ -3834,8 +3834,8 @@ if (on(37)) {
 // w1, in a loop of their own after the others (their words there). ((FIX-2Cx4, item 3) A switch that forgets (SWITCH_KEEPS false): z, after
 // those.) ((FIX-2Cx4, item 4) FXQ-13's case and the stamp check's other reader: q1, q2, q3, after z.) ((FIX-2Cx5) FIX-2Cx4's three
 // edges: y1, y2, y4 and, with RAM_DIR's code, y3, y5, y6, y7, after q3 (their words there).) ((FIX-2Cx6) His layout in two Herdr
-// windows (two layout copies): w2a, w2b and, with RAM_DIR's code, w2c, after y7; the layout and an open pane: pc, a2m, fr, frp,
-// fmp; the layout's copy ending within a frame of RAM's Clear: d1, d2, d3, de, with RAM_DIR's code (their words there).)
+// windows (two layout copies): w2a, w2b and, with RAM_DIR's code, w2c and w4, after y7; the layout and an open pane: pc, a2m, fr,
+// frp, fmp; the layout's copy ending within a frame of RAM's Clear: d1, d2, d3, de, with RAM_DIR's code (their words there).)
 if (on(38)) {
   const tick = async ms => { await S.settle(); await S.advance(ms); await S.settle(); };
   const said = mm => JSON.stringify({ space: mm.space?.id ?? null, find: mm.filters.good, kinds: mm.filters.kinds, count: mm.filters.count, sel: mm.sel });
@@ -3950,7 +3950,7 @@ if (on(38)) {
   };
   // ((FIX-2Cx3, item 7; REV-FIX-2Cx's Nit 8) The scenes that run RAM's own code (RAM_DIR's) pass apart from the rest of 38, and without
   // RAM_DIR each is a SKIP line of its own after 38's PASS, counted in the suite's last line: a SKIP inside 38's PASS read as checked.)
-  const RAM38 = ["ru", "ru2", "rc", "rq", "xr", "w1", "y3", "y5", "y6", "y7", "w2c", "d1", "d2", "d3", "de"], ran38 = [], skip38 = [];
+  const RAM38 = ["ru", "ru2", "rc", "rq", "xr", "w1", "y3", "y5", "y6", "y7", "w2c", "w4", "d1", "d2", "d3", "de"], ran38 = [], skip38 = [];
   let main38 = 0;
   // ((FIX-2Cx4, item 2) His own clear in a pane: scenes of their own, after this loop.)
   const HAND38 = ["x1", "x2", "x3", "x4", "x5", "x6", "xr", "w1"];
@@ -3960,8 +3960,8 @@ if (on(38)) {
   const EDGE38 = ["y1", "y2", "y3", "y4", "y5", "y6", "y7"];
   // ((FIX-2Cx6, item 1) Two windows: scenes of their own, after those; the layout and an open pane, after them. (Item 2) The layout's
   // copy ending within a frame of RAM's Clear (de: edge (d)'s guard, 38e being taken), after those.)
-  const WIN38 = ["w2a", "w2b", "w2c"], PANE38 = ["pc", "a2m", "fr", "frp", "fmp"], END38 = ["d1", "d2", "d3", "de"];
-  const LIST38 = (process.env.TRACK2C_38 ?? "a,b,c,d,e,f,g,clr,mv,gc,live,lt,ut,lc,ls,lv,lp,lpt,ru,ut2,ru2,sw1,sw2,lv1,rn,rp,rc,rq,x1,x2,x3,x4,x5,x6,xr,w1,z,q1,q2,q3,y1,y2,y3,y4,y5,y6,y7,w2a,w2b,w2c,pc,a2m,fr,frp,fmp,d1,d2,d3,de").split(",");
+  const WIN38 = ["w2a", "w2b", "w2c", "w4"], PANE38 = ["pc", "a2m", "fr", "frp", "fmp"], END38 = ["d1", "d2", "d3", "de"];
+  const LIST38 = (process.env.TRACK2C_38 ?? "a,b,c,d,e,f,g,clr,mv,gc,live,lt,ut,lc,ls,lv,lp,lpt,ru,ut2,ru2,sw1,sw2,lv1,rn,rp,rc,rq,x1,x2,x3,x4,x5,x6,xr,w1,z,q1,q2,q3,y1,y2,y3,y4,y5,y6,y7,w2a,w2b,w2c,w4,pc,a2m,fr,frp,fmp,d1,d2,d3,de").split(",");
   for (const how of LIST38) {
     if (RAM38.includes(how) && !process.env.RAM_DIR) { skip38.push(how); continue; }
     if (HAND38.includes(how) || SOLO38.includes(how) || EDGE38.includes(how) || WIN38.includes(how) || PANE38.includes(how) || END38.includes(how)) continue;
@@ -4673,6 +4673,12 @@ if (on(38)) {
   // in every frame (the search field "search" with no ✕, no tracking chip, no pick, every comet), comet.track none, rift's place keeps
   // no narrowing. On 656629a9 both drew "rg" and "tracking &3 sleep 10" in every frame: A's forced save wrote a plain place over the
   // Clear's stamp, so B's late follow could no longer tell the Clear and wrote back its narrowing and its track.)
+  // ((FIX-2Cx6, item 4; REV-FIX-2Cx4's Nit 5, its probe w4: FXW-4 is not equivalent with two windows) (w4) RAM_DIR's own marks (skipped
+  // without it): A's layout on rift tracking T3 (RAM's button), nothing narrowed, follows RAM's move to Init (comet.left keeps T3 for
+  // rift, comet.track cleared); RAM marks rift while A's window is hidden; window B's layout copy starts on rift. A new view starts
+  // plain (the lead's call): B draws no tracking chip in any frame while A is hidden, and comet.track stays none; A's window shown
+  // again doesn't get the track back either (B's start took A's record). With the kept track taken back at a copy's start too (FXW-4),
+  // B drew "tracking &3 sleep 10" in every frame.)
   // (Frames for 1500 ms, a picture every 250 ms, ORDER drawing the windows each frame: each copy of JUDGED on rift judged by what it
   // draws against WANT ({find, kinds, count, sel}, tracking nothing). How many copy-frames on rift, how many wrong, the first 3 said.)
   const winFrames = async (w, order, judged, want, label = v => (v === w.root ? "A" : "B")) => {
@@ -4714,7 +4720,7 @@ if (on(38)) {
       await order(); await order(10); await order(300);
       assert(m.space?.id === "mac" && B.monitor.space?.id === "mac", `(38${how}: both copies followed RAM's move to Init: ${said(m)}; ${said(B.monitor)})`);
       S.setShared("comet.mark", { space: RIFT, at: Date.now() });
-    } else {
+    } else if (how === "w2c") {
       w.views = [w.root];
       const all = draws(w, []);
       await busy(w, all, 300, { rg: true });
@@ -4744,6 +4750,32 @@ if (on(38)) {
       order = both;
       want = { find: "", kinds: null, count: null, sel: null };
     }
+    if (how === "w4") {
+      w.views = [w.root];
+      const all = draws(w, []);
+      await busy(w, all, 300, { rg: true });
+      await dropOnButton(all); await busy(w, all, 300, { rg: true });
+      assert(m.space?.id === RIFT && m.tracked()?.terminal === T3 && plain(m), `(38w4: A's layout on rift tracks T3, nothing narrowed: ${said(m)})`);
+      await ramDo(w, "mark", "mac");
+      await all(); await all(10); await all(300);
+      assert(m.space?.id === "mac" && w.h.shared.get("comet.track") == null && w.h.shared.get("comet.left")?.spaces?.[RIFT]?.track?.terminal === T3, `(38w4: RAM's move to Init: A followed, comet.track cleared, T3 kept for rift: ${JSON.stringify([m.space?.id, w.h.shared.get("comet.track"), w.h.shared.get("comet.left")])})`);
+      // (RAM marks rift while A's window is hidden (A not drawn); window B switched to comet's layout: B's copy starts on rift.)
+      await ramDo(w, "mark", RIFT);
+      B = S.open(w.mod.main.default, {});
+      w.views = [B];
+      const nobody = { find: "", kinds: null, count: null, sel: null };
+      const b = await winFrames(w, draws({ root: B }, []), [B], nobody, () => "B");
+      const tr1 = w.h.shared.get("comet.track") ?? null;
+      assert(b.n >= 25 && !b.bad.length && tr1 === null && m.space?.id === "mac", `38w4: his layout in two windows, A on rift tracking T3 followed RAM's move to Init, RAM marked rift while A's window was hidden, window B's layout copy started on rift (RAM_DIR's own marks): a new view starts plain, so B draws no tracking chip in any frame while A is hidden and comet.track stays none (${b.bad.length ? `${b.nBad} of ${b.n} frames wrong: ${b.bad.join("; ")}` : b.n < 25 ? `only ${b.n} frames on rift` : JSON.stringify({ frames: b.n, track: tr1 })})`);
+      // (A's window shown again: A follows to rift, B drawn first.)
+      w.views = [w.root, B];
+      const a = await winFrames(w, draws({ root: B }, [w.root]), [w.root, B], nobody);
+      const tr2 = w.h.shared.get("comet.track") ?? null;
+      assert(a.n >= 50 && !a.bad.length && tr2 === null, `38w4: A's window shown again after B's start: A doesn't get the track back (the lead's call: a new view starts plain), neither window draws a tracking chip, comet.track none (${a.bad.length ? `${a.nBad} of ${a.n} frames wrong: ${a.bad.join("; ")}` : a.n < 50 ? `only ${a.n} frames on rift` : JSON.stringify({ frames: a.n, track: tr2 })})`);
+      noErrors(w);
+      ranRamWin.push(how);
+      continue;
+    }
     const judged = how === "w2c" ? [w.root, B] : [w.root];
     const { n, nBad, bad } = await winFrames(w, order, judged, want);
     const pl = w.h.shared.get(`comet.place.${RIFT}`) ?? null, trNow = w.h.shared.get("comet.track") ?? null;
@@ -4753,7 +4785,7 @@ if (on(38)) {
     (RAM38.includes(how) ? ranRamWin : ranWin).push(how);
   }
   if (ranWin.length) pass(`38${ranWin.join(", ")}: his layout in two windows: a move of the mark away and back brings window A's layout back as he left it, whichever window's copy follows first`);
-  if (ranRamWin.length) pass(`38${ranRamWin.join(", ")}: his layout in two windows, one hidden through RAM's own Clear (RAM_DIR's source): once it's shown and the space marked again, both windows draw it plain and track nothing`);
+  if (ranRamWin.length) pass(`38${ranRamWin.join(", ")}: his layout in two windows with RAM's own Clear and marks (RAM_DIR's source): a window hidden through the Clear, once shown and the space marked again, draws it plain and tracks nothing, as the other does; a copy started in a second window while the first is hidden starts plain and tracks nothing, and the first doesn't get its kept track back`);
   // ((FIX-2Cx6, item 1) The layout and an open pane: (pc) a guard for the follow's forced save, which needs a bare place since item 1
   // and so is no longer pinned by 38f (P's "sleep" isn't bare): the living layout on rift narrowed, P docked on rift (it draws the
   // narrowing) clears every narrowing by hand, so rift's place is bare (unstamped, nothing narrowing it), RAM's move of the mark to
@@ -4876,7 +4908,7 @@ if (on(38)) {
     ranEnd.push(how);
   }
   if (ranEnd.length) pass(`38${ranEnd.join(", ")}: the layout's copy ending at a switch within a frame of RAM's own Clear (RAM_DIR's source) writes nothing over it: the layout next shown there starts plain and tracks nothing`);
-  for (const how of skip38) skip(`38${how} needs RAM_DIR (a RAM archive) for RAM's ${["rc", "rq", "xr", "w1", "y3", "y5", "y6", "y7", "w2c", "d1", "d2", "d3", "de"].includes(how) ? "moves and Clear" : "Stop tracking in comet"}: not run`);
+  for (const how of skip38) skip(`38${how} needs RAM_DIR (a RAM archive) for RAM's ${["rc", "rq", "xr", "w1", "y3", "y5", "y6", "y7", "w2c", "w4", "d1", "d2", "d3", "de"].includes(how) ? "moves and Clear" : "Stop tracking in comet"}: not run`);
 }
 
 // ---- 39. ((FIX-2Cr, item 5; the lead's call, Dec 17 2026, told to him as ours) a space Herdr closes ends its tracks -------------

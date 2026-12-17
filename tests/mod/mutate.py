@@ -566,6 +566,8 @@ LIST_SUITES["muts-fix2cx6-end.json"] = "track2c.mjs"
 # place" (muts-dock2c-b2.json), FX5A-1, FX5A-3, FX5A-6 (muts-fix2cx5-save.json) and FX6A-3 (muts-fix2cx6-bare.json) re-aimed: their
 # lines changed.)
 LIST_SUITES["muts-fix2cx6-pane.json"] = "track2c.mjs"
+# ((FIX-2Cx6, item 4; REV-FIX-2Cx4's Nit 5) FXW-4 (muts-fix2cx-left.json: the kept track taken back at a copy's start too) is 38w4's
+# (two windows: a copy started in the second while the first is hidden starts plain; RAM_DIR's code), not retired.)
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
