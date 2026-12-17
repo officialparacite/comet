@@ -60,6 +60,8 @@
 //    the +N pill, a group's ×N, the busy meter's kinds) in every frame until the next layout, each against its write chip,
 //    and wants that layout within 150 ms where no row died, with two more ways: six numbered folders (a group) and the busy
 //    fold with the 50 rg's reads (789c47b4: 60, +60, ×6 +60, the read and write meter, a second on).)
+// ((FIX-2Cy2, item 3; REV-FIX-2Cy's Low 5) 8 also for comet's own layout in a hidden window under the mark (flowKeep for docked
+//    panes only passed every suite: it came back as it hid, 2 tree rows and the write chip 1, then 95 rows).)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -423,13 +425,22 @@ const picOf = (T, seq, touches) => {
   return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
 };
 // (What the frame draws: the strip's chips and files count, the tree's file rows and the files Inspector's rows drawn.)
-const drawn8 = w => ({ ...drawnOf(w), tree: w.ids(id => id.startsWith("row:src/")).length, list: w.ids(id => id.startsWith("files-row:")).length });
+// ((FIX-2Cy2, item 3) In comet's own layout (wide: OWN) the bar's chips and the files head's count instead of the strip's.)
+const drawn8 = (w, own = false) => {
+  const head = own ? w.byId("files-head-words") : null, live = head ? /^([0-9,]+) live files?$/.exec(text(head).trim()) : null;
+  const strip = own ? { write: w.byId("top-kind:write") ? text(w.byId("top-kind:write")).trim() : null, files: live ? live[1] : null } : drawnOf(w);
+  return { ...strip, tree: w.ids(id => id.startsWith("row:src/")).length, list: w.ids(id => id.startsWith("files-row:")).length };
+};
 if (on(8)) {
   // (flowKeep's calls: how many, how many inside a render, and what they asked of comet-core (the host's execs).)
   const MP = MAIN.Monitor.prototype, k0 = MP.flowKeep, K = { n: 0, inRender: 0, asks: 0 };
   if (typeof k0 === "function") MP.flowKeep = function (...a) { K.n++; if (inRender()) K.inRender++; const e = H().execs.length; try { return k0.apply(this, a); } finally { K.asks += H().execs.length - e; } };
-  for (const busy of [true, false]) {
-    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": busy, layout: "ram" } });
+  // ((FIX-2Cy2, item 3; REV-FIX-2Cy's Low 5) And comet's own layout in a hidden window under the mark (OWN): the loop's turns
+  // never step its flow off screen either (unseenMark steps panes only), so it too came back as it hid (67532c76: 2 tree rows,
+  // the write chip and the files head 1, then 95 rows); flowKeep limited to docked panes passed every suite.)
+  for (const { busy, own = false } of [{ busy: true }, { busy: false }, { busy: true, own: true }]) {
+    const w = own ? await world({ pics: [], history: "off", size: [1800, 1100], shared: { layout: "comet", "comet.show.busy": busy } })
+      : await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": busy, layout: "ram" } });
     const m = w.monitor();
     await w.frame(100);
     // (A first picture of one file, so the 90 come in the second: a view's first picture is listed at once.)
@@ -443,10 +454,10 @@ if (on(8)) {
     w.core.push(picOf(T2, 2, touches));
     for (let i = 0; i < 6 && m.pic?.seq !== 2; i++) await w.frame(50);
     for (let t = 0; t < 120; t += 16) await w.frame(16);
-    const waits = m.flow ? m.flow.lightWaits(m.flow.now).size : 0, leaving = drawn8(w);
-    assert(m.pic?.seq === 2 && waits > 0 && leaving.write === "1", `(the pane goes with the second picture's rows' lights on their way: seq ${m.pic?.seq}, ${waits} rows waiting, drawn ${JSON.stringify(leaving)})`);
-    S.setShared("layout", "comet");
-    S.call(w.root, "event", cx => cx.notify());
+    const waits = m.flow ? m.flow.lightWaits(m.flow.now).size : 0, leaving = drawn8(w, own);
+    assert(m.pic?.seq === 2 && waits > 0 && leaving.write === "1" && (!own || (m.form !== "pane" && leaving.files === "1")), `(the ${own ? "layout hides" : "pane goes"} with the second picture's rows' lights on their way: seq ${m.pic?.seq}, ${waits} rows waiting, drawn ${JSON.stringify(leaving)})`);
+    if (own) H().win = { visible: false };
+    else { S.setShared("layout", "comet"); S.call(w.root, "event", cx => cx.notify()); }
     K.n = 0; K.inRender = 0; K.asks = 0;
     for (let t = 0; t < 3000; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
     assert.equal(m.hidSpell, true, "(the spell marked)");
@@ -455,21 +466,22 @@ if (on(8)) {
     const li = m.list, kf = li.kindsOf, pf = li.places, R = { places: 0, idx: 0, kinds: 0 };
     li.kindsOf = function (r) { const memo = this.kindsMemo, n = memo?.size ?? 0, out = kf.call(this, r); if (inRender() && (this.kindsMemo !== memo || this.kindsMemo.size > n)) R.kinds++; return out; };
     li.places = function (...a) { const P0 = this.P, P = pf.apply(this, a); if (inRender() && P !== P0) R.places++; return P; };
-    S.setShared("layout", "ram");
+    if (own) H().win = {};
+    else S.setShared("layout", "ram");
     S.call(w.root, "event", cx => cx.notify());
     await S.settle();
     const idx0 = TD.FB2.idx;
     w.draw();
     R.idx = TD.FB2.idx - idx0;
     li.kindsOf = kf; li.places = pf;
-    const first = drawn8(w);
-    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    const first = drawn8(w, own);
+    if (!own) w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
     await w.frame(50);
-    const next = drawn8(w);
-    const what = `Busy folders open ${busy ? "on" : "off"}`, work = busy ? away.n > 0 && away.inRender === 0 && away.asks === 0 && R.places === 0 && R.idx === 0 && R.kinds === 0 : true;
+    const next = drawn8(w, own);
+    const what = `Busy folders open ${busy ? "on" : "off"}, ${own ? "comet's own layout shown again after 3 s in a hidden window" : "a docked pane back after 3 s"}`, work = busy ? away.n > 0 && away.inRender === 0 && away.asks === 0 && R.places === 0 && R.idx === 0 && R.kinds === 0 : true;
     judge(JSON.stringify(first) === JSON.stringify(next) && first.write === "91" && first.files === "91" && work,
-      `8. ${what}, a docked pane back after 3 s with 90 rows' lights on their way as it went: its first frame draws ${JSON.stringify(first)}, the next frame's${busy ? ` (the flow's frame work done off screen ${away.n} times, in tasks, nothing asked of comet-core; no places, rows' index or kinds made by the first frame's renders)` : ""}`,
-      `8. ${what}, a docked pane back after 3 s with 90 rows' lights on their way as it went (Row life 10 s): its first frame draws the next frame's tree rows, chips and files count (${JSON.stringify(next)}, write 91), drawn ${JSON.stringify(first)}${busy ? `; the flow's frame work off screen each second (main.js flowKeep, from loopCheck: ${away.n} calls, ${away.inRender} inside a render, ${away.asks} asks of comet-core), the rows it showed warmed there (the first frame's renders made ${R.places} places, ${R.idx} rows' indexes, ${R.kinds} rows' kinds)` : ""}`);
+      `8. ${what} with 90 rows' lights on their way as it went: its first frame draws ${JSON.stringify(first)}, the next frame's${busy ? ` (the flow's frame work done off screen ${away.n} times, in tasks, nothing asked of comet-core; no places, rows' index or kinds made by the first frame's renders)` : ""}`,
+      `8. ${what} with 90 rows' lights on their way as it went (Row life 10 s): its first frame draws the next frame's tree rows, chips and files count (${JSON.stringify(next)}, write 91), drawn ${JSON.stringify(first)}${busy ? `; the flow's frame work off screen each second (main.js flowKeep, from loopCheck, ${own ? "comet's own layout's copy too" : "a docked pane"}: ${away.n} calls, ${away.inRender} inside a render, ${away.asks} asks of comet-core), the rows it showed warmed there (the first frame's renders made ${R.places} places, ${R.idx} rows' indexes, ${R.kinds} rows' kinds)` : ""}`);
     noErrors(w);
   }
   if (typeof k0 === "function") MP.flowKeep = k0;

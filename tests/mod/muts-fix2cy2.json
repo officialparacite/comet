@@ -52,5 +52,17 @@
   "main.js",
   "    if (had && (W !== null ? had.t === t && had.wnow === wnow : !had.held && had.t <= t && t < had.next)) return had.out;\n",
   "    if (had) return had.out;\n"
+ ],
+ [
+  "FXY2-9 item 3: flowKeep for docked panes only (the review's RY-1: comet's own layout in a hidden window comes back as it hid, 2 tree rows and the write chip 1, then 95 rows)",
+  "main.js",
+  "    if (this.hidSpell) this.flowKeep(cx);\n",
+  "    if (this.hidSpell && this.form === \"pane\") this.flowKeep(cx);\n"
+ ],
+ [
+  "FXY2-10 item 3: a folded file judged by its own life in busy and closed rows only (the review's RY-2: a group's 60 listed for the write chip's 10)",
+  "main.js",
+  "if (r && r.kind !== \"file\" && C) return C.lives(f.path, t);",
+  "if (r && (r.busy || r.closed) && C) return C.lives(f.path, t);"
  ]
 ]
