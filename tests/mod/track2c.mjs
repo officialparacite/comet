@@ -2990,4 +2990,62 @@ if (on(32)) {
   pass("32: a row re-touched in every picture lights as its first ripple arrives, though that light comes between a frame and the next take; past the ripple caps it lights at its first due, as the files Inspector lists it");
 }
 
+// ---- 33. ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1) a folder row's folded files, each by its own last toucher's part ---------
+// (A folder row draws one part, its newest toucher's, and every file folded in it was counted and listed as that one process
+// had done it while its parts lit apart: on his reel the chips fell ✏ 23 to 12, ✚ 32 to 12, ✚ 46 to 25, 👁 620 to 578, and
+// the files Inspector's head read 667 live files for 699, for a frame or two whenever two tools touched the comet-dev state
+// folder within a second, while the tree drew the same rows.) A scene like it, never narrowed: (a) ssh reads 40 files of
+// src/big/ and makes 5 (its busy fold, one row), lit; then in one picture rg, its cable just born, makes src/big/n9.rs and
+// reads src/big/f02.rs, and ssh writes src/big/f01.rs 18 ms later (the row's one ripple ssh's, rg's touches carried on it, rg's
+// part of the row lighting once its cable lands). At every frame for 1.5 s: 👁 counts the 40 reads (the old ones never drop),
+// ✏ ssh's write from ssh's own part (with its ripple, not waiting for rg's cable), ✚ and the files Inspector's head rg's new
+// file from rg's own part (no sooner than its cable is drawn landed, by the frame after); the files Inspector lists n9.rs
+// exactly then, src/big/f01.rs with its write exactly from ssh's part, and src/big/f02.rs in ssh's colour (as drawn) until
+// rg's part, then rg's; the folded row drawn throughout. (c) The same with ssh writing five other files just before (its write
+// of f01.rs past the ripple caps: the row's one light holds both): nothing counted or listed before that light (a guard).
+// (n) Narrowed to rg ("rg" typed), rg reading 45 of src/big/'s files (its fold in rg's view): rg makes n9.rs and ssh, hidden,
+// writes it 18 ms later: ✚, the head and the list n9.rs from rg's own part (its last toucher as the view sees it). Fails on
+// 688a821d (a: 👁 0 and ✚ 0 while the parts light apart, the head falling); the review's two lines alone held ✏ for rg's part.
+if (on(33)) {
+  const { ownAt, alsoAt } = await import(modFile("flow"));
+  const N9 = "src/big/n9.rs", F01 = "src/big/f01.rs", F02 = "src/big/f02.rs";
+  for (const v of ["a", "c", "n"]) {
+    if (!part(v)) continue;
+    const nar = v === "n", BIG = Array.from({ length: nar ? 45 : 40 }, (_, i) => `src/big/f${String(i).padStart(2, "0")}.rs`), MADE = Array.from({ length: 5 }, (_, i) => `src/big/n${i}.rs`);
+    const { w, all, m, take, frames } = await SP.open(nar ? [SSH, RG] : [SSH]);
+    const beat = () => take([[SSH, "src/t1.rs", "write", -50], ...(nar ? [[RG, "src/t3.rs", "read", -40]] : [])]);
+    take([[SSH, "src/t1.rs", "write", -50], ...(nar ? [[RG, "src/t3.rs", "read", -40]] : []), ...BIG.map((p, i) => [nar ? RG : SSH, p, "read", -60 + i % 5]), ...MADE.map(p => [SSH, p, "new", -55])]); await all(50); await frames(950); beat(); await all(50);
+    if (nar) S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText("rg", cx); m.filters.typeKey({ key: "escape" }, cx); });
+    await frames(950);
+    const k = m.L.rowOf.get(F01), fold = k === undefined ? null : m.L.row.get(k), n0 = BIG.length + (nar ? 0 : 5);
+    assert(fold && fold.kind !== "file" && (fold.members ?? []).length >= n0 && m.L.rowOf.get(F02) === k, `(33${v}: src/big/ one folded row of its ${n0} files: ${JSON.stringify(fold && { kind: fold.kind, busy: Boolean(fold.busy), members: fold.members?.length })})`);
+    const base = counts(w.root), b0 = nar ? { read: 46, new: 0, write: 0, live: 46 } : { read: 40, new: 5, write: 1, live: 46 };
+    assert(base.read === b0.read && base.new === b0.new && base.write === b0.write && base.live === b0.live && (!nar || m.filters.good === "rg"), `(33${v}: before, 👁 ${b0.read}, ✚ ${b0.new}, ✏ ${b0.write}, ${b0.live} live files${nar ? ", narrowed to rg" : ""}: ${JSON.stringify(base)})`);
+    const X = H().clock, C5 = v === "c" ? [1, 2, 3, 4, 5].map(i => `src/c${i}.rs`) : [];
+    take(nar ? [[RG, N9, "new", -48], [SSH, N9, "write", -30]] : [...C5.map((p, i) => [SSH, p, "write", -60 + i]), [RG, N9, "new", -48], [RG, F02, "read", -46], [SSH, F01, "write", -30]], [SSH, RG]); await all(10);
+    const F = m.flow, rr = F.ripples.find(r => r.key === k && !r.mid), ra = rr?.also?.find(a => a.id === RG), c0 = F.byId.get(RG);
+    if (v === "c") assert(!rr && F.lights.get(k) > F.now && F.lightBy.get(k)?.has(SSH) && F.lightBy.get(k)?.has(RG) && c0 && !c0.grown, `(33c: src/big/'s touches past the caps, its one light held for ssh and rg, rg's cable just born: ${JSON.stringify({ rip: Boolean(rr), by: [...(F.lightBy.get(k) ?? [])] })})`);
+    else if (nar) assert(rr?.by === RG && !rr.also?.length && c0?.grown, `(33n: src/big/'s ripple rg's own, ssh's write hidden: ${JSON.stringify(rr && { by: rr.by, also: rr.also?.map(a => a.id) })})`);
+    else assert(rr?.by === SSH && ra && c0 && !c0.grown, `(33a: src/big/'s one ripple ssh's, standing for rg's touches, rg's cable just born: ${JSON.stringify(rr && { by: rr.by, also: rr.also?.map(a => a.id) })})`);
+    const sshAt = v === "c" ? F.lights.get(k) : nar ? Infinity : ownAt(rr), rgAt = v === "c" ? F.lights.get(k) : nar ? ownAt(rr) : alsoAt(rr, ra);
+    assert(v !== "a" || sshAt < rgAt, `(33a: ssh's part of the row before rg's: +${Math.round(sshAt - X)}, +${Math.round(rgAt - X)} ms)`);
+    await w.frame();
+    const rgC = String(F.byId.get(RG)?.color).slice(0, 7), sshC = String(F.byId.get(SSH)?.color).slice(0, 7), seen = [], wr = v === "c" ? 6 : b0.write;
+    const snap = () => { const c = counts(w.root), ids = idsIn(w.root), f2 = filesLook(w.root, F02); seen.push({ rel: Math.round(F.now - X), now: F.now, ...c, n9: ids.includes(`files-row:${N9}`), f01w: ids.includes(`files-kind:${F01}:write`), f02: f2 === "-" ? "-" : f2.startsWith(rgC) ? "rg" : f2.startsWith(sshC) ? "ssh" : f2, drawn: SP.look(w.root, m, F01) !== null, grown: Boolean(F.byId.get(RG)?.grown) }); };
+    snap();
+    for (let t = 0; t < 1500; t += 50) { if (t % 250 === 0 && t > 0) beat(); await all(50); snap(); }
+    const say = a => a.slice(0, 12).map(x => `${x.rel}:👁${x.read} ✏${x.write} ✚${x.new} live ${x.live}${x.n9 ? " +n9" : ""}${x.f01w ? " +f01w" : ""} f02 ${x.f02}${x.grown ? "" : " (rg growing)"}`).join(", ");
+    // ((c) The other writes are rows of their own, each lit with its own ripple: ✏ and the head count them by the end alone.)
+    const want = x => ({ read: b0.read, write: wr + (x.now >= sshAt ? 1 : 0), new: b0.new + (x.now >= rgAt ? 1 : 0), live: b0.live + (v === "c" ? 5 : 0) + (x.now >= rgAt ? 1 : 0), n9: x.now >= rgAt, f01w: x.now >= sshAt, f02: v === "a" ? (x.now >= rgAt ? "rg" : "ssh") : null });
+    const off = seen.filter(x => { const q = want(x); return x.read !== q.read || (v === "c" ? x.write > q.write || (x.now >= sshAt && x.write !== q.write) || x.live > q.live || (x.now >= rgAt && x.live !== q.live) : x.write !== q.write || x.live !== q.live) || x.new !== q.new || x.n9 !== q.n9 || (!nar && x.f01w !== q.f01w) || (q.f02 !== null && x.f02 !== q.f02) || !x.drawn; });
+    assert(!off.length, `33${v} src/big/'s ${v === "c" ? "touches past the caps (its one light" : nar ? "new file narrowed to rg (rg's part" : "parts lit apart (ssh's"} at +${Math.round((nar ? rgAt : sshAt) - X)} ms${nar ? "" : `, rg's at +${Math.round(rgAt - X)}`}): at every frame 👁 the old reads, ✏ ssh's write from ssh's part, ✚, the head and the list rg's new file from rg's part, f02 in its last toucher's colour from its part, the folded row drawn (688a821d: ${say(off)})`);
+    const pen = seen.find(x => x.write === wr + 1 && x.f01w), made = seen.find(x => x.new === b0.new + 1), G = seen.find(x => x.grown);
+    if (v === "a") assert(pen && made && G && pen.rel <= 450 && pen.rel < G.rel && !seen.some(x => x.new === b0.new + 1 && !x.grown) && made.rel <= G.rel + 60, `33a: ✏ with ssh's ripple (+${pen?.rel} ms), before rg's cable lands (+${G?.rel}); ✚ no sooner than rg's cable is drawn landed, by the frame after (+${made?.rel}) (${say(seen)})`);
+    else if (v === "c") assert(made && G && !seen.some(x => (x.new === b0.new + 1 || x.f01w) && !x.grown), `33c: past the caps nothing of src/big/'s new touches counted or listed before rg's cable is drawn landed (${say(seen)})`);
+    else assert(made && made.rel >= 350 && made.rel <= Math.round(rgAt - X) + 60, `33n: ✚ with rg's own ripple (+${made?.rel} ms), not at once (${say(seen)})`);
+    noErrors(w);
+  }
+  pass("33: a folded folder whose parts light apart: each file folded in it counted and listed by its own last toucher's part at every frame (the old reads and new files kept, ssh's write with ssh's ripple, rg's new file once rg's cable has landed), not as the folder's newest process had touched it; past the caps by the row's one light; narrowed, by its last toucher as the view sees it");
+}
+
 console.log(`\n${passed} passed`);

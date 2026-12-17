@@ -3018,7 +3018,28 @@ export class Monitor {
   pathWaits(L) {
     const F = this.flow, W = F?.lightWaits && F.took === L && !F.first ? F.lightWaits(F.now) : null;
     if (!W?.size) return null;
-    return p => { const r = rowFor(L, p); const t = r ? W.get(r.key) : undefined; return t === undefined ? null : t; };
+    // ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1) A file folded in a folder row (a busy fold, a group, one closed by hand) by its
+    // own last toucher's part of that row (partWait), not the row's last part.)
+    return p => { const r = rowFor(L, p); const t = r ? W.get(r.key) : undefined; return t === undefined ? null : r.kind === "file" ? t : this.partWait(r, p, t); };
+  }
+  // ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1, the lead's rule: every count and list agrees with what's drawn) When file P,
+  // folded in row R (not a file row) whose light waits till T (its last part's), is counted and listed as it is now: when its
+  // own last toucher's part of R lights (flow.js partAt), null once that has lit; T when no toucher of it is known (an older
+  // engine's entry, no who rows). Before, every file folded in such a row was counted and listed by the row's one drawn part,
+  // its newest process's (partLooks, filesFollow): on his reel ✏ fell 23 to 12, ✚ 32 to 12 and the files Inspector's head 699
+  // to 667 for a frame or two whenever two tools touched the comet-dev state folder within a second.)
+  partWait(r, p, t) {
+    const id = this.lastToucher(p);
+    return id === null ? t : this.flow.partAt(r.key, id, this.flow.now);
+  }
+  // ((FIX-2Cp, item 1) The process that touched path P last, as the view sees it (a narrowed view's, through its lens): its
+  // newest touch of any kind (lens.js kindsDone, a removal too), or null.)
+  lastToucher(p) {
+    const NV = this.L?.lens?.procs ? this.L.lens : null, e0 = picEntry(this.pic, p), e = NV !== null && e0 ? procEntry(e0, NV) : e0;
+    if (!Array.isArray(e?.who)) return null;
+    let id = null, at = -Infinity;
+    for (const w of e.who) if (Array.isArray(w)) kindsDone(w, (_k, t) => { if (t >= at) { at = t; id = String(w[0]); } });
+    return id;
   }
 
   // ((SHOW-M7, the lead's call: a chip's count is what that chip alone would show) The ⚠ chip's count: the files ⚠ alone
@@ -5252,8 +5273,10 @@ export class Monitor {
       if (t.by === null && !t.sens && !t.sensIn) M.set(r.id, { goal: 0, color: null, sens: false });
       else M.set(r.id, { goal: m ? m.goal : r.goal ?? r.meter ?? 0, color: t.color, sens: t.sens === true });
       // (The chips count its files by those parts till its last light: LiveCounts.shown then takes them as they are.)
+      // ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1) A file row's alone: a folder row draws one part, its newest toucher's, and
+      // each file folded in it is counted by its own last toucher's part (pathWaits), not as that one process did it.)
       const C = this.liveCounts;
-      if (C) for (const p of r.members ?? []) C.asDrawn(p, this.drawnEntry(p, t), F.now);
+      if (C && r.kind === "file") for (const p of r.members ?? []) C.asDrawn(p, this.drawnEntry(p, t), F.now);
       if (this.countsFor && !(this.countsFor.next <= F.now)) this.countsFor.next = F.now;
       moved = true;
     }
@@ -5402,9 +5425,10 @@ export class Monitor {
     if (W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) return true; }
     // ((MOD-2C4e) Or a row the files Inspector held back, or the chips, lit now (whether or not the tree drew it waiting).)
     if (this.filesHeldKeys?.size) { const lit = F.lightWaits(F.now); for (const k of this.filesHeldKeys) if (!lit.has(k)) return true; }
-    // ((MOD-2C4g) By the flow's clock, as the rows and the counts are judged.)
+    // ((MOD-2C4g) By the flow's clock, as the rows and the counts are judged.) ((FIX-2Cp, item 1) A folded file the files
+    // Inspector held back whose own last toucher's part lit (filesFollow's PART_NEXT), its folder's own light still to come.)
     const t = F.now;
-    return t >= (this.countsFor?.next ?? Infinity) || t >= (this.alertsFor?.next ?? Infinity);
+    return t >= (this.countsFor?.next ?? Infinity) || t >= (this.alertsFor?.next ?? Infinity) || t >= (this.filesPartNext ?? Infinity);
   }
   // (F2) The rows that waited (flow.waits: not shown until their ripple reached their parents; or their light, lightWaits)
   // drawn now: the tree's rows and meters again (L2's rows read flow.waits as they're drawn).
@@ -6820,9 +6844,11 @@ export class Monitor {
     const due = this.filesDue ??= new Map();
     // ((FIX-2Ci, item 1) A light a turn handed on (flow.js hand: its ripple gone with its process, the row waiting for a staying
     // one's cable) is that row's light as first seen from the turn on: the row waits for it, unlisted.)
-    if (F.turn !== null && F.handed?.size && this.filesTurnSeen !== F.turn) { this.filesTurnSeen = F.turn; for (const k of F.handed.keys()) due.delete(k); }
-    if (!W?.size) { if (this.filesN !== F.drawnN) { this.filesSeen = this.filesDrawn; this.filesSeenSet = this.filesDrawnSet; this.filesN = F.drawnN; } this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; this.filesDrawnSet = S1; due.clear(); return all; }
-    for (const k of [...due.keys()]) if (!W.has(k)) due.delete(k);
+    // ((FIX-2Cp, item 1) A folded file's due by its row's key and its path (KEY_OF: the row's key of either).)
+    const keyOf = k => { const j = typeof k === "string" ? k.indexOf("\u0000") : -1; return j < 0 ? k : k.slice(0, j); };
+    if (F.turn !== null && F.handed?.size && this.filesTurnSeen !== F.turn) { this.filesTurnSeen = F.turn; for (const k of [...due.keys()]) if (F.handed.has(keyOf(k))) due.delete(k); }
+    if (!W?.size) { if (this.filesN !== F.drawnN) { this.filesSeen = this.filesDrawn; this.filesSeenSet = this.filesDrawnSet; this.filesN = F.drawnN; } this.filesHeldBack = false; this.filesHeldKeys = null; this.filesPartNext = Infinity; this.filesDrawn = all; this.filesDrawnSet = S1; due.clear(); return all; }
+    for (const k of [...due.keys()]) if (!W.has(keyOf(k))) due.delete(k);
     // ((MOD-2C4g, REV-MOD-2C4f's finding 6) What's held worked out in locals and set at the end: a cut in the loop (Herdr
     // stopping a turn that ran too long) leaves the rows held as they were, so the next frame describes the Inspector again
     // as they light; they were let go before the loop, and a cut there left it short of lit rows until a relayout.)
@@ -6845,24 +6871,36 @@ export class Monitor {
     const leaks = p => { if (S1 === null || Sd === undefined) return false; const who = whoOf(p); return Boolean(who) && who.some(w => Array.isArray(w) && !S1.has(w[0]) && (Sd === null || Sd.has(w[0]))); };
     const shares = p => { if (turn === null) return false; const who = whoOf(p); return Boolean(who) && who.some(w => Array.isArray(w) && turn.fresh.has(w[0])); };
     const recOf = k => (k === root && this.rootWas?.has(k) ? this.rootWas : this.rowsWas)?.get(k) ?? null;
+    // ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1) A file folded in a folder row waits for its own last toucher's part of that row
+    // (partWait), not the row's last part, its due its own (by its path): every file folded in the comet-dev state folder was
+    // listed as the folder's newest process had touched it, the head 699 falling to 667 on his reel. PART_NEXT: the first of
+    // those lights to come (flowRowsDue describes the list again then; the row's own light still waits).)
+    let partNext = Infinity;
     for (let i = 0; i < all.length; i++) {
       const r = all[i];
       let t = r?.key != null ? W.get(r.key) : undefined;
-      if (t !== undefined) { const d = due.get(r.key); if (d === undefined) due.set(r.key, t); else if (d < t) t = d; }
+      const tr = t !== undefined ? L.row?.get?.(r.key) ?? null : null, fold = tr !== null && tr.kind !== "file";
+      if (fold) {
+        const dk = `${r.key}\u0000${r.path}`;
+        t = this.partWait(tr, r.path, t) ?? undefined;
+        if (t === undefined) due.delete(dk);
+        else { const d = due.get(dk); if (d === undefined) due.set(dk, t); else if (d < t) t = d; if (t > F.now && t < partNext) partNext = t; }
+      } else if (t !== undefined) { const d = due.get(r.key); if (d === undefined) due.set(r.key, t); else if (d < t) t = d; }
       if (t === undefined || !(t > F.now)) { if (out) out.push(r); continue; }
       out ??= all.slice(0, i);
       back = true;
       (keys ??= new Set()).add(r.key);
       // ((FIX-2Ci, item 2; REV-FIX-2Ce's issue 2) Listed by the parts its tree row draws (filesAsDrawn), not as it is now: at
       // the ✕ it listed rg's read of src/shared.rs 400 ms before the row drew it.)
-      // ((FIX-2Cm, item 3) And a row whose parts light apart, once one has (partLooks: its record's APART).)
-      if (leaks(r.path) || shares(r.path) || recOf(r.key)?.apart === true) { const d = this.filesAsDrawn(r, recOf(r.key)); if (d) { out.push(d); if (d !== r) moved = true; } continue; }
+      // ((FIX-2Cm, item 3) And a row whose parts light apart, once one has (partLooks: its record's APART).) ((FIX-2Cp, item 1)
+      // A file row's: a folder row's one part isn't its folded files'.)
+      if (leaks(r.path) || shares(r.path) || (!fold && recOf(r.key)?.apart === true)) { const d = this.filesAsDrawn(r, recOf(r.key)); if (d) { out.push(d); if (d !== r) moved = true; } continue; }
       by ??= new Map((this.filesSeen ?? this.filesDrawn ?? []).map(x => [x.path, x]));
       const old = by.get(r.path);
       if (old) { out.push(old); if (old !== r) moved = true; }
     }
     const res = out === null ? all : moved ? out.sort(filesOrder) : out;
-    this.filesDrawn = res; this.filesDrawnSet = S1; this.filesHeldBack = back; this.filesHeldKeys = keys;
+    this.filesDrawn = res; this.filesDrawnSet = S1; this.filesHeldBack = back; this.filesHeldKeys = keys; this.filesPartNext = partNext;
     return res;
   }
   // ((H2, SPEED-3) The files rows ALL whose tree row isn't gray (History on: a gray row's files are below the line): all of

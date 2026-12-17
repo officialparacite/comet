@@ -12,6 +12,8 @@
 //      (the machine's own load). Only his reel (COMET_REEL) tests this timing: the look-alike's moves draw bare rows, cheap
 //      with or without the bound (d310bea0's motion on it: 9.52 ms at most); check 1, the rows on their way, is the one that
 //      fails at d310bea0 on both.
+//   5. ((FIX-2Cp)) with Busy folders open off over his reel, each chip and the files Inspector's head never below the files
+//      untouched for 5 s whose kinds still live (section 5's words).
 // The reel: a look-alike of his pictures (soak.mjs section 15's: 4,000 outside files, 80 new every picture and 80 gone,
 // 150 space files, ~140 processes, 60 alerts), or his own with COMET_REEL=<a folder of NNNN.json(.gz)> (never in the repo:
 // his paths). BUSY2C_N pictures (his: 480, the look-alike: 150).
@@ -21,7 +23,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { performance, PerformanceObserver } from "node:perf_hooks";
-import { world, S, loadMod, modFile } from "./harness.mjs";
+import { world, S, loadMod, modFile, text } from "./harness.mjs";
 
 const mod = await loadMod(), TD = await import(modFile("treedraw")), { U } = await import(modFile("look"));
 const N8 = TD.AT_ONCE_ROWS ?? 200, MS = Number(process.env.BUSY2C_MS ?? 12);
@@ -255,5 +257,78 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
   assert(off.marks[off.marks.length - 1] === -Infinity && !off.marks.includes(Infinity) && mv4.unseenTo === -Infinity && off.last !== "unseen", `Busy folders open off: nothing marked, nothing taken at once as unseen (${off.marks.join(",")}; ${say(off)})`);
   assert(marked(dark, 11) && dark.first.renders > 0 && dark.first.placesIn === 0 && dark.first.idxIn === 0 && dark.first.endsCold === 0 && dark.first.wayMost === 0 && dark.first.unseen > 0 && dark.first.which === "unseen", `frameless 6 s with its pictures taken, Busy folders open on: marked, its first renders back made no places, index or ends and drew no row on its way (${dark.marks.slice(-3).join(",")}; ${say(dark)})`);
   pass(`4: a pane back on screen after 6 s off screen, Busy folders open on: ${say(on)}; after 6 s frameless with its pictures taken: ${say(dark)}; off: nothing marked unseen (${say(off)})`);
+}
+// ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1) 5. The counts as the rows show them over the reel with Busy folders open off (its
+// busy folders folded, as he had them: on his reel the chips fell ✏ 23 to 12, ✚ 32 to 12, ✚ 46 to 25, 👁 620 to 578 and the
+// files Inspector's head 699 to 667 for a frame or two whenever two tools touched the comet-dev state folder within a second,
+// every file folded in it counted and listed as the folder's newest process had touched it). At every frame of one pane over
+// BUSY2C_N5 pictures (160, the first 80 s), each kind chip counts at least the files whose entries haven't changed for 5 s (so
+// no light of theirs waits: a held change is let go within PREV_MS, 3 s, and a picture's gap) and whose kind still lives by
+// its Row life from its light (tabs.js kindEnds, flow.js litOf: the chips' own rule), and the files Inspector's head at least
+// those with any kind living. A file untouched since can't drop out of a count while the tree draws its row. Only his reel:
+// the look-alike's every entry moves with each picture's time. Fails on 688a821d on his reel.
+if (REEL) {
+  const TB = await import(modFile("tabs")), N5 = Number(process.env.BUSY2C_N5 ?? 160), STILL = 5000;
+  const w5 = await world({ spaces: [SP], start: false, history: 0, props: {}, panes: PANES, claim: false, opened: [SP.id],
+    focused: { space: SP.id, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" },
+    shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: SP.id } }, "comet.show.busy": false, "comet.dead": "gray" } });
+  const core5 = w5.core, series5 = new Map();
+  core5.e8 = true;
+  core5.series = { get: k => { let X = series5.get(k); if (!X) series5.set(k, X = FK.changesSeries([60000, 4])); return X; }, set: (k, v) => series5.set(k, v), clear: () => series5.clear(), has: k => series5.has(k) };
+  w5.h.clock = P0.at;
+  core5.push(P0);
+  const pane5 = S.open(mod.main.default, { dock: "tok1" }); w5.root = pane5;
+  const fr5 = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane5); await S.settle(); look(); await S.advance(0); await S.settle(); S.draw(pane5); await S.settle(); look(); };
+  const ids5 = () => S.tree(pane5).all, byId5 = id => ids5().find(n => S.idOf(n) === id) ?? null, numOf = n => { const t = String(text(n) ?? "").replace(/[^0-9]/g, ""); return t === "" ? null : Number(t); };
+  // (Each path's entry as last seen and when it last changed (the flow's clock at its take; the view's first picture's: never,
+  // they're counted as they are).)
+  const was = new Map(), chAt = new Map(), K5 = ["read", "write", "new", "gone"], E5 = [0, 0, 0, 0, 0];
+  let picW = null, frames5 = 0, checked = 0, chipsSeen = 0, headSeen = 0, most = [0, 0, 0, 0, 0];
+  const bad = [];
+  function look() {
+    const m = pane5.monitor, F = m?.flow, L = m?.L, pic = m?.pic;
+    if (!F || L?.mode !== "tree" || !pic) return;
+    frames5++;
+    if (pic !== picW) {
+      const first = picW === null, by = new Map();
+      for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === "string") by.set(e.path, e);
+      for (const p of [...was.keys()]) if (!by.has(p)) { was.delete(p); chAt.delete(p); }
+      for (const [p, e] of by) { const s = JSON.stringify(e); if (was.get(p) !== s) { was.set(p, s); chAt.set(p, first ? -Infinity : F.now); } }
+      picW = pic; was.by = by;
+    }
+    if (F.took !== L || F.first) return;
+    const tc = Math.max(F.now, Number.isFinite(L.now) ? L.now : -Infinity), life = (L.rowlife ?? 10) * 1000, floor = L.floor ?? -Infinity, lit = m.litFn();
+    const lb = [0, 0, 0, 0, 0];
+    for (const [p, e] of was.by) {
+      if (!(chAt.get(p) <= tc - STILL)) continue;
+      TB.kindEnds(e, life, E5, floor, lit);
+      let any = false;
+      for (let j = 0; j < 4; j++) if (E5[j] > tc) { lb[j]++; any = true; }
+      if (any) lb[4]++;
+    }
+    const chip = k => { for (const id of [`top-kind:${k}`, `strip-kind:${k}`]) { const n = byId5(id); if (n) return numOf(n); } return null; };
+    const head = byId5("files-head"), strip = byId5("list-strip:files"), stripK = strip ? (strip.kidsResolved ?? strip.kids ?? []).filter(x => x && typeof x === "object")[1] : null;
+    const got = [...K5.map(chip), head ? numOf(head) : stripK ? numOf(stripK) : null];
+    checked++;
+    if (got.slice(0, 4).some(x => x !== null)) chipsSeen++;
+    if (got[4] !== null) headSeen++;
+    for (let j = 0; j < 5; j++) { if (lb[j] > most[j]) most[j] = lb[j]; if (got[j] !== null && got[j] < lb[j]) bad.push([j < 4 ? K5[j] : "live files", got[j], lb[j], Math.round(tc - P0.at)]); }
+  }
+  // (Each kind's frames below, its first and its widest.)
+  const sayBad = () => { const by = new Map(); for (const b of bad) { const x = by.get(b[0]) ?? { n: 0, first: b, wide: b }; x.n++; if (b[2] - b[1] > x.wide[2] - x.wide[1]) x.wide = b; by.set(b[0], x); } return [...by].map(([k, x]) => `${k}: ${x.n} frames, first ${x.first[1]} for ${x.first[2]} at ${x.first[3]} ms, widest ${x.wide[1]} for ${x.wide[2]} at ${x.wide[3]} ms`).join("; "); };
+  await fr5(); await w5.resize(700, 800); await fr5(200);
+  for (let k = 1; k <= Math.min(N5, (names ? names.length : Infinity) - 1); k++) {
+    const p = picOf(k);
+    await fr5(Math.max(50, Math.min(2000, p.at - w5.h.clock)));
+    core5.push(p);
+    core5.pictures.splice(0, core5.pictures.length - 1);
+    // (Frames between pictures, as Herdr's flow draws them: every 50 ms.)
+    for (let t = 0; t < 4; t++) await fr5(50);
+    for (const a of [core5.calls, core5.unfolds, core5.changesGiven, w5.h.events, w5.h.execs, w5.h.setProps, w5.h.reads]) if (Array.isArray(a) && a.length > 50) a.splice(0, a.length - 20);
+  }
+  if (w5.h.errors.length) throw w5.h.errors[0];
+  assert(checked > 100 && chipsSeen === checked && headSeen === checked && most[0] > 0, `(5: ${checked} frames judged, the chips drawn in ${chipsSeen}, the head in ${headSeen}; most untouched living files ${most.join("/")})`);
+  assert.equal(bad.length, 0, `5: ${reel} with Busy folders open off: no chip or files Inspector head below the files untouched for 5 s whose kind still lives (688a821d on his reel: ${sayBad()})`);
+  pass(`5: ${reel} (${Math.min(N5, (names ? names.length : Infinity) - 1)} pictures, ${checked} frames, Busy folders open off): each chip and the files Inspector's head at every frame at least the files untouched for 5 s whose kinds still live (at most 👁 ${most[0]}, ✏ ${most[1]}, ✚ ${most[2]}, ✕ ${most[3]}, ${most[4]} files)`);
 }
 console.log(`busy2c: ${passed} passed`);

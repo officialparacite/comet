@@ -834,6 +834,23 @@ export class Flow {
     if (l != null && l > now) for (const id of this.lightBy.get(key) ?? []) out.add(id);
     return out;
   }
+  /** ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1) When process ID's part of row KEY lights (ms, later than NOW), or null when it
+   * has none still to come: its own ripple's (ownAt), a ripple's that stands for its touch (alsoAt), a light it holds
+   * (lights: one time a row, its holders lightBy; a wait to show it holds comes no later than its part). A file folded in a folder row is counted and
+   * listed by its own last toucher's part of that row (main.js pathWaits, filesFollow), not by the row's last (lightAt): on
+   * his reel the chips counted the comet-dev state folder's files by its newest process alone while its parts lit apart. */
+  partAt(key, id, now = this.now) {
+    let t = null;
+    const later = x => { if (x > now && !(t >= x)) t = x; };
+    for (const r of this.ripples) {
+      if (r.key !== key || r.mid) continue;
+      if (r.by === id) later(ownAt(r));
+      else if (r.also) for (const a of r.also) if (a.id === id) later(alsoAt(r, a));
+    }
+    const l = this.lights.get(key);
+    if (l != null && this.lightBy.get(key)?.has(id)) later(l);
+    return t;
+  }
   /** ((FIX-2Cm, item 3) The rows whose parts light apart at NOW (a Set of keys, or null): a ripple on its way whose parts'
    * lights aren't all one, or a row's light kept for another process than its ripple's at another time. Until the last
    * comes, each such row is drawn with the parts whose light has come as they are now and the rest as last drawn (main.js
