@@ -1,0 +1,26 @@
+[
+ [
+  "MG-0 comment only (must survive)",
+  "main.js",
+  "        // ((MERGE-2M2l, joining POLISH-2Ce's zoom with FIX-2Ch/2Cl's round) Not Init while its round is to run or its close\n",
+  "        // ((MERGE-2M2l, joining POLISH-2Ce's zoom with FIX-2Ch/2Cl's round) Never Init while its round is to run or its close\n"
+ ],
+ [
+  "MG-1 the zoom's opening takes Init while its round is to run or its close is owed (POLISH-2Ce's line as it was)",
+  "main.js",
+  "        if (this.nav.zoomAlone() && this.nav.mayOpen() && !(isMac(this.space?.id) && (macPending() || this.nav.macOwe))) {\n",
+  "        if (this.nav.zoomAlone() && this.nav.mayOpen()) {\n"
+ ],
+ [
+  "MG-2 the zoom's opening takes Init while its close is owed (only the round waited for)",
+  "main.js",
+  "        if (this.nav.zoomAlone() && this.nav.mayOpen() && !(isMac(this.space?.id) && (macPending() || this.nav.macOwe))) {\n",
+  "        if (this.nav.zoomAlone() && this.nav.mayOpen() && !(isMac(this.space?.id) && macPending())) {\n"
+ ],
+ [
+  "MG-3 the zoom's opening takes Init while its round is to run (only the close owed waited for) (survives: no check stages a pane on Init behind a zoom, never opened, while Init's round is to run and it owes no close, the loop's 2 s turn racing a living copy's round about 1 s on; named in merge2m2l-report.md)",
+  "main.js",
+  "        if (this.nav.zoomAlone() && this.nav.mayOpen() && !(isMac(this.space?.id) && (macPending() || this.nav.macOwe))) {\n",
+  "        if (this.nav.zoomAlone() && this.nav.mayOpen() && !(isMac(this.space?.id) && this.nav.macOwe)) {\n"
+ ]
+]

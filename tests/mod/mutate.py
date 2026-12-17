@@ -386,6 +386,10 @@ LIST_SUITES["muts-fix2cc-room.json"] = "fix2cc.mjs"
 # this view and comet.mac know asked off unread, comet.mac stamped then; comet.mac lists Init's terminals (track2c 10u-10y).
 # muts-fix2cc-retired.json records MJT-2, whose await site is gone, with why: not a list mutate.py runs.)
 LIST_SUITES["muts-fix2cc-close.json"] = "track2c.mjs"
+# ((MERGE-2M2l, the lead's call on FIX-2Cq's what's left 8) FXC-6 (a drop's or a stop's answer stamped without its list) is
+# seen by fix2ch 22q alone, so it's judged there, in a list of its own; track2c still judges FXC-1..5, which fix2ch doesn't
+# all kill (it misses FXC-2, 4 and 5).)
+LIST_SUITES["muts-fix2cc-close-fix2ch.json"] = "fix2ch.mjs"
 # ((FIX-2Cc, REV-MERGE-2M2j's issue 2) A move's close Herdr refused ends its moving stamp as the pane comes back (cap2c 46; 48 since MERGE-2M2l).)
 LIST_SUITES["muts-fix2cc-move.json"] = "cap2c.mjs"
 # ((FIX-2Cc, REV-MERGE-2M2j's Nit 4) comet.open's `ask` mark asked by a copy living on (track2c 14o).)
@@ -518,6 +522,9 @@ LIST_SUITES["muts-polish2cg-glide.json"] = "polish2c.mjs"
 # ((POLISH-2Ch, the lead's item 7) A row lit by its pulse after its layout drawn by its light's end (life.js lifeOf's `lit`,
 # main.js lifeUi's ends0): polish2c.mjs (POLISH_ONLY=lit).
 LIST_SUITES["muts-polish2cg-lit.json"] = "polish2c.mjs"
+# ((MERGE-2M2l) The join of POLISH-2Ce's zoom with FIX-2Ch/2Cl's round: a pane on Init behind a zoomed neighbour opens
+# nothing while Init's round is to run or its close is owed (main.js loop): fix2ch.mjs 17 (z).)
+LIST_SUITES["muts-merge2m2l.json"] = "fix2ch.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

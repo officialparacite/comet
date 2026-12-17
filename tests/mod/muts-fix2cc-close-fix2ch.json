@@ -1,0 +1,4 @@
+[
+ ["FXC6-0 comment only (must survive)", "main.js", "  // ((FIX-2Cc) With the list it holds now (comet.mac's terms: nav.js macShare), for a view of Init ending (main.js close).)\n", "  // ((FIX-2Cc) With the list it has now (comet.mac's terms: nav.js macShare), for a view of Init ending (main.js close).)\n"],
+ ["FXC-6 a drop's or a stop's answer stamped without its list (macSay) (moved from muts-fix2cc-close.json in MERGE-2M2l: judged by fix2ch, whose 22q draws its scene; track2c can't)", "main.js", "  macSay() { this.macSeenAt = macShare(this.macTerms ?? [], true); }", "  macSay() { this.macSeenAt = macShare([], true); }"]
+]
