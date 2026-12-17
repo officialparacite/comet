@@ -116,8 +116,8 @@
 [
 "MOD2C4-19 (item 1) a busy row's hover list leaves its folders out (f238fa4's list.js:124) (re-aimed MERGE-2M2b2: ROWLIFE-2C's alive() on its line)",
 "list.js",
-"    if (t === null || !alive(t, now, L)) continue;\n    const a = PL.abs(path);",
-"    if (t === null || !alive(t, now, L) || (e.folder && !e.folded)) continue;\n    const a = PL.abs(path);"
+"    if (t === null || !(live !== null ? live.lives(path) : alive(t, now, L))) continue;\n    const a = PL.abs(path);",
+"    if (t === null || !(live !== null ? live.lives(path) : alive(t, now, L)) || (e.folder && !e.folded)) continue;\n    const a = PL.abs(path);"
 ],
 [
 "MOD2C4-20 (item 1) a folder row's words not from its own entry (no library words)",

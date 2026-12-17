@@ -7185,6 +7185,15 @@ export class Monitor {
     }
     return n;
   }
+  // ((FIX-2Cy3, item 4; REV-FIX-2Cy2's Low 4) On a layout L drawn on a first frame back, how the busy row's hover list judges
+  // its entries (list.js busyEntries): {now: the live counts' last take, lives(path): counted as the rows show it, foldOf's
+  // rule}; null on any other layout (the layout's own clock).)
+  pocketLive(L) {
+    const C = this.liveCounts;
+    if (!BACK_LAYOUTS.has(L) || L !== this.L || !C || C.pic !== this.pic || !Number.isFinite(C.now)) return null;
+    const F = this.flow, t = C.now, wnow = F && F.took === L && !F.first ? F.now : t, W = this.pathWaits(L);
+    return { now: t, lives: p => (W !== null ? C.livesShown(p, t, W, wnow) : C.lives(p, t)) };
+  }
   // ((FIX-2Cy3, item 2) Whether the Inspector's card is a picked folder row's (its files counted from the rows: rowFiles).)
   pickFiles() {
     const s = this.sel;

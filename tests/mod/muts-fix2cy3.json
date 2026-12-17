@@ -118,5 +118,29 @@
   "main.js",
   "t = C && Number.isFinite(C.now) ? C.now : this.now();",
   "t = this.now();"
+ ],
+ [
+  "FXY3-20 item 4: the busy row's hover list's meters from the layout's clock on a first frame back's layout (as before the spell: more life than its entries have left)",
+  "list.js",
+  "now = live !== null ? live.now : Number(L.now) || 0, out = [], seen = new Set();",
+  "now = Number(L.now) || 0, out = [], seen = new Set();"
+ ],
+ [
+  "FXY3-21 item 4: the hover list judged by the layout's clock (aedd6f99's way: 60 listed for the row's 10, 14 of the 24 drawn out of life)",
+  "list.js",
+  "list = r?.busy ? busyEntries(r, L, pic, B) : NO_ENTRIES;",
+  "list = r?.busy ? busyEntries(r, L, pic) : NO_ENTRIES;"
+ ],
+ [
+  "FXY3-22 item 4: the hover list kept across takes (its memo by the layout alone: the list from before the spell on the first frame back)",
+  "list.js",
+  "if (c && c.L === L && c.key === key && c.pic === pic && c.asOf === asOf) return c.list;",
+  "if (c && c.L === L && c.key === key && c.pic === pic) return c.list;"
+ ],
+ [
+  "FXY3-23 item 4: the hover list's entries judged by their touch's time at the take's clock, not the counts (survives: inv2c 9's files light as they're touched, the view's first picture listed at once; the counts' rule differs only for a file whose row lit after its touch, its Row life from that light)",
+  "list.js",
+  "    if (t === null || !(live !== null ? live.lives(path) : alive(t, now, L))) continue;\n",
+  "    if (t === null || !alive(t, now, L)) continue;\n"
  ]
 ]

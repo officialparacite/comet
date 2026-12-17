@@ -124,10 +124,14 @@ export const picProc = (pic, id) => picIndex(pic)?.procs.get(id) ?? null;
 export const indexed = pic => ENTRIES.has(pic);
 const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
 const whoLast = e => { let b = null; for (const w of e?.who ?? []) if (Array.isArray(w) && (!b || (Number(w[3]) || 0) > (Number(b[3]) || 0))) b = w; return b; };
-export function busyEntries(row, L, pic) {
+// ((FIX-2Cy3, item 4; REV-FIX-2Cy2's Low 4) LIVE (main.js pocketLive, on a layout drawn on a first frame back): {now: the live
+// counts' last take, lives(path): whether they count it as the rows show it}: each entry judged so and its meter from that
+// clock, as the busy row's own count (foldNow); the layout's clock is from before the spell (the row said 10 while its open
+// list held 60, 14 of the 24 drawn out of life, their meters as before the spell).)
+export function busyEntries(row, L, pic, live = null) {
   const PL = L?.places, base = typeof row?.real === "string" ? row.real : null, ix = picIndex(pic);
   if (!row?.busy || !PL || !base || base === "/" || !ix || !Array.isArray(row.members) || !row.members.length) return NO_ENTRIES;
-  const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, now = Number(L.now) || 0, out = [], seen = new Set();
+  const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, now = live !== null ? live.now : Number(L.now) || 0, out = [], seen = new Set();
   // ((MOD-2C4d, the review's issue 1) Each one's red by lens.js alarmOf, as its tree row's would be.) ((ALERT-2Cc) As the tree
   // draws it: L.alarms, its touch that's more than a details read living.)
   // ((TRACK-2C) A narrowed view's (lens.js narrowLens: the tree's lens): its target's touches and alerts alone.)
@@ -138,7 +142,7 @@ export function busyEntries(row, L, pic) {
     seen.add(path);
     const e = NV !== null ? procEntry(ix.by.get(path), NV) : ix.by.get(path), t = lastOf(e);
     // ((MOD-2C4, TRUTH-2C's finding 1) A folder's own entry with a touch is one of the folder's rows, as a file's.)
-    if (t === null || !alive(t, now, L)) continue;
+    if (t === null || !(live !== null ? live.lives(path) : alive(t, now, L))) continue;
     const a = PL.abs(path);
     if (typeof a !== "string" || !a.startsWith(`${base}/`)) continue;
     const dir = Boolean(e.folded) || Boolean(e.folder) || (Number.isFinite(e.count) && e.count > 0), left = Math.min(life, life - (now - t)), w = whoLast(e), pr = w ? ix.procs.get(String(w[0])) : null;
@@ -265,12 +269,14 @@ export class List {
     // ((MOD-2C1, REV-CRASH5 Low 3) No list open: the memo let go. It kept the layout and picture of the pocket's last
     // opening, as hidL did: after a cut's fresh node tree, a second tree until the next opening.)
     if (key == null || L?.mode !== "tree") { this.pocketMemo = null; return NO_ENTRIES; }
-    const c = this.pocketMemo;
-    if (c && c.L === L && c.key === key && c.pic === pic) return c.list;
-    const r = L.row?.get?.(key) ?? null, list = r?.busy ? busyEntries(r, L, pic) : NO_ENTRIES;
+    // ((FIX-2Cy3, item 4) On a layout drawn on a first frame back, by the live counts' last take (main.js pocketLive), kept
+    // while that take is the same.)
+    const c = this.pocketMemo, B = this.m.pocketLive?.(L) ?? null, asOf = B?.now ?? null;
+    if (c && c.L === L && c.key === key && c.pic === pic && c.asOf === asOf) return c.list;
+    const r = L.row?.get?.(key) ?? null, list = r?.busy ? busyEntries(r, L, pic, B) : NO_ENTRIES;
     // (No longer a busy fold (it opened in place under BUSY_OPEN, or went): its list let go.)
     if (!r?.busy) { this.busyOpen = null; this.busyKept = false; this.pocketS = 0; }
-    this.pocketMemo = { L, key, pic, list };
+    this.pocketMemo = { L, key, pic, list, asOf };
     return list;
   }
   /** ((R2F-b, the lead from R2F-a's report; video 25 at 23 s) The kinds done to file row R, each in the colour of the
