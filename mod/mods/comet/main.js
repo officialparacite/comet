@@ -1999,7 +1999,8 @@ export class Monitor {
     const t0 = clockMs(), w0 = Date.now();
     stageSet(this, St);
     this.alertsMoved();
-    this.flowTake(St.base, St.vis);
+    // ((PC-2Ce) At the commit's own time, as stageCommit's: St.base is the clock when the relayout's stages began.)
+    this.flowTake(this.now(), St.vis);
     this.refresh(St.what, cx);
     St.times.push(["commit", clockMs() - t0, Date.now() - w0]);
     this.safeTurn(Date.now() - w0);
@@ -2163,12 +2164,17 @@ export class Monitor {
     // ((MEM-2C3e) A staged picture's allocation read around it, as a stage's (stageRun); take()'s not.)
     // ((MEM-2C3f) With its picture's entries, as a stage's.)
     const S = St.run !== undefined ? stageFrom(entriesOf(St.pic)) : null;
-    const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;
+    const t0 = clockMs(), w0 = Date.now(), pic = St.pic;
     stageSet(this, St);
     this.alertsMoved();
     // ((FF) In tree mode the flow's cables and heads, and the new picture's ripples and sparks: flowTake ((M1) after the tree's
     // layout: a new picture in tree mode is laid out as a tree here too, treeLay, not as boxes until the next relayout).)
-    this.flowTake(base, St.vis);
+    // ((PC-2Ce) At the commit's own time (the view's clock, its new picture's now), not the picture's base: a staged
+    // picture's base is the clock when its stages began, so a take there stepped the flow back by the whole staging (on
+    // the PC at half the takes, 0.3-0.46 s at the median, up to 0.78 s): a cable fading meanwhile was drawn at full again
+    // until the next frame, and one the take cut or ended had that much of its GONE_MS gone before its first frame (60
+    // cables full, then gone in a frame or two).)
+    this.flowTake(this.now(), St.vis);
     this.histTickSoon(cx);
     // ((MERGE-2M2c2) A new picture taken (not the same one sent again after the engine's wait): a draw asked for. ((MOD-2C6,
     // REV-MERGE-2C-B's Nit) Here, as the refresh below asks it: the loop marked it once the staging chain returned, and the

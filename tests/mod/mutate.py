@@ -522,6 +522,9 @@ LIST_SUITES["muts-polish2cg-glide.json"] = "polish2c.mjs"
 # ((POLISH-2Ch, the lead's item 7) A row lit by its pulse after its layout drawn by its light's end (life.js lifeOf's `lit`,
 # main.js lifeUi's ends0): polish2c.mjs (POLISH_ONLY=lit).
 LIST_SUITES["muts-polish2cg-lit.json"] = "polish2c.mjs"
+# ((FIX-2Ck, PC-2Ce's Q2) A staged commit takes the flow at its own time (main.js stageCommit, relayCommit: this.now(), not
+# St.base): fix2ck.mjs (FIX2CK_ONLY=flow).)
+LIST_SUITES["muts-fix2ck-flow.json"] = "fix2ck.mjs"
 # ((MERGE-2M2l) The join of POLISH-2Ce's zoom with FIX-2Ch/2Cl's round: a pane on Init behind a zoomed neighbour opens
 # nothing while Init's round is to run or its close is owed (main.js loop): fix2ch.mjs 17 (z).)
 LIST_SUITES["muts-merge2m2l.json"] = "fix2ch.mjs"
