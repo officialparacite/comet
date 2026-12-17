@@ -20,9 +20,9 @@
 //   5. comet's own layout in a hidden window (Herdr draws nothing of it), 14 s, shown again: as 1, the ends let go off screen.)
 // ((FIX-2Cu, item 3) 7. a docked pane over 1,500 live files (25 folders of 60), the last ones' lights on their way, away 1, 6,
 //    26 and 180 s, with Busy folders open on and off: inside the first frame back's renders (every part's) at most about the
-//    last second's ends let go (9 s too: ends still running out at the return), the files rows described at most once, nothing counted afresh, and after the spells longer
-//    than Row life the counts drawn as settled (ececf260: every end of a spell over a second, in the root's render, or under
-//    Busy folders' mark in the bar's; two describes).)
+//    last second's ends let go (9 s too: ends still running out at the return), the files rows described at most once,
+//    nothing counted afresh, and after the spells longer than Row life the counts drawn as settled (ececf260: every end of a
+//    spell over a second, in the root's render, or under Busy folders' mark in the bar's; two describes).)
 // ((FIX-2Cu, item 2) 6. comet's own layout shown again after 6 s with files rows held for their light (written again, moving
 //    from the list's foot to its head) and rows dead by now: its files rows described once inside the first frame back
 //    (ececf260: twice, flowCatch's and deadOnBack's), those of the settled frames, each drawn on its top spring at rest as the
@@ -236,9 +236,8 @@ if (on(5)) {
 }
 // ---- 6. (FIX-2Cu, item 2) one describe on the first frame back ------------------------------------------------------------
 // (Picture SEQ at T: nvim's writes of 24 files (three folders of eight: under Busy folders' fold, no digits to group them, each
-// file its own tree row) at
-// T0W - 6000 + 100 i (T0W: the first picture's time), and with AGAIN, its writes of the first six again 40 ms before T, the first the newest:
-// those rows move from the list's foot to its head, passing each other.)
+// file its own tree row) at T0W - 6000 + 100 i (T0W: the first picture's time), and with AGAIN, its writes of the first six
+// again 40 ms before T, the first the newest: those rows move from the list's foot to its head, passing each other.)
 const AL = "abcdefghijklmnopqrstuvwxyz", MOVE = i => `src/${["ga", "gb", "gc"][i % 3]}/f${AL[Math.floor(i / 26)] ?? "z"}${AL[i % 26]}.rs`;
 const picMove = (T, seq, T0W, again) => {
   const touches = new Map(Array.from({ length: 24 }, (_, i) => [MOVE(i), T0W - 6000 + 100 * i]));
@@ -324,7 +323,8 @@ if (on(7)) {
     const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": busy, layout: "ram" } });
     const m = w.monitor();
     await w.frame(100);
-    // (Ten pictures a second apart, the last 1,500 files live as the pane goes (Row life 10 s), the newest lights on their way.)
+    // (Ten pictures a second apart, the last 1,500 files live as the pane goes (Row life 10 s), the newest lights on their
+    // way.)
     const T0B = H().clock;
     for (let k = 1; k <= 10; k++) { w.core.push(picBig(T0B + 1000 * k - 50, k, k, T0B)); for (let i = 0; i < (k < 10 ? 20 : 2); i++) await w.frame(50); }
     await w.frame(16);
@@ -525,8 +525,9 @@ const picMove10 = (T, seq, T0W, again, drop = false) => {
   return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
 };
 if (on(10)) {
-  // (Two ways back, no row dead by then: the six still held for their light as the window hides (one describe due, flowCatch's),
-  // or already lit and described, placed at once as they passed the others (none due: the rows from before the spell drawn).)
+  // (Two ways back, no row dead by then: the six still held for their light as the window hides (one describe due:
+  // flowCatch's), or already lit and described, placed at once as they passed the others (none due: the rows from before the
+  // spell drawn).)
   for (const wait of ["held", "lit"]) {
     const w = await world({ pics: [], history: "off", size: [1800, 1100], shared: { layout: "comet" } });
     const m = w.monitor();

@@ -32,14 +32,14 @@
  [
   "FXU-5 item 1: countsKeep while a stage is on (its commit's take counts afresh: held changes let go, counted ahead of their rows)",
   "main.js",
-  "    if (this.closed || this.staging || this.swap || L?.mode !== \"tree\" || !C || !k",
-  "    if (this.closed || this.swap || L?.mode !== \"tree\" || !C || !k"
+  "    if (this.closed || this.staging || L?.mode !== \"tree\" || !C || !k",
+  "    if (this.closed || L?.mode !== \"tree\" || !C || !k"
  ],
  [
   "FXU-6 item 1: countsKeep at the layout's clock, not now (nothing let go while away)",
   "main.js",
-  "    const t = Math.max(L.now, this.now());\n    if (!(t > C.now)) return;\n    C.take(",
-  "    const t = L.now;\n    if (!(t > C.now)) return;\n    C.take("
+  "    const t = Math.max(L.now, this.now());\n    C.take(",
+  "    const t = L.now;\n    C.take("
  ],
  [
   "FXU-7 item 2: flowCatch describes the held rows itself again (ececf260's two describes in the first render back)",
@@ -62,13 +62,13 @@
  [
   "FXU-10 item 3: countsKeep skipped under Busy folders' mark (the whole spell's ends let go in the bar's first render back)",
   "main.js",
-  "    if (this.closed || this.staging || this.swap || L?.mode !== \"tree\" || !C || !k",
-  "    if (this.closed || this.staging || this.swap || this.list?.rowMove?.unseenTo === Infinity || L?.mode !== \"tree\" || !C || !k"
+  "    if (this.closed || this.staging || L?.mode !== \"tree\" || !C || !k",
+  "    if (this.closed || this.staging || this.list?.rowMove?.unseenTo === Infinity || L?.mode !== \"tree\" || !C || !k"
  ],
  [
   "FXU-11 item 3: countsKeep's take only once it's 5 s behind (up to 5 s of ends let go inside the first frame back)",
   "main.js",
-  "    if (!(t > C.now)) return;\n    C.take(",
-  "    if (!(t > C.now + 5000)) return;\n    C.take("
+  "    const t = Math.max(L.now, this.now());\n    C.take(",
+  "    const t = Math.max(L.now, this.now());\n    if (!(t > C.now + 5000)) return;\n    C.take("
  ]
 ]

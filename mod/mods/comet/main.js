@@ -3162,11 +3162,15 @@ export class Monitor {
   // view drew those counts back); and not while a stage is on (staging): its picture's clock was taken at its start, so a
   // take here made after it would have its commit's take count afresh (LiveCounts.take: the clock gone back), every held
   // change let go; the next second's check does it.)
+  // ((FIX-2Cy, item 6; REV-FIX-2Cu's Nit 9) Three guards nothing reached went: a stage's swap (stage.js m.swap: set only
+  // inside a stage's turn, and loopCheck's cutOff, which runs first, puts a cut one back), the counts of another picture
+  // (counts makes countsFor and the live counts' take together for the picture laid out in L, and cutOff and spaceLeft let
+  // both go together, so k.L === L names the picture), and a clock not past the counts' own (t is max(L.now, now) from the
+  // same clocks the last take used, so it never runs back, and a take at the counts' own clock lets nothing go).)
   countsKeep() {
     const L = this.L, C = this.liveCounts, k = this.countsFor, p = this.pic;
-    if (this.closed || this.staging || this.swap || L?.mode !== "tree" || !C || !k || k.L !== L || k.p !== p || C.pic !== p || !Number.isFinite(L.now)) return;
+    if (this.closed || this.staging || L?.mode !== "tree" || !C || !k || k.L !== L || !Number.isFinite(L.now)) return;
     const t = Math.max(L.now, this.now());
-    if (!(t > C.now)) return;
     C.take(p, t, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, null, L.lens?.procs ? L.lens : null);
   }
   // ((FIX-2Cy, item 1; REV-FIX-2Cu's Medium (a)) While a spell is marked under Settings › Show › Busy folders open (rowmove.js
