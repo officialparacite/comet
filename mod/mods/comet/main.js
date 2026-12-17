@@ -5213,7 +5213,7 @@ export class Monitor {
     if (red) for (const k of red) keys.add(k);
     if (look) for (const k of look) keys.add(k);
     if (meterOnly) for (const k of meterOnly) keys.add(k);
-    const pic = this.pic, colorOf = id => { const pr = picProc(pic, id); return pr ? procColor(pr) : undefined; }, root = this.list?.pinned?.() ?? null, fresh = F.turn.fresh;
+    const pic = this.pic, colorOf = id => { const pr = picProc(pic, id); return pr ? procColor(pr) : undefined; }, root = this.list?.pinned?.() ?? null, fresh = F.turn.fresh, stay = F.turn.stay;
     for (const k of keys) {
       const r = R.get(k);
       if (!r) continue;
@@ -5225,7 +5225,11 @@ export class Monitor {
       // to come, never drawn, shows as the returning process did it (ownPart): at the ✕, ssh read src/shared.rs before rg's first
       // read of it, and ssh's eye was missing 416 ms (a row has one read part, the newest reader's), while a view never narrowed
       // drew it throughout.)
-      const t = turnLook(r, rec, pend, this.list?.kindsOf?.(r) ?? null, colorOf, fresh.size ? this.ownPart(r, id => fresh.has(id), colorOf) : null);
+      // ((FIX-2Cp, item 2; the lead's gap (b) from the other side, REV-FIX-2Cm's issue 2, probe 104) And a staying process's own
+      // touch whose light has come (flow.js touchLit), for a kind whose drawn part was a leaving process's: at "ssh" typed,
+      // ssh's earlier read of src/plain.rs, drawn till then under rg's eye (a row has one read part, the newest reader's),
+      // was missing 416 ms, 👁 0, while ssh's new write's ripple was on its way. Its new touch, its ripple on its way, waits.)
+      const t = turnLook(r, rec, pend, this.list?.kindsOf?.(r) ?? null, colorOf, this.ownPart(r, (id, tk) => fresh.has(id) || (stay.has(id) && F.touchLit(k, id, tk)), colorOf));
       if (!meterOnly?.has(k) || W.has(k)) was.set(k, t);
       // ((FIX-2Ci, item 2; REV-FIX-2Ce's issue 2) A row not shown yet (a staying process's ripple on its way to it) whose look
       // has a part of a fresh process shows at once in that look, as that process is drawn as it stands, the staying one's
@@ -5285,12 +5289,13 @@ export class Monitor {
   }
   // ((FIX-2Cm, items 3 and 4) For row R's look: its part of kind K as a process OK(id) did it, that process drawn as it stands
   // (its own newest touch of that kind in R's entry, seen through a narrowed view's lens), or null: K => {k, color, id, t}.)
+  // ((FIX-2Cp, item 2) OK(id, t): that touch's time too.)
   ownPart(r, ok, colorOf) {
     const p0 = Array.isArray(r.members) ? r.members[0] : null, NV = this.L?.lens?.procs ? this.L.lens : null, e0 = p0 == null ? null : picEntry(this.pic, p0), e = NV !== null && e0 ? procEntry(e0, NV) : e0;
     if (!Array.isArray(e?.who)) return null;
     return k2 => {
       let best = null;
-      for (const w of e.who) if (Array.isArray(w) && ok(String(w[0]))) kindsDone(w, (k, tk) => { if (k === k2 && !(best?.t >= tk)) best = { t: tk, id: String(w[0]) }; }, false);
+      for (const w of e.who) if (Array.isArray(w)) kindsDone(w, (k, tk) => { if (k === k2 && !(best?.t >= tk) && ok(String(w[0]), tk)) best = { t: tk, id: String(w[0]) }; }, false);
       return best ? { k: k2, color: colorOf(best.id) ?? null, id: best.id, t: best.t } : null;
     };
   }

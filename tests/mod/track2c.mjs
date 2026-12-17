@@ -3048,4 +3048,67 @@ if (on(33)) {
   pass("33: a folded folder whose parts light apart: each file folded in it counted and listed by its own last toucher's part at every frame (the old reads and new files kept, ssh's write with ssh's ripple, rg's new file once rg's cable has landed), not as the folder's newest process had touched it; past the caps by the row's one light; narrowed, by its last toucher as the view sees it");
 }
 
+// ---- 34. ((FIX-2Cp, item 2; the lead's gap (b) from the other side, REV-FIX-2Cm's issue 2, probe 104) the narrowing's start ---
+// (A row has one read part, the newest reader's: ssh read src/plain.rs, rg read it 12 ms later, ssh wrote it, all lit, the row
+// drawn [pencil:ssh + eye:rg]; ssh writes it again and "ssh" is typed 10 ms on, so rg leaves with its eye: ssh's own earlier
+// read, lit long since, had no part until ssh's new write's ripple arrived, 416 ms with no eye, 👁 0 and the files Inspector
+// "write" alone.) (a) That scene: at every frame from the key's, the row drawn with ssh's pencil and ssh's eye, in that order,
+// in ssh's colour; 👁 counts the rows drawn with an eye and the files Inspector lists its read exactly while the eye is drawn;
+// fails on 688a821d. (b) The same with ssh's read the new touch (ssh wrote it, rg read it, both lit; ssh reads it again and
+// "ssh" is typed): its eye no sooner than ssh's ripple arrives, then on; 👁 and the files Inspector's read exactly while drawn
+// (a guard; kills REV-FIX-2Cm's FXI-17, holdOld's kinds filter, which counted 👁 1 with no eye drawn). (c) As b, ssh's new
+// read past the ripple caps (five other reads first: its light one held for the row): the eye no sooner than that light (a
+// guard). (d) As b, ssh writing it again 250 ms on, before its read's ripple arrived (the new ripple keeps that light, and
+// stands for the read), "ssh" typed 10 ms later: the eye no sooner than that light (a guard). (e) Three processes: ssh read
+// it, sleep read it after (the row's eye sleep's), both lit; ssh writes it and rg writes it 20 ms later (rg's ripple, standing
+// for ssh's write), "ssh|rg" typed 10 ms on (sleep leaves): ssh's earlier read drawn from the key's frame, its part still to
+// come on rg's ripple standing for its new write alone; fails on 688a821d.
+if (on(34)) {
+  const P = "src/plain.rs", { ownAt } = await import(modFile("flow"));
+  const partsDrawn = (v, m) => { const k = m.L?.rowOf?.get(P), n = k === undefined ? null : S.tree(v).all.find(x => S.idOf(x) === `row:${k}`); if (!n) return null;
+    const all = SP.walk(n), fr = String(all.map(x => x.ops?.find(o => o[0] === "border_color")?.[1]).find(Boolean) ?? "").slice(0, 7);
+    return { fr, icons: all.map(x => { const s0 = x.ops?.find(o => o[0] === "src")?.[1]; const ic = s0 ? String(s0).split("/").pop().replace(".svg", "") : null; return ["eye", "pencil", "plus"].includes(ic) ? [ic, String(x.ops?.find(o => o[0] === "text_color")?.[1] ?? "").slice(0, 7)] : null; }).filter(Boolean) }; };
+  const C5 = [1, 2, 3, 4, 5].map(i => `src/c${i}.rs`), EYED = [P, "src/t1.rs", "src/t3.rs", ...C5];
+  for (const v of ["a", "b", "c", "d", "e"]) {
+    if (!part(v)) continue;
+    const three = v === "e", { w, all, m, take, frames } = await SP.open(three ? [SSH, RG, SLEEP] : [SSH, RG]);
+    take([[SSH, "src/t1.rs", "write", -50], [RG, "src/t3.rs", "read", -40]]); await all(50); await frames(950);
+    take(three ? [[SSH, P, "read", -60], [SLEEP, P, "read", -48]] : [...(v === "a" ? [[SSH, P, "read", -60]] : []), [RG, P, "read", -48], [SSH, P, "write", -30]]); await all(50); await frames(1450);
+    const X = H().clock;
+    take(three ? [[SSH, P, "write", -40], [RG, P, "write", -20]] : [...(v === "c" ? C5.map((q, i) => [SSH, q, "read", -40 + i]) : []), [SSH, P, v === "a" ? "write" : "read", -20]]); await all(10);
+    if (v === "d") { for (let t = 0; t < 250; t += 50) await all(50); take([[SSH, P, "write", -10]]); await all(10); }
+    const F = m.flow, k = m.L.rowOf.get(P), rr = F.ripples.find(r => r.key === k && r.by === (three ? RG : SSH) && !r.mid), sshC = String(F.byId.get(SSH)?.color).slice(0, 7), rgC = String(F.byId.get(three ? SLEEP : RG)?.color).slice(0, 7), rgW = String(F.byId.get(RG)?.color).slice(0, 7);
+    assert((three ? rr && rr.also?.some(a => a.id === SSH) : v === "c" ? !rr && F.lights.get(k) > F.now && F.lightBy.get(k)?.has(SSH) : rr && (v !== "d" || ownAt(rr) < rr.start + 400)) && F.lightAt(k) > F.now, `(34${v}: ssh's new ${v === "a" ? "write" : "read"} of src/plain.rs on its way${v === "c" ? ", past the caps" : v === "d" ? ", its write's ripple keeping that light" : ""})`);
+    const lightAt0 = F.lightAt(k);
+    const before = partsDrawn(w.root, m);
+    assert(before && before.icons.some(i => i[0] === "eye" && i[1] === rgC) && (three || before.icons.some(i => i[0] === "pencil" && i[1] === sshC)), `(34${v}: drawn with ${three ? "sleep's eye" : "ssh's pencil and rg's eye"}: ${JSON.stringify(before)})`);
+    const typed = three ? "ssh|rg" : "ssh";
+    S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText(typed, cx); m.filters.typeKey({ key: "escape" }, cx); });
+    await w.frame();
+    assert(m.filters.good === typed, `(34${v}: narrowed to ${typed}: ${m.filters.good})`);
+    const seen = [];
+    const eyesOf = () => EYED.filter(q => SP.look(w.root, m, q)?.icons.includes("eye")).length;
+    const snap = () => { const L = partsDrawn(w.root, m), c = counts(w.root), ids = idsIn(w.root); seen.push({ rel: Math.round(F.now - X), L, eye: Boolean(L?.icons.some(i => i[0] === "eye")), sshEye: Boolean(L?.icons.some(i => i[0] === "eye" && i[1] === sshC)), pen: Boolean(L?.icons.some(i => i[0] === "pencil" && i[1] === sshC)), order: L ? L.icons.map(i => i[0]).join("+") : "-", read: c.read, eyes: eyesOf(), write: c.write, fr: ids.includes(`files-kind:${P}:read`) }); };
+    snap();
+    for (let t = 0; t < 900; t += 50) { if (t % 250 === 0 && t > 0) take(); await all(50); snap(); }
+    const cols = { [sshC]: "ssh", [rgC]: "rg" }, say = a => a.slice(0, 10).map(x => `${x.rel}:${x.L ? `${cols[x.L.fr] ?? x.L.fr}[${x.L.icons.map(i => `${i[0]}:${cols[i[1]] ?? i[1]}`).join("+")}]` : "-"} 👁${x.read} ✏${x.write}${x.fr ? " files read" : ""}`).join(", ");
+    if (three) {
+      // ((e) ssh's earlier read from the key's frame; rg's write (and ssh's under it) with rg's ripple.)
+      const arr = lightAt0 - X, off3 = seen.filter(x => !x.sshEye || x.read !== x.eyes || !x.fr || (x.rel < arr && x.L?.icons.some(i => i[0] === "pencil")));
+      assert(!off3.length && seen.at(-1).L?.icons.some(i => i[0] === "pencil" && i[1] === rgW), `34e "ssh|rg" typed as sleep leaves: from the key's frame ssh's own earlier read drawn (its eye, 👁 and the files Inspector's read), the writes with rg's ripple (+${Math.round(arr)} ms) (688a821d: ${say(off3)})`);
+      noErrors(w);
+      continue;
+    }
+    const off = seen.filter(x => x.read !== x.eyes || x.fr !== x.eye || x.write !== 2 || !x.pen || x.L?.fr !== sshC || (x.eye && !x.sshEye));
+    assert(!off.length, `34${v} "ssh" typed: at every frame from the key's src/plain.rs in ssh's look with ssh's pencil, 👁 counting the eyes drawn and the files Inspector its read exactly while the eye is drawn, ✏ ssh's two writes (${say(off)})`);
+    if (v === "a") assert(seen.every(x => x.sshEye && x.order === "pencil+eye"), `34a "ssh" typed as rg leaves: from the key's frame ssh's own earlier read drawn, its eye beside its pencil in the never-narrowed view's order (688a821d: ${say(seen.filter(x => !x.sshEye || x.order !== "pencil+eye"))})`);
+    else {
+      const arr = (v === "b" ? ownAt(rr) : lightAt0) - X, e = seen.find(x => x.eye);
+      assert(e && !seen.some(x => x.eye && x.rel < arr) && e.rel <= arr + 60 && seen.at(-1).sshEye, `34${v}: ssh's new read drawn no sooner than its light (+${Math.round(arr)} ms), then on (${say(seen)})`);
+    }
+    noErrors(w);
+  }
+  pass("34: at the narrowing's start, the staying process's own earlier touch of a row, drawn till then under the leaving process's part, is drawn from the key's frame, its new touch with its ripple; the chips and the files Inspector with what's drawn");
+}
+
 console.log(`\n${passed} passed`);
