@@ -546,6 +546,9 @@ LIST_SUITES["muts-fix2cv-note.json"] = "fix2cv.mjs"
 # ((FIX-2Cv, REV-FIX-2Ck's Low 2) The meters' memo of the rows' ends as drawn kept by layout in a WeakMap, so it holds no
 # layout the view no longer draws (main.js litEndsLanded): fix2cv.mjs (FIX2CV_ONLY=memo).)
 LIST_SUITES["muts-fix2cv-memo.json"] = "fix2cv.mjs"
+# ((FIX-2Cv, REV-FIX-2Ck's Low 3) A process the cable cap held back that has ended gets no cable later, after its rows lit
+# (flow.js wire's capOut: at a step's recount and at a take): fix2cv.mjs (FIX2CV_ONLY=late).)
+LIST_SUITES["muts-fix2cv-late.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

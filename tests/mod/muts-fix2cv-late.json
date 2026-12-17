@@ -1,0 +1,32 @@
+[
+ [
+  "FVL-0 comment only (must survive): wire's note on a held-back ended process",
+  "flow.js",
+  "      // once those were gone). Nor is it held back any more: the +N leaves it out. A touch since (the write it ended",
+  "      // once those were gone). Nor is it held back now: the +N leaves it out. A touch since (the write it ended"
+ ],
+ [
+  "FVL-1 a held-back ended process gets a cable later again (4e1d8bee: grown into `/` after its rows lit, at a step's recount or the next take)",
+  "flow.js",
+  "      if (!c && !pr.running && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id))) continue;\n",
+  ""
+ ],
+ [
+  "FVL-2 only a drawn cable the cap cuts is kept as held back (one it never drew gets a cable later)",
+  "flow.js",
+  "        this.capOut.set(c.id, Number.isFinite(c.at) ? c.at : -Infinity);\n",
+  "        if (c.cut != null || was.has(c.id)) this.capOut.set(c.id, Number.isFinite(c.at) ? c.at : -Infinity);\n"
+ ],
+ [
+  "FVL-3 a held-back process that ends gets no cable even for the touch it ended with (that touch lights from `/` with none)",
+  "flow.js",
+  "      if (!c && !pr.running && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id))) continue;",
+  "      if (!c && !pr.running && this.capOut.has(pr.id)) continue;"
+ ],
+ [
+  "FVL-4 what the cap held back forgotten at every wiring (each step's recount and take starts afresh)",
+  "flow.js",
+  "    for (const id of this.capOut.keys()) if (!C.listed?.has(id)) this.capOut.delete(id);",
+  "    this.capOut.clear();"
+ ]
+]

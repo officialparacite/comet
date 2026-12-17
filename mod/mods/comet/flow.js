@@ -302,6 +302,9 @@ export class Flow {
     this.circleOf = new Map();
     // (The processes whose cables went after they ended: none again while the picture lists them, unless they run again.)
     this.went = new Set();
+    // ((FIX-2Cv, item 3) The processes the cap left out (wire: its +N, drawn or not), each with its newest touch then: one
+    // that has ended with no touch since gets no cable later.)
+    this.capOut = new Map();
     this.join = null;
     // The ripples ({key, chain (row keys, the root first), n (levels), by, color, did, start, busy}) and their sparks
     // ({key, by, color, start}).
@@ -374,6 +377,7 @@ export class Flow {
     this.kl = {}; this.sid = undefined;
     this.drawnIds = undefined; this.drawnTk = undefined; this.takeIds = undefined; this.takeTk = undefined; this.turn = null;
     this.parked.clear(); this.parkedR = null; this.waitBy.clear(); this.lightBy.clear(); this.drawnKnown = null; this.handed = null; this.backT = null; this.litWas = null; this.drawnAt = undefined;
+    this.capOut.clear();
   }
   // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) Another space shown, or the shown one's picture gone (main.js follow, fail):
   // the layout taken and the picture it was of let go with the rest (clear), so nothing holds the old space's layout and
@@ -1074,6 +1078,7 @@ export class Flow {
     const C = this.ctx, live = new Set();
     let cables = [];
     for (const id of this.went) if (!C.listed?.has(id)) this.went.delete(id);
+    for (const id of this.capOut.keys()) if (!C.listed?.has(id)) this.capOut.delete(id);
     for (const pr of C.procs) {
       if (pr.running) this.went.delete(pr.id);
       // ((MOD-2C4) Its newest touch, a folder's too (lastFolderTouch: `find` lists and stats folders only).)
@@ -1100,6 +1105,13 @@ export class Flow {
       // turn's frame, every other exit spaced for it and moving a frame later, heads gliding: 9 px with one such command, 27
       // with three) and nothing lit or counted for it on the joined stretch or the beam.)
       if (back && !pr.running && Number.isFinite(pr.ended) && now >= pr.ended + GONE_MS) { this.went.add(pr.id); continue; }
+      // ((FIX-2Cv, item 3; REV-FIX-2Ck's Low 3, FIX-2Ck's point 3) One the cap left out (CAP_OUT: its newest touch then)
+      // that has ended with no touch since gets no cable: its touches rippled from `/` with none and its rows lit, so a
+      // cable made later, for a place freed (the recount as a cable drops: step; the next take), grew into `/` after
+      // them and faded, an effect drawn before its cause (the review's scene: 101-103 such cables at steps, 27 at takes
+      // once those were gone). Nor is it held back any more: the +N leaves it out. A touch since (the write it ended
+      // with) gets its cable as ever, and waits for it.)
+      if (!c && !pr.running && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id))) continue;
       if (!c) { c = { id: pr.id, born: back ? now - GROW_MS : now, g: back ? 1 : 0, grown: back, ends: null, cut: null, kFrom: kTo, kAt: now, kTo }; this.byId.set(c.id, c); }
       else if (c.kTo !== kTo) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = kTo; this.changed = true; }
       Object.assign(c, { pr, color: procColor(pr), running: Boolean(pr.running), at: last ? last.t : c.at, gen: C.gen.get(pr.id) ?? 1, up: C.up.get(pr.id) ?? null });
@@ -1125,6 +1137,7 @@ export class Flow {
       const out = cables.filter(c => !kept.has(c.id));
       this.capped = out.length;
       for (const c of out) {
+        this.capOut.set(c.id, Number.isFinite(c.at) ? c.at : -Infinity);
         if (c.cut != null || was.has(c.id)) { c.cut ??= Math.max(now, c.born + GROW_MS); c.ends = c.ends != null && c.ends < c.cut ? c.ends : c.cut; fading.add(c.id); }
         else live.delete(c.id);
       }

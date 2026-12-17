@@ -8,6 +8,13 @@
 //          WeakMap, as its neighbours are: fix2ck meter's scene (the sixth picture's pulses landing, the meters asking),
 //          then 30 s with no light on its way and a relayout: every layout asked for and no longer drawn let go after a
 //          collection (a WeakRef to each). (4e1d8bee: the newest asked for still reachable, held by this.landedEnds.)
+//   late   (the review's Low 3, FIX-2Ck's point 3) A process the cable cap held back that has ended gets no cable later
+//          (flow.js wire: capOut), at a step's recount as a cable drops or at the next take: its touches rippled from `/`
+//          with none and its rows lit, so such a cable grew into `/` after them and faded, an effect drawn before its cause.
+//          A busy build's look-alike (the cap holding up to ~130 back), staged as on the PC. Every Tails draw: no cable
+//          first drawn for an ended process after all its rows lit, nor one with no touch of it waiting for it; a
+//          held-back one that ends with a new touch still gets its cable. (4e1d8bee: 24 cables after all their rows lit,
+//          27 with nothing waiting for them.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -15,7 +22,7 @@ import { world, S, loadMod, text, riftSpace, herdrDrawsAll } from "./harness.mjs
 
 // (Every world draws only what Herdr draws: stub.mjs drawnNow.)
 herdrDrawsAll();
-const mod = await loadMod(), main = mod.main;
+const mod = await loadMod(), main = mod.main, FLm = mod.flow;
 const H = () => globalThis.__cometHost;
 const ONLY = process.env.FIX2CV_ONLY ?? null, on = id => ONLY === null || ONLY.split(",").includes(id);
 let passed = 0;
@@ -178,6 +185,128 @@ if (on("memo")) {
   const kept = asked.filter(r => r.deref() !== undefined).length;
   assert.equal(kept, 0, `(memo) 30 s with no light on its way, then a collection: every layout the meters asked their rows' ends for, none drawn now, let go (${kept} of ${asked.length} still reachable, ${n} before the collection: the meters' memo holds its layout)`);
   pass(`(memo) the ${during} layouts the meters asked for while the sixth picture's pulses landed, none drawn after 30 s with no light on its way and a relayout: each let go after a collection (no memo holds a layout)`);
+}
+
+// ---- late: no cable for a held-back process after its rows lit (the review's Low 3, FIX-2Ck's point 3) ----
+// (fix2ck flow's look-alike, busier: an agent and five cargos touching every picture, and B rustc started each picture for
+// LAST pictures, each running 300-700 ms, reading a file as it starts and writing one as it ends, each in a folder of its
+// own (so each touch has a row of its own whatever the Safety limit's step: its light is its toucher's), listed LISTED_MS
+// after it ended; a picture every 100 ms, every one staged with each gap's turn 50 ms later, then no picture to TO s. The
+// cable cap (64, the Safety setting on) holds up to ~130 back.)
+if (on("late")) {
+  const T0 = 1_800_000_000_000, EVERY = 100, B = Number(process.env.FIX2CV_B ?? 10), LAST = Number(process.env.FIX2CV_LAST ?? 40), TO = Number(process.env.FIX2CV_TO ?? 12), LISTED_MS = 6000;
+  const rsStart = i => T0 + Math.floor(i / B) * EVERY + (i % B) * Math.floor(EVERY / B), rsLife = i => 300 + (i * 37) % 400;
+  const looks = k => {
+    const at = T0 + k * EVERY, kk = Math.min(k, LAST), procs = [];
+    const tail = f => [...Array(kk + 1).keys()].slice(-20).map(f);
+    procs.push(procOf("k-0@1", 100, "kiro", null, T0 - 60_000, null, tail(j => [`docs/d${j % 8}.md`, "read", T0 + j * EVERY - 40]).filter(x => x[2] <= at), at));
+    for (let c = 1; c <= 5; c++) procs.push(procOf(`k-${c}@1`, 100 + c, "cargo", "k-0@1", T0 - 50_000, null, tail(j => [`app/k${c}/a${(j + c) % 8}.rs`, "read", T0 + j * EVERY - 20 * c]).filter(x => x[2] <= at), at));
+    for (let i = 0; rsStart(i) <= Math.min(at, T0 + LAST * EVERY); i++) {
+      const s0 = rsStart(i), e = s0 + rsLife(i);
+      if (e <= at && e < at - LISTED_MS) continue;
+      procs.push(procOf(`rustc-${i}@1`, 1000 + i, "rustc", "k-1@1", s0, e, [[`src/r${i}/f.rs`, "read", s0 + 10], [`lib/w${i}/g.rs`, "write", e - 10]].filter(x => x[2] <= at), at));
+    }
+    return picOf(1000 + k, at, procs);
+  };
+  const shiftTo = (q, d) => {
+    q = JSON.parse(JSON.stringify(q)); q.at += d;
+    for (const e of q.files) { e.last += d; for (const x of e.who) x[3] += d; }
+    for (const pr of q.procs) { for (const k of ["started", "ended"]) if (typeof pr[k] === "number") pr[k] += d; for (const x of pr.trail) x[1] += d; for (const x of pr.places) x[2] += d; for (const x of pr.files) x[2] += d; }
+    return q;
+  };
+  const w = await layoutOn(), m = w.monitor(), base = H().clock + 100, rel = () => (H().clock - base) / 1000;
+  const sg = m.stageGap.bind(m), sc = m.stageCommit.bind(m), rc = m.relayCommit.bind(m);
+  m.stageGap = async (St, cx, name) => { await cx.sleep(50); return sg(St, cx, name); };
+  m.stageCommit = (St, cx) => { const r = sc(St, cx); m.workWas = 50; m.layWas = 50; return r; };
+  m.relayCommit = (St, cx) => { const r = rc(St, cx); m.layWas = 50; return r; };
+  m.workWas = 50; m.layWas = 50;
+  // (Every Tails draw: each cable new since the draw before (its id and birth), its process as the cable has it, and whether
+  // each of that process's touches is drawn lit by then: in a picture drawn by then, and no part of its process on its row
+  // (the touch's own, or the busy row it's folded in) still to come for it (flow.js touchLit, as main.js draws a row's
+  // parts); one still to come no sooner than the new cable lands waits for it (partAt).)
+  const seenT = new Map(), seenC = new Set(), made = [];
+  let most = 0, draws = 0;
+  const ft = m.flowTailsNow.bind(m);
+  m.flowTailsNow = cx => {
+    const el = ft(cx), F = m.flow;
+    if (!F) return el;
+    draws++;
+    most = Math.max(most, F.capped ?? 0);
+    for (const pr of m.pic?.procs ?? []) for (const [p, , t] of pr.places ?? []) { const k = `${p}\u0000${t}`; if (!seenT.has(k)) seenT.set(k, F.now); }
+    for (const c of F.cables ?? []) {
+      const k = `${c.id}|${c.born}`;
+      if (seenC.has(k)) continue;
+      seenC.add(k);
+      if (draws === 1) continue;
+      const pr = c.pr ?? {}, land = c.born + FLm.GROW_MS, touches = (pr.places ?? []).map(([p, , t]) => {
+        const k = FLm.rowFor(m.L, p)?.key ?? null, seen = seenT.has(`${p}\u0000${t}`), lit = seen && k !== null && F.touchLit(k, c.id, t, F.now);
+        return { p, t, k, lit, waits: !lit && k !== null && F.partAt(k, c.id, F.now) >= land - 1 };
+      });
+      made.push({ id: c.id, at: F.now, t: rel(), ended: pr.running === false, ends: pr.ended ?? null, touches, own: touches.every(x => x.k !== null) });
+    }
+    return el;
+  };
+  let next = 0;
+  const pics = Math.floor(TO * 1000 / EVERY) + 1;
+  while (rel() <= TO) {
+    while (next < pics && next * EVERY / 1000 <= rel()) { if (next <= LAST + 2) w.core.push(shiftTo(looks(next), base - T0)); next++; }
+    await w.frame(16);
+  }
+  noErrors(w);
+  // (Late: a cable first drawn for an ended process every one of whose touches had lit by then, none still to come.)
+  const judged = made.filter(x => x.ended && x.own), late = judged.filter(x => x.touches.length && x.touches.every(y => y.lit)), due = judged.filter(x => x.touches.some(y => y.waits));
+  const early = judged.filter(x => !x.touches.some(y => y.waits));
+  const say = x => `${x.id.split("@")[0]} ended at ${((x.ends - base) / 1000).toFixed(2)} s, its cable first drawn at ${x.t.toFixed(2)} s with its touches ${x.touches.map(y => `${y.p} ${y.lit ? "lit" : y.waits ? "waiting for it" : "lighting from \`/\`"}`).join(", ")}`;
+  console.log(`(late) ${draws} Tails draws to ${TO} s; the cap held at most +${most} back; ${made.length} cables new, ${made.filter(x => x.ended).length} of ended processes (${judged.length} judged: ${due.length} with a touch waiting for the cable, ${late.length} after all their rows lit, ${early.length} with none waiting for it)`);
+  for (const x of late.slice(0, 3)) console.log(`  e.g. ${say(x)}`);
+  assert(most >= 60 && made.length >= 100 && draws >= 400 && judged.length === made.filter(x => x.ended).length, `(late) (the scene: the cap held at most +${most} back, ${made.length} cables new, ${draws} draws, ${judged.length} of ${made.filter(x => x.ended).length} for ended processes judged)`);
+  assert.deepEqual(late.slice(0, 3).map(say), [], `(late) no cable first drawn for an ended process after all its rows lit (${late.length} of ${made.filter(x => x.ended).length} for ended processes)`);
+  // (Nor one whose touches all light without it, from \`/\` on their own (the cap's way for a process it holds back): a cable
+  // made for an ended process is the cause of a touch still to come.)
+  assert.deepEqual(early.slice(0, 3).map(say), [], `(late) every cable first drawn for an ended process has a touch of it waiting for it to land (${early.length} of ${judged.length} with none)`);
+  const DUE_MIN = Number(process.env.FIX2CV_DUE_MIN ?? 10);
+  assert(due.length >= DUE_MIN, `(late) a held-back process that ends with a touch still to light gets its cable once a place frees, that touch waiting for it: ${due.length} such cables for ended processes (at least ${DUE_MIN})`);
+  pass(`(late) a build the cap held up to +${most} back, then 8 s with no picture: of ${made.length} cables new, none for an ended process after all its rows lit, every one of the ${due.length} for ended processes with a touch waiting for it`);
+}
+
+// (late, b) A held-back process that ends with a touch new to the flow, at a take with a place free, gets its cable, that
+// touch waiting for it: 64 cargos touching every picture fill the cap; rustc X starts at picture 5 (held back, its read
+// lighting from `/` with no cable), ends by picture 7 with a write, and in picture 7 one cargo is gone, its place free.
+if (on("late")) {
+  const T0 = 1_800_000_000_000, EVERY = 100, X = "rustc-x@1", XS = T0 + 5 * EVERY - 30, XE = T0 + 6 * EVERY + 60;
+  const looks = k => {
+    const at = T0 + k * EVERY, procs = [];
+    for (let c = 0; c < 64; c++) {
+      if (c === 0 && k >= 7) continue;
+      procs.push(procOf(`k-${c}@1`, 100 + c, "cargo", null, T0 - 50_000, null, [...Array(k + 1).keys()].slice(-10).map(j => [`app/c${c}/a${j % 4}.rs`, "read", T0 + j * EVERY - 20]), at));
+    }
+    if (k >= 5) procs.push(procOf(X, 900, "rustc", "k-1@1", XS, XE, [[`src/x/f.rs`, "read", XS + 10], [`lib/x/g.rs`, "write", XE - 10]].filter(x => x[2] <= at), at));
+    return picOf(3000 + k, at, procs);
+  };
+  const w = await layoutOn(), m = w.monitor(), base = H().clock + 100;
+  const shiftTo = (q, d) => {
+    q = JSON.parse(JSON.stringify(q)); q.at += d;
+    for (const e of q.files) { e.last += d; for (const x of e.who) x[3] += d; }
+    for (const pr of q.procs) { for (const k of ["started", "ended"]) if (typeof pr[k] === "number") pr[k] += d; for (const x of pr.trail) x[1] += d; for (const x of pr.places) x[2] += d; for (const x of pr.files) x[2] += d; }
+    return q;
+  };
+  const seen = [], ft = m.flowTailsNow.bind(m);
+  let heldAt5 = null;
+  m.flowTailsNow = cx => {
+    const el = ft(cx), F = m.flow, c = F?.byId?.get(X);
+    if (F && m.pic?.seq === 3005 && heldAt5 === null) heldAt5 = { capped: F.capped, cable: Boolean(c) };
+    if (F && c && !seen.length) {
+      const land = c.born + FLm.GROW_MS, k = FLm.rowFor(m.L, "lib/x/g.rs")?.key ?? null;
+      seen.push({ seq: m.pic?.seq, ended: c.pr?.running === false, waits: k !== null && F.partAt(k, X, F.now) >= land - 1 });
+    }
+    return el;
+  };
+  for (let k = 0; k <= 12; k++) { w.core.push(shiftTo(looks(Math.min(k, 9)), base - T0 + (k - Math.min(k, 9)) * EVERY)); for (let i = 0; i < 6; i++) await w.frame(16); }
+  for (let i = 0; i < 60; i++) await w.frame(50);
+  noErrors(w);
+  assert(heldAt5?.capped >= 1 && heldAt5.cable === false, `(late b) (rustc X held back at its start: ${JSON.stringify(heldAt5)})`);
+  assert(seen.length === 1 && seen[0].ended && seen[0].waits, `(late b) rustc X, held back at its start, ended with a write at a take with a place free: its cable drawn then, that write waiting for it to land (${JSON.stringify(seen[0] ?? "no cable ever drawn")})`);
+  pass(`(late b) a process held back at its start that ends with a write while a place is free gets its cable, the write waiting for it`);
 }
 
 console.log(`ALL ${passed} PASS`);
