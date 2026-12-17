@@ -160,14 +160,19 @@ export const CALMED = "calmed";
 // narrowing back into the place instead of calming it (calmEnded; a live layout keeps its own in memory and writes it as it
 // switches away, so its place is calmed as before). His untrack (the chip's ✕, RAM's untrack) still ends it everywhere, and a
 // track begun after the layout's copy ended (a drop on the pane, on RAM's icon) is the pane's: it goes with the pane.
+// ((FIX-2Cx4, item 4; REV-FIX-2Cx3's Nit 5) The mark's stamp no longer counts (FXQ-13): the view counts while comet.mark names its
+// space. Since FIX-2Cx's item 5 the narrowing was read by the space alone (layoutKept) and RAM's moves clear comet.track as the mark
+// leaves its space, so the stamp decided only a pane's end between two of comet's own moves (to Init and back, comet.track kept)
+// made with no frame of the layout's between: there it forgot the layout's track, while the same moves with a frame between kept it
+// (the review's probe 38q). The track's own stamp (trackIs) still has to match.)
 export const LAYOUT_VIEW = "comet.layout";
 const trackIs = (r, t) => Boolean(r && t) && typeof r.terminal === "string" && r.terminal === t.terminal && Number(r.at) === Number(t.at);
 /** ((FIX-2Cq) The layout's view of space ID (the marked space, by default) as comet.layout keeps it, while comet.mark names ID
- * with the stamp its record has; else null. */
+ * ((FIX-2Cx4, item 4) under any stamp); else null. */
 export function layoutView(id = markOf()) {
-  const v = shared(LAYOUT_VIEW), mk = shared(MARK);
+  const v = shared(LAYOUT_VIEW);
   if (!v || typeof v !== "object" || Array.isArray(v) || typeof id !== "string" || !id || v.space !== id || markOf() !== id) return null;
-  return Number(v.mark) === (Number(mk?.at) || 0) ? v : null;
+  return v;
 }
 /** ((FIX-2Cq) Whether the layout's view of space ID, live or kept through a switch, shows the tracked terminal T. */
 export const layoutShows = (id, t) => { const r = layoutView(id); return Boolean(r && t && t.space === id && trackIs(r.track, t)); };
@@ -225,9 +230,11 @@ export function layoutVoid(id) {
 /** ((FIX-2Cq) A pane's view of space ID ended: what narrowed it forgotten (calmPlace), but while the layout's view of ID is kept
  * through a switch (comet.layout with its narrows) its own narrowing put back, so the layout back shows it as he left it; ((FIX-2Cx,
  * item 5 (b)) the record read by its space alone (layoutKept), across RAM's moves of the mark; ((c)) or the layout's kept
- * narrowing of a space it followed the mark away from (comet.left: leftOf). */
+ * narrowing of a space it followed the mark away from (comet.left: leftOf). ((FIX-2Cx4, item 4) By the space alone, the layout's
+ * view not read first: under any stamp, a record of the space with no narrowing (the layout drew it live, followed the mark away
+ * and ended before it drew the new space) hid the narrowing comet.left kept for it, and the layout back drew plain (38q3).) */
 export function calmEnded(id) {
-  const r = layoutView(id) ?? layoutKept(id) ?? leftOf(id);
+  const r = layoutKept(id) ?? leftOf(id);
   if (!r?.narrows || typeof r.narrows !== "object") { calmPlace(id); return; }
   const k = placeKey(id), p = shared(k), next = p && typeof p === "object" && !Array.isArray(p) ? { ...p } : {};
   for (const n of NARROWS) delete next[n];

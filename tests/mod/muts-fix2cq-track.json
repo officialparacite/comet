@@ -18,6 +18,12 @@
   "return Boolean(r && t && t.space === id); };"
  ],
  [
+  "FXQ-13 the layout's view counted only under the mark's stamp its record has (8c3634bb's check: a pane's end between two of comet's own moves with no frame between forgot the layout's track: 38q2) (re-aimed FIX-2Cx4: the check it dropped is gone, so it puts it back)",
+  "nav.js",
+  "  if (!v || typeof v !== \"object\" || Array.isArray(v) || typeof id !== \"string\" || !id || v.space !== id || markOf() !== id) return null;\n  return v;\n",
+  "  if (!v || typeof v !== \"object\" || Array.isArray(v) || typeof id !== \"string\" || !id || v.space !== id || markOf() !== id) return null;\n  return Number(v.mark) === (Number(shared(MARK)?.at) || 0) ? v : null;\n"
+ ],
+ [
   "FXQ-14 the layout's end at a switch keeps no narrowing",
   "nav.js",
   "  setShared(LAYOUT_VIEW, { ...rec, narrows, at: Date.now() });",

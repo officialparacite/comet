@@ -6,10 +6,10 @@
   "// The layout's kept narrowing goes back at a pane's end across RAM's moves of the mark, not across RAM's Clear. RAM's moves\n"
  ],
  [
-  "FXZ-1 a pane's end puts back only a record under the mark's stamp (the review's B1: the layout back plain after RAM's moves) (re-aimed FIX-2Cx, item 5 (c): its line changed)",
+  "FXZ-1 a pane's end puts back only a record under the mark's stamp (the review's B1: the layout back plain after RAM's moves) (re-aimed FIX-2Cx, item 5 (c), and FIX-2Cx4: its line changed)",
   "nav.js",
-  "  const r = layoutView(id) ?? layoutKept(id) ?? leftOf(id);\n",
-  "  const r = layoutView(id) ?? leftOf(id);\n"
+  "  const r = layoutKept(id) ?? leftOf(id);\n",
+  "  const r = (Number(layoutKept(id)?.mark) === (Number(shared(MARK)?.at) || 0) ? layoutKept(id) : null) ?? leftOf(id);\n"
  ],
  [
   "FXZ-2 the kept narrowing never voided (after RAM's Clear a pane's end put the old search back)",

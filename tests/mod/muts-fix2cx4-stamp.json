@@ -1,0 +1,14 @@
+[
+ [
+  "FX4D-0 comment only (must survive)",
+  "nav.js",
+  " * view not read first: under any stamp, a record of the space with no narrowing (the layout drew it live, followed the mark away\n",
+  " * view not read first: under any stamp, a record of this space with no narrowing (the layout drew it live, followed the mark away\n"
+ ],
+ [
+  "FX4D-1 a pane's end reads the layout's view first (the review's trial, the stamp check dropped alone: a record of rift with no narrowing hid comet.left's, 38q3 back plain)",
+  "nav.js",
+  "  const r = layoutKept(id) ?? leftOf(id);\n",
+  "  const r = layoutView(id) ?? layoutKept(id) ?? leftOf(id);\n"
+ ]
+]

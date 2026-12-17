@@ -12,10 +12,10 @@
   ""
  ],
  [
-  "FXW-2 a pane's end ignores the layout's kept record of its space (comet.left)",
+  "FXW-2 a pane's end ignores the layout's kept record of its space (comet.left) (re-aimed FIX-2Cx4: its line changed)",
   "nav.js",
-  "  const r = layoutView(id) ?? layoutKept(id) ?? leftOf(id);\n",
-  "  const r = layoutView(id) ?? layoutKept(id);\n"
+  "  const r = layoutKept(id) ?? leftOf(id);\n",
+  "  const r = layoutKept(id);\n"
  ],
  [
   "FXW-3 the living layout back never takes its track back",

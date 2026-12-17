@@ -532,6 +532,11 @@ LIST_SUITES["muts-fix2cx4-calm.json"] = "track2c.mjs"
 # ends as a close too (SWITCH_KEEPS false: main.js close's leftClosed: track2c.mjs 38z). FX3D-1 and FX3D-2 (muts-fix2cx3-closed.json)
 # re-aimed: their line changed.)
 LIST_SUITES["muts-fix2cx4-switch.json"] = "track2c.mjs"
+# ((FIX-2Cx4, item 4; REV-FIX-2Cx3's Nit 5) The layout's view counts under any stamp of the mark (nav.js layoutView: track2c.mjs 38q2),
+# and a pane's end reads the narrowing the layout kept by the space alone (calmEnded: 38q3). FXQ-13 (muts-fix2cq-track.json) un-retired
+# and re-aimed (out of muts-fix2cx-retired.json): the stamp check it dropped is gone, so it puts it back. FXZ-1 (muts-fix2cx-kept.json)
+# and FXW-2 (muts-fix2cx-left.json) re-aimed: their line changed.)
+LIST_SUITES["muts-fix2cx4-stamp.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
