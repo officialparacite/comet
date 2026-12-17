@@ -3486,20 +3486,24 @@ export class Monitor {
     if (this.macNo) { this.say(trouble("nomac", this.macNo, this.platform).hint, cx); return; }
     const args = trackArgs(d?.terminal, true);
     if (!args) { this.say(`${MAC_NAME} couldn't record ${shown(d?.label ?? "it")}: comet doesn't know which terminal it is`, cx); return; }
-    // ((FIX-2Cr, item 1; REV-FIX-2Cq's issue 1) Whether comet.mac's list, the round's KEEP and the layout's record named it before
-    // this ask: a failed answer takes it back out of each that didn't (below).) ((FIX-2Cx, item 1) Noted for the run of ons of
-    // it this ask joins (nav.js macOnAsked): two at once take it back only as the last is answered, and not if one recorded it.)
-    const T = String(d.terminal), ask = macOnAsked(T, { had: macTermsShared().includes(T), kept: macKeeps(T), held: Boolean(layoutTerms()?.includes(T)), layout: this.form !== "pane" });
-    // ((FIX-2Cc) Listed in comet.mac as it's asked: a view of Init ending before the answer still asks it off (main.js close).)
-    macShare([...macTermsShared(), String(d.terminal)]);
-    // ((FIX-2Ch) And spared by Init's round while its mark is there (nav.js macKeep): asked on since the view's end.)
-    macKeep(String(d.terminal));
-    // ((FIX-2Cn) The layout's: in its view's record as it's asked (nav.js layoutAsked).)
-    if (this.form !== "pane") layoutAsked(String(d.terminal));
+    const T = String(d.terminal);
     cx.spawn(async cx => {
       // ((FIX-2Ch; the lead's "then records what it's asked to") This view's own round first, when it's running one.)
       const g = this.macGate?.live ? this.macGate.p : null;
       if (g) { await g; if (this.closed) return; }
+      // ((FIX-2Cx, item 6; REV-FIX-2Cr's issue 3) What follows as the on is sent, after that wait: written at the click, a drop that
+      // waited on the round and whose copy ended meanwhile (← RAM) left comet.mac listing a terminal comet-core was never asked to
+      // record (the next round's end lists its KEEP there), and the layout back lit it (the review's probe 95).)
+      // ((FIX-2Cr, item 1; REV-FIX-2Cq's issue 1) Whether comet.mac's list, the round's KEEP and the layout's record named it before
+      // this ask: a failed answer takes it back out of each that didn't (below).) ((FIX-2Cx, item 1) Noted for the run of ons of
+      // it this ask joins (nav.js macOnAsked): two at once take it back only as the last is answered, and not if one recorded it.)
+      const ask = macOnAsked(T, { had: macTermsShared().includes(T), kept: macKeeps(T), held: Boolean(layoutTerms()?.includes(T)), layout: this.form !== "pane" });
+      // ((FIX-2Cc) Listed in comet.mac as it's asked: a view of Init ending before the answer still asks it off (main.js close).)
+      macShare([...macTermsShared(), T]);
+      // ((FIX-2Ch) And spared by Init's round while its mark is there (nav.js macKeep): asked on since the view's end.)
+      macKeep(T);
+      // ((FIX-2Cn) The layout's: in its view's record as it's asked (nav.js layoutAsked).)
+      if (this.form !== "pane") layoutAsked(T);
       // ((FIX-2Cx, item 2) Init's round noted as the on is sent (nav.js macAskNote).)
       const note = macAskNote();
       const a = await core(args, OPEN_TIMEOUT), list = trackList(a);

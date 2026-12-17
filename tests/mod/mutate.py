@@ -492,6 +492,11 @@ LIST_SUITES["muts-fix2cx-kept.json"] = "track2c.mjs"
 # layoutWent, leftVoid, leftBack, leftUntrack, leftClosed; main.js follow, the render's trackRaw, untrack, prune: track2c.mjs 38 c,
 # live, lt, ut, lc, ls, lv, lp).)
 LIST_SUITES["muts-fix2cx-left.json"] = "track2c.mjs"
+# ((FIX-2Cx, item 6; REV-FIX-2Cr's issue 3) A drop on Init writes comet.mac's list, the round's KEEP and the layout's record as its on
+# is sent, after the view's own round (main.js macTrack: fix2ch.mjs 29; 12 re-aimed, 12e, 12f, 19 and 30 for what it changed). FXG-2
+# (muts-fix2cl-guard.json) and FXI-6 (muts-fix2ch-init.json) retired with why (muts-fix2cx-retired.json): a round asks a terminal on
+# again only when a view with no round of its own running asks it on during the offs.)
+LIST_SUITES["muts-fix2cx-sent.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

@@ -1,0 +1,32 @@
+[
+ [
+  "FXV-0 comment only (must survive)",
+  "main.js",
+  "      // waited on the round and whose copy ended meanwhile (← RAM) left comet.mac listing a terminal comet-core was never asked to\n",
+  "      // waited on the round and whose copy ended in the meantime (← RAM) left comet.mac listing a terminal comet-core was never asked to\n"
+ ],
+ [
+  "FXV-1 a drop listed in comet.mac at the click, before the view's round is awaited (48da115e's: probe 95, the layout back lit it)",
+  "main.js",
+  "    const T = String(d.terminal);\n    cx.spawn(async cx => {\n      // ((FIX-2Ch; the lead's \"then records what it's asked to\") This view's own round first, when it's running one.)\n",
+  "    const T = String(d.terminal);\n    macShare([...macTermsShared(), T]);\n    cx.spawn(async cx => {\n      // ((FIX-2Ch; the lead's \"then records what it's asked to\") This view's own round first, when it's running one.)\n"
+ ],
+ [
+  "FXV-2 a drop put in the round's KEEP at the click (its end listed it in comet.mac)",
+  "main.js",
+  "    const T = String(d.terminal);\n    cx.spawn(async cx => {\n      // ((FIX-2Ch; the lead's \"then records what it's asked to\") This view's own round first, when it's running one.)\n",
+  "    const T = String(d.terminal);\n    macKeep(T);\n    cx.spawn(async cx => {\n      // ((FIX-2Ch; the lead's \"then records what it's asked to\") This view's own round first, when it's running one.)\n"
+ ],
+ [
+  "FXV-3 a drop put in the layout's record at the click (the layout back with a round to run lit it)",
+  "main.js",
+  "    const T = String(d.terminal);\n    cx.spawn(async cx => {\n      // ((FIX-2Ch; the lead's \"then records what it's asked to\") This view's own round first, when it's running one.)\n",
+  "    const T = String(d.terminal);\n    if (this.form !== \"pane\") layoutAsked(T);\n    cx.spawn(async cx => {\n      // ((FIX-2Ch; the lead's \"then records what it's asked to\") This view's own round first, when it's running one.)\n"
+ ],
+ [
+  "FXV-4 ROUND_STALE_MS sized for three calls (a copy living on starts a second round while a round of four, its pin, list, off and close each just under OPEN_TIMEOUT, waits on its close: fix2ch 19)",
+  "nav.js",
+  "export const ROUND_STALE_MS = 5 * OPEN_TIMEOUT + 1000;",
+  "export const ROUND_STALE_MS = 3 * OPEN_TIMEOUT + 1000;"
+ ]
+]
