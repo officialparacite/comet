@@ -34,6 +34,11 @@
 //    in a task, nothing asked of comet-core) and no places, rows' index or kinds made by the first frame's renders (67532c76:
 //    2 tree rows, the write chip and the files count 1, then 95 rows and 91 a frame later); and the same with the switch
 //    off.)
+// ((FIX-2Cy, item 2) 7 also judges the files listed against the files counted on the first frame back (67532c76, Busy
+//    folders open off, 6 s: 1,080 listed for the write chip's 600), each file keeping its touch from picture to picture; and
+//    9. a docked pane back 0.1-0.6 s after 50 of a busy folder's 60 files ran out of life away (the other 10 keep its row
+//    alive; the spell's last check before the first death): the first frame back lists the 10 it counts, the switch off (the
+//    fold: 67532c76 60 for 10), on with the folder closed by hand, and on.)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -265,10 +270,11 @@ if (on(6)) {
 // ---- 7. (FIX-2Cu, item 3) the first frame back's work, whatever the spell's length --------------------------------------
 // (Picture SEQ at T over 1,500 files in 25 folders of 60 (names without digits, so neither the tree's groups nor anything but
 // Busy folders folds them): those of the first K seconds, 150 a second, each touched once in its second; the newest 40 ms
-// before T, its lights on their way.)
+// before T, its lights on their way. ((FIX-2Cy, item 2; REV-FIX-2Cu's Nit) Each file keeps its touch from picture to
+// picture, as a file's newest touch only moves on: the older files' times 16 ms on, where the picture before had them.)
 const BIG = Array.from({ length: 1500 }, (_, i) => `src/${AL[Math.floor(i / 60) % 26]}${AL[Math.floor(i / 60 / 26)]}d/f${AL[Math.floor((i % 60) / 26)]}${AL[(i % 60) % 26]}.rs`);
 const picBig = (T, seq, k, T0B) => {
-  const n = Math.min(BIG.length, 150 * k), touches = Array.from({ length: n }, (_, i) => [BIG[i], i >= n - 150 ? T - 40 - (n - 1 - i) * 6 : T0B + Math.floor(i / 150) * 1000 + (i % 150) * 6]);
+  const n = Math.min(BIG.length, 150 * k), touches = Array.from({ length: n }, (_, i) => [BIG[i], i >= n - 150 ? T - 40 - (n - 1 - i) * 6 : T0B + Math.floor(i / 150) * 1000 + 16 + (i % 150) * 6]);
   const procs = [proc(NV, "nvim", { started: T0 - 300_000, at: touches.at(-1)[0], trail: touches.slice(-200), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]) })];
   const files = touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
   return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
@@ -304,9 +310,13 @@ if (on(7)) {
     // (fix2cu-report.md: under Busy folders' mark the flow isn't stepped back, and a folded file is listed by its row's end):
     // only the work is judged there.)
     const same = spell < 10 || JSON.stringify(first) === JSON.stringify(settled);
-    judge(inFirst.popped <= most && inFirst.described <= 1 && inFirst.freshIn === 0 && same,
-      `7. ${what}: its first frame back lets go of ${inFirst.popped} of ${heap} ends (at most ${most}), describes the files rows ${inFirst.described} time(s), counts nothing afresh${spell < 10 ? "" : `, and draws ${JSON.stringify(first)} as settled`}`,
-      `7. ${what}: the renders of the first frame back let go of ${inFirst.popped} of the live counts' ${heap} ends (at most ${most}, about the last second's), describe the files rows ${inFirst.described} times (at most once), count ${inFirst.freshIn} afresh (none), and draw the counts as the settled frames do${same ? "" : `: ${JSON.stringify(first)} for ${JSON.stringify(settled)}`}`);
+    // ((FIX-2Cy, item 2) And from any spell the files listed are the files counted (every file nvim's one write): the files
+    // count is the write chip's, as in every settled frame (67532c76, Busy folders open off, 6 s: 1,080 listed for 600, the
+    // files folded in the busy rows listed by their rows' life).)
+    const agree = first.files === first.write;
+    judge(inFirst.popped <= most && inFirst.described <= 1 && inFirst.freshIn === 0 && same && agree,
+      `7. ${what}: its first frame back lets go of ${inFirst.popped} of ${heap} ends (at most ${most}), describes the files rows ${inFirst.described} time(s), counts nothing afresh, lists the ${first.files} files it counts${spell < 10 ? "" : `, and draws ${JSON.stringify(first)} as settled`}`,
+      `7. ${what}: the renders of the first frame back let go of ${inFirst.popped} of the live counts' ${heap} ends (at most ${most}, about the last second's), describe the files rows ${inFirst.described} times (at most once), count ${inFirst.freshIn} afresh (none), list the files counted (files ${first.files}, write chip ${first.write}) and draw the counts as the settled frames do${same ? "" : `: ${JSON.stringify(first)} for ${JSON.stringify(settled)}`}`);
     noErrors(w);
   }
   MP.filesDescribe = d0;
@@ -370,6 +380,52 @@ if (on(8)) {
     noErrors(w);
   }
   if (typeof k0 === "function") MP.flowKeep = k0;
+}
+// ---- 9. (FIX-2Cy, item 2) a busy folder whose older files' life runs out while away -----------------------------------
+if (on(9)) {
+  // (The 1 s checks' times (loopCheck): the 50 files' lives end after one of them and the return comes before the next, so
+  // the live counts kept off screen (countsKeep) still hold them at the return, as a spell's last second does.)
+  const MP = MAIN.Monitor.prototype, lc0 = MP.loopCheck, checks = [];
+  MP.loopCheck = function (...a) { checks.push(H().clock); return lc0.apply(this, a); };
+  // (Three ways: the switch off (the busy fold); on with the folder closed by hand (its row folds them: flowCatch takes
+  // nothing in the first render back under the switch's mark, so only the describe's own take reads the counts as of now);
+  // on with every file its own row (the dead rows' describe).)
+  for (const [busy, closed] of [[false, false], [true, true], [true, false]]) {
+    checks.length = 0;
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": busy, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    for (let i = 0; i < 40 && checks.length < 2; i++) await w.frame(50);
+    // (One folder of 60 files (with the switch off, Busy folders' fold: one row for them all): 50 whose life ends 300-790 ms
+    // after the spell's second or third check (CK), 10 written 0.5 s before the picture, which keep the folder's row alive, so
+    // no row dies; the pane goes a second after the picture and comes back 900 ms after CK.)
+    const T1 = H().clock + 50, leave = T1 + 1000, nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`, touches = new Map();
+    let ck = checks.at(-1) ?? NaN;
+    while (ck < leave + 1000) ck += 1000;
+    const D = ck + 300, R = ck + 900;
+    for (let i = 0; i < 60; i++) touches.set(`src/bus/${nm(i)}`, i < 50 ? D - 10000 + 10 * i : T1 - 500 + 10 * (i - 50));
+    w.core.push(picOf(T1, 1, touches));
+    for (let i = 0; i < 4; i++) await w.frame(50);
+    if (closed) { const r = m.L?.row?.get("src/bus"); assert(r?.kind === "dir" && r.canOpen, `(the folder's row to close: ${JSON.stringify(r && [r.kind, r.canOpen])})`); S.call(w.root, "event", cx => m.toggleRow(r, cx)); }
+    while (H().clock < leave) await w.frame(50);
+    const leaving = drawnOf(w), row = m.L?.row?.get("src/bus");
+    assert(leaving.write === "60" && leaving.files === "60" && (!closed || (row?.closed === true && row.members?.length === 60)), `(the pane goes with the 60 files live${closed ? ", their folder closed by hand" : ""}: ${JSON.stringify(leaving)}, ${JSON.stringify(row && [row.closed, row.members?.length])})`);
+    S.setShared("layout", "comet");
+    S.call(w.root, "event", cx => cx.notify());
+    for (let left = R - H().clock; left > 0; left = R - H().clock) { await S.settle(); await S.advance(Math.min(250, left)); await S.settle(); }
+    assert(m.hidSpell === true && checks.includes(ck) && !checks.some(x => x > ck), `(the spell marked, its last check ${checks.at(-1) - D} ms from the first death: ${m.hidSpell}, ${checks.map(x => x - D).join(",")})`);
+    S.setShared("layout", "ram");
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    w.draw();
+    const first = drawnOf(w), C = m.liveCounts, listed = m.F?.rows ?? [], out = C ? listed.filter(r => !C.lives(r.path, m.now())).length : -1;
+    const what = `Busy folders open ${busy ? "on" : "off"}${closed ? ", the folder closed by hand" : ""}`;
+    judge(first.write === "10" && first.files === "10" && out === 0,
+      `9. ${what}, a docked pane back 0.1-0.6 s after 50 of a folder's 60 files ran out of life away: its first frame lists the 10 it counts (${JSON.stringify(first)})`,
+      `9. ${what}, a docked pane back 0.1-0.6 s after 50 of a folder's 60 files ran out of life away (its row alive by the other 10, the spell's last check before the first death): its first frame's files count is its write chip's, 10, and the files Inspector lists no file whose own life ran out (main.js filesDescribe's alive, drawnAgain's filesGone, the counts taken to now first: liveNow); drawn ${JSON.stringify(first)}, ${out} of ${listed.length} listed out of life`);
+    noErrors(w);
+  }
+  MP.loopCheck = lc0;
 }
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);

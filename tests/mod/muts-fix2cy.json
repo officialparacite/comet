@@ -46,5 +46,23 @@
   "main.js",
   "    if (!F || this.L?.mode !== \"tree\" || this.list?.rowMove?.unseenTo !== Infinity) return;\n    const now = this.flowNow();\n",
   "    if (!F || this.L?.mode !== \"tree\") return;\n    const now = this.flowNow();\n"
+ ],
+ [
+  "FXY-9 item 2: no describe for a listed file the live counts let go (filesGone left out: the list from before the spell drawn, a busy folder's dead files listed)",
+  "main.js",
+  "dead = files && (this.deadOnBack() || this.filesGone());",
+  "dead = files && this.deadOnBack();"
+ ],
+ [
+  "FXY-10 item 2: a folded file kept by its row's life on a first frame back (67532c76's BACK filter: 1,080 listed for 600)",
+  "main.js",
+  "if (r && r.kind !== \"file\" && C) return C.lives(f.path, t); ",
+  ""
+ ],
+ [
+  "FXY-11 item 2: the live counts read as last kept off screen (no take to now first: a file whose life ran out in the spell's last second still held)",
+  "main.js",
+  "  liveNow() {\n    this.counts();\n    return this.liveCounts ?? null;\n",
+  "  liveNow() {\n    return this.liveCounts ?? null;\n"
  ]
 ]

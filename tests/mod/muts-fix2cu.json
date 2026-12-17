@@ -56,8 +56,8 @@
  [
   "FXU-9 item 2: the first render back describes only for a dead row (the rows held for their light drawn as before the spell)",
   "main.js",
-  "    if (this.filesPart && this.treeOn() && (held || dead)) this.F = this.filesDescribe(held && dead);\n",
-  "    if (this.filesPart && this.treeOn() && dead) this.F = this.filesDescribe(held && dead);\n"
+  "    if (files && (held || dead)) this.F = this.filesDescribe(held && dead);\n",
+  "    if (files && dead) this.F = this.filesDescribe(held && dead);\n"
  ],
  [
   "FXU-10 item 3: countsKeep skipped under Busy folders' mark (the whole spell's ends let go in the bar's first render back)",

@@ -1013,9 +1013,13 @@ export class Monitor {
     // first's own, so its rows were drawn with their springs at rest (glide) where the first's, compared with the tops from
     // before the spell, may not have been (rows passing), and the next describe's move glides from there (filesDescribe
     // AGAIN).)
-    const held = this.backFiles === true, dead = this.filesPart && this.treeOn() && this.deadOnBack();
+    // ((FIX-2Cy, item 2; REV-FIX-2Cu's Medium (b)) And when the rows listed hold a file the live counts let go (filesGone):
+    // folded in a folder or busy row, which lives by its newest file, its own life ran out while away with no row dying, and
+    // the list from before the spell was drawn as it was (one busy folder of 60, 50 of them out of life: the strip 60 for the
+    // write chip's 10 until the next layout, a second on).)
+    const held = this.backFiles === true, files = this.filesPart && this.treeOn(), dead = files && (this.deadOnBack() || this.filesGone());
     this.backFiles = false;
-    if (this.filesPart && this.treeOn() && (held || dead)) this.F = this.filesDescribe(held && dead);
+    if (files && (held || dead)) this.F = this.filesDescribe(held && dead);
     this.awayDrawn = false;
     this.backDue = new Set(LIFE_LAYERS);
     this.backFresh = true;
@@ -5602,6 +5606,21 @@ export class Monitor {
     for (const r of L.rows ?? []) if (lives(r) && r.ticks > 0 && ends.get(r.key) <= now) return true;
     return false;
   }
+  // ((FIX-2Cy, item 2) Whether the files Inspector's rows list a file the live counts no longer hold (LiveCounts.by: a file
+  // whose every kind's life ran out), as of now (liveNow). Folders (a readdir's own row) aside, as the head counts them.)
+  filesGone() {
+    const rows = this.F?.rows, C = rows?.length ? this.liveNow() : null;
+    if (!C) return false;
+    for (const r of rows) if (r && !r.dir && !C.by.has(r.path)) return true;
+    return false;
+  }
+  // ((FIX-2Cy, item 2) The live counts of the drawn picture as of now, on a layout drawn on a first frame back (counts: the
+  // take of the same picture again, its expiry to now, which the bar's render takes in this frame anyway), so each file is
+  // judged by its own life as the chips judge it, an end its row's light moved on read with that light (LiveCounts.expire).)
+  liveNow() {
+    this.counts();
+    return this.liveCounts ?? null;
+  }
   // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back whose death's layout waits: the rows, meters and files rows
   // drawn again (those whose life ran out drawn dead: life.js lifeOf), the files Inspector's rows described again without
   // theirs, and the bar, its chips, the strips and the kinds menu drawn with the counts as of now (counts, alertCount).)
@@ -7315,8 +7334,12 @@ export class Monitor {
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the tree's rows show them: filesFollow.)
     // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back, a file whose tree row's life ran out (its end, the lights
     // taken, as of now) left out, as its row is drawn dead (life.js lifeOf) until its death's layout or the next take.)
-    const L = this.L, ends = this.treeOn() && BACK_LAYOUTS.has(L) ? this.lifeEnds() : null, t = this.now();
-    const alive = f => { const r = ends ? rowFor(L, f?.path) : null, e = r ? ends.get(r.key) : undefined; return !(e <= t); };
+    // ((FIX-2Cy, item 2; REV-FIX-2Cu's Medium (b)) A file folded in a folder or busy row (its row not its own) by its own life,
+    // the live counts' rule (LiveCounts.lives: the chips' own), not the row's: such a row lives by its newest file, so the
+    // first frame back listed files whose life ran out while away (inv2c 7, 6 s, Busy folders open off: 1,080 listed for the
+    // write chip's 600).)
+    const L = this.L, ends = this.treeOn() && BACK_LAYOUTS.has(L) ? this.lifeEnds() : null, t = this.now(), C = ends ? this.liveNow() : null;
+    const alive = f => { const r = ends ? rowFor(L, f?.path) : null; if (r && r.kind !== "file" && C) return C.lives(f.path, t); const e = r ? ends.get(r.key) : undefined; return !(e <= t); };
     const all1 = this.treeOn() ? this.filesFollow(all0) : all0, all = ends ? all1.filter(alive) : all1, rows = this.filesHeld(on ? this.filesLive(all) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
     // ((FIX) The line fixed in the middle, in a column and slid out alike (the owner's choice in the design questions; the
