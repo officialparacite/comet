@@ -712,6 +712,10 @@ export class Flow {
         // it while the files Inspector listed it at its first due.)
         const at0 = isRoot ? start : sensT ? land : Math.max(lit, land, mine && c.lit > now ? c.lit : -Infinity), at = due !== null && due < at0 ? due : at0, sh = sensT || isRoot ? land : Math.max(shows, land, mine && c.sh > now ? c.sh : -Infinity);
         if (at > now) { this.lightLater(t.row.key, at, t.pr.id); this.litSet(t.path, t.t, at); }
+        // ((FIX-2Cp, item 4; REV-FIX-2Cm's RVM-2) Its part of a row another process's ripple is on its way to: that ripple stands for
+        // it, at its own light (apartKeys, partLooks): once its light passed nothing said the row's parts were apart, and ssh's
+        // write past the caps lit at +503 ms waited for rg's ripple, at +1,000.)
+        if (at > now) { const R = this.ripples.find(r => r.key === t.row.key && !r.mid && r.by !== t.pr.id && lastOf(r) > now); if (R) this.alsoOn(R, { id: t.pr.id, path: t.path, t: t.t, at, t0: t0Of(t.row.key, t.pr.id) }, now); }
         if (mine && !(c.lit >= at)) c.lit = at;
         if (sh > now && fresh.has(t.row.key)) for (const k of chainOf(L, t.row) ?? [t.row.key]) {
           if (!fresh.has(k)) continue;
@@ -938,7 +942,12 @@ export class Flow {
     // stands for them now (ALSO, {id, path, t}: pendingBy, and handed on at a narrowing that leaves this one's process out).)
     // ((FIX-2Cm, item 3) Each with its part's light as it had it there (`at`): ssh's write lights with ssh's ripple, which this
     // one replaced on its way.)
-    const also = old && !mid ? [...(old.also ?? []).map(a => ({ ...a, at: alsoAt(old, a) })), ...(old.by !== pr.id ? [{ id: old.by, path: old.path, t: old.t, at: ownAt(old), t0: old.t0 }] : [])].filter(a => a.id !== pr.id) : null;
+    const also = old && !mid ? [...(old.also ?? []).map(a => ({ ...a, at: alsoAt(old, a) })), ...(old.by !== pr.id ? [{ id: old.by, path: old.path, t: old.t, at: ownAt(old), t0: old.t0 }] : [])].filter(a => a.id !== pr.id) : [];
+    // ((FIX-2Cp, item 4; REV-FIX-2Cm's RVM-2) And another process's light held on the row with no ripple (a touch past the caps, a
+    // hand-over), still to come: its part of the row lights at it, apart from this one's (apartKeys, partLooks), since once that
+    // light passed nothing said the row's parts were apart: ssh's write past the caps lit at +404 ms waited for rg's ripple,
+    // 100 ms later.)
+    if (!mid) { const l = this.lights.get(row.key); if (l > seen) for (const id of this.lightBy.get(row.key) ?? []) if (id !== pr.id && !also.some(a => a.id === id)) also.push({ id, at: l }); }
     // ((FIX-2Cm, item 3; REV-FIX-2Ci's issue 3, probe 87) This process's own part: its earlier touch's light still to come among
     // those OLD stood for (a row touched again before its ripple arrived lights as that first one arrives), else this ripple's
     // arrival. Before, every ripple took OLD's arrival (FIRST), another process's too: in section 20's whole view rg's eye was
@@ -951,9 +960,11 @@ export class Flow {
     // past the caps): rg's read of src/plain.rs handed at "rg" typed, rg reading it again before that light came lit 374 ms
     // later than a view never narrowed lights it (its ripple then stands for the first read too).)
     if (!mid) { const l = this.lights.get(row.key); if (l > seen && l < own && this.lightBy.get(row.key)?.has(pr.id)) { own = l; t0 = null; } }
-    // (FIRST: the row's first light from it, its earliest part not drawn yet.)
+    // (FIRST: the row's first light from it, its own part's when it replaced another on its way.)
     let first;
-    if (old) { first = own; if (also) for (const a of also) if (a.at > seen && a.at < first) first = a.at; }
+    // ((FIX-2Cp, item 4; REV-FIX-2Cm's issue 6, RVM-4) Its own part's light: lowering it to a carried part's had no effect, every
+    // part it carries having its own `at` (alsoAt) and FIRST read through ownAt alone.)
+    if (old) first = own;
     const r = { key: row.key, chain, n, by: pr.id, color, did: did ?? null, start, busy: Boolean(row.busy), path, mid: mid !== null || fading, ...lv, ...(first !== undefined ? { first } : {}), ...(own !== (first ?? A) ? { own } : {}),
       ...(det ? { det } : {}), ...(Number.isFinite(tt) ? { t: tt } : {}), ...(also?.length ? { also } : {}), ...(t0 !== undefined ? { t0 } : {}) };
     this.ripples = [...was, r];
