@@ -1,0 +1,9 @@
+[
+ ["FVS-0 comment only (must survive): safeStep's note on a step's whole line", "main.js", "    // 4.9 s, the note's 6 s run out first. The note isn't said again; one that fits beside them stays.)", "    // 4.9 s, the note's 6 s run out first. The note isn't said again, and one that fits beside them stays.)"],
+ ["FVS-1 no note ended at a step (659cc6c0: a step 1 s into a note on the whole line drew no amber words for 4.9 s)", "main.js", "    if (step > 0 && this.noteTakesLine()) this.note = null;", "    if (false && step > 0 && this.noteTakesLine()) this.note = null;"],
+ ["FVS-2 a note ended only at a step that comes on from off (1 to 2 and 2 to 1 keep it)", "main.js", "    if (step > 0 && this.noteTakesLine()) this.note = null;", "    if (step > 0 && was === 0 && this.noteTakesLine()) this.note = null;"],
+ ["FVS-3 a note ended only at a step that changes (on from off keeps it)", "main.js", "    if (step > 0 && this.noteTakesLine()) this.note = null;", "    if (step > 0 && was > 0 && this.noteTakesLine()) this.note = null;"],
+ ["FVS-4 every note ended at every step on, one that fits beside the step's words too", "main.js", "    if (step > 0 && this.noteTakesLine()) this.note = null;", "    if (step > 0 && (this.noteTakesLine() || true)) this.note = null;"],
+ ["FVS-5 a note's fit judged on the whole line (none ever takes it, so none ends)", "main.js", "    return !hintWhole({ text: N.text, click: null }, this.hintRoom(sw), this.form === \"pane\", this.treeOn());", "    return !hintWhole({ text: N.text, click: null }, this.hintRoom(null), this.form === \"pane\", this.treeOn());"],
+ ["FVS-6 a note's fit judged beside the step before's words (on from off keeps every note; 1 to 2 keeps one that fit beside step 1's)", "main.js", "    if (step > 0 && this.noteTakesLine()) this.note = null;", "    if (step > 0 && ((S.step = was), (S.fitWas = this.noteTakesLine()), (S.step = step), S.fitWas)) this.note = null;"]
+]

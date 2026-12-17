@@ -2520,6 +2520,11 @@ export class Monitor {
     // before a step came on, stayed on the line's left beside that step's amber words ("Safety limit off: …" and "Safety
     // limit on: …" on one line, up to 6 s). A note about anything else stays.)
     if (this.note?.text === SAFE_WORDS[0]) this.note = null;
+    // ((FIX-2Cv2, item 1; REV-FIX-2Cv's issue 3, the lead's call) A step that comes on or changes ends a note that takes the
+    // whole line beside its words (noteTakesLine: too long for the room left of them, as every note is in RAM's 565 px pane),
+    // as the off note ends above, so the step's amber words show from its frame: a step 1 s into such a note drew none for
+    // 4.9 s, the note's 6 s run out first. The note isn't said again; one that fits beside them stays.)
+    if (step > 0 && this.noteTakesLine()) this.note = null;
     if (step === 0 && was > 0) { this.say(SAFE_WORDS[0], cx); this.note.soft = true; }
     else if (step > 0) this.showHint(true);
   }
@@ -2560,6 +2565,20 @@ export class Monitor {
   safeBox() {
     const pane = this.form === "pane", tree = this.treeOn();
     return { pl: tree ? 16 : 16 * U, pr: tree ? 16 : (pane ? 10 : 24) * U, size: tree ? HINT_TEXT : 13 * U };
+  }
+  // ((FIX-2Cv2, item 1) The hint line's room left of the Safety limit's words SW as hintNow draws them (safeBox), the whole
+  // line with none: drawHint's ROOM, and safeStep's for a note's fit, so the two agree.)
+  hintRoom(sw) {
+    if (!sw) return this.winW;
+    const SB = this.safeBox();
+    return this.winW - (textW(sw, SB.size) + SB.pl + SB.pr);
+  }
+  // ((FIX-2Cv2, item 1) Whether the note standing now takes the whole hint line (drawHint): too long for the room left of the
+  // Safety limit's words as they are now, so they step aside while it shows.)
+  noteTakesLine() {
+    const N = this.note, sw = this.safeWords();
+    if (!N || !(Date.now() < N.until) || !sw) return false;
+    return !hintWhole({ text: N.text, click: null }, this.hintRoom(sw), this.form === "pane", this.treeOn());
   }
   // ((T2b) The tree's own settings (shared comet.rowlife, comet.foldto, comet.safety; C2's settings window writes them): a
   // change lays the map out again at once (render watches them), not at the next picture or tick.)
@@ -7682,7 +7701,7 @@ export class Monitor {
   drawHint(_cx) {
     // ((P4) While a step of the safety limit is on its words sit at the line's right end (hintNow): the line's own words
     // fit in the room left of them. ((M7) That room by the words' box as hintNow draws it: P1b's sizes in tree mode.)
-    const sw = this.safeWords(), SB = sw ? this.safeBox() : null, room = this.winW - (sw ? textW(sw, SB.size) + SB.pl + SB.pr : 0);
+    const sw = this.safeWords(), room = this.hintRoom(sw);
     // ((PC-2Ce) Set by the hover's line below when its words take the whole line (hintNow then draws no safety words).)
     this.safeAside = false;
     const H = this.H, keys = mouseWays(this.form, this.list?.on() ? this.list.geo().tier : null), pane = this.form === "pane", line = (h, k) => hintLine(h, k, room, pane, this.see.panels, this.treeOn());

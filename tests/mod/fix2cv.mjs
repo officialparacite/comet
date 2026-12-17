@@ -24,6 +24,14 @@
 //          every picture staged. Every Tails draw: each cut cable drawn whole before its cut, then fading from its start,
 //          only down, to its end and gone then; none gone from over half bright. (Drawn right on 4e1d8bee too: a scene
 //          no suite had, its planted bugs muts-fix2cv-cut.json.)
+// (Part FIX-2Cv2, Dec 17 2026) REV-FIX-2Cv's findings on FIX-2Cv's head (659cc6c0), each judged by what's drawn and each
+// failing there (or on an older build for an older fault):
+//   step   (the review's issue 3; the lead's call) A step of the Safety limit that comes on or changes ends a note that
+//          takes the whole hint line beside its words (main.js safeStep, noteTakesLine), so its amber words show from the
+//          step's own frame; a note that fits beside them stays. The review's section S in a 565 px docked pane (on from off
+//          and 1 to 2 1 s into a double-click's note, 2 back to 1 1 s into the come-back note), and at 754 px a note that
+//          fits beside step 1's words kept through the step on and ended at the step to 2. (659cc6c0: no amber words for
+//          4.9 s after each step at 565 px.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -366,6 +374,85 @@ if (on("pane")) {
   assert(seen.some(x => x.fits) && seen.some(x => !x.fits), `(pane) (the widths give a note beside the Safety words and one on the whole line: ${seen.map(x => `${x.width} ${x.fits}`).join(", ")})`);
   assert.deepEqual(bad.map(x => `${x.width} px: ${x.off.slice(0, 2).join("; ")}`), [], `(pane) a note in a docked pane with step 2 on drawn whole at every frame it shows, the Safety words beside it only where it fits there and aside otherwise, back once it's gone (${bad.length} widths off)`);
   pass(`(pane) "${seen[0].note}" in a docked pane with step 2 on at ${WIDTHS.join(", ")} px: whole at every frame it showed (${seen.map(x => `${x.width}: ${x.fits ? "beside the Safety words" : "the whole line, the Safety words aside"}`).join("; ")}), the Safety words back once it was gone`);
+}
+
+// ---- step: a step that comes on or changes ends a note on the whole line (REV-FIX-2Cv's issue 3; the lead's call) ----
+// (A pane docked beside its terminal, tree mode, as RAM docks it. At 565 px (his Mac) every note takes the whole line beside
+// either step's words. The review's section S: the step comes on from off and goes from 1 to 2, each 1 s into a
+// double-click's note, and from 2 back to 1 1 s into the come-back note. From the step's own frame to the note's end and 1 s
+// more, every frame 100 ms apart: the new step's words once, in amber, and the note not drawn (nor said again). At 754 px
+// (his PC) a note that fits beside step 1's words stays through the step on, whole beside them, and ends at the step to 2.)
+async function dockedPane(width) {
+  const RIFT = riftSpace().id, FOLDER = riftSpace().folder, NV = "2@1/nvim";
+  const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+  const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+  const w = await world({ pics: [], history: "off", size: [width, 800], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.safety": true, "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+  const m = w.monitor();
+  await w.frame(100);
+  const at = H().clock, touches = Array.from({ length: 6 }, (_, i) => [`src/f${i}.rs`, at - 600 + i * 50]);
+  const nvim = { id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: at - 300_000, ended: null,
+    count: 1, at: touches.at(-1)[0], trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
+    skipped: 0, read: 0, written: 6, read_out: 0, written_out: 0, last30: Z30(), outside: false };
+  w.core.push({ comet: 1, kind: "picture", seq: 1, at, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [nvim],
+    files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 });
+  for (let i = 0; i < 40; i++) await w.frame(50);
+  noErrors(w);
+  assert(m.form === "pane" && m.winW === width && m.treeOn(), `(a ${width} px docked pane in tree mode: form ${m.form}, winW ${m.winW}, tree ${m.treeOn()})`);
+  return { w, m };
+}
+if (on("step")) {
+  const W = main.SAFE_WORDS, NOTE_MS = main.NOTE_MS, BACK = "Closing it would close its space \u00b7 Herdr didn't close this pane";
+  const looks = w => ({ bar: text(w.byId("comet-hint")), ht: text(w.byId("hint-text")), amber: w.byId("hint-safety") ? text(w.byId("hint-safety")) : null });
+  const step = (w, m, s) => S.call(w.root, "event", cx => m.safeStep(s, cx));
+  const sayIt = (w, m, n) => S.call(w.root, "event", cx => { if (n === null) m.edit(cx); else m.say(n, cx); });
+  // (S0 to S1, 1 s into note N (null: a double-click's), in pane W/M: every frame from the step's own on, judged. KEEP: the
+  // note fits beside S1's words, so it stays: drawn whole, the amber words beside it, till its end.)
+  const run = async (w, m, what, s0, s1, n, keep = false) => {
+    if ((m.safe?.step ?? 0) !== s0) { step(w, m, s0); await w.frame(0); }
+    for (let i = 0; i < 70; i++) await w.frame(100);
+    sayIt(w, m, n); await w.frame(0);
+    const note = m.note?.text ?? "", t0 = H().clock;
+    assert(note && looks(w).ht === note, `(step) (${what}: the note said and drawn: ${JSON.stringify(note)}, drawn ${JSON.stringify(looks(w).ht)})`);
+    for (let i = 0; i < 10; i++) await w.frame(100);
+    assert(looks(w).ht === note && (s0 === 0 || !looks(w).amber), `(step) (${what}: the note still on the whole line 1 s on: ${JSON.stringify(looks(w))})`);
+    step(w, m, s1); await w.frame(0);
+    const tStep = H().clock, off = [];
+    for (let k = 0; H().clock - t0 <= NOTE_MS + 1000; k++) {
+      const L = looks(w), s = m.safe?.step ?? 0, ms = H().clock - tStep;
+      if (s !== s1) off.push(`${ms} ms: step ${s}, not ${s1}`);
+      else if (L.amber !== W[s1] || count(L.bar, W[s1]) !== 1) off.push(`${ms} ms: no amber words of step ${s1} (${JSON.stringify(L.amber)}; the bar ${JSON.stringify(L.bar.slice(0, 70))})`);
+      else if (keep && H().clock - t0 < NOTE_MS - 100 && L.ht !== note) off.push(`${ms} ms: the note that fits beside them not drawn whole (${JSON.stringify(L.ht)})`);
+      else if (!keep && L.bar.includes(note)) off.push(`${ms} ms: the note drawn again (${JSON.stringify(L.bar.slice(0, 70))})`);
+      await w.frame(100);
+    }
+    return { what, note, off, frames: Math.round((H().clock - tStep) / 100) };
+  };
+  const seen = [];
+  {
+    const { w, m } = await dockedPane(565);
+    seen.push(await run(w, m, "565 px: on from off 1 s into a double-click's note", 0, 1, null));
+    seen.push(await run(w, m, "565 px: step 1 to 2 1 s into a double-click's note", 1, 2, null));
+    seen.push(await run(w, m, "565 px: step 2 back to 1 1 s into the come-back note", 2, 1, BACK));
+    noErrors(w);
+  }
+  {
+    const { w, m } = await dockedPane(754);
+    const r = await run(w, m, "754 px: on from off 1 s into a note that fits beside step 1's words", 0, 1, "Copied the path: src/f3.rs", true);
+    seen.push(r);
+    // (The step to 2 within the same note's 6 s: it no longer fits, so the step ends it.)
+    const t1 = H().clock;
+    sayIt(w, m, "Copied the path: src/f3.rs"); await w.frame(0);
+    for (let i = 0; i < 10; i++) await w.frame(100);
+    assert(looks(w).ht === "Copied the path: src/f3.rs" && looks(w).amber === W[1], `(step) (754 px: the note beside step 1's words: ${JSON.stringify(looks(w))})`);
+    step(w, m, 2); await w.frame(0);
+    const off = [];
+    while (H().clock - t1 <= NOTE_MS + 1000) { const L = looks(w); if (L.amber !== W[2] || L.bar.includes("Copied the path")) off.push(`${H().clock - t1} ms: ${JSON.stringify(L.amber)}, the bar ${JSON.stringify(L.bar.slice(0, 70))}`); await w.frame(100); }
+    seen.push({ what: "754 px: step 1 to 2 1 s into that note, which doesn't fit beside step 2's", note: "Copied the path: src/f3.rs", off });
+    noErrors(w);
+  }
+  const bad = seen.filter(x => x.off.length);
+  assert.deepEqual(bad.map(x => `${x.what}: ${x.off.slice(0, 2).join("; ")} (${x.off.length} frames off)`), [], `(step) a step that comes on or changes 1 s into a note that would take the whole line ends it: the new step's words in amber from the step's own frame, the note not drawn again; a note that fits beside them stays whole beside them`);
+  pass(`(step) ${seen.map(x => x.what).join("; ")}: the new step's amber words from the step's own frame at every frame after, the note ended when it would take the whole line and kept whole beside them when it fits`);
 }
 
 // ---- cut: a drawn cable the cap cuts fades its whole 300 ms (the review's Nit 7) ----
