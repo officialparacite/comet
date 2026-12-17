@@ -3825,7 +3825,8 @@ if (on(37)) {
 // layout's between (it never sees the Clear): RAM's Clear drops comet.left's kept tracks itself (RAM's comet.js leftCleared), so
 // the layout on rift tracks nothing; with RAM 8d872620 it tracked T3 again. RAM_DIR's own code; skipped without RAM_DIR.)
 // ((FIX-2Cx4, item 2; the lead's call: make it consistent) His own clear in a pane is no Clear: x1..x6, and with RAM_DIR's code xr and
-// w1, in a loop of their own after the others (their words there).)
+// w1, in a loop of their own after the others (their words there). ((FIX-2Cx4, item 3) A switch that forgets (SWITCH_KEEPS false): z, after
+// those.)
 if (on(38)) {
   const tick = async ms => { await S.settle(); await S.advance(ms); await S.settle(); };
   const said = mm => JSON.stringify({ space: mm.space?.id ?? null, find: mm.filters.good, kinds: mm.filters.kinds, count: mm.filters.count, sel: mm.sel });
@@ -3944,10 +3945,12 @@ if (on(38)) {
   let main38 = 0;
   // ((FIX-2Cx4, item 2) His own clear in a pane: scenes of their own, after this loop.)
   const HAND38 = ["x1", "x2", "x3", "x4", "x5", "x6", "xr", "w1"];
-  const LIST38 = (process.env.TRACK2C_38 ?? "a,b,c,d,e,f,g,clr,mv,gc,live,lt,ut,lc,ls,lv,lp,lpt,ru,ut2,ru2,sw1,sw2,lv1,rn,rp,rc,rq,x1,x2,x3,x4,x5,x6,xr,w1").split(",");
+  // ((FIX-2Cx4, item 3) A switch that forgets: a scene of its own, after those.)
+  const SOLO38 = ["z"];
+  const LIST38 = (process.env.TRACK2C_38 ?? "a,b,c,d,e,f,g,clr,mv,gc,live,lt,ut,lc,ls,lv,lp,lpt,ru,ut2,ru2,sw1,sw2,lv1,rn,rp,rc,rq,x1,x2,x3,x4,x5,x6,xr,w1,z").split(",");
   for (const how of LIST38) {
     if (RAM38.includes(how) && !process.env.RAM_DIR) { skip38.push(how); continue; }
-    if (HAND38.includes(how)) continue;
+    if (HAND38.includes(how) || SOLO38.includes(how)) continue;
     const live = how === "f", shared0 = how === "e" || live || how === "lp", cleared = how === "clr" || how === "mv" || how === "gc" || how === "lv";
     const retrack = how === "ut2" || how === "ru2", untracks = how === "ut" || how === "ru" || retrack;
     const tracks = ["lt", "ut", "lc", "ls", "lpt", "ru", "ut2", "ru2", "rn", "rp", "rc", "rq"].includes(how), lives = ["live", "lt", "ut", "lc", "ls", "lv", "lp", "lpt", "ru", "ut2", "ru2", "lv1", "rn", "rp", "rc", "rq"].includes(how), withP = live || untracks;
@@ -4347,6 +4350,53 @@ if (on(38)) {
   }
   if (ranHand.length) pass(`38${ranHand.join(", ")}: his own clear in a pane is no Clear: whether that pane alone took the place or a second copy took it after him (another pane, or the pane back from its @ list), the layout back on rift draws his narrowing as he left it`);
   if (ranRamHand.length) pass(`38${ranRamHand.join(", ")}: RAM's own Clear (RAM_DIR's source) stamps the place it calms, one a hand clear left plain too: the layout back on rift starts plain and tracks nothing, whatever copy took the place after it`);
+  // ((FIX-2Cx4, item 3; REV-FIX-2Cx3's Nit 3, its probe 38z) A switch that forgets (SWITCH_KEEPS false: nav.js keepSwitch, the one
+  // place to flip it for Q5's "start fresh"): (z) the living layout on rift tracking T3 follows RAM's move to Init (comet.left keeps
+  // T3 for rift); ← RAM, a close then (the mark cleared); RAM marks Init and the layout is shown there; RAM marks rift: the layout on
+  // rift tracks nothing in any frame, no chip, comet.track none (main.js close: leftClosed at every end of the layout's copy). On
+  // 8c3634bb (`&& !ends` skipped the drop) it drew "tracking &3 sleep 10" in every frame.)
+  const ranSolo = [];
+  for (const how of LIST38.filter(x => SOLO38.includes(x))) {
+    if (how === "z") {
+      const { w, m } = await open("layout", { scene: { rg: true } });
+      w.views = [w.root];
+      const all = draws(w, []);
+      await busy(w, all, 300, { rg: true });
+      w.mod.main.keepSwitch(false);
+      await dropOnButton(all); await busy(w, all, 300, { rg: true });
+      assert(m.tracked()?.terminal === T3 && byIdIn(w.root, "top-track"), "(38z: the layout on rift tracks T3)");
+      S.setShared("comet.mark", { space: "mac", at: Date.now() }); S.setShared("comet.track", null);
+      await all(); await all(10); await all(300);
+      assert(m.space?.id === "mac" && w.h.shared.get("comet.left")?.spaces?.[RIFT]?.track?.terminal === T3, `(38z: the living layout followed RAM's move to Init, keeping T3 for rift: ${JSON.stringify(w.h.shared.get("comet.left"))})`);
+      await w.click("top-back");
+      await S.closeCopy(w.root);
+      await tick(200);
+      assert(w.h.shared.get("comet.mark") == null, `(38z: ← RAM with SWITCH_KEEPS false is a close: the mark cleared: ${JSON.stringify(w.h.shared.get("comet.mark"))})`);
+      S.setShared("comet.mark", { space: "mac", at: Date.now() }); await tick(300);
+      const v = S.open(w.mod.main.default, {});
+      w.views = [v];
+      const allv = draws({ root: v }, []);
+      await allv(10); await allv(10); await allv(300);
+      assert.equal(v.monitor.space?.id ?? null, "mac", "(38z: the layout shown on Init)");
+      S.setShared("comet.mark", { space: RIFT, at: Date.now() }); S.setShared("comet.track", null);
+      const bad = [];
+      let n = 0;
+      for (let t = 0; t < 1500; t += 50) {
+        if (t % 250 === 0) { w.seq = (w.seq ?? 0) + 1; w.core.push(scene(w.seq, H().clock, { rg: true })); }
+        await allv(t ? 50 : 0);
+        if (v.monitor.space?.id !== RIFT) continue;
+        n++;
+        const chip = byIdIn(v, "top-track");
+        if ((v.monitor.tracked() || chip) && bad.length < 3) bad.push(`at ${t} ms: tracking ${v.monitor.tracked()?.terminal ?? "nothing"}${chip ? ` (chip "${text(chip).slice(0, 30)}")` : ""}`);
+      }
+      const tr = w.h.shared.get("comet.track") ?? null;
+      w.mod.main.keepSwitch(null);
+      assert(n >= 25 && !bad.length && tr === null, `38z: SWITCH_KEEPS false: the living layout tracking T3 followed RAM's move to Init, ← RAM (a close), the layout shown on Init, RAM marked rift: the layout on rift tracks nothing, no chip, from its first frame (${bad.join("; ") || JSON.stringify({ frames: n, track: tr })})`);
+      noErrors(w);
+    }
+    ranSolo.push(how);
+  }
+  if (ranSolo.includes("z")) pass("38z: a switch that forgets (SWITCH_KEEPS false) ends the tracks the layout kept for the spaces it left, as a close does: the layout back on rift tracks nothing");
   for (const how of skip38) skip(`38${how} needs RAM_DIR (a RAM archive) for RAM's ${["rc", "rq", "xr", "w1"].includes(how) ? "moves and Clear" : "Stop tracking in comet"}: not run`);
 }
 

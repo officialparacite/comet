@@ -1,0 +1,14 @@
+[
+ [
+  "FX4C-0 comment only (must survive)",
+  "main.js",
+  "    // switch that forgets) kept them, and the layout following RAM's next mark there tracked a terminal from before (the review's probe\n",
+  "    // switch that forgets) kept them, and the layout following RAM's next mark there tracked a terminal from earlier (the review's probe\n"
+ ],
+ [
+  "FX4C-1 the kept tracks dropped only at an end that keeps (8c3634bb's `!ends`: with SWITCH_KEEPS false ← RAM kept them, and the layout following RAM's mark of rift tracked T3 again: 38z)",
+  "main.js",
+  "    if (this.form !== \"pane\") leftClosed();\n",
+  "    if (this.form !== \"pane\" && !ends) leftClosed();\n"
+ ]
+]

@@ -3917,7 +3917,10 @@ export class Monitor {
     // goes as the copy ends at the switch (nav.js leftClosed; their narrowing stays): the kept track lives with the copy that kept
     // it, as built for its next start, but a later copy following the mark to such a space put it back (RAM marking it, after RAM's
     // Clear too: the review's probe 93). The track of the space it shows stays in comet.track, as FIX-2Cq keeps it through a switch.)
-    if (this.form !== "pane" && !ends) leftClosed();
+    // ((FIX-2Cx4, item 3; REV-FIX-2Cx3's Nit 3) At every end of the layout's copy: one that ends as a close (SWITCH_KEEPS false, the
+    // switch that forgets) kept them, and the layout following RAM's next mark there tracked a terminal from before (the review's probe
+    // 38z).)
+    if (this.form !== "pane") leftClosed();
     // ((TRACK-2Cf) But not an Init watched all the time: spared (nav.js macAlways), as comet-core goes on recording it.)
     // ((FIX-2Cc, the lead's call on MERGE-2M2j's close) Every terminal it records asked off unread, nothing awaited (nav.js
     // macOff: this view's list and comet.mac's), as the close and the seen below: awaited (macForget's list round), a slow

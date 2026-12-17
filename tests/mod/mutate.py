@@ -528,6 +528,10 @@ LIST_SUITES["muts-fix2cx4-token.json"] = "fix2ch.mjs"
 # (muts-fix2cx3-calm.json) and FXW-7 (muts-fix2cx-left.json) re-aimed: their lines changed. RAM's stamp (its comet.js calmPlaces) is
 # RAM's RX-14 and RX-15.)
 LIST_SUITES["muts-fix2cx4-calm.json"] = "track2c.mjs"
+# ((FIX-2Cx4, item 3; REV-FIX-2Cx3's Nit 3) The tracks the layout kept for the spaces it left end at every end of its copy, one that
+# ends as a close too (SWITCH_KEEPS false: main.js close's leftClosed: track2c.mjs 38z). FX3D-1 and FX3D-2 (muts-fix2cx3-closed.json)
+# re-aimed: their line changed.)
+LIST_SUITES["muts-fix2cx4-switch.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
