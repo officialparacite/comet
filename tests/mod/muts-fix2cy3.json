@@ -172,5 +172,17 @@
   "main.js",
   "    if (!quiet) this.hint.set_props({ key: this.pk });\n",
   "    this.hint.set_props({ key: this.pk });\n"
+ ],
+ [
+  "FXY3-29 item 6: the fold's memo and foldKeep's rows never let go (aedd6f99's way: the first frame back's layout kept until the copy's next spell; mem2c3b's pane pictures 8 and 9 kept past their take)",
+  "main.js",
+  "    if ((this.foldMemo || this.foldRows) && !BACK_LAYOUTS.has(this.L) && !this.hidSpell) this.foldMemo = this.foldRows = null;\n",
+  ""
+ ],
+ [
+  "FXY3-30 item 6: only the fold's memo let go (foldKeep's rows keep the layout: with Busy folders open on the only holder)",
+  "main.js",
+  "!BACK_LAYOUTS.has(this.L) && !this.hidSpell) this.foldMemo = this.foldRows = null;",
+  "!BACK_LAYOUTS.has(this.L) && !this.hidSpell) this.foldMemo = null;"
  ]
 ]

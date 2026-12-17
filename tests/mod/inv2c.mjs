@@ -70,6 +70,8 @@
 //    life, as many listed as the row says (aedd6f99: 60 listed for the row's 10, 14 of 24 drawn out of life).)
 // ((FIX-2Cy3, item 5; REV-FIX-2Cy2's Low 5) 9's group way also with the pointer on the group's row: the pill over it and the
 //    hint line name its ×N as the row draws it in every frame (aedd6f99: ×6 beside the row's ×1 on the first frame back).)
+// ((FIX-2Cy3, item 6; REV-FIX-2Cy2's Low 6) 14. the layout drawn on the first frame back collected once the next one is drawn
+//    (a WeakRef to it; aedd6f99: kept by the fold's memo and foldKeep's rows until the copy's next spell).)
 // ((FIX-2Cy3, item 3; the lead's call on REV-FIX-2Cy2's choice 3) 13. files ending after the first frame back (the review's
 //    scene, comet's own layout and a docked pane): the write chip, the files count, the busy row and the card alike in every
 //    frame (aedd6f99: the files head 47 beside 50 for 670 ms; the card 50 beside 47).)
@@ -867,6 +869,43 @@ if (on(13)) {
     judge(off.length === 0 && moved && laid && picked,
       `13. ${what}, 5 of its 50 files ending 100-500 ms after the return: every frame draws the write chip, the files count, the busy row and the card alike (${frames[0].files} → ${onBack.at(-1).files} on the first frame back's layout, ${frames.at(-1).files} at the next)`,
       `13. ${what}, 5 of the busy folder's 50 files ending 100-500 ms after the return (the first frame back's layout drawn about a second): every counting part follows one take (main.js counts: a take outside a render that moves the counts draws them all again, backTook; none in a render after the first frame back), so every frame draws the write chip, the files count, the busy row's label and the picked row's card alike; ${off.length} of ${frames.length} differ${off.length ? `, ${say(off[0])} to ${say(off.at(-1))}` : ""}${moved ? "" : "; nothing moved on that layout"}${laid ? "" : "; no next layout"}${picked ? "" : "; nothing picked"}`);
+    noErrors(w);
+  }
+}
+// ---- 14. (FIX-2Cy3, item 6) the first frame back's layout let go once the next is drawn ---------------------------------
+// (Section 9's first scene (one busy folder of 60, 50 of them running out while away) in a docked pane, Busy folders open off
+// and on, away 3 s (the 1 s checks keep the folded rows' numbers: main.js foldKeep), back, then 3 s of frames (the early
+// layout and the next ones): the layout drawn on the first frame back, held by a WeakRef only, is collected (aedd6f99: kept by
+// foldMemo and foldRows until the copy's next spell, 4.45 MB on his reel with Busy folders open on).)
+if (on(14)) {
+  const v8 = await import("node:v8"), vm = await import("node:vm");
+  v8.setFlagsFromString("--expose-gc");
+  const gc = vm.runInNewContext("gc"), collect = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); gc(); gc(); };
+  for (const busy of [false, true]) {
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": busy, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T1 = H().clock + 50, nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`, touches = new Map();
+    for (let i = 0; i < 60; i++) touches.set(`src/bus/${nm(i)}`, i < 50 ? T1 - 8000 + 10 * i : T1 - 500 + 10 * (i - 50));
+    w.core.push(picOf(T1, 1, touches));
+    for (let t = 0; t < 1200; t += 50) await w.frame(50);
+    S.setShared("layout", "comet");
+    S.call(w.root, "event", cx => cx.notify());
+    for (let t = 0; t < 3000; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+    const kept = m.hidSpell === true && m.foldRows?.L === m.L;
+    S.setShared("layout", "ram");
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    w.draw();
+    const ref = new WeakRef(m.L);
+    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    for (let t = 0; t < 3000; t += 16) await w.frame(16);
+    const moved = m.L !== ref.deref();
+    await collect();
+    const L0 = ref.deref(), by = L0 ? [m.foldMemo?.L === L0 ? "foldMemo" : null, m.foldRows?.L === L0 ? "foldRows" : null].filter(Boolean).join(" and ") || "something else" : null;
+    judge(kept && moved && !L0,
+      `14. Busy folders open ${busy ? "on" : "off"}, a docked pane back after 3 s, 3 s of layouts on: the layout drawn on the first frame back collected (the fold's memo let go)`,
+      `14. Busy folders open ${busy ? "on" : "off"}, a docked pane back after 3 s (foldKeep keeping the layout's folded rows off screen: ${kept}), then 3 s of frames (the layout moved on: ${moved}): the layout drawn on the first frame back is collected once the next is drawn (main.js listWorld lets foldMemo and foldRows go); after a collection it's ${L0 ? `alive, held by ${by}` : "gone"}`);
     noErrors(w);
   }
 }

@@ -5176,6 +5176,11 @@ export class Monitor {
   clearGray(_cx) { for (const L of new Set([this.treeReal, this.L])) L?.clearKept?.(); }
   // The world in tree mode: the rows at the list's places, those around the view (list.js window()).
   listWorld(cx) {
+    // ((FIX-2Cy3, item 6; REV-FIX-2Cy2's Low 6) The fold's memo and foldKeep's rows let go once the layout drawn isn't one
+    // drawn on a first frame back and no spell is marked: they held that layout until the copy's next spell (4.45 MB on his
+    // reel with Busy folders open on, 0.76 MB off), which BACK_LAYOUTS holds weakly to let go; and the layouts a copy kept
+    // frameless while another view applied pictures held those pictures past their take (mem2c3b 1: pictures 8 and 9).)
+    if ((this.foldMemo || this.foldRows) && !BACK_LAYOUTS.has(this.L) && !this.hidSpell) this.foldMemo = this.foldRows = null;
     const P = this.list.places();
     const el = listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
       life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r), shows: this.list.shows(),
