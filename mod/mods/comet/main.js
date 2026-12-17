@@ -813,6 +813,8 @@ export class Monitor {
     // ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) And, while a spell is marked, a docked pane behind a zoomed neighbour alone seen
     // here (zoomSeen): Herdr renders nothing of a pane it doesn't draw, so this 1 s check is what sees the zoomed tab shown.)
     if (this.hidSpell && this.form === "pane" && !this.closed) this.zoomSeen(cx);
+    // ((INV-2C) And, while a spell is marked, the live counts' expiry kept up to now (countsKeep).)
+    if (this.hidSpell) this.countsKeep();
     const now = Date.now();
     // ((SHARE-2C) comet.panes's records of panes Herdr no longer has let go, at most once a PANES_PRUNE_MS (nav.js).)
     if (!(now - (this.prunedAt ?? -Infinity) < PANES_PRUNE_MS)) { this.prunedAt = now; prunePanes(); }
@@ -3116,7 +3118,9 @@ export class Monitor {
     // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back (BACK_LAYOUTS), the live files as of now (LiveCounts.take
     // of the same picture again: only what ran out is let go), so a file whose row's life ran out while away isn't counted
     // while its row is drawn dead (life.js lifeOf), until its death's layout or the next take.)
-    if (BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) { k.n = this.liveCounts.take(p, t, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, null); k.asOf = t; k.took = undefined; } }
+    // ((FIX-2Cu, item 1) Through the view's lens, as the layout's own take: without it a narrowed view's take counted the whole
+    // space afresh (LiveCounts.take's view key), in the first frame back's render, and drew those counts until the next layout.)
+    if (BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) { k.n = this.liveCounts.take(p, t, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, null, L.lens?.procs ? L.lens : null); k.asOf = t; k.took = undefined; } }
     if (k.took === undefined || k.took !== took || (due && now >= k.next)) {
       const C = this.liveCounts;
       // ((FIX-2Ce, item 1) A fresh count for a view that moved, taken before the flow had taken its layout: its held files
@@ -3126,6 +3130,23 @@ export class Monitor {
       k.took = took; k.next = C.next;
     }
     return this.countsShown = k.shown ?? k.n;
+  }
+  // ((INV-2C, rnd-m2l-s17's cut renders at 1282.9 and 1466.1 s) While a spell is marked (loopCheck, each second, off screen:
+  // no render), the live counts let go of what ran out since they last looked (LiveCounts.take of the same picture: its
+  // expiry alone), so the first render back's take on a BACK layout (counts, POLISH-2Cg item 4) lets go of a second's ends,
+  // not the whole spell's. After 26 s away on his reel (3,903 files, ~3,760 of them out of life meanwhile) that expiry was
+  // ~4.1 of the root's 5.5 ms first render back in node; on the Cloud Desktop that render ran 169 ms and Herdr cut it. The
+  // counts drawn are the same: the take at the return lets go of the rest, as of the same clock.)
+  // ((FIX-2Cu, item 1) Through the view's lens (a narrowed view's own key: else the take counted the whole space afresh and the
+  // view drew those counts back); and not while a stage is on (staging): its picture's clock was taken at its start, so a
+  // take here made after it would have its commit's take count afresh (LiveCounts.take: the clock gone back), every held
+  // change let go; the next second's check does it.)
+  countsKeep() {
+    const L = this.L, C = this.liveCounts, k = this.countsFor, p = this.pic;
+    if (this.closed || this.staging || this.swap || L?.mode !== "tree" || !C || !k || k.L !== L || k.p !== p || C.pic !== p || !Number.isFinite(L.now)) return;
+    const t = Math.max(L.now, this.now());
+    if (!(t > C.now)) return;
+    C.take(p, t, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, null, L.lens?.procs ? L.lens : null);
   }
   // ((FIX-2Ce, item 1) For a fresh count of layout L (LiveCounts.take counts afresh whenever the processes the view shows
   // change: a turn of the flow, a new process of the target), once the flow has taken L: each file whose row's light still

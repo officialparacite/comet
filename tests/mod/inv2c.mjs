@@ -1,0 +1,204 @@
+// INV-2C: a docked pane's first render back after a spell longer than Row life carries no more of the return's work than
+// it must (rnd-m2l-s17, the merged head ececf260 on the Cloud Desktop: Herdr cut the root's first render back of two
+// panes at 1282.9 s and 1466.1 s, past its 50 ms budget). Under Herdr's draw rule (herdrDrawsAll: a copy off screen renders
+// nothing). The scene: nvim writes FILES files 25 ms apart (its last ones' lights on their way as the pane goes, so the files
+// Inspector holds rows for their light: filesHeldBack), the pane off screen by comet's own layout AWAY_MS (longer than Row
+// life: every row's life runs out meanwhile), then back:
+//   1. the live counts' expiry inside the renders of the first frame back lets go of the ends of about the last second only
+//      (main.js countsKeep: kept up to now off screen by the 1 s loop check), not the whole spell's (ececf260: every file
+//      that ran out while away, inside the root's render: LiveCounts.take's expire, ~4 of its 5 ms on his reel in node);
+//   2. what the first frame back draws is what it drew before the change: the strip's kind chips, its ⚠ and its files
+//      count its rows' as settled (polish2c's counts section, the lead's item 6), and every row dead (none counted).
+// ((FIX-2Cu, item 1) And a narrowed view (comet.track: a terminal's processes alone):
+//   3. a docked pane tracking rg's terminal, away 3 s (shorter than Row life), back: the first frame back's chips and files
+//      count are rg's touches alone, as settled, and nothing is counted afresh inside its renders (the take of the drawn
+//      picture again through the view's lens, as countsKeep's and the layout's own: on ececf260 the first frame back drew
+//      the whole space's counts, made afresh in the root's render, until the next layout a second on);
+//   4. away, a staged picture whose stages a 1 s check falls between (countsKeep then waits for its commit): its commit's
+//      take goes on from the counts kept (none counted afresh), so the first frame back, 100 ms after it, counts its new
+//      files as their rows show them, as settled frames do;
+//   5. comet's own layout in a hidden window (Herdr draws nothing of it), 14 s, shown again: as 1, the ends let go off screen.)
+//   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3)
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { world, S, text, loadMod, modFile, riftSpace, herdrDrawsAll } from "./harness.mjs";
+
+let passed = 0;
+const ONLY = process.env.INV2C_ONLY ? new Set(process.env.INV2C_ONLY.split(",").map(Number)) : null, on = n => ONLY === null || ONLY.has(n);
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+const mod = await loadMod();
+herdrDrawsAll();
+const RIFT = riftSpace().id, H = () => globalThis.__cometHost;
+const FILES = Number(process.env.INV2C_FILES ?? 400), AWAY_MS = Number(process.env.INV2C_AWAY ?? 14000), STEP_MS = 25;
+const MAIN = await import(modFile("main")), TABS = await import(modFile("tabs"));
+// (Inside a render of a copy (main.js renderingNow: the mark every render sets at its entry), what the live counts' expiry let
+// go: heap entries popped.)
+const inRender = () => MAIN.renderingNow() !== null;
+let popped = 0, freshIn = 0;
+{ const f = TABS.LiveCounts.prototype.expire; TABS.LiveCounts.prototype.expire = function (now) { const n = this.hk.length; try { return f.call(this, now); } finally { if (inRender()) popped += n - this.hk.length; } }; }
+// ((FIX-2Cu) And the counts made afresh inside a render (LiveCounts.fresh: a pass over every entry).)
+{ const f = TABS.LiveCounts.prototype.fresh; TABS.LiveCounts.prototype.fresh = function (...a) { if (inRender()) freshIn++; return f.apply(this, a); }; }
+const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+const NV = "2@1/nvim";
+const proc = (id, name, o = {}) => ({ id, pid: o.pid ?? 400, name, argv: [name], argc: 1, terminal: o.terminal ?? "w1:p1", tab: 1, agent: null, parent: null, running: true, started: o.started ?? T0,
+  ended: null, count: 1, at: o.at ?? null, trail: o.trail ?? [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0, written_out: 0, last30: Z30(), outside: false });
+// (Picture SEQ at T: nvim's newest N writes, STEP_MS apart up to 40 ms before T, each its own file.)
+const pic = (T, seq, n) => {
+  const touches = Array.from({ length: n }, (_, i) => [`src/m${Math.floor(i / 40)}/f${i}.rs`, T - 40 - (n - 1 - i) * STEP_MS]);
+  const procs = [proc(NV, "nvim", { started: T0 - 300_000, at: touches.at(-1)[0], trail: touches.slice(-200), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]) })];
+  const files = touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
+  return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+};
+const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+const drawnOf = w => {
+  const out = {};
+  for (const k of ["read", "write", "new", "gone", "alert"]) { const el = w.byId(`strip-kind:${k}`); out[k] = el ? text(el).trim() : null; }
+  const strip = w.byId("list-strip:files"), cnt = strip ? (strip.kidsResolved ?? strip.kids ?? []).find(k => k && typeof k === "object" && (k.kidsResolved ?? k.kids ?? []).some(x => typeof x === "string") && /^[0-9,.kM]+$/.test(text(k).trim())) : null;
+  out.files = cnt ? text(cnt).trim() : null;
+  return out;
+};
+// (Each judged and named; the first that fails fails the check, after every section is told.)
+const bad = [];
+const judge = (ok, yes, no) => { if (ok) pass(yes); else { bad.push(no); console.log(`FAIL: ${no}`); } };
+if (on(1) || on(2)) {
+  const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+  const m = w.monitor();
+  await w.frame(100);
+  // (Three pictures, the last FILES files written over the last FILES x 25 ms: its newest lights on their way as it goes.)
+  for (let k = 1; k <= 3; k++) { w.core.push(pic(H().clock + 50, k, Math.round(FILES * k / 3))); if (k < 3) for (let i = 0; i < 10; i++) await w.frame(50); }
+  for (let t = 0; t < 120; t += 16) await w.frame(16);
+  const live = m.liveCounts?.c ? m.liveCounts.c.slice() : null, heap = m.liveCounts?.hk?.length ?? 0;
+  assert(w.byId("list-strip:files") && m.F?.rows?.length > 0 && m.filesHeldBack === true, `(the docked pane's files strip drawn, some of its rows held for their light as it goes: ${m.F?.rows?.length} listed, held ${m.filesHeldBack})`);
+  assert(heap > FILES / 2, `(the live counts hold an end for each live file as the pane goes: ${heap} ends, ${JSON.stringify(live)})`);
+  S.setShared("layout", "comet");
+  S.call(w.root, "event", cx => cx.notify());
+  for (let t = 0; t < AWAY_MS; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+  assert.equal(m.hidSpell, true, "(the spell marked)");
+  const seq0 = m.pic?.seq;
+  popped = 0;
+  S.setShared("layout", "ram");
+  S.call(w.root, "event", cx => cx.notify());
+  await S.settle();
+  w.draw();
+  const inFirst = { popped }, first = drawnOf(w);
+  w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+  for (let i = 0; i < 30; i++) await w.frame(50);
+  const settled = drawnOf(w);
+  assert.equal(m.pic?.seq, seq0, "(no picture taken since the first frame back)");
+  // (1) About the last second's ends at most (a 1 s check's worth: AWAY_MS's share of the ends, doubled), never the spell's.
+  const most = Math.ceil(2 * heap * 1000 / AWAY_MS);
+  judge(inFirst.popped <= most, `1. the first frame back after ${AWAY_MS / 1000} s away lets go of ${inFirst.popped} of ${heap} ends inside its renders (at most ${most}: the rest off screen, each second)`,
+    `1. the renders of the first frame back let go of ${inFirst.popped} of the live counts' ${heap} ends (every file's life ran out while away ${AWAY_MS} ms): at most ${most}, about the last second's (the rest let go off screen: main.js countsKeep), not the whole spell's in a render`);
+  // (2) Drawn as settled from that frame (polish2c's counts section: the lead's item 6), every row dead: nothing counted.
+  const none = ["read", "write", "new", "gone"].every(k => first[k] === null || first[k] === "0" || first[k] === "") && (first.files === null || first.files === "0");
+  judge(JSON.stringify(first) === JSON.stringify(settled) && none, `2. from the first frame back the strip draws ${JSON.stringify(first)}, as settled`,
+    `2. on the first frame back the strip's kind chips, its ⚠ chip and its files count are its rows' as settled (${JSON.stringify(settled)}), nothing counted once every life ran out; drawn ${JSON.stringify(first)}`);
+  noErrors(w);
+}
+// ---- 3. a narrowed pane back after a spell shorter than Row life --------------------------------------------------------
+const RG = "3@1/rg", TERM1 = { pane: "p1", terminal: "w1:p1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, TERM3 = { ...TERM1, pane: "p3", terminal: "w1:p3", focused: false };
+// (Picture SEQ at T: nvim's 30 writes and rg's 12 reads of files of their own, all over by T - 900 ms: every row lit before the
+// pane goes.)
+const picNarrow = (T, seq) => {
+  const nv = Array.from({ length: 30 }, (_, i) => [`src/n/w${i}.rs`, T - 1500 - i * 10]), rg = Array.from({ length: 12 }, (_, i) => [`src/r/r${i}.rs`, T - 900 - i * 10]);
+  const procs = [proc(NV, "nvim", { started: T0 - 300_000, at: nv[0][0], files: nv.map(([p, t]) => [p, 1, t]), places: nv.map(([p, t]) => [p, "write", t]) }),
+    proc(RG, "rg", { pid: 500, terminal: "w1:p3", started: T - 3000, at: rg[0][0], files: rg.map(([p, t]) => [p, 1, t]), places: rg.map(([p, t]) => [p, "read", t]) })];
+  const files = [...nv.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), ...rg.map(([p, t]) => ({ path: p, did: "read", last: t, score: 1, who: [[RG, "read", 1, t]] }))];
+  return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+};
+if (on(3)) {
+  const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM1, PANE_R, TERM3], focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "w1:p1", shown: null, agent: null, cwd: "/" },
+    shared: { "comet.panes": { tokR: { pane: "pR", beside: "p1", point: RIFT } }, "comet.track": { space: RIFT, terminal: "w1:p3", label: "&3 rg", at: 1 }, layout: "ram" } });
+  const m = w.monitor();
+  await w.frame(100);
+  w.core.push(picNarrow(H().clock + 50, 1));
+  for (let i = 0; i < 50; i++) await w.frame(50);
+  const before = drawnOf(w);
+  assert(m.L?.lens?.procs?.has?.(RG) && !m.L.lens.procs.has(NV), `(the pane narrowed to rg's terminal: ${m.L?.lens?.procs ? [...m.L.lens.procs].join(", ") : "no lens"})`);
+  assert(before.read === "12" && (before.write === null || before.write === "0" || before.write === ""), `(before the spell the strip counts rg's 12 reads alone: ${JSON.stringify(before)})`);
+  S.setShared("layout", "comet");
+  S.call(w.root, "event", cx => cx.notify());
+  for (let t = 0; t < 3000; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+  assert.equal(m.hidSpell, true, "(the spell marked)");
+  freshIn = 0;
+  S.setShared("layout", "ram");
+  S.call(w.root, "event", cx => cx.notify());
+  await S.settle();
+  w.draw();
+  const inFirst = freshIn, first = drawnOf(w);
+  w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+  for (let i = 0; i < 30; i++) await w.frame(50);
+  const settled = drawnOf(w);
+  judge(JSON.stringify(first) === JSON.stringify(settled) && first.read === "12" && inFirst === 0, `3. a pane tracking rg's terminal, back after 3 s: its first frame draws ${JSON.stringify(first)}, rg's touches alone, as settled, none counted afresh in its renders`,
+    `3. a pane tracking rg's terminal, back after 3 s (Row life 10 s): its first frame's strip counts rg's touches alone as settled frames do (${JSON.stringify(settled)}), with no count made afresh in its renders; drawn ${JSON.stringify(first)}, ${inFirst} made afresh (the take on a BACK layout through the view's lens: main.js counts, countsKeep)`);
+  noErrors(w);
+}
+// ---- 4. away, a 1 s check between two stage turns of a picture ----------------------------------------------------------
+// (Picture SEQ at T: nvim's writes of N files, the first 40 over by T - 2 s, the rest (new ones) 40 ms before T, 10 ms apart.)
+const picStaged = (T, seq, n) => {
+  const touches = Array.from({ length: n }, (_, i) => [`src/s/w${i}.rs`, i < 40 ? T - 2000 - (40 - i) * 10 : T - 40 - (n - 1 - i) * 10]);
+  const procs = [proc(NV, "nvim", { started: T0 - 300_000, at: touches.at(-1)[0], trail: touches.slice(-200), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]) })];
+  const files = touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
+  return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+};
+if (on(4)) {
+  const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+  const m = w.monitor();
+  await w.frame(100);
+  w.core.push(picStaged(H().clock + 50, 1, 40));
+  for (let i = 0; i < 50; i++) await w.frame(50);
+  const before = drawnOf(w);
+  assert(before.write === "40", `(before the spell the strip counts nvim's 40 writes: ${JSON.stringify(before)})`);
+  S.setShared("layout", "comet");
+  S.call(w.root, "event", cx => cx.notify());
+  for (let t = 0; t < 1200; t += 100) { await S.settle(); await S.advance(100); await S.settle(); }
+  // (A big picture's take, staged (main.js takeStaged: the last one's work over STAGE_WORK_MS), its clock taken at its start.
+  // The 1 s check's timer firing between two of its stage turns, as it does when the stages span a second's mark: called
+  // once there (the fake clock can't line the loop's asks up with that timer).)
+  const f0 = TABS.COUNTS_LOGS.fresh;
+  m.workWas = 1e9;
+  w.core.push(picStaged(H().clock + 50, 2, 50));
+  let checked = false;
+  for (let t = 0; t < 3000 && !(m.pic?.seq === 2 && !m.staging); t++) {
+    await S.settle(); await S.advance(1); await S.settle();
+    if (!checked && m.staging && m.stage?.pic?.seq === 2) { checked = true; S.call(w.root, "timer", cx => m.loopCheck(cx)); }
+  }
+  assert(checked && m.pic?.seq === 2, `(the picture taken in stages while away, a 1 s check between two of its turns: checked ${checked}, seq ${m.pic?.seq})`);
+  const freshAway = TABS.COUNTS_LOGS.fresh - f0;
+  await S.settle(); await S.advance(100); await S.settle();
+  S.setShared("layout", "ram");
+  S.call(w.root, "event", cx => cx.notify());
+  await S.settle();
+  w.draw();
+  const first = drawnOf(w), W = m.pathWaits(m.L), held = Array.from({ length: 10 }, (_, i) => `src/s/w${40 + i}.rs`).filter(p => { const t = W ? W(p) : null; return t !== null && t > m.flow.now; }).length;
+  judge(freshAway === 0 && held > 0 && first.write === String(50 - held), `4. a picture staged while away with a 1 s check between two of its turns is taken on from the counts kept (none afresh), and 100 ms back the strip counts ${first.write} writes: ${held} of its 10 new files still wait for their rows' light`,
+    `4. a picture staged while away with a 1 s check between two of its turns: its commit's take goes on from the counts kept (${freshAway} counted afresh), and the first frame back, 100 ms after it, counts each write as its row shows it: ${50 - held} (${held} of its 10 new files' rows still wait for their light), drawn ${first.write} (main.js countsKeep: not while a stage is on)`);
+  noErrors(w);
+}
+// ---- 5. comet's own layout in a hidden window ----------------------------------------------------------------------------
+if (on(5)) {
+  const w = await world({ pics: [], history: "off", size: [1800, 1100], shared: { layout: "comet" } });
+  const m = w.monitor();
+  await w.frame(100);
+  for (let k = 1; k <= 3; k++) { w.core.push(pic(H().clock + 50, k, Math.round(FILES * k / 3))); if (k < 3) for (let i = 0; i < 10; i++) await w.frame(50); }
+  for (let t = 0; t < 120; t += 16) await w.frame(16);
+  const heap = m.liveCounts?.hk?.length ?? 0;
+  assert(m.form !== "pane" && heap > FILES / 2, `(comet's own layout counts an end for each live file as the window hides: ${m.form}, ${heap} ends)`);
+  H().win = { visible: false };
+  for (let t = 0; t < AWAY_MS; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+  assert.equal(m.hidSpell, true, "(the spell marked)");
+  popped = 0;
+  H().win = {};
+  S.call(w.root, "event", cx => cx.notify());
+  await S.settle();
+  w.draw();
+  const inFirst = popped, most = Math.ceil(2 * heap * 1000 / AWAY_MS);
+  judge(inFirst <= most, `5. comet's own layout shown again after ${AWAY_MS / 1000} s in a hidden window lets go of ${inFirst} of ${heap} ends inside its first frame's renders (at most ${most})`,
+    `5. comet's own layout shown again after ${AWAY_MS / 1000} s in a hidden window: its first frame's renders let go of ${inFirst} of the live counts' ${heap} ends, at most ${most} (the rest off screen, each second: main.js countsKeep, any copy whose spell is marked)`);
+  noErrors(w);
+}
+if (bad.length) assert.fail(bad[0]);
+console.log(`inv2c: ${passed} passed`);
+process.exit(0);
