@@ -1413,6 +1413,10 @@ export class Nav {
       // ((DOCK-2C2, the review of MOD-2C2's finding 3) The ⚠ memo lets the picture go with it, at once.)
       m.alertsMoved();
       m.spaceLeft();
+      // ((FIX-2Cz3, item 3; REV-FIX-2Cz's issue 4) And the filters, as follow() resets them: their visible set, the picture it
+      // was made from, the set drawn and the Health (its picture, its index, its boxes). Kept, rift's last picture stayed
+      // reachable through them for as long as the pane stayed.)
+      m.filters.reset();
       m.sel = null;
       m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
       return false;

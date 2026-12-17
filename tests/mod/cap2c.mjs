@@ -2577,15 +2577,20 @@ if (on()) {
     const x = w.byId("top-close");
     assert(x, "(c) pB's ✕ is there");
     // ((FIX-2Cz, item 4) What rift's view holds as he presses the ✕, held from here by WeakRef only (see "25 s on" below).)
-    const held = m => ({ layout: m.L, rawPic: m.rawPic, flowPic: m.flow?.pic, flowLayout: m.flow?.took, treeReal: m.treeReal, liveCounts: m.liveCounts, filesCache: m.filesCache, lifeWas: m.lifeWas, places: m.list?.P });
-    let want = held(w.monitor());
-    const missing = Object.entries(want).filter(([, v]) => !v || typeof v !== "object").map(([k]) => k);
+    // ((FIX-2Cz3, item 3; REV-FIX-2Cz's issue 5) The filters' too (their visible set, the picture it was made from, the Health,
+    // the set drawn: follow() resets them). And the WeakRefs taken as the ✕'s closeMine runs, of what the copy holds then: the
+    // ✕ doesn't run it at once, and the loop's answer on its way (seq 43) was taken in between, so refs taken at the press
+    // were of seq 42's objects, which seq 43 replaced whatever closeMine let go (the check passed by accident).)
+    const held = m => ({ layout: m.L, rawPic: m.rawPic, flowPic: m.flow?.pic, flowLayout: m.flow?.took, treeReal: m.treeReal, liveCounts: m.liveCounts, filesCache: m.filesCache, lifeWas: m.lifeWas, places: m.list?.P,
+      visible: m.filters?.last, filtersPic: m.filters?.lastPic, health: m.filters?.health, drawnSet: m.filters?.drawn });
+    const missing = Object.entries(held(w.monitor())).filter(([, v]) => !v || typeof v !== "object").map(([k]) => k);
     assert.deepEqual([missing, Number.isFinite(w.monitor().seq), w.monitor().run], [[], true, 7], `(c) (rift's view holds each of them as he presses the ✕, its seq and run too: ${JSON.stringify(missing)} missing; seq ${w.monitor().seq}, run ${w.monitor().run})`);
-    const refs = Object.fromEntries(Object.entries(want).map(([k, v]) => [k, new WeakRef(v)]));
-    want = null;
+    let refs = null, atClose = null;
+    { const m0 = w.monitor(), N = m0.nav, close0 = N.closeMine; N.closeMine = function (...a) { if (!refs) { const want = held(m0); atClose = { missing: Object.entries(want).filter(([, v]) => !v || typeof v !== "object").map(([k]) => k), seq: m0.seq }; refs = Object.fromEntries(Object.entries(want).filter(([, v]) => v && typeof v === "object").map(([k, v]) => [k, new WeakRef(v)])); } return close0.apply(this, a); }; }
     w.bubble(x, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 0, y: 0 }, modifiers: {} });
     w.bubble(x, "on_click", { click_count: 1, modifiers: {} });
     for (let n = 0; n < 6; n++) await w.frame(500);
+    assert(refs && atClose.missing.length === 0 && Number.isFinite(atClose.seq), `(c) (the ✕'s closeMine ran, rift's view holding each of them then: ${JSON.stringify(atClose)})`);
     assert.deepEqual([asked(w), w.h.closeSpace ?? [], soloTabs(w), w.monitor().state, recs(w).kB], [["pA"], [], ["tb9"], "lone", { pane: "pB", beside: null, at: 4 }],
       `(c) pB's ✕ with pA closing: pB never asked (alone in solo's only tab once pA's tab goes: no "Close space?"); it stays, saying so, showing nothing (${JSON.stringify(asked(w))}, ${JSON.stringify(w.h.closeSpace ?? [])})`);
     // ((FIX-2Co) And what it showed let go: no picture, no place among rift's Feed holders, and nothing of rift drawn again (the
@@ -2602,11 +2607,12 @@ if (on()) {
     {
       // (An empty one made again since holds nothing: the lone pane's draw lays out no rows; the files Inspector's describe
       // makes a FilesCache of no layout and no picture.)
-      const empty = { places: v => !v.order?.length, filesCache: v => [v.L, v.pic, v.out, v.rows, v.wL, v.rowsOwner].every(y => y == null) };
+      // ((FIX-2Cz3, item 3) The filters' Health made afresh by their reset holds no space, picture, index or box.)
+      const empty = { places: v => !v.order?.length, filesCache: v => [v.L, v.pic, v.out, v.rows, v.wL, v.rowsOwner].every(y => y == null), health: v => v.space == null && v.pic == null && v.tv == null && v.kept == null && !v.boxes?.size };
       const now = held(pm), still = Object.entries(now).filter(([k, v]) => v != null && !empty[k]?.(v)).map(([k]) => k);
       const left = Object.entries(refs).filter(([, r]) => r.deref() !== undefined).map(([k]) => k);
       for (let i = 0; i < 3 && left.length; i++) { await new Promise(r => setImmediate(r)); gcNow(); left.splice(0, left.length, ...Object.entries(refs).filter(([, r]) => r.deref() !== undefined).map(([k]) => k)); }
-      assert.deepEqual([still, left, pm.seq ?? null, pm.run ?? null], [[], [], null, null], `(c) 25 s on: nothing of rift kept by pB's copy (held now: ${JSON.stringify(still)}; of ${JSON.stringify(Object.keys(refs))}, held at the ✕ and by WeakRef only since: ${JSON.stringify(left)} still there; seq ${pm.seq}, run ${pm.run})`);
+      assert.deepEqual([still, left, pm.seq ?? null, pm.run ?? null], [[], [], null, null], `(c) 25 s on: nothing of rift kept by pB's copy (held now: ${JSON.stringify(still)}; of ${JSON.stringify(Object.keys(refs))}, held as the ✕'s closeMine ran (seq ${atClose.seq}) and by WeakRef only since: ${JSON.stringify(left)} still there; seq ${pm.seq}, run ${pm.run})`);
     }
     noErrors(w);
   }

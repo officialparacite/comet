@@ -1,0 +1,14 @@
+[
+ [
+  "FZ3L-0 comment only (must survive)",
+  "nav.js",
+  "      // reachable through them for as long as the pane stayed.)\n      m.filters.reset();",
+  "      // reachable through them for as long as the pane stayed: as follow() does.)\n      m.filters.reset();"
+ ],
+ [
+  "FZ3L-1 a lone pane's ✕ keeps the filters (d1d826fc: rift's last picture reachable through filters.lastPic and filters.health)",
+  "nav.js",
+  "      m.filters.reset();\n      m.sel = null;",
+  "      m.sel = null;"
+ ]
+]
