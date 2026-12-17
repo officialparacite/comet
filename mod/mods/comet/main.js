@@ -3430,6 +3430,10 @@ export class Monitor {
       // ((FP) An engine without Whole Mac (track unknown to it), or one standing aside for Herdr's own space mac: said.)
       const no = list ? null : noMac(a, "track");
       if (no) { this.macLost(no, cx); return; }
+      // ((FIX-2Cr, item 2; the review's "older" case of its issue 2) Its own list while Init's round is still to run (the round
+      // failed: serve answering this list but not the round's) names what the round will turn off too: only what this view
+      // draws already taken from it, as a click's answer then (macTrack).)
+      if (list && !round && macPending()) list = list.filter(t => (this.macTerms ?? []).includes(t));
       this.macTerms = list ?? [];
       // ((FIX-2Cc) comet.mac's list as comet-core answered it, no change stamped (nav.js macShare).)
       if (list && !round) macShare(list);
@@ -3468,7 +3472,11 @@ export class Monitor {
       // picture it changed, and with no picture yet (serve just started, a view waiting after a failed round) nothing else
       // drew it, so the row's dot stayed unlit for seconds while the hint said it was recorded, and a second click, which
       // the unlit dot invited, stopped it.)
-      if (list) { this.macTerms = list; this.macWhyOf(a); this.macSay(); this.macHold(); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.refresh({ insp: true }, cx); this.askNow?.(); return; }
+      // ((FIX-2Cr, item 2; REV-FIX-2Cq's issue 2) While Init's round is still to run (a view waiting after a failed round), the
+      // answer lists every terminal comet-core records, those the round will turn off too: only this terminal and what the view
+      // draws already taken from it. Taken whole, a click on rg lit npm too, which the round's retry turned off by itself 3 s
+      // on (10 s when comet-core can't be started).)
+      if (list) { this.macTerms = macPending() ? list.filter(t => t === T || (this.macTerms ?? []).includes(t)) : list; this.macWhyOf(a); this.macSay(); this.macHold(); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.refresh({ insp: true }, cx); this.askNow?.(); return; }
       // ((FIX-2Cr, item 1; REV-FIX-2Cq's issue 1) Not recorded: out of comet.mac's list, the round's KEEP and the layout's record
       // again, each that didn't name it before the ask. Left there, the kept layout back drew its dot lit for one to three
       // frames (main.js macStart reads the record while a round is to run, comet.mac's list when none is; the round writes its

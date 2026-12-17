@@ -458,6 +458,9 @@ LIST_SUITES["muts-fix2cq-live.json"] = "fix2ch.mjs"
 # ((FIX-2Cr, item 1; REV-FIX-2Cq's issue 1) A drop on Init whose answer failed taken back out of comet.mac's list, the round's KEEP
 # and the layout's record, each that didn't name it before the ask (main.js macTrack; nav.js macKeeps, macUnkeep: fix2ch.mjs 24).)
 LIST_SUITES["muts-fix2cr-drop.json"] = "fix2ch.mjs"
+# ((FIX-2Cr, item 2; REV-FIX-2Cq's issue 2) While Init's round is to run, a click's answer and the view's own list taken without
+# what the round will turn off: the clicked terminal and what the view draws already (main.js macTrack, macAsk: fix2ch.mjs 15, 25).)
+LIST_SUITES["muts-fix2cr-click.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

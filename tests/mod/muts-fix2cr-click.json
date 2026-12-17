@@ -1,0 +1,38 @@
+[
+ [
+  "FXR-10 comment only (must survive)",
+  "main.js",
+  "// ((FIX-2Cr, item 2; REV-FIX-2Cq's issue 2) While Init's round is still to run (a view waiting after a failed round), the",
+  "// ((FIX-2Cr, item 2; REV-FIX-2Cq's issue 2) While Init's round is still to run (a view that waits after a failed round), the"
+ ],
+ [
+  "FXR-11 a click's answer taken whole while a round is to run (ececf260's: npm lit, then turned off by the round)",
+  "main.js",
+  "this.macTerms = macPending() ? list.filter(t => t === T || (this.macTerms ?? []).includes(t)) : list;",
+  "this.macTerms = list;"
+ ],
+ [
+  "FXR-12 a click's answer while a round is to run: the clicked terminal alone (what the view drew dropped)",
+  "main.js",
+  "this.macTerms = macPending() ? list.filter(t => t === T || (this.macTerms ?? []).includes(t)) : list;",
+  "this.macTerms = macPending() ? list.filter(t => t === T) : list;"
+ ],
+ [
+  "FXR-13 a click's answer filtered with no round to run too",
+  "main.js",
+  "this.macTerms = macPending() ? list.filter(t => t === T || (this.macTerms ?? []).includes(t)) : list;",
+  "this.macTerms = list.filter(t => t === T || (this.macTerms ?? []).includes(t));"
+ ],
+ [
+  "FXR-14 the view's own list taken whole while a round is to run (macAsk, ececf260's)",
+  "main.js",
+  "      if (list && !round && macPending()) list = list.filter(t => (this.macTerms ?? []).includes(t));\n",
+  ""
+ ],
+ [
+  "FXR-15 the view's own list filtered with no round to run too (macAsk)",
+  "main.js",
+  "      if (list && !round && macPending()) list = list.filter(t => (this.macTerms ?? []).includes(t));\n",
+  "      if (list && !round) list = list.filter(t => (this.macTerms ?? []).includes(t));\n"
+ ]
+]
