@@ -94,5 +94,17 @@
   "main.js",
   "    else if (this.F) { this.F.glide = true; this.F.hglide = true; }\n",
   "\n"
+ ],
+ [
+  "FXY-17 item 4: nothing described, the History half's rows drawn as the last describe placed them (at once once the half is full: its next move jumps)",
+  "main.js",
+  "    else if (this.F) { this.F.glide = true; this.F.hglide = true; }\n",
+  "    else if (this.F) { this.F.glide = true; }\n"
+ ],
+ [
+  "FXY-18 item 5: drawnAgain keeps flowCatch's backFiles after its describe (the review's k2: every later return describes again)",
+  "main.js",
+  "    this.backFiles = false;\n    if (files && (held || dead)) this.F = this.filesDescribe(true);\n",
+  "    if (files && (held || dead)) this.F = this.filesDescribe(true);\n"
  ]
 ]

@@ -49,6 +49,9 @@
 //    their light) or none (rows placed at once as they passed, before the spell): the first frame back draws every files
 //    row on its top spring, and the next move (a file gone, the eight rows below it closing up) glides (15d4c43a: 0 of 24 on
 //    their springs, all 8 jump).)
+// ((FIX-2Cy, item 5; REV-FIX-2Cu's Lows) 11. two spells in one copy (the first with rows held for their light, the second with
+//    nothing held, dead or gone: no describe on its first frame back), and with History on a return with rows dead while
+//    away and one with nothing due: the first frame back draws every History row on its top spring.)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -563,6 +566,78 @@ if (on(10)) {
       `10. comet's own layout shown again after 3 s (${why}): the first frame back draws every files row on its top spring (${firstOn} of ${first.length}: main.js drawnAgain's filesDescribe(true), and F.glide on when nothing is described), so the next move glides like any other (${glided} of the ${moved.length} rows moved glide, the rest jump: Herdr glides a top only when the frame before drew its spring)`);
     noErrors(w);
   }
+}
+// ---- 11. (FIX-2Cy, item 5) two spells in one copy, and the History half's springs on the first frame back ------------------
+// (Picture SEQ at T over the 24 files of 6 and 10, file i touched at TIMES(i); with AGAIN the first six written again 40 ms
+// before T.)
+const picTimes = (T, seq, times, again = false) => {
+  const touches = new Map(Array.from({ length: 24 }, (_, i) => [MOVE(i), times(i)]));
+  if (again) for (let i = 0; i < 6; i++) touches.set(MOVE(i), T - 40 - 5 * i);
+  const list = [...touches].sort((a, b) => a[1] - b[1]);
+  const procs = [proc(NV, "nvim", { started: T0 - 300_000, at: list.at(-1)[0], trail: list.slice(-200), files: list.map(([p, t]) => [p, 1, t]), places: list.map(([p, t]) => [p, "write", t]) })];
+  const files = list.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
+  return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+};
+const hideFor = async (w, ms) => { H().win = { visible: false }; for (let t = 0; t < ms; t += 250) { await S.settle(); await S.advance(Math.min(250, ms - t)); await S.settle(); } H().win = {}; S.call(w.root, "event", cx => cx.notify()); await S.settle(); };
+if (on(11)) {
+  let described = 0;
+  const MP = MAIN.Monitor.prototype, d0 = MP.filesDescribe;
+  MP.filesDescribe = function (...a) { if (inRender()) described++; return d0.apply(this, a); };
+  const springOn = (w, id) => Boolean(w.byId(id)?.ops?.some(o => o[0] === "spring" && o[1] === "top"));
+  {
+    // (a. Two spells in one copy: in the first the rows written again are still held for their light as the window hides (the
+    // first frame back describes them: flowCatch's backFiles); in the second, a second on, nothing is held, dead or gone.)
+    const w = await world({ pics: [], history: "off", size: [1800, 1100], shared: { layout: "comet" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T0W = H().clock + 50, young = i => T0W - 1000 + 40 * i;
+    w.core.push(picTimes(T0W, 1, young));
+    for (let i = 0; i < 50; i++) await w.frame(50);
+    w.core.push(picTimes(H().clock + 50, 2, young, true));
+    for (let i = 0; i < 4 && m.pic?.seq !== 2; i++) await w.frame(50);
+    await w.frame(16);
+    assert(m.pic?.seq === 2 && m.filesHeldBack === true, `(as the window hides the first time, rows held for their light: seq ${m.pic?.seq}, held ${m.filesHeldBack})`);
+    await hideFor(w, 3000);
+    described = 0;
+    w.draw();
+    const first = described;
+    for (let i = 0; i < 20; i++) await w.frame(50);
+    assert(!m.filesHeldBack && !m.deadOnBack(), `(settled before the second spell: held ${m.filesHeldBack})`);
+    await hideFor(w, 1000);
+    described = 0;
+    w.draw();
+    const second = described;
+    judge(first === 1 && second === 0,
+      `11. two spells in one copy: the first frame back after the first (rows held for their light) describes the files rows once, after the second (nothing held, dead or gone) none`,
+      `11. two spells in one copy: the first frame back describes the files rows once after a spell with rows held for their light (${first}) and not at all after a later one with nothing held, dead or gone (${second}: main.js drawnAgain lets the first's backFiles go)`);
+    noErrors(w);
+  }
+  for (const due of ["dead", "none"]) {
+    // (b. History on: a row that dies moves its file to the History half's head; once the half is full (16 rows here) the rows
+    // in it move down a row each time, the new one placed on their way (files.js glideOK: placed at once). Files' lives end
+    // 250 ms apart from 0.5 s on. "dead": 18 end before the spell, two more while away (the first frame back describes for
+    // their rows, the half's rows moved since it hid); "none": 17 end, the window hiding just after the 17th's layout placed
+    // the full half at once, and nothing ends while away.)
+    const w = await world({ pics: [], history: 300, size: [1800, 1100], shared: { layout: "comet" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const N = due === "dead" ? 20 : 17, T0W = H().clock + 50, times = i => i < N ? T0W - 9500 + 250 * i : T0W - 1000 + 40 * i;
+    w.core.push(picTimes(T0W, 1, times));
+    if (due === "dead") while (H().clock < T0W + 4800) await w.frame(50);
+    else { for (let i = 0; i < 400 && !(H().clock > T0W + 4300 && m.F?.hglide === false); i++) await w.frame(16); }
+    const hist0 = w.ids(id => id.startsWith("files-hist:"));
+    assert(hist0.length > 0 && (due === "dead" || m.F?.hglide === false), `(the History half drawn as the window hides: ${hist0.length} rows, hglide ${m.F?.hglide})`);
+    await hideFor(w, due === "dead" ? 2000 : 1000);
+    described = 0;
+    w.draw();
+    const rows = w.ids(id => id.startsWith("files-hist:")), on = rows.filter(id => springOn(w, id)).length, inFirst = described, kept = rows.filter(id => hist0.includes(id)).length;
+    const what = due === "dead" ? "two rows dead while away (one describe)" : "nothing due (the rows from before the spell, its History half placed at once by its last layout)";
+    judge(rows.length > 0 && kept > 0 && on === rows.length && inFirst === (due === "dead" ? 1 : 0),
+      `11. History on, comet's own layout shown again with ${what}: its first frame draws the History half's ${rows.length} rows on their top springs`,
+      `11. History on, comet's own layout shown again with ${what}: the first frame back draws every History row on its top spring (${on} of ${rows.length}, ${kept} of them drawn as it hid, ${inFirst} describes: main.js filesDescribe's History half compared with no tops (AGAIN), drawnAgain's F.hglide on when nothing is described), so its next move glides`);
+    noErrors(w);
+  }
+  MP.filesDescribe = d0;
 }
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);
