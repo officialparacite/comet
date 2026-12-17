@@ -1,0 +1,38 @@
+[
+ [
+  "FVN-0 comment only (must survive): safeStep's note on a new step ending the last step's",
+  "main.js",
+  "    // ((FIX-2Cv, REV-FIX-2Ck's Medium) A new step ends the last step's note: the step back to off's, said under NOTE_MS",
+  "    // ((FIX-2Cv, REV-FIX-2Ck's Medium) A new step ends the last step's note: the step back to off's, said within NOTE_MS"
+ ],
+ [
+  "FVN-1 a step that comes on leaves the step back to off's note standing (4e1d8bee: off and on on one line)",
+  "main.js",
+  "    if (this.note?.text === SAFE_WORDS[0]) this.note = null;\n",
+  ""
+ ],
+ [
+  "FVN-2 a step ends every note, another one's too (a double-click's words gone at a step on)",
+  "main.js",
+  "    if (this.note?.text === SAFE_WORDS[0]) this.note = null;",
+  "    if (this.note) this.note = null;"
+ ],
+ [
+  "FVN-3 only the step back to off ends the last step's note",
+  "main.js",
+  "    if (this.note?.text === SAFE_WORDS[0]) this.note = null;",
+  "    if (step === 0 && this.note?.text === SAFE_WORDS[0]) this.note = null;"
+ ],
+ [
+  "FVN-4 a step straight to 2 leaves the off note standing",
+  "main.js",
+  "    if (this.note?.text === SAFE_WORDS[0]) this.note = null;",
+  "    if (step !== 2 && this.note?.text === SAFE_WORDS[0]) this.note = null;"
+ ],
+ [
+  "FVN-5 a step that comes on says its words as the line's note again (the words twice)",
+  "main.js",
+  "    else if (step > 0) this.showHint(true);\n  }",
+  "    else if (step > 0) { this.say(SAFE_WORDS[step], cx); this.note.soft = true; }\n  }"
+ ]
+]

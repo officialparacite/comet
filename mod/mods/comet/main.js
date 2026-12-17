@@ -2516,6 +2516,10 @@ export class Monitor {
     // ((P4) Said on the hint line's left as a soft note: the words of a part under the pointer (a row's full name) win.)
     // ((PC-2Ce) Only the step back to off: while a step is on, hintNow draws its words at the line's right end, so the
     // note said them twice on one line (dim left, amber right); the line drawn again at once for them.)
+    // ((FIX-2Cv, REV-FIX-2Ck's Medium) A new step ends the last step's note: the step back to off's, said under NOTE_MS
+    // before a step came on, stayed on the line's left beside that step's amber words ("Safety limit off: …" and "Safety
+    // limit on: …" on one line, up to 6 s). A note about anything else stays.)
+    if (this.note?.text === SAFE_WORDS[0]) this.note = null;
     if (step === 0 && was > 0) { this.say(SAFE_WORDS[0], cx); this.note.soft = true; }
     else if (step > 0) this.showHint(true);
   }
