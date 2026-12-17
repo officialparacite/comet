@@ -1,0 +1,14 @@
+[
+ [
+  "FX3F-0 comment only (must survive)",
+  "nav.js",
+  "  // ((FIX-2Cx, item 5 (c)) And the layout's kept narrowing of the spaces it followed the mark away from (comet.left).)\n",
+  "  // ((FIX-2Cx, item 5 (c)) And the layout's kept narrowing of the spaces it followed the mark off (comet.left).)\n"
+ ],
+ [
+  "FX3F-1 a quit keeps comet.left (the review's mq: the layout following RAM's marks back to rift after Herdr's next start tracked T3 from before the quit: 40b)",
+  "nav.js",
+  "  if (leftOver(shared(LEFT))) { for (const id of Object.keys(leftSpaces())) places.add(id); setShared(LEFT, null); }\n",
+  "\n"
+ ]
+]

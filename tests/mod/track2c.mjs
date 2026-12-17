@@ -4288,6 +4288,7 @@ if (on(39)) {
 // (nothing drawn from it: the next mark's new stamp kept it from counting). The layout on rift tracking T3 and searching rg,
 // ← RAM (its record kept with that narrowing), every copy ended (a quit); Herdr's next start: once the first comet copy of the
 // new VM has started, comet.layout holds nothing, and the layout shows no space and no search. Fails on ececf260.)
+// ((FIX-2Cx3, item 6) 40b: the same for comet.left, the living layout's kept track of a space it left (below).)
 if (on(40)) {
   const { w, all, m } = await open("layout", { scene: { rg: true } });
   await busy(w, all, 300, { rg: true });
@@ -4306,6 +4307,42 @@ if (on(40)) {
   assert((w2.h.shared.get("comet.layout") ?? null) === null && !L2.space && L2.filters.good === "", `40: a quit, then Herdr's next start: comet.layout no longer keeps the layout's view or its search (ececf260: ${JSON.stringify(w2.h.shared.get("comet.layout") ?? null)}), the layout shows no space and no search`);
   noErrors(w2);
   pass("40: a quit forgets comet.layout: after Herdr's next start, Herdr's saved values hold nothing of the layout's view kept through its last switch (its search, its track)");
+  // ((FIX-2Cx3, item 6; REV-FIX-2Cx's Nit 6, its probe 92) And comet.left (nav.js freshForget's line for it, which no check judged):
+  // the living layout on rift tracking T3, nothing else narrowing it, follows RAM's move to Init (comet.left keeps T3's track for
+  // rift); a quit with Herdr's values as the living copy left them (its end at the quit never ran: Herdr killed, say); Herdr's next
+  // start; RAM marks Init (the layout follows) and then rift: the layout on rift tracks nothing in any frame. With freshForget's
+  // comet.left line taken out it tracked "&3 sleep 10" from before the quit in every frame.)
+  {
+    const { w, all, m } = await open("layout", { scene: { rg: true } });
+    await busy(w, all, 300, { rg: true });
+    await dropOnButton(all);
+    await busy(w, all, 300, { rg: true });
+    S.setShared("comet.mark", { space: "mac", at: Date.now() }); S.setShared("comet.track", null);
+    await all(); await all(10); await all(300);
+    assert(m.space?.id === "mac" && w.h.shared.get("comet.left")?.spaces?.[RIFT]?.track?.terminal === T3, `(40b: the living layout followed RAM's move to Init, comet.left keeping T3's track for rift: ${JSON.stringify(w.h.shared.get("comet.left"))})`);
+    const kept = Object.fromEntries(["comet.mark", "comet.track", "comet.layout", "comet.open", "comet.left", "comet.mac", `comet.place.${RIFT}`].map(k => [k, w.h.shared.get(k) ?? null]));
+    const later = H().clock + 60_000;
+    const w2 = await world({ fresh: true, clock: later, pics: [scene(1, later, { rg: true })], size: [1800, 1100], claim: false, opened: [RIFT], panes: [TERM(1), TERM(3)], focused: FOCUS, shared: kept });
+    const all2 = draws(w2, []);
+    await all2(10); await all2(10); await all2(50);
+    const L2 = w2.monitor();
+    assert(!L2.space && (w2.h.shared.get("comet.left") ?? null) === null, `(40b: Herdr's next start: the layout shows no space, comet.left holds nothing: ${JSON.stringify(w2.h.shared.get("comet.left") ?? null)})`);
+    S.setShared("comet.mark", { space: "mac", at: Date.now() });
+    await all2(); await all2(10); await all2(300);
+    S.setShared("comet.mark", { space: RIFT, at: Date.now() });
+    const bad = [];
+    let n = 0;
+    for (let t = 0; t < 1000; t += 50) {
+      if (t % 250 === 0) { w2.seq = (w2.seq ?? 1) + 1; w2.core.push(scene(w2.seq, H().clock, { rg: true })); }
+      await all2(50);
+      if (L2.space?.id !== RIFT) continue;
+      n++;
+      if ((L2.tracked() || byIdIn(w2.root, "top-track")) && bad.length < 3) bad.push(`at ${t} ms: tracking ${L2.tracked()?.terminal ?? "nothing"}${byIdIn(w2.root, "top-track") ? ` (chip "${text(byIdIn(w2.root, "top-track")).slice(0, 30)}")` : ""}`);
+    }
+    assert(n >= 15 && !bad.length && (w2.h.shared.get("comet.track") ?? null) === null, `40b: the living layout tracking T3 on rift followed RAM's move to Init, a quit (its end never ran), Herdr's next start, RAM marked Init and then rift: the layout on rift tracks nothing in ${n} frames, comet.track none (${bad.join("; ") || JSON.stringify(w2.h.shared.get("comet.track") ?? null)})`);
+    noErrors(w2);
+  }
+  pass("40b: a quit forgets comet.left too: after Herdr's next start, the layout following RAM's marks back to a space it had left tracks nothing it tracked before the quit");
 }
 
 console.log(`\n${passed} passed`);
