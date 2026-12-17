@@ -2150,5 +2150,55 @@ if (on(25)) {
   pass("25: in the wait after a failed round, a click's answer and the view's own list light only what was clicked and what the view drew already, never a terminal the round then turns off");
 }
 
+// ---- 26. (FIX-2Cr, item 7; REV-FIX-2Cq's issue 5, its probe A5) a layout come to Init live draws nothing from comet.mac's list -----
+// (macStart starts the layout back on its kept view of Init from comet.mac's list when no round is to run, but not a layout come
+// to Init live, whose record the loop seeded from that list (macSeeded): RAM's Clear of the mark on Init turns Init's terminals
+// off (its initForget) and leaves comet.mac's list as it was, so the layout opened on Init marked again would light T4's dot from
+// that stale list for a call (the review's probe A5, with the guard planted). The layout on Init recording T4, ← RAM, RAM's Clear on
+// Init, Init marked again on RAM, the layout shown, every comet-core call 15 ms: each frame judged every 5 ms from its first: T4
+// never lit, npm never at work; comet-core records nothing. A guard: it passes on ececf260 and fails without the guard.)
+if (on(26)) {
+  const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS, shared: { "comet.mark": { space: MACID, at: 1 } } });
+  w.h.terminals = RECS;
+  w.core.tracks.push(T4);
+  let views = [w.root];
+  const all = draws(w, () => views);
+  await all(10); await all(10);
+  for (let t = 0; t < 500; t += 50) { did(w, T4); await all(50); }
+  assert(drawn(w.root).live.includes(NPM), `(26: the layout on Init draws T4's npm at work: ${JSON.stringify(drawn(w.root))})`);
+  await S.closeCopy(w.root);
+  views = [];
+  await all(100);
+  // (RAM's Clear on Init (its main.js cometMark: close --space mac, the mark cleared; comet.js initForget turns T4 off), comet.mac
+  // as it was; then RAM marks Init again: open --space mac, then the mark.)
+  w.core.open.delete(MACID);
+  S.setShared("comet.mark", null);
+  w.core.tracks.length = 0;
+  await all(200);
+  w.core.open.set(MACID, H().clock);
+  S.setShared("comet.mark", { space: MACID, at: Date.now() });
+  await all(200);
+  assert((w.h.shared.get("comet.mac")?.terms ?? []).includes(T4) && !w.core.tracks.length, `(26: comet.mac still lists T4, comet-core records nothing: ${JSON.stringify({ mac: w.h.shared.get("comet.mac"), tracks: w.core.tracks })})`);
+  for (const k of ["track", "open", "next", "always", "close"]) w.core.sleep[k] = 15;
+  const L2 = S.open(w.mod.main.default, {}), lm = L2.monitor;
+  views = [L2];
+  const bad = [];
+  let frames = 0, rows = 0;
+  for (let t = 0; t < 400; t += 5) {
+    did(w, T4);
+    await all(5);
+    if (lm.space?.id !== MACID) continue;
+    frames++;
+    const d = drawn(L2);
+    rows = Math.max(rows, d.rows);
+    if ((d.lit.includes(T4) || d.live.includes(NPM)) && bad.length < 3) bad.push(`at ${t + 5} ms${lm.pic ? "" : ", no picture yet"}: lit ${JSON.stringify(d.lit)}, live ${JSON.stringify(d.live)} (its list ${JSON.stringify(lm.macTerms)})`);
+  }
+  for (const k of ["track", "open", "next", "always", "close"]) delete w.core.sleep[k];
+  assert(frames > 40 && rows > 0, `(26: the layout drew Init: ${frames} frames, its running commands drawn)`);
+  assert(!bad.length && !w.core.tracks.length, `26: the layout opened on Init marked again after RAM's Clear on Init (comet.mac's list stale): T4 never lit, npm never at work (${bad.join("; ") || "ok"})`);
+  noErrors(w);
+  pass("26: a layout come to Init live, with no round to run, draws nothing from comet.mac's list (its record seeded from it): after RAM's Clear on Init and a new mark, no frame lights a terminal comet-core no longer records");
+}
+
 console.log(`fix2ch: ${passed} passed`);
 process.exit(0);

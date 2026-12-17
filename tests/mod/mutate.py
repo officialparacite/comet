@@ -475,6 +475,10 @@ LIST_SUITES["muts-fix2cr-redrop-cap.json"] = "cap2c.mjs"
 LIST_SUITES["muts-fix2cr-gone.json"] = "track2c.mjs"
 # ((FIX-2Cr, item 6; the lead's call) A quit forgets comet.layout (nav.js freshForget: track2c.mjs 40).)
 LIST_SUITES["muts-fix2cr-quit.json"] = "track2c.mjs"
+# ((FIX-2Cr, item 7; REV-FIX-2Cq's issue 5) The two guards no suite checked: macStart's for a layout come to Init live (main.js:
+# fix2ch.mjs 26) and layoutLeft keeping the chips and the comet count (nav.js: track2c.mjs 37).)
+LIST_SUITES["muts-fix2cr-guards.json"] = "fix2ch.mjs"
+LIST_SUITES["muts-fix2cr-guards-track.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

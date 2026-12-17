@@ -3607,7 +3607,8 @@ if (on(36)) {
 // and rg picked; ← RAM; a pane P docked on rift (its own pick), showing T3 tracked and the search as the layout left them;
 // P's search changed to "sleep"; P closed (a) by Herdr (main.js close), (b) by its ✕ (nav.js closePane); the layout back 1 s
 // on, every frame judged from its first: T3 tracked, its chip drawn, nothing of T1 drawn while T1 is busy (the narrowed view),
-// its own search "rg" (and, once a picture shows, its pick), none of P's "sleep". (c) The layout living on rift the whole
+// its own search "rg" (and, once a picture shows, its pick), none of P's "sleep"; ((FIX-2Cr, item 7) its kind chip and comet count
+// too, as it left them). (c) The layout living on rift the whole
 // time: P's ✕ leaves the track and the chip in it, and ← RAM and back still tracks T3. Guards, each forgetting the track with
 // P: (d) the layout left on Init and rift marked on RAM afterwards (no layout copy drew rift under that mark): T3 let go on P,
 // P closed by Herdr, (d2) by its ✕: the layout back on rift tracks nothing; (e) (a)'s scene with T1 let go on P (his drop
@@ -3689,6 +3690,7 @@ if (on(37)) {
       continue;
     }
     const onInit = how === "d" || how === "d2", live = how === "c";
+    let left37 = null;
     const { w, m } = await open("layout", { scene: { rg: true }, ...(onInit ? { shared: { "comet.mark": { space: "mac", at: 1 } } } : {}), ...(live ? { shared: { "comet.panes": PANE_REC }, panes: [TERM(1), PANE, TERM(3)] } : {}) });
     let P = live ? S.open(w.mod.main.default, { dock: "tok1" }, "p50") : null;
     w.views = P ? [w.root, P] : [w.root];
@@ -3699,8 +3701,13 @@ if (on(37)) {
       await dropOnButton(all);
       await search(w.root, all, "rg");
       S.call(w.root, "event", cx => m.select(`circle:${RG}`, cx)); await all(); await all(10);
+      // ((FIX-2Cr, item 7; REV-FIX-2Cq's issue 5) A kind chip and a comet count too: the layout's switch keeps all of its narrowing
+      // (nav.js layoutLeft), not its search and pick alone.)
+      S.call(w.root, "event", cx => m.filters.chip("read", cx)); await all(); await all(10);
+      S.call(w.root, "event", cx => m.filters.fewer(cx)); await all(); await all(10);
       await busy(w, all, 300, { rg: true });
-      assert(m.space?.id === RIFT && m.tracked()?.terminal === T3 && byIdIn(w.root, "top-track") && m.filters.good === "rg" && m.sel === `circle:${RG}`, `(37${how}: the layout on rift tracks T3, searches rg, rg picked: ${said(m)})`);
+      left37 = { kinds: m.filters.kinds, count: m.filters.count };
+      assert(m.space?.id === RIFT && m.tracked()?.terminal === T3 && byIdIn(w.root, "top-track") && m.filters.good === "rg" && m.sel === `circle:${RG}` && left37.kinds?.includes("read") && Number.isInteger(left37.count), `(37${how}: the layout on rift tracks T3, searches rg, rg picked, 👁 on, a comet fewer: ${said(m)} ${JSON.stringify(left37)})`);
     } else assert(m.space?.id === "mac", `(37${how}: the layout on Init: ${said(m)})`);
     if (live) {
       // ((c) The layout living on rift: P's ✕.)
@@ -3755,6 +3762,7 @@ if (on(37)) {
         if (x.length) return `T1 drawn: ${x.join(", ")}`;
       } else if (mm.tracked() || byIdIn(u, "top-track")) return `tracking ${JSON.stringify(mm.tracked())}`;
       if (!onInit && mm.filters.good !== "rg") return `its search ${JSON.stringify(mm.filters.good)} (P's was "sleep"; the layout's "rg")`;
+      if (!onInit && (JSON.stringify(mm.filters.kinds) !== JSON.stringify(left37.kinds) || mm.filters.count !== left37.count)) return `its chips ${JSON.stringify(mm.filters.kinds)} and comet count ${mm.filters.count} (the layout left ${JSON.stringify(left37)})`;
       if (!onInit && t >= 300 && mm.pic && mm.sel !== `circle:${RG}`) return `its pick ${JSON.stringify(mm.sel)}`;
       return null;
     });

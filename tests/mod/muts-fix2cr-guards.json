@@ -1,0 +1,14 @@
+[
+ [
+  "FXR-70 comment only (must survive)",
+  "main.js",
+  "  // seeded from comet.mac's list as it came: the loop's macSeeded; it draws what comet-core lists as it answers, as before).",
+  "  // seeded from comet.mac's list as it came: the loop's macSeeded; it draws what comet-core lists as it answers, as ever)."
+ ],
+ [
+  "FXR-71 macStart takes comet.mac's list for a layout come to Init live too (the review's mutseed: npm lit for a call after RAM's Clear on Init and a new mark)",
+  "main.js",
+  "    return !this.macSeeded && Array.isArray(shared(MAC_CHANGED)?.terms) ? macTermsShared() : null;",
+  "    return Array.isArray(shared(MAC_CHANGED)?.terms) ? macTermsShared() : null;"
+ ]
+]
