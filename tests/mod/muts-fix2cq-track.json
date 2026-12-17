@@ -18,12 +18,6 @@
   "return Boolean(r && t && t.space === id); };"
  ],
  [
-  "FXQ-13 the layout's view counted under any stamp of the mark (the bare mark)",
-  "nav.js",
-  "  return Number(v.mark) === (Number(mk?.at) || 0) ? v : null;",
-  "  return v;"
- ],
- [
   "FXQ-14 the layout's end at a switch keeps no narrowing",
   "nav.js",
   "  setShared(LAYOUT_VIEW, { ...rec, narrows, at: Date.now() });",

@@ -12,6 +12,5 @@
  ["FXI-11 Init's next view opens and asks pictures before its round (the loop's gate gone)", "main.js", "      if (isMac(this.space?.id) && macPending()) {\n        const g = this.macGated();\n", "      if (false) {\n        const g = this.macGated();\n"],
  ["FXI-12 Init's list asked before the round (macAsk's gate gone)", "main.js", "      const g = this.macGated();\n      let a = null, list = null, round = false;", "      const g = null;\n      let a = null, list = null, round = false;"],
  ["FXI-13 a drop on Init asked on before the view's own round's offs", "main.js", "      const g = this.macGate?.live ? this.macGate.p : null;\n", "      const g = null;\n"],
- ["FXI-14 a drop on Init not spared by a round of the view's end (macKeep gone) (re-aimed FIX-2Cx: its line changed)", "main.js", "      macKeep(T);\n", "\n"],
- ["FXI-15 Init's next view draws the terminals as comet-core sent them while its round runs (its list not taken as none) (re-aimed FIX-2Cq: its line changed)", "main.js", "    if (this.macTerms == null) this.macTerms = this.macStart() ?? [];\n", "\n"]
+ ["FXI-14 a drop on Init not spared by a round of the view's end (macKeep gone) (re-aimed FIX-2Cx: its line changed)", "main.js", "      macKeep(T);\n", "\n"]
 ]

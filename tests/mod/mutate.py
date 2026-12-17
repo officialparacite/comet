@@ -517,6 +517,9 @@ LIST_SUITES["muts-fix2cx3-dead.json"] = "fix2ch.mjs"
 # ((FIX-2Cx3, item 6; REV-FIX-2Cx's Nit 6) A quit forgets comet.left, the layout's kept narrowing and track of the spaces it followed
 # the mark away from (nav.js freshForget: track2c.mjs 40b). RAM keeping comet.left's own stamp as it edits it is RAM's RX-13.)
 LIST_SUITES["muts-fix2cx3-quit.json"] = "track2c.mjs"
+# ((FIX-2Cx3, item 7; REV-FIX-2Cx's issues 9 and 10) muts-fix2cx-retired.json: FXG-2's words corrected; FXI-15 (muts-fix2ch-init.json)
+# retired as equivalent, and FXQ-13 (muts-fix2cq-track.json) with why: the stamp check it drops decides nothing a person reaches
+# but a pane's end inside two of comet's own moves made with no frame between. Not a list mutate.py runs.)
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

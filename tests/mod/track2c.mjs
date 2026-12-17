@@ -52,8 +52,10 @@ const ONLY = process.env.TRACK2C_ONLY ? new Set(process.env.TRACK2C_ONLY.split("
 const on = n => ONLY === null || ONLY.has(n);
 // (TRACK2C_PART: only these parts of section 5, 6 or 7, "a,d"; section 7's are t (the layout, tracked), s (a search), p (a pane).)
 const PARTS = process.env.TRACK2C_PART ? new Set(process.env.TRACK2C_PART.split(",")) : null, part = x => PARTS === null || PARTS.has(x);
-let passed = 0;
+let passed = 0, skipped = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+// ((FIX-2Cx3, item 7) A check not run, said on its own line and counted apart from the passes.)
+const skip = what => { skipped++; console.log(`SKIP (not a pass): ${what}`); };
 const H = () => globalThis.__cometHost;
 const FOLDER = riftSpace().folder;
 const START = 1796731733998, T1 = "w1:p1", T3 = "w1:p3", SSH = "1@1/ssh", SCP = "1@1/scp", SLEEP = "3@1/sleep", RG = "3@1/rg", KEY = "~/.ssh/id_ed25519";
@@ -3928,8 +3930,11 @@ if (on(38)) {
     assert(done, `(38: RAM's ${action} of ${id} ended)`);
     return notes;
   };
+  // ((FIX-2Cx3, item 7; REV-FIX-2Cx's Nit 8) The scenes that run RAM's own code (RAM_DIR's) pass apart from the rest of 38, and without
+  // RAM_DIR each is a SKIP line of its own after 38's PASS, counted in the suite's last line: a SKIP inside 38's PASS read as checked.)
+  const RAM38 = ["ru", "ru2", "rc", "rq"], ran38 = [], skip38 = [];
   for (const how of (process.env.TRACK2C_38 ?? "a,b,c,d,e,f,g,clr,mv,gc,live,lt,ut,lc,ls,lv,lp,lpt,ru,ut2,ru2,sw1,sw2,lv1,rn,rp,rc,rq").split(",")) {
-    if ((how === "ru" || how === "ru2" || how === "rc" || how === "rq") && !process.env.RAM_DIR) { console.log(`SKIP (not a pass): 38${how} needs RAM_DIR (a RAM archive) for RAM's ${how === "rc" || how === "rq" ? "moves and Clear" : "Stop tracking in comet"}`); continue; }
+    if (RAM38.includes(how) && !process.env.RAM_DIR) { skip38.push(how); continue; }
     const live = how === "f", shared0 = how === "e" || live || how === "lp", cleared = how === "clr" || how === "mv" || how === "gc" || how === "lv";
     const retrack = how === "ut2" || how === "ru2", untracks = how === "ut" || how === "ru" || retrack;
     const tracks = ["lt", "ut", "lc", "ls", "lpt", "ru", "ut2", "ru2", "rn", "rp", "rc", "rq"].includes(how), lives = ["live", "lt", "ut", "lc", "ls", "lv", "lp", "lpt", "ru", "ut2", "ru2", "lv1", "rn", "rp", "rc", "rq"].includes(how), withP = live || untracks;
@@ -4215,8 +4220,11 @@ if (on(38)) {
     assert(n >= 25 && !bad.length && (shared0 || (cleared ? !(pl?.find || pl?.kinds || pl?.sel || pl?.count) : pl?.find === "rg" && pl?.kinds?.includes("read") && pl?.count === left.count && pl?.sel === left.sel)), `38${how}: ${{ a: "← RAM, RAM moved the mark to Init and back to rift (the review's B1n)", b: "← RAM, RAM's moves, P docked on rift and closed by Herdr (B1)", clr: "← RAM, RAM's Clear of rift and rift marked again, P docked on rift and closed by Herdr", mv: "← RAM, RAM's moves, RAM's Clear of rift and rift marked again, P docked on rift and closed by Herdr", gc: "← RAM, P docked on Init, RAM's Clear of rift and rift marked again, P picked rift and Herdr closed it", live: "the living layout followed RAM's move to Init, P docked on rift searched sleep and Herdr closed it, the mark back (the review's probe 90 live)", lt: "the living layout tracking T3 followed RAM's move to Init (the track cleared) and back", ut: "the living layout tracking T3, P beside it on rift, comet's own move to Init, his ✕ on P's chip, Herdr closed P, the mark back", ru: "the living layout tracking T3, P beside it on rift, comet's own move to Init, RAM's Stop tracking in comet on T3 (RAM_DIR's own code), Herdr closed P, the mark back", ut2: "the living layout tracking T3, P beside it on rift, comet's own move to Init, T1 let go on P, his ✕ on P's chip, Herdr closed P, the mark back", ru2: "the living layout tracking T3, P beside it on rift, comet's own move to Init, T1 let go on P, RAM's Stop tracking in comet on T1 (RAM_DIR's own code), Herdr closed P, the mark back", sw1: "← RAM, P docked on rift searched sleep, Q docked on rift, Herdr closed both, the layout shown", sw2: "← RAM, P docked on rift searched sleep, picked Init and rift again in its @ list, Herdr closed it, the layout shown", lv1: "the living layout followed RAM's move to Init, P docked on rift searched sleep, Q docked on rift, Herdr closed both, the mark back", rn: "the living layout tracking T3 followed RAM's move to Init, ← RAM, the layout shown on Init, RAM marked rift", rp: "the living layout tracking T3 followed RAM's move to Init, ← RAM, P docked on rift searched sleep and Herdr closed it, the layout shown on Init, RAM marked rift", rc: "the living layout tracking T3 followed RAM's move to Init, ← RAM, RAM's Clear of Init, the layout shown on no space, RAM marked rift (RAM_DIR's own moves and Clear)", rq: "the living layout tracking T3 followed RAM's move to Init, RAM's Clear of Init and its mark of rift back to back, no frame of the layout's between (RAM_DIR's own code)", ls: "the living layout tracking T3 followed RAM's move to Init, ← RAM, RAM marked rift, the layout shown", lv: "the living layout followed RAM's move to Init, ← RAM, RAM marked rift and cleared it, rift marked again, P docked there and closed by Herdr, the layout shown", lp: "the living layout followed RAM's move to Init, P docked on rift searching sleep lives on, the mark back", lpt: "the living layout tracking T3 followed RAM's move to Init, P docked on rift lives on, the mark back", lc: "the living layout tracking T3 followed RAM's move to Init, RAM's Clear of Init (to no space), rift marked again", c: "the layout living on, the mark moved to Init and back", d: "a guard: ← RAM and back, no move", e: "a guard: ← RAM, P docked on rift searching sleep, RAM's moves while P lives on", f: "a guard: the layout and P on rift, P searching sleep, the mark moved to Init and back", g: "← RAM, P docked on Init, RAM's moves, P picked rift" }[how]}: the layout back on rift ${shared0 ? "draws P's search (the views share one narrowing while a pane is open: left as it is)" : cleared ? "starts plain from its first frame: no search drawn, no chip on, no pick, every comet; rift's place keeps none of it" : `draws its narrowing as he left it from its first frame: its search, 👁 on, its comet count, rg picked once a picture shows; rift's place keeps them${how === "lt" ? "; tracking T3, its chip drawn" : tracks ? "; tracking nothing, no chip" : ""}`} (${bad.join("; ") || JSON.stringify(pl)})`);
     if (tracks) assert(how === "lt" ? trNow?.terminal === T3 && Number(trNow.at) === Number(tr0.at) : trNow === null, `38${how}: comet.track after the layout came back: ${JSON.stringify(trNow)} (${how === "lt" ? "T3's, with the stamp it had" : "none"})`);
     noErrors(w);
+    if (RAM38.includes(how)) ran38.push(how);
   }
   pass("38: the mark's moves keep each space as he left it: after RAM moved the mark off rift and back (a pane docked there and closed meanwhile, or none), or the living layout followed it away and back, or a pane living on picked rift, the layout on rift draws its search, chips, pick and comet count as he left them, as ← RAM and back with no move does; after RAM's Clear of rift, plain; while a pane on rift lives on, the layout draws the pane's narrowing, as before");
+  if (ran38.length) pass(`38${ran38.join(", ")}: RAM's own Stop tracking in comet, moves and Clear, compiled from RAM_DIR's source: no track he ended, or the copy that kept it ended with, comes back`);
+  for (const how of skip38) skip(`38${how} needs RAM_DIR (a RAM archive) for RAM's ${how === "rc" || how === "rq" ? "moves and Clear" : "Stop tracking in comet"}: not run`);
 }
 
 // ---- 39. ((FIX-2Cr, item 5; the lead's call, Dec 17 2026, told to him as ours) a space Herdr closes ends its tracks -------------
@@ -4345,4 +4353,4 @@ if (on(40)) {
   pass("40b: a quit forgets comet.left too: after Herdr's next start, the layout following RAM's marks back to a space it had left tracks nothing it tracked before the quit");
 }
 
-console.log(`\n${passed} passed`);
+console.log(`\n${passed} passed${skipped ? `, ${skipped} skipped (not passes)` : ""}`);
