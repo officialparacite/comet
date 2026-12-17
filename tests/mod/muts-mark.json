@@ -102,9 +102,9 @@
   "const at = list[0];"
  ],
  [
-  "a move leaves the old pane (re-aimed TRACK-2C: its line changed)",
+  "a move leaves the old pane (re-aimed TRACK-2C: its line changed) ((FIX-2Cz) re-aimed: the dock's note from its parts, nav.js paneNote and dockNote)",
   "nav.js",
-  "    if (this.shut(mine, cx)) { shutDone(mine); this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }\n    else { this.moving = 0; if (this.shutWhy) paneNote(made, `The comet pane in ${place} stays: Herdr didn't close it (${this.shutWhy})`); }\n  }",
+  "    if (this.shut(mine, cx)) { shutDone(mine); this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }\n    else { this.moving = 0; if (this.shutWhy) paneNote(made, { stays: [[place, this.shutWhy]] }); }\n  }",
   "  }"
  ],
  [

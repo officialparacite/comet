@@ -553,6 +553,9 @@ LIST_SUITES["muts-fix2cz-heldf.json"] = "show5.mjs"
 # point draws nothing of the old space from its first frame and asks comet-core nothing more of it (main.js dropped, the
 # render's blank frame, seenAgain, follow's redraw): cap2c.mjs 11.)
 LIST_SUITES["muts-fix2cz-first.json"] = "cap2c.mjs"
+# ((FIX-2Cz, item 3; REV-FIX-2Co's issue 2) A dock's note on its new pane says what stayed and what closed first, whole at
+# his pane widths (nav.js paneNote's parts, dockNote; capTo's capRefused and capGone): cap2c.mjs 35.)
+LIST_SUITES["muts-fix2cz-note.json"] = "cap2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
