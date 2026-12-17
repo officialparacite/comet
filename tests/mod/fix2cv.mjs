@@ -77,6 +77,10 @@
 //          touched since its cut (flow.js wire): cv3-uncut's scene under fix2cv cut's judge, no cut cable back up without a
 //          touch since, gone by its fade's end; and with a touch the cap held back, no cable back for it. (3b429241: old-1
 //          0.30 to 1.00 in one frame at a recount with a place free, lit about 1.3 s; ececf260 lets it fade.)
+//   lag    (the review's Low) A step's 3 s hold of the hint line counts from the first frame its amber words are drawn (main.js
+//          hintNow; safeStep, safeHeld hold till then): the lag standing and the pointer on a row as a step comes on, then
+//          leaving (or resting past HINT_REST_MS): the amber words for 3 s from then, then the lag back. (3b429241: never
+//          drawn while the lag lasted.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -1348,6 +1352,65 @@ if (on("uncut")) {
   for (const x of seen) console.log(`(uncut) ${x.what}: ${x.cuts} cut cables; old-1 drawn whole again after its cut in ${x.lit} draws${x.off.length ? `; off: ${x.off.slice(0, 2).join("; ")}` : ""}`);
   assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 3).join("; ")}`), [], `(uncut) a cut cable, a recount giving it a place mid-fade, never back up without a touch since its cut that it carries, gone by its fade's end`);
   pass(`(uncut) the cap full, cat-a's alert cutting old-1 and a place freed mid-fade (k-61's fade ending): old-1 never back up with no touch since, nor for a touch the cap held back, its fade run out by ${FLm.GONE_MS} ms after its cut`);
+}
+
+// ---- lag: a step's 3 s counted from the first frame its words are drawn (REV-FIX-2Cv2's Low) ----
+// (The review's H1: a pane docked beside its terminal, tree mode, at 540, 565, 754 and 900 px; comet-core slow (main.js
+// fail: the lag words standing, its next ask waiting 20 s), the pointer on src/f3.rs's row (its words too long for the room
+// beside step 1's) as step 1 comes on; the pointer leaves 4 s later. And at 565 px the pointer resting on the row past
+// HINT_REST_MS instead (the bar back to its idle words then, main.js hintWatch). By the drawn text at every frame, 100 ms
+// apart: his pointing keeps the line while it lasts (no amber words); from the frame it ends, step 1's amber words for
+// 3 s (the lead's figure) and no lag words; then the lag words, still true, on the whole line again. (3b429241: the hold
+// counted from the step ran out under his pointing, and the lag took the line: the amber words never drawn, 16 s on.))
+if (on("lag")) {
+  const W = main.SAFE_WORDS, HOLD = 3000, REST = main.HINT_REST_MS;
+  const D = await import(modFile("draw"));
+  const WIDTHS = (process.env.FIX2CV_LAG_WIDTHS ?? "540,565,754,900").split(",").map(Number);
+  const built = n => !n ? "" : typeof n === "string" ? n : (n.kids ?? []).map(built).join("");
+  const looks = w => ({ ht: text(w.byId("hint-text")), amber: w.byId("hint-safety") ? text(w.byId("hint-safety")) : null });
+  const whole = (m, words) => built(D.hintLine({ text: words, click: null }, [], m.winW, true, 0, m.treeOn()));
+  const seen = [];
+  for (const [width, rest] of [...WIDTHS.map(x => [x, false]), [565, true]]) {
+    const what = `${width} px, the lag standing, the pointer on src/f3.rs's row as step 1 comes on, ${rest ? `resting there past ${REST} ms` : "leaving 4 s later"}`, off = [];
+    const { w, m } = await dockedPane(width);
+    for (let i = 0; i < 30; i++) await w.frame(100);
+    // (The ask waiting answered first, so the next one waits its 20 s: the lag stands through the case.)
+    w.core.timeout(); for (let i = 0; i < 3; i++) await w.frame(100);
+    S.call(w.root, "event", cx => m.fail({ code: "timeout", secs: 5 }, cx)); await w.frame(0);
+    const lag = m.lag ?? "";
+    assert(lag.startsWith("comet-core took longer"), `(lag) (${what}: the lag words: ${JSON.stringify(lag)})`);
+    const rb = m.rowBox?.("src/f3.rs");
+    assert(rb, `(lag) (${what}: src/f3.rs's row drawn)`);
+    await w.pointAt({ x: rb.x + 40, y: rb.y + rb.h / 2 }); await w.frame(100);
+    const L0 = looks(w), words = m.H?.text ?? "";
+    assert(words.endsWith("src/f3.rs") && L0.ht && L0.amber === null, `(lag) (${what}: the row's words on the line before the step: ${JSON.stringify(L0)})`);
+    const t0 = H().clock, rec = [];
+    S.call(w.root, "event", cx => m.safeStep(1, cx)); await w.frame(0);
+    let left = null;
+    while (H().clock - t0 <= (rest ? REST + 1000 : 4000) + HOLD + 2500) {
+      const ms = H().clock - t0;
+      if (!rest && left === null && ms >= 4000) { await w.leaveCanvas(); left = H().clock - t0; continue; }
+      if (rest && left === null && !m.H) left = ms;
+      rec.push({ ms, s: m.safe?.step ?? 0, lag: m.lag ?? null, ...looks(w) });
+      await w.frame(100);
+    }
+    noErrors(w);
+    // (His pointing: the row's words on the line, no amber words, until it ends.)
+    const end = left ?? Infinity, first = rec.find(f => f.amber !== null)?.ms ?? null;
+    for (const f of rec) {
+      if (f.s !== 1) { off.push(`${f.ms} ms: step ${f.s}, not 1 (the scene)`); break; }
+      if (f.ms < end) { if (f.ht !== L0.ht || f.amber !== null) off.push(`${f.ms} ms: his pointing not on the line (drawn ${JSON.stringify(f.ht.slice(0, 40))}, amber ${JSON.stringify(f.amber)})`); continue; }
+      if (first === null || first > end + 100) { off.push(`${f.ms} ms: step 1's amber words not drawn as his pointing ended at ${end} ms (first drawn ${first === null ? "never" : `at ${first} ms`}; drawn ${JSON.stringify(f.ht.slice(0, 40))})`); break; }
+      if (f.ms < first + HOLD - 100) { if (f.amber !== W[1] || f.ht.includes(lag.slice(0, 20))) off.push(`${f.ms} ms: during the step's ${HOLD} ms from its first frame (${first} ms), ${f.amber !== W[1] ? `amber ${JSON.stringify(f.amber)}` : "the lag words drawn"}`); }
+      else if (f.ms >= first + HOLD + 100 && f.lag !== null && (f.ht !== whole(m, f.lag) || f.amber !== null)) off.push(`${f.ms} ms: after the step's ${HOLD} ms, the lag words, still true, not on the whole line (drawn ${JSON.stringify(f.ht.slice(0, 40))}, amber ${JSON.stringify(f.amber)})`);
+    }
+    if (rest && left === null) off.push(`the pointer resting past ${REST} ms: the bar never back to its idle words (the scene)`);
+    if (first !== null && !rec.some(f => f.ms >= first + HOLD + 100 && f.lag !== null)) off.push(`the lag no longer standing after the hold (the scene)`);
+    seen.push({ what, off: [...new Set(off)], first, end });
+  }
+  for (const x of seen) console.log(`(lag) ${x.what}: his pointing until ${x.end} ms, the amber words first drawn at ${x.first ?? "never"} ms${x.off.length ? ` (${x.off.length} off)` : ""}`);
+  assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 2).join("; ")}`), [], `(lag) a step that came on while he pointed: his pointing kept the line, then the step's amber words from its first frame for ${HOLD} ms, then the lag words back`);
+  pass(`(lag) at ${WIDTHS.join(", ")} px a step that came on under his pointing with the lag standing (and at 565 px resting past ${REST} ms): his pointing kept the line, then step 1's amber words from the frame it ended for ${HOLD} ms, then the lag words back on the whole line`);
 }
 
 console.log(`ALL ${passed} PASS`);

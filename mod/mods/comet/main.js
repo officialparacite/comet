@@ -2533,10 +2533,12 @@ export class Monitor {
     // took the whole line while they showed, so a step that came on meanwhile wasn't drawn. After it, words still true take
     // the line again (the lag while it lasts, the typing while he types); back-on-screen words that would take it end here,
     // as the note above, said already, and don't come back.)
+    // ((FIX-2Cv4, item 3; REV-FIX-2Cv2's Low) The hold's SAFE_LINE_MS count from the first frame its words are drawn (hintNow
+    // sets lineTill then); till then it holds too (safeHeld). Counted from the step, a hold his pointing outlasted held
+    // nothing: with the lag standing, the step's amber words were never drawn once he let go (16 s and counting).)
     if (step > 0 && step !== was) {
-      S.lineTill = Date.now() + SAFE_LINE_MS;
+      S.lineAt = Date.now(); S.lineTill = null;
       if (this.since && this.takesLine(this.since.text)) this.since = null;
-      cx?.timer?.after(SAFE_LINE_MS + 50, () => { if (!this.closed) this.showHint(true); });
     }
     if (step === 0 && was > 0) { this.say(SAFE_WORDS[0], cx); this.note.soft = true; }
     else if (step > 0) this.showHint(true);
@@ -2569,6 +2571,10 @@ export class Monitor {
   hintNow(cx) {
     const el = this.drawHint(cx), words = this.safeAside ? null : this.safeWords();
     if (!words) return el;
+    // ((FIX-2Cv4, item 3) The first frame a step's words are drawn starts their hold of the line (safeStep, safeHeld), and one
+    // timer draws the line again at its end.)
+    const S = this.safe;
+    if (S?.lineAt != null && S.lineTill == null) { S.lineTill = Date.now() + SAFE_LINE_MS; cx?.timer?.after(SAFE_LINE_MS + 50, () => { if (!this.closed) this.showHint(true); }); }
     const SB = this.safeBox();
     return el.child(div().id("hint-safety").absolute().right(0).top(0).h_full().flex().items_center().pl(SB.pl).pr(SB.pr)
       .bg(lookSee(HEADER_BG, this.see.panels)).text_size(SB.size).whitespace_nowrap().text_color(AMBER).child(words));
@@ -2595,12 +2601,12 @@ export class Monitor {
   }
   // ((FIX-2Cv3, item 1) Whether TEXT would take the whole hint line beside the Safety limit's words as they are now (none on:
   // false), by drawHint's own measure; and whether a step's words hold the line now (SAFE_LINE_MS from a step that came on
-  // or changed).)
+  // or changed; (FIX-2Cv4, item 3) from the first frame its words were drawn, and from the step till then).)
   takesLine(text) {
     const sw = this.safeWords();
     return Boolean(sw) && !hintWhole({ text, click: null }, this.hintRoom(sw), this.form === "pane", this.treeOn());
   }
-  safeHeld() { return this.safeWords() !== null && Date.now() < (this.safe?.lineTill ?? 0); }
+  safeHeld() { const S = this.safe; return this.safeWords() !== null && S?.lineAt != null && !(Date.now() >= (S.lineTill ?? Infinity)); }
   // ((T2b) The tree's own settings (shared comet.rowlife, comet.foldto, comet.safety; C2's settings window writes them): a
   // change lays the map out again at once (render watches them), not at the next picture or tick.)
   treeKeysSeen(cx) {
