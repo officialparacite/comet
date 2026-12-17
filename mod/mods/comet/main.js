@@ -3907,6 +3907,11 @@ export class Monitor {
     if (this.form === "pane") { if (ends) { this.nav.forgetEnded(this.space?.id, closingAsked(this.nav.myPane() ?? this.nav.ownPane ?? null)); calmEnded(this.space?.id); this.nav.done = true; } }
     else if (ends) { this.nav.forgetShown(this.space.id); this.nav.unmark(this.space.id); calmPlace(this.space.id); this.nav.done = true; }
     else { this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); }
+    // ((FIX-2Cx3, item 4; REV-FIX-2Cx's issue 4) And every track the layout's copy kept for the spaces it followed the mark away from
+    // goes as the copy ends at the switch (nav.js leftClosed; their narrowing stays): the kept track lives with the copy that kept
+    // it, as built for its next start, but a later copy following the mark to such a space put it back (RAM marking it, after RAM's
+    // Clear too: the review's probe 93). The track of the space it shows stays in comet.track, as FIX-2Cq keeps it through a switch.)
+    if (this.form !== "pane" && !ends) leftClosed();
     // ((TRACK-2Cf) But not an Init watched all the time: spared (nav.js macAlways), as comet-core goes on recording it.)
     // ((FIX-2Cc, the lead's call on MERGE-2M2j's close) Every terminal it records asked off unread, nothing awaited (nav.js
     // macOff: this view's list and comet.mac's), as the close and the seen below: awaited (macForget's list round), a slow
