@@ -542,6 +542,13 @@ LIST_SUITES["muts-fix2co-held.json"] = "polish2c.mjs"
 # too, nothing written off screen (main.js runRows, runRetime, runTickSoon; drawnAgain, awayDraw): polish2c.mjs
 # (POLISH_ONLY=runtime).)
 LIST_SUITES["muts-fix2co-runtime.json"] = "polish2c.mjs"
+# ((FIX-2Cz, item 1; REV-FIX-2Co's issue 5) Rows whose life runs out while a hold (his wheel, a staged take) keeps their death's
+# layout away, on any layout: drawn dead as each ends and out of the counts, the dead draws batched; a staged layout committed
+# with rows dead in its stages read as of now (main.js lifeTimer's hold, deadOnBack's ANY, deadLaid; tabs.js LiveCounts.take's
+# KEPT): polish2c.mjs (POLISH_ONLY=long, "held": back, stay, staged, dense).)
+LIST_SUITES["muts-fix2cz-held.json"] = "polish2c.mjs"
+# ((FIX-2Cz, item 1) And none of that work while frameless (deadLaid only once warmRows worked the rows' ends out): show5.mjs 8k i.)
+LIST_SUITES["muts-fix2cz-heldf.json"] = "show5.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

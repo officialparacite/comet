@@ -532,9 +532,10 @@ const MAP_AT = new Map([[WorldPart, "world"], [LightPart, "light"], [CirclesPart
 // meters' run-downs and life, the files rows' life), drawn again after a spell Herdr drew none of the pane in.)
 const LIFE_LAYERS = Object.freeze(["rows", "meters", "files"]);
 // ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) The layouts drawn on a first frame back (drawnAgain): laid out before the pane came
-// back, their rows' levels are as old as they are. Held weakly: a layout gone is let go with it.)
+// back, their rows' levels are as old as they are. Held weakly: a layout gone is let go with it.) ((FIX-2Cz, item 1) And any
+// layout a hold (his wheel, a staged take: lifeTimer) kept drawn past a row's end: read as of now the same way.)
 const BACK_LAYOUTS = new WeakSet();
-// ((FIX-2Co2, item 5) A layout drawn back -> when lifeTimer's hold last drew its dead rows (deadDraw).)
+// ((FIX-2Co2, item 5) A layout -> when lifeTimer's hold last drew its dead rows (deadDraw): [the monitor's clock, Date.now()].)
 const BACK_DEAD = new WeakMap();
 
 export class Monitor {
@@ -2026,6 +2027,8 @@ export class Monitor {
     this.countsReady();
     // ((BUSY-2Cb) And the rows' own work for the layout: warmRows.)
     this.warmRows();
+    // ((FIX-2Cz, item 1) Its rows whose life ran out while the stages went on: deadLaid.)
+    this.deadLaid(cx);
     if (S) stageTo(this.al, stageKey(St, "commit"), S);
   }
   // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
@@ -2225,6 +2228,8 @@ export class Monitor {
     this.countsReady();
     // ((BUSY-2Cb) And the rows' own work for the new layout, off the commit's time too: warmRows.)
     this.warmRows();
+    // ((FIX-2Cz, item 1) Its rows whose life ran out while the stages went on: deadLaid.)
+    this.deadLaid(cx);
     // ((S2A) Its whole work in wall time: whether the next one is taken in stages and paced; (S2C) its layout's (the
     // answer's reading and the begin left out), whether the next relayout is.)
     this.workWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
@@ -3113,7 +3118,13 @@ export class Monitor {
       // the flow has taken L (HOLD_DUE, below), with the set the view before showed (HOLD_SD).)
       const vk = L?.lens?.procs ? L.lens.pkey : null, R = L ? this.countsRelit ?? null : null, moved = Boolean(L) && vk !== (this.countsVk ?? null);
       if (L) this.countsRelit = null;
-      this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null) : kindCounts(p, V), took: undefined, shown: null, next: Infinity, holdDue: moved, holdSd: this.countsSet };
+      // ((FIX-2Cz, item 1) T0: as of the layout's clock, but never one the counts have passed reading the layout drawn as of
+      // now (a hold's dead draw, a layout drawn back: BACK_LAYOUTS, k.asOf): a staged picture is laid out as of its stages'
+      // begin, and its take, as of a clock the counts had passed, counted afresh, every held change let go (a file whose row's
+      // light still waited counted at once: write 6 for 5 drawn for 250 ms after the commit). Its rows dead since are drawn
+      // dead (deadLaid), so the counts as of then are the ones drawn.)
+      const t0 = L && c?.asOf > L.now ? c.asOf : L?.now;
+      this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, t0, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null) : kindCounts(p, V), took: undefined, shown: null, next: Infinity, holdDue: moved, holdSd: this.countsSet };
       if (L) { this.countsSet = L.lens?.procs ?? null; this.countsVk = vk; }
     }
     const k = this.countsFor;
@@ -5559,10 +5570,10 @@ export class Monitor {
   }
   // ((POLISH-2Cg, item 4) Whether the layout drawn is one drawn on a first frame back (BACK_LAYOUTS) with a row whose life has
   // run out by now (its end, the lights taken: lifeEnds), which it draws dead until its death's layout or the next take.)
-  // ((FIX-2Co2, item 5) SINCE: a row whose life ran out after that time only.)
-  deadOnBack(since = -Infinity) {
+  // ((FIX-2Co2, item 5) SINCE: a row whose life ran out after that time only.) ((FIX-2Cz, item 1) ANY: on any tree layout.)
+  deadOnBack(since = -Infinity, any = false) {
     const L = this.L;
-    if (L?.mode !== "tree" || !BACK_LAYOUTS.has(L)) return false;
+    if (L?.mode !== "tree" || !(any || BACK_LAYOUTS.has(L))) return false;
     const ends = this.lifeEnds(), now = this.now();
     if (!ends) return false;
     for (const r of L.rows ?? []) if (lives(r) && r.ticks > 0) { const e = ends.get(r.key); if (e <= now && e > since) return true; }
@@ -5585,6 +5596,16 @@ export class Monitor {
     const key = { key: this.pk };
     this.mapPart?.meters?.set_props(key); this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key);
   }
+  // ((FIX-2Cz, item 1) A staged layout committed (stageCommit, relayCommit), laid out as of its stages' begin: a row whose life
+  // ran out while they went on (his wheel holding them, Herdr's engine taking its time) drawn dead and out of the counts from
+  // the commit's frame (BACK_LAYOUTS: read as of now; the files Inspector's rows described again without it), not drawn
+  // alive, its bulb's loop on, and counted until its death's layout. Not while the pointer holds the tree (its rows stay), nor
+  // before warmRows worked its rows' ends out (none while frameless: show5 8k i; the first frame back reads it as of now).)
+  deadLaid(cx) {
+    if (this.closed || this.lifeFnL !== this.L || this.lifeHolds().tree || !this.deadOnBack(-Infinity, true)) return;
+    BACK_LAYOUTS.add(this.L);
+    if (this.filesPart && this.treeOn()) this.filesShown(cx);
+  }
   lifeTimer(cx, ms, death) {
     if (!cx?.timer || this.closed) return;
     const wait = Math.max(16, Math.round(ms)), due = Date.now() + wait;
@@ -5604,9 +5625,17 @@ export class Monitor {
       // rows whose life ran out since the last such draw drawn dead (once: the rows' render arms a death's timer at once
       // while one is past its end, so drawing at every death's look drew the tree every frame of the hold), and the next look
       // at the next row's end, 250 ms at most.)
+      // ((FIX-2Cz, item 1; REV-FIX-2Co's issue 5) On any tree layout, not only one drawn back: the review saw his wheel over
+      // the tree while an agent worked leave src/f2.rs drawn alive, its bulb's loop on, from 54 ms past its end, and the strip
+      // counting write 6 for 5 live, until 352 ms after his last wheel. The layout a hold drew rows dead on is read as of now
+      // from then (BACK_LAYOUTS: the counts, the files Inspector, each row's level), as one drawn back is; not while the
+      // pointer holds the tree (its rows stay, dimmed: lifeHolds). A dead draw no sooner than DEATH_EVERY_MS after the last,
+      // as deaths' layouts are batched: never one every frame.)
       if (this.gesture() || this.stagingNow()) {
-        if (this.deadOnBack(BACK_DEAD.get(this.L) ?? -Infinity)) { BACK_DEAD.set(this.L, this.now()); this.deadDraw(cx); }
-        this.lifeTimer(cx, BACK_LAYOUTS.has(this.L) ? Math.min(250, this.endNext() + LIFE_PAST) : 250, death);
+        const L = this.L, was = BACK_DEAD.get(L);
+        if (!this.lifeHolds().tree && this.deadOnBack(was?.[0] ?? -Infinity, true)) { BACK_LAYOUTS.add(L); BACK_DEAD.set(L, [this.now(), Date.now()]); this.deadDraw(cx); }
+        const drew = BACK_DEAD.get(L)?.[1];
+        this.lifeTimer(cx, Math.max(Math.min(250, this.endNext() + LIFE_PAST), Number.isFinite(drew) ? drew + DEATH_EVERY_MS - Date.now() : 0), death);
         return;
       }
       // ((S2C) In stages when heavy: relaySoon.)

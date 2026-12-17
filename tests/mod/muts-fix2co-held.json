@@ -6,22 +6,22 @@
   "      // at the next row's end, 250 ms at the most.)\n"
  ],
  [
-  "FOH-1 the hold draws the dead rows only when the timer waiting was a death's (ececf260's rule: a dying window's or a bulb's loop's timer kept its \"no death\" through the hold)",
+  "FOH-1 the hold draws the dead rows only when the timer waiting was a death's (ececf260's rule: a dying window's or a bulb's loop's timer kept its \"no death\" through the hold) ((FIX-2Cz) re-aimed at the hold on any layout)",
   "main.js",
-  "        if (this.deadOnBack(BACK_DEAD.get(this.L) ?? -Infinity)) {",
-  "        if (death && this.deadOnBack(BACK_DEAD.get(this.L) ?? -Infinity)) {"
+  "        if (!this.lifeHolds().tree && this.deadOnBack(was?.[0] ?? -Infinity, true)) {",
+  "        if (death && !this.lifeHolds().tree && this.deadOnBack(was?.[0] ?? -Infinity, true)) {"
  ],
  [
-  "FOH-2 the hold looks again every 250 ms, not at the next row's end (a row dying in it flickers up to 250 ms past its end, counted)",
+  "FOH-2 the hold looks again every 250 ms, not at the next row's end (a row dying in it flickers up to 250 ms past its end, counted) ((FIX-2Cz) re-aimed at the hold on any layout)",
   "main.js",
-  "BACK_LAYOUTS.has(this.L) ? Math.min(250, this.endNext() + LIFE_PAST) : 250, death);",
-  "250, death);"
+  "Math.max(Math.min(250, this.endNext() + LIFE_PAST), Number.isFinite(drew)",
+  "Math.max(250, Number.isFinite(drew)"
  ],
  [
-  "FOH-3 the dead rows drawn at every look of the hold (the rows' render arms a death's timer at once: the tree drawn at every frame of it)",
+  "FOH-3 the dead rows drawn at every look of the hold (the rows' render arms a death's timer at once: the tree drawn at every frame of it) ((FIX-2Cz) re-aimed at the hold on any layout)",
   "main.js",
-  "        if (this.deadOnBack(BACK_DEAD.get(this.L) ?? -Infinity)) {",
-  "        if (this.deadOnBack()) {"
+  "this.deadOnBack(was?.[0] ?? -Infinity, true)",
+  "this.deadOnBack(-Infinity, true)"
  ],
  [
   "FOH-4 a row dead since the last draw not told from one dead before it (every look draws them again)",

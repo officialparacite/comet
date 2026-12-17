@@ -120,10 +120,10 @@
   "lensTouchers(le, now - life, out, e0, lit, fl);"
  ],
  [
-  "RL-20 the chips' counts take no floor from the layout (re-aimed TRACK-2C: its line changed)",
+  "RL-20 the chips' counts take no floor from the layout (re-aimed TRACK-2C: its line changed) ((FIX-2Cz) re-aimed: its line's clock is T0)",
   "main.js",
-  ".take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null)",
-  ".take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), undefined, R, L.lens?.procs ? L.lens : null)"
+  ".take(p, t0, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null)",
+  ".take(p, t0, L.rowlife * 1000, logOf(p, this.filters?.health), undefined, R, L.lens?.procs ? L.lens : null)"
  ],
  [
   "RL-21 the alert count's lives without a layout ignore the floor",
