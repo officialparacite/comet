@@ -896,16 +896,21 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const w = await psWorld({ places: { spA: { whole: true, folder: "src", find: "cargo" }, spB: { whole: true, find: "kiro" } } });
   const pa = w.pane({ dock: "tA", space: "spA" }), pb = w.pane({ dock: "tB", space: "spB" });
   await w.all(10); await w.all(10);
-  const L = w.monitor(), A = pa.monitor, B = pb.monitor;
-  assert.deepEqual([L.form, L.space?.id, A.form, A.space?.id, B.form, B.space?.id], ["layout", "spC", "pane", "spA", "pane", "spB"], "the layout shows the marked space, each pane the space picked in it");
+  // ((FIX-2Co) Pane B sits in beta, which Herdr isn't showing: its copy isn't started until beta is shown (Herdr starts a copy
+  // only as its slot is first shown: stub.mjs syncCopies), so its own space, place and filters are read once it is.)
+  const L = w.monitor(), A = pa.monitor;
+  let B = pb.monitor;
+  assert.deepEqual([L.form, L.space?.id, A.form, A.space?.id], ["layout", "spC", "pane", "spA"], "the layout shows the marked space, pane A the space picked in it");
   assert(A.pic?.space?.id === "spA" && A.pic.files.some(f => f.path === "only-spA.txt") && w.core.open.has("spA"), "pane A: alpha opened, alpha's own picture");
   assert(nextsFor(w, "spC") > 0 && L.pic && !L.pic.files.some(f => f.path === "only-spA.txt"), "the layout: gamma's picture meanwhile");
   // ((B2-Xb) An old place's folder isn't read: entering went with boxes mode, the space's folder is the one shown.)
-  assert.deepEqual([A.nav.folder, A.filters.good, B.nav.folder, B.filters.good], ["", "cargo", "", "kiro"], "each its own space's place and filters (no folder entered)");
-  assert(B.pic === null && !w.core.calls.some(c => c.includes("spB")), "pane B, beta not on screen: nothing asked, not even open");
+  assert.deepEqual([A.nav.folder, A.filters.good], ["", "cargo"], "pane A: its own space's place and filters (no folder entered)");
+  assert(B === undefined && !w.core.calls.some(c => c.includes("spB")), "pane B, beta not on screen: its copy not started, nothing asked, not even open");
   for (const x of w.h.spaces) x.active = x.id === "spB";
   const nA = nextsFor(w, "spA");
   await w.all(2100); await w.all(10);
+  B = pb.monitor;
+  assert.deepEqual([B?.form, B?.space?.id, B?.nav.folder, B?.filters.good], ["pane", "spB", "", "kiro"], "beta shown: pane B's copy started, showing beta, with beta's own place and filters");
   assert(B.pic?.space?.id === "spB" && B.pic.files.some(f => f.path === "only-spB.txt") && w.core.open.has("spB"), "beta shown: its pane opens it and catches up at once");
   w.core.push({ ...FAM, seq: FAM.seq + 1 });
   await w.all(25000); await w.all(10);

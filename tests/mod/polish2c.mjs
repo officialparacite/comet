@@ -1745,13 +1745,14 @@ if (on("draws")) {
     for (let i = 0; i < 20; i++) await w.frame(50);
     out.push(`${how} ${r1}`);
   }
-  // (comet's own layout's copy: drawn in that layout alone; a settings window (an overlay) while open, whatever the layout.)
+  // (comet's own layout's copy: drawn in that layout alone (polish2c "copies": a switch to another ends it, as Herdr's does); a
+  // settings window (an overlay) while open, whatever the layout.)
   const wl = await world({ pics: [], shared: { layout: "comet" } });
   const rl = renders();
-  S.setShared("layout", "ram"); S.call(wl.root, "event", cx => cx.notify()); await S.settle();
-  assert(wl.draw().drawn === false && renders() === rl, "the layout's copy in another layout: not drawn");
-  S.setShared("layout", "comet"); await S.settle();
-  assert(wl.draw().drawn === true && renders() > rl, "the layout's copy in comet's layout: drawn");
+  assert(wl.draw().drawn === true, "the layout's copy in comet's layout: drawn");
+  H().win = { visible: false };
+  assert(wl.draw().drawn === false && renders() === rl, "the layout's copy in a hidden window: not drawn");
+  H().win = {};
   const win = S.open(wl.mod.main.default, { role: "settings", at: Date.now() });
   S.setShared("layout", "ram"); await S.settle();
   assert(S.drawnNow(win) && !S.drawnNow(wl.root), "a settings window drawn while open, in any layout");
@@ -1762,6 +1763,128 @@ if (on("draws")) {
   assert(S.drawnNow(wl.root), "with its reason: every copy drawn as before");
   noErrors(w); noErrors(wl);
   pass(`the stub draws only what Herdr draws: a docked pane in another tab, behind a zoomed neighbour, under comet's own layout and in a hidden window renders nothing over 40 frames while its timers run on, and back its first frame renders it with every element new (renders then: ${out.join(", ")}); the layout's copy in its layout alone, a settings window while open; the opt-out in words`);
+}
+
+// ---- copies: the stub starts and ends copies as Herdr does (REV-POLISH-2Cf's Nit 9; FIX-2Co) --------------------------------
+// (Herdr v0.1.21 starts a mod copy only for a shown slot (src/window.rs sync: "only shown slots start a copy", visible(): the
+// active tab's shown() blocks, the layout's own blocks, the overlays, whatever the window), and a switch to another layout
+// ends every copy of the layout before (switch_layout -> drop_layout_copies, :1280-1283, :1589-1597: "Another layout: its mods
+// start fresh"), its close() given 250 ms; pane mods and overlays stay. ececf260's stub ran every copy's init at its open and
+// kept comet's layout's copy alive, undrawn, in another layout.)
+if (on("copies")) {
+  const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+  const cp = (pane, tab) => ({ pane, terminal: null, mod: "comet", tab, title: "comet", name: null, focused: false, zoomed: false });
+  const TABS2 = [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }];
+  const timersOf = (h, v) => h.timers.filter(t => t.view === v || t.copy === h.viewCopy.get(v)).length;
+  // (A pane's copy in a tab not shown: made, not started (no init: no monitor, no timers, nothing asked), drawn in no frame;
+  // its tab shown: started at once (init), then drawn. Behind a zoomed neighbour the same (Tab::shown is the zoomed pane alone).)
+  for (const how of ["tab", "zoom", "hidden window"]) {
+    const panes = [TERM, cp("pB", how === "tab" ? "tb2" : "tb1")];
+    if (how === "zoom") panes[0] = { ...TERM, zoomed: true };
+    const w = await world({ spaces: [riftSpace({ tabs: TABS2 })], pics: [], start: false, panes, history: "off",
+      shared: { "comet.panes": { tokB: { pane: "pB", beside: null, point: RIFT } }, layout: "ram" } });
+    if (how === "hidden window") H().win = { visible: false };
+    const v = S.open(w.mod.main.default, { dock: "tokB" }), n0 = w.core.calls.length;
+    for (let i = 0; i < 5; i++) { await S.settle(); await S.advance(100); S.draw(v); }
+    if (how === "hidden window") {
+      // (Herdr starts copies in a hidden window too: started, drawn once it's shown.)
+      assert(v.monitor && timersOf(H(), v) > 0 && !S.drawnNow(v), `(hidden window) a shown slot's copy started while the window is hidden, drawn in no frame (monitor ${Boolean(v.monitor)})`);
+      H().win = {};
+      await S.settle();
+      assert(S.draw(v).drawn === true, "(hidden window) the window shown: drawn");
+      await S.closeCopy(v); noErrors(w);
+      continue;
+    }
+    assert(v.monitor === undefined && timersOf(H(), v) === 0 && w.core.calls.length === n0 && !S.drawnNow(v), `(${how}) its slot not shown: the copy not started (monitor ${typeof v.monitor}, ${timersOf(H(), v)} timers, ${w.core.calls.length - n0} asks), drawn in no frame`);
+    if (how === "tab") H().spaces = [riftSpace({ tabs: TABS2.map(t => ({ ...t, active: t.id === "tb2" })) })];
+    else H().panes = [TERM, cp("pB", "tb1")];
+    await S.settle();
+    assert(v.monitor && timersOf(H(), v) > 0, `(${how}) shown: started at once (monitor ${Boolean(v.monitor)})`);
+    assert(S.draw(v).drawn === true && S.tree(v).root, `(${how}) shown: drawn`);
+    await S.closeCopy(v); noErrors(w);
+  }
+  // (comet's layout's copy: a switch to another layout ends it (its close() run, nothing of it runs after, drawn in no frame),
+  // whether a check switches or comet's own layout.switch does (its back), as Herdr carries it out; one opened while another
+  // layout is shown waits until comet's is.)
+  for (const by of ["a check's switch", "comet's own layout.switch"]) {
+    const w = await world({ pics: [], history: "off", shared: { layout: "comet", "comet.back": "ram" } });
+    const v = w.root, closes0 = (H().closing?.size ?? 0);
+    assert(v.monitor && S.draw(v).drawn === true, `(${by}) comet's layout's copy started and drawn in its layout`);
+    if (by === "a check's switch") S.setShared("layout", "ram");
+    else S.call(v, "event", cx => v.monitor.back(cx));
+    await S.settle(); await S.advance(300);
+    assert.equal(H().shared.get("layout"), "ram", `(${by}) RAM's layout shown`);
+    assert(H().dead.has(v) && (H().layoutDropped ?? []).length === 1 && !S.drawnNow(v), `(${by}) the layout's copy ended at the switch (dead ${H().dead.has(v)}, dropped ${(H().layoutDropped ?? []).length}, closes asked ${(H().closing?.size ?? 0) - closes0}), drawn in no frame`);
+    assert.equal(timersOf(H(), v), 0, `(${by}) nothing of it runs after`);
+    const fresh = S.open(w.mod.main.default, {});
+    await S.settle(); await S.advance(100);
+    assert(fresh.monitor === undefined && !S.drawnNow(fresh), `(${by}) a layout copy opened while RAM's layout is shown: not started`);
+    S.setShared("layout", "comet"); await S.settle();
+    assert(fresh.monitor && S.draw(fresh).drawn === true, `(${by}) comet's layout shown again: the fresh copy started and drawn`);
+    // (A pane's copy stays through the switches (Herdr keeps a tab's mod panes).)
+    await S.closeCopy(fresh); noErrors(w);
+  }
+  {
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, cp("pR", "tb1")], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    S.setShared("layout", "comet"); await S.settle(); await S.advance(200);
+    S.setShared("layout", "ram"); await S.settle(); await S.advance(200);
+    assert(!H().dead.has(w.root) && S.draw(w.root).drawn === true, "a docked pane's copy outlives the layout switches");
+    noErrors(w);
+  }
+  // (What the check doesn't say isn't judged: no layout named, no switch; a copy whose pane Herdr doesn't list, started.)
+  {
+    const w = await world({ pics: [], history: "off" });
+    S.call(w.root, "event", cx => w.root.monitor.back(cx)); await S.settle(); await S.advance(100);
+    assert(!H().dead.has(w.root) && H().shared.get("layout") == null, "no layout named: comet's back switches nothing in the stub");
+    // (The layout named then, comet's: its copy stays; another named after it: a switch, the copy ends.)
+    S.setShared("layout", "comet"); await S.settle(); await S.advance(100);
+    assert(!H().dead.has(w.root) && S.draw(w.root).drawn === true, "comet's layout named after the start: its copy stays, drawn");
+    S.setShared("layout", "ram"); await S.settle(); await S.advance(300);
+    assert(H().dead.has(w.root), "then RAM's named: a switch, the layout's copy ended");
+    const v = S.open(w.mod.main.default, { dock: "tokX" });
+    assert(v.monitor, "a pane copy Herdr lists no pane for: started at once");
+    await S.closeCopy(v); noErrors(w);
+  }
+  // (A copy never started (its tab never shown) whose pane Herdr closes: nothing of it ran, so no close() runs; tab.new as Herdr
+  // runs it (focus by default): the new tab shown and its space the active one, its pane's copy started at once.)
+  {
+    const API = riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api", tabs: [{ id: "tb7", index: 1, name: "server", active: true }] });
+    const w = await world({ spaces: [riftSpace({ tabs: TABS2 }), API], pics: [], start: false, panes: [TERM, cp("pB", "tb2")], history: "off",
+      shared: { "comet.panes": { tokB: { pane: "pB", beside: null } }, layout: "ram" } });
+    const v = S.open(w.mod.main.default, { dock: "tokB" }, "pB");
+    let closeRan = 0;
+    const close0 = v.close; v.close = (...a) => { closeRan++; return close0.apply(v, a); };
+    S.run("pane.close", { pane: "pB" });
+    await S.settle(); await S.advance(300);
+    assert(H().dead.has(v) && v.monitor === undefined && closeRan === 0 && !(H().panes ?? []).some(p => p.pane === "pB"), `a copy never started, its pane closed by Herdr: gone, no close() run (nothing of it ran; close() ran ${closeRan} times)`);
+    S.run("tab.new", { space: "sp2", mod: "comet", props: { dock: "tokN" } });
+    await S.settle();
+    const nt = H().newTabs?.at(-1), sp2 = H().spaces.find(s => s.id === "sp2");
+    assert(nt && sp2?.active && sp2.tabs.find(t => t.id === nt.tab)?.active && H().focused?.pane === nt.pane, `tab.new: the new tab shown, its space the active one, its pane focused (${JSON.stringify({ nt, focused: H().focused })})`);
+    const n = S.open(w.mod.main.default, { dock: "tokN" }, nt.pane);
+    assert(n.monitor && S.draw(n).drawn === true, "its pane's copy started at once, drawn");
+    S.run("tab.new", { space: RIFT, mod: "comet", props: { dock: "tokQ" }, focus: false });
+    await S.settle();
+    assert(H().spaces.find(s => s.id === "sp2")?.active && H().focused?.pane === nt.pane, "tab.new with focus false: nothing else shown");
+    // (A started copy whose pane Herdr closes: drawn in no frame after it, though its pane is gone from Herdr's list.)
+    S.run("pane.close", { pane: nt.pane });
+    await S.settle(); await S.advance(300);
+    const rn = H().renders.get(n) ?? 0;
+    assert(H().dead.has(n) && S.draw(n).drawn === false && (H().renders.get(n) ?? 0) === rn, "its pane closed by Herdr: the copy ended, drawn in no frame (its pane no longer listed)");
+    noErrors(w);
+  }
+  // (openSeen: a copy he looked at once, started with its tab shown, then Herdr's tabs as they were; drawAt: one frame of it
+  // as he looks at its tab, the tabs as they were after.)
+  {
+    const w = await world({ spaces: [riftSpace({ tabs: TABS2 })], pics: [], start: false, panes: [TERM, cp("pB", "tb2")], history: "off",
+      shared: { "comet.panes": { tokB: { pane: "pB", beside: null, point: RIFT } }, layout: "ram" } });
+    const was = JSON.stringify(H().spaces), v = S.openSeen(w.mod.main.default, { dock: "tokB" });
+    assert(v.monitor && JSON.stringify(H().spaces) === was && !S.drawnNow(v) && (H().renders.get(v) ?? 0) === 1, `openSeen: started and drawn once with its tab shown, then the tabs as they were (${H().renders.get(v) ?? 0} renders)`);
+    S.call(v, "event", cx => cx.notify());
+    assert(S.drawAt(v).drawn === true && JSON.stringify(H().spaces) === was && !S.drawnNow(v), "drawAt: drawn with its tab shown, the tabs as they were after");
+    await S.closeCopy(v); noErrors(w);
+  }
+  pass("the stub starts a copy only for a shown slot (a pane's tab not shown or behind a zoomed neighbour: no init until shown; a hidden window starts it, undrawn) and ends comet's layout's copy at a switch to another layout (a check's or comet's own layout.switch), one opened meanwhile waiting for comet's layout; a docked pane's copy outlives the switches; what the check doesn't say isn't judged; a copy never started goes with its pane, no close() run, a closed one is drawn in no frame; tab.new shows its tab unless focus is false; openSeen and drawAt show a copy's tab for its moment and put Herdr's tabs back");
 }
 
 // ---- zoomrec: behind a zoomed neighbour the space stays recorded (REV-POLISH-2Cc's issue 3, the lead's call) ------------

@@ -839,6 +839,12 @@ if (on()) {
     assert.equal(w.h.shared.get("comet.show"), undefined, "comet.show is gone");
     assert.equal(w.h.shared.get("comet.back"), "ram");
     assert.deepEqual(w.h.ran.map(x => [x.name, x.args.name]), [["layout.switch", "comet"]]);
+    // ((FIX-2Co) The stub carries the switch out as Herdr does (the layout named): comet's layout shown, which draws no tab's
+    // panes; he comes back to RAM's layout before pointing at the pane's ⤢ again.)
+    await S.settle();
+    assert.equal(w.h.shared.get("layout"), "comet", "(the switch carried out: comet's layout shown)");
+    S.setShared("layout", "ram");
+    await w.frame();
     await w.hover(await w.viaMore("top-expand"));
     assert(hintNow(w).endsWith("click  open it"), hintNow(w));
     await w.hover(await w.viaMore("top-expand"), false);
@@ -1115,9 +1121,11 @@ if (on()) {
     assert.deepEqual(w2.h.ran.map(x => [x.name, x.args.pane]), [["tab.new", undefined], ["pane.focus", nt.pane], ["pane.close", "p50"]], "the new tab shown, the old pane closed");
     assert.deepEqual(noAt(w2.h.shared.get("comet.panes")[w2.h.ran[0].args.props.dock]), { pane: nt.pane, beside: null, point: RIFT }, "(DOCK-2C) recorded with the point it had: it shows rift still");
     await S.closeCopy(w2.root);
-    // ((POLISH-2Cg, its survey: for the lead) The note below is drawn on this old pane, which Herdr stops drawing as pane.focus
-    // shows api's tab (stub.mjs drawnNow): he doesn't see it there. Drawn here as the check was written.)
-    const w3 = await tw({ stubDraws: "the old pane's note is drawn where Herdr no longer draws it; listed for the lead by POLISH-2Cg", spaces: [riftSpace(), API()], pics: [FAM], props: { dock: "tok1" }, claim: false, slot: "p50", shared: B1TOK(), panes: [{ pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false },
+    // ((FIX-2Co, REV-POLISH-2Cf's Nit 7) As Herdr draws it: pane.focus shows api's tab, so the old lone pane isn't drawn there;
+    // the new pane he looks at says that it stays (shared comet.note: docked()'s cap note), drawn as Herdr makes it. Then he
+    // goes back to rift's tab for the old pane's own Dock where?. (POLISH-2Cg's survey ran this drawing the old pane's words
+    // where Herdr no longer draws it.))
+    const w3 = await tw({ spaces: [riftSpace(), API()], pics: [FAM], props: { dock: "tok1" }, claim: false, slot: "p50", shared: B1TOK(), panes: [{ pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false },
         { pane: "p70", terminal: "t70", tab: "tb7", title: "zsh", name: null, focused: true, zoomed: false }], focused: { ...FOCUS, pane: "p50", terminal: null } }), m3 = w3.monitor();
     w3.fire(w3.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
     await w3.click(await w3.viaMore("top-dock"));
@@ -1126,7 +1134,14 @@ if (on()) {
     await S.advance(60);
     await w3.frame();
     assert.deepEqual(w3.h.ran.map(x => [x.name, x.args.pane]), [["pane.split", "p70"], ["pane.focus", "p70"]], "made there, the keyboard there, the old pane not closed");
-    assert(hintText(w3).includes("this pane stays, as it's alone in its space's only tab and closing it would close the space"), hintText(w3));
+    const made3 = w3.h.splits.at(-1)?.pane, tok3 = w3.h.ran.find(x => x.name === "pane.split")?.args?.props?.dock;
+    const nv3 = S.open(w3.mod.main.default, { dock: tok3 }, made3);
+    for (let i = 0; i < 4; i++) { await S.settle(); await S.advance(50); await S.settle(); S.draw(nv3); }
+    assert(S.drawnNow(nv3) && !S.drawnNow(w3.root), "(api's tab shown: the new pane drawn, the old one not)");
+    assert.equal(text(S.tree(nv3).all.find(n => S.idOf(n) === "hint-text")), "The comet pane in rift \u203a 1 stays, showing nothing: it's alone in its space, and closing it would close the space (comet keeps one pane for now)", "the new pane's hint says the lone old pane stays and why");
+    await S.closeCopy(nv3);
+    w3.h.spaces = [riftSpace(), API()];
+    await w3.frame();
     w3.fire(w3.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
     await w3.click(await w3.viaMore("top-dock"));
     w3.h.ran.length = 0;
@@ -2479,16 +2494,21 @@ if (run110) {
   const w = await psWorld({ places: { spA: { whole: true, folder: "src", find: "cargo" }, spB: { whole: true, find: "kiro" } } });
   const pa = w.pane({ dock: "tA", space: "spA" }), pb = w.pane({ dock: "tB", space: "spB" });
   await w.all(10); await w.all(10);
-  const L = w.monitor(), A = pa.monitor, B = pb.monitor;
-  assert.deepEqual([L.form, L.space?.id, A.form, A.space?.id, B.form, B.space?.id], ["layout", "spC", "pane", "spA", "pane", "spB"], "the layout shows the marked space, each pane the space picked in it");
+  // ((FIX-2Co) Pane B sits in beta, which Herdr isn't showing: its copy isn't started until beta is shown (Herdr starts a copy
+  // only as its slot is first shown: stub.mjs syncCopies), so its own space, place and filters are read once it is.)
+  const L = w.monitor(), A = pa.monitor;
+  let B = pb.monitor;
+  assert.deepEqual([L.form, L.space?.id, A.form, A.space?.id], ["layout", "spC", "pane", "spA"], "the layout shows the marked space, pane A the space picked in it");
   assert(A.pic?.space?.id === "spA" && A.pic.files.some(f => f.path === "only-spA.txt") && w.core.open.has("spA"), "pane A: alpha opened, alpha's own picture");
   assert(nextsFor(w, "spC") > 0 && L.pic && !L.pic.files.some(f => f.path === "only-spA.txt"), "the layout: gamma's picture meanwhile");
   // ((B2-Xb) An old place's folder isn't read: entering went with boxes mode, the space's folder is the one shown.)
-  assert.deepEqual([A.nav.folder, A.filters.good, B.nav.folder, B.filters.good], ["", "cargo", "", "kiro"], "each its own space's place and filters (no folder entered)");
-  assert(B.pic === null && !w.core.calls.some(c => c.includes("spB")), "pane B, beta not on screen: nothing asked, not even open");
+  assert.deepEqual([A.nav.folder, A.filters.good], ["", "cargo"], "pane A: its own space's place and filters (no folder entered)");
+  assert(B === undefined && !w.core.calls.some(c => c.includes("spB")), "pane B, beta not on screen: its copy not started, nothing asked, not even open");
   for (const x of w.h.spaces) x.active = x.id === "spB";
   const nA = nextsFor(w, "spA");
   await w.all(2100); await w.all(10);
+  B = pb.monitor;
+  assert.deepEqual([B?.form, B?.space?.id, B?.nav.folder, B?.filters.good], ["pane", "spB", "", "kiro"], "beta shown: pane B's copy started, showing beta, with beta's own place and filters");
   assert(B.pic?.space?.id === "spB" && B.pic.files.some(f => f.path === "only-spB.txt") && w.core.open.has("spB"), "beta shown: its pane opens it and catches up at once");
   w.core.push({ ...FAM, seq: FAM.seq + 1 });
   await w.all(25000); await w.all(10);

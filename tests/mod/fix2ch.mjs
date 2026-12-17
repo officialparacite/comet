@@ -882,11 +882,12 @@ if (on(14)) {
     shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 }, tok7: { pane: "p70", beside: "p1", point: MACID, at: 1 } } } });
   w.h.terminals = RECS;
   w.core.tracks.push(T4);
-  const W = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), V = S.open(w.mod.main.default, { dock: "tok7" }, "p70"), m = w.monitor();
+  // ((FIX-2Co) The hidden pane's copy as Herdr runs one: started as he looked at its tab once (stub.mjs openSeen), asleep since.)
+  const W = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), V = S.openSeen(w.mod.main.default, { dock: "tok7" }, "p70"), m = w.monitor();
   const all = draws(w, () => [w.root, W]);
   await all(10); await all(10);
   for (let t = 0; t < 500; t += 50) { work(w); await all(50); }
-  assert(drawn(W).live.includes(NPM) && V.monitor.space?.id === MACID && !V.monitor.pic && m.space?.id === RIFT, `(14: W on Init draws npm at work, the hidden pane on Init never drew, the layout on rift: ${JSON.stringify({ W: drawn(W), V: V.monitor.space?.id, layout: m.space?.id })})`);
+  assert(drawn(W).live.includes(NPM) && V.monitor.space?.id === MACID && !S.drawnNow(V) && m.space?.id === RIFT, `(14: W on Init draws npm at work, the hidden pane on Init not drawn since he looked, the layout on rift: ${JSON.stringify({ W: drawn(W), V: V.monitor.space?.id, layout: m.space?.id })})`);
   S.run("pane.close", { pane: "p50" });
   const only = draws(w, () => [w.root]);
   for (let t = 0; t < 100; t += 50) await only(50);
@@ -1149,7 +1150,8 @@ if (on(16)) {
       shared: { "comet.mark": { space: nn ? RIFT : MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
     w.h.terminals = RECS;
     w.core.tracks.push(T4);
-    const P = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
+    // ((FIX-2Co) P's copy as Herdr runs one (b2: in solo, not shown): started as he looked at its tab once (stub.mjs openSeen).)
+    const P = S.openSeen(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
     let views = [w.root, P];
     const all = draws(w, () => views);
     await all(10); await all(10);
@@ -1761,7 +1763,8 @@ if (on(22)) {
       shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
     w.h.terminals = RECS;
     w.core.tracks.push(T4);
-    const P = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
+    // ((FIX-2Co) P's copy as Herdr runs one (b2: in solo, not shown): started as he looked at its tab once (stub.mjs openSeen).)
+    const P = S.openSeen(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
     let views = [w.root, P];
     const all = draws(w, () => views);
     await all(10); await all(10);

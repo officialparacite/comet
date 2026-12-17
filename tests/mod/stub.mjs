@@ -372,6 +372,13 @@ export function open(Root, props, pane = null) {
   h.viewCopy.set(v, copy);
   h.copies.set(copy.id, { copy, view: v });
   dirty(v);
+  // ((FIX-2Co) Herdr starts a copy only for a shown slot (syncCopies' comment): one whose slot isn't shown now waits, its view
+  // made and its init not run, until a sync finds it shown. The layout shown first noted, so a switch after it is one.)
+  if (rulesOn(h)) {
+    const L = h.shared.get("layout");
+    if (typeof L === "string" && L && typeof h.layoutWas !== "string") h.layoutWas = L;
+    if (!slotShown(h, copy)) { copy.waiting = { at: h.clock }; (h.waiting ??= []).push({ copy, view: v }); return v; }
+  }
   const { cx } = makeCx(v, "event", true, INIT_AMBIENT), was = [h.phase, h.copy];
   h.phase = "event"; h.copy = copy; const cv0 = h.curView; h.curView = v;
   // Herdr gives init no props (read props() there).
@@ -390,6 +397,54 @@ function initFailed(h, copy, view) {
 }
 // ((CHECKS-2Cg) Copy VIEW is the one in mod pane PANE (a copy a world opened itself: open()'s PANE after the fact).)
 export function inPane(view, pane) { const c = H().viewCopy.get(view); if (c) c.pane = pane ?? null; }
+// ((FIX-2Co) A pane's copy as Herdr has one that started while he looked at its tab and that went on running after he left it
+// (Herdr starts a copy as its slot is first shown and keeps it while its pane lives: syncCopies' comment): ROOT's copy with
+// PROPS (in mod pane PANE) opened while its tab is shown (its space the active one, that tab its active tab, no other pane of
+// it zoomed, a layout with tabs), its first frame drawn, then Herdr's spaces, panes and layout as they were, no switch made of
+// it. For a check whose copy sits where Herdr isn't drawing it now but has run there (open() alone starts it only once its
+// tab is shown). A copy whose pane Herdr doesn't list, or with the rule off, opens as open() opens it.)
+export function openSeen(Root, props, pane = null) {
+  const h = H(), copy = { props: props ?? {}, pane: pane ?? null };
+  if (!rulesOn(h)) return open(Root, props, pane);
+  const paneForm = (typeof copy.props.dock === "string" && copy.props.dock) || (typeof copy.props.space === "string" && copy.props.space) || copy.pane;
+  if (!paneForm) throw new TypeError("openSeen: comet's layout's copy lives only while comet's layout is shown (a switch ends it): open() it in that layout");
+  const P = drawPaneOf(h, copy), info = P ? (h.panes ?? []).find(p => p.pane === P) : null;
+  const sp = info ? (h.spaces ?? []).find(s => (s.tabs ?? []).some(t => t.id === info.tab)) : null;
+  if (!info || !sp) return open(Root, props, pane);
+  const keep = { spaces: h.spaces, panes: h.panes, layout: h.shared.has("layout") ? h.shared.get("layout") : undefined, was: h.layoutWas };
+  h.spaces = (h.spaces ?? []).map(s => s === sp ? { ...s, active: true, tabs: s.tabs.map(t => ({ ...t, active: t.id === info.tab })) } : { ...s, active: false });
+  h.panes = (h.panes ?? []).map(p => p.tab === info.tab && p.pane !== P && p.zoomed === true ? { ...p, zoomed: false } : p);
+  if (typeof keep.layout === "string" && NO_TABS.has(keep.layout)) { h.shared.set("layout", "ram"); h.layoutWas = "ram"; }
+  let v;
+  try { v = open(Root, props, pane); draw(v); }
+  finally {
+    h.spaces = keep.spaces; h.panes = keep.panes;
+    if (keep.layout === undefined) h.shared.delete("layout"); else h.shared.set("layout", keep.layout);
+    h.layoutWas = keep.was;
+  }
+  return v;
+}
+// ((FIX-2Co) A frame of VIEW's copy as Herdr draws it while he looks at its tab (its space the active one, that tab its active
+// tab, no other pane of it zoomed, a layout with tabs), then Herdr's spaces, panes and layout as they were (no switch made of
+// it): what a check reads of a copy where he'd see it (Herdr draws no copy in a tab it isn't showing: drawnNow). The list
+// draw() returns. A copy with no pane of its own, or one Herdr doesn't list: draw() as it is.)
+export function drawAt(view) {
+  const h = H(), copy = h.viewCopy.get(view);
+  if (!copy || !rulesOn(h)) return draw(view);
+  const P = drawPaneOf(h, copy), info = P ? (h.panes ?? []).find(p => p.pane === P) : null;
+  const sp = info ? (h.spaces ?? []).find(s => (s.tabs ?? []).some(t => t.id === info.tab)) : null;
+  if (!info || !sp) return draw(view);
+  const keep = { spaces: h.spaces, panes: h.panes, layout: h.shared.has("layout") ? h.shared.get("layout") : undefined, was: h.layoutWas };
+  h.spaces = (h.spaces ?? []).map(s => s === sp ? { ...s, active: true, tabs: s.tabs.map(t => ({ ...t, active: t.id === info.tab })) } : { ...s, active: false });
+  h.panes = (h.panes ?? []).map(p => p.tab === info.tab && p.pane !== P && p.zoomed === true ? { ...p, zoomed: false } : p);
+  if (typeof keep.layout === "string" && NO_TABS.has(keep.layout)) { h.shared.set("layout", "ram"); h.layoutWas = "ram"; }
+  try { return draw(view); }
+  finally {
+    h.spaces = keep.spaces; h.panes = keep.panes;
+    if (keep.layout === undefined) h.shared.delete("layout"); else h.shared.set("layout", keep.layout);
+    h.layoutWas = keep.was;
+  }
+}
 // ((CHECKS-2Cg) The copy in mod pane P (Herdr ends it with its pane): the one opened in it (open()'s PANE, inPane), else
 // one opened with the pane's own props (a pane the stub made, pane.split or tab.new, or one a check lists with props:
 // Herdr hands a mod pane's props to its copy), else none known (the pane goes alone, as before).
@@ -410,6 +465,9 @@ export function closeCopy(view) {
   if (going.has(view)) return going.get(view);
   // ((CHECKS-2Cg) Herdr closes a copy once: one closed already (its pane's close ended it, below) runs no close() again.)
   if (h.dead.has(view)) return Promise.resolve();
+  // ((FIX-2Co) A copy never started (its slot never shown: open()) is nothing to Herdr: it goes, no close() run.)
+  const wc = h.viewCopy.get(view);
+  if (wc?.waiting) { wc.waiting = null; h.waiting = (h.waiting ?? []).filter(e => e.view !== view); h.dead.add(view); h.deadCopies.add(wc); return Promise.resolve(); }
   // ((MERGE-2M2i) Closing from here on, its own close() included: Herdr's remove_copy takes the copy out of the copies
   // refresh_mods walks before runtime.close runs it, so no shared change (its close()'s own writes too) draws it again.)
   (h.closingViews ??= new Set()).add(view);
@@ -465,9 +523,11 @@ async function closeOnce(h, view) {
 // drawn, as before. Off: newHost({ stubDraws: why }), world({ stubDraws: why }), its reason in words (stubDrawsWhy).)
 const NO_TABS = new Set(["comet"]);
 // ((POLISH-2Cg) The rule's default for every host made (newHost), a whole suite's (drawsDefault: harness.mjs herdrDrawsAll),
-// or every run's with STUB_HERDR_DRAWS=1.)
-let DRAWS_DEFAULT = process.env.STUB_HERDR_DRAWS === "1";
-export const drawsDefault = on => { DRAWS_DEFAULT = Boolean(on) || process.env.STUB_HERDR_DRAWS === "1"; };
+// or every run's with STUB_HERDR_DRAWS=1.) ((FIX-2Co) On by default since its survey with the copy rules (syncCopies): every
+// failure left was a check's own setup. STUB_HERDR_DRAWS=0 turns it off in every host (a comparison run); a world off needs its
+// reason in words (stubDraws), a suite off too (herdrDrawsAll(false, why)).)
+let DRAWS_DEFAULT = process.env.STUB_HERDR_DRAWS !== "0";
+export const drawsDefault = on => { DRAWS_DEFAULT = process.env.STUB_HERDR_DRAWS === "0" ? false : Boolean(on) || process.env.STUB_HERDR_DRAWS === "1"; };
 // ((POLISH-2Cg) Frames the rule left undrawn in this run, said on stderr at its end with STUB_HERDR_DRAWS_LOG=1 (which checks
 // put a copy off screen).)
 const UNDRAWN = { n: 0 };
@@ -488,12 +548,21 @@ function drawPaneOf(h, copy) {
   if (rec && typeof rec.pane === "string" && list.some(p => p.pane === rec.pane)) return (copy.drawPane = rec.pane);
   return null;
 }
-/** Whether Herdr draws VIEW's copy in a frame now (h.herdrDraws's rule, above); true when the rule is off. */
+/** Whether Herdr draws VIEW's copy in a frame now (h.herdrDraws's rule, above); true when the rule is off. ((FIX-2Co) A copy
+ *  not started yet (its slot not shown: open()), or closed or closing (closeCopy: a layout switch's, a pane's close), is drawn
+ *  in no frame, as Herdr keeps no view of it.) */
 export function drawnNow(view, h = H()) {
   if (!h.herdrDraws || h.stubDraws) return true;
   const copy = h.viewCopy.get(view);
   if (!copy) return true;
+  if (copy.waiting || h.dead.has(view) || h.deadCopies.has(copy) || h.closingViews?.has(view)) return false;
   if (h.win?.visible === false) return false;
+  return slotShown(h, copy);
+}
+// ((POLISH-2Cg; FIX-2Co) Whether COPY's slot is shown, as Herdr's tree has it, the window aside (drawnNow, above): a pane in
+// the shown tab of the active space, no other pane of that tab zoomed, in a layout with a tabs block; comet's layout's
+// copy while that layout is the one shown; an overlay while open. What the check doesn't say can't be judged: shown.)
+function slotShown(h, copy) {
   const props = copy.props ?? {}, L = h.shared.get("layout"), shownL = typeof L === "string" && L ? L : null;
   if (typeof props.role === "string" && props.role) return true;
   const paneForm = (typeof props.dock === "string" && props.dock) || (typeof props.space === "string" && props.space) || copy.pane;
@@ -505,12 +574,66 @@ export function drawnNow(view, h = H()) {
   if (info.tab !== tab) return false;
   return !list.some(p => p.tab === info.tab && p.zoomed === true && p.pane !== P);
 }
+// ((FIX-2Co, REV-POLISH-2Cf's Nit 9) Herdr's copies, as v0.1.21 starts and ends them, with the draw rule (h.herdrDraws, not opted
+// out):
+// - A copy starts only for a shown slot (window.rs sync: "only shown slots start a copy"; visible() takes the active tab's
+//   shown() blocks, the zoomed pane alone while one is zoomed, the layout's own blocks and the overlays, whatever the window:
+//   a hidden window starts copies too). So open() of a copy whose slot isn't shown (slotShown) makes its view and runs no init;
+//   the copy starts (its init, as open() runs it) at the first sync that finds its slot shown: syncCopies, at every frame, timer
+//   and settle (Herdr syncs as its model changes: a tab shown, a zoom ended, a layout switch).
+// - A switch to another layout ends every copy of the layout before (window.rs switch_layout -> drop_layout_copies: "Another
+//   layout: its mods start fresh"; pane mods and overlays stay): comet's layout's copy closes (closeCopy: its close() with
+//   CLOSE_MS) when the layout shown changes from one the check named to another (shared "layout": a check's own write, or
+//   comet's layout.switch, which the stub carries out as Herdr does once the check names the layout shown: run(), below).
+//   Coming back starts fresh copies: a check opens its new copy itself (it holds the view).
+// What the check doesn't say (no layout named) isn't judged: no switch.)
+function startCopy(h, copy, v) {
+  copy.waiting = null;
+  const { cx } = makeCx(v, "event", true, INIT_AMBIENT), was = [h.phase, h.copy];
+  h.phase = "event"; h.copy = copy; const cv0 = h.curView; h.curView = v;
+  (h.copiesStarted ??= []).push({ copy: copy.id, at: h.clock });
+  try { v.init?.(undefined, cx); } catch (e) { initFailed(h, copy, v); throw e; } finally { [h.phase, h.copy] = was; h.curView = cv0; }
+}
+const rulesOn = h => Boolean(h.herdrDraws && !h.stubDraws);
+// (The layout copies Herdr drops at a switch: started, alive, not closing, with no pane and no overlay of their own.)
+const layoutCopies = h => [...h.copies.values()].filter(({ copy, view }) => !copy.waiting && !h.dead.has(view) && !h.deadCopies.has(copy) && !h.closingViews?.has(view)
+  && !(typeof copy.props?.role === "string" && copy.props.role) && !((typeof copy.props?.dock === "string" && copy.props.dock) || (typeof copy.props?.space === "string" && copy.props.space) || copy.pane));
+export function syncCopies(h = H()) {
+  if (!h || !rulesOn(h)) return;
+  const L = h.shared.get("layout"), named = typeof L === "string" && L ? L : null;
+  if (named !== null && typeof h.layoutWas === "string" && named !== h.layoutWas) {
+    for (const { view } of layoutCopies(h)) { (h.layoutDropped ??= []).push({ copy: h.viewCopy.get(view)?.id ?? null, from: h.layoutWas, to: named, at: h.clock }); closeCopy(view); }
+  }
+  if (named !== null) h.layoutWas = named;
+  if (!h.waiting?.length) return;
+  for (const e of [...h.waiting]) {
+    if (h.deadCopies.has(e.copy) || h.dead.has(e.view)) { h.waiting.splice(h.waiting.indexOf(e), 1); continue; }
+    if (!slotShown(h, e.copy)) continue;
+    h.waiting.splice(h.waiting.indexOf(e), 1);
+    startCopy(h, e.copy, e.view);
+  }
+}
+// ((FIX-2Co) comet's layout.switch {name}, carried out as Herdr does (window.rs switch_layout) once the check names the layout
+// shown (shared "layout"): a name Herdr has (layouts()) other than the one shown drops the layout's copies first
+// (drop_layout_copies), then shows it (load_layout: the shared "layout" written, every copy's root drawn again).)
+function layoutSwitch(h, name) {
+  const L = h.shared.get("layout"), names = h.layoutNames ?? ["main", "ram", "comet"];
+  if (!rulesOn(h) || typeof L !== "string" || !L || typeof name !== "string" || !names.includes(name) || name === L) return;
+  for (const { view } of layoutCopies(h)) { (h.layoutDropped ??= []).push({ copy: h.viewCopy.get(view)?.id ?? null, from: L, to: name, at: h.clock }); closeCopy(view); }
+  h.layoutWas = name;
+  const was = [h.phase];
+  h.phase = "event";
+  try { setShared("layout", name); } finally { [h.phase] = was; }
+  h.events.push(`layout ${name}`);
+}
 // A frame: every view whose description is stale is rendered again (in the render phase, its own cx). ((POLISH-2Cg) Unless
 // Herdr's draw rule says it doesn't draw ROOT's copy now (drawnNow): nothing rendered, its views left stale; the list
 // returned says so (drawn false), and h.undrawn counts such frames.)
 export function draw(root) {
   const h = H();
   h.drawSerial++;
+  // ((FIX-2Co) Herdr's sync before the frame: copies started for slots shown now, the layout's dropped at a switch.)
+  syncCopies(h);
   const rendered = [];
   if (!drawnNow(root, h)) { h.undrawn = (h.undrawn ?? 0) + 1; UNDRAWN.n++; rendered.drawn = false; return rendered; }
   rendered.drawn = true;
@@ -630,6 +753,12 @@ export function run(name, args) {
     if (h.commandLag > 0) h.timers.push({ at: h.clock + h.commandLag, fn: apply, view: null, sleep: true });
     else setImmediate(apply);
   }
+  // ((FIX-2Co) A layout switch, carried out a moment later as Herdr does, once the check names the layout shown (layoutSwitch).)
+  if (name === "layout.switch" && rulesOn(h)) {
+    const to = args?.name ?? null, apply = () => layoutSwitch(h, to);
+    if (h.commandLag > 0) h.timers.push({ at: h.clock + h.commandLag, fn: apply, view: null, sleep: true });
+    else setImmediate(apply);
+  }
   return null;
 }
 // What pane.split, pane.close and pane.focus do to Herdr's panes (0.1.21 window.rs split_mod, "pane.close",
@@ -722,6 +851,14 @@ function panesCommand(h, name, a) {
     const p = { pane: `p${++paneSerial}`, terminal: null, mod: a.mod, tab, title: a.mod, name: null, focused: true, zoomed: false, props: a.props ?? null };
     h.panes.push(p);
     (h.newTabs ??= []).push({ space: sp.id, tab, pane: p.pane });
+    // ((FIX-2Co) Shown at once unless focus is false, as Herdr's tab.new does (v0.1.21 window.rs new_mod_tab -> add_new_tab:
+    // the tab selected in its space, that space the active one, model.rs insert_tab), with the draw rule on (h.herdrDraws):
+    // a copy starts only for a shown slot (syncCopies), so where the new tab is shown decides when its pane's copy starts.
+    // (Herdr puts it after the space's selected tab; the stub keeps it at the end, its name and index as before.))
+    if (rulesOn(h) && a.focus !== false) {
+      h.spaces = (h.spaces ?? []).map(s => s.id === sp.id ? { ...s, active: true, tabs: s.tabs.map(t => ({ ...t, active: t.id === tab })) } : { ...s, active: false });
+      h.focused = { ...(h.focused ?? {}), space: sp.id, tab, pane: p.pane, terminal: null };
+    }
   } else if (name === "space.new") {
     // ((DOCK-2C) Herdr's space.new (0.1.21 window.rs new_space): a new space, its one tab a terminal in the home folder,
     // shown at once unless focus is false (add_space: it becomes the active one, its pane the focused one).)
@@ -933,5 +1070,5 @@ export async function advance(ms) {
   h.clock = end;
   await settle();
 }
-// Lets promises and their continuations run.
-export async function settle(n = 6) { for (let i = 0; i < n; i++) await new Promise(r => setImmediate(r)); }
+// Lets promises and their continuations run. ((FIX-2Co) Then Herdr's sync of its copies (syncCopies), as its model changed.)
+export async function settle(n = 6) { for (let i = 0; i < n; i++) await new Promise(r => setImmediate(r)); syncCopies(); }

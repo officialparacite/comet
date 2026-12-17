@@ -130,11 +130,18 @@ process.on("exit", () => {
 });
 // ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) HERDRDRAWS: Herdr's draw rule (stub.mjs drawnNow): a frame renders only the copies
 // Herdr draws then (the layout shown, the shown tab of the active space, the zoomed pane alone, the window not hidden), so a
-// copy off screen renders nothing until it's back. On in every world of a suite that calls herdrDrawsAll() (polish2c and the
-// suites that put a copy off screen) and, with STUB_HERDR_DRAWS=1, in every world. STUBDRAWS: the reason, in words, a world
-// draws copies Herdr doesn't (stub.mjs stubDrawsWhy).)
-let DRAWS = process.env.STUB_HERDR_DRAWS === "1";
-export const herdrDrawsAll = (on = true) => { DRAWS = Boolean(on) || process.env.STUB_HERDR_DRAWS === "1"; S.drawsDefault(DRAWS); };
+// copy off screen renders nothing until it's back. ((FIX-2Co) With it, Herdr's copies (stub.mjs syncCopies): a copy starts
+// only once its slot is shown (open() of a pane's copy in a tab not shown runs no init until then: stub.mjs openSeen for one
+// he looked at before, drawAt to read one where he'd see it), and a switch to another layout, once a check names the layout
+// shown, ends comet's layout's copy. On in every world by default since FIX-2Co's survey (herdrDrawsAll() in a suite says so
+// again); STUB_HERDR_DRAWS=0 turns it off in every world. STUBDRAWS: the reason, in words, a world draws copies Herdr doesn't
+// (stub.mjs stubDrawsWhy); a suite off, herdrDrawsAll(false, why), its reason the same way.)
+let DRAWS = process.env.STUB_HERDR_DRAWS !== "0";
+export const herdrDrawsAll = (on = true, why = null) => {
+  if (!on && !S.stubDrawsWhy(why)) throw new TypeError("herdrDrawsAll(false) needs its reason in words");
+  DRAWS = process.env.STUB_HERDR_DRAWS === "0" ? false : Boolean(on) || process.env.STUB_HERDR_DRAWS === "1";
+  S.drawsDefault(DRAWS);
+};
 export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {}, props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off", stubShared = null, fresh = false, clock, herdrDraws = DRAWS, stubDraws = null } = {}) {
   const mod = await loadMod();
   renderWritten();

@@ -58,9 +58,11 @@ async function besideDock(w) {
   w.firstRow = w.monitor().menu.items[w.monitor().menu.i]?.label;
   await w.click(menuRow(w));
 }
-// ((CAP-2Cb) The old pane's own copy (TOKEN its record's), drawn showing what its record points at.)
+// ((CAP-2Cb) The old pane's own copy (TOKEN its record's), drawn showing what its record points at.) ((FIX-2Co) As Herdr has it:
+// started while he looked at its tab (Herdr starts a pane's copy only as its tab is first shown: stub.mjs openSeen), then the
+// tabs as they were.)
 async function oldCopy(w, token = "old1") {
-  const v = S.open(w.mod.main.default, { dock: token });
+  const v = S.openSeen(w.mod.main.default, { dock: token });
   await w.frame(10); S.draw(v); await w.frame(400); S.draw(v); await w.frame(10);
   return v;
 }
@@ -539,7 +541,8 @@ if (on()) {
     shared: { "comet.panes": { tokL: { pane: "p60", beside: "p1", at: 5 }, tokK: { pane: "p91", beside: "p70", at: 9 } } } });
   await w.frame(5100); await w.frame(5100);
   assert.deepEqual(closed(w), [], "the older pane's own copy closes nothing (its words would go with it)");
-  const k = S.open(w.mod.main.default, { dock: "tokK" });
+  // ((FIX-2Co) K's copy as Herdr runs it: started as he looked at api's tab once (stub.mjs openSeen), then running there unseen.)
+  const k = S.openSeen(w.mod.main.default, { dock: "tokK" });
   await w.frame(10); S.draw(k);
   for (let i = 0; i < 3; i++) { await w.frame(5100); S.draw(k); }
   await w.frame(10); S.draw(k); await w.frame(10);
@@ -1199,6 +1202,9 @@ if (on()) {
   w.h.commandLag = LATE;
   await S.advance(60);
   const made = w.h.splits?.at(-1)?.pane, tok = w.h.ran.find(x => x.name === "pane.split")?.args?.props?.dock;
+  // ((FIX-2Co) He shows api's tab himself meanwhile (a click on Herdr's own tab bar, no command queued behind the late ones):
+  // the new pane's copy starts as Herdr shows its tab (stub.mjs syncCopies), as the check had it running.)
+  w.h.spaces = w.h.spaces.map(s => ({ ...s, active: s.id === "sp2" }));
   const n = S.open(w.mod.main.default, { dock: tok }, made);
   await w.frame(10); S.draw(n);
   const asked = () => w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane);
@@ -1347,7 +1353,8 @@ if (on()) {
   // sightings gone, as forgetSeen leaves them): the list still counts p60 as closing, so the kept pane p91 stays.
   {
     const w = await layoutWith({ oldRec: { pane: "p60", beside: "p9", at: 5 }, extra: { new1: { pane: "p91", beside: "p70", point: "sp2", at: 7 } }, more: [cpane("p91", "tb7")] });
-    const k = S.open(w.mod.main.default, { dock: "new1" }, "p91");
+    // ((FIX-2Co) The kept pane's copy as Herdr runs it: started as he looked at api's tab once (stub.mjs openSeen).)
+    const k = S.openSeen(w.mod.main.default, { dock: "new1" }, "p91");
     await w.frame(10); S.draw(k);
     w.h.commandLag = 30000;
     for (let i = 0; i < 3 && !asked(w).length; i++) { await w.frame(5100); S.draw(k); }
@@ -1369,7 +1376,8 @@ if (on()) {
     assert(LIMIT(w) > 30000 && LIMIT(w) <= 300000, `(d) CLOSING_MS over Herdr's 30 s late close, at most 5 minutes (${LIMIT(w)})`);
     const t = Date.now();
     S.setShared("comet.closing", { p91: t - LIMIT(w) - 1, p70: t + LIMIT(w) + 1, pGone: t });
-    const k = S.open(w.mod.main.default, { dock: "new1" }, "p91");
+    // ((FIX-2Co) Started as he looked at api's tab once (stub.mjs openSeen): its watch at its start drops the stale entries.)
+    const k = S.openSeen(w.mod.main.default, { dock: "new1" }, "p91");
     await w.frame(10); S.draw(k);
     assert.deepEqual(closing(w), {}, `(d) the stale entries gone at the first watch (${JSON.stringify(closing(w))})`);
     for (let i = 0; i < 3 && !asked(w).length; i++) { await w.frame(5100); S.draw(k); }
@@ -1403,11 +1411,11 @@ if (on()) {
 }
 
 // ((MERGE-2M2l) Sections 37 on (CAP-2Cg .. 2Cm's, FIX-2Cb/2Cf/2Cg's 46 and 47, FIX-2Cc's 48) came to this file after
-// POLISH-2Cg turned Herdr's draw rule on for it (herdrDrawsAll at the top; polish's base had sections 1-36), and none of them
-// ran under it. With it on, 38 (c)-(e), 41 (d)-(e) and 45 (b) read what copies in tabs Herdr isn't showing draw or say (p60
-// in tb2, p91 in tb7), which the stub drew before: so they run as their branches ran them, the rule off, until a survey of
-// them under it, each failure judged the check's setup or real (the lead's call, as POLISH-2Cg's 11 and 35).)
-herdrDrawsAll(false);
+// POLISH-2Cg turned Herdr's draw rule on for it (polish's base had sections 1-36). ((FIX-2Co) Surveyed under it and the
+// stub's copy rules (copies started only where Herdr shows their slot): 38 (c)-(e), 41 (d)-(e) and 45 (b), (c), (e) read,
+// clicked or ran copies in tabs Herdr isn't showing; each now runs or reads its copy where Herdr would (stub.mjs openSeen,
+// drawAt; the ✕ pressed with its tab shown), and 45 (c)/(e) so found a lone pane's ✕ drawing its old space again (nav.js
+// closeMine). Every section runs under the rules now.)
 // ---- 37. (CAP-2Cg, REV-CAP-2Ce's Nit 2) Herdr never carries out comet's close of a comet pane (commandLag 1e8), and the
 // ---- watches run on past CLOSING_MS (about 76 s on the fake clock): comet.closing's entry lapses, and comet's own mark
 // ---- (CLOSING) alone keeps the pane uncounted, so one close is asked and the kept pane and its record stay: (a) the cap's
@@ -1534,15 +1542,17 @@ if (on()) {
   // (c) The cap's watch in the kept pane's copy closes p60 (as 33 b): p60's own copy draws nothing.
   {
     const w = await layoutWith({ oldRec: { pane: "p60", beside: "p9", at: 5 }, extra: { new1: { pane: "p91", beside: "p70", point: "sp2", at: 7 } }, more: [cpane("p91", "tb7")] });
-    const old = await oldCopy(w), k = S.open(w.mod.main.default, { dock: "new1" }, "p91");
+    // ((FIX-2Co) As Herdr runs and draws them: the kept pane's copy started as he looked at api's tab once (stub.mjs openSeen),
+    // and what p60's copy draws read as he looks at rift › 2 (S.drawAt), where Herdr draws it.)
+    const old = await oldCopy(w), k = S.openSeen(w.mod.main.default, { dock: "new1" }, "p91");
     S.inPane(old, "p60");
-    await w.frame(10); S.draw(k); S.draw(old);
+    await w.frame(10); S.draw(k); S.drawAt(old);
     assert(!blank(old) && /api/.test(words(old)), `(c) before the watch, p60's copy draws api (${words(old)})`);
     w.h.commandLag = LATE;
-    for (let i = 0; i < 40 && !asked(w).length; i++) { await w.frame(500); S.draw(k); S.draw(old); }
-    await S.settle(); S.draw(old);
+    for (let i = 0; i < 40 && !asked(w).length; i++) { await w.frame(500); S.draw(k); S.drawAt(old); }
+    await S.settle(); S.drawAt(old);
     assert.deepEqual([asked(w), blank(old)], [["p60"], true], `(c) the watch closed p60: its copy draws nothing (${words(old)})`);
-    await w.frame(7000); S.draw(old);
+    await w.frame(7000); S.drawAt(old);
     assert(blank(old), `(c) 7 s on, Herdr still listing p60: nothing (${words(old)})`);
     await w.frame(1500);
     assert(w.h.dead.has(old), "(c) then Herdr closed p60, its copy ended");
@@ -1559,9 +1569,9 @@ if (on()) {
     S.run("pane.close", { pane: "p60" });
     S.setShared("comet.closing", { p60: Date.now() });
     S.setShared("comet.panes", {});
-    await S.settle(); S.draw(old); await S.settle();
+    await S.settle(); S.drawAt(old); await S.settle();
     assert(blank(old), `(d) RAM's close asked: p60's copy draws nothing (${words(old)})`);
-    await w.frame(7500); S.draw(old);
+    await w.frame(7500); S.drawAt(old);
     assert(blank(old), `(d) 7.5 s on, Herdr still listing p60: nothing (${words(old)})`);
     await w.frame(1000);
     assert(w.h.dead.has(old), "(d) then Herdr closed p60, its copy ended");
@@ -1575,11 +1585,12 @@ if (on()) {
     S.inPane(old, "p60");
     for (const [at, why] of [[Date.now() - LIMIT, "CLOSING_MS old"], [Date.now() + LIMIT + 5000, "dated over CLOSING_MS ahead"]]) {
       S.setShared("comet.closing", { p60: at });
-      await S.settle(); S.draw(old); await S.settle();
-      assert(w.h.shared.get("comet.closing")?.p60 === at && !blank(old) && /api/.test(words(old)), `(e) an entry ${why}, there as it draws: p60's copy draws api (${words(old)})`);
+      await S.settle(); S.drawAt(old); await S.settle();
+      // ((FIX-2Co) Read as he looks at rift › 2 (S.drawAt): api's tab and its picture (whose space the fake names rift).)
+      assert(w.h.shared.get("comet.closing")?.p60 === at && !blank(old) && old.monitor.space?.id === "sp2" && S.tree(old).all.some(n => S.idOf(n) === "top-tab:sp2"), `(e) an entry ${why}, there as it draws: p60's copy draws api (${words(old)})`);
     }
     S.setShared("comet.closing", { p60: Date.now() - LIMIT + 5000 });
-    await S.settle(); S.draw(old); await S.settle();
+    await S.settle(); S.drawAt(old); await S.settle();
     assert(blank(old), `(e) an entry under CLOSING_MS old: p60's copy draws nothing (${words(old)})`);
     await S.closeCopy(old);
     noErrors(w);
@@ -1761,16 +1772,17 @@ if (on()) {
   // (d) RAM's close of p60 (its cometCap or Close every comet: the record dropped, comet.closing written, the close asked).
   {
     const w = await layoutWith(), old = await oldCopy(w);
+    // ((FIX-2Co) p60's copy read as he looks at rift › 2 (S.drawAt), where Herdr draws it.)
     S.inPane(old, "p60");
     w.h.commandLag = 1e8;
     S.run("pane.close", { pane: "p60" });
     S.setShared("comet.closing", { p60: Date.now() });
     S.setShared("comet.panes", {});
-    await S.settle(); S.draw(old); await S.settle();
+    await S.settle(); S.drawAt(old); await S.settle();
     assert(blank(old), `(d) RAM's close asked: p60's copy draws nothing (${words(old)})`);
-    await steps([old], 19);
+    await steps([old], 19); S.drawAt(old);
     assert(blank(old), `(d) 9.5 s on: nothing yet (${words(old)})`);
-    await steps([old], 4);
+    await steps([old], 4); S.drawAt(old);
     assert(!blank(old), `(d) past SHUT_WAIT_MS, Herdr still listing p60: it draws its view again (${words(old)})`);
     assert.match(hintOf(w, old), DIDNT, "(d) its hint line says it didn't close");
     assert.deepEqual([closing(w), Object.keys(recs(w)), shape(recs(w).old1)], [{}, ["old1"], { pane: "p60", beside: "p9", back: "number" }],
@@ -1781,17 +1793,19 @@ if (on()) {
   // (e) The cap's watch in the kept pane's copy closes p60 (as 38 c), its copy running.
   {
     const w = await layoutWith({ oldRec: { pane: "p60", beside: "p9", at: 5 }, extra: { new1: { pane: "p91", beside: "p70", point: "sp2", at: 7 } }, more: [cpane("p91", "tb7")] });
-    const old = await oldCopy(w), k = S.open(w.mod.main.default, { dock: "new1" }, "p91");
+    // ((FIX-2Co) As Herdr runs and draws them: the kept pane's copy started as he looked at api's tab once (stub.mjs openSeen);
+    // p60's read as he looks at rift › 2 (S.drawAt), where Herdr draws it.)
+    const old = await oldCopy(w), k = S.openSeen(w.mod.main.default, { dock: "new1" }, "p91");
     S.inPane(old, "p60");
-    await w.frame(10); S.draw(k); S.draw(old);
+    await w.frame(10); S.draw(k); S.drawAt(old);
     w.h.commandLag = 1e8;
-    for (let i = 0; i < 40 && !asked(w).length; i++) { await w.frame(500); S.draw(k); S.draw(old); }
-    await S.settle(); S.draw(old);
+    for (let i = 0; i < 40 && !asked(w).length; i++) { await w.frame(500); S.draw(k); S.drawAt(old); }
+    await S.settle(); S.drawAt(old);
     assert.deepEqual([asked(w), blank(old)], [["p60"], true], `(e) the watch closed p60: its copy draws nothing (${words(old)})`);
-    await steps([old, k], 23);
+    await steps([old, k], 23); S.drawAt(old);
     assert(!blank(old), `(e) past SHUT_WAIT_MS, Herdr still listing p60: it draws its view again (${words(old)})`);
     assert.deepEqual([Object.keys(closing(w)), shape(recs(w).old1), recs(w).new1?.pane], [[], { pane: "p60", beside: "p9", at: 5, back: "number" }, "p91"], `(e) its entry gone, its record back showing nothing and marked, p91's kept (${JSON.stringify(recs(w))})`);
-    for (let i = 0; i < 4; i++) { await w.frame(5100); S.draw(k); S.draw(old); }
+    for (let i = 0; i < 4; i++) { await w.frame(5100); S.draw(k); S.drawAt(old); }
     assert.deepEqual([asked(w), w.h.panes.filter(p => p.mod === "comet").map(p => p.pane).sort()], [["p60"], ["p60", "p91"]], `(e) left alone 20 s on: no second close, of p60 or of p91 (${JSON.stringify(asked(w))})`);
     // ((CAP-2Cj, the lead's call 2 on CAP-2Ci) A space picked in it: p60 the one kept, stamped as the newest, p91 closed at
     // once, once, the hint line saying it in a move's words; Herdr refusing that close too (commandLag 1e8 still), p91 comes
@@ -1801,7 +1815,7 @@ if (on()) {
     assert.deepEqual([asked(w), Object.keys(recs(w)), recs(w).old1?.at > 7, "back" in (recs(w).old1 ?? {}), recs(w).old1?.point], [["p60", "p91"], ["old1"], true, false, "sp2"],
       `(e) a space picked in it: p60 stamped as the newest, its mark gone; p91 closed at once, its record gone (${JSON.stringify(recs(w))})`);
     assert.equal(old.monitor.note?.text, "The comet pane in api \u203a server closed: comet keeps one pane for now", "(e) the hint line says it in a move's words");
-    for (let i = 0; i < 5; i++) { await w.frame(5100); S.draw(k); S.draw(old); }
+    for (let i = 0; i < 5; i++) { await w.frame(5100); S.draw(k); S.drawAt(old); }
     assert.deepEqual([asked(w), recs(w).old1?.point, Number.isFinite(recs(w).new1?.back), blank(old), old.monitor.space?.id ?? null], [["p60", "p91"], "sp2", true, false, "sp2"],
       `(e) 25 s on: p91 back (Herdr refused its close too) and marked, left alone; p60 kept, showing api; one close of each (${JSON.stringify(asked(w))})`);
     await S.closeCopy(k); await S.closeCopy(old);
@@ -2461,11 +2475,14 @@ if (on()) {
   // (b) The cap's watch, p91 the newest (its copy K running).
   {
     const w = await world2({ new1: { pane: "p91", beside: "p70", point: "sp2", at: 9 } }, [cpane("p91", "tb7")]);
-    const k = S.open(w.mod.main.default, { dock: "new1" }, "p91");
+    // ((FIX-2Co) As Herdr runs and draws it: K's copy started as he looked at api's tab once (stub.mjs openSeen); its note, which
+    // a pane takes in its render, read as he looks at api › server (S.drawAt).)
+    const k = S.openSeen(w.mod.main.default, { dock: "new1" }, "p91");
     for (let i = 0; i < 30 && !asked(w).length; i++) { await w.frame(500); S.draw(k); }
     for (let n = 0; n < 4; n++) await S.advance(60);
     assert.deepEqual([asked(w), w.h.closeSpace ?? [], recs(w).old1, soloTabs(w), recs(w).new1?.pane], [["pB"], [], { pane: "pA", beside: null, at: 3 }, ["tb8"], "p91"],
       `(b) the watch: pB closed (the newer of the two), its tab with it; pA, alone in solo's only tab then, never asked, its point dropped; p91 kept (${JSON.stringify(asked(w))}, ${JSON.stringify(w.h.closeSpace ?? [])})`);
+    S.drawAt(k); await S.advance(0); S.drawAt(k);
     assert.equal(k.monitor.note?.text, both(2, 1), "(b) p91's copy says the note, naming both");
     await S.closeCopy(k);
     noErrors(w);
@@ -2473,7 +2490,7 @@ if (on()) {
   // (c) pB's own ✕, pA's close asked a moment before (as RAM's or comet's cap asks it: comet.closing) and Herdr 1 s late.
   {
     const panes = [term("p1", "tb1"), term("p9", "tb2"), term("p70", "tb7"), cpane("pA", "tb8"), cpane("pB", "tb9")];
-    // ((FIX-2Co) pB's ✕ pressed as he looks at it: solo › 2 shown (Herdr draws pB's copy only there).)
+    // ((FIX-2Co) pB's ✕ pressed as he looks at it: solo › 2 shown (Herdr starts and draws pB's copy only there).)
     const w = await world({ spaces: [riftSpace({ tabs: TABS, active: false }), API(), soloShown()], pics: [FAM], props: { dock: "kB" }, panes, focused: SOLO_FOCUS, claim: false, size: [900, 700],
       shared: { "comet.mark": null, "comet.panes": { kA: { pane: "pA", beside: null, at: 3 }, kB: { pane: "pB", beside: null, point: RIFT, at: 4 } } } });
     S.inPane(w.root, "pB");
@@ -2516,10 +2533,12 @@ if (on()) {
   for (const copyA of [true, false]) {
     const at = `(e) ${copyA ? "pA's copy running" : "no copy of pA"}`;
     const panes = [term("p1", "tb1"), term("p9", "tb2"), term("p70", "tb7"), cpane("pA", "tb8"), cpane("pB", "tb9")];
-    const w = await world({ spaces: [riftSpace({ tabs: TABS }), API(), SOLO2()], pics: [FAM], props: { dock: "kB" }, panes, focused: FOCUS, claim: false, size: [900, 700],
+    // ((FIX-2Co) pB's ✕ pressed as he looks at it: solo › 2 shown (Herdr starts and draws pB's copy only there).)
+    const w = await world({ spaces: [riftSpace({ tabs: TABS, active: false }), API(), soloShown()], pics: [FAM], props: { dock: "kB" }, panes, focused: SOLO_FOCUS, claim: false, size: [900, 700],
       shared: { "comet.mark": null, "comet.panes": { kA: { pane: "pA", beside: null, at: 3 }, kB: { pane: "pB", beside: null, point: RIFT, at: 4 } } } });
     S.inPane(w.root, "pB");
-    const a = copyA ? S.open(w.mod.main.default, { dock: "kA" }, "pA") : null;
+    // ((FIX-2Co) pA's copy as Herdr runs it: started as he looked at solo › 1 once (stub.mjs openSeen).)
+    const a = copyA ? S.openSeen(w.mod.main.default, { dock: "kA" }, "pA") : null;
     if (a) S.inPane(a, "pA");
     const frames = async (n, ms = 500) => { for (let i = 0; i < n; i++) { await w.frame(ms); if (a) S.draw(a); } };
     await frames(1, 600);
@@ -2734,6 +2753,8 @@ if (on()) {
     // (Then comet docked again on api: what its new pane shows.)
     w.h.panes.push(cpane("p77", "tb7"));
     S.setShared("comet.panes", { ...recs(w), tokZ: { pane: "p77", beside: "p70", point: "sp2", at: Date.now() } });
+    // ((FIX-2Co) As a dock leaves it: api's tab shown (pane.focus), the new pane's copy started there.)
+    w.h.spaces = w.h.spaces.map(s => ({ ...s, active: s.id === "sp2" }));
     const z = S.open(w.mod.main.default, { dock: "tokZ" }, "p77");
     await w.frame(10); S.draw(z); await S.settle(); await S.advance(100); S.draw(z); await S.settle();
     assert(z.monitor.space?.id === "sp2" && !z.monitor.tracked() && !S.tree(z).all.some(x => S.idOf(x) === "top-track"), `48 (${what}): the next comet pane on api tracks nothing, no tracking chip (${z.monitor.tracked()?.terminal ?? null})`);
