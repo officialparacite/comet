@@ -7438,10 +7438,11 @@ export class Monitor {
   // they were last described so; filesHeldBack: whether some wait (flowRowsShow describes them again as they light). The
   // view's first picture of a space is listed at once (flow.js `first`).)
   // ((FIX-2Cs, item 5) The rows as last drawn (FILES_SEEN, else the last described) by path, made once for each such list (a
-  // held row listed as it was: filesFollow made this map of ~2,000 rows again at every describe with one held).)
+  // held row listed as it was: filesFollow made this map of ~2,000 rows again at every describe with one held), in a loop:
+  // a pair for each row was most of its cost on his reel.)
   filesSeenBy() {
     const R = this.filesSeen ?? this.filesDrawn ?? [];
-    if (this.seenByOf !== R) { this.seenByOf = R; this.seenByMap = new Map(R.map(x => [x.path, x])); }
+    if (this.seenByOf !== R) { this.seenByOf = R; const M = this.seenByMap = new Map(); for (let i = 0; i < R.length; i++) M.set(R[i].path, R[i]); }
     return this.seenByMap;
   }
   filesFollow(all) {
