@@ -555,6 +555,9 @@ LIST_SUITES["muts-fix2cx5-ended.json"] = "track2c.mjs"
 # (muts-fix2cx5-save.json) and DOCK-2C3's "a move forgets to write the old space's place" (muts-dock2c-b2.json) re-aimed: their line
 # changed. FX5A-6 (the force while a pane shows the space) is 38pc's since: 38f's place, P's "sleep", isn't bare.)
 LIST_SUITES["muts-fix2cx6-bare.json"] = "track2c.mjs"
+# ((FIX-2Cx6, item 2; REV-FIX-2Cx4's Low 3, edge (d)) The layout's end at a switch writes nothing over a Clear that came under it
+# (main.js close: nav.js clearedUnder; track2c.mjs 38d1, d2, d3, RAM_DIR's code; de guards it).)
+LIST_SUITES["muts-fix2cx6-end.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

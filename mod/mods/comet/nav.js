@@ -110,7 +110,8 @@ export const REOPEN_WAIT = 1500;
 // A view whose space is closed under it (moved to no space: main.js follow) writes none of it back; the layout's copy
 // ending at a switch writes its own as it was drawn (main.js close), whatever another view's close forgot meanwhile, and
 // ((FIX-2Cx5, item 1) so does its follow to another space while no comet pane shows it, unless RAM's Clear calmed the place under
-// it: Nav clearedUnder; ((FIX-2Cx6, item 1) forced only on a bare place, as a pane's end leaves it: placeBare).
+// it: Nav clearedUnder; ((FIX-2Cx6, item 1) forced only on a bare place, as a pane's end leaves it: placeBare). ((FIX-2Cx6, item 2)
+// Its end at a switch writes nothing over such a Clear either (main.js close: clearedUnder).)
 export const SWITCH_KEEPS = true;
 // (TEST-ONLY: SWITCH_KEEPS taken as V for a check of a switch that forgets (track2c.mjs 13: flipping it is safe); null:
 // SWITCH_KEEPS. A new world (forgetSeen) sets it back.)

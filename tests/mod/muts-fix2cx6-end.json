@@ -1,0 +1,20 @@
+[
+ [
+  "FX6B-0 comment only (must survive)",
+  "main.js",
+  "    // of it back (Nav save). layoutLeft is passed by too, which changes nothing: after a Clear the mark is cleared or carries a new stamp,\n",
+  "    // of it back (Nav save). layoutLeft is passed by too, which changes nothing: after a Clear the mark is gone or carries a new stamp,\n"
+ ],
+ [
+  "FX6B-1 the layout's end at a switch forces its save over a Clear that came under it (656629a9's: 38d1, 38d2 back drawing rg)",
+  "main.js",
+  "    else if (this.nav.clearedUnder()) this.nav.done = true;\n",
+  ""
+ ],
+ [
+  "FX6B-2 only the forced write held back over such a Clear (its unforced save still writes a pick let go since its last write, and the narrowing with it, over the Clear's stamp: 38d3 back drawing rg)",
+  "main.js",
+  "    else if (this.nav.clearedUnder()) this.nav.done = true;\n",
+  "    else if (this.nav.clearedUnder()) {}\n"
+ ]
+]

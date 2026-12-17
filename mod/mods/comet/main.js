@@ -3930,6 +3930,13 @@ export class Monitor {
     const ends = this.form === "pane" ? !this.nav.movingNow() : !switchKeeps() && Boolean(this.space?.id);
     if (this.form === "pane") { if (ends) { this.nav.forgetEnded(this.space?.id, closingAsked(this.nav.myPane() ?? this.nav.ownPane ?? null)); calmEnded(this.space?.id); this.nav.done = true; } }
     else if (ends) { this.nav.forgetShown(this.space.id); this.nav.unmark(this.space.id); calmPlace(this.space.id); this.nav.done = true; }
+    // ((FIX-2Cx6, item 2; REV-FIX-2Cx4's Low 3, edge (d); the lead's rule: RAM's Clear leaves the space plain) Nothing written over a
+    // Clear that came under the copy (nav.js clearedUnder), as its follow holds back (FIX-2Cx5, item 1): RAM's Clear of its space
+    // landing within a frame of the switch, the copy never drew it, and its forced save wrote the narrowing over the Clear's stamp, so the
+    // layout next shown there drew what the Clear ended ("rg" in 30 of 30 frames: the review's probes d1, d2). DONE: its end writes none
+    // of it back (Nav save). layoutLeft is passed by too, which changes nothing: after a Clear the mark is cleared or carries a new stamp,
+    // and layoutLeft writes nothing then.
+    else if (this.nav.clearedUnder()) this.nav.done = true;
     else { this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); }
     // ((FIX-2Cx3, item 4; REV-FIX-2Cx's issue 4) And every track the layout's copy kept for the spaces it followed the mark away from
     // goes as the copy ends at the switch (nav.js leftClosed; their narrowing stays): the kept track lives with the copy that kept
