@@ -1,0 +1,38 @@
+[
+ [
+  "FXY3-0 comment only (must survive): FOLDS_KEPT's words",
+  "treedraw.js",
+  "// ((FIX-2Cy3, item 1) Where the fold numbers each row was last drawn with are kept (key -> UI.fold's numbers): only rows drawn\n",
+  "// ((FIX-2Cy3, item 1) Where the fold numbers each row was drawn with last are kept (key -> UI.fold's numbers): only rows drawn\n"
+ ],
+ [
+  "FXY3-1 item 1: a leaving row drawn from rowmove.js's record of the old layout's row alone (aedd6f99: the dissolving group `×1 +10` on the first frame back, then `×6 +60` while it fades)",
+  "treedraw.js",
+  "    if (fo) at = foldedAs(at, fo, x.row, pl, null, G, z);\n",
+  ""
+ ],
+ [
+  "FXY3-2 item 1: a leaving row's kept numbers not kept on from render to render (its first frame leaving true, the next ones the old layout's)",
+  "treedraw.js",
+  "    if (fo) folds.set(x.key, fo);\n",
+  ""
+ ],
+ [
+  "FXY3-3 item 1: the fold numbers a row is drawn with never kept (no leaving row finds them)",
+  "treedraw.js",
+  "    if (fo) folds.set(r.key, fo);\n",
+  ""
+ ],
+ [
+  "FXY3-4 item 1: a leaving row's name not cut again for its kept numbers (the group's `×6` left in its name beside `+10`)",
+  "treedraw.js",
+  "    if (fo) at = foldedAs(at, fo, x.row, pl, null, G, z);\n",
+  "    if (fo) at = foldedAs(at, fo, at, pl, null, G, z);\n"
+ ],
+ [
+  "FXY3-5 item 1: a row of the layout not drawn in a render loses its kept numbers (survives: no scene draws a folded row of a first frame back's layout out of what's built for a render and then on its way back in as it leaves; the line kept so a row's way into its folder across what's built keeps the numbers it showed)",
+  "treedraw.js",
+  "  if (folds0 !== null) for (const [k, fo] of folds0) if (!folds.has(k) && !drawnK.has(k) && L?.row?.has?.(k)) folds.set(k, fo);\n",
+  ""
+ ]
+]

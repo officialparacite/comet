@@ -62,6 +62,8 @@
 //    fold with the 50 rg's reads (789c47b4: 60, +60, ×6 +60, the read and write meter, a second on).)
 // ((FIX-2Cy2, item 3; REV-FIX-2Cy's Low 5) 8 also for comet's own layout in a hidden window under the mark (flowKeep for docked
 //    panes only passed every suite: it came back as it hid, 2 tree rows and the write chip 1, then 95 rows).)
+// ((FIX-2Cy3, item 1; REV-FIX-2Cy2's Medium 1) 9's group way also reads the group's row while it leaves at that layout, until
+//    it's gone (aedd6f99: `×6 +60`, the old layout's row, from that layout on).)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -557,7 +559,12 @@ if (on(9)) {
     // (The folded row's numbers as drawn, from the first frame back until the map is laid out again (150 ms at most), each
     // frame's against its write chip; the meter's kinds: write alone.)
     const frames = [{ at: 0, chips: first, as: folds ? folded9(w, key) : null }];
-    for (let i = 0; i < 3 && m.L === L0; i++) { await w.frame(50); frames.push({ at: H().clock - back, chips: drawnOf(w), as: folds && m.L === L0 ? folded9(w, key) : null }); }
+    for (let i = 0; i < 3 && m.L === L0; i++) { await w.frame(50); frames.push({ at: H().clock - back, chips: drawnOf(w), as: folds && (m.L === L0 || group) ? folded9(w, key) : null, left: m.L !== L0 }); }
+    // ((FIX-2Cy3, item 1; REV-FIX-2Cy2's Medium 1) The group dissolves at that layout: its row leaves (rowmove.js), read on in
+    // every frame while it's drawn fading out, against its write chip as before (aedd6f99: `×6 +60` from that layout on, the
+    // old layout's row).)
+    if (group) for (let i = 0; i < 12 && m.L !== L0 && frames.at(-1).as !== null; i++) { await w.frame(50); frames.push({ at: H().clock - back, chips: drawnOf(w), as: folded9(w, key), left: true }); }
+    const outN = frames.filter(f => f.left && f.as !== null).length, outGone = !group || (m.L !== L0 && frames.at(-1).as === null), laidAt = frames.find(f => f.left)?.at ?? frames.at(-1).at;
     const fits = f => { const a = f.as, c = f.chips.write;
       if (!folds || !a) return true;
       if (group) return a.pill === `+${c}` && a.times === "1";
@@ -566,9 +573,9 @@ if (on(9)) {
     const off9 = frames.filter(f => !fits(f)), laid = !folds || m.L !== L0, firstAs = frames[0].as;
     const what = `Busy folders open ${busy ? "on" : "off"}${closed ? ", the folder closed by hand" : group ? ", six numbered folders (a group)" : reads ? ", the 50 rg's reads" : ""}`;
     const drew = !folds ? "" : `, its ${group ? "group row" : closed ? "closed folder" : "busy row"} drawing ${group ? `×${firstAs?.times} ${firstAs?.pill}` : closed ? firstAs?.pill : `${firstAs?.label}${reads ? ` (meter ${firstAs?.segs?.length} kind${firstAs?.segs?.length === 1 ? "" : "s"})` : ""}`}`;
-    judge(first.write === "10" && first.files === "10" && out === 0 && (!reads || first.read === null || first.read === "0") && (!folds || firstAs !== null) && off9.length === 0 && laid,
-      `9. ${what}, a docked pane back 0.1-0.6 s after 50 of the 60 files ran out of life away: its first frame lists the 10 it counts (${JSON.stringify(first)})${drew}${folds ? ", the map laid out again by +" + frames.at(-1).at + " ms" : ""}`,
-      `9. ${what}, a docked pane back 0.1-0.6 s after 50 of the 60 files ran out of life away (the folded row alive by the other 10, the spell's last check before the first death): its first frame's files count is its write chip's, 10, the files Inspector lists no file whose own life ran out (main.js filesDescribe's alive, drawnAgain's filesGone, the counts taken to now first: liveNow)${folds ? `, and the folded row's own numbers are the counts' in every frame until the map is laid out again within 150 ms (main.js foldNow, treedraw.js listRows' UI.fold; drawnAgain's 0 ms timer): ${group ? "×1 and +10" : closed ? "+10" : `10${reads ? ", its meter write alone" : ""}`}` : ""}; drawn ${JSON.stringify(first)}, ${out} of ${listed.length} listed out of life${folds ? `, the row ${JSON.stringify(frames.map(f => [f.at, f.chips.write, f.as && (group ? `×${f.as.times} ${f.as.pill}` : closed ? f.as.pill : `${f.as.label}${reads ? ` ${f.as.segs?.length} kinds` : ""}`)]))}, laid out again ${laid}` : ""}`);
+    judge(first.write === "10" && first.files === "10" && out === 0 && (!reads || first.read === null || first.read === "0") && (!folds || firstAs !== null) && off9.length === 0 && laid && (!group || (outN > 0 && outGone)),
+      `9. ${what}, a docked pane back 0.1-0.6 s after 50 of the 60 files ran out of life away: its first frame lists the 10 it counts (${JSON.stringify(first)})${drew}${folds ? ", the map laid out again by +" + laidAt + " ms" : ""}${group ? ` (the group's row read leaving in ${outN} frames, gone by +${frames.at(-1).at} ms)` : ""}`,
+      `9. ${what}, a docked pane back 0.1-0.6 s after 50 of the 60 files ran out of life away (the folded row alive by the other 10, the spell's last check before the first death): its first frame's files count is its write chip's, 10, the files Inspector lists no file whose own life ran out (main.js filesDescribe's alive, drawnAgain's filesGone, the counts taken to now first: liveNow)${folds ? `, and the folded row's own numbers are the counts' in every frame until the map is laid out again within 150 ms (main.js foldNow, treedraw.js listRows' UI.fold; drawnAgain's 0 ms timer)${group ? ", and while the group's row leaves at that layout, until it's gone (treedraw.js FOLDS_KEPT: a leaving row drawn with the numbers its last frames showed)" : ""}: ${group ? "×1 and +10" : closed ? "+10" : `10${reads ? ", its meter write alone" : ""}`}` : ""}; drawn ${JSON.stringify(first)}, ${out} of ${listed.length} listed out of life${folds ? `, the row ${JSON.stringify(frames.map(f => [f.at, f.chips.write, f.as && (group ? `×${f.as.times} ${f.as.pill}` : closed ? f.as.pill : `${f.as.label}${reads ? ` ${f.as.segs?.length} kinds` : ""}`)]))}, laid out again ${laid}${group ? `, read leaving in ${outN} frames, gone ${outGone}` : ""}` : ""}`);
     noErrors(w);
   }
   MP.loopCheck = lc0;

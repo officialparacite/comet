@@ -455,12 +455,20 @@ export function listRows(L, G, P, ui = {}) {
     const most = onceRows(), n = wayCount(mv, RI, nearIx, P, B, G, now, near, seen, pin, most);
     if (n > most) { mv.atOnce(now, "row", n); nearIx = rowsNear(RI, B, G, mv, now); }
   }
+  // ((FIX-2Cy3, item 1; REV-FIX-2Cy2's Medium 1) The fold numbers each row was drawn with (UI.fold's, by key: FOLDS_KEPT), so a
+  // row leaving is drawn with those its last frames showed: rowmove.js keeps the old layout's row, whose numbers are from
+  // before a spell (a group dissolving drew `×1 +10` on the first frame back, then `×6 +60` while it faded; his reel's busy
+  // row 36, 9 at the return, then 37 for ten frames).)
+  const folds0 = was?.get(FOLDS_KEPT) ?? null, folds = folds0 !== null || ui.fold ? new Map() : null, drawnK = folds0 !== null ? new Set() : null;
   if (mv) for (const x of mv.leaving(now)) {
-    const q = x.place;
+    const q = x.place, fo = folds0?.get(x.key) ?? null;
+    if (fo) folds.set(x.key, fo);
     // (Drawn last render: drawn on, so its element keeps its fade and spring.)
     if (!near(mv.posAt(x.key, now) ?? x.y, x.way ?? x.y) && !seen(x.key, mv.posAt(x.key, now) ?? x.y, x.way ?? x.y)) continue;
     mv.mark(x.key, now);
-    const at = { ...x.row, ...listGeo(x.row, { x: q.x, y: x.y, w: q.w, h: q.h, top: x.y }, null, G, z), kinds: null, move: { o: x.o, tr: x.tr } };
+    const pl = { x: q.x, y: x.y, w: q.w, h: q.h, top: x.y };
+    let at = { ...x.row, ...listGeo(x.row, pl, null, G, z), kinds: null, move: { o: x.o, tr: x.tr } };
+    if (fo) at = foldedAs(at, fo, x.row, pl, null, G, z);
     draw(keep.going, going, at, null, false, lifeOf(x.row, lu), wayOf(x.key, x.y, null));
   }
   const prev = RI ? null : new Map();
@@ -498,6 +506,8 @@ export function listRows(L, G, P, ui = {}) {
     // (UI.fold: main.js foldNow), on a copy: the kept row's are the layout's, from before the spell.)
     const fo = ui.fold ? ui.fold(r) : null;
     if (fo) row = foldedAs(row === at ? { ...at } : row, fo, r, p, pp, G, z);
+    if (fo) folds.set(r.key, fo);
+    drawnK?.add(r.key);
     const mo = mv ? mv.rowOf(r.key, p.y, now) : null;
     // ((FRAMES-B2) A kept row's place is never changed: a row on its way drawn from a copy.)
     if (mo) { if (row === at && memo) row = { ...at }; row.move = mo; row.y = mo.y / z; }
@@ -505,10 +515,17 @@ export function listRows(L, G, P, ui = {}) {
     draw(mo?.tr ? keep.coming : keep.kept, mo?.tr ? coming : kids, row, above === null ? null : above / z, r.id === sel, listLife(r, lu), wayOf(r.key, y, above));
   }
   was?.set(ROWS_KEPT, keep);
+  // ((FIX-2Cy3, item 1) A row of this layout not drawn now keeps its record (its last frames' numbers); one drawn now with its
+  // layout's numbers, or gone from the layout and not leaving, has none.)
+  if (folds0 !== null) for (const [k, fo] of folds0) if (!folds.has(k) && !drawnK.has(k) && L?.row?.has?.(k)) folds.set(k, fo);
+  if (folds?.size) was?.set(FOLDS_KEPT, folds); else if (folds0 !== null) was?.delete(FOLDS_KEPT);
   return div().id("tree-rows").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(going.length || coming.length ? [...kids, ...going, ...coming] : kids);
 }
 // ((FRAMES-B2) Where a render's rows are kept in UI.was, and the rows of KEEP drawn again with BAND.)
 const ROWS_KEPT = "@rows";
+// ((FIX-2Cy3, item 1) Where the fold numbers each row was last drawn with are kept (key -> UI.fold's numbers): only rows drawn
+// with numbers other than their layout's (a layout drawn on a first frame back), or leaving with them.)
+export const FOLDS_KEPT = "@folds";
 // ((FIX-2Cy2, item 2) Copy ROW of layout row R (at place P, its folder's PP) drawn with FO's numbers (main.js foldNow: COUNT
 // and KINDS a busy row's, FOLDED its +N, GROUP a group's ×N), its name cut again when ×N or the +N pill's room changed
 // (listGeo).)
