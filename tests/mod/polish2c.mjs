@@ -1957,7 +1957,9 @@ if (on("long")) {
   // "alertendroot", that with .env right under the space row (no folder whose end could start the hold's dead draw at its
   // row's end: its own must). From 40 ms past that end, .env (and cfg/, which ends with it) drawn dead (shown at the dead level
   // or below, no loop of its bulb) and still without red, 👁 0 and not listed: its red went at its alert's end, and its death
-  // doesn't bring it back.)
+  // doesn't bring it back. ((FIX-2Cz5, item 2; REV-FIX-2Cz3's issue 3) And from 40 ms past the alert's end .env's files row,
+  // while listed, drawn without red (its name and kinds), as its tree row: a build that kept its red name and dropped only its
+  // ⚠ mark passed polish2c, alert2c, truth2c and share2c.))
   for (const way of ["alertend", "alertendback", "alertendstaged", "alertendfolder", "alertendtwo", "alertendlong", "alertendroot"]) {
     if (process.env.POLISH_HELD && !process.env.POLISH_HELD.split(",").includes(way)) continue;
     const AWAY = way === "alertendback", STAGED = way === "alertendstaged", FOLD = way === "alertendfolder", TWO = way === "alertendtwo", LS = "1@1/kiro/ls", CT2 = "1@1/kiro/cat2", KEY = "cfg/.key", APP = "cfg/app.toml", tt = [];
@@ -2058,6 +2060,8 @@ if (on("long")) {
       if (LONG && !ROOT && now - cfgEnd >= 40) { const nd = m.L?.row?.get(cfgKey)?.gray ? null : lifeIn(tr, `life:${cfgKey}`, false), lv = nd ? sim.at(nd, "opacity") ?? 1 : null; if (nd && lv > DEAD + 1e-6) bad.push(`${tag}: cfg/ ${Math.round(now - cfgEnd)} ms past its end drawn at ${Number(lv).toFixed(3)}`); }
       if (TWO && !(keyEl && redIn(keyEl) && w.byId(`files-alert:${KEY}`, tr))) bad.push(`${tag}: .key's alert not drawn (its row ${keyEl ? (redIn(keyEl) ? "red" : "plain") : "not drawn"})`);
       if (d.alert !== (TWO ? "1" : "0") || mark) bad.push(`${tag}: ⚠ ${d.alert}${mark ? ", .env's files row with its ⚠ mark" : ""}`);
+      // ((FIX-2Cz5, item 2) Its files row without red too.)
+      if (listed && redIn(w.byId(`files-row:${EP}`, tr))) bad.push(`${tag}: .env's files row drawn red${mark ? "" : " without its ⚠ mark"} (⚠ ${d.alert})`);
       if (lives && !FOLD && (d.read !== (TWO ? "2" : "1") || !listed)) bad.push(`${tag}: .env not counted (👁 ${d.read}) or not listed (${listed}) while it lives on`);
       // (Its files row's life at its tree row's: the tree row drawn plain lives by its ticks.)
       const lt = lives ? lifeIn(tr, `life:${envKey}`, false) : null, lf = lives ? lifeIn(tr, `life:${EP}`, true) : null;
@@ -2073,7 +2077,7 @@ if (on("long")) {
     }
     for (let i = 0; i < 62; i++) { await w.frame(16); judge(); }
     noErrors(w);
-    assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) from ${AWAY ? "the first frame back" : "the hold's first frame"} through his ${Math.round(holdEnd - back)} ms wheel${STAGED ? ", the staged picture's commit" : ""} and a second on: from 40 ms past the alert's look's end .env (while it lives), its meter and ${TWO ? "its files row drawn without red, cfg/ and .key still red, ⚠ 1" : "cfg/ drawn without red, ⚠ 0"} and no ⚠ mark on its files row${FOLD ? "" : ", .env counted and listed as it lives on, its files row's life at its row's"}; red and counted before it (${bad.length} off)`);
+    assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) from ${AWAY ? "the first frame back" : "the hold's first frame"} through his ${Math.round(holdEnd - back)} ms wheel${STAGED ? ", the staged picture's commit" : ""} and a second on: from 40 ms past the alert's look's end .env (while it lives), its meter and ${TWO ? "its files row drawn without red, cfg/ and .key still red, ⚠ 1" : "cfg/ drawn without red, ⚠ 0"} and no ⚠ mark on its files row, nor red${FOLD ? "" : ", .env counted and listed as it lives on, its files row's life at its row's"}; red and counted before it (${bad.length} off)`);
     assert(judged >= 60 && JSON.parse(strips[0]).alert === (TWO ? "2" : "1") && (!STAGED || m.pic?.seq === seq) && m.L !== L0 && (!LONG || JSON.parse(strips.at(-1)).read === "0"), `(held, ${way}) (${judged} frames judged past the end; the strip ${strips.join(" then ")}; ${STAGED ? `seq ${m.pic?.seq}; ` : ""}a layout after the hold)`);
     pass(`(FIX-2Cz4) an alert's look ending while his wheel holds the tree (${way}: ${FOLD ? "its row's life ending with it, cfg/ living on" : "its row living on, ls -la's details read"}${AWAY ? ", a layout drawn back" : STAGED ? ", a picture's stages waiting behind it" : TWO ? ", a second alert under cfg/ lasting past the hold" : LONG ? `${ROOT ? ", .env right under the space row" : ""}, its row's end ${Math.round(envEnd - AE)} ms later in the same hold` : ""}): its red goes at its end (.env${FOLD ? " drawn dead" : " plain and counted"}, ${TWO ? "cfg/ and .key still red" : ROOT ? "the space row plain" : "cfg/ plain"}${LONG ? `; at its row's end drawn dead, red no more` : ""}), ⚠ drops then, the strip ${strips.join(" then ")}`);
   }

@@ -611,6 +611,10 @@ LIST_SUITES["muts-fix2cz4-folder.json"] = "polish2c.mjs"
 # listRows), and its files row held back until then (main.js filesFollow): polish2c.mjs "long" (POLISH_ONLY=long;
 # POLISH_HELD=waitred,waitredwheel,waitredlate,waitreddeath).)
 LIST_SUITES["muts-fix2cz5-waitred.json"] = "polish2c.mjs"
+# ((FIX-2Cz5, item 2; REV-FIX-2Cz3's issue 3) The files Inspector's row of an alert whose look has ended on a layout read as of now
+# drawn without red, in its last toucher's colour (main.js filesRedNow): polish2c.mjs "long" (POLISH_ONLY=long;
+# POLISH_HELD=alertend,alertendback,alertendstaged,alertendfolder,alertendtwo,alertendlong,alertendroot).)
+LIST_SUITES["muts-fix2cz5-filecolor.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
