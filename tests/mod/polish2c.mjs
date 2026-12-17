@@ -1937,6 +1937,146 @@ if (on("long")) {
     assert(CHIP ? midSeen.length >= 2 && rowsGone.length >= 10 : rowsGone.length >= 18 && rowsGone.every(k => going.get(k).n >= 2) && lays.size >= 6, `(held, ${way}) (${rowsGone.length} rows judged going past their end${CHIP ? `; of the ${mid.length} ends while nvim's rows fade out, ${midSeen.length} judged past them` : `, each in two frames or more; deaths' layouts at ${[...lays].join(", ")} ms`})`);
     pass(`(FIX-2Cz4) ${CHIP ? `nvim's rows taken away by the read chip 100 ms before an end, ${midSeen.length} of them going on past their ends as they fade out, ` : ""}${E.length} ends${CHIP ? "" : ` in ${lays.size} deaths' layouts`}, no hold: each of the ${rowsGone.length} rows going past its end drawn at the dead level or below as it fades out (at most ${Math.max(...rowsGone.map(k => going.get(k).most)).toFixed(4)}), never brighter than dead past its end`);
   }
+  // ((FIX-2Cz4, item 2; REV-FIX-2Cz's by-reading note) An alert's look that ends while his wheel, a staged take or a layout drawn
+  // back holds the tree, judged by what's drawn (each row's ops, red or not; the strip's chips; the files Inspector's ⚠ mark):
+  // it ends at its end, as a dead row's life does there: the row stays while it lives, its red goes and ⚠ drops then. By WAY:
+  // "alertend", the pane drawn throughout, cat reads cfg/.env (an alert) and ls -la stats it 2 s later (a details read: the
+  // row lives on, the alert doesn't), his wheel every 100 ms from 700 ms before the alert's look ends to 700 ms after;
+  // "alertendback", away by another tab, back 300 ms before it ends, his wheel to 700 ms after (a layout drawn back);
+  // "alertendstaged", the pane drawn throughout, a picture's stages (nvim writing src/f3.rs) begun just before a 600 ms wheel
+  // over its end, committed after it as laid out at their begin; "alertendfolder", no ls, nvim writing cfg/app.toml 2 s after
+  // cat's read, so cfg/ lives on past .env's end (the alert's look ends with its row's life), his wheel over it;
+  // "alertendtwo", "alertend"'s with a second alert under cfg/ (cat2 reading cfg/.key as ls stats .env), whose look lasts past
+  // the hold: cfg/ stays red for it, .key's row too, and ⚠ counts it alone. At every 16 ms frame from the hold's start to a
+  // second after it: 40 ms or more past the alert's end, .env's row (while it lives), its meter and cfg/'s row drawn without red
+  // ("alertendtwo": cfg/ and .key red), ⚠ 0 ("alertendtwo": 1) and no ⚠ mark on .env's files row, .env counted (👁 1) and
+  // listed while it lives, its files row's life at its tree row's (in "alertendfolder" .env drawn dead, as a red row past its
+  // end is); 40 ms or more before it, .env red and ⚠ 1 ("alertendtwo": 2). 7ac7628e kept .env and cfg/ red, ⚠ 1 and .env's ⚠
+  // mark until the hold ended (816 ms past the end in the probe's wheel), and cfg/ red past .env's end. "alertendlong",
+  // "alertend"'s with his wheel on to 700 ms past .env's row's end (ls's touch's Row life), so the row dies in the same hold;
+  // "alertendroot", that with .env right under the space row (no folder whose end could start the hold's dead draw at its
+  // row's end: its own must). From 40 ms past that end, .env (and cfg/, which ends with it) drawn dead (shown at the dead level
+  // or below, no loop of its bulb) and still without red, 👁 0 and not listed: its red went at its alert's end, and its death
+  // doesn't bring it back.)
+  for (const way of ["alertend", "alertendback", "alertendstaged", "alertendfolder", "alertendtwo", "alertendlong", "alertendroot"]) {
+    if (process.env.POLISH_HELD && !process.env.POLISH_HELD.split(",").includes(way)) continue;
+    const AWAY = way === "alertendback", STAGED = way === "alertendstaged", FOLD = way === "alertendfolder", TWO = way === "alertendtwo", LS = "1@1/kiro/ls", CT2 = "1@1/kiro/cat2", KEY = "cfg/.key", APP = "cfg/app.toml", tt = [];
+    // ("alertendlong", "alertendroot": the row's own end in the hold too; "alertendroot": .env right under the space row.)
+    const LONG = way === "alertendlong" || way === "alertendroot", ROOT = way === "alertendroot", EP = ROOT ? ".env" : ENV, DEAD = LF.DIE_FRAC * LF.LIFE_LOW;
+    let TC = null, TL = null, seq = 0;
+    // (The picture after nvim's touches TT at T, with cat's read of .env at TC and ls's details read of it at TL.)
+    const apic = T => {
+      const p = pic(T, ++seq, 1, TC !== null), nv = p.procs[0], q = [...tt].sort((a, b) => a[1] - b[1]);
+      nv.trail = q.map(([f, t]) => [f, t]); nv.files = q.map(([f, t]) => [f, 1, t]); nv.places = q.map(([f, t]) => [f, "write", t]); nv.at = q.at(-1)[0];
+      p.files = q.map(([f, t]) => ({ path: f, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
+      if (TC !== null) {
+        const ct = p.procs.find(x => x.id === CT), who = [[CT, "read", 1, TC, { read: TC }]];
+        Object.assign(ct, { started: TC - 50, at: EP, argv: ["cat", EP], trail: [[EP, TC]], places: [[EP, "read", TC]] });
+        if (TL !== null) { p.procs.push(proc(LS, "ls", { parent: K, terminal: "w1:p2", started: TL - 50, at: EP, argv: ["ls", "-la", EP], trail: [[EP, TL]], places: [[EP, "details", TL]] })); who.push([LS, "read", 1, TL, { details: TL }]); }
+        p.files.push({ path: EP, did: "read", last: TL ?? TC, score: 1, who, sensitive: true });
+        p.alerts = [{ path: EP, proc: CT, at: TC }];
+        // ("alertendtwo": cat2 reads cfg/.key as ls stats .env.)
+        if (TWO && TL !== null) {
+          p.procs.push(proc(CT2, "cat", { parent: K, terminal: "w1:p2", started: TL - 50, at: KEY, argv: ["cat", KEY], trail: [[KEY, TL]], places: [[KEY, "read", TL]] }));
+          p.files.push({ path: KEY, did: "read", last: TL, score: 1, who: [[CT2, "read", 1, TL, { read: TL }]], sensitive: true });
+          p.alerts.push({ path: KEY, proc: CT2, at: TL }); p.unseen = 2;
+        }
+      }
+      return p;
+    };
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    // ((LONG) Its row's level past its end by what Herdr shows: shown.mjs.)
+    const m = w.monitor(), sim = shown(w);
+    await w.frame(100);
+    for (let k = 0; k < 3; k++) { tt.push([`src/f${k}.rs`, H().clock - 10]); w.core.push(apic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    TC = H().clock - 10; w.core.push(apic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50);
+    await w.lights();
+    for (let i = 0; i < 125; i++) await w.frame(16);
+    if (FOLD) tt.push([APP, H().clock - 10]); else TL = H().clock - 10;
+    w.core.push(apic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50);
+    await w.lights();
+    for (let i = 0; i < 10; i++) await w.frame(50);
+    // (Each alert's look's end, by redNextOf's rule for it alone (as an older build has it too).)
+    const redEnd = p => LF.redNextOf({ alarmL: new Map([[p, m.L.alarmL.get(p)]]), rowlife: m.L.rowlife }, m.litFn());
+    const AE = redEnd(EP), keyKey = TWO ? m.L.rowOf.get(KEY) : null, keyEnd = TWO ? redEnd(KEY) : null, envKey = m.L.rowOf.get(EP), cfgKey = m.L.row.get(envKey)?.parent ?? null, envEnd = m.lifeEnds()?.get(envKey), cfgEnd = cfgKey == null ? undefined : m.lifeEnds()?.get(cfgKey);
+    // ("alertendroot": .env's row right under the space row, which never ends.)
+    assert(m.L.row.get(envKey)?.sens && (ROOT ? m.L.row.get(cfgKey)?.space != null && !Number.isFinite(cfgEnd) : m.L.row.get(cfgKey)?.sensIn) && AE - m.now() > 1000 && (FOLD ? Math.abs(envEnd - AE) < 50 && cfgEnd - AE >= 1500 : envEnd - AE >= 1500 && (ROOT || cfgEnd - AE >= 1500)) && (!TWO || (m.L.row.get(keyKey)?.sens && keyEnd - AE >= 1500)), `(held, ${way}) (.env red, ${ROOT ? "right under the space row" : "cfg/ red above it"}${TWO ? `, .key red, its alert's look ${Math.round(keyEnd - AE)} ms after .env's` : ""}; the alert's look ends in ${Math.round(AE - m.now())} ms, .env's row ${Math.round(envEnd - AE)} ms after it, ${ROOT ? "the space row's" : "cfg/'s"} ${Math.round(cfgEnd - AE)} ms after)`);
+    const back = AWAY || STAGED ? AE - 300 : AE - 700, holdEnd = STAGED ? AE + 300 : LONG ? envEnd + 700 : AE + 700;
+    if (AWAY) {
+      H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
+      S.call(w.root, "event", cx => cx.notify());
+      while (m.now() < back) { await S.settle(); await S.advance(Math.max(1, Math.min(250, back - m.now()))); await S.settle(); }
+      assert.equal(m.hidSpell, true, `(held, ${way}) (the spell marked)`);
+      H().spaces = [riftSpace()];
+      S.call(w.root, "event", cx => cx.notify());
+      await S.settle();
+      w.draw();
+      w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    } else {
+      while (m.now() < back) await w.frame(16);
+      assert(m.hidSpell !== true, `(held, ${way}) (the pane drawn throughout: no spell)`);
+    }
+    // ("alertendstaged": the last take heavy (workWas), so this one is taken in stages; nvim writes src/f3.rs.)
+    if (STAGED) {
+      m.workWas = 50;
+      tt.push(["src/f3.rs", H().clock - 100]);
+      w.core.push(apic(H().clock - 50));
+      for (let i = 0; i < 400 && !m.stagingNow(); i++) { await S.settle(); await S.advance(1); await S.settle(); }
+      assert(m.stagingNow() && m.stage, `(held, ${way}) (the picture's stages begun, not committed)`);
+    }
+    const L0 = m.L, bad = [], strips = [];
+    let judged = 0;
+    const wheel = () => w.fire(w.byId("map-scroll"), "on_scroll_wheel", { position: { x: 300, y: 300 }, local_position: { x: 200, y: 200 }, modifiers: {}, delta: { x: 0, y: 3 } });
+    const redIn = n => Boolean(n) && typeof n === "object" && ((n.ops ?? []).some(o => o.slice(1).includes(RED_C)) || (n.kidsResolved ?? n.kids ?? []).some(redIn));
+    // (A row's life div's target in the tree's rows and in the files Inspector's list: the two levels of one row.)
+    const lifeIn = (t, id, files) => t.all.find(n => S.idOf(n) === id && w.ancestors(n, t).some(u => S.idOf(u) === "files-list") === files) ?? null;
+    const judge = () => {
+      const now = m.now(), d = drawnOf(w), t = now - AE, tag = `+${Math.round(t)} ms past the alert's end`, tr = w.tree();
+      if (strips.at(-1) !== JSON.stringify(d)) strips.push(JSON.stringify(d));
+      const envEl = w.byId(`row:${envKey}`, tr), cfgEl = w.byId(`row:${cfgKey}`, tr), mark = Boolean(w.byId(`files-alert:${EP}`, tr)), listed = Boolean(w.byId(`files-row:${EP}`, tr));
+      const meters = w.ids(x => x.startsWith(`meter:row:${envKey}~`), tr).map(id => w.byId(id, tr)), keyEl = TWO ? w.byId(`row:${keyKey}`, tr) : null;
+      if (t <= -40) { if (!(envEl && redIn(envEl)) || d.alert !== (TWO ? "2" : "1")) bad.push(`${tag}: .env ${envEl ? (redIn(envEl) ? "red" : "plain") : "not drawn"}, ⚠ ${d.alert}, before its alert's end`); return; }
+      if (t < 40) return;
+      // ((LONG) Its row's death's 40 ms aside, as an alert's end's.)
+      if (now - envEnd >= 0 && now - envEnd < 40) return;
+      judged++;
+      const lives = now < envEnd;
+      // ((LONG) Past its row's end: drawn dead (its life div shown at the dead level or below, no loop of its bulb), and red no
+      // more (its red went at its alert's end), 👁 0, not listed. ("alertendfolder"'s red row past its end, its alert's look
+      // lasting to it: dead, as FIX-2Cz3's item 1 draws it.))
+      if (!lives && (LONG || FOLD)) {
+        const gray = Boolean(m.L?.row?.get(envKey)?.gray), nd = gray ? null : lifeIn(tr, `life:${envKey}`, false), lv = nd ? sim.at(nd, "opacity") ?? 1 : null, lp = Boolean(nd) && (nd.kidsResolved ?? nd.kids ?? []).some(x => x && typeof x === "object" && (x.ops ?? []).some(o => o[0] === "loop"));
+        if (nd && (lv > DEAD + 1e-6 || lp)) bad.push(`${tag}: .env ${Math.round(now - envEnd)} ms past its row's end drawn at ${Number(lv).toFixed(3)}${lp ? " flickering" : ""}`);
+        if (LONG && envEl && redIn(envEl)) bad.push(`${tag}: .env ${Math.round(now - envEnd)} ms past its row's end drawn red again (⚠ ${d.alert})`);
+        if (LONG && meters.some(redIn)) bad.push(`${tag}: .env's meter ${Math.round(now - envEnd)} ms past its row's end drawn red again`);
+        if (LONG && (d.read !== "0" || listed)) bad.push(`${tag}: .env ${Math.round(now - envEnd)} ms past its row's end counted (👁 ${d.read}) or listed (${listed})`);
+      }
+      if (lives && (!envEl || redIn(envEl))) bad.push(`${tag}: .env ${envEl ? "drawn red" : "not drawn"} while it lives on (⚠ ${d.alert})`);
+      if (lives && meters.some(redIn)) bad.push(`${tag}: .env's meter drawn red while its row is plain`);
+      if (cfgEl && redIn(cfgEl) !== TWO) bad.push(`${tag}: ${ROOT ? "the space row" : "cfg/"} drawn ${TWO ? "plain over .key's alert" : "red"} (⚠ ${d.alert}${lives ? "" : ", .env's row dead"})`);
+      // ("alertendlong": cfg/ past its end (with .env's) drawn dead too.)
+      if (LONG && !ROOT && now - cfgEnd >= 40) { const nd = m.L?.row?.get(cfgKey)?.gray ? null : lifeIn(tr, `life:${cfgKey}`, false), lv = nd ? sim.at(nd, "opacity") ?? 1 : null; if (nd && lv > DEAD + 1e-6) bad.push(`${tag}: cfg/ ${Math.round(now - cfgEnd)} ms past its end drawn at ${Number(lv).toFixed(3)}`); }
+      if (TWO && !(keyEl && redIn(keyEl) && w.byId(`files-alert:${KEY}`, tr))) bad.push(`${tag}: .key's alert not drawn (its row ${keyEl ? (redIn(keyEl) ? "red" : "plain") : "not drawn"})`);
+      if (d.alert !== (TWO ? "1" : "0") || mark) bad.push(`${tag}: ⚠ ${d.alert}${mark ? ", .env's files row with its ⚠ mark" : ""}`);
+      if (lives && !FOLD && (d.read !== (TWO ? "2" : "1") || !listed)) bad.push(`${tag}: .env not counted (👁 ${d.read}) or not listed (${listed}) while it lives on`);
+      // (Its files row's life at its tree row's: the tree row drawn plain lives by its ticks.)
+      const lt = lives ? lifeIn(tr, `life:${envKey}`, false) : null, lf = lives ? lifeIn(tr, `life:${EP}`, true) : null;
+      if (lt && lf && Math.abs((opv(lt, "opacity") ?? 1) - (opv(lf, "opacity") ?? 1)) > 1e-6) bad.push(`${tag}: .env's files row's life at ${Number(opv(lf, "opacity") ?? 1).toFixed(3)}, its tree row's at ${Number(opv(lt, "opacity") ?? 1).toFixed(3)}`);
+    };
+    judge();
+    let last = -Infinity;
+    while (m.now() < holdEnd) {
+      if (m.now() - last >= 100) { wheel(); last = m.now(); }
+      await w.frame(16);
+      assert(m.L === L0 && m.gesture(), `(held, ${way}) (+${Math.round(m.now() - AE)} ms past the alert's end: his wheel holds the tree${STAGED ? " and the staged picture" : ""})`);
+      judge();
+    }
+    for (let i = 0; i < 62; i++) { await w.frame(16); judge(); }
+    noErrors(w);
+    assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) from ${AWAY ? "the first frame back" : "the hold's first frame"} through his ${Math.round(holdEnd - back)} ms wheel${STAGED ? ", the staged picture's commit" : ""} and a second on: from 40 ms past the alert's look's end .env (while it lives), its meter and ${TWO ? "its files row drawn without red, cfg/ and .key still red, ⚠ 1" : "cfg/ drawn without red, ⚠ 0"} and no ⚠ mark on its files row${FOLD ? "" : ", .env counted and listed as it lives on, its files row's life at its row's"}; red and counted before it (${bad.length} off)`);
+    assert(judged >= 60 && JSON.parse(strips[0]).alert === (TWO ? "2" : "1") && (!STAGED || m.pic?.seq === seq) && m.L !== L0 && (!LONG || JSON.parse(strips.at(-1)).read === "0"), `(held, ${way}) (${judged} frames judged past the end; the strip ${strips.join(" then ")}; ${STAGED ? `seq ${m.pic?.seq}; ` : ""}a layout after the hold)`);
+    pass(`(FIX-2Cz4) an alert's look ending while his wheel holds the tree (${way}: ${FOLD ? "its row's life ending with it, cfg/ living on" : "its row living on, ls -la's details read"}${AWAY ? ", a layout drawn back" : STAGED ? ", a picture's stages waiting behind it" : TWO ? ", a second alert under cfg/ lasting past the hold" : LONG ? `${ROOT ? ", .env right under the space row" : ""}, its row's end ${Math.round(envEnd - AE)} ms later in the same hold` : ""}): its red goes at its end (.env${FOLD ? " drawn dead" : " plain and counted"}, ${TWO ? "cfg/ and .key still red" : ROOT ? "the space row plain" : "cfg/ plain"}${LONG ? `; at its row's end drawn dead, red no more` : ""}), ⚠ drops then, the strip ${strips.join(" then ")}`);
+  }
 }
 
 // ---- unfold: a files row whose tree row changes takes its new row's life at once (REV-POLISH-2Cd's issue 1, his reel) -------

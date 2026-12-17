@@ -132,10 +132,10 @@
   "    kids.push(el.bg(color));\n  }\n  ui.was?.set(\"@ids\", ids);"
  ],
  [
-  "LF23 the rows without their life's moments",
+  "LF23 the rows without their life's moments ((FIX-2Cz4) re-aimed: the draw call draws a red row plain once its alert's look ended, its life with it)",
   "treedraw.js",
-  "above / z, r.id === sel, listLife(r, lu), wayOf(r.key, y, above));",
-  "above / z, r.id === sel, listLife(r, null), wayOf(r.key, y, above));"
+  "above / z, r.id === sel, listLife(plain ? pr : r, lu), wayOf(r.key, y, above));",
+  "above / z, r.id === sel, listLife(plain ? pr : r, null), wayOf(r.key, y, above));"
  ],
  [
   "LF24 the meters without their life's moments",

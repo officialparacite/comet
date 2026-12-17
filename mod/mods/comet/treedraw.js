@@ -460,7 +460,10 @@ export function listRows(L, G, P, ui = {}) {
     // (Drawn last render: drawn on, so its element keeps its fade and spring.)
     if (!near(mv.posAt(x.key, now) ?? x.y, x.way ?? x.y) && !seen(x.key, mv.posAt(x.key, now) ?? x.y, x.way ?? x.y)) continue;
     mv.mark(x.key, now);
-    const at = { ...x.row, ...listGeo(x.row, { x: q.x, y: x.y, w: q.w, h: q.h, top: x.y }, null, G, z), kinds: null, move: { o: x.o, tr: x.tr } };
+    // ((FIX-2Cz4, item 2) Drawn plain if it was last drawn so (its red gone at its alert's end in a hold: its record's PLAINOF,
+    // that very row): from its layout's row, it went red again as it faded out at the death's layout after the hold.)
+    const rec = ui.was?.get(x.key), pl = rec?.plainOf === x.row ? rec : null;
+    const at = { ...x.row, ...listGeo(x.row, { x: q.x, y: x.y, w: q.w, h: q.h, top: x.y }, null, G, z), kinds: null, move: { o: x.o, tr: x.tr }, ...(pl ? { sens: false, sensIn: false, color: pl.color } : null) };
     // ((FIX-2Cz4, item 1) A row going whose end is still ahead (a living row a filter or a folder's close took away): drawn again
     // at its end while it's still drawn (life.js lifeOf draws it dead from there: UNTIL).)
     const lf = lifeOf(x.row, lu), drop = mv.leave.get(x.key)?.until ?? Infinity;
@@ -502,7 +505,11 @@ export function listRows(L, G, P, ui = {}) {
     // ((FRAMES-B2) A kept row's place is never changed: a row on its way drawn from a copy.)
     if (mo) { if (row === at && memo) row = { ...at }; row.move = mo; row.y = mo.y / z; }
     const y = mo ? mo.y : p.y;
-    draw(mo?.tr ? keep.coming : keep.kept, mo?.tr ? coming : kids, row, above === null ? null : above / z, r.id === sel, listLife(r, lu), wayOf(r.key, y, above));
+    // ((FIX-2Cz4, item 2) On a layout read as of now, a red row whose alert's look has ended while it lives on (LU.redOff: main.js
+    // redOffAt) drawn plain, its life as a living row's, and kept so as drawn (its record: a later wait draws it as it was).)
+    const plain = lu?.redOff?.(r) ?? null, pr = plain ? { ...row, sens: false, sensIn: false, color: plain.color } : row;
+    if (plain) { const rec = ui.was?.get(r.key); if (rec) { rec.color = plain.color; rec.sens = false; rec.sensIn = false; rec.plainOf = r; } }
+    draw(mo?.tr ? keep.coming : keep.kept, mo?.tr ? coming : kids, pr, above === null ? null : above / z, r.id === sel, listLife(plain ? pr : r, lu), wayOf(r.key, y, above));
   }
   was?.set(ROWS_KEPT, keep);
   return div().id("tree-rows").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(going.length || coming.length ? [...kids, ...going, ...coming] : kids);
@@ -741,7 +748,10 @@ export function listMeters(L, G, P, ui = {}) {
   }
   const nG = gone.length, nR = near2 ? near2.length : rows.length;
   for (let i = 0; i < nG + nR; i++) {
-    const lv = i < nG ? gone[i] : null, r = lv ? lv.row : near2 ? RI.list[near2[i - nG]] : rows[i - nG], p0 = lv ? { ...lv.place, y: lv.y } : null, m0 = lv ? { o: lv.o, tr: lv.tr } : null;
+    const lv = i < nG ? gone[i] : null, r0 = lv ? lv.row : near2 ? RI.list[near2[i - nG]] : rows[i - nG], p0 = lv ? { ...lv.place, y: lv.y } : null, m0 = lv ? { o: lv.o, tr: lv.tr } : null;
+    // ((FIX-2Cz4, item 2) A red row drawn plain (listRows' LU.redOff): its meter in its look's colour too; one going drawn as it
+    // was last (its record's PLAINOF, that very row), as listRows' going rows.)
+    const bw = lv ? ui.was?.get(r0.id) : null, plain = lv ? (bw?.plainOf === r0 ? bw : null) : lu?.redOff ? lu.redOff(r0) : null, r = plain ? { ...r0, sens: false, sensIn: false, color: plain.color } : r0;
     let p = p0 ?? P.at.get(r.key);
     // ((MOTION, item 2) The rows with no meter, or out of what's built, left before their motion is asked: as listRows.)
     if (!p || r.key === pin || r.busy || !(r.meter > 0) || r.gray) continue;
@@ -763,6 +773,8 @@ export function listMeters(L, G, P, ui = {}) {
     if (!(goal > 0)) continue;
     // ((SHOW-M) A library row's meter half bright, as its name.)
     const color = (asWas ? b?.sens : r.sens) ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (asWas ? b?.color : r.color) ?? MUTED, y = p.y;
+    // ((FIX-2Cz4, item 2) Drawn plain: kept so with that very row (PLAINOF) for its going.)
+    if (plain && !wait) { const rc = ui.was?.get(r.id); if (rc) rc.plainOf = r0; }
     // ((P2, item 1) Along the box's bottom, under the letters and clear of them: listMeterAt.)
     const x = p.x + ROW_PAD * z, mw = p.w - 2 * ROW_PAD * z, { hh, top: mt } = listMeterAt(p.h, G.text);
     const a = (typeof ui.fade === "function" ? ui.fade("row", r.key) : 1) * (mo ? mo.o : 1);

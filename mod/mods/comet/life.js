@@ -268,16 +268,24 @@ export function lifeEl(key, life, w, h, inner) {
  * SAME_TAKE_MS of it, as tree.js alarmLit takes it). */
 const SAME_TAKE_MS = 3000;
 export function redNextOf(L, lit = null) {
-  const A = L?.alarmL;
-  if (!(A instanceof Map) || !A.size) return Infinity;
-  const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000;
+  const E = redEndsOf(L, lit);
   let at = Infinity;
+  if (E !== null) for (const e of E.values()) if (e < at) at = e;
+  return at;
+}
+/** ((FIX-2Cz4, item 2) When each of tree layout L's alerts stops being drawn as one (path -> ms, redNextOf's rule), or null
+ * when L draws none: main.js draws a red row plain, and counts its alert out, from then on a layout read as of now (a hold,
+ * one drawn back). */
+export function redEndsOf(L, lit = null) {
+  const A = L?.alarmL;
+  if (!(A instanceof Map) || !A.size) return null;
+  const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, out = new Map();
   for (const [p, [t, l, t0]] of A) {
     let s = Math.max(lit !== null ? lit(p, t) : t, l);
     if (s === t && lit !== null && t0 !== null && t0 >= t) { const r = lit(p, t0); if (r > t0 && r - t <= SAME_TAKE_MS) s = r; }
-    if (s + life < at) at = s + life;
+    out.set(p, s + life);
   }
-  return at;
+  return out;
 }
 /** The next moment row lives change in layout L for U (lifeOf's): {at (ms, the monitor's clock), death (a row's end:
  * it goes or turns gray, a new layout)} or null (nothing dies: no timer). A row already past its end (left in L by a

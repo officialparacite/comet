@@ -144,6 +144,8 @@ import { withLost, lostRow } from "./halves.js";
 import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
+// ((FIX-2Cz4, item 2) When each alert's look ends, for a layout read as of now (redEnds).)
+import { redEndsOf } from "./life.js";
 // ((S2A) A picture's work in stages on separate turns, the loop's pace, the safety limit's clock, the list's scroll as a gesture.)
 import { STAGES, COLD_SPLIT, COLD_TREE_PARTS, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, PACE_MIN_MS, PACE_SHARE, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageOut, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
 // ((P4) The safety words' width on the hint line.)
@@ -3380,10 +3382,13 @@ export class Monitor {
     // ((TRACK-2C) A narrowed view's: only the alerts its target raised (lens.js narrowLens), kept with its target's key.)
     const NV = L?.lens?.procs ? L.lens : null, ak = NV?.pkey ?? null;
     const P = c && c.p === p && c.ak === ak ? c.P : alertPaths(NV !== null ? { alerts: NV.pAlerts } : p);
+    // ((FIX-2Cz4, item 2) On a layout read as of now, an alert whose look has ended by then (redEnds) counts none, as its row
+    // is drawn plain (redOffAt).)
+    const RE = back !== null ? this.redEnds(L) : null;
     // ((MOD-2C4e) An alert's file whose row's light waits counts as its row shows it (LiveCounts.livesShown: as it was
     // until its row lights). ((ALERT-2C) Every alert's file so, seen or not (no unseen part counted from the take): the
     // count worked out again when the first of those held lights, next.)
-    const n = alertFiles(p, lives, P);
+    const n = alertFiles(p, RE !== null ? q => lives(q) && !(RE.get(q) <= back) : lives, P);
     let next = Infinity;
     if (C && waits !== null) for (const q of P.files) { const at = C.heldTo(q, waits); if (at !== null && at > now && at < next) next = at; }
     this.alertsFor = { p, L, P, n, took, next, ak, asOf: back };
@@ -5327,7 +5332,72 @@ export class Monitor {
   }
   // ((PT) The comet list's rows and the files Inspector's as their hold shows them (point.js holdList).)
   procsHeld(rows) { return holdList(rows, this.L?.mode === "tree" ? this.holds?.procs ?? null : null, r => String(r.id), ["depth"]); }
-  filesHeld(rows) { return holdList(rows, this.holds?.files ?? null, r => r.path); }
+  filesHeld(rows) { return holdList(this.filesRedNow(rows), this.holds?.files ?? null, r => r.path); }
+  // ((FIX-2Cz4, item 2; REV-FIX-2Cz's by-reading note) An alert's look ends at its end on a layout read as of now too (one drawn
+  // back, one a hold drew rows dead on: BACK_LAYOUTS), as a dead row is drawn dead there: its row stays while it lives on, its
+  // red goes and ⚠ drops then, as the layout after it would draw them. Under his wheel or a staged take (no layout until the
+  // hold ends) an alert whose look ended while its row lived on (a details read of the file since: ls -la, the prompt's stat)
+  // stayed red, cfg/ above it too, and ⚠ counted it, until the hold ended. The ends: life.js redEndsOf, by the lights known
+  // now, kept for a layout and the flow's lights (a WeakMap: it holds no layout).
+  redEnds(L = this.L) {
+    if (L?.mode !== "tree" || !(L.alarms instanceof Set) || !L.alarms.size) return null;
+    const M = this.redEndsMap ??= new WeakMap(), n = this.flow?.litN ?? 0, k = M.get(L);
+    if (k && k.n === n) return k.E;
+    const E = redEndsOf(L, this.litFn());
+    M.set(L, { n, E });
+    return E;
+  }
+  /** ((FIX-2Cz4, item 2) Whether one of layout L's alerts' looks ended after SINCE, by NOW (the hold's dead draw looks then). */
+  redEnded(L, since, now) { const E = this.redEnds(L); if (E) for (const e of E.values()) if (e > since && e <= now) return true; return false; }
+  /** ((FIX-2Cz4, item 2) The next end of one of layout L's alerts' looks after NOW (ms; Infinity: none). */
+  redNext(L, now) { let at = Infinity; const E = this.redEnds(L); if (E) for (const e of E.values()) if (e > now && e < at) at = e; return at; }
+  /** ((FIX-2Cz4, item 2) On layout L read as of now, the plain look at NOW of a red row whose alert's look has ended while it
+   * lives on (its red gone, in its toucher's colour: tree.js lightOf's, as the next layout draws it), a function row ->
+   * {color} or null (drawn as it is); null for no such row. A row red by its own alert (`sens`) is plain once each alert of
+   * its path has ended; a red folder (`sensIn`) once no alert under it, or standing in it, is drawn still. A row whose life has
+   * run out too keeps the look it had at its end, drawn dead (life.js lifeOf): plain if its red went before it, its red tint
+   * if an alert's look lasted to its end (FIX-2Cz3's item 1). Judged by now alone, its red came back at its death in the same
+   * hold (.env and cfg/ red again from 54 ms past their end, ⚠ 0). (treedraw.js listRows, listMeters.) */
+  redOffAt(L, now) {
+    if (L?.mode !== "tree" || !BACK_LAYOUTS.has(L) || !Number.isFinite(now)) return null;
+    const E = this.redEnds(L), R = L.row, rowOf = L.rowOf, ends = this.lifeEnds();
+    if (E === null || !(R instanceof Map) || !(rowOf instanceof Map) || !ends) return null;
+    let off = false;
+    // (OWN: the latest end of the alerts on each row; SUB: of those on it or under it, for its folders.)
+    const own = new Map(), sub = new Map();
+    for (const p of L.alarms) {
+      const k = rowOf.get(p), e = E.get(p);
+      if (k == null) continue;
+      if (!(e > now)) off = true;
+      const t = typeof e === "number" && !Number.isNaN(e) ? e : Infinity;
+      if (!(own.get(k) >= t)) own.set(k, t);
+      for (let q = k; q != null && !(sub.get(q) >= t); q = R.get(q)?.parent ?? null) sub.set(q, t);
+    }
+    if (!off) return null;
+    const pic = this.pic, colorOf = id => { const pr = id == null ? null : picProc(pic, id); return pr ? procColor(pr) : null; };
+    return r => {
+      if (!r || r.gray || !(r.sens || r.sensIn)) return null;
+      const M = r.sens ? own : sub, e = M.get(r.key), end = ends.get(r.key);
+      if (e === undefined && r.sens) return null;
+      // (Red now while one of its alerts' looks goes on; past its own end, as it was at that end.)
+      const red = e !== undefined && (end <= now ? e >= end : e > now);
+      return red ? null : { color: colorOf(r.by) };
+    };
+  }
+  /** ((FIX-2Cz4, item 2) The files Inspector's ROWS on a layout read as of now: a file whose alert's look has ended (it's still
+   * listed: its row lives on) without its red and its ⚠ mark, in its last toucher's colour (files.js looksOf's, hues.js
+   * lastBy's rule). */
+  filesRedNow(rows) {
+    const L = this.L, E = BACK_LAYOUTS.has(L) ? this.redEnds(L) : null, now = this.now();
+    if (E === null || !rows.some(f => f?.sens && E.get(f.path) <= now)) return rows;
+    const pic = this.pic, colorOf = p => {
+      let b = null;
+      for (const w of picEntry(pic, p)?.who ?? []) if (Array.isArray(w) && (!b || (Number(w[3]) || 0) > (Number(b[3]) || 0))) b = w;
+      const pr = b ? picProc(pic, b[0]) : null;
+      return pr ? procColor(pr) : MUTED;
+    };
+    return rows.map(f => (f?.sens && E.get(f.path) <= now ? { ...f, sens: false, alert: false, color: colorOf(f.path) } : f));
+  }
   // ((M1) Whether row KEY's light waits for its pulse: FF's ripple to it hasn't arrived yet (flow.arrives); the tree's
   // drawing shows it as before the touch until then. ROWS_WAIT: the keys drawn so, the world drawn again once they've arrived.)
   // ((FXJ) Travelling comets: a row also waits while a comet is on its way there (flow.js waits: its queued places' rows,
@@ -5477,6 +5547,9 @@ export class Monitor {
       later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } },
       // ((FP2) A dying row's next loop joins at its window's middle: the rows drawn again then (the one life timer).)
       soon: ms => { if (cx && ms > 0) this.lifeTimer(cx, ms, false); } };
+    // ((FIX-2Cz4, item 2) RED_OFF: on a layout read as of now, a red row whose alert's look has ended while it lives on drawn
+    // plain (redOffAt), its meter too (treedraw.js listRows, listMeters).)
+    u.redOff = this.redOffAt(L, u.now);
     if (layer === "rows") { this.lifeHeldDrawn = held.tree; this.lifeU = u; if (cx) this.lifeNext(cx, u); }
     if (layer === "files") {
       this.lifeFilesHeld = held.files;
@@ -5589,6 +5662,8 @@ export class Monitor {
     const ends = this.lifeEnds(), now = this.now();
     if (!ends) return false;
     for (const r of L.rows ?? []) if ((lives(r) || (r.sens && r.ticks != null && !r.gray)) && r.ticks > 0) { const e = ends.get(r.key); if (e <= now && e > since) return true; }
+    // ((FIX-2Cz4, item 2) Or an alert's look whose end came then (its row living on or not): drawn plain from there (redOffAt).)
+    if (this.redEnded(L, since, now)) return true;
     return false;
   }
   // ((FIX-2Co2, item 5) The time to the next end of a row living on its ticks on the layout drawn (ms; Infinity: none).)
@@ -5596,6 +5671,8 @@ export class Monitor {
   endNext() {
     const L = this.L, ends = L?.mode === "tree" ? this.lifeEnds() : null, now = this.now();
     let next = Infinity;
+    // ((FIX-2Cz4, item 2) And an alert's look's end: the hold looks then.)
+    if (L?.mode === "tree") next = this.redNext(L, now);
     if (ends) for (const r of L.rows ?? []) if ((lives(r) || (r.sens && r.ticks != null && !r.gray)) && r.ticks > 0) { const e = ends.get(r.key); if (e > now && e < next) next = e; }
     return next - now;
   }
@@ -7616,7 +7693,10 @@ export class Monitor {
     if (!this.treeOn()) return div().id("comet-files-none").size(0);
     if (!this.F) this.F = this.filesDescribe();
     // ((FIXF-2, N5) Tree mode: no frame grips (files.js filesInspector's frame), as the process Inspector's.)
-    return filesInspector(this.F, this.act, this.filesAt().w, { frame: !this.treeOn(), pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fadeHook(), grips: this.filesGrips, life: this.lifeUi("files", _cx), row: k => this.L?.row?.get(k) ?? null, now: this.now(), over: this.slidOut("files") });
+    // ((FIX-2Cz4, item 2) Each files row's tree row as the tree draws it: a red one whose alert's look ended drawn plain (its
+    // life as a living row's: life.js lifeOf, redOffAt).)
+    const life = this.lifeUi("files", _cx), plainOf = r => { const pl = r ? life?.redOff?.(r) ?? null : null; return pl ? { ...r, sens: false, sensIn: false, color: pl.color } : r; };
+    return filesInspector(this.F, this.act, this.filesAt().w, { frame: !this.treeOn(), pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fadeHook(), grips: this.filesGrips, life, row: k => plainOf(this.L?.row?.get(k) ?? null), now: this.now(), over: this.slidOut("files") });
   }
   // The files Inspector's words on the hint line.
   filesHint(it) {
