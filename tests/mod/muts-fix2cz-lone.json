@@ -1,0 +1,44 @@
+[
+ [
+  "FZL-0 comment only (must survive)",
+  "nav.js",
+  "raw picture (about 1.5 MiB on his reel) and the rest for as long as it stayed.)",
+  "raw picture (about 1.5 MiB on his reel) and the rest as long as it stayed.)"
+ ],
+ [
+  "FZL-1 the ✕ leaves the rest spaceLeft lets go (the raw picture, the files Inspector's caches, the live counts, the rows' life records, the list's places)",
+  "nav.js",
+  "      m.alertsMoved();\n      m.spaceLeft();\n",
+  "      m.alertsMoved();\n"
+ ],
+ [
+  "FZL-2 the ✕ leaves the flow's layout, picture and lights (no flow.letGo)",
+  "nav.js",
+  "m.treeReal = null; m.flow?.letGo();",
+  "m.treeReal = null;"
+ ],
+ [
+  "FZL-3 the ✕ leaves its seq",
+  "nav.js",
+  "      m.seq = null; m.run = null;",
+  "      m.run = null;"
+ ],
+ [
+  "FZL-4 the ✕ leaves its run",
+  "nav.js",
+  "m.seq = null; m.run = null; m.treeReal",
+  "m.seq = null; m.treeReal"
+ ],
+ [
+  "FZL-5 the ✕ leaves the tree a held layout stood for (treeReal)",
+  "nav.js",
+  "m.run = null; m.treeReal = null; m.flow",
+  "m.run = null; m.flow"
+ ],
+ [
+  "FZL-6 94617037's ✕: the space, picture, layout and the ⚠ memo let go, nothing more",
+  "nav.js",
+  "      m.seq = null; m.run = null; m.treeReal = null; m.flow?.letGo();\n      // ((DOCK-2C2, the review of MOD-2C2's finding 3) The ⚠ memo lets the picture go with it, at once.)\n      m.alertsMoved();\n      m.spaceLeft();\n",
+  "      // ((DOCK-2C2, the review of MOD-2C2's finding 3) The ⚠ memo lets the picture go with it, at once.)\n      m.alertsMoved();\n"
+ ]
+]

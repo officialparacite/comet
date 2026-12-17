@@ -2540,9 +2540,14 @@ if (on()) {
   }
   // (c) pB's own ✕, pA's close asked a moment before (as RAM's or comet's cap asks it: comet.closing) and Herdr 1 s late.
   {
+    // ((FIX-2Cz, item 4) Node's gc, exposed for the WeakRefs below; taken first, as its awaits let a picture on its way in.)
+    const { setFlagsFromString } = await import("node:v8"), { runInNewContext } = await import("node:vm");
+    setFlagsFromString("--expose-gc");
+    const gcNow = runInNewContext("gc");
     const panes = [term("p1", "tb1"), term("p9", "tb2"), term("p70", "tb7"), cpane("pA", "tb8"), cpane("pB", "tb9")];
-    // ((FIX-2Co) pB's ✕ pressed as he looks at it: solo › 2 shown (Herdr starts and draws pB's copy only there).)
-    const w = await world({ spaces: [riftSpace({ tabs: TABS, active: false }), API(), soloShown()], pics: [FAM], props: { dock: "kB" }, panes, focused: SOLO_FOCUS, claim: false, size: [900, 700],
+    // ((FIX-2Co) pB's ✕ pressed as he looks at it: solo › 2 shown (Herdr starts and draws pB's copy only there).) ((FIX-2Cz,
+    // item 4) Its pictures of a run (comet-core's since E6), so its copy holds one to let go.)
+    const w = await world({ spaces: [riftSpace({ tabs: TABS, active: false }), API(), soloShown()], pics: [{ ...FAM, run: 7 }], props: { dock: "kB" }, panes, focused: SOLO_FOCUS, claim: false, size: [900, 700],
       shared: { "comet.mark": null, "comet.panes": { kA: { pane: "pA", beside: null, at: 3 }, kB: { pane: "pB", beside: null, point: RIFT, at: 4 } } } });
     S.inPane(w.root, "pB");
     await w.frame(600);
@@ -2554,6 +2559,13 @@ if (on()) {
     w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
     const x = w.byId("top-close");
     assert(x, "(c) pB's ✕ is there");
+    // ((FIX-2Cz, item 4) What rift's view holds as he presses the ✕, held from here by WeakRef only (see "25 s on" below).)
+    const held = m => ({ rawPic: m.rawPic, flowPic: m.flow?.pic, flowLayout: m.flow?.took, treeReal: m.treeReal, liveCounts: m.liveCounts, filesCache: m.filesCache, lifeWas: m.lifeWas, places: m.list?.P });
+    let want = held(w.monitor());
+    const missing = Object.entries(want).filter(([, v]) => !v || typeof v !== "object").map(([k]) => k);
+    assert.deepEqual([missing, Number.isFinite(w.monitor().seq), w.monitor().run], [[], true, 7], `(c) (rift's view holds each of them as he presses the ✕, its seq and run too: ${JSON.stringify(missing)} missing; seq ${w.monitor().seq}, run ${w.monitor().run})`);
+    const refs = Object.fromEntries(Object.entries(want).map(([k, v]) => [k, new WeakRef(v)]));
+    want = null;
     w.bubble(x, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 0, y: 0 }, modifiers: {} });
     w.bubble(x, "on_click", { click_count: 1, modifiers: {} });
     for (let n = 0; n < 6; n++) await w.frame(500);
@@ -2565,6 +2577,20 @@ if (on()) {
     assert.deepEqual(heldNow(), [null, false, false, false], `(c) pB's ✕ left standing: it holds no picture and no place among rift's Feed holders (${JSON.stringify(heldNow())})`);
     for (let n = 0; n < 50; n++) await w.frame(500);
     assert.deepEqual([pm.state, ...heldNow()], ["lone", null, false, false, false], `(c) 25 s on: still showing nothing of rift (${JSON.stringify([pm.state, ...heldNow()])})`);
+    // ((FIX-2Cz, item 4; REV-FIX-2Co's issue 4) And every other thing follow() lets go of with the space before (main.js follow,
+    // spaceLeft): the raw picture, the flow's picture and layout, the tree a held layout stood for, the live counts, the files
+    // Inspector's cache, the rows' life records and the list's places. Those it held at the ✕, by WeakRef only here, are
+    // collected once the heap is (node's gc); none is held anew (a picture let in by the frames after the ✕); its seq and run
+    // are gone. 94617037's pane kept them for as long as it stayed: about 1.5 MiB of raw picture on his reel.)
+    {
+      // (An empty one made again since holds nothing: the lone pane's draw lays out no rows; the files Inspector's describe
+      // makes a FilesCache of no layout and no picture.)
+      const empty = { places: v => !v.order?.length, filesCache: v => [v.L, v.pic, v.out, v.rows, v.wL, v.rowsOwner].every(y => y == null) };
+      const now = held(pm), still = Object.entries(now).filter(([k, v]) => v != null && !empty[k]?.(v)).map(([k]) => k);
+      const left = Object.entries(refs).filter(([, r]) => r.deref() !== undefined).map(([k]) => k);
+      for (let i = 0; i < 3 && left.length; i++) { await new Promise(r => setImmediate(r)); gcNow(); left.splice(0, left.length, ...Object.entries(refs).filter(([, r]) => r.deref() !== undefined).map(([k]) => k)); }
+      assert.deepEqual([still, left, pm.seq ?? null, pm.run ?? null], [[], [], null, null], `(c) 25 s on: nothing of rift kept by pB's copy (held now: ${JSON.stringify(still)}; of ${JSON.stringify(Object.keys(refs))}, held at the ✕ and by WeakRef only since: ${JSON.stringify(left)} still there; seq ${pm.seq}, run ${pm.run})`);
+    }
     noErrors(w);
   }
   // (d) A tab Herdr lists no pane in counts as there: pB alone in solo › 2, solo › 1 listing none; the layout's dock closes pB.

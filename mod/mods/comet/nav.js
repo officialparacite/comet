@@ -1405,8 +1405,14 @@ export class Nav {
       m.space = null;
       m.pic = null;
       m.L = null;
+      // ((FIX-2Cz, item 4; REV-FIX-2Co's issue 4) And the rest follow() lets go of with the space before (main.js follow: its
+      // seq and run, the tree a held layout stood for, the flow's layout, picture and lights; after the memos, spaceLeft: the
+      // raw picture, the files Inspector's caches, the live counts, the rows' life records and the list's places): kept, the
+      // pane held its old space's raw picture (about 1.5 MiB on his reel) and the rest for as long as it stayed.)
+      m.seq = null; m.run = null; m.treeReal = null; m.flow?.letGo();
       // ((DOCK-2C2, the review of MOD-2C2's finding 3) The ⚠ memo lets the picture go with it, at once.)
       m.alertsMoved();
+      m.spaceLeft();
       m.sel = null;
       m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
       return false;
