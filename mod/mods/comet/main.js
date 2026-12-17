@@ -5673,10 +5673,13 @@ export class Monitor {
     if (!W?.size || !was?.size) return null;
     const lit = this.litFn(), now = Number(L.now), floor = floorFor(L.floor, now), life = lifeMs(L);
     let at = Infinity;
-    for (const key of W.keys()) {
+    for (const [key, until] of W) {
       const r = L.row?.get?.(key), rec = r?.kind === "file" && Array.isArray(r.members) ? was.get(key) : undefined;
       if (!rec || rec.sens || rec.gone) continue;
-      for (const x of partsOf(rec)) { if (!Number.isFinite(x.t)) continue; const l = lit(r.members[0], x.t); if (!(l > floor)) continue; const e = l + life; if (e > now && e < at) at = e; }
+      // ((FIX-2Cw, item 1's follow-up; s2a's staged commit) Only a part that ends before the row's light comes (UNTIL): one
+      // ending after it is the lit row's own (livePartNext), or gone with the new touch; timed here it laid the map out again
+      // at a part's end from the layout before, with nothing to change.)
+      for (const x of partsOf(rec)) { if (!Number.isFinite(x.t)) continue; const l = lit(r.members[0], x.t); if (!(l > floor)) continue; const e = l + life; if (e > now && e < at && e < until) at = e; }
     }
     return at < Infinity ? at : null;
   }

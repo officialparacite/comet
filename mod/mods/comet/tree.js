@@ -697,7 +697,9 @@ export function treeLayout(pic, o = {}) {
       if (was !== e) changed.push(x);
       if (!show || !x.on) { off(x, p); set(x, t, w, sens, dir, fo); if (show) add(x); return; }
       if (w === x.w && sens === x.sens && dir === x.dir && fo === x.fo && Boolean(was.did || was.gone) === Boolean(e.did || e.gone) && t >= x.t) {
-        if (t > x.t || was.did !== e.did || was.gone !== e.gone) touch(x, t);
+        // ((FIX-2Cw, item 7) Or its own kind as its who rows say it changed with its did the same (lens.js ownKind: a who row
+        // that did its did gone from the 5 newest), as the whole path lays it out (s2b, s3).)
+        if (t > x.t || was.did !== e.did || was.gone !== e.gone || (was !== e && ownKind(was) !== ownKind(e))) touch(x, t);
         // ((SHOW-M7) Its entry new with nothing else moved (a who row added at an older time): the kinds kept below its
         // folders (kmOf) looked at again.)
         else if (was !== e) for (let c = x.n; c && !c.kmd; c = c.up0) c.kmd = true;
