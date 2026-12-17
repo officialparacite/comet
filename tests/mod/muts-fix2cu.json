@@ -40,5 +40,23 @@
   "main.js",
   "    const t = Math.max(L.now, this.now());\n    if (!(t > C.now)) return;\n    C.take(",
   "    const t = L.now;\n    if (!(t > C.now)) return;\n    C.take("
+ ],
+ [
+  "FXU-7 item 2: flowCatch describes the held rows itself again (ececf260's two describes in the first render back)",
+  "main.js",
+  "      if (this.filesHeldBack && this.filesPart && this.treeOn()) this.backFiles = true;\n",
+  "      if (this.filesHeldBack && this.filesPart && this.treeOn()) this.F = this.filesDescribe();\n"
+ ],
+ [
+  "FXU-8 item 2: the one describe compared with the tops from before the spell (INV-2C's first try: its rows placed at once, no spring at rest for the next glide)",
+  "main.js",
+  "cmp = again ? null : was, glide",
+  "cmp = was, glide"
+ ],
+ [
+  "FXU-9 item 2: the first render back describes only for a dead row (the rows held for their light drawn as before the spell)",
+  "main.js",
+  "    if (this.filesPart && this.treeOn() && (held || dead)) this.F = this.filesDescribe(held && dead);\n",
+  "    if (this.filesPart && this.treeOn() && dead) this.F = this.filesDescribe(held && dead);\n"
  ]
 ]

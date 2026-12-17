@@ -18,6 +18,11 @@
 //      take goes on from the counts kept (none counted afresh), so the first frame back, 100 ms after it, counts its new
 //      files as their rows show them, as settled frames do;
 //   5. comet's own layout in a hidden window (Herdr draws nothing of it), 14 s, shown again: as 1, the ends let go off screen.)
+// ((FIX-2Cu, item 2) 6. comet's own layout shown again after 6 s with files rows held for their light (written again, moving
+//    from the list's foot to its head) and rows dead by now: its files rows described once inside the first frame back
+//    (ececf260: twice, flowCatch's and deadOnBack's), those of the settled frames, each drawn on its top spring at rest as the
+//    second describe drew them, so the next move glides (a describe against the tops from before the spell draws them
+//    placed at once: INV-2C's first try).)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -197,6 +202,53 @@ if (on(5)) {
   const inFirst = popped, most = Math.ceil(2 * heap * 1000 / AWAY_MS);
   judge(inFirst <= most, `5. comet's own layout shown again after ${AWAY_MS / 1000} s in a hidden window lets go of ${inFirst} of ${heap} ends inside its first frame's renders (at most ${most})`,
     `5. comet's own layout shown again after ${AWAY_MS / 1000} s in a hidden window: its first frame's renders let go of ${inFirst} of the live counts' ${heap} ends, at most ${most} (the rest off screen, each second: main.js countsKeep, any copy whose spell is marked)`);
+  noErrors(w);
+}
+// ---- 6. (FIX-2Cu, item 2) one describe on the first frame back ------------------------------------------------------------
+// (Picture SEQ at T: nvim's writes of 24 files (three folders of eight: under Busy folders' fold, no digits to group them, each
+// file its own tree row) at
+// T0W - 6000 + 100 i (T0W: the first picture's time), and with AGAIN, its writes of the first six again 40 ms before T, the first the newest:
+// those rows move from the list's foot to its head, passing each other.)
+const AL = "abcdefghijklmnopqrstuvwxyz", MOVE = i => `src/${["ga", "gb", "gc"][i % 3]}/f${AL[Math.floor(i / 26)] ?? "z"}${AL[i % 26]}.rs`;
+const picMove = (T, seq, T0W, again) => {
+  const touches = new Map(Array.from({ length: 24 }, (_, i) => [MOVE(i), T0W - 6000 + 100 * i]));
+  if (again) for (let i = 0; i < 6; i++) touches.set(MOVE(i), T - 40 - 5 * i);
+  const list = [...touches].sort((a, b) => a[1] - b[1]);
+  const procs = [proc(NV, "nvim", { started: T0 - 300_000, at: list.at(-1)[0], trail: list.slice(-200), files: list.map(([p, t]) => [p, 1, t]), places: list.map(([p, t]) => [p, "write", t]) })];
+  const files = list.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
+  return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+};
+if (on(6)) {
+  let described = 0;
+  const MP = MAIN.Monitor.prototype, d0 = MP.filesDescribe;
+  MP.filesDescribe = function (...a) { if (inRender()) described++; return d0.apply(this, a); };
+  const w = await world({ pics: [], history: "off", size: [1800, 1100], shared: { layout: "comet" } });
+  const m = w.monitor();
+  await w.frame(100);
+  const T0W = H().clock + 50;
+  w.core.push(picMove(T0W, 1, T0W, false));
+  for (let i = 0; i < 50; i++) await w.frame(50);
+  w.core.push(picMove(H().clock + 50, 2, T0W, true));
+  for (let i = 0; i < 4 && m.pic?.seq !== 2; i++) await w.frame(50);
+  await w.frame(16);
+  const drawn0 = w.ids(id => id.startsWith("files-row:"));
+  assert(m.pic?.seq === 2 && m.filesHeldBack === true && drawn0.length > 0, `(the files Inspector drawn, the rows written again held for their light as the window hides: seq ${m.pic?.seq}, held ${m.filesHeldBack}, ${drawn0.length} rows drawn of ${m.F?.rows?.length})`);
+  H().win = { visible: false };
+  for (let t = 0; t < 6000; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+  assert.equal(m.hidSpell, true, "(the spell marked)");
+  described = 0;
+  H().win = {};
+  S.call(w.root, "event", cx => cx.notify());
+  await S.settle();
+  w.draw();
+  const inFirst = described, rowsOf = () => w.ids(id => id.startsWith("files-row:")), first = rowsOf();
+  const springs = first.filter(id => w.byId(id)?.ops?.some(o => o[0] === "spring" && o[1] === "top")).length;
+  for (let i = 0; i < 30; i++) await w.frame(50);
+  const settled = rowsOf();
+  MP.filesDescribe = d0;
+  judge(inFirst === 1 && first.length > 0 && springs === first.length && JSON.stringify(first) === JSON.stringify(settled),
+    `6. shown again after 6 s with rows held for their light and rows dead: the files rows described once in the first frame back, its ${first.length} rows those of the settled frames, each drawn on its top spring at rest`,
+    `6. shown again after 6 s with rows held for their light and rows dead: the files rows described once in the first frame back's renders (${inFirst}: main.js drawnAgain's one describe for flowCatch's and deadOnBack's), its ${first.length} rows the settled frames' (${JSON.stringify(first) === JSON.stringify(settled)}), each drawn on its top spring at rest so the next move glides (${springs} of ${first.length}: filesDescribe AGAIN)`);
   noErrors(w);
 }
 if (bad.length) assert.fail(bad[0]);

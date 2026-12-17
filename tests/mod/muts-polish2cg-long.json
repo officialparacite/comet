@@ -32,8 +32,8 @@
  [
   "PL-5 the files Inspector's rows not described again on the way back (the first frame's files count as before the spell)",
   "main.js",
-  "    if (this.filesPart && this.treeOn() && this.deadOnBack()) this.F = this.filesDescribe();\n",
-  ""
+  "    const held = this.backFiles === true, dead = this.filesPart && this.treeOn() && this.deadOnBack();\n",
+  "    const held = this.backFiles === true, dead = false;\n"
  ],
  [
   "PL-6 a death's layout waiting on a staged job draws nothing meanwhile (rows dying in that wait counted live)",

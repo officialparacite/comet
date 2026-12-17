@@ -1005,7 +1005,15 @@ export class Monitor {
     const asked = this.awayDrawn === true, caught = this.flowCatch();
     // ((POLISH-2Cg, item 4) A row whose life ran out while away, on this layout: the files Inspector's rows described again
     // without its files before the first frame back draws them (filesDescribe), as the counts leave them out (counts).)
-    if (this.filesPart && this.treeOn() && this.deadOnBack()) this.F = this.filesDescribe();
+    // ((FIX-2Cu, item 2; rnd-m2l-s17's cut render 3) One describe for both (flowCatch's for the rows held for their light, now
+    // marked backFiles, and this one): each left out the rows dead by now (BACK_LAYOUTS), so the second gave the first's rows
+    // again, at twice the cost in the first render back. Its one other effect is kept: it compared the rows' tops with the
+    // first's own, so its rows were drawn with their springs at rest (glide) where the first's, compared with the tops from
+    // before the spell, may not have been (rows passing), and the next describe's move glides from there (filesDescribe
+    // AGAIN).)
+    const held = this.backFiles === true, dead = this.filesPart && this.treeOn() && this.deadOnBack();
+    this.backFiles = false;
+    if (this.filesPart && this.treeOn() && (held || dead)) this.F = this.filesDescribe(held && dead);
     this.awayDrawn = false;
     this.backDue = new Set(LIFE_LAYERS);
     this.backFresh = true;
@@ -1042,9 +1050,10 @@ export class Monitor {
     // for 1, the files strip 3 for 7), and before the flow was stepped back until the next take (the gates' docked pane: one
     // or two files short for 1.1-1.2 s after a comet/RAM switch). Cheap (the held changes and the rows held: LiveCounts.shown,
     // filesFollow); the files rows only when some were held.)
+    // ((FIX-2Cu, item 2) Those described by drawnAgain, once with its own (backFiles).)
     if (F.took === this.L) {
       this.counts(true); this.alertCount(true);
-      if (this.filesHeldBack && this.filesPart && this.treeOn()) this.F = this.filesDescribe();
+      if (this.filesHeldBack && this.filesPart && this.treeOn()) this.backFiles = true;
     }
     return true;
   }
@@ -7269,7 +7278,9 @@ export class Monitor {
     this.say(this.filesPinned() ? (this.treeFirst() ? "The files Inspector is back at the view's right edge, at its first size" : "The files Inspector is back at the top right, at its default size") : "The files Inspector is back right of the tree, at its default size", cx);
   }
   // Its rows and their window now (files.js filesRows; the scroll kept by the row at its top, as the comet list's).
-  filesDescribe() {
+  // ((FIX-2Cu, item 2) AGAIN: described as a second describe of the same rows would be (drawnAgain's one describe for two):
+  // its tops compared with its own (CMP none: glideOK finds no move), so the rows glide, their springs drawn at rest.)
+  filesDescribe(again = false) {
     const on = this.histOn(), here = this.space?.id ?? null;
     // ((H2) With History on, a file whose tree row is gray (its life ran out) is below the line, not above it.)
     // ((R2F-d) Its rows kept from layout to layout (files.js FilesCache, this copy's): a refresh of the same one costs nothing.)
@@ -7293,7 +7304,7 @@ export class Monitor {
     this.filesScroll = filesAnchor(rows, W.top, here);
     // ((P3) Rows never overlap: they glide to their new places only when none passes another and none new is placed on a
     // moving row's way (files.js glideOK, against the tops this list was last described at); else placed at once.)
-    const liveTop = i => i * FILES_STEP, was = this.filesGlide, glide = glideOK(was?.live, rows, W.from, W.to, liveTop, FILES_ROW);
+    const liveTop = i => i * FILES_STEP, was = this.filesGlide, cmp = again ? null : was, glide = glideOK(cmp?.live, rows, W.from, W.to, liveTop, FILES_ROW);
     this.filesGlide = { live: drawnTops(rows, W.from, W.to, liveTop), hist: was?.hist ?? null };
     // ((R2F-c) The touched files comet-core left out of the picture (its budget), for the head's badge.)
     // ((TRACK-2Cb) Neither while the view is narrowed to a target (narrowed()): both count the whole space.)
@@ -7303,7 +7314,7 @@ export class Monitor {
     if (!half) return { rows, list: W, half: null, left, held, glide };
     // ((SHOW-M, show-contract.md §5) Its oldest end: what History's caps let go, counted.)
     const hist = withLost(this.histViews(hist0), this.histDropped("files")), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
-    const histTop = i => hlist.pad + i * HALF_STEP, hglide = glideOK(was?.hist, hist, hlist.from, hlist.to, histTop, HALF_STEP - HALF_GAP);
+    const histTop = i => hlist.pad + i * HALF_STEP, hglide = glideOK(cmp?.hist, hist, hlist.from, hlist.to, histTop, HALF_STEP - HALF_GAP);
     this.filesGlide.hist = drawnTops(hist, hlist.from, hlist.to, histTop);
     this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
     return { rows, list: W, half, hist, hlist, left, held, glide, hglide };

@@ -20,7 +20,7 @@
  [
   "PC-3 the files Inspector's held rows not described again (its strip's count held)",
   "main.js",
-  "      if (this.filesHeldBack && this.filesPart && this.treeOn()) this.F = this.filesDescribe();\n",
+  "      if (this.filesHeldBack && this.filesPart && this.treeOn()) this.backFiles = true;\n",
   ""
  ],
  [
