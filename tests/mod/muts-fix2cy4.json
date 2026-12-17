@@ -150,7 +150,7 @@
   "      if (!tr || tr.gray !== true) continue;\n"
  ],
  [
-  "FXY4-25 item 4: filesNotLive without the counts taken for the layout first",
+  "FXY4-25 item 4: filesNotLive without the counts taken for the layout first (survives, named: the stub draws the bar, whose chips take the counts, before the files rows are described in the suites' scenes; a guard for a describe before them)",
   "main.js",
   "    if (L === this.L && this.countsFor?.L !== L) this.counts();\n    const C = this.liveCounts, ok =",
   "    const C = this.liveCounts, ok ="
@@ -160,5 +160,59 @@
   "main.js",
   "        if (it.gray > 0) {\n",
   "        if (false) {\n"
+ ],
+ [
+  "FXY4-27 item 5 (REV-FIX-2Cy3's RX-1): item 3: the alert chip's clock now, not the counts' last take (aedd6f99's form) (survives, named: the ⚠ chip's clock differs from the counts' last take only between an alert's end and the layout that follows it within a frame; inv2c 18c's alert way draws the bar alone there, and the alert's layout came first in every timing tried)",
+  "main.js",
+  "(this.countsFor?.L === L && Number.isFinite(this.countsFor.asOf) ? this.countsFor.asOf : Math.max(L.now, this.now()))",
+  "Math.max(L.now, this.now())"
+ ],
+ [
+  "FXY4-28 item 5 (REV-FIX-2Cy3's RX-2): item 3: backTook without the meters' layer (the busy row's open hover list not drawn again with a take) (survives, named: in every scene tried the take's own caller draws the meters' layer again too: inv2c 18c's pocket way tried a pick (its refresh draws the map) and the files list's hold let go (the pointing levels' parts drawn again))",
+  "main.js",
+  "part?.world?.set_props(key); part?.meters?.set_props(key);",
+  "part?.world?.set_props(key);"
+ ],
+ [
+  "FXY4-29 item 5 (REV-FIX-2Cy3's RX-3): item 3: backTook without the pill and the hint line over a folded row",
+  "main.js",
+  "    if (foldsFiles(this.list?.hot)) { part?.light?.set_props(key); this.showHint(true); }\n    this.backTaking = null;",
+  "    this.backTaking = null;"
+ ],
+ [
+  "FXY4-30 item 5 (REV-FIX-2Cy3's RX-4): item 2: an open folder's card counts a subfolder row's own members too (twice: its file rows below count them)",
+  "main.js",
+  "      if (d.kind === \"dir\") continue;\n",
+  ""
+ ],
+ [
+  "FXY4-31 item 5 (REV-FIX-2Cy3's RX-5): item 3: backTook's mark never let go (a second take within 500 ms draws nothing again)",
+  "main.js",
+  "    if (foldsFiles(this.list?.hot)) { part?.light?.set_props(key); this.showHint(true); }\n    this.backTaking = null;",
+  "    if (foldsFiles(this.list?.hot)) { part?.light?.set_props(key); this.showHint(true); }"
+ ],
+ [
+  "FXY4-32 item 5 (REV-FIX-2Cy3's RX-6): item 4: the hover list counts a waiting row's files as of now (no livesShown) (re-aimed at today's pocketLive) (survives, named: equivalent since item 1: the list draws a file whose light waits by its entry as it was (pocketLive's entry), so a new file is left out and a held one listed whatever its liveness now)",
+  "main.js",
+  "lives: p => (W !== null ? C.livesShown(p, t, W, wnow) : C.lives(p, t)),",
+  "lives: p => C.lives(p, t),"
+ ],
+ [
+  "FXY4-33 item 5 (REV-FIX-2Cy3's RX-7): item 2: an open folder's card counts each file as of now, not as the rows show it (no livesShown)",
+  "main.js",
+  "for (const p of d.members) if (W !== null ? C.livesShown(p, t, W, wnow) : C.lives(p, t)) n++;",
+  "for (const p of d.members) if (C.lives(p, t)) n++;"
+ ],
+ [
+  "FXY4-34 item 5 (REV-FIX-2Cy3's RX-8): item 5: drawnAgain outside a render (a spell no mark saw) doesn't ask the pill to draw (survives, named: equivalent: drawnAgain's ask outside a render is for a spell no mark saw, and any change of a group's ×N meanwhile marks it (its folder's end is a life event whose timer finds the pane off screen); a busy row's and a closed folder's pill and hint name no count)",
+  "main.js",
+  "if (foldsFiles(this.list?.hot)) { this.showHint(true, RENDERING !== null); if (!asked && RENDERING === null) this.mapPart?.light?.set_props({ key: this.pk }); }",
+  "if (foldsFiles(this.list?.hot)) { this.showHint(true, RENDERING !== null); }"
+ ],
+ [
+  "FXY4-35 item 5 (found by 18c hover): a held group row the real layout still has drawn with the hold's ×N (×6 beside its +50 and the pill's ×5)",
+  "main.js",
+  "    if (L.held && r.group > 0 && !r.open2) { const R = this.treeReal?.row?.get(r.key); if (R && R !== r && R.group > 0 && !R.open2 && R.group !== r.group) return { group: R.group, folded: R.folded }; }\n",
+  ""
  ]
 ]

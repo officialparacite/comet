@@ -94,6 +94,11 @@
 // ((FIX-2Cy4, item 4; REV-FIX-2Cy3's Medium 8) 17. Dead boxes gray: as 50 of 60 files run out (their rows stay, gray), the files
 //    Inspector's head and the strip count the live files the chips count (b78d6904: "60 live files" beside the write chip's
 //    10, 2.5 s after their layout).)
+// ((FIX-2Cy4, item 5; REV-FIX-2Cy3's Low 5) 18. the pieces the review's planted bugs showed unheld, each judged as drawn: an
+//    open folder's card (a folder's own entry not one of its files; its rows below whose light waits as the rows show them),
+//    and after a return with takes outside a render: ⚠ with the alert's row, the open hover list with its label, the pill and
+//    the hint over a group with its ×N (which found a held group row keeping the hold's ×6 beside the real ×5: main.js foldNow),
+//    the busy label with the files count through two takes 150 ms apart.)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -1195,6 +1200,146 @@ if (on(17)) {
     noErrors(w);
   }
 }
+// ---- 18. (FIX-2Cy4, item 5) the pieces REV-FIX-2Cy3's planted bugs showed no check held, each judged as drawn -------------
+// (a) An open folder's card (REV-FIX-2Cy3's card.mjs): src/ holds src/a/ (open: 3 files, and rg's readdir of src/a itself),
+// src/b/ (closed by hand: +4) and src/c.rs, a file outside src/ too; src/ picked: its card's "files" are the 8 files below it,
+// a folder's own entry not one (RX-4: 9). (b) The same with fd (new to the view) reading 3 new files in src/a/: while fd's
+// light waits the card says 8, then 11 (RX-7: 11 at once).
+if (on(18)) {
+  const FD = "4@1/fd";
+  for (const late of [false, true]) {
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T1 = H().clock + 50, F18 = [["src/a/x1.rs", T1 - 900], ["src/a/x2.rs", T1 - 800], ["src/a/x3.rs", T1 - 700], ["src/b/y1.rs", T1 - 600], ["src/b/y2.rs", T1 - 500], ["src/b/y3.rs", T1 - 400], ["src/b/y4.rs", T1 - 300], ["src/c.rs", T1 - 200], ["zz/keep.rs", T1 - 100]];
+    const pic18 = (T, seq, more = []) => {
+      const entries = [...F18.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), { path: "src/a", folder: true, did: "read", last: T1 - 150, score: 1, who: [[RG, "read", 1, T1 - 150]] },
+        ...more.map(([p, t]) => ({ path: p, did: "read", last: t, score: 1, who: [[FD, "read", 1, t]] }))].sort((a, b) => a.last - b.last);
+      const procs = [proc(NV, "nvim", { started: T0 - 300_000, at: "zz/keep.rs", trail: F18.map(([p, t]) => [p, t]), files: F18.map(([p, t]) => [p, 1, t]), places: F18.map(([p, t]) => [p, "write", t]) }),
+        proc(RG, "rg", { pid: 500, terminal: "w1:p3", started: T0 - 300_000, at: "src/a", trail: [["src/a", T1 - 150]], files: [["src/a", 1, T1 - 150]], places: [["src/a", "read", T1 - 150]] })];
+      if (more.length) procs.push(proc(FD, "fd", { pid: 600, terminal: "w1:p4", started: T0 - 300_000, at: more.at(-1)[0], trail: more.map(([p, t]) => [p, t]), files: more.map(([p, t]) => [p, 1, t]), places: more.map(([p, t]) => [p, "read", t]) }));
+      return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files: entries, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+    };
+    w.core.push(pic18(T1, 1));
+    for (let i = 0; i < 6; i++) await w.frame(50);
+    const rb = m.L?.row?.get("src/b");
+    assert(rb?.kind === "dir" && rb.canOpen, `(18: src/b/ to close by hand: ${JSON.stringify(rb && [rb.kind, rb.canOpen])})`);
+    S.call(w.root, "event", cx => m.toggleRow(rb, cx));
+    for (let i = 0; i < 4; i++) await w.frame(50);
+    S.call(w.root, "event", cx => m.select("row:src", cx));
+    for (let i = 0; i < 4; i++) await w.frame(50);
+    const ra = m.L?.row?.get("src/a"), rs = m.L?.row?.get("src");
+    assert(rs?.open && ra?.open && m.L?.row?.get("src/b")?.closed && m.sel === "row:src", `(18: src/ open and picked, src/a/ open, src/b/ closed by hand: ${JSON.stringify([rs?.open, ra?.open, m.L?.row?.get("src/b")?.closed, m.sel])})`);
+    const frames = [{ at: 0, card: card9(w), waits: 0, seq: m.pic?.seq }];
+    if (late) {
+      const T2 = H().clock + 50, more = [["src/a/x4.rs", T2 - 60], ["src/a/x5.rs", T2 - 50], ["src/a/x6.rs", T2 - 40]];
+      w.core.push(pic18(T2, 2, more));
+      const t2 = H().clock;
+      for (let i = 0; i < 90; i++) { await w.frame(16); frames.push({ at: H().clock - t2, card: card9(w), waits: m.flow ? m.flow.lightWaits(m.flow.now).size : 0, seq: m.pic?.seq }); }
+    }
+    const waited = frames.filter(f => f.seq === 2 && f.waits > 0), lastF = frames.at(-1);
+    const bad18 = late ? frames.filter(f => f.seq === 2 && f.waits > 0 && f.card !== "8") : frames.filter(f => f.card !== "8");
+    const ok18 = late ? bad18.length === 0 && waited.length > 0 && lastF.waits === 0 && lastF.card === "11" : bad18.length === 0;
+    judge(ok18,
+      late ? `18b. a picked open folder whose rows below wait for fd's light (3 new reads): its card says 8 while they wait (${waited.length} frames), then ${lastF.card}` : `18a. a picked open folder (src/) holding a folder rg listed (src/a/), one closed by hand and a file: its card's files are the 8 files below it, not the folder's own entry`,
+      late ? `18b. a picked open folder whose file rows below wait for fd's light: its card counts them as the rows show them (main.js rowFiles: livesShown), 8 while they wait, then 11; drawn ${JSON.stringify(frames.filter((f, i) => i % 8 === 0).map(f => [f.at, f.waits, f.card]))}` : `18a. a picked open folder's card counts the files below it, a folder's own entry (rg's readdir of src/a) not one (main.js rowFiles: a folder's own entries aren't its files): 8; drawn ${frames[0].card}`);
+    noErrors(w);
+  }
+}
+// (c) After a return (inv2c 13's scene in comet's own layout, its window hidden 3 s: a busy folder of 45 lit and 5 whose life
+// ends 100-500 ms after the return), every counting part drawn alike in every frame, with takes outside a render after the
+// first frame back (files picked in the files Inspector at +250 and +400 ms, an end between them) in four ways. ALERT: cfg/.env,
+// a sensitive file nvim read (an alert, its own row), whose life by the counts ends about +250 ms, a pick's take at +150: the
+// bar drawn alone just after that end (before the next take) draws ⚠ with the files row's triangle, as the counts last took
+// them (RX-1: ⚠ by the clock now, 0 beside its triangle). POCKET: the busy row's hover list open, scrolled to its end (the ending files drawn): as many listed as its label,
+// none drawn out of life by the counts (RX-2: backTook without the meters' layer). HOVER: the 50 in six numbered folders (a
+// group, run6/'s files ending), the pointer resting on its row: its pill and the hint line name its ×N as the row draws it
+// (RX-3: backTook without the pill and the hint). TWICE: the second pick 150 ms after the first, an end between: the busy row's
+// label with the files count (RX-5: backTook's mark never let go).
+if (on(18)) {
+  for (const way of ["alert", "pocket", "hover", "twice"]) {
+    // (HOVER in a docked pane, away by comet's own layout (the hover's hit test as section 9's); the rest in comet's own layout.)
+    const pane = way === "hover";
+    const w = pane ? await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, layout: "ram" } })
+      : await world({ pics: [], history: "off", size: [1800, 1100], shared: { layout: "comet", "comet.show.busy": false } });
+    const m = w.monitor();
+    await w.frame(100);
+    // (BACK: the return's time (the hover's 300 ms of frames before the spell counted in).)
+    const group = way === "hover", T1 = H().clock + 50, SPELL = 3000, LIFE = 10000, BACK = T1 - 50 + 1200 + SPELL + (group ? 300 : 0), nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`;
+    const pathOf = i => group ? `src/run${i < 45 ? (i % 5) + 1 : 6}/${nm(i)}` : `src/bus/${nm(i)}`, list = [];
+    for (let i = 0; i < 45; i++) list.push([pathOf(i), T1 - 500 + 10 * i]);
+    for (let k = 0; k < 5; k++) list.push([pathOf(45 + k), BACK + (group ? 100 + 20 * k : way === "twice" ? 300 + 10 * k : 100 + 100 * k) - LIFE]);
+    const ENV18 = "cfg/.env", envAt = BACK + 300 - LIFE;
+    const files = list.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
+    if (way === "alert") files.push({ path: ENV18, did: "read", last: envAt, score: 1, who: [[NV, "read", 1, envAt]], sensitive: true });
+    files.sort((a, b) => a.last - b.last);
+    const places = list.map(([p, t]) => [p, "write", t]);
+    if (way === "alert") places.push([ENV18, "read", envAt]);
+    w.core.push({ comet: 1, kind: "picture", seq: 1, at: T1, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [proc(NV, "nvim", { started: T0 - 300_000, at: list.at(-1)[0], trail: list.slice(-200), files: list.map(([p, t]) => [p, 1, t]), places })],
+      files, outside: [], alerts: way === "alert" ? [{ path: ENV18, proc: NV, at: envAt }] : [], unseen: way === "alert" ? 1 : 0, hidden_reads: 0, missed: 0 });
+    for (let j = 0; j < 4; j++) await w.frame(50);
+    const key = group ? (m.L?.rows ?? []).find(r => r.group > 0)?.key ?? null : "src/bus";
+    assert(key && (group ? m.L.row.get(key)?.group === 6 : m.L?.row?.get(key)?.busy), `(18c ${way}: the ${group ? "group" : "busy"} row: ${key}, ${JSON.stringify(key && [m.L?.row?.get(key)?.group, Boolean(m.L?.row?.get(key)?.busy)])})`);
+    if (way === "pocket") { S.call(w.root, "event", cx => m.list.busyClick(m.L.row.get(key), cx)); for (let j = 0; j < 4; j++) await w.frame(50); m.list.pocketS = 1e6; S.call(w.root, "event", cx => m.list.changed?.(cx)); }
+    for (let t = 0; t < 1000; t += 50) await w.frame(50);
+    // (The pointer onto the group's row once the rows have settled (section 9's way: earlier the hit test finds nothing).)
+    if (group) {
+      const b = m.rowBox(key), q = b ? { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 } : null;
+      assert(q && m.list.hit(q)?.el === `row:${key}`, `(18c hover: the group's row under the pointer: ${key}, ${q && m.list.hit(q)?.el})`);
+      const c = w.byId("map-scroll"), z = w.h.zoom ?? 1;
+      if (!w.pointer.has("map-scroll")) { w.pointer.add("map-scroll"); w.fire(c, "on_hover", true); }
+      w.fire(c, "on_mouse_move", { position: { x: 100 + q.x * z, y: 100 + q.y * z }, local_position: { x: q.x * z, y: q.y * z }, modifiers: {} });
+      for (let t = 0; t < 300; t += 50) await w.frame(50);
+    }
+    const chip = k => { const el = w.byId(`top-kind:${k}`); return el ? text(el).trim() : null; };
+    const drawn = () => { const c = pane ? drawnOf(w) : drawn8(w, true), b = w.byId(`busy:${key}`), as = group ? folded9(w, key) : null, tri = w.ids(id => id.startsWith("files-alert:")).length;
+      return { write: c.write, files: c.files, label: b ? text(b).trim() || null : null, alert: chip("alert"), tri, as, hv: group ? hover9(w) : null, pk: way === "pocket" ? pocket9(w, m) : null }; };
+    if (pane) { S.setShared("layout", "comet"); S.call(w.root, "event", cx => cx.notify()); } else H().win = { visible: false };
+    for (let t = 0; t < SPELL; t += 250) { await S.settle(); await S.advance(Math.min(250, SPELL - t)); await S.settle(); }
+    assert.equal(m.hidSpell, true, "(the spell marked)");
+    if (pane) S.setShared("layout", "ram"); else H().win = {};
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    const back = H().clock, frames = [];
+    w.draw();
+    if (pane) w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    frames.push({ at: 0, ...drawn() });
+    // (POCKET: no pick; the pointer onto the files Inspector's list at +40 ms and off at +250 (its hold let go: the files rows
+    // described again, a take: inv2c 13's), which draws only the files Inspector itself.)
+    const picks = way === "twice" ? [250, 400] : way === "alert" ? [150] : way === "pocket" ? [] : [250], pathPick = pathOf(0);
+    let onList = false, offList = false;
+    // (ALERT: when the live counts let cfg/.env go (its kinds' ends, as the chips count it), after the pick's take.)
+    const envX = way === "alert" ? m.liveCounts?.by?.get(ENV18) : undefined, envEnd = envX ? Math.max(...envX.end.slice(0, 4)) : envAt + LIFE;
+    if (way === "alert") assert(envEnd > back + 160 && envEnd < back + 400, `(18c alert: cfg/.env let go after the pick's take: +${envEnd - back} ms)`);
+    let pi = 0, alone = false;
+    for (let j = 1; j <= 75; j++) {
+      // (ALERT: the frame just after cfg/.env's end, before its death's layout (life.js LIFE_PAST), the bar drawn alone.)
+      if (way === "alert" && !alone && H().clock + 16 > envEnd) { alone = true; await S.advance(Math.max(0, envEnd + 2 - H().clock)); S.call(w.root, "event", () => { const k = { key: m.pk }; m.top?.set_props(k); m.chipsPart?.set_props(k); }); await w.frame(0); frames.push({ at: H().clock - back, ...drawn(), alone: true }); }
+      await w.frame(16);
+      const at = H().clock - back;
+      if (pi < picks.length && at >= picks[pi]) { pi++; S.call(w.root, "event", cx => m.filesPick(pathPick, cx, {})); }
+      if (way === "pocket" && !onList && at >= 40) { onList = true; const el = w.byId("files-list"); assert(el, "(18c pocket: the files Inspector's list drawn)"); w.pointer.add("files-list"); w.fire(el, "on_hover", true); }
+      if (way === "pocket" && onList && !offList && at >= 250) { offList = true; const el = w.byId("files-list"); w.pointer.delete("files-list"); if (el) w.fire(el, "on_hover", false); }
+      frames.push({ at, ...drawn() });
+    }
+    const alike = f => {
+      if (way === "alert") return f.alert === String(f.tri) || (f.alert === null && f.tri === 0) || (f.alert === "0" && f.tri === 0);
+      if (way === "pocket") return f.pk && f.label !== null && String(f.pk.n) === f.label && f.pk.dead === 0;
+      if (group) return Boolean(f.hv) && (f.hv.pill === null || f.hv.pill === (f.as?.times ?? null)) && (f.hv.hint === null || f.hv.hint === (f.as?.times ?? null));
+      return f.write === f.files && f.label === f.write; };
+    const off = frames.filter(f => !alike(f)), moved = frames.some(f => (group ? f.as?.times : way === "alert" ? f.alert : f.label) !== (group ? frames[0].as?.times : way === "alert" ? frames[0].alert : frames[0].label));
+    const say = f => `+${f.at} ms ${way === "alert" ? `⚠ ${f.alert}, triangles ${f.tri}` : way === "pocket" ? `label ${f.label}, listed ${f.pk?.n}, out of life ${f.pk?.dead}` : group ? `row ×${f.as?.times}, pill ×${f.hv?.pill}, hint ×${f.hv?.hint}` : `write ${f.write}, files ${f.files}, busy ${f.label}`}`;
+    judge(off.length === 0 && moved && (way !== "alert" || alone),
+      `18c. ${way}: after a return, with takes outside a render (${picks.length ? `files picked at +${picks.join(" and +")} ms` : "the pointer off the files Inspector at +250 ms"}), every frame draws ${way === "alert" ? "⚠ with the alert's row" : way === "pocket" ? "the open hover list with its row's label" : group ? "the pill and the hint line with the group row's ×N" : "the busy row's label with the files count and the write chip"} (${say(frames[0])} → ${say(frames.at(-1))})`,
+      `18c. ${way}: after a return, every counting part follows one take (main.js backTook draws them all again with a take${way === "alert" ? "; alertCount by the counts' last take" : ""}); ${off.length} of ${frames.length} frames differ${off.length ? `: ${off.slice(0, 3).map(say).join("; ")}` : ""}${moved ? "" : "; nothing moved"}`);
+    noErrors(w);
+  }
+}
+// ((RX-8, drawnAgain outside a render not asking the pill and the hint, isn't held by a check here: it changes nothing drawn.
+// That path runs only for a spell no mark saw, and any change a group's ×N could make meanwhile marks it: the group's folder
+// running out is a life event whose timer finds the pane off screen (main.js offSeen), a picture is the loop's turn, a moving
+// flow its frames. A busy row's and a closed folder's pill and hint name no count. Tried: run6/ running out on screen is laid
+// out at once (×5 before the pane goes), and in a 300 ms spell its timer marked the spell.)
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);
 process.exit(0);

@@ -5696,6 +5696,11 @@ export class Monitor {
     const L = this.L;
     if (L?.mode !== "tree" || !foldsFiles(r)) return null;
     if (BACK_LAYOUTS.has(L)) return this.foldOf(L, r, this.backFresh ? this.liveNow() : this.liveCounts);
+    // ((FIX-2Cy4; found by item 5's check of REV-FIX-2Cy3's RX-3) Under the pointer's hold (L.held: point.js heldTree keeps a
+    // row's ×N from the hold, one of its place fields), a group row the real layout still has with another ×N: its ×N and +N as
+    // the real layout's. The pointer resting on it kept the hold's ×6 beside its own +50 once run6/'s files ran out (the pill
+    // and the hint said ×5).)
+    if (L.held && r.group > 0 && !r.open2) { const R = this.treeReal?.row?.get(r.key); if (R && R !== r && R.group > 0 && !R.open2 && R.group !== r.group) return { group: R.group, folded: R.folded }; }
     // ((FIX-2Cy4, item 1; REV-FIX-2Cy3's Medium 2) On a settled layout, while the flow's light still waits for R (foldOf's WAITS,
     // the only way its files are counted otherwise than the layout counts them): its numbers as the chips count its files
     // (livesShown), the counts taken for L first (a rows' render can come before the bar's). A busy row of 60 said 90, with a
