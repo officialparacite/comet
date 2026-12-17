@@ -371,8 +371,13 @@ if (section(3)) {
   // ((FIX-2Cw, item 7) An entry's own kind is one its who rows did (lens.js ownKind: comet-core's did is the most done while
   // watched, its who rows the 5 newest), which merge-r2b's tree didn't know: it lays out each picture with every entry's did
   // so (one copy a picture), the rest as frozen.)
-  // (A mod from before it (no ownKind): every did as it is, as before.)
-  const LNs = await import(H.modFile("lens")), OWNED = new WeakMap(), ownKind = typeof LNs.ownKind === "function" ? LNs.ownKind : e => e.did ?? null;
+  // (A mod from before it (no ownKind): every did as it is, as before.) ((FIX-2Cw2, item 3; REV-FIX-2Cw's issue 6) The rule's
+  // own copy here (REF_OWN, lens.js ownKind as FIX-2Cw wrote it), not the mod's: borrowed, a bug in the mod's ownKind changed
+  // both sides and passed.)
+  const RANK0 = { read: 1, write: 2, new: 3, gone: 4 };
+  const kinds0 = (w, f) => { if (!Array.isArray(w)) return; const o = w[4] !== null && typeof w[4] === "object" && !Array.isArray(w[4]) ? w[4] : null; if (o !== null) { for (const k0 in o) { const k = k0 === "details" ? "read" : k0; if (k === "gone") continue; const at = Number(o[k0]); if (Number.isFinite(at) && RANK0[k] !== undefined) f(k, at); } return; } if (typeof w[1] === "string" && w[1] !== "gone") f(w[1], Number(w[3]) || 0); };
+  const REF_OWN = e => { const d = typeof e?.did === "string" ? e.did : null, who = Array.isArray(e?.who) ? e.who : null; if (d === null || d === "read" || who === null || !who.length) return d; let has = false, best = null, bt = -Infinity; for (const w of who) kinds0(w, (k, t) => { if (k === d) has = true; else if (t > bt || (t === bt && (RANK0[k] ?? 0) > (RANK0[best] ?? 0))) { bt = t; best = k; } }); return has || best === null ? d : best; };
+  const LNs = await import(H.modFile("lens")), OWNED = new WeakMap(), ownKind = typeof LNs.ownKind === "function" ? REF_OWN : e => e.did ?? null;
   const ownedPic = pic => { let q = OWNED.get(pic); if (q) return q; const fix = l => Array.isArray(l) ? l.map(e => { const k = e && typeof e === "object" ? ownKind(e) : undefined; return k !== undefined && k !== (e.did ?? null) ? { ...e, did: k } : e; }) : l; q = { ...pic, files: fix(pic.files), outside: fix(pic.outside) }; OWNED.set(pic, q); return q; };
   const byText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   // (T2's 7c signature: rows, lights, +N, busy rows, rowOf, the spaces.)

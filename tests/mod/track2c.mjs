@@ -4300,6 +4300,35 @@ if (on(43)) {
     assert(!off.length, `43${v}: at every frame 👁 counts rg's read exactly while the row is drawn with its eye, ✏ ssh's write while its pencil is drawn, the files Inspector lists the row while it's drawn lit (22e7624c: ${say(off)})`);
     noErrors(w);
   }
+  // ((FIX-2Cw2, item 3; REV-FIX-2Cw's issue 4) (o) A late place older than the files' time: rg reads W twice in one picture, its
+  // files and who rows naming the newer read (X - 20) and its places that one alone; the older read's place comes 750 ms on,
+  // after the newer one's ripple landed. The picture before had a touch of W by rg at or after it (litAlready's `>=`) and
+  // it has no light of its own: no ripple (his reel: 104 of the 809 places dropped). RVW-13 (dropped only at the files' exact
+  // time) rippled it to the lit row.)
+  if (part("o")) {
+    const { w, all, m, take, frames } = await SP.open([SSH, RG]);
+    const beat = () => take([[SSH, "src/t1.rs", "write", -50], [RG, "src/t3.rs", "read", -40]], [SSH, RG]);
+    beat(); await all(50); await frames(950); beat(); await all(50); await frames(950);
+    const base = counts(w.root), X = H().clock, F = m.flow;
+    take([[RG, W, "read", -48], [RG, W, "read", -20]], [SSH, RG], p => { const pr = p.procs.find(x => x.id === RG); pr.places = pr.places.filter(x => !(x[0] === W && x[2] === X - 48)); });
+    await all(10);
+    const rgC = String(F.byId.get(RG)?.color).slice(0, 7), seen = [];
+    const snap = () => { const c = counts(w.root), L = SP.look(w.root, m, W), k = m.L?.rowOf?.get(W); seen.push({ rel: Math.round(H().clock - X), lit: Boolean(L) && String(L.frame).startsWith(rgC) && L.icons.includes("eye"), read: c.read - base.read, listed: idsIn(w.root).includes(`files-row:${W}`), late: F.ripples.some(r => r.by === RG && !r.mid && r.key === k && Number(r.t) === X - 48) }); };
+    await w.frame(); snap();
+    let placed = null;
+    for (let t = 0; t < 2000; t += 50) {
+      if (t === 750) { take([[SSH, "src/t1.rs", "write", -50]], [SSH, RG], p => { const pr = p.procs.find(x => x.id === RG); pr.places.push([W, "read", X - 48]); }); placed = Math.round(H().clock - X); await all(10); }
+      else if (t % 250 === 0 && t > 0) take([[SSH, "src/t1.rs", "write", -50]], [SSH, RG]);
+      await all(50); snap();
+    }
+    const say = a => a.slice(0, 12).map(x => `${x.rel}:${x.lit ? "lit" : "-"}${x.late ? "~" : ""} 👁${x.read}${x.listed ? "L" : ""}`).join(", ");
+    const L1 = seen.find(x => x.lit);
+    assert(L1 && placed !== null && L1.rel < placed, `(43o: the row drawn lit by the newer read before the older one's place came (+${placed}): ${say(seen)})`);
+    assert(!seen.some(x => x.late), `43o: no ripple of rg's for the older read, its place late and older than the files' time (RVW-13: ${say(seen.filter(x => x.late))})`);
+    const off = seen.filter(x => x.rel >= L1.rel && (!x.lit || x.read < 1 || !x.listed));
+    assert(!off.length, `43o: the row lit from its first light on, 👁 counting the read and the files Inspector listing it at every frame (${say(off)})`);
+    noErrors(w);
+  }
   pass("43: a place whose touch has already lit its row (a grown cable's touch a picture ahead of its place, a growing one's after its cable landed) makes no ripple at all, its row lit from its light on with 👁 and the files Inspector; one whose light is still to come ripples and lights at its arrival; one whose touch has no light of its own while another process's ripple is on its way to the row makes none either, 👁, ✏ and the files Inspector following the row as drawn");
 }
 
@@ -4463,7 +4492,31 @@ if (on(47)) {
     assert(!off.length, `47${v}: an entry sent with did "${did}" and only a read in its who rows: its row drawn with the eye alone, 👁 counting it, ✏ and ✚ not, the files Inspector listing the read, at every lit frame (94de29d4: ${say(off)})`);
     noErrors(w);
   }
-  pass("47: a row's own kind is one its who rows did: an entry comet-core sends with did write or new (the most done while watched) and only a read among its who rows is drawn as the read, with 👁 and the files Inspector");
+  // ((FIX-2Cw2, item 3; REV-FIX-2Cw's issue 5) (b) Such an entry in a busy folder: ssh reads 44 files of src/b (more than 40 live
+  // rows: one busy row) and src/b/x.rs, its entry sent with did "write", ssh's read its only who row. The busy row's kinds (its
+  // meter's kind segments and kind icons: tree.js kindOf) and its hover list's entry (list.js busyEntries) draw the read and
+  // no write. FXW-33 and FXW-32 drew a write there, and they move frames of his reel (busy rows in 10, rows in 21).)
+  if (part("b")) {
+    const { w, all, m, take, frames } = await SP.open([SSH]);
+    take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950);
+    const XB = "src/b/x.rs", patch = p => { const e = p.files.find(x => x.path === XB); if (e) e.did = "write"; };
+    take([...Array.from({ length: 44 }, (_, i) => [SSH, `src/b/f${i}.rs`, "read", -40 + (i % 8)]), [SSH, XB, "read", -30]], [SSH], patch);
+    await all(10);
+    for (let t = 0; t < 1500; t += 50) { if (t % 250 === 0 && t > 0) take([], [SSH], patch); await all(50); }
+    const busy = m.L.rows.find(r => r.busy && (r.members ?? []).includes(XB));
+    assert(busy && m.rowBox(busy.key), `(47b: src/b folded busy and on screen: ${m.L.rows.filter(r => r.busy).map(r => r.key)})`);
+    const under = id => { const n = S.tree(w.root).all.find(x => S.idOf(x) === id); return n ? SP.walk(n) : []; };
+    const srcs = ns => ns.map(x => x.ops?.find(o => o[0] === "src")?.[1]).filter(Boolean).map(x => String(x).split("/").pop().replace(".svg", ""));
+    const TDm = await import(modFile("treedraw")), KC = TDm.KIND_COLOR;
+    const segs = under(`busy-meter:${busy.key}`).map(x => x.ops?.find(o => o[0] === "bg")?.[1]).filter(Boolean).map(String), icons = srcs(under(`busy:${busy.key}`));
+    assert(segs.includes(KC.read) && !segs.includes(KC.write) && icons.includes("eye") && !icons.includes("pencil"), `47b: the busy row's kinds draw the read and no write (its meter's segments ${JSON.stringify(segs)}, its icons ${JSON.stringify(icons)}; FXW-33: a write segment and a pencil)`);
+    const b = m.rowBox(busy.key);
+    await w.pointAt({ x: b.x + 30, y: b.y + b.h / 2 }); await all(10); await all(10);
+    const ent = under(`pocket:${XB}`), eIcons = srcs(ent);
+    assert(ent.length && eIcons.includes("eye") && !eIcons.includes("pencil"), `47b: its hover list's entry for src/b/x.rs draws the eye and no pencil (${ent.length ? JSON.stringify(eIcons) : "not listed"}; FXW-32: the pencil)`);
+    noErrors(w);
+  }
+  pass("47: a row's own kind is one its who rows did: an entry comet-core sends with did write or new (the most done while watched) and only a read among its who rows is drawn as the read, with 👁 and the files Inspector; in a busy folder its kinds and its hover list's entry draw the read too");
 }
 
 console.log(`\n${passed} passed`);

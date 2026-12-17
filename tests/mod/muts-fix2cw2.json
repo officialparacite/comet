@@ -70,5 +70,17 @@
 "tabs.js",
 "{ x.loose = true; continue; }",
 "{ continue; }"
+],
+[
+"FXW2-12 (item 3; REV-FIX-2Cw's RVW-13) litAlready drops a place only at the files' exact time: a late place older than the files' time ripples again (flow.js; track2c 43o)",
+"flow.js",
+"          const gone = m.get(t.path) >= t.t && !(this.litHas(t.path, t.t) && this.litOf(t.path, t.t) > now);\n",
+"          const gone = m.get(t.path) === t.t && !(this.litHas(t.path, t.t) && this.litOf(t.path, t.t) > now);\n"
+],
+[
+"FXW2-13 (item 3; REV-FIX-2Cw's RVW-2) ownKind without its tie by RANK (lens.js; survives s2b, its reference now its own copy, and track2c: a tie needs two kinds done at one millisecond in the who rows of an entry whose did none of them did, which no scene and no picture of s2b's series has)",
+"lens.js",
+"else if (k !== \"gone\" && (t > bt || (t === bt && (RANK[k] ?? 0) > (RANK[best] ?? 0)))) { bt = t; best = k; }",
+"else if (k !== \"gone\" && t > bt) { bt = t; best = k; }"
 ]
 ]
