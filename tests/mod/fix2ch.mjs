@@ -918,7 +918,7 @@ if (on(15)) {
   // ((FIX-2Cl, REV-FIX-2Cj's issue 3, its probe s15zero) And with comet-core's track calls at 0 ms: the stub's clock stands
   // still within a turn, so the round's closing stamp fell in the view's own answer's millisecond and it read it as the stamp
   // it had seen (74f42664). Every write's stamp strictly after the last (nav.js macStamp).)
-  for (const LAT of (process.env.FIX2CH_15 ?? "20,0").split(",").map(Number)) {
+  for (const LAT of (process.env.FIX2CH_15 ?? "20,0").split(",").filter(x => x !== "e").map(Number)) {
     const L70 = { ...PANE, pane: "p70" };
     const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [...PANES, L70], focused: FOCUS,
       shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 }, tok7: { pane: "p70", beside: "p1", point: RIFT, at: 1 } } } });
@@ -977,6 +977,63 @@ if (on(15)) {
     w.core.exec = ex15;
     noErrors(w);
   }
+  // ((FIX-2Cn) (e) The round's closing stamp in the millisecond of the stale view's own write (REV-FIX-2Cj's issue 3 again, in
+  // 15a's scene): comet-core can't be started as the layout comes (its round fails: it waits 10 s), serve back; as L's round
+  // asks Init's list, T5's row is clicked on the layout, its on and L's off of T4 each answered 100 ms on in that order (the on
+  // lists T4 still), L's close at once: the layout's own write and L's closing stamp fall in one millisecond, and the layout
+  // must still ask again (nav.js macStamp: every stamp strictly after the last): from 300 ms after, T4 unlit. (With no picture
+  // yet nothing else draws its Inspector again (15a): drawn every 100 ms here, as a hover or its first picture would.))
+  if ((process.env.FIX2CH_15 ?? "e").split(",").includes("e")) {
+    const L70 = { ...PANE, pane: "p70" };
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [...PANES, L70], focused: FOCUS,
+      shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 }, tok7: { pane: "p70", beside: "p1", point: RIFT, at: 1 } } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const W = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), L = S.open(w.mod.main.default, { dock: "tok7" }, "p70");
+    let views = [w.root, W, L];
+    const all = draws(w, () => views);
+    await all(10); await all(10);
+    for (let t = 0; t < 500; t += 50) { work(w); await all(50); }
+    await S.closeCopy(w.root);
+    w.core.mode = "no_engine";
+    S.run("pane.close", { pane: "p50" });
+    views = [L];
+    for (let t = 0; t < 1500; t += 50) await all(50);
+    S.setShared("comet.mark", { space: MACID, at: Date.now() });
+    w.core.mode = "missing";
+    const L2 = S.open(w.mod.main.default, {}), lm = L2.monitor;
+    views = [L2, L];
+    for (let t = 0; t < 300; t += 50) await all(50);
+    assert(lm.space?.id === MACID && !lm.nav.opened && lm.nav.macOwe === true, `(15e: the layout on Init, its round failed (comet-core not to be started), owing Init's close: ${JSON.stringify({ opened: lm.nav.opened, owe: lm.nav.macOwe })})`);
+    w.core.mode = "ok";
+    S.call(L2, "event", cx => lm.refresh({ insp: true }, cx));
+    await all(10);
+    const ex = w.core.exec.bind(w.core), ofL = rec => (rec?.task ?? rec?.view) === H().viewCopy.get(L), later = new Set([`track --space mac --terminal ${T5} on`, `track --space mac --terminal ${T4} off`]);
+    let armed = true, clicked = null, onAt = null, closeAt = null;
+    w.core.exec = (args, opts, rec) => {
+      const a = args.join(" ");
+      if (armed && ofL(rec) && a === "track --space mac") { armed = false; clicked = H().clock; S.call(L2, "event", cx => lm.macPick({ terminal: T5, label: "&5 rg" }, cx)); }
+      if (ofL(rec) && a === "close --space mac" && closeAt === null) closeAt = H().clock;
+      return later.has(a) ? new Promise(r => H().timers.push({ at: H().clock + 100, sleep: true, view: null, copy: null, fn: () => { if (a.endsWith(" on")) onAt = H().clock; r(ex(args, opts, rec)); } })) : ex(args, opts, rec);
+    };
+    let doneAt = null, mine = null;
+    const bad = [];
+    for (let t = 0; t < 6000; t += 25) {
+      work(w);
+      if (t % 100 === 0) S.call(L2, "event", cx => lm.refresh({ insp: true }, cx));
+      await all(25);
+      const mac = w.h.shared.get("comet.mac");
+      if (doneAt === null && mac?.forget?.done === true) { doneAt = t; mine = { seen: lm.macSeenAt, mac: mac.at }; }
+      if (doneAt === null || t < doneAt + 300) continue;
+      const d = drawn(L2);
+      if ((d.lit.includes(T4) || d.live.includes(NPM)) && bad.length < 3) bad.push(`at ${t} ms (the round done at ${doneAt}): lit ${JSON.stringify(d.lit)}, live ${JSON.stringify(d.live)} (the layout lists ${JSON.stringify(lm.macTerms)})`);
+    }
+    w.core.exec = ex;
+    // ((dc294127 closes nothing there: the mark counted. The close, when there's one, in that millisecond too.))
+    assert(clicked !== null && doneAt !== null && onAt !== null && onAt === clicked + 100 && (closeAt === null || closeAt === onAt) && JSON.stringify(w.core.tracks) === JSON.stringify([T5]), `(15e: the click as L's round asked Init's list, its answer and L's close in one millisecond: ${JSON.stringify({ clicked, onAt, closeAt, doneAt, mine, tracks: w.core.tracks })})`);
+    assert(!bad.length, `15e: Init's next view's own write and another copy's closing stamp in one millisecond: it asks again, and from 300 ms after the round T4 is unlit and npm never at work (${bad.join("; ")})`);
+    noErrors(w);
+  }
   // ((FIX-2Cl, REV-FIX-2Cj's issue 3) Two views' writes of comet.mac in one millisecond (comet-core's calls 0 ms), each read as
   // the other's stamp before (74f42664: every stamp the clock): (b) the layout on Init records T5 (its HEAP row let go there:
   // macTrack) and in the same turn the pane V on Init stops T4 (its row's ✕: macStop), each answer stamped: the layout, V's
@@ -1018,7 +1075,7 @@ if (on(15)) {
     assert(!bad.length, `15${how}: ${how === "b" ? "the layout recording T5 and V stopping T4" : how === "d" ? "the layout's drop of T5 asked and Herdr closing V before its answer" : "the layout recording T5 and Herdr closing V on Init"}${how === "d" ? "" : " in one millisecond"}: every view on Init asks again at the other's stamp and from 300 ms on draws ${how === "b" ? "rg at work, npm ended" : "npm and rg at work (the layout's)"} (${bad.join("; ")})`);
     noErrors(w);
   }
-  pass("15: the round's closing stamp: Init's next view whose list came from comet-core (a click's on) before the round ran again asks again at it, and leaves the terminal the round turned off unlit, with comet-core's track calls 20 ms or 0 ms (two stamps in one millisecond never read as one); a pane's end in the millisecond of the layout's drop spares the layout's terminals");
+  pass("15: the round's closing stamp: Init's next view whose list came from comet-core (a click's on) before the round ran again asks again at it, and leaves the terminal the round turned off unlit, with comet-core's track calls 20 ms or 0 ms, and with its own write in the round's last millisecond (two stamps in one millisecond never read as one); a pane's end in the millisecond of the layout's drop, or before its answer, spares the layout's terminals");
 }
 
 // ---- 16. (FIX-2Cl, REV-FIX-2Cj's issue 1, its probe R6; FIX-2Cn) a layout left on Init by a switch keeps Init and what it records --
