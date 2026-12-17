@@ -34,5 +34,11 @@
   "main.js",
   "    else if (step > 0) this.showHint(true);\n  }",
   "    else if (step > 0) { this.say(SAFE_WORDS[step], cx); this.note.soft = true; }\n  }"
+ ],
+ [
+  "FVN-6 a soft note over the words of the part under the pointer (P4-17's mutation, which p4.mjs no longer sees: its scene only steps the limit on, which says no note since c0354516)",
+  "main.js",
+  "    if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) {",
+  "    if (this.note && Date.now() < this.note.until) {"
  ]
 ]

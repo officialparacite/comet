@@ -1,0 +1,32 @@
+[
+ [
+  "FVP-0 comment only (must survive): drawHint's note on a note's whole line",
+  "main.js",
+  "      // pane step 2's words left a note hintLine's 40 px floor (its first four letters, \"Copi…\"). One that fits keeps",
+  "      // pane step 2's words left a note hintLine's 40 px floor (its first four letters: \"Copi…\"). One that fits keeps"
+ ],
+ [
+  "FVP-1 a note cut to the room left of the Safety words again (4e1d8bee: its first letters in a 565 px pane)",
+  "main.js",
+  "      if (sw && !hintWhole(n, room, pane, this.treeOn())) { this.safeAside = true; return hintLine(n, keys, this.winW, pane, this.see.panels, this.treeOn()); }\n",
+  ""
+ ],
+ [
+  "FVP-2 a note on the whole line with the Safety words still drawn over its end",
+  "main.js",
+  "{ this.safeAside = true; return hintLine(n, keys, this.winW, pane, this.see.panels, this.treeOn()); }",
+  "{ return hintLine(n, keys, this.winW, pane, this.see.panels, this.treeOn()); }"
+ ],
+ [
+  "FVP-3 every note on the whole line while a step is on, one that fits beside the Safety words too",
+  "main.js",
+  "      if (sw && !hintWhole(n, room, pane, this.treeOn())) {",
+  "      if (sw) {"
+ ],
+ [
+  "FVP-4 a note's whole line cut to the room left of the Safety words",
+  "main.js",
+  "{ this.safeAside = true; return hintLine(n, keys, this.winW, pane, this.see.panels, this.treeOn()); }",
+  "{ this.safeAside = true; return hintLine(n, keys, room, pane, this.see.panels, this.treeOn()); }"
+ ]
+]

@@ -15,10 +15,14 @@
 //          first drawn for an ended process after all its rows lit, nor one with no touch of it waiting for it; a
 //          held-back one that ends with a new touch still gets its cable. (4e1d8bee: 24 cables after all their rows lit,
 //          27 with nothing waiting for them.)
+//   pane   (the review's Low 5) A note that wouldn't show whole beside the Safety limit's words gets the whole hint line
+//          while it shows, those words stepping aside as they do for hovered words (main.js drawHint: safeAside); one that
+//          fits keeps them beside it. A docked pane at 565, 754 and 900 px with step 2 on, judged by the drawn text at
+//          every frame the note shows and after. (4e1d8bee: "A do…" at 565 px, "A double-click on a…" at 754.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, S, loadMod, text, riftSpace, herdrDrawsAll } from "./harness.mjs";
+import { world, S, loadMod, text, riftSpace, modFile, herdrDrawsAll } from "./harness.mjs";
 
 // (Every world draws only what Herdr draws: stub.mjs drawnNow.)
 herdrDrawsAll();
@@ -307,6 +311,56 @@ if (on("late")) {
   assert(heldAt5?.capped >= 1 && heldAt5.cable === false, `(late b) (rustc X held back at its start: ${JSON.stringify(heldAt5)})`);
   assert(seen.length === 1 && seen[0].ended && seen[0].waits, `(late b) rustc X, held back at its start, ended with a write at a take with a place free: its cable drawn then, that write waiting for it to land (${JSON.stringify(seen[0] ?? "no cable ever drawn")})`);
   pass(`(late b) a process held back at its start that ends with a write while a place is free gets its cable, the write waiting for it`);
+}
+
+// ---- pane: a note in a narrow pane gets the whole line while it shows (the review's Low 5) ----
+// (A pane docked beside its terminal at WIDTHS px (RAM's on his Mac, on his PC, and wider), step 2 of the Safety limit on.)
+if (on("pane")) {
+  const RIFT = riftSpace().id, FOLDER = riftSpace().folder, NV = "2@1/nvim", W = main.SAFE_WORDS, NOTE_MS = main.NOTE_MS;
+  const D = await import(modFile("draw")), LK = await import(modFile("look"));
+  const WIDTHS = (process.env.FIX2CV_WIDTHS ?? "565,754,900").split(",").map(Number), seen = [];
+  for (const width of WIDTHS) {
+    const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+    const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+    const w = await world({ pics: [], history: "off", size: [width, 800], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.safety": true, "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const at = H().clock, touches = Array.from({ length: 6 }, (_, i) => [`src/f${i}.rs`, at - 600 + i * 50]);
+    const nvim = { id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: at - 300_000, ended: null,
+      count: 1, at: touches.at(-1)[0], trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
+      skipped: 0, read: 0, written: 6, read_out: 0, written_out: 0, last30: Z30(), outside: false };
+    w.core.push({ comet: 1, kind: "picture", seq: 1, at, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [nvim],
+      files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 });
+    for (let i = 0; i < 40; i++) await w.frame(50);
+    noErrors(w);
+    const bar = () => text(w.byId("comet-hint")), amber = () => Boolean(w.byId("hint-safety")), hintText = () => text(w.byId("hint-text"));
+    assert(m.form === "pane" && m.winW === width && m.treeOn(), `(pane) (a ${width} px docked pane in tree mode: form ${m.form}, winW ${m.winW}, tree ${m.treeOn()})`);
+    S.call(w.root, "event", cx => m.safeStep(2, cx)); await w.frame(0);
+    assert(amber() && count(bar(), W[2]) === 1, `(pane) (${width} px: step 2's words on the bar: ${JSON.stringify(bar())})`);
+    // (A note, as a double-click with no file picked says: where it fits beside the Safety words by hintLine's own room
+    // there, both; else the note on the whole line, the Safety words aside while it shows, back once it's gone.)
+    S.call(w.root, "event", cx => m.edit(cx)); await w.frame(0);
+    const note = m.note?.text ?? "", sw = m.safeWords(), SB = m.safeBox(), room = m.winW - (LK.textW(sw, SB.size) + SB.pl + SB.pr);
+    const fits = D.hintWhole({ text: note, click: null }, room, true, m.treeOn());
+    assert(note.length > 20 && note !== W[0], `(pane) (a note said: ${JSON.stringify(note)})`);
+    const off = [];
+    for (let t = 0; t + 200 < NOTE_MS; t += 200) {
+      const b = bar(), ht = hintText();
+      if (ht !== note) off.push(`${t} ms: the note drawn ${JSON.stringify(ht)}`);
+      else if (fits ? !amber() || count(b, W[2]) !== 1 : amber() || count(b, W[2]) !== 0) off.push(`${t} ms: the Safety words ${amber() ? "beside it" : "aside"} (${count(b, W[2])} times) though the note ${fits ? "fits" : "doesn't fit"} beside them`);
+      await w.frame(200);
+    }
+    await w.frame(400);
+    const after = bar();
+    if (hintText() === note || !amber() || count(after, W[2]) !== 1) off.push(`after its ${NOTE_MS} ms: ${JSON.stringify(after)} (amber ${amber()})`);
+    noErrors(w);
+    seen.push({ width, fits, off, note, drawn: hintText() });
+  }
+  const bad = seen.filter(x => x.off.length);
+  console.log(`(pane) ${seen.map(x => `${x.width} px: the note ${x.fits ? "beside" : "on the whole line"}`).join("; ")}`);
+  assert(seen.some(x => x.fits) && seen.some(x => !x.fits), `(pane) (the widths give a note beside the Safety words and one on the whole line: ${seen.map(x => `${x.width} ${x.fits}`).join(", ")})`);
+  assert.deepEqual(bad.map(x => `${x.width} px: ${x.off.slice(0, 2).join("; ")}`), [], `(pane) a note in a docked pane with step 2 on drawn whole at every frame it shows, the Safety words beside it only where it fits there and aside otherwise, back once it's gone (${bad.length} widths off)`);
+  pass(`(pane) "${seen[0].note}" in a docked pane with step 2 on at ${WIDTHS.join(", ")} px: whole at every frame it showed (${seen.map(x => `${x.width}: ${x.fits ? "beside the Safety words" : "the whole line, the Safety words aside"}`).join("; ")}), the Safety words back once it was gone`);
 }
 
 console.log(`ALL ${passed} PASS`);

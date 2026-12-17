@@ -44,8 +44,8 @@
  [
   "P4-17 a soft note over the row's words",
   "main.js",
-  "if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) return",
-  "if (this.note && Date.now() < this.note.until) return"
+  "if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) {",
+  "if (this.note && Date.now() < this.note.until) {"
  ],
  [
   "P4-18 the safety limit's note not soft",

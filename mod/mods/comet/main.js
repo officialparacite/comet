@@ -7695,7 +7695,15 @@ export class Monitor {
       // line cut it before naming it ("…the comet pane in ap…" at 700 px).)
       const say = `Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})` : ""}`;
       return line({ text: other ? this.nav.pickLead(say) : say, click: null }, keys); }
-    if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) return line({ text: this.note.text, click: null }, keys);
+    if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) {
+      // ((FIX-2Cv, REV-FIX-2Ck's Low 5) A note that wouldn't show whole beside the safety limit's words takes the whole line
+      // while it shows, those words stepping aside (hintNow: safeAside), as a part's words do below: in a 565 px docked
+      // pane step 2's words left a note hintLine's 40 px floor (its first four letters, "Copi…"). One that fits keeps
+      // them beside it.)
+      const n = { text: this.note.text, click: null };
+      if (sw && !hintWhole(n, room, pane, this.treeOn())) { this.safeAside = true; return hintLine(n, keys, this.winW, pane, this.see.panels, this.treeOn()); }
+      return line(n, keys);
+    }
     // (Part B2) Typing in the search bar: what it does, and how to leave it.
     if (this.filters.typing) return line({ text: this.filters.typingWords(), click: null }, keys);
     if (H) {
