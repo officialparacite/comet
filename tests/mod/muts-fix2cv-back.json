@@ -1,0 +1,7 @@
+[
+ ["FVB-0 comment only (must survive): drawHint's note on back-on-screen words said before a step", "main.js", "    // ((FIX-2Cv4, item 4) Back-on-screen words said before the last step that came on or changed wait out its hold (said), then", "    // ((FIX-2Cv4, item 4) Back-on-screen words said before the last step that came on or changed wait out its hold (said); then"],
+ ["FVB-1 a step that comes on or changes ends the back-on-screen words standing (3b429241: drawn 0.3-0.6 s as a build's catch-up stepped the limit in, never again)", "main.js", "    if (step > 0 && step !== was) { S.lineAt = Date.now(); S.lineTill = null; }", "    if (step > 0 && step !== was) { S.lineAt = Date.now(); S.lineTill = null; if (this.since && this.safeWords()) this.since = null; }"],
+ ["FVB-2 back-on-screen words standing at a step not held (d4f4b425: on the whole line through the step, the amber words never drawn)", "main.js", "return (this.since.at ?? -Infinity) < (this.safe?.lineAt ?? -Infinity) ? said(", "return false ? said("],
+ ["FVB-3 back-on-screen words with no time of their own, all held as said before a step (those said during a hold wait for its end)", "main.js", "until: Date.now() + SINCE_MS, at: Date.now() };", "until: Date.now() + SINCE_MS };"],
+ ["FVB-4 back-on-screen words judged against the hold's first frame, not the step (those said while the step's words wait to be drawn held)", "main.js", "(this.since.at ?? -Infinity) < (this.safe?.lineAt ?? -Infinity)", "(this.since.at ?? -Infinity) < (this.safe?.lineTill ?? Infinity) - SAFE_LINE_MS"]
+]

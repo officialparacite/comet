@@ -1339,7 +1339,7 @@ export class Monitor {
         const closed = this.nav.backOnScreen();
         // ((POLISH-2Cf) Opened again at the very time of the close or after it: a zoomed tab shown right as the close went
         // out opens at once now (zoomSeen).)
-        if (closed) { const at = Number(this.nav.openAt) >= closed ? this.nav.openAt : Date.now(); this.since = { text: `Recording ${shown(this.space?.name ?? "the space")} again since ${hhmm(at)}: comet stopped while this pane was off screen`, until: Date.now() + SINCE_MS }; this.showHint(true); }
+        if (closed) { const at = Number(this.nav.openAt) >= closed ? this.nav.openAt : Date.now(); this.since = { text: `Recording ${shown(this.space?.name ?? "the space")} again since ${hhmm(at)}: comet stopped while this pane was off screen`, until: Date.now() + SINCE_MS, at: Date.now() }; this.showHint(true); }
       }
       // While the window isn't on screen the space stays open, asked slowly.
       // ((CRASH3, the crash-fix2 review's L2) Checked again after it: a loop restarted meanwhile (loopCheck, after a Mac sleep)
@@ -2531,15 +2531,14 @@ export class Monitor {
     // ((FIX-2Cv3, item 1; FIX-2Cv2's what's left 2, the lead's call) And its words hold the line for SAFE_LINE_MS (safeHeld,
     // drawHint): in RAM's 565 px pane the lag words, the back-on-screen words (up to SINCE_MS) and the search's typing words
     // took the whole line while they showed, so a step that came on meanwhile wasn't drawn. After it, words still true take
-    // the line again (the lag while it lasts, the typing while he types); back-on-screen words that would take it end here,
-    // as the note above, said already, and don't come back.)
+    // the line again (the lag while it lasts, the typing while he types).)
     // ((FIX-2Cv4, item 3; REV-FIX-2Cv2's Low) The hold's SAFE_LINE_MS count from the first frame its words are drawn (hintNow
     // sets lineTill then); till then it holds too (safeHeld). Counted from the step, a hold his pointing outlasted held
     // nothing: with the lag standing, the step's amber words were never drawn once he let go (16 s and counting).)
-    if (step > 0 && step !== was) {
-      S.lineAt = Date.now(); S.lineTill = null;
-      if (this.since && this.takesLine(this.since.text)) this.since = null;
-    }
+    // ((FIX-2Cv4, item 4; REV-FIX-2Cv2's Low, the lead's call) Back-on-screen words standing at the step wait out its hold
+    // with the lag (drawHint) and come back while their minute lasts, as after the step back to off: ended here, a build
+    // running as the pane came back drew them about 0.4 s, its catch-up stepping the limit in, and never again.)
+    if (step > 0 && step !== was) { S.lineAt = Date.now(); S.lineTill = null; }
     if (step === 0 && was > 0) { this.say(SAFE_WORDS[0], cx); this.note.soft = true; }
     else if (step > 0) this.showHint(true);
   }
@@ -2599,13 +2598,8 @@ export class Monitor {
     if (!N || !(Date.now() < N.until) || !sw) return false;
     return !hintWhole({ text: N.text, click: null }, this.hintRoom(sw), this.form === "pane", this.treeOn());
   }
-  // ((FIX-2Cv3, item 1) Whether TEXT would take the whole hint line beside the Safety limit's words as they are now (none on:
-  // false), by drawHint's own measure; and whether a step's words hold the line now (SAFE_LINE_MS from a step that came on
-  // or changed; (FIX-2Cv4, item 3) from the first frame its words were drawn, and from the step till then).)
-  takesLine(text) {
-    const sw = this.safeWords();
-    return Boolean(sw) && !hintWhole({ text, click: null }, this.hintRoom(sw), this.form === "pane", this.treeOn());
-  }
+  // ((FIX-2Cv3, item 1) Whether a step's words hold the line now (SAFE_LINE_MS from a step that came on or changed;
+  // (FIX-2Cv4, item 3) from the first frame its words were drawn, and from the step till then).)
   safeHeld() { const S = this.safe; return this.safeWords() !== null && S?.lineAt != null && !(Date.now() >= (S.lineTill ?? Infinity)); }
   // ((T2b) The tree's own settings (shared comet.rowlife, comet.foldto, comet.safety; C2's settings window writes them): a
   // change lays the map out again at once (render watches them), not at the next picture or tick.)
@@ -7748,8 +7742,8 @@ export class Monitor {
     };
     // ((FIX-2Cv3, item 1; FIX-2Cv2's what's left 2, the lead's call) While the words of a step that came on or changed hold
     // the line (safeHeld: SAFE_LINE_MS), these words wait where they'd take the whole line beside them, the keys drawn
-    // beside them as with nothing to say: the search's typing words, the lag words. So a step that comes on while they show
-    // is drawn at once. What he points at, drags or opens (a part's words, a HEAP row's, a menu's), what keeps the view from
+    // beside them as with nothing to say: the search's typing words, the lag words ((FIX-2Cv4, item 4) and back-on-screen words
+    // said before the step). So a step that comes on while they show is drawn at once. What he points at, drags or opens (a part's words, a HEAP row's, a menu's), what keeps the view from
     // showing its space, and a search pass's words (GO_ON_PASSES of GO_ON_MS at most) keep the line as before.)
     // ((FIX-2Cv4, item 1; REV-FIX-2Cv2's Medium) A note and the back-on-screen words don't wait (line): a step ends those
     // standing when it comes that would take the line (safeStep), so the hold only ever held ones said after it, an answer
@@ -7797,7 +7791,9 @@ export class Monitor {
     if (this.filters.going) return line({ text: this.filters.goingWords(), click: null }, keys);
     // (A picture on the map, comet-core slow or not ready with the next one: said calmly where the keys go.)
     if (this.lag) return said({ text: this.lag, click: null }, keys);
-    if (this.since && Date.now() < this.since.until) return line({ text: this.since.text, click: null }, keys);
+    // ((FIX-2Cv4, item 4) Back-on-screen words said before the last step that came on or changed wait out its hold (said), then
+    // come back while their minute lasts; said after it, they take the line at once.)
+    if (this.since && Date.now() < this.since.until) return (this.since.at ?? -Infinity) < (this.safe?.lineAt ?? -Infinity) ? said({ text: this.since.text, click: null }, keys) : line({ text: this.since.text, click: null }, keys);
     return line(null, keys);
   }
   // (FP1) Its width now (a drag's while one goes on); a pane's the same.
