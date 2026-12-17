@@ -18,9 +18,9 @@
   "return !calmOf(p); };"
  ],
  [
-  "FX6A-3 the layout's follow forces its save on any place again while no pane shows the space (656629a9's: 38w2a back plain, 38w2c)",
+  "FX6A-3 the layout's follow forces its save on any place again while no pane shows the space (656629a9's: 38w2a back plain, 38w2c) (re-aimed FIX-2Cx6: its line changed)",
   "main.js",
-  "!panesOn(this.space.id) && placeBare(this.space.id)) this.nav.saved = null;",
-  "!panesOn(this.space.id)) this.nav.saved = null;"
+  "if (this.form !== \"pane\" && placeBare(this.space.id)) this.nav.saved = null;",
+  "if (this.form !== \"pane\") this.nav.saved = null;"
  ]
 ]

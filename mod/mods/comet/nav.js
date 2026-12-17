@@ -240,8 +240,14 @@ export function layoutVoid(id) {
  * item 5 (b)) the record read by its space alone (layoutKept), across RAM's moves of the mark; ((c)) or the layout's kept
  * narrowing of a space it followed the mark away from (comet.left: leftOf). ((FIX-2Cx4, item 4) By the space alone, the layout's
  * view not read first: under any stamp, a record of the space with no narrowing (the layout drew it live, followed the mark away
- * and ended before it drew the new space) hid the narrowing comet.left kept for it, and the layout back drew plain (38q3).) */
-export function calmEnded(id) {
+ * and ended before it drew the new space) hid the narrowing comet.left kept for it, and the layout back drew plain (38q3).)
+ * ((FIX-2Cx6, item 3 (a); the lead's call: while a comet pane is open on a space every view of it shows the one shared narrowing,
+ * the pane's, and nothing a view does as it leaves changes what an open pane shows) Nothing at all while another comet pane than
+ * TOKEN's shows ID (panesOn): the place keeps the narrowing the views share. The living layout on rift narrowed, P and Q docked
+ * there drawing it, Herdr closed Q: Q's end calmed the place while P went on drawing rg, and the layout back after RAM's move away
+ * and back drew plain (the review's probe a2m). */
+export function calmEnded(id, token = null) {
+  if (panesOn(id, token)) return;
   const r = layoutKept(id) ?? leftOf(id);
   // ((FIX-2Cx5, item 3; the lead's rule: RAM's Clear leaves the space plain) Nothing put back into a place RAM's Clear or Close every
   // comet stamped: the layout keeps a narrowing only while no Clear came under it (its end at a switch writes the place, dropping a
@@ -1455,9 +1461,10 @@ export class Nav {
       // Init watched all the time (keepMac, above).) ((FIX-2Cn) Those another view of Init records spared (macOthers): every
       // one while another pane shows Init, else the layout's view's, live or kept through a switch.)
       // ((FIX-2Cq) But not while the layout's view of its space, live or kept through a switch, shows that track (forgetEnded),
-      // and the kept layout's own narrowing put back (calmEnded).)
+      // and the kept layout's own narrowing put back (calmEnded).) ((FIX-2Cx6, item 3 (a)) Nor while another comet pane shows its space:
+      // the place keeps the narrowing the views share (calmEnded's TOKEN, this pane's own record not counted).)
       this.forgetEnded(s?.id);
-      calmEnded(s?.id);
+      calmEnded(s?.id, this.token);
       if (isMac(s?.id) && !keepMac) macForget(m.macTerms ?? null, OPEN_TIMEOUT, 2, macOthers(this.token));
       if (last) {
         m.canvas?.forget();

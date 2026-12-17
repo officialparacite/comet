@@ -1,0 +1,38 @@
+[
+ [
+  "FX6C-0 comment only (must survive)",
+  "nav.js",
+  " * TOKEN's shows ID (panesOn): the place keeps the narrowing the views share. The living layout on rift narrowed, P and Q docked\n",
+  " * TOKEN's shows ID (panesOn): the place keeps the narrowing the views share. The living layout on rift narrowed, P and Q put\n"
+ ],
+ [
+  "FX6C-1 a pane's end calms the place while another pane shows the space (656629a9's: Q's end, P open on rift drawing rg, the layout back after a move away and back plain: 38a2m)",
+  "nav.js",
+  "  if (panesOn(id, token)) return;\n",
+  ""
+ ],
+ [
+  "FX6C-2 a pane ended by Herdr counts its own record as another pane (its end never calms or puts back: 6c)",
+  "main.js",
+  "calmEnded(this.space?.id, this.nav.token);",
+  "calmEnded(this.space?.id);"
+ ],
+ [
+  "FX6C-3 a pane's own ✕ counts its own record as another pane (its close never calms or puts back: 6h)",
+  "nav.js",
+  "      calmEnded(s?.id, this.token);\n",
+  "      calmEnded(s?.id);\n"
+ ],
+ [
+  "FX6C-4 the layout's end at a switch forces its own narrowing over the pane's while a pane shows the space (656629a9's: 38fr, the layout back drawing rg while P draws sleep)",
+  "main.js",
+  "    else { if (panesOn(this.space?.id)) this.nav.done = true; else this.nav.saved = null; layoutLeft(",
+  "    else { this.nav.saved = null; layoutLeft("
+ ],
+ [
+  "FX6C-5 the layout's end at a switch writes unforced while a pane shows the space (a pick let go since its last write takes the layout's own narrowing over the pane's: 38frp)",
+  "main.js",
+  "    else { if (panesOn(this.space?.id)) this.nav.done = true; else this.nav.saved = null; layoutLeft(",
+  "    else { if (!panesOn(this.space?.id)) this.nav.saved = null; layoutLeft("
+ ]
+]

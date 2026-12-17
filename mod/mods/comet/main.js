@@ -1169,10 +1169,16 @@ export class Monitor {
       // place is written by whichever wrote last: forced at every follow, the copy that followed last wrote its older narrowing over his
       // newer one (the review's probe w2a: window A came back plain), and a plain one written over a Clear's stamp dropped the only trace
       // a window hidden through the Clear could read, so its late follow wrote back what the Clear ended (w2c: "rg" and its track).)
+      // ((FIX-2Cx6, item 3; the lead's call: while a comet pane is open on the space every view of it shows the one shared narrowing, the
+      // pane's, and nothing a view does as it leaves changes what an open pane shows) Nothing written by the layout while a comet pane
+      // shows the space, as at its end at a switch (close): the save above wrote the layout's own narrowing over the pane's when his pick
+      // had changed since the copy's last write (the pick alone isn't written at once), and the layout back drew it (track2c 38fmp).
+      // (Its own stays kept for that space in comet.left, layoutWent.) (This part's reading of the rule for the follow; the lead's call
+      // named ← RAM.)
       const cleared = this.form !== "pane" && Boolean(this.space && !this.space.missing && id) && this.nav.clearedUnder();
       if (this.form !== "pane" && this.space && !this.space.missing && id && id !== this.space.id && !cleared) layoutWent(this.space.id, this.nav.place(), this.trackRaw ?? null);
       if (this.form !== "pane" && !id) leftClosed();
-      if (this.space && !this.space.missing && id && !cleared) { if (this.form !== "pane" && !panesOn(this.space.id) && placeBare(this.space.id)) this.nav.saved = null; this.nav.save(); }
+      if (this.space && !this.space.missing && id && !cleared && !(this.form !== "pane" && panesOn(this.space.id))) { if (this.form !== "pane" && placeBare(this.space.id)) this.nav.saved = null; this.nav.save(); }
       this.canvas.save();
       // ((PS) To no space: its point dropped by whoever closed that space.) ((CAP-2Cb, the lead's call 2) Or by a cap, which
       // closes no space (an old pane alone in its space's only tab, emptied by comet's or RAM's): this copy lets it go,
@@ -3928,7 +3934,7 @@ export class Monitor {
     // place (calmEnded); the layout's copy ending at a switch keeps its view for that (layoutLeft: comet.layout as it last drew
     // it, with what narrowed it as its end writes it below).)
     const ends = this.form === "pane" ? !this.nav.movingNow() : !switchKeeps() && Boolean(this.space?.id);
-    if (this.form === "pane") { if (ends) { this.nav.forgetEnded(this.space?.id, closingAsked(this.nav.myPane() ?? this.nav.ownPane ?? null)); calmEnded(this.space?.id); this.nav.done = true; } }
+    if (this.form === "pane") { if (ends) { this.nav.forgetEnded(this.space?.id, closingAsked(this.nav.myPane() ?? this.nav.ownPane ?? null)); calmEnded(this.space?.id, this.nav.token); this.nav.done = true; } }
     else if (ends) { this.nav.forgetShown(this.space.id); this.nav.unmark(this.space.id); calmPlace(this.space.id); this.nav.done = true; }
     // ((FIX-2Cx6, item 2; REV-FIX-2Cx4's Low 3, edge (d); the lead's rule: RAM's Clear leaves the space plain) Nothing written over a
     // Clear that came under the copy (nav.js clearedUnder), as its follow holds back (FIX-2Cx5, item 1): RAM's Clear of its space
@@ -3937,7 +3943,12 @@ export class Monitor {
     // of it back (Nav save). layoutLeft is passed by too, which changes nothing: after a Clear the mark is cleared or carries a new stamp,
     // and layoutLeft writes nothing then.
     else if (this.nav.clearedUnder()) this.nav.done = true;
-    else { this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); }
+    // ((FIX-2Cx6, item 3 (b); the lead's call: while a comet pane is open on the space every view of it shows the one shared narrowing,
+    // the pane's, and nothing a view does as it leaves changes what an open pane shows) While a comet pane shows the space, nothing
+    // written (DONE): forced, the layout's own narrowing went over the pane's, and the layout back drew its own rg while P drew "sleep",
+    // the narrowing he set last (the review's probe fr). Its own is still kept for after the pane's end (layoutLeft: a pane's end puts it
+    // back, calmEnded).
+    else { if (panesOn(this.space?.id)) this.nav.done = true; else this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); }
     // ((FIX-2Cx3, item 4; REV-FIX-2Cx's issue 4) And every track the layout's copy kept for the spaces it followed the mark away from
     // goes as the copy ends at the switch (nav.js leftClosed; their narrowing stays): the kept track lives with the copy that kept
     // it, as built for its next start, but a later copy following the mark to such a space put it back (RAM marking it, after RAM's
