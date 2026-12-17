@@ -134,6 +134,66 @@ export function calmPlace(id) {
   const k = placeKey(id), p = shared(k), c = calmed(p);
   if (c !== (p ?? null)) setShared(k, c);
 }
+// ((FIX-2Cq, REV-FIX-2Cl's Low 2; the lead's call, Dec 17 2026: the same rule as Init's terminals) A pane's end (Herdr closing
+// it, its tab or its space, a cap's close; its ✕ or Q) forgot the tracked terminal and calmed its space's place whatever else
+// showed the space, so in R6's steps on rift (the layout tracking T1, ← RAM, his docked pane on rift closed) the layout came
+// back without its tracking chip and its narrowing (the review's probe Q3). Now a view's end forgets comet.track only when no
+// live view and no layout kept by a switch shows that space with that track, as Init's round spares what a live or kept view
+// of Init records. The layout's view of the marked space: shared comet.layout {space, mark, track, narrows?, at}, written by
+// the layout's copy as it draws the marked space (main.js render: layoutDrew; TRACK: {terminal, at} of the comet.track it
+// shows, or null) and again as it ends at a switch, with what narrowed it as its end writes its place (main.js close:
+// layoutLeft; NARROWS). It counts while comet.mark names SPACE with the stamp MARK (FIX-2Cl's stamp rule): the mark moved, or
+// cleared (the layout's Q, a tab's ✕, RAM's Clear, Close every comet, which clear it first), or moved onto the space after
+// the layout's copy ended (RAM's mark, no layout copy drawing the space under it), and it's no view of the layout's. A view's
+// end then keeps the track when the layout's view shows that same track (Nav forgetEnded), and puts the kept layout's own
+// narrowing back into the place instead of calming it (calmEnded; a live layout keeps its own in memory and writes it as it
+// switches away, so its place is calmed as before). His untrack (the chip's ✕, RAM's untrack) still ends it everywhere, and a
+// track begun after the layout's copy ended (a drop on the pane, on RAM's icon) is the pane's: it goes with the pane.
+export const LAYOUT_VIEW = "comet.layout";
+const trackIs = (r, t) => Boolean(r && t) && typeof r.terminal === "string" && r.terminal === t.terminal && Number(r.at) === Number(t.at);
+/** ((FIX-2Cq) The layout's view of space ID (the marked space, by default) as comet.layout keeps it, while comet.mark names ID
+ * with the stamp its record has; else null. */
+export function layoutView(id = markOf()) {
+  const v = shared(LAYOUT_VIEW), mk = shared(MARK);
+  if (!v || typeof v !== "object" || Array.isArray(v) || typeof id !== "string" || !id || v.space !== id || markOf() !== id) return null;
+  return Number(v.mark) === (Number(mk?.at) || 0) ? v : null;
+}
+/** ((FIX-2Cq) Whether the layout's view of space ID, live or kept through a switch, shows the tracked terminal T. */
+export const layoutShows = (id, t) => { const r = layoutView(id); return Boolean(r && t && t.space === id && trackIs(r.track, t)); };
+/** ((FIX-2Cq) The record of the layout's view that copy M draws now: {space, mark, track}, or null when it shows no marked space. */
+export function layoutNow(m) {
+  const s = m?.space, id = markOf();
+  if (m?.form === "pane" || !s || s.missing || !id || s.id !== id) return null;
+  const t = trackOf();
+  return { space: id, mark: Number(shared(MARK)?.at) || 0, track: t && t.space === id ? { terminal: t.terminal, at: t.at } : null };
+}
+const sameView = (a, b) => Boolean(a && b) && a.space === b.space && Number(a.mark) === Number(b.mark) && JSON.stringify(a.track ?? null) === JSON.stringify(b.track ?? null);
+/** ((FIX-2Cq) The layout's copy M drew REC (layoutNow, from its render): comet.layout written when it differs, without narrows (a
+ * live view keeps its own). */
+export function layoutDrew(m, rec) {
+  if (!rec || m?.closed || !sameView(layoutNow(m), rec)) return;
+  const v = shared(LAYOUT_VIEW);
+  if (sameView(v, rec) && !v.narrows) return;
+  setShared(LAYOUT_VIEW, { ...rec, at: Date.now() });
+}
+/** ((FIX-2Cq) The layout's copy M ending at a switch (SWITCH_KEEPS): its view kept, comet.layout as it last drew it with what
+ * narrowed it, PLACE as its end writes it (Nav place). Nothing when it never drew the marked space under this mark. */
+export function layoutLeft(m, rec, place) {
+  if (!rec || !sameView(layoutNow(m), rec)) return;
+  const p = place && typeof place === "object" ? place : {}, narrows = { sel: typeof p.sel === "string" && p.sel ? p.sel : null };
+  for (const k of NARROWS) if (k !== "sel" && p[k] !== undefined && p[k] !== null) narrows[k] = p[k];
+  setShared(LAYOUT_VIEW, { ...rec, narrows, at: Date.now() });
+}
+/** ((FIX-2Cq) A pane's view of space ID ended: what narrowed it forgotten (calmPlace), but while the layout's view of ID is kept
+ * through a switch (comet.layout with its narrows) its own narrowing put back, so the layout back shows it as he left it. */
+export function calmEnded(id) {
+  const r = layoutView(id);
+  if (!r?.narrows || typeof r.narrows !== "object") { calmPlace(id); return; }
+  const k = placeKey(id), p = shared(k), next = p && typeof p === "object" && !Array.isArray(p) ? { ...p } : {};
+  for (const n of NARROWS) delete next[n];
+  Object.assign(next, r.narrows);
+  if (JSON.stringify(next) !== JSON.stringify(p ?? null)) setShared(k, next);
+}
 // ((TRACK-2Cc, REV-TRACK-2C's High) Closing Init forgets the terminals it records. Init (Whole Mac) records the terminals
 // dropped on it in comet-core (track --space mac --terminal T on), not in comet.track: serve keeps them in track.json, and
 // closing the space (close --space mac) or restarting serve leaves them, so Init opened again recorded the last terminal at
@@ -1153,8 +1213,10 @@ export class Nav {
       // ((TRACK-2Cc) And on Init the terminals it records, whatever else shows Init (macForget).) ((TRACK-2Cf) But not on an
       // Init watched all the time (keepMac, above).) ((FIX-2Cn) Those another view of Init records spared (macOthers): every
       // one while another pane shows Init, else the layout's view's, live or kept through a switch.)
-      this.forgetShown(s?.id);
-      calmPlace(s?.id);
+      // ((FIX-2Cq) But not while the layout's view of its space, live or kept through a switch, shows that track (forgetEnded),
+      // and the kept layout's own narrowing put back (calmEnded).)
+      this.forgetEnded(s?.id);
+      calmEnded(s?.id);
       if (isMac(s?.id) && !keepMac) macForget(m.macTerms ?? null, OPEN_TIMEOUT, 2, macOthers(this.token));
       if (last) {
         m.canvas?.forget();
@@ -1234,6 +1296,10 @@ export class Nav {
   // (capTo) and a HEAP row let go on it tracks its terminal in the same turn (main.js heapUp), so the closed pane's end,
   // on the space just picked, forgot the tracking the pick had just begun.)
   forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id && !(since !== null && Number(t.at) >= since)) setShared(TRACK, null); }
+  // ((FIX-2Cq; the lead's call: the same rule as Init's terminals) A pane's view of space ID ended (main.js close, closePane):
+  // the terminal tracked there forgotten as forgetShown does, but not while the layout's view of ID, live or kept through a
+  // switch (comet.layout under the mark's stamp), shows that same track (layoutShows).
+  forgetEnded(id, since = null) { const t = trackOf(); if (t && t.space === id && layoutShows(id, t)) return; this.forgetShown(id, since); }
   // ((TRACK-2C) The spaces IDS (freshForget's) comet-core stops recording, each answer into comet.open; one it no longer
   // has (no_space), or no engine, is nothing to close.) ((TRACK-2Cc) And with MAC (that start: freshForget answered, the
   // first copy of the VM) the terminals Init records: each is from before the VM (a quit closed every view, and only comet

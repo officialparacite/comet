@@ -63,7 +63,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_KEPT, MAC_CHANGED, macPending, macKeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_KEPT, MAC_CHANGED, macPending, macKeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -3512,10 +3512,14 @@ export class Monitor {
     // asked to stop recording its space below, by the rule a pane's end uses (mayLetGo). A Q or a tab's ✕ still waiting for
     // comet-core (nav.js ENDING): the panes showing that space emptied now, as its answer would have.)
     // ((MERGE-2M2j) A pane's end forgets only a tracking from before its close was asked (nav.js closingAsked, forgetShown).)
+    // ((FIX-2Cq; the lead's call: the same rule as Init's terminals) A pane's end keeps the track while the layout's view of its
+    // space, live or kept through a switch, shows it (nav.js forgetEnded), and puts the kept layout's own narrowing back into the
+    // place (calmEnded); the layout's copy ending at a switch keeps its view for that (layoutLeft: comet.layout as it last drew
+    // it, with what narrowed it as its end writes it below).)
     const ends = this.form === "pane" ? !this.nav.movingNow() : !switchKeeps() && Boolean(this.space?.id);
-    if (this.form === "pane") { if (ends) { this.nav.forgetShown(this.space?.id, closingAsked(this.nav.myPane() ?? this.nav.ownPane ?? null)); calmPlace(this.space?.id); this.nav.done = true; } }
+    if (this.form === "pane") { if (ends) { this.nav.forgetEnded(this.space?.id, closingAsked(this.nav.myPane() ?? this.nav.ownPane ?? null)); calmEnded(this.space?.id); this.nav.done = true; } }
     else if (ends) { this.nav.forgetShown(this.space.id); this.nav.unmark(this.space.id); calmPlace(this.space.id); this.nav.done = true; }
-    else this.nav.saved = null;
+    else { this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); }
     // ((TRACK-2Cf) But not an Init watched all the time: spared (nav.js macAlways), as comet-core goes on recording it.)
     // ((FIX-2Cc, the lead's call on MERGE-2M2j's close) Every terminal it records asked off unread, nothing awaited (nav.js
     // macOff: this view's list and comet.mac's), as the close and the seen below: awaited (macForget's list round), a slow
@@ -7253,6 +7257,13 @@ export class Monitor {
     // (A2b) What's tracked (shared comet.track) changed: laid out again with it, the chip with it.
     const trackKey = JSON.stringify(this.tracked());
     if (trackKey !== this.trackKey) { const was = this.trackKey; this.trackKey = trackKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.canvas.reaim(); this.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); }); }
+    // ((FIX-2Cq) The layout's view of the marked space as this copy draws it (nav.js layoutNow: its space, the mark's stamp, the
+    // track it shows): comet.layout written after this render when it changed (layoutDrew), for a pane's end to keep what it
+    // shows (Nav forgetEnded), and this copy's end at a switch to keep it (close: layoutLeft).)
+    if (this.form !== "pane") {
+      const lr = layoutNow(this), lk = lr ? JSON.stringify(lr) : null;
+      if (lk !== this.layoutKey) { this.layoutKey = lk; this.layoutRec = lr; if (lr) cx.timer.after(0, () => layoutDrew(this, lr)); }
+    }
     // ((LM1) Carrying comet-core's answer to the change ({at, answer}): taken at once, nothing asked; a bare time: asked.)
     const setRaw = shared(SETTINGS_AT) ?? null, setKey = JSON.stringify(setRaw);
     if (setKey !== this.settingsKey) {

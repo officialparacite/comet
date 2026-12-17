@@ -420,6 +420,10 @@ LIST_SUITES["muts-fix2cn-moved.json"] = "fix2ch.mjs"
 # ((FIX-2Cq, REV-FIX-2Cl's Low 1) A click or a drop on Init's running commands before the first picture lights its dot with the
 # answer (main.js macTrack: fix2ch.mjs 21).)
 LIST_SUITES["muts-fix2cq-click.json"] = "fix2ch.mjs"
+# ((FIX-2Cq, REV-FIX-2Cl's Low 2; the lead's call: the same rule as Init's terminals) A pane's end keeps the track while the layout's
+# view of its space, live or kept through a switch, shows it, and puts the kept layout's narrowing back (nav.js comet.layout,
+# forgetEnded, calmEnded: track2c.mjs 5f, 19).)
+LIST_SUITES["muts-fix2cq-track.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

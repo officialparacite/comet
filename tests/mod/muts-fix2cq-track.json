@@ -1,0 +1,68 @@
+[
+ [
+  "FXQ-10 comment only (must survive)",
+  "nav.js",
+  "// track begun after the layout's copy ended (a drop on the pane, on RAM's icon) is the pane's: it goes with the pane.",
+  "// track begun after the layout's copy ended (a drop on the pane, on RAM's icon) is the pane's: it goes with that pane."
+ ],
+ [
+  "FXQ-11 a pane's end forgets the track whatever the layout's view shows (b9a0f193's rule)",
+  "nav.js",
+  "  forgetEnded(id, since = null) { const t = trackOf(); if (t && t.space === id && layoutShows(id, t)) return; this.forgetShown(id, since); }",
+  "  forgetEnded(id, since = null) { this.forgetShown(id, since); }"
+ ],
+ [
+  "FXQ-12 the layout's view kept for any track of its space (not that track)",
+  "nav.js",
+  "return Boolean(r && t && t.space === id && trackIs(r.track, t)); };",
+  "return Boolean(r && t && t.space === id); };"
+ ],
+ [
+  "FXQ-13 the layout's view counted under any stamp of the mark (the bare mark)",
+  "nav.js",
+  "  return Number(v.mark) === (Number(mk?.at) || 0) ? v : null;",
+  "  return v;"
+ ],
+ [
+  "FXQ-14 the layout's end at a switch keeps no narrowing",
+  "nav.js",
+  "  setShared(LAYOUT_VIEW, { ...rec, narrows, at: Date.now() });",
+  "  setShared(LAYOUT_VIEW, { ...rec, at: Date.now() });"
+ ],
+ [
+  "FXQ-15 a pane's end always calms its space's place (b9a0f193's)",
+  "nav.js",
+  "  if (!r?.narrows || typeof r.narrows !== \"object\") { calmPlace(id); return; }",
+  "  { calmPlace(id); return; }"
+ ],
+ [
+  "FXQ-16 a pane's end with the layout kept leaves the place as the pane left it",
+  "nav.js",
+  "  if (!r?.narrows || typeof r.narrows !== \"object\") { calmPlace(id); return; }",
+  "  if (!r?.narrows || typeof r.narrows !== \"object\") { calmPlace(id); return; } else return;"
+ ],
+ [
+  "FXQ-17 a live layout's record keeps the narrowing a switch left in it",
+  "nav.js",
+  "  if (sameView(v, rec) && !v.narrows) return;",
+  "  if (sameView(v, rec)) return;"
+ ],
+ [
+  "FXQ-18 the layout's copy never writes its view as it draws",
+  "main.js",
+  "if (lr) cx.timer.after(0, () => layoutDrew(this, lr)); }",
+  "}"
+ ],
+ [
+  "FXQ-19 the layout's copy keeps nothing at its switch",
+  "main.js",
+  "    else { this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); }",
+  "    else { this.nav.saved = null; }"
+ ],
+ [
+  "FXQ-20 the kept layout's search not put back (its pick alone)",
+  "nav.js",
+  "  for (const k of NARROWS) if (k !== \"sel\" && p[k] !== undefined && p[k] !== null) narrows[k] = p[k];",
+  ""
+ ]
+]
