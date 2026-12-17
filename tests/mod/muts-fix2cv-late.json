@@ -1,9 +1,9 @@
 [
  [
-  "FVL-0 comment only (must survive): wire's note on a held-back ended process",
+  "FVL-0 comment only (must survive): wire's note on a held-back ended process ((FIX-2Cv6) re-aimed: its words moved with item 4)",
   "flow.js",
-  "      // once those were gone). Nor is it held back any more: the +N leaves it out. A touch since (the write it ended",
-  "      // once those were gone). Nor is it held back now: the +N leaves it out. A touch since (the write it ended"
+  "      // once those were gone). Nor is it held back any more: the +N leaves it out ((FIX-2Cv6, item 4) once the rows it lit with",
+  "      // once those were gone). Nor is it held back now: the +N leaves it out ((FIX-2Cv6, item 4) once the rows it lit with"
  ],
  [
   "FVL-1 a held-back ended process gets a cable later again (4e1d8bee: grown into `/` after its rows lit, at a step's recount or the next take) ((FIX-2Cv2) re-aimed: the rule holds for a running process too)",

@@ -306,6 +306,9 @@ export class Flow {
     // ((FIX-2Cv, item 3) The processes the cap left out (wire: its +N, drawn or not), each with its newest touch then: one
     // with no touch since gets no cable later ((FIX-2Cv2, item 3) running or ended).)
     this.capOut = new Map();
+    // ((FIX-2Cv6, item 4) Each process's newest touch a cable of its, drawn whole, carried (wire): the touches after it lit
+    // with no cable drawn.)
+    this.carried = new Map();
     this.join = null;
     // The ripples ({key, chain (row keys, the root first), n (levels), by, color, did, start, busy}) and their sparks
     // ({key, by, color, start}).
@@ -1077,14 +1080,24 @@ export class Flow {
   // rest; step drops it after (went).) Their places: place.
   wire(now) {
     const C = this.ctx, live = new Set();
-    let cables = [];
+    let cables = [], unwired = 0;
     for (const id of this.went) if (!C.listed?.has(id)) this.went.delete(id);
     for (const id of this.capOut.keys()) if (!C.listed?.has(id)) this.capOut.delete(id);
+    for (const id of this.carried.keys()) if (!C.listed?.has(id)) this.carried.delete(id);
+    // ((FIX-2Cv6, item 4) Row life (ms) and the floor at or below which no touch lives, as the layout's rows have them.)
+    const life = Number(this.L?.rowlife) * 1000, floor = Number.isFinite(this.L?.floor) ? this.L.floor : -Infinity;
     for (const pr of C.procs) {
       if (pr.running) this.went.delete(pr.id);
       // ((MOD-2C4) Its newest touch, a folder's too (lastFolderTouch: `find` lists and stats folders only).)
       const lt = lastTouch(pr), lf = lastFolderTouch(C.pic, pr.id), last = lf && (!lt || lf.t > lt.t) ? lf : lt;
       let c = this.byId.get(pr.id);
+      // ((FIX-2Cv6, item 4; REV-FIX-2Cv4's issue 4, the lead's call: the rows' cause stays accounted) One the cap left out with
+      // no touch since, which gets no cable (CAP_OUT, below), counted in the +N while a row it lit with no cable drawn still
+      // lives (its newest touch after the newest one a drawn cable of its carried, CARRIED: that touch's light, litOf, plus
+      // Row life), resting or ended too. Counted only from the wiring that saw a new touch of it to the next, it went from the
+      // +N at the first drop: capnum's rustc, its two rows lit in its colour from 2.0 s, had no cable and no +N from 1.80 s,
+      // a place free.)
+      if (!c && last && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id)) && last.t > (this.carried.get(pr.id) ?? -Infinity) && last.t > floor && this.litOf(last.path, last.t) + life > now) unwired++;
       // ((R2F-c) Resting: REST_MS without a touch. A drawn cable that rests fades out over GONE_MS, as an ended one's
       // does (from when the flow first sees it: here, or a frame's step), instead of going at once; none is made for a
       // process that rests.)
@@ -1110,12 +1123,12 @@ export class Flow {
       // that has ended with no touch since gets no cable: its touches rippled from `/` with none and its rows lit, so a
       // cable made later, for a place freed (the recount as a cable drops: step; the next take), grew into `/` after
       // them and faded, an effect drawn before its cause (the review's scene: 101-103 such cables at steps, 27 at takes
-      // once those were gone). Nor is it held back any more: the +N leaves it out. A touch since (the write it ended
-      // with) gets its cable as ever, and waits for it.)
+      // once those were gone). Nor is it held back any more: the +N leaves it out ((FIX-2Cv6, item 4) once the rows it lit with
+      // no cable are dead, above). A touch since (the write it ended with) gets its cable as ever, and waits for it.)
       // ((FIX-2Cv2, item 3; REV-FIX-2Cv's issue 6, the lead's call) A running one the same: a cable only for a touch since.
       // ld held back at its reads got one as a place freed, 0.4 s after they lit, and with its next touch over 3 s away it
       // rested and faded having carried nothing. So the +N counts a running process from a wiring that saw a new touch of
-      // it to the next.)
+      // it to the next ((FIX-2Cv6, item 4) and on while a row it lit with no cable drawn lives, above).)
       if (!c && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id))) continue;
       if (!c) { c = { id: pr.id, born: back ? now - GROW_MS : now, g: back ? 1 : 0, grown: back, ends: null, cut: null, kFrom: kTo, kAt: now, kTo }; this.byId.set(c.id, c); }
       else if (c.kTo !== kTo) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = kTo; this.changed = true; }
@@ -1137,7 +1150,9 @@ export class Flow {
     // place of fades beside it, 65 drawn for GONE_MS (as at a turn that brings back a firm one), so an alert's red row lights
     // on its ripple. FIX-2Cv4's seats held it, its cable made and its touches with it (landOf), for that fade: the red row
     // lit 300 ms after its cause.)
-    this.capped = 0;
+    // ((FIX-2Cv6, item 4) The ones held back with no touch since whose rows lit with no cable live (above), then those the cap
+    // holds back now.)
+    this.capped = unwired;
     const fading = new Set(), was = new Set();
     for (const c of this.cables) if (c.cut == null) was.add(c.id);
     const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id);
@@ -1163,6 +1178,8 @@ export class Flow {
       if (c.at > (this.capOut.get(c.id) ?? -Infinity)) c.cut = null;
       else { c.ends = c.ends != null && c.ends < c.cut ? c.ends : c.cut; fading.add(c.id); }
     }
+    // ((FIX-2Cv6, item 4) What each cable drawn whole carries: its newest touch (a cut one fading carries none after its cut).)
+    for (const c of cables) if (c.cut == null && Number.isFinite(c.at) && !(this.carried.get(c.id) >= c.at)) this.carried.set(c.id, c.at);
     cables.sort((a, b) => spectrumOf(a.color) - spectrumOf(b.color) || C.order.get(a.id) - C.order.get(b.id));
     for (const id of [...this.byId.keys()]) if (!live.has(id)) {
       // ((FIX-2Ce, item 1) A cable the last drawn frame drew for a process this take doesn't show: parked till a frame draws

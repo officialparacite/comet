@@ -558,7 +558,9 @@ if (on("cap")) {
     {
       await w.point("flow-capped");
       assert.match(hintNow(w), /cables not drawn: Settings/, `(${name}) (the pointer on the pill: its words)`);
-      const p3 = storm(); p3.seq = 4; p3.at = m.now(); p3.procs = [kiro]; p3.files = [entry("src/k.rs", kiro.id, at - 500)];
+      // ((FIX-2Cv6, item 4; the lead's call) kiro touching again: held back in the storm at its old touch, its row lit with no
+      // cable, the +N would count it till that row dies; a touch since gives it a cable, so nothing is held back.)
+      const p3 = storm(), kt = m.now() - 50; p3.seq = 4; p3.at = m.now(); p3.procs = [{ ...kiro, trail: [["src/k.rs", kt]], files: [["src/k.rs", 1, kt]], places: [["src/k.rs", "read", kt]] }]; p3.files = [entry("src/k.rs", kiro.id, kt)];
       w.core.push(p3);
       for (let i = 0; i < 40 && m.pic?.seq !== 4; i++) await w.frame(50);
       for (let i = 0; i < 10; i++) await w.frame(50);

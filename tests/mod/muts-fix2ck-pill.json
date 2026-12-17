@@ -6,15 +6,9 @@
   "      // place a cable left, and the +N counts only what the cap holds back still. Worked out at a take alone, the pill"
  ],
  [
-  "FP-1 step places the cables again as before (the cap worked out at a take alone)",
+  "FP-4 a held-back process counted only till its rest, not while its rows lit with no cable live (the burst's runs gone from the +N at their rest, their rows still lit)",
   "flow.js",
-  "      if (this.L) { if (this.capped > 0 && this.ctx) this.wire(now); else this.place(now); }",
-  "      if (this.L) this.place(now);"
- ],
- [
-  "FP-2 the cap worked out again only once every cable has gone",
-  "flow.js",
-  "      if (this.L) { if (this.capped > 0 && this.ctx) this.wire(now); else this.place(now); }",
-  "      if (this.L) { if (this.capped > 0 && this.ctx && !this.cables.length) this.wire(now); else this.place(now); }"
+  "      if (!c && last && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id)) && last.t > (this.carried.get(pr.id) ?? -Infinity) && last.t > floor && this.litOf(last.path, last.t) + life > now) unwired++;",
+  "      if (!c && last && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id)) && last.t > (this.carried.get(pr.id) ?? -Infinity) && last.t > floor && now - last.t <= REST_MS && this.litOf(last.path, last.t) + life > now) unwired++;"
  ]
 ]

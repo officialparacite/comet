@@ -13,7 +13,9 @@
 //          holds some back), so it counts only what the cap still holds back and leaves with the last of its cables. A
 //          burst of 100 rustc in the layout with the Safety limit's setting on (cap 64), then no picture for 9 s. Every
 //          Circles draw after the last take: the pill only while all 64 places are taken (a cap holds nothing back with a
-//          place free), never with no cable drawn, its count never up, none 8 s on.
+//          place free), never with no cable drawn, its count never up, none 8 s on. ((FIX-2Cv6, item 4; the lead's call) Now
+//          the held-back runs whose rows lit with no cable still live at every draw, a place free or none drawn, never up,
+//          none once those rows are dead: their cause stays accounted.)
 //          (ececf260: "+N" beside an empty map until the next picture: PC-2Cd's "+11" at 16.6.) ((FIX-2Cv3, FIX-2Cv2's what's
 //          left 5) And (b) a recount during a cut cable's fade: two alerts' processes take drawn cables' places 200 ms
 //          apart, the first cut one's fade ends while the second's goes on, and the pill still counts it, at every Circles
@@ -234,14 +236,26 @@ if (on("flow")) {
 if (on("pill")) {
   const w = await layoutOn(SPH), m = w.monitor(), base = H().clock + 100, rel = () => (H().clock - base) / 1000;
   // (Every Circles draw: the pill (drawn while flow.capped is over 0: flowdraw.js capBox) and the cables drawn at it.)
-  const draws = [], fc = m.flowCirclesNow.bind(m);
+  // ((FIX-2Cv6, item 4) WANT: the shown processes never drawn (no cable placed at any draw) whose newest touch is still within
+  // Row life of its light (flow.js litOf, the light the tree draws a row's life from): those the +N counts now.)
+  const draws = [], fc = m.flowCirclesNow.bind(m), ever = new Set();
   m.flowCirclesNow = cx => {
     const el = fc(cx), FL = m.flow;
-    if (FL) draws.push({ t: rel(), seq: m.pic?.seq ?? null, pill: FL.capped > 0 ? FL.capped : 0, cables: (FL.cables ?? []).filter(c => FL.level(c, FL.now) > 0.001).length, placed: (FL.cables ?? []).length });
+    if (FL) {
+      for (const c of FL.cables ?? []) ever.add(c.id);
+      const life = Number(m.L?.rowlife) * 1000, want = (FL.pic?.procs ?? []).filter(p => {
+        if (ever.has(p.id)) return false;
+        let n = null;
+        for (const [path, t] of p.trail ?? []) if (!(n?.t >= t)) n = { path, t };
+        for (const [path, , t] of p.places ?? []) if (!(n?.t >= t)) n = { path, t };
+        return n !== null && FL.litOf(n.path, n.t) + life > FL.now;
+      }).length;
+      draws.push({ t: rel(), seq: m.pic?.seq ?? null, pill: FL.capped > 0 ? FL.capped : 0, cables: (FL.cables ?? []).filter(c => FL.level(c, FL.now) > 0.001).length, placed: (FL.cables ?? []).length, want });
+    }
     return el;
   };
   let next = 0, lastTake = null, most = 0;
-  while (rel() <= BURST_LAST * EVERY / 1000 + 9) {
+  while (rel() <= BURST_LAST * EVERY / 1000 + 13) {
     while (next <= BURST_LAST && next * EVERY / 1000 <= rel()) { w.core.push(shift(burst(next), base - T0)); next++; }
     if (m.pic && Number(m.pic.seq) === 2000 + BURST_LAST && lastTake === null) lastTake = rel();
     most = Math.max(most, m.flow?.capped ?? 0);
@@ -249,16 +263,20 @@ if (on("pill")) {
   }
   noErrors(w);
   const after = draws.filter(d => lastTake !== null && d.t >= lastTake && d.seq === 2000 + BURST_LAST);
-  const CAP = mod.flow?.CABLES_MOST ?? 64, free = after.filter(d => d.pill > 0 && d.placed < CAP), empty = after.filter(d => d.pill > 0 && d.cables === 0), up = after.filter((d, i) => i > 0 && d.pill > after[i - 1].pill), late = after.filter(d => d.t >= lastTake + 8 && d.pill > 0);
+  // ((FIX-2Cv6, item 4; REV-FIX-2Cv4's issue 4, the lead's call) The +N counts a held-back process while a row it lit with no
+  // cable drawn lives, a place free or no cable drawn at all: so every draw after the last take counts exactly WANT (a draw's
+  // slack where it changes), and none once those rows are dead (Row life 10 s from their light, 12 s after the last take).
+  // Before, the pill went with the last of its cables and never showed with a place free (PC-2Cd's "+11" beside an empty map
+  // until the next picture), though the held-back runs' rows were still lit with no cable.)
+  const odd = after.filter((d, i) => d.pill !== d.want && !(after[i - 1]?.want === d.pill || after[i + 1]?.want === d.pill)), free = after.filter(d => d.pill > 0 && d.placed < (mod.flow?.CABLES_MOST ?? 64)), empty = after.filter(d => d.pill > 0 && d.cables === 0), up = after.filter((d, i) => i > 0 && d.pill > after[i - 1].pill), late = after.filter(d => d.t >= lastTake + 12 && d.pill > 0);
   const counts = [...new Set(after.map(d => d.pill))].join(" ");
   console.log(`(pill) the burst: at most +${most} while it ran; the last take at ${lastTake?.toFixed(2)} s, then ${after.length} Circles draws, the pill's counts ${counts}`);
   assert(most >= 20 && lastTake !== null && after.length >= 20 && after[0].pill > 0, `(pill) (the scene: the cap held at most ${most} back; the last take at ${lastTake}; ${after.length} draws after it, the first with +${after[0]?.pill})`);
   // (A cap holds a process back only while its places are all taken: the pill with a place free counts one that isn't held.)
-  assert.deepEqual(free.slice(0, 3).map(d => `+${d.pill} with ${d.placed} cables at ${d.t.toFixed(2)} s`), [], `(pill) the +N pill drawn only while the cap's ${CAP} places are all taken (${free.length} Circles draws with one free)`);
-  assert.deepEqual(empty.slice(0, 3).map(d => `+${d.pill} at ${d.t.toFixed(2)} s`), [], `(pill) never the +N pill with no cable drawn (${empty.length} Circles draws)`);
+  assert.deepEqual(odd.slice(0, 3).map(d => `+${d.pill} at ${d.t.toFixed(2)} s, with ${d.want} held back whose rows lit with no cable live (${d.placed} cables placed)`), [], `(pill) the +N counting at every draw after the last take the held-back processes whose rows lit with no cable still live, a place free or not (${odd.length} draws off)`);
   assert.deepEqual(up.slice(0, 3).map(d => `+${d.pill} at ${d.t.toFixed(2)} s`), [], `(pill) the pill's count never up with no picture (${up.length} draws)`);
-  assert.deepEqual(late.slice(0, 3).map(d => `+${d.pill} at ${d.t.toFixed(2)} s`), [], `(pill) no pill 8 s after the last take (${late.length} draws)`);
-  pass(`(pill) a burst the cap held up to ${most} back, then no picture for 9 s: the pill counted ${counts} over ${after.length} Circles draws after the last take, only while the cap's places were all taken, never with no cable drawn, never up, gone with its cables`);
+  assert.deepEqual(late.slice(0, 3).map(d => `+${d.pill} at ${d.t.toFixed(2)} s`), [], `(pill) no pill once those rows are dead, 12 s after the last take (${late.length} draws)`);
+  pass(`(pill) a burst the cap held up to ${most} back, then no picture for 13 s: the pill counted ${counts} over ${after.length} Circles draws after the last take, the held-back runs whose rows lit with no cable lived (${free.length} draws with a place free, ${empty.length} with no cable drawn), never up, gone with the last of those rows`);
   // ((FIX-2Cv3, item 3; FIX-2Cv2's what's left 5) (b) A recount during a cut cable's fade: a drawn cable the cap cuts is still
   // counted in the +N while it fades (flow.js wire: cut), so when another cable drops meanwhile and step counts again (wire,
   // not place), the pill still counts it. 62 cargos touching every picture and old-1 and old-2, running, touched once at

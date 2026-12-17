@@ -529,6 +529,9 @@ LIST_SUITES["muts-fix2ck-flow.json"] = "fix2ck.mjs"
 # +N pill counts what the cap holds back now and goes with its cables: fix2ck.mjs (FIX2CK_ONLY=pill).) ((FIX-2Cv5, item 1)
 # FP-3 went to muts-fix2cv-retired.json, with why: with no firm one waiting, step's recount lets nothing in and counts
 # nothing, so letting the pill go at the first drop changes nothing.)
+# ((FIX-2Cv6, item 4) FP-4: counted only till its rest, the burst's runs gone from the +N with their rows still lit. FP-1 and
+# FP-2 (step's recount at a drop removed or put off) went to muts-fix2cv-retired.json, with why: the +N no longer changes at a
+# drop.)
 LIST_SUITES["muts-fix2ck-pill.json"] = "fix2ck.mjs"
 # ((FIX-2Ck, PC-2Ce's Q4) The Safety limit's words once on the hint bar, hovered words too long for the room left of them on
 # the whole line with those words aside (main.js safeStep, hintNow, drawHint; draw.js hintWhole): fix2ck.mjs (FIX2CK_ONLY=hint).)
@@ -610,6 +613,9 @@ LIST_SUITES["muts-fix2cv-back.json"] = "fix2cv.mjs"
 # touches with it; a newcomer that isn't firm still waits for a fade, counted (flow.js wire's cap order). FVX-1 (its
 # planted change the fix), FVX-4..8 (the seats loop's lines, gone) and FVX-9 (no `due`: it changes nothing) went to
 # muts-fix2cv-retired.json, with FVE-8 (muts-fix2cv-empty.json).)
+# ((FIX-2Cv6, item 4; REV-FIX-2Cv4's issue 4, the lead's call) And the +N keeps counting a held-back process while a row it lit
+# with no cable drawn lives (flow.js wire's `carried`, `unwired`): FVX-16..20 (FIX2CV_ONLY=capnum,uncut,empty: FVX-19 by
+# uncut's (b)).)
 LIST_SUITES["muts-fix2cv-capnum.json"] = "fix2cv.mjs"
 # ((FIX-2Cv6, item 1; REV-FIX-2Cv4's issue 1, older) Two alerts on one file 200 ms apart: its row and its red folder red from
 # the first alert's ripple frame (main.js partLooks: the row drawn as the processes of its own ripples lit so far did it, red
