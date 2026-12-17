@@ -326,8 +326,8 @@
  [
   "F2-54 the rest not placed again when a cable goes (its head left in the circles)",
   "flow.js",
-  "      if (this.L) this.place(now);\n    }\n    for (const c of this.cables) {",
-  "    }\n    for (const c of this.cables) {"
+  "      if (this.L) { if (this.capped > 0 && this.ctx) this.wire(now); else this.place(now); }\n    }\n    for (const c of this.cables) {",
+  "      if (this.L) { if (this.capped > 0 && this.ctx) this.wire(now); }\n    }\n    for (const c of this.cables) {"
  ],
  [
   "F2-55 a cable dropped by a frame comes back at the next picture",

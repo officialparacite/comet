@@ -86,8 +86,8 @@
  [
   "MW1 a new picture not given to the flow",
   "main.js",
-  "    this.flowTake(base, St.vis);\n",
-  ""
+  "    this.flowTake(this.now(), St.vis);\n    this.histTickSoon(cx);\n",
+  "    this.histTickSoon(cx);\n"
  ],
  [
   "MW3 a timer a draw",

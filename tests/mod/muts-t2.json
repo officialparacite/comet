@@ -212,8 +212,8 @@
  [
   "T2-38 stepping off unsaid",
   "main.js",
-  "if (step > 0 || was > 0) { this.say(SAFE_WORDS[step], cx); this.note.soft = true; }",
-  "if (step > 0) { this.say(SAFE_WORDS[step], cx); this.note.soft = true; }"
+  "    if (step === 0 && was > 0) { this.say(SAFE_WORDS[0], cx); this.note.soft = true; }",
+  "    if (false) { this.say(SAFE_WORDS[0], cx); this.note.soft = true; }"
  ],
  [
   "T2-39 ls without its space (E8: a protected folder refused)",
@@ -326,8 +326,8 @@
  [
   "T2-57 the safety words not on the hint bar",
   "main.js",
-  "    const el = this.drawHint(cx), words = this.safeWords();\n    if (!words) return el;",
-  "    const el = this.drawHint(cx), words = this.safeWords();\n    if (true) return el;"
+  "    const el = this.drawHint(cx), words = this.safeAside ? null : this.safeWords();\n    if (!words) return el;",
+  "    const el = this.drawHint(cx), words = this.safeAside ? null : this.safeWords();\n    if (true) return el;"
  ],
  [
   "T2-58 the safety words not amber",

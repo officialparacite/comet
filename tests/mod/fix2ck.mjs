@@ -293,9 +293,14 @@ if (on("hint")) {
   }
   S.call(w.root, "event", () => { m.H = null; m.showHint(true); }); await w.frame(0);
   assert(beside >= 5 && aside >= 5 && off.length === 0, `(hint) hovered words with click words, 120 to 280 characters: beside the Safety words only when drawn whole there, aside only when they wouldn't be (${beside} beside, ${aside} aside): ${off.slice(0, 3).join("; ")}`);
-  // (e) The step back to off: said once, as the line's note.
+  // (e) The step back to off, the pointer on docs' row: a soft note (P4), so the row's words stay while it's there; then, the
+  // pointer gone, the line says it once.
+  await w.pointAt({ x: rb.x + 40, y: rb.y + rb.h / 2 }); await w.frame(50);
   S.call(w.root, "event", cx => m.safeStep(0, cx));
   await w.frame(0);
+  const et = hintText();
+  assert(et.includes("docs") && count(bar(), W[0]) === 0 && !amber(), `(hint) the step back to off with a row under the pointer: its words stay, the note soft (${JSON.stringify(et)})`);
+  await w.leaveCanvas?.(); await w.frame(50);
   assert(count(bar(), W[0]) === 1 && !amber() && m.note?.text === W[0], `(hint) the step back to off said once, as the line's note (${JSON.stringify(bar().slice(0, 120))}; hint-safety ${amber()})`);
   noErrors(w);
   pass(`(hint) the Safety limit's words once at the bar's right end (step 2, step 1, step 2 again), the eye-off mark's ${said.length}-character words whole while hovered with the Safety words aside and back once the pointer left, a short row's words beside them, hovered words with click words beside them only when whole there (${beside} lengths) and aside only when not (${aside}), the step back to off said once`);
