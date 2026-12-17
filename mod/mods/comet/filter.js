@@ -300,7 +300,9 @@ export class Filters {
     this.changed(this.count === null ? "Every comet shows" : `${this.count} comets at most`, cx);
   }
   // ---- f and the search bar.
-  focus(cx) { this.typing = true; this.m.refresh({ top: true, hint: true }, cx); }
+  // ((FIX-2Cv6, item 2) TYPING_AT: when his typing began (main.js drawHint: begun after a Safety step, its words take the
+  // line at once; begun before it, they wait out its hold).)
+  focus(cx) { if (!this.typing) this.typingAt = Date.now(); this.typing = true; this.m.refresh({ top: true, hint: true }, cx); }
   setText(t, cx) {
     this.find = t;
     const ok = pattern(t).ok;

@@ -7,7 +7,7 @@
  ["FVH-8 the hold 6 s, not 3", "main.js", "export const SAFE_LINE_MS = 3000;", "export const SAFE_LINE_MS = 6000;"],
  ["FVH-9 every word held, ones that fit beside the step's words too", "main.js", "    const said = (h, k) => held && !hintWhole(h, room, pane, tree) ? line(null, k) : line(h, k);", "    const said = (h, k) => held && h?.text ? line(null, k) : line(h, k);"],
  ["FVH-10 held words drawn cut beside the step's words, not the keys", "main.js", "    const said = (h, k) => held && !hintWhole(h, room, pane, tree) ? line(null, k) : line(h, k);", "    const said = (h, k) => held && !hintWhole(h, room, pane, tree) ? hintLine(h, k, room, pane, this.see.panels, tree) : line(h, k);"],
- ["FVH-12 the typing words not held", "main.js", "    if (this.filters.typing) return said({ text: this.filters.typingWords(), click: null }, keys);", "    if (this.filters.typing) return line({ text: this.filters.typingWords(), click: null }, keys);"],
- ["FVH-13 the lag words not held", "main.js", "    if (this.lag) return said({ text: this.lag, click: null }, keys);", "    if (this.lag) return line({ text: this.lag, click: null }, keys);"],
+ ["FVH-12 the typing words not held ((FIX-2Cv6) re-aimed: through drawHint's begun())", "main.js", "    if (this.filters.typing) return begun(this.filters.typingAt, { text: this.filters.typingWords(), click: null }, keys);", "    if (this.filters.typing) return line({ text: this.filters.typingWords(), click: null }, keys);"],
+ ["FVH-13 the lag words not held ((FIX-2Cv6) re-aimed: through drawHint's begun())", "main.js", "    if (this.lag) return begun(this.lagAt, { text: this.lag, click: null }, keys);", "    if (this.lag) return line({ text: this.lag, click: null }, keys);"],
  ["FVH-15 a part's words under the pointer held too", "main.js", "      return line(h, keys);\n    }\n    if (this.menu)", "      return said(h, keys);\n    }\n    if (this.menu)"]
 ]

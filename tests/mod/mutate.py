@@ -613,6 +613,10 @@ LIST_SUITES["muts-fix2cv-capnum.json"] = "fix2cv.mjs"
 # once an alert's has; redWaits), and a process with nothing on its way standing in for nothing: fix2cv.mjs
 # (FIX2CV_ONLY=capnum,red).)
 LIST_SUITES["muts-fix2cv-red.json"] = "fix2cv.mjs"
+# ((FIX-2Cv6, item 2; REV-FIX-2Cv4's issue 2) Words begun during a step's hold take the line at once: the search's typing words,
+# a bad pattern's and the lag's (main.js drawHint's begun(), filter.js typingAt, fail's lagAt): fix2cv.mjs
+# (FIX2CV_ONLY=begun,hold: FVG-5 the rule the wrong way round, by hold too).)
+LIST_SUITES["muts-fix2cv-begun.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

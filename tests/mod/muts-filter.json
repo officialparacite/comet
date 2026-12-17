@@ -35,7 +35,7 @@
   ["H13 the count not drawn again as N changes", "main.js", "/${this.canvas.countShows()}/${this.filters.count}/${this.canvas.lifeShows()}/${this.filters.ticks().tick_s}` : \"\";", "/${this.canvas.countShows()}/${this.canvas.lifeShows()}/${this.filters.ticks().tick_s}` : \"\";"],
   ["H14 a narrow pane shows the field", "draw.js", ": level === 4 ? [] : filterEls(T.filters, act, pane, level > 0 || (pane && W < FILTER_NARROW), W, base - 40 * U - gap)", ": level === 4 ? [] : filterEls(T.filters, act, pane, false, W, base - 40 * U - gap)"],
   ["H15 the path not kept", "draw.js", "    if (base - flW >= keepPath) break;", "    break;"],
-  ["H16 no words while typing ((FIX-2Cv3) re-aimed: through drawHint's said())", "main.js", "    if (this.filters.typing) return said({ text: this.filters.typingWords(), click: null }, keys);\n", ""],
+  ["H16 no words while typing ((FIX-2Cv3) re-aimed: through drawHint's said()) ((FIX-2Cv6) re-aimed: through drawHint's begun())", "main.js", "    if (this.filters.typing) return begun(this.filters.typingAt, { text: this.filters.typingWords(), click: null }, keys);\n", ""],
   ["H18 the count's words ignore the rank", "filter.js", "const by = this.settings.rank === \"recent\" ? \"the most recently active\" : \"the busiest over the last 10 s\";", "const by = \"the most recently active\";"],
   ["H19 a click on the search bar does nothing", "draw.js", "    .on_click((_e, cx) => act.find(cx));", "    ;"],
   ["S1 dim heads not dimmed", "draw.js", "op = (c.dim ? DIM_HEAD : lit ? 1 : DIM_HEAD) * (run ? 1 : 0.4);", "op = (c.dim ? 1 : lit ? 1 : DIM_HEAD) * (run ? 1 : 0.4);"],

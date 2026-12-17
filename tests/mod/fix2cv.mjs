@@ -121,6 +121,10 @@
 //          two alerts on it 200 ms apart, in the tree and the whole-space view; the files Inspector's row and ⚠ from the
 //          first new one's ripple frame, never before, ⚠ never falling, the whole-space view's row red from it. (The review's
 //          fixR: drawn 792 ms early, ⚠ 1, 0, 1; 55344d63: the whole-space view's row red 192 ms late.)
+//   begun  (the review's issue 2, since 14fc60aa) Words begun during a step's hold take the line at once (main.js drawHint's
+//          begun(): filter.js typingAt, fail's lagAt), as words said after a step do: the search's typing words, a bad
+//          pattern's and the lag's, begun 1 s into a hold at 540, 565, 754 and 900 px, each drawn on the whole line from its
+//          own first frame. (55344d63: 1.9-2.0 s late at all four widths.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -1906,6 +1910,57 @@ if (on("red")) {
   for (const x of seen) console.log(`(red) ${x.view}: the files Inspector's row and ⚠ ${x.listed} ms after cat-b's ripple frame${x.view === "whole" ? `, the row red ${x.red} ms after it` : ""}${x.off.length ? `; off: ${x.off.join("; ")}` : ""}`);
   assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.view}: ${x.off.slice(0, 3).join("; ")}`), [], `(red) cat-a's alert lit and gone, cat-b and cat-c reading ${ENV} 200 ms apart: the files Inspector's row and ⚠ from cat-b's ripple frame, never before (no stand-in from cat-a's long-dead read), ⚠ never falling, and in the whole-space view the row red from that frame`);
   pass(`(red) cat-a's alert on ${ENV} lit and gone, cat-b and cat-c reading it 200 ms apart, in the tree and in the whole-space view: the files Inspector's row and ⚠ from cat-b's ripple frame, never before, ⚠ never falling, and the whole-space view's row red from that frame: a process with nothing on its way stands in for nothing`);
+}
+
+// ---- begun: words begun during a Safety step's hold take the line at once (REV-FIX-2Cv4's issue 2) ----
+// (A pane docked beside its terminal, tree mode, at 540 and 565 px (about his Mac's), 754 (his PC's) and 900 px. The
+// review's rv4-hint T1-T3: the step comes on; 1 s into its 3 s hold, (typing) he presses / and types "rg", (bad) he types
+// "(" (the field red at once: "Not a pattern yet: …"), (lag) comet-core's ask times out ("comet-core took longer than 5 s
+// to answer …"). Every frame 100 ms apart for 3 s from there: the words drawn from their own first frame on the whole line
+// as it holds them (the Safety words aside), as words said after the step are (FIX-2Cv4's rule), not after the hold's end.
+// Words standing when the step comes still wait out its hold (the hold section). (55344d63: each first drawn 1.9-2.0 s
+// after it began, at all four widths.))
+if (on("begun")) {
+  const W = main.SAFE_WORDS;
+  const D = await import(modFile("draw"));
+  const WIDTHS = (process.env.FIX2CV_BEGUN_WIDTHS ?? "540,565,754,900").split(",").map(Number);
+  const looks = w => ({ ht: text(w.byId("hint-text")), amber: w.byId("hint-safety") ? text(w.byId("hint-safety")) : null });
+  const built = n => !n ? "" : typeof n === "string" ? n : (n.kids ?? []).map(built).join("");
+  const whole = (m, words) => built(D.hintLine({ text: words, click: null }, [], m.winW, true, 0, m.treeOn()));
+  const step = async (w, m, s) => { S.call(w.root, "event", cx => m.safeStep(s, cx)); await w.frame(0); };
+  const frames = async (w, ms) => { for (let t = 0; t < ms; t += 100) await w.frame(100); };
+  // (Each kind's words begun: a reader of them while they stand, else null.)
+  const begin = async (w, m, kind) => {
+    if (kind === "lag") {
+      w.core.timeout(); await w.frame(100);
+      S.call(w.root, "event", cx => m.fail({ code: "timeout", secs: 5 }, cx)); await w.frame(0);
+      return () => m.lag ?? null;
+    }
+    S.call(w.root, "event", cx => { const F = m.filters; F.focus(cx); F.setText(kind === "bad" ? "(" : "rg", cx); }); await w.frame(0);
+    return () => (m.filters.typing ? m.filters.typingWords() : null);
+  };
+  const seen = [];
+  for (const width of WIDTHS) for (const kind of ["typing", "bad", "lag"]) {
+    const { w, m } = await dockedPane(width, { off: true });
+    await step(w, m, 1);
+    await frames(w, 1000);
+    const words = await begin(w, m, kind), t0 = H().clock, said = words(), off = [];
+    assert(said && (kind !== "bad" || said.startsWith("Not a pattern yet: (")) && m.safeHeld(), `(begun) (${width} px ${kind}: the words begun 1 s into the hold: ${JSON.stringify(said)}, held ${m.safeHeld()})`);
+    let first = null;
+    while (H().clock - t0 < 3000) {
+      const ms = H().clock - t0, L = looks(w), now = words();
+      if (now === null) off.push(`${ms} ms: the ${kind} words no longer standing (the scene)`);
+      else if (L.ht !== whole(m, now) || L.amber !== null) off.push(`${ms} ms: the ${kind} words begun at 0 ms not on the whole line (drawn ${JSON.stringify(L.ht.slice(0, 44))}, amber ${JSON.stringify(L.amber)})`);
+      else first ??= ms;
+      await w.frame(100);
+    }
+    if (kind !== "lag") { S.call(w.root, "event", cx => m.filters.typeKey({ key: "escape" }, cx)); await w.frame(0); }
+    noErrors(w);
+    seen.push({ what: `${width} px ${kind}`, off, first, chars: [...said].length });
+  }
+  for (const x of seen) console.log(`(begun) ${x.what} (${x.chars} characters): first drawn ${x.first === null ? "never" : `${x.first} ms after it began`}${x.off.length ? `; ${x.off.length} frames off` : ""}`);
+  assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 2).join("; ")} (${x.off.length} frames off)`), [], `(begun) the typing words, a bad pattern's and the lag's, begun 1 s into a step's hold, drawn on the whole line from their own first frame, not after the hold`);
+  pass(`(begun) at ${WIDTHS.join(", ")} px the search's typing words, a bad pattern's words and the lag words begun 1 s into a step's hold: each drawn on the whole line from its own first frame, the Safety words aside, as words said after a step are`);
 }
 
 console.log(`ALL ${passed} PASS`);

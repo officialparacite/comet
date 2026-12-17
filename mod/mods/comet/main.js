@@ -2337,7 +2337,8 @@ export class Monitor {
     if (this.pic && ["timeout", "garbled", "undrawable", "io"].includes(a.code)) {
       this.state = "ok";
       const lag = a.code === "timeout" || a.code === "io" ? trouble(a.code, a, this.platform).hint : null;
-      if (lag !== this.lag) { this.lag = lag; this.showHint(true); }
+      // ((FIX-2Cv6, item 2) LAG_AT: when the lag began (drawHint: begun after a Safety step, its words take the line at once).)
+      if (lag !== this.lag) { if (!this.lag) this.lagAt = Date.now(); this.lag = lag; this.showHint(true); }
       return;
     }
     // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) And the layout with it, as follow() lets go of it: treeReal and the flow's.)
@@ -7772,6 +7773,11 @@ export class Monitor {
     // said after the step take the line at once.)
     const held = sw !== null && this.safeHeld();
     const said = (h, k) => held && !hintWhole(h, room, pane, tree) ? line(null, k) : line(h, k);
+    // ((FIX-2Cv6, item 2; REV-FIX-2Cv4's issue 2) The search's typing words and the lag words begun (AT: filter.js typingAt,
+    // fail's lagAt) before the last step that came on or changed wait out its hold (said); begun after it, they take the line at
+    // once (line), as words said after a step do: in RAM's 565 px pane typing begun 1 s into a hold waited out its other 2 s,
+    // the search field red at once and "Not a pattern yet: …" 2 s later, and a lag begun then the same.)
+    const begun = (at, h, k) => (at ?? -Infinity) < (this.safe?.lineAt ?? -Infinity) ? said(h, k) : line(h, k);
     // ((U2) A HEAP row from RAM dragged over this pane: what letting go does.)
     const hd = this.heapOver ? heapDragOf(this.heapSeen) : null;
     if (hd && isMac(this.space?.id) && this.macNo) return line({ text: trouble("nomac", this.macNo, this.platform).hint, click: null }, keys);
@@ -7788,7 +7794,7 @@ export class Monitor {
       return line({ text: this.note.text, click: null }, keys);
     }
     // (Part B2) Typing in the search bar: what it does, and how to leave it.
-    if (this.filters.typing) return said({ text: this.filters.typingWords(), click: null }, keys);
+    if (this.filters.typing) return begun(this.filters.typingAt, { text: this.filters.typingWords(), click: null }, keys);
     if (H) {
       const click = [H.click ? H.click : null, H.double ? `double-click  ${H.double}` : null].filter(Boolean).join("  \u00b7  ");
       const h = { text: H.text, click: click ? `${click}${H.key ? `  ${H.key}` : ""}` : H.key ? H.key : null, plain: !H.click };
@@ -7810,7 +7816,7 @@ export class Monitor {
     // (RX3) A search pass going on over several ticks: said till it's done.
     if (this.filters.going) return line({ text: this.filters.goingWords(), click: null }, keys);
     // (A picture on the map, comet-core slow or not ready with the next one: said calmly where the keys go.)
-    if (this.lag) return said({ text: this.lag, click: null }, keys);
+    if (this.lag) return begun(this.lagAt, { text: this.lag, click: null }, keys);
     // ((FIX-2Cv4, item 4) Back-on-screen words said before the last step that came on or changed wait out its hold (said), then
     // come back while their minute lasts; said after it, they take the line at once.)
     if (this.since && Date.now() < this.since.until) return (this.since.at ?? -Infinity) < (this.safe?.lineAt ?? -Infinity) ? said({ text: this.since.text, click: null }, keys) : line({ text: this.since.text, click: null }, keys);
