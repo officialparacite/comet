@@ -332,7 +332,7 @@
  [
   "L2C3-4 the third turn leaves the over part's strip count as drawn between the turns (re-aimed MERGE-2M2i: filesShown tells the strip when the count it drew is another)",
   "main.js",
-  "    else if (on && this.geo?.files?.strip && this.stripDrew !== (this.F?.rows?.length ?? 0)) this.over?.set_props({ key: this.pk });\n",
+  "    else if (on && this.geo?.files?.strip && this.stripDrew !== stripN(this.F)) this.over?.set_props({ key: this.pk });\n",
   ""
  ],
  [

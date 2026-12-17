@@ -130,5 +130,35 @@
   "treedraw.js",
   "    if (!fo && ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n",
   "    if (ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n"
+ ],
+ [
+  "FXY4-22 item 4: the files head counts every listed row (b78d6904: \"60 live files\" beside the write chip's 10 once 50 of 60 ran out, Dead boxes gray)",
+  "files.js",
+  "  kids.push(filesHead(rows.length - dirs - (gray?.files ?? 0), ",
+  "  kids.push(filesHead(rows.length - dirs, "
+ ],
+ [
+  "FXY4-23 item 4: the files strip counts every listed row (60 beside the write chip's 10, Dead boxes gray)",
+  "files.js",
+  "export const stripN = F => (F?.rows?.length ?? 0) - (F?.gray?.rows ?? 0);",
+  "export const stripN = F => F?.rows?.length ?? 0;"
+ ],
+ [
+  "FXY4-24 item 4: only rows hanging on a gray tree row left out of the count (a run-out file folded in a live busy row or group, listed by it, counted: 60 beside 59 until the next layout)",
+  "main.js",
+  "      if (!tr || !(tr.gray === true || (ok && tr.kind !== \"file\" && !(W !== null ? C.livesShown(r.path, t, W, wnow) : C.lives(r.path, t))))) continue;\n",
+  "      if (!tr || tr.gray !== true) continue;\n"
+ ],
+ [
+  "FXY4-25 item 4: filesNotLive without the counts taken for the layout first",
+  "main.js",
+  "    if (L === this.L && this.countsFor?.L !== L) this.counts();\n    const C = this.liveCounts, ok =",
+  "    const C = this.liveCounts, ok ="
+ ],
+ [
+  "FXY4-26 item 4: the head's hint words counting the gray rows as files (\"the 60 the map shows\" over \"10 live files\")",
+  "main.js",
+  "        if (it.gray > 0) {\n",
+  "        if (false) {\n"
  ]
 ]

@@ -91,6 +91,9 @@
 //    on the first frame back: its row, if drawn, says what the chips count, and its meter goes with it (b78d6904: `×6 +60` at
 //    full strength beside the write chip's 11, fading 250 ms with them); settled, a group the person saw leaves fading with
 //    the numbers its last frames showed.)
+// ((FIX-2Cy4, item 4; REV-FIX-2Cy3's Medium 8) 17. Dead boxes gray: as 50 of 60 files run out (their rows stay, gray), the files
+//    Inspector's head and the strip count the live files the chips count (b78d6904: "60 live files" beside the write chip's
+//    10, 2.5 s after their layout).)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -1158,6 +1161,37 @@ if (on(16)) {
     judge(off16.length === 0 && frames[0].chips.write === "11",
       `16. Dead boxes ${dead}: a group a layout made while away dropped isn't drawn on the first frame back with its numbers from before the spell (the write chip ${frames[0].chips.write}; the row ${frames.some(f => f.as !== null) ? "drawn as the chips count it" : "not drawn"} in ${frames.length} frames to +${frames.at(-1).at} ms)`,
       `16. Dead boxes ${dead}: a group a layout made while away dropped, on the first frame back: in every frame its row, if drawn, says what the chips count (×1 +10), its meter only with it (treedraw.js listRows: a folded row leaving with no numbers kept for it on a layout drawn on a first frame back goes at once); ${off16.length} of ${frames.length} frames differ: ${JSON.stringify(off16.slice(0, 4).map(f => [f.at, f.chips.write, f.as && `×${f.as.times} ${f.as.pill}`, f.meters]))}`);
+    noErrors(w);
+  }
+}
+// ---- 17. (FIX-2Cy4, item 4) Dead boxes gray: the files Inspector's head and the strip count what the chips count -----------
+// (REV-FIX-2Cy3's gray.mjs scene: 60 files nvim wrote in six numbered folders, 50 running out on screen; with Dead boxes gray
+// a run-out file keeps its tree row, gray, and the files Inspector lists it gray. In every frame from before the deaths until
+// 2.5 s after their layout, the head's "N live files" (comet's own layout, the Inspector a column) and the strip's count (a
+// docked pane) are the write chip's (b78d6904: "60 live files", the strip 60, beside the write chip's 10). Dead boxes go too.)
+if (on(17)) {
+  for (const [dead, pane] of [["gray", false], ["gray", true], ["go", false]]) {
+    const w = pane ? await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, "comet.dead": dead, layout: "ram" } })
+      : await world({ pics: [], history: "off", size: [1800, 1100], shared: { layout: "comet", "comet.show.busy": false, "comet.dead": dead } });
+    const m = w.monitor();
+    await w.frame(100);
+    const nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`, T1 = H().clock + 50, touches = new Map();
+    for (let i = 0; i < 60; i++) touches.set(`src/run${Math.floor(i / 10) + 1}/${nm(i)}`, i < 50 ? T1 - 9000 + 10 * i : T1 - 500 + 10 * (i - 50));
+    w.core.push(picOf(T1, 1, touches));
+    const headN = () => { const h = w.byId("files-head-words"), x = h ? /^([0-9,]+) live files$/.exec(text(h).trim()) : null; return x ? x[1] : h ? text(h).trim() : null; };
+    // (Comet's own layout's chips are the bar's: top-kind.)
+    const topW = () => { const el = w.byId("top-kind:write"); return el ? text(el).trim() : null; };
+    const frames = [], t1 = H().clock;
+    for (let t = 0; t < 3000; t += 50) { await w.frame(50); const c = drawnOf(w); frames.push({ at: H().clock - t1, write: pane ? c.write : topW(), files: c.files, head: pane ? null : headN(), gray: (m.L?.rows ?? []).filter(r => r.gray).length, listed: m.F?.rows?.length ?? 0 }); }
+    const shown = f => f.write !== null && f.write !== undefined, off = frames.filter(f => shown(f) && (pane ? f.files !== f.write : f.head !== f.write)), last = frames.at(-1);
+    // (The head's words on the hint line under the pointer: the live files and the gray ones apart.)
+    let said = null;
+    if (!pane) { const h = w.byId("files-head"); if (h) { w.fire(h, "on_hover", true); await w.frame(16); said = w.byId("hint-text") ? text(w.byId("hint-text")).trim() : null; w.fire(h, "on_hover", false); await w.frame(16); } }
+    const words = pane || (dead === "gray" ? /\b10 live files and 50 gray\b/.test(said ?? "") : /\b10\b/.test(said ?? "") && !/gray/.test(said ?? ""));
+    const what = `Dead boxes ${dead}, ${pane ? "a docked pane's files strip" : "comet's own layout's files Inspector head"}`;
+    judge(off.length === 0 && last.write === "10" && (dead !== "gray" || last.gray > 0) && frames.some(f => f.write === "60") && words,
+      `17. ${what}: from 60 live files to 10 as 50 run out, the ${pane ? "strip's count" : "head's \"N live files\""} the write chip's in every frame (${last.listed} listed, ${last.gray} gray rows)${said ? `; its hint "${said.slice(0, 70)}"` : ""}`,
+      `17. ${what}: in every frame the ${pane ? "strip's count" : "head's \"N live files\" (and its hint's words)"} is the write chip's, the files rows the live counts don't count not counted (main.js filesNotLive, files.js stripN); ${off.length} of ${frames.length} frames differ: ${JSON.stringify(off.slice(0, 3))}, last ${JSON.stringify(last)}${said !== null ? `; the hint "${said}"` : ""}`);
     noErrors(w);
   }
 }

@@ -24,6 +24,8 @@ import { lifeOf } from "./life.js";
 import { alive } from "./rowlife.js";
 import { slotEl } from "./panel.js";
 import { leftOf, stripCount, heldBackOf, heldEl } from "./files.js";
+// ((FIX-2Cy4, item 4) The strip's count: the rows listed, those on a gray tree row not (Dead boxes gray).)
+import { stripN } from "./files.js";
 import { ICON as ICONS, DID_ICON } from "./look.js";
 // ((P4) Rows coming in and leaving, never drawn over each other: rowmove.js.)
 import { RowMove } from "./rowmove.js";
@@ -898,7 +900,9 @@ export class List {
           .child(div().absolute().left(HALO_R - DOT_R).top(HALO_R - DOT_R).size(2 * DOT_R).rounded(DOT_R).bg(c)));
       });
     } else {
-      const n = this.m.F?.rows?.length ?? 0;
+      // ((FIX-2Cy4, item 4; REV-FIX-2Cy3's Medium 8) A row hanging on a gray tree row not counted (files.js stripN), as the
+      // chips count: with Dead boxes gray the strip said 60 beside the write chip's 10 once 50 of 60 ran out.)
+      const n = stripN(this.m.F);
       // ((MERGE-2M2i) The count drawn, for the monitor's filesShown: the strip told again when the rows' count is another.)
       this.m.stripDrew = n;
       // ((P1) As the videos (35 at 16 s, 36 at 5.5 s; real_view3 files_strip): the file icon 10 px down, the live files'

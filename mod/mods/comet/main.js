@@ -44,6 +44,8 @@ import { leftOf, heldBackOf, heldWords, heldSection } from "./files.js";
 import { glideOK, drawnTops, FILES_STEP, FILES_ROW, filesAll, FilesOwn } from "./files.js";
 // ((FIX-2Ci, item 2) A files row's kinds and last touch from an entry, for a row held at a turn (filesAsDrawn).)
 import { kindsOf as filesKindsOf, lastOf as filesLastOf } from "./files.js";
+// ((FIX-2Cy4, item 4) The files strip's count, the rows the live counts don't count (Dead boxes gray: filesNotLive) left out.)
+import { stripN } from "./files.js";
 import { RED } from "./look.js";
 // (FS) A panel dragged or resized snaps to the dots the canvas shows.
 import { snapped } from "./snap.js";
@@ -7628,13 +7630,37 @@ export class Monitor {
     const left = this.treeOn() && !this.narrowed() ? leftOf(this.pic) : null;
     // ((SHOW-M, show-contract.md §5) What the shown view holds back, for the head's eye-off mark.)
     const held = this.treeOn() && !this.narrowed() ? heldBackOf(this.pic) : null;
-    if (!half) return { rows, list: W, half: null, left, held, glide };
+    // ((FIX-2Cy4, item 4; REV-FIX-2Cy3's Medium 8) With Dead boxes gray, the rows listed that the live counts don't count: the
+    // head and the strip count the rest, as the chips do (filesNotLive).)
+    const gray = this.treeOn() ? this.filesNotLive(rows, L) : null;
+    if (!half) return { rows, list: W, half: null, left, held, glide, gray };
     // ((SHOW-M, show-contract.md §5) Its oldest end: what History's caps let go, counted.)
     const hist = withLost(this.histViews(hist0), this.histDropped("files")), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
     const histTop = i => hlist.pad + i * HALF_STEP, hglide = glideOK(cmp?.hist, hist, hlist.from, hlist.to, histTop, HALF_STEP - HALF_GAP);
     this.filesGlide.hist = drawnTops(hist, hlist.from, hlist.to, histTop);
     this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
-    return { rows, list: W, half, hist, hlist, left, held, glide, hglide };
+    return { rows, list: W, half, hist, hlist, left, held, glide, hglide, gray };
+  }
+  // ((FIX-2Cy4, item 4; REV-FIX-2Cy3's Medium 8) With Dead boxes gray, how many of the files rows ROWS (filesDescribe's, for
+  // layout L) the live counts don't count: {rows, files} (FILES: not folders' rows), null for none. A run-out file keeps its
+  // tree row, gray, and the files Inspector lists it (gray once its tree row is); one folded in a folder row that lives on (a
+  // busy row, a group) is listed by that row until a layout opens it. Each not counted as the chips count it (the counts' last
+  // take, as the rows show it: livesShown while its light waits), or hanging on a gray row. Once 50 of 60 ran out the head said
+  // "60 live files" beside the write chip's 10. With Dead boxes go a run-out file isn't listed: none.)
+  filesNotLive(rows, L) {
+    const R = L?.row;
+    if (deadOf(shared(DEAD)) !== "gray" || !(R instanceof Map) || !Array.isArray(rows) || !rows.length) return null;
+    if (L === this.L && this.countsFor?.L !== L) this.counts();
+    const C = this.liveCounts, ok = Boolean(C) && C.pic === this.pic && Number.isFinite(C.now) && this.countsFor?.L === L, F = this.flow, t = ok ? C.now : NaN;
+    const wnow = ok && F && F.took === L && !F.first ? F.now : t, W = ok ? this.pathWaits(L) : null;
+    let n = 0, f = 0;
+    for (const r of rows) {
+      const tr = r ? R.get(r.key) : undefined;
+      if (!tr || !(tr.gray === true || (ok && tr.kind !== "file" && !(W !== null ? C.livesShown(r.path, t, W, wnow) : C.lives(r.path, t))))) continue;
+      n++;
+      if (!r.dir) f++;
+    }
+    return n ? { rows: n, files: f } : null;
   }
   // ((LAYOUT-2C3, the lead's call on LAYOUT-2C2's option 4) The files rows' cache for layout L: a chip's lens makes its rows
   // in a cache of its own while the no-lens one waits aside (filesKept: its rows, records and log as the last no-lens
@@ -7781,7 +7807,7 @@ export class Monitor {
     // draws a nested part again only when it's told (a shared change draws each copy's root alone). LAYOUT-2C3's rule, the
     // strip drawn again at the click's third turn only when the over part had drawn since its second, left it at the
     // count from before the click when nothing drew it between the turns, and a refresh making the rows never told it.)
-    else if (on && this.geo?.files?.strip && this.stripDrew !== (this.F?.rows?.length ?? 0)) this.over?.set_props({ key: this.pk });
+    else if (on && this.geo?.files?.strip && this.stripDrew !== stripN(this.F)) this.over?.set_props({ key: this.pk });
   }
   filesRedraw() {
     // ((M8b) When it was last drawn (its words are as old as that draw: files.js reads the clock as it draws): filesFolded.)
@@ -7844,7 +7870,17 @@ export class Monitor {
       // ((H2) The history half's parts.)
       case "files-hist": case "files-hist-list": return this.histHint(it);
       // ((MOD-2C4) The folders a program touched have rows too: counted apart.)
-      case "files-head": return { text: it.n ? `Files: the ${it.dirs > 0 ? `${num(it.n - it.dirs)} ${it.n - it.dirs === 1 ? "file" : "files"} and ${num(it.dirs)} ${it.dirs === 1 ? "folder" : "folders"}` : num(it.n)} the map shows, alerts first, then the newest touch first` : "Files: none on the map yet (a file shows here when a comet touches it)", click: null };
+      // ((FIX-2Cy4, item 4) With rows on gray tree rows (Dead boxes gray: their life ran out), the live ones and the gray ones
+      // apart, as the head counts the live alone.)
+      case "files-head": {
+        if (it.gray > 0) {
+          const lf = it.n - it.dirs - (it.gray - it.grayDirs), ld = it.dirs - it.grayDirs, parts = [`${num(lf)} live ${lf === 1 ? "file" : "files"}`];
+          if (ld > 0) parts.push(`${num(ld)} live ${ld === 1 ? "folder" : "folders"}`);
+          parts.push(`${num(it.gray)} gray (run out)`);
+          return { text: `Files: the ${parts.slice(0, -1).join(", ")} and ${parts.at(-1)} the map shows, alerts first, then the newest touch first`, click: null };
+        }
+        return { text: it.n ? `Files: the ${it.dirs > 0 ? `${num(it.n - it.dirs)} ${it.n - it.dirs === 1 ? "file" : "files"} and ${num(it.dirs)} ${it.dirs === 1 ? "folder" : "folders"}` : num(it.n)} the map shows, alerts first, then the newest touch first` : "Files: none on the map yet (a file shows here when a comet touches it)", click: null };
+      }
       case "files-list": return { text: `Files: every file the map shows (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       // ((R2F-c, E9) The budget's badge (the head's or the strip's): the numbers as the picture has them.)
       case "files-left": return { text: `comet-core sends the newest ${num(it.sent ?? 0)} touched files; ${num(it.n ?? 0)} older ones aren't shown`, click: null };

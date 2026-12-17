@@ -147,6 +147,9 @@ export function dirsOf(rows) {
   if (n === undefined) { n = 0; for (const r of rows) if (r?.dir) n++; DIRS.set(rows, n); }
   return n;
 }
+/** ((FIX-2Cy4, item 4; REV-FIX-2Cy3's Medium 8) The files strip's count of F (main.js filesDescribe's): the rows listed, less
+ * those the live counts don't count (F.gray: with Dead boxes gray, a run-out file's row stays listed, gray). */
+export const stripN = F => (F?.rows?.length ?? 0) - (F?.gray?.rows ?? 0);
 // What was done to E and how often ([{k, n}] in FILES_KINDS' order, only kinds done): its `who` rows' counts by kind
 // (an older picture without `who`: its own `did` once), deleted once when it's gone.
 export function kindsOf(e) {
@@ -714,9 +717,10 @@ export function filesInspector(F, act, w, o = {}) {
   const badge = F?.left ? leftEl("files-left", F.left, FILES_SMALL, (on, cx) => act.hover({ id: "files-left", kind: "files-left", n: F.left.n, sent: F.left.sent }, 3, on, cx)) : null;
   const mark = F?.held ? heldEl("files-held", FILES_SMALL, (on, cx) => act.hover({ id: "files-held", kind: "files-held" }, 3, on, cx), cx => act.showHeld?.(cx)) : null;
   // ((MOD-2C4) Its count the live files' (the folders' rows counted apart: dirsOf), both in the hint bar's words.)
-  const dirs = dirsOf(rows);
-  kids.push(filesHead(rows.length - dirs, badge && mark ? h_flex().flex_none().gap(4 * U).items_center().child(badge).child(mark) : badge ?? mark,
-    (on, cx) => act.hover({ id: "files-head", kind: "files-head", n: rows.length, dirs }, 2, on, cx)));
+  // ((FIX-2Cy4, item 4) A row the live counts don't count (F.gray, Dead boxes gray: main.js filesNotLive) apart too.)
+  const dirs = dirsOf(rows), gray = F?.gray ?? null;
+  kids.push(filesHead(rows.length - dirs - (gray?.files ?? 0), badge && mark ? h_flex().flex_none().gap(4 * U).items_center().child(badge).child(mark) : badge ?? mark,
+    (on, cx) => act.hover({ id: "files-head", kind: "files-head", n: rows.length, dirs, gray: gray?.rows ?? 0, grayDirs: gray ? gray.rows - gray.files : 0 }, 2, on, cx)));
   // ((LF) Each row at its place in the list, gliding there on its top spring when rows come or go above it (the rows
   // below a row that went close up, no jump); the scroll moves the list's items at once. ((P3) Only when F.glide allows
   // it (main.js filesDescribe: glideOK): a new row placed on a moving row's way, or one passing another, and all are

@@ -68,8 +68,8 @@
 [
 "MOD2C4-11 (item 1) the files Inspector's head counts the folders as files",
 "files.js",
-"  kids.push(filesHead(rows.length - dirs, badge",
-"  kids.push(filesHead(rows.length, badge"
+"  kids.push(filesHead(rows.length - dirs - (gray?.files ?? 0), badge",
+"  kids.push(filesHead(rows.length - (gray?.files ?? 0), badge"
 ],
 [
 "MOD2C4-12 (item 1) a process's moment leaves its folders out (f238fa4's halves.js:147)",
