@@ -562,6 +562,9 @@ LIST_SUITES["muts-fix2cv-pane.json"] = "fix2cv.mjs"
 LIST_SUITES["muts-fix2cv-cut.json"] = "fix2cv.mjs"
 # ((FIX-2Cv2, REV-FIX-2Cv's issue 3) A step of the Safety limit that comes on or changes ends a note that takes the whole hint
 # line beside its words, so its amber words show from its frame (main.js safeStep, noteTakesLine): fix2cv.mjs (FIX2CV_ONLY=step).)
+# ((FIX-2Cv6, item 3; REV-FIX-2Cv4's issue 3, the lead's call) Such a note now waits out the step's hold and comes back for the
+# rest of its 6 s (main.js drawHint's begun(), say()'s `at`): FVS-7..10 (FIX2CV_ONLY=step,answer,hold); FVS-1..6, aimed at the
+# end and noteTakesLine, gone, went to muts-fix2cv-retired.json, with why.)
 LIST_SUITES["muts-fix2cv-step.json"] = "fix2cv.mjs"
 # ((FIX-2Cv2, REV-FIX-2Cv's issue 7) Every hint line's words too long for the room beside the Safety limit's take the whole
 # line, those words stepping aside (main.js drawHint's line()): fix2cv.mjs (FIX2CV_ONLY=words).)

@@ -2526,11 +2526,12 @@ export class Monitor {
     // before a step came on, stayed on the line's left beside that step's amber words ("Safety limit off: …" and "Safety
     // limit on: …" on one line, up to 6 s). A note about anything else stays.)
     if (this.note?.text === SAFE_WORDS[0]) this.note = null;
-    // ((FIX-2Cv2, item 1; REV-FIX-2Cv's issue 3, the lead's call) A step that comes on or changes ends a note that takes the
-    // whole line beside its words (noteTakesLine: too long for the room left of them, as every note is in RAM's 565 px pane),
-    // as the off note ends above, so the step's amber words show from its frame: a step 1 s into such a note drew none for
-    // 4.9 s, the note's 6 s run out first. The note isn't said again; one that fits beside them stays.)
-    if (step > 0 && this.noteTakesLine()) this.note = null;
+    // ((FIX-2Cv2, item 1; REV-FIX-2Cv's issue 3, the lead's call) A step that comes on or changes takes the line from a note
+    // that takes the whole line beside its words (too long for the room left of them, as every note is in RAM's 565 px pane),
+    // so the step's amber words show from its frame: a step 1 s into such a note drew none for 4.9 s, the note's 6 s run out
+    // first. One that fits beside them stays.) ((FIX-2Cv6, item 3; REV-FIX-2Cv4's issue 3, the lead's call) It isn't ended
+    // any more: it waits out the step's hold (drawHint: said before the step) and comes back for the rest of its NOTE_MS, as
+    // the back-on-screen words do. Ended here, a double-click's answer in a 565 px pane showed 0.5-0.9 s of its 6 s.)
     // ((FIX-2Cv3, item 1; FIX-2Cv2's what's left 2, the lead's call) And its words hold the line for SAFE_LINE_MS (safeHeld,
     // drawHint): in RAM's 565 px pane the lag words, the back-on-screen words (up to SINCE_MS) and the search's typing words
     // took the whole line while they showed, so a step that came on meanwhile wasn't drawn. After it, words still true take
@@ -2588,18 +2589,11 @@ export class Monitor {
     return { pl: tree ? 16 : 16 * U, pr: tree ? 16 : (pane ? 10 : 24) * U, size: tree ? HINT_TEXT : 13 * U };
   }
   // ((FIX-2Cv2, item 1) The hint line's room left of the Safety limit's words SW as hintNow draws them (safeBox), the whole
-  // line with none: drawHint's ROOM, and safeStep's for a note's fit, so the two agree.)
+  // line with none: drawHint's ROOM, so the two agree.)
   hintRoom(sw) {
     if (!sw) return this.winW;
     const SB = this.safeBox();
     return this.winW - (textW(sw, SB.size) + SB.pl + SB.pr);
-  }
-  // ((FIX-2Cv2, item 1) Whether the note standing now takes the whole hint line (drawHint): too long for the room left of the
-  // Safety limit's words as they are now, so they step aside while it shows.)
-  noteTakesLine() {
-    const N = this.note, sw = this.safeWords();
-    if (!N || !(Date.now() < N.until) || !sw) return false;
-    return !hintWhole({ text: N.text, click: null }, this.hintRoom(sw), this.form === "pane", this.treeOn());
   }
   // ((FIX-2Cv3, item 1) Whether a step's words hold the line now (SAFE_LINE_MS from a step that came on or changed;
   // (FIX-2Cv4, item 3) from the first frame its words were drawn, and from the step till then).)
@@ -4492,7 +4486,8 @@ export class Monitor {
   // A message on the hint line (what a key or click just did): it stays 6 s, over the
   // words of the part under the pointer, until the pointer moves onto another part.
   say(text, cx) {
-    this.note = { text, until: Date.now() + NOTE_MS, on: this.topHover()?.el ?? null };
+    // ((FIX-2Cv6, item 3) AT: when it was said (drawHint: said before a Safety step, it waits out the step's hold).)
+    this.note = { text, until: Date.now() + NOTE_MS, at: Date.now(), on: this.topHover()?.el ?? null };
     this.showHint(true);
     cx?.timer?.after(NOTE_MS + 50, () => this.showHint(true));
   }
@@ -7766,11 +7761,11 @@ export class Monitor {
     // beside them as with nothing to say: the search's typing words, the lag words ((FIX-2Cv4, item 4) and back-on-screen words
     // said before the step). So a step that comes on while they show is drawn at once. What he points at, drags or opens (a part's words, a HEAP row's, a menu's), what keeps the view from
     // showing its space, and a search pass's words (GO_ON_PASSES of GO_ON_MS at most) keep the line as before.)
-    // ((FIX-2Cv4, item 1; REV-FIX-2Cv2's Medium) A note and the back-on-screen words don't wait (line): a step ends those
-    // standing when it comes that would take the line (safeStep), so the hold only ever held ones said after it, an answer
-    // to his click among them ("… comet doesn't open it", "Couldn't open …"). In a 565 px pane such an answer came 2.5 s
-    // late, or never when the step changed again inside the 3 s (a heavy build's step 2 came 1.44 s after step 1). Words
-    // said after the step take the line at once.)
+    // ((FIX-2Cv4, item 1; REV-FIX-2Cv2's Medium) A note and the back-on-screen words said after the step take the line at
+    // once (line): the hold held an answer to his click said after it ("… comet doesn't open it", "Couldn't open …"), in a
+    // 565 px pane 2.5 s late, or never when the step changed again inside the 3 s (a heavy build's step 2 came 1.44 s after
+    // step 1). ((FIX-2Cv6, item 3) Those said before it wait out its hold and come back (begun), as the typing and the lag
+    // words begun before it do.)
     const held = sw !== null && this.safeHeld();
     const said = (h, k) => held && !hintWhole(h, room, pane, tree) ? line(null, k) : line(h, k);
     // ((FIX-2Cv6, item 2; REV-FIX-2Cv4's issue 2) The search's typing words and the lag words begun (AT: filter.js typingAt,
@@ -7790,8 +7785,9 @@ export class Monitor {
     if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) {
       // ((FIX-2Cv, REV-FIX-2Ck's Low 5) A note too long for the room beside the safety limit's words takes the whole line
       // while it shows (line): in a 565 px docked pane step 2's words left a note its first four letters ("Copi…"). One that
-      // fits keeps them beside it.)
-      return line({ text: this.note.text, click: null }, keys);
+      // fits keeps them beside it.) ((FIX-2Cv6, item 3; the lead's call) Said before the last step that came on or changed, it
+      // waits out that step's hold, then comes back for the rest of its NOTE_MS (begun), as the back-on-screen words do.)
+      return begun(this.note.at, { text: this.note.text, click: null }, keys);
     }
     // (Part B2) Typing in the search bar: what it does, and how to leave it.
     if (this.filters.typing) return begun(this.filters.typingAt, { text: this.filters.typingWords(), click: null }, keys);

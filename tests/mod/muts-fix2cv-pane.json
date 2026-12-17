@@ -6,9 +6,9 @@
   "      // while it shows (line); in a 565 px docked pane step 2's words left a note its first four letters (\"Copi…\"). One that"
  ],
  [
-  "FVP-1 a note cut to the room left of the Safety words again (4e1d8bee: its first letters in a 565 px pane) ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s), the note's line drawn in the room left of the Safety words ((FIX-2Cv3) re-aimed: through drawHint's said()) ((FIX-2Cv4) re-aimed: through drawHint's line() again)",
+  "FVP-1 a note cut to the room left of the Safety words again (4e1d8bee: its first letters in a 565 px pane) ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s), the note's line drawn in the room left of the Safety words ((FIX-2Cv3) re-aimed: through drawHint's said()) ((FIX-2Cv4) re-aimed: through drawHint's line() again) ((FIX-2Cv6) re-aimed: through drawHint's begun())",
   "main.js",
-  "      return line({ text: this.note.text, click: null }, keys);",
+  "      return begun(this.note.at, { text: this.note.text, click: null }, keys);",
   "      return hintLine({ text: this.note.text, click: null }, keys, room, pane, this.see.panels, tree);"
  ],
  [
@@ -18,9 +18,9 @@
   "{ return hintLine(h, k, this.winW, pane, this.see.panels, tree); }"
  ],
  [
-  "FVP-3 every note on the whole line while a step is on, one that fits beside the Safety words too ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s), the note's line drawn on the whole line whatever its fit ((FIX-2Cv3) re-aimed: through drawHint's said()) ((FIX-2Cv4) re-aimed: through drawHint's line() again)",
+  "FVP-3 every note on the whole line while a step is on, one that fits beside the Safety words too ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s), the note's line drawn on the whole line whatever its fit ((FIX-2Cv3) re-aimed: through drawHint's said()) ((FIX-2Cv4) re-aimed: through drawHint's line() again) ((FIX-2Cv6) re-aimed: through drawHint's begun())",
   "main.js",
-  "      return line({ text: this.note.text, click: null }, keys);",
+  "      return begun(this.note.at, { text: this.note.text, click: null }, keys);",
   "      this.safeAside = Boolean(sw); return hintLine({ text: this.note.text, click: null }, keys, this.winW, pane, this.see.panels, tree);"
  ],
  [
