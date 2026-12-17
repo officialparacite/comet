@@ -66,7 +66,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry, kindsDone } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macKeeps, macUnkeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, layoutVoid, macKept, MAC_KEPT_PANE, macOnAsked, macOnAnswered, macAskNote, macStale } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macKeeps, macUnkeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, layoutVoid, layoutWent, leftVoid, leftBack, leftUntrack, leftClosed, macKept, MAC_KEPT_PANE, macOnAsked, macOnAnswered, macAskNote, macStale } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -618,6 +618,9 @@ export class Monitor {
     // ((FIX-2Cx, item 5 (b)) The layout's kept narrowing of this space dropped first when a Clear or a close calmed its place
     // (nav.js layoutVoid): a pane's end there no longer puts it back.)
     if (this.space && this.state !== "gone") layoutVoid(this.space.id);
+    // ((FIX-2Cx, item 5 (c)) And the one the layout kept as it followed the mark away (comet.left: leftVoid), which the layout's
+    // copy then takes, its narrowing into the place unless a pane holds it (leftBack).)
+    if (this.space && this.state !== "gone") { leftVoid(this.space.id); if (this.form !== "pane") leftBack(this.space.id, { token: null }); }
     if (this.space && this.state !== "gone") { this.filters.restore(); this.nav.restore(); }
     this.kb = cx.focus_handle();
     this.act = {
@@ -1142,6 +1145,12 @@ export class Monitor {
       // ((TRACK-2Cb) Not when it goes to no space: its space was closed under it (the layout's ✕, a tab's ✕, RAM's Clear or
       // Close every comet, emptying the panes showing it), and what narrowed it went with that close (nav.js calmPlace):
       // a pick or a search this copy hadn't written yet isn't written back.)
+      // ((FIX-2Cx, item 5 (c)) The layout's copy following the mark to another space: what narrowed its view of the space it
+      // leaves kept for that space, with the track it drew there (nav.js layoutWent: comet.left, beside the shared place, so a
+      // pane closing there meanwhile doesn't lose it); to no space (its Q or ✕, RAM's Clear or Close every comet: a close), every
+      // kept track goes (leftClosed).)
+      if (this.form !== "pane" && this.space && !this.space.missing && id && id !== this.space.id) layoutWent(this.space.id, this.nav.place(), this.trackRaw ?? null);
+      if (this.form !== "pane" && !id) leftClosed();
       if (this.space && !this.space.missing && id) this.nav.save();
       this.canvas.save();
       // ((PS) To no space: its point dropped by whoever closed that space.) ((CAP-2Cb, the lead's call 2) Or by a cap, which
@@ -1209,6 +1218,9 @@ export class Monitor {
     this.canvas.reset();
     // ((FIX-2Cx, item 5 (b)) As at its start (nav.js layoutVoid).)
     if (this.space && this.state !== "gone") layoutVoid(this.space.id);
+    // ((FIX-2Cx, item 5 (c)) And comet.left's record of it (leftVoid, leftBack), the living layout following the mark back taking
+    // its track too when nothing is tracked.)
+    if (this.space && this.state !== "gone") { leftVoid(this.space.id); if (this.form !== "pane") leftBack(this.space.id, { tracked: true }); }
     // (Fix 2) The filters first: nav.restore() records the place as kept, the filters' part with it.
     if (this.space && this.state !== "gone") { this.filters.restore(); this.nav.restore(); }
     this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
@@ -2603,7 +2615,9 @@ export class Monitor {
   // circles, the path's parts (they change with the folder shown).
   prune() {
     const L = this.L, S = L?.strip;
-    if (this.sel && !this.find(this.sel)) this.sel = null;
+    // ((FIX-2Cx, item 5 (c)) Only against a layout: the living layout's follow restores the space's pick (Nav restore) and draws
+    // again before its first layout comes, and dropped then (no layout finds nothing) it came back without the pick he left.)
+    if (this.sel && this.L && !this.find(this.sel)) this.sel = null;
     // ((B2-X) A head's core and its name tag alike: the boxes' name rule (canvas.js tagged) went with them.)
     const here = new Set(L ? [...L.order.map(x => x.id), ...L.circles.flatMap(c => [`core:${c.id}`, `tag:${c.id}`]),
       ...L.more.map(x => x.id), "band"] : []);
@@ -2793,6 +2807,8 @@ export class Monitor {
   untrack(cx) {
     const t = this.tracked();
     if (!t) return;
+    // ((FIX-2Cx, item 5 (c)) His untrack ends it everywhere: the layout's kept track of this space too (nav.js leftUntrack).)
+    leftUntrack(t);
     setShared(TRACK, null);
     // ((FIX-2Ca, item 2) Laid out again now, as a search cleared is (filter.js changed), so every process comes back in the
     // frame of the ✕ (flow.js take: the narrowing ended, nothing waits); the render's watch takes the key as it is now, so
@@ -7909,6 +7925,10 @@ export class Monitor {
     if (deadKey !== this.deadKey) { this.deadKey = deadKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.canvas?.reaim?.(); this.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); } this.lookPart.set_props({ key: this.pk }); }); }
     // (A2b) What's tracked (shared comet.track) changed: laid out again with it, the chip with it.
     const trackKey = JSON.stringify(this.tracked());
+    // ((FIX-2Cx, item 5 (c)) The layout's own track as it draws it, kept for its record of the space as it follows the mark away
+    // (nav.js layoutWent): RAM's move clears comet.track in the turn it writes the mark, before this copy follows; a track
+    // gone with the mark where it was is an untrack.)
+    if (this.form !== "pane") { if (this.tracked()) this.trackRaw = shared(TRACK); else if ((this.nav.want() ?? null) === (this.space?.id ?? null)) this.trackRaw = null; }
     if (trackKey !== this.trackKey) { const was = this.trackKey; this.trackKey = trackKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.canvas.reaim(); this.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); }); }
     // ((FIX-2Cq) The layout's view of the marked space as this copy draws it (nav.js layoutNow: its space, the mark's stamp, the
     // track it shows): comet.layout written after this render when it changed (layoutDrew), for a pane's end to keep what it

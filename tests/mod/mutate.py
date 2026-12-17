@@ -488,6 +488,10 @@ LIST_SUITES["muts-fix2cx-stale.json"] = "fix2ch.mjs"
 # ((FIX-2Cx, item 5 (b); the lead's call) A pane's end puts the layout's kept narrowing back across RAM's moves of the mark, not across
 # RAM's Clear (nav.js layoutKept, layoutVoid; main.js: track2c.mjs 38 b, clr, mv, gc).)
 LIST_SUITES["muts-fix2cx-kept.json"] = "track2c.mjs"
+# ((FIX-2Cx, item 5 (c); the lead's call) The layout's kept narrowing of each space it followed the mark away from (comet.left: nav.js
+# layoutWent, leftVoid, leftBack, leftUntrack, leftClosed; main.js follow, the render's trackRaw, untrack, prune: track2c.mjs 38 c,
+# live, lt, ut, lc, ls, lv, lp).)
+LIST_SUITES["muts-fix2cx-left.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

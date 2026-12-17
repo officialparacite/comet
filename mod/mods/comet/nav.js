@@ -212,14 +212,95 @@ export function layoutVoid(id) {
 }
 /** ((FIX-2Cq) A pane's view of space ID ended: what narrowed it forgotten (calmPlace), but while the layout's view of ID is kept
  * through a switch (comet.layout with its narrows) its own narrowing put back, so the layout back shows it as he left it; ((FIX-2Cx,
- * item 5 (b)) the record read by its space alone (layoutKept), across RAM's moves of the mark. */
+ * item 5 (b)) the record read by its space alone (layoutKept), across RAM's moves of the mark; ((c)) or the layout's kept
+ * narrowing of a space it followed the mark away from (comet.left: leftOf). */
 export function calmEnded(id) {
-  const r = layoutView(id) ?? layoutKept(id);
+  const r = layoutView(id) ?? layoutKept(id) ?? leftOf(id);
   if (!r?.narrows || typeof r.narrows !== "object") { calmPlace(id); return; }
   const k = placeKey(id), p = shared(k), next = p && typeof p === "object" && !Array.isArray(p) ? { ...p } : {};
   for (const n of NARROWS) delete next[n];
   Object.assign(next, r.narrows);
   if (JSON.stringify(next) !== JSON.stringify(p ?? null)) setShared(k, next);
+}
+// ((FIX-2Cx, item 5 (c); the lead's call, as DESIGN.md:417 and RAM's Show tip, "as you left it"; Q5 put to him) The layout's
+// narrowing of each space it followed the mark away from, kept per space beside that space's shared place: shared comet.left {at,
+// spaces: {<id>: {narrows: {sel, find, kinds, count}, track: the comet.track it drew there, or null, at}}}. comet.layout is one
+// record, the marked space's: once the living layout drew another space it was that space's, so a pane closing on the space left
+// behind calmed that place (calmEnded), and the layout back drew it plain (the review's probe 90 "live"). Written as the layout's
+// copy follows the mark off a space (main.js follow: layoutWent); read at a pane's end there (calmEnded), as comet.layout is for
+// a layout kept through a switch, so the place keeps it; taken as the layout's copy comes to that space (its start, its follow:
+// leftBack), its narrowing the place's then, and its track put into comet.track when the living layout follows the mark back,
+// nothing is tracked and no pane holds that space's place (a pane open there shares one narrowing with the layout until round 3's
+// per-tab presets; the track lives with the layout's copy: after ← RAM only its narrowing comes back, as RAM's moves leave a
+// place). A record goes when the place no longer holds its narrowing as a copy takes that place (leftVoid: RAM's Clear and Close
+// every comet calm it), with Herdr's close of its space (only spaces Herdr lists are kept, and Init), and at a quit
+// (freshForget); its track goes with his untrack on a comet copy (the chip's ✕: leftUntrack) and when the living layout follows
+// the mark to no space (the layout's Q or ✕, RAM's Clear: leftClosed). The track is FIX-2Cq's rule (the layout's track kept
+// through a switch) taken across the mark's moves, because Q5 names "tracking": what changes back if he says "start fresh".
+export const LEFT = "comet.left";
+const leftSpaces = (v = shared(LEFT)) => v && typeof v === "object" && !Array.isArray(v) && v.spaces && typeof v.spaces === "object" && !Array.isArray(v.spaces) ? v.spaces : {};
+const leftListed = id => isMac(id) || (spaces() ?? []).some(x => x?.id === id);
+// (comet.left as ALL leaves it: only records of spaces Herdr lists (and Init), none at all as null.)
+function leftWrite(all) {
+  const kept = Object.fromEntries(Object.entries(all).filter(([id, r]) => r && typeof r === "object" && leftListed(id)));
+  const next = Object.keys(kept).length ? { at: Date.now(), spaces: kept } : null;
+  if (JSON.stringify(leftSpaces()) !== JSON.stringify(kept) || (next === null) !== (shared(LEFT) == null)) setShared(LEFT, next);
+}
+/** ((FIX-2Cx, item 5 (c)) The layout's kept narrowing of space ID, a space it followed the mark away from (comet.left), or null. */
+export function leftOf(id) {
+  const r = typeof id === "string" && id ? leftSpaces()[id] : null;
+  return r && typeof r === "object" && r.narrows && typeof r.narrows === "object" && leftListed(id) ? r : null;
+}
+/** ((FIX-2Cx, item 5 (c)) The layout's copy following the mark off space ID: what narrowed its view there (PLACE, Nav place) and
+ * the comet.track it drew there (TRACK, or null) kept for ID. */
+export function layoutWent(id, place, track) {
+  if (typeof id !== "string" || !id) return;
+  const p = place && typeof place === "object" ? place : {}, narrows = { sel: typeof p.sel === "string" && p.sel ? p.sel : null };
+  for (const k of NARROWS.filter(x => x !== "sel")) if (p[k] !== undefined && p[k] !== null) narrows[k] = p[k];
+  const t = track && typeof track === "object" && track.space === id && typeof track.terminal === "string" && track.terminal ? { ...track } : null;
+  leftWrite({ ...leftSpaces(), [id]: { narrows, track: t, at: Date.now() } });
+}
+/** ((FIX-2Cx, item 5 (c)) A copy taking space ID's place (its start, its follow): the layout's kept narrowing of ID dropped when ID's
+ * place no longer holds it (RAM's Clear, Close every comet: they calm the place and leave comet.left as it is), or ID is gone. */
+export function leftVoid(id) {
+  const all = leftSpaces();
+  if (typeof id !== "string" || !id || all[id] === undefined) return;
+  const r = leftOf(id), p = shared(placeKey(id)) ?? {};
+  if (r && NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null))) return;
+  const n = { ...all };
+  delete n[id];
+  leftWrite(n);
+}
+/** ((FIX-2Cx, item 5 (c)) The layout's copy coming to space ID, after leftVoid: its kept record of ID taken (its narrowing is the
+ * place's then, or leftVoid dropped it), and with TRACKED (the living layout following the mark back) its track put into
+ * comet.track when nothing is tracked and no comet pane other than TOKEN's holds ID's place (one narrowing while a pane is open). */
+export function leftBack(id, { tracked = false, token = null } = {}) {
+  const all = leftSpaces(), r = leftOf(id);
+  if (all[id] === undefined) return;
+  const n = { ...all };
+  delete n[id];
+  leftWrite(n);
+  if (!r || panesOn(id, token)) return;
+  if (tracked && r.track && !trackOf()) setShared(TRACK, r.track);
+}
+/** ((FIX-2Cx, item 5 (c)) His untrack of track T (the chip's ✕ on a comet copy): the layout's kept track of T's space goes too. */
+export function leftUntrack(t) {
+  const r = t ? leftOf(t.space) : null;
+  if (!r?.track || r.track.terminal !== t.terminal) return;
+  leftWrite({ ...leftSpaces(), [t.space]: { ...r, track: null } });
+}
+/** ((FIX-2Cx, item 5 (c)) The living layout following the mark to no space (its Q or ✕, RAM's Clear or Close every comet): every
+ * kept track goes (a close ends what the view watched); the narrowing stays as each space's place keeps it. */
+export function leftClosed() {
+  const all = leftSpaces();
+  if (!Object.values(all).some(r => r?.track)) return;
+  leftWrite(Object.fromEntries(Object.entries(all).map(([id, r]) => [id, { ...r, track: null }])));
+}
+/** ((FIX-2Cx, item 5 (c)) Whether a comet pane other than TOKEN's shows space ID (comet.panes points it there, Herdr lists it). */
+export function panesOn(id, token = null) {
+  if (typeof id !== "string" || !id) return false;
+  const all = new Set((panes() ?? []).map(p => p?.pane));
+  return Object.entries(record()).some(([t, r]) => t !== token && r && typeof r === "object" && all.has(r.pane) && paneShows(r) === id);
 }
 // ((TRACK-2Cc, REV-TRACK-2C's High) Closing Init forgets the terminals it records. Init (Whole Mac) records the terminals
 // dropped on it in comet-core (track --space mac --terminal T on), not in comet.track: serve keeps them in track.json, and
@@ -619,6 +700,8 @@ export function freshForget() {
   // narrows (his last search, chips, pick) stayed in Herdr's saved values after a quit (the next mark's new stamp kept it from
   // counting).)
   if (leftOver(shared(LAYOUT_VIEW))) { const lv = shared(LAYOUT_VIEW); if (typeof lv.space === "string" && lv.space) places.add(lv.space); setShared(LAYOUT_VIEW, null); }
+  // ((FIX-2Cx, item 5 (c)) And the layout's kept narrowing of the spaces it followed the mark away from (comet.left).)
+  if (leftOver(shared(LEFT))) { for (const id of Object.keys(leftSpaces())) places.add(id); setShared(LEFT, null); }
   for (const v of [mark, track]) if (v && typeof v.space === "string") places.add(v.space);
   const rec = record(), next = {};
   let changed = false;
