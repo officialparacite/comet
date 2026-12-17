@@ -58,5 +58,17 @@
   "main.js",
   "    if (this.filesPart && this.treeOn() && (held || dead)) this.F = this.filesDescribe(held && dead);\n",
   "    if (this.filesPart && this.treeOn() && dead) this.F = this.filesDescribe(held && dead);\n"
+ ],
+ [
+  "FXU-10 item 3: countsKeep skipped under Busy folders' mark (the whole spell's ends let go in the bar's first render back)",
+  "main.js",
+  "    if (this.closed || this.staging || this.swap || L?.mode !== \"tree\" || !C || !k",
+  "    if (this.closed || this.staging || this.swap || this.list?.rowMove?.unseenTo === Infinity || L?.mode !== \"tree\" || !C || !k"
+ ],
+ [
+  "FXU-11 item 3: countsKeep's take only once it's 5 s behind (up to 5 s of ends let go inside the first frame back)",
+  "main.js",
+  "    if (!(t > C.now)) return;\n    C.take(",
+  "    if (!(t > C.now + 5000)) return;\n    C.take("
  ]
 ]
