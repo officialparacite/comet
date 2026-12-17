@@ -42,15 +42,15 @@
   "    BACK_LAYOUTS.add(this.L);\n"
  ],
  [
-  "FZH-7 the hold's dead draw only while the pointer holds the tree (its rule inverted)",
+  "FZH-7 the hold's dead draw only while the pointer holds the tree (its rule inverted) ((FIX-2Cz2) re-aimed: item 7 moved its line)",
   "main.js",
-  "        if (!this.lifeHolds().tree && this.deadOnBack(was?.[0] ?? -Infinity, true)) {",
-  "        if (this.lifeHolds().tree && this.deadOnBack(was?.[0] ?? -Infinity, true)) {"
+  "        if ((!this.lifeHolds().tree || BACK_LAYOUTS.has(L)) && this.deadOnBack(was?.[0] ?? -Infinity, true)) {",
+  "        if ((this.lifeHolds().tree && !BACK_LAYOUTS.has(L)) && this.deadOnBack(was?.[0] ?? -Infinity, true)) {"
  ],
  [
-  "FZH-8 the hold reads the layout as of now while the pointer holds the tree too (its rows stay, dimmed, counted no more)",
+  "FZH-8 the hold reads the layout as of now while the pointer holds the tree too (its rows stay, dimmed, counted no more) ((FIX-2Cz2) re-aimed: item 7 moved its line)",
   "main.js",
-  "        if (!this.lifeHolds().tree && this.deadOnBack(was?.[0] ?? -Infinity, true)) {",
+  "        if ((!this.lifeHolds().tree || BACK_LAYOUTS.has(L)) && this.deadOnBack(was?.[0] ?? -Infinity, true)) {",
   "        if (this.deadOnBack(was?.[0] ?? -Infinity, true)) {"
  ],
  [

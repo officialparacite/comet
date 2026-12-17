@@ -2577,7 +2577,7 @@ if (on()) {
     const x = w.byId("top-close");
     assert(x, "(c) pB's ✕ is there");
     // ((FIX-2Cz, item 4) What rift's view holds as he presses the ✕, held from here by WeakRef only (see "25 s on" below).)
-    const held = m => ({ rawPic: m.rawPic, flowPic: m.flow?.pic, flowLayout: m.flow?.took, treeReal: m.treeReal, liveCounts: m.liveCounts, filesCache: m.filesCache, lifeWas: m.lifeWas, places: m.list?.P });
+    const held = m => ({ layout: m.L, rawPic: m.rawPic, flowPic: m.flow?.pic, flowLayout: m.flow?.took, treeReal: m.treeReal, liveCounts: m.liveCounts, filesCache: m.filesCache, lifeWas: m.lifeWas, places: m.list?.P });
     let want = held(w.monitor());
     const missing = Object.entries(want).filter(([, v]) => !v || typeof v !== "object").map(([k]) => k);
     assert.deepEqual([missing, Number.isFinite(w.monitor().seq), w.monitor().run], [[], true, 7], `(c) (rift's view holds each of them as he presses the ✕, its seq and run too: ${JSON.stringify(missing)} missing; seq ${w.monitor().seq}, run ${w.monitor().run})`);

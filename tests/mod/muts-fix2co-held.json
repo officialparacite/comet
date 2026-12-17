@@ -6,10 +6,10 @@
   "      // at the next row's end, 250 ms at the most.)\n"
  ],
  [
-  "FOH-1 the hold draws the dead rows only when the timer waiting was a death's (ececf260's rule: a dying window's or a bulb's loop's timer kept its \"no death\" through the hold) ((FIX-2Cz) re-aimed at the hold on any layout)",
+  "FOH-1 the hold draws the dead rows only when the timer waiting was a death's (ececf260's rule: a dying window's or a bulb's loop's timer kept its \"no death\" through the hold) ((FIX-2Cz) re-aimed at the hold on any layout) ((FIX-2Cz2) re-aimed: item 7 moved its line)",
   "main.js",
-  "        if (!this.lifeHolds().tree && this.deadOnBack(was?.[0] ?? -Infinity, true)) {",
-  "        if (death && !this.lifeHolds().tree && this.deadOnBack(was?.[0] ?? -Infinity, true)) {"
+  "        if ((!this.lifeHolds().tree || BACK_LAYOUTS.has(L)) && this.deadOnBack(was?.[0] ?? -Infinity, true)) {",
+  "        if (death && (!this.lifeHolds().tree || BACK_LAYOUTS.has(L)) && this.deadOnBack(was?.[0] ?? -Infinity, true)) {"
  ],
  [
   "FOH-2 the hold looks again every 250 ms, not at the next row's end (a row dying in it flickers up to 250 ms past its end, counted) ((FIX-2Cz) re-aimed at the hold on any layout)",

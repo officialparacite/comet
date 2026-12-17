@@ -66,9 +66,9 @@
   "if (r.parent != null) below.set(r.parent, e);"
  ],
  [
-  "LF11 the next moment blind to holds",
+  "LF11 the next moment blind to holds ((FIX-2Cz2) re-aimed: item 7 moved its line)",
   "life.js",
-  "if (!Number.isFinite(end) || heldIn(r, u) || end <= (u.after ?? -Infinity)) continue;",
+  "if (!Number.isFinite(end) || (heldIn(r, u) && !(u.aged > 0)) || end <= (u.after ?? -Infinity)) continue;",
   "if (!Number.isFinite(end) || end <= (u.after ?? -Infinity)) continue;"
  ],
  [

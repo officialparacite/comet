@@ -42,10 +42,10 @@
   "      this.runRetime();\n      this.runTickSoon(cx);\n"
  ],
  [
-  "FOR-7 the tick goes on while Herdr draws none of the copy (timers and writes for nobody)",
+  "FOR-7 the tick goes on while Herdr draws none of the copy (timers and writes for nobody) ((FIX-2Cz2) re-aimed: item 5 moved its line)",
   "main.js",
-  "      if (this.closed || !this.pic || this.offSeen()) return;\n      if (this.runRetime())",
-  "      if (this.closed || !this.pic) return;\n      if (this.runRetime())"
+  "      if (this.closed || !this.pic || this.offSeen()) return;\n      // ((FIX-2Cz, item 5) Folded since it was armed",
+  "      if (this.closed || !this.pic) return;\n      // ((FIX-2Cz, item 5) Folded since it was armed"
  ],
  [
   "FOR-8 the tick at every row's next second, not only the rows in view (the list's rows out of view ticking it)",

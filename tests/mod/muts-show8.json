@@ -246,9 +246,9 @@
   "        this.nav.offScreen(this.always ?? this.pic?.space?.always, cx);\n        if (this.pic) this.hidSpell = true;\n"
  ],
  [
-  "SM8-31 (DOCK-2C2, the review of MOD-2C2's finding 3) closeMine lets the picture go without alertsMoved",
+  "SM8-31 (DOCK-2C2, the review of MOD-2C2's finding 3) closeMine lets the picture go without alertsMoved ((FIX-2Cz2) re-aimed: item 4 moved its line) (a named equivalent since FIX-2Cz's item 4: closeMine's spaceLeft() then lets go of the memos alertsMoved lets go of there (alertsFor, countsFor, lifeFnL); show8 and cap2c 45 (c), whose WeakRefs see the old layout, picture and flow collected, pass without it)",
   "nav.js",
-  "      m.L = null;\n      // ((DOCK-2C2, the review of MOD-2C2's finding 3) The ⚠ memo lets the picture go with it, at once.)\n      m.alertsMoved();\n",
-  "      m.L = null;\n"
+  "      // ((DOCK-2C2, the review of MOD-2C2's finding 3) The ⚠ memo lets the picture go with it, at once.)\n      m.alertsMoved();\n      m.spaceLeft();\n",
+  "      // ((DOCK-2C2, the review of MOD-2C2's finding 3) The ⚠ memo lets the picture go with it, at once.)\n      m.spaceLeft();\n"
  ]
 ]
