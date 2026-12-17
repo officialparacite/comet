@@ -40,5 +40,35 @@
 "main.js",
 "return P === null ? whole : partLit(P, t); });",
 "return whole; });"
+],
+[
+"FXW2-7 (item 2) a hold never shown settled let go at a Row life change again (tabs.js take; m2d3h 5a: COMET_SUITE=m2d3h.mjs)",
+"tabs.js",
+"{ if (x.mAt === undefined && x.due === undefined) { x.loose = true; continue; }",
+"{ if (x.mAt === undefined && x.due === undefined) { this.prev.delete(p); continue; }"
+],
+[
+"FXW2-8 (item 2) a loose hold not settled by the merge (tabs.js shown; m2d3h 5b)",
+"tabs.js",
+"        if (w.loose) w.loose = false;\n        const r = merge(",
+"        const r = merge("
+],
+[
+"FXW2-9 (item 2) a loose hold not settled by the waits (tabs.js shown; m2d3h 5c)",
+"tabs.js",
+"{ if (w.loose) w.loose = false; if (w.due === undefined)",
+"{ if (w.due === undefined)"
+],
+[
+"FXW2-10 (item 2) was() replaces every hold, settled or not (tabs.js was)",
+"tabs.js",
+"    if (w0 !== undefined && !w0.loose) return;\n",
+"    if (w0 !== undefined && false) return;\n"
+],
+[
+"FXW2-11 (item 2) a never-settled hold kept through the change unmarked (tabs.js take; m2d3h 4, RVA-1)",
+"tabs.js",
+"{ x.loose = true; continue; }",
+"{ continue; }"
 ]
 ]

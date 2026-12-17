@@ -6,7 +6,7 @@
   "A close by hand records each program touching inside the folder now"
  ],
  [
-  "RVA-1 LiveCounts.take: a fresh take keeps truth's prev (tabs.js merge 5) (re-aimed TRACK-2C: its line changed) (re-aimed FIX-2Ce: its line changed) (re-aimed FIX-2Cw item 3: its line changed)",
+  "RVA-1 LiveCounts.take: a fresh take keeps truth's prev (tabs.js merge 5) (re-aimed TRACK-2C: its line changed) (re-aimed FIX-2Ce: its line changed) (re-aimed FIX-2Cw item 3: its line changed) (its check since FIX-2Cw2: m2d3h 4b, a fresh take by a log out of step; 4's Row life change keeps the holds now)",
   "tabs.js",
   "      if (rule) this.holdRule(life, floor); else this.prev.clear();\n",
   "      if (rule) this.holdRule(life, floor);\n"

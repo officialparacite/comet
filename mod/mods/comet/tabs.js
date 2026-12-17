@@ -268,7 +268,13 @@ export class LiveCounts {
       // for the files whose rows' lights still wait (holdOld, once the flow has taken the layout: main.js counts).)
       this.old = (this.vk ?? null) !== vk ? { by: this.by, prev: new Map(this.prev) } : null;
       if (rule) {
-        for (const [p, x] of this.prev) if (!(x.mAt !== undefined ? x.mAt > now : x.due > now)) this.prev.delete(p);
+        // ((FIX-2Cw2, item 2; REV-FIX-2Cw's issue 2) A hold never shown settled (no merge's next light, no due: the flow hasn't
+        // taken its layout yet) kept through the change too, marked LOOSE: let go, the fresh count counted the file at once,
+        // its light still to come counting as alive, so a press between a picture's count and the flow's take of its layout
+        // made ✏ count a file whose row was dark till its ripple landed (1.4 s in the review's check). Its first settled shown
+        // or merge clears the mark; while it's on, the file's next change replaces it (was), so it never counts the file as it
+        // was two changes back (m2d3h 4, RVA-1).)
+        for (const [p, x] of this.prev) { if (x.mAt === undefined && x.due === undefined) { x.loose = true; continue; } if (!(x.mAt !== undefined ? x.mAt > now : x.due > now)) this.prev.delete(p); }
         // ((FIX-2Cw, item 3) A new picture's changes in the same take kept as the log's way keeps them, by the counts before it.)
         if (log.n !== this.n && !again) { for (const p of log.gone) this.was(p, now); for (const t of log.changed) this.was(t.p, now); }
       }
@@ -353,8 +359,11 @@ export class LiveCounts {
   // ((MOD-2C4e) Path P's count before its change at NOW, kept once (the first while it's kept: the one its row still shows).)
   // ((ALERT-2Cc) And its entry then (e), for the ⚠ count of a held change (alarmShown).) ((FIX-2Cs, items 1-3) B: that entry
   // as counted (null: none), kept whatever else changes the record (asDrawn): the first state of litEntry's merge (shown).)
+  // ((FIX-2Cw2, item 2) A LOOSE one (kept through a Row life change before it was ever shown settled: take) replaced by the
+  // count now.)
   was(p, now) {
-    if (this.prev.has(p)) return;
+    const w0 = this.prev.get(p);
+    if (w0 !== undefined && !w0.loose) return;
     const x = this.by.get(p);
     this.prev.set(p, { at: now, ends: x === undefined || !x.on ? null : x.end.slice(), e: x === undefined || !x.on ? null : x.e, b: x === undefined ? null : x.e });
   }
@@ -374,6 +383,8 @@ export class LiveCounts {
       // flow.js ripple), so a newer toucher's touch waits for its own part. Null: every touch lit, as it is; undefined: no who
       // rows to go by, the rule below.)
       if (merge !== null && settled && w.b !== undefined) {
+        // ((FIX-2Cw2, item 2) Shown settled: no longer LOOSE.)
+        if (w.loose) w.loose = false;
         const r = merge(p, w.m !== undefined ? w.m : w.b);
         if (r === null) { this.prev.delete(p); continue; }
         if (r !== undefined) {
@@ -388,7 +399,7 @@ export class LiveCounts {
       }
       let at = waits !== null ? waits(p) : null;
       // (Held no longer than its light as first seen: a row whose light a newer touch puts off counts at the first.)
-      if (at !== null && settled) { if (w.due === undefined) w.due = at; else if (w.due < at) at = w.due; }
+      if (at !== null && settled) { if (w.loose) w.loose = false; if (w.due === undefined) w.due = at; else if (w.due < at) at = w.due; }
       if (at === null || !(at > now)) { if (settled) this.prev.delete(p); continue; }
       if (at < this.next) this.next = at;
       c ??= this.c.slice();

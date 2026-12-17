@@ -17,6 +17,11 @@
 //      rowlife.mjs g's) the chips' counts as the rows show them (LiveCounts.shown): a file written (its change kept, its
 //      layout not taken by the flow), the counts made afresh at a Row life change, then written again within 3 s while its
 //      light waits: it counts as the fresh take counted it, not as it was two changes back (not counted).
+//   5. ((FIX-2Cw2, item 2; REV-FIX-2Cw's issue 2) fails on 22e7624c) Row life raised after a picture is counted but before the
+//      flow takes its layout (a press during a staged picture's stages; its hold never shown settled): (a) a write whose row
+//      waits for its light (2 s) isn't counted till it lights, the waits' way (REV-FIX-2Cw's rvw-hold.mjs); (b) the same, the
+//      flow's merge settling the hold, then the file written again before its light: still not counted till its row lights;
+//      (c) as (b) the waits' way: counted from the first write's light (the hold's due, its row's first light).
 //   node tests/mod/m2d3h.mjs        (M2D3H_ONLY=n: one section; COMET_MOD=<a mod folder>: a planted bug's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -201,7 +206,73 @@ if (on(4)) {
   assert.deepEqual([atD.read, atD.write], [1, 1], `D: a.rs written again while its light waits counts as the fresh take counted it (written), not as it was two changes back (not counted): ${JSON.stringify(atD)}`);
   const atL = asShown(C.shown(s(4.1), () => null, true));
   assert.deepEqual([atL.read, atL.write], [1, 1], `(its light come: a.rs counted as the picture has it: ${JSON.stringify(atL)})`);
-  pass("4 (RVA-1): the chips' counts as the rows show them: after a fresh take (Row life changed), a file written again within 3 s while its light waits counts as the fresh take counted it, not as it was two changes back");
+  // ((FIX-2Cw2, item 2) (b) The same with the fresh take a log out of step (a number skipped: a relayout of the drawn picture
+  // after a staged one fed the newer), Row life unchanged: since FIX-2Cw's item 3 a Row life change keeps the holds (its own
+  // rule, take's RULE), so (a) no longer reaches RVA-1's line (prev.clear() at any other fresh take): RVA-1 survived m2d3h
+  // at 22e7624c (FIX-2Cw's run that "killed" it had its control killed too).)
+  {
+    const C2 = new TB.LiveCounts();
+    C2.take(pic(Y0), s(0), 10_000, log(1, [Y0]));
+    C2.take(pic(Y0, XB), s(0.5), 10_000, log(2, [XB]));
+    const CG = C2.take(pic(Y0, XB), s(2.2), 10_000, log(4, []));
+    assert.deepEqual([CG.read, CG.write], [1, 1], `(4b: a log out of step, afresh: a.rs's write counted: ${JSON.stringify(CG)})`);
+    C2.take(pic(Y0, XD), s(2.5), 10_000, log(5, [XD]));
+    const b = C2.shown(s(2.5), p => p === X ? s(4) : null, true) ?? { read: C2.c[0], write: C2.c[1] };
+    assert.deepEqual([b.read, b.write], [1, 1], `4b: after a fresh take by a log out of step, a.rs written again while its light waits counts as the fresh take counted it (written), not as it was two changes back: ${JSON.stringify(b)}`);
+  }
+  pass("4 (RVA-1): the chips' counts as the rows show them: after a fresh take (Row life changed, or a log out of step), a file written again within 3 s while its light waits counts as the fresh take counted it, not as it was two changes back");
+}
+
+// ---- 5. a Row life press after a picture is counted but before the flow takes its layout: the file waits uncounted till its -
+// ---- light (REV-FIX-2Cw's issue 2) ---------------------------------------------------------------------------------------
+// (take let go of a hold made at a picture's count that no settled shown had yet given a light (main.js counts asks shown only
+// once the flow took the layout), and the fresh count counted the file at once, its light still to come counting as alive: ✏
+// counted vim's write 1.4 s before its row lit.)
+if (on(5)) {
+  const T = 1_800_000_000_000, s = x => T + x * 1000, X = "src/a.rs", Y = "README.md";
+  const e = (path, who) => ({ path, did: who.at(-1)[1], last: Math.max(...who.map(w => w[3])), score: 1, who });
+  const pic = (...files) => ({ comet: 1, kind: "picture", seq: 1, at: 0, files, outside: [] });
+  const log = (n, changed) => ({ ix: 7, n, dup: false, changed: changed.map(x => ({ p: x.path, e: x })), gone: [] });
+  const out = {};
+  for (const v of ["a", "b", "c"]) {
+    const C = new TB.LiveCounts(), Y0 = e(Y, [["cat", "read", 1, s(0)]]), asShown = x => x ?? { read: C.c[0], write: C.c[1] };
+    // (The lights: vim's write at 0.5 s lights at 2 s, its write at 1 s ((b)) at 2.5 s, as their ripples arrive.)
+    C.lit = (p, t) => p === X && t === s(0.5) ? s(2) : p === X && t === s(1) ? s(2.5) : t;
+    C.take(pic(Y0), s(0), 10_000, log(1, [Y0]));
+    const XB = e(X, [["vim", "write", 1, s(0.5)]]);
+    C.take(pic(Y0, XB), s(0.5), 10_000, log(2, [XB]));
+    // (Row life raised at 0.6 s, before the flow took the layout of 0.5 s's picture.)
+    C.take(pic(Y0, XB), s(0.6), 15_000, log(3, []), s(0.6) - 10_000);
+    const seen = [];
+    if (v === "a") {
+      // (The flow takes the layout: settled shown calls while the row waits for its light (2 s), then lit.)
+      const waits = p => p === X ? s(2) : null;
+      for (const at of [0.62, 1.0, 1.5, 1.99]) seen.push([at, asShown(C.shown(s(at), waits, true)).write, 0]);
+      seen.push([2.1, asShown(C.shown(s(2.1), () => null, true)).write, 1]);
+    } else if (v === "c") {
+      // ((c) The waits' way, the file written again at 1 s before its light: its hold, shown settled at 0.62 s, is the one its row
+      // still shows; the second write's row lights at 2.5 s.)
+      seen.push([0.62, asShown(C.shown(s(0.62), p => p === X ? s(2) : null, true)).write, 0]);
+      const XC = e(X, [["vim", "write", 1, s(1)]]);
+      C.take(pic(Y0, XC), s(1), 15_000, log(4, [XC]), s(0.6) - 10_000);
+      for (const at of [1.0, 1.5, 1.95]) seen.push([at, asShown(C.shown(s(at), p => p === X ? s(2.5) : null, true)).write, 0]);
+      seen.push([2.1, asShown(C.shown(s(2.1), p => p === X ? s(2.5) : null, true)).write, 1]);
+    } else {
+      // (The flow's merge (main.js litMerge) for X: nothing of vim's lit before its light, the entry as counted before (B);
+      // every touch lit at its light (null).)
+      let clock = s(0.62);
+      const merge = (p, b) => { if (p !== X) return null; const tn = Math.max(...(C.by.get(X)?.e?.who ?? []).map(w => w[3])), at = C.lit(X, tn); return at > clock ? { e: b, at } : null; };
+      seen.push([0.62, asShown(C.shown(s(0.62), p => p === X ? s(2) : null, true, merge)).write, 0]);
+      const XC = e(X, [["vim", "write", 1, s(1)]]);
+      C.take(pic(Y0, XC), s(1), 15_000, log(4, [XC]), s(0.6) - 10_000);
+      for (const at of [1.0, 1.5, 2.2, 2.45]) { clock = s(at); seen.push([at, asShown(C.shown(s(at), p => p === X ? s(2.5) : null, true, merge)).write, 0]); }
+      clock = s(2.6); seen.push([2.6, asShown(C.shown(s(2.6), () => null, true, merge)).write, 1]);
+    }
+    out[v] = seen;
+    const off = seen.filter(([, got, want]) => got !== want);
+    assert(!off.length, `5${v}: Row life raised before the flow took the write's layout: ✏ counts vim's write only once its row lights (${seen.map(([at, got]) => `${at} s: ✏${got}`).join(", ")}; 22e7624c: ✏1 from 0.62 s)`);
+  }
+  pass(`5 (REV-FIX-2Cw's issue 2): Row life raised after a picture's count but before the flow takes its layout: ✏ counts the waiting file only once its row lights, by the waits (${out.a.map(([at, got]) => `${at} s ✏${got}`).join(", ")}) and by the merge, the file written again before its light (${out.b.map(([at, got]) => `${at} s ✏${got}`).join(", ")}), and by the waits so (${out.c.map(([at, got]) => `${at} s ✏${got}`).join(", ")})`);
 }
 
 console.log(`${passed} passed`);
