@@ -2603,6 +2603,88 @@ if (on("runtime")) {
     assert(idle(F2) && idle(F4), `(folded) slid back, then narrowed again, its box at 0 px the tick stops, 3 s each: armed ${F2.arms} and ${F4.arms} times, ${F2.due === null && F4.due === null ? "waiting for nothing" : "waiting"}, the Inspector drawn ${F2.draws} and ${F4.draws} times for ${F2.refreshes} and ${F4.refreshes} refreshes`);
     pass(`(FIX-2Cz) a docked pane 565 px wide (the process Inspector folded into its strip): no run-time tick while it's drawn 0 px wide (armed 0 times in 4 s); slid out, a column at 1000 px, and while its box narrows back (${N1.ms} and ${N2.ms} ms), every running time true at each of ${judged} frames shown (the first slid out too), on the tick (armed ${F1.arms} and ${F3.arms} times in 3 s); folded again, the tick stops`);
   }
+  // ((FIX-2Cz, item 6; REV-FIX-2Co's issue 6) Two cases no check covered, each with the four times running as above.
+  // "own-hidden" (RV-3): comet's own layout, 1600x1000 (the process Inspector a column), its window hidden 2.5 s: its tick
+  // stops (nothing written, not armed again), and the window shown again, the first frame draws every time true and the
+  // tick goes on. The review's RV-3 (the tick's stop off screen for docked panes only) wrote the times on in a hidden window.
+  // "picked" (RV-4): a docked pane 900 px wide, cargo picked (its row clicked): the process Inspector's head draws its run
+  // time (insp-head-time), its run at every frame for 4 s, on the tick. The review's RV-4 (a picked process left out of
+  // runRows) left it a second late until the layout's own refresh.)
+  for (const key of ["own-hidden", "picked"]) {
+    if (process.env.POLISH_RUNTIME && process.env.POLISH_RUNTIME !== key) continue;
+    const own = key === "own-hidden";
+    let pn = 0;
+    const proc = (id, name, o = {}) => ({ id, pid: o.pid ?? 500 + (++pn), name, argv: o.argv ?? [name], argc: 1, terminal: o.terminal ?? "w1:p1", tab: 1, agent: o.agent ?? null, parent: o.parent ?? null,
+      running: true, started: o.started, ended: null, count: 1, at: o.at ?? null, trail: o.trail ?? [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0,
+      written_out: 0, last30: Z30(), outside: false });
+    const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+    const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+    const w = await world({ pics: [], history: "off", size: own ? [1600, 1000] : [900, 700], ...(own ? { shared: { layout: "comet" } } : { props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } }) });
+    const m = w.monitor(), T0 = H().clock;
+    const pic = (T, seq, n) => {
+      const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]), reads = [["1@1/kiro/cargo", "Cargo.toml", T - 300], ["1@1/kiro/cargo/rustc", "src/lib.rs", T - 200]];
+      const procs = [proc("2@1/nvim", "nvim", { pid: 400, started: T0 - 300_137, at: touches.at(-1)[0], trail: touches, files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]) }),
+        proc("1@1/kiro", "kiro", { agent: "kiro", started: T0 - 900_611, terminal: "w1:p2" }),
+        proc("1@1/kiro/cargo", "cargo", { parent: "1@1/kiro", terminal: "w1:p2", started: T0 - 41_289, argv: ["cargo", "build"], at: "Cargo.toml", trail: [["Cargo.toml", T - 300]], places: [["Cargo.toml", "read", T - 300]] }),
+        proc("1@1/kiro/cargo/rustc", "rustc", { parent: "1@1/kiro/cargo", terminal: "w1:p2", started: T0 - 7_853, argv: ["rustc", "--crate-name=a"], at: "src/lib.rs", trail: [["src/lib.rs", T - 200]], places: [["src/lib.rs", "read", T - 200]] })];
+      return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs,
+        files: [...touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [["2@1/nvim", "write", 1, t]] })), ...reads.map(([id, p, t]) => ({ path: p, did: "read", last: t, score: 1, who: [[id, "read", 1, t]] }))],
+        outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+    };
+    await w.frame(100);
+    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    // (Each running time drawn, the list's or the picked one's head, against its run now: [what, drawn, true].)
+    const judge = () => {
+      const now = m.now(), byId = new Map((m.pic?.procs ?? []).map(p => [String(p.id), p])), out = [];
+      for (const n of w.tree().all) {
+        const id = String(S.idOf(n) ?? "");
+        const pr = id.startsWith("insp-time:") ? byId.get(id.slice(10)) : id === "insp-head-time" && m.D?.kind === "proc" ? byId.get(String(m.D.id)) : null;
+        if (pr?.running) out.push([id === "insp-head-time" ? `${pr.name}'s head` : pr.name, text(n).trim(), LK.clock(now - pr.started)]);
+      }
+      return out;
+    };
+    const IV = m.insp?.view, insps = () => H().renders.get(IV) ?? 0, bad = [];
+    let frames = 0;
+    const run = async (ms, tag) => { const t0 = H().clock; while (H().clock - t0 < ms) { await w.frame(16); if (w.rendered?.drawn === false) continue; frames++; for (const [what, d, want] of judge()) if (d !== want) bad.push(`(${key}) ${tag} +${H().clock - t0} ms: ${what} drawn ${d}, its run ${want}`); } };
+    if (own) {
+      assert.deepEqual([m.form, m.list.geo().procs.column, judge().length], ["layout", true, 4], `(${key}) (comet's own layout, the process Inspector a column, four times drawn)`);
+      await run(2000, "shown");
+      // (Its window hidden 2.5 s: the times written and the tick armed counted.)
+      let hidden = false, hiddenRetimes = 0;
+      { const rr = m.runRetime; m.runRetime = function (...a) { if (hidden) hiddenRetimes++; return rr.apply(this, a); }; }
+      H().win = { visible: false };
+      hidden = true;
+      await S.settle();
+      const g0 = m.runGen ?? 0;
+      for (let t = 0; t < 2500; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+      const hiddenArms = (m.runGen ?? 0) - g0, hiddenDue = m.runDue ?? null;
+      hidden = false;
+      H().win = {};
+      await S.settle();
+      w.draw();
+      for (const [what, d, want] of judge()) if (d !== want) bad.push(`(${key}) the window shown again, its first frame: ${what} drawn ${d}, its run ${want}`);
+      const r0 = insps();
+      await run(3000, "shown again");
+      const backDraws = insps() - r0;
+      noErrors(w);
+      assert.deepEqual([hiddenRetimes, hiddenArms], [0, 0], `(${key}) comet's own layout in a hidden window, 2.5 s: its run times' tick wrote ${hiddenRetimes} times and was armed ${hiddenArms} times (${hiddenDue === null ? "waiting for nothing" : "waiting"}): it stops while Herdr draws no frame`);
+      assert.deepEqual(bad.slice(0, 6), [], `(${key}) at each of ${frames} frames drawn and on the first frame the window is shown again, each running time is its run (${bad.length} off)`);
+      assert(backDraws >= 8, `(${key}) shown again the tick goes on: the Inspector drawn ${backDraws} times in 3 s for four times`);
+      pass(`(FIX-2Cz) comet's own layout in a hidden window: the run times' tick wrote nothing and was armed 0 times in 2.5 s; shown again, every running time true from its first frame (${frames} frames judged), the tick on (drawn ${backDraws} times in 3 s)`);
+    } else {
+      await w.click("insp-proc:1@1/kiro/cargo");
+      await w.frame(16);
+      const J0 = judge();
+      assert.deepEqual([m.D?.kind, String(m.D?.id), J0.map(x => x[0])], ["proc", "1@1/kiro/cargo", ["cargo's head"]], `(${key}) (cargo picked: the process Inspector's head draws its run time: ${JSON.stringify(J0)})`);
+      const r0 = insps();
+      await run(4000, "picked");
+      const pickedDraws = insps() - r0;
+      noErrors(w);
+      assert.deepEqual(bad.slice(0, 6), [], `(${key}) cargo picked, at each of ${frames} frames its time in the process Inspector's head is its run (${bad.length} off)`);
+      assert(pickedDraws >= 4 && pickedDraws <= 4 * 2 + 4, `(${key}) the head's time on the tick: the Inspector drawn ${pickedDraws} times in 4 s (about once a second, with the layout's own refreshes)`);
+      pass(`(FIX-2Cz) a picked running process (cargo): its run time in the process Inspector's head true at each of ${frames} frames for 4 s, on the tick (the Inspector drawn ${pickedDraws} times)`);
+    }
+  }
 }
 
 console.log(`${passed} passed`);

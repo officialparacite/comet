@@ -542,6 +542,12 @@ LIST_SUITES["muts-fix2co-held.json"] = "polish2c.mjs"
 # too, nothing written off screen (main.js runRows, runRetime, runTickSoon; drawnAgain, awayDraw): polish2c.mjs
 # (POLISH_ONLY=runtime).)
 LIST_SUITES["muts-fix2co-runtime.json"] = "polish2c.mjs"
+# ((FIX-2Cz, item 6; REV-FIX-2Co's issue 6) Its fixes no check covered, the review's planted bugs: comet's own layout following
+# a mark moved while the window is hidden (main.js loopCheck's follow): cap2c.mjs 11 (CAP2C_ONLY=11); that layout's run-time
+# tick stopping in a hidden window and a picked process's run time on the tick (main.js the tick's firing, runRows):
+# polish2c.mjs "runtime" (POLISH_ONLY=runtime; POLISH_RUNTIME=own-hidden or picked for one case).)
+LIST_SUITES["muts-fix2cz-follow.json"] = "cap2c.mjs"
+LIST_SUITES["muts-fix2cz-tick.json"] = "polish2c.mjs"
 # ((FIX-2Cz, item 1; REV-FIX-2Co's issue 5) Rows whose life runs out while a hold (his wheel, a staged take) keeps their death's
 # layout away, on any layout: drawn dead as each ends and out of the counts, the dead draws batched; a staged layout committed
 # with rows dead in its stages read as of now (main.js lifeTimer's hold, deadOnBack's ANY, deadLaid; tabs.js LiveCounts.take's

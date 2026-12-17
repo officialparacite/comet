@@ -1,0 +1,20 @@
+[
+ [
+  "FZK-0 comment only (must survive)",
+  "main.js",
+  "  // (Each run time D shows written as of NOW; whether one changed.)\n",
+  "  // (Each run time D shows written as of NOW; whether one has changed.)\n"
+ ],
+ [
+  "FZK-1 the review's RV-3, re-aimed (item 5 put the fold's look after it): the run times' tick stops off screen for docked panes only (comet's own layout ticks on in a hidden window)",
+  "main.js",
+  "      if (this.closed || !this.pic || this.offSeen()) return;\n      // ((FIX-2Cz, item 5) Folded since it was armed",
+  "      if (this.closed || !this.pic || (this.form === \"pane\" && this.offSeen())) return;\n      // ((FIX-2Cz, item 5) Folded since it was armed"
+ ],
+ [
+  "FZK-2 the review's RV-4: a picked running process's time (the process Inspector's head) not on the tick",
+  "main.js",
+  "    else if (D.kind === \"proc\") add(D);\n",
+  ""
+ ]
+]

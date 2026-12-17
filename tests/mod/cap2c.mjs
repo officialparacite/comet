@@ -409,6 +409,23 @@ if (on()) {
     assert(!m.book?.holds && !m.feed && !m.looping, `${way}, ${before} ms: no Book holding a picture, no Feed, no loop (${[m.book?.holds, Boolean(m.feed), m.looping]})`);
     noErrors(w);
   }
+  // ((FIX-2Cz, item 6; REV-FIX-2Co's issue 6) Comet's own layout in a hidden window, the mark moved to api (RAM's icon, say):
+  // within a second (its 1 s check, main.js loopCheck) it shows api while Herdr draws none of it, and the window shown again,
+  // its first frame lights api's tab, not rift's. The review's RV-1 (that follow for docked panes only) left it on rift until
+  // its next render, whose frame lit rift's tab and drew rift's rows.)
+  {
+    const w = await layoutWith({ mark: { space: RIFT, at: 1 } }), m = w.monitor(), H = w.h;
+    const lit = () => w.tree().all.map(n => S.idOf(n)).filter(x => typeof x === "string" && x.startsWith("top-tab-live:")).map(x => x.slice(13));
+    assert.deepEqual([m.form, m.space?.id, lit()], ["layout", RIFT, [RIFT]], "(the layout shows rift, its tab lit)");
+    H.win = { visible: false };
+    S.setShared("comet.mark", { space: "sp2", at: Date.now() });
+    for (let i = 0; i < 75; i++) { await S.settle(); await S.advance(16); await S.settle(); }
+    assert.equal(m.space?.id, "sp2", "comet's own layout in a hidden window: within a second it shows api, the space marked now, while Herdr draws none of it");
+    H.win = {};
+    w.draw();
+    assert.deepEqual(lit(), ["sp2"], "the window shown again: its first frame lights api's tab, not rift's");
+    noErrors(w);
+  }
   // Q (or a tab's ✕, RAM's Clear) closed api first: comet.open no longer lists it, then the point goes: no second close.
   const w = await layoutWith(LONE), { v: lone } = await loneCopy(w);
   const open = w.h.shared.get("comet.open");

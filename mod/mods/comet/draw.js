@@ -1153,7 +1153,8 @@ export function inspector(D, act, w, o = {}) {
   const head = (color, running, title, right) => h_flex().h(INSP_HEAD).flex_none().items_center().gap(10 * U)
     .child(dotOf(color, running, INSP_HEAD_DOT))
     .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_TITLE).font_weight(700).text_color(FG).child(fit(title, INSP_TITLE, inner - 120 * U)))
-    .when(Boolean(right), el => el.child(div().flex_none().text_size(INSP_RIGHT).font_weight(600).text_color(color).child(right)));
+    // ((FIX-2Cz, item 6) Its words at the right (a picked process's run time) named, for the checks that read them.)
+    .when(Boolean(right), el => el.child(div().id("insp-head-time").flex_none().text_size(INSP_RIGHT).font_weight(600).text_color(color).child(right)));
   if (!D || D.kind === "space") {
     // ((FP) Whole Mac: the track answer's why, a warning icon in the head.)
     // ((P1) Tree mode: the videos' head, `◎ N` (how many run) at 14 px over a thin line, no label under it: chrome.js.)
