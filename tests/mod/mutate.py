@@ -497,6 +497,9 @@ LIST_SUITES["muts-fix2cx-left.json"] = "track2c.mjs"
 # (muts-fix2cl-guard.json) and FXI-6 (muts-fix2ch-init.json) retired with why (muts-fix2cx-retired.json): a round asks a terminal on
 # again only when a view with no round of its own running asks it on during the offs.)
 LIST_SUITES["muts-fix2cx-sent.json"] = "fix2ch.mjs"
+# ((FIX-2Cx3, item 1; REV-FIX-2Cx's issue 1) His untrack (the chip's ✕) ends the layout's kept track of the space whatever terminal
+# it names (nav.js leftUntrack: track2c.mjs 38 ut2; RAM's half, its comet.js leftUntrack, is RAM's RX-8 and track2c 38 ru2).)
+LIST_SUITES["muts-fix2cx3-untrack.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

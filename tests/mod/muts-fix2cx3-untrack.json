@@ -1,0 +1,20 @@
+[
+ [
+  "FX3A-0 comment only (must survive)",
+  "nav.js",
+  " * untrack of that one left the layout's own, which the layout following the mark back tracked again (the review's probe 90). */\n",
+  " * untrack of that one left the layout's own, which the layout coming back with the mark tracked again (the review's probe 90). */\n"
+ ],
+ [
+  "FX3A-1 his untrack ends the layout's kept track only when it names the untracked terminal (654b4c65's: a pane had tracked T1 since, and the layout back on rift tracked T3 again: 38ut2)",
+  "nav.js",
+  "  if (!r?.track) return;\n  leftWrite({ ...leftSpaces(), [t.space]: { ...r, track: null } });\n",
+  "  if (!r?.track || r.track.terminal !== t.terminal) return;\n  leftWrite({ ...leftSpaces(), [t.space]: { ...r, track: null } });\n"
+ ],
+ [
+  "FX3A-2 his untrack drops the layout's kept record of the space whole (its narrowing lost with its track: 38ut, ut2)",
+  "nav.js",
+  "  if (!r?.track) return;\n  leftWrite({ ...leftSpaces(), [t.space]: { ...r, track: null } });\n",
+  "  if (!r?.track) return;\n  leftWrite({ ...leftSpaces(), [t.space]: null });\n"
+ ]
+]

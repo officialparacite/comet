@@ -283,10 +283,12 @@ export function leftBack(id, { tracked = false, token = null } = {}) {
   if (!r || panesOn(id, token)) return;
   if (tracked && r.track && !trackOf()) setShared(TRACK, r.track);
 }
-/** ((FIX-2Cx, item 5 (c)) His untrack of track T (the chip's ✕ on a comet copy): the layout's kept track of T's space goes too. */
+/** ((FIX-2Cx, item 5 (c)) His untrack of track T (the chip's ✕ on a comet copy): the layout's kept track of T's space goes too.
+ * ((FIX-2Cx3, item 1; REV-FIX-2Cx's issue 1) Whatever terminal it names: a pane there may have tracked another since, and his
+ * untrack of that one left the layout's own, which the layout following the mark back tracked again (the review's probe 90). */
 export function leftUntrack(t) {
   const r = t ? leftOf(t.space) : null;
-  if (!r?.track || r.track.terminal !== t.terminal) return;
+  if (!r?.track) return;
   leftWrite({ ...leftSpaces(), [t.space]: { ...r, track: null } });
 }
 /** ((FIX-2Cx, item 5 (c)) The living layout following the mark to no space (its Q or ✕, RAM's Clear or Close every comet): every
