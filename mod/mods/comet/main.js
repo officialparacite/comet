@@ -4842,7 +4842,7 @@ export class Monitor {
       // ((FIX-2Cv2, item 4; REV-FIX-2Cv's issue 8) Its words name what sets the cap: the setting (flowTake: comet.safety, on
       // unless false) by its path as the settings window draws it, not the step the hint line calls "Safety limit on" and
       // "off", so after "Safety limit off: …" they no longer read "(64 at most while the Safety limit is on)". Short enough
-      // to show whole in RAM's 565 px pane (57 characters at most there: the line holds 64; it holds 61 at 540 px); the old
+      // to show whole in RAM's 565 px pane (54-59 characters for +1 to +9,999; it holds 64 there, 61 at 540 px); the old
       // 143 were cut there after "their cables aren't d…".)
       case "flow-capped": { const n = Number(this.flow?.capped) || 0;
         return { text: `${num(n)} ${n === 1 ? "cable" : "cables"} not drawn: Settings \u203a Map \u203a Safety limit is on` }; }
