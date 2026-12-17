@@ -1160,8 +1160,12 @@ export class Monitor {
       // 38f). Nothing written when RAM's Clear calmed the place since this copy took it (nav.js clearedUnder: a Clear the living layout
       // never drew, RAM's next mark landing in the same turn): the Clear wins and its stamp stays. Before, a pick changed since the
       // last write was written over it too.)
+      // ((FIX-2Cx5, item 2; the lead's rule: RAM's Clear leaves the space plain, its track included) Nor anything kept for that space in
+      // comet.left then: the late follow kept the track it drew there, and with nothing narrowed its record matched the plain place,
+      // so no void dropped it and the layout following RAM's next mark back tracked "&3 sleep 10" from before the Clear (FIX-2Cx4's
+      // probe b; RAM stamps a place comet never wrote at its Clear since, so the Clear can be told).)
       const cleared = this.form !== "pane" && Boolean(this.space && !this.space.missing && id) && this.nav.clearedUnder();
-      if (this.form !== "pane" && this.space && !this.space.missing && id && id !== this.space.id) layoutWent(this.space.id, this.nav.place(), this.trackRaw ?? null);
+      if (this.form !== "pane" && this.space && !this.space.missing && id && id !== this.space.id && !cleared) layoutWent(this.space.id, this.nav.place(), this.trackRaw ?? null);
       if (this.form !== "pane" && !id) leftClosed();
       if (this.space && !this.space.missing && id && !cleared) { if (this.form !== "pane" && !panesOn(this.space.id)) this.nav.saved = null; this.nav.save(); }
       this.canvas.save();

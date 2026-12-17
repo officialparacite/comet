@@ -6,9 +6,9 @@
   "// narrowing of each space it followed the mark away from, kept per space next to that space's shared place: shared comet.left {at,\n"
  ],
  [
-  "FXW-1 the layout's follow keeps no record of the space it leaves (the review's probe 90 live: plain after a pane's end there)",
+  "FXW-1 the layout's follow keeps no record of the space it leaves (the review's probe 90 live: plain after a pane's end there) (re-aimed FIX-2Cx5: its line changed)",
   "main.js",
-  "      if (this.form !== \"pane\" && this.space && !this.space.missing && id && id !== this.space.id) layoutWent(this.space.id, this.nav.place(), this.trackRaw ?? null);\n",
+  "      if (this.form !== \"pane\" && this.space && !this.space.missing && id && id !== this.space.id && !cleared) layoutWent(this.space.id, this.nav.place(), this.trackRaw ?? null);\n",
   ""
  ],
  [

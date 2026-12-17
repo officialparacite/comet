@@ -542,6 +542,11 @@ LIST_SUITES["muts-fix2cx4-stamp.json"] = "track2c.mjs"
 # track2c.mjs 38 y1, y3, y4; w1 guards it; y3 and w1 need RAM_DIR). TK-59 (muts-track2c.json) and DOCK-2C3's "a move forgets to
 # write the old space's place" (muts-dock2c-b2.json) re-aimed: their line changed.)
 LIST_SUITES["muts-fix2cx5-save.json"] = "track2c.mjs"
+# ((FIX-2Cx5, item 2; FIX-2Cx4's edge (b)) The late follow keeps nothing for a space RAM's Clear calmed under it (main.js follow's
+# layoutWent: track2c.mjs 38y5, 38w1; y6 guards it; all three need RAM_DIR). RAM making the cleared space's place, stamped, when comet
+# wrote none (its comet.js calmPlaces' MAKE) is RAM's RX-16 and RX-17. FX4B-3 (muts-fix2cx4-calm.json) retired as equivalent, with why
+# (muts-fix2cx-retired.json): no record is written beside a stamp newer than its take now, so its age test decides nothing.)
+LIST_SUITES["muts-fix2cx5-kept.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

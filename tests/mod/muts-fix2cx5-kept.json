@@ -1,0 +1,14 @@
+[
+ [
+  "FX5B-0 comment only (must survive)",
+  "main.js",
+  "      // comet.left then: the late follow kept the track it drew there, and with nothing narrowed its record matched the plain place,\n",
+  "      // comet.left then: the late follow kept the track it drew there, and with nothing narrowed its record equalled the plain place,\n"
+ ],
+ [
+  "FX5B-1 the late follow keeps what it drew for a space RAM's Clear calmed under it (7a32d6e0's: with nothing narrowed its record matched the plain place, no void dropped it, and the layout following RAM's mark back tracked T3: 38y5; 38w1's late record)",
+  "main.js",
+  "id !== this.space.id && !cleared) layoutWent(",
+  "id !== this.space.id) layoutWent("
+ ]
+]

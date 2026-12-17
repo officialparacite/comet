@@ -16,11 +16,5 @@
   "nav.js",
   "  if (r && (calmed(p) !== p || !p[CALMED] || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;\n",
   "  if (r && (calmed(p) !== p || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;\n"
- ],
- [
-  "FX4B-3 comet.left's kept narrowing voided only by a stamp newer than the record (the layout's late follow after RAM's Clear kept T3: 38w1 tracks it again)",
-  "nav.js",
-  "  if (r && (calmed(p) !== p || !p[CALMED] || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;\n",
-  "  if (r && (calmed(p) !== p || !(Number(p[CALMED]) > Number(r.at)) || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;\n"
  ]
 ]
