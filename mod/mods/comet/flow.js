@@ -346,6 +346,8 @@ export class Flow {
     // ((FIX-2Ci, item 4) The touches unpark gave back to the take under way (take: BACK).)
     this.backT = null;
     // ((FIX-2Cm, item 1) The lights a hand-over replaced since the last drawn frame (hand): path -> {t, at} as it was.)
+    // ((FIX-2Cp, item 3) {r: that light, by: the process it was the touch of, t: the touch whose light replaced it}, kept past
+    // a frame while still the path's, for that process's return (take).)
     this.litWas = null;
     // ((FIX-2Ce, item 1) The processes whose touch makes each row wait (WAIT_BY: key -> Set of ids, beside `waiting`) or
     // holds its light (LIGHT_BY, beside `lights`), so a turn lets go only of what no process it keeps holds.)
@@ -461,7 +463,17 @@ export class Flow {
     this.takeIds = seen; this.takeTk = tk; this.turn = turn;
     // ((FIX-2Ce, item 1) What a take since the last drawn frame let go of, back first (another space: let go for good); the
     // filter below and the wiring let go of it again for a process this take doesn't show either.)
-    if (spaceNew) { this.parked.clear(); this.parkedR = null; } else this.unpark(now);
+    if (spaceNew) { this.parked.clear(); this.parkedR = null; this.litWas = null; } else this.unpark(now);
+    // ((FIX-2Cp, item 3; REV-FIX-2Cm's issue 4, probe 102) A process back at a turn (FRESH) has the lights a hand-over took from
+    // its touches put back (hand's LIT_WAS), while each path's light is still the one handed and its own is kept (LIT_KEEP_MS):
+    // its touches live their Row life from their own lights, as had the view never been narrowed. The rest kept while still
+    // the path's, let go once a newer touch's light or the keeping's end replaced them.)
+    if (this.litWas?.size) for (const [p, x] of [...this.litWas]) {
+      const cur = this.lit.get(p), still = cur !== undefined && cur.t === x.t && x.r.at + LIT_KEEP_MS >= now;
+      if (still && !(turn !== null && turn.fresh.has(x.by))) continue;
+      if (still) { this.lit.set(p, x.r); this.relit.add(p); }
+      this.litWas.delete(p);
+    }
     // ((TRACK-2C) A narrowed view (L.lens with its target, lens.js narrowLens): the ripples, sparks and held touches of a
     // process outside its target end at once, as its cable does, so nothing of it moves on the tree from the layout the
     // narrowing starts with.) ((FIX-2Ce, item 1) Those of a process the last drawn frame showed parked till a frame draws.)
@@ -473,7 +485,7 @@ export class Flow {
         // ((FIX-2Ci, item 1; REV-FIX-2Ce's issue 1) A ripple of a process the narrowing leaves out hands the row's light on to
         // the touches it stood for of the processes the view shows (hand), so their row waits for them as it waited.)
         // ((FIX-2Cm, item 3) Each at its own part's light.)
-        for (const r of this.ripples) if (!mine(r) && !r.mid && r.also && lastOf(r) > now) for (const a of r.also) if (P.has(a.id) && alsoAt(r, a) > now) this.hand(r.key, a, alsoAt(r, a), now);
+        for (const r of this.ripples) if (!mine(r) && !r.mid && r.also && lastOf(r) > now) for (const a of r.also) if (P.has(a.id) && alsoAt(r, a) > now) this.hand(r.key, a, alsoAt(r, a), now, r.by);
         const out = this.ripples.filter(r => !mine(r) && seenThen(r.by)), outS = this.sparks.filter(r => !mine(r) && seenThen(r.by));
         if (out.length || outS.length) { const R = this.parkedR ??= { ripples: [], sparks: [], held: [] }; R.ripples.push(...out); R.sparks.push(...outS); }
         this.ripples = this.ripples.filter(mine); this.sparks = this.sparks.filter(mine); this.changed = true;
@@ -644,7 +656,7 @@ export class Flow {
           if (rr) { if (a.pr.id !== rr.by) this.alsoOn(rr, { id: a.pr.id, path: a.path, t: a.t, at: Math.max(rr.start + RIPPLE_MS, this.landOf(a.pr.id, now)), t0: t0Of(t.row.key, a.pr.id) }, now); continue; }
           // ((FIX-2Cm, item 3) Past the caps (no ripple: one light a row), the row's light no sooner than its cable lands either.)
           if (arr === null) { const l = this.lights.get(t.row.key), la = this.landOf(a.pr.id, now); if (l > now || la > now) this.lightLater(t.row.key, Math.max(l ?? -Infinity, la), a.pr.id); continue; }
-          this.hand(t.row.key, { id: a.pr.id, path: a.path, t: a.t }, arr, now, false);
+          this.hand(t.row.key, { id: a.pr.id, path: a.path, t: a.t }, arr, now);
         }
       };
       for (const t of list) {
@@ -784,7 +796,7 @@ export class Flow {
       if (by) { by.delete(a.id); if (!by.size) { this.lightBy.delete(r.key); this.lights.delete(r.key); } }
       // ((FIX-2Cm, item 1) And the path's light as it was before the hand-over.)
       const lw = this.litWas?.get(a.path);
-      if (lw !== undefined) { this.litWas.delete(a.path); this.lit.set(a.path, lw); this.relit.add(a.path); }
+      if (lw !== undefined) { this.litWas.delete(a.path); this.lit.set(a.path, lw.r); this.relit.add(a.path); }
     }
     if (ss.length) { const keys = new Set(this.sparks.map(s => s.key)); this.sparks = [...this.sparks, ...ss.filter(s => !keys.has(s.key))]; this.changed = true; }
     if (R.held.length) this.held = [...this.held, ...R.held];
@@ -815,17 +827,20 @@ export class Flow {
   // that held it stood for (that ripple gone with its own process, or a fresh one's drawn only at a turn): as that ripple
   // would arrive (ARR), and no sooner than A's own cable lands. Kept in HANDED till a frame draws, so a ripple put back
   // before then (unpark) takes its light back.)
-  hand(key, a, arr, now) {
+  hand(key, a, arr, now, by = null) {
     const at = Math.max(arr, this.landOf(a.id, now));
     if (!(at > now)) return;
     this.lightLater(key, at, a.id);
     // ((FIX-2Cm, item 1; REV-FIX-2Ci's issue 1) Its Row life from that light: the path's kept light is the newest touch's, the
     // leaving one's (litSet keeps no older touch), so the staying touch lived from its own time, up to a second before its row
     // lit (at Row life 0.5 s rg's read of src/plain.rs was never drawn lit). The leaving touch's light kept aside (LIT_WAS)
-    // till a frame draws, put back should that ripple be put back (unpark).)
+    // till a frame draws, put back should that ripple be put back (unpark).) ((FIX-2Cp, item 3; REV-FIX-2Cm's issue 4, probe
+    // 102) Kept after a frame too, with its process (BY: the leaving ripple's), and put back when that process comes back at a
+    // turn while the path's light is still the one handed (take): "rg" typed and cleared after a frame, ssh's write lived its
+    // Row life from rg's light, the row lit 200 ms past a view never narrowed.)
     if (Number.isFinite(a.t) && typeof a.path === "string") {
       const r0 = this.lit.get(a.path);
-      if (r0 !== undefined && r0.t > a.t && at > a.t) { const W = this.litWas ??= new Map(); if (!W.has(a.path)) W.set(a.path, r0); this.lit.set(a.path, { t: a.t, at }); this.relit.add(a.path); }
+      if (r0 !== undefined && r0.t > a.t && at > a.t) { const W = this.litWas ??= new Map(); if (!W.has(a.path)) W.set(a.path, { r: r0, by, t: a.t }); this.lit.set(a.path, { t: a.t, at }); this.relit.add(a.path); }
       else this.litSet(a.path, a.t, at);
     }
     this.holdBy(this.handed ??= new Map(), key, a.id);
@@ -932,6 +947,10 @@ export class Flow {
     // taken as standing for every touch), else this take's (set by take).)
     let own = A, t0;
     if (old) { const ax = old.by === pr.id ? null : old.also?.find(a => a.id === pr.id), mine = old.by === pr.id ? ownAt(old) : ax ? alsoAt(old, ax) : null; if (mine !== null && mine > seen && mine < own) { own = mine; t0 = (old.by === pr.id ? old.t0 : ax.t0) ?? null; } }
+    // ((FIX-2Cp, item 3) Or a light this process holds on the row still to come with no ripple (a narrowing's hand-over, a touch
+    // past the caps): rg's read of src/plain.rs handed at "rg" typed, rg reading it again before that light came lit 374 ms
+    // later than a view never narrowed lights it (its ripple then stands for the first read too).)
+    if (!mid) { const l = this.lights.get(row.key); if (l > seen && l < own && this.lightBy.get(row.key)?.has(pr.id)) { own = l; t0 = null; } }
     // (FIRST: the row's first light from it, its earliest part not drawn yet.)
     let first;
     if (old) { first = own; if (also) for (const a of also) if (a.at > seen && a.at < first) first = a.at; }
@@ -1221,7 +1240,8 @@ export class Flow {
     if (this.parked.size) this.parked.clear();
     this.parkedR = null;
     this.handed = null;
-    this.litWas = null;
+    // ((FIX-2Cp, item 3) A replaced light no process comes back for (a hand-over under a fresh process's touch) is over.)
+    if (this.litWas?.size) for (const [p, x] of this.litWas) if (x.by == null) this.litWas.delete(p);
     const K = this.known;
     if (this.waiting.size) for (const k of [...this.waiting.keys()]) if (!K.has(k)) { this.waiting.delete(k); this.waitBy.delete(k); }
     if (this.lights.size) for (const k of [...this.lights.keys()]) if (!K.has(k)) { this.lights.delete(k); this.lightBy.delete(k); }

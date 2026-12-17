@@ -3111,4 +3111,100 @@ if (on(34)) {
   pass("34: at the narrowing's start, the staying process's own earlier touch of a row, drawn till then under the leaving process's part, is drawn from the key's frame, its new touch with its ripple; the chips and the files Inspector with what's drawn");
 }
 
+// ---- 35. ((FIX-2Cp, item 3; REV-FIX-2Cm's issues 4 and 7, probes 102 and 106) a search typed and cleared after a frame -------
+// (A narrowing that leaves a process out hands the row's light to the staying touch (flow.js hand: the path's kept light the
+// staying one's), and once a frame drew, the leaving touch's own light was gone: 26n's scene with "rg" typed 10 ms on and cleared
+// at +700 ms, after rg's light, left ssh's write living its Row life from rg's light, the row lit 200 ms past a view never
+// narrowed, ✏ and 👁 with it.) (a) That scene at Row life 0.5 s, 1 s and 10 s: from the clear's frame on, at every frame the row
+// drawn lit or not, listed, and counted by 👁 and ✏ exactly as the never-narrowed view draws, lists and counts it; fails on
+// 688a821d. (c) At Row life 1 s, rg reading it again while narrowed (+400 ms, its cable grown: its new read's light kept for
+// the path), cleared at +900: the same, rg's newer read living from its own light (fails on 688a821d: its new read lit with its
+// own ripple while narrowed, 374 ms after the handed light it now keeps). (d) Never narrowed, ssh's write of it past the ripple
+// caps (its light one held for ssh), rg reading it 100 ms later: rg's eye no sooner than rg's own ripple arrives (a guard: a
+// ripple keeps only its own process's held light).
+// (b) FXI-9's scene: ssh lists src/ and rg lists it 18 ms later (rg's ripple standing for ssh's listing), "rg" typed 10
+// ms on, a picture 40 ms later in which ssh lists src/ again (left out by the search), the search cleared 100 ms after it was
+// typed, rg's ripple still on its way: from the clear's frame src/ drawn in ssh's look at every frame (ssh comes back as it
+// stands; a guard: kills REV-FIX-2Cm's FXI-9, the turn's prune of a staying ripple's `also`, which left it plain 300 ms).
+if (on(35)) {
+  const { lastOf } = await import(modFile("flow"));
+  const P = "src/plain.rs", type = (w, m, q) => S.call(w.root, "event", cx => { m.filters.focus(cx); m.filters.setText(q, cx); m.filters.typeKey({ key: "escape" }, cx); });
+  for (const L0 of [0.5, 1, 10, "c"]) {
+    if (!part(String(L0))) continue;
+    const again = L0 === "c", life = again ? 1 : L0, runs = {};
+    for (const typed of [false, true]) {
+      const { w, all, m, take, frames } = await SP.open([SSH], { "comet.rowlife": life });
+      take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950); take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(450);
+      const X = H().clock;
+      take([[RG, P, "read", -48], [SSH, P, "write", -30]], [SSH, RG]); await all(10);
+      const F = m.flow;
+      assert(F.byId.get(RG) && !F.byId.get(RG).grown && m.L?.rowlife === life, `(35a: rg's cable just born, Row life ${life} s)`);
+      if (typed) type(w, m, "rg");
+      await w.frame();
+      const seen = [];
+      let cleared = typed ? null : 700;
+      const snap = () => { const L = SP.look(w.root, m, P), c = counts(w.root); seen.push({ rel: Math.round(F.now - X), lit: Boolean(L) && L.icons.some(i => i === "eye" || i === "pencil"), listed: idsIn(w.root).includes(`files-row:${P}`), read: c.read, write: c.write }); };
+      snap();
+      for (let t = 0; t < life * 1000 + 2500; t += 50) {
+        if (again && t === 400) take([[RG, P, "read", -10]]);
+        else if (t % 250 === 0 && t > 0) take();
+        if (cleared === null && F.now - X >= (again ? 900 : 700)) { assert(m.filters.good === "rg", `(35a: narrowed to rg: ${m.filters.good})`); type(w, m, ""); cleared = Math.round(F.now - X); await w.frame(); }
+        await all(50); snap();
+      }
+      runs[typed ? "t" : "c"] = { seen, cleared };
+      noErrors(w);
+    }
+    const T = runs.t.seen, C = runs.c.seen, from = runs.t.cleared, say = a => a.slice(0, 8).map(x => `${x.rel}:${x.lit ? "lit" : "-"}${x.listed ? "+listed" : ""} 👁${x.read} ✏${x.write}`).join(", ");
+    const span = a => { const l = a.filter(x => x.lit); return l.length ? `${l[0].rel}..${l.at(-1).rel}` : "never"; };
+    const dif = T.filter((x, i) => x.rel > from && (!C[i] || C[i].rel !== x.rel || x.lit !== C[i].lit || x.listed !== C[i].listed || x.read !== C[i].read || x.write !== C[i].write));
+    assert(T.length === C.length && T.some(x => x.rel > from && x.lit) && !dif.length, `35${again ? "c" : "a"} Row life ${life} s,${again ? " rg reading it again at +400 ms," : ""} "rg" typed 10 ms after rg's read of src/plain.rs and ssh's write of it, cleared at +${from} ms: from the clear on the row drawn lit, listed and counted as the never-narrowed view's (lit ${span(T.filter(x => x.rel > from))} against ${span(C.filter(x => x.rel > from))}; 688a821d: ${say(dif)})`);
+  }
+  if (part("d")) {
+    const C5 = [1, 2, 3, 4, 5].map(i => `src/c${i}.rs`);
+    const { w, all, m, take, frames } = await SP.open([SSH, RG]);
+    take([[SSH, "src/t1.rs", "write", -50], [RG, "src/t3.rs", "read", -40]]); await all(50); await frames(950);
+    const X = H().clock;
+    take([...C5.map((q, i) => [SSH, q, "write", -40 + i]), [SSH, P, "write", -20]]); await all(50); await all(50);
+    const F = m.flow, k = m.L.rowOf.get(P);
+    assert(!F.ripples.some(r => r.key === k) && F.lights.get(k) > F.now && F.lightBy.get(k)?.has(SSH), "(35d: ssh's write of src/plain.rs past the caps, its light held)");
+    take([[RG, P, "read", -10]]); await all(10);
+    const rr = F.ripples.find(r => r.key === k && r.by === RG && !r.mid), rgC = String(F.byId.get(RG)?.color).slice(0, 7), seen = [];
+    assert(rr, "(35d: rg's ripple to src/plain.rs)");
+    const A = rr.start + 400 - X;
+    for (let t = 0; t < 1000; t += 50) { await all(50); const L = SP.look(w.root, m, P), pd = (() => { const kk = m.L?.rowOf?.get(P), n = kk === undefined ? null : S.tree(w.root).all.find(x => S.idOf(x) === `row:${kk}`); return n ? SP.walk(n).filter(x => String(x.ops?.find(o => o[0] === "src")?.[1] ?? "").endsWith("eye.svg")).map(x => String(x.ops?.find(o => o[0] === "text_color")?.[1] ?? "").slice(0, 7)) : []; })(); seen.push({ rel: Math.round(F.now - X), eye: pd.includes(rgC), drawn: L !== null }); }
+    const e = seen.find(x => x.eye);
+    assert(e && !seen.some(x => x.eye && x.rel < A) && e.rel <= A + 60, `35d ssh's write of src/plain.rs past the caps, rg reading it 100 ms later: rg's eye no sooner than its own ripple arrives (+${Math.round(A)} ms) (${seen.slice(0, 14).map(x => `${x.rel}:${x.eye ? "eye" : x.drawn ? "-" : "none"}`).join(" ")})`);
+    noErrors(w);
+  }
+  if (part("b")) {
+    const pic0 = SP.pic, runs = {};
+    // (A touched "src" made a folder entry with its who rows, the plain one dropped.)
+    SP.pic = (...a) => { const p = pic0(...a); const i = p.files.findIndex(e => e.path === "src" && Array.isArray(e.who)); if (i >= 0) { p.files[i] = { ...p.files[i], folder: true }; p.files = p.files.filter((e, j) => !(e.path === "src" && j !== i)); } return p; };
+    const folderLook = (v, m) => { const k = m.L?.rowOf?.get("src") ?? [...(m.L?.row?.keys?.() ?? [])].find(x => String(x).endsWith("src")), n = k === undefined ? null : S.tree(v).all.find(x => S.idOf(x) === `row:${k}`); if (!n) return null;
+      const all = SP.walk(n), fr = String(all.map(x => x.ops?.find(o => o[0] === "border_color")?.[1]).find(Boolean) ?? "").slice(0, 7);
+      return { fr, icons: all.map(x => { const s0 = x.ops?.find(o => o[0] === "src")?.[1]; const ic = s0 ? String(s0).split("/").pop().replace(".svg", "") : null; return ["eye", "pencil", "plus"].includes(ic) ? [ic, String(x.ops?.find(o => o[0] === "text_color")?.[1] ?? "").slice(0, 7)] : null; }).filter(Boolean) }; };
+    try {
+      const { w, all, m, take, frames } = await SP.open([SSH, RG]);
+      take([[SSH, "src/t1.rs", "write", -50], [RG, "src/t3.rs", "read", -40]]); await all(50); await frames(950);
+      take([[SSH, "src/t1.rs", "write", -50], [RG, "src/t3.rs", "read", -40]]); await all(50); await frames(450);
+      const X = H().clock;
+      take([[SSH, "src", "read", -48], [RG, "src", "read", -30]]); await all(10);
+      const F = m.flow, k = m.L.rowOf?.get("src") ?? [...m.L.row.keys()].find(x => String(x).endsWith("src")), rr = F.ripples.find(r => r.key === k && !r.mid), sshC = String(F.byId.get(SSH)?.color).slice(0, 7);
+      assert(rr?.by === RG && rr.also?.some(a => a.id === SSH), `(35b: src/'s ripple rg's, standing for ssh's listing: ${JSON.stringify(rr && { by: rr.by, also: rr.also?.map(a => a.id) })})`);
+      type(w, m, "rg");
+      await all(40);
+      take([[SSH, "src", "read", -20]]); await all(50);
+      type(w, m, "");
+      await all(10);
+      assert(!m.filters.good && F.ripples.some(r => r.key === k && !r.mid && r.by === RG && lastOf(r) > F.now), `(35b: cleared, rg's ripple to src/ still on its way)`);
+      const seen = [];
+      for (let t = 0; t < 700; t += 50) { await all(50); const L = folderLook(w.root, m); seen.push({ rel: Math.round(F.now - X), L }); }
+      const bad = seen.filter(x => !x.L || x.L.fr !== sshC || !x.L.icons.some(i => i[0] === "eye" && i[1] === sshC));
+      assert(!bad.length, `35b "rg" typed and cleared 100 ms on, ssh listing src/ again in between: from the clear's frame src/ in ssh's look at every frame (${bad.slice(0, 6).map(x => `${x.rel}:${x.L ? `${x.L.fr}[${x.L.icons.map(i => i.join(":")).join("+")}]` : "-"}`).join(", ")})`);
+      noErrors(w);
+    } finally { SP.pic = pic0; }
+  }
+  pass("35: a search typed and cleared after a frame: from the clear on the row lives, is listed and is counted as a view never narrowed has it; a process coming back draws a folder both list in its look at once");
+}
+
 console.log(`\n${passed} passed`);
