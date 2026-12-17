@@ -1377,6 +1377,12 @@ export class Nav {
       // no space from now (its point is dropped), so a space picked in its @ list, the same one too, shows again.)
       const m = this.m;
       m.state = mine && this.lone(mine) ? "lone" : "closed";
+      // ((FIX-2Co, its survey of the stub's rules) And the space it showed let go here as follow() leaves one: its loop's
+      // generation ended (woken: an ask on its way is given up), its place among the space's Feed holders and its logs let go.
+      // Its answer on its way (comet-core's next waits up to 20 s) was taken after this: the pane he had just closed drew that
+      // space's picture again, "ok" with no space, and stayed so; a check saw it once he pressed the ✕ where Herdr draws it.)
+      m.gen++; m.looping = false; m.wake?.();
+      m.logsLeave(); m.bookLeave(); m.book = m.newBook(null);
       m.space = null;
       m.pic = null;
       m.L = null;

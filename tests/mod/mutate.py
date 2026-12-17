@@ -531,6 +531,9 @@ LIST_SUITES["muts-fix2co-lone.json"] = "cap2c.mjs"
 # ((FIX-2Co, REV-POLISH-2Cf's Low) A close Herdr refused, of a move's old pane (nav.js moved, shut) or the cap's (capTo, kept
 # for docked() and adoptPending), said on the new pane too (shared comet.note: paneNote): cap2c.mjs 35.)
 LIST_SUITES["muts-fix2co-refused.json"] = "cap2c.mjs"
+# ((FIX-2Co, its survey of the stub's rules) A lone pane's ✕ (it stays, showing nothing) ends its loop's generation and lets its
+# space's Feed go (nav.js closeMine), so an answer on its way is never drawn: cap2c.mjs 45 (c), (e).)
+LIST_SUITES["muts-fix2co-lonex.json"] = "cap2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

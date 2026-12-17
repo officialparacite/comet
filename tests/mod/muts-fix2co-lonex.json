@@ -1,0 +1,14 @@
+[
+  ["FOX-0 comment only (must survive)", "nav.js",
+   "      // generation ended (woken: an ask on its way is given up), its place among the space's Feed holders and its logs let go.",
+   "      // generation ended (woken: an ask on its way given up), its place among the space's Feed holders and its logs let go."],
+  ["FOX-1 the loop's generation goes on after a lone pane's ✕ (a named equivalent beside FOX-3's line: with the space's Feed let go, the answer on its way no longer fits the pane's new empty Book and is dropped, and the loop's next turn ends at nav.done)", "nav.js",
+   "      m.gen++; m.looping = false; m.wake?.();\n      m.logsLeave(); m.bookLeave(); m.book = m.newBook(null);\n",
+   "      m.logsLeave(); m.bookLeave(); m.book = m.newBook(null);\n"],
+  ["FOX-2 the loop not woken (its ask on its way given up only as it answers) (a named equivalent: the ask's exec runs to its answer either way, and the loop, woken or not, ends at its next look, stale by its generation)", "nav.js",
+   "      m.gen++; m.looping = false; m.wake?.();\n",
+   "      m.gen++; m.looping = false;\n"],
+  ["FOX-3 the space's Feed and logs kept (a lone pane showing nothing holds the space's pictures)", "nav.js",
+   "      m.logsLeave(); m.bookLeave(); m.book = m.newBook(null);\n",
+   ""]
+]

@@ -2440,6 +2440,9 @@ if (on()) {
 // ---- while one's only pane closed: both closed, the second Herdr's question.) ----
 if (on()) {
   const SOLO2 = () => { const s = SOLO(); s.tabs.push({ id: "tb9", index: 2, name: "2", active: false }); return s; };
+  // ((FIX-2Co) Solo shown, its tab 2 (pB's) the one shown, pB the focused pane.)
+  const soloShown = () => { const s = SOLO2(); return { ...s, active: true, tabs: s.tabs.map(t => ({ ...t, active: t.id === "tb9" })) }; };
+  const SOLO_FOCUS = { space: "sp4", tab: "tb9", pane: "pB", terminal: null, shown: null, agent: null, cwd: "/" };
   const asked = w => w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane);
   const soloTabs = w => w.h.spaces.find(s => s.id === "sp4")?.tabs.map(t => t.id);
   const ONE = "comet keeps one pane for now", both = (shut, kept) => `The comet pane in solo \u203a ${shut} closed; the one in solo \u203a ${kept} stays, showing nothing (alone in its space): ${ONE}`;
@@ -2470,7 +2473,8 @@ if (on()) {
   // (c) pB's own ✕, pA's close asked a moment before (as RAM's or comet's cap asks it: comet.closing) and Herdr 1 s late.
   {
     const panes = [term("p1", "tb1"), term("p9", "tb2"), term("p70", "tb7"), cpane("pA", "tb8"), cpane("pB", "tb9")];
-    const w = await world({ spaces: [riftSpace({ tabs: TABS }), API(), SOLO2()], pics: [FAM], props: { dock: "kB" }, panes, focused: FOCUS, claim: false, size: [900, 700],
+    // ((FIX-2Co) pB's ✕ pressed as he looks at it: solo › 2 shown (Herdr draws pB's copy only there).)
+    const w = await world({ spaces: [riftSpace({ tabs: TABS, active: false }), API(), soloShown()], pics: [FAM], props: { dock: "kB" }, panes, focused: SOLO_FOCUS, claim: false, size: [900, 700],
       shared: { "comet.mark": null, "comet.panes": { kA: { pane: "pA", beside: null, at: 3 }, kB: { pane: "pB", beside: null, point: RIFT, at: 4 } } } });
     S.inPane(w.root, "pB");
     await w.frame(600);
@@ -2487,6 +2491,12 @@ if (on()) {
     for (let n = 0; n < 6; n++) await w.frame(500);
     assert.deepEqual([asked(w), w.h.closeSpace ?? [], soloTabs(w), w.monitor().state, recs(w).kB], [["pA"], [], ["tb9"], "lone", { pane: "pB", beside: null, at: 4 }],
       `(c) pB's ✕ with pA closing: pB never asked (alone in solo's only tab once pA's tab goes: no "Close space?"); it stays, saying so, showing nothing (${JSON.stringify(asked(w))}, ${JSON.stringify(w.h.closeSpace ?? [])})`);
+    // ((FIX-2Co) And what it showed let go: no picture, no place among rift's Feed holders, and nothing of rift drawn again (the
+    // answer its loop had on its way when he pressed the ✕ came up to 20 s later and was drawn: ececf260).)
+    const pm = w.monitor(), heldNow = () => [pm.space?.id ?? null, Boolean(pm.pic), Boolean(pm.feed), Boolean(w.mod.main.feedsNow().get(RIFT)?.holders?.has(pm))];
+    assert.deepEqual(heldNow(), [null, false, false, false], `(c) pB's ✕ left standing: it holds no picture and no place among rift's Feed holders (${JSON.stringify(heldNow())})`);
+    for (let n = 0; n < 50; n++) await w.frame(500);
+    assert.deepEqual([pm.state, ...heldNow()], ["lone", null, false, false, false], `(c) 25 s on: still showing nothing of rift (${JSON.stringify([pm.state, ...heldNow()])})`);
     noErrors(w);
   }
   // (d) A tab Herdr lists no pane in counts as there: pB alone in solo › 2, solo › 1 listing none; the layout's dock closes pB.
