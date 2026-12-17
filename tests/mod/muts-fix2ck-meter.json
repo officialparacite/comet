@@ -8,14 +8,14 @@
  [
   "FM-1 a running meter's end its layout's again (r.ends)",
   "treedraw.js",
-  "    const end = Number.isFinite(le) && le > Number(r.ends) && Number.isFinite(lu?.now) && le <= lu.now + lifeMs ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;",
+  "    const end = Number.isFinite(le) && le > Number(r.ends) + 1 && Number.isFinite(lu?.now) && le <= lu.now + lifeMs ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;",
   "    const end = Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;"
  ],
  [
   "FM-2 its end by lifeEnds, the lights still on their way included, unclamped (the review's first try)",
   "treedraw.js",
-  "    const le = Number.isFinite(le0) && Number.isFinite(lu?.now) && le0 > lu.now + lifeMs && typeof ui.drawnEnd === \"function\" ? ui.drawnEnd(r.key) : le0;\n    const end = Number.isFinite(le) && le > Number(r.ends) && Number.isFinite(lu?.now) && le <= lu.now + lifeMs ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;",
-  "    const le = le0;\n    const end = Number.isFinite(le) && le > Number(r.ends) && Number.isFinite(lu?.now) ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;"
+  "    const le = Number.isFinite(le0) && Number.isFinite(lu?.now) && le0 > lu.now + lifeMs && typeof ui.drawnEnd === \"function\" ? ui.drawnEnd(r.key) : le0;\n    const end = Number.isFinite(le) && le > Number(r.ends) + 1 && Number.isFinite(lu?.now) && le <= lu.now + lifeMs ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;",
+  "    const le = le0;\n    const end = Number.isFinite(le) && le > Number(r.ends) + 1 && Number.isFinite(lu?.now) ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;"
  ],
  [
   "FM-3 its end by lifeEnds clamped to now plus Row life (the review's trial: a folder keeps its layout's end while a child's light travels)",
@@ -40,5 +40,11 @@
   "main.js",
   "    const F = this.flow, lit = F?.lit, rowOf = L?.rowOf, R = L?.row, at = F?.now;",
   "    const F = this.flow, lit = F?.lit, rowOf = L?.rowOf, R = L?.row, at = this.now() + 400;"
+ ],
+ [
+  "FM-7 a light-aware end a hair past the layout's taken too (float noise: the meter drawn anew under a new id; survives the stub's integer clocks, seen on his reel by same2cd)",
+  "treedraw.js",
+  "    const end = Number.isFinite(le) && le > Number(r.ends) + 1 && Number.isFinite(lu?.now) && le <= lu.now + lifeMs ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;",
+  "    const end = Number.isFinite(le) && le > Number(r.ends) && Number.isFinite(lu?.now) && le <= lu.now + lifeMs ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;"
  ]
 ]
