@@ -504,6 +504,9 @@ LIST_SUITES["muts-fix2cx3-untrack.json"] = "track2c.mjs"
 # mark included (nav.js forgetDone's serial, macAskNote, macStale: fix2ch.mjs 31). FXY-1 and FXY-2 (muts-fix2cx-stale.json) retired
 # with why (muts-fix2cx-retired.json): within one VM the serial covers both terms they drop.)
 LIST_SUITES["muts-fix2cx3-round.json"] = "fix2ch.mjs"
+# ((FIX-2Cx3, item 3; the lead's call: the layout comes back as he left it; REV-FIX-2Cx's issue 3) The layout's kept narrowing voided
+# only by a calmed place, a Clear's or a close's (nav.js layoutVoid, leftVoid: track2c.mjs 38 sw1, sw2, lv1; clr, mv, gc, lv guard it).)
+LIST_SUITES["muts-fix2cx3-calm.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

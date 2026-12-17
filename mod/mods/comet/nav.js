@@ -200,12 +200,15 @@ export function layoutKept(id) {
   return v && typeof v === "object" && !Array.isArray(v) && v.space === id && v.narrows && typeof v.narrows === "object" ? v : null;
 }
 /** ((FIX-2Cx, item 5 (b)) A copy taking space ID's place (its start, its follow): the layout's kept narrowing of ID dropped from
- * comet.layout when ID's place no longer holds it (RAM's Clear, a close: they calm the place, and comet.layout is theirs to leave). */
+ * comet.layout when ID's place no longer holds it (RAM's Clear, a close: they calm the place, and comet.layout is theirs to leave).
+ * ((FIX-2Cx3, item 3; the lead's call: the layout comes back as he left it; REV-FIX-2Cx's issue 3) Only when the place is calmed
+ * (it holds no narrowing): a pane's own search there, taken by a second copy (another pane, or the pane back from its @ list), made
+ * a place that differs too, and the layout back drew plain (the review's probe 91). */
 export function layoutVoid(id) {
   const v = layoutKept(id);
   if (!v) return;
   const p = shared(placeKey(id)) ?? {};
-  if (NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(v.narrows[k] ?? null))) return;
+  if (calmed(p) !== p || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(v.narrows[k] ?? null))) return;
   const n = { ...v };
   delete n.narrows;
   setShared(LAYOUT_VIEW, n);
@@ -261,12 +264,13 @@ export function layoutWent(id, place, track) {
   leftWrite({ ...leftSpaces(), [id]: { narrows, track: t, at: Date.now() } });
 }
 /** ((FIX-2Cx, item 5 (c)) A copy taking space ID's place (its start, its follow): the layout's kept narrowing of ID dropped when ID's
- * place no longer holds it (RAM's Clear, Close every comet: they calm the place and leave comet.left as it is), or ID is gone. */
+ * place no longer holds it (RAM's Clear, Close every comet: they calm the place and leave comet.left as it is), or ID is gone.
+ * ((FIX-2Cx3, item 3) Only a calmed place, as layoutVoid. */
 export function leftVoid(id) {
   const all = leftSpaces();
   if (typeof id !== "string" || !id || all[id] === undefined) return;
   const r = leftOf(id), p = shared(placeKey(id)) ?? {};
-  if (r && NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null))) return;
+  if (r && (calmed(p) !== p || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;
   const n = { ...all };
   delete n[id];
   leftWrite(n);

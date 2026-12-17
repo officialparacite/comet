@@ -1,0 +1,32 @@
+[
+ [
+  "FX3C-0 comment only (must survive)",
+  "nav.js",
+  " * a place that differs too, and the layout back drew plain (the review's probe 91). */\n",
+  " * a place that differed too, and the layout back drew plain (the review's probe 91). */\n"
+ ],
+ [
+  "FX3C-1 comet.layout's kept narrowing voided by any place that differs (654b4c65's: a second copy taking a place a pane changed, 38sw1 and sw2 back plain)",
+  "nav.js",
+  "  if (calmed(p) !== p || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(v.narrows[k] ?? null))) return;\n",
+  "  if (NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(v.narrows[k] ?? null))) return;\n"
+ ],
+ [
+  "FX3C-2 comet.left's kept narrowing voided by any place that differs (654b4c65's: 38lv1 back plain)",
+  "nav.js",
+  "  if (r && (calmed(p) !== p || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;\n",
+  "  if (r && NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null))) return;\n"
+ ],
+ [
+  "FX3C-3 comet.layout's kept narrowing voided only by a narrowed place (a Clear's calm place keeps it: 38clr, mv, gc)",
+  "nav.js",
+  "  if (calmed(p) !== p || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(v.narrows[k] ?? null))) return;\n",
+  "  if (calmed(p) === p || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(v.narrows[k] ?? null))) return;\n"
+ ],
+ [
+  "FX3C-4 comet.left's kept narrowing voided only by a narrowed place (a Clear's calm place keeps it: 38lv)",
+  "nav.js",
+  "  if (r && (calmed(p) !== p || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;\n",
+  "  if (r && (calmed(p) === p || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;\n"
+ ]
+]
