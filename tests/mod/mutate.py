@@ -572,7 +572,8 @@ LIST_SUITES["muts-fix2cv-words.json"] = "fix2cv.mjs"
 # review's RV2-1 and RV2-2 among them.)
 LIST_SUITES["muts-fix2cv-empty.json"] = "fix2cv.mjs"
 # ((FIX-2Cv2, REV-FIX-2Cv's issue 8) The +N pill's words name what sets the cable cap, the Safety limit's setting by its path
-# in the settings window, and fit RAM's pane (main.js hintOf's flow-capped): fix2cv.mjs (FIX2CV_ONLY=capwords).)
+# in the settings window, and fit RAM's pane (main.js hintOf's flow-capped): fix2cv.mjs (FIX2CV_ONLY=capwords).) ((FIX-2Cv5,
+# item 2) At 900 px too, and words giving the cap's most name the firm ones: FVT-6.)
 LIST_SUITES["muts-fix2cv-capwords.json"] = "fix2cv.mjs"
 # ((FIX-2Cv3, FIX-2Cv2's what's left 2; the lead's call) A step of the Safety limit that comes on or changes takes the hint line
 # from words that would take it whole beside its words, its words holding it 3 s (main.js safeStep, safeHeld, drawHint's
@@ -580,7 +581,8 @@ LIST_SUITES["muts-fix2cv-capwords.json"] = "fix2cv.mjs"
 LIST_SUITES["muts-fix2cv-hold.json"] = "fix2cv.mjs"
 # ((FIX-2Cv3, FIX-2Cv2's what's left 4) Settings › Map › Safety limit's words say what the code does, the cable cap that
 # follows the setting too, in the row's room (settings.js round2Rows; main.js flowTake, flow.js wire): fix2cv.mjs
-# (FIX2CV_ONLY=about).)
+# (FIX2CV_ONLY=about).) ((FIX-2Cv5, item 2; the lead's call) And "at most 64 cables" names the firm ones the cap keeps past it
+# (an alert's, the picked, the pointed at): FVA-12..15; FVA-1..9 re-aimed at the new words, their changes as before.)
 LIST_SUITES["muts-fix2cv-about.json"] = "fix2cv.mjs"
 # ((FIX-2Cv4, REV-FIX-2Cv2's Medium) Words said after a Safety step take the hint line at once: a note and the back-on-screen
 # words (main.js drawHint's line()): fix2cv.mjs (FIX2CV_ONLY=answer). muts-fix2cv-retired.json records FVH-11 and FVH-14,

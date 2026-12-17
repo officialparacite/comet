@@ -529,8 +529,11 @@ export class SettingsWindow {
       // running or pictures take over SAFE_SHARE of the time (main.js safeLook); and the cable cap, which follows the
       // setting, not the step (main.js flowTake: flow.js CABLES_MOST while it's on; a process with an alert keeps its cable,
       // flow.js wire). No more lines than the section's longest words in Settings at its narrowest (0.64 of his Mac's 1,512
-      // px window: four).)
-      this.ownChoice("safety", "Safety limit", "On, the map draws at most 64 cables (an alert's always shows). When comet's own work keeps taking over 30 ms at a time, or over half the time, it takes a picture at most every 0.5 s, then shows each folder's newest 5 rows (+N more); it steps back when the work fits.",
+      // px window: four).) ((FIX-2Cv5, item 2; the lead's call, Dec 17 23:58) "At most 64" names the firm ones the cap never
+      // holds back (flow.js wire: an alert's process, the comet picked and the one pointed at, drawn at once even past 64, the
+      // cable cut for one fading beside it); "(an alert's always shows)" left the picked and pointed-at ones out. For the
+      // four lines, "comet's own work" is "comet's work" and "; it steps back when the work fits" is ", until the work fits".)
+      this.ownChoice("safety", "Safety limit", "On, the map draws at most 64 cables, plus any alert's, picked or pointed-at one. When comet's work keeps taking over 30 ms at a time, or over half the time, it takes a picture at most every 0.5 s, then shows each folder's newest 5 rows (+N more), until the work fits.",
         [[true, "on", "on"], [false, "off", "off"]], safe ? 0 : 1, "on", x => put(SAFETY_KEY, x, safe)),
     ];
     for (const [form, word] of [["layout", "comet's own layout"], ["pane", "panes"]]) {

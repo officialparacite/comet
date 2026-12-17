@@ -106,6 +106,10 @@
 //          isn't drawn. The four scenes judged so, and (e) an alert's scene staged as on the PC, (f) a newcomer as a place
 //          frees mid-fade, (g) the picked comet, (h) the pointed one. (2e5faef3: each firm one's cable drawn 0.3 s after its
 //          picture's take, 0.21 s in (d), its row as late.)
+//   about  (item 2) Settings › Map › Safety limit's "at most 64 cables" names in its sentence the firm ones the cap keeps
+//          past it (an alert's, the picked, the pointed at), the words still in the row's four lines at the window's
+//          narrowest. capwords at 900 px too, and words giving the cap's most name the firm ones. (2e5faef3: "(an alert's
+//          always shows)", the picked and pointed-at ones not named.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -1095,7 +1099,9 @@ if (on("empty")) {
 // the drawn text: the pill's words whole on the hint line, beginning with the pill's own count, and naming the setting by
 // its path as the settings window draws it (its heading, the section and the row: Settings › Map › Safety limit), with
 // the setting on. (659cc6c0: "(64 at most while the Safety limit is on)" after "Safety limit off", the words 143
-// characters, cut at 565 px after "their cables aren't d…".))
+// characters, cut at 565 px after "their cables aren't d…".)) ((FIX-2Cv5, item 2; the lead's call, Dec 17 23:58) And at
+// 900 px, and words that give the cap's most ("at most N", "N at most") name the firm ones it never holds back (an alert's,
+// the picked, the pointed at), as Settings' words do: the pill's words give no most, so they say nothing untrue of those.)
 if (on("capwords")) {
   const RIFT = riftSpace().id, FOLDER = riftSpace().folder, T0 = 1_800_000_000_000, W = main.SAFE_WORDS, NOTE_MS = main.NOTE_MS;
   let pn = 0;
@@ -1112,7 +1118,7 @@ if (on("capwords")) {
   };
   const pane = size => ({ props: { dock: "tokR" }, size, panes: [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }],
     shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
-  const views = [["a 540 px pane", pane([540, 800])], ["a 565 px pane (his Mac)", pane([565, 800])], ["a 754 px pane (his PC)", pane([754, 800])], ["comet's own layout", { size: [2016, 1085] }]];
+  const views = [["a 540 px pane", pane([540, 800])], ["a 565 px pane (his Mac)", pane([565, 800])], ["a 754 px pane (his PC)", pane([754, 800])], ["a 900 px pane", pane([900, 800])], ["comet's own layout", { size: [2016, 1085] }]];
   const seen = [];
   let path = null;
   for (const [name, o] of views) {
@@ -1163,6 +1169,8 @@ if (on("capwords")) {
     if (!x.said.startsWith(`${x.n} `)) off.push(`${x.name}: the words don't begin with the pill's count ${x.n} (${JSON.stringify(x.said.slice(0, 30))})`);
     if (!x.said.includes(path)) off.push(`${x.name}: the words don't name the setting that sets the cap, ${path} (${JSON.stringify(x.said)})`);
     for (const y of x.wide) off.push(`${x.name}: too long for its hint line with ${y}`);
+    const most = x.said.match(/at most \d+|\d+ at most/);
+    if (most && !(/\balert/.test(x.said) && /\bpick/.test(x.said) && /\bpoint/.test(x.said))) off.push(`${x.name}: "${most[0]}" leaves out the firm ones the cap keeps past it (an alert's, the picked, the pointed at) (${JSON.stringify(x.said)})`);
   }
   console.log(`(capwords) ${seen.map(x => `${x.name}: +${x.n} "${x.said}" (${[...x.said].length} characters), drawn ${x.drawn === x.said ? "whole" : `as ${[...x.drawn].length}`}`).join("; ")}`);
   assert.deepEqual(off, [], `(capwords) after "Safety limit off", the pointer on the +N pill: its words whole at every width, beginning with its count and naming what sets the cap, ${path}, as the settings window draws it`);
@@ -1178,7 +1186,10 @@ if (on("capwords")) {
 // code's; the row still named Safety limit; and in its row's room: wrapped by comet's own measure (look.js textW) at the
 // row's own column in the window at its narrowest (Herdr's dialog, its width's share of his Mac's 1,512 px window), no
 // more lines than its words before took there (d4f4b425's, BEFORE). (d4f4b425: "updates the tree at most every 0.2 s",
-// no cable cap.))
+// no cable cap.)) ((FIX-2Cv5, item 2; the lead's call, Dec 17 23:58) And the cap's most, "at most 64 cables", names in its
+// sentence the firm ones the cap never holds back, drawn even past 64 (flow.js wire: an alert's process, the comet picked
+// and the one pointed at; capnum draws each). (2e5faef3: "(an alert's always shows)", the picked and pointed-at ones not
+// named.))
 if (on("about")) {
   const ST = await import(modFile("stage")), LK = await import(modFile("look"));
   const ENV = "cfg/.env", N = 70, MAC_W = 1512;
@@ -1229,6 +1240,10 @@ if (on("about")) {
   const pace = `${ST.PACE_SAFE_MS / 1000} s`, newest = `newest ${main.SAFE_NEWEST} rows`, cables = `${FLm.CABLES_MOST} cables`, stage = `${ST.SAFE_STAGE_MS} ms`;
   for (const [what, x] of [["step 1's pace (stage.js PACE_SAFE_MS)", pace], ["step 2's rows (main.js SAFE_NEWEST)", newest], ["the cable cap (flow.js CABLES_MOST)", cables], ["what steps it in (stage.js SAFE_STAGE_MS)", stage]]) if (!words.includes(x)) off.push(`no ${x}: ${what}`);
   if (ST.SAFE_SHARE === 0.5 && !/\bhalf\b/.test(words)) off.push("no half: the share of the time that steps it in (stage.js SAFE_SHARE)");
+  // (The cap's most and its exception, in one sentence: the firm ones (flow.js wire's firm) named.)
+  const atMost = words.match(new RegExp(`at most ${FLm.CABLES_MOST} cables([^.]*)\\.`));
+  if (!atMost) off.push(`no "at most ${FLm.CABLES_MOST} cables": the cap's most`);
+  else for (const [who, re] of [["an alert's process", /\balert/], ["the comet picked", /\bpick/], ["the one pointed at", /\bpoint/]]) if (!re.test(atMost[1])) off.push(`"${atMost[0]}" leaves out ${who}, whose cable the cap keeps past ${FLm.CABLES_MOST} (flow.js wire)`);
   // (Every number they give, one the code has.)
   const times = new Set([`${ST.SAFE_STAGE_MS} ms`, `${ST.PACE_SAFE_MS / 1000} s`, `${ST.SAFE_WINDOW_MS / 1000} s`, `${main.SAFE_HOLD_MS / 1000} s`]);
   for (const x of words.matchAll(/(\d+(?:\.\d+)?)\s*(ms|s)\b/g)) if (!times.has(`${x[1]} ${x[2]}`)) off.push(`${x[0]}: no time of the code's (${[...times].join(", ")})`);
@@ -1238,7 +1253,7 @@ if (on("about")) {
   if (process.env.FIX2CV_ABOUT_ROWS) for (const r of rows) console.log(`(about) ${r.id}: ${r.lines} lines at ${Math.round(r.col)} px`);
   console.log(`(about) the cap with no step: ${cap.drawn} cables of ${N + 1}, the alert's drawn, +${cap.capped}; the Safety limit's words (${[...words].length} characters, ${R.lines} lines at ${Math.round(D)} px, its words before ${room}, the section's longest ${longest}): ${JSON.stringify(words)}`);
   assert.deepEqual(off, [], `(about) Settings › Map › Safety limit's words say what the code does, in the row's room at the window's narrowest`);
-  pass(`(about) Settings › Map › Safety limit's words name ${pace}, the ${newest}, ${stage} or half the time and the ${cables} the setting caps (drawn so with no step on, the alert's kept), every number the code's, in ${R.lines} lines at ${Math.round(D)} px (its words before ${room}), the row still Safety limit`);
+  pass(`(about) Settings › Map › Safety limit's words name ${pace}, the ${newest}, ${stage} or half the time and the ${cables} the setting caps (drawn so with no step on, the alert's kept) with the firm ones past them (${JSON.stringify(atMost?.[0] ?? "")}), every number the code's, in ${R.lines} lines at ${Math.round(D)} px (its words before ${room}), the row still Safety limit`);
 }
 
 // ---- answer: words said after a Safety step take the line at once (REV-FIX-2Cv2's Medium) ----
