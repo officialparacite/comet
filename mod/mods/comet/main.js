@@ -538,6 +538,8 @@ const LIFE_LAYERS = Object.freeze(["rows", "meters", "files"]);
 const BACK_LAYOUTS = new WeakSet();
 // ((FIX-2Cy2, item 2) Whether layout row R folds files of its own count (a busy row, a folder closed by hand, a closed group).)
 const foldsFiles = r => Boolean(r && (r.busy || r.closed || (r.group > 0 && !r.open2)) && Array.isArray(r.members) && r.members.length);
+// ((FIX-2Cy3, item 3) backTook's mark kept this long at most: a handler's budget (Herdr cuts an event past 500 ms).)
+const BACK_TAKING_MS = 500;
 
 export class Monitor {
   constructor(cx) {
@@ -1013,6 +1015,9 @@ export class Monitor {
     if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === "string" && k.startsWith("run:") && r) { r.dur = null; r.back = true; }
     for (const map of Object.values(this.lifeWas ?? {})) if (map instanceof Map) for (const rec of map.values()) if (rec && typeof rec === "object") rec.back = true;
     if (this.L) BACK_LAYOUTS.add(this.L);
+    // ((FIX-2Cy3, item 3) The counts taken to now here, once for the first frame back (its renders take none: counts), the
+    // frame marked first (BACKFRESH, set again below) so no take in it draws the parts again (backTook): it draws them all.)
+    if (this.L?.mode === "tree") { this.backFresh = true; this.liveNow(true); }
     // ((POLISH-2Cg, REV-POLISH-2Ce's issue 1; its trial fix) ASKED: whether awayDraw asked the parts that draw the counts to draw
     // this spell (a spell marked); CAUGHT: whether flowCatch stepped the flow and so worked the counts out again.)
     const asked = this.awayDrawn === true, caught = this.flowCatch();
@@ -3121,7 +3126,7 @@ export class Monitor {
   barH() { return this.chrome().top; }
   hintH() { return this.chrome().hint; }
   // The kind chips' counts (tabs.js kindCounts) for the picture shown and its visible set, kept while they're the same.
-  counts(due = false) {
+  counts(due = false, force = false) {
     // ((SPEED-2b, checklist 108) On the tree map the live files by kind (tabs.js LiveCounts: as of the layout's clock and
     // Row life, kept from picture to picture by the visible set's log); boxes as FTop built it.)
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them: a file whose row's light waits (its cable growing
@@ -3161,7 +3166,12 @@ export class Monitor {
     // while its row is drawn dead (life.js lifeOf), until its death's layout or the next take.)
     // ((FIX-2Cu, item 1) Through the view's lens, as the layout's own take: without it a narrowed view's take counted the whole
     // space afresh (LiveCounts.take's view key), in the first frame back's render, and drew those counts until the next layout.)
-    if (BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) { k.n = this.liveCounts.take(p, t, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, null, L.lens?.procs ? L.lens : null); k.asOf = t; k.took = undefined; } }
+    // ((FIX-2Cy3, item 3; the lead's call on REV-FIX-2Cy2's choice 3: every counting part follows one take) Taken so outside a
+    // render only, or FORCE (drawnAgain: the first frame back's one take, before its renders): a render draws them as last
+    // taken, and a take after that frame that moves them draws every part that counts again with it (backTook). A part that
+    // took alone as it drew ran ahead of the rest: the files head said 47 for 670 ms beside the write chip's and the busy row's
+    // 50, the pointer having left the files Inspector as files ended.)
+    if (BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now) && (force || RENDERING === null)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) { const was = force || this.backFresh ? null : JSON.stringify(k.n); k.n = this.liveCounts.take(p, t, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, null, L.lens?.procs ? L.lens : null); k.asOf = t; k.took = undefined; if (was !== null && JSON.stringify(k.n) !== was) this.backTook(); } }
     if (k.took === undefined || k.took !== took || (due && now >= k.next)) {
       const C = this.liveCounts;
       // ((FIX-2Ce, item 1) A fresh count for a view that moved, taken before the flow had taken its layout: its held files
@@ -3413,7 +3423,8 @@ export class Monitor {
     if (L && took !== L && this.alertsShown !== undefined) return this.alertsShown;
     // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back, an alert's file counts while its row lives as of now
     // (BACK: counts' clock there), as its row is drawn.)
-    const back = L && BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now) ? Math.max(L.now, this.now()) : null;
+    // ((FIX-2Cy3, item 3) The counts' clock: their last take (counts takes none in a render).)
+    const back = L && BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now) ? (this.countsFor?.L === L && Number.isFinite(this.countsFor.asOf) ? this.countsFor.asOf : Math.max(L.now, this.now())) : null;
     // ((MOD-2C4f) A held alert's row lighting moves it on only when DUE says, as counts'.)
     if (c && c.p === p && c.L === L && c.took === took && !(due && now >= c.next) && (back === null || c.asOf === back)) return c.n;
     const C = L ? this.liveCounts : null, waits = L ? this.pathWaits(L) : null;
@@ -5649,8 +5660,8 @@ export class Monitor {
   // ((FIX-2Cy, item 2) The live counts of the drawn picture as of now, on a layout drawn on a first frame back (counts: the
   // take of the same picture again, its expiry to now, which the bar's render takes in this frame anyway), so each file is
   // judged by its own life as the chips judge it, an end its row's light moved on read with that light (LiveCounts.expire).)
-  liveNow() {
-    this.counts();
+  liveNow(force = false) {
+    this.counts(false, force);
     return this.liveCounts ?? null;
   }
   // ((FIX-2Cy2, item 2; REV-FIX-2Cy's Medium 2) Row R's own numbers as the live counts hold them when it folds files (a busy
@@ -5736,6 +5747,25 @@ export class Monitor {
     if (this.filesPart && this.treeOn()) { this.F = this.filesDescribe(); this.filesRedraw(); }
     const key = { key: this.pk };
     this.mapPart?.meters?.set_props(key); this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key);
+  }
+  // ((FIX-2Cy3, item 3; the lead's call on REV-FIX-2Cy2's choice 3: when a take lets a file go, every part that counts it is
+  // drawn again together, not a map layout at the earliest end, which costs more) A take on a layout drawn on a first frame
+  // back, after that frame, moved the counts (counts, outside a render): the parts that count drawn again from it, each
+  // reading it as last taken (counts, foldNow, filesDescribe's and alertCount's clock): the bar's chips and their part, the
+  // strips, the kinds menu, the rows (a busy row's count and meter, a closed folder's +N, a group's ×N and +N) and the
+  // meters' layer (a busy row's hover list), the files Inspector described again (its head and rows), a picked folder's card,
+  // and the pill and the hint line over a folded row. The describe takes again (the same clock, or a moment on: drawn here
+  // with the rest); a call inside it does nothing (BACK_TAKING: cut, it's let go a turn's budget on).)
+  backTook() {
+    if (this.closed || this.hidSpell || this.L?.mode !== "tree" || Date.now() - (this.backTaking ?? -Infinity) < BACK_TAKING_MS) return;
+    this.backTaking = Date.now();
+    const key = { key: this.pk }, part = this.mapPart;
+    if (this.filesPart && this.treeOn()) { this.F = this.filesDescribe(); this.filesRedraw(); }
+    if (this.pickFiles()) { this.D = this.describe(); this.insp?.set_props(key); }
+    part?.world?.set_props(key); part?.meters?.set_props(key);
+    this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key);
+    if (foldsFiles(this.list?.hot)) { part?.light?.set_props(key); this.showHint(true); }
+    this.backTaking = null;
   }
   lifeTimer(cx, ms, death) {
     if (!cx?.timer || this.closed) return;
@@ -7142,7 +7172,7 @@ export class Monitor {
     let i = rows.indexOf(r);
     if (i < 0) i = rows.findIndex(x => x?.key === r.key);
     if (i < 0) return r.folded;
-    // (The chips' rule, foldOf's: each file as the rows show it (livesShown while its row's light waits), at the counts' clock.)
+    // (The chips' rule, foldOf's: each file as the rows show it (livesShown while its row's light waits), at the take's clock.)
     const F = this.flow, t = C.now, wnow = F && F.took === L && !F.first ? F.now : t, W = this.pathWaits(L);
     let n = 0;
     for (let j = i + 1; j < rows.length && rows[j].depth > r.depth; j++) {
@@ -7482,7 +7512,8 @@ export class Monitor {
     // the live counts' rule (LiveCounts.lives: the chips' own), not the row's: such a row lives by its newest file, so the
     // first frame back listed files whose life ran out while away (inv2c 7, 6 s, Busy folders open off: 1,080 listed for the
     // write chip's 600).)
-    const L = this.L, ends = this.treeOn() && BACK_LAYOUTS.has(L) ? this.lifeEnds() : null, t = this.now(), C = ends ? this.liveNow() : null;
+    // ((FIX-2Cy3, item 3) By the counts' clock (C.now: their last take), so the files list judges each file with the chips.)
+    const L = this.L, ends = this.treeOn() && BACK_LAYOUTS.has(L) ? this.lifeEnds() : null, C = ends ? this.liveNow() : null, t = C && Number.isFinite(C.now) ? C.now : this.now();
     const alive = f => { const r = ends ? rowFor(L, f?.path) : null; if (r && r.kind !== "file" && C) return C.lives(f.path, t); const e = r ? ends.get(r.key) : undefined; return !(e <= t); };
     const all1 = this.treeOn() ? this.filesFollow(all0) : all0, all = ends ? all1.filter(alive) : all1, rows = this.filesHeld(on ? this.filesLive(all) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)

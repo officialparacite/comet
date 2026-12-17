@@ -14,7 +14,7 @@
  [
   "PL-2 the chips' counts as of the layout's clock on a back layout (its dead rows' files counted live)",
   "main.js",
-  "    if (BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) {",
+  "    if (BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now) && (force || RENDERING === null)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) {",
   "    if (false) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) {"
  ],
  [

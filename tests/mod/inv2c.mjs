@@ -64,8 +64,11 @@
 //    panes only passed every suite: it came back as it hid, 2 tree rows and the write chip 1, then 95 rows).)
 // ((FIX-2Cy3, item 1; REV-FIX-2Cy2's Medium 1) 9's group way also reads the group's row while it leaves at that layout, until
 //    it's gone (aedd6f99: `×6 +60`, the old layout's row, from that layout on).)
-// ((FIX-2Cy3, item 2; REV-FIX-2Cy2's Medium 2) 9 also with the folder's row picked (the busy fold, the folder closed by hand, the
-//    folder open): the Inspector card's "files" the write chip's in every frame (aedd6f99: 60, then 0 once the fold opened).)
+// ((FIX-2Cy3, item 2; REV-FIX-2Cy2's Medium 2) 9 also with the folder's row picked (the busy fold, the folder closed by hand,
+//    the folder open): the Inspector card's "files" the write chip's in every frame (aedd6f99: 60, then 0 once a fold opened).)
+// ((FIX-2Cy3, item 3; the lead's call on REV-FIX-2Cy2's choice 3) 13. files ending after the first frame back (the review's
+//    scene, comet's own layout and a docked pane): the write chip, the files count, the busy row and the card alike in every
+//    frame (aedd6f99: the files head 47 beside 50 for 670 ms; the card 50 beside 47).)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -771,6 +774,73 @@ if (on(12)) {
     noErrors(w);
   }
   MP.loopCheck = lc0;
+}
+// ---- 13. (FIX-2Cy3, item 3) files ending after the first frame back: every counting part follows one take -----------------
+// (The review's scene (REV-FIX-2Cy2's hov.mjs): one folder of 50 files, Busy folders open off (one busy row for them all), 45
+// written 0.5 s before the picture, 5 whose life ends 100-500 ms after the return, 100 ms apart; away 3 s, back. The first
+// frame back's layout stays drawn about a second (no row dies: the folder lives by the 45) while the 5 end. Two ways: comet's
+// own layout in a hidden window, its busy row picked (its card), the pointer onto the files Inspector at +40 ms and off at
+// +250 ms (its hold let go: its rows described again); and a docked pane, a file of the folder picked in its files Inspector
+// at +250 ms (the busy row picked then: its card). The bar and the strips are drawn again alone at +350 ms, between two ends.
+// Every frame for 1.2 s draws the write chip, the files count (the files head's in comet's own layout, the strip's in the
+// pane), the busy row's label and the card's files alike (aedd6f99: the files head 47 beside the write chip's and the busy
+// row's 50 from +336 to +992 ms; the card 50 beside 47 from +272 to +1008).)
+if (on(13)) {
+  for (const own of [true, false]) {
+    const w = own ? await world({ pics: [], history: "off", size: [1800, 1100], shared: { layout: "comet", "comet.show.busy": false } })
+      : await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T1 = H().clock + 50, SPELL = 3000, LIFE = 10000, BACK = T1 - 50 + 1200 + SPELL, nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`, touches = new Map();
+    for (let i = 0; i < 45; i++) touches.set(`src/bus/${nm(i)}`, T1 - 500 + 10 * i);
+    for (let k = 0; k < 5; k++) touches.set(`src/bus/${nm(45 + k)}`, BACK + 100 + 100 * k - LIFE);
+    w.core.push(picOf(T1, 1, touches));
+    for (let j = 0; j < 4; j++) await w.frame(50);
+    // (In comet's own layout the busy row picked as it hides: its card counts with the rest.)
+    if (own) S.call(w.root, "event", cx => m.select("row:src/bus", cx));
+    for (let t = 0; t < 1000; t += 50) await w.frame(50);
+    const drawn = () => {
+      const c = own ? drawn8(w, true) : drawnOf(w), b = w.byId("busy:src/bus");
+      return { write: c.write, files: c.files, label: b ? text(b).trim() || null : null, card: card9(w) ?? undefined };
+    };
+    const leaving = drawn();
+    assert(leaving.write === "50" && leaving.files === "50" && leaving.label === "50" && (!own || leaving.card === "50") && m.L?.row?.get("src/bus")?.busy, `(the ${own ? "layout hides" : "pane goes"} with the busy row of 50${own ? ", picked" : ""}: ${JSON.stringify(leaving)})`);
+    if (own) H().win = { visible: false };
+    else { S.setShared("layout", "comet"); S.call(w.root, "event", cx => cx.notify()); }
+    for (let t = 0; t < SPELL; t += 250) { await S.settle(); await S.advance(Math.min(250, SPELL - t)); await S.settle(); }
+    assert.equal(m.hidSpell, true, "(the spell marked)");
+    if (own) H().win = {};
+    else S.setShared("layout", "ram");
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    const back = H().clock, L0 = m.L, frames = [];
+    w.draw();
+    frames.push({ at: 0, L: m.L, ...drawn() });
+    if (!own) w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    let onFiles = false, acted = false, alone = false;
+    for (let j = 1; j <= 75; j++) {
+      await w.frame(16);
+      const at = H().clock - back;
+      if (own && !onFiles && at >= 40) { onFiles = true; const el = w.byId("files-list"); assert(el, "(the files Inspector's list drawn)"); w.pointer.add("files-list"); w.fire(el, "on_hover", true); }
+      if (!acted && at >= 250) {
+        acted = true;
+        if (own) { const el = w.byId("files-list"); w.pointer.delete("files-list"); if (el) w.fire(el, "on_hover", false); }
+        else S.call(w.root, "event", cx => m.filesPick("src/bus/" + nm(0), cx, {}));
+      }
+      // (The bar and the strips drawn again alone, as their own reasons draw them (a hover, the lag badge's seconds, a chip's
+      // flash): the counts as last taken, never a take of their own.)
+      if (!alone && at >= 350) { alone = true; S.call(w.root, "event", () => { const key = { key: m.pk }; m.top?.set_props(key); m.chipsPart?.set_props(key); m.over?.set_props(key); }); }
+      frames.push({ at, L: m.L, ...drawn() });
+    }
+    const alike = f => f.write === f.files && (f.label === null || f.label === f.write) && (f.card === undefined || f.card === f.write);
+    const off = frames.filter(f => !alike(f)), onBack = frames.filter(f => f.L === L0), moved = onBack.some(f => f.files !== frames[0].files), laid = frames.at(-1).L !== L0, picked = own || frames.some(f => f.card !== undefined);
+    const say = f => `+${f.at} ms write ${f.write}, files ${f.files}, busy ${f.label}${f.card !== undefined ? `, card ${f.card}` : ""}`;
+    const what = own ? "comet's own layout shown again after 3 s, its busy row picked, the pointer onto the files Inspector at +40 ms and off at +250 ms" : "a docked pane back after 3 s, a file of the busy folder picked in the files Inspector at +250 ms";
+    judge(off.length === 0 && moved && laid && picked,
+      `13. ${what}, 5 of its 50 files ending 100-500 ms after the return: every frame draws the write chip, the files count, the busy row and the card alike (${frames[0].files} → ${onBack.at(-1).files} on the first frame back's layout, ${frames.at(-1).files} at the next)`,
+      `13. ${what}, 5 of the busy folder's 50 files ending 100-500 ms after the return (the first frame back's layout drawn about a second): every counting part follows one take (main.js counts: a take outside a render that moves the counts draws them all again, backTook; none in a render after the first frame back), so every frame draws the write chip, the files count, the busy row's label and the picked row's card alike; ${off.length} of ${frames.length} differ${off.length ? `, ${say(off[0])} to ${say(off.at(-1))}` : ""}${moved ? "" : "; nothing moved on that layout"}${laid ? "" : "; no next layout"}${picked ? "" : "; nothing picked"}`);
+    noErrors(w);
+  }
 }
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);

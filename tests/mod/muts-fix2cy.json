@@ -62,8 +62,8 @@
  [
   "FXY-11 item 2: the live counts read as last kept off screen (no take to now first: a file whose life ran out in the spell's last second still held)",
   "main.js",
-  "  liveNow() {\n    this.counts();\n    return this.liveCounts ?? null;\n",
-  "  liveNow() {\n    return this.liveCounts ?? null;\n"
+  "  liveNow(force = false) {\n    this.counts(false, force);\n    return this.liveCounts ?? null;\n",
+  "  liveNow(force = false) {\n    return this.liveCounts ?? null;\n"
  ],
  [
   "FXY-12 item 3: warmRows at drawnAgain's start, inside the first render back (REV-FIX-2Cu's mB: +1-4 ms to the WorldPart's first render back on his reel)",

@@ -70,5 +70,53 @@
   "main.js",
   "      for (const p of d.members) if (W !== null ? C.livesShown(p, t, W, wnow) : C.lives(p, t)) n++;\n",
   "      for (const p of d.members) n++;\n"
+ ],
+ [
+  "FXY3-12 item 3: a render takes the counts to now for itself after the first frame back, drawing no other part (aedd6f99's way: the bar drawn alone runs ahead of the files head and the busy row)",
+  "main.js",
+  " && (force || RENDERING === null)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) { const was = force || this.backFresh ? null",
+  ") { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) { const was = force || this.backFresh || RENDERING !== null ? null"
+ ],
+ [
+  "FXY3-13 item 3: a take that moves the counts draws no other part again (aedd6f99's way: the files head 47 beside the write chip's and the busy row's 50 for 670 ms)",
+  "main.js",
+  " if (was !== null && JSON.stringify(k.n) !== was) this.backTook(); } }",
+  " } }"
+ ],
+ [
+  "FXY3-14 item 3: backTook without the rows (the busy row's 50 beside the files head's and the chips' 47)",
+  "main.js",
+  "    part?.world?.set_props(key); part?.meters?.set_props(key);\n    this.top?.set_props(key);",
+  "    part?.meters?.set_props(key);\n    this.top?.set_props(key);"
+ ],
+ [
+  "FXY3-15 item 3: backTook without the chips' parts, the strips and the kinds menu",
+  "main.js",
+  "    this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key);\n    if (foldsFiles(this.list?.hot))",
+  "    if (foldsFiles(this.list?.hot))"
+ ],
+ [
+  "FXY3-16 item 3: backTook without the picked folder's card (\"files 50\" beside the rest's 47)",
+  "main.js",
+  "    if (this.pickFiles()) { this.D = this.describe(); this.insp?.set_props(key); }\n    part?.world",
+  "    part?.world"
+ ],
+ [
+  "FXY3-17 item 3: backTook without the files Inspector (survives: every take after the first frame back in the suites' scenes comes from a caller that describes the files rows itself (a hold let go, a pick's refresh, the rows held for their light in flowRowsShow); the line keeps a take from one that describes none (flowRowsShow's chips with nothing held) from leaving the files head behind the rest)",
+  "main.js",
+  "    if (this.filesPart && this.treeOn()) { this.F = this.filesDescribe(); this.filesRedraw(); }\n    if (this.pickFiles()) { this.D = this.describe(); this.insp?.set_props(key); }\n    part?.world",
+  "    if (this.pickFiles()) { this.D = this.describe(); this.insp?.set_props(key); }\n    part?.world"
+ ],
+ [
+  "FXY3-18 item 3: no take of its own for the first frame back (its renders take none: the counts as of the spell's last 1 s check, the 50 that ran out since drawn live)",
+  "main.js",
+  "    if (this.L?.mode === \"tree\") { this.backFresh = true; this.liveNow(true); }\n",
+  "    if (this.L?.mode === \"tree\") this.backFresh = true;\n"
+ ],
+ [
+  "FXY3-19 item 3: the files rows judged by the clock now, not the counts' last take (survives: the stub's clock stands still within a turn, so a describe's own read of it is the take's; in Herdr it can be a millisecond on, and a file ending between them would be left out of the list while the chips count it)",
+  "main.js",
+  "t = C && Number.isFinite(C.now) ? C.now : this.now();",
+  "t = this.now();"
  ]
 ]
