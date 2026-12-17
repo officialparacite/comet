@@ -511,6 +511,9 @@ LIST_SUITES["muts-fix2cx3-calm.json"] = "track2c.mjs"
 # copy at its switch (main.js close: leftClosed: track2c.mjs 38 rn, rc; RAM's Clear and Close every comet dropping them too, RAM's
 # comet.js leftCleared, are RAM's RX-9..12 and track2c 38 rq).)
 LIST_SUITES["muts-fix2cx3-closed.json"] = "track2c.mjs"
+# ((FIX-2Cx3, item 5; REV-FIX-2Cx's Nit 5) An ask whose copy ended holds no run of ons open (nav.js macOnAsked, macOnAnswered;
+# main.js macTrack: fix2ch.mjs 32).)
+LIST_SUITES["muts-fix2cx3-dead.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

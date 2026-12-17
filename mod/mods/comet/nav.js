@@ -517,14 +517,17 @@ export const macKeeps = t => keepOf(forgetIn(shared(MAC_CHANGED))).has(t);
 // and none of the run's was recorded: taken back by its own ask's notes, the first on's failure answered after a later on that
 // recorded took back what that on had recorded, and the terminal, recorded in comet-core, went dark by itself (at the round's
 // retry, or at the next pane's end on Init). An ask unanswered past OPEN_TIMEOUT (and a second) holds no run open: Herdr
-// drops an ended copy's answer.)
+// drops an ended copy's answer.) ((FIX-2Cx3, item 5; REV-FIX-2Cx's Nit 5) Nor an ask whose copy has ended: its answer never comes
+// (macTrack returns on its copy's end), so for the next 11 s a failed on of the same terminal joined its run, found it still open,
+// and said nothing and took nothing back (the review's probe 98: comet.mac and the layout's record named rg, unrecorded).)
 const onRuns = new Map();
 let onAsks = 0;
-/** ((FIX-2Cx, item 1) An on of terminal T asked, BEFORE what the three named then: its serial. */
-export function macOnAsked(t, before) {
+/** ((FIX-2Cx, item 1) An on of terminal T asked, BEFORE what the three named then: its serial. ((FIX-2Cx3, item 5) BY the copy
+ * that asks it. */
+export function macOnAsked(t, before, by = null) {
   const r = onRuns.get(t), now = Date.now(), n = ++onAsks;
-  const open = new Map([...(r?.open ?? [])].filter(([, at]) => now - at <= OPEN_TIMEOUT + 1000)), run = open.size ? r : { before, ok: false, layout: false };
-  open.set(n, now);
+  const open = new Map([...(r?.open ?? [])].filter(([, a]) => now - a.at <= OPEN_TIMEOUT + 1000 && !a.by?.closed)), run = open.size ? r : { before, ok: false, layout: false };
+  open.set(n, { at: now, by });
   onRuns.set(t, { ...run, open, layout: run.layout || Boolean(before?.layout) });
   return n;
 }
@@ -534,6 +537,8 @@ export function macOnAnswered(t, n, ok) {
   const r = onRuns.get(t);
   if (!r?.open.has(n)) return null;
   r.open.delete(n);
+  // ((FIX-2Cx3, item 5) Those of the run whose copies ended since are answered by no one.)
+  for (const [k, a] of r.open) if (a.by?.closed) r.open.delete(k);
   if (ok) r.ok = true;
   if (r.open.size) return null;
   onRuns.delete(t);

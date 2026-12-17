@@ -71,7 +71,7 @@
 // 11 (guards: 6 of the pin, 8 and 10 of the round's own rules, 11 of macForget's comet.mac offs, which 0ee07d2c has; 8 runs
 // to its judgment there since FIX-2Cj) fails on 0ee07d2c (COMET_MOD=<its mod>). (track2c 10q has macForget's list round:
 // TK-89's.)
-// Run: node tests/mod/fix2ch.mjs (FIX2CH_ONLY=1,3; FIX2CH_12=a,...,d; FIX2CH_13=a,...,g; FIX2CH_16=a,b,b2,...; FIX2CH_17=a,...,h,z;
+// Run: node tests/mod/fix2ch.mjs (FIX2CH_ONLY=1,3; FIX2CH_31=ask,click; FIX2CH_32=a,b,c; FIX2CH_12=a,...,d; FIX2CH_13=a,...,g; FIX2CH_16=a,b,b2,...; FIX2CH_17=a,...,h,z;
 // FIX2CH_20=a,...,d; FIX2CH_21=a,b,c; FIX2CH_22=a,b,b2,p,q; FIX2CH_23=a,b)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -2761,6 +2761,153 @@ if (on(31)) {
     noErrors(w);
   }
   pass("31: with two rounds of one mark, an answer asked when the first ends and handed back after the second (the layout's own list, or a click's on) lights nothing the second round turned off, and nothing names it after");
+}
+
+// ---- 32. (FIX-2Cx3, item 5; REV-FIX-2Cx's Nit 5, its probe 98) a failed on after an on whose copy ended says so and lights nothing --
+// (Item 1's run of ons kept a run open while any of its asks was younger than OPEN_TIMEOUT and a second, an ask whose copy had ended
+// included, though that ask is never answered (macTrack returns on the copy's end, and Herdr drops an ended copy's answer). A later
+// failed on of the same terminal joined that run, found it still open, and said nothing and took nothing back. The layout on Init
+// recording T4 (no round); T5's row clicked, its on answered garbled 200 ms on; ← RAM 20 ms after the click; the layout back 400 ms
+// on; once its own list came, T5's row clicked again, answered garbled at once: the hint says "Init couldn't record …", T5 is lit in
+// no frame, and comet.mac's list and the layout's record don't name it; ← RAM and back (every comet-core call 15 ms): T5 lit in no
+// frame. On 654b4c65 the hint was empty and comet.mac and the layout's record named T5, which the layout back lit for a few frames.)
+if (on(32)) {
+  const p32 = x => (process.env.FIX2CH_32 ?? "a,b,c").split(",").includes(x);
+  if (p32("a")) {
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS, shared: { "comet.mark": { space: MACID, at: 1 } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    let views = [w.root];
+    const all = draws(w, () => views);
+    const m = w.monitor();
+    await all(10); await all(10);
+    S.call(w.root, "event", cx => m.refresh({ insp: true }, cx));
+    await all(10); await all(50);
+    const d0 = drawn(w.root);
+    assert(m.space?.id === MACID && d0.lit.includes(T4) && !d0.lit.includes(T5), `(32: the layout on Init, T4 lit, T5 not: ${JSON.stringify(d0)})`);
+    const ex = w.core.exec.bind(w.core);
+    let n5 = 0;
+    w.core.exec = (args, opts, rec) => {
+      if (args.join(" ") !== `track --space mac --terminal ${T5} on`) return ex(args, opts, rec);
+      w.core.calls.push(args);
+      const garbled = { code: 0, stdout: "not json\n", stderr: "" };
+      return n5++ === 0 ? new Promise(r => H().timers.push({ at: H().clock + 200, sleep: true, view: null, copy: null, fn: () => r(garbled) })) : Promise.resolve(garbled);
+    };
+    await w.click(`insp-mac:${T5}`);
+    await all(20);
+    // (← RAM 20 ms after the click: its on's answer comes to no one.)
+    await S.closeCopy(w.root); views = [];
+    await all(400);
+    const L2 = S.open(w.mod.main.default, {}), l2 = L2.monitor;
+    w.root = L2; views = [L2];
+    for (let t = 0; t < 300; t += 10) await all(10);
+    assert(n5 === 1 && l2.space?.id === MACID && !(l2.macTerms ?? []).includes(T5), `(32: the layout back on Init, T5's first on sent and unanswered: ${JSON.stringify({ ons: n5, list: l2.macTerms, drawn: drawn(L2) })})`);
+    S.call(L2, "event", cx => l2.refresh({ insp: true }, cx)); await all(10);
+    await w.click(`insp-mac:${T5}`);
+    const bad = [];
+    for (let t = 0; t < 300; t += 10) {
+      await all(10);
+      const d = drawn(L2);
+      if (d.lit.includes(T5) && bad.length < 3) bad.push(`at +${t + 10} ms after the second click: T5 lit (comet-core records ${JSON.stringify(w.core.tracks)}; its list ${JSON.stringify(l2.macTerms)})`);
+    }
+    const mac = w.h.shared.get("comet.mac"), hint = text(byIdIn(L2, "hint-text"));
+    w.core.exec = ex;
+    assert(n5 === 2 && /^Init couldn't record .*rg: comet-core exited 0/.test(hint), `32: T5's second on, answered garbled after a first whose copy ended unanswered: the hint says Init couldn't record it (${JSON.stringify(hint)}; ons sent ${n5})`);
+    assert(!bad.length && !(mac?.terms ?? []).includes(T5) && !(mac?.layout?.terms ?? []).includes(T5) && !w.core.tracks.includes(T5), `32: and T5 is lit in no frame, comet.mac's list and the layout's record don't name it, comet-core doesn't record it (${bad.join("; ") || JSON.stringify({ mac: mac?.terms, layout: mac?.layout?.terms, tracks: w.core.tracks })})`);
+    // (← RAM and back, every comet-core call 15 ms: the kept layout's first frames.)
+    await S.closeCopy(L2); views = [];
+    await all(200);
+    for (const k of ["track", "open", "next"]) w.core.sleep[k] = 15;
+    const L3 = S.open(w.mod.main.default, {});
+    w.root = L3; views = [L3];
+    const lit = [];
+    for (let t = 0; t < 200; t += 5) { await all(5); const d = drawn(L3); if (d.rows) lit.push(d.lit.includes(T5) ? 1 : 0); }
+    for (const k of ["track", "open", "next"]) delete w.core.sleep[k];
+    assert(lit.length > 20 && !lit.some(Boolean), `32: ← RAM and back: T5 lit in ${lit.filter(Boolean).length} of ${lit.length} frames while comet-core doesn't record it`);
+    noErrors(w);
+  }
+  // ((b) A run whose recorded on left only a dead copy's ask open: P docked on Init beside the layout; T5 asked on in P (its answer
+  // never comes: Herdr closes P first) and then in the layout (answered: recorded); Herdr closes P; the layout stops T5 (its dot's
+  // click) and asks it on again, answered garbled: the hint says so and T5 is lit in no frame. Joining that old run, recorded once,
+  // the failure said nothing and took nothing back, and the layout lit T5 unrecorded.)
+  if (p32("b")) {
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS,
+      shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const P = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
+    let views = [w.root, P];
+    const all = draws(w, () => views);
+    await all(10); await all(10);
+    S.call(w.root, "event", cx => m.refresh({ insp: true }, cx));
+    await all(10); await all(50);
+    const ex = w.core.exec.bind(w.core), pCopy = H().viewCopy.get(P);
+    let ons = 0, garble = false;
+    w.core.exec = (args, opts, rec) => {
+      if (args.join(" ") !== `track --space mac --terminal ${T5} on`) return ex(args, opts, rec);
+      ons++;
+      if ((rec?.task ?? rec?.view) === pCopy) { w.core.calls.push(args); return new Promise(() => {}); }
+      if (garble) { w.core.calls.push(args); return Promise.resolve({ code: 0, stdout: "not json\n", stderr: "" }); }
+      return ex(args, opts, rec);
+    };
+    S.call(P, "event", cx => P.monitor.macTrack({ terminal: T5, label: "&5 rg", space: null, at: Date.now() }, cx));
+    await all(); await all(10);
+    await w.click(`insp-mac:${T5}`);
+    await all(); await all(50);
+    assert(ons === 2 && w.core.tracks.includes(T5) && drawn(w.root).lit.includes(T5), `(32b: T5 asked on in P (unanswered) and in the layout (recorded): ${JSON.stringify({ ons, tracks: w.core.tracks, drawn: drawn(w.root) })})`);
+    S.run("pane.close", { pane: "p50" }); views = [w.root];
+    await all(); await all(50);
+    await w.click(`insp-mac:${T5}`);
+    for (let t = 0; t < 300 && w.core.tracks.includes(T5); t += 10) await all(10);
+    await all(50);
+    assert(!w.core.tracks.includes(T5) && !drawn(w.root).lit.includes(T5), `(32b: the layout's click stopped T5: ${JSON.stringify({ tracks: w.core.tracks, drawn: drawn(w.root) })})`);
+    garble = true;
+    await w.click(`insp-mac:${T5}`);
+    const bad = [];
+    for (let t = 0; t < 300; t += 10) { await all(10); if (drawn(w.root).lit.includes(T5) && bad.length < 3) bad.push(`at +${t + 10} ms: T5 lit (comet-core records ${JSON.stringify(w.core.tracks)}; its list ${JSON.stringify(m.macTerms)})`); }
+    const mac = w.h.shared.get("comet.mac"), hint = text(byIdIn(w.root, "hint-text"));
+    w.core.exec = ex;
+    assert(ons === 3 && /^Init couldn't record .*rg: comet-core exited 0/.test(hint) && !bad.length && !(mac?.terms ?? []).includes(T5) && !(mac?.layout?.terms ?? []).includes(T5),
+      `32b: T5's on asked again after the layout stopped it, answered garbled, its old run recorded once with only an ended copy's ask left open: the hint says Init couldn't record it, T5 is lit in no frame, nothing names it (${JSON.stringify(hint)}; ${bad.join("; ") || JSON.stringify({ mac: mac?.terms, layout: mac?.layout?.terms, tracks: w.core.tracks })})`);
+    noErrors(w);
+  }
+  // ((c) Two ons of one run in flight: T5 asked on in P (its answer never comes) and then in the layout (answered garbled 200 ms on);
+  // Herdr closes P before the layout's answer: the hint says so and T5 is lit in no frame. P's ask, its copy ended, held the run open,
+  // and the layout's failure said nothing and took nothing back.)
+  if (p32("c")) {
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS,
+      shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const P = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
+    let views = [w.root, P];
+    const all = draws(w, () => views);
+    await all(10); await all(10);
+    S.call(w.root, "event", cx => m.refresh({ insp: true }, cx));
+    await all(10); await all(50);
+    const ex = w.core.exec.bind(w.core), pCopy = H().viewCopy.get(P), garbled = { code: 0, stdout: "not json\n", stderr: "" };
+    let ons = 0;
+    w.core.exec = (args, opts, rec) => {
+      if (args.join(" ") !== `track --space mac --terminal ${T5} on`) return ex(args, opts, rec);
+      ons++;
+      w.core.calls.push(args);
+      if ((rec?.task ?? rec?.view) === pCopy) return new Promise(() => {});
+      return new Promise(r => H().timers.push({ at: H().clock + 200, sleep: true, view: null, copy: null, fn: () => r(garbled) }));
+    };
+    S.call(P, "event", cx => P.monitor.macTrack({ terminal: T5, label: "&5 rg", space: null, at: Date.now() }, cx));
+    await all(); await all(10);
+    await w.click(`insp-mac:${T5}`);
+    await all(); await all(20);
+    S.run("pane.close", { pane: "p50" }); views = [w.root];
+    const bad = [];
+    for (let t = 0; t < 500; t += 10) { await all(10); if (drawn(w.root).lit.includes(T5) && bad.length < 3) bad.push(`at +${t + 10} ms after P's close: T5 lit (comet-core records ${JSON.stringify(w.core.tracks)}; its list ${JSON.stringify(m.macTerms)})`); }
+    const mac = w.h.shared.get("comet.mac"), hint = text(byIdIn(w.root, "hint-text"));
+    w.core.exec = ex;
+    assert(ons === 2 && H().dead.has(P) && /^Init couldn't record .*rg: comet-core exited 0/.test(hint) && !bad.length && !(mac?.terms ?? []).includes(T5) && !(mac?.layout?.terms ?? []).includes(T5) && !w.core.tracks.includes(T5),
+      `32c: T5 asked on in P and in the layout, Herdr closed P before the layout's answer (garbled): the hint says Init couldn't record it, T5 is lit in no frame, nothing names it (${JSON.stringify(hint)}; ons ${ons}; ${bad.join("; ") || JSON.stringify({ mac: mac?.terms, layout: mac?.layout?.terms, tracks: w.core.tracks })})`);
+    noErrors(w);
+  }
+  pass("32: a failed on after an on whose copy ended before its answer says Init couldn't record it and lights nothing: the ended copy's ask holds no run open");
 }
 
 console.log(`fix2ch: ${passed} passed`);
