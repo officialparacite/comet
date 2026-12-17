@@ -26,7 +26,7 @@
  [
   "MEM2C3C-4 coreEnd sends nothing (the engine's seen and close --space lost)",
   "engine.js",
-  "try { exec(coreBin(), args, { timeout: 240 }).then(() => undefined, () => undefined); }",
+  "try { exec(coreBin(), args, { timeout: CORE_END_MS }).then(() => undefined, () => undefined); }",
   "try { void args; }"
  ],
  [

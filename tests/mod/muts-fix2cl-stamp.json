@@ -1,0 +1,7 @@
+[
+ ["FXT-0 comment only (must survive)", "nav.js", "// ((FIX-2Cl, REV-FIX-2Cj's issue 3) A new stamp for a write of comet.mac V (its `at`, a new mark's `at`): the clock, but strictly", "// ((FIX-2Cl, REV-FIX-2Cj's issue 3) A new stamp for any write of comet.mac V (its `at`, a new mark's `at`): the clock, but strictly"],
+ ["FXT-1 every stamp the clock (74f42664's: two writes in one millisecond read as one, a view keeps a stopped program drawn at work)", "nav.js", "const macStamp = (v = shared(MAC_CHANGED)) => Math.max(Date.now(), (Number(v?.at) || 0) + 1, (Number(forgetIn(v)?.at) || 0) + 1);", "const macStamp = (v = shared(MAC_CHANGED)) => Date.now();"],
+ ["FXT-2 the round's closing stamp the clock (a view whose drop's answer came in that millisecond never asks again)", "nav.js", "next = { ...macRest(v), at: macStamp(v), terms: terms ? [...new Set(terms)] : macTermsShared() };", "next = { ...macRest(v), at: Date.now(), terms: terms ? [...new Set(terms)] : macTermsShared() };"],
+ ["FXT-3 a view's own stamp the clock (macShare: two views' answers in one millisecond, one never asks again)", "nav.js", "  const at = stamp ? macStamp(v) : Number(v?.at) || 0;", "  const at = stamp ? Date.now() : Number(v?.at) || 0;"],
+ ["FXT-4 a view's end's stamp the clock (macOff: a view whose answer came in that millisecond draws what it asked off at work until the round)", "nav.js", "  const now = macStamp();\n", "  const now = Date.now();\n"]
+]

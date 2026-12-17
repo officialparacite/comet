@@ -6,15 +6,9 @@
   "// ((MERGE-2M2j) When the close of pane PANE was asked (CLOSING, or a live comet.closing entry), or null: a pane's end then\n"
  ],
  [
-  "MJT-1 a view of Init ending lets Init's forgetting go unawaited (its list round and comet.mac stamp dropped with the copy)",
-  "main.js",
-  "      this.nav.openWithout([this.space.id]);\n      if (mac) await mac;\n      return;",
-  "      this.nav.openWithout([this.space.id]);\n      return;"
- ],
- [
-  "MJT-2 the same where no close is due (MAC unawaited after the seen)",
-  "main.js",
-  "    if (this.space && this.state === \"ok\") coreEnd([\"seen\", \"--space\", this.space.id]);\n    if (mac) await mac;\n  }",
-  "    if (this.space && this.state === \"ok\") coreEnd([\"seen\", \"--space\", this.space.id]);\n  }"
+  "MJT-1 a view of Init ending leaves comet.mac unstamped, the other views on Init never asking again (re-aimed FIX-2Cc: close() awaits nothing, nav.js macOff stamps comet.mac as it sends the offs) (re-aimed FIX-2Ch: macOff writes comet.mac whole, its round marked: the stamp left as it was)",
+  "nav.js",
+  "  setShared(MAC_CHANGED, { ...macRest(shared(MAC_CHANGED)), at: now, terms: all.filter(t => spared.has(t)), forget: { at: now, keep: [], ...macMarkKept() } });",
+  "  setShared(MAC_CHANGED, { ...macRest(shared(MAC_CHANGED)), at: Number(shared(MAC_CHANGED)?.at) || 0, terms: all.filter(t => spared.has(t)), forget: { at: now, keep: [], ...macMarkKept() } });"
  ]
 ]

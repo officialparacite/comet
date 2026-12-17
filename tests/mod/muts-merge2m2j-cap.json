@@ -18,9 +18,9 @@
   "  forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id && !(since !== null && Number(t.at) > since)) setShared(TRACK, null); }\n"
  ],
  [
-  "MJ-4 close() gives no time of its pane's close",
+  "MJ-4 close() gives no time of its pane's close (re-aimed FIX-2Cq: its line changed)",
   "main.js",
-  "this.nav.forgetShown(this.space?.id, closingAsked(this.nav.myPane() ?? this.nav.ownPane ?? null));",
-  "this.nav.forgetShown(this.space?.id, null);"
+  "this.nav.forgetEnded(this.space?.id, closingAsked(this.nav.myPane() ?? this.nav.ownPane ?? null));",
+  "this.nav.forgetEnded(this.space?.id, null);"
  ]
 ]

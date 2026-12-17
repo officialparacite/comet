@@ -1,0 +1,26 @@
+[
+ [
+  "FXQ-40 comment only (must survive)",
+  "main.js",
+  "      // its first list comes neither closes Init under it (nav.js macHeld counted the layout only once that list came, and",
+  "      // its first list comes neither closes Init under it (nav.js macHeld counted the layout only when that list came, and"
+ ],
+ [
+  "FXQ-41 the layout come to Init live writes no record before its first list (b9a0f193: Init closed under it)",
+  "main.js",
+  "      if (isMac(this.space?.id) && this.form !== \"pane\" && !macPending() && layoutTerms() === null) { layoutHeld(macTermsShared()); this.macSeeded = true; }",
+  ""
+ ],
+ [
+  "FXQ-42 the record seeded empty (the review's line: Init kept, T4 turned off at the pane's end)",
+  "main.js",
+  "{ layoutHeld(macTermsShared()); this.macSeeded = true; }",
+  "{ layoutHeld([]); this.macSeeded = true; }"
+ ],
+ [
+  "FXQ-43 a live layout's placeholder while a round runs none",
+  "main.js",
+  "    if (macPending()) return held;\n",
+  "    if (macPending() && !this.macSeeded) return held;\n"
+ ]
+]

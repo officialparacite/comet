@@ -1,0 +1,4 @@
+[
+ ["FXO-0 comment only (must survive)", "nav.js", "// ((FIX-2Cc) How long after comet.open's `ask` mark a copy that lives on asks comet-core's own list (Nav askOpenLive).)", "// ((FIX-2Cc) How long after comet.open's `ask` mark a copy living on asks comet-core's own list (Nav askOpenLive).)"],
+ ["FXO-1 a copy living on never asks comet-core's list for comet.open's mark (c50b7a8d's: rift out of comet.open until a copy starts)", "main.js", "    this.nav.askOpenLive(cx);\n", "\n"]
+]

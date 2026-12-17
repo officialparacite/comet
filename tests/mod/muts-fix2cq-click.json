@@ -1,0 +1,26 @@
+[
+ [
+  "FXQ-0 comment only (must survive)",
+  "main.js",
+  "drew it, so the row's dot stayed unlit for seconds while the hint said it was recorded",
+  "drew it, so the row's dot stayed unlit for seconds while the hint said it was being recorded"
+ ],
+ [
+  "FXQ-1 a drop's or a click's answer draws no Inspector again (b9a0f193: unlit until the first picture)",
+  "main.js",
+  "this.macApply(cx); this.refresh({ insp: true }, cx); this.askNow?.(); return; }",
+  "this.macApply(cx); this.askNow?.(); return; }"
+ ],
+ [
+  "FXQ-2 the answer's Inspector drawn again only with a picture",
+  "main.js",
+  "this.macApply(cx); this.refresh({ insp: true }, cx); this.askNow?.(); return; }",
+  "this.macApply(cx); if (this.pic) this.refresh({ insp: true }, cx); this.askNow?.(); return; }"
+ ],
+ [
+  "FXQ-3 the answer draws the hint line again, not the Inspector",
+  "main.js",
+  "this.macApply(cx); this.refresh({ insp: true }, cx); this.askNow?.(); return; }",
+  "this.macApply(cx); this.refresh({ hint: true }, cx); this.askNow?.(); return; }"
+ ]
+]

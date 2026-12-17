@@ -345,8 +345,9 @@ if (on(7)) {
   // every deploy: keep() it and count it here.)
   // ((SHOW-M5) 20: lens.js's lens entries too.) ((RENDERCUT-2Cc) 22: pump.js's timer and main.js's render mark, module state
   // kept as a cache (its size and clear()).) ((MEM-2C3e, counted at MERGE-2M2j) pump.js's stages' allocations (AL).)
-  // ((TRACK-2C) lens.js's narrowed views' entries (procEntry): 24 with both (MERGE-2M2j).)
-  assert(maps.length === 24 && maps.filter(m => m.size > 0).length >= 3, `the module-scope caches are kept (${maps.length}, ${maps.filter(m => m.size > 0).length} in use after a draw)`);
+  // ((TRACK-2C) lens.js's narrowed views' entries (procEntry): 24 with both (MERGE-2M2j).) ((FIX-2Cc) 23: pump.js's stages'
+  // allocations are each copy's own now (Monitor.al: pump.js stageTable), going with the copy, no longer a module cache.)
+  assert(maps.length === 23 && maps.filter(m => m.size > 0).length >= 3, `the module-scope caches are kept (${maps.length}, ${maps.filter(m => m.size > 0).length} in use after a draw)`);
   // (A deploy as Herdr does it: the whole build loaded again into the same VM, here from a copy of its files, so every
   // module is a new one; the old ones stay, as QuickJS keeps them.)
   const dir = dirname(fileURLToPath(modFile("main")));

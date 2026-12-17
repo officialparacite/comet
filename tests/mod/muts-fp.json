@@ -218,8 +218,8 @@
  [
   "FP49 a change's why not read (re-aimed TRACK-2Cc: its line changed)",
   "main.js",
-  "if (list) { this.macTerms = list; this.macWhyOf(a); this.macSay(); this.say(",
-  "if (list) { this.macTerms = list; this.macSay(); this.say("
+  "if (list) { this.macTerms = list; this.macWhyOf(a); this.macSay(); this.macHold(); this.say(",
+  "if (list) { this.macTerms = list; this.macSay(); this.macHold(); this.say("
  ],
  [
   "FP50 the why's words not on the hint line",

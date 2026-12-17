@@ -32,13 +32,13 @@
 //   an opened space open until close: its 25 s rule closes only a space asked by next alone).
 // No element is built here: draw.js draws, main.js wires the parts.
 import { shared, setShared, run, spaces, panes, focused, props, window as hostWindow } from "herdr";
-import { core, hostWords, trouble } from "./engine.js";
+import { core, coreEnd, hostWords, trouble } from "./engine.js";
 import { shown } from "./words.js";
 // ((B2-X) A path helper kept from layout.js, deleted with boxes mode; (B2-Xb) depthOf and under went with the nesting.)
 // A path's folders from the top, itself last: "src/net" gives ["src", "src/net"] ("" none).
 export const prefixes = p => { const parts = String(p ?? "").split("/").filter(Boolean); return parts.map((_, i) => parts.slice(0, i + 1).join("/")); };
 import { BOX_BUDGET, FOLDER_BUDGET, parentOf, baseName, tilde } from "./look.js";
-import { MAC, MAC_NAME, MAC_SPACE, isMac, trackArgs, trackList } from "./tabs.js";
+import { MAC, MAC_NAME, MAC_SPACE, isMac, trackArgs, trackList, noMac } from "./tabs.js";
 
 export const OPEN = "comet.open", MARK = "comet.mark", PANES = "comet.panes", BACK = "comet.back";
 // ((CAP-2C) Shared comet.note {pane, text, at}: what the one-pane cap closed at a dock (Nav capTo), for the new pane
@@ -134,6 +134,66 @@ export function calmPlace(id) {
   const k = placeKey(id), p = shared(k), c = calmed(p);
   if (c !== (p ?? null)) setShared(k, c);
 }
+// ((FIX-2Cq, REV-FIX-2Cl's Low 2; the lead's call, Dec 17 2026: the same rule as Init's terminals) A pane's end (Herdr closing
+// it, its tab or its space, a cap's close; its ✕ or Q) forgot the tracked terminal and calmed its space's place whatever else
+// showed the space, so in R6's steps on rift (the layout tracking T1, ← RAM, his docked pane on rift closed) the layout came
+// back without its tracking chip and its narrowing (the review's probe Q3). Now a view's end forgets comet.track only when no
+// live view and no layout kept by a switch shows that space with that track, as Init's round spares what a live or kept view
+// of Init records. The layout's view of the marked space: shared comet.layout {space, mark, track, narrows?, at}, written by
+// the layout's copy as it draws the marked space (main.js render: layoutDrew; TRACK: {terminal, at} of the comet.track it
+// shows, or null) and again as it ends at a switch, with what narrowed it as its end writes its place (main.js close:
+// layoutLeft; NARROWS). It counts while comet.mark names SPACE with the stamp MARK (FIX-2Cl's stamp rule): the mark moved, or
+// cleared (the layout's Q, a tab's ✕, RAM's Clear, Close every comet, which clear it first), or moved onto the space after
+// the layout's copy ended (RAM's mark, no layout copy drawing the space under it), and it's no view of the layout's. A view's
+// end then keeps the track when the layout's view shows that same track (Nav forgetEnded), and puts the kept layout's own
+// narrowing back into the place instead of calming it (calmEnded; a live layout keeps its own in memory and writes it as it
+// switches away, so its place is calmed as before). His untrack (the chip's ✕, RAM's untrack) still ends it everywhere, and a
+// track begun after the layout's copy ended (a drop on the pane, on RAM's icon) is the pane's: it goes with the pane.
+export const LAYOUT_VIEW = "comet.layout";
+const trackIs = (r, t) => Boolean(r && t) && typeof r.terminal === "string" && r.terminal === t.terminal && Number(r.at) === Number(t.at);
+/** ((FIX-2Cq) The layout's view of space ID (the marked space, by default) as comet.layout keeps it, while comet.mark names ID
+ * with the stamp its record has; else null. */
+export function layoutView(id = markOf()) {
+  const v = shared(LAYOUT_VIEW), mk = shared(MARK);
+  if (!v || typeof v !== "object" || Array.isArray(v) || typeof id !== "string" || !id || v.space !== id || markOf() !== id) return null;
+  return Number(v.mark) === (Number(mk?.at) || 0) ? v : null;
+}
+/** ((FIX-2Cq) Whether the layout's view of space ID, live or kept through a switch, shows the tracked terminal T. */
+export const layoutShows = (id, t) => { const r = layoutView(id); return Boolean(r && t && t.space === id && trackIs(r.track, t)); };
+/** ((FIX-2Cq) The record of the layout's view that copy M draws now: {space, mark, track}, or null when it shows no marked space. */
+export function layoutNow(m) {
+  const s = m?.space, id = markOf();
+  if (m?.form === "pane" || !s || s.missing || !id || s.id !== id) return null;
+  const t = trackOf();
+  return { space: id, mark: Number(shared(MARK)?.at) || 0, track: t && t.space === id ? { terminal: t.terminal, at: t.at } : null };
+}
+const sameView = (a, b) => Boolean(a && b) && a.space === b.space && Number(a.mark) === Number(b.mark) && JSON.stringify(a.track ?? null) === JSON.stringify(b.track ?? null);
+/** ((FIX-2Cq) The layout's copy M drew REC (layoutNow, from its render): comet.layout written when it differs, without narrows (a
+ * live view keeps its own). */
+export function layoutDrew(m, rec) {
+  if (!rec || m?.closed || !sameView(layoutNow(m), rec)) return;
+  const v = shared(LAYOUT_VIEW);
+  if (sameView(v, rec) && !v.narrows) return;
+  setShared(LAYOUT_VIEW, { ...rec, at: Date.now() });
+}
+/** ((FIX-2Cq) The layout's copy M ending at a switch (SWITCH_KEEPS): its view kept, comet.layout as it last drew it with what
+ * narrowed it, PLACE as its end writes it (Nav place). Nothing when it never drew the marked space under this mark. */
+export function layoutLeft(m, rec, place) {
+  if (!rec || !sameView(layoutNow(m), rec)) return;
+  const p = place && typeof place === "object" ? place : {}, narrows = { sel: typeof p.sel === "string" && p.sel ? p.sel : null };
+  for (const k of NARROWS) if (k !== "sel" && p[k] !== undefined && p[k] !== null) narrows[k] = p[k];
+  setShared(LAYOUT_VIEW, { ...rec, narrows, at: Date.now() });
+}
+/** ((FIX-2Cq) A pane's view of space ID ended: what narrowed it forgotten (calmPlace), but while the layout's view of ID is kept
+ * through a switch (comet.layout with its narrows) its own narrowing put back, so the layout back shows it as he left it. */
+export function calmEnded(id) {
+  const r = layoutView(id);
+  if (!r?.narrows || typeof r.narrows !== "object") { calmPlace(id); return; }
+  const k = placeKey(id), p = shared(k), next = p && typeof p === "object" && !Array.isArray(p) ? { ...p } : {};
+  for (const n of NARROWS) delete next[n];
+  Object.assign(next, r.narrows);
+  if (JSON.stringify(next) !== JSON.stringify(p ?? null)) setShared(k, next);
+}
 // ((TRACK-2Cc, REV-TRACK-2C's High) Closing Init forgets the terminals it records. Init (Whole Mac) records the terminals
 // dropped on it in comet-core (track --space mac --terminal T on), not in comet.track: serve keeps them in track.json, and
 // closing the space (close --space mac) or restarting serve leaves them, so Init opened again recorded the last terminal at
@@ -151,24 +211,271 @@ export function calmPlace(id) {
 // or its ✕ stopping one: main.js macTrack, macStop); every other view showing Init asks comet-core again which it records
 // (main.js render), so a terminal stopped elsewhere shows ended there too, and one recorded elsewhere isn't shown ended.
 export const MAC_CHANGED = "comet.mac";
+// ((FIX-2Cc) comet.mac {at, terms}: TERMS the terminals Init records as comet last knew them (comet-core's last list to any
+// view: main.js macAsk, macTrack, macStop; a terminal asked on added as it's asked; none once a close asked them all off:
+// macOff), so a view of Init ending knows every one without asking comet-core first (main.js close). Only AT is a change
+// the other views ask again on.)
+/** ((FIX-2Cc) The terminals comet.mac lists (none: []). */
+export const macTermsShared = () => { const t = shared(MAC_CHANGED)?.terms; return Array.isArray(t) ? t.filter(x => typeof x === "string" && x) : []; };
+/** ((FIX-2Cc) comet.mac's terminals written as LIST, its stamp new when STAMP (a change: the other views ask again), else
+ * as it was (and nothing written when they're the same). Its stamp. ((FIX-2Ch) Its other fields (FORGET) kept.) */
+export function macShare(list, stamp = false) {
+  const v = shared(MAC_CHANGED), terms = [...new Set((Array.isArray(list) ? list : []).filter(t => typeof t === "string" && t))];
+  const at = stamp ? macStamp(v) : Number(v?.at) || 0;
+  if (stamp || JSON.stringify(Array.isArray(v?.terms) ? v.terms : null) !== JSON.stringify(terms)) setShared(MAC_CHANGED, { ...macRest(v), at, terms });
+  return at;
+}
+// (comet.mac V's fields but AT and TERMS, as they are.)
+const macRest = v => { if (!v || typeof v !== "object" || Array.isArray(v)) return {}; const o = { ...v }; delete o.at; delete o.terms; return o; };
+// ((FIX-2Cl, REV-FIX-2Cj's issue 3) A new stamp for a write of comet.mac V (its `at`, a new mark's `at`): the clock, but strictly
+// after every stamp V carries (its own, its mark's), so no two writes' stamps are read as one. The views compare `at` for
+// equality (main.js render: macSeenAt), so a view that wrote or saw the first of two writes in one millisecond never asked
+// again and kept a stopped terminal's program drawn at work; a round tells its mark by its `at` (forgetPatch, forgetDone,
+// main.js macGated), and a mark written in the same millisecond as the one before it was taken for it.)
+const macStamp = (v = shared(MAC_CHANGED)) => Math.max(Date.now(), (Number(v?.at) || 0) + 1, (Number(forgetIn(v)?.at) || 0) + 1);
+/** ((FIX-2Cc, the lead's call) A view of Init ending (main.js close): comet-core asked to stop recording each terminal Init
+ * records, those KNOWN (the list this view holds) and those comet.mac lists, every call sent unread (engine.js coreEnd)
+ * and nothing awaited, then comet.mac stamped with none listed (the other views on Init ask again). The terminals asked
+ * off. (macForget's list round, awaited in close(), ran past Herdr's 250 ms with a slow comet-core: cut, it left the
+ * terminals only Init's list named recorded, and comet.mac unstamped.) ((FIX-2Ch) And comet.mac marked for Init's round
+ * (FORGET, below), whatever this view knew: one that knew none (a pane never drawn, comet.mac without a list after a hot
+ * reload over c50b7a8d) asked nothing off, and Init opened again showed the terminal still recorded.) ((FIX-2Cn) Each
+ * but those OTHERS (macOthers: what the other views of Init record) names, comet.mac then listing those it spared.) */
+export function macOff(known = null, others = new Set()) {
+  // ((FIX-2Cn) Only what no other view of Init records (macOthers): another pane on Init records every terminal, so nothing
+  // ends, and no mark is left (nothing for a round to do).)
+  if (others === ALL) return [];
+  const all = [...new Set([...(Array.isArray(known) ? known : []), ...macTermsShared()].filter(t => typeof t === "string" && t))];
+  const spared = others instanceof Set ? others : new Set(), off = all.filter(t => !spared.has(t));
+  for (const t of off) { const a = trackArgs(t, false); if (a) coreEnd(a); }
+  const now = macStamp();
+  setShared(MAC_CHANGED, { ...macRest(shared(MAC_CHANGED)), at: now, terms: all.filter(t => spared.has(t)), forget: { at: now, keep: [], ...macMarkKept() } });
+  return off;
+}
+// ((FIX-2Cl, REV-FIX-2Cj's issue 1) The mark's stamp as a mark of Init's round is written (macOff, macForget): {mark: its
+// `at`} while the mark names Init then (0 for a mark without one), else nothing. A layout switch (← RAM, q) ends the
+// layout's copy and keeps the mark (SWITCH_KEEPS), so a mark that still names Init with that stamp when the round runs is the
+// layout's view of Init kept through that end, which the round counts as a view of Init (Nav macUnshown); one written after
+// the end (the mark moved onto Init since) is Init's next view, as is any mark at a new VM's start (freshForget: no stamp).)
+const markNow = () => isMac(markOf()) ? Number(shared(MARK)?.at) || 0 : null;
+function macMarkKept() { const s = markNow(); return s === null ? {} : { mark: s }; }
+/** ((FIX-2Cl) Whether comet.mac's mark F was written while the mark named Init with the stamp it has now (macMarkKept). */
+export const markKept = f => Boolean(f) && f.mark !== undefined && f.mark !== null && Number.isFinite(Number(f.mark)) && markNow() === Number(f.mark);
+// ((FIX-2Cn; the lead, Dec 17 2026: "Of Init's terminals, the round turns off only those no live or kept view of Init
+// records") What each view of Init records. A pane on Init (comet.panes points it at Init, Herdr lists it) shows Init's whole
+// record (every view on Init asks again at comet.mac's stamp), so it records every terminal Init records (ALL). The layout's
+// view records the terminals its list named as its copy last took it from comet-core on Init (comet.mac's `layout`: {mark,
+// terms}, written as it changes: layoutHeld), kept through its end at a switch (SWITCH_KEEPS: the layout's view kept whole,
+// comet-core going on recording what it records) while comet.mark still names Init with the stamp it had then (layoutTerms).
+// A view of Init ending (macOff; a pane's ✕ and its pick of another space: macForget) turns off only the terminals no other
+// view records (macOthers), and Init's round only those neither the layout's view records nor were asked on since the end.
+// So in REV-FIX-2Cj's R6 (the layout on Init recording T4, ← RAM, T5 dropped on his docked pane P on Init, P closed) T4 goes
+// on recording (npm's reads while he's on RAM drawn when he's back) and T5 stops; before, P's end turned T4 off too. A close
+// that ends every view of Init (the layout's Q or its end when SWITCH_KEEPS is false, the mark cleared first; Init's tab ✕;
+// the mark moved off Init with no pane on it: markSpace; RAM's Clear and Close every comet) spares nothing. (The rule is the
+// lead's, not the owner's words; that a pane on Init records every terminal and that a view's end follows the rule too, not
+// only the round, is this part's reading of it.)
+// A mark on Init no layout copy drew Init under (RAM marked it while he was elsewhere) has no record: no layout view of Init,
+// whatever its stamp (FIX-2Cl's markKept counted it); the layout coming is Init's next view.)
+export const ALL = true;
+/** ((FIX-2Cn) The terminals the layout's view of Init records (comet.mac V's `layout`), while comet.mark names Init with the
+ * stamp its record has; else null (no layout view of Init under this mark: it moved onto Init since, a new VM's, none). */
+export function layoutTerms(v = shared(MAC_CHANGED)) {
+  const L = v && typeof v === "object" && !Array.isArray(v) ? v.layout : null, s = markNow();
+  return s !== null && L && typeof L === "object" && Number(L.mark) === s && Array.isArray(L.terms) ? L.terms.filter(t => typeof t === "string" && t) : null;
+}
+/** ((FIX-2Cn) The layout's copy on Init took LIST from comet-core (main.js macHold): the layout's view's record under the
+ * mark's stamp, written when it changed (unstamped: no other view needs to ask again). */
+export function layoutHeld(list) {
+  const s = markNow();
+  if (s === null || !Array.isArray(list)) return;
+  const v = shared(MAC_CHANGED), L = v && typeof v === "object" ? v.layout : null, terms = [...new Set(list.filter(t => typeof t === "string" && t))];
+  if (L && Number(L.mark) === s && JSON.stringify(L.terms) === JSON.stringify(terms)) return;
+  setShared(MAC_CHANGED, { ...(v && typeof v === "object" && !Array.isArray(v) ? v : {}), layout: { mark: s, terms } });
+}
+/** ((FIX-2Cn) The layout's copy on Init asked comet-core to record terminal T (main.js macTrack): in its record as it's asked,
+ * as comet.mac lists it then (macShare), so a pane's end before the answer spares it. */
+export function layoutAsked(t) {
+  const s = markNow();
+  if (s === null || typeof t !== "string" || !t) return;
+  const had = layoutTerms();
+  if (had?.includes(t)) return;
+  const v = shared(MAC_CHANGED);
+  setShared(MAC_CHANGED, { ...(v && typeof v === "object" && !Array.isArray(v) ? v : {}), layout: { mark: s, terms: [...(had ?? []), t] } });
+}
+/** ((FIX-2Cn) Terminal T stopped in Init by a view's ✕ (main.js macStop): stopped for every view of Init, the layout's kept
+ * view too (out of its record), so a later drop of T on a pane records it for that pane alone. */
+export function layoutDrop(t) {
+  const v = shared(MAC_CHANGED), L = v && typeof v === "object" ? v.layout : null;
+  if (!L || !Array.isArray(L.terms) || !L.terms.includes(t)) return;
+  setShared(MAC_CHANGED, { ...v, layout: { ...L, terms: L.terms.filter(x => x !== t) } });
+}
+/** ((FIX-2Cn) The tokens of the comet panes on Init (comet.panes points them at Init, Herdr lists their pane) but TOKEN's. */
+export function macPanes(token = null) {
+  const all = new Set((panes() ?? []).map(p => p?.pane));
+  return Object.entries(record()).filter(([t, r]) => t !== token && r && typeof r === "object" && all.has(r.pane) && isMac(paneShows(r))).map(([t]) => t);
+}
+/** ((FIX-2Cn) What the views of Init other than the pane of TOKEN record now: ALL with another pane on Init, else the
+ * layout's view's terminals (none without one). */
+export const macOthers = (token = null) => macPanes(token).length ? ALL : new Set(layoutTerms() ?? []);
+/** ((FIX-2Cn) Whether a view of Init other than the pane of TOKEN holds its record now (Init closed in comet-core only when
+ * none does): a pane on Init, or the layout's view (a record under the mark's stamp). */
+export const macHeld = (token = null) => macPanes(token).length > 0 || layoutTerms() !== null;
+/** ((FIX-2Cn, the lead's item 2) Whether the layout's view of Init was kept through the end comet.mac's mark F marks: the
+ * mark named Init with the stamp it has now when F was written (markKept), and the layout has a record under it. A mark
+ * moved onto Init after F (or one no layout copy drew Init under) is Init's next view: counted by no copy's round. */
+export const keptView = f => markKept(f) && layoutTerms() !== null;
+/** ((FIX-2Cn, item 2) Whether a view other than the round's own holds Init's record for the end mark F marks: the layout's
+ * view kept through it (keptView), or a view that opened Init since (F's `opened`, read as comet.mac has it now: macOpened).
+ * A view that came to Init after F's end (a pane docked or picked there, the layout on a mark moved onto Init since) is
+ * Init's next view: it runs the round before it opens anything, and counts once it has opened Init. (A pane on Init at F's
+ * end leaves no mark: it records every terminal, macOthers.) */
+export function macShown(f) {
+  const cur = forgetIn(shared(MAC_CHANGED)), g = f && cur && Number(cur.at) === Number(f.at) ? cur : f;
+  return keptView(g) || Boolean(g?.opened);
+}
+/** ((FIX-2Cn, item 2) A view opened Init (Nav open): comet.mac's last end mark, done or not, says so (`opened`), so a round
+ * of it still on its way in another copy, or a close a view owes (main.js loop), doesn't close Init under that view. */
+export function macOpened() {
+  const v = shared(MAC_CHANGED), f = forgetIn(v);
+  if (f && !f.opened) setShared(MAC_CHANGED, { ...v, forget: { ...f, opened: Date.now() } });
+}
+// ((FIX-2Ch, REV-FIX-2Cc's issues 1 and 2; the lead's call: no comet-core change, its "all off" is for the Rust rewrite)
+// Init's round. A view of Init that ends sends its offs unread (macOff) and can't wait for comet-core, so it can't ask
+// Init's list: a terminal no view knew stayed recorded (the review's probe 1: a hot reload over c50b7a8d left comet.mac
+// with no list, and Init opened again lit the terminal Herdr's close of a hidden pane on Init had left), and the other
+// views on Init, asking at its stamp, could ask before the unread offs landed and go on showing the terminal recorded (its
+// probe 2: an off 20 ms behind the layout's ask). So the end marks comet.mac {at, terms, forget: {at, keep}}: Init's
+// terminals are to be forgotten as of AT, those in KEEP spared (each one asked on since: main.js macTrack, macKeep, as
+// every close puts KEEP back to none). The round (macRound): Init's list asked, each terminal on it but those KEEP names
+// turned off and waited for (one asked on meanwhile asked on again after its off), then comet.mac stamped, so every other
+// view on Init asks after the offs, and the mark done (DONE: kept with its KEEP for a round of it still on its way).
+// It's run (a) by a copy that lives on, about OPEN_ASK_MS after the end (Nav macLive, from its loop check), one copy for
+// all (the mark's claim, BY and SINCE, held up to ROUND_STALE_MS), and (b) by a view that comes to Init while the mark is
+// there (no copy lived on: Init's next view; or before (a)'s time), before it opens or asks anything of Init or draws a
+// terminal as recorded (main.js macGated: its loop, its list's ask, a drop's on after it). A new VM's first copy marks
+// it too (freshForget: a quit or a mods restart closed every view). Never for an Init watched all the time (macAlwaysNow:
+// his setting wins): the mark goes, nothing turned off. No engine (serve down): the mark stays, FAILED stamped, and
+// it's run again ROUND_AGAIN_MS on (serve back may still record what track.json kept).
+const forgetIn = v => { const f = v && typeof v === "object" ? v.forget : null; return f && typeof f === "object" && Number.isFinite(Number(f.at)) ? f : null; };
+/** ((FIX-2Ch) comet.mac's mark for Init's round ({at, keep, by?, since?, failed?}), or null when there's none (or its
+ * round is done: DONE, kept with its KEEP until the next view's end, for a round still on its way). */
+export const macPending = () => { const f = forgetIn(shared(MAC_CHANGED)); return f && f.done !== true ? f : null; };
+const keepOf = f => new Set((Array.isArray(f?.keep) ? f.keep : []).filter(t => typeof t === "string" && t));
+// (comet.mac's mark F, while it's still that one (its AT), with PATCH: whether it was.)
+function forgetPatch(f, patch) {
+  const v = shared(MAC_CHANGED), cur = forgetIn(v);
+  if (!cur || Number(cur.at) !== Number(f.at)) return false;
+  setShared(MAC_CHANGED, { ...v, forget: { ...cur, ...patch } });
+  return true;
+}
+/** ((FIX-2Ch) Terminal T asked on in Init (main.js macTrack) since the last view's end: spared by its round, one still on
+ * its way after another's ended it too (two views on Init each run their own). */
+export function macKeep(t) {
+  const v = shared(MAC_CHANGED), f = forgetIn(v);
+  if (!f || typeof t !== "string" || !t || keepOf(f).has(t)) return;
+  setShared(MAC_CHANGED, { ...v, forget: { ...f, keep: [...keepOf(f), t] } });
+}
+// (The round's end for mark F: comet.mac stamped, listing TERMS (as they are when null), the mark done when it's still F
+// (its KEEP kept: another view's round of it may still be on its way); a newer one (a view's end during the round) stays
+// as it is, for its own round.)
+function forgetDone(f, terms = null) {
+  const v = shared(MAC_CHANGED), cur = forgetIn(v), next = { ...macRest(v), at: macStamp(v), terms: terms ? [...new Set(terms)] : macTermsShared() };
+  // ((FIX-2Cl) Its mark's stamp kept too (macMarkKept), for a view's close of Init owed after the mark is done: main.js loop.)
+  // ((FIX-2Cn) And when a view opened Init since (macOpened), for the same.)
+  if (cur && Number(cur.at) === Number(f.at)) next.forget = { at: cur.at, keep: [...keepOf(cur)], done: true, ...("mark" in cur ? { mark: cur.mark } : {}), ...(cur.opened ? { opened: cur.opened } : {}) };
+  setShared(MAC_CHANGED, next);
+}
+let rounds = 0;
+/** ((FIX-2Ch) Init's round for comet.mac's mark, M the view asking when it shows Init (its pin's word), else null. BUSY: a
+ * round another copy holds (its claim younger than ROUND_STALE_MS) is left to it. {how: "none" (no mark, or no Whole Mac in
+ * this comet-core), "kept" (Init watched all the time), "busy", "failed" (no list: no engine, a time-out; the mark stays)
+ * or "done", A: the list's answer, TERMS: those Init records after it (comet.mac's, stamped with them), when done;
+ * ((FIX-2Cj) KNOWN: those of them comet-core said it records, for the view to draw)}. */
+export async function macRound(m = null, { busy = false, nav = null } = {}) {
+  const f = macPending();
+  if (!f) return { how: "none" };
+  if (busy && f.by && Date.now() - (Number(f.since) || 0) < ROUND_STALE_MS) return { how: "busy" };
+  forgetPatch(f, { by: `${Date.now().toString(36)}.${(++rounds).toString(36)}`, since: Date.now() });
+  if (await macAlwaysNow(m)) {
+    forgetDone(f);
+    // ((FIX-2Cn) Asked by a view of Init (main.js macGated): Init's list too, for it to draw at once (nothing turned off).)
+    const a = m && isMac(m.space?.id) ? await core(trackArgs(), OPEN_TIMEOUT) : null;
+    return { how: "kept", ...(a ? { a, known: trackList(a) } : {}) };
+  }
+  const a = await core(trackArgs(), OPEN_TIMEOUT), list = trackList(a);
+  if (list === null) {
+    // (A comet-core with no Whole Mac (one before track, or Init standing aside for Herdr's own space mac): nothing records.)
+    if (noMac(a, "track")) { forgetDone(f, []); return { how: "none", a }; }
+    forgetPatch(f, { by: null, since: null, failed: Date.now() });
+    return { how: "failed", a };
+  }
+  // ((FIX-2Cn; the lead: "the round turns off only those no live or kept view of Init records") Those the layout's view
+  // records spared too (layoutTerms: its record under the mark's stamp, kept through a switch or written since), besides
+  // those asked on since the end (KEEP). A pane on Init at the end left no mark (macOff: it records them all); one on Init now
+  // came after the end, Init's next view, and records nothing from before it.)
+  const held = new Set(layoutTerms() ?? []);
+  const kept = () => keepOf(forgetIn(shared(MAC_CHANGED)) ?? f), todo = list.filter(t => !kept().has(t) && !held.has(t));
+  if (todo.length) await Promise.all(todo.map(t => core(trackArgs(t, false), OPEN_TIMEOUT)));
+  // (One asked on meanwhile that this round had already turned off: asked on again, after its off.)
+  const again = todo.filter(t => kept().has(t));
+  const back = again.length ? await Promise.all(again.map(t => core(trackArgs(t, true), OPEN_TIMEOUT))) : [];
+  const terms = [...new Set([...list.filter(t => !todo.includes(t)), ...again, ...kept()])];
+  // ((FIX-2Cj, REV-FIX-2Ch's issue 1) KNOWN, what the view that ran the round draws as recorded: only what comet-core said
+  // it records, the list's terminals the round left on and each it asked on again whose answer lists it. TERMS (comet.mac's)
+  // also names every terminal asked on since the view's end, answered or not, so a view ending before that answer still
+  // asks it off; drawn, a HEAP row let go on Init during the round was lit before its own on was answered, and stayed lit
+  // when that on failed. (A terminal the list named that the round turned off and that was asked on after its `again` was
+  // reckoned is in neither: its own on, answered, lights it.))
+  const known = [...list.filter(t => !todo.includes(t)), ...again.filter((t, i) => trackList(back[i])?.includes(t))];
+  // ((FIX-2Cj, REV-FIX-2Ch's issue 2; the lead's call: take the fix) Init closed in comet-core too, once the offs are done,
+  // when no view shows Init's record (NAV's macUnshown, asked just before the close: a view that opened Init meanwhile keeps
+  // it): serve down as a view of Init ended lost that end's `close --space mac` with its offs, and serve, back, kept Init
+  // open (open.json) recording what its terminals ran, so Init's next view showed work recorded after his close and
+  // comet-core's own list (`open`, RAM's poll) named Init again. Every round, not only one after a failed try: with serve
+  // back before the round's first try (OPEN_ASK_MS on) the round got its list and closed nothing, and Init's next view drew
+  // the work recorded since (fix2ch 13g); with that end's close landed, Init is closed already and serve's close changes
+  // nothing. comet.open from the answer (Nav share). comet-core's close drops the record of a space not watched all the
+  // time and leaves its terminals tracked (core serve.rs close_space, engine.rs close), so only after the offs; an Init
+  // watched all the time never gets here (the pin, above). A close that fails leaves the round to be run again (FAILED).)
+  // ((FIX-2Cl, REV-FIX-2Cj's issue 1) Asked of the end F marks: a layout's view kept through it counts (macUnshown).)
+  if (nav?.macUnshown?.(f)) {
+    const c = await core(["close", "--space", MAC], OPEN_TIMEOUT);
+    if (!c.ok) { forgetPatch(f, { by: null, since: null, failed: Date.now() }); return { how: "failed", a: c }; }
+    if (c.answer?.kind === "open") nav.share(c.answer);
+  }
+  forgetDone(f, terms);
+  return { how: "done", a, terms, known };
+}
 /** ((TRACK-2Cc) comet-core stops recording every terminal Init records: those KNOWN (the list a view showing Init holds,
  * or null) each turned off at once (track --space mac --terminal T off), every call sent before anything is awaited (a
  * copy that ends meanwhile has sent them: Herdr drops only their answers), then Init's list asked (track --space mac) and
  * each terminal still on it turned off, at most ROUNDS times, each one at most once; comet.mac stamped when any was
- * turned off. The list left, or null when comet-core has no Whole Mac, no engine, or didn't answer. */
-export async function macForget(known = null, timeout = OPEN_TIMEOUT, rounds = 2) {
-  const sent = new Set();
-  const off = ts => Promise.all(ts.filter(t => typeof t === "string" && t && !sent.has(t)).map(t => { sent.add(t); return core(trackArgs(t, false), timeout); }));
-  if (Array.isArray(known) && known.length) await off(known);
+ * turned off. The list left, or null when comet-core has no Whole Mac, no engine, or didn't answer. ((FIX-2Cn) Those OTHERS
+ * names (macOthers: what the views of Init left showing it record) spared: a pane's ✕ or its pick of another space; ALL, nothing
+ * done. Every other caller ends every view of Init: none spared.) */
+export async function macForget(known = null, timeout = OPEN_TIMEOUT, rounds = 2, others = new Set()) {
+  if (others === ALL) return null;
+  const spared = others instanceof Set ? others : new Set(), sent = new Set();
+  const off = ts => Promise.all(ts.filter(t => typeof t === "string" && t && !sent.has(t) && !spared.has(t)).map(t => { sent.add(t); return core(trackArgs(t, false), timeout); }));
+  // ((FIX-2Cc) With those comet.mac lists (macTermsShared), as macOff.)
+  const first = [...new Set([...(Array.isArray(known) ? known : []), ...macTermsShared()])];
+  if (first.length) await off(first);
   let list = null;
   for (let i = 0; ; i++) {
     list = trackList(await core(trackArgs(), timeout));
     if (list === null) break;
-    const todo = list.filter(t => !sent.has(t));
+    const todo = list.filter(t => !sent.has(t) && !spared.has(t));
     if (!todo.length || i >= rounds) break;
     await off(todo);
   }
-  if (sent.size) setShared(MAC_CHANGED, { at: Date.now() });
+  // ((FIX-2Cc) comet.mac listing what's left: Init's last list less those turned off since.)
+  if (sent.size) macShare((list ?? []).filter(t => !sent.has(t)), true);
+  // ((FIX-2Ch) Init's list not had (serve down: the offs lost too; a garbled answer): Init's round marked, as at a view's
+  // end (macOff), so a copy that lives on or Init's next view asks again (macRound, tried again while serve is down), and
+  // serve back doesn't go on recording what its track.json kept.) ((FIX-2Cl) With the mark's stamp (macMarkKept): his ✕ on a
+  // pane on Init that stays (alone in its tab) while the layout's mark is kept on Init leaves no other mark.)
+  if (list === null) { const v = shared(MAC_CHANGED); setShared(MAC_CHANGED, { ...(v && typeof v === "object" && !Array.isArray(v) ? v : {}), forget: { at: macStamp(v), keep: [], ...macMarkKept() } }); }
   return list;
 }
 // ((TRACK-2Cf; the lead's call on TRACK-2Cc's choice 1, Dec 16 2026: an Init set to be watched all the time is spared at a
@@ -230,6 +537,14 @@ export function freshForget() {
   const open = shared(OPEN)?.spaces;
   if (Array.isArray(open)) for (const s of open) if (s && typeof s.id === "string") { places.add(s.id); if (s.always !== true) left.add(s.id); }
   for (const id of places) calmPlace(id);
+  // ((FIX-2Ch) And Init's round marked (comet.mac's forget): every view of the VM before ended, so Init's terminals are all
+  // from before it; a view coming to Init runs the round before it shows any (main.js macGated), closeLeft's runs it at
+  // once. An Init watched all the time keeps them (the round asks: comet.open is from before the VM).)
+  const mv = shared(MAC_CHANGED);
+  // ((FIX-2Cn) The layout's record of Init goes too: every view of the VM before ended (layoutTerms).)
+  const rest = macRest(mv);
+  delete rest.layout;
+  setShared(MAC_CHANGED, { ...rest, at: Number(mv?.at) || 0, terms: macTermsShared(), forget: { at: macStamp(mv), keep: [] } });
   const kept = new Set([markOf(), ...Object.values(record()).map(paneShows)].filter(Boolean));
   return [...left].filter(id => !kept.has(id) && !(Array.isArray(open) && open.some(s => s?.id === id && s.always === true)));
 }
@@ -285,6 +600,17 @@ function pendPane(e, all, rec = record()) {
 export const OPEN_AGAIN = 10000;
 // open and close answer at once (a file and a socket): Herdr stops them after this.
 export const OPEN_TIMEOUT = 10000;
+// ((FIX-2Cc) How long after comet.open's `ask` mark a copy that lives on asks comet-core's own list (Nav askOpenLive).)
+export const OPEN_ASK_MS = 1000;
+// ((FIX-2Ch) How long a copy's claim on Init's round (macRound: its pin, its list, its offs, any asked on again, each at
+// most OPEN_TIMEOUT) holds off another copy that lives on (Nav macLive): a copy closed or reloaded mid-round leaves it.)
+// ((FIX-2Cl, REV-FIX-2Cj's Nit 5) Five calls since FIX-2Cj's close of Init (the pin, the list, the offs, the asking on again,
+// the close): sized for four, a round whose every call took nearly OPEN_TIMEOUT had another copy start a second one while it
+// waited on its close (calls twice, nothing drawn wrong).)
+export const ROUND_STALE_MS = 5 * OPEN_TIMEOUT + 1000;
+// ((FIX-2Ch) A round that got no list (serve down: every view's ask fails then, and is tried again 3 s on) is tried again
+// this much later by a copy that lives on, so serve back stops recording what track.json kept within a few seconds.)
+export const ROUND_AGAIN_MS = 3000;
 // ((MOD-2C1, REV-MOD-2C finding 10) A mark's stamp older than both its calls' timeouts is free (the job that would have
 // cleared it was cut off).)
 export const MARK_STALE_MS = 2 * OPEN_TIMEOUT + 1000;
@@ -292,6 +618,9 @@ export const MARK_STALE_MS = 2 * OPEN_TIMEOUT + 1000;
 export const OFF_CLOSE_MS = 25000;
 // The codes a failed open can't go past (next would fail the same way): asked again after this long.
 const STOPS = { no_engine: 3000, missing: 10000, unrunnable: 10000, timeout: 3000, exec: 3000, garbled: 3000 };
+// ((FIX-2Cl) How long a view on Init waits after a round of its own or the close it owes failed with answer A: as a failed
+// open with that code would (STOPS), else ROUND_AGAIN_MS (main.js loop).)
+export const stopWait = a => STOPS[a?.code] ?? ROUND_AGAIN_MS;
 // macOS asks the owner before a program reads these, so comet-core never reads them unless the space's folder is
 // inside one (part L): the nesting never opens them (entering one does).
 const GUARDED = ["Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music", "Library", ".Trash"];
@@ -560,6 +889,9 @@ export class Nav {
     if (Array.isArray(open) && open.some(x => x?.id === s.id && x.always === true)) return false;
     // ((CAP-2Cb, the review's finding 5) Nor while it's added to a view (M5: an added space stays recorded, as markSpace keeps it).)
     if (this.m.addedAnywhere?.(s.id)) return false;
+    // ((FIX-2Cn) Init: a view of it holding its record (macHeld: a pane on it, or the layout's view, live or kept through a
+    // switch); a mark on it no layout copy drew Init under is none.)
+    if (isMac(s.id)) return !macHeld(this.token);
     return !this.othersShow(s.id);
   }
   // ((DOCK-2C2) Space ID in words: Herdr's name for it (Init for Whole Mac), "no space" for none.) ((DOCK-2C3, the review
@@ -592,6 +924,8 @@ export class Nav {
     this.reopened = undefined;
     this.saved = null;
     this.letGone = null;
+    // ((FIX-2Cl) Init's close owed by this view (main.js loop) goes with the space it was owed for.)
+    this.macOwe = false;
   }
   // The place kept for the space (comet.place.<id>): the selection and the filters' own ((B2-Xb) an old place's folder,
   // nesting and eye are boxes mode's: not read).
@@ -715,6 +1049,8 @@ export class Nav {
       this.share(a.answer);
       this.opened = true;
       this.openAt = Date.now();
+      // ((FIX-2Cn, item 2) Init: said in comet.mac's end mark (macOpened), so no other copy's round closes it under this view.)
+      if (isMac(m.space?.id)) macOpened();
       return { a, wait: 0 };
     }
     if (!a.ok && a.code === "bad_args") { this.noOpen = true; return { a, wait: 0 }; }
@@ -748,7 +1084,55 @@ export class Nav {
   askOpen(cx) {
     if (this.askedOpen || this.noOpen || shared(OPEN)?.ask !== true) return;
     this.askedOpen = true;
+    this.openAskAt = shared(OPEN)?.at;
     cx.spawn(async () => { const a = await core(["open"], OPEN_TIMEOUT); if (this.m.closed) return; if (a.ok && a.answer?.kind === "open") this.share(a.answer); });
+  }
+  // ((FIX-2Cc, REV-MERGE-2M2j's Nit 4) And a copy that lives on, from its loop check (main.js loopCheck, each LOOP_CHECK_MS):
+  // once a mark, OPEN_ASK_MS after it, so RAM's icon and the tabs list again a space comet-core still records (it refused
+  // that close) before the next copy starts; its answer written only if comet.open is still that mark (a newer write,
+  // another close's, wins). (By then the close on its way has said its line to serve, which comet-core does within
+  // milliseconds of starting, and serve's engine answers in turn, so the list comes after that close: engine.js
+  // CORE_END_MS.)
+  askOpenLive(cx) {
+    const v = shared(OPEN);
+    if (v?.ask !== true || this.noOpen || this.openAskAt === v.at || Date.now() - (Number(v.at) || 0) < OPEN_ASK_MS) return;
+    this.openAskAt = v.at;
+    cx.spawn(async () => { const a = await core(["open"], OPEN_TIMEOUT); if (this.m.closed || shared(OPEN)?.at !== v.at) return; if (a.ok && a.answer?.kind === "open") this.share(a.answer); });
+  }
+  // ((FIX-2Ch, REV-FIX-2Cc's issues 1 and 2; the lead's call) A copy that lives on, from its loop check (main.js loopCheck):
+  // Init's round (macRound) for comet.mac's mark about OPEN_ASK_MS after the view of Init that left it ended (a timer armed
+  // for that moment), one copy for them all (BUSY: another's claim holds it), ROUND_AGAIN_MS after a round that got no list;
+  // at most one of this copy's at a time (MAC_RUN: a stamp, as a cut-off round never ends).
+  macLive(cx) {
+    const f = macPending(), m = this.m;
+    if (!f || m.closed) return;
+    const now = Date.now(), due = Math.max(Number(f.at) + OPEN_ASK_MS, f.failed ? Number(f.failed) + ROUND_AGAIN_MS : 0);
+    if (now < due) { if (this.macDue !== due) { this.macDue = due; cx.timer.after(due - now, cx => this.macLive(cx)); } return; }
+    if (now - (this.macRun ?? -Infinity) < ROUND_STALE_MS) return;
+    this.macRun = now;
+    cx.spawn(async () => { await macRound(isMac(m.space?.id) ? m : null, { busy: true, nav: this }); this.macRun = null; });
+  }
+  // ((FIX-2Cj, REV-FIX-2Ch's issue 2) Whether no view shows Init's record now, for Init's round to close Init in comet-core
+  // (macRound): this copy's own view not on Init with Init opened (Init's next view, before its open, closes it
+  // under itself and opens a fresh one), no other view showing Init (the mark counting, but for the layout's own copy on
+  // Init, whose view it is; any pane comet.panes names that Herdr still has, on screen or not): mayLetGo's rule, asked as
+  // the round would close. (Init is never added to a view: join.js joinMark; every comet-core with Init's track has open
+  // and close.)
+  // ((FIX-2Cl, REV-FIX-2Cj's issue 1) For the layout's own copy on Init the mark counts too when it's the one kept through
+  // the end F marks (markKept: its stamp unchanged since F was written): ← RAM ends the layout's copy and keeps the mark,
+  // and the copy made when he comes back, on Init but not opened yet, took itself for Init's next view and closed Init
+  // under itself when no other comet copy had lived on, so its record (files, processes) was gone. A mark moved onto Init
+  // after F (and any at a new VM's start) is Init's next view still: not counted, Init closed before its open. F: comet.mac's
+  // mark, done or not (a close owed after another copy's round ended it: main.js loop).)
+  // ((FIX-2Cn, the lead's item 2) For every copy the same rule (macShown): the layout's view counts only when it was kept
+  // through F's end (the mark named Init with its stamp then, and its record: keptView), and a pane on Init only once it has
+  // opened Init since (F's `opened`). Every other copy counted the mark whenever it named Init, so with a mark moved onto Init
+  // after the end (serve down at his close, Init marked on RAM, serve back, a pane on rift running the round before the
+  // layout's copy reached Init) the round closed nothing and the layout, Init's next view, opened the record from before his
+  // close; and it counted a pane that had come to Init after the end and not opened it (FIX-2Cl's race, its third view).)
+  macUnshown(f = forgetIn(shared(MAC_CHANGED))) {
+    if (isMac(this.m.space?.id) && this.opened) return false;
+    return !macShown(f);
   }
   // Whether the copy may open the space (not once the owner closed it here, nor while it's closing it).
   mayOpen() { return !this.opened && !this.noOpen && !this.done && !this.closing && Date.now() >= this.openAgain; }
@@ -806,7 +1190,8 @@ export class Nav {
   // forgets it). The mark stays.
   closePane(cx) {
     const m = this.m, s = m.space, always = Boolean(m.always ?? m.pic?.space?.always);
-    const last = Boolean(s && !s.missing && m.state !== "remote" && !always && !this.othersShow(s.id));
+    // ((FIX-2Cn) On Init, by mayLetGo's rule for it (macHeld).)
+    const last = Boolean(s && !s.missing && m.state !== "remote" && !always && !(isMac(s.id) ? macHeld(this.token) : this.othersShow(s.id)));
     // ((TRACK-2Cf) Init watched all the time: spared (macAlways), said when the pane stays.)
     const keepMac = isMac(s?.id) && macAlways(m);
     this.closing = true;
@@ -826,10 +1211,13 @@ export class Nav {
       // ((TRACK-2Cb) And what narrowed it, its space's place calmed whatever else shows the space (another view's own stays
       // in that view: main.js close writes the layout's back as it switches away).)
       // ((TRACK-2Cc) And on Init the terminals it records, whatever else shows Init (macForget).) ((TRACK-2Cf) But not on an
-      // Init watched all the time (keepMac, above).)
-      this.forgetShown(s?.id);
-      calmPlace(s?.id);
-      if (isMac(s?.id) && !keepMac) macForget(m.macTerms ?? null);
+      // Init watched all the time (keepMac, above).) ((FIX-2Cn) Those another view of Init records spared (macOthers): every
+      // one while another pane shows Init, else the layout's view's, live or kept through a switch.)
+      // ((FIX-2Cq) But not while the layout's view of its space, live or kept through a switch, shows that track (forgetEnded),
+      // and the kept layout's own narrowing put back (calmEnded).)
+      this.forgetEnded(s?.id);
+      calmEnded(s?.id);
+      if (isMac(s?.id) && !keepMac) macForget(m.macTerms ?? null, OPEN_TIMEOUT, 2, macOthers(this.token));
       if (last) {
         m.canvas?.forget();
         for (const k of viewKeys(s.id)) setShared(k, null);
@@ -908,14 +1296,19 @@ export class Nav {
   // (capTo) and a HEAP row let go on it tracks its terminal in the same turn (main.js heapUp), so the closed pane's end,
   // on the space just picked, forgot the tracking the pick had just begun.)
   forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id && !(since !== null && Number(t.at) >= since)) setShared(TRACK, null); }
+  // ((FIX-2Cq; the lead's call: the same rule as Init's terminals) A pane's view of space ID ended (main.js close, closePane):
+  // the terminal tracked there forgotten as forgetShown does, but not while the layout's view of ID, live or kept through a
+  // switch (comet.layout under the mark's stamp), shows that same track (layoutShows).
+  forgetEnded(id, since = null) { const t = trackOf(); if (t && t.space === id && layoutShows(id, t)) return; this.forgetShown(id, since); }
   // ((TRACK-2C) The spaces IDS (freshForget's) comet-core stops recording, each answer into comet.open; one it no longer
   // has (no_space), or no engine, is nothing to close.) ((TRACK-2Cc) And with MAC (that start: freshForget answered, the
   // first copy of the VM) the terminals Init records: each is from before the VM (a quit closed every view, and only comet
-  // records terminals in Init), so all stop (macForget).) ((TRACK-2Cf) But not when Init is watched all the time: a fresh
-  // start spares it, as it spares every space watched all the time (freshForget); comet-core asked, since comet.open is
-  // from before the VM (macAlwaysNow).)
+  // records terminals in Init), so all stop (macForget; (FIX-2Ch) Init's round now).) ((TRACK-2Cf) But not when Init is
+  // watched all the time: a fresh start spares it, as it spares every space watched all the time (freshForget); comet-core
+  // asked, since comet.open is from before the VM (macAlwaysNow).)
   closeLeft(ids, cx, mac = false) {
-    if (mac) cx.spawn(async () => { if (!(await macAlwaysNow(null))) await macForget(); });
+    // ((FIX-2Ch) Init's round (macRound: freshForget marked it), which asks the pin first.)
+    if (mac) cx.spawn(async () => { await macRound(null); });
     if (!Array.isArray(ids) || !ids.length || this.noOpen) return;
     cx.spawn(async () => { for (const id of ids) { const a = await core(["close", "--space", id], OPEN_TIMEOUT); if (this.m.closed) return; if (a.ok && a.answer?.kind === "open") this.share(a.answer); } });
   }

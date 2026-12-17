@@ -358,6 +358,78 @@ LIST_SUITES["muts-polish2cc-settings.json"] = "polish2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 2) A docked pane's meters on its first frame back after a spell drawn from their true
 # age (main.js seenAgain marks the run records back; treedraw.js listMeters): polish2c.mjs (POLISH_ONLY=meters).)
 LIST_SUITES["muts-polish2cc-meters.json"] = "polish2c.mjs"
+# ((FIX-2Cc, the lead's calls on MEM-2C3f's what's left) A stage's room: 5 KiB an entry, a run scaled only from 500 entries or
+# more, a table a copy (fix2cc.mjs 1-4).)
+LIST_SUITES["muts-fix2cc-room.json"] = "fix2cc.mjs"
+# ((FIX-2Cc, the lead's call on REV-MERGE-2M2j's issue 1) close() awaits nothing, Init's forgetting included: every terminal
+# this view and comet.mac know asked off unread, comet.mac stamped then; comet.mac lists Init's terminals (track2c 10u-10y).
+# muts-fix2cc-retired.json records MJT-2, whose await site is gone, with why: not a list mutate.py runs.)
+LIST_SUITES["muts-fix2cc-close.json"] = "track2c.mjs"
+# ((FIX-2Cc, REV-MERGE-2M2j's issue 2) A move's close Herdr refused ends its moving stamp as the pane comes back (cap2c 46; 48 since MERGE-2M2l).)
+LIST_SUITES["muts-fix2cc-move.json"] = "cap2c.mjs"
+# ((FIX-2Cc, REV-MERGE-2M2j's Nit 4) comet.open's `ask` mark asked by a copy living on (track2c 14o).)
+LIST_SUITES["muts-fix2cc-open.json"] = "track2c.mjs"
+# ((FIX-2Cc, found measuring the stage room on the Cloud Desktop) No gap collection right after another: the heap grown
+# NEAR_GROWN or less since the last (fix2cc.mjs 5; 2-4 keep the needed ones).)
+LIST_SUITES["muts-fix2cc-guard.json"] = "fix2cc.mjs"
+# ((FIX-2Cc, REV-MEM-2C3's Medium) nearNow on a stage gap's first pass only (fix2cc.mjs 6; 2-5 the collections it takes).)
+LIST_SUITES["muts-fix2cc-gap.json"] = "fix2cc.mjs"
+# ((FIX-2Cc, REV-MEM-2C3's Low 3) A collection comet didn't take, seen late: the reckoning stale, the next gap collects (fix2cc.mjs 7).)
+LIST_SUITES["muts-fix2cc-late.json"] = "fix2cc.mjs"
+# ((FIX-2Cc, REV-MEM-2C3's Low 4) vmUsed's search, collectNow's release and the sentinels' paths in a played VM (pump.js's TEST-ONLY
+# PUMP.AB, PUMP.WR: fix2cc.mjs 8).)
+LIST_SUITES["muts-fix2cc-vm.json"] = "fix2cc.mjs"
+# ((FIX-2Cc, REV-MEM-2C3's Nit) coreEnd's limit core's 30 s: a slow comet-core's last calls land (mem2c3c.mjs 6).)
+LIST_SUITES["muts-fix2cc-end.json"] = "mem2c3c.mjs"
+# ((FIX-2Ch, REV-FIX-2Cc's Nit 3) A stale reckoning collectNow can't reach is tried once (fix2cc.mjs 9; 7 the collection it takes).)
+LIST_SUITES["muts-fix2ch-stale.json"] = "fix2cc.mjs"
+# ((FIX-2Ch, REV-FIX-2Cc's issues 1 and 2) Init's round: a view of Init that ends marks comet.mac, a copy living on runs it
+# about OPEN_ASK_MS on, Init's next view runs it before it opens, asks or draws (fix2ch.mjs 1-10).)
+LIST_SUITES["muts-fix2ch-init.json"] = "fix2ch.mjs"
+# ((FIX-2Ch, REV-FIX-2Cc's Nit 4) The three lines no check saw: askOpenLive's OPEN_ASK_MS wait and its newer-write guard
+# (track2c 14o2, 14o3), macForget's comet.mac offs (fix2ch.mjs 11).)
+LIST_SUITES["muts-fix2ch-open.json"] = "track2c.mjs"
+LIST_SUITES["muts-fix2ch-forget.json"] = "fix2ch.mjs"
+# ((FIX-2Cj, REV-FIX-2Ch's issue 1) A terminal let go on Init during a round drawn recorded only as comet-core says (macAsk the
+# round's KNOWN, comet.mac its TERMS: fix2ch.mjs 12).)
+LIST_SUITES["muts-fix2cj-draw.json"] = "fix2ch.mjs"
+# ((FIX-2Cj, REV-FIX-2Ch's issue 2) A round after a failed try closes Init in comet-core when no view shows its record (nav.js
+# macRound, Nav macUnshown: fix2ch.mjs 13).)
+LIST_SUITES["muts-fix2cj-close.json"] = "fix2ch.mjs"
+# ((FIX-2Cj, REV-FIX-2Ch's last point) The round's closing stamp: a view whose list came from comet-core before the round asks
+# again at it (fix2ch.mjs 15).)
+LIST_SUITES["muts-fix2cj-stamp.json"] = "fix2ch.mjs"
+# ((FIX-2Cl, REV-FIX-2Cj's issue 1) A layout left on Init by a switch keeps Init: the round counts the mark kept through the end
+# for the layout's own copy (nav.js macOff's and macForget's MARK, Nav macUnshown: fix2ch.mjs 16).)
+LIST_SUITES["muts-fix2cl-kept.json"] = "fix2ch.mjs"
+# ((FIX-2Cl, REV-FIX-2Cj's issue 2) The round's race: a view on Init whose round failed owes Init's close and opens nothing until
+# a round closes Init or it closes it itself (main.js loop: Nav macOwe; fix2ch.mjs 17).)
+LIST_SUITES["muts-fix2cl-race.json"] = "fix2ch.mjs"
+# ((FIX-2Cl, REV-FIX-2Cj's issue 3) comet.mac's stamps: every write strictly after the last one it read (nav.js macStamp: fix2ch.mjs 15).)
+LIST_SUITES["muts-fix2cl-stamp.json"] = "fix2ch.mjs"
+# ((FIX-2Cl, REV-FIX-2Cj's Nits 4 and 5) The round's close asked just before it (fix2ch.mjs 18) and ROUND_STALE_MS for its five
+# calls (fix2ch.mjs 19).)
+LIST_SUITES["muts-fix2cl-guard.json"] = "fix2ch.mjs"
+# ((FIX-2Cn; the lead's rule: "Of Init's terminals, the round turns off only those no live or kept view of Init records") What
+# a view of Init records: a pane on Init every terminal, the layout's view its list (nav.js layoutTerms), kept through a switch;
+# a view's end and the round spare them (fix2ch.mjs 2, 14, 15, 16).)
+LIST_SUITES["muts-fix2cn-kept.json"] = "fix2ch.mjs"
+# ((FIX-2Cn, the lead's item 2) A mark moved onto Init after a view's end, and a pane on Init that hasn't opened it, are Init's
+# next view in every copy; a view that opened Init says so (nav.js macShown, macOpened: fix2ch.mjs 20).)
+LIST_SUITES["muts-fix2cn-moved.json"] = "fix2ch.mjs"
+# ((FIX-2Cq, REV-FIX-2Cl's Low 1) A click or a drop on Init's running commands before the first picture lights its dot with the
+# answer (main.js macTrack: fix2ch.mjs 21).)
+LIST_SUITES["muts-fix2cq-click.json"] = "fix2ch.mjs"
+# ((FIX-2Cq, REV-FIX-2Cl's Low 2; the lead's call: the same rule as Init's terminals) A pane's end keeps the track while the layout's
+# view of its space, live or kept through a switch, shows it, and puts the kept layout's narrowing back (nav.js comet.layout,
+# forgetEnded, calmEnded: track2c.mjs 5f, 19).)
+LIST_SUITES["muts-fix2cq-track.json"] = "track2c.mjs"
+# ((FIX-2Cq, REV-FIX-2Cl's Nits 5 and 6) The kept layout true from its first frame back (main.js macStart: fix2ch.mjs 22), FXC-6 among
+# them (its own list's track2c.mjs can't see it).)
+LIST_SUITES["muts-fix2cq-first.json"] = "fix2ch.mjs"
+# ((FIX-2Cq, REV-FIX-2Cl's Nit 4) The layout come to Init live: its view's record before its first comet-core call on Init (main.js loop:
+# fix2ch.mjs 23).)
+LIST_SUITES["muts-fix2cq-live.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

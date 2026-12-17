@@ -1,0 +1,4 @@
+[
+ ["FXM-0 comment only (must survive)", "nav.js", "// (The round's end for mark F: comet.mac stamped, listing TERMS (as they are when null), the mark done when it's still F", "// (The round's end for mark F: comet.mac stamped, naming TERMS (as they are when null), the mark done when it's still F"],
+ ["FXM-1 the round's end leaves comet.mac's stamp as it was (REV-FIX-2Ch's MY-3: a view whose list came from comet-core before the round never asks again)", "nav.js", "next = { ...macRest(v), at: macStamp(v), terms: terms ? [...new Set(terms)] : macTermsShared() };", "next = { ...macRest(v), at: Number(v?.at) || 0, terms: terms ? [...new Set(terms)] : macTermsShared() };"]
+]

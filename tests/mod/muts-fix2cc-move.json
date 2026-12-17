@@ -1,0 +1,4 @@
+[
+ ["FXM-0 comment only (must survive) (re-aimed MERGE-2M2l: the line is in shutBack, where FIX-2Cb moved unshut's success path)", "main.js", "    // ((FIX-2Cc, REV-MERGE-2M2j's issue 2; named in MERGE-2M2j's msg-4) A move's close Herdr refused ends its moving stamp", "    // ((FIX-2Cc, REV-MERGE-2M2j's issue 2; named in MERGE-2M2j's msg-4) A move's close that Herdr refused ends its moving stamp"],
+ ["FXM-1 a refused move's moving stamp kept when its pane comes back (c50b7a8d's: CLOSING_MS, 60 s; a real close then read as a move keeps the tracking) (re-aimed MERGE-2M2l: the line is in shutBack, where FIX-2Cb moved unshut's success path)", "main.js", "    this.nav.moving = 0;\n", "\n"]
+]

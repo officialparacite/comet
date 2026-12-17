@@ -57,13 +57,13 @@ import { tries, familyOf, tryOn, widthOf } from "./comets.js";
 import { core, coreEnd, trouble, hostWords } from "./engine.js";
 // ((RENDERCUT-2C) The collection pump (pump.js): before each stage, an answer's apply and a relayout made at once, and from
 // its timer while a copy is on screen.)
-import { pump, pumpArm, pumpLeave, nearNow, roomOf, stageFrom, stageTo, PUMP_GC_MS } from "./pump.js";
+import { pump, pumpArm, pumpLeave, nearNow, roomOf, stageFrom, stageTo, stageTable, PUMP_GC_MS } from "./pump.js";
 import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, settingsOpen } from "./settings.js";
 import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macAlways, MAC_KEPT, MAC_CHANGED } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_KEPT, MAC_CHANGED, macPending, macKeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -573,6 +573,9 @@ export class Monitor {
     if (!this.feed) this.changesWhole = false;
     this.changesLog = [];
     this.changesN = { changes: 0, whole: 0, refused: 0, misfit: 0 };
+    // ((FIX-2Cc, the lead's call) Its staged runs' allocations, this copy's own (pump.js stageTable): its gaps' rooms read
+    // its own runs, never another copy's over another space (stageGap, stageRun, stageCommit, relayCommit).)
+    this.al = stageTable();
     this.kbAt = kbAt(shared(KB_BACK));
     const win = hostWindow();
     this.platform = win?.platform ?? "macos";
@@ -765,6 +768,12 @@ export class Monitor {
     this.loneNow(cx);
     // ((FIX-2Cg, REV-FIX-2Cf's probe N) And its come-back note's (backNow).)
     this.backNow(cx);
+    // ((FIX-2Cc, REV-MERGE-2M2j's Nit 4) comet.open marked to be asked by a copy that ended: comet-core's list, once (Nav
+    // askOpenLive).)
+    this.nav.askOpenLive(cx);
+    // ((FIX-2Ch, REV-FIX-2Cc's issues 1 and 2) comet.mac marked by a view of Init that ended: Init's round, about OPEN_ASK_MS
+    // on, by one copy that lives on (Nav macLive).)
+    this.nav.macLive(cx);
     // ((CRASH4) A job cut off, seen from the marks it left: undone and gone on from at once (cutOff).)
     this.cutOff(cx);
     const now = Date.now();
@@ -990,7 +999,13 @@ export class Monitor {
       // moved off Init does (markSpace): its pick of another space (its @ list, its tab) left them recorded, and Init opened
       // again recording the last one.)
       const open = shared(OPEN)?.spaces, listed = !Array.isArray(open) || open.some(s => s?.id === this.space?.id);
-      if (this.form === "pane" && this.space && (id || listed) && this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx) && isMac(this.space.id)) { const known = this.macTerms ?? null; cx.spawn(async () => { await macForget(known); }); }
+      // ((FIX-2Cn) A pane leaving Init that way ends its view of Init: the terminals no other view of it records stop
+      // (macForget with macOthers: those of the layout's view, live or kept through a switch, spared; every one while another
+      // pane shows Init), whether or not Init is let go: the layout's kept mark on Init kept every terminal the pane alone
+      // recorded. Not for an Init watched all the time, nor once it was let go here already.)
+      const offMac = this.form === "pane" && this.space && (id || listed) && isMac(this.space.id) && this.nav.letGone !== this.space.id && !this.nav.noOpen && !macAlways(this);
+      if (this.form === "pane" && this.space && (id || listed)) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);
+      if (offMac) { const others = macOthers(this.nav.token); if (others !== ALL) { const known = this.macTerms ?? null; cx.spawn(async () => { await macForget(known, OPEN_TIMEOUT, 2, others); }); } }
       // ((CAP-2Cc, REV-CAP-2C's issue 4) Its cap's entry (nav.js LETGO) done with: this copy decided. ((CAP-2Cd, REV-CAP-2Cb's
       // Low 3) Decided above only when it was this space's; one of another space is decided there by the watch's rule first:
       // nav.js letGoOwn.)
@@ -1086,6 +1101,54 @@ export class Monitor {
       // Herdr renders the copy then), not up to 2 s on.) ((MOD-2C3, REV-MOD-2C2 finding 1) With a picture or without one (the
       // engine stopped while it was shown, a new copy after a reload): without, it waited out its sleep, up to 2 s.)
       if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) return; this.wake = null; continue; }
+      // ((FIX-2Ch, REV-FIX-2Cc's issue 1; the lead's call) Init while comet.mac's mark for its round is there (a view of it
+      // ended, and no copy that lived on has run it yet: Init's next view, or one before the round's time): the round
+      // first (macGated: what comet-core lists turned off), so nothing it recorded before that end is opened, asked or
+      // drawn here.)
+      if (isMac(this.space?.id) && macPending()) {
+        const g = this.macGated();
+        if (g) {
+          const r = await idle(g, "ask");
+          if (stale() || this.nav.done) return;
+          // ((FIX-2Cl, REV-FIX-2Cj's issue 2) A round of this view's that couldn't finish (no list: serve down, a time-out, a
+          // garbled answer; or its close failed), Init not opened here yet: this view owes Init's close (Nav macOwe) and
+          // opens nothing now. It says why, waits as a failed open would, and comes back here: the round again while the mark
+          // is there, else the close it owes, below. Before, it went on to open Init in the same pass, and with serve
+          // answering that open (back by then) it drew the record serve kept since its return, npm's reads after his close.)
+          if (r?.how === "failed" && !this.nav.opened) {
+            this.nav.macOwe = true;
+            const a = r.a?.ok === false ? r.a : { ok: false, code: "garbled", message: `comet-core answered ${r.a?.answer?.kind ?? "nothing"} for ${MAC_NAME}'s list` };
+            this.fail(a, cx);
+            await idle(cx.sleep(stopWait(a)), "sleep");
+            continue;
+          }
+          if (r?.how === "done" || r?.how === "kept") this.nav.macOwe = false;
+        }
+      }
+      // ((FIX-2Cl, REV-FIX-2Cj's issue 2) The close owed (above) once the mark is gone: another copy's round ended it while this
+      // view waited, its offs done but Init left open (it counted this view, a pane on Init, as one showing Init's record:
+      // its probe R1). Closed here before this view opens it, when no other view shows Init's record (Nav macUnshown, the
+      // layout's kept mark counting for its own copy) and it isn't watched all the time; a close that fails is said and
+      // tried again as above.)
+      if (isMac(this.space?.id) && this.nav.macOwe && !this.nav.opened && !this.nav.noOpen) {
+        if (this.nav.macUnshown() && !(await idle(macAlwaysNow(this), "ask"))) {
+          if (stale() || this.nav.done) return;
+          const c = await idle(core(["close", "--space", MAC], OPEN_TIMEOUT), "ask");
+          if (stale() || this.nav.done) return;
+          // (A comet-core with no Init (no_space): nothing to close, the open below says so: macGone.)
+          if (!c.ok && !noMac(c, "space")) { this.fail(c, cx); await idle(cx.sleep(stopWait(c)), "sleep"); continue; }
+          if (c.ok && c.answer?.kind === "open") this.nav.share(c.answer);
+        }
+        if (stale() || this.nav.done) return;
+        this.nav.macOwe = false;
+      }
+      // ((FIX-2Cq, REV-FIX-2Cl's Nit 4) The layout's copy come to Init with no round to run (no view of Init ended since: the
+      // record it draws is the live views'): its view's record written now, before its first comet-core call on Init, from
+      // comet.mac's list (every view's last word, what the picture it draws shows), so a pane on Init that Herdr closes before
+      // its first list comes neither closes Init under it (nav.js macHeld counted the layout only once that list came, and
+      // Init's map emptied, the review's probe Q5) nor stops what it shows (macOthers). Its first list then writes the record
+      // as comet-core gives it (macHold).)
+      if (isMac(this.space?.id) && this.form !== "pane" && !macPending() && layoutTerms() === null) { layoutHeld(macTermsShared()); this.macSeeded = true; }
       // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.
       if (this.nav.mayOpen()) {
         const { a, wait } = await idle(this.nav.open(cx), "ask");
@@ -1658,7 +1721,10 @@ export class Monitor {
       // GAP_ROOM at least (pump.js roomOf).)
       // ((MEM-2C3f) The largest of GAP_ROOM, its last run's scaled by this picture's entries over that run's, and the
       // estimate, run or not.)
-      if (left <= 0) { const gc = pump("gap") >= PUMP_GC_MS || nearNow("gap", roomOf(stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }
+      // ((FIX-2Cc, REV-MEM-2C3's Medium) nearNow on the first pass only: the second pass returns whatever it finds and the
+      // stage runs in its task, so a collection nearNow took there shared the stage's task (a 500 ms cut on the Cloud
+      // Desktop). Its pump stays (RENDERCUT-2Cc's), as right after a collection the pump's 4 MiB takes none.)
+      if (left <= 0) { const gc = pump("gap") >= PUMP_GC_MS || (!regap && nearNow("gap", roomOf(this.al, stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS); if (!gc || regap) return; regap = true; continue; }
       await this.chainIdle(St, cx.sleep(left));
     }
   }
@@ -1766,7 +1832,7 @@ export class Monitor {
     this.countsReady();
     // ((BUSY-2Cb) And the rows' own work for the layout: warmRows.)
     this.warmRows();
-    if (S) stageTo(stageKey(St, "commit"), S);
+    if (S) stageTo(this.al, stageKey(St, "commit"), S);
   }
   // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
   // gesture going on (the picture held, taken at its end: gestureOver). Null: nothing to take now. Else the stage record.
@@ -1912,7 +1978,7 @@ export class Monitor {
     });
     St.times.push([name, clockMs() - t0, Date.now() - w0]);
     this.safeTurn(Date.now() - w0);
-    if (S) stageTo(stageKey(St, name), S);
+    if (S) stageTo(this.al, stageKey(St, name), S);
   }
   // The commit: St's fields put in the monitor's for good (stageSet), the flow's cables and ripples, the rest of take()
   // as before; the refresh the next render draws (the files Inspector's rows and the chips' counts already made).
@@ -1970,7 +2036,7 @@ export class Monitor {
     this.workWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
     this.layWas = St.times.reduce((a, t) => a + (t[0] === "parse" || t[0] === "begin" ? 0 : t[2] || 0), 0);
     this.tookStages(St, cx);
-    if (S) stageTo(stageKey(St, "commit"), S);
+    if (S) stageTo(this.al, stageKey(St, "commit"), S);
   }
   // ((S2A) A picture's stages to the safety limit's clock (tree mode): its longest stage (the answer's reading among them)
   // to safeTook, each stage's own turn to the share (safeTurn: stageRun, stageCommit). Times are wall time (Date.now): a
@@ -3060,12 +3126,32 @@ export class Monitor {
   // say (an engine without Whole Mac).
   macAsk(cx) {
     cx.spawn(async cx => {
-      const a = await core(trackArgs(), OPEN_TIMEOUT), list = trackList(a);
+      // ((FIX-2Ch, REV-FIX-2Cc's issue 2) While comet.mac's mark for Init's round is there, the round first (macGated), so
+      // the list comes after its offs: a view on Init asking at a closing view's stamp asked before that view's unread offs
+      // landed, and went on showing the terminal recorded.)
+      const g = this.macGated();
+      let a = null, list = null, round = false;
+      if (g) {
+        const r = await g;
+        if (this.closed || !isMac(this.space?.id)) return;
+        // (Its list as the round left it, comet.mac stamped with it: this view's answer, that stamp seen.) ((FIX-2Cj,
+        // REV-FIX-2Ch's issue 1) Only what comet-core said it records (the round's KNOWN): a terminal asked on during the
+        // round is drawn recorded once its own on is answered, never on the round's word; comet.mac keeps the round's TERMS
+        // (no macShare below), so a view ending before that answer still asks it off.)
+        if (r?.how === "done" && r.a) { a = r.a; list = r.known; round = true; this.macSeenAt = Number(shared(MAC_CHANGED)?.at) || 0; }
+        // ((FIX-2Cn) An Init watched all the time: the round's list taken as any answer (nothing was turned off).)
+        else if (r?.how === "kept" && r.a && Array.isArray(r.known)) { a = r.a; list = r.known; }
+      }
+      if (!a) { a = await core(trackArgs(), OPEN_TIMEOUT); list = trackList(a); }
       if (this.closed || !isMac(this.space?.id)) return;
       // ((FP) An engine without Whole Mac (track unknown to it), or one standing aside for Herdr's own space mac: said.)
       const no = list ? null : noMac(a, "track");
       if (no) { this.macLost(no, cx); return; }
       this.macTerms = list ?? [];
+      // ((FIX-2Cc) comet.mac's list as comet-core answered it, no change stamped (nav.js macShare).)
+      if (list && !round) macShare(list);
+      // ((FIX-2Cn) And the layout's view's record of Init (macHold).)
+      if (list) this.macHold();
       this.macWhyOf(a);
       this.insp?.set_props({ key: this.pk });
       // ((FW) A terminal it no longer records: its processes ended in the picture shown.)
@@ -3080,10 +3166,23 @@ export class Monitor {
     if (this.macNo) { this.say(trouble("nomac", this.macNo, this.platform).hint, cx); return; }
     const args = trackArgs(d?.terminal, true);
     if (!args) { this.say(`${MAC_NAME} couldn't record ${shown(d?.label ?? "it")}: comet doesn't know which terminal it is`, cx); return; }
+    // ((FIX-2Cc) Listed in comet.mac as it's asked: a view of Init ending before the answer still asks it off (main.js close).)
+    macShare([...macTermsShared(), String(d.terminal)]);
+    // ((FIX-2Ch) And spared by Init's round while its mark is there (nav.js macKeep): asked on since the view's end.)
+    macKeep(String(d.terminal));
+    // ((FIX-2Cn) The layout's: in its view's record as it's asked (nav.js layoutAsked).)
+    if (this.form !== "pane") layoutAsked(String(d.terminal));
     cx.spawn(async cx => {
+      // ((FIX-2Ch; the lead's "then records what it's asked to") This view's own round first, when it's running one.)
+      const g = this.macGate?.live ? this.macGate.p : null;
+      if (g) { await g; if (this.closed) return; }
       const a = await core(args, OPEN_TIMEOUT), list = trackList(a);
       if (this.closed) return;
-      if (list) { this.macTerms = list; this.macWhyOf(a); this.macSay(); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.askNow?.(); return; }
+      // ((FIX-2Cq, REV-FIX-2Cl's Low 1) Its Inspector drawn again with the answer, as macStop does: macApply draws again only a
+      // picture it changed, and with no picture yet (serve just started, a view waiting after a failed round) nothing else
+      // drew it, so the row's dot stayed unlit for seconds while the hint said it was recorded, and a second click, which
+      // the unlit dot invited, stopped it.)
+      if (list) { this.macTerms = list; this.macWhyOf(a); this.macSay(); this.macHold(); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.refresh({ insp: true }, cx); this.askNow?.(); return; }
       const no = noMac(a, "track");
       if (no) { this.macLost(no, cx); return; }
       this.say(`${MAC_NAME} couldn't record ${shown(d.label)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : macWords(a)}`, cx);
@@ -3091,7 +3190,40 @@ export class Monitor {
   }
   // ((TRACK-2Cc) This view changed what Init records: shared comet.mac stamped for the other views showing Init (render asks
   // them again), this one's own render taking the stamp as seen.)
-  macSay() { const at = Date.now(); this.macSeenAt = at; setShared(MAC_CHANGED, { at }); }
+  // ((FIX-2Cc) With the list it holds now (comet.mac's terms: nav.js macShare), for a view of Init ending (main.js close).)
+  macSay() { this.macSeenAt = macShare(this.macTerms ?? [], true); }
+  // ((FIX-2Cn) The layout's copy on Init: its list as comet-core just gave it, the layout's view's record of Init (nav.js
+  // layoutHeld, under the mark's stamp), which Init's round and a pane's end spare and keep through ← RAM. A pane's isn't
+  // kept: it records every terminal Init records while it lives (nav.js macOthers). Not while a round is to run (macPending):
+  // a list asked then (a drop's answer, a round that failed) still names what the round will turn off, and Init's next view
+  // on a mark moved onto Init kept the terminals from before his close that way.)
+  macHold() { if (this.form !== "pane" && isMac(this.space?.id) && Array.isArray(this.macTerms) && !macPending()) layoutHeld(this.macTerms); }
+  // ((FIX-2Ch, REV-FIX-2Cc's issues 1 and 2; the lead's call) This view on Init while comet.mac's mark for Init's round is
+  // there: the round run here (nav.js macRound), not waiting on another copy's (each round turns off what it lists, so two
+  // at once only ask twice), its promise for the loop, the list's ask and a drop's on to wait on; null with no mark. Until
+  // its list is asked after it, nothing is drawn as recorded (macTerms none, the picture's running ones ended: macSeen).
+  // One at a time for a mark (a round older than ROUND_STALE_MS is taken for cut off: a reload).
+  macGated() {
+    const f = macPending();
+    if (!f || !isMac(this.space?.id)) return null;
+    const g = this.macGate, now = Date.now();
+    if (g && g.live && g.at === Number(f.at) && now - g.since < ROUND_STALE_MS) return g.p;
+    // ((FIX-2Cq, REV-FIX-2Cl's Nit 5) The layout back on its view of Init kept through a switch: from its record, what the
+    // round spares for it (macStart), not none: its first frames drew T4 unlit though the round spared it and comet-core went
+    // on recording it.)
+    if (this.macTerms == null) this.macTerms = this.macStart() ?? [];
+    const n = { at: Number(f.at), since: now, live: true, p: null };
+    // ((FIX-2Cn) Its KNOWN taken as its list at once when the round is done (and the layout's record of it, macHold), not
+    // only by macAsk, which may ask on its own after the loop has opened Init: the first picture, taken right after the
+    // round, drew every process ended for a frame (macTerms none) though the round spared their terminals.)
+    n.p = macRound(this, { nav: this.nav }).then(r => {
+      n.live = false;
+      if ((r?.how === "done" || r?.how === "kept") && Array.isArray(r.known) && !this.closed && isMac(this.space?.id) && this.macGate === n) { this.macTerms = r.known; this.macHold(); }
+      return r;
+    }, () => { n.live = false; return { how: "failed" }; });
+    this.macGate = n;
+    return n.p;
+  }
   // ((FP) This comet-core has no Whole Mac (NO: noMac's, an engine from before it or one standing aside for Herdr's own
   // space mac): Whole Mac's view says so (the cue in its empty process Inspector, the map's notice and the hint line: the
   // state "nomac") and asks it nothing more, its loop ended (a call waiting let go), the drop outline and the running
@@ -3174,6 +3306,10 @@ export class Monitor {
         this.macTerms = list;
         this.macWhyOf(a);
         this.macSay();
+        // ((FIX-2Cn) Stopped for every view of Init: the layout's view's record without it (nav.js layoutDrop), this one's
+        // own list its record when it's the layout's.)
+        layoutDrop(terminal);
+        this.macHold();
         this.macStops = { ...(this.macStops ?? {}), [terminal]: this.now() };
         this.macHot = null;
         this.say(`${MAC_NAME} stopped recording ${shown(name)}: what it recorded stays, its programs dimmed as ended`, cx);
@@ -3197,8 +3333,33 @@ export class Monitor {
   // The picture Whole Mac shows (PIC, mutated: its procs only): a running process of a terminal it no longer records ended
   // (mac.js macEnded), so its cable goes and its rows stay, dimmed as ended; PIC as it is elsewhere, or while the list of
   // recorded terminals isn't known yet.
+  // ((FIX-2Cq, REV-FIX-2Cl's Nit 5) The terminals the layout's copy on Init draws as recorded before its own list comes, when
+  // it's back on its view of Init kept through a switch (nav.js layoutTerms: the mark still the one its record has): from its
+  // first frame (the running commands' dots under its empty Inspector, then its first picture). While a round is to run, its
+  // record: what the round spares for it (nav.js macRound's held), so T4 is drawn recorded from the frame it comes back, not
+  // unlit for the one to three frames before its first picture (the review's probe Q1: macGated took the list as none until
+  // the round's end); with no round, comet.mac's list (every view's and round's last word, its record among them). Null for
+  // any other view: a pane, the layout's copy on Init's next view, or, with no round to run, one come to Init live (its record
+  // seeded from comet.mac's list as it came: the loop's macSeeded; it draws what comet-core lists as it answers, as before).
+  // ((FIX-2Cq, REV-FIX-2Cl's Nit 4) A live one with a round to run (a pane on Init closed before its first list) starts from its
+  // record too: what the round spares for it; it drew npm ended for a call though comet-core went on recording T4.)
+  macStart() {
+    if (this.form === "pane" || !isMac(this.space?.id)) return null;
+    const held = layoutTerms();
+    if (held === null) return null;
+    if (macPending()) return held;
+    return !this.macSeeded && Array.isArray(shared(MAC_CHANGED)?.terms) ? macTermsShared() : null;
+  }
   macSeen(pic) {
     if (!isMac(pic?.space?.id) || !isMac(this.space?.id)) return pic;
+    // ((FIX-2Cn) The layout back on its view of Init kept through a switch (nav.js layoutTerms: the mark still the one its
+    // record has), with no round to run and no list of its own yet: Init's terminals as comet.mac lists them (every view's
+    // and round's last word, the layout's record among them), until its own list comes (macAsk), so its first picture back
+    // draws neither a program at work in a terminal no view records any more (one that ran while he was on RAM, its terminal
+    // turned off with the pane that recorded it) nor one of its own recorded terminals ended. (Elsewhere a view with no list
+    // yet draws the picture as it is, as before: FIX-2Ch's what's left 11.)) ((FIX-2Cq) The same rule as its first frames,
+    // before any picture: macStart.)
+    if (this.macTerms == null) { const s = this.macStart(); if (s) this.macTerms = s; }
     const e = macEnded(pic, this.macTerms ?? null, this.macStops ?? {});
     if (e !== pic) pic.procs = e.procs;
     return pic;
@@ -3383,12 +3544,21 @@ export class Monitor {
     // asked to stop recording its space below, by the rule a pane's end uses (mayLetGo). A Q or a tab's ✕ still waiting for
     // comet-core (nav.js ENDING): the panes showing that space emptied now, as its answer would have.)
     // ((MERGE-2M2j) A pane's end forgets only a tracking from before its close was asked (nav.js closingAsked, forgetShown).)
+    // ((FIX-2Cq; the lead's call: the same rule as Init's terminals) A pane's end keeps the track while the layout's view of its
+    // space, live or kept through a switch, shows it (nav.js forgetEnded), and puts the kept layout's own narrowing back into the
+    // place (calmEnded); the layout's copy ending at a switch keeps its view for that (layoutLeft: comet.layout as it last drew
+    // it, with what narrowed it as its end writes it below).)
     const ends = this.form === "pane" ? !this.nav.movingNow() : !switchKeeps() && Boolean(this.space?.id);
-    if (this.form === "pane") { if (ends) { this.nav.forgetShown(this.space?.id, closingAsked(this.nav.myPane() ?? this.nav.ownPane ?? null)); calmPlace(this.space?.id); this.nav.done = true; } }
+    if (this.form === "pane") { if (ends) { this.nav.forgetEnded(this.space?.id, closingAsked(this.nav.myPane() ?? this.nav.ownPane ?? null)); calmEnded(this.space?.id); this.nav.done = true; } }
     else if (ends) { this.nav.forgetShown(this.space.id); this.nav.unmark(this.space.id); calmPlace(this.space.id); this.nav.done = true; }
-    else this.nav.saved = null;
+    else { this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); }
     // ((TRACK-2Cf) But not an Init watched all the time: spared (nav.js macAlways), as comet-core goes on recording it.)
-    const mac = ends && isMac(this.space?.id) && !macAlways(this) ? macForget(this.macTerms ?? null, 240, 1) : null;
+    // ((FIX-2Cc, the lead's call on MERGE-2M2j's close) Every terminal it records asked off unread, nothing awaited (nav.js
+    // macOff: this view's list and comet.mac's), as the close and the seen below: awaited (macForget's list round), a slow
+    // comet-core ran it past Herdr's 250 ms, which cut it and left the terminals only Init's list named recorded.)
+    // ((FIX-2Cn) But those another view of Init records (nav.js macOthers): every one while another pane shows Init, else the
+    // layout's view's (a pane's end with the layout away on RAM: the layout's view kept through its switch).)
+    if (ends && isMac(this.space?.id) && !macAlways(this)) macOff(this.macTerms ?? null, macOthers(this.form === "pane" ? this.nav.token : null));
     // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) Their close's answer comes to no one once this copy has gone (Herdr runs the command
     // to its end but drops its answer with the copy's tasks), so comet.open went on listing them and RAM's icon said
     // comet-core still records them: dropped from comet.open now, their close on its way, comet.open asking the next copy to
@@ -3453,7 +3623,8 @@ export class Monitor {
     // reads of their answers gone with them: at a switch close() awaits nothing, as MEM-2C3c traced it must. MAC alone is
     // awaited, after them: a view of Init ending (not its own move; never at a switch while SWITCH_KEEPS holds), its known
     // terminals' offs sent as close() began, then Init's list asked, the rest turned off and comet.mac stamped for the other
-    // views on Init (nav.js macForget), which Herdr would drop once close() had settled.)
+    // views on Init (nav.js macForget), which Herdr would drop once close() had settled.) ((FIX-2Cc) Not even MAC now: its
+    // offs, every terminal this view and comet.mac know, sent unread as close() begins, comet.mac stamped then (macOff).)
     if ((gone || (ends && (this.form !== "pane" || isMac(this.space?.id)))) && this.nav.mayLetGo(this.space, Boolean(this.always ?? this.pic?.space?.always))) {
       this.nav.letGone = this.space.id;
       // ((TRACK-2Cf, REV-TRACK-2Cb's Low 3) comet.open as the close leaves it, so RAM's icon doesn't say comet-core still
@@ -3462,12 +3633,10 @@ export class Monitor {
       // comet-core's own list once, should comet-core have refused it or been too slow (Nav openWithout, askOpen).)
       coreEnd(["close", "--space", this.space.id]);
       this.nav.openWithout([this.space.id]);
-      if (mac) await mac;
       return;
     }
     // The owner has looked: the alert count starts again from now (close() has 250 ms).
     if (this.space && this.state === "ok") coreEnd(["seen", "--space", this.space.id]);
-    if (mac) await mac;
   }
 
   // ---------------------------------------------------------------- the keyboard and the pointer
@@ -5342,6 +5511,12 @@ export class Monitor {
     if (this.closed || this.shutSeen !== true || !this.nav.keptOpen()) return false;
     this.shutSeen = false;
     this.shutAt = null;
+    // ((FIX-2Cc, REV-MERGE-2M2j's issue 2; named in MERGE-2M2j's msg-4) A move's close Herdr refused ends its moving stamp
+    // here, the refusal known (SHUT_WAIT_MS on), not CLOSING_MS (60 s) after the move: a pick and a track in the pane come
+    // back, then Herdr closing it for real within the minute, read the close as a move (nav.js movingNow) and kept the
+    // tracking and what narrowed the view, and on Init the terminals.) ((MERGE-2M2l) Here in shutBack, where FIX-2Cb moved
+    // unshut's success path, so his click that brings the pane back (shutClick) ends it too.)
+    this.nav.moving = 0;
     const mine = this.nav.myPane(), lone = Boolean(mine) && this.nav.lone(mine);
     this.say(this.backSaid(lone), cx);
     // ((FIX-2Cg) Its words follow the panes while it shows: backNow.)
@@ -6007,6 +6182,9 @@ export class Monitor {
     // anything is dropped; another space shown: that list let go.)
     if (isMac(this.space?.id) && !this.macAsked) { this.macAsked = true; cx?.timer?.after(0, cx => this.macAsk(cx)); }
     else if (!isMac(this.space?.id) && this.macAsked) { this.macAsked = false; this.macTerms = null; this.macNo = null; this.macWhy = null; }
+    // ((FIX-2Cq, REV-FIX-2Cl's Nit 5) The layout back on its view of Init kept through a switch: what it records, from its first
+    // frame (macStart), before its own list or any picture comes.)
+    if (isMac(this.space?.id) && this.macTerms == null) { const s = this.macStart(); if (s) this.macTerms = s; }
     // ((UX1) Each row's port on the side its line leaves from: rowSides.)
     const ports = this.rowSides();
     this.portsDrawn = portsKey(ports);
@@ -7175,6 +7353,13 @@ export class Monitor {
     // (A2b) What's tracked (shared comet.track) changed: laid out again with it, the chip with it.
     const trackKey = JSON.stringify(this.tracked());
     if (trackKey !== this.trackKey) { const was = this.trackKey; this.trackKey = trackKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.canvas.reaim(); this.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); }); }
+    // ((FIX-2Cq) The layout's view of the marked space as this copy draws it (nav.js layoutNow: its space, the mark's stamp, the
+    // track it shows): comet.layout written after this render when it changed (layoutDrew), for a pane's end to keep what it
+    // shows (Nav forgetEnded), and this copy's end at a switch to keep it (close: layoutLeft).)
+    if (this.form !== "pane") {
+      const lr = layoutNow(this), lk = lr ? JSON.stringify(lr) : null;
+      if (lk !== this.layoutKey) { this.layoutKey = lk; this.layoutRec = lr; if (lr) cx.timer.after(0, () => layoutDrew(this, lr)); }
+    }
     // ((LM1) Carrying comet-core's answer to the change ({at, answer}): taken at once, nothing asked; a bare time: asked.)
     const setRaw = shared(SETTINGS_AT) ?? null, setKey = JSON.stringify(setRaw);
     if (setKey !== this.settingsKey) {

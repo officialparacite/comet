@@ -1,0 +1,5 @@
+[
+ ["FXA-0 comment only (must survive)", "main.js", "      // ((FIX-2Cc, REV-MEM-2C3's Medium) nearNow on the first pass only: the second pass returns whatever it finds and the", "      // ((FIX-2Cc, REV-MEM-2C3's Medium) nearNow on the first pass alone: the second pass returns whatever it finds and the"],
+ ["FXA-1 nearNow on the gap's second pass too (e17f69c6's: a second collection, the stage then run in its task)", "main.js", "|| (!regap && nearNow(\"gap\", roomOf(this.al, stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS);", "|| (nearNow(\"gap\", roomOf(this.al, stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS);"],
+ ["FXA-2 nearNow on the second pass alone", "main.js", "|| (!regap && nearNow(\"gap\", roomOf(this.al, stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS);", "|| (regap && nearNow(\"gap\", roomOf(this.al, stageKey(St, name), entriesOf(St.pic))) >= PUMP_GC_MS);"]
+]

@@ -1,6 +1,6 @@
 [
  ["MEM2C3F-0 (comment only) the room's words", "pump.js", "// ((MEM-2C3f, the lead's call) The room is the largest of GAP_ROOM", "// ((MEM-2C3f, the lead's call) The room is the very largest of GAP_ROOM"],
- ["MEM2C3F-1 the last run's allocation not scaled (6a7620bb's rule: a small run, then a picture 10x larger, GAP_ROOM's 16)", "pump.js", "? 0 : known && a.e !== null && a.e > 0 ? a.b * (n / a.e) : a.b;", "? 0 : a.b;"],
+ ["MEM2C3F-1 the last run's allocation not scaled (6a7620bb's rule: a small run, then a picture 10x larger, GAP_ROOM's 16)", "pump.js", "? 0 : known && a.e !== null && a.e >= SCALE_MIN ? a.b * (n / a.e) : a.b;", "? 0 : a.b;"],
  ["MEM2C3F-2 scaled the wrong way round (the entries then over now)", "pump.js", "a.b * (n / a.e)", "a.b * (a.e / n)"],
  ["MEM2C3F-3 scaled up only, never down", "pump.js", "a.b * (n / a.e)", "a.b * Math.max(1, n / a.e)"],
  ["MEM2C3F-4 the estimate only before a stage's first run (6a7620bb's)", "pump.js", "return Math.max(GAP_ROOM, grown, known ? n * STAGE_RATE : 0);", "return Math.max(GAP_ROOM, grown, known && a === undefined ? n * STAGE_RATE : 0);"],
@@ -9,9 +9,9 @@
  ["MEM2C3F-7 a staged stage's run read without its picture's entries (stageRun)", "main.js", "    // ((MEM-2C3f) With its picture's entries: the next run's room scales it by its picture's entries over these.)\n    const S = St.run !== undefined ? stageFrom(entriesOf(St.pic)) : null;", "    // ((MEM-2C3f) With its picture's entries: the next run's room scales it by its picture's entries over these.)\n    const S = St.run !== undefined ? stageFrom() : null;"],
  ["MEM2C3F-8 a staged picture's commit read without its entries (stageCommit)", "main.js", "    // ((MEM-2C3f) With its picture's entries, as a stage's.)\n    const S = St.run !== undefined ? stageFrom(entriesOf(St.pic)) : null;", "    // ((MEM-2C3f) With its picture's entries, as a stage's.)\n    const S = St.run !== undefined ? stageFrom() : null;"],
  ["MEM2C3F-9 a staged relayout's commit read without its entries (relayCommit)", "main.js", "    const S = stageFrom(entriesOf(St.pic));", "    const S = stageFrom();"],
- ["MEM2C3F-10 a run over no entries scaled from none", "pump.js", "known && a.e !== null && a.e > 0 ?", "known && a.e !== null ?"],
- ["MEM2C3F-11 entries not given now taken as none", "pump.js", "known && a.e !== null && a.e > 0 ?", "a.e !== null && a.e > 0 ?"],
- ["MEM2C3F-12 the gap's room asked without its picture's entries", "main.js", "nearNow(\"gap\", roomOf(stageKey(St, name), entriesOf(St.pic)))", "nearNow(\"gap\", roomOf(stageKey(St, name)))"],
+ ["MEM2C3F-10 a run over no entries scaled from none", "pump.js", "known && a.e !== null && a.e >= SCALE_MIN ?", "known && a.e !== null ?"],
+ ["MEM2C3F-11 entries not given now taken as none", "pump.js", "known && a.e !== null && a.e >= SCALE_MIN ?", "a.e !== null && a.e >= SCALE_MIN ?"],
+ ["MEM2C3F-12 the gap's room asked without its picture's entries", "main.js", "nearNow(\"gap\", roomOf(this.al, stageKey(St, name), entriesOf(St.pic)))", "nearNow(\"gap\", roomOf(this.al, stageKey(St, name)))"],
  ["MEM2C3F-13 a picture's entries without those outside the space", "main.js", "const entriesOf = pic => (Array.isArray(pic?.files) ? pic.files.length : 0) + (Array.isArray(pic?.outside) ? pic.outside.length : 0);", "const entriesOf = pic => (Array.isArray(pic?.files) ? pic.files.length : 0);"],
  ["MEM2C3F-14 the room's floor left out", "pump.js", "return Math.max(GAP_ROOM, grown, known ? n * STAGE_RATE : 0);", "return Math.max(grown, known ? n * STAGE_RATE : 0);"]
 ]

@@ -417,11 +417,27 @@ export function closeCopy(view) {
   going.set(view, q);
   return q;
 }
+// ((FIX-2Cc, REV-MERGE-2M2j's Nit 3) Herdr gives a closing copy CLOSE_MS from its close's start (v0.1.21 window.rs
+// remove_copy: runtime.close with a 250 ms deadline), then lets it go whatever its close() still awaits, dropping its
+// later completions: here the copy let go at CLOSE_MS of the stub's clock as when its close() settles (closeOnce), and a
+// close() still waiting then is an error (h.closeCut names the view): what it would do after its await never runs in
+// Herdr, so comet's close() must settle within it (MEM-2C3c: in its own turn). Before, the stub waited for close()
+// however long it took, so a close() that awaited past 250 ms passed every suite.)
+export const CLOSE_MS = 250;
 async function closeOnce(h, view) {
   // ((SHARE-2C, the settle model) Herdr runs close in a Task scope of the closing copy and drains the jobs it frees there
   // (lifecycle.rs:16-22, :56-76).)
+  let over = false, cut = null;
+  const deadline = new Promise(r => { cut = r; });
+  h.timers.push({ at: h.clock + CLOSE_MS, sleep: true, view: null, copy: null, fn: () => {
+    if (over) return;
+    (h.closeCut ??= []).push(view);
+    h.errors.push(new Error(`close() still waiting ${CLOSE_MS} ms after its close began: Herdr lets the copy go then, and what its close() does after its await never runs (window.rs remove_copy)`));
+    cut();
+  } });
   const p = inScope({ copy: h.viewCopy.get(view) ?? null, view }, () => call(view, "event", cx => view.close?.(cx), [], true));
-  await p;
+  await Promise.race([p, deadline]);
+  over = true;
   const copy = h.viewCopy.get(view);
   for (const [v, c] of h.viewCopy) if (c === copy) h.dead.add(v);
   h.dead.add(view);

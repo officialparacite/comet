@@ -1,0 +1,13 @@
+[
+ ["FXK-0 comment only (must survive)", "nav.js", "  // it): serve down as a view of Init ended lost that end's `close --space mac` with its offs, and serve, back, kept Init", "  // it): serve down as a view of Init ended lost the end's `close --space mac` with its offs, and serve, back, kept Init"],
+ ["FXK-1 a round after a failed try closes nothing (708f541f's: Init's next view draws what was recorded after his close, comet-core lists Init)", "nav.js", "  if (nav?.macUnshown?.(f)) {", "  if (false) {"],
+ ["FXK-2 the round's close under a view on Init that opened it (its own record wiped)", "nav.js", "    if (isMac(this.m.space?.id) && this.opened) return false;\n", ""],
+ ["FXK-3 the mark not counted by a copy off Init (Init closed while the mark shows it)", "nav.js", "    return !macShown(f);", "    return !(isMac(this.m.space?.id) && macShown(f));"],
+ ["FXK-4 the mark counted for the layout's own copy on Init too (Init's next view, the layout, never closes it)", "nav.js", "    return !macShown(f);", "    return !(macShown(f) || markOf() === MAC);"],
+ ["FXK-5 a round whose close fails ends anyway (never tried again)", "nav.js", "    if (!c.ok) { forgetPatch(f, { by: null, since: null, failed: Date.now() }); return { how: \"failed\", a: c }; }\n", "\n"],
+ ["FXK-6 comet.open not written from the round's close (RAM's icon and the tabs say Init records until the next poll)", "nav.js", "    if (c.answer?.kind === \"open\") nav.share(c.answer);\n", "\n"],
+ ["FXK-7 the pin not asked after a failed try (a pinned Init's terminals turned off, Init closed)", "nav.js", "  if (await macAlwaysNow(m)) {\n    forgetDone(f);", "  if (!f.failed && await macAlwaysNow(m)) {\n    forgetDone(f);"],
+ ["FXK-8 the living copy's round told no copy (macLive: it never closes Init)", "nav.js", "macRound(isMac(m.space?.id) ? m : null, { busy: true, nav: this });", "macRound(isMac(m.space?.id) ? m : null, { busy: true });"],
+ ["FXK-9 a view's own round told no copy (macGated: Init's next view never closes it)", "main.js", "    n.p = macRound(this, { nav: this.nav }).then(", "    n.p = macRound(this).then("],
+ ["FXK-10 the round closes Init only after a failed try (40231ea1's: serve back before the round's first try, Init's next view draws what was recorded since his close)", "nav.js", "  if (nav?.macUnshown?.(f)) {", "  if (f.failed && nav?.macUnshown?.(f)) {"]
+]

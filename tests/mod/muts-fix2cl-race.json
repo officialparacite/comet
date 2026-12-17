@@ -1,0 +1,9 @@
+[
+ ["FXR-0 comment only (must survive)", "main.js", "          // ((FIX-2Cl, REV-FIX-2Cj's issue 2) A round of this view's that couldn't finish (no list: serve down, a time-out, a", "          // ((FIX-2Cl, REV-FIX-2Cj's issue 2) A round of this view's that could not finish (no list: serve down, a time-out, a"],
+ ["FXR-1 a round of Init's next view that failed goes on to open Init (74f42664's: serve answering that open, it draws the record serve kept since its return)", "main.js", "          if (r?.how === \"failed\" && !this.nav.opened) {", "          if (false) {"],
+ ["FXR-2 the close owed never made (another copy's round ended the mark counting this view: it opens the record serve kept)", "main.js", "      if (isMac(this.space?.id) && this.nav.macOwe && !this.nav.opened && !this.nav.noOpen) {", "      if (false) {"],
+ ["FXR-3 a failed round leaves no close owed", "main.js", "            this.nav.macOwe = true;", "            this.nav.macOwe = false;"],
+ ["FXR-4 the close owed made whatever else shows Init (a layout left on Init by a switch loses its record)", "main.js", "        if (this.nav.macUnshown() && !(await idle(macAlwaysNow(this), \"ask\"))) {", "        if (!(await idle(macAlwaysNow(this), \"ask\"))) {"],
+ ["FXR-5 the round's end drops the mark's stamp (the close a layout left on Init owes takes it for Init's next view)", "nav.js", "done: true, ...(\"mark\" in cur ? { mark: cur.mark } : {})", "done: true"],
+ ["FXR-6 the close owed that fails opens Init all the same (the record serve kept drawn)", "main.js", "          if (!c.ok && !noMac(c, \"space\")) { this.fail(c, cx); await idle(cx.sleep(stopWait(c)), \"sleep\"); continue; }", "          if (!c.ok && !noMac(c, \"space\")) this.fail(c, cx);"]
+]

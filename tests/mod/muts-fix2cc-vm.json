@@ -1,0 +1,9 @@
+[
+ ["FXV-0 comment only (must survive)", "pump.js", "// ((FIX-2Cc, REV-MEM-2C3's Low 4) TEST-ONLY: PUMP.AB and PUMP.WR, an ArrayBuffer and a WeakRef constructor in their place", "// ((FIX-2Cc, REV-MEM-2C3's Low 4) TEST-ONLY: PUMP.AB and PUMP.WR, an ArrayBuffer and a WeakRef constructor in its place"],
+ ["FXV-1 vmUsed's search turned round (REV-MEM-2C3's revert: nonsense readings, pace collecting every 2 s)", "pump.js", "    if (ok) lo = mid; else hi = mid;", "    if (ok) hi = mid; else lo = mid;"],
+ ["FXV-2 collectNow's chunks not let go after it (6a7620bb's release removed: the threshold reckoned 1.5 x 4 MiB high, t6's cut)", "pump.js", "    for (const r of refs) { const o = r.deref(); if (o) { o.b = null; o.o = null; } }\n", "\n"],
+ ["FXV-3 the release lets go of the chunk's object, not its buffer", "pump.js", "if (o) { o.b = null; o.o = null; } }", "if (o) { o.o = null; } }"],
+ ["FXV-4 vmUsed's reading off by a step (the search's low end read as its high)", "pump.js", "  return VM_CEILING - lo;\n}", "  return VM_CEILING - hi;\n}"],
+ ["FXV-5 pace's own sentinel's sighting read as exact (Herdr's engine's path)", "pump.js", "    else if (GC.w.deref() === undefined) gcTook(true);", "    else if (GC.w.deref() === undefined) gcTook();"],
+ ["FXV-6 a gap never looks at its sentinel (Herdr's engine's path)", "pump.js", "PUMP.seen() === true : GC.w !== null && GC.w.deref() === undefined) gcTook(true);", "PUMP.seen() === true : false) gcTook(true);"]
+]

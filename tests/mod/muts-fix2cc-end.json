@@ -1,0 +1,4 @@
+[
+ ["FXD-0 comment only (must survive)", "engine.js", "// ((FIX-2Cc, REV-MEM-2C3's Nit) Its limit CORE_END_MS, core's own 30 s, not 240 ms: nothing waits on it now, and a limit", "// ((FIX-2Cc, REV-MEM-2C3's Nit) Its limit CORE_END_MS, core's own 30 s, not 240 ms: nothing waits on it any more, and a limit"],
+ ["FXD-1 coreEnd's limit 240 ms again (e17f69c6's: a slow comet-core's seen or close lost)", "engine.js", "export const CORE_END_MS = 30000;", "export const CORE_END_MS = 240;"]
+]
