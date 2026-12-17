@@ -590,6 +590,10 @@ LIST_SUITES["muts-fix2cz3-lone.json"] = "cap2c.mjs"
 # first and whole at his pane widths (nav.js dockNote's emptied, paneNote, capTo's capStayed, docked and adoptPending): cap2c.mjs
 # 35 (CAP2C_ONLY=35).)
 LIST_SUITES["muts-fix2cz3-note.json"] = "cap2c.mjs"
+# ((FIX-2Cz4, item 1; FIX-2Cz3's found-not-fixed) A row going at its death's layout drawn dead from its end as it fades out (its
+# end carried while it goes, a red row's kept too), and one a filter took away alive drawn dead from its end, a render then
+# (life.js lifeOf's GONE and UNTIL; treedraw.js listRows): polish2c.mjs "long" (POLISH_ONLY=long; POLISH_HELD=gone,gonechip).)
+LIST_SUITES["muts-fix2cz4-gone.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

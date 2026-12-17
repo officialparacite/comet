@@ -461,7 +461,11 @@ export function listRows(L, G, P, ui = {}) {
     if (!near(mv.posAt(x.key, now) ?? x.y, x.way ?? x.y) && !seen(x.key, mv.posAt(x.key, now) ?? x.y, x.way ?? x.y)) continue;
     mv.mark(x.key, now);
     const at = { ...x.row, ...listGeo(x.row, { x: q.x, y: x.y, w: q.w, h: q.h, top: x.y }, null, G, z), kinds: null, move: { o: x.o, tr: x.tr } };
-    draw(keep.going, going, at, null, false, lifeOf(x.row, lu), wayOf(x.key, x.y, null));
+    // ((FIX-2Cz4, item 1) A row going whose end is still ahead (a living row a filter or a folder's close took away): drawn again
+    // at its end while it's still drawn (life.js lifeOf draws it dead from there: UNTIL).)
+    const lf = lifeOf(x.row, lu), drop = mv.leave.get(x.key)?.until ?? Infinity;
+    if (Number.isFinite(lf.until) && Number.isFinite(lu?.now) && now + (lf.until - lu.now) < drop) mv.soon(now + Math.max(1, Math.ceil(lf.until - lu.now)));
+    draw(keep.going, going, at, null, false, lf, wayOf(x.key, x.y, null));
   }
   const prev = RI ? null : new Map();
   for (const i of RI ? nearIx : (L?.rows ?? []).keys()) {

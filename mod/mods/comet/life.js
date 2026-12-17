@@ -222,6 +222,19 @@ export function lifeOf(r, u = null, id = r?.key) {
   // on as a layout's (no end known: its layout's level as of now): its target from before the spell (POLISH-2Cd's hold) was as
   // old as the spell (+0.09 over its life, +0.145 a second on, +0.249 on his reel). Otherwise its target held, as ever.)
   if (!dying && prev !== undefined && waits) target = had?.back || u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, fresh ? 0 : 1000) : fresh ? now0 : level) : prev;
+  // ((FIX-2Cz4, item 1) A row the layout no longer has (U.ends holds every row the layout lays out: GONE, one drawn only as it
+  // goes, rowmove.js leaving, its box fading out over LEAVE_MS), by the end it was last drawn by in a layout (its record's,
+  // carried while it goes: GONE_END). Past it (a row leaving at its death's layout), drawn dead: at the dead level, at once and
+  // still, so it fades out from there. Drawn by its ticks, none left in the layout it came from (LIFE_LOW, a living row's last
+  // tick), each row rose from its bulb's end (0.158) to 0.450 as its box began to fade, and stayed brighter than the dead look
+  // until ~180 ms past its end, the counts having left it out; a red row faded out from its full red. One still ahead (a
+  // living row a filter or a folder's close took away) is drawn as before, and again at its end (UNTIL: treedraw.js listRows
+  // asks a render then, rowmove.js soon).)
+  const gone = u?.ends instanceof Map && r?.key != null && !u.ends.has(r.key), goneEnd = gone ? had?.end : undefined;
+  let until;
+  if (Number.isFinite(goneEnd) && Number.isFinite(u?.now)) {
+    if (goneEnd <= u.now) { target = DEAD_LEVEL; dying = null; back = true; } else until = goneEnd;
+  }
   if (fresh && !dying) { back = true; u?.later?.(); }
   // ((M8c) An unchanged target keeps the transition it was given (kept beside it, was -> put): Herdr samples a running
   // transition with the last render's policy and ends it at once when that says 0 ms, so a fall (LIFE_MS) or a dying
@@ -230,9 +243,11 @@ export function lifeOf(r, u = null, id = r?.key) {
   const ms = back ? RISE_MS : prev !== undefined && target === prev && Number.isFinite(had.ms) ? had.ms
     : dying ? Math.max(1, Math.round(dying.left)) : prev === undefined || target >= prev ? (r.gray && prev !== undefined && target > prev ? GRAY_MS : RISE_MS) : LIFE_MS;
   // ((POLISH-2Cf) END: the end this target is drawn by, kept while R waits (its life as before its touch; none for a row first
-  // drawn while it waits).)
-  u?.put?.set(id, { target, ms, end: waits ? (prev !== undefined ? had?.end : undefined) : Number.isFinite(e1) ? e1 : undefined, k: r?.key });
-  return { level: target, ms, dying };
+  // drawn while it waits).) ((FIX-2Cz4, item 1) And while it goes (GONE: its last layout's); a red row's own end too (it
+  // goes at its life, red to the end), so it's drawn dead as it goes.)
+  const redEnd = r?.sens && !r.gray && r.ticks != null && u?.ends instanceof Map ? u.ends.get(r.key) : undefined;
+  u?.put?.set(id, { target, ms, end: gone ? goneEnd : waits ? (prev !== undefined ? had?.end : undefined) : Number.isFinite(e1) ? e1 : Number.isFinite(redEnd) ? redEnd : undefined, k: r?.key });
+  return until === undefined ? { level: target, ms, dying } : { level: target, ms, dying, until };
 }
 
 /** The life div for LIFE (lifeOf) of row KEY: id `life:<key>`, at 0, 0 of its holder, W x H (or the holder's size), its

@@ -1861,6 +1861,82 @@ if (on("long")) {
     assert(m.L !== L0 && !m.L.rowOf.has(RED), `(held, ${way}) the death's layout came after the hold, ${RED} no longer alive in it`);
     pass(`(FIX-2Cz3) a red row whose life runs out while his wheel holds the tree (${way}: ${ROOT ? `${RED} right under the space row, ` : ""}${ALONE ? "no other file's row ending in the hold" : `${inHold.length} of nvim's rows ending in it too`}${AWAY ? ", a layout drawn back" : ""}): ${RED} drawn dead within 40 ms of its end and out of 👁, ⚠ and the files Inspector from then, the strip ${strips.join(" then ")}`);
   }
+  // ((FIX-2Cz4, item 1; FIX-2Cz3's found-not-fixed) A row that goes at its death's layout, with no hold at all, judged by what
+  // Herdr shows (shown.mjs: each element's opacity as its transition has it at the frame, from the row's box, or its meter,
+  // down to its life div): it fades out from the dead level (DIE_FRAC x LIFE_LOW), never drawn brighter than dead past its end.
+  // By WAY: "gone", the pane drawn throughout, nvim's 24 files lit by twelve pictures 500, 120, 40 and 20 ms apart in turn, two
+  // new touches 7 ms apart in each, so their rows' ends fall one by one, close together and in one frame (deaths' layouts alone
+  // and batched), cat's .env (red) among them; "gonechip", the same with the read chip clicked 100 ms before an end, so nvim's
+  // rows go alive and some ends pass while they fade out (each drawn dead from its end: life.js lifeOf's UNTIL, a render
+  // then). At every 16 ms frame from 300 ms before the first end to a second after the last, every row and meter drawn (each
+  // found by its key, those going too), not gray, past its end by its end from before the first one: drawn at the dead level
+  // or below and with no loop of its bulb, but a row still in the layout within 40 ms of its end (its death's layout to come).
+  // 6011f993 drew each of nvim's rows going at 0.450 from its death's layout (its life div back up from its bulb's end at
+  // 0.158, its box fading out over LEAVE_MS), above the dead level to ~180 ms past its end, and .env from its full red.)
+  for (const way of ["gone", "gonechip"]) {
+    if (process.env.POLISH_HELD && !process.env.POLISH_HELD.split(",").includes(way)) continue;
+    const CHIP = way === "gonechip", GAPS = [500, 120, 40, 20], DEAD = LF.DIE_FRAC * LF.LIFE_LOW, tt = [];
+    // (The picture after nvim's touches TT at T; with the last, cat reading .env.)
+    const many = (T, k, last) => {
+      const p = pic(T, k, 1, last), nv = p.procs[0], q = [...tt].sort((a, b) => a[1] - b[1]);
+      nv.trail = q.map(([f, t]) => [f, t]); nv.files = q.map(([f, t]) => [f, 1, t]); nv.places = q.map(([f, t]) => [f, "write", t]); nv.at = q.at(-1)[0];
+      p.files = [...q.map(([f, t]) => ({ path: f, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), ...p.files.filter(x => x.path === ENV)];
+      return p;
+    };
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor(), sim = shown(w);
+    await w.frame(100);
+    for (let k = 0; k < 12; k++) {
+      for (let i = 0; i < 2; i++) tt.push([`src/f${2 * k + i}.rs`, H().clock - 10 + 7 * i]);
+      w.core.push(many(H().clock + 20, k + 1, k === 11));
+      for (let t = 0, g = GAPS[k % 4]; t < g; t += 16) await w.frame(Math.min(16, g - t));
+    }
+    await w.lights();
+    for (let i = 0; i < 10; i++) await w.frame(50);
+    // (Each row's end and name before the first end, by its key.)
+    const E0 = new Map(), NAME = new Map([...m.L.rowOf.entries()].map(([p, k]) => [k, p]));
+    for (const r of m.L.rows) { const e = m.lifeEnds()?.get(r.key); if (Number.isFinite(e) && (LF.lives(r) || r.sens) && r.ticks > 0) E0.set(r.key, e); if (!NAME.has(r.key)) NAME.set(r.key, `${r.name}/`); }
+    const files = [...E0.keys()].filter(k => NAME.get(k)?.startsWith("src/f")), E = [...E0.values()].sort((a, b) => a - b);
+    assert(files.length === 24 && E0.has(m.L.rowOf.get(ENV)) && E[0] - m.now() > 1000, `(held, ${way}) (nvim's 24 rows and cat's .env lit, each with an end a second or more on: ${files.length}, ${Math.round(E[0] - m.now())} ms)`);
+    const gaps = [...new Set(files.map(k => Math.round(E0.get(k))))].sort((a, b) => a - b), apart = gaps.slice(1).map((t, i) => t - gaps[i]);
+    assert(gaps.length >= 10 && apart.some(g => g < 16) && apart.some(g => g >= 100), `(held, ${way}) (their ends one by one and close together: ${gaps.length} times, gaps ${apart.join(", ")} ms)`);
+    const upOf = (t, n) => w.ancestors(n, t), level = (t, nd) => { let v = 1; for (const x of [nd, ...upOf(t, nd)]) { const o = opv(x, "opacity"); if (typeof o === "number") { const s = sim.at(x, "opacity"); v *= typeof s === "number" ? s : o; } } return v; };
+    const loops = nd => (nd.kidsResolved ?? nd.kids ?? []).some(x => x && typeof x === "object" && (x.ops ?? []).some(o => o[0] === "loop"));
+    const bad = [], going = new Map(), lays = new Set(), t0 = m.now();
+    let L0 = m.L, clicked = null;
+    const judge = () => {
+      const now = m.now(), t = w.tree(), L = m.L;
+      if (L !== L0) { lays.add(Math.round(now - t0)); L0 = L; }
+      for (const nd of t.all) {
+        const id = String(S.idOf(nd) ?? "");
+        if (!id.startsWith("life:")) continue;
+        const up = upOf(t, nd);
+        if (up.some(u => S.idOf(u) === "files-list")) continue;
+        const key = id.slice(5), e = E0.get(key);
+        if (!(now - e >= 0)) continue;
+        const r = L?.row?.get(key), inL = Boolean(r) && !r.dead, layer = up.some(u => String(S.idOf(u) ?? "").startsWith("meter:")) ? "meter" : "row";
+        if (r?.gray) continue;
+        if (inL && now - e < 40) continue;
+        const lv = level(t, nd), lp = loops(nd), tag = `${NAME.get(key) ?? key} (${layer}${inL ? ", in the layout" : ", going"})`;
+        if (!inL) { const g = going.get(tag) ?? { n: 0, most: 0 }; g.n++; g.most = Math.max(g.most, lv); going.set(tag, g); }
+        if (lv > DEAD + 1e-6 || lp) bad.push(`+${Math.round(now - t0)} ms: ${tag} ${Math.round(now - e)} ms past its end drawn at ${lv.toFixed(3)}${lp ? " flickering" : ""}`);
+      }
+    };
+    while (m.now() < E[0] - 300) await w.frame(16);
+    // ("gonechip": the read chip 100 ms before the end of the ninth of nvim's rows to end, the pane's strip's.)
+    const chipAt = CHIP ? [...files].map(k => E0.get(k)).sort((a, b) => a - b)[8] - 100 : Infinity;
+    while (m.now() < E.at(-1) + 1000) {
+      if (CHIP && clicked === null && m.now() >= chipAt) { await w.click("strip-kind:read"); clicked = m.now(); judge(); continue; }
+      await w.frame(16);
+      judge();
+    }
+    noErrors(w);
+    const rowsGone = [...going.keys()].filter(k => k.includes("(row, going)")), mid = CHIP ? files.filter(k => E0.get(k) > clicked && E0.get(k) < clicked + 250) : [];
+    const midSeen = mid.filter(k => going.get(`${NAME.get(k)} (row, going)`)?.n >= 1);
+    assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) at every frame through ${E.length} ends${CHIP ? `, the read chip clicked at +${Math.round(clicked - t0)} ms` : ""} and a second on, every row and meter past its end (those going too) drawn at the dead level (${DEAD.toFixed(4)}) or below and still (${bad.length} off)`);
+    assert(CHIP ? midSeen.length >= 2 && rowsGone.length >= 10 : rowsGone.length >= 18 && rowsGone.every(k => going.get(k).n >= 2) && lays.size >= 6, `(held, ${way}) (${rowsGone.length} rows judged going past their end${CHIP ? `; of the ${mid.length} ends while nvim's rows fade out, ${midSeen.length} judged past them` : `, each in two frames or more; deaths' layouts at ${[...lays].join(", ")} ms`})`);
+    pass(`(FIX-2Cz4) ${CHIP ? `nvim's rows taken away by the read chip 100 ms before an end, ${midSeen.length} of them going on past their ends as they fade out, ` : ""}${E.length} ends${CHIP ? "" : ` in ${lays.size} deaths' layouts`}, no hold: each of the ${rowsGone.length} rows going past its end drawn at the dead level or below as it fades out (at most ${Math.max(...rowsGone.map(k => going.get(k).most)).toFixed(4)}), never brighter than dead past its end`);
+  }
 }
 
 // ---- unfold: a files row whose tree row changes takes its new row's life at once (REV-POLISH-2Cd's issue 1, his reel) -------

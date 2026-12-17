@@ -48,10 +48,10 @@
   "target = had?.back || u?.aged > 0 ? (fresh ? now0 : level) : prev;"
  ],
  [
-  "PG-8 the end a waiting row was drawn by not kept (its record the light's end, still on its way)",
+  "PG-8 the end a waiting row was drawn by not kept (its record the light's end, still on its way) ((FIX-2Cz4) re-aimed: the record also carries a row's end while it goes, and a red row's)",
   "life.js",
-  "end: waits ? (prev !== undefined ? had?.end : undefined) : Number.isFinite(e1) ? e1 : undefined",
-  "end: Number.isFinite(e1) ? e1 : undefined"
+  "end: gone ? goneEnd : waits ? (prev !== undefined ? had?.end : undefined) : Number.isFinite(e1) ? e1 : Number.isFinite(redEnd) ? redEnd : undefined",
+  "end: gone ? goneEnd : Number.isFinite(e1) ? e1 : Number.isFinite(redEnd) ? redEnd : undefined"
  ],
  [
   "PG-9 a record drawn by another row taken as its own (a files row's fall glided from its folder's level)",
