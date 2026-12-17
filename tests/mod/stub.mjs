@@ -628,14 +628,17 @@ function layoutSwitch(h, name) {
 }
 // A frame: every view whose description is stale is rendered again (in the render phase, its own cx). ((POLISH-2Cg) Unless
 // Herdr's draw rule says it doesn't draw ROOT's copy now (drawnNow): nothing rendered, its views left stale; the list
-// returned says so (drawn false), and h.undrawn counts such frames.)
+// returned says so (drawn false), and h.undrawn counts such frames.) ((FIX-2Co, REV-POLISH-2Cf's Nit 9) And whether the window is
+// hidden then (hidden true): GPUI draws no frame of a hidden window at all (vendor/gpui-pre/src/platform.rs: "will not request
+// frames for it"), so every element keeps its state from the last frame drawn (Frame::finish runs only in a draw), where a
+// frame drawn without this copy (another tab, a layout, a zoomed neighbour) lets its elements' states go: shown.mjs.)
 export function draw(root) {
   const h = H();
   h.drawSerial++;
   // ((FIX-2Co) Herdr's sync before the frame: copies started for slots shown now, the layout's dropped at a switch.)
   syncCopies(h);
   const rendered = [];
-  if (!drawnNow(root, h)) { h.undrawn = (h.undrawn ?? 0) + 1; UNDRAWN.n++; rendered.drawn = false; return rendered; }
+  if (!drawnNow(root, h)) { h.undrawn = (h.undrawn ?? 0) + 1; UNDRAWN.n++; rendered.drawn = false; rendered.hidden = h.win?.visible === false; return rendered; }
   rendered.drawn = true;
   const render = v => {
     const was = [h.phase, h.copy, h.rendering];

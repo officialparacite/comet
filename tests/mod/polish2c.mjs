@@ -1115,10 +1115,14 @@ if (on("bright")) {
     const marked = m.hidSpell === true;
     if (M.key !== "landing") assert(marked, `(${what}) (the spell marked)`);
     // (Back: the first frame drawn with no timer run before it, every element new; then Herdr tells the root its size again.)
+    // ((FIX-2Co, REV-POLISH-2Cf's Nit 9) Not after a hidden window: GPUI drew no frame then, so every element kept its state (shown.mjs
+    // goes on with each from before) and no size is told again.)
     back();
     await S.settle();
-    sim.away(); w.draw();
-    w.fire(w.tree().root, "on_size_change", { width: size[0], height: size[1] });
+    const hiddenWay = K.key === "window" || Boolean(K.own);
+    if (!hiddenWay) sim.away();
+    w.draw();
+    if (!hiddenWay) w.fire(w.tree().root, "on_size_change", { width: size[0], height: size[1] });
     if (!marked) await w.frame(16);
     const tag0 = marked ? "the first frame back" : "the frame after the root's size told again";
     const t0 = H().clock, L0 = m.L, first = judge(tag0), waitingBack = m.rowsWait?.size ?? 0;
@@ -1719,6 +1723,9 @@ if (on("draws")) {
   assert(w.byId("list-strip:files") && m.pic?.seq === 3, "(the docked pane drawn, nvim's third picture taken)");
   const ways = {
     tab: [() => { H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })]; }, () => { H().spaces = [riftSpace()]; }],
+    // ((FIX-2Co, REV-POLISH-2Cf's Nit 8) Another space shown: rift's tab 1 is still rift's own active tab, but Herdr draws the
+    // active space's alone.)
+    space: [() => { H().spaces = [riftSpace({ active: false }), riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api", tabs: [{ id: "tb7", index: 1, name: "server", active: true }] })]; }, () => { H().spaces = [riftSpace()]; }],
     zoom: [() => { H().panes = [{ ...TERM, zoomed: true }, PANE_R]; }, () => { H().panes = [TERM, PANE_R]; }],
     layout: [() => { S.setShared("layout", "comet"); }, () => { S.setShared("layout", "ram"); }],
     window: [() => { H().win = { visible: false }; }, () => { H().win = {}; }],
@@ -1726,6 +1733,7 @@ if (on("draws")) {
   const out = [];
   let seq = 3;
   for (const [how, [go, back]] of Object.entries(ways)) {
+    const livesBefore = new Set(w.tree().all.filter(n => /^life:/.test(S.idOf(n) ?? "")).map(n => sim.key(n)));
     go(); S.call(w.root, "event", cx => cx.notify());
     const r0 = renders(), f0 = sim.frames, u0 = H().undrawn ?? 0, t0 = H().clock;
     // (nvim touches another file while it's away: the picture taken, its parts told to draw; 2 s of frames asked.)
@@ -1740,8 +1748,15 @@ if (on("draws")) {
     const first = w.draw(), r1 = renders() - r0;
     assert(first.drawn === true && r1 > 0 && sim.frames === f0 + 1, `(${how}) back: the first frame renders it (${r1} renders, drawn ${first.drawn}, ${sim.frames - f0} sampled)`);
     const life = w.tree().all.find(n => /^life:/.test(S.idOf(n) ?? ""));
-    assert(life && sim.born(life) === sim.frames, `(${how}) back: shown.mjs takes every element as new in that frame (born ${life ? sim.born(life) : "-"}, frame ${sim.frames})`);
-    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    // ((FIX-2Co, REV-POLISH-2Cf's Nit 9) A hidden window draws no frame at all, so GPUI keeps every element's state through it and
+    // tells no size again: shown.mjs goes on with each element from before (every life div drawn before it, born before it).
+    // Every other way draws frames without the pane.)
+    const keptLives = w.tree().all.filter(n => /^life:/.test(S.idOf(n) ?? "") && livesBefore.has(sim.key(n)));
+    if (how === "window") assert(keptLives.length >= 3 && keptLives.every(n => sim.born(n) <= f0), `(${how}) back: GPUI kept every element's state through the hidden window (no frame drawn): shown.mjs goes on with each from before (${keptLives.length} life divs drawn before it, born ${[...new Set(keptLives.map(n => sim.born(n)))].join(", ")}, frame ${sim.frames})`);
+    else {
+      assert(life && sim.born(life) === sim.frames, `(${how}) back: shown.mjs takes every element as new in that frame (born ${life ? sim.born(life) : "-"}, frame ${sim.frames})`);
+      w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    }
     for (let i = 0; i < 20; i++) await w.frame(50);
     out.push(`${how} ${r1}`);
   }
@@ -1761,8 +1776,30 @@ if (on("draws")) {
   assert.throws(() => { wl.h.stubDraws = "off"; }, /needs its reason in words/, "the opt-out without words refused");
   wl.h.stubDraws = "a reason given in words";
   assert(S.drawnNow(wl.root), "with its reason: every copy drawn as before");
+  // ((FIX-2Co, REV-POLISH-2Cf's Nits 8 and 9) shown.mjs's own rules on trees made here (no comet), as GPUI keeps motion: a
+  // property's transition and its spring are two states, the one a frame doesn't use gone after it, a new one at its target;
+  // a hidden window draws no frame, so its elements keep their states, where a frame drawn without them lets them go.)
+  {
+    let T = null, out = { drawn: true };
+    const fake = { draw: () => out, tree: () => ({ all: [T], parent: new Map(), root: T }) };
+    const sim2 = shown(fake, ["w"], { springs: true });
+    const frame2 = async (wd, ops, o = { drawn: true }, ms = 16) => { await S.advance(ms); if (o.drawn !== false) T = { kind: "div", ops: [["id", "x"], ["w", wd], ...ops], kids: [], handlers: {} }; out = o; fake.draw(); return sim2.at(T, "w"); };
+    const TR = d => [["transition", "width", d]], SP = [["spring", "width", { response: 250 }]];
+    await frame2(100, TR(300)); await frame2(200, TR(300));
+    assert.equal(await frame2(300, SP), 300, "shown.mjs: a width whose transition becomes a spring takes the spring's target at once (a new state)");
+    await frame2(300, SP); await frame2(150, []);
+    assert.equal(await frame2(400, SP), 400, "shown.mjs: a spring dropped for a frame starts again at its target");
+    for (const [hidden, why] of [[true, "a hidden window"], [false, "another tab"]]) {
+      await frame2(100, TR(400), { drawn: true }, 1000); await frame2(200, TR(400));
+      for (let i = 0; i < 4; i++) await frame2(null, [], { drawn: false, hidden }, 250);
+      const v = await frame2(300, TR(400));
+      if (hidden) assert(Math.abs(v - 200) < 0.5, `shown.mjs: back from ${why}, a width changed meanwhile moves on from where GPUI kept it (${v.toFixed(1)} for 200, then 300)`);
+      else assert.equal(v, 300, `shown.mjs: back from ${why}, every element new: at its target at once`);
+      await S.advance(400); assert.equal(sim2.at(T, "w"), 300, `shown.mjs: back from ${why}, 400 ms on: at its target`);
+    }
+  }
   noErrors(w); noErrors(wl);
-  pass(`the stub draws only what Herdr draws: a docked pane in another tab, behind a zoomed neighbour, under comet's own layout and in a hidden window renders nothing over 40 frames while its timers run on, and back its first frame renders it with every element new (renders then: ${out.join(", ")}); the layout's copy in its layout alone, a settings window while open; the opt-out in words`);
+  pass(`the stub draws only what Herdr draws: a docked pane in another tab, in another space's shown tab, behind a zoomed neighbour, under comet's own layout and in a hidden window renders nothing over 40 frames while its timers run on, and back its first frame renders it, every element new (the hidden window's kept as GPUI keeps them) (renders then: ${out.join(", ")}); the layout's copy in its layout alone, a settings window while open; the opt-out in words; shown.mjs keeps two motion states per property and a hidden window's states`);
 }
 
 // ---- copies: the stub starts and ends copies as Herdr does (REV-POLISH-2Cf's Nit 9; FIX-2Co) --------------------------------
