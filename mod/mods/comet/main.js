@@ -66,7 +66,7 @@ import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry, kindsDone } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macKeeps, macUnkeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, layoutEnded, panesOn, macKept, MAC_KEPT_PANE, macOnAsked, macOnAnswered, macAskNote, macStale } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macKeeps, macUnkeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, macKept, MAC_KEPT_PANE, macOnAsked, macOnAnswered, macAskNote, macStale } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -615,9 +615,6 @@ export class Monitor {
     this.fading = null;
     // (Part B2) The filters (filter.js): the search bar, the kind chips, the comet count, the touched view.
     this.filters = new Filters(this);
-    // ((FIX-2Cr, item 3; the lead's call) The layout's view of a space the mark moved off ended first (nav.js layoutEnded): a
-    // return there starts plain.)
-    layoutEnded(this.form === "pane" ? this.nav.token : null);
     if (this.space && this.state !== "gone") { this.filters.restore(); this.nav.restore(); }
     this.kb = cx.focus_handle();
     this.act = {
@@ -1141,11 +1138,8 @@ export class Monitor {
     if (!again) {
       // ((TRACK-2Cb) Not when it goes to no space: its space was closed under it (the layout's ✕, a tab's ✕, RAM's Clear or
       // Close every comet, emptying the panes showing it), and what narrowed it went with that close (nav.js calmPlace):
-      // a pick or a search this copy hadn't written yet isn't written back.) ((FIX-2Cr, item 3; the lead's call) Nor when the
-      // layout's copy follows the mark to another space: the mark moved off its space ends its view of it, so what narrowed it
-      // isn't written back and goes from that place, unless a pane shows the space (the views share one place: the pane's too).
-      // Left to its record (nav.js layoutEnded), a space the layout left before its record was written kept it all.)
-      if (this.space && !this.space.missing && id) { if (this.form === "pane") this.nav.save(); else if (!panesOn(this.space.id)) calmPlace(this.space.id); }
+      // a pick or a search this copy hadn't written yet isn't written back.)
+      if (this.space && !this.space.missing && id) this.nav.save();
       this.canvas.save();
       // ((PS) To no space: its point dropped by whoever closed that space.) ((CAP-2Cb, the lead's call 2) Or by a cap, which
       // closes no space (an old pane alone in its space's only tab, emptied by comet's or RAM's): this copy lets it go,
@@ -1210,9 +1204,6 @@ export class Monitor {
     this.nav.reset();
     this.filters.reset();
     this.canvas.reset();
-    // ((FIX-2Cr, item 3; the lead's call) The layout's view of a space the mark moved off ended (nav.js layoutEnded), the space
-    // this copy leaves among them (its place written above): a return there starts plain.)
-    layoutEnded(this.form === "pane" ? this.nav.token : null);
     // (Fix 2) The filters first: nav.restore() records the place as kept, the filters' part with it.
     if (this.space && this.state !== "gone") { this.filters.restore(); this.nav.restore(); }
     this.refresh({ top: true, map: true, insp: true, hint: true }, cx);

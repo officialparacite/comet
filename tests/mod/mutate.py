@@ -462,12 +462,6 @@ LIST_SUITES["muts-fix2cr-drop.json"] = "fix2ch.mjs"
 # without what the round will turn off: the clicked terminal and what the view draws already (main.js macTrack, macStop, macAsk:
 # fix2ch.mjs 15, 25).)
 LIST_SUITES["muts-fix2cr-click.json"] = "fix2ch.mjs"
-# ((FIX-2Cr, item 3; the lead's call) Moving the mark ends the layout's view of the old space: its record ended as a copy starts or
-# follows, the space's place calmed unless a pane shows it (nav.js layoutEnded, panesOn; main.js follow: track2c.mjs 38).)
-LIST_SUITES["muts-fix2cr-mark.json"] = "track2c.mjs"
-# ((FIX-2Cr, item 3) The layout's copy following the mark off a space calms that space's place itself, record or not (b2.mjs verify
-# #88: it left api before its record was written).)
-LIST_SUITES["muts-fix2cr-mark-b2.json"] = "b2.mjs"
 # ((FIX-2Cr, item 4; the lead's call) The tracked terminal let go on a pane again keeps its track's stamp (main.js heapUp: track2c.mjs
 # 37h), and its own time for MERGE-2M2j's rule (comet.track's `again`, nav.js trackSince: cap2c.mjs 43 (c2)).)
 LIST_SUITES["muts-fix2cr-redrop.json"] = "track2c.mjs"

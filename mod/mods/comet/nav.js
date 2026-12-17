@@ -197,29 +197,6 @@ export function calmEnded(id) {
   Object.assign(next, r.narrows);
   if (JSON.stringify(next) !== JSON.stringify(p ?? null)) setShared(k, next);
 }
-// ((FIX-2Cr, item 3; the lead's call, Dec 17 2026, told to him as ours) Moving the mark to another space ends the layout's view
-// of the old one, pane or no pane, so a return to it starts plain, the way a close and reopen does. The layout's narrowing of
-// that space (its search, kind chips, pick, comet count; RAM's move clears the track, and the render's rule drops a track no
-// view shows) stayed in its place: RAM's moves keep a place on purpose (only a clear calms it), and the layout's copy that ended
-// at a switch had written it there, so the layout back on the space RAM marked again drew its old search (the review's probe
-// B1n; with a pane docked there and closed meanwhile it drew none: B1). Every copy now ends a record that no longer counts
-// (layoutView: the mark moved off its space, was cleared, or came back with a new stamp) as it starts and before it takes a
-// space's place (main.js), whichever copy that is: no copy may live while RAM moves the mark. While a pane shows that space
-// its narrowing is that pane's too (the views share one place until round 3's per-tab presets): left as it is.
-/** ((FIX-2Cr, item 3) Whether a comet pane other than TOKEN's shows space ID (comet.panes points it there, Herdr lists it). */
-export function panesOn(id, token = null) {
-  if (typeof id !== "string" || !id) return false;
-  const all = new Set((panes() ?? []).map(p => p?.pane));
-  return Object.entries(record()).some(([t, r]) => t !== token && r && typeof r === "object" && all.has(r.pane) && paneShows(r) === id);
-}
-/** ((FIX-2Cr, item 3) The layout's view in comet.layout, when it no longer counts (layoutView), ended: what narrowed its space's
- * view forgotten there (calmPlace) unless a pane other than TOKEN's shows that space, and the record gone. */
-export function layoutEnded(token = null) {
-  const v = shared(LAYOUT_VIEW);
-  if (!v || typeof v !== "object" || Array.isArray(v) || typeof v.space !== "string" || !v.space || layoutView(v.space) !== null) return;
-  if (!panesOn(v.space, token)) calmPlace(v.space);
-  setShared(LAYOUT_VIEW, null);
-}
 // ((TRACK-2Cc, REV-TRACK-2C's High) Closing Init forgets the terminals it records. Init (Whole Mac) records the terminals
 // dropped on it in comet-core (track --space mac --terminal T on), not in comet.track: serve keeps them in track.json, and
 // closing the space (close --space mac) or restarting serve leaves them, so Init opened again recorded the last terminal at
