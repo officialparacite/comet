@@ -61,14 +61,16 @@
 //      view waiting after a failed round) or a HEAP row let go there lights its dot from the frame of the answer, and a
 //      second click stops it (a, b, c fail on b9a0f193: unlit until the first picture);
 //  22. (FIX-2Cq, REV-FIX-2Cl's Nits 5 and 6) the layout back on its view of Init kept through a switch draws what it records
-//      from its first frame, before its first picture too: R6, his ✕ on P (serve up, down), FXC-6's scene (P living on, its
-//      drop answered while the layout was away) (a, b, b2, q fail on b9a0f193);
+//      from its first frame, before its first picture too: R6, his ✕ on P (serve up, down), P picking rift, FXC-6's scene (P
+//      living on, its drop answered while the layout was away) (a, b, b2, p, q fail on b9a0f193);
+//  23. (FIX-2Cq, REV-FIX-2Cl's Nit 4) a pane on Init closed by Herdr during the live layout's first comet-core call on Init (its
+//      list; its open and list) neither closes Init under it nor stops what it draws (a, b fail on b9a0f193);
 // 9 also has (c) serve down at the layout's Q (macForget gets no list: Init's round marked). Each of 1-11 but 6, 8, 10 and
 // 11 (guards: 6 of the pin, 8 and 10 of the round's own rules, 11 of macForget's comet.mac offs, which 0ee07d2c has; 8 runs
 // to its judgment there since FIX-2Cj) fails on 0ee07d2c (COMET_MOD=<its mod>). (track2c 10q has macForget's list round:
 // TK-89's.)
 // Run: node tests/mod/fix2ch.mjs (FIX2CH_ONLY=1,3; FIX2CH_12=a or b; FIX2CH_13=a,...,g; FIX2CH_16=a,b,b2,...; FIX2CH_17=a,...,h;
-// FIX2CH_20=a,...,d; FIX2CH_21=a,b,c; FIX2CH_22=a,b,b2,q)
+// FIX2CH_20=a,...,d; FIX2CH_21=a,b,c; FIX2CH_22=a,b,b2,p,q; FIX2CH_23=a,b)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, text, loadMod, riftSpace, RIFT, modFile } from "./harness.mjs";
@@ -1802,6 +1804,61 @@ if (on(22)) {
     noErrors(w);
   }
   pass("22: the layout back on its view of Init kept through a switch draws what it records from its first frame, before its first picture (its record while a round is to run, comet.mac's list when none is) and after it, in R6, his ✕ on P (serve up, and down), P picking rift, and FXC-6's scene (P living on, its drop answered while the layout was away)");
+}
+
+// ---- 23. (FIX-2Cq, REV-FIX-2Cl's Nit 4) Init not closed under a live layout in its first comet-core call on Init -------------
+// (The layout on rift, P on Init drawing T4's npm at work and its package.json; the mark moved onto Init (Init open already,
+// P's), so the layout follows: a live view of Init, the record it draws P's. Its view of Init had no record until its first
+// list came (nav.js layoutTerms), so a pane on Init closed by Herdr in that call closed Init under it (macHeld) and turned T4
+// off (macOthers): its map emptied (the review's probe Q5). (a) The layout's track calls 200 ms, Herdr closing P 100 ms after
+// the mark (its first list on its way); (b) its open and its track calls 200 ms, P closed during both (its first call on
+// Init the open, sent as it follows). Every frame of the
+// layout on Init judged: package.json drawn and npm at work (T4 is the record it draws, so P's end spares it); comet-core gets
+// no close of Init and still records T4. Both fail on b9a0f193.)
+if (on(23)) {
+  const fileDrawn = (v, name) => S.tree(v).all.some(n => String(S.idOf(n) ?? "").includes(name) || (n.kids ?? []).some(k => typeof k === "string" && k.includes(name)));
+  const reads = (w, t, path) => {
+    if (w.core.mode !== "ok" || (!w.core.open.has(MACID) && !w.core.always.has(MACID))) return false;
+    const [id, name] = WORK[t], now = H().clock;
+    return w.core.macDid(t, { procs: [proc(id, name, { terminal: t, argv: [name], started: now - 2000, at: path, files: [[path, 1, now - 5]] })],
+      files: [{ path, did: "read", last: now - 5, score: 1, who: [[id, "read", 1, now - 5, { read: now - 5 }]] }] });
+  };
+  for (const how of (process.env.FIX2CH_23 ?? "a,b").split(",")) {
+    const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS,
+      shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const P = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
+    let views = [w.root, P];
+    const all = draws(w, () => views);
+    await all(10); await all(10);
+    for (let t = 0; t < 500; t += 50) { reads(w, T4, PKG); await all(50); }
+    assert(m.space?.id === RIFT && P.monitor.space?.id === MACID && drawn(P).live.includes(NPM) && fileDrawn(P, "package.json"), `(23${how}: the layout on rift, P on Init draws npm at work and its package.json)`);
+    const slow = how === "a" ? ["track"] : ["open", "track"];
+    for (const k of slow) w.core.sleep[k] = 200;
+    const C = callLog(w);
+    // (He marks Init (Init open in comet-core already: P's), the layout following.)
+    S.setShared("comet.mark", { space: MACID, at: Date.now() });
+    const bad = [];
+    let frames = 0;
+    for (let t = 0; t < 2500; t += 25) {
+      if (t === 100) { S.run("pane.close", { pane: "p50" }); views = [w.root]; }
+      reads(w, T4, PKG);
+      await all(25);
+      if (m.space?.id !== MACID || !m.pic) continue;
+      frames++;
+      const d = drawn(w.root), pkg = fileDrawn(w.root, "package.json");
+      if ((!pkg || !d.live.includes(NPM)) && bad.length < 3) bad.push(`at ${t + 25} ms: package.json ${pkg ? "drawn" : "-"}, live ${JSON.stringify(d.live)} (its list ${JSON.stringify(m.macTerms)})`);
+    }
+    C.done();
+    for (const k of slow) delete w.core.sleep[k];
+    const closes = C.log.filter(([, c]) => c === "close --space mac").length;
+    assert(H().dead.has(P) && frames > 50, `(23${how}: P closed by Herdr, the layout drew Init: ${frames} frames)`);
+    assert(!bad.length && !closes && w.core.open.has(MACID) && w.core.tracks.includes(T4),
+      `23${how}: Herdr closed the pane on Init during the layout's first ${how === "a" ? "list" : "open and list"} on Init: Init isn't closed under the live layout, which goes on drawing its record (package.json) with npm at work, T4 still recorded (${bad.join("; ") || JSON.stringify({ closes, open: [...w.core.open.keys()], tracks: w.core.tracks })}; ${JSON.stringify(C.log.filter(([, c]) => /mac/.test(c) && !c.startsWith("next")).map(([t, c]) => `${t} ${c}`).slice(0, 12))})`);
+    noErrors(w);
+  }
+  pass("23: a pane on Init closed by Herdr during the live layout's first comet-core call on Init (its open, its list) neither closes Init under it nor stops what it draws: package.json and npm at work in every frame, T4 recorded");
 }
 
 console.log(`fix2ch: ${passed} passed`);

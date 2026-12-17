@@ -427,6 +427,9 @@ LIST_SUITES["muts-fix2cq-track.json"] = "track2c.mjs"
 # ((FIX-2Cq, REV-FIX-2Cl's Nits 5 and 6) The kept layout true from its first frame back (main.js macStart: fix2ch.mjs 22), FXC-6 among
 # them (its own list's track2c.mjs can't see it).)
 LIST_SUITES["muts-fix2cq-first.json"] = "fix2ch.mjs"
+# ((FIX-2Cq, REV-FIX-2Cl's Nit 4) The layout come to Init live: its view's record before its first comet-core call on Init (main.js loop:
+# fix2ch.mjs 23).)
+LIST_SUITES["muts-fix2cq-live.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

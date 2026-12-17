@@ -1138,6 +1138,13 @@ export class Monitor {
         if (stale() || this.nav.done) return;
         this.nav.macOwe = false;
       }
+      // ((FIX-2Cq, REV-FIX-2Cl's Nit 4) The layout's copy come to Init with no round to run (no view of Init ended since: the
+      // record it draws is the live views'): its view's record written now, before its first comet-core call on Init, from
+      // comet.mac's list (every view's last word, what the picture it draws shows), so a pane on Init that Herdr closes before
+      // its first list comes neither closes Init under it (nav.js macHeld counted the layout only once that list came, and
+      // Init's map emptied, the review's probe Q5) nor stops what it shows (macOthers). Its first list then writes the record
+      // as comet-core gives it (macHold).)
+      if (isMac(this.space?.id) && this.form !== "pane" && !macPending() && layoutTerms() === null) { layoutHeld(macTermsShared()); this.macSeeded = true; }
       // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.
       if (this.nav.mayOpen()) {
         const { a, wait } = await idle(this.nav.open(cx), "ask");
@@ -3328,13 +3335,16 @@ export class Monitor {
   // record: what the round spares for it (nav.js macRound's held), so T4 is drawn recorded from the frame it comes back, not
   // unlit for the one to three frames before its first picture (the review's probe Q1: macGated took the list as none until
   // the round's end); with no round, comet.mac's list (every view's and round's last word, its record among them). Null for
-  // any other view: a pane, the layout's copy on Init's next view or arriving live (they draw what comet-core lists as it
-  // answers).
+  // any other view: a pane, the layout's copy on Init's next view, or, with no round to run, one come to Init live (its record
+  // seeded from comet.mac's list as it came: the loop's macSeeded; it draws what comet-core lists as it answers, as before).
+  // ((FIX-2Cq, REV-FIX-2Cl's Nit 4) A live one with a round to run (a pane on Init closed before its first list) starts from its
+  // record too: what the round spares for it; it drew npm ended for a call though comet-core went on recording T4.)
   macStart() {
     if (this.form === "pane" || !isMac(this.space?.id)) return null;
     const held = layoutTerms();
     if (held === null) return null;
-    return macPending() ? held : Array.isArray(shared(MAC_CHANGED)?.terms) ? macTermsShared() : null;
+    if (macPending()) return held;
+    return !this.macSeeded && Array.isArray(shared(MAC_CHANGED)?.terms) ? macTermsShared() : null;
   }
   macSeen(pic) {
     if (!isMac(pic?.space?.id) || !isMac(this.space?.id)) return pic;
