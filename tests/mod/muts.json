@@ -570,9 +570,9 @@
   "    this.problem = null;\n    // (The mark just changed"
  ],
  [
-  "F12 the slow words never shown",
+  "F12 the slow words never shown ((FIX-2Cv3) re-aimed: through drawHint's said())",
   "main.js",
-  "    if (this.lag) return line({ text: this.lag, click: null }, keys);\n",
+  "    if (this.lag) return said({ text: this.lag, click: null }, keys);\n",
   ""
  ],
  [

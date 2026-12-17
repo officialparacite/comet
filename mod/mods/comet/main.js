@@ -233,6 +233,9 @@ export const JOINED = "comet.joined";
 export const SAFE_BUDGET_MS = 30, SAFE_RUNS = 3, SAFE_EVERY_MS = 200, SAFE_NEWEST = 5, SAFE_HOLD_MS = 2000, SAFE_BACK = 0.6;
 // ((S2A) Step 1 paces the loop's asks at 0.5 s (stage.js PACE_SAFE_MS) instead of holding the tree for 0.2 s.)
 export const SAFE_WORDS = ["Safety limit off: the tree updates with every picture again", "Safety limit on: updating every 0.5 s", "Safety limit: each folder's newest rows (+N more opens the rest)"];
+// ((FIX-2Cv3, item 1; FIX-2Cv2's what's left 2, the lead's call) How long the words of a step that comes on or changes hold
+// the hint line (main.js safeStep, drawHint): words that would take the whole line beside them wait meanwhile.)
+export const SAFE_LINE_MS = 3000;
 // (A clock for timing comet's own work: Herdr's engine has performance.now, else Date.now.)
 const clockMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
 // ((MEM-2C3e) A staged run's key for its allocation (pump.js stageTo, roomOf): a relayout's stages apart from a picture's
@@ -2525,6 +2528,16 @@ export class Monitor {
     // as the off note ends above, so the step's amber words show from its frame: a step 1 s into such a note drew none for
     // 4.9 s, the note's 6 s run out first. The note isn't said again; one that fits beside them stays.)
     if (step > 0 && this.noteTakesLine()) this.note = null;
+    // ((FIX-2Cv3, item 1; FIX-2Cv2's what's left 2, the lead's call) And its words hold the line for SAFE_LINE_MS (safeHeld,
+    // drawHint): in RAM's 565 px pane the lag words, the back-on-screen words (up to SINCE_MS) and the search's typing words
+    // took the whole line while they showed, so a step that came on meanwhile wasn't drawn. After it, words still true take
+    // the line again (the lag while it lasts, the typing while he types); back-on-screen words that would take it end here,
+    // as the note above, said already, and don't come back.)
+    if (step > 0 && step !== was) {
+      S.lineTill = Date.now() + SAFE_LINE_MS;
+      if (this.since && this.takesLine(this.since.text)) this.since = null;
+      cx?.timer?.after(SAFE_LINE_MS + 50, () => { if (!this.closed) this.showHint(true); });
+    }
     if (step === 0 && was > 0) { this.say(SAFE_WORDS[0], cx); this.note.soft = true; }
     else if (step > 0) this.showHint(true);
   }
@@ -2580,6 +2593,14 @@ export class Monitor {
     if (!N || !(Date.now() < N.until) || !sw) return false;
     return !hintWhole({ text: N.text, click: null }, this.hintRoom(sw), this.form === "pane", this.treeOn());
   }
+  // ((FIX-2Cv3, item 1) Whether TEXT would take the whole hint line beside the Safety limit's words as they are now (none on:
+  // false), by drawHint's own measure; and whether a step's words hold the line now (SAFE_LINE_MS from a step that came on
+  // or changed).)
+  takesLine(text) {
+    const sw = this.safeWords();
+    return Boolean(sw) && !hintWhole({ text, click: null }, this.hintRoom(sw), this.form === "pane", this.treeOn());
+  }
+  safeHeld() { return this.safeWords() !== null && Date.now() < (this.safe?.lineTill ?? 0); }
   // ((T2b) The tree's own settings (shared comet.rowlife, comet.foldto, comet.safety; C2's settings window writes them): a
   // change lays the map out again at once (render watches them), not at the next picture or tick.)
   treeKeysSeen(cx) {
@@ -7719,6 +7740,14 @@ export class Monitor {
       if (sw && !hintWhole(h, room, pane, tree)) { this.safeAside = true; return hintLine(h, k, this.winW, pane, this.see.panels, tree); }
       return hintLine(h, k, room, pane, this.see.panels, tree);
     };
+    // ((FIX-2Cv3, item 1; FIX-2Cv2's what's left 2, the lead's call) While the words of a step that came on or changed hold
+    // the line (safeHeld: SAFE_LINE_MS), these words wait where they'd take the whole line beside them, the keys drawn
+    // beside them as with nothing to say: a note, the search's typing words, the lag words, the back-on-screen words. So a
+    // step that comes on while they show is drawn at once. What he points at, drags or opens (a part's words, a HEAP row's,
+    // a menu's), what keeps the view from showing its space, and a search pass's words (GO_ON_PASSES of GO_ON_MS at most)
+    // keep the line as before.)
+    const held = sw !== null && this.safeHeld();
+    const said = (h, k) => held && !hintWhole(h, room, pane, tree) ? line(null, k) : line(h, k);
     // ((U2) A HEAP row from RAM dragged over this pane: what letting go does.)
     const hd = this.heapOver ? heapDragOf(this.heapSeen) : null;
     if (hd && isMac(this.space?.id) && this.macNo) return line({ text: trouble("nomac", this.macNo, this.platform).hint, click: null }, keys);
@@ -7732,10 +7761,10 @@ export class Monitor {
       // ((FIX-2Cv, REV-FIX-2Ck's Low 5) A note too long for the room beside the safety limit's words takes the whole line
       // while it shows (line): in a 565 px docked pane step 2's words left a note its first four letters ("Copi…"). One that
       // fits keeps them beside it.)
-      return line({ text: this.note.text, click: null }, keys);
+      return said({ text: this.note.text, click: null }, keys);
     }
     // (Part B2) Typing in the search bar: what it does, and how to leave it.
-    if (this.filters.typing) return line({ text: this.filters.typingWords(), click: null }, keys);
+    if (this.filters.typing) return said({ text: this.filters.typingWords(), click: null }, keys);
     if (H) {
       const click = [H.click ? H.click : null, H.double ? `double-click  ${H.double}` : null].filter(Boolean).join("  \u00b7  ");
       const h = { text: H.text, click: click ? `${click}${H.key ? `  ${H.key}` : ""}` : H.key ? H.key : null, plain: !H.click };
@@ -7757,8 +7786,8 @@ export class Monitor {
     // (RX3) A search pass going on over several ticks: said till it's done.
     if (this.filters.going) return line({ text: this.filters.goingWords(), click: null }, keys);
     // (A picture on the map, comet-core slow or not ready with the next one: said calmly where the keys go.)
-    if (this.lag) return line({ text: this.lag, click: null }, keys);
-    if (this.since && Date.now() < this.since.until) return line({ text: this.since.text, click: null }, keys);
+    if (this.lag) return said({ text: this.lag, click: null }, keys);
+    if (this.since && Date.now() < this.since.until) return said({ text: this.since.text, click: null }, keys);
     return line(null, keys);
   }
   // (FP1) Its width now (a drag's while one goes on); a pane's the same.
