@@ -1142,6 +1142,10 @@ if (on()) {
     await S.closeCopy(nv3);
     w3.h.spaces = [riftSpace(), API()];
     await w3.frame();
+    // ((FIX-2Cz, item 2) Its first frame back draws nothing: its point dropped by the dock, it hasn't followed yet (main.js
+    // dropped, as a render can't draw its parts afresh); the next frame draws it showing nothing, its own Dock where? there.)
+    assert(!w3.byId("top-dock") && !w3.ids(x => x.startsWith("top-tab")).length, `(the first frame back: nothing of rift drawn: ${w3.ids(x => x.startsWith("top-")).join(", ")})`);
+    await w3.frame(16);
     w3.fire(w3.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
     await w3.click(await w3.viaMore("top-dock"));
     w3.h.ran.length = 0;

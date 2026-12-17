@@ -954,6 +954,10 @@ export class Monitor {
     // view.rs:159-162), so what a spell needs done off screen is done by the copy's timers: loopCheck's zoomSeen.)
     if (this.hidSpell && this.form === "pane" && !this.closed && !this.nav.onScreen()) return;
     if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;
+    // ((FIX-2Cz, item 2; REV-FIX-2Co's issue 3) The space it shows dropped meanwhile and not followed yet (dropped: the second
+    // before loopCheck's check): the spell ends with nothing of that space drawn or asked (the render draws nothing, then
+    // follows): drawnAgain and its ask asked comet-core for it twice before follow() closed it.)
+    if (this.dropped()) { this.hidSpell = false; return; }
     this.hidSpell = false;
     this.drawnAgain(cx);
     // ((BUSY-2Cd) A spell marked under Settings › Show › Busy folders open (unseenMark): its takes stay at once through this
@@ -965,6 +969,10 @@ export class Monitor {
     // pace after the last picture: up to 250 ms, 500 at the safety limit's step 1).)
     cx?.timer?.after?.(0, () => { if (!this.closed) { this.paceOn = false; this.askNow(); } });
   }
+  // ((FIX-2Cz, item 2; REV-FIX-2Co's issue 3) Whether the space this copy shows was dropped and isn't followed yet: want() null (a
+  // dock elsewhere took a lone pane's point, the mark cleared) while a space is shown, unless follow() keeps it (a pane its
+  // own ✕ or Q is closing: follow's NAV.done).)
+  dropped() { return !this.closed && Boolean(this.space) && (this.nav.want() ?? null) === null && !(this.form === "pane" && this.nav.done && !this.shutting()); }
   // ((POLISH-2Cf, REV-POLISH-2Cd's issue 7; POLISH-2Cg, REV-POLISH-2Ce's issue 2) Off screen behind a zoomed neighbour alone
   // (nav.js zoomAlone), as loopCheck's 1 s timer sees it while a spell is marked (Herdr renders no copy it isn't drawing, so no
   // render sees it): the 25 s rule's clock let go now, and a space not open (an earlier tab spell stopped it, or never opened)
@@ -1147,6 +1155,8 @@ export class Monitor {
   // picture's first (comet-core names it as Herdr does now, a rename while shown included), else Herdr's when it came.)
   follow(cx, same = false) {
     if (this.closed) return;
+    // ((FIX-2Cz, item 2) The root drew a dropped space's frame blank (render: dropped): drawn again now, as this leaves it.)
+    if (this.dropBlank) { this.dropBlank = false; cx?.notify?.(); }
     const id = this.nav.want(), again = same && id !== null && id === (this.space?.id ?? null);
     if (id === (this.space?.id ?? null) && !again) return;
     // ((CAP-2Ch, REV-CAP-2Cg's Low 2) Unless its own close is asked (shutting: its ✕ or Q set done, then asked it): it follows
@@ -8043,6 +8053,10 @@ export class Monitor {
     // ((RELOAD-2C) The handlers of this render are the copy's own (rootOn), which hold its key, never its Monitor.)
     const on = this.rootOn ??= rootOn(this.pk);
     if (this.shutting()) return div().id("comet").size_full().bg(BG).on_mouse_down("left", on.shutDown);
+    // ((FIX-2Cz, item 2; REV-FIX-2Co's issue 3) The space it shows dropped and not followed yet (dropped; follow() comes after
+    // this frame, from the test above or loopCheck's): nothing of it drawn, its parts with it. Shown in the second before
+    // loopCheck's check, a lone pane drew api's tab and rows for a frame.)
+    if (this.dropped()) { this.dropBlank = true; return div().id("comet").size_full().bg(BG); }
     // The map's area: the map (part M1's canvas), the nesting's control in its corner, (FP1) the Inspector floating over
     // it in every form; under it the strip "elsewhere" (fixed: it doesn't zoom or move).
     let map = div().id("comet-map").relative().flex_1().min_h(0).w_full().overflow_hidden().on_size_change(on.mapSized).child(this.map).child(this.nest);

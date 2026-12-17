@@ -156,10 +156,10 @@
   "  lagS() { return this.pic?.lag_s; }"
  ],
  [
-  "SM8-26 (MERGE-2M) seenAgain does nothing: shown again, no ask at once",
+  "SM8-26 (MERGE-2M) seenAgain does nothing: shown again, no ask at once ((FIX-2Cz) re-aimed: a dropped space's check after it)",
   "main.js",
-  "    if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;\n    this.hidSpell = false;",
-  "    return;\n    this.hidSpell = false;"
+  "    if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;\n    // ((FIX-2Cz, item 2;",
+  "    return;\n    // ((FIX-2Cz, item 2;"
  ],
  [
   "SM8-27 (MERGE-2M) the hidden sleep can't be woken",
