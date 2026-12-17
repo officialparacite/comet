@@ -60,12 +60,15 @@
 //  21. (FIX-2Cq, REV-FIX-2Cl's Low 1) a click on a running command before the first picture (serve just started; Init's next
 //      view waiting after a failed round) or a HEAP row let go there lights its dot from the frame of the answer, and a
 //      second click stops it (a, b, c fail on b9a0f193: unlit until the first picture);
+//  22. (FIX-2Cq, REV-FIX-2Cl's Nits 5 and 6) the layout back on its view of Init kept through a switch draws what it records
+//      from its first frame, before its first picture too: R6, his ✕ on P (serve up, down), P picking rift (a, b, b2, p fail on
+//      b9a0f193);
 // 9 also has (c) serve down at the layout's Q (macForget gets no list: Init's round marked). Each of 1-11 but 6, 8, 10 and
 // 11 (guards: 6 of the pin, 8 and 10 of the round's own rules, 11 of macForget's comet.mac offs, which 0ee07d2c has; 8 runs
 // to its judgment there since FIX-2Cj) fails on 0ee07d2c (COMET_MOD=<its mod>). (track2c 10q has macForget's list round:
 // TK-89's.)
 // Run: node tests/mod/fix2ch.mjs (FIX2CH_ONLY=1,3; FIX2CH_12=a or b; FIX2CH_13=a,...,g; FIX2CH_16=a,b,b2,...; FIX2CH_17=a,...,h;
-// FIX2CH_20=a,...,d; FIX2CH_21=a,b,c)
+// FIX2CH_20=a,...,d; FIX2CH_21=a,b,c; FIX2CH_22=a,b,b2,p)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, text, loadMod, riftSpace, RIFT, modFile } from "./harness.mjs";
@@ -1716,6 +1719,89 @@ if (on(21)) {
     noErrors(w);
   }
   pass("21: a click before the first picture (serve just started; Init's next view waiting after a failed round) or a HEAP row let go there records the terminal and lights its dot from the frame of the answer, the hint saying so; a second click stops it, unlit at once");
+}
+
+// ---- 22. (FIX-2Cq, REV-FIX-2Cl's Nits 5 and 6) the kept layout true from its first frame back -------------------------------
+// (16's scene with every comet-core call 15 ms (the review's probe Q1), the layout back judged every 5 ms from its first frame:
+// before its first picture its running commands' dots (T4 lit, T9 unlit; T5 unlit once P's end turned it off, lit while P
+// lives), then with a picture package.json drawn and npm at work (rg as T5 is). The layout on Init records T4, P on Init knows
+// it; ← RAM; T5 let go on P (P alone). (a) Herdr closes P (R6: a round to run; the layout's copy took the list as none until
+// it ended: T4 unlit for the first frames); (b) his ✕ on P, serve up (the same, through nav.js closePane); (b2) his ✕ on P alone
+// in its tab while serve is down, back 1.5 s on (a round to run, and comet.mac's list emptied by the forget that got no list:
+// the layout's record says T4); (p) P picks rift in its @ list (no round: no list of its own yet, T4 unlit until its answer);
+// (q) FXC-6's scene: nothing ends, P lives on and its drop of T5 was
+// answered while the layout was away (no round): comet.mac lists T4 and T5, and the layout back draws npm and rg at work from
+// its first frame (with FXC-6 planted, macSay stamping an empty list, npm and rg drawn ended for 110 ms: the review's probe
+// Q2): this part's next commit. a, b, b2 and p fail on b9a0f193 (T4 unlit before the first picture).)
+if (on(22)) {
+  const fileDrawn = (v, name) => S.tree(v).all.some(n => String(S.idOf(n) ?? "").includes(name) || (n.kids ?? []).some(k => typeof k === "string" && k.includes(name)));
+  const reads = (w, t, path) => {
+    if (w.core.mode !== "ok" || (!w.core.open.has(MACID) && !w.core.always.has(MACID))) return false;
+    const [id, name] = WORK[t], now = H().clock;
+    return w.core.macDid(t, { procs: [proc(id, name, { terminal: t, argv: [name], started: now - 2000, at: path, files: [[path, 1, now - 5]] })],
+      files: [{ path, did: "read", last: now - 5, score: 1, who: [[id, "read", 1, now - 5, { read: now - 5 }]] }] });
+  };
+  for (const how of (process.env.FIX2CH_22 ?? "a,b,b2,p").split(",")) {
+    const lone = how === "b2", SOLO = { ...riftSpace(), id: "sp5010e0000000000000000000000000aa", index: 2, name: "solo", active: false, tabs: [{ id: "tb9", index: 1, name: "1", active: true }] };
+    const w = await world({ ...(lone ? { spaces: [riftSpace(), SOLO] } : {}), pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: lone ? PANES.map(p => p.pane === "p50" ? { ...p, tab: "tb9" } : p) : PANES, focused: FOCUS,
+      shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+    w.h.terminals = RECS;
+    w.core.tracks.push(T4);
+    const P = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
+    let views = [w.root, P];
+    const all = draws(w, () => views);
+    await all(10); await all(10);
+    for (let t = 0; t < 500; t += 50) { reads(w, T4, PKG); await all(50); }
+    assert(m.space?.id === MACID && fileDrawn(w.root, "package.json") && drawn(w.root).live.includes(NPM), `(22${how}: the layout on Init draws npm at work and its package.json)`);
+    // (← RAM: the layout's copy ends at the switch, the mark kept.)
+    await S.closeCopy(w.root);
+    views = [P];
+    await all(100);
+    S.call(P, "event", cx => P.monitor.macTrack({ terminal: T5, label: "&5 rg", space: null, at: Date.now() }, cx));
+    await all(); await all(20);
+    for (let t = 0; t < 300; t += 50) { reads(w, T4, PKG); reads(w, T5, RGF); await all(50); }
+    assert(JSON.stringify([...w.core.tracks].sort()) === JSON.stringify([T4, T5]), `(22${how}: T5 let go on P, recorded: ${JSON.stringify(w.core.tracks)})`);
+    if (lone) w.core.mode = "no_engine";
+    if (how === "b" || lone) S.call(P, "event", cx => P.monitor.nav.close(cx));
+    else if (how === "a") S.run("pane.close", { pane: "p50" });
+    else if (how === "p") S.call(P, "event", cx => P.monitor.nav.point(RIFT, "rift", cx));
+    views = lone || how === "q" || how === "p" ? [P] : [];
+    for (let t = 0; t < 2000; t += 100) {
+      if (lone && t === 1500) w.core.mode = "ok";
+      reads(w, T4, PKG); if (how === "q") reads(w, T5, RGF);
+      await all(100);
+    }
+    const mac = w.h.shared.get("comet.mac");
+    // (What comet.mac lists isn't asserted: a planted bug emptying it (FXC-6) must be seen by what the layout draws.)
+    assert(how === "q" ? !H().dead.has(P) && !mac?.forget : how === "p" ? !H().dead.has(P) && P.monitor.space?.id === RIFT && (!mac?.forget || mac.forget.done === true) : (lone ? Boolean(mac?.forget) : mac?.forget && mac.forget.done !== true) && (lone || H().dead.has(P)),
+      `(22${how}: ${how === "q" ? "P lives on, no round" : how === "p" ? "P picked rift, living on there: no round left" : "P's end left Init's round to run"}: ${JSON.stringify({ mac, dead: H().dead.has(P), tracks: w.core.tracks })})`);
+    // (Back in comet's layout: a new copy, every comet-core call 15 ms.)
+    for (const k of ["track", "open", "next", "always", "close"]) w.core.sleep[k] = 15;
+    const L2 = S.open(w.mod.main.default, {}), lm = L2.monitor;
+    views = how === "q" || how === "p" ? [L2, P] : [L2];
+    const bad = [];
+    let early = 0, pics = 0;
+    for (let t = 0; t < 1500; t += t < 300 ? 5 : 25) {
+      reads(w, T4, PKG); if (how === "q") reads(w, T5, RGF);
+      await all(t < 300 ? 5 : 25);
+      if (lm.space?.id !== MACID) continue;
+      const d = drawn(L2);
+      if (!lm.pic) {
+        early++;
+        const want = how === "q" ? [T4, T5] : [T4], lit = d.lit.filter(x => x === T4 || x === T5 || x === T9).sort();
+        if (d.rows && JSON.stringify(lit) !== JSON.stringify(want.sort()) && bad.length < 3) bad.push(`at ${t} ms, no picture yet: lit ${JSON.stringify(d.lit)} (its list ${JSON.stringify(lm.macTerms)})`);
+        continue;
+      }
+      pics++;
+      const pkg = fileDrawn(L2, "package.json"), npm = d.live.includes(NPM), rg = d.live.includes(RG5);
+      if ((!pkg || !npm || rg !== (how === "q")) && bad.length < 3) bad.push(`at ${t} ms: package.json ${pkg ? "drawn" : "-"}, live ${JSON.stringify(d.live)} (its list ${JSON.stringify(lm.macTerms)})`);
+    }
+    assert(pics > 30, `(22${how}: the layout back drew Init's pictures: ${early} frames before the first, ${pics} with one)`);
+    assert(!bad.length, `22${how}: ${{ a: "R6 (Herdr closed P, a round to run)", b: "his ✕ on P (a round to run)", b2: "his ✕ on P alone in its tab while serve was down (a round to run, comet.mac's list emptied)", p: "P picked rift (no round)", q: "FXC-6's scene (P lives on, its drop of T5 answered while the layout was away)" }[how]}: the layout back draws what it records from its first frame: ${how === "q" ? "T4 and T5" : "T4"} lit before its first picture (${early} frames), then package.json with npm ${how === "q" ? "and rg " : ""}at work${how === "q" ? "" : ", rg ended"} (${bad.join("; ")})`);
+    for (const k of ["track", "open", "next", "always", "close"]) delete w.core.sleep[k];
+    noErrors(w);
+  }
+  pass("22: the layout back on its view of Init kept through a switch draws what it records from its first frame, before its first picture (its record while a round is to run, comet.mac's list when none is) and after it, in R6, his ✕ on P (serve up, and down), and P picking rift");
 }
 
 console.log(`fix2ch: ${passed} passed`);

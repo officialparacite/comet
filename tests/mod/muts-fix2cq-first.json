@@ -1,0 +1,32 @@
+[
+ [
+  "FXQ-30 comment only (must survive)",
+  "main.js",
+  "// unlit for the one to three frames before its first picture (the review's probe Q1: macGated took the list as none until",
+  "// unlit for the one to three frames before its first picture (the review's probe Q1: macGated took the list as nothing until"
+ ],
+ [
+  "FXQ-31 the round's placeholder none again (b9a0f193: T4 unlit until the round's end)",
+  "main.js",
+  "    if (this.macTerms == null) this.macTerms = this.macStart() ?? [];",
+  "    if (this.macTerms == null) this.macTerms = [];"
+ ],
+ [
+  "FXQ-32 the first frames before any picture drawn with no list (drawInsp doesn't start from macStart)",
+  "main.js",
+  "    if (isMac(this.space?.id) && this.macTerms == null) { const s = this.macStart(); if (s) this.macTerms = s; }",
+  ""
+ ],
+ [
+  "FXQ-33 while a round is to run, comet.mac's list rather than the layout's record",
+  "main.js",
+  "    return macPending() ? held : Array.isArray(shared(MAC_CHANGED)?.terms) ? macTermsShared() : null;",
+  "    return Array.isArray(shared(MAC_CHANGED)?.terms) ? macTermsShared() : null;"
+ ],
+ [
+  "FXQ-34 with no round, the layout's record rather than comet.mac's list",
+  "main.js",
+  "    return macPending() ? held : Array.isArray(shared(MAC_CHANGED)?.terms) ? macTermsShared() : null;",
+  "    return held;"
+ ]
+]

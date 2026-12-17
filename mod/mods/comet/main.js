@@ -3197,7 +3197,10 @@ export class Monitor {
     if (!f || !isMac(this.space?.id)) return null;
     const g = this.macGate, now = Date.now();
     if (g && g.live && g.at === Number(f.at) && now - g.since < ROUND_STALE_MS) return g.p;
-    if (this.macTerms == null) this.macTerms = [];
+    // ((FIX-2Cq, REV-FIX-2Cl's Nit 5) The layout back on its view of Init kept through a switch: from its record, what the
+    // round spares for it (macStart), not none: its first frames drew T4 unlit though the round spared it and comet-core went
+    // on recording it.)
+    if (this.macTerms == null) this.macTerms = this.macStart() ?? [];
     const n = { at: Number(f.at), since: now, live: true, p: null };
     // ((FIX-2Cn) Its KNOWN taken as its list at once when the round is done (and the layout's record of it, macHold), not
     // only by macAsk, which may ask on its own after the loop has opened Init: the first picture, taken right after the
@@ -3319,6 +3322,20 @@ export class Monitor {
   // The picture Whole Mac shows (PIC, mutated: its procs only): a running process of a terminal it no longer records ended
   // (mac.js macEnded), so its cable goes and its rows stay, dimmed as ended; PIC as it is elsewhere, or while the list of
   // recorded terminals isn't known yet.
+  // ((FIX-2Cq, REV-FIX-2Cl's Nit 5) The terminals the layout's copy on Init draws as recorded before its own list comes, when
+  // it's back on its view of Init kept through a switch (nav.js layoutTerms: the mark still the one its record has): from its
+  // first frame (the running commands' dots under its empty Inspector, then its first picture). While a round is to run, its
+  // record: what the round spares for it (nav.js macRound's held), so T4 is drawn recorded from the frame it comes back, not
+  // unlit for the one to three frames before its first picture (the review's probe Q1: macGated took the list as none until
+  // the round's end); with no round, comet.mac's list (every view's and round's last word, its record among them). Null for
+  // any other view: a pane, the layout's copy on Init's next view or arriving live (they draw what comet-core lists as it
+  // answers).
+  macStart() {
+    if (this.form === "pane" || !isMac(this.space?.id)) return null;
+    const held = layoutTerms();
+    if (held === null) return null;
+    return macPending() ? held : Array.isArray(shared(MAC_CHANGED)?.terms) ? macTermsShared() : null;
+  }
   macSeen(pic) {
     if (!isMac(pic?.space?.id) || !isMac(this.space?.id)) return pic;
     // ((FIX-2Cn) The layout back on its view of Init kept through a switch (nav.js layoutTerms: the mark still the one its
@@ -3326,8 +3343,9 @@ export class Monitor {
     // and round's last word, the layout's record among them), until its own list comes (macAsk), so its first picture back
     // draws neither a program at work in a terminal no view records any more (one that ran while he was on RAM, its terminal
     // turned off with the pane that recorded it) nor one of its own recorded terminals ended. (Elsewhere a view with no list
-    // yet draws the picture as it is, as before: FIX-2Ch's what's left 11.))
-    if (this.macTerms == null && this.form !== "pane" && !macPending() && layoutTerms() !== null && Array.isArray(shared(MAC_CHANGED)?.terms)) this.macTerms = macTermsShared();
+    // yet draws the picture as it is, as before: FIX-2Ch's what's left 11.)) ((FIX-2Cq) The same rule as its first frames,
+    // before any picture: macStart.)
+    if (this.macTerms == null) { const s = this.macStart(); if (s) this.macTerms = s; }
     const e = macEnded(pic, this.macTerms ?? null, this.macStops ?? {});
     if (e !== pic) pic.procs = e.procs;
     return pic;
@@ -6089,6 +6107,9 @@ export class Monitor {
     // anything is dropped; another space shown: that list let go.)
     if (isMac(this.space?.id) && !this.macAsked) { this.macAsked = true; cx?.timer?.after(0, cx => this.macAsk(cx)); }
     else if (!isMac(this.space?.id) && this.macAsked) { this.macAsked = false; this.macTerms = null; this.macNo = null; this.macWhy = null; }
+    // ((FIX-2Cq, REV-FIX-2Cl's Nit 5) The layout back on its view of Init kept through a switch: what it records, from its first
+    // frame (macStart), before its own list or any picture comes.)
+    if (isMac(this.space?.id) && this.macTerms == null) { const s = this.macStart(); if (s) this.macTerms = s; }
     // ((UX1) Each row's port on the side its line leaves from: rowSides.)
     const ports = this.rowSides();
     this.portsDrawn = portsKey(ports);

@@ -424,6 +424,8 @@ LIST_SUITES["muts-fix2cq-click.json"] = "fix2ch.mjs"
 # view of its space, live or kept through a switch, shows it, and puts the kept layout's narrowing back (nav.js comet.layout,
 # forgetEnded, calmEnded: track2c.mjs 5f, 19).)
 LIST_SUITES["muts-fix2cq-track.json"] = "track2c.mjs"
+# ((FIX-2Cq, REV-FIX-2Cl's Nit 5) The kept layout true from its first frame back (main.js macStart: fix2ch.mjs 22).)
+LIST_SUITES["muts-fix2cq-first.json"] = "fix2ch.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
