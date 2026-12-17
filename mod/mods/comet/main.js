@@ -3620,7 +3620,10 @@ export class Monitor {
       const a = await core(args, OPEN_TIMEOUT), list = trackList(a);
       if (this.closed) return;
       if (list) {
-        this.macTerms = list;
+        // ((FIX-2Cr, item 2) While Init's round is still to run, as a click's answer that records (macTrack): only what this view
+        // draws already taken from it. A second click on the lit row in the wait after a failed round (its ✕) lit npm, which the
+        // round then turned off by itself.)
+        this.macTerms = macPending() ? list.filter(t => (this.macTerms ?? []).includes(t)) : list;
         this.macWhyOf(a);
         this.macSay();
         // ((FIX-2Cn) Stopped for every view of Init: the layout's view's record without it (nav.js layoutDrop), this one's

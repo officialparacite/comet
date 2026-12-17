@@ -2015,9 +2015,10 @@ if (on(24)) {
 // serve down as Herdr closes P: T5's off lost; serve back, Init's list garbled twice as in (b)), T9's row clicked: T4 (its
 // record, which the round spares) stays lit and T9 lit with it, T5 (which the round turns off) never; (d) no round: the layout on Init recording
 // T4, T9 recorded by another client (no comet view told), T5 let go on its Inspector: the whole answer taken, make at work from
-// it.)
+// it. (e) (a)'s scene with T5's lit row clicked again 350 ms after the first (his ✕: macStop) while the round still waits: npm
+// never lit by the stop's answer either, T5 unlit from it (fails on eb062a22, item 2's first commit).)
 if (on(25)) {
-  for (const how of (process.env.FIX2CH_25 ?? "a,b,c,d").split(",")) {
+  for (const how of (process.env.FIX2CH_25 ?? "a,b,c,d,e").split(",")) {
     if (how === "c" || how === "d") {
       const kept = how === "c";
       const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS,
@@ -2117,13 +2118,15 @@ if (on(25)) {
     w.root = L2;
     views = [L2];
     const bad = [];
-    let clicked = null, frames = 0, doneAt = null;
+    let clicked = null, stopped = null, frames = 0, doneAt = null;
+    const click = how === "a" || how === "e";
     for (let t = 0; t < 9000; t += 25) {
-      if (how === "a" && t === 300) {
+      if (click && t === 300) {
         assert(lm.space?.id === MACID && !lm.nav.opened && lm.nav.macOwe === true, `(25a: the layout on Init, its round failed with serve down, owing Init's close: ${JSON.stringify({ opened: lm.nav.opened, owe: lm.nav.macOwe })})`);
         w.core.mode = "ok";
       }
-      if (how === "a" && t === 350) {
+      if (how === "e" && t === 700) { await w.click(`insp-mac:${T5}`); stopped = t; }
+      if (click && t === 350) {
         // (Its Inspector drawn as a hover draws it, then T5's row clicked as he clicks it.)
         S.call(L2, "event", cx => lm.refresh({ insp: true }, cx));
         await all(10);
@@ -2137,14 +2140,15 @@ if (on(25)) {
       const mac = w.h.shared.get("comet.mac");
       if (doneAt === null && mac?.forget?.done === true) doneAt = t;
       const d = drawn(L2);
-      const t5 = clicked !== null && t >= clicked + 25 && !(d.lit.includes(T5) || d.live.includes(RG5));
-      if ((d.lit.includes(T4) || d.live.includes(NPM) || (how === "a" && t5)) && bad.length < 3) bad.push(`at ${t + 25} ms${clicked !== null ? ` (clicked at ${clicked})` : ""}${doneAt !== null ? ` (the round done at ${doneAt})` : ""}: lit ${JSON.stringify(d.lit)}, live ${JSON.stringify(d.live)} (its list ${JSON.stringify(lm.macTerms)}; comet-core records ${JSON.stringify(w.core.tracks)})`);
+      const t5 = clicked !== null && t >= clicked + 25 && (stopped === null || t < stopped) && !(d.lit.includes(T5) || d.live.includes(RG5));
+      const t5off = stopped !== null && t >= stopped + 25 && (d.lit.includes(T5) || d.live.includes(RG5));
+      if ((d.lit.includes(T4) || d.live.includes(NPM) || (click && t5) || t5off) && bad.length < 3) bad.push(`at ${t + 25} ms${clicked !== null ? ` (clicked at ${clicked})` : ""}${doneAt !== null ? ` (the round done at ${doneAt})` : ""}: lit ${JSON.stringify(d.lit)}, live ${JSON.stringify(d.live)} (its list ${JSON.stringify(lm.macTerms)}; comet-core records ${JSON.stringify(w.core.tracks)})`);
       if (doneAt !== null && t > doneAt + 1000) break;
     }
     if (ex) w.core.exec = ex;
     delete w.core.sleep.track;
-    assert(frames > 100 && doneAt !== null && JSON.stringify(w.core.tracks) === JSON.stringify(how === "a" ? [T5] : []), `(25${how}: the round ran again (T4 off${how === "a" ? ", T5 recorded" : ""}): ${JSON.stringify({ frames, doneAt, tracks: w.core.tracks })})`);
-    assert(!bad.length, `25${how}: Init's next view waiting after a failed round, ${how === "a" ? "serve back, T5's row clicked: from the click's answer only T5 lit (rg at work once a picture shows)" : "its own list after the failed round"}, T4 (which the round turns off) never lit nor npm at work, through the round's retry and after (${bad.join("; ")})`);
+    assert(frames > 100 && doneAt !== null && JSON.stringify(w.core.tracks) === JSON.stringify(how === "a" ? [T5] : []), `(25${how}: the round ran again (T4 off${how === "a" ? ", T5 recorded" : how === "e" ? ", T5 stopped" : ""}): ${JSON.stringify({ frames, doneAt, tracks: w.core.tracks })})`);
+    assert(!bad.length, `25${how}: Init's next view waiting after a failed round, ${how === "a" ? "serve back, T5's row clicked: from the click's answer only T5 lit (rg at work once a picture shows)" : how === "e" ? "serve back, T5's row clicked, then clicked again (its ✕): T5 lit between, unlit from the stop's answer" : "its own list after the failed round"}, T4 (which the round turns off) never lit nor npm at work, through the round's retry and after (${bad.join("; ")})`);
     noErrors(w);
   }
   pass("25: in the wait after a failed round, a click's answer and the view's own list light only what was clicked and what the view drew already, never a terminal the round then turns off");

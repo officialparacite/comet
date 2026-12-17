@@ -34,5 +34,11 @@
   "main.js",
   "      if (list && !round && macPending()) list = list.filter(t => (this.macTerms ?? []).includes(t));\n",
   "      if (list && !round) list = list.filter(t => (this.macTerms ?? []).includes(t));\n"
+ ],
+ [
+  "FXR-16 a stop's answer taken whole while a round is to run (eb062a22's: a second click on the lit row lit npm, which the round then turned off)",
+  "main.js",
+  "        this.macTerms = macPending() ? list.filter(t => (this.macTerms ?? []).includes(t)) : list;\n        this.macWhyOf(a);",
+  "        this.macTerms = list;\n        this.macWhyOf(a);"
  ]
 ]

@@ -458,8 +458,9 @@ LIST_SUITES["muts-fix2cq-live.json"] = "fix2ch.mjs"
 # ((FIX-2Cr, item 1; REV-FIX-2Cq's issue 1) A drop on Init whose answer failed taken back out of comet.mac's list, the round's KEEP
 # and the layout's record, each that didn't name it before the ask (main.js macTrack; nav.js macKeeps, macUnkeep: fix2ch.mjs 24).)
 LIST_SUITES["muts-fix2cr-drop.json"] = "fix2ch.mjs"
-# ((FIX-2Cr, item 2; REV-FIX-2Cq's issue 2) While Init's round is to run, a click's answer and the view's own list taken without
-# what the round will turn off: the clicked terminal and what the view draws already (main.js macTrack, macAsk: fix2ch.mjs 15, 25).)
+# ((FIX-2Cr, item 2; REV-FIX-2Cq's issue 2) While Init's round is to run, a click's answer, a stop's and the view's own list taken
+# without what the round will turn off: the clicked terminal and what the view draws already (main.js macTrack, macStop, macAsk:
+# fix2ch.mjs 15, 25).)
 LIST_SUITES["muts-fix2cr-click.json"] = "fix2ch.mjs"
 # ((FIX-2Cr, item 3; the lead's call) Moving the mark ends the layout's view of the old space: its record ended as a copy starts or
 # follows, the space's place calmed unless a pane shows it (nav.js layoutEnded, panesOn; main.js follow: track2c.mjs 38).)
