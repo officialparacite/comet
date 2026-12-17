@@ -28,5 +28,11 @@
   "main.js",
   "    return macPending() ? held : Array.isArray(shared(MAC_CHANGED)?.terms) ? macTermsShared() : null;",
   "    return held;"
+ ],
+ [
+  "FXQ-36 FXC-6 again, judged by fix2ch 22q: a drop's or a stop's answer stamped without its list (macSay)",
+  "main.js",
+  "  macSay() { this.macSeenAt = macShare(this.macTerms ?? [], true); }",
+  "  macSay() { this.macSeenAt = macShare([], true); }"
  ]
 ]

@@ -61,14 +61,14 @@
 //      view waiting after a failed round) or a HEAP row let go there lights its dot from the frame of the answer, and a
 //      second click stops it (a, b, c fail on b9a0f193: unlit until the first picture);
 //  22. (FIX-2Cq, REV-FIX-2Cl's Nits 5 and 6) the layout back on its view of Init kept through a switch draws what it records
-//      from its first frame, before its first picture too: R6, his ✕ on P (serve up, down), P picking rift (a, b, b2, p fail on
-//      b9a0f193);
+//      from its first frame, before its first picture too: R6, his ✕ on P (serve up, down), FXC-6's scene (P living on, its
+//      drop answered while the layout was away) (a, b, b2, q fail on b9a0f193);
 // 9 also has (c) serve down at the layout's Q (macForget gets no list: Init's round marked). Each of 1-11 but 6, 8, 10 and
 // 11 (guards: 6 of the pin, 8 and 10 of the round's own rules, 11 of macForget's comet.mac offs, which 0ee07d2c has; 8 runs
 // to its judgment there since FIX-2Cj) fails on 0ee07d2c (COMET_MOD=<its mod>). (track2c 10q has macForget's list round:
 // TK-89's.)
 // Run: node tests/mod/fix2ch.mjs (FIX2CH_ONLY=1,3; FIX2CH_12=a or b; FIX2CH_13=a,...,g; FIX2CH_16=a,b,b2,...; FIX2CH_17=a,...,h;
-// FIX2CH_20=a,...,d; FIX2CH_21=a,b,c; FIX2CH_22=a,b,b2,p)
+// FIX2CH_20=a,...,d; FIX2CH_21=a,b,c; FIX2CH_22=a,b,b2,q)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, text, loadMod, riftSpace, RIFT, modFile } from "./harness.mjs";
@@ -1732,7 +1732,7 @@ if (on(21)) {
 // (q) FXC-6's scene: nothing ends, P lives on and its drop of T5 was
 // answered while the layout was away (no round): comet.mac lists T4 and T5, and the layout back draws npm and rg at work from
 // its first frame (with FXC-6 planted, macSay stamping an empty list, npm and rg drawn ended for 110 ms: the review's probe
-// Q2): this part's next commit. a, b, b2 and p fail on b9a0f193 (T4 unlit before the first picture).)
+// Q2). a, b, b2, p and q fail on b9a0f193 (T4 unlit before the first picture).)
 if (on(22)) {
   const fileDrawn = (v, name) => S.tree(v).all.some(n => String(S.idOf(n) ?? "").includes(name) || (n.kids ?? []).some(k => typeof k === "string" && k.includes(name)));
   const reads = (w, t, path) => {
@@ -1741,7 +1741,7 @@ if (on(22)) {
     return w.core.macDid(t, { procs: [proc(id, name, { terminal: t, argv: [name], started: now - 2000, at: path, files: [[path, 1, now - 5]] })],
       files: [{ path, did: "read", last: now - 5, score: 1, who: [[id, "read", 1, now - 5, { read: now - 5 }]] }] });
   };
-  for (const how of (process.env.FIX2CH_22 ?? "a,b,b2,p").split(",")) {
+  for (const how of (process.env.FIX2CH_22 ?? "a,b,b2,p,q").split(",")) {
     const lone = how === "b2", SOLO = { ...riftSpace(), id: "sp5010e0000000000000000000000000aa", index: 2, name: "solo", active: false, tabs: [{ id: "tb9", index: 1, name: "1", active: true }] };
     const w = await world({ ...(lone ? { spaces: [riftSpace(), SOLO] } : {}), pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: lone ? PANES.map(p => p.pane === "p50" ? { ...p, tab: "tb9" } : p) : PANES, focused: FOCUS,
       shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
@@ -1801,7 +1801,7 @@ if (on(22)) {
     for (const k of ["track", "open", "next", "always", "close"]) delete w.core.sleep[k];
     noErrors(w);
   }
-  pass("22: the layout back on its view of Init kept through a switch draws what it records from its first frame, before its first picture (its record while a round is to run, comet.mac's list when none is) and after it, in R6, his ✕ on P (serve up, and down), and P picking rift");
+  pass("22: the layout back on its view of Init kept through a switch draws what it records from its first frame, before its first picture (its record while a round is to run, comet.mac's list when none is) and after it, in R6, his ✕ on P (serve up, and down), P picking rift, and FXC-6's scene (P living on, its drop answered while the layout was away)");
 }
 
 console.log(`fix2ch: ${passed} passed`);
