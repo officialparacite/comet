@@ -5594,8 +5594,9 @@ export class Monitor {
     // again for nothing); its commit's render looks again, from the new layout.)
     if (this.stagingNow()) return;
     let ev = nextLife(this.L, u);
-    // ((FIX-2Cs, item 4) Or a part's end while its row lives on: a layout then, as at a death (partNext).)
-    const pn = this.partNext(this.L);
+    // ((FIX-2Cs, item 4) Or a part's end while its row lives on: a layout then, as at a death (partNext), when the rows'
+    // ends are timed at all (nextLife's own rule: none while the ticks are stopped, lf's last section).)
+    const pn = u.flicker > 0 && u.ends ? this.partNext(this.L) : null;
     if (pn !== null && pn > u.now && (!ev || pn <= ev.at)) ev = { at: pn, death: true };
     // (A death's layout a little after the end, so the row's last tick has gone by then.) ((SHOW-M6, SHOW-M3's next step 2)
     // Deaths within a frame batched into one layout: a death's layout no sooner than DEATH_EVERY_MS after the last one
