@@ -4270,4 +4270,97 @@ if (on(43)) {
   pass("43: a place whose touch has already lit its row (a grown cable's touch a picture ahead of its place, a growing one's after its cable landed) makes no ripple at all, its row lit from its light on with 👁 and the files Inspector; one whose light is still to come ripples and lights at its arrival");
 }
 
+// ---- 44. ((FIX-2Cw, item 5; REV-FIX-2Cs's RVS-3) the flow's lights bounded over a long session ---------------------------
+// (flow.js keeps each path's newest touch's light (lit) and, since FIX-2Cs, up to LIT_OLD older touches' own (litOld), so each
+// part lives its Row life from its own light; both are let go at a new picture once LIT_KEEP_MS past their light. Nothing
+// checked that bound: RVS-3, which never lets litOld's go, survived, up to 8 lights for every path ever touched again piling
+// up over a session.) ssh writes 400 files, each twice (20 new ones a picture and the 20 of the picture before again, Row
+// life 1 s, Busy folders open: each file a row), then writes only src/t1.rs for LIT_KEEP_MS more: while it writes them the
+// older lights are kept (150 paths or more), and once their keep has passed no light older than LIT_KEEP_MS is held, the stores back to the last few touches.
+if (on(44)) {
+  const FLm = await import(modFile("flow"));
+  // (Settings › Show › Busy folders open on, so each file is a row of its own, its touch its own light.)
+  const { w, all, m, take, frames } = await SP.open([SSH], { "comet.rowlife": 1, "comet.show.busy": true });
+  take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950);
+  const F = m.flow, N = 20, B = 20;
+  let peakOld = 0, peakLit = 0;
+  for (let b = 0; b <= B; b++) {
+    const more = [];
+    if (b < B) for (let i = 0; i < N; i++) more.push([SSH, `src/b/f${b * N + i}.rs`, "write", -40 + i]);
+    if (b > 0) for (let i = 0; i < N; i++) more.push([SSH, `src/b/f${(b - 1) * N + i}.rs`, "write", -20 + i]);
+    take(more);
+    for (let t = 0; t < 250; t += 50) await all(50);
+    if (F.litOld.size > peakOld) peakOld = F.litOld.size;
+    if (F.lit.size > peakLit) peakLit = F.lit.size;
+  }
+  // (Then LIT_KEEP_MS and a second more, ssh writing src/t1.rs alone: a new picture every 250 ms.)
+  const end0 = H().clock;
+  while (H().clock - end0 < FLm.LIT_KEEP_MS + 1000) { take([[SSH, "src/t1.rs", "write", -30]]); for (let t = 0; t < 250; t += 50) await all(50); }
+  const now = F.now, stale = [];
+  for (const [p, r] of F.lit) if (r.at + FLm.LIT_KEEP_MS < now) stale.push(`lit ${p}`);
+  for (const [p, a] of F.litOld) for (const x of a) if (x.at + FLm.LIT_KEEP_MS < now) stale.push(`old ${p}`);
+  assert(peakOld >= 150 && peakLit >= 300, `(44: the older lights kept while ssh wrote: litOld up to ${peakOld} paths, lit ${peakLit})`);
+  assert(!stale.length && F.litOld.size <= 2 && F.lit.size <= 2, `44: ${FLm.LIT_KEEP_MS + 1000} ms after the 400 files' last touches no light older than LIT_KEEP_MS held, the stores back to the last touches (litOld ${F.litOld.size} paths, lit ${F.lit.size}; older than its keep: ${stale.length}, ${stale.slice(0, 3).join(", ")})`);
+  noErrors(w);
+  pass(`44: the flow's lights bounded: 400 files each touched twice (litOld up to ${peakOld} paths), LIT_KEEP_MS on no light older than its keep held (litOld ${F.litOld.size}, lit ${F.lit.size})`);
+}
+
+// ---- 45. ((FIX-2Cw, item 5; REV-FIX-2Cs's survivors with a visible effect) ------------------------------------------------
+// (a) FXS-16: a dead file touched again while the chips still keep its record. The ticks stopped (Settings' slider: "The ticks
+// are stopped: no box dies"), so no death's layout comes between pictures: ssh's read of src/q5.rs (Row life 1 s) ends between
+// two pictures and the next one, ssh reading it again, is the first take after its end, while the chips still have its
+// record (LiveCounts.was takes it as the change's count before). At every frame from that picture on, the files Inspector
+// lists src/q5.rs exactly while the tree draws its eye and 👁 counts it: dark, uncounted and unlisted till the new read
+// lights. (FXS-16 listed the dead read, the merge's entry, for the new read's wait.)
+if (on(45)) {
+  const Q = "src/q5.rs";
+  if (part("a")) {
+    const { w, all, m, take, frames } = await SP.open([SSH], { "comet.rowlife": 1, "comet.ticks": { start: 10, feed: 5, tick_s: null } });
+    take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950);
+    const F = m.flow, X = H().clock, base = counts(w.root), seen = [];
+    take([[SSH, Q, "read", -30]]); await all(10);
+    const T = X - 30;
+    const snap = tag => { const c = counts(w.root), L = SP.look(w.root, m, Q); seen.push({ rel: Math.round(H().clock - X), tag, eye: Boolean(L) && L.icons.includes("eye"), read: c.read - base.read, listed: idsIn(w.root).includes(`files-row:${Q}`) }); };
+    await w.frame(); snap("read");
+    // (Pictures every 250 ms with nothing of src/q5.rs till the first after its read's end (its light plus 1 s).)
+    let again = null;
+    for (let t = 0; t < 3000; t += 50) {
+      const end = F.litOf(Q, T) + 1000, now = H().clock;
+      if (t % 250 === 0 && t > 0) {
+        if (again === null && now > end) { take([[SSH, Q, "read", -10]]); again = Math.round(now - X); await all(10); snap("again"); }
+        else take();
+      }
+      await all(50); snap("");
+    }
+    const say = a => a.slice(0, 10).map(x => `${x.rel}${x.tag ? `(${x.tag})` : ""}:${x.eye ? "eye" : "-"} 👁${x.read}${x.listed ? " L" : ""}`).join(", ");
+    assert(again !== null, `(45a: the read again in the first picture after the read's end: ${say(seen)})`);
+    const off = seen.filter(x => x.rel >= again && (x.listed !== x.eye || x.listed !== (x.read > 0)));
+    assert(!off.length, `45a: from ssh's read again (+${again}), the first take after the first read's end, the files Inspector lists src/q5.rs exactly while the tree draws its eye and 👁 counts it (FXS-16: ${say(off)})`);
+    assert(seen.some(x => x.rel > again && x.eye && x.listed), `(45a: the new read lit, listed and counted in the end: ${say(seen.filter(x => x.rel >= again))})`);
+    noErrors(w);
+  }
+  // ((d) FXS-17: a deletion by a process whose part is still to come. ssh writes src/q6.rs (lit), then rg, just born (its
+  // cable growing), deletes it: ✕ counts the deletion no sooner than rg's part of the row lights (its light, flow.js litOf
+  // for the deletion's time), and from then on. (FXS-17 counted it at the take, before rg's cable landed.))
+  if (part("d")) {
+    const Q6 = "src/q6.rs";
+    const { w, all, m, take, frames } = await SP.open([SSH]);
+    take([[SSH, "src/t1.rs", "write", -50]]); await all(50); await frames(950);
+    take([[SSH, Q6, "write", -30]]); await all(50); await frames(1450);
+    const F = m.flow, X = H().clock, base = counts(w.root), seen = [];
+    const Tg = X - 20;
+    take([[RG, Q6, "gone", -20]], [SSH, RG], p => { const e = p.files.find(x => x.path === Q6); if (e) e.gone = Tg; });
+    await all(10);
+    const snap = () => { const c = counts(w.root); seen.push({ now: H().clock, rel: Math.round(H().clock - X), gone: c.gone - base.gone, grown: Boolean(F.byId.get(RG)?.grown) }); };
+    await w.frame(); snap();
+    for (let t = 0; t < 2000; t += 50) { if (t % 250 === 0 && t > 0) take([[SSH, "src/t1.rs", "write", -30]], [SSH, RG]); await all(50); snap(); }
+    const lg = F.litOf(Q6, Tg), say = a => a.slice(0, 12).map(x => `${x.rel}:✕${x.gone}${x.grown ? "" : "(g)"}`).join(", ");
+    assert(lg > Tg + 300, `(45d: rg's deletion lit at +${Math.round(lg - X)}, after its cable: ${say(seen)})`);
+    const early = seen.filter(x => x.gone > 0 && x.now < lg - 20), late = seen.filter(x => x.now > lg + 60 && x.gone < 1);
+    assert(!early.length && !late.length, `45d: ✕ counts rg's deletion of src/q6.rs from rg's part's light (+${Math.round(lg - X)}) on, not before (FXS-17: ${say(early)}; after: ${say(late)})`);
+    noErrors(w);
+  }
+  pass("45: survivors' scenes: (a) a dead file read again in the first take after its read's end (the ticks stopped), listed exactly while its row draws the eye and 👁 counts it; (d) a deletion by a just-born process counted by ✕ from that process's part's light");
+}
+
 console.log(`\n${passed} passed`);
