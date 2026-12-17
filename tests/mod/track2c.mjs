@@ -3780,11 +3780,16 @@ if (on(37)) {
 // ("Show comet's layout: <space>, as you left it") describe: a mark's move is a switch, not a close. Put to him (Q5, "keep each
 // space as you left it" suggested); until he answers the build keeps each space as left, dfa55715 reverted. The layout on rift
 // searching rg, 👁 on, rg picked, a comet fewer; ← RAM. (a) RAM moves the mark to Init and back to rift; the layout back (the
-// review's B1n). (c) The layout living on: the mark moved to Init (it follows) and back to rift. (g) ← RAM, P docked on Init, RAM's
+// review's B1n). (b) The same moves, then P docked on rift (it draws rift's narrowing), its search "sleep", Herdr closes P; the
+// layout back (B1: a pane's end puts the layout's kept narrowing back across RAM's moves, nav.js layoutKept; FXQ-13's asymmetry
+// before). (c) The layout living on: the mark moved to Init (it follows) and back to rift. (g) ← RAM, P docked on Init, RAM's
 // moves, P picks rift in its @ list: P on rift draws rift's narrowing (the views share one while a pane is open), and so does the
 // layout back. Every frame of the layout back on rift judged from its first: its search drawn (its field "rg", its ✕), 👁 on, its
 // comet count, rg picked once a picture shows (in c not yet: the living layout's follow drops a pick before its first layout, as on
-// ececf260); and rift's place keeps them. a, c and g fail on 48da115e (plain). Guards: (d) ← RAM
+// ececf260); and rift's place keeps them. a, b, c and g fail on 48da115e (plain), b on dfa55715's revert alone too. Guards for
+// RAM's Clear (nav.js layoutVoid: the kept narrowing goes when a Clear calmed the place): (clr) RAM's Clear of rift and rift marked
+// again, then P as in b; (mv) RAM's moves, then the Clear, then P; (gc) as g with RAM's Clear for the moves, P searching "sleep"
+// and closed by Herdr (the void at a copy's follow): P and the layout back start plain. (d) ← RAM
 // and back with no move keeps it all; for "left as it is" (while a pane is open the views share one narrowing, round 3's per-tab
 // presets): (e) ← RAM, P docked on rift and searching "sleep" (the place's last writer), RAM's moves while P lives on: the layout
 // back draws P's "sleep"; (f) the same with the layout living on (it follows the mark away and back).)
@@ -3800,8 +3805,17 @@ if (on(38)) {
     S.call(v, "event", cx => mm.select(`circle:${RG}`, cx)); await all(); await all(10);
     S.call(v, "event", cx => F.fewer(cx)); await all(); await all(10);
   };
-  for (const how of (process.env.TRACK2C_38 ?? "a,c,d,e,f,g").split(",")) {
-    const live = how === "f", shared0 = how === "e" || live;
+  // (RAM's Clear of rift (main.js cometMark "unmark"): the mark cleared, comet.track with it, rift's place calmed as comet.js
+  // calmPlaces calms it (comet's nav.js calmed: no pick, search, chips or count); then RAM marks rift again.)
+  const ramClear = async w => {
+    S.setShared("comet.mark", null); S.setShared("comet.track", null);
+    const k = `comet.place.${RIFT}`, p = w.h.shared.get(k);
+    if (p && typeof p === "object" && ["sel", "find", "kinds", "count"].some(n => p[n] !== undefined && p[n] !== null)) { const c = { ...p }; for (const n of ["sel", "find", "kinds", "count"]) delete c[n]; c.sel = null; S.setShared(k, c); }
+    await tick(300);
+    S.setShared("comet.mark", { space: RIFT, at: Date.now() }); await tick(300);
+  };
+  for (const how of (process.env.TRACK2C_38 ?? "a,b,c,d,e,f,g,clr,mv,gc").split(",")) {
+    const live = how === "f", shared0 = how === "e" || live, cleared = how === "clr" || how === "mv" || how === "gc";
     const { w, m } = await open("layout", { scene: { rg: true }, ...(live ? { shared: { "comet.panes": PANE_REC }, panes: [TERM(1), PANE, TERM(3)] } : {}) });
     let P = live ? S.open(w.mod.main.default, { dock: "tok1" }, "p50") : null;
     w.views = P ? [w.root, P] : [w.root];
@@ -3842,33 +3856,44 @@ if (on(38)) {
         S.call(P, "event", cx => { const F = P.monitor.filters; F.focus(cx); F.setText("sleep", cx); F.typeKey({ key: "escape" }, cx); }); await allP(); await allP(10);
         assert.equal(w.h.shared.get(`comet.place.${RIFT}`)?.find, "sleep", "(38e: P's search written last into rift's place)");
       }
-      if (how === "g") {
-        // ((g) P docked on Init, living on through RAM's moves.)
+      if (how === "g" || how === "gc") {
+        // ((g) P docked on Init, living on through RAM's moves; (gc) through RAM's Clear of rift.)
         H().panes = [TERM(1), PANE, TERM(3)];
         S.setShared("comet.panes", { tok1: { pane: "p50", beside: "p1", point: "mac", at: Date.now() } });
         P = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
         w.views = [P];
         const allP = draws({ root: P }, []);
         await allP(10); await allP(10);
-        assert.equal(P.monitor.space?.id, "mac", "(38g: P docked on Init)");
+        assert.equal(P.monitor.space?.id, "mac", `(38${how}: P docked on Init)`);
       }
-      if (how !== "d") {
+      if (how !== "d" && how !== "clr" && how !== "gc") {
         // (RAM's moves (main.js cometMark: the mark written, comet.track cleared when it leaves the track's space): to Init, back.)
         S.setShared("comet.mark", { space: "mac", at: Date.now() });
         await tick(300);
         S.setShared("comet.mark", { space: RIFT, at: Date.now() });
         await tick(300);
       }
-      if (how === "g") {
-        // ((g) P picks rift in its @ list (it follows): it draws rift's narrowing there.)
+      if (cleared) await ramClear(w);
+      if (how === "g" || how === "gc") {
+        // ((g) P picks rift in its @ list (it follows): it draws rift's narrowing there; (gc) after RAM's Clear it starts plain
+        // (its follow drops the kept narrowing the Clear voided: nav.js layoutVoid), searches "sleep" and Herdr closes it.)
         const allP = draws({ root: P }, []);
         S.call(P, "event", cx => P.monitor.nav.point(RIFT, "rift", cx));
         await allP(); await allP(10);
         await busy(w, allP, 300, { rg: true });
-        assert(P.monitor.space?.id === RIFT && P.monitor.filters.good === "rg" && P.monitor.filters.kinds?.includes("read") && P.monitor.filters.count === left.count, `38g: P, living on through the mark's moves, picks rift: it draws rift's narrowing, as the layout left it (${said(P.monitor)})`);
+        assert(P.monitor.space?.id === RIFT && (how === "gc" ? plain(P.monitor) : P.monitor.filters.good === "rg" && P.monitor.filters.kinds?.includes("read") && P.monitor.filters.count === left.count), `38${how}: P, living on through ${how === "gc" ? "RAM's Clear, picks rift: it starts plain there" : "the mark's moves, picks rift: it draws rift's narrowing, as the layout left it"} (${said(P.monitor)})`);
+        if (how === "gc") {
+          S.call(P, "event", cx => { const F = P.monitor.filters; F.focus(cx); F.setText("sleep", cx); F.typeKey({ key: "escape" }, cx); }); await allP(); await allP(10);
+          await busy(w, allP, 300, { rg: true });
+          S.run("pane.close", { pane: "p50" });
+          await tick(10); await tick(300);
+          assert(H().dead.has(P), "(38gc: Herdr closed P)");
+          await tick(700);
+        }
       }
-      if (how === "b") {
-        // ((b) P docked on rift as RAM docks it (a new pane, its record, rift picked in its @ list): it draws rift's narrowing.)
+      if (how === "b" || cleared) {
+        // ((b) P docked on rift as RAM docks it (a new pane, its record, rift picked in its @ list): it draws rift's narrowing;
+        // (clr, mv) after RAM's Clear it starts plain.)
         H().panes = [TERM(1), PANE, TERM(3)];
         S.setShared("comet.panes", { tok1: { pane: "p50", beside: "p1", point: RIFT, at: Date.now() } });
         const P = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
@@ -3876,12 +3901,12 @@ if (on(38)) {
         const allP = draws({ root: P }, []);
         await allP(10); await allP(10);
         await busy(w, allP, 300, { rg: true });
-        assert(P.monitor.space?.id === RIFT && P.monitor.filters.good === "rg" && P.monitor.filters.kinds?.includes("read") && P.monitor.filters.count === left.count, `38b: P docked on rift after the mark moved off it and back draws rift's narrowing, as the layout left it (${said(P.monitor)})`);
+        assert(P.monitor.space?.id === RIFT && (cleared ? plain(P.monitor) : P.monitor.filters.good === "rg" && P.monitor.filters.kinds?.includes("read") && P.monitor.filters.count === left.count), `38${how}: P docked on rift after ${cleared ? "RAM's Clear starts plain" : "the mark moved off it and back draws rift's narrowing, as the layout left it"} (${said(P.monitor)})`);
         S.call(P, "event", cx => { const F = P.monitor.filters; F.focus(cx); F.setText("sleep", cx); F.typeKey({ key: "escape" }, cx); }); await allP(); await allP(10);
         await busy(w, allP, 300, { rg: true });
         S.run("pane.close", { pane: "p50" });
         await tick(10); await tick(300);
-        assert(H().dead.has(P), "(38b: Herdr closed P)");
+        assert(H().dead.has(P), `(38${how}: Herdr closed P)`);
         await tick(700);
       }
       v = S.open(w.mod.main.default, {});
@@ -3897,14 +3922,15 @@ if (on(38)) {
       if (mm.space?.id !== RIFT) continue;
       n++;
       const wrong = shared0 ? mm.filters.good !== "sleep" || f.text !== "sleep"
+        : cleared ? !plain(mm) || f.clear || f.text !== "search"
         : mm.filters.good !== "rg" || f.text !== "rg" || !f.clear || !mm.filters.kinds?.includes("read") || mm.filters.count !== left.count || (how !== "c" && t >= 300 && mm.pic && mm.sel !== left.sel);
       if (wrong && bad.length < 3) bad.push(`at ${t} ms: ${said(mm)}, its search field ${JSON.stringify(f)}`);
     }
     const pl = w.h.shared.get(`comet.place.${RIFT}`) ?? null;
-    assert(n >= 25 && !bad.length && (shared0 || (pl?.find === "rg" && pl?.kinds?.includes("read") && pl?.count === left.count && pl?.sel === left.sel)), `38${how}: ${{ a: "← RAM, RAM moved the mark to Init and back to rift (the review's B1n)", b: "← RAM, RAM's moves, P docked on rift and closed by Herdr (B1)", c: "the layout living on, the mark moved to Init and back", d: "a guard: ← RAM and back, no move", e: "a guard: ← RAM, P docked on rift searching sleep, RAM's moves while P lives on", f: "a guard: the layout and P on rift, P searching sleep, the mark moved to Init and back", g: "← RAM, P docked on Init, RAM's moves, P picked rift" }[how]}: the layout back on rift ${shared0 ? "draws P's search (the views share one narrowing while a pane is open: left as it is)" : "draws its narrowing as he left it from its first frame: its search, 👁 on, its comet count, rg picked once a picture shows; rift's place keeps them"} (${bad.join("; ") || JSON.stringify(pl)})`);
+    assert(n >= 25 && !bad.length && (shared0 || (cleared ? !(pl?.find || pl?.kinds || pl?.sel || pl?.count) : pl?.find === "rg" && pl?.kinds?.includes("read") && pl?.count === left.count && pl?.sel === left.sel)), `38${how}: ${{ a: "← RAM, RAM moved the mark to Init and back to rift (the review's B1n)", b: "← RAM, RAM's moves, P docked on rift and closed by Herdr (B1)", clr: "← RAM, RAM's Clear of rift and rift marked again, P docked on rift and closed by Herdr", mv: "← RAM, RAM's moves, RAM's Clear of rift and rift marked again, P docked on rift and closed by Herdr", gc: "← RAM, P docked on Init, RAM's Clear of rift and rift marked again, P picked rift and Herdr closed it", c: "the layout living on, the mark moved to Init and back", d: "a guard: ← RAM and back, no move", e: "a guard: ← RAM, P docked on rift searching sleep, RAM's moves while P lives on", f: "a guard: the layout and P on rift, P searching sleep, the mark moved to Init and back", g: "← RAM, P docked on Init, RAM's moves, P picked rift" }[how]}: the layout back on rift ${shared0 ? "draws P's search (the views share one narrowing while a pane is open: left as it is)" : cleared ? "starts plain from its first frame: no search drawn, no chip on, no pick, every comet; rift's place keeps none of it" : "draws its narrowing as he left it from its first frame: its search, 👁 on, its comet count, rg picked once a picture shows; rift's place keeps them"} (${bad.join("; ") || JSON.stringify(pl)})`);
     noErrors(w);
   }
-  pass("38: the mark's moves keep each space as he left it: after RAM moved the mark off rift and back, or the living layout followed it away and back, or a pane living on picked rift, the layout on rift draws its search, chips, pick and comet count as he left them, as ← RAM and back with no move does; while a pane on rift lives on, the layout draws the pane's narrowing, as before");
+  pass("38: the mark's moves keep each space as he left it: after RAM moved the mark off rift and back (a pane docked there and closed meanwhile, or none), or the living layout followed it away and back, or a pane living on picked rift, the layout on rift draws its search, chips, pick and comet count as he left them, as ← RAM and back with no move does; after RAM's Clear of rift, plain; while a pane on rift lives on, the layout draws the pane's narrowing, as before");
 }
 
 // ---- 39. ((FIX-2Cr, item 5; the lead's call, Dec 17 2026, told to him as ours) a space Herdr closes ends its tracks -------------

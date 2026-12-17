@@ -1,0 +1,32 @@
+[
+ [
+  "FXZ-0 comment only (must survive)",
+  "nav.js",
+  "// The layout's kept narrowing goes back at a pane's end across RAM's moves of the mark too, not across RAM's Clear. RAM's moves\n",
+  "// The layout's kept narrowing goes back at a pane's end across RAM's moves of the mark, not across RAM's Clear. RAM's moves\n"
+ ],
+ [
+  "FXZ-1 a pane's end puts back only a record under the mark's stamp (the review's B1: the layout back plain after RAM's moves)",
+  "nav.js",
+  "  const r = layoutView(id) ?? layoutKept(id);\n",
+  "  const r = layoutView(id);\n"
+ ],
+ [
+  "FXZ-2 the kept narrowing never voided (after RAM's Clear a pane's end put the old search back)",
+  "nav.js",
+  "  const v = layoutKept(id);\n  if (!v) return;\n  const p = shared(placeKey(id)) ?? {};",
+  "  const v = layoutKept(id);\n  if (!v || v) return;\n  const p = shared(placeKey(id)) ?? {};"
+ ],
+ [
+  "FXZ-3 a copy's follow doesn't void the kept narrowing (a pane picking rift after RAM's Clear)",
+  "main.js",
+  "    // ((FIX-2Cx, item 5 (b)) As at its start (nav.js layoutVoid).)\n    if (this.space && this.state !== \"gone\") layoutVoid(this.space.id);\n",
+  "    // ((FIX-2Cx, item 5 (b)) As at its start (nav.js layoutVoid).)\n"
+ ],
+ [
+  "FXZ-4 a copy's start doesn't void the kept narrowing (a pane docked after RAM's Clear)",
+  "main.js",
+  "    // (nav.js layoutVoid): a pane's end there no longer puts it back.)\n    if (this.space && this.state !== \"gone\") layoutVoid(this.space.id);\n",
+  "    // (nav.js layoutVoid): a pane's end there no longer puts it back.)\n"
+ ]
+]

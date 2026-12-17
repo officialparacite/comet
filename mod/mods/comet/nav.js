@@ -187,10 +187,34 @@ export function layoutLeft(m, rec, place) {
   for (const k of NARROWS) if (k !== "sel" && p[k] !== undefined && p[k] !== null) narrows[k] = p[k];
   setShared(LAYOUT_VIEW, { ...rec, narrows, at: Date.now() });
 }
+// ((FIX-2Cx, item 5 (b); the review's trial try-kp.diff; the lead's call, as DESIGN.md:417 and RAM's Show tip, "as you left it")
+// The layout's kept narrowing goes back at a pane's end across RAM's moves of the mark too, not across RAM's Clear. RAM's moves
+// keep a place (only a clear calms it), so with no pane the layout back drew its narrowing as he left it, while a pane docked on
+// the space and closed meanwhile calmed the place, comet.layout no longer counting under the mark's new stamp (FXQ-13's
+// asymmetry: the review's B1 and B1n). The stamp can't tell a move from a clear, and RAM's Clear (comet.js calmPlaces) leaves
+// comet.layout as it is: so a pane's end reads the record by its space alone (layoutKept), and a copy taking a space's place drops
+// the record's narrows when the place no longer holds them, which a Clear or a close calmed (layoutVoid).)
+/** ((FIX-2Cx, item 5 (b)) The layout's kept narrowing of space ID (comet.layout with narrows, for ID), whatever the mark's stamp. */
+export function layoutKept(id) {
+  const v = shared(LAYOUT_VIEW);
+  return v && typeof v === "object" && !Array.isArray(v) && v.space === id && v.narrows && typeof v.narrows === "object" ? v : null;
+}
+/** ((FIX-2Cx, item 5 (b)) A copy taking space ID's place (its start, its follow): the layout's kept narrowing of ID dropped from
+ * comet.layout when ID's place no longer holds it (RAM's Clear, a close: they calm the place, and comet.layout is theirs to leave). */
+export function layoutVoid(id) {
+  const v = layoutKept(id);
+  if (!v) return;
+  const p = shared(placeKey(id)) ?? {};
+  if (NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(v.narrows[k] ?? null))) return;
+  const n = { ...v };
+  delete n.narrows;
+  setShared(LAYOUT_VIEW, n);
+}
 /** ((FIX-2Cq) A pane's view of space ID ended: what narrowed it forgotten (calmPlace), but while the layout's view of ID is kept
- * through a switch (comet.layout with its narrows) its own narrowing put back, so the layout back shows it as he left it. */
+ * through a switch (comet.layout with its narrows) its own narrowing put back, so the layout back shows it as he left it; ((FIX-2Cx,
+ * item 5 (b)) the record read by its space alone (layoutKept), across RAM's moves of the mark. */
 export function calmEnded(id) {
-  const r = layoutView(id);
+  const r = layoutView(id) ?? layoutKept(id);
   if (!r?.narrows || typeof r.narrows !== "object") { calmPlace(id); return; }
   const k = placeKey(id), p = shared(k), next = p && typeof p === "object" && !Array.isArray(p) ? { ...p } : {};
   for (const n of NARROWS) delete next[n];
