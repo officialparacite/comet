@@ -572,6 +572,10 @@ export function freshForget() {
   const places = new Set([MAC, ...(spaces() ?? []).map(s => s?.id)]);
   if (leftOver(mark)) { if (typeof mark.space === "string" && mark.space) left.add(mark.space); setShared(MARK, null); }
   if (leftOver(track)) setShared(TRACK, null);
+  // ((FIX-2Cr, item 6; the lead's call) And the layout's view of a space (comet.layout): every view of the VM before ended, and its
+  // narrows (his last search, chips, pick) stayed in Herdr's saved values after a quit (the next mark's new stamp kept it from
+  // counting).)
+  if (leftOver(shared(LAYOUT_VIEW))) { const lv = shared(LAYOUT_VIEW); if (typeof lv.space === "string" && lv.space) places.add(lv.space); setShared(LAYOUT_VIEW, null); }
   for (const v of [mark, track]) if (v && typeof v.space === "string") places.add(v.space);
   const rec = record(), next = {};
   let changed = false;

@@ -3966,4 +3966,30 @@ if (on(39)) {
   pass("39: a space Herdr closes ends its tracks: the layout kept on it through ← RAM comes back to the gone state with no tracking chip (a pane on it closed first, or none), and a copy living elsewhere forgets the track at once");
 }
 
+// ---- 40. ((FIX-2Cr, item 6; the lead's call) a quit forgets comet.layout -------------------------------------------------------
+// (freshForget forgot the mark, the track, the panes' picks and every narrowing, but not comet.layout, the layout's view of the
+// marked space kept through its switch: its narrows (his last search, chip, pick) stayed in Herdr's saved values after a quit
+// (nothing drawn from it: the next mark's new stamp kept it from counting). The layout on rift tracking T3 and searching rg,
+// ← RAM (its record kept with that narrowing), every copy ended (a quit); Herdr's next start: once the first comet copy of the
+// new VM has started, comet.layout holds nothing, and the layout shows no space and no search. Fails on ececf260.)
+if (on(40)) {
+  const { w, all, m } = await open("layout", { scene: { rg: true } });
+  await busy(w, all, 300, { rg: true });
+  await dropOnButton(all);
+  S.call(w.root, "event", cx => { const F = m.filters; F.focus(cx); F.setText("rg", cx); F.typeKey({ key: "escape" }, cx); }); await all(); await all(10);
+  await w.click("top-back");
+  await S.closeCopy(w.root);
+  const lv = w.h.shared.get("comet.layout");
+  assert(lv?.space === RIFT && lv?.narrows?.find === "rg" && lv?.track?.terminal === T3, `(40: ← RAM: comet.layout keeps the layout's view with its search: ${JSON.stringify(lv)})`);
+  const kept = Object.fromEntries(["comet.mark", "comet.track", "comet.layout", "comet.open", `comet.place.${RIFT}`].map(k => [k, w.h.shared.get(k) ?? null]));
+  const later = H().clock + 60_000;
+  const w2 = await world({ fresh: true, clock: later, pics: [scene(1, later, { rg: true })], size: [1800, 1100], claim: false, opened: [RIFT], panes: [TERM(1), TERM(3)], focused: FOCUS, shared: kept });
+  const all2 = draws(w2, []);
+  await all2(10); await all2(10); await all2(50);
+  const L2 = w2.monitor();
+  assert((w2.h.shared.get("comet.layout") ?? null) === null && !L2.space && L2.filters.good === "", `40: a quit, then Herdr's next start: comet.layout no longer keeps the layout's view or its search (ececf260: ${JSON.stringify(w2.h.shared.get("comet.layout") ?? null)}), the layout shows no space and no search`);
+  noErrors(w2);
+  pass("40: a quit forgets comet.layout: after Herdr's next start, Herdr's saved values hold nothing of the layout's view kept through its last switch (its search, its track)");
+}
+
 console.log(`\n${passed} passed`);

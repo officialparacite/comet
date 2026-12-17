@@ -473,6 +473,8 @@ LIST_SUITES["muts-fix2cr-redrop.json"] = "track2c.mjs"
 LIST_SUITES["muts-fix2cr-redrop-cap.json"] = "cap2c.mjs"
 # ((FIX-2Cr, item 5; the lead's call) A space Herdr closes ends its tracks (main.js tracked, render: track2c.mjs 39).)
 LIST_SUITES["muts-fix2cr-gone.json"] = "track2c.mjs"
+# ((FIX-2Cr, item 6; the lead's call) A quit forgets comet.layout (nav.js freshForget: track2c.mjs 40).)
+LIST_SUITES["muts-fix2cr-quit.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
