@@ -6,26 +6,198 @@
     "(SAME-2C) The scene's frames are drawn on the clock the scene moves: same2cd sets performance.now to the harness's Date.now, so changes.js's 10 ms apply slices never cut on a busy machine and every build draws as on one with time to spare (a clock moving 11 ms a read changed 332 of the look-alike's 389 frames; on this clock ad6286a1's and c50b7a8d's frames are those measured before, to the byte). The look-alike ends with a red-row move (from picture N + 4 a cargo reads ~/.ssh/id_ed25519: three pictures 0.5 s apart, frames 308-388), so a red-row move is drawn in every scene.",
     "(SAME-2C) A merge measures its entries with tests/mod/same2cd-measure.py (full ids only), (SAME-2Cb) on the reviewed branch head it takes (for MERGE-2M2l the polish branch's final head), never on the merged head: same2cd runs no measured build for a mod with that build's own .js files and checks its named frames only for differing from the base, so measure refuses a MEASURED with HEAD's own .js files unless --head-files-ok (a HEAD that only adds tests to a reviewed MEASURED), and a frame only the merged head draws is a bug to fix first, or is named only after check's kinds are read against what the change meant to draw: `measure HEAD BASE MEASURED --reel <his reel> --out <file>` draws the three scenes by HEAD's tests over BASE's and MEASURED's mods and writes each run of frames where MEASURED's differ from BASE's ('measured' MEASURED, 'differs' what differs in it, 'commit' and 'why' null to fill: same2cd refuses an entry without them), then draws HEAD's own mod against MEASURED's with no list; `check HEAD MEASURED` does that last part alone, exit 0 only when every frame is the same (SAME-2Cb: in every scene, his reel's included; without it, no --reel, check ends 3 'NOT CHECKED', never 0, unless both mods have the same .js files). same2cd doesn't read 'differs'.",
     "A scene: 'look:N:ID' (the look-alike, SAME_N pictures), 'old:N:ID' (the same on his old engine, SAME2CD_OLD=1), 'reel:N:ID' (COMET_REEL), 'reel-old:N:ID'. ID is the first 16 hex digits of the sha256 of the pictures served, in order, each as the mod is handed it (SAME-2C): his reel's parsed, so the PC's copy of his first pictures, or the same pictures compressed otherwise, is the same scene; the look-alike's as generated, so a change to looks() makes another scene. A scene not listed names none, so there every frame must be the base's.",
-    "Base ad6286a1's mod (the build this round's gates ran on). Measured on c50b7a8d (merge2m2j/sd: every frame's hash with ad6286a1, 8ac49200, 8a0afb12, 2a1c6b49, d0b1ac0e, 8f3244f5, cf28933d, cd9f2bb0 and c50b7a8d as the mod; SAME-2C the same way for the look-alike's red-row move): 8ac49200, 8a0afb12 and cd9f2bb0 draw ad6286a1's frames in every scene; 2a1c6b49 (on 8a0afb12) changes only his reel's 27-124, 151-186, 190-194 and 212-404 and the look-alike's 309-388 (both engines); 8f3244f5 (on d0b1ac0e) only 122-125 of the look-alike (both engines) and his reel's 242-404; c50b7a8d draws cf28933d's frames."
+    "(MERGE-2M2l, the lead's call on two branches moving the same frames) An entry \"by\": \"two branches\" names frames both branches a merge takes move, where the merged build draws neither branch head's frame: its \"measured\" is both heads by full id, and same2cd checks its frames only for differing, from the base's and from each head's frame (where this build draws one head's own frame, the other branch's change is lost there). Every other entry names the one head whose frame it must be.",
+    "(MERGE-2M2l, the lead's call on two branches moving the same frames) An entry \"by\": \"two branches\" names frames both branches a merge takes move, where the merged build draws neither branch head's frame: its \"measured\" is both heads by full id, and same2cd checks its frames only for differing, from the base's and from each head's frame (where this build draws one head's own frame, the other branch's change is lost there). Every other entry names the one head whose frame it must be.",
+    "Base ad6286a1's mod (the build this round's gates ran on). Measured by MERGE-2M2l on the merged head's tests (73af26e8's mod), every frame's hash under ad6286a1, c50b7a8d, cf28933d and each polish commit since (POLISH-2Cd..2Ch), and each fixa part head with FIX-2Cm's and FIX-2Cp's commits (merge2m2l/sd; tests/mod/same2cd-measure.py measure HEAD ad6286a1 fdef7add and HEAD ad6286a1 2e9da60b, then check HEAD against each): the look-alike's frames on both engines are polish's head's alone (fixa moves none there); his reel's are polish's at 0-2, 120, 212-214 and 242, fixa's at 121, 197 and 426-427, and both branches' everywhere else (one entry, by two branches). Each entry's commits are those whose own build changes its frames (2a1c6b49 and 8f3244f5 as c50b7a8d brought them)."
   ],
   "base": "ad6286a1fd66e75ca00b30d4edf930ab55c7bec0",
-  "base_files": ["build.js", "canvas.js", "changes.js", "chips.js", "chrome.js", "comets.js", "draw.js", "engine.js", "feed.js", "files.js", "filter.js", "flow.js", "flowdraw.js", "halves.js", "history.js", "hues.js", "join.js", "lens.js", "life.js", "list.js", "look.js", "mac.js", "main.js", "nav.js", "panel.js", "point.js", "polls.js", "pump.js", "rowlife.js", "rowmove.js", "runs.js", "rx.js", "screen.js", "settings.js", "snap.js", "stage.js", "tabs.js", "topbar.js", "trace.js", "tree.js", "treedraw.js", "treevis.js", "view.js", "words.js"],
+  "base_files": [
+    "build.js",
+    "canvas.js",
+    "changes.js",
+    "chips.js",
+    "chrome.js",
+    "comets.js",
+    "draw.js",
+    "engine.js",
+    "feed.js",
+    "files.js",
+    "filter.js",
+    "flow.js",
+    "flowdraw.js",
+    "halves.js",
+    "history.js",
+    "hues.js",
+    "join.js",
+    "lens.js",
+    "life.js",
+    "list.js",
+    "look.js",
+    "mac.js",
+    "main.js",
+    "nav.js",
+    "panel.js",
+    "point.js",
+    "polls.js",
+    "pump.js",
+    "rowlife.js",
+    "rowmove.js",
+    "runs.js",
+    "rx.js",
+    "screen.js",
+    "settings.js",
+    "snap.js",
+    "stage.js",
+    "tabs.js",
+    "topbar.js",
+    "trace.js",
+    "tree.js",
+    "treedraw.js",
+    "treevis.js",
+    "view.js",
+    "words.js"
+  ],
   "mods": {
     "ad6286a1fd66e75ca00b30d4edf930ab55c7bec0": "9561e0cbdb21485af338ba98e7aac2843e88f1d6bddd706c3cbe6b8e33c03bd3",
-    "c50b7a8dd38fd964599d5ac4fd1ebc515b60812f": "d69477b5a5bd0d92e1b0a7e5c9384323ed440d185dfcf2a85729f92f972370cb"
+    "fdef7addbf96a7b7ec624f071136e42a2cab19fd": "8d57011df77166dd347d81feecb600ce1270dbf0b43b70dc4ffbaf58c12711d4",
+    "2e9da60bfc8bc0bc2f54759bbdad189a58ce9d1d": "5761cc6058879864386f275598799801ce7ba4fe1303f44ef5bcdf02cbdf78ab"
   },
   "scenes": {
     "look:60:7e7dce8671fd0cd2": [
-      { "frames": "122-125", "commit": "8f3244f5", "measured": "c50b7a8dd38fd964599d5ac4fd1ebc515b60812f", "why": "POLISH-2Cc item 2, a docked pane's meters on its first frames back start at the life their rows have left: the first four frames back after 6 s off screen draw three meters at about 40% (w 187, 182 and 180 px) where ad6286a1 drew the layout's 470, 458 and 452" },
-      { "frames": "309-388", "commit": "2a1c6b49", "measured": "c50b7a8dd38fd964599d5ac4fd1ebc515b60812f", "why": "POLISH-2C item 3, a move that brings in a red row is taken at once: at the look-alike's red-row move (picture N + 4, a cargo reads ~/.ssh/id_ed25519) the rows are drawn at their new places with no spring and the rows leaving gone at once (frame 309: 42 rows where ad6286a1 draws 54 still on their way), so the rows, their life divs and meters of every later frame start from there" }
+      {
+        "frames": "1-2",
+        "commit": "d456e64a",
+        "measured": "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+        "why": "POLISH-2Cf item 2 (d456e64a), a resize runs every running meter down again from its new width: the scene's resize to 700 px redraws its two running meters' run-downs (meters only)",
+        "differs": "in 2 frames: meters 2"
+      },
+      {
+        "frames": "122-125",
+        "commit": "216d24dc 2ff40135 37296304 8f3244f5",
+        "measured": "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+        "why": "the first four frames back after 6 s off screen: POLISH-2Cc item 2 (8f3244f5), meters at the life their rows have left (three at about 40% where ad6286a1 drew the layout's full width); POLISH-2Ce item 1 (216d24dc) and POLISH-2Cf (2ff40135), every row at its level as of now from the first frame back; POLISH-2Cg item 4 (37296304), nothing counted live that's drawn dead",
+        "differs": "in 4 frames: flashes 4, life divs 4, meters 4, strip kinds 4"
+      },
+      {
+        "frames": "126-266",
+        "commit": "216d24dc 2ff40135 37296304 c1fe6b42 d4711be4",
+        "measured": "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+        "why": "after the return: POLISH-2Ce item 1 (216d24dc), rows' life divs at their level as of now until the first once-a-second layout at +1 s, then that layout's rows, files list and meters where ad6286a1 took the next picture's at +1.55 s; POLISH-2Cf (2ff40135) and POLISH-2Cg item 4 (37296304), the strip's and the files Inspector's counts with the rows as drawn (126-184); POLISH-2Ce item 2 (c1fe6b42), a meter drawn for the first time at the life its row has left (185, 218-219); POLISH-2Cf item 1 (d4711be4), the rows true while pulses were on their way (185)",
+        "differs": "in 141 frames: life divs 123, flashes 94, strip kinds 91, tree rows 76, meters 57, the meters' part 56, the rows' part 56, busy rows 49, busy meters 49, files-head-words 32, files-items 32, Inspector kinds 32, insp-list 32, Inspector rows 32, Inspector times 32, the list's meters part 32, the list's rows part 32, list-strip 32, tree-trace 32"
+      },
+      {
+        "frames": "279-308",
+        "commit": "216d24dc",
+        "measured": "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+        "why": "POLISH-2Ce item 1 (216d24dc): the layouts after the return made at other moments than ad6286a1's, so their life targets and durations, the files list and the meters differ (the head draws six meters more at 279)",
+        "differs": "in 30 frames: life divs 30 (96 for 90 at frame 279), files-head-words 9, files-items 9, list-strip 9, meters 9 (32 for 26 at frame 279), strip kinds 9, flashes 8, Inspector times 8, the meters' part 8"
+      },
+      {
+        "frames": "309-388",
+        "commit": "216d24dc 2a1c6b49 c1fe6b42",
+        "measured": "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+        "why": "the look-alike's red-row move (from picture N + 4 a cargo reads ~/.ssh/id_ed25519): POLISH-2C item 3 (2a1c6b49) takes it at once, its rows at their new places with no spring and the leaving rows gone at once; POLISH-2Ce's layouts (216d24dc) and first-drawn meters at their row's life left (c1fe6b42, 377) after it",
+        "differs": "in 80 frames: life divs 80 (99 for 123 at frame 309), meters 80 (31 for 43 at frame 309), tree rows 80 (42 for 54 at frame 309), the meters' part 78, the rows' part 38, files-head-words 24, files-items 24, list-strip 24, strip kinds 24, flashes 13"
+      }
     ],
     "old:60:7e7dce8671fd0cd2": [
-      { "frames": "122-125", "commit": "8f3244f5", "measured": "c50b7a8dd38fd964599d5ac4fd1ebc515b60812f", "why": "POLISH-2Cc item 2, as on the look-alike (each of these frames hashes the same on both engines): the first four frames back draw three meters at about 40% (w 187, 182 and 180 px) where ad6286a1 drew 470, 458 and 452" },
-      { "frames": "309-388", "commit": "2a1c6b49", "measured": "c50b7a8dd38fd964599d5ac4fd1ebc515b60812f", "why": "POLISH-2C item 3, as on the look-alike (each of these frames hashes the same on both engines): the red-row move taken at once, its rows at their new places with no spring and the leaving rows gone at once" }
+      {
+        "frames": "1-2",
+        "commit": "d456e64a",
+        "measured": "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+        "why": "POLISH-2Cf item 2 (d456e64a), a resize runs every running meter down again from its new width: the scene's resize to 700 px redraws its two running meters' run-downs (meters only) (as on the look-alike: each of these frames hashes the same on both engines)",
+        "differs": "in 2 frames: meters 2"
+      },
+      {
+        "frames": "122-125",
+        "commit": "216d24dc 2ff40135 37296304 8f3244f5",
+        "measured": "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+        "why": "the first four frames back after 6 s off screen: POLISH-2Cc item 2 (8f3244f5), meters at the life their rows have left (three at about 40% where ad6286a1 drew the layout's full width); POLISH-2Ce item 1 (216d24dc) and POLISH-2Cf (2ff40135), every row at its level as of now from the first frame back; POLISH-2Cg item 4 (37296304), nothing counted live that's drawn dead",
+        "differs": "in 4 frames: flashes 4, life divs 4, meters 4, strip kinds 4"
+      },
+      {
+        "frames": "126-266",
+        "commit": "216d24dc 2ff40135 37296304 c1fe6b42 d4711be4",
+        "measured": "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+        "why": "after the return: POLISH-2Ce item 1 (216d24dc), rows' life divs at their level as of now until the first once-a-second layout at +1 s, then that layout's rows, files list and meters where ad6286a1 took the next picture's at +1.55 s; POLISH-2Cf (2ff40135) and POLISH-2Cg item 4 (37296304), the strip's and the files Inspector's counts with the rows as drawn (126-184); POLISH-2Ce item 2 (c1fe6b42), a meter drawn for the first time at the life its row has left (185, 218-219); POLISH-2Cf item 1 (d4711be4), the rows true while pulses were on their way (185)",
+        "differs": "in 141 frames: life divs 123, flashes 94, strip kinds 91, tree rows 76, meters 57, the meters' part 56, the rows' part 56, busy rows 49, busy meters 49, files-head-words 32, files-items 32, Inspector kinds 32, insp-list 32, Inspector rows 32, Inspector times 32, the list's meters part 32, the list's rows part 32, list-strip 32, tree-trace 32"
+      },
+      {
+        "frames": "279-308",
+        "commit": "216d24dc",
+        "measured": "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+        "why": "POLISH-2Ce item 1 (216d24dc): the layouts after the return made at other moments than ad6286a1's, so their life targets and durations, the files list and the meters differ (the head draws six meters more at 279)",
+        "differs": "in 30 frames: life divs 30 (96 for 90 at frame 279), files-head-words 9, files-items 9, list-strip 9, meters 9 (32 for 26 at frame 279), strip kinds 9, flashes 8, Inspector times 8, the meters' part 8"
+      },
+      {
+        "frames": "309-388",
+        "commit": "216d24dc 2a1c6b49 c1fe6b42",
+        "measured": "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+        "why": "the look-alike's red-row move (from picture N + 4 a cargo reads ~/.ssh/id_ed25519): POLISH-2C item 3 (2a1c6b49) takes it at once, its rows at their new places with no spring and the leaving rows gone at once; POLISH-2Ce's layouts (216d24dc) and first-drawn meters at their row's life left (c1fe6b42, 377) after it",
+        "differs": "in 80 frames: life divs 80 (99 for 123 at frame 309), meters 80 (31 for 43 at frame 309), tree rows 80 (42 for 54 at frame 309), the meters' part 78, the rows' part 38, files-head-words 24, files-items 24, list-strip 24, strip kinds 24, flashes 13"
+      }
     ],
     "reel:120:f4138bc981b3adf6": [
-      { "frames": "27-124, 151-186, 190-194, 212-241", "commit": "2a1c6b49", "measured": "c50b7a8dd38fd964599d5ac4fd1ebc515b60812f", "why": "POLISH-2C item 3, a move that brings in a red row is taken at once: its rows drawn at their new places with no spring and the rows leaving gone at once, where ad6286a1's rows glide (frame 27, just after picture 13: 80 rows for 93)" },
-      { "frames": "242-365", "commit": "8f3244f5 2a1c6b49", "measured": "c50b7a8dd38fd964599d5ac4fd1ebc515b60812f", "why": "POLISH-2Cc item 2 over POLISH-2C item 3: from the first frame back after 6 s off screen, meters only, each drawn at the life its row has left and run down over that time: bars where ad6286a1 drew 2.6 px dots, run-downs of 2,956 ms where ad6286a1's took 9,497 (2a1c6b49 alone changes 212-404, 8f3244f5 on it 242-404; with both, 366-404 are ad6286a1's again)" }
+      {
+        "frames": "0-2",
+        "commit": "c1fe6b42 d456e64a fdef7add",
+        "measured": "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+        "why": "the scene's first frames: POLISH-2Ch item 7 (fdef7add), a row lit by its pulse after its layout drawn at its life; POLISH-2Cf item 2 (d456e64a), the resize's meters run down from the new width (1-2); POLISH-2Ce item 2 (c1fe6b42), a first-drawn meter at its row's life left (2). Fixa's head draws ad6286a1's frames here",
+        "differs": "in 3 frames: life divs 3, meters 2"
+      },
+      {
+        "frames": "3-119, 122-196, 198-211, 215-241, 243-425",
+        "by": "two branches",
+        "commit": "216d24dc 277e3839 2a1c6b49 37296304 3be89828 4f8d6c4e 58004209 8f3244f5 aebe7719 b66cbeb2 c1fe6b42 d456e64a d4711be4 fdef7add",
+        "measured": [
+          "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+          "2e9da60bfc8bc0bc2f54759bbdad189a58ce9d1d"
+        ],
+        "why": "both branches move these frames and the merged build draws neither head's: polish's meters and life levels (POLISH-2Cd's b66cbeb2, a meter drawn from its true age after it was out of the tree; POLISH-2Ce's 216d24dc, rows at their level as of now after a return, and c1fe6b42, a first-drawn meter at its row's life left; POLISH-2Cf's d4711be4, d456e64a (a resize's meters from the new width), 3be89828 and aebe7719; POLISH-2Cg's 37296304; POLISH-2Ch's 58004209 and fdef7add), with fixa's lights and counts (FIX-2Cm item 3's 277e3839: each process's part of a row lights at its own cause, with drawnAt, a ripple taking over a light that came after the last drawn frame: REV-FIX-2Cm, by design, drawnAt moving nearly every frame of his reel and the per-part lights 24-162; FIX-2Cp item 1's 4f8d6c4e, at 7-9, 21-28, 35-41, 77-78, 96-101, 122-126, 129-132, 165-171: each folded file counted and listed by its own last toucher's part, the chips, their flashes and the files Inspector: REV-FIX-2Cp, by design, and the spells of REV-FIX-2Cm's folder fault (23-26, 97-99, 122, 129-130, 167-168) drawn as FIX-2Cp fixed them), over c50b7a8d's POLISH-2C item 3 and POLISH-2Cc item 2 (2a1c6b49 at 27-119, 122-124, 151-186, 190-194, 215-241; 8f3244f5 with it at 243-365). Not design: frames 21-22 and 165-166 hold a known fault, REV-FIX-2Cp's issue 4 (Low, an older class: a touch that reaches a file's who rows a picture before its process's places has no part yet, so its folded file is counted while its process's cable still grows, about 600 ms before it lands). Checked only for differing (from ad6286a1's frames and from each branch head's): no reviewed build draws them, so REV-MERGE-2M2l judges them; once it approves, the lead re-bases same2cd on the merged head",
+        "differs": "in 416 frames: life divs 416 (176 for 173 at frame 3), meters 416 (73 for 70 at frame 3), the meters' part 408, tree rows 257, the rows' part 204, files-items 183, strip kinds 182, files-head-words 180, list-strip 180, the list's meters part 112, the list's rows part 112, tree-trace 112, flashes 98, parts with other ids 97, flow-tails 94, files rows 80, Inspector times 69, files kinds 57, files names 57, busy rows 48, core 41, map-circles 41, busy meters 30, flow-circles 20, flow-beam-in 19, flow-root-port 19, insp-lines 19, insp-slot 19, insp-slot-core 19, list-grid-band 2, list-grid 1"
+      },
+      {
+        "frames": "120",
+        "commit": "2a1c6b49 c1fe6b42 d4711be4",
+        "measured": "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+        "why": "POLISH-2C item 3's red-row move (2a1c6b49) with POLISH-2Ce item 2's first-drawn meter at its row's life left (c1fe6b42) and POLISH-2Cf item 1's rows true while pulses were on their way (d4711be4); fixa's head draws c50b7a8d's frame here",
+        "differs": "in 1 frame: life divs 1 (159 for 138 at frame 120), meters 1 (22 for 0 at frame 120), tree rows 1 (111 for 112 at frame 120), the meters' part 1, the rows' part 1"
+      },
+      {
+        "frames": "121",
+        "commit": "277e3839 2a1c6b49 4f8d6c4e",
+        "measured": "2e9da60bfc8bc0bc2f54759bbdad189a58ce9d1d",
+        "why": "FIX-2Cm item 3 (277e3839) and FIX-2Cp item 1 (4f8d6c4e) over POLISH-2C item 3's red-row move (2a1c6b49): each process's part of a row lights at its own cause, and each file folded in a folder row is counted and listed by its own last toucher's part (REV-FIX-2Cm and REV-FIX-2Cp: by design; 121-122 was a spell of REV-FIX-2Cm's folder fault, drawn here as FIX-2Cp fixed it); polish's head draws c50b7a8d's frame here",
+        "differs": "in 1 frame: busy rows 1, files-head-words 1, files-items 1, life divs 1 (159 for 138 at frame 121), list-strip 1, meters 1 (22 for 0 at frame 121), tree rows 1 (111 for 112 at frame 121), strip kinds 1, the meters' part 1, the rows' part 1"
+      },
+      {
+        "frames": "197",
+        "commit": "277e3839",
+        "measured": "2e9da60bfc8bc0bc2f54759bbdad189a58ce9d1d",
+        "why": "FIX-2Cm item 3 (277e3839), each process's part of a row lights at its own cause (REV-FIX-2Cm: by design): one row and its meter more than ad6286a1 draws, and two life divs more. Polish's own head moves this frame too (POLISH-2Ch's fdef7add: one row's life div), but the merged build draws fixa's head's frame exactly here: with FIX-2Cm's lights, that row's light leaves fdef7add's rule (a row lit after its layout drawn at its light's end) nothing to change in this one frame (the merge part's reading, for REV-MERGE-2M2l)",
+        "differs": "in 1 frame: files-head-words 1, files-items 1, life divs 1 (163 for 161 at frame 197), list-grid 1, list-grid-band 1, the list's meters part 1, the list's rows part 1, list-strip 1, meters 1 (51 for 50 at frame 197), tree rows 1 (86 for 85 at frame 197), strip kinds 1, the meters' part 1, the rows' part 1, tree-trace 1"
+      },
+      {
+        "frames": "212-214",
+        "commit": "2a1c6b49 58004209 b66cbeb2 c1fe6b42 d456e64a d4711be4 fdef7add",
+        "measured": "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+        "why": "the last frames before the pane goes off screen: POLISH-2C item 3 (2a1c6b49), and the meters and rows of POLISH-2Cd (b66cbeb2, a meter out of the tree and back from its true age), POLISH-2Ce item 2 (c1fe6b42), POLISH-2Cf (d4711be4, d456e64a) and POLISH-2Ch (58004209 a resting cable as far into its fade as it is, fdef7add a row lit after its layout at its life); fixa's head draws ad6286a1's frames here",
+        "differs": "in 3 frames: life divs 3 (115 for 161 at frame 212), meters 3 (25 for 47 at frame 212), tree rows 3 (64 for 88 at frame 212), the meters' part 3, the rows' part 3, flow-tails 1, parts with other ids 1"
+      },
+      {
+        "frames": "242",
+        "commit": "216d24dc 2a1c6b49 2ff40135 37296304 3be89828 58004209 8f3244f5 aebe7719 d4711be4 ffd2ec69",
+        "measured": "fdef7addbf96a7b7ec624f071136e42a2cab19fd",
+        "why": "the first frame back after 6 s off screen, by polish's rules for it: POLISH-2Cc item 2 (8f3244f5, over 2a1c6b49) and POLISH-2Cd..2Ch (ffd2ec69 a dying row's bulb from its share of the way down, 216d24dc and 2ff40135 every row at its level as of now, d4711be4, 3be89828 a row whose life ran out while away drawn with no bar, aebe7719 the chips, the alert rows and the files count with its rows, 37296304 nothing counted live that's drawn dead, 58004209 a resting cable as far into its fade as it is). Fixa's own head moves this frame too (FIX-2Cm's 277e3839: the files Inspector's rows, flashes, life divs and meters, no count), but the merged build draws polish's head's frame exactly here: polish's first frame back draws every row, meter and files row as of now, so the per-part lights' timing changes nothing in this one frame, and it shows from 243 on (the merge part's reading, for REV-MERGE-2M2l)",
+        "differs": "in 1 frame: core 1 (0 for 4 at frame 242), files-alert 1 (3 for 10 at frame 242), files-head-words 1, files-items 1, files kinds 1 (27 for 29 at frame 242), files names 1, files rows 1, files-slot 1, files-slot-core 1, flashes 1, flow-beam-in 1, flow-beam-out 1, flow-circles 1, flow-root-port 1 (0 for 1 at frame 242), flow-tails 1, insp-lines 1, insp-slot 1, insp-slot-core 1, life divs 1, list-strip 1, map-circles 1, meters 1, parts with other ids 1 (0 for 4 at frame 242), tree rows 1, strip kinds 1"
+      },
+      {
+        "frames": "426-427",
+        "commit": "277e3839",
+        "measured": "2e9da60bfc8bc0bc2f54759bbdad189a58ce9d1d",
+        "why": "FIX-2Cm item 3 (277e3839), each process's part of a row lights at its own cause (REV-FIX-2Cm: by design); polish's head draws ad6286a1's frames here",
+        "differs": "in 2 frames: life divs 2 (121 for 122 at frame 426), meters 2, tree rows 2 (83 for 84 at frame 426), the rows' part 2"
+      }
     ]
   }
 }

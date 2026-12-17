@@ -107,18 +107,24 @@ if (BASE && !CHILD) {
   // (The base's frames first; its run tells this scene's key, and so which entries and measured builds apply.)
   baseRun = child(BASE, "the base"); base = baseRun.frames;
   const scene = baseRun.scene;
-  named = (NF?.scenes?.[scene] ?? []).flatMap(({ frames: fr, commit, why, measured: M }) => String(fr).split(",").map(r => {
-    const m = /^\s*(\d+)(?:\s*-\s*(\d+))?\s*$/.exec(r), a = m ? +m[1] : NaN, b = m ? +(m[2] ?? m[1]) : NaN;
+  // ((MERGE-2M2l, the lead's call on two branches moving the same frames) An entry "by": "two branches" names frames both
+  // branches it merges move, which neither branch's head draws (the merged build alone has both changes): its "measured"
+  // is both branch heads, by full id, and its frames are checked only for differing: from the base's, and from each of
+  // those builds' frames (where this build draws one branch's frame, the other branch's change is lost there). Every other
+  // entry names one measured build, as before. TWO: such an entry.)
+  named = (NF?.scenes?.[scene] ?? []).flatMap(({ frames: fr, commit, why, measured: M, by }) => String(fr).split(",").map(r => {
+    const m = /^\s*(\d+)(?:\s*-\s*(\d+))?\s*$/.exec(r), a = m ? +m[1] : NaN, b = m ? +(m[2] ?? m[1]) : NaN, two = by === "two branches";
     assert(m && b >= a && commit && why, `${NAMED_FILE}: scene ${scene}'s entry "${fr}" (${commit}) reads badly at "${r}" (frames "a-b, c", a commit and why)`);
-    assert(/^[0-9a-f]{40}$/.test(String(M ?? "")), `${NAMED_FILE}: scene ${scene}'s entry "${fr}" (${commit}) names no measured build by full id ("measured": the 40 hex digits of the build its frames were measured on)`);
-    assert(/^[0-9a-f]{64}$/.test(String(NF.mods?.[M] ?? "")), `${NAMED_FILE}: scene ${scene}'s entry "${fr}" (${commit}) was measured on ${M}, whose mod files' sum the list doesn't give ("mods": {"${M}": its sha256})`);
+    assert(by === undefined || two, `${NAMED_FILE}: scene ${scene}'s entry "${fr}" (${commit}) says "by": ${JSON.stringify(by)} (only "two branches" is read)`);
+    assert(two ? Array.isArray(M) && M.length === 2 && M[0] !== M[1] && M.every(x => /^[0-9a-f]{40}$/.test(String(x))) : /^[0-9a-f]{40}$/.test(String(M ?? "")), two ? `${NAMED_FILE}: scene ${scene}'s entry "${fr}" (${commit}), by two branches, doesn't name both branch heads by full id ("measured": [the two builds' 40 hex digits])` : `${NAMED_FILE}: scene ${scene}'s entry "${fr}" (${commit}) names no measured build by full id ("measured": the 40 hex digits of the build its frames were measured on)`);
+    for (const x of two ? M : [M]) assert(/^[0-9a-f]{64}$/.test(String(NF.mods?.[x] ?? "")), `${NAMED_FILE}: scene ${scene}'s entry "${fr}" (${commit}) was measured on ${x}, whose mod files' sum the list doesn't give ("mods": {"${x}": its sha256})`);
     for (let i = a; i <= b; i++) { assert(!at.has(i), `${NAMED_FILE}: scene ${scene} names frame ${i} twice (${at.get(i)} and ${commit})`); at.set(i, commit); }
-    return [a, b, commit, why, M];
+    return [a, b, commit, why, M, two];
   }));
   // (Each measured build's frames: this run's own when its mod files are this build's, else its mod from COMET_MEASURED,
   // a folder of builds by full id (<id>/mod/mods/comet, as `git archive <id> mod` makes it) or the mod folder itself.)
   const places = String(process.env.COMET_MEASURED ?? "").split(":").filter(Boolean);
-  for (const M of new Set(named.map(e => e[4]))) {
+  for (const M of new Set(named.flatMap(e => e[5] ? e[4] : [e[4]]))) {
     const want = NF.mods[M];
     if (want === mine) {
       // ((SAME-2Cb, REV-SAME-2C's issue 6) Only the list's stored sum turns this child off, so COMET_MEASURED's folder of
@@ -131,7 +137,7 @@ if (BASE && !CHILD) {
     }
     const dirs = places.flatMap(p => [join(p, M, "mod", "mods", "comet"), p]).filter(d => existsSync(join(d, "main.js")));
     const dir = dirs.find(d => modSum(d) === want);
-    assert(dir, `the frames ${runsOf(named.filter(e => e[4] === M))} were measured on ${M}, and this build's mod isn't that build's (its files' sum ${short(mine)}, ${short(M)}'s ${short(want)}): give that build's mod as COMET_MEASURED (a folder holding ${M}/mod/mods/comet, made by git archive ${M} mod)${dirs.length ? `; COMET_MEASURED holds ${dirs.length === 1 ? "another build's mod" : "other builds' mods"} (its files' sum ${dirs.map(d => short(modSum(d))).join(", ")})` : ""}`);
+    assert(dir, `the frames ${runsOf(named.filter(e => (e[5] ? e[4] : [e[4]]).includes(M)))} were measured on ${M}, and this build's mod isn't that build's (its files' sum ${short(mine)}, ${short(M)}'s ${short(want)}): give that build's mod as COMET_MEASURED (a folder holding ${M}/mod/mods/comet, made by git archive ${M} mod)${dirs.length ? `; COMET_MEASURED holds ${dirs.length === 1 ? "another build's mod" : "other builds' mods"} (its files' sum ${dirs.map(d => short(modSum(d))).join(", ")})` : ""}`);
     const run = child(dir, `the measured build ${short(M)}`);
     assert.equal(run.scene, scene, `the measured build ${short(M)}'s run drew scene ${run.scene}, the base's ${scene}`);
     measured.set(M, run.frames);
@@ -235,7 +241,20 @@ assert(past.length === 0, `${NAMED_FILE}: scene ${scene} names frames past its $
 const unnamed = frames.flatMap((h, i) => h !== base[i] && !at.has(i) ? [i] : []);
 const first = unnamed.length ? unnamed[0] : -1;
 assert(first === -1, `Busy folders open off: frame ${first} of ${frames.length} differs from COMET_BASE's (${base.length} frames; ${frames[first]} against ${base[first]}) and isn't named (scene ${scene}${named.length ? "" : `, which ${NAMED_FILE ? "same2cd-named.json" : "SAME2CD_NAMED=0"} names none`}); all the frames that differ and aren't named: ${runs(unnamed)}`);
-for (const [a, b, commit, why, M] of named) {
+for (const [a, b, commit, why, M, two] of named) {
+  // ((MERGE-2M2l) By two branches: each frame differs from the base's and from each branch head's (its own frames on that
+  // build's files), else the change named there is lost (from both, or the other branch's).)
+  if (two) {
+    const lost = [], half = [];
+    for (let i = a; i <= b; i++) {
+      if (frames[i] === base[i]) { lost.push(i); continue; }
+      const same = M.filter(x => (measured.get(x) ?? frames)[i] === frames[i]);
+      if (same.length) half.push(`${i} (${same.map(short).join(", ")}'s frame)`);
+    }
+    assert(lost.length === 0, `Busy folders open off: the difference named at frames ${a}-${b}, by two branches (${commit}: ${why}), doesn't show at ${runs(lost)}: this build draws the base's frames there (${NF.base}, the list's base), so the changes named there are lost from this build (scene ${scene})`);
+    assert(half.length === 0, `Busy folders open off: at frames ${half.slice(0, 8).join(", ")}${half.length > 8 ? ` and ${half.length - 8} more` : ""} of the difference named at ${a}-${b}, by two branches (${commit}: ${why}), this build draws one branch head's own frame, so the other branch's change named there is lost from this build, or the frame is that branch's alone and is named on its own build (tests/mod/same2cd-measure.py) (scene ${scene})`);
+    continue;
+  }
   // ((SAME-2Cb, REV-SAME-2C's issue 1) A named frame that the measured build itself draws as the base's is the list's
   // mistake (a range too wide, or one gone stale after a change to the tests or the scene), not a change lost from this
   // build. On the measured build's own files (no child: its frames are this build's) every such frame is that; a change is
@@ -253,5 +272,5 @@ for (const [a, b, commit, why, M] of named) {
 const nN = named.reduce((s, [a, b]) => s + b - a + 1, 0);
 // ((MEM-2C3) How the pane's asks were answered (changes, whole), so a run on the old engine shows which way it went.)
 const asked = pane?.monitor?.changesN ?? null;
-console.log(`PASS: Busy folders open off: all ${frames.length} frames of a pane drawn, off screen 6 s and back, byte for byte COMET_BASE's${NF ? ` (${short(NF.base)}, the list's base)` : ""}${nN ? ` but the ${nN} named, which all differ and are each the frame its measured build draws (${named.map(([a, b, c]) => `${a}-${b} ${c.replaceAll(" ", "+")}`).join(", ")}; measured on ${[...measured].map(([M, f]) => `${short(M)}${f === null ? ", this mod's own files, so its named frames were checked only for differing from the base" : ""}`).join("; ")})` : ""} (${REEL ? "his own pictures" : "the look-alike"}, ${N} pictures${OLD ? ", his old engine" : ""}; asked ${JSON.stringify(asked)})`);
+console.log(`PASS: Busy folders open off: all ${frames.length} frames of a pane drawn, off screen 6 s and back, byte for byte COMET_BASE's${NF ? ` (${short(NF.base)}, the list's base)` : ""}${nN ? ` but the ${nN} named, which all differ and are each the frame its measured build draws${named.some(e => e[5]) ? ", those by two branches checked only for differing (from the base and from both branch heads)" : ""} (${named.map(([a, b, c, , , two]) => `${a}-${b} ${c.replaceAll(" ", "+")}${two ? " by two branches" : ""}`).join(", ")}; measured on ${[...measured].map(([M, f]) => `${short(M)}${f === null ? ", this mod's own files, so its named frames were checked only for differing from the base" : ""}`).join("; ")})` : ""} (${REEL ? "his own pictures" : "the look-alike"}, ${N} pictures${OLD ? ", his old engine" : ""}; asked ${JSON.stringify(asked)})`);
 console.log("same2cd: 1 passed");

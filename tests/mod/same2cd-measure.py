@@ -300,7 +300,8 @@ def main():
             kept = [k for k in new["scenes"] if k not in entries]
             if kept:
                 print(f"(kept from HEAD's list as they were, not measured here: {', '.join(kept)})")
-            keep = {e.get("measured") for v in new["scenes"].values() for e in v}
+            # ((MERGE-2M2l) An entry by two branches names both heads as "measured".)
+            keep = {x for v in new["scenes"].values() for e in v for x in (e.get("measured") if isinstance(e.get("measured"), list) else [e.get("measured")])}
             for k, v in old.get("mods", {}).items():
                 if k in keep and k not in sums:
                     new["mods"][k] = v
