@@ -999,7 +999,8 @@ if (on(15)) {
   // must still ask again (nav.js macStamp: every stamp strictly after the last): from 300 ms after, T4 unlit. (With no picture
   // yet nothing else draws its Inspector again (15a): drawn every 100 ms here, as a hover or its first picture would.)
   // ((FIX-2Cr, item 2) The layout now takes T5 alone from that answer while L's round is to run, so T4 is never lit here and the
-  // closing stamp's millisecond no longer changes what it draws (FXT-2 survives): a guard now.))
+  // closing stamp's millisecond no longer changes what it draws (FXT-2 survived it, retired since: muts-fix2cx-retired.json): a
+  // guard now.))
   if ((process.env.FIX2CH_15 ?? "e").split(",").includes("e")) {
     const L70 = { ...PANE, pane: "p70" };
     const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [...PANES, L70], focused: FOCUS,

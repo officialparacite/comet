@@ -488,6 +488,9 @@ LIST_SUITES["muts-fix2cx-run.json"] = "fix2ch.mjs"
 # round marked since, is stale: only its own change taken, Init's list asked again (nav.js macAskNote, macStale; main.js macTrack,
 # macStop, macAsk: fix2ch.mjs 28).)
 LIST_SUITES["muts-fix2cx-stale.json"] = "fix2ch.mjs"
+# ((FIX-2Cx, item 4; REV-FIX-2Cr's issue 6) muts-fix2cx-retired.json records FXT-2 (muts-fix2cl-stamp.json) and FXS-10
+# (muts-fix2cn-kept.json) with why: nothing drawn changes since every list a view of Init takes while a round is to run is cut to
+# the clicked terminal and what the view draws. Not a list mutate.py runs.)
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
