@@ -372,6 +372,8 @@ LIST_SUITES["muts-fix2cw.json"] = "track2c.mjs"
 # ((FIX-2Cw2) A late place whose touch has no light of its own makes no ripple, and a process with no part on a waiting file row
 # that isn't apart is counted and listed with the row (track2c 43h, 43s).)
 LIST_SUITES["muts-fix2cw2.json"] = "track2c.mjs"
+# ((FIX-2Cw3) INV-2D's tree-turn fixes: planOf's groups in one pass (inv2d 1a; 1b on his reel, COMET_REEL=<his reel>).)
+LIST_SUITES["muts-fix2cw3.json"] = "inv2d.mjs"
 # ((POLISH-2C) The hint bar's words in GPUI's real order (the part first; a key's next move tells the whole chain again), the
 # eye-off mark through a picture's redraw, the text size control, every hovered part, the settings window: polish2c.mjs
 # (POLISH_ONLY=held,text,sweep,settings).)

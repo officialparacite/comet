@@ -1092,6 +1092,11 @@ export function treeLayout(pic, o = {}) {
         sets ??= new Map();
         (sets.get(pat) ?? sets.set(pat, []).get(pat)).push(k);
       }
+      // ((FIX-2Cw3, INV-2D's F1) The groups' folders taken out of the kids in one pass, once every group is known: a filter
+      // per group went over the kids once a group, 469,994 looks on his reel for a folder of 3,827 folders in 140 groups (a
+      // fifth of a big picture's tree stage in node). The same kids in the same order: the loop never reads them, and a kid
+      // has one pattern.)
+      let drop = null;
       if (sets) for (const [pat, list] of sets) {
         if (list.length < 3) continue;
         const ok = list.filter(k => !k.sens);
@@ -1100,9 +1105,10 @@ export function treeLayout(pic, o = {}) {
         if (alive < 3) continue;
         const ck = kOf(cur), gk = `${ck === "" ? "" : ck === "/" ? "/" : `${ck}/`}\u2063${pat}`;
         groups.push({ gk, pat, ok, name: groupName(pat), opened: open.get(gk) === true });
-        const drop = new Set(ok);
-        kids = kids.filter(k => !drop.has(k));
+        drop ??= new Set();
+        for (const k of ok) drop.add(k);
       }
+      if (drop !== null) kids = kids.filter(k => !drop.has(k));
     }
     let more = null;
     // ((FIX) Step 2 never folds `/` (never a kid), the way to a joined space's row (its folder, its chain's head and the

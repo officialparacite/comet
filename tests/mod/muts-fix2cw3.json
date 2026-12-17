@@ -1,0 +1,14 @@
+[
+ [
+  "FXW3-0 comment only (must survive)",
+  "tree.js",
+  "      // ((FIX-2Cw3, INV-2D's F1) The groups' folders taken out of the kids in one pass, once every group is known: a filter\n",
+  "      // ((FIX-2Cw3, INV-2D's F1)  The groups' folders taken out of the kids in one pass, once every group is known: a filter\n"
+ ],
+ [
+  "FXW3-1 (F1) planOf's groups' folders taken out of the kids one filter per group again, the kids looked at once a group (tree.js; inv2d 1a, 1b)",
+  "tree.js",
+  "        for (const k of ok) drop.add(k);\n      }\n",
+  "        for (const k of ok) drop.add(k);\n        kids = kids.filter(k => !drop.has(k));\n      }\n"
+ ]
+]
