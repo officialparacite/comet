@@ -80,6 +80,8 @@ import { flowTails, flowCircles, flowBeams, prismIn, pillarOut, tailsKey, circle
 // ((PT) Pointing: what the pointer rests on lights what's linked to it; the lists and the tree hold still under it.)
 import { Pointing, pointedOf, samePoint, linked, listHold, holdList, treeHold, heldTree, POINT_DWELL_MS, TREE_GRACE_MS } from "./point.js";
 import { ago } from "./look.js";
+// ((FIX-2Co2, item 7) A running time as the Inspector writes it (words.js), for the run times' own tick.)
+import { clock as runClock } from "./look.js";
 import { see as lookSee, HEADER_BG } from "./look.js";
 import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num, SEE_NODES, SEE_PANELS, SEES, seeOf } from "./look.js";
 // (FS) Tint: a light milky wash over the see-through fills (shared comet.see.tint, on at first).
@@ -930,6 +932,9 @@ export class Monitor {
     // ((POLISH-2Cg, REV-POLISH-2Ce's Nit 5) And the flow's tails and heads: drawnAgain's step works the flow out to now (a cable
     // whose rest's fade ran meanwhile gone, one mid-fade at its level), which their parts' last trees would paint as it was.)
     if (this.L?.mode === "tree") { const key = { key: this.pk }; this.mapPart?.tails?.set_props(key); this.mapPart?.circles?.set_props(key); }
+    // ((FIX-2Co2, item 7) And the Inspector while it shows a run time: drawnAgain writes its times as of the first frame back,
+    // which its last tree would paint as before the spell.)
+    if (this.runRows(true).length) this.insp?.set_props({ key: this.pk });
   }
   // ((POLISH-2Cd) The parts of the layers in DUE (LIFE_LAYERS' names) asked to draw.)
   lifeDraw(due) {
@@ -1012,6 +1017,9 @@ export class Monitor {
     // ((POLISH-2Cg, item 4) A row whose life ran out while away, on this layout: the files Inspector's rows described again
     // without its files before the first frame back draws them (filesDescribe), as the counts leave them out (counts).)
     if (this.filesPart && this.treeOn() && this.deadOnBack()) this.F = this.filesDescribe();
+    // ((FIX-2Co2, item 7) The Inspector's run times as of the first frame back (runRetime; awayDraw asked it to draw): they were
+    // written before the spell, and its timer let them be while Herdr drew none of the copy.)
+    this.runRetime();
     this.awayDrawn = false;
     this.backDue = new Set(LIFE_LAYERS);
     this.backFresh = true;
@@ -1024,6 +1032,8 @@ export class Monitor {
       // moved the counts on: the bar, its chips, the strips and the kinds menu drawn now, as awayDraw asks them in a marked one
       // (flowRowsShow finds nothing due: the step took the changes in already).)
       if (caught && !asked && !this.closed && this.L?.mode === "tree") { const key = { key: this.pk }; this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key); }
+      // ((FIX-2Co2, item 7) The run times' tick started again (a spell no mark saw: the Inspector drawn again with them now).)
+      if (!this.closed && this.pic && tcx?.timer) { if (this.runRetime()) this.insp?.set_props({ key: this.pk }); this.runTickSoon(tcx); }
       if (this.closed || !due?.size) return;
       this.lifeDraw(due);
     });
@@ -2666,6 +2676,7 @@ export class Monitor {
     if (what.map) { this.canvas.redraw({ canvas: true, world: true }, cx); this.fixedParts(); }
     if (what.insp) {
       this.D = this.describe();
+      this.runTickSoon(cx);
       const ids = new Set(inspectorIds(this.D));
       // (U1, FP1) Its frame's grips; (IG1) its pin and, while it's off screen, the chip that points to it.
       for (const x of [...gripIds("insp"), "insp-pin", "insp-chip"]) ids.add(x);
@@ -6428,6 +6439,46 @@ export class Monitor {
       this.histTickSoon(cx);
     });
   }
+  // ((FIX-2Co2, item 7; REV-MERGE-2M2l's part split, his reel's frames 366-398) The run times the Inspector shows (the comet
+  // list's running rows in view, a picked running process's) count on as a clock does. Each is written to the second as the
+  // Inspector is described (words.js clock) and was written again only when it was described for something else (a picture,
+  // a layout, a death's layout), so a time showed its new second up to a second late (on his reel 245 of 428 frames drew
+  // one late), and on the merged head, polish's once-a-second layout 16 ms sooner after a return and fixa's death's layout
+  // half a second later, one read a second behind for half a second where every branch showed it on time. Now the next
+  // second of any of them draws the Inspector again with each time as of then (runRetime: the times alone, its rows as
+  // described), one timer at a time (a sooner one replaces it), none while none runs or Herdr draws none of the copy
+  // (offSeen; back on screen drawnAgain writes them as of the first frame back and starts it again).)
+  // (RUNROWS: [row, its process's start] for each running process whose time D shows; DRAWN: the comet list's rows in view.)
+  runRows(drawn = false) {
+    const D = this.D, pic = this.pic, out = [];
+    if (!D || !pic) return out;
+    const add = r => { const pr = r?.running ? picProc(pic, r.id) : null, t0 = Number(pr?.started); if (pr?.running && Number.isFinite(t0)) out.push([r, t0]); };
+    if (D.kind === "space") { const L = D.procs ?? [], W = drawn ? D.list : null; for (let i = W ? Math.max(0, W.from) : 0, n = W ? Math.min(L.length, W.to) : L.length; i < n; i++) add(L[i]); }
+    else if (D.kind === "proc") add(D);
+    return out;
+  }
+  // (Each run time D shows written as of NOW; whether one changed.)
+  runRetime(now = this.now()) {
+    let moved = false;
+    for (const [r, t0] of this.runRows()) { const s = runClock(now - t0); if (r.time !== s) { r.time = s; moved = true; } }
+    return moved;
+  }
+  runTickSoon(cx) {
+    if (!cx?.timer || this.closed) return;
+    const now = this.now();
+    let next = Infinity;
+    for (const [, t0] of this.runRows(true)) { const t = t0 + (Math.floor(Math.max(0, now - t0) / 1000) + 1) * 1000; if (t < next) next = t; }
+    if (!Number.isFinite(next) || (this.runDue != null && this.runDue <= next && this.runDue > now)) return;
+    const gen = this.runGen = (this.runGen ?? 0) + 1;
+    this.runDue = next;
+    cx.timer.after(Math.max(1, Math.ceil(next - now)), cx => {
+      if (gen !== this.runGen) return;
+      this.runDue = null;
+      if (this.closed || !this.pic || this.offSeen()) return;
+      if (this.runRetime()) this.insp?.set_props({ key: this.pk });
+      this.runTickSoon(cx);
+    });
+  }
   // What the 🧹's words and look say: anything below either line.
   histAny() { return this.histProcs().length > 0 || this.histFiles().length > 0; }
   // (Pointing) What the history tells the links: a history process's files at its moment, the history processes that
@@ -7013,6 +7064,8 @@ export class Monitor {
     this.hovers = this.hovers.filter(h => !/^insp-(proc|procfile):/.test(h.el) || ids.has(h.el));
     if (this.place && !ids.has(this.place.el)) this.placeHover(undefined, this.place.el, cx);
     if (this.spread && !ids.has(this.spread.el)) this.spreadHover(undefined, this.spread.el, cx);
+    // ((FIX-2Co2, item 7) The rows come into view with their run times as of now, and the tick on the rows in view now.)
+    this.runRetime(); this.runTickSoon(cx);
     this.insp.set_props({ key: this.pk });
     this.lines.set_props({ key: this.pk });
     if (this.hovers.length !== n) { if (hot !== this.listHot()) this.relight(cx); this.showHint(false); }

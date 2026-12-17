@@ -62,6 +62,7 @@
 //             world here runs under (herdrDrawsAll): a docked pane in a tab not shown, behind a zoomed neighbour, under comet's
 //             own layout or in a hidden window renders nothing, its views left stale until a frame draws it; the layout's
 //             copy only in its layout; an overlay while open; shown.mjs counts a frame not drawn as away; its opt-out in words;
+//   runtime   ((FIX-2Co2, item 7) the Inspector's run times read true at every frame: quiet, and from the first frame back;
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -2294,6 +2295,114 @@ if (on("winexit")) {
   assert.deepEqual(bad, [], "the settings window drawn once as the pointer leaves it: by the exits on a plain exit (not again by its observer's timer), by the timer after a key");
   noErrors(w);
   pass(`comet's settings window as the pointer leaves it (${rows.length} rows): drawn once for a plain exit's exits and not again by its observer's timer; after a key (on a row or on no part), once by the timer; the observer gone each time`);
+}
+
+// ---- runtime: the Inspector's run times read true at every frame (FIX-2Co2, item 7; REV-MERGE-2M2l's part split) --------
+// (A running process's time in the comet list (words.js clock: 0:12, 1:02:03) is written as the Inspector is described. It
+// was written again only when the Inspector was described for something else (a picture, a once-a-second layout, a death's
+// layout), so each time showed its new second up to a second late: on his reel 245 of same2cd's 428 frames drew one late,
+// and on the merged head ececf260 one read a second behind for half a second (frames 368-397) where every branch showed it on
+// time (polish's once-a-second layout 16 ms sooner after a return met fixa's death's layout half a second later). A docked
+// pane: six pictures of nvim's touches, with cargo, rustc and kiro running, each started at another millisecond of its
+// second ("long": and 40 makes, more than the comet list shows); then 16 ms frames for 4 s with no picture ("long": the
+// list scrolled down, 1 s more), a 2.5 s look at another tab, back, 16 ms frames for 3 s. At every frame drawn, each running
+// process's time is its run as of that frame, the first frame back too; the Inspector is drawn again about once a second
+// for each time in view, not at every frame nor for the rows out of view, and nothing is written while it's away.
+// ececf260 drew 929 of the times late.)
+if (on("runtime")) {
+  const LK = await import(modFile("look"));
+  const FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+  for (const V of [{ key: "few", makes: 0 }, { key: "long", makes: 40 }]) {
+    if (process.env.POLISH_RUNTIME && process.env.POLISH_RUNTIME !== V.key) continue;
+    let pn = 0;
+    const proc = (id, name, o = {}) => ({ id, pid: o.pid ?? 500 + (++pn), name, argv: o.argv ?? [name], argc: 1, terminal: o.terminal ?? "w1:p1", tab: 1, agent: o.agent ?? null, parent: o.parent ?? null,
+      running: true, started: o.started, ended: null, count: 1, at: o.at ?? null, trail: o.trail ?? [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0,
+      written_out: 0, last30: Z30(), outside: false });
+    const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+    const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor(), T0 = H().clock;
+    // (Picture SEQ at T: nvim's touches of N files half a second apart; kiro, its cargo and a rustc running, each started at
+    // its own millisecond; "long": 40 makes under cargo, each reading its own file.)
+    const pic = (T, seq, n) => {
+      const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]), reads = [["1@1/kiro/cargo", "Cargo.toml", T - 300], ["1@1/kiro/cargo/rustc", "src/lib.rs", T - 200]];
+      const procs = [proc("2@1/nvim", "nvim", { pid: 400, started: T0 - 300_137, at: touches.at(-1)[0], trail: touches, files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]) }),
+        proc("1@1/kiro", "kiro", { agent: "kiro", started: T0 - 900_611, terminal: "w1:p2" }),
+        proc("1@1/kiro/cargo", "cargo", { parent: "1@1/kiro", terminal: "w1:p2", started: T0 - 41_289, argv: ["cargo", "build"], at: "Cargo.toml", trail: [["Cargo.toml", T - 300]], places: [["Cargo.toml", "read", T - 300]] }),
+        proc("1@1/kiro/cargo/rustc", "rustc", { parent: "1@1/kiro/cargo", terminal: "w1:p2", started: T0 - 7_853, argv: ["rustc", "--crate-name=a"], at: "src/lib.rs", trail: [["src/lib.rs", T - 200]], places: [["src/lib.rs", "read", T - 200]] })];
+      for (let k = 0; k < V.makes; k++) {
+        const id = `1@1/kiro/cargo/make${k}`, f = `gen/g${k}.rs`, t = T - 250 - k * 7;
+        procs.push(proc(id, "make", { parent: "1@1/kiro/cargo", terminal: "w1:p2", started: T0 - 3_000 - k * 137 - 11, argv: ["make", `g${k}`], at: f, trail: [[f, t]], places: [[f, "read", t]] }));
+        reads.push([id, f, t]);
+      }
+      return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs,
+        files: [...touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [["2@1/nvim", "write", 1, t]] })), ...reads.map(([id, p, t]) => ({ path: p, did: "read", last: t, score: 1, who: [[id, "read", 1, t]] }))],
+        outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+    };
+    await w.frame(100);
+    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    // (Each running process's time as drawn against its run now: [id, drawn, true].)
+    const judge = () => {
+      const now = m.now(), byId = new Map((m.pic?.procs ?? []).map(p => [String(p.id), p])), out = [];
+      for (const n of w.tree().all) {
+        const id = String(S.idOf(n) ?? "");
+        if (!id.startsWith("insp-time:")) continue;
+        const pr = byId.get(id.slice(10));
+        if (!pr?.running) continue;
+        out.push([id.slice(10), text(n).trim(), LK.clock(now - pr.started)]);
+      }
+      return out;
+    };
+    const IV = m.insp?.view, insps = () => H().renders.get(IV) ?? 0;
+    // (The times written while Herdr draws none of the copy: none (its tick stops off screen).)
+    let away = false, awayRetimes = 0;
+    { const rr = m.runRetime; m.runRetime = function (...a) { if (away) awayRetimes++; return rr.apply(this, a); }; }
+    const bad = [];
+    let frames = 0, seen = 0;
+    const run = async (ms, tag) => {
+      const t0 = H().clock;
+      while (H().clock - t0 < ms) {
+        await w.frame(16);
+        if (w.rendered?.drawn === false) continue;
+        frames++;
+        const J = judge();
+        seen = Math.max(seen, J.length);
+        for (const [id, d, want] of J) if (d !== want) bad.push(`(${V.key}) ${tag} +${H().clock - t0} ms: ${id.split("/").pop()} drawn ${d}, its run ${want}`);
+      }
+    };
+    const n0 = judge().length, all = 4 + V.makes;
+    assert(n0 === all || (V.makes > 0 && n0 >= 4 && n0 < all), `(${V.key}) (the running processes' times drawn: ${n0} of ${all})`);
+    const r0 = insps();
+    await run(4000, "quiet");
+    const quietDraws = insps() - r0;
+    if (V.makes) {
+      // (The comet list scrolled down: rows come into view with their times.)
+      const before = new Set(judge().map(x => x[0]));
+      w.fire(w.byId("insp-list"), "on_scroll_wheel", { delta: { x: 0, y: -600 }, touch_phase: "moved", modifiers: {} });
+      await run(1000, "scrolled");
+      const fresh = judge().filter(x => !before.has(x[0]));
+      assert(fresh.length >= 3, `(${V.key}) (rows come into view as the list scrolled: ${fresh.length})`);
+    }
+    // (Away: another tab of its space shown 2.5 s; back: the first frame, Herdr's size told again, 16 ms frames.)
+    H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    away = true;
+    for (let t = 0; t < 2500; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+    away = false;
+    H().spaces = [riftSpace()];
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    w.draw();
+    for (const [id, d, want] of judge()) if (d !== want) bad.push(`(${V.key}) the first frame back: ${id.split("/").pop()} drawn ${d}, its run ${want}`);
+    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    await run(3000, "back");
+    noErrors(w);
+    assert.deepEqual(bad.slice(0, 6), [], `(${V.key}) at each of ${frames} frames drawn and on the first frame back, each running process's time in the Inspector is its run as of that frame (${bad.length} off)`);
+    assert(quietDraws <= 4 * (n0 + 1), `(${V.key}) the Inspector drawn ${quietDraws} times in 4 s for ${n0} run times in view (of ${all}): about once a second each, not at every frame nor for the rows out of view`);
+    assert.equal(awayRetimes, 0, `(${V.key}) while another tab was shown the run times' tick wrote nothing (${awayRetimes} times): it stops while Herdr draws none of the copy`);
+    pass(`(${V.key}) the Inspector's run times read true at every frame: ${n0} running processes in view${V.makes ? ` of ${all}, the list scrolled` : ""}, each at its own millisecond of the second, 4 s with no picture (the Inspector drawn ${quietDraws} times), a 2.5 s look away and back (its first frame back too)`);
+  }
 }
 
 console.log(`${passed} passed`);

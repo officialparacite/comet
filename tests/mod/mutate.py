@@ -538,6 +538,10 @@ LIST_SUITES["muts-fix2co-lonex.json"] = "cap2c.mjs"
 # take) holds their death's layout: drawn dead as each ends whatever timer waited, the tree drawn once a death (main.js
 # lifeTimer's hold, deadOnBack, endNext): polish2c.mjs (POLISH_ONLY=long, "held").)
 LIST_SUITES["muts-fix2co-held.json"] = "polish2c.mjs"
+# ((FIX-2Co2, item 7; REV-MERGE-2M2l's part split) The Inspector's run times counting on to the second, from the first frame back
+# too, nothing written off screen (main.js runRows, runRetime, runTickSoon; drawnAgain, awayDraw): polish2c.mjs
+# (POLISH_ONLY=runtime).)
+LIST_SUITES["muts-fix2co-runtime.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
