@@ -646,10 +646,12 @@ if (on(11)) {
 // terminal the rounds turn off here, the layout living on Init recording T4)) let go on P during the rounds' offs, every on
 // of T9 from then garbled (so the round's own asking on again too): once the rounds end, no frame of the layout lights T9, P
 // says it couldn't record it, comet-core records T4 alone. (The review's three lines, the round's terms its list named, light
-// it.) In both comet-core records T4 still: the layout's view records it.)
+// it.) In both comet-core records T4 still: the layout's view records it. ((FIX-2Cr, item 1) (c) b with P's own on answered (garbled)
+// 500 ms late, after the layout's round has asked T9 on again: since FIX-2Cr's item 1 takes a failed on out of the round's KEEP
+// at once, b's rounds no longer ask T9 on again, and FXJ-2 and FXJ-3 no longer showed there.))
 if (on(12)) {
-  // (FIX2CH_12=a or b: one case alone.)
-  for (const how of (process.env.FIX2CH_12 ?? "a,b").split(",")) {
+  // (FIX2CH_12=a, b or c: one case alone.)
+  for (const how of (process.env.FIX2CH_12 ?? "a,b,c").split(",")) {
     const P2 = { ...PANE, pane: "p60" };
     const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: PANES, focused: FOCUS,
       shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
@@ -663,8 +665,8 @@ if (on(12)) {
     await all(10); await all(50);
     const d0 = drawn(w.root);
     assert(m.space?.id === MACID && d0.rows >= 3 && d0.lit.includes(T4) && !d0.lit.includes(T5) && (W.monitor.macTerms ?? []).includes(T4), `(12${how}: the layout on Init lists the running commands, T4 lit, and the pane on Init knows T4: ${JSON.stringify({ space: m.space?.id, drawn: d0, pane: W.monitor.macTerms })})`);
-    // ((b) T9 recorded by another client: no view asks again, so none knows it.)
-    if (how === "b") w.core.tracks.push(T9);
+    // ((b, c) T9 recorded by another client: no view asks again, so none knows it.)
+    if (how !== "a") w.core.tracks.push(T9);
     const ex = w.core.exec.bind(w.core);
     let garbleT4 = false, offsSent = 0;
     const garbled = args => (w.core.calls.push(args), Promise.resolve({ code: 0, stdout: "not json\n", stderr: "" }));
@@ -672,9 +674,12 @@ if (on(12)) {
       w.core.sleep.track = 150; w.core.sleep.always = 150;
       w.core.exec = (args, opts, rec) => args.join(" ") === `track --space mac --terminal ${T5} on` ? garbled(args) : ex(args, opts, rec);
     } else {
-      // (P, Init's next view, asks the pin first: its round ends well after the layout's.)
+      // (P, Init's next view, asks the pin first: its round ends well after the layout's.) ((c) P's own on, the first, answered
+      // garbled 500 ms late; the rounds' asking on again garbled at once.)
       w.core.sleep.always = 200;
-      w.core.exec = (args, opts, rec) => garbleT4 && args.join(" ") === `track --space mac --terminal ${T9} on` ? garbled(args)
+      let first = how === "c";
+      const late = args => (w.core.calls.push(args), new Promise(r => H().timers.push({ at: H().clock + 500, sleep: true, view: null, copy: null, fn: () => r({ code: 0, stdout: "not json\n", stderr: "" }) })));
+      w.core.exec = (args, opts, rec) => garbleT4 && args.join(" ") === `track --space mac --terminal ${T9} on` ? (first ? (first = false, late(args)) : garbled(args))
         : args.includes("off") ? (offsSent += args.includes(T9) ? 1 : 0, new Promise(r => H().timers.push({ at: H().clock + 400, sleep: true, view: null, copy: null, fn: () => r(ex(args, opts, rec)) }))) : ex(args, opts, rec);
     }
     const t0 = H().clock;
@@ -703,7 +708,7 @@ if (on(12)) {
     w.fire(S.tree(P).root, "on_window_mouse_up:left", ev({ button: "left", click_count: 1 })); await all(10);
     S.setShared("ram.track.drag", null);
     const dropAt = H().clock - t0;
-    assert(live.P && live.layout && (how === "a" || (dropAt < 400 && offsSent >= 1 && !offsOf(w, T9))), `(12${how}: let go ${dropAt} ms after the close, while P's round and the layout's ran${how === "b" ? ", their offs of T9 on their way" : ""}: ${JSON.stringify({ live, sent: offsSent, landed: offsOf(w, T9) })})`);
+    assert(live.P && live.layout && (how === "a" || (dropAt < 400 && offsSent >= 1 && !offsOf(w, T9))), `(12${how}: let go ${dropAt} ms after the close, while P's round and the layout's ran${how !== "a" ? ", their offs of T9 on their way" : ""}: ${JSON.stringify({ live, sent: offsSent, landed: offsOf(w, T9) })})`);
     // (Every frame for 3 s: the layout's dots, both hint lines.)
     const bad = [], said = [];
     let frames = 0;
