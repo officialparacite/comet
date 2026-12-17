@@ -3211,6 +3211,14 @@ export class Monitor {
     const P = this.list.places(false);
     rowsWarm(P, this.list.geo());
     this.lifeEnds();
+    // ((CUT-2C, Dec 17 2026) And the kinds of the rows around the view (list.js kindsOf, kept a picture and a lens) for the
+    // picture just committed, here in its turn, not in the first render that draws it (unseenKinds: the rows of what's
+    // built at the scroll now). A new picture's first WorldPart render worked out every one of them: in Herdr's engine
+    // on the Mac (cut2c/probe, the reel's pictures 732-735 of gate f2c-2c-p1-fixc's cut) 1.7 ms of its 6.0 (4.3 with them
+    // worked out before; 0.06 in the renders after); on the Cloud Desktop a first draw is the WorldPart's slowest render
+    // (cut2c-t1, traced, quiet: p90 30.4 ms against 19.8 for the others, at most 50.5), and f2c-2c-p1-fixc's one cut render
+    // was one, during the cloud's only stretch of outside load (every render ~2x).)
+    this.unseenKinds();
     return true;
   }
   // ((BUSY-2Cd) A spell without frames marked for the rows, each time the loop marks hidSpell (a pane off screen, a hidden

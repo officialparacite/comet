@@ -531,6 +531,9 @@ LIST_SUITES["muts-fix2ck-pill.json"] = "fix2ck.mjs"
 # ((FIX-2Ck, PC-2Ce's Q4) The Safety limit's words once on the hint bar, hovered words too long for the room left of them on
 # the whole line with those words aside (main.js safeStep, hintNow, drawHint; draw.js hintWhole): fix2ck.mjs (FIX2CK_ONLY=hint).)
 LIST_SUITES["muts-fix2ck-hint.json"] = "fix2ck.mjs"
+# ((FIX-2Ck, CUT-2C's patch) A new picture's rows' kinds worked out in the turn that commits it (main.js warmRows ->
+# unseenKinds), not in the first render that draws it: cut2c.mjs.)
+LIST_SUITES["muts-fix2ck-kinds.json"] = "cut2c.mjs"
 # ((MERGE-2M2l) The join of POLISH-2Ce's zoom with FIX-2Ch/2Cl's round: a pane on Init behind a zoomed neighbour opens
 # nothing while Init's round is to run or its close is owed (main.js loop): fix2ch.mjs 17 (z).)
 LIST_SUITES["muts-merge2m2l.json"] = "fix2ch.mjs"
