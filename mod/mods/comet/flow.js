@@ -607,11 +607,11 @@ export class Flow {
       const placedBy = new Map(), aheadOf = pr => { if (this.first || (turn !== null && !turn.stay.has(pr.id)) || !Array.isArray(pr.files) || !pr.files.length) return false; const c = this.byId.get(pr.id); return Boolean(c) && !c.grown && this.landOf(pr.id, now) > now; };
       // ((FIX-2Cw, item 4; REV-FIX-2Cs's Low, scenes 403grown and 403late; the lead's call, Dec 17) A place whose touch (its
       // path, process and time) the picture before already had (its process's `files`: the touch reached the who rows a picture
-      // ahead of its place) and whose row has lit by it (no light of it still to come: litOf; a grown cable's such touch lit at
-      // once, a growing one's as its cable landed, AHEAD) makes no ripple at all: it ran to a row lit for most of a second, a
-      // cause drawn after its effect (his reel: 12 in 80 s, up to 928 ms; a drawn-only one would draw the same). Not in the
-      // view's first picture nor for a process fresh at a turn: those are drawn as they stand. One whose light is still to come
-      // (AHEAD's, its cable still growing) ripples as before, lighting it at its own arrival.)
+      // ahead of its place) and whose row has lit by it (no light of its own still to come: litHas, litOf; a grown cable's such
+      // touch lit at once, a growing one's as its cable landed, AHEAD) makes no ripple at all: it ran to a row lit for most of
+      // a second, a cause drawn after its effect (his reel: 12 in 80 s, up to 928 ms; a drawn-only one would draw the same).
+      // Not in the view's first picture nor for a process fresh at a turn: those are drawn as they stand. One whose own light
+      // is still to come (AHEAD's, its cable still growing) ripples as before, lighting it at its own arrival.)
       let had0 = null;
       const litAlready = (pr, ts) => {
         if (this.first || !was || (turn !== null && !turn.stay.has(pr.id)) || !Array.isArray(pr.places) || !pr.places.length) return ts;
@@ -622,7 +622,12 @@ export class Flow {
         for (let i = 0; i < ts.length; i++) {
           const t = ts[i];
           if (m === null) { m = new Map(); for (const g of old) if (Array.isArray(g) && typeof g[0] === "string") m.set(g[0], Number(g[2])); }
-          const gone = m.get(t.path) >= t.t && !(this.litOf(t.path, t.t) > now);
+          // ((FIX-2Cw2, item 1; REV-FIX-2Cw's issue 1) By the touch's own light (litHas): litOf answers for a touch with none of its
+          // own with an older touch's light still to come on the path, another process's, so a place whose touch had lit at once,
+          // or lights with that other ripple, was kept and rippled to a row already drawn lit (his reel: 113 places, 4 rows lit
+          // about 925 ms before their ripple) and the merge, which had counted the touch at once, then counted it before its new
+          // part lit (the reel probe's EARLY, 6 path-frames).)
+          const gone = m.get(t.path) >= t.t && !(this.litHas(t.path, t.t) && this.litOf(t.path, t.t) > now);
           if (gone && out === null) out = ts.slice(0, i);
           else if (!gone && out !== null) out.push(t);
         }

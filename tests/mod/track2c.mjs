@@ -4267,7 +4267,40 @@ if (on(43)) {
     assert(!seen.some(x => x.rel < L1.rel && (x.read > 0 || x.listed)), `43${v}: nothing of the read counted or listed before its row lit (${say(seen.filter(x => x.rel < L1.rel && (x.read > 0 || x.listed)))})`);
     noErrors(w);
   }
-  pass("43: a place whose touch has already lit its row (a grown cable's touch a picture ahead of its place, a growing one's after its cable landed) makes no ripple at all, its row lit from its light on with 👁 and the files Inspector; one whose light is still to come ripples and lights at its arrival");
+  // ((FIX-2Cw2, item 1; REV-FIX-2Cw's issue 1) A late place whose touch has no light of its own while another process's older
+  // touch of the same file is still on its way: ssh writes W (its place sent, its ripple on its way) and rg reads it after,
+  // its who row and its files in that picture and its place in the next, 250 ms on, before ssh's ripple lands. (h) W lit
+  // already by rg's older read; (s) W new. litAlready asked litOf for the touch's light, and litOf answered with ssh's light,
+  // still to come, so rg's place was kept: its ripple ran to the row ((h): drawn with rg's eye all along). And the merge
+  // counted rg's read at once, rg having no part on the row, while the tree drew the row whole as last drawn till ssh's
+  // light ((s): 👁 counted W 460 ms before its row was drawn at all, the files Inspector listing nothing). At every frame: no
+  // ripple of rg's to the row, 👁 counting the read exactly while the row is drawn with rg's eye, ✏ ssh's write exactly while
+  // its pencil is drawn, and the files Inspector listing W exactly while the row is drawn lit. Both fail on 22e7624c.)
+  for (const v of ["h", "s"]) {
+    if (!part(v)) continue;
+    const { w, all, m, take, frames } = await SP.open([SSH, RG]);
+    const beat = (more = []) => take([[SSH, "src/t1.rs", "write", -50], [RG, "src/t3.rs", "read", -40], ...more], [SSH, RG]);
+    beat(); await all(50); await frames(950); beat(v === "h" ? [[RG, W, "read", -30]] : []); await all(50); await frames(950);
+    const base = counts(w.root), X = H().clock, F = m.flow;
+    take([[SSH, W, "write", -60], [RG, W, "read", -48]], [SSH, RG], p => { const pr = p.procs.find(x => x.id === RG); pr.places = pr.places.filter(x => x[0] !== W); });
+    await all(10);
+    const rgC = String(F.byId.get(RG)?.color).slice(0, 7), seen = [];
+    const snap = () => { const c = counts(w.root), L = SP.look(w.root, m, W), k = m.L?.rowOf?.get(W); seen.push({ rel: Math.round(H().clock - X), eye: Boolean(L) && String(L.frame).startsWith(rgC) && L.icons.includes("eye"), pencil: Boolean(L) && L.icons.includes("pencil"), lit: Boolean(L) && L.icons.some(i => i === "eye" || i === "pencil"), read: c.read - base.read, write: c.write - base.write, listed: idsIn(w.root).includes(`files-row:${W}`), rip: F.ripples.some(r => r.by === RG && !r.mid && r.key === k) }); };
+    await w.frame(); snap();
+    for (let t = 0; t < 2000; t += 50) {
+      if (t === 250) { take([[SSH, "src/t1.rs", "write", -50]], [SSH, RG], p => { const pr = p.procs.find(x => x.id === RG); pr.places.push([W, "read", X - 48]); }); await all(10); }
+      else if (t % 250 === 0 && t > 0) take([[SSH, "src/t1.rs", "write", -50]], [SSH, RG]);
+      await all(50); snap();
+    }
+    const say = a => a.slice(0, 14).map(x => `${x.rel}:${x.eye ? "eye" : "-"}${x.pencil ? "+pencil" : ""}${x.rip ? "~" : ""} 👁${x.read}✏${x.write}${x.listed ? "L" : ""}`).join(", ");
+    const eyes = seen.filter(x => x.eye), pens = seen.filter(x => x.pencil);
+    assert(pens.length && eyes.length && (v !== "h" || eyes.length === seen.length), `(43${v}: the row drawn with rg's eye and ssh's pencil: ${say(seen)})`);
+    assert(!seen.some(x => x.rip), `43${v}: no ripple of rg's to the row, its read having no light of its own (22e7624c: ${say(seen.filter(x => x.rip))})`);
+    const off = seen.filter(x => (x.read === (v === "h" ? 0 : 1)) !== x.eye || (x.write === 1) !== x.pencil || x.listed !== x.lit);
+    assert(!off.length, `43${v}: at every frame 👁 counts rg's read exactly while the row is drawn with its eye, ✏ ssh's write while its pencil is drawn, the files Inspector lists the row while it's drawn lit (22e7624c: ${say(off)})`);
+    noErrors(w);
+  }
+  pass("43: a place whose touch has already lit its row (a grown cable's touch a picture ahead of its place, a growing one's after its cable landed) makes no ripple at all, its row lit from its light on with 👁 and the files Inspector; one whose light is still to come ripples and lights at its arrival; one whose touch has no light of its own while another process's ripple is on its way to the row makes none either, 👁, ✏ and the files Inspector following the row as drawn");
 }
 
 // ---- 44. ((FIX-2Cw, item 5; REV-FIX-2Cs's RVS-3) the flow's lights bounded over a long session ---------------------------

@@ -1,0 +1,44 @@
+[
+[
+"FXW2-0 comment only (must survive)",
+"flow.js",
+"          // ((FIX-2Cw2, item 1; REV-FIX-2Cw's issue 1) By the touch's own light (litHas): litOf answers for a touch with none of its\n",
+"          // ((FIX-2Cw2, item 1; REV-FIX-2Cw's issue 1)  By the touch's own light (litHas): litOf answers for a touch with none of its\n"
+],
+[
+"FXW2-1 (item 1) litAlready by litOf alone again: a touch with no light of its own given another process's light still to come (flow.js; track2c 43h, 43s)",
+"flow.js",
+"          const gone = m.get(t.path) >= t.t && !(this.litHas(t.path, t.t) && this.litOf(t.path, t.t) > now);\n",
+"          const gone = m.get(t.path) >= t.t && !(this.litOf(t.path, t.t) > now);\n"
+],
+[
+"FXW2-2 (item 1) litAlready keeps every place whose touch has a light of its own, past or not (flow.js; track2c 43l)",
+"flow.js",
+"          const gone = m.get(t.path) >= t.t && !(this.litHas(t.path, t.t) && this.litOf(t.path, t.t) > now);\n",
+"          const gone = m.get(t.path) >= t.t && !this.litHas(t.path, t.t);\n"
+],
+[
+"FXW2-3 (item 1) the merge takes a process with no part on a waiting file row as lit again (main.js litMerge; track2c 43s)",
+"main.js",
+"      const whole = L.row?.get?.(k)?.kind === \"file\" && !apartOf(k) ? W.get(k) : null;\n",
+"      const whole = null;\n"
+],
+[
+"FXW2-4 (item 1) a folded file's partless toucher held with its folder row too (main.js litMerge; survives track2c and busy2c on his reel: a file folded in a folder counts by its own last toucher's part (FIX-2Cp), no scene has a partless toucher's file folded in a folder another process's ripple runs to; the chips and the files Inspector would both hold it, so nothing drawn disagrees, only a wait longer than it must)",
+"main.js",
+"      const whole = L.row?.get?.(k)?.kind === \"file\" && !apartOf(k) ? W.get(k) : null;\n",
+"      const whole = !apartOf(k) ? W.get(k) : null;\n"
+],
+[
+"FXW2-5 (item 1) a partless toucher held on a row whose parts light apart too (main.js litMerge; track2c 26f)",
+"main.js",
+"      const whole = L.row?.get?.(k)?.kind === \"file\" && !apartOf(k) ? W.get(k) : null;\n",
+"      const whole = L.row?.get?.(k)?.kind === \"file\" ? W.get(k) : null;\n"
+],
+[
+"FXW2-6 (item 1) every toucher of a waiting file row held to the row's light, a process with a part there too (main.js litMerge; survives track2c and busy2c on his reel: on a row whose parts don't light apart a part's light is the row's, so it differs only for a touch older than its process's part's batch, which no scene has and his reel's busy2c 5 scene never shows: the reel probe's EARLYBATCH 0)",
+"main.js",
+"return P === null ? whole : partLit(P, t); });",
+"return whole; });"
+]
+]

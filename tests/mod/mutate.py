@@ -369,6 +369,9 @@ LIST_SUITES["muts-fix2cs.json"] = "track2c.mjs"
 # ((FIX-2Cw) A part whose life ends while its row waits for a re-touch's ripple leaves the tree's row, the chips and the files
 # Inspector together, the row dark when none is left (track2c 41).)
 LIST_SUITES["muts-fix2cw.json"] = "track2c.mjs"
+# ((FIX-2Cw2) A late place whose touch has no light of its own makes no ripple, and a process with no part on a waiting file row
+# that isn't apart is counted and listed with the row (track2c 43h, 43s).)
+LIST_SUITES["muts-fix2cw2.json"] = "track2c.mjs"
 # ((POLISH-2C) The hint bar's words in GPUI's real order (the part first; a key's next move tells the whole chain again), the
 # eye-off mark through a picture's redraw, the text size control, every hovered part, the settings window: polish2c.mjs
 # (POLISH_ONLY=held,text,sweep,settings).)

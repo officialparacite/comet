@@ -1,6 +1,6 @@
 [
 ["FXS-0 comment only (must survive)", "lens.js", "      // (One kind at its time.)", "      // (One kind, at its time.)"],
-["FXS-1 (items 1-2) every touch taken as lit (main.js litMerge; track2c 38a)", "main.js", "const res = litEntry(e, bf, (id, t) => partLit(partsOf(k, String(id)), t));", "const res = litEntry(e, bf, () => null);"],
+["FXS-1 (items 1-2) every touch taken as lit (main.js litMerge; track2c 38a; re-aimed to its line in FIX-2Cw2)", "main.js", "const res = litEntry(e, bf, whole === null ? (id, t) => partLit(partsOf(k, String(id)), t) : (id, t) => { const P = partsOf(k, String(id)); return P === null ? whole : partLit(P, t); });", "const res = litEntry(e, bf, () => null);"],
 ["FXS-2 (items 1-2) a kind still to light dropped, not as counted before (lens.js litEntry; track2c 38w)", "lens.js", "      if (Number.isFinite(t)) (keep ??= {})[k] = t;", "      if (false) (keep ??= {})[k] = t;"],
 ["FXS-4 (items 1-2) the merge's last state not kept: each time from the entry before the first change (tabs.js shown; track2c 38w)", "tabs.js", "          w.m = r.e; w.mAt = r.at;\n", "          w.mAt = r.at;\n"],
 ["FXS-5 (items 1-2) the files Inspector not by the merge (main.js filesFollow; track2c 38a)", "main.js", "      const mg = turnless && beforeOf(r.path, true) !== undefined ? MG(r.path, () => beforeOf(r.path), r.key) : undefined;", "      const mg = undefined;"],

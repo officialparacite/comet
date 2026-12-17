@@ -3319,6 +3319,9 @@ export class Monitor {
     let K = KM.get(L);
     if (!K || K.F !== F || K.epoch !== F.epoch || K.pic !== pic) KM.set(L, K = { F, epoch: F.epoch, pic, map: new Map() });
     const kept = K.map;
+    // ((FIX-2Cw2, item 1) The rows whose parts light apart (flow.js apartKeys), once a call.)
+    let apart;
+    const apartOf = key => { if (apart === undefined) apart = F.apartKeys(now); return apart !== null && apart.has(key); };
     return (p, b, key = null) => {
       const k = key ?? rowFor(L, p)?.key;
       if (k == null || !W.has(k)) return null;
@@ -3334,7 +3337,14 @@ export class Monitor {
       if (!any) { kept.set(p, { b: null, res: null }); return null; }
       if (bf === undefined) bf = typeof b === "function" ? b() : b;
       if (bf === undefined) return undefined;
-      const res = litEntry(e, bf, (id, t) => partLit(partsOf(k, String(id)), t));
+      // ((FIX-2Cw2, item 1; the lead's rule: every count and list agrees with what's drawn) A file row whose parts don't light
+      // apart is drawn whole, as last drawn, till its light (partLooks: "a row nothing of which has lit yet is drawn as last
+      // drawn"), so a process with no part there (a touch whose place hasn't come, or never comes, on a row another process's
+      // ripple is on its way to) has its new touches lit with the row (WHOLE: its light), not at once: rg's read of a file
+      // ssh wrote, its place a picture late, was counted by 👁 460 ms before the row was drawn at all (his reel: 7 path-frames
+      // in busy2c 5's scene, up to 1,031 ms before the row lit). A folded file keeps its own last toucher's part (partWait).)
+      const whole = L.row?.get?.(k)?.kind === "file" && !apartOf(k) ? W.get(k) : null;
+      const res = litEntry(e, bf, whole === null ? (id, t) => partLit(partsOf(k, String(id)), t) : (id, t) => { const P = partsOf(k, String(id)); return P === null ? whole : partLit(P, t); });
       if (res !== undefined) kept.set(p, { b: bf, res });
       return res;
     };
