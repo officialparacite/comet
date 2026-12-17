@@ -1881,9 +1881,13 @@ if (on(17)) {
     const T = H().clock + 50;
     w.core.push(picture(2, T, [proc(B, "bash", [], { started: T1 - 60_000 }), proc(E, "eza", keys.map((p, i) => [p, "read", T - 300 + 40 * i]), { parent: B, started: T - 320 })], keys.map((p, i) => entry(p, [[E, "read", 1, T - 300 + 40 * i]]))));
     for (let i = 0; i < 60 && m.pic?.seq !== 2; i++) await w.frame(16);
-    let armed = false, cut = false;
-    class CutMap extends Map { get(k) { if (armed && !cut) { cut = true; throw new Error("cut (truth2c §17(j))"); } return super.get(k); } }
+    let armed = false, cut = false, inFF = false;
+    class CutMap extends Map { get(k) { if (armed && !cut && inFF) { cut = true; throw new Error("cut (truth2c §17(j))"); } return super.get(k); } }
     m.filesDue = new CutMap(m.filesDue ?? []);
+    // ((FIX-2Cs, items 1-3) A held row is listed by its touches as they lit (main.js litMerge), its first look-up the chips'
+    // record (LiveCounts.prev.get), so the cut comes there, inside filesFollow's loop alone.)
+    if (m.liveCounts) m.liveCounts.prev = new CutMap(m.liveCounts.prev);
+    { const ff = m.filesFollow; m.filesFollow = function (...a) { inFF = true; try { return ff.apply(this, a); } finally { inFF = false; } }; }
     const ever = new Set(), lit = k => { const on = Boolean(w.byId(`row:${k}`)) && (!(m.rowsWait?.has(k)) || ever.has(k)); if (on) ever.add(k); return on; };
     const off = [];
     for (let i = 0; i < 150; i++) {

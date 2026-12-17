@@ -262,6 +262,15 @@ function looksOf(e, p, alerts, byId, am = null) {
   // ((MOD-2C4c) A device's row (Settings › Show › Devices on: its entry's `device`) dim as a library read's.)
   return { sens, alert, color, kc, lib: !sens && (e.library === true || e.device === true) };
 }
+/** ((FIX-2Cs, items 1-3) Files row R as entry E has it (E: its touches as they have lit, main.js litMerge, through the
+ * layout's lens LENS as filesRows takes it): its kinds, their colours, its colour (its last toucher's; an alert's red stays)
+ * and its last touch; null when E has no kind done (not listed yet). BY_ID: the picture's processes by id. */
+export function rowAs(r, e0, byId, lens = null) {
+  const e = lens && e0 ? lensEntry(e0, lens) : e0, kinds = e ? kindsOf(e) : [];
+  if (!kinds.length) return null;
+  const kc = e.who?.length > 1 ? kindColors(e, byId) : null;
+  return { ...r, last: lastOf(e) ?? r.last, kinds, kc, color: r.sens ? RED : lastBy(e, byId) ?? DIM };
+}
 export function filesRows(L, pic, o = {}) {
   if (L?.mode !== "tree" || !pic || !Array.isArray(L.rows)) return [];
   const C = o.cache instanceof FilesCache ? o.cache : null, group = o.group === false ? false : true;

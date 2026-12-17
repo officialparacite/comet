@@ -235,6 +235,9 @@ export class LiveCounts {
   // kinds' ends after NOW (its newest touch, of some kind, within Row life: the tree's rule).)
   // ((MOD-2C6) The lights' rule (LIT: set by main.js; kindEnds), or null.)
   litFn() { return typeof this.lit === "function" ? this.lit : null; }
+  // ((FIX-2Cs, items 1-3) Whether entry E has a kind counted at NOW (its Row life from its light: kindEnds), by these counts'
+  // Row life, floor and lights (the files Inspector's row of a merged entry, main.js filesFollow).)
+  livesAs(e, now) { if (!e || this.life === null) return false; kindEnds(e, this.life, ENDS, this.floor, this.litFn()); return ENDS[0] > now || ENDS[1] > now || ENDS[2] > now || ENDS[3] > now; }
   lives(p, now) { const x = this.by.get(p); if (x === undefined) return false; for (let j = 0; j < 4; j++) if (x.end[j] > now) return true; return false; }
   // ((TRACK-2C) NV: a narrowed view's lens (lens.js narrowLens: a tracked terminal, a search), or null: each entry counted
   // as its target touched it (procEntry: its processes' touches alone, every kind: each chip counts its own), so every chip
@@ -270,7 +273,9 @@ export class LiveCounts {
       if (relit !== null) for (const p of relit) { const r = log.recs?.get(p)?.e, e = r ? (view !== null ? view(r) : r) : this.by.get(p)?.e ?? null; if (e) { this.was(p, now); this.set(p, kindEnds(e, life, ENDS, floor, this.litFn()), now, e); } }
       this.expire(now);
     }
-    Object.assign(this, { ix: log?.ix ?? null, n: log?.n ?? null, now, life, floor, pic, vk });
+    // ((FIX-2Cs, items 1-3) AFRESH: this take counted afresh (no change kept: main.js filesFollow then can't tell a change's
+    // count before from its record).)
+    Object.assign(this, { ix: log?.ix ?? null, n: log?.n ?? null, now, life, floor, pic, vk, afresh: !ok });
     return countsOf(this.c);
   }
   /** ((FIX-2Ce, item 1) After a fresh count for a view that moved (take), the files HOLD names ([path, how]: main.js
@@ -302,6 +307,9 @@ export class LiveCounts {
    * entry: nothing of it), its light as first seen kept (shown's `due`). */
   asDrawn(p, how, now) {
     const w = this.prev.get(p);
+    // ((FIX-2Cs, items 1-3) Only a change kept (was, holdOld): one made here before the picture's own count kept its change
+    // as drawn and none before it (B), so the order of a staged commit decided how the file was counted (s2a 9).)
+    if (w === undefined) return;
     let ends = null, e = null;
     if (how && typeof how === "object" && how.e) {
       ends = kindEnds(how.e, this.life, [0, 0, 0, 0, 0], this.floor, this.litFn());
@@ -310,25 +318,44 @@ export class LiveCounts {
       if (!ends.some(t => t > -Infinity)) ends = null;
       e = how.e;
     }
-    this.prev.set(p, { at: w?.at ?? now, ends, e, ...(w?.due !== undefined ? { due: w.due } : {}) });
+    this.prev.set(p, { ...w, ends, e });
   }
   // ((MOD-2C4e) Path P's count before its change at NOW, kept once (the first while it's kept: the one its row still shows).)
-  // ((ALERT-2Cc) And its entry then (e), for the ⚠ count of a held change (alarmShown).)
+  // ((ALERT-2Cc) And its entry then (e), for the ⚠ count of a held change (alarmShown).) ((FIX-2Cs, items 1-3) B: that entry
+  // as counted (null: none), kept whatever else changes the record (asDrawn): the first state of litEntry's merge (shown).)
   was(p, now) {
     if (this.prev.has(p)) return;
     const x = this.by.get(p);
-    this.prev.set(p, { at: now, ends: x === undefined || !x.on ? null : x.end.slice(), e: x === undefined || !x.on ? null : x.e });
+    this.prev.set(p, { at: now, ends: x === undefined || !x.on ? null : x.end.slice(), e: x === undefined || !x.on ? null : x.e, b: x === undefined ? null : x.e });
   }
   /** ((MOD-2C4e) The counts as the rows show them at NOW: a path changed in the last pictures whose row's light still waits
    * (WAITS(path): when its row lights, or null) counted as it was before its change; the rest as the picture has them.
    * SETTLED: the waits are the flow's for the layout these counts were taken with (the rows that lit are then let go;
    * else nothing is). `next`: when the first of the held ones lights (Infinity: none). Null when none is held: the counts
    * are take()'s. */
-  shown(now, waits, settled) {
+  shown(now, waits, settled, merge = null) {
     this.next = Infinity;
     if (!this.prev.size) return null;
     let c = null;
     for (const [p, w] of this.prev) {
+      // ((FIX-2Cs, items 1-3) A change kept with the entry counted before it (B: was) by its touches as each has lit (MERGE(p,
+      // before): lens.js litEntry, each process's kinds from its own part of the row, flow.js partsOf; M: the last state so
+      // counted, rolled on), not whole at one light: no first-seen cap (each process's own part keeps its re-touch's light,
+      // flow.js ripple), so a newer toucher's touch waits for its own part. Null: every touch lit, as it is; undefined: no who
+      // rows to go by, the rule below.)
+      if (merge !== null && settled && w.b !== undefined) {
+        const r = merge(p, w.m !== undefined ? w.m : w.b);
+        if (r === null) { this.prev.delete(p); continue; }
+        if (r !== undefined) {
+          w.m = r.e; w.mAt = r.at;
+          if (r.at < this.next) this.next = r.at;
+          c ??= this.c.slice();
+          const x = this.by.get(p);
+          if (x !== undefined) for (let j = 0; j < 5; j++) if (x.on & (1 << j)) c[j]--;
+          if (r.e !== null) { kindEnds(r.e, this.life, ENDS, this.floor, this.litFn()); for (let j = 0; j < 5; j++) if (ENDS[j] > now) c[j]++; }
+          continue;
+        }
+      }
       let at = waits !== null ? waits(p) : null;
       // (Held no longer than its light as first seen: a row whose light a newer touch puts off counts at the first.)
       if (at !== null && settled) { if (w.due === undefined) w.due = at; else if (w.due < at) at = w.due; }
@@ -355,6 +382,15 @@ export class LiveCounts {
    * lives, with its red row. */
   alarmShown(p, now, waits, wnow, alarms, old) {
     const w = waits !== null ? this.prev.get(p) : undefined;
+    // ((FIX-2Cs, items 1-2) A change counted by its touches as they lit (shown's merge: M, till MAT): as so, the ⚠ chip with
+    // 👁 and the others (alert2c 3c: 👁 counted cat's read of .env at its light while ⚠ waited for less's).)
+    if (w !== undefined && w.mAt !== undefined) {
+      if (!(w.mAt > wnow)) return alarms !== null && alarms.has(p);
+      if (!w.m) return false;
+      const ends = kindEnds(w.m, this.life, [0, 0, 0, 0, 0], this.floor, this.litFn());
+      for (let j = 0; j < 4; j++) if (ends[j] > now) return old(w.m) > now;
+      return false;
+    }
     if (w !== undefined) {
       let at = waits(p);
       if (at !== null && w.due !== undefined && w.due < at) at = w.due;
@@ -371,6 +407,8 @@ export class LiveCounts {
   heldTo(p, waits) {
     const w = waits !== null ? this.prev.get(p) : undefined;
     if (w === undefined) return null;
+    // ((FIX-2Cs) A change counted by its touches as they lit: when the next of them lights.)
+    if (w.mAt !== undefined) return w.mAt;
     const at = waits(p);
     return at !== null && w.due !== undefined && w.due < at ? w.due : at;
   }

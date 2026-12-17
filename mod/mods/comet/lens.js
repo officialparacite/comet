@@ -510,6 +510,99 @@ export function kindTimesOf(e, out) {
 }
 const SLOT = Object.freeze({ read: 0, write: 1, new: 2, gone: 3 });
 
+/** ((FIX-2Cs, items 1-3; the lead's rule, Dec 17: an effect is never drawn before its cause, no cause's effect waits longer
+ * than it must, and every count and list agrees with what's drawn) Entry E as its touches have lit, each process's own: each
+ * time in a who row (each kind's, a details read's too) kept while it has lit (LIT_AT(id, t): when process ID's touch at T
+ * lights, null once it has: its own part of the row, flow.js partsOf), and each one still to light as B (the entry as it was
+ * counted before: its who row of that process) had that kind, or left out. A deletion (E's `gone`) by its toucher's the same.
+ * {e, at}: E so (null when nothing of it has lit nor was before), AT when the first touch still to light lights; null when
+ * every touch of E has lit (E as it is); undefined when E has no who rows (no process to ask: the row's light then).
+ * Before, a file folded in a folder was let go whole at its last toucher's part: an older toucher's touch was counted and
+ * listed 200 ms before its own part, and a file whose own touch had lit waited for that process's next batch (up to 994
+ * files a frame on his reel, up to 772 ms); a newer toucher's touch let go at the part first seen for the file. */
+export function litEntry(e, b, litAt) {
+  const who = Array.isArray(e?.who) ? e.who : null;
+  if (!who || !who.length) return undefined;
+  let rows = null, at = Infinity, changed = false, news = false;
+  const bwho = Array.isArray(b?.who) ? b.who : null;
+  const before = id => { if (bwho) for (const x of bwho) if (Array.isArray(x) && x[0] === id) return x; return null; };
+  // ((FIX-2Cs, item 5) First whether anything of E has lit that B didn't have (NEWS): none, E so is B itself (SAME), made
+  // nothing new: the files Inspector lists the row as it listed it last (filesFollow's cost: a held folded file's row made
+  // again for every describe).)
+  for (let i = 0; i < who.length && !news; i++) {
+    const w = who[i];
+    if (!Array.isArray(w)) continue;
+    const id = w[0], o = timesOf(w);
+    let bw;
+    const had = (k, t) => { if (bw === undefined) bw = before(id); if (!bw) return false; const bo = timesOf(bw); return bo !== null ? Number(bo[k]) === t : (bw[1] === k || (k === "details" && bw[1] === "read")) && Number(bw[3]) === t; };
+    if (o === null) { const t = Number(w[3]) || 0, x = litAt(id, t); if (x === null) { if (!had(w[1], t)) news = true; } else { changed = true; if (x < at) at = x; } continue; }
+    for (const k in o) { const t = Number(o[k]); if (!Number.isFinite(t)) continue; const x = litAt(id, t); if (x === null) { if (!had(k, t)) { news = true; break; } } else { changed = true; if (x < at) at = x; } }
+  }
+  if (!news) {
+    if (typeof e.gone === "number") { const by = goneBy(e), x = by === null ? null : litAt(by, e.gone); if (x !== null) { changed = true; if (x < at) at = x; } else if (!(b?.gone === e.gone)) news = true; }
+    if (!changed) return null;
+    if (!news) return { e: b ?? null, at, same: true };
+  }
+  at = Infinity; changed = false;
+  for (let i = 0; i < who.length; i++) {
+    const w = who[i];
+    if (!Array.isArray(w)) continue;
+    const id = w[0], o = timesOf(w);
+    if (o === null) {
+      // (One kind at its time.)
+      const x = litAt(id, Number(w[3]) || 0);
+      if (x === null) { (rows ??= []).push(w); continue; }
+      changed = true;
+      if (x < at) at = x;
+      const bw = before(id);
+      if (bw) (rows ??= []).push(bw);
+      continue;
+    }
+    let keep = null, lost = null;
+    for (const k in o) {
+      const t = Number(o[k]);
+      if (!Number.isFinite(t)) continue;
+      const x = litAt(id, t);
+      if (x === null) (keep ??= {})[k] = t;
+      else { if (x < at) at = x; (lost ??= []).push(k); }
+    }
+    if (lost === null) { (rows ??= []).push(w); continue; }
+    changed = true;
+    // (The kinds still to light as its who row before had them.)
+    const bw = before(id), bo = bw ? timesOf(bw) : null;
+    for (const k of lost) {
+      const t = bo !== null ? Number(bo[k]) : bw && (bw[1] === k || (k === "details" && bw[1] === "read" && o.read === undefined)) ? Number(bw[3]) : NaN;
+      if (Number.isFinite(t)) (keep ??= {})[k] = t;
+    }
+    if (keep === null) continue;
+    let last = -Infinity, did = null, dt = -Infinity;
+    for (const k in keep) {
+      const t = keep[k];
+      if (t > last) last = t;
+      const kk = k === "details" ? "read" : k;
+      if (kk !== "gone" && (t > dt || (t === dt && (RANK[kk] ?? 0) > (RANK[did] ?? 0)))) { dt = t; did = kk; }
+    }
+    // (Its count its own kind's while that kind is still its own, else the one before.)
+    const ok = w[1] === "read" && o.read === undefined && o.details !== undefined ? "details" : w[1], own = keep[ok] === Number(o[ok]);
+    (rows ??= []).push([id, own ? w[1] : did ?? w[1], own ? w[2] : bw ? bw[2] : 1, last, keep, ...w.slice(5)]);
+  }
+  // (Its deletion by its toucher's light.)
+  let gone = e.gone;
+  if (typeof gone === "number") {
+    const by = goneBy(e), x = by === null ? null : litAt(by, gone);
+    if (x !== null) { changed = true; if (x < at) at = x; gone = typeof b?.gone === "number" ? b.gone : undefined; }
+  }
+  if (!changed) return null;
+  if (!rows && gone === undefined) return { e: null, at };
+  const c = { ...e, who: rows ?? [] };
+  let last = -Infinity, did = null, dt = -Infinity;
+  for (const w of c.who) { const t = Number(w[3]); if (Number.isFinite(t) && t > last) last = t; kindsDone(w, (k, tk) => { if (k !== "gone" && (tk > dt || (tk === dt && (RANK[k] ?? 0) > (RANK[did] ?? 0)))) { dt = tk; did = k; } }); }
+  if (gone === undefined) delete c.gone; else { c.gone = gone; if (typeof gone === "number" && gone > last) last = gone; }
+  if (Number.isFinite(last)) c.last = last; else delete c.last;
+  if (did !== null) c.did = did; else if (c.gone === undefined) delete c.did;
+  if (typeof e.real === "number" && typeof e.last === "number" && Number.isFinite(last)) c.real = last - (e.last - e.real); else delete c.real;
+  return { e: c, at };
+}
 /** The processes behind lens entry E's touches (its kept `who` rows' ids; a deletion's: the last toucher of ORIG, the
  * entry E was made from) no older than SINCE (ms), added to OUT: the ids a row of E in the tree now owes to them.
  * ((MOD-2C6b, REV-MOD-2C6's Medium) LIT given (the tree's light rule, main.js litFn), an older touch too while its light

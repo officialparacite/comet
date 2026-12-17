@@ -2741,7 +2741,8 @@ SP.open = async (run0, sh = {}) => {
   w.views = [w.root];
   const all = draws(w, []), m = w.monitor();
   await all(10); await all(10);
-  const take = (more = [], run = st.run) => { st.run = run; const T = H().clock; for (const e of more) ev.push([e[0], e[1], e[2], T + e[3]]); w.seq = (w.seq ?? 0) + 1; w.core.push(SP.pic(w.seq, T, st.prev, ev, st.run)); st.prev = T; };
+  // ((FIX-2Cs) PATCH(pic, T): the picture changed before it's sent (a touch in its who rows a picture before its place).)
+  const take = (more = [], run = st.run, patch = null) => { st.run = run; const T = H().clock; for (const e of more) ev.push([e[0], e[1], e[2], T + e[3]]); w.seq = (w.seq ?? 0) + 1; const p = SP.pic(w.seq, T, st.prev, ev, st.run); if (patch) patch(p, T); w.core.push(p); st.prev = T; };
   const frames = async ms => { for (let t = 0; t < ms; t += 50) { if (t % 250 === 0) take(); await all(50); } };
   return { w, all, m, take, frames };
 };
@@ -3759,6 +3760,115 @@ if (on(37)) {
     noErrors(w);
   }
   pass("37: a view's end forgets the track only when no live view and no layout kept by a switch shows that space with that track: R6's steps on rift (the layout tracking T3, ← RAM, his docked pane on rift closed by Herdr or its ✕): the layout back tracks T3 with its chip and its narrowing, its own search and pick, from its first frame; P's ✕ while the layout lives on rift keeps it there; a mark moved onto rift after the layout left, his drop of another terminal on P, and his untrack: forgotten with P");
+}
+
+// ---- 38. ((FIX-2Cs, items 1 and 2; REV-FIX-2Cp's Mediums and its first-seen Low, probes 201, 202 and 204; the lead's rule, Dec
+// 17: an effect is never drawn before its cause, no cause's effect waits longer than it must, and every count and list agrees
+// with what's drawn) each process's touch of a file counted and listed from its own part ----------------------------------------
+// (A file changed while its row's light waits was counted and listed whole at one light: a file folded in a folder at its last
+// toucher's part, so an older toucher's touch of it in the same picture went with the newest's, 200 ms before its own part, and
+// a file whose own touch had lit waited for that process's next batch of other files (his reel: 32 frames of 160 pictures, up to
+// 1 s); and every file at the light first seen for it, so a newer toucher's touch in the next picture went at the first.) Now
+// each process's kinds of a file are counted and listed from its own part of the file's row (lens.js litEntry, flow.js
+// partsOf), the rest as they were. In src/big/ (40 of ssh's reads and 5 of its new files, folded) unless said:
+// (a, r) in one picture rg, its cable just born, makes (a) or reads (r) q9.rs and ssh writes it 18 ms later (the folder's
+//     ripple ssh's, rg's touch on it till rg's cable lands): ✏ and the files Inspector's write from ssh's part, ✚ (👁) and rg's
+//     kind no sooner than rg's cable is drawn landed, and by the frame after; fails on ececf260 (✚ 1 at +426, rg's cable at 0.7);
+// (g, b) ssh writes f05.rs, and 100 ms later ssh writes q6.rs and rg reads it (rg's cable grown, or just born): ✏ and the
+//     list's write with ssh's part (its first ripple's), 👁 and the list's read no sooner than rg's part; fails on ececf260 (✏
+//     at rg's part, 100 or 700 ms late);
+// (c, n) ssh writes q7.rs, and in the next picture rg (grown, or just born) reads it: 👁 and the list's read no sooner than
+//     rg's part (the first-seen cap let it go at ssh's); fails on ececf260;
+// (d, e) on a file row, src/q5.rs, the same (rg grown, or just born): 👁 counts rg's read and the files Inspector lists it
+//     exactly while the row draws rg's eye; fails on ececf260 (listed 100 or 700 ms before the eye);
+// (w) a guard: ssh reads q4.rs and writes it, and goes on writing it in every picture, while rg's read of it (rg's cable just
+//     born) waits: ✏ and the list's write at every frame from ssh's first part (each new write's part to come, the one lit
+//     before stays counted, its read beside it);
+// (p) ssh (grown) reads x9.rs, a touch its who rows have and its places don't, and in the same picture its places read three
+//     other files of src/big/ 40 ms later (the folder's ripple standing for those): 👁 counts x9.rs and the list shows it
+//     from the take's frame on (no part stands for it); fails on ececf260 (held for that ripple, its last toucher's next part).
+if (on(38)) {
+  const { ownAt, alsoAt } = await import(modFile("flow"));
+  const BIG = Array.from({ length: 40 }, (_, i) => `src/big/f${String(i).padStart(2, "0")}.rs`), MADE = Array.from({ length: 5 }, (_, i) => `src/big/n${i}.rs`);
+  const iconsOf = (v, m, p) => { const k = m.L?.rowOf?.get(p), n = k === undefined ? null : S.tree(v).all.find(x => S.idOf(x) === `row:${k}`); if (!n) return [];
+    return [...new Set(SP.walk(n).map(x => { const s0 = x.ops?.find(o => o[0] === "src")?.[1]; const ic = s0 ? String(s0).split("/").pop().replace(".svg", "") : null; return ["eye", "pencil", "plus"].includes(ic) ? `${ic}:${String(x.ops?.find(o => o[0] === "text_color")?.[1] ?? "").slice(0, 7)}` : null; }).filter(Boolean))]; };
+  const cn = (cols, s) => { let o = String(s); for (const [c, n] of Object.entries(cols)) if (c && c.length >= 4) o = o.split(c).join(n); return o; };
+  for (const v of ["a", "r", "g", "b", "c", "n", "d", "e", "w", "p"]) {
+    if (!part(v)) continue;
+    const fileRow = v === "d" || v === "e", grown = v === "g" || v === "c" || v === "d";
+    const { w, all, m, take, frames } = await SP.open(grown ? [SSH, RG] : [SSH]);
+    let run = grown ? [SSH, RG] : [SSH];
+    const beat = () => take([[SSH, "src/t1.rs", "write", -50], ...(run.includes(RG) ? [[RG, "src/t3.rs", "read", -40]] : [])], run);
+    take([[SSH, "src/t1.rs", "write", -50], ...(run.includes(RG) ? [[RG, "src/t3.rs", "read", -40]] : []), ...(fileRow ? [] : [...BIG.map((p, i) => [SSH, p, "read", -60 + i % 5]), ...MADE.map(p => [SSH, p, "new", -55])])]); await all(50); await frames(950); beat(); await all(50);
+    for (let t = 0; t < 1000; t += 50) { if (t % 250 === 0) beat(); await all(50); }
+    const Q = { a: "src/big/q9.rs", r: "src/big/q8.rs", g: "src/big/q6.rs", b: "src/big/q6.rs", c: "src/big/q7.rs", n: "src/big/q7.rs", d: "src/q5.rs", e: "src/q5.rs", w: "src/big/q4.rs", p: "src/big/x9.rs" }[v];
+    if (!fileRow) { const k = m.L.rowOf.get(BIG[1]), fold = k === undefined ? null : m.L.row.get(k); assert(fold && fold.kind !== "file", `(38${v}: src/big/ folded)`); }
+    const base = counts(w.root), X = H().clock, F = m.flow;
+    let rgPart = null, sshPart = null;
+    const partsNow = () => { const k = m.L.rowOf.get(Q) ?? m.L.rowOf.get(BIG[1]), rr = F.ripples.find(r => r.key === k && !r.mid); return { k, rr }; };
+    if (v === "a" || v === "r") {
+      take([[RG, Q, v === "a" ? "new" : "read", -48], [SSH, Q, "write", -30]], run = [SSH, RG]); await all(10);
+      const { rr } = partsNow(), ra = rr?.also?.find(a => a.id === RG);
+      assert(rr?.by === SSH && ra && !F.byId.get(RG)?.grown, `(38${v}: src/big/'s ripple ssh's, rg's touch on it, rg's cable just born)`);
+      sshPart = ownAt(rr); rgPart = alsoAt(rr, ra);
+    } else if (v === "g" || v === "b") {
+      take([[SSH, "src/big/f05.rs", "write", -30]], run); await all(50); await all(50);
+      const r1 = partsNow().rr; sshPart = r1 ? ownAt(r1) : null;
+      take([[SSH, Q, "write", -20], [RG, Q, "read", -10]], run = [SSH, RG]); await all(10);
+      const { rr } = partsNow(); rgPart = rr ? ownAt(rr) : null;
+      assert(rr?.by === RG && rr.also?.some(a => a.id === SSH && alsoAt(rr, a) === sshPart) && rgPart > sshPart, `(38${v}: the folder's ripple rg's, ssh's first part carried)`);
+    } else if (v === "c" || v === "n" || v === "d" || v === "e") {
+      take([[SSH, Q, "write", -30]], run); await all(50); await all(50);
+      const r1 = partsNow().rr; sshPart = r1 ? ownAt(r1) : null;
+      take([[RG, Q, "read", -10]], run = [SSH, RG]); await all(10);
+      const { rr } = partsNow(); rgPart = rr ? ownAt(rr) : null;
+      assert(rr?.by === RG && rr.also?.some(a => a.id === SSH) && rgPart > sshPart && (v === "c" || v === "d" ? F.byId.get(RG)?.grown : !F.byId.get(RG)?.grown), `(38${v}: ${Q}'s ripple rg's, ssh's part carried at +${Math.round(sshPart - X)}, rg's at +${Math.round(rgPart - X)})`);
+    } else if (v === "w") {
+      // (ssh reads it too, so its who row has both kinds, each at its time.)
+      take([[RG, Q, "read", -48], [SSH, Q, "read", -40], [SSH, Q, "write", -30]], run = [SSH, RG]); await all(10);
+      const { rr } = partsNow(); sshPart = rr ? ownAt(rr) : null; rgPart = rr ? alsoAt(rr, rr.also?.find(a => a.id === RG) ?? {}) : null;
+    } else if (v === "p") {
+      // (x9.rs in ssh's who rows and files, not its places; its places read f10..f12 40 ms later.)
+      take([[SSH, Q, "read", -60], ...[10, 11, 12].map(i => [SSH, `src/big/f${i}.rs`, "read", -20])], run, p => { const pr = p.procs.find(x => x.id === SSH); pr.places = pr.places.filter(x => x[0] !== Q); });
+      await all(10);
+      const { rr } = partsNow();
+      assert(rr?.by === SSH && ownAt(rr) > F.now && rr.t0 > X - 60, `(38p: src/big/'s ripple ssh's, standing for the later reads alone: t0 +${rr ? Math.round(rr.t0 - X) : "-"})`);
+      sshPart = ownAt(rr);
+    }
+    await w.frame();
+    const rgC = String(F.byId.get(RG)?.color ?? "").slice(0, 7), sshC = String(F.byId.get(SSH)?.color).slice(0, 7), cols = { [rgC]: "rg", [sshC]: "ssh" }, seen = [];
+    const snap = () => { const c = counts(w.root); seen.push({ rel: Math.round(F.now - X), now: F.now, read: c.read - base.read, write: c.write - base.write, new: c.new - base.new, fl: cn(cols, filesLook(w.root, Q)), ic: cn(cols, iconsOf(w.root, m, Q).join("+")), grown: Boolean(F.byId.get(RG)?.grown) }); };
+    snap();
+    for (let t = 0; t < 1500; t += 50) {
+      if (v === "w" && t % 250 === 0 && t > 0) take([[SSH, "src/t1.rs", "write", -50], [SSH, Q, "write", -30]], run);
+      else if (t % 250 === 0 && t > 0) beat();
+      await all(50); snap();
+    }
+    const say = a => a.slice(0, 14).map(x => `${x.rel}:${x.grown ? "" : "(g)"}👁${x.read}✏${x.write}✚${x.new} ${x.fl}${fileRow ? ` [${x.ic}]` : ""}`).join(", ");
+    const G = seen.find(x => x.grown), at = (x, t) => x.now >= t;
+    if (v === "a" || v === "r") {
+      const k = v === "a" ? "new" : "read", kk = `${k}:rg`, first = seen.find(x => x[k] > 0), listed = seen.find(x => x.fl.includes(kk)), pen = seen.find(x => x.write > 0), lw = seen.find(x => x.fl.includes("write:ssh"));
+      assert(first && listed && G && pen && lw && !seen.some(x => (x[k] > 0 || x.fl.includes(kk)) && (!x.grown || !at(x, rgPart))) && first.rel <= G.rel + 60 && listed.rel <= G.rel + 60,
+        `38${v}: rg's ${k} of ${Q}, riding on ssh's ripple, counted and listed no sooner than rg's cable is drawn landed (+${G?.rel} ms), and by the frame after (ececf260: ${say(seen)})`);
+      assert(pen.rel <= Math.round(sshPart - X) + 60 && lw.rel === pen.rel && pen.rel < G.rel && seen.filter(x => x.rel >= pen.rel).every(x => x.write > 0 && x.fl.includes("write:ssh")), `38${v}: ssh's write of it counted and listed from ssh's part (+${pen?.rel} ms), before rg's cable lands, then on (${say(seen)})`);
+    } else if (v === "w") {
+      const pen = seen.find(x => x.write > 0);
+      assert(pen && pen.rel <= Math.round(sshPart - X) + 60 && seen.filter(x => x.rel >= pen.rel).every(x => x.write > 0 && x.fl.includes("write:ssh") && x.read > 0),
+        `38w: ssh reading q4.rs and writing it in every picture while rg's read of it waits for rg's cable: ✏ and the list's write at every frame from ssh's first part (+${pen?.rel} ms), the write lit before kept while the next one's part comes, 👁 with ssh's read beside it (${say(seen)})`);
+    } else if (v === "p") {
+      const eye = seen.find(x => x.read > 0), lst = seen.find(x => x.fl.includes("read:ssh"));
+      assert(eye && lst && eye.rel <= 20 && lst.rel <= 20 && seen.every(x => x.read > 0 && x.fl.includes("read:ssh")), `38p: x9.rs, read with no place of its own, counted and listed from the take's frame on, not held for ssh's later batch's part (+${Math.round(sshPart - X)} ms) (ececf260: ${say(seen)})`);
+    } else {
+      // (g, b, c, n, d, e)
+      const eye = seen.find(x => x.read > 0), lr = seen.find(x => x.fl.includes("read:rg")), pen = seen.find(x => x.write > 0), lw = seen.find(x => x.fl.includes("write:ssh"));
+      assert(eye && lr && !seen.some(x => (x.read > 0 || x.fl.includes("read:rg")) && !at(x, rgPart)) && eye.rel <= Math.round(rgPart - X) + 60 && lr.rel <= Math.round(rgPart - X) + 60,
+        `38${v}: rg's read of ${Q} (rg ${v === "b" || v === "n" || v === "e" ? "just born" : "grown"}) counted and listed no sooner than rg's own part (+${Math.round(rgPart - X)} ms), and by the frame after (ececf260: ${say(seen)})`);
+      if (v === "g" || v === "b") assert(pen && lw && pen.rel <= Math.round(sshPart - X) + 60 && lw.rel === pen.rel && pen.rel < Math.round(rgPart - X), `38${v}: ssh's write of ${Q} counted and listed with ssh's part (+${Math.round(sshPart - X)} ms), not held for rg's (+${Math.round(rgPart - X)}) (ececf260: ${say(seen)})`);
+      if (fileRow) { const off = seen.filter(x => (x.read > 0) !== x.ic.includes("eye:rg") || x.fl.includes("read:rg") !== x.ic.includes("eye:rg")); assert(!off.length, `38${v}: on a file row, 👁 counts rg's read and the files Inspector lists it exactly while the row draws rg's eye (ececf260: ${say(off)})`); }
+    }
+    noErrors(w);
+  }
+  pass("38: each process's touch of a file counted and listed from its own part of the file's row (lens.js litEntry, flow.js partsOf): an older toucher's touch riding on the newest's ripple from its own part, a file whose own touch lit not held for a later batch, a newer toucher's touch in the next picture not let go at the part first seen, a file row's read with its eye; the touches lit before kept");
 }
 
 console.log(`\n${passed} passed`);

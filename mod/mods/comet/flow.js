@@ -269,6 +269,14 @@ export const arrOf = r => r.first ?? r.start + RIPPLE_MS;
 export const minT0 = (a, b) => a == null || b == null ? undefined : Math.min(a, b);
 export const ownAt = r => r.own ?? arrOf(r);
 export const alsoAt = (r, a) => a.at ?? arrOf(r);
+// ((FIX-2Cs, items 1-3) When a touch at T lights, of a process whose parts of a row still to come are PARTS (Flow.partsOf):
+// the latest of those whose batch reaches back to it (its `t0` no later than T; unknown: every touch), null once it has lit.)
+export function partLit(parts, t) {
+  if (parts === null) return null;
+  let at = null;
+  for (const p of parts) if (!(p.t0 > t) && !(at >= p.at)) at = p.at;
+  return at;
+}
 export function lastOf(r) {
   let t = ownAt(r);
   if (r.also) for (const a of r.also) { const x = alsoAt(r, a); if (x > t) t = x; }
@@ -374,6 +382,7 @@ export class Flow {
     this.kl = {}; this.sid = undefined;
     this.drawnIds = undefined; this.drawnTk = undefined; this.takeIds = undefined; this.takeTk = undefined; this.turn = null;
     this.parked.clear(); this.parkedR = null; this.waitBy.clear(); this.lightBy.clear(); this.drawnKnown = null; this.handed = null; this.backT = null; this.litWas = null; this.drawnAt = undefined;
+    this.epoch = (this.epoch ?? 0) + 1;
   }
   // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) Another space shown, or the shown one's picture gone (main.js follow, fail):
   // the layout taken and the picture it was of let go with the rest (clear), so nothing holds the old space's layout and
@@ -386,6 +395,8 @@ export class Flow {
    * cap: the most cables drawn (CABLES_MOST with the Safety limit on; absent: every one), keep: the ids that always keep
    * theirs (the one pointed at, the one picked)}. */
   take(L, pic, now, o = {}) {
+    // ((FIX-2Cs, item 5) EPOCH: a take or a clear since (main.js litMerge keeps its answers within one).)
+    this.epoch = (this.epoch ?? 0) + 1;
     if (!L || L.mode !== "tree" || !pic) { this.clear(); if (L && L.mode === "tree") L.circles = []; return; }
     // (The heads where they are now on their old targets, the waits run out by now.)
     this.step(now);
@@ -861,23 +872,6 @@ export class Flow {
     if (l != null && l > now) for (const id of this.lightBy.get(key) ?? []) out.add(id);
     return out;
   }
-  /** ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1) When process ID's part of row KEY lights (ms, later than NOW), or null when it
-   * has none still to come: its own ripple's (ownAt), a ripple's that stands for its touch (alsoAt), a light it holds
-   * (lights: one time a row, its holders lightBy; a wait to show it holds comes no later than its part). A file folded in a folder row is counted and
-   * listed by its own last toucher's part of that row (main.js pathWaits, filesFollow), not by the row's last (lightAt): on
-   * his reel the chips counted the comet-dev state folder's files by its newest process alone while its parts lit apart. */
-  partAt(key, id, now = this.now) {
-    let t = null;
-    const later = x => { if (x > now && !(t >= x)) t = x; };
-    for (const r of this.ripples) {
-      if (r.key !== key || r.mid) continue;
-      if (r.by === id) later(ownAt(r));
-      else if (r.also) for (const a of r.also) if (a.id === id) later(alsoAt(r, a));
-    }
-    const l = this.lights.get(key);
-    if (l != null && this.lightBy.get(key)?.has(id)) later(l);
-    return t;
-  }
   /** ((FIX-2Cp, item 2; REV-FIX-2Cm's issue 2, probe 104) Whether process ID's touch of row KEY at T has lit by NOW: no part
    * of ID still to come stands for it (its ripple's own, or a touch a ripple stands for, whose batch reaches back to T: its
    * `t0`, the oldest touch it stands for; none known: every one), nor a light or a wait ID holds there (one time a row: taken
@@ -892,6 +886,22 @@ export class Flow {
     if (this.lights.get(key) > now && this.lightBy.get(key)?.has(id)) return false;
     if (this.waiting.get(key) > now && this.waitBy.get(key)?.has(id)) return false;
     return true;
+  }
+  /** ((FIX-2Cs, items 1-3) Process ID's parts of row KEY still to come at NOW ([{at, t0}], null: none), touchLit's: its
+   * ripple's own part, a part a ripple carries for it (each with the start of the batch it stands for, `t0`: undefined, every
+   * touch), a light or a wait it holds there (every touch). Its touch at T lights at the latest of those standing for it
+   * (partLit), so each file folded in a folder, each process's touch of a file, is counted and listed from its own part. */
+  partsOf(key, id, now = this.now) {
+    let out = null;
+    for (const r of this.ripples) {
+      if (r.key !== key || r.mid) continue;
+      if (r.by === id) { const o = ownAt(r); if (o > now) (out ??= []).push({ at: o, t0: r.t0 }); }
+      if (r.also) for (const a of r.also) if (a.id === id) { const x = alsoAt(r, a); if (x > now) (out ??= []).push({ at: x, t0: a.t0 }); }
+    }
+    const l = this.lights.get(key), w = this.waiting.get(key);
+    if (l > now && this.lightBy.get(key)?.has(id)) (out ??= []).push({ at: l, t0: undefined });
+    if (w > now && this.waitBy.get(key)?.has(id)) (out ??= []).push({ at: w, t0: undefined });
+    return out;
   }
   /** ((FIX-2Cm, item 3) The rows whose parts light apart at NOW (a Set of keys, or null): a ripple on its way whose parts'
    * lights aren't all one, or a row's light kept for another process than its ripple's at another time. Until the last
