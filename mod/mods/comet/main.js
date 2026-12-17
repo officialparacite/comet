@@ -3205,6 +3205,8 @@ export class Monitor {
     const P = this.list.places(false);
     rowsWarm(P, this.list.geo());
     this.lifeEnds();
+    // ((FIX-2Cw, item 1b) And the rows whose part can end before them, for the first render's part-end timer (lifeNext).)
+    if (this.pic && Array.isArray(this.L.rows)) this.partCands(this.L);
     return true;
   }
   // ((BUSY-2Cd) A spell without frames marked for the rows, each time the loop marks hidSpell (a pane off screen, a hidden
@@ -5617,11 +5619,34 @@ export class Monitor {
     const w = this.waitPartNext(L), k0 = this.livePartNext(L);
     return w !== null && !(k0 !== null && k0 <= w) ? w : k0;
   }
+  // ((FIX-2Cw, item 1b) Its lights read over partCands' rows alone, the rows with two kinds or more: the scan of every row of
+  // the layout (6,221 on his reel at cut 2's moment with Busy folders open, 42 passing the scan's first test, 8 with two kinds)
+  // was ~0.9-2.4 ms of the WorldPart's first render back in node (FIX-2Cu's probe), and is made by warmRows now, outside the
+  // renders. The same answer, from the same lights at the same call.)
   livePartNext(L) {
     const M = this.partNextFor ??= new WeakMap(), k = M.get(L);
     if (k !== undefined) return k;
-    const lit = this.litFn(), now = Number(L.now), floor = floorFor(L.floor, now), life = lifeMs(L), lens = L.lens ?? null, KT = [0, 0, 0, 0];
+    const C = this.partCands(L), lit = this.litFn(), now = Number(L.now), floor = floorFor(L.floor, now), life = lifeMs(L);
     let at = Infinity;
+    for (let i = 0; i < C.length; i += 5) {
+      const p = C[i];
+      let end = -Infinity, first = Infinity;
+      // ((FIX-2Cw, item 2) The floor by each part's light.)
+      for (let j = i + 1; j < i + 5; j++) { const t = C[j]; if (!(t > -Infinity)) continue; const l = lit(p, t); if (!(l > floor)) continue; const x = l + life; if (x > end) end = x; if (x > now && x < first) first = x; }
+      if (first < end && first < at) at = first;
+    }
+    const out = at < Infinity ? at : null;
+    M.set(L, out);
+    return out;
+  }
+  /** ((FIX-2Cw, item 1b) Layout L's live file rows whose entry in the picture (through L's lens: lens.js lensEntry) has two
+   * kinds or more with a time (lens.js kindTimesOf), flat [path, its four kinds' times, ...]: the only rows whose part can end
+   * before the row does (livePartNext; a row of one kind ends with it). Kept a layout and a picture, made outside the renders
+   * by warmRows (BUSY-2Cb's way for the rows' ends), else by the first livePartNext. No lights: those are read when asked. */
+  partCands(L) {
+    const M = this.partCandsFor ??= new WeakMap(), k = M.get(L);
+    if (k !== undefined && k.pic === this.pic) return k.list;
+    const lens = L.lens ?? null, KT = [0, 0, 0, 0], list = [];
     for (const r of L.rows) {
       if (r.kind !== "file" || !r.live || !Array.isArray(r.members)) continue;
       const p = r.members[0], e0 = picEntry(this.pic, p), who = e0?.who;
@@ -5629,14 +5654,10 @@ export class Monitor {
       const e = lens && e0 ? lensEntry(e0, lens) : e0;
       if (!e) continue;
       kindTimesOf(e, KT);
-      let end = -Infinity, first = Infinity;
-      // ((FIX-2Cw, item 2) The floor by each part's light.)
-      for (let j = 0; j < 4; j++) { if (!(KT[j] > -Infinity)) continue; const l = lit(p, KT[j]); if (!(l > floor)) continue; const x = l + life; if (x > end) end = x; if (x > now && x < first) first = x; }
-      if (first < end && first < at) at = first;
+      if ((KT[0] > -Infinity) + (KT[1] > -Infinity) + (KT[2] > -Infinity) + (KT[3] > -Infinity) > 1) list.push(p, KT[0], KT[1], KT[2], KT[3]);
     }
-    const out = at < Infinity ? at : null;
-    M.set(L, out);
-    return out;
+    M.set(L, { pic: this.pic, list });
+    return list;
   }
   /** ((FIX-2Cw, item 1; REV-FIX-2Cs's Medium; the lead's call, Dec 17: nothing holds a dead part) The first end after layout
    * L's clock of a part a waiting file row is drawn with (its last-drawn record's parts: treedraw.js livingWas leaves the dead

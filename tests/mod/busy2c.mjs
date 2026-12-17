@@ -168,7 +168,9 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
 // spell's flow stepped and its layout's rows' work done in the loop's wakes, the flow's first steps' in their own turns:
 // main.js unseenMark, flowRowsShow), the move back is taken at once as an unseen one (rowmove.js unseenTo) and no render
 // draws a row on its way; every row of what's built drawn at its place. With Busy folders open off the same spell marks
-// nothing (unseenTo -Infinity) and nothing is taken at once as unseen.
+// nothing (unseenTo -Infinity) and nothing is taken at once as unseen. ((FIX-2Cw, item 1b) Nor does its rows' render look
+// through the layout's rows for the parts' ends (main.js partCands, made by warmRows in the spell's turns): that pass was
+// 0.9-2.4 ms of the WorldPart's first render back in node on his reel (6,221 rows; FIX-2Cu's probe); fails on 94de29d4.)
 {
   const m = pane.monitor, TDm = await import(modFile("treedraw")), WIN = 1000, mv4 = m.list.rowMove;
   let shownNow = true, K4 = N + 1;
@@ -183,7 +185,7 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
   const spell = async (busy, SPELL = 6000, how = "off", turn = false) => {
     S.setShared("comet.show.busy", busy);
     for (let i = 0; i < 12; i++) await serve();
-    const seen = { placesIn: 0, idxIn: 0, endsCold: 0, wayMost: 0, unseen: 0, renders: 0, marks: [], jumps: 0, rows: 0 };
+    const seen = { placesIn: 0, idxIn: 0, endsCold: 0, partsCold: 0, wayMost: 0, unseen: 0, renders: 0, marks: [], jumps: 0, rows: 0 };
     const onceS = mv4.onceN;
     shownNow = false; if (how === "off") S.setShared("layout", "comet");
     // (A picture just after: the ask out when it went is answered, so a layout is taken off screen.)
@@ -198,6 +200,9 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
     const watch = f => function (cx) {
       const i0 = TDm.FB2?.idx, k0 = this.list.kindsMemo ?? null, n0 = k0?.size ?? 0, first = f === dw && seen.renders === 0;
       if (this.L?.mode === "tree" && this.lifeFnL !== this.L) seen.endsCold++;
+      // ((FIX-2Cw, item 1b) The rows whose part can end before them, made before the rows' render.)
+      // (A build with parts' ends at all: main.js livePartNext, FIX-2Cs's.)
+      if (f === dw && typeof this.livePartNext === "function" && this.L?.mode === "tree" && Array.isArray(this.L.rows) && this.pic && this.partCandsFor?.get?.(this.L)?.pic !== this.pic) seen.partsCold++;
       try { return f.call(this, cx); } finally {
         if (TDm.FB2?.idx !== i0) seen.idxIn++;
         if (first) seen.kindsMiss = this.list.kindsMemo === k0 ? (k0?.size ?? 0) - n0 : -1;
@@ -217,7 +222,7 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
     shownNow = true; if (how === "off") S.setShared("layout", "ram"); S.call(pane, "event", cx => cx.notify());
     try {
       await draw4(16);
-      seen.first = { placesIn: seen.placesIn, idxIn: seen.idxIn, endsCold: seen.endsCold, wayMost: seen.wayMost, renders: seen.renders, unseen: mv4.onceN - onceS, which: mv4.onceLast?.which ?? null };
+      seen.first = { placesIn: seen.placesIn, idxIn: seen.idxIn, endsCold: seen.endsCold, partsCold: seen.partsCold, wayMost: seen.wayMost, renders: seen.renders, unseen: mv4.onceN - onceS, which: mv4.onceLast?.which ?? null };
       await draw4(16);
       seen.afterFirst = mv4.unseenTo;
       while (w.h.clock - back < WIN) await draw4(16);
@@ -245,8 +250,9 @@ pass(`2: ${reel}: drawWorld at most ${W.ms.toFixed(2)} ms (then ${W.next.toFixed
   const on = await spell(true), dark = await spell(true, 6000, "frameless"), off = await spell(false), turned = await spell(true, 6000, "off", true);
   if (w.h.errors.length) throw w.h.errors[0];
   const say1 = s => `${JSON.stringify(s.first)}`;
-  const say = s => `${s.renders} rows' renders: places made by renders ${s.placesIn}, rows' indexes ${s.idxIn}, renders finding the row ends not worked out ${s.endsCold}, rows on their way at most ${s.wayMost}, moves taken at once ${s.unseen} (last: ${s.last}), ${s.jumps} rows drawn at their places at once`;
+  const say = s => `${s.renders} rows' renders: places made by renders ${s.placesIn}, rows' indexes ${s.idxIn}, renders finding the row ends not worked out ${s.endsCold}, rows' renders finding the parts' rows not worked out ${s.partsCold}, rows on their way at most ${s.wayMost}, moves taken at once ${s.unseen} (last: ${s.last}), ${s.jumps} rows drawn at their places at once`;
   assert(on.first.renders > 0 && on.first.placesIn === 0 && on.first.idxIn === 0 && on.first.endsCold === 0, `back on screen, the first frame's renders made no places, rows' index or row ends (${say1(on)})`);
+  assert(on.first.partsCold === 0 && dark.first.partsCold === 0, `back on screen, the first frame's rows' render looked through no layout's rows for the parts' ends (main.js partCands: ${on.first.partsCold} renders off screen, ${dark.first.partsCold} frameless; 94de29d4: livePartNext's pass over every row inside the render)`);
   assert(on.first.wayMost === 0, `back on screen, the first frame draws no row on its way (${say1(on)}; ad6286a1: a glide from the places drawn before the spell)`);
   assert(on.kindsMiss === 0 && dark.kindsMiss === 0, `the first rows' render back worked out no row's kinds (list.js kindsOf: ${on.kindsMiss} off screen, ${dark.kindsMiss} frameless; -1: a new picture's)`);
   assert(on.fnow !== null && on.fnow <= 2600 && off.fnow >= 6000, `off screen, the pane's flow stepped at its loop's wakes with Busy folders open on (${on.fnow} ms behind at its return), not off (${off.fnow} ms behind)`);
