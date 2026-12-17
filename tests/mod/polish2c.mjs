@@ -35,7 +35,8 @@
 //   unfold    ((POLISH-2Cf) a files row whose tree row changes (its folder opened) at its new row's life at once (life.js lifeOf);
 //   long      ((POLISH-2Cg, item 4) back after a spell longer than Row life with a picture waiting (comet-core slow to answer):
 //             until the take, no count the pane draws counts a row whose life ran out, and such a row is drawn dead (its
-//             bulb's end, still);
+//             bulb's end, still); ((FIX-2Co2) "held": rows whose life runs out while his wheel holds the death's layout on
+//             the layout drawn back, drawn dead as each ends and out of the counts (main.js lifeTimer's hold, deadDraw);
 //   counts    ((POLISH-2Cf, the lead's item 6) a docked pane's kind chips, ⚠ chip and files strip's count with its rows from the
 //             first frame back, the lights come while it was away (main.js drawnAgain, awayDraw); ((POLISH-2Cg) after a look
 //             away none of the copy's checks saw, as a pane that stayed drew them (main.js offSeen);
@@ -1506,6 +1507,74 @@ if (on("long")) {
   assert(took !== null && took >= 900, `(the take came ${took === null ? "never" : `+${took} ms`} after the return, comet-core 1.1 s slow)`);
   assert.deepEqual(bad.slice(0, 6), [], `after 30 s away with a picture waiting, from the first frame back to the take (+${took} ms) nothing counted live that's drawn dead, no dead row lit or flickering (${bad.length} off)`);
   pass(`back after 30 s away (Row life 10 s) with a picture waiting, comet-core answering 1.1 s late: from the first frame back to the take at +${took} ms the strip draws ${[...new Set(seen)].join(" then ")} (before the spell ${JSON.stringify(before)}), and every row whose life ran out is drawn dead, at its bulb's end and still`);
+  // ((FIX-2Co2, item 5; REV-POLISH-2Cf's Low 6) "held": rows whose life runs out on the layout drawn back while his wheel over
+  // the tree holds their death's layout (a gesture; a staged take holds it the same way: main.js lifeTimer's hold, deadDraw).
+  // Back 0.3 s before the first of nvim's files ends, he wheels the tree (it fits: nothing scrolls) every 100 ms for 1.5 s,
+  // the ends of four of its files falling in it. At every 16 ms frame from the first frame back to the hold's end: each row
+  // and files row whose life ran out 40 ms ago or more (a death's layout's LIFE_PAST and two frames) is drawn dead (its
+  // bulb's end, still) or gone, the strip counts only the files whose rows live as of now, and the tree is drawn again about
+  // once a death, not at every frame; once the hold ends the death's layout comes. ececf260 drew nothing in the hold (the
+  // timer waiting was a dying window's or a bulb's loop, and kept its "no death" through it): the rows flickered past their
+  // ends, counted, until the hold ended.)
+  {
+    const SRC = Array.from({ length: 6 }, (_, i) => `src/f${i}.rs`);
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k, k === 6)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    await w.lights();
+    for (let i = 0; i < 10; i++) await w.frame(50);
+    const before = drawnOf(w), endOf = p => { const k = m.L?.rowOf?.get(p); return k == null ? undefined : m.lifeEnds()?.get(k); };
+    const ENDS = new Map(SRC.map(p => [p, endOf(p)])), E = [...ENDS.values()].sort((a, b) => a - b), E1 = E[0], back = E1 - 300, holdEnd = E1 + 1200;
+    assert(Number(before.write) === 6 && before.files === "7" && E.every(Number.isFinite), `(held) (nvim's six files and cat's .env counted, each file's row with an end: ${JSON.stringify(before)})`);
+    assert(back - m.now() > 1000 && E.filter(e => e > back && e < holdEnd - 100).length >= 4, `(held) (a spell of a second or more, and four ends in the hold: ${E.map(e => Math.round(e - back)).join(", ")} ms after the return)`);
+    H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
+    S.call(w.root, "event", cx => cx.notify());
+    while (m.now() < back) { await S.settle(); await S.advance(Math.max(1, Math.min(250, back - m.now()))); await S.settle(); }
+    assert.equal(m.hidSpell, true, "(held) (the spell marked)");
+    // (Back: the first frame, Herdr's size told again; his wheel at once and every 100 ms, 16 ms frames.)
+    H().spaces = [riftSpace()];
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    w.draw();
+    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    const L0 = m.L, WV = m.mapPart?.world?.view, wr0 = H().renders.get(WV) ?? 0, t0 = m.now(), bad = [], strips = [];
+    const wheel = () => w.fire(w.byId("map-scroll"), "on_scroll_wheel", { position: { x: 300, y: 300 }, local_position: { x: 200, y: 200 }, modifiers: {}, delta: { x: 0, y: 3 } });
+    const judge = () => {
+      const now = m.now(), t = w.tree(), ends = m.lifeEnds(), L = m.L, tag = `+${Math.round(now - t0)} ms`, d = drawnOf(w);
+      if (strips.at(-1) !== JSON.stringify(d)) strips.push(JSON.stringify(d));
+      for (const nd of t.all) {
+        const id = String(S.idOf(nd) ?? "");
+        if (!id.startsWith("life:")) continue;
+        const files = w.ancestors(nd, t).some(u => S.idOf(u) === "files-list"), key = files ? L?.rowOf?.get(id.slice(5)) : id.slice(5), r = key == null ? null : L?.row?.get(key), e = key == null ? undefined : ends?.get(key);
+        if (!r || !LF.lives(r) || !(r.ticks > 0) || !(now - e >= 40)) continue;
+        const lv = opv(nd, "opacity"), loops = (nd.kidsResolved ?? nd.kids ?? []).some(k => k && typeof k === "object" && (k.ops ?? []).some(o => o[0] === "loop"));
+        if (lv > LF.DIE_FRAC * LF.LIFE_LOW + 1e-6 || loops) bad.push(`${tag}: ${files ? "files row" : "row"} ${id.slice(5)} dead ${Math.round(now - e)} ms drawn at ${Number(lv).toFixed(3)}${loops ? " flickering" : ""}`);
+      }
+      // (The strip, away from an end's 40 ms: each kind's files whose rows live as of now.)
+      if ([...E, endOf(ENV)].some(e => now - e >= 0 && now - e < 40)) return;
+      const alive = p => !(endOf(p) <= now), want = { write: String(SRC.filter(alive).length), files: String(SRC.filter(alive).length + (alive(ENV) ? 1 : 0)), read: alive(ENV) ? "1" : "0" };
+      for (const [k, v] of Object.entries(want)) if (d[k] !== v) bad.push(`${tag}: the strip's ${k} ${d[k]} where ${v} files' rows live`);
+    };
+    judge();
+    let last = -Infinity;
+    while (m.now() < holdEnd) {
+      if (m.now() - last >= 100) { wheel(); last = m.now(); }
+      await w.frame(16);
+      assert(m.L === L0 && m.gesture(), `(held) (+${Math.round(m.now() - t0)} ms: his wheel holds the death's layout: the layout drawn back still drawn)`);
+      judge();
+    }
+    const drawnIn = (H().renders.get(WV) ?? 0) - wr0, died = new Set(E.filter(e => e > t0 && e <= m.now() - 40).map(Math.round)).size;
+    let after = null;
+    for (let i = 0; i < 60 && after === null; i++) { await w.frame(16); if (m.L !== L0) after = m.now() - last; }
+    noErrors(w);
+    assert.deepEqual(bad.slice(0, 6), [], `(held) from the first frame back through his ${Math.round(holdEnd - t0)} ms wheel, each row whose life ran out drawn dead within 40 ms of its end and the strip counting only the files whose rows live (${bad.length} off)`);
+    assert(drawnIn <= died + 2, `(held) the tree drawn again ${drawnIn} times in the hold, for ${died} times a row's life ran out (about once each, not at every frame)`);
+    assert(after !== null && after <= 600, `(held) the death's layout ${after === null ? "never came" : `came ${Math.round(after)} ms after his last wheel`} (within 600 ms)`);
+    const gone = SRC.filter(p => ENDS.get(p) <= m.now()), still = gone.filter(p => { const r = m.L.row.get(m.L.rowOf.get(p)); return r && LF.lives(r) && r.ticks > 0; });
+    assert.deepEqual(still, [], `(held) the death's layout lays the dead rows out (${gone.join(", ")}): none living`);
+    pass(`(FIX-2Co2) rows whose life runs out on the layout drawn back while his wheel holds their death's layout: ${died} ends in a ${Math.round(holdEnd - t0)} ms wheel, each row drawn dead within 40 ms of its end, the strip ${strips.join(" then ")}, the tree drawn ${drawnIn} times in the hold; the death's layout ${Math.round(after)} ms after his last wheel`);
+  }
 }
 
 // ---- unfold: a files row whose tree row changes takes its new row's life at once (REV-POLISH-2Cd's issue 1, his reel) -------

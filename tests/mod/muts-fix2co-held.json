@@ -1,0 +1,38 @@
+[
+ [
+  "FOH-0 comment only (must survive)",
+  "main.js",
+  "      // at the next row's end, 250 ms at most.)\n",
+  "      // at the next row's end, 250 ms at the most.)\n"
+ ],
+ [
+  "FOH-1 the hold draws the dead rows only when the timer waiting was a death's (ececf260's rule: a dying window's or a bulb's loop's timer kept its \"no death\" through the hold)",
+  "main.js",
+  "        if (this.deadOnBack(BACK_DEAD.get(this.L) ?? -Infinity)) {",
+  "        if (death && this.deadOnBack(BACK_DEAD.get(this.L) ?? -Infinity)) {"
+ ],
+ [
+  "FOH-2 the hold looks again every 250 ms, not at the next row's end (a row dying in it flickers up to 250 ms past its end, counted)",
+  "main.js",
+  "BACK_LAYOUTS.has(this.L) ? Math.min(250, this.endNext() + LIFE_PAST) : 250, death);",
+  "250, death);"
+ ],
+ [
+  "FOH-3 the dead rows drawn at every look of the hold (the rows' render arms a death's timer at once: the tree drawn at every frame of it)",
+  "main.js",
+  "        if (this.deadOnBack(BACK_DEAD.get(this.L) ?? -Infinity)) {",
+  "        if (this.deadOnBack()) {"
+ ],
+ [
+  "FOH-4 a row dead since the last draw not told from one dead before it (every look draws them again)",
+  "main.js",
+  "if (e <= now && e > since) return true;",
+  "if (e <= now) return true;"
+ ],
+ [
+  "FOH-5 the next end taken as the last one's (the hold's next look 250 ms on)",
+  "main.js",
+  "if (e > now && e < next) next = e; }\n    return next - now;",
+  "if (e > now && e < next) next = Infinity; }\n    return next - now;"
+ ]
+]

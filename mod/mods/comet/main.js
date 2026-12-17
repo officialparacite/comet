@@ -532,6 +532,8 @@ const LIFE_LAYERS = Object.freeze(["rows", "meters", "files"]);
 // ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) The layouts drawn on a first frame back (drawnAgain): laid out before the pane came
 // back, their rows' levels are as old as they are. Held weakly: a layout gone is let go with it.)
 const BACK_LAYOUTS = new WeakSet();
+// ((FIX-2Co2, item 5) A layout drawn back -> when lifeTimer's hold last drew its dead rows (deadDraw).)
+const BACK_DEAD = new WeakMap();
 
 export class Monitor {
   constructor(cx) {
@@ -5546,13 +5548,21 @@ export class Monitor {
   }
   // ((POLISH-2Cg, item 4) Whether the layout drawn is one drawn on a first frame back (BACK_LAYOUTS) with a row whose life has
   // run out by now (its end, the lights taken: lifeEnds), which it draws dead until its death's layout or the next take.)
-  deadOnBack() {
+  // ((FIX-2Co2, item 5) SINCE: a row whose life ran out after that time only.)
+  deadOnBack(since = -Infinity) {
     const L = this.L;
     if (L?.mode !== "tree" || !BACK_LAYOUTS.has(L)) return false;
     const ends = this.lifeEnds(), now = this.now();
     if (!ends) return false;
-    for (const r of L.rows ?? []) if (lives(r) && r.ticks > 0 && ends.get(r.key) <= now) return true;
+    for (const r of L.rows ?? []) if (lives(r) && r.ticks > 0) { const e = ends.get(r.key); if (e <= now && e > since) return true; }
     return false;
+  }
+  // ((FIX-2Co2, item 5) The time to the next end of a row living on its ticks on the layout drawn (ms; Infinity: none).)
+  endNext() {
+    const L = this.L, ends = L?.mode === "tree" ? this.lifeEnds() : null, now = this.now();
+    let next = Infinity;
+    if (ends) for (const r of L.rows ?? []) if (lives(r) && r.ticks > 0) { const e = ends.get(r.key); if (e > now && e < next) next = e; }
+    return next - now;
   }
   // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back whose death's layout waits: the rows, meters and files rows
   // drawn again (those whose life ran out drawn dead: life.js lifeOf), the files Inspector's rows described again without
@@ -5577,7 +5587,17 @@ export class Monitor {
       // (LAG: not during a drag, a wheel or a pinch of the map ((S2A) or a scroll of the list): a little later.)
       // ((POLISH-2Cg, item 4) A death's layout waiting so on a layout drawn on a first frame back (a take staged first, as the
       // gate's after its 180 s spell): the rows whose life ran out drawn dead now and the counts without them (deadDraw).)
-      if (this.gesture() || this.stagingNow()) { if (death && BACK_LAYOUTS.has(this.L)) this.deadDraw(cx); this.lifeTimer(cx, 250, death); return; }
+      // ((FIX-2Co2, item 5; REV-POLISH-2Cf's Low 6) Whichever timer waited when the hold began: as often a row's dying window or
+      // its bulb's next loop as a death, and it kept its "no death" through the hold, so a row dying in it (his wheel over the
+      // tree just after a return) flickered past its end, counted, until the hold ended. Each look now asks the layout: the
+      // rows whose life ran out since the last such draw drawn dead (once: the rows' render arms a death's timer at once
+      // while one is past its end, so drawing at every death's look drew the tree every frame of the hold), and the next look
+      // at the next row's end, 250 ms at most.)
+      if (this.gesture() || this.stagingNow()) {
+        if (this.deadOnBack(BACK_DEAD.get(this.L) ?? -Infinity)) { BACK_DEAD.set(this.L, this.now()); this.deadDraw(cx); }
+        this.lifeTimer(cx, BACK_LAYOUTS.has(this.L) ? Math.min(250, this.endNext() + LIFE_PAST) : 250, death);
+        return;
+      }
       // ((S2C) In stages when heavy: relaySoon.)
       if (death) { this.lifeAfter = this.now(); this.deathAt = Date.now(); this.relaySoon(cx); }
       else { this.canvas.redraw({ world: true }, cx); if (this.filesPart) this.filesRedraw(); }

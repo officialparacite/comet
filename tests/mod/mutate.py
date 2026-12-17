@@ -534,6 +534,10 @@ LIST_SUITES["muts-fix2co-refused.json"] = "cap2c.mjs"
 # ((FIX-2Co, its survey of the stub's rules) A lone pane's ✕ (it stays, showing nothing) ends its loop's generation and lets its
 # space's Feed go (nav.js closeMine), so an answer on its way is never drawn: cap2c.mjs 45 (c), (e).)
 LIST_SUITES["muts-fix2co-lonex.json"] = "cap2c.mjs"
+# ((FIX-2Co2, item 5; REV-POLISH-2Cf's Low 6) Rows whose life runs out on a layout drawn back while a hold (his wheel, a staged
+# take) holds their death's layout: drawn dead as each ends whatever timer waited, the tree drawn once a death (main.js
+# lifeTimer's hold, deadOnBack, endNext): polish2c.mjs (POLISH_ONLY=long, "held").)
+LIST_SUITES["muts-fix2co-held.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

@@ -36,9 +36,9 @@
   ""
  ],
  [
-  "PL-6 a death's layout waiting on a staged job draws nothing meanwhile (rows dying in that wait counted live)",
+  "PL-6 a death's layout waiting on a staged job draws nothing meanwhile (rows dying in that wait counted live) ((FIX-2Co2) re-aimed at the hold's draw, now asked of the layout at each look: polish2c \"long\"'s \"held\" kills it)",
   "main.js",
-  "if (death && BACK_LAYOUTS.has(this.L)) this.deadDraw(cx); this.lifeTimer(cx, 250, death); return; }",
-  "this.lifeTimer(cx, 250, death); return; }"
+  "        if (this.deadOnBack(BACK_DEAD.get(this.L) ?? -Infinity)) { BACK_DEAD.set(this.L, this.now()); this.deadDraw(cx); }\n",
+  ""
  ]
 ]
