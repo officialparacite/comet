@@ -1,0 +1,6 @@
+[
+ ["FVT-0 comment only (must survive): treeFollowHint's note on a list that fits", "main.js", "  // (treeFollow: such a list can't wait), so its words offer no click: they ended \"stop following\", which the click no", "  // (treeFollow: such a list can't wait), so its words offer no click: they ended in \"stop following\", which the click no"],
+ ["FVT-1 a list that fits given the long list's words (ea40ade5's: \"click  stop following\", which its click no longer does)", "main.js", "    if (!this.list.scroll.waits && !(this.list.scroll.max > 0)) return { text: FOLLOW_FITS };\n", ""],
+ ["FVT-2 the words for a list that fits still offering the click", "main.js", "    if (!this.list.scroll.waits && !(this.list.scroll.max > 0)) return { text: FOLLOW_FITS };", "    if (!this.list.scroll.waits && !(this.list.scroll.max > 0)) return { text: FOLLOW_FITS, click: \"stop following\" };"],
+ ["FVT-3 the fit test the wrong way round (a list longer than the pane told the whole list is in view)", "main.js", "    if (!this.list.scroll.waits && !(this.list.scroll.max > 0)) return { text: FOLLOW_FITS };", "    if (!this.list.scroll.waits && this.list.scroll.max > 0) return { text: FOLLOW_FITS };"]
+]

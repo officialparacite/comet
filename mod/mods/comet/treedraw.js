@@ -790,7 +790,17 @@ export function listMeters(L, G, P, ui = {}) {
     // first at the life it has left now, then (a render on: rowmove.js meterDue) given its end's width on a linear transition
     // lasting until then. Its id carries that end, so a touch that renews it draws a new meter at once (the rise, a
     // flash); one id whatever its width ((R2F-b): a resize glides its left with its row).)
-    const end = Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;
+    // ((FIX-2Ck, REV-POLISH-2Cf's issue 3) Its end its row's as drawn when that's later than its layout's: a row lit by its
+    // pulse after its layout was laid out lives its Row life from that light (POLISH-2Ch's item 7, as its row is drawn), and
+    // its meter ran 23.5% short from the light until the next layout, then jumped to it. Its light-aware end (main.js
+    // lifeEnds), or, past now plus Row life (lifeEnds counts the lights still on their way: a child's pulse travelling under
+    // a folder), the end by the lights landed (UI.drawnEnd, main.js litEndsLanded): a folder by the rows under it as drawn.
+    // Never one later than now plus Row life, and only one later by more than a millisecond: a row lit before its layout has
+    // the same end worked out two ways, a hair apart on his reel's fractional times, and the meter's new id (its rounded end)
+    // made Herdr draw it anew for nothing (same2cd's reel scene: 18 of the 22 meter-frames this moved, none drawn wider).)
+    const lifeMs = (Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, le0 = lu?.ends?.get?.(r.key);
+    const le = Number.isFinite(le0) && Number.isFinite(lu?.now) && le0 > lu.now + lifeMs && typeof ui.drawnEnd === "function" ? ui.drawnEnd(r.key) : le0;
+    const end = Number.isFinite(le) && le > Number(r.ends) + 1 && Number.isFinite(lu?.now) && le <= lu.now + lifeMs ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;
     // ((MOTION-b) A row going keeps the meter drawn for it last render, running down as it was.) ((MOD-2C6d) So does a meter
     // held (WAIT): a still bar at its last goal (its layout's, a second on from it) moved it, up where no layout came for
     // seconds (an alert alone: no box loses ticks); the still bar is for one not running last render.) ((MOD-2C6e,

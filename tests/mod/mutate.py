@@ -682,6 +682,30 @@ LIST_SUITES["muts-polish2cg-glide.json"] = "polish2c.mjs"
 # ((POLISH-2Ch, the lead's item 7) A row lit by its pulse after its layout drawn by its light's end (life.js lifeOf's `lit`,
 # main.js lifeUi's ends0): polish2c.mjs (POLISH_ONLY=lit).
 LIST_SUITES["muts-polish2cg-lit.json"] = "polish2c.mjs"
+# ((FIX-2Ck, PC-2Ce's Q2) A staged commit takes the flow at its own time (main.js stageCommit, relayCommit: this.now(), not
+# St.base): fix2ck.mjs (FIX2CK_ONLY=flow).)
+LIST_SUITES["muts-fix2ck-flow.json"] = "fix2ck.mjs"
+# ((FIX-2Ck, PC-2Ce's Q3) The cable cap worked out again as cables drop (flow.js step: wire while some are held back), so the
+# +N pill counts what the cap holds back now and goes with its cables: fix2ck.mjs (FIX2CK_ONLY=pill).) ((FIX-2Cv5, item 1)
+# FP-3 went to muts-fix2cv-retired.json, with why: with no firm one waiting, step's recount lets nothing in and counts
+# nothing, so letting the pill go at the first drop changes nothing.)
+# ((FIX-2Cv6, item 4) FP-4: counted only till its rest, the burst's runs gone from the +N with their rows still lit. FP-1 and
+# FP-2 (step's recount at a drop removed or put off) went to muts-fix2cv-retired.json, with why: the +N no longer changes at a
+# drop.) ((FIX-2Cv7, item 1; the lead's call) The +N counts a held-back process only while the cap is on and its cable would
+# still be drawn with no cap (flow.js wire: NO_CAP, endSeen), the Safety limit turned off lets it go in the next frame and the
+# pill's words follow its count at a step (main.js capOff, capSeen): FP-4 re-aimed (till its rest alone, no fade, no end),
+# FP-5..11 (FIX2CK_ONLY=pill: (a), (a2), (c), (d)). FP-1 and FP-2 are back, in muts-fix2cv-rest.json: a cut cable's drop counts
+# again (uncut (c)).)
+LIST_SUITES["muts-fix2ck-pill.json"] = "fix2ck.mjs"
+# ((FIX-2Ck, PC-2Ce's Q4) The Safety limit's words once on the hint bar, hovered words too long for the room left of them on
+# the whole line with those words aside (main.js safeStep, hintNow, drawHint; draw.js hintWhole): fix2ck.mjs (FIX2CK_ONLY=hint).)
+LIST_SUITES["muts-fix2ck-hint.json"] = "fix2ck.mjs"
+# ((FIX-2Ck, CUT-2C's patch) A new picture's rows' kinds worked out in the turn that commits it (main.js warmRows ->
+# unseenKinds), not in the first render that draws it: cut2c.mjs.)
+LIST_SUITES["muts-fix2ck-kinds.json"] = "cut2c.mjs"
+# ((FIX-2Ck, REV-POLISH-2Cf's issue 3) A lit row's meter drawn at its life from its light on (treedraw.js listMeters' end by
+# main.js litEndsLanded: the lights landed by the flow's clock): fix2ck.mjs (FIX2CK_ONLY=meter).)
+LIST_SUITES["muts-fix2ck-meter.json"] = "fix2ck.mjs"
 # ((MERGE-2M2l) The join of POLISH-2Ce's zoom with FIX-2Ch/2Cl's round: a pane on Init behind a zoomed neighbour opens
 # nothing while Init's round is to run or its close is owed (main.js loop): fix2ch.mjs 17 (z).)
 LIST_SUITES["muts-merge2m2l.json"] = "fix2ch.mjs"
@@ -775,6 +799,131 @@ LIST_SUITES["muts-fix2cz5-waitred.json"] = "polish2c.mjs"
 # drawn without red, in its last toucher's colour (main.js filesRedNow): polish2c.mjs "long" (POLISH_ONLY=long;
 # POLISH_HELD=alertend,alertendback,alertendstaged,alertendfolder,alertendtwo,alertendlong,alertendroot).)
 LIST_SUITES["muts-fix2cz5-filecolor.json"] = "polish2c.mjs"
+# ((FIX-2Cv, REV-FIX-2Ck's Medium) A new step of the Safety limit ends the last step's note, so the bar never says "off" beside
+# "on" (main.js safeStep): fix2cv.mjs (FIX2CV_ONLY=note).)
+LIST_SUITES["muts-fix2cv-note.json"] = "fix2cv.mjs"
+# ((FIX-2Cv, REV-FIX-2Ck's Low 2) The meters' memo of the rows' ends as drawn kept by layout in a WeakMap, so it holds no
+# layout the view no longer draws (main.js litEndsLanded): fix2cv.mjs (FIX2CV_ONLY=memo).)
+LIST_SUITES["muts-fix2cv-memo.json"] = "fix2cv.mjs"
+# ((FIX-2Cv, REV-FIX-2Ck's Low 3) A process the cable cap held back that has ended gets no cable later, after its rows lit
+# (flow.js wire's capOut: at a step's recount and at a take): fix2cv.mjs (FIX2CV_ONLY=late).)
+LIST_SUITES["muts-fix2cv-late.json"] = "fix2cv.mjs"
+# ((FIX-2Cv, REV-FIX-2Ck's Low 5) A note too long for the room beside the Safety limit's words gets the whole hint line while it
+# shows, those words stepping aside (main.js drawHint): fix2cv.mjs (FIX2CV_ONLY=pane).)
+LIST_SUITES["muts-fix2cv-pane.json"] = "fix2cv.mjs"
+# ((FIX-2Cv, REV-FIX-2Ck's Nit 7) A drawn cable the cap cuts for a firm one fades its whole 300 ms (flow.js wire's cut):
+# fix2cv.mjs (FIX2CV_ONLY=cut).) ((FIX-2Cv4, item 5) FIX2CV_ONLY=cut,capnum: with the firm one now waiting for the place,
+# the cut scene's staged takes no longer fall inside a cut's fade, so FVC-3 (the fade begun again at every wiring) is killed
+# by capnum's cut ones fading only down, its pictures every 100 ms.) ((FIX-2Cv5, item 1) Still cut,capnum with the firm one
+# drawn at once again: the cut scene alone lets FVC-3 survive (its staged takes, ~300 ms apart, fall outside a cut's fade).)
+LIST_SUITES["muts-fix2cv-cut.json"] = "fix2cv.mjs"
+# ((FIX-2Cv2, REV-FIX-2Cv's issue 3) A step of the Safety limit that comes on or changes ends a note that takes the whole hint
+# line beside its words, so its amber words show from its frame (main.js safeStep, noteTakesLine): fix2cv.mjs (FIX2CV_ONLY=step).)
+# ((FIX-2Cv6, item 3; REV-FIX-2Cv4's issue 3, the lead's call) Such a note now waits out the step's hold and comes back for the
+# rest of its 6 s (main.js drawHint's begun(), say()'s `at`): FVS-7..10 (FIX2CV_ONLY=step,answer,hold); FVS-1..6, aimed at the
+# end and noteTakesLine, gone, went to muts-fix2cv-retired.json, with why.)
+LIST_SUITES["muts-fix2cv-step.json"] = "fix2cv.mjs"
+# ((FIX-2Cv2, REV-FIX-2Cv's issue 7) Every hint line's words too long for the room beside the Safety limit's take the whole
+# line, those words stepping aside (main.js drawHint's line()): fix2cv.mjs (FIX2CV_ONLY=words).)
+LIST_SUITES["muts-fix2cv-words.json"] = "fix2cv.mjs"
+# ((FIX-2Cv2, REV-FIX-2Cv's issue 6; the lead's call) A process the cable cap held back, running or ended, gets a cable only
+# for a touch since, so every cable carries a touch (flow.js wire's capOut): fix2cv.mjs (FIX2CV_ONLY=empty).) ((FIX-2Cv4,
+# item 6; REV-FIX-2Cv2's Nit) Pointing at, picking and narrowing to one, and a turn bringing one back, too: FVE-5..7, the
+# review's RV2-1 and RV2-2 among them.)
+LIST_SUITES["muts-fix2cv-empty.json"] = "fix2cv.mjs"
+# ((FIX-2Cv2, REV-FIX-2Cv's issue 8) The +N pill's words name what sets the cable cap, the Safety limit's setting by its path
+# in the settings window, and fit RAM's pane (main.js hintOf's flow-capped): fix2cv.mjs (FIX2CV_ONLY=capwords).) ((FIX-2Cv5,
+# item 2) At 900 px too, and words giving the cap's most name the firm ones: FVT-6.)
+LIST_SUITES["muts-fix2cv-capwords.json"] = "fix2cv.mjs"
+# ((FIX-2Cv3, FIX-2Cv2's what's left 2; the lead's call) A step of the Safety limit that comes on or changes takes the hint line
+# from words that would take it whole beside its words, its words holding it 3 s (main.js safeStep, safeHeld, drawHint's
+# said()): fix2cv.mjs (FIX2CV_ONLY=hold).)
+LIST_SUITES["muts-fix2cv-hold.json"] = "fix2cv.mjs"
+# ((FIX-2Cv3, FIX-2Cv2's what's left 4) Settings › Map › Safety limit's words say what the code does, the cable cap that
+# follows the setting too, in the row's room (settings.js round2Rows; main.js flowTake, flow.js wire): fix2cv.mjs
+# (FIX2CV_ONLY=about).) ((FIX-2Cv5, item 2; the lead's call) And "at most 64 cables" names the firm ones the cap keeps past it
+# (an alert's, the picked, the pointed at): FVA-12..15; FVA-1..9 re-aimed at the new words, their changes as before.)
+LIST_SUITES["muts-fix2cv-about.json"] = "fix2cv.mjs"
+# ((FIX-2Cv4, REV-FIX-2Cv2's Medium) Words said after a Safety step take the hint line at once: a note and the back-on-screen
+# words (main.js drawHint's line()): fix2cv.mjs (FIX2CV_ONLY=answer). muts-fix2cv-retired.json records FVH-11 and FVH-14,
+# whose planted change is that fix now, with why: not a list mutate.py runs.)
+LIST_SUITES["muts-fix2cv-answer.json"] = "fix2cv.mjs"
+# ((FIX-2Cv4, REV-FIX-2Cv2's Medium, older) A cut cable the cap lets be again keeps its fade unless its process touched since
+# the cap left it out (flow.js wire): fix2cv.mjs (FIX2CV_ONLY=uncut).) ((FIX-2Cv5, item 1) Its scene holds rustc back at
+# cat-a's take, so step still counts again at k-61's drop: with no firm one waiting, nothing else is held back there.)
+LIST_SUITES["muts-fix2cv-uncut.json"] = "fix2cv.mjs"
+# ((FIX-2Cv4, REV-FIX-2Cv2's Low) A step's 3 s hold of the hint line counts from the first frame its words are drawn (main.js
+# hintNow, safeStep, safeHeld): fix2cv.mjs (FIX2CV_ONLY=lag).)
+LIST_SUITES["muts-fix2cv-lag.json"] = "fix2cv.mjs"
+# ((FIX-2Cv4, REV-FIX-2Cv2's Low; the lead's call) Back-on-screen words standing at a step wait out its hold and come back
+# while their minute lasts (main.js drawHint, safeStep): fix2cv.mjs (FIX2CV_ONLY=back,answer,hold: FVB-3 and FVB-4, words
+# said during a hold, by answer and hold alone). FVH-4..6 went to
+# muts-fix2cv-retired.json, with why.)
+LIST_SUITES["muts-fix2cv-back.json"] = "fix2cv.mjs"
+# ((FIX-2Cv4, REV-FIX-2Cv2's Nit; the lead's e.g.) The cap's numbers true at every frame: a cut cable fading counts as drawn,
+# not in the +N, and keeps its place; a firm one waits for it, counted meanwhile (flow.js wire's seats): fix2cv.mjs
+# (FIX2CV_ONLY=capnum). SM2-31 (muts-show2.json), whose planted change is that fix now, went to muts-fix2cv-retired.json.)
+# ((FIX-2Cv5, item 1; the lead's call) No firm one waits: it's drawn from its picture's take beside the cut one fading, its
+# touches with it; a newcomer that isn't firm still waits for a fade, counted (flow.js wire's cap order). FVX-1 (its
+# planted change the fix), FVX-4..8 (the seats loop's lines, gone) and FVX-9 (no `due`: it changes nothing) went to
+# muts-fix2cv-retired.json, with FVE-8 (muts-fix2cv-empty.json).)
+# ((FIX-2Cv6, item 4; REV-FIX-2Cv4's issue 4, the lead's call) And the +N keeps counting a held-back process while a row it lit
+# with no cable drawn lives (flow.js wire's `carried`, `unwired`): FVX-16..20 (FIX2CV_ONLY=capnum,uncut,empty: FVX-19 by
+# uncut's (b)).)
+LIST_SUITES["muts-fix2cv-capnum.json"] = "fix2cv.mjs"
+# ((FIX-2Cv6, item 1; REV-FIX-2Cv4's issue 1, older) Two alerts on one file 200 ms apart: its row and its red folder red from
+# the first alert's ripple frame (main.js partLooks: the row drawn as the processes of its own ripples lit so far did it, red
+# once an alert's has; redWaits), and a process with nothing on its way standing in for nothing: fix2cv.mjs
+# (FIX2CV_ONLY=capnum,red).)
+LIST_SUITES["muts-fix2cv-red.json"] = "fix2cv.mjs"
+# ((FIX-2Cv6, item 2; REV-FIX-2Cv4's issue 2) Words begun during a step's hold take the line at once: the search's typing words,
+# a bad pattern's and the lag's (main.js drawHint's begun(), filter.js typingAt, fail's lagAt): fix2cv.mjs
+# (FIX2CV_ONLY=begun,hold: FVG-5 the rule the wrong way round, by hold too).) ((FIX-2Cv7, item 2; REV-FIX-2Cv6's issue 3) And
+# words begun before a step that change inside its hold (filter.js typingAt at each keystroke, fail's lagAt at each change of
+# the lag's words): FVG-4 re-aimed, FVG-6 and FVG-7 (begun's badin, morein, lagin, lagio cases; FVG-3 by its focus case).)
+LIST_SUITES["muts-fix2cv-begun.json"] = "fix2cv.mjs"
+# ((FIX-2Cv7, item 1; REV-FIX-2Cv6's issues 2, 12 and 13, the lead's call) The +N falls at a counted process's rest or end plus
+# GONE_MS with no drop or take then (flow.js wire's capTill, step, moving), a raise of Row life brings no count back (the
+# floor), and a cut cable's drop counts again with nothing else held back (step's CUT): fix2cv.mjs
+# (FIX2CV_ONLY=rest,uncut,empty,capnum). FP-1 and FP-2, back from muts-fix2cv-retired.json, by uncut (c).)
+LIST_SUITES["muts-fix2cv-rest.json"] = "fix2cv.mjs"
+# ((FIX-2Cv7, item 3; REV-FIX-2Cv6's issue 4, older) A folder closed by hand that stands for an alert's file red from ⚠'s frame
+# (main.js partLooks' FOLD, redWaits' drawnRed): fix2cv.mjs (FIX2CV_ONLY=fold,red,capnum: FVF-4 by red). FVD-1 re-aimed.)
+LIST_SUITES["muts-fix2cv-fold.json"] = "fix2cv.mjs"
+# ((FIX-2Cv7, item 4; REV-FIX-2Cv6's issue 6, older) A row new to the layout (flow.js take's fresh rows) loses its last-drawn
+# record (main.js flowTake), so a row back in the tree waits drawn as nothing of its old look: fix2cv.mjs (FIX2CV_ONLY=red,
+# and FVO-3, every row's record let go at every take, by capnum and fold: FIX2CV_ONLY=red,capnum,fold).)
+LIST_SUITES["muts-fix2cv-rows.json"] = "fix2cv.mjs"
+# ((FIX-2Cv7, item 5; REV-FIX-2Cv6's issues 8 and 9, the lead's call) A note that says how something stands ends when it changes
+# (main.js say()'s STILL, noteTrue, noteWatch, noteLook: looked at only while the line and the view draw it), and one held by a
+# step comes back only with NOTE_BACK_MS left: fix2cv.mjs (FIX2CV_ONLY=ended,step,answer,hold,pane: FVY-4 by step). The lines
+# it moved re-aimed: B2Y54, G4, FXE-34, FXE-37, FVR-1, FVP-1, FVP-3, FVS-8..10, G18, R2FE16, R2FE20, TK-76, TK-85, TK-104,
+# TK-105, TK-107, TK-114 and muts.json's 16.)
+LIST_SUITES["muts-fix2cv-ended.json"] = "fix2cv.mjs"
+# ((FIX-2Cv7, item 6; REV-FIX-2Cv6's Nits 10 and 11) The lone come-back words "… · Herdr didn't close it", whole at 540 px, and
+# clear() letting go of what the old view's cables carried (flow.js carried): fix2cv.mjs (FIX2CV_ONLY=carried,step). The
+# words' entries re-aimed: CAP2CM-8, FIX2CB-9, FIX2CB-10, FIX2CF-1, FIX2CF-2.)
+LIST_SUITES["muts-fix2cv-carried.json"] = "fix2cv.mjs"
+# ((FIX-2Cv8, item 1; REV-FIX-2Cv7's issue 1, new in dbd54dbe) A row the last rows render drew keeps its last-drawn record at a
+# take that calls it new (main.js flowTake: rowmove.js `shown`), so one still drawn on its way out that the next layout brings
+# back is drawn in its last look till its new light: fix2cv.mjs (FIX2CV_ONLY=onscreen,red). FVO-0, FVO-1 and FVO-3
+# (muts-fix2cv-rows.json) re-aimed at the line it moved.)
+LIST_SUITES["muts-fix2cv-onscreen.json"] = "fix2cv.mjs"
+# ((FIX-2Cv8, item 2; REV-FIX-2Cv7's Nit 2) The Safety limit turned off takes the cap out of the flow's context at once (main.js
+# capOff), so a cut cable's drop before the relayout's take counts with no cap: fix2cv.mjs (FIX2CV_ONLY=capoff).)
+LIST_SUITES["muts-fix2cv-capoff.json"] = "fix2cv.mjs"
+# ((FIX-2Cv8, item 3; REV-FIX-2Cv7's Nit 3) "… › Follow" hovered on a list that fits offers no click (main.js treeFollowHint):
+# fix2cv.mjs (FIX2CV_ONLY=followfits). muts-r2fe.json's comment-only control re-aimed at the note it moved.)
+LIST_SUITES["muts-fix2cv-followfits.json"] = "fix2cv.mjs"
+# ((FIX-2Cv8, item 4; REV-FIX-2Cv7's Nit 4) The notes it named that say how something stands end when that changes (main.js
+# clearHistory's "Nothing in the history to clear", rejoin's "comet couldn't draw the spaces together"; nav.js moveTo's "The
+# monitor is in X › Y already" and "X › Y has a comet already, showing …"): fix2cv.mjs (FIX2CV_ONLY=standing). rejoin's note
+# and "The monitor is in X › Y already" have no drawn check (no scene here changes their state), so no entry for them.
+# D2C2-1..3 (muts-dock2c2.json) re-aimed at the line it moved.)
+LIST_SUITES["muts-fix2cv-standing.json"] = "fix2cv.mjs"
+# ((FIX-2Cv8, item 5; REV-FIX-2Cv7's Nit 6) FVY-2 (muts-fix2cv-ended.json: the looks stopping after the first) by a drawn check
+# too: fix2cv twoinit, two views of Init, the pane's ✕ stopping what the layout's note says it records (FIX2CV_ONLY=ended,step,
+# answer,hold,pane,twoinit).)
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

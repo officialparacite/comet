@@ -1,0 +1,32 @@
+[
+ [
+  "FVC-0 comment only (must survive): wire's note on the cap's cut",
+  "flow.js",
+  "    // counted in the +N), and an undrawn one is simply not made.)",
+  "    // counted in the +N), and an undrawn one is just not made.)"
+ ],
+ [
+  "FVC-1 a cut cable's fade begun half a fade early (the take's clock behind: drawn part-faded at its cut)",
+  "flow.js",
+  "c.cut ??= Math.max(now, c.born + GROW_MS);",
+  "c.cut ??= Math.max(now - 150, c.born + GROW_MS);"
+ ],
+ [
+  "FVC-2 a cable the cap cuts dropped at once (gone from full)",
+  "flow.js",
+  "      cables = cables.filter(c => kept.has(c.id) || fading.has(c.id));",
+  "      cables = cables.filter(c => kept.has(c.id));"
+ ],
+ [
+  "FVC-3 a cut cable's fade begun again at every wiring (back up at each step's recount and take)",
+  "flow.js",
+  "c.cut ??= Math.max(now, c.born + GROW_MS);",
+  "c.cut = Math.max(now, c.born + GROW_MS);"
+ ],
+ [
+  "FVC-4 a cut cable keeps its own end (a running one drawn whole while cut, never fading) ((FIX-2Cv4) re-aimed: the line the cap cuts with, its fade's end now written twice)",
+  "flow.js",
+  "c.cut ??= Math.max(now, c.born + GROW_MS); c.ends = c.ends != null && c.ends < c.cut ? c.ends : c.cut; fading.add(c.id); }",
+  "c.cut ??= Math.max(now, c.born + GROW_MS); c.ends = c.ends != null && c.ends < c.cut ? c.ends : null; fading.add(c.id); }"
+ ]
+]

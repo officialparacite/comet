@@ -1,0 +1,5 @@
+[
+ ["FVZ-0 comment only (must survive): clear()'s note on carried", "flow.js", "    // in the new one with no touch since, was left uncounted for touches its cable carried in the old one.)\n", "    // in the new one with no touch since, went uncounted for touches its cable carried in the old one.)\n"],
+ ["FVZ-1 clear() keeps what the old view's cables carried (b50ea78a's: ld held back after the let-go counted at its take alone)", "flow.js", "    this.capOut.clear(); this.endSeen.clear(); this.freshRows = null; this.carried.clear();\n", "    this.capOut.clear(); this.endSeen.clear(); this.freshRows = null;\n"],
+ ["FVZ-2 the lone come-back words end \"Herdr didn't close this pane\" again (b50ea78a's 63 characters, cut at 540 px)", "main.js", "backSaid(lone) { return lone ? \"Closing it would close its space \\u00b7 Herdr didn't close it\" : \"Its \\u2715 closes it \\u00b7 Herdr didn't close this pane\"; }", "backSaid(lone) { return lone ? \"Closing it would close its space \\u00b7 Herdr didn't close this pane\" : \"Its \\u2715 closes it \\u00b7 Herdr didn't close this pane\"; }"]
+]

@@ -1,0 +1,6 @@
+[
+ ["FVO-0 comment only (must survive): flowTake's note on the fresh rows' records", "main.js", "    // judges \"new\" by the layouts' rows alone, so a row still drawn going that the next layout brings back, waiting for a", "    // judges \"new\" by the layouts' own rows alone, so a row still drawn going that the next layout brings back, waiting for a"],
+ ["FVO-1 a row back in the tree keeps its last-drawn record (9eed961d's: drawn red from its last look 120 ms before its ripple)", "main.js", "    if (RW?.size) for (const k of this.flow.freshRows ?? []) if (!onScreen?.has(k)) RW.delete(k);", ""],
+ ["FVO-2 the take keeps no fresh rows for flowTake (the same: none let go)", "flow.js", "    this.freshRows = fresh;", "    this.freshRows = null;"],
+ ["FVO-3 every row's record let go at every take (fresh or not: a waiting row drawn plain though it never left the screen)", "main.js", "    if (RW?.size) for (const k of this.flow.freshRows ?? []) if (!onScreen?.has(k)) RW.delete(k);", "    if (RW?.size) for (const r of L.rows ?? []) RW.delete(r.key);"]
+]

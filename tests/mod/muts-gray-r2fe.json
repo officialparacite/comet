@@ -14,7 +14,7 @@
  [
   "G18 this copy not laid out in the click",
   "filter.js",
-  "    this.changed(this.m.L?.mode === \"tree\" ? this.wholeTreeSaid(to) : DEAD_SAID[to], cx);",
-  "    this.m.say(this.m.L?.mode === \"tree\" ? this.wholeTreeSaid(to) : DEAD_SAID[to], cx);"
+  "    this.changed(this.m.L?.mode === \"tree\" ? this.wholeTreeSaid(to) : DEAD_SAID[to], cx, null, () => this.dead() === to);",
+  "    this.m.say(this.m.L?.mode === \"tree\" ? this.wholeTreeSaid(to) : DEAD_SAID[to], cx, () => this.dead() === to);"
  ]
 ]

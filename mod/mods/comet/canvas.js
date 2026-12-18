@@ -785,7 +785,7 @@ export class Canvas {
     if (!L || !(this.w > 0)) return false;
     const z = this.v.z, F = this.free(), lo = this.zLow(L, F), next = clampZ(dir > 0 ? z * STEP : z / STEP, lo);
     if (Math.abs(next - z) < 1e-9) {
-      this.m.say(dir > 0 ? `The map is at ${pct(z)}: it zooms in no further` : `The map is at ${pct(z)}: it zooms out no further`, cx);
+      this.m.say(dir > 0 ? `The map is at ${pct(z)}: it zooms in no further` : `The map is at ${pct(z)}: it zooms out no further`, cx, () => Math.abs(this.v.z - z) < 1e-9);
       return false;
     }
     const r = rectOf(this.m.find(this.m.sel)), mid = { x: F.x + F.w / 2, y: F.y + F.h / 2 };

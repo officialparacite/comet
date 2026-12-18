@@ -259,13 +259,13 @@ export class Filters {
   // A change: laid out again, kept, and said. (While typing it's kept as the bar is left: each write of shared state
   // redraws every mod.)
   // ((LAYOUT-2C3) WHAT: more for the refresh (a chip click's second turn: its files rows left to the third, main.js).)
-  changed(words, cx, what = null) {
+  changed(words, cx, what = null, still = null) {
     const m = this.m;
     // ((FW1) Which comets show may change: follow takes the first of them at once when they do.)
     m.canvas?.reaim?.();
     m.relayout();
     m.refresh(what ? { top: true, map: true, insp: true, hint: true, ...what } : { top: true, map: true, insp: true, hint: true }, cx);
-    if (words) m.say(words, cx);
+    if (words) m.say(words, cx, still);
     if (!this.typing) m.nav.save();
   }
   // ---- the whole-space button: (GR1) Dead boxes go or gray, every space's (comet.dead).
@@ -278,7 +278,7 @@ export class Filters {
     if (to === this.dead()) return;
     setShared(DEAD, to);
     this.m.deadKey = JSON.stringify(shared(DEAD) ?? null);
-    this.changed(this.m.L?.mode === "tree" ? this.wholeTreeSaid(to) : DEAD_SAID[to], cx);
+    this.changed(this.m.L?.mode === "tree" ? this.wholeTreeSaid(to) : DEAD_SAID[to], cx, null, () => this.dead() === to);
     this.m.lookPart?.set_props?.({ key: this.m.pk });
   }
   // ((R2F-e) The tree's words for the whole-space button: its hint (WHOLE_TREE_SAID, wholeTreeWords) and a click's.)
@@ -289,19 +289,26 @@ export class Filters {
   // The comets drawn now (not the dim ones where they came from).
   shownCount() { return (this.m.L?.circles ?? []).filter(c => !c.dim).length; }
   fewer(cx) {
-    if (this.count === 1) { this.m.say("1 comet: the fewest", cx); return; }
+    if (this.count === 1) { this.m.say("1 comet: the fewest", cx, () => this.count === 1); return; }
     // (From all: one fewer than are drawn, so the first { shows a change.)
     this.count = this.count === null ? Math.min(MAX_COUNT, Math.max(1, this.shownCount() - 1)) : Math.max(1, this.count - 1);
-    this.changed(`${this.count} ${this.count === 1 ? "comet" : "comets"} at most`, cx);
+    const n = this.count;
+    this.changed(`${n} ${n === 1 ? "comet" : "comets"} at most`, cx, null, () => this.count === n);
   }
   more(cx) {
-    if (this.count === null) { this.m.say("Every comet shows: the most", cx); return; }
+    if (this.count === null) { this.m.say("Every comet shows: the most", cx, () => this.count === null); return; }
     this.count = this.count >= MAX_COUNT ? null : this.count + 1;
-    this.changed(this.count === null ? "Every comet shows" : `${this.count} comets at most`, cx);
+    const n = this.count;
+    this.changed(n === null ? "Every comet shows" : `${n} comets at most`, cx, null, () => this.count === n);
   }
   // ---- f and the search bar.
-  focus(cx) { this.typing = true; this.m.refresh({ top: true, hint: true }, cx); }
+  // ((FIX-2Cv6, item 2) TYPING_AT: when his typing began (main.js drawHint: begun after a Safety step, its words take the
+  // line at once; begun before it, they wait out its hold).) ((FIX-2Cv7, item 2; REV-FIX-2Cv6's issue 3) And each keystroke
+  // (setText: his keys and the field's ✕ alone), so words that change inside a hold answer it at once: typing begun before a
+  // step, "(" typed 1 s into its hold drew "Not a pattern yet: …" 2 s late, the field red at once.)
+  focus(cx) { if (!this.typing) this.typingAt = Date.now(); this.typing = true; this.m.refresh({ top: true, hint: true }, cx); }
   setText(t, cx) {
+    this.typingAt = Date.now();
     this.find = t;
     const ok = pattern(t).ok;
     if (ok) this.good = t;
@@ -353,7 +360,7 @@ export class Filters {
   faster(cx) { this.moveTick(-1, cx); }
   moveTick(dir, cx) {
     const v = tickStep(this.ticks().tick_s, dir);
-    if (v === undefined) { this.m.say(dir > 0 ? "The ticks are stopped: no box dies" : `A tick every ${tickWords(TICK_STEPS[0])}: the fastest`, cx); return; }
+    if (v === undefined) { const t0 = this.ticks().tick_s; this.m.say(dir > 0 ? "The ticks are stopped: no box dies" : `A tick every ${tickWords(TICK_STEPS[0])}: the fastest`, cx, () => this.ticks().tick_s === t0); return; }
     this.setTick(v, cx);
   }
   setTick(v, cx) {
@@ -362,7 +369,7 @@ export class Filters {
     setShared(TICKS, { ...now, tick_s: v });
     this.m.relayout();
     this.m.refresh({ map: true, insp: true, hint: true }, cx);
-    this.m.say(v === null ? "The ticks are stopped: no box dies" : `A tick every ${tickWords(v)}: a box nothing touches dies when its ticks run out`, cx);
+    this.m.say(v === null ? "The ticks are stopped: no box dies" : `A tick every ${tickWords(v)}: a box nothing touches dies when its ticks run out`, cx, () => this.ticks().tick_s === v);
   }
   typingWords() {
     const p = pattern(this.find);

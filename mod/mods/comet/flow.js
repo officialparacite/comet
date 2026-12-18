@@ -296,12 +296,21 @@ export class Flow {
     this.heads = new Map();
     // The cables top to bottom ({id, pr, color, running, at, gen, up, born, g (its growth 0..1), grown, exit, bend, acc,
     // u (its head's place along it), to, r, head, drawn}), kept by id (byId) so their built paths are; the joined stretch
-    // ({x, y, inp, ids, colors}, null with no cable).
+    // ({x, y, inp, ids, colors}, null with no cable). ((FIX-2Cv5, item 1) No firm one waits for a seat any more (wire): byId
+    // holds the cables drawn alone.)
     this.cables = [];
     this.byId = new Map();
     this.circleOf = new Map();
     // (The processes whose cables went after they ended: none again while the picture lists them, unless they run again.)
     this.went = new Set();
+    // ((FIX-2Cv, item 3) The processes the cap left out (wire: its +N, drawn or not), each with its newest touch then: one
+    // with no touch since gets no cable later ((FIX-2Cv2, item 3) running or ended).)
+    this.capOut = new Map();
+    // ((FIX-2Cv6, item 4) Each process's newest touch a cable of its, drawn whole, carried (wire): the touches after it lit
+    // with no cable drawn.)
+    this.carried = new Map();
+    // ((FIX-2Cv7, item 1) When the flow first saw each listed process ended (wire's clock then): a cable's fade starts there.)
+    this.endSeen = new Map();
     this.join = null;
     // The ripples ({key, chain (row keys, the root first), n (levels), by, color, did, start, busy}) and their sparks
     // ({key, by, color, start}).
@@ -363,8 +372,10 @@ export class Flow {
     this.ctx = null;
     this.changed = false;
     this.shown = false;
-    // ((SHOW-M) How many cables the cap left undrawn at the last wiring (0: none).)
+    // ((SHOW-M) How many cables the cap left undrawn at the last wiring (0: none).) ((FIX-2Cv7, item 1) And when the first of
+    // them stops being counted (its rest or end plus GONE_MS: wire's capTill), step's count due then.)
     this.capped = 0;
+    this.capTill = Infinity;
   }
   // Nothing drawn (boxes mode, no picture).
   clear() {
@@ -374,6 +385,9 @@ export class Flow {
     this.kl = {}; this.sid = undefined;
     this.drawnIds = undefined; this.drawnTk = undefined; this.takeIds = undefined; this.takeTk = undefined; this.turn = null;
     this.parked.clear(); this.parkedR = null; this.waitBy.clear(); this.lightBy.clear(); this.drawnKnown = null; this.handed = null; this.backT = null; this.litWas = null; this.drawnAt = undefined;
+    // ((FIX-2Cv7, item 6; REV-FIX-2Cv6's Nit 11) And what the old view's cables carried: a process both views list, held back
+    // in the new one with no touch since, was left uncounted for touches its cable carried in the old one.)
+    this.capOut.clear(); this.endSeen.clear(); this.freshRows = null; this.carried.clear();
   }
   // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) Another space shown, or the shown one's picture gone (main.js follow, fail):
   // the layout taken and the picture it was of let go with the rest (clear), so nothing holds the old space's layout and
@@ -506,6 +520,8 @@ export class Flow {
     // lights kept till a frame draws without it (drew).)
     const rows = Array.isArray(L.rows) ? L.rows : [], fresh = new Set(), dk = this.drawnKnown;
     for (const r of rows) if (!this.known.has(r.key) && !(dk !== null && dk.has(r.key))) fresh.add(r.key);
+    // ((FIX-2Cv7, item 4) Kept for main.js flowTake, which lets those rows' last-drawn records go.)
+    this.freshRows = fresh;
     this.known = new Set(rows.map(r => r.key));
     for (const k of [...this.waiting.keys()]) if (!this.known.has(k) && !(dk !== null && dk.has(k))) { this.waiting.delete(k); this.waitBy.delete(k); }
     for (const k of [...this.lights.keys()]) if (!this.known.has(k) && !(dk !== null && dk.has(k))) { this.lights.delete(k); this.lightBy.delete(k); }
@@ -1072,13 +1088,34 @@ export class Flow {
   // rest; step drops it after (went).) Their places: place.
   wire(now) {
     const C = this.ctx, live = new Set();
-    let cables = [];
+    let cables = [], unwired = 0, till = Infinity;
     for (const id of this.went) if (!C.listed?.has(id)) this.went.delete(id);
+    for (const id of this.capOut.keys()) if (!C.listed?.has(id)) this.capOut.delete(id);
+    for (const id of this.carried.keys()) if (!C.listed?.has(id)) this.carried.delete(id);
+    for (const id of this.endSeen.keys()) if (!C.listed?.has(id)) this.endSeen.delete(id);
+    // ((FIX-2Cv6, item 4) Row life (ms) and the floor at or below which no touch lives, as the layout's rows have them.)
+    const life = Number(this.L?.rowlife) * 1000, floor = Number.isFinite(this.L?.floor) ? this.L.floor : -Infinity;
+    // ((FIX-2Cv7, item 1; REV-FIX-2Cv6's issues 1-2, the lead's call) Whether the cap is on (the Safety limit's setting:
+    // main.js flowTake), and when process PR's cable, its newest touch at T, would be gone with no cap at all: its rest
+    // (REST_MS on) or its end as the flow saw it (endSeen), whichever came first, plus the fade GONE_MS (step's rest, wire's
+    // ends).)
+    const capOn = Number.isFinite(C.cap), noCap = (pr, t) => Math.min(t + REST_MS, pr.running ? Infinity : this.endSeen.get(pr.id) ?? -Infinity) + GONE_MS;
     for (const pr of C.procs) {
-      if (pr.running) this.went.delete(pr.id);
+      if (pr.running) { this.went.delete(pr.id); this.endSeen.delete(pr.id); } else if (!this.endSeen.has(pr.id)) this.endSeen.set(pr.id, now);
       // ((MOD-2C4) Its newest touch, a folder's too (lastFolderTouch: `find` lists and stats folders only).)
       const lt = lastTouch(pr), lf = lastFolderTouch(C.pic, pr.id), last = lf && (!lt || lf.t > lt.t) ? lf : lt;
       let c = this.byId.get(pr.id);
+      // ((FIX-2Cv6, item 4; REV-FIX-2Cv4's issue 4, the lead's call: the rows' cause stays accounted) One the cap left out with
+      // no touch since, which gets no cable (CAP_OUT, below), counted in the +N while a row it lit with no cable drawn still
+      // lives (its newest touch after the newest one a drawn cable of its carried, CARRIED: that touch's light, litOf, plus
+      // Row life). Counted only from the wiring that saw a new touch of it to the next, it went from the +N at the first
+      // drop: capnum's rustc, its two rows lit in its colour from 2.0 s, had no cable and no +N from 1.80 s, a place free.)
+      // ((FIX-2Cv7, item 1; REV-FIX-2Cv6's issues 1-2, the lead's call, Dec 18 05:05) And only while the cap is on and its
+      // cable would still be drawn with no cap (NO_CAP: till its rest or end plus the fade), so the pill falls with the
+      // cables and goes when he turns the Safety limit off: after fix2ck pill's burst it said "+40 … Safety limit is on"
+      // beside an empty map for 6.7 s, all forty rested, and for 6 s after the limit was turned off. The first such end
+      // (TILL) is step's next count.)
+      if (capOn && !c && last && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id)) && last.t > (this.carried.get(pr.id) ?? -Infinity) && last.t > floor && this.litOf(last.path, last.t) + life > now && now <= noCap(pr, last.t)) { unwired++; till = Math.min(till, noCap(pr, last.t)); }
       // ((R2F-c) Resting: REST_MS without a touch. A drawn cable that rests fades out over GONE_MS, as an ended one's
       // does (from when the flow first sees it: here, or a frame's step), instead of going at once; none is made for a
       // process that rests.)
@@ -1100,6 +1137,17 @@ export class Flow {
       // turn's frame, every other exit spaced for it and moving a frame later, heads gliding: 9 px with one such command, 27
       // with three) and nothing lit or counted for it on the joined stretch or the beam.)
       if (back && !pr.running && Number.isFinite(pr.ended) && now >= pr.ended + GONE_MS) { this.went.add(pr.id); continue; }
+      // ((FIX-2Cv, item 3; REV-FIX-2Ck's Low 3, FIX-2Ck's point 3) One the cap left out (CAP_OUT: its newest touch then)
+      // that has ended with no touch since gets no cable: its touches rippled from `/` with none and its rows lit, so a
+      // cable made later, for a place freed (the recount as a cable drops: step; the next take), grew into `/` after
+      // them and faded, an effect drawn before its cause (the review's scene: 101-103 such cables at steps, 27 at takes
+      // once those were gone). Nor is it held back any more: the +N leaves it out ((FIX-2Cv6, item 4) once the rows it lit with
+      // no cable are dead, above). A touch since (the write it ended with) gets its cable as ever, and waits for it.)
+      // ((FIX-2Cv2, item 3; REV-FIX-2Cv's issue 6, the lead's call) A running one the same: a cable only for a touch since.
+      // ld held back at its reads got one as a place freed, 0.4 s after they lit, and with its next touch over 3 s away it
+      // rested and faded having carried nothing. So the +N counts a running process from a wiring that saw a new touch of
+      // it to the next ((FIX-2Cv6, item 4) and on while a row it lit with no cable drawn lives, above).)
+      if (!c && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id))) continue;
       if (!c) { c = { id: pr.id, born: back ? now - GROW_MS : now, g: back ? 1 : 0, grown: back, ends: null, cut: null, kFrom: kTo, kAt: now, kTo }; this.byId.set(c.id, c); }
       else if (c.kTo !== kTo) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = kTo; this.changed = true; }
       Object.assign(c, { pr, color: procColor(pr), running: Boolean(pr.running), at: last ? last.t : c.at, gen: C.gen.get(pr.id) ?? 1, up: C.up.get(pr.id) ?? null });
@@ -1112,26 +1160,46 @@ export class Flow {
     // the ones drawn at the wiring before come before the newest-touching, so a newcomer takes the place of one that rests
     // and goes, never of one drawn (in a storm the newest 64 changed every picture: a fifth vanished and as many grew from
     // `/`'s join); a drawn one the cap cuts fades out over GONE_MS, as a resting one does (cut: when its fade began; still
-    // counted in the +N), and an undrawn one is simply not made.)
-    this.capped = 0;
-    const fading = new Set();
+    // counted in the +N), and an undrawn one is simply not made.) ((FIX-2Cv4, item 5; REV-FIX-2Cv2's Nit) A cut one fading is
+    // drawn, so it counts as drawn, not in the +N, and keeps its seat till its fade ends: the cap's order puts it after the
+    // ones drawn and before any newcomer.) ((FIX-2Cv5, item 1; the lead's call, Dec 17 23:58) So a newcomer that isn't firm
+    // waits for a fade (held back and counted, a cable for a touch since: capOut), while a firm one (an alert's, the one
+    // pointed at or picked) never waits: kept first, it's drawn from its first touch's frame and the drawn one it takes the
+    // place of fades beside it, 65 drawn for GONE_MS (as at a turn that brings back a firm one), so an alert's red row lights
+    // on its ripple. FIX-2Cv4's seats held it, its cable made and its touches with it (landOf), for that fade: the red row
+    // lit 300 ms after its cause.)
+    // ((FIX-2Cv6, item 4) The ones held back with no touch since whose rows lit with no cable live (above), then those the cap
+    // holds back now.)
+    this.capped = unwired;
+    const fading = new Set(), was = new Set();
+    for (const c of this.cables) if (c.cut == null) was.add(c.id);
+    const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id);
+    const seat = c => c.cut == null && was.has(c.id) ? 2 : c.cut != null ? 1 : 0;
+    const order = (a, b) => Number(firm(b)) - Number(firm(a)) || seat(b) - seat(a) || (Number(b.at) || 0) - (Number(a.at) || 0) || C.order.get(a.id) - C.order.get(b.id);
     if (cables.length > C.cap) {
-      const was = new Set();
-      for (const c of this.cables) if (c.cut == null) was.add(c.id);
-      const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id), drawn = c => Number(c.cut == null && was.has(c.id));
-      const pick = [...cables].sort((a, b) => Number(firm(b)) - Number(firm(a)) || drawn(b) - drawn(a) || (Number(b.at) || 0) - (Number(a.at) || 0) || C.order.get(a.id) - C.order.get(b.id));
+      const pick = [...cables].sort(order);
       const kept = new Set(pick.filter(firm).map(c => c.id));
       for (const c of pick) { if (kept.size >= C.cap) break; kept.add(c.id); }
       const out = cables.filter(c => !kept.has(c.id));
-      this.capped = out.length;
       for (const c of out) {
+        this.capOut.set(c.id, Number.isFinite(c.at) ? c.at : -Infinity);
         if (c.cut != null || was.has(c.id)) { c.cut ??= Math.max(now, c.born + GROW_MS); c.ends = c.ends != null && c.ends < c.cut ? c.ends : c.cut; fading.add(c.id); }
-        else live.delete(c.id);
+        else { live.delete(c.id); this.capped++; till = Math.min(till, noCap(c.pr, Number.isFinite(c.at) ? c.at : now)); }
       }
       cables = cables.filter(c => kept.has(c.id) || fading.has(c.id));
     }
-    // (One the cap let be again: its own fade's rule from now on.)
-    for (const c of cables) if (c.cut != null && !fading.has(c.id)) c.cut = null;
+    // ((FIX-2Cv7, item 1) The first of those counted to stop being counted (its cable's end with no cap): step counts again then.)
+    this.capTill = this.capped > 0 ? till : Infinity;
+    // (One the cap let be again: its own fade's rule from now on.) ((FIX-2Cv4, item 2; REV-FIX-2Cv2's Medium) Only once its
+    // process touched since its cut (capOut: its newest touch then); else its cut's fade goes on: a recount with a place free
+    // (step's, as another cable's fade ended) drew a cable faded to 0.30 at full brightness again in one frame, lit about
+    // 1.3 s with nothing new to carry, a cable back with no cause.)
+    for (const c of cables) if (c.cut != null && !fading.has(c.id)) {
+      if (c.at > (this.capOut.get(c.id) ?? -Infinity)) c.cut = null;
+      else { c.ends = c.ends != null && c.ends < c.cut ? c.ends : c.cut; fading.add(c.id); }
+    }
+    // ((FIX-2Cv6, item 4) What each cable drawn whole carries: its newest touch (a cut one fading carries none after its cut).)
+    for (const c of cables) if (c.cut == null && Number.isFinite(c.at) && !(this.carried.get(c.id) >= c.at)) this.carried.set(c.id, c.at);
     cables.sort((a, b) => spectrumOf(a.color) - spectrumOf(b.color) || C.order.get(a.id) - C.order.get(b.id));
     for (const id of [...this.byId.keys()]) if (!live.has(id)) {
       // ((FIX-2Ce, item 1) A cable the last drawn frame drew for a process this take doesn't show: parked till a frame draws
@@ -1202,12 +1270,25 @@ export class Flow {
     // after the frames stop (the pane off screen) a rest that began meanwhile is drawn as far into its fade as it is.)
     for (const c of this.cables) if (c.running && c.ends == null && Number.isFinite(c.at) && now - c.at > REST_MS) { c.ends = Math.max(c.at + REST_MS, c.born + GROW_MS); this.changed = true; }
     if (this.cables.some(c => this.over(c, now))) {
-      const out = new Set(this.cables.filter(c => this.over(c, now)).map(c => c.id));
+      const gone = this.cables.filter(c => this.over(c, now)), out = new Set(gone.map(c => c.id));
       // ((R2F-c) Only an ended process's cable stays gone while the picture lists it (went); a resting one comes back with
       // its next touch.)
       for (const id of out) { if (!this.byId.get(id)?.running) this.went.add(id); this.byId.delete(id); this.heads.delete(id); this.circleOf.delete(id); }
       this.cables = this.cables.filter(c => !out.has(c.id));
-      if (this.L) this.place(now);
+      // ((PC-2Ce) With some cables left undrawn by the cap (capped: the +N pill), the cap worked out again now from the
+      // take's processes (wire, as the next take of the same picture would), so the +N counts only what the cap still holds
+      // back: worked out at a take alone, the pill stayed beside an empty map until the next picture (PC-2Cd's finding 1:
+      // "+11" at 16.6 with no cable).) ((FIX-2Cv7, item 1; REV-FIX-2Cv6's issue 12) Since FIX-2Cv5 none held back takes the
+      // place a cable left (a cable only for a touch since), so what this count changes is who the +N counts: the processes
+      // whose cables would have gone by now with no cap let go as the drawn ones go (REV-FIX-2Cv6's fixP2, this count gone:
+      // "+40" beside an empty map from 4.30 s to the next take), and a cut cable's process counted once its fade is over for
+      // a touch the cap held back meanwhile (uncut (b)'s old-1), even with nothing else held back (CUT).)
+      if (this.L) { if ((this.capped > 0 || gone.some(c => c.cut != null)) && this.ctx) this.wire(now); else this.place(now); }
+    }
+    if (this.capped > 0 && now > this.capTill) {
+      // ((FIX-2Cv7, item 1; REV-FIX-2Cv6's issue 2) And at the first counted one's end with no cap (capTill: its rest or end
+      // plus GONE_MS), a drop or a take then or not: the pill stayed "+1" past ld's rest with every cable drawn, to the next take.)
+      if (this.L && this.ctx) this.wire(now); else this.capTill = Infinity;
     }
     for (const c of this.cables) {
       const h = c.head;
@@ -1298,6 +1379,8 @@ export class Flow {
     for (const c of this.cables) if (c.exit && (!c.grown || !c.head?.landed)) return true;
     if (this.ripples.length || this.sparks.length || this.waiting.size || this.lights.size) return true;
     if (this.cables.some(c => c.ends != null)) return true;
+    // ((FIX-2Cv7, item 1) The +N's next count due (capTill) with nothing else moving: frames till then, so step counts again.)
+    if (this.capped > 0 && this.capTill < Infinity) return true;
     // ((SHOW-M5) A cable's lens fade going on.)
     if (this.cables.some(c => this.lensAt(c, now) !== (c.kTo ?? 1))) return true;
     return this.flows(now);

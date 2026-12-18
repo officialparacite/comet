@@ -192,10 +192,10 @@
   "(Number(a.at) || 0) - (Number(b.at) || 0)"
  ],
  [
-  "SH-32 an alerted process's cable cut by the cap",
+  "SH-32 an alerted process's cable cut by the cap ((FIX-2Cv4) re-aimed: the cap's firm rule moved before its branch, item 5; a firm one waiting kept firm, item 6) ((FIX-2Cv5) re-aimed: no firm one waits, item 1)",
   "flow.js",
-  "      const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id), drawn =",
-  "      const firm = c => C.keepIds.has(c.id), drawn ="
+  "    const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id);",
+  "    const firm = c => C.keepIds.has(c.id);"
  ],
  [
   "SH-33 the busy key ignored",

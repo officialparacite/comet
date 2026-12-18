@@ -30,7 +30,7 @@
   "  const pill = capPill(flow, G, S, ui);\n  if (pill) kids.push(pill);\n  kids.push(circlesContent(headsOf(L, S), { act: ui.act ?? null, sel: ui.sel, view: HEADS_VIEW, focus: ui.focus ?? null, fade: level }));\n"
  ],
  [
-  "PC-5 the Circles part's key without the pill (must survive (equivalent: the cap is counted only as a layout is taken, flow.js wire, and every take's map refresh draws the Circles part again, canvas.js redraw; the key only lets a flow frame skip it))",
+  "PC-5 the Circles part's key without the pill (must survive here: polish2c's scenes count the cap only as a layout is taken or a cable drops, and each draws the Circles part again anyway (canvas.js redraw, a cable's change); since FIX-2Cv7 step counts it again at a held-back one's end with nothing else drawn, where fix2cv rest's FVQ-9, the same change, is killed)",
   "flowdraw.js",
   "placeKey(L, G), capBox(flow, G, S)];",
   "placeKey(L, G)];"

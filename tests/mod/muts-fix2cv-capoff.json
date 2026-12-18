@@ -1,0 +1,5 @@
+[
+ ["FVU-0 comment only (must survive): capOff's note on the flow's context", "main.js", "    // 64 till the relayout's take (a heavy one's stages later), so a step's recount in between (a cut cable's drop: flow.js", "    // 64 till the relayout's own take (a heavy one's stages later), so a step's recount in between (a cut cable's drop: flow.js"],
+ ["FVU-1 the flow's context keeps the take's cap till the relayout's take (ea40ade5's: a cut cable's drop counted again against 64, the pill back after the limit was off)", "main.js", "    if (F.ctx) F.ctx.cap = Infinity;\n", ""],
+ ["FVU-2 the context's cap taken out only while something is counted (nothing counted while the cut cable fades: the drop counted against 64 again)", "main.js", "    if (F.ctx) F.ctx.cap = Infinity;\n    if (!(F.capped > 0)) return;", "    if (!(F.capped > 0)) return;\n    if (F.ctx) F.ctx.cap = Infinity;"]
+]

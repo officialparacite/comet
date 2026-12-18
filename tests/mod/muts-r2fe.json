@@ -2,8 +2,8 @@
 [
 "comment only (must survive)",
 "main.js",
-"  // (Its words on the hint line.)\n  treeFollowHint() {",
-"  // (Its words, on the hint line.)\n  treeFollowHint() {"
+"  // (Its words on the hint line.) ((FIX-2Cv8, item 3; REV-FIX-2Cv7's Nit 3) On a list that fits, Follow stays on at a click",
+"  // (Its words, on the hint line.) ((FIX-2Cv8, item 3; REV-FIX-2Cv7's Nit 3) On a list that fits, Follow stays on at a click"
 ],
 [
 "R2FE1 (item 1) prune keeps a row's hover with its row gone (no row: in the pattern)",
@@ -98,8 +98,8 @@
 [
 "R2FE16 (item 4) a click says Dead boxes on the tree",
 "filter.js",
-"this.changed(this.m.L?.mode === \"tree\" ? this.wholeTreeSaid(to) : DEAD_SAID[to], cx);",
-"this.changed(DEAD_SAID[to], cx);"
+"this.changed(this.m.L?.mode === \"tree\" ? this.wholeTreeSaid(to) : DEAD_SAID[to], cx, null, () => this.dead() === to);",
+"this.changed(DEAD_SAID[to], cx, null, () => this.dead() === to);"
 ],
 [
 "R2FE17 (item 4) the whole-space words swapped",
@@ -122,8 +122,8 @@
 [
 "R2FE20 (item 5) a click on the ⚠ at 0 picks a seen alert (re-aimed TRACK-2C: its line changed)",
 "main.js",
-"    if (!((this.pic?.unseen ?? 0) > 0) || !shownAlerts.length) { this.say(\"No alerts since you last looked\", cx); return; }",
-"    if (!shownAlerts.length) { this.say(\"No alerts since you last looked\", cx); return; }"
+"    if (!((this.pic?.unseen ?? 0) > 0) || !shownAlerts.length) { this.say(\"No alerts since you last looked\", cx, () => !((this.pic?.unseen ?? 0) > 0) || !alertsThrough(this.pic, this.L?.lens).length); return; }",
+"    if (!shownAlerts.length) { this.say(\"No alerts since you last looked\", cx, () => !((this.pic?.unseen ?? 0) > 0) || !alertsThrough(this.pic, this.L?.lens).length); return; }"
 ],
 [
 "R2FE21 (item 6) the ⚠ on the tree picks the deepest row on the way (/)",

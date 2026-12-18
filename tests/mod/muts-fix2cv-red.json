@@ -1,0 +1,8 @@
+[
+ ["FVD-0 comment only (must survive): partLooks' note on the stand-in", "main.js", "      // nothing, nor does a part drawn before (the row as last drawn stays, as ever).)", "      // nothing, nor does a part drawn before (the row as it was last drawn stays, as ever).)"],
+ ["FVD-1 no stand-in (55344d63: a row whose drawn parts are all still to come waits for its newest toucher's light)", "main.js", "      if (!lit0 && !cur.some(p => own?.(p.k)) && !fold) continue;", "      if (!lit0 && !fold) continue;"],
+ ["FVD-2 the stand-in drawn, its red not (the row in cat-a's look, red only with cat-b's light)", "main.js", "lit(a.proc) && (r.members ?? []).includes(a.path))) { t.sens = true; t.color = RED; }", "lit(a.proc) && (r.members ?? []).includes(a.path))) { t.sens = false; }"],
+ ["FVD-3 REV-FIX-2Cv4's fixR: any process with nothing pending stands in (cat-a's long-dead read)", "main.js", "      const lit = id => told.has(id) && !pend.has(id), lit0 = cur.some(p => !pend.has(p.id));", "      const lit = id => !pend.has(id), lit0 = cur.some(p => !pend.has(p.id));"],
+ ["FVD-4 a part drawn before no longer keeps the stand-in out (its row's last look, from cat-a's era)", "main.js", "      const own = !lit0 && r.kind === \"file\" && !partsOf(rec).length ? this.ownPart(r, lit, colorOf) : null;", "      const own = !lit0 && r.kind === \"file\" ? this.ownPart(r, lit, colorOf) : null;"],
+ ["FVD-5 the red parents held while the red row waits, though it's drawn red (cfg/ with cat-b's light)", "main.js", "      const w = wait.has(r.key) && !drawnRed(r.key);", "      const w = wait.has(r.key);"]
+]

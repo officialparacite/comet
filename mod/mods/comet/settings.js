@@ -523,7 +523,17 @@ export class SettingsWindow {
         FOLDTO_STEPS.map(x => [x, String(x), foldWords(x)]), FOLDTO_STEPS.indexOf(fold), foldWords(FOLDTO), x => put(FOLDTO_KEY, x, fold)),
       this.ownList("history", "History", "How long each Inspector's lower half keeps what ended: the processes that ran and the files whose rows' life ran out, dimmed, reading how long ago. Off: no history. Kept in memory for each comet view.",
         HISTORY_STEPS.map(x => [x, String(x), historyWords(x)]), HISTORY_STEPS.indexOf(hist), historyWords(HISTORY), x => put(HISTORY_KEY, x, hist)),
-      this.ownChoice("safety", "Safety limit", "When comet's own work for a picture takes over about 30 ms, it first updates the tree at most every 0.2 s, then shows each folder's newest rows with +N more; it steps back when the work fits. The hint line says when it's on.",
+      // ((FIX-2Cv3, item 2; FIX-2Cv2's what's left 4) Its words say what the code does: step 1 takes a picture at most every
+      // stage.js PACE_SAFE_MS (0.5 s; they said 0.2 s, the tree's hold that part S2A replaced), step 2 shows each folder's
+      // newest main.js SAFE_NEWEST rows, either coming on when a stage runs over stage.js SAFE_STAGE_MS three pictures
+      // running or pictures take over SAFE_SHARE of the time (main.js safeLook); and the cable cap, which follows the
+      // setting, not the step (main.js flowTake: flow.js CABLES_MOST while it's on; a process with an alert keeps its cable,
+      // flow.js wire). No more lines than the section's longest words in Settings at its narrowest (0.64 of his Mac's 1,512
+      // px window: four).) ((FIX-2Cv5, item 2; the lead's call, Dec 17 23:58) "At most 64" names the firm ones the cap never
+      // holds back (flow.js wire: an alert's process, the comet picked and the one pointed at, drawn at once even past 64, the
+      // cable cut for one fading beside it); "(an alert's always shows)" left the picked and pointed-at ones out. For the
+      // four lines, "comet's own work" is "comet's work" and "; it steps back when the work fits" is ", until the work fits".)
+      this.ownChoice("safety", "Safety limit", "On, the map draws at most 64 cables, plus any alert's, picked or pointed-at one. When comet's work keeps taking over 30 ms at a time, or over half the time, it takes a picture at most every 0.5 s, then shows each folder's newest 5 rows (+N more), until the work fits.",
         [[true, "on", "on"], [false, "off", "off"]], safe ? 0 : 1, "on", x => put(SAFETY_KEY, x, safe)),
     ];
     for (const [form, word] of [["layout", "comet's own layout"], ["pane", "panes"]]) {

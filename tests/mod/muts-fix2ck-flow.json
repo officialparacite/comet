@@ -1,0 +1,38 @@
+[
+ [
+  "FK-0 comment only (must survive): stageCommit's note on the commit's own time",
+  "main.js",
+  "    // ((PC-2Ce) At the commit's own time (the view's clock, its new picture's now), not the picture's base: a staged",
+  "    // ((PC-2Ce) At the commit's own time (the view's clock, the new picture's now), not the picture's base: a staged"
+ ],
+ [
+  "FK-1 stageCommit takes the flow at its picture's base again (the clock when its stages began)",
+  "main.js",
+  "    this.flowTake(this.now(), St.vis);\n    this.histTickSoon(cx);",
+  "    this.flowTake(St.base, St.vis);\n    this.histTickSoon(cx);"
+ ],
+ [
+  "FK-2 relayCommit takes the flow at its relayout's base again",
+  "main.js",
+  "    this.flowTake(this.now(), St.vis);\n    this.refresh(St.what, cx);",
+  "    this.flowTake(St.base, St.vis);\n    this.refresh(St.what, cx);"
+ ],
+ [
+  "FK-3 stageCommit takes the flow half a fade early (the commit's time less 150 ms)",
+  "main.js",
+  "    this.flowTake(this.now(), St.vis);\n    this.histTickSoon(cx);",
+  "    this.flowTake(this.now() - 150, St.vis);\n    this.histTickSoon(cx);"
+ ],
+ [
+  "FK-4 relayCommit takes the flow 150 ms early (REV-FIX-2Ck's variant: its scene's Tails judges alone passed it)",
+  "main.js",
+  "    this.flowTake(this.now(), St.vis);\n    this.refresh(St.what, cx);",
+  "    this.flowTake(this.now() - 150, St.vis);\n    this.refresh(St.what, cx);"
+ ],
+ [
+  "FK-5 relayCommit takes the flow 300 ms early (REV-FIX-2Ck's variant: its scene's Tails judges alone passed it)",
+  "main.js",
+  "    this.flowTake(this.now(), St.vis);\n    this.refresh(St.what, cx);",
+  "    this.flowTake(this.now() - 300, St.vis);\n    this.refresh(St.what, cx);"
+ ]
+]

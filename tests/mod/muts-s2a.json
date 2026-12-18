@@ -74,8 +74,8 @@
  [
   "S2A-15 the commit puts nothing in",
   "main.js",
-  "    const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;\n    stageSet(this, St);",
-  "    const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;"
+  "    const t0 = clockMs(), w0 = Date.now(), pic = St.pic;\n    stageSet(this, St);",
+  "    const t0 = clockMs(), w0 = Date.now(), pic = St.pic;"
  ],
  [
   "S2A-16 the staged tree patches the drawn rows",
@@ -194,8 +194,8 @@
  [
   "S2C-5 a staged relayout's commit draws nothing again",
   "main.js",
-  "    this.flowTake(St.base, St.vis);\n    this.refresh(St.what, cx);\n",
-  "    this.flowTake(St.base, St.vis);\n"
+  "    this.flowTake(this.now(), St.vis);\n    this.refresh(St.what, cx);\n",
+  "    this.flowTake(this.now(), St.vis);\n"
  ],
  [
   "S2C-6 a relayout's tree stage moves the picture's clock (re-aimed MOD-2C3: spaceClock)",

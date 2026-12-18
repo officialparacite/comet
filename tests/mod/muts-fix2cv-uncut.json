@@ -1,0 +1,7 @@
+[
+ ["FVU-0 comment only (must survive): wire's note on a cut cable let be again ((FIX-2Cv4) re-aimed: the note's last line, item 5)", "flow.js", "    // 1.3 s with nothing new to carry, a cable back with no cause.)", "    // 1.3 s with nothing new to carry: a cable back with no cause.)"],
+ ["FVU-1 a cut cable the cap lets be again comes back whole with no touch since (3b429241: old-1 0.30 to 1.00 at 1.708 s, lit to 3.05 s)", "flow.js", "      if (c.at > (this.capOut.get(c.id) ?? -Infinity)) c.cut = null;\n      else {", "      if (true) c.cut = null;\n      else {"],
+ ["FVU-2 the touch since judged at or after its newest touch when cut (every cut one let be again)", "flow.js", "      if (c.at > (this.capOut.get(c.id) ?? -Infinity)) c.cut = null;", "      if (c.at >= (this.capOut.get(c.id) ?? -Infinity)) c.cut = null;"],
+ ["FVU-3 a cut cable's fade begun again from the recount, not its cut (back to full, then fading) ((FIX-2Cv4) re-aimed: a cut one fading counted as drawn, item 5)", "flow.js", "      else { c.ends = c.ends != null && c.ends < c.cut ? c.ends : c.cut; fading.add(c.id); }", "      else { c.ends = now; fading.add(c.id); }"],
+ ["FVU-4 the touch since judged from its cut's time, not its newest touch when the cap last left it out (a touch the cap held back brings it back)", "flow.js", "      if (c.at > (this.capOut.get(c.id) ?? -Infinity)) c.cut = null;", "      if (c.at > c.cut) c.cut = null;"]
+]

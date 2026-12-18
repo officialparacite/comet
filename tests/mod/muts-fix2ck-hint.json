@@ -1,0 +1,56 @@
+[
+ [
+  "FH-0 comment only (must survive): safeStep's note on its words said once",
+  "main.js",
+  "    // note said them twice on one line (dim left, amber right); the line drawn again at once for them.)",
+  "    // note said them twice on one line (dim on the left, amber on the right); the line drawn again at once for them.)"
+ ],
+ [
+  "FH-1 every step said again as the line's soft note (the words twice)",
+  "main.js",
+  "    if (step === 0 && was > 0) { this.say(SAFE_WORDS[0], cx); this.note.soft = true; }\n    else if (step > 0) this.showHint(true);",
+  "    if (step > 0 || was > 0) { this.say(SAFE_WORDS[step], cx); this.note.soft = true; }"
+ ],
+ [
+  "FH-2 a step that comes on doesn't draw the line again",
+  "main.js",
+  "    else if (step > 0) this.showHint(true);",
+  "    else if (step > 0) void 0;"
+ ],
+ [
+  "FH-3 hovered words given the whole line with the Safety words still drawn over its end ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s)",
+  "main.js",
+  "{ this.safeAside = true; return hintLine(h, k, this.winW, pane, this.see.panels, tree); }",
+  "{ this.safeAside = false; return hintLine(h, k, this.winW, pane, this.see.panels, tree); }"
+ ],
+ [
+  "FH-4 hovered words cut to the room left of the Safety words again ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s), the part's line drawn in the room left of the Safety words",
+  "main.js",
+  "      return line(h, keys);\n    }\n    if (this.menu)",
+  "      return hintLine(h, keys, room, pane, this.see.panels, tree);\n    }\n    if (this.menu)"
+ ],
+ [
+  "FH-5 the step back to off not said",
+  "main.js",
+  "    if (step === 0 && was > 0) { this.say(SAFE_WORDS[0], cx); this.note.soft = true; }",
+  "    if (step === 0 && was > 0 && false) { this.say(SAFE_WORDS[0], cx); this.note.soft = true; }"
+ ],
+ [
+  "FH-6 the Safety words left aside after the pointer goes (safeAside never reset)",
+  "main.js",
+  "    this.safeAside = false;\n    const H = this.H, keys",
+  "    const H = this.H, keys"
+ ],
+ [
+  "FH-7 hintWhole reads the room without the click words",
+  "draw.js",
+  "  return fit(H.text, NAME, Math.max(40, width - textW(right, NAME) - 64 * U * k)) === [...String(H.text)].join(\"\");",
+  "  return fit(H.text, NAME, Math.max(40, width - 64 * U * k)) === [...String(H.text)].join(\"\");"
+ ],
+ [
+  "FH-8 the step back to off's note not soft (it covers the words of the row under the pointer; P4-18's mutation re-aimed, which p4.mjs no longer sees)",
+  "main.js",
+  "{ this.say(SAFE_WORDS[0], cx); this.note.soft = true; }",
+  "{ this.say(SAFE_WORDS[0], cx); }"
+ ]
+]

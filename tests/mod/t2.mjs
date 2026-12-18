@@ -421,7 +421,8 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   // 0.2 s mark.)
   S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) m.safeTook(45, cx); });
   assert.equal(m.safe.step, 1, "step 1 after three heavy pictures");
-  assert(m.note?.text === "Safety limit on: updating every 0.5 s" && m.safeWords() === m.note.text, `its words (${m.note?.text})`);
+  // ((PC-2Ce) Its words on the hint bar's right side (hintNow), not said again as the line's soft note on its left.)
+  assert(m.safeWords() === "Safety limit on: updating every 0.5 s" && !String(m.note?.text ?? "").startsWith("Safety limit"), `its words (${m.safeWords()}; the note ${m.note?.text})`);
   assert(m.paceMs() === 500, `step 1: the loop's pace 0.5 s (${m.paceMs()})`);
   S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true }, cx); });
   core.push(P([...many(45), touch("src/lib.rs", at() - 100), touch("src/new.rs", at())]));
@@ -429,7 +430,7 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   assert(m.L.row.get("src/new.rs") && m.pic.files.some(f => f.path === "src/new.rs"), "step 1: the picture laid out as it comes (nothing held for a mark, nothing lost)");
   S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) m.safeTook(45, cx); m.relayout(); m.refresh({ map: true }, cx); });
   assert.equal(m.safe.step, 2, "still heavy: step 2");
-  assert(String(m.note?.text).startsWith("Safety limit: each folder's newest rows"), "its words");
+  assert(String(m.safeWords()).startsWith("Safety limit: each folder's newest rows") && !String(m.note?.text ?? "").startsWith("Safety limit"), "its words");
   assert(m.L.rows.some(r => r.kind === "more"), `each folder's newest rows and +N more (${named(m.L)})`);
   // ((T2b) The hint bar's right side: the step's words in amber while it's on, whatever the line shows.)
   await w.frame();

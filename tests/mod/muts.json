@@ -260,8 +260,8 @@
  [
   "4 a message under the part's words",
   "main.js",
-  "    if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) return line(",
-  "    if (this.note && !H && Date.now() < this.note.until && !(this.note.soft && H)) return line("
+  "    if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) {",
+  "    if (this.note && !H && Date.now() < this.note.until && !(this.note.soft && H)) {"
  ],
  [
   "4 a message stays over another part's words",
@@ -428,8 +428,8 @@
  [
   "16 a bad picture not said",
   "main.js",
-  "          if (this.pic) this.say(",
-  "          if (false) this.say("
+  "          if (this.pic) { const P = this.pic; this.say(",
+  "          if (false) { const P = this.pic; this.say("
  ],
  [
   "16 a bad picture said as no answer",
@@ -570,9 +570,9 @@
   "    this.problem = null;\n    // (The mark just changed"
  ],
  [
-  "F12 the slow words never shown",
+  "F12 the slow words never shown ((FIX-2Cv3) re-aimed: through drawHint's said()) ((FIX-2Cv6) re-aimed: through drawHint's begun())",
   "main.js",
-  "    if (this.lag) return line({ text: this.lag, click: null }, keys);\n",
+  "    if (this.lag) return begun(this.lagAt, { text: this.lag, click: null }, keys);\n",
   ""
  ],
  [

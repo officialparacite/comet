@@ -15,7 +15,7 @@
 ["P1-13 (item 1) the menus drawn at U under the old bar", "main.js", "    if (this.treeOn()) { const top = this.barH() + 4,", "    if (false) { const top = this.barH() + 4,"],
 ["P1-14 (item 2) the hint line taller", "topbar.js", "HINT_BAR_H = 44,", "HINT_BAR_H = 52,"],
 ["P1-15 (item 2) the body's sides as before", "topbar.js", "BODY_X = 14,", "BODY_X = 25,"],
-["P1-16 (item 2) the hint's words at U", "draw.js", "const NAME = tree ? HINT_TEXT : NAME_U, k", "const NAME = NAME_U, k"],
+["P1-16 (item 2) the hint's words at U", "draw.js", "  const NAME = tree ? HINT_TEXT : NAME_U, k = tree ? 1 / U : 1;\n  const row = h_flex().id(\"comet-hint\")", "  const NAME = NAME_U, k = tree ? 1 / U : 1;\n  const row = h_flex().id(\"comet-hint\")"],
 ["P1-17 (item 3) 4-digit counts compact", "chips.js", "return v < 10000 ? num(v) : compactNum(v);", "return v < 1000 ? num(v) : compactNum(v);"],
 ["P1-18 (item 3) strip chips as pills", "chips.js", "export const STACK_CHIP_H = 40,", "export const STACK_CHIP_H = 24,"],
 ["P1-19 (item 3) the count over the icon", "chips.js", ".absolute().left(0).top(22).w(w).h(14)", ".absolute().left(0).top(2).w(w).h(14)"],

@@ -1,0 +1,50 @@
+[
+ [
+  "FM-0 comment only (must survive): listMeters' note on a running meter's end",
+  "treedraw.js",
+  "    // a folder), the end by the lights landed (UI.drawnEnd, main.js litEndsLanded): a folder by the rows under it as drawn.",
+  "    // a folder), the end by the lights landed (UI.drawnEnd, main.js litEndsLanded): a folder by the rows below it as drawn."
+ ],
+ [
+  "FM-1 a running meter's end its layout's again (r.ends)",
+  "treedraw.js",
+  "    const end = Number.isFinite(le) && le > Number(r.ends) + 1 && Number.isFinite(lu?.now) && le <= lu.now + lifeMs ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;",
+  "    const end = Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;"
+ ],
+ [
+  "FM-2 its end by lifeEnds, the lights still on their way included, unclamped (the review's first try)",
+  "treedraw.js",
+  "    const le = Number.isFinite(le0) && Number.isFinite(lu?.now) && le0 > lu.now + lifeMs && typeof ui.drawnEnd === \"function\" ? ui.drawnEnd(r.key) : le0;\n    const end = Number.isFinite(le) && le > Number(r.ends) + 1 && Number.isFinite(lu?.now) && le <= lu.now + lifeMs ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;",
+  "    const le = le0;\n    const end = Number.isFinite(le) && le > Number(r.ends) + 1 && Number.isFinite(lu?.now) ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;"
+ ],
+ [
+  "FM-3 its end by lifeEnds clamped to now plus Row life (the review's trial: a folder keeps its layout's end while a child's light travels)",
+  "treedraw.js",
+  "    const le = Number.isFinite(le0) && Number.isFinite(lu?.now) && le0 > lu.now + lifeMs && typeof ui.drawnEnd === \"function\" ? ui.drawnEnd(r.key) : le0;",
+  "    const le = le0;"
+ ],
+ [
+  "FM-4 litEndsLanded counts the lights still on their way",
+  "main.js",
+  "      if (!(r.at <= at)) { if (r.at < next) next = r.at; continue; }",
+  "      if (!(r.at <= at)) { if (r.at < next) next = r.at; }"
+ ],
+ [
+  "FM-5 litEndsLanded's ends kept past the next landing",
+  "main.js",
+  "    if (k && k.ends === ends0 && k.n === F.litN && at >= k.at && at < k.next) return k;",
+  "    if (k && k.ends === ends0 && k.n === F.litN && at >= k.at) return k;"
+ ],
+ [
+  "FM-6 litEndsLanded by the monitor's clock 400 ms on, not the flow's",
+  "main.js",
+  "    const F = this.flow, lit = F?.lit, rowOf = L?.rowOf, R = L?.row, at = F?.now;",
+  "    const F = this.flow, lit = F?.lit, rowOf = L?.rowOf, R = L?.row, at = this.now() + 400;"
+ ],
+ [
+  "FM-7 a light-aware end a hair past the layout's taken too (the meter drawn anew under a new id for nothing; FIX-2Ck's same2cd reel run: 18 meter-frames). Survives every stub scene, named (FIX-2Cv): no scene here makes the two ends differ by under 1 ms, and the two formulas (the layout's now + left, litEnds' light + Row life) agree exactly on doubles at these clocks (2 million random fractional cases in node), so where his reel's hair comes from is unknown",
+  "treedraw.js",
+  "    const end = Number.isFinite(le) && le > Number(r.ends) + 1 && Number.isFinite(lu?.now) && le <= lu.now + lifeMs ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;",
+  "    const end = Number.isFinite(le) && le > Number(r.ends) && Number.isFinite(lu?.now) && le <= lu.now + lifeMs ? le : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;"
+ ]
+]

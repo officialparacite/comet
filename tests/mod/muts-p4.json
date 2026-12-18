@@ -44,20 +44,20 @@
  [
   "P4-17 a soft note over the row's words",
   "main.js",
-  "if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) return",
-  "if (this.note && Date.now() < this.note.until) return"
+  "if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) {",
+  "if (this.note && Date.now() < this.note.until) {"
  ],
  [
   "P4-18 the safety limit's note not soft",
   "main.js",
-  "{ this.say(SAFE_WORDS[step], cx); this.note.soft = true; }",
-  "{ this.say(SAFE_WORDS[step], cx); }"
+  "{ this.say(SAFE_WORDS[0], cx); this.note.soft = true; }",
+  "{ this.say(SAFE_WORDS[0], cx); }"
  ],
  [
   "P4-19 a meter springs to a second on (steps between pictures)",
   "treedraw.js",
-  "const end = Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end)",
-  "const end = Number(r.ends), runs = false && ui.springs !== false && !wait && !p0 && Number.isFinite(end)"
+  ": Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end)",
+  ": Number(r.ends), runs = false && ui.springs !== false && !wait && !p0 && Number.isFinite(end)"
  ],
  [
   "P4-20 a meter's run-down never given (it stays at its first length) (re-aimed POLISH-2Cc: its line changed) (re-aimed POLISH-2Ch: item 6's lines)",
