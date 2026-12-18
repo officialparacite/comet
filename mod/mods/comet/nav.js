@@ -344,11 +344,31 @@ export function leftClosed() {
   if (!Object.values(all).some(r => r?.track)) return;
   leftWrite(Object.fromEntries(Object.entries(all).map(([id, r]) => [id, { ...r, track: null }])));
 }
-/** ((FIX-2Cx, item 5 (c)) Whether a comet pane other than TOKEN's shows space ID (comet.panes points it there, Herdr lists it). */
+// ((FIX-2Cx7, item 1; REV-FIX-2Cx6's Low 1, its trial vend) The comet panes whose copy's close() has begun as a pane's end (main.js
+// close: not its own move), pane id: when, in module scope, which every copy of the mod in a window shares (as FIRST_SEEN). Herdr
+// lists a closing pane until its copy's close() has run, and its sync ends every copy whose slot went in one pass before it
+// publishes its new list (v0.1.21 window.rs sync: remove_copy for each gone slot, publish_model after), so two comet panes on one
+// space ended in one pass (their tab or window closed with both) each found the other still listed: neither calmed the place, a
+// pane docked there next opened with their search on (the review's probe tc), and the layout back after RAM's moves drew theirs
+// instead of his kept narrowing (tcl); on Init neither turned off the terminals Init records nor closed Init in comet-core (tci).
+// Such a pane shows no space to panesOn, macPanes and othersShow for ENDING_MS (Herdr gives a close() 250 ms); forgetSeen clears it
+// for a new world.)
+const ENDING = new Map();
+export const ENDING_MS = 1000;
+/** ((FIX-2Cx7, item 1) Pane PANE's copy began its close() as the pane's end (main.js close). */
+export function paneEnding(pane) {
+  if (typeof pane !== "string" || !pane) return;
+  const now = Date.now();
+  for (const [p, at] of ENDING) if (!(Math.abs(now - at) < ENDING_MS)) ENDING.delete(p);
+  ENDING.set(pane, now);
+}
+const endingNow = pane => ENDING.has(pane) && Math.abs(Date.now() - ENDING.get(pane)) < ENDING_MS;
+/** ((FIX-2Cx, item 5 (c)) Whether a comet pane other than TOKEN's shows space ID (comet.panes points it there, Herdr lists it).
+ * ((FIX-2Cx7, item 1) Not one whose copy's close() has begun (ENDING). */
 export function panesOn(id, token = null) {
   if (typeof id !== "string" || !id) return false;
   const all = new Set((panes() ?? []).map(p => p?.pane));
-  return Object.entries(record()).some(([t, r]) => t !== token && r && typeof r === "object" && all.has(r.pane) && paneShows(r) === id);
+  return Object.entries(record()).some(([t, r]) => t !== token && r && typeof r === "object" && all.has(r.pane) && !endingNow(r.pane) && paneShows(r) === id);
 }
 // ((TRACK-2Cc, REV-TRACK-2C's High) Closing Init forgets the terminals it records. Init (Whole Mac) records the terminals
 // dropped on it in comet-core (track --space mac --terminal T on), not in comet.track: serve keeps them in track.json, and
@@ -466,10 +486,11 @@ export function layoutDrop(t) {
   if (!L || !Array.isArray(L.terms) || !L.terms.includes(t)) return;
   setShared(MAC_CHANGED, { ...v, layout: { ...L, terms: L.terms.filter(x => x !== t) } });
 }
-/** ((FIX-2Cn) The tokens of the comet panes on Init (comet.panes points them at Init, Herdr lists their pane) but TOKEN's. */
+/** ((FIX-2Cn) The tokens of the comet panes on Init (comet.panes points them at Init, Herdr lists their pane) but TOKEN's.
+ * ((FIX-2Cx7, item 1; REV-FIX-2Cx6's issue 8) Not one whose copy's close() has begun (ENDING). */
 export function macPanes(token = null) {
   const all = new Set((panes() ?? []).map(p => p?.pane));
-  return Object.entries(record()).filter(([t, r]) => t !== token && r && typeof r === "object" && all.has(r.pane) && isMac(paneShows(r))).map(([t]) => t);
+  return Object.entries(record()).filter(([t, r]) => t !== token && r && typeof r === "object" && all.has(r.pane) && !endingNow(r.pane) && isMac(paneShows(r))).map(([t]) => t);
 }
 /** ((FIX-2Cn) What the views of Init other than the pane of TOKEN record now: ALL with another pane on Init, else the
  * layout's view's terminals (none without one). */
@@ -1006,7 +1027,7 @@ export function letGoDone(pane) { const v = letGoOf(); if (typeof pane === "stri
 const LETGO_SEEN = new Map();
 // (TEST-ONLY: the panes LETGO_SEEN holds a first sighting of.)
 export const letGoSeenNow = () => [...LETGO_SEEN.keys()];
-export const forgetSeen = () => { FIRST_SEEN.clear(); CLOSING.clear(); LETGO_SEEN.clear(); capFor = null; switchFor = null; };
+export const forgetSeen = () => { FIRST_SEEN.clear(); CLOSING.clear(); LETGO_SEEN.clear(); ENDING.clear(); capFor = null; switchFor = null; };
 // ((CAP-2C) The comet panes Herdr lists (ALL: panes()), in its order.)
 export const cometPanes = (all = panes() ?? []) => (Array.isArray(all) ? all : []).filter(p => p && typeof p === "object" && p.mod === "comet" && typeof p.pane === "string" && p.pane);
 // ((CAP-2C) Where pane INFO (one of panes()) sits, by Herdr's names: "SPACE › TAB" (as Dock where? names them).)
@@ -1092,13 +1113,14 @@ export class Nav {
   }
   // (PS) Whether a view other than this copy shows space ID: the marked space (the layout and RAM's icon; MARK false:
   // not counted), or a pane comet.panes names that Herdr still has.
-  // ((F3) SEEN: only panes on screen count.)
+  // ((F3) SEEN: only panes on screen count.) ((FIX-2Cx7, item 1) Not a pane whose copy's close() has begun (ENDING): two panes on
+  // a space ended in one pass each found the other, and neither let the space go in comet-core (mayLetGo).)
   othersShow(id, mark = true, seen = false) {
     if (!id) return false;
     if (mark && markOf() === id) return true;
     const list = panes() ?? [], all = new Set(list.map(p => p.pane)), tab = seen ? shownTab() : null;
     const shownNow = pane => !seen || (shared("layout") !== "comet" && hostWindow()?.visible !== false && Boolean(tab) && list.find(p => p.pane === pane)?.tab === tab);
-    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === "object" && all.has(r.pane) && paneShows(r) === id && shownNow(r.pane));
+    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === "object" && all.has(r.pane) && !endingNow(r.pane) && paneShows(r) === id && shownNow(r.pane));
   }
   // (F3, the owner's "I'm okay with your suggestions") A pane off screen for OFF_CLOSE_MS: comet-core stops recording its
   // space (close), unless it's watched all the time (ALWAYS) or another view on screen shows it (the mark counts: the
@@ -1558,7 +1580,11 @@ export class Nav {
   // ((FIX-2Cq; the lead's call: the same rule as Init's terminals) A pane's view of space ID ended (main.js close, closePane):
   // the terminal tracked there forgotten as forgetShown does, but not while the layout's view of ID, live or kept through a
   // switch (comet.layout under the mark's stamp), shows that same track (layoutShows).
-  forgetEnded(id, since = null) { const t = trackOf(); if (t && t.space === id && layoutShows(id, t)) return; this.forgetShown(id, since); }
+  // ((FIX-2Cx7, item 1; REV-FIX-2Cx6's issue 4; the lead's rule: closing a view forgets a track only when no live view and no kept
+  // layout shows that space with that track) Nor while another comet pane shows ID (panesOn, this pane's own record not counted;
+  // one whose copy's close() has begun isn't one): it draws the track on ID. P and Q docked on rift, T3 let go on either, Herdr
+  // closed Q: P's tracking chip went and comet.track was none (the review's probes qt, qt2).)
+  forgetEnded(id, since = null) { const t = trackOf(); if (t && t.space === id && (layoutShows(id, t) || panesOn(id, this.token))) return; this.forgetShown(id, since); }
   // ((TRACK-2C) The spaces IDS (freshForget's) comet-core stops recording, each answer into comet.open; one it no longer
   // has (no_space), or no engine, is nothing to close.) ((TRACK-2Cc) And with MAC (that start: freshForget answered, the
   // first copy of the VM) the terminals Init records: each is from before the VM (a quit closed every view, and only comet

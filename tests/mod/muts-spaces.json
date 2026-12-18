@@ -36,10 +36,10 @@
   ""
  ],
  [
-  "S11 a copy counts its own record as another view",
+  "S11 a copy counts its own record as another view (re-aimed FIX-2Cx7: its line changed)",
   "nav.js",
-  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id && shownNow(r.pane));",
-  "    return Object.entries(record()).some(([t, r]) => r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id && shownNow(r.pane));"
+  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && all.has(r.pane) && !endingNow(r.pane) && paneShows(r) === id && shownNow(r.pane));",
+  "    return Object.entries(record()).some(([t, r]) => r && typeof r === \"object\" && all.has(r.pane) && !endingNow(r.pane) && paneShows(r) === id && shownNow(r.pane));"
  ],
  [
   "S13 the layout's Q closes every pane, as before",

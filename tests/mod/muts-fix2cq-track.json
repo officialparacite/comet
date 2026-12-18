@@ -6,9 +6,9 @@
   "// track begun after the layout's copy ended (a drop on the pane, on RAM's icon) is the pane's: it goes with that pane."
  ],
  [
-  "FXQ-11 a pane's end forgets the track whatever the layout's view shows (b9a0f193's rule)",
+  "FXQ-11 a pane's end forgets the track whatever the layout's view shows (b9a0f193's rule) (re-aimed FIX-2Cx7: its line changed)",
   "nav.js",
-  "  forgetEnded(id, since = null) { const t = trackOf(); if (t && t.space === id && layoutShows(id, t)) return; this.forgetShown(id, since); }",
+  "  forgetEnded(id, since = null) { const t = trackOf(); if (t && t.space === id && (layoutShows(id, t) || panesOn(id, this.token))) return; this.forgetShown(id, since); }",
   "  forgetEnded(id, since = null) { this.forgetShown(id, since); }"
  ],
  [

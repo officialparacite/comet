@@ -12,12 +12,6 @@
   ""
  ],
  [
-  "FX6C-2 a pane ended by Herdr counts its own record as another pane (its end never calms or puts back: 6c)",
-  "main.js",
-  "calmEnded(this.space?.id, this.nav.token);",
-  "calmEnded(this.space?.id);"
- ],
- [
   "FX6C-3 a pane's own ✕ counts its own record as another pane (its close never calms or puts back: 6h)",
   "nav.js",
   "      calmEnded(s?.id, this.token);\n",

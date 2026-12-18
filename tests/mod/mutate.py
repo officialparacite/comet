@@ -338,8 +338,10 @@ LIST_SUITES["muts-mem2c3f.json"] = "mem2c3f.mjs"
 LIST_SUITES["muts-track2c.json"] = "track2c.mjs"
 # ((MERGE-2M2j) The joins: a pane's end forgets only a tracking from before its close was asked (nav.js closingAsked,
 # forgetShown; cap2c 43 (c)); close() awaits only Init's forgetting, its close and seen sent unread, comet.open by Nav
-# openWithout (track2c 10g, 14).)
-LIST_SUITES["muts-merge2m2j-cap.json"] = "cap2c.mjs"
+# openWithout (track2c 10g, 14).) ((FIX-2Cx7, item 1) muts-merge2m2j-cap.json's against track2c.mjs since: a pane's end keeps the track
+# while another comet pane shows its space (nav.js forgetEnded), so cap2c 43 (c), where the pane the row is let go on shows api, no
+# longer tells a track begun after the close's ask; track2c 38tsn does (RAM's icon takes the row in the ask's millisecond).)
+LIST_SUITES["muts-merge2m2j-cap.json"] = "track2c.mjs"
 LIST_SUITES["muts-merge2m2j-track.json"] = "track2c.mjs"
 # ((FIX-2Ca) Herdr closing a docked pane on any space lets it go in comet-core (track2c 19); untracking or clearing a search
 # brings everything back in the frame of the ✕ (track2c 20); a change of target draws no row in the old target's look
@@ -573,6 +575,14 @@ LIST_SUITES["muts-fix2cx6-pane.json"] = "track2c.mjs"
 # (muts-fix2cx6-bare.json, placeBare's stamp test) retired as equivalent since, with why (muts-fix2cx-retired.json): forced over a
 # stamped plain place, the save now drops CALMED alone, and lastClear keeps the Clear's trace.)
 LIST_SUITES["muts-fix2cx6-clear.json"] = "track2c.mjs"
+# ((FIX-2Cx7, item 1; REV-FIX-2Cx6's Lows 1, 4 and 8) A pane whose copy's close() has begun counts as gone (nav.js ENDING, paneEnding:
+# panesOn, macPanes, othersShow), so two comet panes ended in one pass end as one would (track2c.mjs 38tc, tct, tcl, tci); a pane's end
+# keeps the track while another comet pane shows its space (nav.js forgetEnded: 38qt, qt2); a pane counts as ending only for a moment
+# (38tcr). S11, S12 (muts-spaces.json, muts-b2y.json), D2C-26 (muts-dock2c.json), FXQ-11 (muts-fix2cq-track.json) and TK-33
+# (muts-track2c.json) re-aimed: their lines changed. FX6C-2 (muts-fix2cx6-pane.json) retired as equivalent, with why
+# (muts-fix2cx-retired.json): a pane's end marks its own pane as ending first, so calmEnded skips its record without the token too.
+# muts-merge2m2j-cap.json runs against track2c.mjs since (its MJ-1, MJ-2 and MJ-4: 38tsn; its note above).)
+LIST_SUITES["muts-fix2cx7-one.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
