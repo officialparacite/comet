@@ -6,9 +6,9 @@
   "  // ((FIX-2Cy4, item 1) The fold's memo and foldKeep's rows let go when their layout isn't the drawn one: neither is read for\n"
  ],
  [
-  "FXY4-1 item 1: foldNow nothing on a settled layout (b78d6904: a busy row of 60 said 90, with a read segment and icon, while rg's light waited and the strip said 60)",
+  "FXY4-1 item 1: foldNow nothing on a settled layout (b78d6904: a busy row of 60 said 90, with a read segment and icon, while rg's light waited and the strip said 60) (re-aimed at FIX-2Cy5's countsTaken)",
   "main.js",
-  "    if (this.countsFor?.L !== L) this.counts();\n    return this.foldOf(L, r, this.liveCounts, false, true);\n",
+  "    this.countsTaken(L);\n    return this.foldOf(L, r, this.liveCounts, false, true);\n",
   "    return null;\n"
  ],
  [
@@ -78,9 +78,9 @@
   ""
  ],
  [
-  "FXY4-13 item 1: foldNow on a settled layout without the counts taken for it first (survives, named: the take's turn takes them (countsReady's counts, before foldWaitsKeep) and the stub draws the bar, whose chips take them, before the rows in every frame of the suites' scenes; a guard for a rows' render alone after a new layout)",
+  "FXY4-13 item 1: foldNow on a settled layout without the counts taken for it first (killed since FIX-2Cy5's item 2: inv2c 21, a staged view move's commit describes the card before countsReady; re-aimed at countsTaken)",
   "main.js",
-  "    if (this.countsFor?.L !== L) this.counts();\n    return this.foldOf(L, r, this.liveCounts, false, true);\n",
+  "    this.countsTaken(L);\n    return this.foldOf(L, r, this.liveCounts, false, true);\n",
   "    return this.foldOf(L, r, this.liveCounts, false, true);\n"
  ],
  [

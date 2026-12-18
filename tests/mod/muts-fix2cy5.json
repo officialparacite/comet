@@ -52,5 +52,17 @@
   "main.js",
   "      if (C.logs(p, L.now, L.rowlife * 1000,",
   "      if (true || C.logs(p, L.now, L.rowlife * 1000,"
+ ],
+ [
+  "FX5-11 item 2: countsTaken takes the counts only when they aren't for the layout (07b961eb's guard: a staged view move's commit made the plan before holdOld held the staying process's files, the picked row and its card 50 beside the read chip's 0)",
+  "main.js",
+  "    if (k?.L !== L || (F?.took === L && !F.first && k.took !== L)) this.counts();",
+  "    if (k?.L !== L) this.counts();"
+ ],
+ [
+  "FX5-12 item 2: rowFiles' open folder counts its files below without the counts taken for the flow's take",
+  "main.js",
+  "    if (!back && L?.mode === \"tree\" && r?.kind === \"dir\") this.countsTaken(L);\n",
+  ""
  ]
 ]

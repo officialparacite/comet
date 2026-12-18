@@ -5757,8 +5757,17 @@ export class Monitor {
     // light landed about a second later: whenever a new process touched a busy folder.)
     const F = this.flow;
     if (!F || F.took !== L || F.first) return null;
-    if (this.countsFor?.L !== L) this.counts();
+    this.countsTaken(L);
     return this.foldOf(L, r, this.liveCounts, false, true);
+  }
+  // ((FIX-2Cy5, item 2; REV-FIX-2Cy4's Low 2) The counts worked out for drawn layout L as the flow took it (countsFor.took:
+  // LiveCounts.shown, and at a view move holdOld's held files), before a part counts L's files from them (foldNow, rowFiles'
+  // open folder): at a staged view move's commit its refresh describes the card (rowFiles) before countsReady, and foldNow
+  // found the counts made for L by the counts stage but not yet for the flow's take, so the plan was made before holdOld held
+  // the staying process's files: the picked busy row and its card said 50 beside the read chip's 0 for about 100 ms.)
+  countsTaken(L) {
+    const k = this.countsFor, F = this.flow;
+    if (k?.L !== L || (F?.took === L && !F.first && k.took !== L)) this.counts();
   }
   // ((FIX-2Cy4, item 1) The fold's memo and foldKeep's rows let go once their layout isn't the drawn one: neither is read for
   // another (foldOf, foldKeep). From listWorld and as the drawn layout moves on (alertsMoved), so a copy kept frameless holds
@@ -7350,6 +7359,8 @@ export class Monitor {
     const L = this.L, back = BACK_LAYOUTS.has(L);
     // ((FIX-2Cy4, item 1) foldNow on a settled layout too, where it gives a folded row whose light waits its numbers as drawn.)
     if (foldsFiles(r)) return this.foldNow(r)?.folded ?? r.folded;
+    // ((FIX-2Cy5, item 2) An open folder's files below it from the counts worked out for the flow's take (countsTaken).)
+    if (!back && L?.mode === "tree" && r?.kind === "dir") this.countsTaken(L);
     const rows = L?.rows, C = back && this.backFresh ? this.liveNow() : this.liveCounts;
     if (r?.kind !== "dir" || r.engine || !Array.isArray(rows) || !C || C.pic !== this.pic || !Number.isFinite(C.now)) return r?.folded;
     let i = rows.indexOf(r);

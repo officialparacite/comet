@@ -1527,6 +1527,66 @@ if (on(20)) {
   }
   MP20.stageCommit = sc0; MP20.relayCommit = rc0;
 }
+// ---- 21. (FIX-2Cy5, item 2) a view move relaid out in stages while a busy row's light waits, the row picked -----------------
+// (REV-FIX-2Cy4's trackplan.mjs scene: nvim (w1:p1) wrote 60 files in src/bus (lit); rg (w1:p3, new to the view) reads 50 new
+// ones there (its light waits about a second); 200 ms on, comet.track is set to rg's terminal with the relayout staged
+// (m.layWas high), a frame after each 1 ms step. Ways: PICK, src/bus picked (its card's files: main.js rowFiles -> foldNow);
+// OPEN, its parent src picked, with rg's 5 new reads in src/ itself (file rows below an open folder: rowFiles' own loop);
+// OPEN2, src picked and rg's 5 new reads in src/ alone (no folded row below it to take the counts first); NOW, the view move
+// made at once (no stage). In every frame: the busy row's label is the files listed under src/bus, the
+// card's files those it counts (src/bus's, or every file listed under src/), the read chip the files listed rg read.
+// 07b961eb: the commit's refresh describes the card before countsReady's counts hold the staying process's files
+// (LiveCounts.holdOld), so the plan was made with them: the row and its card said 50 beside the read chip's 0 for about
+// 100 ms; made at once it said 0 until the light.)
+if (on(21)) {
+  const RG21 = "3@1/rg", TERM1 = { pane: "p1", terminal: "w1:p1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, TERM3 = { ...TERM1, pane: "p3", terminal: "w1:p3", focused: false };
+  const pic21 = (T, seq, touches) => {
+    const list = [...touches].sort((a, b) => a[1][0] - b[1][0]), of = id => list.filter(([, x]) => x[2] === id);
+    const procs = [[NV, "nvim", 400, "w1:p1"], [RG21, "rg", 500, "w1:p3"]].filter(([id]) => of(id).length).map(([id, name, pid, terminal]) => { const l = of(id);
+      return proc(id, name, { pid, terminal, started: T0 - 300_000, at: l.at(-1)[0], trail: l.slice(-200).map(([q, x]) => [q, x[0]]), files: l.map(([q, x]) => [q, 1, x[0]]), places: l.map(([q, x]) => [q, x[1], x[0]]) }); });
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files: list.map(([q, [t, k, id]]) => ({ path: q, did: k, last: t, score: 1, who: [[id, k, 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  const num = x => Number(String(x ?? "").replaceAll(",", ""));
+  for (const way of ["pick", "open", "open2", "now"]) {
+    const open = way.startsWith("open"), alone = way === "open2", staged = way !== "now";
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM1, PANE_R, TERM3], focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "w1:p1", shown: null, agent: null, cwd: "/" },
+      shared: { "comet.panes": { tokR: { pane: "pR", beside: "p1", point: RIFT } }, "comet.show.busy": false, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T1 = H().clock + 50, touches = new Map();
+    for (let i = 0; i < 60; i++) touches.set(`src/bus/f${String(i).padStart(3, "0")}.rs`, [T1 - 2500 + 30 * i, "write", NV]);
+    // (OPEN: a file of nvim's in src/ itself, so src is a folder row of its own (not a path through to src/bus).)
+    if (open) touches.set("src/main.rs", [T1 - 100, "write", NV]);
+    w.core.push(pic21(T1, 1, touches));
+    for (let t = 0; t < 2500; t += 50) await w.frame(50);
+    const pick = open ? "src" : "src/bus";
+    S.call(w.root, "event", cx => m.select(`row:${pick}`, cx));
+    for (let i = 0; i < 4; i++) await w.frame(50);
+    assert(m.sel === `row:${pick}` && (open ? m.L?.row?.get("src")?.kind === "dir" : m.L?.row?.get("src/bus")?.busy), `(21 ${way}: ${pick} picked, ${open ? "an open folder" : "the busy row"}: ${m.sel})`);
+    const T2 = H().clock + 50;
+    if (!alone) for (let i = 0; i < 50; i++) touches.set(`src/bus/g${String(i).padStart(3, "0")}.rs`, [T2 - 60 - (49 - i) * 15, "read", RG21]);
+    if (open) for (let i = 0; i < 5; i++) touches.set(`src/r${i}.rs`, [T2 - 50 + 5 * i, "read", RG21]);
+    w.core.push(pic21(T2, 2, touches));
+    const frames = [], rec = () => {
+      const b = w.byId("busy:src/bus"), c = drawnOf(w), rows = (m.F?.rows ?? []).filter(r => r && !r.dir), under = q => rows.filter(r => String(r.path).startsWith(q)).length;
+      frames.push({ at: H().clock - T2, narrowed: Boolean(m.L?.lens?.procs?.has?.(RG21)), staging: Boolean(m.staging), label: b ? text(b).trim() || null : null, inL: Boolean(m.L?.row?.get("src/bus")), card: card9(w), read: c.read, files: c.files,
+        bus: under("src/bus/"), src: under("src/"), rg: rows.filter(r => /\/(g[0-9]{3}|r[0-9])\.rs$/.test(String(r.path))).length, waits: Boolean(m.flow?.lightWaits(m.flow.now).has("src/bus")) });
+    };
+    for (let i = 0; i < 12; i++) { await w.frame(16); rec(); }
+    if (staged) m.layWas = 1e9;
+    S.setShared("comet.track", { space: RIFT, terminal: "w1:p3", label: "&3 rg", at: 2 }); S.call(w.root, "event", cx => cx.notify());
+    for (let i = 0; i < 60; i++) { await w.frame(1); rec(); }
+    for (let i = 0; i < 80; i++) { await w.frame(16); rec(); }
+    // (A busy row gone from the layout (OPEN2: nvim's src/bus at the narrowing) leaves fading with the numbers its last frames
+    // showed: its label isn't judged.)
+    const fits = f => (f.label === null || !f.inL || num(f.label) === f.bus) && (f.card === null || num(f.card) === (open ? f.src : f.bus)) && num(f.read) === f.rg;
+    const off = frames.filter(f => !fits(f)), moved = frames.some(f => f.narrowed), last = frames.at(-1), stagedSeen = frames.some(f => f.staging && !f.narrowed), want = alone ? 5 : open ? 55 : 50;
+    judge(moved && off.length === 0 && (!staged || stagedSeen) && last.narrowed && (alone || !last.waits) && num(last.read) === want && num(last.card) === want,
+      `21. ${way}: a view move (tracking rg's terminal) ${staged ? "relaid out in stages" : "made at once"} while src/bus's light waits, ${pick} picked: in all ${frames.length} frames the busy label, the card and the read chip count the files listed (${[...new Set(frames.map(f => `${f.label}/${f.card}/${f.read}`))].join(" → ")})`,
+      `21. ${way}: a view move (tracking rg's terminal) ${staged ? "relaid out in stages" : "made at once"} while src/bus's light waits, ${pick} picked (main.js foldNow, rowFiles: the counts worked out for the flow's take before a plan or a card counts them, holdOld's held files with them): ${off.length} of ${frames.length} frames draw the label, the card or the read chip otherwise than the files listed${off.length ? ` (+${off[0].at} ms ${JSON.stringify(off[0])})` : ""}; moved ${moved}, staged ${stagedSeen}, last ${JSON.stringify(last)}`);
+    noErrors(w);
+  }
+}
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);
 process.exit(0);
