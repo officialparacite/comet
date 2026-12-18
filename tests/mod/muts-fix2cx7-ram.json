@@ -1,0 +1,14 @@
+[
+ [
+  "FX7C-0 comment only (must survive)",
+  "main.js",
+  "    // copy's last write (a pick let go since), the newest write winning, as at the mark's move.\n",
+  "    // copy's last write (a pick let go since), the newest write winning, as at a move of the mark.\n"
+ ],
+ [
+  "FX7C-1 the layout's end at a switch forces its save over any place (11466693's: ← RAM in window B wrote B's older \"sleep\" over A's newer narrowing: 38wr)",
+  "main.js",
+  "else if (placeBare(this.space?.id)) this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); }",
+  "else this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); }"
+ ]
+]

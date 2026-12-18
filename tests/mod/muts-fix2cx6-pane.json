@@ -18,15 +18,15 @@
   "      calmEnded(s?.id);\n"
  ],
  [
-  "FX6C-4 the layout's end at a switch forces its own narrowing over the pane's while a pane shows the space (656629a9's: 38fr, the layout back drawing rg while P draws sleep)",
+  "FX6C-4 the layout's end at a switch forces its own narrowing over the pane's while a pane shows the space (656629a9's: 38fr, the layout back drawing rg while P draws sleep) (re-aimed FIX-2Cx7: its line changed)",
   "main.js",
-  "    else { if (panesOn(this.space?.id)) this.nav.done = true; else this.nav.saved = null; layoutLeft(",
+  "    else { if (panesOn(this.space?.id)) this.nav.done = true; else if (placeBare(this.space?.id)) this.nav.saved = null; layoutLeft(",
   "    else { this.nav.saved = null; layoutLeft("
  ],
  [
-  "FX6C-5 the layout's end at a switch writes unforced while a pane shows the space (a pick let go since its last write takes the layout's own narrowing over the pane's: 38frp)",
+  "FX6C-5 the layout's end at a switch writes unforced while a pane shows the space (a pick let go since its last write takes the layout's own narrowing over the pane's: 38frp) (re-aimed FIX-2Cx7: its line changed)",
   "main.js",
-  "    else { if (panesOn(this.space?.id)) this.nav.done = true; else this.nav.saved = null; layoutLeft(",
-  "    else { if (!panesOn(this.space?.id)) this.nav.saved = null; layoutLeft("
+  "    else { if (panesOn(this.space?.id)) this.nav.done = true; else if (placeBare(this.space?.id)) this.nav.saved = null; layoutLeft(",
+  "    else { if (!panesOn(this.space?.id) && placeBare(this.space?.id)) this.nav.saved = null; layoutLeft("
  ]
 ]

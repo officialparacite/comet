@@ -589,6 +589,10 @@ LIST_SUITES["muts-fix2cx7-one.json"] = "track2c.mjs"
 # changed. FX6A-2 (muts-fix2cx6-bare.json, placeBare's narrowing test) retired as equivalent, with why (muts-fix2cx-retired.json): a
 # marked place never holds a narrowing.)
 LIST_SUITES["muts-fix2cx7-bare.json"] = "track2c.mjs"
+# ((FIX-2Cx7, item 3; REV-FIX-2Cx6's Low 3) The layout's end at a switch forces its save only on a bare place, as its follow does
+# (main.js close: track2c.mjs 38wr). FXQ-19 (muts-fix2cq-track.json), FX6C-4, FX6C-5 (muts-fix2cx6-pane.json) and TK-58
+# (muts-track2c.json, the force gone: y2's and 6b's) re-aimed: their line changed.)
+LIST_SUITES["muts-fix2cx7-ram.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

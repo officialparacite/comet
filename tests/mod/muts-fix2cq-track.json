@@ -54,10 +54,10 @@
   "}"
  ],
  [
-  "FXQ-19 the layout's copy keeps nothing at its switch (re-aimed FIX-2Cx6: its line changed)",
+  "FXQ-19 the layout's copy keeps nothing at its switch (re-aimed FIX-2Cx6: its line changed) (re-aimed FIX-2Cx7: its line changed)",
   "main.js",
-  "    else { if (panesOn(this.space?.id)) this.nav.done = true; else this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); }",
-  "    else { if (panesOn(this.space?.id)) this.nav.done = true; else this.nav.saved = null; }"
+  "    else { if (panesOn(this.space?.id)) this.nav.done = true; else if (placeBare(this.space?.id)) this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); }",
+  "    else { if (panesOn(this.space?.id)) this.nav.done = true; else if (placeBare(this.space?.id)) this.nav.saved = null; }"
  ],
  [
   "FXQ-20 the kept layout's search not put back (its pick alone)",

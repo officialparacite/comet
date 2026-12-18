@@ -3951,7 +3951,11 @@ export class Monitor {
     // written (DONE): forced, the layout's own narrowing went over the pane's, and the layout back drew its own rg while P drew "sleep",
     // the narrowing he set last (the review's probe fr). Its own is still kept for after the pane's end (layoutLeft: a pane's end puts it
     // back, calmEnded).
-    else { if (panesOn(this.space?.id)) this.nav.done = true; else this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); }
+    // ((FIX-2Cx7, item 3; REV-FIX-2Cx6's Low 3, its trial vwr) Forced only on a bare place (nav.js placeBare: a pane's end left it), as
+    // its follow is: with his layout in two Herdr windows, ← RAM in window B forced B's older "sleep" over window A's newer narrowing,
+    // and A came back with B's search after RAM's move away and back (the review's probe wr). Unforced, it writes what changed since this
+    // copy's last write (a pick let go since), the newest write winning, as at the mark's move.
+    else { if (panesOn(this.space?.id)) this.nav.done = true; else if (placeBare(this.space?.id)) this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); }
     // ((FIX-2Cx3, item 4; REV-FIX-2Cx's issue 4) And every track the layout's copy kept for the spaces it followed the mark away from
     // goes as the copy ends at the switch (nav.js leftClosed; their narrowing stays): the kept track lives with the copy that kept
     // it, as built for its next start, but a later copy following the mark to such a space put it back (RAM marking it, after RAM's
