@@ -1489,12 +1489,14 @@ export function treeLayout(pic, o = {}) {
   // ---- each row's light: who touched it last, what was done, its life left (the meter), when it dies.
   // ((LAYOUT-2C) One light object for the layout, written for each row and read by its row's writing alone (rowFill,
   // sameButTimes, timesLater): ~2,900 objects of 17 fields a busy layout before. GRAY undefined: the row's own.)
-  const LT = { by: null, color: null, sensIn: false, did: null, gone: null, sens: false, lib: false, gray: undefined, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity, self: false };
+  // ((FIX-2Cw5, item 1) BT: the light of the touch the row's colour and kind come from (BEST's, by its light as this layout read
+  // it), -Infinity without one: main.js litTints colours a row by a light the flow took after it once that one is later.)
+  const LT = { by: null, color: null, sensIn: false, did: null, gone: null, sens: false, lib: false, gray: undefined, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity, self: false, bt: -Infinity };
   const lightOf = r => {
     const ns = r.node ? [r.node] : r.gnodes ?? (r.kind === "more" ? [] : null);
     if (!ns) {
       LT.by = null; LT.color = null; LT.sensIn = false; LT.did = null; LT.gone = null; LT.sens = false; LT.lib = false; LT.gray = undefined; LT.ticks = 0; LT.meter = 0; LT.goal = 0;
-      LT.dead = false; LT.held = false; LT.unlit = false; LT.last = null; LT.live = false; LT.ends = Infinity; LT.self = false;
+      LT.dead = false; LT.held = false; LT.unlit = false; LT.last = null; LT.live = false; LT.ends = Infinity; LT.self = false; LT.bt = -Infinity;
       return LT;
     }
     let live = false, newest = -Infinity, best = null, allHeld = ns.length > 0, isLit = !lit;
@@ -1542,7 +1544,7 @@ export function treeLayout(pic, o = {}) {
     LT.by = off ? null : pr?.id ?? null; LT.color = off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null; LT.sensIn = sensIn; LT.did = off ? null : be ? ownKind(be) : null;
     LT.gone = own?.e?.gone ?? null; LT.sens = sens && !past; LT.lib = lib; LT.gray = Boolean(r.gray) || past;
     LT.ticks = live ? Math.ceil(left / 1000) : 0; LT.meter = meter; LT.goal = live ? Math.max(0, (left - 1000) / life) : 0; LT.dead = false; LT.held = !live && allHeld; LT.unlit = !isLit; LT.last = lastOf(be);
-    LT.live = live; LT.ends = live && (!always || self) ? now + left : Infinity; LT.self = self !== null;
+    LT.live = live; LT.ends = live && (!always || self) ? now + left : Infinity; LT.self = self !== null; LT.bt = best?.t ?? -Infinity;
     return LT;
   };
   // ---- the rows at their places (L2 places them on screen; these are the drawing's world places until then), every
@@ -1593,7 +1595,7 @@ export function treeLayout(pic, o = {}) {
     o.depth = d.depth; o.kind = d.kind; o.name = name; o.open = isOpen; o.canOpen = d.kind === "dir" && !d.busy; o.folded = d.folded; o.group = d.group; o.members = d.members;
     o.gray = lt.gray ?? d.gray; o.manual = d.manual; o.listed = d.listed; o.busy = d.busy; o.chain = d.chain; o.space = d.space; o.pinned = d.pinned; o.more = d.more ?? 0; o.closed = Boolean(d.closed);
     o.by = lt.by; o.color = lt.color; o.sensIn = lt.sensIn; o.did = lt.did; o.gone = lt.gone; o.sens = lt.sens; o.lib = lt.lib; o.ticks = lt.ticks; o.meter = lt.meter; o.goal = lt.goal; o.dead = lt.dead;
-    o.held = lt.held; o.unlit = lt.unlit; o.last = lt.last; o.live = lt.live; o.ends = lt.ends; o.self = lt.self;
+    o.held = lt.held; o.unlit = lt.unlit; o.last = lt.last; o.live = lt.live; o.ends = lt.ends; o.self = lt.self; o.bt = lt.bt;
     o.bold = d.depth === 0; o.engine = Boolean(d.node?.engine); o.parent = d.parent; o.x = x; o.y = y; o.w = w; o.h = ROW_H;
     o.inp = { x, y: y + ROW_H / 2 }; o.out = { x: RX, y: y + ROW_H / 2 }; o.guideX = d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN;
     return o;
@@ -1648,7 +1650,7 @@ export function treeLayout(pic, o = {}) {
       && o.manual === d.manual && o.listed === d.listed && o.busy === d.busy && o.chain === d.chain && o.space === d.space && o.pinned === d.pinned
       && o.more === (d.more ?? 0) && o.closed === Boolean(d.closed) && o.by === lt.by && o.color === lt.color && o.sensIn === lt.sensIn && o.did === lt.did
       && o.gone === lt.gone && o.sens === lt.sens && o.lib === lt.lib && o.dead === lt.dead && o.held === lt.held && o.unlit === lt.unlit && o.last === lt.last
-      && o.live === lt.live && o.bold === (d.depth === 0) && o.engine === Boolean(d.node?.engine) && o.parent === d.parent && o.x === x && o.y === yy && o.w === w
+      && o.live === lt.live && o.bt === lt.bt && o.bold === (d.depth === 0) && o.engine === Boolean(d.node?.engine) && o.parent === d.parent && o.x === x && o.y === yy && o.w === w
       && o.h === ROW_H && o.guideX === (d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN) && o.inp?.x === x && o.inp.y === mid && o.out?.x === RX && o.out.y === mid;
   };
   // ((LAYOUT-2C3) Whether kept row O is what rowFill would make it from D, NAME, IS_OPEN, X, Y, W but for its light and its

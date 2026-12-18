@@ -377,6 +377,9 @@ LIST_SUITES["muts-fix2cw3.json"] = "inv2d.mjs"
 # ((FIX-2Cw4) REV-FIX-2Cw2's findings: after a jump's commit the counts hold no file that left the picture counted neither before
 # nor after (inv2d 3a; 3b on his reel, COMET_REEL=<his reel>).)
 LIST_SUITES["muts-fix2cw4.json"] = "inv2d.mjs"
+# ((FIX-2Cw5) REV-FIX-2Cw4's findings: a folder row whose newest light came after its layout (a light at the take among them)
+# drawn in that light's toucher's colour, its level, meter and still bar by it (inv2d 2a at picture 22, 2e).)
+LIST_SUITES["muts-fix2cw5.json"] = "inv2d.mjs"
 # ((POLISH-2C) The hint bar's words in GPUI's real order (the part first; a key's next move tells the whole chain again), the
 # eye-off mark through a picture's redraw, the text size control, every hovered part, the settings window: polish2c.mjs
 # (POLISH_ONLY=held,text,sweep,settings).)

@@ -141,6 +141,7 @@ import { slideEl, slideLine, SLIDE_GO_MS, SLIDE_MS, LINE_H, MOMENT_LEAST_PX, MOM
 import { withLost, lostRow } from "./halves.js";
 import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
+import { ownKind } from "./lens.js";
 import { MUTED } from "./look.js";
 // ((S2A) A picture's work in stages on separate turns, the loop's pace, the safety limit's clock, the list's scroll as a gesture.)
 import { STAGES, COLD_SPLIT, COLD_TREE_PARTS, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, PACE_MIN_MS, PACE_SHARE, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageOut, stageSet, beforeOf, keptCopy, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
@@ -3246,6 +3247,8 @@ export class Monitor {
     const P = this.list.places(false);
     rowsWarm(P, this.list.geo());
     this.lifeEnds();
+    // ((FIX-2Cw5, item 1) And the folders' lights after it (litTints), in this turn too: a take's lights came with it.)
+    this.litTints(this.L);
     // ((FIX-2Cw, item 1b) And the rows whose part can end before them, for the first render's part-end timer (lifeNext).)
     if (this.pic && Array.isArray(this.L.rows)) this.partCands(this.L);
     return true;
@@ -5553,7 +5556,9 @@ export class Monitor {
     // ((ALERT-2Cc) LIT: the lights' rule, for when an alert's look ends (life.js nextLife's redNextOf).)
     // ((POLISH-2Cg, item 7) ENDS0: the layout's own ends, before the lights the flow took since (life.js lifeOf's `lit`).)
     const ends0 = this.lifeFn ? endsOf(L, this.lifeFn) : null;
-    const u = { now: this.now(), ends: ends0 ? this.litEnds(L, ends0) : null, ends0, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)), lit: this.litFn(),
+    // ((FIX-2Cw5, item 1) TINTS: the folders' newest lights the flow took after the layout (litTints: life.js overOf); LNOW: the
+    // layout's clock (lifeOf: a row lit after it as a layout made when that light came).)
+    const u = { now: this.now(), lnow: Number(L.now), ends: ends0 ? this.litEnds(L, ends0) : null, ends0, tints: this.litTints(L), flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)), lit: this.litFn(),
       holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(), aged, life: (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, first,
       later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } },
       // ((FP2) A dying row's next loop joins at its window's middle: the rows drawn again then (the one life timer).)
@@ -5611,6 +5616,64 @@ export class Monitor {
     }
     M.set(L, { ends, n: F.litN, out: out ?? ends });
     return out ?? ends;
+  }
+  // ((FIX-2Cw5, item 1; REV-FIX-2Cw4's Low; the rule: no meter, mark or folder in a process's colour that isn't the toucher of
+  // that row's newest light) Layout L's folder rows whose newest light came after L was laid out: a light the flow took since
+  // (flow.js lit), later than the one the row's colour comes from (tree.js bt: its best touch's, as L read it). A light at the
+  // take (flow.js AT_ONCE) comes after the layout that coloured the rows above its file, so until the next layout the space
+  // row's meter, and a folder's colour, showed the process that touched before (inv2d 2a: the space row's meter in rg's colour
+  // while kiro's read was its newest light, 34-44 of 89 frames). Key -> [{at, p, key, by, color, did, lib}], the latest first
+  // (between two at once the first path by name, as tree.js beats), one a light time: each light (its row's own light rule:
+  // flow.js litRowOf through L's lens, past L's floor), its path and own row, its entry's last toucher and that one's colour (as
+  // tree.js colours a row), the entry's own kind and whether it's a library's or a device's own folder entry. The walk goes on
+  // past a still bar's row (the space's: its end is Infinity, where litEnds stops) to the root, as tree.js's best does. A row
+  // draws the latest one come by then (life.js overOf, treedraw.js tintOf). Kept a layout and lights, as litEnds: worked out
+  // in the turn that made the layout (warmRows), its renders reading it.)
+  litTints(L) {
+    const F = this.flow, lit = F?.lit, rowOf = L?.rowOf, R = L?.row;
+    if (!lit?.size || !(rowOf instanceof Map) || !(R instanceof Map) || F.took !== L) return null;
+    const M = this.litTintsFor ??= new WeakMap(), k = M.get(L);
+    if (k && k.n === F.litN) return k.out;
+    const pic = this.pic, lens = L.lens ?? null, floor = floorFor(L.floor, Number(L.now)), now = this.now();
+    // (A before B: the later light, or the first path by name of two at once.)
+    const over = (a, b) => a.at > b.at || (a.at === b.at && a.p < b.p);
+    let out = null;
+    for (const [p, x] of lit) {
+      const key = rowOf.get(p), r0 = key === undefined ? undefined : R.get(key);
+      // (A light the layout read is no later than its row's: most of them stop here.)
+      if (r0 === undefined || !(x.at > r0.bt)) continue;
+      const e0 = picEntry(pic, p), e = lens && e0 ? lensEntry(e0, lens) : e0, t0 = Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
+      if (!e || t0 === null || !(e.did || e.gone)) continue;
+      const at = F.litRowOf(p, e, t0, floor);
+      if (!(at > floor) || !(at > r0.bt)) continue;
+      let w = null;
+      for (const v of e.who ?? []) if (Array.isArray(v) && (!w || (Number(v[3]) || 0) > (Number(w[3]) || 0))) w = v;
+      const pr = w ? picProc(pic, String(w[0])) : null;
+      if (!pr) continue;
+      // (LIB: a library read's or a device's own entry: its own row (KEY) half bright, as tree.js draws it.)
+      const tn = { at, p, key, by: pr.id, color: procColor(pr), did: ownKind(e), lib: Boolean(e.folder) && (e.library === true || e.device === true) }, come = at <= now;
+      for (let q = key; q != null; q = R.get(q)?.parent ?? null) {
+        const r = R.get(q);
+        if (!r || !(at > r.bt)) break;
+        if (r.kind !== "dir") continue;
+        let l = (out ??= new Map()).get(q);
+        if (!l) out.set(q, l = []);
+        // (Its place: the first that doesn't beat it, by halves.)
+        let lo = 0, hi = l.length;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (over(l[mid], tn)) lo = mid + 1; else hi = mid; }
+        // (Never the row's latest come, now or later: one at its time that beats it (the first path by name), or one come already
+        // that beats it when it's come too. It's the same at every row above it reaches, so the walk ends.)
+        const b = lo > 0 ? l[lo - 1] : null;
+        if (b !== null && (b.at === at || (come && b.at <= now))) break;
+        // (Those it makes never the latest come let go: one at its time, and, come, those come already: one a row at most, so
+        // a row's list holds one light a time (the ripples in flight, the cables landing, now): no growing with the paths.)
+        if (come) { let j = lo; while (j < l.length && l[j].at > now) j++; l.length = j; }
+        if (lo < l.length && l[lo].at === at) l.splice(lo, 1);
+        l.splice(lo, 0, tn);
+      }
+    }
+    M.set(L, { n: F.litN, out });
+    return out;
   }
   // ((LF, the lead's 10-minute CPU run on the PC, Dec 11: after the last picture nothing changed on screen from +9 s to
   // +32 s while the boxes' 30 s fade by age kept the warm loop laying out and drawing each second) In tree mode a row's

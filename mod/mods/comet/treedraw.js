@@ -19,7 +19,7 @@ import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.j
 import { ROW_PAD, CHEV_W, ICON, ICON_GAP, NAME_SIZE, KIND_W, BADGE_W, GUIDE_IN } from "./tree.js";
 // ((L2) The list's names cut in the middle or at their end.) ((R2F-b) A busy row's hover list: its places.)
 import { cutName, cutMiddle, POCKET_ROWS, POCKET_PAD, POCKET_ROW_IN, POCKET_BAR_ROOM, POCKET_SPRING, pocketBar, GLIDE_SPRING, GLIDE_FRAME_MS, glided, guideIn } from "./screen.js";
-import { lifeOf, lifeEl, LATER_MS } from "./life.js";
+import { lifeOf, lifeEl, LATER_MS, overOf } from "./life.js";
 import { POINT_FADE } from "./point.js";
 
 // The rows' own icons (24-unit SVGs, tinted with the text colour).
@@ -95,6 +95,18 @@ export const plainRow = r => !r?.self && (Boolean(r?.pinned) || (r?.space != nul
 /** A list row's life (life.js lifeOf for layer U), full for a plain row: `/` and a resting space row never dim or die
  * ((MOD-2C4) nor one lit by its own touch: it stays, its meter running down, and goes plain at its end). */
 export const listLife = (r, u) => plainRow(r) || r?.self ? FULL_LIFE : lifeOf(r, u);
+/** ((FIX-2Cw5, item 1; REV-FIX-2Cw4's Low) Folder row R's look by its newest light come by U.now, when the flow took that one
+ * after R's layout (U.tints: main.js litTints, the latest first): {color, by, did}, or null when there's none or it's R's
+ * own. Not a red row, a gray one, one lit by its own touch, nor one no process lights. A light at the take came after the
+ * layout that coloured the rows above its file: the space row's meter, and a folder's colour, kept the process that touched
+ * before until the next layout. */
+export const tintOf = (u, r) => {
+  const x = r?.color == null ? null : overOf(u, r);
+  return x === null || (x.by === r.by && x.did === r.did && (x.lib && x.key === r.key) === Boolean(r.lib)) ? null : x;
+};
+/** ((FIX-2Cw5, item 1) Row copy AT drawn by light TN (tintOf): its toucher's colour and kind, a library's or a device's own
+ * folder entry half bright (tree.js lib). AT, changed. */
+export const tinted = (at, tn) => { at.color = tn.color; at.by = tn.by; at.did = tn.did; at.lib = tn.lib && tn.key === at.key; return at; };
 // ((P2, item 1) The meter: LIST_METER_H px tall at 100% text, its bottom LIST_METER_IN px above the box's bottom edge
 // (inside its border): 17.8-20.4 px in a 22 px box, the video's (its text 7-16, the meter 18-20.6).)
 export const LIST_METER_H = 2.6, LIST_METER_IN = 1.6, LIST_METER_LEAST = 2;
@@ -517,10 +529,12 @@ export function listRows(L, G, P, ui = {}) {
     const busy = r.busy ? { canOpen: true, open: P.pocket?.key === r.key } : null, kinds = ui.kinds?.(r) ?? null;
     // ((FRAMES-B2, cut 3) The row's place, its name's cut and its flags (and with them its colours: rowEl) kept while its
     // layout (tree.js patches a row in place only for a new one), places, geometry, zoom and kinds are the same.)
-    const kept = memo?.rows.get(r.key);
-    let at = kept && kept.kinds === kinds ? kept.at : null;
+    // ((FIX-2Cw5, item 1) A folder whose newest light came after its layout drawn in that light's toucher's colour and kind
+    // (tintOf), kept by it too.)
+    const kept = memo?.rows.get(r.key), tn = r.kind === "dir" ? tintOf(lu, r) : null;
+    let at = kept && kept.kinds === kinds && kept.tn === tn ? kept.at : null;
     if (at) FB2.hits++;
-    else { at = { ...r, ...listGeo(r, p, pp, G, z), kinds, ...busy }; livingOwn(at, kinds); memo?.rows.set(r.key, { kinds, at }); }
+    else { at = { ...r, ...listGeo(r, p, pp, G, z), kinds, ...busy }; livingOwn(at, kinds); if (tn) tinted(at, tn); memo?.rows.set(r.key, { kinds, tn, at }); }
     const wait = Boolean(ui.waits?.(r.key));
     if (!wait) ui.was?.set(r.key, { color: at.color, did: at.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true, by: at.by ?? null });
     // ((FIX-2Cw, item 1) And its own part's touch (partsOf's T), so a part whose life ends while the row waits leaves it then.)
@@ -789,11 +803,18 @@ export function listMeters(L, G, P, ui = {}) {
     // row's light; (MOD-2C6d) any folder's whose touch's row waits): as last drawn, in its colour now, so its red comes with
     // its alert's.)
     const asWas = Boolean(ui.waits?.(r.key)), only = !asWas && Boolean(ui.goalOnly?.(r.key));
-    const wait = asWas || only, b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
-    if (!wait) ui.was?.set(r.id, { goal, color: r.color, sens: r.sens === true });
+    const wait = asWas || only, b = wait ? ui.was?.get(r.id) : null;
+    let goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
+    // ((FIX-2Cw5, item 1) A folder whose newest light came after its layout (overOf): its meter in that light's toucher's
+    // colour (tintOf), a still bar's (the space row's: its end no time) at the goal a layout made when that light came gives
+    // it (a second on from then), as its row's level (life.js lifeOf).)
+    const ov = !asWas && !p0 ? overOf(lu, r) : null, tn = ov === null ? null : tintOf(lu, r), lifeMs = (Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000;
+    if (ov !== null && !wait && !Number.isFinite(Number(r.ends)) && Number.isFinite(Number(L?.now))) goal = Math.max(goal, Math.max(0, (ov.at + lifeMs - Math.max(Number(L.now), ov.at) - 1000) / lifeMs));
+    if (!wait) ui.was?.set(r.id, { goal, color: tn ? tn.color : r.color, sens: r.sens === true });
     if (!(goal > 0)) continue;
     // ((SHOW-M) A library row's meter half bright, as its name.)
-    const color = (asWas ? b?.sens : r.sens) ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (asWas ? b?.color : r.color) ?? MUTED, y = p.y;
+    const lib = tn ? tn.lib && tn.key === r.key : r.lib, rc = tn ? tn.color : r.color;
+    const color = (asWas ? b?.sens : r.sens) ? RED : lib && !wait && rc ? libOf(rc, mix(CARD_BG, rc, LIST_FILL_MIX)) : (asWas ? b?.color : rc) ?? MUTED, y = p.y;
     // ((P2, item 1) Along the box's bottom, under the letters and clear of them: listMeterAt.)
     const x = p.x + ROW_PAD * z, mw = p.w - 2 * ROW_PAD * z, { hh, top: mt } = listMeterAt(p.h, G.text);
     const a = (typeof ui.fade === "function" ? ui.fade("row", r.key) : 1) * (mo ? mo.o : 1);
@@ -807,8 +828,13 @@ export function listMeters(L, G, P, ui = {}) {
     // life from that take, which comes after the layout that draws its row lit: by the layout's end its meter ran down from the
     // touch and jumped up 19 px at the next layout (p4 5). A light still to come (a folder's end from a child's light on its
     // way) waits for it: taken, the folder's meter ran down from full, its end more than Row life away (polish2c).)
-    const e1 = lu?.ends?.get?.(r.key), eo = lu?.ends0?.get?.(r.key), lifeMs = (Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000;
-    const end = !wait && Number.isFinite(e1) && Number.isFinite(eo) && e1 > eo && Number.isFinite(lu?.now) && e1 - lu.now <= lifeMs ? e1 : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;
+    // ((FIX-2Cw5, item 1) And at least to the end of its newest light come after its layout (overOf): a folder above a space's
+    // row (its end by the lights no time: life.js endsOf) ran to its layout's end, and one whose latest light is still to come
+    // too, while a light later than its layout's had come.)
+    const e1 = lu?.ends?.get?.(r.key), eo = lu?.ends0?.get?.(r.key);
+    let end = !wait && Number.isFinite(e1) && Number.isFinite(eo) && e1 > eo && Number.isFinite(lu?.now) && e1 - lu.now <= lifeMs ? e1 : Number(r.ends);
+    if (ov !== null && !wait && Number.isFinite(end) && ov.at + lifeMs > end) end = ov.at + lifeMs;
+    const runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;
     // ((MOTION-b) A row going keeps the meter drawn for it last render, running down as it was.) ((MOD-2C6d) So does a meter
     // held (WAIT): a still bar at its last goal (its layout's, a second on from it) moved it, up where no layout came for
     // seconds (an alert alone: no box loses ticks); the still bar is for one not running last render.) ((MOD-2C6e,

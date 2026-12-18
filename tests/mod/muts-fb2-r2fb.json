@@ -6,9 +6,9 @@
   "// ((FRAMES-B2) Where a render's rows are kept in UI.was; the rows of KEEP drawn again with BAND.)"
  ],
  [
-  "FB2-17 the memo blind to the row's kinds (equivalent: a new picture is a new layout)",
+  "FB2-17 the memo blind to the row's kinds (equivalent: a new picture is a new layout) (re-aimed to its line in FIX-2Cw5)",
   "treedraw.js",
-  "let at = kept && kept.kinds === kinds ? kept.at : null;",
-  "let at = kept ? kept.at : null;"
+  "let at = kept && kept.kinds === kinds && kept.tn === tn ? kept.at : null;",
+  "let at = kept && kept.tn === tn ? kept.at : null;"
  ]
 ]

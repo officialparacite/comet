@@ -18,7 +18,7 @@ import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, t
 import { gridBandEls } from "./canvas.js";
 import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, WHITE, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
-import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2, asBefore } from "./treedraw.js";
+import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2, asBefore, tintOf, tinted } from "./treedraw.js";
 import { lifeOf } from "./life.js";
 // ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back.)
 import { alive, floorFor, lifeMs } from "./rowlife.js";
@@ -789,7 +789,7 @@ export class List {
   metersEl(meters, ui = {}) {
     const G = this.geo(), s = this.scroll.s, T = G.tree, P = this.places(), pin = this.pinned(), R = pin == null ? null : this.m.L?.row?.get(pin);
     // ((R2F-b) A busy row's hover list in the same layer, over the rows: pocketEl.)
-    const pocket = P.pocket ? pocketEl(this.pocketList(), P.pocket, G, this.pocketS, this.m.L?.row?.get(P.pocket.key)?.color ?? null, { see: this.m.see?.nodes ?? 0 }) : null;
+    const pocket = P.pocket ? pocketEl(this.pocketList(), P.pocket, G, this.pocketS, this.tintedRow(this.m.L?.row?.get(P.pocket.key))?.color ?? null, { see: this.m.see?.nodes ?? 0 }) : null;
     const layer = div().id("list-meters").absolute().left(0).top(-s).when(!this.cutNow("meters"), el => el.spring("top", SCROLL_SPRING)).w(G.w).h(Math.max(P.height, T.h) + T.h).child(meters ?? div())
       .when(Boolean(pocket), el => el.child(pocket));
     const kids = [div().id("list-meters-view").absolute().left(0).top(T.y).w(G.w).h(T.h).overflow_hidden().child(layer)];
@@ -847,7 +847,13 @@ export class List {
   /** The hover light and pill (LightPart). */
   lightEl() {
     const r = this.hot, b = !r ? null : r.slot != null ? this.entryBox(r.slot) : this.rowBox(r.key);
-    return listLightEl(r, b, this.geo()) ?? div().id("map-lit-none").absolute().left(0).top(0).size(0);
+    return listLightEl(r && r.slot == null ? this.tintedRow(r) : r, b, this.geo()) ?? div().id("map-lit-none").absolute().left(0).top(0).size(0);
+  }
+  /** ((FIX-2Cw5, item 1) Tree row R as its rows draw it now: a folder whose newest light came after its layout in that light's
+   * toucher's colour (treedraw.js tintOf), as its hover pill's frame and its hover list's. */
+  tintedRow(r) {
+    const L = this.m.L, tn = r?.kind === "dir" && L?.mode === "tree" ? tintOf({ now: this.m.now(), tints: this.m.litTints?.(L) ?? null }, r) : null;
+    return tn ? tinted({ ...r }, tn) : r;
   }
   /** Over the map (OverPart: main.js drawOver in tree mode): each Inspector at its box (a column; slid out of its strip:
    * its left and width gliding, 84% opaque with Tint's wash), its slot, and the strips. INSP and FILES: the Inspectors'

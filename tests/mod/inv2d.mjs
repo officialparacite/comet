@@ -19,7 +19,11 @@
 //       judged by time: section 3 judges the commit's counts by their work); (c) a
 //       picture that jumps no further makes no pass over its entries (JUMPS.passes: its change log says so), on the look-alike
 //       and on his reel's pictures before the switch back; one with 1,500 new entries, 500 of them live, isn't split; (d) a
-//       jump's chain cut after its first stage and undone: the next picture, the same jump, split.
+//       jump's chain cut after its first stage and undone: the next picture, the same jump, split. ((FIX-2Cw5, item 1;
+//       REV-FIX-2Cw4's Low and Nit) (a) at picture 22 and at 23, and (e) a folder two processes touch: every frame's drawn
+//       meters and folder frames in the colour of the toucher of their row's newest light (colourAt; a light at the take,
+//       flow.js AT_ONCE, comes after the layout that coloured the rows above its file: e1ed3e1e drew the space row's meter in
+//       rg's colour while kiro's read was its newest light in 44 and 34 of 89 frames at 22).
 //    3. (FIX-2Cw4, item 1; REV-FIX-2Cw2's Medium) The jump's commit and the counts after it: from the jump on, each count (the
 //       chips' counts as the rows show them, tabs.js LiveCounts.shown) looks up rows for files that left the picture only for
 //       those it counted before they left or held already, LOOK_PER (2) lookups each at most (litMerge's and pathWaits' way to
@@ -46,7 +50,7 @@
 // its tree, so both ways start from the same drawn layout), the marks a cut leaves set at 1259.686 s, the job's undoing asking
 // a whole picture: 2500 (reel 118), at 1260.093 s.
 //   node tests/mod/inv2d.mjs        (COMET_REEL=<his reel's folder>, read where it is: the replay too; INV2D_ONLY=n: one section,
-//   INV2D_PART=letters: those of its parts (3 and 4: a, b); INV2D_MS=ms)
+//   INV2D_PART=letters: those of its parts (2: a, d, e; 3 and 4: a, b); INV2D_MS=ms)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -370,7 +374,80 @@ const cutMarks = m => {
   m.swap = { St: CUTTING.St, keep, local, fkeep, hs: null };
 };
 // (A pane's frames while REC: its clock, the picture drawn, the layout's rows when the layout is new, what's drawn.)
-const framer = (w, view, frames) => { let L = null, sig = null; const MV = new Map(); return () => { const m = view.monitor; if (!REC || w.h.dead.has(view)) return; if (m.L !== L) { L = m.L; sig = rowSig(L); } frames.push({ at: w.h.clock, seq: Number(m.pic?.seq), sig, d: drawnOf(view), seen: seenOf(view, w.h.clock, MV) }); }; };
+const framer = (w, view, frames) => { let L = null, sig = null; const MV = new Map(); return () => { const m = view.monitor; if (!REC || w.h.dead.has(view)) return; if (m.L !== L) { L = m.L; sig = rowSig(L); } frames.push({ at: w.h.clock, seq: Number(m.pic?.seq), sig, d: drawnOf(view), seen: seenOf(view, w.h.clock, MV) }); if (COLOUR.way !== null) colourAt(view, w.h.clock); }; };
+// ---- ((FIX-2Cw5, item 1; REV-FIX-2Cw4's Low) The colours as drawn (2a): at every frame the flow has taken the drawn layout, each
+// drawn meter of a row lit by a process (not red, not a library row's, not gray, not `/`, not held as last drawn while its light
+// waits) in the colour of the toucher of that
+// row's newest light: each entry's newest touch (not a deletion: lens.js kindsDone) by its light (flow.js litOf), come by the
+// frame, the latest among the entries the row holds (its own row and its folders', up to its tree's root; between two lit at
+// once, the first path by name, as tree.js beats has it: a take lights rg's reads of ~/.cache and kiro's read in the space at
+// the same moment, and `~` takes rg's); its toucher's colour, hues.js procColor. A light at the take (flow.js AT_ONCE) comes after the layout that coloured the rows above it: the space
+// row's meter stayed in rg's colour while kiro's read was its newest light, 34-44 of 2a's 89 frames on e1ed3e1e (the review's
+// look-alike). And each drawn folder row's own frame (its life div's border, treedraw.js listColors), not plain, not dying,
+// not picked, and the hover pill of a folder row the list holds as hot: its toucher's colour by the same rule (2e). COLOUR.by: each way's meter-frames and folder-frames, those in
+// another colour by the kind of row (the space's, a folder's, a file's; a folder's frame), and the frames they're in (ms from
+// that way's first frame).
+const HUm = await import(modFile("hues")), LNm = await import(modFile("lens")), LIm = await import(modFile("list")), TDm = await import(modFile("treedraw"));
+const COLOUR = { way: null, by: new Map() };
+const bgIn = n => { if (!n || typeof n !== "object") return undefined; const o = (n.ops ?? []).find(x => Array.isArray(x) && x[0] === "bg"); if (o) return o[1]; for (const k of n.kidsResolved ?? n.kids ?? []) { const b = bgIn(k); if (b !== undefined) return b; } return undefined; };
+function colourAt(view, clock) {
+  const m = view.monitor, F = m.flow, L = m.L;
+  if (!F || L?.mode !== "tree" || F.took !== L || !(L.row instanceof Map) || !(L.rowOf instanceof Map)) return;
+  let W = COLOUR.by.get(COLOUR.way);
+  if (!W) COLOUR.by.set(COLOUR.way, W = { meters: 0, folders: 0, wrong: 0, frames: [], rows: {}, t0: clock });
+  // (Each row's newest light at or below it, come by now, and its toucher.)
+  const best = new Map();
+  for (const l of [m.pic?.files, m.pic?.outside]) for (const e of Array.isArray(l) ? l : []) {
+    if (typeof e?.path !== "string" || !Array.isArray(e.who)) continue;
+    let t = -Infinity, id = null;
+    for (const w of e.who) if (Array.isArray(w)) LNm.kindsDone(w, (k, tk) => { if (k !== "gone" && tk > t) { t = tk; id = String(w[0]); } });
+    if (id === null) continue;
+    const lt = F.litOf(e.path, t);
+    if (!(lt <= clock)) continue;
+    for (let q = L.rowOf.get(e.path); q != null; q = L.row.get(q)?.parent ?? null) { const b = best.get(q); if (!b || lt > b.lt || (lt === b.lt && e.path < b.p)) best.set(q, { lt, id, p: e.path }); }
+  }
+  let bad = false;
+  // (A row the flow holds as last drawn while its light waits (main.js rowWaits, as the last render read it: the waits, the
+  // folders held for their looks and red parents) is drawn as before by the drawing order's own rule, whatever came below it.)
+  const held = k => Boolean(m.rowsWait?.has?.(k) || m.lookWait?.has?.(k) || m.redWait?.has?.(k));
+  for (const n of S.tree(view).all) {
+    const id = S.idOf(n), mm = typeof id === "string" ? /^meter:row:(.*)~list(~-?\d+)?$/.exec(id) : null;
+    if (!mm) continue;
+    const r = L.row.get(mm[1]);
+    if (!r || r.sens || r.sensIn || r.lib || r.gray || r.pinned || held(r.key)) continue;
+    const b = best.get(r.key), pr = b ? LIm.picProc(m.pic, b.id) : null;
+    if (!pr) continue;
+    W.meters++;
+    if (JSON.stringify(HUm.procColor(pr)) === JSON.stringify(bgIn(n))) continue;
+    W.wrong++; bad = true;
+    const k = r.space != null ? "the space's" : r.kind === "file" ? "a file's" : "a folder's";
+    W.rows[k] = (W.rows[k] ?? 0) + 1;
+  }
+  for (const n of S.tree(view).all) {
+    const id = S.idOf(n), key = typeof id === "string" && id.startsWith("row:") ? id.slice(4) : null, r = key === null ? null : L.row.get(key);
+    if (!r || r.kind !== "dir" || r.sens || r.sensIn || r.gray || r.lib || r.pinned || r.self || TDm.plainRow(r) || r.id === m.sel || !r.color || held(key)) continue;
+    const ld = (n.kidsResolved ?? n.kids ?? []).find(x => x && typeof x === "object" && S.idOf(x) === `life:${key}`), fr = ld ? (ld.ops ?? []).find(o => Array.isArray(o) && o[0] === "border_color") : null;
+    const b = best.get(key), pr = b ? LIm.picProc(m.pic, b.id) : null;
+    if (!fr || !pr) continue;
+    W.folders++;
+    if (JSON.stringify(TDm.listColors({ ...r, color: HUm.procColor(pr), lib: false }).frame) === JSON.stringify(fr[1])) continue;
+    W.wrong++; bad = true;
+    W.rows["a folder's frame"] = (W.rows["a folder's frame"] ?? 0) + 1;
+  }
+  // (And the hover pill of a folder row the list holds as hot (2e): its frame in its toucher's colour, as its row's.)
+  const hot = m.list?.hot, pill = hot && hot.slot == null && hot.kind === "dir" ? S.tree(view).all.find(n => S.idOf(n) === "map-name") : null;
+  if (pill) {
+    const r = L.row.get(hot.key), b = best.get(hot.key), pr = b ? LIm.picProc(m.pic, b.id) : null, fo = (pill.ops ?? []).find(o => Array.isArray(o) && o[0] === "border_color");
+    if (r && pr && fo && !r.sens && !r.sensIn && !r.gray && !r.pinned && !r.self && r.color && !held(r.key)) {
+      W.pills = (W.pills ?? 0) + 1;
+      if (JSON.stringify(HUm.procColor(pr)) !== JSON.stringify(fo[1])) { W.wrong++; bad = true; W.rows["a folder's pill"] = (W.rows["a folder's pill"] ?? 0) + 1; }
+    }
+  }
+  if (bad) W.frames.push(Math.round(clock - W.t0));
+}
+// (The colour check's answer for way X (null: every meter in its row's newest light's toucher's colour), the record let go.)
+const colourSaid = x => { const W = COLOUR.by.get(x); COLOUR.by.delete(x); if (!W) return `${x}: no frame looked at`; return W.wrong ? `${x}: ${W.wrong} of ${W.meters} meter-frames, ${W.folders} folder-frames and ${W.pills ?? 0} pill-frames in another colour than the toucher of their row's newest light (${Object.entries(W.rows).map(([k, v]) => `${k} ${v}`).join(", ")}), in ${W.frames.length} frames from +${W.frames[0]} ms` : null; };
+const colourSeen = (x, what = "meters") => COLOUR.by.get(x)?.[what] ?? 0;
 
 // ---- 1a. The look-alike: one folder of 3,000 numbered folders in 120 groups (`ab-…` style names: letters, then the number),
 // each holding a file rg read within the last 5 s; a docked pane, Busy folders open off (the folder folds busy; its plan is
@@ -393,7 +470,7 @@ if (on(1, "a")) {
 }
 
 // ---- 2a. The look-alike's jump: a pane drawing ~600 live paths (and the space's docs folder, read before the first picture
-// alone: gray in its fold-back memory once its Row life ran out) takes, 11 s on (picture O.J, 22; 2a's 23), a picture with 3,000 more
+// alone: gray in its fold-back memory once its Row life ran out) takes, 11 s on (picture O.J, 22; 2a's 22 and 23), a picture with 3,000 more
 // (rg's reads of 120 groups of numbered folders) and 10 files fewer in the space's hold folder (busy: 45 live files, 35 then); every
 // picture in stages. Before it, picture 10 brought 1,500 new entries, only 500 of them live (one pass over the entries, no
 // split). Each way once: the jump split (JUMPS.on) and the rule before (in one turn).
@@ -422,24 +499,99 @@ async function lookJump(split, o = {}) {
   jumps(true);
   return { w, m: pane.monitor, cuts: pane.monitor.cuts ?? 0, frames, all: LAYS.filter(x => x.form === "pane"), lays: LAYS.filter(x => x.form === "pane" && x.seq === 100 + J), turns: TURNS.filter(x => x.form === "pane").slice(), passes, splits: (JUMPS?.split ?? 0) - split0, seq: 100 + J };
 }
-// ((FIX-2Cw4, item 4) At picture 23, not 22: the pane's 1-s refresh (main.js keepFading's relayout) fell 7 ms after one turn's
-// commit of 22 and inside the split's stages, which put it off a second (stagingNow), so one way took the take's lights in a
-// picture sooner: REV-FIX-2Cw2's 10 of 89 frames (60 life divs 0.0004 of opacity apart, a meter 0.32 px: invisible) were that,
-// and with item 3's lights at the take the space row's meter in another process's colour for 500 ms. At 23 the refresh falls
-// 507 ms after the take, the two ways' whole trees the same at every frame.)
+// ((FIX-2Cw4, item 4) At picture 23 then, not 22: the pane's 1-s refresh (main.js keepFading's relayout) fell 7 ms after one
+// turn's commit of 22 and inside the split's stages, which put it off a second (stagingNow), so one way took the take's lights
+// in a picture sooner: REV-FIX-2Cw2's 10 of 89 frames (60 life divs 0.0004 of opacity apart, a meter 0.32 px: invisible) were
+// that, and with item 3's lights at the take the space row's meter in another process's colour for 500 ms. At 23 the refresh
+// falls 507 ms after the take.) ((FIX-2Cw5, item 1; REV-FIX-2Cw4's Nit) At 22 again, and at 23 beside it, each way's frames
+// under the colour check (colourAt): the lights at the take drew the space row's meter in rg's colour while kiro's read was its
+// newest light in both ways (at 22 in 44 and 34 of 89 frames, the split's refresh put off; at 23 in the same 43), so moving to
+// 23 made the two ways agree while both drew it wrong. A row's colour now follows its newest light (main.js litTints).)
 if (on(2, "a")) {
-  const X = await lookJump(true, { J: 23 }), Y = await lookJump(false, { J: 23 });
-  const gray = s => s.filter(r => r.split("|")[4] === "1").length, sig = Y.frames.find(f => f.seq === Y.seq)?.sig ?? [], one = Y.lays[0], parts = X.lays.slice(0, 4);
-  const hold = sig.find(r => r.split("|")[0] === "hold")?.split("|") ?? null;
-  assert(gray(sig) >= 1 && hold?.[6] === "1" && hold?.[7] === "35" && one && one.after - one.before >= 2500, `(2a: the scene: in one turn the jump is laid out ${one ? sayLay(one) : "-"}, ${gray(sig)} gray rows of its fold-back memory, the hold folder ${hold ? `busy ${hold[6]} of ${hold[7]}` : "not a row"})`);
-  const over = parts.filter(x => x.after - x.before > GROW_MOST || x.scanned > SCAN_PER * x.entries);
-  assert(parts.length === 4 && parts.slice(0, 3).every(x => x.how.startsWith("part")) && parts[3].how === "whole" && !over.length, `(2a: the jump's tree turns: ${parts.map(sayLay).join("; ")}${over.length ? `; over: ${over.map(sayLay).join("; ")}` : ""})`);
-  const d = sameFrames(X, Y, X.seq);
-  assert(d === null, `(2a: the jump split against it laid out in one turn: ${d})`);
-  // (2c's look-alike: the one pass at the picture of 1,500 new entries (10), none at the others, the jump alone split.)
-  assert(X.splits === 1 && X.passes.every((n, i) => n === (i + 1 === 10 ? 1 : 0)), `(2c: passes over a picture's entries before the jump, by picture: ${X.passes.join(",")}; jumps split ${X.splits})`);
-  pass(`2a. a pane drawing ${one.before} live paths, ${gray(sig)} gray row and a busy fold of 45 takes ${one.after} (that fold 35, folded still): 4 tree turns (${parts.map(x => `+${x.after - x.before}`).join(", ")}), drawn as in one turn from its first frame (${FRAMES_SEEN} frames: its layout's rows, then the tree's rows, the chips and the files head; ${sayMost()})`);
-  pass(`2c. the look-alike: one pass over the entries, at the picture of 1,500 new entries (500 live: not split), none at the ${X.passes.length - 1} others before the jump; the jump alone split`);
+  const seen = [];
+  for (const J of [22, 23]) {
+    COLOUR.way = `the split at ${J}`; const X = await lookJump(true, { J });
+    COLOUR.way = `one turn at ${J}`; const Y = await lookJump(false, { J });
+    COLOUR.way = null;
+    const gray = s => s.filter(r => r.split("|")[4] === "1").length, sig = Y.frames.find(f => f.seq === Y.seq)?.sig ?? [], one = Y.lays[0], parts = X.lays.slice(0, 4);
+    const hold = sig.find(r => r.split("|")[0] === "hold")?.split("|") ?? null;
+    assert(gray(sig) >= 1 && hold?.[6] === "1" && hold?.[7] === "35" && one && one.after - one.before >= 2500, `(2a at ${J}: the scene: in one turn the jump is laid out ${one ? sayLay(one) : "-"}, ${gray(sig)} gray rows of its fold-back memory, the hold folder ${hold ? `busy ${hold[6]} of ${hold[7]}` : "not a row"})`);
+    const over = parts.filter(x => x.after - x.before > GROW_MOST || x.scanned > SCAN_PER * x.entries);
+    assert(parts.length === 4 && parts.slice(0, 3).every(x => x.how.startsWith("part")) && parts[3].how === "whole" && !over.length, `(2a at ${J}: the jump's tree turns: ${parts.map(sayLay).join("; ")}${over.length ? `; over: ${over.map(sayLay).join("; ")}` : ""})`);
+    const cx = colourSeen(`the split at ${J}`), cy = colourSeen(`one turn at ${J}`), wrong = [colourSaid(`the split at ${J}`), colourSaid(`one turn at ${J}`)].filter(x => x !== null);
+    assert(!wrong.length && cx >= 89 && cy >= 89, `(2a at ${J}: the meters' colours: ${wrong.length ? wrong.join("; ") : `only ${cx} and ${cy} meter-frames looked at`})`);
+    const d = sameFrames(X, Y, X.seq);
+    assert(d === null, `(2a at ${J}: the jump split against it laid out in one turn: ${d})`);
+    // (2c's look-alike: the one pass at the picture of 1,500 new entries (10), none at the others, the jump alone split.)
+    assert(X.splits === 1 && X.passes.every((n, i) => n === (i + 1 === 10 ? 1 : 0)), `(2c: passes over a picture's entries before the jump, by picture: ${X.passes.join(",")}; jumps split ${X.splits})`);
+    seen.push({ J, one, parts, gray: gray(sig), frames: FRAMES_SEEN, most: sayMost(), meters: cx + cy, passes: X.passes.length });
+  }
+  const s = seen[0];
+  pass(`2a. a pane drawing ${s.one.before} live paths, ${s.gray} gray row and a busy fold of 45 takes ${s.one.after} (that fold 35, folded still) at picture ${seen.map(x => x.J).join(" and at ")}: 4 tree turns (${s.parts.map(x => `+${x.after - x.before}`).join(", ")}), drawn as in one turn from its first frame (${seen.map(x => `${x.frames} frames at ${x.J}`).join(", ")}: its layout's rows, then the tree's rows, the chips and the files head; ${seen.map(x => `at ${x.J} ${x.most}`).join("; ")}), every drawn meter in the colour of the toucher of its row's newest light (${seen.map(x => `${x.meters} meter-frames at ${x.J}`).join(", ")})`);
+  pass(`2c. the look-alike: one pass over the entries, at the picture of 1,500 new entries (500 live: not split), none at the ${s.passes - 1} others before the jump; the jump alone split`);
+}
+// ---- 2e. ((FIX-2Cw5, item 1; REV-FIX-2Cw4's Low) The colours of a folder two processes touch: mix/ holds kiro's read (in its
+// files with no place: lit at each take, flow.js AT_ONCE) and rg's read 850 ms newer by touch (no place), at every picture; from
+// picture 8 on kiro reads it no more (its touch the same), so rg's read is its newest light again, kiro's light at picture 7's
+// take an older one. (o) rg's read not in its files (lit by its touch): laid out before the take, mix/'s best is rg's read, and
+// kiro's read lit at the take its newest light until the next layout. (t) rg's read in its files too: both lit at each take, at
+// the same moment, kiro's mix/k.rs the first path by name (tree.js beats), set first: mix/ is kiro's till picture 8. Every frame
+// from picture 3 on, one turn, the list holding mix/'s row as hot (its hover pill drawn, the tree not held): mix/'s meter, its
+// own frame and its pill in the colour of the toucher of its newest light (colourAt), as every other row's.)
+if (on(2, "e")) {
+  const said = [];
+  for (const v of ["o", "t"]) {
+    const mixPic = k => { const p = lookPic(k), at = p.at, kt = Math.min(k, 7) * 500 + T0 - 1000; p.files.push({ path: "mix/k.rs", did: "read", last: kt, who: [["k-0@1", "read", 1, kt]] }, { path: "mix/r.o", did: "read", last: at - 150, who: [["rg-1@1", "read", 1, at - 150]] }); p.procs[0].files.push(["mix/k.rs", 1, kt]); if (v === "t") p.procs[1].files.push(["mix/r.o", 1, at - 150]); return p; };
+    const P0 = mixPic(0), w = await paneWorld(spaceOf(SPL), P0), frames = [];
+    const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
+    const look = framer(w, pane, frames);
+    const hot = () => { const m = pane.monitor, r = REC ? m.L?.rows?.find(x => x.kind === "dir" && x.name === "mix") : null; if (r && m.list) { m.list.hot = r; m.mapPart?.light?.set_props?.({ key: m.pk }); } };
+    const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); hot(); S.draw(pane); await S.settle(); look(); };
+    await fr(); await w.resize(700, 800); await fr(200);
+    for (let k = 1; k <= 12; k++) {
+      const p = mixPic(k);
+      await fr(Math.max(0, p.at - w.h.clock));
+      if (k === 3) { REC = true; COLOUR.way = `2e${v}`; }
+      w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
+      for (let i = 0; i < 9; i++) await fr(50);
+    }
+    REC = false; COLOUR.way = null;
+    noErrors(w);
+    const L = pane.monitor.L, mx = (L?.rows ?? []).find(r => r.kind === "dir" && r.name === "mix") ?? null;
+    const nm = colourSeen(`2e${v}`), nf = colourSeen(`2e${v}`, "folders"), np = colourSeen(`2e${v}`, "pills"), bad = colourSaid(`2e${v}`);
+    assert(bad === null && mx && nm >= 80 && nf >= 80 && np >= 80, `(2e${v}: ${bad ?? `only ${nm} meter-frames, ${nf} folder-frames and ${np} pill-frames looked at, mix/ ${mx ? "a row" : "no row"}`})`);
+    said.push(`(${v}) ${nm} meter-frames, ${nf} folder-frames and ${np} of its hover pill over ${frames.length} frames`);
+  }
+  pass(`2e. a folder whose newest light is a read lit at the take: rg's read 850 ms newer by its touch, (o) lit by its touch, (t) lit at the same take, kiro's the first path by name (then, kiro's read no longer new, rg's): ${said.join("; ")}, every one in the colour of the toucher of its row's newest light`);
+}
+// ---- 2f. ((FIX-2Cw5, item 1) The work of the folders' lights (main.js litTints): a process born at picture 3 with 300 reads
+// under gen/ in its files, one of them its place, the rest lit as its growing cable lands (flow.js AHEAD: 299 lights still to
+// come at one moment). A row's list holds one light a time: never two at the same moment (the one that beats the other by path is the
+// row's), so it doesn't grow with the paths; its time in node said. Every frame's colours as 2e's.)
+if (on(2, "f")) {
+  const CC = "cc-2@1", gen = k => { const p = lookPic(k), at = p.at; if (k >= 3) { const born = T0 + 3 * 500 - 50; p.procs.push({ ...PROC, id: CC, pid: 300, name: "cc", argv: ["cc"], argc: 1, parent: "k-0@1", running: true, started: born, ended: null, count: 1, at: "gen/f0.c", places: k === 3 ? [["gen/f0.c", "read", born + 10]] : [], files: Array.from({ length: 300 }, (_, i) => [`gen/f${i}.c`, 1, born + 10 + (i % 30)]) }); for (let i = 0; i < 300; i++) p.files.push({ path: `gen/f${i}.c`, did: "read", last: born + 10 + (i % 30), who: [[CC, "read", 1, born + 10 + (i % 30)]] }); } return p; };
+  const P0 = gen(0), w = await paneWorld(spaceOf(SPL), P0), frames = [], LT = [];
+  const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
+  const look = framer(w, pane, frames), lt0 = MP.litTints;
+  // (A mod before FIX-2Cw5 has none: the colours alone are judged, then its lights' work is said missing.)
+  if (typeof lt0 === "function") MP.litTints = function (L) { const k0 = this.litTintsFor?.get?.(L), t0 = performance.now(), r = lt0.call(this, L); if (REC && this === pane.monitor && this.litTintsFor?.get?.(L) !== k0 && r) { const t1 = performance.now(); let most = 0, dup = 0, ahead = 0; for (const l of r.values()) { if (l.length > most) most = l.length; for (let i = 1; i < l.length; i++) if (l[i].at === l[i - 1].at) dup++; } for (const x of this.flow?.lit?.values() ?? []) if (x.at > this.now()) ahead++; LT.push({ ms: t1 - t0, lit: this.flow?.lit?.size ?? 0, ahead, rows: r.size, most, dup }); } return r; };
+  const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); };
+  try {
+    await fr(); await w.resize(700, 800); await fr(200);
+    for (let k = 1; k <= 8; k++) {
+      const p = gen(k);
+      await fr(Math.max(0, p.at - w.h.clock));
+      if (k === 3) { REC = true; COLOUR.way = "2f"; }
+      w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
+      for (let i = 0; i < 9; i++) await fr(50);
+    }
+  } finally { REC = false; COLOUR.way = null; if (typeof lt0 === "function") MP.litTints = lt0; }
+  noErrors(w);
+  const bad = colourSaid("2f"), big = LT.reduce((a, x) => x.ahead > a.ahead ? x : a, { lit: 0, ahead: 0, ms: 0, rows: 0, most: 0, dup: 0 }), dup = LT.reduce((a, x) => a + x.dup, 0), most = Math.max(0, ...LT.map(x => x.most));
+  assert(bad === null, `(2f: ${bad})`);
+  assert(big.lit >= 300 && LT.length >= 2 && big.ahead >= 299, `(2f: the scene: ${LT.length} lists worked out, at most ${big.lit} lights, ${big.ahead} of them still to come)`);
+  assert(dup === 0 && most <= 4, `2f: a row's lights after its layout one a moment: ${dup} at a moment held twice, a list of ${most} at most (${LT.length} worked out, the most lights ${big.lit})`);
+  pass(`2f. a process born with 300 reads lit as its cable lands: ${LT.length} times the folders' lights worked out over up to ${big.lit} lights (${big.ahead} still to come), every row's list ${most} long at most (one a moment), ${Math.max(...LT.map(x => x.ms)).toFixed(2)} ms at most in node; every frame's colours as its rows' newest lights'`);
 }
 // ---- 2d. A jump's chain cut after its first stage (its visible set made: its change log against the picture before) and
 // undone (cutOff: the drawn picture laid out again, its visible pass feeding it again; a whole picture asked): the next picture

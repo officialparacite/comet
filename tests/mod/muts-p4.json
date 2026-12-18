@@ -54,10 +54,10 @@
   "{ this.say(SAFE_WORDS[step], cx); }"
  ],
  [
-  "P4-19 a meter springs to a second on (steps between pictures) (re-aimed to its line in FIX-2Cw4)",
+  "P4-19 a meter springs to a second on (steps between pictures) (re-aimed to its line in FIX-2Cw4) (re-aimed to its line in FIX-2Cw5)",
   "treedraw.js",
-  "? e1 : Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end)",
-  "? e1 : Number(r.ends), runs = false && ui.springs !== false && !wait && !p0 && Number.isFinite(end)"
+  "    const runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end)",
+  "    const runs = false && ui.springs !== false && !wait && !p0 && Number.isFinite(end)"
  ],
  [
   "P4-20 a meter's run-down never given (it stays at its first length) (re-aimed POLISH-2Cc: its line changed) (re-aimed POLISH-2Ch: item 6's lines)",

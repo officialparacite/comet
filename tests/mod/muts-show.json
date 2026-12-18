@@ -108,10 +108,10 @@
   ""
  ],
  [
-  "SH-18 a library row's meter at full",
+  "SH-18 a library row's meter at full (re-aimed to its line in FIX-2Cw5)",
   "treedraw.js",
-  "r.lib && !wait && r.color ? libOf",
-  "false && r.color ? libOf"
+  "lib && !wait && rc ? libOf",
+  "false && rc ? libOf"
  ],
  [
   "SH-19 a ripple for a library read (re-aimed FIX-2Ci: its line changed)",
