@@ -136,6 +136,13 @@
 //          take that held rustc back until the frame its last row goes, then none. empty's ld (+1 until its write's
 //          cable, a place free or not; +1 in the view narrowed to aln), fix2ck pill's burst and polish2c's storm over moved
 //          with it. (55344d63: the pill gone at the first drop, 1.80 s, rustc's two rows lit from 2.0 s with no cable.)
+// (Part FIX-2Cv7, Dec 18 2026) REV-FIX-2Cv6's findings on FIX-2Cv6's head (9eed961d), each judged by what's drawn and each
+// failing there (or on an older build for an older fault):
+//   rest   (the review's issues 2 and 13; the lead's call) The +N counts a held-back process only while its cable would still
+//          be drawn with no cap (its rest or end plus GONE_MS) and step counts again at the first such end (flow.js wire's
+//          capTill), so it falls with no drop or take then; and a raise of Row life over its dead rows brings no count back
+//          (Row life's floor). empty's ld and narrowed aln, uncut (c) and fix2ck pill (a), (c) moved with it. (9eed961d: +1
+//          till the rows died, 10 s on.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -1049,18 +1056,20 @@ if (on("empty")) {
     // the next, which comes no later than picture 6's take; its write comes with a place free.) ((FIX-2Cv6, item 4; the lead's
     // call) And on, its reads' rows lit with no cable drawn and living (Row life 10 s) all through: +1 at every draw from
     // picture 5's take until its write's cable is placed, a place free or not, and none after. 55344d63 let it go at the next
-    // wiring, its two rows lit 1.5 s on with neither a cable nor a +N.)
-    const p5 = firstDrawn.get(5005)?.t ?? Infinity, p6 = firstDrawn.get(5006)?.t ?? Infinity;
-    const ldAt = every.find(d => d.ld)?.t ?? Infinity, odd = every.filter(d => d.t > p5 + 0.02 && d.n !== (d.t >= ldAt ? 0 : 1));
+    // wiring, its two rows lit 1.5 s on with neither a cable nor a +N.) ((FIX-2Cv7, item 1; the lead's call) Till its rest
+    // plus GONE_MS at most (BOUND: its cable's end with no cap, 3.79 s), a frame's slack there: with the write at 4.67 s,
+    // none from then till its cable. 9eed961d counted it on to its write.)
+    const p5 = firstDrawn.get(5005)?.t ?? Infinity, p6 = firstDrawn.get(5006)?.t ?? Infinity, BOUND = (LS + 20 + 3000 + FLm.GONE_MS - T0) / 1000;
+    const ldAt = every.find(d => d.ld)?.t ?? Infinity, odd = every.filter(d => d.t > p5 + 0.02 && d.n !== (d.t >= ldAt || d.t > BOUND ? 0 : 1) && !(Math.abs(d.t - BOUND) <= 0.017));
     seen.push({ LW: rel(LW + base - T0), KE: rel(KE + base - T0), made: made.length, held: pills.some(d => d.t >= p5 && d.t <= p6 && d.n >= 1), ld: ld.map(x => x.t.toFixed(2)), late: late.map(say), bare: bare.map(say),
-      free: free.length, odd: odd.slice(0, 3).map(d => `+${d.n} with ${d.placed} cables${d.t >= ldAt ? `, ld's drawn from ${ldAt.toFixed(2)} s` : ", ld's never drawn yet"} at ${d.t.toFixed(2)} s`) });
+      free: free.length, odd: odd.slice(0, 3).map(d => `+${d.n} with ${d.placed} cables${d.t >= ldAt ? `, ld's drawn from ${ldAt.toFixed(2)} s` : ", ld's never drawn yet"}${d.t > BOUND ? `, past its rest plus GONE_MS (${BOUND.toFixed(2)} s)` : ""} at ${d.t.toFixed(2)} s`) });
   }
   for (const x of seen) console.log(`(empty) a place freed at ${x.KE.toFixed(2)} s, the write at ${x.LW.toFixed(2)} s: ${x.made} cables new after the first picture's; ld's born at ${x.ld.join(", ") || "none"}; ${x.free} draws with the +N and a place free`);
   assert(seen.every(x => x.ld.length >= 1 && x.held), `(empty) (the cap held ld back at its reads and ld got a cable in each scene: ${seen.map(x => `${x.held ? "held" : "not held"}, ${x.ld.length} cables`).join("; ")})`);
   const bad = [...seen.flatMap(x => x.late.slice(0, 2).map(y => `drawn after all its touches lit: ${y}`)), ...seen.flatMap(x => x.bare.slice(0, 2).map(y => `carrying no touch: ${y}`)),
-    ...seen.flatMap(x => x.odd.map(y => `the +N not ld's alone while it has no cable (and none after): ${y}`))];
-  assert.deepEqual(bad, [], `(empty) no cable drawn whose touches all lit before it, every cable carrying a touch (one waiting for it to land), the +N counting ld, held back with its rows lit and no cable drawn, from the wiring that saw its reads until its write's cable, and nothing else`);
-  pass(`(empty) a running ld held back at its reads, a place freed and its write at ${seen.map(x => `${x.KE.toFixed(2)} and ${x.LW.toFixed(2)} s`).join(", ")}: its cable only with the write, which waits for it; no cable after all its touches lit, every cable carrying a touch; the +N counting ld from the wiring that saw its reads until its write's cable, a place free or not, its rows lit with no cable living all through`);
+    ...seen.flatMap(x => x.odd.map(y => `the +N not ld's alone while it has no cable and would have one with no cap (and none after): ${y}`))];
+  assert.deepEqual(bad, [], `(empty) no cable drawn whose touches all lit before it, every cable carrying a touch (one waiting for it to land), the +N counting ld, held back with its rows lit and no cable drawn, from the wiring that saw its reads until its write's cable or its rest plus GONE_MS, and nothing else`);
+  pass(`(empty) a running ld held back at its reads, a place freed and its write at ${seen.map(x => `${x.KE.toFixed(2)} and ${x.LW.toFixed(2)} s`).join(", ")}: its cable only with the write, which waits for it; no cable after all its touches lit, every cable carrying a touch; the +N counting ld from the wiring that saw its reads until its write's cable or its rest plus GONE_MS, a place free or not`);
   // ((FIX-2Cv4, item 6; REV-FIX-2Cv2's Nit: its RV2-1 and RV2-2 survived every suite) Pointing at, picking and narrowing to a
   // held-back running process, and the turn that brings one back, by the lead's accepted rule (no cable and no +N until its
   // next touch: a cable then would carry touches already lit; its row's words and lit rows stay; (FIX-2Cv6, item 4) the +N
@@ -1139,7 +1148,10 @@ if (on("empty")) {
       if (how === "point") for (const r of before) if (r.t > acted + 0.2 && !r.ht.startsWith("aln")) off.push(`its row's words not on the hint line at ${r.t.toFixed(2)} s (${JSON.stringify(r.ht.slice(0, 40))})`);
       // ((FIX-2Cv6, item 4; the lead's call) The view narrowed to it counts it while its reads' rows, lit with no cable drawn,
       // live: +1 till its write's cable, nothing else (before, no +N there: counted only from a wiring that saw a new touch).)
-      if (how === "narrow") for (const r of before) if (r.t > acted + 0.1 && r.capped !== (r.cable ? 0 : 1)) off.push(`+${r.capped} in the view narrowed to aln at ${r.t.toFixed(2)} s, aln ${r.cable ? "drawn" : "with no cable, its rows lit"}`);
+      // ((FIX-2Cv7, item 1; the lead's call) Till its rest plus GONE_MS at most (BOUND2, 3.79 s; a frame's slack there), its
+      // write at 4.67 s: none in between.)
+      const BOUND2 = (LS + 20 + 3000 + FLm.GONE_MS - T0) / 1000;
+      if (how === "narrow") for (const r of before) if (r.t > acted + 0.1 && r.capped !== (r.cable || r.t > BOUND2 ? 0 : 1) && !(Math.abs(r.t - BOUND2) <= 0.017)) off.push(`+${r.capped} in the view narrowed to aln at ${r.t.toFixed(2)} s, aln ${r.cable ? "drawn" : r.t > BOUND2 ? `with no cable, past its rest plus GONE_MS (${BOUND2.toFixed(2)} s)` : "with no cable, its rows lit"}`);
       if (!after.some(r => r.cable)) off.push(`no cable for its write by ${(wrote + 1.1).toFixed(2)} s`);
       for (const r of rec) if (r.early) off.push(`bin/app lit before aln's cable landed at ${r.t.toFixed(2)} s`);
       seen2.push({ how, off: [...new Set(off)], first: after.find(r => r.cable)?.t ?? null });
@@ -1492,7 +1504,10 @@ if (on("answer")) {
 // 1.708 s with no touch, lit to 3.05 s; ececf260 lets it fade, with no recount at a drop.)) ((FIX-2Cv5, item 1) And rustc,
 // a newcomer that isn't firm, reading in picture 15 too (and in (b) again in old-1's picture): the cap holds it back there
 // (the +N counting it), so step still counts again at k-61's drop, during old-1's fade. With cat-a no longer waiting for the
-// place, nothing else is held back then, and with nothing held back step only places the cables.)
+// place, nothing else is held back then, and with nothing held back step only places the cables.) ((FIX-2Cv7, item 1) And
+// (c), (b) with no rustc: nothing else held back, so the +N is 0 when old-1's cut cable's fade ends; its touch since, its
+// cable gone, is counted from that drop (flow.js step counts again at a cut cable's drop: CUT), not from the next take, while
+// its cable would be drawn with no cap. (9eed961d: +0 from the drop at 1.82 s to the next take, comet's once a second.))
 if (on("uncut")) {
   const T0 = 1_800_000_000_000, EVERY = 100, ENV = "cfg/.env", A = 15, END = 14, N = 62, seen = [];
   const shift = (q0, d) => { const q = JSON.parse(JSON.stringify(q0)), mv = x => typeof x === "number" ? x + d : x; q.at = mv(q.at);
@@ -1500,7 +1515,7 @@ if (on("uncut")) {
     for (const pr of q.procs) { for (const k of ["started", "ended"]) if (typeof pr[k] === "number") pr[k] = mv(pr[k]); for (const x of pr.trail) x[1] = mv(x[1]); for (const x of pr.places) x[2] = mv(x[2]); for (const x of pr.files) x[2] = mv(x[2]); }
     for (const a of q.alerts) a.at = mv(a.at); return q; };
   // (Picture K at T0 + K * EVERY, or at EXTRA with old-1's read of old/o3.o 5 ms before it.)
-  const scene = (k, extra = null) => {
+  const scene = (k, extra = null, rsOn = true) => {
     const at = extra ?? T0 + k * EVERY, procs = [], touched = new Map(), alerts = [];
     const touch = (path, id, did, t) => { let L = touched.get(path); if (!L) touched.set(path, L = []); L.push([id, did, 1, t]); };
     const one = (id, pid, name, started, ended, places) => {
@@ -1513,30 +1528,30 @@ if (on("uncut")) {
     one("old-1@1", 801, "ld", T0 - 1000, null, [["old/o1.o", "read", T0 + EVERY - 50], ...(extra !== null ? [["old/o3.o", "read", extra - 5]] : [])]);
     one("old-2@1", 802, "ld", T0 - 1000, null, [["old/o2.o", "read", T0 + 2 * EVERY - 50]]);
     if (k >= A) { const t = T0 + A * EVERY - 20; one("cat-a@1", 915, "cat", t - 10, null, [[ENV, "read", t]]); alerts.push({ path: ENV, proc: "cat-a@1", at: t }); }
-    if (k >= A) one("rs-1@1", 700, "rustc", T0 + A * EVERY - 60, null, [["app/r/r0.rs", "read", T0 + A * EVERY - 25], ...(extra !== null ? [["app/r/r1.rs", "read", extra - 5]] : [])]);
+    if (k >= A && rsOn) one("rs-1@1", 700, "rustc", T0 + A * EVERY - 60, null, [["app/r/r0.rs", "read", T0 + A * EVERY - 25], ...(extra !== null ? [["app/r/r1.rs", "read", extra - 5]] : [])]);
     const files = [...touched].map(([path, who]) => { who.sort((a, b) => b[3] - a[3]); return { path, did: who[0][1], last: who[0][3], who: who.slice(0, 3), ...(path === ENV ? { sensitive: true } : {}) }; });
     return { comet: 1, kind: "picture", seq: 3000 + k, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 3 }, files, outside: [], procs, alerts, unseen: alerts.length, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0 };
   };
   const HU = await import(modFile("hues"));
   const walkU = (n, out = []) => { if (!n || typeof n !== "object") return out; out.push(n); for (const k of n.kidsResolved ?? n.kids ?? []) walkU(k, out); return out; };
   const inColorU = (el, c) => Boolean(el && c) && walkU(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && v.toLowerCase().startsWith(String(c).toLowerCase()))));
-  for (const touchAgain of [false, true]) {
+  for (const [touchAgain, rsOn] of [[false, true], [true, true], [true, false]]) {
     const w = await layoutOn(), m = w.monitor(), base = H().clock + 100, rel = () => (H().clock - base) / 1000, draws = [], ft = m.flowTailsNow.bind(m), held = [];
     const rowEl = (t, path) => { const k = m.L?.rowOf?.get(path), r = k === undefined ? null : m.L.row?.get(k); return r ? t.all.find(n => S.idOf(n) === r.id) ?? null : null; };
     m.flowTailsNow = cx => { const el = ft(cx), F = m.flow; if (F) draws.push({ t: rel(), now: F.now, capped: F.capped, cables: (F.cables ?? []).map(c => ({ id: c.id, cut: c.cut ?? null, l: F.level(c, F.now), at: c.at })), ripples: (F.ripples ?? []).filter(r => r.by === "old-1@1").map(r => r.start) }); return el; };
     let k = 0, cutAt = null, touched = null;
     while (rel() <= A * EVERY / 1000 + 2.4) {
-      while (k <= A && k * EVERY / 1000 <= rel()) { w.core.push(shift(scene(k), base - T0)); k++; }
+      while (k <= A && k * EVERY / 1000 <= rel()) { w.core.push(shift(scene(k, null, rsOn), base - T0)); k++; }
       const o1 = m.flow?.cables?.find(c => c.id === "old-1@1");
       if (cutAt === null && o1?.cut != null) cutAt = o1.cut;
       // ((b) old-1's read 100 ms into its fade, in a picture of its own.)
-      if (touchAgain && touched === null && cutAt !== null && m.flow.now >= cutAt + 100) { touched = m.flow.now; w.core.push(shift(scene(A + 1, m.flow.now - (base - T0) + 1), base - T0)); }
+      if (touchAgain && touched === null && cutAt !== null && m.flow.now >= cutAt + 100) { touched = m.flow.now; w.core.push(shift(scene(A + 1, m.flow.now - (base - T0) + 1, rsOn), base - T0)); }
       const t = await w.frame(16);
       // ((FIX-2Cv6, item 4) (b): old-1's and rustc's rows lit with no cable of theirs drawn, and the drawn +N, every frame.)
       if (touchAgain && m.flow) {
         const F = m.flow, col = id => { const pr = (m.pic?.procs ?? []).find(p => p.id === id); return pr ? HU.procColor(pr) : null; }, pe = w.byId("flow-capped", t);
         const o1 = !F.byId?.has("old-1@1") && inColorU(rowEl(t, "old/o3.o"), col("old-1@1")), rs = !F.byId?.has("rs-1@1") && ["app/r/r0.rs", "app/r/r1.rs"].some(p => inColorU(rowEl(t, p), col("rs-1@1")));
-        held.push({ t: rel(), o1, rs, n: pe ? Number(String(text(pe)).replace(/[^0-9]/g, "")) || 0 : 0 });
+        held.push({ t: rel(), o1, rs, n: pe ? Number(String(text(pe)).replace(/[^0-9]/g, "")) || 0 : 0, gone1: cutAt !== null && touched !== null && !F.byId?.has("old-1@1") });
       }
     }
     noErrors(w);
@@ -1555,17 +1570,22 @@ if (on("uncut")) {
       }
     }
     const old1 = [...cuts.values()].filter(x => x.id === "old-1@1"), o1Lit = draws.filter(D => D.cables.some(c => c.id === "old-1@1" && c.cut == null && c.l > 0.5 && D.t > (old1[0]?.cut - base) / 1000 + 0.05));
-    assert(old1.length >= 1 && draws.length >= 150 && (!touchAgain || touched !== null), `(uncut) (${touchAgain ? "(b)" : "(a)"} the scene: ${draws.length} draws, old-1 cut ${old1.length} times${touchAgain ? `, its touch since ${touched === null ? "not made" : "made"}` : ""})`);
+    assert(old1.length >= 1 && draws.length >= 150 && (!touchAgain || touched !== null), `(uncut) (${!touchAgain ? "(a)" : rsOn ? "(b)" : "(c)"} the scene: ${draws.length} draws, old-1 cut ${old1.length} times${touchAgain ? `, its touch since ${touched === null ? "not made" : "made"}` : ""})`);
     // ((FIX-2Cv6, item 4; the lead's call) (b): old-1's touch since its cut, the cap holding it back while the cut cable fades,
     // lights old/o3.o with no cable to carry it; once that cable has gone the +N counts old-1 while the row lives, with rustc
     // while its rows, lit with no cable, live: every row lit with no cable drawn has its process counted (a frame's slack).)
     for (let i = 1; i < held.length; i++) { const h = held[i], need = Number(h.o1) + Number(h.rs); if (h.n < need && held[i - 1].n < Number(held[i - 1].o1) + Number(held[i - 1].rs)) off.push(`+${h.n} at ${h.t.toFixed(3)} s with ${[h.o1 ? "old-1's old/o3.o" : null, h.rs ? "rustc's rows" : null].filter(Boolean).join(" and ")} lit and no cable of theirs drawn`); }
     if (touchAgain && !held.some(h => h.o1)) off.push("old-1's old/o3.o never drawn lit with its cable gone (the scene)");
-    seen.push({ what: touchAgain ? "(b) old-1 reading again 100 ms into its fade, held back at that take" : "(a) no touch since its cut", off: [...new Set(off)], lit: o1Lit.length, cuts: cuts.size });
+    // ((FIX-2Cv7, item 1) (c) Nothing else held back: old-1, its touch since its cut not carried and its cable gone, counted
+    // from the frame after its cut cable's drop (its cable would still be drawn with no cap till its rest), not from the next
+    // take; its row lights later, its ripple from `/`.)
+    if (touchAgain && !rsOn) for (let i = 1; i < held.length; i++) if (held[i].gone1 && held[i - 1].gone1 && held[i].n < 1) off.push(`+${held[i].n} at ${held[i].t.toFixed(3)} s, old-1's cut cable gone with its touch since uncarried${held[i].o1 ? ", its row lit" : ""}`);
+    if (touchAgain && !rsOn && !held.some(h => h.gone1)) off.push("old-1's cut cable never gone (the scene)");
+    seen.push({ what: !touchAgain ? "(a) no touch since its cut" : rsOn ? "(b) old-1 reading again 100 ms into its fade, held back at that take" : "(c) as (b) with no rustc, nothing else held back", off: [...new Set(off)], lit: o1Lit.length, cuts: cuts.size });
   }
   for (const x of seen) console.log(`(uncut) ${x.what}: ${x.cuts} cut cables; old-1 drawn whole again after its cut in ${x.lit} draws${x.off.length ? `; off: ${x.off.slice(0, 2).join("; ")}` : ""}`);
   assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 3).join("; ")}`), [], `(uncut) a cut cable, a recount giving it a place mid-fade, never back up without a touch since its cut that it carries, gone by its fade's end`);
-  pass(`(uncut) the cap full, cat-a's alert cutting old-1 and a place freed mid-fade (k-61's fade ending): old-1 never back up with no touch since, nor for a touch the cap held back, its fade run out by ${FLm.GONE_MS} ms after its cut; in (b) its touch since, lit with no cable, and rustc's rows counted in the +N while they live`);
+  pass(`(uncut) the cap full, cat-a's alert cutting old-1 and a place freed mid-fade (k-61's fade ending): old-1 never back up with no touch since, nor for a touch the cap held back, its fade run out by ${FLm.GONE_MS} ms after its cut; in (b) its touch since, lit with no cable, and rustc's rows counted in the +N while they live; in (c), nothing else held back, old-1 counted from its cut cable's drop`);
 }
 
 // ---- lag: a step's 3 s counted from the first frame its words are drawn (REV-FIX-2Cv2's Low) ----
@@ -2047,6 +2067,108 @@ if (on("begun")) {
   for (const x of seen) console.log(`(begun) ${x.what} (${x.chars} characters): first drawn ${x.first === null ? "never" : `${x.first} ms after it began`}${x.off.length ? `; ${x.off.length} frames off` : ""}`);
   assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 2).join("; ")} (${x.off.length} frames off)`), [], `(begun) the typing words, a bad pattern's and the lag's, begun 1 s into a step's hold, drawn on the whole line from their own first frame, not after the hold`);
   pass(`(begun) at ${WIDTHS.join(", ")} px the search's typing words, a bad pattern's words and the lag words begun 1 s into a step's hold: each drawn on the whole line from its own first frame, the Safety words aside, as words said after a step are`);
+}
+
+// ---- rest: the +N falls at a counted process's rest, with no drop or take then (FIX-2Cv7, item 1) ----
+// ((FIX-2Cv7, item 1; REV-FIX-2Cv6's issues 2 and 13, the lead's call, Dec 18 05:05) The +N counts a held-back process only
+// while its cable would still be drawn with no cap (flow.js wire: its rest or end plus GONE_MS), and step counts again at
+// the first such end (capTill), so the pill doesn't wait for a cable's drop or a take. 64 cargos touch every picture till
+// 2.0 s, filling the cap; ld starts in picture 5 and reads obj/a.o and obj/b.o (held back, its rows lit with no cable),
+// then nothing more; no picture after 2.0 s (comet takes the last one again once a second). Every frame, the drawn pill:
+// (rest) Row life 10 s: +1 from the frame after picture 5's take until ld's rest plus GONE_MS (3.79 s; a frame's slack), none
+// after, its rows still lit, every cargo's cable drawn and no take or drop near it (the next take at 4.01 s, the first drop
+// at 5.29 s). (9eed961d: +1 to the scene's end; without the count at capTill, to the take at 4.01 s.)
+// (floor) Row life 1 s, raised to 3 s by four clicks of its stepper at 2.4 s, after ld's rows have died: the pill +1 till
+// they die, then none, the raise bringing nothing back, ld's touches at or below Row life's floor (rowlife.js: a change never
+// brings a dead row back; flow.js wire's `last.t > floor`). (That test dropped: +1 again from the raise to 3.79 s, its rows
+// dead.)
+// (last) The cargos touch till 1.0 s and ld reads at 1.05 s, the newest touch: the cargos' cables rest and fade by 4.29 s,
+// and nothing moves after, but ld's cable would still be drawn with no cap till 4.36 s: +1 till then (frames go on for it:
+// flow.js moving), none after. (Without those frames, +1 to the next take.)
+// (ended) No ld: sh, first listed already ended in the last picture (1.2 s), the cap full, is held back at that take: +1 till
+// the take plus GONE_MS (its end as comet first drew it, plus its cable's fade), none after. (9eed961d: +1 till its row died,
+// 10 s on; with no end for step's next count at that take, +1 to the next take, comet's once a second.)
+if (on("rest")) {
+  const T0 = 1_800_000_000_000, EVERY = 100, CAP = FLm.CABLES_MOST, LD = "ld-1@1", LS = T0 + 5 * EVERY - 30, LAST = 20, FRAME = 16;
+  const HU = await import(modFile("hues"));
+  const walk = (n, out = []) => { if (!n || typeof n !== "object") return out; out.push(n); for (const k of n.kidsResolved ?? n.kids ?? []) walk(k, out); return out; };
+  const inColor = (el, c) => Boolean(el && c) && walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && v.toLowerCase().startsWith(String(c).toLowerCase()))));
+  // (Each process's places are its touches since the picture before, its files and the picture's every touch so far.)
+  const since = (pr, prev) => { pr._all = pr.places.slice(); pr.places = pr.places.filter(x => x[2] > prev); return pr; };
+  const picAll = (seq, at, procs) => {
+    const touched = new Map();
+    for (const pr of procs) { for (const [p, did, t] of pr._all ?? pr.places) { let L = touched.get(p); if (!L) touched.set(p, L = []); L.push([pr.id, did, 1, t]); } delete pr._all; }
+    const files = [...touched].map(([path, who]) => { who.sort((a, b) => b[3] - a[3]); return { path, did: who[0][1], last: who[0][3], who: who.slice(0, 3) }; });
+    return { comet: 1, kind: "picture", seq, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 3 }, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0 };
+  };
+  // (CK: the last picture the cargos touch in; LR: ld's first read, its start 10 ms before (none: no ld); SH: sh's start, read
+  // and end ms after T0, or none.)
+  const looks = (k, CK = LAST, LR = LS + 10, SH = null) => {
+    const at = T0 + k * EVERY, prev = T0 + (k - 1) * EVERY, procs = [];
+    for (let c = 0; c < CAP; c++) procs.push(since(procOf(`k-${c}@1`, 100 + c, "cargo", null, T0 - 50_000, null, [...Array(Math.min(k, CK) + 1).keys()].slice(-10).map(j => [`app/c${c}/a${j % 4}.rs`, "read", T0 + j * EVERY - 20]), at), prev));
+    if (at >= LR) { const l = since(procOf(LD, 900, "ld", null, LR - 10, null, [["obj/a.o", "read", LR], ["obj/b.o", "read", LR + 10]].filter(x => x[2] <= at), at), prev); l.argv = ["ld"]; l.argc = 1; procs.push(l); }
+    if (SH && at >= T0 + SH.start) { const l = since(procOf(SHID, 901, "sh", null, T0 + SH.start, T0 + SH.end, [["tmp/x.o", "read", T0 + SH.read]].filter(x => x[2] <= at), at), prev); l.argv = ["sh"]; l.argc = 1; procs.push(l); }
+    return picAll(6000 + k, at, procs);
+  };
+  const shiftTo = (q, d) => {
+    q = JSON.parse(JSON.stringify(q)); q.at += d;
+    for (const e of q.files) { e.last += d; for (const x of e.who) x[3] += d; }
+    for (const pr of q.procs) { for (const k of ["started", "ended"]) if (typeof pr[k] === "number") pr[k] += d; for (const x of pr.trail) x[1] += d; for (const x of pr.places) x[2] += d; for (const x of pr.files) x[2] += d; }
+    return q;
+  };
+  const seen = [], SHID = "sh-1@1";
+  for (const how of ["rest", "floor", "last", "ended"]) {
+    // ((ended) No ld: sh starts at 1.12 s, reads tmp/x.o and ends by 1.15 s, first listed, ended, in picture 12, the last; the
+    // cargos touch till then. Held back at that take, it's counted till the take plus GONE_MS: its end as comet first drew it,
+    // plus the fade its cable would have had with no cap.)
+    const CK = how === "last" ? 10 : how === "ended" ? 12 : LAST, LR = how === "last" ? T0 + 1050 : how === "ended" ? Infinity : LS + 10, PICS = how === "last" ? 11 : how === "ended" ? 12 : LAST;
+    const SH = how === "ended" ? { start: 1120, read: 1130, end: 1150 } : null, ID = how === "ended" ? SHID : LD, ROWS = how === "ended" ? ["tmp/x.o"] : ["obj/a.o", "obj/b.o"], who = ID.split("-")[0];
+    const w = await layoutOn(how === "floor" ? { shared: { "comet.rowlife": 1 } } : {}), m = w.monitor(), base = H().clock + 100, rel = (t = H().clock) => (t - base) / 1000;
+    const rowEl = (t, path) => { const k = m.L?.rowOf?.get(path), r = k === undefined ? null : m.L.row?.get(k); return r ? t.all.find(n => S.idOf(n) === r.id) ?? null : null; };
+    const ev = [], D = [];
+    let hooked = null, next = 0, raised = null, p5 = null;
+    while (rel() <= 6.0) {
+      while (next <= PICS && next * EVERY / 1000 <= rel()) { w.core.push(shiftTo(looks(next, CK, LR, SH), base - T0)); next++; }
+      if (how === "floor" && raised === null && rel() >= 2.4) { raised = rel(); S.call(w.root, "event", cx => { for (let i = 0; i < 4; i++) m.rowLifeStep(1, cx); }); }
+      const F0 = m.flow;
+      if (F0 && hooked !== F0) {
+        hooked = F0;
+        const tk = F0.take.bind(F0), st = F0.step.bind(F0);
+        // (Each take, and each step that dropped a cable; P5: the first take whose picture lists the one held back.)
+        F0.take = (L, pic, now, o) => { const r = tk(L, pic, now, o); ev.push({ t: rel(now), what: "take", seq: Number(pic?.seq) }); if ((pic?.procs ?? []).some(p => p.id === ID) && p5 === null) p5 = rel(now); return r; };
+        F0.step = now => { const n = new Set((F0.cables ?? []).map(c => c.id)), r = st(now); if ([...n].some(id => !F0.byId?.has(id))) ev.push({ t: rel(now), what: "drop" }); return r; };
+      }
+      const t = await w.frame(FRAME), F = m.flow;
+      if (!F) continue;
+      const pr = (m.pic?.procs ?? []).find(p => p.id === ID) ?? null, col = pr ? HU.procColor(pr) : null, pe = w.byId("flow-capped", t);
+      D.push({ t: rel(), n: pe ? Number(String(text(pe)).replace(/[^0-9]/g, "")) || 0 : 0, cable: F.byId?.has(ID) === true, lit: ROWS.filter(p => inColor(rowEl(t, p), col)).length, placed: (F.cables ?? []).length });
+    }
+    noErrors(w);
+    const BOUND = how === "ended" ? (p5 ?? NaN) + FLm.GONE_MS / 1000 : (LR + 10 + 3000 + FLm.GONE_MS - T0) / 1000;
+    const off = [], slack = (FRAME + 1) / 1000;
+    const diedAt = how === "floor" ? D.find(d => d.t > 1.0 && d.lit === 0)?.t ?? null : null;
+    for (const d of D) {
+      if (p5 === null || d.t <= p5 + slack) continue;
+      if (d.cable) off.push(`${who}'s cable drawn at ${d.t.toFixed(3)} s with no touch since it was held back`);
+      const end = how === "floor" ? diedAt ?? Infinity : BOUND;
+      const want = d.t > end ? 0 : 1;
+      if (d.n !== want && !(Math.abs(d.t - end) <= slack)) off.push(`+${d.n}, not +${want}, at ${d.t.toFixed(3)} s (${how === "floor" ? `ld's rows lit ${d.lit}${diedAt === null ? "" : `, dead from ${diedAt.toFixed(3)} s`}${raised !== null && d.t >= raised ? `, Row life raised at ${raised.toFixed(2)} s` : ""}` : `${who}'s ${how === "ended" ? "end" : "rest"} plus GONE_MS ${BOUND.toFixed(3)} s, its rows lit ${d.lit}, ${d.placed} cables placed`})`);
+      if (how === "floor" && raised !== null && d.t >= raised && d.lit) off.push(`ld's rows drawn lit again at ${d.t.toFixed(3)} s after Row life was raised (the scene)`);
+    }
+    // (The scene: in (rest) ld's rows lit and every cable drawn through its rest, in (last) its rows lit and no cable placed,
+    // in (ended) every cargo's cable drawn, no take or drop near the end; in (floor) its rows died before the raise.)
+    const near = ev.filter(e => e.t > BOUND - 0.05 && e.t < BOUND + 0.15).map(e => `${e.what} at ${e.t.toFixed(3)} s`);
+    if (how !== "floor") {
+      const at = D.filter(d => Math.abs(d.t - BOUND) <= 0.05);
+      if (near.length) off.push(`(the scene) ${near.join(", ")} near ${who}'s ${how === "ended" ? "end" : "rest"} plus GONE_MS`);
+      if (!at.length || at.some(d => (how !== "ended" && d.lit < 2) || (how === "last" ? d.placed > 0 : d.placed < CAP))) off.push(`(the scene) ${how === "last" ? "ld's rows not drawn, or a cable still placed," : how === "ended" ? "the cargos' cables not drawn" : "ld's rows or the cargos' cables not drawn"} through its ${how === "ended" ? "end" : "rest"}: ${JSON.stringify(at[0] ?? null)}`);
+    } else if (diedAt === null || !(diedAt < raised)) off.push(`(the scene) ld's rows died at ${diedAt}, Row life raised at ${raised}`);
+    const ones = D.filter(d => d.n === 1);
+    seen.push({ how, off: [...new Set(off)], from: ones[0]?.t ?? null, to: ones.at(-1)?.t ?? null, diedAt, raised, BOUND });
+  }
+  for (const x of seen) console.log(`(rest) (${x.how}) the pill +1 from ${x.from?.toFixed(3)} s to ${x.to?.toFixed(3)} s${x.how === "floor" ? `, ld's rows dead from ${x.diedAt?.toFixed(3)} s, Row life raised at ${x.raised?.toFixed(2)} s` : `, its ${x.how === "ended" ? "end" : "rest"} plus GONE_MS at ${x.BOUND.toFixed(3)} s`}${x.off.length ? `; off: ${x.off.slice(0, 2).join("; ")} (${x.off.length})` : ""}`);
+  assert.deepEqual(seen.filter(x => x.off.length).map(x => `(${x.how}) ${x.off.slice(0, 3).join("; ")} (${x.off.length} frames off)`), [], `(rest) the +N counting a held-back process only while its cable would still be drawn with no cap and its rows lit with no cable live: gone in the frame after its rest or end plus GONE_MS with no drop or take then, and never back when Row life is raised over its dead rows`);
+  pass(`(rest) ld held back at its reads, the cap full of drawn cables: the pill gone with its rest plus GONE_MS (${seen[0].BOUND.toFixed(2)} s), no drop or take then, its rows still lit; with Row life 1 s, gone as its rows died and not back when Row life was raised to 3 s over them; its read the newest touch, gone with its rest plus GONE_MS (${seen[2].BOUND.toFixed(2)} s) after every cable had faded; sh first drawn ended and held back, gone with its end plus GONE_MS (${seen[3].BOUND.toFixed(2)} s)`);
 }
 
 console.log(`ALL ${passed} PASS`);

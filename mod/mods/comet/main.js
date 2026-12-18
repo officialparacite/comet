@@ -2607,7 +2607,30 @@ export class Monitor {
     if (k === this.treeKeys) return;
     const was = this.treeKeys;
     this.treeKeys = k;
-    if (was !== undefined && this.pic) cx.timer.after(0, cx => { if (this.pic) this.relaySoon(cx); });
+    // ((FIX-2Cv7, item 1; REV-FIX-2Cv6's issue 1) The Safety limit turned off: with no cap the +N counts nothing (flow.js
+    // wire), so its pill and words go in the next frame (capOff), not with the relayout's take (a heavy one's stages later).)
+    const off = was !== undefined && !safetyOf(shared(SAFETY));
+    if (was !== undefined && this.pic) cx.timer.after(0, cx => { if (off) this.capOff(cx); if (this.pic) this.relaySoon(cx); });
+  }
+  // ((FIX-2Cv7, item 1) The cable cap gone (the Safety limit turned off): the flow's +N let go now, the Circles part (its pill)
+  // drawn again and the pill's words let go with it (capSeen).)
+  capOff(cx) {
+    const F = this.flow;
+    if (!F || !(F.capped > 0)) return;
+    F.capped = 0; F.capTill = Infinity;
+    this.mapPart?.circles?.set_props({ key: this.pk });
+    this.capSeen(cx);
+  }
+  // ((FIX-2Cv7, item 1) The pill's words on the hint line follow its count as the flow has it now (a frame's step counting
+  // again: flow.js step; the cap gone, capOff), and go with the pill: they were taken at a refresh alone, so the count a step
+  // let go stayed in the hovered words ("40 cables not drawn: … Safety limit is on" beside "+9", or with no pill).)
+  capSeen(cx) {
+    const n = this.L?.mode === "tree" && this.flow?.capped > 0 ? this.flow.capped : 0;
+    if (n === this.capSaid) return;
+    this.capSaid = n;
+    if (!this.hovers.some(h => h.el === "flow-capped")) return;
+    if (!n) this.hovers = this.hovers.filter(h => h.el !== "flow-capped");
+    this.showHint(false);
   }
   // ((T2) A folder opened by hand lists its entries on disk: comet-core ls with its real place, once until it's closed;
   // the answer (entries, why) kept per space and key for the layout (O.listed); its why on the hint line.)
@@ -2677,6 +2700,8 @@ export class Monitor {
     // tree mode): the flow is taken again before this refresh, so a storm's end lets the pill's words go with it ("0 more
     // processes are touching files now…" stood on the hint line, its listener gone with the pill).)
     if (this.L?.mode === "tree" && this.flow?.capped > 0) here.add("flow-capped");
+    // ((FIX-2Cv7, item 1) The count the pill's words were told here (capSeen tells them a step's count after it).)
+    this.capSaid = this.L?.mode === "tree" && this.flow?.capped > 0 ? this.flow.capped : 0;
     this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|row|top-path|top-kind|kind-menu|top-tab|top-tab-x):|band$|top-tab-more$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|find-clear|whole|track|track-x)$|flow-capped$)/.test(h.el) || here.has(h.el));
     // ((R2F-e) A tree row's hover goes with its row (`row:` above; L.order is the tree's rows): the engine stopped, the
     // map gone, its words with it. The list's row under the pointer let go too, so the row back under it later says
@@ -5914,6 +5939,8 @@ export class Monitor {
       const was = F.moving(F.now), now = this.flowNow();
       F.geo(this.flowG(), now);
       F.step(now);
+      // ((FIX-2Cv7, item 1) The pill's words with its count as this step left it.)
+      this.capSeen(cx);
       const part = this.mapPart, key = { key: this.pk };
       const drawn = was || easing || F.takeChanged() || F.moving(F.now);
       // ((FRAMES-B1, cut 4) Each part drawn again only when its key says something it draws changed; the tails' draw asks

@@ -2,13 +2,49 @@
  [
   "FP-0 comment only (must survive): step's note on the cap worked out again",
   "flow.js",
-  "      // place a cable left, and the +N counts only what the cap still holds back. Worked out at a take alone, the pill",
-  "      // place a cable left, and the +N counts only what the cap holds back still. Worked out at a take alone, the pill"
+  "      // take's processes (wire, as the next take of the same picture would), so the +N counts only what the cap still holds",
+  "      // take's processes (wire, as the next take of the same picture would), so the +N counts only what the cap holds still"
  ],
  [
-  "FP-4 a held-back process counted only till its rest, not while its rows lit with no cable live (the burst's runs gone from the +N at their rest, their rows still lit)",
+  "FP-4 a held-back process counted only till its rest, not through the fade its cable would have had (GONE_MS) nor till its end (the pill falling before the cables it stands for)",
   "flow.js",
-  "      if (!c && last && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id)) && last.t > (this.carried.get(pr.id) ?? -Infinity) && last.t > floor && this.litOf(last.path, last.t) + life > now) unwired++;",
-  "      if (!c && last && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id)) && last.t > (this.carried.get(pr.id) ?? -Infinity) && last.t > floor && now - last.t <= REST_MS && this.litOf(last.path, last.t) + life > now) unwired++;"
+  "      if (capOn && !c && last && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id)) && last.t > (this.carried.get(pr.id) ?? -Infinity) && last.t > floor && this.litOf(last.path, last.t) + life > now && now <= noCap(pr, last.t)) { unwired++; till = Math.min(till, noCap(pr, last.t)); }",
+  "      if (capOn && !c && last && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id)) && last.t > (this.carried.get(pr.id) ?? -Infinity) && last.t > floor && this.litOf(last.path, last.t) + life > now && now - last.t <= REST_MS) { unwired++; till = Math.min(till, noCap(pr, last.t)); }"
+ ],
+ [
+  "FP-5 the cap's state ignored: a held-back process counted with the Safety limit off (the pill back at the relayout's take)",
+  "flow.js",
+  "      if (capOn && !c && last && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id)) && last.t > (this.carried.get(pr.id) ?? -Infinity) && last.t > floor && this.litOf(last.path, last.t) + life > now && now <= noCap(pr, last.t)) { unwired++; till = Math.min(till, noCap(pr, last.t)); }",
+  "      if (!c && last && this.capOut.has(pr.id) && !(last.t > this.capOut.get(pr.id)) && last.t > (this.carried.get(pr.id) ?? -Infinity) && last.t > floor && this.litOf(last.path, last.t) + life > now && now <= noCap(pr, last.t)) { unwired++; till = Math.min(till, noCap(pr, last.t)); }"
+ ],
+ [
+  "FP-6 the Safety limit turned off lets the +N go only with the relayout's take (capOff counting nothing itself)",
+  "main.js",
+  "    F.capped = 0; F.capTill = Infinity;",
+  "    void 0;"
+ ],
+ [
+  "FP-7 the pill's words not told its count at a step (the hovered words kept from the last refresh)",
+  "main.js",
+  "      // ((FIX-2Cv7, item 1) The pill's words with its count as this step left it.)\n      this.capSeen(cx);",
+  "      // ((FIX-2Cv7, item 1) The pill's words with its count as this step left it.)"
+ ],
+ [
+  "FP-9 a held-back process's end taken from the picture's own end time, not from when comet first drew it ended (the pill falling before the ended runs' cables)",
+  "flow.js",
+  "      if (pr.running) { this.went.delete(pr.id); this.endSeen.delete(pr.id); } else if (!this.endSeen.has(pr.id)) this.endSeen.set(pr.id, now);",
+  "      if (pr.running) { this.went.delete(pr.id); this.endSeen.delete(pr.id); } else if (!this.endSeen.has(pr.id)) this.endSeen.set(pr.id, Number.isFinite(pr.ended) ? pr.ended : now);"
+ ],
+ [
+  "FP-10 an ended held-back process counted till its rest, as a running one (its end ignored)",
+  "flow.js",
+  "    const capOn = Number.isFinite(C.cap), noCap = (pr, t) => Math.min(t + REST_MS, pr.running ? Infinity : this.endSeen.get(pr.id) ?? -Infinity) + GONE_MS;",
+  "    const capOn = Number.isFinite(C.cap), noCap = (pr, t) => Math.min(t + REST_MS, Infinity) + GONE_MS;"
+ ],
+ [
+  "FP-11 a held-back process's end never kept (an ended one never counted)",
+  "flow.js",
+  "      if (pr.running) { this.went.delete(pr.id); this.endSeen.delete(pr.id); } else if (!this.endSeen.has(pr.id)) this.endSeen.set(pr.id, now);",
+  "      if (pr.running) { this.went.delete(pr.id); this.endSeen.delete(pr.id); }"
  ]
 ]

@@ -531,7 +531,11 @@ LIST_SUITES["muts-fix2ck-flow.json"] = "fix2ck.mjs"
 # nothing, so letting the pill go at the first drop changes nothing.)
 # ((FIX-2Cv6, item 4) FP-4: counted only till its rest, the burst's runs gone from the +N with their rows still lit. FP-1 and
 # FP-2 (step's recount at a drop removed or put off) went to muts-fix2cv-retired.json, with why: the +N no longer changes at a
-# drop.)
+# drop.) ((FIX-2Cv7, item 1; the lead's call) The +N counts a held-back process only while the cap is on and its cable would
+# still be drawn with no cap (flow.js wire: NO_CAP, endSeen), the Safety limit turned off lets it go in the next frame and the
+# pill's words follow its count at a step (main.js capOff, capSeen): FP-4 re-aimed (till its rest alone, no fade, no end),
+# FP-5..11 (FIX2CK_ONLY=pill: (a), (a2), (c), (d)). FP-1 and FP-2 are back, in muts-fix2cv-rest.json: a cut cable's drop counts
+# again (uncut (c)).)
 LIST_SUITES["muts-fix2ck-pill.json"] = "fix2ck.mjs"
 # ((FIX-2Ck, PC-2Ce's Q4) The Safety limit's words once on the hint bar, hovered words too long for the room left of them on
 # the whole line with those words aside (main.js safeStep, hintNow, drawHint; draw.js hintWhole): fix2ck.mjs (FIX2CK_ONLY=hint).)
@@ -626,6 +630,11 @@ LIST_SUITES["muts-fix2cv-red.json"] = "fix2cv.mjs"
 # a bad pattern's and the lag's (main.js drawHint's begun(), filter.js typingAt, fail's lagAt): fix2cv.mjs
 # (FIX2CV_ONLY=begun,hold: FVG-5 the rule the wrong way round, by hold too).)
 LIST_SUITES["muts-fix2cv-begun.json"] = "fix2cv.mjs"
+# ((FIX-2Cv7, item 1; REV-FIX-2Cv6's issues 2, 12 and 13, the lead's call) The +N falls at a counted process's rest or end plus
+# GONE_MS with no drop or take then (flow.js wire's capTill, step, moving), a raise of Row life brings no count back (the
+# floor), and a cut cable's drop counts again with nothing else held back (step's CUT): fix2cv.mjs
+# (FIX2CV_ONLY=rest,uncut,empty,capnum). FP-1 and FP-2, back from muts-fix2cv-retired.json, by uncut (c).)
+LIST_SUITES["muts-fix2cv-rest.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
