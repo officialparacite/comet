@@ -4839,10 +4839,12 @@ if (on(38)) {
       }
       await ramDo(w, "mark", "mac");
       await all(); await all(10); await all(300);
-      assert(m.space?.id === "mac" && B.monitor.space?.id === RIFT, `(38w2c: RAM's move to Init: A followed, B hidden still on rift: ${said(m)}; ${said(B.monitor)})`);
+      // ((MERGE-2M2m; FIX-2Co's rule, main.js loopCheck) B, hidden, follows the move from its 1 s check when that comes first (a
+      // copy Herdr doesn't draw follows a changed space), else once shown: either way it tracks nothing the Clear ended.)
+      assert(m.space?.id === "mac" && (B.monitor.space?.id === RIFT || B.monitor.space?.id === "mac") && !B.monitor.tracked(), `(38w2c: RAM's move to Init: A followed, B hidden still on rift or followed from its 1 s check, tracking nothing: ${said(m)}; ${said(B.monitor)})`);
       w.views = [w.root, B];
       await both(); await both(10); await both(300);
-      assert(B.monitor.space?.id === "mac", `(38w2c: B shown again followed late to Init: ${said(B.monitor)}; rift's place ${JSON.stringify(w.h.shared.get(`comet.place.${RIFT}`))}; comet.left ${JSON.stringify(w.h.shared.get("comet.left"))})`);
+      assert(B.monitor.space?.id === "mac", `(38w2c: B shown again on Init (followed late, or from its 1 s check while hidden): ${said(B.monitor)}; rift's place ${JSON.stringify(w.h.shared.get(`comet.place.${RIFT}`))}; comet.left ${JSON.stringify(w.h.shared.get("comet.left"))})`);
       await ramDo(w, "mark", RIFT);
       order = both;
       want = how === "w2d" ? { find: "sleep", kinds: null, count: null, sel: null } : how === "w2h" ? { find: "sleep", kinds: ["read"], count: null, sel: null } : { find: "", kinds: null, count: null, sel: null };
@@ -4949,11 +4951,12 @@ if (on(38)) {
       await allA(); await allA(10); await allA(300);
       await ramDo(w, "mark", "mac");
       await allA(); await allA(10); await allA(300);
-      assert(m.space?.id === "mac" && B.monitor.space?.id === RIFT, `(38w2g: A followed RAM's move to Init, B hidden still on rift: ${said(m)}; ${said(B.monitor)})`);
-      // (B's window shown again: its late follow to Init; then RAM's mark of rift.)
+      // ((MERGE-2M2m; FIX-2Co's rule) B, hidden, follows from its 1 s check when that comes first, else once shown, as in w2c.)
+      assert(m.space?.id === "mac" && (B.monitor.space?.id === RIFT || B.monitor.space?.id === "mac") && !B.monitor.tracked(), `(38w2g: A followed RAM's move to Init, B hidden still on rift or followed from its 1 s check, tracking nothing: ${said(m)}; ${said(B.monitor)})`);
+      // (B's window shown again: on Init (its late follow, or its 1 s check's); then RAM's mark of rift.)
       w.views = [w.root, B];
       await both(); await both(10); await both(300);
-      assert(B.monitor.space?.id === "mac", `(38w2g: B shown again followed late to Init: ${said(B.monitor)}; comet.left ${JSON.stringify(w.h.shared.get("comet.left"))})`);
+      assert(B.monitor.space?.id === "mac", `(38w2g: B shown again on Init (followed late, or from its 1 s check while hidden): ${said(B.monitor)}; comet.left ${JSON.stringify(w.h.shared.get("comet.left"))})`);
       await ramDo(w, "mark", RIFT);
       order = both;
       want = { find: "", kinds: null, count: null, sel: null };
@@ -4974,7 +4977,9 @@ if (on(38)) {
       const nobody = { find: "", kinds: null, count: null, sel: null };
       const b = await winFrames(w, draws({ root: B }, []), [B], nobody, () => "B");
       const tr1 = w.h.shared.get("comet.track") ?? null;
-      assert(b.n >= 25 && !b.bad.length && tr1 === null && m.space?.id === "mac", `38w4: his layout in two windows, A on rift tracking T3 followed RAM's move to Init, RAM marked rift while A's window was hidden, window B's layout copy started on rift (RAM_DIR's own marks): a new view starts plain, so B draws no tracking chip in any frame while A is hidden and comet.track stays none (${b.bad.length ? `${b.nBad} of ${b.n} frames wrong: ${b.bad.join("; ")}` : b.n < 25 ? `only ${b.n} frames on rift` : JSON.stringify({ frames: b.n, track: tr1 })})`);
+      // ((MERGE-2M2m; FIX-2Co's rule) A, hidden, follows RAM's mark of rift from its 1 s check when that comes before it's shown
+      // (here after B's start): on Init still, or on rift tracking nothing.)
+      assert(b.n >= 25 && !b.bad.length && tr1 === null && (m.space?.id === "mac" || (m.space?.id === RIFT && !m.tracked())), `38w4: his layout in two windows, A on rift tracking T3 followed RAM's move to Init, RAM marked rift while A's window was hidden, window B's layout copy started on rift (RAM_DIR's own marks): a new view starts plain, so B draws no tracking chip in any frame while A is hidden (on Init still, or followed from its 1 s check tracking nothing) and comet.track stays none (${b.bad.length ? `${b.nBad} of ${b.n} frames wrong: ${b.bad.join("; ")}` : b.n < 25 ? `only ${b.n} frames on rift` : JSON.stringify({ frames: b.n, track: tr1 })})`);
       // (A's window shown again: A follows to rift, B drawn first.)
       w.views = [w.root, B];
       const a = await winFrames(w, draws({ root: B }, [w.root]), [w.root, B], nobody);
@@ -5541,7 +5546,9 @@ if (on(39)) {
       // (P docked as RAM docks it: in rift's tab, showing rift (a); in solo's tab, showing Init (c).)
       H().panes = [TERM(1), how === "c" ? { ...PANE, tab: "tbS" } : PANE, TERM(3)];
       S.setShared("comet.panes", { tok1: { pane: "p50", beside: "p1", point: how === "a" ? RIFT : "mac", at: Date.now() } });
-      P = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+      // ((MERGE-2M2m; FIX-2Co's stub) (c) P's copy as Herdr runs one: started as he looked at solo's tab once, rift shown again
+      // (stub.mjs openSeen; Herdr starts a pane's copy only as its tab is shown).)
+      P = how === "c" ? S.openSeen(w.mod.main.default, { dock: "tok1" }, "p50") : S.open(w.mod.main.default, { dock: "tok1" }, "p50");
       w.views = [P];
       const allP = draws({ root: P }, []);
       await allP(10); await allP(10);
