@@ -124,7 +124,9 @@
 //   begun  (the review's issue 2, since 14fc60aa) Words begun during a step's hold take the line at once (main.js drawHint's
 //          begun(): filter.js typingAt, fail's lagAt), as words said after a step do: the search's typing words, a bad
 //          pattern's and the lag's, begun 1 s into a hold at 540, 565, 754 and 900 px, each drawn on the whole line from its
-//          own first frame. (55344d63: 1.9-2.0 s late at all four widths.)
+//          own first frame. (55344d63: 1.9-2.0 s late at all four widths.) ((FIX-2Cv7, item 2) And the field taken inside
+//          the hold with nothing typed, and words begun before the step that change inside its hold: "(" typed, a further
+//          letter, the lag's new words. (9eed961d: 2.0-2.1 s late.))
 //   step   (the review's issue 3; the lead's call: it comes back) A note standing when a step comes on or changes that takes
 //          the line beside its words waits out the step's 3 s hold and comes back for the rest of its 6 s, as the
 //          back-on-screen words do (main.js drawHint's begun(), say()'s `at`; safeStep no longer ends it): the step section
@@ -2042,11 +2044,12 @@ if (on("begun")) {
       S.call(w.root, "event", cx => m.fail({ code: "timeout", secs: 5 }, cx)); await w.frame(0);
       return () => m.lag ?? null;
     }
-    S.call(w.root, "event", cx => { const F = m.filters; F.focus(cx); F.setText(kind === "bad" ? "(" : "rg", cx); }); await w.frame(0);
+    // ((FIX-2Cv7, item 2) (focus) The field taken with nothing typed yet: its words begun with his click.)
+    S.call(w.root, "event", cx => { const F = m.filters; F.focus(cx); if (kind !== "focus") F.setText(kind === "bad" ? "(" : "rg", cx); }); await w.frame(0);
     return () => (m.filters.typing ? m.filters.typingWords() : null);
   };
   const seen = [];
-  for (const width of WIDTHS) for (const kind of ["typing", "bad", "lag"]) {
+  for (const width of WIDTHS) for (const kind of ["typing", "bad", "lag", "focus"]) {
     const { w, m } = await dockedPane(width, { off: true });
     await step(w, m, 1);
     await frames(w, 1000);
@@ -2064,9 +2067,39 @@ if (on("begun")) {
     noErrors(w);
     seen.push({ what: `${width} px ${kind}`, off, first, chars: [...said].length });
   }
+  // ((FIX-2Cv7, item 2; REV-FIX-2Cv6's issue 3) And words that change inside the hold, begun 1 s before the step (filter.js
+  // typingAt at each keystroke, fail's lagAt at each change of its words): (badin) "rg" typed, then "(" 1 s into the hold;
+  // (morein) "r", then "g" (a further letter's match count); (lagin) comet-core's ask timed out (5 s), then another at 8 s;
+  // (lagio) the timeout, then "comet-core isn't ready yet". Each from the change: the new words on the whole line from their
+  // own first frame. (9eed961d: 2.0 s late for the typing ones, 2.1 s for the lag's, at all four widths.))
+  const typed = async (w, m, t) => { S.call(w.root, "event", cx => { const F = m.filters; if (!F.typing) F.focus(cx); F.setText(t, cx); }); await w.frame(0); };
+  const lagged = async (w, m, a, first) => { if (first) { w.core.timeout(); for (let i = 0; i < 3; i++) await w.frame(100); } S.call(w.root, "event", cx => m.fail(a, cx)); await w.frame(0); };
+  for (const width of WIDTHS) for (const kind of ["badin", "morein", "lagin", "lagio"]) {
+    const { w, m } = await dockedPane(width, { off: true });
+    if (kind === "badin") await typed(w, m, "rg"); else if (kind === "morein") await typed(w, m, "r"); else await lagged(w, m, { code: "timeout", secs: 5 }, true);
+    await frames(w, 1000);
+    await step(w, m, 1);
+    await frames(w, 1000);
+    const words = kind.startsWith("lag") ? () => m.lag ?? null : () => (m.filters.typing ? m.filters.typingWords() : null), was = words();
+    if (kind === "badin") await typed(w, m, "rg("); else if (kind === "morein") await typed(w, m, "rg");
+    else if (kind === "lagin") await lagged(w, m, { code: "timeout", secs: 8 }, false); else await lagged(w, m, { code: "io", message: "comet-core isn't ready yet" }, false);
+    const t0 = H().clock, said = words(), off = [];
+    assert(said && said !== (kind === "morein" ? null : was) && (kind !== "badin" || said.startsWith("Not a pattern yet: rg(")) && m.safeHeld(), `(begun) (${width} px ${kind}: the words 1 s into the hold ${JSON.stringify(said)}, before ${JSON.stringify(was)}, held ${m.safeHeld()})`);
+    let first = null;
+    while (H().clock - t0 < 3000) {
+      const ms = H().clock - t0, L = looks(w), now = words();
+      if (now === null) off.push(`${ms} ms: the ${kind} words no longer standing (the scene)`);
+      else if (L.ht !== whole(m, now) || L.amber !== null) off.push(`${ms} ms: the ${kind} words changed at 0 ms not on the whole line (drawn ${JSON.stringify(L.ht.slice(0, 44))}, amber ${JSON.stringify(L.amber)})`);
+      else first ??= ms;
+      await w.frame(100);
+    }
+    if (!kind.startsWith("lag")) { S.call(w.root, "event", cx => m.filters.typeKey({ key: "escape" }, cx)); await w.frame(0); }
+    noErrors(w);
+    seen.push({ what: `${width} px ${kind}`, off, first, chars: [...said].length });
+  }
   for (const x of seen) console.log(`(begun) ${x.what} (${x.chars} characters): first drawn ${x.first === null ? "never" : `${x.first} ms after it began`}${x.off.length ? `; ${x.off.length} frames off` : ""}`);
-  assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 2).join("; ")} (${x.off.length} frames off)`), [], `(begun) the typing words, a bad pattern's and the lag's, begun 1 s into a step's hold, drawn on the whole line from their own first frame, not after the hold`);
-  pass(`(begun) at ${WIDTHS.join(", ")} px the search's typing words, a bad pattern's words and the lag words begun 1 s into a step's hold: each drawn on the whole line from its own first frame, the Safety words aside, as words said after a step are`);
+  assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 2).join("; ")} (${x.off.length} frames off)`), [], `(begun) the typing words, a bad pattern's and the lag's, begun 1 s into a step's hold or changed then, drawn on the whole line from their own first frame, not after the hold`);
+  pass(`(begun) at ${WIDTHS.join(", ")} px the search's typing words, a bad pattern's words and the lag words begun 1 s into a step's hold, or begun before it and changed then ("(" typed, a further letter, the lag's new words): each drawn on the whole line from its own first frame, the Safety words aside, as words said after a step are`);
 }
 
 // ---- rest: the +N falls at a counted process's rest, with no drop or take then (FIX-2Cv7, item 1) ----

@@ -2338,7 +2338,9 @@ export class Monitor {
       this.state = "ok";
       const lag = a.code === "timeout" || a.code === "io" ? trouble(a.code, a, this.platform).hint : null;
       // ((FIX-2Cv6, item 2) LAG_AT: when the lag began (drawHint: begun after a Safety step, its words take the line at once).)
-      if (lag !== this.lag) { if (!this.lag) this.lagAt = Date.now(); this.lag = lag; this.showHint(true); }
+      // ((FIX-2Cv7, item 2; REV-FIX-2Cv6's issue 3) And each change of its words: a lag begun before a step whose words change
+      // inside its hold ("… took longer than 8 s …", "comet-core isn't ready yet") waited 2.1 s more.)
+      if (lag !== this.lag) { this.lagAt = Date.now(); this.lag = lag; this.showHint(true); }
       return;
     }
     // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) And the layout with it, as follow() lets go of it: treeReal and the flow's.)

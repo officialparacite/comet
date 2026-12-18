@@ -301,9 +301,12 @@ export class Filters {
   }
   // ---- f and the search bar.
   // ((FIX-2Cv6, item 2) TYPING_AT: when his typing began (main.js drawHint: begun after a Safety step, its words take the
-  // line at once; begun before it, they wait out its hold).)
+  // line at once; begun before it, they wait out its hold).) ((FIX-2Cv7, item 2; REV-FIX-2Cv6's issue 3) And each keystroke
+  // (setText: his keys and the field's ✕ alone), so words that change inside a hold answer it at once: typing begun before a
+  // step, "(" typed 1 s into its hold drew "Not a pattern yet: …" 2 s late, the field red at once.)
   focus(cx) { if (!this.typing) this.typingAt = Date.now(); this.typing = true; this.m.refresh({ top: true, hint: true }, cx); }
   setText(t, cx) {
+    this.typingAt = Date.now();
     this.find = t;
     const ok = pattern(t).ok;
     if (ok) this.good = t;

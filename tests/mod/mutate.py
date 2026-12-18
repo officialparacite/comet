@@ -628,7 +628,9 @@ LIST_SUITES["muts-fix2cv-capnum.json"] = "fix2cv.mjs"
 LIST_SUITES["muts-fix2cv-red.json"] = "fix2cv.mjs"
 # ((FIX-2Cv6, item 2; REV-FIX-2Cv4's issue 2) Words begun during a step's hold take the line at once: the search's typing words,
 # a bad pattern's and the lag's (main.js drawHint's begun(), filter.js typingAt, fail's lagAt): fix2cv.mjs
-# (FIX2CV_ONLY=begun,hold: FVG-5 the rule the wrong way round, by hold too).)
+# (FIX2CV_ONLY=begun,hold: FVG-5 the rule the wrong way round, by hold too).) ((FIX-2Cv7, item 2; REV-FIX-2Cv6's issue 3) And
+# words begun before a step that change inside its hold (filter.js typingAt at each keystroke, fail's lagAt at each change of
+# the lag's words): FVG-4 re-aimed, FVG-6 and FVG-7 (begun's badin, morein, lagin, lagio cases; FVG-3 by its focus case).)
 LIST_SUITES["muts-fix2cv-begun.json"] = "fix2cv.mjs"
 # ((FIX-2Cv7, item 1; REV-FIX-2Cv6's issues 2, 12 and 13, the lead's call) The +N falls at a counted process's rest or end plus
 # GONE_MS with no drop or take then (flow.js wire's capTill, step, moving), a raise of Row life brings no count back (the
