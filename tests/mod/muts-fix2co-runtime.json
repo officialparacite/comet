@@ -1,0 +1,62 @@
+[
+ [
+  "FOR-0 comment only (must survive)",
+  "main.js",
+  "  // (Each run time D shows written as of NOW; whether one changed.)\n",
+  "  // (Each run time D shows written as of NOW; whether one has changed.)\n"
+ ],
+ [
+  "FOR-1 a description doesn't start the run times' tick (they change only as the Inspector is described for something else: ececf260)",
+  "main.js",
+  "      this.D = this.describe();\n      this.runTickSoon(cx);\n",
+  "      this.D = this.describe();\n"
+ ],
+ [
+  "FOR-2 the tick a second late (the next second after the next)",
+  "main.js",
+  "if (t < next) next = t; }\n    if (!Number.isFinite(next)",
+  "if (t < next) next = t + 1000; }\n    if (!Number.isFinite(next)"
+ ],
+ [
+  "FOR-3 the run times not written as of the first frame back (drawn as before the spell)",
+  "main.js",
+  "    this.runRetime();\n    this.awayDrawn = false;\n",
+  "    this.awayDrawn = false;\n"
+ ],
+ [
+  "FOR-4 the Inspector not asked to draw for the first frame back (its last tree painted)",
+  "main.js",
+  "    if (this.runRows(true).length) this.insp?.set_props({ key: this.pk });\n  }\n",
+  "  }\n"
+ ],
+ [
+  "FOR-5 the tick not started again on the way back (stopped off screen, it waits for the next description)",
+  "main.js",
+  "      if (!this.closed && this.pic && tcx?.timer) { if (this.runRetime()) this.insp?.set_props({ key: this.pk }); this.runTickSoon(tcx); }\n",
+  ""
+ ],
+ [
+  "FOR-6 the tick writes the times but doesn't ask the Inspector to draw",
+  "main.js",
+  "      if (this.runRetime()) this.insp?.set_props({ key: this.pk });\n      this.runTickSoon(cx);\n",
+  "      this.runRetime();\n      this.runTickSoon(cx);\n"
+ ],
+ [
+  "FOR-7 the tick goes on while Herdr draws none of the copy (timers and writes for nobody) ((FIX-2Cz2) re-aimed: item 5 moved its line)",
+  "main.js",
+  "      if (this.closed || !this.pic || this.offSeen()) return;\n      // ((FIX-2Cz, item 5) Folded since it was armed",
+  "      if (this.closed || !this.pic) return;\n      // ((FIX-2Cz, item 5) Folded since it was armed"
+ ],
+ [
+  "FOR-8 the tick at every row's next second, not only the rows in view (the list's rows out of view ticking it)",
+  "main.js",
+  "for (const [, t0] of this.runRows(true)) {",
+  "for (const [, t0] of this.runRows()) {"
+ ],
+ [
+  "FOR-9 rows scrolled into view keep their times as last written, and the tick its old rows (listShown) (survives, a gap: every tick writes every row's time (runRetime), so while any running time is in view the rows scrolled in are as of the last tick, under a frame old at a few dozen ticks a second, and the tick's next look takes the new rows; only a list scrolled to rows that all ended (kept a few seconds after their end) lets the others age, until the next description, within a second while rows live; no scene keeps ended rows filling the list)",
+  "main.js",
+  "    this.runRetime(); this.runTickSoon(cx);\n    this.insp.set_props({ key: this.pk });\n",
+  "    this.insp.set_props({ key: this.pk });\n"
+ ]
+]

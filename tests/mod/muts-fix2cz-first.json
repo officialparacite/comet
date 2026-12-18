@@ -1,0 +1,32 @@
+[
+ [
+  "FZD-0 comment only (must survive)",
+  "main.js",
+  "    // loopCheck's check, a lone pane drew api's tab and rows for a frame.)\n",
+  "    // loopCheck's check, the lone pane drew api's tab and rows for a frame.)\n"
+ ],
+ [
+  "FZD-1 the render draws a dropped space's frame (94617037: api's tab and rows for a frame before its follow)",
+  "main.js",
+  "    if (this.dropped()) { this.dropBlank = true; return div().id(\"comet\").size_full().bg(BG); }\n",
+  ""
+ ],
+ [
+  "FZD-2 the spell's end runs drawnAgain and asks for the dropped space (seenAgain's skip gone: next --space sp2 asked)",
+  "main.js",
+  "    if (this.dropped()) { this.hidSpell = false; return; }\n",
+  ""
+ ],
+ [
+  "FZD-3 follow doesn't draw the root again after a blank frame (it stays blank)",
+  "main.js",
+  "    if (this.dropBlank) { this.dropBlank = false; cx?.notify?.(); }\n",
+  ""
+ ],
+ [
+  "FZD-4 a pane its own close is taking counts as dropped (follow keeps its space: blank until Herdr ends it)",
+  "main.js",
+  " && !(this.form === \"pane\" && this.nav.done && !this.shutting()); }",
+  "; }"
+ ]
+]

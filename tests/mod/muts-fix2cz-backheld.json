@@ -1,0 +1,38 @@
+[
+ [
+  "FZB-0 comment only (must survive)",
+  "life.js",
+  "  // out of them while drawn: back from a spell with the pointer resting on the tree, write 4 with six rows drawn alive.)",
+  "  // out of them while drawn: back from a spell, the pointer resting on the tree, write 4 with six rows drawn alive.)"
+ ],
+ [
+  "FZB-1 1cd99f54's draw: a held row on the layout drawn back drawn at its level past its end",
+  "life.js",
+  "    if (Number.isFinite(end) && end <= u.now) { target = DIE_FRAC * level; back = true; }",
+  "    if (false) { target = DIE_FRAC * level; back = true; }"
+ ],
+ [
+  "FZB-2 a held row's end no event on the layout drawn back (nextLife skips it: nothing drawn at its end)",
+  "life.js",
+  "if (!Number.isFinite(end) || (heldIn(r, u) && !(u.aged > 0)) || end <= (u.after ?? -Infinity)) continue;",
+  "if (!Number.isFinite(end) || heldIn(r, u) || end <= (u.after ?? -Infinity)) continue;"
+ ],
+ [
+  "FZB-3 no dead draw under the pointer's hold on the layout drawn back (his wheel's hold draws nothing)",
+  "main.js",
+  "if ((!this.lifeHolds().tree || BACK_LAYOUTS.has(L)) && this.deadOnBack(was?.[0] ?? -Infinity, true))",
+  "if (!this.lifeHolds().tree && this.deadOnBack(was?.[0] ?? -Infinity, true))"
+ ],
+ [
+  "FZB-4 every held row drawn dead on the layout drawn back, living or not",
+  "life.js",
+  "    if (Number.isFinite(end) && end <= u.now) { target = DIE_FRAC * level; back = true; }",
+  "    if (Number.isFinite(end)) { target = DIE_FRAC * level; back = true; }"
+ ],
+ [
+  "FZB-5 a held row drawn dead past its end on any layout (not only one drawn back)",
+  "life.js",
+  "  if (!dying && u?.aged > 0 && heldIn(r, u) && lives(r) && r.ticks > 0 && Number.isFinite(u?.now) && !Number.isFinite(over)) {",
+  "  if (!dying && heldIn(r, u) && lives(r) && r.ticks > 0 && Number.isFinite(u?.now) && !Number.isFinite(over)) {"
+ ]
+]

@@ -1,0 +1,14 @@
+[
+ [
+  "FC-0 comment only (must survive) (REV-FIX-2Cz3's RV-0)",
+  "main.js",
+  "  /** ((FIX-2Cz4, item 2) The files Inspector's ROWS on a layout read as of now",
+  "  /** ((FIX-2Cz4, item 2) And the files Inspector's ROWS on a layout read as of now"
+ ],
+ [
+  "FC-1 the files Inspector's row keeps its red name past its alert's end, only its ⚠ mark dropped (REV-FIX-2Cz3's RV-1: it passed polish2c, alert2c, truth2c and share2c)",
+  "main.js",
+  "return rows.map(f => (f?.sens && E.get(f.path) <= now ? { ...f, sens: false, alert: false, color: colorOf(f.path) } : f));",
+  "return rows.map(f => (f?.sens && E.get(f.path) <= now ? { ...f, sens: false, alert: false } : f));"
+ ]
+]

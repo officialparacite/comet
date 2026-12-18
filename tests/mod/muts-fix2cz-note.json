@@ -1,0 +1,26 @@
+[
+ [
+  "FZN-0 comment only (must survive)",
+  "nav.js",
+  "// (about 63 characters fit at his Mac's 565 px pane, 60 at 540), so what closed and what stayed come first, the reason\n",
+  "// (about 63 characters fit at his Mac's 565 px pane, 60 at 540): what closed and what stayed come first, the reason\n"
+ ],
+ [
+  "FZN-1 the cap's note first, then each refusal (94617037's words: at 565 px \"The comet pane in rift › 2 closed: comet keeps one pane for now…\" while a pane stayed)",
+  "nav.js",
+  "  return `Comet panes: ${S} ${one ? \"stays\" : \"stay\"}, ${and(closed)} closed. Herdr didn't close the ${one ? \"one\" : \"ones\"} in ${S}${why ? ` (${why})` : \"\"}; comet keeps one pane for now`;",
+  "  return [note, ...stays.map(x => `The comet pane in ${x[0]} stays: Herdr didn't close it (${x[1]})`)].filter(Boolean).join(\"; \");"
+ ],
+ [
+  "FZN-2 the closed panes not handed to the note (the single form, the cap's words after)",
+  "nav.js",
+  "    this.capGone = gone.map(placeWord);\n",
+  "    this.capGone = [];\n"
+ ],
+ [
+  "FZN-3 a refusal's words cut short of the pane that stays (the place after the reason)",
+  "nav.js",
+  "  if (!closed.length) return `${one ? `The comet pane in ${S} stays` : `The comet panes in ${S} stay`}: Herdr didn't close ${one ? \"it\" : \"them\"}${why ? ` (${why})` : \"\"}${note ? `; ${note}` : \"\"}`;",
+  "  if (!closed.length) return `Herdr didn't close ${one ? \"a comet pane\" : \"comet panes\"}${why ? ` (${why})` : \"\"}: ${one ? `the one in ${S} stays` : `those in ${S} stay`}${note ? `; ${note}` : \"\"}`;"
+ ]
+]

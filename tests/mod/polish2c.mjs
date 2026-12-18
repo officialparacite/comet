@@ -35,7 +35,10 @@
 //   unfold    ((POLISH-2Cf) a files row whose tree row changes (its folder opened) at its new row's life at once (life.js lifeOf);
 //   long      ((POLISH-2Cg, item 4) back after a spell longer than Row life with a picture waiting (comet-core slow to answer):
 //             until the take, no count the pane draws counts a row whose life ran out, and such a row is drawn dead (its
-//             bulb's end, still);
+//             bulb's end, still); ((FIX-2Co2) "held": rows whose life runs out while his wheel holds the death's layout on
+//             the layout drawn back, drawn dead as each ends and out of the counts (main.js lifeTimer's hold, deadDraw);
+//             ((FIX-2Cz) on every layout: drawn back, drawn throughout, and with a picture's stages waiting behind the wheel
+//             (main.js deadLaid; tabs.js LiveCounts.take's KEPT);
 //   counts    ((POLISH-2Cf, the lead's item 6) a docked pane's kind chips, ⚠ chip and files strip's count with its rows from the
 //             first frame back, the lights come while it was away (main.js drawnAgain, awayDraw); ((POLISH-2Cg) after a look
 //             away none of the copy's checks saw, as a pane that stayed drew them (main.js offSeen);
@@ -61,13 +64,14 @@
 //             world here runs under (herdrDrawsAll): a docked pane in a tab not shown, behind a zoomed neighbour, under comet's
 //             own layout or in a hidden window renders nothing, its views left stale until a frame draws it; the layout's
 //             copy only in its layout; an overlay while open; shown.mjs counts a frame not drawn as away; its opt-out in words;
+//   runtime   ((FIX-2Co2, item 7) the Inspector's run times read true at every frame: quiet, and from the first frame back;
 //   node tests/mod/polish2c.mjs        (POLISH_ONLY=held,text,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { world, S, text, opv, loadMod, modFile, riftSpace, herdrDrawsAll } from "./harness.mjs";
+import { world, S, text, opv, loadMod, modFile, riftSpace, herdrDrawsAll, showRow } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 let passed = 0;
@@ -677,8 +681,16 @@ if (on("meters")) {
     { key: "twice", what: "no picture while it was away, the second of two such spells", pic: null, twice: true },
     { key: "zoom", what: "behind a zoomed neighbour of its tab, no picture", pic: null, zoom: true },
     { key: "short", what: "a spell under a second between the loop's checks, no picture", pic: null, short: true },
+    // ((FIX-2Co, REV-POLISH-2Cf's Low 4) A spell no timer at all sees (between every timer due, the copy's and comet-core's):
+    // unmarked, the root's size told again is its only sign (sized: drawnAgain), as in Herdr a look away under a frame or one
+    // with nothing moving between the copy's seconds. Since POLISH-2Cg's item 3 the copy's own timers mark "short".)
+    { key: "notimer", what: "a spell no timer sees, no picture", pic: null, short: true, notimer: true },
     { key: "cut-same", what: "nothing touched while it was away, its first meters render back cut", pic: "same", cut: true },
     { key: "cut-retouch", what: "its rows waiting for the touches taken while it was away, its first meters render back cut", pic: "retouch", cut: true },
+    // ((FIX-2Co2, item 6) A picture taken just before the return, its rows' pulses still on their way (their meters held), the
+    // first meters render back cut: muts-polish2cd-cut's PC-1 (the cut render's records let go) survived every scene above,
+    // as since POLISH-2Ce a running meter with no record is drawn at its life left as one marked back is; a held one isn't.)
+    { key: "cut-late", what: "its rows waiting for the touches of a picture taken just before it came back, its first meters render back cut", pic: "late", cut: true },
   ];
   // (POLISH_METERS=quiet,zoom,…: some of them.)
   const PICK = process.env.POLISH_METERS ? process.env.POLISH_METERS.split(",") : null;
@@ -737,23 +749,35 @@ if (on("meters")) {
     const lifeBefore = lifeLevels();
     // (Away, nothing drawn: comet's own layout shown, or its tab's terminal zoomed (Herdr's refresh draws the root again once
     // it's drawn); a short spell begins just after the loop's check (its 1 s timer).)
-    if (V.short) {
+    if (V.short && !V.notimer) {
       const tick = Math.min(...H().timers.filter(t => !t.cancelled && t.every === 1000 && t.view === w.root).map(t => t.at));
       assert(Number.isFinite(tick), `(${what}) (the loop's check timer found)`);
       while (H().clock < tick + 10) { await S.settle(); await S.advance(Math.min(50, tick + 10 - H().clock)); await S.settle(); }
+    }
+    // ((FIX-2Co) "notimer": on until the next timer of any kind is 140 ms off or more; the spell ends 20 ms before it.)
+    let gapMs = null;
+    if (V.notimer) {
+      for (let i = 0; i < 400 && gapMs === null; i++) {
+        const next = Math.min(...H().timers.filter(t => !t.cancelled).map(t => t.at));
+        if (next - H().clock >= 140) gapMs = next - H().clock - 20;
+        else { await S.settle(); await S.advance(Math.max(1, next - H().clock + 1)); await S.settle(); }
+      }
+      assert(gapMs !== null, `(${what}) (a gap of 140 ms with no timer due)`);
     }
     const beat0 = m.loopAt, tick0 = V.short ? H().timers.find(t => !t.cancelled && t.every === 1000 && t.view === w.root)?.at : null;
     if (V.zoom) { H().panes = [{ ...TERM, zoomed: true }, PANE_R]; S.call(w.root, "event", cx => cx.notify()); }
     else S.setShared("layout", "comet");
     if (V.pic && V.pic !== "late") { const T = H().clock + 50; w.core.push(pic(T, 8, 6, V.pic === "retouch" ? T - 100 : at)); }
-    for (let t = 0; t < (V.short ? 400 : 3000); t += V.short ? 100 : 250) {
+    if (V.notimer) { await S.settle(); await S.advance(gapMs); await S.settle(); }
+    else for (let t = 0; t < (V.short ? 400 : 3000); t += V.short ? 100 : 250) {
       if (V.pic === "late" && t === 2500) { const T = H().clock + 50; w.core.push(pic(T, 8, 6, T - 100)); }
       await S.settle(); await S.advance(V.short ? 100 : 250); await S.settle();
     }
     if (V.pic) assert.equal(m.hidSpell, true, `(${what}) (the loop marked the spell)`);
     // ((POLISH-2Cg) Between the loop's checks and turns: none of them saw it (the copy's own timers may mark it now: main.js
-    // offSeen).)
+    // offSeen).) ((FIX-2Co) "notimer": no timer of any kind came due in it, so nothing marked it.)
     if (V.short) assert(m.loopAt === beat0 && tick0 > H().clock, `(${what}) (no check of the copy's and no turn of its loop in the spell: it fell between them)`);
+    if (V.notimer) assert(m.hidSpell !== true && Math.min(...H().timers.filter(t => !t.cancelled).map(t => t.at)) > H().clock, `(${what}) (no timer came due in the spell (${gapMs} ms): unmarked)`);
     // (Back: the first frame drawn with no timer run before it.)
     if (V.zoom) H().panes = [TERM, PANE_R];
     else S.setShared("layout", "ram");
@@ -773,6 +797,26 @@ if (on("meters")) {
       tag = "the meters render asked again after the cut";
     }
     const back = meters(), running = back.filter(x => Number.isFinite(x.end) && x.end > m.now() + 100);
+    // ((FIX-2Co2, item 6) A row waiting for its pulse (a picture taken just before the return): its meter held, a still bar at
+    // the life its own run has left (by the end its meter carried before the spell), as Herdr shows it from that render.
+    // With muts-polish2cd-cut's PC-1 a cut render's records went, and the render asked again drew each such meter at its
+    // layout's goal from before the spell: 274.4 px for a true 175.1 in "cut-late".)
+    if (V.pic === "late") {
+      const MD0 = await loadMod(), z0 = m.list.geo().text / MD0.look.U, life0 = (Number(m.L?.rowlife) > 0 ? Number(m.L.rowlife) : 10) * 1000;
+      const endB = new Map(before.map(x => [x.id.slice(6, x.id.indexOf("~list")), x.end])), heldOff = [];
+      let nHeld = 0;
+      for (const k of m.rowsWait?.keys?.() ?? []) {
+        const r = m.L?.row?.get(k), p = r ? m.list.places().at.get(k) : null, e = r ? endB.get(String(r.id)) : undefined;
+        if (!p || !(e > m.now() + 100)) continue;
+        nHeld++;
+        const x = back.find(q => q.id.slice(6, q.id.indexOf("~list")) === String(r.id)), mw = p.w - 2 * MD0.tree.ROW_PAD * z0;
+        const want = Math.max(x?.hh ?? 0, mw * Math.min(1, (e - m.now()) / life0));
+        if (!x) heldOff.push(`${k}: no meter`);
+        else if (Math.abs(x.w - want) > 0.02 * mw) heldOff.push(`${k}: ${x.w.toFixed(1)} px for ${want.toFixed(1)}`);
+      }
+      assert(nHeld >= 3, `(${what}) (rows waiting for their pulse, each with a meter running before the spell: ${nHeld})`);
+      assert.deepEqual(heldOff, [], `(${what}) on ${tag} each waiting row's meter held at the life its own run has left`);
+    }
     assert(running.length >= 3, `(${what}) (meters whose rows live on drawn on ${tag}: ${running.length})`);
     const dots = running.filter(dot);
     assert.deepEqual(dots.map(x => `${x.id.slice(6, 40)} at its dot over ${x.dur} ms`), [], `(${what}) on ${tag} no meter is drawn at its dot (a new element in Herdr takes it at once)`);
@@ -1115,10 +1159,14 @@ if (on("bright")) {
     const marked = m.hidSpell === true;
     if (M.key !== "landing") assert(marked, `(${what}) (the spell marked)`);
     // (Back: the first frame drawn with no timer run before it, every element new; then Herdr tells the root its size again.)
+    // ((FIX-2Co, REV-POLISH-2Cf's Nit 9) Not after a hidden window: GPUI drew no frame then, so every element kept its state (shown.mjs
+    // goes on with each from before) and no size is told again.)
     back();
     await S.settle();
-    sim.away(); w.draw();
-    w.fire(w.tree().root, "on_size_change", { width: size[0], height: size[1] });
+    const hiddenWay = K.key === "window" || Boolean(K.own);
+    if (!hiddenWay) sim.away();
+    w.draw();
+    if (!hiddenWay) w.fire(w.tree().root, "on_size_change", { width: size[0], height: size[1] });
     if (!marked) await w.frame(16);
     const tag0 = marked ? "the first frame back" : "the frame after the root's size told again";
     const t0 = H().clock, L0 = m.L, first = judge(tag0), waitingBack = m.rowsWait?.size ?? 0;
@@ -1330,6 +1378,49 @@ if (on("counts") || on("rest")) {
     return { out, held, quiet, back, m };
   };
   const stay = on("counts") ? await shortRun("stay") : null, at = new Map(stay?.out ?? []);
+  // ((FIX-2Co, REV-POLISH-2Cf's Low 4) A spell no timer at all sees, the strip's counts moving on in it: the pane looked away for
+  // under a frame (another tab, between two of the flow's frames and every other timer) while a light of the sixth picture
+  // landed. Nothing marks it; Herdr's size told again is its only sign (sized: drawnAgain), and its step back (flowCatch) moves
+  // the counts on: the strip drawn from the frame after it must be what its parts draw afresh then (main.js drawnAgain's
+  // fallback asks them), not their last trees. Since POLISH-2Cg's item 3 every other spell in these scenes is marked by the
+  // copy's own timers.)
+  if (on("counts") && (!process.env.POLISH_COUNTS || process.env.POLISH_COUNTS === "notimer")) {
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k, k === 6)); if (k < 6) for (let i = 0; i < 10; i++) await w.frame(50); }
+    // (On in 1 ms steps, drawn each 16 ms, to a moment where a light lands (by the flow's clock, m.flowNow, as the host's time)
+    // before the next timer of any kind.)
+    let plan = null;
+    for (let i = 0; i < 2000 && plan === null; i++) {
+      const now = H().clock, next = Math.min(...H().timers.filter(t => !t.cancelled).map(t => t.at)), F = m.flow, off = m.flowNow() - now;
+      const land = F ? [...F.lightWaits(F.now).values()].map(x => x - off).filter(x => x > now + 1 && x < next - 1) : [];
+      if (land.length && next - now >= 4) { plan = { next, land: Math.min(...land) }; break; }
+      if (i % 16 === 15) await w.frame(1); else { await S.settle(); await S.advance(1); await S.settle(); }
+    }
+    assert(plan, "(notimer) (a light landing before the next timer of any kind)");
+    const held = drawnOf(w, m), t0 = H().clock;
+    H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle(); await S.advance(plan.next - 1 - H().clock); await S.settle();
+    assert(m.hidSpell !== true && Math.min(...H().timers.filter(t => !t.cancelled).map(t => t.at)) > H().clock && H().clock > plan.land, `(notimer) (no timer came due in the ${H().clock - t0} ms spell, a light landing in it: unmarked)`);
+    H().spaces = [riftSpace()];
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    w.draw();
+    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    await S.settle(); await S.advance(0); await S.settle();
+    w.draw();
+    const drawn = drawnOf(w, m);
+    // (What the counting parts draw afresh now: each asked to draw, then a frame.)
+    S.call(w.root, "event", () => { const key = { key: m.pk }; m.top?.set_props(key); m.chipsPart?.set_props(key); m.over?.set_props(key); m.kinds?.set_props(key); });
+    w.draw();
+    const fresh = drawnOf(w, m);
+    assert(JSON.stringify(fresh) !== JSON.stringify(held), `(notimer) (the counts moved on in the spell: ${JSON.stringify(held)} as it went, ${JSON.stringify(fresh)} now)`);
+    assert.deepEqual(drawn, fresh, `(notimer) from the frame after the root's size told again the strip draws what its parts draw afresh (${JSON.stringify(drawn)} where they draw ${JSON.stringify(fresh)})`);
+    noErrors(w);
+    pass(`(FIX-2Co) a look away of ${plan.next - 1 - t0} ms no timer saw, a light landing in it: from the frame after Herdr's size told again the strip draws its counts as of now (${JSON.stringify(fresh)}; as it went ${JSON.stringify(held)})`);
+  }
   for (const how of on("counts") ? ["tab", "layout", "zoom"] : []) {
     if (process.env.POLISH_COUNTS && process.env.POLISH_COUNTS !== `short-${how}`) continue;
     const r = await shortRun(how);
@@ -1368,7 +1459,8 @@ if (on("counts") || on("rest")) {
 // (here none lives: every count 0 or none), and every life div of such a row is at most its bulb's end with no loop about it.
 // 25b6794e: the chips 1/6/0/0, ⚠ 1, files 7 for the 1.1 s, every row flickering at its bulb's end.)
 if (on("long")) {
-  const LF = await import(modFile("life"));
+  const LF = await import(modFile("life")), DEATH_MS = (await loadMod()).main.DEATH_EVERY_MS;
+  const { shown } = await import("./shown.mjs"), { RED: RED_C } = await import(modFile("look"));
   const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
   const NV = "2@1/nvim", K = "1@1/kiro", CT = "1@1/kiro/cat", ENV = "cfg/.env";
   let pn = 0;
@@ -1443,6 +1535,784 @@ if (on("long")) {
   assert(took !== null && took >= 900, `(the take came ${took === null ? "never" : `+${took} ms`} after the return, comet-core 1.1 s slow)`);
   assert.deepEqual(bad.slice(0, 6), [], `after 30 s away with a picture waiting, from the first frame back to the take (+${took} ms) nothing counted live that's drawn dead, no dead row lit or flickering (${bad.length} off)`);
   pass(`back after 30 s away (Row life 10 s) with a picture waiting, comet-core answering 1.1 s late: from the first frame back to the take at +${took} ms the strip draws ${[...new Set(seen)].join(" then ")} (before the spell ${JSON.stringify(before)}), and every row whose life ran out is drawn dead, at its bulb's end and still`);
+  // ((FIX-2Co2, item 5; REV-POLISH-2Cf's Low 6) "held": rows whose life runs out on the layout drawn back while his wheel over
+  // the tree holds their death's layout (a gesture; a staged take holds it the same way: main.js lifeTimer's hold, deadDraw).
+  // Back 0.3 s before the first of nvim's files ends, he wheels the tree (it fits: nothing scrolls) every 100 ms for 1.5 s,
+  // the ends of four of its files falling in it. At every 16 ms frame from the first frame back to the hold's end: each row
+  // and files row whose life ran out 40 ms ago or more (a death's layout's LIFE_PAST and two frames) is drawn dead (its
+  // bulb's end, still) or gone, the strip counts only the files whose rows live as of now, and the tree is drawn again about
+  // once a death, not at every frame; once the hold ends the death's layout comes. ececf260 drew nothing in the hold (the
+  // timer waiting was a dying window's or a bulb's loop, and kept its "no death" through it): the rows flickered past their
+  // ends, counted, until the hold ended.)
+  // ((FIX-2Cz, item 1; REV-FIX-2Co's issue 5) On every layout, by WAY: "back" as above; "stay", the pane drawn throughout (no
+  // look away), the review's scene: 94617037 drew src/f2.rs alive, its bulb's loop on, from 54 ms past its end and counted
+  // write 6 for 5 live until 352 ms after his last wheel (432 off), the tree drawn none of the hold; "staged", the pane drawn
+  // throughout and a picture (nvim writing src/f6.rs) taken in stages begun just before a 450 ms wheel, its stages waiting
+  // behind it while the first end falls in it. Judged from the first frame to a second after the hold (the commit and the
+  // death's layout in it), the strip counting a file only while its row lives and is lit (a row whose light still waits
+  // counts as it was: f6 none). With the hold's dead draw alone, the staged picture's counts were taken afresh (the counts'
+  // clock gone back: tabs.js LiveCounts.take's KEPT), every held change let go: write 6 for 5 drawn while f6's light waited.
+  // "dense", the pane drawn throughout, nvim's 24 files in one picture 7 ms apart, so their rows' ends fall 7 ms apart (the
+  // lights take the last 20 at once): the dead draws no closer than DEATH_EVERY_MS (33 ms), as deaths' layouts are batched,
+  // never one every frame. "pointed", the pane drawn throughout and the pointer on a row before his wheel: the pointer holds
+  // the tree, its rows stay, dimmed (life.js heldIn), so no row's life runs out in the hold and the strip counts every one
+  // (the hold reads nothing as of now meanwhile: lifeHolds); "pstaged", that and "staged"'s picture (its layout committed under
+  // the pointer's hold: its rows stay too, deadLaid). ((FIX-2Cz, item 7) "pspell": the pointer on nvim's last row before a
+  // spell in which two of its files end, his wheel after the return; "pspellstill", the same with no wheel. The layout drawn
+  // back is read as of now (its counts, its files Inspector), so though the pointer holds the tree each row whose life ran
+  // out is drawn dead there, from the first frame back and within 40 ms of an end in the hold, and the strip and the files
+  // Inspector count exactly the files whose rows are drawn alive, at every frame, the death's layout too (a held row it keeps
+  // stays, counted, as "pointed"'s). 1cd99f54 drew the two rows dead before the return alive (held) on the first frame back
+  // while the strip counted write 4 and the files Inspector listed 5 of 7.) POLISH_HELD=back,stay,staged,dense,pointed,
+  // pstaged,pspell,pspellstill: some of them.)
+  for (const way of ["back", "stay", "staged", "dense", "pointed", "pstaged", "pspell", "pspellstill", "pstill"]) {
+    if (process.env.POLISH_HELD && !process.env.POLISH_HELD.split(",").includes(way)) continue;
+    const SPELL = way.startsWith("pspell"), PSTILL = way === "pstill", STILL = way === "pspellstill" || PSTILL;
+    const DENSE = way === "dense", POINTED = way === "pointed" || way === "pstaged", SRC = Array.from({ length: DENSE ? 24 : 6 }, (_, i) => `src/f${i}.rs`), F6 = "src/f6.rs", STAGED = way === "staged" || way === "pstaged";
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    // ((FIX-2Cz3, item 2) The pointer's ways judged by what Herdr shows (shown.mjs: a life div's opacity as its transition has it).)
+    const m = w.monitor(), sim = SPELL || PSTILL ? shown(w) : null;
+    await w.frame(100);
+    let T6 = null;
+    if (DENSE) {
+      const T = H().clock + 50, p = pic(T, 1, 1, true), nv = p.procs[0], tt = SRC.map((f, i) => [f, T - 100 - (SRC.length - 1 - i) * 7]);
+      nv.trail = tt.map(([f, t]) => [f, t]); nv.files = tt.map(([f, t]) => [f, 1, t]); nv.places = tt.map(([f, t]) => [f, "write", t]); nv.at = tt.at(-1)[0];
+      p.files = [...tt.map(([f, t]) => ({ path: f, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), ...p.files.filter(x => x.path === ENV)];
+      w.core.push(p); for (let i = 0; i < 10; i++) await w.frame(50);
+    } else for (let k = 1; k <= 6; k++) { if (k === 6) T6 = H().clock + 50; w.core.push(pic(H().clock + 50, k, k, k === 6)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    await w.lights();
+    for (let i = 0; i < 10; i++) await w.frame(50);
+    const before = drawnOf(w), endOf = p => { const k = m.L?.rowOf?.get(p); return k == null ? undefined : m.lifeEnds()?.get(k); };
+    const ENDS = new Map(SRC.map(p => [p, endOf(p)])), E = [...ENDS.values()].sort((a, b) => a - b), E1 = E[0], back = SPELL ? E[1] + 200 : E1 - 300, holdEnd = STAGED ? back + 450 : DENSE ? E1 + 400 : SPELL ? back + 1000 : PSTILL ? E1 + 3000 : E1 + 1200;
+    // ((FIX-2Cz3, item 2) Each row's key and end before the hold: a row the pointer's hold keeps once its row has gone from the
+    // layout now is in no path map of the layout drawn (point.js heldTree's rowOf is the layout now's), but still drawn.)
+    const K0 = new Map([...SRC, ENV].map(p => [p, m.L.rowOf.get(p)])), END0 = new Map([...SRC, ENV].map(p => [p, endOf(p)]));
+    assert(Number(before.write) === SRC.length && before.files === String(SRC.length + 1) && E.every(Number.isFinite), `(held, ${way}) (nvim's ${SRC.length} files and cat's .env counted, each file's row with an end: ${JSON.stringify(before)})`);
+    if (SPELL) assert(E1 - m.now() > 1000 && E.filter(e => e < back).length === 2 && E.filter(e => e > back && e < holdEnd - 100).length >= 2, `(held, ${way}) (a spell with two ends in it and two or more after the return: ${E.map(e => Math.round(e - back)).join(", ")} ms after it)`);
+    else assert(back - m.now() > 1000 && E.filter(e => e > back && e < holdEnd - 100).length >= (STAGED ? 1 : 4), `(held, ${way}) (a spell of a second or more, and ${STAGED ? "an end" : "four ends"} in the hold: ${E.map(e => Math.round(e - back)).join(", ")} ms after the return)`);
+    assert(!DENSE || new Set(E.map(Math.round)).size >= 5 && E.at(-1) - E1 < DEATH_MS, `(held, dense) (five ends or more within ${DEATH_MS} ms: ${E.map(e => Math.round(e - E1)).join(", ")})`);
+    // ("pspell": the pointer on nvim's last file's row before the spell, the tree held through it.)
+    if (SPELL) {
+      const k = m.L.rowOf.get(SRC.at(-1)), b = showRow(m, k);
+      await w.pointAt({ x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 });
+      assert(m.lifeHolds().tree, `(held, ${way}) (the pointer on a row holds the tree)`);
+    }
+    if (way === "back" || SPELL) {
+      H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
+      S.call(w.root, "event", cx => cx.notify());
+      while (m.now() < back) { await S.settle(); await S.advance(Math.max(1, Math.min(250, back - m.now()))); await S.settle(); }
+      assert.equal(m.hidSpell, true, "(held) (the spell marked)");
+      // (Back: the first frame, Herdr's size told again; his wheel at once and every 100 ms, 16 ms frames.)
+      H().spaces = [riftSpace()];
+      S.call(w.root, "event", cx => cx.notify());
+      await S.settle();
+      w.draw();
+      w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    } else {
+      while (m.now() < back) await w.frame(16);
+      assert(m.hidSpell !== true, `(held, ${way}) (the pane drawn throughout: no spell)`);
+    }
+    const L0 = m.L, WV = m.mapPart?.world?.view, wr0 = H().renders.get(WV) ?? 0, t0 = m.now(), bad = [], strips = [];
+    // (When the hold draws its dead rows (main.js deadDraw), by the host's clock.)
+    const drew = [];
+    { const dd = m.deadDraw; m.deadDraw = function (...a) { drew.push(H().clock); return dd.apply(this, a); }; }
+    const wheel = () => w.fire(w.byId("map-scroll"), "on_scroll_wheel", { position: { x: 300, y: 300 }, local_position: { x: 200, y: 200 }, modifiers: {}, delta: { x: 0, y: 3 } });
+    // ((FIX-2Cz, item 7) "pspell", "pspellstill": each of nvim's rows as the frame draws it, alive or dead (its life div's
+    // level, a loop), against the strip and the files Inspector's rows. ((FIX-2Cz3, item 1; REV-FIX-2Cz's Nit 7) Cat's .env
+    // (red) by what's drawn too: counted while its row is drawn alive, drawn dead from 40 ms past its end on the layout drawn
+    // back, as the other rows; by its life as of now, it passed with .env drawn bright red past its end, uncounted.)
+    // ((FIX-2Cz3, item 2; REV-FIX-2Cz's issue 3) Each row found by its key before the hold (K0), its end then (END0): after the
+    // first relayout under the hold the rows it keeps aren't in the layout's path map, so looked up by path they were never
+    // judged, and the check passed with six of them drawn at 0.45 while the strip counted write 0. "pstill": the pointer
+    // resting on src/f0.rs's row from 300 ms before it ends, no wheel, 3 s (the layout's own relayouts under the hold), then
+    // off the tree for the hold's grace, its leftovers and its let-go.) (A row the layout drawn no longer has, drawn only as it
+    // fades out on its way, and a gray one (an untouched row, drawn plain) aren't drawn alive.)
+    const agree = () => {
+      const now = m.now(), t = w.tree(), L = m.L, tag = `+${Math.round(now - t0)} ms`, d = drawnOf(w), aged = m.lifeU?.aged > 0;
+      if (strips.at(-1) !== JSON.stringify(d)) strips.push(JSON.stringify(d));
+      const life = new Map(), all = new Map();
+      let listed = 0;
+      for (const nd of t.all) { const id = String(S.idOf(nd) ?? ""); if (!id.startsWith("life:")) continue; if (w.ancestors(nd, t).some(u => S.idOf(u) === "files-list")) listed++; else { life.set(id.slice(5), nd); all.set(id.slice(5), [...(all.get(id.slice(5)) ?? []), nd]); } }
+      const lifeNd = p => { const k = K0.get(p), r = k == null ? null : L?.row?.get(k); return r && !r.gray ? life.get(k) ?? null : null; };
+      const level = nd => (sim ? sim.at(nd, "opacity") : opv(nd, "opacity")) ?? 1;
+      const alive = p => { const nd = lifeNd(p); if (!nd) return false; const loops = (nd.kidsResolved ?? nd.kids ?? []).some(x => x && typeof x === "object" && (x.ops ?? []).some(o => o[0] === "loop")); return loops || level(nd) > LF.DIE_FRAC * LF.LIFE_LOW + 1e-6; };
+      const kept = p => { const r = L?.row?.get(K0.get(p)); return r?.dead === true ? ` (kept by the hold, gone from the layout now: drawn at ${Number(level(lifeNd(p))).toFixed(3)})` : ""; };
+      // ((FIX-2Cz3, item 2) A row the hold keeps once gone from the layout drawn without its red (its row's frame and its meter in
+      // the alert's red: .env stayed red at full past its end, ⚠ 0).)
+      const redIn = n => Boolean(n) && typeof n === "object" && ((n.ops ?? []).some(o => o.slice(1).includes(RED_C)) || (n.kidsResolved ?? n.kids ?? []).some(redIn));
+      for (const p of [...SRC, ENV]) if (L?.row?.get(K0.get(p))?.dead === true && (all.get(K0.get(p)) ?? []).some(redIn)) bad.push(`${tag}: ${p} kept by the hold, gone from the layout now, drawn red${p === ENV ? ` (⚠ ${d.alert})` : ""}`);
+      for (const p of [...SRC, ENV]) { const e = END0.get(p); if (aged && now - e >= 40 && alive(p)) bad.push(`${tag}: ${p} dead ${Math.round(now - e)} ms drawn alive on the layout drawn back (the pointer holding it)`); }
+      if ([...END0.values()].some(e => now - e >= 0 && now - e < 40)) return;
+      const env = alive(ENV), n = SRC.filter(alive).length, want = { write: String(n), files: String(n + (env ? 1 : 0)), read: env ? "1" : "0", alert: env ? "1" : "0" };
+      for (const [k, v] of Object.entries(want)) if (d[k] !== v) bad.push(`${tag}: the strip's ${k} ${d[k]} where ${v} files' rows are drawn alive${aged ? " (the layout drawn back)" : ""}${[...SRC, ENV].filter(alive).map(kept).filter(Boolean).slice(0, 1).join("")}`);
+      if (String(listed) !== want.files) bad.push(`${tag}: the files Inspector lists ${listed} files where ${want.files} files' rows are drawn alive`);
+    };
+    const judge = () => {
+      if (SPELL || PSTILL) { agree(); return; }
+      const now = m.now(), t = w.tree(), ends = m.lifeEnds(), L = m.L, tag = `+${Math.round(now - t0)} ms`, d = drawnOf(w);
+      if (strips.at(-1) !== JSON.stringify(d)) strips.push(JSON.stringify(d));
+      let envNd = null;
+      for (const nd of t.all) {
+        const id = String(S.idOf(nd) ?? "");
+        if (!id.startsWith("life:")) continue;
+        const files = w.ancestors(nd, t).some(u => S.idOf(u) === "files-list"), key = files ? L?.rowOf?.get(id.slice(5)) : id.slice(5), r = key == null ? null : L?.row?.get(key), e = key == null ? undefined : ends?.get(key);
+        if (!files && key != null && key === L?.rowOf?.get(ENV)) envNd = nd;
+        if (!r || !LF.lives(r) || !(r.ticks > 0) || !(now - e >= 40)) continue;
+        const lv = opv(nd, "opacity"), loops = (nd.kidsResolved ?? nd.kids ?? []).some(k => k && typeof k === "object" && (k.ops ?? []).some(o => o[0] === "loop"));
+        if (POINTED ? lv <= LF.DIE_FRAC * LF.LIFE_LOW + 1e-6 || loops : lv > LF.DIE_FRAC * LF.LIFE_LOW + 1e-6 || loops) bad.push(`${tag}: ${files ? "files row" : "row"} ${id.slice(5)} dead ${Math.round(now - e)} ms drawn at ${Number(lv).toFixed(3)}${loops ? " flickering" : POINTED ? " (dead, the pointer holding it)" : ""}`);
+      }
+      // ((FIX-2Cz3, item 1; REV-FIX-2Cz's Nit 7) Cat's .env (red) by what's drawn: counted while its row is drawn alive (above
+      // the dead level), and drawn dead from 40 ms past its end but where the pointer holds the tree (its rows stay). By its
+      // life as of now, "dense" passed with .env drawn bright red past its end while 👁 and ⚠ read 0.)
+      const envLv = envNd ? opv(envNd, "opacity") ?? 1 : null, envLoops = Boolean(envNd) && (envNd.kidsResolved ?? envNd.kids ?? []).some(k => k && typeof k === "object" && (k.ops ?? []).some(o => o[0] === "loop"));
+      const envAlive = envNd !== null && (envLoops || envLv > LF.DIE_FRAC * LF.LIFE_LOW + 1e-6);
+      if (!POINTED && envAlive && now - endOf(ENV) >= 40) bad.push(`${tag}: ${ENV} (red) dead ${Math.round(now - endOf(ENV))} ms drawn at ${Number(envLv).toFixed(3)} (read ${d.read}, ⚠ ${d.alert})`);
+      // (The strip, away from an end's 40 ms: each kind's files whose rows live as of now and are lit: a row whose light
+      // waits (the flow's, once it has taken the layout) counts as it was, f6 not at all.)
+      if ([...E, endOf(ENV), endOf(F6)].some(e => now - e >= 0 && now - e < 40)) return;
+      const Fl = m.flow, W = Fl && Fl.took === L ? Fl.lightWaits(Fl.now) : null;
+      const counted = p => { const k = L?.rowOf?.get(p); return k != null && (POINTED || !(endOf(p) <= now)) && !(W?.has(k) && p === F6); };
+      const all = STAGED ? [...SRC, F6] : SRC, want = { write: String(all.filter(counted).length), files: String(all.filter(counted).length + (envAlive ? 1 : 0)), read: envAlive ? "1" : "0", alert: envAlive ? "1" : "0" };
+      for (const [k, v] of Object.entries(want)) if (d[k] !== v) bad.push(`${tag}: the strip's ${k} ${d[k]} where ${v} files' rows live${STAGED ? ` (seq ${m.pic?.seq}, f6 ${L?.rowOf?.has(F6) ? (W?.has(L.rowOf.get(F6)) ? "waiting" : "lit") : "no row"})` : ""}`);
+    };
+    // ("pointed": the pointer on src/f0.rs's row, the tree held. ((FIX-2Cz3, item 2) "pstill" too.)
+    if (POINTED || PSTILL) {
+      const k = m.L.rowOf.get(SRC[0]), b = showRow(m, k);
+      await w.pointAt({ x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 });
+      assert(m.lifeHolds().tree, `(held, ${way}) (the pointer on a row holds the tree)`);
+    }
+    // ("staged": the last take heavy (workWas), so the next is taken in stages (main.js takeStaged); the picture comet-core
+    // holds now: the same touches and nvim writing src/f6.rs, its stages begun before his wheel's first step.)
+    if (STAGED) {
+      m.workWas = 50;
+      const p7 = pic(T6, 7, 6, true), t6 = H().clock - 100, nv = p7.procs[0];
+      p7.at = H().clock - 50;
+      nv.trail.push([F6, t6]); nv.files.push([F6, 1, t6]); nv.places.push([F6, "write", t6]); nv.at = F6;
+      p7.files.push({ path: F6, did: "write", last: t6, score: 1, who: [[NV, "write", 1, t6]] });
+      w.core.push(p7);
+      for (let i = 0; i < 400 && !m.stagingNow(); i++) { await S.settle(); await S.advance(1); await S.settle(); }
+      assert(m.stagingNow() && m.stage && Number(m.pic?.seq) === 6, `(held, staged) (the picture's stages begun, not committed: staging ${m.stagingNow()}, seq ${m.pic?.seq})`);
+    }
+    judge();
+    let last = -Infinity;
+    while (m.now() < holdEnd) {
+      if (!STILL && m.now() - last >= 100) { wheel(); last = m.now(); }
+      await w.frame(16);
+      if (STILL) { judge(); continue; }
+      assert(m.L === L0 && m.gesture(), `(held, ${way}) (+${Math.round(m.now() - t0)} ms: his wheel holds the death's layout${STAGED ? " and the staged picture" : ""}: the layout ${way === "back" ? "drawn back" : "drawn"} still drawn)`);
+      judge();
+    }
+    const drawnIn = (H().renders.get(WV) ?? 0) - wr0, died = new Set(E.filter(e => e > t0 && e <= m.now() - 40).map(Math.round)).size;
+    if (POINTED) {
+      // ("pstaged": on, the commit and a second after it, still pointed.)
+      for (let i = 0; STAGED && i < 62; i++) { await w.frame(16); judge(); }
+      noErrors(w);
+      assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) through his ${Math.round(holdEnd - t0)} ms wheel with the pointer on a row${STAGED ? ", the staged picture's commit and a second on" : ""}, every row stays (held, dimmed, none dead) and the strip counts every one${STAGED ? " (f6 once lit)" : ""} (${bad.length} off)`);
+      assert(died >= (STAGED ? 1 : 3) && (STAGED ? Number(m.pic?.seq) === 7 : strips.length === 1) && drew.length === 0, `(held, ${way}) (${died} ends in the hold; the strip ${strips.join(" then ")}; seq ${m.pic?.seq}; the hold drew nothing dead: ${drew.length})`);
+      pass(`(FIX-2Cz) the pointer on a row while his wheel holds the tree${STAGED ? " and a picture's stages" : ""}: ${died} rows' lives run out in the hold, every row stays (held, dimmed) and the strip counts every one (${strips.join(" then ")}); nothing read as of now`);
+      continue;
+    }
+    if (PSTILL) {
+      // ("pstill": a second on, then the pointer off the tree: the hold's grace, its leftovers (LEFTOVER_MS), then let go and laid
+      // out as it is now; a second after that.)
+      for (let i = 0; i < 62; i++) { await w.frame(16); judge(); }
+      const kept = SRC.filter(p => m.L?.row?.get(K0.get(p))?.dead === true).length;
+      await w.leaveCanvas();
+      let free = null;
+      for (let i = 0; i < 125 && free === null; i++) { await w.frame(16); judge(); if (!m.holds?.tree && !m.L?.held) free = m.now(); }
+      for (let i = 0; i < 62; i++) { await w.frame(16); judge(); }
+      noErrors(w);
+      assert(kept >= 4 && free !== null, `(held, ${way}) (${kept} of nvim's rows kept by the hold once gone from the layout; the hold let go ${free === null ? "never" : `${Math.round(free - t0)} ms on`})`);
+      assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) with the pointer resting on a row for ${Math.round(holdEnd - t0)} ms and a second, then off the tree to the hold's let-go and a second on: each row the hold keeps once gone from the layout drawn dead (its leftover bulb too), and the strip and the files Inspector counting exactly the files whose rows are drawn alive (${bad.length} off)`);
+      pass(`(FIX-2Cz3) the pointer resting on a row while nvim's files' lives run out (the layout's own relayouts under the hold): the ${kept} rows it keeps once gone from the layout drawn dead, the strip ${strips.join(" then ")} counting exactly the rows drawn alive; off the tree, its leftovers and its let-go the same`);
+      continue;
+    }
+    if (SPELL) {
+      // (A second on, the death's layout in it (the pointer still on the row).)
+      for (let i = 0; i < 62; i++) { await w.frame(16); judge(); }
+      noErrors(w);
+      const first = JSON.parse(strips[0]);
+      assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) from the first frame back${STILL ? "" : ` through his ${Math.round(holdEnd - t0)} ms wheel`} and a second on, with the pointer on a row since before the spell: each row whose life ran out drawn dead on the layout drawn back (from the first frame back for the two that ended in the spell), and the strip and the files Inspector counting exactly the files whose rows are drawn alive (${bad.length} off)`);
+      assert.deepEqual([first.write, first.files], [String(SRC.length - 2), String(SRC.length - 1)], `(held, ${way}) the first frame back's strip counts the four files whose rows live (${strips[0]})`);
+      pass(`(FIX-2Cz) the pointer on a row since before a spell in which two of nvim's files ended${STILL ? "" : ", his wheel after the return"}: on the layout drawn back each row whose life ran out drawn dead though held, from the first frame back, and the strip (${strips.join(" then ")}) and the files Inspector counting exactly the rows drawn alive at every frame`);
+      continue;
+    }
+    let after = null, laid = 0;
+    for (let i = 0; i < 62; i++) {
+      await w.frame(16);
+      if (m.L !== L0 && after === null) after = m.now() - last;
+      judge();
+      if (after !== null && ++laid > (STAGED ? 50 : 0)) break;
+    }
+    noErrors(w);
+    assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) from the first frame${way === "back" ? " back" : ""} through his ${Math.round(holdEnd - t0)} ms wheel${STAGED ? ", the staged picture's commit and the death's layout" : ""}, each row whose life ran out drawn dead within 40 ms of its end and the strip counting only the files whose rows live${STAGED ? " and are lit" : ""} (${bad.length} off)`);
+    assert(drawnIn <= died + 2, `(held, ${way}) the tree drawn again ${drawnIn} times in the hold, for ${died} times a row's life ran out (about once each, not at every frame)`);
+    assert(drawnIn >= (DENSE ? 2 : died), `(held, ${way}) the tree drawn again in the hold at ${DENSE ? "the ends" : "each end"} (${drawnIn} times for ${died} ends)`);
+    const gaps = drew.slice(1).map((t, i) => t - drew[i]);
+    assert(gaps.every(g => g >= DEATH_MS - 1), `(held, ${way}) the hold's dead draws no closer than ${DEATH_MS} ms, as deaths' layouts are batched (never one every frame): at ${drew.map(t => Math.round(t - drew[0])).join(", ")} ms`);
+    assert(after !== null && after <= 600, `(held, ${way}) the ${STAGED ? "staged picture's commit" : "death's layout"} ${after === null ? "never came" : `came ${Math.round(after)} ms after his last wheel`} (within 600 ms)`);
+    if (STAGED) assert.equal(Number(m.pic?.seq), 7, "(held, staged) (the staged picture drawn)");
+    const gone = SRC.filter(p => ENDS.get(p) <= m.now()), still = gone.filter(p => { const r = m.L.row.get(m.L.rowOf.get(p)); return r && LF.lives(r) && r.ticks > 0; });
+    assert.deepEqual(still, [], `(held, ${way}) the death's layout lays the dead rows out (${gone.join(", ")}): none living`);
+    pass(`(FIX-2Co2, FIX-2Cz) rows whose life runs out ${way === "back" ? "on the layout drawn back" : STAGED ? "on the layout drawn, a picture's stages waiting," : DENSE ? `on the layout drawn, ${SRC.length} files' ends 7 ms apart (the hold's dead draws at ${drew.map(t => Math.round(t - drew[0])).join(", ")} ms),` : "on the layout drawn (no look away)"} while his wheel holds their death's layout: ${died} ends in a ${Math.round(holdEnd - t0)} ms wheel, each row drawn dead within 40 ms of its end, the strip ${strips.join(" then ")}, the tree drawn ${drawnIn} times in the hold; the ${STAGED ? "commit" : "death's layout"} ${Math.round(after)} ms after his last wheel`);
+  }
+  // ((FIX-2Cz3, item 1; the lead's call, with REV-FIX-2Cz's two conditions) A red row whose life runs out while his wheel holds
+  // its death's layout away, judged by what Herdr shows (shown.mjs: each life div's opacity as its transition has it at the
+  // frame): cat's .env (an alert) drawn dead within 40 ms of its end, at the dead level every dead row has, and out of 👁, ⚠
+  // and the files Inspector from then, as every other row there. By WAY (the review's scenes): "redstay", the pane drawn
+  // throughout, his wheel every 100 ms from 700 ms before .env ends to 700 ms after, four of nvim's rows ending in it too;
+  // "redalone", cat reads .env again 2 s on, so no row of nvim's ends in the hold (only .env and its folder cfg/, which lives
+  // on it); "redback", away by another tab, back 300 ms before .env ends, his wheel to 700 ms after (a layout drawn back);
+  // "redroot", redalone's with .env right under the space row, no folder whose end could start the dead draw (its own must);
+  // "redrootstay", redstay's with .env there (the hold's next look after an end at the next end, .env's too: no folder's end
+  // stands for it); "redpointed", redstay's with the pointer on src/f5.rs's row through the wheel, moved to src/f4.rs's 200 ms
+  // past .env's end (the rows drawn again): the pointer holds the tree, its rows stay (held, dimmed, .env red) and are counted,
+  // none drawn dead (nothing is read as of now under it). At every 16 ms frame from
+  // the hold's start to a second after it (the death's layout in it; "redpointed" to the hold's end), each row found by its
+  // key before the hold: but under the pointer, none 40 ms past its end drawn alive (above the dead level, or a loop); and,
+  // away from an end's 40 ms, the strip's read, write, ⚠ and files and the files Inspector's rows count exactly the rows drawn
+  // alive. d1d826fc drew .env bright red past its end while 👁 and ⚠ read 0 and the files Inspector left it out (redstay 48
+  // frames, redalone 62, redback 47) and, in redroot, red and counted to the hold's end. POLISH_HELD=redstay,...: some.)
+  for (const way of ["redstay", "redalone", "redback", "redroot", "redrootstay", "redpointed"]) {
+    if (process.env.POLISH_HELD && !process.env.POLISH_HELD.split(",").includes(way)) continue;
+    const ROOT = way.startsWith("redroot"), ALONE = way === "redalone" || way === "redroot", AWAY = way === "redback", POINTED = way === "redpointed", RED = ROOT ? ".env" : ENV, SRC = Array.from({ length: 6 }, (_, i) => `src/f${i}.rs`);
+    // (A picture with .env right under the space row ("redroot").)
+    const at = p => (ROOT ? JSON.parse(JSON.stringify(p).replaceAll(JSON.stringify(ENV), JSON.stringify(RED))) : p);
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor(), sim = shown(w);
+    await w.frame(100);
+    let T6 = null;
+    for (let k = 1; k <= 6; k++) { if (k === 6) T6 = H().clock + 50; w.core.push(at(pic(H().clock + 50, k, k, k === 6))); for (let i = 0; i < 10; i++) await w.frame(50); }
+    if (ALONE) {
+      for (let i = 0; i < 40; i++) await w.frame(50);
+      const T7 = H().clock + 50, p7 = pic(T6, 7, 6, true), ct = p7.procs.find(x => x.id === CT), f = p7.files.find(x => x.path === ENV);
+      p7.at = T7; ct.started = T7 - 350; ct.trail = [[ENV, T7 - 300]]; ct.places = [[ENV, "read", T7 - 300]]; f.last = T7 - 300; f.who = [[CT, "read", 1, T7 - 300]]; p7.alerts = [{ path: ENV, proc: CT, at: T7 - 300 }];
+      w.core.push(at(p7)); for (let i = 0; i < 10; i++) await w.frame(50);
+    }
+    await w.lights();
+    for (let i = 0; i < 10; i++) await w.frame(50);
+    const endOf = p => { const k = m.L?.rowOf?.get(p); return k == null ? undefined : m.lifeEnds()?.get(k); };
+    const ALL = [...SRC, RED], K0 = new Map(ALL.map(p => [p, m.L.rowOf.get(p)])), ENDS = new Map(ALL.map(p => [p, endOf(p)])), EV = ENDS.get(RED);
+    const back = AWAY ? EV - 300 : EV - 700, holdEnd = EV + 700, inHold = SRC.filter(p => ENDS.get(p) > back && ENDS.get(p) < holdEnd);
+    const up = m.L.row.get(K0.get(RED))?.parent ?? null, upEnd = up == null ? undefined : m.lifeEnds()?.get(up);
+    assert(K0.get(RED) != null && m.L.row.get(K0.get(RED))?.sens && Number.isFinite(EV) && EV - m.now() > 1000, `(held, ${way}) (${RED}'s row red, its end a second or more on: ${Math.round(EV - m.now())} ms)`);
+    assert(ALONE ? inHold.length === 0 : inHold.length >= 2, `(held, ${way}) (${ALONE ? "no" : "two or more"} of nvim's rows ending in the hold: ${inHold.join(", ")})`);
+    assert(ROOT ? !Number.isFinite(upEnd) : Number.isFinite(upEnd), `(held, ${way}) (${RED}'s row ${ROOT ? "right under the space row: nothing above it ends" : "in cfg/, which ends with it"}: ${up} ends ${upEnd})`);
+    if (AWAY) {
+      H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
+      S.call(w.root, "event", cx => cx.notify());
+      while (m.now() < back) { await S.settle(); await S.advance(Math.max(1, Math.min(250, back - m.now()))); await S.settle(); }
+      assert.equal(m.hidSpell, true, `(held, ${way}) (the spell marked)`);
+      H().spaces = [riftSpace()];
+      S.call(w.root, "event", cx => cx.notify());
+      await S.settle();
+      w.draw();
+      w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    } else {
+      while (m.now() < back) await w.frame(16);
+      assert(m.hidSpell !== true, `(held, ${way}) (the pane drawn throughout: no spell)`);
+    }
+    if (POINTED) {
+      const b = showRow(m, K0.get(SRC.at(-1)));
+      await w.pointAt({ x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 });
+      assert(m.lifeHolds().tree, `(held, ${way}) (the pointer on a row holds the tree)`);
+    }
+    const L0 = m.L, t0 = m.now(), bad = [], strips = [];
+    const wheel = () => w.fire(w.byId("map-scroll"), "on_scroll_wheel", { position: { x: 300, y: 300 }, local_position: { x: 200, y: 200 }, modifiers: {}, delta: { x: 0, y: 3 } });
+    const judge = () => {
+      const now = m.now(), t = w.tree(), tag = `+${Math.round(now - t0)} ms`, d = drawnOf(w);
+      if (strips.at(-1) !== JSON.stringify(d)) strips.push(JSON.stringify(d));
+      const life = new Map(), listed = [];
+      for (const nd of t.all) { const id = String(S.idOf(nd) ?? ""); if (!id.startsWith("life:")) continue; if (w.ancestors(nd, t).some(u => S.idOf(u) === "files-list")) listed.push(id.slice(5)); else life.set(id.slice(5), nd); }
+      // (Drawn alive: its row's life div shown above the dead level, or a loop in it (its bulb). A row the layout drawn no longer
+      // has (laid out before the hold, drawn only as it fades out on its way) is judged by neither, as "held"'s judge leaves it;
+      // a gray one (an untouched row, drawn plain: .env right under the space row once its death's layout came) has no life.)
+      const L = m.L, lifeOf = p => { const k = K0.get(p), r = k == null ? null : L?.row?.get(k); return r && !r.gray ? life.get(k) ?? null : null; };
+      const level = p => { const nd = lifeOf(p); return nd ? sim.at(nd, "opacity") ?? 1 : null; };
+      const alive = p => { const nd = lifeOf(p); if (!nd) return false; const loops = (nd.kidsResolved ?? nd.kids ?? []).some(x => x && typeof x === "object" && (x.ops ?? []).some(o => o[0] === "loop")); return loops || level(p) > LF.DIE_FRAC * LF.LIFE_LOW + 1e-6; };
+      if (!POINTED) for (const p of ALL) { const e = ENDS.get(p); if (now - e >= 40 && alive(p)) bad.push(`${tag}: ${p} ${Math.round(now - e)} ms past its end drawn alive (shown at ${Number(level(p)).toFixed(3)}${p === RED ? ", red" : ""}; read ${d.read}, ⚠ ${d.alert}, files ${d.files})`); }
+      if ([...ENDS.values()].some(e => now - e >= 0 && now - e < 40)) return;
+      const red = alive(RED), n = SRC.filter(alive).length, want = { read: red ? "1" : "0", write: String(n), alert: red ? "1" : "0", files: String(n + (red ? 1 : 0)) };
+      for (const [k, v] of Object.entries(want)) if (d[k] !== v) bad.push(`${tag}: the strip's ${k} ${d[k]} where ${v} ${k === "read" || k === "alert" ? `(${RED} drawn ${red ? "alive" : "dead or gone"}${red ? "" : `, shown at ${Number(level(RED)).toFixed(3)}`})` : "files' rows are drawn alive"}`);
+      const wantList = [...SRC.filter(alive), ...(red ? [RED] : [])].sort().join(" "), gotList = [...listed].sort().join(" ");
+      if (wantList !== gotList) bad.push(`${tag}: the files Inspector lists [${gotList}] where [${wantList}] are drawn alive`);
+    };
+    judge();
+    let last = -Infinity, moved = false;
+    while (m.now() < holdEnd) {
+      if (m.now() - last >= 100) { wheel(); last = m.now(); }
+      // ("redpointed": the pointer to another row while it holds the tree, the rows drawn again past .env's end.)
+      if (POINTED && !moved && m.now() >= EV + 200) { moved = true; const b = showRow(m, K0.get(SRC.at(-2))); await w.pointAt({ x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }); }
+      await w.frame(16);
+      assert(m.L === L0 && m.gesture(), `(held, ${way}) (+${Math.round(m.now() - t0)} ms: his wheel holds the death's layout)`);
+      judge();
+    }
+    for (let i = 0; !POINTED && i < 62; i++) { await w.frame(16); judge(); }
+    noErrors(w);
+    const first = JSON.parse(strips[0]);
+    assert.deepEqual([first.read, first.alert], ["1", "1"], `(held, ${way}) (${RED} drawn red and counted as the hold begins: ${strips[0]})`);
+    if (POINTED) {
+      assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) through his ${Math.round(holdEnd - t0)} ms wheel with the pointer on a row, ${RED} stays red (held) past its end and every row stays, each counted by the strip and listed by the files Inspector while drawn alive (${bad.length} off)`);
+      assert(moved && strips.length === 1 && m.lifeHolds().tree, `(held, ${way}) (the pointer moved to another row (${moved}) and still holding; the strip ${strips.join(" then ")}: nothing read as of now under the pointer)`);
+      pass(`(FIX-2Cz3) the pointer on a row while his wheel holds the tree over a red row's end (${inHold.length} of nvim's rows ending in it too): ${RED} stays red, held, and counted with every row (${strips[0]}), none drawn dead`);
+      continue;
+    }
+    assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) from ${AWAY ? "the first frame back" : "the hold's first frame"} through his ${Math.round(holdEnd - t0)} ms wheel and a second on, ${RED} (red) drawn dead within 40 ms of its end and, as every row there, counted by the strip and listed by the files Inspector only while drawn alive (${bad.length} off)`);
+    assert(m.L !== L0 && !m.L.rowOf.has(RED), `(held, ${way}) the death's layout came after the hold, ${RED} no longer alive in it`);
+    pass(`(FIX-2Cz3) a red row whose life runs out while his wheel holds the tree (${way}: ${ROOT ? `${RED} right under the space row, ` : ""}${ALONE ? "no other file's row ending in the hold" : `${inHold.length} of nvim's rows ending in it too`}${AWAY ? ", a layout drawn back" : ""}): ${RED} drawn dead within 40 ms of its end and out of 👁, ⚠ and the files Inspector from then, the strip ${strips.join(" then ")}`);
+  }
+  // ((FIX-2Cz4, item 1; FIX-2Cz3's found-not-fixed) A row that goes at its death's layout, with no hold at all, judged by what
+  // Herdr shows (shown.mjs: each element's opacity as its transition has it at the frame, from the row's box, or its meter,
+  // down to its life div): it fades out from the dead level (DIE_FRAC x LIFE_LOW), never drawn brighter than dead past its end.
+  // By WAY: "gone", the pane drawn throughout, nvim's 24 files lit by twelve pictures 500, 120, 40 and 20 ms apart in turn, two
+  // new touches 7 ms apart in each, so their rows' ends fall one by one, close together and in one frame (deaths' layouts alone
+  // and batched), cat's .env (red) among them; "gonechip", the same with the read chip clicked 100 ms before an end, so nvim's
+  // rows go alive and some ends pass while they fade out (each drawn dead from its end: life.js lifeOf's UNTIL, a render
+  // then). At every 16 ms frame from 300 ms before the first end to a second after the last, every row and meter drawn (each
+  // found by its key, those going too), not gray, past its end by its end from before the first one: drawn at the dead level
+  // or below and with no loop of its bulb, but a row still in the layout within 40 ms of its end (its death's layout to come).
+  // 6011f993 drew each of nvim's rows going at 0.450 from its death's layout (its life div back up from its bulb's end at
+  // 0.158, its box fading out over LEAVE_MS), above the dead level to ~180 ms past its end, and .env from its full red.)
+  for (const way of ["gone", "gonechip"]) {
+    if (process.env.POLISH_HELD && !process.env.POLISH_HELD.split(",").includes(way)) continue;
+    const CHIP = way === "gonechip", GAPS = [500, 120, 40, 20], DEAD = LF.DIE_FRAC * LF.LIFE_LOW, tt = [];
+    // (The picture after nvim's touches TT at T; with the last, cat reading .env.)
+    const many = (T, k, last) => {
+      const p = pic(T, k, 1, last), nv = p.procs[0], q = [...tt].sort((a, b) => a[1] - b[1]);
+      nv.trail = q.map(([f, t]) => [f, t]); nv.files = q.map(([f, t]) => [f, 1, t]); nv.places = q.map(([f, t]) => [f, "write", t]); nv.at = q.at(-1)[0];
+      p.files = [...q.map(([f, t]) => ({ path: f, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), ...p.files.filter(x => x.path === ENV)];
+      return p;
+    };
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor(), sim = shown(w);
+    await w.frame(100);
+    for (let k = 0; k < 12; k++) {
+      for (let i = 0; i < 2; i++) tt.push([`src/f${2 * k + i}.rs`, H().clock - 10 + 7 * i]);
+      w.core.push(many(H().clock + 20, k + 1, k === 11));
+      for (let t = 0, g = GAPS[k % 4]; t < g; t += 16) await w.frame(Math.min(16, g - t));
+    }
+    await w.lights();
+    for (let i = 0; i < 10; i++) await w.frame(50);
+    // (Each row's end and name before the first end, by its key.)
+    const E0 = new Map(), NAME = new Map([...m.L.rowOf.entries()].map(([p, k]) => [k, p]));
+    for (const r of m.L.rows) { const e = m.lifeEnds()?.get(r.key); if (Number.isFinite(e) && (LF.lives(r) || r.sens) && r.ticks > 0) E0.set(r.key, e); if (!NAME.has(r.key)) NAME.set(r.key, `${r.name}/`); }
+    const files = [...E0.keys()].filter(k => NAME.get(k)?.startsWith("src/f")), E = [...E0.values()].sort((a, b) => a - b);
+    assert(files.length === 24 && E0.has(m.L.rowOf.get(ENV)) && E[0] - m.now() > 1000, `(held, ${way}) (nvim's 24 rows and cat's .env lit, each with an end a second or more on: ${files.length}, ${Math.round(E[0] - m.now())} ms)`);
+    const gaps = [...new Set(files.map(k => Math.round(E0.get(k))))].sort((a, b) => a - b), apart = gaps.slice(1).map((t, i) => t - gaps[i]);
+    assert(gaps.length >= 10 && apart.some(g => g < 16) && apart.some(g => g >= 100), `(held, ${way}) (their ends one by one and close together: ${gaps.length} times, gaps ${apart.join(", ")} ms)`);
+    const upOf = (t, n) => w.ancestors(n, t), level = (t, nd) => { let v = 1; for (const x of [nd, ...upOf(t, nd)]) { const o = opv(x, "opacity"); if (typeof o === "number") { const s = sim.at(x, "opacity"); v *= typeof s === "number" ? s : o; } } return v; };
+    const loops = nd => (nd.kidsResolved ?? nd.kids ?? []).some(x => x && typeof x === "object" && (x.ops ?? []).some(o => o[0] === "loop"));
+    const bad = [], going = new Map(), lays = new Set(), t0 = m.now();
+    let L0 = m.L, clicked = null;
+    const judge = () => {
+      const now = m.now(), t = w.tree(), L = m.L;
+      if (L !== L0) { lays.add(Math.round(now - t0)); L0 = L; }
+      for (const nd of t.all) {
+        const id = String(S.idOf(nd) ?? "");
+        if (!id.startsWith("life:")) continue;
+        const up = upOf(t, nd);
+        if (up.some(u => S.idOf(u) === "files-list")) continue;
+        const key = id.slice(5), e = E0.get(key);
+        if (!(now - e >= 0)) continue;
+        const r = L?.row?.get(key), inL = Boolean(r) && !r.dead, layer = up.some(u => String(S.idOf(u) ?? "").startsWith("meter:")) ? "meter" : "row";
+        if (r?.gray) continue;
+        if (inL && now - e < 40) continue;
+        const lv = level(t, nd), lp = loops(nd), tag = `${NAME.get(key) ?? key} (${layer}${inL ? ", in the layout" : ", going"})`;
+        if (!inL) { const g = going.get(tag) ?? { n: 0, most: 0 }; g.n++; g.most = Math.max(g.most, lv); going.set(tag, g); }
+        if (lv > DEAD + 1e-6 || lp) bad.push(`+${Math.round(now - t0)} ms: ${tag} ${Math.round(now - e)} ms past its end drawn at ${lv.toFixed(3)}${lp ? " flickering" : ""}`);
+      }
+    };
+    while (m.now() < E[0] - 300) await w.frame(16);
+    // ("gonechip": the read chip 100 ms before the end of the ninth of nvim's rows to end, the pane's strip's.)
+    const chipAt = CHIP ? [...files].map(k => E0.get(k)).sort((a, b) => a - b)[8] - 100 : Infinity;
+    while (m.now() < E.at(-1) + 1000) {
+      if (CHIP && clicked === null && m.now() >= chipAt) { await w.click("strip-kind:read"); clicked = m.now(); judge(); continue; }
+      await w.frame(16);
+      judge();
+    }
+    noErrors(w);
+    const rowsGone = [...going.keys()].filter(k => k.includes("(row, going)")), mid = CHIP ? files.filter(k => E0.get(k) > clicked && E0.get(k) < clicked + 250) : [];
+    const midSeen = mid.filter(k => going.get(`${NAME.get(k)} (row, going)`)?.n >= 1);
+    assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) at every frame through ${E.length} ends${CHIP ? `, the read chip clicked at +${Math.round(clicked - t0)} ms` : ""} and a second on, every row and meter past its end (those going too) drawn at the dead level (${DEAD.toFixed(4)}) or below and still (${bad.length} off)`);
+    assert(CHIP ? midSeen.length >= 2 && rowsGone.length >= 10 : rowsGone.length >= 18 && rowsGone.every(k => going.get(k).n >= 2) && lays.size >= 6, `(held, ${way}) (${rowsGone.length} rows judged going past their end${CHIP ? `; of the ${mid.length} ends while nvim's rows fade out, ${midSeen.length} judged past them` : `, each in two frames or more; deaths' layouts at ${[...lays].join(", ")} ms`})`);
+    pass(`(FIX-2Cz4) ${CHIP ? `nvim's rows taken away by the read chip 100 ms before an end, ${midSeen.length} of them going on past their ends as they fade out, ` : ""}${E.length} ends${CHIP ? "" : ` in ${lays.size} deaths' layouts`}, no hold: each of the ${rowsGone.length} rows going past its end drawn at the dead level or below as it fades out (at most ${Math.max(...rowsGone.map(k => going.get(k).most)).toFixed(4)}), never brighter than dead past its end`);
+  }
+  // ((FIX-2Cz4, item 2; REV-FIX-2Cz's by-reading note) An alert's look that ends while his wheel, a staged take or a layout drawn
+  // back holds the tree, judged by what's drawn (each row's ops, red or not; the strip's chips; the files Inspector's ⚠ mark):
+  // it ends at its end, as a dead row's life does there: the row stays while it lives, its red goes and ⚠ drops then. By WAY:
+  // "alertend", the pane drawn throughout, cat reads cfg/.env (an alert) and ls -la stats it 2 s later (a details read: the
+  // row lives on, the alert doesn't), his wheel every 100 ms from 700 ms before the alert's look ends to 700 ms after;
+  // "alertendback", away by another tab, back 300 ms before it ends, his wheel to 700 ms after (a layout drawn back);
+  // "alertendstaged", the pane drawn throughout, a picture's stages (nvim writing src/f3.rs) begun just before a 600 ms wheel
+  // over its end, committed after it as laid out at their begin; "alertendfolder", no ls, nvim writing cfg/app.toml 2 s after
+  // cat's read, so cfg/ lives on past .env's end (the alert's look ends with its row's life), his wheel over it;
+  // "alertendtwo", "alertend"'s with a second alert under cfg/ (cat2 reading cfg/.key as ls stats .env), whose look lasts past
+  // the hold: cfg/ stays red for it, .key's row too, and ⚠ counts it alone. At every 16 ms frame from the hold's start to a
+  // second after it: 40 ms or more past the alert's end, .env's row (while it lives), its meter and cfg/'s row drawn without red
+  // ("alertendtwo": cfg/ and .key red), ⚠ 0 ("alertendtwo": 1) and no ⚠ mark on .env's files row, .env counted (👁 1) and
+  // listed while it lives, its files row's life at its tree row's (in "alertendfolder" .env drawn dead, as a red row past its
+  // end is); 40 ms or more before it, .env red and ⚠ 1 ("alertendtwo": 2). 7ac7628e kept .env and cfg/ red, ⚠ 1 and .env's ⚠
+  // mark until the hold ended (816 ms past the end in the probe's wheel), and cfg/ red past .env's end. "alertendlong",
+  // "alertend"'s with his wheel on to 700 ms past .env's row's end (ls's touch's Row life), so the row dies in the same hold;
+  // "alertendroot", that with .env right under the space row (no folder whose end could start the hold's dead draw at its
+  // row's end: its own must). From 40 ms past that end, .env (and cfg/, which ends with it) drawn dead (shown at the dead level
+  // or below, no loop of its bulb) and still without red, 👁 0 and not listed: its red went at its alert's end, and its death
+  // doesn't bring it back. ((FIX-2Cz5, item 2; REV-FIX-2Cz3's issue 3) And from 40 ms past the alert's end .env's files row,
+  // while listed, drawn without red (its name and kinds), as its tree row: a build that kept its red name and dropped only its
+  // ⚠ mark passed polish2c, alert2c, truth2c and share2c.))
+  for (const way of ["alertend", "alertendback", "alertendstaged", "alertendfolder", "alertendtwo", "alertendlong", "alertendroot"]) {
+    if (process.env.POLISH_HELD && !process.env.POLISH_HELD.split(",").includes(way)) continue;
+    const AWAY = way === "alertendback", STAGED = way === "alertendstaged", FOLD = way === "alertendfolder", TWO = way === "alertendtwo", LS = "1@1/kiro/ls", CT2 = "1@1/kiro/cat2", KEY = "cfg/.key", APP = "cfg/app.toml", tt = [];
+    // ("alertendlong", "alertendroot": the row's own end in the hold too; "alertendroot": .env right under the space row.)
+    const LONG = way === "alertendlong" || way === "alertendroot", ROOT = way === "alertendroot", EP = ROOT ? ".env" : ENV, DEAD = LF.DIE_FRAC * LF.LIFE_LOW;
+    let TC = null, TL = null, seq = 0;
+    // (The picture after nvim's touches TT at T, with cat's read of .env at TC and ls's details read of it at TL.)
+    const apic = T => {
+      const p = pic(T, ++seq, 1, TC !== null), nv = p.procs[0], q = [...tt].sort((a, b) => a[1] - b[1]);
+      nv.trail = q.map(([f, t]) => [f, t]); nv.files = q.map(([f, t]) => [f, 1, t]); nv.places = q.map(([f, t]) => [f, "write", t]); nv.at = q.at(-1)[0];
+      p.files = q.map(([f, t]) => ({ path: f, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
+      if (TC !== null) {
+        const ct = p.procs.find(x => x.id === CT), who = [[CT, "read", 1, TC, { read: TC }]];
+        Object.assign(ct, { started: TC - 50, at: EP, argv: ["cat", EP], trail: [[EP, TC]], places: [[EP, "read", TC]] });
+        if (TL !== null) { p.procs.push(proc(LS, "ls", { parent: K, terminal: "w1:p2", started: TL - 50, at: EP, argv: ["ls", "-la", EP], trail: [[EP, TL]], places: [[EP, "details", TL]] })); who.push([LS, "read", 1, TL, { details: TL }]); }
+        p.files.push({ path: EP, did: "read", last: TL ?? TC, score: 1, who, sensitive: true });
+        p.alerts = [{ path: EP, proc: CT, at: TC }];
+        // ("alertendtwo": cat2 reads cfg/.key as ls stats .env.)
+        if (TWO && TL !== null) {
+          p.procs.push(proc(CT2, "cat", { parent: K, terminal: "w1:p2", started: TL - 50, at: KEY, argv: ["cat", KEY], trail: [[KEY, TL]], places: [[KEY, "read", TL]] }));
+          p.files.push({ path: KEY, did: "read", last: TL, score: 1, who: [[CT2, "read", 1, TL, { read: TL }]], sensitive: true });
+          p.alerts.push({ path: KEY, proc: CT2, at: TL }); p.unseen = 2;
+        }
+      }
+      return p;
+    };
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    // ((LONG) Its row's level past its end by what Herdr shows: shown.mjs.)
+    const m = w.monitor(), sim = shown(w);
+    await w.frame(100);
+    for (let k = 0; k < 3; k++) { tt.push([`src/f${k}.rs`, H().clock - 10]); w.core.push(apic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    TC = H().clock - 10; w.core.push(apic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50);
+    await w.lights();
+    for (let i = 0; i < 125; i++) await w.frame(16);
+    if (FOLD) tt.push([APP, H().clock - 10]); else TL = H().clock - 10;
+    w.core.push(apic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50);
+    await w.lights();
+    for (let i = 0; i < 10; i++) await w.frame(50);
+    // (Each alert's look's end, by redNextOf's rule for it alone (as an older build has it too).)
+    const redEnd = p => LF.redNextOf({ alarmL: new Map([[p, m.L.alarmL.get(p)]]), rowlife: m.L.rowlife }, m.litFn());
+    const AE = redEnd(EP), keyKey = TWO ? m.L.rowOf.get(KEY) : null, keyEnd = TWO ? redEnd(KEY) : null, envKey = m.L.rowOf.get(EP), cfgKey = m.L.row.get(envKey)?.parent ?? null, envEnd = m.lifeEnds()?.get(envKey), cfgEnd = cfgKey == null ? undefined : m.lifeEnds()?.get(cfgKey);
+    // ("alertendroot": .env's row right under the space row, which never ends.)
+    assert(m.L.row.get(envKey)?.sens && (ROOT ? m.L.row.get(cfgKey)?.space != null && !Number.isFinite(cfgEnd) : m.L.row.get(cfgKey)?.sensIn) && AE - m.now() > 1000 && (FOLD ? Math.abs(envEnd - AE) < 50 && cfgEnd - AE >= 1500 : envEnd - AE >= 1500 && (ROOT || cfgEnd - AE >= 1500)) && (!TWO || (m.L.row.get(keyKey)?.sens && keyEnd - AE >= 1500)), `(held, ${way}) (.env red, ${ROOT ? "right under the space row" : "cfg/ red above it"}${TWO ? `, .key red, its alert's look ${Math.round(keyEnd - AE)} ms after .env's` : ""}; the alert's look ends in ${Math.round(AE - m.now())} ms, .env's row ${Math.round(envEnd - AE)} ms after it, ${ROOT ? "the space row's" : "cfg/'s"} ${Math.round(cfgEnd - AE)} ms after)`);
+    const back = AWAY || STAGED ? AE - 300 : AE - 700, holdEnd = STAGED ? AE + 300 : LONG ? envEnd + 700 : AE + 700;
+    if (AWAY) {
+      H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
+      S.call(w.root, "event", cx => cx.notify());
+      while (m.now() < back) { await S.settle(); await S.advance(Math.max(1, Math.min(250, back - m.now()))); await S.settle(); }
+      assert.equal(m.hidSpell, true, `(held, ${way}) (the spell marked)`);
+      H().spaces = [riftSpace()];
+      S.call(w.root, "event", cx => cx.notify());
+      await S.settle();
+      w.draw();
+      w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    } else {
+      while (m.now() < back) await w.frame(16);
+      assert(m.hidSpell !== true, `(held, ${way}) (the pane drawn throughout: no spell)`);
+    }
+    // ("alertendstaged": the last take heavy (workWas), so this one is taken in stages; nvim writes src/f3.rs.)
+    if (STAGED) {
+      m.workWas = 50;
+      tt.push(["src/f3.rs", H().clock - 100]);
+      w.core.push(apic(H().clock - 50));
+      for (let i = 0; i < 400 && !m.stagingNow(); i++) { await S.settle(); await S.advance(1); await S.settle(); }
+      assert(m.stagingNow() && m.stage, `(held, ${way}) (the picture's stages begun, not committed)`);
+    }
+    const L0 = m.L, bad = [], strips = [];
+    let judged = 0;
+    const wheel = () => w.fire(w.byId("map-scroll"), "on_scroll_wheel", { position: { x: 300, y: 300 }, local_position: { x: 200, y: 200 }, modifiers: {}, delta: { x: 0, y: 3 } });
+    const redIn = n => Boolean(n) && typeof n === "object" && ((n.ops ?? []).some(o => o.slice(1).includes(RED_C)) || (n.kidsResolved ?? n.kids ?? []).some(redIn));
+    // (A row's life div's target in the tree's rows and in the files Inspector's list: the two levels of one row.)
+    const lifeIn = (t, id, files) => t.all.find(n => S.idOf(n) === id && w.ancestors(n, t).some(u => S.idOf(u) === "files-list") === files) ?? null;
+    const judge = () => {
+      const now = m.now(), d = drawnOf(w), t = now - AE, tag = `+${Math.round(t)} ms past the alert's end`, tr = w.tree();
+      if (strips.at(-1) !== JSON.stringify(d)) strips.push(JSON.stringify(d));
+      const envEl = w.byId(`row:${envKey}`, tr), cfgEl = w.byId(`row:${cfgKey}`, tr), mark = Boolean(w.byId(`files-alert:${EP}`, tr)), listed = Boolean(w.byId(`files-row:${EP}`, tr));
+      const meters = w.ids(x => x.startsWith(`meter:row:${envKey}~`), tr).map(id => w.byId(id, tr)), keyEl = TWO ? w.byId(`row:${keyKey}`, tr) : null;
+      if (t <= -40) { if (!(envEl && redIn(envEl)) || d.alert !== (TWO ? "2" : "1")) bad.push(`${tag}: .env ${envEl ? (redIn(envEl) ? "red" : "plain") : "not drawn"}, ⚠ ${d.alert}, before its alert's end`); return; }
+      if (t < 40) return;
+      // ((LONG) Its row's death's 40 ms aside, as an alert's end's.)
+      if (now - envEnd >= 0 && now - envEnd < 40) return;
+      judged++;
+      const lives = now < envEnd;
+      // ((LONG) Past its row's end: drawn dead (its life div shown at the dead level or below, no loop of its bulb), and red no
+      // more (its red went at its alert's end), 👁 0, not listed. ("alertendfolder"'s red row past its end, its alert's look
+      // lasting to it: dead, as FIX-2Cz3's item 1 draws it.))
+      if (!lives && (LONG || FOLD)) {
+        const gray = Boolean(m.L?.row?.get(envKey)?.gray), nd = gray ? null : lifeIn(tr, `life:${envKey}`, false), lv = nd ? sim.at(nd, "opacity") ?? 1 : null, lp = Boolean(nd) && (nd.kidsResolved ?? nd.kids ?? []).some(x => x && typeof x === "object" && (x.ops ?? []).some(o => o[0] === "loop"));
+        if (nd && (lv > DEAD + 1e-6 || lp)) bad.push(`${tag}: .env ${Math.round(now - envEnd)} ms past its row's end drawn at ${Number(lv).toFixed(3)}${lp ? " flickering" : ""}`);
+        if (LONG && envEl && redIn(envEl)) bad.push(`${tag}: .env ${Math.round(now - envEnd)} ms past its row's end drawn red again (⚠ ${d.alert})`);
+        if (LONG && meters.some(redIn)) bad.push(`${tag}: .env's meter ${Math.round(now - envEnd)} ms past its row's end drawn red again`);
+        if (LONG && (d.read !== "0" || listed)) bad.push(`${tag}: .env ${Math.round(now - envEnd)} ms past its row's end counted (👁 ${d.read}) or listed (${listed})`);
+      }
+      if (lives && (!envEl || redIn(envEl))) bad.push(`${tag}: .env ${envEl ? "drawn red" : "not drawn"} while it lives on (⚠ ${d.alert})`);
+      if (lives && meters.some(redIn)) bad.push(`${tag}: .env's meter drawn red while its row is plain`);
+      if (cfgEl && redIn(cfgEl) !== TWO) bad.push(`${tag}: ${ROOT ? "the space row" : "cfg/"} drawn ${TWO ? "plain over .key's alert" : "red"} (⚠ ${d.alert}${lives ? "" : ", .env's row dead"})`);
+      // ("alertendlong": cfg/ past its end (with .env's) drawn dead too.)
+      if (LONG && !ROOT && now - cfgEnd >= 40) { const nd = m.L?.row?.get(cfgKey)?.gray ? null : lifeIn(tr, `life:${cfgKey}`, false), lv = nd ? sim.at(nd, "opacity") ?? 1 : null; if (nd && lv > DEAD + 1e-6) bad.push(`${tag}: cfg/ ${Math.round(now - cfgEnd)} ms past its end drawn at ${Number(lv).toFixed(3)}`); }
+      if (TWO && !(keyEl && redIn(keyEl) && w.byId(`files-alert:${KEY}`, tr))) bad.push(`${tag}: .key's alert not drawn (its row ${keyEl ? (redIn(keyEl) ? "red" : "plain") : "not drawn"})`);
+      if (d.alert !== (TWO ? "1" : "0") || mark) bad.push(`${tag}: ⚠ ${d.alert}${mark ? ", .env's files row with its ⚠ mark" : ""}`);
+      // ((FIX-2Cz5, item 2) Its files row without red too.)
+      if (listed && redIn(w.byId(`files-row:${EP}`, tr))) bad.push(`${tag}: .env's files row drawn red${mark ? "" : " without its ⚠ mark"} (⚠ ${d.alert})`);
+      if (lives && !FOLD && (d.read !== (TWO ? "2" : "1") || !listed)) bad.push(`${tag}: .env not counted (👁 ${d.read}) or not listed (${listed}) while it lives on`);
+      // (Its files row's life at its tree row's: the tree row drawn plain lives by its ticks.)
+      const lt = lives ? lifeIn(tr, `life:${envKey}`, false) : null, lf = lives ? lifeIn(tr, `life:${EP}`, true) : null;
+      if (lt && lf && Math.abs((opv(lt, "opacity") ?? 1) - (opv(lf, "opacity") ?? 1)) > 1e-6) bad.push(`${tag}: .env's files row's life at ${Number(opv(lf, "opacity") ?? 1).toFixed(3)}, its tree row's at ${Number(opv(lt, "opacity") ?? 1).toFixed(3)}`);
+    };
+    judge();
+    let last = -Infinity;
+    while (m.now() < holdEnd) {
+      if (m.now() - last >= 100) { wheel(); last = m.now(); }
+      await w.frame(16);
+      assert(m.L === L0 && m.gesture(), `(held, ${way}) (+${Math.round(m.now() - AE)} ms past the alert's end: his wheel holds the tree${STAGED ? " and the staged picture" : ""})`);
+      judge();
+    }
+    for (let i = 0; i < 62; i++) { await w.frame(16); judge(); }
+    noErrors(w);
+    assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) from ${AWAY ? "the first frame back" : "the hold's first frame"} through his ${Math.round(holdEnd - back)} ms wheel${STAGED ? ", the staged picture's commit" : ""} and a second on: from 40 ms past the alert's look's end .env (while it lives), its meter and ${TWO ? "its files row drawn without red, cfg/ and .key still red, ⚠ 1" : "cfg/ drawn without red, ⚠ 0"} and no ⚠ mark on its files row, nor red${FOLD ? "" : ", .env counted and listed as it lives on, its files row's life at its row's"}; red and counted before it (${bad.length} off)`);
+    assert(judged >= 60 && JSON.parse(strips[0]).alert === (TWO ? "2" : "1") && (!STAGED || m.pic?.seq === seq) && m.L !== L0 && (!LONG || JSON.parse(strips.at(-1)).read === "0"), `(held, ${way}) (${judged} frames judged past the end; the strip ${strips.join(" then ")}; ${STAGED ? `seq ${m.pic?.seq}; ` : ""}a layout after the hold)`);
+    pass(`(FIX-2Cz4) an alert's look ending while his wheel holds the tree (${way}: ${FOLD ? "its row's life ending with it, cfg/ living on" : "its row living on, ls -la's details read"}${AWAY ? ", a layout drawn back" : STAGED ? ", a picture's stages waiting behind it" : TWO ? ", a second alert under cfg/ lasting past the hold" : LONG ? `${ROOT ? ", .env right under the space row" : ""}, its row's end ${Math.round(envEnd - AE)} ms later in the same hold` : ""}): its red goes at its end (.env${FOLD ? " drawn dead" : " plain and counted"}, ${TWO ? "cfg/ and .key still red" : ROOT ? "the space row plain" : "cfg/ plain"}${LONG ? `; at its row's end drawn dead, red no more` : ""}), ⚠ drops then, the strip ${strips.join(" then ")}`);
+  }
+  // ((FIX-2Cz4, item 3; FIX-2Cz3's not-covered) A red folder that leaves the layout while the pointer's hold keeps the tree:
+  // point.js heldTree keeps it in place as an OUT row once gone from the layout now, its red (sensIn, as `sens` for its file)
+  // cleared, drawn dead (life.js lifeOf: `dead`). In the scenes before, no red folder left the layout (cfg/ right under the
+  // space row turns gray there: fold back keeps the first level), so OUT's sensIn had no check. Cat reads cfg/prod/.env (an
+  // alert), nvim writes src/f0.rs and cfg/app.toml, and src/f1.rs 2 s after cat's read; the pane drawn throughout, the pointer
+  // rests on src/f1.rs's row from a second before .env's end to 1.5 s after it, then leaves the tree for the hold's grace, its
+  // leftovers and its let-go, and a second on. By WAY: "pfolderdeep", app.toml written with src/f1.rs, so cfg/ lives on
+  // (plain once .env is gone) and prod/ (red, a level under it) leaves the layout with .env at its death's layout; "pfolder",
+  // app.toml written before cat's read, so at app.toml's death's layout (under the hold, before .env's end) cfg/ holds prod/
+  // alone and leaves the layout as a row, the chain cfg/prod/ taking its place (red while .env lives, gray after). At every
+  // 16 ms frame, judged by what's drawn (each row's ops red or not) and what Herdr shows (shown.mjs), each row found by its key
+  // before the hold: before .env's end cfg/, prod/ and .env drawn alive and red, ⚠ 1; from 40 ms past it (its death's layout
+  // come under the hold) none of them red, the rows kept by the hold or going too, ⚠ 0 and 👁 0; each row 40 ms past its own
+  // end drawn dead (at the dead level or below, no loop), gray or gone. 15699ea0 (and 6011f993) kept "pfolder"'s cfg/ as a row
+  // gone from the layout (point.js OUT): drawn dead and plain from app.toml's death while .env lived on, red, under it.)
+  for (const way of ["pfolder", "pfolderdeep"]) {
+    if (process.env.POLISH_HELD && !process.env.POLISH_HELD.split(",").includes(way)) continue;
+    const DEEPW = way === "pfolderdeep", DEEP = "cfg/prod/.env", APP = "cfg/app.toml", DEAD = LF.DIE_FRAC * LF.LIFE_LOW, tt = [];
+    let TC = null, seq = 0;
+    // (The picture after nvim's touches TT at T, with cat's read of cfg/prod/.env at TC.)
+    const fpic = T => {
+      const p = pic(T, ++seq, 1, TC !== null), nv = p.procs[0], q = [...tt].sort((a, b) => a[1] - b[1]);
+      nv.trail = q.map(([f, t]) => [f, t]); nv.files = q.map(([f, t]) => [f, 1, t]); nv.places = q.map(([f, t]) => [f, "write", t]); nv.at = q.at(-1)[0];
+      p.files = q.map(([f, t]) => ({ path: f, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
+      if (TC !== null) {
+        const ct = p.procs.find(x => x.id === CT);
+        Object.assign(ct, { started: TC - 50, at: DEEP, argv: ["cat", DEEP], trail: [[DEEP, TC]], places: [[DEEP, "read", TC]] });
+        p.files.push({ path: DEEP, did: "read", last: TC, score: 1, who: [[CT, "read", 1, TC, { read: TC }]], sensitive: true });
+        p.alerts = [{ path: DEEP, proc: CT, at: TC }];
+      }
+      return p;
+    };
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor(), sim = shown(w);
+    await w.frame(100);
+    tt.push(["src/f0.rs", H().clock - 10]); w.core.push(fpic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50);
+    if (!DEEPW) { tt.push([APP, H().clock - 10]); w.core.push(fpic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    TC = H().clock - 10; w.core.push(fpic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50);
+    await w.lights();
+    for (let i = 0; i < 125; i++) await w.frame(16);
+    tt.push(["src/f1.rs", H().clock - 10]);
+    if (DEEPW) tt.push([APP, H().clock - 10]);
+    w.core.push(fpic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50);
+    await w.lights();
+    for (let i = 0; i < 10; i++) await w.frame(50);
+    const envKey = m.L.rowOf.get(DEEP), prodKey = m.L.row.get(envKey)?.parent ?? null, cfgKey = prodKey == null ? null : m.L.row.get(prodKey)?.parent ?? null, f1Key = m.L.rowOf.get("src/f1.rs");
+    const endOf = k => m.lifeEnds()?.get(k), EV = endOf(envKey), R0 = k => m.L.row.get(k);
+    // (Each row by its key before the hold, with its end then.)
+    const NAMES = [["cfg/", cfgKey], ["prod/", prodKey], [DEEP, envKey]], END0 = new Map(NAMES.map(([, k]) => [k, endOf(k)]));
+    assert(R0(envKey)?.sens && R0(prodKey)?.sensIn && R0(prodKey)?.name === "prod" && R0(cfgKey)?.sensIn && R0(cfgKey)?.name === "cfg" && Math.abs(END0.get(prodKey) - EV) < 50 && (DEEPW ? END0.get(cfgKey) - EV >= 1600 : Math.abs(END0.get(cfgKey) - EV) < 50) && endOf(f1Key) - EV >= 1600 && EV - m.now() > 1500, `(held, ${way}) (cfg/prod/.env red, prod/ and cfg/ red above it, prod/ ending with it, cfg/ ${Math.round(END0.get(cfgKey) - EV)} ms after it, src/f1.rs ${Math.round(endOf(f1Key) - EV)} ms after; .env ends in ${Math.round(EV - m.now())} ms)`);
+    while (m.now() < EV - 1000) await w.frame(16);
+    { const b = showRow(m, f1Key); await w.pointAt({ x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }); }
+    assert(m.lifeHolds().tree, `(held, ${way}) (the pointer on a row holds the tree)`);
+    // (OUT: each row's first moment kept by the hold as gone from the layout now, ms past .env's end.)
+    const bad = [], strips = [], OUT = new Map();
+    let judged = 0, chainSeen = false;
+    const redIn = n => Boolean(n) && typeof n === "object" && ((n.ops ?? []).some(o => o.slice(1).includes(RED_C)) || (n.kidsResolved ?? n.kids ?? []).some(redIn));
+    const lifeIn = (t, id) => t.all.find(n => S.idOf(n) === id && !w.ancestors(n, t).some(u => S.idOf(u) === "files-list")) ?? null;
+    const judge = () => {
+      const now = m.now(), tr = w.tree(), d = drawnOf(w), pe = now - EV, tag = `+${Math.round(pe)} ms past .env's end`;
+      if (strips.at(-1) !== JSON.stringify(d)) strips.push(JSON.stringify(d));
+      for (const [, k] of NAMES) if (m.L?.row?.get(k)?.dead === true && !OUT.has(k)) OUT.set(k, pe);
+      if (m.treeReal?.row?.get(prodKey)?.chain?.includes?.(cfgKey) && m.L?.held) chainSeen = true;
+      if (pe > -40 && pe < 40) return;
+      if (pe <= -40) {
+        for (const [name, k] of NAMES) {
+          const el = w.byId(`row:${k}`, tr), nd = lifeIn(tr, `life:${k}`), lv = nd ? sim.at(nd, "opacity") ?? 1 : null, lp = Boolean(nd) && (nd.kidsResolved ?? nd.kids ?? []).some(x => x && typeof x === "object" && (x.ops ?? []).some(o => o[0] === "loop"));
+          if (!(el && redIn(el))) bad.push(`${tag}: ${name} ${el ? "plain" : "not drawn"} before .env's end${m.L?.row?.get(k)?.dead === true ? " (kept by the hold, gone from the layout now)" : ""}`);
+          if (!(nd && (lp || lv > DEAD + 1e-6))) bad.push(`${tag}: ${name} drawn dead before .env's end${nd ? ` (shown at ${Number(lv).toFixed(3)})` : ""}${m.L?.row?.get(k)?.dead === true ? " (kept by the hold, gone from the layout now)" : ""}`);
+        }
+        if (d.alert !== "1") bad.push(`${tag}: ⚠ ${d.alert} before .env's end`);
+        return;
+      }
+      judged++;
+      for (const [name, k] of NAMES) {
+        const el = w.byId(`row:${k}`, tr), r = m.L?.row?.get(k), how = r?.dead === true ? "kept by the hold, gone from the layout now" : r ? (r.gray ? "gray in the layout" : "in the layout") : "going";
+        if (el && redIn(el)) bad.push(`${tag}: ${name} drawn red (${how}; ⚠ ${d.alert})`);
+        if (w.ids(x => x.startsWith(`meter:row:${k}~`), tr).some(id => redIn(w.byId(id, tr)))) bad.push(`${tag}: ${name}'s meter drawn red (${how})`);
+        if (!(now - END0.get(k) >= 40)) continue;
+        const nd = r?.gray ? null : lifeIn(tr, `life:${k}`), lv = nd ? sim.at(nd, "opacity") ?? 1 : null, lp = Boolean(nd) && (nd.kidsResolved ?? nd.kids ?? []).some(x => x && typeof x === "object" && (x.ops ?? []).some(o => o[0] === "loop"));
+        if (nd && (lv > DEAD + 1e-6 || lp)) bad.push(`${tag}: ${name} ${Math.round(now - END0.get(k))} ms past its end drawn alive (${how}; shown at ${Number(lv).toFixed(3)}${lp ? ", flickering" : ""})`);
+      }
+      if (d.alert !== "0" || d.read !== "0") bad.push(`${tag}: ⚠ ${d.alert}, 👁 ${d.read} past .env's end`);
+    };
+    judge();
+    while (m.now() < EV + 1500) { await w.frame(16); judge(); }
+    assert(m.lifeHolds().tree && m.L?.held, `(held, ${way}) (the pointer still holds the tree, a held layout drawn)`);
+    const outAt = NAMES.filter(([, k]) => OUT.has(k)).map(([n, k]) => `${n} from ${Math.round(OUT.get(k))} ms`);
+    await w.leaveCanvas();
+    let free = null;
+    for (let i = 0; i < 125 && free === null; i++) { await w.frame(16); judge(); if (!m.holds?.tree && !m.L?.held) free = m.now(); }
+    for (let i = 0; i < 62; i++) { await w.frame(16); judge(); }
+    noErrors(w);
+    assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) with the pointer resting on a row from a second before cfg/prod/.env's end to 1.5 s after it, then off the tree to the hold's let-go and a second on: cfg/, prod/ and .env alive and red before .env's end; from 40 ms past it none red (${DEEPW ? "prod/ and .env" : ".env"} kept by the hold once gone from the layout, then going), each dead from its end, ⚠ 0 and 👁 0 (${bad.length} off)`);
+    // (Kept by the hold as gone from the layout (OUT), from .env's end: "pfolderdeep" prod/ and .env, cfg/ never; "pfolder" cfg/
+    // and .env (cfg/ standing for the chain cfg/prod/ until then, the chain gray after: prod/ stands for it), prod/ never.)
+    const outOk = k => OUT.has(k) && OUT.get(k) >= 0;
+    assert(outOk(envKey) && (DEEPW ? outOk(prodKey) && !OUT.has(cfgKey) : outOk(cfgKey) && !OUT.has(prodKey) && chainSeen) && free !== null && judged >= 100, `(held, ${way}) (kept by the hold once gone from the layout: ${outAt.join(", ") || "none"} past .env's end${DEEPW ? "" : `; the chain cfg/prod/ ${chainSeen ? "laid out" : "never laid out"} under the hold`}; the hold let go ${free === null ? "never" : `${Math.round(free - EV)} ms past .env's end`}; ${judged} frames judged)`);
+    pass(`(FIX-2Cz4) a red folder leaving the layout under the pointer's hold (${way}: ${DEEPW ? "at cfg/prod/.env's death's layout prod/ goes with it, cfg/ living on" : "at app.toml's death's layout cfg/ goes as a row, the chain cfg/prod/ in its place (red while .env lives, gray after)"}): ${DEEPW ? "prod/ and" : "cfg/, lit with the chain while .env lived, and"} .env kept by the hold from their end (${outAt.join(", ")}) drawn dead, red no more (OUT's sensIn and sens), and so as the hold lets go; the strip ${strips.join(" then ")}`);
+  }
+  // ((FIX-2Cz5, item 1; REV-FIX-2Cz3's issues 1 and 2; the lead's calls: a waiting row whose part's life ended goes dark until the
+  // new touch lights, an alert's look ends at its end, in a hold too, and an effect is never drawn before its cause) A red row
+  // whose re-touch's light is still on its way when its alert's look ends. Cat reads cfg/.env (an alert); ls -la stats it 300 ms
+  // before the alert's look ends, so .env's new light (ls's ripple) lands after that end and the row waits through it, drawn
+  // from its record (cat's red read, dead at the alert's end). By WAY: "waitred", no hold; "waitredwheel", his wheel every 100
+  // ms from 700 ms before the end to 700 ms after (ls's picture laid out after the hold); "waitredlate", his wheel from 200 ms
+  // before the end (ls's layout already made, its light on its way) to 1.2 s after; "waitreddeath", "waitredlate"'s with nvim
+  // writing src/f3.rs a quarter second before cat's read, so its row's end, inside ls's wait, draws the rows again (the hold's
+  // dead draw) while .env waits (nothing written into its record meanwhile shows then). At every 16 ms frame from a second before
+  // the end to past ls's light, judged by what's drawn (each part's ops: red, a process's colour, its kind icons; its life div
+  // as Herdr shows it, shown.mjs) and the strip: in every frame .env drawn red and alive (above the dead level) exactly while ⚠
+  // counts it, drawn lit and alive exactly while 👁 counts it and the files Inspector lists it, and its files row marked ⚠ and
+  // red exactly while ⚠ counts it; 40 ms or more before the end .env and cfg/ red and alive, ⚠ 1; from 40 ms past the end no
+  // red on .env, its meter, cfg/ or its files row (but the dead red tint, at the dead level, of the hold's own red row past its
+  // end in "waitredwheel", FIX-2Cz3's look), ⚠ 0 and no ⚠ mark;
+  // until ls's light, nothing of ls's look (its colour, the eye) on .env, its meter, cfg/ or its files row, and from 40 ms past
+  // the end .env not listed and 👁 0 (cat's read is dead, ls's not lit: the row dark); from two frames after the light .env in
+  // ls's colour with its eye, listed so, 👁 1. 7d942f60 drew .env and cfg/ red at full 0.7 s past the end with no hold (the files
+  // Inspector red with its ⚠ mark, ⚠ 0, 👁 0), .env in ls's colour with cat's eye before ls's ripple landed in "waitredlate",
+  // and .env red (dead) with its files row red and marked ⚠ for a second after the hold in "waitredwheel"; d1d826fc kept .env
+  // red and counted 0.8 s past the end in "waitredlate".)
+  for (const way of ["waitred", "waitredwheel", "waitredlate", "waitreddeath"]) {
+    if (process.env.POLISH_HELD && !process.env.POLISH_HELD.split(",").includes(way)) continue;
+    const WHEEL = way === "waitredwheel", DEATH = way === "waitreddeath", LATE = way === "waitredlate" || DEATH, LS = "1@1/kiro/ls", F3 = "src/f3.rs", DEAD = LF.DIE_FRAC * LF.LIFE_LOW, tt = [];
+    let TC = null, TL = null, seq = 0;
+    // (The picture after nvim's touches TT at T, with cat's read of .env at TC and ls's details read of it at TL.)
+    const wpic = T => {
+      const p = pic(T, ++seq, 1, TC !== null), nv = p.procs[0], q = [...tt].sort((a, b) => a[1] - b[1]);
+      nv.trail = q.map(([f, t]) => [f, t]); nv.files = q.map(([f, t]) => [f, 1, t]); nv.places = q.map(([f, t]) => [f, "write", t]); nv.at = q.at(-1)[0];
+      p.files = q.map(([f, t]) => ({ path: f, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
+      if (TC !== null) {
+        const ct = p.procs.find(x => x.id === CT), who = [[CT, "read", 1, TC, { read: TC }]];
+        Object.assign(ct, { started: TC - 50, at: ENV, argv: ["cat", ENV], trail: [[ENV, TC]], places: [[ENV, "read", TC]] });
+        if (TL !== null) { p.procs.push(proc(LS, "ls", { parent: K, terminal: "w1:p2", started: TL - 50, at: ENV, argv: ["ls", "-la", ENV], trail: [[ENV, TL]], places: [[ENV, "details", TL]] })); who.push([LS, "read", 1, TL, { details: TL }]); }
+        p.files.push({ path: ENV, did: "read", last: TL ?? TC, score: 1, who, sensitive: true });
+        p.alerts = [{ path: ENV, proc: CT, at: TC }];
+      }
+      return p;
+    };
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor(), sim = shown(w);
+    await w.frame(100);
+    for (let k = 0; k < 3; k++) { tt.push([`src/f${k}.rs`, H().clock - 10]); w.core.push(wpic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    // ("waitreddeath": nvim writes src/f3.rs a quarter second before cat's read, its light half a second after cat's: nvim's
+    // cable regrows to its folder's row while cat's alert lights at once.)
+    if (DEATH) { tt.push([F3, H().clock - 10]); w.core.push(wpic(H().clock + 20)); for (let i = 0; i < 5; i++) await w.frame(50); }
+    TC = H().clock - 10; w.core.push(wpic(H().clock + 20)); for (let i = 0; i < (DEATH ? 5 : 10); i++) await w.frame(50);
+    await w.lights();
+    for (let i = 0; i < 125; i++) await w.frame(16);
+    const AE = LF.redNextOf(m.L, m.litFn()), envKey = m.L.rowOf.get(ENV), cfgKey = m.L.row.get(envKey)?.parent ?? null, f3End = DEATH ? m.lifeEnds()?.get(m.L.rowOf.get(F3)) - AE : null;
+    assert(m.L.row.get(envKey)?.sens && m.L.row.get(cfgKey)?.sensIn && m.L.row.get(cfgKey)?.name === "cfg" && AE - m.now() > 2000 && (!DEATH || (f3End > 100 && f3End < 600)), `(held, ${way}) (.env red, cfg/ red above it; the alert's look ends in ${Math.round(AE - m.now())} ms${DEATH ? `, src/f3.rs's row ${Math.round(f3End)} ms after it` : ""})`);
+    const hueOf = id => { const pr = m.pic?.procs?.find(x => x.id === id); return typeof pr?.hue === "string" ? pr.hue.slice(0, 7).toLowerCase() : null; };
+    // (Each part's ops: red, the colours in them (cat's and ls's are judged, as the picture's processes have them), its kind
+    // icons, as drawn.)
+    const looks = n => {
+      const out = { red: false, hues: new Set(), kinds: new Set() };
+      const icon = a => out.kinds.add(a.split("/").pop().replace(".svg", ""));
+      const walk = x => {
+        if (!x || typeof x !== "object") return;
+        if (typeof x.svg === "string") icon(x.svg);
+        for (const o of x.ops ?? []) for (const a of o.slice(1)) if (typeof a === "string") { if (a === RED_C) out.red = true; else if (/^#[0-9a-f]{6}/i.test(a)) out.hues.add(a.slice(0, 7).toLowerCase()); else if (a.endsWith(".svg")) icon(a); }
+        for (const k of x.kidsResolved ?? x.kids ?? []) walk(k);
+      };
+      walk(n);
+      for (const k of ["file", "folder", "folder-open", "chevron-down", "chevron"]) out.kinds.delete(k);
+      return out;
+    };
+    const lifeIn = (t, id, files) => t.all.find(n => S.idOf(n) === id && w.ancestors(n, t).some(u => S.idOf(u) === "files-list") === files) ?? null;
+    const wheel = () => w.fire(w.byId("map-scroll"), "on_scroll_wheel", { position: { x: 300, y: 300 }, local_position: { x: 200, y: 200 }, modifiers: {}, delta: { x: 0, y: 3 } });
+    // (Each frame's facts, judged once ls's light is known. L0: the layout his wheel holds ("waitredwheel": cat's, laid out
+    // before ls's touch; "waitredlate": ls's, made before his wheel), as drawn at its first wheel.)
+    const frames = [], strips = [];
+    let L0 = null, L0e = null, pushed = null, taken = null;
+    const held = () => { if (L0 === null) { L0 = m.L; const r = L0?.row?.get(envKey); L0e = r ? { by: r.by, sens: r.sens === true } : null; } };
+    const see = () => {
+      const now = m.now(), tr = w.tree(), d = drawnOf(w);
+      if (strips.at(-1) !== JSON.stringify(d)) strips.push(JSON.stringify(d));
+      const part = (el, life) => { if (!el) return null; const x = looks(el), nd = life ? lifeIn(tr, life, false) : null; x.level = nd ? Number(sim.at(nd, "opacity") ?? 1) : 1; return x; };
+      const fr = w.byId(`files-row:${ENV}`, tr);
+      frames.push({ t: now - AE, now, hold: L0 !== null && m.L === L0, env: part(w.byId(`row:${envKey}`, tr), `life:${envKey}`), cfg: part(w.byId(`row:${cfgKey}`, tr), `life:${cfgKey}`),
+        meters: w.ids(x => x.startsWith(`meter:row:${envKey}~`), tr).map(id => looks(w.byId(id, tr))), file: fr ? looks(fr) : null, mark: Boolean(w.byId(`files-alert:${ENV}`, tr)), alert: d.alert, read: d.read });
+    };
+    while (m.now() < AE - 1000) await w.frame(16);
+    let last = -Infinity;
+    while (m.now() < AE + 2700) {
+      const t = m.now() - AE;
+      if (pushed === null && t >= -300) { TL = H().clock - 10; w.core.push(wpic(H().clock + 20)); pushed = t; }
+      if (pushed !== null && taken === null && m.pic?.seq === seq) taken = t;
+      if (WHEEL && t >= -700 && t < 700 && m.now() - last >= 100) { held(); wheel(); last = m.now(); }
+      if (LATE && t >= -200 && t < 1200 && m.now() - last >= 100) { held(); wheel(); last = m.now(); }
+      await w.frame(16);
+      see();
+    }
+    noErrors(w);
+    const lr = m.flow?.lit?.get(ENV), LT = lr && lr.t === TL ? lr.at - AE : null, ls = hueOf(LS), cat = hueOf(CT);
+    assert(LT !== null && LT > 300 && ls && cat && ls !== cat && (WHEEL ? taken > 700 : taken < -200) && (!LATE || (L0e?.by === LS && L0e?.sens)) && (!DEATH || f3End + 40 < LT), `(held, ${way}) (ls's light ${LT === null ? "never known" : `${Math.round(LT)} ms past the alert's end`}; ls's picture taken ${taken === null ? "never" : `at ${Math.round(taken)} ms`}; ls's colour ${ls}, cat's ${cat}${LATE ? `; the layout his wheel holds made with ls's touch: ${L0e?.by === LS}, .env red there: ${L0e?.sens}` : ""}${DEATH ? `; src/f3.rs's end at ${Math.round(f3End)} ms` : ""})`);
+    const bad = [], tag = f => `+${Math.round(f.t)} ms past the alert's end`;
+    const alive = x => Boolean(x) && x.level > DEAD + 1e-6, litOf = x => Boolean(x) && (x.red || x.hues.has(ls) || x.hues.has(cat) || x.kinds.size > 0);
+    let judged = 0, lit = 0;
+    for (const f of frames) {
+      const e = f.env;
+      if (!e) { bad.push(`${tag(f)}: .env not drawn`); continue; }
+      judged++;
+      // (In every frame: drawn as counted.)
+      const redAlive = e.red && alive(e), litAlive = litOf(e) && alive(e);
+      if (redAlive !== (f.alert === "1")) bad.push(`${tag(f)}: .env drawn ${e.red ? "red" : "without red"} at ${e.level.toFixed(3)}, ⚠ ${f.alert}`);
+      if (litAlive !== (f.read === "1")) bad.push(`${tag(f)}: .env drawn ${litAlive ? "lit" : "dark or dead"} (${e.red ? "red, " : ""}${e.hues.has(ls) ? "ls's colour, " : ""}${e.hues.has(cat) ? "cat's colour, " : ""}${[...e.kinds].join(",") || "no icon"}) at ${e.level.toFixed(3)}, 👁 ${f.read}`);
+      if (Boolean(f.file) !== (f.read === "1")) bad.push(`${tag(f)}: .env ${f.file ? "listed" : "not listed"} in the files Inspector, 👁 ${f.read}`);
+      if (f.mark !== (f.alert === "1") || (f.file?.red ?? false) !== f.mark) bad.push(`${tag(f)}: .env's files row ${f.file?.red ? "red" : "not red"}${f.mark ? " with its ⚠ mark" : ""}, ⚠ ${f.alert}`);
+      // (Before the alert's end: .env and cfg/ red and alive, ⚠ 1.)
+      if (f.t <= -40 && !(redAlive && f.cfg?.red && alive(f.cfg) && f.alert === "1")) bad.push(`${tag(f)}: .env ${redAlive ? "red" : "not red"}, cfg/ ${f.cfg?.red ? "red" : "not red"} at ${f.cfg ? f.cfg.level.toFixed(3) : "-"}, ⚠ ${f.alert}, before the alert's end`);
+      if (f.t >= 40) {
+        // (Past the alert's end: red no more, but the hold's own red row past its end, drawn dead in "waitredwheel".)
+        const deadRed = x => WHEEL && f.hold && !alive(x);
+        if (e.red && !deadRed(e)) bad.push(`${tag(f)}: .env drawn red at ${e.level.toFixed(3)}${f.hold ? " (in the hold)" : ""}`);
+        if (f.cfg?.red && !deadRed(f.cfg)) bad.push(`${tag(f)}: cfg/ drawn red at ${f.cfg.level.toFixed(3)}`);
+        if (f.meters.some(x => x.red)) bad.push(`${tag(f)}: .env's meter drawn red`);
+        if (f.file?.red || f.mark || f.alert !== "0") bad.push(`${tag(f)}: ⚠ ${f.alert}, .env's files row ${f.file?.red ? "red" : f.file ? "listed" : "not listed"}${f.mark ? " with its ⚠ mark" : ""}`);
+      }
+      if (f.t < LT) {
+        // (Before ls's light: nothing of ls's look; past the end nothing of cat's either.)
+        if (e.hues.has(ls) || e.kinds.has("eye") || f.cfg?.hues.has(ls) || f.meters.some(x => x.hues.has(ls)) || f.file?.hues.has(ls)) bad.push(`${tag(f)}: ls's look (${e.hues.has(ls) ? ".env in its colour" : ""}${e.kinds.has("eye") ? " .env's eye" : ""}${f.cfg?.hues.has(ls) ? " cfg/ in its colour" : ""}${f.meters.some(x => x.hues.has(ls)) ? " its meter" : ""}${f.file?.hues.has(ls) ? " the files row" : ""}) ${Math.round(LT - f.t)} ms before its light`);
+        if (f.t >= 40 && (litOf(e) && alive(e) || f.file || f.read !== "0")) bad.push(`${tag(f)}: .env ${litOf(e) && alive(e) ? "drawn lit" : "dark"}, ${f.file ? "listed" : "not listed"}, 👁 ${f.read}, ${Math.round(LT - f.t)} ms before ls's light (cat's read dead)`);
+      } else if (f.t >= LT + 32) {
+        lit++;
+        if (!(e.hues.has(ls) && e.kinds.has("eye") && !e.red && f.file?.hues.has(ls) && f.read === "1")) bad.push(`${tag(f)}: .env ${e.hues.has(ls) ? "in ls's colour" : "not in ls's colour"}${e.kinds.has("eye") ? " with its eye" : " without its eye"}, ${f.file ? (f.file.hues.has(ls) ? "listed in ls's colour" : "listed not in ls's colour") : "not listed"}, 👁 ${f.read}, ${Math.round(f.t - LT)} ms after ls's light`);
+      }
+    }
+    assert.deepEqual(bad.slice(0, 6), [], `(held, ${way}) at every frame from a second before the alert's look's end to ${Math.round(frames.at(-1).t)} ms past it (ls's light at ${Math.round(LT)} ms${WHEEL ? ", his wheel to 700 ms" : LATE ? ", his wheel from -200 to 1200 ms" : ", no hold"}): .env drawn red, lit and listed exactly as ⚠, 👁 and the files Inspector count it; past the end no red (but the hold's dead red tint), ⚠ 0; nothing of ls's look before its light, .env dark and not counted from the end to it; in ls's look from it (${bad.length} off)`);
+    assert(judged >= 200 && lit >= 20 && JSON.parse(strips[0]).alert === "1" && JSON.parse(strips.at(-1)).read === "1", `(held, ${way}) (${judged} frames judged, ${lit} after ls's light; the strip ${strips.join(" then ")})`);
+    pass(`(FIX-2Cz5) a red row whose re-touch's light still waits as its alert's look ends (${way}: ls -la 300 ms before the end${WHEEL ? ", his wheel over it, ls's picture laid out after the hold" : LATE ? `, his wheel from after ls's layout${DEATH ? `, src/f3.rs's end ${Math.round(f3End)} ms past it drawing the rows again in the wait` : ""}` : ", no hold"}): from its end .env and cfg/ drawn without red (${WHEEL ? "but the hold's dead tint, " : ""}dark: no colour, no icon), not listed, ⚠ 0 and 👁 0, until ls's light at ${Math.round(LT)} ms, then in ls's colour with its eye, listed so, 👁 1; never drawn before it as ls did it; the strip ${strips.join(" then ")}`);
+  }
 }
 
 // ---- unfold: a files row whose tree row changes takes its new row's life at once (REV-POLISH-2Cd's issue 1, his reel) -------
@@ -1719,6 +2589,9 @@ if (on("draws")) {
   assert(w.byId("list-strip:files") && m.pic?.seq === 3, "(the docked pane drawn, nvim's third picture taken)");
   const ways = {
     tab: [() => { H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })]; }, () => { H().spaces = [riftSpace()]; }],
+    // ((FIX-2Co, REV-POLISH-2Cf's Nit 8) Another space shown: rift's tab 1 is still rift's own active tab, but Herdr draws the
+    // active space's alone.)
+    space: [() => { H().spaces = [riftSpace({ active: false }), riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api", tabs: [{ id: "tb7", index: 1, name: "server", active: true }] })]; }, () => { H().spaces = [riftSpace()]; }],
     zoom: [() => { H().panes = [{ ...TERM, zoomed: true }, PANE_R]; }, () => { H().panes = [TERM, PANE_R]; }],
     layout: [() => { S.setShared("layout", "comet"); }, () => { S.setShared("layout", "ram"); }],
     window: [() => { H().win = { visible: false }; }, () => { H().win = {}; }],
@@ -1726,6 +2599,7 @@ if (on("draws")) {
   const out = [];
   let seq = 3;
   for (const [how, [go, back]] of Object.entries(ways)) {
+    const livesBefore = new Set(w.tree().all.filter(n => /^life:/.test(S.idOf(n) ?? "")).map(n => sim.key(n)));
     go(); S.call(w.root, "event", cx => cx.notify());
     const r0 = renders(), f0 = sim.frames, u0 = H().undrawn ?? 0, t0 = H().clock;
     // (nvim touches another file while it's away: the picture taken, its parts told to draw; 2 s of frames asked.)
@@ -1740,18 +2614,26 @@ if (on("draws")) {
     const first = w.draw(), r1 = renders() - r0;
     assert(first.drawn === true && r1 > 0 && sim.frames === f0 + 1, `(${how}) back: the first frame renders it (${r1} renders, drawn ${first.drawn}, ${sim.frames - f0} sampled)`);
     const life = w.tree().all.find(n => /^life:/.test(S.idOf(n) ?? ""));
-    assert(life && sim.born(life) === sim.frames, `(${how}) back: shown.mjs takes every element as new in that frame (born ${life ? sim.born(life) : "-"}, frame ${sim.frames})`);
-    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    // ((FIX-2Co, REV-POLISH-2Cf's Nit 9) A hidden window draws no frame at all, so GPUI keeps every element's state through it and
+    // tells no size again: shown.mjs goes on with each element from before (every life div drawn before it, born before it).
+    // Every other way draws frames without the pane.)
+    const keptLives = w.tree().all.filter(n => /^life:/.test(S.idOf(n) ?? "") && livesBefore.has(sim.key(n)));
+    if (how === "window") assert(keptLives.length >= 3 && keptLives.every(n => sim.born(n) <= f0), `(${how}) back: GPUI kept every element's state through the hidden window (no frame drawn): shown.mjs goes on with each from before (${keptLives.length} life divs drawn before it, born ${[...new Set(keptLives.map(n => sim.born(n)))].join(", ")}, frame ${sim.frames})`);
+    else {
+      assert(life && sim.born(life) === sim.frames, `(${how}) back: shown.mjs takes every element as new in that frame (born ${life ? sim.born(life) : "-"}, frame ${sim.frames})`);
+      w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    }
     for (let i = 0; i < 20; i++) await w.frame(50);
     out.push(`${how} ${r1}`);
   }
-  // (comet's own layout's copy: drawn in that layout alone; a settings window (an overlay) while open, whatever the layout.)
+  // (comet's own layout's copy: drawn in that layout alone (polish2c "copies": a switch to another ends it, as Herdr's does); a
+  // settings window (an overlay) while open, whatever the layout.)
   const wl = await world({ pics: [], shared: { layout: "comet" } });
   const rl = renders();
-  S.setShared("layout", "ram"); S.call(wl.root, "event", cx => cx.notify()); await S.settle();
-  assert(wl.draw().drawn === false && renders() === rl, "the layout's copy in another layout: not drawn");
-  S.setShared("layout", "comet"); await S.settle();
-  assert(wl.draw().drawn === true && renders() > rl, "the layout's copy in comet's layout: drawn");
+  assert(wl.draw().drawn === true, "the layout's copy in comet's layout: drawn");
+  H().win = { visible: false };
+  assert(wl.draw().drawn === false && renders() === rl, "the layout's copy in a hidden window: not drawn");
+  H().win = {};
   const win = S.open(wl.mod.main.default, { role: "settings", at: Date.now() });
   S.setShared("layout", "ram"); await S.settle();
   assert(S.drawnNow(win) && !S.drawnNow(wl.root), "a settings window drawn while open, in any layout");
@@ -1760,8 +2642,152 @@ if (on("draws")) {
   assert.throws(() => { wl.h.stubDraws = "off"; }, /needs its reason in words/, "the opt-out without words refused");
   wl.h.stubDraws = "a reason given in words";
   assert(S.drawnNow(wl.root), "with its reason: every copy drawn as before");
+  // ((FIX-2Co, REV-POLISH-2Cf's Nits 8 and 9) shown.mjs's own rules on trees made here (no comet), as GPUI keeps motion: a
+  // property's transition and its spring are two states, the one a frame doesn't use gone after it, a new one at its target;
+  // a hidden window draws no frame, so its elements keep their states, where a frame drawn without them lets them go.)
+  {
+    let T = null, out = { drawn: true };
+    const fake = { draw: () => out, tree: () => ({ all: [T], parent: new Map(), root: T }) };
+    const sim2 = shown(fake, ["w"], { springs: true });
+    const frame2 = async (wd, ops, o = { drawn: true }, ms = 16) => { await S.advance(ms); if (o.drawn !== false) T = { kind: "div", ops: [["id", "x"], ["w", wd], ...ops], kids: [], handlers: {} }; out = o; fake.draw(); return sim2.at(T, "w"); };
+    const TR = d => [["transition", "width", d]], SP = [["spring", "width", { response: 250 }]];
+    await frame2(100, TR(300)); await frame2(200, TR(300));
+    assert.equal(await frame2(300, SP), 300, "shown.mjs: a width whose transition becomes a spring takes the spring's target at once (a new state)");
+    await frame2(300, SP); await frame2(150, []);
+    assert.equal(await frame2(400, SP), 400, "shown.mjs: a spring dropped for a frame starts again at its target");
+    for (const [hidden, why] of [[true, "a hidden window"], [false, "another tab"]]) {
+      await frame2(100, TR(400), { drawn: true }, 1000); await frame2(200, TR(400));
+      for (let i = 0; i < 4; i++) await frame2(null, [], { drawn: false, hidden }, 250);
+      const v = await frame2(300, TR(400));
+      if (hidden) assert(Math.abs(v - 200) < 0.5, `shown.mjs: back from ${why}, a width changed meanwhile moves on from where GPUI kept it (${v.toFixed(1)} for 200, then 300)`);
+      else assert.equal(v, 300, `shown.mjs: back from ${why}, every element new: at its target at once`);
+      await S.advance(400); assert.equal(sim2.at(T, "w"), 300, `shown.mjs: back from ${why}, 400 ms on: at its target`);
+    }
+  }
   noErrors(w); noErrors(wl);
-  pass(`the stub draws only what Herdr draws: a docked pane in another tab, behind a zoomed neighbour, under comet's own layout and in a hidden window renders nothing over 40 frames while its timers run on, and back its first frame renders it with every element new (renders then: ${out.join(", ")}); the layout's copy in its layout alone, a settings window while open; the opt-out in words`);
+  pass(`the stub draws only what Herdr draws: a docked pane in another tab, in another space's shown tab, behind a zoomed neighbour, under comet's own layout and in a hidden window renders nothing over 40 frames while its timers run on, and back its first frame renders it, every element new (the hidden window's kept as GPUI keeps them) (renders then: ${out.join(", ")}); the layout's copy in its layout alone, a settings window while open; the opt-out in words; shown.mjs keeps two motion states per property and a hidden window's states`);
+}
+
+// ---- copies: the stub starts and ends copies as Herdr does (REV-POLISH-2Cf's Nit 9; FIX-2Co) --------------------------------
+// (Herdr v0.1.21 starts a mod copy only for a shown slot (src/window.rs sync: "only shown slots start a copy", visible(): the
+// active tab's shown() blocks, the layout's own blocks, the overlays, whatever the window), and a switch to another layout
+// ends every copy of the layout before (switch_layout -> drop_layout_copies, :1280-1283, :1589-1597: "Another layout: its mods
+// start fresh"), its close() given 250 ms; pane mods and overlays stay. ececf260's stub ran every copy's init at its open and
+// kept comet's layout's copy alive, undrawn, in another layout.)
+if (on("copies")) {
+  const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+  const cp = (pane, tab) => ({ pane, terminal: null, mod: "comet", tab, title: "comet", name: null, focused: false, zoomed: false });
+  const TABS2 = [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }];
+  const timersOf = (h, v) => h.timers.filter(t => t.view === v || t.copy === h.viewCopy.get(v)).length;
+  // (A pane's copy in a tab not shown: made, not started (no init: no monitor, no timers, nothing asked), drawn in no frame;
+  // its tab shown: started at once (init), then drawn. Behind a zoomed neighbour the same (Tab::shown is the zoomed pane alone).)
+  for (const how of ["tab", "zoom", "hidden window"]) {
+    const panes = [TERM, cp("pB", how === "tab" ? "tb2" : "tb1")];
+    if (how === "zoom") panes[0] = { ...TERM, zoomed: true };
+    const w = await world({ spaces: [riftSpace({ tabs: TABS2 })], pics: [], start: false, panes, history: "off",
+      shared: { "comet.panes": { tokB: { pane: "pB", beside: null, point: RIFT } }, layout: "ram" } });
+    if (how === "hidden window") H().win = { visible: false };
+    const v = S.open(w.mod.main.default, { dock: "tokB" }), n0 = w.core.calls.length;
+    for (let i = 0; i < 5; i++) { await S.settle(); await S.advance(100); S.draw(v); }
+    if (how === "hidden window") {
+      // (Herdr starts copies in a hidden window too: started, drawn once it's shown.)
+      assert(v.monitor && timersOf(H(), v) > 0 && !S.drawnNow(v), `(hidden window) a shown slot's copy started while the window is hidden, drawn in no frame (monitor ${Boolean(v.monitor)})`);
+      H().win = {};
+      await S.settle();
+      assert(S.draw(v).drawn === true, "(hidden window) the window shown: drawn");
+      await S.closeCopy(v); noErrors(w);
+      continue;
+    }
+    assert(v.monitor === undefined && timersOf(H(), v) === 0 && w.core.calls.length === n0 && !S.drawnNow(v), `(${how}) its slot not shown: the copy not started (monitor ${typeof v.monitor}, ${timersOf(H(), v)} timers, ${w.core.calls.length - n0} asks), drawn in no frame`);
+    if (how === "tab") H().spaces = [riftSpace({ tabs: TABS2.map(t => ({ ...t, active: t.id === "tb2" })) })];
+    else H().panes = [TERM, cp("pB", "tb1")];
+    await S.settle();
+    assert(v.monitor && timersOf(H(), v) > 0, `(${how}) shown: started at once (monitor ${Boolean(v.monitor)})`);
+    assert(S.draw(v).drawn === true && S.tree(v).root, `(${how}) shown: drawn`);
+    await S.closeCopy(v); noErrors(w);
+  }
+  // (comet's layout's copy: a switch to another layout ends it (its close() run, nothing of it runs after, drawn in no frame),
+  // whether a check switches or comet's own layout.switch does (its back), as Herdr carries it out; one opened while another
+  // layout is shown waits until comet's is.)
+  for (const by of ["a check's switch", "comet's own layout.switch"]) {
+    const w = await world({ pics: [], history: "off", shared: { layout: "comet", "comet.back": "ram" } });
+    const v = w.root, closes0 = (H().closing?.size ?? 0);
+    assert(v.monitor && S.draw(v).drawn === true, `(${by}) comet's layout's copy started and drawn in its layout`);
+    if (by === "a check's switch") S.setShared("layout", "ram");
+    else S.call(v, "event", cx => v.monitor.back(cx));
+    await S.settle(); await S.advance(300);
+    assert.equal(H().shared.get("layout"), "ram", `(${by}) RAM's layout shown`);
+    assert(H().dead.has(v) && (H().layoutDropped ?? []).length === 1 && !S.drawnNow(v), `(${by}) the layout's copy ended at the switch (dead ${H().dead.has(v)}, dropped ${(H().layoutDropped ?? []).length}, closes asked ${(H().closing?.size ?? 0) - closes0}), drawn in no frame`);
+    assert.equal(timersOf(H(), v), 0, `(${by}) nothing of it runs after`);
+    const fresh = S.open(w.mod.main.default, {});
+    await S.settle(); await S.advance(100);
+    assert(fresh.monitor === undefined && !S.drawnNow(fresh), `(${by}) a layout copy opened while RAM's layout is shown: not started`);
+    S.setShared("layout", "comet"); await S.settle();
+    assert(fresh.monitor && S.draw(fresh).drawn === true, `(${by}) comet's layout shown again: the fresh copy started and drawn`);
+    // (A pane's copy stays through the switches (Herdr keeps a tab's mod panes).)
+    await S.closeCopy(fresh); noErrors(w);
+  }
+  {
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, cp("pR", "tb1")], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    S.setShared("layout", "comet"); await S.settle(); await S.advance(200);
+    S.setShared("layout", "ram"); await S.settle(); await S.advance(200);
+    assert(!H().dead.has(w.root) && S.draw(w.root).drawn === true, "a docked pane's copy outlives the layout switches");
+    noErrors(w);
+  }
+  // (What the check doesn't say isn't judged: no layout named, no switch; a copy whose pane Herdr doesn't list, started.)
+  {
+    const w = await world({ pics: [], history: "off" });
+    S.call(w.root, "event", cx => w.root.monitor.back(cx)); await S.settle(); await S.advance(100);
+    assert(!H().dead.has(w.root) && H().shared.get("layout") == null, "no layout named: comet's back switches nothing in the stub");
+    // (The layout named then, comet's: its copy stays; another named after it: a switch, the copy ends.)
+    S.setShared("layout", "comet"); await S.settle(); await S.advance(100);
+    assert(!H().dead.has(w.root) && S.draw(w.root).drawn === true, "comet's layout named after the start: its copy stays, drawn");
+    S.setShared("layout", "ram"); await S.settle(); await S.advance(300);
+    assert(H().dead.has(w.root), "then RAM's named: a switch, the layout's copy ended");
+    const v = S.open(w.mod.main.default, { dock: "tokX" });
+    assert(v.monitor, "a pane copy Herdr lists no pane for: started at once");
+    await S.closeCopy(v); noErrors(w);
+  }
+  // (A copy never started (its tab never shown) whose pane Herdr closes: nothing of it ran, so no close() runs; tab.new as Herdr
+  // runs it (focus by default): the new tab shown and its space the active one, its pane's copy started at once.)
+  {
+    const API = riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api", tabs: [{ id: "tb7", index: 1, name: "server", active: true }] });
+    const w = await world({ spaces: [riftSpace({ tabs: TABS2 }), API], pics: [], start: false, panes: [TERM, cp("pB", "tb2")], history: "off",
+      shared: { "comet.panes": { tokB: { pane: "pB", beside: null } }, layout: "ram" } });
+    const v = S.open(w.mod.main.default, { dock: "tokB" }, "pB");
+    let closeRan = 0;
+    const close0 = v.close; v.close = (...a) => { closeRan++; return close0.apply(v, a); };
+    S.run("pane.close", { pane: "pB" });
+    await S.settle(); await S.advance(300);
+    assert(H().dead.has(v) && v.monitor === undefined && closeRan === 0 && !(H().panes ?? []).some(p => p.pane === "pB"), `a copy never started, its pane closed by Herdr: gone, no close() run (nothing of it ran; close() ran ${closeRan} times)`);
+    S.run("tab.new", { space: "sp2", mod: "comet", props: { dock: "tokN" } });
+    await S.settle();
+    const nt = H().newTabs?.at(-1), sp2 = H().spaces.find(s => s.id === "sp2");
+    assert(nt && sp2?.active && sp2.tabs.find(t => t.id === nt.tab)?.active && H().focused?.pane === nt.pane, `tab.new: the new tab shown, its space the active one, its pane focused (${JSON.stringify({ nt, focused: H().focused })})`);
+    const n = S.open(w.mod.main.default, { dock: "tokN" }, nt.pane);
+    assert(n.monitor && S.draw(n).drawn === true, "its pane's copy started at once, drawn");
+    S.run("tab.new", { space: RIFT, mod: "comet", props: { dock: "tokQ" }, focus: false });
+    await S.settle();
+    assert(H().spaces.find(s => s.id === "sp2")?.active && H().focused?.pane === nt.pane, "tab.new with focus false: nothing else shown");
+    // (A started copy whose pane Herdr closes: drawn in no frame after it, though its pane is gone from Herdr's list.)
+    S.run("pane.close", { pane: nt.pane });
+    await S.settle(); await S.advance(300);
+    const rn = H().renders.get(n) ?? 0;
+    assert(H().dead.has(n) && S.draw(n).drawn === false && (H().renders.get(n) ?? 0) === rn, "its pane closed by Herdr: the copy ended, drawn in no frame (its pane no longer listed)");
+    noErrors(w);
+  }
+  // (openSeen: a copy he looked at once, started with its tab shown, then Herdr's tabs as they were; drawAt: one frame of it
+  // as he looks at its tab, the tabs as they were after.)
+  {
+    const w = await world({ spaces: [riftSpace({ tabs: TABS2 })], pics: [], start: false, panes: [TERM, cp("pB", "tb2")], history: "off",
+      shared: { "comet.panes": { tokB: { pane: "pB", beside: null, point: RIFT } }, layout: "ram" } });
+    const was = JSON.stringify(H().spaces), v = S.openSeen(w.mod.main.default, { dock: "tokB" });
+    assert(v.monitor && JSON.stringify(H().spaces) === was && !S.drawnNow(v) && (H().renders.get(v) ?? 0) === 1, `openSeen: started and drawn once with its tab shown, then the tabs as they were (${H().renders.get(v) ?? 0} renders)`);
+    S.call(v, "event", cx => cx.notify());
+    assert(S.drawAt(v).drawn === true && JSON.stringify(H().spaces) === was && !S.drawnNow(v), "drawAt: drawn with its tab shown, the tabs as they were after");
+    await S.closeCopy(v); noErrors(w);
+  }
+  pass("the stub starts a copy only for a shown slot (a pane's tab not shown or behind a zoomed neighbour: no init until shown; a hidden window starts it, undrawn) and ends comet's layout's copy at a switch to another layout (a check's or comet's own layout.switch), one opened meanwhile waiting for comet's layout; a docked pane's copy outlives the switches; what the check doesn't say isn't judged; a copy never started goes with its pane, no close() run, a closed one is drawn in no frame; tab.new shows its tab unless focus is false; openSeen and drawAt show a copy's tab for its moment and put Herdr's tabs back");
 }
 
 // ---- zoomrec: behind a zoomed neighbour the space stays recorded (REV-POLISH-2Cc's issue 3, the lead's call) ------------
@@ -1982,6 +3008,325 @@ if (on("winexit")) {
   assert.deepEqual(bad, [], "the settings window drawn once as the pointer leaves it: by the exits on a plain exit (not again by its observer's timer), by the timer after a key");
   noErrors(w);
   pass(`comet's settings window as the pointer leaves it (${rows.length} rows): drawn once for a plain exit's exits and not again by its observer's timer; after a key (on a row or on no part), once by the timer; the observer gone each time`);
+}
+
+// ---- runtime: the Inspector's run times read true at every frame (FIX-2Co2, item 7; REV-MERGE-2M2l's part split) --------
+// (A running process's time in the comet list (words.js clock: 0:12, 1:02:03) is written as the Inspector is described. It
+// was written again only when the Inspector was described for something else (a picture, a once-a-second layout, a death's
+// layout), so each time showed its new second up to a second late: on his reel 245 of same2cd's 428 frames drew one late,
+// and on the merged head ececf260 one read a second behind for half a second (frames 368-397) where every branch showed it on
+// time (polish's once-a-second layout 16 ms sooner after a return met fixa's death's layout half a second later). A docked
+// pane: six pictures of nvim's touches, with cargo, rustc and kiro running, each started at another millisecond of its
+// second ("long": and 40 makes, more than the comet list shows); then 16 ms frames for 4 s with no picture ("long": the
+// list scrolled down, 1 s more), a 2.5 s look at another tab, back, 16 ms frames for 3 s. At every frame drawn, each running
+// process's time is its run as of that frame, the first frame back too; the Inspector is drawn again about once a second
+// for each time in view, not at every frame nor for the rows out of view, and nothing is written while it's away.
+// ececf260 drew 929 of the times late.)
+if (on("runtime")) {
+  const LK = await import(modFile("look"));
+  const FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+  for (const V of [{ key: "few", makes: 0 }, { key: "long", makes: 40 }]) {
+    if (process.env.POLISH_RUNTIME && process.env.POLISH_RUNTIME !== V.key) continue;
+    let pn = 0;
+    const proc = (id, name, o = {}) => ({ id, pid: o.pid ?? 500 + (++pn), name, argv: o.argv ?? [name], argc: 1, terminal: o.terminal ?? "w1:p1", tab: 1, agent: o.agent ?? null, parent: o.parent ?? null,
+      running: true, started: o.started, ended: null, count: 1, at: o.at ?? null, trail: o.trail ?? [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0,
+      written_out: 0, last30: Z30(), outside: false });
+    const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+    const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor(), T0 = H().clock;
+    // (Picture SEQ at T: nvim's touches of N files half a second apart; kiro, its cargo and a rustc running, each started at
+    // its own millisecond; "long": 40 makes under cargo, each reading its own file.)
+    const pic = (T, seq, n) => {
+      const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]), reads = [["1@1/kiro/cargo", "Cargo.toml", T - 300], ["1@1/kiro/cargo/rustc", "src/lib.rs", T - 200]];
+      const procs = [proc("2@1/nvim", "nvim", { pid: 400, started: T0 - 300_137, at: touches.at(-1)[0], trail: touches, files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]) }),
+        proc("1@1/kiro", "kiro", { agent: "kiro", started: T0 - 900_611, terminal: "w1:p2" }),
+        proc("1@1/kiro/cargo", "cargo", { parent: "1@1/kiro", terminal: "w1:p2", started: T0 - 41_289, argv: ["cargo", "build"], at: "Cargo.toml", trail: [["Cargo.toml", T - 300]], places: [["Cargo.toml", "read", T - 300]] }),
+        proc("1@1/kiro/cargo/rustc", "rustc", { parent: "1@1/kiro/cargo", terminal: "w1:p2", started: T0 - 7_853, argv: ["rustc", "--crate-name=a"], at: "src/lib.rs", trail: [["src/lib.rs", T - 200]], places: [["src/lib.rs", "read", T - 200]] })];
+      for (let k = 0; k < V.makes; k++) {
+        const id = `1@1/kiro/cargo/make${k}`, f = `gen/g${k}.rs`, t = T - 250 - k * 7;
+        procs.push(proc(id, "make", { parent: "1@1/kiro/cargo", terminal: "w1:p2", started: T0 - 3_000 - k * 137 - 11, argv: ["make", `g${k}`], at: f, trail: [[f, t]], places: [[f, "read", t]] }));
+        reads.push([id, f, t]);
+      }
+      return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs,
+        files: [...touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [["2@1/nvim", "write", 1, t]] })), ...reads.map(([id, p, t]) => ({ path: p, did: "read", last: t, score: 1, who: [[id, "read", 1, t]] }))],
+        outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+    };
+    await w.frame(100);
+    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    // (Each running process's time as drawn against its run now: [id, drawn, true].)
+    const judge = () => {
+      const now = m.now(), byId = new Map((m.pic?.procs ?? []).map(p => [String(p.id), p])), out = [];
+      for (const n of w.tree().all) {
+        const id = String(S.idOf(n) ?? "");
+        if (!id.startsWith("insp-time:")) continue;
+        const pr = byId.get(id.slice(10));
+        if (!pr?.running) continue;
+        out.push([id.slice(10), text(n).trim(), LK.clock(now - pr.started)]);
+      }
+      return out;
+    };
+    const IV = m.insp?.view, insps = () => H().renders.get(IV) ?? 0;
+    // (The times written while Herdr draws none of the copy: none (its tick stops off screen).)
+    let away = false, awayRetimes = 0;
+    { const rr = m.runRetime; m.runRetime = function (...a) { if (away) awayRetimes++; return rr.apply(this, a); }; }
+    const bad = [];
+    let frames = 0, seen = 0;
+    const run = async (ms, tag) => {
+      const t0 = H().clock;
+      while (H().clock - t0 < ms) {
+        await w.frame(16);
+        if (w.rendered?.drawn === false) continue;
+        frames++;
+        const J = judge();
+        seen = Math.max(seen, J.length);
+        for (const [id, d, want] of J) if (d !== want) bad.push(`(${V.key}) ${tag} +${H().clock - t0} ms: ${id.split("/").pop()} drawn ${d}, its run ${want}`);
+      }
+    };
+    const n0 = judge().length, all = 4 + V.makes;
+    assert(n0 === all || (V.makes > 0 && n0 >= 4 && n0 < all), `(${V.key}) (the running processes' times drawn: ${n0} of ${all})`);
+    const r0 = insps();
+    await run(4000, "quiet");
+    const quietDraws = insps() - r0;
+    if (V.makes) {
+      // (The comet list scrolled down: rows come into view with their times.)
+      const before = new Set(judge().map(x => x[0]));
+      w.fire(w.byId("insp-list"), "on_scroll_wheel", { delta: { x: 0, y: -600 }, touch_phase: "moved", modifiers: {} });
+      await run(1000, "scrolled");
+      const fresh = judge().filter(x => !before.has(x[0]));
+      assert(fresh.length >= 3, `(${V.key}) (rows come into view as the list scrolled: ${fresh.length})`);
+    }
+    // (Away: another tab of its space shown 2.5 s; back: the first frame, Herdr's size told again, 16 ms frames.)
+    H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })];
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    away = true;
+    for (let t = 0; t < 2500; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+    away = false;
+    H().spaces = [riftSpace()];
+    S.call(w.root, "event", cx => cx.notify());
+    await S.settle();
+    w.draw();
+    for (const [id, d, want] of judge()) if (d !== want) bad.push(`(${V.key}) the first frame back: ${id.split("/").pop()} drawn ${d}, its run ${want}`);
+    w.fire(w.tree().root, "on_size_change", { width: 900, height: 700 });
+    await run(3000, "back");
+    noErrors(w);
+    assert.deepEqual(bad.slice(0, 6), [], `(${V.key}) at each of ${frames} frames drawn and on the first frame back, each running process's time in the Inspector is its run as of that frame (${bad.length} off)`);
+    assert(quietDraws <= 4 * (n0 + 1), `(${V.key}) the Inspector drawn ${quietDraws} times in 4 s for ${n0} run times in view (of ${all}): about once a second each, not at every frame nor for the rows out of view`);
+    assert.equal(awayRetimes, 0, `(${V.key}) while another tab was shown the run times' tick wrote nothing (${awayRetimes} times): it stops while Herdr draws none of the copy`);
+    pass(`(${V.key}) the Inspector's run times read true at every frame: ${n0} running processes in view${V.makes ? ` of ${all}, the list scrolled` : ""}, each at its own millisecond of the second, 4 s with no picture (the Inspector drawn ${quietDraws} times), a 2.5 s look away and back (its first frame back too)`);
+  }
+  // ((FIX-2Cz, item 5; REV-FIX-2Co's issue 1; the lead's call on the tick's cost: exact times, no tick while folded) "folded": a
+  // docked pane his Mac's width, 565 px, under 900 px, where the process Inspector folds into its strip (list.js sideEl: its
+  // rows in a 0-wide clipped box). 4 s with four times running: the Inspector drawn not once, no tick waiting (94617037 drew it
+  // at each time's second, about 4 a second here, 12.5 on his reel). His pointer on the strip slides it out: from that first
+  // frame every running time is its run, and the tick on, for 3 s. The pointer off as a second is about to turn, it slides
+  // back: while its box narrows on its spring (its width as Herdr shows it: shown.mjs with springs) the times in it are still
+  // true, that second's turn too; once the box is 0 px wide (SLIDE_SETTLE_MS) the tick stops: nothing drawn in the next 3 s.
+  // The pane made 1000 px wide then unfolds it into a column: true from its first frame, on the tick; made 565 px again as a
+  // second is about to turn, it folds, true while the column's box narrows, then the tick stops again. Every frame the box is
+  // shown is judged.)
+  if (!process.env.POLISH_RUNTIME || process.env.POLISH_RUNTIME === "folded") {
+    const { shown } = await import("./shown.mjs"), LS = await import(modFile("list"));
+    let pn = 0;
+    const proc = (id, name, o = {}) => ({ id, pid: o.pid ?? 500 + (++pn), name, argv: o.argv ?? [name], argc: 1, terminal: o.terminal ?? "w1:p1", tab: 1, agent: o.agent ?? null, parent: o.parent ?? null,
+      running: true, started: o.started, ended: null, count: 1, at: o.at ?? null, trail: o.trail ?? [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0,
+      written_out: 0, last30: Z30(), outside: false });
+    const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+    const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+    const w = await world({ pics: [], history: "off", size: [565, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } });
+    const m = w.monitor(), T0 = H().clock, sim = shown(w, ["w"], { springs: true });
+    const pic = (T, seq, n) => {
+      const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]), reads = [["1@1/kiro/cargo", "Cargo.toml", T - 300], ["1@1/kiro/cargo/rustc", "src/lib.rs", T - 200]];
+      const procs = [proc("2@1/nvim", "nvim", { pid: 400, started: T0 - 300_137, at: touches.at(-1)[0], trail: touches, files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]) }),
+        proc("1@1/kiro", "kiro", { agent: "kiro", started: T0 - 900_611, terminal: "w1:p2" }),
+        proc("1@1/kiro/cargo", "cargo", { parent: "1@1/kiro", terminal: "w1:p2", started: T0 - 41_289, argv: ["cargo", "build"], at: "Cargo.toml", trail: [["Cargo.toml", T - 300]], places: [["Cargo.toml", "read", T - 300]] }),
+        proc("1@1/kiro/cargo/rustc", "rustc", { parent: "1@1/kiro/cargo", terminal: "w1:p2", started: T0 - 7_853, argv: ["rustc", "--crate-name=a"], at: "src/lib.rs", trail: [["src/lib.rs", T - 200]], places: [["src/lib.rs", "read", T - 200]] })];
+      return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs,
+        files: [...touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [["2@1/nvim", "write", 1, t]] })), ...reads.map(([id, p, t]) => ({ path: p, did: "read", last: t, score: 1, who: [[id, "read", 1, t]] }))],
+        outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+    };
+    await w.frame(100);
+    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    // (Folded in comet's geometry: a strip, not slid out.)
+    const P = () => m.list.geo().procs, tucked = () => !P().column && !P().open;
+    // (The run times drawn, against each one's run now: [id, drawn, true].)
+    const judge = () => {
+      const now = m.now(), byId = new Map((m.pic?.procs ?? []).map(p => [String(p.id), p])), out = [];
+      for (const n of w.tree().all) {
+        const id = String(S.idOf(n) ?? "");
+        if (!id.startsWith("insp-time:")) continue;
+        const pr = byId.get(id.slice(10));
+        if (pr?.running) out.push([id.slice(10), text(n).trim(), LK.clock(now - pr.started)]);
+      }
+      return out;
+    };
+    // (The process Inspector's box as Herdr shows it now: its width on its spring.)
+    const boxW = () => { const n = w.byId("comet-insp"); return n ? sim.at(n, "w") : 0; };
+    // (Each frame drawn while TAG is set and the box is shown (slid out or a column, or still narrowing): its times judged; a
+    // turn of a true second among them counted.)
+    const bad = [];
+    let tag = null, judged = 0, turned = 0, wantWas = null;
+    { const d0 = w.draw; w.draw = () => { const out = d0(); if (tag && out?.drawn !== false && (!tucked() || boxW() > 0.5)) { judged++; const J = judge(), kw = JSON.stringify(J.map(x => x[2])); if (wantWas !== null && kw !== wantWas) turned++; wantWas = kw; for (const [id, d, want] of J) if (d !== want) bad.push(`(folded) ${tag} +${H().clock - T0} ms (box ${boxW().toFixed(1)} px wide): ${id.split("/").pop()} drawn ${d}, its run ${want}`); } return out; }; }
+    const frames = async ms => { for (let t = 0; t < ms; t += 16) await w.frame(16); };
+    // (How soon cargo's next second turns: its millisecond is far from the layout's own once-a-second refresh here, which
+    // describes the Inspector afresh.)
+    const turnIn = () => { const now = m.now(), p = (m.pic?.procs ?? []).find(x => x.id === "1@1/kiro/cargo"); return p.started + (Math.floor((now - p.started) / 1000) + 1) * 1000 - now; };
+    const waitTurn = async (lo, hi) => { for (let i = 0; i < 300 && !(turnIn() >= lo && turnIn() <= hi); i++) await w.frame(4); assert(turnIn() >= lo && turnIn() <= hi, `(folded) (cargo's second ${lo}-${hi} ms away: ${turnIn()})`); };
+    // (From a fold: the frames while its box narrows (shown wider than half a px), the turns judged meanwhile, how long it took.)
+    const narrowing = async () => { const t0 = H().clock, n0 = turned; wantWas = null; for (let t = 0; t < 1500 && boxW() > 0.5; t += 16) await w.frame(16); return { ms: H().clock - t0, turned: turned - n0 }; };
+    // (The tick's count: its arms (runGen), the Inspector's renders, and the refreshes that describe it again (the layout's
+    // own once a second while a process runs, keepFading: not the tick's).)
+    const IV = m.insp?.view, insps = () => H().renders.get(IV) ?? 0;
+    let refreshes = 0;
+    { const rf = m.refresh; m.refresh = function (what, ...a) { if (what?.insp) refreshes++; return rf.call(this, what, ...a); }; }
+    const mark = () => ({ r: insps(), f: refreshes, g: m.runGen ?? 0 }), since = c => ({ draws: insps() - c.r, refreshes: refreshes - c.f, arms: (m.runGen ?? 0) - c.g, due: m.runDue ?? null });
+    assert(m.list.on() && tucked() && boxW() <= 0.5, `(folded) (565 px: the process Inspector folded into its strip, drawn ${boxW()} px wide: ${JSON.stringify({ column: P().column, open: P().open })})`);
+    await frames(160);
+    // (Folded, 4 s.)
+    tag = "folded";
+    const c0 = mark();
+    await frames(4000);
+    const F0 = since(c0);
+    // (His pointer on the strip: it slides out; its first frame judged as drawn.)
+    tag = "slid out";
+    S.call(w.root, "event", cx => m.list.stripHover("procs", true, cx));
+    await S.settle();
+    w.draw();
+    const n0 = judge().length;
+    assert(!tucked() && n0 === 4, `(folded) (slid out: the four run times drawn: ${n0}, ${JSON.stringify({ column: P().column, open: P().open })})`);
+    const c1 = mark();
+    await frames(3000);
+    const F1 = since(c1);
+    // (The pointer off with cargo's second 180-200 ms away: it folds SLIDE_LET_MS on, and that second turns as its box starts
+    // to narrow.)
+    await waitTurn(180, 200);
+    tag = "sliding back";
+    S.call(w.root, "event", cx => m.list.stripHover("procs", false, cx));
+    for (let t = 0; t < 1000 && !tucked(); t += 16) await w.frame(16);
+    assert(tucked(), "(folded) (the pointer off: folded again)");
+    const fold1 = H().clock, N1 = await narrowing();
+    await frames(Math.max(0, LS.SLIDE_SETTLE_MS + 100 - (H().clock - fold1)));
+    tag = "slid back";
+    const c2 = mark();
+    await frames(3000);
+    const F2 = since(c2);
+    // (The pane made 1000 px wide: a column.)
+    tag = "a column";
+    await w.resize(1000, 700);
+    assert(!tucked() && P().column, `(folded) (1000 px: the process Inspector a column: ${JSON.stringify({ column: P().column, open: P().open })})`);
+    const c3 = mark();
+    await frames(3000);
+    const F3 = since(c3);
+    // (Made 565 px again with cargo's second 20-40 ms away: it folds, and that second turns as the column's box starts to
+    // narrow.)
+    await waitTurn(20, 40);
+    tag = "narrowed";
+    await w.resize(565, 700);
+    assert(tucked(), `(folded) (565 px again: folded: ${JSON.stringify({ column: P().column, open: P().open })})`);
+    const fold2 = H().clock, N2 = await narrowing();
+    await frames(Math.max(0, LS.SLIDE_SETTLE_MS + 100 - (H().clock - fold2)));
+    tag = "narrowed, folded";
+    const c4 = mark();
+    await frames(3000);
+    const F4 = since(c4);
+    tag = null;
+    noErrors(w);
+    // (Folded: the tick armed not once and waiting for nothing; the Inspector drawn only by the refreshes that describe it.)
+    const idle = F => F.arms === 0 && F.due === null && F.draws <= F.refreshes;
+    assert(idle(F0), `(folded) folded at 565 px with four times running, 4 s: the run-time tick armed ${F0.arms} times, ${F0.due === null ? "waiting for nothing" : "waiting"}, the Inspector drawn ${F0.draws} times for ${F0.refreshes} of the layout's own refreshes: no tick while it's drawn 0 px wide`);
+    assert.deepEqual(bad.slice(0, 6), [], `(folded) at each of ${judged} frames its box is shown (slid out from its first frame, sliding back, a column, narrowing), each running time drawn is its run (${bad.length} off)`);
+    assert(N1.turned >= 1 && N2.turned >= 1, `(folded) (a second turned while its box narrowed: ${N1.turned} as it slid back in ${N1.ms} ms, ${N2.turned} as the column narrowed in ${N2.ms} ms)`);
+    // (The tick runs on for as long as the box narrows as Herdr shows it, so a turn late in the narrowing is drawn too.)
+    assert(LS.SLIDE_SETTLE_MS >= Math.max(N1.ms, N2.ms), `(folded) the tick runs on SLIDE_SETTLE_MS (${LS.SLIDE_SETTLE_MS} ms) after a fold, as long as its box narrows (${N1.ms} ms slid back, ${N2.ms} ms narrowed)`);
+    // (Shown, the tick on: about once a second for each of the four times.)
+    const ticking = F => F.arms >= 8 && F.draws - F.refreshes >= 8 && F.draws - F.refreshes <= 4 * 3 + 4;
+    assert(ticking(F1) && ticking(F3), `(folded) slid out, then a column, the tick runs on, 3 s each: armed ${F1.arms} and ${F3.arms} times, the Inspector drawn ${F1.draws} and ${F3.draws} times (${F1.refreshes} and ${F3.refreshes} of them the layout's refreshes) for four times (about once a second each)`);
+    assert(idle(F2) && idle(F4), `(folded) slid back, then narrowed again, its box at 0 px the tick stops, 3 s each: armed ${F2.arms} and ${F4.arms} times, ${F2.due === null && F4.due === null ? "waiting for nothing" : "waiting"}, the Inspector drawn ${F2.draws} and ${F4.draws} times for ${F2.refreshes} and ${F4.refreshes} refreshes`);
+    pass(`(FIX-2Cz) a docked pane 565 px wide (the process Inspector folded into its strip): no run-time tick while it's drawn 0 px wide (armed 0 times in 4 s); slid out, a column at 1000 px, and while its box narrows back (${N1.ms} and ${N2.ms} ms), every running time true at each of ${judged} frames shown (the first slid out too), on the tick (armed ${F1.arms} and ${F3.arms} times in 3 s); folded again, the tick stops`);
+  }
+  // ((FIX-2Cz, item 6; REV-FIX-2Co's issue 6) Two cases no check covered, each with the four times running as above.
+  // "own-hidden" (RV-3): comet's own layout, 1600x1000 (the process Inspector a column), its window hidden 2.5 s: its tick
+  // stops (nothing written, not armed again), and the window shown again, the first frame draws every time true and the
+  // tick goes on. The review's RV-3 (the tick's stop off screen for docked panes only) wrote the times on in a hidden window.
+  // "picked" (RV-4): a docked pane 900 px wide, cargo picked (its row clicked): the process Inspector's head draws its run
+  // time (insp-head-time), its run at every frame for 4 s, on the tick. The review's RV-4 (a picked process left out of
+  // runRows) left it a second late until the layout's own refresh.)
+  for (const key of ["own-hidden", "picked"]) {
+    if (process.env.POLISH_RUNTIME && process.env.POLISH_RUNTIME !== key) continue;
+    const own = key === "own-hidden";
+    let pn = 0;
+    const proc = (id, name, o = {}) => ({ id, pid: o.pid ?? 500 + (++pn), name, argv: o.argv ?? [name], argc: 1, terminal: o.terminal ?? "w1:p1", tab: 1, agent: o.agent ?? null, parent: o.parent ?? null,
+      running: true, started: o.started, ended: null, count: 1, at: o.at ?? null, trail: o.trail ?? [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0,
+      written_out: 0, last30: Z30(), outside: false });
+    const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+    const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
+    const w = await world({ pics: [], history: "off", size: own ? [1600, 1000] : [900, 700], ...(own ? { shared: { layout: "comet" } } : { props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, layout: "ram" } }) });
+    const m = w.monitor(), T0 = H().clock;
+    const pic = (T, seq, n) => {
+      const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]), reads = [["1@1/kiro/cargo", "Cargo.toml", T - 300], ["1@1/kiro/cargo/rustc", "src/lib.rs", T - 200]];
+      const procs = [proc("2@1/nvim", "nvim", { pid: 400, started: T0 - 300_137, at: touches.at(-1)[0], trail: touches, files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]) }),
+        proc("1@1/kiro", "kiro", { agent: "kiro", started: T0 - 900_611, terminal: "w1:p2" }),
+        proc("1@1/kiro/cargo", "cargo", { parent: "1@1/kiro", terminal: "w1:p2", started: T0 - 41_289, argv: ["cargo", "build"], at: "Cargo.toml", trail: [["Cargo.toml", T - 300]], places: [["Cargo.toml", "read", T - 300]] }),
+        proc("1@1/kiro/cargo/rustc", "rustc", { parent: "1@1/kiro/cargo", terminal: "w1:p2", started: T0 - 7_853, argv: ["rustc", "--crate-name=a"], at: "src/lib.rs", trail: [["src/lib.rs", T - 200]], places: [["src/lib.rs", "read", T - 200]] })];
+      return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs,
+        files: [...touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [["2@1/nvim", "write", 1, t]] })), ...reads.map(([id, p, t]) => ({ path: p, did: "read", last: t, score: 1, who: [[id, "read", 1, t]] }))],
+        outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+    };
+    await w.frame(100);
+    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k)); for (let i = 0; i < 10; i++) await w.frame(50); }
+    // (Each running time drawn, the list's or the picked one's head, against its run now: [what, drawn, true].)
+    const judge = () => {
+      const now = m.now(), byId = new Map((m.pic?.procs ?? []).map(p => [String(p.id), p])), out = [];
+      for (const n of w.tree().all) {
+        const id = String(S.idOf(n) ?? "");
+        const pr = id.startsWith("insp-time:") ? byId.get(id.slice(10)) : id === "insp-head-time" && m.D?.kind === "proc" ? byId.get(String(m.D.id)) : null;
+        if (pr?.running) out.push([id === "insp-head-time" ? `${pr.name}'s head` : pr.name, text(n).trim(), LK.clock(now - pr.started)]);
+      }
+      return out;
+    };
+    const IV = m.insp?.view, insps = () => H().renders.get(IV) ?? 0, bad = [];
+    let frames = 0;
+    const run = async (ms, tag) => { const t0 = H().clock; while (H().clock - t0 < ms) { await w.frame(16); if (w.rendered?.drawn === false) continue; frames++; for (const [what, d, want] of judge()) if (d !== want) bad.push(`(${key}) ${tag} +${H().clock - t0} ms: ${what} drawn ${d}, its run ${want}`); } };
+    if (own) {
+      assert.deepEqual([m.form, m.list.geo().procs.column, judge().length], ["layout", true, 4], `(${key}) (comet's own layout, the process Inspector a column, four times drawn)`);
+      await run(2000, "shown");
+      // (Its window hidden 2.5 s: the times written and the tick armed counted.)
+      let hidden = false, hiddenRetimes = 0;
+      { const rr = m.runRetime; m.runRetime = function (...a) { if (hidden) hiddenRetimes++; return rr.apply(this, a); }; }
+      H().win = { visible: false };
+      hidden = true;
+      await S.settle();
+      const g0 = m.runGen ?? 0;
+      for (let t = 0; t < 2500; t += 250) { await S.settle(); await S.advance(250); await S.settle(); }
+      const hiddenArms = (m.runGen ?? 0) - g0, hiddenDue = m.runDue ?? null;
+      hidden = false;
+      H().win = {};
+      await S.settle();
+      w.draw();
+      for (const [what, d, want] of judge()) if (d !== want) bad.push(`(${key}) the window shown again, its first frame: ${what} drawn ${d}, its run ${want}`);
+      const r0 = insps();
+      await run(3000, "shown again");
+      const backDraws = insps() - r0;
+      noErrors(w);
+      assert.deepEqual([hiddenRetimes, hiddenArms], [0, 0], `(${key}) comet's own layout in a hidden window, 2.5 s: its run times' tick wrote ${hiddenRetimes} times and was armed ${hiddenArms} times (${hiddenDue === null ? "waiting for nothing" : "waiting"}): it stops while Herdr draws no frame`);
+      assert.deepEqual(bad.slice(0, 6), [], `(${key}) at each of ${frames} frames drawn and on the first frame the window is shown again, each running time is its run (${bad.length} off)`);
+      assert(backDraws >= 8, `(${key}) shown again the tick goes on: the Inspector drawn ${backDraws} times in 3 s for four times`);
+      pass(`(FIX-2Cz) comet's own layout in a hidden window: the run times' tick wrote nothing and was armed 0 times in 2.5 s; shown again, every running time true from its first frame (${frames} frames judged), the tick on (drawn ${backDraws} times in 3 s)`);
+    } else {
+      await w.click("insp-proc:1@1/kiro/cargo");
+      await w.frame(16);
+      const J0 = judge();
+      assert.deepEqual([m.D?.kind, String(m.D?.id), J0.map(x => x[0])], ["proc", "1@1/kiro/cargo", ["cargo's head"]], `(${key}) (cargo picked: the process Inspector's head draws its run time: ${JSON.stringify(J0)})`);
+      const r0 = insps();
+      await run(4000, "picked");
+      const pickedDraws = insps() - r0;
+      noErrors(w);
+      assert.deepEqual(bad.slice(0, 6), [], `(${key}) cargo picked, at each of ${frames} frames its time in the process Inspector's head is its run (${bad.length} off)`);
+      assert(pickedDraws >= 4 && pickedDraws <= 4 * 2 + 4, `(${key}) the head's time on the tick: the Inspector drawn ${pickedDraws} times in 4 s (about once a second, with the layout's own refreshes)`);
+      pass(`(FIX-2Cz) a picked running process (cargo): its run time in the process Inspector's head true at each of ${frames} frames for 4 s, on the tick (the Inspector drawn ${pickedDraws} times)`);
+    }
+  }
 }
 
 console.log(`${passed} passed`);

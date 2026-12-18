@@ -80,6 +80,8 @@ import { flowTails, flowCircles, flowBeams, prismIn, pillarOut, tailsKey, circle
 // ((PT) Pointing: what the pointer rests on lights what's linked to it; the lists and the tree hold still under it.)
 import { Pointing, pointedOf, samePoint, linked, listHold, holdList, treeHold, heldTree, POINT_DWELL_MS, TREE_GRACE_MS } from "./point.js";
 import { ago } from "./look.js";
+// ((FIX-2Co2, item 7) A running time as the Inspector writes it (words.js), for the run times' own tick.)
+import { clock as runClock } from "./look.js";
 import { see as lookSee, HEADER_BG } from "./look.js";
 import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num, SEE_NODES, SEE_PANELS, SEES, seeOf } from "./look.js";
 // (FS) Tint: a light milky wash over the see-through fills (shared comet.see.tint, on at first).
@@ -142,6 +144,8 @@ import { withLost, lostRow } from "./halves.js";
 import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
+// ((FIX-2Cz4, item 2) When each alert's look ends, for a layout read as of now (redEnds).)
+import { redEndsOf } from "./life.js";
 // ((S2A) A picture's work in stages on separate turns, the loop's pace, the safety limit's clock, the list's scroll as a gesture.)
 import { STAGES, COLD_SPLIT, COLD_TREE_PARTS, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, PACE_MIN_MS, PACE_SHARE, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageOut, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
 // ((P4) The safety words' width on the hint line.)
@@ -530,8 +534,11 @@ const MAP_AT = new Map([[WorldPart, "world"], [LightPart, "light"], [CirclesPart
 // meters' run-downs and life, the files rows' life), drawn again after a spell Herdr drew none of the pane in.)
 const LIFE_LAYERS = Object.freeze(["rows", "meters", "files"]);
 // ((POLISH-2Ce, REV-POLISH-2Cc's issue 1) The layouts drawn on a first frame back (drawnAgain): laid out before the pane came
-// back, their rows' levels are as old as they are. Held weakly: a layout gone is let go with it.)
+// back, their rows' levels are as old as they are. Held weakly: a layout gone is let go with it.) ((FIX-2Cz, item 1) And any
+// layout a hold (his wheel, a staged take: lifeTimer) kept drawn past a row's end: read as of now the same way.)
 const BACK_LAYOUTS = new WeakSet();
+// ((FIX-2Co2, item 5) A layout -> when lifeTimer's hold last drew its dead rows (deadDraw): [the monitor's clock, Date.now()].)
+const BACK_DEAD = new WeakMap();
 
 export class Monitor {
   constructor(cx) {
@@ -822,6 +829,12 @@ export class Monitor {
     // ((POLISH-2Cg, REV-POLISH-2Ce's issue 2) And, while a spell is marked, a docked pane behind a zoomed neighbour alone seen
     // here (zoomSeen): Herdr renders nothing of a pane it doesn't draw, so this 1 s check is what sees the zoomed tab shown.)
     if (this.hidSpell && this.form === "pane" && !this.closed) this.zoomSeen(cx);
+    // ((FIX-2Co, REV-POLISH-2Cf's Medium; cap2c §11) The space this copy shows changed while Herdr draws none of it (a dock
+    // elsewhere dropped a lone old pane's point, the mark moved while the window was hidden): followed from here, as its
+    // render's test follows a drawn copy (render: (B1, PS)). Herdr renders nothing of a copy it doesn't draw, so a lone pane
+    // in a space not shown kept its old space, its Book, its Feed and its loop (comet-core recording that space for nobody)
+    // until he next looked, and then drew the old space for a frame, opened it again and closed it.)
+    if (!this.following && (this.nav.want() ?? null) !== (this.space?.id ?? null)) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx); }); }
     const now = Date.now();
     // ((SHARE-2C) comet.panes's records of panes Herdr no longer has let go, at most once a PANES_PRUNE_MS (nav.js).)
     if (!(now - (this.prunedAt ?? -Infinity) < PANES_PRUNE_MS)) { this.prunedAt = now; prunePanes(); }
@@ -931,6 +944,9 @@ export class Monitor {
     // ((POLISH-2Cg, REV-POLISH-2Ce's Nit 5) And the flow's tails and heads: drawnAgain's step works the flow out to now (a cable
     // whose rest's fade ran meanwhile gone, one mid-fade at its level), which their parts' last trees would paint as it was.)
     if (this.L?.mode === "tree") { const key = { key: this.pk }; this.mapPart?.tails?.set_props(key); this.mapPart?.circles?.set_props(key); }
+    // ((FIX-2Co2, item 7) And the Inspector while it shows a run time: drawnAgain writes its times as of the first frame back,
+    // which its last tree would paint as before the spell.)
+    if (this.runRows(true).length) this.insp?.set_props({ key: this.pk });
   }
   // ((POLISH-2Cd) The parts of the layers in DUE (LIFE_LAYERS' names) asked to draw.)
   lifeDraw(due) {
@@ -949,6 +965,10 @@ export class Monitor {
     // view.rs:159-162), so what a spell needs done off screen is done by the copy's timers: loopCheck's zoomSeen.)
     if (this.hidSpell && this.form === "pane" && !this.closed && !this.nav.onScreen()) return;
     if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;
+    // ((FIX-2Cz, item 2; REV-FIX-2Co's issue 3) The space it shows dropped meanwhile and not followed yet (dropped: the second
+    // before loopCheck's check): the spell ends with nothing of that space drawn or asked (the render draws nothing, then
+    // follows): drawnAgain and its ask asked comet-core for it twice before follow() closed it.)
+    if (this.dropped()) { this.hidSpell = false; return; }
     this.hidSpell = false;
     this.drawnAgain(cx);
     // ((BUSY-2Cd) A spell marked under Settings › Show › Busy folders open (unseenMark): its takes stay at once through this
@@ -960,6 +980,10 @@ export class Monitor {
     // pace after the last picture: up to 250 ms, 500 at the safety limit's step 1).)
     cx?.timer?.after?.(0, () => { if (!this.closed) { this.paceOn = false; this.askNow(); } });
   }
+  // ((FIX-2Cz, item 2; REV-FIX-2Co's issue 3) Whether the space this copy shows was dropped and isn't followed yet: want() null (a
+  // dock elsewhere took a lone pane's point, the mark cleared) while a space is shown, unless follow() keeps it (a pane its
+  // own ✕ or Q is closing: follow's NAV.done).)
+  dropped() { return !this.closed && Boolean(this.space) && (this.nav.want() ?? null) === null && !(this.form === "pane" && this.nav.done && !this.shutting()); }
   // ((POLISH-2Cf, REV-POLISH-2Cd's issue 7; POLISH-2Cg, REV-POLISH-2Ce's issue 2) Off screen behind a zoomed neighbour alone
   // (nav.js zoomAlone), as loopCheck's 1 s timer sees it while a spell is marked (Herdr renders no copy it isn't drawing, so no
   // render sees it): the 25 s rule's clock let go now, and a space not open (an earlier tab spell stopped it, or never opened)
@@ -1013,6 +1037,9 @@ export class Monitor {
     // ((POLISH-2Cg, item 4) A row whose life ran out while away, on this layout: the files Inspector's rows described again
     // without its files before the first frame back draws them (filesDescribe), as the counts leave them out (counts).)
     if (this.filesPart && this.treeOn() && this.deadOnBack()) this.F = this.filesDescribe();
+    // ((FIX-2Co2, item 7) The Inspector's run times as of the first frame back (runRetime; awayDraw asked it to draw): they were
+    // written before the spell, and its timer let them be while Herdr drew none of the copy.)
+    this.runRetime();
     this.awayDrawn = false;
     this.backDue = new Set(LIFE_LAYERS);
     this.backFresh = true;
@@ -1025,6 +1052,8 @@ export class Monitor {
       // moved the counts on: the bar, its chips, the strips and the kinds menu drawn now, as awayDraw asks them in a marked one
       // (flowRowsShow finds nothing due: the step took the changes in already).)
       if (caught && !asked && !this.closed && this.L?.mode === "tree") { const key = { key: this.pk }; this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key); }
+      // ((FIX-2Co2, item 7) The run times' tick started again (a spell no mark saw: the Inspector drawn again with them now).)
+      if (!this.closed && this.pic && tcx?.timer) { if (this.runRetime()) this.insp?.set_props({ key: this.pk }); this.runTickSoon(tcx); }
       if (this.closed || !due?.size) return;
       this.lifeDraw(due);
     });
@@ -1137,6 +1166,8 @@ export class Monitor {
   // picture's first (comet-core names it as Herdr does now, a rename while shown included), else Herdr's when it came.)
   follow(cx, same = false) {
     if (this.closed) return;
+    // ((FIX-2Cz, item 2) The root drew a dropped space's frame blank (render: dropped): drawn again now, as this leaves it.)
+    if (this.dropBlank) { this.dropBlank = false; cx?.notify?.(); }
     const id = this.nav.want(), again = same && id !== null && id === (this.space?.id ?? null);
     if (id === (this.space?.id ?? null) && !again) return;
     // ((CAP-2Ch, REV-CAP-2Cg's Low 2) Unless its own close is asked (shutting: its ✕ or Q set done, then asked it): it follows
@@ -2054,6 +2085,8 @@ export class Monitor {
     this.countsReady();
     // ((BUSY-2Cb) And the rows' own work for the layout: warmRows.)
     this.warmRows();
+    // ((FIX-2Cz, item 1) Its rows whose life ran out while the stages went on: deadLaid.)
+    this.deadLaid(cx);
     if (S) stageTo(this.al, stageKey(St, "commit"), S);
   }
   // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
@@ -2253,6 +2286,8 @@ export class Monitor {
     this.countsReady();
     // ((BUSY-2Cb) And the rows' own work for the new layout, off the commit's time too: warmRows.)
     this.warmRows();
+    // ((FIX-2Cz, item 1) Its rows whose life ran out while the stages went on: deadLaid.)
+    this.deadLaid(cx);
     // ((S2A) Its whole work in wall time: whether the next one is taken in stages and paced; (S2C) its layout's (the
     // answer's reading and the begin left out), whether the next relayout is.)
     this.workWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
@@ -2706,6 +2741,7 @@ export class Monitor {
     if (what.map) { this.canvas.redraw({ canvas: true, world: true }, cx); this.fixedParts(); }
     if (what.insp) {
       this.D = this.describe();
+      this.runTickSoon(cx);
       const ids = new Set(inspectorIds(this.D));
       // (U1, FP1) Its frame's grips; (IG1) its pin and, while it's off screen, the chip that points to it.
       for (const x of [...gripIds("insp"), "insp-pin", "insp-chip"]) ids.add(x);
@@ -3151,7 +3187,13 @@ export class Monitor {
       // the flow has taken L (HOLD_DUE, below), with the set the view before showed (HOLD_SD).)
       const vk = L?.lens?.procs ? L.lens.pkey : null, R = L ? this.countsRelit ?? null : null, moved = Boolean(L) && vk !== (this.countsVk ?? null);
       if (L) this.countsRelit = null;
-      this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null) : kindCounts(p, V), took: undefined, shown: null, next: Infinity, holdDue: moved, holdSd: this.countsSet };
+      // ((FIX-2Cz, item 1) T0: as of the layout's clock, but never one the counts have passed reading the layout drawn as of
+      // now (a hold's dead draw, a layout drawn back: BACK_LAYOUTS, k.asOf): a staged picture is laid out as of its stages'
+      // begin, and its take, as of a clock the counts had passed, counted afresh, every held change let go (a file whose row's
+      // light still waited counted at once: write 6 for 5 drawn for 250 ms after the commit). Its rows dead since are drawn
+      // dead (deadLaid), so the counts as of then are the ones drawn.)
+      const t0 = L && c?.asOf > L.now ? c.asOf : L?.now;
+      this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, t0, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null) : kindCounts(p, V), took: undefined, shown: null, next: Infinity, holdDue: moved, holdSd: this.countsSet };
       if (L) { this.countsSet = L.lens?.procs ?? null; this.countsVk = vk; }
     }
     const k = this.countsFor;
@@ -3397,10 +3439,13 @@ export class Monitor {
     // ((TRACK-2C) A narrowed view's: only the alerts its target raised (lens.js narrowLens), kept with its target's key.)
     const NV = L?.lens?.procs ? L.lens : null, ak = NV?.pkey ?? null;
     const P = c && c.p === p && c.ak === ak ? c.P : alertPaths(NV !== null ? { alerts: NV.pAlerts } : p);
+    // ((FIX-2Cz4, item 2) On a layout read as of now, an alert whose look has ended by then (redEnds) counts none, as its row
+    // is drawn plain (redOffAt).)
+    const RE = back !== null ? this.redEnds(L) : null;
     // ((MOD-2C4e) An alert's file whose row's light waits counts as its row shows it (LiveCounts.livesShown: as it was
     // until its row lights). ((ALERT-2C) Every alert's file so, seen or not (no unseen part counted from the take): the
     // count worked out again when the first of those held lights, next.)
-    const n = alertFiles(p, lives, P);
+    const n = alertFiles(p, RE !== null ? q => lives(q) && !(RE.get(q) <= back) : lives, P);
     let next = Infinity;
     if (C && waits !== null) for (const q of P.files) { const at = C.heldTo(q, waits); if (at !== null && at > now && at < next) next = at; }
     this.alertsFor = { p, L, P, n, took, next, ak, asOf: back };
@@ -5418,7 +5463,72 @@ export class Monitor {
   }
   // ((PT) The comet list's rows and the files Inspector's as their hold shows them (point.js holdList).)
   procsHeld(rows) { return holdList(rows, this.L?.mode === "tree" ? this.holds?.procs ?? null : null, r => String(r.id), ["depth"]); }
-  filesHeld(rows) { return holdList(rows, this.holds?.files ?? null, r => r.path); }
+  filesHeld(rows) { return holdList(this.filesRedNow(rows), this.holds?.files ?? null, r => r.path); }
+  // ((FIX-2Cz4, item 2; REV-FIX-2Cz's by-reading note) An alert's look ends at its end on a layout read as of now too (one drawn
+  // back, one a hold drew rows dead on: BACK_LAYOUTS), as a dead row is drawn dead there: its row stays while it lives on, its
+  // red goes and ⚠ drops then, as the layout after it would draw them. Under his wheel or a staged take (no layout until the
+  // hold ends) an alert whose look ended while its row lived on (a details read of the file since: ls -la, the prompt's stat)
+  // stayed red, cfg/ above it too, and ⚠ counted it, until the hold ended. The ends: life.js redEndsOf, by the lights known
+  // now, kept for a layout and the flow's lights (a WeakMap: it holds no layout).
+  redEnds(L = this.L) {
+    if (L?.mode !== "tree" || !(L.alarms instanceof Set) || !L.alarms.size) return null;
+    const M = this.redEndsMap ??= new WeakMap(), n = this.flow?.litN ?? 0, k = M.get(L);
+    if (k && k.n === n) return k.E;
+    const E = redEndsOf(L, this.litFn());
+    M.set(L, { n, E });
+    return E;
+  }
+  /** ((FIX-2Cz4, item 2) Whether one of layout L's alerts' looks ended after SINCE, by NOW (the hold's dead draw looks then). */
+  redEnded(L, since, now) { const E = this.redEnds(L); if (E) for (const e of E.values()) if (e > since && e <= now) return true; return false; }
+  /** ((FIX-2Cz4, item 2) The next end of one of layout L's alerts' looks after NOW (ms; Infinity: none). */
+  redNext(L, now) { let at = Infinity; const E = this.redEnds(L); if (E) for (const e of E.values()) if (e > now && e < at) at = e; return at; }
+  /** ((FIX-2Cz4, item 2) On layout L read as of now, the plain look at NOW of a red row whose alert's look has ended while it
+   * lives on (its red gone, in its toucher's colour: tree.js lightOf's, as the next layout draws it), a function row ->
+   * {color} or null (drawn as it is); null for no such row. A row red by its own alert (`sens`) is plain once each alert of
+   * its path has ended; a red folder (`sensIn`) once no alert under it, or standing in it, is drawn still. A row whose life has
+   * run out too keeps the look it had at its end, drawn dead (life.js lifeOf): plain if its red went before it, its red tint
+   * if an alert's look lasted to its end (FIX-2Cz3's item 1). Judged by now alone, its red came back at its death in the same
+   * hold (.env and cfg/ red again from 54 ms past their end, ⚠ 0). (treedraw.js listRows, listMeters.) */
+  redOffAt(L, now) {
+    if (L?.mode !== "tree" || !BACK_LAYOUTS.has(L) || !Number.isFinite(now)) return null;
+    const E = this.redEnds(L), R = L.row, rowOf = L.rowOf, ends = this.lifeEnds();
+    if (E === null || !(R instanceof Map) || !(rowOf instanceof Map) || !ends) return null;
+    let off = false;
+    // (OWN: the latest end of the alerts on each row; SUB: of those on it or under it, for its folders.)
+    const own = new Map(), sub = new Map();
+    for (const p of L.alarms) {
+      const k = rowOf.get(p), e = E.get(p);
+      if (k == null) continue;
+      if (!(e > now)) off = true;
+      const t = typeof e === "number" && !Number.isNaN(e) ? e : Infinity;
+      if (!(own.get(k) >= t)) own.set(k, t);
+      for (let q = k; q != null && !(sub.get(q) >= t); q = R.get(q)?.parent ?? null) sub.set(q, t);
+    }
+    if (!off) return null;
+    const pic = this.pic, colorOf = id => { const pr = id == null ? null : picProc(pic, id); return pr ? procColor(pr) : null; };
+    return r => {
+      if (!r || r.gray || !(r.sens || r.sensIn)) return null;
+      const M = r.sens ? own : sub, e = M.get(r.key), end = ends.get(r.key);
+      if (e === undefined && r.sens) return null;
+      // (Red now while one of its alerts' looks goes on; past its own end, as it was at that end.)
+      const red = e !== undefined && (end <= now ? e >= end : e > now);
+      return red ? null : { color: colorOf(r.by) };
+    };
+  }
+  /** ((FIX-2Cz4, item 2) The files Inspector's ROWS on a layout read as of now: a file whose alert's look has ended (it's still
+   * listed: its row lives on) without its red and its ⚠ mark, in its last toucher's colour (files.js looksOf's, hues.js
+   * lastBy's rule). */
+  filesRedNow(rows) {
+    const L = this.L, E = BACK_LAYOUTS.has(L) ? this.redEnds(L) : null, now = this.now();
+    if (E === null || !rows.some(f => f?.sens && E.get(f.path) <= now)) return rows;
+    const pic = this.pic, colorOf = p => {
+      let b = null;
+      for (const w of picEntry(pic, p)?.who ?? []) if (Array.isArray(w) && (!b || (Number(w[3]) || 0) > (Number(b[3]) || 0))) b = w;
+      const pr = b ? picProc(pic, b[0]) : null;
+      return pr ? procColor(pr) : MUTED;
+    };
+    return rows.map(f => (f?.sens && E.get(f.path) <= now ? { ...f, sens: false, alert: false, color: colorOf(f.path) } : f));
+  }
   // ((M1) Whether row KEY's light waits for its pulse: FF's ripple to it hasn't arrived yet (flow.arrives); the tree's
   // drawing shows it as before the touch until then. ROWS_WAIT: the keys drawn so, the world drawn again once they've arrived.)
   // ((FXJ) Travelling comets: a row also waits while a comet is on its way there (flow.js waits: its queued places' rows,
@@ -5568,6 +5678,9 @@ export class Monitor {
       later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } },
       // ((FP2) A dying row's next loop joins at its window's middle: the rows drawn again then (the one life timer).)
       soon: ms => { if (cx && ms > 0) this.lifeTimer(cx, ms, false); } };
+    // ((FIX-2Cz4, item 2) RED_OFF: on a layout read as of now, a red row whose alert's look has ended while it lives on drawn
+    // plain (redOffAt), its meter too (treedraw.js listRows, listMeters).)
+    u.redOff = this.redOffAt(L, u.now);
     if (layer === "rows") { this.lifeHeldDrawn = held.tree; this.lifeU = u; if (cx) this.lifeNext(cx, u); }
     if (layer === "files") {
       this.lifeFilesHeld = held.files;
@@ -5671,13 +5784,28 @@ export class Monitor {
   }
   // ((POLISH-2Cg, item 4) Whether the layout drawn is one drawn on a first frame back (BACK_LAYOUTS) with a row whose life has
   // run out by now (its end, the lights taken: lifeEnds), which it draws dead until its death's layout or the next take.)
-  deadOnBack() {
+  // ((FIX-2Co2, item 5) SINCE: a row whose life ran out after that time only.) ((FIX-2Cz, item 1) ANY: on any tree layout.)
+  // ((FIX-2Cz3, item 1; REV-FIX-2Cz's issue 1) A red row's own end too, as nextLife counts it (it goes at its life): a red file
+  // right under the space row has no folder whose end would start the dead draw for it.)
+  deadOnBack(since = -Infinity, any = false) {
     const L = this.L;
-    if (L?.mode !== "tree" || !BACK_LAYOUTS.has(L)) return false;
+    if (L?.mode !== "tree" || !(any || BACK_LAYOUTS.has(L))) return false;
     const ends = this.lifeEnds(), now = this.now();
     if (!ends) return false;
-    for (const r of L.rows ?? []) if (lives(r) && r.ticks > 0 && ends.get(r.key) <= now) return true;
+    for (const r of L.rows ?? []) if ((lives(r) || (r.sens && r.ticks != null && !r.gray)) && r.ticks > 0) { const e = ends.get(r.key); if (e <= now && e > since) return true; }
+    // ((FIX-2Cz4, item 2) Or an alert's look whose end came then (its row living on or not): drawn plain from there (redOffAt).)
+    if (this.redEnded(L, since, now)) return true;
     return false;
+  }
+  // ((FIX-2Co2, item 5) The time to the next end of a row living on its ticks on the layout drawn (ms; Infinity: none).)
+  // ((FIX-2Cz3, item 1) A red row's too.)
+  endNext() {
+    const L = this.L, ends = L?.mode === "tree" ? this.lifeEnds() : null, now = this.now();
+    let next = Infinity;
+    // ((FIX-2Cz4, item 2) And an alert's look's end: the hold looks then.)
+    if (L?.mode === "tree") next = this.redNext(L, now);
+    if (ends) for (const r of L.rows ?? []) if ((lives(r) || (r.sens && r.ticks != null && !r.gray)) && r.ticks > 0) { const e = ends.get(r.key); if (e > now && e < next) next = e; }
+    return next - now;
   }
   // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back whose death's layout waits: the rows, meters and files rows
   // drawn again (those whose life ran out drawn dead: life.js lifeOf), the files Inspector's rows described again without
@@ -5688,6 +5816,16 @@ export class Monitor {
     if (this.filesPart && this.treeOn()) { this.F = this.filesDescribe(); this.filesRedraw(); }
     const key = { key: this.pk };
     this.mapPart?.meters?.set_props(key); this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key);
+  }
+  // ((FIX-2Cz, item 1) A staged layout committed (stageCommit, relayCommit), laid out as of its stages' begin: a row whose life
+  // ran out while they went on (his wheel holding them, Herdr's engine taking its time) drawn dead and out of the counts from
+  // the commit's frame (BACK_LAYOUTS: read as of now; the files Inspector's rows described again without it), not drawn
+  // alive, its bulb's loop on, and counted until its death's layout. Not while the pointer holds the tree (its rows stay), nor
+  // before warmRows worked its rows' ends out (none while frameless: show5 8k i; the first frame back reads it as of now).)
+  deadLaid(cx) {
+    if (this.closed || this.lifeFnL !== this.L || this.lifeHolds().tree || !this.deadOnBack(-Infinity, true)) return;
+    BACK_LAYOUTS.add(this.L);
+    if (this.filesPart && this.treeOn()) this.filesShown(cx);
   }
   lifeTimer(cx, ms, death) {
     if (!cx?.timer || this.closed) return;
@@ -5702,7 +5840,27 @@ export class Monitor {
       // (LAG: not during a drag, a wheel or a pinch of the map ((S2A) or a scroll of the list): a little later.)
       // ((POLISH-2Cg, item 4) A death's layout waiting so on a layout drawn on a first frame back (a take staged first, as the
       // gate's after its 180 s spell): the rows whose life ran out drawn dead now and the counts without them (deadDraw).)
-      if (this.gesture() || this.stagingNow()) { if (death && BACK_LAYOUTS.has(this.L)) this.deadDraw(cx); this.lifeTimer(cx, 250, death); return; }
+      // ((FIX-2Co2, item 5; REV-POLISH-2Cf's Low 6) Whichever timer waited when the hold began: as often a row's dying window or
+      // its bulb's next loop as a death, and it kept its "no death" through the hold, so a row dying in it (his wheel over the
+      // tree just after a return) flickered past its end, counted, until the hold ended. Each look now asks the layout: the
+      // rows whose life ran out since the last such draw drawn dead (once: the rows' render arms a death's timer at once
+      // while one is past its end, so drawing at every death's look drew the tree every frame of the hold), and the next look
+      // at the next row's end, 250 ms at most.)
+      // ((FIX-2Cz, item 1; REV-FIX-2Co's issue 5) On any tree layout, not only one drawn back: the review saw his wheel over
+      // the tree while an agent worked leave src/f2.rs drawn alive, its bulb's loop on, from 54 ms past its end, and the strip
+      // counting write 6 for 5 live, until 352 ms after his last wheel. The layout a hold drew rows dead on is read as of now
+      // from then (BACK_LAYOUTS: the counts, the files Inspector, each row's level), as one drawn back is; not while the
+      // pointer holds the tree (its rows stay, dimmed: lifeHolds). A dead draw no sooner than DEATH_EVERY_MS after the last,
+      // as deaths' layouts are batched: never one every frame.)
+      if (this.gesture() || this.stagingNow()) {
+        const L = this.L, was = BACK_DEAD.get(L);
+        // ((FIX-2Cz, item 7) Under the pointer's hold too on a layout drawn back: its rows read as of now die there (life.js
+        // lifeOf draws a held one dead), so they're drawn dead and leave the counts at once.)
+        if ((!this.lifeHolds().tree || BACK_LAYOUTS.has(L)) && this.deadOnBack(was?.[0] ?? -Infinity, true)) { BACK_LAYOUTS.add(L); BACK_DEAD.set(L, [this.now(), Date.now()]); this.deadDraw(cx); }
+        const drew = BACK_DEAD.get(L)?.[1];
+        this.lifeTimer(cx, Math.max(Math.min(250, this.endNext() + LIFE_PAST), Number.isFinite(drew) ? drew + DEATH_EVERY_MS - Date.now() : 0), death);
+        return;
+      }
       // ((S2C) In stages when heavy: relaySoon.)
       if (death) { this.lifeAfter = this.now(); this.deathAt = Date.now(); this.relaySoon(cx); }
       else { this.canvas.redraw({ world: true }, cx); if (this.filesPart) this.filesRedraw(); }
@@ -6533,6 +6691,56 @@ export class Monitor {
       this.histTickSoon(cx);
     });
   }
+  // ((FIX-2Co2, item 7; REV-MERGE-2M2l's part split, his reel's frames 366-398) The run times the Inspector shows (the comet
+  // list's running rows in view, a picked running process's) count on as a clock does. Each is written to the second as the
+  // Inspector is described (words.js clock) and was written again only when it was described for something else (a picture,
+  // a layout, a death's layout), so a time showed its new second up to a second late (on his reel 245 of 428 frames drew
+  // one late), and on the merged head, polish's once-a-second layout 16 ms sooner after a return and fixa's death's layout
+  // half a second later, one read a second behind for half a second where every branch showed it on time. Now the next
+  // second of any of them draws the Inspector again with each time as of then (runRetime: the times alone, its rows as
+  // described), one timer at a time (a sooner one replaces it), none while none runs or Herdr draws none of the copy
+  // (offSeen; back on screen drawnAgain writes them as of the first frame back and starts it again).)
+  // (RUNROWS: [row, its process's start] for each running process whose time D shows; DRAWN: the comet list's rows in view.)
+  runRows(drawn = false) {
+    const D = this.D, pic = this.pic, out = [];
+    if (!D || !pic) return out;
+    // ((FIX-2Cz, item 5; REV-FIX-2Co's issue 1; the lead's call on the tick's cost: exact times, no tick while folded) None in
+    // view while the process Inspector is folded into its strip (procsFolded: drawn 0 px wide, under 900 px of comet's width,
+    // as his docked panes are): the tick redrew a folded list about 12.5 times a second on his reel. drawInsp writes the
+    // times again and starts the tick as it slides out or unfolds.)
+    if (drawn && this.procsFolded()) return out;
+    const add = r => { const pr = r?.running ? picProc(pic, r.id) : null, t0 = Number(pr?.started); if (pr?.running && Number.isFinite(t0)) out.push([r, t0]); };
+    if (D.kind === "space") { const L = D.procs ?? [], W = drawn ? D.list : null; for (let i = W ? Math.max(0, W.from) : 0, n = W ? Math.min(L.length, W.to) : L.length; i < n; i++) add(L[i]); }
+    else if (D.kind === "proc") add(D);
+    return out;
+  }
+  // ((FIX-2Cz, item 5) Whether the process Inspector is drawn 0 px wide, folded into its strip (list.js procsHidden: its rows
+  // in a 0-wide clipped box once its box has narrowed to nothing on its spring).)
+  procsFolded() { return Boolean(this.list?.on?.() && this.list.procsHidden()); }
+  // (Each run time D shows written as of NOW; whether one changed.)
+  runRetime(now = this.now()) {
+    let moved = false;
+    for (const [r, t0] of this.runRows()) { const s = runClock(now - t0); if (r.time !== s) { r.time = s; moved = true; } }
+    return moved;
+  }
+  runTickSoon(cx) {
+    if (!cx?.timer || this.closed) return;
+    const now = this.now();
+    let next = Infinity;
+    for (const [, t0] of this.runRows(true)) { const t = t0 + (Math.floor(Math.max(0, now - t0) / 1000) + 1) * 1000; if (t < next) next = t; }
+    if (!Number.isFinite(next) || (this.runDue != null && this.runDue <= next && this.runDue > now)) return;
+    const gen = this.runGen = (this.runGen ?? 0) + 1;
+    this.runDue = next;
+    cx.timer.after(Math.max(1, Math.ceil(next - now)), cx => {
+      if (gen !== this.runGen) return;
+      this.runDue = null;
+      if (this.closed || !this.pic || this.offSeen()) return;
+      // ((FIX-2Cz, item 5) Folded since it was armed: it stops, nothing drawn (drawInsp starts it again).)
+      if (!this.runRows(true).length) return;
+      if (this.runRetime()) this.insp?.set_props({ key: this.pk });
+      this.runTickSoon(cx);
+    });
+  }
   // What the 🧹's words and look say: anything below either line.
   histAny() { return this.histProcs().length > 0 || this.histFiles().length > 0; }
   // (Pointing) What the history tells the links: a history process's files at its moment, the history processes that
@@ -6775,6 +6983,9 @@ export class Monitor {
     });
   }
   drawInsp(cx) {
+    // ((FIX-2Cz, item 5) Its run times as of this frame and their tick on: while the process Inspector was folded the tick
+    // skipped it (runRows), so the frame that slides it out or unfolds it draws them true.)
+    if (this.runRows(true).length) { this.runRetime(); this.runTickSoon(cx); }
     // ((SHOW-M7, job 2) A chip's click waiting for its second turn: asked once this frame, with the Inspector's dims in
     // it, is drawn (chipClick).)
     if (this.clickRest && !this.clickRest.armed) { const R = this.clickRest; R.armed = true; cx?.timer?.after?.(0, cx => { if (this.clickRest === R) this.clickRestNow(cx); }); }
@@ -7118,6 +7329,8 @@ export class Monitor {
     this.hovers = this.hovers.filter(h => !/^insp-(proc|procfile):/.test(h.el) || ids.has(h.el));
     if (this.place && !ids.has(this.place.el)) this.placeHover(undefined, this.place.el, cx);
     if (this.spread && !ids.has(this.spread.el)) this.spreadHover(undefined, this.spread.el, cx);
+    // ((FIX-2Co2, item 7) The rows come into view with their run times as of now, and the tick on the rows in view now.)
+    this.runRetime(); this.runTickSoon(cx);
     this.insp.set_props({ key: this.pk });
     this.lines.set_props({ key: this.pk });
     if (this.hovers.length !== n) { if (hot !== this.listHot()) this.relight(cx); this.showHint(false); }
@@ -7478,6 +7691,9 @@ export class Monitor {
     const leaks = p => { if (S1 === null || Sd === undefined) return false; const who = whoOf(p); return Boolean(who) && who.some(w => Array.isArray(w) && !S1.has(w[0]) && (Sd === null || Sd.has(w[0]))); };
     const shares = p => { if (turn === null) return false; const who = whoOf(p); return Boolean(who) && who.some(w => Array.isArray(w) && turn.fresh.has(w[0])); };
     const recOf = k => (k === root && this.rootWas?.has(k) ? this.rootWas : this.rowsWas)?.get(k) ?? null;
+    // ((FIX-2Cz5, item 1) Whether the alert at path P, as last listed, has ended by now: its look's end (redEnds) passed while the
+    // layout drawn still draws it, or the layout draws it no more.)
+    const ended = p => (L?.alarms?.has?.(p) ? this.redEnds(L)?.get(p) <= this.now() : true);
     // ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1) A file folded in a folder row waits for its own last toucher's part of that row
     // (partWait), not the row's last part, its due its own (by its path): every file folded in the comet-dev state folder was
     // listed as the folder's newest process had touched it, the head 699 falling to 667 on his reel. PART_NEXT: the first of
@@ -7503,6 +7719,10 @@ export class Monitor {
       // A file row's: a folder row's one part isn't its folded files'.)
       if (leaks(r.path) || shares(r.path) || (!fold && recOf(r.key)?.apart === true)) { const d = this.filesAsDrawn(r, recOf(r.key)); if (d) { out.push(d); if (d !== r) moved = true; } continue; }
       by ??= new Map((this.filesSeen ?? this.filesDrawn ?? []).map(x => [x.path, x]));
+      // ((FIX-2Cz5, item 1; REV-FIX-2Cz3's issue 2) Not an alert whose look has ended while its row waits: its part died with it,
+      // its tree row is dark till its new light (treedraw.js listRows), so it's held back, listed again as that light lands. Listed
+      // as last drawn, .env stayed red with its ⚠ mark 0.7 s past the alert's end while ⚠ and 👁 read 0.)
+      if (by.get(r.path)?.alert && ended(r.path)) continue;
       const old = by.get(r.path);
       if (old) { out.push(old); if (old !== r) moved = true; }
     }
@@ -7611,7 +7831,10 @@ export class Monitor {
     if (!this.treeOn()) return div().id("comet-files-none").size(0);
     if (!this.F) this.F = this.filesDescribe();
     // ((FIXF-2, N5) Tree mode: no frame grips (files.js filesInspector's frame), as the process Inspector's.)
-    return filesInspector(this.F, this.act, this.filesAt().w, { frame: !this.treeOn(), pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fadeHook(), grips: this.filesGrips, life: this.lifeUi("files", _cx), row: k => this.L?.row?.get(k) ?? null, now: this.now(), over: this.slidOut("files") });
+    // ((FIX-2Cz4, item 2) Each files row's tree row as the tree draws it: a red one whose alert's look ended drawn plain (its
+    // life as a living row's: life.js lifeOf, redOffAt).)
+    const life = this.lifeUi("files", _cx), plainOf = r => { const pl = r ? life?.redOff?.(r) ?? null : null; return pl ? { ...r, sens: false, sensIn: false, color: pl.color } : r; };
+    return filesInspector(this.F, this.act, this.filesAt().w, { frame: !this.treeOn(), pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fadeHook(), grips: this.filesGrips, life, row: k => plainOf(this.L?.row?.get(k) ?? null), now: this.now(), over: this.slidOut("files") });
   }
   // The files Inspector's words on the hint line.
   filesHint(it) {
@@ -8084,6 +8307,10 @@ export class Monitor {
     // ((RELOAD-2C) The handlers of this render are the copy's own (rootOn), which hold its key, never its Monitor.)
     const on = this.rootOn ??= rootOn(this.pk);
     if (this.shutting()) return div().id("comet").size_full().bg(BG).on_mouse_down("left", on.shutDown);
+    // ((FIX-2Cz, item 2; REV-FIX-2Co's issue 3) The space it shows dropped and not followed yet (dropped; follow() comes after
+    // this frame, from the test above or loopCheck's): nothing of it drawn, its parts with it. Shown in the second before
+    // loopCheck's check, a lone pane drew api's tab and rows for a frame.)
+    if (this.dropped()) { this.dropBlank = true; return div().id("comet").size_full().bg(BG); }
     // The map's area: the map (part M1's canvas), the nesting's control in its corner, (FP1) the Inspector floating over
     // it in every form; under it the strip "elsewhere" (fixed: it doesn't zoom or move).
     let map = div().id("comet-map").relative().flex_1().min_h(0).w_full().overflow_hidden().on_size_change(on.mapSized).child(this.map).child(this.nest);

@@ -1,0 +1,62 @@
+[
+ [
+  "FZH-0 comment only (must survive)",
+  "main.js",
+  "  // ((FIX-2Cz, item 1) Its rows whose life ran out while the stages went on: deadLaid.)\n    this.deadLaid(cx);\n    if (S) stageTo",
+  "  // ((FIX-2Cz, item 1) Its rows whose life ran out while the stages went on: see deadLaid.)\n    this.deadLaid(cx);\n    if (S) stageTo"
+ ],
+ [
+  "FZH-1 the hold looks only on a layout drawn back (94617037's rule: on any other a row dying in his wheel flickers past its end, counted)",
+  "main.js",
+  "if (L?.mode !== \"tree\" || !(any || BACK_LAYOUTS.has(L))) return false;",
+  "if (L?.mode !== \"tree\" || !BACK_LAYOUTS.has(L)) return false;"
+ ],
+ [
+  "FZH-2 the hold draws again without reading the layout as of now (no BACK mark: the rows' life, the counts and the files Inspector as laid out)",
+  "main.js",
+  "{ BACK_LAYOUTS.add(L); BACK_DEAD.set(L, [this.now(), Date.now()]); this.deadDraw(cx); }",
+  "{ BACK_DEAD.set(L, [this.now(), Date.now()]); this.deadDraw(cx); }"
+ ],
+ [
+  "FZH-3 the hold's dead draws not batched (one at each end's look: every frame when ends fall closer than a frame apart)",
+  "main.js",
+  "Number.isFinite(drew) ? drew + DEATH_EVERY_MS - Date.now() : 0), death);",
+  "0), death);"
+ ],
+ [
+  "FZH-4 a staged picture's counts taken as of its layout's clock though the counts passed it reading the layout drawn as of now (they count afresh, every held change let go)",
+  "main.js",
+  "c?.asOf > L.now ? c.asOf : L?.now;",
+  "c?.asOf > L.now ? L?.now : L?.now;"
+ ],
+ [
+  "FZH-5 a staged layout committed with rows dead in its stages not read as of now (deadLaid off)",
+  "main.js",
+  "    if (this.closed || this.lifeFnL !== this.L || this.lifeHolds().tree || !this.deadOnBack(-Infinity, true)) return;\n    BACK_LAYOUTS.add(this.L);",
+  "    return;\n    BACK_LAYOUTS.add(this.L);"
+ ],
+ [
+  "FZH-6 deadLaid's files Inspector not described again (its rows, and the strip's count of them, keep the dead files)",
+  "main.js",
+  "    BACK_LAYOUTS.add(this.L);\n    if (this.filesPart && this.treeOn()) this.filesShown(cx);\n",
+  "    BACK_LAYOUTS.add(this.L);\n"
+ ],
+ [
+  "FZH-7 the hold's dead draw only while the pointer holds the tree (its rule inverted) ((FIX-2Cz2) re-aimed: item 7 moved its line)",
+  "main.js",
+  "        if ((!this.lifeHolds().tree || BACK_LAYOUTS.has(L)) && this.deadOnBack(was?.[0] ?? -Infinity, true)) {",
+  "        if ((this.lifeHolds().tree && !BACK_LAYOUTS.has(L)) && this.deadOnBack(was?.[0] ?? -Infinity, true)) {"
+ ],
+ [
+  "FZH-8 the hold reads the layout as of now while the pointer holds the tree too (its rows stay, dimmed, counted no more) ((FIX-2Cz2) re-aimed: item 7 moved its line)",
+  "main.js",
+  "        if ((!this.lifeHolds().tree || BACK_LAYOUTS.has(L)) && this.deadOnBack(was?.[0] ?? -Infinity, true)) {",
+  "        if (this.deadOnBack(was?.[0] ?? -Infinity, true)) {"
+ ],
+ [
+  "FZH-9 a staged layout's dead rows read as of now while the pointer holds the tree too",
+  "main.js",
+  "    if (this.closed || this.lifeFnL !== this.L || this.lifeHolds().tree || !this.deadOnBack(-Infinity, true)) return;",
+  "    if (this.closed || this.lifeFnL !== this.L || !this.deadOnBack(-Infinity, true)) return;"
+ ]
+]

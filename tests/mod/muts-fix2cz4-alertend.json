@@ -1,0 +1,104 @@
+[
+ [
+  "FZ4A-0 comment only (must survive)",
+  "main.js",
+  "  // ((FIX-2Cz4, item 2; REV-FIX-2Cz's by-reading note) An alert's look ends at its end on a layout read as of now too (one drawn",
+  "  // ((FIX-2Cz4, item 2; REV-FIX-2Cz's by-reading note) And an alert's look ends at its end on a layout read as of now too (one drawn"
+ ],
+ [
+  "FZ4A-1 no plain look for a red row whose alert's look ended (7ac7628e: .env and cfg/ red until the hold ends)",
+  "main.js",
+  "    u.redOff = this.redOffAt(L, u.now);",
+  "    u.redOff = null;"
+ ],
+ [
+  "FZ4A-2 ⚠ counts an alert whose look ended, on a layout read as of now",
+  "main.js",
+  "    const RE = back !== null ? this.redEnds(L) : null;",
+  "    const RE = null;"
+ ],
+ [
+  "FZ4A-3 the files Inspector keeps an ended alert's red and ⚠ mark",
+  "main.js",
+  "  filesHeld(rows) { return holdList(this.filesRedNow(rows), this.holds?.files ?? null, r => r.path); }",
+  "  filesHeld(rows) { return holdList(rows, this.holds?.files ?? null, r => r.path); }"
+ ],
+ [
+  "FZ4A-4 the hold doesn't look at an alert's end (deadOnBack: rows' ends only; no row dies in the hold)",
+  "main.js",
+  "    if (this.redEnded(L, since, now)) return true;",
+  "    if (false && this.redEnded(L, since, now)) return true;"
+ ],
+ [
+  "FZ4A-5 the hold's next look not at an alert's end (endNext: rows' ends only; up to 250 ms late)",
+  "main.js",
+  "    if (L?.mode === \"tree\") next = this.redNext(L, now);",
+  "    if (false) next = this.redNext(L, now);"
+ ],
+ [
+  "FZ4A-6 a red folder drawn plain whatever alert under it is still drawn ((FIX-2Cz4, second run) re-aimed: redOffAt by each row's latest alert end, its meter's going look)",
+  "main.js",
+  "      const M = r.sens ? own : sub, e = M.get(r.key), end = ends.get(r.key);",
+  "      const M = r.sens ? own : new Map(), e = M.get(r.key), end = ends.get(r.key);"
+ ],
+ [
+  "FZ4A-7 a red row drawn plain once any alert's look has ended (its own alert still on) ((FIX-2Cz4, second run) re-aimed: redOffAt by each row's latest alert end, its meter's going look)",
+  "main.js",
+  "      const red = e !== undefined && (end <= now ? e >= end : e > now);",
+  "      const red = !r.sens && e !== undefined && (end <= now ? e >= end : e > now);"
+ ],
+ [
+  "FZ4A-8 the plain look in the layout's red",
+  "main.js",
+  "      return red ? null : { color: colorOf(r.by) };",
+  "      return red ? null : { color: r.color };"
+ ],
+ [
+  "FZ4A-9 its meter left red while its row is drawn plain ((FIX-2Cz4, second run) re-aimed: redOffAt by each row's latest alert end, its meter's going look)",
+  "treedraw.js",
+  ": lu?.redOff ? lu.redOff(r0) : null, r = plain ?",
+  ": null, r = plain ?"
+ ],
+ [
+  "FZ4A-10 its files row's life by the layout's red row (full, while its tree row dims)",
+  "main.js",
+  "row: k => plainOf(this.L?.row?.get(k) ?? null)",
+  "row: k => this.L?.row?.get(k) ?? null"
+ ],
+ [
+  "FZ4A-11 the plain row's life by its red (full, while its files row dims)",
+  "treedraw.js",
+  "listLife(plain ? pr : r, lu)",
+  "listLife(r, lu)"
+ ],
+ [
+  "FZ4A-12 a row past its end drawn by its look now (first run: its red back at its death in the same hold, ⚠ 0)",
+  "main.js",
+  "(end <= now ? e >= end : e > now)",
+  "(end <= now ? true : e > now)"
+ ],
+ [
+  "FZ4A-13 a going row drawn from its layout's row (red again as it fades out at the death's layout after the hold)",
+  "treedraw.js",
+  "const rec = ui.was?.get(x.key), pl = rec?.plainOf === x.row ? rec : null;",
+  "const rec = ui.was?.get(x.key), pl = null;"
+ ],
+ [
+  "FZ4A-14 a going meter drawn from its layout's row (red again as it fades out)",
+  "treedraw.js",
+  "plain = lv ? (bw?.plainOf === r0 ? bw : null) :",
+  "plain = lv ? null :"
+ ],
+ [
+  "FZ4A-15 a row drawn plain not marked so in its record (its going drawn red)",
+  "treedraw.js",
+  "rec.sensIn = false; rec.plainOf = r; }",
+  "rec.sensIn = false; }"
+ ],
+ [
+  "FZ4A-16 a meter drawn plain not marked so in its record (its going drawn red)",
+  "treedraw.js",
+  "    if (plain && !wait) { const rc = ui.was?.get(r.id); if (rc) rc.plainOf = r0; }\n",
+  ""
+ ]
+]

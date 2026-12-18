@@ -1,0 +1,14 @@
+[
+ [
+  "FZF-0 comment only (must survive)",
+  "main.js",
+  "  // before warmRows worked its rows' ends out (none while frameless: show5 8k i; the first frame back reads it as of now).)\n",
+  "  // before warmRows worked its rows' ends out (none while frameless: show5 8k i; the first frame back reads it so).)\n"
+ ],
+ [
+  "FZF-1 deadLaid works the rows' ends out itself, frameless too (show5 8k i: a picture taken while frameless works out no row ends)",
+  "main.js",
+  "    if (this.closed || this.lifeFnL !== this.L || this.lifeHolds().tree",
+  "    if (this.closed || this.lifeHolds().tree"
+ ]
+]

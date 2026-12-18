@@ -36,6 +36,10 @@ import { lensEntry, kindsDone, alarmOf, alertPathsThrough, procEntry } from "./l
 // within 9.9% of the way at every moment (300 ms was 21.6% ahead).)
 export const SCROLL_SPRING = Object.freeze({ response: 418, damping: 1, epsilon: 0.5 });
 export const SLIDE_SPRING = Object.freeze({ response: 250, damping: 1, epsilon: 0.5 });
+// ((FIX-2Cz, item 5) How long a box on that spring (or a column's on GLIDE_SPRING, the same response) takes from 330 px
+// (OVER_PROCS) to within its epsilon: about 334 ms (damping 1: x = d (1 + W t) e^(-W t), W = 2 pi / 250 ms); 500 ms leaves
+// room for Herdr's zoom. The process Inspector folded into its strip is drawn until then (List.procsHidden).)
+export const SLIDE_SETTLE_MS = 500;
 // A slid-out Inspector's fill lets this much of the tree through (84% opaque), Tint's wash over it (6% white).
 export const OVERLAY_SEE = 0.16, OVERLAY_WASH = "#ffffff0f";
 // How long the pointer may be off a strip and its Inspector before it slides back (a move from one to the other).
@@ -627,6 +631,9 @@ export class List {
   // The Inspector's content box (monitor.panelAt / filesAt in tree mode): the column, or where it slides out to (its
   // content keeps that width while it slides: the container clips it).
   boxOf(which) { const S = this.geo()[which]; return S.column ? S.box : S.overlay; }
+  // ((FIX-2Cz, item 5) Whether the process Inspector is drawn 0 px wide: folded into its strip, and SLIDE_SETTLE_MS past the
+  // render that folded it (sideEl), so its box has narrowed to nothing on its spring.)
+  procsHidden(now = Date.now()) { const S = this.geo().procs; return !S.column && !S.open && !(now - (this.procsOff ?? -Infinity) < SLIDE_SETTLE_MS); }
   // The slot on an Inspector's edge facing the tree (monitor.slotOf): a column's or slid-out Inspector's edge, a strip's
   // inner edge while folded.
   // ((R2F-b) Where it stands now: while the layout glides, on its way (the beams follow the Inspector's edge).)
@@ -846,6 +853,9 @@ export class List {
   }
   sideEl(which, id, view, G, lit) {
     const S = G[which], slot = which === "procs" ? "insp-slot" : "files-slot";
+    // ((FIX-2Cz, item 5) The render that folds the process Inspector into its strip (slid back, or comet narrowed under 900
+    // px): its box narrows on its spring from here, its rows still drawn in it (procsHidden).)
+    if (which === "procs") { const on = Boolean(S.column || S.open); if (this.procsOn && !on) this.procsOff = Date.now(); this.procsOn = on; }
     if (S.column) {
       // ((R2F-b) Its place and size glide on a resize (as a strip's slide-out does); its content clipped to it on the way,
       // its slot riding the edge facing the tree.)

@@ -18,7 +18,7 @@
   "        if (this.nav.zoomAlone() && this.nav.mayOpen() && !(isMac(this.space?.id) && macPending())) {\n"
  ],
  [
-  "MG-3 the zoom's opening takes Init while its round is to run (only the close owed waited for) (survives: no check stages a pane on Init behind a zoom, never opened, while Init's round is to run and it owes no close, the loop's 2 s turn racing a living copy's round about 1 s on; named in merge2m2l-report.md)",
+  "MG-3 the zoom's opening takes Init while its round is to run (only the close owed waited for) (a named equivalent short of a hot reload (FIX-2Co2): only a pane on Init behind a zoomed neighbour that has neither run Init's round nor opened Init meets it. Herdr starts a pane's copy only for a shown slot (src/window.rs sync; a zoomed tab shows that pane alone, src/model.rs Tab::shown), so a pane docked behind a zoom starts once shown and runs the round at its first turn (done: no mark; failed: the close owed, MG-2's half); a round is marked only when no other view of Init holds its record (nav.js macOff: a pane on Init counts, opened or not); a pane's point moves only by its own @ list, on screen. A hot reload (Herdr reloads every copy of an edited mod in place: watch.rs reload, replace_object) gives such a pane a new instance owing nothing while the round is still to run, and the stub models a hot reload only as a new host (soak 6, 20). REV-MERGE-2M2l's staging, a copy started behind the zoom, was the stub's rule before FIX-2Co's item 3)",
   "main.js",
   "        if (this.nav.zoomAlone() && this.nav.mayOpen() && !(isMac(this.space?.id) && (macPending() || this.nav.macOwe))) {\n",
   "        if (this.nav.zoomAlone() && this.nav.mayOpen() && !(isMac(this.space?.id) && this.nav.macOwe)) {\n"

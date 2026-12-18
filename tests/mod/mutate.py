@@ -685,6 +685,96 @@ LIST_SUITES["muts-polish2cg-lit.json"] = "polish2c.mjs"
 # ((MERGE-2M2l) The join of POLISH-2Ce's zoom with FIX-2Ch/2Cl's round: a pane on Init behind a zoomed neighbour opens
 # nothing while Init's round is to run or its close is owed (main.js loop): fix2ch.mjs 17 (z).)
 LIST_SUITES["muts-merge2m2l.json"] = "fix2ch.mjs"
+# ((FIX-2Co, REV-POLISH-2Cf's Medium) A copy Herdr doesn't draw follows a changed space from its 1 s check (main.js loopCheck):
+# a lone old pane in a space not shown lets its dropped point's space go within a second: cap2c.mjs 11.)
+LIST_SUITES["muts-fix2co-lone.json"] = "cap2c.mjs"
+# ((FIX-2Co, REV-POLISH-2Cf's Low) A close Herdr refused, of a move's old pane (nav.js moved, shut) or the cap's (capTo, kept
+# for docked() and adoptPending), said on the new pane too (shared comet.note: paneNote): cap2c.mjs 35.)
+LIST_SUITES["muts-fix2co-refused.json"] = "cap2c.mjs"
+# ((FIX-2Co, its survey of the stub's rules) A lone pane's ✕ (it stays, showing nothing) ends its loop's generation and lets its
+# space's Feed go (nav.js closeMine), so an answer on its way is never drawn: cap2c.mjs 45 (c), (e).)
+LIST_SUITES["muts-fix2co-lonex.json"] = "cap2c.mjs"
+# ((FIX-2Co2, item 5; REV-POLISH-2Cf's Low 6) Rows whose life runs out on a layout drawn back while a hold (his wheel, a staged
+# take) holds their death's layout: drawn dead as each ends whatever timer waited, the tree drawn once a death (main.js
+# lifeTimer's hold, deadOnBack, endNext): polish2c.mjs (POLISH_ONLY=long, "held").)
+LIST_SUITES["muts-fix2co-held.json"] = "polish2c.mjs"
+# ((FIX-2Co2, item 7; REV-MERGE-2M2l's part split) The Inspector's run times counting on to the second, from the first frame back
+# too, nothing written off screen (main.js runRows, runRetime, runTickSoon; drawnAgain, awayDraw): polish2c.mjs
+# (POLISH_ONLY=runtime).)
+LIST_SUITES["muts-fix2co-runtime.json"] = "polish2c.mjs"
+# ((FIX-2Cz, item 6; REV-FIX-2Co's issue 6) Its fixes no check covered, the review's planted bugs: comet's own layout following
+# a mark moved while the window is hidden (main.js loopCheck's follow): cap2c.mjs 11 (CAP2C_ONLY=11); that layout's run-time
+# tick stopping in a hidden window and a picked process's run time on the tick (main.js the tick's firing, runRows):
+# polish2c.mjs "runtime" (POLISH_ONLY=runtime; POLISH_RUNTIME=own-hidden or picked for one case).)
+LIST_SUITES["muts-fix2cz-follow.json"] = "cap2c.mjs"
+LIST_SUITES["muts-fix2cz-tick.json"] = "polish2c.mjs"
+# ((FIX-2Cz, item 1; REV-FIX-2Co's issue 5) Rows whose life runs out while a hold (his wheel, a staged take) keeps their death's
+# layout away, on any layout: drawn dead as each ends and out of the counts, the dead draws batched; a staged layout committed
+# with rows dead in its stages read as of now (main.js lifeTimer's hold, deadOnBack's ANY, deadLaid; tabs.js LiveCounts.take's
+# KEPT): polish2c.mjs (POLISH_ONLY=long, "held": back, stay, staged, dense).)
+LIST_SUITES["muts-fix2cz-held.json"] = "polish2c.mjs"
+# ((FIX-2Cz, item 1) And none of that work while frameless (deadLaid only once warmRows worked the rows' ends out): show5.mjs 8k i.)
+LIST_SUITES["muts-fix2cz-heldf.json"] = "show5.mjs"
+# ((FIX-2Cz, item 2; REV-FIX-2Co's issue 3) A lone pane shown in the second before its 1 s check after a dock dropped its
+# point draws nothing of the old space from its first frame and asks comet-core nothing more of it (main.js dropped, the
+# render's blank frame, seenAgain, follow's redraw): cap2c.mjs 11.)
+LIST_SUITES["muts-fix2cz-first.json"] = "cap2c.mjs"
+# ((FIX-2Cz, item 3; REV-FIX-2Co's issue 2) A dock's note on its new pane says what stayed and what closed first, whole at
+# his pane widths (nav.js paneNote's parts, dockNote; capTo's capRefused and capGone): cap2c.mjs 35.)
+LIST_SUITES["muts-fix2cz-note.json"] = "cap2c.mjs"
+# ((FIX-2Cz, item 4; REV-FIX-2Co's issue 4) A lone pane's ✕ lets go of everything follow() lets go of with the space before
+# (nav.js closeMine: seq, run, treeReal, the flow's letGo, spaceLeft): cap2c.mjs 45 (c). CAP2C_ONLY=45 runs it alone.)
+LIST_SUITES["muts-fix2cz-lone.json"] = "cap2c.mjs"
+# ((FIX-2Cz, item 5; REV-FIX-2Co's issue 1) No run-time tick while the process Inspector is drawn 0 px wide, folded into its
+# strip, and its times true from the first frame it slides out or unfolds and while its box narrows back (main.js runRows,
+# procsFolded, the tick's firing, drawInsp; list.js sideEl, procsHidden, SLIDE_SETTLE_MS): polish2c.mjs "runtime"
+# (POLISH_ONLY=runtime POLISH_RUNTIME=folded runs that case alone).)
+LIST_SUITES["muts-fix2cz-fold.json"] = "polish2c.mjs"
+# ((FIX-2Cz, item 7) On a layout drawn back a row whose life ran out drawn dead though the pointer holds the tree, its end an
+# event there, the hold's dead draw under the pointer's hold too (life.js lifeOf, nextLife; main.js lifeTimer):
+# polish2c.mjs "long" (POLISH_ONLY=long; POLISH_HELD=pspell,pspellstill,pointed,pstaged for the pointer's ways).)
+LIST_SUITES["muts-fix2cz-backheld.json"] = "polish2c.mjs"
+# ((FIX-2Cz3, item 1; the lead's call, with REV-FIX-2Cz's two conditions) A red row whose life runs out on a layout read as of
+# now drawn dead at the dead level every dead row has, at once, its own end starting the hold's dead draw (life.js lifeOf,
+# DEAD_LEVEL; main.js deadOnBack, endNext): polish2c.mjs "long" (POLISH_ONLY=long; POLISH_HELD=redstay,redalone,redback,
+# redroot,redpointed for its ways, dense and pspell judge .env so too).)
+LIST_SUITES["muts-fix2cz3-red.json"] = "polish2c.mjs"
+# ((FIX-2Cz3, item 2; REV-FIX-2Cz's issues 2 and 3) A row the pointer's hold keeps once gone from the layout now drawn dead, at
+# once and still (its leftover bulb too), its red cleared (life.js lifeOf's `dead`; point.js OUT): polish2c.mjs "long"
+# (POLISH_ONLY=long; POLISH_HELD=pspell,pspellstill,pstill for the pointer's ways).)
+LIST_SUITES["muts-fix2cz3-kept.json"] = "polish2c.mjs"
+# ((FIX-2Cz3, item 3; REV-FIX-2Cz's issues 4 and 5) A lone pane's ✕ resets the filters as follow() does (nav.js closeMine):
+# cap2c.mjs 45 (c), its WeakRefs taken as closeMine runs (CAP2C_ONLY=45).)
+LIST_SUITES["muts-fix2cz3-lone.json"] = "cap2c.mjs"
+# ((FIX-2Cz3, item 4; REV-FIX-2Cz's issue 6) A dock's note names every comet pane that stays, a lone one its cap emptied too,
+# first and whole at his pane widths (nav.js dockNote's emptied, paneNote, capTo's capStayed, docked and adoptPending): cap2c.mjs
+# 35 (CAP2C_ONLY=35).)
+LIST_SUITES["muts-fix2cz3-note.json"] = "cap2c.mjs"
+# ((FIX-2Cz4, item 1; FIX-2Cz3's found-not-fixed) A row going at its death's layout drawn dead from its end as it fades out (its
+# end carried while it goes, a red row's kept too), and one a filter took away alive drawn dead from its end, a render then
+# (life.js lifeOf's GONE and UNTIL; treedraw.js listRows): polish2c.mjs "long" (POLISH_ONLY=long; POLISH_HELD=gone,gonechip).)
+LIST_SUITES["muts-fix2cz4-gone.json"] = "polish2c.mjs"
+# ((FIX-2Cz4, item 2; REV-FIX-2Cz's by-reading note) An alert's look ends at its end on a layout read as of now (a hold, one
+# drawn back): its row drawn plain while it lives on, its meter and files row too, a red folder once no alert under it is drawn,
+# ⚠ dropping then, the hold looking at its end; at its row's end in the same hold still plain, drawn dead, and its going copy and
+# meter plain after the hold (life.js redEndsOf; main.js redEnds, redOffAt, filesRedNow, alertCount, deadOnBack, endNext;
+# treedraw.js listRows, listMeters): polish2c.mjs "long" (POLISH_ONLY=long; POLISH_HELD=alertend,alertendback,alertendstaged,
+# alertendfolder,alertendtwo,alertendlong,alertendroot).)
+LIST_SUITES["muts-fix2cz4-alertend.json"] = "polish2c.mjs"
+# ((FIX-2Cz4, item 3; FIX-2Cz3's not-covered) A red folder leaving the layout under the pointer's hold: kept in place (point.js
+# heldTree's OUT) drawn dead and without red from its end, and one a chain took in (its folder holding one folder alone) lit as
+# that chain row is while its file lives (heldTree's stand-in): polish2c.mjs "long" (POLISH_ONLY=long;
+# POLISH_HELD=pfolder,pfolderdeep).)
+LIST_SUITES["muts-fix2cz4-folder.json"] = "polish2c.mjs"
+# ((FIX-2Cz5, item 1; REV-FIX-2Cz3's issues 1 and 2) A row waiting for its light whose record drew it red, once its alert's look
+# has ended: drawn dark until its light lands, never in the waiting toucher's colour nor written into its record (treedraw.js
+# listRows), and its files row held back until then (main.js filesFollow): polish2c.mjs "long" (POLISH_ONLY=long;
+# POLISH_HELD=waitred,waitredwheel,waitredlate,waitreddeath).)
+LIST_SUITES["muts-fix2cz5-waitred.json"] = "polish2c.mjs"
+# ((FIX-2Cz5, item 2; REV-FIX-2Cz3's issue 3) The files Inspector's row of an alert whose look has ended on a layout read as of now
+# drawn without red, in its last toucher's colour (main.js filesRedNow): polish2c.mjs "long" (POLISH_ONLY=long;
+# POLISH_HELD=alertend,alertendback,alertendstaged,alertendfolder,alertendtwo,alertendlong,alertendroot).)
+LIST_SUITES["muts-fix2cz5-filecolor.json"] = "polish2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

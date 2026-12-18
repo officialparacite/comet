@@ -1,0 +1,17 @@
+[
+  ["FO1-0 comment only (must survive)", "main.js",
+   "elsewhere dropped a lone old pane's point, the mark moved while the window was hidden): followed from here, as its",
+   "elsewhere dropped a lone old pane's point, or the mark moved while the window was hidden): followed from here, as its"],
+  ["FO1-1 no follow from the 1 s check (ececf260: a copy Herdr doesn't draw follows only in its next render)", "main.js",
+   "    if (!this.following && (this.nav.want() ?? null) !== (this.space?.id ?? null)) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx); }); }\n    const now = Date.now();",
+   "    const now = Date.now();"],
+  ["FO1-2 the 1 s check follows for comet's own layout alone (a pane waits for its render)", "main.js",
+   "    if (!this.following && (this.nav.want() ?? null) !== (this.space?.id ?? null)) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx); }); }\n    const now = Date.now();",
+   "    if (this.form !== \"pane\" && !this.following && (this.nav.want() ?? null) !== (this.space?.id ?? null)) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx); }); }\n    const now = Date.now();"],
+  ["FO1-3 the 1 s check follows only while the pane is on screen (where its render follows anyway)", "main.js",
+   "    if (!this.following && (this.nav.want() ?? null) !== (this.space?.id ?? null)) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx); }); }\n    const now = Date.now();",
+   "    if (!this.following && this.nav.onScreen() && (this.nav.want() ?? null) !== (this.space?.id ?? null)) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx); }); }\n    const now = Date.now();"],
+  ["FO1-4 the 1 s check's follow left marked (following never cleared: it follows once, then never again from anywhere)", "main.js",
+   "    if (!this.following && (this.nav.want() ?? null) !== (this.space?.id ?? null)) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx); }); }\n    const now = Date.now();",
+   "    if (!this.following && (this.nav.want() ?? null) !== (this.space?.id ?? null)) { this.following = true; cx.timer.after(0, cx => { this.follow(cx); }); }\n    const now = Date.now();"]
+]

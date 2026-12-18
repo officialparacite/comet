@@ -25,7 +25,8 @@
 //   const sim = shown(w);        each w.draw (w.frame) then samples the frame drawn
 //   shown(w, props, { springs })  springs modelled too (gpui-base motion::spring, damping 1)
 //   sim.away()                    the pane isn't drawn (another tab, a layout, a zoomed neighbour): every element new next
-//                                 (((POLISH-2Cg)) a frame the stub's Herdr draw rule doesn't draw counts as away by itself)
+//                                 (((POLISH-2Cg)) a frame the stub's Herdr draw rule doesn't draw counts as away by itself;
+//                                 ((FIX-2Co)) a hidden window's doesn't: GPUI keeps every element's state through it)
 //   sim.at(node, "w")             the value shown now of that node's width ("w") or "opacity"; its target without a frame yet
 //   sim.born(node)                the frame it was new in (sim.frames: frames sampled so far)
 import { S, opv } from "./harness.mjs";
@@ -108,7 +109,10 @@ export function shown(w, props = ["w", "opacity"], o = {}) {
   sim.key = n => keyOf.get(n) ?? null;
   const draw0 = w.draw;
   // ((POLISH-2Cg) A frame Herdr's draw rule says doesn't draw the copy (stub.mjs drawnNow: the list it returns says drawn
-  // false): nothing of it shown, so every element is new in the next frame that draws it, as after sim.away().)
-  w.draw = () => { const out = draw0(); if (out?.drawn === false) { fresh = true; return out; } sample(); return out; };
+  // false): nothing of it shown, so every element is new in the next frame that draws it, as after sim.away().) ((FIX-2Co,
+  // REV-POLISH-2Cf's Nit 9) Unless the window is hidden (hidden true): GPUI draws no frame then at all, so it keeps every
+  // element's state from the last frame drawn (vendor/gpui-pre/src/window.rs take_element_state; Frame::finish runs only in a
+  // draw), and the first frame back goes on with each motion from it, a value changed meanwhile moving from where it was.)
+  w.draw = () => { const out = draw0(); if (out?.drawn === false) { if (!out.hidden) fresh = true; return out; } sample(); return out; };
   return sim;
 }

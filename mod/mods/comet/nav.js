@@ -1049,6 +1049,41 @@ export function placeWord(info) {
   const sp = (spaces() ?? []).find(s => (s.tabs ?? []).some(t => t.id === info?.tab)), t = sp?.tabs?.find(x => x.id === info?.tab);
   return sp && t ? `${shown(String(sp.name ?? sp.id))} \u203a ${shown(String(t.name ?? t.index ?? t.id))}` : "another tab";
 }
+// ((FIX-2Co, REV-POLISH-2Cf's Low) What a dock did to the other comet panes, for comet pane PANE's hint line (shared comet.note:
+// its copy says it once, Nav takeNote), with a note already there for it (a dock's cap note: docked()).) ((FIX-2Cz, item 3;
+// REV-FIX-2Co's issue 2) PARTS {note: the cap's own words (capTo), closed: the places of the panes it closed, stays: [place,
+// Herdr's words] of each close Herdr refused}, kept with the note so a later part (a move's own close refused: moved())
+// composes the words again (dockNote). ((FIX-2Cz3, item 4) And emptied: the places of the panes it emptied (each alone in its
+// space, staying and showing nothing).)
+export function paneNote(pane, parts) {
+  if (typeof pane !== "string" || !pane || !parts) return;
+  const was = shared(PANE_NOTE), w = was?.pane === pane && was.parts && typeof was.parts === "object" ? was.parts : null;
+  const all = { note: parts.note ?? w?.note ?? null, closed: [...(w?.closed ?? []), ...(parts.closed ?? [])], stays: [...(w?.stays ?? []), ...(parts.stays ?? [])],
+    emptied: [...(w?.emptied ?? []), ...(parts.emptied ?? [])] };
+  const text = dockNote(all);
+  if (text) setShared(PANE_NOTE, { pane, text, parts: all, at: Date.now() });
+}
+// ((FIX-2Cz, item 3; REV-FIX-2Co's issue 2) A dock's note on its new pane (paneNote's PARTS): the hint line is cut from its end
+// (about 63 characters fit at his Mac's 565 px pane, 60 at 540), so what closed and what stayed come first, the reason
+// after. A close Herdr refused (STAYS) leads: "The comet pane in rift › 1 stays: Herdr didn't close it (pane.close: refused)";
+// with the cap's closes, "Comet panes: rift › 1 stays, rift › 2 closed. Herdr didn't close the one in rift › 1 (…); comet
+// keeps one pane for now". The cap's note came first: at 565 px he read "The comet pane in rift › 2 closed: comet keeps one
+// pane for now" while another comet pane stayed, and nothing about it.)
+// ((FIX-2Cz3, item 4; REV-FIX-2Cz's issue 6) With a pane the cap emptied (EMPTIED), it's named among those that stay, first:
+// "Comet panes: rift › 1 and solo › 1 stay, rift › 2 closed. Herdr didn't close the one in rift › 1 (…); solo › 1 shows nothing
+// (alone in its space); comet keeps one pane for now". The combined words dropped the cap's own note, where it was named, so
+// a dock that closed one pane, emptied a lone one and had a close refused never named the emptied one, which stayed; and
+// with no pane closed, it came after Herdr's reason, cut at his narrow panes.)
+export function dockNote(parts) {
+  const note = typeof parts?.note === "string" && parts.note ? parts.note : null, closed = parts?.closed ?? [], stays = (parts?.stays ?? []).filter(x => Array.isArray(x) && x[0]);
+  const emptied = (parts?.emptied ?? []).filter(x => typeof x === "string" && x);
+  if (!stays.length) return note;
+  const and = xs => xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
+  const S = and(stays.map(x => x[0])), why = [...new Set(stays.map(x => x[1]).filter(Boolean))].join("; "), one = stays.length === 1;
+  if (emptied.length) return `Comet panes: ${and([...stays.map(x => x[0]), ...emptied])} stay${closed.length ? `, ${and(closed)} closed` : ""}. Herdr didn't close the ${one ? "one" : "ones"} in ${S}${why ? ` (${why})` : ""}; ${and(emptied)} ${emptied.length === 1 ? "shows nothing (alone in its space)" : "show nothing (each alone in its space)"}; comet keeps one pane for now`;
+  if (!closed.length) return `${one ? `The comet pane in ${S} stays` : `The comet panes in ${S} stay`}: Herdr didn't close ${one ? "it" : "them"}${why ? ` (${why})` : ""}${note ? `; ${note}` : ""}`;
+  return `Comet panes: ${S} ${one ? "stays" : "stay"}, ${and(closed)} closed. Herdr didn't close the ${one ? "one" : "ones"} in ${S}${why ? ` (${why})` : ""}; comet keeps one pane for now`;
+}
 export function prunePanes() {
   const all = panes() ?? [];
   if (!Array.isArray(all) || !all.length) return 0;
@@ -1635,7 +1670,8 @@ export class Nav {
   shut(pane, cx) {
     const all = panes() ?? [], info = all.find(p => p.pane === pane);
     if (!info || this.lone(pane)) return false;
-    try { run("pane.close", { pane }); return true; } catch (err) { this.m.say(`Couldn't close a pane of this monitor: ${hostWords(err)}`, cx); return false; }
+    // ((FIX-2Co) Herdr's words for a refusal kept (shutWhy) for a move's note on its new pane (moved()).)
+    try { run("pane.close", { pane }); return true; } catch (err) { this.shutWhy = hostWords(err); this.m.say(`Couldn't close a pane of this monitor: ${hostWords(err)}`, cx); return false; }
   }
   // Whether PANE is alone in its space's only tab (closing it would close the space). ((CAP-2Cb, the review's finding 4)
   // GOING: panes a close was asked for and Herdr may still list, gone already.) ((CAP-2Cl) GROWS: a space a dock not made
@@ -1661,11 +1697,27 @@ export class Nav {
       // no space from now (its point is dropped), so a space picked in its @ list, the same one too, shows again.)
       const m = this.m;
       m.state = mine && this.lone(mine) ? "lone" : "closed";
+      // ((FIX-2Co, its survey of the stub's rules) And the space it showed let go here as follow() leaves one: its loop's
+      // generation ended (woken: an ask on its way is given up), its place among the space's Feed holders and its logs let go.
+      // Its answer on its way (comet-core's next waits up to 20 s) was taken after this: the pane he had just closed drew that
+      // space's picture again, "ok" with no space, and stayed so; a check saw it once he pressed the ✕ where Herdr draws it.)
+      m.gen++; m.looping = false; m.wake?.();
+      m.logsLeave(); m.bookLeave(); m.book = m.newBook(null);
       m.space = null;
       m.pic = null;
       m.L = null;
+      // ((FIX-2Cz, item 4; REV-FIX-2Co's issue 4) And the rest follow() lets go of with the space before (main.js follow: its
+      // seq and run, the tree a held layout stood for, the flow's layout, picture and lights; after the memos, spaceLeft: the
+      // raw picture, the files Inspector's caches, the live counts, the rows' life records and the list's places): kept, the
+      // pane held its old space's raw picture (about 1.5 MiB on his reel) and the rest for as long as it stayed.)
+      m.seq = null; m.run = null; m.treeReal = null; m.flow?.letGo();
       // ((DOCK-2C2, the review of MOD-2C2's finding 3) The ⚠ memo lets the picture go with it, at once.)
       m.alertsMoved();
+      m.spaceLeft();
+      // ((FIX-2Cz3, item 3; REV-FIX-2Cz's issue 4) And the filters, as follow() resets them: their visible set, the picture it
+      // was made from, the set drawn and the Health (its picture, its index, its boxes). Kept, rift's last picture stayed
+      // reachable through them for as long as the pane stayed.)
+      m.filters.reset();
       m.sel = null;
       m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
       return false;
@@ -1969,7 +2021,10 @@ export class Nav {
     // ((CAP-2Cb, the review's finding 1) A pane's own move spares that pane for moved() only when it can close: one alone in
     // its space's only tab is the cap's, emptied now with the note, as any other.)
     const mine = d.move ? this.myPane() : null, note = this.capTo(made.pane, cx, mine && !this.lone(mine) ? mine : null);
-    if (note) setShared(PANE_NOTE, { pane: made.pane, text: note, at: Date.now() });
+    // ((FIX-2Co, REV-POLISH-2Cf's Low) A close Herdr refused said there too (capRefused): this copy's own hint line is one Herdr
+    // stops drawing now (a move's old pane, its tab no longer shown; the layout going back).) ((FIX-2Cz, item 3) What stayed and
+    // what closed first: paneNote's parts, dockNote's words.)
+    paneNote(made.pane, { note, closed: this.capGone ?? [], stays: this.capRefused ?? [], emptied: this.capStayed ?? [] });
     if (d.move) { this.moved(made.pane, d.beside, cx); return; }
     try { run("layout.switch", { name: m.backTo() }); } catch (err) { m.say(`Couldn't go back: ${hostWords(err)}`, cx); }
   }
@@ -2044,6 +2099,9 @@ export class Nav {
       run("pane.focus", { pane: beside ?? made });
     } catch (err) { m.say(`Couldn't show where the monitor went: ${hostWords(err)}`, cx); return; }
     if (this.form !== "pane") return;
+    // ((FIX-2Co, REV-POLISH-2Cf's Low; cap2c §35) pane.focus shows the new pane's tab, so Herdr draws this pane no more: a
+    // refused close is said on the new pane too, where he looks now (shared comet.note: paneNote), as well as here. (A pane
+    // that doesn't know its own pane is the cap's to close, docked()'s capTo, whose note says what became of it.))
     if (!mine) { m.say(`The monitor is ${there ? "there already" : "there now"}: this pane stays (it doesn't know its own pane, so it can't close itself: Herdr's close takes it away)`, cx); return; }
     if (this.lone(mine)) { m.say(`The monitor is ${there ? "there already" : "there now"}: this pane stays, as it's alone in its space's only tab and closing it would close the space`, cx); return; }
     // ((PS) The space it showed closed in the engine when no view shows it now.) ((CAP-2Ce) Its record goes with it now,
@@ -2051,8 +2109,10 @@ export class Nav {
     // from now, until Herdr ends its copy ((CAP-2Ch) or SHUT_WAIT_MS on, a close Herdr never carries out): main.js shutting.)
     // ((TRACK-2C) A move, not a close: this copy's end keeps the track (main.js close; MOVING, for as long as a close may take).)
     this.moving = Date.now();
+    const place = placeWord((panes() ?? []).find(p => p.pane === mine));
+    this.shutWhy = null;
     if (this.shut(mine, cx)) { shutDone(mine); this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx); }
-    else this.moving = 0;
+    else { this.moving = 0; if (this.shutWhy) paneNote(made, { stays: [[place, this.shutWhy]] }); }
   }
   // ((TRACK-2C) Whether this copy is ending as its own move's old pane (moved(): within CLOSING_MS of asking its close).)
   movingNow() { return Boolean(this.moving) && Date.now() - this.moving < CLOSING_MS; }
@@ -2081,14 +2141,20 @@ export class Nav {
     return { shut, empty };
   }
   capTo(keep, cx, spare = null, order = null) {
-    const rec = record(), next = { ...rec }, gone = [], stayed = [], now = Date.now(), plan = this.capPlan(keep, spare, order);
+    const rec = record(), next = { ...rec }, gone = [], stayed = [], refused = [], now = Date.now(), plan = this.capPlan(keep, spare, order);
     // (Every record naming a pane: an older one may name it too.)
     const tokensOf = pane => Object.keys(rec).filter(t => rec[t] && typeof rec[t] === "object" && rec[t].pane === pane);
     for (const p of plan.empty) { for (const t of tokensOf(p.pane)) next[t] = unpointed(next[t]); stayed.push(p); }
     for (const p of plan.shut) {
       try { run("pane.close", { pane: p.pane }); CLOSING.set(p.pane, now); gone.push(p); for (const t of tokensOf(p.pane)) delete next[t]; }
-      catch (err) { this.m.say(`Couldn't close the comet pane in ${placeWord(p)}: ${hostWords(err)}`, cx); }
+      // ((FIX-2Co) And kept (capRefused) for a dock's note on its new pane: docked(), adoptPending().)
+      catch (err) { this.m.say(`Couldn't close the comet pane in ${placeWord(p)}: ${hostWords(err)}`, cx); refused.push([placeWord(p), hostWords(err)]); }
     }
+    // ((FIX-2Cz, item 3) [place, Herdr's words] of each refusal, and the places of the panes it closed: dockNote's parts.)
+    // ((FIX-2Cz3, item 4) And of those it emptied.)
+    this.capRefused = refused;
+    this.capGone = gone.map(placeWord);
+    this.capStayed = stayed.map(placeWord);
     // ((CAP-2Cf) And in shared comet.closing, for every comet copy's count, a reloaded one's too (CLOSINGS' comment).)
     closingAdd(gone.map(p => p.pane), now);
     // ((CAP-2Cc, REV-CAP-2C's issue 4) The spaces the closed and emptied ones showed, for comet.letgo (LETGO's comment).)
@@ -2165,7 +2231,8 @@ export class Nav {
       setShared(PANES, { ...liveRecords(all), [token]: { pane: made.pane, beside: e.beside ?? null, ...(e.point ? { point: e.point } : {}), at: now } });
       unpend(token);
       const spare = typeof e.spare === "string" && e.spare && !this.lone(e.spare) ? e.spare : null, note = this.capTo(made.pane, cx, spare);
-      if (note) setShared(PANE_NOTE, { pane: made.pane, text: note, at: now });
+      // ((FIX-2Co) With a close Herdr refused (capRefused), as docked() says it.) ((FIX-2Cz, item 3) Its words: dockNote's.)
+      paneNote(made.pane, { note, closed: this.capGone ?? [], stays: this.capRefused ?? [], emptied: this.capStayed ?? [] });
     }
     return n;
   }

@@ -1,0 +1,80 @@
+[
+ [
+  "WR-0 comment only (must survive)",
+  "treedraw.js",
+  "    // the new touch lights, and an alert's look ends at its end, in a hold too) Not while the row waits for its light: drawn red",
+  "    // the new touch lights, and an alert's look ends at its end, in a hold too) Not while the row waits for its light: it's drawn red"
+ ],
+ [
+  "WR-1 no dark look: a waiting row drawn as its red record past its alert's end (7d942f60 with no hold: .env and cfg/ red at full 0.7 s, ⚠ 0, 👁 0)",
+  "treedraw.js",
+  "redGone = wait && (row.sens || row.sensIn) && (plain0 !== null || !(r.sens || r.sensIn));",
+  "redGone = false && (row.sens || row.sensIn) && (plain0 !== null || !(r.sens || r.sensIn));"
+ ],
+ [
+  "WR-2 the alert's end judged by the layout's row alone (on a layout read as of now that still draws it red, the waiting row stays red)",
+  "treedraw.js",
+  "redGone = wait && (row.sens || row.sensIn) && (plain0 !== null || !(r.sens || r.sensIn));",
+  "redGone = wait && (row.sens || row.sensIn) && !(r.sens || r.sensIn);"
+ ],
+ [
+  "WR-3 the alert's end judged by LU.redOff alone (no hold: no layout read as of now, the waiting row stays red)",
+  "treedraw.js",
+  "redGone = wait && (row.sens || row.sensIn) && (plain0 !== null || !(r.sens || r.sensIn));",
+  "redGone = wait && (row.sens || row.sensIn) && plain0 !== null;"
+ ],
+ [
+  "WR-4 redOffAt's plain look while the row waits (15699ea0's: ls's colour before ls's ripple lands, and written into the record)",
+  "treedraw.js",
+  "const plain = wait ? null : plain0, pr = plain ? { ...row, sens: false, sensIn: false, color: plain.color } : row;",
+  "const plain = plain0, pr = plain ? { ...row, sens: false, sensIn: false, color: plain.color } : row;"
+ ],
+ [
+  "WR-5 the dark row keeps its record's kind and toucher (cat's eye drawn, no colour, while 👁 0)",
+  "treedraw.js",
+  "if (redGone) row = { ...row, sens: false, sensIn: false, color: null, did: null, kinds: null, by: null };",
+  "if (redGone) row = { ...row, sens: false, sensIn: false, color: null };"
+ ],
+ [
+  "WR-6 only a red file's own record goes dark (cfg/, red above it by sensIn, stays red past the alert's end)",
+  "treedraw.js",
+  "redGone = wait && (row.sens || row.sensIn) && (plain0 !== null || !(r.sens || r.sensIn));",
+  "redGone = wait && row.sens && (plain0 !== null || !(r.sens || r.sensIn));"
+ ],
+ [
+  "WR-7 the dark row keeps its red flags (drawn red, its colour gone)",
+  "treedraw.js",
+  "if (redGone) row = { ...row, sens: false, sensIn: false, color: null, did: null, kinds: null, by: null };",
+  "if (redGone) row = { ...row, color: null, did: null, kinds: null, by: null };"
+ ],
+ [
+  "WR-8 a red folder judged by its file's own red alone (cfg/, sensIn while its alert lives, drawn dark before the alert's end)",
+  "treedraw.js",
+  "redGone = wait && (row.sens || row.sensIn) && (plain0 !== null || !(r.sens || r.sensIn));",
+  "redGone = wait && (row.sens || row.sensIn) && (plain0 !== null || !r.sens);"
+ ],
+ [
+  "WR-9 the record written while the row waits (redOffAt's colour kept: the next frame draws ls's colour before its ripple)",
+  "treedraw.js",
+  "    if (plain) { const rec = ui.was?.get(r.key); if (rec) { rec.color = plain.color; rec.sens = false; rec.sensIn = false; rec.plainOf = r; } }",
+  "    if (plain0) { const rec = ui.was?.get(r.key); if (rec) { rec.color = plain0.color; rec.sens = false; rec.sensIn = false; rec.plainOf = r; } }"
+ ],
+ [
+  "WR-10 no files half: an ended alert's files row listed as last drawn while its row waits (red with its ⚠ mark, ⚠ 0, 👁 0)",
+  "main.js",
+  "      if (by.get(r.path)?.alert && ended(r.path)) continue;\n",
+  ""
+ ],
+ [
+  "WR-11 an alert the layout draws no more counted as still on (no hold: listed red with its ⚠ mark past its end)",
+  "main.js",
+  "    const ended = p => (L?.alarms?.has?.(p) ? this.redEnds(L)?.get(p) <= this.now() : true);",
+  "    const ended = p => (L?.alarms?.has?.(p) ? this.redEnds(L)?.get(p) <= this.now() : false);"
+ ],
+ [
+  "WR-12 an alert the layout still draws never ended (a layout read as of now: listed as last drawn, plain in ls's colour by filesRedNow, before ls's light)",
+  "main.js",
+  "    const ended = p => (L?.alarms?.has?.(p) ? this.redEnds(L)?.get(p) <= this.now() : true);",
+  "    const ended = p => (L?.alarms?.has?.(p) ? false : true);"
+ ]
+]

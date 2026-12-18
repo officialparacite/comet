@@ -1,0 +1,44 @@
+[
+ [
+  "FZT-0 comment only (must survive)",
+  "list.js",
+  "// (OVER_PROCS) to within its epsilon: about 334 ms",
+  "// (OVER_PROCS) to within its epsilon: some 334 ms"
+ ],
+ [
+  "FZT-1 94617037's tick: a folded Inspector's rows counted in view (runRows)",
+  "main.js",
+  "    if (drawn && this.procsFolded()) return out;\n",
+  ""
+ ],
+ [
+  "FZT-2 the tick's firing doesn't look again whether it's folded since it was armed",
+  "main.js",
+  "      if (!this.runRows(true).length) return;\n",
+  ""
+ ],
+ [
+  "FZT-3 the Inspector's draw neither writes its times nor starts the tick (a slide-out or unfold drawn with the times of before)",
+  "main.js",
+  "    if (this.runRows(true).length) { this.runRetime(); this.runTickSoon(cx); }\n",
+  ""
+ ],
+ [
+  "FZT-4 the first run's fold: the tick stops the frame it folds, its box still narrowing (procsHidden without the settle)",
+  "list.js",
+  "return !S.column && !S.open && !(now - (this.procsOff ?? -Infinity) < SLIDE_SETTLE_MS); }",
+  "return !S.column && !S.open; }"
+ ],
+ [
+  "FZT-5 the render that folds it not marked (sideEl)",
+  "list.js",
+  "if (this.procsOn && !on) this.procsOff = Date.now(); this.procsOn = on; }",
+  "this.procsOn = on; }"
+ ],
+ [
+  "FZT-6 the settle shorter than the box's narrowing (200 ms)",
+  "list.js",
+  "export const SLIDE_SETTLE_MS = 500;",
+  "export const SLIDE_SETTLE_MS = 200;"
+ ]
+]

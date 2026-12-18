@@ -1,0 +1,44 @@
+[
+ [
+  "FZ4G-0 comment only (must survive)",
+  "life.js",
+  "  // ((FIX-2Cz4, item 1) A row the layout no longer has (U.ends holds every row the layout lays out: GONE, one drawn only as it",
+  "  // ((FIX-2Cz4, item 1) And a row the layout no longer has (U.ends holds every row the layout lays out: GONE, one drawn only as it"
+ ],
+ [
+  "FZ4G-1 no dead look for a row going past its end (6011f993: back up to 0.450 from its bulb's end as its box fades out)",
+  "life.js",
+  "    if (goneEnd <= u.now) { target = DEAD_LEVEL; dying = null; back = true; } else until = goneEnd;",
+  "    if (false && goneEnd <= u.now) { target = DEAD_LEVEL; dying = null; back = true; } else until = goneEnd;"
+ ],
+ [
+  "FZ4G-2 its end not carried while it goes (dead for its first render going only, then back at 0.450)",
+  "life.js",
+  "end: gone ? goneEnd : waits ?",
+  "end: waits ?"
+ ],
+ [
+  "FZ4G-3 a red row's end not kept (cat's .env going from its full red)",
+  "life.js",
+  "Number.isFinite(e1) ? e1 : Number.isFinite(redEnd) ? redEnd : undefined, k: r?.key });",
+  "Number.isFinite(e1) ? e1 : undefined, k: r?.key });"
+ ],
+ [
+  "FZ4G-4 a row going taken for one still in the layout (every row's own end looked up in the layout now)",
+  "life.js",
+  "const gone = u?.ends instanceof Map && r?.key != null && !u.ends.has(r.key), goneEnd",
+  "const gone = u?.ends instanceof Map && r?.key != null && u.ends.has(r.key) && false, goneEnd"
+ ],
+ [
+  "FZ4G-5 no render at the end of a row going alive (a chip took it away: drawn as it was past its end until it's dropped)",
+  "treedraw.js",
+  "if (Number.isFinite(lf.until) && Number.isFinite(lu?.now) && now + (lf.until - lu.now) < drop) mv.soon(now + Math.max(1, Math.ceil(lf.until - lu.now)));",
+  "if (false) mv.soon(now + Math.max(1, Math.ceil(lf.until - lu.now)));"
+ ],
+ [
+  "FZ4G-6 that render asked a frame late (16 ms past its end)",
+  "treedraw.js",
+  "mv.soon(now + Math.max(1, Math.ceil(lf.until - lu.now)));",
+  "mv.soon(now + Math.max(1, Math.ceil(lf.until - lu.now)) + 16);"
+ ]
+]

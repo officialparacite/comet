@@ -28,6 +28,10 @@ export const FLICKER_MAX = 1500, FLICKER_TICKS = 3;
 // ((FP2) Where the dying brightness ends, a share of the row's level (the reference's "on" falls from 0.85 to 0.35 of
 // it): the row then goes (Dead boxes go) or turns gray, never fading out first (no empty gap before it goes).)
 export const DIE_FRAC = 0.35;
+// ((FIX-2Cz3, item 1; the lead's call, with REV-FIX-2Cz's conditions) The dead look: the level a row whose life has run out is
+// drawn at, still, where a hold or a layout drawn back keeps it (its bulb's end at its last tick, DIE_FRAC of LIFE_LOW: about
+// 0.16), a red row's too.)
+export const DEAD_LEVEL = DIE_FRAC * LIFE_LOW;
 // The loops ((FP2) the reference's flick(), "a bulb going to die": deep, uneven blinks, not a shimmer nor a sine): LOOPS of
 // them, the i-th from 1 down to its own low (LOOP_LOWS[i], by the key) and back, eased in and out (LOOP_EASE: Herdr's
 // loop dwells near both ends, so each reads as on and off); their periods unrelated (one in each of LOOPS bands of
@@ -189,11 +193,48 @@ export function lifeOf(r, u = null, id = r?.key) {
       if (left <= 0 && u.aged > 0 && !Number.isFinite(over)) { dying = null; target = low; back = true; }
     }
   }
+  // ((FIX-2Cz, item 7) And so though the pointer holds the tree: on a layout drawn on a first frame back (U.aged) a row whose
+  // life has run out is drawn dead, at its bulb's end and still, in its place (the hold keeps the layout), as that layout's
+  // counts and files Inspector are as of now (main.js counts, alertCount, filesDescribe). Drawn at its level, it was left
+  // out of them while drawn: back from a spell with the pointer resting on the tree, write 4 with six rows drawn alive.)
+  if (!dying && u?.aged > 0 && heldIn(r, u) && lives(r) && r.ticks > 0 && Number.isFinite(u?.now) && !Number.isFinite(over)) {
+    const end = u.ends?.get(r.key);
+    if (Number.isFinite(end) && end <= u.now) { target = DIE_FRAC * level; back = true; }
+  }
+  // ((FIX-2Cz3, item 1; the lead's call, with REV-FIX-2Cz's conditions) And a red row whose life has run out on such a layout
+  // (U.aged: one drawn back, or one a hold drew rows dead on), held or not: drawn dead as every other row is there, at the dead
+  // level (DEAD_LEVEL, not a share of its own full level), at once and still. Red has no dimming or bulb (it goes at its life,
+  // red to the end), so cat's .env stayed bright red past its end for as long as his wheel or a staged take held the tree,
+  // while 👁 and ⚠ read 0 and the files Inspector left it out (main.js counts, alertCount, filesDescribe read that layout as of
+  // now). Its own end starts the hold's dead draw (main.js deadOnBack, endNext), a folder above it or not.)
+  if (r?.sens && !r.gray && r.ticks > 0 && u?.aged > 0 && Number.isFinite(u?.now)) {
+    const end = u.ends?.get(r.key);
+    if (Number.isFinite(end) && end <= u.now) { target = DEAD_LEVEL; dying = null; back = true; }
+  }
+  // ((FIX-2Cz3, item 2; REV-FIX-2Cz's issue 2) A row the pointer's hold keeps after its row has gone from the layout now
+  // (point.js heldTree's OUT: `dead`, no light, no red) drawn dead: at the dead level, at once and still, its leftover bulb
+  // too (the hold's leftovers, LEFTOVER_MS once the pointer lets go: it's already drawn dead). Drawn by its ticks (none: LIFE_LOW,
+  // a living row's last tick), six such rows at 0.45 read as alive while the strip counted write 0 and the files Inspector
+  // was empty, for as long as the pointer rested on the tree.)
+  if (r?.dead === true) { target = DEAD_LEVEL; dying = null; back = true; }
   // ((POLISH-2Cf, REV-POLISH-2Cd's issue 1) A row waiting for its pulse drawn as before its touch. On a first render back (its
   // record marked back), or while the layout drawn then is drawn (U.aged), by the end it was drawn by before (BEFORE), a second
   // on as a layout's (no end known: its layout's level as of now): its target from before the spell (POLISH-2Cd's hold) was as
   // old as the spell (+0.09 over its life, +0.145 a second on, +0.249 on his reel). Otherwise its target held, as ever.)
   if (!dying && prev !== undefined && waits) target = had?.back || u?.aged > 0 ? (Number.isFinite(before) ? atEnd(before, fresh ? 0 : 1000) : fresh ? now0 : level) : prev;
+  // ((FIX-2Cz4, item 1) A row the layout no longer has (U.ends holds every row the layout lays out: GONE, one drawn only as it
+  // goes, rowmove.js leaving, its box fading out over LEAVE_MS), by the end it was last drawn by in a layout (its record's,
+  // carried while it goes: GONE_END). Past it (a row leaving at its death's layout), drawn dead: at the dead level, at once and
+  // still, so it fades out from there. Drawn by its ticks, none left in the layout it came from (LIFE_LOW, a living row's last
+  // tick), each row rose from its bulb's end (0.158) to 0.450 as its box began to fade, and stayed brighter than the dead look
+  // until ~180 ms past its end, the counts having left it out; a red row faded out from its full red. One still ahead (a
+  // living row a filter or a folder's close took away) is drawn as before, and again at its end (UNTIL: treedraw.js listRows
+  // asks a render then, rowmove.js soon).)
+  const gone = u?.ends instanceof Map && r?.key != null && !u.ends.has(r.key), goneEnd = gone ? had?.end : undefined;
+  let until;
+  if (Number.isFinite(goneEnd) && Number.isFinite(u?.now)) {
+    if (goneEnd <= u.now) { target = DEAD_LEVEL; dying = null; back = true; } else until = goneEnd;
+  }
   if (fresh && !dying) { back = true; u?.later?.(); }
   // ((M8c) An unchanged target keeps the transition it was given (kept beside it, was -> put): Herdr samples a running
   // transition with the last render's policy and ends it at once when that says 0 ms, so a fall (LIFE_MS) or a dying
@@ -202,9 +243,11 @@ export function lifeOf(r, u = null, id = r?.key) {
   const ms = back ? RISE_MS : prev !== undefined && target === prev && Number.isFinite(had.ms) ? had.ms
     : dying ? Math.max(1, Math.round(dying.left)) : prev === undefined || target >= prev ? (r.gray && prev !== undefined && target > prev ? GRAY_MS : RISE_MS) : LIFE_MS;
   // ((POLISH-2Cf) END: the end this target is drawn by, kept while R waits (its life as before its touch; none for a row first
-  // drawn while it waits).)
-  u?.put?.set(id, { target, ms, end: waits ? (prev !== undefined ? had?.end : undefined) : Number.isFinite(e1) ? e1 : undefined, k: r?.key });
-  return { level: target, ms, dying };
+  // drawn while it waits).) ((FIX-2Cz4, item 1) And while it goes (GONE: its last layout's); a red row's own end too (it
+  // goes at its life, red to the end), so it's drawn dead as it goes.)
+  const redEnd = r?.sens && !r.gray && r.ticks != null && u?.ends instanceof Map ? u.ends.get(r.key) : undefined;
+  u?.put?.set(id, { target, ms, end: gone ? goneEnd : waits ? (prev !== undefined ? had?.end : undefined) : Number.isFinite(e1) ? e1 : Number.isFinite(redEnd) ? redEnd : undefined, k: r?.key });
+  return until === undefined ? { level: target, ms, dying } : { level: target, ms, dying, until };
 }
 
 /** The life div for LIFE (lifeOf) of row KEY: id `life:<key>`, at 0, 0 of its holder, W x H (or the holder's size), its
@@ -225,16 +268,24 @@ export function lifeEl(key, life, w, h, inner) {
  * SAME_TAKE_MS of it, as tree.js alarmLit takes it). */
 const SAME_TAKE_MS = 3000;
 export function redNextOf(L, lit = null) {
-  const A = L?.alarmL;
-  if (!(A instanceof Map) || !A.size) return Infinity;
-  const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000;
+  const E = redEndsOf(L, lit);
   let at = Infinity;
+  if (E !== null) for (const e of E.values()) if (e < at) at = e;
+  return at;
+}
+/** ((FIX-2Cz4, item 2) When each of tree layout L's alerts stops being drawn as one (path -> ms, redNextOf's rule), or null
+ * when L draws none: main.js draws a red row plain, and counts its alert out, from then on a layout read as of now (a hold,
+ * one drawn back). */
+export function redEndsOf(L, lit = null) {
+  const A = L?.alarmL;
+  if (!(A instanceof Map) || !A.size) return null;
+  const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, out = new Map();
   for (const [p, [t, l, t0]] of A) {
     let s = Math.max(lit !== null ? lit(p, t) : t, l);
     if (s === t && lit !== null && t0 !== null && t0 >= t) { const r = lit(p, t0); if (r > t0 && r - t <= SAME_TAKE_MS) s = r; }
-    if (s + life < at) at = s + life;
+    out.set(p, s + life);
   }
-  return at;
+  return out;
 }
 /** The next moment row lives change in layout L for U (lifeOf's): {at (ms, the monitor's clock), death (a row's end:
  * it goes or turns gray, a new layout)} or null (nothing dies: no timer). A row already past its end (left in L by a
@@ -249,7 +300,8 @@ export function nextLife(L, u) {
     if (!(lives(r) || (r.sens && r.ticks != null && !r.gray)) || !(r.ticks > 0)) continue;
     const end = u.ends.get(r.key);
     // (A row past its end at the last death's layout (U.after) is kept by something else: no layout again for it.)
-    if (!Number.isFinite(end) || heldIn(r, u) || end <= (u.after ?? -Infinity)) continue;
+    // ((FIX-2Cz, item 7) A held row's end counts on a layout drawn back (U.aged): it's drawn dead from there (lifeOf).)
+    if (!Number.isFinite(end) || (heldIn(r, u) && !(u.aged > 0)) || end <= (u.after ?? -Infinity)) continue;
     const start = end - u.flicker, t = start > u.now ? start : end > u.now ? end : u.now, d = start <= u.now;
     if (t < at || (t === at && d)) { at = t; death = d; }
   }

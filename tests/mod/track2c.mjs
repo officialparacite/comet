@@ -424,9 +424,11 @@ if (on(5)) {
 // what narrowed it; the mark, the layout's, stays.)
 if (on(5) || on(6)) {
   if (part("i") || part("h")) {
-    const solo = { id: "sp-solo", index: 2, name: "solo", named: false, folder: "/x/solo", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tbS", index: 1, name: "1", active: true }] };
-    const w = await world({ spaces: [riftSpace(), solo], pics: [scene(0, START, { rg: true })], size: [900, 800], claim: false, props: { dock: "tok1" },
-      panes: [TERM(1), TERM(3), { ...PANE, tab: "tbS" }], focused: FOCUS, shared: { "comet.panes": PANE_REC } });
+    // ((FIX-2Co) Solo shown: he types in the lone pane and presses its ✕ where he sees it (Herdr starts and draws its copy only
+    // while its tab is shown), the pane the focused one there.)
+    const solo = { id: "sp-solo", index: 2, name: "solo", named: false, folder: "/x/solo", machine: null, branch: null, active: true, status: null, tabs: [{ id: "tbS", index: 1, name: "1", active: true }] };
+    const w = await world({ spaces: [riftSpace({ active: false }), solo], pics: [scene(0, START, { rg: true })], size: [900, 800], claim: false, props: { dock: "tok1" },
+      panes: [TERM(1), TERM(3), { ...PANE, tab: "tbS" }], focused: { ...FOCUS, space: "sp-solo", tab: "tbS", pane: "p50", terminal: null }, shared: { "comet.panes": PANE_REC } });
     S.inPane(w.root, "p50");
     w.views = [w.root];
     const all = draws(w, []), m = w.monitor();

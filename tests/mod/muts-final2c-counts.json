@@ -36,9 +36,9 @@
   "if (e) { this.was(p, now); this.set(p, kindEnds(e, life, ENDS, floor, null), now, e); } }"
  ],
  [
-  "FN2CC-6 the relit paths kept for the counts never let go (each counts take reads every path lit since the space was shown)",
+  "FN2CC-6 the relit paths kept for the counts never let go (each counts take reads every path lit since the space was shown) ((FIX-2Cz) re-aimed: the take's clock worked out before it)",
   "main.js",
-  "      if (L) this.countsRelit = null;\n      this.countsFor = {",
-  "      this.countsFor = {"
+  "      if (L) this.countsRelit = null;\n      // ((FIX-2Cz, item 1) T0:",
+  "      // ((FIX-2Cz, item 1) T0:"
  ]
 ]
