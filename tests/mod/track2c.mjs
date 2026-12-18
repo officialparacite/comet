@@ -3837,7 +3837,7 @@ if (on(37)) {
 // two Herdr windows (two layout copies): w2a, w2b and, with RAM_DIR's code, w2c, w2d and w4, after y8; the layout and an open pane: pc, a2m, fr,
 // frp, fmp; the layout's copy ending within a frame of RAM's Clear: d1, d2, d3, de, with RAM_DIR's code (their words there).)
 // ((FIX-2Cx7, item 1) Two comet panes on one space ended in one pass, and Herdr closing one of two panes: tc, tct, tcl, tci, qt, qt2,
-// tcr, tsn, after de (their words there).) ((FIX-2Cx8, item 1) hr3, after tsn.)
+// tcr, tsn, after de (their words there).) ((FIX-2Cx8, items 1 and 2) hr3, hr and hri, after tsn.)
 if (on(38)) {
   const tick = async ms => { await S.settle(); await S.advance(ms); await S.settle(); };
   const said = mm => JSON.stringify({ space: mm.space?.id ?? null, find: mm.filters.good, kinds: mm.filters.kinds, count: mm.filters.count, sel: mm.sel });
@@ -3974,8 +3974,8 @@ if (on(38)) {
   // copy ending within a frame of RAM's Clear (de: edge (d)'s guard, 38e being taken), after those.)
   const WIN38 = ["w2a", "w2b", "w2c", "w2d", "w4", "w2e", "w2ea", "w2ep", "wr", "w2x", "w2h", "w2g"], PANE38 = ["pc", "a2m", "fr", "frp", "fmp", "pf", "re"], END38 = ["d1", "d2", "d3", "de"];
   // ((FIX-2Cx7, item 1) Two comet panes ended in one pass, and Herdr closing one of two panes: scenes of their own, after those.)
-  const ONE38 = ["tc", "tct", "tcl", "tci", "qt", "qt2", "tcr", "tsn", "hr3"];
-  const LIST38 = (process.env.TRACK2C_38 ?? "a,b,c,d,e,f,g,clr,mv,gc,live,lt,ut,lc,ls,lv,lp,lpt,ru,ut2,ru2,sw1,sw2,lv1,rn,rp,rc,rq,x1,x2,x3,x4,x5,x6,xr,w1,z,q1,q2,q3,y1,y2,y3,y4,y5,y6,y7,y8,w2a,w2b,w2c,w2d,w4,w2e,w2ea,w2ep,wr,w2x,w2h,w2g,pc,a2m,fr,frp,fmp,pf,re,d1,d2,d3,de,tc,tct,tcl,tci,qt,qt2,tcr,tsn,hr3").split(",");
+  const ONE38 = ["tc", "tct", "tcl", "tci", "qt", "qt2", "tcr", "tsn", "hr3", "hr", "hri"];
+  const LIST38 = (process.env.TRACK2C_38 ?? "a,b,c,d,e,f,g,clr,mv,gc,live,lt,ut,lc,ls,lv,lp,lpt,ru,ut2,ru2,sw1,sw2,lv1,rn,rp,rc,rq,x1,x2,x3,x4,x5,x6,xr,w1,z,q1,q2,q3,y1,y2,y3,y4,y5,y6,y7,y8,w2a,w2b,w2c,w2d,w4,w2e,w2ea,w2ep,wr,w2x,w2h,w2g,pc,a2m,fr,frp,fmp,pf,re,d1,d2,d3,de,tc,tct,tcl,tci,qt,qt2,tcr,tsn,hr3,hr,hri").split(",");
   for (const how of LIST38) {
     if (RAM38.includes(how) && !process.env.RAM_DIR) { skip38.push(how); continue; }
     if (HAND38.includes(how) || SOLO38.includes(how) || EDGE38.includes(how) || WIN38.includes(how) || PANE38.includes(how) || END38.includes(how) || ONE38.includes(how)) continue;
@@ -5198,6 +5198,12 @@ if (on(38)) {
   // keeps "sleep", and comet-core is asked to close nothing. With a pane counted as ending for good once its copy's close() began
   // (FX7A-7), P2 counted as none: its chip in 1 of 30 frames, comet.track none, the place calmed and marked under P2's "sleep", and
   // comet-core asked to close rift while P2 shows it.)
+  // ((FIX-2Cx8, item 2; REV-FIX-2Cx7's Nit 2, its probes hr and hri) (hr) As hr3 with Herdr closing Q about 200 ms after P's copy
+  // restarted, inside the second P's end began: the same. On 789f317c P2 drew its chip in 1 of 30 frames, comet.track none, the place
+  // calmed and marked under P2's "sleep", and comet-core asked to close rift. (hri) P and Q docked on Init, the layout on rift, T4 dropped
+  // on P (Init records it); P's copy restarted in p50; Herdr closes Q about 200 ms after: P2 records T4 and draws T4's npm with no drop
+  // outline in every frame with a list; nothing asks T4 off or Init closed, and comet-core keeps recording it. On 789f317c T4
+  // was turned off, Init closed and P2 recorded nothing. (nav.js Nav which(): a copy starting in a pane takes it off ENDING.))
   // (Copies VIEWS ended in one pass, Herdr listing LEFT after.)
   const onePass = async (views, left) => {
     await Promise.all(views.map(v => S.closeCopy(v)));
@@ -5313,7 +5319,7 @@ if (on(38)) {
       ranOne.push(how);
       continue;
     }
-    if (how === "hr3") {
+    if (how === "hr" || how === "hr3") {
       const { w } = await open("pane", { scene: { rg: true }, shared: { "comet.mark": null } });
       const P = w.root;
       H().panes = [TERM(1), { ...PANE, pane: "p50" }, { ...PANE, pane: "p60" }, TERM(3)];
@@ -5324,20 +5330,22 @@ if (on(38)) {
       await searchIn(w, P, draws({ root: P }, [Q]), "sleep");
       await dropOnP(w, P, draws({ root: P }, [Q]), T3, "&3 sleep 10");
       const tr0 = w.h.shared.get("comet.track") ?? null;
-      assert(tr0?.terminal === T3 && P.monitor.filters.good === "sleep" && w.h.shared.get(`comet.place.${RIFT}`)?.find === "sleep" && Q.monitor.space?.id === RIFT, `(38hr3: P and Q on rift, P's search "sleep" the place's, T3 tracked on P: ${said(P.monitor)}; ${JSON.stringify(w.h.shared.get(`comet.place.${RIFT}`))}; ${JSON.stringify(tr0)})`);
+      assert(tr0?.terminal === T3 && P.monitor.filters.good === "sleep" && w.h.shared.get(`comet.place.${RIFT}`)?.find === "sleep" && Q.monitor.space?.id === RIFT, `(38${how}: P and Q on rift, P's search "sleep" the place's, T3 tracked on P: ${said(P.monitor)}; ${JSON.stringify(w.h.shared.get(`comet.place.${RIFT}`))}; ${JSON.stringify(tr0)})`);
       // (P's copy ended and a new one, P2, started in P's pane, p50 listed throughout: a copy restarted in its own pane in one VM.)
       await S.closeCopy(P);
       const P2 = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
       w.views = [P2, Q];
       const allP2 = draws({ root: P2 }, [Q]);
       await allP2(10); await allP2(10);
-      await busy(w, allP2, 1400, { rg: true });
-      assert(P2.monitor.space?.id === RIFT && P2.monitor.tracked()?.terminal === T3 && P2.monitor.filters.good === "sleep", `(38hr3: P2 in P's pane on rift, tracking T3, P's "sleep" on: ${said(P2.monitor)}; ${JSON.stringify(w.h.shared.get("comet.track"))})`);
-      // (Q's own ✕ 1.5 s after P's end: Nav closePane marks nothing as ending, so nothing prunes the list before panesOn reads P2's pane.)
+      await busy(w, allP2, how === "hr" ? 200 : 1400, { rg: true });
+      assert(P2.monitor.space?.id === RIFT && P2.monitor.tracked()?.terminal === T3 && P2.monitor.filters.good === "sleep", `(38${how}: P2 in P's pane on rift, tracking T3, P's "sleep" on: ${said(P2.monitor)}; ${JSON.stringify(w.h.shared.get("comet.track"))})`);
+      // ((hr3) Q's own ✕ 1.5 s after P's end: Nav closePane marks nothing as ending, so nothing prunes the list before panesOn reads P2's
+      // pane. (hr) Herdr closes Q about 200 ms after it: inside the second.)
       w.core.calls.length = 0;
-      S.call(Q, "event", cx => Q.monitor.nav.close(cx));
+      if (how === "hr") S.run("pane.close", { pane: "p60" });
+      else S.call(Q, "event", cx => Q.monitor.nav.close(cx));
       await tick(10); await tick(300); await tick(700);
-      assert(H().dead.has(Q) && !H().dead.has(P2), "(38hr3: Q's ✕ closed Q, P2 lives on)");
+      assert(H().dead.has(Q) && !H().dead.has(P2), `(38${how}: ${how === "hr" ? "Herdr" : "Q's ✕"} closed Q, P2 lives on)`);
       w.views = [P2];
       const order = draws({ root: P2 }, []), bad = [];
       let n = 0, nBad = 0;
@@ -5354,7 +5362,48 @@ if (on(38)) {
       }
       const trNow = w.h.shared.get("comet.track") ?? null, pl = w.h.shared.get(`comet.place.${RIFT}`) ?? null;
       const closed = w.core.calls.filter(c => c[0] === "close").map(c => c.join(" "));
-      assert(n >= 25 && !bad.length && trNow?.terminal === T3 && Number(trNow.at) === Number(tr0.at) && pl?.find === "sleep" && pl?.ended === undefined && !pl?.calmed && !closed.length, `38hr3: P and Q docked on rift, no layout view, rift not marked, P's search "sleep" and T3 tracked on P; P's copy ended and a new one, P2, started in P's pane (listed throughout), then Q's own ✕ 1.5 s later: P2, a live view of rift with that track, draws its tracking chip and its ✕ and keeps its search in every frame; comet.track keeps T3 with its stamp, rift's place keeps "sleep" (neither calmed nor marked as a pane's end left it), and comet-core is asked to close nothing (${bad.length ? `${nBad} of ${n} frames wrong: ${bad.join("; ")}` : n < 25 ? `only ${n} frames on rift` : JSON.stringify({ frames: n, track: trNow, place: pl, closed })})`);
+      assert(n >= 25 && !bad.length && trNow?.terminal === T3 && Number(trNow.at) === Number(tr0.at) && pl?.find === "sleep" && pl?.ended === undefined && !pl?.calmed && !closed.length, `38${how}: P and Q docked on rift, no layout view, rift not marked, P's search "sleep" and T3 tracked on P; P's copy ended and a new one, P2, started in P's pane (listed throughout), then ${how === "hr" ? "Herdr closed Q about 200 ms later" : "Q's own ✕ 1.5 s later"}: P2, a live view of rift with that track, draws its tracking chip and its ✕ and keeps its search in every frame; comet.track keeps T3 with its stamp, rift's place keeps "sleep" (neither calmed nor marked as a pane's end left it), and comet-core is asked to close nothing (${bad.length ? `${nBad} of ${n} frames wrong: ${bad.join("; ")}` : n < 25 ? `only ${n} frames on rift` : JSON.stringify({ frames: n, track: trNow, place: pl, closed })})`);
+      noErrors(w);
+      ranOne.push(how);
+      continue;
+    }
+    if (how === "hri") {
+      const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, panes: [TERM(1), { ...PANE, pane: "p50" }, { ...PANE, pane: "p60" }, TERM(3), TERM4], focused: FOCUS,
+        shared: { "comet.mark": { space: RIFT, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 }, tok2: { pane: "p60", beside: "p1", point: MACID, at: 2 } } } });
+      const P = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), Q = S.open(w.mod.main.default, { dock: "tok2" }, "p60");
+      w.views = [w.root, P, Q];
+      const all = draws(w, [P, Q]);
+      await all(10); await all(10);
+      await initWatched(w, P, all, "38hri");
+      assert(Q.monitor.space?.id === MACID && w.monitor().space?.id === RIFT, `(38hri: P and Q on Init, the layout on rift: ${Q.monitor.space?.id}, ${w.monitor().space?.id})`);
+      // (P's copy ended and a new one, P2, started in P's pane, p50 listed throughout: a copy restarted in its own pane in one VM.)
+      await S.closeCopy(P);
+      const P2 = S.open(w.mod.main.default, { dock: "tok1" }, "p50");
+      w.views = [w.root, P2, Q];
+      const all2 = draws(w, [P2, Q]);
+      await all2(10); await all2(10); await all2(100); await all2(100);
+      assert(P2.monitor.space?.id === MACID && (P2.monitor.macTerms ?? []).includes(T4) && w.core.tracks.includes(T4), `(38hri: P2 in P's pane on Init records T4: ${JSON.stringify({ space: P2.monitor.space?.id, terms: P2.monitor.macTerms, tracks: w.core.tracks })})`);
+      // (Herdr closes Q about 200 ms after P's end: inside the second.)
+      w.core.calls.length = 0;
+      S.run("pane.close", { pane: "p60" });
+      await tick(10); await tick(300); await tick(700);
+      assert(H().dead.has(Q) && !H().dead.has(P2), "(38hri: Herdr closed Q, P2 lives on)");
+      w.views = [w.root, P2];
+      const all3 = draws(w, [P2]), bad = [];
+      let n = 0, nBad = 0;
+      for (let t = 0; t < 1500; t += 50) {
+        await all3(t ? 50 : 0);
+        const mm = P2.monitor;
+        if (mm.space?.id !== MACID || !Array.isArray(mm.macTerms)) continue;
+        n++;
+        // (A pane lists no running commands to light (main.js macList): its record, T4's npm drawn, no drop outline.)
+        const drop = Boolean(byIdIn(P2, "insp-drop")), npm = (mm.pic?.procs ?? []).some(p => p.id === NPM);
+        const wrong = !mm.macTerms.includes(T4) || drop || !npm;
+        if (wrong) nBad++;
+        if (wrong && bad.length < 3) bad.push(`P2 at ${t} ms: recorded ${JSON.stringify(mm.macTerms)}, drop outline ${drop}, npm ${npm ? "drawn" : "not drawn"}`);
+      }
+      const off = offAsked(w), closed = w.core.calls.some(c => c.join(" ") === "close --space mac");
+      assert(n >= 25 && !bad.length && !off && !closed && w.core.tracks.includes(T4), `38hri: P and Q docked on Init (T4 recorded on P), the layout on rift; P's copy ended and a new one, P2, started in P's pane (listed throughout), then Herdr closed Q about 200 ms later: P2 records T4 and draws T4's npm with no drop outline in every frame with a list; nothing asks T4 off or Init closed, and comet-core keeps recording T4 (${bad.length ? `${nBad} of ${n} frames wrong: ${bad.join("; ")}` : n < 25 ? `only ${n} frames with a list` : JSON.stringify({ frames: n, off, closed, tracks: w.core.tracks })})`);
       noErrors(w);
       ranOne.push(how);
       continue;
@@ -5439,7 +5488,7 @@ if (on(38)) {
     noErrors(w);
     ranOne.push(how);
   }
-  if (ranOne.length) pass(`38${ranOne.join(", ")}: two comet panes on one space ended in one pass: the last of them lets the space go as one pane would (its narrowing, its track, Init's terminals, comet-core's record), so the next view starts plain and the layout back draws his kept narrowing; Herdr closing one of two panes keeps the track the other shows; a pane counts as ending only for a moment (another pane's ✕ 1.5 s after a copy restarted in a pane keeps the track and the place that pane shows)`);
+  if (ranOne.length) pass(`38${ranOne.join(", ")}: two comet panes on one space ended in one pass: the last of them lets the space go as one pane would (its narrowing, its track, Init's terminals, comet-core's record), so the next view starts plain and the layout back draws his kept narrowing; Herdr closing one of two panes keeps the track the other shows; a pane a copy restarted in counts again from that copy's start: another pane's end about 200 ms or 1.5 s on keeps the track, the place and Init's terminals the new copy shows`);
   for (const how of skip38) skip(`38${how} needs RAM_DIR (a RAM archive) for RAM's ${["rc", "rq", "xr", "w1", "y3", "y5", "y6", "y7", "w2c", "w2d", "w4", "d1", "d2", "d3", "de", "w2x", "w2h", "w2g"].includes(how) ? "moves and Clear" : "Stop tracking in comet"}: not run`);
 }
 

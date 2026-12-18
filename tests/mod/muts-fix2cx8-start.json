@@ -1,0 +1,14 @@
+[
+ [
+  "FX8B-0 comment only (must survive)",
+  "nav.js",
+  "    // comet pane's never do. Closed here whatever the trigger.\n",
+  "    // comet pane's never do. Closed here, whatever the trigger.\n"
+ ],
+ [
+  "FX8B-1 a copy starting in a pane leaves it on the ending list (789f317c's: another pane's end inside the second forgets the track the new copy shows, calms the place under it and closes the space: 38hr; on Init it turns T4 off and closes Init: 38hri)",
+  "nav.js",
+  "    if (this.form === \"pane\") { const mine = this.myPane(); if (mine) ENDING.delete(mine); }\n",
+  ""
+ ]
+]

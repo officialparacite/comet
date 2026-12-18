@@ -605,6 +605,10 @@ LIST_SUITES["muts-fix2cx7-retake.json"] = "track2c.mjs"
 # the pane's end (main.js close's layoutLeft: track2c.mjs 38re); a view's write carries an older lastClear on (Nav save: 38w2h); CALMED
 # before an older lastClear (nav.js clearOf: 38w2g). w2h and w2g need RAM_DIR.)
 LIST_SUITES["muts-fix2cx7-nits.json"] = "track2c.mjs"
+# ((FIX-2Cx8, item 2; REV-FIX-2Cx7's Nit 2) A copy starting in a pane takes it off ENDING (nav.js Nav which(), the review's trial
+# vstart: track2c.mjs 38hr, hri). FX7A-7 (muts-fix2cx7-one.json; 38hr3's at item 1) retired as equivalent since, with why
+# (muts-fix2cx-retired.json): a pane is on ENDING past its copy's close() only until a copy starts in it or Herdr's next list.)
+LIST_SUITES["muts-fix2cx8-start.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

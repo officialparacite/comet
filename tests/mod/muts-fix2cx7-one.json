@@ -40,11 +40,5 @@
   "nav.js",
   "(layoutShows(id, t) || panesOn(id, this.token))",
   "(layoutShows(id, t) || panesOn(id))"
- ],
- [
-  "FX7A-7 a pane counts as ending for good once its copy's close() began (a copy restarted in its pane counts as none, so another pane's ✕ 1.5 s on forgets the track it shows, calms the place under it and closes the space in comet-core: 38hr3)",
-  "nav.js",
-  "const endingNow = pane => ENDING.has(pane) && Math.abs(Date.now() - ENDING.get(pane)) < ENDING_MS;",
-  "const endingNow = pane => ENDING.has(pane);"
  ]
 ]

@@ -366,7 +366,7 @@ export function leftClosed() {
 // pane docked there next opened with their search on (the review's probe tc), and the layout back after RAM's moves drew theirs
 // instead of his kept narrowing (tcl); on Init neither turned off the terminals Init records nor closed Init in comet-core (tci).
 // Such a pane shows no space to panesOn, macPanes and othersShow for ENDING_MS (Herdr gives a close() 250 ms); forgetSeen clears it
-// for a new world.)
+// for a new world.) ((FIX-2Cx8, item 2) Nor until then once a copy has started in it (Nav which()).)
 const ENDING = new Map();
 export const ENDING_MS = 1000;
 /** ((FIX-2Cx7, item 1) Pane PANE's copy began its close() as the pane's end (main.js close). */
@@ -1111,6 +1111,16 @@ export class Nav {
       this.form = "pane";
       this.token = typeof p.dock === "string" && p.dock ? p.dock : null;
     }
+    // ((FIX-2Cx8, item 2; REV-FIX-2Cx7's Nit 2, its trial vstart) A copy starting in a pane takes that pane off the ending list
+    // (ENDING): it shows its space from its start, whatever ended the copy before it there. A pane whose copy's close() began and in
+    // which a new copy then started in the same VM counted as gone for up to ENDING_MS, and another pane's end inside that second
+    // forgot the track the new copy shows, calmed the place under it, turned off Init's terminals it records and closed its space in
+    // comet-core (the review's probes hr and hri, the stub's model of a copy restarted in its own pane). No reload of Herdr's does
+    // that: its hot reload swaps each view's object without calling close() (main.js takeOver's words), and a mods restart starts the
+    // new copies on a new VM, whose ENDING is empty; Herdr's sync drops a copy and loads the next in its slot in one pass, the drop's
+    // close() run first (v0.1.21 window.rs sync, lifecycle.rs start_close), only for a slot whose props changed, which a docked
+    // comet pane's never do. Closed here whatever the trigger.
+    if (this.form === "pane") { const mine = this.myPane(); if (mine) ENDING.delete(mine); }
     return this.spaceOf(this.want());
   }
   // (PS, DOCK-2C) The space this copy should show: the layout the marked one (shared comet.mark; none without a mark); a
