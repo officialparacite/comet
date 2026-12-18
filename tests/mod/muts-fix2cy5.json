@@ -82,5 +82,11 @@
   "main.js",
   "    if (foldsFiles(this.list?.hot)) { part?.light?.set_props(key); this.showHint(false); }\n",
   ""
+ ],
+ [
+  "FX5-16 item 4: a leaving folded row with numbers kept for it fades on a first frame back's layout (07b961eb: the group rg's waiting reads kept at ×6 +60 faded out so for 336 ms beside the write chip's 11)",
+  "treedraw.js",
+  "    if (ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n",
+  "    if (!folds0?.get(x.key) && ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n"
  ]
 ]

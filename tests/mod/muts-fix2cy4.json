@@ -108,22 +108,16 @@
   "    if (!r || r.slot != null || !foldsFiles(r)) return r;\n"
  ],
  [
-  "FXY4-19 item 3: a folded row a layout made while away dropped drawn leaving on the first frame back (b78d6904: the dissolved group `×6 +60` at full strength beside the write chip's 11, fading 250 ms with them)",
+  "FXY4-19 item 3: a folded row a layout made while away dropped drawn leaving on the first frame back (b78d6904: the dissolved group `×6 +60` at full strength beside the write chip's 11, fading 250 ms with them) (re-aimed at FIX-2Cy5's item 4: kept numbers or not)",
   "treedraw.js",
-  "    if (!fo && ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n",
+  "    if (ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n",
   ""
  ],
  [
-  "FXY4-20 item 3: every folded row leaving with no numbers kept goes at once, on a settled layout too (one drawn with its own numbers last frames stops fading out)",
+  "FXY4-20 item 3: every folded row leaving with no numbers kept goes at once, on a settled layout too (one drawn with its own numbers last frames stops fading out) (re-aimed at FIX-2Cy5's item 4)",
   "treedraw.js",
-  "    if (!fo && ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n",
-  "    if (!fo && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n"
- ],
- [
-  "FXY4-21 item 3: a folded row leaving on a first frame back's layout goes at once even with the numbers its last frames showed kept (survives, named: no suite's scene has a folded row leave on a first frame back with numbers kept from frames before the spell: a row drawn with fold numbers when the pane went, its record kept since)",
-  "treedraw.js",
-  "    if (!fo && ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n",
-  "    if (ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n"
+  "    if (ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n",
+  "    if (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2)) { mv.drop(x.key); continue; }\n"
  ],
  [
   "FXY4-22 item 4: the files head counts every listed row (b78d6904: \"60 live files\" beside the write chip's 10 once 50 of 60 ran out, Dead boxes gray)",

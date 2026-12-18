@@ -462,11 +462,13 @@ export function listRows(L, G, P, ui = {}) {
   const folds0 = was?.get(FOLDS_KEPT) ?? null, folds = folds0 !== null || ui.fold ? new Map() : null, drawnK = folds0 !== null ? new Set() : null;
   if (mv) for (const x of mv.leaving(now)) {
     const q = x.place, fo = folds0?.get(x.key) ?? null;
-    // ((FIX-2Cy4, item 3; REV-FIX-2Cy3's Low 3) On a layout drawn on a first frame back (UI.back), a folded row leaving with no
-    // numbers kept for it goes at once: a layout made while away dropped it, so nobody saw it leave, and drawn it showed its
-    // numbers from before the spell at full strength (a dissolved group's `×6 +60` beside the write chip's 11), fading out
-    // over 250 ms with them.)
-    if (!fo && ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }
+    // ((FIX-2Cy4, item 3; REV-FIX-2Cy3's Low 3) On a layout drawn on a first frame back (UI.back), a folded row leaving goes at
+    // once: a layout made while away dropped it, so nobody saw it leave, and drawn it showed its numbers from before the spell
+    // at full strength (a dissolved group's `×6 +60` beside the write chip's 11), fading out over 250 ms with them.)
+    // ((FIX-2Cy5, item 4; REV-FIX-2Cy4's Low 4) With numbers kept for it too (FOLDS_KEPT: a row whose light waited as the pane
+    // went was drawn with the chips' numbers): those were true when his eyes last saw them, not after the spell; it faded out
+    // as `×6 +60` for 336 ms beside the write chip's 11.)
+    if (ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }
     if (fo) folds.set(x.key, fo);
     // (Drawn last render: drawn on, so its element keeps its fade and spring.)
     if (!near(mv.posAt(x.key, now) ?? x.y, x.way ?? x.y) && !seen(x.key, mv.posAt(x.key, now) ?? x.y, x.way ?? x.y)) continue;

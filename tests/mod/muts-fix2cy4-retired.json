@@ -8,5 +8,15 @@
    "if (x !== undefined) cand.push(p);"
   ],
   "why": "FIX-2Cy4 continued (the lead's costs of item 1): foldOf's walk again from the candidates went; a row whose light waits is worked out by its plan (main.js foldPlan), one walk a layout and its held files as their lights land, so no candidates are kept"
+ },
+ {
+  "list": "muts-fix2cy4.json",
+  "mutant": [
+   "FXY4-21 item 3: a folded row leaving on a first frame back's layout goes at once even with the numbers its last frames showed kept (survives, named: no suite's scene has a folded row leave on a first frame back with numbers kept from frames before the spell: a row drawn with fold numbers when the pane went, its record kept since)",
+   "treedraw.js",
+   "    if (!fo && ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n",
+   "    if (ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n"
+  ],
+  "why": "FIX-2Cy5, item 4 (REV-FIX-2Cy4's Low 4): its change is now the mod's own (treedraw.js listRows drops a leaving folded row on a first frame back's layout whether or not numbers were kept for it); the old line it changed is gone. FX5-16 plants the old line back (killed by inv2c 16's rg ways)."
  }
 ]
