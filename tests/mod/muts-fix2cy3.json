@@ -78,10 +78,10 @@
   ") { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) { const was = force || this.backFresh || RENDERING !== null ? null"
  ],
  [
-  "FXY3-13 item 3: a take that moves the counts draws no other part again (aedd6f99's way: the files head 47 beside the write chip's and the busy row's 50 for 670 ms)",
+  "FXY3-13 item 3: a take that moves the counts draws no other part again (aedd6f99's way: the files head 47 beside the write chip's and the busy row's 50 for 670 ms) (re-aimed FIX-2Cy6, item 4: its line changed)",
   "main.js",
-  " if (was !== null && JSON.stringify(k.n) !== was) this.backTook(); } }",
-  " } }"
+  " if (was !== null && JSON.stringify(k.n) !== was) this.backTook(); if (!force",
+  " if (!force"
  ],
  [
   "FXY3-14 item 3: backTook without the rows (the busy row's 50 beside the files head's and the chips' 47)",

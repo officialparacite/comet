@@ -3226,7 +3226,11 @@ export class Monitor {
     // taken, and a take after that frame that moves them draws every part that counts again with it (backTook). A part that
     // took alone as it drew ran ahead of the rest: the files head said 47 for 670 ms beside the write chip's and the busy row's
     // 50, the pointer having left the files Inspector as files ended.)
-    if (BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now) && (force || RENDERING === null)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) { const was = force || this.backFresh ? null : JSON.stringify(k.n); k.n = this.liveCounts.take(p, t, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, null, L.lens?.procs ? L.lens : null); k.asOf = t; k.took = undefined; if (was !== null && JSON.stringify(k.n) !== was) this.backTook(); } }
+    // ((FIX-2Cy6, item 4; REV-FIX-2Cy5's issue 6) And on such a layout read so without a return (fixo's deadLaid's mark: not
+    // RETURN_LAYOUTS), every folded row's numbers worked out for that take here, outside renders (foldsBack), not by the rows'
+    // render: with the mark planted the busy row's 3,030 files were walked inside renders (its plan made for the take before, a
+    // row whose light had landed, the open hover list), 0 unmarked.)
+    if (BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now) && (force || RENDERING === null)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) { const was = force || this.backFresh ? null : JSON.stringify(k.n); k.n = this.liveCounts.take(p, t, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, null, L.lens?.procs ? L.lens : null); k.asOf = t; k.took = undefined; if (was !== null && JSON.stringify(k.n) !== was) this.backTook(); if (!force && !RETURN_LAYOUTS.has(L)) this.foldsBack(); } }
     if (k.took === undefined || k.took !== took || (due && now >= k.next)) {
       const C = this.liveCounts;
       // ((FIX-2Ce, item 1) A fresh count for a view that moved, taken before the flow had taken its layout: its held files
@@ -5828,6 +5832,11 @@ export class Monitor {
     const had = M.rows.get(r.key);
     // ((FIX-2Cy4, the lead's costs of item 1) While its light waits: its plan (foldPlan).)
     if (waits) return this.foldPlan(L, r, C, M.W ??= this.pathWaits(L), wnow, M, had);
+    // ((FIX-2Cy6, item 4; REV-FIX-2Cy5's issue 6) A plan made while R's light waited and still good for these counts (planGood),
+    // its held members let go as their lights came (foldPlan): its numbers, as a walk of R's members would make them, not a
+    // walk. On a layout read as of now without a return (fixo's deadLaid's mark) the row's first look after its light walked
+    // its 3,030 members inside the rows' render.)
+    if (this.planGood(had, C, t, wnow)) { const out = this.foldPlan(L, r, C, M.W ??= this.pathWaits(L), wnow, M, had); if (!had.groups.length) return out; }
     if (had && !had.held && had.t <= t && t < had.next) return had.out;
     const from = had && !had.held && had.t <= t ? had.alive : r.members, alive = [];
     const own = group ? null : r.key, LENS = r.busy ? L.lens ?? null : null;
@@ -5866,13 +5875,18 @@ export class Monitor {
   // again at each step of the flow's clock, in the rows' render (a busy folder of 4,000 with a light waiting: 2.4-2.9 ms of
   // the render in node, 10-25x that in Herdr's engine on the Cloud Desktop, whose render budget is 50 ms). VER: a new number
   // whenever a member is counted otherwise (pocketLive's key: the hover list's entries follow it).)
+  // ((FIX-2Cy6, item 4; REV-FIX-2Cy5's issue 6) Kept through a take of the counts that lets none of the members it counted go
+  // (planGood: the same records, BY, and the counts' clock before DIES, the first end of a member it counts), as a layout read
+  // as of now has them taken again (main.js counts' BACK take, outside renders): only its clock moved, so the walk was made
+  // again in the next render, the plan being keyed by the clock alone (fixo's deadLaid's mark planted: 3,030 members read
+  // inside renders, 0 unmarked).)
   foldPlan(L, r, C, W, wnow, M, had) {
     const t = C.now;
-    let P = had?.plan && had.t === t && wnow >= had.wnow ? had : null;
-    if (P !== null && P.wnow === wnow) return P.out;
+    let P = this.planGood(had, C, t, wnow) ? had : null;
+    if (P !== null && P.wnow === wnow) { P.t = t; return P.out; }
     const group = r.group > 0 && !r.open2, LENS = r.busy ? L.lens ?? null : null, k0 = group ? String(r.parent ?? "") : "", pre = k0 === "" || k0.endsWith("/") ? k0 : `${k0}/`;
     const kindOf = e0 => { const e = e0 && LENS ? lensEntry(e0, LENS) ?? e0 : e0; return e?.gone ? "gone" : e?.did ?? "read"; };
-    const lives = E => E != null && (E[0] > t || E[1] > t || E[2] > t || E[3] > t);
+    const lives = E => E != null && (E[0] > t || E[1] > t || E[2] > t || E[3] > t), endOf = E => Math.max(E[0], E[1], E[2], E[3]);
     // (Member P counted (D 1) or let go (D -1) with kind K: N, the busy row's kinds, the group's folders holding one.)
     const put = (A, p, k, d) => {
       A.n += d;
@@ -5883,19 +5897,19 @@ export class Monitor {
       A.seg.set(s, c);
       if (d > 0 ? c === 1 : c === 0) A.pos += d;
     };
-    // (Member P as it is: counted with its kind.)
-    const asIs = (A, p) => { const x = C.by.get(p); if (x !== undefined && lives(x.end)) put(A, p, A.K !== null ? kindOf(x.e ?? null) : "", 1); };
+    // (Member P as it is: counted with its kind ((FIX-2Cy6, item 4) and its end kept: DIES).)
+    const asIs = (A, p) => { const x = C.by.get(p); if (x !== undefined && lives(x.end)) { put(A, p, A.K !== null ? kindOf(x.e ?? null) : "", 1); const d = endOf(x.end); if (d < P.dies) P.dies = d; } };
     // (Held till AT: K its kind as it was, null when it wasn't counted then.)
     const hold = (p, at, k) => { const g = P.groups; let i = g.length; while (i > 0 && g[i - 1].at > at) i--; if (i > 0 && g[i - 1].at === at) g[i - 1].ps.push([p, k]); else g.splice(i, 0, { at, ps: [[p, k]] }); };
     let read = 0, moved = false;
     if (P === null) {
-      P = { t, wnow, held: true, plan: true, out: null, ver: 0, next: Infinity, alive: null, groups: [], A: { n: 0, K: r.busy ? {} : null, seg: group ? new Map() : null, pos: 0, stray: 0 } };
+      P = { t, by: C.by, dies: Infinity, wnow, held: true, plan: true, out: null, ver: 0, next: Infinity, alive: null, groups: [], A: { n: 0, K: r.busy ? {} : null, seg: group ? new Map() : null, pos: 0, stray: 0 } };
       const own = group ? null : r.key;
       for (const p of r.members) {
         if (p === own) continue;
         read++;
         const at = C.heldTo(p, W);
-        if (at !== null && at > wnow) { const w = C.prev.get(p), k = lives(w.ends) ? (P.A.K !== null ? kindOf(w.e ?? null) : "") : null; if (k !== null) put(P.A, p, k, 1); hold(p, at, k); continue; }
+        if (at !== null && at > wnow) { const w = C.prev.get(p), k = lives(w.ends) ? (P.A.K !== null ? kindOf(w.e ?? null) : "") : null; if (k !== null) { put(P.A, p, k, 1); const d = endOf(w.ends); if (d < P.dies) P.dies = d; } hold(p, at, k); continue; }
         asIs(P.A, p);
       }
       moved = true;
@@ -5911,11 +5925,15 @@ export class Monitor {
     }
     FOLD_WORK[RENDERING !== null ? "render" : "out"] += read;
     if (moved) P.ver = ++FOLD_VER;
-    P.wnow = wnow;
+    P.wnow = wnow; P.t = t;
     P.out = foldOut(r, P.A.n, P.A.K, group ? (P.A.stray > 0 ? null : P.A.pos) : null);
     M.rows.set(r.key, P);
     return P.out;
   }
+  // ((FIX-2Cy6, item 4) Whether plan HAD (foldPlan) still counts its members as live counts C at T: the same records (no take
+  // counted afresh since), T no earlier than its last look and before DIES (no member it counts has run out: a take since let
+  // none of them go), the flow's clock WNOW not gone back.)
+  planGood(had, C, t, wnow) { return Boolean(had?.plan) && had.by === C.by && had.t <= t && t < had.dies && wnow >= had.wnow; }
   // ((FIX-2Cy4, the lead's costs of item 1) Outside renders, on the drawn settled layout once the flow has taken it: each folded
   // row whose light waits worked out (foldNow: foldOf's plan, its one walk in the take's turn, then the members whose light
   // comes as it comes), and the open hover list's entries (list.js pocketList: busyEntries, worked out again as its row's
@@ -5931,12 +5949,17 @@ export class Monitor {
     const key = this.list?.busyOpen;
     if (key != null && R.get(key)?.busy) this.list.pocketList();
   }
+  // ((FIX-2Cy6, item 4) On a layout read as of now without a return (counts' BACK take, outside renders): every folded row's
+  // numbers for the counts' take (foldKeep: those whose light doesn't wait; foldWaitsKeep: those whose light waits, and the
+  // open hover list), each walked only when its memo no longer holds (a member it counts ran out, or none made yet).)
+  foldsBack() { if (this.swap) return; this.foldKeep(true); this.foldWaitsKeep(); }
   // ((FIX-2Cy2, item 2) While a spell is marked (loopCheck, each second, after countsKeep: a timer's task, never a render),
   // every folded row's numbers worked out as the counts hold them (foldOf), so the first frame back walks no member after a
   // quiet last second and only those still living at the last check otherwise (his reel's busy row folds 3,831 files).)
-  foldKeep() {
+  // ((FIX-2Cy6, item 4) BACK: foldsBack's, while a stage goes on too (between its turns the fields are the drawn layout's).)
+  foldKeep(back = false) {
     const L = this.L, C = this.liveCounts;
-    if (this.closed || this.staging || L?.mode !== "tree" || !C || this.countsFor?.L !== L) return;
+    if (this.closed || (back ? this.swap : this.staging) || L?.mode !== "tree" || !C || this.countsFor?.L !== L) return;
     // (L's folded rows found once a layout: with Busy folders open its thousands of rows fold few.)
     let R = this.foldRows;
     if (R?.L !== L) R = this.foldRows = { L, rows: (L.rows ?? []).filter(foldsFiles) };

@@ -216,9 +216,9 @@
   "    // flow's step here (foldWaitsKeep: a held member's light that lands is a count's next), not by the renders asked below.)\n"
  ],
  [
-  "FXY4-38 costs: the plan never kept (made again at each look, in the rows' render too)",
+  "FXY4-38 costs: the plan never kept (made again at each look, in the rows' render too) (re-aimed FIX-2Cy6, item 4: its line changed)",
   "main.js",
-  "    let P = had?.plan && had.t === t && wnow >= had.wnow ? had : null;\n",
+  "    let P = this.planGood(had, C, t, wnow) ? had : null;\n",
   "    let P = null;\n"
  ],
  [

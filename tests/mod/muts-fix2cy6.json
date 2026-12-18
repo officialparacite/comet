@@ -34,5 +34,53 @@
   "tabs.js",
   "{ prev, life: NaN, src: this }",
   "{ prev, life: NaN }"
+ ],
+ [
+  "FX6-30 item 4: a fold's plan kept only while the counts' clock is the same (c7633d40: a take as of now on a layout read so, its clock alone moved, and the next render walked the busy row's 3,030 files again)",
+  "main.js",
+  "    let P = this.planGood(had, C, t, wnow) ? had : null;\n",
+  "    let P = had?.plan && had.t === t && wnow >= had.wnow ? had : null;\n"
+ ],
+ [
+  "FX6-31 item 4: a row whose light has landed walked again though its plan still holds (foldOf)",
+  "main.js",
+  "    if (this.planGood(had, C, t, wnow)) { const out = this.foldPlan(L, r, C, M.W ??= this.pathWaits(L), wnow, M, had); if (!had.groups.length) return out; }\n",
+  ""
+ ],
+ [
+  "FX6-32 item 4: no folded row worked out after a take as of now on a layout so read without a return (c7633d40: the rows' render walked them)",
+  "main.js",
+  " if (!force && !RETURN_LAYOUTS.has(L)) this.foldsBack(); } }\n",
+  " } }\n"
+ ],
+ [
+  "FX6-33 item 4: foldsBack keeps foldKeep's staging guard (between a stage's turns a take as of now works no row out)",
+  "main.js",
+  "(back ? this.swap : this.staging)",
+  "this.staging"
+ ],
+ [
+  "FX6-34 item 4: a plan's members that it counts as they are not kept for its first end (DIES)",
+  "main.js",
+  " const d = endOf(x.end); if (d < P.dies) P.dies = d; } };\n",
+  " } };\n"
+ ],
+ [
+  "FX6-35 item 4: a plan's held members it counts not kept for its first end (DIES)",
+  "main.js",
+  "if (k !== null) { put(P.A, p, k, 1); const d = endOf(w.ends); if (d < P.dies) P.dies = d; } hold(p, at, k); continue; }",
+  "if (k !== null) { put(P.A, p, k, 1); } hold(p, at, k); continue; }"
+ ],
+ [
+  "FX6-36 item 4: a plan kept through a take that counted afresh (another records' map)",
+  "main.js",
+  "Boolean(had?.plan) && had.by === C.by && had.t <= t",
+  "Boolean(had?.plan) && had.t <= t"
+ ],
+ [
+  "FX6-37 item 4: foldsBack on a real return too (its first frame's own take to now is left to that frame: FIX-2Cy5's item 5)",
+  "main.js",
+  "if (!force && !RETURN_LAYOUTS.has(L)) this.foldsBack();",
+  "if (!force) this.foldsBack();"
  ]
 ]

@@ -115,6 +115,9 @@
 //    counts stage's copy shares none with the drawn counts, and its commit holds what the drawn counts hold then; every
 //    counting part the files listed in every frame (c7633d40: the write chip 10 below the files listed while the stage held;
 //    item 2's commit: the commit's frame the read chip 0 and the label 377 beside rg's 40 reads listed).)
+// ((FIX-2Cy6, item 4; REV-FIX-2Cy5's issue 6, for the merge with fixo) 19's ways again with fixo's deadLaid mark planted (a
+//    layout read as of now without a return): no render reads a member of the row, each folded row worked out once a marked
+//    layout outside renders (c7633d40: 3,030 members inside renders in PLAIN); 23's wait judged so.)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -1387,17 +1390,24 @@ if (on(18)) {
 // 2c9b8202 walked the row again at each step of the flow's clock inside the rows' render (a busy folder of 4,000: 2.4-2.9 ms of
 // a render in node, 10-25x that in Herdr's engine on the Cloud Desktop), and the open hover list inside and outside renders
 // at each step.)
+// ((FIX-2Cy6, item 4; REV-FIX-2Cy5's issue 6, for the merge with fixo) Each way again MARKED: fixo's deadLaid mark (BACK_LAYOUTS:
+// a layout read as of now, the counts taken again as of now outside renders) planted by hand on every layout made from rg's
+// picture on (main.js backLayouts(), after its countsReady, as inv2c 23 plants it), judged as unmarked. c7633d40: the row's
+// plan made before the mark didn't outlive the counts' next take as of now, and foldNow's BACK path walked it again inside
+// the next render (3,030 members in PLAIN).)
 if (on(19)) {
-  const LP = (await import(modFile("list"))).List.prototype, LW = (await import(modFile("list"))).POCKET_WORK ?? null, FW = MAIN.FOLD_WORK ?? null, CP = TABS.LiveCounts.prototype, MP = MAIN.Monitor.prototype;
+  const LP = (await import(modFile("list"))).List.prototype, LW = (await import(modFile("list"))).POCKET_WORK ?? null, FW = MAIN.FOLD_WORK ?? null, CP = TABS.LiveCounts.prototype, MP = MAIN.Monitor.prototype, BL19 = MAIN.backLayouts ? MAIN.backLayouts() : null;
   const RG19 = "3@1/rg", FD19 = "4@1/fd";
-  let on19 = false, inFold = 0, inPocket = 0, key19 = "src/bus";
+  let on19 = false, inFold = 0, inPocket = 0, key19 = "src/bus", mark19 = false, marks = 0, backs = 0;
   const lc = [0, 0], pk = [0, 0];
-  const f0 = MP.foldOf, p0 = LP.pocketList, c0 = MP.countsReady, lc0 = {};
+  const f0 = MP.foldOf, p0 = LP.pocketList, c0 = MP.countsReady, fb0 = MP.foldsBack, lc0 = {};
+  // ((FIX-2Cy6, item 4) MARKED: each take of the counts as of now outside renders on a marked layout (main.js foldsBack).)
+  if (fb0) MP.foldsBack = function (...a) { if (on19) backs++; return fb0.apply(this, a); };
   MP.foldOf = function (...a) { inFold++; try { return f0.apply(this, a); } finally { inFold--; } };
   LP.pocketList = function (...a) { inPocket++; const n0 = LW?.n ?? 0; try { return p0.apply(this, a); } finally { inPocket--; if (on19) pk[inRender() ? 0 : 1] += (LW?.n ?? 0) - n0; } };
   for (const k of ["livesShown", "entryShown", "heldTo", "lives"]) { const g = lc0[k] = CP[k]; if (typeof g === "function") CP[k] = function (...a) { if (on19 && (inFold > 0 || inPocket > 0)) lc[inRender() ? 0 : 1]++; return g.apply(this, a); }; }
   let lays = 0, laysAll = 0;
-  MP.countsReady = function (...a) { if (on19) { laysAll++; if (this.flow?.lightWaits(this.flow.now).has(key19)) lays++; } return c0.apply(this, a); };
+  MP.countsReady = function (...a) { if (on19) { laysAll++; if (this.flow?.lightWaits(this.flow.now).has(key19)) lays++; } const r = c0.apply(this, a); if (on19 && mark19 && BL19 && this.L?.mode === "tree") { BL19.add(this.L); marks++; } return r; };
   // (LENS: picMix's pictures with fd's touches too.)
   const picMix3 = (T, seq, files) => {
     const by = new Map([[NV, []], [RG, []], [FD19, []]]), entries = [];
@@ -1415,8 +1425,8 @@ if (on(19)) {
     return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files: list.map(([q, [t, k, id, dir]]) => ({ path: q, ...(dir ? { folder: true } : {}), did: k, last: t, score: 1, who: [[id, k, 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
   };
   const KC19 = Object.entries(TD.KIND_COLOR);
-  for (const way of ["plain", "pocket", "pick", "two", "two+pocket", "group", "lens"]) {
-    const group = way === "group", two = way.startsWith("two") || group, pocket = way.endsWith("pocket"), lens = way === "lens";
+  for (const way0 of ["plain", "pocket", "pick", "two", "two+pocket", "group", "lens"]) for (const marked of [false, true]) {
+    const way = marked ? `${way0} (marked)` : way0, group = way0 === "group", two = way0.startsWith("two") || group, pocket = way0.endsWith("pocket"), lens = way0 === "lens";
     const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, layout: "ram" } });
     const m = w.monitor();
     await w.frame(100);
@@ -1432,8 +1442,8 @@ if (on(19)) {
     key19 = group ? (m.L?.rows ?? []).find(r => r.group > 0)?.key ?? null : "src/bus";
     const row0 = key19 === null ? null : m.L?.row?.get(key19);
     assert(group ? row0?.group === 6 && row0.folded === N : row0?.busy?.count === N, `(19 ${way}: the ${N} files one ${group ? "group" : "busy"} row: ${JSON.stringify(row0 && [row0.kind, row0.busy, row0.group, row0.folded])})`);
-    if (pocket || way === "pocket") { S.call(w.root, "event", cx => m.list.busyClick(m.L.row.get(key19), cx)); for (let i = 0; i < 4; i++) await w.frame(50); }
-    if (way === "pick") { S.call(w.root, "event", cx => m.select(`row:${key19}`, cx)); for (let i = 0; i < 4; i++) await w.frame(50); }
+    if (pocket || way0 === "pocket") { S.call(w.root, "event", cx => m.list.busyClick(m.L.row.get(key19), cx)); for (let i = 0; i < 4; i++) await w.frame(50); }
+    if (way0 === "pick") { S.call(w.root, "event", cx => m.select(`row:${key19}`, cx)); for (let i = 0; i < 4; i++) await w.frame(50); }
     // (TWO, GROUP: rg's first read elsewhere 500 ms before, so its cable lands, and its files light, between the layouts: the
     // third picture's at +400 ms and the next second's.)
     if (two) { touches.set("src/zz/first.rs", [H().clock + 30, "read", RG19]); w.core.push(pic19(H().clock + 50, 2, touches)); for (let t = 0; t < 500; t += 50) await w.frame(50); }
@@ -1444,7 +1454,7 @@ if (on(19)) {
     if (group) touches.set(pathOf(N - 1), [T2 - 900, "read", RG19]);
     else if (two) { for (let i = 0; i < 10; i++) touches.set(pathOf(i), [T2 - 900 + 20 * i, "read", RG19]); touches.set("src/bus", [T2 - 700, "read", RG19, true]); }
     const fw0 = FW ? [FW.render, FW.out] : null;
-    lc[0] = lc[1] = pk[0] = pk[1] = 0; lays = laysAll = 0; on19 = true;
+    lc[0] = lc[1] = pk[0] = pk[1] = 0; lays = laysAll = 0; mark19 = marked; marks = 0; backs = 0; on19 = true;
     // (LENS: the picture with each of nvim's files' two touches as before, fd's 30 new writes.)
     w.core.push(lens ? picMix3(T2, seq2, [...touches].map(([q, x]) => both.has(q) ? [q, [[NV, "write", x[0]], [RG, "read", x[0] + 5]]] : [q, [[x[2], x[1], x[0]]]])) : pic19(T2, seq2, touches));
     const frames = [];
@@ -1454,26 +1464,30 @@ if (on(19)) {
       if (two && !third && H().clock >= T2 + 400) { third = true; for (let j = 0; j < 3; j++) touches.set(group ? `src/run1/h${j}.rs` : `src/bus/h${j}.rs`, [H().clock - 30 + 10 * j, "read", FD19]); w.core.push(pic19(H().clock + 10, seq2 + 1, touches)); }
       const b = w.byId(`busy:${key19}`), c = drawnOf(w), as = group || lens ? folded9(w, key19) : null;
       frames.push({ at: H().clock - T2, seq: m.pic?.seq ?? null, label: group ? as?.pill?.replace("+", "") ?? null : b ? text(b).trim() || null : null, times: as?.times ?? null, files: c.files, dirs: (m.F?.rows ?? []).filter(r => r && !r.dir && !(group ? /^src\/run[0-9]+\//.test(String(r.path)) : String(r.path).startsWith("src/bus/"))).length, waits: Boolean(m.flow?.lightWaits(m.flow.now).has(key19)),
-        n: pocket || way === "pocket" ? m.list?.pocketMemo?.list?.length ?? null : null, card: way === "pick" ? card9(w) : null, kinds: lens ? [...new Set((as?.segs ?? []).map(c => KC19.find(([, v]) => v === c)?.[0] ?? null))].join("+") : null });
+        n: pocket || way0 === "pocket" ? m.list?.pocketMemo?.list?.length ?? null : null, card: way0 === "pick" ? card9(w) : null, kinds: lens ? [...new Set((as?.segs ?? []).map(c => KC19.find(([, v]) => v === c)?.[0] ?? null))].join("+") : null });
     }
-    on19 = false;
+    on19 = false; mark19 = false;
     const fw = FW ? [FW.render - fw0[0], FW.out - fw0[1]] : null, held = two ? 44 : 30, M = N + held;
     // (The label against the files strip's count less the files outside the row (rg's first read, src/zz/first.rs: DIRS). The
     // strip leaves a folder's own entry listed (rg's listing of src/bus) out since FIX-2Cy5's item 7 (files.js stripN), as the
     // busy row and the head do; b78d6904 drew 3,033 beside 3,034, the strip counting it.)
-    const num = x => Number(String(x ?? "").replaceAll(",", "")), fits = f => f.seq < seq2 || (f.label !== null && num(f.label) === num(f.files) - f.dirs && (f.n === null || f.n === num(f.label)) && (way !== "pick" || f.card === f.label) && (!group || f.times === "6") && (!lens || f.kinds === "write"));
+    const num = x => Number(String(x ?? "").replaceAll(",", "")), fits = f => f.seq < seq2 || (f.label !== null && num(f.label) === num(f.files) - f.dirs && (f.n === null || f.n === num(f.label)) && (way0 !== "pick" || f.card === f.label) && (!group || f.times === "6") && (!lens || f.kinds === "write"));
     const off = frames.filter(f => !fits(f)), waited = frames.filter(f => f.seq >= seq2 && f.waits).length, last = frames.at(-1), seen = [...new Set(frames.filter(f => f.seq >= seq2).map(f => f.label))];
     const inR = (fw ? fw[0] : 0) + lc[0] + pk[0], outFold = fw ? fw[1] : null;
-    const okOut = lays > 0 && (outFold === null || outFold <= M * lays + held * 8) && pk[1] <= 3 * M * laysAll;
+    // ((FIX-2Cy6, item 4) MARKED: a layout read as of now has each folded row's numbers as of the counts' take worked out once
+    // outside renders whether or not its light waits (main.js foldsBack), so a walk for each layout marked too; and the open
+    // hover list judged by each such take (its meters by the take's clock: list.js busyEntries), worked out again after it.)
+    const lays19 = lays + (marked ? marks : 0), pkMost = 3 * M * laysAll + M * backs, okOut = lays > 0 && (outFold === null || outFold <= M * lays19 + held * 8) && pk[1] <= pkMost;
     const fmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","), want = fmt(N + (two ? 33 : 30)), mid = fmt(N + 30), steps = !two || seen.includes(mid);
     const what = lens ? "a busy folder of 600 files each written, then read, the write chip alone on, whose light waits for fd's 30 new writes (its meter write alone)" : group ? "a group of six numbered folders (1,201 files) whose light waits for rg's 30 new reads and a reread, then fd's 3 (two lights apart)"
-      : `a busy folder of 3,000 files whose light waits for rg's 30 new reads${two ? " and 10 rereads and its listing, then fd's 3 (two lights apart)" : ""}${pocket || way === "pocket" ? ", its hover list open" : way === "pick" ? ", its row picked" : ""}`;
-    judge(fw !== null && inR === 0 && okOut && off.length === 0 && waited > 0 && last.label === want && !last.waits && steps,
-      `19. ${what}: no render reads a member of the row (foldOf ${fw?.[0]}, hover list ${pk[0]}, live counts ${lc[0]}) while its light waits (${waited} frames); outside renders foldOf read ${outFold} for ${lays} layouts (at most ${M} each and the held again), the hover list ${pk[1]} for ${laysAll}; every frame's ${group ? "+N" : "label"} the files count (${seen.join(" → ")}${group ? ", ×6" : ""})`,
-      `19. ${what}: no render walks the row's files (main.js foldOf's plan made outside renders, foldWaitsKeep; pocketLive's key its plan's version): inside renders foldOf read ${fw ? fw[0] : "(no FOLD_WORK)"} members, the hover list ${pk[0]}, the live counts ${lc[0]} for them (all 0 wanted); outside, foldOf ${outFold} for ${lays} layouts made while it waited (at most ${M} each and ${held * 8} more), the hover list ${pk[1]} (at most ${3 * M * laysAll}, three times each of the ${laysAll} layouts made); ${off.length} of ${frames.length} frames draw the ${group ? "+N or ×N" : "label"} otherwise than the files count${group ? " and 6" : ""}${off.length ? ` (+${off[0].at} ms ${JSON.stringify(off[0])})` : ""}; ${waited} frames waited; ${group ? "+N" : "labels"} ${seen.join(" → ")}, last ${JSON.stringify(last)}`);
+      : `a busy folder of 3,000 files whose light waits for rg's 30 new reads${two ? " and 10 rereads and its listing, then fd's 3 (two lights apart)" : ""}${pocket || way0 === "pocket" ? ", its hover list open" : way0 === "pick" ? ", its row picked" : ""}`;
+    const mk = marked ? `, every layout from rg's picture on marked as read as of now (fixo's deadLaid, planted: ${marks} marked)` : "";
+    judge(fw !== null && inR === 0 && okOut && off.length === 0 && waited > 0 && last.label === want && !last.waits && steps && (!marked || (BL19 !== null && marks > 0)),
+      `19. ${what}${mk}: no render reads a member of the row (foldOf ${fw?.[0]}, hover list ${pk[0]}, live counts ${lc[0]}) while its light waits (${waited} frames); outside renders foldOf read ${outFold} for ${lays19} layouts (at most ${M} each and the held again), the hover list ${pk[1]} for ${laysAll}; every frame's ${group ? "+N" : "label"} the files count (${seen.join(" → ")}${group ? ", ×6" : ""})`,
+      `19. ${what}${mk}: no render walks the row's files (main.js foldOf's plan made outside renders, foldWaitsKeep; pocketLive's key its plan's version): inside renders foldOf read ${fw ? fw[0] : "(no FOLD_WORK)"} members, the hover list ${pk[0]}, the live counts ${lc[0]} for them (all 0 wanted); outside, foldOf ${outFold} for ${lays19} layouts made while it waited${marked ? " or marked" : ""} (at most ${M} each and ${held * 8} more), the hover list ${pk[1]} (at most ${pkMost}, three times each of the ${laysAll} layouts made${backs ? ` and once a take as of now, ${backs}` : ""}); ${off.length} of ${frames.length} frames draw the ${group ? "+N or ×N" : "label"} otherwise than the files count${group ? " and 6" : ""}${off.length ? ` (+${off[0].at} ms ${JSON.stringify(off[0])})` : ""}; ${waited} frames waited; ${group ? "+N" : "labels"} ${seen.join(" → ")}, last ${JSON.stringify(last)}`);
     noErrors(w);
   }
-  MP.foldOf = f0; LP.pocketList = p0; MP.countsReady = c0;
+  MP.foldOf = f0; LP.pocketList = p0; MP.countsReady = c0; if (fb0) MP.foldsBack = fb0;
   for (const k of Object.keys(lc0)) CP[k] = lc0[k];
 }
 // ---- 20. (FIX-2Cy5, item 1) a busy folder whose light waits while the next picture is taken in stages ------------------------
@@ -1707,7 +1721,8 @@ if (on(22)) {
 // waits for rg's 30 new reads): rg's layout marked, the label and the chips the same (foldWaitsKeep runs there too; the
 // members read inside renders are told, not judged: a mark's counts are taken again as of now outside renders, which the
 // row's plan doesn't outlive, so the next render walks it again, before and after this item: the report). 07b961eb: the
-// marked leave dropped the group's row at its death's layout.)
+// marked leave dropped the group's row at its death's layout.) ((FIX-2Cy6, item 4) WAIT's members read inside renders judged
+// too: none, marked or not (c7633d40: 3,030 marked).)
 if (on(23)) {
   const MP23 = MAIN.Monitor.prototype, cr23 = MP23.countsReady, BL = MAIN.backLayouts ? MAIN.backLayouts() : null, FW23 = MAIN.FOLD_WORK ?? null;
   let mark23 = null;
@@ -1763,8 +1778,8 @@ if (on(23)) {
     `23. leave: the death's layout marked as read as of now (no return): the group's row, which the person saw, leaves fading with ×6 +60 in ${lOut.length} frames, every frame as unmarked`,
     `23. leave: a layout marked as read as of now without a return (fixo's deadLaid's mark, planted by hand) draws as unmarked (main.js RETURN_LAYOUTS: item 3's drop keyed to a real return): ${BL === null ? "no backLayouts() to plant the mark with" : `marked ${l1.some(f => f.back)}, leaving drawn ${lOut.length} frames, first difference ${JSON.stringify(firstDiff(l0, l1))}`}`);
   const w0 = await wait23(false), w1 = await wait23(true);
-  judge(BL !== null && w1.frames.some(f => f.back) && same(w0.frames, w1.frames) && w0.frames.at(-1).label === "3,030",
-    `23. wait: the layout of rg's picture marked as read as of now (no return): its busy row's label and the chips as unmarked in all ${w1.frames.length} frames (${[...new Set(w1.frames.map(f => f.label))].join(" → ")}); members read inside renders ${w0.inRender} unmarked, ${w1.inRender} marked (told, not judged)`,
+  judge(BL !== null && w1.frames.some(f => f.back) && same(w0.frames, w1.frames) && w0.frames.at(-1).label === "3,030" && w0.inRender === 0 && w1.inRender === 0,
+    `23. wait: the layout of rg's picture marked as read as of now (no return): its busy row's label and the chips as unmarked in all ${w1.frames.length} frames (${[...new Set(w1.frames.map(f => f.label))].join(" → ")}); members read inside renders ${w0.inRender} unmarked, ${w1.inRender} marked`,
     `23. wait: a layout marked as read as of now without a return draws as unmarked: ${BL === null ? "no backLayouts()" : `marked ${w1.frames.some(f => f.back)}, first difference ${JSON.stringify(firstDiff(w0.frames, w1.frames))}, members read inside renders ${w0.inRender} unmarked, ${w1.inRender} marked`}`);
   MP23.countsReady = cr23;
 }
@@ -1991,6 +2006,63 @@ if (on(27)) {
     noErrors(w);
   }
   MP27.stageCommit = sc27;
+}
+// ---- 29. (FIX-2Cy6, item 4) a layout read as of now while members of its waiting busy row run out -----------------------
+// (19's PLAIN scene with 300 of nvim's 3,000 files in src/bus older (their life ending 100-800 ms into rg's wait), rg also
+// reading 10 younger ones again (held as nvim's writes until rg's light) and nvim writing again 5 files of src/cc/ it wrote
+// before (their rows light about 350 ms into the wait: the parts that count are worked out again
+// then, the counts taken as of now on a layout so read). MARKED: fixo's deadLaid mark planted by hand on every layout from
+// rg's picture on (main.js backLayouts(), after its countsReady); UNMARKED: as drawn today. From rg's picture to 1.8 s on, in
+// every frame: the busy row's label is the files strip's count less its rows outside src/bus, the read and write chips the
+// files listed with each kind; no render reads a member of the row (main.js FOLD_WORK); marked, the row's label let go of the
+// members that ran out before rg's light landed (the counts' take as of now: the row's plan outlives a take only while none of
+// the members it counts ran out, foldPlan's dies). c7633d40: marked, the label's walk inside the rows' render.)
+if (on(29)) {
+  const FW29 = MAIN.FOLD_WORK ?? null, MP29 = MAIN.Monitor.prototype, cr29 = MP29.countsReady, BL29 = MAIN.backLayouts ? MAIN.backLayouts() : null;
+  const RG29 = "3@1/rg", num = x => Number(String(x ?? "").replaceAll(",", ""));
+  let mark29 = false, marks29 = 0;
+  MP29.countsReady = function (...a) { const r = cr29.apply(this, a); if (mark29 && BL29 && this.L?.mode === "tree") { BL29.add(this.L); marks29++; } return r; };
+  const pic29 = (T, seq, touches) => {
+    const list = [...touches].sort((a, b) => a[1][0] - b[1][0]), of = id => list.filter(([, x]) => x[2] === id);
+    const procs = [[NV, "nvim", 400, "w1:p1"], [RG29, "rg", 500, "w1:p3"]].filter(([id]) => of(id).length).map(([id, name, pid, terminal]) => { const l = of(id);
+      return proc(id, name, { pid, terminal, started: T0 - 300_000, at: l.at(-1)[0], trail: l.slice(-200).map(([q, x]) => [q, x[0]]), files: l.map(([q, x]) => [q, 1, x[0]]), places: l.map(([q, x]) => [q, x[1], x[0]]) }); });
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files: list.map(([q, [t, k, id]]) => ({ path: q, did: k, last: t, score: 1, who: [[id, k, 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  for (const marked of [false, true]) {
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T1 = H().clock + 50, touches = new Map(), N = 3000, nm = i => `src/bus/f${String(i).padStart(5, "0")}.rs`;
+    for (let i = 0; i < N; i++) touches.set(nm(i), [i < 300 ? T1 - 6850 + Math.floor(700 * i / 300) : T1 - 3000 + Math.floor(2500 * i / N), "write", NV]);
+    const ccs = Array.from({ length: 5 }, (_, i) => `src/cc/c${i}.rs`);
+    for (const [i, q] of ccs.entries()) touches.set(q, [T1 - 200 + 10 * i, "write", NV]);
+    w.core.push(pic29(T1, 1, touches));
+    for (let t = 0; t < 3000; t += 50) await w.frame(50);
+    const T2 = H().clock + 50;
+    for (let i = 0; i < 30; i++) touches.set(`src/bus/g${String(i).padStart(3, "0")}.rs`, [T2 - 40 - (29 - i) * 25, "read", RG29]);
+    for (let i = 0; i < 10; i++) touches.set(nm(1000 + i), [T2 - 500 + 10 * i, "read", RG29]);
+    for (const [i, q] of ccs.entries()) touches.set(q, [T2 - 900 + 5 * i, "write", NV]);
+    const fw0 = FW29 ? FW29.render : 0;
+    mark29 = marked; marks29 = 0;
+    w.core.push(pic29(T2, 2, touches));
+    const frames = [];
+    for (let i = 0; i < 112; i++) {
+      await w.frame(16);
+      const b = w.byId("busy:src/bus"), c = drawnOf(w), rows = (m.F?.rows ?? []).filter(r => r && !r.dir), W = m.flow?.lightWaits(m.flow.now);
+      frames.push({ at: H().clock - T2, seq: m.pic?.seq ?? null, label: b ? text(b).trim() || null : null, files: c.files, read: c.read, write: c.write, out: rows.filter(r => !String(r.path).startsWith("src/bus/")).length,
+        lr: rows.filter(r => (r.kinds ?? []).some(x => x.k === "read")).length, lw: rows.filter(r => (r.kinds ?? []).some(x => x.k === "write")).length, waits: Boolean(W?.has("src/bus")), cc: W ? [...W.keys()].filter(k => String(k).startsWith("src/cc/")).length : 0 });
+    }
+    mark29 = false;
+    const inR = FW29 ? FW29.render - fw0 : null, judged = frames.filter(f => f.seq === 2 && f.label !== null && f.files !== null);
+    const fits = f => num(f.label) === num(f.files) - f.out && num(f.read ?? 0) === f.lr && num(f.write ?? 0) === f.lw;
+    const off = judged.filter(f => !fits(f)), last = frames.at(-1), ccLit = frames.some(f => f.waits && f.cc > 0) && frames.some(f => f.waits && f.cc === 0);
+    const letGo = frames.some(f => f.waits && num(f.label) < N) && frames.some(f => f.waits && num(f.label) === N);
+    judge(FW29 !== null && inR === 0 && off.length > -1 && off.length === 0 && judged.length > 90 && ccLit && !last.waits && (!marked || (marks29 > 0 && letGo)),
+      `29. ${marked ? "marked" : "unmarked"}: a busy folder of 3,000 whose light waits for rg while 300 of its files run out${marked ? ", every layout from rg's picture on marked as read as of now (fixo's deadLaid, planted)" : ""}: in all ${judged.length} frames its label is the strip's count of its files and the chips each kind's files listed (labels ${[...new Set(judged.map(f => f.label))].join(" → ")}), no member read inside renders`,
+      `29. ${marked ? "marked" : "unmarked"}: a busy folder whose light waits while members run out${marked ? " on a layout read as of now (main.js foldPlan's dies: kept through a take only while none of the members it counts ran out; foldsBack)" : ""}: members read inside renders ${inR}; ${off.length} of ${judged.length} frames draw the label otherwise than the strip's count of its files or the chips otherwise than the files listed${off.length ? ` (+${off[0].at} ms ${JSON.stringify(off[0])})` : ""}; src/cc lit during the wait ${ccLit}${marked ? `, the label let go of run-out members during the wait ${letGo}, ${marks29} layouts marked` : ""}; last ${JSON.stringify(last)}`);
+    noErrors(w);
+  }
+  MP29.countsReady = cr29;
 }
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);
