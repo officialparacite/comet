@@ -578,7 +578,8 @@ LIST_SUITES["muts-fix2cx6-clear.json"] = "track2c.mjs"
 # ((FIX-2Cx7, item 1; REV-FIX-2Cx6's Lows 1, 4 and 8) A pane whose copy's close() has begun counts as gone (nav.js ENDING, paneEnding:
 # panesOn, macPanes, othersShow), so two comet panes ended in one pass end as one would (track2c.mjs 38tc, tct, tcl, tci); a pane's end
 # keeps the track while another comet pane shows its space (nav.js forgetEnded: 38qt, qt2); a pane counts as ending only for a moment
-# (38tcr). S11, S12 (muts-spaces.json, muts-b2y.json), D2C-26 (muts-dock2c.json), FXQ-11 (muts-fix2cq-track.json) and TK-33
+# (38tcr; since 477aeb33 a guard. (FIX-2Cx8, item 1; REV-FIX-2Cx7's Nit 1) FX7A-7 is 38hr3's: another pane's ✕ 1.5 s after a copy
+# restarted in a pane). S11, S12 (muts-spaces.json, muts-b2y.json), D2C-26 (muts-dock2c.json), FXQ-11 (muts-fix2cq-track.json) and TK-33
 # (muts-track2c.json) re-aimed: their lines changed. FX6C-2 (muts-fix2cx6-pane.json) retired as equivalent, with why
 # (muts-fix2cx-retired.json): a pane's end marks its own pane as ending first, so calmEnded skips its record without the token too.
 # muts-merge2m2j-cap.json runs against track2c.mjs since (its MJ-1, MJ-2 and MJ-4: 38tsn; its note above).)
