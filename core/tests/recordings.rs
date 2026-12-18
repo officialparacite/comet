@@ -392,6 +392,69 @@ fn replay_the_scene() {
 }
 
 #[test]
+fn replay_the_scene_with_every_show_switch_on() {
+    // (SHOW-E) Settings › Show, every engine switch on (the contract's
+    // mac-scene-show.json, which SHOW-M's show.mjs draws): library reads as
+    // flagged rows last in the budget, each run its own comet, every
+    // terminal's shell in every picture. The recording holds only the
+    // space's processes (comet-scrub), so other accounts' programs show
+    // nothing here (their tests use made-up events). (ENG-2C5: its settings
+    // file still has show.values, the mask's switch: passed over, so a file
+    // written before the mask was dropped still loads.)
+    let p = run_replay(&[
+        "mac-scene.jsonl.gz",
+        "--herdr",
+        "mac-scene.herdr.json",
+        "--files",
+        "rift-acdc3be.files.json",
+        "--settings",
+        "mac-scene.show.settings.json",
+        "--at",
+        NVIM_SAVED,
+        "--at",
+        CAT_READ,
+        "--at",
+        RUSTC_SCAN,
+        "--at",
+        SCENE_END,
+    ]);
+    check_answer("mac-scene-show", &p);
+    let all_on = serde_json::json!({"library": true, "repeats": true, "backups": true, "shells": true, "others": true, "devices": true});
+    for pic in &p {
+        assert_eq!(pic["show"], all_on);
+        assert_eq!((pic["held"]["others"].as_u64(), pic["held"]["idle"].as_u64()), (Some(0), Some(0)), "{}", pic["held"]);
+        assert!(pic["lib_left"].is_u64());
+        assert_eq!(pic["hidden_reads"], 0, "nothing hidden while library reads are on");
+        let entries = || pic["files"].as_array().unwrap().iter().chain(pic["outside"].as_array().unwrap());
+        assert!(entries().any(|e| e["library"] == true), "library rows");
+        let procs = pic["procs"].as_array().unwrap();
+        assert!(procs.iter().any(|c| c["shell"] == true), "a terminal's shell flagged");
+        for c in procs.iter().filter(|c| c["idle"] != true) {
+            assert!(c["places"].as_array().unwrap().iter().all(|pl| entries().find(|e| e["path"] == pl[0]).is_none_or(|e| e["library"] != true)), "no library read is a place: {c}");
+        }
+    }
+    // Each rustc its own comet while it runs (and 5 s after).
+    let scan = &p[2];
+    // (A run that ended over 5 s before joined its name's record, `.../rustc`.)
+    let runs: Vec<&Value> = scan["procs"].as_array().unwrap().iter().filter(|c| c["name"] == "rustc" && c["id"].as_str().unwrap().contains("/rustc@")).collect();
+    assert!(runs.len() > 1 && runs.iter().all(|c| c["count"].as_u64() <= Some(1)), "{} runs", runs.len());
+    assert!(runs.iter().any(|c| c["running"] == true), "a running one");
+    // The same scene with every switch off is the saved mac-scene.json.
+    let off = run_replay(&[
+        "mac-scene.jsonl.gz",
+        "--herdr",
+        "mac-scene.herdr.json",
+        "--files",
+        "rift-acdc3be.files.json",
+        "--settings",
+        "mac-scene.settings.json",
+        "--at",
+        SCENE_END,
+    ]);
+    assert_eq!(off[0]["show"]["library"], false);
+}
+
+#[test]
 fn replay_the_scene_with_exact_changes() {
     let p = run_replay(&[
         "mac-scene.jsonl.gz",
@@ -549,15 +612,19 @@ fn replay_the_workload() {
     let key = outside(end, "$TMPDIR/comet-workload.mg4Z0t/fakehome/.ssh/id_ed25519");
     assert_eq!(key["sensitive"], true);
     // Two alerts on the fake key: the workload wrote it while making it (the
-    // recording caught that), and the secret step's cat read it.
+    // recording caught that), and the secret step's cat read it; (ENG-2C4)
+    // and one for the fake .ssh folder made, a sensitive place's touch.
     let alerts = end["alerts"].as_array().unwrap();
-    assert_eq!(alerts.len(), 2);
-    assert!(alerts[1]["proc"].as_str().unwrap().ends_with("/bash/cat"));
+    assert_eq!(alerts.len(), 3, "{}", end["alerts"]);
+    assert!(alerts.iter().any(|a| a["path"].as_str().unwrap().ends_with("fakehome/.ssh")), "{}", end["alerts"]);
+    assert!(alerts.iter().any(|a| a["proc"].as_str().unwrap().ends_with("/bash/cat")));
     // (E8) Each file one level below the temp folder its own box, no group.
     for f in ["manifest.tsv", "outside/notes.txt"] {
         assert!(outside(end, &format!("$TMPDIR/comet-workload.mg4Z0t/{f}"))["count"].is_null());
     }
-    assert!(end["outside"].as_array().unwrap().iter().all(|o| o["path"] != "$TMPDIR/comet-workload.mg4Z0t"), "no group box");
+    // (ENG-2C4: the temp folder itself is an entry, a folder the workload
+    // made: its own touch, no group's count.)
+    assert!(end["outside"].as_array().unwrap().iter().all(|o| o["path"] != "$TMPDIR/comet-workload.mg4Z0t" || (o["folder"] == true && o["count"].is_null())), "no group box");
     assert!(end["outside"].as_array().unwrap().iter().all(|o| !o["path"].as_str().unwrap().starts_with("/dev/")), "devices aren't files");
     // The 12 copies of cat ran by one parent: one circle (they ended within 5 s of the end).
     let many = end["procs"].as_array().unwrap().iter().filter(|c| c["name"] == "cat").map(|c| c["count"].as_u64().unwrap()).max().unwrap();
@@ -730,11 +797,11 @@ fn story(p: &[Value]) {
         let trail: Vec<&str> = cargo["trail"].as_array().unwrap().iter().map(|s| s[0].as_str().unwrap()).collect();
         assert_eq!(trail.last(), cargo["at"].as_str().as_ref());
         assert!(trail.len() == 8 && trail.iter().all(|s| s.starts_with("target/debug/") && file_entry(pic, s)["did"].is_string()), "{trail:?}");
-        // target folded (git ignores it), all of it new: (E9) no touch of
-        // its own (the folder wasn't listed), its files' their own entries,
-        // the most done among them new.
+        // target folded (git ignores it), all of it new: its files' their
+        // own entries, the most done among them new; (ENG-2C4) its own entry
+        // has cargo's touch: cargo made it.
         let target = file(pic, "target");
-        assert_eq!((&target["folded"], target.get("did")), (&Value::Bool(true), None));
+        assert_eq!((&target["folded"], target["did"].as_str()), (&Value::Bool(true), Some("new")));
         let under: Vec<&Value> = pic["files"].as_array().unwrap().iter().filter(|f| f["path"].as_str().unwrap().starts_with("target/")).collect();
         assert!(!under.is_empty() && under.iter().any(|f| f["did"] == "new"), "{} under target/", under.len());
     }
@@ -742,11 +809,14 @@ fn story(p: &[Value]) {
     // and quit. Quitting, it deleted its swap file: a delete is a touch (the
     // owner's answer of Dec 9 2026), so its circle sits on the swap file
     // (E8: its exact path, no ~/.local/state group), main.rs the step before.
+    // (ENG-2C4) Then it removed its temp folder: a folder removed is a
+    // touch too, the comet's last step.
     let nvim = find_proc(saved, "/nvim");
     let swap = "~/.local/state/nvim/swap/%private%var%folders%00%owner%T%comet-scene.km0A2o%rift%src%main.rs.swp";
-    assert_eq!((nvim["at"].as_str(), &nvim["agent"], nvim["terminal"].as_str()), (Some(swap), &Value::Null, Some("t2")));
+    let tmp = "$TMPDIR/nvim.owner/MRoAYc";
+    assert_eq!((nvim["at"].as_str(), &nvim["agent"], nvim["terminal"].as_str()), (Some(tmp), &Value::Null, Some("t2")));
     let steps: Vec<&str> = nvim["trail"].as_array().unwrap().iter().map(|s| s[0].as_str().unwrap()).collect();
-    assert_eq!(steps[steps.len() - 2..], ["src/main.rs", swap]);
+    assert_eq!(steps[steps.len() - 3..], ["src/main.rs", swap, tmp]);
     assert!(outside(saved, swap)["gone"].is_number(), "deleted: crossed out");
     assert!(drawn(saved, nvim) && nvim["running"] == false, "ended 0.2 s ago: dim");
     assert_eq!(file(saved, "src/main.rs")["did"], "write");
@@ -827,7 +897,20 @@ fn e9b_the_scene_half_an_hour_on_counts_nothing_left_out() {
         "--at",
         "2026-12-08T12:45:08.707Z",
     ]);
-    for (pic, at) in p.iter().zip(["the end", "31 minutes on", "36 minutes on"]) {
+    // (ENG-2C4) At its end the build's last seconds of renames' old names
+    // and its folders made and removed are entries too, over the cap: what
+    // it cuts is counted (the newest touches first, old names last).
+    // (ENG-2C5, the review of ENG-2C4, its issue 12: "nothing cut, or 3,990
+    // or more sent" passed whatever was cut, counted or not.) No live entry
+    // is cut (those 31 minutes on, below, are the end's), and every entry in
+    // the end's window is sent or counted: 4,074 (4,001 sent, the 73 cut all
+    // old names' marks), as measured at ENG-2C5's head; a cut left
+    // uncounted makes it fewer.
+    let touched = |pic: &Value| ["files", "outside"].iter().map(|l| pic[*l].as_array().unwrap().iter().filter(|e| e.get("did").is_some()).count()).sum::<usize>();
+    let left = |pic: &Value| pic["files_left"].as_u64().unwrap() + pic["outside_left"].as_u64().unwrap();
+    assert_eq!(touched(&p[0]) as u64 + left(&p[0]), 4_074, "the end: {} sent, {} cut and counted", touched(&p[0]), left(&p[0]));
+    assert!(left(&p[0]) == 0 || touched(&p[0]) >= 4_000, "cut only when full: {} cut with {} sent", left(&p[0]), touched(&p[0]));
+    for (pic, at) in p.iter().zip(["the end", "31 minutes on", "36 minutes on"]).skip(1) {
         assert_eq!((pic["files_left"].as_u64(), pic["outside_left"].as_u64()), (Some(0), Some(0)), "{at}");
     }
     // (E9b, the review's finding 7) 31 minutes on, inside the window (the
@@ -982,4 +1065,95 @@ fn merge_a_deleted_folded_folders_gone_in_a_replay_is_its_time_in_ms_as_a_files(
 
 fn file_entry<'a>(pic: &'a Value, path: &str) -> &'a Value {
     pic["files"].as_array().unwrap().iter().find(|f| f["path"] == path).unwrap_or_else(|| panic!("no {path} in {pic}"))
+}
+
+// ---------------------------------------------------------------- part ENG-2C9: the runs rows name, listed
+
+/// Every run picture `pic` lists, shown or not (`"shown": false`), by key:
+/// whether it's shown, and its circle's id. One entry a run.
+fn runs_listed(pic: &Value) -> std::collections::HashMap<String, (bool, String)> {
+    let mut m = std::collections::HashMap::new();
+    for c in pic["procs"].as_array().unwrap() {
+        for r in c["runs"].as_array().into_iter().flatten() {
+            let had = m.insert(r["key"].as_str().unwrap().to_string(), (r["shown"] != false, c["id"].as_str().unwrap().to_string()));
+            assert!(had.is_none(), "one entry a run: {r}");
+        }
+    }
+    m
+}
+
+/// Every key a row of `pic` names (its run, its kinds' runs) has an entry:
+/// how many rows, and how many keys they name.
+fn every_rows_run_listed(pic: &Value) -> (usize, usize) {
+    let runs = runs_listed(pic);
+    let (mut rows, mut keys) = (0, std::collections::HashSet::new());
+    for list in ["files", "outside"] {
+        for e in pic[list].as_array().into_iter().flatten() {
+            for w in e["who"].as_array().into_iter().flatten() {
+                rows += 1;
+                let a = w.as_array().unwrap();
+                let at = if a.get(4).is_some_and(Value::is_object) { 5 } else { 4 };
+                let named = a.get(at).into_iter().chain(a.get(at + 1).and_then(Value::as_object).into_iter().flat_map(|o| o.values()));
+                for k in named {
+                    let k = k.as_str().unwrap_or_else(|| panic!("{}: a row naming no run: {w}", e["path"]));
+                    assert!(runs.contains_key(k), "{}: its row {w} names {k}, which the picture has no entry for", e["path"]);
+                    keys.insert(k.to_string());
+                }
+            }
+        }
+    }
+    (rows, keys.len())
+}
+
+#[test]
+fn eng2c9_the_cargo_tests_runs_rows_name_are_listed_past_the_cap() {
+    // (REV-ENG-2C's finding 1) His `cargo test` of rift: in the second
+    // picture the git circle under the test binary stood for 106 runs and
+    // listed the newest 64; 157 rows touched in its last 0.5 s named 28 of
+    // the 42 it cut, 46147 among them, the starter of a listed `git
+    // maintenance run`. Each is listed now, shown, in the git circle.
+    let p = run_replay(&["mac-cargo-test.jsonl.gz", "--herdr", "mac-cargo-test.herdr.json", "--files", "rift-acdc3be.files.json", "--at", "+1.5", "--at", "+3.3"]);
+    let end = &p[1];
+    let runs = runs_listed(end);
+    let git = "46060@1796723347683/rift-da8eb0929db5d4cf/git";
+    let cut = [
+        "46102@1796723350467", "46103@1796723350467", "46104@1796723350467", "46105@1796723350467", "46106@1796723350467", "46107@1796723350467",
+        "46108@1796723350467", "46109@1796723350467", "46110@1796723350467", "46111@1796723350467", "46112@1796723350475", "46114@1796723350482",
+        "46120@1796723350485", "46122@1796723350488", "46124@1796723350492", "46127@1796723350500", "46128@1796723350508", "46129@1796723350512",
+        "46131@1796723350517", "46132@1796723350517", "46133@1796723350521", "46136@1796723350536", "46137@1796723350545", "46139@1796723350559",
+        "46142@1796723350565", "46143@1796723350571", "46145@1796723350585", "46147@1796723350592",
+    ];
+    for k in cut {
+        assert_eq!(runs.get(k), Some(&(true, git.to_string())), "{k}");
+    }
+    let maint = end["procs"].as_array().unwrap().iter().flat_map(|c| c["runs"].as_array().into_iter().flatten()).find(|r| r["key"] == "46169@1796723350742").expect("the maintenance run");
+    assert_eq!(maint["up"], "46147@1796723350592");
+    let c = proc_by_id(end, git);
+    let listed = c["runs"].as_array().unwrap().iter().filter(|r| r["shown"] != false).count() as u64;
+    assert_eq!((c["count"].as_u64(), listed + c["runs_left"].as_u64().unwrap_or(0)), (Some(106), 106), "{}", c["runs_left"]);
+    let (rows, keys) = every_rows_run_listed(end);
+    assert!(rows > 1_000 && keys > 40, "{rows} rows, {keys} keys");
+}
+
+#[test]
+fn eng2c9_the_scenes_last_picture_lists_every_run_its_rows_name() {
+    // (REV-ENG-2C's finding 2) In mac-scene's last picture 2,137 of the
+    // 4,743 rows touched within 30 s named runs no circle listed (a circle
+    // lists a run 5 s past its end, a row names it for as long as it's
+    // kept): each has an entry now, a run no circle shows listed as such.
+    let p = run_replay(&[
+        "mac-scene.jsonl.gz",
+        "--herdr",
+        "mac-scene.herdr.json",
+        "--files",
+        "rift-acdc3be.files.json",
+        "--settings",
+        "mac-scene.settings.json",
+        "--at",
+        SCENE_END,
+    ]);
+    let end = p.last().unwrap();
+    let (rows, keys) = every_rows_run_listed(end);
+    let gone = runs_listed(end).values().filter(|r| !r.0).count();
+    assert!(rows > 4_000 && gone > 100, "{rows} rows naming {keys} runs, {gone} of them listed as no circle's shown");
 }

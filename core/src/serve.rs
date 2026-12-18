@@ -48,7 +48,7 @@ use crate::picture::Picture;
 use crate::pipes::{self, mono_ns, now_ns, Batch, Job};
 use crate::proto::{Request, DEADLINE, MAX_CONNECTIONS, MAX_REQUEST, MAX_WAIT};
 use crate::settings::{Always, Places, Platform, Settings};
-use crate::time::NS_PER_S;
+use crate::time::{NS_PER_MS, NS_PER_S};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -77,13 +77,82 @@ const DRAIN: Duration = Duration::from_millis(20);
 /// clock, as comet.stop looks at it).
 const WANT_CHECK: Duration = Duration::from_millis(100);
 
+/// The watcher counts as late (its own queue holds events comet-core can't
+/// count) once the newest lines of two batches in a row came over
+/// WATCHER_LATE_NS after their own time (both on the lag's clock,
+/// `sys::uptime_ns`), and for WATCHER_LATE_HOLD after the last such batch
+/// (each pipe its own): the answers' `behind_ms` says how far behind the
+/// engine is then, its backlog empty. A late batch alone (a lone exec
+/// eslogger sent late, in a quiet stream) says nothing of the watcher's
+/// queue (the second review of ENG-LAG, its finding C: it made the badge
+/// flash for a second), nor do two with a batch of no timed line between
+/// (finding L of the third review). Linux's watcher beats each second, in T
+/// order with its events (Batch.beat_mono): a beat on time ends its pipe's
+/// late stretch at once (nothing waits a second behind it: the review of
+/// engine-2c, its issue 2: the hold after a drain read the stopped stream's
+/// newest event's age, a false badge), and a late one is a late batch's
+/// newest line (issue 3, the lead's call: a late watcher with few events,
+/// each alone between beats, never made two late batches in a row).
+const WATCHER_LATE_NS: i64 = NS_PER_S;
+const WATCHER_LATE_HOLD: Duration = Duration::from_secs(1);
+
+/// While comet-core itself is behind (its last batch merged waited
+/// BUSY_BEHIND_MS or more inside comet-core, from its read to its merge,
+/// and lines it read wait beyond the merger's hold: queued, not taken in
+/// yet), the monitors' newer pictures come at most once each ANSWER_GAP (a
+/// wait that runs out is answered on time): a busy space's picture is the
+/// dearest thing the engine's thread makes, and the events go first. A
+/// watcher that's late alone holds nothing back: its lines are parsed and
+/// queued in milliseconds (the review of ENG-LAG, its finding 3: lines in
+/// transit counted as the engine's own backlog, and a late eslogger's busy
+/// stream was held a second at a time).
+const BUSY_BEHIND_MS: i64 = 1_000;
+const ANSWER_GAP: Duration = Duration::from_secs(1);
+
+/// The mod's lag badge shows while an answer's `behind_ms` is LAG_SHOWN_MS
+/// or more (show-contract item 7: "⏱ N s"), its seconds the answer's
+/// `lag_s` (changes-protocol.md's last section: the mod computes none
+/// itself). A `--changes` caller is answered when the lag crosses it,
+/// either way, though its seq hasn't moved: else a quiet monitor kept the
+/// badge for its 20 s wait after a lag ended, and got none for as long
+/// when one began (the review of ENG-LAG, its finding 1).
+const LAG_SHOWN_MS: i64 = 2_000;
+/// The lag counts as over that line only once it has read over it for
+/// LAG_RISE, at every look between (each step and each `next`); until then
+/// every answer's `lag_s` is 0 (its `behind_ms` says the reading itself:
+/// the mod's late copies go by it, the third review of ENG-LAG's finding
+/// K). So a reading over the line for milliseconds (a sparse stream's line
+/// on its way from the reader to the merger, or sitting out the merger's
+/// 50 ms) shows no badge (the second review of ENG-LAG, its finding C): a
+/// real lag lasts far longer, and a waiting caller is told LAG_RISE after
+/// its reading first passed the line, or LAG_TICK after the caller asked
+/// if that's later. The way back under the line counts at once.
+const LAG_RISE: Duration = Duration::from_millis(200);
+/// A `--changes` caller is answered for the lag alone as soon as the
+/// badge's seconds (`lag_s`) aren't what it says it drew (`--lag-drawn`):
+/// the lag crossed the line, or while it's over it, its whole seconds moved
+/// (events stuck in the backlog move no seq; a seq that moved while the
+/// busy engine's hold keeps its newer picture back, from the picture its
+/// series keeps: E2E-2C's M2), so the badge counts every second at the
+/// mod's pace (it asks again 0.25-0.5 s after an answer); once it has
+/// waited LAG_TICK since it asked, or at
+/// once when the badge it drew should go (`lag_s` 0: the third review of
+/// ENG-LAG, its finding O; a badge back needs LAG_RISE over the line).
+/// What a caller drew comes with its call, so two monitors of one space,
+/// one in a hidden window asking every 2 s, are each answered by their own
+/// (the third review's finding I: serve's record of a space's last answer
+/// took one's for the other's, for up to its 20 s wait).
+const LAG_TICK: Duration = Duration::from_millis(500);
+
 /// The state folder's lock: one serve a state folder.
 const LOCK: &str = "serve.lock";
 
 /// How often things happen. Tests shorten them through `$COMET_RENEW_MS`,
-/// `$COMET_IDLE_MS`, `$COMET_MAINTAIN_MS` and `$COMET_LISTING_MS`, and make a
+/// `$COMET_IDLE_MS`, `$COMET_MAINTAIN_MS`, `$COMET_LISTING_MS` and
+/// `$COMET_WIDE_SWITCH_MS`, and make a
 /// space's listing slow with `$COMET_SLOW_LISTING_MS`, the engine slow with
-/// `$COMET_SLOW_BATCH_MS` and a folder's lookup slow with `$COMET_SLOW_FOLDER`
+/// `$COMET_SLOW_BATCH_MS`, each `next` answer's build slow with
+/// `$COMET_SLOW_ANSWER_MS` and a folder's lookup slow with `$COMET_SLOW_FOLDER`
 /// and `$COMET_SLOW_FOLDER_MS` (folders.rs).
 #[derive(Debug, Clone)]
 pub struct Timing {
@@ -105,12 +174,21 @@ pub struct Timing {
     pub slow_listing: Duration,
     /// Tests: each batch of a pipe's lines takes this much longer (a busy engine).
     pub slow_batch: Duration,
+    /// Tests: each `next` answer takes this much longer to build (a big
+    /// picture while a build starves the engine: part ENG-2C9).
+    pub slow_answer: Duration,
     /// How often the first terminals of the spaces watched are read again
     /// (`hc get`): their folders follow where they are.
     pub firsts: Duration,
     /// How long a space's new folder must hold before the space takes it
     /// (herdr.rs FOLDER_HOLD, 10 s; tests: shorter).
     pub folder_hold: Duration,
+    /// Linux: a run whose wide mode isn't what's asked for is switched no
+    /// sooner than this after its read end was opened (10 s).
+    pub wide_switch: Duration,
+    /// While comet-core itself is behind, the monitors' newer pictures come
+    /// at most once each this long (ANSWER_GAP; tests: longer).
+    pub answer_gap: Duration,
 }
 
 impl Timing {
@@ -127,8 +205,11 @@ impl Timing {
             listing: ms("COMET_LISTING_MS", 5_000),
             slow_listing: Duration::from_millis(std::env::var("COMET_SLOW_LISTING_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
             slow_batch: Duration::from_millis(std::env::var("COMET_SLOW_BATCH_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
+            slow_answer: Duration::from_millis(std::env::var("COMET_SLOW_ANSWER_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
             firsts: ms("COMET_FIRSTS_MS", 3_000),
             folder_hold: ms("COMET_FOLDER_HOLD_MS", crate::herdr::FOLDER_HOLD.as_millis() as u64),
+            wide_switch: ms("COMET_WIDE_SWITCH_MS", 10_000),
+            answer_gap: ms("COMET_ANSWER_GAP_MS", ANSWER_GAP.as_millis() as u64),
         }
     }
 }
@@ -166,7 +247,7 @@ enum Msg {
     /// A space's folder looked up (folders.rs): its real path, or None.
     Folder { folder: String, real: Option<String> },
     /// A first terminal's live folder looked up: its checkout's top.
-    Top { folder: String, top: String },
+    Top { folder: String, top: String, asked: Vec<String> },
 }
 
 /// A watcher's pipe, as serve reads it.
@@ -193,7 +274,74 @@ struct Pipe {
     bad: u64,
     complaint: Option<(Code, String)>,
     probe: Option<Instant>,
+    /// Whether the last batch came late (WATCHER_LATE_NS): one more in a
+    /// row makes the watcher late, from then (`late_at`) for
+    /// WATCHER_LATE_HOLD. A batch with no events and no beat isn't late.
+    was_late: bool,
+    late_at: Option<Instant>,
+    /// Linux: the newest late beat taken, on the lag's clock (the engine has
+    /// seen this late pipe's lines up to it: `lag`; one on time ends the
+    /// late stretch instead).
+    beat: Option<i64>,
+    /// Linux (CONTRACT.md §5): the reading thread's stop (set: its read end
+    /// closes, which ends the watcher's run), when this read end was opened,
+    /// whether a header came since, the last run's `wide`, what its reader
+    /// counted, the run being waited out after a close (set once it ended:
+    /// MainPID changed, or 3 s), and the opens of the last minute (at most
+    /// OPENS: systemd's start limit counts every start).
+    stop: Option<Arc<std::sync::atomic::AtomicBool>>,
+    opened: Option<Instant>,
+    header: bool,
+    wide: Option<bool>,
+    bt: crate::bt::Counts,
+    ending: Option<Arc<std::sync::atomic::AtomicBool>>,
+    opens: VecDeque<Instant>,
+    /// Since this read end was opened: the heartbeats read (some with no
+    /// header: the read end went to a run past its header), and when the
+    /// run's events became whole (its ready marker, else its first beat).
+    beats: u64,
+    ready: Option<Instant>,
+    /// The read end's number (one more at each open; its batches carry it):
+    /// batches the last read end left in the queue are taken after the next
+    /// open, and what they say of their run isn't that open's run.
+    gen: u64,
+    /// Closed while still wanted (a wide switch, an old run's reader closed
+    /// again): the time until the next open, or until it's no longer
+    /// wanted, is missed.
+    closed: Option<Instant>,
+    /// Wide switches since show.others was last `switch_for` (at most
+    /// WIDE_SWITCHES, then the run is kept and the complaint said).
+    switches: u32,
+    switch_for: Option<bool>,
+    /// The switches' complaint, as said: it goes when show.others changes or
+    /// a later run's header matches, unless another complaint came since.
+    switch_said: Option<String>,
+    /// Linux: the events and bad lines of batches a read end left waiting
+    /// out of order when the next open numbered its batches from 0 again
+    /// (`batch`): read (pipes::count_read) and never taken, so the backlog
+    /// counts them done (else it would never come back to 0).
+    dropped: u64,
 }
+
+/// Linux: a kind's read end is opened at most this many times a minute
+/// (each a start of its systemd unit; ten in a minute fail it until root
+/// resets it, CONTRACT.md §4).
+const OPENS: usize = 5;
+
+/// Linux: a kind's run whose wide mode isn't what's asked for is switched
+/// (closed and opened again) at most this many times since show.others last
+/// changed: a launcher that ignores want-others (an older root side) or a
+/// want-others that can't be made would switch it for ever.
+const WIDE_SWITCHES: u32 = 2;
+
+/// Linux: a read end that has had heartbeats but no header this long after
+/// its open went to a run already past its header (a run prints nothing
+/// before its header, and never prints another): it's closed again.
+const OLD_RUN: Duration = Duration::from_secs(3);
+
+/// Linux's self-test: answered this long after the last installed watcher's
+/// events became whole (each kind of work is done every 0.4 s).
+const SELFTEST_AFTER: Duration = Duration::from_secs(3);
 
 /// A want file serve made.
 #[derive(Clone, Copy)]
@@ -217,7 +365,60 @@ struct Waiting {
     unfold: Vec<String>,
     /// `next --changes`: answered by the record's series (changes.rs).
     changes: bool,
+    /// When it asked, and the badge's seconds it says it drew (its
+    /// `--lag-drawn`): `lag_due`.
+    asked: Instant,
+    drawn: u64,
     reply: Sender<String>,
+}
+
+/// The badge's seconds (`lag_s`): the lag counts as over LAG_SHOWN_MS only
+/// once it has read over it at every look for LAG_RISE (`see`, every step
+/// and every `next`), and then the badge shows its whole seconds (rounded
+/// down: 2.0-2.999 s is "2 s"); else none (0). Nothing is kept for any
+/// caller: what it drew comes with its call (`lag_due`).
+#[derive(Debug, Default, Clone, Copy)]
+struct LagLine {
+    over: bool,
+    /// Since when the lag has read over the line at every look, while it
+    /// doesn't count as over yet (LAG_RISE).
+    rising: Option<Instant>,
+}
+
+impl LagLine {
+    /// The lag `behind` (ms) at `now`: whether it counts as over the line
+    /// (it has read over it at every look for LAG_RISE).
+    fn see(&mut self, behind: i64, now: Instant) -> bool {
+        let above = behind >= LAG_SHOWN_MS;
+        if !above {
+            self.rising = None;
+        }
+        self.over = above && (self.over || now.saturating_duration_since(*self.rising.get_or_insert(now)) >= LAG_RISE);
+        self.over
+    }
+
+    /// The badge's seconds for the lag `behind` (ms): its whole seconds
+    /// while it counts as over the line (2 or more), else 0.
+    fn lag_s(&self, behind: i64) -> u64 {
+        match self.over && behind >= LAG_SHOWN_MS {
+            true => (behind / 1_000) as u64,
+            false => 0,
+        }
+    }
+}
+
+/// Whether a `--changes` caller with no newer picture to be sent now (its
+/// seq hasn't moved, or the hold keeps it back), which asked at `asked`
+/// having drawn `drawn` (its `--lag-drawn`; under 2 is no badge),
+/// is due an answer for the lag alone at `now`, the badge's seconds being
+/// `lag_s`: once they aren't what it drew, LAG_TICK after it asked at the
+/// soonest, or at once when the badge it drew should go (the lag is under
+/// the line). So an honest caller gets one such answer each LAG_TICK at
+/// most, and one more as each lag ends (each back over the line needs
+/// LAG_RISE and LAG_TICK again).
+fn lag_due(lag_s: u64, drawn: u64, asked: Instant, now: Instant) -> bool {
+    let drawn = if drawn >= (LAG_SHOWN_MS / 1_000) as u64 { drawn } else { 0 };
+    lag_s != drawn && (lag_s == 0 || now.saturating_duration_since(asked) >= LAG_TICK)
 }
 
 /// An `execs` call waiting for an exec numbered after `after`.
@@ -241,6 +442,31 @@ struct Probing {
     asked: Instant,
     deadline: Instant,
     reply: Sender<String>,
+    /// Linux's self-test: the process whose doings are collected (and its
+    /// children's), and what they were (labels: `open`, `create-folder` ...),
+    /// and the installed watchers it wants (each pipe there).
+    pid: Option<i32>,
+    kinds: BTreeSet<String>,
+    installed: Vec<usize>,
+}
+
+/// A self-test's label for an event: its kind, a made or deleted folder or
+/// link by its node, a close by whether it changed its file.
+fn label(w: &crate::event::What) -> String {
+    use crate::event::{Node, What};
+    let node = |n: &Node| match n {
+        Node::Folder => "-folder",
+        Node::Link => "-link",
+        _ => "",
+    };
+    match w {
+        What::Create { node: n, .. } => format!("create{}", node(n)),
+        What::Unlink { node: n, .. } => format!("unlink{}", node(n)),
+        What::Rename { node: n, .. } => format!("rename{}", node(n)),
+        What::Stat { node: n, .. } => format!("stat{}", node(n)),
+        What::Close { modified, .. } => (if *modified { "close-changed" } else { "close-same" }).to_string(),
+        other => other.kind().to_string(),
+    }
 }
 
 /// An `open` (`space` None: `open` alone) or a `close` that came before
@@ -312,6 +538,8 @@ fn lock_pipes(run: &Path) -> Lock {
 }
 
 struct Server {
+    /// Linux's watcher: its clock and programs, one for every pipe.
+    bt_shared: Arc<crate::bt::Shared>,
     paths: Paths,
     timing: Timing,
     tx: SyncSender<Msg>,
@@ -336,6 +564,18 @@ struct Server {
     merger: Merger,
     /// Events the engine took (out of the merge).
     taken: u64,
+    /// When the newest event the engine took happened, on the lag's clock
+    /// (Event::mono, `sys::uptime_ns`'s nanoseconds), and when a monitor
+    /// was last answered: the answers' `behind_ms` and `backlog`.
+    applied: Option<i64>,
+    answered_at: Option<Instant>,
+    /// How long the last batch merged waited inside comet-core (from its
+    /// read to its merge, on the lag's clock: a sleep meanwhile doesn't
+    /// count): the engine itself is behind at BUSY_BEHIND_MS or more.
+    queued: i64,
+    /// Whether the lag counts as over LAG_SHOWN_MS, as last looked at (each
+    /// step and each `next`): the badge's seconds (`LagLine::lag_s`).
+    lag_line: LagLine,
     open: HashMap<String, Instant>,
     /// The spaces open by `open` until `close` (each is in `open` too, which
     /// the 25 s rule doesn't close), and the `open` and `close` calls waiting
@@ -388,6 +628,9 @@ struct Server {
     pipes_checked: Instant,
     /// The first terminals of the spaces watched were read again then.
     firsts_read: Instant,
+    /// When the tops in use were last asked whether they're due a look
+    /// (folders.rs `due`: about once a second).
+    tops_due: Instant,
     started: Instant,
     logged: HashMap<&'static str, Instant>,
 }
@@ -491,7 +734,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 3);
     let jobs = pipes::start_pool(workers, tx.clone(), Msg::Batch);
     let refresh = start_refresher(&paths.home, tx.clone());
-    let folders = Folders::start(tx.clone(), |folder, real| Msg::Folder { folder, real }, |folder, top| Msg::Top { folder, top }, paths.home.clone());
+    let folders = Folders::start(tx.clone(), |folder, real| Msg::Folder { folder, real }, |folder, top, asked| Msg::Top { folder, top, asked }, paths.home.clone());
     let hc_child = follow(&paths.home, "hc", &["events", "--json"], tx.clone(), Msg::Hc);
     follow(&paths.home, "hc", &["events", "--json", "--doc", "herdr-app"], tx.clone(), Msg::Doc);
     let conns = Arc::new(Conns::default());
@@ -535,8 +778,27 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
                 bad: 0,
                 complaint: None,
                 probe: None,
+                was_late: false,
+                late_at: None,
+                beat: None,
+                stop: None,
+                opened: None,
+                header: false,
+                wide: None,
+                bt: crate::bt::Counts::default(),
+                ending: None,
+                opens: VecDeque::new(),
+                beats: 0,
+                ready: None,
+                gen: 0,
+                closed: None,
+                switches: 0,
+                switch_for: None,
+                switch_said: None,
+                dropped: 0,
             })
             .collect(),
+        bt_shared: crate::bt::Shared::new(),
         paths,
         timing,
         tx,
@@ -552,6 +814,10 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         jobs,
         merger: Merger::new(WINDOW_NS),
         taken: 0,
+        applied: None,
+        answered_at: None,
+        queued: 0,
+        lag_line: LagLine::default(),
         open: HashMap::new(),
         opened,
         opening: Vec::new(),
@@ -581,6 +847,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         maintained: now,
         pipes_checked: now - Duration::from_secs(60),
         firsts_read: now,
+        tops_due: now,
         started: now,
         logged,
     };
@@ -592,32 +859,15 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     result
 }
 
-/// The system's process tree, looked up as `ps` gives it, at most once a
-/// second (a process that started before the watcher: procs.rs `get_live`).
+/// The system's process tree, a pid's parents nearest first, for a process
+/// that started before the watcher (procs.rs `get_live`): each process read
+/// by a system call (sys::proc_info: libproc on the Mac, /proc on Linux) and
+/// kept a second (sys::Tree). No program runs on the engine's thread for it:
+/// `/bin/ps -A` did, up to once a second, and on a busy Mac each run held
+/// every event behind it (part ENG-LAG).
 fn process_tree() -> impl FnMut(i32) -> Vec<i32> {
-    let mut tree: HashMap<i32, i32> = HashMap::new();
-    let mut read: Option<Instant> = None;
-    move |pid| {
-        if !tree.contains_key(&pid) && read.is_none_or(|t| t.elapsed() > Duration::from_secs(1)) {
-            tree = crate::run::parents();
-            read = Some(Instant::now());
-        }
-        let mut out = Vec::new();
-        let mut at = pid;
-        while out.len() < 64 {
-            match tree.get(&at) {
-                Some(&up) if up > 0 && up != at => {
-                    out.push(at);
-                    at = up;
-                }
-                _ => break,
-            }
-        }
-        if out.is_empty() || out[0] != pid {
-            out.insert(0, pid);
-        }
-        out
-    }
+    let mut tree = crate::sys::Tree::new(crate::sys::proc_info);
+    move |pid| tree.ancestors(pid)
 }
 
 /// The children serve runs now (`hc events`), ended when it stops.
@@ -861,6 +1111,17 @@ pub fn picture_line(p: &Picture) -> String {
     serde_json::to_string(&Value::Object(m)).unwrap_or_default()
 }
 
+/// A `next` answer (a whole picture or a changes answer, one JSON object)
+/// with how far behind the engine is as it's sent: `behind_ms`, `backlog`
+/// and the badge's seconds `lag_s` last. They count no seq of their own.
+fn with_lag(mut line: String, behind: i64, backlog: u64, lag_s: u64) -> String {
+    if line.ends_with('}') {
+        line.pop();
+        line.push_str(&format!(r#","behind_ms":{behind},"backlog":{backlog},"lag_s":{lag_s}}}"#));
+    }
+    line
+}
+
 impl Server {
     fn run(&mut self, rx: Receiver<Msg>, asked: Receiver<Msg>) -> Result<()> {
         loop {
@@ -1014,8 +1275,8 @@ impl Server {
                     self.herdr_changed();
                 }
             }
-            Msg::Top { folder, top } => {
-                if self.folders.found_top(folder, top) {
+            Msg::Top { folder, top, asked } => {
+                if self.folders.found_top(folder, top, asked) {
                     self.herdr_changed();
                 }
             }
@@ -1030,10 +1291,47 @@ impl Server {
             std::thread::sleep(self.timing.slow_batch);
         }
         let at = mono_ns();
+        let up = crate::sys::uptime_ns();
         let p = &mut self.pipes[b.pipe];
+        if b.bt.is_some() && b.n == 0 {
+            // A Linux read end opened again numbers its batches from 0: those
+            // the last one left waiting out of order are never taken, so the
+            // backlog counts them done (each event and bad line was read).
+            p.next_n = 0;
+            for left in std::mem::take(&mut p.early).into_values() {
+                p.dropped += left.events.len() as u64 + left.bad as u64;
+            }
+        }
         p.early.insert(b.n, b);
         while let Some(b) = p.early.remove(&p.next_n) {
             p.next_n += 1;
+            self.queued = (up - b.arrived_mono).max(0);
+            // What a batch says of its run (its beats, its events becoming
+            // whole, its header) is this read end's only when it's this read
+            // end's: one the last read end left in the queue (serve behind,
+            // as in a burst) is taken after the next open. Its events and
+            // counts are taken all the same.
+            let own = b.gen == p.gen;
+            if let Some(c) = &b.bt {
+                p.bt.add(c);
+                p.missed_ms += c.missed_ns / 1_000_000;
+                if own {
+                    p.beats += c.beats;
+                    if c.attached > 0 {
+                        p.ready = Some(Instant::now());
+                    }
+                }
+            }
+            if let Some(h) = b.header.as_ref().filter(|_| own) {
+                // A run's compile (from the open to its header) saw nothing.
+                if !p.header {
+                    p.header = true;
+                    if let Some(o) = p.opened {
+                        p.missed_ms += o.elapsed().as_millis() as u64;
+                    }
+                }
+                p.wide = Some(h.wide);
+            }
             p.bad += b.bad as u64;
             if let Some(c) = b.complaint {
                 p.complaint = Some(c);
@@ -1052,10 +1350,44 @@ impl Server {
                 p.events += b.events.len() as u64;
                 p.last = Some(b.arrived);
             }
+            // Lines that came long after their own time, two batches in a
+            // row: the watcher's own queue is behind (or this pipe was full
+            // while serve was). On the lag's clock: a line stamped before a
+            // sleep or a clock set and read after it is no later than it was.
+            // A batch's newest line is its newest event or beat (Linux: each
+            // second's beat, in T order with the events, often alone in its
+            // batch). A beat on time ends the row and the hold: nothing waits
+            // a second behind it (WATCHER_LATE_NS). A batch with no line
+            // timed ends the row: two lone late lines minutes apart with only
+            // beats on time between say nothing of the watcher's queue (the
+            // third review of ENG-LAG, its finding L).
+            if let Some(m) = b.beat_mono.filter(|&m| b.arrived_mono - m > WATCHER_LATE_NS) {
+                p.beat = Some(p.beat.map_or(m, |x| x.max(m)));
+            }
+            if b.beat_mono.is_some_and(|m| b.arrived_mono - m <= WATCHER_LATE_NS) {
+                p.was_late = false;
+                p.late_at = None;
+            } else {
+                match b.events.iter().filter_map(|e| e.mono).chain(b.beat_mono).max() {
+                    Some(newest) => {
+                        let late = b.arrived_mono - newest > WATCHER_LATE_NS;
+                        if late && p.was_late {
+                            p.late_at = Some(Instant::now());
+                        }
+                        p.was_late = late;
+                    }
+                    None => p.was_late = false,
+                }
+            }
             for e in b.events {
                 let before = p.gaps.missed;
                 p.gaps.see(e.seq);
                 self.engine.missed += p.gaps.missed - before;
+                for q in self.probing.iter_mut() {
+                    if q.pid.is_some_and(|pid| e.proc.pid == pid || e.proc.ppid == pid) {
+                        q.kinds.insert(label(&e.what));
+                    }
+                }
                 self.merger.push_arrived(e, at);
             }
         }
@@ -1178,10 +1510,12 @@ impl Server {
     fn ask(&mut self, req: Request, reply: Sender<String>) {
         let now = Instant::now();
         match req {
-            Request::Next { space, after, run, wait, unfold, changes } => {
+            Request::Next { space, after, run, wait, unfold, changes, lag_drawn } => {
                 let wait = Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
                 let hard = now + wait + self.timing.listing;
-                self.waiting.push(Waiting { id: space, after, run, deadline: now + wait, hard, unfold, changes, reply });
+                // A look at the lag as the call comes (LAG_RISE's every look).
+                self.lag_seen(now);
+                self.waiting.push(Waiting { id: space, after, run, deadline: now + wait, hard, unfold, changes, asked: now, drawn: lag_drawn, reply });
             }
             Request::Seen { space } => {
                 let answer = match self.space_of(&space) {
@@ -1207,7 +1541,26 @@ impl Server {
                 let _ = reply.send(self.track(&space, terminal.as_deref(), on).unwrap_or_else(|e| e.json()).to_string());
             }
             Request::Ls { path, space } => self.ls(path, space, reply),
-            Request::Probe { kind, wait } => match self.pipes.iter().position(|p| p.kind == kind && p.reading) {
+            Request::Probe { kind, wait, pid } if kind == "all" && pid.is_some() && paths::linux_watcher() => {
+                // The self-test: every installed watcher wanted meanwhile,
+                // answered SELFTEST_AFTER after the last one's events became
+                // whole, at `wait` at the latest (answer_probes).
+                let deadline = now + Duration::from_secs_f64(wait.clamp(0.5, 30.0));
+                let installed: Vec<usize> = (0..self.pipes.len()).filter(|&i| is_fifo(&self.pipes[i].path)).collect();
+                for &i in &installed {
+                    self.pipes[i].probe = Some(deadline);
+                }
+                match installed.first() {
+                    None => {
+                        let _ = reply.send(Error::new(Code::BadArgs, "no watcher's pipe is there").json().to_string());
+                    }
+                    Some(&i) => {
+                        let events_before = self.pipes[i].events;
+                        self.probing.push(Probing { pipe: i, events_before, asked: now, deadline, reply, pid, kinds: BTreeSet::new(), installed });
+                    }
+                }
+            }
+            Request::Probe { kind, wait, pid } => match self.pipes.iter().position(|p| p.kind == kind && (p.reading || (paths::linux_watcher() && is_fifo(&p.path)))) {
                 None => {
                     let e = Error::new(Code::BadArgs, format!("no watcher's pipe is read for {kind}"));
                     let _ = reply.send(e.json().to_string());
@@ -1215,7 +1568,7 @@ impl Server {
                 Some(i) => {
                     let deadline = now + Duration::from_secs_f64(wait.clamp(0.5, 30.0));
                     self.pipes[i].probe = Some(deadline);
-                    self.probing.push(Probing { pipe: i, events_before: self.pipes[i].events, asked: now, deadline, reply });
+                    self.probing.push(Probing { pipe: i, events_before: self.pipes[i].events, asked: now, deadline, reply, pid, kinds: BTreeSet::new(), installed: Vec::new() });
                 }
             },
         }
@@ -1255,7 +1608,7 @@ impl Server {
             .pipes
             .iter()
             .map(|p| {
-                json!({
+                let mut k = json!({
                     "kind": p.kind,
                     "pipe": p.path.exists(),
                     "reading": p.reading,
@@ -1268,7 +1621,17 @@ impl Server {
                     "complaint": p.complaint.as_ref().map(|c| json!({"code": c.0.as_str(), "message": c.1})),
                     "remade": p.remade,
                     "missed_ms": p.missed_ms,
-                })
+                });
+                if paths::linux_watcher() {
+                    // Linux: the last run's wide mode and what its reader counted.
+                    k["wide"] = json!(p.wide);
+                    k["lines"] = json!({
+                        "read": p.bt.lines, "skipped": p.bt.skipped, "runs": p.bt.runs, "beats": p.bt.beats,
+                        "cut": p.bt.cut, "pseudo": p.bt.pseudo, "refused": p.bt.refused, "not_utf8": p.bt.not_utf8,
+                        "args_cut": p.bt.args_cut, "exchanges": p.bt.exchanges, "lost": p.bt.missed,
+                    });
+                }
+                k
             })
             .collect();
         let spaces: Vec<Value> = self
@@ -1303,6 +1666,7 @@ impl Server {
             })
             .collect();
         let held = self.engine.held();
+        let (behind, backlog) = self.lag(crate::sys::uptime_ns());
         json!({
             "comet": 1, "kind": "status",
             "pid": std::process::id(),
@@ -1322,10 +1686,25 @@ impl Server {
             "held": {"procs": held.procs, "pending": held.pending, "early": held.early, "nodes": held.spaces.nodes, "outside": held.spaces.outside,
                      "circles": held.spaces.circles, "members": held.spaces.members, "alerts": held.spaces.alerts},
             "missed": self.engine.missed,
+            // Openings to write a file's row let go past touch::PENDING
+            // waiting for their closes: each a read for good.
+            "openings_let_go": crate::touch::LET_GO.load(Ordering::Relaxed),
             // Time a watcher may have been stopped while wanted (its want
             // file taken away, as after a sleep): its events then aren't in `missed`.
             "missed_ms": self.pipes.iter().map(|p| p.missed_ms).sum::<u64>(),
+            // Linux: events and bad lines of batches a read end left waiting
+            // when the next open started its numbers again (never taken).
+            "dropped": self.pipes.iter().map(|p| p.dropped).sum::<u64>(),
             "merging": self.merger.len(),
+            // How far behind the engine is, and the lines waiting, as every
+            // next answer says them (the reading itself), and the badge's
+            // seconds an answer would say now (0 until the lag has counted as
+            // over the line LAG_RISE, as of the last look).
+            "behind_ms": behind,
+            "backlog": backlog,
+            "lag_s": self.lag_line.lag_s(behind),
+            // The programs serve started so far (Herdr's commands; nothing on the events' path).
+            "spawned": crate::run::spawned(),
             "taken": self.taken,
             "connections": {"open": self.conns.open.load(Ordering::SeqCst), "refused": self.conns.refused.load(Ordering::Relaxed)},
         })
@@ -1348,9 +1727,20 @@ impl Server {
         let mut ready = Vec::new();
         self.merger.ready_live(mono_ns(), &mut ready);
         for e in &ready {
+            // (A change to git's files a space's top was found by: looked
+            // up again, design item 22.)
+            self.folders.saw(&e.what);
             self.engine.take(e);
         }
         self.taken += ready.len() as u64;
+        // On the lag's clock, which is never set: no newest time is ever
+        // ahead of it (pipes::parse keeps each at or before its read), so a
+        // clock set back hides nothing (the second review of ENG-LAG, its
+        // finding B: on the wall clock, F4 let such a time go, and the
+        // lines from before the step read 0 while they were applied).
+        if let Some(t) = ready.iter().filter_map(|e| e.mono).max() {
+            self.applied = Some(self.applied.map_or(t, |a| a.max(t)));
+        }
         self.engine.tick(wall);
         let now = Instant::now();
         if self.refresh_at.is_some_and(|t| t <= now) || now.duration_since(self.refreshed) > self.timing.herdr {
@@ -1380,10 +1770,17 @@ impl Server {
             self.firsts_read = now;
             self.read_firsts();
         }
+        if now.duration_since(self.tops_due) >= Duration::from_secs(1) {
+            self.tops_due = now;
+            self.folders.due(now, self.git_stream());
+        }
         if now.duration_since(self.pipes_checked) >= Duration::from_secs(5) {
             self.pipes_checked = now;
             self.open_pipes();
         }
+        // The lag's side of the badge's line, looked at every step (LAG_RISE
+        // counts the looks: LagLine::see).
+        self.lag_seen(now);
         self.answer_waiting(now);
         self.answer_execs(now);
         self.answer_probes(now);
@@ -1396,6 +1793,17 @@ impl Server {
             self.maintained = now;
             self.engine.maintain(wall);
         }
+    }
+
+    /// What the watcher pipes say now, for the git looks (folders.rs `due`,
+    /// design item 22): whether the events watcher is wanted and read, the
+    /// lines it has sent, and a count that moves whenever the stream may
+    /// have lost events (gaps in its numbers, numbers begun again, the time
+    /// a want file was gone while wanted).
+    fn git_stream(&self) -> crate::folders::Stream {
+        let events = self.pipes.iter().find(|p| p.kind == "events");
+        let lost = self.engine.missed + self.pipes.iter().map(|p| p.missed_ms + p.gaps.restarts).sum::<u64>();
+        crate::folders::Stream { wanted: events.is_some_and(|p| p.reading && p.want.is_some()), lines: events.map_or(0, |p| p.events), lost }
     }
 
     /// Starts reading the pipes that are there and aren't read yet, once
@@ -1421,6 +1829,11 @@ impl Server {
                     return;
                 }
             }
+        }
+        if paths::linux_watcher() {
+            // Never opened but to read the watcher: opening wakes its
+            // launcher (a compile). wants_linux opens each while it's wanted.
+            return;
         }
         for i in 0..self.pipes.len() {
             if self.pipes[i].reading || !self.pipes[i].path.exists() {
@@ -1474,11 +1887,27 @@ impl Server {
     }
 
     /// Answers the `next` calls whose space has a newer picture, or whose
-    /// wait ran out.
+    /// wait ran out; and the `--changes` calls the lag alone is due for
+    /// (`lag_due`: a changes answer with nothing set or gone, from the
+    /// picture the series keeps, so nothing is built or kept for it; one
+    /// whose newer picture the hold keeps back is answered so too).
     fn answer_waiting(&mut self, now: Instant) {
         if self.waiting.is_empty() {
             return;
         }
+        // Every answer says how far behind the engine is as it goes out (the
+        // reading itself: the mod's late copies go by it, the third review
+        // of ENG-LAG's finding K) and the badge's seconds (0 until the lag
+        // counts as over the line: LAG_RISE): read again right before each
+        // send (`lag_now`), since its own build and the answers built before
+        // it in this pass are lag too (part ENG-2C9, REV-ENG-2C's issue 4:
+        // one reading here stamped them all, and an answer whose build a
+        // stop straddled said 781 ms of a true 3.8 s). This one decides the
+        // hold and what's due.
+        let (behind, backlog, _) = self.lag_seen(now);
+        let lag_s = self.lag_line.lag_s(behind);
+        let engine_behind = backlog > self.merger.len() as u64 && self.queued >= BUSY_BEHIND_MS * NS_PER_MS;
+        let hold = engine_behind && self.answered_at.is_some_and(|t| now.saturating_duration_since(t) < self.timing.answer_gap);
         let waiting = std::mem::take(&mut self.waiting);
         for w in waiting {
             if !self.herdr_ready {
@@ -1522,13 +1951,32 @@ impl Server {
                 continue;
             };
             // An `after` of another record (serve started again, or the
-            // space's record did) is none of this one's: answered at once.
+            // space's record did) is none of this one's: answered at once
+            // (within a second while the engine itself is behind: the hold).
             let after = self.engine.picture_seen(i, w.after, w.run);
             let newer = after.is_none_or(|a| watched.seq != a);
-            if newer || now >= w.deadline {
+            // What the caller drew comes with its call: nothing kept here.
+            // The lag alone is due whether its seq moved or not (E2E-2C's
+            // M2: while a newer picture waited out the hold, answers came
+            // 1.06-1.08 s apart and the badge skipped a second about every
+            // 14 s).
+            let lag = w.changes && lag_due(lag_s, w.drawn, w.asked, now);
+            if (newer && !hold) || (lag && !newer) || now >= w.deadline {
                 if let Some(line) = self.next_line(i, &w, after) {
-                    let _ = w.reply.send(line);
+                    let (behind, backlog, lag_s) = self.lag_now();
+                    let _ = w.reply.send(with_lag(line, behind, backlog, lag_s));
+                    // Only a newer picture starts the hold's second: an
+                    // answer at the wait's end is paced by its caller's
+                    // wait, and one for the lag alone builds nothing.
+                    if newer && !hold {
+                        self.answered_at = Some(now);
+                    }
                 }
+            } else if let Some(line) = lag.then(|| self.engine.changes_kept(i, now_ns(), &w.unfold, w.after, w.run)).flatten() {
+                // A newer picture held: the lag alone from the picture the
+                // caller's series keeps, nothing built (the events go first).
+                let (behind, backlog, lag_s) = self.lag_now();
+                let _ = w.reply.send(with_lag(line, behind, backlog, lag_s));
             } else {
                 self.waiting.push(w);
             }
@@ -1575,7 +2023,7 @@ impl Server {
         if !p.reading || p.want.is_none() {
             return Some("comet's watcher isn't running: no comet view or space watched all the time wants it");
         }
-        if !p.last.is_some_and(|l| wall - l <= WATCHER_QUIET_NS) {
+        if p.last.is_none_or(|l| wall - l > WATCHER_QUIET_NS) {
             return Some("comet's watcher sends nothing: comet-core doctor says why");
         }
         None
@@ -1586,6 +2034,36 @@ impl Server {
         for p in probing {
             let pipe = &self.pipes[p.pipe];
             let came = pipe.events > p.events_before;
+            if p.pid.is_some() {
+                // A self-test: answered once every installed watcher's events
+                // have been whole for SELFTEST_AFTER, or at its deadline, with
+                // what came and, by watcher, whether its read end was opened
+                // and when its events became whole (ms after the ask; 0:
+                // before it; null: never during the test).
+                let ready: Vec<Option<Instant>> = p.installed.iter().map(|&i| self.pipes[i].ready.filter(|_| self.pipes[i].reading)).collect();
+                let last = ready.iter().flatten().max().copied();
+                let all = ready.iter().all(Option::is_some);
+                if now >= p.deadline || (all && last.is_some_and(|l| now >= l.max(p.asked) + SELFTEST_AFTER)) {
+                    let watchers: Vec<Value> = p
+                        .installed
+                        .iter()
+                        .zip(&ready)
+                        .map(|(&i, r)| {
+                            let q = &self.pipes[i];
+                            json!({"kind": q.kind, "opened": q.reading || q.opened.is_some_and(|o| o >= p.asked),
+                                   "ready_ms": r.map(|r| r.saturating_duration_since(p.asked).as_millis() as u64)})
+                        })
+                        .collect();
+                    let answer = json!({"comet": 1, "kind": "probe", "watcher": "all", "came": !p.kinds.is_empty(), "kinds": p.kinds, "watchers": watchers});
+                    let _ = p.reply.send(answer.to_string());
+                    for q in self.pipes.iter_mut() {
+                        q.probe = None;
+                    }
+                } else {
+                    self.probing.push(p);
+                }
+                continue;
+            }
             if came || now >= p.deadline {
                 let schema = pipe.complaint.as_ref().filter(|c| c.0 == Code::Schema).map(|c| c.1.clone());
                 let answer = json!({
@@ -1711,6 +2189,9 @@ impl Server {
         let e = &self.engine;
         let whole = |id: &str| e.herdr.spaces.iter().position(|s| s.id == id).is_some_and(|i| e.is_whole(i));
         let any = e.watched.iter().any(|w| tracking || !w.whole) || self.listing.keys().any(|id| tracking || !whole(id));
+        if paths::linux_watcher() {
+            return self.wants_linux(any, now);
+        }
         for i in 0..self.pipes.len() {
             let p = &self.pipes[i];
             let on = p.kind == "events" || self.engine.settings.on(p.kind);
@@ -1761,11 +2242,184 @@ impl Server {
         }
     }
 
+    /// Linux's want files and read ends (CONTRACT.md §5): a kind is started
+    /// by `want-others` as `show.others` asks (made or removed first: each
+    /// launcher looks at it once its open returns), its read end opened,
+    /// then its want file made; stopped by its want file removed, then its
+    /// read end closed (that ends the run: bpftrace's next write gets
+    /// SIGPIPE). A read end is opened again only once the last run ended
+    /// (its MainPID changed: `closing`), at most OPENS times a minute. A run
+    /// whose header says another wide mode than asked for is closed and
+    /// opened again (its want file kept, so systemd starts the next run at
+    /// once), `timing.wide_switch` after its open at the soonest, at most
+    /// WIDE_SWITCHES times since show.others changed (then it's kept, and
+    /// said). A read end with beats but no header OLD_RUN after its open went
+    /// to a run past its header: closed again. The time from a close while
+    /// still wanted to the next open (or to when it's no longer wanted) is
+    /// missed. Want files need no renewal on Linux: one taken away while
+    /// wanted is made again.
+    fn wants_linux(&mut self, any: bool, now: Instant) {
+        let lock = self.pipe_lock.is_some();
+        let others = self.engine.settings.show.others;
+        let wanted: Vec<bool> = self
+            .pipes
+            .iter()
+            .map(|p| {
+                let on = p.kind == "events" || self.engine.settings.on(p.kind);
+                lock && is_fifo(&p.path) && ((any && on) || p.probe.is_some())
+            })
+            .collect();
+        // want-others is the pipe lock holder's alone: a serve that doesn't
+        // hold it would take the reader's own away.
+        if lock {
+            let wide = self.paths.want_others();
+            let wide_now = std::fs::symlink_metadata(&wide).is_ok_and(|m| m.is_file());
+            match (others && wanted.iter().any(|&w| w), wide_now) {
+                (true, false) => {
+                    if make_want(&wide).is_err() {
+                        log_once(&mut self.logged, "a want file can't be made (`comet-core doctor` says why)");
+                    }
+                }
+                (false, true) => {
+                    let _ = std::fs::remove_file(&wide);
+                }
+                _ => {}
+            }
+        }
+        let wide_switch = self.timing.wide_switch;
+        for (i, &want) in wanted.iter().enumerate() {
+            let file = self.paths.want(self.pipes[i].kind);
+            let p = &mut self.pipes[i];
+            if p.ending.as_ref().is_some_and(|e| e.load(Ordering::SeqCst)) {
+                p.ending = None;
+            }
+            while p.opens.front().is_some_and(|t| now.duration_since(*t) > Duration::from_secs(60)) {
+                p.opens.pop_front();
+            }
+            if p.switch_for != Some(others) {
+                (p.switch_for, p.switches) = (Some(others), 0);
+                unsay_switches(p);
+            }
+            match (want, p.reading) {
+                (true, false) => {
+                    if p.ending.is_some() || p.opens.len() >= OPENS {
+                        continue;
+                    }
+                    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    p.gen = p.gen.wrapping_add(1);
+                    match pipes::read_bt(i, p.gen, &p.path, self.tx.clone(), Msg::Batch, self.bt_shared.clone(), stop.clone()) {
+                        Ok(()) => {
+                            (p.reading, p.stop, p.opened, p.header, p.wide) = (true, Some(stop), Some(now), false, None);
+                            (p.beats, p.ready) = (0, None);
+                            if let Some(c) = p.closed.take() {
+                                // Closed and opened again while wanted: nothing was read meanwhile.
+                                p.missed_ms += now.duration_since(c).as_millis() as u64;
+                            }
+                            p.since = Some(now);
+                            p.opens.push_back(now);
+                            match make_want(&file) {
+                                Ok(()) => p.want = Some(Want { seen: now, checked: now }),
+                                Err(_) => log_once(&mut self.logged, "a want file can't be made (`comet-core doctor` says why)"),
+                            }
+                        }
+                        Err(_) => log_once(&mut self.logged, "a watcher's pipe can't be read (`comet-core doctor` says which)"),
+                    }
+                }
+                (true, true) => {
+                    if p.want.is_none_or(|w| now.duration_since(w.checked) >= WANT_CHECK) {
+                        let there = std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file());
+                        if there || make_want(&file).is_ok() {
+                            if !there && p.want.is_some() {
+                                p.remade += 1;
+                                log_once(&mut self.logged, "a want file was taken away while wanted: made again");
+                            }
+                            p.want = Some(Want { seen: now, checked: now });
+                        } else {
+                            // Not there: status says it isn't wanted, and it's tried again.
+                            p.want = None;
+                            log_once(&mut self.logged, "a want file can't be made (`comet-core doctor` says why)");
+                        }
+                    }
+                    let kind = p.kind;
+                    let opened_for = p.opened.map_or(Duration::ZERO, |o| now.duration_since(o));
+                    if !p.header && p.beats > 0 && opened_for >= OLD_RUN {
+                        // Beats but no header: a run past its header has the read
+                        // end (it never prints another), so nothing it sends is
+                        // read. Closed again: that run ends, and the next one
+                        // starts for the next open. The want file stays. Nothing
+                        // this open read was usable: missed from its open on.
+                        p.ending = Some(close_bt(p.stop.take(), kind, &self.paths.home));
+                        (p.reading, p.closed) = (false, p.opened.or(Some(now)));
+                        log_once(&mut self.logged, "a watcher's pipe went to its last run, which was still going: closed again");
+                        continue;
+                    }
+                    if p.wide == Some(others) {
+                        // A later run matches: the switches' complaint goes.
+                        unsay_switches(p);
+                    }
+                    if p.wide.is_some_and(|w| w != others) && opened_for >= wide_switch && p.opens.len() < OPENS {
+                        if p.switches < WIDE_SWITCHES {
+                            // The want file stays: the next run starts as this one ends.
+                            p.switches += 1;
+                            p.ending = Some(close_bt(p.stop.take(), kind, &self.paths.home));
+                            (p.reading, p.closed) = (false, Some(now));
+                        } else if p.switch_said.is_none() {
+                            let says = if others {
+                                "runs narrow although show.others is on (want-others can't be made, or the watcher's root side is older than this comet-core)"
+                            } else {
+                                "runs wide although show.others is off (the watcher's root side may be older than this comet-core)"
+                            };
+                            // doctor checks neither want-others nor a run's wide mode: what to look at.
+                            let said = format!(
+                                "the {kind} watcher {says}: `ls -l {}` shows whether want-others is there (the launcher starts the wide scripts only while it is)",
+                                self.paths.run.join("user").display()
+                            );
+                            p.complaint = Some((Code::BadEvents, said.clone()));
+                            p.switch_said = Some(said);
+                        }
+                    }
+                }
+                (false, true) => {
+                    let _ = std::fs::remove_file(&file);
+                    p.want = None;
+                    let kind = p.kind;
+                    p.ending = Some(close_bt(p.stop.take(), kind, &self.paths.home));
+                    (p.reading, p.closed) = (false, None);
+                }
+                (false, false) => {
+                    if let Some(c) = p.closed.take() {
+                        // Closed while wanted (an old run's read end, a wide
+                        // switch), then no longer wanted before the next
+                        // open: nothing was read from the close to now.
+                        p.missed_ms += now.duration_since(c).as_millis() as u64;
+                    }
+                    if p.want.take().is_some() {
+                        let _ = std::fs::remove_file(&file);
+                    }
+                }
+            }
+        }
+    }
+
     /// Before ending: no want file left, no socket.
     fn stop(&mut self) {
         for p in self.pipes.iter_mut() {
             if p.want.take().is_some() {
                 let _ = std::fs::remove_file(self.paths.want(p.kind));
+            }
+        }
+        if paths::linux_watcher() {
+            // want-others too, when this serve holds the pipe lock (it's that
+            // serve's alone: another one's stop would take the reader's away
+            // until its next step); then the read ends close (the process's
+            // end closes them anyway).
+            if self.pipe_lock.is_some() {
+                let _ = std::fs::remove_file(self.paths.want_others());
+            }
+            for p in self.pipes.iter_mut() {
+                if let Some(s) = p.stop.take() {
+                    s.store(true, Ordering::SeqCst);
+                }
             }
         }
         let _ = std::fs::remove_file(self.paths.sock());
@@ -1776,6 +2430,16 @@ impl Server {
         }
         for w in self.waiting.drain(..) {
             let _ = w.reply.send(Error::new(Code::NoEngine, "comet's engine stopped").json().to_string());
+        }
+    }
+}
+
+/// The wide switches' complaint goes (show.others changed, or a later run
+/// matches it), unless another complaint came since: that one stays.
+fn unsay_switches(p: &mut Pipe) {
+    if let Some(said) = p.switch_said.take() {
+        if p.complaint.as_ref().is_some_and(|c| c.1 == said) {
+            p.complaint = None;
         }
     }
 }
@@ -1820,14 +2484,57 @@ fn running(e: Error) -> Result<()> {
 
 /// Want files left by a serve that died: no one wants them now. Only the
 /// serve that holds the pipe lock may say so (one that doesn't would take
-/// the reader's own want files away from it).
+/// the reader's own want files away from it). Linux's `want-others` too.
 fn remove_stale_wants(paths: &Paths) {
-    for kind in PIPES {
-        let w = paths.want(kind);
-        if std::fs::symlink_metadata(&w).is_ok_and(|m| m.is_file()) {
+    let linux = paths::linux_watcher();
+    let others = linux.then(|| paths.want_others());
+    for w in PIPES.iter().map(|k| paths.want(k)).chain(others) {
+        // Linux: a link there too (systemd's PathExists follows it). The Mac
+        // keeps its rule: plain files only.
+        if std::fs::symlink_metadata(&w).is_ok_and(|m| m.is_file() || (linux && m.file_type().is_symlink())) {
             let _ = std::fs::remove_file(&w);
         }
     }
+}
+
+/// Is `p` a pipe (never followed, never opened)?
+fn is_fifo(p: &Path) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_fifo())
+}
+
+/// Linux: closes a kind's read end, which ends its run, and says (the flag
+/// returned, set) once that run has ended: its unit's MainPID, read before
+/// the close, has changed (or is 0), 3 s at most; without systemctl to ask,
+/// after 1.5 s (a heartbeat a second: the run sees its reader gone at its
+/// next one). Opening again before would hand the old run a reader again.
+fn close_bt(stop: Option<Arc<std::sync::atomic::AtomicBool>>, kind: &'static str, home: &Path) -> Arc<std::sync::atomic::AtomicBool> {
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = done.clone();
+    let systemctl = paths::program("systemctl", home);
+    let _ = std::thread::Builder::new().name(format!("comet-close-{kind}")).spawn(move || {
+        let unit = format!("comet-watch@{kind}.service");
+        let main_pid = |s: &Path| crate::run::output(s, &["show", "-p", "MainPID", "--value", &unit], Duration::from_secs(2)).ok().and_then(|t| t.trim().parse::<u32>().ok());
+        let before = systemctl.as_deref().and_then(main_pid);
+        if let Some(s) = stop {
+            s.store(true, Ordering::SeqCst);
+        }
+        let started = Instant::now();
+        match (before, systemctl.as_deref()) {
+            (Some(old), Some(s)) if old != 0 => {
+                while started.elapsed() < Duration::from_secs(3) {
+                    std::thread::sleep(Duration::from_millis(100));
+                    // A MainPID that can't be read says nothing: the wait goes on.
+                    if main_pid(s).is_some_and(|now| now != old) {
+                        break;
+                    }
+                }
+            }
+            _ => std::thread::sleep(Duration::from_millis(1500)),
+        }
+        flag.store(true, Ordering::SeqCst);
+    });
+    done
 }
 
 fn already_running() -> Error {
@@ -1936,7 +2643,9 @@ impl Server {
 
     /// The `next` calls waiting on space `i`, just closed, are answered with
     /// its picture now: a monitor pane learns at once that its monitor
-    /// closed. (One waiting for a space not pictured yet waits on.)
+    /// closed. (One waiting for a space not pictured yet waits on.) Each
+    /// says how far behind the engine is, as every answer does (`with_lag`;
+    /// the review of engine-2c, its nit 7).
     fn answer_closed(&mut self, i: usize) {
         // A `--changes` caller's seq's picture is built once: what changed
         // (`space.open` false) is counted now, in a picture of its own.
@@ -1948,7 +2657,9 @@ impl Server {
             if self.engine.herdr.space(&w.id) == Some(i) {
                 let after = self.engine.picture_seen(i, w.after, w.run);
                 if let Some(line) = self.next_line(i, &w, after) {
-                    let _ = w.reply.send(line);
+                    // (As it goes out: `lag_now`, part ENG-2C9.)
+                    let (behind, backlog, lag_s) = self.lag_now();
+                    let _ = w.reply.send(with_lag(line, behind, backlog, lag_s));
                     continue;
                 }
             }
@@ -1957,14 +2668,63 @@ impl Server {
         self.waiting = left;
     }
 
+    /// How far behind the engine is at `now` (the lag's clock,
+    /// `sys::uptime_ns`: it stands still while the machine sleeps and is
+    /// never set, so a wake reads no sleep's length and a clock set back
+    /// hides nothing; the second review of ENG-LAG, its findings A and B):
+    /// `now` less the newest of when the newest event it applied happened,
+    /// when the oldest one the merger holds did (nothing older waits: a
+    /// sparse stream's event sitting out its 50 ms is no lag of the seconds
+    /// since the last one, the review of ENG-LAG's finding 5) and when the
+    /// newest late beat it took was written (Linux: a late watcher with few
+    /// events is as late as its beats, not as old as its last event: the
+    /// review of engine-2c, its issue 3), in milliseconds, while lines it
+    /// read wait to be applied or a watcher's own lines come late
+    /// (WATCHER_LATE_NS, each pipe's hold); 0 when it's caught up. And its
+    /// backlog: the lines read from the pipes and not applied yet (not parsed
+    /// yet, parsed and queued, or held by the merger).
+    fn lag(&self, now: i64) -> (i64, u64) {
+        let done = self.taken + self.pipes.iter().map(|p| p.bad + p.dropped).sum::<u64>();
+        let backlog = pipes::lines_read().saturating_sub(done);
+        let late = self.pipes.iter().any(|p| p.late_at.is_some_and(|t| t.elapsed() < WATCHER_LATE_HOLD));
+        let beat = self.pipes.iter().filter_map(|p| p.beat).max();
+        let since = self.applied.max(self.merger.oldest_mono()).max(beat);
+        let behind = match since {
+            Some(a) if backlog > 0 || late => (now - a).max(0) / NS_PER_MS,
+            _ => 0,
+        };
+        (behind, backlog)
+    }
+
+    /// The lag now (`lag`) and whether it counts as over LAG_SHOWN_MS
+    /// (`LagLine::see`: LAG_RISE over it at every look): each step looks,
+    /// and each `next` as it comes.
+    fn lag_seen(&mut self, now: Instant) -> (i64, u64, bool) {
+        let (behind, backlog) = self.lag(crate::sys::uptime_ns());
+        let over = self.lag_line.see(behind, now);
+        (behind, backlog, over)
+    }
+
+    /// The lag as an answer goes out (part ENG-2C9): how far behind the
+    /// engine is now, its backlog, and the badge's seconds (`lag_seen`, a
+    /// look at the lag's line too).
+    fn lag_now(&mut self) -> (i64, u64, u64) {
+        let (behind, backlog, _) = self.lag_seen(Instant::now());
+        (behind, backlog, self.lag_line.lag_s(behind))
+    }
+
     /// A `next` call's answer line now: its record's series' picture for a
     /// `--changes` call (changes.rs), else a picture built for it (`after`
     /// as `picture_seen` takes the call's). None: the space isn't watched.
     fn next_line(&mut self, i: usize, w: &Waiting, after: Option<u64>) -> Option<String> {
-        match w.changes {
+        let line = match w.changes {
             true => self.engine.changes_line(i, now_ns(), &w.unfold, w.after, w.run),
             false => self.engine.picture_after(i, now_ns(), &w.unfold, after).map(|p| picture_line(&p)),
+        };
+        if !self.timing.slow_answer.is_zero() {
+            std::thread::sleep(self.timing.slow_answer);
         }
+        line
     }
 
     /// Open spaces Herdr no longer has (or no longer on this machine) are
@@ -2024,17 +2784,17 @@ impl Server {
     /// Mac once Herdr's spaces are read with one of Herdr's own as `mac`.
     fn track(&mut self, space: &str, t: Option<&str>, on: Option<bool>) -> std::result::Result<Value, Error> {
         if space != crate::track::MAC {
-            return Err(Error::new(Code::BadArgs, "only Whole Mac tracks terminals: --space mac").help("a space of Herdr's records its own terminals"));
+            return Err(Error::new(Code::BadArgs, "only Init tracks terminals: --space mac").help("a space of Herdr's records its own terminals"));
         }
         let change = match (t, on) {
             (Some(t), Some(on)) => Some((t, on)),
             (None, None) => None,
-            _ => return Err(Error::new(Code::BadArgs, "a change of what Whole Mac tracks names a terminal and on or off").help("comet-core track --space mac --terminal T on|off")),
+            _ => return Err(Error::new(Code::BadArgs, "a change of what Init tracks names a terminal and on or off").help("comet-core track --space mac --terminal T on|off")),
         };
         let h = &self.engine.herdr;
         if self.herdr_ready && !h.spaces.iter().position(|s| s.id == crate::track::MAC && !s.gone).is_some_and(|i| self.engine.is_whole(i)) {
-            return Err(Error::new(Code::NoSpace, "no Whole Mac here: one of Herdr's own spaces has the id mac")
-                .help("Whole Mac stands aside for it, and that space records its own terminals"));
+            return Err(Error::new(Code::NoSpace, "no Init here: one of Herdr's own spaces has the id mac")
+                .help("Init stands aside for it, and that space records its own terminals"));
         }
         if let Some((t, on)) = change {
             if self.tracked.set(t, on)? {
@@ -2059,6 +2819,274 @@ impl Server {
         }
         if self.opened.save().is_err() {
             log_once(&mut self.logged, "open.json can't be written: the monitors open now close if serve starts again");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tree_tests {
+    //! The process tree serve's engine walks (part ENG-LAG).
+
+    #[test]
+    fn the_process_tree_runs_no_program() {
+        // A process first seen with no parent kept asks the tree for its
+        // family on the engine's thread. It used to run `/bin/ps -A` (up to
+        // once a second); now each process is read by a system call, so the
+        // walk starts no child, whatever pids it's asked.
+        let mut tree = super::process_tree();
+        let before = crate::run::spawned_here();
+        let me = std::process::id() as i32;
+        let up = tree(me);
+        for pid in [3_000_001, 3_000_002, me, 1] {
+            tree(pid);
+        }
+        let t = std::time::Instant::now();
+        for k in 0..2_000 {
+            tree(3_100_000 + k);
+        }
+        assert_eq!(crate::run::spawned_here(), before, "no program started for the tree");
+        assert!(t.elapsed() < std::time::Duration::from_millis(500), "2,000 walks in {:?}", t.elapsed());
+        assert_eq!(up.get(..2), Some(&[me, std::os::unix::process::parent_id() as i32][..]), "this process, then its parent: {up:?}");
+        assert!(!up.contains(&1) && !up.contains(&0), "launchd or init never in it: {up:?}");
+    }
+}
+
+#[cfg(test)]
+mod lag_tests {
+    //! Answers for the lag alone (the review of ENG-LAG, its finding 1; the
+    //! second review's findings C and F; the third's H, I, O): callers as the
+    //! mod's loop will be, whose space's seq never moves, each sending the
+    //! badge's seconds it drew from its last answer (`--lag-drawn`), against
+    //! made-up lags (parts ENG-LAG2 to ENG-LAG4).
+    use super::{lag_due, LagLine, LAG_RISE, LAG_SHOWN_MS, LAG_TICK};
+    use std::time::{Duration, Instant};
+
+    /// An answer a caller got: when (ms), its `behind_ms`, its `lag_s`, and
+    /// when the caller had asked (ms).
+    type Got = (u64, i64, u64, u64);
+
+    /// `--changes` callers at a quiet space, one a `turns` entry: each asks
+    /// with the `lag_s` of its last answer (0 before any), is answered when
+    /// `lag_due` says so or at its 20 s wait's end, and asks again its turn
+    /// (ms) after each answer; serve looks every `step` ms (one LagLine for
+    /// them all), the lag `lag(t)` ms at `t` ms. Each caller's answers.
+    fn play_many(lag: impl Fn(u64) -> i64, ms: u64, step: u64, turns: &[u64]) -> Vec<Vec<Got>> {
+        let t0 = Instant::now();
+        let at = |t: u64| t0 + Duration::from_millis(t);
+        let mut line = LagLine::default();
+        let mut answers: Vec<Vec<Got>> = vec![Vec::new(); turns.len()];
+        let mut asking: Vec<Option<u64>> = vec![None; turns.len()];
+        let mut next_ask = vec![0; turns.len()];
+        let mut t = 0;
+        while t <= ms {
+            let behind = lag(t);
+            line.see(behind, at(t));
+            let lag_s = line.lag_s(behind);
+            for c in 0..turns.len() {
+                if asking[c].is_none() && t >= next_ask[c] {
+                    asking[c] = Some(t);
+                }
+                if let Some(a) = asking[c] {
+                    let drawn = answers[c].last().map_or(0, |x| x.2);
+                    if lag_due(lag_s, drawn, at(a), at(t)) || t >= a + 20_000 {
+                        answers[c].push((t, behind, lag_s, a));
+                        (asking[c], next_ask[c]) = (None, t + turns[c]);
+                    }
+                }
+            }
+            t += step;
+        }
+        answers
+    }
+
+    fn play(lag: impl Fn(u64) -> i64, ms: u64, step: u64, turn: u64) -> Vec<Got> {
+        play_many(lag, ms, step, &[turn]).remove(0)
+    }
+
+    /// The badges an answer list draws, in order (lag_s 2 or more).
+    fn badges(a: &[Got]) -> Vec<u64> {
+        a.iter().map(|x| x.2).filter(|&s| s >= 2).collect()
+    }
+
+    /// Each answer's `lag_s` is the badge's seconds of its own `behind_ms`
+    /// (rounded down, 2 or more) or 0, and no answer that keeps a badge or
+    /// shows one comes sooner than LAG_TICK after its ask (but those at the
+    /// wait's end): only a badge's end is told at once.
+    fn check_rule(a: &[Got], what: &str) {
+        for x in a {
+            assert!(x.2 == 0 || (x.2 >= 2 && x.2 as i64 == x.1 / 1_000 && x.1 >= LAG_SHOWN_MS), "{what}: {x:?} in {a:?}");
+            assert!(x.2 == 0 || x.0 - x.3 >= LAG_TICK.as_millis() as u64, "{what}: a badge told {} ms after the ask: {x:?} in {a:?}", x.0 - x.3);
+        }
+    }
+
+    #[test]
+    fn a_lag_that_starts_and_ends_reaches_a_quiet_caller_at_once_and_counts_every_second() {
+        // 10 s caught up, then behind from 2 s (or 2.7 s) growing a second a
+        // second, then caught up again: a quiet caller is told LAG_RISE after
+        // the lag goes over the line (it asked long before), then each time
+        // the badge's seconds move, rounded down as the badge shows them
+        // (the third review's finding H: serve counted seconds rounded down
+        // while the mod's badge rounded them to the nearest), so it shows
+        // every second from 2 on, none skipped, each LAG_TICK after the
+        // caller asked at the soonest; told at once of the end, then
+        // nothing but its wait's end. Before ENG-LAG3 it was answered a
+        // second after each ask, and the badge's seconds skipped (3, 4, 5, 7).
+        let rise = LAG_RISE.as_millis() as u64;
+        for (from, turn) in [(2_000, 250), (2_000, 500), (2_700, 0), (2_700, 250), (2_700, 500)] {
+            let lag = move |t: u64| if (10_000..20_000).contains(&t) { from + (t - 10_000) as i64 } else { 0 };
+            let a = play(lag, 45_000, 10, turn);
+            check_rule(&a, &format!("from {from}, turn {turn}"));
+            assert_eq!(a.iter().find(|x| x.2 >= 2).map(|x| (x.0, x.2)), Some((10_000 + rise, 2)), "turn {turn}: {a:?}");
+            let shown = badges(&a);
+            let upto = (from as u64 + 9_990) / 1_000;
+            assert!(shown.windows(2).all(|w| w[1] == w[0] + 1) && *shown.last().unwrap() + 1 >= upto, "from {from}, turn {turn}: every second shown, once: {shown:?} {a:?}");
+            assert_eq!(a.iter().find(|x| x.0 >= 20_000).map(|x| (x.0, x.2)), Some((20_000, 0)), "turn {turn}: the end told at once: {a:?}");
+            assert!(a.iter().all(|x| !(20_100..40_000).contains(&x.0)), "turn {turn}: answers once the lag is over and told: {a:?}");
+        }
+    }
+
+    #[test]
+    fn a_lag_that_shrinks_is_told_every_second_down_and_a_steady_one_not_again() {
+        // 12.9 s behind, catching up a second a second to 2.9 s, then caught
+        // up: the badge shows 12, 11, ... 2 and goes (rounded down: never a
+        // second more than the lag's whole seconds; before, the mod's
+        // rounding showed "3 s" from 2.99 s to 2.0 s and never "2 s"). A lag
+        // that holds at 5.5 s is told once: nothing changes for the badge.
+        let lag = |t: u64| if (10_000..20_000).contains(&t) { 12_900 - (t - 10_000) as i64 } else { 0 };
+        let a = play(lag, 45_000, 10, 300);
+        check_rule(&a, "shrinking");
+        assert_eq!(badges(&a), (2..=12).rev().collect::<Vec<u64>>(), "{a:?}");
+        let a = play(|t| if (10_000..20_000).contains(&t) { 5_500 } else { 0 }, 45_000, 10, 300);
+        let during: Vec<Got> = a.iter().copied().filter(|x| (10_000..20_000).contains(&x.0)).collect();
+        assert_eq!(during.iter().map(|x| x.2).collect::<Vec<_>>(), [5], "{a:?}");
+    }
+
+    #[test]
+    fn a_lag_that_ends_just_after_an_answer_is_told_at_once() {
+        // (The third review's finding O) The lag ends 20 ms after a waiting
+        // caller asked again, which was just after an answer that drew a
+        // badge: told at once (before, LAG_TICK after that answer: the badge
+        // stayed up to 0.4 s over a view caught up). A caller whose window is
+        // hidden (asking every 2 s) is told as it asks.
+        for turn in [0, 50, 250, 2_000] {
+            let grow = |t: u64| if (10_000..18_000).contains(&t) { 2_000 + (t - 10_000) as i64 } else { 0 };
+            let first = play(grow, 40_000, 10, turn);
+            let last = first.iter().rev().find(|x| x.0 < 17_000 && x.2 >= 2).map(|x| x.0).unwrap();
+            let end = last + turn.min(250) + 20;
+            let lag = move |t: u64| if t >= 10_000 && t < end { 2_000 + (t - 10_000) as i64 } else { 0 };
+            let a = play(lag, 60_000, 10, turn);
+            check_rule(&a, &format!("turn {turn}"));
+            let told = a.iter().find(|x| x.0 >= end).copied().unwrap();
+            let bound = if turn > 250 { last + turn } else { end };
+            assert_eq!((told.0, told.2), (bound.max(end), 0), "told {told:?}, the end at {end}, the answer before at {last} (turn {turn}): {a:?}");
+        }
+    }
+
+    #[test]
+    fn two_callers_of_one_space_are_each_answered_by_what_they_drew() {
+        // (The third review's finding I) One monitor on screen asking again
+        // 300 ms after each answer, another in a hidden window asking every
+        // 2 s, and the lag going over the line, holding at 2.5 s and ending:
+        // each is answered by the badge it says it drew, exactly when the
+        // rule says (a badge that should go, at once; one that should show,
+        // LAG_TICK after the ask at the soonest), whatever the other was
+        // told. The hidden one sleeps through the lag's end (first), its start
+        // (second), or all of it (third: never told; nothing to see). Before,
+        // serve kept one record of a space's last answer and took the one's
+        // for the other's: the hidden one kept a wrong badge until its 20 s
+        // wait ended.
+        let (rise, tick) = (LAG_RISE.as_millis() as u64, LAG_TICK.as_millis() as u64);
+        for (start, stop) in [(10_050, 11_300), (20_700, 23_000), (21_500, 21_900)] {
+            let lag = move |t: u64| if (start..stop).contains(&t) { 2_500 } else { 0 };
+            let truth = move |t: u64| if (start + rise..stop).contains(&t) { 2 } else { 0 };
+            let a = play_many(lag, 50_000, 10, &[300, 2_000]);
+            for (c, got) in a.iter().enumerate() {
+                check_rule(got, &format!("caller {c}"));
+                for (k, x) in got.iter().enumerate() {
+                    let drawn = if k == 0 { 0 } else { got[k - 1].2 };
+                    let due = (x.3..x.3 + 20_000).step_by(10).find(|&t| truth(t) != drawn && (truth(t) == 0 || t >= x.3 + tick)).unwrap_or(x.3 + 20_000);
+                    assert_eq!(x.0, due, "caller {c} (lag {start}-{stop}): drew {drawn}, asked {}: {got:?}", x.3);
+                }
+            }
+            let told: Vec<u64> = a[1].iter().filter(|x| x.2 >= 2).map(|x| x.0).collect();
+            match start {
+                20_700 => assert_eq!(told, [22_000 + tick], "the hidden one, after a start it slept through: {:?}", a[1]),
+                21_500 => assert!(told.is_empty(), "{:?}", a[1]),
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn a_lag_on_the_line_is_answered_twice_a_tick_at_most() {
+        // The lag crossing the line every 300 ms (2.5 s, then 1.5 s: it counts
+        // as over for 100 ms of each 600) for 20 s, a caller asking 50 ms
+        // after each answer: a badge is told LAG_TICK after the ask at the
+        // soonest and its end at once, so at most two answers each LAG_TICK
+        // and a turn; a reading over the line for 10 ms at a time never shows.
+        let turn = 50;
+        let lag = |t: u64| if (5_000..25_000).contains(&t) && (t / 300).is_multiple_of(2) { 2_500 } else if (5_000..25_000).contains(&t) { 1_500 } else { 0 };
+        let a = play(lag, 40_000, 10, turn);
+        check_rule(&a, "on the line");
+        let busy: Vec<&Got> = a.iter().filter(|x| (5_000..25_000).contains(&x.0)).collect();
+        let most = 2 * 20_000 / (LAG_TICK.as_millis() as u64 + turn) + 2;
+        assert!(busy.len() as u64 <= most && busy.len() >= 4, "{} answers in 20 s, {most} at most: {busy:?}", busy.len());
+        assert!(busy.windows(2).all(|w| w[0].2 >= 2 || w[1].2 >= 2), "two answers in a row with no badge: {busy:?}");
+        let flicker = |t: u64| if (5_000..25_000).contains(&t) && (t / 10).is_multiple_of(2) { 9_000 } else { 0 };
+        let a = play(flicker, 40_000, 10, turn);
+        assert!(a.iter().all(|x| x.2 == 0), "a reading over the line for 10 ms at a time counts: {a:?}");
+        // Never behind: nothing but the wait's end, every 20 s.
+        let a = play(|_| 0, 60_000, 10, turn);
+        assert_eq!(a.iter().map(|x| x.0).collect::<Vec<_>>(), [20_000, 40_050], "{a:?}");
+    }
+
+    #[test]
+    fn a_reading_over_the_line_counts_only_once_it_has_held_there_lag_rise() {
+        // (ENG-LAG3, the second review's finding C) Readings over the line
+        // for milliseconds (a sparse stream's line on its way to the merger,
+        // or in its 50 ms there) show no badge: lag_s 0 (the reading itself
+        // still goes out as behind_ms: the third review's finding K).
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let rise = LAG_RISE.as_millis() as u64;
+        let mut line = LagLine::default();
+        for t in (0..rise - 10).step_by(10) {
+            assert!(!line.see(5_000, at(t)), "over at {t} ms");
+            assert_eq!(line.lag_s(5_000), 0);
+        }
+        // One look under it, and the rise starts again.
+        assert!(!line.see(100, at(rise - 10)));
+        for t in (rise..2 * rise).step_by(10) {
+            assert!(!line.see(5_000, at(t)), "over at {t} ms");
+        }
+        assert!(line.see(5_999, at(2 * rise)), "held LAG_RISE over the line");
+        assert_eq!(line.lag_s(5_999), 5, "its whole seconds, rounded down");
+        // Back under it at once: no badge, and never "1 s".
+        assert!(!line.see(LAG_SHOWN_MS - 1, at(2 * rise + 10)));
+        assert_eq!(line.lag_s(LAG_SHOWN_MS - 1), 0);
+        // Over again: a new rise.
+        assert!(!line.see(3_000, at(2 * rise + 20)));
+        assert!(!line.see(3_000, at(3 * rise + 10)));
+        assert!(line.see(3_000, at(3 * rise + 20)));
+        assert_eq!(line.lag_s(1_500), 0, "a reading under the line between looks says no badge");
+    }
+
+    #[test]
+    fn what_a_caller_drew_decides_its_answer() {
+        // lag_due: never while the badge it drew is right; LAG_TICK after it
+        // asked when a badge should show or change; at once when it should go.
+        // A drawn value under 2 is no badge (the badge never says "1 s").
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let tick = LAG_TICK.as_millis() as u64;
+        assert!(!lag_due(3, 3, t0, at(60_000)) && !lag_due(0, 0, t0, at(60_000)) && !lag_due(0, 1, t0, at(60_000)));
+        assert!(lag_due(0, 3, t0, t0), "a badge's end at once");
+        for drawn in [2, 7, u64::MAX] {
+            assert!(lag_due(0, drawn, t0, t0), "drew {drawn}");
+        }
+        for (lag_s, drawn) in [(3, 0), (4, 3), (3, 4), (2, 1)] {
+            assert!(!lag_due(lag_s, drawn, t0, at(tick - 1)), "{lag_s} drew {drawn}: before the tick");
+            assert!(lag_due(lag_s, drawn, t0, at(tick)), "{lag_s} drew {drawn}: at the tick");
         }
     }
 }

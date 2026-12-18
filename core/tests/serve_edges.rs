@@ -194,6 +194,7 @@ esac
 
     fn command(&self, args: &[&str]) -> Command {
         let mut c = Command::new(BIN);
+        c.env("COMET_WATCHER", "eslogger");
         c.args(args)
             .env("HOME", self.root.join("home"))
             .env("TMPDIR", self.root.join("tmp"))
@@ -663,7 +664,9 @@ fn exact_changes_hold_whichever_pipe_comes_first() {
     std::thread::sleep(Duration::from_millis(300));
     let q = f.next(&["--after", &q["seq"].as_u64().unwrap().to_string(), "--wait", "0.5"]);
     let tmp_box = find(&q, "src/a.rs.tmp").unwrap();
-    assert!(tmp_box.get("did").is_none(), "no write of the temp file's own: {tmp_box}");
+    // No write of the temp file's own; (ENG-2C4) only the rename's mark on
+    // its old name, counting nothing.
+    assert!(tmp_box["who"].as_array().is_some_and(|w| w.iter().all(|r| r[2] == 0 && r[4].get("gone").is_some())), "no write of the temp file's own: {tmp_box}");
     assert_eq!(did(&q, "src/a.rs"), "write");
     // vim ends: its file is closed as it does, and that close comes after the exit.
     let t = now_ms();
@@ -687,7 +690,7 @@ fn a_pipe_or_a_link_where_a_want_file_goes_is_replaced_never_used() {
     let sock = f.state.join("sock");
     let s = sock.clone();
     let first = std::thread::spawn(move || {
-        comet_core::proto::ask(&s, &comet_core::proto::Request::Next { space: "sp1".into(), after: None, run: None, wait: 1.0, unfold: vec![], changes: false }, Duration::from_secs(8))
+        comet_core::proto::ask(&s, &comet_core::proto::Request::Next { space: "sp1".into(), after: None, run: None, wait: 1.0, unfold: vec![], changes: false, lag_drawn: 0 }, Duration::from_secs(8))
     });
     wait_for("a plain want file", Duration::from_secs(3), || std::fs::symlink_metadata(&want).is_ok_and(|m| m.is_file()));
     let t = Instant::now();
@@ -782,8 +785,9 @@ fn a_slow_engine_slows_the_pipes_reader_and_eslogger_drops_are_counted() {
     // Its queues are full now, and serve answers at once all the same: the
     // socket's questions don't wait behind the pipes' batches.
     let t = Instant::now();
-    f.status();
+    let taken_then = f.status()["taken"].as_u64().unwrap();
     assert!(t.elapsed() < Duration::from_millis(500), "status took {:?} behind the batches", t.elapsed());
+    let written_then = written;
     // One more line once there's room: the drops before it are gaps.
     drop(w);
     f.watcher("events.pipe", &[line(n + 1, 77, 1, now_ms() - 1_000, "/bin/ls", json!({"exit": {"stat": 0}}))]);
@@ -791,10 +795,19 @@ fn a_slow_engine_slows_the_pipes_reader_and_eslogger_drops_are_counted() {
     wait_for("every line written taken", Duration::from_secs(60), || f.status()["taken"].as_u64().unwrap() >= written);
     let s = f.status();
     eprintln!("slow engine: {written} lines written, {dropped} dropped by the fake eslogger, missed {}", s["missed"]);
-    // serve took in no more than its channels hold (a few hundred lines
-    // here: the reader reads as lines come), the rest was eslogger's to drop.
+    // serve took in no more than its channels hold beyond what the engine
+    // took by then (the reader reads as lines come: each read at most the
+    // pipe's 64 KiB, held in the reader, the parse jobs and workers, the
+    // engine's queue and the merger's 50 ms), the rest was eslogger's to
+    // drop: bounded by what serve took, not a share of the lines (the
+    // engine's pace is the machine's: SHOW-E5, the review of SHOW-E4, its
+    // finding 14; the Cloud Desktop dropped 44,466-50,252, not 54,000).
+    let line_len = line(n, 77, 1, now_ms() - 1_000, "/bin/ls", json!({"exit": {"stat": 0}})).len() + 1;
+    let room = (1 + 16 + 3 + 64 + 4) * (65_536 / line_len + 1);
+    eprintln!("slow engine: {written_then} written while the engine took {taken_then}, room for {room} lines");
     assert!(written < 20_000, "serve held back only so much: {written} lines taken in of {n}");
-    assert!(dropped > n * 9 / 10, "a full pipe makes eslogger drop: {dropped} of {n}");
+    assert!(written_then <= taken_then + room as u64, "serve took in {written_then} lines, the engine {taken_then}, room for {room}");
+    assert!(dropped > 0, "a full pipe makes eslogger drop");
     assert_eq!(s["missed"], dropped, "{s}");
     assert!(f.stop().success());
 }

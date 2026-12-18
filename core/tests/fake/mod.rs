@@ -246,6 +246,7 @@ esac
             .env("FAKE_THROTTLE", "0.3")
             .env_remove("FAKE_ROOT")
             .env_remove("FAKE_FAIL")
+            .env("COMET_WATCHER", "eslogger")
             .env("COMET_RUN", &self.run)
             .env("COMET_LAUNCH_DAEMONS", &self.daemons)
             .env("COMET_LAUNCHCTL", self.bin.join("launchctl"))

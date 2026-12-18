@@ -21,6 +21,7 @@ fn herdr() -> Herdr {
         space: Some(0),
         tab: Some("1".into()),
         agent: agent.map(str::to_string),
+        program: None,
         created_ms,
         gone: false,
     };
@@ -59,13 +60,13 @@ struct S {
 }
 
 fn proc(pid: i32, ppid: i32, exe: &str) -> Proc {
-    Proc { pid, start: pid as i64 * NS_PER_MS, ppid, ruid: UID, euid: UID, auid: UID, exe: exe.into() }
+    Proc { pid, start: pid as i64 * NS_PER_MS, ppid, ruid: UID, euid: UID, auid: UID, exe: exe.into(), boot_start: None }
 }
 
 impl S {
     fn at(&mut self, ms: i64, p: &Proc, what: What) {
         self.seq += 1;
-        self.e.take(&Event { time: ms * NS_PER_MS, seq: self.seq, proc: p.clone(), what });
+        self.e.take(&Event { time: ms * NS_PER_MS, mono: None, seq: self.seq, proc: p.clone(), what });
     }
     fn open(&mut self, ms: i64, p: &Proc, path: &str, write: bool) {
         self.at(ms, p, What::Open { path: path.into(), write, node: Node::File });
@@ -77,7 +78,7 @@ impl S {
         let c = proc(pid, shell, "/bin/zsh");
         self.at(ms + 1, &sh, What::Fork { child: c.clone() });
         let exe = format!("/usr/bin/{name}");
-        self.at(ms + 2, &c, What::Exec { exe: exe.clone(), args: vec![name.into()] });
+        self.at(ms + 2, &c, What::Exec { exe: exe.clone(), args: vec![name.into()], given: None, real: None, script: None, argc: None });
         proc(pid, shell, &exe)
     }
     fn pic(&mut self, space: usize, ms: i64) -> Value {
@@ -125,7 +126,7 @@ fn whole_mac_follows_a_tracked_terminal_all_over_the_mac_and_nothing_else() {
     s.at(35, &zsh, What::Create { path: "/private/tmp/made-by-t2".into(), node: Node::Folder });
     s.at(36, &zsh, What::Unlink { path: "/private/tmp/build/out.o".into(), node: Node::File });
     let mac = s.pic(1, 100);
-    assert_eq!((mac["space"]["id"].as_str(), mac["space"]["name"].as_str(), mac["space"]["folder"].as_str()), (Some("mac"), Some("Whole Mac"), Some("/")));
+    assert_eq!((mac["space"]["id"].as_str(), mac["space"]["name"].as_str(), mac["space"]["folder"].as_str()), (Some("mac"), Some("Init"), Some("/")));
     // Deeper than three folders (the temp folder's file), the deepest folder
     // shown is folded, and (E8) the file has its own entry, its exact path,
     // as in any space; (E9) the fold has no touch of its own.
@@ -190,7 +191,7 @@ fn tracking_starts_and_stops_and_no_terminal_tracked_means_no_procs() {
     // A child of a child is in the family too (descendants included).
     let grand = proc(32, 31, "/bin/sh");
     s.at(510, &b, What::Fork { child: grand.clone() });
-    s.at(520, &grand, What::Exec { exe: "/usr/bin/touch".into(), args: vec!["touch".into()] });
+    s.at(520, &grand, What::Exec { exe: "/usr/bin/touch".into(), args: vec!["touch".into()], given: None, real: None, script: None, argc: None });
     s.open(530, &proc(32, 31, "/usr/bin/touch"), "/private/tmp/deep", true);
     assert!(touched(&s.pic(1, 600)).contains(&"private/tmp/deep".to_string()));
     // t3 no longer tracked: what it did stays (the record), what it does next doesn't come.
@@ -221,9 +222,9 @@ fn a_held_process_shows_nothing_it_runs_after_its_terminal_stops_being_tracked()
     s.e.set_tracked(Vec::new());
     let off = s.pic(1, 200);
     let shell = proc(10, 1, "/bin/zsh");
-    s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec() });
-    s.at(301, &make, What::Exec { exe: "/usr/bin/make".into(), args: ["make", "--password", "hunter2"].map(String::from).to_vec() });
-    s.at(302, &shell, What::Exec { exe: "/usr/bin/ssh".into(), args: ["ssh", "prod-db"].map(String::from).to_vec() });
+    s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec(), given: None, real: None, script: None, argc: None });
+    s.at(301, &make, What::Exec { exe: "/usr/bin/make".into(), args: ["make", "--password", "hunter2"].map(String::from).to_vec(), given: None, real: None, script: None, argc: None });
+    s.at(302, &shell, What::Exec { exe: "/usr/bin/ssh".into(), args: ["ssh", "prod-db"].map(String::from).to_vec(), given: None, real: None, script: None, argc: None });
     let mac = s.pic(1, 400);
     let procs = mac["procs"].as_array().unwrap();
     let text = mac["procs"].to_string();
@@ -281,7 +282,7 @@ fn a_held_process_that_ended_while_off_stays_as_it_was_kept_when_tracked_again()
     let cc_id = before["procs"].as_array().unwrap().iter().find(|c| c["name"] == "cc").unwrap()["id"].clone();
     assert_eq!(before["alerts"][0]["proc"], cc_id, "{}", before["alerts"]);
     s.e.set_tracked(Vec::new());
-    s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec() });
+    s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec(), given: None, real: None, script: None, argc: None });
     s.at(310, &proc(11, 10, "/usr/bin/curl"), What::Exit);
     s.e.set_tracked(vec!["t1".into()]);
     // A late line of its own (a close, on the close watcher's pipe) comes
@@ -391,9 +392,9 @@ fn whole_macs_own_gates_refuse_a_process_it_doesnt_take() {
     let t = 200 * NS_PER_MS;
     w.rename_file(&ctx, &e.procs, mv, false, "/private/tmp/build/out.o", "/private/tmp/moved.o", false, t);
     w.link(&ctx, &e.procs, mv, false, "/Users/o/.ssh/id_ed25519", "/private/tmp/key-copy", t);
-    w.folder_listed(&ctx, &e.procs, mv, false, "private/tmp/build", t);
+    w.folder_listed(&ctx, &e.procs, mv, false, "private/tmp/build", false, t);
     w.delete(&ctx, &e.procs, mv, false, "/private/tmp/build/out.o", t);
-    w.moved(&e.procs, held, false, set.trail);
+    w.moved(&e.procs, held, false, set.trail, i64::MIN);
     // (Pictured at the same time, so nothing fades between the two.)
     let after = s.pic(1, 100);
     for k in ["files", "procs", "alerts", "hidden_reads"] {
@@ -437,14 +438,14 @@ fn a_kept_process_stays_in_its_circle_until_it_acts_while_tracked() {
     let cc = s.child(1, 10, 11, "cc");
     s.open(10, &cc, "/private/tmp/a.o", true);
     s.e.set_tracked(Vec::new());
-    s.at(100, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "x.example"].map(String::from).to_vec() });
+    s.at(100, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "x.example"].map(String::from).to_vec(), given: None, real: None, script: None, argc: None });
     s.e.set_tracked(vec!["t1".into()]);
     let before = s.pic(1, 200);
     assert!(!before["procs"].to_string().contains("curl"), "{}", before["procs"]);
     let e = &mut s.e;
     let (held, trail) = (e.procs.find(11, 11 * NS_PER_MS).unwrap(), e.settings.trail);
     let w = e.watched.iter_mut().find(|w| w.whole).unwrap();
-    w.moved(&e.procs, held, true, trail);
+    w.moved(&e.procs, held, true, trail, i64::MIN);
     // (Pictured at the same time, so nothing fades between the two.)
     let after = s.pic(1, 200);
     assert_eq!(after["procs"], before["procs"], "not moved to curl's circle");
@@ -510,4 +511,154 @@ fn whole_mac_hides_listings_in_the_systems_own_folders_as_library_reads() {
     let listed: Vec<String> = mac["files"].as_array().unwrap().iter().filter(|f| f["folder"] == true && f["did"] == "read").map(|f| f["path"].as_str().unwrap().to_string()).collect();
     assert_eq!(listed, ["opt", "private/tmp/build"], "{}", mac["files"]);
     assert_eq!(mac["hidden_reads"].as_u64().unwrap() - before, 6, "each hidden listing counted");
+}
+
+// ---------------------------------------------------------------- SHOW-E: Settings › Show in Whole Mac
+
+/// Show's switches `keys` on, as serve does on a settings change.
+fn show_on(s: &mut S, keys: &[&str]) {
+    let mut settings = s.e.settings.clone();
+    for k in keys {
+        assert!(settings.show.set(k, true));
+    }
+    s.e.set_settings(settings);
+}
+
+#[test]
+fn whole_mac_shows_library_reads_and_listings_with_library_reads_on() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    s.e.settings.kinds.push("readdir".into());
+    show_on(&mut s, &["library"]);
+    let whole = s.e.watched.iter_mut().find(|w| w.whole).unwrap();
+    whole.listing.ensure("usr/lib", true, false);
+    let cc = s.child(1, 10, 11, "cc");
+    s.open(10, &cc, "/usr/lib/libSystem.B.dylib", false);
+    s.at(11, &cc, What::Readdir { path: "/usr/lib".into() });
+    let mac = s.pic(1, 100);
+    assert_eq!(mac["hidden_reads"], 0, "nothing hidden while on");
+    let lib = mac["files"].as_array().unwrap().iter().find(|f| f["path"] == "usr/lib/libSystem.B.dylib").expect("the library read");
+    assert_eq!((lib["did"].as_str(), lib["library"].as_bool()), (Some("read"), Some(true)), "{lib}");
+    let listed = mac["files"].as_array().unwrap().iter().find(|f| f["path"] == "usr/lib").unwrap();
+    assert_eq!((listed["did"].as_str(), listed["library"].as_bool()), (Some("read"), Some(true)), "{listed}");
+    // Off: hidden and counted, as it was (the record keeps what came while on).
+    let mut settings = s.e.settings.clone();
+    settings.show.library = false;
+    s.e.set_settings(settings);
+    s.open(200, &cc, "/usr/lib/libz.dylib", false);
+    let mac = s.pic(1, 300);
+    assert_eq!(mac["hidden_reads"], 1);
+    assert!(!paths(&mac, "files").contains(&"usr/lib/libz.dylib".to_string()));
+}
+
+/// (ENG-2C2) With file details on, a tracked program's details read of a
+/// folder (eza's `ls`) is a read of the folder, as its listing is: a folder
+/// Whole Mac's listing hasn't met yet (`/` is listed a level at a time)
+/// shows, and one in the system's own folders is a library read, hidden and
+/// counted, and shown dim with Library reads on.
+#[test]
+fn eng2c2_whole_mac_takes_a_folders_details_read_as_its_listing() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    s.e.settings.kinds.push("stat".into());
+    s.e.settings.kinds.push("readdir".into());
+    let eza = s.child(1, 10, 11, "eza");
+    s.open(10, &eza, "/Users/o/projects/notes.txt", false);
+    let before = s.pic(1, 50)["hidden_reads"].as_u64().unwrap();
+    for p in ["/usr/lib", "/System/Library", "/Users/o/projects/sub", "/private/tmp/build"] {
+        s.at(60, &eza, What::Stat { path: p.into(), node: Node::Folder });
+    }
+    // A listing of a folder not met yet shows the same way.
+    s.at(61, &eza, What::Readdir { path: "/Users/o/projects/other".into() });
+    let mac = s.pic(1, 100);
+    let read: Vec<&str> = mac["files"].as_array().unwrap().iter().filter(|f| f["folder"] == true && f["did"] == "read").map(|f| f["path"].as_str().unwrap()).collect();
+    assert_eq!(read, ["private/tmp/build", "Users/o/projects/other", "Users/o/projects/sub"], "{}", mac["files"]);
+    assert_eq!(mac["hidden_reads"].as_u64().unwrap() - before, 2, "/usr/lib and /System/Library, each counted");
+    let sub = mac["files"].as_array().unwrap().iter().find(|f| f["path"] == "Users/o/projects/sub").unwrap();
+    assert_eq!((sub["last"].as_i64(), sub["who"][0][1].as_str(), sub.get("library")), (Some(60), Some("read"), None), "{sub}");
+    show_on(&mut s, &["library"]);
+    s.at(200, &eza, What::Stat { path: "/usr/lib".into(), node: Node::Folder });
+    let mac = s.pic(1, 300);
+    let lib = mac["files"].as_array().unwrap().iter().find(|f| f["path"] == "usr/lib").expect("the library folder");
+    assert_eq!((lib["folder"].as_bool(), lib["did"].as_str(), lib["library"].as_bool()), (Some(true), Some("read"), Some(true)), "{lib}");
+    assert_eq!(mac["hidden_reads"].as_u64().unwrap() - before, 2, "nothing more hidden while on");
+}
+
+#[test]
+fn whole_mac_lists_only_its_tracked_terminals_with_shells_on() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    let mac = s.pic(1, 10);
+    assert_eq!(mac["held"]["idle"], 1, "t1, tracked and idle");
+    show_on(&mut s, &["shells"]);
+    let mac = s.pic(1, 20);
+    let idle: Vec<&str> = mac["procs"].as_array().unwrap().iter().filter(|c| c["idle"] == true).map(|c| c["terminal"].as_str().unwrap()).collect();
+    assert_eq!(idle, ["t1"], "{}", mac["procs"]);
+    let p = s.pic(0, 20);
+    let mut idle: Vec<&str> = p["procs"].as_array().unwrap().iter().filter(|c| c["idle"] == true).map(|c| c["terminal"].as_str().unwrap()).collect();
+    idle.sort();
+    assert_eq!(idle, ["t1", "t2", "t3"], "Herdr's space: its own terminals");
+}
+
+#[test]
+fn whole_mac_holds_back_no_other_accounts_events() {
+    // (SHOW-E2, the review of SHOW-E, its finding 5) Off, root's reads of
+    // a file in Herdr's space count in its `held.others`, never in Whole
+    // Mac's (it takes only its tracked terminals' events anyway).
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    let md = Proc { ruid: 0, euid: 0, auid: 4_294_967_295, ..proc(40, 1, "/usr/libexec/mdworker_shared") };
+    s.open(10, &md, "/w/p/src/a.rs", false);
+    s.open(11, &md, "/Users/o/notes.txt", false);
+    assert_eq!((s.pic(0, 100)["held"]["others"].as_u64(), s.pic(1, 100)["held"]["others"].as_u64()), (Some(1), Some(0)));
+}
+
+/// (ENG-2C3) eza in ~/projects of a tracked terminal: in Init every folder it
+/// listed or read is an entry under `/` (ENG-2C2), `/` itself when it read
+/// its details is Init's root entry (path ""), and a sensitive folder listed
+/// alerts, as one outside a Herdr space's project does. The same events in
+/// Herdr's space p (the terminal is one of p's, its project /w/p): the
+/// folders are outside boxes, `/` among them.
+#[test]
+fn eng2c3_init_has_a_root_entry_and_a_sensitive_folder_alerts() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    s.e.settings.kinds.push("stat".into());
+    s.e.settings.kinds.push("readdir".into());
+    let eza = s.child(1, 10, 11, "eza");
+    s.at(10, &eza, What::Readdir { path: "/Users/o/projects".into() });
+    s.at(11, &eza, What::Stat { path: "/Users/o/projects/sub".into(), node: Node::Folder });
+    s.at(12, &eza, What::Stat { path: "/".into(), node: Node::Folder });
+    s.at(13, &eza, What::Readdir { path: "/Users/o/.ssh".into() });
+    s.open(14, &eza, "/Users/o/projects/notes.txt", false);
+    let mac = s.pic(1, 100);
+    let root = &mac["files"][0];
+    assert_eq!((root["path"].as_str(), root["folder"].as_bool(), root["did"].as_str(), root["last"].as_i64()), (Some(""), Some(true), Some("read"), Some(12)), "{}", mac["files"]);
+    let read: Vec<&str> = mac["files"].as_array().unwrap().iter().filter(|f| f["folder"] == true && f["did"] == "read").map(|f| f["path"].as_str().unwrap()).collect();
+    assert_eq!(read, ["", "Users/o/.ssh", "Users/o/projects", "Users/o/projects/sub"], "{}", mac["files"]);
+    let alerts: Vec<&str> = mac["alerts"].as_array().unwrap().iter().map(|a| a["path"].as_str().unwrap()).collect();
+    assert_eq!(alerts, ["Users/o/.ssh"], "{}", mac["alerts"]);
+    let p = s.pic(0, 100);
+    let out: Vec<&str> = p["outside"].as_array().unwrap().iter().filter(|f| f["folder"] == true).map(|f| f["path"].as_str().unwrap()).collect();
+    assert_eq!(out, ["~/.ssh", "~/projects", "~/projects/sub", "/"], "{}", p["outside"]);
+    assert_eq!(p["alerts"].as_array().unwrap().iter().map(|a| a["path"].as_str().unwrap()).collect::<Vec<_>>(), ["~/.ssh"]);
+}
+
+/// (Part ENG-2C10, the review of ENG-2C9's finding 5) A held process keeps
+/// the word count it had, as its command line: Linux's rustc of 300 words,
+/// 40 of them sent, held as it was once t1 isn't tracked, then running
+/// cc: its circle still says rustc's 300.
+#[test]
+fn eng2c10_a_held_process_keeps_the_words_it_had() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    let sh = proc(10, 1, "/bin/zsh");
+    s.at(1, &sh, What::Other("lookup".into()));
+    let c = proc(11, 10, "/bin/zsh");
+    s.at(2, &sh, What::Fork { child: c.clone() });
+    let args: Vec<String> = std::iter::once("rustc".to_string()).chain((1..40).map(|i| format!("--cfg=f{i}"))).collect();
+    s.at(3, &c, What::Exec { exe: "/usr/bin/rustc".into(), args, given: None, real: None, script: None, argc: Some(300) });
+    let rc = proc(11, 10, "/usr/bin/rustc");
+    s.open(10, &rc, "/private/tmp/build/out.o", true);
+    s.e.set_tracked(Vec::new());
+    s.at(300, &rc, What::Exec { exe: "/usr/bin/cc".into(), args: vec!["cc".into(), "-c".into()], given: None, real: None, script: None, argc: None });
+    let mac = s.pic(1, 400);
+    let held = mac["procs"].as_array().unwrap().iter().find(|c| c["name"] == "rustc").unwrap_or_else(|| panic!("{}", mac["procs"]));
+    assert_eq!((&held["argc"], held["argv"].as_array().map(Vec::len)), (&serde_json::json!(300), Some(16)), "{held}");
+    let run = held["runs"].as_array().and_then(|r| r.iter().find(|r| r["key"] == "11@11")).unwrap_or_else(|| panic!("{held}"));
+    assert_eq!(run["argc"], 300, "its run, as it was kept");
 }

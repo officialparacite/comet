@@ -7,6 +7,10 @@
 use comet_core::engine::{Config, Engine};
 use comet_core::herdr::Herdr;
 use comet_core::settings::{Always, Platform, Settings};
+
+/// This machine's (the Mac's writes /tmp as /private/tmp, Linux's doesn't:
+/// a temp folder under /tmp, as the owner's PC has, failed every test).
+const PLATFORM: Platform = if cfg!(target_os = "macos") { Platform::Mac } else { Platform::Linux };
 use comet_core::temp::TempDir;
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -55,7 +59,7 @@ fn load(home: &Path, spaces: serde_json::Value, recs: Vec<serde_json::Value>) ->
     });
     let path = d.path().join("herdr.json");
     std::fs::write(&path, state.to_string()).unwrap();
-    Herdr::load(&path, &home.display().to_string(), Platform::Mac).unwrap()
+    Herdr::load(&path, &home.display().to_string(), PLATFORM).unwrap()
 }
 
 fn space(id: &str, folder: &str, tabs: serde_json::Value) -> serde_json::Value {
@@ -222,10 +226,10 @@ fn the_first_terminal_going_to_another_repo_starts_the_record_again() {
     let (p1, p2, p3) = (repo(&d.path().join("p1")), repo(&d.path().join("p2")), repo(&d.path().join("p3")));
     let spaces = json!([space("sp1", &real(&p1), json!([{"id": "tab1", "name": "1", "terminals": [{"terminal": "t1"}]}]))]);
     let mut engine = Engine::new(Config {
-        settings: Settings::defaults(Platform::Mac),
+        settings: Settings::defaults(PLATFORM),
         always: Always::default(),
         herdr: Herdr::default(),
-        platform: Platform::Mac,
+        platform: PLATFORM,
         home: real(d.path()),
         tmp: "/tmp".into(),
         uid: Some(501),

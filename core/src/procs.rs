@@ -28,6 +28,10 @@ pub struct Process {
     pub name: String,
     pub exe: String,
     pub argv: Vec<String>,
+    /// How many words its command line had: `argv`'s, or more when its
+    /// watcher sent only the first (Linux's exec line: 1,020 bytes of them
+    /// at most, and ARGC; part ENG-2C10).
+    pub argc: usize,
     /// The terminal whose family it's in (an index into Herdr's terminals).
     pub terminal: Option<usize>,
     /// It's that terminal's shell.
@@ -41,6 +45,25 @@ pub struct Process {
     pub seen: i64,
     /// Let go: the slot is free for another process.
     pub free: bool,
+    /// Its real and effective uids, as its newest event gave them.
+    pub ruid: u32,
+    pub euid: u32,
+    /// Another account's: its real, effective and audit uids all others'
+    /// than the owner's (the engine sets it; Settings › Show › Other
+    /// accounts' programs). It's in no family, and never looks for one
+    /// through the system's process tree.
+    pub other: bool,
+    /// The account it runs as when its real or effective uid isn't the
+    /// owner's (the effective one's name first): a `sudo` command's `root`.
+    /// None: the owner's, or the owner not known yet.
+    pub account: Option<String>,
+    /// What its exec said of its program (part ENG-2C4): the path it was
+    /// started by (links not followed), the file it runs (links followed),
+    /// a `#!` script it runs. A forked child has its parent's until it
+    /// execs.
+    pub given: Option<String>,
+    pub real: Option<String>,
+    pub script: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -117,6 +140,12 @@ impl Procs {
             changed.extend(self.adopt(p, i));
         }
         changed
+    }
+
+    /// Terminal `t`'s shell, once seen (it may have ended).
+    pub fn root_of(&self, t: usize) -> Option<Pidx> {
+        // (Its slot may have gone to another process since it was let go.)
+        self.roots.get(&t).copied().filter(|&p| !self.list[p].free && self.list[p].root && self.list[p].terminal == Some(t))
     }
 
     /// Processes kept (let-go slots aside).
@@ -197,10 +226,13 @@ impl Procs {
         let process = Process {
             pid: p.pid,
             start: p.start,
-            key: format!("{}@{}", p.pid, crate::time::ms(p.start)),
+            // (Linux: from its start on the boot clock, the same in every
+            // serve of one boot: part ENG-2C9.)
+            key: format!("{}@{}", p.pid, crate::time::ms(p.boot_start.unwrap_or(p.start))),
             parent,
             name,
             exe: p.exe.clone(),
+            argc: argv.len(),
             argv,
             terminal,
             root,
@@ -209,6 +241,19 @@ impl Procs {
             kids: 0,
             seen: p.start,
             free: false,
+            ruid: p.ruid,
+            euid: p.euid,
+            other: false,
+            account: None,
+            // A process first seen without its exec (started before the
+            // watcher: the terminal's shell, an agent) runs the program its
+            // events name, when they name its file (the Mac's
+            // `executable.path`, Linux's /proc/PID/exe live): its forks say
+            // where they run too (part ENG-2C5, the review of ENG-2C4, its
+            // issue 1). A fork takes its parent's (`fork`), an exec its own.
+            given: None,
+            real: p.exe.starts_with('/').then(|| p.exe.clone()),
+            script: None,
         };
         if i == self.list.len() {
             self.list.push(process);
@@ -243,7 +288,31 @@ impl Procs {
             return (i, Vec::new());
         }
         let argv = self.list[parent].argv.clone();
-        (self.make(child, Some(parent), argv, None), Vec::new())
+        let c = self.make(child, Some(parent), argv, None);
+        let up = &self.list[parent];
+        let (given, real, script, argc) = (up.given.clone(), up.real.clone(), up.script.clone(), up.argc);
+        let p = &mut self.list[c];
+        (p.given, p.real, p.script, p.argc) = (given, real, script, argc);
+        (c, Vec::new())
+    }
+
+    /// What process `i`'s exec said of its program: the path it was started
+    /// by, the file it runs, a `#!` script (part ENG-2C4).
+    pub fn ran(&mut self, i: Pidx, given: Option<String>, real: Option<String>, script: Option<String>) {
+        let p = &mut self.list[i];
+        (p.given, p.real, p.script) = (given, real, script);
+    }
+
+    /// The process a circle standing for `group` names (its pid, command
+    /// line, program's files, a record's start and end): the newest that ran
+    /// a program of its own (an exec seen), else the newest. A fork that
+    /// never exec'd is a copy of its parent (a shell's prompt subshells):
+    /// a script run among them names the circle (part ENG-2C5, the review of
+    /// ENG-2C4, its issue 1: `./run.sh` in his bash showed a subshell's
+    /// `bash`, no file).
+    pub fn named_by(&self, group: &[Pidx]) -> Option<Pidx> {
+        let newest = |it: &mut dyn Iterator<Item = Pidx>| it.max_by_key(|&p| (self.list[p].start, p));
+        newest(&mut group.iter().copied().filter(|&p| self.list[p].execs > 0)).or_else(|| newest(&mut group.iter().copied()))
     }
 
     /// `i` turned out to be in terminal `t`'s family, and so does whatever it
@@ -269,7 +338,7 @@ impl Procs {
     /// with the same arguments is a program handing over to another, as
     /// macOS's /bin/sh starts bash: the process takes that program's name.
     /// Says whether the name changed (its circle does then).
-    pub fn exec(&mut self, i: Pidx, exe: &str, args: &[String]) -> bool {
+    pub fn exec(&mut self, i: Pidx, exe: &str, args: &[String], argc: Option<usize>) -> bool {
         let p = &mut self.list[i];
         let handover = p.execs > 0 && p.argv == args && !exe.is_empty();
         let by = args.first().map(|a| base(a).trim_start_matches('-')).filter(|n| !n.is_empty());
@@ -280,6 +349,10 @@ impl Procs {
             p.exe = exe.to_string();
         }
         p.argv = args.to_vec();
+        // Every word it had (Linux's ARGC), never fewer than the words its
+        // line gave (part ENG-2C11, the review of ENG-2C10, its nit 5: so
+        // `argc - argv.length` is never below 0, whatever a line says).
+        p.argc = argc.map_or(args.len(), |c| c.max(args.len()));
         p.execs += 1;
         renamed
     }
@@ -321,6 +394,9 @@ impl Procs {
         p.name = String::new();
         p.exe = String::new();
         p.argv = Vec::new();
+        (p.given, p.real, p.script) = (None, None, None);
+        p.account = None;
+        p.other = false;
         self.free.push(i);
     }
 }
@@ -330,11 +406,11 @@ mod tests {
     use super::*;
 
     fn p(pid: i32, start: i64, ppid: i32, exe: &str) -> event::Proc {
-        event::Proc { pid, start, ppid, ruid: 503, euid: 503, auid: 503, exe: exe.into() }
+        event::Proc { pid, start, ppid, ruid: 503, euid: 503, auid: 503, exe: exe.into(), boot_start: None }
     }
 
     fn terminal(shell: i32, front: Option<i32>) -> Terminal {
-        Terminal { address: "t1".into(), shell, foreground: front, space: Some(0), tab: None, agent: None, created_ms: 0, gone: false }
+        Terminal { address: "t1".into(), shell, foreground: front, space: Some(0), tab: None, agent: None, program: None, created_ms: 0, gone: false }
     }
 
     #[test]
@@ -344,7 +420,7 @@ mod tests {
         assert!(ps.list[shell].root);
         assert_eq!(ps.list[shell].terminal, Some(0));
         let child = ps.fork(shell, &p(101, 2, 100, "/bin/zsh")).0;
-        ps.exec(child, "/usr/bin/git", &["git".into(), "status".into()]);
+        ps.exec(child, "/usr/bin/git", &["git".into(), "status".into()], None);
         let grandchild = ps.fork(child, &p(102, 3, 101, "/usr/bin/git")).0;
         assert_eq!(ps.list[grandchild].terminal, Some(0));
         assert_eq!(ps.list[grandchild].argv, ["git", "status"], "a fork keeps the arguments");
@@ -372,14 +448,14 @@ mod tests {
         let shell = ps.get(&p(100, 1, 1, "/bin/bash"));
         let c = ps.fork(shell, &p(101, 2, 100, "/bin/bash")).0;
         let key = ps.list[c].key.clone();
-        ps.exec(c, "/bin/sh", &["sh".into(), "-c".into(), "x".into()]);
-        ps.exec(c, "/bin/bash", &["sh".into(), "-c".into(), "x".into()]);
+        ps.exec(c, "/bin/sh", &["sh".into(), "-c".into(), "x".into()], None);
+        ps.exec(c, "/bin/bash", &["sh".into(), "-c".into(), "x".into()], None);
         assert_eq!(ps.list.len(), 2);
         assert_eq!(ps.list[c].key, key, "the process keeps its id");
         assert_eq!((ps.list[c].name.as_str(), ps.list[c].exe.as_str()), ("bash", "/bin/bash"), "and takes the newer name");
         // A forked child run with its parent's arguments is no handover.
         let d = ps.fork(c, &p(102, 3, 101, "/bin/bash")).0;
-        ps.exec(d, "/bin/zsh", &["sh".into(), "-c".into(), "x".into()]);
+        ps.exec(d, "/bin/zsh", &["sh".into(), "-c".into(), "x".into()], None);
         assert_eq!(ps.list[d].name, "sh");
     }
 
@@ -388,13 +464,13 @@ mod tests {
         // In the scene, rustc's `cc` came as /usr/bin/git, and cargo as rustup.
         let mut ps = Procs::new(&[]);
         let a = ps.get(&p(300, 1, 1, "/rustc"));
-        ps.exec(a, "/usr/bin/git", &["cc".into(), "x.o".into()]);
+        ps.exec(a, "/usr/bin/git", &["cc".into(), "x.o".into()], None);
         assert_eq!(ps.list[a].name, "cc");
-        ps.exec(a, "/Users/owner/.cargo/bin/rustup", &["/Users/owner/.cargo/bin/cargo".into(), "test".into()]);
+        ps.exec(a, "/Users/owner/.cargo/bin/rustup", &["/Users/owner/.cargo/bin/cargo".into(), "test".into()], None);
         assert_eq!(ps.list[a].name, "cargo");
-        ps.exec(a, "/bin/zsh", &["-zsh".into()]);
+        ps.exec(a, "/bin/zsh", &["-zsh".into()], None);
         assert_eq!(ps.list[a].name, "zsh", "a login shell's dash");
-        ps.exec(a, "/bin/ls", &[]);
+        ps.exec(a, "/bin/ls", &[], None);
         assert_eq!(ps.list[a].name, "ls");
     }
 
@@ -407,6 +483,24 @@ mod tests {
         assert_ne!(a, b);
         assert_eq!(ps.list[a].key, "300@1");
         assert_eq!(ps.list[b].key, "300@3");
+    }
+
+    #[test]
+    fn eng2c9_a_linux_processs_key_is_its_start_on_the_boot_clock() {
+        // (Part ENG-2C9, REV-ENG-2C's nit 9) Linux's start is the boot
+        // clock's, made wall time through each serve's own reading of the two
+        // clocks: a wall clock set between two serves moved it, and the key
+        // with it. The key is the boot clock's start, the same in both; the
+        // start shown stays wall time.
+        let at = |wall: i64| event::Proc { boot_start: Some(5_000_000_000), ..p(300, wall, 1, "/bin/cat") };
+        let (mut a, mut b) = (Procs::new(&[]), Procs::new(&[]));
+        let (x, y) = (a.get(&at(1_765_000_000_000_000_000)), b.get(&at(1_765_003_600_000_000_000)));
+        assert_eq!((a.list[x].key.as_str(), b.list[y].key.as_str()), ("300@5000", "300@5000"));
+        assert_eq!(b.list[y].start - a.list[x].start, 3_600_000_000_000);
+        // A fork's child too.
+        let child = event::Proc { boot_start: Some(6_000_000_000), ..p(301, 1_765_003_601_000_000_000, 300, "/bin/cat") };
+        let c = b.fork(y, &child).0;
+        assert_eq!(b.list[c].key, "301@6000");
     }
 
     #[test]
@@ -438,7 +532,7 @@ mod tests {
     #[test]
     fn a_terminal_has_one_shell() {
         // The terminal was made at 10 ms; its shell is pid 100.
-        let mut ps = Procs::new(&[Terminal { created_ms: 10, ..terminal(100, None) }]);
+        let mut ps = Procs::new(&[Terminal { program: None, created_ms: 10, ..terminal(100, None) }]);
         // A pid 100 that started before the terminal was made isn't its shell.
         let old = ps.get(&p(100, 5_000_000, 1, "/usr/sbin/old"));
         assert!(!ps.list[old].root);

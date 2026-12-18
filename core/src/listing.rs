@@ -67,6 +67,26 @@ pub const OPEN_NS: i64 = 30 * NS_PER_S;
 const GRAFT_NODES: usize = 2_000;
 const GRAFT_ENTRIES: usize = 20_000;
 const GRAFT_TIME: Duration = Duration::from_millis(50);
+
+/// A graft's lookups (`Listing::back_on_disk`, one `lstat` each) have bounds
+/// of their own, apart from its walk's and its count's: GRAFT_ENTRIES
+/// lookups, GRAFT_TIME (part ENG-2C15, REV-ENG-2C14's Medium).
+fn lookup_limits() -> Limits {
+    Limits { entries: GRAFT_ENTRIES, time: GRAFT_TIME, ..Limits::default() }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// (Tests) How many lookups `Listing::back_on_disk` made on this thread.
+    pub static LOOKUPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// (Tests) How many entries `Listing::recount_fold_of` read on this thread.
+    pub static RECOUNT_READ: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+fn looked_up() {
+    #[cfg(test)]
+    LOOKUPS.with(|c| c.set(c.get() + 1));
+}
 /// macOS's protected folders in the home folder: reading them makes macOS
 /// ask the owner (Files and Folders, Full Disk Access).
 pub const PROTECTED: [&str; 8] = ["Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music", "Library", ".Trash"];
@@ -995,7 +1015,17 @@ impl Listing {
                 }
             }
         }
+        // The lookups of every fold made here share bounds of their own
+        // (`lookup_limits`), apart from the walk's (part ENG-2C15).
+        let lookups = lookup_limits();
+        let mut look = Walker::new(&lookups);
         for (k, here) in stubs {
+            // A folder that came back (`load`'s `revived`) holds what the
+            // record had there, crossed out: what of it the disk has comes
+            // back first, so its count counts it once (`set_count` makes it
+            // no fewer than the files known there). A folder new to the
+            // record holds nothing (part ENG-2C14).
+            self.back_on_disk(k, &here, place, &mut look);
             if w.out(true) {
                 w.uncounted += 1;
                 continue;
@@ -1020,6 +1050,16 @@ impl Listing {
         let one_level = n == ROOT && place.one_level();
         for (name, is_dir) in entries {
             let before = self.len();
+            // A crossed-out folder `merge_child` brings back is a new one,
+            // listed or folded as any new folder is: what it held is all
+            // crossed out (space.rs `folder_moved_in` crossed out the folder
+            // the record held where a folder moved in, or a removal seen did)
+            // and comes back only as the disk has it (part ENG-2C14,
+            // REV-ENG-2C13's Medium: its crossed-out entries made it look
+            // known, so it was never read: below the moved folder's first
+            // level what the disk has was drawn removed, its new files never
+            // listed, and an ignored folder there counted 0).
+            let revived = self.child(n, &name).is_some_and(|c| self.nodes[c].gone.is_some() && self.nodes[c].folder == is_dir);
             let child = self.merge_child(n, &name, is_dir);
             w.nodes += self.len() - before;
             if !is_dir || self.nodes[child].gone.is_some() {
@@ -1031,8 +1071,8 @@ impl Listing {
                 self.make_stub(child, Kind::Unknown, true, Cause::GUARDED);
             } else if one_level {
                 self.make_stub(child, Kind::Unknown, true, Cause::NONE);
-            } else if self.nodes[child].count.is_some() || !self.nodes[child].kids.is_empty() {
-                // (a folder moved in over one known already: kept as it is)
+            } else if !revived && (self.nodes[child].count.is_some() || !self.nodes[child].kids.is_empty()) {
+                // (a folder moved in over one known already, live: kept as it is)
             } else {
                 let c = &self.nodes[child];
                 if c.ignored || c.dotgit || c.depth > DEEP {
@@ -1047,9 +1087,14 @@ impl Listing {
 
     /// Child `name` of loaded folder `n`, as the disk has it now: a node
     /// made, one deleted brought back, or a new one where a file was a folder.
+    /// The one of the other kind goes crossed out with what's under it (part
+    /// ENG-2C12: unlinked live, no path led to it and nothing freed it;
+    /// crossed out at 0, as no picture sends a node out of the tree, so
+    /// space.rs's `purge_spots` frees it at the next upkeep).
     fn merge_child(&mut self, n: Nid, name: &str, is_dir: bool) -> Nid {
         match self.child(n, name) {
             Some(c) if self.nodes[c].folder != is_dir => {
+                self.delete(c, 0);
                 self.unlink(c);
                 self.add(n, name, is_dir, true)
             }
@@ -1193,13 +1238,24 @@ impl Listing {
         let place = self.place.clone().unwrap_or(Place { root: PathBuf::new(), home: None, protect: cfg!(target_os = "macos") });
         let lim = Limits { nodes: GRAFT_NODES, per_folder: PER_FOLDER, entries: GRAFT_ENTRIES, time: GRAFT_TIME, home: place.home.clone(), protect: place.protect, record: false, progress: None };
         let mut w = Walker::new(&lim);
+        let lookups = lookup_limits();
         let parent = self.nodes[n].parent.unwrap_or(ROOT);
         if !self.nodes[parent].loaded {
             if place.in_protected(abs) {
                 return;
             }
+            // What the record held in it that the disk has comes back (part
+            // ENG-2C14): among the files counted here, so counted once. The
+            // lookups have bounds of their own, and the count's clock starts
+            // after them; what came back is on disk, so it's never taken off,
+            // though a count cut short by its bounds saw fewer files (part
+            // ENG-2C15, REV-ENG-2C14's Medium: the lookups ran on the count's
+            // clock, unbounded, so with 20,000 touched files the count found
+            // it spent, counted 0 and took all 20,000 off: nm drawn "0+").
+            let back = self.back_on_disk(n, abs, &place, &mut Walker::new(&lookups));
+            let mut w = Walker::new(&lim);
             let c = w.count(abs, &place, self.rules(n).as_ref());
-            self.shift(parent, c.files as i64, 0);
+            self.shift(parent, (c.files as i64 - back).max(0), 0);
             if let Some(s) = self.stub_of(parent) {
                 if c.kind != Kind::Exact {
                     self.at_least(s);
@@ -1213,6 +1269,9 @@ impl Listing {
         let guarded = place.protected(abs);
         if guarded || (parent == ROOT && place.one_level()) {
             self.make_stub(n, Kind::Unknown, true, if guarded { Cause::GUARDED } else { Cause::NONE });
+            if !guarded {
+                self.back_on_disk(n, abs, &place, &mut Walker::new(&lookups));
+            }
             return;
         }
         let node = &self.nodes[n];
@@ -1222,6 +1281,116 @@ impl Listing {
         if self.nodes[n].count.is_none() {
             let _ = self.walk_from(n, abs, &place, &mut w);
         }
+    }
+
+    /// What the record held under folder `top` (a folded folder, or a folder
+    /// inside one: listed nowhere) that's crossed out and that the disk has
+    /// at `abs` comes back, each on its own node, so with its history, its
+    /// sensitive mark and the alerts naming it as they were before it was
+    /// crossed out; the crossed-out folders on its way come back with it,
+    /// and the rest stays crossed out (part ENG-2C14, REV-ENG-2C13's Low: a
+    /// folder moved in onto one the record held crosses that one out, and a
+    /// graft only counts inside a fold, so a touched file there still on
+    /// disk was drawn removed, then let go with its rows). Nothing being
+    /// listed there, each is looked up on its own, one `lstat` each, within
+    /// `w`'s bounds (`lookup_limits`: GRAFT_ENTRIES lookups, GRAFT_TIME;
+    /// past them the rest stays crossed out its 10 s, then goes with its
+    /// rows), and only (part ENG-2C15, REV-ENG-2C14's Medium and Lows):
+    /// - a crossed-out entry with a history or a sensitive mark: an
+    ///   untouched one isn't drawn in a fold, and `purge_spots` frees it
+    ///   after its 10 s (in a folder the graft folded out of one the record
+    ///   listed, its crossed-out files were the old listing's, up to the
+    ///   50,000 nodes of a first walk, and they came back for good);
+    /// - each folder before going into it, going in only when the disk has
+    ///   a folder there: a link is a file, as a listing reads one, never
+    ///   gone through (a file below a folder that's a link now was looked
+    ///   up wherever the link led, a protected folder too);
+    /// - never a protected folder.
+    ///
+    /// Returns how many files came back.
+    fn back_on_disk(&mut self, top: Nid, abs: &Path, place: &Place, w: &mut Walker) -> i64 {
+        if self.nodes[top].kids.is_empty() {
+            return 0;
+        }
+        let mut back = 0;
+        let mut todo: Vec<(Nid, PathBuf)> = vec![(top, abs.to_path_buf())];
+        while let Some((d, here)) = todo.pop() {
+            for k in self.nodes[d].kids.clone() {
+                let node = &self.nodes[k];
+                let folder = node.folder;
+                let look = node.gone.is_some() && (node.state.is_some() || node.sensitive);
+                if !folder && !look {
+                    continue;
+                }
+                let path = here.join(&node.name);
+                if folder && place.protected(&path) {
+                    continue;
+                }
+                if w.out(true) {
+                    return back;
+                }
+                w.entries += 1;
+                looked_up();
+                if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir() == folder) {
+                    continue;
+                }
+                if look {
+                    let mut way = vec![k];
+                    let mut up = d;
+                    while up != top && self.nodes[up].gone.is_some() {
+                        way.push(up);
+                        match self.nodes[up].parent {
+                            Some(p) => up = p,
+                            None => break,
+                        }
+                    }
+                    // From the top down: each comes back in a folder there.
+                    for x in way.into_iter().rev() {
+                        self.revive(x);
+                    }
+                    back += !folder as i64;
+                }
+                if folder {
+                    todo.push((k, path));
+                }
+            }
+        }
+        back
+    }
+
+    /// The folded folder that folder `n` is in, counted again from disk
+    /// within a graft's bounds (GRAFT_ENTRIES entries, GRAFT_TIME): a folder
+    /// moved in at `n` onto one the record held there, crossed out as it
+    /// came (space.rs `folder_moved_in`), had files on disk nothing told
+    /// of, and its folder's count took off only the ones with nodes (the
+    /// touched ones), so it went on counting the rest (part ENG-2C14,
+    /// REV-ENG-2C13's Low: 5 where the disk had 4). Past those bounds (a
+    /// folded folder of more entries than GRAFT_ENTRIES), or unread, its
+    /// count is the one it had: over by the old folder's files nothing
+    /// touched. One whose count was never made stays so; protected places
+    /// are never read. One counting GRAFT_ENTRIES files already has as many
+    /// entries at least, so it isn't read at all (part ENG-2C15,
+    /// REV-ENG-2C14's nit: a `node_modules` of more read 20,000 entries and
+    /// threw them away).
+    pub fn recount_fold_of(&mut self, n: Nid) {
+        let Some(s) = self.nodes[n].parent.and_then(|p| self.stub_of(p)) else { return };
+        if matches!(self.nodes[s].count, None | Some(Kind::Unknown)) || self.nodes[s].deep >= GRAFT_ENTRIES as i64 {
+            return;
+        }
+        let Some(place) = self.place.clone() else { return };
+        let abs = place.root.join(self.path(s));
+        if place.in_protected(&abs) {
+            return;
+        }
+        let lim = Limits { nodes: GRAFT_NODES, per_folder: PER_FOLDER, entries: GRAFT_ENTRIES, time: GRAFT_TIME, home: place.home.clone(), protect: place.protect, record: false, progress: None };
+        let mut w = Walker::new(&lim);
+        let c = w.count(&abs, &place, self.rules(s).as_ref());
+        #[cfg(test)]
+        RECOUNT_READ.with(|r| r.set(r.get() + w.entries as u64));
+        if w.spent || c.unreadable {
+            return;
+        }
+        self.set_count(s, c.files, c.kind, c.below);
     }
 
     /// Puts `n` among `parent`'s children, in name order.
@@ -1324,15 +1493,48 @@ impl Listing {
         n
     }
 
+    /// Whether a node on the way to `rel`, above it, is a file's (live or
+    /// crossed out): a node made at `rel` would hang under that file, where
+    /// no picture's walk goes (part ENG-2C6).
+    pub fn through_file(&self, rel: &str) -> bool {
+        let parts: Vec<&str> = rel.split('/').filter(|p| !p.is_empty()).collect();
+        let mut n = ROOT;
+        for part in &parts[..parts.len().saturating_sub(1)] {
+            match self.child(n, part) {
+                Some(c) if !self.nodes[c].folder => return true,
+                Some(c) => n = c,
+                None => return false,
+            }
+        }
+        false
+    }
+
     /// The node at `rel`, made (with any folders above it) if the listing
     /// didn't have it; a deleted one comes back. `made`: the file is new on
     /// disk (see `add`).
     pub fn ensure(&mut self, rel: &str, folder: bool, made: bool) -> Nid {
+        match self.ensure_up_to_file(rel, folder, made, false) {
+            Ok(n) | Err(n) => n,
+        }
+    }
+
+    /// The node at `rel`, as `ensure` makes it, unless a node on the way
+    /// above it is a file's (live or crossed out): then that file (`Err`),
+    /// nothing made below it, since a node made there would hang under the
+    /// file, where no picture's walk goes (space.rs `Watched::ensure` takes
+    /// the file as a kind change first; part ENG-2C7).
+    pub fn ensure_clear(&mut self, rel: &str, folder: bool, made: bool) -> std::result::Result<Nid, Nid> {
+        self.ensure_up_to_file(rel, folder, made, true)
+    }
+
+    /// `ensure`'s walk; `stop`: at a file's node on the way (`ensure_clear`).
+    fn ensure_up_to_file(&mut self, rel: &str, folder: bool, made: bool, stop: bool) -> std::result::Result<Nid, Nid> {
         let parts: Vec<&str> = rel.split('/').filter(|p| !p.is_empty()).collect();
         let mut n = ROOT;
         for (k, part) in parts.iter().enumerate() {
             let last = k + 1 == parts.len();
             n = match self.child(n, part) {
+                Some(c) if stop && !last && !self.nodes[c].folder => return Err(c),
                 Some(c) => c,
                 None => self.add(n, part, !last || folder, made && last),
             };
@@ -1340,7 +1542,7 @@ impl Listing {
                 self.revive(n);
             }
         }
-        n
+        Ok(n)
     }
 
     /// A deleted node made again: a file counts again; a folder in a loaded
@@ -1556,9 +1758,13 @@ impl Listing {
     }
 
     /// Moves `n` (a folder with everything in it) to `rel`. Whatever was at
-    /// `rel` is replaced. Into a folded folder, it counts in that folder's
-    /// count; a folder from inside a folded one, whose files aren't known,
-    /// lands folded and not counted.
+    /// `rel` is replaced: unlinked, freed by space.rs's `purge_spots` once
+    /// its crossed-out 10 s are over, so one there still must be crossed out
+    /// first (space.rs `folder_moved`; `exchanged` moves it to the other
+    /// name next; part ENG-2C12: a live one unlinked was never let go). Into
+    /// a folded folder, it counts in that folder's count; a folder from
+    /// inside a folded one, whose files aren't known, lands folded and not
+    /// counted.
     pub fn move_to(&mut self, n: Nid, rel: &str) {
         let (dir, name) = match rel.rsplit_once('/') {
             Some((d, name)) => (self.ensure(d, true, false), name.to_string()),
@@ -1673,10 +1879,10 @@ impl Listing {
     /// File `n`, touched inside a stub, let go while it's still there
     /// (space.rs: past IN_CAP): its folder's count keeps it, its node is
     /// freed for another.
-    pub fn let_go_file(&mut self, n: Nid) {
-        let Some(p) = self.nodes[n].parent else { return };
+    pub fn let_go_file(&mut self, n: Nid) -> Option<Nid> {
+        let p = self.nodes[n].parent?;
         if self.nodes[n].folder || self.nodes[p].children.get(&self.nodes[n].name) != Some(&n) {
-            return;
+            return None;
         }
         // Still there: the stub it's in keeps how deep it is.
         if let (None, Some(s)) = (self.nodes[n].gone, self.stub_of(p)) {
@@ -1692,6 +1898,69 @@ impl Listing {
             self.known(p, -1);
         }
         self.release(n);
+        Some(p)
+    }
+
+    /// Folder `n`, made from a read of it (it wasn't in the listing, nor
+    /// made since: another account made it, or its make was missed), `top`
+    /// the deepest folder the listing had there on its way: the first folder
+    /// made below a loaded `top` is a stub whose count isn't known (folded,
+    /// `unlisted`, count null), not a loaded folder with nothing in it (the
+    /// review of ENG-2C2, its finding 5: it was drawn open and empty, as if
+    /// it held nothing). Below a stub it's an inner node already.
+    pub fn unlisted(&mut self, top: Nid, n: Nid) {
+        let mut first = n;
+        while let Some(p) = self.nodes[first].parent {
+            if p == top {
+                break;
+            }
+            first = p;
+        }
+        if first != top && self.nodes[first].parent == Some(top) && self.nodes[first].folder && self.nodes[first].loaded {
+            self.make_stub(first, Kind::Unknown, false, Cause::NONE);
+        }
+    }
+
+    /// Folder `n`, listed or its details read inside a stub, let go (space.rs:
+    /// past IN_CAP, part ENG-2C3): its touch goes, and its node too when
+    /// nothing is known in it (a node of its own was all it had); one with
+    /// nodes in it keeps its node for them.
+    pub fn let_go_folder(&mut self, n: Nid) -> Option<Nid> {
+        if n == ROOT || !self.nodes[n].folder {
+            return None;
+        }
+        self.nodes[n].state = None;
+        self.stated.remove(&n);
+        let p = self.nodes[n].parent?;
+        if self.nodes[p].loaded || !self.nodes[n].kids.is_empty() || self.nodes[p].children.get(&self.nodes[n].name) != Some(&n) {
+            return None;
+        }
+        let name = self.nodes[n].name.clone();
+        self.nodes[p].children.remove(&name);
+        self.nodes[p].kids.retain(|&k| k != n);
+        self.release(n);
+        Some(p)
+    }
+
+    /// Folder `p` and the folders above it inside a folded folder, each
+    /// freed once nothing is left in it: no touch, no kids, not crossed
+    /// out, not sensitive, not unfolded by the monitor, nothing pointing at
+    /// it (`keep`), up to the folded folder itself or a listed one (the
+    /// review of ENG-2C3, its finding 1).
+    pub fn free_empty_up(&mut self, mut p: Nid, keep: &HashSet<Nid>) {
+        while p != ROOT {
+            let node = &self.nodes[p];
+            let Some(up) = node.parent else { return };
+            let empty = !node.free && node.folder && !node.loaded && node.count.is_none() && node.kids.is_empty() && node.state.is_none() && node.gone.is_none() && !node.sensitive;
+            if !empty || keep.contains(&p) || self.opened.contains_key(&p) || self.nodes[up].loaded || self.nodes[up].children.get(&node.name) != Some(&p) {
+                return;
+            }
+            let name = node.name.clone();
+            self.nodes[up].children.remove(&name);
+            self.nodes[up].kids.retain(|&k| k != p);
+            self.release(p);
+            p = up;
+        }
     }
 
     /// Node `n`, taken out of its folder already, freed for another.
@@ -2139,6 +2408,54 @@ impl Listing {
     }
 }
 
+#[cfg(test)]
+impl Listing {
+    /// (Part ENG-2C12) Nodes no path from the project's folder leads to
+    /// that aren't crossed out: nothing frees them (space.rs `purge_spots`
+    /// frees crossed-out ones, the folding walks the tree).
+    pub(crate) fn unreachable_live(&self) -> usize {
+        self.unreachable_live_paths(0).0
+    }
+
+    /// (Part ENG-2C13) How many there are, and the first `most` of them:
+    /// each one's path (by its parents, which may be out of the tree too),
+    /// kind and whether its folder is crossed out.
+    pub(crate) fn unreachable_live_paths(&self, most: usize) -> (usize, Vec<String>) {
+        let mut seen = vec![false; self.nodes.len()];
+        let mut todo = vec![ROOT];
+        seen[ROOT] = true;
+        while let Some(n) = todo.pop() {
+            for &k in self.nodes[n].children.values() {
+                if !seen[k] {
+                    seen[k] = true;
+                    todo.push(k);
+                }
+            }
+        }
+        let out: Vec<Nid> = (0..self.nodes.len()).filter(|&n| !seen[n] && !self.nodes[n].free && self.nodes[n].gone.is_none()).collect();
+        let shown = out.iter().take(most).map(|&n| {
+            let node = &self.nodes[n];
+            let up_gone = node.parent.is_some_and(|p| self.nodes[p].gone.is_some());
+            format!("{} (folder {}, its folder crossed out {up_gone})", self.path(n), node.folder)
+        });
+        (out.len(), shown.collect())
+    }
+
+    /// (Part ENG-2C14, REV-ENG-2C13's nit 5) Nodes there now (not freed,
+    /// not crossed out) whose folder is crossed out: how many, and the
+    /// first `most` of them.
+    pub(crate) fn live_in_crossed_out_paths(&self, most: usize) -> (usize, Vec<String>) {
+        let out: Vec<Nid> = (0..self.nodes.len())
+            .filter(|&n| {
+                let node = &self.nodes[n];
+                !node.free && node.gone.is_none() && node.parent.is_some_and(|p| self.nodes[p].gone.is_some())
+            })
+            .collect();
+        let shown = out.iter().take(most).map(|&n| format!("{} (folder {})", self.path(n), self.nodes[n].folder));
+        (out.len(), shown.collect())
+    }
+}
+
 /// A walk's report: done, or cut by a cap; and what it left out.
 fn report(w: &Walker, place: &Place) -> Report {
     let mut cut = Vec::new();
@@ -2551,6 +2868,31 @@ mod tests {
         assert_eq!(l.apply_level("target", none, 1), None);
         assert_eq!(l.apply_level("target", Level { more: true, ..Level::default() }, 1), None);
         assert!(!l.nodes[t].loaded);
+    }
+
+    #[test]
+    fn eng2c12_a_node_a_listing_finds_of_the_other_kind_goes_crossed_out() {
+        // (Part ENG-2C12) A node of one kind where the disk has the other
+        // (its change unseen: a file `x` touched inside a folded folder, a
+        // folder `x` there when the monitor unfolds it) was unlinked live:
+        // no path led to it and nothing freed it, with what was under it
+        // (space.rs purge_spots frees crossed-out nodes only). It goes
+        // crossed out now, and the folder counts what the disk has.
+        let d = make(&[(".gitignore", "/target/\n"), ("src/a.rs", ""), ("target/x/y", ""), ("target/z", ""), (".git/z", "")]);
+        let mut l = Listing::walk(d.path()).unwrap();
+        let t = l.find("target").unwrap();
+        // The record's kinds, both wrong: x a file, .git's z a folder with a file.
+        let x = l.ensure("target/x", false, false);
+        let zw = l.ensure(".git/z/w", false, false);
+        let z = l.find(".git/z").unwrap();
+        assert_eq!(l.load_named(&["target".into(), ".git".into()], 1_000).len(), 2);
+        for (n, what) in [(x, "x"), (z, "z"), (zw, "z/w")] {
+            assert_eq!(l.nodes[n].gone, Some(0), "the old {what}: crossed out");
+        }
+        assert_eq!(l.unreachable_live(), 0);
+        let (nx, nz) = (l.find("target/x").unwrap(), l.find(".git/z").unwrap());
+        assert!(l.nodes[nx].folder && !l.nodes[nz].folder && nx != x && nz != z);
+        assert_eq!(l.count(t), (Some(2), false), "x/y and z");
     }
 
     #[test]

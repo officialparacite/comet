@@ -73,9 +73,17 @@ impl Paths {
     }
 
     /// The want file that starts a kind's watcher: `user/want`, `user/want-close`...
+    /// On Linux every kind's is `want-KIND` (`want-events` too: a systemd
+    /// template takes the file's name from its instance, CONTRACT.md §1).
     pub fn want(&self, kind: &str) -> PathBuf {
-        let name = if kind == "events" { "want".to_string() } else { format!("want-{kind}") };
+        let name = if kind == "events" && !linux_watcher() { "want".to_string() } else { format!("want-{kind}") };
         self.run.join("user").join(name)
+    }
+
+    /// Linux: the file that asks every watcher started from now on to watch
+    /// every account (`show.others`, CONTRACT.md §6).
+    pub fn want_others(&self) -> PathBuf {
+        self.run.join("user").join("want-others")
     }
 
     /// The launchd job that runs a kind's watcher.
@@ -83,6 +91,19 @@ impl Paths {
         let name = if kind == "events" { "comet.watch".to_string() } else { format!("comet.watch.{kind}") };
         self.daemons.join(format!("{name}.plist"))
     }
+}
+
+/// Is the watcher Linux's (bpftrace's lines, systemd's units) rather than the
+/// Mac's (eslogger's, launchd's jobs)? The system's, unless `$COMET_WATCHER`
+/// says `bt` or `eslogger` (tests run either on either system).
+pub fn linux_watcher() -> bool {
+    use std::sync::OnceLock;
+    static IT: OnceLock<bool> = OnceLock::new();
+    *IT.get_or_init(|| match std::env::var("COMET_WATCHER").as_deref() {
+        Ok("bt") => true,
+        Ok("eslogger") => false,
+        _ => cfg!(target_os = "linux"),
+    })
 }
 
 /// A program serve runs, by its full path: `$COMET_<NAME>` (tests), then the
@@ -174,7 +195,8 @@ mod tests {
     fn pipes_and_want_files_by_kind() {
         let p = Paths { run: "/r".into(), daemons: "/d".into(), ..Paths::from_env() };
         assert_eq!(p.pipe("events"), Path::new("/r/events.pipe"));
-        assert_eq!(p.want("events"), Path::new("/r/user/want"));
+        // Linux's is want-events (a systemd template's instance name).
+        assert_eq!(p.want("events"), Path::new(if linux_watcher() { "/r/user/want-events" } else { "/r/user/want" }));
         assert_eq!(p.want("close"), Path::new("/r/user/want-close"));
         assert_eq!(p.job("events"), Path::new("/d/comet.watch.plist"));
         assert_eq!(p.job("stat"), Path::new("/d/comet.watch.stat.plist"));

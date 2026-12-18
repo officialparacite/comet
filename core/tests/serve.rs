@@ -140,6 +140,7 @@ esac
 
     fn command(&self, args: &[&str]) -> Command {
         let mut c = Command::new(BIN);
+        c.env("COMET_WATCHER", "eslogger");
         c.args(args)
             .env("HOME", self.root.join("home"))
             .env("TMPDIR", self.root.join("tmp"))
@@ -280,6 +281,9 @@ fn circle<'a>(pic: &'a Value, name: &str) -> Option<&'a Value> {
 #[test]
 fn serve_answers_next_with_live_pictures() {
     let mut f = Fake::new("serve-live");
+    // The Mac's rule for want files a dead serve left, as it was: plain
+    // files only (a link stays; Linux's watcher removes links too).
+    std::os::unix::fs::symlink(f.root.join("nowhere"), f.run.join("user/want-stat")).unwrap();
     f.start();
     // The first call: the space's folder listed, no file touched yet.
     let p = f.next(&["--wait", "5"]);
@@ -295,6 +299,10 @@ fn serve_answers_next_with_live_pictures() {
     let want = f.run.join("user/want");
     wait_for("the want file", Duration::from_secs(3), || want.exists());
     assert!(!f.run.join("user/want-close").exists(), "exact changes are off");
+    assert!(std::fs::symlink_metadata(f.run.join("user/want-stat")).is_ok_and(|m| m.file_type().is_symlink()), "the Mac leaves a link");
+    // The Mac's status as it was: no Linux keys.
+    let st = f.status();
+    assert!(st["kinds"].as_array().unwrap().iter().all(|k| k.get("wide").is_none() && k.get("lines").is_none()), "{st}");
     // cat, in Kiro's terminal, reads a.rs: the next picture shows it.
     let lines = f.program(SHELL, f.shell_start, 4300, "/bin/cat", &[("src/a.rs", false)]);
     let seq = p["seq"].as_u64().unwrap().to_string();
@@ -513,6 +521,146 @@ fn the_settings_answer_carries_the_monitors_view() {
 }
 
 #[test]
+fn the_settings_answer_carries_the_show_switches() {
+    // (SHOW-E) Settings › Show: every answer has all six switches and why
+    // one can't act here (null: it can); `settings show KEY on|off` changes
+    // that key alone; settings.json keeps only the switches that are on.
+    // (ENG-2C5: values went with the mask; devices came with ENG-2C4.)
+    let f = Fake::new("serve-show-settings");
+    const KEYS: [&str; 6] = ["library", "repeats", "backups", "shells", "others", "devices"];
+    let s = f.run_ok(&["settings"]).unwrap();
+    // (Part ENG-2C6, the review of ENG-2C5, its issue 8) What no watcher
+    // delivers yet, item by item, the engine's one list, as doctor's last
+    // line says it: Settings › Watch's line draws this and pins no copy.
+    let items: Vec<&str> = s["not_watched"].as_array().unwrap_or_else(|| panic!("no not_watched: {s}")).iter().map(|i| i.as_str().unwrap()).collect();
+    assert_eq!(items, comet_core::doctor::NOT_WATCHED, "{s}");
+    assert_eq!(comet_core::doctor::not_watched_line(), format!("comet doesn't see these yet: {}", items.join(", ")));
+    for k in KEYS {
+        assert_eq!(s["show"][k], false, "{k}: {s}");
+    }
+    let linux = cfg!(target_os = "linux");
+    for k in KEYS {
+        let why = &s["show_why"][k];
+        assert!(s["show_why"].as_object().unwrap().contains_key(k), "{k}");
+        // Only others can't act, on Linux (its wide mode not checked on a real install yet).
+        match (k, linux) {
+            ("others", true) => assert!(why.as_str().is_some_and(|w| w.contains("wide mode")), "{why}"),
+            _ => assert!(why.is_null(), "{k}: {why}"),
+        }
+    }
+    let mut on: Vec<&str> = Vec::new();
+    for k in KEYS {
+        let s = f.run_ok(&["settings", "show", k, "on"]).unwrap_or_else(|| panic!("{k} refused"));
+        on.push(k);
+        for x in KEYS {
+            assert_eq!(s["show"][x], on.contains(&x), "{k} on: {x}: {s}");
+        }
+    }
+    let file: Value = serde_json::from_str(&std::fs::read_to_string(f.config.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(file, json!({"show": {"library": true, "repeats": true, "backups": true, "shells": true, "others": true, "devices": true}}));
+    for k in KEYS {
+        let s = f.run_ok(&["settings", "show", k, "off"]).unwrap();
+        on.retain(|x| *x != k);
+        for x in KEYS {
+            assert_eq!(s["show"][x], on.contains(&x), "{k} off: {x}");
+        }
+    }
+    assert_eq!(std::fs::read_to_string(f.config.join("settings.json")).unwrap().trim(), "{}", "show went with its last switch");
+    // Words it can't be: bad_args, nothing written.
+    f.run_ok(&["settings", "show", "devices", "on"]).unwrap();
+    let before = std::fs::read_to_string(f.config.join("settings.json")).unwrap();
+    for (args, says) in [
+        (&["settings", "show", "lib", "on"][..], "Show's switches are library, repeats, backups, shells, others and devices, not lib"),
+        (&["settings", "show", "values", "on"], "Show's switches are library, repeats, backups, shells, others and devices, not values"),
+        (&["settings", "show", "library", "yes"], "a Show switch is on or off, not yes"),
+        (&["settings", "show", "library"], "show KEY on|off"),
+    ] {
+        let (ok, e) = f.run(args);
+        assert_eq!((ok, e["code"].as_str()), (false, Some("bad_args")), "{args:?}: {e}");
+        assert!(e["message"].as_str().unwrap().contains(says), "{args:?}: {e}");
+    }
+    assert_eq!(std::fs::read_to_string(f.config.join("settings.json")).unwrap(), before);
+    // A file written by hand with a value it can't be: said where it is.
+    std::fs::write(f.config.join("settings.json"), "{\"show\": {\"library\": \"yes\"}}\n").unwrap();
+    let (ok, e) = f.run(&["settings"]);
+    assert_eq!((ok, e["code"].as_str()), (false, Some("bad_settings")), "{e}");
+    assert!(e["message"].as_str().unwrap().contains("show.library is \"yes\": it's true (library reads drawn as dim rows) or false (counted, not drawn) at line 1 column"), "{e}");
+}
+
+#[test]
+fn a_changes_caller_says_the_badge_it_drew_and_is_answered_by_it() {
+    // (ENG-LAG4, the lead's call from the third review of ENG-LAG: the
+    // badge's seconds come from the engine) Every answer ends with lag_s,
+    // the seconds the lag badge shows (0 here: never behind), and status
+    // says it too. A `--changes` caller at the current seq that says it drew
+    // "3 s" (`--lag-drawn 3`, as the mod sends its last answer's lag_s) is
+    // answered at once: its badge should go. One that drew none, or "1 s"
+    // (no badge: it never says that), waits out its wait. --lag-drawn takes
+    // a whole number.
+    let mut f = Fake::new("serve-lag-drawn");
+    f.start();
+    let (ok, p) = f.run(&["next", "--space", "sp1", "--wait", "5", "--changes"]);
+    assert!(ok && p["lag_s"] == 0 && p["behind_ms"].is_i64() && p["backlog"].is_i64(), "{p}");
+    quiet_now(&f);
+    let (ok, p) = f.run(&["next", "--space", "sp1", "--wait", "0", "--changes"]);
+    assert!(ok, "{p}");
+    let (seq, run) = (p["seq"].as_u64().unwrap().to_string(), p["run"].as_u64().unwrap().to_string());
+    for (drawn, quick) in [("3", true), ("0", false), ("1", false)] {
+        let t = Instant::now();
+        let (ok, q) = f.run(&["next", "--space", "sp1", "--after", &seq, "--run", &run, "--wait", "2", "--changes", "--lag-drawn", drawn]);
+        let took = t.elapsed();
+        assert!(ok && q["kind"] == "changes" && q["seq"] == p["seq"] && q["lag_s"] == 0, "drew {drawn}: {q}");
+        assert_eq!(took < Duration::from_millis(1_000), quick, "drew {drawn}: answered after {took:?}");
+    }
+    for bad in ["x", "-1", "2.5"] {
+        let (ok, e) = f.run(&["next", "--space", "sp1", "--changes", "--lag-drawn", bad]);
+        assert_eq!((ok, e["code"].as_str()), (false, Some("bad_args")), "--lag-drawn {bad}: {e}");
+    }
+    assert_eq!(f.status()["lag_s"], 0);
+}
+
+#[test]
+fn a_show_switch_changed_reaches_a_waiting_changes_caller_within_a_second() {
+    // (SHOW-E) A monitor waiting with `next --changes` on a quiet space
+    // gets a picture at a new seq carrying the new `show` within about a
+    // second of `settings show library on`.
+    let mut f = Fake::new("serve-show-seq");
+    f.start();
+    let (ok, p0) = f.run(&["next", "--space", "sp1", "--wait", "5", "--changes"]);
+    assert!(ok && p0["show"]["library"] == false && p0["held"].is_object(), "{p0}");
+    // Let it go quiet (a picture newer than this one: none in 1 s).
+    let mut p = p0;
+    loop {
+        let (seq, run) = (p["seq"].as_u64().unwrap().to_string(), p["run"].as_u64().unwrap().to_string());
+        let (ok, q) = f.run(&["next", "--space", "sp1", "--after", &seq, "--run", &run, "--wait", "1", "--changes"]);
+        assert!(ok, "{q}");
+        if q["seq"] == p["seq"] {
+            break;
+        }
+        p = q;
+    }
+    let (seq, run) = (p["seq"].as_u64().unwrap().to_string(), p["run"].as_u64().unwrap().to_string());
+    let waiting = {
+        let mut c = f.command(&["next", "--space", "sp1", "--after", &seq, "--run", &run, "--wait", "10", "--changes"]);
+        std::thread::spawn(move || {
+            let t = Instant::now();
+            let out = c.output().unwrap();
+            (t.elapsed(), String::from_utf8_lossy(&out.stdout).to_string())
+        })
+    };
+    std::thread::sleep(Duration::from_millis(300));
+    let t = Instant::now();
+    assert!(f.run_ok(&["settings", "show", "library", "on"]).is_some());
+    let (_, text) = waiting.join().unwrap();
+    let took = t.elapsed();
+    let a: Value = serde_json::from_str(text.trim()).unwrap();
+    assert!(a["seq"].as_u64().unwrap() > p["seq"].as_u64().unwrap(), "{a}");
+    assert_eq!((a["kind"].as_str(), a["show"]["library"].as_bool()), (Some("changes"), Some(true)), "{a}");
+    assert!(took < Duration::from_millis(1_800), "answered {took:?} after the change");
+    assert!(f.stop().success());
+}
+
+#[test]
 fn the_settings_answer_carries_a_boxs_ticks() {
     // A box's ticks to live, kept for the monitor (comet.ticks's shape): the
     // defaults, each command, a value not one of the steps refused.
@@ -548,6 +696,116 @@ fn the_settings_answer_carries_a_boxs_ticks() {
     let (ok, e) = f.run(&["settings"]);
     assert_eq!((ok, e["code"].as_str()), (false, Some("bad_settings")), "{e}");
     assert!(e["message"].as_str().unwrap().contains("ticks.start is 50: a new box starts with"), "{e}");
+}
+
+#[test]
+fn a_spaces_folder_follows_its_checkout_once_the_events_show_git_writing_it() {
+    // (SHOW-E6, the lead's call on design item 22) The terminal's live
+    // folder is proj/src, in no repo: the space's folder is proj/src. A
+    // repo made at proj with no event of it: serve doesn't look again (it
+    // looked at each read of Herdr's spaces), under 30 s. Then the events
+    // show git init making proj/.git (a path the look asked: there was none):
+    // looked up again within a second or so, and the space's folder is proj.
+    let mut f = Fake::new("serve-tops");
+    let src = f.proj.join("src");
+    let created = f.shell_start - 1_000;
+    let snap = json!({"channel": null, "seq": 0, "terminals": [
+        {"address": "t1", "pid": SHELL, "labels": {"herdr.space": "sp1", "herdr.tab": "tb1"}, "created_ms": created, "state": "live", "screen": "s1", "cwd": src.display().to_string()}]});
+    std::fs::write(f.herdr.join("snapshot.json"), format!("{snap}\n")).unwrap();
+    f.start_with(&[("COMET_FOLDER_HOLD_MS", "200")]);
+    let folder = |f: &Fake| f.next(&["--wait", "1"])["space"]["folder"].as_str().unwrap_or_default().to_string();
+    let (at_src, at_proj) = (src.display().to_string(), f.proj.display().to_string());
+    let mut seen = String::new();
+    let t = Instant::now();
+    while seen != at_src {
+        seen = folder(&f);
+        assert!(t.elapsed() < Duration::from_secs(10), "the space at {at_src}, not {seen}: {}", f.log());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    wait_for("the want file", Duration::from_secs(3), || f.run.join("user/want").exists());
+    // (SHOW-E7) Asked all along, as a monitor asks, so the space stays open
+    // and its watcher wanted (one stopped and started again is a loss: a
+    // look). The watcher starting is a loss too (what changed before it
+    // isn't known): a look LOSS_WAIT (5 s) after the first, before the repo.
+    let keep = |f: &Fake, ms: u64, why: &str| {
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_millis(ms) {
+            assert_eq!(folder(f), at_src, "{why}");
+        }
+    };
+    keep(&f, 6_500, "no repo yet");
+    for d in [".git/objects", ".git/refs/heads"] {
+        std::fs::create_dir_all(f.proj.join(d)).unwrap();
+    }
+    std::fs::write(f.proj.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::fs::write(f.proj.join(".git/refs/heads/main"), format!("{}\n", "a".repeat(40))).unwrap();
+    keep(&f, 2_500, "no event of the repo: not looked up again");
+    let dot = f.proj.join(".git").display().to_string();
+    let l = line(f.seq(), 4600, SHELL, f.shell_start + 10, "/usr/bin/git", json!({"create": {"destination_type": 0, "destination": {"existing_file": {"path": dot, "stat": {"st_mode": 16877}}}}}));
+    f.watcher("events.pipe", &[l]);
+    wait_for("the space at proj", Duration::from_secs(8), || folder(&f) == at_proj);
+    assert!(f.stop().success());
+}
+
+#[test]
+fn a_spaces_folder_follows_its_checkout_after_the_stream_lost_events() {
+    // (SHOW-E7, the review of SHOW-E6, its finding 5: the lead's rule for
+    // design item 22) A repo made at proj with no event of it, while the
+    // watcher reads and loses nothing: no look (10 minutes apart). Then the
+    // watcher's numbers skip 8 (the kernel's queue dropped them): looked up
+    // again within 5 s of the last look, and the space's folder is proj.
+    // Then proj/.git goes with no event, and the watcher's numbers begin
+    // again (it restarted): looked up again, the folder proj/src again.
+    let mut f = Fake::new("serve-tops-lost");
+    let src = f.proj.join("src");
+    let created = f.shell_start - 1_000;
+    let snap = json!({"channel": null, "seq": 0, "terminals": [
+        {"address": "t1", "pid": SHELL, "labels": {"herdr.space": "sp1", "herdr.tab": "tb1"}, "created_ms": created, "state": "live", "screen": "s1", "cwd": src.display().to_string()}]});
+    std::fs::write(f.herdr.join("snapshot.json"), format!("{snap}\n")).unwrap();
+    // (No watcher reading looks every second here: the rule that reading
+    // makes it 10 minutes is what this sees.)
+    f.start_with(&[("COMET_FOLDER_HOLD_MS", "200"), ("COMET_LOOK_AGAIN_MS", "1000")]);
+    let folder = |f: &Fake| f.next(&["--wait", "1"])["space"]["folder"].as_str().unwrap_or_default().to_string();
+    let (at_src, at_proj) = (src.display().to_string(), f.proj.display().to_string());
+    wait_for("the space at proj/src", Duration::from_secs(10), || folder(&f) == at_src);
+    wait_for("the want file", Duration::from_secs(3), || f.run.join("user/want").exists());
+    let exit = |f: &mut Fake, seq: u64| line(seq, 4700 + seq as i32, SHELL, f.shell_start + 20, "/bin/ls", json!({"exit": {"stat": 0}}));
+    // (Asked all along, as a monitor asks: the space stays open and its
+    // watcher wanted, so the only losses are the ones sent here.)
+    let keep = |f: &Fake, ms: u64, why: &str| {
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_millis(ms) {
+            assert_eq!(folder(f), at_src, "{why}");
+        }
+    };
+    let n = f.seq();
+    let l = exit(&mut f, n);
+    f.watcher("events.pipe", &[l]);
+    // (The watcher's start was a loss: its look 5 s after the first.)
+    keep(&f, 6_500, "no repo yet");
+    // A line since it started (so a watcher reads, whenever its start was seen).
+    let n = f.seq();
+    let l = exit(&mut f, n);
+    f.watcher("events.pipe", &[l]);
+    keep(&f, 1_500, "no repo yet");
+    for d in [".git/objects", ".git/refs/heads"] {
+        std::fs::create_dir_all(f.proj.join(d)).unwrap();
+    }
+    std::fs::write(f.proj.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::fs::write(f.proj.join(".git/refs/heads/main"), format!("{}\n", "a".repeat(40))).unwrap();
+    keep(&f, 3_000, "a watcher reading, nothing lost: no look (10 minutes apart)");
+    for _ in 0..8 {
+        f.seq();
+    }
+    let n = f.seq();
+    let l = exit(&mut f, n);
+    f.watcher("events.pipe", &[l]);
+    wait_for("the space at proj (lines lost)", Duration::from_secs(8), || folder(&f) == at_proj);
+    std::fs::remove_dir_all(f.proj.join(".git")).unwrap();
+    let l = exit(&mut f, 1);
+    f.watcher("events.pipe", &[l]);
+    wait_for("the space at proj/src (the watcher began again)", Duration::from_secs(10), || folder(&f) == at_src);
+    assert!(f.stop().success());
 }
 
 #[test]
@@ -600,6 +858,60 @@ fn next_gives_each_circle_every_place_since_the_callers_picture() {
 }
 
 #[test]
+fn with_every_show_switch_on_an_exec_environment_is_in_no_answer_and_no_log() {
+    // (SHOW-E) An exec's environment holds TOKEN=env-secret: with every Show
+    // switch on, its command shows as typed (as it always does now: ENG-2C5,
+    // the mask dropped), and the environment is in no picture, no execs
+    // answer and nothing serve logs.
+    let mut f = Fake::new("serve-show-env");
+    for k in ["library", "repeats", "backups", "shells", "others", "devices"] {
+        assert!(f.run_ok(&["settings", "show", k, "on"]).is_some(), "{k}");
+    }
+    f.start();
+    assert!(f.run_ok(&["open", "--space", "sp1"]).is_some());
+    wait_for("the want file", Duration::from_secs(5), || f.run.join("user/want").exists());
+    let shell_start = f.shell_start;
+    let mut lines = f.program(SHELL, shell_start, 4500, "/usr/bin/make", &[("src/a.rs", false)]);
+    lines[2] = lines[2].replace(r#""exec":{"args":["make"]"#, r#""exec":{"env":["TOKEN=env-secret","PATH=/bin"],"args":["make","API=x1"]"#);
+    assert!(lines[2].contains("env-secret") && lines[2].contains("API=x1"), "{}", lines[2]);
+    f.watcher("events.pipe", &lines);
+    wait_for("make's comet", Duration::from_secs(5), || circle(&f.next(&["--wait", "0.3"]), "make").is_some());
+    let p = f.next(&["--wait", "0"]);
+    assert_eq!(circle(&p, "make").unwrap()["argv"], json!(["make", "API=x1"]), "its command line whole");
+    assert!(p["show"].get("values").is_none(), "{}", p["show"]);
+    assert!(!p.to_string().contains("env-secret"));
+    let e = f.run_ok(&["execs", "--after", "0"]).unwrap();
+    assert!(e.to_string().contains("API=x1") && !e.to_string().contains("env-secret"), "{e}");
+    assert!(f.stop().success());
+    let err = std::fs::read_to_string(f.state.join("serve.err")).unwrap_or_default();
+    assert!(!f.log().contains("env-secret") && !err.contains("env-secret"));
+    // (Part ENG-2C6, the review of ENG-2C5, its issue 7) Nor its command
+    // line, shown whole in the picture and in execs above: no log (serve.log,
+    // serve.err) and no file of serve's state, run or config folders, nor any
+    // other file the run left, holds it, nor the environment.
+    for text in ["API=x1", "env-secret"] {
+        assert_eq!(files_holding(&f.root, text), Vec::<PathBuf>::new(), "{text}");
+    }
+    assert!(f.root.join("serve.log").exists(), "its log is there to look in");
+}
+
+/// Every regular file under `dir` (links not followed) whose bytes hold `text`.
+fn files_holding(dir: &Path, text: &str) -> Vec<PathBuf> {
+    let (mut out, mut todo) = (Vec::new(), vec![dir.to_path_buf()]);
+    while let Some(d) = todo.pop() {
+        for e in std::fs::read_dir(&d).unwrap().flatten() {
+            let t = e.file_type().unwrap();
+            if t.is_dir() {
+                todo.push(e.path());
+            } else if t.is_file() && std::fs::read(e.path()).unwrap().windows(text.len()).any(|w| w == text.as_bytes()) {
+                out.push(e.path());
+            }
+        }
+    }
+    out
+}
+
+#[test]
 fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
     let mut f = Fake::new("serve-execs");
     f.start();
@@ -627,7 +939,8 @@ fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
     assert_eq!((first["seq"].as_u64(), first["skipped"].as_u64()), (Some(0), Some(0)), "{first}");
     let waiter = f.command(&["execs", "--after", "0", "--wait", "10"]).stdout(Stdio::piped()).spawn().unwrap();
     std::thread::sleep(Duration::from_millis(300));
-    // `env CARGO_TOKEN=... cargo`: env's exec, its value hidden.
+    // `env CARGO_TOKEN=... cargo`: env's exec, its command line whole (the
+    // mask dropped: ENG-2C5).
     let mut lines = f.program(SHELL, shell_start, 4400, "/usr/bin/env", &[]);
     lines[2] = lines[2].replace(r#""args":["env"]"#, r#""args":["env","CARGO_TOKEN=secret3","cargo"]"#);
     assert!(lines[2].contains("secret3"), "{}", lines[2]);
@@ -642,7 +955,7 @@ fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
     let x = &execs[0];
     assert_eq!(
         (x["pid"].as_i64(), x["ppid"].as_i64(), x["name"].as_str(), x["terminal"].as_str(), x["space"].as_str(), &x["argv"], &x["ended"]),
-        (Some(4400), Some(SHELL as i64), Some("env"), Some("t1"), Some("sp1"), &json!(["env", "CARGO_TOKEN=…", "cargo"]), &Value::Null),
+        (Some(4400), Some(SHELL as i64), Some("env"), Some("t1"), Some("sp1"), &json!(["env", "CARGO_TOKEN=secret3", "cargo"]), &Value::Null),
         "{e}"
     );
     assert_eq!((x["seq"].as_u64(), e["seq"].as_u64()), (Some(1), Some(1)), "{e}");
@@ -653,7 +966,7 @@ fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
     assert_eq!((after["watching"].as_bool(), &after["execs"], after["seq"].as_u64()), (Some(true), &json!([]), Some(1)), "{after}");
     let again = f.run_ok(&["execs", "--after", "0"]).unwrap();
     assert_eq!(again["execs"][0]["pid"], 4400, "{again}");
-    assert!(!again.to_string().contains("secret3"), "{again}");
+    assert_eq!(again["execs"][0]["argv"], json!(["env", "CARGO_TOKEN=secret3", "cargo"]), "{again}");
     // The monitor closed: the space's record goes, its execs with it, and the
     // watcher isn't wanted: none listed, every one after N counted.
     f.run_ok(&["close", "--space", "sp1"]).unwrap();
@@ -730,8 +1043,13 @@ fn a_restart_between_two_asks_is_never_taken_for_the_same_run() {
     assert_eq!(names(&execs_now(&f, &["--after", "2", "--run", &rb])), Vec::<String>::new());
     assert!(t.elapsed() < Duration::from_secs(4), "no --wait: at once ({:?})", t.elapsed());
     assert_eq!(names(&execs_now(&f, &["--after", "9", "--run", &rb])), ["cat", "wc"]);
-    // The picture: run B's record has a run of its own, and cat's read in it.
-    wait_for("cat's read in a picture", Duration::from_secs(10), || circle(&f.next(&["--wait", "0"]), "cat").is_some());
+    // The picture: run B's record has a run of its own, and cat's read in it. A place is stamped with the seq after
+    // the one it came in (space.rs `Place::stamp`) and seq moves at most once a tenth (SEQ_NS), so the first picture
+    // showing cat's circle may carry none of its places yet: wait for the place itself, else `pb` and the answer
+    // to run A's caller below can both come at that seq, with cat's places empty (ENG-LAG4's cloud run saw it 87 ms
+    // after the read: the race this test had since E6).
+    let cat_placed = |p: &Value| circle(p, "cat").is_some_and(|c| c["places"].as_array().is_some_and(|a| !a.is_empty()));
+    wait_for("cat's read in a picture's places", Duration::from_secs(10), || cat_placed(&f.next(&["--wait", "0"])));
     let pb = f.next(&["--wait", "0"]);
     let (pic_b, sb) = (pb["run"].as_u64().unwrap(), pb["seq"].as_u64().unwrap().to_string());
     assert_ne!(pic_b, pic_a, "{pb}");
@@ -1019,6 +1337,8 @@ fn settings_are_never_written_in_the_current_folder() {
     let run = |vars: &[(&str, &Path)]| {
         let mut c = Command::new(BIN);
         c.args(["settings", "rank", "recent"]).current_dir(&here).env_clear().stdin(Stdio::null());
+        // After env_clear, which would drop it: the Mac's watcher on either system.
+        c.env("COMET_WATCHER", "eslogger");
         for (k, v) in vars {
             c.env(k, v);
         }
@@ -1072,15 +1392,24 @@ fn serve_speed_with_fakes() {
     let rate = lines.len() as f64 / secs;
     eprintln!("serve: {} events in {secs:.2} s, {rate:.0} a second (read, parsed, merged, taken)", lines.len());
     assert!(rate > 5_000.0, "{rate:.0} events a second");
-    // The picture holds them: 500 files read by rg.
-    let seq = p["seq"].as_u64().unwrap().to_string();
-    let q = f.next(&["--after", &seq, "--wait", "3"]);
+    // The picture holds them: 500 files read by rg. Asked again till it
+    // does (a loaded machine counts the seq that holds them later: SHOW-E5,
+    // the review of SHOW-E4, its finding 15), the answer printed if never.
+    let src_gen_read = |q: &Value| q["files"].as_array().map_or(0, |a| a.iter().filter(|e| e["path"].as_str().is_some_and(|p| p.starts_with("src/gen/")) && e["did"] == "read").count());
+    let (mut seq, until) = (p["seq"].as_u64().unwrap(), Instant::now() + Duration::from_secs(20));
+    let q = loop {
+        let q = f.next(&["--after", &seq.to_string(), "--wait", "3"]);
+        seq = q["seq"].as_u64().unwrap_or(seq);
+        if find(&q, "files", "src/gen").is_some() && src_gen_read(&q) == 500 {
+            break q;
+        }
+        assert!(Instant::now() < until, "src/gen never showed rg's 500 reads within 20 s: {q}");
+    };
     let gen = find(&q, "files", "src/gen").unwrap();
     // (E9) The fold has no touch of its own (it wasn't listed itself): each
     // file rg read is its own entry, read.
     assert_eq!((gen["folded"].as_bool(), gen["count"].as_u64(), gen.get("did")), (Some(true), Some(500), None), "{gen}");
-    let read = q["files"].as_array().unwrap().iter().filter(|e| e["path"].as_str().unwrap().starts_with("src/gen/") && e["did"] == "read").count();
-    assert_eq!(read, 500);
+    assert_eq!(src_gen_read(&q), 500);
     // One event, then the picture that holds it: how long between.
     let mut times = Vec::new();
     let mut seq = q["seq"].as_u64().unwrap();
@@ -1937,7 +2266,11 @@ fn e10_next_changes_answers_what_changed_since_the_callers_picture() {
     assert!(p1["files"]["gone"].as_array().is_some() && p1["outside"]["set"].as_array().is_some(), "{p1}");
     assert_eq!(p1["files_n"].as_u64(), Some(entries(&p0, "files").len() as u64), "a read changes no count");
     assert!(p1["digest"].as_str().is_some_and(|d| d.len() == 8 && d.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())), "{}", p1["digest"]);
-    assert!(circle(&p1, "cat").is_some(), "procs come whole: {p1}");
+    // (SHOW-E2) procs come as changes too: cat's new circle in `set`,
+    // with its places, and the whole picture's count beside files_n.
+    let cat = p1["procs"]["set"].as_array().unwrap().iter().find(|c| c["name"] == "cat").unwrap_or_else(|| panic!("cat in procs' set: {p1}"));
+    assert!(cat["v"].as_u64() > p0["seq"].as_u64() && cat["places"].as_array().is_some_and(|p| p.iter().any(|x| x[0] == "src/a.rs")), "{cat}");
+    assert!(p1["procs"]["gone"].as_array().is_some() && p1["procs_n"].as_u64().is_some_and(|n| n >= 1), "{p1}");
     // The socket's next with "changes": true, at the same seq: the same
     // picture, nothing changed since. (E10d) Unless a second of cat's
     // last30 counted a seq between the two asks (time alone counts too):
@@ -1946,7 +2279,7 @@ fn e10_next_changes_answers_what_changed_since_the_callers_picture() {
     let mut p1 = p1;
     let mut tries = 0;
     let a = loop {
-        let req = comet_core::proto::Request::Next { space: "sp1".into(), after: p1["seq"].as_u64(), run: p1["run"].as_u64(), wait: 0.0, unfold: vec![], changes: true };
+        let req = comet_core::proto::Request::Next { space: "sp1".into(), after: p1["seq"].as_u64(), run: p1["run"].as_u64(), wait: 0.0, unfold: vec![], changes: true, lag_drawn: 0 };
         let a: Value = serde_json::from_str(&comet_core::proto::ask(&f.state.join("sock"), &req, Duration::from_secs(8)).unwrap()).unwrap();
         if a["seq"] == p1["seq"] {
             break a;
@@ -1958,7 +2291,8 @@ fn e10_next_changes_answers_what_changed_since_the_callers_picture() {
         p1 = p;
     };
     assert_eq!((a["kind"].as_str(), a["seq"].as_u64(), a["at"].as_i64()), (Some("changes"), p1["seq"].as_u64(), p1["at"].as_i64()), "{a}");
-    assert_eq!((a["files"]["set"].as_array().map(Vec::len), a["digest"].as_str()), (Some(0), p1["digest"].as_str()));
+    assert_eq!((a["files"]["set"].as_array().map(Vec::len), a["procs"]["set"].as_array().map(Vec::len), a["digest"].as_str()), (Some(0), Some(0), p1["digest"].as_str()));
+    assert_eq!(a["procs_n"], p1["procs_n"]);
     // Whole pictures: no run named, another run, a seq never pictured.
     let seq1 = p1["seq"].as_u64().unwrap().to_string();
     for args in [vec!["--after", &seq1], vec!["--after", &seq1, "--run", "7"], vec!["--after", "999999", "--run", &run0]] {
@@ -2042,7 +2376,14 @@ fn e10c_a_waiting_changes_caller_gets_what_changed_beside_the_entries_at_once() 
             assert_eq!(a[key], json!({"set": [], "gone": []}), "{key}: only the head changed");
         }
         let (ok, b) = f.run(&["next", "--space", "sp1", "--after", &seq.to_string(), "--run", &run, "--wait", "0", "--changes"]);
-        assert!(ok && b == *a, "a later caller after {seq}: {b}");
+        // (ENG-LAG) All but behind_ms, backlog and lag_s: the engine's own
+        // state as each answer goes out, not the picture's.
+        let head = |v: &Value| {
+            let mut v = v.clone();
+            v.as_object_mut().map(|o| (o.remove("behind_ms"), o.remove("backlog"), o.remove("lag_s")));
+            v
+        };
+        assert!(ok && head(&b) == head(a), "a later caller after {seq}: {b}");
     };
     let (waiter, seq) = waiting_changes(&f, &run);
     let t = Instant::now();
@@ -2073,6 +2414,8 @@ fn e10c_a_waiting_changes_caller_gets_what_changed_beside_the_entries_at_once() 
     doc_changed(&f, 1);
     let (a, took) = answer_of(waiter, t);
     check(&f, &a, seq, took);
-    assert_eq!(circle(&a, "cat").map(|c| c["tab"].clone()), Some(json!("work")), "{a}");
+    // (SHOW-E2) procs come as changes: cat, its tab renamed, in procs' set.
+    let cat = a["procs"]["set"].as_array().unwrap().iter().find(|c| c["name"] == "cat");
+    assert_eq!(cat.map(|c| c["tab"].clone()), Some(json!("work")), "{a}");
     assert!(f.stop().success());
 }

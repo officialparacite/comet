@@ -7,10 +7,11 @@ use crate::herdr::{Herdr, Space, Terminal};
 use crate::listing::{Listing, ROOT};
 use crate::picture::{self, Inputs, Picture};
 use crate::procs::{Pidx, Procs};
-use crate::settings::{Always, Places, Platform, Settings};
-use crate::space::{Act, Ctx, Sizes, Watched, PROC_KEEP_NS};
+use crate::settings::{Always, Places, Platform, Settings, Show};
+use crate::space::{Act, Ctx, Sizes, Thing, Watched, HELD_NS, PROC_KEEP_NS};
 use crate::time::NS_PER_S;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::ops::RangeInclusive;
 
 /// A running process silent this long is checked for (live): its exit line
 /// may have been among the events the watcher dropped.
@@ -30,15 +31,24 @@ pub const EARLY_CLOSE_NS: i64 = 2 * NS_PER_S;
 /// for `comet-core execs` (RAM's HEAP): those of the last EXECS_NS, at most
 /// EXECS.
 pub const EXECS: usize = 256;
+/// The files the kernel opens to run one program: a `#!` script, its
+/// interpreter (a script's may be one too, four deep), the program, the
+/// ELF interpreter.
+const RUNS: usize = 8;
 pub const EXECS_NS: i64 = 10 * NS_PER_S;
 /// A change of the events missed alone counts a seq at most once in this
 /// long, per record (Engine::look_again; E10d).
 pub const MISSED_NS: i64 = NS_PER_S;
+/// (Tests) After each event, records of up to this many nodes are checked
+/// for nodes out of their tree (`Engine::tree_kept`); upkeeps and pictures
+/// check every record.
+#[cfg(test)]
+const TREE_KEPT_NODES: usize = 4_000;
 
 /// A program started in the family of a terminal of a space comet records
 /// now (watched: open, or watched all the time), as the watcher saw its exec:
-/// what `comet-core execs` answers (its command as pictures cut one, the
-/// values of NAME=value hidden: picture::exec_args).
+/// what `comet-core execs` answers (its command whole, as pictures cut one:
+/// picture::short_args).
 #[derive(Debug, Clone)]
 pub struct ExecSeen {
     /// Its number: execs are numbered 1, 2, ... as the engine takes them
@@ -52,6 +62,8 @@ pub struct ExecSeen {
     pub pid: i32,
     pub ppid: Option<i32>,
     pub name: String,
+    /// Its command as pictures show it, each word cut as pictures cut one
+    /// (ARG_CHARS: the review of SHOW-E, its finding 8).
     pub argv: Vec<String>,
     pub argc: usize,
     /// The terminal's address, and its space's id and index.
@@ -92,6 +104,11 @@ pub struct Config {
     pub uid: Option<u32>,
 }
 
+/// One process's listings of one folder kept for its opens
+/// (`Engine::dir_listed`): each one's time, when it came and the newest
+/// record then (Watched::record).
+type ListingsKept = VecDeque<(i64, i64, u64)>;
+
 pub struct Engine {
     pub settings: Settings,
     pub always: Always,
@@ -116,8 +133,17 @@ pub struct Engine {
     pub missed: u64,
     /// The newest time seen.
     pub clock: i64,
-    /// The latest time `tick` was given (live: the wall clock).
+    /// The time of the event taken last: unlike `clock`, it follows the
+    /// wall clock set back. The upkeep trims the files' one-second marks
+    /// by it (the review of SHOW-E4, its finding 5: by the wall clock, an
+    /// engine 2 s or more behind its events lost the marks of touches it
+    /// had just taken, and a save counted twice).
+    pub last_time: i64,
+    /// The latest time `tick` was given (live: the wall clock), and the
+    /// time the last tick was given (after the wall clock was set back, the
+    /// clock's own: the review of SHOW-E6, its finding 3).
     ticked: i64,
+    last_tick: i64,
     /// Events taken, and dropped as another user's.
     pub taken: u64,
     pub others: u64,
@@ -130,6 +156,35 @@ pub struct Engine {
     early: HashMap<(Pidx, String), (i64, i64)>,
     /// The same closes in the order they came, to let them go in time.
     early_order: VecDeque<(i64, Pidx, String)>,
+    /// Folders opened while Watch › File details is off and its readdir
+    /// kind on (part ENG-2C9, REV-ENG-2C's nit 13: `ls`'s open was counted in
+    /// `held.details` while its listing showed the folder read): each waits
+    /// for its own process's listing of it within ONE_TOUCH_NS, which shows
+    /// it, and is counted once EARLY_CLOSE_NS passed without one
+    /// (`let_early_go`), in the records watched as it came (part ENG-2C11:
+    /// one watched since never saw it). By process and folder, the times of
+    /// its opens waiting; and their order: (time, when it came, process,
+    /// folder, the newest record then: Watched::record).
+    dir_wait: HashMap<(Pidx, String), VecDeque<i64>>,
+    dir_order: VecDeque<(i64, i64, Pidx, String, u64)>,
+    /// The same processes' listings of folders, each kept EARLY_CLOSE_NS
+    /// as the early closes are (part ENG-2C10, the review of ENG-2C9, its
+    /// finding 3: listings come on a pipe of their own and the merger holds
+    /// lines 50 ms, so `ls src`'s listing could be applied before its open,
+    /// which then waited for none and was counted): an open within
+    /// ONE_TOUCH_NS of one waits for nothing in the records it was drawn in.
+    /// Kept whatever File details says, read whatever readdir says at the
+    /// open, and only when a space watched would count such an open (part
+    /// ENG-2C11, the review of ENG-2C10, its nits 3 and 6). By process and
+    /// folder, the listings' times, when each came and the newest record
+    /// then (Watched::record: those up to it drew it); and their order:
+    /// (when it came, process, folder).
+    dir_listed: HashMap<(Pidx, String), ListingsKept>,
+    dir_listed_order: VecDeque<(i64, Pidx, String)>,
+    /// The files the kernel opened to run each process's next program
+    /// (Linux's What::Run, RUNS at most), until its exec line names it: a
+    /// `#!` script is the first of them (part ENG-2C4).
+    runs: HashMap<Pidx, Vec<String>>,
     /// Processes that ended with openings to write pending, and the clock
     /// when they did: their closes may still come (EARLY_CLOSE_NS).
     ended_pending: VecDeque<(i64, Pidx)>,
@@ -165,6 +220,32 @@ pub struct Engine {
     /// another run or record isn't taken as this one's. None: a replay's.
     pub run: Option<u64>,
     records: u64,
+    /// The accounts' names by uid, as `account_name` gave them (a process
+    /// entry's `account`), and where they come from (tests give their own).
+    accounts: HashMap<u32, String>,
+    pub account_name: fn(u32) -> Option<String>,
+}
+
+/// The paths a file event of another account's would have touched (the
+/// kinds switched on as the engine takes them): what `held.others` counts.
+fn touch_paths<'e>(what: &'e What, s: &Settings) -> [Option<&'e str>; 2] {
+    let file = |node: &Node| is_file(*node);
+    match what {
+        What::Open { path, node, .. } if file(node) => [Some(path), None],
+        What::Close { path, modified, node } if *modified && file(node) && s.on("close") => [Some(path), None],
+        What::Write { path, node } if file(node) && s.on("write") => [Some(path), None],
+        // (A folder made, removed or renamed is a touch too: part ENG-2C4.)
+        What::Create { path, node } if *node != Node::Other => [Some(path), None],
+        What::Rename { from, to, .. } => [Some(from), Some(to)],
+        What::Exchange { a, b, folders } if !folders[0] || !folders[1] => [Some(a), Some(b)],
+        What::Unlink { path, node } if *node != Node::Other => [Some(path), None],
+        What::Link { from, to } | What::Clone { from, to } | What::CopyFile { from, to, .. } => [Some(from), Some(to)],
+        What::Truncate { path, node } | What::SetMode { path, node } | What::SetOwner { path, node } if file(node) => [Some(path), None],
+        What::Readdir { path } if s.on("readdir") => [Some(path), None],
+        // A folder's details read is a read of the folder, as its listing.
+        What::Stat { path, node } if (file(node) || *node == Node::Folder) && s.on("stat") => [Some(path), None],
+        _ => [None, None],
+    }
 }
 
 /// Does space `w` take process `p`'s event, and as one of its families?
@@ -176,6 +257,13 @@ fn takes(w: &Watched, fam: Option<usize>, tracked: bool) -> Option<bool> {
         true => tracked.then_some(true),
         false => Some(fam == Some(w.space)),
     }
+}
+
+/// Would space `w` count a folder's open at `path` in `held.details`, by a
+/// process of family space `fam` (`tracked` by Whole Mac), as `listed`
+/// takes a details read: a family's anywhere, an outsider's in its project.
+fn counts_details(w: &Watched, fam: Option<usize>, tracked: bool, path: &str) -> bool {
+    takes(w, fam, tracked).is_some_and(|family| family || (!w.whole && w.rel_of(path).is_some()))
 }
 
 /// Is process `p` in the family of a terminal Whole Mac tracks?
@@ -221,12 +309,19 @@ impl Engine {
             watched: Vec::new(),
             missed: 0,
             clock: i64::MIN,
+            last_time: i64::MIN,
             ticked: i64::MIN,
+            last_tick: i64::MIN,
             taken: 0,
             others: 0,
             pending: HashMap::new(),
             early: HashMap::new(),
             early_order: VecDeque::new(),
+            dir_wait: HashMap::new(),
+            dir_order: VecDeque::new(),
+            dir_listed: HashMap::new(),
+            dir_listed_order: VecDeque::new(),
+            runs: HashMap::new(),
             ended_pending: VecDeque::new(),
             moved_pending: HashMap::new(),
             moved_order: VecDeque::new(),
@@ -238,6 +333,8 @@ impl Engine {
             tracked: Vec::new(),
             run: None,
             records: 0,
+            accounts: HashMap::new(),
+            account_name: crate::sys::user_name,
         }
     }
 
@@ -266,14 +363,24 @@ impl Engine {
     }
 
     /// Keeps memory bounded while serve runs for days: each watched space
-    /// trims its record (space.rs `maintain`), and processes that ended over
+    /// trims its record (space.rs `maintain`; the files' one-second marks
+    /// by the last event's time, `last_time`), and processes that ended over
     /// PROC_KEEP_NS ago, that no space holds and with no child kept, are let
     /// go (their slots reused). Live, a process silent for SILENT_NS whose
     /// pid is gone has ended (its exit line was dropped).
     pub fn maintain(&mut self, now: i64) {
+        #[cfg(test)]
+        self.tree_kept("an upkeep's start", usize::MAX);
+        self.maintain_now(now);
+        #[cfg(test)]
+        self.tree_kept("an upkeep's end", usize::MAX);
+    }
+
+    fn maintain_now(&mut self, now: i64) {
         let mut held: HashSet<Pidx> = HashSet::new();
+        let events_at = self.last_time;
         for w in &mut self.watched {
-            held.extend(w.maintain(&self.procs, now));
+            held.extend(w.maintain(&self.procs, now, events_at));
         }
         if self.live {
             for i in 0..self.procs.list.len() {
@@ -281,7 +388,7 @@ impl Engine {
                 if !p.free && p.ended.is_none() && now - p.seen > SILENT_NS && !crate::sys::alive(p.pid) {
                     self.procs.exit(i, now);
                     for w in &mut self.watched {
-                        w.ended(i);
+                        w.ended(i, now);
                     }
                 }
             }
@@ -290,6 +397,10 @@ impl Engine {
         let procs = &self.procs;
         let closing: HashSet<Pidx> = self.ended_pending.iter().map(|e| e.1).collect();
         self.pending.retain(|&p, _| !procs.list[p].free && (procs.list[p].ended.is_none() || closing.contains(&p)));
+        let pending = &self.pending;
+        for w in &mut self.watched {
+            w.closes_over(|q| pending.contains_key(&q));
+        }
         loop {
             let mut freed = 0;
             for i in (0..self.procs.list.len()).rev() {
@@ -374,7 +485,7 @@ impl Engine {
         }
         self.open_terms = open_terms(&self.herdr);
         for p in self.procs.set_terminals(&self.herdr.terminals) {
-            self.moved(p);
+            self.moved(p, i64::MIN);
         }
         for &i in change.moved.iter().chain(change.removed.iter()) {
             self.watched.retain(|w| w.space != i);
@@ -408,11 +519,25 @@ impl Engine {
         for c in w.circles.iter().filter(|c| !c.dead && !c.outsider) {
             terms.extend(c.procs.iter().filter(|p| !w.kept.contains_key(p)).filter_map(|&p| self.procs.list[p].terminal));
         }
+        // Whole Mac's tracked terminals are its idle entries (Settings ›
+        // Show › Shells and idle terminals on: the review of SHOW-E, its
+        // finding 7).
+        if w.whole && self.settings.show.shells {
+            terms.extend(self.open_terms.iter().copied().filter(|&t| self.tracked.contains(&self.herdr.terminals[t].address)));
+        }
         terms.sort_unstable();
         terms.dedup();
         for t in terms {
-            let t = &self.herdr.terminals[t];
-            (&t.address, &t.tab, &t.agent, t.space, t.created_ms, t.gone).hash(&mut h);
+            let term = &self.herdr.terminals[t];
+            (&term.address, &term.tab, &term.agent, term.space, term.created_ms, term.gone).hash(&mut h);
+            // An idle terminal's entry (Settings › Show › Shells and idle
+            // terminals on) names its shell once the shell is known (its
+            // key, its name now, its account), else what Herdr says runs
+            // there.
+            if self.settings.show.shells {
+                let shell = self.procs.root_of(t).map(|p| &self.procs.list[p]);
+                (shell.map(|p| (&p.key, &p.name, &p.account)), &term.program, term.shell).hash(&mut h);
+            }
         }
         h.finish()
     }
@@ -441,18 +566,50 @@ impl Engine {
                 w.missed_seen = (missed, Some(now));
                 w.changed();
             }
+            // What's held back (`held`) changing alone: at most once in
+            // HELD_NS (it rides on any other seq meanwhile, Watched::tick).
+            let held = w.held();
+            if held != w.held_seen.0 && w.held_seen.1.is_none_or(|t| now < t || now - t >= HELD_NS) {
+                w.held_seen = (held, Some(now));
+                w.changed();
+            }
         }
     }
 
     /// settings.json changed: the lists are read again, and the files of the
     /// watched spaces marked sensitive by the new list.
+    /// A Show switch changed counts a new seq too (each record is marked
+    /// changed), and two of them move records at once: Every run its own
+    /// comet places every running process again by its new rule (as an
+    /// exec moves one, parents first), and Other accounts' programs going
+    /// off lets go of their circles. The rest act from the next event, or,
+    /// worked out per picture, from the next picture.
     pub fn set_settings(&mut self, s: Settings) {
         self.library = Places::new(&s.library, &self.home, &self.tmp);
         self.sensitive = Places::new(&s.sensitive, &self.home, &self.tmp);
+        let was: Show = self.settings.show;
         self.settings = s;
         for w in &mut self.watched {
+            w.show = self.settings.show;
+            w.trail_len = self.settings.trail;
             w.mark_under(ROOT, &self.sensitive);
             w.changed();
+        }
+        if was.repeats != self.settings.show.repeats {
+            let mut running: HashSet<Pidx> = HashSet::new();
+            for w in &self.watched {
+                running.extend(w.holds().into_iter().filter(|&p| self.procs.list[p].ended.is_none()));
+            }
+            let mut running: Vec<Pidx> = running.into_iter().collect();
+            running.sort_by_key(|&p| (crate::space::depth(&self.procs, p), p));
+            for p in running {
+                self.moved(p, i64::MIN);
+            }
+        }
+        if was.others && !self.settings.show.others {
+            for w in &mut self.watched {
+                w.let_go_others();
+            }
         }
     }
 
@@ -511,9 +668,12 @@ impl Engine {
         }
         let mut w = Watched::new(space, self.herdr.spaces[space].key.clone(), listing, at, self.missed, &self.sensitive);
         w.whole = self.is_whole(space);
+        w.show = self.settings.show;
+        w.trail_len = self.settings.trail;
         // Its pictures' numbering, another for every record this run starts.
         self.records += 1;
         w.run = self.run.map(|r| r.wrapping_add(self.records));
+        w.record = self.records;
         w.look = self.look(&w);
         self.watched.push(w);
     }
@@ -542,6 +702,8 @@ impl Engine {
     pub fn seen(&mut self, space: usize, at: i64) {
         if let Some(w) = self.watched_mut(space) {
             w.seen = at;
+            w.unseen_let_go = 0;
+            w.unseen_gone.clear();
             w.changed();
         }
     }
@@ -552,21 +714,42 @@ impl Engine {
 
     /// One event, in time order (see merge.rs).
     pub fn take(&mut self, e: &Event) {
+        self.take_event(e);
+        #[cfg(test)]
+        self.tree_kept("an event", TREE_KEPT_NODES);
+    }
+
+    fn take_event(&mut self, e: &Event) {
         self.clock = self.clock.max(e.time);
+        self.last_time = e.time;
         self.taken += 1;
+        // An Away whose second is over ends at the first event after it, by
+        // that event's own time (space.rs `end_aways`: one way, and a rename
+        // over 10 s after it ends too, the clock set back).
+        for w in &mut self.watched {
+            w.end_aways(e.time);
+        }
         let pr = &e.proc;
-        if let Some(uid) = self.uid {
-            if pr.ruid != uid && pr.euid != uid && pr.auid != uid {
-                self.others += 1;
-                return;
-            }
+        // Another account's (its real, effective and audit uids all others'
+        // than the owner's: his own sudo stays his, by its audit uid).
+        let other = self.uid.is_some_and(|uid| pr.ruid != uid && pr.euid != uid && pr.auid != uid);
+        if other && !self.settings.show.others {
+            self.others += 1;
+            self.hold_other(e);
+            return;
         }
         let known = self.procs.find(pr.pid, pr.start).is_some();
-        let p = match self.ancestry.as_mut() {
+        // Another account's process is in no family (a program the owner's
+        // terminal starts keeps his audit uid), so it never asks the
+        // system's process tree for one (Settings › Show › Other accounts'
+        // programs: else each of root's short-lived helpers would walk it).
+        let p = match self.ancestry.as_mut().filter(|_| !other) {
             Some(tree) => self.procs.get_live(pr, tree.as_mut()),
             None => self.procs.get(pr),
         };
         self.procs.list[p].seen = self.procs.list[p].seen.max(e.time);
+        self.procs.list[p].other = other;
+        self.note_account(p, pr.ruid, pr.euid);
         // Whole Mac: a process shown as it was kept acts while tracked again
         // (anything but its end): what it runs shows from here.
         if !matches!(e.what, What::Exit | What::Other(_)) {
@@ -581,20 +764,64 @@ impl Engine {
                 let (c, moved) = self.procs.fork(p, child);
                 if new {
                     made_child = Some(c);
+                    self.procs.list[c].other = other;
+                    self.note_account(c, child.ruid, child.euid);
                 }
                 for k in moved {
-                    self.moved(k);
+                    self.moved(k, t);
                 }
             }
-            What::Exec { exe, args } => {
-                if self.procs.exec(p, exe, args) {
-                    self.moved(p);
+            What::Exec { exe, args, given, real, script, argc } => {
+                // The files the kernel opened to run it (Linux's What::Run,
+                // before this line): a `#!` script's first, before the
+                // program's own (part ENG-2C4).
+                let runs = self.runs.remove(&p).unwrap_or_default();
+                let script = script.clone().or_else(|| {
+                    let i = runs.iter().position(|r| r == exe)?;
+                    (i > 0).then(|| runs[0].clone())
+                });
+                // A `#!/usr/bin/env bash` script: env's exec of bash names
+                // the script in its arguments (`bash ./run.sh`) and has none
+                // of its own; the process still runs it (part ENG-2C5, the
+                // review of ENG-2C4, its issue 1: the script was lost). This
+                // exec doesn't read it to run it (bash opens it later).
+                // Only the process's own script, from an exec of its own: a
+                // fork carries its parent's `script` until it execs, and its
+                // first exec starts a program of its own (part ENG-2C6, the
+                // review of ENG-2C5, its issue 1: `grep -c x "$0"`, `cat
+                // "$0"` or `dirname "$0"` inside ./run.sh were said to run
+                // run.sh).
+                let own = self.procs.list[p].execs > 0;
+                let kept = self.procs.list[p].script.clone().filter(|s| own && script.is_none() && args.iter().skip(1).any(|a| names_script(a, s)));
+                if self.procs.exec(p, exe, args, *argc) {
+                    self.moved(p, t);
+                }
+                self.procs.ran(p, given.clone(), real.clone(), script.clone().or(kept));
+                // Without the watcher's opens, when its exec names the file
+                // it runs (the Mac's): its script and its program's own file,
+                // read to run it.
+                if runs.is_empty() {
+                    if let Some(own) = real.as_ref().filter(|e| !e.is_empty()) {
+                        for path in script.iter().chain(Some(own)) {
+                            self.file(p, path, Act::Ran, t);
+                        }
+                    }
                 }
                 self.touched_family(p);
                 self.saw_exec(p, t);
             }
+            What::Run { path, node } => {
+                if is_file(*node) {
+                    self.file(p, path, Act::Ran, t);
+                }
+                let r = self.runs.entry(p).or_default();
+                if r.len() < RUNS {
+                    r.push(path.clone());
+                }
+            }
             What::Exit => {
                 self.procs.exit(p, t);
+                self.runs.remove(&p);
                 // Its closes may still come, a little behind on their pipe.
                 if self.pending.contains_key(&p) {
                     self.ended_pending.push_back((self.hold_now(self.clock.max(self.ticked)), p));
@@ -605,7 +832,7 @@ impl Engine {
                     self.early.retain(|k, _| k.0 != p);
                 }
                 for w in &mut self.watched {
-                    w.ended(p);
+                    w.ended(p, t);
                 }
             }
             What::Open { path, write, node } => {
@@ -626,6 +853,43 @@ impl Engine {
                             self.early.remove(&key);
                             self.file(p, path, Act::Changed, closed);
                         }
+                    }
+                } else if *node == Node::Other {
+                    self.device(p, path, if *write { Act::Write } else { Act::Read }, t);
+                } else if *node == Node::Folder && self.settings.on("stat") {
+                    // A folder opened (O_DIRECTORY: to list it, or as the
+                    // place other paths start from) is a details read of the
+                    // folder, under Watch › File details as a stat is (the
+                    // lead's call on the review of ENG-2C4's open question,
+                    // part ENG-2C5: rustup opened ~/.rustup/toolchains/… to
+                    // find cargo's real binary, neither listing nor stat'ing
+                    // it, and the open was dropped with no count). Its
+                    // listing or its stat within the second is the same touch.
+                    self.listed(p, path, true, t);
+                } else if *node == Node::Folder {
+                    // Watch › File details off: the watcher isn't asked for
+                    // stats, but folders' opens come with the opens. Each one
+                    // a space would have taken is counted beside the switch,
+                    // `held.details` (part ENG-2C6, the review of ENG-2C5,
+                    // its issue 6: dropped with no count). But its listing by
+                    // the same process within the second shows the folder
+                    // read: one that came first waits for nothing (part
+                    // ENG-2C10: `dir_listed`), whatever File details or
+                    // readdir said then or say now, in the records it was
+                    // drawn in, and a record watched since counts it (part
+                    // ENG-2C11, the review of ENG-2C10, its nit 3: a switch
+                    // between the two counted it, a watch begun between them
+                    // never did); with readdir on, an open none came for
+                    // waits for one (part ENG-2C9: `dir_wait`).
+                    let key = (p, path.clone());
+                    match self.listed_near(&key, t) {
+                        Some(drawn) => self.held_details(p, path, drawn + 1..=u64::MAX),
+                        None if self.settings.on("readdir") => {
+                            let came = self.hold_now(self.clock.max(self.ticked));
+                            self.dir_wait.entry(key).or_default().push_back(t);
+                            self.dir_order.push_back((t, came, p, path.clone(), self.records));
+                        }
+                        None => self.held_details(p, path, 0..=u64::MAX),
                     }
                 }
             }
@@ -652,11 +916,13 @@ impl Engine {
             What::Write { path, node } => {
                 if self.settings.on("write") && is_file(*node) {
                     self.file(p, path, Act::Changed, t);
+                } else if self.settings.on("write") && *node == Node::Other {
+                    self.device(p, path, Act::Write, t);
                 }
             }
             What::Create { path, node } => match node {
                 Node::Folder => self.folder(p, path, true, t),
-                Node::Other => {}
+                Node::Other => self.device(p, path, Act::New, t),
                 _ => self.file(p, path, Act::New, t),
             },
             What::Rename { from, to, existed, node } => {
@@ -665,9 +931,10 @@ impl Engine {
                 }
                 self.rename(p, from, to, *existed, *node, t)
             }
+            What::Exchange { a, b, folders } => self.exchange(p, a, b, *folders, t),
             What::Unlink { path, node } => match node {
                 Node::Folder => self.folder(p, path, false, t),
-                Node::Other => {}
+                Node::Other => self.device(p, path, Act::Delete, t),
                 _ => {
                     if exact {
                         self.pending_moved(p, path, None);
@@ -692,26 +959,60 @@ impl Engine {
             }
             What::Clone { from, to } => {
                 self.file(p, from, Act::Read, t);
+                self.copied(p, from, to, true, t);
                 self.file(p, to, Act::New, t);
             }
             What::CopyFile { from, to, existed } => {
                 self.file(p, from, Act::Read, t);
+                self.copied(p, from, to, !*existed, t);
                 self.file(p, to, if *existed { Act::Write } else { Act::New }, t);
             }
             What::Truncate { path, node } | What::SetMode { path, node } | What::SetOwner { path, node } => {
                 if is_file(*node) {
                     self.file(p, path, Act::Write, t);
+                } else if *node == Node::Other {
+                    self.device(p, path, Act::Write, t);
                 }
             }
             What::Readdir { path } => {
                 if self.settings.on("readdir") {
-                    self.listed(p, path, t);
+                    // Its opens waiting within the second are this listing's.
+                    let key = (p, path.clone());
+                    if let Some(w) = self.dir_wait.get_mut(&key) {
+                        w.retain(|&o| (t - o).abs() > crate::touch::ONE_TOUCH_NS);
+                        if w.is_empty() {
+                            self.dir_wait.remove(&key);
+                        }
+                    }
+                    // And its opens still to come: they may be behind it on
+                    // their own pipe (`dir_listed`), and File details or
+                    // readdir may be switched by then (part ENG-2C11). Kept
+                    // only when a space watched would count such an open,
+                    // with the records watched now: one watched later never
+                    // drew it.
+                    if self.details_taken(p, path) {
+                        let came = self.hold_now(self.clock.max(self.ticked));
+                        self.dir_listed.entry(key).or_default().push_back((t, came, self.records));
+                        self.dir_listed_order.push_back((came, p, path.clone()));
+                    }
+                    self.listed(p, path, false, t);
                 }
             }
             What::Stat { path, node } => {
-                // A file's details read: a read of it.
-                if self.settings.on("stat") && is_file(*node) {
-                    self.file(p, path, Act::Read, t);
+                // A file's details read is a read of it. A folder's is a read
+                // of the folder, the entry its listing makes (the owner, Dec
+                // 13 2026: after `ls`, which is eza and reads every entry's
+                // details, comet showed the files but none of the folders).
+                // Either is a details read, not a content read (kind
+                // `details`): no alert for a sensitive one (part ENG-2C4).
+                if self.settings.on("stat") {
+                    if *node == Node::Folder {
+                        self.listed(p, path, true, t);
+                    } else if is_file(*node) {
+                        self.file(p, path, Act::Details, t);
+                    } else if *node == Node::Other {
+                        self.device(p, path, Act::Details, t);
+                    }
                 }
             }
             What::Other(_) => {}
@@ -739,6 +1040,50 @@ impl Engine {
             || self.moved_order.front().is_some_and(|m| now - m.0 > EARLY_CLOSE_NS)
         {
             self.let_early_go(now);
+        }
+    }
+
+    /// Process `p`'s uids, as its newest event gives them: its `account`
+    /// when its real or effective one isn't the owner's (the effective
+    /// one's name first; its number as text when it has no name), so the
+    /// owner's `sudo` command says `root`. Its circles' pictures change
+    /// when it does.
+    fn note_account(&mut self, p: Pidx, ruid: u32, euid: u32) {
+        let Some(owner) = self.uid else { return };
+        let uid = [euid, ruid].into_iter().find(|&u| u != owner);
+        let pr = &self.procs.list[p];
+        if pr.ruid == ruid && pr.euid == euid && pr.account.is_some() == uid.is_some() {
+            return;
+        }
+        let account = uid.map(|u| {
+            let name_of = self.account_name;
+            self.accounts.entry(u).or_insert_with(|| name_of(u).unwrap_or_else(|| u.to_string())).clone()
+        });
+        let pr = &mut self.procs.list[p];
+        let changed = pr.account != account;
+        (pr.ruid, pr.euid, pr.account) = (ruid, euid, account);
+        if changed {
+            for w in self.watched.iter_mut().filter(|w| w.stands(p)) {
+                w.changed();
+            }
+        }
+    }
+
+    /// Another account's event, dropped (Settings › Show › Other accounts'
+    /// programs off): each watched space whose files it would have touched
+    /// counts it in `held.others` (Whole Mac takes only its tracked
+    /// terminals' events: none). A seq follows at most once in HELD_NS for
+    /// that alone (`look_again`).
+    fn hold_other(&mut self, e: &Event) {
+        let paths = touch_paths(&e.what, &self.settings);
+        if paths[0].is_none() {
+            return;
+        }
+        for w in self.watched.iter_mut().filter(|w| !w.whole) {
+            // (The space's own folder too: its listing is its root entry's.)
+            if paths.iter().flatten().any(|p| w.rel_of(p).is_some()) {
+                w.held_others += 1;
+            }
         }
     }
 
@@ -776,6 +1121,38 @@ impl Engine {
     /// Closes that waited EARLY_CLOSE_NS by `now` for their openings go:
     /// the file stays as its opening made it (read).
     fn let_early_go(&mut self, now: i64) {
+        // Folders opened that no listing of theirs followed: counted now, in
+        // the records watched as each came.
+        while let Some((t, came, p, _, _)) = self.dir_order.front() {
+            if now - came <= EARLY_CLOSE_NS {
+                break;
+            }
+            let (t, p) = (*t, *p);
+            let Some((_, _, _, path, newest)) = self.dir_order.pop_front() else { break };
+            let key = (p, path);
+            let Some(w) = self.dir_wait.get_mut(&key) else { continue };
+            let Some(i) = w.iter().position(|&o| o == t) else { continue };
+            w.remove(i);
+            if w.is_empty() {
+                self.dir_wait.remove(&key);
+            }
+            self.held_details(p, &key.1, 0..=newest);
+        }
+        // Listings kept that long go: an open behind them by more is none of theirs.
+        while let Some((came, _, _)) = self.dir_listed_order.front() {
+            if now - came <= EARLY_CLOSE_NS {
+                break;
+            }
+            let Some((came, p, path)) = self.dir_listed_order.pop_front() else { break };
+            let key = (p, path);
+            let Some(l) = self.dir_listed.get_mut(&key) else { continue };
+            if l.front().is_some_and(|x| x.1 == came) {
+                l.pop_front();
+            }
+            if l.is_empty() {
+                self.dir_listed.remove(&key);
+            }
+        }
         while let Some((came, p, path)) = self.early_order.front().cloned() {
             if now - came <= EARLY_CLOSE_NS {
                 break;
@@ -796,6 +1173,11 @@ impl Engine {
             self.ended_pending.pop_front();
             if self.procs.list[p].ended.is_some() {
                 self.pending.remove(&p);
+                // Its openings the spaces kept for its closes go too.
+                let pending = &self.pending;
+                for w in &mut self.watched {
+                    w.closes_over(|q| pending.contains_key(&q));
+                }
             }
         }
         while let Some((came, p, from)) = self.moved_order.front().cloned() {
@@ -820,22 +1202,45 @@ impl Engine {
 
     /// Process `p` runs another program, or its parent became known: in each
     /// space where it has a circle, it moves to the one it belongs in now.
-    fn moved(&mut self, p: Pidx) {
+    /// `at`: the event's time (a run's circle left empty joins at the next
+    /// whole second), or i64::MIN (not an event's: at once).
+    fn moved(&mut self, p: Pidx, at: i64) {
+        // The next whole second after the later of the exec's time and the
+        // last tick: live the tick is the wall clock, which an engine
+        // behind its events is past, so armed by the exec's own time the
+        // pass was due at every step that took an exec (the review of
+        // SHOW-E5, its finding 3). The last tick's own time, not the
+        // latest ever given: after the wall clock was set back, that one
+        // armed it the step's length late (the review of SHOW-E6, its
+        // finding 3). A replay's ticks never pass its events.
+        let at = if at == i64::MIN { at } else { at.max(self.last_tick) };
         let fam = self.family_space(p);
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         let trail = self.settings.trail;
         for w in &mut self.watched {
             let Some(family) = takes(w, fam, tracked) else { continue };
-            w.moved(&self.procs, p, family, trail);
+            w.moved(&self.procs, p, family, trail, at);
+        }
+    }
+
+    /// Process `p` copied (or cloned) `from` to `to` (`made`: no file was
+    /// there): one into a sensitive place says where it came from (space.rs
+    /// `copied`), before the copy's touch.
+    fn copied(&mut self, p: Pidx, from: &str, to: &str, made: bool, t: i64) {
+        let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
+        let ctx = ctx!(self);
+        for w in &mut self.watched {
+            let Some(family) = takes(w, fam, tracked) else { continue };
+            w.copied(&ctx, &self.procs, p, family, from, to, made, t);
         }
     }
 
     /// Process `p` started a program at `at`: kept for `execs` only when
     /// it's in the family of a terminal of a space comet records now, the
     /// rule pictures follow (DESIGN §4: events outside the watched spaces are
-    /// thrown away at once), its command cut as pictures cut one and the
-    /// values of its NAME=value words hidden (an earlier command line, `env
-    /// TOKEN=... cmd`, is in no picture). Numbered as it's taken.
+    /// thrown away at once), its command cut as pictures cut one. Numbered as
+    /// it's taken.
     fn saw_exec(&mut self, p: Pidx, at: i64) {
         let pr = &self.procs.list[p];
         let Some(t) = pr.terminal else { return };
@@ -850,8 +1255,8 @@ impl Engine {
             pid: pr.pid,
             ppid: pr.parent.map(|u| self.procs.list[u].pid),
             name: pr.name.clone(),
-            argv: picture::exec_args(&pr.argv),
-            argc: pr.argv.len(),
+            argv: picture::short_args(&pr.argv),
+            argc: pr.argc,
             terminal: term.address.clone(),
             space: self.herdr.spaces[si].id.clone(),
             si,
@@ -900,7 +1305,8 @@ impl Engine {
                 // Its slot may hold another process now: only its own end.
                 let ended = self.procs.list.get(e.p).filter(|pr| !pr.free && pr.start == e.start && pr.pid == e.pid).and_then(|pr| pr.ended).map(ms);
                 serde_json::json!({
-                    "seq": e.seq, "at": ms(e.at), "pid": e.pid, "ppid": e.ppid, "name": e.name, "argv": e.argv, "argc": e.argc,
+                    "seq": e.seq, "at": ms(e.at), "pid": e.pid, "ppid": e.ppid, "name": e.name,
+                    "argv": &e.argv, "argc": e.argc,
                     "terminal": e.terminal, "space": e.space, "ended": ended,
                 })
             })
@@ -931,42 +1337,144 @@ impl Engine {
         }
     }
 
-    /// Process `p` listed folder `path` (the readdir watcher): the folder's
-    /// box is read.
-    fn listed(&mut self, p: Pidx, path: &str, t: i64) {
+    /// Process `p` listed folder `path` (the readdir watcher) or read its
+    /// details (the stat watcher): the folder's box is read. In the project
+    /// its node's, the space's own folder its root entry's; outside it, a
+    /// family's listing makes the folder a box of its own, as an outside
+    /// file's (part ENG-2C3: both were dropped with no count).
+    fn listed(&mut self, p: Pidx, path: &str, details: bool, t: i64) {
         let fam = self.family_space(p);
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         let ctx = ctx!(self);
         for w in &mut self.watched {
             let Some(family) = takes(w, fam, tracked) else { continue };
-            if let Some(rel) = w.inside(path).map(str::to_string) {
-                w.folder_listed(&ctx, &self.procs, p, family, &rel, t);
+            match w.rel_of(path).map(str::to_string) {
+                Some(rel) => w.folder_listed(&ctx, &self.procs, p, family, &rel, details, t),
+                None if family => w.folder_listed_out(&ctx, &self.procs, p, path, details, t),
+                None => {}
             }
         }
     }
 
-    /// A folder made or removed by process `p` (Whole Mac takes only its
-    /// families': nothing else of the Mac's, its shape included).
-    fn folder(&mut self, p: Pidx, path: &str, made: bool, t: i64) {
+    /// Process `p` opened folder `path` while Watch › File details is off:
+    /// each space that would have taken it as a details read (`listed`'s,
+    /// Whole Mac's only from its families: `counts_details`) whose record's
+    /// number is in `records` (Watched::record: those watched as it came,
+    /// or since a listing of it that excused it in the others) counts it in
+    /// `held.details`.
+    fn held_details(&mut self, p: Pidx, path: &str, records: RangeInclusive<u64>) {
         let fam = self.family_space(p);
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         for w in &mut self.watched {
-            if takes(w, fam, tracked).is_none() {
-                continue;
+            if records.contains(&w.record) && counts_details(w, fam, tracked, path) {
+                w.held_details += 1;
             }
-            if let Some(rel) = w.inside(path).map(str::to_string) {
-                if made {
-                    w.folder_made(&rel);
-                } else {
-                    w.folder_gone(&rel, t);
+        }
+    }
+
+    /// Would a space watched now count process `p`'s open of folder `path`
+    /// (`held_details`)? Only then is its listing kept for the open
+    /// (`dir_listed`; part ENG-2C11, the review of ENG-2C10, its nit 6).
+    fn details_taken(&self, p: Pidx, path: &str) -> bool {
+        let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
+        self.watched.iter().any(|w| counts_details(w, fam, tracked, path))
+    }
+
+    /// Process `p`'s listings of folder `path` (`key`) kept within the
+    /// second of `t`: the newest record watched as one came (the records up
+    /// to it drew it); None: no such listing.
+    fn listed_near(&self, key: &(Pidx, String), t: i64) -> Option<u64> {
+        self.dir_listed.get(key)?.iter().filter(|x| (t - x.0).abs() <= crate::touch::ONE_TOUCH_NS).map(|x| x.2).max()
+    }
+
+    /// (Tests) How many listings are kept for their opens (`dir_listed`).
+    #[cfg(test)]
+    pub(crate) fn listings_kept(&self) -> usize {
+        self.dir_listed.values().map(VecDeque::len).sum()
+    }
+
+    /// (Tests, part ENG-2C13; REV-ENG-2C12's probe, its nit 4) No watched
+    /// space holds a node out of its tree that isn't crossed out: nothing
+    /// would ever free it (space.rs `purge_spots` frees crossed-out nodes,
+    /// the folding walks the tree; part ENG-2C12's leaks, a folder moved onto
+    /// a live one and a listing's kind change, unlinked live nodes); nor one
+    /// there now in a crossed-out folder (part ENG-2C14). Checked
+    /// after every event (records of up to `most` nodes: a walk of the whole
+    /// record each), at every upkeep's start and end and before every
+    /// picture, so every lib test that drives the engine checks it.
+    #[cfg(test)]
+    fn tree_kept(&self, at: &str, most: usize) {
+        for w in self.watched.iter().filter(|w| w.listing.nodes.len() <= most) {
+            let (n, first) = w.listing.unreachable_live_paths(6);
+            assert!(n == 0, "after {at}: space {}'s record holds {n} nodes out of its tree, not crossed out: {first:?}", w.space);
+            // (Part ENG-2C14, REV-ENG-2C13's nit 5) Nor one there now in a
+            // crossed-out folder: the one shape `purge_spots` never frees
+            // that stays in the tree (the folder waits for all in it to go,
+            // and nothing crosses out or frees what's there now).
+            let (n, first) = w.listing.live_in_crossed_out_paths(6);
+            assert!(n == 0, "after {at}: space {}'s record holds {n} nodes there now in a crossed-out folder: {first:?}", w.space);
+        }
+    }
+
+    /// A folder made or removed by process `p` (Whole Mac takes only its
+    /// families': nothing else of the Mac's, its shape included): a touch of
+    /// the folder, "new" or "gone", in the project and, for the space's
+    /// families, outside it (part ENG-2C4: it was a box with no touch in the
+    /// project, nothing outside it).
+    fn folder(&mut self, p: Pidx, path: &str, made: bool, t: i64) {
+        let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
+        let ctx = ctx!(self);
+        for w in &mut self.watched {
+            let Some(family) = takes(w, fam, tracked) else { continue };
+            if made {
+                w.folder_made_by(&ctx, &self.procs, p, family, path, t);
+            } else {
+                w.folder_removed_by(&ctx, &self.procs, p, family, path, t);
+            }
+        }
+    }
+
+    /// A device, a named pipe or a socket touched by its path by process
+    /// `p` (/dev/null, /dev/tty, /dev/pts/N): an entry of its own while
+    /// Settings › Show › Devices is on, else counted in `held.devices` (part
+    /// ENG-2C4: `is_file` dropped them with no count). Deleted (a named pipe
+    /// removed), its box is crossed out.
+    fn device(&mut self, p: Pidx, path: &str, act: Act, t: i64) {
+        let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
+        let ctx = ctx!(self);
+        for w in &mut self.watched {
+            let Some(family) = takes(w, fam, tracked) else { continue };
+            if family || w.inside(path).is_some() {
+                w.touch_as(&ctx, &self.procs, p, family, path, act, Thing::Device, t);
+                if act == Act::Delete {
+                    w.cross_out_path(path, t);
                 }
             }
         }
     }
 
     fn rename(&mut self, p: Pidx, from: &str, to: &str, existed: bool, node: Node, t: i64) {
+        if node == Node::Other {
+            // A named pipe or a socket renamed (`mv` of a FIFO): a device's
+            // touch of both names (part ENG-2C5, the review of ENG-2C4, its
+            // issue 8: it was a file's, whatever Show › Devices said).
+            let fam = self.family_space(p);
+            let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
+            let ctx = ctx!(self);
+            for w in &mut self.watched {
+                let Some(family) = takes(w, fam, tracked) else { continue };
+                if family || w.inside(from).is_some() || w.inside(to).is_some() {
+                    w.device_moved(&ctx, &self.procs, p, family, from, to, t);
+                }
+            }
+            return;
+        }
         let folder = node == Node::Folder
-            || self.watched.iter().any(|w| w.inside(from).and_then(|f| w.listing.find(f)).is_some_and(|n| w.listing.nodes[n].folder));
+            || self.watched.iter().any(|w| w.inside(from).and_then(|f| w.listing.find(f)).is_some_and(|n| w.listing.nodes[n].folder))
+            || (node == Node::Unknown && self.unknown_is_folder(from));
         let fam = self.family_space(p);
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         let ctx = ctx!(self);
@@ -976,14 +1484,69 @@ impl Engine {
                 w.rename_file(&ctx, &self.procs, p, family, from, to, existed, t);
                 continue;
             }
-            // A folder moves with everything in it; it isn't a touch.
+            // A folder moves with everything in it. Its files' boxes go with
+            // it across the project's edge too (SHOW-E5, the review of
+            // SHOW-E4, its finding 4), as outside it. The move is a touch of
+            // both names (part ENG-2C4): its old name gone, its new name new.
+            let mut old_first = false;
             match (w.inside(from).map(str::to_string), w.inside(to).map(str::to_string)) {
-                (Some(f), Some(d)) => w.folder_moved(&f, &d, &self.sensitive),
-                (Some(f), None) => w.folder_gone(&f, t),
-                (None, Some(d)) => w.folder_moved_in(&d, to, &self.sensitive),
-                (None, None) => {}
+                (Some(f), Some(d)) => w.folder_moved(&ctx, &self.procs, p, family, &f, &d, t),
+                (Some(f), None) => {
+                    w.folder_renamed(&ctx, &self.procs, p, family, from, to, t);
+                    w.folder_leaving(&ctx, &self.procs, p, family, from, t);
+                    old_first = true;
+                    w.folder_gone(&f, t);
+                }
+                (None, Some(d)) => {
+                    w.folder_moved_in(&d, to, &self.sensitive, t);
+                    w.folder_renamed(&ctx, &self.procs, p, family, from, to, t);
+                }
+                (None, None) if family => w.folder_renamed(&ctx, &self.procs, p, family, from, to, t),
+                (None, None) => continue,
+            }
+            w.folder_move_touches(&ctx, &self.procs, p, family, from, to, existed, old_first, t);
+        }
+    }
+
+    /// A RENAME_EXCHANGE that says what it swapped, a folder on a side
+    /// (Linux's watcher from its version 2): each side's thing at the
+    /// other's name, a folder with everything in it, a file with its history,
+    /// written there (Watched::exchanged), for both names in the project or
+    /// both outside it. One of each: both names written, as before (moving
+    /// a folder across the project's edge both ways at once has no rule
+    /// yet). ENG-2C1's limit: a folder side got a file box at its path.
+    fn exchange(&mut self, p: Pidx, a: &str, b: &str, folders: [bool; 2], t: i64) {
+        let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
+        let ctx = ctx!(self);
+        for w in &mut self.watched {
+            let Some(family) = takes(w, fam, tracked) else { continue };
+            if w.inside(a).is_some() == w.inside(b).is_some() {
+                w.exchanged(&ctx, &self.procs, p, family, a, b, folders, t);
+                continue;
+            }
+            for path in [a, b] {
+                if family || w.inside(path).is_some() {
+                    w.touch(&ctx, &self.procs, p, family, path, Act::Write, t);
+                }
             }
         }
+    }
+
+    /// A rename that doesn't say what moved (Node::Unknown: Linux's watcher
+    /// before its version 2, where no lstat found it, bt.rs) is a folder's
+    /// when a watched space has a box in `from` (its own record of a file
+    /// there, crossed out or not), or, when none knows `from` as a file, when
+    /// `from` is or holds a sensitive place: `mv ~/.config ~/.config.bak`,
+    /// gh's token in it, raised nothing, and a moved folder's touched files
+    /// kept their boxes at their old paths (the review of engine-2c, its
+    /// issue 1). A sensitive file a rule names by its path (`~/.netrc`) known
+    /// as a file stays a file's rename, its history moving with it.
+    fn unknown_is_folder(&self, from: &str) -> bool {
+        if self.watched.iter().any(|w| w.knows_file(from)) {
+            return false;
+        }
+        self.watched.iter().any(|w| w.holds_boxes(from) || w.knows_folder_out(from)) || !self.sensitive.places_under(from).is_empty()
     }
 
     /// Lets each watched space's `seq` count what changed by `now` (the
@@ -994,8 +1557,18 @@ impl Engine {
     /// stepped back still counts.
     pub fn tick(&mut self, now: i64) {
         self.ticked = self.ticked.max(now);
+        self.last_tick = now;
         self.look_again(now);
         let live = self.live;
+        // A replay's moment is on the events' clock: its Aways end by it
+        // too (live, at the events only, `take`: the wall clock may be past
+        // events not read yet, a backup's delete).
+        if !live {
+            let at = self.clock.max(now);
+            for w in &mut self.watched {
+                w.end_aways(at);
+            }
+        }
         for w in &mut self.watched {
             if live {
                 w.tick_wall(&self.procs, now);
@@ -1003,7 +1576,7 @@ impl Engine {
                 w.tick(&self.procs, now);
             }
         }
-        if !self.early_order.is_empty() || !self.ended_pending.is_empty() || !self.moved_order.is_empty() {
+        if !self.early_order.is_empty() || !self.ended_pending.is_empty() || !self.moved_order.is_empty() || !self.dir_order.is_empty() || !self.dir_listed_order.is_empty() {
             self.let_early_go(self.hold_now(now));
         }
     }
@@ -1025,6 +1598,7 @@ impl Engine {
     fn hold_now(&self, given: i64) -> i64 {
         self.steady.map_or(given, |clock| clock())
     }
+
 
     /// What a caller of `next --after` has seen of space `space`'s record:
     /// its `after`, unless the `run` it names (the `run` of the picture whose
@@ -1049,6 +1623,8 @@ impl Engine {
     /// The same, for a caller that has picture `after` (`next --after`):
     /// each circle's `places` are those since that one.
     pub fn picture_after(&self, space: usize, now: i64, unfold: &[String], after: Option<u64>) -> Option<Picture> {
+        #[cfg(test)]
+        self.tree_kept("a picture", usize::MAX);
         let w = self.watched(space)?;
         Some(picture::picture(w, &self.inputs(space, after), now, unfold))
     }
@@ -1064,6 +1640,8 @@ impl Engine {
             open: self.opened.contains(&self.herdr.spaces[space].id),
             missed: self.missed,
             after,
+            show: self.settings.show,
+            tracked: &self.tracked,
         }
     }
 
@@ -1101,10 +1679,35 @@ impl Engine {
         // its finding 2).
         let fresh = built.is_some();
         if let Some((pic, srcs)) = built {
-            s.register(pic, srcs, since, now);
+            s.register(pic, srcs, now);
         }
         let base = if same_run && !(fresh && seen == Some(seq)) { s.base(seen, now) } else { None };
         Some(s.line(base, since))
+    }
+
+    /// A `--changes` caller's answer from the picture its series keeps for
+    /// its `--unfold` list, never building one: serve's answer for the lag
+    /// alone while the space's newer picture waits out the busy engine's
+    /// hold (E2E-2C's M2). The caller's own picture when none was built
+    /// since (nothing set or gone), else what changed to the series' newest.
+    /// None: the series has no picture.
+    pub fn changes_kept(&mut self, space: usize, now: i64, unfold: &[String], after: Option<u64>, run: Option<u64>) -> Option<String> {
+        let seen = self.picture_seen(space, after, run);
+        let key = changes::key(unfold);
+        let w = self.watched_mut(space)?;
+        let same_run = w.run == run;
+        let s = w.series.iter_mut().find(|s| s.key == key)?;
+        let seq = s.seq()?;
+        // A caller whose picture is newer than the series' newest (its
+        // --unfold list went back to one it used before) gets nothing from
+        // it: it waits for the hold's end (the review of ENG-2C2, its finding
+        // 4: it was answered a whole picture older than the one it drew).
+        if same_run && seen.is_some_and(|x| x > seq) {
+            return None;
+        }
+        s.asked = now;
+        let base = if same_run { s.base(seen, now) } else { None };
+        Some(s.line(base, picture::since(seq, seen)))
     }
 }
 
@@ -1113,6 +1716,27 @@ impl Engine {
 /// symbolic link is a file of its own; a path with no `stat` is taken as one.
 fn is_file(node: Node) -> bool {
     matches!(node, Node::File | Node::Link | Node::Unknown)
+}
+
+/// Does argument `arg` of an exec name `script` (absolute), the `#!` script
+/// the process ran before it: the same path, or a relative one whose last
+/// parts are its (`./run.sh`, `bin/run.sh`; through `..`, its name)? An
+/// option never does.
+pub(crate) fn names_script(arg: &str, script: &str) -> bool {
+    if arg.is_empty() || arg.starts_with('-') {
+        return false;
+    }
+    if arg == script {
+        return true;
+    }
+    if arg.starts_with('/') {
+        return false;
+    }
+    let parts: Vec<&str> = arg.split('/').filter(|s| !s.is_empty() && *s != ".").collect();
+    match parts.contains(&"..") {
+        true => crate::procs::base(arg) == crate::procs::base(script),
+        false => !parts.is_empty() && script.ends_with(&format!("/{}", parts.join("/"))),
+    }
 }
 
 /// The indexes of Herdr's terminals open now (Engine::open_terms).

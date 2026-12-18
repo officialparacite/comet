@@ -40,7 +40,7 @@ use std::path::{Path, PathBuf};
 
 /// The Whole Mac space's id and name.
 pub const MAC: &str = "mac";
-pub const MAC_NAME: &str = "Whole Mac";
+pub const MAC_NAME: &str = "Init";
 /// The file's name in serve's state folder.
 pub const FILE: &str = "track.json";
 /// Terminals tracked at most, and an address's longest (bytes).
@@ -132,7 +132,7 @@ impl Tracked {
             return Ok(false);
         }
         if self.terminals.len() >= MOST {
-            return Err(Error::new(Code::BadArgs, format!("Whole Mac tracks {MOST} terminals at most")).help("stop tracking one first: comet-core track --space mac --terminal T off"));
+            return Err(Error::new(Code::BadArgs, format!("Init tracks {MOST} terminals at most")).help("stop tracking one first: comet-core track --space mac --terminal T off"));
         }
         self.terminals.push(t.to_string());
         Ok(true)
@@ -150,11 +150,11 @@ fn good(t: &str) -> Result<()> {
 }
 
 /// Why track.json isn't used (serve logs it once): a sentence, no path.
-pub const UNUSABLE: &str = "track.json can't be used: Whole Mac tracks no terminal until one is tracked again";
+pub const UNUSABLE: &str = "track.json can't be used: Init tracks no terminal until one is tracked again";
 /// A change serve couldn't write (a full disk, the state folder made
 /// unwritable): logged once, and status's `track_why` and the track
 /// answer's `why` until a change is written. A sentence, no path.
-pub const UNWRITABLE: &str = "track.json can't be written: if serve starts again, Whole Mac goes back to the terminals the file last kept";
+pub const UNWRITABLE: &str = "track.json can't be written: if serve starts again, Init goes back to the terminals the file last kept";
 
 #[cfg(test)]
 mod tests {

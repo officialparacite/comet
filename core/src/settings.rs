@@ -304,7 +304,136 @@ pub const FEED_STEPS: [u64; 5] = [5, 10, 20, 30, 60];
 pub const TICK_STEPS: [f64; 6] = [0.25, 0.5, 1.0, 2.0, 5.0, 10.0];
 
 /// `comet-core settings`'s words.
-pub const USAGE: &str = "comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never | places fixed|packed | rank busiest|recent | grid-motion on|off | start TICKS | feed TICKS | tick SECONDS|stopped]";
+pub const USAGE: &str = "comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never | places fixed|packed | rank busiest|recent | grid-motion on|off | start TICKS | feed TICKS | tick SECONDS|stopped | show KEY on|off]";
+
+/// The Show switches (Settings › Show, the owner's "We can't lie to users",
+/// Dec 12 2026): each shows what one of the engine's rules holds back to keep
+/// the map readable; off, comet's default, is that rule as it was. In
+/// settings.json's `show`, which keeps only the switches that are on (so an
+/// engine from before them still takes a file while every switch is off).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Show {
+    /// Library reads recorded and sent, flagged `library` (space.rs touch).
+    pub library: bool,
+    /// Every run its own circle while it runs and 5 s after (space.rs place).
+    pub repeats: bool,
+    /// A save's backup gets its own touches too (space.rs delete).
+    pub backups: bool,
+    /// Every terminal's shell in every picture, an idle one as an entry of
+    /// its own (picture.rs shells).
+    pub shells: bool,
+    /// Other accounts' events taken, as outsiders' (engine.rs take).
+    pub others: bool,
+    /// Devices, named pipes and sockets opened, read or made by their path
+    /// (/dev/null, /dev/tty, /dev/pts/N) recorded and sent, flagged `device`
+    /// (space.rs touch_as; part ENG-2C4: they were dropped with no count).
+    pub devices: bool,
+}
+
+/// The Show switches' keys, in settings.json's and the answer's order.
+pub const SHOW_KEYS: [&str; 6] = ["library", "repeats", "backups", "shells", "others", "devices"];
+/// A word that isn't a Show switch, or a value that isn't on or off.
+pub const SHOW_HOLDS: &str = "library, repeats, backups, shells, others and devices";
+/// Why Other accounts' programs can't act on Linux yet (the settings
+/// answer's `show_why.others`): serve does act on show.others (want-others,
+/// CONTRACT.md §6), but the watcher's wide mode hasn't been checked on a
+/// real install (LW4), so the monitor doesn't offer it until then.
+pub const OTHERS_ON_LINUX: &str =
+    "Linux's watcher leaves other accounts out in the kernel; its wide mode, which sees them, isn't checked on a real install yet (`comet-core settings show others on` turns it on to try)";
+
+/// What a Show switch's true and false are, for a value that's neither.
+fn show_is(key: &str) -> &'static str {
+    match key {
+        "library" => "it's true (library reads drawn as dim rows) or false (counted, not drawn)",
+        "repeats" => "it's true (each run its own comet) or false (runs of one name under one parent share a comet)",
+        "backups" => "it's true (a save's backup file gets its own row) or false (counted, not drawn)",
+        "shells" => "it's true (every terminal's shell a comet, idle ones too) or false (an agent stands for its shell)",
+        "others" => "it's true (other accounts' programs shown) or false (counted, not drawn)",
+        _ => "it's true (devices such as /dev/null drawn as dim rows) or false (counted, not drawn)",
+    }
+}
+
+impl Show {
+    /// Switch `key` (one of SHOW_KEYS), or None.
+    pub fn get(&self, key: &str) -> Option<bool> {
+        Some(match key {
+            "library" => self.library,
+            "repeats" => self.repeats,
+            "backups" => self.backups,
+            "shells" => self.shells,
+            "others" => self.others,
+            "devices" => self.devices,
+            _ => return None,
+        })
+    }
+
+    /// Sets switch `key`; false for a key that isn't one.
+    pub fn set(&mut self, key: &str, on: bool) -> bool {
+        let slot = match key {
+            "library" => &mut self.library,
+            "repeats" => &mut self.repeats,
+            "backups" => &mut self.backups,
+            "shells" => &mut self.shells,
+            "others" => &mut self.others,
+            "devices" => &mut self.devices,
+            _ => return false,
+        };
+        *slot = on;
+        true
+    }
+
+    /// The keys of the switches that are on, in SHOW_KEYS's order.
+    pub fn on(&self) -> Vec<&'static str> {
+        SHOW_KEYS.into_iter().filter(|k| self.get(k) == Some(true)).collect()
+    }
+
+    /// Each switch's reason it can't act on `platform`, None when it can
+    /// (the settings answer's `show_why`): today only `others` on Linux,
+    /// until its wide mode is checked on a real install.
+    pub fn why(platform: Platform) -> Vec<(&'static str, Option<&'static str>)> {
+        SHOW_KEYS.into_iter().map(|k| (k, (k == "others" && platform == Platform::Linux).then_some(OTHERS_ON_LINUX))).collect()
+    }
+}
+
+/// settings.json's `show`: an object of the six switches, each true or
+/// false, a missing one false. Anything else is refused where it is in the
+/// file (serde_json says the line and column).
+impl<'de> Deserialize<'de> for Show {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Show, D::Error> {
+        use serde::de::Error as _;
+        let v = Value::deserialize(d)?;
+        let Value::Object(m) = v else {
+            return Err(D::Error::custom(format!("show is {}: it's an object of {SHOW_HOLDS}", cut(&v.to_string()))));
+        };
+        let mut s = Show::default();
+        for (k, v) in &m {
+            if !SHOW_KEYS.contains(&k.as_str()) {
+                return Err(D::Error::custom(format!("show has {}: it holds {SHOW_HOLDS}", cut(k))));
+            }
+            let Some(on) = v.as_bool() else {
+                return Err(D::Error::custom(format!("show.{k} is {}: {}", cut(&v.to_string()), show_is(k))));
+            };
+            s.set(k, on);
+        }
+        Ok(s)
+    }
+}
+
+/// settings.json's `show` as written: null too is refused (it's no object).
+/// Its `values`, the switch that showed NAME=value values in commands, went
+/// with the mask (the owner, Dec 14 2026: "drop the mask"; command lines are
+/// shown whole): one is passed over, whatever its value, and noted
+/// (`Settings::old_values`: doctor says it, and the next change of the file
+/// takes it out), so a file written before it still loads.
+fn show_present<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<(Show, bool)>, D::Error> {
+    use serde::de::Error as _;
+    let mut v = Value::deserialize(d)?;
+    let old = match &mut v {
+        Value::Object(m) => m.remove("values").is_some(),
+        _ => false,
+    };
+    Show::deserialize(v).map(|s| Some((s, old))).map_err(|e| D::Error::custom(e.to_string()))
+}
 
 /// A box's ticks to live in the touched view: a new box starts with
 /// `start`, each touch feeds it `feed` up to 3 x start, one goes every
@@ -373,6 +502,13 @@ pub struct Settings {
     pub grid_motion: bool,
     /// A box's ticks to live (box_life_s no longer decides it).
     pub ticks: Ticks,
+    /// The Show switches.
+    #[serde(default)]
+    pub show: Show,
+    /// settings.json still has `show.values`, the mask's switch, passed over
+    /// (`show_present`).
+    #[serde(skip)]
+    pub old_values: bool,
 }
 
 #[derive(Deserialize)]
@@ -397,6 +533,8 @@ struct SettingsFile {
     grid_motion: Option<Value>,
     #[serde(default, deserialize_with = "present")]
     ticks: Option<Value>,
+    #[serde(default, deserialize_with = "show_present")]
+    show: Option<(Show, bool)>,
 }
 
 /// A key that's there is Some, even when it's null (a missing one is None).
@@ -458,6 +596,8 @@ impl Settings {
             rank: Rank::Busiest,
             grid_motion: false,
             ticks: Ticks::DEFAULTS,
+            show: Show::default(),
+            old_values: false,
         }
     }
 
@@ -513,6 +653,9 @@ impl Settings {
         if let Some(v) = f.ticks {
             s.ticks = Ticks::parse(&v)?;
         }
+        if let Some((v, old)) = f.show {
+            (s.show, s.old_values) = (v, old);
+        }
         Ok(s)
     }
 
@@ -565,6 +708,13 @@ impl Settings {
             Some(Err(e)) => return Err(broken(Error::new(Code::BadSettings, format!("settings.json: {e}")), path)),
             None => serde_json::Map::new(),
         };
+        // The mask's switch, passed over when read (`show_present`): any
+        // change takes it out of the file.
+        if let Some(serde_json::Value::Object(m)) = map.get_mut("show") {
+            if m.remove("values").is_some() && m.is_empty() {
+                map.remove("show");
+            }
+        }
         match change {
             Change::Trail(n) => {
                 if !(2..=50).contains(n) {
@@ -626,6 +776,34 @@ impl Settings {
                 ticks.insert(key.into(), value);
                 map.insert("ticks".into(), Value::Object(ticks));
             }
+            Change::Show(key, on) => {
+                if !SHOW_KEYS.contains(key) {
+                    return Err(Error::new(Code::BadArgs, format!("Show's switches are {SHOW_HOLDS}, not {key}")));
+                }
+                // The file keeps only the switches that are on: off removes
+                // the key (a false written by hand too), and `show` goes with
+                // its last key. A `show` that isn't an object is left as it
+                // is: the file's own error is said below, where it is.
+                match map.get_mut("show") {
+                    Some(Value::Object(m)) => {
+                        m.retain(|_, v| v != &Value::Bool(false));
+                        match on {
+                            true => m.insert(key.to_string(), Value::Bool(true)),
+                            false => m.remove(*key),
+                        };
+                        if m.is_empty() {
+                            map.remove("show");
+                        }
+                    }
+                    Some(_) => {}
+                    None if *on => {
+                        let mut m = serde_json::Map::new();
+                        m.insert(key.to_string(), Value::Bool(true));
+                        map.insert("show".into(), Value::Object(m));
+                    }
+                    None => {}
+                }
+            }
         }
         let text = serde_json::to_string_pretty(&map).unwrap_or_default() + "\n";
         // When the file is what's wrong, it's said as the file has it (the
@@ -661,6 +839,8 @@ pub enum Change {
     Start(u64),
     Feed(u64),
     Tick(Option<f64>),
+    /// A Show switch (one of SHOW_KEYS) on or off.
+    Show(&'static str, bool),
 }
 
 impl Change {
@@ -684,6 +864,13 @@ impl Change {
             ["feed", n] => Change::Feed(n.parse().map_err(|_| bad(FEED_IS, n))?),
             ["tick", "stopped"] => Change::Tick(None),
             ["tick", n] => Change::Tick(Some(n.parse::<f64>().ok().filter(|t| t.is_finite()).ok_or_else(|| bad(TICK_IS, n))?)),
+            ["show", k, on] => {
+                let key = SHOW_KEYS.into_iter().find(|x| *x == k).ok_or_else(|| bad(&format!("Show's switches are {SHOW_HOLDS}"), k))?;
+                match on {
+                    "on" | "off" => Change::Show(key, on == "on"),
+                    _ => return Err(bad("a Show switch is on or off", on)),
+                }
+            }
             _ => return Err(Error::new(Code::BadArgs, USAGE)),
         })
     }
@@ -812,6 +999,37 @@ impl Places {
             }
         }
         hit
+    }
+
+    /// Is this absolute path, a folder, one of the places or inside one? By
+    /// the folder rules only (`~/.ssh`, `/etc/x`): a name rule (`.env`) is a
+    /// file's, so a Python venv called `.env` listed is no secret read (part
+    /// ENG-2C3). An exception wins.
+    pub fn has_folder(&self, path: &str) -> bool {
+        let mut hit = false;
+        for (except, rule) in &self.rules {
+            if let Rule::Under(p) = rule {
+                if under(path, p) {
+                    if *except {
+                        return false;
+                    }
+                    hit = true;
+                }
+            }
+        }
+        hit
+    }
+
+    /// The places of these folder rules at `folder` or under it, still
+    /// places (an exception wins): what a move of `folder` takes along.
+    pub fn places_under<'a>(&'a self, folder: &str) -> Vec<&'a str> {
+        self.rules
+            .iter()
+            .filter_map(|(except, rule)| match (except, rule) {
+                (false, Rule::Under(p)) if under(p, folder) && self.has(p) => Some(p.as_str()),
+                _ => None,
+            })
+            .collect()
     }
 }
 
@@ -1079,6 +1297,122 @@ mod tests {
         }
         let s = Settings::load(&path, Platform::Mac).unwrap();
         assert_eq!(Settings { trail: 8, ..s }, Settings::defaults(Platform::Mac));
+    }
+
+    #[test]
+    fn the_show_switches_each_key_in_the_file_and_their_command() {
+        // (SHOW-E) Missing: every switch off, comet's defaults.
+        let d = Settings::defaults(Platform::Mac);
+        assert_eq!(d.show, Show::default());
+        assert!(d.show.on().is_empty());
+        assert_eq!(Settings::parse("{}", Platform::Mac).unwrap().show, Show::default());
+        assert_eq!(Settings::parse("{\"show\": {}}", Platform::Mac).unwrap().show, Show::default());
+        // Each key true and false, alone: only it changes.
+        for key in SHOW_KEYS {
+            for on in [true, false] {
+                let s = Settings::parse(&format!("{{\"show\": {{\"{key}\": {on}}}}}"), Platform::Mac).unwrap();
+                for other in SHOW_KEYS {
+                    assert_eq!(s.show.get(other), Some(other == key && on), "{key} {on}: {other}");
+                }
+                assert_eq!(Settings { show: Show::default(), ..s }, d, "{key}: nothing else");
+            }
+        }
+        // A value that isn't a boolean, an unknown key, a show that isn't an
+        // object: refused with what it can be, where it is in the file.
+        for (text, says) in [
+            ("{\"show\": {\"library\": \"yes\"}}", "show.library is \"yes\": it's true (library reads drawn as dim rows) or false (counted, not drawn)"),
+            ("{\"show\": {\"devices\": 1}}", "show.devices is 1: it's true (devices such as /dev/null drawn as dim rows) or false (counted, not drawn)"),
+            ("{\"show\": {\"others\": null}}", "show.others is null: it's true (other accounts' programs shown) or false"),
+            ("{\"show\": {\"x\": true}}", "show has x: it holds library, repeats, backups, shells, others and devices"),
+            ("{\"show\": {\"Library\": true}}", "show has Library: it holds"),
+            ("{\"show\": true}", "show is true: it's an object of library, repeats, backups, shells, others and devices"),
+            ("{\"show\": null}", "show is null: it's an object of"),
+        ] {
+            let e = Settings::parse(text, Platform::Mac).unwrap_err();
+            assert_eq!(e.code, Code::BadSettings, "{text}");
+            assert!(e.message.contains(says) && e.message.contains("at line 1 column"), "{text}: {}", e.message);
+        }
+        // The command: each key on and off; words it can't be refused.
+        let c = |w: &str| Change::parse(&w.split(' ').collect::<Vec<_>>());
+        for key in SHOW_KEYS {
+            assert_eq!(c(&format!("show {key} on")).unwrap(), Change::Show(key, true));
+            assert_eq!(c(&format!("show {key} off")).unwrap(), Change::Show(key, false));
+        }
+        for (bad, says) in [
+            ("show lib on", "Show's switches are library, repeats, backups, shells, others and devices, not lib"),
+            ("show values on", "Show's switches are library, repeats, backups, shells, others and devices, not values"),
+            ("show Library on", "not Library"),
+            ("show library yes", "a Show switch is on or off, not yes"),
+            ("show library true", "a Show switch is on or off, not true"),
+            ("show library", USAGE),
+            ("show", USAGE),
+            ("show library on off", USAGE),
+        ] {
+            let e = c(bad).unwrap_err();
+            assert_eq!(e.code, Code::BadArgs, "{bad}");
+            assert!(e.message.contains(says), "{bad}: {}", e.message);
+        }
+        assert!(USAGE.contains("show KEY on|off"));
+        // In settings.json: on writes its key alone, the rest as written; off
+        // removes it, and the last off removes `show` (an engine from before
+        // the switches refuses a file holding it).
+        let dir = crate::temp::TempDir::new("show-change");
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, "{\n  \"trail\": 20\n}\n").unwrap();
+        let read = |p: &Path| serde_json::from_str::<Value>(&std::fs::read_to_string(p).unwrap()).unwrap();
+        for key in SHOW_KEYS {
+            let s = Settings::change(&path, Platform::Mac, &Change::Show(key, true)).unwrap();
+            assert_eq!(s.show.get(key), Some(true));
+            assert_eq!(read(&path)["show"][key], true, "{key}");
+        }
+        assert_eq!(read(&path)["trail"], 20);
+        assert_eq!(Settings::load(&path, Platform::Mac).unwrap().show.on(), SHOW_KEYS);
+        for (i, key) in SHOW_KEYS.iter().enumerate() {
+            let s = Settings::change(&path, Platform::Mac, &Change::Show(key, false)).unwrap();
+            assert_eq!(s.show.on(), SHOW_KEYS[i + 1..], "{key} off alone");
+            let file = read(&path);
+            assert!(file.get("show").is_none_or(|m| m.get(key).is_none()), "{key} removed: {file}");
+        }
+        assert_eq!(read(&path), serde_json::json!({"trail": 20}), "show went with its last key");
+        // Off when it's off already writes nothing new; a false written by
+        // hand is dropped with the next change.
+        Settings::change(&path, Platform::Mac, &Change::Show("devices", false)).unwrap();
+        assert_eq!(read(&path), serde_json::json!({"trail": 20}));
+        std::fs::write(&path, "{\"show\": {\"library\": false, \"others\": true}}").unwrap();
+        Settings::change(&path, Platform::Mac, &Change::Show("repeats", true)).unwrap();
+        assert_eq!(read(&path), serde_json::json!({"show": {"others": true, "repeats": true}}));
+        // A broken show is said as the file has it, and nothing is written.
+        std::fs::write(&path, "{\"show\": {\"library\": \"yes\"}}").unwrap();
+        let e = Settings::change(&path, Platform::Mac, &Change::Show("devices", true)).unwrap_err();
+        assert!(e.message.contains("show.library is \"yes\"") && e.message.contains("at line 1 column"), "{}", e.message);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"show\": {\"library\": \"yes\"}}");
+        std::fs::write(&path, "{\"show\": 3}").unwrap();
+        let e = Settings::change(&path, Platform::Mac, &Change::Show("devices", false)).unwrap_err();
+        assert!(e.message.contains("show is 3"), "{}", e.message);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"show\": 3}");
+        // (Part ENG-2C5: the mask dropped) A file written with the values
+        // switch still loads: show.values is passed over whatever its value,
+        // noted for doctor, and the next change takes it out (`show` too when
+        // it was all there was), keeping what else the file has.
+        for (text, rest) in [
+            ("{\"show\": {\"values\": true, \"library\": true}, \"trail\": 9}", serde_json::json!({"show": {"library": true}, "trail": 9})),
+            ("{\"show\": {\"values\": 1}, \"trail\": 9}", serde_json::json!({"trail": 9})),
+        ] {
+            std::fs::write(&path, text).unwrap();
+            let s = Settings::load(&path, Platform::Mac).unwrap();
+            assert!(s.old_values && s.trail == 9, "{text}");
+            assert_eq!(s.show.library, text.contains("library"));
+            Settings::change(&path, Platform::Mac, &Change::Trail(9)).unwrap();
+            assert_eq!(read(&path), rest, "{text}");
+            assert!(!Settings::load(&path, Platform::Mac).unwrap().old_values);
+        }
+        // Why a switch can't act: only others, on Linux (its wide mode not
+        // checked on a real install yet).
+        assert!(Show::why(Platform::Mac).iter().all(|(_, w)| w.is_none()));
+        let linux = Show::why(Platform::Linux);
+        assert_eq!(linux.iter().map(|w| w.0).collect::<Vec<_>>(), SHOW_KEYS);
+        assert_eq!(linux.iter().filter(|w| w.1.is_some()).map(|w| w.0).collect::<Vec<_>>(), ["others"]);
+        assert_eq!(linux[4].1, Some(OTHERS_ON_LINUX));
     }
 
     #[test]
@@ -1454,7 +1788,8 @@ mod tests {
             let load = Settings::load_or_default(&path, Platform::Mac).unwrap_err();
             for (e, says) in [(change, change_says), (load, load_says)] {
                 assert!(e.message.contains(says), "{text}: {}", e.message);
-                assert_eq!(e.help.as_deref(), Some(format!("fix or remove {}", path.display()).as_str()), "{text}");
+                // `~/...` when the file is under the home (a TMPDIR there, as on the PC's test runs).
+                assert_eq!(e.help.as_deref(), Some(format!("fix or remove {}", shown(&path)).as_str()), "{text}");
                 assert_eq!(e.at.as_deref(), Some(path.display().to_string().as_str()));
             }
         }

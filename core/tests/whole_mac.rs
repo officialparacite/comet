@@ -9,6 +9,7 @@ use std::process::Command;
 fn replay(extra: &[&str]) -> Vec<Value> {
     let fx = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("tests/fixtures");
     let out = Command::new(env!("CARGO_BIN_EXE_comet-core"))
+        .env("COMET_WATCHER", "eslogger")
         .arg("replay")
         .arg(fx.join("mac-scene.jsonl.gz"))
         .arg("--herdr")
@@ -29,7 +30,7 @@ fn touched(p: &Value) -> Vec<String> {
 fn whole_mac_replays_only_the_tracked_terminal() {
     // Nothing tracked: no programs, no files touched, nothing outside.
     let p = &replay(&[])[0];
-    assert_eq!((p["space"]["id"].as_str(), p["space"]["name"].as_str(), p["space"]["folder"].as_str()), (Some("mac"), Some("Whole Mac"), Some("/")));
+    assert_eq!((p["space"]["id"].as_str(), p["space"]["name"].as_str(), p["space"]["folder"].as_str()), (Some("mac"), Some("Init"), Some("/")));
     assert!(p["procs"].as_array().unwrap().is_empty() && touched(p).is_empty() && p["outside"].as_array().unwrap().is_empty(), "{p}");
     assert_eq!(p["hidden_reads"], 0);
     // t1 tracked: Kiro's build, every path it touched from /, the home

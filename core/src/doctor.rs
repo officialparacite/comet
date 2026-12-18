@@ -48,6 +48,9 @@ pub struct Options {
     pub events: bool,
     /// How long to wait for them.
     pub wait: Duration,
+    /// Linux's self-test answers this long after it asks at the latest
+    /// (20 s; `$COMET_SELFTEST_MS`).
+    pub selftest: Duration,
     /// Who counts as root (0; tests name their own uid).
     pub root: u32,
     /// launchctl (`/bin/launchctl`; tests name a fake).
@@ -60,21 +63,22 @@ impl Options {
         Options {
             events,
             wait: Duration::from_millis(num("COMET_PROBE_MS").unwrap_or(8_000)),
+            selftest: Duration::from_millis(num("COMET_SELFTEST_MS").unwrap_or(20_000)),
             root: num("COMET_ROOT_UID").map(|u| u as u32).unwrap_or(0),
             launchctl: std::env::var_os("COMET_LAUNCHCTL").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| "/bin/launchctl".into()),
         }
     }
 }
 
-fn check(name: &'static str, ok: bool, say: impl Into<String>) -> Check {
+pub(crate) fn check(name: &'static str, ok: bool, say: impl Into<String>) -> Check {
     Check { name, ok, skipped: false, say: say.into() }
 }
 
-fn skipped(name: &'static str, say: impl Into<String>) -> Check {
+pub(crate) fn skipped(name: &'static str, say: impl Into<String>) -> Check {
     Check { name, ok: false, skipped: true, say: say.into() }
 }
 
-fn mode(m: &std::fs::Metadata) -> u32 {
+pub(crate) fn mode(m: &std::fs::Metadata) -> u32 {
     m.permissions().mode() & 0o777
 }
 
@@ -925,7 +929,8 @@ fn installed_check(paths: &Paths) -> Check {
     let link = paths.bin.join("comet-core");
     let dir = libexec(paths);
     let copy = dir.join("comet-core");
-    let again = "watch/mac/install-engine.sh copies the release build there and links it";
+    let linux = paths::linux_watcher();
+    let again = if linux { "watch/linux/install-engine.sh copies the release build there and links it" } else { "watch/mac/install-engine.sh copies the release build there and links it" };
     let fail = |say: String| check("installed", false, say);
     match std::fs::symlink_metadata(&link) {
         Err(_) => return fail(format!("{} isn't there: {again}", tilde(&link, home))),
@@ -934,10 +939,11 @@ fn installed_check(paths: &Paths) -> Check {
             let to = std::fs::read_link(&link).unwrap_or_default();
             if to != copy {
                 return fail(format!(
-                    "{} links to {}, not to the installed copy {} (launchd may not run a program under ~/Desktop): {again}",
+                    "{} links to {}, not to the installed copy {}{}: {again}",
                     tilde(&link, home),
                     tilde(&to, home),
-                    tilde(&copy, home)
+                    tilde(&copy, home),
+                    if linux { "" } else { " (launchd may not run a program under ~/Desktop)" }
                 ));
             }
         }
@@ -950,7 +956,7 @@ fn installed_check(paths: &Paths) -> Check {
     // Not inside a folder macOS protects, through a link above it.
     let real = std::fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
     let home_real = std::fs::canonicalize(home).unwrap_or_else(|_| home.clone());
-    if ["Desktop", "Documents", "Downloads"].iter().any(|f| real.starts_with(home_real.join(f))) {
+    if !linux && ["Desktop", "Documents", "Downloads"].iter().any(|f| real.starts_with(home_real.join(f))) {
         return fail(format!("{} leads into ~/{}, which macOS protects: launchd may not run comet-core there", tilde(&dir, home), real.strip_prefix(&home_real).map(|p| p.display().to_string()).unwrap_or_default()));
     }
     match std::fs::symlink_metadata(&copy) {
@@ -975,6 +981,9 @@ fn installed_check(paths: &Paths) -> Check {
 }
 
 pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
+    if paths::linux_watcher() {
+        return crate::doctor_linux::doctor(paths, o);
+    }
     let me = paths::current_uid();
     let on = kinds_on(paths);
     let mut out = vec![jobs_check(paths, o, &on)];
@@ -1034,6 +1043,37 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
     out.push(errors_check(paths));
 
     // The state folder, the engine and its launch agent.
+    let (engine, status, state_ok) = engine_checks(paths);
+    out.extend(engine);
+    out.push(agent_check(paths, o));
+
+    // Events come once a want file is there.
+    out.push(if !o.events {
+        skipped("events", "skipped (--quick): no want file made to see events come")
+    } else if let Some(s) = &status {
+        let reading = s["kinds"].as_array().into_iter().flatten().any(|k| k["kind"] == "events" && k["reading"] == true);
+        if !reading {
+            check("events", false, "serve doesn't read events.pipe (is the watcher installed?)")
+        } else {
+            let wait = o.wait.as_secs_f64();
+            match proto::ask(&paths.sock(), &Request::Probe { kind: "events".into(), wait, pid: None }, o.wait + Duration::from_secs(10)) {
+                Ok(a) => events_said(serde_json::from_str(&a).unwrap_or_default(), o.wait),
+                Err(_) => check("events", false, "serve didn't answer the probe"),
+            }
+        }
+    } else {
+        events_alone(paths, o)
+    });
+    out.extend(shared_checks(paths, &status, state_ok));
+    out
+}
+
+/// The state folder and the engine (serve's status over its socket), both
+/// systems': the checks, serve's status, and whether the state folder is fine.
+pub(crate) fn engine_checks(paths: &Paths) -> (Vec<Check>, Option<Value>, bool) {
+    let me = paths::current_uid();
+    let run = &paths.run;
+    let mut out = Vec::new();
     let state = match std::fs::symlink_metadata(&paths.state) {
         Err(_) => check("state folder", false, format!("{} isn't there: comet-core serve makes it", paths.state.display())),
         Ok(m) if !m.is_dir() || m.uid() != me || mode(&m) != 0o700 => {
@@ -1058,7 +1098,7 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
                     false,
                     format!("{running}, but reads no pipe: another comet-core serve reads the watcher's pipes (one with a state folder of its own, as the live check's); this one reads them within 5 s once that one stops"),
                 ),
-                Some("waiting") => check("engine", false, format!("{running}, but reads no pipe yet: {} isn't there (comet.pipes makes it)", run.join("user").display())),
+                Some("waiting") => check("engine", false, format!("{running}, but reads no pipe yet: {} isn't there ({} makes it)", run.join("user").display(), if paths::linux_watcher() { "systemd-tmpfiles" } else { "comet.pipes" })),
                 Some("unlockable") => check(
                     "engine",
                     false,
@@ -1075,28 +1115,16 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
                 ),
             }
         }
+        None if paths::linux_watcher() => check("engine", false, "comet-core serve isn't running: its user service starts it at login (watch/linux/install-engine.sh), or run `comet-core serve`"),
         None => check("engine", false, "comet-core serve isn't running: its launch agent starts it at login (watch/mac/install-engine.sh), or run `comet-core serve`"),
     });
-    out.push(agent_check(paths, o));
+    (out, status, state_ok)
+}
 
-    // Events come once a want file is there.
-    out.push(if !o.events {
-        skipped("events", "skipped (--quick): no want file made to see events come")
-    } else if let Some(s) = &status {
-        let reading = s["kinds"].as_array().into_iter().flatten().any(|k| k["kind"] == "events" && k["reading"] == true);
-        if !reading {
-            check("events", false, "serve doesn't read events.pipe (is the watcher installed?)")
-        } else {
-            let wait = o.wait.as_secs_f64();
-            match proto::ask(&paths.sock(), &Request::Probe { kind: "events".into(), wait }, o.wait + Duration::from_secs(10)) {
-                Ok(a) => events_said(serde_json::from_str(&a).unwrap_or_default(), o.wait),
-                Err(_) => check("events", false, "serve didn't answer the probe"),
-            }
-        }
-    } else {
-        events_alone(paths, o)
-    });
-    out.push(spaces_check(&status));
+/// What both systems check last: the spaces watched, Herdr, the installed
+/// copy and the settings.
+pub(crate) fn shared_checks(paths: &Paths, status: &Option<Value>, state_ok: bool) -> Vec<Check> {
+    let mut out = vec![spaces_check(status)];
 
     // Herdr.
     let home = &paths.home;
@@ -1148,18 +1176,52 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
             "settings",
             true,
             format!(
-                "settings.json and always.json are fine (trail {}, switched on: {}; {} watched all the time{})",
+                "settings.json and always.json are fine (trail {}, switched on: {}; {} watched all the time{}{})",
                 s.trail,
                 if s.kinds.is_empty() { "nothing more".to_string() } else { s.kinds.join(", ") },
                 a.spaces.len(),
-                view_said(&s, &Settings::defaults(platform))
+                view_said(&s, &Settings::defaults(platform)),
+                show_said(&s)
             ),
         ),
         (Ok(_), Ok(_), Some(t)) => check("settings", false, t),
         (Err(e), _, t) | (_, Err(e), t) => check("settings", false, [Some(said(e)), t].into_iter().flatten().collect::<Vec<_>>().join("; ")),
     });
+    out.push(check("not watched", true, not_watched_line()));
     out
 }
+
+/// What comet doesn't see yet, on either system (part ENG-2C4, from the
+/// truth check of Dec 13 2026; changes-protocol.md says the same): neither
+/// watcher delivers these as events (the Mac's eslogger isn't asked for
+/// utimes, readlink, access, chdir or lookup; Linux's probes see none of
+/// them), and comet adds no watcher kind in round 2c. The shell's words
+/// need its hook (round 3). The one list: doctor's last line says it, and
+/// every settings answer carries it, item by item, as `not_watched` for
+/// Settings › Watch's line (part ENG-2C6, the review of ENG-2C5, its issue
+/// 8: the mod kept a copy of its own).
+pub const NOT_WATCHED: [&str; 14] = [
+    "a file's times set (touch on a file that's there: utimensat)",
+    "a link's target read (readlink)",
+    "a check that a file can be read or run (access)",
+    "a folder entered (cd)",
+    "a lookup of a path that isn't there",
+    "the shell's search through PATH",
+    "what the shell typed and how it read it (alias, function, builtin: its hook comes in round 3)",
+    "pipes and sockets made without a path",
+    "connections",
+    "signals",
+    "exit codes",
+    "a program's environment",
+    "what programs print",
+    "a file's extended attributes, flags or ACL changed (xattr, chflags, chmod +a)",
+];
+
+/// doctor's "not watched" line: the list, in its order.
+pub fn not_watched_line() -> String {
+    format!("comet doesn't see these yet: {}", NOT_WATCHED.join(", "))
+}
+
 
 /// The settings line's words for track.json, None when there's nothing to
 /// say: `serve` is status's track_why when serve runs (Some(None): serve
@@ -1169,25 +1231,56 @@ fn track_said(serve: Option<Option<String>>, file: Option<crate::err::Error>) ->
     let fix = |e: &crate::err::Error| e.help.clone().unwrap_or_default();
     Some(match (serve, file) {
         (None | Some(None), None) => return None,
-        (None, Some(e)) => format!("{}, so serve tracks none of its terminals in Whole Mac when it starts: {}", e.message, fix(&e)),
-        (Some(None), Some(e)) => format!("serve tracks its terminals in Whole Mac now, but {}, so it tracks none of them when it starts again: {}", e.message, fix(&e)),
+        (None, Some(e)) => format!("{}, so serve tracks none of its terminals in Init when it starts: {}", e.message, fix(&e)),
+        (Some(None), Some(e)) => format!("serve tracks its terminals in Init now, but {}, so it tracks none of them when it starts again: {}", e.message, fix(&e)),
         (Some(Some(why)), file) if why == crate::track::UNWRITABLE => match file {
             None => format!("serve says {why}"),
-            Some(e) => format!("serve says {why}; and {}, so serve tracks none of its terminals in Whole Mac when it starts again: {}", e.message, fix(&e)),
+            Some(e) => format!("serve says {why}; and {}, so serve tracks none of its terminals in Init when it starts again: {}", e.message, fix(&e)),
         },
         (Some(Some(why)), None) => {
-            format!("serve tracks none of track.json's terminals in Whole Mac: as it started, {why}; the file is fine now, so serve takes it when it starts again")
+            format!("serve tracks none of track.json's terminals in Init: as it started, {why}; the file is fine now, so serve takes it when it starts again")
         }
         (Some(Some(why)), Some(e)) if e.message == why => {
-            format!("serve tracks none of track.json's terminals in Whole Mac, and won't when it starts again: {why}: {}", fix(&e))
+            format!("serve tracks none of track.json's terminals in Init, and won't when it starts again: {why}: {}", fix(&e))
         }
         (Some(Some(why)), Some(e)) => format!(
-            "serve tracks none of track.json's terminals in Whole Mac: as it started, {why}; now {}, so it won't when it starts again either: {}",
+            "serve tracks none of track.json's terminals in Init: as it started, {why}; now {}, so it won't when it starts again either: {}",
             e.message,
             fix(&e)
         ),
     })
 }
+
+/// The Show switches that are on, for the settings line ("; shown: library
+/// reads drawn, devices shown"); nothing while every one is off (comet's
+/// defaults). And settings.json's old `show.values`, passed over.
+fn show_said(s: &Settings) -> String {
+    let parts: Vec<&str> = s
+        .show
+        .on()
+        .into_iter()
+        .map(|k| match k {
+            "library" => "library reads drawn",
+            "repeats" => "each run its own comet",
+            "backups" => "backup files in saves shown",
+            "shells" => "every terminal's shell a comet",
+            "others" => "other accounts' programs shown",
+            _ => "devices shown",
+        })
+        .collect();
+    let shown = match parts.is_empty() {
+        true => String::new(),
+        false => format!("; shown: {}", parts.join(", ")),
+    };
+    match s.old_values {
+        true => format!("{shown}; {OLD_VALUES}"),
+        false => shown,
+    }
+}
+
+/// The settings line's words for settings.json's old `show.values` (the
+/// mask's switch, passed over: settings.rs `show_present`).
+pub const OLD_VALUES: &str = "settings.json's show.values is passed over: command lines are always shown whole now, and the next settings change takes it out";
 
 /// The monitor's view settings that differ from comet's defaults, for the
 /// settings line ("; the monitor: trails as dots, boxes never go"); nothing
@@ -1387,11 +1480,11 @@ mod tests {
         let space = |id: &str, name: &str, open: bool| json!({"id": id, "name": name, "local": true, "open": open, "always": !open, "watched": true});
         let said = |spaces: Vec<Value>| open_said(&json!({"spaces": spaces}));
         assert_eq!(said(vec![]), "no space open");
-        assert_eq!(said(vec![space("s1", "p", false), space("mac", "Whole Mac", false)]), "no space open", "watched all the time isn't open");
+        assert_eq!(said(vec![space("s1", "p", false), space("mac", "Init", false)]), "no space open", "watched all the time isn't open");
         assert_eq!(said(vec![space("s1", "p", true)]), "1 space open");
         assert_eq!(said(vec![space("s1", "p", true), space("s2", "q", true)]), "2 spaces open");
-        assert_eq!(said(vec![space("mac", "Whole Mac", true)]), "1 space open: Whole Mac");
-        assert_eq!(said(vec![space("s1", "p", true), space("s2", "q", false), space("mac", "Whole Mac", true)]), "2 spaces open, Whole Mac among them");
+        assert_eq!(said(vec![space("mac", "Init", true)]), "1 space open: Init");
+        assert_eq!(said(vec![space("s1", "p", true), space("s2", "q", false), space("mac", "Init", true)]), "2 spaces open, Init among them");
         // A space of Herdr's with the id mac (Herdr's then, not Whole Mac): not named.
         assert_eq!(said(vec![space("s1", "p", true), space("mac", "work", true)]), "2 spaces open");
         assert_eq!(open_said(&json!({})), "no space open", "a serve that doesn't say");
@@ -1413,6 +1506,37 @@ mod tests {
         assert_eq!(view_said(&ticks, &d), "; the monitor: boxes start with 120 ticks, a touch feeds 5 ticks, a tick every 0.25 s");
         let stopped = Settings { ticks: Ticks { tick_s: None, ..Ticks::DEFAULTS }, ..d.clone() };
         assert_eq!(view_said(&stopped, &d), "; the monitor: ticks stopped");
+    }
+
+    #[test]
+    fn the_settings_line_names_each_show_switch_on() {
+        // (SHOW-E) Every switch off, comet's defaults: nothing said, the line as it was.
+        let d = Settings::defaults(Platform::Mac);
+        assert_eq!(show_said(&d), "");
+        let words = [
+            ("library", "library reads drawn"),
+            ("repeats", "each run its own comet"),
+            ("backups", "backup files in saves shown"),
+            ("shells", "every terminal's shell a comet"),
+            ("others", "other accounts' programs shown"),
+            ("devices", "devices shown"),
+        ];
+        for (key, says) in words {
+            let mut s = d.clone();
+            assert!(s.show.set(key, true));
+            assert_eq!(show_said(&s), format!("; shown: {says}"), "{key}");
+        }
+        let mut all = d.clone();
+        for (key, _) in words {
+            all.show.set(key, true);
+        }
+        assert_eq!(show_said(&all), format!("; shown: {}", words.map(|w| w.1).join(", ")));
+        // (Part ENG-2C5: the mask dropped) A file's old show.values, passed
+        // over, is said, with or without switches on.
+        let old = Settings::parse("{\"show\": {\"values\": true, \"devices\": true}}", Platform::Mac).unwrap();
+        assert_eq!(show_said(&old), format!("; shown: devices shown; {OLD_VALUES}"));
+        let old = Settings::parse("{\"show\": {\"values\": false}}", Platform::Mac).unwrap();
+        assert_eq!(show_said(&old), format!("; {OLD_VALUES}"));
     }
 
     const PRINTED: &str = "gui/501/comet.engine = {\n\tactive count = 1\n\tpath = /Users/owner/Library/LaunchAgents/comet.engine.plist\n\ttype = LaunchAgent\n\tstate = spawn scheduled\n\n\tprogram = /Users/owner/.local/libexec/comet/comet-core\n\targuments = {\n\t\t/Users/owner/.local/libexec/comet/comet-core\n\t\tserve\n\t}\n\n\tdefault environment = {\n\t\tPATH => /usr/bin:/bin:/usr/sbin:/sbin\n\t}\n\n\truns = 41\n\tlast exit code = 78: EX_CONFIG\n\n\tresource coalition = {\n\t\tstate = active\n\t}\n\n\tproperties = keepalive | penalty box | inferred program\n}\n";
@@ -1487,7 +1611,9 @@ mod tests {
     }
 
     /// The Mac's own print of comet's jobs, running or not, is comet's own:
-    /// every key it shows is one doctor knows.
+    /// every key it shows is one doctor knows. (The Mac's alone: it asks
+    /// /usr/bin/plutil, which Linux hasn't.)
+    #[cfg(target_os = "macos")]
     #[test]
     fn the_macs_print_of_comets_own_jobs_is_comets_own() {
         let close = own_job("comet.watch.close").expect("plutil reads comet's own job");

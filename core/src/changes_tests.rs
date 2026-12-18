@@ -10,15 +10,17 @@ use std::collections::BTreeMap;
 
 const LISTS: [&str; 2] = ["files", "outside"];
 /// The fields a changes answer has that a picture hasn't.
-const ITS_OWN: [&str; 4] = ["after", "files_n", "outside_n", "digest"];
+const ITS_OWN: [&str; 5] = ["after", "files_n", "outside_n", "procs_n", "digest"];
 
 /// What a caller holds, as the mod's parts keep it: files and outside by
-/// path (each entry's JSON, `v` in it), every other field's JSON in order.
+/// path (each entry's JSON, `v` in it), procs by id in the picture's order
+/// (SHOW-E2), every other field's JSON in order.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Held {
     pub seq: u64,
     pub fields: Vec<(String, String)>,
     pub lists: [BTreeMap<String, String>; 2],
+    pub procs: Vec<(String, String)>,
 }
 
 pub(crate) fn parse(line: &str) -> serde_json::Map<String, Value> {
@@ -29,7 +31,23 @@ pub(crate) fn parse(line: &str) -> serde_json::Map<String, Value> {
 }
 
 fn fields_of(m: &serde_json::Map<String, Value>) -> Vec<(String, String)> {
-    m.iter().filter(|(k, _)| !["comet", "kind", "files", "outside"].contains(&k.as_str()) && !ITS_OWN.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.to_string())).collect()
+    m.iter().filter(|(k, _)| !["comet", "kind", "files", "outside", "procs"].contains(&k.as_str()) && !ITS_OWN.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.to_string())).collect()
+}
+
+/// The order a picture's procs come in (the caller's too): by `started`,
+/// then by `id` as JavaScript's `<` compares strings (UTF-16 code units).
+pub(crate) fn proc_order(a: &Value, b: &Value) -> std::cmp::Ordering {
+    let id = |e: &Value| e["id"].as_str().unwrap().encode_utf16().collect::<Vec<u16>>();
+    a["started"].as_i64().unwrap().cmp(&b["started"].as_i64().unwrap()).then_with(|| id(a).cmp(&id(b)))
+}
+
+/// A picture's procs as a caller holds them: (id, JSON), each id once, in
+/// the procs' order.
+fn procs_of(list: &[Value]) -> Vec<(String, String)> {
+    for w in list.windows(2) {
+        assert_eq!(proc_order(&w[0], &w[1]), std::cmp::Ordering::Less, "procs out of order: {} then {}", w[0]["id"], w[1]["id"]);
+    }
+    list.iter().map(|e| (e["id"].as_str().unwrap().to_string(), e.to_string())).collect()
 }
 
 /// A whole picture (kind "picture") as a caller takes it: each entry with
@@ -42,39 +60,102 @@ pub(crate) fn whole(line: &str) -> Held {
 pub(crate) fn whole_from(line: &str, least: u64) -> Held {
     let m = parse(line);
     assert_eq!(m["kind"], "picture", "{}", &line[..line.len().min(200)]);
+    let seq = m["seq"].as_u64().unwrap();
     let mut lists = [BTreeMap::new(), BTreeMap::new()];
     for (l, key) in LISTS.iter().enumerate() {
         for e in m[*key].as_array().unwrap() {
-            assert!(e["v"].as_u64().is_some_and(|v| v >= least && v <= m["seq"].as_u64().unwrap()), "{key}: v of {e}");
+            assert!(e["v"].as_u64().is_some_and(|v| v >= least && v <= seq), "{key}: v of {e}");
             let path = e["path"].as_str().unwrap().to_string();
             assert!(lists[l].insert(path.clone(), e.to_string()).is_none(), "{key}: {path} twice");
         }
     }
-    Held { seq: m["seq"].as_u64().unwrap(), fields: fields_of(&m), lists }
+    let procs = m["procs"].as_array().unwrap();
+    for e in procs {
+        assert!(e["v"].as_u64().is_some_and(|v| v >= least && v <= seq), "procs: v of {e}");
+    }
+    Held { seq, fields: fields_of(&m), lists, procs: procs_of(procs) }
 }
 
 /// The digest worked out here on its own: FNV-1a 32-bit over the UTF-16
-/// code units of `L:path\0v`, XOR over every entry.
+/// code units of `L:key\0v` (`f:path`, `o:path`, `p:id`), XOR over every
+/// entry.
 pub(crate) fn digest_of(h: &Held) -> String {
+    let part = |letter: &str, key: &str, json: &str| {
+        let e: Value = serde_json::from_str(json).unwrap();
+        let s = format!("{letter}:{key}\u{0}{}", e["v"].as_u64().unwrap());
+        let mut x: u32 = 2_166_136_261;
+        for u in s.encode_utf16() {
+            x ^= u as u32;
+            x = x.wrapping_mul(16_777_619);
+        }
+        x
+    };
     let mut d: u32 = 0;
     for (l, letter) in ["f", "o"].iter().enumerate() {
-        for json in h.lists[l].values() {
-            let e: Value = serde_json::from_str(json).unwrap();
-            let s = format!("{letter}:{}\u{0}{}", e["path"].as_str().unwrap(), e["v"].as_u64().unwrap());
-            let mut x: u32 = 2_166_136_261;
-            for u in s.encode_utf16() {
-                x ^= u as u32;
-                x = x.wrapping_mul(16_777_619);
-            }
-            d ^= x;
+        for (path, json) in &h.lists[l] {
+            d ^= part(letter, path, json);
         }
+    }
+    for (id, json) in &h.procs {
+        d ^= part("p", id, json);
     }
     format!("{d:08x}")
 }
 
+/// A field of what a caller holds beside its files and outside (its procs
+/// as a list).
+fn field(h: &Held, key: &str) -> Option<Value> {
+    match key {
+        "procs" => Some(Value::Array(h.procs.iter().map(|(_, j)| serde_json::from_str(j).unwrap()).collect())),
+        _ => h.fields.iter().find(|f| f.0 == key).map(|(_, json)| serde_json::from_str(json).unwrap()),
+    }
+}
+
+/// A changes answer's procs applied to the ones `held` has, as the mod's
+/// parts apply them (changes-protocol.md, procs as changes): `gone` goes,
+/// `set` replaces or joins by id, every other one stays but with no places
+/// and its `last30` moved on the whole seconds between the two pictures'
+/// `at` (never back: the engine says so); then in the procs' order. Each
+/// of `set` changed since (a `v` past held's) or with places since.
+fn procs_applied(held: &Held, m: &serde_json::Map<String, Value>) -> Vec<(String, String)> {
+    let c = m["procs"].as_object().unwrap_or_else(|| panic!("procs isn't set and gone"));
+    assert_eq!(c.len(), 2, "procs");
+    let gone: std::collections::HashSet<&str> = c["gone"].as_array().unwrap().iter().map(|p| p.as_str().unwrap()).collect();
+    let set = c["set"].as_array().unwrap();
+    let mut ids = std::collections::HashSet::new();
+    for e in set {
+        let did = !e["places"].as_array().unwrap().is_empty() || e["skipped"].as_u64() != Some(0);
+        assert!(e["v"].as_u64().unwrap() > held.seq || did, "procs: {e} neither newer than {} nor with places", held.seq);
+        assert!(ids.insert(e["id"].as_str().unwrap()), "procs: {} twice in set", e["id"]);
+    }
+    let sec = |at: &Value| at.as_i64().unwrap().div_euclid(1_000);
+    let k = sec(&m["at"]) - sec(&field(held, "at").unwrap());
+    let mut out: Vec<Value> = Vec::new();
+    for (id, json) in &held.procs {
+        if gone.contains(id.as_str()) || ids.contains(id.as_str()) {
+            continue;
+        }
+        let mut e: Value = serde_json::from_str(json).unwrap();
+        assert!(k >= 0, "{id} kept as held over a clock gone back {k} s");
+        e["places"] = Value::Array(Vec::new());
+        e["skipped"] = Value::from(0);
+        for list in ["read", "written"] {
+            let a = e["last30"][list].as_array_mut().unwrap();
+            let n = (k as usize).min(a.len());
+            a.drain(..n);
+            a.extend(std::iter::repeat_n(Value::from(0), n));
+        }
+        out.push(e);
+    }
+    out.extend(set.iter().cloned());
+    out.sort_by(proc_order);
+    out.iter().map(|e| (e["id"].as_str().unwrap().to_string(), e.to_string())).collect()
+}
+
 /// A changes answer applied to `held`, as the mod's parts apply it, and
 /// checked as they check it: `after` is its seq, every entry of `set`
-/// newer than it, the counts and the digest those of the result.
+/// newer than it (a proc's, or with places), the counts and the digest
+/// those of the result.
 pub(crate) fn apply(held: &Held, line: &str) -> Held {
     let m = parse(line);
     assert_eq!(m["kind"], "changes", "{}", &line[..line.len().min(200)]);
@@ -91,8 +172,10 @@ pub(crate) fn apply(held: &Held, line: &str) -> Held {
             lists[l].insert(e["path"].as_str().unwrap().to_string(), e.to_string());
         }
     }
-    let h = Held { seq: m["seq"].as_u64().unwrap(), fields: fields_of(&m), lists };
-    assert_eq!((m["files_n"].as_u64(), m["outside_n"].as_u64()), (Some(h.lists[0].len() as u64), Some(h.lists[1].len() as u64)), "the counts");
+    let procs = procs_applied(held, &m);
+    let h = Held { seq: m["seq"].as_u64().unwrap(), fields: fields_of(&m), lists, procs };
+    let n = |key: &str| m[key].as_u64();
+    assert_eq!((n("files_n"), n("outside_n"), n("procs_n")), (Some(h.lists[0].len() as u64), Some(h.lists[1].len() as u64), Some(h.procs.len() as u64)), "the counts");
     assert_eq!(m["digest"].as_str(), Some(digest_of(&h).as_str()), "the digest");
     h
 }
@@ -100,13 +183,22 @@ pub(crate) fn apply(held: &Held, line: &str) -> Held {
 /// A changes answer's `set`s come in their whole picture's order.
 pub(crate) fn in_order(changes: &str, whole: &str) {
     let (c, w) = (parse(changes), parse(whole));
-    for key in LISTS {
-        let all: Vec<&str> = w[key].as_array().unwrap().iter().map(|e| e["path"].as_str().unwrap()).collect();
+    for (key, by) in [("files", "path"), ("outside", "path"), ("procs", "id")] {
+        let all: Vec<&str> = w[key].as_array().unwrap().iter().map(|e| e[by].as_str().unwrap()).collect();
         let mut at = 0;
         for e in c[key]["set"].as_array().unwrap() {
-            let p = e["path"].as_str().unwrap();
+            let p = e[by].as_str().unwrap();
             at += all[at..].iter().position(|x| *x == p).unwrap_or_else(|| panic!("{key}: {p} out of order")) + 1;
         }
+    }
+}
+
+/// The entries of list `key` an answer carries: a whole picture's, or a
+/// changes answer's `set`.
+pub(crate) fn sent<'a>(m: &'a serde_json::Map<String, Value>, key: &str) -> &'a Vec<Value> {
+    match &m[key] {
+        Value::Array(a) => a,
+        c => c["set"].as_array().unwrap_or_else(|| panic!("{key} is neither a list nor set and gone")),
     }
 }
 
@@ -125,6 +217,19 @@ impl S {
     pub(crate) fn whole_for(&mut self, ms: i64, after: Option<u64>) -> Held {
         let _ = self.changes(ms, None);
         whole(&whole_line(&self.e, 0, &[], after))
+    }
+}
+
+/// (SHOW-E3) The procs of the newest picture of space `space`'s series for
+/// `unfold` as a caller that has picture `after` holds them from its whole
+/// picture (their places since its own), cheaper than `whole_line`.
+pub(crate) fn procs_for(e: &crate::engine::Engine, space: usize, unfold: &[String], after: u64) -> Vec<(String, String)> {
+    let w = e.watched(space).unwrap();
+    let key = crate::changes::key(unfold);
+    let s = w.series.iter().find(|s| s.key == key).expect("a series");
+    match serde_json::from_str(&s.procs_line(crate::picture::since(w.seq, Some(after)))) {
+        Ok(Value::Array(list)) => procs_of(&list),
+        _ => panic!("procs aren't a list"),
     }
 }
 
@@ -207,7 +312,7 @@ fn e10_a_picture_is_built_once_for_its_seq() {
     let set = later["files"]["set"].as_array().unwrap();
     assert!(set.iter().any(|e| e["path"] == "src/b.rs" && e["did"] == "read"), "{set:?}");
     let places = |p: &serde_json::Map<String, Value>| -> (Vec<String>, u64) {
-        let cat = p["procs"].as_array().unwrap().iter().find(|c| c["name"] == "cat").unwrap();
+        let cat = sent(p, "procs").iter().find(|c| c["name"] == "cat").unwrap();
         (cat["places"].as_array().unwrap().iter().map(|x| x[0].as_str().unwrap().to_string()).collect(), cat["skipped"].as_u64().unwrap())
     };
     // (a.rs's place came in one's picture: none skipped for its caller.)
@@ -217,6 +322,31 @@ fn e10_a_picture_is_built_once_for_its_seq() {
 }
 
 // ---------------------------------------------------------------- E10, item 2
+
+#[test]
+fn an_answer_at_an_unchanged_seq_builds_and_keeps_nothing() {
+    // (ENG-LAG2) While it's 2 s behind, serve answers a `--changes` caller
+    // at its own seq once a second, for the lag alone: each such answer is
+    // the series' newest picture again (its `at` the same: not built
+    // again), nothing set or gone, and nothing is kept for it (entries,
+    // tombstones, pictures, bytes: Series::kept), however many there are.
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    let one = whole(&s.changes(100, None));
+    let kept = s.e.watched(0).unwrap().series[0].kept();
+    for k in 0..800 {
+        // (Within the second: at the next whole second the procs' last30
+        // moves, a picture of its own though nothing in it changes.)
+        let c = parse(&s.changes(110 + k, Some(one.seq)));
+        assert_eq!((c["kind"].as_str(), c["seq"].as_u64(), c["at"].as_i64()), (Some("changes"), Some(one.seq), Some(100)), "{c:?}");
+        for key in ["files", "outside", "procs"] {
+            assert_eq!((c[key]["set"].as_array().map(Vec::len), c[key]["gone"].as_array().map(Vec::len)), (Some(0), Some(0)), "{key}: {c:?}");
+        }
+    }
+    assert_eq!(s.e.watched(0).unwrap().series.len(), 1);
+    assert_eq!(s.e.watched(0).unwrap().series[0].kept(), kept, "kept for answers at an unchanged seq");
+}
 
 #[test]
 fn e10_entries_carry_no_score_and_folds_no_dots_so_a_read_changes_one_entry() {
@@ -363,7 +493,7 @@ fn e10b_a_series_nobody_asks_for_is_let_go_and_one_asked_at_its_longest_wait_sta
 /// out, the rest in its order.
 fn without_v(line: &str) -> String {
     let mut m = parse(line);
-    for key in LISTS {
+    for key in ["files", "outside", "procs"] {
         let entries = match m.get_mut(key) {
             Some(Value::Array(a)) => a.iter_mut().collect::<Vec<_>>(),
             Some(Value::Object(c)) => c.get_mut("set").and_then(Value::as_array_mut).map(|a| a.iter_mut().collect()).unwrap_or_default(),
@@ -388,7 +518,8 @@ fn entry_without_v(json: &str) -> (String, Option<u64>) {
 /// What a caller holds with every entry's `v` taken out.
 fn held_without_v(h: &Held) -> Held {
     let lists = [0, 1].map(|l| h.lists[l].iter().map(|(p, j)| (p.clone(), entry_without_v(j).0)).collect());
-    Held { seq: h.seq, fields: h.fields.clone(), lists }
+    let procs = h.procs.iter().map(|(id, j)| (id.clone(), entry_without_v(j).0)).collect();
+    Held { seq: h.seq, fields: h.fields.clone(), lists, procs }
 }
 
 /// A picture `next` builds without --changes, as a caller would hold it
@@ -403,7 +534,9 @@ fn held_of_picture(line: &str) -> Held {
             assert!(lists[l].insert(e["path"].as_str().unwrap().to_string(), e.to_string()).is_none());
         }
     }
-    Held { seq: m["seq"].as_u64().unwrap(), fields: fields_of(&m), lists }
+    let procs = m["procs"].as_array().unwrap();
+    assert!(procs.iter().all(|e| e.get("v").is_none()), "a proc with v");
+    Held { seq: m["seq"].as_u64().unwrap(), fields: fields_of(&m), lists, procs: procs_of(procs) }
 }
 
 #[test]
@@ -497,10 +630,10 @@ fn e10b_a_picture_at_seq_0_goes_out_whole() {
 /// A changes answer applied to `held` (as `apply`) is `cur`, checked
 /// without copying either: the result's entries, in path order (held's
 /// not gone nor set, and set's), against cur's; the counts and the digest
-/// against cur's own (worked out apart, `digest_of`). Every field but
-/// `procs` too (their places follow each caller's --after). The size of
-/// its sets.
-pub(crate) fn applies(held: &Held, line: &str, cur: &Held, cur_digest: &str) -> usize {
+/// against cur's own (worked out apart, `digest_of`); every other field;
+/// and the procs against `mine`, the caller's own (`procs_for`: their
+/// places since its picture). The size of its sets.
+pub(crate) fn applies(held: &Held, line: &str, cur: &Held, cur_digest: &str, mine: &[(String, String)]) -> usize {
     let m = parse(line);
     assert_eq!((m["kind"].as_str(), m["after"].as_u64()), (Some("changes"), Some(held.seq)), "{}", &line[..line.len().min(200)]);
     let mut sets = 0;
@@ -530,11 +663,15 @@ pub(crate) fn applies(held: &Held, line: &str, cur: &Held, cur_digest: &str) -> 
         }
         assert_eq!(want.next(), None, "{key}: more in the whole picture than in the result, after {} at {}", held.seq, cur.seq);
     }
-    assert_eq!((m["files_n"].as_u64(), m["outside_n"].as_u64()), (Some(cur.lists[0].len() as u64), Some(cur.lists[1].len() as u64)), "the counts");
+    // (SHOW-E2) The procs as the caller makes them, places included (the
+    // review of SHOW-E2, its finding 7: since its own picture, not cur's).
+    let procs = procs_applied(held, &m);
+    sets += m["procs"]["set"].as_array().map_or(0, Vec::len);
+    assert_eq!(procs, mine, "procs after {} at {}, their places since the caller's picture", held.seq, cur.seq);
+    let n = |key: &str| m[key].as_u64();
+    assert_eq!((n("files_n"), n("outside_n"), n("procs_n")), (Some(cur.lists[0].len() as u64), Some(cur.lists[1].len() as u64), Some(cur.procs.len() as u64)), "the counts");
     assert_eq!(m["digest"].as_str(), Some(cur_digest), "the digest");
-    let fields: Vec<(String, String)> = fields_of(&m).into_iter().filter(|f| f.0 != "procs").collect();
-    let want: Vec<(String, String)> = cur.fields.iter().filter(|f| f.0 != "procs").cloned().collect();
-    assert_eq!(fields, want, "after {} at {}", held.seq, cur.seq);
+    assert_eq!(fields_of(&m), cur.fields, "after {} at {}", held.seq, cur.seq);
     sets
 }
 
@@ -611,15 +748,20 @@ impl Callers {
             // answer: as many entries set and paths gone (since its picture,
             // one that came and went since too) as the whole picture has
             // entries (the review of E10b, its finding 1). Then whole.
-            let cur_n = cur.lists[0].len() + cur.lists[1].len();
+            let cur_n = cur.lists[0].len() + cur.lists[1].len() + cur.procs.len();
             if c.starts_with(r#"{"comet":1,"kind":"picture""#) {
                 let v = |json: &String| serde_json::from_str::<Value>(json).unwrap()["v"].as_u64().unwrap();
-                let set = cur.lists.iter().flat_map(|l| l.values()).filter(|j| v(j) > h.seq).count();
+                let mut set = cur.lists.iter().flat_map(|l| l.values()).filter(|j| v(j) > h.seq).count();
+                // (SHOW-E2) A proc changed since, or with places since.
+                let mine = whole(&whole_line(e, space, &self.unfold, Some(h.seq)));
+                set += mine.procs.iter().map(|(_, j)| serde_json::from_str::<Value>(j).unwrap()).filter(|p| p["v"].as_u64().unwrap() > h.seq || !p["places"].as_array().unwrap().is_empty() || p["skipped"].as_u64() != Some(0)).count();
                 let mut gone = 0;
                 for l in 0..2 {
                     let since: std::collections::BTreeSet<&String> = held[i..].iter().flat_map(|(x, _)| x.lists[l].keys()).collect();
                     gone += since.iter().filter(|p| !cur.lists[l].contains_key(**p)).count();
                 }
+                let ids: std::collections::BTreeSet<&String> = held[i..].iter().flat_map(|(x, _)| x.procs.iter().map(|p| &p.0)).collect();
+                gone += ids.iter().filter(|id| !cur.procs.iter().any(|p| &p.0 == **id)).count();
                 assert!(set + gone >= cur_n, "in the window, answered whole with {set} set and {gone} gone for {cur_n} entries, after {} at {}", h.seq, cur.seq);
                 assert_eq!(whole(&c).lists, cur.lists);
                 self.bigger += 1;
@@ -627,9 +769,10 @@ impl Callers {
             }
             let m = parse(&c);
             let n = |key: &str, part: &str| m[key][part].as_array().map_or(0, Vec::len);
-            let (set, gone) = (n("files", "set") + n("outside", "set"), n("files", "gone") + n("outside", "gone"));
+            let (set, gone) = (n("files", "set") + n("outside", "set") + n("procs", "set"), n("files", "gone") + n("outside", "gone") + n("procs", "gone"));
             assert!(set + gone < cur_n, "changes with {set} set and {gone} gone for {cur_n} entries, after {} at {}", h.seq, cur.seq);
-            self.most_set = self.most_set.max(applies(h, &c, &cur, &dig));
+            let mine = procs_for(e, space, &self.unfold, h.seq);
+            self.most_set = self.most_set.max(applies(h, &c, &cur, &dig, &mine));
             if back == 1 || (i == oldest && self.moments.is_multiple_of(10)) {
                 let w = whole_line(e, space, &self.unfold, Some(h.seq));
                 assert_eq!(apply(h, &c), whole(&w), "at {} after {}, its places too", cur.seq, h.seq);
@@ -666,7 +809,7 @@ fn e10_the_digest_is_fnv1a_over_utf16_as_javascript_has_it() {
     assert_eq!(format!("{:08x}", digest_part("o", "~/é😀.txt", 42)), "2e147d99");
     assert_eq!(format!("{:08x}", digest_part("f", "src/main.rs", 123)), "aba12f78");
     assert_eq!(format!("{:08x}", digest_part("f", "a", 1) ^ digest_part("o", "~/é😀.txt", 42) ^ digest_part("f", "src/main.rs", 123)), "7f9aaf4a");
-    let h = Held { seq: 1, fields: Vec::new(), lists: [BTreeMap::from([("a".to_string(), r#"{"path":"a","v":1}"#.to_string())]), BTreeMap::new()] };
+    let h = Held { seq: 1, fields: Vec::new(), lists: [BTreeMap::from([("a".to_string(), r#"{"path":"a","v":1}"#.to_string())]), BTreeMap::new()], procs: Vec::new() };
     assert_eq!(digest_of(&h), "fa2ffdab");
 }
 
@@ -1162,8 +1305,7 @@ fn e10_an_unfold_list_is_one_series_in_any_order_and_a_changed_one_gets_a_whole_
 
 /// A field of what a caller holds beside its entries.
 fn head(h: &Held, key: &str) -> Value {
-    let (_, json) = h.fields.iter().find(|f| f.0 == key).unwrap_or_else(|| panic!("no {key}"));
-    serde_json::from_str(json).unwrap()
+    field(h, key).unwrap_or_else(|| panic!("no {key}"))
 }
 
 /// The circle named `name` in what a caller holds.
@@ -1324,7 +1466,7 @@ fn e10c_a_processs_tab_renamed_counts_a_new_seq_wherever_its_terminal_is() {
     s.e.apply_herdr(h.clone());
     let h7 = head_changed(&mut s, 0, &h6, 55_000);
     assert_eq!(head(&h7, "space")["name"], "p2");
-    h.terminals.push(Terminal { address: "t9".into(), shell: 90, foreground: None, space: Some(1), tab: Some("x".into()), agent: None, created_ms: 9, gone: false });
+    h.terminals.push(Terminal { address: "t9".into(), shell: 90, foreground: None, space: Some(1), tab: Some("x".into()), agent: None, program: None, created_ms: 9, gone: false });
     s.e.apply_herdr(h.clone());
     s.e.tick(56_000 * NS_PER_MS);
     h.terminals[1].tab = Some("y".into());
@@ -1419,7 +1561,7 @@ fn made(seq: u64, files: &[&str], outside: &[&str]) -> crate::picture::Picture {
 fn series_of(pictures: &[(&[&str], &[&str])]) -> crate::changes::Series {
     let mut s = crate::changes::Series::new(Vec::new(), 0);
     for (i, (f, o)) in pictures.iter().enumerate() {
-        s.register(made(i as u64 + 1, f, o), Vec::new(), i as u64, (1_000 + i as i64) * NS_PER_MS);
+        s.register(made(i as u64 + 1, f, o), Vec::new(), (1_000 + i as i64) * NS_PER_MS);
     }
     s
 }
@@ -1615,11 +1757,11 @@ fn e10c_a_picture_with_a_path_twice_starts_its_series_again() {
     let m = parse(&w2);
     let vs: Vec<(String, u64)> = m["files"].as_array().unwrap().iter().chain(m["outside"].as_array().unwrap()).map(|e| (e["path"].as_str().unwrap().to_string(), e["v"].as_u64().unwrap())).collect();
     assert_eq!(vs, [("a".to_string(), 2), ("b".to_string(), 2), ("a".to_string(), 2), ("o".to_string(), 2)]);
-    s.register(made(3, &["a", "b"], &["o"]), Vec::new(), 2, now);
+    s.register(made(3, &["a", "b"], &["o"]), Vec::new(), now);
     assert_eq!((s.base(Some(1), now), s.base(Some(2), now), s.base(Some(3), now)), (None, None, Some(3)));
     let h3 = whole(&s.line(None, 2));
     assert!(h3.lists.iter().flat_map(|l| l.values()).all(|e| e.ends_with(r#""v":3}"#)), "{:?}", h3.lists);
-    s.register(made(4, &["a", "b", "c"], &[]), Vec::new(), 3, now);
+    s.register(made(4, &["a", "b", "c"], &[]), Vec::new(), now);
     let c4 = s.line(s.base(Some(3), now), 3);
     assert_eq!(set_and_gone(&c4), (vec!["c".to_string()], vec!["o".to_string()]));
     assert_eq!(apply(&h3, &c4), whole(&s.line(None, 3)));
@@ -1756,7 +1898,7 @@ fn e10d_closed_terminals_cost_a_tick_no_more() {
     let none = quickest(&mut s, 40_300);
     let mut h = crate::rules_tests::herdr();
     let open = h.terminals.clone();
-    let term = |i: i32, agent: Option<&str>| Terminal { address: format!("c{i}"), shell: 1_000 + i, foreground: None, space: Some(0), tab: Some("1".into()), agent: agent.map(str::to_string), created_ms: 10 + i as i64, gone: false };
+    let term = |i: i32, agent: Option<&str>| Terminal { address: format!("c{i}"), shell: 1_000 + i, foreground: None, space: Some(0), tab: Some("1".into()), agent: agent.map(str::to_string), program: None, created_ms: 10 + i as i64, gone: false };
     h.terminals.extend((0..5_000).map(|i| term(i, None)));
     s.e.apply_herdr(h.clone());
     let s0 = seq(&s);
@@ -1910,7 +2052,7 @@ fn e10d_cost_of_a_tick_with_closed_terminals() {
             let (mut s, _) = read_long_ago();
             let mut h = crate::rules_tests::herdr();
             let open = h.terminals.clone();
-            h.terminals.extend((0..n).map(|i| Terminal { address: format!("c{i}"), shell: 1_000 + i, foreground: None, space: Some(0), tab: Some("1".into()), agent: None, created_ms: 10 + i as i64, gone: false }));
+            h.terminals.extend((0..n).map(|i| Terminal { address: format!("c{i}"), shell: 1_000 + i, foreground: None, space: Some(0), tab: Some("1".into()), agent: None, program: None, created_ms: 10 + i as i64, gone: false }));
             s.e.apply_herdr(h.clone());
             h.terminals = open;
             s.e.apply_herdr(h);
@@ -2211,4 +2353,705 @@ fn e10f_reads_from_before_a_step_back_drain_from_last30() {
         }
     }
     assert_eq!(out, want, "reads that come back into last30");
+}
+
+// ---------------------------------------------------------------- SHOW-E: the Show switches and the seq
+
+/// Switches Show's `key` on or off now, as serve does on a settings change.
+fn show_switch(s: &mut S, key: &str, on: bool) {
+    let mut settings = s.e.settings.clone();
+    assert!(settings.show.set(key, on));
+    s.e.set_settings(settings);
+}
+
+#[test]
+fn show_a_switch_changed_counts_a_new_seq_carrying_it() {
+    // A caller holding the newest picture of a quiet space gets the next at
+    // once when a switch changes: its seq is new, its `show` the new one.
+    let mut s = listed(&["src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    // 40 s on, last30 has moved out: quiet.
+    let h = whole(&s.changes(40_000, None));
+    let before = parse(&s.changes(40_100, Some(h.seq)));
+    assert_eq!(before["seq"].as_u64(), Some(h.seq), "nothing new while quiet");
+    for (key, n) in [("library", 1), ("repeats", 2), ("library", 3)] {
+        let on = n != 3;
+        show_switch(&mut s, key, on);
+        let c = parse(&s.changes(40_000 + 200 * n, Some(h.seq)));
+        assert!(c["seq"].as_u64().unwrap() > h.seq, "{key} {on}: a new seq");
+        assert_eq!(c["show"][key], on, "{key}: {}", c["show"]);
+        // Every field but files and outside comes whole: show and held too.
+        assert!(c["held"].is_object());
+    }
+}
+
+#[test]
+fn show_an_entry_whose_library_flag_drops_gets_a_new_v() {
+    let mut s = listed(&["src/a.rs"]);
+    show_switch(&mut s, "library", true);
+    let cc = family(&mut s, "cc");
+    s.open(10, &cc, "/usr/lib/libSystem.B.dylib", false);
+    let h = whole(&s.changes(100, None));
+    let lib = &h.lists[1]["/usr/lib/libSystem.B.dylib"];
+    assert!(lib.contains(r#""library":true"#), "{lib}");
+    // A write (or any touch that's no library read) ends the flag for good.
+    s.open(2_000, &cc, "/usr/lib/libSystem.B.dylib", true);
+    let c = s.changes(2_100, Some(h.seq));
+    let m = parse(&c);
+    let set = m["outside"]["set"].as_array().unwrap();
+    let e = set.iter().find(|e| e["path"] == "/usr/lib/libSystem.B.dylib").expect("in set");
+    assert!(e.get("library").is_none() && e["v"].as_u64().unwrap() > h.seq, "{e}");
+    assert_eq!(apply(&h, &c), s.whole_for(2_100, Some(h.seq)), "the digest still checks");
+}
+
+#[test]
+fn show_held_changing_alone_counts_a_seq_at_most_once_in_5_s() {
+    // Root's indexer reads the project's files ten times a second: held.others
+    // grows each time, a seq for it alone once in 5 s at most.
+    use crate::event::Proc;
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let md = Proc { ruid: 0, euid: 0, auid: 4_294_967_295, ..crate::rules_tests::proc(30, 1, "/usr/libexec/mdworker_shared") };
+    let h = whole(&s.changes(100, None));
+    let mut seqs = vec![h.seq];
+    for k in 1..=120 {
+        let ms = 100 + 100 * k;
+        s.open(ms, &md, if k % 2 == 0 { "/w/p/src/a.rs" } else { "/w/p/src/b.rs" }, false);
+        let c = parse(&s.changes(ms, None));
+        if *seqs.last().unwrap() != c["seq"].as_u64().unwrap() {
+            seqs.push(c["seq"].as_u64().unwrap());
+        }
+    }
+    // 12 s of it: the first change at once, then one each 5 s.
+    assert_eq!(seqs.len(), 4, "{seqs:?}");
+    // The newest picture is the seq's (built once): what was held back then.
+    let last = parse(&s.changes(12_100, None));
+    assert_eq!(last["held"]["others"], 101, "as of 10.2 s: {}", last["held"]);
+    // A change of the record meanwhile carries held along at once.
+    let cat = family(&mut s, "cat");
+    s.open(12_200, &cat, "/w/p/src/a.rs", false);
+    s.open(12_250, &md, "/w/p/src/a.rs", false);
+    let c = parse(&s.changes(12_400, None));
+    assert_eq!(c["held"]["others"], 121, "{}", c["held"]);
+}
+
+#[test]
+#[ignore]
+fn show_cost_of_each_switch() {
+    // (SHOW-E) The scene with each Show switch on alone and all on, against
+    // every switch off: a picture every 0.1 s, each asked with --changes
+    // after the one before, then (SHOW-E3, the review of SHOW-E2, its
+    // finding 2) its quiet tail to +25 s, where the build's runs join their
+    // names 5 s after their end. Best of 3:
+    // cargo test --release --lib -- --ignored show_cost_of_each_switch --nocapture
+    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+    let d = crate::temp::TempDir::new("show-cost");
+    let base: Value = serde_json::from_str(&std::fs::read_to_string(fixture("mac-scene.settings.json")).unwrap()).unwrap();
+    let configs: Vec<(&str, Vec<&str>)> = vec![
+        ("off", vec![]),
+        ("library", vec!["library"]),
+        ("repeats", vec!["repeats"]),
+        ("backups", vec!["backups"]),
+        ("shells", vec!["shells"]),
+        ("others", vec!["others"]),
+        ("devices", vec!["devices"]),
+        ("all", crate::settings::SHOW_KEYS.to_vec()),
+    ];
+    for (name, keys) in configs {
+        let mut s = base.clone();
+        if !keys.is_empty() {
+            s["show"] = Value::Object(keys.iter().map(|k| (k.to_string(), Value::Bool(true))).collect());
+        }
+        let path = d.path().join(format!("{name}.json"));
+        std::fs::write(&path, s.to_string()).unwrap();
+        let (mut whole_max, mut changes_max, mut first_max, mut first_sum, mut n, mut engine) = (0usize, 0usize, 0f64, 0f64, 0usize, f64::MAX);
+        let mut firsts: Vec<f64> = Vec::new();
+        // (SHOW-E2) The procs' part of each: the whole picture's most, the
+        // busiest changes answer's, the most any changes answer had, and
+        // the changes answers' mean size.
+        let procs_of = |line: &str| parse(line)["procs"].to_string().len();
+        let mut parts = (0usize, 0usize, 0usize, 0usize, 0usize);
+        // (SHOW-E4, the review of SHOW-E3, its finding 8) The mean of the
+        // scene's answers alone, beside the mean with its tail.
+        let mut scene_mean = (0usize, 0usize);
+        // (SHOW-E3) The busiest answer before the scene's last event and in
+        // its tail: (size, kind, seconds in, its procs part).
+        let mut busiest = [(0usize, String::new(), 0f64, 0usize), (0usize, String::new(), 0f64, 0usize)];
+        let mut first_at: Option<i64> = None;
+        for round in 0..3 {
+            let mut prev: Option<u64> = None;
+            let (mut wm, mut cm, mut fm, mut fs, mut k) = (0usize, 0usize, 0f64, 0f64, 0usize);
+            let (mut wp, mut cp, mut pm, mut sum, mut answers) = (0usize, 0usize, 0usize, 0usize, 0usize);
+            let (mut scene_sum, mut scene_answers) = (0usize, 0usize);
+            let mut fl: Vec<f64> = Vec::new();
+            scene_with(&path, Some(0.1), &mut |e, space, t| {
+                let t0 = std::time::Instant::now();
+                let c = e.changes_line(space, t, &[], prev, None).unwrap();
+                let first = ms(t0);
+                let w = whole_line(e, space, &[], prev);
+                if round == 0 {
+                    wp = wp.max(procs_of(&w));
+                }
+                wm = wm.max(w.len());
+                let start = *first_at.get_or_insert(t - crate::time::NS_PER_S / 10);
+                let secs = (t - start) as f64 / 1e9;
+                if prev.is_some() {
+                    if round == 0 {
+                        let p = procs_of(&c);
+                        if c.len() > cm {
+                            cp = p;
+                        }
+                        pm = pm.max(p);
+                        (sum, answers) = (sum + c.len(), answers + 1);
+                        if secs <= TAIL_FROM {
+                            (scene_sum, scene_answers) = (scene_sum + c.len(), scene_answers + 1);
+                        }
+                        let b = &mut busiest[usize::from(secs > TAIL_FROM)];
+                        if c.len() > b.0 {
+                            *b = (c.len(), parse(&c)["kind"].as_str().unwrap_or_default().to_string(), secs, p);
+                        }
+                    }
+                    cm = cm.max(c.len());
+                }
+                fm = fm.max(first);
+                fs += first;
+                fl.push(first);
+                k += 1;
+                prev = Some(parse(&c)["seq"].as_u64().unwrap());
+            });
+            if round == 0 {
+                parts = (wp, cp, pm, sum / answers.max(1), answers);
+                scene_mean = (scene_sum / scene_answers.max(1), scene_answers);
+            }
+            // The engine alone: every event taken, one picture at the end.
+            let run = scene_with(&path, None, &mut |_, _, _| {});
+            engine = engine.min(run.stats.engine);
+            if round == 0 || fs / (k as f64) < first_sum / (n.max(1) as f64) {
+                (whole_max, changes_max, first_max, first_sum, n) = (wm, cm, fm, fs, k);
+                firsts = fl;
+            }
+        }
+        firsts.sort_by(|a, b| a.total_cmp(b));
+        let median = firsts[firsts.len() / 2];
+        eprintln!(
+            "{name:8} whole picture at most {:>5} KB (procs {:>4} KB), busiest changes answer {:>4} KB (procs {:>4} KB; procs at most {:>4} KB; mean answer {:>3} KB of {}, the scene's alone {:>3} KB of {}), first ask at a seq {:.2} ms median, {:.2} ms most ({} pictures); engine {:.0} ms for the scene's events",
+            whole_max / 1024,
+            parts.0 / 1024,
+            changes_max / 1024,
+            parts.1 / 1024,
+            parts.2 / 1024,
+            parts.3 / 1024,
+            parts.4,
+            scene_mean.0 / 1024,
+            scene_mean.1,
+            median,
+            first_max,
+            n,
+            engine * 1000.0
+        );
+        for (part, b) in ["the scene", "its tail"].iter().zip(&busiest) {
+            eprintln!("{name:8}   busiest in {part}: {} KB, {} at +{:.1} s (procs {} KB)", b.0 / 1024, b.1, b.2, b.3 / 1024);
+        }
+    }
+}
+
+/// The scene's last event is at +14.7 s; its quiet tail (`scene_with`)
+/// comes after +14.75 s.
+const TAIL_FROM: f64 = 14.75;
+
+#[test]
+#[ignore]
+fn kinds_answer_sizes() {
+    // (SHOW-E6) The answers' sizes on the recorded scenes, a picture every
+    // 0.1 s, each asked with --changes after the one before: the biggest
+    // and the mean whole picture, the busiest changes answer and the mean
+    // one, with every Show switch off and all on. The same test on the
+    // tree before (5b56f19) gives the sizes without the per-kind times:
+    // cargo test --release --lib -- --ignored kinds_answer_sizes --nocapture
+    let d = crate::temp::TempDir::new("kinds-sizes");
+    let base: Value = serde_json::from_str(&std::fs::read_to_string(fixture("mac-scene.settings.json")).unwrap()).unwrap();
+    for (name, all) in [("off", false), ("all", true)] {
+        let mut s = base.clone();
+        if all {
+            s["show"] = Value::Object(crate::settings::SHOW_KEYS.iter().map(|k| (k.to_string(), Value::Bool(true))).collect());
+        }
+        let path = d.path().join(format!("{name}.json"));
+        std::fs::write(&path, s.to_string()).unwrap();
+        for scene in ["mac-scene", "mac-cargo-test"] {
+            let (mut prev, mut first_at): (Option<u64>, Option<i64>) = (None, None);
+            let (mut whole_max, mut whole_sum, mut wholes) = (0usize, 0usize, 0usize);
+            let (mut busiest, mut changes_sum, mut answers) = ((0usize, String::new(), 0f64), 0usize, 0usize);
+            let mut at_print = |e: &mut crate::engine::Engine, space: usize, t: i64| {
+                let c = e.changes_line(space, t, &[], prev, None).unwrap();
+                let w = whole_line(e, space, &[], prev);
+                (whole_max, whole_sum, wholes) = (whole_max.max(w.len()), whole_sum + w.len(), wholes + 1);
+                let start = *first_at.get_or_insert(t - crate::time::NS_PER_S / 10);
+                if prev.is_some() {
+                    (changes_sum, answers) = (changes_sum + c.len(), answers + 1);
+                    if c.len() > busiest.0 {
+                        busiest = (c.len(), parse(&c)["kind"].as_str().unwrap_or_default().to_string(), (t - start) as f64 / 1e9);
+                    }
+                }
+                prev = Some(parse(&c)["seq"].as_u64().unwrap());
+            };
+            match scene {
+                "mac-scene" => {
+                    scene_with(&path, Some(0.1), &mut at_print);
+                }
+                _ => {
+                    // The cargo test's recording, as the saved answer's replay
+                    // has it, then 10 s of quiet (the runs' joins).
+                    let tail = (34..=134).map(|k| crate::replay::When::parse(&format!("+{}.{}", k / 10, k % 10)).unwrap()).collect();
+                    let o = crate::replay::Options {
+                        events: vec![fixture("mac-cargo-test.jsonl.gz")],
+                        herdr: fixture("mac-cargo-test.herdr.json"),
+                        space: None,
+                        at: tail,
+                        every: Some(0.1),
+                        files: Some(fixture("rift-acdc3be.files.json")),
+                        settings: Some(path.clone()),
+                        always: None,
+                        open: None,
+                        seen: Vec::new(),
+                        home: None,
+                        tmp: None,
+                        uid: None,
+                        unfold: Vec::new(),
+                        track: Vec::new(),
+                    };
+                    crate::replay::run_with(&o, &mut at_print).unwrap();
+                }
+            }
+            eprintln!(
+                "SIZES {scene} switches {name}: whole picture at most {} B (mean {} B of {wholes}); busiest changes answer {} B, {} at +{:.1} s (mean {} B of {answers})",
+                whole_max,
+                whole_sum / wholes.max(1),
+                busiest.0,
+                busiest.1,
+                busiest.2,
+                changes_sum / answers.max(1)
+            );
+        }
+    }
+}
+
+/// The scene's replay with settings file `settings` and a picture every
+/// `every` seconds (None: one at its end), as `the_scene`, then (SHOW-E3)
+/// a picture every 0.1 s of its quiet tail, +14.8 s to +25 s: the build's
+/// runs join their names at the first whole second 5 s after their end
+/// (with Every run its own comet on, the cargo run's join at +20.0 s
+/// renames every file's rustc row).
+fn scene_with(settings: &std::path::Path, every: Option<f64>, at_print: &mut dyn FnMut(&mut crate::engine::Engine, usize, i64)) -> crate::replay::Run {
+    let tail = (148..=250).map(|k| crate::replay::When::parse(&format!("+{}.{}", k / 10, k % 10)).unwrap()).collect();
+    let o = crate::replay::Options {
+        events: vec![fixture("mac-scene.jsonl.gz")],
+        herdr: fixture("mac-scene.herdr.json"),
+        space: None,
+        at: if every.is_none() { vec![crate::replay::When::parse("2026-12-08T12:09:08.707Z").unwrap()] } else { tail },
+        every,
+        files: Some(fixture("rift-acdc3be.files.json")),
+        settings: Some(settings.to_path_buf()),
+        always: None,
+        open: None,
+        seen: Vec::new(),
+        home: None,
+        tmp: None,
+        uid: None,
+        unfold: Vec::new(),
+        track: Vec::new(),
+    };
+    crate::replay::run_with(&o, at_print).unwrap()
+}
+
+#[test]
+fn kinds_alone_changing_give_an_entry_a_new_v() {
+    // (SHOW-E6) A row's per-kind times are part of the entry's sent form:
+    // kiro writes src/a.rs at 1 s, and its read at 0.9 s comes late (the
+    // same second's touch: no count, no new `last`, `did` still written):
+    // the entry gets a new `v` and comes in `set`, its row's read added,
+    // nothing else changed.
+    let mut s = crate::rules_tests::listed(&["src/a.rs"]);
+    let kiro = crate::rules_tests::family(&mut s, "kiro");
+    s.open(1_000, &kiro, "/w/p/src/a.rs", true);
+    let h = whole(&s.changes(1_050, None));
+    let before = h.lists[0]["src/a.rs"].clone();
+    // (SHOW-E7) One kind, its `did` at its `last`: no object (then its
+    // run, part ENG-2C8).
+    assert!(before.contains(r#""write",1,1000,"11@11"]"#), "{before}");
+    s.open(900, &kiro, "/w/p/src/a.rs", false);
+    let c = s.changes(1_200, Some(h.seq));
+    let m = parse(&c);
+    let e = m["files"]["set"].as_array().unwrap().iter().find(|e| e["path"] == "src/a.rs").unwrap_or_else(|| panic!("in set: {}", m["files"]));
+    assert!(e["v"].as_u64().unwrap() > h.seq, "{e}");
+    let now = entry_without_v(&e.to_string()).0;
+    assert!(now.contains(r#""write",1,1000,{"read":900,"write":1000},"11@11"]"#), "{now}");
+    assert_eq!(entry_without_v(&before).0.replace(r#""write",1,1000,"#, r#""write",1,1000,{"read":900,"write":1000},"#), now, "nothing else changed");
+    assert_eq!(apply(&h, &c), s.whole_for(1_200, Some(h.seq)));
+}
+
+#[test]
+fn show_a_library_flag_dropping_alone_gets_a_new_v() {
+    // The flag is part of the entry's sent form: when it's all that changed
+    // (a program read its own file, a library read, then opened it to write
+    // in the same second, with exact changes on: no new touch, no new `who`,
+    // the same `last`), the entry still gets a new `v` and comes in `set`.
+    let mut s = listed(&["src/a.rs"]);
+    show_switch(&mut s, "library", true);
+    let mut settings = s.e.settings.clone();
+    settings.kinds = vec!["close".into()];
+    s.e.set_settings(settings);
+    let shell = crate::rules_tests::proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), crate::event::What::Other("lookup".into()));
+    let app = crate::rules_tests::proc(12, 10, "/bin/zsh");
+    s.fork(2, &shell, &app);
+    s.exec(3, &app, "/w/p/target/app", &["app"]);
+    let app = crate::rules_tests::proc(12, 10, "/w/p/target/app");
+    s.open(1_000, &app, "/w/p/target/app", false);
+    let h = whole(&s.changes(1_050, None));
+    let before = &h.lists[0]["target/app"];
+    assert!(before.contains(r#""library":true"#), "{before}");
+    s.open(1_000, &app, "/w/p/target/app", true);
+    let c = s.changes(1_200, Some(h.seq));
+    let m = parse(&c);
+    let e = m["files"]["set"].as_array().unwrap().iter().find(|e| e["path"] == "target/app").unwrap_or_else(|| panic!("in set: {}", m["files"]));
+    assert!(e.get("library").is_none() && e["v"].as_u64().unwrap() > h.seq, "{e}");
+    let (was, now) = (entry_without_v(before).0.replace(r#","library":true"#, ""), entry_without_v(&e.to_string()).0);
+    assert_eq!(was, now, "nothing else changed");
+    assert_eq!(apply(&h, &c), s.whole_for(1_200, Some(h.seq)));
+}
+
+// ------------------------------------------- SHOW-E2: procs as changes
+
+/// The ids of a changes answer's procs `set` (or `gone`).
+fn proc_ids(m: &serde_json::Map<String, Value>, part: &str) -> Vec<String> {
+    m["procs"][part].as_array().unwrap_or_else(|| panic!("procs isn't set and gone: {}", m["procs"])).iter().map(|e| e.as_str().map_or_else(|| e["id"].as_str().unwrap().to_string(), str::to_string)).collect()
+}
+
+#[test]
+fn procs_come_as_changes_and_a_last30_moved_on_with_time_alone_is_none() {
+    // cat read src/a.rs: the next second a seq comes (its last30 moves on)
+    // with no proc in `set` and the digest as it was, and the caller moves
+    // cat's last30 itself; cat reading src/b.rs puts it in `set` with its
+    // place; 31 s on its last30 has moved out a second at a time, every
+    // answer applied giving the whole picture of its moment.
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    let h = whole(&s.changes(100, None));
+    let id = held_circle(&h, "cat")["id"].as_str().unwrap().to_string();
+    assert!(h.procs.iter().all(|(_, j)| j.contains(r#""v":"#)), "every proc of a whole picture asked with --changes has its v");
+    let c = s.changes(1_100, Some(h.seq));
+    let m = parse(&c);
+    assert!(m["seq"].as_u64() > Some(h.seq), "a seq: cat's last30 moved on");
+    assert_eq!(m["procs"], serde_json::json!({"set": [], "gone": []}), "moved on with time alone: no proc sent");
+    assert_eq!((m["digest"].as_str(), m["procs_n"].as_u64()), (Some(digest_of(&h).as_str()), Some(h.procs.len() as u64)), "no v changed");
+    let h1 = apply(&h, &c);
+    assert_eq!(h1, s.whole_for(1_100, Some(h.seq)), "moved by the caller: the whole picture");
+    assert_eq!((cat_reads(&h)[29], cat_reads(&h1)[28], cat_reads(&h1)[29]), (1, 1, 0));
+    s.open(1_500, &cat, "/w/p/src/b.rs", false);
+    let c2 = s.changes(1_600, Some(h1.seq));
+    let m2 = parse(&c2);
+    let set = m2["procs"]["set"].as_array().unwrap();
+    let e = set.iter().find(|e| e["id"] == id.as_str()).unwrap_or_else(|| panic!("cat in set: {}", m2["procs"]));
+    assert!(e["v"].as_u64() > Some(h1.seq) && e["places"] == serde_json::json!([["src/b.rs", "read", 1_500]]), "{e}");
+    assert!(set.len() < h1.procs.len() || h1.procs.len() == 1, "only what changed: {}", m2["procs"]);
+    let mut held = apply(&h1, &c2);
+    assert_eq!(held, s.whole_for(1_600, Some(h1.seq)));
+    let (mut answers, mut empty) = (0, 0);
+    for t in (2_600..33_000).step_by(1_000) {
+        let after = held.seq;
+        let c = s.changes(t, Some(after));
+        let m = parse(&c);
+        if m["seq"].as_u64() == Some(after) {
+            continue;
+        }
+        answers += 1;
+        empty += usize::from(m["procs"]["set"].as_array().unwrap().is_empty());
+        held = apply(&held, &c);
+        assert_eq!(held, s.whole_for(t, Some(after)), "at {t} ms");
+    }
+    assert!(answers >= 29 && empty == answers, "{answers} answers, {empty} with no proc sent");
+    assert!(cat_reads(&held).iter().all(|&n| n == 0), "moved out");
+}
+
+#[test]
+fn procs_a_run_joined_into_its_name_goes_by_id_and_its_name_comes() {
+    // Every run its own comet: rustc's run is its own circle while it runs
+    // and 5 s after its end; then it joins its name's circle: the run's id
+    // in `gone`, the name's circle in `set`.
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    show_switch(&mut s, "repeats", true);
+    let cargo = family(&mut s, "cargo");
+    let rustc = crate::rules_tests::proc(150, 11, "/usr/bin/cargo");
+    s.fork(100, &cargo, &rustc);
+    s.exec(151, &rustc, "/usr/bin/rustc", &["rustc"]);
+    let rustc = crate::rules_tests::proc(150, 11, "/usr/bin/rustc");
+    s.open(200, &rustc, "/w/p/src/a.rs", false);
+    s.exit(300, &rustc);
+    let h = whole(&s.changes(400, None));
+    let run = h.procs.iter().map(|(id, _)| id.clone()).find(|id| id.contains("/rustc@")).unwrap_or_else(|| panic!("a run: {:?}", h.procs.iter().map(|p| &p.0).collect::<Vec<_>>()));
+    let mut held = h;
+    let mut joined = None;
+    for t in (1_400..8_000).step_by(500) {
+        let after = held.seq;
+        let c = s.changes(t, Some(after));
+        let m = parse(&c);
+        if m["seq"].as_u64() == Some(after) {
+            continue;
+        }
+        if proc_ids(&m, "gone").contains(&run) {
+            joined = Some(m.clone());
+        }
+        held = apply(&held, &c);
+        assert_eq!(held, s.whole_for(t, Some(after)), "at {t} ms");
+    }
+    let m = joined.expect("the run's id gone");
+    let name = run.split_once("/rustc@").map(|(up, _)| format!("{up}/rustc")).unwrap();
+    assert!(proc_ids(&m, "set").contains(&name), "{name} in set: {:?}", proc_ids(&m, "set"));
+    assert!(!held.procs.iter().any(|p| p.0 == run) && held.procs.iter().any(|p| p.0 == name));
+}
+
+#[test]
+fn procs_with_places_since_the_callers_picture_come_in_set_whatever_their_v() {
+    // A proc whose sent form is as it was but that has places since a
+    // caller's picture comes in that caller's `set`, with them (v as it
+    // was); a caller after them gets nothing.
+    use crate::space::What;
+    let mut s = listed(&["src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    let pic = |seq: u64, s: &mut S| {
+        let mut p = s.e.picture(0, 40_000 * NS_PER_MS, &[]).unwrap();
+        p.seq = seq;
+        p
+    };
+    let p1 = pic(1, &mut s);
+    let n = p1.procs.len();
+    let cat_at = p1.procs.iter().position(|p| p.name == "cat").unwrap();
+    let srcs = |places: bool| -> Vec<crate::picture::PlaceSrc> {
+        (0..n).map(|i| match places && i == cat_at {
+            true => crate::picture::PlaceSrc::of(vec![(2, Some("src/a.rs".into()), What::Read, 39_000)], vec![(2, 1)]),
+            false => crate::picture::PlaceSrc::of(Vec::new(), Vec::new()),
+        }).collect()
+    };
+    let mut series = crate::changes::Series::new(Vec::new(), 0);
+    series.register(p1, srcs(false), 40_000 * NS_PER_MS);
+    series.register(pic(2, &mut s), srcs(true), 40_000 * NS_PER_MS);
+    assert_eq!(series.base(Some(1), 40_000 * NS_PER_MS), Some(1));
+    let m = parse(&series.line(Some(1), 1));
+    let set = m["procs"]["set"].as_array().unwrap();
+    assert_eq!(set.len(), 1, "{}", m["procs"]);
+    assert_eq!((set[0]["name"].as_str(), set[0]["v"].as_u64(), &set[0]["places"]), (Some("cat"), Some(1), &serde_json::json!([["src/a.rs", "read", 39_000]])));
+    let m2 = parse(&series.line(Some(2), 2));
+    assert_eq!(m2["procs"], serde_json::json!({"set": [], "gone": []}));
+    // Its whole picture: every proc, cat with its places since 1.
+    let w = parse(&series.line(None, 1));
+    assert_eq!(w["procs"].as_array().unwrap().len(), n);
+}
+
+#[test]
+fn procs_go_oldest_first_then_by_id_as_javascript_compares_strings() {
+    // Two programs started in the same ms: ～ (U+FF5E) and 😀 (U+1F600, two
+    // UTF-16 units from D83D). JavaScript's `<` puts 😀 first (D83D <
+    // FF5E), UTF-8's bytes ～ first (EF < F0): pictures use JavaScript's.
+    let mut s = listed(&["src/a.rs"]);
+    let shell = crate::rules_tests::proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), crate::event::What::Other("lookup".into()));
+    let at = |pid: i32, exe: &str| crate::event::Proc { start: 50 * NS_PER_MS, ..crate::rules_tests::proc(pid, 10, exe) };
+    for (pid, name) in [(12, "～"), (13, "😀")] {
+        s.fork(50, &shell, &at(pid, "/bin/zsh"));
+        s.exec(51, &at(pid, "/bin/zsh"), &format!("/usr/bin/{name}"), &[name]);
+        s.open(60, &at(pid, &format!("/usr/bin/{name}")), "/w/p/src/a.rs", false);
+    }
+    let h = whole(&s.changes(100, None));
+    let names: Vec<String> = h.procs.iter().map(|(_, j)| serde_json::from_str::<Value>(j).unwrap()["name"].as_str().unwrap().to_string()).filter(|n| n != "zsh").collect();
+    assert_eq!(names, ["😀", "～"]);
+    let plain = s.pic(100);
+    let plain: Vec<&str> = plain["procs"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).filter(|n| *n != "zsh").collect();
+    assert_eq!(plain, ["😀", "～"], "a picture without --changes too");
+}
+
+#[test]
+fn procs_a_wall_clock_gone_back_gives_every_proc_a_new_v() {
+    // Live, cat read src/a.rs at 10 h; the wall clock goes back 2 s: the
+    // first answer after it sends every proc (none of a held one's last30
+    // moves back), and applied gives the whole picture.
+    let mut e = crate::rules_tests::engine();
+    e.live = true;
+    let mut s = S::with(e);
+    let cat = family(&mut s, "cat");
+    s.e.tick((TEN_H - 100) * NS_PER_MS);
+    s.open(TEN_H, &cat, "/w/p/src/a.rs", false);
+    s.e.tick((TEN_H + 100) * NS_PER_MS);
+    let h = whole(&s.e.changes_line(0, (TEN_H + 100) * NS_PER_MS, &[], None, None).unwrap());
+    let mut got = None;
+    for k in 0..30 {
+        if let Some(a) = answered(&mut s, &h, TEN_H - 1_500 + k * 100) {
+            got = Some(a);
+            break;
+        }
+    }
+    let (n, m) = got.expect("an answer after the step");
+    let mut set = proc_ids(&m, "set");
+    set.sort();
+    let mut all: Vec<String> = h.procs.iter().map(|p| p.0.clone()).collect();
+    all.sort();
+    assert_eq!(set, all, "every proc sent");
+    assert!(n.procs.iter().all(|(_, j)| serde_json::from_str::<Value>(j).unwrap()["v"].as_u64() > Some(h.seq)));
+}
+
+#[test]
+fn procs_the_same_form_a_second_on_with_counts_in_last30_is_a_change() {
+    // A proc whose form is the same a second later while its last30 has
+    // counts didn't move as a caller moves it: a new v (a caller holding
+    // the picture before gets it in set). With an empty last30 the same
+    // form a second on is no change.
+    let mut s = listed(&["src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    let at = |seq: u64, ms: i64, s: &mut S| {
+        let mut p = s.e.picture(0, 100 * NS_PER_MS, &[]).unwrap();
+        (p.seq, p.at) = (seq, ms);
+        p
+    };
+    let p1 = at(1, 100, &mut s);
+    let n = p1.procs.len();
+    let none = || (0..n).map(|_| crate::picture::PlaceSrc::of(Vec::new(), Vec::new())).collect::<Vec<_>>();
+    let mut series = crate::changes::Series::new(Vec::new(), 0);
+    series.register(p1, none(), 100 * NS_PER_MS);
+    series.register(at(2, 1_100, &mut s), none(), 1_100 * NS_PER_MS);
+    let m = parse(&series.line(Some(1), 1));
+    let set: Vec<&str> = m["procs"]["set"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect();
+    assert!(set.contains(&"cat"), "cat's last30 has its read and didn't move: {set:?}");
+    // 40 s on (its last30 empty), the same form a second later is none.
+    let late = |seq: u64, ms: i64, s: &mut S| {
+        let mut p = s.e.picture(0, 40_000 * NS_PER_MS, &[]).unwrap();
+        (p.seq, p.at) = (seq, ms);
+        p
+    };
+    series.register(late(3, 40_000, &mut s), none(), 40_000 * NS_PER_MS);
+    series.register(late(4, 41_000, &mut s), none(), 41_000 * NS_PER_MS);
+    let m = parse(&series.line(Some(3), 3));
+    assert_eq!(m["procs"], serde_json::json!({"set": [], "gone": []}));
+}
+
+#[test]
+fn show_held_carried_by_another_seq_counts_none_of_its_own_after() {
+    // (SHOW-E2, the review of SHOW-E, its finding 5) root's indexer reads
+    // the project (held 1: a seq at once), again 0.9 s later (held 2: none
+    // yet, within 5 s), then a switch changes: that seq carries held 2, so
+    // nothing more comes for held alone 5 s on.
+    use crate::event::Proc;
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let md = Proc { ruid: 0, euid: 0, auid: 4_294_967_295, ..crate::rules_tests::proc(30, 1, "/usr/libexec/mdworker_shared") };
+    let h = whole(&s.changes(50, None));
+    s.open(100, &md, "/w/p/src/a.rs", false);
+    let one = parse(&s.changes(150, Some(h.seq)));
+    assert_eq!((one["seq"].as_u64(), &one["held"]["others"]), (Some(h.seq + 1), &serde_json::json!(1)));
+    s.open(1_000, &md, "/w/p/src/b.rs", false);
+    assert_eq!(parse(&s.changes(1_050, None))["seq"].as_u64(), Some(h.seq + 1), "within 5 s: none for held alone");
+    show_switch(&mut s, "repeats", true);
+    let two = parse(&s.changes(1_150, None));
+    assert_eq!((two["seq"].as_u64(), &two["held"]["others"]), (Some(h.seq + 2), &serde_json::json!(2)), "carried by the switch's seq");
+    for t in [5_200, 6_200, 10_000] {
+        assert_eq!(parse(&s.changes(t, None))["seq"].as_u64(), Some(h.seq + 2), "at {t} ms: held hasn't changed since");
+    }
+}
+
+#[test]
+fn show_a_processs_account_changing_counts_a_seq() {
+    // (SHOW-E2, the review of SHOW-E, its finding 5) cat read src/a.rs;
+    // 40 s on (its last30 quiet) it becomes root's (its effective uid): the
+    // next tick counts a seq carrying `account`.
+    use crate::event::Proc;
+    let mut s = listed(&["src/a.rs"]);
+    s.e.account_name = |u| (u == 0).then(|| "root".into());
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    let h = whole(&s.changes(40_000, None));
+    assert_eq!(parse(&s.changes(40_100, None))["seq"].as_u64(), Some(h.seq), "quiet");
+    s.at(40_200, Proc { euid: 0, ..cat.clone() }, crate::event::What::Other("lookup".into()));
+    let c = parse(&s.changes(40_300, Some(h.seq)));
+    assert_eq!(c["seq"].as_u64(), Some(h.seq + 1), "a seq for the account");
+    let e = c["procs"]["set"].as_array().unwrap().iter().find(|e| e["name"] == "cat").unwrap_or_else(|| panic!("{}", c["procs"]));
+    assert_eq!(e["account"], "root");
+}
+
+#[test]
+fn show_an_idle_terminals_shell_running_another_program_counts_a_seq() {
+    // (SHOW-E2, the review of SHOW-E, its finding 7) Shells and idle
+    // terminals on: t2's shell is known (zsh), its entry idle; `exec fish`
+    // there renames the entry: a quiet space counts a seq for it.
+    let mut s = listed(&["src/a.rs"]);
+    show_switch(&mut s, "shells", true);
+    let zsh = crate::rules_tests::proc(20, 1, "/bin/zsh");
+    s.at(5, zsh.clone(), crate::event::What::Other("lookup".into()));
+    let h = whole(&s.changes(100, None));
+    let t2 = |h: &Held| h.procs.iter().map(|(_, j)| serde_json::from_str::<Value>(j).unwrap()).find(|e| e["terminal"] == "t2").unwrap();
+    assert_eq!((t2(&h)["name"].as_str(), t2(&h)["idle"].as_bool()), (Some("zsh"), Some(true)));
+    assert_eq!(parse(&s.changes(200, Some(h.seq)))["seq"].as_u64(), Some(h.seq), "quiet");
+    s.exec(300, &zsh, "/usr/local/bin/fish", &["fish"]);
+    let c = s.changes(400, Some(h.seq));
+    assert_eq!(parse(&c)["seq"].as_u64(), Some(h.seq + 1), "a seq for the entry's new name");
+    let h1 = apply(&h, &c);
+    assert_eq!(t2(&h1)["name"], "fish");
+}
+
+#[test]
+fn show_whole_macs_idle_tracked_terminals_tab_renamed_counts_a_new_seq() {
+    // (SHOW-E2, the review of SHOW-E, its finding 7) Whole Mac tracks t1,
+    // idle (nothing in it touched a file): with Shells and idle terminals
+    // on its entry is in Whole Mac's pictures, so t1's tab renamed counts a
+    // seq there.
+    use crate::engine::{Config, Engine};
+    use crate::settings::{Always, Platform, Settings};
+    let mut h = crate::rules_tests::herdr();
+    h.add_mac();
+    let mut settings = Settings::defaults(Platform::Mac);
+    assert!(settings.show.set("shells", true));
+    let mut e = Engine::new(Config { settings, always: Always::default(), herdr: h.clone(), platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(crate::rules_tests::UID) });
+    e.watch(0, crate::listing::Listing::empty(), 0);
+    // (Some boxes, so a change of one entry is the smaller answer.)
+    let mut l = crate::listing::Listing::empty();
+    for f in ["etc/a", "etc/b", "etc/c"] {
+        l.ensure(f, false, true);
+    }
+    e.watch(1, l, 0);
+    e.set_tracked(vec!["t1".into()]);
+    let mut s = S::with(e);
+    let m0 = whole(&ask_space(&mut s, 1, 100, None));
+    assert!(m0.lists[0].len() >= 2, "{:?}", m0.lists[0].keys());
+    let idle = |h: &Held| h.procs.iter().map(|(_, j)| serde_json::from_str::<Value>(j).unwrap()).find(|e| e["terminal"] == "t1").unwrap_or_else(|| panic!("t1's entry"));
+    assert_eq!(idle(&m0)["tab"], "1");
+    assert_eq!(parse(&ask_space(&mut s, 1, 1_100, Some(m0.seq)))["seq"].as_u64(), Some(m0.seq), "quiet");
+    h.terminals[0].tab = Some("work".into());
+    s.e.apply_herdr(h);
+    let m1 = head_changed(&mut s, 1, &m0, 2_000);
+    assert_eq!(idle(&m1)["tab"], "work");
+}
+
+#[test]
+fn eng2c3_a_kept_answer_is_never_older_than_the_callers_picture() {
+    // (ENG-2C3, the review of ENG-2C2, its finding 4) While the busy
+    // engine's hold is on, serve answers a caller for the lag alone from its
+    // series' kept picture (Engine::changes_kept). The monitor unfolded src
+    // (series [src] at seq A), folded it (series [] went on to B), and
+    // unfolded it again: the kept answer for [src] was a whole picture of A,
+    // older than the B it drew. Now there's none: it waits for the hold.
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    s.e.tick(100 * NS_PER_MS);
+    let src = ["src".to_string()];
+    let a = whole(&s.e.changes_line(0, 100 * NS_PER_MS, &src, None, None).unwrap());
+    s.open(200, &cat, "/w/p/src/b.rs", false);
+    let b = whole(&s.changes(300, None));
+    assert!(b.seq > a.seq, "{} {}", b.seq, a.seq);
+    assert_eq!(s.e.changes_kept(0, 300 * NS_PER_MS, &src, Some(b.seq), None), None, "nothing older than B");
+    // Its own picture A still answers (nothing set or gone). (The review of
+    // ENG-2C3: the comment said an older one does too; nothing asserted it,
+    // and it isn't this test's case.)
+    let own = parse(&s.e.changes_kept(0, 300 * NS_PER_MS, &src, Some(a.seq), None).unwrap());
+    assert_eq!((own["kind"].as_str(), own["seq"].as_u64()), (Some("changes"), Some(a.seq)), "{own:?}");
+    assert_eq!(own["files"]["set"].as_array().map(Vec::len), Some(0));
 }

@@ -22,6 +22,13 @@ const FWRITE: i64 = 0x2;
 pub struct Event {
     /// When it happened (eslogger's `time`), nanoseconds since 1970.
     pub time: i64,
+    /// When it happened on the clock comet-core's lag is measured on
+    /// (`sys::uptime_ns`, nanoseconds: it stands still while the machine
+    /// sleeps and is never set): eslogger's `mach_time` (mach_absolute_time's
+    /// ticks, made nanoseconds by this machine's timebase). Live, a line
+    /// without one gets it from `time` as the pipe's read found the two
+    /// clocks apart (pipes::parse). None: not said (replays don't use it).
+    pub mono: Option<i64>,
     /// eslogger's `global_seq_num`: one more for each event it sent this
     /// watcher, so a gap means events were dropped.
     pub seq: u64,
@@ -44,6 +51,13 @@ pub struct Proc {
     pub auid: u32,
     /// The program it runs (`executable.path`).
     pub exe: String,
+    /// Linux: its START, the boot clock's nanoseconds when it started
+    /// (CLOCK_BOOTTIME), which every serve of one boot reads the same, so its
+    /// key (`pid@ms`) is made from it and stays one across engine restarts
+    /// whatever the wall clock did meanwhile (part ENG-2C9, REV-ENG-2C's
+    /// nit 9: `start` comes through each serve's own wall − boot offset).
+    /// None (the Mac): `start_time` is the kernel's own, the same in every run.
+    pub boot_start: Option<i64>,
 }
 
 /// What kind of thing a path is, from its `stat` when eslogger gave one.
@@ -80,6 +94,10 @@ pub enum What {
     /// `existed`: something was already at `to` (eslogger's destination is
     /// an existing file, not a new path).
     Rename { from: String, to: String, existed: bool, node: Node },
+    /// Linux's RENAME_EXCHANGE with a folder on a side (the watcher's
+    /// version 2 says which: `folders`, the thing that was at `a`, at `b`):
+    /// each is at the other's name now. Two files' are two names written.
+    Exchange { a: String, b: String, folders: [bool; 2] },
     Unlink { path: String, node: Node },
     Link { from: String, to: String },
     Clone { from: String, to: String },
@@ -92,7 +110,24 @@ pub enum What {
     /// A file's details read (the stat watcher's).
     Stat { path: String, node: Node },
     /// The process now runs `exe` with `args`. Its environment isn't read.
-    Exec { exe: String, args: Vec<String> },
+    /// What the watcher says of the program besides (part ENG-2C4, the
+    /// owner: "where the actual binary resides"): `given`, the path it was
+    /// started by, as execve or posix_spawn got it, links not followed
+    /// (eslogger's `dyld_exec_path`: for a `#!` script its interpreter as
+    /// the `#!` line names it; Linux's watcher only when the exec's own open
+    /// wasn't seen, its HOW 0); `real`, the file it runs, links followed
+    /// (eslogger's `target.executable`; Linux's when its HOW is 1); `script`,
+    /// the `#!` script run (eslogger's `script`; on Linux the engine has it
+    /// from the exec's opens, What::Run). `argc`: how many words the
+    /// program had, when the watcher sent fewer than all (Linux's ARGC: its
+    /// line holds 1,020 bytes of them at most; part ENG-2C10, the review of
+    /// ENG-2C9, its finding 5); None: `args` are every one (eslogger's).
+    Exec { exe: String, args: Vec<String>, given: Option<String>, real: Option<String>, script: Option<String>, argc: Option<usize> },
+    /// A file the kernel opened to run a program (Linux's watcher: an open
+    /// with FLAGS 16, before its exec's line): the program, a `#!` script and
+    /// its interpreter, the ELF interpreter. A library-kind read (part
+    /// ENG-2C4: they were only counted).
+    Run { path: String, node: Node },
     Fork { child: Proc },
     Exit,
     /// A kind comet doesn't use (eslogger's name for it).
@@ -108,6 +143,7 @@ impl What {
             What::Write { .. } => "write",
             What::Create { .. } => "create",
             What::Rename { .. } => "rename",
+            What::Exchange { .. } => "exchange",
             What::Unlink { .. } => "unlink",
             What::Link { .. } => "link",
             What::Clone { .. } => "clone",
@@ -118,6 +154,7 @@ impl What {
             What::Readdir { .. } => "readdir",
             What::Stat { .. } => "stat",
             What::Exec { .. } => "exec",
+            What::Run { .. } => "run",
             What::Fork { .. } => "fork",
             What::Exit => "exit",
             What::Other(k) => k,
@@ -171,14 +208,17 @@ pub fn parse(line: &[u8]) -> Result<Event> {
         RawBody::Stat(t) => What::Stat { node: Node::of(&t.target.stat), path: t.target.path.into_owned() },
         RawBody::Exec(x) => {
             let exe = x.target.executable.as_ref().map(|f| f.path.to_string()).unwrap_or_default();
-            What::Exec { exe, args: x.args.into_iter().map(Cow::into_owned).collect() }
+            let real = (!exe.is_empty()).then(|| exe.clone());
+            let given = x.dyld_exec_path.filter(|g| !g.is_empty()).map(Cow::into_owned);
+            let script = x.script.map(|f| f.path.into_owned()).filter(|s| !s.is_empty());
+            What::Exec { exe, args: x.args.into_iter().map(Cow::into_owned).collect(), given, real, script, argc: None }
         }
         RawBody::Fork(f) => What::Fork { child: proc_of(Some(f.child))? },
         RawBody::Exit => What::Exit,
         RawBody::Other(kind) => What::Other(kind),
         RawBody::Missing => return Err(Error::new(Code::BadEvents, "a line without its event")),
     };
-    Ok(Event { time, seq: raw.global_seq_num.unwrap_or(0), proc, what })
+    Ok(Event { time, mono: raw.mach_time.map(crate::sys::mach_ns), seq: raw.global_seq_num.unwrap_or(0), proc, what })
 }
 
 fn time_of(t: &Option<Cow<str>>, name: &str) -> Result<i64> {
@@ -197,6 +237,7 @@ fn proc_of(p: Option<RawProc>) -> Result<Proc> {
         euid: t.euid,
         auid: t.auid,
         exe: p.executable.map(|f| f.path.into_owned()).unwrap_or_default(),
+        boot_start: None,
     })
 }
 
@@ -215,6 +256,7 @@ struct RawLine<'a> {
     schema_version: Option<i64>,
     #[serde(borrow)]
     time: Option<Cow<'a, str>>,
+    mach_time: Option<u64>,
     global_seq_num: Option<u64>,
     #[serde(borrow)]
     process: Option<RawProc<'a>>,
@@ -356,6 +398,12 @@ struct RawExec<'a> {
     target: RawProc<'a>,
     #[serde(borrow, default)]
     args: Vec<Cow<'a, str>>,
+    /// The path it was started by, links not followed (part ENG-2C4).
+    #[serde(borrow, default)]
+    dyld_exec_path: Option<Cow<'a, str>>,
+    /// A `#!` script's own file (null for a program).
+    #[serde(borrow, default)]
+    script: Option<RawFile<'a>>,
 }
 
 #[derive(Deserialize)]
@@ -485,7 +533,7 @@ mod tests {
     #[test]
     fn keeps_exec_args_and_drops_its_environment() {
         let e = parse(line(r#"{"exec":{"env":["TOKEN=secret"],"args":["sh","-c","a\\b \"c\"\nd"],"target":{"audit_token":{"pid":40},"start_time":"2026-12-08T12:08:54.001511Z","executable":{"path":"/bin/bash"}}}}"#).as_bytes()).unwrap();
-        assert_eq!(e.what, What::Exec { exe: "/bin/bash".into(), args: vec!["sh".into(), "-c".into(), "a\\b \"c\"\nd".into()] });
+        assert_eq!(e.what, What::Exec { exe: "/bin/bash".into(), args: vec!["sh".into(), "-c".into(), "a\\b \"c\"\nd".into()], given: None, real: Some("/bin/bash".into()), script: None, argc: None });
         assert!(!format!("{e:?}").contains("secret"));
     }
 

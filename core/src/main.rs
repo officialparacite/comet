@@ -1,7 +1,7 @@
 //! comet-core: comet's engine, as a command.
 //!
 //!     comet-core serve
-//!     comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]... [--changes]
+//!     comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]... [--changes [--lag-drawn N]]
 //!     comet-core seen --space ID
 //!     comet-core open [--space ID]
 //!     comet-core close --space ID
@@ -9,9 +9,11 @@
 //!     comet-core track --space mac [--terminal T on|off]
 //!     comet-core settings [trail N | kind KIND on|off | trail-style lines|dots
 //!                          | box-life SECONDS|never | places fixed|packed
-//!                          | rank busiest|recent | grid-motion on|off]
+//!                          | rank busiest|recent | grid-motion on|off
+//!                          | show KEY on|off]
 //!     comet-core execs [--after N [--run RUN]] [--wait SECONDS]
 //!     comet-core doctor [--quick]
+//!     comet-core status
 //!     comet-core replay EVENTS... --herdr HERDR.json [options]
 //!     comet-core version
 //!
@@ -39,7 +41,7 @@ Herdr space for comet's monitor to draw.
       The engine itself (its launch agent runs it at login): reads the
       watchers' pipes and Herdr, answers on ~/.local/state/comet/sock.
 
-  comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]... [--changes]
+  comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]... [--changes [--lag-drawn N]]
       The space's picture, as soon as there's one newer than SEQ, or the
       current one after the wait (20 s). RUN: the run of the picture SEQ
       came with (a picture of another run or record: answered at once, as
@@ -47,7 +49,11 @@ Herdr space for comet's monitor to draw.
       listed this time (any number; a PATH that isn't such a folder is no
       matter). --changes: what changed since picture SEQ of RUN (kind
       changes) while serve still knows it (60 s), else a whole picture;
-      both with each entry's v.
+      both with each entry's v. Every answer ends with behind_ms, backlog
+      and lag_s (the seconds the lag badge shows, 0: none); --lag-drawn N:
+      the lag_s this caller drew (0: none), and with --changes it's also
+      answered at its own SEQ once lag_s isn't N (half a second after it
+      asked at the soonest; at once when lag_s is 0, the lag ended).
 
   comet-core seen --space ID
       The owner looked: the alert count starts again from now.
@@ -64,7 +70,7 @@ Herdr space for comet's monitor to draw.
       The spaces watched all the time, or one switched on or off.
 
   comet-core track --space mac [--terminal T on|off]
-      The terminals Whole Mac (the space mac, its folder /) tracks, or one
+      The terminals Init (the space mac, its folder /) tracks, or one
       tracked or no longer (kept across restarts of serve). It records only
       the programs started in them, with every path they touch anywhere.
 
@@ -77,14 +83,21 @@ Herdr space for comet's monitor to draw.
 
   comet-core settings [trail N | kind KIND on|off | trail-style lines|dots
                       | box-life SECONDS|never | places fixed|packed
-                      | rank busiest|recent | grid-motion on|off]
+                      | rank busiest|recent | grid-motion on|off
+                      | show KEY on|off]
       comet's settings: the trail's length (2 to 50), the event kinds
       switched on (close, write, readdir, stat), and the monitor's view:
       trails drawn as lines or dots (lines), how long a box stays after
       its last touch in the touched view (10 to 3600 s, or never; 60),
       boxes in their places in the whole space or packed (fixed), which
       comets the comet count keeps, the busiest over the last 10 s or the
-      most recent (busiest), the grid's dots twinkling (off).
+      most recent (busiest), the grid's dots twinkling (off). Show's
+      switches (all off at first) show what comet holds back: library
+      (library reads drawn), repeats (each run its own comet), backups
+      (backup files in saves), shells (every terminal's shell, idle ones
+      too), others (other accounts' programs), devices (/dev/null,
+      /dev/tty and other devices, pipes and sockets opened by path).
+      Command lines are always shown whole.
 
   comet-core execs [--after N [--run RUN]] [--wait SECONDS]
       The programs started in the terminals of the spaces comet watches
@@ -92,12 +105,16 @@ Herdr space for comet's monitor to draw.
       run the serve that numbered them: give both back, so a restart of
       serve is never taken for this run), as comet's watcher saw their
       exec, while it already runs (it's never started for this); with
-      --wait, as soon as there's one (at most 60 s). The values of
-      NAME=value words are hidden (NAME=…).
+      --wait, as soon as there's one (at most 60 s). Each command line
+      whole, its words cut as pictures cut them.
 
   comet-core doctor [--quick]
       Checks every piece and says what's missing. --quick: no want file
       made to see events come.
+
+  comet-core status
+      serve's own account of itself: its pid, the watcher's pipes it reads
+      and what came on them, the spaces it watches.
 
   comet-core replay EVENTS... --herdr HERDR.json [options]
       Runs recorded watcher lines (eslogger's JSON, .gz too; one file a
@@ -116,7 +133,7 @@ Herdr space for comet's monitor to draw.
         --tmp DIR           its temp folder (/private/var/folders/00/owner/T)
         --uid N             the owner's uid (the terminals' shells' uid)
         --unfold PATH       a folded folder's own entries listed (any number)
-        --track T           a terminal Whole Mac (--space mac) tracks (any number)
+        --track T           a terminal Init (--space mac) tracks (any number)
         --pretty            pictures on several lines each
         --stats             how fast it went, on stderr
       TIME: +SECONDS after the first event (+7.5), a time
@@ -171,6 +188,7 @@ fn work(args: &[String], json_errors: bool) -> Result<()> {
         Some("settings") => settings_cmd(rest),
         Some("execs") => execs_cmd(rest, json_errors),
         Some("doctor") => doctor_cmd(rest, json_errors),
+        Some("status") => status_cmd(rest, json_errors),
         Some(other) => Err(Error::new(Code::BadArgs, format!("no such command: {other}")).help("comet-core --help lists them")),
     }
 }
@@ -224,17 +242,21 @@ fn print_answer(answer: &str, json_errors: bool) -> Result<()> {
 }
 
 fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
-    let (opts, words) = options(args, &["--space", "--after", "--run", "--wait", "--unfold"], &["--changes"])?;
+    let usage = "comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--changes [--lag-drawn N]]";
+    let (opts, words) = options(args, &["--space", "--after", "--run", "--wait", "--unfold", "--lag-drawn"], &["--changes"])?;
     if !words.is_empty() {
-        return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help("comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--changes]"));
+        return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help(usage));
     }
-    let (mut space, mut after, mut run, mut wait, mut unfold, mut changes) = (None, None, None, 20.0, Vec::new(), false);
+    let (mut space, mut after, mut run, mut wait, mut unfold, mut changes, mut lag_drawn) = (None, None, None, 20.0, Vec::new(), false, 0);
     for (k, v) in opts {
         match k.as_str() {
             "--space" => space = Some(v),
             "--changes" => changes = true,
             "--after" => after = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--after wants a picture's seq, not {v}")))?),
             "--run" => run = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--run wants a picture's run, not {v}")))?),
+            "--lag-drawn" => {
+                lag_drawn = v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--lag-drawn wants the seconds the badge shows (the last answer's lag_s, 0 for none), not {v}")).help(usage))?
+            }
             "--wait" => {
                 wait = v.parse::<f64>().ok().filter(|w| w.is_finite() && *w >= 0.0).ok_or_else(|| Error::new(Code::BadArgs, format!("--wait wants seconds, not {v}")))?;
                 wait = wait.min(proto::MAX_WAIT);
@@ -245,7 +267,7 @@ fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let space = space.ok_or_else(|| Error::new(Code::BadArgs, "next needs --space ID"))?;
     let paths = Paths::from_env();
     let limit = Duration::from_secs_f64(wait) + Duration::from_secs(50);
-    let answer = proto::ask(&paths.sock(), &Request::Next { space, after, run, wait, unfold, changes }, limit)?;
+    let answer = proto::ask(&paths.sock(), &Request::Next { space, after, run, wait, unfold, changes, lag_drawn }, limit)?;
     print_answer(&answer, json_errors)
 }
 
@@ -273,6 +295,17 @@ fn execs_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let paths = Paths::from_env();
     let limit = Duration::from_secs_f64(wait) + Duration::from_secs(50);
     let answer = proto::ask(&paths.sock(), &Request::Execs { after, run, wait }, limit)?;
+    print_answer(&answer, json_errors)
+}
+
+/// `status`: serve's own account of itself (its pid, the pipes it reads,
+/// the spaces it watches), as doctor reads it.
+fn status_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    if !args.is_empty() {
+        return Err(Error::new(Code::BadArgs, "comet-core status takes no arguments"));
+    }
+    let paths = Paths::from_env();
+    let answer = proto::ask(&paths.sock(), &Request::Status, Duration::from_secs(5))?;
     print_answer(&answer, json_errors)
 }
 
@@ -398,10 +431,17 @@ fn settings_cmd(args: &[String]) -> Result<()> {
     // null when it would, else why not, the sentence status's settings_why
     // says (no path in it), for the settings window's warning line.
     let why = Settings::load_owned(&paths.settings(), platform, comet_core::paths::current_uid()).err().map(|e| e.message);
+    // The Show switches, and why one can't act on this machine (null: it can).
+    let show_why: serde_json::Map<String, Value> =
+        comet_core::settings::Show::why(platform).into_iter().map(|(k, w)| (k.to_string(), json!(w))).collect();
+    // What no watcher delivers yet, item by item (doctor's last line says
+    // the same list): Settings › Watch's line draws these, and keeps no
+    // list of its own (part ENG-2C6, the review of ENG-2C5, its issue 8).
     println!(
         "{}",
         json!({"comet": 1, "kind": "settings", "trail": s.trail, "trail_style": s.trail_style.word(), "box_life_s": s.box_life_s,
-            "places": s.places.word(), "rank": s.rank.word(), "grid_motion": s.grid_motion, "ticks": s.ticks, "kinds": kinds, "why": why})
+            "places": s.places.word(), "rank": s.rank.word(), "grid_motion": s.grid_motion, "ticks": s.ticks, "kinds": kinds,
+            "show": s.show, "show_why": show_why, "not_watched": doctor::NOT_WATCHED, "why": why})
     );
     Ok(())
 }

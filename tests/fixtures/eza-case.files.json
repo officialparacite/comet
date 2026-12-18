@@ -1,0 +1,29 @@
+{
+  "note": "The project's files when eza-case begins (eza-case.py): the same layout as ~/projects, a symlink aside (the starting files can't make one: its details read is a file's, Node::Link).",
+  "files": {
+    "README.md": "# herdr-ram\n",
+    "notes.txt": "alpha\nbeta\n",
+    "data.csv": "id,name\n1,ant\n",
+    "run.sh": "#!/usr/bin/env bash\n",
+    "app.log": "a log line\n",
+    "untracked.txt": "new\n",
+    ".hidden": "hidden\n",
+    ".env": "FAKE_TOKEN=not-a-real-secret\n",
+    ".gitignore": "*.log\nout/\n",
+    "crate/Cargo.toml": "[package]\nname = \"tiny\"\n",
+    "crate/src/main.rs": "fn main() {}\n",
+    "docs/guide.md": "# Guide\n",
+    "src/main.py": "print(1)\n",
+    "src/tool.js": "console.log(1)\n",
+    "src/lib/helper.txt": "help\n",
+    ".git/HEAD": "ref: refs/heads/main\n",
+    ".git/config": "[core]\n\tbare = false\n",
+    ".git/index": null,
+    ".git/info/exclude": null,
+    ".git/refs/heads/main": "3f1a2b4c5d6e7f8091a2b3c4d5e6f708192a3b4c\n",
+    "empty/": null,
+    ".git/objects/3f/1a2b4c5d6e7f8091a2b3c4d5e6f708192a3b4c": null,
+    ".git/objects/9c/4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f": null,
+    ".git/objects/4b/825dc642cb6eb9a060e54bf8d69288fbee4904": null
+  }
+}
