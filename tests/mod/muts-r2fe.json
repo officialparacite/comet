@@ -2,8 +2,8 @@
 [
 "comment only (must survive)",
 "main.js",
-"  // (Its words on the hint line.)\n  treeFollowHint() {",
-"  // (Its words, on the hint line.)\n  treeFollowHint() {"
+"  // (Its words on the hint line.) ((FIX-2Cv8, item 3; REV-FIX-2Cv7's Nit 3) On a list that fits, Follow stays on at a click",
+"  // (Its words, on the hint line.) ((FIX-2Cv8, item 3; REV-FIX-2Cv7's Nit 3) On a list that fits, Follow stays on at a click"
 ],
 [
 "R2FE1 (item 1) prune keeps a row's hover with its row gone (no row: in the pattern)",

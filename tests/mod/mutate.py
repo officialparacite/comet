@@ -662,6 +662,9 @@ LIST_SUITES["muts-fix2cv-onscreen.json"] = "fix2cv.mjs"
 # ((FIX-2Cv8, item 2; REV-FIX-2Cv7's Nit 2) The Safety limit turned off takes the cap out of the flow's context at once (main.js
 # capOff), so a cut cable's drop before the relayout's take counts with no cap: fix2cv.mjs (FIX2CV_ONLY=capoff).)
 LIST_SUITES["muts-fix2cv-capoff.json"] = "fix2cv.mjs"
+# ((FIX-2Cv8, item 3; REV-FIX-2Cv7's Nit 3) "… › Follow" hovered on a list that fits offers no click (main.js treeFollowHint):
+# fix2cv.mjs (FIX2CV_ONLY=followfits). muts-r2fe.json's comment-only control re-aimed at the note it moved.)
+LIST_SUITES["muts-fix2cv-followfits.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

@@ -207,6 +207,9 @@ export const NOTE_MS = 6000;
 export const NOTE_CHECK_MS = 100, NOTE_BACK_MS = 1000;
 // (FW1) The hint line's words while follow rests: no running comet shows on the map.
 export const FOLLOW_WAITS = "Follow waits";
+// ((FIX-2Cv8, item 3) … › Follow's hovered words on a list that fits: what stands, no click (39 characters, whole
+// from 540 px).)
+export const FOLLOW_FITS = "Follow is on: the whole list is in view";
 // `next` waits up to WAIT s for a newer picture (said on every call, so the timeout can't drift from it) and
 // answers within WAIT + 5 s (contract.md): Herdr stops the call after NEXT_TIMEOUT ms, the wait + 15 s.
 export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;
@@ -4149,8 +4152,11 @@ export class Monitor {
     }
     this.followLight();
   }
-  // (Its words on the hint line.)
+  // (Its words on the hint line.) ((FIX-2Cv8, item 3; REV-FIX-2Cv7's Nit 3) On a list that fits, Follow stays on at a click
+  // (treeFollow: such a list can't wait), so its words offer no click: they ended "stop following", which the click no
+  // longer does, drawn on his own layout's wider line.)
   treeFollowHint() {
+    if (!this.list.scroll.waits && !(this.list.scroll.max > 0)) return { text: FOLLOW_FITS };
     return !this.list.scroll.waits
       ? { text: "Follow is on: the list scrolls to keep the newest ripple in view \u00b7 scrolling it yourself makes it wait", click: "stop following" }
       : { text: "Follow waits: the list stays where it is \u00b7 on, it scrolls to keep the newest ripple in view", click: "follow" };

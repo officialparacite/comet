@@ -174,6 +174,11 @@
 //          230 ms into the fade, the relayout staged as on the PC so its take comes after the cut cable's drop:
 //          no pill in any frame from the change on. (ea40ade5: "+1" from the drop at 1.80 s to the relayout's take at 2.06 s,
 //          17 frames.)
+//   followfits (the review's Nit 3) "… › Follow" hovered on a list that fits offers no click (main.js treeFollowHint): its
+//          click keeps Follow on there, so the hint bar draws "Follow is on: the whole list is in view" and nothing else, whole,
+//          in a docked pane at 540, 565, 754 and 900 px and in the layout at 1512 px; on a list longer than the pane its
+//          words still offer "stop following". (ea40ade5: "Follow is on: the list scrolls to keep …" and "click  stop
+//          following" at every width.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -2695,6 +2700,65 @@ if (on("capoff")) {
   console.log(`(capoff) old-1 cut at ${rel(cutAt).toFixed(3)} s, the limit off at ${rel(offAt).toFixed(3)} s, its cut cable dropped at ${rel(dropAt).toFixed(3)} s, the relayout's take at ${takeAfter === null ? "none" : rel(takeAfter).toFixed(3)} s: ${bad.length} of ${D.length - 1} frames after the change with a pill${bad.length ? ` (${bad[0].pill} at ${bad[0].t.toFixed(3)} s, the last at ${bad.at(-1).t.toFixed(3)} s)` : ""}`);
   assert.deepEqual(bad.slice(0, 3).map(d => `${d.pill} at ${d.t.toFixed(3)} s`), [], `(capoff) the Safety limit turned off during a cut cable's fade, its drop before the relayout's take: no pill in any frame from the change on (${bad.length} frames)`);
   pass(`(capoff) the Safety limit turned off ${OFF_MS} ms into old-1's cut cable's fade, the relayout staged, its drop (${rel(dropAt).toFixed(2)} s) before the relayout's take: no pill in any frame from the change on`);
+}
+
+// ---- followfits: "… › Follow" on a list that fits offers no click (REV-FIX-2Cv7's Nit 3) ----
+// (A pane docked beside its terminal with nvim's six rows (the whole list in view) at 540, 565, 754 and 900 px, and comet's
+// own layout at 1512 px wide with the same rows: Follow hovered (the top bar's button, or the "…" menu's row where the bar
+// has no room for it). By the drawn hint bar: exactly the words, whole, and no click words. Then the click: Follow still on.)
+if (on("followfits")) {
+  const WORDS = "Follow is on: the whole list is in view", seen = [];
+  for (const px of [540, 565, 754, 900, 1512]) {
+    let w, m;
+    if (px < 1512) ({ w, m } = await dockedPane(px));
+    else {
+      w = await layoutOn({ size: [1512, 945] }); m = w.monitor();
+      const at = H().clock, pl = Array.from({ length: 6 }, (_, i) => [`src/f${i}.rs`, "write", at - 600 + i * 50]);
+      w.core.push(picOf(1, at, [procOf("2@1/nvim", 400, "nvim", null, at - 300_000, null, pl, at)]));
+      for (let i = 0; i < 40; i++) await w.frame(50);
+      noErrors(w);
+    }
+    const off = [], fits = !(m.list?.scroll?.max > 0), follows = m.list?.on?.() === true && !m.list.scroll.waits;
+    if (!m.treeOn() || !fits || !follows) off.push(`(the scene) tree ${m.treeOn()}, the list fitting ${fits}, following ${follows}`);
+    // (Follow is the top bar's own button where there's room for it, else the "…" menu's row.)
+    let i = -1;
+    const btn = Boolean(w.byId("top-follow"));
+    if (!btn) {
+      S.call(w.root, "event", cx => m.openMenu("overflow", cx)); await w.frame(0);
+      i = (m.menu?.items ?? []).findIndex(x => x.id === "top-follow");
+      if (i < 0) off.push(`(the scene) no Follow button nor a Follow row in the "\u2026" menu`); else await w.hover(`menu-${i}`);
+    } else await w.hover("top-follow");
+    const t = await w.frame(0), bar = text(w.byId("comet-hint", t)) ?? "";
+    if (bar !== WORDS) off.push(`the hint bar ${JSON.stringify(bar)}`);
+    // (Its click keeps Follow on: the words stay true.)
+    if (btn) await w.click("top-follow"); else if (i >= 0) S.call(w.root, "event", cx => m.menuPick(i, cx));
+    await w.frame(100);
+    if (m.list?.scroll?.waits) off.push("Follow waiting after its click");
+    noErrors(w);
+    seen.push({ px, bar, off });
+  }
+  // ((long) And a list longer than the pane, at 565 px: Follow there scrolls the list and its click makes it wait, so its words
+  // say so and offer that click.)
+  {
+    const { w, m } = await dockedPane(565), off = [], at = H().clock, NV = "2@1/nvim";
+    // (Fifteen folders of six files, every name its own: no folder folds, no names group.)
+    const DIRS = ["app", "core", "cli", "db", "net", "ui", "api", "doc", "lib", "log", "sql", "web", "cfg", "bin", "etc"], FILES = ["main", "util", "parse", "model", "view", "store"];
+    const touches = Array.from({ length: 90 }, (_, i) => [`${DIRS[i % 15]}/${FILES[Math.floor(i / 15)]}.rs`, at - 900 + i * 5]);
+    const nvim = { ...m.pic.procs[0], at: touches.at(-1)[0], trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]), written: 90 };
+    w.core.push({ ...m.pic, seq: Number(m.pic.seq) + 1, at, procs: [nvim], files: touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })) });
+    for (let i = 0; i < 40; i++) await w.frame(50);
+    if (!(m.list?.scroll?.max > 0) || m.list.scroll.waits) off.push(`(the scene) the list ${m.list?.scroll?.max > 0 ? "longer than the pane" : "fitting"}, ${m.list?.scroll?.waits ? "waiting" : "following"}`);
+    S.call(w.root, "event", cx => m.openMenu("overflow", cx)); await w.frame(0);
+    const i = (m.menu?.items ?? []).findIndex(x => x.id === "top-follow");
+    if (i >= 0) await w.hover(`menu-${i}`);
+    const bar = text(w.byId("comet-hint")) ?? "";
+    if (bar.startsWith(WORDS) || !bar.endsWith("click  stop following")) off.push(`the hint bar ${JSON.stringify(bar)}`);
+    noErrors(w);
+    seen.push({ px: "565 (long)", bar, off });
+  }
+  for (const x of seen) console.log(`(followfits) ${x.px} px: ${JSON.stringify(x.bar)}${x.off.length ? `; off: ${x.off.join("; ")}` : ""}`);
+  assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.px} px: ${x.off.join("; ")}`), [], `(followfits) "\u2026 \u203a Follow" hovered on a list that fits: the hint bar draws ${JSON.stringify(WORDS)} whole and nothing else (no click words), and its click keeps Follow on`);
+  pass(`(followfits) "\u2026 \u203a Follow" hovered on a list that fits, at 540, 565, 754 and 900 px docked and 1512 px in the layout: "${WORDS}" whole and no click words; its click keeps Follow on; on a list longer than the pane its words offer "stop following"`);
 }
 
 console.log(`ALL ${passed} PASS`);
