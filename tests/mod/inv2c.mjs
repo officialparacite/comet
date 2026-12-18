@@ -1820,6 +1820,49 @@ if (on(25)) {
     noErrors(w);
   }
 }
+// ---- 26. (FIX-2Cy5, item 8) a held file's old touch running out while its new toucher's light waits: the chips by the take's clock
+// (REV-FIX-2Cy4's oldend.mjs scene: a docked pane, Busy folders open off: src/bus holds 50 lit nvim writes and 10 more written
+// 9.6 s before rg's picture (their life ends 0.4 s into it); rg (new to the view) reads those 10 again and 30 new files in
+// src/bus (its light waits about a second); nvim writes one file in src/aa/ in the same picture (its light lands first, so the
+// chips are worked out again within the layout). While rg's light waits, in every frame: the write chip is every file listed
+// (each nvim's as the rows show it, held as it was), the read chip 0, the busy label the files listed in src/bus; after it the
+// busy label still the files listed in src/bus. 07b961eb (and b78d6904): from +366 ms the write chip 57 beside the strip's 61
+// and the busy row's 60 for about 600 ms (tabs.js LiveCounts.shown judged a held file's old ends by the flow's clock).)
+if (on(26)) {
+  const RG26 = "3@1/rg", num = x => Number(String(x ?? "").replaceAll(",", ""));
+  const pic26 = (Tm, seq, touches) => {
+    const all = [...touches].flatMap(([q, ws]) => ws.map(([t, k, id]) => [q, t, k, id])), of = id => all.filter(x => x[3] === id).sort((a, b) => a[1] - b[1]);
+    const procs = [[NV, "nvim", 400, "w1:p1"], [RG26, "rg", 500, "w1:p3"]].filter(([id]) => of(id).length).map(([id, name, pid, terminal]) => { const l = of(id);
+      return proc(id, name, { pid, terminal, started: T0 - 300_000, at: l.at(-1)[1], trail: l.slice(-200).map(x => [x[0], x[1]]), files: l.map(x => [x[0], 1, x[1]]), places: l.map(x => [x[0], x[2], x[1]]) }); });
+    const files = [...touches].map(([q, ws]) => { const s = [...ws].sort((a, b) => a[0] - b[0]), last = s.at(-1); return { path: q, did: last[1], last: last[0], score: 1, who: s.map(([t, k, id]) => [id, k, 1, t]) }; }).sort((a, b) => a.last - b.last);
+    return { comet: 1, kind: "picture", seq, at: Tm, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, layout: "ram" } });
+  const m = w.monitor();
+  await w.frame(100);
+  const T2 = H().clock + 3050, touches = new Map();
+  for (let i = 0; i < 50; i++) touches.set(`src/bus/f${String(i).padStart(3, "0")}.rs`, [[T2 - 3000 + 20 * i, "write", NV]]);
+  for (let i = 0; i < 10; i++) touches.set(`src/bus/o${i}.rs`, [[T2 - 9600 + 5 * i, "write", NV]]);
+  w.core.push(pic26(H().clock + 50, 1, touches));
+  for (let t = 0; t < 3000; t += 50) await w.frame(50);
+  for (let i = 0; i < 10; i++) touches.get(`src/bus/o${i}.rs`).push([T2 - 30 + i, "read", RG26]);
+  for (let i = 0; i < 30; i++) touches.set(`src/bus/g${String(i).padStart(3, "0")}.rs`, [[T2 - 40 - (29 - i) * 25, "read", RG26]]);
+  touches.set("src/aa/x.rs", [[T2 - 20, "write", NV]]);
+  w.core.push(pic26(T2, 2, touches));
+  const frames = [];
+  for (let i = 0; i < 90; i++) {
+    await w.frame(16);
+    const b = w.byId("busy:src/bus"), c = drawnOf(w), rows = (m.F?.rows ?? []).filter(r => r && !r.dir);
+    frames.push({ at: H().clock - T2, seq: m.pic?.seq ?? null, label: b ? text(b).trim() || null : null, files: c.files, write: c.write, read: c.read, bus: rows.filter(r => String(r.path).startsWith("src/bus/")).length, waits: Boolean(m.flow?.lightWaits(m.flow.now).has("src/bus")) });
+  }
+  const after = frames.filter(f => f.seq === 2), waiting = after.filter(f => f.waits);
+  const off = after.filter(f => (f.label !== null && num(f.label) !== f.bus) || (f.waits && (num(f.write) !== num(f.files) || num(f.read ?? 0) !== 0)));
+  const aaLit = waiting.some(f => num(f.files) === 61);
+  judge(waiting.length > 20 && aaLit && off.length === 0 && !after.at(-1).waits,
+    `26. a held file's old write running out while rg's light waits: in all ${waiting.length} frames before rg's light the write chip is every file listed (${[...new Set(waiting.map(f => f.write))].join(" → ")}), the read chip 0, the busy label its files listed, and after it too`,
+    `26. a held file's old write running out while rg's light waits: the chips judge a held file's old touch by the take's clock, as the rows and the files Inspector do (tabs.js LiveCounts.shown): ${off.length} of ${after.length} frames differ${off.length ? ` (+${off[0].at} ms ${JSON.stringify(off[0])})` : ""}; src/aa lit while waiting ${aaLit}`);
+  noErrors(w);
+}
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);
 process.exit(0);

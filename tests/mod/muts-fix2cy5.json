@@ -142,5 +142,11 @@
   "files.js",
   "export const stripN = F => (F?.rows?.length ?? 0) - dirsOf(F?.rows) - (F?.gray?.files ?? 0);",
   "export const stripN = F => (F?.rows?.length ?? 0) - (F?.gray?.rows ?? 0);"
+ ],
+ [
+  "FX5-26 item 8: LiveCounts.shown judges a held file's old ends by the flow's clock (07b961eb: the write chip 57 beside the strip's 61 and the busy row's 60 for 600 ms)",
+  "tabs.js",
+  "      if (w.ends !== null) for (let j = 0; j < 5; j++) if (w.ends[j] > this.now) c[j]++;",
+  "      if (w.ends !== null) for (let j = 0; j < 5; j++) if (w.ends[j] > now) c[j]++;"
  ]
 ]

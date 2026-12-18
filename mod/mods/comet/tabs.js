@@ -348,7 +348,10 @@ export class LiveCounts {
       c ??= this.c.slice();
       const x = this.by.get(p);
       if (x !== undefined) for (let j = 0; j < 5; j++) if (x.on & (1 << j)) c[j]--;
-      if (w.ends !== null) for (let j = 0; j < 5; j++) if (w.ends[j] > now) c[j]++;
+      // ((FIX-2Cy5, item 8; REV-FIX-2Cy4's Low 8) Its old ends by the take's clock (this.now), as its own (x.on) and as the rows,
+      // the plan and the files Inspector judge it (livesShown at the counts' take): by the flow's clock the write chip said 57
+      // while the strip said 61 and the busy row 60, for 600 ms, as 10 held files' old writes ran out before rg's light.)
+      if (w.ends !== null) for (let j = 0; j < 5; j++) if (w.ends[j] > this.now) c[j]++;
     }
     return c === null ? null : countsOf(c);
   }
