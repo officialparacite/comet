@@ -90,9 +90,9 @@
   "  frameless() { return this.drawAsked != null && Date.now() - this.drawAsked > FRAMELESS_MS; }"
  ],
  [
-  "M2C2-4g (item 4) the same picture sent again (the engine's wait ran out) counts as a new one (re-aimed MERGE-2M2e: its line moved to stageCommit, MOD-2C6) (must survive (equivalent, MERGE-2M2e): every commit, a same-seq one too, asks the map, the Inspector and the hint to draw (its refresh) and any render of the copy clears the mark (seenAgain), so the commit's own render clears it; with no render coming (a hidden window) nothing is drawn either way, and the earlier frameless only changes the monitor's own work meanwhile; MOD-2C6 dropped the same plant as equivalent)",
+  "M2C2-4g (item 4) the same picture sent again (the engine's wait ran out) counts as a new one (re-aimed MERGE-2M2e: its line moved to stageCommit, MOD-2C6) (must survive (equivalent, MERGE-2M2e): every commit, a same-seq one too, asks the map, the Inspector and the hint to draw (its refresh) and any render of the copy clears the mark (seenAgain), so the commit's own render clears it; with no render coming (a hidden window) nothing is drawn either way, and the earlier frameless only changes the monitor's own work meanwhile; MOD-2C6 dropped the same plant as equivalent) (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) this.drawWanted();\n",
-  "    this.drawWanted();\n"
+  "    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) run(() => this.drawWanted());\n",
+  "    run(() => this.drawWanted());\n"
  ]
 ]

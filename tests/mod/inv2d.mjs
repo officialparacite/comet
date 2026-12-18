@@ -936,6 +936,56 @@ if (on(3, "c")) {
   pass(`3c. a throw in the commit's flow take: the rest of the commit runs, every one of ${FRAMES_SEEN} frames from that picture on drawn as with none (${sayMost()}), the throw in the log once`);
 }
 
+// (3d. ((FIX-2Cw6, item 3; REV-FIX-2Cw5's Low) A throw at each step of the commit (main.js stageCommit, after stageSet: every
+// method it calls), after that step's work, at picture 106's commit (3c's scene): the rest of the commit runs, so every frame from
+// that picture on draws what the same scene with no throw draws (its layout's rows, the tree's rows, the chips, the files
+// Inspector's head and the whole tree as a person sees it), no frame's hint line says comet couldn't draw the picture it drew
+// ("comet couldn't draw comet-core's newest picture (…): this is the one before it", cut short to the line's width), and the
+// throw reaches the log once. 66c621c0 guarded the flow's take alone: a throw anywhere
+// else reached the loop, which said so for 6 s over the newest picture and took none for 3 s, the chips as last shown.)
+if (on(3, "d")) {
+  const BOOM = "inv2d 3d: a step of the commit threw", NAV = ["checkOpen", "took"];
+  const STEPS = ["alertsMoved", "histTickSoon", "drawWanted", "macRunOf", ...NAV.map(n => `nav.${n}`), "refresh", "safeTurn", "countsReady", "warmRows", "tookStages"];
+  const hintOf = view => { const n = S.tree(view).all.find(x => S.idOf(x) === "comet-hint") ?? null; return n ? String(text(n) ?? "") : ""; };
+  const sc0 = MP.stageCommit;
+  const throwAt = async step => {
+    const P0 = lookPic(0, { small: 60 }), w = await paneWorld(spaceOf(SPL), P0), frames = [], hints = [];
+    const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
+    const look = framer(w, pane, frames);
+    let armed = false, inCommit = false, thrown = 0;
+    // (Only inside picture 106's commit: refresh, countsReady and warmRows run elsewhere too.)
+    MP.stageCommit = function (St, cx) { const was = inCommit; inCommit = Number(St?.pic?.seq) === 106; try { return sc0.call(this, St, cx); } finally { inCommit = was; } };
+    const plant = (o, name) => { const f = o[name]; o[name] = function (...a) { const r = f.apply(this, a); if (armed && inCommit) { armed = false; thrown++; throw new Error(BOOM); } return r; }; return () => { o[name] = f; }; };
+    let undo = null;
+    const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); if (REC) hints.push(hintOf(pane)); };
+    const pn = performance.now;
+    performance.now = () => Date.now();
+    try {
+      STAGED = true;
+      await fr(); await w.resize(700, 800); await fr(200);
+      if (step !== null) undo = step.startsWith("nav.") ? plant(pane.monitor.nav, step.slice(4)) : plant(MP, step);
+      for (let k = 1; k <= 10; k++) {
+        const p = lookPic(k, { small: 60 + 10 * k });
+        await fr(Math.max(0, p.at - w.h.clock));
+        if (k === 6) { REC = true; armed = step !== null; }
+        w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
+        for (let i = 0; i < 9; i++) await fr(50);
+      }
+    } finally { REC = false; STAGED = false; MP.stageCommit = sc0; undo?.(); performance.now = pn; }
+    const ours = e => String(e?.message ?? e).includes(BOOM), logged = w.h.errors.filter(ours).length;
+    w.h.errors = w.h.errors.filter(e => !ours(e));
+    noErrors(w);
+    return { frames, thrown, logged, hints };
+  };
+  const Y = await throwAt(null), bad = [];
+  for (const step of STEPS) {
+    const X = await throwAt(step), d = X.thrown === 1 ? sameFrames(X, Y, 106) : `never thrown (${X.thrown})`, lie = X.hints.filter(h => h.includes("couldn't draw comet-core's newest picture")).length;
+    if (d !== null || lie || X.logged !== 1) bad.push(`${step}: ${d ?? "frames as with none"}; ${lie} frames saying comet couldn't draw the picture; in the log ${X.logged}`);
+  }
+  assert(!bad.length, `3d: a throw at a step of the commit, after its work: ${bad.join(" | ")}`);
+  pass(`3d. a throw after the work of each of the commit's ${STEPS.length} steps (${STEPS.join(", ")}): the rest of the commit runs, every frame from that picture on drawn as with none, no frame's hint line saying comet couldn't draw it, the throw in the log once`);
+}
+
 // ---- 4. A staged tree stage and the drawn layout's fold-back memory: the frames from the cut picture on, gray rows of a folder
 // only that picture had (lab/, ~/.cache) by the layout drawn then (its rows) and as drawn (a row: id).
 const onlyJ = k => k === "lab" || /(^|\/)lab$/.test(k) || k.includes(".cache");

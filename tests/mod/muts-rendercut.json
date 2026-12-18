@@ -138,9 +138,9 @@
   "      m?.cutSeen?.(cx); m?.seenAgain?.(cx); pumpArm(m, cx); RENDERING = null;\n      const out"
  ],
  [
-  "RC-3a (RENDERCUT-2C item 3a) the picture's index left to its first render",
+  "RC-3a (RENDERCUT-2C item 3a) the picture's index left to its first render (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    indexPic(this.pic);\n",
+  "    run(() => indexPic(this.pic));\n",
   "\n"
  ],
  [
@@ -150,10 +150,10 @@
   "export const indexPic = pic => { void pic; };"
  ],
  [
-  "RC-4a (RENDERCUT-2C, the bar's cuts) a commit leaves the chips' counts to the bar's render",
+  "RC-4a (RENDERCUT-2C, the bar's cuts) a commit leaves the chips' counts to the bar's render (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    indexPic(this.pic);\n    this.countsReady();\n",
-  "    indexPic(this.pic);\n"
+  "    run(() => indexPic(this.pic));\n    run(() => this.countsReady());\n",
+  "    run(() => indexPic(this.pic));\n"
  ],
  [
   "RC-4b (the bar's cuts) a relayout made at once leaves them to the bar's render",
@@ -162,9 +162,9 @@
   ""
  ],
  [
-  "RC-4c (the bar's cuts) a staged relayout's commit leaves them to the bar's render",
+  "RC-4c (the bar's cuts) a staged relayout's commit leaves them to the bar's render (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    // ((RENDERCUT-2C) The chips' counts here, off the commit's time (stageCommit's words).)\n    this.countsReady();",
+  "    // ((RENDERCUT-2C) The chips' counts here, off the commit's time (stageCommit's words).)\n    run(() => this.countsReady());",
   ""
  ],
  [
@@ -294,10 +294,10 @@
   "    this.safeStep(S.step + 1, cx);"
  ],
  [
-  "RC-9g (RV-12) the commit's counts and index on the safety limit's clock again (before its time is taken)",
+  "RC-9g (RV-12) the commit's counts and index on the safety limit's clock again (before its time is taken) (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    St.times.push([\"commit\", clockMs() - t0, Date.now() - w0]);\n    this.safeTurn(Date.now() - w0);\n    // ((RENDERCUT-2C) The drawn picture's entries by path (list.js indexPic)",
-  "    indexPic(this.pic);\n    this.countsReady();\n    St.times.push([\"commit\", clockMs() - t0, Date.now() - w0]);\n    this.safeTurn(Date.now() - w0);\n    // ((RENDERCUT-2C) The drawn picture's entries by path (list.js indexPic)"
+  "    St.times.push([\"commit\", clockMs() - t0, Date.now() - w0]);\n    run(() => this.safeTurn(Date.now() - w0));\n    // ((RENDERCUT-2C) The drawn picture's entries by path (list.js indexPic)",
+  "    indexPic(this.pic);\n    this.countsReady();\n    St.times.push([\"commit\", clockMs() - t0, Date.now() - w0]);\n    run(() => this.safeTurn(Date.now() - w0));\n    // ((RENDERCUT-2C) The drawn picture's entries by path (list.js indexPic)"
  ],
  [
   "RC-9h (RENDERCUT-2Cc, the review's issue 9) a closing copy keeps a cut render's mark naming it",

@@ -84,9 +84,9 @@
   "family: false, sizes: true"
  ],
  [
-  "MW1 a new picture not given to the flow (re-aimed to its line in FIX-2Cw5)",
+  "MW1 a new picture not given to the flow (re-aimed to its line in FIX-2Cw5) (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    try { this.flowTake(base, St.vis); } catch (err) { flowErr = err; }\n",
+  "    try { this.flowTake(base, St.vis); } catch (err) { flowErr ??= err; }\n",
   ""
  ],
  [

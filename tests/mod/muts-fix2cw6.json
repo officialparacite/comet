@@ -70,5 +70,23 @@
   "flow.js",
   "    if (r !== undefined && r.at >= now && r.at < at && at > r.t) { this.lit.set(p, { t: r.t, at }); this.relit.add(p); this.litN = (this.litN ?? 0) + 1; }\n",
   "    if (r !== undefined && r.at >= now && r.at < at && at > r.t) { this.lit.set(p, { t: r.t, at }); this.relit.add(p); }\n"
+ ],
+ [
+  "FXW6-12 (item 3) a step of the commit unguarded again: its throw leaves the rest undone and goes to the loop, which says comet couldn't draw the picture it drew (main.js stageCommit; inv2d 3d)",
+  "main.js",
+  "    const run = f => { try { f(); } catch (err) { flowErr ??= err; } };\n",
+  "    const run = f => f();\n"
+ ],
+ [
+  "FXW6-13 (item 3; named, survives) a step of a relayout's commit unguarded again (main.js relayCommit): no check plants a throw in a staged relayout's commit (inv2d 3d plants them in a picture's)",
+  "main.js",
+  "    const run = f => { try { f(); } catch (e) { err ??= e; } };\n",
+  "    const run = f => f();\n"
+ ],
+ [
+  "FXW6-14 (item 3; named, survives) the loop says comet couldn't draw the picture it drew again (main.js the loop's catch): no throw reaches it from a commit now (every step guarded, inv2d 3d), only from a stage before it, when the picture drawn is the one before",
+  "main.js",
+  "          if (this.pic === a.answer) { if (typeof cx?.timer?.after === \"function\") cx.timer.after(0, () => { throw err; }); this.paceFrom = answered; continue; }\n",
+  "\n"
  ]
 ]

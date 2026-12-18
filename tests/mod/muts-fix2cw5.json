@@ -84,15 +84,15 @@
   "LT.self = self !== null; LT.bt = -Infinity; LT.bp = best?.e?.path ?? null;\n"
  ],
  [
-  "FXW5-15 (item 3) the commit's flow take unguarded again: its throw leaves the commit half done, the chips as counted for the picture before (main.js stageCommit; inv2d 3c)",
+  "FXW5-15 (item 3) the commit's flow take unguarded again: its throw leaves the commit half done, the chips as counted for the picture before (main.js stageCommit; inv2d 3c) (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    try { this.flowTake(base, St.vis); } catch (err) { flowErr = err; }\n",
+  "    try { this.flowTake(base, St.vis); } catch (err) { flowErr ??= err; }\n",
   "    this.flowTake(base, St.vis);\n"
  ],
  [
-  "FXW5-16 (item 3) the flow's throw handed to the loop after the commit (its words, \"comet couldn't draw comet-core's newest picture\", over the picture drawn, and its 3 s wait; main.js stageCommit; inv2d 3c)",
+  "FXW5-16 (item 3) the flow's throw handed to the loop after the commit (its words, \"comet couldn't draw comet-core's newest picture\", over the picture drawn, and its 3 s wait; main.js stageCommit; inv2d 3c) (re-aimed to its line in FIX-2Cw6) (FIX-2Cw6, item 3: now an equivalent, named, must survive: the loop takes a throw after the commit that drew its picture as the picture drawn, its words and its wait left out, the throw to the log, as the commit's own timer)",
   "main.js",
-  "if (typeof cx?.timer?.after === \"function\") cx.timer.after(0, () => { throw e; }); else throw e; }\n",
-  "throw e; }\n"
+  "    if (flowErr !== null) { const e = flowErr; if (typeof cx?.timer?.after === \"function\") cx.timer.after(0, () => { throw e; }); else throw e; }\n",
+  "    if (flowErr !== null) { const e = flowErr; throw e; }\n"
  ]
 ]

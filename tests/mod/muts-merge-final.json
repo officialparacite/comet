@@ -6,9 +6,9 @@
   "    // ((M4) Whole Mac: a picture of another run, its track list asked once more: macRunOf.)\n"
  ],
  [
-  "MFN1 a picture's run never compared in Whole Mac (macRunOf not called)",
+  "MFN1 a picture's run never compared in Whole Mac (macRunOf not called) (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)\n    this.macRunOf(pic);",
+  "    // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)\n    run(() => this.macRunOf(pic));",
   "    // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)"
  ],
  [

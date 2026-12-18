@@ -1554,6 +1554,9 @@ export class Monitor {
           // A thrown null says out of memory here too (asError).)
           const why = shown(asError(err).message);
           if (Number.isFinite(Number(a.answer.seq))) { this.seq = Number(a.answer.seq); this.run = runOf(a.answer); }
+          // ((FIX-2Cw6, item 3; REV-FIX-2Cw5's Low) Not when the picture drawn is that answer (a throw after its commit put it
+          // in): no "the one before it" over it, no wait; the throw to Herdr's log.)
+          if (this.pic === a.answer) { if (typeof cx?.timer?.after === "function") cx.timer.after(0, () => { throw err; }); this.paceFrom = answered; continue; }
           this.fail({ code: "undrawable", message: why }, cx);
           if (this.pic) this.say(`comet couldn't draw comet-core's newest picture (${why}): this is the one before it`, cx);
           await idle(cx.sleep(3000), "sleep");
@@ -2002,17 +2005,21 @@ export class Monitor {
     const S = stageFrom(entriesOf(St.pic));
     const t0 = clockMs(), w0 = Date.now();
     stageSet(this, St);
-    this.alertsMoved();
-    this.flowTake(St.base, St.vis);
-    this.refresh(St.what, cx);
+    // ((FIX-2Cw6, item 3) As stageCommit's: each step whatever another throws, the first throw to Herdr's log after them.)
+    let err = null;
+    const run = f => { try { f(); } catch (e) { err ??= e; } };
+    run(() => this.alertsMoved());
+    run(() => this.flowTake(St.base, St.vis));
+    run(() => this.refresh(err !== null ? { top: true, map: true, insp: true, hint: true } : St.what, cx));
     St.times.push(["commit", clockMs() - t0, Date.now() - w0]);
-    this.safeTurn(Date.now() - w0);
+    run(() => this.safeTurn(Date.now() - w0));
     this.layWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
     // ((RENDERCUT-2C) The chips' counts here, off the commit's time (stageCommit's words).)
-    this.countsReady();
+    run(() => this.countsReady());
     // ((BUSY-2Cb) And the rows' own work for the layout: warmRows.)
-    this.warmRows();
-    if (S) stageTo(this.al, stageKey(St, "commit"), S);
+    run(() => this.warmRows());
+    if (S) run(() => stageTo(this.al, stageKey(St, "commit"), S));
+    if (err !== null) { const e = err; if (typeof cx?.timer?.after === "function") cx.timer.after(0, () => { throw e; }); else throw e; }
   }
   // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
   // gesture going on (the picture held, taken at its end: gestureOver). Null: nothing to take now. Else the stage record.
@@ -2173,25 +2180,31 @@ export class Monitor {
     const S = St.run !== undefined ? stageFrom(entriesOf(St.pic)) : null;
     const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;
     stageSet(this, St);
-    this.alertsMoved();
+    // ((FIX-2Cw6, item 3; REV-FIX-2Cw5's Low) Once the picture is in (stageSet), each step of the commit runs whatever another
+    // throws (RUN: the first throw kept, FLOWERR), and that throw goes on to Herdr's log after it (below). Only the flow's take
+    // was guarded so (FIX-2Cw5, item 3): a throw anywhere else went to the loop, whose words said for 6 s that comet couldn't
+    // draw the picture it had drawn ("this is the one before it"), no picture taken for 3 s, and the chips as last shown until a
+    // relayout (inv2d 3d plants one at each step).)
+    let flowErr = null;
+    const run = f => { try { f(); } catch (err) { flowErr ??= err; } };
+    run(() => this.alertsMoved());
     // ((FF) In tree mode the flow's cables and heads, and the new picture's ripples and sparks: flowTake ((M1) after the tree's
     // layout: a new picture in tree mode is laid out as a tree here too, treeLay, not as boxes until the next relayout).)
     // ((FIX-2Cw5, item 3; REV-FIX-2Cw4's Nit) A throw in it no longer leaves the commit half done: the rest runs (the parts drawn
     // again, the chips counted for the picture taken, the rows warmed) and the throw goes on to Herdr's log after it (below). A
     // review's own wrapper of the flow's take threw on his reel: the picture was in, the chips as counted for the picture before
     // for 8 frames, till the next relayout. The mod's own take threw nothing there; a fault in it would.)
-    let flowErr = null;
-    try { this.flowTake(base, St.vis); } catch (err) { flowErr = err; }
-    this.histTickSoon(cx);
+    try { this.flowTake(base, St.vis); } catch (err) { flowErr ??= err; }
+    run(() => this.histTickSoon(cx));
     // ((MERGE-2M2c2) A new picture taken (not the same one sent again after the engine's wait): a draw asked for. ((MOD-2C6,
     // REV-MERGE-2C-B's Nit) Here, as the refresh below asks it: the loop marked it once the staging chain returned, and the
     // chain runs on past the commit (a relayout's or a queued picture's stages), so the commit's render could come first
     // and the mark then wait for a render nothing asked: the next picture 3 s on read frameless and took the hidden path.)
-    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) this.drawWanted();
+    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) run(() => this.drawWanted());
     this.seq = Number(pic.seq) || 0;
     this.run = runOf(pic);
     // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)
-    this.macRunOf(pic);
+    run(() => this.macRunOf(pic));
     // ((MOD-2C1, REV-CRASH5 Low 5) A picture with a run drawn: its engine knows --run (one before E6 sends none), so a
     // refusal's mark ends. Kept, a blank after a rollback and a reinstall named no run for the copy's life (afterOf), and
     // the engine answered a whole picture where changes would do (~449 KB on his engine).)
@@ -2204,31 +2217,32 @@ export class Monitor {
     // (The mark just changed: a picture made before the engine read it doesn't turn it back.)
     if (pic.space && typeof pic.space.always === "boolean" && !(this.marked && Date.now() - this.marked < 2000)) this.always = pic.space.always;
     // (M2) The space's monitor closed elsewhere (space.open false); the folder shown gone; the folders to unfold.
-    this.nav.checkOpen(pic, cx);
-    this.nav.took(this.L, cx);
+    run(() => this.nav.checkOpen(pic, cx));
+    run(() => this.nav.took(this.L, cx));
     const before = St.before;
     // ((S2C) And what a relayout it took in draws again (picStaged: the top bar for one).)
     // ((SHOW-M8) The badge's seconds against what the bar drew last (lagDue): an answer at the same seq may have moved them.)
-    this.refresh({ top: !before || topKey(before) !== topKey(pic) || this.lagDue() || JSON.stringify(this.filters.bar()) !== St.bar || Boolean(St.what?.top), map: true, insp: true, hint: true }, cx);
+    // ((FIX-2Cw6, item 3) Every part when a step before threw: what it would have moved isn't known.)
+    run(() => this.refresh(flowErr !== null ? { top: true, map: true, insp: true, hint: true } : { top: !before || topKey(before) !== topKey(pic) || this.lagDue() || JSON.stringify(this.filters.bar()) !== St.bar || Boolean(St.what?.top), map: true, insp: true, hint: true }, cx));
     St.times.push(["commit", clockMs() - t0, Date.now() - w0]);
-    this.safeTurn(Date.now() - w0);
+    run(() => this.safeTurn(Date.now() - w0));
     // ((RENDERCUT-2C) The drawn picture's entries by path (list.js indexPic) and the chips' counts and the ⚠ chip's
     // (countsReady) made here, in the commit's turn, not by the first renders after it; after the commit's time is taken,
     // so the safety limit's clock and the pace read the commit as before, when this work was the renders' (counted, it
     // stepped the limit up on his reel: the hint line's "Safety limit" in rc2c-s1's b2-comet shot, none at 97ff15e3).)
-    indexPic(this.pic);
-    this.countsReady();
+    run(() => indexPic(this.pic));
+    run(() => this.countsReady());
     // ((BUSY-2Cb) And the rows' own work for the new layout, off the commit's time too: warmRows.)
-    this.warmRows();
+    run(() => this.warmRows());
     // ((S2A) Its whole work in wall time: whether the next one is taken in stages and paced; (S2C) its layout's (the
     // answer's reading and the begin left out), whether the next relayout is.)
     this.workWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
     this.layWas = St.times.reduce((a, t) => a + (t[0] === "parse" || t[0] === "begin" ? 0 : t[2] || 0), 0);
-    this.tookStages(St, cx);
-    if (S) stageTo(this.al, stageKey(St, "commit"), S);
+    run(() => this.tookStages(St, cx));
+    if (S) run(() => stageTo(this.al, stageKey(St, "commit"), S));
     // (The flow's throw told to Herdr's log in a turn of its own (a 0 ms timer throws it), the picture being drawn: thrown to the
     // loop, it said "comet couldn't draw comet-core's newest picture (…): this is the one before it" over the picture it drew
-    // here, and waited 3 s to ask again.)
+    // here, and waited 3 s to ask again.) ((FIX-2Cw6, item 3) Any step's.)
     if (flowErr !== null) { const e = flowErr; if (typeof cx?.timer?.after === "function") cx.timer.after(0, () => { throw e; }); else throw e; }
   }
   // ((S2A) A picture's stages to the safety limit's clock (tree mode): its longest stage (the answer's reading among them)

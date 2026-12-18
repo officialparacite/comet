@@ -192,10 +192,10 @@
   "\n"
  ],
  [
-  "S2C-5 a staged relayout's commit draws nothing again",
+  "S2C-5 a staged relayout's commit draws nothing again (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    this.flowTake(St.base, St.vis);\n    this.refresh(St.what, cx);\n",
-  "    this.flowTake(St.base, St.vis);\n"
+  "    run(() => this.flowTake(St.base, St.vis));\n    run(() => this.refresh(err !== null ? { top: true, map: true, insp: true, hint: true } : St.what, cx));\n",
+  "    run(() => this.flowTake(St.base, St.vis));\n"
  ],
  [
   "S2C-6 a relayout's tree stage moves the picture's clock (re-aimed MOD-2C3: spaceClock)",
