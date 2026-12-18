@@ -8,8 +8,8 @@
  [
   "FXW7-1 (item 1) no touch held: a folder takes a read its toucher's part still holds, as bee776f0 (main.js litTints HELD; inv2d 2k, busy2c 5 on his reel)",
   "main.js",
-  "      const t = Number(w[3]) || 0;\n      if (wt().get(key) > at) {\n",
-  "      const t = Number(w[3]) || 0;\n      if (wt().get(key) > at && false) {\n"
+  "      const t = Number(w[3]) || 0;\n      if (last(key) > at) {\n",
+  "      const t = Number(w[3]) || 0;\n      if (last(key) > at && false) {\n"
  ],
  [
   "FXW7-2 (item 1) comeUnder takes a held touch as come: a waiting folder's base a read no ripple carried (main.js litTints same; busy2c 5 on his reel, COMET_SUITE=busy2c.mjs COMET_REEL=<his reel> BUSY2C_FRAME=16; 2k misses it, a come light on w/'s list beating the base)",
@@ -58,5 +58,29 @@
   "main.js",
   "if (at === null) { const c = seen(p); at = c ? held(c.e, k0, c.at) : x.at; }",
   "if (at === null) { const c = seen(p); at = c ? c.at : x.at; }"
+ ],
+ [
+  "FXW7-10 (item 2) GRP lets go a light at another moment on the same row (main.js litTints; busy2c 5 on his reel drawn every 16 ms; inv2d misses it, no row there with two lights in flight at two moments)",
+  "main.js",
+  "if (g !== undefined && g.at === x.at && g.p < p && !TH.has(p)) continue;",
+  "if (g !== undefined && g.p < p && !TH.has(p)) continue;"
+ ],
+ [
+  "FXW7-11 (item 2) BPS empty: no folder waits for its colour's light (main.js litTints DUE; inv2d 2g)",
+  "main.js",
+  "if (r.kind === \"dir\" && typeof r.bp === \"string\") BPS.add(r.bp);",
+  "if (r.kind === \"dir\" && typeof r.bp === \"string\" && false) BPS.add(r.bp);"
+ ],
+ [
+  "FXW7-12 (item 2) LAST blind to the ripples on their way: HELD misses a ripple's parts (main.js litTints; inv2d 2k)",
+  "main.js",
+  "for (const r of F.ripples) { if (r.mid) continue; const a = lastOf(r);",
+  "for (const r of []) { if (r.mid) continue; const a = lastOf(r);"
+ ],
+ [
+  "FXW7-13 (item 2; named, survives: cost alone) the TH loop puts again what the main loop put (main.js litTints; the cap's work, not what's drawn)",
+  "main.js",
+  "        if (putP !== null && putP.has(p)) continue;\n",
+  "\n"
  ]
 ]

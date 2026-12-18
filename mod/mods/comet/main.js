@@ -68,7 +68,7 @@ import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry, kindsDone, litEntry, lensEntry, kindTimesOf } from "./lens.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, macKept, MAC_KEPT_PANE } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
-import { Flow, CABLES_MOST, rowFor, partLit, ownAt, alsoAt } from "./flow.js";
+import { Flow, CABLES_MOST, rowFor, partLit, ownAt, alsoAt, lastOf } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
 import { BAR_H, BAR_H_PANE, MENU_ROW_H, HINT_TEXT, moreMenuEl, chromeOf, topChipsRow, topChips, topKey as barKeyOf, lagSecs } from "./topbar.js";
 import { lookSizes, lookFit } from "./draw.js";
@@ -5693,15 +5693,25 @@ export class Monitor {
     // that has reached its folders stays at that time, never back at its touch's (a layout after its part came reads it there),
     // till its entry is touched again, or the take after makes another plan (no part holds it now, before that time), or its
     // Row life is long over.)
-    let W = null;
+    // ((FIX-2Cw7, item 2; REV-FIX-2Cw6's Low: litTints at the engine's cap) LAST(key): the last part still to come on row KEY (a
+    // wait, a light, a ripple's last part: flow.js lightWaits's, by the row's own maps and the few ripples, not a map of every
+    // waiting row made each time: the cap's 3,999 rows waiting for their cable's landing).)
+    let RL = null;
+    const last = key => {
+      if (RL === null) { RL = new Map(); for (const r of F.ripples) { if (r.mid) continue; const a = lastOf(r); if (a > now && !(RL.get(r.key) >= a)) RL.set(r.key, a); } }
+      const a = F.waiting.get(key), b = F.lights.get(key), c = RL.get(key);
+      let t = a > now ? a : -Infinity;
+      if (b > now && b > t) t = b;
+      return c > t ? c : t;
+    };
     const TH = this.tintHeld ??= new Map(), PO = new Map(), held = (e, key, at) => {
-      const h = TH.size ? TH.get(e?.path) : undefined, wt = () => W ??= F.lightWaits(now);
-      if (h === undefined && !(wt().get(key) > at)) return at;
+      const h = TH.size ? TH.get(e?.path) : undefined;
+      if (h === undefined && !(last(key) > at)) return at;
       let w = null;
       for (const v of e?.who ?? []) if (Array.isArray(v) && (!w || (Number(v[3]) || 0) > (Number(w[3]) || 0))) w = v;
       if (!w) return at;
       const t = Number(w[3]) || 0;
-      if (wt().get(key) > at) {
+      if (last(key) > at) {
         const id = String(w[0]);
         let m = PO.get(key), P;
         if (m === undefined) PO.set(key, m = new Map());
@@ -5718,8 +5728,13 @@ export class Monitor {
     // (DUE: each folder row whose colour's light is still to come, that light's time; BASE: the newest light come under it, its
     // lights' floor (REF) below.)
     let due = null, base = null;
+    // ((FIX-2Cw7, item 2) BPS: the paths folder rows' colours come from (bp), once a layout: the cap's 3,999 lights in flight
+    // walked up from their rows before.)
+    const BK = this.tintBps ??= new WeakMap();
+    let BPS = BK.get(L);
+    if (BPS === undefined) { BPS = new Set(); for (const r of L.rows ?? []) if (r.kind === "dir" && typeof r.bp === "string") BPS.add(r.bp); BK.set(L, BPS); }
     for (const [p, x] of lit) {
-      if (!(x.at > now)) continue;
+      if (!(x.at > now) || !BPS.has(p)) continue;
       const k0 = rowOf.get(p);
       if (k0 === undefined) continue;
       let at = null;
@@ -5736,7 +5751,7 @@ export class Monitor {
       // (An entry the flow lights as L read it: no light kept for it but its touch, or the one L took (none on its way since).)
       // ((FIX-2Cw7, item 1) Nor one whose row waits with its toucher's part still to come there (HELD): it lights with that part,
       // and goes on the lists below then (TH).)
-      const same = x => { const p = x.e.path, k = rowOf.get(p); if (k !== undefined && held(x.e, k, x.t) > x.t) return false; const l = lit.get(p); if (l === undefined && !F.litOld.has(p)) return true; if (l !== undefined && l.at > now) return false; const t0 = Number.isFinite(x.e.last) ? x.e.last : typeof x.e.gone === "number" ? x.e.gone : null; return t0 !== null && F.litRowOf(p, x.e, t0, floor) === x.t; };
+      const same = x => { const p = x.e.path, l = lit.get(p); if (l !== undefined && l.at > now) return false; const k = rowOf.get(p); if (k !== undefined && held(x.e, k, x.t) > x.t) return false; if (l === undefined && !F.litOld.has(p)) return true; const t0 = Number.isFinite(x.e.last) ? x.e.last : typeof x.e.gone === "number" ? x.e.gone : null; return t0 !== null && F.litRowOf(p, x.e, t0, floor) === x.t; };
       const memo = new Map();
       for (const q of due.keys()) { const c = comeUnder(L, q, same, now, memo), tn = c ? tintOf(c.e.path, c.e, c.t, rowOf.get(c.e.path) ?? q) : null; (base ??= new Map()).set(q, tn); }
     }
@@ -5773,6 +5788,8 @@ export class Monitor {
         l.splice(lo, 0, tn);
       }
     };
+    const grp = new Map();
+    let putP = null;
     for (const [p, x] of lit) {
       const key = rowOf.get(p), r0 = key === undefined ? undefined : R.get(key);
       // (A light the layout read is no later than its row's: most of them stop here.) ((FIX-2Cw6, item 1) Not one still in flight
@@ -5780,11 +5797,20 @@ export class Monitor {
       // truth2c 24's burst, eza's b1.txt lit 80 ms before b3.txt, cfg/'s colour, drawn by less's older light meanwhile.)
       const fly = due !== null && x.at > now;
       if (r0 === undefined || (!after(r0, x.at, p) && !fly)) continue;
+      // ((FIX-2Cw7, item 2; REV-FIX-2Cw6's Low: litTints at the engine's cap) One in flight on a row at the moment of one before it
+      // by name there (GRP: a process's cable landing, one ripple's parts) lights when that one does, held or not, so it beats
+      // nothing that one doesn't: let go before its entry is looked up (seen), unless an older touch's light is kept for it, it
+      // has a held touch's (TH) or a narrowed view's kinds may see it otherwise. The cap's 3,999 reads lit as their cable lands
+      // went through seen(), HELD and the walk, each, in every computation.)
+      const g = fly && lens === null && !F.litOld.has(p) ? grp.get(key) : undefined;
+      if (g !== undefined && g.at === x.at && g.p < p && !TH.has(p)) continue;
       const c = seen(p);
       if (c === null) continue;
       // ((FIX-2Cw7, item 1) Its light with its row's while that row waits for its toucher's part (HELD): the light AHEAD kept at its
       // cable's landing, one its own ripple brought while a later part of its process holds the row.)
       put(p, key, r0, c, held(c.e, key, c.at), fly);
+      if (fly && lens === null && !F.litOld.has(p) && (g === undefined || g.at !== x.at || p < g.p)) grp.set(key, { at: x.at, p });
+      (putP ??= new Set()).add(p);
     }
     // ((FIX-2Cw7, item 1) And each touch held now or lit so (TH), at its light: from then the folders above it take it (a read with
     // no light kept is in no list above, nor one whose kept light, an older touch's, the first filter above let go).)
@@ -5792,6 +5818,7 @@ export class Monitor {
       const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000;
       for (const [p, h] of TH) {
         if (h.at + life < now) { TH.delete(p); continue; }
+        if (putP !== null && putP.has(p)) continue;
         const key = rowOf.get(p), r0 = key === undefined ? undefined : R.get(key), c = r0 === undefined ? null : seen(p);
         if (c === null) { TH.delete(p); continue; }
         const at = held(c.e, key, c.at);

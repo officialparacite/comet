@@ -38,8 +38,8 @@
  [
   "FXW6-6 (item 1) the base taken from every entry, the ones the take re-lit too (tree.js comeUnder's SAME always: main.js litTints; inv2d 2h; re-aimed to its line in FIX-2Cw7)",
   "main.js",
-  "      const same = x => { const p = x.e.path, k = rowOf.get(p);",
-  "      const same = () => true, same0 = x => { const p = x.e.path, k = rowOf.get(p);"
+  "      const same = x => { const p = x.e.path, l = lit.get(p);",
+  "      const same = () => true, same0 = x => { const p = x.e.path, l = lit.get(p);"
  ],
  [
   "FXW6-7 (item 1) a node's best taken for its newest come one whatever its light (tree.js comeUnder; inv2d 2h)",
