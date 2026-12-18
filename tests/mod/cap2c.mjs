@@ -1795,7 +1795,7 @@ if (on()) {
   // it would close its space (its ✕ leaves it standing). (CAP-2Ck's rule kept it blank, its ✕ and @ list gone, until a pane
   // or tab joined its space: REV-CAP-2Ck's probe 48, still blank 300 s after his No.)
   {
-    const LONE = /^Closing it would close its space · Herdr didn't close this pane$/;
+    const LONE = /^Closing it would close its space · Herdr didn't close it$/;
     const w = await moverWorld();
     // ((FIX-2Cb) Herdr's rule is every host's now (stub.mjs newHost); this question is this check's own race. (FIX-2Cf,
     // REV-FIX-2Cb's Nit 2) For this one question, its reason in words: a second in this world fails.)
@@ -1855,7 +1855,7 @@ if (on()) {
   // w.fire, 47): a click then is his No and reaches no view, 5 s on (alone) or past SHUT_WAIT_MS (alone, the question still
   // open), and the pane stays blank until his next click. The stub handed the pane that click, the question still listed.)
   for (const how of ["with company", "alone in its space's only tab", "alone, the question still open past SHUT_WAIT_MS"]) {
-    const LONE = /^Closing it would close its space · Herdr didn't close this pane$/;
+    const LONE = /^Closing it would close its space · Herdr didn't close it$/;
     const w = await moverWorld(), at = `(j) ${how}`, lone = how.startsWith("alone"), late = how.includes("past");
     const click = async () => { w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 300, y: 300 }, modifiers: {} }); await S.settle(); S.draw(w.root); await S.settle(); };
     // (His click with the question open: his No, the click reaching no view.)
@@ -1917,10 +1917,11 @@ if (on()) {
     }
     await steps([w.root], 22);
     assert(!blank(w.root), `${at}: back (${words(w.root)})`);
-    const first = lone ? "Closing it would close its space" : "Its \u2715 closes it", said = `${first} \u00b7 Herdr didn't close this pane`;
+    // ((FIX-2Cv7, item 6) Alone, "Herdr didn't close it": whole at 540 px.)
+    const first = lone ? "Closing it would close its space" : "Its \u2715 closes it", said = `${first} \u00b7 Herdr didn't close ${lone ? "it" : "this pane"}`;
     assert.equal(w.monitor().note?.text, said, `${at}: its words, what closing does first`);
     const widths = lone
-      ? [[900, said], [560, said], [480, `${first} \u00b7 Herdr didn't clos\u2026`], [400, `${first} \u00b7 Herdr d\u2026`], [322, `${first}\u2026`]]
+      ? [[900, said], [560, said], [540, said], [480, `${first} \u00b7 Herdr didn't clos\u2026`], [400, `${first} \u00b7 Herdr d\u2026`], [322, `${first}\u2026`]]
       : [[560, said], [480, said], [400, `${first} \u00b7 Herdr didn't close this \u2026`], [320, `${first} \u00b7 Herdr didn't \u2026`]];
     for (const [width, drawn] of widths) {
       await w.resize(width, 700);
@@ -1940,7 +1941,7 @@ if (on()) {
   // at the world's 900 px (both whole). (The lone words stayed for the note's 6 s, its ✕ then closing it: probe N.)
   for (const how of ["alone in its space's only tab", "with company"]) {
     const w = await moverWorld(), m = w.monitor(), at = `(l) ${how}`, lone = how.startsWith("alone");
-    const ALONE = "Closing it would close its space \u00b7 Herdr didn't close this pane", COMPANY = "Its \u2715 closes it \u00b7 Herdr didn't close this pane";
+    const ALONE = "Closing it would close its space \u00b7 Herdr didn't close it", COMPANY = "Its \u2715 closes it \u00b7 Herdr didn't close this pane";
     const leave = ids => { for (let i = w.h.panes.length - 1; i >= 0; i--) if (ids.includes(w.h.panes[i].pane)) w.h.panes.splice(i, 1); };
     // (Its tab-mates gone: p1 from rift › 1, and rift › 2 with p9.)
     const aloneNow = () => { leave(["p1", "p9"]); w.h.spaces = w.h.spaces.map(s => s.id === RIFT ? { ...s, tabs: s.tabs.filter(t => t.id === "tb1") } : s); };

@@ -650,6 +650,10 @@ LIST_SUITES["muts-fix2cv-rows.json"] = "fix2cv.mjs"
 # it moved re-aimed: B2Y54, G4, FXE-34, FXE-37, FVR-1, FVP-1, FVP-3, FVS-8..10, G18, R2FE16, R2FE20, TK-76, TK-85, TK-104,
 # TK-105, TK-107, TK-114 and muts.json's 16.)
 LIST_SUITES["muts-fix2cv-ended.json"] = "fix2cv.mjs"
+# ((FIX-2Cv7, item 6; REV-FIX-2Cv6's Nits 10 and 11) The lone come-back words "… · Herdr didn't close it", whole at 540 px, and
+# clear() letting go of what the old view's cables carried (flow.js carried): fix2cv.mjs (FIX2CV_ONLY=carried,step). The
+# words' entries re-aimed: CAP2CM-8, FIX2CB-9, FIX2CB-10, FIX2CF-1, FIX2CF-2.)
+LIST_SUITES["muts-fix2cv-carried.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

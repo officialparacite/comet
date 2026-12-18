@@ -6198,8 +6198,10 @@ export class Monitor {
     return true;
   }
   // ((FIX-2Cg) The come-back words (shutBack, backNow): what its ✕ does, then that Herdr didn't close it. LONE: the pane is
-  // alone in its space's only tab (nav.js lone), so its ✕ leaves it standing (closeMine).)
-  backSaid(lone) { return `${lone ? "Closing it would close its space" : "Its \u2715 closes it"} \u00b7 Herdr didn't close this pane`; }
+  // alone in its space's only tab (nav.js lone), so its ✕ leaves it standing (closeMine).) ((FIX-2Cv7, item 6; REV-FIX-2Cv6's
+  // Nit 10) Alone, "Herdr didn't close it" (56 characters, whole at 540 px with some to spare): "… · Herdr didn't close this
+  // pane" (63) was drawn "…this p…" there.)
+  backSaid(lone) { return lone ? "Closing it would close its space \u00b7 Herdr didn't close it" : "Its \u2715 closes it \u00b7 Herdr didn't close this pane"; }
   // ((FIX-2Cg, REV-FIX-2Cf's probe N; the lead's call) The come-back note says only what's true for its whole NOTE_MS. What
   // its ✕ does follows the panes (closeMine leaves a pane alone in its space's only tab standing), and a terminal joining
   // its tab or its space while the note showed left "Closing it would close its space" for the rest of its 6 s, its ✕ then

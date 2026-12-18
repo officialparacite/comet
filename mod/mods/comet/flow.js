@@ -385,7 +385,9 @@ export class Flow {
     this.kl = {}; this.sid = undefined;
     this.drawnIds = undefined; this.drawnTk = undefined; this.takeIds = undefined; this.takeTk = undefined; this.turn = null;
     this.parked.clear(); this.parkedR = null; this.waitBy.clear(); this.lightBy.clear(); this.drawnKnown = null; this.handed = null; this.backT = null; this.litWas = null; this.drawnAt = undefined;
-    this.capOut.clear(); this.endSeen.clear(); this.freshRows = null;
+    // ((FIX-2Cv7, item 6; REV-FIX-2Cv6's Nit 11) And what the old view's cables carried: a process both views list, held back
+    // in the new one with no touch since, was left uncounted for touches its cable carried in the old one.)
+    this.capOut.clear(); this.endSeen.clear(); this.freshRows = null; this.carried.clear();
   }
   // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) Another space shown, or the shown one's picture gone (main.js follow, fail):
   // the layout taken and the picture it was of let go with the rest (clear), so nothing holds the old space's layout and

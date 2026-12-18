@@ -150,10 +150,14 @@
 //          and two 200 ms apart, ⚠ never falling. (9eed961d: 304 ms after ⚠ and the files Inspector.)
 //   ended  (the review's issues 8 and 9; the lead's call) A note that says how something stands ends when that changes (main.js
 //          say()'s STILL, noteLook): tracking stopped by another copy (also after a drop that pointed the pane at another
-//          space), tracking again, Row life changed from its limit, an alert after "No alerts since you last looked", a list
-//          that fits following again; a note held by a step comes back after the hold only with about a second left
-//          (NOTE_BACK_MS), one that fits beside the step's words stays; its state looked at only while the line and the view
-//          draw it. (9eed961d: the tracking note untrue for 2-3.4 s; answers back for 150 and 450 ms.)
+//          space), tracking again, Row life changed from its limit, an alert after "No alerts since you last looked"; "… ›
+//          Follow" on a list that fits answered as it stands; a note held by a step comes back after the hold only with about
+//          a second left (NOTE_BACK_MS), one that fits beside the step's words stays; its state looked at only while the line
+//          and the view draw it. (9eed961d: the tracking note untrue for 2-3.4 s; answers back for 150 and 450 ms.)
+// (Part FIX-2Cv7, item 6, Dec 18 2026)
+//   carried (the review's Nit 11) The flow's clear() lets go of what the old view's cables carried (flow.js carried), as it
+//          does capOut: a process both views list, held back in the new one with no touch since, counted in the +N while
+//          its cable would still be drawn with no cap. (b50ea78a: +1 at the take after the let-go, 0 from the next.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -614,7 +618,8 @@ async function dockedPane(width, o = {}) {
 }
 if (on("step")) {
   // (HOLD: the lead's 3 s, not the build's own constant.)
-  const W = main.SAFE_WORDS, NOTE_MS = main.NOTE_MS, HOLD = 3000, BACK = "Closing it would close its space \u00b7 Herdr didn't close this pane";
+  // ((FIX-2Cv7, item 6) The lone come-back words as main.js backSaid says them now: whole at 540 px.)
+  const W = main.SAFE_WORDS, NOTE_MS = main.NOTE_MS, HOLD = 3000, BACK = "Closing it would close its space \u00b7 Herdr didn't close it";
   const D = await import(modFile("draw"));
   const looks = w => ({ bar: text(w.byId("comet-hint")), ht: text(w.byId("hint-text")), amber: w.byId("hint-safety") ? text(w.byId("hint-safety")) : null });
   const built = n => !n ? "" : typeof n === "string" ? n : (n.kids ?? []).map(built).join("");
@@ -658,6 +663,12 @@ if (on("step")) {
   const seen = [];
   for (const px of [540, 565]) {
     const { w, m } = await dockedPane(px);
+    // ((FIX-2Cv7, item 6; REV-FIX-2Cv6's Nit 10) The pane's own lone come-back words (backSaid) are these, and at 540 px the
+    // drawn line holds them whole with three characters to spare (9eed961d's 63 were drawn "…this p…" there).)
+    if (px === 540) {
+      const spare = `${BACK}\u00b7\u00b7\u00b7`;
+      assert.deepEqual([m.backSaid(true), whole(m, BACK), whole(m, spare)], [BACK, BACK, spare], `(step) at 540 px the lone come-back words drawn whole with three characters to spare (backSaid ${JSON.stringify(m.backSaid(true))}; drawn ${JSON.stringify(whole(m, BACK))}, ${JSON.stringify(whole(m, spare))})`);
+    }
     seen.push(await run(w, m, `${px} px: on from off 1 s into a double-click's note`, 0, 1, null));
     seen.push(await run(w, m, `${px} px: step 1 to 2 1 s into a double-click's note`, 1, 2, null));
     seen.push(await run(w, m, `${px} px: step 2 back to 1 1 s into the come-back note`, 2, 1, BACK));
@@ -2482,6 +2493,65 @@ if (on("ended")) {
   for (const x of seen) console.log(`(ended) ${x.what}: ${JSON.stringify(String(x.words).slice(0, 50))}${x.at != null ? ` (changed at ${x.at} ms)` : ""}${x.off.length ? `; off: ${x.off.slice(0, 2).join("; ")} (${x.off.length})` : ""}`);
   assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 3).join("; ")}`), [], `(ended) a note that says how something stands gone from the frame after it changes, a note held by a step back after it only with a second or more left, and its state looked at only while it's drawn`);
   pass(`(ended) at ${W0} px the tracking note gone once another copy stopped the tracking (with a step and without, and after a drop that pointed the pane at another space), the untrack note once another copy tracked again, Row life's "the longest" once another copy set it shorter, "No alerts since you last looked" once an alert came; "… › Follow" on a list that fits answered as it stands; a double-click's answer back after a step's hold only with a second left, one that fits beside the step's words kept to its end; the looks at its state only while the line and the view draw it`);
+}
+
+// ---- carried: clear() lets the old view's carried touches go (FIX-2Cv7, item 6) ----
+// ((FIX-2Cv7, item 6; REV-FIX-2Cv6's Nit 11) ld reads obj/a.o alone at 0.09 s, its cable drawn (what it carries recorded:
+// flow.js carried); 64 cargos join at 0.5 s reading every picture, ld keeping its seat; at 1.0 s the flow lets its picture go
+// (flow.letGo, as main.js follow and fail do) and takes it again, every cable a newcomer: the cargos' newer touches take the
+// 64 places and ld is held back, with no touch since. Every frame from that take: the pill +1 till ld's rest plus GONE_MS
+// (3.39 s: its cable would still be drawn with no cap), +0 after; ld's cable drawn before the let-go and not after, its row
+// lit in its colour, 64 cables drawn. (b50ea78a: +1 at that take, 0 from the next, 100 ms on: the old view's carried touch
+// was kept, so ld counted as carried.))
+if (on("carried")) {
+  const CAP = FLm.CABLES_MOST, EVERY = 100, LD = "ld-1@1", FRAME = 16;
+  const HU = await import(modFile("hues"));
+  const walk = (n, out = []) => { if (!n || typeof n !== "object") return out; out.push(n); for (const k of n.kidsResolved ?? n.kids ?? []) walk(k, out); return out; };
+  const inColor = (el, c) => Boolean(el && c) && walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && v.toLowerCase().startsWith(String(c).toLowerCase()))));
+  const since = (pr, prev) => { pr._all = pr.places.slice(); pr.places = pr.places.filter(x => x[2] > prev); return pr; };
+  const picAll = (seq, at, procs) => {
+    const touched = new Map();
+    for (const pr of procs) { for (const [p, did, t] of pr._all ?? pr.places) { let L = touched.get(p); if (!L) touched.set(p, L = []); L.push([pr.id, did, 1, t]); } delete pr._all; }
+    const files = [...touched].map(([path, who]) => { who.sort((a, b) => b[3] - a[3]); return { path, did: who[0][1], last: who[0][3], who: who.slice(0, 3) }; });
+    return { comet: 1, kind: "picture", seq, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 3 }, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0 };
+  };
+  const w = await layoutOn(), m = w.monitor(), base = H().clock + 100, rel = (t = H().clock) => (t - base) / 1000;
+  const LR = base + 90, CARGO = 0.5, LETGO = 1.0, j0 = Math.round(CARGO * 1000 / EVERY);
+  // (Picture K at base + K * EVERY: ld, its one read at LR; from CARGO the 64 cargos, each reading at every picture.)
+  const look = k => {
+    const at = base + k * EVERY, prev = base + (k - 1) * EVERY, procs = [];
+    if (rel(at) >= CARGO) for (let c = 0; c < CAP; c++) procs.push(since(procOf(`k-${c}@1`, 100 + c, "cargo", null, base + CARGO * 1000 - 50, null, [...Array(k - j0 + 1).keys()].map(j => [`app/c${c}/a${(j0 + j) % 4}.rs`, "read", base + (j0 + j) * EVERY - 20]).slice(-10), at), prev));
+    const l = since(procOf(LD, 900, "ld", null, LR - 10, null, [["obj/a.o", "read", LR]], at), prev); l.argv = ["ld"]; l.argc = 1; procs.push(l);
+    return picAll(7000 + k, at, procs);
+  };
+  const rowEl = (t, path) => { const k = m.L?.rowOf?.get(path), r = k === undefined ? null : m.L.row?.get(k); return r ? t.all.find(n => S.idOf(n) === r.id) ?? null : null; };
+  const D = [], takes = [];
+  let next = 1, hooked = null, went = null;
+  while (rel() <= 4.5) {
+    while (next * EVERY / 1000 <= rel() && next <= 45) w.core.push(look(next++));
+    if (went === null && rel() >= LETGO) { S.call(w.root, "event", () => m.flow.letGo()); went = rel(); }
+    const F0 = m.flow;
+    if (F0 && hooked !== F0) { hooked = F0; const tk = F0.take.bind(F0); F0.take = (L, pic, now, o) => { const r = tk(L, pic, now, o); takes.push(rel(now)); return r; }; }
+    const t = await w.frame(FRAME), F = m.flow;
+    if (!F) continue;
+    const pr = (m.pic?.procs ?? []).find(p => p.id === LD) ?? null, pe = w.byId("flow-capped", t);
+    D.push({ t: rel(), n: pe ? Number(String(text(pe)).replace(/[^0-9]/g, "")) || 0 : 0, cable: F.byId?.has(LD) === true, lit: inColor(rowEl(t, "obj/a.o"), pr ? HU.procColor(pr) : null), placed: (F.cables ?? []).length });
+  }
+  noErrors(w);
+  const first = takes.find(x => went !== null && x >= went) ?? null, BOUND = (LR + 3000 + FLm.GONE_MS - base) / 1000, slack = (FRAME + 1) / 1000, off = [];
+  if (first === null) off.push("(the scene) no take after the let-go");
+  if (!D.some(d => d.t < (went ?? 0) && d.cable)) off.push("(the scene) ld's cable never drawn before the let-go");
+  for (const d of D) {
+    if (first === null || d.t <= first + slack) continue;
+    if (d.cable) { off.push(`(the scene) ld's cable drawn at ${d.t.toFixed(3)} s, after the let-go`); continue; }
+    if (d.t < BOUND - 0.05 && (!d.lit || d.placed < CAP)) off.push(`(the scene) at ${d.t.toFixed(3)} s ld's row ${d.lit ? "lit" : "not lit"}, ${d.placed} cables drawn`);
+    const want = d.t > BOUND ? 0 : 1;
+    if (d.n !== want && !(Math.abs(d.t - BOUND) <= slack)) off.push(`+${d.n}, not +${want}, at ${d.t.toFixed(3)} s`);
+  }
+  const ones = D.filter(d => first !== null && d.t > first && d.n === 1);
+  console.log(`(carried) the let-go at ${went?.toFixed(3)} s, its take at ${first?.toFixed(3)} s; the pill +1 from ${ones[0]?.t.toFixed(3)} s to ${ones.at(-1)?.t.toFixed(3)} s (ld's rest plus GONE_MS ${BOUND.toFixed(3)} s)`);
+  assert.deepEqual([...new Set(off)].slice(0, 6), [], `(carried) ld held back after the flow let its picture go and took it again: the pill +1 till ld's rest plus GONE_MS, its rows lit, then +0 (${off.length} frames off)`);
+  pass(`(carried) ld's cable drawn, the flow's picture let go and taken again with 64 cargos: ld held back with no touch since, the pill +1 from that take (${first?.toFixed(2)} s) to its rest plus GONE_MS (${BOUND.toFixed(2)} s), then gone: the old view's carried touch let go with clear()`);
 }
 
 console.log(`ALL ${passed} PASS`);
