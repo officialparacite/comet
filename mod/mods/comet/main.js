@@ -8107,7 +8107,16 @@ export class Monitor {
         const said = `Files: ${parts.join(", ")}`, order = [" \u00b7 alerts first, then newest", " \u00b7 alerts first"].find(o => [...said + o].length <= FILES_HEAD_WORDS) ?? "";
         return { text: said + order, click: null };
       }
-      case "files-list": return { text: `Files: every file the map shows (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
+      // ((FIX-2Cy6, item 5; REV-FIX-2Cy5's Low 8) Its files apart from the folders' rows (a process's listing of a folder:
+      // files.js dirsOf), as the head's hint names them: "every file the map shows (91)" stood beside the head's 90 when rg
+      // listed the busy folder itself. Whole at his widths (58 characters with 3,030 files and 12 folders: 540 px holds about
+      // 61).)
+      case "files-list": {
+        const d = it.dirs ?? 0, f = (it.n ?? 0) - d, parts = [];
+        if (f > 0 || d === 0) parts.push(`${num(f)} ${f === 1 ? "file" : "files"}`);
+        if (d > 0) parts.push(`${num(d)} ${d === 1 ? "folder" : "folders"}`);
+        return { text: `Files: the map's ${parts.join(" and ")} \u00b7 Scroll: more`, click: null };
+      }
       // ((R2F-c, E9) The budget's badge (the head's or the strip's): the numbers as the picture has them.)
       case "files-left": return { text: `comet-core sends the newest ${num(it.sent ?? 0)} touched files; ${num(it.n ?? 0)} older ones aren't shown`, click: null };
       // ((SHOW-M, show-contract.md §5) The held-back mark: each count over 0, a click opening Settings › Show ((MERGE-2M2d1)

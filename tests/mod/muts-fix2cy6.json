@@ -82,5 +82,17 @@
   "main.js",
   "if (!force && !RETURN_LAYOUTS.has(L)) this.foldsBack();",
   "if (!force) this.foldsBack();"
+ ],
+ [
+  "FX6-40 item 5: the files list's hover counts the folders' rows as files (c7633d40: \"every file the map shows (91)\" beside the head's 90)",
+  "files.js",
+  "kind: \"files-list\", n: rows.length, dirs }",
+  "kind: \"files-list\", n: rows.length, dirs: 0 }"
+ ],
+ [
+  "FX6-41 item 5: the folders not named in the files list's hint",
+  "main.js",
+  "        if (d > 0) parts.push(`${num(d)} ${d === 1 ? \"folder\" : \"folders\"}`);\n",
+  ""
  ]
 ]

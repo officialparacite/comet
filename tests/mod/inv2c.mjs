@@ -118,6 +118,8 @@
 // ((FIX-2Cy6, item 4; REV-FIX-2Cy5's issue 6, for the merge with fixo) 19's ways again with fixo's deadLaid mark planted (a
 //    layout read as of now without a return): no render reads a member of the row, each folded row worked out once a marked
 //    layout outside renders (c7633d40: 3,030 members inside renders in PLAIN); 23's wait judged so.)
+// ((FIX-2Cy6, item 5; REV-FIX-2Cy5's Low 8) 28. the files list's hint with a folder listed: its count the files listed, as the
+//    head's, the folder named apart, whole from 540 px (c7633d40: "every file the map shows (91)" beside the head's 90).)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -2063,6 +2065,56 @@ if (on(29)) {
     noErrors(w);
   }
   MP29.countsReady = cr29;
+}
+// ---- 28. (FIX-2Cy6, item 5) the files list's hint counts the files listed, the folders' rows named apart ------------------
+// (25's scene in comet's own layout: 60 nvim writes in src/bus (lit), then rg's 30 new reads into it and rg's listing of src/bus
+// itself (its own entry, a folder's row in the files Inspector). Once rg's light has landed, the hint line over the files list
+// at window widths 380, 540, 565, 754 and 900 px: its count of files is the rows listed less the folders' rows, the head's 90,
+// the folder named apart (1 folder), its words whole from 540 px (his docked panes are about 565 px on his Mac, 754 on his PC)
+// and cut at a space where cut. Dead boxes go and gray. c7633d40 (and b78d6904): "Files: every file the map shows (91)" beside
+// the head's 90 (files.js counted the folder's own row, as the strip did before FIX-2Cy5's item 7).)
+if (on(28)) {
+  const RG28 = "3@1/rg", num = x => Number(String(x ?? "").replaceAll(",", ""));
+  const pic28 = (T, seq, touches) => {
+    const list = [...touches].sort((a, b) => a[1][0] - b[1][0]), of = id => list.filter(([, x]) => x[2] === id);
+    const procs = [[NV, "nvim", 400, "w1:p1"], [RG28, "rg", 500, "w1:p3"]].filter(([id]) => of(id).length).map(([id, name, pid, terminal]) => { const l = of(id);
+      return proc(id, name, { pid, terminal, started: T0 - 300_000, at: l.at(-1)[0], trail: l.slice(-200).map(([q, x]) => [q, x[0]]), files: l.map(([q, x]) => [q, 1, x[0]]), places: l.map(([q, x]) => [q, x[1], x[0]]) }); });
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files: list.map(([q, [t, k, id, dir]]) => ({ path: q, ...(dir ? { folder: true } : {}), did: k, last: t, score: 1, who: [[id, k, 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  for (const dead of ["go", "gray"]) {
+    const w = await world({ pics: [], history: "off", size: [1800, 1100], shared: { layout: "comet", "comet.show.busy": false, "comet.dead": dead } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T1 = H().clock + 50, touches = new Map();
+    for (let i = 0; i < 60; i++) touches.set(`src/bus/f${String(i).padStart(3, "0")}.rs`, [T1 - 2500 + 30 * i, "write", NV]);
+    w.core.push(pic28(T1, 1, touches));
+    for (let t = 0; t < 2500; t += 50) await w.frame(50);
+    const T2 = H().clock + 50;
+    for (let i = 0; i < 30; i++) touches.set(`src/bus/g${String(i).padStart(3, "0")}.rs`, [T2 - 40 - (29 - i) * 25, "read", RG28]);
+    touches.set("src/bus", [T2 - 900, "read", RG28, true]);
+    w.core.push(pic28(T2, 2, touches));
+    for (let i = 0; i < 150 && !(m.pic?.seq === 2 && !m.flow?.lightWaits(m.flow.now).has("src/bus") && H().clock > T2 + 300); i++) await w.frame(16);
+    for (let i = 0; i < 10; i++) await w.frame(16);
+    const rows = m.F?.rows ?? [], dirs = rows.filter(r => r?.dir).length, files = rows.length - dirs;
+    const headN = (() => { const h = w.byId("files-head-words"), x = h ? /^([0-9,]+) live files?$/.exec(text(h).trim()) : null; return x ? num(x[1]) : null; })();
+    const said = [];
+    for (const Wd of [380, 540, 565, 754, 900]) {
+      await w.resize(Wd, 900); for (let i = 0; i < 4; i++) await w.frame(16);
+      const el = w.byId("files-list");
+      let s = null;
+      if (el) { w.fire(el, "on_hover", true); await w.frame(16); s = w.byId("hint-text") ? text(w.byId("hint-text")).trim() : null; w.fire(el, "on_hover", false); await w.frame(16); }
+      said.push({ W: Wd, s });
+    }
+    // (Its count of files: the first number; its folders: the number before "folder".)
+    const full = said.at(-1).s ?? "", nf = /([0-9][0-9,]*)/.exec(full), nd = /([0-9][0-9,]*) folders?\b/.exec(full);
+    const saysF = nf ? num(nf[1]) : null, saysD = nd ? num(nd[1]) : 0;
+    const whole = said.filter(x => x.W >= 540).every(x => x.s === full && !x.s.includes("\u2026"));
+    const cut = said.filter(x => x.s && x.s.endsWith("\u2026")), atSpace = cut.every(x => { const head = x.s.slice(0, -1); return full.startsWith(head) && /[\s,;:\u00b7]/.test(full[head.length] ?? " "); });
+    judge(full.startsWith("Files:") && saysF === files && saysF === headN && headN === 90 && dirs === 1 && saysD === dirs && whole && atSpace,
+      `28. Dead boxes ${dead}: the files list's hint counts the files listed apart from the folder's row ("${full}": ${saysF} as the head says, ${saysD} folder), whole from 540 px${cut.length ? `, cut at a space at 380 ("${cut[0].s}")` : ""}`,
+      `28. Dead boxes ${dead}: the files list's hint counts the files listed, the folders' rows named apart, as the head's hint does (files.js the list's hover: dirsOf; main.js "files-list"): ${JSON.stringify(said)}; the head ${headN} live, listed ${rows.length} (${dirs} folders' rows)`);
+    noErrors(w);
+  }
 }
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);
