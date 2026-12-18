@@ -50,7 +50,7 @@ import { snapped } from "./snap.js";
 import { notice, topBar, hintLine, inspector, inspectorIds, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
-import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf, REOPENED } from "./tree.js";
+import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf, REOPENED, comeUnder } from "./tree.js";
 import { listRows, listMeters, pillName, rowsWarm, rowsAt, turnLook, partsOf } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
 import { List, indexPic, BUILT_VIEWS, BUILT_MOST, picEntry, picProc, partAlive } from "./list.js";
@@ -5638,6 +5638,15 @@ export class Monitor {
   // past a still bar's row (the space's: its end is Infinity, where litEnds stops) to the root, as tree.js's best does. A row
   // draws the latest one come by then (life.js overOf, treedraw.js tintOf). Kept a layout and lights, as litEnds: worked out
   // in the turn that made the layout (warmRows), its renders reading it.)
+  // ((FIX-2Cw6, item 1; REV-FIX-2Cw5's Low: a folder coloured by a light still on its way) And a folder whose colour's own light
+  // (tree.js bp's, its best touch's) is still to come now: its ripple in flight when L was laid out (bt later than L's clock),
+  // or the take after L re-lit it (L read a new touch at its touch, the take lit it at its ripple's arrival). Its list then holds
+  // the newest light come under it as the flow lights things now (tree.js comeUnder: among the entries the flow lights as L read
+  // them; one the take re-lit is the flow's, below), and the flow's lights later than that one, so it draws the newest light that
+  // has come until its own comes (its DUE, kept on the list: life.js overOf). Before, the lights it took were only those later
+  // than bt: inv2d 2g's space row in cc's colour for 350 ms while kiro's read lit at the take was its newest light (cc's place 900
+  // ms on), and a folder of his reel in a process's colour while another's newer light had come and the first one's new touch
+  // was on its way (78 of 622 stale meter- and frame-frames; the other 544 the first kind).
   litTints(L) {
     const F = this.flow, lit = F?.lit, rowOf = L?.rowOf, R = L?.row;
     if (!lit?.size || !(rowOf instanceof Map) || !(R instanceof Map) || F.took !== L) return null;
@@ -5646,40 +5655,80 @@ export class Monitor {
     const pic = this.pic, lens = L.lens ?? null, floor = floorFor(L.floor, Number(L.now)), now = this.now();
     // (A before B: the later light, or the first path by name of two at once.)
     const over = (a, b) => a.at > b.at || (a.at === b.at && a.p < b.p);
-    let out = null;
-    for (const [p, x] of lit) {
-      const key = rowOf.get(p), r0 = key === undefined ? undefined : R.get(key);
-      // (A light the layout read is no later than its row's: most of them stop here.)
-      if (r0 === undefined || !(x.at > r0.bt)) continue;
-      const e0 = picEntry(pic, p), e = lens && e0 ? lensEntry(e0, lens) : e0, t0 = Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
-      if (!e || t0 === null || !(e.did || e.gone)) continue;
-      const at = F.litRowOf(p, e, t0, floor);
-      if (!(at > floor) || !(at > r0.bt)) continue;
+    // (Path P's entry as L's lens sees it, its newest touch and its row's light as the flow lights it now: flow.js litRowOf.)
+    const seen = p => { const e0 = picEntry(pic, p), e = lens && e0 ? lensEntry(e0, lens) : e0, t0 = Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null; return !e || t0 === null || !(e.did || e.gone) ? null : { e, t0, at: F.litRowOf(p, e, t0, floor) }; };
+    // (Light AT of path P's entry E (on row KEY) drawn: its last toucher and that one's colour (as tree.js colours a row), the
+    // entry's own kind, and whether it's a library's or a device's own folder entry (LIB: its own row half bright).)
+    const tintOf = (p, e, at, key) => {
       let w = null;
       for (const v of e.who ?? []) if (Array.isArray(v) && (!w || (Number(v[3]) || 0) > (Number(w[3]) || 0))) w = v;
       const pr = w ? picProc(pic, String(w[0])) : null;
-      if (!pr) continue;
-      // (LIB: a library read's or a device's own entry: its own row (KEY) half bright, as tree.js draws it.)
-      const tn = { at, p, key, by: pr.id, color: procColor(pr), did: ownKind(e), lib: Boolean(e.folder) && (e.library === true || e.device === true) }, come = at <= now;
+      return pr ? { at, p, key, by: pr.id, color: procColor(pr), did: ownKind(e), lib: Boolean(e.folder) && (e.library === true || e.device === true) } : null;
+    };
+    // (DUE: each folder row whose colour's light is still to come, that light's time; BASE: the newest light come under it, its
+    // lights' floor (REF) below.)
+    let due = null, base = null;
+    for (const [p, x] of lit) {
+      if (!(x.at > now)) continue;
+      const k0 = rowOf.get(p);
+      if (k0 === undefined) continue;
+      let at = null;
+      for (let q = k0; q != null; q = R.get(q)?.parent ?? null) {
+        const r = R.get(q);
+        if (!r || r.bp !== p) break;
+        if (r.kind !== "dir" || r.self || r.by == null) continue;
+        if (at === null) at = seen(p)?.at ?? x.at;
+        if (!(at > now)) break;
+        (due ??= new Map()).set(q, at);
+      }
+    }
+    if (due !== null) {
+      // (An entry the flow lights as L read it: no light kept for it but its touch, or the one L took (none on its way since).)
+      const same = x => { const p = x.e.path, l = lit.get(p); if (l === undefined && !F.litOld.has(p)) return true; if (l !== undefined && l.at > now) return false; const t0 = Number.isFinite(x.e.last) ? x.e.last : typeof x.e.gone === "number" ? x.e.gone : null; return t0 !== null && F.litRowOf(p, x.e, t0, floor) === x.t; };
+      const memo = new Map();
+      for (const q of due.keys()) { const c = comeUnder(L, q, same, now, memo), tn = c ? tintOf(c.e.path, c.e, c.t, rowOf.get(c.e.path) ?? q) : null; (base ??= new Map()).set(q, tn); }
+    }
+    const ref = r => base !== null && base.has(r.key) ? base.get(r.key)?.at ?? -Infinity : r.bt;
+    let out = null;
+    const listOf = q => { let l = (out ??= new Map()).get(q); if (!l) { out.set(q, l = []); if (due !== null && due.has(q)) l.due = due.get(q); } return l; };
+    for (const [p, x] of lit) {
+      const key = rowOf.get(p), r0 = key === undefined ? undefined : R.get(key);
+      // (A light the layout read is no later than its row's: most of them stop here.) ((FIX-2Cw6, item 1) Not one still in flight
+      // while a folder waits for its colour's light: the layout read it, so it's under that folder's bt, and it comes before:
+      // truth2c 24's burst, eza's b1.txt lit 80 ms before b3.txt, cfg/'s colour, drawn by less's older light meanwhile.)
+      const fly = due !== null && x.at > now;
+      if (r0 === undefined || (!(x.at > ref(r0)) && !fly)) continue;
+      const c = seen(p);
+      if (c === null) continue;
+      const at = c.at;
+      if (!(at > floor) || (!(at > ref(r0)) && !fly)) continue;
+      let tn = null;
+      const k0 = { at, p };
       for (let q = key; q != null; q = R.get(q)?.parent ?? null) {
         const r = R.get(q);
-        if (!r || !(at > r.bt)) break;
+        if (!r) break;
         if (r.kind !== "dir") continue;
-        let l = (out ??= new Map()).get(q);
-        if (!l) out.set(q, l = []);
+        if (!(at > ref(r))) break;
+        const come = at <= now, l = listOf(q);
         // (Its place: the first that doesn't beat it, by halves.)
         let lo = 0, hi = l.length;
-        while (lo < hi) { const mid = (lo + hi) >> 1; if (over(l[mid], tn)) lo = mid + 1; else hi = mid; }
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (over(l[mid], k0)) lo = mid + 1; else hi = mid; }
         // (Never the row's latest come, now or later: one at its time that beats it (the first path by name), or one come already
         // that beats it when it's come too. It's the same at every row above it reaches, so the walk ends.)
         const b = lo > 0 ? l[lo - 1] : null;
         if (b !== null && (b.at === at || (come && b.at <= now))) break;
+        if (tn === null && (tn = tintOf(p, c.e, at, key)) === null) break;
         // (Those it makes never the latest come let go: one at its time, and, come, those come already: one a row at most, so
         // a row's list holds one light a time (the ripples in flight, the cables landing, now): no growing with the paths.)
         if (come) { let j = lo; while (j < l.length && l[j].at > now) j++; l.length = j; }
         if (lo < l.length && l[lo].at === at) l.splice(lo, 1);
         l.splice(lo, 0, tn);
       }
+    }
+    // (Each row waiting for its colour's light: the newest light come under it last, unless one come later is on its list.)
+    if (base !== null) for (const [q, tn] of base) {
+      const l = listOf(q);
+      if (tn !== null && !l.some(x => x.at <= now)) l.push(tn);
     }
     M.set(L, { n: F.litN, out });
     return out;

@@ -1,9 +1,9 @@
 [
  [
-  "FXW5-0 comment only (must survive)",
+  "FXW5-0 comment only (must survive) (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    // (A light the layout read is no later than its row's: most of them stop here.)\n",
-  "    // (A light the layout read is no later than its row's:  most of them stop here.)\n"
+  "      // (A light the layout read is no later than its row's: most of them stop here.) ((FIX-2Cw6, item 1) Not one still in flight\n",
+  "      // (A light the layout read is no later than its row's:  most of them stop here.) ((FIX-2Cw6, item 1) Not one still in flight\n"
  ],
  [
   "FXW5-1 (item 1) no folder takes a light after its layout (main.js litTints answers nothing: e1ed3e1e's colours; inv2d 2a at 22, 2e)",
@@ -12,10 +12,10 @@
   "    if (true || !lit?.size || !(rowOf instanceof Map) || !(R instanceof Map) || F.took !== L) return null;\n"
  ],
  [
-  "FXW5-2 (item 1) the walk stops at a still bar's row (its end no time: the space's row), as litEnds does (the review's warning; main.js litTints; inv2d 2a at 22)",
+  "FXW5-2 (item 1) the walk stops at a still bar's row (its end no time: the space's row), as litEnds does (the review's warning; main.js litTints; inv2d 2a at 22) (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "        if (!r || !(at > r.bt)) break;\n",
-  "        if (!r || !(at > r.bt) || !Number.isFinite(Number(r.ends))) break;\n"
+  "        if (!(at > ref(r))) break;\n",
+  "        if (!(at > ref(r)) || !Number.isFinite(Number(r.ends))) break;\n"
  ],
  [
   "FXW5-3 (item 1) two lights at once not told apart by path (tree.js beats: `~` took kiro's read, the layout rg's; main.js litTints; inv2d 2a)",
@@ -48,10 +48,10 @@
   "    return listLightEl(r, b, this.geo())"
  ],
  [
-  "FXW5-6 (item 1) a row whose end is no time (the space's row, `~` above it) at its layout's level after a light at the take (life.js lifeOf; inv2d 2a at 22)",
+  "FXW5-6 (item 1) a row whose end is no time (the space's row, `~` above it) at its layout's level after a light at the take (life.js lifeOf; inv2d 2a at 22) (re-aimed to its line in FIX-2Cw6)",
   "life.js",
-  "  const ov = timed && !waits && !(u?.aged > 0) && !Number.isFinite(e1) ? overOf(u, r) : null, e1x = ov ? ov.at + u.life : e1;\n",
-  "  const ov = null, e1x = e1;\n"
+  "  const ov0 = timed && !waits && !(u?.aged > 0) && !Number.isFinite(e1) ? overOf(u, r) : null, ov = ov0 !== null && ov0.at > r.bt ? ov0 : null, e1x = ov ? ov.at + u.life : e1;\n",
+  "  const ov0 = null, ov = null, e1x = e1;\n"
  ],
  [
   "FXW5-7 (item 1) a lit row's level a second on from each render's now again (POLISH-2Cg's rule: it falls from the light while a layout made then holds it; life.js lifeOf; inv2d 2a at 22)",
@@ -72,16 +72,16 @@
   "    if (false && ov !== null && !wait && Number.isFinite(end) && ov.at + lifeMs > end) end = ov.at + lifeMs;\n"
  ],
  [
-  "FXW5-10 (item 1) a staged layout keeps a drawn row whose colour's light moved (tree.js sameButTimes without bt; survives: that row's light can only have moved later by a light the flow kept, which is then its own latest come one in litTints, the same toucher and kind: no tint, so nothing drawn differs)",
+  "FXW5-10 (item 1) a staged layout keeps a drawn row whose colour's light moved (tree.js sameButTimes without bt; survives: that row's light can only have moved later by a light the flow kept, which is then its own latest come one in litTints, the same toucher and kind: no tint, so nothing drawn differs) (re-aimed to its line in FIX-2Cw6)",
   "tree.js",
-  "&& o.live === lt.live && o.bt === lt.bt && o.bold",
-  "&& o.live === lt.live && o.bold"
+  "&& o.live === lt.live && o.bt === lt.bt && o.bp === lt.bp && o.bold",
+  "&& o.live === lt.live && o.bp === lt.bp && o.bold"
  ],
  [
-  "FXW5-11 (item 1) a row's colour's light not kept (tree.js lightOf: every light after the layout a candidate, the layout's own colour's light no bar)",
+  "FXW5-11 (item 1) a row's colour's light not kept (tree.js lightOf: every light after the layout a candidate, the layout's own colour's light no bar) (re-aimed to its line in FIX-2Cw6)",
   "tree.js",
-  "LT.self = self !== null; LT.bt = best?.t ?? -Infinity;\n",
-  "LT.self = self !== null; LT.bt = -Infinity;\n"
+  "LT.self = self !== null; LT.bt = best?.t ?? -Infinity; LT.bp = best?.e?.path ?? null;\n",
+  "LT.self = self !== null; LT.bt = -Infinity; LT.bp = best?.e?.path ?? null;\n"
  ],
  [
   "FXW5-15 (item 3) the commit's flow take unguarded again: its throw leaves the commit half done, the chips as counted for the picture before (main.js stageCommit; inv2d 3c)",

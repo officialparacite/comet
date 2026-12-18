@@ -432,6 +432,10 @@ function colourAt(view, clock) {
     if (id === null) continue;
     const lt = F.litOf(e.path, t);
     if (!(lt <= clock)) continue;
+    // ((FIX-2Cw6, item 1) A light of a row the flow still holds as waiting (main.js rowsWait, as the last render read it) isn't
+    // drawn yet: the frame its row lights draws it first, then the folders above it take its colour (2g: gen/f0.c's ripple
+    // arriving at a frame's own moment, its row still held at that frame's render). The rule names the newest drawn light.)
+    if (m.rowsWait?.has?.(L.rowOf.get(e.path))) continue;
     for (let q = L.rowOf.get(e.path); q != null; q = L.row.get(q)?.parent ?? null) { const b = best.get(q); if (!b || lt > b.lt || (lt === b.lt && e.path < b.p)) best.set(q, { lt, id, p: e.path }); }
   }
   let bad = false;
@@ -620,6 +624,74 @@ if (on(2, "f")) {
   assert(big.lit >= 300 && LT.length >= 2 && big.ahead >= 299, `(2f: the scene: ${LT.length} lists worked out, at most ${big.lit} lights, ${big.ahead} of them still to come)`);
   assert(dup === 0 && most <= 4, `2f: a row's lights after its layout one a moment: ${dup} at a moment held twice, a list of ${most} at most (${LT.length} worked out, the most lights ${big.lit})`);
   pass(`2f. a process born with 300 reads lit as its cable lands: ${LT.length} times the folders' lights worked out over up to ${big.lit} lights (${big.ahead} still to come), every row's list ${most} long at most (one a moment), ${Math.max(...LT.map(x => x.ms)).toFixed(2)} ms at most in node; every frame's colours as its rows' newest lights'`);
+}
+// ---- 2g. ((FIX-2Cw6, item 1; REV-FIX-2Cw5's Low) A folder whose colour's light is still on its way: 2f's scene, cc's first place
+// cc/early.c (outside gen/) at its first touch and its second, gen/f0.c, 900 ms later (the review's built case): cc's cable
+// lands at +600 from its birth, early.c lights 400 ms on, gen/f0.c's ripple starts 900 ms after the landing. From then on the
+// space row's colour comes from gen/f0.c's light, still to come, while kiro's read lit at each take (flow.js AT_ONCE) comes
+// first: every frame's colours as 2e's (colourAt). 66c621c0 drew the space row's meter in cc's colour for 350 ms while kiro's
+// read was its newest light (litTints took only lights later than the row's bt, the one still to come).
+if (on(2, "g")) {
+  const CC = "cc-2@1", born = T0 + 3 * 500 - 50 - 900, tc = i => born + 10 + (i === 0 ? 900 : i % 30);
+  const gen = k => { const p = lookPic(k); if (k >= 3) { p.procs.push({ ...PROC, id: CC, pid: 300, name: "cc", argv: ["cc"], argc: 1, parent: "k-0@1", running: true, started: born, ended: null, count: 1, at: "gen/f0.c", places: k === 3 ? [["cc/early.c", "read", born + 10], ["gen/f0.c", "read", tc(0)]] : [], files: [["cc/early.c", 1, born + 10], ...Array.from({ length: 300 }, (_, i) => [`gen/f${i}.c`, 1, tc(i)])] }); p.files.push({ path: "cc/early.c", did: "read", last: born + 10, who: [[CC, "read", 1, born + 10]] }); for (let i = 0; i < 300; i++) p.files.push({ path: `gen/f${i}.c`, did: "read", last: tc(i), who: [[CC, "read", 1, tc(i)]] }); } return p; };
+  const P0 = gen(0), w = await paneWorld(spaceOf(SPL), P0, { values: { "comet.rowlife": 10 } }), frames = [];
+  const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
+  const look = framer(w, pane, frames);
+  const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); };
+  try {
+    await fr(); await w.resize(700, 800); await fr(200);
+    for (let k = 1; k <= 10; k++) {
+      const p = gen(k);
+      await fr(Math.max(0, p.at - w.h.clock));
+      if (k === 3) { REC = true; COLOUR.way = "2g"; }
+      w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
+      for (let i = 0; i < 9; i++) await fr(50);
+    }
+  } finally { REC = false; COLOUR.way = null; }
+  noErrors(w);
+  const nm = colourSeen("2g"), bad = colourSaid("2g"), sp = (pane.monitor.L?.rows ?? []).find(r => r.space != null);
+  assert(nm >= 100 && sp, `(2g: the scene: ${nm} meter-frames looked at, the space row ${sp ? "a row" : "none"})`);
+  assert(bad === null, `2g: a folder whose colour's light is on its way, another process's light come first: ${bad}`);
+  pass(`2g. cc's second place 900 ms after its first (the space row's colour from a light still on its way, kiro's read lit at each take before it): ${nm} meter-frames over ${frames.length} frames, every one in the colour of the toucher of its row's newest light`);
+}
+// ---- 2h. ((FIX-2Cw6, item 1; the review's 78 untraced stale colours on his reel, traced) A folder whose colour's light the take
+// re-lit after its layout read it at its touch: dd (born at picture 3) reads mix/a.rs (its place: lit as its ripple arrives),
+// rg reads mix/b.o at picture 6 (in its files with no place: lit at that take, flow.js AT_ONCE), and dd's new place mix/c.rs
+// at picture 8, 100 ms before that picture: its layout reads c.rs at its touch, the newest light under mix/, and the take lights
+// it as its ripple arrives. Meanwhile rg's read is mix/'s newest light that has come, and dd's earlier row keeps mix/ from being
+// held as last drawn (main.js lookWaits: a row lit by dd under it). Every frame's colours as 2e's (colourAt). 66c621c0 drew
+// mix/ in dd's colour while rg's read was its newest light.
+if (on(2, "h")) {
+  const DD = "dd-3@1", born = T0 + 3 * 500 - 120, ta = born + 20, tb = T0 + 6 * 500 - 150, tcc = T0 + 8 * 500 - 100;
+  const mixPic = k => {
+    const p = lookPic(k);
+    if (k < 3) return p;
+    const places = k === 3 ? [["mix/a.rs", "read", ta]] : k === 8 ? [["mix/c.rs", "read", tcc]] : [], files = [["mix/a.rs", 1, ta], ...(k >= 8 ? [["mix/c.rs", 1, tcc]] : [])];
+    p.procs.push({ ...PROC, id: DD, pid: 400, name: "dd", argv: ["dd"], argc: 1, parent: "k-0@1", running: true, started: born, ended: null, count: 1, at: k >= 8 ? "mix/c.rs" : "mix/a.rs", places, files });
+    p.files.push({ path: "mix/a.rs", did: "read", last: ta, who: [[DD, "read", 1, ta]] });
+    if (k >= 8) p.files.push({ path: "mix/c.rs", did: "read", last: tcc, who: [[DD, "read", 1, tcc]] });
+    if (k >= 6) { p.files.push({ path: "mix/b.o", did: "read", last: tb, who: [["rg-1@1", "read", 1, tb]] }); p.procs[1].files.push(["mix/b.o", 1, tb]); }
+    return p;
+  };
+  const P0 = mixPic(0), w = await paneWorld(spaceOf(SPL), P0, { values: { "comet.rowlife": 10 } }), frames = [];
+  const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
+  const look = framer(w, pane, frames);
+  const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); };
+  try {
+    await fr(); await w.resize(700, 800); await fr(200);
+    for (let k = 1; k <= 11; k++) {
+      const p = mixPic(k);
+      await fr(Math.max(0, p.at - w.h.clock));
+      if (k === 5) { REC = true; COLOUR.way = "2h"; }
+      w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
+      for (let i = 0; i < 9; i++) await fr(50);
+    }
+  } finally { REC = false; COLOUR.way = null; }
+  noErrors(w);
+  const L = pane.monitor.L, mx = (L?.rows ?? []).find(r => r.kind === "dir" && r.name === "mix") ?? null, nf = colourSeen("2h", "folders"), nm = colourSeen("2h"), bad = colourSaid("2h");
+  assert(mx && mx.by === DD && nm >= 100 && nf >= 50, `(2h: the scene: mix/ ${mx ? `a row by ${mx.by}` : "no row"}, ${nm} meter-frames and ${nf} folder-frames looked at)`);
+  assert(bad === null, `2h: a folder whose colour's light the take re-lit, another process's light its newest come: ${bad}`);
+  pass(`2h. a folder whose newest touch the take lit at its ripple's arrival after its layout read it at its touch, another process's light its newest come meanwhile: ${nm} meter-frames and ${nf} folder-frames over ${frames.length} frames, every one in the colour of the toucher of its row's newest light`);
 }
 // ---- 2d. A jump's chain cut after its first stage (its visible set made: its change log against the picture before) and
 // undone (cutOff: the drawn picture laid out again, its visible pass feeding it again; a whole picture asked): the next picture

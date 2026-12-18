@@ -112,6 +112,36 @@ export function settleTimes(L) {
   for (let j = 0; j < t.length; j += 5) { const r = rows[t[j]]; r.ticks = t[j + 1]; r.meter = t[j + 2]; r.goal = t[j + 3]; r.ends = t[j + 4]; }
   COW.settled += t.length / 5;
 }
+/** ((FIX-2Cw6, item 1; REV-FIX-2Cw5's Low: a folder coloured by a light still on its way) Row KEY of tree layout L: its newest
+ * entry by its light as L read it (the row's own rule, beats: the later light, the first path by name between two at once)
+ * among the entries whose light has come by NOW and that the flow lights as L read it (SAME(x): no take re-lit it since), as
+ * {t, e} (its light and entry), or null. A folder's colour is its best entry's toucher's (lightOf's `by`, `bp` its path); when
+ * that one's light is still to come (its ripple in flight, or re-lit at the take after L read it at its touch: main.js
+ * litTints), this is the newest light that has come under it, the one drawn till then. A node whose best answers itself (come,
+ * as read); one whose best doesn't is looked into, its entries and its folders, each node once a call (M). Null as well when
+ * L's nodes have moved on since (a layout made after it, or one under way): they're the index's, kept from layout to layout. */
+export function comeUnder(L, key, same, now, M = new Map()) {
+  const r = L?.row?.get?.(key), nodes = L?.nodes;
+  if (!r || typeof r.real !== "string" || !(nodes instanceof Map) || nodes.busy || typeof same !== "function") return null;
+  if (L.ix ? L.ix.lay !== L.lid : false) return null;
+  const n0 = nodes.get(r.real);
+  if (!n0 || (!L.ix && n0.g !== L.gen)) return null;
+  const tOf = x => x.t ?? 0, beats = (x, b) => tOf(x) > tOf(b) || (tOf(x) === tOf(b) && x.e.path < b.e.path);
+  const ok = x => Boolean(x.e?.did || x.e?.gone) && tOf(x) <= now && same(x);
+  const walk = n => {
+    const b = n.best;
+    if (!b) return null;
+    if (ok(b)) return b;
+    if (M.has(n)) return M.get(n);
+    let c = null;
+    for (const x of n.items) if ((!c || beats(x, c)) && ok(x)) c = x;
+    for (const k of n.kids) { const y = walk(k); if (y && (!c || beats(y, c))) c = y; }
+    M.set(n, c);
+    return c;
+  };
+  const x = walk(n0);
+  return x ? { t: tOf(x), e: x.e } : null;
+}
 /** The nodes of NODES that needn't stay (STAYS(n) false) and that nothing staying is under: let go, deepest first (a node
  * never goes while a node of the map sits under it, so a folder found again is the one its places point to). TOP stays.
  * How many went. */
@@ -1491,12 +1521,15 @@ export function treeLayout(pic, o = {}) {
   // sameButTimes, timesLater): ~2,900 objects of 17 fields a busy layout before. GRAY undefined: the row's own.)
   // ((FIX-2Cw5, item 1) BT: the light of the touch the row's colour and kind come from (BEST's, by its light as this layout read
   // it), -Infinity without one: main.js litTints colours a row by a light the flow took after it once that one is later.)
-  const LT = { by: null, color: null, sensIn: false, did: null, gone: null, sens: false, lib: false, gray: undefined, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity, self: false, bt: -Infinity };
+  // ((FIX-2Cw6, item 1) BP: that touch's path (null without one): while the flow lights it later than now (its ripple in flight,
+  // or re-lit at the take after this layout read it at its touch), main.js litTints draws the newest light come under the row
+  // (comeUnder) till it comes.)
+  const LT = { by: null, color: null, sensIn: false, did: null, gone: null, sens: false, lib: false, gray: undefined, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity, self: false, bt: -Infinity, bp: null };
   const lightOf = r => {
     const ns = r.node ? [r.node] : r.gnodes ?? (r.kind === "more" ? [] : null);
     if (!ns) {
       LT.by = null; LT.color = null; LT.sensIn = false; LT.did = null; LT.gone = null; LT.sens = false; LT.lib = false; LT.gray = undefined; LT.ticks = 0; LT.meter = 0; LT.goal = 0;
-      LT.dead = false; LT.held = false; LT.unlit = false; LT.last = null; LT.live = false; LT.ends = Infinity; LT.self = false; LT.bt = -Infinity;
+      LT.dead = false; LT.held = false; LT.unlit = false; LT.last = null; LT.live = false; LT.ends = Infinity; LT.self = false; LT.bt = -Infinity; LT.bp = null;
       return LT;
     }
     let live = false, newest = -Infinity, best = null, allHeld = ns.length > 0, isLit = !lit;
@@ -1544,7 +1577,7 @@ export function treeLayout(pic, o = {}) {
     LT.by = off ? null : pr?.id ?? null; LT.color = off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null; LT.sensIn = sensIn; LT.did = off ? null : be ? ownKind(be) : null;
     LT.gone = own?.e?.gone ?? null; LT.sens = sens && !past; LT.lib = lib; LT.gray = Boolean(r.gray) || past;
     LT.ticks = live ? Math.ceil(left / 1000) : 0; LT.meter = meter; LT.goal = live ? Math.max(0, (left - 1000) / life) : 0; LT.dead = false; LT.held = !live && allHeld; LT.unlit = !isLit; LT.last = lastOf(be);
-    LT.live = live; LT.ends = live && (!always || self) ? now + left : Infinity; LT.self = self !== null; LT.bt = best?.t ?? -Infinity;
+    LT.live = live; LT.ends = live && (!always || self) ? now + left : Infinity; LT.self = self !== null; LT.bt = best?.t ?? -Infinity; LT.bp = best?.e?.path ?? null;
     return LT;
   };
   // ---- the rows at their places (L2 places them on screen; these are the drawing's world places until then), every
@@ -1595,7 +1628,7 @@ export function treeLayout(pic, o = {}) {
     o.depth = d.depth; o.kind = d.kind; o.name = name; o.open = isOpen; o.canOpen = d.kind === "dir" && !d.busy; o.folded = d.folded; o.group = d.group; o.members = d.members;
     o.gray = lt.gray ?? d.gray; o.manual = d.manual; o.listed = d.listed; o.busy = d.busy; o.chain = d.chain; o.space = d.space; o.pinned = d.pinned; o.more = d.more ?? 0; o.closed = Boolean(d.closed);
     o.by = lt.by; o.color = lt.color; o.sensIn = lt.sensIn; o.did = lt.did; o.gone = lt.gone; o.sens = lt.sens; o.lib = lt.lib; o.ticks = lt.ticks; o.meter = lt.meter; o.goal = lt.goal; o.dead = lt.dead;
-    o.held = lt.held; o.unlit = lt.unlit; o.last = lt.last; o.live = lt.live; o.ends = lt.ends; o.self = lt.self; o.bt = lt.bt;
+    o.held = lt.held; o.unlit = lt.unlit; o.last = lt.last; o.live = lt.live; o.ends = lt.ends; o.self = lt.self; o.bt = lt.bt; o.bp = lt.bp;
     o.bold = d.depth === 0; o.engine = Boolean(d.node?.engine); o.parent = d.parent; o.x = x; o.y = y; o.w = w; o.h = ROW_H;
     o.inp = { x, y: y + ROW_H / 2 }; o.out = { x: RX, y: y + ROW_H / 2 }; o.guideX = d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN;
     return o;
@@ -1650,7 +1683,7 @@ export function treeLayout(pic, o = {}) {
       && o.manual === d.manual && o.listed === d.listed && o.busy === d.busy && o.chain === d.chain && o.space === d.space && o.pinned === d.pinned
       && o.more === (d.more ?? 0) && o.closed === Boolean(d.closed) && o.by === lt.by && o.color === lt.color && o.sensIn === lt.sensIn && o.did === lt.did
       && o.gone === lt.gone && o.sens === lt.sens && o.lib === lt.lib && o.dead === lt.dead && o.held === lt.held && o.unlit === lt.unlit && o.last === lt.last
-      && o.live === lt.live && o.bt === lt.bt && o.bold === (d.depth === 0) && o.engine === Boolean(d.node?.engine) && o.parent === d.parent && o.x === x && o.y === yy && o.w === w
+      && o.live === lt.live && o.bt === lt.bt && o.bp === lt.bp && o.bold === (d.depth === 0) && o.engine === Boolean(d.node?.engine) && o.parent === d.parent && o.x === x && o.y === yy && o.w === w
       && o.h === ROW_H && o.guideX === (d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN) && o.inp?.x === x && o.inp.y === mid && o.out?.x === RX && o.out.y === mid;
   };
   // ((LAYOUT-2C3) Whether kept row O is what rowFill would make it from D, NAME, IS_OPEN, X, Y, W but for its light and its

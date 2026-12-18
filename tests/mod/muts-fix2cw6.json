@@ -1,0 +1,62 @@
+[
+ [
+  "FXW6-0 comment only (must survive)",
+  "main.js",
+  "    // (Each row waiting for its colour's light: the newest light come under it last, unless one come later is on its list.)\n",
+  "    // (Each row waiting for its colour's light:  the newest light come under it last, unless one come later is on its list.)\n"
+ ],
+ [
+  "FXW6-1 (item 1) no folder waits for its colour's light: lights later than its bt alone, as 66c621c0 (main.js litTints; inv2d 2g, 2h)",
+  "main.js",
+  "    if (due !== null) {\n      // (An entry the flow lights as L read it",
+  "    if (due !== null && (due = null)) {\n      // (An entry the flow lights as L read it"
+ ],
+ [
+  "FXW6-2 (item 1) a row whose colour's light was on its way when its layout was made only, not one the take re-lit (main.js litTints; inv2d 2h)",
+  "main.js",
+  "        if (at === null) at = seen(p)?.at ?? x.at;\n",
+  "        if (at === null) at = r.bt > Number(L.now) ? seen(p)?.at ?? x.at : now;\n"
+ ],
+ [
+  "FXW6-3 (item 1) no base: the newest light come under a waiting row left out, the flow's later lights alone (main.js litTints; inv2d 2h)",
+  "main.js",
+  "      if (tn !== null && !l.some(x => x.at <= now)) l.push(tn);\n",
+  "      if (false && tn !== null && !l.some(x => x.at <= now)) l.push(tn);\n"
+ ],
+ [
+  "FXW6-4 (item 1) a waiting row's due not kept on its list: drawn by an older light once that one comes, as before (life.js overOf; inv2d 2g, 2h)",
+  "main.js",
+  "if (due !== null && due.has(q)) l.due = due.get(q); }",
+  "if (false && due !== null && due.has(q)) l.due = due.get(q); }"
+ ],
+ [
+  "FXW6-5 (item 1) an equivalent (named; must survive): once its own light has come, an older light drawn still (life.js overOf). The row's own light is on its list whenever it waits for it: in flight when litTints works the list out, it walks up to the row (the walk breaks only at a row whose floor it doesn't pass, and the waiting row's floor is older), so after it comes it is the first come one on the list, or one at its moment that beats it by path is",
+  "life.js",
+  "  for (const x of l) if (x.at <= u.now) return due > u.now || x.at >= due ? x : null;\n",
+  "  for (const x of l) if (x.at <= u.now) return x;\n"
+ ],
+ [
+  "FXW6-6 (item 1) the base taken from every entry, the ones the take re-lit too (tree.js comeUnder's SAME always: main.js litTints; inv2d 2h)",
+  "main.js",
+  "      const same = x => { const p = x.e.path, l = lit.get(p);",
+  "      const same = () => true, same0 = x => { const p = x.e.path, l = lit.get(p);"
+ ],
+ [
+  "FXW6-7 (item 1) a node's best taken for its newest come one whatever its light (tree.js comeUnder; inv2d 2h)",
+  "tree.js",
+  "    if (ok(b)) return b;\n",
+  "    return b;\n"
+ ],
+ [
+  "FXW6-8 (item 1; named, survives) an older light drawn for its life too, not its colour alone (life.js lifeOf: a folder above a space's row drawn at the level its newest come light gives while its own is on its way). Nothing here judges that level (2g and 2h judge colours); the build keeps a row whose light is still to come at its layout's level, as before (lifeOf: \"one still to come as before\")",
+  "life.js",
+  "ov = ov0 !== null && ov0.at > r.bt ? ov0 : null,",
+  "ov = ov0,"
+ ],
+ [
+  "FXW6-9 (item 1) the waiting rows' walk stops at the light's own row (its parent folders never wait: main.js litTints; inv2d 2g, 2h)",
+  "main.js",
+  "        if (!r || r.bp !== p) break;\n        if (r.kind !== \"dir\" || r.self || r.by == null) continue;\n",
+  "        if (!r || r.bp !== p || q !== k0) break;\n        if (r.kind !== \"dir\" || r.self || r.by == null) continue;\n"
+ ]
+]

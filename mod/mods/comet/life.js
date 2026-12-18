@@ -129,7 +129,11 @@ export function endsOf(L, endsAt) {
 export function overOf(u, r) {
   const l = u?.tints?.get?.(r?.key);
   if (!l || r.kind !== "dir" || r.self || r.sens || r.sensIn || r.gray || r.by == null || !Number.isFinite(u.now)) return null;
-  for (const x of l) if (x.at <= u.now) return x;
+  // ((FIX-2Cw6, item 1; REV-FIX-2Cw5's Low) DUE: when the row's own colour's light comes (its list's, main.js litTints: its best
+  // touch's ripple in flight, or re-lit at the take after the layout read it), else its layout's (bt). Till then the newest light
+  // come under it, older ones included (the newest come by the flow now: tree.js comeUnder); from then on one no older than it.)
+  const due = Number.isFinite(l.due) ? l.due : r.bt;
+  for (const x of l) if (x.at <= u.now) return due > u.now || x.at >= due ? x : null;
   return null;
 }
 // Whether U holds row R (the pointer on the tree holds its rows; H2's held rows at 0 ticks).
@@ -170,7 +174,9 @@ export function lifeOf(r, u = null, id = r?.key) {
   // layout, as a layout's is. Taken a second on from each render's now, it fell from the light on while the layout made 7 ms
   // after the take held it (inv2d 2a at picture 22, 0.0059 apart by +450 ms). One still to come as before.)
   const own = u?.ends0?.get?.(r?.key), lit = Number.isFinite(e1) && Number.isFinite(own) && e1 > own;
-  const ov = timed && !waits && !(u?.aged > 0) && !Number.isFinite(e1) ? overOf(u, r) : null, e1x = ov ? ov.at + u.life : e1;
+  // ((FIX-2Cw6, item 1) Only a light later than the one the row's layout counted its life from: an older one drawn while the row's
+  // own is on its way gives it its colour and kind alone (treedraw.js tintOf), its life staying its layout's.)
+  const ov0 = timed && !waits && !(u?.aged > 0) && !Number.isFinite(e1) ? overOf(u, r) : null, ov = ov0 !== null && ov0.at > r.bt ? ov0 : null, e1x = ov ? ov.at + u.life : e1;
   const e0 = (u?.aged > 0 || lit || ov !== null) && !waits && Number.isFinite(e1x) ? e1x : undefined;
   const from = !(u?.aged > 0) && Number.isFinite(e0) && Number.isFinite(u?.lnow) && e0 - u.life <= u.now ? Math.max(u.lnow, e0 - u.life) : u?.now;
   const level = Number.isFinite(e0) ? levelOf(Math.max(0, (e0 - from - 1000) / u.life)) : rowLevel(r, u?.aged);
