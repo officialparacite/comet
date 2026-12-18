@@ -28,5 +28,11 @@
   "main.js",
   "    this.openMark(real, o.open, now);\n    if (real.reopened",
   "    if (real.reopened"
+ ],
+ [
+  "FXW5-14 (FIX-2Cw5, item 2; REV-FIX-2Cw4's issue 5) keepsGone without its held-already clause: a loose hold of a file that then leaves the picture kept, counting the file as it was two changes back (tabs.js; m2d3h 6)",
+  "tabs.js",
+  "  keepsGone(p) { return !GONE_HOLDS.on || this.prev.has(p) || Boolean(this.by.get(p)?.on); }\n",
+  "  keepsGone(p) { return !GONE_HOLDS.on || Boolean(this.by.get(p)?.on); }\n"
  ]
 ]

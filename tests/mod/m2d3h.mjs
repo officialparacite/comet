@@ -22,6 +22,9 @@
 //      waits for its light (2 s) isn't counted till it lights, the waits' way (REV-FIX-2Cw's rvw-hold.mjs); (b) the same, the
 //      flow's merge settling the hold, then the file written again before its light: still not counted till its row lights;
 //      (c) as (b) the waits' way: counted from the first write's light (the hold's due, its row's first light).
+//   6. ((FIX-2Cw5, item 2; REV-FIX-2Cw4's Nit) fails with tabs.js keepsGone's held-already clause taken out) a file held LOOSE
+//      through a Row life change (a narrowed view, its change kept while its row waits), then gone from the picture,
+//      uncounted when it left: counted no more (the clause gone, its loose hold counted it as it was two changes back).
 //   node tests/mod/m2d3h.mjs        (M2D3H_ONLY=n: one section; COMET_MOD=<a mod folder>: a planted bug's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -273,6 +276,36 @@ if (on(5)) {
     assert(!off.length, `5${v}: Row life raised before the flow took the write's layout: ✏ counts vim's write only once its row lights (${seen.map(([at, got]) => `${at} s: ✏${got}`).join(", ")}; 22e7624c: ✏1 from 0.62 s)`);
   }
   pass(`5 (REV-FIX-2Cw's issue 2): Row life raised after a picture's count but before the flow takes its layout: ✏ counts the waiting file only once its row lights, by the waits (${out.a.map(([at, got]) => `${at} s ✏${got}`).join(", ")}) and by the merge, the file written again before its light (${out.b.map(([at, got]) => `${at} s ✏${got}`).join(", ")}), and by the waits so (${out.c.map(([at, got]) => `${at} s ✏${got}`).join(", ")})`);
+}
+
+// ---- 6. ((FIX-2Cw5, item 2; REV-FIX-2Cw4's Nit) a loose hold of a file that then leaves the picture is let go -------------------
+// (tabs.js keepsGone: a file that left the picture is held only when it was counted before it left, or is held already, a
+// LOOSE hold (kept through a Row life change before it was ever shown settled) then replaced by the count now (was).) A view
+// narrowed to vim (tracking it: procEntry): vim writes src/a.rs at 0 s (✏ counts it); at 0.5 s cat reads it and the picture's
+// who rows are cat's alone (vim's write gone from them: comet-core keeps a file's newest five), so the narrowed count leaves
+// it out, and its change is kept while its row's light waits (to 2 s): ✏ still counts it, as its row shows it; Row life raised
+// at 0.6 s, before any settled count: the hold kept, LOOSE; at 0.8 s src/a.rs leaves the picture, its row's light still to
+// come. The hold goes with it (the count now: none): ✏ counts nothing. Without the held-already clause the loose hold stayed
+// and ✏ counted vim's write as it was two changes back, a file no longer in the picture, uncounted when it left.
+if (on(6)) {
+  const T = 1_800_000_000_000, s = x => T + x * 1000, X = "src/a.rs", Y = "README.md";
+  const e = (path, who) => ({ path, did: who.at(-1)[1], last: Math.max(...who.map(w => w[3])), score: 1, who });
+  const pic = (...files) => ({ comet: 1, kind: "picture", seq: 1, at: 0, files, outside: [] });
+  const log = (n, changed, gone = []) => ({ ix: 7, n, dup: false, changed: changed.map(x => ({ p: x.path, e: x })), gone });
+  const NV = { procs: new Set(["vim"]), pkey: "m2d3h6:vim" }, C = new TB.LiveCounts(), Y0 = e(Y, [["vim", "read", 1, s(0)]]), waits = p => p === X ? s(2) : null;
+  const write = at => (C.shown(s(at), waits, true) ?? { write: C.c[1] }).write;
+  C.take(pic(Y0, e(X, [["vim", "write", 1, s(0)]])), s(0), 10_000, log(1, [Y0]), -Infinity, null, NV);
+  const a = C.c[1];
+  const XB = e(X, [["cat", "read", 1, s(0.5)]]);
+  C.take(pic(Y0, XB), s(0.5), 10_000, log(2, [XB]), -Infinity, null, NV);
+  const held = C.prev.get(X), b = (C.shown(s(0.55), waits, false) ?? { write: C.c[1] }).write;
+  C.take(pic(Y0, XB), s(0.6), 15_000, log(3, []), -Infinity, null, NV);
+  const loose = C.prev.get(X)?.loose === true;
+  C.take(pic(Y0), s(0.8), 15_000, log(4, [], [X]), -Infinity, null, NV);
+  const d = write(0.9);
+  assert(a === 1 && held && b === 1 && loose, `(6: the scene: ✏ ${a} at 0 s; at 0.5 s src/a.rs's change kept ${Boolean(held)}, ✏ as its row shows it ${b}; after the Row life change its hold loose ${loose})`);
+  assert.equal(d, 0, `6: a loose hold of a file that left the picture, uncounted when it left, is let go: ✏ ${d} at 0.9 s (1: vim's write counted as it was two changes back)`);
+  pass("6: a file held loose through a Row life change, uncounted when it then left the picture, is counted no more: its hold goes with it");
 }
 
 console.log(`${passed} passed`);

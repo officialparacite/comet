@@ -4558,5 +4558,50 @@ if (on(48)) {
   }
   pass("48: a touch with no place whose row lights at once lives its Row life from the frame that drew it lit, not from its touch; one with its place from its ripple's arrival, one whose row waits for another process's ripple from that light (guards)");
 }
+// ---- 48f. ((FIX-2Cw5, item 2; REV-FIX-2Cw4's Nit: FXW2-16) a view's first picture of a space is drawn as it stands -------------
+// (flow.js take's AT_ONCE leaves out the view's first picture (`!this.first`, the lead's call): its rows live from their touches,
+// as every first picture's do.) Row life 1 s; rg read src/w.rs 600 ms before the picture that brings it, with no place: (f1) a
+// pane docked beside T1 opened on that picture: the row drawn lit (rg's eye) from the first frame for the touch's last 400 ms,
+// then dark, 👁 and the files Inspector with it; (f2) comet's layout on rift shown beta (the mark moved there), beta's first
+// picture bringing the same: lit for 400 ms from the switch, as in f1. A copy opened fresh (f1; a pane pointed elsewhere is a new
+// copy too) has no picture before its first, which AT_ONCE needs, so only f2 reaches the first-picture rule: with FXW2-16
+// (AT_ONCE in the first picture too) the row was drawn lit for 1 s from the switch.
+if (on(48)) {
+  const W = "src/w.rs", BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: `${FOLDER}-beta`, machine: null, branch: null, active: false, status: null, tabs: [{ id: "tb2", index: 1, name: "1", active: true }] };
+  for (const v of ["f1", "f2"]) {
+    if (!part(v)) continue;
+    const ev = [];
+    // (The picture with the read: SP.pic's, its place of src/w.rs taken out, on SPACE.)
+    const readPic = (seq, T, space) => { const e = [...ev, [RG, W, "read", T - 600]], p = SP.pic(seq, T, null, e, [SSH, RG]); for (const pr of p.procs) pr.places = pr.id === RG ? pr.places.filter(x => x[0] !== W) : []; p.space = space; return p; };
+    const RS = { id: RIFT, name: "rift", folder: FOLDER }, BS = { id: "sp2", name: "beta", folder: BETA.folder };
+    const pane = v === "f1", w = await world({ spaces: [riftSpace(), BETA], pics: pane ? [readPic(0, START, RS)] : [SP.pic(0, START, null, ev, [SSH, RG])], size: pane ? [900, 800] : [1800, 1100], history: "off", claim: false,
+      ...(pane ? { props: { dock: "tok1" }, panes: [TERM(1), PANE, TERM(3)], shared: { "comet.rowlife": 1, "comet.panes": PANE_REC } } : { panes: [TERM(1), TERM(3)], shared: { "comet.rowlife": 1 } }), focused: FOCUS, opened: [RIFT, "sp2"] });
+    if (pane) S.inPane(w.root, "p50");
+    w.views = [w.root];
+    w.core.bySpace = { sp2: [] };
+    const all = draws(w, []), m = w.monitor(), seen = [];
+    let X = START;
+    if (v === "f2") {
+      // (Rift drawn a while (its flow has a picture), then beta's first picture and the mark on beta.)
+      for (let i = 0; i < 20; i++) await all(50);
+      X = H().clock;
+      w.core.pushTo("sp2", readPic(1, X, BS));
+      S.setShared("comet.mark", { space: "sp2", at: Date.now() });
+      for (let i = 0; i < 40 && m.pic?.space?.id !== "sp2"; i++) await all(5);
+    }
+    assert(m.pic?.space?.id === (pane ? RIFT : "sp2") && (m.pic?.files ?? []).some(e => e.path === W) && m.form === (pane ? "pane" : "layout"), `(48${v}: the ${m.form} draws ${m.pic?.space?.id}'s picture ${m.pic?.seq})`);
+    const rgC = String(m.flow?.byId?.get(RG)?.color).slice(0, 7);
+    const snap = () => { const c = counts(w.root), L = SP.look(w.root, m, W); seen.push({ rel: Math.round(H().clock - X), lit: Boolean(L) && String(L.frame).startsWith(rgC) && L.icons.includes("eye"), read: c.read, listed: idsIn(w.root).includes(`files-row:${W}`) }); };
+    await all(0); snap();
+    for (let t = 0; t < 1500; t += 50) { await all(50); snap(); }
+    const say = a => a.filter((x, i) => i % 2 === 0).slice(0, 20).map(x => `${x.rel}:${x.lit ? "lit" : "-"} 👁${x.read}${x.listed ? "L" : ""}`).join(", ");
+    const lit = seen.filter(x => x.lit), first = lit[0], last = lit.at(-1);
+    assert(first && last && first.rel <= 110 && last.rel >= 400 - 60 && last.rel <= 400 + 60, `48${v}: a view's first picture of a space draws a touch with no place lit from its first frame for the touch's last 400 ms (its Row life from its touch), not 1 s from the take: lit +${first?.rel} to +${last?.rel} (${say(seen)})`);
+    const off = seen.filter(x => (x.read === 1) !== x.lit || x.listed !== x.lit);
+    assert(!off.length, `48${v}: 👁 counts the read and the files Inspector lists it exactly while the row is drawn lit (${say(off)})`);
+    noErrors(w);
+  }
+  pass("48f: a view's first picture of a space (a pane opened on it, or another space shown in comet's layout) draws a touch with no place as it stands: lit for the rest of its Row life from its touch, 👁 and the files Inspector with it");
+}
 
 console.log(`\n${passed} passed`);

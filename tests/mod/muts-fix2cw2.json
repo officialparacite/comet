@@ -96,7 +96,7 @@
 "            if (!row) continue;\n            if (lens !== null) {\n              if (ents === null)"
 ],
 [
-"FXW2-16 (item 4) AT_ONCE in the view's first picture too (flow.js take; survives: the first picture of a space shown anew, drawn as it stands, its rows living from their touches as before; no check pins its Row life, and his words don't settle it: the lead's call)",
+"FXW2-16 (item 4) AT_ONCE in the view's first picture too (flow.js take; survives, an equivalent (FIX-2Cw5, item 2): a view's first picture of a space has no picture before it in the flow, a new copy's none and another space's let go (main.js follow and fail: flow.js letGo), so AT_ONCE's `was` already leaves it out; track2c 48f pins the outcome, the lead's call: a pane opened on the picture, and another space shown in comet's layout, each drawn as it stands)",
 "flow.js",
 "      if (newPic && !this.first && was) {\n        let olds = null, ents = null;",
 "      if (newPic && was) {\n        let olds = null, ents = null;"
