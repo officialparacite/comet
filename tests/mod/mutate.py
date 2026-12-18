@@ -671,6 +671,9 @@ LIST_SUITES["muts-fix2cv-followfits.json"] = "fix2cv.mjs"
 # and "The monitor is in X › Y already" have no drawn check (no scene here changes their state), so no entry for them.
 # D2C2-1..3 (muts-dock2c2.json) re-aimed at the line it moved.)
 LIST_SUITES["muts-fix2cv-standing.json"] = "fix2cv.mjs"
+# ((FIX-2Cv8, item 5; REV-FIX-2Cv7's Nit 6) FVY-2 (muts-fix2cv-ended.json: the looks stopping after the first) by a drawn check
+# too: fix2cv twoinit, two views of Init, the pane's ✕ stopping what the layout's note says it records (FIX2CV_ONLY=ended,step,
+# answer,hold,pane,twoinit).)
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

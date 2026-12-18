@@ -185,6 +185,11 @@
 //          after the history holds them, by the drawn text; (comet) a pane's move refused onto api › server, whose comet
 //          pane shows web, then that pane pointed at rift: "… has a comet already, showing web …" not drawn from 200 ms
 //          after. (ea40ade5: each drawn its whole 6 s.)
+//   twoinit (the review's Nit 6: FVY-2's drawn check) A note's state is looked at for as long as the line draws it, also when
+//          nothing else draws the line (main.js noteWatch): two views of Init, the layout's click records T4 ("Init records
+//          &1 npm now: …"), the pane's ✕ stops it 1 s on; the layout hears of it through comet.mac and its ask, which
+//          draws the Inspector alone: its note not drawn from 200 ms after its record lost T4. (FVY-2, the looks stopping
+//          after the first: drawn its whole 6 s.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -2827,6 +2832,50 @@ if (on("standing")) {
   }
   assert.deepEqual(off, [], `(standing) a note about how something stands ends when that changes: "${NOTE}" when something comes into the history, "api \u203a server has a comet already, showing web …" when that pane shows another space`);
   pass(`(standing) (history) "${NOTE}" said at the 🧹, nvim ending 1 s on: not drawn from 200 ms after its rows came into the history; (comet) "api \u203a server has a comet already, showing web …" not drawn from 200 ms after that pane showed rift`);
+}
+
+// ---- twoinit: a note's state looked at while nothing else draws the line (REV-FIX-2Cv7's Nit 6: FVY-2's drawn check) ----
+// (fix2ch's two views of Init: the layout and a pane docked on Init (p50), rift's picture, T4 running npm. The layout's click
+// on T4's row under Init's empty Inspector records it: "Init records &1 npm now: …"; 1 s on, the pane stops it (macStop, as
+// its ✕ does). The layout hears of it through comet.mac's stamp and its ask (main.js macAsk), which draws the Inspector
+// alone, so only the note's looks (noteWatch, every NOTE_CHECK_MS while the line draws it) can end it. Every frame of both
+// views 100 ms apart: the layout's drawn hint, and when its record lost T4.)
+if (on("twoinit")) {
+  const T1 = "w1:p1", T3 = "w1:p3", T4 = "w1:p4", MACID = "mac", START = 1796731733998, FOLDER = riftSpace().folder, NOTE_MS = main.NOTE_MS, off = [];
+  const pr = (id, name, o = {}) => ({ id, pid: o.pid ?? 100, name, argv: [name], argc: 1, terminal: o.terminal ?? null, tab: 1, agent: null, parent: null, running: true, started: o.started, ended: null, count: 1, at: o.at ?? null,
+    trail: [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0, written_out: 0, last30: Z30(), outside: false });
+  const rift = { comet: 1, kind: "picture", seq: 0, at: START, space: { id: RIFT_ID, name: "rift", folder: FOLDER },
+    procs: [pr("1@1/ssh", "ssh", { terminal: T1, started: START - 60_000, at: "src/t1.rs", files: [["src/t1.rs", 1, START - 50]], places: [["src/t1.rs", "read", START - 50]] })],
+    files: [{ path: "src/t1.rs", did: "read", last: START - 50, score: 1, who: [["1@1/ssh", "read", 1, START - 50, { read: START - 50 }]] }, { path: "src", folder: true, score: 1 }], outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  const term = (n, t) => ({ pane: `p${n}`, terminal: t, tab: "tb1", title: "zsh", name: null, focused: n === 1, zoomed: false });
+  const w = await world({ pics: [rift], size: [2400, 1100], claim: false, panes: [term(1, T1), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }, term(3, T3), term(4, T4)],
+    focused: { space: RIFT_ID, tab: "tb1", pane: "p1", terminal: T1, shown: null, agent: null, cwd: "/" }, shared: { "comet.mark": { space: MACID, at: 1 }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 } } } });
+  const v = S.open(w.mod.main.default, { dock: "tok1" }, "p50"), m = w.monitor();
+  const all = async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const x of [w.root, v]) if (!H().dead.has(x)) S.draw(x); await S.settle(); };
+  await all(10); await all(10);
+  w.h.terminals = [{ address: T4, state: "running", status: null, parent: null, labels: {}, program: { key: "npm", name: "npm", shell: false, agent: false }, foreground: { pid: 100, argv: ["npm", "install"] } }];
+  S.call(w.root, "event", cx => m.refresh({ insp: true }, cx));
+  await all(10);
+  await w.click(`insp-mac:${T4}`); await all(); await all(10);
+  const said = m.note?.text ?? null, t0 = H().clock, hint = () => text(S.tree(w.root).all.find(n => S.idOf(n) === "hint-text") ?? null) ?? "";
+  if (!said?.startsWith("Init records &1 npm now") || !w.core.tracks.includes(T4)) off.push(`(the scene) the note ${JSON.stringify(said)}, comet-core records ${JSON.stringify(w.core.tracks)}`);
+  let stop = null, change = null;
+  const F = [];
+  while (H().clock - t0 < NOTE_MS + 500) {
+    if (stop === null && H().clock - t0 >= 1000) { S.call(v, "event", cx => v.monitor.macStop(T4, null, cx)); stop = H().clock - t0; }
+    await all(100);
+    const ms = H().clock - t0;
+    if (stop !== null && change === null && !(m.macTerms ?? []).includes(T4)) change = ms;
+    F.push({ ms, on: said !== null && hint() === said });
+  }
+  noErrors(w);
+  if (stop === null || change === null || change > stop + 1000 || w.core.tracks.includes(T4)) off.push(`(the scene) the pane's stop at ${stop} ms, the layout's record without T4 from ${change} ms, comet-core records ${JSON.stringify(w.core.tracks)}`);
+  if (!F.some(f => f.ms < (stop ?? 0) && f.on)) off.push("(the scene) the note never drawn before the stop");
+  const late = F.filter(f => change !== null && f.ms >= change + 200 && f.on);
+  for (const f of late.slice(0, 3)) off.push(`"${said}" drawn at ${f.ms} ms, the layout's record without T4 from ${change} ms`);
+  console.log(`(twoinit) the layout's note "${said}"; the pane's stop at ${stop} ms, the layout's record without T4 from ${change} ms; the note drawn ${F.filter(f => f.on).length} frames, ${late.length} of them from 200 ms after that`);
+  assert.deepEqual(off, [], `(twoinit) "Init records &1 npm now: …" ends once the layout's record lost T4, another view having stopped it, with nothing else drawing the line (${late.length} frames drawn after)`);
+  pass(`(twoinit) two views of Init: the layout's note that Init records npm, the pane's ✕ stopping it 1 s on: not drawn from 200 ms after the layout's record lost T4, its looks going on while only the Inspector was drawn`);
 }
 
 console.log(`ALL ${passed} PASS`);
