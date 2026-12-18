@@ -4564,8 +4564,10 @@ if (on(48)) {
 // pane docked beside T1 opened on that picture: the row drawn lit (rg's eye) from the first frame for the touch's last 400 ms,
 // then dark, 👁 and the files Inspector with it; (f2) comet's layout on rift shown beta (the mark moved there), beta's first
 // picture bringing the same: lit for 400 ms from the switch, as in f1. A copy opened fresh (f1; a pane pointed elsewhere is a new
-// copy too) has no picture before its first, which AT_ONCE needs, so only f2 reaches the first-picture rule: with FXW2-16
-// (AT_ONCE in the first picture too) the row was drawn lit for 1 s from the switch.
+// copy too) has no picture before its first, which AT_ONCE needs, and another space shown lets the flow go (f2: main.js follow,
+// flow.js letGo), so neither reaches the first-picture rule: FXW2-16 (AT_ONCE in the first picture too) survives 48f, an
+// equivalent (FIX-2Cw5, item 2); 48f pins what's drawn. ((FIX-2Cw6, item 5) It said f2 drew the row lit for 1 s with FXW2-16;
+// it doesn't.)
 if (on(48)) {
   const W = "src/w.rs", BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: `${FOLDER}-beta`, machine: null, branch: null, active: false, status: null, tabs: [{ id: "tb2", index: 1, name: "1", active: true }] };
   for (const v of ["f1", "f2"]) {
