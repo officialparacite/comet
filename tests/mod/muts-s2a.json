@@ -72,10 +72,10 @@
   "    // stages begin again from what it changed (takeStaged).)\n"
  ],
  [
-  "S2A-15 the commit puts nothing in",
+  "S2A-15 the commit puts nothing in (re-aimed at FIX-2Cy5's line before it)",
   "main.js",
-  "    const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;\n    stageSet(this, St);",
-  "    const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;"
+  "    // ((FIX-2Cy5, item 1) The counts its counts stage left to the commit, first (countsLaterTake).)\n    this.countsLaterTake(St);\n    stageSet(this, St);",
+  "    // ((FIX-2Cy5, item 1) The counts its counts stage left to the commit, first (countsLaterTake).)\n    this.countsLaterTake(St);"
  ],
  [
   "S2A-16 the staged tree patches the drawn rows",

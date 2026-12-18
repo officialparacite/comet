@@ -277,26 +277,28 @@ if (on(7)) {
   S.setShared("comet.track", null);
   await w.frame(100);
   await twoTurns("(none again)"); await twoTurns("(none again, back off)");
-  // (LiveCounts holding a staged picture: its counts stage ran, its commit not yet.)
+  // (A staged picture whose counts stage ran, its commit not yet. ((FIX-2Cy5, item 1) The drawn layout's live counts stay
+  // the drawn picture's until its commit (main.js countsStage: LiveCounts held the staged picture from its counts stage
+  // before), so the click takes its two turns, the staged picture beginning again with the new chips (stage.again).)
   const next = scenePic(SCENE.length - 2); next.seq = m.pic.seq + 1;
   m.workWas = 50;
   w.core.push(next);
   for (let i = 0; i < 400 && !(m.stage && !m.stage.relay && m.stage.times.some(t => t[0] === "counts")); i++) await S.advance(1);
-  assert(m.stage && m.stage.times.some(t => t[0] === "counts") && m.liveCounts.pic !== m.pic, "(LiveCounts holds the staged picture)");
-  await oneTurn("LiveCounts of a staged picture");
+  assert(m.stage && m.stage.times.some(t => t[0] === "counts") && m.liveCounts.pic === m.pic && m.liveCounts.now === m.L.now, "(a staged picture's counts stage ran: the drawn live counts still the drawn picture's)");
+  await twoTurns("a staged picture's counts stage ran");
   for (let i = 0; i < 400 && m.stage; i++) await S.advance(1);
   await w.frame(100);
   await twoTurns("(back off, the staged picture taken)");
-  // (LiveCounts at a staged relayout's clock: its counts stage ran, its commit not yet.)
+  // (A staged relayout whose counts stage ran, its commit not yet: likewise, the drawn live counts at the drawn layout's clock.)
   m.layWas = 50;
   await S.advance(5);
   S.call(w.root, "event", cx => m.relaySoon(cx));
   for (let i = 0; i < 400 && !(m.stage?.relay && m.stage.times.some(t => t[0] === "counts")); i++) await S.advance(1);
-  assert(m.stage?.relay && m.liveCounts.pic === m.pic && m.liveCounts.now !== m.L.now, `(LiveCounts at the staged relayout's clock: ${m.liveCounts.now} vs ${m.L.now})`);
-  await oneTurn("LiveCounts at another clock");
+  assert(m.stage?.relay && m.liveCounts.pic === m.pic && m.liveCounts.now === m.L.now, `(a staged relayout's counts stage ran: the drawn live counts at the drawn layout's clock: ${m.liveCounts.now} vs ${m.L.now})`);
+  await twoTurns("a staged relayout's counts stage ran");
   for (let i = 0; i < 400 && m.stage; i++) await S.advance(1);
   noErrors(w);
-  pass("7: chipClick's fallbacks take the one-turn path: a search, typing, tracking, LiveCounts holding a staged picture or a staged relayout's clock");
+  pass("7: chipClick's fallbacks take the one-turn path: a search, typing, tracking; a staged picture's or relayout's counts stage leaves the drawn live counts as they are, and the click its two turns");
 }
 
 // ---- 8. ⚠'s count: the alerts' files sorted out once a picture (finding 6) -----------------------------------------------

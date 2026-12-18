@@ -44,7 +44,10 @@ export const SAFE_STAGE_MS = 30, SAFE_SHARE = 0.5, SAFE_WINDOW_MS = 2000;
 // The monitor's fields a stage may change that renders read (main.js): the staged values live in St.v until the
 // commit. (filesCache and countsFor: the files Inspector's rows and the chips' counts made for the staged layout;
 // ((LAYOUT-2C3) filesKept: the no-lens rows' cache waiting aside while a chip's lens is on, main.js filesLens.)
-export const ST_KEYS = ["pic", "L", "hues", "T", "base", "got", "treeReal", "countsFor", "filesCache", "filesKept"];
+// ((FIX-2Cy5, item 1; REV-FIX-2Cy4's Medium 1) liveCounts: the live counts a staged counts stage makes afresh, in a copy of
+// the drawn ones (main.js countsStage), so the drawn layout's rows, chips and files Inspector read the counts they were
+// drawn with until the commit.)
+export const ST_KEYS = ["pic", "L", "hues", "T", "base", "got", "treeReal", "countsFor", "filesCache", "filesKept", "liveCounts"];
 // The filters' fields the visible set changes (filter.js visible): its set, its picture, the drawn search, a pass.
 export const ST_FILTER_KEYS = ["last", "lastPic", "drawn", "going", "good"];
 // Fields a stage moves that the commit works out again from the drawn ones (the files Inspector's scroll anchors:

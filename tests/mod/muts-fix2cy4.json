@@ -144,9 +144,9 @@
   "      if (!tr || tr.gray !== true) continue;\n"
  ],
  [
-  "FXY4-25 item 4: filesNotLive without the counts taken for the layout first (survives, named: the stub draws the bar, whose chips take the counts, before the files rows are described in the suites' scenes; a guard for a describe before them)",
+  "FXY4-25 item 4: filesNotLive without the counts taken for the layout first (survives, named: the stub draws the bar, whose chips take the counts, before the files rows are described in the suites' scenes; a guard for a describe before them) (re-aimed at FIX-2Cy5's line: no take inside a stage)",
   "main.js",
-  "    if (L === this.L && this.countsFor?.L !== L) this.counts();\n    const C = this.liveCounts, ok =",
+  "    if (L === this.L && !this.swap && this.countsFor?.L !== L) this.counts();\n    const C = this.liveCounts, ok =",
   "    const C = this.liveCounts, ok ="
  ],
  [

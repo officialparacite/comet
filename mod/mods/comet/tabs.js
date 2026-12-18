@@ -247,7 +247,7 @@ export class LiveCounts {
     // picture's already, so only what ran out is taken (580c15a counted every entry afresh: ~20 ms of the click's turn in
     // the PC's real app).)
     const again = pic === this.pic;
-    const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && this.floor === floor && now >= this.now && (log.n === this.n + 1 || again) && (this.vk ?? null) === vk;
+    const ok = this.logs(pic, now, life, log, floor, nv);
     if (log !== null) COUNTS_LOGS[ok ? "log" : "fresh"]++;
     if (!ok) {
       // ((FIX-2Ce, item 1) When the view moved (another set of processes shown), what the view before counted and held, kept
@@ -273,6 +273,17 @@ export class LiveCounts {
     Object.assign(this, { ix: log?.ix ?? null, n: log?.n ?? null, now, life, floor, pic, vk });
     return countsOf(this.c);
   }
+  /** ((FIX-2Cy5, item 1; REV-FIX-2Cy4's Medium 1) Whether take(PIC, NOW, LIFE, LOG, FLOOR, _, NV) goes on from these counts
+   * by LOG (what changed, and what ran out) rather than counting afresh: take's own test, moved here. A staged picture's counts
+   * stage leaves such a take to its commit (main.js countsStage), so these stay the drawn layout's until then. */
+  logs(pic, now, life, log = null, floor = -Infinity, nv = null) {
+    const vk = nv?.procs ? nv.pkey : null, again = pic === this.pic;
+    return Boolean(pic) && log !== null && !log.dup && this.ix === log.ix && this.life === life && this.floor === floor && now >= this.now && (log.n === this.n + 1 || again) && (this.vk ?? null) === vk;
+  }
+  /** ((FIX-2Cy5, item 1) A copy to count afresh in (a staged counts stage's take when logs says no: main.js countsStage)
+   * while these stay as they are: its own prev, which take clears; the records, the heap and the rest shared until fresh()
+   * makes its own (it writes none of these). Its life unknown, so take counts afresh whatever it's given. */
+  forkFresh() { return Object.assign(Object.create(Object.getPrototypeOf(this)), this, { prev: new Map(this.prev), life: NaN }); }
   /** ((FIX-2Ce, item 1) After a fresh count for a view that moved (take), the files HOLD names ([path, how]: main.js
    * countsHold, the paths whose rows' lights still wait) counted as the view before showed them ("old": its count of them,
    * or the count it held while their lights waited), ((FIX-2Ci, item 2) as their rows draw them ({e, kinds})) or not yet

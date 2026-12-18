@@ -372,10 +372,10 @@
   "        if (!St.warm) { this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache()); this.filesLens(this.L); }"
  ],
  [
-  "L2C3-13 the kept cache not a staged field",
+  "L2C3-13 the kept cache not a staged field (re-aimed at FIX-2Cy5's list: liveCounts staged too)",
   "stage.js",
-  "\"countsFor\", \"filesCache\", \"filesKept\"];",
-  "\"countsFor\", \"filesCache\"];"
+  "\"countsFor\", \"filesCache\", \"filesKept\", \"liveCounts\"];",
+  "\"countsFor\", \"filesCache\", \"liveCounts\"];"
  ],
  [
   "L2C2-42 a death's layout moves none of the memory's rows (the review's issue 8: memSets once)",

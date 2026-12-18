@@ -2072,6 +2072,8 @@ export class Monitor {
     // ((MEM-2C3f) With its picture's entries, as a stage's.)
     const S = stageFrom(entriesOf(St.pic));
     const t0 = clockMs(), w0 = Date.now();
+    // ((FIX-2Cy5, item 1) The counts its counts stage left to the commit, first, as stageCommit's.)
+    this.countsLaterTake(St);
     stageSet(this, St);
     this.alertsMoved();
     this.flowTake(St.base, St.vis);
@@ -2225,7 +2227,7 @@ export class Monitor {
           if (!filesWarm(this.L, pic, this.filesCache, { log: logOf(pic, this.filters?.health), group: this.T?.group, max: WARM_MAX })) { St.repeat = true; return; }
         }
         if (this.filesPart && this.treeOn()) this.filesDescribe();
-      } else if (name === "counts") this.counts();
+      } else if (name === "counts") this.countsStage(St);
     });
     St.times.push([name, clockMs() - t0, Date.now() - w0]);
     this.safeTurn(Date.now() - w0);
@@ -2239,6 +2241,8 @@ export class Monitor {
     // ((MEM-2C3f) With its picture's entries, as a stage's.)
     const S = St.run !== undefined ? stageFrom(entriesOf(St.pic)) : null;
     const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;
+    // ((FIX-2Cy5, item 1) The counts its counts stage left to the commit, first (countsLaterTake).)
+    this.countsLaterTake(St);
     stageSet(this, St);
     this.alertsMoved();
     // ((FF) In tree mode the flow's cables and heads, and the new picture's ripples and sparks: flowTake ((M1) after the tree's
@@ -3208,6 +3212,32 @@ export class Monitor {
       k.took = took; k.next = C.next;
     }
     return this.countsShown = k.shown ?? k.n;
+  }
+  // ((FIX-2Cy5, item 1; REV-FIX-2Cy4's Medium 1) A staged picture's or relayout's counts stage (stage.js STAGES). The live
+  // counts stay the drawn layout's until the commit: while frames are drawn between the stages, its rows (a busy row whose
+  // light waits: its plan, foldOf; the hover list; a picked folder's card), the chips and ⚠, and the files Inspector's head
+  // and strip read them, and lights land. This stage took them for the staged picture in place, so foldOf and pocketLive
+  // found another picture's counts and dropped the waiting rule: until the commit (held while he scrolled: 391 ms) the busy
+  // row said 90 beside the strip's 60 and the read chip's 0, and a light landing meanwhile moved the chips on from the staged
+  // take (the staged picture's new write then counted at its commit, ahead of its light). So: counts the log goes on from
+  // (LiveCounts.logs: what changed, cheap) are taken at the commit's start, before the flow takes the layout, as this stage
+  // would have taken them (St.countsLater); counts made afresh (another Row life, the view's processes moved: the costly
+  // ones, kept off the commit's turn) in a copy (LiveCounts.forkFresh) the commit puts in. A picture taken at once (no frame
+  // between its stages) as before.)
+  // ((FIX-2Cy5, item 1) The counts St's counts stage left to its commit (countsStage: St.countsLater), taken at the commit's
+  // start with the stage's fields in the monitor's (stageIn), before they're put in for good, as that stage would have taken
+  // them: in the commit's own turn, so no frame comes between them and the commit; a cut there leaves the stage's swap, put
+  // back by the next render (cutSeen) and undone a turn on (cutOff: the live counts counted again whole), as one in the counts
+  // stage was.)
+  countsLaterTake(St) { if (St.countsLater) stageIn(this, St, () => this.counts()); }
+  countsStage(St) {
+    const L = this.L?.mode === "tree" ? this.L : null, C = this.liveCounts, p = this.pic, c = this.countsFor;
+    St.countsLater = false;
+    if (St.copy && L && C && (!c || c.p !== p || c.V !== (this.filters?.last ?? null) || c.L !== L)) {
+      if (C.logs(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, L.lens?.procs ? L.lens : null)) { St.countsLater = true; return; }
+      this.liveCounts = C.forkFresh();
+    }
+    this.counts();
   }
   // ((INV-2C, rnd-m2l-s17's cut renders at 1282.9 and 1466.1 s) While a spell is marked (loopCheck, each second, off screen:
   // no render), the live counts let go of what ran out since they last looked (LiveCounts.take of the same picture: its
@@ -7745,10 +7775,12 @@ export class Monitor {
   // busy row, a group) is listed by that row until a layout opens it. Each not counted as the chips count it (the counts' last
   // take, as the rows show it: livesShown while its light waits), or hanging on a gray row. Once 50 of 60 ran out the head said
   // "60 live files" beside the write chip's 10. With Dead boxes go a run-out file isn't listed: none.)
+  // ((FIX-2Cy5, item 1) No take inside a stage (m.swap): a staged picture's files stage took the drawn layout's live counts for
+  // its own picture there, a stage before its counts stage; its rows are described again at the commit.)
   filesNotLive(rows, L) {
     const R = L?.row;
     if (deadOf(shared(DEAD)) !== "gray" || !(R instanceof Map) || !Array.isArray(rows) || !rows.length) return null;
-    if (L === this.L && this.countsFor?.L !== L) this.counts();
+    if (L === this.L && !this.swap && this.countsFor?.L !== L) this.counts();
     const C = this.liveCounts, ok = Boolean(C) && C.pic === this.pic && Number.isFinite(C.now) && this.countsFor?.L === L, F = this.flow, t = ok ? C.now : NaN;
     const wnow = ok && F && F.took === L && !F.first ? F.now : t, W = ok ? this.pathWaits(L) : null;
     let n = 0, f = 0;

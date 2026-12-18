@@ -1842,7 +1842,8 @@ if (on(16)) {
   }
   if (part("f")) {
     // (f) A staged picture's counts stage cut off in the chips' live counts (tabs.js LiveCounts, kept from picture to
-    // picture, shared with the drawn one): the chips count as the picture says afterwards.
+    // picture, shared with the drawn one): the chips count as the picture says afterwards. ((FIX-2Cy5, item 1) A take the log
+    // goes on from is left to the commit's start (main.js countsStage), so the cut lands in the commit's take.)
     const T = C0 + 1000;
     const w = await world({ pics: [picN(9500, T, NAMES)], history: 0, size: [2400, 1300] });
     await w.frame(5); await w.frame(60); await w.frame(60);
@@ -1853,12 +1854,12 @@ if (on(16)) {
     // (A changes answer: the Book keeps its entries, and the chips' counts read them through the picture's change log.)
     const ct = m.changesTake.bind(m);
     m.changesTake = (a, key, way) => { const set = a?.files?.set; if (a?.kind === "changes" && Number(a.seq) === 9501 && Array.isArray(set)) a.files.set = set.map(e => (e.path === "src/f2.rs" ? trapped(e, "last") : e)); return ct(a, key, way); };
-    const sr = m.stageRun.bind(m);
+    const sc = m.stageCommit.bind(m);
     let cutAt = null;
-    m.stageRun = (St, name, cx) => {
-      if (cutAt !== null || name !== "counts" || St.relay || Number(St.pic?.seq) !== 9501) return sr(St, name, cx);
+    m.stageCommit = (St, cx) => {
+      if (cutAt !== null || St.relay || Number(St.pic?.seq) !== 9501) return sc(St, cx);
       cutAt = Date.now();
-      cutIn(() => sr(St, name, cx));
+      cutIn(() => sc(St, cx));
       throw CUT;
     };
     const ps = m.picStaged.bind(m);
@@ -1867,7 +1868,7 @@ if (on(16)) {
     m.workWas = 1000;
     w.core.push(P1);
     for (let i = 0; i < 60 && cutAt === null; i++) { await S.settle(); await S.advance(5); }
-    assert(cutAt !== null && spin.hit === hit0 + 1, `(9501's counts stage cut off in the live counts: ${cutAt !== null}, the trap hit ${spin.hit - hit0})`);
+    assert(cutAt !== null && spin.hit === hit0 + 1, `(9501's counts, left to its commit, cut off in the live counts: ${cutAt !== null}, the trap hit ${spin.hit - hit0})`);
     // (The whole picture asked after the cut comes 2.5 s later: the drawn picture's chips are counted meanwhile.)
     w.core.sleep.next = 2500;
     await drawNow(w);
@@ -1877,6 +1878,7 @@ if (on(16)) {
   }
   if (part("j")) {
     // (j) (CRASH5, settling CR4-15) A death's relayout cut off in its counts stage inside the chips' live counts' expiry
+    // ((FIX-2Cy5, item 1) its commit's: a take the log goes on from is left to the commit's start, main.js countsStage)
     // (tabs.js LiveCounts.expire): a record taken off the heap of ends, its count not yet taken off. The space quiet: the
     // next counts are of the same picture and its log (no gap that would start them afresh, as part f's newer picture
     // does), so only cutOff's reset puts them right; without it the read chip counts a file whose row went, for as long as
@@ -1894,12 +1896,12 @@ if (on(16)) {
     // ((MERGE-2M) The merged mod's records are show-mod's (SHOW-M7: an end a kind, `on` the kinds counted, no `m`), and
     // expire reads `on` first after the pop: the trap is on it. On `m` it was never hit.)
     for (const x of LC.by.values()) { let v = x.on; Object.defineProperty(x, "on", { enumerable: true, configurable: true, get() { if (spin.on) { spin.hit++; for (;;) { /* past its budget */ } } return v; }, set(n) { v = n; } }); }
-    const sr = m.stageRun.bind(m);
+    const rcm = m.relayCommit.bind(m);
     let cutAt = null;
-    m.stageRun = (St, name, cx) => {
-      if (cutAt !== null || name !== "counts" || !St.relay || m.now() < T + 10000) return sr(St, name, cx);
+    m.relayCommit = (St, cx) => {
+      if (cutAt !== null || m.now() < T + 10000) return rcm(St, cx);
       cutAt = Date.now();
-      cutIn(() => sr(St, name, cx));
+      cutIn(() => rcm(St, cx));
       throw CUT;
     };
     const rs = m.relayStaged.bind(m);
@@ -1915,7 +1917,7 @@ if (on(16)) {
       holds(m, `${t} ms on`, bad);
     }
     const c = m.countsFor?.n ?? null;
-    assert(cutAt !== null && spin.hit === hit0 + 1, `(the death's relayout cut off in its counts stage: ${cutAt !== null}, the trap hit ${spin.hit - hit0})`);
+    assert(cutAt !== null && spin.hit === hit0 + 1, `(the death's relayout cut off in its counts, left to its commit: ${cutAt !== null}, the trap hit ${spin.hit - hit0})`);
     assert(none(bad) && members(m.L) === 0 && c?.read === 0, `a relayout's counts cut off in the live counts' expiry: the chips count as the picture says (${JSON.stringify(bad)}; ${members(m.L)} live, the read chip ${c?.read})`);
     noErrors(w);
   }

@@ -1,0 +1,20 @@
+[
+ [
+  "FX5-0 comment only (must survive): countsStage's words",
+  "main.js",
+  "  // ((FIX-2Cy5, item 1; REV-FIX-2Cy4's Medium 1) A staged picture's or relayout's counts stage (stage.js STAGES). The live\n",
+  "  // ((FIX-2Cy5, item 1; REV-FIX-2Cy4's Medium 1) A staged picture's or a relayout's counts stage (stage.js STAGES). The live\n"
+ ],
+ [
+  "FX5-9 item 1: a staged relayout's counts left to its commit taken only after the flow's take (its refresh, countsReady) (killed by soak 16 j: its cut lands outside a swap, the chips of the relayout's take before its undoing)",
+  "main.js",
+  "    // ((FIX-2Cy5, item 1) The counts its counts stage left to the commit, first, as stageCommit's.)\n    this.countsLaterTake(St);\n",
+  "    // ((FIX-2Cy5, item 1) The counts its counts stage left to the commit, first, as stageCommit's.)\n"
+ ],
+ [
+  "FX5-10 item 1: the counts left to the commit taken outside the stage's swap (a cut there, after its fields were put in for good, seen only by the chain's mark LOOP_BACK_MS on: the files Inspector and the chips of the picture before under its layout) (killed by soak 16 j)",
+  "main.js",
+  "  countsLaterTake(St) { if (St.countsLater) stageIn(this, St, () => this.counts()); }",
+  "  countsLaterTake(St) { if (St.countsLater) { stageSet(this, St); this.counts(); } }"
+ ]
+]
