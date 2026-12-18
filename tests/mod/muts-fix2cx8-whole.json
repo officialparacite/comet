@@ -1,0 +1,26 @@
+[
+ [
+  "FX8C-0 comment only (must survive)",
+  "nav.js",
+  "  // Written as the filters change (each write of shared state redraws every mod: the selection\n",
+  "  // Written as the filters change (each write of shared state redraws every mod; the selection\n"
+ ],
+ [
+  "FX8C-1 a view's write carries only what changed since its last write, each narrowing its newest write (the alternative the lead ruled out: ← RAM in window B after a pick let go puts B's pick beside A's rg, 👁 and count: 38wrp)",
+  "nav.js",
+  "    if (s === this.saved) return;\n    this.saved = s;\n    // ((FIX-2Cx6, item 5) The last Clear's stamp carried on (LAST_CLEAR), for the copies that took the place before it: clearedUnder.)\n    const k = placeKey(m.space.id), c = clearOf(shared(k));\n    setShared(k, c ? { ...v, [LAST_CLEAR]: c } : v);\n",
+  "    if (s === this.saved) return;\n    const was = this.saved ? JSON.parse(this.saved) : {};\n    this.saved = s;\n    // ((FIX-2Cx6, item 5) The last Clear's stamp carried on (LAST_CLEAR), for the copies that took the place before it: clearedUnder.)\n    const k = placeKey(m.space.id), c = clearOf(shared(k)), p0 = shared(k), mix = {};\n    for (const n of [\"sel\", \"find\", \"kinds\", \"count\"]) if (p0 && typeof p0 === \"object\" && p0[n] !== undefined) mix[n] = p0[n];\n    for (const n of new Set([...Object.keys(was), ...Object.keys(v)])) if (JSON.stringify(was[n]) !== JSON.stringify(v[n])) { if (v[n] === undefined) delete mix[n]; else mix[n] = v[n]; }\n    setShared(k, c ? { ...mix, [LAST_CLEAR]: c } : mix);\n"
+ ],
+ [
+  "FX8C-2 a view's write keeps what its own place lacks (B's \"sleep\" written beside A's 👁 and comet count: 38wrp)",
+  "nav.js",
+  "    setShared(k, c ? { ...v, [LAST_CLEAR]: c } : v);\n",
+  "    { const p0 = shared(k), keep = {}; for (const n of [\"sel\", \"find\", \"kinds\", \"count\"]) if (p0 && typeof p0 === \"object\" && p0[n] != null) keep[n] = p0[n]; setShared(k, c ? { ...keep, ...v, [LAST_CLEAR]: c } : { ...keep, ...v }); }\n"
+ ],
+ [
+  "FX8C-3 a layout copy's start takes its pick from the place but not its search, chips and comet count (a new view started half plain: window B's next copy draws none of A's newer narrowing but its pick: 38wr)",
+  "main.js",
+  "    if (this.space && this.state !== \"gone\") { leftVoid(this.space.id); if (this.form !== \"pane\") leftBack(this.space.id, { token: null }); }\n    if (this.space && this.state !== \"gone\") { this.filters.restore(); this.nav.restore(); }\n",
+  "    if (this.space && this.state !== \"gone\") { leftVoid(this.space.id); if (this.form !== \"pane\") leftBack(this.space.id, { token: null }); }\n    if (this.space && this.state !== \"gone\") { if (this.form === \"pane\") this.filters.restore(); this.nav.restore(); }\n"
+ ]
+]

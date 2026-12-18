@@ -609,6 +609,10 @@ LIST_SUITES["muts-fix2cx7-nits.json"] = "track2c.mjs"
 # vstart: track2c.mjs 38hr, hri). FX7A-7 (muts-fix2cx7-one.json; 38hr3's at item 1) retired as equivalent since, with why
 # (muts-fix2cx-retired.json): a pane is on ENDING past its copy's close() only until a copy starts in it or Herdr's next list.)
 LIST_SUITES["muts-fix2cx8-start.json"] = "track2c.mjs"
+# ((FIX-2Cx8, item 3; REV-FIX-2Cx7's issues 4 and 5; the lead's call: the newest write wins, the whole place) With his layout in two
+# windows and no pane open, ← RAM in window B: both windows and B's next copy draw one window's whole place (track2c.mjs 38wr, wrp;
+# FX8C-3 by wr's frames of B's next copy).)
+LIST_SUITES["muts-fix2cx8-whole.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
