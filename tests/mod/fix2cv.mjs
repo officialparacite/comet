@@ -158,6 +158,16 @@
 //   carried (the review's Nit 11) The flow's clear() lets go of what the old view's cables carried (flow.js carried), as it
 //          does capOut: a process both views list, held back in the new one with no touch since, counted in the +N while
 //          its cable would still be drawn with no cap. (b50ea78a: +1 at the take after the let-go, 0 from the next.)
+// (Part FIX-2Cv8, Dec 18 2026) REV-FIX-2Cv7's findings on FIX-2Cv7's head (ea40ade5), each judged by what's drawn and each
+// failing there:
+//   onscreen (the review's issue 1, new in dbd54dbe) A row the last rows render drew keeps its last-drawn record at a take
+//          that calls it new (main.js flowTake: rowmove.js `shown`), so one still drawn on its way out that the next layout
+//          brings back, waiting for a new touch's light, is drawn in its last look till that light: (back) the engine leaves
+//          doc/a.md (lit by cat-a 2 s before) out of one picture and nvim, idle, its cable grown, reads it 40 ms later:
+//          every frame from cat-a's light to nvim's, the row drawn and in cat-a's tint, never plain; in nvim's from its
+//          light. (gone) The same 1 s later, the row gone from the screen between: drawn as nothing of cat-a's look till
+//          nvim's light (FIX-2Cv7 item 4's rule, kept). (ea40ade5: (back) drawn plain for 8 frames, 128 ms, before nvim's
+//          light; 17548a60: (gone) drawn in cat-a's tint for 8 frames after it came back.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -2552,6 +2562,74 @@ if (on("carried")) {
   console.log(`(carried) the let-go at ${went?.toFixed(3)} s, its take at ${first?.toFixed(3)} s; the pill +1 from ${ones[0]?.t.toFixed(3)} s to ${ones.at(-1)?.t.toFixed(3)} s (ld's rest plus GONE_MS ${BOUND.toFixed(3)} s)`);
   assert.deepEqual([...new Set(off)].slice(0, 6), [], `(carried) ld held back after the flow let its picture go and took it again: the pill +1 till ld's rest plus GONE_MS, its rows lit, then +0 (${off.length} frames off)`);
   pass(`(carried) ld's cable drawn, the flow's picture let go and taken again with 64 cargos: ld held back with no touch since, the pill +1 from that take (${first?.toFixed(2)} s) to its rest plus GONE_MS (${BOUND.toFixed(2)} s), then gone: the old view's carried touch let go with clear()`);
+}
+
+// ---- onscreen: a row still drawn on its way out keeps its look when the next layout brings it back (REV-FIX-2Cv7's issue 1) ----
+// (fix2cv red's rhythm: a picture every 100 ms; nvim reads src/m0..m3.rs one every 500 ms till 1.5 s (its ripples never pile
+// up, so its next one starts at once), cat-a reads doc/a.md at 0.48 s; the engine leaves doc/a.md out of the picture at
+// 2.5 s (files_left 1); nvim reads it again in a picture (back) 40 ms later, while the row is still drawn going, or (gone)
+// 1 s later, the row gone from the screen. Each frame 16 ms apart: the row's life div (its frame and fill: the toucher's
+// tint, or plain).)
+if (on("onscreen")) {
+  const T0 = 1_800_000_000_000, EVERY = 100, DOC = "doc/a.md", A0 = 5, OUT0 = 25, FRAME = 16, PLAIN = "#111c16";
+  const seen = [];
+  for (const [label, GAP, RET] of [["(back)", 1, 40], ["(gone)", 10, 1000]]) {
+    const B0 = OUT0 + GAP, LAST = B0 + 20, atOf = k => T0 + (k === B0 ? OUT0 * EVERY + RET : k * EVERY), tB = atOf(B0) - 10;
+    const scene = k => {
+      const at = atOf(k), prev = k > 0 ? atOf(k - 1) : -Infinity, out = k >= OUT0 && k < B0, procs = [], touched = new Map();
+      const one = (id, pid, name, started, ended, places) => {
+        const pl = places.filter(x => x[2] <= at);
+        for (const [p, did, t] of pl) if (!(p === DOC && out)) { let L = touched.get(p); if (!L) touched.set(p, L = []); L.push([id, did, 1, t]); }
+        procs.push({ ...PROC, id, pid, name, argv: [name], argc: 1, parent: null, running: ended === null || ended > at, started, ended: ended !== null && ended <= at ? ended : null, at: pl.at(-1)?.[0] ?? null,
+          trail: pl.map(([p, , t]) => [p, t]), places: pl.filter(x => x[2] > prev).map(([p, did, t]) => [p, did, t]), files: pl.map(([p, , t]) => [p, 1, t]), read: pl.length, written: 0, last30: Z30() });
+      };
+      const reads = [];
+      for (let j = 0; j <= Math.min(k, 15); j += 5) reads.push([`src/m${(j / 5) % 4}.rs`, "read", T0 + j * EVERY - 30]);
+      if (k >= B0) reads.push([DOC, "read", tB]);
+      one("ed-1@1", 801, "nvim", T0 - 1000, null, reads);
+      if (k >= A0) one("cat-a@1", 905, "cat", T0 + A0 * EVERY - 30, T0 + A0 * EVERY + 10, [[DOC, "read", T0 + A0 * EVERY - 20]]);
+      const files = [...touched].map(([path, who]) => { who.sort((a, b) => b[3] - a[3]); return { path, did: who[0][1], last: who[0][3], who: who.slice(0, 5) }; });
+      return { comet: 1, kind: "picture", seq: 3000 + k, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 3 }, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0, files_left: out ? 1 : 0, outside_left: 0 };
+    };
+    const w = await layoutOn(), m = w.monitor(), base = H().clock + 100, rel = (t = H().clock) => (t - base) / 1000, takes = new Map();
+    const shift = q => { const d = base - T0, mv = x => typeof x === "number" ? x + d : x; q.at = mv(q.at); for (const e of q.files) { e.last = mv(e.last); for (const x of e.who) x[3] = mv(x[3]); }
+      for (const pr of q.procs) { for (const kk of ["started", "ended"]) if (typeof pr[kk] === "number") pr[kk] = mv(pr[kk]); for (const x of pr.trail) x[1] = mv(x[1]); for (const x of pr.places) x[2] = mv(x[2]); for (const x of pr.files) x[2] = mv(x[2]); } return q; };
+    const D = [];
+    let k = 0, hooked = null, key = null;
+    while (rel() <= (atOf(LAST) - T0) / 1000 + 0.5) {
+      while (k <= LAST && atOf(k) - T0 <= rel() * 1000) { w.core.push(shift(scene(k))); k++; }
+      const t = await w.frame(FRAME), F = m.flow;
+      if (F && hooked !== F) { hooked = F; const tk = F.take.bind(F); F.take = (L, pic, now, o) => { const r = tk(L, pic, now, o); if (!takes.has(Number(pic?.seq))) takes.set(Number(pic?.seq), now); return r; }; }
+      const kk = m.L?.rowOf?.get(DOC);
+      if (kk !== undefined) key = kk;
+      if (key === null || !F) continue;
+      const life = w.byId(`life:${key}`, t), mv = m.list?.rowMove;
+      D.push({ t: rel(), bg: life ? op(life, "bg")?.[1] ?? null : null, drawn: Boolean(life), going: mv?.leave?.has(key) === true, waits: F.lightAt(key, F.now) !== null });
+    }
+    noErrors(w);
+    const tOut = takes.get(3000 + OUT0), tBack = takes.get(3000 + B0), off = [];
+    const before = D.filter(d => tOut !== undefined && d.t < rel(tOut)), tintA = before.at(-1)?.bg ?? null, tintB = D.at(-1)?.bg ?? null;
+    const litA = D.findIndex(d => d.bg === tintA), back = tBack === undefined ? -1 : D.findIndex(d => d.t >= rel(tBack)), litB = back < 0 ? -1 : D.findIndex((d, i) => i >= back && d.bg === tintB);
+    const waited = back < 0 ? 0 : D.slice(back, litB < 0 ? undefined : litB).filter(d => d.drawn && d.waits).length;
+    if (!(tintA && tintB && tintA !== PLAIN && tintB !== PLAIN && tintA !== tintB && litA >= 0 && back > litA && litB > back)) off.push(`(the scene) cat-a's tint ${tintA}, nvim's ${tintB}, cat-a's light at ${D[litA]?.t}, the take bringing it back at ${tBack === undefined ? "none" : rel(tBack).toFixed(3)}, nvim's light at ${D[litB]?.t}`);
+    else {
+      const gone = D.slice(back > 0 ? D.findIndex(d => d.t >= rel(tOut)) : 0, back).filter(d => !d.drawn).length;
+      if (label === "(back)") {
+        // (The scene: drawn going when the take brings it back, and waiting there for nvim's light for some frames.)
+        if (!D[back - 1]?.going || gone > 0 || waited < 3) off.push(`(the scene) the row ${D[back - 1]?.going ? "" : "not "}drawn going as the take brought it back, absent ${gone} frames before it, ${waited} frames drawn waiting for nvim's light`);
+        for (const d of D.slice(litA, litB)) if (d.bg !== tintA) off.push(`${d.drawn ? `drawn ${d.bg === PLAIN ? "plain" : d.bg}` : "not drawn"} at ${d.t.toFixed(3)} s, between cat-a's light and nvim's (${D[litB].t.toFixed(3)} s)`);
+      } else {
+        // (The scene: gone from the screen before the take brings it back.)
+        if (gone < 3 || D[back - 1]?.going) off.push(`(the scene) the row absent ${gone} frames before the take brought it back`);
+        for (const d of D.slice(back, litB)) if (d.bg === tintA) off.push(`drawn in cat-a's tint at ${d.t.toFixed(3)} s, after it left the screen and before nvim's light (${D[litB].t.toFixed(3)} s)`);
+      }
+      for (const d of D.slice(litB)) if (d.bg !== tintB) off.push(`${d.drawn ? `drawn ${d.bg}` : "not drawn"} at ${d.t.toFixed(3)} s, after nvim's light`);
+    }
+    seen.push({ label, off, waited, back: tBack === undefined ? null : rel(tBack), litB: D[litB]?.t ?? null });
+  }
+  for (const x of seen) console.log(`(onscreen) ${x.label} the take bringing doc/a.md back at ${x.back?.toFixed(3)} s, nvim's light drawn at ${x.litB?.toFixed(3)} s (${x.waited} frames waiting for it)${x.off.length ? `; off: ${x.off.slice(0, 4).join("; ")}${x.off.length > 4 ? ` and ${x.off.length - 4} more` : ""}` : ""}`);
+  assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.label}: ${x.off.slice(0, 3).join("; ")}`), [], `(onscreen) a row still drawn on its way out that the next layout brings back keeps cat-a's look till nvim's light, never plain; one that left the screen comes back as nothing of it`);
+  pass(`(onscreen) doc/a.md left out of a picture and read again by nvim: (back) 40 ms later, still drawn going, it stays in cat-a's tint every frame till nvim's light and in nvim's from it, never plain; (gone) 1 s later, gone from the screen between, it comes back as nothing of cat-a's look`);
 }
 
 console.log(`ALL ${passed} PASS`);

@@ -654,6 +654,11 @@ LIST_SUITES["muts-fix2cv-ended.json"] = "fix2cv.mjs"
 # clear() letting go of what the old view's cables carried (flow.js carried): fix2cv.mjs (FIX2CV_ONLY=carried,step). The
 # words' entries re-aimed: CAP2CM-8, FIX2CB-9, FIX2CB-10, FIX2CF-1, FIX2CF-2.)
 LIST_SUITES["muts-fix2cv-carried.json"] = "fix2cv.mjs"
+# ((FIX-2Cv8, item 1; REV-FIX-2Cv7's issue 1, new in dbd54dbe) A row the last rows render drew keeps its last-drawn record at a
+# take that calls it new (main.js flowTake: rowmove.js `shown`), so one still drawn on its way out that the next layout brings
+# back is drawn in its last look till its new light: fix2cv.mjs (FIX2CV_ONLY=onscreen,red). FVO-0, FVO-1 and FVO-3
+# (muts-fix2cv-rows.json) re-aimed at the line it moved.)
+LIST_SUITES["muts-fix2cv-onscreen.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

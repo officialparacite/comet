@@ -5764,9 +5764,13 @@ export class Monitor {
     // record of that alert 120 ms before cat-b's ripple reached it and 128 ms before ⚠ counted the new alert. Those rows alone:
     // pruning every record not of the layout's rows at each layout's first draw (REV-FIX-2Cv6's fixW) walked every record at
     // every new layout, and soak's render on a real clock doubled over its run (0.94 -> 1.82 ms). Not the meters' records: a
-    // going row's meter keeps its last one (MOTION-b).)
-    const RW = this.rowsWas;
-    if (RW?.size) for (const k of this.flow.freshRows ?? []) RW.delete(k);
+    // going row's meter keeps its last one (MOTION-b).) ((FIX-2Cv8, item 1; REV-FIX-2Cv7's issue 1, new in dbd54dbe) Nor a
+    // row the last rows render drew (rowmove.js `shown`: every row placed and every row on its way out it drew): the take
+    // judges "new" by the layouts' rows alone, so a row still drawn going that the next layout brings back, waiting for a
+    // new touch's light, lost its record and was drawn plain till that light, though it never left the screen (his reel:
+    // fc5c16fe plain for frames 27-30 beside its blue meter, 6a382ede and 7906fe11 at 43, ae7c3a29 at 147-148).)
+    const RW = this.rowsWas, onScreen = this.list?.rowMove?.shown ?? null;
+    if (RW?.size) for (const k of this.flow.freshRows ?? []) if (!onScreen?.has(k)) RW.delete(k);
     // ((FIX-2Ce, item 1) A turn of the flow: the rows a staying process's light still holds drawn in the look it leaves them.)
     if (this.flow.turn) this.turnLooks();
     // ((FIX-2Cm, item 3) The rows whose parts light apart.)

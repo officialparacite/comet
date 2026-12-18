@@ -1,0 +1,5 @@
+[
+ ["FVW-0 comment only (must survive): flowTake's note on the rows the last rows render drew", "main.js", "    // fc5c16fe plain for frames 27-30 beside its blue meter, 6a382ede and 7906fe11 at 43, ae7c3a29 at 147-148).)", "    // fc5c16fe plain for frames 27-30 by its blue meter, 6a382ede and 7906fe11 at 43, ae7c3a29 at 147-148).)"],
+ ["FVW-1 a row the last rows render drew loses its record too (ea40ade5's: a row still drawn going, brought back, drawn plain till its new light)", "main.js", "    if (RW?.size) for (const k of this.flow.freshRows ?? []) if (!onScreen?.has(k)) RW.delete(k);", "    if (RW?.size) for (const k of this.flow.freshRows ?? []) RW.delete(k);"],
+ ["FVW-2 only the rows the last rows render drew lose their record (the rule the wrong way round)", "main.js", "    if (RW?.size) for (const k of this.flow.freshRows ?? []) if (!onScreen?.has(k)) RW.delete(k);", "    if (RW?.size) for (const k of this.flow.freshRows ?? []) if (onScreen?.has(k)) RW.delete(k);"]
+]
