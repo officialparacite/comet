@@ -1167,11 +1167,11 @@ export class Nav {
     const m = this.m, s = m.space;
     if (this.closing) return;
     // (While a dock waits for its pane: closing now would leave that pane unrecorded, so it couldn't be closed.)
-    if (this.docking) { m.say("Putting the monitor beside your terminal: its \u2715 closes it once its pane is there", cx); return; }
+    if (this.docking) { m.say("Putting the monitor beside your terminal: its \u2715 closes it once its pane is there", cx, () => Boolean(this.docking)); return; }
     // ((PS) In a pane: that pane alone.)
     if (this.form === "pane") { this.closePane(cx); return; }
     // ((ALERT-2Cc, HANDTEST-2C's finding) What really lists them in tree mode's bar: "…" › Marked space.)
-    if (!s) { m.say(`No space is marked: ${m.treeOn() ? "\u2026 \u203a Marked space" : "the chip at the top left"} lists the spaces to mark one`, cx); return; }
+    if (!s) { m.say(`No space is marked: ${m.treeOn() ? "\u2026 \u203a Marked space" : "the chip at the top left"} lists the spaces to mark one`, cx, () => !markOf()); return; }
     if (s.missing || m.state === "remote") { this.unmark(s.id); this.emptyPanes(s.id); this.forgetShown(s.id); calmPlace(s.id); return; }
     this.closing = true;
     this.done = true;
@@ -1184,7 +1184,7 @@ export class Nav {
     // ((TRACK-2C) And the terminal it tracked there; (TRACK-2Cc) Init's terminals, those it knows sent at once; ((TRACK-2Cf)
     // not for an Init watched all the time: spared (macAlways), and said.)
     this.forgetShown(s.id);
-    if (isMac(s.id)) { if (macAlways(m)) m.say(MAC_KEPT, cx); else macForget(m.macTerms ?? null); }
+    if (isMac(s.id)) { if (macAlways(m)) m.say(MAC_KEPT, cx, () => macAlways(m)); else macForget(m.macTerms ?? null); }
     this.ending.add(s.id);
     cx.spawn(async cx => {
       const a = this.noOpen ? { ok: true, answer: null } : await core(["close", "--space", s.id], OPEN_TIMEOUT);
@@ -1243,7 +1243,7 @@ export class Nav {
       // showing nothing.) ((CAP-2Cg) Closed, it draws nothing from now: main.js shutting.)
       const t = this.token, r = t ? record()[t] : null;
       if (this.closeMine(cx)) { if (r) shutDone(r.pane); }
-      else { if (r && typeof r === "object") setShared(PANES, { ...record(), [t]: unpointed(r) }); if (keepMac) m.say(MAC_KEPT, cx); }
+      else { if (r && typeof r === "object") setShared(PANES, { ...record(), [t]: unpointed(r) }); if (keepMac) m.say(MAC_KEPT, cx, () => macAlways(m)); }
     });
   }
   // (B1) The @ list's Enter: space ID (named NAME) marked. comet-core close for the space marked before (unless
@@ -1251,7 +1251,7 @@ export class Nav {
   // to ID at once (main.js follow()). A failed open still marks it: the copies show why and open it again.
   markSpace(id, name, cx, then = null) {
     const m = this.m, old = markOf();
-    if (old === id) { m.say(`${name} is the marked space already`, cx); return; }
+    if (old === id) { m.say(`${name} is the marked space already`, cx, () => markOf() === id); return; }
     // ((MOD-2C1, REV-MOD-2C finding 10) A stamp, not a flag: a mark cut off after one of its awaits (no finally runs) left it
     // set, and every mark after it did nothing for the view's life. Past MARK_STALE_MS it's free.)
     if (this.marking && Date.now() - this.marking < MARK_STALE_MS) return;
@@ -1269,7 +1269,7 @@ export class Nav {
         if (!this.noOpen) { const a = await core(["open", "--space", id], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); }
         if (m.closed) return;
         setShared(MARK, { space: id, at: Date.now() });
-        m.say(`${name} is marked: comet shows it`, cx);
+        m.say(`${name} is marked: comet shows it`, cx, () => markOf() === id);
         then?.(cx);
       } finally { this.marking = false; }
     });
@@ -1302,7 +1302,7 @@ export class Nav {
       }
       if (a.ok && a.answer?.kind === "open") this.share(a.answer);
       this.emptyPanes(id);
-      m.say(kept ? MAC_KEPT : `comet stopped recording ${name}`, cx);
+      m.say(kept ? MAC_KEPT : `comet stopped recording ${name}`, cx, kept ? () => macAlways(m) : null);
     });
   }
   // The mark cleared, when it still names space ID (another copy may have moved it meanwhile).
@@ -1940,7 +1940,7 @@ export class Nav {
   point(id, name, cx) {
     const m = this.m, t = this.token, rec = record(), r = t ? rec[t] : null;
     if (!r || typeof r !== "object") { m.say("This pane doesn't know its own pane yet, so it can't show a space: dock the monitor again (Dock where?)", cx); return null; }
-    if (paneShows(r) === id && m.space?.id === id) { m.say(`${name} is the space this pane shows already`, cx); return null; }
+    if (paneShows(r) === id && m.space?.id === id) { m.say(`${name} is the space this pane shows already`, cx, () => paneShows(record()[t] ?? null) === id); return null; }
     // ((DOCK-2C2) An older record's `closed` goes with the pick, or it would still show nothing.) ((CAP-2Ci, the lead's call
     // 1) So does the mark of a pane that came back (cameBack): picking a space in it is acting on it, so the caps count it
     // again.) ((CAP-2Cj, the lead's call 2 on CAP-2Ci) And it becomes the one kept: stamped as the newest (`at`, as docked()
@@ -1954,7 +1954,7 @@ export class Nav {
     setShared(PANES, { ...out, [t]: next });
     // (capTo's own words stay when it said why a close couldn't be asked and closed nothing.)
     const was = m.note, note = back ? this.capTo(r.pane, cx) : null;
-    if (note || m.note === was) m.say(note ?? `${name} shows in this pane (the mark and the other panes stay as they are)`, cx);
+    if (note || m.note === was) m.say(note ?? `${name} shows in this pane (the mark and the other panes stay as they are)`, cx, note ? null : () => paneShows(record()[t] ?? null) === id);
     return note;
   }
 }

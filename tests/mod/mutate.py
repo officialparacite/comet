@@ -644,6 +644,12 @@ LIST_SUITES["muts-fix2cv-fold.json"] = "fix2cv.mjs"
 # record (main.js flowTake), so a row back in the tree waits drawn as nothing of its old look: fix2cv.mjs (FIX2CV_ONLY=red,
 # and FVO-3, every row's record let go at every take, by capnum and fold: FIX2CV_ONLY=red,capnum,fold).)
 LIST_SUITES["muts-fix2cv-rows.json"] = "fix2cv.mjs"
+# ((FIX-2Cv7, item 5; REV-FIX-2Cv6's issues 8 and 9, the lead's call) A note that says how something stands ends when it changes
+# (main.js say()'s STILL, noteTrue, noteWatch, noteLook: looked at only while the line and the view draw it), and one held by a
+# step comes back only with NOTE_BACK_MS left: fix2cv.mjs (FIX2CV_ONLY=ended,step,answer,hold,pane: FVY-4 by step). The lines
+# it moved re-aimed: B2Y54, G4, FXE-34, FXE-37, FVR-1, FVP-1, FVP-3, FVS-8..10, G18, R2FE16, R2FE20, TK-76, TK-85, TK-104,
+# TK-105, TK-107, TK-114 and muts.json's 16.)
+LIST_SUITES["muts-fix2cv-ended.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

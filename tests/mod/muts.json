@@ -428,8 +428,8 @@
  [
   "16 a bad picture not said",
   "main.js",
-  "          if (this.pic) this.say(",
-  "          if (false) this.say("
+  "          if (this.pic) { const P = this.pic; this.say(",
+  "          if (false) { const P = this.pic; this.say("
  ],
  [
   "16 a bad picture said as no answer",

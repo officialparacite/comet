@@ -148,6 +148,12 @@
 //   fold   (the review's issue 4, older) A folder closed by hand that stands for an alert's file is drawn red from the frame ⚠
 //          counts the alert, the project row above it with it (main.js partLooks' FOLD, redWaits' drawnRed), with one alert
 //          and two 200 ms apart, ⚠ never falling. (9eed961d: 304 ms after ⚠ and the files Inspector.)
+//   ended  (the review's issues 8 and 9; the lead's call) A note that says how something stands ends when that changes (main.js
+//          say()'s STILL, noteLook): tracking stopped by another copy (also after a drop that pointed the pane at another
+//          space), tracking again, Row life changed from its limit, an alert after "No alerts since you last looked", a list
+//          that fits following again; a note held by a step comes back after the hold only with about a second left
+//          (NOTE_BACK_MS), one that fits beside the step's words stays; its state looked at only while the line and the view
+//          draw it. (9eed961d: the tracking note untrue for 2-3.4 s; answers back for 150 and 450 ms.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -591,7 +597,7 @@ async function dockedPane(width, o = {}) {
   const PANE_R = { pane: "pR", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
   const TERM = { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false };
   const off = o.off ? { focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, claim: false } : {};
-  const w = await world({ pics: [], history: "off", size: [width, 800], props: { dock: "tokR" }, panes: [TERM, PANE_R], ...off,
+  const w = await world({ pics: [], history: "off", size: [width, 800], props: { dock: "tokR" }, panes: [TERM, PANE_R], ...off, ...(o.spaces ? { spaces: o.spaces } : {}),
     shared: { "comet.safety": true, "comet.panes": { tokR: { pane: "pR", beside: o.off ? "p1" : null, point: RIFT } }, layout: "ram", ...(o.off ? { "comet.mark": null } : {}) } });
   const m = w.monitor();
   await w.frame(100);
@@ -2291,6 +2297,191 @@ if (on("fold")) {
   for (const x of seen) console.log(`(fold) ${x.what}: ⚠ from ${x.chipAt?.toFixed(3)} s, the closed cfg/ red from ${x.cfgAt?.toFixed(3)} s${x.off.length ? `; off: ${x.off.slice(0, 2).join("; ")} (${x.off.length})` : ""}`);
   assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 3).join("; ")} (${x.off.length} frames off)`), [], `(fold) a folder closed by hand that stands for an alert's file, and the project row above it, drawn red from the frame ⚠ counts the alert, never before, ⚠ never falling`);
   pass(`(fold) cfg/ closed by hand, nvim reading inside it, :!cat .env from nvim (one alert, two 200 ms apart, and one after an alert lit and dead): the closed cfg/ and the project row red from ⚠'s frame (${seen.map(x => `${x.cfgAt?.toFixed(2)} s`).join(", ")}), ⚠ never falling`);
+}
+
+// ---- ended: notes about a state end when it changes; one held by a step comes back only with a second left (FIX-2Cv7, item 5) ----
+// ((FIX-2Cv7, item 5; REV-FIX-2Cv6's issues 8 and 9, the lead's call) A docked pane at 565 px (his Mac's RAM pane), by the
+// drawn text at every 100 ms frame:
+// (track) a HEAP row dropped on the pane: "Tracking zsh in comet: only its comets show …"; another copy stops the tracking
+//   (comet.track written null, as its ✕ does) 2.5 s on, with a step coming on 1 s after the note and with none: the note not
+//   drawn from the frame after the stop. (9eed961d: back 4.0-5.9 s after the hold, or on to 5.9 s with no step.)
+// (track2) the HEAP row of a terminal of another space: the pane pointed there first, then tracking it, the note's state
+//   true as it's said (its first test read this.tracked(), null until the view takes the new space, so it was left off and
+//   the note stood its 6 s: the canary copy's finding); the stop 2.5 s on, no picture of that space yet, so nothing draws
+//   the line again but the looks at the note's state: gone from the frame after.
+// (untrack) the chip's ✕ here: "Stopped tracking zsh: every comet shows again …"; another copy tracks it again 1 s on: gone
+//   from the next frame.
+// (life) Row life's › at its longest: "Row life: 10 s, the longest"; another copy (Settings) sets it to 5 s 1 s on: gone
+//   from the next frame.
+// (alerts) the ⚠ chip's click with no alert: "No alerts since you last looked"; a picture with an alert 1 s on: gone from the
+//   frame that draws it.
+// (fits) "… › Follow" on a list that fits (it can't wait: its next layout follows again, screen.js fit): the answer says so,
+//   "Follow stays on: the whole list is in view", drawn its 6 s, the list following. (The first build said "Follow waits: …",
+//   untrue, and ended it at the next layout 1 s on, at once after a resize: the canary copy's b2 run.)
+// (late) a double-click's answer said, a step on 2.8 s, 2.5 s and 1.5 s later: after the hold it comes back only with a second
+//   or more of its 6 s left (the last), else it ends with the hold. (9eed961d: back for 150 and 450 ms.) (fit) At 754 px (his
+//   PC) a note that fits beside step 1's words, the step 2.8 s in: drawn whole beside them to its 6 s end (never held).
+// (looks) the looks at a note's state every 100 ms (main.js noteLook) run only while the line draws the note and the view is
+//   drawn: (hold) none from 150 ms after a step's frame to its hold's end (the note waits out the hold), again once it's back,
+//   none after its 6 s; (away) none while the pane's tab isn't shown (1.5 s), again once back; (away2) the tracking stopped
+//   by another copy while away: no note from the first frame back.)
+if (on("ended")) {
+  const W0 = 565, NOTE_MS = main.NOTE_MS, HOLD = 3000;
+  const D = await import(modFile("draw")), LK = await import(modFile("look"));
+  const looks = w => ({ ht: text(w.byId("hint-text")) ?? "", amber: w.byId("hint-safety") ? text(w.byId("hint-safety")) : null });
+  // (A pointer event over the pane: its local place and bounds, as Herdr hands them (main.js inside).)
+  const ev = (x, y, o = {}) => ({ position: { x, y }, local_position: { x, y }, bounds: { x: 0, y: 0, width: W0, height: 800 }, modifiers: {}, ...o });
+  const SOLO = { ...riftSpace(), id: "sp5010e0000000000000000000000000aa", index: 2, name: "solo", active: false, tabs: [{ id: "tb9", index: 1, name: "1", active: true }] };
+  // (A HEAP row of SPACE's terminal T let go on the pane, as RAM's side column drags it.)
+  const drop = async (w, space, t) => {
+    S.setShared("ram.track.drag", { at: Date.now(), space, terminal: t, label: "zsh" });
+    await w.frame(10);
+    w.fire(w.tree().root, "on_window_mouse_move", ev(200, 200, { pressed_button: "left" }));
+    await w.frame(10);
+    w.fire(w.tree().root, "on_window_mouse_up:left", ev(200, 200, { button: "left", click_count: 1 }));
+    await w.frame(10);
+    S.setShared("ram.track.drag", null);
+    await w.frame(10);
+  };
+  const seen = [];
+  // (Frames 100 ms apart for MS from now: whether WORDS are drawn on the line, at each frame's time from T0.)
+  const frames = async (w, t0, ms, words, act = null) => { const out = []; const end = H().clock + ms; while (H().clock < end) { if (act) await act(H().clock - t0); out.push({ ms: H().clock - t0, on: looks(w).ht.startsWith(words.slice(0, 30)) }); await w.frame(100); } return out; };
+  for (const how of ["track", "track0", "track2", "untrack", "life", "alerts", "fits"]) {
+    const { w, m } = await dockedPane(W0, { off: true, ...(how === "track2" ? { spaces: [riftSpace(), SOLO] } : {}) });
+    const RIFT = riftSpace().id;
+    let words = null, t0 = null, at = null;
+    if (how.startsWith("track") || how === "untrack") {
+      await drop(w, how === "track2" ? SOLO.id : RIFT, how === "track2" ? "t9" : "t1");
+      if (how === "untrack") { S.call(w.root, "event", cx => m.untrack(cx)); await w.frame(0); }
+    } else if (how === "life") {
+      S.call(w.root, "event", cx => m.rowLifeStep(1, cx)); await w.frame(0);
+    } else if (how === "fits") {
+      S.call(w.root, "event", cx => m.treeFollow(cx)); await w.frame(0);
+    } else {
+      S.call(w.root, "event", cx => m.treeAlert(cx)); await w.frame(0);
+    }
+    words = m.note?.text ?? null; t0 = H().clock;
+    const off = [];
+    if (!words) { noErrors(w); seen.push({ what: how, off: ["(the scene) no note said"], words }); continue; }
+    if ((how.startsWith("track") && !words.startsWith("Tracking zsh in comet")) || (how === "untrack" && !words.startsWith("Stopped tracking zsh")) || (how === "life" && !/the longest$/.test(words)) || (how === "alerts" && words !== "No alerts since you last looked")) off.push(`(the scene) the note ${JSON.stringify(words)}`);
+    if (how === "fits") {
+      // ((fits) Its answer drawn at every frame for its 6 s, the list following; no change made.)
+      const FITS = "Follow stays on: the whole list is in view", miss = [];
+      if (words !== FITS) off.push(`the answer ${JSON.stringify(words)}, not ${JSON.stringify(FITS)}`);
+      while (H().clock - t0 < NOTE_MS - 100) { const L = looks(w); if (L.ht !== FITS && miss.length < 3) miss.push(`${H().clock - t0} ms: ${JSON.stringify(L.ht)}`); await w.frame(100); }
+      if (!(m.list.scroll.max <= 0) || !m.followOn()) off.push(`(the scene) the list ${m.list.scroll.max <= 0 ? "fits" : "doesn't fit"}, follow ${m.followOn() ? "on" : "waiting"}`);
+      noErrors(w);
+      seen.push({ what: how, off: [...off, ...miss.map(x => `the answer not drawn at ${x}`)], words });
+      continue;
+    }
+    const change = how.startsWith("track") ? 2500 : 1000;
+    const runs = await frames(w, t0, 5000, words ?? "", async ms => {
+      if (how === "track" && ms >= 1000 && !m.safe?.step) { S.call(w.root, "event", cx => m.safeStep(1, cx)); await w.frame(0); }
+      if (at === null && ms >= change) {
+        at = H().clock - t0;
+        if (how.startsWith("track")) S.call(w.root, "event", () => S.setShared("comet.track", null));
+        else if (how === "untrack") S.call(w.root, "event", () => S.setShared("comet.track", { space: RIFT, terminal: "t1", label: "zsh", at: Date.now() }));
+        else if (how === "life") S.call(w.root, "event", () => S.setShared("comet.rowlife", 5));
+        else {
+          const T = H().clock, cat = { id: "cat-z@1", pid: 990, name: "cat", argv: ["cat"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: false, started: T - 50, ended: T - 10, count: 1, at: ".env",
+            trail: [[".env", T - 30]], files: [[".env", 1, T - 30]], places: [[".env", "read", T - 30]], skipped: 0, read: 1, written: 0, read_out: 0, written_out: 0, last30: Z30(), outside: false };
+          const prev = m.pic;
+          w.core.push({ ...JSON.parse(JSON.stringify(prev)), seq: Number(prev.seq) + 1, at: T, procs: [...prev.procs, cat], files: [...prev.files, { path: ".env", did: "read", last: T - 30, score: 1, who: [["cat-z@1", "read", 1, T - 30]], sensitive: true }], alerts: [{ path: ".env", proc: "cat-z@1", at: T - 30 }], unseen: 1 });
+        }
+      }
+    });
+    noErrors(w);
+    const stillOn = runs.filter(r => at !== null && r.ms >= at + 200 && r.on);
+    if (at === null) off.push("(the scene) no change made");
+    if (how === "alerts" && !((m.pic?.unseen ?? 0) > 0)) off.push(`(the scene) no alert came (unseen ${m.pic?.unseen})`);
+    if (how === "track2" && m.space?.id !== SOLO.id) off.push(`(the scene) the pane shows ${m.space?.id}, not solo`);
+    if (!runs.some(r => r.ms < (at ?? 0) && r.on) && how !== "track") off.push("(the scene) the note never drawn before the change");
+    for (const r of stillOn.slice(0, 3)) off.push(`the note drawn at ${r.ms} ms, its state changed at ${at} ms`);
+    seen.push({ what: how, off, words, at });
+  }
+  // (late) The answer's come-back after a hold: back only with NOTE_BACK_MS (about a second) left.
+  for (const gap of [2800, 2500, 1500]) {
+    const { w, m } = await dockedPane(W0, { off: true });
+    S.call(w.root, "event", cx => m.edit(cx)); await w.frame(0);
+    const said = m.note?.text ?? "", t0 = H().clock, off = [];
+    let stepped = false, after = 0;
+    while (H().clock - t0 <= NOTE_MS + 1000) {
+      const ms = H().clock - t0;
+      if (!stepped && ms >= gap) { S.call(w.root, "event", cx => m.safeStep(1, cx)); stepped = true; await w.frame(0); }
+      if (stepped && ms > gap + HOLD + 100 && looks(w).ht === said) after++;
+      await w.frame(50);
+    }
+    noErrors(w);
+    const left = NOTE_MS - gap - HOLD, want = left >= 1000;
+    if (!said) off.push("(the scene) no answer said");
+    if (want && after < 10) off.push(`the answer back ${after} frames after the hold with ${left} ms left`);
+    if (!want && after > 0) off.push(`the answer back ${after * 50} ms after the hold with ${left} ms left`);
+    seen.push({ what: `late ${gap}`, off, words: said });
+  }
+  // (fit) A note that fits beside step 1's words at 754 px, the step 2.8 s in: beside them, whole, to its 6 s end.
+  {
+    const { w, m } = await dockedPane(754, { off: true });
+    const NOTE = "Copied the path: src/f3.rs";
+    S.call(w.root, "event", cx => m.say(NOTE, cx)); await w.frame(0);
+    const t0 = H().clock, off = [];
+    let stepped = false, fits = null, n = 0;
+    while (H().clock - t0 < NOTE_MS - 100) {
+      if (!stepped && H().clock - t0 >= 2800) {
+        S.call(w.root, "event", cx => m.safeStep(1, cx)); stepped = true; await w.frame(0);
+        const sw = m.safeWords(), SB = m.safeBox(), room = m.winW - (LK.textW(sw, SB.size) + SB.pl + SB.pr);
+        fits = D.hintWhole({ text: NOTE, click: null }, room, true, m.treeOn());
+      }
+      if (stepped) { n++; const L = looks(w); if ((L.ht !== NOTE || !L.amber) && off.length < 3) off.push(`${H().clock - t0} ms: the note not drawn beside the amber words (${JSON.stringify(L)})`); }
+      await w.frame(50);
+    }
+    noErrors(w);
+    if (!fits) off.unshift("(the scene) the note doesn't fit beside step 1's words at 754 px");
+    if (n < 50) off.unshift(`(the scene) ${n} frames after the step`);
+    seen.push({ what: "fit 754", off, words: NOTE });
+  }
+  // (looks) The looks (main.js noteLook) counted at each call, by their time from the note.
+  for (const how of ["hold", "away", "away2"]) {
+    const { w, m } = await dockedPane(W0, { off: true });
+    const RIFT = riftSpace().id;
+    await drop(w, RIFT, "t1");
+    const words = m.note?.text ?? "", t0 = H().clock, off = [], at = [], look0 = m.noteLook;
+    if (!words.startsWith("Tracking zsh in comet")) off.push(`(the scene) the note ${JSON.stringify(words)}`);
+    m.noteLook = n => { at.push(H().clock - t0); return look0.call(m, n); };
+    let t1 = null, t2 = null, held = null, back = null;
+    while (H().clock - t0 < NOTE_MS + 1000) {
+      const ms = H().clock - t0;
+      if (t1 === null && ms >= 1000) {
+        if (how === "hold") { S.call(w.root, "event", cx => m.safeStep(1, cx)); await w.frame(0); }
+        else { H().spaces = [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] })]; S.call(w.root, "event", cx => cx.notify()); }
+        t1 = H().clock - t0;
+      }
+      if (how === "hold" && held === null && t1 !== null && ms >= t1 + 500) held = looks(w).ht.startsWith(words.slice(0, 30));
+      if (how === "away2" && t1 !== null && t2 === null && ms >= 1500 && m.tracked()) S.call(w.root, "event", () => S.setShared("comet.track", null));
+      if (how !== "hold" && t2 === null && ms >= 2500) { H().spaces = [riftSpace()]; S.call(w.root, "event", cx => cx.notify()); await w.frame(0); t2 = H().clock - t0; back = looks(w).ht.startsWith(words.slice(0, 30)); }
+      await w.frame(50);
+    }
+    noErrors(w);
+    const n = (a, b) => at.filter(t => t > a && t < b).length, end = NOTE_MS;
+    if (how === "hold") {
+      if (held !== false) off.push(`(the scene) the note drawn in the step's hold (${held})`);
+      if (n(t1 + 150, t1 + HOLD - 100)) off.push(`${n(t1 + 150, t1 + HOLD - 100)} looks in the step's hold, the note not drawn`);
+      if (n(t1 + HOLD + 300, end - 200) < 5) off.push(`${n(t1 + HOLD + 300, end - 200)} looks once it's back after the hold`);
+    } else {
+      if (n(t1 + 150, t2)) off.push(`${n(t1 + 150, t2)} looks while the pane's tab isn't shown`);
+      if (how === "away" && !back) off.push("(the scene) the note not drawn in the first frame back");
+      if (how === "away" && n(t2 + 200, end - 200) < 5) off.push(`${n(t2 + 200, end - 200)} looks once back`);
+      if (how === "away2" && back) off.push("the note drawn in the first frame back, the tracking stopped while away");
+      if (how === "away2" && n(t2 + 150, end + 1000)) off.push(`${n(t2 + 150, end + 1000)} looks after the first frame back, the note ended`);
+    }
+    if (n(end + 150, end + 1000)) off.push(`${n(end + 150, end + 1000)} looks after the note's ${end} ms`);
+    // (One look a NOTE_CHECK_MS at most: a single chain of them.)
+    const most = Math.max(0, ...at.map(t => n(t - 1, t + 1000)));
+    if (most > 11) off.push(`${most} looks within a second`);
+    seen.push({ what: `looks ${how}`, off, words: `${at.length} looks` });
+  }
+  for (const x of seen) console.log(`(ended) ${x.what}: ${JSON.stringify(String(x.words).slice(0, 50))}${x.at != null ? ` (changed at ${x.at} ms)` : ""}${x.off.length ? `; off: ${x.off.slice(0, 2).join("; ")} (${x.off.length})` : ""}`);
+  assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 3).join("; ")}`), [], `(ended) a note that says how something stands gone from the frame after it changes, a note held by a step back after it only with a second or more left, and its state looked at only while it's drawn`);
+  pass(`(ended) at ${W0} px the tracking note gone once another copy stopped the tracking (with a step and without, and after a drop that pointed the pane at another space), the untrack note once another copy tracked again, Row life's "the longest" once another copy set it shorter, "No alerts since you last looked" once an alert came; "… › Follow" on a list that fits answered as it stands; a double-click's answer back after a step's hold only with a second left, one that fits beside the step's words kept to its end; the looks at its state only while the line and the view draw it`);
 }
 
 console.log(`ALL ${passed} PASS`);

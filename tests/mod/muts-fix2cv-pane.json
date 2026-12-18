@@ -8,8 +8,8 @@
  [
   "FVP-1 a note cut to the room left of the Safety words again (4e1d8bee: its first letters in a 565 px pane) ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s), the note's line drawn in the room left of the Safety words ((FIX-2Cv3) re-aimed: through drawHint's said()) ((FIX-2Cv4) re-aimed: through drawHint's line() again) ((FIX-2Cv6) re-aimed: through drawHint's begun())",
   "main.js",
-  "      return begun(this.note.at, { text: this.note.text, click: null }, keys);",
-  "      return hintLine({ text: this.note.text, click: null }, keys, room, pane, this.see.panels, tree);"
+  "        return begun(N.at, h, keys);",
+  "        return hintLine(h, keys, room, pane, this.see.panels, tree);"
  ],
  [
   "FVP-2 a note on the whole line with the Safety words still drawn over its end ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s)",
@@ -20,8 +20,8 @@
  [
   "FVP-3 every note on the whole line while a step is on, one that fits beside the Safety words too ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s), the note's line drawn on the whole line whatever its fit ((FIX-2Cv3) re-aimed: through drawHint's said()) ((FIX-2Cv4) re-aimed: through drawHint's line() again) ((FIX-2Cv6) re-aimed: through drawHint's begun())",
   "main.js",
-  "      return begun(this.note.at, { text: this.note.text, click: null }, keys);",
-  "      this.safeAside = Boolean(sw); return hintLine({ text: this.note.text, click: null }, keys, this.winW, pane, this.see.panels, tree);"
+  "        return begun(N.at, h, keys);",
+  "        { this.safeAside = Boolean(sw); return hintLine(h, keys, this.winW, pane, this.see.panels, tree); }"
  ],
  [
   "FVP-4 a note's whole line cut to the room left of the Safety words ((FIX-2Cv2) re-aimed: the whole-line rule is drawHint's line()'s)",

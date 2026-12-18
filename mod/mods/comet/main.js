@@ -202,6 +202,9 @@ export const mouseWays = (_form, tier = null) => [
     ? [["scroll \u2195", "the list"], ["hover", "a strip to slide its Inspector out"]]
     : [["scroll \u2195", "the list"], ["hover", "a row: its full name here"]])];
 export const NOTE_MS = 6000;
+// ((FIX-2Cv7, item 5) How often a note that says how something stands is looked at (say's STILL), and how much of its time a
+// note held by a Safety step must have left at the hold's end to come back (else it ends with the hold).)
+export const NOTE_CHECK_MS = 100, NOTE_BACK_MS = 1000;
 // (FW1) The hint line's words while follow rests: no running comet shows on the map.
 export const FOLLOW_WAITS = "Follow waits";
 // `next` waits up to WAIT s for a newer picture (said on every call, so the timeout can't drift from it) and
@@ -1556,7 +1559,7 @@ export class Monitor {
           const why = shown(asError(err).message);
           if (Number.isFinite(Number(a.answer.seq))) { this.seq = Number(a.answer.seq); this.run = runOf(a.answer); }
           this.fail({ code: "undrawable", message: why }, cx);
-          if (this.pic) this.say(`comet couldn't draw comet-core's newest picture (${why}): this is the one before it`, cx);
+          if (this.pic) { const P = this.pic; this.say(`comet couldn't draw comet-core's newest picture (${why}): this is the one before it`, cx, () => this.pic === P); }
           await idle(cx.sleep(3000), "sleep");
           continue;
         }
@@ -2308,7 +2311,7 @@ export class Monitor {
     this.takeSoon(h.pic, cx, h.read ?? 0, h.wall ?? 0, err => {
       const why = shown(`${err?.message ?? err}`);
       this.fail({ code: "undrawable", message: why }, cx);
-      if (this.pic) this.say(`comet couldn't draw comet-core's newest picture (${why}): this is the one before it`, cx);
+      if (this.pic) { const P = this.pic; this.say(`comet couldn't draw comet-core's newest picture (${why}): this is the one before it`, cx, () => this.pic === P); }
     });
   }
   // ((S2A) Picture PIC taken outside the loop (a held one let go, the spaces joined again): in stages when it's heavy, as
@@ -2853,7 +2856,9 @@ export class Monitor {
     let closed = null;
     if (d.space !== (this.space?.id ?? null)) { closed = this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }
     setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });
-    this.say(`${closed ? `${closed} \u00b7 ` : ""}Tracking ${shown(d.label)} in comet: only its comets show (the chip's \u2715 stops it)`, cx);
+    // ((FIX-2Cv7, item 5) Its STILL reads comet.track and the space this view shows or is on its way to (a drop on a view of
+    // another space points it there first: this.space follows a turn on, so tracked() is null as it's said).)
+    this.say(`${closed ? `${closed} \u00b7 ` : ""}Tracking ${shown(d.label)} in comet: only its comets show (the chip's \u2715 stops it)`, cx, () => { const t = trackOf(); return Boolean(t) && t.space === d.space && t.terminal === d.terminal && (this.space?.id === d.space || this.nav.want() === d.space); });
   }
   untrack(cx) {
     const t = this.tracked();
@@ -2864,7 +2869,7 @@ export class Monitor {
     // it doesn't lay out again. Before, the render's watch laid it out a turn later, from a timer.)
     this.trackKey = JSON.stringify(this.tracked());
     if (this.pic) { this.canvas?.reaim?.(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }
-    this.say(`Stopped tracking ${shown(t.label)}: every comet shows again (the mark stays)`, cx);
+    this.say(`Stopped tracking ${shown(t.label)}: every comet shows again (the mark stays)`, cx, () => !this.tracked());
   }
   // ---------------------------------------------------------------- (FTop) the tabs, Whole Mac, the kinds' counts
   // The tabs (tabs.js tabsOf): the spaces comet records (comet.open), the marked one, those the panes show, this copy's
@@ -2895,7 +2900,7 @@ export class Monitor {
   tabPick(id, cx) {
     const t = this.tabsNow().find(x => x.id === id), how = tabClick(this.form, t);
     if (!t) return;
-    if (!how) { this.say(`${shown(t.name)} shows here already`, cx); return; }
+    if (!how) { this.say(`${shown(t.name)} shows here already`, cx, () => !tabClick(this.form, this.tabsNow().find(x => x.id === id))); return; }
     if (how === "point") this.nav.point(id, shown(t.name), cx); else this.nav.markSpace(id, shown(t.name), cx);
   }
   // A tab's ✕: comet-core stops recording its space and the panes showing it show nothing (the layout's own space: as its
@@ -2906,7 +2911,7 @@ export class Monitor {
   // longer records (its tab has no ✕ then either, tabs.js tabsOf), that, and nothing of being watched all the time.)
   tabClose(id, cx) {
     const t = this.tabsNow().find(x => x.id === id);
-    if (!t || !t.close) { if (t) this.say(t.mac ? (t.always ? macKept(t.here) : `comet no longer records ${MAC_NAME}`) : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx); return; }
+    if (!t || !t.close) { if (t) this.say(t.mac ? (t.always ? macKept(t.here) : `comet no longer records ${MAC_NAME}`) : `${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx, () => { const u = this.tabsNow().find(x => x.id === id); return Boolean(u) && !u.close && Boolean(u.always) === Boolean(t.always); }); return; }
     if (this.form !== "pane" && t.here) { this.nav.close(cx); return; }
     this.nav.stopSpace(id, shown(t.name), cx);
   }
@@ -2951,7 +2956,7 @@ export class Monitor {
     if (!t || joinMark(t, this.joinedNow(), isMac(this.space?.id)) !== "add") return;
     (this.joinedBy ??= new Map()).set(this.space.id, [...this.joinedNow(), id]);
     this.joinShare();
-    this.say(`${shown(t.name)} joins this view: its processes show here too, under its name, on the same tree from /`, cx);
+    this.say(`${shown(t.name)} joins this view: its processes show here too, under its name, on the same tree from /`, cx, () => this.joinedNow().includes(id));
     this.bgSync(cx);
     this.rejoin(cx);
     this.refresh({ top: true }, cx);
@@ -2962,7 +2967,7 @@ export class Monitor {
     this.joinedBy.set(this.space.id, j.filter(x => x !== id));
     this.joinShare();
     const t = this.tabsNow().find(x => x.id === id);
-    this.say(`${shown(t?.name ?? id)} left this view: its processes, cables and rows are gone from here`, cx);
+    this.say(`${shown(t?.name ?? id)} left this view: its processes, cables and rows are gone from here`, cx, () => !this.joinedNow().includes(id));
     this.rejoin(cx);
     this.refresh({ top: true }, cx);
   }
@@ -3078,7 +3083,7 @@ export class Monitor {
   // written only on a change; tree.js reads it at the next layout.
   rowLifeStep(d, cx) {
     const now = stepLifeOf(shared(ROWLIFE_KEY)), next = stepOf(ROWLIFE_STEPS, now, d < 0 ? -1 : 1);
-    if (next === now) { this.say(`Row life: ${lifeWords(now)}, the ${d < 0 ? "shortest" : "longest"}`, cx); return; }
+    if (next === now) { this.say(`Row life: ${lifeWords(now)}, the ${d < 0 ? "shortest" : "longest"}`, cx, () => stepLifeOf(shared(ROWLIFE_KEY)) === now); return; }
     // ((ROWLIFE-2C2, the review's findings C and E) Row life's changes first (an ended process's files and History's dates
     // read the rule at a moment from them), then the floor, then the value: a job cut off between two writes changes nothing
     // on screen.)
@@ -3550,7 +3555,7 @@ export class Monitor {
       // picture it changed, and with no picture yet (serve just started, a view waiting after a failed round) nothing else
       // drew it, so the row's dot stayed unlit for seconds while the hint said it was recorded, and a second click, which
       // the unlit dot invited, stopped it.)
-      if (list) { this.macTerms = list; this.macWhyOf(a); this.macSay(); this.macHold(); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.refresh({ insp: true }, cx); this.askNow?.(); return; }
+      if (list) { this.macTerms = list; this.macWhyOf(a); this.macSay(); this.macHold(); this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx, () => isMac(this.space?.id) && (this.macTerms ?? []).includes(String(d.terminal))); this.macApply(cx); this.refresh({ insp: true }, cx); this.askNow?.(); return; }
       const no = noMac(a, "track");
       if (no) { this.macLost(no, cx); return; }
       this.say(`${MAC_NAME} couldn't record ${shown(d.label)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : macWords(a)}`, cx);
@@ -3680,7 +3685,7 @@ export class Monitor {
         this.macHold();
         this.macStops = { ...(this.macStops ?? {}), [terminal]: this.now() };
         this.macHot = null;
-        this.say(`${MAC_NAME} stopped recording ${shown(name)}: what it recorded stays, its programs dimmed as ended`, cx);
+        this.say(`${MAC_NAME} stopped recording ${shown(name)}: what it recorded stays, its programs dimmed as ended`, cx, () => !(this.macTerms ?? []).includes(terminal));
         this.macApply(cx);
         this.refresh({ insp: true, hint: true }, cx);
         return;
@@ -3812,7 +3817,7 @@ export class Monitor {
     this.inspSized(cx);
     this.freeLaid(cx);
     this.canvas.cutMoved(cx);
-    this.say(on ? "Stay on top: the Inspector stays put on screen as the map moves" : "The Inspector is on the grid: it moves with the map", cx);
+    this.say(on ? "Stay on top: the Inspector stays put on screen as the map moves" : "The Inspector is on the grid: it moves with the map", cx, () => Boolean(this.pinned()) === on);
   }
   // Brightness fades over 30 s and a running circle's clock ticks: once a
   // second the map is laid out again for the time that passed, only while
@@ -4125,12 +4130,17 @@ export class Monitor {
       S.resume();
       const k = S.pending;
       if (k != null) Li.followTo(k, cx); else Li.redraw(cx);
-      this.say("Follow: the list scrolls to keep the newest ripple in view (scrolling it yourself makes it wait)", cx);
+      this.say("Follow: the list scrolls to keep the newest ripple in view (scrolling it yourself makes it wait)", cx, () => !this.list.scroll.waits);
     } else {
+      // ((FIX-2Cv7, item 5) A list that fits follows again at its next layout (screen.js fit: it has nothing to wait on), so
+      // it isn't made to wait: the answer says so, as it stands. Before, "Follow waits: …" was said, untrue, and once that
+      // note ended with its state it went at the next layout, or at once after a resize, before it could be read.)
+      if (this.L?.mode === "tree") Li.places();
+      if (!(S.max > 0)) { this.say("Follow stays on: the whole list is in view", cx, () => !(this.list.scroll.max > 0) && !this.list.scroll.waits); this.followLight(); return; }
       S.waits = true;
       Li.redraw(cx);
       // ((P1) Its button is the "…" menu's Follow row now.)
-      this.say("Follow waits: the list stays where it is (\u2026 \u203a Follow, or the \u2193 at its bottom, follows again)", cx);
+      this.say("Follow waits: the list stays where it is (\u2026 \u203a Follow, or the \u2193 at its bottom, follows again)", cx, () => Boolean(this.list.scroll.waits));
     }
     this.followLight();
   }
@@ -4144,7 +4154,7 @@ export class Monitor {
   followSaid(on, why, cx) {
     this.followShown(cx);
     this.say(on ? `Follow: the view keeps the picked comet, else the ${this.followFirst()} shown, in view (a drag or a scroll stops it)`
-      : why ? "Follow is off: you moved the map (the crosshair follows again)" : "Follow is off (the crosshair follows again)", cx);
+      : why ? "Follow is off: you moved the map (the crosshair follows again)" : "Follow is off (the crosshair follows again)", cx, () => Boolean(this.followOn()) === Boolean(on));
   }
   // (FW1) Which comet follow takes when none is picked: the first by the rank the comet count uses (the settings'
   // "Which comets win").
@@ -4298,7 +4308,7 @@ export class Monitor {
   // W and the mark: watched all the time, on or off (comet-core always ID on|off).
   mark(cx) {
     // ((FIX-2Ce, item 8) With no space shown (only a "…" menu drawn before the space went still has the row): what works.)
-    if (!this.space) { this.say("No space is shown: show one, then \u2026 \u203a Watched all the time", cx); return; }
+    if (!this.space) { this.say("No space is shown: show one, then \u2026 \u203a Watched all the time", cx, () => !this.space); return; }
     if (this.state === "remote") { this.say("comet watches this machine's spaces only", cx); return; }
     const on = !(this.always ?? this.pic?.space?.always ?? false);
     this.marked = Date.now();
@@ -4311,7 +4321,8 @@ export class Monitor {
         setShared(ALWAYS_AT, Date.now());
         this.always = (a.answer.spaces ?? []).includes(this.space.id);
         openAlways(a.answer.spaces ?? []);
-        this.say(this.always ? `${shown(this.space.name)} is watched all the time now` : `${shown(this.space.name)} is watched only while this monitor is open`, cx);
+        const al = Boolean(this.always), sid = this.space.id;
+        this.say(al ? `${shown(this.space.name)} is watched all the time now` : `${shown(this.space.name)} is watched only while this monitor is open`, cx, () => this.space?.id === sid && Boolean(this.always) === al);
       } else {
         // Not changed: the mark back as it was, and why (a slow comet-core isn't one that isn't there).
         this.always = !on;
@@ -4340,14 +4351,14 @@ export class Monitor {
   back(cx) {
     // (While a dock waits for its pane: going now would end this copy before it records the pane, which then
     // couldn't close itself nor get the keyboard. The dock goes back by itself once the pane is there.)
-    if (this.nav.docking) { this.say(`Putting the monitor beside your terminal: back in a moment, once its pane is there`, cx); return; }
+    if (this.nav.docking) { this.say(`Putting the monitor beside your terminal: back in a moment, once its pane is there`, cx, () => Boolean(this.nav.docking)); return; }
     try { run("layout.switch", { name: this.backTo() }); } catch (err) { this.say(`Couldn't go back: ${hostWords(err)}`, cx); }
   }
   // ! and the alert count: the newest alert's file (on the map, or the strip's box for it).
   // ((TRACK-2C) A narrowed view's: its target's alerts alone (lens.js alertsThrough).)
   alerts(cx) {
     const list = alertsThrough(this.pic, this.L?.lens);
-    if (!list.length) { this.say("No alerts", cx); return; }
+    if (!list.length) { this.say("No alerts", cx, () => !alertsThrough(this.pic, this.L?.lens).length); return; }
     // ((R2F-e) The tree: the alert's own row (treeAlert).)
     if (this.L?.mode === "tree") { this.treeAlert(cx); return; }
     const a = [...list].sort((x, y) => y.at - x.at)[0], it = this.L?.where(a.path);
@@ -4360,7 +4371,7 @@ export class Monitor {
   // never its folder's or `/`; at 0 the chip has nothing to show.)
   treeAlert(cx) {
     const shownAlerts = alertsThrough(this.pic, this.L?.lens);
-    if (!((this.pic?.unseen ?? 0) > 0) || !shownAlerts.length) { this.say("No alerts since you last looked", cx); return; }
+    if (!((this.pic?.unseen ?? 0) > 0) || !shownAlerts.length) { this.say("No alerts since you last looked", cx, () => !((this.pic?.unseen ?? 0) > 0) || !alertsThrough(this.pic, this.L?.lens).length); return; }
     const a = [...shownAlerts].sort((x, y) => y.at - x.at)[0], rowOf = () => this.L?.rowOf?.get(a.path);
     this.alertHeld = { path: a.path, sel: null };
     let key = rowOf();
@@ -4512,11 +4523,41 @@ export class Monitor {
 
   // A message on the hint line (what a key or click just did): it stays 6 s, over the
   // words of the part under the pointer, until the pointer moves onto another part.
-  say(text, cx) {
+  say(text, cx, still = null) {
     // ((FIX-2Cv6, item 3) AT: when it was said (drawHint: said before a Safety step, it waits out the step's hold).)
-    this.note = { text, until: Date.now() + NOTE_MS, at: Date.now(), on: this.topHover()?.el ?? null };
+    // ((FIX-2Cv7, item 5; REV-FIX-2Cv6's issue 8, the lead's call) STILL: for words that say how something stands (tracking,
+    // the mark, follow, a pin, a recorded terminal...), whether it still does: they end when it changes, as followRests ends
+    // FOLLOW_WAITS's, wherever the change came from (another copy's ✕, RAM, the engine, his own gesture), not after their
+    // 6 s: "Tracking zsh in comet: only its comets show" stood 3.4 s after another copy stopped the tracking.)
+    // (A STILL that doesn't hold as the note is said is left off, so a wrong one can't hide an answer: its note just lasts its 6 s.)
+    // (Its looks (noteWatch) start from the first draw that shows it: drawHint.)
+    const keep = typeof still === "function" && this.noteTrue({ still });
+    this.note = { text, until: Date.now() + NOTE_MS, at: Date.now(), on: this.topHover()?.el ?? null, ...(keep ? { still } : {}) };
     this.showHint(true);
     cx?.timer?.after(NOTE_MS + 50, () => this.showHint(true));
+  }
+  // ((FIX-2Cv7, item 5) Whether note N is still true (its STILL; none: yes, a throw too).)
+  noteTrue(n) { if (typeof n?.still !== "function") return true; try { return n.still() !== false; } catch { return true; } }
+  // ((FIX-2Cv7, item 5) Note N's state looked at every NOTE_CHECK_MS, only while the hint line draws it (drawHint starts the
+  // looks at a draw that shows it: noteDrawn) and the view is drawn. Most changes draw the line again anyway, and drawHint
+  // looks then; these catch the rest (comet-core's answer to another view of Init, a list that fits again). When it no longer
+  // holds the note ends, the line drawn without it.)
+  noteWatch(n, cx) {
+    n.watch = true;
+    cx?.timer?.after(NOTE_CHECK_MS, cx => { n.watch = false; if (this.noteLook(n)) this.noteWatch(n, cx); });
+  }
+  // ((FIX-2Cv7, item 5) One look at note N: whether the looks go on. They stop with the note (its 6 s, another note, his
+  // pointer on another part), when the line draws something else (a step's hold, a HEAP row over the pane, a part's words
+  // over a soft note: drawHint's noteDrawn), and while the view isn't drawn (offSeen: the window hidden, a pane's tab not
+  // shown or behind a zoomed pane, where Herdr still runs the copy's timers), the line then asked to draw, so the first frame
+  // back looks (drawHint) and starts them again.)
+  noteLook(n) {
+    if (this.closed || this.note !== n || !(Date.now() < n.until) || this.noteDrawn !== n) return false;
+    if (this.hidOn || this.offSeen()) { this.hint?.set_props({ key: this.pk }); return false; }
+    if (this.noteTrue(n)) return true;
+    this.note = null;
+    this.showHint(true);
+    return false;
   }
   // The parts under the pointer, each by its element's id (a circle's core and tag are two).
   // GPUI reports each part's entry and exit, top part first: they're kept until their exit
@@ -7344,7 +7385,7 @@ export class Monitor {
     if (on) { const r = placeOf({ at: "tl", x: P.x, y: P.y, w: P.w, h: P.h }, v.w, v.h, this.filesDef(v), this.filesBounds(v)); this.writeFiles({ ...st, pin: true, ...keptOf(r, v.w, v.h) }); }
     else { const g = roundG(onGrid(P, this.canvas.v)); this.writeFiles({ ...st, pin: false, grid: { ...gridsOf(st), [this.gridKey()]: g }, w: Math.round(P.w), h: Math.round(P.h) }); }
     this.filesSized(cx);
-    this.say(on ? "Stay on top: the files Inspector stays put on screen as the map moves" : "The files Inspector is on the grid: it moves with the map", cx);
+    this.say(on ? "Stay on top: the files Inspector stays put on screen as the map moves" : "The files Inspector is on the grid: it moves with the map", cx, () => Boolean(this.filesPinned()) === on);
   }
   // Drawn at its place and size now: the over part (it's drawn with the Inspector's), (unless only moved: MOVED) its rows,
   // and the lines' layer (FF's beam to its slot).
@@ -7787,7 +7828,9 @@ export class Monitor {
   portsMoved() { if (this.insp && portsKey(this.rowSides()) !== this.portsDrawn) this.insp.set_props({ key: this.pk }); }
   // (U1, FP1) Where the lines' layer is: over the map's area (the Inspector floats in it), the map at 0, 0 in it.
   linesAt() { return { over: true, ox: 0, oy: 0 }; }
-  drawHint(_cx) {
+  drawHint(cx) {
+    // ((FIX-2Cv7, item 5) The note this draw shows, if any (noteLook: its looks run only while there is one).)
+    this.noteDrawn = null;
     // ((P4) While a step of the safety limit is on its words sit at the line's right end (hintNow): the line's own words
     // fit in the room left of them. ((M7) That room by the words' box as hintNow draws it: P1b's sizes in tree mode.)
     const sw = this.safeWords(), room = this.hintRoom(sw);
@@ -7829,12 +7872,23 @@ export class Monitor {
       // line cut it before naming it ("…the comet pane in ap…" at 700 px).)
       const say = `Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})` : ""}`;
       return line({ text: other ? this.nav.pickLead(say) : say, click: null }, keys); }
+    // ((FIX-2Cv7, item 5) A note whose state no longer holds (say's STILL) ends here too.)
+    if (this.note && !this.noteTrue(this.note)) this.note = null;
     if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) {
       // ((FIX-2Cv, REV-FIX-2Ck's Low 5) A note too long for the room beside the safety limit's words takes the whole line
       // while it shows (line): in a 565 px docked pane step 2's words left a note its first four letters ("Copi…"). One that
       // fits keeps them beside it.) ((FIX-2Cv6, item 3; the lead's call) Said before the last step that came on or changed, it
       // waits out that step's hold, then comes back for the rest of its NOTE_MS (begun), as the back-on-screen words do.)
-      return begun(this.note.at, { text: this.note.text, click: null }, keys);
+      // ((FIX-2Cv7, item 5; REV-FIX-2Cv6's issue 9, the lead's call) Only with NOTE_BACK_MS of its time left at the hold's end
+      // (its first frame drawn plus SAFE_LINE_MS); else it ends with the hold: a double-click's answer with the step 2.8 s on
+      // came back for 150 ms, too short to read.)
+      const N = this.note, h = { text: N.text, click: null }, S = this.safe;
+      if (sw !== null && (N.at ?? -Infinity) < (S?.lineAt ?? -Infinity) && !hintWhole(h, room, pane, tree) && N.until - (S.lineTill ?? Date.now() + SAFE_LINE_MS) < NOTE_BACK_MS) this.note = null;
+      else {
+        // ((FIX-2Cv7, item 5) Drawn unless it waits out the hold (begun's said): its STILL looked at from now (noteWatch).)
+        if (!((N.at ?? -Infinity) < (S?.lineAt ?? -Infinity) && held && !hintWhole(h, room, pane, tree))) { this.noteDrawn = N; if (N.still && !N.watch) this.noteWatch(N, cx); }
+        return begun(N.at, h, keys);
+      }
     }
     // (Part B2) Typing in the search bar: what it does, and how to leave it.
     if (this.filters.typing) return begun(this.filters.typingAt, { text: this.filters.typingWords(), click: null }, keys);

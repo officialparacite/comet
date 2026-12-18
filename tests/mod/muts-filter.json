@@ -16,7 +16,7 @@
   ["F16 the comet's own box not kept", "view.js", "  if (drawn) for (const at of on) drawn.add(at);", ""],
   ["F17 deleted not by the last toucher", "view.js", "id === null ? who.length > 0 || e.did : last?.[0] === id", "true"],
   ["G3 { from all drops none", "filter.js", "Math.max(1, this.shownCount() - 1)", "Math.max(1, this.shownCount())"],
-  ["G4 { at 1 says nothing", "filter.js", "    if (this.count === 1) { this.m.say(\"1 comet: the fewest\", cx); return; }\n", ""],
+  ["G4 { at 1 says nothing", "filter.js", "    if (this.count === 1) { this.m.say(\"1 comet: the fewest\", cx, () => this.count === 1); return; }\n", ""],
   ["G5 } stops at 20", "filter.js", "this.count = this.count >= MAX_COUNT ? null : this.count + 1;", "this.count = this.count >= MAX_COUNT ? MAX_COUNT : this.count + 1;"],
   ["G8 Esc while typing clears", "filter.js", "if (k === \"escape\" || k === \"enter\") { this.typing = false; this.m.nav.save();", "if (k === \"escape\" || k === \"enter\") { this.typing = false; this.find = \"\"; this.good = \"\"; this.m.nav.save();"],
   ["G10 typed text not taken", "filter.js", "if (typeof ch === \"string\" && ch.length === 1 && !/[\\x00-\\x1f\\x7f]/.test(ch)) { this.setText(this.find + ch, cx); return true; }", ""],
