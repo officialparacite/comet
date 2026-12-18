@@ -267,7 +267,10 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   const strip = w.byId("list-strip:files");
   assert.ok(strip, "the files strip drawn");
   // ((P1) The videos' count (35 at 16 s: `2,583`): whole with its separators under 10,000, compact from there (chips.js stripNum).)
-  assert.ok(m.F?.rows?.length > 0 && text(strip).includes((await load("chips")).stripNum(m.F.rows.length)), `its count as the videos write it (${text(strip)})`);
+  // ((FIX-2Cy4, item 4; REV-FIX-2Cy3's Medium 8) Of the files the chips count: with Dead boxes gray a run-out file's row stays
+  // listed, gray, and the strip leaves it out (files.js stripN: the rows less F.gray's; a build before it, every row listed).)
+  const stripN = (await load("files")).stripN ?? (F => F?.rows?.length ?? 0);
+  assert.ok(m.F?.rows?.length > 0 && text(strip).includes((await load("chips")).stripNum(stripN(m.F))), `its count as the videos write it (${text(strip)}; ${m.F?.rows?.length} listed, ${m.F?.gray?.rows ?? 0} gray)`);
   near(opv(strip, "left"), G.files.strip.x, "at its place");
   near(opv(w.byId("comet-files"), "w"), 0, "folded: its Inspector has no width");
   assert.ok((op(w.byId("comet-files"), "spring") ?? [])[1] === "left" || w.byId("comet-files").ops.some(o => o[0] === "spring" && o[1] === "width"), "its place on springs");
@@ -280,7 +283,8 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
     assert.equal(opv(wash, "bg"), "#ffffff0f", "Tint's 6% wash over it");
     const { S } = await import("./harness.mjs"), F0 = m.F;
     // ((P1) As the videos write them (35 at 16 s: `2,583`, `1,953`): whole with separators under 10,000, compact from there.)
-    const at = async n => { m.F = { ...F0, rows: { length: n } }; S.call(w.root, "event", () => m.over.set_props({ key: m.pk })); await w.frame(); return text(w.byId("list-strip:files")); };
+    // ((FIX-2Cy4, item 4) N rows none of them gray: the strip counts N.)
+    const at = async n => { m.F = { ...F0, rows: { length: n }, gray: null }; S.call(w.root, "event", () => m.over.set_props({ key: m.pk })); await w.frame(); return text(w.byId("list-strip:files")); };
     const four = await at(1532), big = await at(15320);
     m.F = F0;
     S.call(w.root, "event", () => m.over.set_props({ key: m.pk }));
