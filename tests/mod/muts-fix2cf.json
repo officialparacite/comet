@@ -18,10 +18,10 @@
   "${lone ? \"Herdr didn't close this pane \\u00b7 closing it would close its space\" : \"Its \\u2715 closes it \\u00b7 Herdr didn't close this pane\"}`"
  ],
  [
-  "FIX2CF-3 (REV-FIX-2Cb's Nit 1) the hint line keeps 32 px less room than it has: a docked pane's words cut early",
+  "FIX2CF-3 (REV-FIX-2Cb's Nit 1) the hint line keeps 32 px less room than it has: a docked pane's words cut early (re-aimed at FIX-2Cy5's fitWords)",
   "draw.js",
-  ".child(fit(H.text, NAME, Math.max(40, width - rw - 64 * U * k))))",
-  ".child(fit(H.text, NAME, Math.max(40, width - rw - 96 * U * k))))"
+  ".child(fitWords(H.text, NAME, Math.max(40, width - rw - 64 * U * k))))",
+  ".child(fitWords(H.text, NAME, Math.max(40, width - rw - 96 * U * k))))"
  ],
  [
   "FIX2CF-4 (REV-FIX-2Cb's Nit 1) a cut text keeps one character past its room before the \"…\" (look.js fit): wider than it's drawn",

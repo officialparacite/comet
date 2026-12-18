@@ -370,6 +370,9 @@ export const renderingNow = () => RENDERING;
 // ((FIX-2Cy4, the lead's costs of item 1) TEST-ONLY count: the folded rows' members main.js foldOf and foldPlan read, inside a
 // render (RENDER) and outside (OUT). (FOLD_VER: each plan's numbers' version, Monitor.foldPlan.)
 export const FOLD_WORK = { render: 0, out: 0 };
+// ((FIX-2Cy5, item 6) The files head's hint words at most this many characters: whole on the hint line from about 520 px (his
+// docked panes are about 565 px on his Mac and 754 on his PC; at 565 the line holds about 64).)
+export const FILES_HEAD_WORDS = 58;
 let FOLD_VER = 0;
 // ((FIX-2Cy5, item 5) The layouts drawn on a real return's first frame (drawnAgain: the view drawn again after a spell it wasn't
 // drawn in), of BACK_LAYOUTS (those read as of now): a folded row leaving goes at once there (listWorld's UI.back:
@@ -7817,14 +7820,19 @@ export class Monitor {
     if (L === this.L && !this.swap && this.countsFor?.L !== L) this.counts();
     const C = this.liveCounts, ok = Boolean(C) && C.pic === this.pic && Number.isFinite(C.now) && this.countsFor?.L === L, F = this.flow, t = ok ? C.now : NaN;
     const wnow = ok && F && F.took === L && !F.first ? F.now : t, W = ok ? this.pathWaits(L) : null;
-    let n = 0, f = 0;
+    // ((FIX-2Cy5, item 6; REV-FIX-2Cy4's Low 5) OUT, OUT_FILES: those of them folded in a folder row that lives on, listed with its
+    // life (bright), apart from the rows on a gray tree row (drawn gray): the head's hint called all of them gray.)
+    let n = 0, f = 0, o = 0, of = 0;
     for (const r of rows) {
       const tr = r ? R.get(r.key) : undefined;
-      if (!tr || !(tr.gray === true || (ok && tr.kind !== "file" && !(W !== null ? C.livesShown(r.path, t, W, wnow) : C.lives(r.path, t))))) continue;
+      if (!tr) continue;
+      const gray = tr.gray === true;
+      if (!gray && !(ok && tr.kind !== "file" && !(W !== null ? C.livesShown(r.path, t, W, wnow) : C.lives(r.path, t)))) continue;
       n++;
       if (!r.dir) f++;
+      if (!gray) { o++; if (!r.dir) of++; }
     }
-    return n ? { rows: n, files: f } : null;
+    return n ? { rows: n, files: f, out: o, outFiles: of } : null;
   }
   // ((LAYOUT-2C3, the lead's call on LAYOUT-2C2's option 4) The files rows' cache for layout L: a chip's lens makes its rows
   // in a cache of its own while the no-lens one waits aside (filesKept: its rows, records and log as the last no-lens
@@ -8036,14 +8044,19 @@ export class Monitor {
       // ((MOD-2C4) The folders a program touched have rows too: counted apart.)
       // ((FIX-2Cy4, item 4) With rows on gray tree rows (Dead boxes gray: their life ran out), the live ones and the gray ones
       // apart, as the head counts the live alone.)
+      // ((FIX-2Cy5, item 6; REV-FIX-2Cy4's Low 5 and 6) The rows run out apart (OUT: folded in a busy row or group that lives on,
+      // listed bright, not counted) from the gray ones (on a gray tree row): "25 gray (run out)" named rows drawn bright. Short
+      // enough to be whole at his widths (565 px holds about 64 characters, 754 about 88: FILES_HEAD_WORDS with a few to spare),
+      // the list's order said when it fits; before, they were cut mid-word below about 870 px.)
       case "files-head": {
-        if (it.gray > 0) {
-          const lf = it.n - it.dirs - (it.gray - it.grayDirs), ld = it.dirs - it.grayDirs, parts = [`${num(lf)} live ${lf === 1 ? "file" : "files"}`];
-          if (ld > 0) parts.push(`${num(ld)} live ${ld === 1 ? "folder" : "folders"}`);
-          parts.push(`${num(it.gray)} gray (run out)`);
-          return { text: `Files: the ${parts.slice(0, -1).join(", ")} and ${parts.at(-1)} the map shows, alerts first, then the newest touch first`, click: null };
-        }
-        return { text: it.n ? `Files: the ${it.dirs > 0 ? `${num(it.n - it.dirs)} ${it.n - it.dirs === 1 ? "file" : "files"} and ${num(it.dirs)} ${it.dirs === 1 ? "folder" : "folders"}` : num(it.n)} the map shows, alerts first, then the newest touch first` : "Files: none on the map yet (a file shows here when a comet touches it)", click: null };
+        if (!it.n) return { text: "Files: none yet; a file shows when a comet touches it", click: null };
+        const nl = it.gray ?? 0, nlDirs = it.grayDirs ?? 0, out = it.out ?? 0, gray = nl - out, lf = it.n - it.dirs - (nl - nlDirs), ld = it.dirs - nlDirs;
+        const parts = [`${num(lf)} live`];
+        if (ld > 0) parts.push(`${num(ld)} ${ld === 1 ? "folder" : "folders"}`);
+        if (out > 0) parts.push(`${num(out)} run out`);
+        if (gray > 0) parts.push(`${num(gray)} gray`);
+        const said = `Files: ${parts.join(", ")}`, order = [" \u00b7 alerts first, then newest", " \u00b7 alerts first"].find(o => [...said + o].length <= FILES_HEAD_WORDS) ?? "";
+        return { text: said + order, click: null };
       }
       case "files-list": return { text: `Files: every file the map shows (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       // ((R2F-c, E9) The budget's badge (the head's or the strip's): the numbers as the picture has them.)

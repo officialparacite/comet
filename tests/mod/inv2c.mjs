@@ -1209,7 +1209,8 @@ if (on(17)) {
     // (The head's words on the hint line under the pointer: the live files and the gray ones apart.)
     let said = null;
     if (!pane) { const h = w.byId("files-head"); if (h) { w.fire(h, "on_hover", true); await w.frame(16); said = w.byId("hint-text") ? text(w.byId("hint-text")).trim() : null; w.fire(h, "on_hover", false); await w.frame(16); } }
-    const words = pane || (dead === "gray" ? /\b10 live files and 50 gray\b/.test(said ?? "") : /\b10\b/.test(said ?? "") && !/gray/.test(said ?? ""));
+    // ((FIX-2Cy5, item 6) The words since: "Files: 10 live, 50 gray · …"; before, "the 10 live files and 50 gray (run out) …".)
+    const words = pane || (dead === "gray" ? /\b10 live(?: files)?(?:,| and) 50 gray\b/.test(said ?? "") : /\b10\b/.test(said ?? "") && !/gray/.test(said ?? ""));
     const what = `Dead boxes ${dead}, ${pane ? "a docked pane's files strip" : "comet's own layout's files Inspector head"}`;
     judge(off.length === 0 && last.write === "10" && (dead !== "gray" || last.gray > 0) && frames.some(f => f.write === "60") && words,
       `17. ${what}: from 60 live files to 10 as 50 run out, the ${pane ? "strip's count" : "head's \"N live files\""} the write chip's in every frame (${last.listed} listed, ${last.gray} gray rows)${said ? `; its hint "${said.slice(0, 70)}"` : ""}`,
@@ -1722,6 +1723,63 @@ if (on(23)) {
     `23. wait: the layout of rg's picture marked as read as of now (no return): its busy row's label and the chips as unmarked in all ${w1.frames.length} frames (${[...new Set(w1.frames.map(f => f.label))].join(" → ")}); members read inside renders ${w0.inRender} unmarked, ${w1.inRender} marked (told, not judged)`,
     `23. wait: a layout marked as read as of now without a return draws as unmarked: ${BL === null ? "no backLayouts()" : `marked ${w1.frames.some(f => f.back)}, first difference ${JSON.stringify(firstDiff(w0.frames, w1.frames))}, members read inside renders ${w0.inRender} unmarked, ${w1.inRender} marked`}`);
   MP23.countsReady = cr23;
+}
+// ---- 24. (FIX-2Cy5, item 6) Dead boxes gray's words over the files head: run out apart from gray, whole at his widths -------
+// (REV-FIX-2Cy4's gray3.mjs scenes, comet's own layout, Busy folders open off. BUSY: a busy folder of 60 nvim writes, 25 running
+// out while 35 keep it busy (the 25 stay listed, folded in the busy row, drawn bright: run out); GROUP: six numbered folders of
+// ten, 50 running out (their tree rows gray: gray); BOTH: the busy folder and 5 lone files in src/x/ all running out; GO: the
+// busy folder with Dead boxes go (none listed past its life). Once the deaths are laid out, the hint line over the files head
+// at window widths 400, 540, 565, 754 and 900 px: its numbers are the head's live files, the rows listed bright that the chips
+// don't count ("run out") and the rows drawn gray ("gray"); its words whole at 540 px and wider (his docked panes are about 565
+// px on his Mac and 754 on his PC), and cut at a space where cut. 07b961eb: "25 gray (run out)" named the 25 bright rows, and
+// the words were cut mid-word below about 870 px ("…the map shows, a…" at 565).)
+if (on(24)) {
+  const DEAD_NAME24 = (await import(modFile("look"))).DEAD_NAME ?? "#6c7270", LOOK24 = await import(modFile("look")), nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`, num = x => Number(String(x ?? "").replaceAll(",", ""));
+  const pic24 = (T, seq, list) => ({ comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [proc(NV, "nvim", { started: T0 - 300_000, at: list.at(-1)[0], trail: list.slice(-200), files: list.map(([p, t]) => [p, 1, t]), places: list.map(([p, t]) => [p, "write", t]) })],
+    files: list.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 });
+  for (const way of ["busy", "group", "both", "go"]) {
+    const gray = way !== "go";
+    const w = await world({ pics: [], history: "off", size: [1800, 1100], shared: { layout: "comet", "comet.show.busy": false, "comet.dead": gray ? "gray" : "go" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T1 = H().clock + 50, die = way === "group" ? 50 : 25, list = [];
+    for (let i = 0; i < 60; i++) list.push([way === "group" ? `src/run${Math.floor(i / 10) + 1}/${nm(i)}` : `src/bus/${nm(i)}`, i < die ? T1 - 9000 + 10 * i : T1 - 500 + 10 * (i - die)]);
+    if (way === "both") for (let i = 0; i < 5; i++) list.push([`src/x/lone${i}.rs`, T1 - 9100 + 10 * i]);
+    list.sort((a, b) => a[1] - b[1]);
+    w.core.push(pic24(T1, 1, list));
+    for (let t = 0; t < 3000; t += 50) await w.frame(50);
+    const rows = m.F?.rows ?? [], C = m.liveCounts, t = C?.now;
+    const colorOf = r => { const el = w.byId(`files-name:${r.path}`); const op = el ? ((el.node ?? el).ops ?? []).find(o => o[0] === "text_color") : null; return op ? String(op[1]).toLowerCase() : null; };
+    // (Each row listed by its tree row: on a gray one (gray), or not counted by the chips on a live one (run out); those of them
+    // built in the list's window drawn so: gray in DEAD_NAME, run out bright.)
+    const treeOf = r => m.L?.row?.get?.(r.key) ?? null, deadC = DEAD_NAME24.toLowerCase();
+    const isGray = r => treeOf(r)?.gray === true, isOut = r => !isGray(r) && Boolean(C) && !C.lives(r.path, t);
+    const grayRows = rows.filter(isGray), outRows = rows.filter(isOut), drawnOK = [...grayRows.map(r => [r, true]), ...outRows.map(r => [r, false])].every(([r, g]) => { const c = colorOf(r); return c === null || (c === deadC) === g; });
+    const drawnGray = grayRows.length, outBright = drawnOK ? outRows.length : -1;
+    const headN = (() => { const h = w.byId("files-head-words"), x = h ? /^([0-9,]+) live files?$/.exec(text(h).trim()) : null; return x ? num(x[1]) : null; })();
+    const said = [];
+    for (const W of [380, 540, 565, 754, 900]) {
+      await w.resize(W, 900); for (let i = 0; i < 4; i++) await w.frame(16);
+      const h = w.byId("files-head");
+      let s = null;
+      if (h) { w.fire(h, "on_hover", true); await w.frame(16); s = w.byId("hint-text") ? text(w.byId("hint-text")).trim() : null; w.fire(h, "on_hover", false); await w.frame(16); }
+      said.push({ W, s });
+    }
+    const full = said.at(-1).s ?? "", P = /^Files: ([0-9,]+) live(?:, ([0-9,]+) folders?)?(?:, ([0-9,]+) run out)?(?:, ([0-9,]+) gray)?/.exec(full);
+    const live = P ? num(P[1]) : null, out = P ? num(P[3] ?? 0) : null, gry = P ? num(P[4] ?? 0) : null;
+    const wantOut = way === "busy" || way === "both" ? 25 : 0, wantGray = way === "group" ? 50 : way === "both" ? 5 : 0;
+    const whole = said.filter(x => x.W >= 540).every(x => x.s === full && !x.s.includes("\u2026"));
+    const cut = said.filter(x => x.s && x.s.endsWith("\u2026")), atSpace = cut.every(x => { const head = x.s.slice(0, -1); return full.startsWith(head) && /[\s,;:\u00b7]/.test(full[head.length] ?? " "); });
+    judge(P !== null && live === headN && out === wantOut && out === outBright && gry === wantGray && gry === drawnGray && whole && atSpace,
+      `24. ${way}: the files head's hint names its rows as drawn ("${full}": ${live} live as the head says, ${out} run out listed bright, ${gry} gray), whole from 540 px${cut.length ? `, cut at a space at 380 ("${cut[0].s}")` : ""}`,
+      `24. ${way}: the files head's hint names what's drawn, whole at his widths and cut at a space (main.js filesNotLive's run out apart from gray, the head's words; look.js fitWords): ${JSON.stringify(said)}; the head ${headN} live, listed ${rows.length}, ${outBright} not counted drawn bright, ${drawnGray} drawn gray`);
+    noErrors(w);
+  }
+  // (The cut itself: look.js fitWords at the hint line's room (window less 64 px) at 13 px, on words longer than it.)
+  const F24 = LOOK24.fitWords, long24 = "Files: 1,234 live, 12 folders, 1,234 run out, 1,234 gray \u00b7 alerts first, then newest";
+  const cuts = F24 ? [380, 565, 754].map(W => F24(long24, 13, W - 64)) : [];
+  const ok24 = cuts.length === 3 && cuts.every((c, i) => [...c].length <= Math.floor(([380, 565, 754][i] - 64) / 7.8) && (c === long24 || (c.endsWith("\u2026") && long24.startsWith(c.slice(0, -1)) && /[\s,;:\u00b7]/.test(long24[c.length - 1] ?? " "))));
+  judge(ok24, `24. the hint line's cut (look.js fitWords) at a space: ${cuts.map(c => `"${c}"`).join(", ")}`, `24. the hint line's words cut at a space, never mid-word (look.js fitWords): ${F24 ? cuts.map(c => `"${c}"`).join(", ") : "no fitWords"}`);
 }
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);

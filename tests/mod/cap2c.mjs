@@ -1919,9 +1919,10 @@ if (on()) {
     assert(!blank(w.root), `${at}: back (${words(w.root)})`);
     const first = lone ? "Closing it would close its space" : "Its \u2715 closes it", said = `${first} \u00b7 Herdr didn't close this pane`;
     assert.equal(w.monitor().note?.text, said, `${at}: its words, what closing does first`);
+    // ((FIX-2Cy5, item 6) Cut at a space since (look.js fitWords), the words before it whole.)
     const widths = lone
-      ? [[900, said], [560, said], [480, `${first} \u00b7 Herdr didn't clos\u2026`], [400, `${first} \u00b7 Herdr d\u2026`], [322, `${first}\u2026`]]
-      : [[560, said], [480, said], [400, `${first} \u00b7 Herdr didn't close this \u2026`], [320, `${first} \u00b7 Herdr didn't \u2026`]];
+      ? [[900, said], [560, said], [480, `${first} \u00b7 Herdr didn't\u2026`], [400, `${first} \u00b7 Herdr\u2026`], [322, `${first}\u2026`]]
+      : [[560, said], [480, said], [400, `${first} \u00b7 Herdr didn't close this\u2026`], [320, `${first} \u00b7 Herdr didn't\u2026`]];
     for (const [width, drawn] of widths) {
       await w.resize(width, 700);
       assert(hintText(w).startsWith(first), `${at}, ${width} px: what closing does drawn whole, "${first}" (${hintText(w)})`);
@@ -1929,7 +1930,8 @@ if (on()) {
     }
     if (lone) {
       await w.resize(320, 700);
-      assert.equal(hintText(w), "Closing it would close its spac\u2026", `${at}, 320 px: under its least width its last letter goes`);
+      // ((FIX-2Cy5, item 6) Cut at a space: its last word goes, not a letter.)
+      assert.equal(hintText(w), "Closing it would close its\u2026", `${at}, 320 px: under its least width its last word goes`);
     }
     noErrors(w);
   }

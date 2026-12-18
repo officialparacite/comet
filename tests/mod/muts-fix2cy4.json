@@ -132,10 +132,10 @@
   "export const stripN = F => F?.rows?.length ?? 0;"
  ],
  [
-  "FXY4-24 item 4: only rows hanging on a gray tree row left out of the count (a run-out file folded in a live busy row or group, listed by it, counted: 60 beside 59 until the next layout)",
+  "FXY4-24 item 4: only rows hanging on a gray tree row left out of the count (a run-out file folded in a live busy row or group, listed by it, counted: 60 beside 59 until the next layout) (re-aimed at FIX-2Cy5's item 6)",
   "main.js",
-  "      if (!tr || !(tr.gray === true || (ok && tr.kind !== \"file\" && !(W !== null ? C.livesShown(r.path, t, W, wnow) : C.lives(r.path, t))))) continue;\n",
-  "      if (!tr || tr.gray !== true) continue;\n"
+  "      if (!gray && !(ok && tr.kind !== \"file\" && !(W !== null ? C.livesShown(r.path, t, W, wnow) : C.lives(r.path, t)))) continue;\n",
+  "      if (!gray) continue;\n"
  ],
  [
   "FXY4-25 item 4: filesNotLive without the counts taken for the layout first (survives, named: the stub draws the bar, whose chips take the counts, before the files rows are described in the suites' scenes; a guard for a describe before them) (re-aimed at FIX-2Cy5's line: no take inside a stage)",
@@ -144,10 +144,10 @@
   "    const C = this.liveCounts, ok ="
  ],
  [
-  "FXY4-26 item 4: the head's hint words counting the gray rows as files (\"the 60 the map shows\" over \"10 live files\")",
+  "FXY4-26 item 4: the head's hint words counting the gray rows as files (\"the 60 the map shows\" over \"10 live files\") (re-aimed at FIX-2Cy5's item 6: the live files as every listed row)",
   "main.js",
-  "        if (it.gray > 0) {\n",
-  "        if (false) {\n"
+  "        const parts = [`${num(lf)} live`];\n",
+  "        const parts = [`${num(it.n - it.dirs)} live`];\n"
  ],
  [
   "FXY4-27 item 5 (REV-FIX-2Cy3's RX-1): item 3: the alert chip's clock now, not the counts' last take (aedd6f99's form) (survives, named: the ⚠ chip's clock differs from the counts' last take only between an alert's end and the layout that follows it within a frame; inv2c 18c's alert way draws the bar alone there, and the alert's layout came first in every timing tried)",

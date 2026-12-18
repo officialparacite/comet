@@ -200,7 +200,8 @@ if (on(1)) {
   assert(F.includes("~/w/sp/"), `and the project's folder itself (${F})`);
   assert(/^7 live files/.test(text(w.byId("files-head"))), `its head: 7 live files (${text(w.byId("files-head"))})`);
   await w.hover("files-head");
-  assert(/^Files: the 7 files and 5 folders the map shows/.test(hintText(w)), `its words count both (${hintText(w)})`);
+  // ((FIX-2Cy5, item 6) The words since: "Files: 7 live, 5 folders · …".)
+  assert(/^Files: (?:the )?7 (?:live|files)(?:,| and) 5 folders\b/.test(hintText(w)), `its words count both (${hintText(w)})`);
   await w.hover("files-head", false);
   // (e) the process Inspector's moment for eza: its folders as well as its files.
   const M = m.momentOf(E), mf = (M?.files ?? []).map(f => f.view);

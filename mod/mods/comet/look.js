@@ -97,6 +97,18 @@ export function fit(s, size, w) {
   if (chars.length <= room) return chars.join("");
   return room <= 1 ? "\u2026" : chars.slice(0, room - 1).join("") + "\u2026";
 }
+// ((FIX-2Cy5, item 6; REV-FIX-2Cy4's Low 6) Words (the hint line's) cut to fit W px at SIZE at a space: the words before it
+// whole, then an ellipsis (a separator left at the cut dropped); a first word longer than the room cut in it, as fit().
+// fit() cut them mid-word ("…the map shows, a…" at 565 px).)
+export function fitWords(s, size, w) {
+  const chars = [...String(s ?? "")], room = Math.floor(w / (size * 0.6));
+  if (chars.length <= room) return chars.join("");
+  if (room <= 1) return "\u2026";
+  let i = room - 1;
+  while (i > 0 && chars[i] !== " ") i--;
+  const head = i > 0 ? chars.slice(0, i).join("").replace(/[\s,;:\u00b7\u2014-]+$/u, "") : "";
+  return (head || chars.slice(0, room - 1).join("")) + "\u2026";
+}
 // A color between two, as the mockup's mix().
 export function mix(c1, c2, t) {
   const a = [1, 3, 5].map(i => parseInt(c1.slice(i, i + 2), 16)), b = [1, 3, 5].map(i => parseInt(c2.slice(i, i + 2), 16));

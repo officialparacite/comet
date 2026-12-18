@@ -106,5 +106,35 @@
   "main.js",
   "F.took !== L || F.first || RETURN_LAYOUTS.has(L) || !this.liveCounts",
   "F.took !== L || F.first || BACK_LAYOUTS.has(L) || !this.liveCounts"
+ ],
+ [
+  "FX5-20 item 6: the run-out rows not told apart from the gray ones (07b961eb: \"25 gray (run out)\" named rows drawn bright)",
+  "main.js",
+  "      if (!gray) { o++; if (!r.dir) of++; }\n",
+  ""
+ ],
+ [
+  "FX5-21 item 6: the head's words without the run-out part",
+  "main.js",
+  "        if (out > 0) parts.push(`${num(out)} run out`);\n",
+  ""
+ ],
+ [
+  "FX5-22 item 6: the hint line's words cut by fit() (mid-word: \"…the map shows, a…\" at 565 px)",
+  "draw.js",
+  ".child(fitWords(H.text, NAME, Math.max(40, width - rw - 64 * U * k))))",
+  ".child(fit(H.text, NAME, Math.max(40, width - rw - 64 * U * k))))"
+ ],
+ [
+  "FX5-23 item 6: fitWords cuts where the room ends, mid-word",
+  "look.js",
+  "  while (i > 0 && chars[i] !== \" \") i--;\n",
+  ""
+ ],
+ [
+  "FX5-24 item 6: the head's words bound 70 characters (the order kept where it fills the line: cut at 540 px)",
+  "main.js",
+  "export const FILES_HEAD_WORDS = 58;",
+  "export const FILES_HEAD_WORDS = 70;"
  ]
 ]
