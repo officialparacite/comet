@@ -5450,8 +5450,9 @@ export class Monitor {
     for (const r of L.rows ?? []) if (r.parent != null && red(r)) under.add(r.parent);
     // ((FIX-2Cv6, item 1) A red row drawn red already while its last part's light waits (partLooks: one alert's process lit,
     // another's touch still to come; its record APART and red, for a row apart now: PART_SIGS) leads its red parents as a lit
-    // one does: cfg/ turned red 208 ms after cfg/.env, with the second alert's light.)
-    const PS = this.partSigs?.get(L) ?? null, drawnRed = k => PS !== null && PS.has(k) && this.rowsWas?.get(k)?.apart === true && this.rowsWas.get(k).sens === true;
+    // one does: cfg/ turned red 208 ms after cfg/.env, with the second alert's light.) ((FIX-2Cv7, item 3) A folder drawn red so
+    // for a sensitive file folded in it (sensIn: partLooks' FOLD) the same.)
+    const PS = this.partSigs?.get(L) ?? null, drawnRed = k => PS !== null && PS.has(k) && this.rowsWas?.get(k)?.apart === true && (this.rowsWas.get(k).sens === true || this.rowsWas.get(k).sensIn === true);
     let held = null, lit = null;
     for (const r of L.rows ?? []) {
       if (!(r.sens && r.live) && !(r.sensIn && !under.has(r.key))) continue;
@@ -5806,11 +5807,19 @@ export class Monitor {
       for (const x of F.ripples) if (x.key === k && !x.mid && typeof x.by === "string") { told.add(x.by); for (const a of x.also ?? []) told.add(a.id); }
       const lit = id => told.has(id) && !pend.has(id), lit0 = cur.some(p => !pend.has(p.id));
       const own = !lit0 && r.kind === "file" && !partsOf(rec).length ? this.ownPart(r, lit, colorOf) : null;
-      if (!lit0 && !cur.some(p => own?.(p.k))) continue;
+      // ((FIX-2Cv7, item 3; REV-FIX-2Cv6's issue 4, older) A folder row that stands for a sensitive file folded in it (a
+      // folder closed by hand: tree.js gives way only to another run's touch, so its newest toucher can be a process that
+      // keeps touching inside it) is drawn red (FOLD) once a process of its own ripples whose alert names a file in it has
+      // lit, as that file's row would be: cfg/ closed while nvim read cfg/app.toml, :!cat .env from nvim, and cfg/ and the
+      // project row stayed plain 304 ms after ⚠ and the files Inspector counted the alert, till nvim's part lit. File rows
+      // keep the path above: run through this one, a stale record counted cat-a's old entry and ⚠ went 1, 0, 1.)
+      const fold = r.kind !== "file" && r.sensIn && alertsThrough(pic, L.lens).some(a => typeof a?.proc === "string" && lit(a.proc) && (r.members ?? []).includes(a.path));
+      if (!lit0 && !cur.some(p => own?.(p.k)) && !fold) continue;
       const t = turnLook(r, rec, pend, kinds, colorOf, lit0 ? this.ownPart(r, id => !pend.has(id), colorOf) : own, true);
       // ((FIX-2Cv6, item 1) And red once a process whose alert names its file has lit (the view's alerts: lens.js alertsThrough),
       // as a lone alert's row is at its ripple: turnLook holds the red while the row's newest toucher waits.)
       if (r.kind === "file" && r.sens && !t.sens && alertsThrough(pic, L.lens).some(a => typeof a?.proc === "string" && lit(a.proc) && (r.members ?? []).includes(a.path))) { t.sens = true; t.color = RED; }
+      if (fold && !t.sensIn) { t.sensIn = true; t.color = RED; }
       t.apart = true;
       was.set(k, t);
       const M = this.metersWas ??= new Map(), m = M.get(r.id);

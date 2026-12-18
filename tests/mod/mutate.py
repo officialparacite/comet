@@ -637,6 +637,9 @@ LIST_SUITES["muts-fix2cv-begun.json"] = "fix2cv.mjs"
 # floor), and a cut cable's drop counts again with nothing else held back (step's CUT): fix2cv.mjs
 # (FIX2CV_ONLY=rest,uncut,empty,capnum). FP-1 and FP-2, back from muts-fix2cv-retired.json, by uncut (c).)
 LIST_SUITES["muts-fix2cv-rest.json"] = "fix2cv.mjs"
+# ((FIX-2Cv7, item 3; REV-FIX-2Cv6's issue 4, older) A folder closed by hand that stands for an alert's file red from ⚠'s frame
+# (main.js partLooks' FOLD, redWaits' drawnRed): fix2cv.mjs (FIX2CV_ONLY=fold,red,capnum: FVF-4 by red). FVD-1 re-aimed.)
+LIST_SUITES["muts-fix2cv-fold.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

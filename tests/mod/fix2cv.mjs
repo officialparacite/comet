@@ -145,6 +145,9 @@
 //          capTill), so it falls with no drop or take then; and a raise of Row life over its dead rows brings no count back
 //          (Row life's floor). empty's ld and narrowed aln, uncut (c) and fix2ck pill (a), (c) moved with it. (9eed961d: +1
 //          till the rows died, 10 s on.)
+//   fold   (the review's issue 4, older) A folder closed by hand that stands for an alert's file is drawn red from the frame ⚠
+//          counts the alert, the project row above it with it (main.js partLooks' FOLD, redWaits' drawnRed), with one alert
+//          and two 200 ms apart, ⚠ never falling. (9eed961d: 304 ms after ⚠ and the files Inspector.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -2202,6 +2205,87 @@ if (on("rest")) {
   for (const x of seen) console.log(`(rest) (${x.how}) the pill +1 from ${x.from?.toFixed(3)} s to ${x.to?.toFixed(3)} s${x.how === "floor" ? `, ld's rows dead from ${x.diedAt?.toFixed(3)} s, Row life raised at ${x.raised?.toFixed(2)} s` : `, its ${x.how === "ended" ? "end" : "rest"} plus GONE_MS at ${x.BOUND.toFixed(3)} s`}${x.off.length ? `; off: ${x.off.slice(0, 2).join("; ")} (${x.off.length})` : ""}`);
   assert.deepEqual(seen.filter(x => x.off.length).map(x => `(${x.how}) ${x.off.slice(0, 3).join("; ")} (${x.off.length} frames off)`), [], `(rest) the +N counting a held-back process only while its cable would still be drawn with no cap and its rows lit with no cable live: gone in the frame after its rest or end plus GONE_MS with no drop or take then, and never back when Row life is raised over its dead rows`);
   pass(`(rest) ld held back at its reads, the cap full of drawn cables: the pill gone with its rest plus GONE_MS (${seen[0].BOUND.toFixed(2)} s), no drop or take then, its rows still lit; with Row life 1 s, gone as its rows died and not back when Row life was raised to 3 s over them; its read the newest touch, gone with its rest plus GONE_MS (${seen[2].BOUND.toFixed(2)} s) after every cable had faded; sh first drawn ended and held back, gone with its end plus GONE_MS (${seen[3].BOUND.toFixed(2)} s)`);
+}
+
+// ---- fold: a folder closed by hand that stands for a sensitive file red from ⚠'s frame (FIX-2Cv7, item 3) ----
+// ((FIX-2Cv7, item 3; REV-FIX-2Cv6's issue 4, older) nvim, typed in the terminal's shell, reads cfg/app.toml every picture;
+// cfg/ is closed by hand at picture 8 (it gives way only to another run's touch, so it keeps standing for what's in it);
+// the cats run from nvim (:!cat) and read cfg/.env, an alert: (one) cat-a alone in picture 15, (two) cat-a and cat-b 200 ms
+// apart; (dead) cat-a's alert at picture 5 lit and dead with Row life 1 s, cat-b reading .env at picture 40. Every frame from
+// picture 15 (38 in (dead)): the closed cfg/ and the project row above it drawn red from the frame ⚠ first counts the alert
+// (a frame's slack), never before it, and ⚠ never falling back while the alerts live (1, 0, 1). (9eed961d and 55344d63: cfg/
+// and the project row plain 304 ms after ⚠ and the files Inspector showed it, till nvim's part lit.))
+if (on("fold")) {
+  const LK = await import(modFile("look"));
+  const T0 = 1_800_000_000_000, EVERY = 100, ENV = "cfg/.env", FRAME = 16, RED = LK.RED.toLowerCase(), SBG = LK.SENS_BG.toLowerCase();
+  const walk = (n, out = []) => { if (!n || typeof n !== "object") return out; out.push(n); for (const k of n.kidsResolved ?? n.kids ?? []) walk(k, out); return out; };
+  const anyRed = el => Boolean(el) && walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && (v.toLowerCase().startsWith(RED) || v.toLowerCase() === SBG))));
+  const shiftF = (q0, d) => { const q = JSON.parse(JSON.stringify(q0)), mv = x => typeof x === "number" ? x + d : x; q.at = mv(q.at);
+    for (const e of q.files) { e.last = mv(e.last); for (const x of e.who) x[3] = mv(x[3]); }
+    for (const pr of q.procs) { for (const k of ["started", "ended"]) if (typeof pr[k] === "number") pr[k] = mv(pr[k]); for (const x of pr.trail) x[1] = mv(x[1]); for (const x of pr.places) x[2] = mv(x[2]); for (const x of pr.files) x[2] = mv(x[2]); }
+    for (const a of q.alerts) a.at = mv(a.at); return q; };
+  const scene = (k, cats) => {
+    const at = T0 + k * EVERY, procs = [], touched = new Map(), alerts = [];
+    const touch = (path, id, did, t) => { let L = touched.get(path); if (!L) touched.set(path, L = []); L.push([id, did, 1, t]); };
+    const one = (id, pid, name, started, ended, places, parent = null) => {
+      const pl = places.filter(x => x[2] <= at);
+      for (const [p, did, t] of pl) touch(p, id, did, t);
+      procs.push({ ...PROC, id, pid, name, argv: [name], argc: 1, parent, running: ended === null || ended > at, started, ended: ended !== null && ended <= at ? ended : null, at: pl.at(-1)?.[0] ?? null,
+        trail: pl.map(([p, , t]) => [p, t]), places: pl.filter(x => x[2] > at - EVERY).map(([p, did, t]) => [p, did, t]), files: pl.map(([p, , t]) => [p, 1, t]), read: pl.length, written: 0, last30: Z30() });
+    };
+    procs.push({ ...PROC, id: "sh-1@1", pid: 800, name: "zsh", argv: ["zsh"], argc: 1, parent: null, running: true, started: T0 - 5000, ended: null, at: null, trail: [], places: [], files: [], read: 0, written: 0, last30: Z30() });
+    one("ed-1@1", 801, "nvim", T0 - 1000, null, [...Array(k + 1).keys()].slice(-10).flatMap(j => [[`src/m${j % 4}.rs`, "read", T0 + j * EVERY - 30], ["cfg/app.toml", "read", T0 + j * EVERY - 28]]), "sh-1@1");
+    for (const [id, k0] of cats) {
+      if (k < k0) continue;
+      const t = T0 + k0 * EVERY - 20;
+      one(id, 900 + k0 + Number(id.slice(4, 5).charCodeAt(0)), "cat", t - 10, t + 30, [[ENV, "read", t]], "ed-1@1");
+      alerts.push({ path: ENV, proc: id, at: t });
+    }
+    const files = [...touched].map(([path, who]) => { who.sort((a, b) => b[3] - a[3]); return { path, did: who[0][1], last: who[0][3], who: who.slice(0, 5), ...(path === ENV ? { sensitive: true } : {}) }; });
+    return { comet: 1, kind: "picture", seq: 3000 + k, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 3 }, files, outside: [], procs, alerts, unseen: alerts.length, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0 };
+  };
+  const seen = [];
+  // ((dead) Row life 1 s: cat-a's alert at picture 5 lit and dead, cat-b reading .env at picture 40; judged from picture 38:
+  // cat-a's dead read, its alert still in the picture's alerts (comet-core keeps 200), stands in for nothing.)
+  for (const [what, cats, from, life] of [["(one) cat-a alone", [["cat-a@1", 15]], 15, null], ["(two) cat-a and cat-b 200 ms apart", [["cat-a@1", 15], ["cat-b@1", 17]], 15, null],
+    ["(dead) cat-a's alert lit and dead (Row life 1 s), cat-b reading .env at picture 40", [["cat-a@1", 5], ["cat-b@1", 40]], 38, 1]]) {
+    const w = await layoutOn(life ? { shared: { "comet.rowlife": life } } : {}), m = w.monitor(), base = H().clock + 100, rel = (t = H().clock) => (t - base) / 1000;
+    const D = [], LASTF = from + 25;
+    let k = 0, folded = null;
+    // ((dead) Till 5.6 s: cat-b's alert row lives 1 s from its light, about 5.0 s.)
+    while (rel() <= (life ? 5.6 : LASTF * EVERY / 1000 + 1.0)) {
+      while (k <= LASTF && k * EVERY / 1000 <= rel()) { w.core.push(shiftF(scene(k, cats), base - T0)); k++; }
+      const t = await w.frame(FRAME);
+      if (!m.L || !m.flow) continue;
+      if (folded === null && k >= 3) {
+        const ck = m.L.rowOf?.get("cfg/app.toml"), cr = ck === undefined ? null : m.L.row.get(ck), dk = cr?.parent ?? null, d = dk == null ? null : m.L.row.get(dk);
+        if (d && d.kind === "dir") { S.call(w.root, "event", cx => m.toggleRow(d, cx)); await w.frame(0); folded = d.key; }
+        continue;
+      }
+      if (folded === null || k < from) continue;
+      const own = m.L.row.get(folded) ?? null, par = own?.parent == null ? null : m.L.row.get(own.parent);
+      const el = r => r ? t.all.find(n => S.idOf(n) === r.id) ?? null : null;
+      const chip = Number(String(text(w.byId("top-kind:alert", t) ?? null)).replace(/[^0-9]/g, "")) || 0;
+      D.push({ t: rel(), closed: own?.closed === true, cfg: anyRed(el(own)), top: anyRed(el(par)), chip, env: FLm.rowFor(m.L, ENV)?.key === folded });
+    }
+    noErrors(w);
+    const off = [], slack = (FRAME + 1) / 1000, chipAt = D.find(d => d.chip >= 1)?.t ?? null;
+    if (folded === null || !D.length || !D.every(d => d.closed)) off.push(`(the scene) cfg/ closed by hand ${folded ?? "never"}, still closed ${D.every(d => d.closed)}`);
+    if (!D.some(d => d.env)) off.push("(the scene) cfg/.env never folded in the closed cfg/");
+    if (life && (D[0]?.chip !== 0 || D[0]?.cfg)) off.push(`(the scene) cat-a's alert not gone by picture ${from}: ⚠ ${D[0]?.chip}, cfg/ ${D[0]?.cfg ? "red" : "plain"}`);
+    if (chipAt === null) off.push("(the scene) ⚠ never counted the alert");
+    for (let i = 0; i < D.length; i++) {
+      const d = D[i];
+      if (chipAt !== null && d.t >= chipAt + slack && (!d.cfg || !d.top)) off.push(`${!d.cfg ? "the closed cfg/" : "the project row"} plain at ${d.t.toFixed(3)} s, ⚠ ${d.chip} from ${chipAt.toFixed(3)} s`);
+      if ((d.cfg || d.top) && (chipAt === null || d.t < chipAt - slack)) off.push(`${d.cfg ? "the closed cfg/" : "the project row"} red at ${d.t.toFixed(3)} s before ⚠ counts the alert`);
+      if (i > 0 && d.chip < D[i - 1].chip) off.push(`⚠ ${D[i - 1].chip} -> ${d.chip} at ${d.t.toFixed(3)} s`);
+    }
+    const cfgAt = D.find(d => d.cfg)?.t ?? null;
+    seen.push({ what, off: [...new Set(off)], chipAt, cfgAt });
+  }
+  for (const x of seen) console.log(`(fold) ${x.what}: ⚠ from ${x.chipAt?.toFixed(3)} s, the closed cfg/ red from ${x.cfgAt?.toFixed(3)} s${x.off.length ? `; off: ${x.off.slice(0, 2).join("; ")} (${x.off.length})` : ""}`);
+  assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.what}: ${x.off.slice(0, 3).join("; ")} (${x.off.length} frames off)`), [], `(fold) a folder closed by hand that stands for an alert's file, and the project row above it, drawn red from the frame ⚠ counts the alert, never before, ⚠ never falling`);
+  pass(`(fold) cfg/ closed by hand, nvim reading inside it, :!cat .env from nvim (one alert, two 200 ms apart, and one after an alert lit and dead): the closed cfg/ and the project row red from ⚠'s frame (${seen.map(x => `${x.cfgAt?.toFixed(2)} s`).join(", ")}), ⚠ never falling`);
 }
 
 console.log(`ALL ${passed} PASS`);
