@@ -1,0 +1,26 @@
+[
+ [
+  "FX7F-0 comment only (must survive)",
+  "nav.js",
+  "// Only Nav restore and clearedUnder read it (clearOf: CALMED, else LAST_CLEAR).\n",
+  "// Only Nav restore and clearedUnder read it (clearOf: CALMED first, else LAST_CLEAR).\n"
+ ],
+ [
+  "FX7F-1 ← RAM with a comet pane open keeps nothing of the layout's narrowing for after the pane's end (its kept narrowing never put back: 38re, the layout back plain)",
+  "main.js",
+  "    else { if (panesOn(this.space?.id)) this.nav.done = true; else if (placeBare(this.space?.id)) this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); }\n",
+  "    else { if (panesOn(this.space?.id)) this.nav.done = true; else { if (placeBare(this.space?.id)) this.nav.saved = null; layoutLeft(this, this.layoutRec ?? null, this.nav.place()); } }\n"
+ ],
+ [
+  "FX7F-2 a view's write carries only a Clear's CALMED stamp on, not an older lastClear (a second write after the Clear hides it: 38w2h, B's late follow keeps T3)",
+  "nav.js",
+  "    const k = placeKey(m.space.id), c = clearOf(shared(k));\n",
+  "    const k = placeKey(m.space.id), c = calmOf(shared(k));\n"
+ ],
+ [
+  "FX7F-3 clearOf reads lastClear before CALMED (after a second Clear, a copy that saw the first takes it for the one it saw: 38w2g)",
+  "nav.js",
+  "const clearOf = p => calmOf(p) ?? (p && typeof p === \"object\" && !Array.isArray(p) && p[LAST_CLEAR] ? p[LAST_CLEAR] : null);\n",
+  "const clearOf = p => (p && typeof p === \"object\" && !Array.isArray(p) && p[LAST_CLEAR] ? p[LAST_CLEAR] : null) ?? calmOf(p);\n"
+ ]
+]
