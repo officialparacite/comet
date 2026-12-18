@@ -1,0 +1,20 @@
+[
+ [
+  "FXR-40 comment only (must survive)",
+  "main.js",
+  "// review's probe B5: a new `at` made the pane's close drop the layout's tracking chip); AGAIN, this drop's time, for a pane's",
+  "// review's probe B5: a new `at` made the pane's close drop the layout's tracking chip); AGAIN, the drop's time, for a pane's"
+ ],
+ [
+  "FXR-41 the tracked terminal let go again restamps its track (ececf260's: the pane's close forgot the layout's track)",
+  "main.js",
+  "setShared(TRACK, again ? { ...again, label: d.label, again: Date.now() } : { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });",
+  "setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });"
+ ],
+ [
+  "FXR-44 another terminal of the space let go taken for the tracked one",
+  "main.js",
+  "again = t0 && t0.space === d.space && t0.terminal === d.terminal ? shared(TRACK) : null;",
+  "again = t0 && t0.space === d.space ? shared(TRACK) : null;"
+ ]
+]

@@ -1,0 +1,20 @@
+[
+ [
+  "FX7E-0 comment only (must survive)",
+  "main.js",
+  "    // plain. One shared read a render (the place), the layout's copy alone.\n",
+  "    // plain. One shared read in a render (the place), the layout's copy alone.\n"
+ ],
+ [
+  "FX7E-1 a layout copy on its space with a Clear under it never takes its place again (11466693's: a window hidden through RAM's Clear and shown with the mark back draws the narrowing it ended: 38w2x)",
+  "main.js",
+  "    else if (!this.following && this.form !== \"pane\" && this.space && !this.space.missing && this.nav.clearedUnder()) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx, true); }); }\n",
+  ""
+ ],
+ [
+  "FX7E-2 the take after a Clear under the copy asked as a plain follow (it returns at once: the same space; 38w2x)",
+  "main.js",
+  "this.nav.clearedUnder()) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx, true); }); }",
+  "this.nav.clearedUnder()) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx); }); }"
+ ]
+]

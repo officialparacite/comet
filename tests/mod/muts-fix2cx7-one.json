@@ -1,0 +1,44 @@
+[
+ [
+  "FX7A-0 comment only (must survive)",
+  "nav.js",
+  "// Such a pane shows no space to panesOn, macPanes and othersShow for ENDING_MS (Herdr gives a close() 250 ms); forgetSeen clears it\n",
+  "// Such a pane shows no space to panesOn, macPanes and othersShow for ENDING_MS (Herdr allows a close() 250 ms); forgetSeen clears it\n"
+ ],
+ [
+  "FX7A-1 a pane's end marks nothing as ending (11466693's: two panes ended in one pass each find the other, so neither calms the place: 38tc, the next pane starts with their search)",
+  "main.js",
+  "if (ends) { paneEnding(this.nav.myPane() ?? this.nav.ownPane ?? null); this.nav.forgetEnded(",
+  "if (ends) { this.nav.forgetEnded("
+ ],
+ [
+  "FX7A-2 panesOn counts a pane whose copy's close() has begun (the place kept for a pane ending in the same pass: 38tc)",
+  "nav.js",
+  "  return Object.entries(record()).some(([t, r]) => t !== token && r && typeof r === \"object\" && all.has(r.pane) && !endingNow(r.pane) && paneShows(r) === id);\n",
+  "  return Object.entries(record()).some(([t, r]) => t !== token && r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id);\n"
+ ],
+ [
+  "FX7A-3 macPanes counts a pane whose copy's close() has begun (two Init panes ended in one pass leave Init's terminals recorded and Init open: 38tci)",
+  "nav.js",
+  "all.has(r.pane) && !endingNow(r.pane) && isMac(paneShows(r))).map(([t]) => t);",
+  "all.has(r.pane) && isMac(paneShows(r))).map(([t]) => t);"
+ ],
+ [
+  "FX7A-4 othersShow counts a pane whose copy's close() has begun (two panes on an unmarked space ended in one pass leave it recorded in comet-core: 38tct)",
+  "nav.js",
+  "all.has(r.pane) && !endingNow(r.pane) && paneShows(r) === id && shownNow(r.pane));",
+  "all.has(r.pane) && paneShows(r) === id && shownNow(r.pane));"
+ ],
+ [
+  "FX7A-5 a pane's end forgets the track while another comet pane shows its space (11466693's: Herdr closing Q ends P's track: 38qt)",
+  "nav.js",
+  "if (t && t.space === id && (layoutShows(id, t) || panesOn(id, this.token))) return;",
+  "if (t && t.space === id && layoutShows(id, t)) return;"
+ ],
+ [
+  "FX7A-6 a pane's end counts its own record as another pane showing its space (its ✕ never forgets the track)",
+  "nav.js",
+  "(layoutShows(id, t) || panesOn(id, this.token))",
+  "(layoutShows(id, t) || panesOn(id))"
+ ]
+]

@@ -1,0 +1,26 @@
+[
+ [
+  "FX6E-0 comment only (must survive)",
+  "nav.js",
+  "// Only Nav restore and clearedUnder read it (clearOf: CALMED, else LAST_CLEAR).\n",
+  "// Only Nav restore and clearedUnder read it (clearOf: CALMED, or else LAST_CLEAR).\n"
+ ],
+ [
+  "FX6E-1 a view's write carries no Clear's stamp on (a copy hidden through the Clear can't tell it once another view wrote: its late follow keeps its old track, 38w2d tracking &3 sleep 10)",
+  "nav.js",
+  "    setShared(k, c ? { ...v, [LAST_CLEAR]: c } : v);\n",
+  "    setShared(k, v);\n"
+ ],
+ [
+  "FX6E-2 clearedUnder reads the Clear's stamp only while no view wrote since (656629a9's: 38w2d tracking &3 sleep 10)",
+  "nav.js",
+  "    const s = this.m.space, c = s ? clearOf(shared(placeKey(s.id))) : null;\n",
+  "    const s = this.m.space, c = s ? calmOf(shared(placeKey(s.id))) : null;\n"
+ ],
+ [
+  "FX6E-3 a copy taking a place notes the stamp a view's write carried on as none (its own older Clear then counts as one under it: 38y8, the pick lost at the move)",
+  "nav.js",
+  "    this.calmSeen = clearOf(p);\n",
+  "    this.calmSeen = calmOf(p);\n"
+ ]
+]

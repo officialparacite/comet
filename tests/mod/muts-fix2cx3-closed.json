@@ -1,0 +1,20 @@
+[
+ [
+  "FX3D-0 comment only (must survive)",
+  "main.js",
+  "    // it, as built for its next start, but a later copy following the mark to such a space put it back (RAM marking it, after RAM's\n",
+  "    // it, as built for its next start, but a later copy following the mark onto such a space put it back (RAM marking it, after RAM's\n"
+ ],
+ [
+  "FX3D-1 the layout's copy ending at a switch keeps every kept track (654b4c65's: after ← RAM the layout following RAM's mark of rift tracked T3 again, after RAM's Clear too: 38rn, rc) (re-aimed FIX-2Cx4: its line changed)",
+  "main.js",
+  "    if (this.form !== \"pane\") leftClosed();\n",
+  "\n"
+ ],
+ [
+  "FX3D-2 the layout's copy ending at a switch drops every kept record whole (the narrowing it kept for each space too: 38rp) (re-aimed FIX-2Cx4: its line changed)",
+  "main.js",
+  "    if (this.form !== \"pane\") leftClosed();\n",
+  "    if (this.form !== \"pane\") setShared(\"comet.left\", null);\n"
+ ]
+]

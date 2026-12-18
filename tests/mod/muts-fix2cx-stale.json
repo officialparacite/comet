@@ -1,0 +1,44 @@
+[
+ [
+  "FXY-0 comment only (must survive)",
+  "nav.js",
+  "// order): made before a round's offs and handed back after the round, it lists what the round turned off, and taken whole (a click's,",
+  "// order), made before a round's offs and handed back after the round, it lists what the round turned off, and taken whole (a click's,"
+ ],
+ [
+  "FXY-3 a click's stale answer taken whole, Init's list asked again after (npm lit until that answer)",
+  "main.js",
+  "this.macTerms = stale ? [...new Set([...(this.macTerms ?? []), ...list.filter(t => t === T)])] : macPending() ? list.filter(t => t === T || (this.macTerms ?? []).includes(t)) : list;",
+  "this.macTerms = macPending() ? list.filter(t => t === T || (this.macTerms ?? []).includes(t)) : list;"
+ ],
+ [
+  "FXY-4 a stop's stale answer taken whole, Init's list asked again after",
+  "main.js",
+  "this.macTerms = stale ? (this.macTerms ?? []).filter(t => t !== terminal) : macPending() ? list.filter(t => (this.macTerms ?? []).includes(t)) : list;",
+  "this.macTerms = macPending() ? list.filter(t => (this.macTerms ?? []).includes(t)) : list;"
+ ],
+ [
+  "FXY-5 the view's own stale list taken (macAsk)",
+  "main.js",
+  "      if (list && macStale(note)) { this.macAsk(cx); return; }\n",
+  ""
+ ],
+ [
+  "FXY-6 a click's stale answer: Init's list not asked again",
+  "main.js",
+  "this.askNow?.(); if (stale) this.macAsk(cx); return; }",
+  "this.askNow?.(); return; }"
+ ],
+ [
+  "FXY-7 a stop's stale answer: Init's list not asked again",
+  "main.js",
+  "        this.refresh({ insp: true, hint: true }, cx);\n        if (stale) this.macAsk(cx);\n",
+  "        this.refresh({ insp: true, hint: true }, cx);\n"
+ ],
+ [
+  "FXY-8 the view's own stale list: Init's list not asked again",
+  "main.js",
+  "      if (list && macStale(note)) { this.macAsk(cx); return; }\n",
+  "      if (list && macStale(note)) return;\n"
+ ]
+]

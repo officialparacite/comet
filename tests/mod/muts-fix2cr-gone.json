@@ -1,0 +1,20 @@
+[
+ [
+  "FXR-50 comment only (must survive)",
+  "main.js",
+  "    // nothing forgot it, so the layout back drew its tracking chip beside \"The marked space isn't one of Herdr's spaces any more\"",
+  "    // nothing forgot it, so the layout back drew its tracking chip next to \"The marked space isn't one of Herdr's spaces any more\""
+ ],
+ [
+  "FXR-51 a gone space's track drawn (ececf260's: the chip beside the gone words, until it's forgotten)",
+  "main.js",
+  "return t && this.space && !this.space.missing && t.space === this.space.id ? t : null;",
+  "return t && this.space && t.space === this.space.id ? t : null;"
+ ],
+ [
+  "FXR-52 a track whose space Herdr closed never forgotten",
+  "main.js",
+  "if (trGone && trGone !== this.trackGone) cx.timer.after(0, () => {",
+  "if (false) cx.timer.after(0, () => {"
+ ]
+]

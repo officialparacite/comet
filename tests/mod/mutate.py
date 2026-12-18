@@ -338,8 +338,10 @@ LIST_SUITES["muts-mem2c3f.json"] = "mem2c3f.mjs"
 LIST_SUITES["muts-track2c.json"] = "track2c.mjs"
 # ((MERGE-2M2j) The joins: a pane's end forgets only a tracking from before its close was asked (nav.js closingAsked,
 # forgetShown; cap2c 43 (c)); close() awaits only Init's forgetting, its close and seen sent unread, comet.open by Nav
-# openWithout (track2c 10g, 14).)
-LIST_SUITES["muts-merge2m2j-cap.json"] = "cap2c.mjs"
+# openWithout (track2c 10g, 14).) ((FIX-2Cx7, item 1) muts-merge2m2j-cap.json's against track2c.mjs since: a pane's end keeps the track
+# while another comet pane shows its space (nav.js forgetEnded), so cap2c 43 (c), where the pane the row is let go on shows api, no
+# longer tells a track begun after the close's ask; track2c 38tsn does (RAM's icon takes the row in the ask's millisecond).)
+LIST_SUITES["muts-merge2m2j-cap.json"] = "track2c.mjs"
 LIST_SUITES["muts-merge2m2j-track.json"] = "track2c.mjs"
 # ((FIX-2Ca) Herdr closing a docked pane on any space lets it go in comet-core (track2c 19); untracking or clearing a search
 # brings everything back in the frame of the ✕ (track2c 20); a change of target draws no row in the old target's look
@@ -455,6 +457,164 @@ LIST_SUITES["muts-fix2cq-first.json"] = "fix2ch.mjs"
 # ((FIX-2Cq, REV-FIX-2Cl's Nit 4) The layout come to Init live: its view's record before its first comet-core call on Init (main.js loop:
 # fix2ch.mjs 23).)
 LIST_SUITES["muts-fix2cq-live.json"] = "fix2ch.mjs"
+# ((FIX-2Cr, item 1; REV-FIX-2Cq's issue 1) A drop on Init whose answer failed taken back out of comet.mac's list, the round's KEEP
+# and the layout's record, each that didn't name it before the ask (main.js macTrack; nav.js macKeeps, macUnkeep: fix2ch.mjs 24).)
+LIST_SUITES["muts-fix2cr-drop.json"] = "fix2ch.mjs"
+# ((FIX-2Cr, item 2; REV-FIX-2Cq's issue 2) While Init's round is to run, a click's answer, a stop's and the view's own list taken
+# without what the round will turn off: the clicked terminal and what the view draws already (main.js macTrack, macStop, macAsk:
+# fix2ch.mjs 15, 25).)
+LIST_SUITES["muts-fix2cr-click.json"] = "fix2ch.mjs"
+# ((FIX-2Cr, item 4; the lead's call) The tracked terminal let go on a pane again keeps its track's stamp (main.js heapUp: track2c.mjs
+# 37h), and its own time for MERGE-2M2j's rule (comet.track's `again`, nav.js trackSince: cap2c.mjs 43 (c2)).)
+LIST_SUITES["muts-fix2cr-redrop.json"] = "track2c.mjs"
+LIST_SUITES["muts-fix2cr-redrop-cap.json"] = "cap2c.mjs"
+# ((FIX-2Cr, item 5; the lead's call) A space Herdr closes ends its tracks (main.js tracked, render: track2c.mjs 39).)
+LIST_SUITES["muts-fix2cr-gone.json"] = "track2c.mjs"
+# ((FIX-2Cr, item 6; the lead's call) A quit forgets comet.layout (nav.js freshForget: track2c.mjs 40).)
+LIST_SUITES["muts-fix2cr-quit.json"] = "track2c.mjs"
+# ((FIX-2Cr, item 7; REV-FIX-2Cq's issue 5) The two guards no suite checked: macStart's for a layout come to Init live (main.js:
+# fix2ch.mjs 26) and layoutLeft keeping the chips and the comet count (nav.js: track2c.mjs 37).)
+LIST_SUITES["muts-fix2cr-guards.json"] = "fix2ch.mjs"
+LIST_SUITES["muts-fix2cr-guards-track.json"] = "track2c.mjs"
+# ((FIX-2Cx, item 1; REV-FIX-2Cr's issue 1) Ons of one terminal whose answers overlap are one run: a failure takes it back only as
+# the run's last answer, by what was named before the run's first ask, and not once one recorded it (nav.js macOnAsked,
+# macOnAnswered; main.js macTrack: fix2ch.mjs 27, 24).)
+LIST_SUITES["muts-fix2cx-run.json"] = "fix2ch.mjs"
+# ((FIX-2Cx, item 2; REV-FIX-2Cr's issue 4) An answer to a view of Init's ask made while a round was to run, or answered after a
+# round marked since, is stale: only its own change taken, Init's list asked again (nav.js macAskNote, macStale; main.js macTrack,
+# macStop, macAsk: fix2ch.mjs 28).)
+LIST_SUITES["muts-fix2cx-stale.json"] = "fix2ch.mjs"
+# ((FIX-2Cx, item 4; REV-FIX-2Cr's issue 6) muts-fix2cx-retired.json records FXT-2 (muts-fix2cl-stamp.json) and FXS-10
+# (muts-fix2cn-kept.json) with why: nothing drawn changes since every list a view of Init takes while a round is to run is cut to
+# the clicked terminal and what the view draws. Not a list mutate.py runs.)
+# ((FIX-2Cx, item 5 (b); the lead's call) A pane's end puts the layout's kept narrowing back across RAM's moves of the mark, not across
+# RAM's Clear (nav.js layoutKept, layoutVoid; main.js: track2c.mjs 38 b, clr, mv, gc).)
+LIST_SUITES["muts-fix2cx-kept.json"] = "track2c.mjs"
+# ((FIX-2Cx, item 5 (c); the lead's call) The layout's kept narrowing of each space it followed the mark away from (comet.left: nav.js
+# layoutWent, leftVoid, leftBack, leftUntrack, leftClosed; main.js follow, the render's trackRaw, untrack, prune: track2c.mjs 38 c,
+# live, lt, ut, lc, ls, lv, lp).)
+LIST_SUITES["muts-fix2cx-left.json"] = "track2c.mjs"
+# ((FIX-2Cx, item 6; REV-FIX-2Cr's issue 3) A drop on Init writes comet.mac's list, the round's KEEP and the layout's record as its on
+# is sent, after the view's own round (main.js macTrack: fix2ch.mjs 29; 12 re-aimed, 12e, 12f, 19 and 30 for what it changed). FXG-2
+# (muts-fix2cl-guard.json) and FXI-6 (muts-fix2ch-init.json) retired with why (muts-fix2cx-retired.json): a round asks a terminal on
+# again only when a view with no round of its own running asks it on during the offs.)
+LIST_SUITES["muts-fix2cx-sent.json"] = "fix2ch.mjs"
+# ((FIX-2Cx3, item 1; REV-FIX-2Cx's issue 1) His untrack (the chip's ✕) ends the layout's kept track of the space whatever terminal
+# it names (nav.js leftUntrack: track2c.mjs 38 ut2; RAM's half, its comet.js leftUntrack, is RAM's RX-8 and track2c 38 ru2).)
+LIST_SUITES["muts-fix2cx3-untrack.json"] = "track2c.mjs"
+# ((FIX-2Cx3, item 2; REV-FIX-2Cx's issue 2) An answer asked before a round's end and handed back after it is stale, two rounds of one
+# mark included (nav.js forgetDone's serial, macAskNote, macStale: fix2ch.mjs 31). FXY-1 and FXY-2 (muts-fix2cx-stale.json) retired
+# with why (muts-fix2cx-retired.json): within one VM the serial covers both terms they drop.)
+LIST_SUITES["muts-fix2cx3-round.json"] = "fix2ch.mjs"
+# ((FIX-2Cx3, item 3; the lead's call: the layout comes back as he left it; REV-FIX-2Cx's issue 3) The layout's kept narrowing voided
+# only by a calmed place, a Clear's or a close's (nav.js layoutVoid, leftVoid: track2c.mjs 38 sw1, sw2, lv1; clr, mv, gc, lv guard it).)
+LIST_SUITES["muts-fix2cx3-calm.json"] = "track2c.mjs"
+# ((FIX-2Cx3, item 4; REV-FIX-2Cx's issue 4) The tracks the layout's copy kept for the spaces it followed the mark away from end with the
+# copy at its switch (main.js close: leftClosed: track2c.mjs 38 rn, rc; RAM's Clear and Close every comet dropping them too, RAM's
+# comet.js leftCleared, are RAM's RX-9..12 and track2c 38 rq).)
+LIST_SUITES["muts-fix2cx3-closed.json"] = "track2c.mjs"
+# ((FIX-2Cx3, item 5; REV-FIX-2Cx's Nit 5) An ask whose copy ended holds no run of ons open (nav.js macOnAsked, macOnAnswered;
+# main.js macTrack: fix2ch.mjs 32).)
+LIST_SUITES["muts-fix2cx3-dead.json"] = "fix2ch.mjs"
+# ((FIX-2Cx3, item 6; REV-FIX-2Cx's Nit 6) A quit forgets comet.left, the layout's kept narrowing and track of the spaces it followed
+# the mark away from (nav.js freshForget: track2c.mjs 40b). RAM keeping comet.left's own stamp as it edits it is RAM's RX-13.)
+LIST_SUITES["muts-fix2cx3-quit.json"] = "track2c.mjs"
+# ((FIX-2Cx3, item 7; REV-FIX-2Cx's issues 9 and 10) muts-fix2cx-retired.json: FXG-2's words corrected; FXI-15 (muts-fix2ch-init.json)
+# retired as equivalent, and FXQ-13 (muts-fix2cq-track.json) with why: the stamp check it drops decides nothing a person reaches
+# but a pane's end inside two of comet's own moves made with no frame between. Not a list mutate.py runs.)
+# ((FIX-2Cx4, item 1; REV-FIX-2Cx3's Low 1) The run of ons notes the asking copy's token, not the copy: an ask whose copy ended keeps no
+# Monitor (main.js Monitor.alive, close, macTrack: fix2ch.mjs 33, 32). FX3E-3 (muts-fix2cx3-dead.json) re-aimed: its line changed.)
+LIST_SUITES["muts-fix2cx4-token.json"] = "fix2ch.mjs"
+# ((FIX-2Cx4, item 2; the lead's call: make it consistent; REV-FIX-2Cx3's Low 2) The voids act only on a place RAM's Clear or Close every
+# comet stamped calmed (nav.js CALMED; layoutVoid, leftVoid: track2c.mjs 38 x1..x6, xr, w1; xr and w1 need RAM_DIR). FX3C-0..4
+# (muts-fix2cx3-calm.json) and FXW-7 (muts-fix2cx-left.json) re-aimed: their lines changed. RAM's stamp (its comet.js calmPlaces) is
+# RAM's RX-14 and RX-15.)
+LIST_SUITES["muts-fix2cx4-calm.json"] = "track2c.mjs"
+# ((FIX-2Cx4, item 3; REV-FIX-2Cx3's Nit 3) The tracks the layout kept for the spaces it left end at every end of its copy, one that
+# ends as a close too (SWITCH_KEEPS false: main.js close's leftClosed: track2c.mjs 38z). FX3D-1 and FX3D-2 (muts-fix2cx3-closed.json)
+# re-aimed: their line changed.)
+LIST_SUITES["muts-fix2cx4-switch.json"] = "track2c.mjs"
+# ((FIX-2Cx4, item 4; REV-FIX-2Cx3's Nit 5) The layout's view counts under any stamp of the mark (nav.js layoutView: track2c.mjs 38q2),
+# and a pane's end reads the narrowing the layout kept by the space alone (calmEnded: 38q3). FXQ-13 (muts-fix2cq-track.json) un-retired
+# and re-aimed (out of muts-fix2cx-retired.json): the stamp check it dropped is gone, so it puts it back. FXZ-1 (muts-fix2cx-kept.json)
+# and FXW-2 (muts-fix2cx-left.json) re-aimed: their line changed.)
+LIST_SUITES["muts-fix2cx4-stamp.json"] = "track2c.mjs"
+# ((FIX-2Cx5, item 1; FIX-2Cx4's edge (a)) The layout's follow to another space writes its own place as it was drawn, as its end at a
+# switch does, unless RAM's Clear calmed the place since the copy took it (main.js follow; nav.js Nav clearedUnder, calmSeen:
+# track2c.mjs 38 y1, y3, y4; w1 guards it; y3 and w1 need RAM_DIR). TK-59 (muts-track2c.json) and DOCK-2C3's "a move forgets to
+# write the old space's place" (muts-dock2c-b2.json) re-aimed: their line changed.)
+LIST_SUITES["muts-fix2cx5-save.json"] = "track2c.mjs"
+# ((FIX-2Cx5, item 2; FIX-2Cx4's edge (b)) The late follow keeps nothing for a space RAM's Clear calmed under it (main.js follow's
+# layoutWent: track2c.mjs 38y5, 38w1; y6 guards it; all three need RAM_DIR). RAM making the cleared space's place, stamped, when comet
+# wrote none (its comet.js calmPlaces' MAKE) is RAM's RX-16 and RX-17. FX4B-3 (muts-fix2cx4-calm.json) retired as equivalent, with why
+# (muts-fix2cx-retired.json): no record is written beside a stamp newer than its take now, so its age test decides nothing.)
+LIST_SUITES["muts-fix2cx5-kept.json"] = "track2c.mjs"
+# ((FIX-2Cx5, item 3; FIX-2Cx4's edge (c)) A pane's end puts nothing back into a place RAM's Clear or Close every comet stamped (nav.js
+# calmEnded: track2c.mjs 38y7, RAM_DIR's code).)
+LIST_SUITES["muts-fix2cx5-ended.json"] = "track2c.mjs"
+# ((FIX-2Cx6, item 1; REV-FIX-2Cx4's Lows 1 and 2) The layout's follow forces its save only on a bare place, as a pane's end leaves it
+# (nav.js placeBare; main.js follow: track2c.mjs 38w2a, and 38w2c with RAM_DIR; w2b guards it). FX5A-1, FX5A-3, FX5A-6
+# (muts-fix2cx5-save.json) and DOCK-2C3's "a move forgets to write the old space's place" (muts-dock2c-b2.json) re-aimed: their line
+# changed. FX5A-6 (the force while a pane shows the space) is 38pc's since: 38f's place, P's "sleep", isn't bare.)
+LIST_SUITES["muts-fix2cx6-bare.json"] = "track2c.mjs"
+# ((FIX-2Cx6, item 2; REV-FIX-2Cx4's Low 3, edge (d)) The layout's end at a switch writes nothing over a Clear that came under it
+# (main.js close: nav.js clearedUnder; track2c.mjs 38d1, d2, d3, RAM_DIR's code; de guards it).)
+LIST_SUITES["muts-fix2cx6-end.json"] = "track2c.mjs"
+# ((FIX-2Cx6, item 3; the lead's calls: while a comet pane is open on a space every view of it shows the one shared narrowing, the
+# pane's, and nothing a view does as it leaves changes what an open pane shows) A pane's end leaves the place alone while another pane
+# shows the space (nav.js calmEnded's TOKEN: track2c.mjs 38a2m); the layout's end at a switch writes nothing while a pane shows the
+# space (main.js close: 38fr, 38frp), nor does its follow (38fmp, this part's reading; FX5A-6, re-aimed, is that one's and 38pc's).
+# FXQ-19 (muts-fix2cq-track.json), TK-31, TK-54, TK-56..59 (muts-track2c.json), DOCK-2C3's "a move forgets to write the old space's
+# place" (muts-dock2c-b2.json), FX5A-1, FX5A-3, FX5A-6 (muts-fix2cx5-save.json) and FX6A-3 (muts-fix2cx6-bare.json) re-aimed: their
+# lines changed.)
+LIST_SUITES["muts-fix2cx6-pane.json"] = "track2c.mjs"
+# ((FIX-2Cx6, item 4; REV-FIX-2Cx4's Nit 5) FXW-4 (muts-fix2cx-left.json: the kept track taken back at a copy's start too) is 38w4's
+# (two windows: a copy started in the second while the first is hidden starts plain; RAM_DIR's code), not retired.)
+# ((FIX-2Cx6, item 5; REV-FIX-2Cx4's Nit 6) The last Clear's stamp a view's write carries on (nav.js LAST_CLEAR, clearOf; Nav save,
+# restore, clearedUnder: track2c.mjs 38w2d with RAM_DIR, 38y8). FX5A-5 (muts-fix2cx5-save.json) re-aimed: its line changed. FX6A-1
+# (muts-fix2cx6-bare.json, placeBare's stamp test) retired as equivalent since, with why (muts-fix2cx-retired.json): forced over a
+# stamped plain place, the save now drops CALMED alone, and lastClear keeps the Clear's trace.)
+LIST_SUITES["muts-fix2cx6-clear.json"] = "track2c.mjs"
+# ((FIX-2Cx7, item 1; REV-FIX-2Cx6's Lows 1, 4 and 8) A pane whose copy's close() has begun counts as gone (nav.js ENDING, paneEnding:
+# panesOn, macPanes, othersShow), so two comet panes ended in one pass end as one would (track2c.mjs 38tc, tct, tcl, tci); a pane's end
+# keeps the track while another comet pane shows its space (nav.js forgetEnded: 38qt, qt2); a pane counts as ending only for a moment
+# (38tcr; since 477aeb33 a guard. (FIX-2Cx8, item 1; REV-FIX-2Cx7's Nit 1) FX7A-7 is 38hr3's: another pane's ✕ 1.5 s after a copy
+# restarted in a pane). S11, S12 (muts-spaces.json, muts-b2y.json), D2C-26 (muts-dock2c.json), FXQ-11 (muts-fix2cq-track.json) and TK-33
+# (muts-track2c.json) re-aimed: their lines changed. FX6C-2 (muts-fix2cx6-pane.json) retired as equivalent, with why
+# (muts-fix2cx-retired.json): a pane's end marks its own pane as ending first, so calmEnded skips its record without the token too.
+# muts-merge2m2j-cap.json runs against track2c.mjs since (its MJ-1, MJ-2 and MJ-4: 38tsn; its note above).)
+LIST_SUITES["muts-fix2cx7-one.json"] = "track2c.mjs"
+# ((FIX-2Cx7, item 2; REV-FIX-2Cx6's Low 2) A pane's end marks the place it calms (nav.js ENDED, endMark in calmEnded), a view's write
+# and a put-back drop the mark, and the layout's follow forces its save only on a place so marked (placeBare: track2c.mjs 38w2e, w2ea,
+# w2ep; y1 pins the mark's need). FXQ-15, FXQ-16 (muts-fix2cq-track.json) and FX5C-1 (muts-fix2cx5-ended.json) re-aimed: their lines
+# changed. FX6A-2 (muts-fix2cx6-bare.json, placeBare's narrowing test) retired as equivalent, with why (muts-fix2cx-retired.json): a
+# marked place never holds a narrowing.)
+LIST_SUITES["muts-fix2cx7-bare.json"] = "track2c.mjs"
+# ((FIX-2Cx7, item 3; REV-FIX-2Cx6's Low 3) The layout's end at a switch forces its save only on a bare place, as its follow does
+# (main.js close: track2c.mjs 38wr). FXQ-19 (muts-fix2cq-track.json), FX6C-4, FX6C-5 (muts-fix2cx6-pane.json) and TK-58
+# (muts-track2c.json, the force gone: y2's and 6b's) re-aimed: their line changed.)
+LIST_SUITES["muts-fix2cx7-ram.json"] = "track2c.mjs"
+# ((FIX-2Cx7, item 4; REV-FIX-2Cx6's Low 5) A pane's follow writes nothing either while another comet pane shows the space it leaves
+# (main.js follow: track2c.mjs 38pf). DOCK-2C3's "a move forgets to write the old space's place" (muts-dock2c-b2.json), FX5A-3,
+# FX5A-6 (muts-fix2cx5-save.json) and TK-59 (muts-track2c.json) re-aimed: their line changed.)
+LIST_SUITES["muts-fix2cx7-pf.json"] = "track2c.mjs"
+# ((FIX-2Cx7, item 5; REV-FIX-2Cx6's Low 6) The layout's copy on its marked space with RAM's Clear under it takes its place again
+# (main.js render: nav.js clearedUnder, follow(cx, true); track2c.mjs 38w2x, RAM_DIR's code).)
+LIST_SUITES["muts-fix2cx7-retake.json"] = "track2c.mjs"
+# ((FIX-2Cx7, item 6; REV-FIX-2Cx6's Nits 9-11) Mechanisms no check pinned: ← RAM with a pane open keeps the layout's narrowing for after
+# the pane's end (main.js close's layoutLeft: track2c.mjs 38re); a view's write carries an older lastClear on (Nav save: 38w2h); CALMED
+# before an older lastClear (nav.js clearOf: 38w2g). w2h and w2g need RAM_DIR.)
+LIST_SUITES["muts-fix2cx7-nits.json"] = "track2c.mjs"
+# ((FIX-2Cx8, item 2; REV-FIX-2Cx7's Nit 2) A copy starting in a pane takes it off ENDING (nav.js Nav which(), the review's trial
+# vstart: track2c.mjs 38hr, hri). FX7A-7 (muts-fix2cx7-one.json; 38hr3's at item 1) retired as equivalent since, with why
+# (muts-fix2cx-retired.json): a pane is on ENDING past its copy's close() only until a copy starts in it or Herdr's next list.)
+LIST_SUITES["muts-fix2cx8-start.json"] = "track2c.mjs"
+# ((FIX-2Cx8, item 3; REV-FIX-2Cx7's issues 4 and 5; the lead's call: the newest write wins, the whole place) With his layout in two
+# windows and no pane open, ← RAM in window B: both windows and B's next copy draw one window's whole place (track2c.mjs 38wr, wrp;
+# FX8C-3 by wr's frames of B's next copy).)
+LIST_SUITES["muts-fix2cx8-whole.json"] = "track2c.mjs"
+# ((FIX-2Cx8, item 4; REV-FIX-2Cx7's issue 6) FXS-15 (muts-fix2cn-kept.json, Init held by a bare mark), a survivor since FIX-2Cn,
+# is fix2ch.mjs 34's: the last pane on Init ended under a mark RAM wrote, with no other comet copy, closes Init in comet-core.)
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

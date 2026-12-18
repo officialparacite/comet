@@ -1,0 +1,32 @@
+[
+ [
+  "FX4A-0 comment only (must survive)",
+  "main.js",
+  "    // table keeps of a copy's ask (nav.js macOnAsked's run of ons), never the copy itself, so an ended copy is let go.)\n",
+  "    // table keeps of a copy's ask (nav.js macOnAsked's run of ons), never the copy itself, so a closed copy is let go.)\n"
+ ],
+ [
+  "FX4A-1 the run of ons notes the asking copy itself (8c3634bb's: an ask whose copy ended keeps its Monitor: 33)",
+  "main.js",
+  "layout: this.form !== \"pane\" }, this.alive);",
+  "layout: this.form !== \"pane\" }, this);"
+ ],
+ [
+  "FX4A-2 close() leaves the copy's token open (an ended copy's ask holds its run open: 32)",
+  "main.js",
+  "    if (this.alive) this.alive.closed = true;\n",
+  "\n"
+ ],
+ [
+  "FX4A-3 no token made (every ask held open as if its copy lived: 32)",
+  "main.js",
+  "    this.alive = { closed: false };\n",
+  "\n"
+ ],
+ [
+  "FX4A-4 a copy's token made closed (every ask taken for an ended copy's: a run of two overlapping ons forgets the first)",
+  "main.js",
+  "    this.alive = { closed: false };\n",
+  "    this.alive = { closed: true };\n"
+ ]
+]

@@ -1,0 +1,14 @@
+[
+ [
+  "FX7D-0 comment only (must survive)",
+  "main.js",
+  "      // last write) over the \"sleep\" P2 had written, and the layout back drew rg while P2 drew \"sleep\" (the review's probe pf).\n",
+  "      // last write) over the \"sleep\" P2 had written, and the layout back drew rg while P2 showed \"sleep\" (the review's probe pf).\n"
+ ],
+ [
+  "FX7D-1 a pane's follow writes its place while another comet pane shows the space it leaves (11466693's: P1's pick of Init wrote its older rg over P2's \"sleep\": 38pf)",
+  "main.js",
+  "&& !cleared && !panesOn(this.space.id, this.form === \"pane\" ? this.nav.token : null)) {",
+  "&& !cleared && !(this.form !== \"pane\" && panesOn(this.space.id))) {"
+ ]
+]

@@ -6,16 +6,16 @@
   "// ((MERGE-2M2j) When the close of pane PANE was asked (CLOSING, or a live comet.closing entry), or null: a pane's end then\n"
  ],
  [
-  "MJ-1 a pane's end forgets a tracking begun after its close was asked (forgetShown's since unread)",
+  "MJ-1 a pane's end forgets a tracking begun after its close was asked (forgetShown's since unread) (re-aimed FIX-2Cr: its line changed)",
   "nav.js",
-  "  forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id && !(since !== null && Number(t.at) >= since)) setShared(TRACK, null); }\n",
+  "  forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id && !(since !== null && trackSince() >= since)) setShared(TRACK, null); }\n",
   "  forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id) setShared(TRACK, null); }\n"
  ],
  [
-  "MJ-2 a tracking begun in the same ms as the close's ask forgotten (> for >=)",
+  "MJ-2 a tracking begun in the same ms as the close's ask forgotten (> for >=) (re-aimed FIX-2Cr: its line changed)",
   "nav.js",
-  "  forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id && !(since !== null && Number(t.at) >= since)) setShared(TRACK, null); }\n",
-  "  forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id && !(since !== null && Number(t.at) > since)) setShared(TRACK, null); }\n"
+  "  forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id && !(since !== null && trackSince() >= since)) setShared(TRACK, null); }\n",
+  "  forgetShown(id, since = null) { const t = trackOf(); if (id && t && t.space === id && !(since !== null && trackSince() > since)) setShared(TRACK, null); }\n"
  ],
  [
   "MJ-4 close() gives no time of its pane's close (re-aimed FIX-2Cq: its line changed)",

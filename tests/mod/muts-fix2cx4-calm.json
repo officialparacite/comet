@@ -1,0 +1,20 @@
+[
+ [
+  "FX4B-0 comment only (must survive)",
+  "nav.js",
+  "// leaves a place as plain as a Clear's, so the voids below took it for one: the layout back drew his narrowing as he left it when that\n",
+  "// leaves a place as plain as a Clear's, so the voids below took it for one: the layout back drew his narrowing as he had left it when that\n"
+ ],
+ [
+  "FX4B-1 comet.layout's kept narrowing voided by any calmed place (8c3634bb's: his own clear in a pane, then a second copy there: 38x2, x3, x4 back plain)",
+  "nav.js",
+  "  if (calmed(p) !== p || !p[CALMED] || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(v.narrows[k] ?? null))) return;\n",
+  "  if (calmed(p) !== p || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(v.narrows[k] ?? null))) return;\n"
+ ],
+ [
+  "FX4B-2 comet.left's kept narrowing voided by any calmed place (8c3634bb's: 38x5 back plain)",
+  "nav.js",
+  "  if (r && (calmed(p) !== p || !p[CALMED] || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;\n",
+  "  if (r && (calmed(p) !== p || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;\n"
+ ]
+]

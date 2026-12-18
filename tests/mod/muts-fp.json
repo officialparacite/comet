@@ -216,10 +216,10 @@
   "drop.why = null;"
  ],
  [
-  "FP49 a change's why not read (re-aimed TRACK-2Cc: its line changed)",
+  "FP49 a change's why not read (re-aimed TRACK-2Cc: its line changed) (re-aimed FIX-2Cr: its line changed)",
   "main.js",
-  "if (list) { this.macTerms = list; this.macWhyOf(a); this.macSay(); this.macHold(); this.say(",
-  "if (list) { this.macTerms = list; this.macSay(); this.macHold(); this.say("
+  " : list; this.macWhyOf(a); this.macSay(); this.macHold(); this.say(",
+  " : list; this.macSay(); this.macHold(); this.say("
  ],
  [
   "FP50 the why's words not on the hint line",

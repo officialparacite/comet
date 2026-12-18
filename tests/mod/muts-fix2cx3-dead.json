@@ -1,0 +1,26 @@
+[
+ [
+  "FX3E-0 comment only (must survive)",
+  "nav.js",
+  "// (macTrack returns on its copy's end), so for the next 11 s a failed on of the same terminal joined its run, found it still open,\n",
+  "// (macTrack returns on its copy's end), so for the next 11 s a failed on of that terminal joined its run, found it still open,\n"
+ ],
+ [
+  "FX3E-1 an on joins a run held open only by asks whose copies ended (its failure took nothing back and said nothing when that run had recorded: 32b)",
+  "nav.js",
+  "now - a.at <= OPEN_TIMEOUT + 1000 && !a.by?.closed)), run",
+  "now - a.at <= OPEN_TIMEOUT + 1000)), run"
+ ],
+ [
+  "FX3E-2 an answer leaves the run's asks whose copies ended open (a failure answered after the other ask's copy ended said nothing, took nothing back: 32c)",
+  "nav.js",
+  "  // ((FIX-2Cx3, item 5) Those of the run whose copies ended since are answered by no one.)\n  for (const [k, a] of r.open) if (a.by?.closed) r.open.delete(k);\n",
+  "  // ((FIX-2Cx3, item 5) Those of the run whose copies ended since are answered by no one.)\n"
+ ],
+ [
+  "FX3E-3 the asking copy not noted (654b4c65's: every ask held open as if its copy lived: 32a, b, c) (re-aimed FIX-2Cx4: its line changed)",
+  "main.js",
+  "layout: this.form !== \"pane\" }, this.alive);",
+  "layout: this.form !== \"pane\" });"
+ ]
+]

@@ -2128,6 +2128,29 @@ if (on()) {
     await S.closeCopy(k);
     noErrors(w);
   }
+  // (c2) ((FIX-2Cr, item 4; the lead's call) The same with t70 tracked already, p91 showing api: the terminal tracked let go on p50
+  // again keeps its track and its stamp, and p91's end, its close asked after that stamp, forgets it no more (the drop's own time,
+  // comet.track's `again`, is MERGE-2M2j's rule's: nav.js forgetShown).)
+  {
+    const { w, k } = await backWorld();
+    const at0 = Date.now() - 5000;
+    S.setShared("comet.track", { space: "sp2", terminal: "t70", label: "&1 zsh", at: at0 });
+    await w.frame(10);
+    S.setShared("ram.track.drag", { at: Date.now(), space: "sp2", terminal: "t70", label: "&1 zsh" });
+    await w.frame(10);
+    w.fire(w.tree().root, "on_window_mouse_move", ev(300, 200, { pressed_button: "left" }));
+    await w.frame(10);
+    const t0 = Date.now();
+    w.fire(w.tree().root, "on_window_mouse_up:left", ev(300, 200, { button: "left", click_count: 1 }));
+    await w.frame(10);
+    const tr = () => w.h.shared.get("comet.track") ?? null;
+    assert.deepEqual([tr()?.terminal, tr()?.at], ["t70", at0], `(c2) let go again: still tracked, its stamp kept, p91 closed by the pick (${JSON.stringify(tr())})`);
+    S.setShared("ram.track.drag", null);
+    await keptAfter(w, t0, "(c2) the tracked terminal's HEAP row let go on it again");
+    assert.deepEqual([tr()?.terminal, tr()?.at], ["t70", at0], `(c2) 20 s on, p91's end long past: still tracked, its stamp kept (${JSON.stringify(tr())})`);
+    await S.closeCopy(k);
+    noErrors(w);
+  }
   // (d) The other comet pane (p80) alone in solo's only tab: emptied (its point dropped), as a move leaves it, nothing closed.
   {
     const { w, k } = await backWorld({ other: cpane("p80", "tb8") }), m = w.monitor();

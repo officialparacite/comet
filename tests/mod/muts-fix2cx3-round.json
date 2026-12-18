@@ -1,0 +1,20 @@
+[
+ [
+  "FX3B-0 comment only (must survive)",
+  "nav.js",
+  "// to end marks it done with the same stamp, so an answer asked then and handed back after the second's end looked fresh and lit,\n",
+  "// to end marks it done with that same stamp, so an answer asked then and handed back after the second's end looked fresh and lit,\n"
+ ],
+ [
+  "FX3B-1 an answer asked between two rounds of one mark and handed back after the second taken as fresh (654b4c65's macStale: 31 ask and click, T9 lit for good)",
+  "nav.js",
+  "export const macStale = n => Boolean(n) && !macPending() && (n.p || macRoundAt() !== n.r || n.d !== roundsDone);",
+  "export const macStale = n => Boolean(n) && !macPending() && (n.p || macRoundAt() !== n.r);"
+ ],
+ [
+  "FX3B-2 a round's end not counted (the serial never moves: 31's answers taken as fresh)",
+  "nav.js",
+  "  // ((FIX-2Cx3, item 2) One more round ended: an answer asked before it is stale (macStale).)\n  roundsDone++;\n",
+  "  // ((FIX-2Cx3, item 2) One more round ended: an answer asked before it is stale (macStale).)\n"
+ ]
+]

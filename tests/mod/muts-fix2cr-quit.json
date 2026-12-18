@@ -1,0 +1,14 @@
+[
+ [
+  "FXR-60 comment only (must survive)",
+  "nav.js",
+  "  // ((FIX-2Cr, item 6; the lead's call) And the layout's view of a space (comet.layout): every view of the VM before ended, and its",
+  "  // ((FIX-2Cr, item 6; the lead's call) And the layout's view of a space (comet.layout): each view of the VM before ended, and its"
+ ],
+ [
+  "FXR-61 freshForget leaves comet.layout (ececf260's: his last search kept in Herdr's saved values after a quit)",
+  "nav.js",
+  "  if (leftOver(shared(LAYOUT_VIEW))) { const lv = shared(LAYOUT_VIEW); if (typeof lv.space === \"string\" && lv.space) places.add(lv.space); setShared(LAYOUT_VIEW, null); }\n",
+  ""
+ ]
+]

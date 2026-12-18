@@ -1,0 +1,68 @@
+[
+ [
+  "FXW-0 comment only (must survive)",
+  "nav.js",
+  "// narrowing of each space it followed the mark away from, kept per space beside that space's shared place: shared comet.left {at,\n",
+  "// narrowing of each space it followed the mark away from, kept per space next to that space's shared place: shared comet.left {at,\n"
+ ],
+ [
+  "FXW-1 the layout's follow keeps no record of the space it leaves (the review's probe 90 live: plain after a pane's end there) (re-aimed FIX-2Cx5: its line changed)",
+  "main.js",
+  "      if (this.form !== \"pane\" && this.space && !this.space.missing && id && id !== this.space.id && !cleared) layoutWent(this.space.id, this.nav.place(), this.trackRaw ?? null);\n",
+  ""
+ ],
+ [
+  "FXW-2 a pane's end ignores the layout's kept record of its space (comet.left) (re-aimed FIX-2Cx4: its line changed)",
+  "nav.js",
+  "  const r = layoutKept(id) ?? leftOf(id);\n",
+  "  const r = layoutKept(id);\n"
+ ],
+ [
+  "FXW-3 the living layout back never takes its track back",
+  "nav.js",
+  "  if (tracked && r.track && !trackOf()) setShared(TRACK, r.track);\n",
+  ""
+ ],
+ [
+  "FXW-4 the kept track taken back at a copy's start too (after ← RAM)",
+  "main.js",
+  "if (this.form !== \"pane\") leftBack(this.space.id, { token: null }); }",
+  "if (this.form !== \"pane\") leftBack(this.space.id, { tracked: true }); }"
+ ],
+ [
+  "FXW-5 his untrack on a pane leaves the layout's kept track",
+  "main.js",
+  "    leftUntrack(t);\n",
+  ""
+ ],
+ [
+  "FXW-6 the living layout following the mark to no space (a close) keeps every kept track",
+  "main.js",
+  "      if (this.form !== \"pane\" && !id) leftClosed();\n",
+  ""
+ ],
+ [
+  "FXW-7 the kept record never voided by a calmed place (RAM's Clear) (re-aimed FIX-2Cx3, item 3, and FIX-2Cx4: its line changed)",
+  "nav.js",
+  "  if (r && (calmed(p) !== p || !p[CALMED] || NARROWS.every(k => JSON.stringify(p?.[k] ?? null) === JSON.stringify(r.narrows[k] ?? null)))) return;\n",
+  "  if (r) return;\n"
+ ],
+ [
+  "FXW-8 the living layout back takes its track back while a pane holds the place (38lpt: a pane open there starts tracking by itself)",
+  "nav.js",
+  "  if (!r || panesOn(id, token)) return;\n",
+  "  if (!r) return;\n"
+ ],
+ [
+  "FXW-9 a pick dropped before any layout (the living layout's follow lost it, ececf260's)",
+  "main.js",
+  "    if (this.sel && this.L && !this.find(this.sel)) this.sel = null;\n",
+  "    if (this.sel && !this.find(this.sel)) this.sel = null;\n"
+ ],
+ [
+  "FXW-10 the layout's drawn track forgotten as RAM's move clears comet.track",
+  "main.js",
+  "else if ((this.nav.want() ?? null) === (this.space?.id ?? null)) this.trackRaw = null; }",
+  "else this.trackRaw = null; }"
+ ]
+]

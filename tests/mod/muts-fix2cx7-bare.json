@@ -1,0 +1,26 @@
+[
+ [
+  "FX7B-0 comment only (must survive)",
+  "nav.js",
+  "// Clear's stamp (CALMED): the force never goes over a Clear.\n",
+  "// Clear's stamp (CALMED): the forced save never goes over a Clear.\n"
+ ],
+ [
+  "FX7B-1 placeBare takes any bare place for a pane's end's (11466693's: his own clear in window A, window B's older \"sleep\" forced back over it at RAM's next move: 38w2e)",
+  "nav.js",
+  "return calmed(p) === (p ?? null) && !calmOf(p) && Boolean(p?.[ENDED]); };",
+  "return calmed(p) === (p ?? null) && !calmOf(p); };"
+ ],
+ [
+  "FX7B-2 a pane's end marks nothing (the layout's follow never forces its save after a pane's end calmed the place under it: 38y1, the layout back plain)",
+  "nav.js",
+  "{ calmPlace(id); endMark(id); return; }",
+  "{ calmPlace(id); return; }"
+ ],
+ [
+  "FX7B-3 a view's write carries a pane's end's mark on (his own clear after a pane's end is taken for the end's: 38w2ep)",
+  "nav.js",
+  "    setShared(k, c ? { ...v, [LAST_CLEAR]: c } : v);\n",
+  "    const e = shared(k)?.[ENDED];\n    setShared(k, { ...v, ...(c ? { [LAST_CLEAR]: c } : {}), ...(e ? { [ENDED]: e } : {}) });\n"
+ ]
+]

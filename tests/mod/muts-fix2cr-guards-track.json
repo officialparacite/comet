@@ -1,0 +1,14 @@
+[
+ [
+  "FXR-75 comment only (must survive)",
+  "nav.js",
+  "/** ((FIX-2Cq) The layout's copy M ending at a switch (SWITCH_KEEPS): its view kept, comet.layout as it last drew it with what",
+  "/** ((FIX-2Cq) The layout's copy M ending at a switch (SWITCH_KEEPS): its view kept, comet.layout as it last drew it, with what"
+ ],
+ [
+  "FXR-76 layoutLeft keeps the search alone besides the pick (the review's mutchips: the kept layout back without its kind chip and comet count)",
+  "nav.js",
+  "  for (const k of NARROWS) if (k !== \"sel\" && p[k] !== undefined && p[k] !== null) narrows[k] = p[k];",
+  "  for (const k of [\"find\"]) if (k !== \"sel\" && p[k] !== undefined && p[k] !== null) narrows[k] = p[k];"
+ ]
+]
