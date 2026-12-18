@@ -1587,6 +1587,61 @@ if (on(21)) {
     noErrors(w);
   }
 }
+// ---- 22. (FIX-2Cy5, item 3) a group row under the resting pointer whose real layout gains a folder while its light waits ----
+// (REV-FIX-2Cy4's hold7.mjs scene, 18c's hover way's pointer: a docked pane, six numbered folders of ten nvim wrote (run1/ to
+// run6/: one group row, `run…/ ×6 +60`), the pointer resting on the group's row (the tree held: point.js heldTree); then rg,
+// new to the view, reads 5 new files in a new run7/, so the real layout's group is `×7 +65` while rg's light waits about a
+// second. Ways: HOLD, the pointer on the row; FREE, the pointer off the tree. In every frame: the group row's +N is the files
+// listed under run…/, its ×N the folders holding one, the read chip rg's files listed, and over the row the pill and the
+// hint line name the row's ×N (HOLD: the layout drawn the hold's, point.js L.held, in some frame). 07b961eb (2c9b8202's held-group fix ran before the waiting rule): `×7 +65` from the picture
+// on, 958 ms before rg's light, beside the strip's 60 and the read chip's 0.)
+if (on(22)) {
+  const RG22 = "3@1/rg";
+  const pic22 = (T, seq, touches) => {
+    const list = [...touches].sort((a, b) => a[1][0] - b[1][0]), of = id => list.filter(([, x]) => x[2] === id);
+    const procs = [[NV, "nvim", 400, "w1:p1"], [RG22, "rg", 500, "w1:p3"]].filter(([id]) => of(id).length).map(([id, name, pid, terminal]) => { const l = of(id);
+      return proc(id, name, { pid, terminal, started: T0 - 300_000, at: l.at(-1)[0], trail: l.slice(-200).map(([q, x]) => [q, x[0]]), files: l.map(([q, x]) => [q, 1, x[0]]), places: l.map(([q, x]) => [q, x[1], x[0]]) }); });
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files: list.map(([q, [t, k, id]]) => ({ path: q, did: k, last: t, score: 1, who: [[id, k, 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  const num = x => Number(String(x ?? "").replaceAll(",", "")), nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`;
+  for (const way of ["hold", "free"]) {
+    const hold = way === "hold";
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T1 = H().clock + 50, touches = new Map();
+    for (let i = 0; i < 60; i++) touches.set(`src/run${Math.floor(i / 10) + 1}/${nm(i)}`, [T1 - 2000 + 20 * i, "write", NV]);
+    w.core.push(pic22(T1, 1, touches));
+    for (let t = 0; t < 2000; t += 50) await w.frame(50);
+    const key = (m.L?.rows ?? []).find(r => r.group > 0)?.key ?? null, as0 = key ? folded9(w, key) : null;
+    assert(key && as0?.times === "6" && as0.pill === "+60", `(22 ${way}: the group row ×6 +60: ${key}, ${JSON.stringify(as0)})`);
+    if (hold) {
+      const b = m.rowBox(key), q = b ? { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 } : null, c = w.byId("map-scroll"), z = w.h.zoom ?? 1;
+      assert(q && m.list.hit(q)?.el === `row:${key}`, `(22 hold: the group's row under the pointer: ${q && m.list.hit(q)?.el})`);
+      if (!w.pointer.has("map-scroll")) { w.pointer.add("map-scroll"); w.fire(c, "on_hover", true); }
+      w.fire(c, "on_mouse_move", { position: { x: 100 + q.x * z, y: 100 + q.y * z }, local_position: { x: q.x * z, y: q.y * z }, modifiers: {} });
+      for (let t = 0; t < 300; t += 50) await w.frame(50);
+      assert(Boolean(m.holds?.tree), `(22 hold: the tree held under the pointer: ${Boolean(m.holds?.tree)})`);
+    }
+    const T2 = H().clock + 50;
+    for (let i = 0; i < 5; i++) touches.set(`src/run7/g${i}.rs`, [T2 - 40 + 5 * i, "read", RG22]);
+    w.core.push(pic22(T2, 2, touches));
+    const frames = [];
+    for (let i = 0; i < 90; i++) {
+      await w.frame(16);
+      const c = drawnOf(w), rows = (m.F?.rows ?? []).filter(r => r && !r.dir && /^src\/run[0-9]+\//.test(String(r.path))), dirs = new Set(rows.map(r => String(r.path).split("/")[1]));
+      frames.push({ at: H().clock - T2, seq: m.pic?.seq ?? null, held: Boolean(m.L?.held), as: folded9(w, key), hv: hold ? hover9(w) : null, listed: rows.length, folders: dirs.size, rg: rows.filter(r => /\/g[0-9]\.rs$/.test(String(r.path))).length, read: c.read,
+        waits: Boolean(m.flow?.lightWaits(m.flow.now).has(key)) });
+    }
+    const fits = f => f.seq < 2 || (f.as !== null && num(f.as.pill) === f.listed && num(f.as.times) === f.folders && num(f.read ?? 0) === f.rg && (!f.hv || ((f.hv.pill === null || f.hv.pill === f.as.times) && (f.hv.hint === null || f.hv.hint === f.as.times))));
+    const off = frames.filter(f => !fits(f)), waited = frames.filter(f => f.seq === 2 && f.waits).length, last = frames.at(-1);
+    judge(off.length === 0 && waited > 0 && (!hold || frames.some(f => f.held)) && last.as?.times === "7" && last.as?.pill === "+65",
+      `22. ${way}: a group row${hold ? " under the resting pointer" : ""} whose real layout gains run7/ from rg's reads, its light waiting (${waited} frames): every frame draws its ×N and +N as the files listed (${[...new Set(frames.filter(f => f.seq === 2).map(f => `×${f.as?.times} ${f.as?.pill}`))].join(" → ")})${hold ? ", the pill and the hint with it" : ""}`,
+      `22. ${way}: a group row${hold ? " under the resting pointer" : ""} whose real layout gains run7/ from rg's reads, its light waiting (main.js foldNow: the waiting rule first, the hold's real ×N only when it gives nothing): ${off.length} of ${frames.length} frames draw its ×N or +N otherwise than the files listed${off.length ? ` (+${off[0].at} ms ${JSON.stringify(off[0])})` : ""}; ${waited} frames waited; last ${JSON.stringify(last)}`);
+    noErrors(w);
+    if (hold) { const c = w.byId("map-scroll"); w.pointer.delete("map-scroll"); if (c) w.fire(c, "on_hover", false); }
+  }
+}
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);
 process.exit(0);

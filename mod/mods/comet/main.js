@@ -5745,20 +5745,22 @@ export class Monitor {
     const L = this.L;
     if (L?.mode !== "tree" || !foldsFiles(r)) return null;
     if (BACK_LAYOUTS.has(L)) return this.foldOf(L, r, this.backFresh ? this.liveNow() : this.liveCounts);
-    // ((FIX-2Cy4; found by item 5's check of REV-FIX-2Cy3's RX-3) Under the pointer's hold (L.held: point.js heldTree keeps a
-    // row's ×N from the hold, one of its place fields), a group row the real layout still has with another ×N: its ×N and +N as
-    // the real layout's. The pointer resting on it kept the hold's ×6 beside its own +50 once run6/'s files ran out (the pill
-    // and the hint said ×5).)
-    if (L.held && r.group > 0 && !r.open2) { const R = this.treeReal?.row?.get(r.key); if (R && R !== r && R.group > 0 && !R.open2 && R.group !== r.group) return { group: R.group, folded: R.folded }; }
     // ((FIX-2Cy4, item 1; REV-FIX-2Cy3's Medium 2) On a settled layout, while the flow's light still waits for R (foldOf's WAITS,
     // the only way its files are counted otherwise than the layout counts them): its numbers as the chips count its files
     // (livesShown), the counts taken for L first (a rows' render can come before the bar's). A busy row of 60 said 90, with a
     // read segment and icon, as soon as rg's 30 new reads came in, while the strip said 60 and the read chip 0 until rg's
     // light landed about a second later: whenever a new process touched a busy folder.)
+    // ((FIX-2Cy5, item 3; REV-FIX-2Cy4's Low 3) First, before the hold's real ×N below: a held group whose real layout gained a
+    // folder from a process whose light waits was drawn `×7 +65` 958 ms before rg's light, beside the strip's 60 and the read
+    // chip's 0.)
     const F = this.flow;
-    if (!F || F.took !== L || F.first) return null;
-    this.countsTaken(L);
-    return this.foldOf(L, r, this.liveCounts, false, true);
+    if (F && F.took === L && !F.first) { this.countsTaken(L); const fo = this.foldOf(L, r, this.liveCounts, false, true); if (fo) return fo; }
+    // ((FIX-2Cy4; found by item 5's check of REV-FIX-2Cy3's RX-3) Under the pointer's hold (L.held: point.js heldTree keeps a
+    // row's ×N from the hold, one of its place fields), a group row the real layout still has with another ×N: its ×N and +N as
+    // the real layout's. The pointer resting on it kept the hold's ×6 beside its own +50 once run6/'s files ran out (the pill
+    // and the hint said ×5).)
+    if (L.held && r.group > 0 && !r.open2) { const R = this.treeReal?.row?.get(r.key); if (R && R !== r && R.group > 0 && !R.open2 && R.group !== r.group) return { group: R.group, folded: R.folded }; }
+    return null;
   }
   // ((FIX-2Cy5, item 2; REV-FIX-2Cy4's Low 2) The counts worked out for drawn layout L as the flow took it (countsFor.took:
   // LiveCounts.shown, and at a view move holdOld's held files), before a part counts L's files from them (foldNow, rowFiles'
@@ -6225,6 +6227,9 @@ export class Monitor {
     const part = this.mapPart, key = { key: this.pk };
     part?.world?.set_props(key);
     part?.meters?.set_props(key);
+    // ((FIX-2Cy5, item 3) And the pill and the hint line over a folded row under the pointer, which name its ×N as its row now
+    // draws it (rowDrawn): under the pointer's hold, the group's row said ×7 +65 as rg's light landed, its pill and hint ×6.)
+    if (foldsFiles(this.list?.hot)) { part?.light?.set_props(key); this.showHint(false); }
     // ((FIX-2Cy2, item 1; REV-FIX-2Cy's Medium 1) The counts' next light read before the describe below: on a layout drawn on a
     // first frame back its liveNow takes the counts to now, which works out what they show and moves that next on, so the
     // chips' check found nothing due and drew no chips (the write chip 21, 61 under Busy folders open, beside the files
@@ -7412,7 +7417,13 @@ export class Monitor {
   // row gone from the layout (dead: true) with the numbers its last frames showed, as listRows draws it (FOLDS_KEPT): over the
   // dissolved group the pill and the hint said ×6 beside the write chip's 10 while the pointer rested.)
   rowDrawn(r) {
-    if (!r || r.slot != null || this.L?.row?.get?.(r.key) !== r) return r;
+    if (!r || r.slot != null) return r;
+    // ((FIX-2Cy5, item 3) The drawn layout's own row of its key: the row the pointer found (list.hot) can be another layout's
+    // object (under the pointer's hold, the real layout's), drawn as it was: over a held group whose real layout gained a
+    // folder the pill and the hint said ×7 while the row said ×6, and ×6 after the light.)
+    const d0 = this.L?.row?.get?.(r.key);
+    if (d0 === undefined) return r;
+    r = d0;
     const fo = r.dead === true ? this.rowsWas?.get(FOLDS_KEPT)?.get(r.key) ?? null : foldsFiles(r) ? this.foldNow(r) : null;
     if (!fo) return r;
     const d = { ...r };

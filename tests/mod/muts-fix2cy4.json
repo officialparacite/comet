@@ -6,10 +6,10 @@
   "  // ((FIX-2Cy4, item 1) The fold's memo and foldKeep's rows let go when their layout isn't the drawn one: neither is read for\n"
  ],
  [
-  "FXY4-1 item 1: foldNow nothing on a settled layout (b78d6904: a busy row of 60 said 90, with a read segment and icon, while rg's light waited and the strip said 60) (re-aimed at FIX-2Cy5's countsTaken)",
+  "FXY4-1 item 1: foldNow nothing on a settled layout (b78d6904: a busy row of 60 said 90, with a read segment and icon, while rg's light waited and the strip said 60) (re-aimed at FIX-2Cy5's countsTaken) (re-aimed at FIX-2Cy5's item 3: the waiting rule first)",
   "main.js",
-  "    this.countsTaken(L);\n    return this.foldOf(L, r, this.liveCounts, false, true);\n",
-  "    return null;\n"
+  "    if (F && F.took === L && !F.first) { this.countsTaken(L); const fo = this.foldOf(L, r, this.liveCounts, false, true); if (fo) return fo; }\n",
+  ""
  ],
  [
   "FXY4-2 item 1: listWorld's fold on a layout drawn on a first frame back only (the rows drawn with the layout's numbers on a settled one)",
@@ -78,10 +78,10 @@
   ""
  ],
  [
-  "FXY4-13 item 1: foldNow on a settled layout without the counts taken for it first (killed since FIX-2Cy5's item 2: inv2c 21, a staged view move's commit describes the card before countsReady; re-aimed at countsTaken)",
+  "FXY4-13 item 1: foldNow on a settled layout without the counts taken for it first (killed since FIX-2Cy5's item 2: inv2c 21, a staged view move's commit describes the card before countsReady; re-aimed at countsTaken) (re-aimed at FIX-2Cy5's item 3)",
   "main.js",
-  "    this.countsTaken(L);\n    return this.foldOf(L, r, this.liveCounts, false, true);\n",
-  "    return this.foldOf(L, r, this.liveCounts, false, true);\n"
+  "    if (F && F.took === L && !F.first) { this.countsTaken(L); const fo = this.foldOf(L, r, this.liveCounts, false, true); if (fo) return fo; }\n",
+  "    if (F && F.took === L && !F.first) { const fo = this.foldOf(L, r, this.liveCounts, false, true); if (fo) return fo; }\n"
  ],
  [
   "FXY4-14 item 1: every folded row of a settled layout worked out by the counts, waiting or not (killed by inv2c 19 since the lead's costs of item 1: a row whose light came is walked in the rows' render)",
@@ -102,10 +102,10 @@
   "    const fo = foldsFiles(r) ? this.foldNow(r) : null;\n"
  ],
  [
-  "FXY4-18 item 2: rowDrawn for rows that fold files alone (a held row gone from the layout folds none now: its pill and hint by the hold's ×6)",
+  "FXY4-18 item 2: rowDrawn for rows that fold files alone (a held row gone from the layout folds none now: its pill and hint by the hold's ×6) (re-aimed at FIX-2Cy5's item 3: rowDrawn by the drawn layout's row)",
   "main.js",
-  "    if (!r || r.slot != null || this.L?.row?.get?.(r.key) !== r) return r;\n    const fo = r.dead === true",
-  "    if (!r || r.slot != null || !foldsFiles(r) || this.L?.row?.get?.(r.key) !== r) return r;\n    const fo = r.dead === true"
+  "    if (!r || r.slot != null) return r;\n",
+  "    if (!r || r.slot != null || !foldsFiles(r)) return r;\n"
  ],
  [
   "FXY4-19 item 3: a folded row a layout made while away dropped drawn leaving on the first frame back (b78d6904: the dissolved group `×6 +60` at full strength beside the write chip's 11, fading 250 ms with them)",

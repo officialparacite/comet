@@ -64,5 +64,23 @@
   "main.js",
   "    if (!back && L?.mode === \"tree\" && r?.kind === \"dir\") this.countsTaken(L);\n",
   ""
+ ],
+ [
+  "FX5-13 item 3: foldNow's hold's real ×N before the waiting rule (07b961eb, from 2c9b8202: a held group whose real layout gained a folder drawn ×7 +65 958 ms before rg's light, beside the strip's 60 and the read chip's 0)",
+  "main.js",
+  "    if (F && F.took === L && !F.first) { this.countsTaken(L); const fo = this.foldOf(L, r, this.liveCounts, false, true); if (fo) return fo; }\n",
+  "    if (L.held && r.group > 0 && !r.open2) { const R = this.treeReal?.row?.get(r.key); if (R && R !== r && R.group > 0 && !R.open2 && R.group !== r.group) return { group: R.group, folded: R.folded }; }\n    if (F && F.took === L && !F.first) { this.countsTaken(L); const fo = this.foldOf(L, r, this.liveCounts, false, true); if (fo) return fo; }\n"
+ ],
+ [
+  "FX5-14 item 3: rowDrawn takes the pointer's row object as it is when the drawn layout's is another (the pill and the hint ×7 beside the held group's ×6)",
+  "main.js",
+  "    if (d0 === undefined) return r;\n    r = d0;\n",
+  "    if (d0 === undefined || d0 !== r) return r;\n"
+ ],
+ [
+  "FX5-15 item 3: flowRowsShow doesn't draw the pill and the hint over a folded row under the pointer again (×6 after its row's ×7 at rg's light)",
+  "main.js",
+  "    if (foldsFiles(this.list?.hot)) { part?.light?.set_props(key); this.showHint(false); }\n",
+  ""
  ]
 ]
