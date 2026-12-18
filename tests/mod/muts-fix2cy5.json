@@ -88,5 +88,23 @@
   "treedraw.js",
   "    if (ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n",
   "    if (!folds0?.get(x.key) && ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n"
+ ],
+ [
+  "FX5-17 item 5: item 3's drop keyed to BACK_LAYOUTS again (a layout read as of now that the person saw: its leaving group dropped at once)",
+  "main.js",
+  "      fold: this.foldFn ??= r => this.foldNow(r), back: RETURN_LAYOUTS.has(this.L) });",
+  "      fold: this.foldFn ??= r => this.foldNow(r), back: BACK_LAYOUTS.has(this.L) });"
+ ],
+ [
+  "FX5-18 item 5: drawnAgain doesn't mark a real return's layout (a leaving folded row drawn fading on the first frame back)",
+  "main.js",
+  "    if (this.L) RETURN_LAYOUTS.add(this.L);\n",
+  ""
+ ],
+ [
+  "FX5-19 item 5: foldWaitsKeep skips every layout read as of now (BACK_LAYOUTS), as before (survives, named: equivalent in what's drawn; on such a layout the counts are taken again as of now outside renders and the plan made here doesn't outlive them, so the next render walks the row in both: inv2c 23's wait, 3,030 members either way)",
+  "main.js",
+  "F.took !== L || F.first || RETURN_LAYOUTS.has(L) || !this.liveCounts",
+  "F.took !== L || F.first || BACK_LAYOUTS.has(L) || !this.liveCounts"
  ]
 ]

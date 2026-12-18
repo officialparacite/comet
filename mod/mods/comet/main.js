@@ -371,6 +371,14 @@ export const renderingNow = () => RENDERING;
 // render (RENDER) and outside (OUT). (FOLD_VER: each plan's numbers' version, Monitor.foldPlan.)
 export const FOLD_WORK = { render: 0, out: 0 };
 let FOLD_VER = 0;
+// ((FIX-2Cy5, item 5) The layouts drawn on a real return's first frame (drawnAgain: the view drawn again after a spell it wasn't
+// drawn in), of BACK_LAYOUTS (those read as of now): a folded row leaving goes at once there (listWorld's UI.back:
+// treedraw.js listRows) and foldWaitsKeep leaves them to their first frame's own take. A layout read as of now that the person
+// saw laid out (another view's mark of BACK_LAYOUTS: fixo's deadLaid marks a committed staged layout whose rows ran out while
+// its stages went on) keeps the settled ways of both. Held weakly, as BACK_LAYOUTS.)
+const RETURN_LAYOUTS = new WeakSet();
+// ((FIX-2Cy5, item 5) TEST-ONLY: BACK_LAYOUTS itself, so a check can mark a layout read as of now without a return (inv2c 23).)
+export const backLayouts = () => BACK_LAYOUTS;
 // ((FIX-2Cy2, item 2) Folded row R's numbers from the N members counted (K: their kinds, a busy row's; G: a group's folders
 // holding one, null for a member outside its folder: its own ×N kept): {count, kinds, folded} for a busy row (KIND_RANK's
 // order: busyKinds' two icons take the first of a tie), {group, folded} for a group, {folded} for a closed one; null when
@@ -1040,6 +1048,8 @@ export class Monitor {
     if (this.metersWas) for (const [k, r] of this.metersWas) if (typeof k === "string" && k.startsWith("run:") && r) { r.dur = null; r.back = true; }
     for (const map of Object.values(this.lifeWas ?? {})) if (map instanceof Map) for (const rec of map.values()) if (rec && typeof rec === "object") rec.back = true;
     if (this.L) BACK_LAYOUTS.add(this.L);
+    // ((FIX-2Cy5, item 5) And as a real return's: RETURN_LAYOUTS.)
+    if (this.L) RETURN_LAYOUTS.add(this.L);
     // ((FIX-2Cy3, item 3) The counts taken to now here, once for the first frame back (its renders take none: counts), the
     // frame marked first (BACKFRESH, set again below) so no take in it draws the parts again (backTook): it draws them all.)
     if (this.L?.mode === "tree") { this.backFresh = true; this.liveNow(true); }
@@ -5243,7 +5253,8 @@ export class Monitor {
       // ((FIX-2Cy2, item 2) On a layout drawn on a first frame back, a folded row's own numbers as the live counts hold them.)
       // ((FIX-2Cy4, item 1) And on any tree layout a folded row whose light waits (foldNow), as the chips count its files.)
       // ((Item 3) BACK: a layout drawn on a first frame back, where a folded row leaving with no numbers kept for it goes at once.)
-      fold: this.foldFn ??= r => this.foldNow(r), back: BACK_LAYOUTS.has(this.L) });
+      // ((FIX-2Cy5, items 4 and 5) A real return's (RETURN_LAYOUTS), kept numbers or not.)
+      fold: this.foldFn ??= r => this.foldNow(r), back: RETURN_LAYOUTS.has(this.L) });
     pruneWas(this.rowsWas, this.L);
     // ((FIX-2Ca, item 2) A turn of the flow (the narrowing ended, (item 3) or changed) holds until its rows are drawn:
     // flow.js drew.)
@@ -5893,10 +5904,11 @@ export class Monitor {
   // comes as it comes), and the open hover list's entries (list.js pocketList: busyEntries, worked out again as its row's
   // plan counts a member otherwise), so no render walks a busy folder's files (inv2c 19). From countsReady (the turn that
   // made the layout) and flowRowsShow (a held member's light landing is a count's next: flowRowsDue). A layout drawn on a first
-  // frame back is left to its own rule (foldNow: its first frame's render takes the counts to now).)
+  // frame back is left to its own rule (foldNow: its first frame's render takes the counts to now).) ((FIX-2Cy5, item 5) A real
+  // return's (RETURN_LAYOUTS), not any layout read as of now: one marked so without a return (fixo's deadLaid) keeps this.)
   foldWaitsKeep() {
     const L = this.L, F = this.flow, R = L?.row;
-    if (this.closed || L?.mode !== "tree" || !F || F.took !== L || F.first || BACK_LAYOUTS.has(L) || !this.liveCounts || !(R instanceof Map)) return;
+    if (this.closed || L?.mode !== "tree" || !F || F.took !== L || F.first || RETURN_LAYOUTS.has(L) || !this.liveCounts || !(R instanceof Map)) return;
     const lit = F.lightWaits(F.now);
     for (const k of lit.keys()) { const r = R.get(k); if (r && foldsFiles(r)) this.foldNow(r); }
     const key = this.list?.busyOpen;

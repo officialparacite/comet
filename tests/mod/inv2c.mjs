@@ -1652,6 +1652,77 @@ if (on(22)) {
     if (hold) { const c = w.byId("map-scroll"); w.pointer.delete("map-scroll"); if (c) w.fire(c, "on_hover", false); }
   }
 }
+// ---- 23. (FIX-2Cy5, item 5) a layout marked as read as of now without a return draws as one unmarked ------------------------
+// (fixo's deadLaid (the merge) adds a committed staged layout whose rows ran out while its stages went on to BACK_LAYOUTS, the
+// layouts read as of now, which this branch also read as a first frame back's: item 3's drop of a leaving folded row and
+// foldWaitsKeep's skip. The mark planted by hand here (main.js backLayouts(), after the layout's countsReady, where deadLaid
+// marks it), each scene drawn marked and unmarked, frame by frame. LEAVE: 16's settled scene (six numbered folders of ten, the
+// 50 in run1-5 running out on screen): the death's layout marked, so the group's row, which the person saw, leaves fading
+// with the numbers its last frames showed, not dropped at once. WAIT: 19's plain scene (a busy folder of 3,000 whose light
+// waits for rg's 30 new reads): rg's layout marked, the label and the chips the same (foldWaitsKeep runs there too; the
+// members read inside renders are told, not judged: a mark's counts are taken again as of now outside renders, which the
+// row's plan doesn't outlive, so the next render walks it again, before and after this item: the report). 07b961eb: the
+// marked leave dropped the group's row at its death's layout.)
+if (on(23)) {
+  const MP23 = MAIN.Monitor.prototype, cr23 = MP23.countsReady, BL = MAIN.backLayouts ? MAIN.backLayouts() : null, FW23 = MAIN.FOLD_WORK ?? null;
+  let mark23 = null;
+  MP23.countsReady = function (...a) { const r = cr23.apply(this, a); if (BL && mark23 && this.L?.mode === "tree" && mark23(this, this.L)) BL.add(this.L); return r; };
+  const nm = i => `f${AL[Math.floor(i / 26)]}${AL[i % 26]}.rs`;
+  const leave23 = async marked => {
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, "comet.rowlife": 10, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T1 = H().clock + 50, D = T1 + 2500, list = [];
+    for (let i = 0; i < 60; i++) list.push([`src/run${Math.floor(i / 10) + 1}/${nm(i)}`, i < 50 ? D - 10000 + 10 * i : T1 - 500 + 10 * (i - 50)]);
+    w.core.push({ comet: 1, kind: "picture", seq: 1, at: T1, space: { id: RIFT, name: "rift", folder: FOLDER }, procs: [proc(NV, "nvim", { started: T0 - 300_000, at: list.at(-1)[0], trail: list.slice(-200), files: list.map(([p, t]) => [p, 1, t]), places: list.map(([p, t]) => [p, "write", t]) })],
+      files: list.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 });
+    while (H().clock < T1 + 1000) await w.frame(50);
+    const gk = (m.L?.rows ?? []).find(r => r.group > 0)?.key ?? null;
+    assert(gk && folded9(w, gk)?.times === "6", `(23 leave: the group row ×6 +60: ${gk})`);
+    mark23 = marked ? (_m, L) => !L.row?.get(gk) : null;
+    const frames = [];
+    while (m.L?.row?.get(gk) && H().clock < D + 3000) await w.frame(16);
+    for (let j = 0; j < 30; j++) { const c = drawnOf(w); frames.push({ as: folded9(w, gk), leaving: Boolean(m.list?.rowMove?.leave?.get(gk)), write: c.write, files: c.files, back: BL ? BL.has(m.L) : null }); await w.frame(16); }
+    mark23 = null;
+    noErrors(w);
+    return frames;
+  };
+  const wait23 = async marked => {
+    const RG23 = "3@1/rg";
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T1 = H().clock + 50, touches = new Map(), N = 3000;
+    const pic23 = (T, seq) => { const l0 = [...touches].sort((a, b) => a[1][0] - b[1][0]), of = id => l0.filter(([, x]) => x[2] === id);
+      const procs = [[NV, "nvim", 400, "w1:p1"], [RG23, "rg", 500, "w1:p3"]].filter(([id]) => of(id).length).map(([id, name, pid, terminal]) => { const l = of(id);
+        return proc(id, name, { pid, terminal, started: T0 - 300_000, at: l.at(-1)[0], trail: l.slice(-200).map(([q, x]) => [q, x[0]]), files: l.map(([q, x]) => [q, 1, x[0]]), places: l.map(([q, x]) => [q, x[1], x[0]]) }); });
+      return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files: l0.map(([q, [t, k, id]]) => ({ path: q, did: k, last: t, score: 1, who: [[id, k, 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 }; };
+    for (let i = 0; i < N; i++) touches.set(`src/bus/f${String(i).padStart(5, "0")}.rs`, [T1 - 3000 + Math.floor(2500 * i / N), "write", NV]);
+    w.core.push(pic23(T1, 1));
+    for (let t = 0; t < 3000; t += 50) await w.frame(50);
+    const T2 = H().clock + 50;
+    for (let i = 0; i < 30; i++) touches.set(`src/bus/g${String(i).padStart(3, "0")}.rs`, [T2 - 40 - (29 - i) * 25, "read", RG23]);
+    mark23 = marked ? m0 => Number(m0.pic?.seq) === 2 : null;
+    const fw0 = FW23 ? FW23.render : 0;
+    w.core.push(pic23(T2, 2));
+    const frames = [];
+    for (let i = 0; i < 112; i++) { await w.frame(16); const b = w.byId("busy:src/bus"), c = drawnOf(w); frames.push({ label: b ? text(b).trim() || null : null, read: c.read, write: c.write, files: c.files, back: BL ? BL.has(m.L) : null }); }
+    mark23 = null;
+    noErrors(w);
+    return { frames, inRender: FW23 ? FW23.render - fw0 : null };
+  };
+  const same = (a, b) => a.length === b.length && a.every((f, i) => JSON.stringify({ ...f, back: null }) === JSON.stringify({ ...b[i], back: null }));
+  const l0 = await leave23(false), l1 = await leave23(true), lOut = l1.filter(f => f.as && f.leaving);
+  const firstDiff = (a, b) => { const i = a.findIndex((f, j) => JSON.stringify({ ...f, back: null }) !== JSON.stringify({ ...b[j], back: null })); return i < 0 ? null : { i, unmarked: a[i], marked: b[i] }; };
+  judge(BL !== null && l1.some(f => f.back) && same(l0, l1) && lOut.length > 0,
+    `23. leave: the death's layout marked as read as of now (no return): the group's row, which the person saw, leaves fading with ×6 +60 in ${lOut.length} frames, every frame as unmarked`,
+    `23. leave: a layout marked as read as of now without a return (fixo's deadLaid's mark, planted by hand) draws as unmarked (main.js RETURN_LAYOUTS: item 3's drop keyed to a real return): ${BL === null ? "no backLayouts() to plant the mark with" : `marked ${l1.some(f => f.back)}, leaving drawn ${lOut.length} frames, first difference ${JSON.stringify(firstDiff(l0, l1))}`}`);
+  const w0 = await wait23(false), w1 = await wait23(true);
+  judge(BL !== null && w1.frames.some(f => f.back) && same(w0.frames, w1.frames) && w0.frames.at(-1).label === "3,030",
+    `23. wait: the layout of rg's picture marked as read as of now (no return): its busy row's label and the chips as unmarked in all ${w1.frames.length} frames (${[...new Set(w1.frames.map(f => f.label))].join(" → ")}); members read inside renders ${w0.inRender} unmarked, ${w1.inRender} marked (told, not judged)`,
+    `23. wait: a layout marked as read as of now without a return draws as unmarked: ${BL === null ? "no backLayouts()" : `marked ${w1.frames.some(f => f.back)}, first difference ${JSON.stringify(firstDiff(w0.frames, w1.frames))}, members read inside renders ${w0.inRender} unmarked, ${w1.inRender} marked`}`);
+  MP23.countsReady = cr23;
+}
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);
 process.exit(0);

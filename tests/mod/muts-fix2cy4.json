@@ -12,10 +12,10 @@
   ""
  ],
  [
-  "FXY4-2 item 1: listWorld's fold on a layout drawn on a first frame back only (the rows drawn with the layout's numbers on a settled one)",
+  "FXY4-2 item 1: listWorld's fold on a layout drawn on a first frame back only (the rows drawn with the layout's numbers on a settled one) (re-aimed at FIX-2Cy5's item 5)",
   "main.js",
-  "      fold: this.foldFn ??= r => this.foldNow(r), back: BACK_LAYOUTS.has(this.L) });\n",
-  "      fold: BACK_LAYOUTS.has(this.L) ? this.foldFn ??= r => this.foldNow(r) : null, back: BACK_LAYOUTS.has(this.L) });\n"
+  "      fold: this.foldFn ??= r => this.foldNow(r), back: RETURN_LAYOUTS.has(this.L) });\n",
+  "      fold: BACK_LAYOUTS.has(this.L) ? this.foldFn ??= r => this.foldNow(r) : null, back: RETURN_LAYOUTS.has(this.L) });\n"
  ],
  [
   "FXY4-3 item 1: a held member's kind as its entry is now (rg's reread files gave the meter a read segment and icon beside the read chip's 0) (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
@@ -258,9 +258,9 @@
   ""
  ],
  [
-  "FXY4-45 costs: foldWaitsKeep on a layout drawn on a first frame back too (survives, named: equivalent in what's drawn: there foldNow works the same plan, flowRowsShow runs after the first frame's timer has let backFresh go, so nothing is taken; the plan it works ahead is the one the next render would work out)",
+  "FXY4-45 costs: foldWaitsKeep on a layout drawn on a first frame back too (survives, named: equivalent in what's drawn: there foldNow works the same plan, flowRowsShow runs after the first frame's timer has let backFresh go, so nothing is taken; the plan it works ahead is the one the next render would work out) (re-aimed at FIX-2Cy5's item 5: a real return's)",
   "main.js",
-  "F.took !== L || F.first || BACK_LAYOUTS.has(L) || !this.liveCounts",
+  "F.took !== L || F.first || RETURN_LAYOUTS.has(L) || !this.liveCounts",
   "F.took !== L || F.first || !this.liveCounts"
  ],
  [
