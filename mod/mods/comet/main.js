@@ -2621,7 +2621,12 @@ export class Monitor {
   // drawn again and the pill's words let go with it (capSeen).)
   capOff(cx) {
     const F = this.flow;
-    if (!F || !(F.capped > 0)) return;
+    if (!F) return;
+    // ((FIX-2Cv8, item 2; REV-FIX-2Cv7's Nit 2) And the cap out of the flow's context now, the +N or none: it kept the take's
+    // 64 till the relayout's take (a heavy one's stages later), so a step's recount in between (a cut cable's drop: flow.js
+    // step) held back and counted again, and the pill came back after the limit was off.)
+    if (F.ctx) F.ctx.cap = Infinity;
+    if (!(F.capped > 0)) return;
     F.capped = 0; F.capTill = Infinity;
     this.mapPart?.circles?.set_props({ key: this.pk });
     this.capSeen(cx);

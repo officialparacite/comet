@@ -659,6 +659,9 @@ LIST_SUITES["muts-fix2cv-carried.json"] = "fix2cv.mjs"
 # back is drawn in its last look till its new light: fix2cv.mjs (FIX2CV_ONLY=onscreen,red). FVO-0, FVO-1 and FVO-3
 # (muts-fix2cv-rows.json) re-aimed at the line it moved.)
 LIST_SUITES["muts-fix2cv-onscreen.json"] = "fix2cv.mjs"
+# ((FIX-2Cv8, item 2; REV-FIX-2Cv7's Nit 2) The Safety limit turned off takes the cap out of the flow's context at once (main.js
+# capOff), so a cut cable's drop before the relayout's take counts with no cap: fix2cv.mjs (FIX2CV_ONLY=capoff).)
+LIST_SUITES["muts-fix2cv-capoff.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

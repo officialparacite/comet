@@ -168,6 +168,12 @@
 //          light. (gone) The same 1 s later, the row gone from the screen between: drawn as nothing of cat-a's look till
 //          nvim's light (FIX-2Cv7 item 4's rule, kept). (ea40ade5: (back) drawn plain for 8 frames, 128 ms, before nvim's
 //          light; 17548a60: (gone) drawn in cat-a's tint for 8 frames after it came back.)
+//   capoff (the review's Nit 2) The Safety limit turned off takes the cap out of the flow's context at once (main.js capOff:
+//          F.ctx.cap), so a step's recount before the relayout's take counts with no cap: uncut (c)'s scene (the cap full,
+//          cat-a's alert cutting old-1's cable, old-1 reading again 100 ms into its fade, held back), the limit turned off
+//          230 ms into the fade, the relayout staged as on the PC so its take comes after the cut cable's drop:
+//          no pill in any frame from the change on. (ea40ade5: "+1" from the drop at 1.80 s to the relayout's take at 2.06 s,
+//          17 frames.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -2630,6 +2636,65 @@ if (on("onscreen")) {
   for (const x of seen) console.log(`(onscreen) ${x.label} the take bringing doc/a.md back at ${x.back?.toFixed(3)} s, nvim's light drawn at ${x.litB?.toFixed(3)} s (${x.waited} frames waiting for it)${x.off.length ? `; off: ${x.off.slice(0, 4).join("; ")}${x.off.length > 4 ? ` and ${x.off.length - 4} more` : ""}` : ""}`);
   assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.label}: ${x.off.slice(0, 3).join("; ")}`), [], `(onscreen) a row still drawn on its way out that the next layout brings back keeps cat-a's look till nvim's light, never plain; one that left the screen comes back as nothing of it`);
   pass(`(onscreen) doc/a.md left out of a picture and read again by nvim: (back) 40 ms later, still drawn going, it stays in cat-a's tint every frame till nvim's light and in nvim's from it, never plain; (gone) 1 s later, gone from the screen between, it comes back as nothing of cat-a's look`);
+}
+
+// ---- capoff: the Safety limit turned off takes the cap out of the flow at once (REV-FIX-2Cv7's Nit 2) ----
+// (uncut (c)'s scene: 62 cargos touching every picture and old-1 and old-2 (touched once at the start) fill the cap's 64;
+// cat-a's read of cfg/.env (an alert's: firm) at picture 15 takes old-1's place, so the cap cuts old-1; old-1 reads again
+// 100 ms into its fade, in a picture of its own, and the cap holds it back there. The Safety limit turned off (comet.safety
+// false, as Settings writes it) 230 ms into the fade, the relayout it asks for staged as on the PC (each stage a turn 50 ms
+// on), so it takes the flow after old-1's cut cable has dropped: step counts again at that drop (CUT).
+// From the change on, no pill in any frame: with the limit off nothing is held back. (ea40ade5 counted that drop against
+// the take's cap, 64, and drew "+1" until the relayout's take.))
+if (on("capoff")) {
+  const T0 = 1_800_000_000_000, EVERY = 100, ENV = "cfg/.env", A = 15, N = 62, OFF_MS = 230, STAGE = 50;
+  const scene = (k, extra = null) => {
+    const at = extra ?? T0 + k * EVERY, procs = [], touched = new Map(), alerts = [];
+    const one = (id, pid, name, started, places) => {
+      const pl = places.filter(x => x[2] <= at);
+      for (const [p, did, t] of pl) { let L = touched.get(p); if (!L) touched.set(p, L = []); L.push([id, did, 1, t]); }
+      procs.push({ ...PROC, id, pid, name, argv: [name], argc: 1, parent: null, running: true, started, ended: null, at: pl.at(-1)?.[0] ?? null,
+        trail: pl.map(([p, , t]) => [p, t]), places: pl.map(([p, did, t]) => [p, did, t]), files: pl.map(([p, , t]) => [p, 1, t]), read: pl.length, written: 0, last30: Z30() });
+    };
+    for (let c = 0; c < N; c++) one(`k-${c}@1`, 100 + c, "cargo", T0 - 50_000, [...Array(Math.min(k, A) + 1).keys()].slice(-10).map(j => [`app/c${c}/a${j % 4}.rs`, "read", T0 + j * EVERY - 30 + (c % 20)]));
+    one("old-1@1", 801, "ld", T0 - 1000, [["old/o1.o", "read", T0 + EVERY - 50], ...(extra !== null ? [["old/o3.o", "read", extra - 5]] : [])]);
+    one("old-2@1", 802, "ld", T0 - 1000, [["old/o2.o", "read", T0 + 2 * EVERY - 50]]);
+    if (k >= A) { const t = T0 + A * EVERY - 20; one("cat-a@1", 915, "cat", t - 10, [[ENV, "read", t]]); alerts.push({ path: ENV, proc: "cat-a@1", at: t }); }
+    const files = [...touched].map(([path, who]) => { who.sort((a, b) => b[3] - a[3]); return { path, did: who[0][1], last: who[0][3], who: who.slice(0, 3), ...(path === ENV ? { sensitive: true } : {}) }; });
+    return { comet: 1, kind: "picture", seq: 3000 + k, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 3 }, files, outside: [], procs, alerts, unseen: alerts.length, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0 };
+  };
+  const shift = (q0, d) => { const q = JSON.parse(JSON.stringify(q0)), mv = x => typeof x === "number" ? x + d : x; q.at = mv(q.at);
+    for (const e of q.files) { e.last = mv(e.last); for (const x of e.who) x[3] = mv(x[3]); }
+    for (const pr of q.procs) { for (const k of ["started", "ended"]) if (typeof pr[k] === "number") pr[k] = mv(pr[k]); for (const x of pr.trail) x[1] = mv(x[1]); for (const x of pr.places) x[2] = mv(x[2]); for (const x of pr.files) x[2] = mv(x[2]); }
+    for (const a of q.alerts) a.at = mv(a.at); return q; };
+  const w = await layoutOn(), m = w.monitor(), base = H().clock + 100, rel = (t = H().clock) => (t - base) / 1000;
+  // (The relayout the change asks for taken in stages as on the PC (each gap a turn STAGE ms on; the layout's last work held
+  // at 50 ms: relaySoon), the pictures at once, so old-1's touch since its cut is taken before the change.)
+  const sg = m.stageGap.bind(m);
+  m.stageGap = async (St, cx, name) => { if (St.relay) await cx.sleep(STAGE); return sg(St, cx, name); };
+  let k = 0, cutAt = null, touched = null, offAt = null, dropAt = null, hooked = null, takeAfter = null;
+  const D = [];
+  while (rel() <= A * EVERY / 1000 + 2.4) {
+    while (k <= A && k * EVERY / 1000 <= rel()) { w.core.push(shift(scene(k), base - T0)); k++; }
+    const F = m.flow;
+    if (F && hooked !== F) { hooked = F; const tk = F.take.bind(F); F.take = (L, pic, now, o) => { const r = tk(L, pic, now, o); if (offAt !== null && takeAfter === null && now >= offAt) takeAfter = now; return r; }; }
+    const o1 = F?.cables?.find(c => c.id === "old-1@1");
+    if (cutAt === null && o1?.cut != null) cutAt = o1.cut;
+    if (cutAt !== null && dropAt === null && touched !== null && !o1) dropAt = F.now;
+    if (touched === null && cutAt !== null && F.now >= cutAt + 100) { touched = F.now; w.core.push(shift(scene(A + 1, F.now - (base - T0) + 1), base - T0)); }
+    if (offAt === null && cutAt !== null && F.now >= cutAt + OFF_MS) { S.call(w.root, "event", () => { m.layWas = 50; S.setShared("comet.safety", false); }); offAt = H().clock; }
+    const t = await w.frame(16), pe = w.byId("flow-capped", t);
+    if (offAt !== null) D.push({ t: rel(), pill: pe ? text(pe) : null, capped: m.flow?.capped ?? 0 });
+  }
+  noErrors(w);
+  // (The scene: old-1 cut, its touch since taken while the cap held it back, the limit off during its fade, its cut cable
+  // dropped after the change and before the relayout's take: the window this judges.)
+  assert(cutAt !== null && touched !== null && offAt !== null && dropAt !== null && dropAt > offAt && (takeAfter === null || takeAfter > dropAt) && D.length >= 60,
+    `(capoff) (the scene: old-1 cut at ${cutAt === null ? "never" : rel(cutAt).toFixed(3)}, its touch since at ${touched === null ? "none" : rel(touched).toFixed(3)}, the limit off at ${offAt === null ? "never" : rel(offAt).toFixed(3)}, the cut cable dropped at ${dropAt === null ? "never" : rel(dropAt).toFixed(3)}, the relayout's take at ${takeAfter === null ? "none" : rel(takeAfter).toFixed(3)}; ${D.length} frames after the change)`);
+  const bad = D.slice(1).filter(d => d.pill !== null);
+  console.log(`(capoff) old-1 cut at ${rel(cutAt).toFixed(3)} s, the limit off at ${rel(offAt).toFixed(3)} s, its cut cable dropped at ${rel(dropAt).toFixed(3)} s, the relayout's take at ${takeAfter === null ? "none" : rel(takeAfter).toFixed(3)} s: ${bad.length} of ${D.length - 1} frames after the change with a pill${bad.length ? ` (${bad[0].pill} at ${bad[0].t.toFixed(3)} s, the last at ${bad.at(-1).t.toFixed(3)} s)` : ""}`);
+  assert.deepEqual(bad.slice(0, 3).map(d => `${d.pill} at ${d.t.toFixed(3)} s`), [], `(capoff) the Safety limit turned off during a cut cable's fade, its drop before the relayout's take: no pill in any frame from the change on (${bad.length} frames)`);
+  pass(`(capoff) the Safety limit turned off ${OFF_MS} ms into old-1's cut cable's fade, the relayout staged, its drop (${rel(dropAt).toFixed(2)} s) before the relayout's take: no pill in any frame from the change on`);
 }
 
 console.log(`ALL ${passed} PASS`);
