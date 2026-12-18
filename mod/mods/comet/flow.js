@@ -836,11 +836,18 @@ export class Flow {
       if (hid) for (const t of hid) t.land = this.landOf(t.pr.id, now);
       this.hold(hid, now, list.length ? Math.min(t0, first) : first);
       // (A new row with no ripple of its own shows with its parent, never before it.) ((FIX-2Ce, item 1) Held by its
-      // parent's processes.)
+      // parent's processes.) ((FIX-2Cw6, item 2; REV-FIX-2Cw5's Low) And lit then: its paths' lights kept at this take or still
+      // to come, sooner than that wait (a growing cable's touches, lit as it lands: AHEAD above), moved to it (litTo), so the
+      // row lives its Row life from the frame that shows it ("a row stays N after it lights") and every count with it. Left at
+      // the landing, the rows a busy folder's late ripple opened (Busy folders open) showed with it 1.1 s on, their meters 89%
+      // full, and lived 8.9 s of a 10 s Row life (REV-FIX-2Cw5's probe; inv2d 2i).)
       if (this.waiting.size) for (const r of rows) {
         if (!fresh.has(r.key) || r.parent == null) continue;
         const pw = this.waiting.get(r.parent), w = this.waiting.get(r.key);
-        if (pw != null && pw > now && !(w >= pw)) { this.waiting.set(r.key, pw); for (const id of this.waitBy.get(r.parent) ?? []) this.holdBy(this.waitBy, r.key, id); }
+        if (pw != null && pw > now && !(w >= pw)) {
+          this.waiting.set(r.key, pw); for (const id of this.waitBy.get(r.parent) ?? []) this.holdBy(this.waitBy, r.key, id);
+          for (const p of r.members ?? []) this.litTo(p, now, pw);
+        }
       }
       // ((FIX-2Cw2, item 4; REV-FIX-2Cw's issue 7) AT_ONCE: a touch of a process already drawn (a growing cable's are AHEAD's
       // above) that this take has no place for (its place a picture later, or none: most of a process's files), new since the
@@ -1162,6 +1169,14 @@ export class Flow {
     this.lit.set(p, { t, at });
     this.relit.add(p);
     this.litN = (this.litN ?? 0) + 1;
+  }
+  // ((FIX-2Cw6, item 2) Path P's lights kept at NOW or later and sooner than AT, moved to AT: its row shows then (a fresh row
+  // taking its parent's wait). One come before this take stays: its row was drawn lit by it.)
+  litTo(p, now, at) {
+    const r = this.lit.get(p);
+    if (r !== undefined && r.at >= now && r.at < at && at > r.t) { this.lit.set(p, { t: r.t, at }); this.relit.add(p); this.litN = (this.litN ?? 0) + 1; }
+    const a = this.litOld.size ? this.litOld.get(p) : undefined;
+    if (a) for (let i = 0; i < a.length; i++) if (a[i].at >= now && a[i].at < at && at > a[i].t) { a[i] = { t: a[i].t, at }; this.relit.add(p); this.litN = (this.litN ?? 0) + 1; }
   }
   litKeep(p, t, at) {
     let a = this.litOld.get(p);

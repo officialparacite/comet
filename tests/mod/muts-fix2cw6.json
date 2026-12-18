@@ -58,5 +58,17 @@
   "main.js",
   "        if (!r || r.bp !== p) break;\n        if (r.kind !== \"dir\" || r.self || r.by == null) continue;\n",
   "        if (!r || r.bp !== p || q !== k0) break;\n        if (r.kind !== \"dir\" || r.self || r.by == null) continue;\n"
+ ],
+ [
+  "FXW6-10 (item 2) a fresh row taking its parent's wait keeps its paths' lights at the landing, as 66c621c0 (flow.js take; inv2d 2i)",
+  "flow.js",
+  "          for (const p of r.members ?? []) this.litTo(p, now, pw);\n",
+  "\n"
+ ],
+ [
+  "FXW6-11 (item 2; named, survives) its light moved without the flow's light count (flow.js litTo). The lights it moves are a fresh row's, and a row is fresh in the take that first lays it out, whose own lights (AHEAD's, the ripples') move the count anyway, so the readers' memos (litEnds, litTints) are worked out after it; it would show only in a take whose one change of a light is the move",
+  "flow.js",
+  "    if (r !== undefined && r.at >= now && r.at < at && at > r.t) { this.lit.set(p, { t: r.t, at }); this.relit.add(p); this.litN = (this.litN ?? 0) + 1; }\n",
+  "    if (r !== undefined && r.at >= now && r.at < at && at > r.t) { this.lit.set(p, { t: r.t, at }); this.relit.add(p); }\n"
  ]
 ]

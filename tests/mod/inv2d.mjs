@@ -693,6 +693,55 @@ if (on(2, "h")) {
   assert(bad === null, `2h: a folder whose colour's light the take re-lit, another process's light its newest come: ${bad}`);
   pass(`2h. a folder whose newest touch the take lit at its ripple's arrival after its layout read it at its touch, another process's light its newest come meanwhile: ${nm} meter-frames and ${nf} folder-frames over ${frames.length} frames, every one in the colour of the toucher of its row's newest light`);
 }
+// ---- 2i. ((FIX-2Cw6, item 2; REV-FIX-2Cw5's Low) Rows shown with their parent: 2g's scene with Settings › Show › Busy folders
+// open on (gen/'s 300 files rows of their own), Row life 10 s. cc's 299 reads with no place light as its cable lands (flow.js
+// AHEAD), and their rows, new, show with gen/ (a new row with no ripple of its own shows with its parent), which shows when
+// cc's late ripple passes it, 900 ms on. Each gen/ file row the pane draws: from its first frame its meter full (its id's end
+// Row life on, within two frames: a row lights as its parent shows, and the next frame draws it) and its level a fresh light's, and drawn till Row life from that frame (Dead boxes go: it goes at
+// its end). 66c621c0 lit them at the landing: shown 1.1 s later, meters 89% full, 8.9 s of a 10 s Row life.
+if (on(2, "i")) {
+  const CC = "cc-2@1", born = T0 + 3 * 500 - 50 - 900, tc = i => born + 10 + (i === 0 ? 900 : i % 30), LIFE = 10000;
+  const gen = k => { const p = lookPic(k); if (k >= 3) { p.procs.push({ ...PROC, id: CC, pid: 300, name: "cc", argv: ["cc"], argc: 1, parent: "k-0@1", running: true, started: born, ended: null, count: 1, at: "gen/f0.c", places: k === 3 ? [["cc/early.c", "read", born + 10], ["gen/f0.c", "read", tc(0)]] : [], files: [["cc/early.c", 1, born + 10], ...Array.from({ length: 300 }, (_, i) => [`gen/f${i}.c`, 1, tc(i)])] }); p.files.push({ path: "cc/early.c", did: "read", last: born + 10, who: [[CC, "read", 1, born + 10]] }); for (let i = 0; i < 300; i++) p.files.push({ path: `gen/f${i}.c`, did: "read", last: tc(i), who: [[CC, "read", 1, tc(i)]] }); } return p; };
+  const P0 = gen(0), w = await paneWorld(spaceOf(SPL), P0, { values: { "comet.rowlife": LIFE / 1000, "comet.show.busy": true } });
+  const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
+  // (Each gen/ file row's frames: drawn, its meter's end (its id's), its life div's level, the frame's time.)
+  const rows = new Map();
+  const look = () => {
+    const all = S.tree(pane).all, L = pane.monitor.L;
+    if (L?.mode !== "tree") return;
+    const byId = new Map();
+    for (const n of all) { const id = S.idOf(n); if (typeof id === "string") byId.set(id, n); }
+    for (let i = 1; i < 300; i++) {
+      const key = L.rowOf?.get?.(`gen/f${i}.c`), r = key != null ? L.row.get(key) : null;
+      if (!r || r.kind !== "file") continue;
+      const n = byId.get(`row:${key}`);
+      if (!n) continue;
+      let end = null;
+      for (const [id] of byId) { const mm = id.startsWith(`meter:row:${key}~list~`) ? /~list~(-?\d+)$/.exec(id) : null; if (mm) { end = Number(mm[1]); break; } }
+      const ld = byId.get(`life:${key}`), lv = ld ? (ld.ops ?? []).find(o => Array.isArray(o) && o[0] === "opacity")?.[1] : undefined;
+      let x = rows.get(key);
+      if (!x) rows.set(key, x = { first: w.h.clock, end, level: lv, last: null });
+      x.last = w.h.clock;
+      // (A row on its way into its place draws its meter once it rests (treedraw.js: rowmove.js holdMeter): its first meter's end.)
+      if (x.end === null && end !== null) x.end = end;
+    }
+  };
+  const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); };
+  await fr(); await w.resize(700, 800); await fr(200);
+  for (let k = 1; k <= 30; k++) {
+    const p = gen(k);
+    await fr(Math.max(0, p.at - w.h.clock));
+    w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
+    for (let i = 0; i < 9; i++) await fr(50);
+  }
+  noErrors(w);
+  // (Rows drawn past what the meters' render builds (below the pane's edge) have no meter: judged are those with one.)
+  const xs = [...rows.values()].filter(x => x.end !== null), short = xs.filter(x => !(x.end - x.first >= LIFE - 100) || !(x.level >= 0.94) || !(x.last - x.first >= LIFE - 110));
+  const say = x => `first drawn +${Math.round(x.first - born)} ms from cc's birth, its meter ${x.end === null ? "none" : `${((x.end - x.first) / LIFE * 100).toFixed(1)}% full`}, level ${Number(x.level).toFixed(3)}, drawn ${((x.last - x.first + 50) / 1000).toFixed(2)} s`;
+  assert(xs.length >= 10, `(2i: the scene: ${xs.length} gen/ file rows drawn)`);
+  assert(!short.length, `2i: rows shown with their parent: ${short.length} of ${xs.length} gen/ file rows not shown with a full meter, a fresh light's level and their whole Row life from their first frame (first: ${say(short[0] ?? xs[0])})`);
+  pass(`2i. a busy folder's ${xs.length} drawn file rows, new, shown with it 900 ms after the cable's landing (Busy folders open): each from its first frame with a full meter (${Math.min(...xs.map(x => (x.end - x.first) / LIFE * 100)).toFixed(1)}% at least), a fresh light's level (${Math.min(...xs.map(x => x.level)).toFixed(3)} at least) and drawn ${(Math.min(...xs.map(x => x.last - x.first + 50)) / 1000).toFixed(2)} s at least of a ${LIFE / 1000} s Row life`);
+}
 // ---- 2d. A jump's chain cut after its first stage (its visible set made: its change log against the picture before) and
 // undone (cutOff: the drawn picture laid out again, its visible pass feeding it again; a whole picture asked): the next picture
 // the pane takes brings the same jump with a few changes, and is split (its log follows the drawn layout's, laid out again,
