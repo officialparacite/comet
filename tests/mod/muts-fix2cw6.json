@@ -12,10 +12,10 @@
   "    if (due !== null && (due = null)) {\n      // (An entry the flow lights as L read it"
  ],
  [
-  "FXW6-2 (item 1) a row whose colour's light was on its way when its layout was made only, not one the take re-lit (main.js litTints; inv2d 2h)",
+  "FXW6-2 (item 1) a row whose colour's light was on its way when its layout was made only, not one the take re-lit (main.js litTints; inv2d 2h; re-aimed to its line in FIX-2Cw7)",
   "main.js",
-  "        if (at === null) at = seen(p)?.at ?? x.at;\n",
-  "        if (at === null) at = r.bt > Number(L.now) ? seen(p)?.at ?? x.at : now;\n"
+  "        if (at === null) { const c = seen(p); at = c ? held(c.e, k0, c.at) : x.at; }\n",
+  "        if (at === null) { const c = seen(p); at = r.bt > Number(L.now) ? (c ? held(c.e, k0, c.at) : x.at) : now; }\n"
  ],
  [
   "FXW6-3 (item 1) no base: the newest light come under a waiting row left out, the flow's later lights alone (main.js litTints; inv2d 2h)",
@@ -36,10 +36,10 @@
   "  for (const x of l) if (x.at <= u.now) return x;\n"
  ],
  [
-  "FXW6-6 (item 1) the base taken from every entry, the ones the take re-lit too (tree.js comeUnder's SAME always: main.js litTints; inv2d 2h)",
+  "FXW6-6 (item 1) the base taken from every entry, the ones the take re-lit too (tree.js comeUnder's SAME always: main.js litTints; inv2d 2h; re-aimed to its line in FIX-2Cw7)",
   "main.js",
-  "      const same = x => { const p = x.e.path, l = lit.get(p);",
-  "      const same = () => true, same0 = x => { const p = x.e.path, l = lit.get(p);"
+  "      const same = x => { const p = x.e.path, k = rowOf.get(p);",
+  "      const same = () => true, same0 = x => { const p = x.e.path, k = rowOf.get(p);"
  ],
  [
   "FXW6-7 (item 1) a node's best taken for its newest come one whatever its light (tree.js comeUnder; inv2d 2h)",

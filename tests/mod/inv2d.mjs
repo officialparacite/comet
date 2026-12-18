@@ -806,6 +806,55 @@ if (on(2, "j")) {
   assert(bad === null && pocket.wrong === 0, `2j: a busy row whose tint changes inside its layout: ${bad ?? "its meters and frames as their newest lights"}; its hover list's frame in another colour than its newest light's toucher in ${pocket.wrong} of ${pocket.n} frames`);
   pass(`2j. a busy row whose newest light changes at the take, inside its layout, its hover list open: ${nm} meter-frames, ${nf} folder-frames and ${pocket.n} frames of its hover list's frame, every one in the colour of the toucher of its row's newest light`);
 }
+// ---- 2k. ((FIX-2Cw7, item 1; REV-FIX-2Cw6's Low; the lead's reading: a folder may take a light's colour once that light's drawn
+// ripple has reached it, never before; a touch that no ripple carried and whose row still waits in the flow has no light yet)
+// A folder above a busy fold held for one process's ripple: w/ holds w/hold/ (45 files rg read before the view's first picture:
+// a busy fold, drawn in rg's look) and cc's w/cc/a.c (placed at picture 1, lit as its ripple arrived). At picture 4 kiro reads
+// w/hold/k1.rs with its place (its ripple on its way to the fold, which is held as last drawn till it arrives), then
+// w/hold/k2.rs with none (flow.js AT_ONCE skips it, its row waiting), and cc reads w/cc/b.c with its place (w/'s own colour's
+// light on its way: main.js litTints's DUE). Every frame from picture 3 to 8, each meter and folder frame in the colour of the
+// toucher of its row's newest light come by then (colourAt), drawn every FRAME_MS. bee776f0 drew w/ in kiro's colour (litTints's
+// base: tree.js comeUnder took k2.rs's touch as come) while the fold under it was drawn in rg's look and no ripple had carried
+// k2.rs: 52 of 1,120 meter-frames (w/'s meter 26, its frame 26) in 26 frames from +1,096 ms.
+if (on(2, "k")) {
+  const FRAME = (await import(modFile("canvas"))).FRAME_MS, A4 = T0 + 4 * 500, TA = T0 + 500 - 300, CCP = { ...PROC, id: "cc-2@1", pid: 300, name: "cc", argv: ["cc", "-c"], argc: 2, parent: "k-0@1", running: true, started: T0 - 4000, ended: null, count: 1 };
+  const kPic = k => {
+    const p = lookPic(k), at = p.at;
+    for (let j = 0; j < 45; j++) { const t = T0 - 2000 - j * 3; p.files.push({ path: `w/hold/h${al(j)}.o`, did: "read", last: t, who: [["rg-1@1", "read", 1, t]] }); }
+    const cc = { ...CCP, at: null, files: [], places: [] };
+    if (k >= 1) { p.files.push({ path: "w/cc/a.c", did: "read", last: TA, who: [["cc-2@1", "read", 1, TA]] }); cc.files.push(["w/cc/a.c", 1, TA]); cc.at = "w/cc/a.c"; if (k === 1) cc.places = [["w/cc/a.c", "read", TA]]; }
+    if (k >= 4) {
+      const t1 = A4 - 300, t2 = A4 - 200, tb = A4 - 100;
+      p.files.push({ path: "w/hold/k1.rs", did: "read", last: t1, who: [["k-0@1", "read", 1, t1]] }, { path: "w/hold/k2.rs", did: "read", last: t2, who: [["k-0@1", "read", 1, t2]] }, { path: "w/cc/b.c", did: "read", last: tb, who: [["cc-2@1", "read", 1, tb]] });
+      p.procs[0].files.push(["w/hold/k1.rs", 1, t1], ["w/hold/k2.rs", 1, t2]);
+      cc.files.push(["w/cc/b.c", 1, tb]); cc.at = "w/cc/b.c";
+      if (k === 4) { p.procs[0].places = [["w/hold/k1.rs", "read", t1]]; cc.places = [["w/cc/b.c", "read", tb]]; }
+    }
+    if (k >= 1) p.procs.push(cc);
+    return p;
+  };
+  const P0 = kPic(0), w = await paneWorld(spaceOf(SPL), P0), frames = [];
+  const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
+  const look = framer(w, pane, frames);
+  // (Drawn every frame as Herdr draws (FRAME_MS), so the flow steps with each frame: colourAt reads its waits as the last render did.)
+  const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); };
+  const run = async ms => { let left = ms; while (left > FRAME) { await fr(FRAME); left -= FRAME; } await fr(Math.max(0, left)); };
+  try {
+    await fr(); await w.resize(700, 800); await fr(200);
+    for (let k = 1; k <= 8; k++) {
+      const p = kPic(k);
+      await run(Math.max(0, p.at - w.h.clock));
+      if (k === 3) { REC = true; COLOUR.way = "2k"; }
+      w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
+      await run(450);
+    }
+  } finally { REC = false; COLOUR.way = null; }
+  noErrors(w);
+  const L = pane.monitor.L, hold = (L?.rows ?? []).find(r => r.busy && r.name === "hold") ?? null, wr = (L?.rows ?? []).find(r => r.kind === "dir" && r.name === "w") ?? null, nm = colourSeen("2k"), nf = colourSeen("2k", "folders"), bad = colourSaid("2k");
+  assert(hold && wr && nm >= 100 && nf >= 50, `(2k: the scene: the hold fold ${hold ? "a busy row" : "none"}, w/ ${wr ? "a row" : "none"}, ${nm} meter-frames and ${nf} folder-frames looked at)`);
+  assert(bad === null, `2k: a folder above a busy fold held for one process's ripple, that process's read in it with no place: ${bad}`);
+  pass(`2k. a folder above a busy fold held for kiro's ripple, kiro's read in it with no place, cc's light on its way to the folder: ${nm} meter-frames and ${nf} folder-frames, every one in the colour of the toucher of its row's newest light`);
+}
 // ---- 2d. A jump's chain cut after its first stage (its visible set made: its change log against the picture before) and
 // undone (cutOff: the drawn picture laid out again, its visible pass feeding it again; a whole picture asked): the next picture
 // the pane takes brings the same jump with a few changes, and is split (its log follows the drawn layout's, laid out again,

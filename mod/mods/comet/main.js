@@ -56,7 +56,7 @@ import { listRows, listMeters, pillName, rowsWarm, rowsAt, turnLook, partsOf } f
 import { List, indexPic, BUILT_VIEWS, BUILT_MOST, picEntry, picProc, partAlive } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
 import { Hues } from "./hues.js";
-import { tries, familyOf, tryOn, widthOf } from "./comets.js";
+import { tries, familyOf, tryOn, widthOf, REST_MS } from "./comets.js";
 import { core, coreEnd, trouble, hostWords } from "./engine.js";
 // ((RENDERCUT-2C) The collection pump (pump.js): before each stage, an answer's apply and a relayout made at once, and from
 // its timer while a copy is on screen.)
@@ -5679,6 +5679,42 @@ export class Monitor {
       const pr = w ? picProc(pic, String(w[0])) : null;
       return pr ? { at, p, key, by: pr.id, color: procColor(pr), did: ownKind(e), lib: Boolean(e.folder) && (e.library === true || e.device === true) } : null;
     };
+    // ((FIX-2Cw7, item 1; REV-FIX-2Cw6's Low; the lead's reading: a folder may take a light's colour once that light's drawn ripple
+    // has reached it, never before, and a touch that no ripple carried and whose row still waits has no light yet) HELD(e, key, at):
+    // light AT of entry E on row KEY, or later: while the row waits and E's toucher (its last, as tintOf takes it) has a part still
+    // to come there standing for its touch (flow.js partsOf, partLit: its ripple on its way or one carrying it, a light or a wait it
+    // holds; main.js litMerge's rule, the chips' and the files Inspector's), E lights with that part. A part of a later batch (its
+    // t0 after the touch) doesn't hold it: that touch lit already; nor a light or a wait (no batch) a touch drawn already (a light
+    // kept for it, or older than REST_MS): his reel's folder re-took an 11 s old read. Before, a folder above a busy fold held for
+    // another process's look took the colour of a read in the fold that no ripple carried (litOf: its touch, so comeUnder took it as
+    // come, or the light AHEAD kept at its cable's landing), lit with the fold 461-676 ms on: his reel drawn every 16 ms, 20 meter-
+    // and frame-items in 10 frames on 3 folders, 5 of them as on 66c621c0 (inv2d 2k, busy2c 5).)
+    // (TH: each touch held so (path -> {t: its toucher's touch, at: when it lit}), kept from computation to computation: a light
+    // that has reached its folders stays at that time, never back at its touch's (a layout after its part came reads it there),
+    // till its entry is touched again, or the take after makes another plan (no part holds it now, before that time), or its
+    // Row life is long over.)
+    let W = null;
+    const TH = this.tintHeld ??= new Map(), PO = new Map(), held = (e, key, at) => {
+      const h = TH.size ? TH.get(e?.path) : undefined, wt = () => W ??= F.lightWaits(now);
+      if (h === undefined && !(wt().get(key) > at)) return at;
+      let w = null;
+      for (const v of e?.who ?? []) if (Array.isArray(v) && (!w || (Number(v[3]) || 0) > (Number(w[3]) || 0))) w = v;
+      if (!w) return at;
+      const t = Number(w[3]) || 0;
+      if (wt().get(key) > at) {
+        const id = String(w[0]);
+        let m = PO.get(key), P;
+        if (m === undefined) PO.set(key, m = new Map());
+        if ((P = m.get(id)) === undefined) m.set(id, P = F.partsOf(key, id, now));
+        // (litMerge's partLit, but a light or a wait the toucher holds there (no batch: its every touch) holds only a touch no
+        // light kept stands for and new by its rest (REST_MS, as the take takes touches new): one drawn already isn't held again.)
+        let x = null;
+        if (P !== null) { const fresh = !F.litHas(e.path, t) && now - t <= REST_MS; for (const q of P) { if (q.t0 === undefined ? !fresh : q.t0 > t) continue; if (!(x >= q.at)) x = q.at; } }
+        if (x !== null && x > at) { TH.set(e.path, { t, at: x }); return x; }
+      }
+      if (h !== undefined) { if (h.t !== t || h.at > now) TH.delete(e.path); else if (h.at > at) return h.at; }
+      return at;
+    };
     // (DUE: each folder row whose colour's light is still to come, that light's time; BASE: the newest light come under it, its
     // lights' floor (REF) below.)
     let due = null, base = null;
@@ -5691,14 +5727,16 @@ export class Monitor {
         const r = R.get(q);
         if (!r || r.bp !== p) break;
         if (r.kind !== "dir" || r.self || r.by == null) continue;
-        if (at === null) at = seen(p)?.at ?? x.at;
+        if (at === null) { const c = seen(p); at = c ? held(c.e, k0, c.at) : x.at; }
         if (!(at > now)) break;
         (due ??= new Map()).set(q, at);
       }
     }
     if (due !== null) {
       // (An entry the flow lights as L read it: no light kept for it but its touch, or the one L took (none on its way since).)
-      const same = x => { const p = x.e.path, l = lit.get(p); if (l === undefined && !F.litOld.has(p)) return true; if (l !== undefined && l.at > now) return false; const t0 = Number.isFinite(x.e.last) ? x.e.last : typeof x.e.gone === "number" ? x.e.gone : null; return t0 !== null && F.litRowOf(p, x.e, t0, floor) === x.t; };
+      // ((FIX-2Cw7, item 1) Nor one whose row waits with its toucher's part still to come there (HELD): it lights with that part,
+      // and goes on the lists below then (TH).)
+      const same = x => { const p = x.e.path, k = rowOf.get(p); if (k !== undefined && held(x.e, k, x.t) > x.t) return false; const l = lit.get(p); if (l === undefined && !F.litOld.has(p)) return true; if (l !== undefined && l.at > now) return false; const t0 = Number.isFinite(x.e.last) ? x.e.last : typeof x.e.gone === "number" ? x.e.gone : null; return t0 !== null && F.litRowOf(p, x.e, t0, floor) === x.t; };
       const memo = new Map();
       for (const q of due.keys()) { const c = comeUnder(L, q, same, now, memo), tn = c ? tintOf(c.e.path, c.e, c.t, rowOf.get(c.e.path) ?? q) : null; (base ??= new Map()).set(q, tn); }
     }
@@ -5709,17 +5747,9 @@ export class Monitor {
     const after = (r, at, p) => { const b = base !== null && base.has(r.key) ? base.get(r.key) : undefined, ra = b === undefined ? r.bt : b?.at ?? -Infinity, rp = b === undefined ? r.bp : b?.p ?? null; return at > ra || (at === ra && typeof rp === "string" && p < rp); };
     let out = null;
     const listOf = q => { let l = (out ??= new Map()).get(q); if (!l) { out.set(q, l = []); if (due !== null && due.has(q)) l.due = due.get(q); } return l; };
-    for (const [p, x] of lit) {
-      const key = rowOf.get(p), r0 = key === undefined ? undefined : R.get(key);
-      // (A light the layout read is no later than its row's: most of them stop here.) ((FIX-2Cw6, item 1) Not one still in flight
-      // while a folder waits for its colour's light: the layout read it, so it's under that folder's bt, and it comes before:
-      // truth2c 24's burst, eza's b1.txt lit 80 ms before b3.txt, cfg/'s colour, drawn by less's older light meanwhile.)
-      const fly = due !== null && x.at > now;
-      if (r0 === undefined || (!after(r0, x.at, p) && !fly)) continue;
-      const c = seen(p);
-      if (c === null) continue;
-      const at = c.at;
-      if (!(at > floor) || (!after(r0, at, p) && !fly)) continue;
+    // (PUT: light AT of path P (its entry as seen: C) on the lists of its row KEY and the folders above it it beats.)
+    const put = (p, key, r0, c, at, fly) => {
+      if (!(at > floor) || (!after(r0, at, p) && !fly)) return;
       let tn = null;
       const k0 = { at, p };
       for (let q = key; q != null; q = R.get(q)?.parent ?? null) {
@@ -5741,6 +5771,31 @@ export class Monitor {
         if (come) { let j = lo; while (j < l.length && l[j].at > now) j++; l.length = j; }
         if (lo < l.length && l[lo].at === at) l.splice(lo, 1);
         l.splice(lo, 0, tn);
+      }
+    };
+    for (const [p, x] of lit) {
+      const key = rowOf.get(p), r0 = key === undefined ? undefined : R.get(key);
+      // (A light the layout read is no later than its row's: most of them stop here.) ((FIX-2Cw6, item 1) Not one still in flight
+      // while a folder waits for its colour's light: the layout read it, so it's under that folder's bt, and it comes before:
+      // truth2c 24's burst, eza's b1.txt lit 80 ms before b3.txt, cfg/'s colour, drawn by less's older light meanwhile.)
+      const fly = due !== null && x.at > now;
+      if (r0 === undefined || (!after(r0, x.at, p) && !fly)) continue;
+      const c = seen(p);
+      if (c === null) continue;
+      // ((FIX-2Cw7, item 1) Its light with its row's while that row waits for its toucher's part (HELD): the light AHEAD kept at its
+      // cable's landing, one its own ripple brought while a later part of its process holds the row.)
+      put(p, key, r0, c, held(c.e, key, c.at), fly);
+    }
+    // ((FIX-2Cw7, item 1) And each touch held now or lit so (TH), at its light: from then the folders above it take it (a read with
+    // no light kept is in no list above, nor one whose kept light, an older touch's, the first filter above let go).)
+    if (TH.size) {
+      const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000;
+      for (const [p, h] of TH) {
+        if (h.at + life < now) { TH.delete(p); continue; }
+        const key = rowOf.get(p), r0 = key === undefined ? undefined : R.get(key), c = r0 === undefined ? null : seen(p);
+        if (c === null) { TH.delete(p); continue; }
+        const at = held(c.e, key, c.at);
+        if (at > c.at) put(p, key, r0, c, at, at > now);
       }
     }
     // (Each row waiting for its colour's light: the newest light come under it last, unless one come later is on its list.)

@@ -17,7 +17,7 @@
 // The reel: a look-alike of his pictures (soak.mjs section 15's: 4,000 outside files, 80 new every picture and 80 gone,
 // 150 space files, ~140 processes, 60 alerts), or his own with COMET_REEL=<a folder of NNNN.json(.gz)> (never in the repo:
 // his paths). BUSY2C_N pictures (his: 480, the look-alike: 150).
-//   node tests/mod/busy2c.mjs        (COMET_REEL=<folder>, BUSY2C_N=n, BUSY2C_MS=ms)
+//   node tests/mod/busy2c.mjs        (COMET_REEL=<folder>, BUSY2C_N=n, BUSY2C_MS=ms; section 5: BUSY2C_N5=n, BUSY2C_FRAME=ms)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -288,7 +288,10 @@ if (REEL) {
   w5.h.clock = P0.at;
   core5.push(P0);
   const pane5 = S.open(mod.main.default, { dock: "tok1" }); w5.root = pane5;
-  const fr5 = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane5); await S.settle(); look(); await S.advance(0); await S.settle(); S.draw(pane5); await S.settle(); look(); };
+  // ((FIX-2Cw7, item 1) BUSY2C_FRAME=ms: drawn that often between the frames judged (Herdr's FRAME_MS, 16: its flow steps with
+  // each frame drawn), as REV-FIX-2Cw6's RV6_FINE; none: drawn at the frames judged alone, as before.)
+  const FRAME5 = Number(process.env.BUSY2C_FRAME ?? 0), fine5 = async ms => { let left = ms ?? 0; if (FRAME5 > 0) while (left > FRAME5) { await S.settle(); await S.advance(FRAME5); left -= FRAME5; await S.settle(); S.draw(pane5); } return left; };
+  const fr5 = async ms => { await S.settle(); await S.advance(await fine5(ms)); await S.settle(); S.draw(pane5); await S.settle(); look(); await S.advance(0); await S.settle(); S.draw(pane5); await S.settle(); look(); };
   const ids5 = () => S.tree(pane5).all, byId5 = id => ids5().find(n => S.idOf(n) === id) ?? null, numOf = n => { const t = String(text(n) ?? "").replace(/[^0-9]/g, ""); return t === "" ? null : Number(t); };
   // (Each path's entry as last seen and when it last changed (the flow's clock at its take; the view's first picture's: never,
   // they're counted as they are).)
@@ -331,38 +334,87 @@ if (REEL) {
   // (each entry's newest touch but a deletion by flow.js litOf, the latest under the row, two at once by path, as tree.js beats).
   // 66c621c0 drew 622 meter- and frame-frames in another toucher's colour over 126 frames of his reel (a folder's colour's
   // light still on its way, or re-lit at the take after its layout read it), and with the rows' memo blind to their tint 250.)
+  // ((FIX-2Cw7, item 1; REV-FIX-2Cw6's Low and Nit; the lead's reading: a folder may take a light's colour once that light's
+  // drawn ripple has reached it, never before; a touch that no ripple carried and whose row still waits has no light yet) A
+  // light whose toucher still has a part to come on its row standing for it (flow.js partsOf, partLit: main.js litMerge's rule)
+  // is left out till that part comes, and from then counts from it (HELD5: the last such time seen), and each part is judged
+  // by the flow's step that drew it: its layer's last render (drawWorld for a folder's frame, drawMeters for a meter), the
+  // lights and the rows it drew as last drawn as they stood then. bee776f0 drew 20 meter- and frame-items over 10 frames of his reel, drawn every
+  // 16 ms, in the colour of a process whose read in a busy fold had no light yet (the fold held in another's look till that
+  // process's part came), and the rule before (litOf at the judge's clock) called them right while it failed the moment a
+  // light comes before the flow's next step (8 records drawn every 16 ms: BUSY2C_FRAME, fr5).)
   const HU5 = await import(modFile("hues")), LN5 = await import(modFile("lens")), LI5 = await import(modFile("list"));
   const C5 = { meters: 0, frames: 0, wrong: 0, at: [] };
   const bg5 = n => { if (!n || typeof n !== "object") return undefined; const o = (n.ops ?? []).find(x => Array.isArray(x) && x[0] === "bg"); if (o) return o[1]; for (const k of n.kidsResolved ?? n.kids ?? []) { const b = bg5(k); if (b !== undefined) return b; } return undefined; };
-  function colours5(m, clock) {
-    const L = m.L, F = m.flow, best = new Map();
+  // (SEEN5: each touch (path, time) drawn come at a render before (the view's first picture's as they stand): a light that has
+  // reached its folders never goes back to waiting, so a part its toucher holds later (a light or a wait, which stands for its
+  // every touch of the row) holds only its touches not drawn yet.)
+  const REST5 = (await import(modFile("comets"))).REST_MS, HELD5 = new Map(), SEEN5 = new Set(), R5 = {};
+  function best5(m, now, first = false) {
+    const L = m.L, F = m.flow, best = new Map(), parts = new Map();
+    if (!F || L?.mode !== "tree" || !(L.row instanceof Map) || !(L.rowOf instanceof Map)) return best;
     for (const l of [m.pic?.files, m.pic?.outside]) for (const e of Array.isArray(l) ? l : []) {
       if (typeof e?.path !== "string" || !Array.isArray(e.who)) continue;
       let t = -Infinity, id = null;
       for (const w of e.who) if (Array.isArray(w)) LN5.kindsDone(w, (k, tk) => { if (k !== "gone" && tk > t) { t = tk; id = String(w[0]); } });
       if (id === null) continue;
-      const lt = F.litOf(e.path, t);
-      if (!(lt <= clock)) continue;
-      for (let q = L.rowOf.get(e.path); q != null; q = L.row.get(q)?.parent ?? null) { const b = best.get(q); if (!b || lt > b.lt || (lt === b.lt && e.path < b.p)) best.set(q, { lt, id, p: e.path }); }
+      const k0 = L.rowOf.get(e.path), sk = e.path + "\u0001" + t;
+      let lt = F.litOf(e.path, t);
+      if (first) { if (lt <= now) SEEN5.add(sk); continue; }
+      if (k0 !== undefined && !SEEN5.has(sk)) {
+        let pk = parts.get(k0);
+        if (!pk) parts.set(k0, pk = new Map());
+        let P = pk.get(id);
+        if (P === undefined) pk.set(id, P = F.partsOf(k0, id, now));
+        // (A light or a wait (no batch) holds only a touch no light kept stands for and new by its rest, as main.js litTints.)
+        let x = null;
+        if (P !== null) { const fresh = !F.litHas(e.path, t) && now - t <= REST5; for (const q of P) { if (q.t0 === undefined ? !fresh : q.t0 > t) continue; if (!(x >= q.at)) x = q.at; } }
+        if (x !== null && x > lt) { HELD5.set(e.path, { t, x }); continue; }
+      }
+      // (Held at a render before: lit at that part, or, when no part holds it now before that part's time (the take after made
+      // another plan), as the flow lights it now.)
+      const h = HELD5.get(e.path);
+      if (h !== undefined) { if (h.t !== t || h.x > now) HELD5.delete(e.path); else if (h.x > lt) lt = h.x; }
+      if (!(lt <= now)) continue;
+      SEEN5.add(sk);
+      for (let q = k0; q != null; q = L.row.get(q)?.parent ?? null) { const b = best.get(q); if (!b || lt > b.lt || (lt === b.lt && e.path < b.p)) best.set(q, { lt, id, p: e.path }); }
     }
-    const held = k => Boolean(m.rowsWait?.has?.(k) || m.lookWait?.has?.(k) || m.redWait?.has?.(k));
+    return best;
+  }
+  // (Each layer's last render (drawWorld: the rows, a folder's frame; drawMeters: the meters): its layout, clock, each row's
+  // newest light then, and the rows it drew as last drawn (main.js rowWaits: the flow's waits, the folders held for their looks,
+  // red parents).)
+  { const MP5 = mod.main.Monitor.prototype;
+    for (const [layer, name] of [["rows", "drawWorld"], ["meters", "drawMeters"]]) {
+      const f0 = MP5[name];
+      MP5[name] = function (...a) {
+        const out = f0.apply(this, a);
+        if (this === pane5.monitor && this.flow?.took === this.L && this.flow.first) best5(this, this.now(), true);
+        else if (this === pane5.monitor && this.flow?.took === this.L) { const hk = new Set(); for (const x of [this.rowsWait, this.lookWait, this.redWait]) if (x) for (const k of x.keys ? x.keys() : x) hk.add(k); R5[layer] = { L: this.L, now: this.now(), best: best5(this, this.now()), held: hk }; }
+        return out;
+      };
+    }
+  }
+  function colours5(m, clock) {
+    const L = m.L, BM = R5.meters?.L === L ? R5.meters.best : null, BR = R5.rows?.L === L ? R5.rows.best : null;
+    const heldM = k => R5.meters.held.has(k), heldR = k => R5.rows.held.has(k);
     let bad = 0;
     const all = S.tree(pane5).all;
     for (const n of all) {
       const id = S.idOf(n), mm = typeof id === "string" ? /^meter:row:(.*)~list(~-?\d+)?$/.exec(id) : null;
       if (!mm) continue;
       const r = L.row.get(mm[1]);
-      if (!r || r.sens || r.sensIn || r.lib || r.gray || r.pinned || held(r.key)) continue;
-      const b = best.get(r.key), pr = b ? LI5.picProc(m.pic, b.id) : null;
+      if (!r || r.sens || r.sensIn || r.lib || r.gray || r.pinned || BM === null || heldM(r.key)) continue;
+      const b = BM.get(r.key), pr = b ? LI5.picProc(m.pic, b.id) : null;
       if (!pr) continue;
       C5.meters++;
       if (JSON.stringify(HU5.procColor(pr)) !== JSON.stringify(bg5(n))) bad++;
     }
     for (const n of all) {
       const id = S.idOf(n), key = typeof id === "string" && id.startsWith("row:") ? id.slice(4) : null, r = key === null ? null : L.row.get(key);
-      if (!r || r.kind !== "dir" || r.sens || r.sensIn || r.gray || r.lib || r.pinned || r.self || TD.plainRow(r) || r.id === m.sel || !r.color || held(key)) continue;
+      if (!r || r.kind !== "dir" || r.sens || r.sensIn || r.gray || r.lib || r.pinned || r.self || TD.plainRow(r) || r.id === m.sel || !r.color || BR === null || heldR(key)) continue;
       const ld = (n.kidsResolved ?? n.kids ?? []).find(x => x && typeof x === "object" && S.idOf(x) === `life:${key}`), fr = ld ? (ld.ops ?? []).find(o => Array.isArray(o) && o[0] === "border_color") : null;
-      const b = best.get(key), pr = b ? LI5.picProc(m.pic, b.id) : null;
+      const b = BR.get(key), pr = b ? LI5.picProc(m.pic, b.id) : null;
       if (!fr || !pr) continue;
       C5.frames++;
       if (JSON.stringify(TD.listColors({ ...r, color: HU5.procColor(pr), lib: false }).frame) !== JSON.stringify(fr[1])) bad++;
@@ -384,7 +436,7 @@ if (REEL) {
   if (w5.h.errors.length) throw w5.h.errors[0];
   assert(checked > 100 && chipsSeen === checked && headSeen === checked && most[0] > 0, `(5: ${checked} frames judged, the chips drawn in ${chipsSeen}, the head in ${headSeen}; most untouched living files ${most.join("/")})`);
   assert.equal(bad.length, 0, `5: ${reel} with Busy folders open off: no chip or files Inspector head below the files untouched for 5 s whose kind still lives (688a821d on his reel: ${sayBad()})`);
-  assert(C5.meters > 1000 && C5.frames > 1000 && C5.wrong === 0, `5: ${reel}: ${C5.wrong} of ${C5.meters} meter-frames and ${C5.frames} folder-frames in another colour than the toucher of their row's newest light, in ${C5.at.length} frames${C5.at.length ? ` from +${C5.at[0]} ms` : ""} (66c621c0: 156 in 64 frames of the first 160 pictures, 622 in 126 of 520)`);
+  assert(C5.meters > 1000 && C5.frames > 1000 && C5.wrong === 0, `5: ${reel}: ${C5.wrong} of ${C5.meters} meter-frames and ${C5.frames} folder-frames in another colour than the toucher of their row's newest light, in ${C5.at.length} frames${C5.at.length ? ` from +${C5.at[0]} ms` : ""} (bee776f0: 4 in 4 frames of the first 160 pictures from +65039 ms, 580 in 334 of 520 drawn every 16 ms)`);
   pass(`5: ${reel} (${Math.min(N5, (names ? names.length : Infinity) - 1)} pictures, ${checked} frames, Busy folders open off): each chip and the files Inspector's head at every frame at least the files untouched for 5 s whose kinds still live, and every one of ${C5.meters} meter-frames and ${C5.frames} folder-frames in the colour of the toucher of its row's newest light (at most 👁 ${most[0]}, ✏ ${most[1]}, ✚ ${most[2]}, ✕ ${most[3]}, ${most[4]} files)`);
 }
 console.log(`busy2c: ${passed} passed`);

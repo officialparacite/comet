@@ -383,6 +383,10 @@ LIST_SUITES["muts-fix2cw5.json"] = "inv2d.mjs"
 # ((FIX-2Cw6) REV-FIX-2Cw5's findings: a folder whose colour's light is still on its way (its ripple in flight, or re-lit at the
 # take after its layout read it) drawn by the newest light come under it till then (inv2d 2g, 2h).)
 LIST_SUITES["muts-fix2cw6.json"] = "inv2d.mjs"
+# ((FIX-2Cw7) REV-FIX-2Cw6's findings: a folder above a busy fold held for a process's part never takes that process's read in it
+# before that part comes (inv2d 2k; busy2c 5 on his reel drawn every 16 ms, COMET_SUITE=busy2c.mjs COMET_REEL=<his reel>
+# BUSY2C_FRAME=16).)
+LIST_SUITES["muts-fix2cw7.json"] = "inv2d.mjs"
 # ((POLISH-2C) The hint bar's words in GPUI's real order (the part first; a key's next move tells the whole chain again), the
 # eye-off mark through a picture's redraw, the text size control, every hovered part, the settings window: polish2c.mjs
 # (POLISH_ONLY=held,text,sweep,settings).)
