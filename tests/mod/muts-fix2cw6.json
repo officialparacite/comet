@@ -48,7 +48,7 @@
   "    return b;\n"
  ],
  [
-  "FXW6-8 (item 1; named, survives) an older light drawn for its life too, not its colour alone (life.js lifeOf: a folder above a space's row drawn at the level its newest come light gives while its own is on its way). Nothing here judges that level (2g and 2h judge colours); the build keeps a row whose light is still to come at its layout's level, as before (lifeOf: \"one still to come as before\")",
+  "FXW6-8 (item 1; named, survives) an older light drawn for its life too, not its colour alone (life.js lifeOf). (FIX-2Cw7, item 4) inv2d 2g and 2h now judge a waiting folder's level (levelAt: 47 frames in 2h) and it survives them: lifeOf takes an older light only for a row with no time end (a space's row, a folder above one), which the build draws plain (listLife: full) or holds as last drawn while its light waits, so no level drawn differs; an equivalent by reading, not shown",
   "life.js",
   "ov = ov0 !== null && ov0.at > r.bt ? ov0 : null,",
   "ov = ov0,"
@@ -78,7 +78,7 @@
   "    const run = f => f();\n"
  ],
  [
-  "FXW6-13 (item 3; named, survives) a step of a relayout's commit unguarded again (main.js relayCommit): no check plants a throw in a staged relayout's commit (inv2d 3d plants them in a picture's)",
+  "FXW6-13 (item 3) a step of a relayout's commit unguarded again (main.js relayCommit; (FIX-2Cw7, item 4) inv2d 3d plants a throw after each step of a staged relayout's commit too: killed)",
   "main.js",
   "    const run = f => { try { f(); } catch (e) { err ??= e; } };\n",
   "    const run = f => f();\n"
@@ -90,7 +90,7 @@
   "\n"
  ],
  [
-  "FXW6-15 (item 4) the rows' memo blind to the tint (treedraw.js listRows: a folder's frame keeps its layout's first render's tint while its meter follows the newer light; inv2d's scenes don't reach it, their tint changes coming with a change of the list's places, which makes the memo again: busy2c 5 on his reel kills it, COMET_REEL=<his reel> COMET_SUITE=busy2c.mjs, 250 meter- and frame-frames)",
+  "FXW6-15 (item 4) the rows' memo blind to the tint (treedraw.js listRows: a folder's frame keeps its layout's first render's tint while its meter follows the newer light; inv2d's scenes don't reach it, their tint changes coming with a change of the list's places or the end of a wait that draws the folder again ((FIX-2Cw7, item 4) 2k again too): busy2c 5 on his reel kills it, COMET_REEL=<his reel> COMET_SUITE=busy2c.mjs)",
   "treedraw.js",
   "    let at = kept && kept.kinds === kinds && kept.tn === tn ? kept.at : null;\n",
   "    let at = kept && kept.kinds === kinds ? kept.at : null;\n"

@@ -61,7 +61,7 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { performance, PerformanceObserver } from "node:perf_hooks";
 import { createHash } from "node:crypto";
-import { world, S, loadMod, text, herdrDrawsAll, modFile } from "./harness.mjs";
+import { world, S, loadMod, text, herdrDrawsAll, modFile, opv } from "./harness.mjs";
 // (Every world here draws only what Herdr draws: stub.mjs drawnNow.)
 herdrDrawsAll();
 
@@ -402,7 +402,7 @@ const cutMarks = m => {
   m.swap = { St: CUTTING.St, keep, local, fkeep, hs: null };
 };
 // (A pane's frames while REC: its clock, the picture drawn, the layout's rows when the layout is new, what's drawn.)
-const framer = (w, view, frames) => { let L = null, sig = null; const MV = new Map(); return () => { const m = view.monitor; if (!REC || w.h.dead.has(view)) return; if (m.L !== L) { L = m.L; sig = rowSig(L); } frames.push({ at: w.h.clock, seq: Number(m.pic?.seq), sig, d: drawnOf(view), seen: seenOf(view, w.h.clock, MV) }); if (COLOUR.way !== null) colourAt(view, w.h.clock); }; };
+const framer = (w, view, frames) => { let L = null, sig = null; const MV = new Map(); return () => { const m = view.monitor; if (!REC || w.h.dead.has(view)) return; if (m.L !== L) { L = m.L; sig = rowSig(L); } frames.push({ at: w.h.clock, seq: Number(m.pic?.seq), sig, d: drawnOf(view), seen: seenOf(view, w.h.clock, MV) }); if (COLOUR.way !== null) { colourAt(view, w.h.clock); if (COLOUR.level) levelAt(view, w.h.clock); } }; };
 // ---- ((FIX-2Cw5, item 1; REV-FIX-2Cw4's Low) The colours as drawn (2a): at every frame the flow has taken the drawn layout, each
 // drawn meter of a row lit by a process (not red, not a library row's, not gray, not `/`, not held as last drawn while its light
 // waits) in the colour of the toucher of that
@@ -416,7 +416,7 @@ const framer = (w, view, frames) => { let L = null, sig = null; const MV = new M
 // another colour by the kind of row (the space's, a folder's, a file's; a folder's frame), and the frames they're in (ms from
 // that way's first frame).
 const HUm = await import(modFile("hues")), LNm = await import(modFile("lens")), LIm = await import(modFile("list")), TDm = await import(modFile("treedraw"));
-const COLOUR = { way: null, by: new Map() };
+const COLOUR = { way: null, by: new Map(), level: false };
 // ((FIX-2Cw7, item 3; REV-FIX-2Cw6's Nit 4) A scene colourAt judges drawn every FRAME_MS (Herdr's frame) between the frames it
 // records (fineTo: the rest of MS to advance then), so the flow steps with each frame drawn and the waits colourAt reads at a
 // frame (main.js rowsWait, as the last render read them) are the flow's of that frame: at the stub's 50 ms draws alone its
@@ -424,6 +424,33 @@ const COLOUR = { way: null, by: new Map() };
 const FRAME_MS = (await import(modFile("canvas"))).FRAME_MS;
 const fineTo = async (view, ms) => { let left = ms ?? 0; while (left > FRAME_MS) { await S.settle(); await S.advance(FRAME_MS); left -= FRAME_MS; await S.settle(); S.draw(view); } return left; };
 const bgIn = n => { if (!n || typeof n !== "object") return undefined; const o = (n.ops ?? []).find(x => Array.isArray(x) && x[0] === "bg"); if (o) return o[1]; for (const k of n.kidsResolved ?? n.kids ?? []) { const b = bgIn(k); if (b !== undefined) return b; } return undefined; };
+// ((FIX-2Cw7, item 4; REV-FIX-2Cw6's Nit 7) A waiting folder's level (COLOUR.level: 2g, 2h): a folder row whose colour's own light
+// is still to come (main.js litTints's DUE), not held as last drawn, and that draws an older light meanwhile (life.js overOf: one no
+// later than its bt) keeps its layout's level ("one still to come as before", life.js lifeOf): the level its life div took at the
+// rows' last render (main.js lifeU: its record there) the one lifeOf gives it with no tints. No check judged that level before;
+// FXW6-8 and FXW5-10 survive it too (named: they change only rows with no time end, drawn plain or held as last drawn).)
+const LFm = await import(modFile("life"));
+function levelAt(view, clock) {
+  const m = view.monitor, F = m.flow, L = m.L, u = m.lifeU, W = COLOUR.by.get(COLOUR.way);
+  if (!W || !F || L?.mode !== "tree" || F.took !== L || !u || !(L.row instanceof Map) || !u.tints?.size) return;
+  for (const n0 of S.tree(view).all) {
+    // (The row's own life div, in its row (row:<key>): the meter holds one of the same id, drawn by the meters' layer.)
+    const id0 = S.idOf(n0), key = typeof id0 === "string" && id0.startsWith("row:") ? id0.slice(4) : null;
+    if (key === null) continue;
+    const n = (n0.kidsResolved ?? n0.kids ?? []).find(x => x && typeof x === "object" && S.idOf(x) === `life:${key}`), r = L.row.get(key), l = u.tints.get(key);
+    if (!n || !r || r.kind !== "dir" || r.sens || r.sensIn || r.gray || r.lib || r.pinned || r.self || TDm.plainRow(r) || !l || !Number.isFinite(l.due) || !(l.due > u.now)) continue;
+    // (Not one the render held as last drawn (its light's wait, its look's, a red parent's): drawn as before by the drawing order.)
+    if (m.rowsWait?.has?.(key) || m.lookWait?.has?.(key) || m.redWait?.has?.(key)) continue;
+    // (Its level as that render's lifeOf gave it (U.put: what its life div took then; a row the render left as drawn keeps its own).)
+    const x = LFm.overOf(u, r), got = u.put?.get?.(key)?.target;
+    if (!x || !(x.at <= r.bt) || typeof got !== "number") continue;
+    const want = Math.min(1, Math.max(0, LFm.lifeOf(r, { ...u, tints: null, put: new Map(), soon() {}, later() {} }).level));
+    W.levels = (W.levels ?? 0) + 1;
+    if (Math.abs(got - want) <= 1e-9) continue;
+    W.lwrong = (W.lwrong ?? 0) + 1;
+    if (!(W.lfirst !== undefined)) W.lfirst = `+${Math.round(clock - W.t0)} ms, ${got.toFixed(3)} for ${want.toFixed(3)}`;
+  }
+}
 function colourAt(view, clock) {
   const m = view.monitor, F = m.flow, L = m.L;
   if (!F || L?.mode !== "tree" || F.took !== L || !(L.row instanceof Map) || !(L.rowOf instanceof Map)) return;
@@ -653,16 +680,18 @@ if (on(2, "g")) {
     for (let k = 1; k <= 10; k++) {
       const p = gen(k);
       await fr(Math.max(0, p.at - w.h.clock));
-      if (k === 3) { REC = true; COLOUR.way = "2g"; }
+      if (k === 3) { REC = true; COLOUR.way = "2g"; COLOUR.level = true; }
       w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
       for (let i = 0; i < 9; i++) await fr(50);
     }
-  } finally { REC = false; COLOUR.way = null; }
+  } finally { REC = false; COLOUR.way = null; COLOUR.level = false; }
   noErrors(w);
+  const LV = COLOUR.by.get("2g"), lv = { n: LV?.levels ?? 0, bad: LV?.lwrong ?? 0, first: LV?.lfirst };
   const nm = colourSeen("2g"), bad = colourSaid("2g"), sp = (pane.monitor.L?.rows ?? []).find(r => r.space != null);
   assert(nm >= 100 && sp, `(2g: the scene: ${nm} meter-frames looked at, the space row ${sp ? "a row" : "none"})`);
   assert(bad === null, `2g: a folder whose colour's light is on its way, another process's light come first: ${bad}`);
-  pass(`2g. cc's second place 900 ms after its first (the space row's colour from a light still on its way, kiro's read lit at each take before it): ${nm} meter-frames over ${frames.length} frames, every one in the colour of the toucher of its row's newest light`);
+  assert(lv.bad === 0, `2g: a folder waiting for its colour's light at its layout's level while it draws an older light: ${lv.bad} of ${lv.n} life-div frames at another${lv.first ? `, first ${lv.first}` : ""}`);
+  pass(`2g. cc's second place 900 ms after its first (the space row's colour from a light still on its way, kiro's read lit at each take before it): ${nm} meter-frames over ${frames.length} frames, every one in the colour of the toucher of its row's newest light, and ${lv.n} life-div frames of a folder waiting for its colour's light at its layout's level`);
 }
 // ---- 2h. ((FIX-2Cw6, item 1; the review's 78 untraced stale colours on his reel, traced) A folder whose colour's light the take
 // re-lit after its layout read it at its touch: dd (born at picture 3) reads mix/a.rs (its place: lit as its ripple arrives),
@@ -699,18 +728,20 @@ if (on(2, "h")) {
       for (let k = 1; k <= 11; k++) {
         const p = mixPic(k);
         await fr(Math.max(0, p.at - w.h.clock));
-        if (k === 5) { REC = true; COLOUR.way = `2h ${v}`; }
+        if (k === 5) { REC = true; COLOUR.way = `2h ${v}`; COLOUR.level = true; }
         w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
         for (let i = 0; i < 9; i++) await fr(50);
       }
-    } finally { REC = false; COLOUR.way = null; }
+    } finally { REC = false; COLOUR.way = null; COLOUR.level = false; }
     noErrors(w);
+    const LV = COLOUR.by.get(`2h ${v}`), lv = { n: LV?.levels ?? 0, bad: LV?.lwrong ?? 0, first: LV?.lfirst };
     const L = pane.monitor.L, mx = (L?.rows ?? []).find(r => r.kind === "dir" && r.name === "mix") ?? null, nf = colourSeen(`2h ${v}`, "folders"), nm = colourSeen(`2h ${v}`), bad = colourSaid(`2h ${v}`);
     assert(mx && mx.by === DD && nm >= 100 && nf >= 50, `(2h ${v}: the scene: mix/ ${mx ? `a row by ${mx.by}` : "no row"}, ${nm} meter-frames and ${nf} folder-frames looked at)`);
     assert(bad === null, `2h ${v}: a folder whose colour's light the take re-lit, another process's light its newest come: ${bad}`);
-    said.push(`(${v}) ${nm} meter-frames and ${nf} folder-frames over ${frames.length} frames`);
+    assert(lv.bad === 0, `2h ${v}: a folder waiting for its colour's light at its layout's level while it draws an older light: ${lv.bad} of ${lv.n} life-div frames at another${lv.first ? `, first ${lv.first}` : ""}`);
+    said.push(`(${v}) ${nm} meter-frames and ${nf} folder-frames over ${frames.length} frames, ${lv.n} life-div frames of a waiting folder`);
   }
-  pass(`2h. a folder whose newest touch the take lit at its ripple's arrival after its layout read it at its touch, another process's light its newest come meanwhile, its row new or drawn already: ${said.join("; ")}, every one in the colour of the toucher of its row's newest light`);
+  pass(`2h. a folder whose newest touch the take lit at its ripple's arrival after its layout read it at its touch, another process's light its newest come meanwhile, its row new or drawn already: ${said.join("; ")}, every one in the colour of the toucher of its row's newest light, a waiting folder at its layout's level`);
 }
 // ---- 2i. ((FIX-2Cw6, item 2; REV-FIX-2Cw5's Low) Rows shown with their parent: 2g's scene with Settings › Show › Busy folders
 // open on (gen/'s 300 files rows of their own), Row life 10 s. cc's 299 reads with no place light as its cable lands (flow.js
@@ -822,44 +853,56 @@ if (on(2, "j")) {
 // toucher of its row's newest light come by then (colourAt), drawn every FRAME_MS. bee776f0 drew w/ in kiro's colour (litTints's
 // base: tree.js comeUnder took k2.rs's touch as come) while the fold under it was drawn in rg's look and no ripple had carried
 // k2.rs: 52 of 1,120 meter-frames (w/'s meter 26, its frame 26) in 26 frames from +1,096 ms.
+// ((FIX-2Cw7, item 4; REV-FIX-2Cw6's Nit 7) "again": cc reads w/cc/a.c again at picture 4 instead (its place 250 ms after
+// kiro's), its row there already, so no row shows or goes as the ripples arrive, and w/'s colour follows kiro's light, then cc's.
+// Meant for FXW6-15 (treedraw.js listRows's memo blind to the tint), which survives it all the same: w/ is held for its look while
+// cc's light waits (it shares cc's `by`), and the end of that wait draws it again; busy2c 5 on his reel kills FXW6-15.)
 if (on(2, "k")) {
-  const A4 = T0 + 4 * 500, TA = T0 + 500 - 300, CCP = { ...PROC, id: "cc-2@1", pid: 300, name: "cc", argv: ["cc", "-c"], argc: 2, parent: "k-0@1", running: true, started: T0 - 4000, ended: null, count: 1 };
-  const kPic = k => {
-    const p = lookPic(k), at = p.at;
-    for (let j = 0; j < 45; j++) { const t = T0 - 2000 - j * 3; p.files.push({ path: `w/hold/h${al(j)}.o`, did: "read", last: t, who: [["rg-1@1", "read", 1, t]] }); }
-    const cc = { ...CCP, at: null, files: [], places: [] };
-    if (k >= 1) { p.files.push({ path: "w/cc/a.c", did: "read", last: TA, who: [["cc-2@1", "read", 1, TA]] }); cc.files.push(["w/cc/a.c", 1, TA]); cc.at = "w/cc/a.c"; if (k === 1) cc.places = [["w/cc/a.c", "read", TA]]; }
-    if (k >= 4) {
-      const t1 = A4 - 300, t2 = A4 - 200, tb = A4 - 100;
-      p.files.push({ path: "w/hold/k1.rs", did: "read", last: t1, who: [["k-0@1", "read", 1, t1]] }, { path: "w/hold/k2.rs", did: "read", last: t2, who: [["k-0@1", "read", 1, t2]] }, { path: "w/cc/b.c", did: "read", last: tb, who: [["cc-2@1", "read", 1, tb]] });
-      p.procs[0].files.push(["w/hold/k1.rs", 1, t1], ["w/hold/k2.rs", 1, t2]);
-      cc.files.push(["w/cc/b.c", 1, tb]); cc.at = "w/cc/b.c";
-      if (k === 4) { p.procs[0].places = [["w/hold/k1.rs", "read", t1]]; cc.places = [["w/cc/b.c", "read", tb]]; }
-    }
-    if (k >= 1) p.procs.push(cc);
-    return p;
-  };
-  const P0 = kPic(0), w = await paneWorld(spaceOf(SPL), P0), frames = [];
-  const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
-  const look = framer(w, pane, frames);
-  // (Every frame drawn and judged, Herdr's FRAME_MS apart.)
-  const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); };
-  const run = async ms => { let left = ms; while (left > FRAME_MS) { await fr(FRAME_MS); left -= FRAME_MS; } await fr(Math.max(0, left)); };
-  try {
-    await fr(); await w.resize(700, 800); await fr(200);
-    for (let k = 1; k <= 8; k++) {
-      const p = kPic(k);
-      await run(Math.max(0, p.at - w.h.clock));
-      if (k === 3) { REC = true; COLOUR.way = "2k"; }
-      w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
-      await run(450);
-    }
-  } finally { REC = false; COLOUR.way = null; }
-  noErrors(w);
-  const L = pane.monitor.L, hold = (L?.rows ?? []).find(r => r.busy && r.name === "hold") ?? null, wr = (L?.rows ?? []).find(r => r.kind === "dir" && r.name === "w") ?? null, nm = colourSeen("2k"), nf = colourSeen("2k", "folders"), bad = colourSaid("2k");
-  assert(hold && wr && nm >= 100 && nf >= 50, `(2k: the scene: the hold fold ${hold ? "a busy row" : "none"}, w/ ${wr ? "a row" : "none"}, ${nm} meter-frames and ${nf} folder-frames looked at)`);
-  assert(bad === null, `2k: a folder above a busy fold held for one process's ripple, that process's read in it with no place: ${bad}`);
-  pass(`2k. a folder above a busy fold held for kiro's ripple, kiro's read in it with no place, cc's light on its way to the folder: ${nm} meter-frames and ${nf} folder-frames, every one in the colour of the toucher of its row's newest light`);
+  const said = [];
+  for (const v of ["new", "again"]) {
+    const A4 = T0 + 4 * 500, TA = T0 + 500 - 300, CCP = { ...PROC, id: "cc-2@1", pid: 300, name: "cc", argv: ["cc", "-c"], argc: 2, parent: "k-0@1", running: true, started: T0 - 4000, ended: null, count: 1 };
+    const kPic = k => {
+      const p = lookPic(k);
+      for (let j = 0; j < 45; j++) { const t = T0 - 2000 - j * 3; p.files.push({ path: `w/hold/h${al(j)}.o`, did: "read", last: t, who: [["rg-1@1", "read", 1, t]] }); }
+      const cc = { ...CCP, at: null, files: [], places: [] }, ta = v === "again" && k >= 4 ? A4 - 50 : TA;
+      if (k >= 1) { p.files.push({ path: "w/cc/a.c", did: "read", last: ta, who: [["cc-2@1", "read", 1, ta]] }); cc.files.push(["w/cc/a.c", 1, ta]); cc.at = "w/cc/a.c"; if (k === 1 || (v === "again" && k === 4)) cc.places = [["w/cc/a.c", "read", ta]]; }
+      if (k >= 4) {
+        const t1 = A4 - 300, t2 = A4 - 200, tb = A4 - 100;
+        p.files.push({ path: "w/hold/k1.rs", did: "read", last: t1, who: [["k-0@1", "read", 1, t1]] }, { path: "w/hold/k2.rs", did: "read", last: t2, who: [["k-0@1", "read", 1, t2]] });
+        p.procs[0].files.push(["w/hold/k1.rs", 1, t1], ["w/hold/k2.rs", 1, t2]);
+        if (k === 4) p.procs[0].places = [["w/hold/k1.rs", "read", t1]];
+        if (v === "new") {
+          p.files.push({ path: "w/cc/b.c", did: "read", last: tb, who: [["cc-2@1", "read", 1, tb]] });
+          cc.files.push(["w/cc/b.c", 1, tb]); cc.at = "w/cc/b.c";
+          if (k === 4) cc.places = [["w/cc/b.c", "read", tb]];
+        }
+      }
+      if (k >= 1) p.procs.push(cc);
+      return p;
+    };
+    const P0 = kPic(0), w = await paneWorld(spaceOf(SPL), P0), frames = [];
+    const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
+    const look = framer(w, pane, frames);
+    // (Every frame drawn and judged, Herdr's FRAME_MS apart.)
+    const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); };
+    const run = async ms => { let left = ms; while (left > FRAME_MS) { await fr(FRAME_MS); left -= FRAME_MS; } await fr(Math.max(0, left)); };
+    try {
+      await fr(); await w.resize(700, 800); await fr(200);
+      for (let k = 1; k <= 8; k++) {
+        const p = kPic(k);
+        await run(Math.max(0, p.at - w.h.clock));
+        if (k === 3) { REC = true; COLOUR.way = `2k ${v}`; }
+        w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
+        await run(450);
+      }
+    } finally { REC = false; COLOUR.way = null; }
+    noErrors(w);
+    const L = pane.monitor.L, hold = (L?.rows ?? []).find(r => r.busy && r.name === "hold") ?? null, wr = (L?.rows ?? []).find(r => r.kind === "dir" && r.name === "w") ?? null, nm = colourSeen(`2k ${v}`), nf = colourSeen(`2k ${v}`, "folders"), bad = colourSaid(`2k ${v}`);
+    assert(hold && wr && nm >= 100 && nf >= 50, `(2k ${v}: the scene: the hold fold ${hold ? "a busy row" : "none"}, w/ ${wr ? "a row" : "none"}, ${nm} meter-frames and ${nf} folder-frames looked at)`);
+    assert(bad === null, `2k ${v}: a folder above a busy fold held for one process's ripple, that process's read in it with no place: ${bad}`);
+    said.push(`(${v}) ${nm} meter-frames and ${nf} folder-frames`);
+  }
+  pass(`2k. a folder above a busy fold held for kiro's ripple, kiro's read in it with no place, cc's light on its way to the folder (new: its row new; again: its row there, the list's places as they were): ${said.join("; ")}, every one in the colour of the toucher of its row's newest light`);
 }
 // ---- 2d. A jump's chain cut after its first stage (its visible set made: its change log against the picture before) and
 // undone (cutOff: the drawn picture laid out again, its visible pass feeding it again; a whole picture asked): the next picture
@@ -1061,19 +1104,23 @@ if (on(3, "c")) {
 // Inspector's head and the whole tree as a person sees it), no frame's hint line says comet couldn't draw the picture it drew
 // ("comet couldn't draw comet-core's newest picture (…): this is the one before it", cut short to the line's width), and the
 // throw reaches the log once. 66c621c0 guarded the flow's take alone: a throw anywhere
-// else reached the loop, which said so for 6 s over the newest picture and took none for 3 s, the chips as last shown.)
+// else reached the loop, which said so for 6 s over the newest picture and took none for 3 s, the chips as last shown.
+// ((FIX-2Cw7, item 4; REV-FIX-2Cw6's Nit 7) And at each step of a staged relayout's commit (main.js relayCommit: a Row life change
+// at picture 8, the layout before heavy), as with no throw from that relayout on: FXW6-13 (relayCommit unguarded) survived every
+// check, none planting a throw there.)
 if (on(3, "d")) {
   const BOOM = "inv2d 3d: a step of the commit threw", NAV = ["checkOpen", "took"];
   const STEPS = ["alertsMoved", "histTickSoon", "drawWanted", "macRunOf", ...NAV.map(n => `nav.${n}`), "refresh", "safeTurn", "countsReady", "warmRows", "tookStages"];
   const hintOf = view => { const n = S.tree(view).all.find(x => S.idOf(x) === "comet-hint") ?? null; return n ? String(text(n) ?? "") : ""; };
-  const sc0 = MP.stageCommit;
-  const throwAt = async step => {
+  const sc0 = MP.stageCommit, rc0 = MP.relayCommit, RSTEPS = ["alertsMoved", "flowTake", "refresh", "safeTurn", "countsReady", "warmRows"];
+  const throwAt = async (step, relay = false) => {
     const P0 = lookPic(0, { small: 60 }), w = await paneWorld(spaceOf(SPL), P0), frames = [], hints = [];
     const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
     const look = framer(w, pane, frames);
     let armed = false, inCommit = false, thrown = 0;
-    // (Only inside picture 106's commit: refresh, countsReady and warmRows run elsewhere too.)
-    MP.stageCommit = function (St, cx) { const was = inCommit; inCommit = Number(St?.pic?.seq) === 106; try { return sc0.call(this, St, cx); } finally { inCommit = was; } };
+    // (Only inside picture 106's commit (RELAY: the relayout's at picture 8): refresh, countsReady and warmRows run elsewhere too.)
+    MP.stageCommit = function (St, cx) { const was = inCommit; inCommit = !relay && Number(St?.pic?.seq) === 106; try { return sc0.call(this, St, cx); } finally { inCommit = was; } };
+    MP.relayCommit = function (St, cx) { const was = inCommit; inCommit = relay; try { return rc0.call(this, St, cx); } finally { inCommit = was; } };
     const plant = (o, name) => { const f = o[name]; o[name] = function (...a) { const r = f.apply(this, a); if (armed && inCommit) { armed = false; thrown++; throw new Error(BOOM); } return r; }; return () => { o[name] = f; }; };
     let undo = null;
     const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); if (REC) hints.push(hintOf(pane)); };
@@ -1086,11 +1133,13 @@ if (on(3, "d")) {
       for (let k = 1; k <= 10; k++) {
         const p = lookPic(k, { small: 60 + 10 * k });
         await fr(Math.max(0, p.at - w.h.clock));
-        if (k === 6) { REC = true; armed = step !== null; }
+        if (k === 6) { REC = true; armed = step !== null && !relay; }
         w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
         for (let i = 0; i < 9; i++) await fr(50);
+        // ((FIX-2Cw7, item 4) A relayout of the drawn picture in stages (a setting changed, the layout before heavy), both ways.)
+        if (k === 8 && relay) { armed = step !== null && relay; S.call(pane, "event", cx => { pane.monitor.layWas = 100; pane.monitor.relaySoon(cx); }); for (let i = 0; i < 6; i++) await fr(50); }
       }
-    } finally { REC = false; STAGED = false; MP.stageCommit = sc0; undo?.(); performance.now = pn; }
+    } finally { REC = false; STAGED = false; MP.stageCommit = sc0; MP.relayCommit = rc0; undo?.(); performance.now = pn; }
     const ours = e => String(e?.message ?? e).includes(BOOM), logged = w.h.errors.filter(ours).length;
     w.h.errors = w.h.errors.filter(e => !ours(e));
     noErrors(w);
@@ -1101,8 +1150,14 @@ if (on(3, "d")) {
     const X = await throwAt(step), d = X.thrown === 1 ? sameFrames(X, Y, 106) : `never thrown (${X.thrown})`, lie = X.hints.filter(h => h.includes("couldn't draw comet-core's newest picture")).length;
     if (d !== null || lie || X.logged !== 1) bad.push(`${step}: ${d ?? "frames as with none"}; ${lie} frames saying comet couldn't draw the picture; in the log ${X.logged}`);
   }
+  // ((FIX-2Cw7, item 4) The relayout's commit: from picture 108 on (the relayout comes after it) as the same scene's with none.)
+  const YR = await throwAt(null, true);
+  for (const step of RSTEPS) {
+    const X = await throwAt(step, true), d = X.thrown === 1 ? sameFrames(X, YR, 108) : `never thrown (${X.thrown})`, lie = X.hints.filter(h => h.includes("couldn't draw comet-core's newest picture")).length;
+    if (d !== null || lie || X.logged !== 1) bad.push(`the relayout's ${step}: ${d ?? "frames as with none"}; ${lie} frames saying comet couldn't draw the picture; in the log ${X.logged}`);
+  }
   assert(!bad.length, `3d: a throw at a step of the commit, after its work: ${bad.join(" | ")}`);
-  pass(`3d. a throw after the work of each of the commit's ${STEPS.length} steps (${STEPS.join(", ")}): the rest of the commit runs, every frame from that picture on drawn as with none, no frame's hint line saying comet couldn't draw it, the throw in the log once`);
+  pass(`3d. a throw after the work of each of the commit's ${STEPS.length} steps (${STEPS.join(", ")}) and of a staged relayout's ${RSTEPS.length} (${RSTEPS.join(", ")}): the rest of the commit runs, every frame from that picture on drawn as with none, no frame's hint line saying comet couldn't draw it, the throw in the log once`);
 }
 
 // ---- 4. A staged tree stage and the drawn layout's fold-back memory: the frames from the cut picture on, gray rows of a folder
