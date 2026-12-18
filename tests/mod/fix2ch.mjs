@@ -2968,5 +2968,81 @@ if (on(33)) {
   pass("33: an ask whose copy ended before its answer keeps no Monitor: the run of ons notes the copy's token, not the copy");
 }
 
+// ---- 34. (FIX-2Cx8, item 4; REV-FIX-2Cx7's issue 6, its probe fxs15b) the last view of Init ends under a mark RAM wrote: Init closed --
+// (FXS-15, a survivor since FIX-2Cn: Init held at a pane's end by a bare mark, macHeld counting comet.mark on Init though no layout
+// copy ever drew Init under it.) P docked alone on Init, the mark on Init written by RAM (his layout not open: no layout copy, and no
+// other comet copy), T4 recorded and its npm at work (its package.json drawn). Herdr closes P: comet-core is asked to stop recording
+// T4 and to close Init, and RAM's poll (comet-core's own list into comet.open) lists no Init; then a pane R docked on rift: from its
+// first frame Init's tab under the pointer in its tab bar draws no ✕ (stop recording), which it draws while Init is recorded; and his
+// layout opened next on the mark, Init's next view, draws nothing of before in every frame (no package.json, npm never drawn, T4
+// unlit; a guard: Init's round, run first, closes Init) while comet-core records nothing. With FXS-15 nothing asked Init's close:
+// comet-core went on watching Init with no view, RAM's poll listed it, and R's first frames drew Init's ✕ under the pointer. (A comet
+// copy living on runs Init's round a second after the end and closes Init itself, so only a close with no other copy shows it.)
+if (on(34)) {
+  const fileDrawn = (v, name) => S.tree(v).all.some(n => String(S.idOf(n) ?? "").includes(name) || (n.kids ?? []).some(k => typeof k === "string" && k.includes(name)));
+  // (RAM's poll (its main.js askComet, every 2 s): comet-core's own list written into comet.open.)
+  const ramPoll = w => S.setShared("comet.open", { at: Date.now(), spaces: [...w.core.open.keys()].map(id => ({ id, name: w.core.names?.[id] ?? id, ...(w.core.always.has(id) ? { always: true } : {}) })) });
+  const w = await world({ pics: [scene(0, START)], size: [2400, 1100], claim: false, props: { dock: "tok1" }, panes: [...PANES, { ...PANE, pane: "p60" }], focused: FOCUS,
+    shared: { "comet.mark": { space: MACID, at: START }, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: MACID, at: 1 }, tok2: { pane: "p60", beside: "p1", point: RIFT, at: 2 } } } });
+  S.inPane(w.root, "p50");
+  w.h.terminals = RECS;
+  w.core.tracks.push(T4);
+  const P = w.root;
+  let views = [P];
+  const all = draws(w, () => views);
+  // (Init's tab under the pointer in view V: whether it draws its ✕.)
+  const tabX = async v => {
+    await all(10);
+    const n = byIdIn(v, `top-tab:${MACID}`);
+    assert(n, `(34: ${v === P ? "P" : "R"} draws Init's tab: ${S.tree(v).all.map(x => S.idOf(x)).filter(x => typeof x === "string" && x.startsWith("top-tab")).join(",")})`);
+    w.fire(n, "on_hover", true); await all(10);
+    const x = Boolean(byIdIn(v, `top-tab-x:${MACID}`)), n2 = byIdIn(v, `top-tab:${MACID}`);
+    if (n2) w.fire(n2, "on_hover", false);
+    await all(10);
+    return x;
+  };
+  await all(10); await all(10);
+  for (let t = 0; t < 600; t += 50) { did(w, T4); await all(50); }
+  ramPoll(w); await all(10);
+  const x0 = await tabX(P);
+  assert(P.monitor.form === "pane" && P.monitor.space?.id === MACID && (P.monitor.macTerms ?? []).includes(T4) && fileDrawn(P, "package.json") && w.core.open.has(MACID) && x0,
+    `(34: P alone on Init under RAM's mark records T4, its npm's package.json drawn, Init open in comet-core, Init's tab with its ✕ under the pointer: ${JSON.stringify({ form: P.monitor.form, space: P.monitor.space?.id, terms: P.monitor.macTerms, open: [...w.core.open.keys()], x0 })})`);
+  const C = callLog(w);
+  S.run("pane.close", { pane: "p50" });
+  views = [];
+  for (let t = 0; t < 1500; t += 50) { did(w, T4); await all(50); }
+  ramPoll(w); await all(10);
+  const off = offsOf(w, T4) > 0, closed = first(C.log, "close --space mac") !== null, listed = (w.h.shared.get("comet.open")?.spaces ?? []).some(s => s.id === MACID), open = w.core.open.has(MACID);
+  // (A pane R docked on rift next: Init's tab under the pointer in its first frames, a frame every 50 ms.)
+  H().panes = [...PANES.filter(p => p.pane !== "p50"), { ...PANE, pane: "p60" }];
+  S.setShared("comet.panes", { tok2: { pane: "p60", beside: "p1", point: RIFT, at: Date.now() } });
+  const R = S.open(w.mod.main.default, { dock: "tok2" }, "p60");
+  views = [R];
+  const xs = [];
+  for (let i = 0; i < 12; i++) { did(w, T4); xs.push(await tabX(R)); await all(20); }
+  assert(H().dead.has(P) && off && closed && !open && !listed && R.monitor.space?.id === RIFT && !xs.some(Boolean),
+    `34: P docked alone on Init under a mark RAM wrote (no layout copy, no other comet copy), T4 recorded and its npm at work; Herdr closed P: comet-core was asked to stop recording T4 and to close Init, RAM's poll lists no Init, and a pane R docked on rift next draws Init's tab under the pointer with no ✕ in every one of its first frames (${JSON.stringify({ off, closed, open, listed, R: R.monitor.space?.id, xs: xs.map(Number).join("") })})`);
+  // (His layout shown: a layout copy on the mark, Init's next view.)
+  const L = S.open(w.mod.main.default, {});
+  views = [R, L];
+  const bad = [];
+  let frames = 0, pics = 0;
+  for (let t = 0; t < 3000; t += 25) {
+    did(w, T4);
+    await all(25);
+    if (L.monitor.space?.id !== MACID) continue;
+    frames++;
+    if (!L.monitor.pic) continue;
+    pics++;
+    const d = drawn(L), pkg = fileDrawn(L, "package.json");
+    if ((pkg || d.live.includes(NPM) || d.lit.includes(T4)) && bad.length < 3) bad.push(`at ${t + 25} ms: package.json ${pkg ? "drawn" : "-"}, live ${JSON.stringify(d.live)}, lit ${JSON.stringify(d.lit)}`);
+  }
+  C.done();
+  assert(frames > 50 && pics > 30, `(34: the layout drew Init: ${frames} frames, ${pics} with a picture)`);
+  assert(!bad.length && !w.core.tracks.length, `34: then his layout opened on Init, Init's next view, draws nothing of before in every frame (no package.json, npm never drawn, T4 unlit) while comet-core records nothing (a guard) (${bad.join("; ") || JSON.stringify({ tracks: w.core.tracks, frames, pics })})`);
+  noErrors(w);
+  pass("34: the last view of Init ending under a mark RAM wrote (no layout copy drew Init under it) closes Init in comet-core: a bare mark holds nothing, so the next comet view draws Init's tab with no ✕ (stop recording) from its first frame, and Init's next view draws nothing of before");
+}
+
 console.log(`fix2ch: ${passed} passed`);
 process.exit(0);

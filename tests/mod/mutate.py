@@ -613,6 +613,8 @@ LIST_SUITES["muts-fix2cx8-start.json"] = "track2c.mjs"
 # windows and no pane open, ← RAM in window B: both windows and B's next copy draw one window's whole place (track2c.mjs 38wr, wrp;
 # FX8C-3 by wr's frames of B's next copy).)
 LIST_SUITES["muts-fix2cx8-whole.json"] = "track2c.mjs"
+# ((FIX-2Cx8, item 4; REV-FIX-2Cx7's issue 6) FXS-15 (muts-fix2cn-kept.json, Init held by a bare mark), a survivor since FIX-2Cn,
+# is fix2ch.mjs 34's: the last pane on Init ended under a mark RAM wrote, with no other comet copy, closes Init in comet-core.)
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"
