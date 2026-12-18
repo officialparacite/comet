@@ -82,5 +82,17 @@
   "tree.js",
   "LT.self = self !== null; LT.bt = best?.t ?? -Infinity;\n",
   "LT.self = self !== null; LT.bt = -Infinity;\n"
+ ],
+ [
+  "FXW5-15 (item 3) the commit's flow take unguarded again: its throw leaves the commit half done, the chips as counted for the picture before (main.js stageCommit; inv2d 3c)",
+  "main.js",
+  "    try { this.flowTake(base, St.vis); } catch (err) { flowErr = err; }\n",
+  "    this.flowTake(base, St.vis);\n"
+ ],
+ [
+  "FXW5-16 (item 3) the flow's throw handed to the loop after the commit (its words, \"comet couldn't draw comet-core's newest picture\", over the picture drawn, and its 3 s wait; main.js stageCommit; inv2d 3c)",
+  "main.js",
+  "if (typeof cx?.timer?.after === \"function\") cx.timer.after(0, () => { throw e; }); else throw e; }\n",
+  "throw e; }\n"
  ]
 ]

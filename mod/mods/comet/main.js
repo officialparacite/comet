@@ -2176,7 +2176,12 @@ export class Monitor {
     this.alertsMoved();
     // ((FF) In tree mode the flow's cables and heads, and the new picture's ripples and sparks: flowTake ((M1) after the tree's
     // layout: a new picture in tree mode is laid out as a tree here too, treeLay, not as boxes until the next relayout).)
-    this.flowTake(base, St.vis);
+    // ((FIX-2Cw5, item 3; REV-FIX-2Cw4's Nit) A throw in it no longer leaves the commit half done: the rest runs (the parts drawn
+    // again, the chips counted for the picture taken, the rows warmed) and the throw goes on to Herdr's log after it (below). A
+    // review's own wrapper of the flow's take threw on his reel: the picture was in, the chips as counted for the picture before
+    // for 8 frames, till the next relayout. The mod's own take threw nothing there; a fault in it would.)
+    let flowErr = null;
+    try { this.flowTake(base, St.vis); } catch (err) { flowErr = err; }
     this.histTickSoon(cx);
     // ((MERGE-2M2c2) A new picture taken (not the same one sent again after the engine's wait): a draw asked for. ((MOD-2C6,
     // REV-MERGE-2C-B's Nit) Here, as the refresh below asks it: the loop marked it once the staging chain returned, and the
@@ -2221,6 +2226,10 @@ export class Monitor {
     this.layWas = St.times.reduce((a, t) => a + (t[0] === "parse" || t[0] === "begin" ? 0 : t[2] || 0), 0);
     this.tookStages(St, cx);
     if (S) stageTo(this.al, stageKey(St, "commit"), S);
+    // (The flow's throw told to Herdr's log in a turn of its own (a 0 ms timer throws it), the picture being drawn: thrown to the
+    // loop, it said "comet couldn't draw comet-core's newest picture (…): this is the one before it" over the picture it drew
+    // here, and waited 3 s to ask again.)
+    if (flowErr !== null) { const e = flowErr; if (typeof cx?.timer?.after === "function") cx.timer.after(0, () => { throw e; }); else throw e; }
   }
   // ((S2A) A picture's stages to the safety limit's clock (tree mode): its longest stage (the answer's reading among them)
   // to safeTook, each stage's own turn to the share (safeTurn: stageRun, stageCommit). Times are wall time (Date.now): a

@@ -41,6 +41,9 @@
 //       folder), its write of src/m0/f0.rs and rg's reads of 30 files under ~/.cache/small, in stages; J's chain cut after its
 //       tree stage (also with the pointer holding the tree, and after its visible stage) and undone. 368bd971 and f417ff3f
 //       drew lab/ gray in 290 of 309 frames. (b) 2a's jump with lab/a.md read in it alone, cut after its whole tree stage.
+//    5. (FIX-2Cw5, item 3; REV-FIX-2Cw4's Nit) The comparison itself (sameFrames), on frames made up for it: a width spring toward
+//       one target from two widths, and the first of two meters of one row a few px apart, are told apart (e1ed3e1e's took a
+//       spring as its target at once and kept one value a masked id); the same frames, and a difference under WIDTH_TOL, alike.
 // The replay (his reel only): the pane docked beside a terminal (Busy folders open off, Row life 10, Dead boxes go) takes
 // pictures 2467-2478 as the run's fake comet-core served them (the reel's pictures 85-96, each moved to the time it was made);
 // the switch to comet's layout (1248.81 s) comes before 2478's answer, which the pane takes off screen; comet's layout copy
@@ -168,8 +171,9 @@ const sayCount = c => `${c.held} held at ${c.seq}, ${c.gone} of them gone from t
 // so a difference is said by kind, never by a row's name or path. ((FIX-2Cw4, item 4) And as a person sees it (M, VIS:
 // sameFrames' comparison): the life divs' and meters' moving values taken out of the hash (their opacity and width, a meter's
 // end in its id, the durations of their transitions) and kept as each is on screen at the frame, from where it was to its
-// target over its transition (Herdr's native motion; a spring's at once; an element new, a meter whose id carries a new end
-// among them, takes its first value at once), compared within OPACITY_TOL and WIDTH_TOL: what a person can't see. F2's jump
+// target over its transition (Herdr's native motion; ((FIX-2Cw5, item 3)) a spring's by its solved glide, springAt; an element
+// new, a meter whose id carries a new end among them, takes its first value at once), each by its place in the tree, compared
+// within OPACITY_TOL and WIDTH_TOL: what a person can't see. F2's jump
 // drew ~60 life divs a frame 0.0004 of opacity and one still meter 0.3 px unlike one turn on the look-alike (REV-FIX-2Cw2),
 // where the smallest faults found in them were 0.055 of a level and 2.18 px a meter's step.)
 const OPACITY_TOL = 0.005, WIDTH_TOL = 0.5;
@@ -177,25 +181,42 @@ const jsonOf = v => JSON.stringify(v, (_k, x) => x instanceof Map ? [...x] : x i
 const hashOf = s => createHash("sha256").update(s).digest("hex").slice(0, 16);
 const wordOf = id => { const x = String(id).split(/[:~/#]/)[0]; return /^[a-z][a-z0-9-]{0,30}$/.test(x) ? x : "?"; };
 const moves = id => id.startsWith("life:") || id.startsWith("meter:");
-const atNow = (s, t) => s.dur > 0 ? s.from + (s.to - s.from) * Math.min(1, Math.max(0, (t - s.t0) / s.dur)) : s.to;
-// (MV: the run's motion so far, by each moving element's place (its ids from the root), each value's {from, to, dur, t0};
-// T: the frame's time.)
-const seenOf = (view, T, MV) => {
+// ((FIX-2Cw5, item 3; REV-FIX-2Cw4's Nit) A spring as Herdr runs it (gpui-base motion::spring, the stiffness and damping it hands
+// GPUI: omega = 2 pi / response, damping ratio 1, mass 1; a new target mid-move keeps the place and the speed), solved: from
+// FROM (speed V0) at T0 toward TO, at TO once within its epsilon. A transition linear from FROM to TO over DUR. A width spring
+// counted as its target at once before, so two ways that set one target from different widths passed while Herdr glides them
+// apart.)
+const omegaOf = sp => { const r = Number(sp?.response); return r > 0 ? 2 * Math.PI / (r / 1000) : Infinity; };
+const springAt = (s, t) => {
+  const w = omegaOf(s.sp), tau = Math.max(0, (t - s.t0) / 1000), a = s.from - s.to, b = (s.v0 ?? 0) + w * a;
+  if (!Number.isFinite(w)) return { x: s.to, v: 0 };
+  const e = Math.exp(-w * tau), x = s.to + (a + b * tau) * e, v = ((s.v0 ?? 0) - w * b * tau) * e;
+  return Math.abs(x - s.to) < (Number(s.sp?.epsilon) > 0 ? Number(s.sp.epsilon) : 0.01) && Math.abs(v) < 1 ? { x: s.to, v: 0 } : { x, v };
+};
+const atNow = (s, t) => s.sp ? springAt(s, t).x : s.dur > 0 ? s.from + (s.to - s.from) * Math.min(1, Math.max(0, (t - s.t0) / s.dur)) : s.to;
+// (MV: the run's motion so far, by each moving element's place (its ids from the root), each value's {from, to, dur, t0, sp
+// (a spring's policy, or null), v0}; T: the frame's time.)
+// ((FIX-2Cw5, item 3) ROOT: a tree made up for the comparison's own check (5), else the view's.)
+const seenOf = (view, T, MV, root = null) => {
   const ex = [], mk = [], byX = new Map(), byM = new Map(), vis = new Map(), here = new Set();
   const add = (M, w, v) => M.set(w, (M.get(w) ?? "") + v);
-  const walk = (n, word, rp, mp) => {
+  // ((FIX-2Cw5, item 3) IP: the element's place in the tree (its child indices from the root), VIS's key: two moving elements
+  // of one row with one masked id (a leaving row's meter and its file's new row's, both `meter:row:K~list~E`) wrote one key,
+  // so one of them wasn't compared. sameFrames compares VIS only when the masked trees are the same, so the places pair up.)
+  const walk = (n, word, rp, mp, ip) => {
     if (n == null || typeof n !== "object") { const v = jsonOf(n); ex.push(v); mk.push(v); add(byX, word, v); add(byM, word, v); return; }
     const ops = (n.ops ?? []).map(o => Array.isArray(o) ? o.map(x => typeof x === "function" ? "f" : x) : o), io = ops.find(o => Array.isArray(o) && o[0] === "id"), id = io ? String(io[1]) : null;
     const w = id !== null ? wordOf(id) : word, v = jsonOf([n.kind ?? null, ops]);
     ex.push(v); add(byX, w, v);
     let r = rp, m = mp;
     if (id !== null && moves(id)) {
-      const mid = id.replace(/~-?\d+(\.\d+)?$/, "~E"), to = {}, dur = { opacity: 0, w: 0 };
+      const mid = id.replace(/~-?\d+(\.\d+)?$/, "~E"), to = {}, dur = { opacity: 0, w: 0 }, spr = { opacity: null, w: null };
       const ops2 = ops.map(o => {
         if (!Array.isArray(o)) return o;
         if (o[0] === "id") return ["id", mid];
         if ((o[0] === "opacity" || o[0] === "w") && typeof o[1] === "number") { to[o[0]] = o[1]; return [o[0], "V"]; }
         if (o[0] === "transition" && (o[1] === "opacity" || o[1] === "width")) { dur[o[1] === "width" ? "w" : "opacity"] = typeof o[2] === "number" ? o[2] : Number(o[2]?.duration ?? 0); return ["transition", o[1], o[2] && typeof o[2] === "object" ? { ...o[2], duration: "D" } : "D"]; }
+        if (o[0] === "spring" && (o[1] === "opacity" || o[1] === "width")) { const sp = o[2] && typeof o[2] === "object" ? o[2] : {}; if (sp.damping !== undefined && Number(sp.damping) !== 1) throw new Error(`(inv2d's motion model solves springs of damping 1 only: ${JSON.stringify(sp)})`); spr[o[1] === "width" ? "w" : "opacity"] = sp; }
         return o;
       });
       const v2 = jsonOf([n.kind ?? null, ops2]);
@@ -204,15 +225,22 @@ const seenOf = (view, T, MV) => {
       here.add(r);
       const st = MV.get(r) ?? {};
       for (const k of Object.keys(to)) {
-        const s0 = st[k];
-        if (!s0 || s0.to !== to[k] || s0.dur !== dur[k]) st[k] = { from: s0 ? atNow(s0, T) : to[k], to: to[k], dur: dur[k], t0: T };
-        vis.set(`${m}#${k}`, atNow(st[k], T));
+        // (A motion of another kind than the last (a spring after a transition, or none) starts at its target: Herdr keeps the
+        // two as two states and starts the one a frame uses anew (treedraw.js listMeters' POLISH-2Ch note). The same kind with a
+        // new target goes on from where it is, a spring with its speed.)
+        const s0 = st[k], sp = spr[k], kind = sp ? "s" : "t", same = s0 && s0.kind === kind;
+        if (!s0 || s0.to !== to[k] || s0.dur !== dur[k] || !same || JSON.stringify(s0.sp ?? null) !== JSON.stringify(sp)) {
+          const at = same && s0.sp ? springAt(s0, T) : { x: same ? atNow(s0, T) : to[k], v: 0 };
+          st[k] = { from: s0 ? at.x : to[k], to: to[k], dur: dur[k], t0: T, sp, v0: s0 ? at.v : 0, kind };
+        }
+        vis.set(`${ip}#${k}`, atNow(st[k], T));
       }
       MV.set(r, st);
     } else { mk.push(v); add(byM, w, v); if (id !== null) { r = `${rp}/${id}`; m = `${mp}/${id}`; } }
-    for (const c of n.kidsResolved ?? n.kids ?? []) walk(c, w, r, m);
+    let i = 0;
+    for (const c of n.kidsResolved ?? n.kids ?? []) walk(c, w, r, m, `${ip}.${i++}`);
   };
-  walk(S.tree(view).root, "root", "", "");
+  walk(root ?? S.tree(view).root, "root", "", "", "0");
   // (An element gone from the frame is new if it comes back.)
   for (const k of MV.keys()) if (!here.has(k)) MV.delete(k);
   const hashes = M => new Map([...M].map(([k, v]) => [k, hashOf(v)]));
@@ -745,6 +773,47 @@ if (REEL && on(3, "b")) {
   assert(XB.cuts === 1 && YB.cuts === 1 && XB.m.pic?.seq === WHOLE && YB.m.pic?.seq === WHOLE, `(3b B: the cut undone ${XB.cuts}/${YB.cuts}, ending on ${XB.m.pic?.seq}/${YB.m.pic?.seq})`);
   pass(`3b. B, the whole picture 2500 after the cut job's undoing: ${judgeCounts(XB, YB, WHOLE, "3b B")}`);
 }
+// (3c. ((FIX-2Cw5, item 3; REV-FIX-2Cw4's Nit) A throw in the commit's flow take, after its work (as a review's own wrapper of
+// flow.js take threw on his reel): the rest of the commit runs (main.js stageCommit), so every frame from that picture on draws
+// what the same scene with no throw draws (its layout's rows, then the tree's rows, the chips, the files Inspector's head and the
+// whole tree as a person sees it: the hint line among it), and the throw reaches the log once. The look-alike's pane, rg
+// reading 10 more files a picture; the throw at picture 6's commit, every picture staged, comet's work on the stub's clock as
+// 3a's. e1ed3e1e left the commit there: the chips stayed as counted for the picture before till the next relayout, and the
+// loop, the throw reaching it, said comet couldn't draw the picture it had drawn.)
+if (on(3, "c")) {
+  const FLm = await import(modFile("flow")), take0 = FLm.Flow.prototype.take, BOOM = "inv2d 3c: the flow's take threw";
+  const throwAt = async boom => {
+    const P0 = lookPic(0, { small: 60 }), w = await paneWorld(spaceOf(SPL), P0), frames = [];
+    const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
+    const look = framer(w, pane, frames);
+    let armed = false, thrown = 0;
+    FLm.Flow.prototype.take = function (L, pic, ...a) { const r = take0.call(this, L, pic, ...a); if (armed && Number(pic?.seq) === 106) { armed = false; thrown++; throw new Error(BOOM); } return r; };
+    const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); };
+    const pn = performance.now;
+    performance.now = () => Date.now();
+    try {
+      STAGED = true;
+      await fr(); await w.resize(700, 800); await fr(200);
+      for (let k = 1; k <= 10; k++) {
+        const p = lookPic(k, { small: 60 + 10 * k });
+        await fr(Math.max(0, p.at - w.h.clock));
+        if (k === 6) { REC = true; armed = boom; }
+        w.core.push(p); w.core.pictures.splice(0, w.core.pictures.length - 1);
+        for (let i = 0; i < 9; i++) await fr(50);
+      }
+    } finally { REC = false; STAGED = false; FLm.Flow.prototype.take = take0; performance.now = pn; }
+    const ours = e => String(e?.message ?? e).includes(BOOM), logged = w.h.errors.filter(ours).length;
+    w.h.errors = w.h.errors.filter(e => !ours(e));
+    noErrors(w);
+    return { frames, thrown, logged };
+  };
+  const X = await throwAt(true), Y = await throwAt(false);
+  assert(X.thrown === 1, `(3c: the planted throw: thrown ${X.thrown})`);
+  const d = sameFrames(X, Y, 106);
+  assert(d === null, `3c: a throw in the commit's flow take: every frame from that picture on as drawn with none: ${d}`);
+  assert(X.logged === 1, `3c: the flow's throw in Herdr's log once: ${X.logged} (thrown to the loop, it said comet couldn't draw the picture it drew)`);
+  pass(`3c. a throw in the commit's flow take: the rest of the commit runs, every one of ${FRAMES_SEEN} frames from that picture on drawn as with none (${sayMost()}), the throw in the log once`);
+}
 
 // ---- 4. A staged tree stage and the drawn layout's fold-back memory: the frames from the cut picture on, gray rows of a folder
 // only that picture had (lab/, ~/.cache) by the layout drawn then (its rows) and as drawn (a row: id).
@@ -796,6 +865,26 @@ if (on(4, "b")) {
   assert(X.cuts === 1 && X.lays.length >= 4, `(4b: the cut undone ${X.cuts}, the jump laid out ${X.lays.length} times before)`);
   assert(!gray.length && !leaks.length, `(4b: frames drawing a gray row of a folder only the cut jump had: ${gray.length} of ${X.frames.length}; staged tree stages that changed the drawn layout's fold-back memory: ${leaks.length ? leaks.slice(0, 3).join("; ") : "none"})`);
   pass(`4b. a jump cut after its whole tree stage and undone: its ${X.lays.length} tree turns left the drawn layout's fold-back memory as it was, and none of ${X.frames.length} frames drew a gray row of a folder only it had`);
+}
+
+// ---- 5. ((FIX-2Cw5, item 3; REV-FIX-2Cw4's Nit) The comparison itself (sameFrames' whole tree as a person sees it), on frames
+// made up for it, each pair the same at every frame but where named: (a) a meter's width spring toward one target, from 300 px
+// in one way and 200 px in the other (picture 1's frame; picture 2's frames compared): Herdr glides them apart for seconds;
+// (b) two meters of one row in a frame (one masked id: a leaving row's and its file's new row's), the first 6 px apart; (c)
+// the same made-up frames, and the first meter 0.3 px apart (under WIDTH_TOL): the same. e1ed3e1e's comparison took a spring
+// as its target at once, and kept one value a masked id, so it passed (a) and (b).
+if (on(5)) {
+  const node = (id, ops = [], kids = []) => ({ kind: "div", ops: [["id", id], ...ops], kids });
+  const SPR = { response: 2000, damping: 1, epsilon: 0.01 }, TS = [0, 50, 100, 150, 200, 250, 300, 350];
+  const way = list => { const MV = new Map(), frames = []; for (const [at, seq, kids] of list) frames.push({ at, seq, sig: [], d: { chips: [], head: null, rows: [] }, seen: seenOf(null, at, MV, node("root", [], kids)) }); return { frames }; };
+  const bar = (end, w, spring = true) => node(`meter:row:a~list~${end}`, [["w", w], ...(spring ? [["spring", "width", SPR]] : [])]);
+  const glide = from => way(TS.map((t, i) => [t, i === 0 ? 1 : 2, [bar(1000, i === 0 ? from : 100)]]));
+  const two = (a, b) => way(TS.map(t => [t, 2, [bar(1000, a, false), bar(2000, b, false)]]));
+  const da = sameFrames(glide(300), glide(200), 2), db = sameFrames(two(100, 50), two(106, 50), 2), dc = [sameFrames(glide(300), glide(300), 2), sameFrames(two(100, 50), two(100, 50), 2), sameFrames(two(100, 50), two(100.3, 50), 2)];
+  assert(da !== null && /width/.test(da), `5a: a width spring toward one target from 300 px and from 200 px glides apart: ${da}`);
+  assert(db !== null && /width/.test(db), `5b: two meters of one row, the first 6 px apart: ${db}`);
+  assert(dc.every(x => x === null), `(5c: the same frames, or 0.3 px apart: ${dc.join("; ")})`);
+  pass(`5. the comparison: a width spring toward one target from two widths (${da}), and the first of two meters of one row 6 px apart (${db}), told apart; the same frames, and 0.3 px apart, alike`);
 }
 
 console.log(`inv2d: ${passed} passed`);
