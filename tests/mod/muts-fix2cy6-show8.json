@@ -1,0 +1,20 @@
+[
+ [
+  "FX6-0 comment only (must survive): stageAgain's countsRan words",
+  "main.js",
+  "    // ((FIX-2Cy6, item 1; REV-FIX-2Cy5's Low 1) Its counts stage not run in this run of its stages (countsStage marks it\n",
+  "    // ((FIX-2Cy6, item 1; REV-FIX-2Cy5's Low 1) Its counts stage not run in this run of its stages (countsStage sets it\n"
+ ],
+ [
+  "FX6-1 item 1: stageAgain keeps the countsRan mark (c7633d40: a second click in the stage begun again takes its one turn, the whole layout before its chip and dims)",
+  "main.js",
+  "    St.countsRan = false;\n",
+  ""
+ ],
+ [
+  "FX6-2 item 1: chipClick's guard while the stage is marked to begin again (c7633d40: a second click a frame after the first takes its one turn)",
+  "main.js",
+  "    if (this.stage?.countsRan && !this.stage.again) return false;\n",
+  "    if (this.stage?.countsRan) return false;\n"
+ ]
+]

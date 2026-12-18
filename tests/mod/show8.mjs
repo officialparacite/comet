@@ -25,6 +25,9 @@
 //   18. ((MOD-2C2, REV-MOD-2C1 finding 4) fail() and follow() let go of ⚠'s memo with the picture (fails on f238fa4).
 //   19. ((FIX-2Cy5, the continuation's step 2) a chip's click after a staged picture's counts stage draws the click's lens's
 //       layout and its counts (the files head's, the strip's) from its first frame to the staged commit (fails on 5e8a2875).
+//   20. ((FIX-2Cy6, item 1; REV-FIX-2Cy5's Low 1) a second chip click after the first click's one turn in a stage (the
+//       stage marked to begin again, or begun again before its counts stage) takes its two turns: no layout in its own turn,
+//       its chip and dims in its first frame, as on 07b961eb (fails on c7633d40: its one turn, the whole layout first).
 //   node tests/mod/show8.mjs        (SHOW8_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -860,6 +863,68 @@ if (on(19)) {
     noErrors(w);
   }
   pass(`19: a chip's click after a staged picture's counts stage draws the click's lens's layout and counts from its first frame to the staged commit (${said.join("; ")})`);
+}
+
+// ---- 20. ((FIX-2Cy6, item 1; REV-FIX-2Cy5's Low 1) A second chip click after the first click's one turn in a stage: its two
+// turns (c7633d40 kept the stage's countsRan mark through the restart its first click made (relayout(): stage.again, then
+// stageAgain), so a second click until the restarted counts stage took its one turn too: in show8's scene 10.3-11.3 ms in
+// node, the whole layout before its chip and dims, where 07b961eb took its two, 1.8-2.2 ms first). 19's scene (the own layout
+// at 1920 x 1080, each stage gap 20 ms longer); a staged picture or relayout run to its counts stage; the read chip's click
+// (its one turn, 7's); frames 16 ms apart, the timers due run before each; then the write chip's click: a frame after the
+// first (the stage marked to begin again, a staged relayout not let go yet) and three frames after (a staged picture begun
+// again, before its counts stage). Its own turn lays nothing out (its second turn armed); its chip lit and the process
+// Inspector's dims in its first frame as its layout's turn leaves them; then its layout with its lens.)
+if (on(20)) {
+  const drawnDims = w => JSON.stringify(w.tree().all.filter(n => String(S.idOf(n) ?? "").startsWith("insp-kind:")).map(n => [S.idOf(n).slice(10), opv(n, "opacity")]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const chipLook = (w, k) => { const n = w.byId(`top-kind:${k}`); return n ? JSON.stringify(["bg", "border_color", "text_color", "opacity"].map(o => opv(n, o) ?? null)) : null; };
+  const said = [];
+  for (const [what, kind, after] of [["a staged picture, the second click a frame after the first (the stage marked to begin again)", "pic", 1], ["a staged picture begun again, the second click three frames after the first (before its counts stage)", "pic", 3], ["a staged relayout, the second click a frame after the first (not let go yet)", "relay", 1]]) {
+    const { w, m } = await sceneWorld();
+    for (let i = 0; i < 40; i++) await w.frame(50);
+    const gap = Object.getPrototypeOf(m).stageGap;
+    m.stageGap = async function (St, cx, name) { await cx.sleep(20); return gap.call(this, St, cx, name); };
+    if (kind === "pic") {
+      const next = scenePic(SCENE.length - 2); next.seq = m.pic.seq + 1;
+      m.workWas = 50;
+      w.core.push(next);
+      for (let i = 0; i < 400 && !(m.stage && !m.stage.relay && m.stage.times.some(t => t[0] === "counts")); i++) await S.advance(1);
+    } else {
+      m.layWas = 50;
+      await S.advance(5);
+      S.call(w.root, "event", cx => m.relaySoon(cx));
+      for (let i = 0; i < 400 && !(m.stage?.relay && m.stage.times.some(t => t[0] === "counts")); i++) await S.advance(1);
+    }
+    const St = m.stage, seq0 = m.pic.seq;
+    assert(St && St.times.some(t => t[0] === "counts") && (kind === "relay") === Boolean(St.relay), `${what}: (the stage's counts stage ran, not committed)`);
+    // (The first click: its one turn (7's), the stage marked to begin again.)
+    const n0 = m.lays;
+    chip(w, "read");
+    assert(m.lays === n0 + 1 && !m.clickRest && St.again, `${what}: (the first click's one turn, the stage marked to begin again)`);
+    await w.frame(0);
+    for (let i = 0; i < after; i++) await w.frame(16);
+    const begun = (St.restarts ?? 0) > 0 && !St.again && St.times.filter(t => t[0] === "counts").length === 1;
+    assert(m.stage === St && m.pic.seq === seq0 && !m.clickRest && (after === 1 ? St.again : begun), `${what}: (the stage ${after === 1 ? "still marked to begin again" : "begun again, its counts stage not run again yet"}: again ${St.again}, restarts ${St.restarts ?? 0}, ${St.times.map(t => t[0]).join(">")}, seq ${m.pic.seq})`);
+    const look0 = chipLook(w, "write"), dims0 = drawnDims(w), n1 = m.lays, t = performance.now();
+    chip(w, "write");
+    const ms = performance.now() - t;
+    assert(m.lays === n1 && m.lensNow && m.clickRest, `${what}: the second click takes its two turns, nothing laid out in its own (c7633d40: its one turn, the stage's countsRan kept: ${m.lays - n1} layouts, second turn ${m.clickRest ? "armed" : "none"}, ${ms.toFixed(1)} ms)`);
+    await w.frame(0);
+    const look1 = chipLook(w, "write"), dims1 = drawnDims(w);
+    // (Its second turn (the layout) and the frames after, up to the staged commit at the latest.)
+    for (let i = 0; i < 4 && m.pic.seq === seq0 && (m.clickRest || m.lensNow); i++) await w.frame(16);
+    await w.frame(0);
+    assert(!m.clickRest && m.lensNow === null && m.pic.seq === seq0 && (m.L.lens?.key ?? null) === (m.filters.lens(m.pic)?.key ?? null), `${what}: (its second turn laid it out with its lens, before the staged commit: seq ${m.pic.seq})`);
+    const look2 = chipLook(w, "write"), dims2 = drawnDims(w);
+    assert(look1 !== look0 && look1 === look2, `${what}: its chip lit in its first frame (${look0} -> ${look1}, after its layout ${look2})`);
+    assert(dims1 === dims2 && dims1 !== dims0, `${what}: the dims in its first frame as its layout leaves them (${dims0.length} -> ${dims1.length} -> ${dims2.length} characters)`);
+    // (The stage goes on to its commit with the chips as clicked.)
+    for (let i = 0; i < 40 && m.stage; i++) await w.frame(16);
+    assert(!m.stage && (m.L.lens?.key ?? null) === (m.filters.lens(m.pic)?.key ?? null), `${what}: (the stage over, the layout with the clicked lens)`);
+    said.push(`${what}: ${ms.toFixed(1)} ms`);
+    delete m.stageGap;
+    noErrors(w);
+  }
+  pass(`20: a second chip click after the first click's one turn in a stage takes its two turns, its chip and dims in its first frame (${said.join("; ")})`);
 }
 
 console.log(`show8: ${passed} passed`);

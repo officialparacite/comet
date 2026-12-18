@@ -2006,6 +2006,10 @@ export class Monitor {
   // (A relayout came between two stages: this picture's stages begin again from the visible set, from what's drawn now.)
   stageAgain(St) {
     St.again = false; St.v = { pic: St.pic }; St.f = {}; St.vis = null; St.hues = null; St.bar = null; St.half = null; St.coldT = 0; St.restarts = (St.restarts ?? 0) + 1;
+    // ((FIX-2Cy6, item 1; REV-FIX-2Cy5's Low 1) Its counts stage not run in this run of its stages (countsStage marks it
+    // again): kept, a chip's click until the restarted counts stage took its one turn, the whole layout before its chip and
+    // dims, where 07b961eb took its two.)
+    St.countsRan = false;
     // ((M7) The cold parts and the warm begun again too (the parts fed already leave the Health's index made: the whole
     // picture's pass then makes the rest at once).)
     St.coldI = 0; St.cold = null; St.warm = 0;
@@ -6711,7 +6715,11 @@ export class Monitor {
     // tree beside the head's and the strip's counts from before the click: 1,662 beside the read lens's 775). The click's own
     // counts land at once: its one turn, as before item 1 (St.countsRan: countsStage), every part of its answer in its first
     // frame.)
-    if (this.stage?.countsRan) return false;
+    // ((FIX-2Cy6, item 1; REV-FIX-2Cy5's Low 1) Not once a relayout made at once has marked the stage to begin again
+    // (stage.again: the click before's one turn, relayout()): that relayout took the counts for the drawn layout, so a second
+    // click there takes its two turns, its chip and dims in its first frame, as on 07b961eb (c7633d40: its one turn, 10.3-11.3
+    // ms in node against 1.8-2.2, the whole layout before them); stageAgain lets the mark go for the stages run again.)
+    if (this.stage?.countsRan && !this.stage.again) return false;
     // ((SHOW-M8, the review of SHOW-M7's finding 2) A staged picture or relayout begun before the click begins again from
     // its visible set with the new chips, as relayout() has it: committed between the two turns with the old chips', it
     // would put their dims and cables back.)
