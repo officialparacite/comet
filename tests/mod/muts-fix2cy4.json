@@ -18,15 +18,15 @@
   "      fold: BACK_LAYOUTS.has(this.L) ? this.foldFn ??= r => this.foldNow(r) : null, back: BACK_LAYOUTS.has(this.L) });\n"
  ],
  [
-  "FXY4-3 item 1: a held member's kind as its entry is now (rg's reread files gave the meter a read segment and icon beside the read chip's 0)",
+  "FXY4-3 item 1: a held member's kind as its entry is now (rg's reread files gave the meter a read segment and icon beside the read chip's 0) (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
   "main.js",
-  "const e0 = W !== null ? C.entryShown(p, W, wnow) : x?.e ?? null,",
-  "const e0 = x?.e ?? null,"
+  "k = lives(w.ends) ? (P.A.K !== null ? kindOf(w.e ?? null) : \"\") : null;",
+  "k = lives(w.ends) ? (P.A.K !== null ? kindOf(C.by.get(p)?.e ?? null) : \"\") : null;"
  ],
  [
-  "FXY4-4 item 1: the hover list by the live counts on a layout drawn on a first frame back only (on a settled one it listed rg's 30 new reads, 90, beside the row's 60)",
+  "FXY4-4 item 1: the hover list by the live counts on a layout drawn on a first frame back only (on a settled one it listed rg's 30 new reads, 90, beside the row's 60) (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
   "main.js",
-  "    if (!BACK_LAYOUTS.has(L)) { if (!took || key == null || !F.lightWaits(F.now).has(key)) return null; if (this.countsFor?.L !== L) this.counts(); }\n",
+  "    if (!BACK_LAYOUTS.has(L) && plan === null) return null;\n",
   "    if (!BACK_LAYOUTS.has(L)) return null;\n"
  ],
  [
@@ -36,7 +36,7 @@
   "const held = undefined,"
  ],
  [
-  "FXY4-6 item 1: the hover list's memo by the take alone while a light waits (survives, named: each file is listed as its own toucher's part of the row lights, and no suite's scene lights a busy row's parts apart within one settled layout with its list open; track2c 33 lights them apart without the list)",
+  "FXY4-6 item 1: the hover list's memo by the take alone while a light waits (killed by inv2c 19 since the lead's costs of item 1: its two lights apart with the list open; the list then counted rg's files held after their light)",
   "list.js",
   "asOf = B?.key ?? null;",
   "asOf = B?.now ?? null;"
@@ -78,22 +78,16 @@
   ""
  ],
  [
-  "FXY4-13 item 1: foldNow on a settled layout without the counts taken for it first (survives, named: the stub draws the bar, whose chips take the counts, before the rows in every frame of the suites' scenes; a guard for a rows' render alone after a new layout)",
+  "FXY4-13 item 1: foldNow on a settled layout without the counts taken for it first (survives, named: the take's turn takes them (countsReady's counts, before foldWaitsKeep) and the stub draws the bar, whose chips take them, before the rows in every frame of the suites' scenes; a guard for a rows' render alone after a new layout)",
   "main.js",
   "    if (this.countsFor?.L !== L) this.counts();\n    return this.foldOf(L, r, this.liveCounts, false, true);\n",
   "    return this.foldOf(L, r, this.liveCounts, false, true);\n"
  ],
  [
-  "FXY4-14 item 1: every folded row of a settled layout worked out by the counts, waiting or not (survives, named: equivalent in what's drawn, foldOf gives null for a row whose numbers are its layout's; only its cost)",
+  "FXY4-14 item 1: every folded row of a settled layout worked out by the counts, waiting or not (killed by inv2c 19 since the lead's costs of item 1: a row whose light came is walked in the rows' render)",
   "main.js",
   "    if (waits ? ahead : waiting) return null;\n",
   "    if (waits && ahead) return null;\n"
- ],
- [
-  "FXY4-15 item 1: the walk again from the candidates without the files only the counts' records from before hold (survives, named: a guard; such a member counts while its light waits only when the picture dropped it since and its row is still the layout's, which no suite's scene makes)",
-  "main.js",
-  "if (x !== undefined || C.prev.has(p)) cand.push(p);",
-  "if (x !== undefined) cand.push(p);"
  ],
  [
   "FXY4-16 item 2: a held row gone from the layout drawn with the hold's numbers (b78d6904: the dissolved group under the resting pointer `×6 +60`, dimmed, from +16 ms beside the write chip's 10)",
@@ -192,9 +186,9 @@
   "    if (foldsFiles(this.list?.hot)) { part?.light?.set_props(key); this.showHint(true); }"
  ],
  [
-  "FXY4-32 item 5 (REV-FIX-2Cy3's RX-6): item 4: the hover list counts a waiting row's files as of now (no livesShown) (re-aimed at today's pocketLive) (survives, named: equivalent since item 1: the list draws a file whose light waits by its entry as it was (pocketLive's entry), so a new file is left out and a held one listed whatever its liveness now)",
+  "FXY4-32 item 5 (REV-FIX-2Cy3's RX-6): item 4: the hover list counts a waiting row's files as of now (no livesShown) (re-aimed at today's pocketLive) (survives, named: equivalent since item 1: the list draws a file whose light waits by its entry as it was (pocketLive's entry), so a new file is left out and a held one listed whatever its liveness now) (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
   "main.js",
-  "lives: p => (W !== null ? C.livesShown(p, t, W, wnow) : C.lives(p, t)),",
+  "lives: p => { const w = waits(); return w !== null ? C.livesShown(p, t, w, wnow) : C.lives(p, t); },",
   "lives: p => C.lives(p, t),"
  ],
  [
@@ -213,6 +207,96 @@
   "FXY4-35 item 5 (found by 18c hover): a held group row the real layout still has drawn with the hold's ×N (×6 beside its +50 and the pill's ×5)",
   "main.js",
   "    if (L.held && r.group > 0 && !r.open2) { const R = this.treeReal?.row?.get(r.key); if (R && R !== r && R.group > 0 && !R.open2 && R.group !== r.group) return { group: R.group, folded: R.folded }; }\n",
+  ""
+ ],
+ [
+  "FXY4-36 costs: the take's turn without the folded rows whose light waits (countsReady without foldWaitsKeep): the first render after it walks the row",
+  "main.js",
+  "  countsReady() { this.counts(); this.alertCount(); this.foldWaitsKeep(); }",
+  "  countsReady() { this.counts(); this.alertCount(); }"
+ ],
+ [
+  "FXY4-37 costs: a light landing without them (flowRowsShow without foldWaitsKeep): its held files read again, and the hover list made again, in the render",
+  "main.js",
+  "    // flow's step here (foldWaitsKeep: a held member's light that lands is a count's next), not by the renders asked below.)\n    this.foldWaitsKeep();\n",
+  "    // flow's step here (foldWaitsKeep: a held member's light that lands is a count's next), not by the renders asked below.)\n"
+ ],
+ [
+  "FXY4-38 costs: the plan never kept (made again at each look, in the rows' render too)",
+  "main.js",
+  "    let P = had?.plan && had.t === t && wnow >= had.wnow ? had : null;\n",
+  "    let P = null;\n"
+ ],
+ [
+  "FXY4-39 costs: a held file never let go while its row still waits (the plan's held files not read again as their light comes)",
+  "main.js",
+  "    } else while (P.groups.length && P.groups[0].at <= wnow) {\n",
+  "    } else while (false) {\n"
+ ],
+ [
+  "FXY4-40 costs: no file held (each counted as it is now, ahead of its light)",
+  "main.js",
+  "        if (at !== null && at > wnow) { const w = C.prev.get(p), k = ",
+  "        if (false) { const w = C.prev.get(p), k = "
+ ],
+ [
+  "FXY4-41 costs: the hover list's key by the flow's clock again (made again at each step, in the meters' render)",
+  "main.js",
+  "key: plan !== null ? `${t}|${plan.ver}` : t,",
+  "key: plan !== null ? `${t}|${wnow}` : t,"
+ ],
+ [
+  "FXY4-42 costs: the open hover list not made outside renders by foldWaitsKeep (survives, named: list.js places() asks for the open list at each call, outside renders too: warmRows in the take's turn, the flow's follow and the hit tests after a step, which made it before every render in each scene; foldWaitsKeep's is the call that leans on none of them)",
+  "main.js",
+  "    if (key != null && R.get(key)?.busy) this.list.pocketList();\n",
+  ""
+ ],
+ [
+  "FXY4-43 costs: a held file that was counted not let go from its kind as it was (counted twice once its light lands)",
+  "main.js",
+  "        if (k !== null) put(P.A, p, k, -1);\n",
+  ""
+ ],
+ [
+  "FXY4-44 costs: a held file whose light moved on let go at its first light (survives, named: a guard: LiveCounts.heldTo is no later than a held file's light as first seen, its due, which the take's count sets (countsReady's counts before foldWaitsKeep), so within a layout a held file's light never moves on; flow.js can move a row's light on (lightLater keeps one time a row), which only a count made before the flow took the layout would read)",
+  "main.js",
+  "        if (at !== null && at > wnow) { hold(p, at, k); continue; }\n",
+  ""
+ ],
+ [
+  "FXY4-45 costs: foldWaitsKeep on a layout drawn on a first frame back too (survives, named: equivalent in what's drawn: there foldNow works the same plan, flowRowsShow runs after the first frame's timer has let backFresh go, so nothing is taken; the plan it works ahead is the one the next render would work out)",
+  "main.js",
+  "F.took !== L || F.first || BACK_LAYOUTS.has(L) || !this.liveCounts",
+  "F.took !== L || F.first || !this.liveCounts"
+ ],
+ [
+  "FXY4-46 costs: the plan counting a busy or closed folder's own entry (FXY3-32's in the plan)",
+  "main.js",
+  "        if (p === own) continue;\n        read++;\n",
+  "        read++;\n"
+ ],
+ [
+  "FXY4-47 costs: the plan's kinds not through the view's lens (FXY3-35's in the plan)",
+  "main.js",
+  "const kindOf = e0 => { const e = e0 && LENS ? lensEntry(e0, LENS) ?? e0 : e0;",
+  "const kindOf = e0 => { const e = e0;"
+ ],
+ [
+  "FXY4-48 costs: the plan's version not moved as a file is counted otherwise (the hover list kept as before its light)",
+  "main.js",
+  "    if (moved) P.ver = ++FOLD_VER;\n",
+  ""
+ ],
+ [
+  "FXY4-49 costs: a group's folders holding one miscounted as a file is let go",
+  "main.js",
+  "      if (d > 0 ? c === 1 : c === 0) A.pos += d;\n",
+  "      if (c === 1) A.pos += d;\n"
+ ],
+ [
+  "FXY4-50 costs: pocketLive without the open row worked out first (its plan's version as last worked out)",
+  "main.js",
+  "    if (r !== null && foldsFiles(r)) this.foldNow(r);\n",
   ""
  ]
 ]

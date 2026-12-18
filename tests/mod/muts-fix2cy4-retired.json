@@ -1,0 +1,12 @@
+[
+ {
+  "list": "muts-fix2cy4.json",
+  "mutant": [
+   "FXY4-15 item 1: the walk again from the candidates without the files only the counts' records from before hold (survives, named: a guard; such a member counts while its light waits only when the picture dropped it since and its row is still the layout's, which no suite's scene makes)",
+   "main.js",
+   "if (x !== undefined || C.prev.has(p)) cand.push(p);",
+   "if (x !== undefined) cand.push(p);"
+  ],
+  "why": "FIX-2Cy4 continued (the lead's costs of item 1): foldOf's walk again from the candidates went; a row whose light waits is worked out by its plan (main.js foldPlan), one walk a layout and its held files as their lights land, so no candidates are kept"
+ }
+]

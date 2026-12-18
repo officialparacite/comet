@@ -99,6 +99,13 @@
 //    and after a return with takes outside a render: ⚠ with the alert's row, the open hover list with its label, the pill and
 //    the hint over a group with its ×N (which found a held group row keeping the hold's ×6 beside the real ×5: main.js foldNow),
 //    the busy label with the files count through two takes 150 ms apart.)
+// ((FIX-2Cy4, the lead's costs of item 1) 19. a settled busy folder of 3,000 files whose light waits for rg's 30 new reads (its
+//    hover list open; its row picked; with 10 rereads, rg's listing of the folder and fd's 3 more 400 ms on, two lights apart,
+//    the list closed and open; a group of six numbered folders so): no render reads a member of the row (main.js foldOf's
+//    plan, made outside renders by foldWaitsKeep; the hover list worked out by its plan's version), outside renders one walk a
+//    layout and the held files again as their lights land, and every frame's label the files count (2c9b8202: the row walked
+//    again at each step of the flow's clock inside the rows' render, the open hover list inside and outside renders at each
+//    step).)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -1340,6 +1347,115 @@ if (on(18)) {
 // running out is a life event whose timer finds the pane off screen (main.js offSeen), a picture is the loop's turn, a moving
 // flow its frames. A busy row's and a closed folder's pill and hint name no count. Tried: run6/ running out on screen is laid
 // out at once (×5 before the pane goes), and in a 300 ms spell its timer marked the spell.)
+// ---- 19. (FIX-2Cy4, the lead's costs of item 1) no render walks a busy folder's files while its light waits ----------------
+// (A docked pane, Busy folders open off: a busy folder of 3,000 files nvim wrote (lit), then a picture with rg's 30 new reads
+// into it (a process new to the view: its cable grows, the row's light waits about a second). Ways: PLAIN; POCKET, its hover
+// list open; PICK, its row picked (the card counts its files); TWO, rg's first read elsewhere 500 ms before (its cable lands
+// between layouts), rg also reading 10 of nvim's files again and listing the folder itself, and a picture 400 ms on with fd's
+// 3 new reads (two lights apart within that layout: rg's files let go, the 10 counted as read instead of written, the
+// folder's own entry not one of its files, while fd's still wait); TWO+POCKET,
+// the same with the hover list open; GROUP, six numbered folders instead (a group row, `run…/ ×6 +N`: 240 files in each of
+// five, one in the sixth, which rg reads again), rg's 30 in the five, fd's 3 in the first 400 ms on (while fd's wait, ×6 as
+// the folders holding a counted file). From the second picture to 1.8 s on, by counts the Mac's load doesn't move: inside
+// renders, no member of the row read by main.js foldOf (FOLD_WORK), by the hover list (list.js busyEntries: POCKET_WORK, read
+// around List.pocketList) or through the live counts (LiveCounts.livesShown, entryShown, heldTo, lives) by either; outside
+// renders, foldOf reads the row at most once a layout made while its light waits (the take's turn: main.js foldWaitsKeep) and
+// its held files again as their lights land, the hover list at most three times a layout; and in every frame the row's label
+// (a group's +N) is the files count, its hover list as many as its label, the card's files its label, a group's ×N 6. LENS: 600
+// files each written by nvim, then read by rg, the write chip alone on, fd's 30 new writes: the meter write alone (the kinds
+// through the view's lens).
+// 2c9b8202 walked the row again at each step of the flow's clock inside the rows' render (a busy folder of 4,000: 2.4-2.9 ms of
+// a render in node, 10-25x that in Herdr's engine on the Cloud Desktop), and the open hover list inside and outside renders
+// at each step.)
+if (on(19)) {
+  const LP = (await import(modFile("list"))).List.prototype, LW = (await import(modFile("list"))).POCKET_WORK ?? null, FW = MAIN.FOLD_WORK ?? null, CP = TABS.LiveCounts.prototype, MP = MAIN.Monitor.prototype;
+  const RG19 = "3@1/rg", FD19 = "4@1/fd";
+  let on19 = false, inFold = 0, inPocket = 0, key19 = "src/bus";
+  const lc = [0, 0], pk = [0, 0];
+  const f0 = MP.foldOf, p0 = LP.pocketList, c0 = MP.countsReady, lc0 = {};
+  MP.foldOf = function (...a) { inFold++; try { return f0.apply(this, a); } finally { inFold--; } };
+  LP.pocketList = function (...a) { inPocket++; const n0 = LW?.n ?? 0; try { return p0.apply(this, a); } finally { inPocket--; if (on19) pk[inRender() ? 0 : 1] += (LW?.n ?? 0) - n0; } };
+  for (const k of ["livesShown", "entryShown", "heldTo", "lives"]) { const g = lc0[k] = CP[k]; if (typeof g === "function") CP[k] = function (...a) { if (on19 && (inFold > 0 || inPocket > 0)) lc[inRender() ? 0 : 1]++; return g.apply(this, a); }; }
+  let lays = 0, laysAll = 0;
+  MP.countsReady = function (...a) { if (on19) { laysAll++; if (this.flow?.lightWaits(this.flow.now).has(key19)) lays++; } return c0.apply(this, a); };
+  // (LENS: picMix's pictures with fd's touches too.)
+  const picMix3 = (T, seq, files) => {
+    const by = new Map([[NV, []], [RG, []], [FD19, []]]), entries = [];
+    for (const [p, ws] of files) { const w = [...ws].sort((a, b) => a[2] - b[2]), last = w.at(-1); for (const [id, k, t] of w) by.get(id).push([p, k, t]); entries.push({ path: p, did: last[1], last: last[2], score: 1, who: w.map(([id, k, t]) => [id, k, 1, t]) }); }
+    entries.sort((a, b) => a.last - b.last);
+    const procs = [[NV, "nvim", 400, "w1:p1"], [RG, "rg", 500, "w1:p3"], [FD19, "fd", 600, "w1:p4"]].filter(([id]) => by.get(id).length).map(([id, name, pid, terminal]) => { const l = by.get(id).sort((a, b) => a[2] - b[2]);
+      return proc(id, name, { pid, terminal, started: T0 - 300_000, at: l.at(-1)[0], trail: l.slice(-200).map(([q, , t]) => [q, t]), files: l.map(([q, , t]) => [q, 1, t]), places: l.map(([q, k, t]) => [q, k, t]) }); });
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files: entries, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  // (Picture SEQ at T of TOUCHES (path -> [time, kind, process, a folder's own entry]).)
+  const pic19 = (T, seq, touches) => {
+    const list = [...touches].sort((a, b) => a[1][0] - b[1][0]), of = id => list.filter(([, x]) => x[2] === id);
+    const procs = [[NV, "nvim", 400, "w1:p1"], [RG19, "rg", 500, "w1:p3"], [FD19, "fd", 600, "w1:p4"]].filter(([id]) => of(id).length).map(([id, name, pid, terminal]) => { const l = of(id);
+      return proc(id, name, { pid, terminal, started: T0 - 300_000, at: l.at(-1)[0], trail: l.slice(-200).map(([q, x]) => [q, x[0]]), files: l.map(([q, x]) => [q, 1, x[0]]), places: l.map(([q, x]) => [q, x[1], x[0]]) }); });
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files: list.map(([q, [t, k, id, dir]]) => ({ path: q, ...(dir ? { folder: true } : {}), did: k, last: t, score: 1, who: [[id, k, 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  const KC19 = Object.entries(TD.KIND_COLOR);
+  for (const way of ["plain", "pocket", "pick", "two", "two+pocket", "group", "lens"]) {
+    const group = way === "group", two = way.startsWith("two") || group, pocket = way.endsWith("pocket"), lens = way === "lens";
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T1 = H().clock + 50, touches = new Map(), N = group ? 1201 : lens ? 600 : 3000, nm = i => `f${String(i).padStart(5, "0")}.rs`;
+    const pathOf = i => group ? (i === N - 1 ? `src/run6/${nm(i)}` : `src/run${(i % 5) + 1}/${nm(i)}`) : `src/bus/${nm(i)}`, newOf = (c, i) => group ? `src/run${(i % 5) + 1}/${c}${String(i).padStart(3, "0")}.rs` : `src/bus/${c}${String(i).padStart(3, "0")}.rs`;
+    for (let i = 0; i < N; i++) touches.set(pathOf(i), [T1 - 3000 + Math.floor(2500 * i / N), "write", NV]);
+    // (LENS: each of the 600 written by nvim, then read by rg (its newest touch); the write chip alone on once they're lit: the
+    // busy row's kinds through the view's lens, write alone.)
+    const both = lens ? new Set([...touches.keys()]) : null;
+    w.core.push(lens ? picMix(T1, 1, [...touches].map(([q, [t]]) => [q, [[NV, "write", t], [RG, "read", t + 5]]])) : pic19(T1, 1, touches));
+    for (let t = 0; t < 3000; t += 50) await w.frame(50);
+    if (lens) { await w.click("strip-kind:write"); for (let i = 0; i < 4; i++) await w.frame(50); assert(m.L?.lens?.kinds?.size === 1 && m.L.lens.kinds.has("write"), `(19 lens: the write chip alone on: ${JSON.stringify(m.L?.lens?.kinds ? [...m.L.lens.kinds] : null)})`); }
+    key19 = group ? (m.L?.rows ?? []).find(r => r.group > 0)?.key ?? null : "src/bus";
+    const row0 = key19 === null ? null : m.L?.row?.get(key19);
+    assert(group ? row0?.group === 6 && row0.folded === N : row0?.busy?.count === N, `(19 ${way}: the ${N} files one ${group ? "group" : "busy"} row: ${JSON.stringify(row0 && [row0.kind, row0.busy, row0.group, row0.folded])})`);
+    if (pocket || way === "pocket") { S.call(w.root, "event", cx => m.list.busyClick(m.L.row.get(key19), cx)); for (let i = 0; i < 4; i++) await w.frame(50); }
+    if (way === "pick") { S.call(w.root, "event", cx => m.select(`row:${key19}`, cx)); for (let i = 0; i < 4; i++) await w.frame(50); }
+    // (TWO, GROUP: rg's first read elsewhere 500 ms before, so its cable lands, and its files light, between the layouts: the
+    // third picture's at +400 ms and the next second's.)
+    if (two) { touches.set("src/zz/first.rs", [H().clock + 30, "read", RG19]); w.core.push(pic19(H().clock + 50, 2, touches)); for (let t = 0; t < 500; t += 50) await w.frame(50); }
+    const T2 = H().clock + 50, seq2 = two ? 3 : 2;
+    for (let i = 0; i < 30; i++) touches.set(newOf("g", i), [T2 - 40 - (29 - i) * 25, lens ? "write" : "read", lens ? FD19 : RG19]);
+    // (TWO: rg also reads 10 of nvim's files again (each counted as written until rg's light, then as read) and lists the folder
+    // itself (its own entry, never one of its files); GROUP: rg reads the sixth folder's one file again.)
+    if (group) touches.set(pathOf(N - 1), [T2 - 900, "read", RG19]);
+    else if (two) { for (let i = 0; i < 10; i++) touches.set(pathOf(i), [T2 - 900 + 20 * i, "read", RG19]); touches.set("src/bus", [T2 - 700, "read", RG19, true]); }
+    const fw0 = FW ? [FW.render, FW.out] : null;
+    lc[0] = lc[1] = pk[0] = pk[1] = 0; lays = laysAll = 0; on19 = true;
+    // (LENS: the picture with each of nvim's files' two touches as before, fd's 30 new writes.)
+    w.core.push(lens ? picMix3(T2, seq2, [...touches].map(([q, x]) => both.has(q) ? [q, [[NV, "write", x[0]], [RG, "read", x[0] + 5]]] : [q, [[x[2], x[1], x[0]]]])) : pic19(T2, seq2, touches));
+    const frames = [];
+    let third = false;
+    for (let i = 0; i < 112; i++) {
+      await w.frame(16);
+      if (two && !third && H().clock >= T2 + 400) { third = true; for (let j = 0; j < 3; j++) touches.set(group ? `src/run1/h${j}.rs` : `src/bus/h${j}.rs`, [H().clock - 30 + 10 * j, "read", FD19]); w.core.push(pic19(H().clock + 10, seq2 + 1, touches)); }
+      const b = w.byId(`busy:${key19}`), c = drawnOf(w), as = group || lens ? folded9(w, key19) : null;
+      frames.push({ at: H().clock - T2, seq: m.pic?.seq ?? null, label: group ? as?.pill?.replace("+", "") ?? null : b ? text(b).trim() || null : null, times: as?.times ?? null, files: c.files, dirs: (m.F?.rows ?? []).filter(r => r && (r.dir || !(group ? /^src\/run[0-9]+\//.test(String(r.path)) : String(r.path).startsWith("src/bus/")))).length, waits: Boolean(m.flow?.lightWaits(m.flow.now).has(key19)),
+        n: pocket || way === "pocket" ? m.list?.pocketMemo?.list?.length ?? null : null, card: way === "pick" ? card9(w) : null, kinds: lens ? [...new Set((as?.segs ?? []).map(c => KC19.find(([, v]) => v === c)?.[0] ?? null))].join("+") : null });
+    }
+    on19 = false;
+    const fw = FW ? [FW.render - fw0[0], FW.out - fw0[1]] : null, held = two ? 44 : 30, M = N + held;
+    // (The strip counts a folder's own entry listed (rg's listing of src/bus) as one of its rows, the busy row leaves it out, as
+    // tree.js does: b78d6904 draws 3,033 beside 3,034 once settled too. Told apart here: the label against the files less those
+    // and less the files outside the row (rg's first read, src/zz/first.rs: DIRS counts both).)
+    const num = x => Number(String(x ?? "").replaceAll(",", "")), fits = f => f.seq < seq2 || (f.label !== null && num(f.label) === num(f.files) - f.dirs && (f.n === null || f.n === num(f.label)) && (way !== "pick" || f.card === f.label) && (!group || f.times === "6") && (!lens || f.kinds === "write"));
+    const off = frames.filter(f => !fits(f)), waited = frames.filter(f => f.seq >= seq2 && f.waits).length, last = frames.at(-1), seen = [...new Set(frames.filter(f => f.seq >= seq2).map(f => f.label))];
+    const inR = (fw ? fw[0] : 0) + lc[0] + pk[0], outFold = fw ? fw[1] : null;
+    const okOut = lays > 0 && (outFold === null || outFold <= M * lays + held * 8) && pk[1] <= 3 * M * laysAll;
+    const fmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","), want = fmt(N + (two ? 33 : 30)), mid = fmt(N + 30), steps = !two || seen.includes(mid);
+    const what = lens ? "a busy folder of 600 files each written, then read, the write chip alone on, whose light waits for fd's 30 new writes (its meter write alone)" : group ? "a group of six numbered folders (1,201 files) whose light waits for rg's 30 new reads and a reread, then fd's 3 (two lights apart)"
+      : `a busy folder of 3,000 files whose light waits for rg's 30 new reads${two ? " and 10 rereads and its listing, then fd's 3 (two lights apart)" : ""}${pocket || way === "pocket" ? ", its hover list open" : way === "pick" ? ", its row picked" : ""}`;
+    judge(fw !== null && inR === 0 && okOut && off.length === 0 && waited > 0 && last.label === want && !last.waits && steps,
+      `19. ${what}: no render reads a member of the row (foldOf ${fw?.[0]}, hover list ${pk[0]}, live counts ${lc[0]}) while its light waits (${waited} frames); outside renders foldOf read ${outFold} for ${lays} layouts (at most ${M} each and the held again), the hover list ${pk[1]} for ${laysAll}; every frame's ${group ? "+N" : "label"} the files count (${seen.join(" → ")}${group ? ", ×6" : ""})`,
+      `19. ${what}: no render walks the row's files (main.js foldOf's plan made outside renders, foldWaitsKeep; pocketLive's key its plan's version): inside renders foldOf read ${fw ? fw[0] : "(no FOLD_WORK)"} members, the hover list ${pk[0]}, the live counts ${lc[0]} for them (all 0 wanted); outside, foldOf ${outFold} for ${lays} layouts made while it waited (at most ${M} each and ${held * 8} more), the hover list ${pk[1]} (at most ${3 * M * laysAll}, three times each of the ${laysAll} layouts made); ${off.length} of ${frames.length} frames draw the ${group ? "+N or ×N" : "label"} otherwise than the files count${group ? " and 6" : ""}${off.length ? ` (+${off[0].at} ms ${JSON.stringify(off[0])})` : ""}; ${waited} frames waited; ${group ? "+N" : "labels"} ${seen.join(" → ")}, last ${JSON.stringify(last)}`);
+    noErrors(w);
+  }
+  MP.foldOf = f0; LP.pocketList = p0; MP.countsReady = c0;
+  for (const k of Object.keys(lc0)) CP[k] = lc0[k];
+}
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);
 process.exit(0);

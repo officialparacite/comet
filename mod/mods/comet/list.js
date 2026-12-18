@@ -131,9 +131,13 @@ const whoLast = e => { let b = null; for (const w of e?.who ?? []) if (Array.isA
 // clock, as the busy row's own count (foldNow); the layout's clock is from before the spell (the row said 10 while its open
 // list held 60, 14 of the 24 drawn out of life, their meters as before the spell). ((FIX-2Cy4, item 1) Also on a settled
 // layout while the row's light waits, with entry(path): a file whose light waits as it was, else undefined.))
+// ((FIX-2Cy4, the lead's costs of item 1) POCKET_WORK, TEST-ONLY: the members its walks read (main.js foldWaitsKeep makes the
+// open list's outside renders).)
+export const POCKET_WORK = { n: 0 };
 export function busyEntries(row, L, pic, live = null) {
   const PL = L?.places, base = typeof row?.real === "string" ? row.real : null, ix = picIndex(pic);
   if (!row?.busy || !PL || !base || base === "/" || !ix || !Array.isArray(row.members) || !row.members.length) return NO_ENTRIES;
+  POCKET_WORK.n += row.members.length;
   const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, now = live !== null ? live.now : Number(L.now) || 0, out = [], seen = new Set();
   // ((MOD-2C4d, the review's issue 1) Each one's red by lens.js alarmOf, as its tree row's would be.) ((ALERT-2Cc) As the tree
   // draws it: L.alarms, its touch that's more than a details read living.)
@@ -274,8 +278,8 @@ export class List {
     // opening, as hidL did: after a cut's fresh node tree, a second tree until the next opening.)
     if (key == null || L?.mode !== "tree") { this.pocketMemo = null; return NO_ENTRIES; }
     // ((FIX-2Cy3, item 4) On a layout drawn on a first frame back, by the live counts' last take (main.js pocketLive), kept
-    // while that take is the same.) ((FIX-2Cy4, item 1) And on a settled layout while the row's light waits; with a light
-    // waiting, kept for the flow's clock (pocketLive's key).)
+    // while that take is the same.) ((FIX-2Cy4, item 1) And on a settled layout while the row's light waits; ((FIX-2Cy4, the
+    // lead's costs of item 1) with a light waiting, kept while the row's plan counts its files the same (pocketLive's key).)
     const c = this.pocketMemo, B = this.m.pocketLive?.(L, key) ?? null, asOf = B?.key ?? null;
     if (c && c.L === L && c.key === key && c.pic === pic && c.asOf === asOf) return c.list;
     const r = L.row?.get?.(key) ?? null, list = r?.busy ? busyEntries(r, L, pic, B) : NO_ENTRIES;

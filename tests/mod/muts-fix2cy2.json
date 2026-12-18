@@ -24,16 +24,16 @@
   "const foldsFiles = r => Boolean(r && (r.busy || r.closed) && Array.isArray(r.members) && r.members.length);\n"
  ],
  [
-  "FXY2-4 item 2: the busy row's count as of now, its kinds as laid out (its meter and icons still the 50 dead reads' beside the write chip's 10)",
+  "FXY2-4 item 2: the busy row's count as of now, its kinds as laid out (its meter and icons still the 50 dead reads' beside the write chip's 10) (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
   "main.js",
-  "out = { count: n, kinds, folded: n };",
-  "out = { count: n, folded: n };"
+  "? { count: n, kinds, folded: n } : null;",
+  "? { count: n, folded: n } : null;"
  ],
  [
-  "FXY2-5 item 2: a group's +N as of now, its ×N as laid out (`run-…/ ×6` over one live folder)",
+  "FXY2-5 item 2: a group's +N as of now, its ×N as laid out (`run-…/ ×6` over one live folder) (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
   "main.js",
-  "const g = stray ? r.group : segs.size;",
-  "const g = r.group;"
+  "const gg = g ?? r.group;",
+  "const gg = r.group;"
  ],
  [
   "FXY2-6 item 2: the group row's name not cut again for its new ×N (the layout's cut `run-…/ ×6` drawn)",
@@ -48,10 +48,10 @@
   ""
  ],
  [
-  "FXY2-8 item 2: a folded row's numbers kept once worked out (foldKeep's, from the spell's last check, drawn on the first frame back: the 50 that ended after it counted)",
+  "FXY2-8 item 2: a folded row's numbers kept once worked out (foldKeep's, from the spell's last check, drawn on the first frame back: the 50 that ended after it counted) (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
   "main.js",
-  "    if (had && (W !== null ? had.t === t && had.wnow === wnow : !had.held && had.t <= t && t < had.next)) return had.out;\n",
-  "    if (had) return had.out;\n"
+  "    if (had && !had.held && had.t <= t && t < had.next) return had.out;\n",
+  "    if (had && !had.held) return had.out;\n"
  ],
  [
   "FXY2-9 item 3: flowKeep for docked panes only (the review's RY-1: comet's own layout in a hidden window comes back as it hid, 2 tree rows and the write chip 1, then 95 rows)",

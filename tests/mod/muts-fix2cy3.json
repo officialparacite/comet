@@ -192,10 +192,10 @@
   ""
  ],
  [
-  "FXY3-32 item 7 (RV-2): a busy or closed folder's own entry counted in its number (31 where the next layout draws 30; tree.js leaves it out)",
+  "FXY3-32 item 7 (RV-2): a busy or closed folder's own entry counted in its number (31 where the next layout draws 30; tree.js leaves it out) (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
   "main.js",
-  "      if (p === own) continue;\n",
-  ""
+  "    for (const p of from) {\n      if (p === own) continue;\n",
+  "    for (const p of from) {\n"
  ],
  [
   "FXY3-33 item 7 (RV-3, re-aimed: today's foldNow): the folded rows' counts taken to now in every render (survives: since item 3 counts takes none in a render after the first frame back, so foldNow's liveNow there reads the counts as last taken, and outside a render (rowFiles, rowDrawn) a take that moves them draws every counting part again: nothing drawn changes; its rule's form today is FXY3-12, a render's own take, killed by inv2c 13)",
@@ -210,10 +210,10 @@
   "    const waits = false;\n"
  ],
  [
-  "FXY3-35 item 7 (RV-5): a busy row's kinds not through the view's lens (read where the next layout, through the write chip's lens, draws write)",
+  "FXY3-35 item 7 (RV-5): a busy row's kinds not through the view's lens (read where the next layout, through the write chip's lens, draws write) (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
   "main.js",
-  "e = e0 && LENS ? lensEntry(e0, LENS) ?? e0 : e0",
-  "e = e0"
+  "const e0 = x.e ?? null, e = e0 && LENS ? lensEntry(e0, LENS) ?? e0 : e0",
+  "const e0 = x.e ?? null, e = e0"
  ],
  [
   "FXY3-36 item 7 (RV-7): the early layout also when a row died (survives: with a row dead by now the death's own layout comes from the same 0 ms timer at lifeTimer's 16 ms floor, as the early one does (probe dead7: both +16 ms, the dead rows gone by +352 ms in either), and a staged job or a gesture holds both alike (deadDraw): nothing drawn changes)",
