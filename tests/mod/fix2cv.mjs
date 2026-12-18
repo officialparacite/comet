@@ -1947,9 +1947,9 @@ if (on("capnum")) {
 // the row staying, gray. Every frame from picture 38: the files Inspector lists .env, and ⚠ counts it, from cat-b's ripple
 // frame, never before, and ⚠ never falls while the alerts' rows live; in (whole) the row itself red from that frame, as a
 // lone alert's (55344d63: with cat-c's ripple, 192 ms on). (REV-FIX-2Cv4's fixR, a stand-in from any process with nothing
-// pending: the files Inspector's red .env row and ⚠ from cat-c's take, 792 ms early, then ⚠ 1, 0, 1.) In (tree) the row itself
-// isn't judged: it comes back drawn red from its last look 120 ms before its ripple arrives, on 55344d63 too and for a lone
-// re-touch as well (an older fault, FIX-2Cv6's report).)
+// pending: the files Inspector's red .env row and ⚠ from cat-c's take, 792 ms early, then ⚠ 1, 0, 1.) ((FIX-2Cv7, item 4) The
+// tree's row itself judged too, and (tree1) cat-b alone, a lone re-touch: red from cat-b's ripple frame, never before (it came
+// back drawn red from its last look 120 ms before its ripple arrived, on 9eed961d and 55344d63, an older fault).)
 if (on("red")) {
   const LK = await import(modFile("look"));
   const T0 = 1_800_000_000_000, EVERY = 100, ENV = "cfg/.env", GROW = FLm.GROW_MS, RIP = FLm.RIPPLE_MS, FRAME = 16, CATS = [["cat-a@1", 5], ["cat-b@1", 40], ["cat-c@1", 42]], LAST = 70;
@@ -1961,7 +1961,7 @@ if (on("red")) {
     for (const pr of q.procs) { for (const k of ["started", "ended"]) if (typeof pr[k] === "number") pr[k] = mv(pr[k]); for (const x of pr.trail) x[1] = mv(x[1]); for (const x of pr.places) x[2] = mv(x[2]); for (const x of pr.files) x[2] = mv(x[2]); }
     for (const a of q.alerts) a.at = mv(a.at); return q; };
   // (Picture K: nvim reading src/m0..m3.rs one a picture, each cat its read of .env in its picture, ending 30 ms after it.)
-  const scene = k => {
+  const scene = (k, cats = CATS) => {
     const at = T0 + k * EVERY, procs = [], touched = new Map(), alerts = [];
     const touch = (path, id, did, t) => { let L = touched.get(path); if (!L) touched.set(path, L = []); L.push([id, did, 1, t]); };
     const one = (id, pid, name, started, ended, places) => {
@@ -1971,7 +1971,7 @@ if (on("red")) {
         trail: pl.map(([p, , t]) => [p, t]), places: pl.filter(x => x[2] > at - EVERY).map(([p, did, t]) => [p, did, t]), files: pl.map(([p, , t]) => [p, 1, t]), read: pl.length, written: 0, last30: Z30() });
     };
     one("ed-1@1", 801, "nvim", T0 - 1000, null, [...Array(k + 1).keys()].slice(-10).map(j => [`src/m${j % 4}.rs`, "read", T0 + j * EVERY - 30]));
-    for (const [id, k0] of CATS) {
+    for (const [id, k0] of cats) {
       if (k < k0) continue;
       const t = T0 + k0 * EVERY - 20;
       one(id, 900 + k0, "cat", t - 10, t + 30, [[ENV, "read", t]]);
@@ -1982,7 +1982,9 @@ if (on("red")) {
   };
   const SP = { id: SPH.id, index: 1, name: SPH.name, named: true, folder: SPH.folder, machine: null, branch: null, active: true, status: null, tabs: [{ id: "tab-1", index: 1, name: "1", active: true }] };
   const seen = [];
-  for (const view of ["tree", "whole"]) {
+  // ((FIX-2Cv7, item 4) (tree1): the tree with cat-b alone, a lone re-touch of the row.)
+  for (const view of ["tree", "whole", "tree1"]) {
+    const cats = view === "tree1" ? CATS.slice(0, 2) : CATS;
     main.forgetHistories?.();
     const w = await world({ spaces: [SP], pics: [], history: 300, size: [2016, 1085], shared: { "comet.safety": true, "comet.rowlife": 1, ...(view === "whole" ? { "comet.dead": "gray" } : {}) } });
     await w.frame(5);
@@ -1991,7 +1993,7 @@ if (on("red")) {
     let hooked = null, k = 0, listed = null, red = null, wasN = null, at38 = null;
     const fell = [];
     while (rel() <= LAST * EVERY / 1000 + 1.5) {
-      while (k <= LAST && k * EVERY / 1000 <= rel()) { w.core.push(shift(scene(k), base - T0)); k++; }
+      while (k <= LAST && k * EVERY / 1000 <= rel()) { w.core.push(shift(scene(k, cats), base - T0)); k++; }
       const t = await w.frame(FRAME), F = m.flow;
       if (F && hooked !== F) { hooked = F; const tk = F.take.bind(F); F.take = (L, pic, now, o) => { const r = tk(L, pic, now, o); if (!takes.has(Number(pic?.seq))) takes.set(Number(pic?.seq), now); return r; }; }
       // (cat-a's alert lit and gone by picture 38: ⚠ 0, no files row and the row not red then, or the scene says nothing.)
@@ -2003,22 +2005,25 @@ if (on("red")) {
       if ((row || n >= 1) && listed === null) listed = rel();
       if (r && red === null) red = rel();
       // (Till 0.6 s after cat-c's ripple frame: the rows live their Row life, 1 s from their light.)
-      if (wasN !== null && n < wasN && !(rel() > rel(takes.get(3042) ?? Infinity) + (GROW + RIP) / 1000 + 0.6)) fell.push(`⚠ ${wasN} -> ${n} at ${rel().toFixed(3)} s`);
+      if (wasN !== null && n < wasN && !(rel() > rel(takes.get(view === "tree1" ? 3040 : 3042) ?? Infinity) + (GROW + RIP) / 1000 + 0.6)) fell.push(`⚠ ${wasN} -> ${n} at ${rel().toFixed(3)} s`);
       wasN = n;
     }
     noErrors(w);
     const tb = takes.get(3040), frameB = tb === undefined ? NaN : rel(tb) + (GROW + RIP) / 1000, off = [];
-    assert(Number.isFinite(frameB) && takes.has(3042) && at38 && at38.n === 0 && !at38.row && !at38.red, `(red) (${view}: cat-b's picture taken: ${tb !== undefined}, cat-c's: ${takes.has(3042)}; at picture 38 ${JSON.stringify(at38)}: cat-a's alert gone by then)`);
+    assert(Number.isFinite(frameB) && (view === "tree1" || takes.has(3042)) && at38 && at38.n === 0 && !at38.row && !at38.red, `(red) (${view}: cat-b's picture taken: ${tb !== undefined}, cat-c's: ${takes.has(3042)}; at picture 38 ${JSON.stringify(at38)}: cat-a's alert gone by then)`);
     if (!(listed !== null && listed >= frameB - (FRAME + 1) / 1000)) off.push(`the files Inspector's .env row red or ⚠ counting it first at ${listed?.toFixed(3)} s, before cat-b's ripple frame ${frameB.toFixed(3)} s`);
     off.push(...fell);
-    if (view === "whole") {
+    // ((FIX-2Cv7, item 4; REV-FIX-2Cv6's issue 6, older) The tree's row too, back from the life it lost: drawn plain till cat-b's
+    // ripple frame (as nothing of its last look, from cat-a's era: main.js rowsWas pruned per layout), red with ⚠ from it.
+    // (9eed961d and 55344d63: red at 4.892 s, 120 ms before cat-b's ripple reached it and 128 ms before ⚠.))
+    {
       if (red === null) off.push(`${ENV}'s row never drawn red`);
       else if (!(red >= frameB - (FRAME + 1) / 1000)) off.push(`${ENV}'s row drawn red at ${red.toFixed(3)} s, before cat-b's ripple frame ${frameB.toFixed(3)} s`);
       else if (!(red <= frameB + (2 * FRAME + 1) / 1000)) off.push(`${ENV}'s row drawn red at ${red.toFixed(3)} s, cat-b's ripple frame ${frameB.toFixed(3)} s (${Math.round((red - frameB) * 1000)} ms late)`);
     }
     seen.push({ view, off, listed: Math.round((listed - frameB) * 1000), red: red === null ? null : Math.round((red - frameB) * 1000) });
   }
-  for (const x of seen) console.log(`(red) ${x.view}: the files Inspector's row and ⚠ ${x.listed} ms after cat-b's ripple frame${x.view === "whole" ? `, the row red ${x.red} ms after it` : ""}${x.off.length ? `; off: ${x.off.join("; ")}` : ""}`);
+  for (const x of seen) console.log(`(red) ${x.view}: the files Inspector's row and ⚠ ${x.listed} ms after cat-b's ripple frame, the row red ${x.red} ms after it${x.off.length ? `; off: ${x.off.join("; ")}` : ""}`);
   assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.view}: ${x.off.slice(0, 3).join("; ")}`), [], `(red) cat-a's alert lit and gone, cat-b and cat-c reading ${ENV} 200 ms apart: the files Inspector's row and ⚠ from cat-b's ripple frame, never before (no stand-in from cat-a's long-dead read), ⚠ never falling, and in the whole-space view the row red from that frame`);
   pass(`(red) cat-a's alert on ${ENV} lit and gone, cat-b and cat-c reading it 200 ms apart, in the tree and in the whole-space view: the files Inspector's row and ⚠ from cat-b's ripple frame, never before, ⚠ never falling, and the whole-space view's row red from that frame: a process with nothing on its way stands in for nothing`);
 }

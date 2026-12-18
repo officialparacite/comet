@@ -640,6 +640,10 @@ LIST_SUITES["muts-fix2cv-rest.json"] = "fix2cv.mjs"
 # ((FIX-2Cv7, item 3; REV-FIX-2Cv6's issue 4, older) A folder closed by hand that stands for an alert's file red from ⚠'s frame
 # (main.js partLooks' FOLD, redWaits' drawnRed): fix2cv.mjs (FIX2CV_ONLY=fold,red,capnum: FVF-4 by red). FVD-1 re-aimed.)
 LIST_SUITES["muts-fix2cv-fold.json"] = "fix2cv.mjs"
+# ((FIX-2Cv7, item 4; REV-FIX-2Cv6's issue 6, older) A row new to the layout (flow.js take's fresh rows) loses its last-drawn
+# record (main.js flowTake), so a row back in the tree waits drawn as nothing of its old look: fix2cv.mjs (FIX2CV_ONLY=red,
+# and FVO-3, every row's record let go at every take, by capnum and fold: FIX2CV_ONLY=red,capnum,fold).)
+LIST_SUITES["muts-fix2cv-rows.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

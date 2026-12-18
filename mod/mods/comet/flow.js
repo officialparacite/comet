@@ -385,7 +385,7 @@ export class Flow {
     this.kl = {}; this.sid = undefined;
     this.drawnIds = undefined; this.drawnTk = undefined; this.takeIds = undefined; this.takeTk = undefined; this.turn = null;
     this.parked.clear(); this.parkedR = null; this.waitBy.clear(); this.lightBy.clear(); this.drawnKnown = null; this.handed = null; this.backT = null; this.litWas = null; this.drawnAt = undefined;
-    this.capOut.clear(); this.endSeen.clear();
+    this.capOut.clear(); this.endSeen.clear(); this.freshRows = null;
   }
   // ((COUNTS-2C, REV-MERGE-2M2e's finding 3) Another space shown, or the shown one's picture gone (main.js follow, fail):
   // the layout taken and the picture it was of let go with the rest (clear), so nothing holds the old space's layout and
@@ -518,6 +518,8 @@ export class Flow {
     // lights kept till a frame draws without it (drew).)
     const rows = Array.isArray(L.rows) ? L.rows : [], fresh = new Set(), dk = this.drawnKnown;
     for (const r of rows) if (!this.known.has(r.key) && !(dk !== null && dk.has(r.key))) fresh.add(r.key);
+    // ((FIX-2Cv7, item 4) Kept for main.js flowTake, which lets those rows' last-drawn records go.)
+    this.freshRows = fresh;
     this.known = new Set(rows.map(r => r.key));
     for (const k of [...this.waiting.keys()]) if (!this.known.has(k) && !(dk !== null && dk.has(k))) { this.waiting.delete(k); this.waitBy.delete(k); }
     for (const k of [...this.lights.keys()]) if (!this.known.has(k) && !(dk !== null && dk.has(k))) { this.lights.delete(k); this.lightBy.delete(k); }

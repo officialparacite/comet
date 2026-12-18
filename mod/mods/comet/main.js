@@ -5717,6 +5717,15 @@ export class Monitor {
     // keep theirs.)
     const keepIds = new Set([this.listHot?.(), ...(String(this.sel ?? "").startsWith("circle:") ? [String(this.sel).slice(7)] : [])].filter(x => typeof x === "string" && x));
     (this.flow ??= new Flow()).take(L, this.pic, now, { visible: vis ?? null, G: this.flowG(), cap: safetyOf(shared(SAFETY)) ? CABLES_MOST : Infinity, keep: keepIds });
+    // ((FIX-2Cv7, item 4; REV-FIX-2Cv6's issue 6, older) The rows new to this layout (flow.js take's FRESH: in neither the layout
+    // taken before nor the last drawn frame) lose their last-drawn records, so one that left the tree comes back, waiting for
+    // its ripple, drawn as nothing of its old look: cfg/.env, its alert dead with its Row life, came back drawn red from its
+    // record of that alert 120 ms before cat-b's ripple reached it and 128 ms before ⚠ counted the new alert. Those rows alone:
+    // pruning every record not of the layout's rows at each layout's first draw (REV-FIX-2Cv6's fixW) walked every record at
+    // every new layout, and soak's render on a real clock doubled over its run (0.94 -> 1.82 ms). Not the meters' records: a
+    // going row's meter keeps its last one (MOTION-b).)
+    const RW = this.rowsWas;
+    if (RW?.size) for (const k of this.flow.freshRows ?? []) RW.delete(k);
     // ((FIX-2Ce, item 1) A turn of the flow: the rows a staying process's light still holds drawn in the look it leaves them.)
     if (this.flow.turn) this.turnLooks();
     // ((FIX-2Cm, item 3) The rows whose parts light apart.)
