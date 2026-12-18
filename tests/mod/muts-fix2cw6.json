@@ -84,9 +84,9 @@
   "    const run = f => f();\n"
  ],
  [
-  "FXW6-14 (item 3; named, survives) the loop says comet couldn't draw the picture it drew again (main.js the loop's catch): no throw reaches it from a commit now (every step guarded, inv2d 3d), only from a stage before it, when the picture drawn is the one before",
+  "FXW6-14 (item 3) the loop says comet couldn't draw the picture it drew again (main.js the loop's catch; (FIX-2Cw7, item 5) re-aimed to its line, now by seq: s2a 14a, a relayout's throw after a newer queued picture drawn, COMET_SUITE=s2a.mjs COMET_S2A_ONLY=14)",
   "main.js",
-  "          if (this.pic === a.answer) { if (typeof cx?.timer?.after === \"function\") cx.timer.after(0, () => { throw err; }); this.paceFrom = answered; continue; }\n",
+  "          if (this.pic && runOf(this.pic) === runOf(a.answer) && Number(this.pic.seq) >= bad) { if (typeof cx?.timer?.after === \"function\") cx.timer.after(0, () => { throw err; }); this.paceFrom = answered; continue; }\n",
   "\n"
  ],
  [

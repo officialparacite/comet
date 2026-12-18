@@ -1542,6 +1542,7 @@ export class Monitor {
           // ((MOD-2C6) A new picture's draw asked for at its commit (stageCommit), no longer here once the chain returns.)
           // ((SHARE-2C) Marked taken from the Feed for takeStaged's rule, for that call alone.)
           this.fedTake = Boolean(a.fed);
+          this.takeSeq = null;
           const took = this.takeStaged(a.answer, cx);
           this.fedTake = false;
           await idle(took, "chain");
@@ -1553,10 +1554,18 @@ export class Monitor {
           // A picture comet can't draw: the one it has stays, and the loop asks after the bad one. ((CRASH2, the review's L7)
           // A thrown null says out of memory here too (asError).)
           const why = shown(asError(err).message);
-          if (Number.isFinite(Number(a.answer.seq))) { this.seq = Number(a.answer.seq); this.run = runOf(a.answer); }
-          // ((FIX-2Cw6, item 3; REV-FIX-2Cw5's Low) Not when the picture drawn is that answer (a throw after its commit put it
-          // in): no "the one before it" over it, no wait; the throw to Herdr's log.)
-          if (this.pic === a.answer) { if (typeof cx?.timer?.after === "function") cx.timer.after(0, () => { throw err; }); this.paceFrom = answered; continue; }
+          // ((FIX-2Cw7, item 5; REV-FIX-2Cw6's Nit) The picture whose work threw by its seq (takeSeq: a newer one the chain took
+          // from the queue, or a relayout's of the one drawn), else the answer's; asked after, never before the seq asked after
+          // already in that run. Before, the answer's seq always: a relayout's throw after the chain drew a newer queued picture
+          // sent the seq back to the answer's.)
+          const bad = Number.isFinite(this.takeSeq) ? this.takeSeq : Number(a.answer.seq);
+          this.takeSeq = null;
+          if (Number.isFinite(bad) && (this.run !== runOf(a.answer) || !(this.seq >= bad))) { this.seq = bad; this.run = runOf(a.answer); }
+          // ((FIX-2Cw6, item 3; REV-FIX-2Cw5's Low) Not when the picture drawn is that one or newer (a throw after its commit, a
+          // later job's): no "the one before it" over it, no wait; the throw to Herdr's log. ((FIX-2Cw7, item 5) By seq, not the
+          // object: the drawn picture a newer one queued meanwhile, it said the one before it over that; a queued picture's own
+          // throw, the answer drawn, it said nothing.)
+          if (this.pic && runOf(this.pic) === runOf(a.answer) && Number(this.pic.seq) >= bad) { if (typeof cx?.timer?.after === "function") cx.timer.after(0, () => { throw err; }); this.paceFrom = answered; continue; }
           this.fail({ code: "undrawable", message: why }, cx);
           if (this.pic) this.say(`comet couldn't draw comet-core's newest picture (${why}): this is the one before it`, cx);
           await idle(cx.sleep(3000), "sleep");
@@ -1821,6 +1830,8 @@ export class Monitor {
     // this one taken, the other dropped (the older one taken after would send this.seq back).)
     const q = this.queuedNewer(pic);
     if (q) { pic = q.pic; this.parseMs = q.read; this.parseWall = q.wall; }
+    // ((FIX-2Cw7, item 5) The picture taken now, by its seq: the loop's catch tells a throw of its from one of the picture before.)
+    this.takeSeq = Number(pic?.seq);
     // (Light work fits one turn (the picture before took under STAGE_WORK_MS, this answer's reading under STAGE_READ_MS,
     // wall time): taken at once, as before.)
     // ((SHARE-2C) But a space's first big picture taken from its Feed (fedTake: another view's answer, no reading here) in
@@ -1846,6 +1857,8 @@ export class Monitor {
     this.chainWork = run; this.chainBack = null; this.chainWorkAt = Date.now();
     try {
       while (job && !this.closed && run === this.chainRun) {
+        // ((FIX-2Cw7, item 5) Each job's picture by its seq (a relayout's: the one drawn), for the loop's catch.)
+        this.takeSeq = Number(job.relay ? this.pic?.seq : job.pic?.seq);
         if (job.relay) await this.relayStaged(cx); else await this.picStaged(job, cx);
         if (this.relayWant && !this.pic) this.relayWant = null;
         if (this.relayWant) job = { relay: true };

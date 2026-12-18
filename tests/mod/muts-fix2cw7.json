@@ -82,5 +82,29 @@
   "main.js",
   "        if (putP !== null && putP.has(p)) continue;\n",
   "\n"
+ ],
+ [
+  "FXW7-14 (item 5) the drawn picture told by object again, not by seq (main.js the loop's catch: says the one before it over a newer queued picture drawn; s2a 14a, COMET_SUITE=s2a.mjs COMET_S2A_ONLY=14)",
+  "main.js",
+  "if (this.pic && runOf(this.pic) === runOf(a.answer) && Number(this.pic.seq) >= bad) {",
+  "if (this.pic === a.answer) {"
+ ],
+ [
+  "FXW7-15 (item 5; named, survives) the seq asked after set to the throw's picture's even when that's older (main.js the loop's catch): a chain's jobs run in seq order and a relayout's is the drawn picture's, so the throw's picture is never older than the seq asked after; kept as the briefing's rule (never move this.seq back)",
+  "main.js",
+  "if (Number.isFinite(bad) && (this.run !== runOf(a.answer) || !(this.seq >= bad))) { this.seq = bad; this.run = runOf(a.answer); }",
+  "if (Number.isFinite(bad)) { this.seq = bad; this.run = runOf(a.answer); }"
+ ],
+ [
+  "FXW7-16 (item 5) a staged job's picture not named (main.js stagedJobs: a queued picture's own throw taken for the answer's; s2a 14b)",
+  "main.js",
+  "        this.takeSeq = Number(job.relay ? this.pic?.seq : job.pic?.seq);\n",
+  "\n"
+ ],
+ [
+  "FXW7-17 (item 5; named, survives) the picture taken left named from the job before (main.js the loop: takeSeq not cleared before takeStaged): takeStaged names the picture it takes before any work, so a stale name never reaches the catch; kept as a guard",
+  "main.js",
+  "          this.takeSeq = null;\n          const took = this.takeStaged(a.answer, cx);",
+  "          const took = this.takeStaged(a.answer, cx);"
  ]
 ]
