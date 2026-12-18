@@ -1444,14 +1444,14 @@ if (on(19)) {
       await w.frame(16);
       if (two && !third && H().clock >= T2 + 400) { third = true; for (let j = 0; j < 3; j++) touches.set(group ? `src/run1/h${j}.rs` : `src/bus/h${j}.rs`, [H().clock - 30 + 10 * j, "read", FD19]); w.core.push(pic19(H().clock + 10, seq2 + 1, touches)); }
       const b = w.byId(`busy:${key19}`), c = drawnOf(w), as = group || lens ? folded9(w, key19) : null;
-      frames.push({ at: H().clock - T2, seq: m.pic?.seq ?? null, label: group ? as?.pill?.replace("+", "") ?? null : b ? text(b).trim() || null : null, times: as?.times ?? null, files: c.files, dirs: (m.F?.rows ?? []).filter(r => r && (r.dir || !(group ? /^src\/run[0-9]+\//.test(String(r.path)) : String(r.path).startsWith("src/bus/")))).length, waits: Boolean(m.flow?.lightWaits(m.flow.now).has(key19)),
+      frames.push({ at: H().clock - T2, seq: m.pic?.seq ?? null, label: group ? as?.pill?.replace("+", "") ?? null : b ? text(b).trim() || null : null, times: as?.times ?? null, files: c.files, dirs: (m.F?.rows ?? []).filter(r => r && !r.dir && !(group ? /^src\/run[0-9]+\//.test(String(r.path)) : String(r.path).startsWith("src/bus/"))).length, waits: Boolean(m.flow?.lightWaits(m.flow.now).has(key19)),
         n: pocket || way === "pocket" ? m.list?.pocketMemo?.list?.length ?? null : null, card: way === "pick" ? card9(w) : null, kinds: lens ? [...new Set((as?.segs ?? []).map(c => KC19.find(([, v]) => v === c)?.[0] ?? null))].join("+") : null });
     }
     on19 = false;
     const fw = FW ? [FW.render - fw0[0], FW.out - fw0[1]] : null, held = two ? 44 : 30, M = N + held;
-    // (The strip counts a folder's own entry listed (rg's listing of src/bus) as one of its rows, the busy row leaves it out, as
-    // tree.js does: b78d6904 draws 3,033 beside 3,034 once settled too. Told apart here: the label against the files less those
-    // and less the files outside the row (rg's first read, src/zz/first.rs: DIRS counts both).)
+    // (The label against the files strip's count less the files outside the row (rg's first read, src/zz/first.rs: DIRS). The
+    // strip leaves a folder's own entry listed (rg's listing of src/bus) out since FIX-2Cy5's item 7 (files.js stripN), as the
+    // busy row and the head do; b78d6904 drew 3,033 beside 3,034, the strip counting it.)
     const num = x => Number(String(x ?? "").replaceAll(",", "")), fits = f => f.seq < seq2 || (f.label !== null && num(f.label) === num(f.files) - f.dirs && (f.n === null || f.n === num(f.label)) && (way !== "pick" || f.card === f.label) && (!group || f.times === "6") && (!lens || f.kinds === "write"));
     const off = frames.filter(f => !fits(f)), waited = frames.filter(f => f.seq >= seq2 && f.waits).length, last = frames.at(-1), seen = [...new Set(frames.filter(f => f.seq >= seq2).map(f => f.label))];
     const inR = (fw ? fw[0] : 0) + lc[0] + pk[0], outFold = fw ? fw[1] : null;
@@ -1780,6 +1780,45 @@ if (on(24)) {
   const cuts = F24 ? [380, 565, 754].map(W => F24(long24, 13, W - 64)) : [];
   const ok24 = cuts.length === 3 && cuts.every((c, i) => [...c].length <= Math.floor(([380, 565, 754][i] - 64) / 7.8) && (c === long24 || (c.endsWith("\u2026") && long24.startsWith(c.slice(0, -1)) && /[\s,;:\u00b7]/.test(long24[c.length - 1] ?? " "))));
   judge(ok24, `24. the hint line's cut (look.js fitWords) at a space: ${cuts.map(c => `"${c}"`).join(", ")}`, `24. the hint line's words cut at a space, never mid-word (look.js fitWords): ${F24 ? cuts.map(c => `"${c}"`).join(", ") : "no fitWords"}`);
+}
+// ---- 25. (FIX-2Cy5, item 7) a busy folder a process lists itself: the files strip counts its files, not the folder's row ---
+// (REV-FIX-2Cy4's ownentry.mjs scene: a docked pane, Busy folders open off, 60 nvim writes in src/bus (lit), then rg's 30 new
+// reads into it and rg's listing of src/bus itself (its own entry, a folder's row in the files Inspector). Dead boxes go and
+// gray. From rg's light on, in every frame the files strip says what the busy row says (90), the files Inspector's rows less
+// its folders' and the gray files. 07b961eb (and b78d6904): the strip 91 beside the busy row's 90 (files.js stripN counted the
+// folder's own row; the head left it out).)
+if (on(25)) {
+  const RG25 = "3@1/rg", num = x => Number(String(x ?? "").replaceAll(",", ""));
+  const pic25 = (T, seq, touches) => {
+    const list = [...touches].sort((a, b) => a[1][0] - b[1][0]), of = id => list.filter(([, x]) => x[2] === id);
+    const procs = [[NV, "nvim", 400, "w1:p1"], [RG25, "rg", 500, "w1:p3"]].filter(([id]) => of(id).length).map(([id, name, pid, terminal]) => { const l = of(id);
+      return proc(id, name, { pid, terminal, started: T0 - 300_000, at: l.at(-1)[0], trail: l.slice(-200).map(([q, x]) => [q, x[0]]), files: l.map(([q, x]) => [q, 1, x[0]]), places: l.map(([q, x]) => [q, x[1], x[0]]) }); });
+    return { comet: 1, kind: "picture", seq, at: T, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files: list.map(([q, [t, k, id, dir]]) => ({ path: q, ...(dir ? { folder: true } : {}), did: k, last: t, score: 1, who: [[id, k, 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  for (const dead of ["go", "gray"]) {
+    const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, "comet.dead": dead, layout: "ram" } });
+    const m = w.monitor();
+    await w.frame(100);
+    const T1 = H().clock + 50, touches = new Map();
+    for (let i = 0; i < 60; i++) touches.set(`src/bus/f${String(i).padStart(3, "0")}.rs`, [T1 - 2500 + 30 * i, "write", NV]);
+    w.core.push(pic25(T1, 1, touches));
+    for (let t = 0; t < 2500; t += 50) await w.frame(50);
+    const T2 = H().clock + 50;
+    for (let i = 0; i < 30; i++) touches.set(`src/bus/g${String(i).padStart(3, "0")}.rs`, [T2 - 40 - (29 - i) * 25, "read", RG25]);
+    touches.set("src/bus", [T2 - 900, "read", RG25, true]);
+    w.core.push(pic25(T2, 2, touches));
+    const frames = [];
+    for (let i = 0; i < 150; i++) {
+      await w.frame(16);
+      const b = w.byId("busy:src/bus"), c = drawnOf(w), rows = m.F?.rows ?? [];
+      frames.push({ at: H().clock - T2, label: b ? text(b).trim() || null : null, files: c.files, dirs: rows.filter(r => r?.dir).length, waits: Boolean(m.flow?.lightWaits(m.flow.now).has("src/bus")) });
+    }
+    const lit = frames.filter(f => !f.waits), off = lit.filter(f => f.label === null || f.files === null || num(f.label) !== num(f.files)), last = frames.at(-1);
+    judge(lit.length > 30 && off.length === 0 && last.label === "90" && last.dirs === 1,
+      `25. Dead boxes ${dead}: a busy folder rg lists itself (its own row in the files Inspector): from rg's light the strip says the busy row's ${last.label} in all ${lit.length} frames`,
+      `25. Dead boxes ${dead}: a busy folder rg lists itself: the files strip counts its files, as the busy row and the head do, not the folder's own row (files.js stripN less dirsOf): ${off.length} of ${lit.length} frames from rg's light differ${off.length ? ` (+${off[0].at} ms ${JSON.stringify(off[0])})` : ""}; last ${JSON.stringify(last)}`);
+    noErrors(w);
+  }
 }
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);

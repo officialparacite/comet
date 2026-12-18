@@ -148,8 +148,10 @@ export function dirsOf(rows) {
   return n;
 }
 /** ((FIX-2Cy4, item 4; REV-FIX-2Cy3's Medium 8) The files strip's count of F (main.js filesDescribe's): the rows listed, less
- * those the live counts don't count (F.gray: with Dead boxes gray, a run-out file's row stays listed, gray). */
-export const stripN = F => (F?.rows?.length ?? 0) - (F?.gray?.rows ?? 0);
+ * those the live counts don't count (F.gray: with Dead boxes gray, a run-out file's row stays listed, gray). ((FIX-2Cy5, item
+ * 7; REV-FIX-2Cy4's Low 7) Its files, as the head counts them: the folders' rows (a process's listing of a folder) left out,
+ * and gray's files: the strip said 91 beside the busy row's and the head's 90 when rg listed the busy folder itself.) */
+export const stripN = F => (F?.rows?.length ?? 0) - dirsOf(F?.rows) - (F?.gray?.files ?? 0);
 // What was done to E and how often ([{k, n}] in FILES_KINDS' order, only kinds done): its `who` rows' counts by kind
 // (an older picture without `who`: its own `did` once), deleted once when it's gone.
 export function kindsOf(e) {

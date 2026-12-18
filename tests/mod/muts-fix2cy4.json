@@ -126,10 +126,10 @@
   "  kids.push(filesHead(rows.length - dirs, "
  ],
  [
-  "FXY4-23 item 4: the files strip counts every listed row (60 beside the write chip's 10, Dead boxes gray)",
+  "FXY4-23 item 4: the files strip counts every listed row (60 beside the write chip's 10, Dead boxes gray) (re-aimed at FIX-2Cy5's item 7)",
   "files.js",
-  "export const stripN = F => (F?.rows?.length ?? 0) - (F?.gray?.rows ?? 0);",
-  "export const stripN = F => F?.rows?.length ?? 0;"
+  "export const stripN = F => (F?.rows?.length ?? 0) - dirsOf(F?.rows) - (F?.gray?.files ?? 0);",
+  "export const stripN = F => (F?.rows?.length ?? 0) - dirsOf(F?.rows);"
  ],
  [
   "FXY4-24 item 4: only rows hanging on a gray tree row left out of the count (a run-out file folded in a live busy row or group, listed by it, counted: 60 beside 59 until the next layout) (re-aimed at FIX-2Cy5's item 6)",

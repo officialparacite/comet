@@ -136,5 +136,11 @@
   "main.js",
   "export const FILES_HEAD_WORDS = 58;",
   "export const FILES_HEAD_WORDS = 70;"
+ ],
+ [
+  "FX5-25 item 7: the files strip counts a folder's own row (07b961eb: 91 beside the busy row's and the head's 90 when rg listed the busy folder)",
+  "files.js",
+  "export const stripN = F => (F?.rows?.length ?? 0) - dirsOf(F?.rows) - (F?.gray?.files ?? 0);",
+  "export const stripN = F => (F?.rows?.length ?? 0) - (F?.gray?.rows ?? 0);"
  ]
 ]
