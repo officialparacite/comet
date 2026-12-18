@@ -1,0 +1,20 @@
+[
+ [
+  "FX6-10 comment only (must survive): take's words on what a fresh count keeps",
+  "tabs.js",
+  "      // ((FIX-2Cy6, item 2; REV-FIX-2Cy5's Medium 3) On any fresh count, not only when the view moved: a staged Row life\n",
+  "      // ((FIX-2Cy6, item 2; REV-FIX-2Cy5's Medium 3) On every fresh count, not only when the view moved: a staged Row life\n"
+ ],
+ [
+  "FX6-11 item 2: a fresh count keeps what was held only when the view moved (c7633d40: a staged Row life change's commit, or the first staged picture after a return, lets every held change go: the busy label 3,030 beside the strip's 3,000, 90 beside 64)",
+  "tabs.js",
+  "      this.old = { by: this.by, prev: new Map(this.prev) };\n",
+  "      this.old = (this.vk ?? null) !== vk ? { by: this.by, prev: new Map(this.prev) } : null;\n"
+ ],
+ [
+  "FX6-12 item 2: the counts' hold only when the view moved (c7633d40: a fresh count's held files counted at once)",
+  "main.js",
+  "      this.countsFor = { p, V, L, n, took: undefined, shown: null, next: Infinity, holdDue: moved || afresh, holdSd: this.countsSet };\n",
+  "      this.countsFor = { p, V, L, n, took: undefined, shown: null, next: Infinity, holdDue: moved, holdSd: this.countsSet };\n"
+ ]
+]

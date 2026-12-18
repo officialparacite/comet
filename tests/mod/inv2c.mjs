@@ -106,6 +106,10 @@
 //    layout and the held files again as their lights land, and every frame's label the files count (2c9b8202: the row walked
 //    again at each step of the flow's clock inside the rows' render, the open hover list inside and outside renders at each
 //    step).)
+// ((FIX-2Cy6, item 2; REV-FIX-2Cy5's Medium 3) 20's Row life ways judged after their commit too, and RELAY-LOW (to 4 s); 27. the
+//    first picture after a return taken in stages while rows light: a staged commit that counts afresh keeps what was held,
+//    every counting part the files listed in every frame (c7633d40: the busy label 3,030 beside the strip's 3,000, or 90
+//    beside 64, the read chip counting held reads, until the rows' lights).)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -1475,8 +1479,10 @@ if (on(19)) {
 // with Dead boxes gray its files stage (main.js filesNotLive): his scroll holds the commit (gestureLeft). Ways: GO and GRAY,
 // a 300 ms scroll (the commit before rg's light); GO-LONG and GRAY-LONG, 1.2 s (rg's light and nvim's in src/aa land while
 // the commit waits); RELAY and RELAY-LONG, a Row life change (10 s to 9.5) relaid out in stages instead of the picture (its
-// counts made afresh, in the counts stage: none in the commit's turn), judged up to its commit (after it a fresh count lets
-// every held change go, older than this check: the report).
+// counts made afresh, in the counts stage: none in the commit's turn). ((FIX-2Cy6, item 2; REV-FIX-2Cy5's Medium 3) The RELAY
+// ways judged after their commit too, to rg's light: the commit's fresh count let every held change go (c7633d40, 07b961eb:
+// the label 3,030 beside the strip's 3,000 and the read chip 30 for 800 ms); RELAY-LOW, Row life 10 s to 4 (most of nvim's
+// files dead by the new Row life at once, rg rereading its 10 oldest: held as drawn), the chips each kind's files listed.)
 // In every frame: the busy row's label is the files strip's count less its rows outside src/bus, the read chip the label's
 // files beyond nvim's 3,000 (rg's reads alone), the write chip the strip's less the read chip's (nvim's alone).
 // 07b961eb: the counts stage (with Dead boxes gray, the files stage) took the drawn layout's live counts for the staged
@@ -1496,8 +1502,8 @@ if (on(20)) {
   let freshIn20 = 0;
   const inCommit = f => function (...a) { const f0 = TABS.COUNTS_LOGS.fresh; try { return f.apply(this, a); } finally { freshIn20 += TABS.COUNTS_LOGS.fresh - f0; } };
   MP20.stageCommit = inCommit(sc0); MP20.relayCommit = inCommit(rc0);
-  for (const way of ["go", "gray", "go-long", "gray-long", "relay", "relay-long"]) {
-    const gray = way.startsWith("gray"), relay = way.startsWith("relay"), steps = way.endsWith("long") ? 75 : 19, at = gray ? "files" : "counts";
+  for (const way of ["go", "gray", "go-long", "gray-long", "relay", "relay-long", "relay-low"]) {
+    const gray = way.startsWith("gray"), relay = way.startsWith("relay"), low = way === "relay-low", steps = way.endsWith("long") ? 75 : 19, at = gray ? "files" : "counts";
     const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, "comet.dead": gray ? "gray" : "go", layout: "ram" } });
     const m = w.monitor();
     await w.frame(100);
@@ -1508,16 +1514,22 @@ if (on(20)) {
     const T2 = H().clock + 50;
     for (let i = 0; i < 30; i++) touches.set(`src/bus/g${String(i).padStart(3, "0")}.rs`, [T2 - 40 - (29 - i) * 25, "read", RG20]);
     for (let i = 0; i < 5; i++) touches.set(`src/aa/x${i}.rs`, [T2 - 30 + 5 * i, "write", NV20]);
+    // ((FIX-2Cy6, item 2) RELAY-LOW: rg also reads nvim's 10 oldest files again (written 6 s before the change: alive by Row
+    // life 10, dead by 4), each held as nvim's write until rg's light, by the files Inspector as drawn (main.js filesFollow)
+    // and so by every count; listed as rg's reads after it.)
+    const reread = low ? Array.from({ length: 10 }, (_, i) => `src/bus/f${String(i).padStart(5, "0")}.rs`) : [];
+    for (const [i, q] of reread.entries()) touches.set(q, [T2 - 500 + 10 * i, "read", RG20]);
     w.core.push(pic20(T2, 2, touches));
     const frames = [], rec = () => {
       const b = w.byId("busy:src/bus"), c = drawnOf(w), St = m.stage ?? null;
+      const listed = k => (m.F?.rows ?? []).filter(r => r && !r.dir && (r.kinds ?? []).some(x => x.k === k)).length, paths = reread.length ? new Set((m.F?.rows ?? []).map(r => r?.path)) : null;
       frames.push({ at: H().clock - T2, seq: m.pic?.seq ?? null, staging: Boolean(m.staging), ran: St ? (St.times ?? []).map(x => x[0]).join(">") : "", label: b ? text(b).trim() || null : null, files: c.files, read: c.read, write: c.write,
-        out: (m.F?.rows ?? []).filter(r => r && (r.dir || !String(r.path).startsWith("src/bus/"))).length, waits: Boolean(m.flow?.lightWaits(m.flow.now).has("src/bus")) });
+        out: (m.F?.rows ?? []).filter(r => r && (r.dir || !String(r.path).startsWith("src/bus/"))).length, waits: Boolean(m.flow?.lightWaits(m.flow.now).has("src/bus")), lr: listed("read"), lw: listed("write"), rr: paths ? reread.filter(q => paths.has(q)).length : 0 });
     };
     for (let i = 0; i < 12; i++) { await w.frame(16); rec(); }
     const L0 = m.L;
     freshIn20 = 0;
-    if (relay) { m.layWas = 1e9; S.setShared("comet.rowlife", 9.5); S.call(w.root, "event", cx => cx.notify()); }
+    if (relay) { m.layWas = 1e9; S.setShared("comet.rowlife", low ? 4 : 9.5); S.call(w.root, "event", cx => cx.notify()); }
     else { m.workWas = 1e9; touches.set("src/zz/one.rs", [H().clock + 20, "write", NV20]); w.core.push(pic20(H().clock + 40, 3, touches)); }
     const done = () => relay ? m.L !== L0 && !m.staging : m.pic?.seq === 3 && !m.staging;
     let scrolled = 0, commitAt = null;
@@ -1527,13 +1539,15 @@ if (on(20)) {
     }
     commitAt = frames.length;
     for (let i = 0; i < 80; i++) { await w.frame(16); rec(); }
-    const judged = relay ? frames.slice(0, commitAt - 1) : frames, held = frames.filter(f => f.staging && f.ran.includes(at)).length;
-    const fits = f => f.label === null || f.files === null || (num(f.label) === num(f.files) - f.out && num(f.read) === num(f.label) - N20 && num(f.write) === num(f.files) - num(f.read));
+    // ((FIX-2Cy6, item 2) Every frame, the RELAY ways' after their commit too; RELAY-LOW's chips each kind's files listed (nvim's
+    // dying by the new Row life).)
+    const judged = frames, held = frames.filter(f => f.staging && f.ran.includes(at)).length, waitedAfter = frames.slice(commitAt).filter(f => f.waits).length;
+    const fits = f => f.label === null || f.files === null || (num(f.label) === num(f.files) - f.out && (low ? num(f.read) === f.lr && num(f.write) === f.lw : num(f.read) === num(f.label) - N20 && num(f.write) === num(f.files) - num(f.read)));
     const off = judged.filter(f => !fits(f)), last = frames.at(-1), lit = frames.some(f => f.staging && !f.waits && f.seq === 2);
-    const what = relay ? "a Row life change relaid out in stages" : `the next picture taken in stages, ${steps * 16} ms of scrolling from its ${at} stage${way.endsWith("long") ? " (rg's light landing before the commit)" : ""}`;
-    judge(scrolled > 0 && held > steps / 2 && off.length === 0 && (relay || (last.label === "3,030" && !last.waits)) && (!way.endsWith("long") || lit) && (!relay || freshIn20 === 0),
-      `20. ${way}: a busy folder of 3,000 whose light waits for rg's 30 new reads, ${what}: in all ${judged.length} frames (${held} drawn while the stage held) its label is the strip's count of its files, the read and write chips rg's and nvim's (${[...new Set(judged.map(f => f.label))].join(" → ")})${relay ? ", nothing counted afresh in the commit's turn" : ""}`,
-      `20. ${way}: a busy folder of 3,000 whose light waits for rg's 30 new reads, ${what} (main.js countsStage: the drawn layout's live counts aren't the staged picture's until its commit): ${off.length} of ${judged.length} frames draw the label otherwise than the strip's count of its files, or the chips otherwise than rg's and nvim's${off.length ? ` (+${off[0].at} ms ${JSON.stringify(off[0])})` : ""}; scrolled ${scrolled}, ${held} frames while the stage held, rg lit before the commit ${lit}${relay ? `, ${freshIn20} counted afresh in the commit's turn (none wanted: the counts stage's)` : ""}, last ${JSON.stringify(last)}`);
+    const what = relay ? `a Row life change${low ? " to 4 s" : ""} relaid out in stages` : `the next picture taken in stages, ${steps * 16} ms of scrolling from its ${at} stage${way.endsWith("long") ? " (rg's light landing before the commit)" : ""}`;
+    judge(scrolled > 0 && held > steps / 2 && off.length === 0 && ((relay && low) ? last.rr === 10 : last.label === "3,030") && !last.waits && (!way.endsWith("long") || lit) && (!relay || (freshIn20 === 0 && (way.endsWith("long") || waitedAfter > 20))),
+      `20. ${way}: a busy folder of 3,000 whose light waits for rg's 30 new reads, ${what}: in all ${judged.length} frames (${held} drawn while the stage held${relay ? `, ${waitedAfter} after its commit while the light waited` : ""}) its label is the strip's count of its files, the read and write chips rg's and nvim's (${[...new Set(judged.map(f => f.label))].join(" → ")})${relay ? ", nothing counted afresh in the commit's turn" : ""}`,
+      `20. ${way}: a busy folder of 3,000 whose light waits for rg's 30 new reads, ${what} (main.js countsStage: the drawn layout's live counts aren't the staged picture's until its commit; (FIX-2Cy6, item 2) a fresh count keeps what was held: tabs.js take's old, main.js counts' holdDue, holdOld): ${off.length} of ${judged.length} frames draw the label otherwise than the strip's count of its files, or the chips otherwise than rg's and nvim's${off.length ? ` (+${off[0].at} ms ${JSON.stringify(off[0])})` : ""}; scrolled ${scrolled}, ${held} frames while the stage held, rg lit before the commit ${lit}${relay ? `, ${freshIn20} counted afresh in the commit's turn (none wanted: the counts stage's), ${waitedAfter} frames after the commit while the light waited` : ""}, last ${JSON.stringify(last)}`);
     noErrors(w);
   }
   MP20.stageCommit = sc0; MP20.relayCommit = rc0;
@@ -1862,6 +1876,91 @@ if (on(26)) {
     `26. a held file's old write running out while rg's light waits: in all ${waiting.length} frames before rg's light the write chip is every file listed (${[...new Set(waiting.map(f => f.write))].join(" → ")}), the read chip 0, the busy label its files listed, and after it too`,
     `26. a held file's old write running out while rg's light waits: the chips judge a held file's old touch by the take's clock, as the rows and the files Inspector do (tabs.js LiveCounts.shown): ${off.length} of ${after.length} frames differ${off.length ? ` (+${off[0].at} ms ${JSON.stringify(off[0])})` : ""}; src/aa lit while waiting ${aaLit}`);
   noErrors(w);
+}
+// ---- 27. (FIX-2Cy6, item 2) the first picture after a return, taken in stages while rows light: its commit keeps what was held
+// (REV-FIX-2Cy5's backstage.mjs scene, its EARLY=300 HOLD=300 FD3=1: a docked pane on the e8 fake core (pictures taken while
+// it's off screen), Busy folders open off, Dead boxes go and gray: 60 lit nvim writes in src/bus; away; 300 ms on, rg's 4 new
+// reads in src/ls/; 800 ms on, rg's 30 new reads into src/bus; back 200 ms on, the drawn layout the first frame back's (its
+// counts taken again as of now outside renders: main.js counts' BACK branch). At once the next picture (nvim's write of
+// src/zz/one.rs, fd's 10 new reads in src/fd/) is taken in stages and he scrolls the tree list for 300 ms from its counts
+// stage: src/ls/'s rows light meanwhile (flowRowsShow describes the files Inspector's held rows, which takes the counts as of
+// now), so its commit's take counts afresh (the clock gone back: LiveCounts.logs). In every frame from the return to 1.4 s
+// after the commit: the busy label is the files listed in src/bus, the strip the files listed, the read chip the files listed
+// with a read, the write chip those with a write, none gray. c7633d40 and 07b961eb: from the commit to rg's light, 448 ms, the
+// busy row 90 beside the strip's 64, the read chip 44 beside 4 reads listed and the write chip 61 before src/zz/one.rs was
+// listed: the fresh count let every held change go.)
+if (on(27)) {
+  const FK = await import("./fakecore.mjs");
+  const MP27 = MAIN.Monitor.prototype, sc27 = MP27.stageCommit;
+  let fresh27 = 0;
+  MP27.stageCommit = function (...a) { const f0 = TABS.COUNTS_LOGS.fresh; try { return sc27.apply(this, a); } finally { fresh27 += TABS.COUNTS_LOGS.fresh - f0; } };
+  const RG27 = "3@1/rg", FD27 = "4@1/fd", num = x => Number(String(x ?? "").replaceAll(",", ""));
+  const wheel = (w, j) => { const el = w.byId("map-scroll"); if (el) w.fire(el, "on_scroll_wheel", { delta: { x: 0, y: j % 2 ? 6 : -6 }, local_position: { x: 200, y: 200 }, position: { x: 300, y: 300 }, modifiers: {}, touch_phase: "moved" }); };
+  for (const dead of ["go", "gray"]) {
+    const SPID = "sp0c9a7e5b2d4f6081a3c5e7d9b1f2a40", FOLD = "/Users/owner/work/hl", C0 = T0 + 600_000;
+    const SP = { id: SPID, index: 1, name: "hl", named: true, folder: FOLD, machine: null, branch: "main", active: true, status: "working", tabs: [{ id: "tb1", index: 1, name: "1", active: true }] };
+    const PANES = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+    const w = await world({ spaces: [SP], start: false, history: 0, props: {}, panes: PANES, claim: false, opened: [SP.id], zoom: 0.75, clock: C0, focused: { space: SP.id, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" },
+      shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: SP.id } }, "comet.show.busy": false, "comet.dead": dead, "comet.rowlife": 10, layout: "ram" } });
+    const core = w.core, series = new Map();
+    core.e8 = true;
+    core.series = { get: k => { let X = series.get(k); if (!X) series.set(k, X = FK.changesSeries([60000, 4])); return X; }, set: (k, v) => series.set(k, v), clear: () => series.clear(), has: k => series.has(k) };
+    const touches = new Map();
+    const pic27 = (Tm, seq) => { const list = [...touches].sort((a, b) => a[1][0] - b[1][0]), of = id => list.filter(([, x]) => x[2] === id);
+      const procs = [[NV, "nvim", 400, "w1:p1"], [RG27, "rg", 500, "w1:p3"], [FD27, "fd", 600, "w1:p4"]].filter(([id]) => of(id).length).map(([id, name, pid, terminal]) => { const l = of(id);
+        return proc(id, name, { pid, terminal, started: T0 - 300_000, at: l.at(-1)[0], trail: l.slice(-200).map(([q, x]) => [q, x[0]]), files: l.map(([q, x]) => [q, 1, x[0]]), places: l.map(([q, x]) => [q, x[1], x[0]]) }); });
+      return { comet: 1, kind: "picture", seq, at: Tm, space: { id: SPID, name: "hl", folder: FOLD }, procs, files: list.map(([q, [t, k, id]]) => ({ path: q, did: k, last: t, score: 1, who: [[id, k, 1, t]] })), outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 }; };
+    const T1 = C0 + 200;
+    for (let i = 0; i < 60; i++) touches.set(`src/bus/f${String(i).padStart(5, "0")}.rs`, [T1 - 3000 + Math.floor(2500 * i / 60), "write", NV]);
+    core.push(pic27(T1, 1));
+    const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
+    let shown = true;
+    const frame = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); if (shown) { S.draw(pane); await S.settle(); } };
+    await frame(); await w.resize(605 * 0.75, 775 * 0.75); await frame(100);
+    const m = pane.monitor;
+    while (w.h.clock < T1 + 3000) await frame(50);
+    shown = false; S.setShared("layout", "comet");
+    const off = w.h.clock;
+    while (w.h.clock < off + 300) await frame(50);
+    for (let i = 0; i < 4; i++) touches.set(`src/ls/k${i}.rs`, [w.h.clock - 20 + i, "read", RG27]);
+    core.push(pic27(w.h.clock, 2)); core.pictures.splice(0, core.pictures.length - 1);
+    while (w.h.clock < off + 800) await frame(100);
+    const T2 = w.h.clock;
+    for (let i = 0; i < 30; i++) touches.set(`src/bus/g${String(i).padStart(3, "0")}.rs`, [T2 - 40 - (29 - i) * 25, "read", RG27]);
+    core.push(pic27(T2, 3)); core.pictures.splice(0, core.pictures.length - 1);
+    while (w.h.clock < off + 1000) await frame(50);
+    shown = true; S.setShared("layout", "ram"); S.call(pane, "event", cx => cx.notify());
+    const back = w.h.clock;
+    await frame(0);
+    const backL = m.L, seq0 = m.pic?.seq;
+    // (The next picture, taken in stages.)
+    m.workWas = 1e9;
+    touches.set("src/zz/one.rs", [w.h.clock + 20, "write", NV]);
+    for (let i = 0; i < 10; i++) touches.set(`src/fd/h${i}.rs`, [w.h.clock - 10 + 2 * i, "read", FD27]);
+    core.push(pic27(w.h.clock + 40, 4));
+    fresh27 = 0;
+    const frames = [], rec = () => {
+      const b = w.byId("busy:src/bus"), c = drawnOf(w), rows = (m.F?.rows ?? []).filter(r => r && !r.dir), W = m.flow?.lightWaits(m.flow.now);
+      frames.push({ at: w.h.clock - back, seq: m.pic?.seq ?? null, staging: Boolean(m.staging), label: b ? text(b).trim() || null : null, files: c.files, read: c.read, write: c.write,
+        bus: rows.filter(r => String(r.path).startsWith("src/bus/")).length, n: rows.length, lr: rows.filter(r => (r.kinds ?? []).some(x => x.k === "read")).length, lw: rows.filter(r => (r.kinds ?? []).some(x => x.k === "write")).length, gray: m.F?.gray?.files ?? 0,
+        wrg: Boolean(W?.has("src/bus")) });
+    };
+    rec();
+    let scrolled = 0;
+    for (let i = 0; i < 400 && !(m.pic?.seq === 4 && !m.staging); i++) {
+      await S.settle(); await S.advance(1); await S.settle(); S.draw(pane); await S.settle(); rec();
+      if (!scrolled && m.staging && (m.stage?.times ?? []).some(x => x[0] === "counts")) for (let j = 0; j < 19; j++) { wheel(w, j); scrolled++; await frame(16); rec(); }
+    }
+    const commitAt = frames.length;
+    for (let i = 0; i < 90; i++) { await frame(16); rec(); }
+    const fits = f => f.gray === 0 && (f.label === null || num(f.label) === f.bus) && (f.files === null || num(f.files) === f.n) && num(f.read ?? 0) === f.lr && num(f.write ?? 0) === f.lw;
+    const offF = frames.filter(f => !fits(f)), after = frames.slice(commitAt), waitedAfter = after.filter(f => f.wrg).length, last = frames.at(-1);
+    judge(m.L !== backL && seq0 === 2 && scrolled > 0 && fresh27 > 0 && waitedAfter > 10 && offF.length === 0 && last.seq === 4 && !last.wrg && last.label === "90" && num(last.read) === 44 && num(last.write) === 61,
+      `27. Dead boxes ${dead}: the first picture after a return taken in stages while src/ls/'s rows light, its commit counting afresh: in all ${frames.length} frames (${waitedAfter} after the commit while rg's light waited) the busy label, the strip and the read and write chips are the files listed (busy ${[...new Set(frames.map(f => f.label))].join(" → ")}, read ${[...new Set(frames.map(f => f.read))].join(" → ")}, write ${[...new Set(frames.map(f => f.write))].join(" → ")})`,
+      `27. Dead boxes ${dead}: the first picture after a return taken in stages while rows light: its commit's fresh count keeps what the counts before held until each row lights (tabs.js take's old, main.js counts' holdDue, holdOld): ${offF.length} of ${frames.length} frames draw the busy label, the strip or the chips otherwise than the files listed${offF.length ? ` (+${offF[0].at} ms ${JSON.stringify(offF[0])})` : ""}; back at seq ${seq0}, scrolled ${scrolled}, the commit counted afresh ${fresh27}, ${waitedAfter} frames after it while rg's light waited, last ${JSON.stringify(last)}`);
+    noErrors(w);
+  }
+  MP27.stageCommit = sc27;
 }
 if (bad.length) assert.fail(bad[0]);
 console.log(`inv2c: ${passed} passed`);

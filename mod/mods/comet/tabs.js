@@ -252,7 +252,12 @@ export class LiveCounts {
     if (!ok) {
       // ((FIX-2Ce, item 1) When the view moved (another set of processes shown), what the view before counted and held, kept
       // for the files whose rows' lights still wait (holdOld, once the flow has taken the layout: main.js counts).)
-      this.old = (this.vk ?? null) !== vk ? { by: this.by, prev: new Map(this.prev) } : null;
+      // ((FIX-2Cy6, item 2; REV-FIX-2Cy5's Medium 3) On any fresh count, not only when the view moved: a staged Row life
+      // change's commit, and the first staged picture after a return whose counts were taken as of now meanwhile (the clock
+      // gone back), counted every held change at once, ahead of its row's light (the busy label 3,030 beside the strip's 3,000
+      // and the read chip 30 for 800 ms; 90 beside 64 for 450 ms). What was held is kept as it was counted, as the files
+      // Inspector keeps its held rows as drawn (main.js filesFollow).)
+      this.old = { by: this.by, prev: new Map(this.prev) };
       this.fresh(pic, now, life, floor, view); this.prev.clear();
     }
     else {
@@ -284,11 +289,11 @@ export class LiveCounts {
    * while these stay as they are: its own prev, which take clears; the records, the heap and the rest shared until fresh()
    * makes its own (it writes none of these). Its life unknown, so take counts afresh whatever it's given. */
   forkFresh() { return Object.assign(Object.create(Object.getPrototypeOf(this)), this, { prev: new Map(this.prev), life: NaN }); }
-  /** ((FIX-2Ce, item 1) After a fresh count for a view that moved (take), the files HOLD names ([path, how]: main.js
-   * countsHold, the paths whose rows' lights still wait) counted as the view before showed them ("old": its count of them,
-   * or the count it held while their lights waited), ((FIX-2Ci, item 2) as their rows draw them ({e, kinds})) or not yet
-   * ("none") until their rows light (shown); the rest as the new view has them. Once: what the view before counted is let
-   * go. */
+  /** ((FIX-2Ce, item 1) After a fresh count for a view that moved ((FIX-2Cy6, item 2) or any other: take), the files HOLD
+   * names ([path, how]: main.js countsHold, the paths whose rows' lights still wait) counted as the view before showed them
+   * ("old": its count of them, or the count it held while their lights waited), ((FIX-2Ci, item 2) as their rows draw them
+   * ({e, kinds})) or not yet ("none") until their rows light (shown); the rest as the new view has them. Once: what the view
+   * before counted is let go. */
   holdOld(hold, now) {
     const O = this.old;
     this.old = null;

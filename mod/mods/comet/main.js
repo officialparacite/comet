@@ -3188,9 +3188,16 @@ export class Monitor {
     if (!c || c.p !== p || c.V !== V || c.L !== L) {
       // (Only when the processes the view shows changed, as LiveCounts then counts afresh (its view key, the lens's pkey): once
       // the flow has taken L (HOLD_DUE, below), with the set the view before showed (HOLD_SD).)
+      // ((FIX-2Cy6, item 2; REV-FIX-2Cy5's Medium 3) Or whenever its take counted afresh (LiveCounts.take keeps what the counts
+      // before held then: C.old, made anew): a staged Row life change's commit, or the first staged picture after a return
+      // whose counts were taken as of now during its stages, let every held change go, counted ahead of its row's light.)
       const vk = L?.lens?.procs ? L.lens.pkey : null, R = L ? this.countsRelit ?? null : null, moved = Boolean(L) && vk !== (this.countsVk ?? null);
       if (L) this.countsRelit = null;
-      this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null) : kindCounts(p, V), took: undefined, shown: null, next: Infinity, holdDue: moved, holdSd: this.countsSet };
+      const C = L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })) : null, o0 = C?.old;
+      const n = C ? C.take(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, R, L.lens?.procs ? L.lens : null) : kindCounts(p, V), afresh = C !== null && C.old !== o0 && C.old !== null;
+      // (What an earlier fresh count kept and no layout's hold took (its layout replaced before the flow took it) let go.)
+      if (C && !moved && !afresh) C.old = null;
+      this.countsFor = { p, V, L, n, took: undefined, shown: null, next: Infinity, holdDue: moved || afresh, holdSd: this.countsSet };
       if (L) { this.countsSet = L.lens?.procs ?? null; this.countsVk = vk; }
     }
     const k = this.countsFor;
