@@ -14,8 +14,8 @@
  [
   "FXW5-2 (item 1) the walk stops at a still bar's row (its end no time: the space's row), as litEnds does (the review's warning; main.js litTints; inv2d 2a at 22) (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "        if (!(at > ref(r))) break;\n",
-  "        if (!(at > ref(r)) || !Number.isFinite(Number(r.ends))) break;\n"
+  "        if (!after(r, at, p)) break;\n",
+  "        if (!after(r, at, p) || !Number.isFinite(Number(r.ends))) break;\n"
  ],
  [
   "FXW5-3 (item 1) two lights at once not told apart by path (tree.js beats: `~` took kiro's read, the layout rg's; main.js litTints; inv2d 2a)",
@@ -72,7 +72,7 @@
   "    if (false && ov !== null && !wait && Number.isFinite(end) && ov.at + lifeMs > end) end = ov.at + lifeMs;\n"
  ],
  [
-  "FXW5-10 (item 1) a staged layout keeps a drawn row whose colour's light moved (tree.js sameButTimes without bt; survives: that row's light can only have moved later by a light the flow kept, which is then its own latest come one in litTints, the same toucher and kind: no tint, so nothing drawn differs) (re-aimed to its line in FIX-2Cw6)",
+  "FXW5-10 (item 1) a staged layout keeps a drawn row whose colour's light moved (tree.js sameButTimes without bt; (FIX-2Cw6, item 4) survives, not shown to be an equivalent, the review's reading kept: no scene here kills it. A kept row's bt moves with its path (bp, compared) the same only when the flow re-lit the same touch (a new touch moves `last`, compared too); that light is on the row's tint list (FIX-2Cw6's litTints walks it up), the newest come one once it comes; while it's on its way the row waits for it (its due) and draws the newest light come under it, as with its bt moved) (re-aimed to its line in FIX-2Cw6)",
   "tree.js",
   "&& o.live === lt.live && o.bt === lt.bt && o.bp === lt.bp && o.bold",
   "&& o.live === lt.live && o.bp === lt.bp && o.bold"

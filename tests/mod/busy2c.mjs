@@ -307,6 +307,7 @@ if (REEL) {
       picW = pic; was.by = by;
     }
     if (F.took !== L || F.first) return;
+    colours5(m, w5.h.clock);
     const tc = Math.max(F.now, Number.isFinite(L.now) ? L.now : -Infinity), life = (L.rowlife ?? 10) * 1000, floor = L.floor ?? -Infinity, lit = m.litFn();
     const lb = [0, 0, 0, 0, 0];
     for (const [p, e] of was.by) {
@@ -324,6 +325,50 @@ if (REEL) {
     if (got[4] !== null) headSeen++;
     for (let j = 0; j < 5; j++) { if (lb[j] > most[j]) most[j] = lb[j]; if (got[j] !== null && got[j] < lb[j]) bad.push([j < 4 ? K5[j] : "live files", got[j], lb[j], Math.round(tc - P0.at)]); }
   }
+  // ((FIX-2Cw6, items 1 and 4; REV-FIX-2Cw5's Low and Nit) And every frame's colours (inv2d colourAt's rule, the review's
+  // judge): each drawn meter of a row lit by a process (not red, a library row's, gray, `/`, nor held as last drawn while its
+  // light waits) and each drawn folder row's own frame in the colour of the toucher of that row's newest light come by the frame
+  // (each entry's newest touch but a deletion by flow.js litOf, the latest under the row, two at once by path, as tree.js beats).
+  // 66c621c0 drew 622 meter- and frame-frames in another toucher's colour over 126 frames of his reel (a folder's colour's
+  // light still on its way, or re-lit at the take after its layout read it), and with the rows' memo blind to their tint 250.)
+  const HU5 = await import(modFile("hues")), LN5 = await import(modFile("lens")), LI5 = await import(modFile("list"));
+  const C5 = { meters: 0, frames: 0, wrong: 0, at: [] };
+  const bg5 = n => { if (!n || typeof n !== "object") return undefined; const o = (n.ops ?? []).find(x => Array.isArray(x) && x[0] === "bg"); if (o) return o[1]; for (const k of n.kidsResolved ?? n.kids ?? []) { const b = bg5(k); if (b !== undefined) return b; } return undefined; };
+  function colours5(m, clock) {
+    const L = m.L, F = m.flow, best = new Map();
+    for (const l of [m.pic?.files, m.pic?.outside]) for (const e of Array.isArray(l) ? l : []) {
+      if (typeof e?.path !== "string" || !Array.isArray(e.who)) continue;
+      let t = -Infinity, id = null;
+      for (const w of e.who) if (Array.isArray(w)) LN5.kindsDone(w, (k, tk) => { if (k !== "gone" && tk > t) { t = tk; id = String(w[0]); } });
+      if (id === null) continue;
+      const lt = F.litOf(e.path, t);
+      if (!(lt <= clock)) continue;
+      for (let q = L.rowOf.get(e.path); q != null; q = L.row.get(q)?.parent ?? null) { const b = best.get(q); if (!b || lt > b.lt || (lt === b.lt && e.path < b.p)) best.set(q, { lt, id, p: e.path }); }
+    }
+    const held = k => Boolean(m.rowsWait?.has?.(k) || m.lookWait?.has?.(k) || m.redWait?.has?.(k));
+    let bad = 0;
+    const all = S.tree(pane5).all;
+    for (const n of all) {
+      const id = S.idOf(n), mm = typeof id === "string" ? /^meter:row:(.*)~list(~-?\d+)?$/.exec(id) : null;
+      if (!mm) continue;
+      const r = L.row.get(mm[1]);
+      if (!r || r.sens || r.sensIn || r.lib || r.gray || r.pinned || held(r.key)) continue;
+      const b = best.get(r.key), pr = b ? LI5.picProc(m.pic, b.id) : null;
+      if (!pr) continue;
+      C5.meters++;
+      if (JSON.stringify(HU5.procColor(pr)) !== JSON.stringify(bg5(n))) bad++;
+    }
+    for (const n of all) {
+      const id = S.idOf(n), key = typeof id === "string" && id.startsWith("row:") ? id.slice(4) : null, r = key === null ? null : L.row.get(key);
+      if (!r || r.kind !== "dir" || r.sens || r.sensIn || r.gray || r.lib || r.pinned || r.self || TD.plainRow(r) || r.id === m.sel || !r.color || held(key)) continue;
+      const ld = (n.kidsResolved ?? n.kids ?? []).find(x => x && typeof x === "object" && S.idOf(x) === `life:${key}`), fr = ld ? (ld.ops ?? []).find(o => Array.isArray(o) && o[0] === "border_color") : null;
+      const b = best.get(key), pr = b ? LI5.picProc(m.pic, b.id) : null;
+      if (!fr || !pr) continue;
+      C5.frames++;
+      if (JSON.stringify(TD.listColors({ ...r, color: HU5.procColor(pr), lib: false }).frame) !== JSON.stringify(fr[1])) bad++;
+    }
+    if (bad) { C5.wrong += bad; C5.at.push(Math.round(clock - P0.at)); }
+  }
   // (Each kind's frames below, its first and its widest.)
   const sayBad = () => { const by = new Map(); for (const b of bad) { const x = by.get(b[0]) ?? { n: 0, first: b, wide: b }; x.n++; if (b[2] - b[1] > x.wide[2] - x.wide[1]) x.wide = b; by.set(b[0], x); } return [...by].map(([k, x]) => `${k}: ${x.n} frames, first ${x.first[1]} for ${x.first[2]} at ${x.first[3]} ms, widest ${x.wide[1]} for ${x.wide[2]} at ${x.wide[3]} ms`).join("; "); };
   await fr5(); await w5.resize(700, 800); await fr5(200);
@@ -339,6 +384,7 @@ if (REEL) {
   if (w5.h.errors.length) throw w5.h.errors[0];
   assert(checked > 100 && chipsSeen === checked && headSeen === checked && most[0] > 0, `(5: ${checked} frames judged, the chips drawn in ${chipsSeen}, the head in ${headSeen}; most untouched living files ${most.join("/")})`);
   assert.equal(bad.length, 0, `5: ${reel} with Busy folders open off: no chip or files Inspector head below the files untouched for 5 s whose kind still lives (688a821d on his reel: ${sayBad()})`);
-  pass(`5: ${reel} (${Math.min(N5, (names ? names.length : Infinity) - 1)} pictures, ${checked} frames, Busy folders open off): each chip and the files Inspector's head at every frame at least the files untouched for 5 s whose kinds still live (at most 👁 ${most[0]}, ✏ ${most[1]}, ✚ ${most[2]}, ✕ ${most[3]}, ${most[4]} files)`);
+  assert(C5.meters > 1000 && C5.frames > 1000 && C5.wrong === 0, `5: ${reel}: ${C5.wrong} of ${C5.meters} meter-frames and ${C5.frames} folder-frames in another colour than the toucher of their row's newest light, in ${C5.at.length} frames${C5.at.length ? ` from +${C5.at[0]} ms` : ""} (66c621c0: 156 in 64 frames of the first 160 pictures, 622 in 126 of 520)`);
+  pass(`5: ${reel} (${Math.min(N5, (names ? names.length : Infinity) - 1)} pictures, ${checked} frames, Busy folders open off): each chip and the files Inspector's head at every frame at least the files untouched for 5 s whose kinds still live, and every one of ${C5.meters} meter-frames and ${C5.frames} folder-frames in the colour of the toucher of its row's newest light (at most 👁 ${most[0]}, ✏ ${most[1]}, ✚ ${most[2]}, ✕ ${most[3]}, ${most[4]} files)`);
 }
 console.log(`busy2c: ${passed} passed`);

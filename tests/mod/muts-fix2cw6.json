@@ -88,5 +88,29 @@
   "main.js",
   "          if (this.pic === a.answer) { if (typeof cx?.timer?.after === \"function\") cx.timer.after(0, () => { throw err; }); this.paceFrom = answered; continue; }\n",
   "\n"
+ ],
+ [
+  "FXW6-15 (item 4) the rows' memo blind to the tint (treedraw.js listRows: a folder's frame keeps its layout's first render's tint while its meter follows the newer light; inv2d's scenes don't reach it, their tint changes coming with a change of the list's places, which makes the memo again: busy2c 5 on his reel kills it, COMET_REEL=<his reel> COMET_SUITE=busy2c.mjs, 250 meter- and frame-frames)",
+  "treedraw.js",
+  "    let at = kept && kept.kinds === kinds && kept.tn === tn ? kept.at : null;\n",
+  "    let at = kept && kept.kinds === kinds ? kept.at : null;\n"
+ ],
+ [
+  "FXW6-16 (item 4) a busy row's hover list framed in its layout's colour, not its tint (list.js pocketEl's colour; inv2d 2j)",
+  "list.js",
+  "this.tintedRow(this.m.L?.row?.get(P.pocket.key))?.color ?? null",
+  "this.m.L?.row?.get(P.pocket.key)?.color ?? null"
+ ],
+ [
+  "FXW6-17 (item 4) the folders' lights left to the renders (main.js warmRows without litTints: inv2d 2f, worked out in a render)",
+  "main.js",
+  "    this.litTints(this.L);\n",
+  "\n"
+ ],
+ [
+  "FXW6-18 (item 4) a light at the same moment as a row's own left out whatever its path again (main.js litTints' AFTER; inv2d 2h again)",
+  "main.js",
+  "return at > ra || (at === ra && typeof rp === \"string\" && p < rp); };",
+  "return at > ra; };"
  ]
 ]

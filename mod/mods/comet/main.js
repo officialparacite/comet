@@ -5702,7 +5702,11 @@ export class Monitor {
       const memo = new Map();
       for (const q of due.keys()) { const c = comeUnder(L, q, same, now, memo), tn = c ? tintOf(c.e.path, c.e, c.t, rowOf.get(c.e.path) ?? q) : null; (base ??= new Map()).set(q, tn); }
     }
-    const ref = r => base !== null && base.has(r.key) ? base.get(r.key)?.at ?? -Infinity : r.bt;
+    // (AFTER: whether light AT of path P beats row R's floor, its base for one waiting, else its colour's own light (bt, its path
+    // bp): the later light, or the first path by name of two at once, as tree.js beats has it. ((FIX-2Cw6, item 4) A light at the
+    // same moment as the row's own was left out whatever its path: inv2d 2h's mix/ in dd's colour for 500 ms while rg's read, lit
+    // at the take at the moment dd's ripple arrived, was its newest light by name.)
+    const after = (r, at, p) => { const b = base !== null && base.has(r.key) ? base.get(r.key) : undefined, ra = b === undefined ? r.bt : b?.at ?? -Infinity, rp = b === undefined ? r.bp : b?.p ?? null; return at > ra || (at === ra && typeof rp === "string" && p < rp); };
     let out = null;
     const listOf = q => { let l = (out ??= new Map()).get(q); if (!l) { out.set(q, l = []); if (due !== null && due.has(q)) l.due = due.get(q); } return l; };
     for (const [p, x] of lit) {
@@ -5711,18 +5715,18 @@ export class Monitor {
       // while a folder waits for its colour's light: the layout read it, so it's under that folder's bt, and it comes before:
       // truth2c 24's burst, eza's b1.txt lit 80 ms before b3.txt, cfg/'s colour, drawn by less's older light meanwhile.)
       const fly = due !== null && x.at > now;
-      if (r0 === undefined || (!(x.at > ref(r0)) && !fly)) continue;
+      if (r0 === undefined || (!after(r0, x.at, p) && !fly)) continue;
       const c = seen(p);
       if (c === null) continue;
       const at = c.at;
-      if (!(at > floor) || (!(at > ref(r0)) && !fly)) continue;
+      if (!(at > floor) || (!after(r0, at, p) && !fly)) continue;
       let tn = null;
       const k0 = { at, p };
       for (let q = key; q != null; q = R.get(q)?.parent ?? null) {
         const r = R.get(q);
         if (!r) break;
         if (r.kind !== "dir") continue;
-        if (!(at > ref(r))) break;
+        if (!after(r, at, p)) break;
         const come = at <= now, l = listOf(q);
         // (Its place: the first that doesn't beat it, by halves.)
         let lo = 0, hi = l.length;
