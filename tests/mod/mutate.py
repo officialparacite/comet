@@ -597,6 +597,9 @@ LIST_SUITES["muts-fix2cx7-ram.json"] = "track2c.mjs"
 # (main.js follow: track2c.mjs 38pf). DOCK-2C3's "a move forgets to write the old space's place" (muts-dock2c-b2.json), FX5A-3,
 # FX5A-6 (muts-fix2cx5-save.json) and TK-59 (muts-track2c.json) re-aimed: their line changed.)
 LIST_SUITES["muts-fix2cx7-pf.json"] = "track2c.mjs"
+# ((FIX-2Cx7, item 5; REV-FIX-2Cx6's Low 6) The layout's copy on its marked space with RAM's Clear under it takes its place again
+# (main.js render: nav.js clearedUnder, follow(cx, true); track2c.mjs 38w2x, RAM_DIR's code).)
+LIST_SUITES["muts-fix2cx7-retake.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

@@ -8016,6 +8016,13 @@ export class Monitor {
     // ((DOCK-2C3, the review of DOCK-2C2's issue 2) A pane's space closed in Herdr while it shows it: the gone state at once;
     // listed again: shown afresh.)
     else if (!this.following && (this.paneLost() || this.paneBack())) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx, true); }); }
+    // ((FIX-2Cx7, item 5; REV-FIX-2Cx6's Low 6, its trial vw2x; the lead's rule: RAM's Clear leaves the space plain) The layout's copy on
+    // its marked space with RAM's Clear under it (nav.js clearedUnder: a Clear it never drew) takes its place again, as a follow does:
+    // a window hidden through RAM's Clear and shown with the mark back on its space never follows (the mark names the space it shows),
+    // so it went on drawing the narrowing the Clear ended, "rg" with its ✕ and rg picked in every frame (the review's probe w2x), and his
+    // next edit there would have written it back. Its first frame back is its old tree (the take runs after the render), the next one
+    // plain. One shared read a render (the place), the layout's copy alone.
+    else if (!this.following && this.form !== "pane" && this.space && !this.space.missing && this.nav.clearedUnder()) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx, true); }); }
     // ((CAP-2C) A note a dock left for this pane (shared comet.note, nav.js docked(): what the one-pane cap closed): said on
     // the hint line once, after this render, and cleared (nav.js takeNote).)
     if (this.form === "pane" && !this.noteTaking && shared(PANE_NOTE)?.pane && shared(PANE_NOTE).pane === this.nav.myPane()) { this.noteTaking = true; cx.timer.after(0, cx => { this.noteTaking = false; this.nav.takeNote(cx); }); }
