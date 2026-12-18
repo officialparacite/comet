@@ -3245,6 +3245,9 @@ export class Monitor {
   countsLaterTake(St) { if (St.countsLater) stageIn(this, St, () => this.counts()); }
   countsStage(St) {
     const L = this.L?.mode === "tree" ? this.L : null, C = this.liveCounts, p = this.pic, c = this.countsFor;
+    // ((FIX-2Cy5, the continuation) Its counts stage has run: a chip's click from now until its commit takes its one turn
+    // (chipClick).)
+    St.countsRan = true;
     St.countsLater = false;
     if (St.copy && L && C && (!c || c.p !== p || c.V !== (this.filters?.last ?? null) || c.L !== L)) {
       if (C.logs(p, L.now, L.rowlife * 1000, logOf(p, this.filters?.health), L.floor, L.lens?.procs ? L.lens : null)) { St.countsLater = true; return; }
@@ -6701,6 +6704,14 @@ export class Monitor {
     // ((POLISH-2Cg, item 4) On a layout drawn on a first frame back the live files are counted as of now (counts), so their
     // clock may be past the layout's.)
     if (!C || C.pic !== pic || (C.now !== L.now && !(BACK_LAYOUTS.has(L) && C.now > L.now))) return false;
+    // ((FIX-2Cy5, the continuation's step 2: item 1 left the drawn live counts the drawn picture's while a stage runs, so a
+    // click after a staged picture's or relayout's counts stage, which took the one-turn path above while LiveCounts held
+    // that stage's picture or clock, took its two turns and the third: the lit chip and the dims in its first frame, its
+    // layout a frame on, its files Inspector's rows, head and the strip's count two frames on (frame 1 drew the click's lens's
+    // tree beside the head's and the strip's counts from before the click: 1,662 beside the read lens's 775). The click's own
+    // counts land at once: its one turn, as before item 1 (St.countsRan: countsStage), every part of its answer in its first
+    // frame.)
+    if (this.stage?.countsRan) return false;
     // ((SHOW-M8, the review of SHOW-M7's finding 2) A staged picture or relayout begun before the click begins again from
     // its visible set with the new chips, as relayout() has it: committed between the two turns with the old chips', it
     // would put their dims and cables back.)

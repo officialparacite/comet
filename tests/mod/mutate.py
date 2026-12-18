@@ -173,6 +173,8 @@ LIST_SUITES["muts-mod2c3.json"] = "rowlife.mjs"
 LIST_SUITES["muts-mem2c.json"] = "soak.mjs"
 # ((FIX-2Cy5, item 1) The counts a staged counts stage leaves to its commit, cut there: SOAK_ONLY=16.)
 LIST_SUITES["muts-fix2cy5-soak.json"] = "soak.mjs"
+# ((FIX-2Cy5, the continuation's step 2) A chip's click after a stage's counts stage: show8 7 and 19.)
+LIST_SUITES["muts-fix2cy5-show8.json"] = "show8.mjs"
 # ((MOD-2C4) The truth check's mod findings: folder rows, a removed folder's ✕, the ripples' order, the binary's words, the
 # chips per kind, Watch's closing line, a folder closed by hand giving way: tests/mod/truth2c.mjs.)
 LIST_SUITES["muts-mod2c4.json"] = "truth2c.mjs"
