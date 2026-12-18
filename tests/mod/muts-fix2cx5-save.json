@@ -18,10 +18,10 @@
   "      const cleared = false;\n"
  ],
  [
-  "FX5A-3 only the forced write held back over such a Clear (7a32d6e0's unforced write: a pick let go since its last write written over the Clear's stamp, the layout back narrowed and tracking T3: 38y3) (re-aimed FIX-2Cx6: its line changed)",
+  "FX5A-3 only the forced write held back over such a Clear (7a32d6e0's unforced write: a pick let go since its last write written over the Clear's stamp, the layout back narrowed and tracking T3: 38y3) (re-aimed FIX-2Cx6: its line changed) (re-aimed FIX-2Cx7: its line changed)",
   "main.js",
-  "      if (this.space && !this.space.missing && id && !cleared && !(this.form !== \"pane\" && panesOn(this.space.id))) { if (this.form !== \"pane\" && placeBare(this.space.id)) this.nav.saved = null; this.nav.save(); }\n",
-  "      if (this.space && !this.space.missing && id && !(this.form !== \"pane\" && panesOn(this.space.id))) { if (this.form !== \"pane\" && placeBare(this.space.id) && !cleared) this.nav.saved = null; this.nav.save(); }\n"
+  "      if (this.space && !this.space.missing && id && !cleared && !panesOn(this.space.id, this.form === \"pane\" ? this.nav.token : null)) { if (this.form !== \"pane\" && placeBare(this.space.id)) this.nav.saved = null; this.nav.save(); }\n",
+  "      if (this.space && !this.space.missing && id && !panesOn(this.space.id, this.form === \"pane\" ? this.nav.token : null)) { if (this.form !== \"pane\" && placeBare(this.space.id) && !cleared) this.nav.saved = null; this.nav.save(); }\n"
  ],
  [
   "FX5A-4 any stamp counts as a Clear under the copy, the one it found as it came too (a pick made after an older Clear not written at a move: 38y4 back unpicked)",
@@ -36,9 +36,9 @@
   ""
  ],
  [
-  "FX5A-6 the layout's place forced at its follow while a pane shows the space too (the views share one narrowing while a pane is open, the place's last writer's: 38f back drawing the layout's own search, not P's) (re-aimed FIX-2Cx6: its line changed)",
+  "FX5A-6 the layout's place forced at its follow while a pane shows the space too (the views share one narrowing while a pane is open, the place's last writer's: 38f back drawing the layout's own search, not P's) (re-aimed FIX-2Cx6: its line changed) (re-aimed FIX-2Cx7: its line changed)",
   "main.js",
-  "&& !cleared && !(this.form !== \"pane\" && panesOn(this.space.id))) {",
+  "&& !cleared && !panesOn(this.space.id, this.form === \"pane\" ? this.nav.token : null)) {",
   "&& !cleared) {"
  ]
 ]

@@ -593,6 +593,10 @@ LIST_SUITES["muts-fix2cx7-bare.json"] = "track2c.mjs"
 # (main.js close: track2c.mjs 38wr). FXQ-19 (muts-fix2cq-track.json), FX6C-4, FX6C-5 (muts-fix2cx6-pane.json) and TK-58
 # (muts-track2c.json, the force gone: y2's and 6b's) re-aimed: their line changed.)
 LIST_SUITES["muts-fix2cx7-ram.json"] = "track2c.mjs"
+# ((FIX-2Cx7, item 4; REV-FIX-2Cx6's Low 5) A pane's follow writes nothing either while another comet pane shows the space it leaves
+# (main.js follow: track2c.mjs 38pf). DOCK-2C3's "a move forgets to write the old space's place" (muts-dock2c-b2.json), FX5A-3,
+# FX5A-6 (muts-fix2cx5-save.json) and TK-59 (muts-track2c.json) re-aimed: their line changed.)
+LIST_SUITES["muts-fix2cx7-pf.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

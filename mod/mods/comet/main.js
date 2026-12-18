@@ -1174,11 +1174,13 @@ export class Monitor {
       // shows the space, as at its end at a switch (close): the save above wrote the layout's own narrowing over the pane's when his pick
       // had changed since the copy's last write (the pick alone isn't written at once), and the layout back drew it (track2c 38fmp).
       // (Its own stays kept for that space in comet.left, layoutWent.) (This part's reading of the rule for the follow; the lead's call
-      // named ← RAM.)
+      // named ← RAM.) ((FIX-2Cx7, item 4; REV-FIX-2Cx6's Low 5, its trial vpf) A pane's follow too (its @ list, its tab) while another
+      // comet pane than its own shows the space it leaves: P1 picking Init wrote its own older narrowing of rift (a pick let go since its
+      // last write) over the "sleep" P2 had written, and the layout back drew rg while P2 drew "sleep" (the review's probe pf).
       const cleared = this.form !== "pane" && Boolean(this.space && !this.space.missing && id) && this.nav.clearedUnder();
       if (this.form !== "pane" && this.space && !this.space.missing && id && id !== this.space.id && !cleared) layoutWent(this.space.id, this.nav.place(), this.trackRaw ?? null);
       if (this.form !== "pane" && !id) leftClosed();
-      if (this.space && !this.space.missing && id && !cleared && !(this.form !== "pane" && panesOn(this.space.id))) { if (this.form !== "pane" && placeBare(this.space.id)) this.nav.saved = null; this.nav.save(); }
+      if (this.space && !this.space.missing && id && !cleared && !panesOn(this.space.id, this.form === "pane" ? this.nav.token : null)) { if (this.form !== "pane" && placeBare(this.space.id)) this.nav.saved = null; this.nav.save(); }
       this.canvas.save();
       // ((PS) To no space: its point dropped by whoever closed that space.) ((CAP-2Cb, the lead's call 2) Or by a cap, which
       // closes no space (an old pane alone in its space's only tab, emptied by comet's or RAM's): this copy lets it go,
