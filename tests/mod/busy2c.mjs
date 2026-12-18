@@ -288,9 +288,9 @@ if (REEL) {
   w5.h.clock = P0.at;
   core5.push(P0);
   const pane5 = S.open(mod.main.default, { dock: "tok1" }); w5.root = pane5;
-  // ((FIX-2Cw7, item 1) BUSY2C_FRAME=ms: drawn that often between the frames judged (Herdr's FRAME_MS, 16: its flow steps with
-  // each frame drawn), as REV-FIX-2Cw6's RV6_FINE; none: drawn at the frames judged alone, as before.)
-  const FRAME5 = Number(process.env.BUSY2C_FRAME ?? 0), fine5 = async ms => { let left = ms ?? 0; if (FRAME5 > 0) while (left > FRAME5) { await S.settle(); await S.advance(FRAME5); left -= FRAME5; await S.settle(); S.draw(pane5); } return left; };
+  // ((FIX-2Cw7, items 1 and 3) Drawn every FRAME_MS (Herdr's frame: its flow steps with each frame drawn) between the frames
+  // judged, as REV-FIX-2Cw6's RV6_FINE (BUSY2C_FRAME=ms another step; 0: drawn at the frames judged alone, as before).)
+  const FRAME5 = Number(process.env.BUSY2C_FRAME ?? (await import(modFile("canvas"))).FRAME_MS), fine5 = async ms => { let left = ms ?? 0; if (FRAME5 > 0) while (left > FRAME5) { await S.settle(); await S.advance(FRAME5); left -= FRAME5; await S.settle(); S.draw(pane5); } return left; };
   const fr5 = async ms => { await S.settle(); await S.advance(await fine5(ms)); await S.settle(); S.draw(pane5); await S.settle(); look(); await S.advance(0); await S.settle(); S.draw(pane5); await S.settle(); look(); };
   const ids5 = () => S.tree(pane5).all, byId5 = id => ids5().find(n => S.idOf(n) === id) ?? null, numOf = n => { const t = String(text(n) ?? "").replace(/[^0-9]/g, ""); return t === "" ? null : Number(t); };
   // (Each path's entry as last seen and when it last changed (the flow's clock at its take; the view's first picture's: never,

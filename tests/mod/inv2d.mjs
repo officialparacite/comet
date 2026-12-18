@@ -417,6 +417,12 @@ const framer = (w, view, frames) => { let L = null, sig = null; const MV = new M
 // that way's first frame).
 const HUm = await import(modFile("hues")), LNm = await import(modFile("lens")), LIm = await import(modFile("list")), TDm = await import(modFile("treedraw"));
 const COLOUR = { way: null, by: new Map() };
+// ((FIX-2Cw7, item 3; REV-FIX-2Cw6's Nit 4) A scene colourAt judges drawn every FRAME_MS (Herdr's frame) between the frames it
+// records (fineTo: the rest of MS to advance then), so the flow steps with each frame drawn and the waits colourAt reads at a
+// frame (main.js rowsWait, as the last render read them) are the flow's of that frame: at the stub's 50 ms draws alone its
+// flow ran up to 323 ms behind the render's clock (REV-FIX-2Cw6's probe).)
+const FRAME_MS = (await import(modFile("canvas"))).FRAME_MS;
+const fineTo = async (view, ms) => { let left = ms ?? 0; while (left > FRAME_MS) { await S.settle(); await S.advance(FRAME_MS); left -= FRAME_MS; await S.settle(); S.draw(view); } return left; };
 const bgIn = n => { if (!n || typeof n !== "object") return undefined; const o = (n.ops ?? []).find(x => Array.isArray(x) && x[0] === "bg"); if (o) return o[1]; for (const k of n.kidsResolved ?? n.kids ?? []) { const b = bgIn(k); if (b !== undefined) return b; } return undefined; };
 function colourAt(view, clock) {
   const m = view.monitor, F = m.flow, L = m.L;
@@ -512,7 +518,7 @@ async function lookJump(split, o = {}) {
   const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
   const look = framer(w, pane, frames);
   let marked = false;
-  const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); if (CUTTING?.St && !marked) { cutMarks(pane.monitor); marked = true; } };
+  const fr = async ms => { await S.settle(); await S.advance(await fineTo(pane, ms)); await S.settle(); S.draw(pane); await S.settle(); look(); if (CUTTING?.St && !marked) { cutMarks(pane.monitor); marked = true; } };
   STAGED = true;
   await fr(); await w.resize(700, 800); await fr(200);
   const passes = [];
@@ -578,7 +584,7 @@ if (on(2, "e")) {
     const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
     const look = framer(w, pane, frames);
     const hot = () => { const m = pane.monitor, r = REC ? m.L?.rows?.find(x => x.kind === "dir" && x.name === "mix") : null; if (r && m.list) { m.list.hot = r; m.mapPart?.light?.set_props?.({ key: m.pk }); } };
-    const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); hot(); S.draw(pane); await S.settle(); look(); };
+    const fr = async ms => { await S.settle(); await S.advance(await fineTo(pane, ms)); await S.settle(); hot(); S.draw(pane); await S.settle(); look(); };
     await fr(); await w.resize(700, 800); await fr(200);
     for (let k = 1; k <= 12; k++) {
       const p = mixPic(k);
@@ -608,7 +614,7 @@ if (on(2, "f")) {
   const look = framer(w, pane, frames), lt0 = MP.litTints;
   // (A mod before FIX-2Cw5 has none: the colours alone are judged, then its lights' work is said missing.)
   if (typeof lt0 === "function") MP.litTints = function (L) { const k0 = this.litTintsFor?.get?.(L), t0 = performance.now(), r = lt0.call(this, L); if (REC && this === pane.monitor && this.litTintsFor?.get?.(L) !== k0 && r) { if (globalThis.__cometHost?.phase === "render") inRender++; const t1 = performance.now(); let most = 0, dup = 0, ahead = 0; for (const l of r.values()) { if (l.length > most) most = l.length; for (let i = 1; i < l.length; i++) if (l[i].at === l[i - 1].at) dup++; } for (const x of this.flow?.lit?.values() ?? []) if (x.at > this.now()) ahead++; LT.push({ ms: t1 - t0, lit: this.flow?.lit?.size ?? 0, ahead, rows: r.size, most, dup }); } return r; };
-  const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); };
+  const fr = async ms => { await S.settle(); await S.advance(await fineTo(pane, ms)); await S.settle(); S.draw(pane); await S.settle(); look(); };
   try {
     await fr(); await w.resize(700, 800); await fr(200);
     for (let k = 1; k <= 8; k++) {
@@ -641,7 +647,7 @@ if (on(2, "g")) {
   const P0 = gen(0), w = await paneWorld(spaceOf(SPL), P0, { values: { "comet.rowlife": 10 } }), frames = [];
   const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
   const look = framer(w, pane, frames);
-  const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); };
+  const fr = async ms => { await S.settle(); await S.advance(await fineTo(pane, ms)); await S.settle(); S.draw(pane); await S.settle(); look(); };
   try {
     await fr(); await w.resize(700, 800); await fr(200);
     for (let k = 1; k <= 10; k++) {
@@ -687,7 +693,7 @@ if (on(2, "h")) {
     const P0 = mixPic(0), w = await paneWorld(spaceOf(SPL), P0, { values: { "comet.rowlife": 10 } }), frames = [];
     const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
     const look = framer(w, pane, frames);
-    const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); };
+    const fr = async ms => { await S.settle(); await S.advance(await fineTo(pane, ms)); await S.settle(); S.draw(pane); await S.settle(); look(); };
     try {
       await fr(); await w.resize(700, 800); await fr(200);
       for (let k = 1; k <= 11; k++) {
@@ -789,7 +795,7 @@ if (on(2, "j")) {
     if (JSON.stringify(LKm.alpha(HUm.procColor(pr), 0.5)) !== JSON.stringify(bc)) pocket.wrong++;
   };
   const open = () => { const m = pane.monitor, r = m.L?.rows?.find(x => x.busy && x.name === "hold"); if (r && m.list && m.list.busyOpen !== r.key) S.call(pane, "event", cx => m.list.busyClick(r, cx)); };
-  const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); open(); S.draw(pane); await S.settle(); look(); lookPocket(); };
+  const fr = async ms => { await S.settle(); await S.advance(await fineTo(pane, ms)); await S.settle(); open(); S.draw(pane); await S.settle(); look(); lookPocket(); };
   try {
     await fr(); await w.resize(700, 800); await fr(200);
     for (let k = 1; k <= 12; k++) {
@@ -817,7 +823,7 @@ if (on(2, "j")) {
 // base: tree.js comeUnder took k2.rs's touch as come) while the fold under it was drawn in rg's look and no ripple had carried
 // k2.rs: 52 of 1,120 meter-frames (w/'s meter 26, its frame 26) in 26 frames from +1,096 ms.
 if (on(2, "k")) {
-  const FRAME = (await import(modFile("canvas"))).FRAME_MS, A4 = T0 + 4 * 500, TA = T0 + 500 - 300, CCP = { ...PROC, id: "cc-2@1", pid: 300, name: "cc", argv: ["cc", "-c"], argc: 2, parent: "k-0@1", running: true, started: T0 - 4000, ended: null, count: 1 };
+  const A4 = T0 + 4 * 500, TA = T0 + 500 - 300, CCP = { ...PROC, id: "cc-2@1", pid: 300, name: "cc", argv: ["cc", "-c"], argc: 2, parent: "k-0@1", running: true, started: T0 - 4000, ended: null, count: 1 };
   const kPic = k => {
     const p = lookPic(k), at = p.at;
     for (let j = 0; j < 45; j++) { const t = T0 - 2000 - j * 3; p.files.push({ path: `w/hold/h${al(j)}.o`, did: "read", last: t, who: [["rg-1@1", "read", 1, t]] }); }
@@ -836,9 +842,9 @@ if (on(2, "k")) {
   const P0 = kPic(0), w = await paneWorld(spaceOf(SPL), P0), frames = [];
   const pane = S.open(mod.main.default, { dock: "tok1" }); w.root = pane;
   const look = framer(w, pane, frames);
-  // (Drawn every frame as Herdr draws (FRAME_MS), so the flow steps with each frame: colourAt reads its waits as the last render did.)
+  // (Every frame drawn and judged, Herdr's FRAME_MS apart.)
   const fr = async ms => { await S.settle(); await S.advance(ms ?? 0); await S.settle(); S.draw(pane); await S.settle(); look(); };
-  const run = async ms => { let left = ms; while (left > FRAME) { await fr(FRAME); left -= FRAME; } await fr(Math.max(0, left)); };
+  const run = async ms => { let left = ms; while (left > FRAME_MS) { await fr(FRAME_MS); left -= FRAME_MS; } await fr(Math.max(0, left)); };
   try {
     await fr(); await w.resize(700, 800); await fr(200);
     for (let k = 1; k <= 8; k++) {
