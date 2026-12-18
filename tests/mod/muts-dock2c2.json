@@ -1,8 +1,8 @@
 [
  ["D2C2-0 (comment only) must survive", "nav.js", "  // ((DOCK-2C2) Space ID in words: Herdr's name for it", "  // ((DOCK-2C2)  Space ID in words: Herdr's name for it"],
- ["D2C2-1 (finding 1) a pane's move onto a tab with a comet pane goes on (the old moved(there))", "nav.js", "if (there && this.form === \"pane\") { m.say(", "if (there && this.form === \"pane\" && false) { m.say("],
- ["D2C2-2 (finding 1) the refusal names the moved pane's own pick", "nav.js", "showing ${this.spaceWord(paneShows(there))}: this pane stays here", "showing ${this.spaceWord(paneShows(record()[this.token]))}: this pane stays here"],
- ["D2C2-3 (finding 1) the layout's Dock where? refused too", "nav.js", "if (there && this.form === \"pane\") { m.say(", "if (there) { m.say("],
+ ["D2C2-1 (finding 1) a pane's move onto a tab with a comet pane goes on (the old moved(there))", "nav.js", "if (there && this.form === \"pane\") { const sh", "if (there && this.form === \"pane\" && false) { const sh"],
+ ["D2C2-2 (finding 1) the refusal names the moved pane's own pick", "nav.js", "const sh = paneShows(there); m.say(", "const sh = paneShows(record()[this.token]); m.say("],
+ ["D2C2-3 (finding 1) the layout's Dock where? refused too", "nav.js", "if (there && this.form === \"pane\") { const sh", "if (there) { const sh"],
  ["S3 (restored, DOCK-2C2 finding 3) a closed record still shows its point", "nav.js", "r && typeof r === \"object\" && r.closed !== true && typeof r.point", "r && typeof r === \"object\" && typeof r.point"],
  ["S22 (restored, DOCK-2C2 finding 3) @ leaves a closed record closed", "nav.js", "    delete next.closed;\n    delete next.back;\n", "    delete next.back;\n"],
  ["D2C2-4 (finding 7) with no pane focused a space's comet pane is passed by: a new tab each press", "nav.js", "      if (P.kind === \"there\") {\n        run(\"pane.focus\", { pane: P.there.pane });", "      if (P.kind === \"there\" && false) {\n        run(\"pane.focus\", { pane: P.there.pane });"],

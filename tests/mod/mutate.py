@@ -665,6 +665,12 @@ LIST_SUITES["muts-fix2cv-capoff.json"] = "fix2cv.mjs"
 # ((FIX-2Cv8, item 3; REV-FIX-2Cv7's Nit 3) "… › Follow" hovered on a list that fits offers no click (main.js treeFollowHint):
 # fix2cv.mjs (FIX2CV_ONLY=followfits). muts-r2fe.json's comment-only control re-aimed at the note it moved.)
 LIST_SUITES["muts-fix2cv-followfits.json"] = "fix2cv.mjs"
+# ((FIX-2Cv8, item 4; REV-FIX-2Cv7's Nit 4) The notes it named that say how something stands end when that changes (main.js
+# clearHistory's "Nothing in the history to clear", rejoin's "comet couldn't draw the spaces together"; nav.js moveTo's "The
+# monitor is in X › Y already" and "X › Y has a comet already, showing …"): fix2cv.mjs (FIX2CV_ONLY=standing). rejoin's note
+# and "The monitor is in X › Y already" have no drawn check (no scene here changes their state), so no entry for them.
+# D2C2-1..3 (muts-dock2c2.json) re-aimed at the line it moved.)
+LIST_SUITES["muts-fix2cv-standing.json"] = "fix2cv.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

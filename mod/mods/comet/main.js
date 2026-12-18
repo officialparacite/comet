@@ -3006,7 +3006,9 @@ export class Monitor {
   rejoin(cx) {
     const raw = this.rawPic;
     if (!raw || this.closed || this.state !== "ok" || raw.space?.id !== this.space?.id) return;
-    this.takeSoon(raw, cx, 0, 0, err => this.say(`comet couldn't draw the spaces together (${shown(`${err?.message ?? err}`)})`, cx));
+    // ((FIX-2Cv8, item 4) Ended by the next picture drawn (the spaces drawn together, or one taken out), as its twin "couldn't
+    // draw comet-core's newest picture" is.)
+    this.takeSoon(raw, cx, 0, 0, err => { const P = this.pic; this.say(`comet couldn't draw the spaces together (${shown(`${err?.message ?? err}`)})`, cx, () => this.pic === P); });
   }
   // What the background polls follow: the tabs, the space shown, the spaces added.
   pollKey() { return JSON.stringify([this.space?.id ?? null, this.joinedNow(), this.histListens(), tabsShow(this.form, this.winW) || this.joinedNow().length ? this.tabsNow().map(t => t.id) : []]); }
@@ -6603,7 +6605,10 @@ export class Monitor {
     const had = this.histView().clear(this.histSpaces(), this.now());
     if (typeof this.clearGray === "function") this.clearGray(cx);
     this.histScroll = { procs: null, files: null };
-    this.say(had ? "History cleared: both Inspectors' and the tree's gray rows; from now on only new things show" : "Nothing in the history to clear", cx);
+    // ((FIX-2Cv8, item 4; REV-FIX-2Cv7's Nit 4) "Nothing in the history to clear" says how the history stands, so it ends when
+    // something comes into it (a process ending within its 6 s puts gray rows there and lights the 🧹 under the note), as
+    // the other notes about a state do; what the click did ("History cleared: …") keeps its 6 s.)
+    this.say(had ? "History cleared: both Inspectors' and the tree's gray rows; from now on only new things show" : "Nothing in the history to clear", cx, had ? null : () => !this.histAny());
     if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
     this.nest?.set_props({ key: this.pk });
   }

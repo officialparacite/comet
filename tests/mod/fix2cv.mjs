@@ -179,10 +179,16 @@
 //          in a docked pane at 540, 565, 754 and 900 px and in the layout at 1512 px; on a list longer than the pane its
 //          words still offer "stop following". (ea40ade5: "Follow is on: the list scrolls to keep …" and "click  stop
 //          following" at every width.)
+//   standing (the review's Nit 4) The notes it named that say how something stands end when that changes, as the others do
+//          (main.js clearHistory, rejoin; nav.js moveTo): the 🧹 clicked with nothing in the history ("Nothing in the
+//          history to clear"), then nvim ends 1 s on and its rows go gray in the history: the note not drawn from 200 ms
+//          after the history holds them, by the drawn text; (comet) a pane's move refused onto api › server, whose comet
+//          pane shows web, then that pane pointed at rift: "… has a comet already, showing web …" not drawn from 200 ms
+//          after. (ea40ade5: each drawn its whole 6 s.)
 // Run: node tests/mod/fix2cv.mjs   (FIX2CV_ONLY=note,…: some sections)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, S, loadMod, text, riftSpace, modFile, herdrDrawsAll, op, opv } from "./harness.mjs";
+import { world, S, loadMod, text, riftSpace, modFile, herdrDrawsAll, op, opv, picture, RIFT as RIFT_ID } from "./harness.mjs";
 
 // (Every world draws only what Herdr draws: stub.mjs drawnNow.)
 herdrDrawsAll();
@@ -2759,6 +2765,68 @@ if (on("followfits")) {
   for (const x of seen) console.log(`(followfits) ${x.px} px: ${JSON.stringify(x.bar)}${x.off.length ? `; off: ${x.off.join("; ")}` : ""}`);
   assert.deepEqual(seen.filter(x => x.off.length).map(x => `${x.px} px: ${x.off.join("; ")}`), [], `(followfits) "\u2026 \u203a Follow" hovered on a list that fits: the hint bar draws ${JSON.stringify(WORDS)} whole and nothing else (no click words), and its click keeps Follow on`);
   pass(`(followfits) "\u2026 \u203a Follow" hovered on a list that fits, at 540, 565, 754 and 900 px docked and 1512 px in the layout: "${WORDS}" whole and no click words; its click keeps Follow on; on a list longer than the pane its words offer "stop following"`);
+}
+
+// ---- standing: a note about how something stands ends when it changes (REV-FIX-2Cv7's Nit 4) ----
+// (Comet's layout, History on: nvim running with a write of src/a.rs; the 🧹 clicked with nothing in the history; nvim ends
+// in a picture 1 s on. Every frame 100 ms apart for the note's 6 s and more: whether "Nothing in the history to clear" is
+// drawn, and from when the history holds something (main.js histAny: its gray rows, the 🧹 lit).)
+if (on("standing")) {
+  const NOTE = "Nothing in the history to clear", NOTE_MS = main.NOTE_MS, off = [];
+  const w = await layoutOn(), m = w.monitor(), T = H().clock, pl = [["src/a.rs", "write", T - 400]];
+  w.core.push(picOf(1, T, [procOf("nv-1@1", 400, "nvim", null, T - 60_000, null, pl, T)]));
+  for (let i = 0; i < 30; i++) await w.frame(50);
+  noErrors(w);
+  if (m.histAny()) off.push("(the scene) the history not empty before the click");
+  S.call(w.root, "event", cx => m.clearHistory(cx)); await w.frame(0);
+  const said = m.note?.text ?? null, t0 = H().clock;
+  if (said !== NOTE) off.push(`(the scene) the note ${JSON.stringify(said)}`);
+  let change = null, ended = false;
+  const F = [];
+  while (H().clock - t0 < NOTE_MS + 500) {
+    if (!ended && H().clock - t0 >= 1000) { const E = H().clock; w.core.push(picOf(2, E, [procOf("nv-1@1", 400, "nvim", null, T - 60_000, E - 20, pl, E)])); ended = true; }
+    const t = await w.frame(100);
+    if (change === null && m.histAny()) change = H().clock - t0;
+    F.push({ ms: H().clock - t0, on: (text(w.byId("hint-text", t)) ?? "") === NOTE });
+  }
+  noErrors(w);
+  if (change === null || change >= NOTE_MS - 1000) off.push(`(the scene) the history holding something at ${change} ms after the note`);
+  if (!F.some(f => change !== null && f.ms < change && f.on)) off.push("(the scene) the note never drawn before the history held something");
+  const late = F.filter(f => change !== null && f.ms >= change + 200 && f.on);
+  for (const f of late.slice(0, 3)) off.push(`"${NOTE}" drawn at ${f.ms} ms, the history holding something from ${change} ms`);
+  console.log(`(standing) (history) the 🧹 with nothing in the history: "${said}" said; nvim's rows in the history from ${change} ms; the note drawn ${F.filter(f => f.on).length} frames, ${late.length} of them from 200 ms after that`);
+  // ((comet) dock2c2's refused move: a pane showing api moved onto api › server, whose comet pane shows web: "api › server has
+  // a comet already, showing web: this pane stays here (one comet a tab)"; 1 s on that pane is pointed at rift (its own pick,
+  // comet.panes): the note not drawn from 200 ms after, by the drawn text.)
+  {
+    const TABS = [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }];
+    const API = riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api", tabs: [{ id: "tb7", index: 1, name: "server", active: true }] });
+    const WEB = riftSpace({ id: "sp3", name: "web", active: false, folder: "/Users/owner/web", tabs: [{ id: "tb8", index: 1, name: "1", active: true }] });
+    const term = (pane, tab) => ({ pane, terminal: `t${pane.slice(1)}`, tab, title: "zsh", name: null, focused: true, zoomed: false });
+    const cpane = (pane, tab) => ({ pane, terminal: null, mod: "comet", tab, title: "comet", name: null, focused: false, zoomed: false });
+    const rec = { tok1: { pane: "p50", beside: "p1", point: "sp2" }, tok2: { pane: "p71", beside: "p70", point: "sp3" } };
+    const w = await world({ spaces: [riftSpace({ tabs: TABS }), API, WEB], pics: [picture("families")], props: { dock: "tok1" }, panes: [term("p1", "tb1"), cpane("p50", "tb1"), term("p70", "tb7"), cpane("p71", "tb7")],
+      focused: { space: RIFT_ID, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, claim: false, size: [900, 700], opened: ["sp2"], shared: { "comet.panes": rec } });
+    await w.frame(600);
+    const m2 = w.monitor(), NOTE2 = "api \u203a server has a comet already, showing web: this pane stays here (one comet a tab)";
+    if (m2.space?.id !== "sp2") off.push(`(the scene) (comet) the pane shows ${m2.space?.id}, not api`);
+    S.call(w.root, "event", cx => m2.nav.moveTo({ kind: "tab", tab: "tb7", space: "sp2", spaceName: "api", label: "server" }, cx)); await w.frame(0);
+    const said2 = m2.note?.text ?? null, s0 = H().clock, G = [];
+    if (said2 !== NOTE2) off.push(`(the scene) (comet) the note ${JSON.stringify(said2)}`);
+    let moved = null;
+    while (H().clock - s0 < NOTE_MS + 500) {
+      if (moved === null && H().clock - s0 >= 1000) { S.call(w.root, "event", () => S.setShared("comet.panes", { ...rec, tok2: { ...rec.tok2, point: RIFT_ID } })); moved = H().clock - s0; }
+      const t = await w.frame(100);
+      G.push({ ms: H().clock - s0, on: (text(w.byId("hint-text", t)) ?? "") === NOTE2 });
+    }
+    noErrors(w);
+    if (!G.some(g => g.ms < moved && g.on)) off.push("(the scene) (comet) the note never drawn before that pane's pick");
+    const late2 = G.filter(g => g.ms >= moved + 200 && g.on);
+    for (const g of late2.slice(0, 3)) off.push(`(comet) "${NOTE2}" drawn at ${g.ms} ms, that pane pointed at rift at ${moved} ms`);
+    console.log(`(standing) (comet) "${said2}" said; that pane pointed at rift at ${moved} ms; the note drawn ${G.filter(g => g.on).length} frames, ${late2.length} of them from 200 ms after that`);
+  }
+  assert.deepEqual(off, [], `(standing) a note about how something stands ends when that changes: "${NOTE}" when something comes into the history, "api \u203a server has a comet already, showing web …" when that pane shows another space`);
+  pass(`(standing) (history) "${NOTE}" said at the 🧹, nvim ending 1 s on: not drawn from 200 ms after its rows came into the history; (comet) "api \u203a server has a comet already, showing web …" not drawn from 200 ms after that pane showed rift`);
 }
 
 console.log(`ALL ${passed} PASS`);

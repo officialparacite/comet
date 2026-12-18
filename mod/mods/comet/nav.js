@@ -1711,7 +1711,9 @@ export class Nav {
     const m = this.m;
     if (this.docking) return;
     const before = panes() ?? [], now = new Set(before.map(p => p.pane)), mine = this.myPane(), tabOf = id => before.find(p => p.pane === id)?.tab;
-    if (it.kind === "tab" && mine && tabOf(mine) === it.tab) { m.say(`The monitor is in ${it.spaceName} › ${it.label} already`, cx); return; }
+    // ((FIX-2Cv8, item 4; REV-FIX-2Cv7's Nit 4) Words about where the monitor is end when it's no longer there (moved by Herdr's
+    // dots or another copy), as "X is the marked space already" ends with the mark.)
+    if (it.kind === "tab" && mine && tabOf(mine) === it.tab) { m.say(`The monitor is in ${it.spaceName} › ${it.label} already`, cx, () => { const p = this.myPane(); return Boolean(p) && (panes() ?? []).find(x => x.pane === p)?.tab === it.tab; }); return; }
     const rec = record(), keep = {};
     for (const [t, r] of Object.entries(rec)) if (r && typeof r === "object" && now.has(r.pane)) keep[t] = r;
     if (JSON.stringify(keep) !== JSON.stringify(rec)) setShared(PANES, keep);
@@ -1728,7 +1730,8 @@ export class Nav {
         const there = Object.values(keep).find(r => r.pane !== mine && tabOf(r.pane) === it.tab);
         // ((DOCK-2C2, the lead's call on the review's finding 1) A pane's move onto a tab with a comet pane already is
         // refused: neither pane's pick is dropped (one comet a tab until round 3's tabs), this one stays where it is.)
-        if (there && this.form === "pane") { m.say(`${it.spaceName} \u203a ${it.label} has a comet already, showing ${this.spaceWord(paneShows(there))}: this pane stays here (one comet a tab)`, cx); return; }
+        // ((FIX-2Cv8, item 4) Ended when that tab's comet goes or shows another space.)
+        if (there && this.form === "pane") { const sh = paneShows(there); m.say(`${it.spaceName} \u203a ${it.label} has a comet already, showing ${this.spaceWord(sh)}: this pane stays here (one comet a tab)`, cx, () => (panes() ?? []).some(p => p.pane === there.pane && p.tab === it.tab) && Object.values(record()).some(r => r && typeof r === "object" && r.pane === there.pane && paneShows(r) === sh)); return; }
         if (there) { this.moved(there.pane, null, cx, true); return; }
         const list = before.filter(p => p.tab === it.tab && p.pane !== mine);
         const at = list.find(p => p.terminal && p.focused) ?? list.find(p => p.terminal) ?? list[0];
