@@ -110,6 +110,11 @@
 //    first picture after a return taken in stages while rows light: a staged commit that counts afresh keeps what was held,
 //    every counting part the files listed in every frame (c7633d40: the busy label 3,030 beside the strip's 3,000, or 90
 //    beside 64, the read chip counting held reads, until the rows' lights).)
+// ((FIX-2Cy6, item 3; REV-FIX-2Cy5's issue 5, for the merge with fixs) 20's RELAY-LOW-LONG and RELAY-FIXS-LONG: a Row life
+//    change held by his scroll while other rows light, the second with fixs's in-place writes on the held entries planted: the
+//    counts stage's copy shares none with the drawn counts, and its commit holds what the drawn counts hold then; every
+//    counting part the files listed in every frame (c7633d40: the write chip 10 below the files listed while the stage held;
+//    item 2's commit: the commit's frame the read chip 0 and the label 377 beside rg's 40 reads listed).)
 //   node tests/mod/inv2c.mjs        (COMET_MOD=<a mod folder>; INV2C_FILES, INV2C_AWAY; INV2C_ONLY=1,3; COMET_REEL=<his
 //   pictures>, INV2C_LEAVE, INV2C_REEL_SPELLS)
 process.env.TZ = "UTC";
@@ -1489,6 +1494,15 @@ if (on(19)) {
 // picture in place, so foldOf found another picture's counts and dropped the waiting rule: the label 3,030 beside the strip's
 // 3,000 and the read chip's 0 until the commit; with the light landing meanwhile, the chips moved on from the staged take
 // and counted its new write at the commit, ahead of its light.)
+// ((FIX-2Cy6, item 3; REV-FIX-2Cy5's issue 5) RELAY-LOW-LONG: RELAY-LOW's change held 1.2 s by his scroll, nvim also writing
+// again 5 files of src/cc/ it wrote before (their rows light 200 ms into the hold, so the drawn counts are worked out again
+// while rg's light still waits, which then lands while the stage holds); RELAY-FIXS-LONG: the same with fixs's in-place writes
+// planted on the entries the counts stage's copy begins its take with (main.js countsStage: LiveCounts.forkFresh; fixs's rule
+// path marks them loose and reads their ends again by the new Row life, holdRule). Every frame judged as RELAY-LOW's. c7633d40
+// shared those entries with the drawn counts: from src/cc's light the write chip 10 below the files listed, nvim's held
+// rewrites read dead by the staged Row life. Item 2's commit kept what the drawn counts held as of the counts stage: in the
+// commit's frame (its flow taken as of the stage's begin: rg's light waits again) the read chip 0 and the label 377 beside
+// rg's 40 reads listed.)
 if (on(20)) {
   const NV20 = NV, RG20 = "3@1/rg", N20 = 3000;
   const pic20 = (T, seq, touches) => {
@@ -1502,13 +1516,16 @@ if (on(20)) {
   let freshIn20 = 0;
   const inCommit = f => function (...a) { const f0 = TABS.COUNTS_LOGS.fresh; try { return f.apply(this, a); } finally { freshIn20 += TABS.COUNTS_LOGS.fresh - f0; } };
   MP20.stageCommit = inCommit(sc0); MP20.relayCommit = inCommit(rc0);
-  for (const way of ["go", "gray", "go-long", "gray-long", "relay", "relay-long", "relay-low"]) {
-    const gray = way.startsWith("gray"), relay = way.startsWith("relay"), low = way === "relay-low", steps = way.endsWith("long") ? 75 : 19, at = gray ? "files" : "counts";
+  for (const way of ["go", "gray", "go-long", "gray-long", "relay", "relay-long", "relay-low", "relay-low-long", "relay-fixs-long"]) {
+    const gray = way.startsWith("gray"), relay = way.startsWith("relay"), fixs = way === "relay-fixs-long", cc = fixs || way === "relay-low-long", low = way === "relay-low" || cc, steps = way.endsWith("long") ? 75 : 19, at = gray ? "files" : "counts";
     const w = await world({ pics: [], history: "off", size: [900, 700], props: { dock: "tokR" }, panes: [TERM, PANE_R], shared: { "comet.panes": { tokR: { pane: "pR", beside: null, point: RIFT } }, "comet.show.busy": false, "comet.dead": gray ? "gray" : "go", layout: "ram" } });
     const m = w.monitor();
     await w.frame(100);
     const T1 = H().clock + 50, touches = new Map();
     for (let i = 0; i < N20; i++) touches.set(`src/bus/f${String(i).padStart(5, "0")}.rs`, [T1 - 3000 + Math.floor(2500 * i / N20), "write", NV20]);
+    // ((FIX-2Cy6, item 3) RELAY-LOW-LONG, RELAY-FIXS-LONG: nvim's 5 files in src/cc/, written again in the next picture.)
+    const ccs = cc ? Array.from({ length: 5 }, (_, i) => `src/cc/c${i}.rs`) : [];
+    for (const [i, q] of ccs.entries()) touches.set(q, [T1 - 200 + 10 * i, "write", NV20]);
     w.core.push(pic20(T1, 1, touches));
     for (let t = 0; t < 3000; t += 50) await w.frame(50);
     const T2 = H().clock + 50;
@@ -1519,16 +1536,26 @@ if (on(20)) {
     // and so by every count; listed as rg's reads after it.)
     const reread = low ? Array.from({ length: 10 }, (_, i) => `src/bus/f${String(i).padStart(5, "0")}.rs`) : [];
     for (const [i, q] of reread.entries()) touches.set(q, [T2 - 500 + 10 * i, "read", RG20]);
+    for (const [i, q] of ccs.entries()) touches.set(q, [T2 - 900 + 5 * i, "write", NV20]);
     w.core.push(pic20(T2, 2, touches));
     const frames = [], rec = () => {
       const b = w.byId("busy:src/bus"), c = drawnOf(w), St = m.stage ?? null;
       const listed = k => (m.F?.rows ?? []).filter(r => r && !r.dir && (r.kinds ?? []).some(x => x.k === k)).length, paths = reread.length ? new Set((m.F?.rows ?? []).map(r => r?.path)) : null;
       frames.push({ at: H().clock - T2, seq: m.pic?.seq ?? null, staging: Boolean(m.staging), ran: St ? (St.times ?? []).map(x => x[0]).join(">") : "", label: b ? text(b).trim() || null : null, files: c.files, read: c.read, write: c.write,
-        out: (m.F?.rows ?? []).filter(r => r && (r.dir || !String(r.path).startsWith("src/bus/"))).length, waits: Boolean(m.flow?.lightWaits(m.flow.now).has("src/bus")), lr: listed("read"), lw: listed("write"), rr: paths ? reread.filter(q => paths.has(q)).length : 0 });
+        out: (m.F?.rows ?? []).filter(r => r && (r.dir || !String(r.path).startsWith("src/bus/"))).length, waits: Boolean(m.flow?.lightWaits(m.flow.now).has("src/bus")), lr: listed("read"), lw: listed("write"), rr: paths ? reread.filter(q => paths.has(q)).length : 0,
+        cc: ccs.length ? [...(m.flow?.lightWaits(m.flow.now)?.keys() ?? [])].filter(k => String(k).startsWith("src/cc/")).length : 0 });
     };
     for (let i = 0; i < 12; i++) { await w.frame(16); rec(); }
     const L0 = m.L;
     freshIn20 = 0;
+    // ((FIX-2Cy6, item 3) RELAY-FIXS-LONG: fixs's in-place writes on the entries the copy's take begins with (its life NaN).)
+    const CP20 = TABS.LiveCounts.prototype, take20 = CP20.take;
+    let planted = 0;
+    if (fixs) CP20.take = function (pic, now, life, log, floor, relit, nv) {
+      const held = Number.isNaN(this.life) ? [...this.prev.values()] : null, r = take20.call(this, pic, now, life, log, floor, relit, nv);
+      if (held) { const E = [0, 0, 0, 0, 0], lit = this.litFn(); for (const x of held) { x.loose = true; if (x.ends !== null && x.e) { TABS.kindEnds(x.e, life, E, floor, lit); const ends = x.ends.slice(); for (let j = 0; j < 5; j++) if (ends[j] > -Infinity) ends[j] = E[j]; x.ends = ends; planted++; } } }
+      return r;
+    };
     if (relay) { m.layWas = 1e9; S.setShared("comet.rowlife", low ? 4 : 9.5); S.call(w.root, "event", cx => cx.notify()); }
     else { m.workWas = 1e9; touches.set("src/zz/one.rs", [H().clock + 20, "write", NV20]); w.core.push(pic20(H().clock + 40, 3, touches)); }
     const done = () => relay ? m.L !== L0 && !m.staging : m.pic?.seq === 3 && !m.staging;
@@ -1539,15 +1566,18 @@ if (on(20)) {
     }
     commitAt = frames.length;
     for (let i = 0; i < 80; i++) { await w.frame(16); rec(); }
+    CP20.take = take20;
+    // ((FIX-2Cy6, item 3) RELAY-LOW-LONG, RELAY-FIXS-LONG: src/cc/'s rows lit while the stage held, rg's light still waiting.)
+    const ccLit = !cc || (frames.some(f => f.staging && f.ran.includes("counts") && f.cc > 0) && frames.some(f => f.staging && f.ran.includes("counts") && f.waits && f.cc === 0));
     // ((FIX-2Cy6, item 2) Every frame, the RELAY ways' after their commit too; RELAY-LOW's chips each kind's files listed (nvim's
     // dying by the new Row life).)
     const judged = frames, held = frames.filter(f => f.staging && f.ran.includes(at)).length, waitedAfter = frames.slice(commitAt).filter(f => f.waits).length;
     const fits = f => f.label === null || f.files === null || (num(f.label) === num(f.files) - f.out && (low ? num(f.read) === f.lr && num(f.write) === f.lw : num(f.read) === num(f.label) - N20 && num(f.write) === num(f.files) - num(f.read)));
     const off = judged.filter(f => !fits(f)), last = frames.at(-1), lit = frames.some(f => f.staging && !f.waits && f.seq === 2);
     const what = relay ? `a Row life change${low ? " to 4 s" : ""} relaid out in stages` : `the next picture taken in stages, ${steps * 16} ms of scrolling from its ${at} stage${way.endsWith("long") ? " (rg's light landing before the commit)" : ""}`;
-    judge(scrolled > 0 && held > steps / 2 && off.length === 0 && ((relay && low) ? last.rr === 10 : last.label === "3,030") && !last.waits && (!way.endsWith("long") || lit) && (!relay || (freshIn20 === 0 && (way.endsWith("long") || waitedAfter > 20))),
+    judge(scrolled > 0 && held > steps / 2 && off.length === 0 && ((relay && low) ? last.rr === 10 : last.label === "3,030") && !last.waits && (!way.endsWith("long") || lit) && ccLit && (!fixs || planted > 0) && (!relay || (freshIn20 === 0 && (way.endsWith("long") || waitedAfter > 20))),
       `20. ${way}: a busy folder of 3,000 whose light waits for rg's 30 new reads, ${what}: in all ${judged.length} frames (${held} drawn while the stage held${relay ? `, ${waitedAfter} after its commit while the light waited` : ""}) its label is the strip's count of its files, the read and write chips rg's and nvim's (${[...new Set(judged.map(f => f.label))].join(" → ")})${relay ? ", nothing counted afresh in the commit's turn" : ""}`,
-      `20. ${way}: a busy folder of 3,000 whose light waits for rg's 30 new reads, ${what} (main.js countsStage: the drawn layout's live counts aren't the staged picture's until its commit; (FIX-2Cy6, item 2) a fresh count keeps what was held: tabs.js take's old, main.js counts' holdDue, holdOld): ${off.length} of ${judged.length} frames draw the label otherwise than the strip's count of its files, or the chips otherwise than rg's and nvim's${off.length ? ` (+${off[0].at} ms ${JSON.stringify(off[0])})` : ""}; scrolled ${scrolled}, ${held} frames while the stage held, rg lit before the commit ${lit}${relay ? `, ${freshIn20} counted afresh in the commit's turn (none wanted: the counts stage's), ${waitedAfter} frames after the commit while the light waited` : ""}, last ${JSON.stringify(last)}`);
+      `20. ${way}: a busy folder of 3,000 whose light waits for rg's 30 new reads, ${what} (main.js countsStage: the drawn layout's live counts aren't the staged picture's until its commit; (FIX-2Cy6, item 2) a fresh count keeps what was held: tabs.js take's old, main.js counts' holdDue, holdOld): ${off.length} of ${judged.length} frames draw the label otherwise than the strip's count of its files, or the chips otherwise than rg's and nvim's${off.length ? ` (+${off[0].at} ms ${JSON.stringify(off[0])})` : ""}; scrolled ${scrolled}, ${held} frames while the stage held, rg lit before the commit ${lit}${relay ? `, ${freshIn20} counted afresh in the commit's turn (none wanted: the counts stage's), ${waitedAfter} frames after the commit while the light waited` : ""}${cc ? `, src/cc lit while the stage held ${ccLit} (tabs.js forkFresh: each held entry copied; take's old the drawn counts' at the commit)` : ""}${fixs ? `, fixs's writes planted on ${planted} held entries` : ""}, last ${JSON.stringify(last)}`);
     noErrors(w);
   }
   MP20.stageCommit = sc0; MP20.relayCommit = rc0;

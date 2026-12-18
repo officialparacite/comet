@@ -24,10 +24,10 @@
   ""
  ],
  [
-  "FX5-4 item 1: the copy to count afresh in shares the drawn counts' prev (its take clears it)",
+  "FX5-4 item 1: the copy to count afresh in shares the drawn counts' prev (its take clears it) (re-aimed FIX-2Cy6, item 3: its line changed)",
   "tabs.js",
-  "{ prev: new Map(this.prev), life: NaN }",
-  "{ life: NaN }"
+  "{ prev, life: NaN, src: this }",
+  "{ prev: this.prev, life: NaN, src: this }"
  ],
  [
   "FX5-5 item 1: filesNotLive takes the counts inside a stage (07b961eb: with Dead boxes gray the files stage took the drawn layout's live counts for the staged picture)",

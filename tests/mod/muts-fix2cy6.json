@@ -6,15 +6,33 @@
   "      // ((FIX-2Cy6, item 2; REV-FIX-2Cy5's Medium 3) On every fresh count, not only when the view moved: a staged Row life\n"
  ],
  [
-  "FX6-11 item 2: a fresh count keeps what was held only when the view moved (c7633d40: a staged Row life change's commit, or the first staged picture after a return, lets every held change go: the busy label 3,030 beside the strip's 3,000, 90 beside 64)",
+  "FX6-11 item 2: a fresh count keeps what was held only when the view moved (c7633d40: a staged Row life change's commit, or the first staged picture after a return, lets every held change go: the busy label 3,030 beside the strip's 3,000, 90 beside 64) (re-aimed FIX-2Cy6, item 3: its line changed)",
   "tabs.js",
-  "      this.old = { by: this.by, prev: new Map(this.prev) };\n",
-  "      this.old = (this.vk ?? null) !== vk ? { by: this.by, prev: new Map(this.prev) } : null;\n"
+  "      this.old = src !== null ? { by: src.by, prev: src.prev } : { by: this.by, prev: new Map(this.prev) };\n",
+  "      this.old = (this.vk ?? null) !== vk ? (src !== null ? { by: src.by, prev: src.prev } : { by: this.by, prev: new Map(this.prev) }) : null;\n"
  ],
  [
   "FX6-12 item 2: the counts' hold only when the view moved (c7633d40: a fresh count's held files counted at once)",
   "main.js",
   "      this.countsFor = { p, V, L, n, took: undefined, shown: null, next: Infinity, holdDue: moved || afresh, holdSd: this.countsSet };\n",
   "      this.countsFor = { p, V, L, n, took: undefined, shown: null, next: Infinity, holdDue: moved, holdSd: this.countsSet };\n"
+ ],
+ [
+  "FX6-20 item 3: the copy to count afresh in shares each held entry with the drawn counts (c7633d40, item 2's commit: fixs's in-place writes on them move the drawn layout's held counts before the staged commit)",
+  "tabs.js",
+  "  forkFresh() { const prev = new Map(); for (const [p, w] of this.prev) prev.set(p, { ...w }); return",
+  "  forkFresh() { const prev = new Map(this.prev); return"
+ ],
+ [
+  "FX6-21 item 3: a copy keeps what the drawn counts held as of its counts stage (item 2's commit: a long-held Row life change's commit frame held again a light that landed during the hold, the read chip 0 and the label 377 beside rg's 40 reads listed)",
+  "tabs.js",
+  "      this.old = src !== null ? { by: src.by, prev: src.prev } :",
+  "      this.old = src !== null ? { by: this.by, prev: new Map(this.prev) } :"
+ ],
+ [
+  "FX6-22 item 3: forkFresh names no source (the copy's old as at its counts stage, as FX6-21)",
+  "tabs.js",
+  "{ prev, life: NaN, src: this }",
+  "{ prev, life: NaN }"
  ]
 ]
