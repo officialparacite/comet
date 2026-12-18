@@ -6,12 +6,6 @@
   "      // stamp), the state a pane's end makes. With his layout in two Herdr windows, each window's copy keeps its own narrowing and the\n"
  ],
  [
-  "FX6A-2 a narrowed place counts as bare (the other window's follow forces its older narrowing over his: 38w2a)",
-  "nav.js",
-  "return calmed(p) === (p ?? null) && !calmOf(p); };",
-  "return !calmOf(p); };"
- ],
- [
   "FX6A-3 the layout's follow forces its save on any place again while no pane shows the space (656629a9's: 38w2a back plain, 38w2c) (re-aimed FIX-2Cx6: its line changed)",
   "main.js",
   "if (this.form !== \"pane\" && placeBare(this.space.id)) this.nav.saved = null;",

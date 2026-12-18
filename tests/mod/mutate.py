@@ -583,6 +583,12 @@ LIST_SUITES["muts-fix2cx6-clear.json"] = "track2c.mjs"
 # (muts-fix2cx-retired.json): a pane's end marks its own pane as ending first, so calmEnded skips its record without the token too.
 # muts-merge2m2j-cap.json runs against track2c.mjs since (its MJ-1, MJ-2 and MJ-4: 38tsn; its note above).)
 LIST_SUITES["muts-fix2cx7-one.json"] = "track2c.mjs"
+# ((FIX-2Cx7, item 2; REV-FIX-2Cx6's Low 2) A pane's end marks the place it calms (nav.js ENDED, endMark in calmEnded), a view's write
+# and a put-back drop the mark, and the layout's follow forces its save only on a place so marked (placeBare: track2c.mjs 38w2e, w2ea,
+# w2ep; y1 pins the mark's need). FXQ-15, FXQ-16 (muts-fix2cq-track.json) and FX5C-1 (muts-fix2cx5-ended.json) re-aimed: their lines
+# changed. FX6A-2 (muts-fix2cx6-bare.json, placeBare's narrowing test) retired as equivalent, with why (muts-fix2cx-retired.json): a
+# marked place never holds a narrowing.)
+LIST_SUITES["muts-fix2cx7-bare.json"] = "track2c.mjs"
 # ((POLISH-2Cc, REV-POLISH-2C's issue 3) The cable cap's pill's words let go once it isn't drawn (main.js prune): polish2c.mjs
 # (POLISH_ONLY=cap).)
 LIST_SUITES["muts-polish2cc-pill.json"] = "polish2c.mjs"

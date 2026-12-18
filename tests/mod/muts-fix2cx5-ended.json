@@ -6,9 +6,9 @@
   "  // Herdr closing a pane within a frame of RAM's Clear of its space (the pane not drawn since, so it still showed that space) wrote\n"
  ],
  [
-  "FX5C-1 a pane's end puts the kept narrowing back into a place RAM's Clear stamped (7a32d6e0's: Herdr closing P within a frame of the Clear, the layout back drew rg: 38y7)",
+  "FX5C-1 a pane's end puts the kept narrowing back into a place RAM's Clear stamped (7a32d6e0's: Herdr closing P within a frame of the Clear, the layout back drew rg: 38y7) (re-aimed FIX-2Cx7: its line changed)",
   "nav.js",
-  " || calmOf(shared(placeKey(id)))) { calmPlace(id); return; }",
-  ") { calmPlace(id); return; }"
+  " || calmOf(shared(placeKey(id)))) { calmPlace(id); endMark(id); return; }",
+  ") { calmPlace(id); endMark(id); return; }"
  ]
 ]

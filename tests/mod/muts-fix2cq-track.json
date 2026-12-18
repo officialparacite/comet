@@ -30,16 +30,16 @@
   "  setShared(LAYOUT_VIEW, { ...rec, at: Date.now() });"
  ],
  [
-  "FXQ-15 a pane's end always calms its space's place (b9a0f193's) (re-aimed FIX-2Cx5: its line changed)",
+  "FXQ-15 a pane's end always calms its space's place (b9a0f193's) (re-aimed FIX-2Cx5: its line changed) (re-aimed FIX-2Cx7: its line changed)",
   "nav.js",
-  "  if (!r?.narrows || typeof r.narrows !== \"object\" || calmOf(shared(placeKey(id)))) { calmPlace(id); return; }",
-  "  { calmPlace(id); return; }"
+  "  if (!r?.narrows || typeof r.narrows !== \"object\" || calmOf(shared(placeKey(id)))) { calmPlace(id); endMark(id); return; }",
+  "  { calmPlace(id); endMark(id); return; }"
  ],
  [
-  "FXQ-16 a pane's end with the layout kept leaves the place as the pane left it (re-aimed FIX-2Cx5: its line changed)",
+  "FXQ-16 a pane's end with the layout kept leaves the place as the pane left it (re-aimed FIX-2Cx5: its line changed) (re-aimed FIX-2Cx7: its line changed)",
   "nav.js",
-  "  if (!r?.narrows || typeof r.narrows !== \"object\" || calmOf(shared(placeKey(id)))) { calmPlace(id); return; }",
-  "  if (!r?.narrows || typeof r.narrows !== \"object\" || calmOf(shared(placeKey(id)))) { calmPlace(id); return; } else return;"
+  "  if (!r?.narrows || typeof r.narrows !== \"object\" || calmOf(shared(placeKey(id)))) { calmPlace(id); endMark(id); return; }",
+  "  if (!r?.narrows || typeof r.narrows !== \"object\" || calmOf(shared(placeKey(id)))) { calmPlace(id); endMark(id); return; } else return;"
  ],
  [
   "FXQ-17 a live layout's record keeps the narrowing a switch left in it",

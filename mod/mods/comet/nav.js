@@ -157,9 +157,21 @@ const calmOf = p => p && typeof p === "object" && !Array.isArray(p) && p[CALMED]
 // Only Nav restore and clearedUnder read it (clearOf: CALMED, else LAST_CLEAR).
 export const LAST_CLEAR = "lastClear";
 const clearOf = p => calmOf(p) ?? (p && typeof p === "object" && !Array.isArray(p) && p[LAST_CLEAR] ? p[LAST_CLEAR] : null);
+// ((FIX-2Cx7, item 2; REV-FIX-2Cx6's Low 2, its trial vw2e) A pane's end marks the place it calms (ENDED, the time: calmEnded), and a
+// view's own write drops the mark (Nav save writes the place afresh), so placeBare tells a place a pane's end left bare, the case the
+// layout's forced save is for, from one his own clear left bare in another of his layout's windows: forced there too, window B's
+// older "sleep" went over his clear in window A at RAM's next move, and A came back with B's search (the review's probe w2e). Not over a
+// Clear's stamp (CALMED): the force never goes over a Clear.
+export const ENDED = "ended";
+function endMark(id) {
+  const k = placeKey(id), p = shared(k);
+  if (calmOf(p)) return;
+  setShared(k, { ...(p && typeof p === "object" && !Array.isArray(p) ? p : { sel: null }), [ENDED]: Date.now() });
+}
 /** ((FIX-2Cx6, item 1; REV-FIX-2Cx4's Lows 1 and 2) Whether space ID's place is bare, as a pane's end leaves it: nothing in it narrows
- * the view and no Clear's stamp (main.js follow forces the layout's save only then). */
-export const placeBare = id => { const p = shared(placeKey(id)); return calmed(p) === (p ?? null) && !calmOf(p); };
+ * the view and no Clear's stamp (main.js follow forces the layout's save only then). ((FIX-2Cx7, item 2) And a pane's end marked it
+ * (ENDED): his own clear leaves a place as bare, unmarked. */
+export const placeBare = id => { const p = shared(placeKey(id)); return calmed(p) === (p ?? null) && !calmOf(p) && Boolean(p?.[ENDED]); };
 // ((FIX-2Cq, REV-FIX-2Cl's Low 2; the lead's call, Dec 17 2026: the same rule as Init's terminals) A pane's end (Herdr closing
 // it, its tab or its space, a cap's close; its ✕ or Q) forgot the tracked terminal and calmed its space's place whatever else
 // showed the space, so in R6's steps on rift (the layout tracking T1, ← RAM, his docked pane on rift closed) the layout came
@@ -261,9 +273,11 @@ export function calmEnded(id, token = null) {
   // stamp; its follow keeps nothing over a Clear it never drew: main.js), so a stamp beside a kept narrowing is a Clear's after it.
   // Herdr closing a pane within a frame of RAM's Clear of its space (the pane not drawn since, so it still showed the space) wrote
   // the layout's kept narrowing back over the Clear, and the layout back drew rg (FIX-2Cx4's probe c).)
-  if (!r?.narrows || typeof r.narrows !== "object" || calmOf(shared(placeKey(id)))) { calmPlace(id); return; }
+  if (!r?.narrows || typeof r.narrows !== "object" || calmOf(shared(placeKey(id)))) { calmPlace(id); endMark(id); return; }
+  // ((FIX-2Cx7, item 2) A pane's end's mark (ENDED) goes with the narrowing put back: the place isn't bare any more.)
   const k = placeKey(id), p = shared(k), next = p && typeof p === "object" && !Array.isArray(p) ? { ...p } : {};
   for (const n of NARROWS) delete next[n];
+  delete next[ENDED];
   Object.assign(next, r.narrows);
   if (JSON.stringify(next) !== JSON.stringify(p ?? null)) setShared(k, next);
 }
