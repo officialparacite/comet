@@ -86,7 +86,7 @@
  [
   "RL-14 a busy row's list by age alone (re-aimed MERGE-2M2b2: MOD-2C4's folder rows on its line)",
   "list.js",
-  "    if (t === null || !alive(t, now, L)) continue;\n    const a = PL.abs(path);",
+  "    if (t === null || !(live !== null ? live.lives(path) : alive(t, now, L))) continue;\n    const a = PL.abs(path);",
   "    if (t === null || !(life - (now - t) > 0)) continue;\n    const a = PL.abs(path);"
  ],
  [

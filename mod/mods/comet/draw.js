@@ -9,7 +9,7 @@ import { h_flex, v_flex } from "gpui-base";
 import {
   BG, HEADER_BG, HEADER_LINE, FRAME_BG, FRAME_STROKE, BAND_BG, CARD_BG, CARD_STROKE, TILE_BG, TILE_STROKE, RAISED,
   FG, MUTED, DIM, AMBER, CYAN, RED, WHITE, SENS_BG, SENS_TEXT, CLEAR, touchColor, DID_ICON, U, TW, PAD, TITLE, FRAME_IN, FRAME_TITLE, BAND_TITLE, DOT,
-  TOP_H, HINT_H, ICON, COUNT_W, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, READ, textW, fit, mix, alpha, num,
+  TOP_H, HINT_H, ICON, COUNT_W, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, READ, textW, fit, fitWords, mix, alpha, num,
   LIFE_W, LIFE_NOTCH, LIFE_FIG, LIFE_ICON, see, DEAD_FILL, DEAD_LINE, DEAD_TILE, DEAD_CARD, DEAD_CARD_LINE, DEAD_DOT, DEAD_NAME,
 } from "./look.js";
 import { shown, layoutWord } from "./words.js";
@@ -901,7 +901,7 @@ export function hintLine(H, keys, width, pane = false, s = 0, tree = false) {
   if (H?.text) {
     const right = H.click ? `click  ${H.click}` : "", rw = textW(right, NAME);
     return row.child(div().id("hint-text").flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(MUTED)
-      .child(fit(H.text, NAME, Math.max(40, width - rw - 64 * U * k))))
+      .child(fitWords(H.text, NAME, Math.max(40, width - rw - 64 * U * k))))
       .when(Boolean(right), el => el.child(div().flex_none().whitespace_nowrap().text_size(NAME).text_color(AMBER).child(right)));
   }
   // No part under the pointer: the keys, as many as fit.

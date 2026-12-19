@@ -68,8 +68,8 @@
 [
 "MOD2C4-11 (item 1) the files Inspector's head counts the folders as files",
 "files.js",
-"  kids.push(filesHead(rows.length - dirs, badge",
-"  kids.push(filesHead(rows.length, badge"
+"  kids.push(filesHead(rows.length - dirs - (gray?.files ?? 0), badge",
+"  kids.push(filesHead(rows.length - (gray?.files ?? 0), badge"
 ],
 [
 "MOD2C4-12 (item 1) a process's moment leaves its folders out (f238fa4's halves.js:147)",
@@ -116,8 +116,8 @@
 [
 "MOD2C4-19 (item 1) a busy row's hover list leaves its folders out (f238fa4's list.js:124) (re-aimed MERGE-2M2b2: ROWLIFE-2C's alive() on its line)",
 "list.js",
-"    if (t === null || !alive(t, now, L)) continue;\n    const a = PL.abs(path);",
-"    if (t === null || !alive(t, now, L) || (e.folder && !e.folded)) continue;\n    const a = PL.abs(path);"
+"    if (t === null || !(live !== null ? live.lives(path) : alive(t, now, L))) continue;\n    const a = PL.abs(path);",
+"    if (t === null || !(live !== null ? live.lives(path) : alive(t, now, L)) || (e.folder && !e.folded)) continue;\n    const a = PL.abs(path);"
 ],
 [
 "MOD2C4-20 (item 1) a folder row's words not from its own entry (no library words)",
@@ -1064,8 +1064,8 @@
 [
 "MOD2C4-179 (MOD-2C4g, REV-MOD-2C4f's finding 2) a held alert lighting with other rows: the kinds' counts not moved on in that frame (f5416e1f's `an ||`)",
 "main.js",
-"const moved = now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top)",
-"const moved = !an && now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top)"
+"const moved = now >= Math.min(due0, this.countsFor?.next ?? Infinity) && Boolean(this.top)",
+"const moved = !an && now >= Math.min(due0, this.countsFor?.next ?? Infinity) && Boolean(this.top)"
 ],
 [
 "MOD2C4-180 (MOD-2C4g, REV-MOD-2C4f's finding 5) no catch-up after the landing: the shift kept for as long as the program touches (5518df17's rule, 1.1 s from touch to light; item 9's long as-drawn stretches)",

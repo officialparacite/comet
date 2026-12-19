@@ -1,0 +1,152 @@
+[
+ [
+  "FX5-0 comment only (must survive): countsStage's words",
+  "main.js",
+  "  // ((FIX-2Cy5, item 1; REV-FIX-2Cy4's Medium 1) A staged picture's or relayout's counts stage (stage.js STAGES). The live\n",
+  "  // ((FIX-2Cy5, item 1; REV-FIX-2Cy4's Medium 1) A staged picture's or a relayout's counts stage (stage.js STAGES). The live\n"
+ ],
+ [
+  "FX5-1 item 1: a staged counts stage takes the drawn layout's live counts in place (07b961eb: a waiting busy row drawn 3,030 beside the strip's 3,000 and the read chip's 0 until the commit) (re-aimed in the continuation: its first two lines, countsRan's lines after them)",
+  "main.js",
+  "  countsStage(St) {\n    const L = this.L?.mode === \"tree\" ? this.L : null, C = this.liveCounts, p = this.pic, c = this.countsFor;\n",
+  "  countsStage(St) {\n    const L = null, C = this.liveCounts, p = this.pic, c = this.countsFor;\n"
+ ],
+ [
+  "FX5-2 item 1: a staged picture's counts left to its commit taken only after the flow's take (its refresh, countsReady) (survives, named: equivalent in what's drawn: the refresh or countsReady takes them in the same turn after the flow's take, and an end read with its row's light at once counts as one read again with it when its own time runs out (LiveCounts.expire); soak 16 f's cut there is seen by the chain's mark and its checks hold; taken first, inside the stage's swap, the take is the one the counts stage made before)",
+  "main.js",
+  "    // ((FIX-2Cy5, item 1) The counts its counts stage left to the commit, first (countsLaterTake).)\n    this.countsLaterTake(St);\n",
+  "    // ((FIX-2Cy5, item 1) The counts its counts stage left to the commit, first (countsLaterTake).)\n"
+ ],
+ [
+  "FX5-3 item 1: counts made afresh in a stage in the drawn live counts (no copy)",
+  "main.js",
+  "      this.liveCounts = C.forkFresh();\n",
+  ""
+ ],
+ [
+  "FX5-4 item 1: the copy to count afresh in shares the drawn counts' prev (its take clears it) (re-aimed FIX-2Cy6, item 3: its line changed)",
+  "tabs.js",
+  "{ prev, life: NaN, src: this }",
+  "{ prev: this.prev, life: NaN, src: this }"
+ ],
+ [
+  "FX5-5 item 1: filesNotLive takes the counts inside a stage (07b961eb: with Dead boxes gray the files stage took the drawn layout's live counts for the staged picture)",
+  "main.js",
+  "    if (L === this.L && !this.swap && this.countsFor?.L !== L) this.counts();\n",
+  "    if (L === this.L && this.countsFor?.L !== L) this.counts();\n"
+ ],
+ [
+  "FX5-6 item 1: the live counts not a staged field (a stage's copy left in the monitor for the drawn layout)",
+  "stage.js",
+  "\"filesCache\", \"filesKept\", \"liveCounts\"];",
+  "\"filesCache\", \"filesKept\"];"
+ ],
+ [
+  "FX5-7 item 1: every staged counts stage counts afresh, in a copy (its take never left to the commit)",
+  "main.js",
+  "      if (C.logs(p, L.now, L.rowlife * 1000,",
+  "      if (false && C.logs(p, L.now, L.rowlife * 1000,"
+ ],
+ [
+  "FX5-8 item 1: every staged counts stage leaves its take to the commit, counts made afresh too (a Row life change's fresh count in the commit's turn)",
+  "main.js",
+  "      if (C.logs(p, L.now, L.rowlife * 1000,",
+  "      if (true || C.logs(p, L.now, L.rowlife * 1000,"
+ ],
+ [
+  "FX5-11 item 2: countsTaken takes the counts only when they aren't for the layout (07b961eb's guard: a staged view move's commit made the plan before holdOld held the staying process's files, the picked row and its card 50 beside the read chip's 0)",
+  "main.js",
+  "    if (k?.L !== L || (F?.took === L && !F.first && k.took !== L)) this.counts();",
+  "    if (k?.L !== L) this.counts();"
+ ],
+ [
+  "FX5-12 item 2: rowFiles' open folder counts its files below without the counts taken for the flow's take",
+  "main.js",
+  "    if (!back && L?.mode === \"tree\" && r?.kind === \"dir\") this.countsTaken(L);\n",
+  ""
+ ],
+ [
+  "FX5-13 item 3: foldNow's hold's real ×N before the waiting rule (07b961eb, from 2c9b8202: a held group whose real layout gained a folder drawn ×7 +65 958 ms before rg's light, beside the strip's 60 and the read chip's 0)",
+  "main.js",
+  "    if (F && F.took === L && !F.first) { this.countsTaken(L); const fo = this.foldOf(L, r, this.liveCounts, false, true); if (fo) return fo; }\n",
+  "    if (L.held && r.group > 0 && !r.open2) { const R = this.treeReal?.row?.get(r.key); if (R && R !== r && R.group > 0 && !R.open2 && R.group !== r.group) return { group: R.group, folded: R.folded }; }\n    if (F && F.took === L && !F.first) { this.countsTaken(L); const fo = this.foldOf(L, r, this.liveCounts, false, true); if (fo) return fo; }\n"
+ ],
+ [
+  "FX5-14 item 3: rowDrawn takes the pointer's row object as it is when the drawn layout's is another (the pill and the hint ×7 beside the held group's ×6)",
+  "main.js",
+  "    if (d0 === undefined) return r;\n    r = d0;\n",
+  "    if (d0 === undefined || d0 !== r) return r;\n"
+ ],
+ [
+  "FX5-15 item 3: flowRowsShow doesn't draw the pill and the hint over a folded row under the pointer again (×6 after its row's ×7 at rg's light)",
+  "main.js",
+  "    if (foldsFiles(this.list?.hot)) { part?.light?.set_props(key); this.showHint(false); }\n",
+  ""
+ ],
+ [
+  "FX5-16 item 4: a leaving folded row with numbers kept for it fades on a first frame back's layout (07b961eb: the group rg's waiting reads kept at ×6 +60 faded out so for 336 ms beside the write chip's 11)",
+  "treedraw.js",
+  "    if (ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n",
+  "    if (!folds0?.get(x.key) && ui.back && (x.row.busy || x.row.closed || (x.row.group > 0 && !x.row.open2))) { mv.drop(x.key); continue; }\n"
+ ],
+ [
+  "FX5-17 item 5: item 3's drop keyed to BACK_LAYOUTS again (a layout read as of now that the person saw: its leaving group dropped at once)",
+  "main.js",
+  "      fold: this.foldFn ??= r => this.foldNow(r), back: RETURN_LAYOUTS.has(this.L) });",
+  "      fold: this.foldFn ??= r => this.foldNow(r), back: BACK_LAYOUTS.has(this.L) });"
+ ],
+ [
+  "FX5-18 item 5: drawnAgain doesn't mark a real return's layout (a leaving folded row drawn fading on the first frame back)",
+  "main.js",
+  "    if (this.L) RETURN_LAYOUTS.add(this.L);\n",
+  ""
+ ],
+ [
+  "FX5-19 item 5: foldWaitsKeep skips every layout read as of now (BACK_LAYOUTS), as before (survives, named: equivalent in what's drawn; on such a layout the counts are taken again as of now outside renders and the plan made here doesn't outlive them, so the next render walks the row in both: inv2c 23's wait, 3,030 members either way)",
+  "main.js",
+  "F.took !== L || F.first || RETURN_LAYOUTS.has(L) || !this.liveCounts",
+  "F.took !== L || F.first || BACK_LAYOUTS.has(L) || !this.liveCounts"
+ ],
+ [
+  "FX5-20 item 6: the run-out rows not told apart from the gray ones (07b961eb: \"25 gray (run out)\" named rows drawn bright)",
+  "main.js",
+  "      if (!gray) { o++; if (!r.dir) of++; }\n",
+  ""
+ ],
+ [
+  "FX5-21 item 6: the head's words without the run-out part",
+  "main.js",
+  "        if (out > 0) parts.push(`${num(out)} run out`);\n",
+  ""
+ ],
+ [
+  "FX5-22 item 6: the hint line's words cut by fit() (mid-word: \"…the map shows, a…\" at 565 px)",
+  "draw.js",
+  ".child(fitWords(H.text, NAME, Math.max(40, width - rw - 64 * U * k))))",
+  ".child(fit(H.text, NAME, Math.max(40, width - rw - 64 * U * k))))"
+ ],
+ [
+  "FX5-23 item 6: fitWords cuts where the room ends, mid-word",
+  "look.js",
+  "  while (i > 0 && chars[i] !== \" \") i--;\n",
+  ""
+ ],
+ [
+  "FX5-24 item 6: the head's words bound 70 characters (the order kept where it fills the line: cut at 540 px)",
+  "main.js",
+  "export const FILES_HEAD_WORDS = 58;",
+  "export const FILES_HEAD_WORDS = 70;"
+ ],
+ [
+  "FX5-25 item 7: the files strip counts a folder's own row (07b961eb: 91 beside the busy row's and the head's 90 when rg listed the busy folder)",
+  "files.js",
+  "export const stripN = F => (F?.rows?.length ?? 0) - dirsOf(F?.rows) - (F?.gray?.files ?? 0);",
+  "export const stripN = F => (F?.rows?.length ?? 0) - (F?.gray?.rows ?? 0);"
+ ],
+ [
+  "FX5-26 item 8: LiveCounts.shown judges a held file's old ends by the flow's clock (07b961eb: the write chip 57 beside the strip's 61 and the busy row's 60 for 600 ms)",
+  "tabs.js",
+  "      if (w.ends !== null) for (let j = 0; j < 5; j++) if (w.ends[j] > this.now) c[j]++;",
+  "      if (w.ends !== null) for (let j = 0; j < 5; j++) if (w.ends[j] > now) c[j]++;"
+ ]
+]

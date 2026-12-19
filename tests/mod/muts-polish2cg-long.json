@@ -14,7 +14,7 @@
  [
   "PL-2 the chips' counts as of the layout's clock on a back layout (its dead rows' files counted live)",
   "main.js",
-  "    if (BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) {",
+  "    if (BACK_LAYOUTS.has(L) && this.liveCounts && Number.isFinite(L.now) && (force || RENDERING === null)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) {",
   "    if (false) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) {"
  ],
  [
@@ -32,8 +32,8 @@
  [
   "PL-5 the files Inspector's rows not described again on the way back (the first frame's files count as before the spell)",
   "main.js",
-  "    if (this.filesPart && this.treeOn() && this.deadOnBack()) this.F = this.filesDescribe();\n",
-  ""
+  "    const held = this.backFiles === true, files = this.filesPart && this.treeOn(), dead = files && (this.deadOnBack() || this.filesGone());\n",
+  "    const held = this.backFiles === true, files = this.filesPart && this.treeOn(), dead = false;\n"
  ],
  [
   "PL-6 a death's layout waiting on a staged job draws nothing meanwhile (rows dying in that wait counted live) ((FIX-2Co2) re-aimed at the hold's draw, now asked of the layout at each look: polish2c \"long\"'s \"held\" kills it; (FIX-2Cz) re-aimed at the hold's draw on any layout) ((FIX-2Cz2) re-aimed: item 7 moved its line)",

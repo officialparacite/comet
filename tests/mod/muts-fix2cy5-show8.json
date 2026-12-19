@@ -1,0 +1,20 @@
+[
+ [
+  "FX5-27 comment only (must survive): chipClick's countsRan words",
+  "main.js",
+  "    // ((FIX-2Cy5, the continuation's step 2: item 1 left the drawn live counts the drawn picture's while a stage runs, so a\n",
+  "    // ((FIX-2Cy5, the continuation's step 2: item 1 left the drawn live counts the drawn picture's while a stage is on, so a\n"
+ ],
+ [
+  "FX5-28 step 2: a chip's click after a staged picture's or relayout's counts stage takes its two turns and the third (5e8a2875: the files head and the strip's count under its lens two frames after its first, 1,662 beside the read lens's 775)",
+  "main.js",
+  "    if (this.stage?.countsRan && !this.stage.again) return false;\n",
+  ""
+ ],
+ [
+  "FX5-29 step 2: a counts stage never marks its stage (countsRan), so the click after it takes its two turns",
+  "main.js",
+  "    St.countsRan = true;\n",
+  ""
+ ]
+]

@@ -1,0 +1,68 @@
+[
+ [
+  "FXY2-0 comment only (must survive): flowRowsShow's words on the counts' due",
+  "main.js",
+  "    // ((FIX-2Cy2, item 1; REV-FIX-2Cy's Medium 1) The counts' next light read before the describe below: on a layout drawn on a\n",
+  "    // ((FIX-2Cy2, item 1; REV-FIX-2Cy's Medium 1) The counts' next light read first, before the describe below: on a layout drawn on a\n"
+ ],
+ [
+  "FXY2-1 item 1: the chips' due read after the files rows' describe (8b4884e9's line: on a first frame back's layout its liveNow moves the counts' next on, so the write chip says 21 beside the files count's 91 for up to a second)",
+  "main.js",
+  "    const moved = now >= Math.min(due0, this.countsFor?.next ?? Infinity) && Boolean(this.top) && JSON.stringify(this.counts(true)) !== this.countsKey;\n",
+  "    const moved = now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top) && JSON.stringify(this.counts(true)) !== this.countsKey;\n"
+ ],
+ [
+  "FXY2-2 item 2: no fold hook in the rows' ui (the layout's own numbers from before the spell: the busy row 60, `+60`, `run-…/ ×6` `+60` beside the write chip's 10 until the next layout) (re-aimed at FIX-2Cy5's item 5)",
+  "main.js",
+  "      fold: this.foldFn ??= r => this.foldNow(r), back: RETURN_LAYOUTS.has(this.L) });\n",
+  "      fold: null, back: RETURN_LAYOUTS.has(this.L) });\n"
+ ],
+ [
+  "FXY2-3 item 2: a group's ×N and +N as laid out (the review's trial counted busy and closed rows only: `run-…/ ×6` `+60` for 10)",
+  "main.js",
+  "const foldsFiles = r => Boolean(r && (r.busy || r.closed || (r.group > 0 && !r.open2)) && Array.isArray(r.members) && r.members.length);\n",
+  "const foldsFiles = r => Boolean(r && (r.busy || r.closed) && Array.isArray(r.members) && r.members.length);\n"
+ ],
+ [
+  "FXY2-4 item 2: the busy row's count as of now, its kinds as laid out (its meter and icons still the 50 dead reads' beside the write chip's 10) (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
+  "main.js",
+  "? { count: n, kinds, folded: n } : null;",
+  "? { count: n, folded: n } : null;"
+ ],
+ [
+  "FXY2-5 item 2: a group's +N as of now, its ×N as laid out (`run-…/ ×6` over one live folder) (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
+  "main.js",
+  "const gg = g ?? r.group;",
+  "const gg = r.group;"
+ ],
+ [
+  "FXY2-6 item 2: the group row's name not cut again for its new ×N (the layout's cut `run-…/ ×6` drawn)",
+  "treedraw.js",
+  "  if (row.group !== r.group || (row.folded > 0) !== (r.folded > 0)) row.cut = listGeo({ ...r, group: row.group, folded: row.folded }, p, pp, G, z).cut;\n",
+  ""
+ ],
+ [
+  "FXY2-7 item 2: no layout from drawnAgain's 0 ms timer when a listed file has gone (the fold opens and the group goes at the next layout, a second on)",
+  "main.js",
+  "      if (gone && !this.closed && this.pic && tcx?.timer && this.L?.mode === \"tree\" && BACK_LAYOUTS.has(this.L)) this.lifeTimer(tcx, 0, true);\n",
+  ""
+ ],
+ [
+  "FXY2-8 item 2: a folded row's numbers kept once worked out (foldKeep's, from the spell's last check, drawn on the first frame back: the 50 that ended after it counted) (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
+  "main.js",
+  "    if (had && !had.held && had.t <= t && t < had.next) return had.out;\n",
+  "    if (had && !had.held) return had.out;\n"
+ ],
+ [
+  "FXY2-9 item 3: flowKeep for docked panes only (the review's RY-1: comet's own layout in a hidden window comes back as it hid, 2 tree rows and the write chip 1, then 95 rows)",
+  "main.js",
+  "    if (this.hidSpell) this.flowKeep(cx);\n",
+  "    if (this.hidSpell && this.form === \"pane\") this.flowKeep(cx);\n"
+ ],
+ [
+  "FXY2-10 item 3: a folded file judged by its own life in busy and closed rows only (the review's RY-2: a group's 60 listed for the write chip's 10)",
+  "main.js",
+  "if (r && r.kind !== \"file\" && C) return C.lives(f.path, t);",
+  "if (r && (r.busy || r.closed) && C) return C.lives(f.path, t);"
+ ]
+]

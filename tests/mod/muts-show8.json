@@ -60,13 +60,13 @@
   "if (L?.mode !== \"tree\" || !pic || !cx?.timer || F.good || F.typing) return false;"
  ],
  [
-  "SM8-10 (finding 5) LiveCounts holding a staged picture taken for the drawn one",
+  "SM8-10 (finding 5) LiveCounts holding a staged picture taken for the drawn one (survives since FIX-2Cy5's item 1, named: a staged picture's counts stage no longer takes the drawn layout's live counts, so they never hold another picture when a chip is clicked (counts() first takes them for the drawn one): a guard)",
   "main.js",
   "    if (!C || C.pic !== pic || (C.now !== L.now && !(BACK_LAYOUTS.has(L) && C.now > L.now))) return false;",
   "    if (!C || (C.now !== L.now && !(BACK_LAYOUTS.has(L) && C.now > L.now))) return false;"
  ],
  [
-  "SM8-11 (finding 5) LiveCounts at a staged relayout's clock taken for the drawn layout's",
+  "SM8-11 (finding 5) LiveCounts at a staged relayout's clock taken for the drawn layout's (survives since FIX-2Cy5's item 1, named: a staged relayout's counts stage leaves the drawn live counts at the drawn layout's clock (its take the commit's, or a copy's): a guard)",
   "main.js",
   "    if (!C || C.pic !== pic || (C.now !== L.now && !(BACK_LAYOUTS.has(L) && C.now > L.now))) return false;",
   "    if (!C || C.pic !== pic) return false;"

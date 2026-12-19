@@ -168,9 +168,9 @@
   ""
  ],
  [
-  "RC-4d (the bar's cuts) countsReady works out only the ⚠ chip's",
+  "RC-4d (the bar's cuts) countsReady works out only the ⚠ chip's (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
   "main.js",
-  "  countsReady() { this.counts(); this.alertCount(); }",
+  "  countsReady() { this.counts(); this.alertCount(); this.foldWaitsKeep(); }",
   "  countsReady() { this.alertsFor = null; }"
  ],
  [

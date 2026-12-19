@@ -250,6 +250,9 @@ export class LiveCounts {
   // as its target touched it (procEntry: its processes' touches alone, every kind: each chip counts its own), so every chip
   // follows the narrowed set; another target (NV's pkey) counts afresh.)
   take(pic, now, life, log = null, floor = -Infinity, relit = null, nv = null) {
+    // ((FIX-2Cy6, item 3) A copy's first take (forkFresh's SRC: the drawn counts it was made from), let go of here.)
+    const src = this.src ?? null;
+    if (src !== null) this.src = null;
     if (!pic) return countsOf([0, 0, 0, 0, 0]);
     const vk = nv?.procs ? nv.pkey : null, view = vk !== null ? e => procEntry(e, nv) : null;
     // ((LAYOUT-2C2) The picture the counts took last, fed to the index again (a relayout of the drawn picture after a staged
@@ -257,8 +260,10 @@ export class LiveCounts {
     // picture's already, so only what ran out is taken (580c15a counted every entry afresh: ~20 ms of the click's turn in
     // the PC's real app).)
     const again = pic === this.pic;
+    // ((MERGE-SU: FIX-2Cy5's logs with FIX-2Cw's rule; REV-FIX-2Cy5's merge note) OK by logs (STEP with the same Row life and
+    // floor: a staged counts stage asks the same test), STEP kept for RULE.)
+    const ok = this.logs(pic, now, life, log, floor, nv);
     const step = log !== null && !log.dup && this.ix === log.ix && now >= this.now && (log.n === this.n + 1 || again) && (this.vk ?? null) === vk;
-    const ok = step && this.life === life && this.floor === floor;
     // ((FIX-2Cw, item 3; REV-FIX-2Cs's Low, scene 402's ✏) Row life or its floor changed, the log in step else: counted afresh by
     // the new Row life, what each changed path counted before its change kept through it while its row's light is known to be
     // still to come (shown's: its merge's next light, else its light as first seen; one never shown settled is let go, as
@@ -270,7 +275,20 @@ export class LiveCounts {
     if (!ok) {
       // ((FIX-2Ce, item 1) When the view moved (another set of processes shown), what the view before counted and held, kept
       // for the files whose rows' lights still wait (holdOld, once the flow has taken the layout: main.js counts).)
-      this.old = (this.vk ?? null) !== vk ? { by: this.by, prev: new Map(this.prev) } : null;
+      // ((FIX-2Cy6, item 2; REV-FIX-2Cy5's Medium 3) On any fresh count, not only when the view moved: a staged Row life
+      // change's commit, and the first staged picture after a return whose counts were taken as of now meanwhile (the clock
+      // gone back), counted every held change at once, ahead of its row's light (the busy label 3,030 beside the strip's 3,000
+      // and the read chip 30 for 800 ms; 90 beside 64 for 450 ms). What was held is kept as it was counted, as the files
+      // Inspector keeps its held rows as drawn (main.js filesFollow).)
+      // ((FIX-2Cy6, item 3) A copy's (a staged counts stage's: forkFresh): what the drawn counts it was made from hold when its
+      // commit holds them (holdOld), read then, not as they were at the counts stage: a light that landed while his scroll held
+      // the stage was let go there, as the rows and the files Inspector drew it, and kept here it was held again in the commit's
+      // frame, whose flow is taken as of the stage's begin (main.js flowTake: its waits again), the read chip 0 and the label
+      // 377 beside rg's 40 reads listed.)
+      // ((MERGE-SU: FIX-2Cy6's item 2 with FIX-2Cw's item 3; FIX-2Cy6's note for the merge with fixs) Not on the rule path (a
+      // change of Row life, the log in step: PREV is kept there and read again by the new Row life, holdRule): kept as OLD
+      // too, holdOld would put back the old Row life's ends for a waiting row's unchanged members. Only where PREV is let go.)
+      this.old = rule ? null : src !== null ? { by: src.by, prev: src.prev } : { by: this.by, prev: new Map(this.prev) };
       if (rule) {
         // ((FIX-2Cw2, item 2; REV-FIX-2Cw's issue 2) A hold never shown settled (no merge's next light, no due: the flow hasn't
         // taken its layout yet) kept through the change too, marked LOOSE: let go, the fresh count counted the file at once,
@@ -318,11 +336,27 @@ export class LiveCounts {
       w.ends = ends;
     }
   }
-  /** ((FIX-2Ce, item 1) After a fresh count for a view that moved (take), the files HOLD names ([path, how]: main.js
-   * countsHold, the paths whose rows' lights still wait) counted as the view before showed them ("old": its count of them,
-   * or the count it held while their lights waited), ((FIX-2Ci, item 2) as their rows draw them ({e, kinds})) or not yet
-   * ("none") until their rows light (shown); the rest as the new view has them. Once: what the view before counted is let
-   * go. */
+  /** ((FIX-2Cy5, item 1; REV-FIX-2Cy4's Medium 1) Whether take(PIC, NOW, LIFE, LOG, FLOOR, _, NV) goes on from these counts
+   * by LOG (what changed, and what ran out) rather than counting afresh: take's own test, moved here. A staged picture's counts
+   * stage leaves such a take to its commit (main.js countsStage), so these stay the drawn layout's until then. */
+  logs(pic, now, life, log = null, floor = -Infinity, nv = null) {
+    const vk = nv?.procs ? nv.pkey : null, again = pic === this.pic;
+    return Boolean(pic) && log !== null && !log.dup && this.ix === log.ix && this.life === life && this.floor === floor && now >= this.now && (log.n === this.n + 1 || again) && (this.vk ?? null) === vk;
+  }
+  /** ((FIX-2Cy5, item 1) A copy to count afresh in (a staged counts stage's take when logs says no: main.js countsStage)
+   * while these stay as they are: its own prev, which take clears; the records, the heap and the rest shared until fresh()
+   * makes its own (it writes none of these). Its life unknown, so take counts afresh whatever it's given. */
+  // ((FIX-2Cy6, item 3; REV-FIX-2Cy5's issue 5, for the merge with fixs) Each held entry copied too, not only the map: fixs's
+  // take writes the entries it keeps in place on its rule path (loose marks; holdRule's ends by the new Row life), which this
+  // copy's take reaches (its life NaN), so a staged Row life change's counts stage would have moved the drawn layout's held
+  // counts before its commit through entries the two shared.)
+  // ((FIX-2Cy6, item 3) And SRC: these counts, whose held changes its take keeps for the commit (take's old).)
+  forkFresh() { const prev = new Map(); for (const [p, w] of this.prev) prev.set(p, { ...w }); return Object.assign(Object.create(Object.getPrototypeOf(this)), this, { prev, life: NaN, src: this }); }
+  /** ((FIX-2Ce, item 1) After a fresh count for a view that moved ((FIX-2Cy6, item 2) or any other: take), the files HOLD
+   * names ([path, how]: main.js countsHold, the paths whose rows' lights still wait) counted as the view before showed them
+   * ("old": its count of them, or the count it held while their lights waited), ((FIX-2Ci, item 2) as their rows draw them
+   * ({e, kinds})) or not yet ("none") until their rows light (shown); the rest as the new view has them. Once: what the view
+   * before counted is let go. */
   holdOld(hold, now) {
     const O = this.old;
     this.old = null;
@@ -403,7 +437,7 @@ export class LiveCounts {
           c ??= this.c.slice();
           const x = this.by.get(p);
           if (x !== undefined) for (let j = 0; j < 5; j++) if (x.on & (1 << j)) c[j]--;
-          if (r.e !== null) { kindEnds(r.e, this.life, ENDS, this.floor, this.litFn()); for (let j = 0; j < 5; j++) if (ENDS[j] > now) c[j]++; }
+          if (r.e !== null) { kindEnds(r.e, this.life, ENDS, this.floor, this.litFn()); for (let j = 0; j < 5; j++) if (ENDS[j] > this.now) c[j]++; }
           continue;
         }
       }
@@ -415,7 +449,10 @@ export class LiveCounts {
       c ??= this.c.slice();
       const x = this.by.get(p);
       if (x !== undefined) for (let j = 0; j < 5; j++) if (x.on & (1 << j)) c[j]--;
-      if (w.ends !== null) for (let j = 0; j < 5; j++) if (w.ends[j] > now) c[j]++;
+      // ((FIX-2Cy5, item 8; REV-FIX-2Cy4's Low 8) Its old ends by the take's clock (this.now), as its own (x.on) and as the rows,
+      // the plan and the files Inspector judge it (livesShown at the counts' take): by the flow's clock the write chip said 57
+      // while the strip said 61 and the busy row 60, for 600 ms, as 10 held files' old writes ran out before rg's light.)
+      if (w.ends !== null) for (let j = 0; j < 5; j++) if (w.ends[j] > this.now) c[j]++;
     }
     return c === null ? null : countsOf(c);
   }
@@ -425,6 +462,13 @@ export class LiveCounts {
     const w = waits !== null ? this.prev.get(p) : undefined;
     if (w !== undefined) { let at = waits(p); if (at !== null && w.due !== undefined && w.due < at) at = w.due; if (at !== null && at > wnow) { if (w.ends === null) return false; for (let j = 0; j < 4; j++) if (w.ends[j] > now) return true; return false; } }
     return this.lives(p, now);
+  }
+  /** ((FIX-2Cy4, item 1; REV-FIX-2Cy3's Medium 2) Path P's entry as the rows show it at WNOW (WAITS as livesShown's): as it
+   * was while its row's light waits (null: it wasn't counted then), else its own as last taken (null: none). */
+  entryShown(p, waits, wnow) {
+    const w = waits !== null ? this.prev.get(p) : undefined;
+    if (w !== undefined) { let at = waits(p); if (at !== null && w.due !== undefined && w.due < at) at = w.due; if (at !== null && at > wnow) return w.e ?? null; }
+    return this.by.get(p)?.e ?? null;
   }
   /** ((ALERT-2Cc, the lead's rule, Dec 15) Whether path P is drawn as an alert at NOW (the layout's clock) as the rows show
    * it at WNOW: while its change's light waits (WAITS as livesShown's), as it was (its row living by its ends then and

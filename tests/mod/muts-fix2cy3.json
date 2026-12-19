@@ -1,0 +1,236 @@
+[
+ [
+  "FXY3-0 comment only (must survive): FOLDS_KEPT's words",
+  "treedraw.js",
+  "// ((FIX-2Cy3, item 1) Where the fold numbers each row was last drawn with are kept (key -> UI.fold's numbers): only rows drawn\n",
+  "// ((FIX-2Cy3, item 1) Where the fold numbers each row was drawn with last are kept (key -> UI.fold's numbers): only rows drawn\n"
+ ],
+ [
+  "FXY3-1 item 1: a leaving row drawn from rowmove.js's record of the old layout's row alone (aedd6f99: the dissolving group `×1 +10` on the first frame back, then `×6 +60` while it fades)",
+  "treedraw.js",
+  "    if (fo) at = foldedAs(at, fo, x.row, pl, null, G, z);\n",
+  ""
+ ],
+ [
+  "FXY3-2 item 1: a leaving row's kept numbers not kept on from render to render (its first frame leaving true, the next ones the old layout's)",
+  "treedraw.js",
+  "    if (fo) folds.set(x.key, fo);\n",
+  ""
+ ],
+ [
+  "FXY3-3 item 1: the fold numbers a row is drawn with never kept (no leaving row finds them)",
+  "treedraw.js",
+  "    if (fo) folds.set(r.key, fo);\n",
+  ""
+ ],
+ [
+  "FXY3-4 item 1: a leaving row's name not cut again for its kept numbers (the group's `×6` left in its name beside `+10`)",
+  "treedraw.js",
+  "    if (fo) at = foldedAs(at, fo, x.row, pl, null, G, z);\n",
+  "    if (fo) at = foldedAs(at, fo, at, pl, null, G, z);\n"
+ ],
+ [
+  "FXY3-5 item 1: a row of the layout not drawn in a render loses its kept numbers (survives: no scene draws a folded row of a first frame back's layout out of what's built for a render and then on its way back in as it leaves; the line kept so a row's way into its folder across what's built keeps the numbers it showed)",
+  "treedraw.js",
+  "  if (folds0 !== null) for (const [k, fo] of folds0) if (!folds.has(k) && !drawnK.has(k) && L?.row?.has?.(k)) folds.set(k, fo);\n",
+  ""
+ ],
+ [
+  "FXY3-6 item 2: the picked row's card counts as the layout's (aedd6f99's `count: e?.count ?? r.folded`: \"files 60\" beside the row's 10 on the first frame back, \"files 0\" once the fold opened)",
+  "main.js",
+  "entry: e ?? {}, count: e?.count ?? this.rowFiles(r) };",
+  "entry: e ?? {}, count: e?.count ?? r.folded };"
+ ],
+ [
+  "FXY3-7 item 2: a folded row's card count as laid out on a first frame back's layout (\"files 60\" beside its 10)",
+  "main.js",
+  "    if (foldsFiles(r)) return this.foldNow(r)?.folded ?? r.folded;\n",
+  "    if (foldsFiles(r)) return r.folded;\n"
+ ],
+ [
+  "FXY3-8 item 2: an open folder's card count its r.folded (the older fault: \"files 0\" once a fold opened, 10 live files in it)",
+  "main.js",
+  "    if (i < 0) return r.folded;\n",
+  "    if (i >= -1) return r.folded;\n"
+ ],
+ [
+  "FXY3-9 item 2: no describe of a picked folder's card in drawnAgain (the first frame back draws its description from before the spell)",
+  "main.js",
+  "    if (this.pickFiles()) { this.D = this.describe(); if (!asked && RENDERING === null) this.insp?.set_props({ key: this.pk }); }\n",
+  ""
+ ],
+ [
+  "FXY3-10 item 2: the Inspector not asked to draw by awayDraw (its part's last tree painted on the first frame back)",
+  "main.js",
+  "    if (this.L?.mode === \"tree\" && this.pickFiles()) this.insp?.set_props({ key: this.pk });\n",
+  ""
+ ],
+ [
+  "FXY3-11 item 2: an open folder's count takes every file row below it in (Busy folders open on, the folder open: the 50 rows whose life ran out while away, drawn dead, counted: \"files 60\")",
+  "main.js",
+  "      for (const p of d.members) if (W !== null ? C.livesShown(p, t, W, wnow) : C.lives(p, t)) n++;\n",
+  "      for (const p of d.members) n++;\n"
+ ],
+ [
+  "FXY3-12 item 3: a render takes the counts to now for itself after the first frame back, drawing no other part (aedd6f99's way: the bar drawn alone runs ahead of the files head and the busy row)",
+  "main.js",
+  " && (force || RENDERING === null)) { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) { const was = force || this.backFresh ? null",
+  ") { const t = Math.max(L.now, this.now()); if (!(k.asOf >= t)) { const was = force || this.backFresh || RENDERING !== null ? null"
+ ],
+ [
+  "FXY3-13 item 3: a take that moves the counts draws no other part again (aedd6f99's way: the files head 47 beside the write chip's and the busy row's 50 for 670 ms) (re-aimed FIX-2Cy6, item 4: its line changed)",
+  "main.js",
+  " if (was !== null && JSON.stringify(k.n) !== was) this.backTook(); if (!force",
+  " if (!force"
+ ],
+ [
+  "FXY3-14 item 3: backTook without the rows (the busy row's 50 beside the files head's and the chips' 47)",
+  "main.js",
+  "    part?.world?.set_props(key); part?.meters?.set_props(key);\n    this.top?.set_props(key);",
+  "    part?.meters?.set_props(key);\n    this.top?.set_props(key);"
+ ],
+ [
+  "FXY3-15 item 3: backTook without the chips' parts, the strips and the kinds menu",
+  "main.js",
+  "    this.top?.set_props(key); this.chipsPart?.set_props(key); this.over?.set_props(key); this.kinds?.set_props(key);\n    if (foldsFiles(this.list?.hot))",
+  "    if (foldsFiles(this.list?.hot))"
+ ],
+ [
+  "FXY3-16 item 3: backTook without the picked folder's card (\"files 50\" beside the rest's 47)",
+  "main.js",
+  "    if (this.pickFiles()) { this.D = this.describe(); this.insp?.set_props(key); }\n    part?.world",
+  "    part?.world"
+ ],
+ [
+  "FXY3-17 item 3: backTook without the files Inspector (survives: every take after the first frame back in the suites' scenes comes from a caller that describes the files rows itself (a hold let go, a pick's refresh, the rows held for their light in flowRowsShow); the line keeps a take from one that describes none (flowRowsShow's chips with nothing held) from leaving the files head behind the rest)",
+  "main.js",
+  "    if (this.filesPart && this.treeOn()) { this.F = this.filesDescribe(); this.filesRedraw(); }\n    if (this.pickFiles()) { this.D = this.describe(); this.insp?.set_props(key); }\n    part?.world",
+  "    if (this.pickFiles()) { this.D = this.describe(); this.insp?.set_props(key); }\n    part?.world"
+ ],
+ [
+  "FXY3-18 item 3: no take of its own for the first frame back (its renders take none: the counts as of the spell's last 1 s check, the 50 that ran out since drawn live)",
+  "main.js",
+  "    if (this.L?.mode === \"tree\") { this.backFresh = true; this.liveNow(true); }\n",
+  "    if (this.L?.mode === \"tree\") this.backFresh = true;\n"
+ ],
+ [
+  "FXY3-19 item 3: the files rows judged by the clock now, not the counts' last take (survives: the stub's clock stands still within a turn, so a describe's own read of it is the take's; in Herdr it can be a millisecond on, and a file ending between them would be left out of the list while the chips count it)",
+  "main.js",
+  "t = C && Number.isFinite(C.now) ? C.now : this.now();",
+  "t = this.now();"
+ ],
+ [
+  "FXY3-20 item 4: the busy row's hover list's meters from the layout's clock on a first frame back's layout (as before the spell: more life than its entries have left)",
+  "list.js",
+  "now = live !== null ? live.now : Number(L.now) || 0, out = [], seen = new Set();",
+  "now = Number(L.now) || 0, out = [], seen = new Set();"
+ ],
+ [
+  "FXY3-21 item 4: the hover list judged by the layout's clock (aedd6f99's way: 60 listed for the row's 10, 14 of the 24 drawn out of life)",
+  "list.js",
+  "list = r?.busy ? busyEntries(r, L, pic, B) : NO_ENTRIES;",
+  "list = r?.busy ? busyEntries(r, L, pic) : NO_ENTRIES;"
+ ],
+ [
+  "FXY3-22 item 4: the hover list kept across takes (its memo by the layout alone: the list from before the spell on the first frame back)",
+  "list.js",
+  "if (c && c.L === L && c.key === key && c.pic === pic && c.asOf === asOf) return c.list;",
+  "if (c && c.L === L && c.key === key && c.pic === pic) return c.list;"
+ ],
+ [
+  "FXY3-23 item 4: the hover list's entries judged by their touch's time at the take's clock, not the counts (survives: inv2c 9's files light as they're touched, the view's first picture listed at once; the counts' rule differs only for a file whose row lit after its touch, its Row life from that light)",
+  "list.js",
+  "    if (t === null || !(live !== null ? live.lives(path) : alive(t, now, L))) continue;\n",
+  "    if (t === null || !alive(t, now, L)) continue;\n"
+ ],
+ [
+  "FXY3-24 item 5: the hover pill names the row under the pointer as laid out (aedd6f99: `×6` over the group's row drawn `×1 +10` on the first frame back)",
+  "list.js",
+  "r = h && h.slot == null ? this.m.rowDrawn?.(h) ?? h : h;",
+  "r = h;"
+ ],
+ [
+  "FXY3-25 item 5: the hint line names the row as laid out (`×6` beside its row's `×1`)",
+  "main.js",
+  "    const r = this.rowDrawn(r0);\n",
+  "    const r = r0;\n"
+ ],
+ [
+  "FXY3-26 item 5: the pill and the hint line not asked to draw by awayDraw (their parts' last trees, `×6`, painted on the first frame back)",
+  "main.js",
+  "    if (this.L?.mode === \"tree\" && foldsFiles(this.list?.hot)) { this.mapPart?.light?.set_props({ key: this.pk }); this.hint?.set_props({ key: this.pk }); }\n",
+  ""
+ ],
+ [
+  "FXY3-27 item 5: the hint line's words not made again by drawnAgain (its words from before the spell, `×6`)",
+  "main.js",
+  "    if (foldsFiles(this.list?.hot)) { this.showHint(true, RENDERING !== null); if (!asked && RENDERING === null) this.mapPart?.light?.set_props({ key: this.pk }); }\n",
+  ""
+ ],
+ [
+  "FXY3-28 item 5: the hint line's part told inside the first frame back's render (Herdr refuses set_props there)",
+  "main.js",
+  "    if (!quiet) this.hint.set_props({ key: this.pk });\n",
+  "    this.hint.set_props({ key: this.pk });\n"
+ ],
+ [
+  "FXY3-29 item 6: the fold's memo and foldKeep's rows never let go (aedd6f99's way: the first frame back's layout kept until the copy's next spell; mem2c3b's pane pictures 8 and 9 kept past their take)",
+  "main.js",
+  "    if (this.foldMemo && this.foldMemo.L !== this.L) this.foldMemo = null;\n    if (this.foldRows && this.foldRows.L !== this.L) this.foldRows = null;\n",
+  ""
+ ],
+ [
+  "FXY3-30 item 6: only the fold's memo let go (foldKeep's rows keep the layout: with Busy folders open on the only holder)",
+  "main.js",
+  "    if (this.foldRows && this.foldRows.L !== this.L) this.foldRows = null;\n",
+  ""
+ ],
+ [
+  "FXY3-31 item 7 (REV-FIX-2Cy2's RV-1): no foldKeep while a spell is marked (the first frame back walks every folded row's members in the WorldPart's render: inv2c 7's work bound)",
+  "main.js",
+  "    if (this.hidSpell) this.foldKeep();\n",
+  ""
+ ],
+ [
+  "FXY3-32 item 7 (RV-2): a busy or closed folder's own entry counted in its number (31 where the next layout draws 30; tree.js leaves it out) (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
+  "main.js",
+  "    for (const p of from) {\n      if (p === own) continue;\n",
+  "    for (const p of from) {\n"
+ ],
+ [
+  "FXY3-33 item 7 (RV-3, re-aimed: today's foldNow): the folded rows' counts taken to now in every render (survives: since item 3 counts takes none in a render after the first frame back, so foldNow's liveNow there reads the counts as last taken, and outside a render (rowFiles, rowDrawn) a take that moves them draws every counting part again: nothing drawn changes; its rule's form today is FXY3-12, a render's own take, killed by inv2c 13)",
+  "main.js",
+  "    if (BACK_LAYOUTS.has(L)) return this.foldOf(L, r, this.backFresh ? this.liveNow() : this.liveCounts);\n",
+  "    if (BACK_LAYOUTS.has(L)) return this.foldOf(L, r, this.liveNow());\n"
+ ],
+ [
+  "FXY3-34 item 7 (RV-4): a folded row whose light waits counted as of now (the busy row's label ahead of the files listed while its new touches' light comes: inv2c 12's busy folder way)",
+  "main.js",
+  "    const waits = M.lit !== null && M.lit.has(r.key);\n",
+  "    const waits = false;\n"
+ ],
+ [
+  "FXY3-35 item 7 (RV-5): a busy row's kinds not through the view's lens (read where the next layout, through the write chip's lens, draws write) (re-aimed at FIX-2Cy4's plan, the lead's costs of item 1)",
+  "main.js",
+  "const e0 = x.e ?? null, e = e0 && LENS ? lensEntry(e0, LENS) ?? e0 : e0",
+  "const e0 = x.e ?? null, e = e0"
+ ],
+ [
+  "FXY3-36 item 7 (RV-7): the early layout also when a row died (survives: with a row dead by now the death's own layout comes from the same 0 ms timer at lifeTimer's 16 ms floor, as the early one does (probe dead7: both +16 ms, the dead rows gone by +352 ms in either), and a staged job or a gesture holds both alike (deadDraw): nothing drawn changes)",
+  "main.js",
+  "const gone = dead && !this.deadOnBack();",
+  "const gone = dead;"
+ ],
+ [
+  "FXY3-37 item 7 (RV-8): a folded row's name not cut again when its +N pill goes (the long name cut for the pill's room beside the next layout's whole cut: inv2c 15)",
+  "treedraw.js",
+  "  if (row.group !== r.group || (row.folded > 0) !== (r.folded > 0)) row.cut",
+  "  if (row.group !== r.group) row.cut"
+ ],
+ [
+  "FXY3-38 item 7 (RV-9): a busy row's kinds in the order met, not KIND_RANK's (its two icons write, read where the next layout draws read, write for the tie: inv2c 15)",
+  "main.js",
+  "for (const k of [\"read\", \"write\", \"new\", \"create\", \"gone\", ...Object.keys(K).sort()])",
+  "for (const k of Object.keys(K))"
+ ]
+]

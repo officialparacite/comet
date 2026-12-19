@@ -92,8 +92,8 @@
  [
   "R2FC15 no badge with History on",
   "main.js",
-  "    return { rows, list: W, half, hist, hlist, left, held, glide, hglide };",
-  "    return { rows, list: W, half, hist, hlist, held, glide, hglide };"
+  "    return { rows, list: W, half, hist, hlist, left, held, glide, hglide, gray };",
+  "    return { rows, list: W, half, hist, hlist, held, glide, hglide, gray };"
  ],
  [
   "R2FC16 joinPics drops the added spaces' outside_left",

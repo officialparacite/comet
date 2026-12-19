@@ -200,7 +200,8 @@ if (on(1)) {
   assert(F.includes("~/w/sp/"), `and the project's folder itself (${F})`);
   assert(/^7 live files/.test(text(w.byId("files-head"))), `its head: 7 live files (${text(w.byId("files-head"))})`);
   await w.hover("files-head");
-  assert(/^Files: the 7 files and 5 folders the map shows/.test(hintText(w)), `its words count both (${hintText(w)})`);
+  // ((FIX-2Cy5, item 6) The words since: "Files: 7 live, 5 folders · …".)
+  assert(/^Files: (?:the )?7 (?:live|files)(?:,| and) 5 folders\b/.test(hintText(w)), `its words count both (${hintText(w)})`);
   await w.hover("files-head", false);
   // (e) the process Inspector's moment for eza: its folders as well as its files.
   const M = m.momentOf(E), mf = (M?.files ?? []).map(f => f.view);
@@ -1990,7 +1991,8 @@ if (on(18)) {
       // `/` whose own light had ended, the whole layout "/".)
       // ((TRACK-2Cd) rowHint reads its entry through narrowEntry since TRACK-2Cc (44dc770f), so the object lends it too; no
       // terminal is tracked and no search is on here, so narrowEntry gives the entry itself, as rowHint read it before.)
-      const words = w => [w.B.root, w.B.rows.find(r => r.space != null)].map(r => r ? main.Monitor.prototype.rowHint.call({ pic: w.pics.get(p0), now: () => now, L: w.B, narrowEntry: main.Monitor.prototype.narrowEntry }, r)?.text ?? null : null);
+      // ((FIX-2Cy3, item 5) And rowDrawn, which it reads first (the row as drawn: neither row folds files, so the row itself).)
+      const words = w => [w.B.root, w.B.rows.find(r => r.space != null)].map(r => r ? main.Monitor.prototype.rowHint.call({ pic: w.pics.get(p0), now: () => now, L: w.B, narrowEntry: main.Monitor.prototype.narrowEntry, rowDrawn: main.Monitor.prototype.rowDrawn }, r)?.text ?? null : null);
       assert.deepEqual(words(W[1]), words(W[0]), `18 ${what}: the hover words of \`/\` and the space's row the same with the shortcuts on as off`);
       const L = W[1].B, sp = L.rows.find(r => r.space != null), root = L.root;
       seen.push(`${what}: space ${sp?.self ? `self to ${sp.ends - T}` : TD.plainRow(sp) ? "plain" : "lit"}, / ${root?.self ? `self to ${root.ends - T}` : TD.plainRow(root) ? "plain" : "lit"}`);

@@ -50,7 +50,8 @@ function heavy(w, ms = LIVE) {
   if (rcommit) m.relayCommit = function (St, cx) { cur = "commit"; try { return rcommit.call(this, St, cx); } finally { cur = null; } };
   const bump = (o, k, stage) => { const f = o[k]; was[k] = [o, f]; o[k] = function (...a) { if (cur === stage) H.clock += now[stage] ?? 0; return f.apply(this, a); }; };
   bump(m.filters, "visible", "visible"); bump(m, "treeLay", "tree"); bump(m, "histTake", "history"); bump(m, "filesDescribe", "files");
-  bump(m, "counts", "counts"); bump(m, "flowTake", "commit");
+  // ((FIX-2Cy5, item 1) The counts stage's own turn (main.js countsStage, which may leave its take to the commit), as before.)
+  bump(m, typeof m.countsStage === "function" ? "countsStage" : "counts", "counts"); bump(m, "flowTake", "commit");
   return { set(v) { now = { ...v }; }, undo() { m.stageRun = run; m.stageCommit = commit; if (rcommit) m.relayCommit = rcommit; for (const [k, [o, f]] of Object.entries(was)) o[k] = f; } };
 }
 // The next calls the copy made, with when (the stub's clock) and what they named.

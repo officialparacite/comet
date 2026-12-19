@@ -1,0 +1,116 @@
+[
+ [
+  "FXY-0 comment only (must survive): loopCheck's flowKeep words",
+  "main.js",
+  "    // ((FIX-2Cy, item 1) And, under Busy folders open's mark, the flow's frame work (flowKeep).)\n",
+  "    // ((FIX-2Cy, item 1) And, under Busy folders open's mark, the flow's frame work done (flowKeep).)\n"
+ ],
+ [
+  "FXY-1 item 1: no flowKeep while a spell is marked (a docked pane's first frame back under Busy folders open drawn as it left)",
+  "main.js",
+  "    if (this.hidSpell) this.flowKeep(cx);\n",
+  "\n"
+ ],
+ [
+  "FXY-2 item 1: flowKeep steps the flow but shows nothing that lit (the chips and the files Inspector held as the pane left, the rows lit)",
+  "main.js",
+  "    this.flowRowsShow(cx);\n    this.unseenKinds();\n",
+  "    this.unseenKinds();\n"
+ ],
+ [
+  "FXY-3 item 1: flowKeep for comet's own layout alone (a docked pane in comet-core's wait never stepped off screen)",
+  "main.js",
+  "    if (this.hidSpell) this.flowKeep(cx);\n",
+  "    if (this.hidSpell && this.form !== \"pane\") this.flowKeep(cx);\n"
+ ],
+ [
+  "FXY-4 item 1: flowKeep works out no kinds for the rows it showed (the first rows' render back works them out)",
+  "main.js",
+  "    this.flowRowsShow(cx);\n    this.unseenKinds();\n",
+  "    this.flowRowsShow(cx);\n"
+ ],
+ [
+  "FXY-5 item 1: flowKeep never steps the flow (nothing lit off screen, so nothing shown)",
+  "main.js",
+  "    F.step(now);\n    if (!this.flowRowsDue(F)) return;\n",
+  "    if (!this.flowRowsDue(F)) return;\n"
+ ],
+ [
+  "FXY-6 item 1: flowKeep gives the flow its geometry first, as the frames do (the rows' boxes take the rows' move off screen: a move taken at once as unseen after the switch went off while away)",
+  "main.js",
+  "    if (!(now > F.now)) return;\n    F.step(now);\n    if (!this.flowRowsDue(F)) return;\n",
+  "    if (!(now > F.now)) return;\n    F.geo(this.flowG(), now);\n    F.step(now);\n    if (!this.flowRowsDue(F)) return;\n"
+ ],
+ [
+  "FXY-7 item 1: flowKeep with Busy folders open off too (the switch's spells stepped and described off screen, flowCatch's work moved out of the first render back)",
+  "main.js",
+  "    if (!F || this.L?.mode !== \"tree\" || this.list?.rowMove?.unseenTo !== Infinity) return;\n    const now = this.flowNow();\n",
+  "    if (!F || this.L?.mode !== \"tree\") return;\n    const now = this.flowNow();\n"
+ ],
+ [
+  "FXY-9 item 2: no describe for a listed file the live counts let go (filesGone left out: the list from before the spell drawn, a busy folder's dead files listed)",
+  "main.js",
+  "dead = files && (this.deadOnBack() || this.filesGone());",
+  "dead = files && this.deadOnBack();"
+ ],
+ [
+  "FXY-10 item 2: a folded file kept by its row's life on a first frame back (67532c76's BACK filter: 1,080 listed for 600)",
+  "main.js",
+  "if (r && r.kind !== \"file\" && C) return C.lives(f.path, t); ",
+  ""
+ ],
+ [
+  "FXY-11 item 2: the live counts read as last kept off screen (no take to now first: a file whose life ran out in the spell's last second still held)",
+  "main.js",
+  "  liveNow(force = false) {\n    this.counts(false, force);\n    return this.liveCounts ?? null;\n",
+  "  liveNow(force = false) {\n    return this.liveCounts ?? null;\n"
+ ],
+ [
+  "FXY-12 item 3: warmRows at drawnAgain's start, inside the first render back (REV-FIX-2Cu's mB: +1-4 ms to the WorldPart's first render back on his reel)",
+  "main.js",
+  "  drawnAgain(cx) {\n",
+  "  drawnAgain(cx) {\n    this.warmRows();\n"
+ ],
+ [
+  "FXY-13 item 3: flowCatch steps the flow under Busy folders open's mark too, inside the first render back (REV-FIX-2Cu's mA: the rows' places made by the first renders)",
+  "main.js",
+  "    if (!F || this.closed || this.L?.mode !== \"tree\" || this.list?.rowMove?.unseenTo === Infinity) return false;\n",
+  "    if (!F || this.closed || this.L?.mode !== \"tree\") return false;\n"
+ ],
+ [
+  "FXY-14 item 3: a take under the mark not taken at once (the first rows' render back draws the rows on their way from the places before the spell)",
+  "rowmove.js",
+  "    if (now <= this.unseenTo) { this.takenAtOnce(now, -1); this.onceLast.which = \"unseen\"; return; }\n",
+  "\n"
+ ],
+ [
+  "FXY-15 item 4: the first frame back's describe on the springs at rest only when both describes were due (one due: compared with the tops from before the spell, rows that passed placed at once)",
+  "main.js",
+  "    if (files && (held || dead)) this.F = this.filesDescribe(true);\n",
+  "    if (files && (held || dead)) this.F = this.filesDescribe(held && dead);\n"
+ ],
+ [
+  "FXY-16 item 4: nothing described, the rows from before the spell drawn as the last describe placed them (at once: the next move jumps)",
+  "main.js",
+  "    else if (this.F) { this.F.glide = true; this.F.hglide = true; }\n",
+  "\n"
+ ],
+ [
+  "FXY-17 item 4: nothing described, the History half's rows drawn as the last describe placed them (at once once the half is full: its next move jumps)",
+  "main.js",
+  "    else if (this.F) { this.F.glide = true; this.F.hglide = true; }\n",
+  "    else if (this.F) { this.F.glide = true; }\n"
+ ],
+ [
+  "FXY-18 item 5: drawnAgain keeps flowCatch's backFiles after its describe (the review's k2: every later return describes again)",
+  "main.js",
+  "    this.backFiles = false;\n    if (files && (held || dead)) this.F = this.filesDescribe(true);\n",
+  "    if (files && (held || dead)) this.F = this.filesDescribe(true);\n"
+ ],
+ [
+  "FXY-19 (item 5; REV-FIX-2Cy's k4, its Nit 9) the History half's tops on a first frame back compared with those from before the spell, not with none (AGAIN) (main.js filesDescribe; survives: History takes entries only at a layout (histTake) and every layout describes the files rows, off screen too, and nothing moves the half while it's off screen (no scroll, wheel or hold), so at the first frame back's describe the History half is the one its last describe drew and both comparisons find nothing moved: no scene reaches the History half's AGAIN case; the line kept so the first frame back's rule is stated once for both halves, and the History half doesn't lean on that coupling)",
+  "main.js",
+  "hglide = glideOK(cmp?.hist, hist, hlist.from, hlist.to, histTop, HALF_STEP - HALF_GAP);",
+  "hglide = glideOK(was?.hist, hist, hlist.from, hlist.to, histTop, HALF_STEP - HALF_GAP);"
+ ]
+]

@@ -8,14 +8,14 @@
  [
   "M2I-1 filesShown never tells the files strip its count changed (the rows' redraw alone, as 68bcd503's refresh)",
   "main.js",
-  "    else if (on && this.geo?.files?.strip && this.stripDrew !== (this.F?.rows?.length ?? 0)) this.over?.set_props({ key: this.pk });\n",
+  "    else if (on && this.geo?.files?.strip && this.stripDrew !== stripN(this.F)) this.over?.set_props({ key: this.pk });\n",
   ""
  ],
  [
   "M2I-2 the strip told only when it drew the same count",
   "main.js",
-  "this.stripDrew !== (this.F?.rows?.length ?? 0)) this.over",
-  "this.stripDrew === (this.F?.rows?.length ?? 0)) this.over"
+  "this.stripDrew !== stripN(this.F)) this.over",
+  "this.stripDrew === stripN(this.F)) this.over"
  ],
  [
   "M2I-3 the strip told only while wide (no strip)",
