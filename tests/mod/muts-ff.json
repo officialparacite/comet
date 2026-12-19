@@ -84,10 +84,10 @@
   "family: false, sizes: true"
  ],
  [
-  "MW1 a new picture not given to the flow",
+  "MW1 a new picture not given to the flow (re-aimed to its line in FIX-2Cw5) (re-aimed to its line in FIX-2Cw6) (MERGE-SU: FIX-2Cw6's guarded take at PC-2Ce's time, this.now())",
   "main.js",
-  "    this.flowTake(this.now(), St.vis);\n    this.histTickSoon(cx);\n",
-  "    this.histTickSoon(cx);\n"
+  "    try { this.flowTake(this.now(), St.vis); } catch (err) { flowErr ??= err; }\n",
+  ""
  ],
  [
   "MW3 a timer a draw",

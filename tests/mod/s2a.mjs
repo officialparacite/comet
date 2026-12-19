@@ -13,6 +13,8 @@
 // The stub's clock doesn't move while JS runs, so a picture's work is made heavy by moving it inside the stages (heavy()).
 // (Part COUNTS-2C, Dec 15 2026, REV-MERGE-2M2e's two test gaps) 4c. a fade's relayout waits out a scroll of the list (L11);
 // 5d. no death's layout from the layout before after a staged picture's commit (S2C-18).
+// (Part FIX-2Cw7, Dec 18 2026, item 5; REV-FIX-2Cw6's Nit) 14. a throw in a staged chain that took a newer queued picture: a later
+// job's says nothing over it and keeps its seq; the queued picture's own says comet couldn't draw the newest picture.
 //   node tests/mod/s2a.mjs        (COMET_MOD=<a mod folder>: the planted bugs' copy, tests/mod/muts-s2a.json)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -861,5 +863,57 @@ if (on(13)) {
   assert(early.length === 0, `no death's layout from the layout before after a staged picture's commit (a.rs's old end at the commit + ${seen.endA} ms; ${JSON.stringify(seen)}; without lifeNext's staging wait: a death's layout ${early[0] ?? "?"} ms after that old end)`);
   assert(d1 !== null && d1 - c0 > seen.endA + 800, `(the new layout's own first death laid out, after a.rs's old end: ${JSON.stringify(seen)})`);
   pass(`5d (COUNTS-2C, S2C-18): no death's layout from the layout before after a staged picture's commit (none until the new layout's own, ${seen.d1} ms after the commit; the old end ${seen.endA} ms after it)`);
+}
+// ---- 14. ((FIX-2Cw7, item 5; REV-FIX-2Cw6's Nit) A throw in a staged chain that took a newer picture queued meanwhile:
+// picture 2 in stages, picture 3 queued behind it (takeSoon) and taken by the chain after picture 2's commit. (a) Picture 3
+// drawn, then a relayout the chain takes in after it throws in its tree stage: the loop's answer is picture 2, but the picture
+// drawn is newer, so no hint line says comet couldn't draw comet-core's newest picture, the seq asked after stays picture 3's
+// (never back to 2's), and the throw reaches Herdr's log. (b) Picture 3's own tree stage throws: picture 2 stays drawn and the
+// hint line says comet couldn't draw comet-core's newest picture ("…: this is the one before it"), the seq asked after picture
+// 3's. bee776f0 compared the drawn picture with the loop's answer as objects: (a) said the one before it over picture 3 and sent
+// the seq back to 2, (b) said nothing.)
+if (on(14)) {
+  const BOOM = "s2a 14: a stage of the chain threw", hintOf = w => { const n = S.tree(w.root).all.find(x => S.idOf(x) === "comet-hint") ?? null; return n ? String(text(n) ?? "") : ""; };
+  const way = async kind => {
+    const w = await tree(), m = w.monitor(), core = w.core, at = wall;
+    const K = takes(w), commit = m.stageCommit, run = m.stageRun;
+    let armed = false, thrown = 0;
+    m.stageCommit = function (St, cx) {
+      const r = commit.call(this, St, cx);
+      this.workWas = 100;
+      // ((a) A relayout wanted at picture 3's commit (a timer's, a setting's): the chain takes it in after it.)
+      if (kind === "a" && !St.relay && Number(St.pic?.seq) === 3) { this.layWas = 100; this.relaySoon(cx); }
+      return r;
+    };
+    m.stageRun = function (St, name, cx) {
+      if (armed && name === "tree" && (kind === "a" ? St.relay === true : !St.relay && Number(St.pic?.seq) === 3)) { armed = false; thrown++; throw new Error(BOOM); }
+      return run.call(this, St, name, cx);
+    };
+    m.workWas = 100;
+    core.push(busyPic(1, at()));
+    await w.frame(); await w.frame(30); await w.frame(300);
+    assert(m.pic?.seq === 1, `(14${kind}: the first picture taken)`);
+    core.push(busyPic(2, at()));
+    await w.frame(); await S.advance(1); await S.advance(1); await S.settle();
+    assert(m.stage?.pic.seq === 2, `(14${kind}: picture 2 between its stages: ${m.stage?.pic?.seq})`);
+    const p3 = busyPic(3, at(), [touch("src/three.rs", at(), "new")]);
+    S.call(w.root, "event", cx => m.takeSoon(p3, cx));
+    assert(m.queued?.pic === p3, `(14${kind}: picture 3 queued)`);
+    armed = true;
+    const hints = [];
+    for (let i = 0; i < 40; i++) { await S.advance(1); await S.settle(); S.draw(w.root); await S.settle(); hints.push(hintOf(w)); }
+    await w.frame(300); hints.push(hintOf(w));
+    const ours = e => String(e?.message ?? e).includes(BOOM), logged = w.h.errors.filter(ours).length;
+    w.h.errors = w.h.errors.filter(e => !ours(e));
+    if (w.h.errors.length) throw w.h.errors[0];
+    return { thrown, logged, seq: m.seq, drawn: m.pic?.seq, said: hints.filter(h => h.includes("couldn't draw comet-core's newest picture")).length, K: K.map(k => k.seq) };
+  };
+  const A = await way("a");
+  assert(A.thrown === 1 && A.drawn === 3, `(14a: the planted throw ${A.thrown}, picture ${A.drawn} drawn, takes ${A.K})`);
+  assert(A.said === 0 && A.seq === 3 && A.logged === 1, `14a: a relayout's throw after the chain drew a newer queued picture: ${A.said} frames saying comet couldn't draw the newest picture, the seq asked after ${A.seq} (3 drawn), in the log ${A.logged}`);
+  const B = await way("b");
+  assert(B.thrown === 1 && B.drawn === 2, `(14b: the planted throw ${B.thrown}, picture ${B.drawn} drawn, takes ${B.K})`);
+  assert(B.said > 0 && B.seq === 3, `14b: the queued picture's own stage threw: ${B.said} frames saying comet couldn't draw the newest picture (none on bee776f0), the seq asked after ${B.seq} (3's)`);
+  pass("a throw in a staged chain that took a newer queued picture: a later job's (a relayout after picture 3's commit) says nothing over picture 3 and keeps its seq; the queued picture's own says comet couldn't draw the newest picture and is asked after");
 }
 console.log(`s2a.mjs: ${passed} passed`);

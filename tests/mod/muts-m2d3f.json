@@ -12,10 +12,10 @@
   "for (let i = 0; i < rows.length; i++) { const c = B.rows[i]; rows[i] = c; row.set(c.key, c); }"
  ],
  [
-  "S2A-4 rowOf shared with the drawn layout",
+  "S2A-4 rowOf shared with the drawn layout (re-aimed to its line in FIX-2Cw4)",
   "stage.js",
-  "row, rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };",
-  "row, rowOf: B.rowOf };"
+  "row, kept: keptCopy(B.kept), rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };",
+  "row, kept: keptCopy(B.kept), rowOf: B.rowOf };"
  ],
  [
   "FIX-56 (8c) the rows not drawn again once the pulse arrived (muts-merge-f1 MF16; re-aimed by MERGE-2M2c2 at flowRowsDue)",

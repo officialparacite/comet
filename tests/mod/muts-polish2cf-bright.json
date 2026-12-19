@@ -48,10 +48,10 @@
   "target = had?.back || u?.aged > 0 ? (fresh ? now0 : level) : prev;"
  ],
  [
-  "PG-8 the end a waiting row was drawn by not kept (its record the light's end, still on its way) ((FIX-2Cz4) re-aimed: the record also carries a row's end while it goes, and a red row's)",
+  "PG-8 the end a waiting row was drawn by not kept (its record the light's end, still on its way) ((FIX-2Cz4) re-aimed: the record also carries a row's end while it goes, and a red row's) (re-aimed to its line in FIX-2Cw5)",
   "life.js",
-  "end: gone ? goneEnd : waits ? (prev !== undefined ? had?.end : undefined) : Number.isFinite(e1) ? e1 : Number.isFinite(redEnd) ? redEnd : undefined",
-  "end: gone ? goneEnd : Number.isFinite(e1) ? e1 : Number.isFinite(redEnd) ? redEnd : undefined"
+  "end: gone ? goneEnd : waits ? (prev !== undefined ? had?.end : undefined) : Number.isFinite(e1x) ? e1x : Number.isFinite(redEnd) ? redEnd : undefined",
+  "end: gone ? goneEnd : Number.isFinite(e1x) ? e1x : Number.isFinite(redEnd) ? redEnd : undefined"
  ],
  [
   "PG-9 a record drawn by another row taken as its own (a files row's fall glided from its folder's level)",
@@ -60,10 +60,10 @@
   "had = had0"
  ],
  [
-  "PG-10 a waiting row's level from its light's end too (a named equivalent: only a row first drawn while it waits, on a back layout, takes LEVEL; no scene draws one) (re-aimed POLISH-2Ch: item 7's lines)",
+  "PG-10 a waiting row's level from its light's end too (a named equivalent: only a row first drawn while it waits, on a back layout, takes LEVEL; no scene draws one) (re-aimed POLISH-2Ch: item 7's lines) (re-aimed to its line in FIX-2Cw5)",
   "life.js",
-  "const e0 = (u?.aged > 0 || lit) && !waits && Number.isFinite(e1) ? e1 : undefined;",
-  "const e0 = (u?.aged > 0 || lit) && Number.isFinite(e1) ? e1 : undefined;"
+  "const e0 = (u?.aged > 0 || lit || ov !== null) && !waits && Number.isFinite(e1x) ? e1x : undefined;",
+  "const e0 = (u?.aged > 0 || lit || ov !== null) && Number.isFinite(e1x) ? e1x : undefined;"
  ],
  [
   "PG-11 stepped in a spell marked under Busy folders open too (its first rows' render back working out rows' kinds: busy2c on his reel)",
@@ -72,9 +72,9 @@
   ") return false;"
  ],
  [
-  "PG-12 a back layout's rows by its goal less its age alone (60b4d98e: too dim by the way the pulse had to go)",
+  "PG-12 a back layout's rows by its goal less its age alone (60b4d98e: too dim by the way the pulse had to go) (re-aimed to its line in FIX-2Cw5)",
   "life.js",
-  "const level = Number.isFinite(e0) ? atEnd(e0, 1000) : rowLevel(r, u?.aged);",
+  "const level = Number.isFinite(e0) ? levelOf(Math.max(0, (e0 - from - 1000) / u.life)) : rowLevel(r, u?.aged);",
   "const level = rowLevel(r, u?.aged);"
  ]
 ]

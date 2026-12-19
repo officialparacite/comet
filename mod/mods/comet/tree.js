@@ -33,7 +33,7 @@ import { procColor } from "./hues.js";
 import { U, RED, textW, num } from "./look.js";
 // ((SHOW-M5) The chips' lens: the tree's entries as it sees them, and the processes a row in the tree owes to them.)
 // ((CLOSE-RUNS) And a who row's run and kind runs, for the close rule.)
-import { lensEntry, lensTouchers, timesOf, alarmAt, alertTimes, keptLit, runOfRow, kindRunsOf, procEntry, bareEntry } from "./lens.js";
+import { lensEntry, lensTouchers, timesOf, alarmAt, alertTimes, keptLit, runOfRow, kindRunsOf, procEntry, bareEntry, ownKind } from "./lens.js";
 // ((CLOSE-RUNS) The close rule's runs: each picture's run table, the walk to a run's top, the prompt test (runs.js).)
 import { runsOf, walkCtx, runWalk, PROMPT_PROGRAMS } from "./runs.js";
 // ((ROWLIFE-2C) Row life's floor: a change of Row life never brings dead rows back.)
@@ -111,6 +111,36 @@ export function settleTimes(L) {
   const rows = L.rows;
   for (let j = 0; j < t.length; j += 5) { const r = rows[t[j]]; r.ticks = t[j + 1]; r.meter = t[j + 2]; r.goal = t[j + 3]; r.ends = t[j + 4]; }
   COW.settled += t.length / 5;
+}
+/** ((FIX-2Cw6, item 1; REV-FIX-2Cw5's Low: a folder coloured by a light still on its way) Row KEY of tree layout L: its newest
+ * entry by its light as L read it (the row's own rule, beats: the later light, the first path by name between two at once)
+ * among the entries whose light has come by NOW and that the flow lights as L read it (SAME(x): no take re-lit it since), as
+ * {t, e} (its light and entry), or null. A folder's colour is its best entry's toucher's (lightOf's `by`, `bp` its path); when
+ * that one's light is still to come (its ripple in flight, or re-lit at the take after L read it at its touch: main.js
+ * litTints), this is the newest light that has come under it, the one drawn till then. A node whose best answers itself (come,
+ * as read); one whose best doesn't is looked into, its entries and its folders, each node once a call (M). Null as well when
+ * L's nodes have moved on since (a layout made after it, or one under way): they're the index's, kept from layout to layout. */
+export function comeUnder(L, key, same, now, M = new Map()) {
+  const r = L?.row?.get?.(key), nodes = L?.nodes;
+  if (!r || typeof r.real !== "string" || !(nodes instanceof Map) || nodes.busy || typeof same !== "function") return null;
+  if (L.ix ? L.ix.lay !== L.lid : false) return null;
+  const n0 = nodes.get(r.real);
+  if (!n0 || (!L.ix && n0.g !== L.gen)) return null;
+  const tOf = x => x.t ?? 0, beats = (x, b) => tOf(x) > tOf(b) || (tOf(x) === tOf(b) && x.e.path < b.e.path);
+  const ok = x => Boolean(x.e?.did || x.e?.gone) && tOf(x) <= now && same(x);
+  const walk = n => {
+    const b = n.best;
+    if (!b) return null;
+    if (ok(b)) return b;
+    if (M.has(n)) return M.get(n);
+    let c = null;
+    for (const x of n.items) if ((!c || beats(x, c)) && ok(x)) c = x;
+    for (const k of n.kids) { const y = walk(k); if (y && (!c || beats(y, c))) c = y; }
+    M.set(n, c);
+    return c;
+  };
+  const x = walk(n0);
+  return x ? { t: tOf(x), e: x.e } : null;
 }
 /** The nodes of NODES that needn't stay (STAYS(n) false) and that nothing staying is under: let go, deepest first (a node
  * never goes while a node of the map sits under it, so a folder found again is the one its places point to). TOP stays.
@@ -386,6 +416,10 @@ export function treeLayout(pic, o = {}) {
   // ((MOD-2C6, the lead's call, Dec 14 18:55) O.lit(path, t): the time a touch lives its Row life from (its light, main.js
   // from flow.js litOf); O.relit: paths whose light came since (looked at again).)
   const LIT = typeof o.lit === "function" ? o.lit : null;
+  // ((FIX-2Cs, item 4; the lead's rule, Dec 17: each part of a row lives its own Row life from its own light, the row as long
+  // as its longest part) O.litRow(path, e, t0, floor): the latest light among entry E's kinds' touches (main.js from flow.js
+  // litRowOf), the row's own clock; T0's light (LIT) without it.)
+  const LITROW = LIT !== null && typeof o.litRow === "function" ? o.litRow : null;
   const mapIn = v => v instanceof Map ? v : new Map(Object.entries(v && typeof v === "object" ? v : {}));
   const open = new Map(mapIn(o.open)), listed = mapIn(o.listed);
   const cap = Number.isFinite(o.cap) && o.cap >= 1 ? Math.floor(o.cap) : Infinity;
@@ -415,7 +449,7 @@ export function treeLayout(pic, o = {}) {
   // and more than its details were read; a stat of .env or ~/.ssh is drawn as the details read it is.)
   // ((ALERT-2Cc, the lead's rule, Dec 15) Only while that touch lives: ALARMTA(E), its touch (lens.js alarmAt: its newest
   // that's more than a details read, or the one an alert names; -Infinity: none), drawn as an alert while ALARMLIT (its
-  // light) plus Row life is after NOW, the floor by the touch (tabs.js kindEnds' rule), so a later details read of a file
+  // light) plus Row life is after NOW, the floor by the touch ((FIX-2Cw, item 2) by its light now) (tabs.js kindEnds' rule), so a later details read of a file
   // that alerted earlier (ls -la, the prompt's stat) is drawn as the details read it is. ALARMLIT: that touch's light, LIT's, else the one kept for it (KT, KL: the touch and light a record or the layout before kept;
   // flow.js keeps a path's newest touch's light alone, so a details read lit since leaves LIT the content read's own time),
   // else, while none was ever seen for it, the light of the row's newest touch T0 when that came within SAME_TAKE_MS of it
@@ -431,13 +465,15 @@ export function treeLayout(pic, o = {}) {
   const NV = V?.lens?.procs ? V.lens : null;
   const alertAt = NV !== null ? NV.times : alertTimes(pic), BA = B?.alarmK instanceof Map ? B.alarmK : null;
   const alarmTa = e => alarmAt(e, alertAt.get(e.path));
-  const alarmLit = (ta, p, kt, kl, t0) => {
-    if (!(ta > LF.floor)) return -Infinity;
+  const alarmLight = (ta, p, kt, kl, t0) => {
+    if (!(ta > -Infinity)) return -Infinity;
     const l = LIT !== null ? LIT(p, ta) : ta;
     if (kt === ta && kl > l) return kl;
     if (l === ta && LIT !== null && t0 !== null && t0 >= ta) { const lr = LIT(p, t0); if (lr > t0 && lr - ta <= SAME_TAKE_MS) return lr; }
     return l;
   };
+  // ((FIX-2Cw, item 2) The floor by that light, as the rows read it.)
+  const alarmLit = (ta, p, kt, kl, t0) => { const x = alarmLight(ta, p, kt, kl, t0); return x > LF.floor ? x : -Infinity; };
   const isSens = e => { const ta = alarmTa(e), k = BA?.get(e.path); return alarmLit(ta, e.path, k?.[0], k?.[1], lastOf(e)) + life > now; };
   const alarms = new Set(), alarmL = new Map();
   let alarmK = null;
@@ -655,16 +691,18 @@ export function treeLayout(pic, o = {}) {
       const p = e.path;
       let x = recs.get(p);
       if (x !== undefined && x.s === w0) return;
-      // ((MOD-2C6) Its Row life from its light (LIT); the floor by the touch's own time.)
+      // ((MOD-2C6) Its Row life from its light (LIT); the floor by the touch's own time.) ((FIX-2Cw, item 2; the lead's call, Dec
+      // 17, from Settings' words "a row stays N after it lights") The floor by the light too: a raise of Row life ended rows still
+      // alive by their light (scene 402: 2 of 4 lit rows at a raise from 1 s to 2 s).)
       // ((ALERT-2Cc) An alert's while its touch that's more than a details read lives (SA: till then; isSens).)
-      const t0 = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, t = t0 === null || LIT === null ? t0 : LIT(p, t0), ta = alarmTa(e);
+      const t0 = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, t = t0 === null || LIT === null ? t0 : LITROW !== null ? LITROW(p, e, t0, LF.floor) : LIT(p, t0), ta = alarmTa(e);
       const k0 = x === undefined ? BA?.get(p) : undefined, tl = alarmLit(ta, p, x !== undefined ? x.ta : k0?.[0], x !== undefined ? x.tl : k0?.[1], t0), sa = tl + life, sens = sa > now;
       // ((MOD-2C4) A folder's own entry counts once it has a touch (foOf), as a file's.)
       const fo = foOf(e), counts = (fo || !(e.folder && !e.folded)) && (sens || ownOut.size === 0 || !ownOut.has(p));
       if (!counts) { if (x !== undefined) { off(x, p); tally(x, -1); recs.delete(p); ix.alarmed.delete(x); } return; }
       // ((ROWLIFE-2C2, the review's finding F) rowlife.js alive() written out (LF.floor is floorFor's already): it ran for
       // every entry of every layout, about a quarter of the whole entries' way in an interpreter.)
-      const show = t !== null && t0 > LF.floor && life - (now - t) > 0;
+      const show = t !== null && t > LF.floor && life - (now - t) > 0;
       // ((R2F-c, E9) Every entry weighs 1, an engine's folded folder too (its own listing's touch: its touched files are
       // entries of their own since E8, so weighing it by its count counted them twice, the review of E8's finding 2:
       // target read 3,103 for 1,675 files); one with no touch time is never a row and weighs nothing in a +N.)
@@ -689,7 +727,9 @@ export function treeLayout(pic, o = {}) {
       if (was !== e) changed.push(x);
       if (!show || !x.on) { off(x, p); set(x, t, w, sens, dir, fo); if (show) add(x); return; }
       if (w === x.w && sens === x.sens && dir === x.dir && fo === x.fo && Boolean(was.did || was.gone) === Boolean(e.did || e.gone) && t >= x.t) {
-        if (t > x.t || was.did !== e.did || was.gone !== e.gone) touch(x, t);
+        // ((FIX-2Cw, item 7) Or its own kind as its who rows say it changed with its did the same (lens.js ownKind: a who row
+        // that did its did gone from the 5 newest), as the whole path lays it out (s2b, s3).)
+        if (t > x.t || was.did !== e.did || was.gone !== e.gone || (was !== e && ownKind(was) !== ownKind(e))) touch(x, t);
         // ((SHOW-M7) Its entry new with nothing else moved (a who row added at an older time): the kinds kept below its
         // folders (kmOf) looked at again.)
         else if (was !== e) for (let c = x.n; c && !c.kmd; c = c.up0) c.kmd = true;
@@ -790,11 +830,12 @@ export function treeLayout(pic, o = {}) {
       const le = LENS && (!folder || fo) ? lensEntry(e0, LENS) : e0, e = le ?? e0;
       // ((MOD-2C6b, REV-MOD-2C6's Medium) Its Row life from its light (LIT), the floor by the touch's own time, as the index
       // path has it: a search, a chip's lens, tracking, held rows and Dead boxes "gray" counted from the touch, 👁 and the
-      // death timer from the light. Its touchers bright by the same rule (lens.js lensTouchers' LIT).)
+      // death timer from the light. Its touchers bright by the same rule (lens.js lensTouchers' LIT).) ((FIX-2Cw, item 2) The
+      // floor by the light now, as the index path's.)
       // ((ALERT-2Cc) A row whose newest touch is its alert's (⚠'s lens keeps only those) lives from that touch's light as
       // its red does (TL: kept once known; flow.js keeps a path's newest touch's light alone, a details read's since).)
-      const t0 = LENS && (le === null || unlit) ? null : lastOf(e), t1 = t0 === null || LIT === null ? t0 : LIT(e.path, t0), t = t0 !== null && t0 === ta && tl > t1 ? tl : t1;
-      const left = t === null || (folder && !fo) || !(t0 > LF.floor) ? 0 : Math.min(life, life - (now - t));
+      const t0 = LENS && (le === null || unlit) ? null : lastOf(e), t1 = t0 === null || LIT === null ? t0 : LITROW !== null ? LITROW(e.path, e, t0, LF.floor) : LIT(e.path, t0), t = t0 !== null && t0 === ta && tl > t1 ? tl : t1;
+      const left = t === null || (folder && !fo) || !(t > LF.floor) ? 0 : Math.min(life, life - (now - t));
       const live = left > 0;
       // ((ALERT-2Cd) Its alert's touch lit as its red row is (TL), so its toucher dims with that row, not up to a cable's wait
       // before it.)
@@ -926,7 +967,7 @@ export function treeLayout(pic, o = {}) {
   const leftOf = n => n.live ? Math.min(life, life - (now - n.newest)) : 0;
   const membersUnder = (n, out = []) => { for (const it of n.items) out.push(it.e.path); for (const k of n.kids) membersUnder(k, out); return out; };
   const kindsUnder = (n, out = {}) => {
-    for (const it of n.items) if (it.live) { const k = it.e.gone ? "gone" : it.e.did ?? "read"; out[k] = (out[k] ?? 0) + it.w; }
+    for (const it of n.items) if (it.live) { const k = it.e.gone ? "gone" : ownKind(it.e) ?? "read"; out[k] = (out[k] ?? 0) + it.w; }
     for (const k of n.kids) kindsUnder(k, out);
     return out;
   };
@@ -1081,6 +1122,11 @@ export function treeLayout(pic, o = {}) {
         sets ??= new Map();
         (sets.get(pat) ?? sets.set(pat, []).get(pat)).push(k);
       }
+      // ((FIX-2Cw3, INV-2D's F1) The groups' folders taken out of the kids in one pass, once every group is known: a filter
+      // per group went over the kids once a group, 469,994 looks on his reel for a folder of 3,827 folders in 140 groups (a
+      // fifth of a big picture's tree stage in node). The same kids in the same order: the loop never reads them, and a kid
+      // has one pattern.)
+      let drop = null;
       if (sets) for (const [pat, list] of sets) {
         if (list.length < 3) continue;
         const ok = list.filter(k => !k.sens);
@@ -1089,9 +1135,10 @@ export function treeLayout(pic, o = {}) {
         if (alive < 3) continue;
         const ck = kOf(cur), gk = `${ck === "" ? "" : ck === "/" ? "/" : `${ck}/`}\u2063${pat}`;
         groups.push({ gk, pat, ok, name: groupName(pat), opened: open.get(gk) === true });
-        const drop = new Set(ok);
-        kids = kids.filter(k => !drop.has(k));
+        drop ??= new Set();
+        for (const k of ok) drop.add(k);
       }
+      if (drop !== null) kids = kids.filter(k => !drop.has(k));
     }
     let more = null;
     // ((FIX) Step 2 never folds `/` (never a kid), the way to a joined space's row (its folder, its chain's head and the
@@ -1472,12 +1519,17 @@ export function treeLayout(pic, o = {}) {
   // ---- each row's light: who touched it last, what was done, its life left (the meter), when it dies.
   // ((LAYOUT-2C) One light object for the layout, written for each row and read by its row's writing alone (rowFill,
   // sameButTimes, timesLater): ~2,900 objects of 17 fields a busy layout before. GRAY undefined: the row's own.)
-  const LT = { by: null, color: null, sensIn: false, did: null, gone: null, sens: false, lib: false, gray: undefined, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity, self: false };
+  // ((FIX-2Cw5, item 1) BT: the light of the touch the row's colour and kind come from (BEST's, by its light as this layout read
+  // it), -Infinity without one: main.js litTints colours a row by a light the flow took after it once that one is later.)
+  // ((FIX-2Cw6, item 1) BP: that touch's path (null without one): while the flow lights it later than now (its ripple in flight,
+  // or re-lit at the take after this layout read it at its touch), main.js litTints draws the newest light come under the row
+  // (comeUnder) till it comes.)
+  const LT = { by: null, color: null, sensIn: false, did: null, gone: null, sens: false, lib: false, gray: undefined, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity, self: false, bt: -Infinity, bp: null };
   const lightOf = r => {
     const ns = r.node ? [r.node] : r.gnodes ?? (r.kind === "more" ? [] : null);
     if (!ns) {
       LT.by = null; LT.color = null; LT.sensIn = false; LT.did = null; LT.gone = null; LT.sens = false; LT.lib = false; LT.gray = undefined; LT.ticks = 0; LT.meter = 0; LT.goal = 0;
-      LT.dead = false; LT.held = false; LT.unlit = false; LT.last = null; LT.live = false; LT.ends = Infinity; LT.self = false;
+      LT.dead = false; LT.held = false; LT.unlit = false; LT.last = null; LT.live = false; LT.ends = Infinity; LT.self = false; LT.bt = -Infinity; LT.bp = null;
       return LT;
     }
     let live = false, newest = -Infinity, best = null, allHeld = ns.length > 0, isLit = !lit;
@@ -1522,10 +1574,10 @@ export function treeLayout(pic, o = {}) {
     // entry's `device`) drawn dim as a library read's.)
     const lib = (r.kind === "file" || Boolean(best?.fo)) && !sens && (be?.library === true || be?.device === true);
     // ((MOD-2C4) A row lit by its own touch alone (self: `/`, a space's) ends with it: its light, not the row, goes then.)
-    LT.by = off ? null : pr?.id ?? null; LT.color = off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null; LT.sensIn = sensIn; LT.did = off ? null : be?.did ?? null;
+    LT.by = off ? null : pr?.id ?? null; LT.color = off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null; LT.sensIn = sensIn; LT.did = off ? null : be ? ownKind(be) : null;
     LT.gone = own?.e?.gone ?? null; LT.sens = sens && !past; LT.lib = lib; LT.gray = Boolean(r.gray) || past;
     LT.ticks = live ? Math.ceil(left / 1000) : 0; LT.meter = meter; LT.goal = live ? Math.max(0, (left - 1000) / life) : 0; LT.dead = false; LT.held = !live && allHeld; LT.unlit = !isLit; LT.last = lastOf(be);
-    LT.live = live; LT.ends = live && (!always || self) ? now + left : Infinity; LT.self = self !== null;
+    LT.live = live; LT.ends = live && (!always || self) ? now + left : Infinity; LT.self = self !== null; LT.bt = best?.t ?? -Infinity; LT.bp = best?.e?.path ?? null;
     return LT;
   };
   // ---- the rows at their places (L2 places them on screen; these are the drawing's world places until then), every
@@ -1576,7 +1628,7 @@ export function treeLayout(pic, o = {}) {
     o.depth = d.depth; o.kind = d.kind; o.name = name; o.open = isOpen; o.canOpen = d.kind === "dir" && !d.busy; o.folded = d.folded; o.group = d.group; o.members = d.members;
     o.gray = lt.gray ?? d.gray; o.manual = d.manual; o.listed = d.listed; o.busy = d.busy; o.chain = d.chain; o.space = d.space; o.pinned = d.pinned; o.more = d.more ?? 0; o.closed = Boolean(d.closed);
     o.by = lt.by; o.color = lt.color; o.sensIn = lt.sensIn; o.did = lt.did; o.gone = lt.gone; o.sens = lt.sens; o.lib = lt.lib; o.ticks = lt.ticks; o.meter = lt.meter; o.goal = lt.goal; o.dead = lt.dead;
-    o.held = lt.held; o.unlit = lt.unlit; o.last = lt.last; o.live = lt.live; o.ends = lt.ends; o.self = lt.self;
+    o.held = lt.held; o.unlit = lt.unlit; o.last = lt.last; o.live = lt.live; o.ends = lt.ends; o.self = lt.self; o.bt = lt.bt; o.bp = lt.bp;
     o.bold = d.depth === 0; o.engine = Boolean(d.node?.engine); o.parent = d.parent; o.x = x; o.y = y; o.w = w; o.h = ROW_H;
     o.inp = { x, y: y + ROW_H / 2 }; o.out = { x: RX, y: y + ROW_H / 2 }; o.guideX = d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN;
     return o;
@@ -1631,7 +1683,7 @@ export function treeLayout(pic, o = {}) {
       && o.manual === d.manual && o.listed === d.listed && o.busy === d.busy && o.chain === d.chain && o.space === d.space && o.pinned === d.pinned
       && o.more === (d.more ?? 0) && o.closed === Boolean(d.closed) && o.by === lt.by && o.color === lt.color && o.sensIn === lt.sensIn && o.did === lt.did
       && o.gone === lt.gone && o.sens === lt.sens && o.lib === lt.lib && o.dead === lt.dead && o.held === lt.held && o.unlit === lt.unlit && o.last === lt.last
-      && o.live === lt.live && o.bold === (d.depth === 0) && o.engine === Boolean(d.node?.engine) && o.parent === d.parent && o.x === x && o.y === yy && o.w === w
+      && o.live === lt.live && o.bt === lt.bt && o.bp === lt.bp && o.bold === (d.depth === 0) && o.engine === Boolean(d.node?.engine) && o.parent === d.parent && o.x === x && o.y === yy && o.w === w
       && o.h === ROW_H && o.guideX === (d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN) && o.inp?.x === x && o.inp.y === mid && o.out?.x === RX && o.out.y === mid;
   };
   // ((LAYOUT-2C3) Whether kept row O is what rowFill would make it from D, NAME, IS_OPEN, X, Y, W but for its light and its
@@ -1825,7 +1877,8 @@ function rowInto(r, f) {
 // patched as records come on, go off or change kind below it (keptPatch: a copy of the list the first time a layout
 // changes it (mf: the one before, ma: the paths that came), so the drawn rows keep theirs); MW: the layout's stamp (mu:
 // last used). A record's kind as kindsUnder counts it: kindOf.)
-const kindOf = e => e.gone ? "gone" : e.did ?? "read";
+// ((FIX-2Cw, item 7) The own kind its who rows say (lens.js ownKind).)
+const kindOf = e => e.gone ? "gone" : ownKind(e) ?? "read";
 function keptOf(ix, n, mw) {
   n.mu = mw;
   if (n.mb !== undefined) return n;

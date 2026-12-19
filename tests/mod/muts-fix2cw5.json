@@ -1,0 +1,98 @@
+[
+ [
+  "FXW5-0 comment only (must survive) (re-aimed to its line in FIX-2Cw6)",
+  "main.js",
+  "      // (A light the layout read is no later than its row's: most of them stop here.) ((FIX-2Cw6, item 1) Not one still in flight\n",
+  "      // (A light the layout read is no later than its row's:  most of them stop here.) ((FIX-2Cw6, item 1) Not one still in flight\n"
+ ],
+ [
+  "FXW5-1 (item 1) no folder takes a light after its layout (main.js litTints answers nothing: e1ed3e1e's colours; inv2d 2a at 22, 2e)",
+  "main.js",
+  "    if (!lit?.size || !(rowOf instanceof Map) || !(R instanceof Map) || F.took !== L) return null;\n",
+  "    if (true || !lit?.size || !(rowOf instanceof Map) || !(R instanceof Map) || F.took !== L) return null;\n"
+ ],
+ [
+  "FXW5-2 (item 1) the walk stops at a still bar's row (its end no time: the space's row), as litEnds does (the review's warning; main.js litTints; inv2d 2a at 22) (re-aimed to its line in FIX-2Cw6)",
+  "main.js",
+  "        if (!after(r, at, p)) break;\n",
+  "        if (!after(r, at, p) || !Number.isFinite(Number(r.ends))) break;\n"
+ ],
+ [
+  "FXW5-3 (item 1) two lights at once not told apart by path (tree.js beats: `~` took kiro's read, the layout rg's; main.js litTints; inv2d 2a)",
+  "main.js",
+  "    const over = (a, b) => a.at > b.at || (a.at === b.at && a.p < b.p);\n",
+  "    const over = (a, b) => a.at > b.at;\n"
+ ],
+ [
+  "FXW5-4 (item 1) a meter not in its folder's newest light's toucher's colour (treedraw.js listMeters; inv2d 2a at 22, 2e)",
+  "treedraw.js",
+  "    const lib = tn ? tn.lib && tn.key === r.key : r.lib, rc = tn ? tn.color : r.color;\n",
+  "    const lib = r.lib, rc = r.color;\n"
+ ],
+ [
+  "FXW5-5 (item 1) a folder's own frame not in its newest light's toucher's colour (treedraw.js listRows; inv2d 2e)",
+  "treedraw.js",
+  "livingOwn(at, kinds); if (tn) tinted(at, tn); memo",
+  "livingOwn(at, kinds); memo"
+ ],
+ [
+  "FXW5-12 (item 1) a light that a light at the same moment beats (the first path by name) kept beside it (main.js litTints: a row's list grows with the paths; inv2d 2f: 300 lights at a cable's landing)",
+  "main.js",
+  "        if (b !== null && (b.at === at || (come && b.at <= now))) break;\n",
+  "        if (b !== null && come && b.at <= now) break;\n"
+ ],
+ [
+  "FXW5-13 (item 1) the hover pill's frame in the layout's colour (list.js lightEl; inv2d 2e's pill)",
+  "list.js",
+  "    return listLightEl(r && r.slot == null ? this.tintedRow(r) : r, b, this.geo())",
+  "    return listLightEl(r, b, this.geo())"
+ ],
+ [
+  "FXW5-6 (item 1) a row whose end is no time (the space's row, `~` above it) at its layout's level after a light at the take (life.js lifeOf; inv2d 2a at 22) (re-aimed to its line in FIX-2Cw6)",
+  "life.js",
+  "  const ov0 = timed && !waits && !(u?.aged > 0) && !Number.isFinite(e1) ? overOf(u, r) : null, ov = ov0 !== null && ov0.at > r.bt ? ov0 : null, e1x = ov ? ov.at + u.life : e1;\n",
+  "  const ov0 = null, ov = null, e1x = e1;\n"
+ ],
+ [
+  "FXW5-7 (item 1) a lit row's level a second on from each render's now again (POLISH-2Cg's rule: it falls from the light while a layout made then holds it; life.js lifeOf; inv2d 2a at 22)",
+  "life.js",
+  "  const from = !(u?.aged > 0) && Number.isFinite(e0) && Number.isFinite(u?.lnow) && e0 - u.life <= u.now ? Math.max(u.lnow, e0 - u.life) : u?.now;\n",
+  "  const from = u?.now;\n"
+ ],
+ [
+  "FXW5-8 (item 1) a still bar (the space's row) at its layout's goal after a light at the take (treedraw.js listMeters; inv2d 2a at 22)",
+  "treedraw.js",
+  "    if (ov !== null && !wait && !Number.isFinite(Number(r.ends)) && Number.isFinite(Number(L?.now))) goal = Math.max(",
+  "    if (false && ov !== null && !wait && !Number.isFinite(Number(r.ends)) && Number.isFinite(Number(L?.now))) goal = Math.max("
+ ],
+ [
+  "FXW5-9 (item 1) a running meter above a space's row (its lit end no time) to its layout's end after a light at the take (treedraw.js listMeters; inv2d 2a at 22)",
+  "treedraw.js",
+  "    if (ov !== null && !wait && Number.isFinite(end) && ov.at + lifeMs > end) end = ov.at + lifeMs;\n",
+  "    if (false && ov !== null && !wait && Number.isFinite(end) && ov.at + lifeMs > end) end = ov.at + lifeMs;\n"
+ ],
+ [
+  "FXW5-10 (item 1) a staged layout keeps a drawn row whose colour's light moved (tree.js sameButTimes without bt; (FIX-2Cw6, item 4) survives, not shown to be an equivalent, the review's reading kept: no scene here kills it. A kept row's bt moves with its path (bp, compared) the same only when the flow re-lit the same touch (a new touch moves `last`, compared too); that light is on the row's tint list (FIX-2Cw6's litTints walks it up), the newest come one once it comes; while it's on its way the row waits for it (its due) and draws the newest light come under it, as with its bt moved) (re-aimed to its line in FIX-2Cw6; (FIX-2Cw7, item 4) it survives 2g's and 2h's level judge too (levelAt): with bt left out a kept row's base sets its life only for a row with no time end, drawn plain or held as last drawn, as FXW6-8)",
+  "tree.js",
+  "&& o.live === lt.live && o.bt === lt.bt && o.bp === lt.bp && o.bold",
+  "&& o.live === lt.live && o.bp === lt.bp && o.bold"
+ ],
+ [
+  "FXW5-11 (item 1) a row's colour's light not kept (tree.js lightOf: every light after the layout a candidate, the layout's own colour's light no bar) (re-aimed to its line in FIX-2Cw6)",
+  "tree.js",
+  "LT.self = self !== null; LT.bt = best?.t ?? -Infinity; LT.bp = best?.e?.path ?? null;\n",
+  "LT.self = self !== null; LT.bt = -Infinity; LT.bp = best?.e?.path ?? null;\n"
+ ],
+ [
+  "FXW5-15 (item 3) the commit's flow take unguarded again: its throw leaves the commit half done, the chips as counted for the picture before (main.js stageCommit; inv2d 3c) (re-aimed to its line in FIX-2Cw6)",
+  "main.js",
+  "    try { this.flowTake(base, St.vis); } catch (err) { flowErr ??= err; }\n",
+  "    this.flowTake(base, St.vis);\n"
+ ],
+ [
+  "FXW5-16 (item 3) the flow's throw handed to the loop after the commit (its words, \"comet couldn't draw comet-core's newest picture\", over the picture drawn, and its 3 s wait; main.js stageCommit; inv2d 3c) (re-aimed to its line in FIX-2Cw6) (FIX-2Cw6, item 3: now an equivalent, named, must survive: the loop takes a throw after the commit that drew its picture as the picture drawn, its words and its wait left out, the throw to the log, as the commit's own timer)",
+  "main.js",
+  "    if (flowErr !== null) { const e = flowErr; if (typeof cx?.timer?.after === \"function\") cx.timer.after(0, () => { throw e; }); else throw e; }\n",
+  "    if (flowErr !== null) { const e = flowErr; throw e; }\n"
+ ]
+]

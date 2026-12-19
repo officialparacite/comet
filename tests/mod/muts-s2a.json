@@ -90,9 +90,9 @@
   "if (false && St.copy && (St.coldT ?? 0) < COLD_TREE_PARTS - 1 && ((St.coldT ?? 0) > 0 || this.splitsCold(St))) {"
  ],
  [
-  "S2A-19 the split cold layout said patched",
+  "S2A-19 the split cold layout said patched (re-aimed to its line in FIX-2Cw3)",
   "main.js",
-  "        if (St.half && this.L?.mode === \"tree\") this.L.how = \"fresh\";",
+  "        if (St.half && this.L?.mode === \"tree\") this.L.how = St.jump ? \"patched\" : \"fresh\";",
   "        if (false) this.L.how = \"fresh\";"
  ],
  [
@@ -192,10 +192,10 @@
   "\n"
  ],
  [
-  "S2C-5 a staged relayout's commit draws nothing again",
+  "S2C-5 a staged relayout's commit draws nothing again (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    this.flowTake(this.now(), St.vis);\n    this.refresh(St.what, cx);\n",
-  "    this.flowTake(this.now(), St.vis);\n"
+  "    run(() => this.flowTake(this.now(), St.vis));\n    run(() => this.refresh(err !== null ? { top: true, map: true, insp: true, hint: true } : St.what, cx));\n",
+  "    run(() => this.flowTake(this.now(), St.vis));\n"
  ],
  [
   "S2C-6 a relayout's tree stage moves the picture's clock (re-aimed MOD-2C3: spaceClock)",
@@ -272,8 +272,8 @@
  [
   "S2C-18 lifeNext schedules from the layout before while staging",
   "main.js",
-  "    if (this.stagingNow()) return;\n    const ev = nextLife(this.L, u);",
-  "    const ev = nextLife(this.L, u);"
+  "    if (this.stagingNow()) return;\n    let ev = nextLife(this.L, u);",
+  "    let ev = nextLife(this.L, u);"
  ],
  [
   "S2C-19 a relayout asked for during a staged job spawns a second job",

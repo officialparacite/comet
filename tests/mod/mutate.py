@@ -364,6 +364,31 @@ LIST_SUITES["muts-fix2cm.json"] = "track2c.mjs"
 # reel); the narrowing's start, a staying process's own earlier touch drawn from the turn's frame; a search typed and cleared
 # after a frame (Row life from each touch's own light); REV-FIX-2Cm's planted bugs that change what's drawn.)
 LIST_SUITES["muts-fix2cp.json"] = "track2c.mjs"
+# ((FIX-2Cs) Each process's touch of a file counted and listed from its own part, the touches lit before kept (track2c 38); a
+# touch a picture ahead of its place held to its cable (39); the put-back guard (35s); each part of a row its own Row life
+# from its own light, the row as long as its longest part (40; alert2c 8a for FXS-39: COMET_SUITE=alert2c.mjs).)
+LIST_SUITES["muts-fix2cs.json"] = "track2c.mjs"
+# ((FIX-2Cw) A part whose life ends while its row waits for a re-touch's ripple leaves the tree's row, the chips and the files
+# Inspector together, the row dark when none is left (track2c 41).)
+LIST_SUITES["muts-fix2cw.json"] = "track2c.mjs"
+# ((FIX-2Cw2) A late place whose touch has no light of its own makes no ripple, and a process with no part on a waiting file row
+# that isn't apart is counted and listed with the row (track2c 43h, 43s).)
+LIST_SUITES["muts-fix2cw2.json"] = "track2c.mjs"
+# ((FIX-2Cw3) INV-2D's tree-turn fixes: planOf's groups in one pass (inv2d 1a; 1b on his reel, COMET_REEL=<his reel>).)
+LIST_SUITES["muts-fix2cw3.json"] = "inv2d.mjs"
+# ((FIX-2Cw4) REV-FIX-2Cw2's findings: after a jump's commit the counts hold no file that left the picture counted neither before
+# nor after (inv2d 3a; 3b on his reel, COMET_REEL=<his reel>).)
+LIST_SUITES["muts-fix2cw4.json"] = "inv2d.mjs"
+# ((FIX-2Cw5) REV-FIX-2Cw4's findings: a folder row whose newest light came after its layout (a light at the take among them)
+# drawn in that light's toucher's colour, its level, meter and still bar by it (inv2d 2a at picture 22, 2e).)
+LIST_SUITES["muts-fix2cw5.json"] = "inv2d.mjs"
+# ((FIX-2Cw6) REV-FIX-2Cw5's findings: a folder whose colour's light is still on its way (its ripple in flight, or re-lit at the
+# take after its layout read it) drawn by the newest light come under it till then (inv2d 2g, 2h).)
+LIST_SUITES["muts-fix2cw6.json"] = "inv2d.mjs"
+# ((FIX-2Cw7) REV-FIX-2Cw6's findings: a folder above a busy fold held for a process's part never takes that process's read in it
+# before that part comes (inv2d 2k; busy2c 5 on his reel drawn every 16 ms, COMET_SUITE=busy2c.mjs COMET_REEL=<his reel>
+# BUSY2C_FRAME=16).)
+LIST_SUITES["muts-fix2cw7.json"] = "inv2d.mjs"
 # ((POLISH-2C) The hint bar's words in GPUI's real order (the part first; a key's next move tells the whole chain again), the
 # eye-off mark through a picture's redraw, the text size control, every hovered part, the settings window: polish2c.mjs
 # (POLISH_ONLY=held,text,sweep,settings).)

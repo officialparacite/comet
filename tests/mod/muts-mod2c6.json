@@ -42,21 +42,21 @@
   "      if (!(r.sensIn && !under.has(r.key))) continue;\n"
  ],
  [
-  "M2C6-4a (MOD-2C6 item 4) the draw marked only once the staging chain has ended, as 97ff15e3 did (after the commit's render: a stale mark, the next picture frameless)",
+  "M2C6-4a (MOD-2C6 item 4) the draw marked only once the staging chain has ended, as 97ff15e3 did (after the commit's render: a stale mark, the next picture frameless) (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) this.drawWanted();\n",
+  "    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) run(() => this.drawWanted());\n",
   "    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) { const go = () => { if (this.staging) cx.timer.after(1, go); else this.drawWanted(); }; go(); }\n"
  ],
  [
-  "M2C6-4b (item 4) no draw marked at the commit (Herdr's frames stopping never seen)",
+  "M2C6-4b (item 4) no draw marked at the commit (Herdr's frames stopping never seen) (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) this.drawWanted();\n",
+  "    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) run(() => this.drawWanted());\n",
   "\n"
  ],
  [
   "M2C6-2a (MOD-2C6 item 2) the tree's Row life from the touch again (no light) (re-aimed ALERT-2Cc)",
   "tree.js",
-  "t = t0 === null || LIT === null ? t0 : LIT(p, t0), ta = alarmTa(e);",
+  "t = t0 === null || LIT === null ? t0 : LITROW !== null ? LITROW(p, e, t0, LF.floor) : LIT(p, t0), ta = alarmTa(e);",
   "t = t0, ta = alarmTa(e);"
  ],
  [
@@ -72,10 +72,10 @@
   "        if (at > now) this.lightLater(t.row.key, at, t.pr.id);\n"
  ],
  [
-  "M2C6-2d (item 2) the chips' counts from the touch again",
+  "M2C6-2d (item 2) the chips' counts from the touch again (re-aimed FIX-2Cw item 2: the floor by the light, its line changed)",
   "tabs.js",
-  "out[j] = (lit !== null ? lit(e.path, KT[j]) : KT[j]) + life;",
-  "out[j] = KT[j] + life;"
+  "const l = lit !== null ? lit(e.path, t) : t; if (l > floor) out[j] = l + life; }",
+  "const l = t; if (l > floor) out[j] = l + life; }"
  ],
  [
   "M2C6-2e (item 2) a count's end that ran out not read again with its light",
@@ -110,7 +110,7 @@
  [
   "M2C6b-1a (MOD-2C6b item 1) the tree's whole path from the touch again (a lens, a search, held rows, Dead boxes \"gray\": f85e894c) (re-aimed ALERT-2Cc)",
   "tree.js",
-  "t1 = t0 === null || LIT === null ? t0 : LIT(e.path, t0), t = t0 !== null && t0 === ta && tl > t1 ? tl : t1;",
+  "t1 = t0 === null || LIT === null ? t0 : LITROW !== null ? LITROW(e.path, e, t0, LF.floor) : LIT(e.path, t0), t = t0 !== null && t0 === ta && tl > t1 ? tl : t1;",
   "t1 = t0, t = t1;"
  ],
  [
@@ -132,10 +132,10 @@
   "lensTouchers(le, sinceOf(now, LF), out, e0)"
  ],
  [
-  "M2C6b-1e (item 1) lensTouchers takes no light (every caller from the touch)",
+  "M2C6b-1e (item 1) lensTouchers takes no light (every caller from the touch) (re-aimed FIX-2Cw item 2: the floor by the light, its line changed)",
   "lens.js",
-  "t >= since || (lit !== null && t > floor && lit(p, t) >= since)",
-  "t >= since"
+  "{ if (t >= since) return true; if (lit === null) return false;",
+  "{ if (t >= since) return true; if (true) return false;"
  ],
  [
   "M2C6b-2a (MOD-2C6b item 2) the layouts' second look at the lights removed (tree.js relit: the review's plant)",
@@ -216,10 +216,10 @@
   ""
  ],
  [
-  "M2C6c-1d (item 1) a red folder's meter held for its level drawn in its last colour (not red with its alert)",
+  "M2C6c-1d (item 1) a red folder's meter held for its level drawn in its last colour (not red with its alert) (re-aimed to its line in FIX-2Cw5)",
   "treedraw.js",
-  "const color = (asWas ? b?.sens : r.sens) ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (asWas ? b?.color : r.color) ?? MUTED, y = p.y;",
-  "const color = (wait ? b?.sens : r.sens) ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (wait ? b?.color : r.color) ?? MUTED, y = p.y;"
+  "const color = (asWas ? b?.sens : r.sens) ? RED : lib && !wait && rc ? libOf(rc, mix(CARD_BG, rc, LIST_FILL_MIX)) : (asWas ? b?.color : rc) ?? MUTED, y = p.y;",
+  "const color = (wait ? b?.sens : r.sens) ? RED : lib && !wait && rc ? libOf(rc, mix(CARD_BG, rc, LIST_FILL_MIX)) : (wait ? b?.color : rc) ?? MUTED, y = p.y;"
  ],
  [
   "M2C6c-1e (item 1) a red folder's meter not held for its level (the meters never given lookMeter) (re-aimed POLISH-2Ch: item 6's lines)",
@@ -228,10 +228,10 @@
   "goalOnly: null,"
  ],
  [
-  "M2C6c-2a (MOD-2C6c item 2) a held meter drawn at its new level (the review's plant: listMeters' goal from the layout while held)",
+  "M2C6c-2a (MOD-2C6c item 2) a held meter drawn at its new level (the review's plant: listMeters' goal from the layout while held) (re-aimed to its line in FIX-2Cw5)",
   "treedraw.js",
-  "goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;\n    if (!wait) ui.was?.set(r.id, { goal, color: r.color, sens: r.sens === true });\n    if (!(goal > 0)) continue;\n",
-  "goal = r.goal ?? r.meter;\n    if (!wait) ui.was?.set(r.id, { goal, color: r.color, sens: r.sens === true });\n    if (!(goal > 0)) continue;\n"
+  "    let goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;\n",
+  "    let goal = r.goal ?? r.meter;\n"
  ],
  [
   "M2C6c-3a (MOD-2C6c item 3) the kept index takes a lens layout's lit paths whatever picture its log is at (the review's plant: keep0's bound removed)",
@@ -378,10 +378,10 @@
   "Math.round(end - lu.now)"
  ],
  [
-  "M2C6e-2a (MOD-2C6e, REV-MOD-2C6d's issue 2) a held still bar at half its goal (a drop at the take)",
+  "M2C6e-2a (MOD-2C6e, REV-MOD-2C6d's issue 2) a held still bar at half its goal (a drop at the take) (re-aimed to its line in FIX-2Cw5)",
   "treedraw.js",
-  "const wait = asWas || only, b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;",
-  "const wait = asWas || only, b = wait ? ui.was?.get(r.id) : null, goal = wait ? (b?.goal ?? 0) * 0.5 : r.goal ?? r.meter;"
+  "    let goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;\n",
+  "    let goal = wait ? (b?.goal ?? 0) * 0.5 : r.goal ?? r.meter;\n"
  ],
  [
   "M2C6e-3a (MOD-2C6e, REV-MOD-2C6d's issue 3) a run-down render asked at every draw of a running meter (16 a second for its Row life) (re-aimed POLISH-2Ch: item 6's lines)",

@@ -96,10 +96,10 @@
   "const t = start + RIPPLE_MS * i / n, w = this.waiting.get(k);"
  ],
  [
-  "F2-16 a new row with no ripple shows before its parent",
+  "F2-16 a new row with no ripple shows before its parent (re-aimed to its line in FIX-2Cw6)",
   "flow.js",
-  "if (pw != null && pw > now && !(w >= pw)) { this.waiting.set(r.key, pw);",
-  "if (false) { this.waiting.set(r.key, pw);"
+  "        if (pw != null && pw > now && !(w >= pw)) {\n          this.waiting.set(r.key, pw);",
+  "        if (false) {\n          this.waiting.set(r.key, pw);"
  ],
  [
   "F2-17 no cap a process",

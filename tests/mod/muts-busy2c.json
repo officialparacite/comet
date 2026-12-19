@@ -222,15 +222,15 @@
   "    rowsWarm(P, this.list.geo());\n"
  ],
  [
-  "BZ-37 (main.js stageCommit, BUSY-2Cb) a picture's commit leaves the rows' work to the renders (no warmRows)",
+  "BZ-37 (main.js stageCommit, BUSY-2Cb) a picture's commit leaves the rows' work to the renders (no warmRows) (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    // ((BUSY-2Cb) And the rows' own work for the new layout, off the commit's time too: warmRows.)\n    this.warmRows();\n",
+  "    // ((BUSY-2Cb) And the rows' own work for the new layout, off the commit's time too: warmRows.)\n    run(() => this.warmRows());\n",
   ""
  ],
  [
-  "BZ-38 (main.js relayCommit, BUSY-2Cb) a staged relayout's commit leaves the rows' work to the renders",
+  "BZ-38 (main.js relayCommit, BUSY-2Cb) a staged relayout's commit leaves the rows' work to the renders (re-aimed to its line in FIX-2Cw6)",
   "main.js",
-  "    // ((BUSY-2Cb) And the rows' own work for the layout: warmRows.)\n    this.warmRows();\n",
+  "    // ((BUSY-2Cb) And the rows' own work for the layout: warmRows.)\n    run(() => this.warmRows());\n",
   ""
  ],
  [

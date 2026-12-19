@@ -1070,8 +1070,12 @@ if (on("bright")) {
   const LF = await import(modFile("life"));
   const { shown } = await import("./shown.mjs");
   const T0 = 1_800_000_000_000, FOLDER = riftSpace().folder, Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) }), NV = "2@1/nvim";
-  const pic = (T, seq, n) => {
-    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]);
+  // ((FIX-2Cw, item 4) BURST: each of the files written again 1 ms after its touch the picture before had, in the same rhythm,
+  // so the picture's places are new touches: each picture sends every touch's place again, and since FIX-2Cw a place whose
+  // touch has already lit its row makes no ripple (flow.js take's litAlready), so "inflight"'s sixth picture had one new
+  // file's pulse on its way, not six.)
+  const pic = (T, seq, n, burst = false) => {
+    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, burst ? T - 99 - (n - 1 - i) * 500 : T - 100 - (n - 1 - i) * 500]);
     const nvim = { id: NV, pid: 400, name: "nvim", argv: ["nvim"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: T0 - 300_000, ended: null,
       count: 1, at: touches.at(-1)[0], trail: touches.map(([p, t]) => [p, t]), files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]),
       skipped: 0, read: 0, written: n, read_out: 0, written_out: 0, last30: Z30(), outside: false };
@@ -1110,7 +1114,7 @@ if (on("bright")) {
     // (BEFORE: each row's end before the picture whose pulses are on their way (lights included): a row still waiting for its
     // pulse is drawn as before that picture.)
     let before = null;
-    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k)); if (k < 6 || M.key !== "inflight") for (let i = 0; i < 10; i++) await w.frame(50); }
+    for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k, k === 6 && M.key === "inflight")); if (k < 6 || M.key !== "inflight") for (let i = 0; i < 10; i++) await w.frame(50); }
     if (M.key !== "inflight") {
       await w.lights(6000);
       assert(!m.rowsWait?.size, `(${what}) (every light landed: ${m.rowsWait?.size} rows wait)`);
@@ -1291,9 +1295,12 @@ if (on("counts") || on("rest")) {
     running: true, started: o.started ?? T0, ended: null, count: 1, at: o.at ?? null, trail: o.trail ?? [], files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0,
     written_out: 0, last30: Z30(), outside: false });
   // (Picture SEQ at T: nvim's last N touches, half a second apart up to 100 ms before T; with ALERT, cat (kiro's) reading .env
-  // 300 ms before T, an alert.)
+  // 300 ms before T, an alert.) ((FIX-2Cw, item 4) With ALERT (the sixth picture) nvim's N writes each made again 1 ms after
+  // its touch the picture before had, in the same rhythm: each picture sends every touch's place again, and since FIX-2Cw a
+  // place whose touch has already lit its row makes no ripple (flow.js take's litAlready), so the sixth picture's lights
+  // landing were one new file's and cat's, not six.)
   const pic = (T, seq, n, alert = false) => {
-    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, T - 100 - (n - 1 - i) * 500]);
+    const touches = Array.from({ length: n }, (_, i) => [`src/f${i}.rs`, alert ? T - 99 - (n - 1 - i) * 500 : T - 100 - (n - 1 - i) * 500]);
     const procs = [proc(NV, "nvim", { pid: 400, started: T0 - 300_000, at: touches.at(-1)[0], trail: touches, files: touches.map(([p, t]) => [p, 1, t]), places: touches.map(([p, t]) => [p, "write", t]) })];
     const files = touches.map(([p, t]) => ({ path: p, did: "write", last: t, score: 1, who: [[NV, "write", 1, t]] }));
     if (alert) {
@@ -1403,11 +1410,15 @@ if (on("counts") || on("rest")) {
     await w.frame(100);
     for (let k = 1; k <= 6; k++) { w.core.push(pic(H().clock + 50, k, k, k === 6)); if (k < 6) for (let i = 0; i < 10; i++) await w.frame(50); }
     // (On in 1 ms steps, drawn each 16 ms, to a moment where a light lands (by the flow's clock, m.flowNow, as the host's time)
-    // before the next timer of any kind.)
+    // before the next timer of any kind.) ((MERGE-SU: FIX-2Co's scene on FIX-2Cw's sixth picture, FIX-2Cw's note for the join)
+    // The light of a row the sixth picture brought (FIRST6: nvim's new file, cat's .env): since FIX-2Cw's item 4 that picture
+    // writes src/f0.rs to f4.rs again 1 ms on, their rows wait for lights too, and such a light moves no count (its row is
+    // counted already), so the first light found (src/f1.rs's) left the strip as it went and the scene stopped at its setup.)
     let plan = null;
+    const FIRST6 = new Set(["src/f5.rs", ENV]);
     for (let i = 0; i < 2000 && plan === null; i++) {
       const now = H().clock, next = Math.min(...H().timers.filter(t => !t.cancelled).map(t => t.at)), F = m.flow, off = m.flowNow() - now;
-      const land = F ? [...F.lightWaits(F.now).values()].map(x => x - off).filter(x => x > now + 1 && x < next - 1) : [];
+      const land = F ? [...F.lightWaits(F.now)].filter(([k]) => FIRST6.has(k)).map(([, x]) => x - off).filter(x => x > now + 1 && x < next - 1) : [];
       if (land.length && next - now >= 4) { plan = { next, land: Math.min(...land) }; break; }
       if (i % 16 === 15) await w.frame(1); else { await S.settle(); await S.advance(1); await S.settle(); }
     }
@@ -1595,8 +1606,12 @@ if (on("long")) {
     } else for (let k = 1; k <= 6; k++) { if (k === 6) T6 = H().clock + 50; w.core.push(pic(H().clock + 50, k, k, k === 6)); for (let i = 0; i < 10; i++) await w.frame(50); }
     await w.lights();
     for (let i = 0; i < 10; i++) await w.frame(50);
+    // ((MERGE-SU: FIX-2Co2's hold on FIX-2Cw's lights) The hold runs to 200 ms past the fourth end when that's later than 1.2 s
+    // past the first: since FIX-2Cw a place whose touch has already lit its row makes no ripple (flow.js take's litAlready), so
+    // the six pictures no longer light every row again and the rows end as their touches came, half a second apart after the
+    // first (300, 1400, 1900, 2400 ms after the return; before, 300, 800, 1300, 1300): a hold of 1.5 s held one end.)
     const before = drawnOf(w), endOf = p => { const k = m.L?.rowOf?.get(p); return k == null ? undefined : m.lifeEnds()?.get(k); };
-    const ENDS = new Map(SRC.map(p => [p, endOf(p)])), E = [...ENDS.values()].sort((a, b) => a - b), E1 = E[0], back = SPELL ? E[1] + 200 : E1 - 300, holdEnd = STAGED ? back + 450 : DENSE ? E1 + 400 : SPELL ? back + 1000 : PSTILL ? E1 + 3000 : E1 + 1200;
+    const ENDS = new Map(SRC.map(p => [p, endOf(p)])), E = [...ENDS.values()].sort((a, b) => a - b), E1 = E[0], back = SPELL ? E[1] + 200 : E1 - 300, holdEnd = STAGED ? back + 450 : DENSE ? E1 + 400 : SPELL ? back + 1000 : PSTILL ? E1 + 3000 : Math.max(E1 + 1200, E[3] + 200);
     // ((FIX-2Cz3, item 2) Each row's key and end before the hold: a row the pointer's hold keeps once its row has gone from the
     // layout now is in no path map of the layout drawn (point.js heldTree's rowOf is the layout now's), but still drawn.)
     const K0 = new Map([...SRC, ENV].map(p => [p, m.L.rowOf.get(p)])), END0 = new Map([...SRC, ENV].map(p => [p, endOf(p)]));
@@ -1775,7 +1790,7 @@ if (on("long")) {
   // and the files Inspector from then, as every other row there. By WAY (the review's scenes): "redstay", the pane drawn
   // throughout, his wheel every 100 ms from 700 ms before .env ends to 700 ms after, four of nvim's rows ending in it too;
   // "redalone", cat reads .env again 2 s on, so no row of nvim's ends in the hold (only .env and its folder cfg/, which lives
-  // on it); "redback", away by another tab, back 300 ms before .env ends, his wheel to 700 ms after (a layout drawn back);
+  // on it); "redback", away by another tab, back 700 ms before .env ends, his wheel to 700 ms after (a layout drawn back);
   // "redroot", redalone's with .env right under the space row, no folder whose end could start the dead draw (its own must);
   // "redrootstay", redstay's with .env there (the hold's next look after an end at the next end, .env's too: no folder's end
   // stands for it); "redpointed", redstay's with the pointer on src/f5.rs's row through the wheel, moved to src/f4.rs's 200 ms
@@ -1806,7 +1821,10 @@ if (on("long")) {
     for (let i = 0; i < 10; i++) await w.frame(50);
     const endOf = p => { const k = m.L?.rowOf?.get(p); return k == null ? undefined : m.lifeEnds()?.get(k); };
     const ALL = [...SRC, RED], K0 = new Map(ALL.map(p => [p, m.L.rowOf.get(p)])), ENDS = new Map(ALL.map(p => [p, endOf(p)])), EV = ENDS.get(RED);
-    const back = AWAY ? EV - 300 : EV - 700, holdEnd = EV + 700, inHold = SRC.filter(p => ENDS.get(p) > back && ENDS.get(p) < holdEnd);
+    // ((MERGE-SU: FIX-2Cz3's scene on FIX-2Cw's lights) "redback" back 700 ms before .env ends, as the other ways' wheel starts
+    // (it was 300 ms): since FIX-2Cw the six pictures no longer light nvim's rows again (flow.js take's litAlready), so its last
+    // row ends with .env and the one before 500 ms earlier, and a return 300 ms before held one of nvim's ends, not two.)
+    const back = EV - 700, holdEnd = EV + 700, inHold = SRC.filter(p => ENDS.get(p) > back && ENDS.get(p) < holdEnd);
     const up = m.L.row.get(K0.get(RED))?.parent ?? null, upEnd = up == null ? undefined : m.lifeEnds()?.get(up);
     assert(K0.get(RED) != null && m.L.row.get(K0.get(RED))?.sens && Number.isFinite(EV) && EV - m.now() > 1000, `(held, ${way}) (${RED}'s row red, its end a second or more on: ${Math.round(EV - m.now())} ms)`);
     assert(ALONE ? inHold.length === 0 : inHold.length >= 2, `(held, ${way}) (${ALONE ? "no" : "two or more"} of nvim's rows ending in the hold: ${inHold.join(", ")})`);
@@ -2144,7 +2162,13 @@ if (on("long")) {
     // (Each row by its key before the hold, with its end then.)
     const NAMES = [["cfg/", cfgKey], ["prod/", prodKey], [DEEP, envKey]], END0 = new Map(NAMES.map(([, k]) => [k, endOf(k)]));
     assert(R0(envKey)?.sens && R0(prodKey)?.sensIn && R0(prodKey)?.name === "prod" && R0(cfgKey)?.sensIn && R0(cfgKey)?.name === "cfg" && Math.abs(END0.get(prodKey) - EV) < 50 && (DEEPW ? END0.get(cfgKey) - EV >= 1600 : Math.abs(END0.get(cfgKey) - EV) < 50) && endOf(f1Key) - EV >= 1600 && EV - m.now() > 1500, `(held, ${way}) (cfg/prod/.env red, prod/ and cfg/ red above it, prod/ ending with it, cfg/ ${Math.round(END0.get(cfgKey) - EV)} ms after it, src/f1.rs ${Math.round(endOf(f1Key) - EV)} ms after; .env ends in ${Math.round(EV - m.now())} ms)`);
-    while (m.now() < EV - 1000) await w.frame(16);
+    // ((MERGE-SU: FIX-2Cz4's scene on FIX-2Cw's lights) The pointer comes a second before .env's end, or 100 ms before app.toml's
+    // when that's later ("pfolder"): app.toml's death's layout comes under the hold only from a timer set before the hold (a held
+    // row's end sets none: life.js nextLife), as it did when app.toml ended 900 ms before .env. Since FIX-2Cw a picture's places
+    // sent again light no row again (flow.js take's litAlready), so app.toml ends 500 ms before .env, and a hold begun a
+    // second before .env's end let that timer go: cfg/ stayed a row until .env's own death's layout.)
+    const APP_END = endOf(m.L.rowOf.get(APP)), FROM = !DEEPW && APP_END < EV ? Math.max(EV - 1000, APP_END - 100) : EV - 1000;
+    while (m.now() < FROM) await w.frame(16);
     { const b = showRow(m, f1Key); await w.pointAt({ x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }); }
     assert(m.lifeHolds().tree, `(held, ${way}) (the pointer on a row holds the tree)`);
     // (OUT: each row's first moment kept by the hold as gone from the layout now, ms past .env's end.)
@@ -2201,7 +2225,7 @@ if (on("long")) {
   // from its record (cat's red read, dead at the alert's end). By WAY: "waitred", no hold; "waitredwheel", his wheel every 100
   // ms from 700 ms before the end to 700 ms after (ls's picture laid out after the hold); "waitredlate", his wheel from 200 ms
   // before the end (ls's layout already made, its light on its way) to 1.2 s after; "waitreddeath", "waitredlate"'s with nvim
-  // writing src/f3.rs a quarter second before cat's read, so its row's end, inside ls's wait, draws the rows again (the hold's
+  // writing src/f3.rs a quarter second after cat's read, so its row's end, inside ls's wait, draws the rows again (the hold's
   // dead draw) while .env waits (nothing written into its record meanwhile shows then). At every 16 ms frame from a second before
   // the end to past ls's light, judged by what's drawn (each part's ops: red, a process's colour, its kind icons; its life div
   // as Herdr shows it, shown.mjs) and the strip: in every frame .env drawn red and alive (above the dead level) exactly while ⚠
@@ -2237,10 +2261,12 @@ if (on("long")) {
     const m = w.monitor(), sim = shown(w);
     await w.frame(100);
     for (let k = 0; k < 3; k++) { tt.push([`src/f${k}.rs`, H().clock - 10]); w.core.push(wpic(H().clock + 20)); for (let i = 0; i < 10; i++) await w.frame(50); }
-    // ("waitreddeath": nvim writes src/f3.rs a quarter second before cat's read, its light half a second after cat's: nvim's
-    // cable regrows to its folder's row while cat's alert lights at once.)
-    if (DEATH) { tt.push([F3, H().clock - 10]); w.core.push(wpic(H().clock + 20)); for (let i = 0; i < 5; i++) await w.frame(50); }
+    // ("waitreddeath": nvim writes src/f3.rs a quarter second after cat's read, so its row ends inside ls's wait, 400 ms past
+    // the alert's end.) ((MERGE-SU: FIX-2Cz5's scene on FIX-2Cw's lights, FIX-2Cz5's note for the merge) It was written a
+    // quarter second before cat's read, its light half a second after cat's (nvim's cable regrowing to its folder's row): since
+    // FIX-2Cw its row lights sooner, and ended 400 ms before the alert's end, outside the wait.)
     TC = H().clock - 10; w.core.push(wpic(H().clock + 20)); for (let i = 0; i < (DEATH ? 5 : 10); i++) await w.frame(50);
+    if (DEATH) { tt.push([F3, H().clock - 10]); w.core.push(wpic(H().clock + 20)); for (let i = 0; i < 5; i++) await w.frame(50); }
     await w.lights();
     for (let i = 0; i < 125; i++) await w.frame(16);
     const AE = LF.redNextOf(m.L, m.litFn()), envKey = m.L.rowOf.get(ENV), cfgKey = m.L.row.get(envKey)?.parent ?? null, f3End = DEATH ? m.lifeEnds()?.get(m.L.rowOf.get(F3)) - AE : null;

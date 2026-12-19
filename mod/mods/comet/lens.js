@@ -381,8 +381,9 @@ export function alarmAt(e, at) {
   return t;
 }
 /** ((ALERT-2Cc) When entry E stops being drawn as an alert (ms): alarmAt's touch's Row life from its light (LIT(path, t),
- * else t) as kindEnds ends a kind, that touch past Row life's FLOOR; -Infinity when it's none. */
-export const alarmEnd = (e, at, life, floor = -Infinity, lit = null) => { const t = alarmAt(e, at); return t > floor ? (lit !== null ? lit(e.path, t) : t) + life : -Infinity; };
+ * else t) as kindEnds ends a kind, that touch past Row life's FLOOR; -Infinity when it's none. ((FIX-2Cw, item 2) Past the
+ * floor by its light, as kindEnds reads it now.) */
+export const alarmEnd = (e, at, life, floor = -Infinity, lit = null) => { const t = alarmAt(e, at); if (!(t > -Infinity)) return -Infinity; const l = lit !== null ? lit(e.path, t) : t; return l > floor ? l + life : -Infinity; };
 /** ((ALERT-2Cd) The lights' rule LIT (main.js litFn; null: none) with an alert's touch at TA lit at TL, its light as it was
  * first seen (tree.js L.alarmK): flow.js keeps a path's newest touch's light alone, so once a later stat has lit, LIT gives
  * cat's read its own time and its toucher would dim (lensTouchers) up to a cable's wait before its red row goes. */
@@ -481,6 +482,20 @@ export function kindsDone(w, f, gone = true) {
   if (o !== null) { for (const k0 in o) { const k = k0 === "details" ? "read" : k0; if (k === "gone" && !gone) continue; const at = Number(o[k0]); if (Number.isFinite(at) && RANK[k] !== undefined) f(k, at); } return; }
   if (typeof w[1] === "string" && (w[1] !== "gone" || gone)) f(w[1], Number(w[3]) || 0);
 }
+/** ((FIX-2Cw, item 7; REV-FIX-2Cs's issue 8) Entry E's own kind as its touches say it: its `did` when one of its who rows did
+ * that kind (or it has no who rows), else the newest kind its who rows did (a tie by RANK). comet-core's `did` is the most done
+ * to the file while watched (core touch.rs Did: "a file written and then read stays written"), with no time, while its who rows
+ * are its 5 most recent circles (touch.rs WHO): a file written or made by one process and read since by 5 others kept `did`
+ * "write" or "new" with only reads in its who rows (his reel: 25,390 entry-pictures, 61 files outside the space, every one
+ * with 5 who rows), so its row drew a pencil, lit by a read's light, while 👁 counted it and ✏ didn't. A narrowed view's entries
+ * already take the newest kind of the rows they keep (seeProcs, seeAlarm). */
+export function ownKind(e) {
+  const d = typeof e?.did === "string" ? e.did : null, who = Array.isArray(e?.who) ? e.who : null;
+  if (d === null || d === "read" || who === null || !who.length) return d;
+  let has = false, best = null, bt = -Infinity;
+  for (const w of who) kindsDone(w, (k, t) => { if (k === d) has = true; else if (k !== "gone" && (t > bt || (t === bt && (RANK[k] ?? 0) > (RANK[best] ?? 0)))) { bt = t; best = k; } }, false);
+  return has || best === null ? d : best;
+}
 /** ((SHOW-M7, finding 3) The touches who row W counts under its own kind: its count when its kind is one of its kinds (or
  * it has no times), else none (a delete-only row's "write"); each other kind it did counts once. */
 export const ownCount = w => { const o = timesOf(w); return o === null || Number.isFinite(Number(o[w[1]])) || (w[1] === "read" && Number.isFinite(Number(o.details))) ? Math.max(1, Number(w[2]) || 0) : 0; };
@@ -510,11 +525,105 @@ export function kindTimesOf(e, out) {
 }
 const SLOT = Object.freeze({ read: 0, write: 1, new: 2, gone: 3 });
 
+/** ((FIX-2Cs, items 1-3; the lead's rule, Dec 17: an effect is never drawn before its cause, no cause's effect waits longer
+ * than it must, and every count and list agrees with what's drawn) Entry E as its touches have lit, each process's own: each
+ * time in a who row (each kind's, a details read's too) kept while it has lit (LIT_AT(id, t): when process ID's touch at T
+ * lights, null once it has: its own part of the row, flow.js partsOf), and each one still to light as B (the entry as it was
+ * counted before: its who row of that process) had that kind, or left out. A deletion (E's `gone`) by its toucher's the same.
+ * {e, at}: E so (null when nothing of it has lit nor was before), AT when the first touch still to light lights; null when
+ * every touch of E has lit (E as it is); undefined when E has no who rows (no process to ask: the row's light then).
+ * Before, a file folded in a folder was let go whole at its last toucher's part: an older toucher's touch was counted and
+ * listed 200 ms before its own part, and a file whose own touch had lit waited for that process's next batch (up to 994
+ * files a frame on his reel, up to 772 ms); a newer toucher's touch let go at the part first seen for the file. */
+export function litEntry(e, b, litAt) {
+  const who = Array.isArray(e?.who) ? e.who : null;
+  if (!who || !who.length) return undefined;
+  let rows = null, at = Infinity, changed = false, news = false;
+  const bwho = Array.isArray(b?.who) ? b.who : null;
+  const before = id => { if (bwho) for (const x of bwho) if (Array.isArray(x) && x[0] === id) return x; return null; };
+  // ((FIX-2Cs, item 5) First whether anything of E has lit that B didn't have (NEWS): none, E so is B itself (SAME), made
+  // nothing new: the files Inspector lists the row as it listed it last (filesFollow's cost: a held folded file's row made
+  // again for every describe).)
+  for (let i = 0; i < who.length && !news; i++) {
+    const w = who[i];
+    if (!Array.isArray(w)) continue;
+    const id = w[0], o = timesOf(w);
+    let bw;
+    const had = (k, t) => { if (bw === undefined) bw = before(id); if (!bw) return false; const bo = timesOf(bw); return bo !== null ? Number(bo[k]) === t : (bw[1] === k || (k === "details" && bw[1] === "read")) && Number(bw[3]) === t; };
+    if (o === null) { const t = Number(w[3]) || 0, x = litAt(id, t); if (x === null) { if (!had(w[1], t)) news = true; } else { changed = true; if (x < at) at = x; } continue; }
+    for (const k in o) { const t = Number(o[k]); if (!Number.isFinite(t)) continue; const x = litAt(id, t); if (x === null) { if (!had(k, t)) { news = true; break; } } else { changed = true; if (x < at) at = x; } }
+  }
+  if (!news) {
+    if (typeof e.gone === "number") { const by = goneBy(e), x = by === null ? null : litAt(by, e.gone); if (x !== null) { changed = true; if (x < at) at = x; } else if (!(b?.gone === e.gone)) news = true; }
+    if (!changed) return null;
+    if (!news) return { e: b ?? null, at, same: true };
+  }
+  at = Infinity; changed = false;
+  for (let i = 0; i < who.length; i++) {
+    const w = who[i];
+    if (!Array.isArray(w)) continue;
+    const id = w[0], o = timesOf(w);
+    if (o === null) {
+      // (One kind at its time.)
+      const x = litAt(id, Number(w[3]) || 0);
+      if (x === null) { (rows ??= []).push(w); continue; }
+      changed = true;
+      if (x < at) at = x;
+      const bw = before(id);
+      if (bw) (rows ??= []).push(bw);
+      continue;
+    }
+    let keep = null, lost = null;
+    for (const k in o) {
+      const t = Number(o[k]);
+      if (!Number.isFinite(t)) continue;
+      const x = litAt(id, t);
+      if (x === null) (keep ??= {})[k] = t;
+      else { if (x < at) at = x; (lost ??= []).push(k); }
+    }
+    if (lost === null) { (rows ??= []).push(w); continue; }
+    changed = true;
+    // (The kinds still to light as its who row before had them.)
+    const bw = before(id), bo = bw ? timesOf(bw) : null;
+    for (const k of lost) {
+      const t = bo !== null ? Number(bo[k]) : bw && (bw[1] === k || (k === "details" && bw[1] === "read" && o.read === undefined)) ? Number(bw[3]) : NaN;
+      if (Number.isFinite(t)) (keep ??= {})[k] = t;
+    }
+    if (keep === null) continue;
+    let last = -Infinity, did = null, dt = -Infinity;
+    for (const k in keep) {
+      const t = keep[k];
+      if (t > last) last = t;
+      const kk = k === "details" ? "read" : k;
+      if (kk !== "gone" && (t > dt || (t === dt && (RANK[kk] ?? 0) > (RANK[did] ?? 0)))) { dt = t; did = kk; }
+    }
+    // (Its count its own kind's while that kind is still its own, else the one before.)
+    const ok = w[1] === "read" && o.read === undefined && o.details !== undefined ? "details" : w[1], own = keep[ok] === Number(o[ok]);
+    (rows ??= []).push([id, own ? w[1] : did ?? w[1], own ? w[2] : bw ? bw[2] : 1, last, keep, ...w.slice(5)]);
+  }
+  // (Its deletion by its toucher's light.)
+  let gone = e.gone;
+  if (typeof gone === "number") {
+    const by = goneBy(e), x = by === null ? null : litAt(by, gone);
+    if (x !== null) { changed = true; if (x < at) at = x; gone = typeof b?.gone === "number" ? b.gone : undefined; }
+  }
+  if (!changed) return null;
+  if (!rows && gone === undefined) return { e: null, at };
+  const c = { ...e, who: rows ?? [] };
+  let last = -Infinity, did = null, dt = -Infinity;
+  for (const w of c.who) { const t = Number(w[3]); if (Number.isFinite(t) && t > last) last = t; kindsDone(w, (k, tk) => { if (k !== "gone" && (tk > dt || (tk === dt && (RANK[k] ?? 0) > (RANK[did] ?? 0)))) { dt = tk; did = k; } }); }
+  if (gone === undefined) delete c.gone; else { c.gone = gone; if (typeof gone === "number" && gone > last) last = gone; }
+  if (Number.isFinite(last)) c.last = last; else delete c.last;
+  if (did !== null) c.did = did; else if (c.gone === undefined) delete c.did;
+  if (typeof e.real === "number" && typeof e.last === "number" && Number.isFinite(last)) c.real = last - (e.last - e.real); else delete c.real;
+  return { e: c, at };
+}
 /** The processes behind lens entry E's touches (its kept `who` rows' ids; a deletion's: the last toucher of ORIG, the
  * entry E was made from) no older than SINCE (ms), added to OUT: the ids a row of E in the tree now owes to them.
  * ((MOD-2C6b, REV-MOD-2C6's Medium) LIT given (the tree's light rule, main.js litFn), an older touch too while its light
  * (LIT(E's path, its time)) is SINCE or later and the touch is past FLOOR (Row life's floor, by the touch): its row lives
  * its Row life from its light, its toucher bright with it.) */
+// ((FIX-2Cw, item 2) The touch past FLOOR by its light now (inLife), as kindEnds reads it.)
 export function lensTouchers(e, since, out, orig = e, lit = null, floor = -Infinity) {
   for (const w of Array.isArray(e?.who) ? e.who : []) if (Array.isArray(w) && typeof w[0] === "string" && inLife(Number(w[3]) || 0, since, e.path, lit, floor)) out.add(w[0]);
   if (typeof e?.gone === "number" && inLife(e.gone, since, e.path, lit, floor)) {
@@ -525,7 +634,8 @@ export function lensTouchers(e, since, out, orig = e, lit = null, floor = -Infin
   return out;
 }
 // ((MOD-2C6b) A touch at T within Row life by lensTouchers' rule: SINCE or later, or (LIT given) past FLOOR with its light then.)
-const inLife = (t, since, p, lit, floor) => t >= since || (lit !== null && t > floor && lit(p, t) >= since);
+// ((FIX-2Cw, item 2) Its light past the floor, as kindEnds reads it now.)
+const inLife = (t, since, p, lit, floor) => { if (t >= since) return true; if (lit === null) return false; const l = lit(p, t); return l > floor && l >= since; };
 
 // ((SHOW-M5) How a part the chips leave out dims, as the video's (r3v4_view.py DIM_TO, OUT_T, IN_T): a program with no row of
 // a kind on in the tree now to 0.28 in the process Inspector (its live row and its history row), linear, 0.25 s out and

@@ -6,6 +6,12 @@
 //   stepper; settings.js round2Rows, the settings window): at a change at C from L_old, floor = max(floor, C - L_old).
 // - A touch at T is alive at NOW iff T is after the floor and NOW - T < Row life. Every reader of Row life asks alive(),
 //   endOf() or sinceOf() here, with a layout's L ({rowlife: s, floor: ms}; tree.js puts both on its layouts).
+//   ((FIX-2Cw, item 2; the lead's call, Dec 17, from the words Settings draws: "a row stays N after it lights") Since MOD-2C6 a
+//   touch lives from its light (flow.js litOf: when its row lit, up to a second after T), and T here is that light for every
+//   reader that knows it (tabs.js kindEnds, tree.js, list.js partAlive, main.js partNext, flow.js litRowOf, lens.js alarmEnd
+//   and lensTouchers): the floor compared with the light, so a raise ends nothing still alive by its light, a lowering ends
+//   exactly what lit longer ago than the new Row life, and nothing that ended comes back. Compared with the touch's own time,
+//   a raise from 1 s to 2 s ended 2 of 4 lit rows at the press (REV-FIX-2Cs's scene 402).)
 // - A floor later than both a reader's now and the computer's clock (a clock set back) counts as none: a bad clock never
 //   blanks the tree. (Not the reader's now alone: a copy whose first picture was an old one runs its pictures' clock
 //   behind (main.js now()), and a floor ignored there would bring dead rows back in it.)
@@ -19,8 +25,10 @@ export const FLOOR_KEY = "comet.rowlife.floor", STEPS_KEY = "comet.rowlife.steps
 export const floorOf = v => (typeof v === "number" && Number.isFinite(v) ? v : -Infinity);
 /** The floor a reader at NOW takes from V: none when it's later than NOW and the computer's clock. */
 export const floorFor = (v, now) => { const f = floorOf(v); return f <= now || f <= Date.now() ? f : -Infinity; };
-/** The floor after a change of Row life at AT (ms) from LIFE_S (s, the setting before it): every touch up to AT - LIFE_S
- * was dead then, and stays dead. */
+/** The floor after a change of Row life at AT (ms) from LIFE_S (s, the setting before it): every touch that lit up to
+ * AT - LIFE_S was dead then (its light plus the Row life before is no later than AT), and stays dead; every one that lit
+ * after it was alive then, or is still to light, and lives on under the new Row life from its light. ((FIX-2Cw, item 2)
+ * True as the readers compare the floor with a touch's light; by the touch's own time it ended touches alive by their light.) */
 export function floorAt(floor, at, lifeS) {
   // ((ROWLIFE-2C2, the review's finding A) The floor before it as every reader takes it: one from the future (later than
   // the change's clock and the computer's: a clock set back) is none, so this change's floor replaces it.)

@@ -926,8 +926,8 @@
 [
 "MOD2C4-156 (MOD-2C4e, issue 4) the chips count a touch before its row lights",
 "main.js",
-"      k.shown = C.shown(now, this.pathWaits(L), took === L);",
-"      k.shown = C.shown(now, null, took === L);"
+"      k.shown = C.shown(now, this.pathWaits(L), took === L, took === L ? this.litMerge(L) : null);",
+"      k.shown = C.shown(now, null, took === L, null);"
 ],
 [
 "MOD2C4-157 (MOD-2C4e, issue 4) the files Inspector not described again as the rows light",

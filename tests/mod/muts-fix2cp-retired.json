@@ -1,0 +1,62 @@
+[
+ {
+  "list": "muts-fix2cp.json",
+  "mutant": [
+   "FXP-3 (item 1) partWait: the row's last part whoever touched the file last (main.js partWait; track2c 33a)",
+   "main.js",
+   "    return id === null ? t : this.flow.partAt(r.key, id, this.flow.now);",
+   "    return t;"
+  ],
+  "why": "FIX-2Cs, items 1-3: partWait no longer asks the last toucher's part (flow.js partAt and main.js lastToucher are gone); its bug, the row's whole light, is FXS-18 in muts-fix2cs.json"
+ },
+ {
+  "list": "muts-fix2cp.json",
+  "mutant": [
+   "FXP-4 (item 1) partAt: a touch a ripple stands for has no part of its own (flow.js partAt; track2c 33a)",
+   "flow.js",
+   "      else if (r.also) for (const a of r.also) if (a.id === id) later(alsoAt(r, a));\n    }\n    const l = this.lights.get(key);",
+   "    }\n    const l = this.lights.get(key);"
+  ],
+  "why": "FIX-2Cs, items 1-3: flow.js partAt is gone (each process's parts: Flow.partsOf; its bugs FXS-8 and FXS-19 in muts-fix2cs.json)"
+ },
+ {
+  "list": "muts-fix2cp.json",
+  "mutant": [
+   "FXP-5 (item 1) partAt: a light held for a process isn't its part (flow.js partAt; track2c 33c)",
+   "flow.js",
+   "    if (l != null && this.lightBy.get(key)?.has(id)) later(l);",
+   "    if (false) later(l);"
+  ],
+  "why": "FIX-2Cs, items 1-3: flow.js partAt is gone (each process's parts: Flow.partsOf; its bugs FXS-8 and FXS-19 in muts-fix2cs.json)"
+ },
+ {
+  "list": "muts-fix2cp.json",
+  "mutant": [
+   "FXP-7 (item 1) partAt: its own ripple isn't its part (flow.js partAt; track2c 33a)",
+   "flow.js",
+   "      if (r.by === id) later(ownAt(r));\n      else if (r.also)",
+   "      if (r.by === id) {}\n      else if (r.also)"
+  ],
+  "why": "FIX-2Cs, items 1-3: flow.js partAt is gone (each process's parts: Flow.partsOf; its bugs FXS-8 and FXS-19 in muts-fix2cs.json)"
+ },
+ {
+  "list": "muts-fix2cp.json",
+  "mutant": [
+   "FXP-8 (item 1) lastToucher: the oldest toucher, not the newest (main.js lastToucher; track2c 33a)",
+   "main.js",
+   "kindsDone(w, (_k, t) => { if (t >= at) { at = t; id = String(w[0]); } });",
+   "kindsDone(w, (_k, t) => { if (id === null) { at = t; id = String(w[0]); } });"
+  ],
+  "why": "FIX-2Cs, items 1-3: main.js lastToucher is gone (each toucher's own part by litEntry and partWait)"
+ },
+ {
+  "list": "muts-fix2cp.json",
+  "mutant": [
+   "FXP-15 (item 1) lastToucher: the whole entry, not the narrowed view's (main.js lastToucher)",
+   "main.js",
+   "e0 = picEntry(this.pic, p), e = NV !== null && e0 ? procEntry(e0, NV) : e0;\n    if (!Array.isArray(e?.who)) return null;\n    let id = null, at = -Infinity;",
+   "e0 = picEntry(this.pic, p), e = e0;\n    if (!Array.isArray(e?.who)) return null;\n    let id = null, at = -Infinity;"
+  ],
+  "why": "FIX-2Cs, items 1-3: main.js lastToucher is gone (each toucher's own part by litEntry and partWait)"
+ }
+]

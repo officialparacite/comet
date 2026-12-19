@@ -402,9 +402,9 @@
   "Date.now() - this.marked < 2000000))"
  ],
  [
-  "16 a bad picture asked for again",
+  "16 a bad picture asked for again (re-aimed FIX-2Cw7: the throw's picture by seq)",
   "main.js",
-  "          if (Number.isFinite(Number(a.answer.seq))) { this.seq = Number(a.answer.seq); this.run = runOf(a.answer); }\n",
+  "          if (Number.isFinite(bad) && (this.run !== runOf(a.answer) || !(this.seq >= bad))) { this.seq = bad; this.run = runOf(a.answer); }\n",
   ""
  ],
  [

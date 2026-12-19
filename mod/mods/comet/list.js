@@ -18,10 +18,10 @@ import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, t
 import { gridBandEls } from "./canvas.js";
 import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, WHITE, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
-import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2, asBefore } from "./treedraw.js";
+import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2, asBefore, tintOf, tinted } from "./treedraw.js";
 import { lifeOf } from "./life.js";
 // ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back.)
-import { alive } from "./rowlife.js";
+import { alive, floorFor, lifeMs } from "./rowlife.js";
 import { slotEl } from "./panel.js";
 import { leftOf, stripCount, heldBackOf, heldEl } from "./files.js";
 import { ICON as ICONS, DID_ICON } from "./look.js";
@@ -29,7 +29,7 @@ import { ICON as ICONS, DID_ICON } from "./look.js";
 import { RowMove } from "./rowmove.js";
 import { CTL_BOX_H, CTL_R, CTL_TEXT, TEXT_CTL_W } from "./chrome.js";
 // ((SHOW-M5) A row's kinds through the chips' lens.)
-import { lensEntry, kindsDone, alarmOf, alertPathsThrough, procEntry } from "./lens.js";
+import { lensEntry, kindsDone, alarmOf, alertPathsThrough, procEntry, ownKind } from "./lens.js";
 
 // The list's scroll and a strip's slide: native springs on pixel properties (contract: epsilon 0.5).
 // ((FIXF-1, item 2) The scroll's response the closest a damping 1 spring comes to layout3's ease (tau 0.16 s): 418 ms,
@@ -121,6 +121,13 @@ function picIndex(pic) {
   return ix;
 }
 export const indexPic = pic => { picIndex(pic); };
+// ((FIX-2Cs, item 4; the lead's rule, Dec 17: each part of a row lives its own Row life from its own light) Whether a part of
+// path P's row (its kind's newest touch at T) lives at layout L's clock: T past Row life's floor (rowlife.js), its own light
+// (LIT: flow.js litOf) within Row life, tabs.js kindEnds' rule for the chips. ((FIX-2Cw, item 2) Its light past the floor, as
+// kindEnds reads it now.)
+export const partAlive = (L, lit, p) => { const now = Number.isFinite(L?.now) ? L.now : Date.now(), floor = floorFor(L?.floor, now), life = lifeMs(L); return t => { const l = lit ? lit(p, t) : t; return l > floor && l + life > now; }; };
+// ((FIX-2Cs, item 4) Whether kinds lists A and B (kindsOf's) say the same, each part by its kind, process, colour and time.)
+const sameParts = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x.k === b[i].k && x.id === b[i].id && x.color === b[i].color && x.t === b[i].t));
 // ((FIX-2Ce, item 1) Picture PIC's entry at PATH and its process ID, from that index (main.js turnLooks, filesFollow), or null.)
 export const picEntry = (pic, path) => picIndex(pic)?.by.get(path) ?? null;
 export const picProc = (pic, id) => picIndex(pic)?.procs.get(id) ?? null;
@@ -147,7 +154,7 @@ export function busyEntries(row, L, pic) {
     if (typeof a !== "string" || !a.startsWith(`${base}/`)) continue;
     const dir = Boolean(e.folded) || Boolean(e.folder) || (Number.isFinite(e.count) && e.count > 0), left = Math.min(life, life - (now - t)), w = whoLast(e), pr = w ? ix.procs.get(String(w[0])) : null;
     out.push({ key: `pocket:${path}`, id: `pocket:${path}`, path: PL.show(a), real: a, name: a.slice(base.length + 1) + (dir ? "/" : ""), kind: dir ? "dir" : "file",
-      by: pr?.id ?? null, color: pr ? procColor(pr) : null, did: e.did ?? null, gone: e.gone ?? null, sens: am !== null ? am.has(path) : alarmOf(e, alerted), t,
+      by: pr?.id ?? null, color: pr ? procColor(pr) : null, did: ownKind(e), gone: e.gone ?? null, sens: am !== null ? am.has(path) : alarmOf(e, alerted), t,
       meter: Math.min(1, left / life), goal: Math.max(0, (left - 1000) / life) });
   }
   // (The newest first; two touched at once by path, code unit order: Herdr's engine has no working localeCompare.)
@@ -286,23 +293,42 @@ export class List {
     const pic = this.m.pic, ix = picIndex(pic);
     if (!ix) return null;
     // ((SHOW-M5) Seen through the layout's lens (tree.js L.lens): only the kinds on; kept a picture and a lens.)
-    const lens = this.m.L?.lens ?? null, lk = lens?.key ?? null;
+    // ((FIX-2Cs, item 4) And a layout: each part lives its own Row life from its own light (flow.js litOf), as of the
+    // layout's clock, so a kind whose touch's life is over leaves the row as the chips stop counting it (a read 3 s before a
+    // write: the eye goes 10 s after the read's light, the pencil stays); a part's end is a layout (main.js partNext).)
+    const L = this.m.L, lens = L?.lens ?? null, lk = lens?.key ?? null;
     if (this.kindsPic !== pic || this.kindsLens !== lk) { this.kindsPic = pic; this.kindsLens = lk; this.kindsMemo = new Map(); }
     const path = Array.isArray(r.members) ? r.members[0] : null, memo = this.kindsMemo;
     if (path == null) return null;
-    if (memo.has(path)) return memo.get(path);
-    const e0 = ix.by.get(path), e = lens && e0 ? lensEntry(e0, lens) : e0, by = {};
-    // ((SHOW-M7, the review of SHOW-M6, finding 3) Each kind the programs did at its own newest time (lens.js kindsDone),
-    // as the files list has them: Kiro's read-then-edited file shows both icons in the tree too.)
-    for (const w of Array.isArray(e?.who) ? e.who : []) kindsDone(w, (k, t) => { if ((k === "read" || k === "write" || k === "new") && (!by[k] || t >= by[k].t)) by[k] = { id: String(w[0]), t }; }, false);
-    const ks = Object.keys(by);
-    let out = null;
-    if (ks.length > 1) {
-      const order = ["read", "write", "new"], own = by[r.did] ? r.did : null;
-      // ((FIX-2Cm, item 4) T: its newest time, for a turn's look that leads with another part (treedraw.js turnLook).)
-      out = [own, ...order.filter(k => k !== own)].filter(k => k && by[k]).map(k => { const pr = ix.procs.get(by[k].id); return { k, color: pr ? procColor(pr) : null, id: by[k].id, t: by[k].t }; });
+    // ((FIX-2Cs, item 4) Each path's kinds kept a picture and a lens (BY: worked out before the first render back, BUSY-2Cd),
+    // its parts still alive worked out again at each layout (AT: its clock; a part's end is a layout, main.js partNext), as
+    // the chips count them (LiveCounts, taken again with the layout), the layout itself held by nothing here.)
+    let x = memo.get(path);
+    if (x === undefined) {
+      const e0 = ix.by.get(path), e = lens && e0 ? lensEntry(e0, lens) : e0, by = {};
+      // ((SHOW-M7, the review of SHOW-M6, finding 3) Each kind the programs did at its own newest time (lens.js kindsDone),
+      // as the files list has them: Kiro's read-then-edited file shows both icons in the tree too.)
+      for (const w of Array.isArray(e?.who) ? e.who : []) kindsDone(w, (k, t) => { if ((k === "read" || k === "write" || k === "new") && (!by[k] || t >= by[k].t)) by[k] = { id: String(w[0]), t }; }, false);
+      memo.set(path, x = { by, all: Object.keys(by), out: null });
     }
-    memo.set(path, out);
+    const by = x.by, all = x.all;
+    // (One kind or none: the row's own icon.)
+    if (all.length < 2) return null;
+    const now = Number.isFinite(L?.now) ? L.now : Date.now(), own = `${r.did}\u0000${r.by}\u0000${L?.rowlife}\u0000${L?.floor}`;
+    if (x.at === now && x.own === own) return x.out;
+    const lit = this.m.litFn?.() ?? null, live = partAlive(L, lit, path);
+    const ks = all.filter(k => live(by[k].t));
+    let out = null;
+    if (ks.length > 1 || (ks.length === 1 && (ks[0] !== r.did || by[ks[0]].id !== r.by))) {
+      const order = ["read", "write", "new"], own = by[r.did] && ks.includes(r.did) ? r.did : null;
+      // ((FIX-2Cm, item 4) T: its newest time, for a turn's look that leads with another part (treedraw.js turnLook).)
+      // ((FIX-2Cs, item 4) One part left that isn't the row's own (its newest part's life over first, an older part's light
+      // the later): that one alone, the row drawn as it (treedraw.js listRows).)
+      out = (own ? [own, ...order.filter(k => k !== own)] : [...order].sort((a, b) => (by[b]?.t ?? -Infinity) - (by[a]?.t ?? -Infinity))).filter(k => k && by[k] && ks.includes(k)).map(k => { const pr = ix.procs.get(by[k].id); return { k, color: pr ? procColor(pr) : null, id: by[k].id, t: by[k].t }; });
+    }
+    // (The same answer, the same list: the rows' memo keeps a row whose kinds are.)
+    if (sameParts(x.out, out)) out = x.out;
+    x.out = out; x.at = now; x.own = own;
     return out;
   }
   /** ((R2F-b) Entry I's box on screen (the map area's px), or null outside the pocket's window.) */
@@ -770,7 +796,7 @@ export class List {
   metersEl(meters, ui = {}) {
     const G = this.geo(), s = this.scroll.s, T = G.tree, P = this.places(), pin = this.pinned(), R = pin == null ? null : this.m.L?.row?.get(pin);
     // ((R2F-b) A busy row's hover list in the same layer, over the rows: pocketEl.)
-    const pocket = P.pocket ? pocketEl(this.pocketList(), P.pocket, G, this.pocketS, this.m.L?.row?.get(P.pocket.key)?.color ?? null, { see: this.m.see?.nodes ?? 0 }) : null;
+    const pocket = P.pocket ? pocketEl(this.pocketList(), P.pocket, G, this.pocketS, this.tintedRow(this.m.L?.row?.get(P.pocket.key))?.color ?? null, { see: this.m.see?.nodes ?? 0 }) : null;
     const layer = div().id("list-meters").absolute().left(0).top(-s).when(!this.cutNow("meters"), el => el.spring("top", SCROLL_SPRING)).w(G.w).h(Math.max(P.height, T.h) + T.h).child(meters ?? div())
       .when(Boolean(pocket), el => el.child(pocket));
     const kids = [div().id("list-meters-view").absolute().left(0).top(T.y).w(G.w).h(T.h).overflow_hidden().child(layer)];
@@ -828,7 +854,13 @@ export class List {
   /** The hover light and pill (LightPart). */
   lightEl() {
     const r = this.hot, b = !r ? null : r.slot != null ? this.entryBox(r.slot) : this.rowBox(r.key);
-    return listLightEl(r, b, this.geo()) ?? div().id("map-lit-none").absolute().left(0).top(0).size(0);
+    return listLightEl(r && r.slot == null ? this.tintedRow(r) : r, b, this.geo()) ?? div().id("map-lit-none").absolute().left(0).top(0).size(0);
+  }
+  /** ((FIX-2Cw5, item 1) Tree row R as its rows draw it now: a folder whose newest light came after its layout in that light's
+   * toucher's colour (treedraw.js tintOf), as its hover pill's frame and its hover list's. */
+  tintedRow(r) {
+    const L = this.m.L, tn = r?.kind === "dir" && L?.mode === "tree" ? tintOf({ now: this.m.now(), tints: this.m.litTints?.(L) ?? null }, r) : null;
+    return tn ? tinted({ ...r }, tn) : r;
   }
   /** Over the map (OverPart: main.js drawOver in tree mode): each Inspector at its box (a column; slid out of its strip:
    * its left and width gliding, 84% opaque with Tint's wash), its slot, and the strips. INSP and FILES: the Inspectors'

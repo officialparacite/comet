@@ -368,16 +368,27 @@ if (section(3)) {
   const refAt = fileURLToPath(H.modFile("tree")).replace(/tree\.mjs$/, "tree-ref.mjs");
   writeFileSync(refAt, readFileSync(join(here, "ref", "tree-r2b.js"), "utf8").replace(/from "\.\/([a-z]+)\.js"/g, 'from "./$1.mjs"'));
   const RT = await import(pathToFileURL(refAt).href);
+  // ((FIX-2Cw, item 7) An entry's own kind is one its who rows did (lens.js ownKind: comet-core's did is the most done while
+  // watched, its who rows the 5 newest), which merge-r2b's tree didn't know: it lays out each picture with every entry's did
+  // so (one copy a picture), the rest as frozen.)
+  // (A mod from before it (no ownKind): every did as it is, as before.) ((FIX-2Cw2, item 3; REV-FIX-2Cw's issue 6) The rule's
+  // own copy here (REF_OWN, lens.js ownKind as FIX-2Cw wrote it), not the mod's: borrowed, a bug in the mod's ownKind changed
+  // both sides and passed.)
+  const RANK0 = { read: 1, write: 2, new: 3, gone: 4 };
+  const kinds0 = (w, f) => { if (!Array.isArray(w)) return; const o = w[4] !== null && typeof w[4] === "object" && !Array.isArray(w[4]) ? w[4] : null; if (o !== null) { for (const k0 in o) { const k = k0 === "details" ? "read" : k0; if (k === "gone") continue; const at = Number(o[k0]); if (Number.isFinite(at) && RANK0[k] !== undefined) f(k, at); } return; } if (typeof w[1] === "string" && w[1] !== "gone") f(w[1], Number(w[3]) || 0); };
+  const REF_OWN = e => { const d = typeof e?.did === "string" ? e.did : null, who = Array.isArray(e?.who) ? e.who : null; if (d === null || d === "read" || who === null || !who.length) return d; let has = false, best = null, bt = -Infinity; for (const w of who) kinds0(w, (k, t) => { if (k === d) has = true; else if (t > bt || (t === bt && (RANK0[k] ?? 0) > (RANK0[best] ?? 0))) { bt = t; best = k; } }); return has || best === null ? d : best; };
+  const LNs = await import(H.modFile("lens")), OWNED = new WeakMap(), ownKind = typeof LNs.ownKind === "function" ? REF_OWN : e => e.did ?? null;
+  const ownedPic = pic => { let q = OWNED.get(pic); if (q) return q; const fix = l => Array.isArray(l) ? l.map(e => { const k = e && typeof e === "object" ? ownKind(e) : undefined; return k !== undefined && k !== (e.did ?? null) ? { ...e, did: k } : e; }) : l; q = { ...pic, files: fix(pic.files), outside: fix(pic.outside) }; OWNED.set(pic, q); return q; };
   const byText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   // (T2's 7c signature: rows, lights, +N, busy rows, rowOf, the spaces.)
   const sig = L => JSON.stringify([L.rows.map(r => [r.key, r.name, r.depth, r.kind, r.live, r.gray, r.busy && [r.busy.count, r.busy.kinds, Math.round(r.busy.meter * 1e3)], Math.round(r.meter * 1e3), r.color, r.did,
     r.folded, [...r.members].sort(), r.sens, r.sensIn, r.ends, r.by, r.chain, r.space, r.open, r.more, r.group]), [...L.rowOf].sort((a, b) => byText(a[0], b[0])), L.spaces.map(x => [x.key, x.joined])]);
   let n = 0, viaLog = 0, nRef = 0, nFo = 0;
   const chain = (pics, o = {}) => {
-    const Hh = new VW.Health(), R = rng(o.seed ?? 3);
+    const Hh = new VW.Health(), Hh2 = new VW.Health(), R = rng(o.seed ?? 3);
     let bq = null, bw = null, br = null;
     for (const pic of pics) {
-      const V = TV.treeVisible(pic, { ...FILTERS(pic.at), health: Hh }), log = TV.logOf(pic);
+      const V = TV.treeVisible(pic, { ...FILTERS(pic.at), health: Hh }), log = TV.logOf(pic), V2 = o.ref !== false ? TV.treeVisible(ownedPic(pic), { ...FILTERS(pic.at), health: Hh2 }) : null;
       // (A picture the visible set took and the tree didn't (the safety limit's step 1 held it): a gap in the log.)
       if (o.gaps && R() < 0.08) continue;
       for (const now of R() < 0.25 ? [pic.at, pic.at + 600, pic.at + 9500] : [pic.at]) {
@@ -388,7 +399,7 @@ if (section(3)) {
         // ((MOD-2C4, TRUTH-2C's finding 1) merge-r2b's tree made no row of a folder's own entry: compared with it where no
         // folder's own entry has a touch (O.ref; the same series with their folders plain), else the whole path alone.)
         if (o.ref !== false) {
-          const r = RT.treeLayout(pic, { ...x, before: br, visible: V });
+          const r = RT.treeLayout(ownedPic(pic), { ...x, before: br, visible: V2 });
           assert.equal(sig(q), sig(r), `${o.name} picture ${pic.seq} at +${now - pic.at} ms: as merge-r2b's tree laid it out`);
           br = r; nRef++;
         }

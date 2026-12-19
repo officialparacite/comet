@@ -12,16 +12,16 @@
   "const own = u?.ends0?.get?.(r?.key), lit = false;"
  ],
  [
-  "PLT-2 the layout's own ends not given to the rows' life (main.js lifeUi: no row seen lit after its layout)",
+  "PLT-2 the layout's own ends not given to the rows' life (main.js lifeUi: no row seen lit after its layout) (re-aimed to its line in FIX-2Cw5)",
   "main.js",
-  "ends: ends0 ? this.litEnds(L, ends0) : null, ends0, flicker:",
-  "ends: ends0 ? this.litEnds(L, ends0) : null, ends0: null, flicker:"
+  "ends: ends0 ? this.litEnds(L, ends0) : null, ends0, tints:",
+  "ends: ends0 ? this.litEnds(L, ends0) : null, ends0: null, tints:"
  ],
  [
-  "PLT-3 a row lit after its layout drawn at its life now, held there till the next layout (over its life by then) (a named equivalent: in polish2c's scene every light lands within about half a second of a layout, which gives its row its level a second on; held at its life now for longer it would read over by 0.05 a half second)",
+  "PLT-3 a row lit after its layout drawn at its life now, held there till the next layout (over its life by then) (a named equivalent: in polish2c's scene every light lands within about half a second of a layout, which gives its row its level a second on; held at its life now for longer it would read over by 0.05 a half second) (re-aimed to its line in FIX-2Cw5)",
   "life.js",
-  "  const level = Number.isFinite(e0) ? atEnd(e0, 1000) : rowLevel(r, u?.aged);\n",
-  "  const level = Number.isFinite(e0) ? atEnd(e0, lit && !(u?.aged > 0) ? 0 : 1000) : rowLevel(r, u?.aged);\n"
+  "  const level = Number.isFinite(e0) ? levelOf(Math.max(0, (e0 - from - 1000) / u.life)) : rowLevel(r, u?.aged);\n",
+  "  const level = Number.isFinite(e0) ? levelOf(Math.max(0, (e0 - from - (lit && !(u?.aged > 0) ? 0 : 1000)) / u.life)) : rowLevel(r, u?.aged);\n"
  ],
  [
   "PLT-4 only a light over a second after its layout's end counts (rows lit sooner drawn by their layout's level)",

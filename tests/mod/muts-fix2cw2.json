@@ -1,0 +1,110 @@
+[
+[
+"FXW2-0 comment only (must survive)",
+"flow.js",
+"          // ((FIX-2Cw2, item 1; REV-FIX-2Cw's issue 1) By the touch's own light (litHas): litOf answers for a touch with none of its\n",
+"          // ((FIX-2Cw2, item 1; REV-FIX-2Cw's issue 1)  By the touch's own light (litHas): litOf answers for a touch with none of its\n"
+],
+[
+"FXW2-1 (item 1) litAlready by litOf alone again: a touch with no light of its own given another process's light still to come (flow.js; track2c 43h, 43s)",
+"flow.js",
+"          const gone = m.get(t.path) >= t.t && !(this.litHas(t.path, t.t) && this.litOf(t.path, t.t) > now);\n",
+"          const gone = m.get(t.path) >= t.t && !(this.litOf(t.path, t.t) > now);\n"
+],
+[
+"FXW2-2 (item 1) litAlready keeps every place whose touch has a light of its own, past or not (flow.js; track2c 43l)",
+"flow.js",
+"          const gone = m.get(t.path) >= t.t && !(this.litHas(t.path, t.t) && this.litOf(t.path, t.t) > now);\n",
+"          const gone = m.get(t.path) >= t.t && !this.litHas(t.path, t.t);\n"
+],
+[
+"FXW2-3 (item 1) the merge takes a process with no part on a waiting file row as lit again (main.js litMerge; track2c 43s)",
+"main.js",
+"      const whole = L.row?.get?.(k)?.kind === \"file\" && !apartOf(k) ? W.get(k) : null;\n",
+"      const whole = null;\n"
+],
+[
+"FXW2-4 (item 1) a folded file's partless toucher held with its folder row too (main.js litMerge; survives track2c and busy2c on his reel: a file folded in a folder counts by its own last toucher's part (FIX-2Cp), no scene has a partless toucher's file folded in a folder another process's ripple runs to; the chips and the files Inspector would both hold it, so nothing drawn disagrees, only a wait longer than it must)",
+"main.js",
+"      const whole = L.row?.get?.(k)?.kind === \"file\" && !apartOf(k) ? W.get(k) : null;\n",
+"      const whole = !apartOf(k) ? W.get(k) : null;\n"
+],
+[
+"FXW2-5 (item 1) a partless toucher held on a row whose parts light apart too (main.js litMerge; track2c 26f)",
+"main.js",
+"      const whole = L.row?.get?.(k)?.kind === \"file\" && !apartOf(k) ? W.get(k) : null;\n",
+"      const whole = L.row?.get?.(k)?.kind === \"file\" ? W.get(k) : null;\n"
+],
+[
+"FXW2-6 (item 1) every toucher of a waiting file row held to the row's light, a process with a part there too (main.js litMerge; survives track2c and busy2c on his reel: on a row whose parts don't light apart a part's light is the row's, so it differs only for a touch older than its process's part's batch, which no scene has and his reel's busy2c 5 scene never shows: the reel probe's EARLYBATCH 0)",
+"main.js",
+"return P === null ? whole : partLit(P, t); });",
+"return whole; });"
+],
+[
+"FXW2-7 (item 2) a hold never shown settled let go at a Row life change again (tabs.js take; m2d3h 5a: COMET_SUITE=m2d3h.mjs)",
+"tabs.js",
+"{ if (x.mAt === undefined && x.due === undefined) { x.loose = true; continue; }",
+"{ if (x.mAt === undefined && x.due === undefined) { this.prev.delete(p); continue; }"
+],
+[
+"FXW2-8 (item 2) a loose hold not settled by the merge (tabs.js shown; m2d3h 5b)",
+"tabs.js",
+"        if (w.loose) w.loose = false;\n        const r = merge(",
+"        const r = merge("
+],
+[
+"FXW2-9 (item 2) a loose hold not settled by the waits (tabs.js shown; m2d3h 5c)",
+"tabs.js",
+"{ if (w.loose) w.loose = false; if (w.due === undefined)",
+"{ if (w.due === undefined)"
+],
+[
+"FXW2-10 (item 2) was() replaces every hold, settled or not (tabs.js was)",
+"tabs.js",
+"    if (w0 !== undefined && !w0.loose) return;\n",
+"    if (w0 !== undefined && false) return;\n"
+],
+[
+"FXW2-11 (item 2) a never-settled hold kept through the change unmarked (tabs.js take; m2d3h 4, RVA-1)",
+"tabs.js",
+"{ x.loose = true; continue; }",
+"{ continue; }"
+],
+[
+"FXW2-12 (item 3; REV-FIX-2Cw's RVW-13) litAlready drops a place only at the files' exact time: a late place older than the files' time ripples again (flow.js; track2c 43o)",
+"flow.js",
+"          const gone = m.get(t.path) >= t.t && !(this.litHas(t.path, t.t) && this.litOf(t.path, t.t) > now);\n",
+"          const gone = m.get(t.path) === t.t && !(this.litHas(t.path, t.t) && this.litOf(t.path, t.t) > now);\n"
+],
+[
+"FXW2-13 (item 3; REV-FIX-2Cw's RVW-2) ownKind without its tie by RANK (lens.js; survives s2b, its reference now its own copy, and track2c: a tie needs two kinds done at one millisecond in the who rows of an entry whose did none of them did, which no scene and no picture of s2b's series has)",
+"lens.js",
+"else if (k !== \"gone\" && (t > bt || (t === bt && (RANK[k] ?? 0) > (RANK[best] ?? 0)))) { bt = t; best = k; }",
+"else if (k !== \"gone\" && t > bt) { bt = t; best = k; }"
+],
+[
+"FXW2-14 (item 4) a placeless touch lit at once lives from its touch again (flow.js take AT_ONCE; track2c 48a)",
+"flow.js",
+"            this.litSet(p, t, now);\n          }\n        }\n      }\n    }",
+"          }\n        }\n      }\n    }"
+],
+[
+"FXW2-15 (item 4) a placeless touch's light kept at the take even when its row waits (flow.js take AT_ONCE; track2c 48w)",
+"flow.js",
+"            if (!row || this.waiting.get(row.key) > now || this.lightAt(row.key, now) !== null) continue;\n            if (lens !== null) {\n              if (ents === null)",
+"            if (!row) continue;\n            if (lens !== null) {\n              if (ents === null)"
+],
+[
+"FXW2-16 (item 4) AT_ONCE in the view's first picture too (flow.js take; survives, an equivalent (FIX-2Cw5, item 2): a view's first picture of a space has no picture before it in the flow, a new copy's none and another space's let go (main.js follow and fail: flow.js letGo), so AT_ONCE's `was` already leaves it out; track2c 48f pins the outcome, the lead's call: a pane opened on the picture, and another space shown in comet's layout, each drawn as it stands)",
+"flow.js",
+"      if (newPic && !this.first && was) {\n        let olds = null, ents = null;",
+"      if (newPic && was) {\n        let olds = null, ents = null;"
+],
+[
+"FXW2-17 (item 4) AT_ONCE for a touch the picture before had too (flow.js take; track2c 48w)",
+"flow.js",
+"if (old) { if (had === null) { had = new Map(); for (const g of old) if (Array.isArray(g) && typeof g[0] === \"string\") had.set(g[0], Number(g[2])); } if (had.get(p) >= t) continue; }\n            if (P === null) P = new Set(ts.map(x => x.path));",
+"if (P === null) P = new Set(ts.map(x => x.path));"
+]
+]

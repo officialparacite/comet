@@ -1,0 +1,110 @@
+[
+ [
+  "FXW7-0 comment only (must survive)",
+  "main.js",
+  "    // (PUT: light AT of path P (its entry as seen: C) on the lists of its row KEY and the folders above it it beats.)\n",
+  "    // (PUT: light AT of path P (its entry as seen: C)  on the lists of its row KEY and the folders above it it beats.)\n"
+ ],
+ [
+  "FXW7-1 (item 1) no touch held: a folder takes a read its toucher's part still holds, as bee776f0 (main.js litTints HELD; inv2d 2k, busy2c 5 on his reel)",
+  "main.js",
+  "      const t = Number(w[3]) || 0;\n      if (last(key) > at) {\n",
+  "      const t = Number(w[3]) || 0;\n      if (last(key) > at && false) {\n"
+ ],
+ [
+  "FXW7-2 (item 1) comeUnder takes a held touch as come: a waiting folder's base a read no ripple carried (main.js litTints same; busy2c 5 on his reel, COMET_SUITE=busy2c.mjs COMET_REEL=<his reel> BUSY2C_FRAME=16; 2k misses it, a come light on w/'s list beating the base)",
+  "main.js",
+  "if (k !== undefined && held(x.e, k, x.t) > x.t) return false;",
+  "if (k !== undefined && held(x.e, k, x.t) > x.t && false) return false;"
+ ],
+ [
+  "FXW7-3 (item 1) the lights kept not held: a light kept for a touch whose toucher's part still holds its row (main.js litTints's main loop; inv2d 2k)",
+  "main.js",
+  "      put(p, key, r0, c, held(c.e, key, c.at), fly);\n",
+  "      put(p, key, r0, c, c.at, fly);\n"
+ ],
+ [
+  "FXW7-4 (item 1) the held touches no light kept stands for never listed: the folder stays on an older base after their part came (main.js litTints TH loop; busy2c 5 on his reel drawn every 16 ms)",
+  "main.js",
+  "    if (TH.size) {\n      const life = ",
+  "    if (TH.size && false) {\n      const life = "
+ ],
+ [
+  "FXW7-5 (item 1) a held touch's light not kept once its part came: a layout after reads it at its touch, the folder back on an older light (main.js litTints TH; busy2c 5 on his reel drawn every 16 ms)",
+  "main.js",
+  "else if (h.at > at) return h.at; }",
+  "else if (h.at > at && false) return h.at; }"
+ ],
+ [
+  "FXW7-6 (item 1) a part of a later batch holds an earlier touch (the touch's t0 rule left out; main.js litTints HELD; busy2c 5 on his reel drawn every 16 ms)",
+  "main.js",
+  "if (q.t0 === undefined ? !fresh : q.t0 > t) continue;",
+  "if (q.t0 === undefined ? !fresh : false) continue;"
+ ],
+ [
+  "FXW7-7 (item 1) a light or a wait holds a touch drawn already (a folder re-takes an old read at the part's time; main.js litTints HELD's fresh; busy2c 5 on his reel drawn every 16 ms)",
+  "main.js",
+  "const fresh = !F.litHas(e.path, t) && now - t <= REST_MS;",
+  "const fresh = true;"
+ ],
+ [
+  "FXW7-8 (item 1) a hold the take after planned away kept at its old part's time (main.js litTints TH; busy2c 5 on his reel drawn every 16 ms)",
+  "main.js",
+  "if (h.t !== t || h.at > now) TH.delete(e.path);",
+  "if (h.t !== t) TH.delete(e.path);"
+ ],
+ [
+  "FXW7-9 (item 1; named, survives) a waiting folder's due by its colour's touch's light, not held (main.js litTints DUE): that light is a light kept in flight (its ripple's arrival), which a part of its own toucher holds later only if a later one stands for it; no scene here makes one",
+  "main.js",
+  "if (at === null) { const c = seen(p); at = c ? held(c.e, k0, c.at) : x.at; }",
+  "if (at === null) { const c = seen(p); at = c ? c.at : x.at; }"
+ ],
+ [
+  "FXW7-10 (item 2) GRP lets go a light at another moment on the same row (main.js litTints; busy2c 5 on his reel drawn every 16 ms; inv2d misses it, no row there with two lights in flight at two moments)",
+  "main.js",
+  "if (g !== undefined && g.at === x.at && g.p < p && !TH.has(p)) continue;",
+  "if (g !== undefined && g.p < p && !TH.has(p)) continue;"
+ ],
+ [
+  "FXW7-11 (item 2) BPS empty: no folder waits for its colour's light (main.js litTints DUE; inv2d 2g)",
+  "main.js",
+  "if (r.kind === \"dir\" && typeof r.bp === \"string\") BPS.add(r.bp);",
+  "if (r.kind === \"dir\" && typeof r.bp === \"string\" && false) BPS.add(r.bp);"
+ ],
+ [
+  "FXW7-12 (item 2) LAST blind to the ripples on their way: HELD misses a ripple's parts (main.js litTints; inv2d 2k)",
+  "main.js",
+  "for (const r of F.ripples) { if (r.mid) continue; const a = lastOf(r);",
+  "for (const r of []) { if (r.mid) continue; const a = lastOf(r);"
+ ],
+ [
+  "FXW7-13 (item 2; named, survives: cost alone) the TH loop puts again what the main loop put (main.js litTints; the cap's work, not what's drawn)",
+  "main.js",
+  "        if (putP !== null && putP.has(p)) continue;\n",
+  "\n"
+ ],
+ [
+  "FXW7-14 (item 5) the drawn picture told by object again, not by seq (main.js the loop's catch: says the one before it over a newer queued picture drawn; s2a 14a, COMET_SUITE=s2a.mjs COMET_S2A_ONLY=14)",
+  "main.js",
+  "if (this.pic && runOf(this.pic) === runOf(a.answer) && Number(this.pic.seq) >= bad) {",
+  "if (this.pic === a.answer) {"
+ ],
+ [
+  "FXW7-15 (item 5; named, survives) the seq asked after set to the throw's picture's even when that's older (main.js the loop's catch): a chain's jobs run in seq order and a relayout's is the drawn picture's, so the throw's picture is never older than the seq asked after; kept as the briefing's rule (never move this.seq back)",
+  "main.js",
+  "if (Number.isFinite(bad) && (this.run !== runOf(a.answer) || !(this.seq >= bad))) { this.seq = bad; this.run = runOf(a.answer); }",
+  "if (Number.isFinite(bad)) { this.seq = bad; this.run = runOf(a.answer); }"
+ ],
+ [
+  "FXW7-16 (item 5) a staged job's picture not named (main.js stagedJobs: a queued picture's own throw taken for the answer's; s2a 14b)",
+  "main.js",
+  "        this.takeSeq = Number(job.relay ? this.pic?.seq : job.pic?.seq);\n",
+  "\n"
+ ],
+ [
+  "FXW7-17 (item 5; named, survives) the picture taken left named from the job before (main.js the loop: takeSeq not cleared before takeStaged): takeStaged names the picture it takes before any work, so a stale name never reaches the catch; kept as a guard",
+  "main.js",
+  "          this.takeSeq = null;\n          const took = this.takeStaged(a.answer, cx);",
+  "          const took = this.takeStaged(a.answer, cx);"
+ ]
+]

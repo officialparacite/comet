@@ -125,6 +125,21 @@ export function endsOf(L, endsAt) {
   return map;
 }
 
+/** ((FIX-2Cw5, item 1; REV-FIX-2Cw4's Low) Folder row R's newest light come by U.now that the flow took after R's layout (U.tints:
+ * main.js litTints, the latest first, each later than the light R's colour came from): {at, p, by, color, did}, or null. Not a
+ * gray row, a red one, one lit by its own touch, nor one no process lights. A row whose end is no time (a space's row, a
+ * folder above one: endsOf) takes such a light's end for its level and meter (lifeOf, treedraw.js listMeters), as litEnds
+ * gives every other row its; and every folder row its toucher's colour (treedraw.js tintOf). */
+export function overOf(u, r) {
+  const l = u?.tints?.get?.(r?.key);
+  if (!l || r.kind !== "dir" || r.self || r.sens || r.sensIn || r.gray || r.by == null || !Number.isFinite(u.now)) return null;
+  // ((FIX-2Cw6, item 1; REV-FIX-2Cw5's Low) DUE: when the row's own colour's light comes (its list's, main.js litTints: its best
+  // touch's ripple in flight, or re-lit at the take after the layout read it), else its layout's (bt). Till then the newest light
+  // come under it, older ones included (the newest come by the flow now: tree.js comeUnder); from then on one no older than it.)
+  const due = Number.isFinite(l.due) ? l.due : r.bt;
+  for (const x of l) if (x.at <= u.now) return due > u.now || x.at >= due ? x : null;
+  return null;
+}
 // Whether U holds row R (the pointer on the tree holds its rows; H2's held rows at 0 ticks).
 const heldIn = (r, u) => Boolean(r?.held) || (typeof u?.holds === "function" ? Boolean(u.holds(r.key)) : Boolean(u?.holds));
 /**
@@ -156,9 +171,19 @@ export function lifeOf(r, u = null, id = r?.key) {
   // any layout a row whose light came after it (its end by U.ends later than the layout's own, U.ends0): by that end, a
   // second on. It was drawn by its layout's level, counted from its touch, until the next layout counted it from its
   // light: up to 0.077 under its life a second on, then a step up (a second, smaller brightening).)
+  // ((FIX-2Cw5, item 1) A row whose end is no time (endsOf: a space's row, a folder above one, kept while it is) by the newest
+  // light come after its layout (overOf), as any other row by its lit end: it stayed at its layout's level, its light at
+  // the take (flow.js AT_ONCE) never reaching it until the next layout. And a lit row (not one drawn back: AGED) whose light
+  // has come as a layout made when that light came draws it: its level a second on from then (FROM), held till the next
+  // layout, as a layout's is. Taken a second on from each render's now, it fell from the light on while the layout made 7 ms
+  // after the take held it (inv2d 2a at picture 22, 0.0059 apart by +450 ms). One still to come as before.)
   const own = u?.ends0?.get?.(r?.key), lit = Number.isFinite(e1) && Number.isFinite(own) && e1 > own;
-  const e0 = (u?.aged > 0 || lit) && !waits && Number.isFinite(e1) ? e1 : undefined;
-  const level = Number.isFinite(e0) ? atEnd(e0, 1000) : rowLevel(r, u?.aged);
+  // ((FIX-2Cw6, item 1) Only a light later than the one the row's layout counted its life from: an older one drawn while the row's
+  // own is on its way gives it its colour and kind alone (treedraw.js tintOf), its life staying its layout's.)
+  const ov0 = timed && !waits && !(u?.aged > 0) && !Number.isFinite(e1) ? overOf(u, r) : null, ov = ov0 !== null && ov0.at > r.bt ? ov0 : null, e1x = ov ? ov.at + u.life : e1;
+  const e0 = (u?.aged > 0 || lit || ov !== null) && !waits && Number.isFinite(e1x) ? e1x : undefined;
+  const from = !(u?.aged > 0) && Number.isFinite(e0) && Number.isFinite(u?.lnow) && e0 - u.life <= u.now ? Math.max(u.lnow, e0 - u.life) : u?.now;
+  const level = Number.isFinite(e0) ? levelOf(Math.max(0, (e0 - from - 1000) / u.life)) : rowLevel(r, u?.aged);
   // ((POLISH-2Cf, REV-POLISH-2Cd's issue 5) FRESH: this layer's first render back after a spell (its record marked back by
   // main.js drawnAgain, or none then: U.first), every div new in Herdr, taking its target at once: the level as of now (NOW0),
   // the level a second on a render later (U.later), as a meter drawn new starts at its life left and runs down from there. Its
@@ -246,7 +271,7 @@ export function lifeOf(r, u = null, id = r?.key) {
   // drawn while it waits).) ((FIX-2Cz4, item 1) And while it goes (GONE: its last layout's); a red row's own end too (it
   // goes at its life, red to the end), so it's drawn dead as it goes.)
   const redEnd = r?.sens && !r.gray && r.ticks != null && u?.ends instanceof Map ? u.ends.get(r.key) : undefined;
-  u?.put?.set(id, { target, ms, end: gone ? goneEnd : waits ? (prev !== undefined ? had?.end : undefined) : Number.isFinite(e1) ? e1 : Number.isFinite(redEnd) ? redEnd : undefined, k: r?.key });
+  u?.put?.set(id, { target, ms, end: gone ? goneEnd : waits ? (prev !== undefined ? had?.end : undefined) : Number.isFinite(e1x) ? e1x : Number.isFinite(redEnd) ? redEnd : undefined, k: r?.key });
   return until === undefined ? { level: target, ms, dying } : { level: target, ms, dying, until };
 }
 

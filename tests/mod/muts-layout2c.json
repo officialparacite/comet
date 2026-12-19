@@ -174,9 +174,9 @@
   "  if (py < 0) { for (const r of rows) { r.y += shift; r.inp.y += shift; r.out.y += shift; } py = 0; }"
  ],
  [
-  "L2C-37 beforeOf copies every row again (lazy ignored)",
+  "L2C-37 beforeOf copies every row again (lazy ignored) (re-aimed to its line in FIX-2Cw4)",
   "stage.js",
-  "  if (lazy) return { ...B, cow: true, rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };",
+  "  if (lazy) return { ...B, cow: true, kept: keptCopy(B.kept), rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };",
   "  void lazy;"
  ],
  [
@@ -198,10 +198,10 @@
   "(log.n === this.n + 1 || (log.n === this.n && again)) && (this.vk ?? null) === vk;"
  ],
  [
-  "L2C2-2 the drawn picture fed again takes the log's changes too (made against the staged picture)",
+  "L2C2-2 the drawn picture fed again takes the log's changes too (made against the staged picture) (re-aimed FIX-2Cw item 3: a line like it added)",
   "tabs.js",
-  "      if (log.n !== this.n && !again) {",
-  "      if (log.n !== this.n) {"
+  "      if (log.n !== this.n && !again) {\n        // ((MOD-2C4e)",
+  "      if (log.n !== this.n) {\n        // ((MOD-2C4e)"
  ],
  [
   "L2C2-3 any picture taken as the one counted last",

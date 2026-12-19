@@ -43,20 +43,20 @@ import { leftOf, heldBackOf, heldWords, heldSection } from "./files.js";
 // ((P3) Rows never overlap: when a list's rows may glide; the files Inspector's row height.)
 import { glideOK, drawnTops, FILES_STEP, FILES_ROW, filesAll, FilesOwn } from "./files.js";
 // ((FIX-2Ci, item 2) A files row's kinds and last touch from an entry, for a row held at a turn (filesAsDrawn).)
-import { kindsOf as filesKindsOf, lastOf as filesLastOf } from "./files.js";
+import { kindsOf as filesKindsOf, lastOf as filesLastOf, rowAs } from "./files.js";
 import { RED } from "./look.js";
 // (FS) A panel dragged or resized snaps to the dots the canvas shows.
 import { snapped } from "./snap.js";
 import { notice, topBar, hintLine, hintWhole, inspector, inspectorIds, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
-import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf, REOPENED } from "./tree.js";
+import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf, REOPENED, comeUnder } from "./tree.js";
 import { listRows, listMeters, pillName, rowsWarm, rowsAt, turnLook, partsOf } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
-import { List, indexPic, BUILT_VIEWS, BUILT_MOST, picEntry, picProc } from "./list.js";
+import { List, indexPic, BUILT_VIEWS, BUILT_MOST, picEntry, picProc, partAlive } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
 import { Hues } from "./hues.js";
-import { tries, familyOf, tryOn, widthOf } from "./comets.js";
+import { tries, familyOf, tryOn, widthOf, REST_MS } from "./comets.js";
 import { core, coreEnd, trouble, hostWords } from "./engine.js";
 // ((RENDERCUT-2C) The collection pump (pump.js): before each stage, an answer's apply and a relayout made at once, and from
 // its timer while a copy is on screen.)
@@ -65,10 +65,10 @@ import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, setti
 import { DEFAULTS, DEAD, deadOf, pattern, matches } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
-import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry, kindsDone } from "./lens.js";
+import { lensLevel, unlistedOf, alarmEnd, keptLit, alertsThrough, procEntry, bareEntry, kindsDone, litEntry, lensEntry, kindTimesOf } from "./lens.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, paneClosing, closingAsked, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS, PANE_NOTE, CAP_WATCH_MS, SHUT_WAIT_MS, switchKeeps, freshForget, calmPlace, macForget, macOff, macShare, macTermsShared, macAlways, macAlwaysNow, MAC_CHANGED, macPending, macKeep, macKeeps, macUnkeep, macRound, ROUND_STALE_MS, stopWait, macOthers, ALL, layoutHeld, layoutAsked, layoutDrop, layoutTerms, layoutNow, layoutDrew, layoutLeft, calmEnded, layoutVoid, layoutWent, leftVoid, leftBack, leftUntrack, leftClosed, panesOn, paneEnding, placeBare, macKept, MAC_KEPT_PANE, macOnAsked, macOnAnswered, macAskNote, macStale } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
-import { Flow, CABLES_MOST, rowFor } from "./flow.js";
+import { Flow, CABLES_MOST, rowFor, partLit, ownAt, alsoAt, lastOf } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
 import { BAR_H, BAR_H_PANE, MENU_ROW_H, HINT_TEXT, moreMenuEl, chromeOf, topChipsRow, topChips, topKey as barKeyOf, lagSecs } from "./topbar.js";
 import { lookSizes, lookFit } from "./draw.js";
@@ -97,7 +97,7 @@ import { alpha } from "./look.js";
 // history by the tree's rule (tree.js rowLifeOf): one key, the same value for every value the settings write.)
 import { chipCounts, FLASH_MS, ROWLIFE_KEY, ROWLIFE_STEPS, rowLifeOf as stepLifeOf, lifeWords, stepOf, rowLifeStepper } from "./chips.js";
 // ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back (rowlife.js).)
-import { FLOOR_KEY, STEPS_KEY, floorAt, floorFor, ruleAt, stepsAt, stepsOf } from "./rowlife.js";
+import { FLOOR_KEY, STEPS_KEY, floorAt, floorFor, ruleAt, stepsAt, stepsOf, lifeMs } from "./rowlife.js";
 // (C2) The chip flash's second draw, a frame after its rise (the fade then runs natively).
 const CHIP_FRAME_MS = 34;
 // ((SHOW-M7, job 2) A chip's click's second turn at the latest this long after its first (chipClick), when no Inspector
@@ -143,11 +143,12 @@ import { slideEl, slideLine, SLIDE_GO_MS, SLIDE_MS, LINE_H, MOMENT_LEAST_PX, MOM
 import { withLost, lostRow } from "./halves.js";
 import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
+import { ownKind } from "./lens.js";
 import { MUTED } from "./look.js";
 // ((FIX-2Cz4, item 2) When each alert's look ends, for a layout read as of now (redEnds).)
 import { redEndsOf } from "./life.js";
 // ((S2A) A picture's work in stages on separate turns, the loop's pace, the safety limit's clock, the list's scroll as a gesture.)
-import { STAGES, COLD_SPLIT, COLD_TREE_PARTS, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, PACE_MIN_MS, PACE_SHARE, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageOut, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
+import { STAGES, COLD_SPLIT, COLD_TREE_PARTS, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, PACE_MIN_MS, PACE_SHARE, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageOut, stageSet, beforeOf, keptCopy, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
 // ((P4) The safety words' width on the hint line.)
 import { textW } from "./look.js";
 // ((MD) Pictures of what changed: the held picture each loop applies them to.)
@@ -235,6 +236,9 @@ export const CHANGES_WARM = 400;
 export const SAME_SLACK_MS = 1000;
 // ((M8b, FRAMES-A's cut 6) TEST-ONLY switch, on in the app: the files Inspector drawn once a picture (Monitor.filesFolded).
 export const FILES_ONCE = { on: true };
+// ((FIX-2Cw3, INV-2D's F2) TEST-ONLY switch, on in the app: a staged picture far from the drawn layout of its space laid out
+// over the cold turns (splitsCold); SPLIT: how many were, PASSES: how many times splitsCold went over a picture's entries.)
+export const JUMPS = { on: true, split: 0, passes: 0 };
 // ((T2) The safety limit: the work budget a picture (ms), how many pictures in a row decide, the step 1 rate, step 2's
 // newest rows a folder, how long a step holds before stepping back, the share of the budget that fits; its hint words.)
 // ((FIX-2Cv4, item 6; REV-FIX-2Cv2's Nit) The work budget (SAFE_BUDGET_MS, 30) and the step 1 rate (SAFE_EVERY_MS, 200)
@@ -1626,6 +1630,7 @@ export class Monitor {
           // ((MOD-2C6) A new picture's draw asked for at its commit (stageCommit), no longer here once the chain returns.)
           // ((SHARE-2C) Marked taken from the Feed for takeStaged's rule, for that call alone.)
           this.fedTake = Boolean(a.fed);
+          this.takeSeq = null;
           const took = this.takeStaged(a.answer, cx);
           this.fedTake = false;
           await idle(took, "chain");
@@ -1637,7 +1642,18 @@ export class Monitor {
           // A picture comet can't draw: the one it has stays, and the loop asks after the bad one. ((CRASH2, the review's L7)
           // A thrown null says out of memory here too (asError).)
           const why = shown(asError(err).message);
-          if (Number.isFinite(Number(a.answer.seq))) { this.seq = Number(a.answer.seq); this.run = runOf(a.answer); }
+          // ((FIX-2Cw7, item 5; REV-FIX-2Cw6's Nit) The picture whose work threw by its seq (takeSeq: a newer one the chain took
+          // from the queue, or a relayout's of the one drawn), else the answer's; asked after, never before the seq asked after
+          // already in that run. Before, the answer's seq always: a relayout's throw after the chain drew a newer queued picture
+          // sent the seq back to the answer's.)
+          const bad = Number.isFinite(this.takeSeq) ? this.takeSeq : Number(a.answer.seq);
+          this.takeSeq = null;
+          if (Number.isFinite(bad) && (this.run !== runOf(a.answer) || !(this.seq >= bad))) { this.seq = bad; this.run = runOf(a.answer); }
+          // ((FIX-2Cw6, item 3; REV-FIX-2Cw5's Low) Not when the picture drawn is that one or newer (a throw after its commit, a
+          // later job's): no "the one before it" over it, no wait; the throw to Herdr's log. ((FIX-2Cw7, item 5) By seq, not the
+          // object: the drawn picture a newer one queued meanwhile, it said the one before it over that; a queued picture's own
+          // throw, the answer drawn, it said nothing.)
+          if (this.pic && runOf(this.pic) === runOf(a.answer) && Number(this.pic.seq) >= bad) { if (typeof cx?.timer?.after === "function") cx.timer.after(0, () => { throw err; }); this.paceFrom = answered; continue; }
           this.fail({ code: "undrawable", message: why }, cx);
           if (this.pic) { const P = this.pic; this.say(`comet couldn't draw comet-core's newest picture (${why}): this is the one before it`, cx, () => this.pic === P); }
           await idle(cx.sleep(3000), "sleep");
@@ -1902,6 +1918,8 @@ export class Monitor {
     // this one taken, the other dropped (the older one taken after would send this.seq back).)
     const q = this.queuedNewer(pic);
     if (q) { pic = q.pic; this.parseMs = q.read; this.parseWall = q.wall; }
+    // ((FIX-2Cw7, item 5) The picture taken now, by its seq: the loop's catch tells a throw of its from one of the picture before.)
+    this.takeSeq = Number(pic?.seq);
     // (Light work fits one turn (the picture before took under STAGE_WORK_MS, this answer's reading under STAGE_READ_MS,
     // wall time): taken at once, as before.)
     // ((SHARE-2C) But a space's first big picture taken from its Feed (fedTake: another view's answer, no reading here) in
@@ -1927,6 +1945,8 @@ export class Monitor {
     this.chainWork = run; this.chainBack = null; this.chainWorkAt = Date.now();
     try {
       while (job && !this.closed && run === this.chainRun) {
+        // ((FIX-2Cw7, item 5) Each job's picture by its seq (a relayout's: the one drawn), for the loop's catch.)
+        this.takeSeq = Number(job.relay ? this.pic?.seq : job.pic?.seq);
         if (job.relay) await this.relayStaged(cx); else await this.picStaged(job, cx);
         if (this.relayWant && !this.pic) this.relayWant = null;
         if (this.relayWant) job = { relay: true };
@@ -2086,20 +2106,24 @@ export class Monitor {
     const S = stageFrom(entriesOf(St.pic));
     const t0 = clockMs(), w0 = Date.now();
     stageSet(this, St);
-    this.alertsMoved();
+    // ((FIX-2Cw6, item 3) As stageCommit's: each step whatever another throws, the first throw to Herdr's log after them.)
+    let err = null;
+    const run = f => { try { f(); } catch (e) { err ??= e; } };
+    run(() => this.alertsMoved());
     // ((PC-2Ce) At the commit's own time, as stageCommit's: St.base is the clock when the relayout's stages began.)
-    this.flowTake(this.now(), St.vis);
-    this.refresh(St.what, cx);
+    run(() => this.flowTake(this.now(), St.vis));
+    run(() => this.refresh(err !== null ? { top: true, map: true, insp: true, hint: true } : St.what, cx));
     St.times.push(["commit", clockMs() - t0, Date.now() - w0]);
-    this.safeTurn(Date.now() - w0);
+    run(() => this.safeTurn(Date.now() - w0));
     this.layWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
     // ((RENDERCUT-2C) The chips' counts here, off the commit's time (stageCommit's words).)
-    this.countsReady();
+    run(() => this.countsReady());
     // ((BUSY-2Cb) And the rows' own work for the layout: warmRows.)
-    this.warmRows();
+    run(() => this.warmRows());
     // ((FIX-2Cz, item 1) Its rows whose life ran out while the stages went on: deadLaid.)
-    this.deadLaid(cx);
-    if (S) stageTo(this.al, stageKey(St, "commit"), S);
+    run(() => this.deadLaid(cx));
+    if (S) run(() => stageTo(this.al, stageKey(St, "commit"), S));
+    if (err !== null) { const e = err; if (typeof cx?.timer?.after === "function") cx.timer.after(0, () => { throw e; }); else throw e; }
   }
   // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
   // gesture going on (the picture held, taken at its end: gestureOver). Null: nothing to take now. Else the stage record.
@@ -2214,12 +2238,16 @@ export class Monitor {
         // collection inside (Herdr cut it: plant-rc1 at 55.6 s).)
         if (St.copy && (St.coldT ?? 0) < COLD_TREE_PARTS - 1 && ((St.coldT ?? 0) > 0 || this.splitsCold(St))) { St.coldT = (St.coldT ?? 0) + 1; St.half = this.treeHalf(St, T, St.coldT / COLD_TREE_PARTS); St.repeat = true; return; }
         // ((S2A) A staged picture's tree from a copy of the drawn layout's rows (treeLay: stage.js beforeOf), or from its
-        // first half.)
+        // first half.) ((FIX-2Cw3) A jump's (St.jump: splitsCold) from its three quarters with the drawn layout's fold-back
+        // memory, busy folders and alerts' kept lights, as the whole laid out from the drawn layout in one turn takes them.)
         this.layCopy = Boolean(St.copy);
-        this.layHalf = St.half ?? null;
+        // ((FIX-2Cw4, item 2) Its own copy of that memory (stage.js keptCopy): tree.js writes it in place, and a jump's chain cut
+        // after this stage left the jump's rows in the drawn layout's (inv2d 4b: a folder only the jump had drawn gray after).)
+        this.layHalf = St.half ? (St.jump ? { ...St.half, kept: keptCopy(St.jump.kept), busyKeys: St.jump.busyKeys, alarmK: St.jump.alarmK } : St.half) : null;
         try { this.L = this.treeLay(pic, base, T, St.vis, cx); } finally { this.layCopy = false; this.layHalf = null; }
-        // (Laid out from its first half, it's still the space's first layout.)
-        if (St.half && this.L?.mode === "tree") this.L.how = "fresh";
+        // (Laid out from its first half, it's still the space's first layout.) ((FIX-2Cw3) A jump's is patched from the drawn
+        // layout, as laid out from it in one turn (its rows changed, the root's and the space's kept), not kept from its parts.)
+        if (St.half && this.L?.mode === "tree") this.L.how = St.jump ? "patched" : "fresh";
         this.hues = St.hues;
         // ((S2C) A relayout keeps the picture's clock: it's laid out as of its begin, the picture's time unchanged.)
         if (!St.relay) { this.base = base; this.got = St.got; this.spaceClock(); }
@@ -2256,7 +2284,14 @@ export class Monitor {
     const S = St.run !== undefined ? stageFrom(entriesOf(St.pic)) : null;
     const t0 = clockMs(), w0 = Date.now(), pic = St.pic;
     stageSet(this, St);
-    this.alertsMoved();
+    // ((FIX-2Cw6, item 3; REV-FIX-2Cw5's Low) Once the picture is in (stageSet), each step of the commit runs whatever another
+    // throws (RUN: the first throw kept, FLOWERR), and that throw goes on to Herdr's log after it (below). Only the flow's take
+    // was guarded so (FIX-2Cw5, item 3): a throw anywhere else went to the loop, whose words said for 6 s that comet couldn't
+    // draw the picture it had drawn ("this is the one before it"), no picture taken for 3 s, and the chips as last shown until a
+    // relayout (inv2d 3d plants one at each step).)
+    let flowErr = null;
+    const run = f => { try { f(); } catch (err) { flowErr ??= err; } };
+    run(() => this.alertsMoved());
     // ((FF) In tree mode the flow's cables and heads, and the new picture's ripples and sparks: flowTake ((M1) after the tree's
     // layout: a new picture in tree mode is laid out as a tree here too, treeLay, not as boxes until the next relayout).)
     // ((PC-2Ce) At the commit's own time (the view's clock, its new picture's now), not the picture's base: a staged
@@ -2264,17 +2299,21 @@ export class Monitor {
     // the PC at half the takes, 0.3-0.46 s at the median, up to 0.78 s): a cable fading meanwhile was drawn at full again
     // until the next frame, and one the take cut or ended had that much of its GONE_MS gone before its first frame (60
     // cables full, then gone in a frame or two).)
-    this.flowTake(this.now(), St.vis);
-    this.histTickSoon(cx);
+    // ((FIX-2Cw5, item 3; REV-FIX-2Cw4's Nit) A throw in it no longer leaves the commit half done: the rest runs (the parts drawn
+    // again, the chips counted for the picture taken, the rows warmed) and the throw goes on to Herdr's log after it (below). A
+    // review's own wrapper of the flow's take threw on his reel: the picture was in, the chips as counted for the picture before
+    // for 8 frames, till the next relayout. The mod's own take threw nothing there; a fault in it would.)
+    try { this.flowTake(this.now(), St.vis); } catch (err) { flowErr ??= err; }
+    run(() => this.histTickSoon(cx));
     // ((MERGE-2M2c2) A new picture taken (not the same one sent again after the engine's wait): a draw asked for. ((MOD-2C6,
     // REV-MERGE-2C-B's Nit) Here, as the refresh below asks it: the loop marked it once the staging chain returned, and the
     // chain runs on past the commit (a relayout's or a queued picture's stages), so the commit's render could come first
     // and the mark then wait for a render nothing asked: the next picture 3 s on read frameless and took the hidden path.)
-    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) this.drawWanted();
+    if (!St.before || Number(pic.seq) !== Number(St.before.seq)) run(() => this.drawWanted());
     this.seq = Number(pic.seq) || 0;
     this.run = runOf(pic);
     // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)
-    this.macRunOf(pic);
+    run(() => this.macRunOf(pic));
     // ((MOD-2C1, REV-CRASH5 Low 5) A picture with a run drawn: its engine knows --run (one before E6 sends none), so a
     // refusal's mark ends. Kept, a blank after a rollback and a reinstall named no run for the copy's life (afterOf), and
     // the engine answered a whole picture where changes would do (~449 KB on his engine).)
@@ -2287,30 +2326,35 @@ export class Monitor {
     // (The mark just changed: a picture made before the engine read it doesn't turn it back.)
     if (pic.space && typeof pic.space.always === "boolean" && !(this.marked && Date.now() - this.marked < 2000)) this.always = pic.space.always;
     // (M2) The space's monitor closed elsewhere (space.open false); the folder shown gone; the folders to unfold.
-    this.nav.checkOpen(pic, cx);
-    this.nav.took(this.L, cx);
+    run(() => this.nav.checkOpen(pic, cx));
+    run(() => this.nav.took(this.L, cx));
     const before = St.before;
     // ((S2C) And what a relayout it took in draws again (picStaged: the top bar for one).)
     // ((SHOW-M8) The badge's seconds against what the bar drew last (lagDue): an answer at the same seq may have moved them.)
-    this.refresh({ top: !before || topKey(before) !== topKey(pic) || this.lagDue() || JSON.stringify(this.filters.bar()) !== St.bar || Boolean(St.what?.top), map: true, insp: true, hint: true }, cx);
+    // ((FIX-2Cw6, item 3) Every part when a step before threw: what it would have moved isn't known.)
+    run(() => this.refresh(flowErr !== null ? { top: true, map: true, insp: true, hint: true } : { top: !before || topKey(before) !== topKey(pic) || this.lagDue() || JSON.stringify(this.filters.bar()) !== St.bar || Boolean(St.what?.top), map: true, insp: true, hint: true }, cx));
     St.times.push(["commit", clockMs() - t0, Date.now() - w0]);
-    this.safeTurn(Date.now() - w0);
+    run(() => this.safeTurn(Date.now() - w0));
     // ((RENDERCUT-2C) The drawn picture's entries by path (list.js indexPic) and the chips' counts and the ⚠ chip's
     // (countsReady) made here, in the commit's turn, not by the first renders after it; after the commit's time is taken,
     // so the safety limit's clock and the pace read the commit as before, when this work was the renders' (counted, it
     // stepped the limit up on his reel: the hint line's "Safety limit" in rc2c-s1's b2-comet shot, none at 97ff15e3).)
-    indexPic(this.pic);
-    this.countsReady();
+    run(() => indexPic(this.pic));
+    run(() => this.countsReady());
     // ((BUSY-2Cb) And the rows' own work for the new layout, off the commit's time too: warmRows.)
-    this.warmRows();
+    run(() => this.warmRows());
     // ((FIX-2Cz, item 1) Its rows whose life ran out while the stages went on: deadLaid.)
-    this.deadLaid(cx);
+    run(() => this.deadLaid(cx));
     // ((S2A) Its whole work in wall time: whether the next one is taken in stages and paced; (S2C) its layout's (the
     // answer's reading and the begin left out), whether the next relayout is.)
     this.workWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
     this.layWas = St.times.reduce((a, t) => a + (t[0] === "parse" || t[0] === "begin" ? 0 : t[2] || 0), 0);
-    this.tookStages(St, cx);
-    if (S) stageTo(this.al, stageKey(St, "commit"), S);
+    run(() => this.tookStages(St, cx));
+    if (S) run(() => stageTo(this.al, stageKey(St, "commit"), S));
+    // (The flow's throw told to Herdr's log in a turn of its own (a 0 ms timer throws it), the picture being drawn: thrown to the
+    // loop, it said "comet couldn't draw comet-core's newest picture (…): this is the one before it" over the picture it drew
+    // here, and waited 3 s to ask again.) ((FIX-2Cw6, item 3) Any step's.)
+    if (flowErr !== null) { const e = flowErr; if (typeof cx?.timer?.after === "function") cx.timer.after(0, () => { throw e; }); else throw e; }
   }
   // ((S2A) A picture's stages to the safety limit's clock (tree mode): its longest stage (the answer's reading among them)
   // to safeTook, each stage's own turn to the share (safeTurn: stageRun, stageCommit). Times are wall time (Date.now): a
@@ -2497,7 +2541,9 @@ export class Monitor {
     // still: treeHeldOf.)
     // ((SPEED-2b) log: the visible set's change log of this picture, the index's entries follow it. (M7) Not in treeOpts:
     // treeHalf's half picture has no log of its own, so its index takes every entry, and the whole after it too.)
-    const o = this.treeOpts(now, T, vis), real = treeLayout(pic, { before, ...o, log: logOf(pic, this.filters?.health) });
+    const o = this.treeOpts(now, T, vis), lg = logOf(pic, this.filters?.health), real = treeLayout(pic, { before, ...o, log: lg });
+    // ((FIX-2Cw3) The change log it was laid out from, for the next picture's (jumpOf: whether that one follows it).)
+    real.logIx = lg?.ix ?? null; real.logN = lg?.n ?? null;
     this.treeReal = real;
     this.openMark(real, o.open, now);
     if (real.reopened?.length || real.letGo?.length) this.treeReopen(real.reopened ?? [], pic, real.letGo ?? []);
@@ -2525,13 +2571,16 @@ export class Monitor {
     return { width: this.layWidth(), now, ...this.nav.opts(), tries: T, visible: vis, open: this.treeOpen(),
       group: groupOf(shared("comet.try")), rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))), floor: shared(FLOOR_KEY), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
       // ((MOD-2C6) Row life from the light: flow.js litOf, and the paths lit since the layout before.)
-      lit: this.litFn(), relit,
+      lit: this.litFn(), relit, litRow: this.litRowFn(),
       cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined, busyOpen: showOn(shared(SHOW_BUSY)) };
   }
   // ((S2A) Whether staged picture St's tree is a cold one worth two turns: no layout of its space to work from,
   // COLD_SPLIT entries or more.)
   // ((MOD-2C6, the lead's call, Dec 14 18:55) The time a touch lives its Row life from: its row's light (flow.js litOf).)
   litFn() { return this.litBound ??= (p, t) => (this.flow ? this.flow.litOf(p, t) : t); }
+  // ((FIX-2Cs, item 4) The time path P's row (entry E, its newest touch T0) lives its Row life from: its longest part's light
+  // (flow.js litRowOf), each part living its own from its own.)
+  litRowFn() { return this.litRowBound ??= (p, e, t0, floor) => (this.flow ? this.flow.litRowOf(p, e, t0, floor) : t0); }
   // ((ALERT-2Ce, REV-ALERT-2Cc's finding 3) When a held alert's entry as it was (alertCount's OLD, tabs.js alarmShown) stops
   // being drawn as one: lens.js alarmEnd from its alert touch's light, the one layout L kept for it (L.alarmK, by keptLit,
   // as tabs.js brightUnder's), since flow.js keeps a path's newest touch's light alone: a stat lit since gives cat's read its
@@ -2541,18 +2590,50 @@ export class Monitor {
     return e => { const k = K !== null && e ? K.get(e.path) : undefined; return alarmEnd(e, undefined, life, L.floor, k !== undefined && k[0] > -Infinity && k[1] > -Infinity ? keptLit(lit, k[0], k[1]) : lit); };
   }
   // ((TRACK-2C) ALERT-2Ce's alarmRule went with the search's alert rule (treevis.js): a search lets no other process in.)
+  // ((FIX-2Cw3, INV-2D's F2) Or a big jump from the drawn layout, a tree of the same space: COLD_SPLIT more paths live in the
+  // picture than it has (jumpOf), as a pane back from comet's layout met (603 -> 3,902 paths in one tree turn, past Herdr's
+  // 500 ms on the Cloud Desktop: rnd-gp16-s17). Its parts are laid out as from none (treeHalf), its whole from them with the
+  // drawn layout's fold-back memory, busy folders and alerts' kept lights (St.jump: stageRun), so it ends as laid out at once.)
   splitsCold(St) {
-    const B = this.L?.held ? this.treeReal : this.L, sid = St.pic?.space?.id ?? null;
-    if (B?.mode === "tree" && B.spaceId === sid) return false;
-    return (St.pic?.files?.length ?? 0) + (St.pic?.outside?.length ?? 0) >= COLD_SPLIT;
+    const pic = St.pic, B = this.L?.held ? this.treeReal : this.L, sid = pic?.space?.id ?? null, n = (pic?.files?.length ?? 0) + (pic?.outside?.length ?? 0);
+    St.jump = null;
+    if (n < COLD_SPLIT) return false;
+    if (!(B?.mode === "tree" && B.spaceId === sid)) return true;
+    if (!JUMPS.on || this.jumpOf(St, B, n) < COLD_SPLIT) return false;
+    JUMPS.split++;
+    St.jump = { spaceId: sid, kept: B.kept, busyKeys: B.busyKeys, alarmK: B.alarmK ?? null };
+    return true;
+  }
+  // ((FIX-2Cw3) How many more paths are live in picture St.pic (N entries) than drawn layout B has: each by its newest touch
+  // (above Row life's floor, within Row life of the picture's clock), B's by its rows' paths (rowOf). Known to be under
+  // COLD_SPLIT with no pass when the entries alone are fewer than COLD_SPLIT more, or when the picture's change log (treevis.js
+  // logOf) follows the one B was laid out from (treeLay: logIx, logN) and names fewer than COLD_SPLIT entries with the paths lit
+  // since (flow.js relit): no other path can have come alive. Else one pass over the entries (JUMPS.passes): his reel's pictures
+  // hold ~4,140 against ~600 laid out, so before the log's word nearly every tree turn made one.)
+  jumpOf(St, B, n) {
+    const pic = St.pic, had = B.rowOf instanceof Map ? B.rowOf.size : 0;
+    if (n - had < COLD_SPLIT) return n - had;
+    const log = logOf(pic, this.filters?.health), more = this.flow?.relit?.size ?? 0;
+    if (log !== null && !log.dup && log.ix === B.logIx && log.n === B.logN + 1 && log.changed.length + more < COLD_SPLIT) return log.changed.length + more;
+    JUMPS.passes++;
+    const at = Number(St.base ?? pic?.at), from = at - feedLife(), floor = floorFor(shared(FLOOR_KEY), at);
+    let live = 0;
+    for (const l of [pic?.files, pic?.outside]) if (Array.isArray(l)) for (const e of l) {
+      const t = Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
+      if (t !== null && t > from && t > floor) live++;
+    }
+    return live - had;
   }
   // ((S2A) St's picture's first half laid out (its files and outside entries' first halves; nobody draws it), as the
   // layout before its whole: its fold-back memory and busy folders let go, so the whole is laid out as from none.)
   // ((RENDERCUT-2C) SHARE of its entries (a half before, now a quarter, a half, three quarters), each from the part before.)
+  // ((FIX-2Cw3) A jump's parts (St.jump) read the drawn layout's alerts' kept lights as the whole laid out at once from it would
+  // (its alarmK), and nothing else of it.)
   treeHalf(St, T, share = 0.5) {
-    const pic = St.pic;
+    const pic = St.pic, J = St.jump ?? null, B = St.half ?? null;
     const half = l => Array.isArray(l) ? l.slice(0, Math.ceil(l.length * share)) : l;
-    const L1 = treeLayout({ ...pic, files: half(pic.files), outside: half(pic.outside) }, { before: St.half ?? null, ...this.treeOpts(St.base, T, St.vis) });
+    const before = J === null ? B : B === null ? { mode: "tree", spaceId: J.spaceId, alarmK: J.alarmK } : { ...B, alarmK: J.alarmK };
+    const L1 = treeLayout({ ...pic, files: half(pic.files), outside: half(pic.outside) }, { before, ...this.treeOpts(St.base, T, St.vis) });
     L1.clearKept?.();
     L1.busyKeys = new Set();
     return L1;
@@ -3313,7 +3394,7 @@ export class Monitor {
       // ((FIX-2Ce, item 1) A fresh count for a view that moved, taken before the flow had taken its layout: its held files
       // now (countsHold, LiveCounts.holdOld).)
       if (k.holdDue && took === L) { k.holdDue = false; C.holdOld(this.countsHold(L, k.holdSd), now); }
-      k.shown = C.shown(now, this.pathWaits(L), took === L);
+      k.shown = C.shown(now, this.pathWaits(L), took === L, took === L ? this.litMerge(L) : null);
       k.took = took; k.next = C.next;
     }
     return this.countsShown = k.shown ?? k.n;
@@ -3393,6 +3474,10 @@ export class Monitor {
     const P = this.list.places(false);
     rowsWarm(P, this.list.geo());
     this.lifeEnds();
+    // ((FIX-2Cw5, item 1) And the folders' lights after it (litTints), in this turn too: a take's lights came with it.)
+    this.litTints(this.L);
+    // ((FIX-2Cw, item 1b) And the rows whose part can end before them, for the first render's part-end timer (lifeNext).)
+    if (this.pic && Array.isArray(this.L.rows)) this.partCands(this.L);
     // ((CUT-2C, Dec 17 2026) And the kinds of the rows around the view (list.js kindsOf, kept a picture and a lens) for the
     // picture just committed, here in its turn, not in the first render that draws it (unseenKinds: the rows of what's
     // built at the scroll now). A new picture's first WorldPart render worked out every one of them: in Herdr's engine
@@ -3448,27 +3533,100 @@ export class Monitor {
     const F = this.flow, W = F?.lightWaits && F.took === L && !F.first ? F.lightWaits(F.now) : null;
     if (!W?.size) return null;
     // ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1) A file folded in a folder row (a busy fold, a group, one closed by hand) by its
-    // own last toucher's part of that row (partWait), not the row's last part.)
+    // own touchers' parts of that row (partWait), not the row's last part.)
     return p => { const r = rowFor(L, p); const t = r ? W.get(r.key) : undefined; return t === undefined ? null : r.kind === "file" ? t : this.partWait(r, p, t); };
   }
   // ((FIX-2Cp, item 1; REV-FIX-2Cm's issue 1, the lead's rule: every count and list agrees with what's drawn) When file P,
-  // folded in row R (not a file row) whose light waits till T (its last part's), is counted and listed as it is now: when its
-  // own last toucher's part of R lights (flow.js partAt), null once that has lit; T when no toucher of it is known (an older
-  // engine's entry, no who rows). Before, every file folded in such a row was counted and listed by the row's one drawn part,
+  // folded in row R (not a file row) whose light waits till T (its last part's), is counted and listed as it is now: when the
+  // last of its touchers' touches still to light lights (FIX-2Cs), null once all have; T when no toucher of it is known (an
+  // older engine's entry, no who rows). Before, every file folded in such a row was counted and listed by the row's one drawn part,
   // its newest process's (partLooks, filesFollow): on his reel ✏ fell 23 to 12, ✚ 32 to 12 and the files Inspector's head 699
   // to 667 for a frame or two whenever two tools touched the comet-dev state folder within a second.)
   partWait(r, p, t) {
-    const id = this.lastToucher(p);
-    return id === null ? t : this.flow.partAt(r.key, id, this.flow.now);
-  }
-  // ((FIX-2Cp, item 1) The process that touched path P last, as the view sees it (a narrowed view's, through its lens): its
-  // newest touch of any kind (lens.js kindsDone, a removal too), or null.)
-  lastToucher(p) {
+    // ((FIX-2Cs, items 1-3; REV-FIX-2Cp's Mediums) Held till the last of its touchers' touches still to light lights (each by its
+    // own part: flow.js partsOf), not its last toucher's next part: an older toucher's touch was let go 200 ms early with the
+    // newest's, and one already lit held for a later batch of others. (Changes counted by their parts as they light go by
+    // litMerge; this is the rule for the rest: a turn's holds.))
     const NV = this.L?.lens?.procs ? this.L.lens : null, e0 = picEntry(this.pic, p), e = NV !== null && e0 ? procEntry(e0, NV) : e0;
-    if (!Array.isArray(e?.who)) return null;
-    let id = null, at = -Infinity;
-    for (const w of e.who) if (Array.isArray(w)) kindsDone(w, (_k, t) => { if (t >= at) { at = t; id = String(w[0]); } });
-    return id;
+    if (!Array.isArray(e?.who)) return t;
+    const F = this.flow;
+    let at = null;
+    for (const w of e.who) {
+      if (!Array.isArray(w)) continue;
+      const P = F.partsOf(r.key, String(w[0]), F.now);
+      if (P !== null) kindsDone(w, (_k, tk) => { const x = partLit(P, tk); if (x !== null && !(at >= x)) at = x; });
+    }
+    return at;
+  }
+  /** ((FIX-2Cs, items 1-3; the lead's rule, Dec 17: an effect is never drawn before its cause, no cause's effect waits longer
+   * than it must, and every count and list agrees with what's drawn) For layout L's paths (null: nothing waits, or the flow
+   * hasn't taken L, or it's the view's first picture): MERGE(p, b), path P's entry as the view sees it, each process's
+   * touches as they have lit on P's row (lens.js litEntry by flow.js partsOf: a folded file by its own touchers' parts of
+   * its folder, a file by each process's part of its row), the rest as B (the entry as counted before) had them: {e, at}, null
+   * when every touch has lit, undefined when it has no who rows. The chips (LiveCounts.shown) and the files Inspector
+   * (filesFollow) both count and list by it. Each (row, process)'s parts worked out once a call (filesFollow's cost: the
+   * review's 3.47 ms at p99 came from FIX-2Cp's partAt, a walk over every ripple, for every held file). */
+  litMerge(L) {
+    const F = this.flow;
+    if (!F?.partsOf || F.took !== L || F.first) return null;
+    const W = F.lightWaits(F.now);
+    if (!W.size) return null;
+    const now = F.now, NV = L?.lens?.procs ? L.lens : null, memo = new Map(), pic = this.pic;
+    const partsOf = (key, id) => { let m = memo.get(key); if (m === undefined) memo.set(key, m = new Map()); let x = m.get(id); if (x === undefined) m.set(id, x = F.partsOf(key, id, now)); return x; };
+    // ((FIX-2Cs, item 5) Each waiting row's processes with a part still to come (its ripples' own and carried parts, the lights
+    // and waits held there), once a call: a file none of whose touchers has one there is as it is, with no more asked.)
+    let pend = null;
+    const pendOf = key => {
+      if (pend === null) { pend = new Map(); for (const r of F.ripples) { if (r.mid || typeof r.by !== "string") continue; let s = pend.get(r.key); if (!s) pend.set(r.key, s = new Set()); if (ownAt(r) > now) s.add(r.by); if (r.also) for (const a of r.also) if (alsoAt(r, a) > now) s.add(a.id); } }
+      let s = pend.get(key);
+      if (s === undefined || !s.lit) {
+        if (s === undefined) pend.set(key, s = new Set());
+        s.lit = true;
+        if (F.lights.get(key) > now) for (const id of F.lightBy.get(key) ?? []) s.add(id);
+        if (F.waiting.get(key) > now) for (const id of F.waitBy.get(key) ?? []) s.add(id);
+      }
+      return s;
+    };
+    // (B: the entry as counted before, or a function giving it (undefined from it: the rule before this one, a turn's).)
+    // ((FIX-2Cs, item 5) Each path's answer kept while the flow has taken no picture since (its EPOCH), the layout and the
+    // picture are the same and none of its touches has lit since (its AT), for the same entry before: the chips and the
+    // files Inspector ask for the same held files at every describe until their parts light.)
+    // ((FIX-2Cw, the lead's item; REV-FIX-2Cv's issue 1) Kept by layout in a WeakMap, as FIX-2Ck's f2703c72 keeps the meters'
+    // memo: in a plain field, replaced only when asked again for another layout or picture, it held one layout and its picture
+    // per view through a quiet spell (nothing asks then), after another space was shown and with no space shown.)
+    const KM = this.mergeKeptBy ??= new WeakMap();
+    let K = KM.get(L);
+    if (!K || K.F !== F || K.epoch !== F.epoch || K.pic !== pic) KM.set(L, K = { F, epoch: F.epoch, pic, map: new Map() });
+    const kept = K.map;
+    // ((FIX-2Cw2, item 1) The rows whose parts light apart (flow.js apartKeys), once a call.)
+    let apart;
+    const apartOf = key => { if (apart === undefined) apart = F.apartKeys(now); return apart !== null && apart.has(key); };
+    return (p, b, key = null) => {
+      const k = key ?? rowFor(L, p)?.key;
+      if (k == null || !W.has(k)) return null;
+      const x = kept.get(p);
+      if (x !== undefined && x.res === null) return null;
+      let bf;
+      if (x !== undefined && x.res.at > now && x.b === (bf = typeof b === "function" ? b() : b)) return x.res;
+      const e0 = picEntry(pic, p), e = NV !== null && e0 ? procEntry(e0, NV) : e0, who = e?.who;
+      if (!Array.isArray(who) || !who.length) return undefined;
+      const s = pendOf(k);
+      let any = false;
+      for (const w of who) if (Array.isArray(w) && s.has(String(w[0]))) { any = true; break; }
+      if (!any) { kept.set(p, { b: null, res: null }); return null; }
+      if (bf === undefined) bf = typeof b === "function" ? b() : b;
+      if (bf === undefined) return undefined;
+      // ((FIX-2Cw2, item 1; the lead's rule: every count and list agrees with what's drawn) A file row whose parts don't light
+      // apart is drawn whole, as last drawn, till its light (partLooks: "a row nothing of which has lit yet is drawn as last
+      // drawn"), so a process with no part there (a touch whose place hasn't come, or never comes, on a row another process's
+      // ripple is on its way to) has its new touches lit with the row (WHOLE: its light), not at once: rg's read of a file
+      // ssh wrote, its place a picture late, was counted by 👁 460 ms before the row was drawn at all (his reel: 7 path-frames
+      // in busy2c 5's scene, up to 1,031 ms before the row lit). A folded file keeps its own last toucher's part (partWait).)
+      const whole = L.row?.get?.(k)?.kind === "file" && !apartOf(k) ? W.get(k) : null;
+      const res = litEntry(e, bf, whole === null ? (id, t) => partLit(partsOf(k, String(id)), t) : (id, t) => { const P = partsOf(k, String(id)); return P === null ? whole : partLit(P, t); });
+      if (res !== undefined) kept.set(p, { b: bf, res });
+      return res;
+    };
   }
 
   // ((SHOW-M7, the lead's call: a chip's count is what that chip alone would show) The ⚠ chip's count: the files ⚠ alone
@@ -5391,7 +5549,14 @@ export class Monitor {
   listWorld(cx) {
     const P = this.list.places();
     const el = listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
-      life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r), shows: this.list.shows() });
+      life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r), shows: this.list.shows(),
+      // ((FIX-2Cw, item 1) Whether a part of a waiting file row's record still lives (list.js partAlive, the layout's clock).)
+      // ((MERGE-SU: FIX-2Cz5's report, step 5) Judged as of now on a layout read as of now (BACK_LAYOUTS: one drawn back, or one
+      // a hold drew rows dead on): at that layout's own clock a part dead by now was drawn alive in a hold (cat's read of .env,
+      // its eye in cat's colour for 0.7 s while 👁 read 0). And a process's colour now (COLOR_OF), for a waiting file row
+      // whose red has gone (treedraw.js livingWas's OFF).)
+      partLive: r => { const p = Array.isArray(r?.members) ? r.members[0] : null, L = this.L; return p == null ? null : partAlive(BACK_LAYOUTS.has(L) ? { now: this.now(), floor: L.floor, rowlife: L.rowlife } : L, this.litFn(), p); },
+      colorOf: id => { const pr = picProc(this.pic, id); return pr ? procColor(pr) : null; } });
     pruneWas(this.rowsWas, this.L);
     // ((FIX-2Ca, item 2) A turn of the flow (the narrowing ended, (item 3) or changed) holds until its rows are drawn:
     // flow.js drew.)
@@ -5858,7 +6023,9 @@ export class Monitor {
     // ((ALERT-2Cc) LIT: the lights' rule, for when an alert's look ends (life.js nextLife's redNextOf).)
     // ((POLISH-2Cg, item 7) ENDS0: the layout's own ends, before the lights the flow took since (life.js lifeOf's `lit`).)
     const ends0 = this.lifeFn ? endsOf(L, this.lifeFn) : null;
-    const u = { now: this.now(), ends: ends0 ? this.litEnds(L, ends0) : null, ends0, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)), lit: this.litFn(),
+    // ((FIX-2Cw5, item 1) TINTS: the folders' newest lights the flow took after the layout (litTints: life.js overOf); LNOW: the
+    // layout's clock (lifeOf: a row lit after it as a layout made when that light came).)
+    const u = { now: this.now(), lnow: Number(L.now), ends: ends0 ? this.litEnds(L, ends0) : null, ends0, tints: this.litTints(L), flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)), lit: this.litFn(),
       holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(), aged, life: (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, first,
       later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } },
       // ((FP2) A dying row's next loop joins at its window's middle: the rows drawn again then (the one life timer).)
@@ -5920,6 +6087,199 @@ export class Monitor {
     M.set(L, { ends, n: F.litN, out: out ?? ends });
     return out ?? ends;
   }
+  // ((FIX-2Cw5, item 1; REV-FIX-2Cw4's Low; the rule: no meter, mark or folder in a process's colour that isn't the toucher of
+  // that row's newest light) Layout L's folder rows whose newest light came after L was laid out: a light the flow took since
+  // (flow.js lit), later than the one the row's colour comes from (tree.js bt: its best touch's, as L read it). A light at the
+  // take (flow.js AT_ONCE) comes after the layout that coloured the rows above its file, so until the next layout the space
+  // row's meter, and a folder's colour, showed the process that touched before (inv2d 2a: the space row's meter in rg's colour
+  // while kiro's read was its newest light, 34-44 of 89 frames). Key -> [{at, p, key, by, color, did, lib}], the latest first
+  // (between two at once the first path by name, as tree.js beats), one a light time: each light (its row's own light rule:
+  // flow.js litRowOf through L's lens, past L's floor), its path and own row, its entry's last toucher and that one's colour (as
+  // tree.js colours a row), the entry's own kind and whether it's a library's or a device's own folder entry. The walk goes on
+  // past a still bar's row (the space's: its end is Infinity, where litEnds stops) to the root, as tree.js's best does. A row
+  // draws the latest one come by then (life.js overOf, treedraw.js tintOf). Kept a layout and lights, as litEnds: worked out
+  // in the turn that made the layout (warmRows), its renders reading it.)
+  // ((FIX-2Cw6, item 1; REV-FIX-2Cw5's Low: a folder coloured by a light still on its way) And a folder whose colour's own light
+  // (tree.js bp's, its best touch's) is still to come now: its ripple in flight when L was laid out (bt later than L's clock),
+  // or the take after L re-lit it (L read a new touch at its touch, the take lit it at its ripple's arrival). Its list then holds
+  // the newest light come under it as the flow lights things now (tree.js comeUnder: among the entries the flow lights as L read
+  // them; one the take re-lit is the flow's, below), and the flow's lights later than that one, so it draws the newest light that
+  // has come until its own comes (its DUE, kept on the list: life.js overOf). Before, the lights it took were only those later
+  // than bt: inv2d 2g's space row in cc's colour for 350 ms while kiro's read lit at the take was its newest light (cc's place 900
+  // ms on), and a folder of his reel in a process's colour while another's newer light had come and the first one's new touch
+  // was on its way (78 of 622 stale meter- and frame-frames; the other 544 the first kind).
+  litTints(L) {
+    const F = this.flow, lit = F?.lit, rowOf = L?.rowOf, R = L?.row;
+    if (!lit?.size || !(rowOf instanceof Map) || !(R instanceof Map) || F.took !== L) return null;
+    const M = this.litTintsFor ??= new WeakMap(), k = M.get(L);
+    if (k && k.n === F.litN) return k.out;
+    const pic = this.pic, lens = L.lens ?? null, floor = floorFor(L.floor, Number(L.now)), now = this.now();
+    // (A before B: the later light, or the first path by name of two at once.)
+    const over = (a, b) => a.at > b.at || (a.at === b.at && a.p < b.p);
+    // (Path P's entry as L's lens sees it, its newest touch and its row's light as the flow lights it now: flow.js litRowOf.)
+    const seen = p => { const e0 = picEntry(pic, p), e = lens && e0 ? lensEntry(e0, lens) : e0, t0 = Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null; return !e || t0 === null || !(e.did || e.gone) ? null : { e, t0, at: F.litRowOf(p, e, t0, floor) }; };
+    // (Light AT of path P's entry E (on row KEY) drawn: its last toucher and that one's colour (as tree.js colours a row), the
+    // entry's own kind, and whether it's a library's or a device's own folder entry (LIB: its own row half bright).)
+    const tintOf = (p, e, at, key) => {
+      let w = null;
+      for (const v of e.who ?? []) if (Array.isArray(v) && (!w || (Number(v[3]) || 0) > (Number(w[3]) || 0))) w = v;
+      const pr = w ? picProc(pic, String(w[0])) : null;
+      return pr ? { at, p, key, by: pr.id, color: procColor(pr), did: ownKind(e), lib: Boolean(e.folder) && (e.library === true || e.device === true) } : null;
+    };
+    // ((FIX-2Cw7, item 1; REV-FIX-2Cw6's Low; the lead's reading: a folder may take a light's colour once that light's drawn ripple
+    // has reached it, never before, and a touch that no ripple carried and whose row still waits has no light yet) HELD(e, key, at):
+    // light AT of entry E on row KEY, or later: while the row waits and E's toucher (its last, as tintOf takes it) has a part still
+    // to come there standing for its touch (flow.js partsOf, partLit: its ripple on its way or one carrying it, a light or a wait it
+    // holds; main.js litMerge's rule, the chips' and the files Inspector's), E lights with that part. A part of a later batch (its
+    // t0 after the touch) doesn't hold it: that touch lit already; nor a light or a wait (no batch) a touch drawn already (a light
+    // kept for it, or older than REST_MS): his reel's folder re-took an 11 s old read. Before, a folder above a busy fold held for
+    // another process's look took the colour of a read in the fold that no ripple carried (litOf: its touch, so comeUnder took it as
+    // come, or the light AHEAD kept at its cable's landing), lit with the fold 461-676 ms on: his reel drawn every 16 ms, 20 meter-
+    // and frame-items in 10 frames on 3 folders, 5 of them as on 66c621c0 (inv2d 2k, busy2c 5).)
+    // (TH: each touch held so (path -> {t: its toucher's touch, at: when it lit}), kept from computation to computation: a light
+    // that has reached its folders stays at that time, never back at its touch's (a layout after its part came reads it there),
+    // till its entry is touched again, or the take after makes another plan (no part holds it now, before that time), or its
+    // Row life is long over.)
+    // ((FIX-2Cw7, item 2; REV-FIX-2Cw6's Low: litTints at the engine's cap) LAST(key): the last part still to come on row KEY (a
+    // wait, a light, a ripple's last part: flow.js lightWaits's, by the row's own maps and the few ripples, not a map of every
+    // waiting row made each time: the cap's 3,999 rows waiting for their cable's landing).)
+    let RL = null;
+    const last = key => {
+      if (RL === null) { RL = new Map(); for (const r of F.ripples) { if (r.mid) continue; const a = lastOf(r); if (a > now && !(RL.get(r.key) >= a)) RL.set(r.key, a); } }
+      const a = F.waiting.get(key), b = F.lights.get(key), c = RL.get(key);
+      let t = a > now ? a : -Infinity;
+      if (b > now && b > t) t = b;
+      return c > t ? c : t;
+    };
+    const TH = this.tintHeld ??= new Map(), PO = new Map(), held = (e, key, at) => {
+      const h = TH.size ? TH.get(e?.path) : undefined;
+      if (h === undefined && !(last(key) > at)) return at;
+      let w = null;
+      for (const v of e?.who ?? []) if (Array.isArray(v) && (!w || (Number(v[3]) || 0) > (Number(w[3]) || 0))) w = v;
+      if (!w) return at;
+      const t = Number(w[3]) || 0;
+      if (last(key) > at) {
+        const id = String(w[0]);
+        let m = PO.get(key), P;
+        if (m === undefined) PO.set(key, m = new Map());
+        if ((P = m.get(id)) === undefined) m.set(id, P = F.partsOf(key, id, now));
+        // (litMerge's partLit, but a light or a wait the toucher holds there (no batch: its every touch) holds only a touch no
+        // light kept stands for and new by its rest (REST_MS, as the take takes touches new): one drawn already isn't held again.)
+        let x = null;
+        if (P !== null) { const fresh = !F.litHas(e.path, t) && now - t <= REST_MS; for (const q of P) { if (q.t0 === undefined ? !fresh : q.t0 > t) continue; if (!(x >= q.at)) x = q.at; } }
+        if (x !== null && x > at) { TH.set(e.path, { t, at: x }); return x; }
+      }
+      if (h !== undefined) { if (h.t !== t || h.at > now) TH.delete(e.path); else if (h.at > at) return h.at; }
+      return at;
+    };
+    // (DUE: each folder row whose colour's light is still to come, that light's time; BASE: the newest light come under it, its
+    // lights' floor (REF) below.)
+    let due = null, base = null;
+    // ((FIX-2Cw7, item 2) BPS: the paths folder rows' colours come from (bp), once a layout: the cap's 3,999 lights in flight
+    // walked up from their rows before.)
+    const BK = this.tintBps ??= new WeakMap();
+    let BPS = BK.get(L);
+    if (BPS === undefined) { BPS = new Set(); for (const r of L.rows ?? []) if (r.kind === "dir" && typeof r.bp === "string") BPS.add(r.bp); BK.set(L, BPS); }
+    for (const [p, x] of lit) {
+      if (!(x.at > now) || !BPS.has(p)) continue;
+      const k0 = rowOf.get(p);
+      if (k0 === undefined) continue;
+      let at = null;
+      for (let q = k0; q != null; q = R.get(q)?.parent ?? null) {
+        const r = R.get(q);
+        if (!r || r.bp !== p) break;
+        if (r.kind !== "dir" || r.self || r.by == null) continue;
+        if (at === null) { const c = seen(p); at = c ? held(c.e, k0, c.at) : x.at; }
+        if (!(at > now)) break;
+        (due ??= new Map()).set(q, at);
+      }
+    }
+    if (due !== null) {
+      // (An entry the flow lights as L read it: no light kept for it but its touch, or the one L took (none on its way since).)
+      // ((FIX-2Cw7, item 1) Nor one whose row waits with its toucher's part still to come there (HELD): it lights with that part,
+      // and goes on the lists below then (TH).)
+      const same = x => { const p = x.e.path, l = lit.get(p); if (l !== undefined && l.at > now) return false; const k = rowOf.get(p); if (k !== undefined && held(x.e, k, x.t) > x.t) return false; if (l === undefined && !F.litOld.has(p)) return true; const t0 = Number.isFinite(x.e.last) ? x.e.last : typeof x.e.gone === "number" ? x.e.gone : null; return t0 !== null && F.litRowOf(p, x.e, t0, floor) === x.t; };
+      const memo = new Map();
+      for (const q of due.keys()) { const c = comeUnder(L, q, same, now, memo), tn = c ? tintOf(c.e.path, c.e, c.t, rowOf.get(c.e.path) ?? q) : null; (base ??= new Map()).set(q, tn); }
+    }
+    // (AFTER: whether light AT of path P beats row R's floor, its base for one waiting, else its colour's own light (bt, its path
+    // bp): the later light, or the first path by name of two at once, as tree.js beats has it. ((FIX-2Cw6, item 4) A light at the
+    // same moment as the row's own was left out whatever its path: inv2d 2h's mix/ in dd's colour for 500 ms while rg's read, lit
+    // at the take at the moment dd's ripple arrived, was its newest light by name.)
+    const after = (r, at, p) => { const b = base !== null && base.has(r.key) ? base.get(r.key) : undefined, ra = b === undefined ? r.bt : b?.at ?? -Infinity, rp = b === undefined ? r.bp : b?.p ?? null; return at > ra || (at === ra && typeof rp === "string" && p < rp); };
+    let out = null;
+    const listOf = q => { let l = (out ??= new Map()).get(q); if (!l) { out.set(q, l = []); if (due !== null && due.has(q)) l.due = due.get(q); } return l; };
+    // (PUT: light AT of path P (its entry as seen: C) on the lists of its row KEY and the folders above it it beats.)
+    const put = (p, key, r0, c, at, fly) => {
+      if (!(at > floor) || (!after(r0, at, p) && !fly)) return;
+      let tn = null;
+      const k0 = { at, p };
+      for (let q = key; q != null; q = R.get(q)?.parent ?? null) {
+        const r = R.get(q);
+        if (!r) break;
+        if (r.kind !== "dir") continue;
+        if (!after(r, at, p)) break;
+        const come = at <= now, l = listOf(q);
+        // (Its place: the first that doesn't beat it, by halves.)
+        let lo = 0, hi = l.length;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (over(l[mid], k0)) lo = mid + 1; else hi = mid; }
+        // (Never the row's latest come, now or later: one at its time that beats it (the first path by name), or one come already
+        // that beats it when it's come too. It's the same at every row above it reaches, so the walk ends.)
+        const b = lo > 0 ? l[lo - 1] : null;
+        if (b !== null && (b.at === at || (come && b.at <= now))) break;
+        if (tn === null && (tn = tintOf(p, c.e, at, key)) === null) break;
+        // (Those it makes never the latest come let go: one at its time, and, come, those come already: one a row at most, so
+        // a row's list holds one light a time (the ripples in flight, the cables landing, now): no growing with the paths.)
+        if (come) { let j = lo; while (j < l.length && l[j].at > now) j++; l.length = j; }
+        if (lo < l.length && l[lo].at === at) l.splice(lo, 1);
+        l.splice(lo, 0, tn);
+      }
+    };
+    const grp = new Map();
+    let putP = null;
+    for (const [p, x] of lit) {
+      const key = rowOf.get(p), r0 = key === undefined ? undefined : R.get(key);
+      // (A light the layout read is no later than its row's: most of them stop here.) ((FIX-2Cw6, item 1) Not one still in flight
+      // while a folder waits for its colour's light: the layout read it, so it's under that folder's bt, and it comes before:
+      // truth2c 24's burst, eza's b1.txt lit 80 ms before b3.txt, cfg/'s colour, drawn by less's older light meanwhile.)
+      const fly = due !== null && x.at > now;
+      if (r0 === undefined || (!after(r0, x.at, p) && !fly)) continue;
+      // ((FIX-2Cw7, item 2; REV-FIX-2Cw6's Low: litTints at the engine's cap) One in flight on a row at the moment of one before it
+      // by name there (GRP: a process's cable landing, one ripple's parts) lights when that one does, held or not, so it beats
+      // nothing that one doesn't: let go before its entry is looked up (seen), unless an older touch's light is kept for it, it
+      // has a held touch's (TH) or a narrowed view's kinds may see it otherwise. The cap's 3,999 reads lit as their cable lands
+      // went through seen(), HELD and the walk, each, in every computation.)
+      const g = fly && lens === null && !F.litOld.has(p) ? grp.get(key) : undefined;
+      if (g !== undefined && g.at === x.at && g.p < p && !TH.has(p)) continue;
+      const c = seen(p);
+      if (c === null) continue;
+      // ((FIX-2Cw7, item 1) Its light with its row's while that row waits for its toucher's part (HELD): the light AHEAD kept at its
+      // cable's landing, one its own ripple brought while a later part of its process holds the row.)
+      put(p, key, r0, c, held(c.e, key, c.at), fly);
+      if (fly && lens === null && !F.litOld.has(p) && (g === undefined || g.at !== x.at || p < g.p)) grp.set(key, { at: x.at, p });
+      (putP ??= new Set()).add(p);
+    }
+    // ((FIX-2Cw7, item 1) And each touch held now or lit so (TH), at its light: from then the folders above it take it (a read with
+    // no light kept is in no list above, nor one whose kept light, an older touch's, the first filter above let go).)
+    if (TH.size) {
+      const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000;
+      for (const [p, h] of TH) {
+        if (h.at + life < now) { TH.delete(p); continue; }
+        if (putP !== null && putP.has(p)) continue;
+        const key = rowOf.get(p), r0 = key === undefined ? undefined : R.get(key), c = r0 === undefined ? null : seen(p);
+        if (c === null) { TH.delete(p); continue; }
+        const at = held(c.e, key, c.at);
+        if (at > c.at) put(p, key, r0, c, at, at > now);
+      }
+    }
+    // (Each row waiting for its colour's light: the newest light come under it last, unless one come later is on its list.)
+    if (base !== null) for (const [q, tn] of base) {
+      const l = listOf(q);
+      if (tn !== null && !l.some(x => x.at <= now)) l.push(tn);
+    }
+    M.set(L, { n: F.litN, out });
+    return out;
+  }
   // ((LF, the lead's 10-minute CPU run on the PC, Dec 11: after the last picture nothing changed on screen from +9 s to
   // +32 s while the boxes' 30 s fade by age kept the warm loop laying out and drawing each second) In tree mode a row's
   // brightness is its ticks' (life.js), not its age's: the map is laid out again each second only while something on it
@@ -5960,12 +6320,133 @@ export class Monitor {
     // before, whose rows' ends it is laying out now, so a death found there is that job's own (it would lay the map out
     // again for nothing); its commit's render looks again, from the new layout.)
     if (this.stagingNow()) return;
-    const ev = nextLife(this.L, u);
+    let ev = nextLife(this.L, u);
+    // ((FIX-2Cs, item 4) Or a part's end while its row lives on: a layout then, as at a death (partNext), when the rows'
+    // ends are timed at all (nextLife's own rule: none while the ticks are stopped, lf's last section).)
+    const pn = u.flicker > 0 && u.ends ? this.partNext(this.L) : null;
+    if (pn !== null && pn > u.now && (!ev || pn <= ev.at)) ev = { at: pn, death: true };
     // (A death's layout a little after the end, so the row's last tick has gone by then.) ((SHOW-M6, SHOW-M3's next step 2)
     // Deaths within a frame batched into one layout: a death's layout no sooner than DEATH_EVERY_MS after the last one
     // began, so with Settings › Show › Busy folders open's ~290 deaths a second each layout takes every row that died
     // in the frame before (a row goes at most that much later), not one or two of them.)
     if (ev) this.lifeTimer(cx, ev.death ? Math.max(ev.at - u.now + LIFE_PAST, (this.deathAt ?? -Infinity) + DEATH_EVERY_MS - Date.now()) : ev.at - u.now, ev.death);
+  }
+  /** ((FIX-2Cs, item 4; the lead's rule, Dec 17: each part of a row lives its own Row life from its own light, the row as long
+   * as its longest part) The first end after layout L's clock of a part of a live file row that dies while its row lives on
+   * (each kind's newest touch, its own light: flow.js litOf, through L's lens), or null: a layout then (lifeNext, as at a
+   * death), so its icon (list.js kindsOf), its kind in the files Inspector (filesParts) and the chip counting it (LiveCounts:
+   * the counts taken again with the layout) go together. Once a layout; a file with one kind skipped at once. */
+  partNext(L) {
+    if (L?.mode !== "tree" || !Array.isArray(L.rows) || !this.pic) return null;
+    // ((FIX-2Cw, item 1) And a waiting row's record's part (waitPartNext), worked out each time: the waits move within a layout.)
+    const w = this.waitPartNext(L), k0 = this.livePartNext(L);
+    return w !== null && !(k0 !== null && k0 <= w) ? w : k0;
+  }
+  // ((FIX-2Cw, item 1b) Its lights read over partCands' rows alone, the rows with two kinds or more: the scan of every row of
+  // the layout (6,221 on his reel at cut 2's moment with Busy folders open, 42 passing the scan's first test, 8 with two kinds)
+  // was ~0.9-2.4 ms of the WorldPart's first render back in node (FIX-2Cu's probe), and is made by warmRows now, outside the
+  // renders. The same answer, from the same lights at the same call.)
+  livePartNext(L) {
+    const M = this.partNextFor ??= new WeakMap(), k = M.get(L);
+    if (k !== undefined) return k;
+    const C = this.partCands(L), lit = this.litFn(), now = Number(L.now), floor = floorFor(L.floor, now), life = lifeMs(L);
+    let at = Infinity;
+    for (let i = 0; i < C.length; i += 5) {
+      const p = C[i];
+      let end = -Infinity, first = Infinity;
+      // ((FIX-2Cw, item 2) The floor by each part's light.)
+      for (let j = i + 1; j < i + 5; j++) { const t = C[j]; if (!(t > -Infinity)) continue; const l = lit(p, t); if (!(l > floor)) continue; const x = l + life; if (x > end) end = x; if (x > now && x < first) first = x; }
+      if (first < end && first < at) at = first;
+    }
+    const out = at < Infinity ? at : null;
+    M.set(L, out);
+    return out;
+  }
+  /** ((FIX-2Cw, item 1b) Layout L's live file rows whose entry in the picture (through L's lens: lens.js lensEntry) has two
+   * kinds or more with a time (lens.js kindTimesOf), flat [path, its four kinds' times, ...]: the only rows whose part can end
+   * before the row does (livePartNext; a row of one kind ends with it). Kept a layout and a picture, made outside the renders
+   * by warmRows (BUSY-2Cb's way for the rows' ends), else by the first livePartNext. No lights: those are read when asked. */
+  partCands(L) {
+    const M = this.partCandsFor ??= new WeakMap(), k = M.get(L);
+    if (k !== undefined && k.pic === this.pic) return k.list;
+    const lens = L.lens ?? null, KT = [0, 0, 0, 0], list = [];
+    for (const r of L.rows) {
+      if (r.kind !== "file" || !r.live || !Array.isArray(r.members)) continue;
+      const p = r.members[0], e0 = picEntry(this.pic, p), who = e0?.who;
+      if (!Array.isArray(who) || (who.length < 2 && typeof e0.gone !== "number" && !(who[0]?.[4] !== null && typeof who[0]?.[4] === "object" && Object.keys(who[0][4]).length > 1))) continue;
+      const e = lens && e0 ? lensEntry(e0, lens) : e0;
+      if (!e) continue;
+      kindTimesOf(e, KT);
+      if ((KT[0] > -Infinity) + (KT[1] > -Infinity) + (KT[2] > -Infinity) + (KT[3] > -Infinity) > 1) list.push(p, KT[0], KT[1], KT[2], KT[3]);
+    }
+    M.set(L, { pic: this.pic, list });
+    return list;
+  }
+  /** ((FIX-2Cw, item 1; REV-FIX-2Cs's Medium; the lead's call, Dec 17: nothing holds a dead part) The first end after layout
+   * L's clock of a part a waiting file row is drawn with (its last-drawn record's parts: treedraw.js livingWas leaves the dead
+   * ones out), or null: a layout then, so the part leaves the tree's row, the chips and the files Inspector together while a
+   * re-touch's ripple is on its way (scene 401r: ssh's read again 240 ms before the first read's end, its eye kept 220 ms past
+   * it, 👁 and the list with it, as nothing was laid out or counted again before the new read lit). */
+  waitPartNext(L) {
+    const F = this.flow, W = F?.lightWaits ? F.lightWaits(F.now) : null, was = this.rowsWas;
+    if (!W?.size || !was?.size) return null;
+    const lit = this.litFn(), now = Number(L.now), floor = floorFor(L.floor, now), life = lifeMs(L);
+    let at = Infinity;
+    for (const [key, until] of W) {
+      const r = L.row?.get?.(key), rec = r?.kind === "file" && Array.isArray(r.members) ? was.get(key) : undefined;
+      // ((MERGE-SU: FIX-2Cz5's report, step 8) A red record's parts too, once its alert's look is over (AE: its end, main.js
+      // redEnds): until then the row is its alert's; after it, a part of it ending inside the wait is timed as any other's.)
+      if (!rec || rec.gone) continue;
+      const ae = rec.sens ? this.redEnds(L)?.get(r.members[0]) ?? -Infinity : -Infinity;
+      // ((FIX-2Cw, item 1's follow-up; s2a's staged commit) Only a part that ends before the row's light comes (UNTIL): one
+      // ending after it is the lit row's own (livePartNext), or gone with the new touch; timed here it laid the map out again
+      // at a part's end from the layout before, with nothing to change.)
+      for (const x of partsOf(rec)) { if (!Number.isFinite(x.t)) continue; const l = lit(r.members[0], x.t); if (!(l > floor)) continue; const e = l + life; if (e > now && e < at && e < until && e > ae) at = e; }
+    }
+    return at < Infinity ? at : null;
+  }
+  /** ((FIX-2Cs, item 4) Files rows ROWS each with only its kinds whose parts live at layout L's clock (list.js partAlive), its
+   * name in the colour of its newest part still alive: a read 3 s before a write leaves the row 10 s after the read's light
+   * as its eye leaves the tree's row; the same row kept while the layout and the row are. ((FIX-2Cw, item 1; REV-FIX-2Cs's
+   * Medium) A row filesFollow listed from the merge's entry while its tree row waits (FILES_FROM: that entry) judged by that
+   * entry's touches, as the chips count it, not by the picture's newest touch of each kind: that one, a re-touch still to
+   * light, lies ahead and kept alive a read whose life had ended (scene 401p: 3 frames after 👁 dropped it); none of its
+   * kinds alive, not listed.) */
+  filesParts(rows) {
+    const L = this.L;
+    if (L?.mode !== "tree" || !Array.isArray(rows) || !this.pic) return rows;
+    const M = this.filesPartsFor ??= new WeakMap(), lit = this.litFn(), lens = L.lens ?? null, FR = this.filesFrom ?? null;
+    // (Kept a layout: its rows' answers held by nothing once the layout's let go; each with the entry it was judged by.)
+    let R = M.get(L);
+    if (R === undefined) M.set(L, R = new WeakMap());
+    let out = null;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i], fe = FR !== null && r ? FR.get(r) : undefined;
+      if (!r || !Array.isArray(r.kinds) || (r.kinds.length < 2 && fe === undefined) || r.alert) { if (out) out.push(r); continue; }
+      const e0 = fe !== undefined ? fe : picEntry(this.pic, r.path), x = R.get(r);
+      let d;
+      if (x !== undefined && x.e0 === e0) d = x.d;
+      else {
+        d = r;
+        const e = lens && e0 ? lensEntry(e0, lens) : e0, by = {};
+        if (e) {
+          for (const w of Array.isArray(e.who) ? e.who : []) kindsDone(w, (q, t) => { if (!by[q] || t >= by[q].t) by[q] = { id: String(w[0]), t }; });
+          if (typeof e.gone === "number" && !(by.gone?.t >= e.gone)) by.gone = { id: by.gone?.id ?? null, t: e.gone };
+          const live = partAlive(L, lit, r.path), ks = r.kinds.filter(x => !by[x.k] || live(by[x.k].t));
+          if (!ks.length && fe !== undefined) d = null;
+          else if (ks.length && ks.length < r.kinds.length) {
+            let top = null;
+            for (const x of ks) { const b = by[x.k]; if (b && (!top || b.t > top.t)) top = b; }
+            const pr = top?.id ? picProc(this.pic, top.id) : null;
+            d = { ...r, kinds: ks, color: r.sens ? r.color : pr ? procColor(pr) : r.color };
+          }
+        }
+        R.set(r, { e0, d });
+      }
+      if (d !== r) out ??= rows.slice(0, i);
+      if (out && d) out.push(d);
+    }
+    return out ?? rows;
   }
   // ((POLISH-2Cg, item 4) Whether the layout drawn is one drawn on a first frame back (BACK_LAYOUTS) with a row whose life has
   // run out by now (its end, the lights taken: lifeEnds), which it draws dead until its death's layout or the next take.)
@@ -7832,7 +8313,7 @@ export class Monitor {
     // taken, as of now) left out, as its row is drawn dead (life.js lifeOf) until its death's layout or the next take.)
     const L = this.L, ends = this.treeOn() && BACK_LAYOUTS.has(L) ? this.lifeEnds() : null, t = this.now();
     const alive = f => { const r = ends ? rowFor(L, f?.path) : null, e = r ? ends.get(r.key) : undefined; return !(e <= t); };
-    const all1 = this.treeOn() ? this.filesFollow(all0) : all0, all = ends ? all1.filter(alive) : all1, rows = this.filesHeld(on ? this.filesLive(all) : all);
+    const all1 = this.treeOn() ? this.filesParts(this.filesFollow(all0)) : all0, all = ends ? all1.filter(alive) : all1, rows = this.filesHeld(on ? this.filesLive(all) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
     // ((FIX) The line fixed in the middle, in a column and slid out alike (the owner's choice in the design questions; the
     // lead's corrected bullet, Dec 12 ~04:30): P3's halfRide and P3b's halfFit reverted. Slid out, its live half lists every
@@ -7881,8 +8362,18 @@ export class Monitor {
   // taken the layout (before, its waits are another layout's: the rows as they are, nothing kept); FILESDRAWN: the rows as
   // they were last described so; filesHeldBack: whether some wait (flowRowsShow describes them again as they light). The
   // view's first picture of a space is listed at once (flow.js `first`).)
+  // ((FIX-2Cs, item 5) The rows as last drawn (FILES_SEEN, else the last described) by path, made once for each such list (a
+  // held row listed as it was: filesFollow made this map of ~2,000 rows again at every describe with one held), in a loop:
+  // a pair for each row was most of its cost on his reel.)
+  filesSeenBy() {
+    const R = this.filesSeen ?? this.filesDrawn ?? [];
+    if (this.seenByOf !== R) { this.seenByOf = R; const M = this.seenByMap = new Map(); for (let i = 0; i < R.length; i++) M.set(R[i].path, R[i]); }
+    return this.seenByMap;
+  }
   filesFollow(all) {
     const F = this.flow, L = this.L, settled = Boolean(F) && F.took === L, W = settled && !F.first && F.lightWaits ? F.lightWaits(F.now) : null;
+    // ((FIX-2Cw, item 1) FILES_FROM: each row listed from the merge's entry, with it (filesParts judges it by it), this call's.)
+    this.filesFrom = null;
     if (!settled) return all;
     // ((FIX-2Ce, item 1) S1: the processes the narrowed view shows (its lens's), null for the whole view.)
     const S1 = L?.lens?.procs ?? null;
@@ -7894,7 +8385,7 @@ export class Monitor {
     // ((FIX-2Cp, item 1) A folded file's due by its row's key and its path (KEY_OF: the row's key of either).)
     const keyOf = k => { const j = typeof k === "string" ? k.indexOf("\u0000") : -1; return j < 0 ? k : k.slice(0, j); };
     if (F.turn !== null && F.handed?.size && this.filesTurnSeen !== F.turn) { this.filesTurnSeen = F.turn; for (const k of [...due.keys()]) if (F.handed.has(keyOf(k))) due.delete(k); }
-    if (!W?.size) { if (this.filesN !== F.drawnN) { this.filesSeen = this.filesDrawn; this.filesSeenSet = this.filesDrawnSet; this.filesN = F.drawnN; } this.filesHeldBack = false; this.filesHeldKeys = null; this.filesPartNext = Infinity; this.filesDrawn = all; this.filesDrawnSet = S1; due.clear(); return all; }
+    if (!W?.size) { if (this.filesN !== F.drawnN) { this.filesSeen = this.filesDrawn; this.filesSeenSet = this.filesDrawnSet; this.filesN = F.drawnN; this.seenByOf = this.seenByMap = null; } this.filesHeldBack = false; this.filesHeldKeys = null; this.filesPartNext = Infinity; this.filesDrawn = all; this.filesDrawnSet = S1; due.clear(); return all; }
     for (const k of [...due.keys()]) if (!W.has(keyOf(k))) due.delete(k);
     // ((MOD-2C4g, REV-MOD-2C4f's finding 6) What's held worked out in locals and set at the end: a cut in the loop (Herdr
     // stopping a turn that ran too long) leaves the rows held as they were, so the next frame describes the Inspector again
@@ -7912,7 +8403,7 @@ export class Monitor {
     // change of search that kept the same processes, and left the Inspector short of its rows at the narrowing's start.)
     // ((FIX-2Ce, item 1) As last drawn: the rows of the describe before the frame the flow drew last (FILES_SEEN; a describe
     // no frame drew since, as a narrowing typed and taken back between two frames, isn't what's on screen).)
-    if (this.filesN !== F.drawnN) { this.filesSeen = this.filesDrawn; this.filesSeenSet = this.filesDrawnSet; this.filesN = F.drawnN; }
+    if (this.filesN !== F.drawnN) { this.filesSeen = this.filesDrawn; this.filesSeenSet = this.filesDrawnSet; this.filesN = F.drawnN; this.seenByOf = this.seenByMap = null; }
     const Sd = this.filesSeen !== undefined ? this.filesSeenSet : this.filesDrawnSet, turn = F.turn ?? null, root = this.list?.pinned?.() ?? null;
     const whoOf = p => { const e = picEntry(this.pic, p); return Array.isArray(e?.who) ? e.who : null; };
     const leaks = p => { if (S1 === null || Sd === undefined) return false; const who = whoOf(p); return Boolean(who) && who.some(w => Array.isArray(w) && !S1.has(w[0]) && (Sd === null || Sd.has(w[0]))); };
@@ -7926,10 +8417,52 @@ export class Monitor {
     // listed as the folder's newest process had touched it, the head 699 falling to 667 on his reel. PART_NEXT: the first of
     // those lights to come (flowRowsDue describes the list again then; the row's own light still waits).)
     let partNext = Infinity;
+    // ((FIX-2Cs, items 1-3; the lead's rule, Dec 17: an effect is never drawn before its cause, no cause's effect waits longer
+    // than it must, and every count and list agrees with what's drawn) A row whose tree row's light waits, outside a turn's
+    // narrowing (leaks, shares), is listed as its entry's touches have lit, each process's from its own part of the row
+    // (litMerge: lens.js litEntry, the chips' rule too), the rest as the chips counted them before (their record's state,
+    // else the entry they count), not whole at one light: a folded file was let go at its last toucher's part (an older
+    // toucher's touch listed 200 ms early, a file whose own touch had lit held for that process's next batch), and a file row
+    // at the light first seen for it (a newer toucher's read listed 700 ms before its row drew its eye). PART_NEXT: the first
+    // still to light.)
+    const MG = this.litMerge(L), C = this.liveCounts, byId = { get: id => picProc(this.pic, id) };
+    // (BEFORE_OF: the chips' record's state (their merge's last, else the entry counted before the change); a record with none
+    // (made at a turn: LiveCounts.holdOld) undefined, the rule below; no record, the entry they count (the picture before's,
+    // when they haven't taken this one yet; undefined when they took it afresh: a change's count before is gone then).)
+    // (ASK: whether there's one at all, null for yes, so the entry isn't looked up for a row that needs none.)
+    const beforeOf = (p, ask = false) => { const w = C?.prev?.get(p); if (w !== undefined) return w.b === undefined ? undefined : ask ? null : w.m !== undefined ? w.m : w.b; if (C && C.pic === this.pic && C.afresh) return undefined; if (ask) return null; const x = C?.by?.get(p); return x !== undefined ? x.e ?? null : null; };
     for (let i = 0; i < all.length; i++) {
       const r = all[i];
       let t = r?.key != null ? W.get(r.key) : undefined;
       const tr = t !== undefined ? L.row?.get?.(r.key) ?? null : null, fold = tr !== null && tr.kind !== "file";
+      const turnless = t !== undefined && MG !== null && !leaks(r.path) && !shares(r.path);
+      // ((FIX-2Cs, item 5) Listed as it is now by the frame drawn last, its entry the same since (its row the same object): as
+      // it is (a folder's other files, held while one of them waits for its part).)
+      if (turnless) { by ??= this.filesSeenBy(); if (by.get(r.path) === r) { if (out) out.push(r); continue; } }
+      const mg = turnless && beforeOf(r.path, true) !== undefined ? MG(r.path, () => beforeOf(r.path), r.key) : undefined;
+      if (mg !== undefined) {
+        if (mg === null || !(mg.at > F.now)) { if (out) out.push(r); continue; }
+        out ??= all.slice(0, i);
+        back = true;
+        (keys ??= new Set()).add(r.key);
+        if (mg.at < partNext) partNext = mg.at;
+        // (A file row whose parts its tree row draws apart (partLooks: its record's APART) listed as drawn, its name in the
+        // frame's colour and each kind in its part's, as before; else, and a folded file, so. Not listed while nothing of it so
+        // is alive: a file dead before and touched again, its new touch still to light. ((FIX-2Cs, item 5) Nothing new lit
+        // since (SAME): its row as last described, made no new.))
+        const rec = fold ? null : recOf(r.key);
+        let d;
+        if (rec?.apart === true) d = this.filesAsDrawn(r, rec);
+        else if (mg.e === null) d = null;
+        else if (mg.same) d = by.get(r.path) ?? null;
+        else d = C && !C.livesAs(mg.e, F.now) ? null : rowAs(r, mg.e, byId, L.lens ?? null);
+        // ((MERGE-SU: FIX-2Cz5's report, step 7) Not an alert whose look has ended (ENDED), on this path either: held back as on
+        // the path below, listed again as its new light lands.)
+        if (d?.alert && ended(d.path)) d = null;
+        if (d && rec?.apart !== true) (this.filesFrom ??= new Map()).set(d, mg.e);
+        if (d) { out.push(d); if (d.last !== r.last) moved = true; }
+        continue;
+      }
       if (fold) {
         const dk = `${r.key}\u0000${r.path}`;
         t = this.partWait(tr, r.path, t) ?? undefined;
@@ -7945,7 +8478,7 @@ export class Monitor {
       // ((FIX-2Cm, item 3) And a row whose parts light apart, once one has (partLooks: its record's APART).) ((FIX-2Cp, item 1)
       // A file row's: a folder row's one part isn't its folded files'.)
       if (leaks(r.path) || shares(r.path) || (!fold && recOf(r.key)?.apart === true)) { const d = this.filesAsDrawn(r, recOf(r.key)); if (d) { out.push(d); if (d !== r) moved = true; } continue; }
-      by ??= new Map((this.filesSeen ?? this.filesDrawn ?? []).map(x => [x.path, x]));
+      by ??= this.filesSeenBy();
       // ((FIX-2Cz5, item 1; REV-FIX-2Cz3's issue 2) Not an alert whose look has ended while its row waits: its part died with it,
       // its tree row is dark till its new light (treedraw.js listRows), so it's held back, listed again as that light lands. Listed
       // as last drawn, .env stayed red with its ⚠ mark 0.7 s past the alert's end while ⚠ and 👁 read 0.)

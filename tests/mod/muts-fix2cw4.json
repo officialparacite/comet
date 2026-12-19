@@ -1,0 +1,80 @@
+[
+ [
+  "FXW4-0 comment only (must survive)",
+  "tabs.js",
+  "  // ((FIX-2Cw4, item 1; REV-FIX-2Cw2's Medium) Whether a change that took path P out of the picture is kept (was): only when P\n",
+  "  // ((FIX-2Cw4, item 1; REV-FIX-2Cw2's Medium)  Whether a change that took path P out of the picture is kept (was): only when P\n"
+ ],
+ [
+  "FXW4-1 (item 1) every file that left the picture held again, counted or not (f417ff3f's rule: ~3,800 walks up the tree a count after the jump; tabs.js keepsGone; inv2d 3a, 3b)",
+  "tabs.js",
+  "  keepsGone(p) { return !GONE_HOLDS.on || this.prev.has(p) || Boolean(this.by.get(p)?.on); }\n",
+  "  keepsGone(p) { return true; }\n"
+ ],
+ [
+  "FXW4-2 (item 1) a file counted before it left not held: its count dropped at once while its row's light waits (tabs.js keepsGone; inv2d 3a's frames)",
+  "tabs.js",
+  "  keepsGone(p) { return !GONE_HOLDS.on || this.prev.has(p) || Boolean(this.by.get(p)?.on); }\n",
+  "  keepsGone(p) { return !GONE_HOLDS.on || this.prev.has(p); }\n"
+ ],
+ [
+  "FXW4-3 (item 1) every file that left held again at a take in step, the Row life change's take keeping the rule (tabs.js take; inv2d 3a, 3b)",
+  "tabs.js",
+  "        for (const p of log.gone) { if (this.keepsGone(p)) this.was(p, now); this.set(p, null, now); }\n",
+  "        for (const p of log.gone) { this.was(p, now); this.set(p, null, now); }\n"
+ ],
+ [
+  "FXW4-4 (item 1) every file that left held again at a Row life change's take alone (tabs.js take; survives: no suite has a new picture in a Row life change's take, as FXW-24 says, and that take's held files go at its first settled count)",
+  "tabs.js",
+  "        if (log.n !== this.n && !again) { for (const p of log.gone) if (this.keepsGone(p)) this.was(p, now); for (const t of log.changed) this.was(t.p, now); }\n",
+  "        if (log.n !== this.n && !again) { for (const p of log.gone) this.was(p, now); for (const t of log.changed) this.was(t.p, now); }\n"
+ ],
+ [
+  "FXW4-5 (item 2) a staged picture's layout before (beforeOf's lazy form) shares the drawn layout's fold-back memory again (stage.js; inv2d 4a: a folder only the cut picture had drawn gray)",
+  "stage.js",
+  "  if (lazy) return { ...B, cow: true, kept: keptCopy(B.kept), rowOf:",
+  "  if (lazy) return { ...B, cow: true, rowOf:"
+ ],
+ [
+  "FXW4-6 (item 2) the held tree's layout before (beforeOf's whole copy, the pointer on the tree) shares it again (stage.js; inv2d 4a, the tree held)",
+  "stage.js",
+  "row, kept: keptCopy(B.kept), rowOf: B.rowOf instanceof Map",
+  "row, rowOf: B.rowOf instanceof Map"
+ ],
+ [
+  "FXW4-7 (item 2) a jump's whole laid out with the drawn layout's own memory again (main.js stageRun; inv2d 4b)",
+  "main.js",
+  "kept: keptCopy(St.jump.kept), busyKeys: St.jump.busyKeys",
+  "kept: St.jump.kept, busyKeys: St.jump.busyKeys"
+ ],
+ [
+  "FXW4-8 (item 2) keptCopy's own Map with the drawn memory's entries in it (REV-FIX-2Cw2's trial as it was: tree.js changes them in place; stage.js; inv2d 4a: a write's kinds, 4b: a chain split's names)",
+  "stage.js",
+  "  for (const [k, v] of M) C.set(k, v && typeof v === \"object\" ? { ...v } : v);\n",
+  "  for (const [k, v] of M) C.set(k, v);\n"
+ ],
+ [
+  "FXW4-9 (item 3) the meters by the layout's end again (162446a4's: a row lit at once at a take had its meter jump 19 px at the next layout; treedraw.js listMeters; p4 5, COMET_SUITE=p4.mjs)",
+  "treedraw.js",
+  "e1 > eo && Number.isFinite(lu?.now) && e1 - lu.now <= lifeMs ? e1 : Number(r.ends)",
+  "false ? e1 : Number(r.ends)"
+ ],
+ [
+  "FXW4-10 (item 3) the lit end taken before its light has come (REV-FIX-2Cw2's first trial: a folder's meter ran down from full, its end a child's light on its way; treedraw.js listMeters; polish2c, COMET_SUITE=polish2c.mjs)",
+  "treedraw.js",
+  "&& e1 - lu.now <= lifeMs ? e1 : Number(r.ends)",
+  "? e1 : Number(r.ends)"
+ ],
+ [
+  "FXW4-11 (item 4) a jump's rows drawn 400 ms short of their life (their ends moved after the jump's whole: its meters and life divs only, its rows, chips and files Inspector as before; main.js stageRun; inv2d 2a, 2b by the whole tree as seen; f417ff3f's inv2d passes it)",
+  "main.js",
+  "        if (St.half && this.L?.mode === \"tree\") this.L.how = St.jump ? \"patched\" : \"fresh\";\n",
+  "        if (St.half && this.L?.mode === \"tree\") { this.L.how = St.jump ? \"patched\" : \"fresh\"; if (St.jump) for (const r of this.L.rows) if (Number.isFinite(r.ends)) r.ends -= 400; }\n"
+ ],
+ [
+  "FXW4-12 (item 4) the same, 100 ms short (a still meter 1% short; main.js stageRun; inv2d 2a, 2b)",
+  "main.js",
+  "        if (St.half && this.L?.mode === \"tree\") this.L.how = St.jump ? \"patched\" : \"fresh\";\n",
+  "        if (St.half && this.L?.mode === \"tree\") { this.L.how = St.jump ? \"patched\" : \"fresh\"; if (St.jump) for (const r of this.L.rows) if (Number.isFinite(r.ends)) r.ends -= 100; }\n"
+ ]
+]

@@ -402,7 +402,7 @@ if (on("late")) {
   // (Every Tails draw: each cable new since the draw before (its id and birth), its process as the cable has it, and whether
   // each of that process's touches is drawn lit by then: in a picture drawn by then, and no part of its process on its row
   // (the touch's own, or the busy row it's folded in) still to come for it (flow.js touchLit, as main.js draws a row's
-  // parts); one still to come no sooner than the new cable lands waits for it (partAt).)
+  // parts); one still to come no sooner than the new cable lands waits for it (the latest `at` of flow.js partsOf: FIX-2Cs took Flow.partAt away; MERGE-SU).)
   const seenT = new Map(), seenC = new Set(), made = [];
   let most = 0, draws = 0;
   const ft = m.flowTailsNow.bind(m);
@@ -419,7 +419,7 @@ if (on("late")) {
       if (draws === 1) continue;
       const pr = c.pr ?? {}, land = c.born + FLm.GROW_MS, touches = (pr.places ?? []).map(([p, , t]) => {
         const k = FLm.rowFor(m.L, p)?.key ?? null, seen = seenT.has(`${p}\u0000${t}`), lit = seen && k !== null && F.touchLit(k, c.id, t, F.now);
-        return { p, t, k, lit, waits: !lit && k !== null && F.partAt(k, c.id, F.now) >= land - 1 };
+        return { p, t, k, lit, waits: !lit && k !== null && Math.max(-Infinity, ...(F.partsOf(k, c.id, F.now) ?? []).map(x => x.at)) >= land - 1 };
       });
       made.push({ id: c.id, at: F.now, t: rel(), ended: pr.running === false, ends: pr.ended ?? null, touches, own: touches.every(x => x.k !== null) });
     }
@@ -478,7 +478,7 @@ if (on("late")) {
     if (F && m.pic?.seq === 3005 && heldAt5 === null) heldAt5 = { capped: F.capped, cable: Boolean(c) };
     if (F && c && !seen.length) {
       const land = c.born + FLm.GROW_MS, k = FLm.rowFor(m.L, "lib/x/g.rs")?.key ?? null;
-      seen.push({ seq: m.pic?.seq, ended: c.pr?.running === false, waits: k !== null && F.partAt(k, X, F.now) >= land - 1 });
+      seen.push({ seq: m.pic?.seq, ended: c.pr?.running === false, waits: k !== null && Math.max(-Infinity, ...(F.partsOf(k, X, F.now) ?? []).map(x => x.at)) >= land - 1 });
     }
     return el;
   };
@@ -1089,7 +1089,7 @@ if (on("empty")) {
         if (second === null || c.born < second) continue;
         const land = c.born + FLm.GROW_MS, touches = (byProc.get(c.id) ?? []).map(([p, t]) => {
           const rk = FLm.rowFor(m.L, p)?.key ?? null, lit = rk !== null && F.touchLit(rk, c.id, t, F.now);
-          return { p, t, lit, waits: !lit && rk !== null && F.partAt(rk, c.id, F.now) >= land - 1 };
+          return { p, t, lit, waits: !lit && rk !== null && Math.max(-Infinity, ...(F.partsOf(rk, c.id, F.now) ?? []).map(x => x.at)) >= land - 1 };
         });
         made.push({ id: c.id, t: rel(c.born), touches });
       }
