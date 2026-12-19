@@ -1,0 +1,13 @@
+some other line before any header
+# comet 1 kind=events uid=1000 wide=0 boot_ns=5000000000 wall=2026-12-13T01:37:40.000000+0100
+o 3 1 5001000000 4242 4900000000 4200 1000 1000 1000 5:cargo 1 100644 25:/home/owner/project/a.txt
+r 3 2 5002000000 4242 4900000000 4200 1000 1000 1000 2:mv 1 0 16:/home/owner/.ssh 20:/home/owner/.ssh-old
+o 3 2 not-a-number
+Z 3 3 5000000000 1 1 1 1000 1000 1000 3:zzz
+# a comment line, which a reader ignores
+WARNING: Unable to attach probe: fexit:vmlinux:vfs_mknod. Skipping.
+# comet 3 kind=events uid=1000 wide=0 boot_ns=6000000000 wall=2026-12-13T01:37:40.000000+0100
+o 0 1 6000000001 1 1 1 1000 1000 1000 2:sh 1 100644 9:/etc/host
+# comet 1 kind=events uid=1000 wide=0 boot_ns=7000000000 wall=2026-12-13T01:37:40.000000+0100
+o 3 1 7001000000 4242 4900000000 4200 1000 1000 1000 5:cargo 1 100644 25:/home/owner/project/b.txt
+o 3 2 7000000002 4242 4900000000 4200 1000 1000 1000 3:cat 1 100644 40:/home/owner/proj

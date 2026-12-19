@@ -1,0 +1,47 @@
+# comet-watch KIND: the launcher of comet's Linux watcher, root's own sh script, run by
+# comet-watch@KIND.service as /usr/bin/sh /usr/local/libexec/comet/comet-watch KIND (CONTRACT.md 4):
+#   1. refuses an unknown KIND, and refuses unless /run/comet is root's folder (755) and /run/comet/KIND.pipe a
+#      pipe of the owner's (@UID@:@GID@, 600): only root can change /run/comet, so nothing can swap them later;
+#   2. opens the pipe to write, which blocks until comet-core opens its end: no compile, no CPU before that;
+#   3. then looks at /run/comet/user/want-others without following a link: a plain file there runs the wide
+#      copy of the script (every account, CONTRACT.md 6);
+#   4. becomes bpftrace with the pipe as its stdout. bpftrace ends at its next write once comet-core closes
+#      the pipe (SIGPIPE: the unit never ignores it), and a heartbeat comes every second.
+# __BPFTRACE_NOTIFY_PROBES_ATTACHED makes bpftrace print that word on a line of its own once every probe is
+# attached, before the header: comet-core may take its arrival as the moment events are complete.
+# Its messages go to /run/comet/watch-KIND.err. Nothing here reads or runs a file of the owner. LC_ALL=C keeps
+# stat's %F words ("directory", "fifo") in English whatever locale systemd starts it with (/etc/locale.conf's
+# LANG): GNU stat translates them. (The install paste writes this file, its # lines left out and the owner's
+# uid and gid filled in: watch/linux/make-paste.sh puts its text in it.)
+set -eu
+PATH=/usr/bin
+LC_ALL=C
+export LC_ALL
+umask 077
+kind=${1:-} uid=@UID@ gid=@GID@
+lib=/usr/local/libexec/comet run=/run/comet
+case $kind in
+  events) s=comet ;;
+  close | readdir | stat) s=comet-$kind ;;
+  *)
+    echo "comet-watch: no such kind: $kind (these are: events, close, readdir, stat)" >&2
+    exit 2
+    ;;
+esac
+p=$run/$kind.pipe
+d=$(/usr/bin/stat -c "%F %u %g %a" -- "$run" 2> /dev/null) || d=missing
+if [ "$d" != "directory 0 0 755" ]; then
+  echo "comet-watch: $run is not the folder of root with mode 755 (it is: $d): run systemd-tmpfiles --create /etc/tmpfiles.d/comet.conf as root" >&2
+  exit 1
+fi
+f=$(/usr/bin/stat -c "%F %u %g %a" -- "$p" 2> /dev/null) || f=missing
+if [ "$f" != "fifo $uid $gid 600" ]; then
+  echo "comet-watch: $p is not a pipe of uid $uid and gid $gid with mode 600 (it is: $f): run systemd-tmpfiles --create /etc/tmpfiles.d/comet.conf as root" >&2
+  exit 1
+fi
+exec > "$p"
+case $(/usr/bin/stat -c %F -- "$run/user/want-others" 2> /dev/null || :) in
+  "regular file" | "regular empty file") s=$s-wide ;;
+esac
+export __BPFTRACE_NOTIFY_PROBES_ATTACHED=1
+exec /usr/bin/bpftrace -B line -q "$lib/$s.bt" "$uid"

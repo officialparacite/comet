@@ -1,0 +1,49 @@
+// comet-stat.bt: "file details" of comet's Linux watcher (kind "stat"): one line each time a process of the
+// account UID reads the details of a file (stat, lstat, fstat, statx). Root runs it through
+// /usr/local/libexec/comet/comet-watch, its stdout the owner's pipe /run/comet/stat.pipe:
+//   bpftrace -B line -q comet-stat.bt UID
+// watch/linux/CONTRACT.md is the format. The header, the heartbeat and the start of each line are those of
+// comet.bt, then
+//   S MODE N:PATH   (MODE: the inode mode, octal: the engine takes a folder's details read as a read of the folder)
+
+config = {
+  print_maps_on_exit = false;
+  missing_probes = warn;
+  max_strlen = 1024;
+  str_trunc_trailer = ""
+}
+
+let @sq = hash(1024);
+
+macro mine(u) {
+  (uid == (uint64)(u) || (uint64)curtask->cred->euid.val == (uint64)(u) ||
+   (uint64)curtask->loginuid.val == (uint64)(u))
+}
+
+macro next_seq(@s) {
+  let $q = @s[cpu] + 1;
+  @s[cpu] = $q;
+  $q
+}
+
+begin {
+  if ($1 == 0) {
+    printf("# comet-error no uid given\n");
+    exit();
+  }
+  printf("# comet 1 kind=stat uid=%d wide=0 boot_ns=%llu wall=%s\n", $1, nsecs(boot),
+    strftime("%Y-%m-%dT%H:%M:%S.%f%z", nsecs(boot)));
+}
+
+interval:s:1 {
+  printf("# h boot_ns=%llu wall=%s\n", nsecs(boot), strftime("%Y-%m-%dT%H:%M:%S.%f%z", nsecs(boot)));
+}
+
+fentry:vmlinux:security_inode_getattr / mine($1) / {
+  $q = next_seq(@sq);
+  $p = path(args.path);
+  printf("S %llu %llu %llu %u %llu %d %llu %u %u %llu:%s %o %llu:%s\n",
+    cpu, $q, nsecs(boot), pid, curtask->group_leader->start_boottime, curtask->real_parent->tgid,
+    uid, curtask->cred->euid.val, curtask->loginuid.val, strlen(comm), comm,
+    args.path->dentry->d_inode->i_mode, strlen($p), $p);
+}

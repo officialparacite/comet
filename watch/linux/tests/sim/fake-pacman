@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# fake-pacman: pacman in the sim. -Sp ... prints SIM_SP (default "bpftrace"), as pacman prints the names of a
+# transaction; -S installs the stand-in bpftrace at $SIM_BT (a copy of fake-bpftrace) after SIM_PACMAN_SECS.
+echo "pacman $*" >> "$SIM/calls.txt"
+case $1 in
+  -Sp) read -r -a names <<< "${SIM_SP-bpftrace}"; printf '%s\n' "${names[@]}" ;;
+  -S)
+    sleep "${SIM_PACMAN_SECS:-0}"
+    [ -n "${SIM_PACMAN_FAIL:-}" ] && { echo "error: sim: failed to commit transaction" >&2; exit 1; }
+    mkdir -p "$(dirname "$SIM_BT")" && cp "$SIMDIR/fake-bpftrace" "$SIM_BT" && chmod 755 "$SIM_BT" ;;
+  *) echo "fake-pacman: $1 isn't simulated" >&2; exit 1 ;;
+esac

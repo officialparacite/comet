@@ -1,0 +1,95 @@
+// comet-close.bt: "exact changes" of comet's Linux watcher (kind "close"; on the Mac the close watcher): for
+// each regular file the account UID opened to write, one line when its last reference goes (__fput), saying
+// whether it was changed meanwhile (written, cut short or written through a mapping). Root runs it through
+// /usr/local/libexec/comet/comet-watch, its stdout the owner's pipe /run/comet/close.pipe:
+//   bpftrace -B line -q comet-close.bt UID
+// watch/linux/CONTRACT.md is the format. The header, the heartbeat and the start of each line are those of
+// comet.bt (the line names the process closing: a child that inherited the file, or another account), then
+//   C CHANGED OPENER N:PATH   (CHANGED 1 or 0; OPENER: the pid that opened it)
+// Writes are seen at security_file_permission with MAY_WRITE, which vfs_write, the writev and splice paths,
+// copy_file_range and fallocate call from other .c files (the trial: rw_verify_area is inlined into vfs_write
+// on that kernel, so a probe there missed plain writes); writes through a shared mapping and the write paths of
+// filesystems at file_update_time; truncates at security_file_truncate.
+
+config = {
+  print_maps_on_exit = false;
+  missing_probes = warn;
+  max_strlen = 1024;
+  str_trunc_trailer = ""
+}
+
+// files opened to write: struct file -> path, opener, changed
+let @wp = lruhash(16384);
+let @wo = lruhash(16384);
+let @wd = lruhash(16384);
+let @sq = hash(1024);
+
+macro mine(u) {
+  (uid == (uint64)(u) || (uint64)curtask->cred->euid.val == (uint64)(u) ||
+   (uint64)curtask->loginuid.val == (uint64)(u))
+}
+
+macro next_seq(@s) {
+  let $q = @s[cpu] + 1;
+  @s[cpu] = $q;
+  $q
+}
+
+begin {
+  if ($1 == 0) {
+    printf("# comet-error no uid given\n");
+    exit();
+  }
+  printf("# comet 1 kind=close uid=%d wide=0 boot_ns=%llu wall=%s\n", $1, nsecs(boot),
+    strftime("%Y-%m-%dT%H:%M:%S.%f%z", nsecs(boot)));
+}
+
+interval:s:1 {
+  printf("# h boot_ns=%llu wall=%s\n", nsecs(boot), strftime("%Y-%m-%dT%H:%M:%S.%f%z", nsecs(boot)));
+}
+
+fentry:vmlinux:security_file_open
+/ mine($1) && (args.file->f_mode & 2) != 0 && (args.file->f_inode->i_mode & 0xF000) == 0x8000 / {
+  $k = (uint64)args.file;
+  @wp[$k] = path(args.file->f_path);
+  @wo[$k] = pid;
+  if ((args.file->f_flags & 0x200) != 0) {
+    @wd[$k] = 1;
+  }
+}
+
+// MAY_WRITE is 2
+fentry:vmlinux:security_file_permission / (args.mask & 2) != 0 / {
+  $k = (uint64)args.file;
+  if (has_key(@wp, $k)) {
+    @wd[$k] = 1;
+  }
+}
+
+fentry:vmlinux:file_update_time {
+  $k = (uint64)args.file;
+  if (has_key(@wp, $k)) {
+    @wd[$k] = 1;
+  }
+}
+
+fentry:vmlinux:security_file_truncate {
+  $k = (uint64)args.file;
+  if (has_key(@wp, $k)) {
+    @wd[$k] = 1;
+  }
+}
+
+fentry:vmlinux:__fput / has_key(@wp, (uint64)args.file) / {
+  $k = (uint64)args.file;
+  $q = next_seq(@sq);
+  $p = @wp[$k];
+  $c = has_key(@wd, $k) ? 1 : 0;
+  printf("C %llu %llu %llu %u %llu %d %llu %u %u %llu:%s %d %llu %llu:%s\n",
+    cpu, $q, nsecs(boot), pid, curtask->group_leader->start_boottime, curtask->real_parent->tgid,
+    uid, curtask->cred->euid.val, curtask->loginuid.val, strlen(comm), comm,
+    $c, @wo[$k], strlen($p), $p);
+  _ = delete(@wp, $k);
+  _ = delete(@wo, $k);
+  _ = delete(@wd, $k);
+}

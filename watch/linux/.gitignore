@@ -1,0 +1,8 @@
+# what tests/sim/run-sim.sh makes
+tests/sim/runs/
+tests/sim/install.txt
+tests/sim/remove.txt
+tests/sim/sim-install.sh
+tests/sim/sim-remove.sh
+tests/sim/sim-launcher.sh
+__pycache__/

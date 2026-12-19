@@ -1,0 +1,55 @@
+// comet-readdir.bt: "folder listings" of comet's Linux watcher (kind "readdir"): one line when a process of
+// the account UID starts listing a folder (getdents64 from offset 0). Root runs it through
+// /usr/local/libexec/comet/comet-watch, its stdout the owner's pipe /run/comet/readdir.pipe:
+//   bpftrace -B line -q comet-readdir.bt UID
+// watch/linux/CONTRACT.md is the format. The header, the heartbeat and the start of each line are those of
+// comet.bt, then
+//   D N:PATH
+// getdents64 calls security_file_permission(file, MAY_READ) before every batch it lists, from fs/readdir.c
+// into security/security.c (the trial: iterate_dir is inlined into getdents64 on that kernel, so a probe there
+// never ran). The first batch of a listing is the one at offset 0. A read(2) of a folder (which then fails)
+// passes too; that is rare. security_file_permission is on the kernel list of functions where path() works.
+
+config = {
+  print_maps_on_exit = false;
+  missing_probes = warn;
+  max_strlen = 1024;
+  str_trunc_trailer = ""
+}
+
+let @sq = hash(1024);
+
+macro mine(u) {
+  (uid == (uint64)(u) || (uint64)curtask->cred->euid.val == (uint64)(u) ||
+   (uint64)curtask->loginuid.val == (uint64)(u))
+}
+
+macro next_seq(@s) {
+  let $q = @s[cpu] + 1;
+  @s[cpu] = $q;
+  $q
+}
+
+begin {
+  if ($1 == 0) {
+    printf("# comet-error no uid given\n");
+    exit();
+  }
+  printf("# comet 1 kind=readdir uid=%d wide=0 boot_ns=%llu wall=%s\n", $1, nsecs(boot),
+    strftime("%Y-%m-%dT%H:%M:%S.%f%z", nsecs(boot)));
+}
+
+interval:s:1 {
+  printf("# h boot_ns=%llu wall=%s\n", nsecs(boot), strftime("%Y-%m-%dT%H:%M:%S.%f%z", nsecs(boot)));
+}
+
+// a folder (S_IFDIR 0x4000), MAY_READ (4), at offset 0, the cheap checks first
+fentry:vmlinux:security_file_permission
+/ (args.file->f_inode->i_mode & 0xF000) == 0x4000 && (args.mask & 4) != 0 && args.file->f_pos == 0 && mine($1) / {
+  $q = next_seq(@sq);
+  $p = path(args.file->f_path);
+  printf("D %llu %llu %llu %u %llu %d %llu %u %u %llu:%s %llu:%s\n",
+    cpu, $q, nsecs(boot), pid, curtask->group_leader->start_boottime, curtask->real_parent->tgid,
+    uid, curtask->cred->euid.val, curtask->loginuid.val, strlen(comm), comm,
+    strlen($p), $p);
+}

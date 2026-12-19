@@ -1,0 +1,8 @@
+{"counts": {"bad": 0, "beats": 2, "comments": 0, "cut": 0, "gaps": 0, "partial": 0, "pseudo": 0, "refused": 0, "runs": 1, "skipped": 0}}
+{"header": {"boot_ns": 5000000000, "kind": "close", "uid": 1000, "wall": "2026-12-13T01:37:40.000000+0100", "wide": 0}}
+{"beat": 5000500000}
+{"changed": 1, "comm": "cargo", "cpu": 3, "euid": 1000, "k": "C", "luid": 1000, "opener": 4242, "path": "/home/owner/project/build.log", "pid": 4242, "ppid": 4200, "seq": 1, "start": 4900000000, "t": 5001000000, "uid": 1000}
+{"changed": 0, "comm": "touch", "cpu": 3, "euid": 1000, "k": "C", "luid": 1000, "opener": 4242, "path": "/home/owner/project/touched.txt", "pid": 4242, "ppid": 4200, "seq": 2, "start": 4900000000, "t": 5002000000, "uid": 1000}
+{"changed": 1, "comm": "git", "cpu": 3, "euid": 1000, "k": "C", "luid": 1000, "opener": 4242, "path": "/home/owner/project/.git/index.lock", "pid": 4300, "ppid": 4200, "seq": 3, "start": 4900000000, "t": 5003000000, "uid": 1000}
+{"changed": 1, "comm": "kworker/u40:3", "cpu": 3, "euid": 0, "k": "C", "luid": 4294967295, "opener": 4242, "path": "/home/owner/project/out.bin", "pid": 88, "ppid": 2, "seq": 4, "start": 4900000000, "t": 5004000000, "uid": 0}
+{"beat": 5001500000}

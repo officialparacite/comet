@@ -1,0 +1,5 @@
+{"counts": {"bad": 0, "beats": 1, "comments": 0, "cut": 0, "gaps": 0, "partial": 0, "pseudo": 0, "refused": 0, "runs": 1, "skipped": 0}}
+{"header": {"boot_ns": 5000000000, "kind": "readdir", "uid": 1000, "wall": "2026-12-13T01:37:40.000000+0100", "wide": 0}}
+{"comm": "rg", "cpu": 3, "euid": 1000, "k": "D", "luid": 1000, "path": "/home/owner/project/src", "pid": 4242, "ppid": 4200, "seq": 1, "start": 4900000000, "t": 5001000000, "uid": 1000}
+{"comm": "ls", "cpu": 3, "euid": 1000, "k": "D", "luid": 1000, "path": "/home/owner/project", "pid": 4242, "ppid": 4200, "seq": 2, "start": 4900000000, "t": 5002000000, "uid": 1000}
+{"beat": 5000500000}

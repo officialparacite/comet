@@ -1,0 +1,6 @@
+{"counts": {"bad": 0, "beats": 1, "comments": 0, "cut": 0, "gaps": 0, "partial": 0, "pseudo": 0, "refused": 0, "runs": 1, "skipped": 0}}
+{"header": {"boot_ns": 5000000000, "kind": "events", "uid": 1000, "wall": "2026-12-13T01:37:40.000000+0100", "wide": 1}}
+{"comm": "cargo", "cpu": 3, "euid": 1000, "flags": 1, "k": "o", "luid": 1000, "mode": 33188, "path": "/home/owner/project/src/main.rs", "pid": 4242, "ppid": 4200, "seq": 1, "start": 4900000000, "t": 5001000000, "uid": 1000}
+{"comm": "vim", "cpu": 3, "euid": 1001, "flags": 1, "k": "o", "luid": 1001, "mode": 33188, "path": "/home/other/notes.txt", "pid": 5100, "ppid": 4200, "seq": 2, "start": 4900000000, "t": 5002000000, "uid": 1001}
+{"argc": 1, "arglen": 35, "args": "/usr/lib/systemd/systemd-timesyncd\u0000", "comm": "systemd-timesyn", "cpu": 3, "euid": 974, "exe": "/usr/lib/systemd/systemd-timesyncd", "how": 1, "k": "x", "luid": 4294967295, "pid": 600, "ppid": 1, "seq": 3, "start": 4900000000, "t": 5003000000, "uid": 974}
+{"beat": 5000500000}
