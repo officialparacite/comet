@@ -1,14 +1,15 @@
 // Modern All-in-One Terminal View: stateless GPUI painter + unified zsh vi-mode prompt bar.
 //
 // Rust (comet-core) owns PTY proxying, OSC 133 command boundaries, ANSI parsing,
-// ls/rg/git visualizers, bash Tab completion, ~/.bash_history fuzzy search, and
-// ring buffers. This single unified view renders scrollable command blocks,
-// interactive Ctrl+R fuzzy history, Tab/Shift+Tab completion grid, and a
-// zsh-compatible vi-mode prompt bar (with Alt+<key> acting as Esc+<key>).
+// bash Tab completion, ~/.bash_history fuzzy search, Ctrl+T file search, and
+// ring buffers. This single unified view renders scrollable ANSI command blocks,
+// click-to-focus inner scrolling, hover-scaling draggable scrollbars, interactive
+// Ctrl+R / Ctrl+T pickers, Tab/Shift+Tab completion grid, and a zsh-compatible
+// vi-mode prompt bar (with Alt+<key> acting as Esc+<key>).
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import {
-  props, shared, setShared, run, exec, home, focused, panes, spaces,
+  props, shared, run, exec, home, focused, panes, spaces,
   window as hostWindow, settings as hostSettings, checking,
 } from "herdr";
 
@@ -44,6 +45,8 @@ const ICON = {
   alert: "mods/comet/icons/alert.svg",
   clipboard: "mods/ram/icons/clipboard.svg",
   check: "mods/comet/icons/check.svg",
+  clear: "mods/comet/icons/broom.svg",
+  latest: "mods/comet-term/icons/latest.svg",
 };
 
 const BLOCK_PAD_L = 14, BLOCK_PAD_R = 16;
@@ -53,7 +56,6 @@ const SUGGEST_COLS = 5;
 const SUGGEST_MAX_ROWS = 4;
 const HIST_MAX_ROWS = 8;
 const CLASSIC_MAP_KEY = "comet.term.classic";
-const RIFT_OPEN_FILE = "ram.rift.openFile";
 // GPUI's root window steals Tab and Shift+Tab for focus traversal unless
 // explicitly bound to actions in our view's key context.
 const KEY_CONTEXT = "CometTerm";
@@ -116,6 +118,11 @@ function absPath(cwd, p, isDir = false) {
   return out;
 }
 
+function uiZoom() {
+  const z = Number(hostSettings()?.zoom);
+  return Number.isFinite(z) && z > 0 ? z : 1;
+}
+
 function fontMetrics() {
   const raw = Number(hostSettings()?.font_size);
   const fs = Math.max(10, Math.min(32, Number.isFinite(raw) && raw > 0 ? raw : 16));
@@ -137,6 +144,14 @@ function pill(id, label, color, m, onClick = null) {
     .text_size(m.pillFs).font_weight(600).text_color(color).whitespace_nowrap().child(label);
   if (onClick) return el.cursor_pointer().hover(st => st.bg(mix(CARD_BG, color, 0.34))).on_click(onClick);
   return el;
+}
+
+function iconBtn(id, iconPath, color, hoverColor, m, onClick) {
+  return h_flex().id(id).flex_none().size(m.pillH).rounded(5).items_center().justify_center()
+    .bg(mix(CARD_BG, color, 0.16)).border(1).border_color(alpha(color, 0.48))
+    .cursor_pointer().hover(st => st.bg(mix(CARD_BG, hoverColor, 0.28)).border_color(alpha(hoverColor, 0.78)))
+    .on_click(onClick)
+    .child(svg(iconPath).size(Math.round(m.bodyFs * 0.92)).text_color(color));
 }
 
 // ------------------------------------------------------------ Vi / Line Editing helpers
@@ -286,62 +301,32 @@ function editLine(v, at, e, pasteFn) {
   return null;
 }
 
-function flattenSearch(b) {
-  const rows = [];
-  for (const g of b.body?.groups ?? []) {
-    rows.push({ kind: "file", path: g.path, count: g.matches?.length || 0 });
-    for (const m of g.matches ?? []) {
-      rows.push({ kind: "match", path: g.path, line: m.line, pre: m.pre, hit: m.hit, post: m.post });
-    }
-  }
-  return rows;
-}
-
 function measureBlock(b, m, maxBodyH) {
   const refH = (b.refused?.length || 0) > 0 ? (b.refused.length * (m.rowH + 6) + 6) : 0;
-  let contentH = m.rowH + 8;
-
-  if (b.body?.kind === "file_grid") {
-    const n = b.body.entries?.length || 0;
-    const rows = Math.max(1, Math.ceil(n / 2));
-    contentH = rows * (m.rowH + 4);
-  } else if (b.body?.kind === "search_tree") {
-    const rows = flattenSearch(b);
-    contentH = Math.max(m.rowH + 6, rows.length * (m.lineH + 5) + 4);
-  } else if (b.body?.kind === "git_cards") {
-    const n = b.body.items?.length || 0;
-    contentH = Math.max(m.rowH + 4, n * (m.rowH + 4));
-  } else {
-    const n = b.body?.lines?.length || 0;
-    contentH = n === 0 ? (m.rowH + 8) : (n * (m.lineH + 2) + 16);
-  }
-
+  const n = b.body?.lines?.length || 0;
+  const contentH = n === 0 ? (m.rowH + 8) : (n * (m.lineH + 2) + 16);
   const bodyH = Math.min(maxBodyH, contentH);
   const padY = 16;
   const totalH = m.headerH + padY + refH + bodyH;
   return { totalH, bodyH, contentH, refH };
 }
 
-function suggestPanelHeight(count, m) {
+function suggestColsFor(stageW, m) {
+  const innerW = Math.max(180, stageW - BLOCK_PAD_L - BLOCK_PAD_R - 20);
+  const minCellW = Math.max(125, Math.round(m.bodyFs * 10.5));
+  return Math.max(1, Math.min(SUGGEST_COLS, Math.floor((innerW + 6) / (minCellW + 6))));
+}
+
+function suggestPanelHeight(count, m, cols = SUGGEST_COLS) {
   if (!count) return 0;
-  const rows = Math.min(SUGGEST_MAX_ROWS, Math.ceil(count / SUGGEST_COLS));
+  const c = Math.max(1, cols);
+  const rows = Math.min(SUGGEST_MAX_ROWS, Math.ceil(count / c));
   return Math.round(m.barFs * 1.9) + rows * (m.rowH + 4) + 12;
 }
 
 function historyPanelHeight(count, m) {
   const rows = Math.max(1, Math.min(HIST_MAX_ROWS, count));
   return Math.round(m.rowH * 1.35) + rows * (m.rowH + 3) + 16;
-}
-
-function renderColoredPerms(perms, m) {
-  if (!perms) return null;
-  const spans = [];
-  for (let i = 0; i < perms.length; i++) {
-    const ch = perms[i];
-    const c = ch === "d" ? SKY : ch === "l" ? VIOLET : ch === "r" ? AMBER : ch === "w" ? RED : ch === "x" ? GREEN : alpha(DIM, 0.55);
-    spans.push(div().text_size(m.metaFs).text_color(c).child(ch));
-  }
-  return h_flex().flex_none().children(spans);
 }
 
 export default class CometTerm extends View {
@@ -351,6 +336,9 @@ export default class CometTerm extends View {
     this.scrollY = 0;
     this.maxScroll = 0;
     this.blockScroll = {};
+    this.focusedBlockId = null;
+    this.hoveredSb = null;
+    this.sbDrag = null;
     this.copiedId = null;
     this.lastBlockCount = 0;
     this.size = { w: 1200, h: 640 };
@@ -432,6 +420,9 @@ export default class CometTerm extends View {
     this.frame = null;
     this.drafts = {};
     this.blockScroll = {};
+    this.focusedBlockId = null;
+    this.hoveredSb = null;
+    this.sbDrag = null;
     this.undoStack = [];
     this.upHistory = [];
     this.histItems = [];
@@ -499,6 +490,9 @@ export default class CometTerm extends View {
     this.suggestRowOffset = 0;
     this.histOpen = false;
     this.filesOpen = false;
+    this.focusedBlockId = null;
+    this.hoveredSb = null;
+    this.sbDrag = null;
   }
 
   pushUndo() {
@@ -648,10 +642,13 @@ export default class CometTerm extends View {
       if (items.length === 0) this.suggestTail = "";
     }
 
-    // Prune scroll offsets for blocks that have rolled out of view
+    // Prune scroll offsets and focus for blocks that have rolled out of view
     const liveIds = new Set((next.blocks ?? []).map(b => String(b.id)));
     for (const k of Object.keys(this.blockScroll)) {
       if (!liveIds.has(k)) delete this.blockScroll[k];
+    }
+    if (this.focusedBlockId != null && !liveIds.has(String(this.focusedBlockId))) {
+      this.focusedBlockId = null;
     }
 
     this.frame = next;
@@ -917,7 +914,8 @@ export default class CometTerm extends View {
     this.input = head + (this.suggestTail || "");
     this.cursor = head.length;
 
-    const selRow = Math.floor(this.localSuggestIdx / SUGGEST_COLS);
+    const cols = suggestColsFor(this.size.w, fontMetrics());
+    const selRow = Math.floor(this.localSuggestIdx / cols);
     if (selRow < this.suggestRowOffset) this.suggestRowOffset = selRow;
     else if (selRow >= this.suggestRowOffset + SUGGEST_MAX_ROWS) this.suggestRowOffset = selRow - SUGGEST_MAX_ROWS + 1;
     cx.notify();
@@ -992,7 +990,7 @@ export default class CometTerm extends View {
     cx.notify();
   }
 
-  applyViRange(op, start, end) {
+  applyViRange(op, start, end, cx = null) {
     const a = Math.max(0, Math.min(start, end));
     const b = Math.min(this.input.length, Math.max(start, end));
     if (b <= a) {
@@ -1001,7 +999,7 @@ export default class CometTerm extends View {
     }
     this.viReg = this.input.slice(a, b);
     if (op === "y") {
-      this.copyText(this.viReg);
+      this.copyText(this.viReg, cx);
       this.cursor = Math.min(a, Math.max(0, this.input.length - 1));
       return;
     }
@@ -1047,9 +1045,9 @@ export default class CometTerm extends View {
       if (!act) {
         this.cursor = idx;
       } else if (idx >= at) {
-        this.applyViRange(act, at, idx + 1);
+        this.applyViRange(act, at, idx + 1, cx);
       } else {
-        this.applyViRange(act, idx, at + 1);
+        this.applyViRange(act, idx, at + 1, cx);
       }
       return;
     }
@@ -1060,7 +1058,7 @@ export default class CometTerm extends View {
       this.viOp = null;
       if (k === "w" || k === "W") {
         const [s, en] = viWordBounds(v, at, around);
-        this.applyViRange(act, s, en);
+        this.applyViRange(act, s, en, cx);
       }
       return;
     }
@@ -1071,18 +1069,18 @@ export default class CometTerm extends View {
       if (k === "i" || k === "a") { this.viOp = op + k; return; }
       if (k === "f" || k === "F" || k === "t" || k === "T") { this.viOp = op + k; return; }
       this.viOp = null;
-      if (k === op) { this.applyViRange(op, 0, v.length); return; }
-      if (k === "w") { this.applyViRange(op, at, viNextWord(v, at, false)); return; }
-      if (k === "W") { this.applyViRange(op, at, viNextWord(v, at, true)); return; }
-      if (k === "b") { this.applyViRange(op, viPrevWord(v, at, false), at); return; }
-      if (k === "B") { this.applyViRange(op, viPrevWord(v, at, true), at); return; }
-      if (k === "e") { this.applyViRange(op, at, Math.min(v.length, viEndWord(v, at, false) + 1)); return; }
-      if (k === "E") { this.applyViRange(op, at, Math.min(v.length, viEndWord(v, at, true) + 1)); return; }
-      if (k === "$") { this.applyViRange(op, at, v.length); return; }
-      if (k === "0") { this.applyViRange(op, 0, at); return; }
-      if (k === "^") { const nb = firstNonBlank(v); this.applyViRange(op, Math.min(nb, at), Math.max(nb, at)); return; }
-      if (k === "h") { this.applyViRange(op, Math.max(0, at - 1), at); return; }
-      if (k === "l") { this.applyViRange(op, at, Math.min(v.length, at + 1)); return; }
+      if (k === op) { this.applyViRange(op, 0, v.length, cx); return; }
+      if (k === "w") { this.applyViRange(op, at, viNextWord(v, at, false), cx); return; }
+      if (k === "W") { this.applyViRange(op, at, viNextWord(v, at, true), cx); return; }
+      if (k === "b") { this.applyViRange(op, viPrevWord(v, at, false), at, cx); return; }
+      if (k === "B") { this.applyViRange(op, viPrevWord(v, at, true), at, cx); return; }
+      if (k === "e") { this.applyViRange(op, at, Math.min(v.length, viEndWord(v, at, false) + 1), cx); return; }
+      if (k === "E") { this.applyViRange(op, at, Math.min(v.length, viEndWord(v, at, true) + 1), cx); return; }
+      if (k === "$") { this.applyViRange(op, at, v.length, cx); return; }
+      if (k === "0") { this.applyViRange(op, 0, at, cx); return; }
+      if (k === "^") { const nb = firstNonBlank(v); this.applyViRange(op, Math.min(nb, at), Math.max(nb, at), cx); return; }
+      if (k === "h") { this.applyViRange(op, Math.max(0, at - 1), at, cx); return; }
+      if (k === "l") { this.applyViRange(op, at, Math.min(v.length, at + 1), cx); return; }
       return;
     }
 
@@ -1307,12 +1305,14 @@ export default class CometTerm extends View {
       return;
     }
 
-    // 6. Esc: dismiss suggestions first, else enter vi Normal mode
+    // 6. Esc: dismiss suggestions first, then unfocus scrollable block, else enter vi Normal mode
     if (ks === "escape") {
       cx.stop_propagation();
       if (this.localSuggestions.length > 0) {
         this.localSuggestions = [];
         this.localSuggestIdx = null;
+      } else if (this.focusedBlockId != null) {
+        this.focusedBlockId = null;
       } else if (this.viMode === "insert") {
         this.viMode = "normal";
         this.viOp = null;
@@ -1391,51 +1391,12 @@ export default class CometTerm extends View {
     cx.notify();
   }
 
-  openFile(path, line = null, readOnly = false, tabName = null) {
-    const tgt = this.currentTarget();
-    const p = String(path || "");
-    const ro = readOnly ? " -R" : "";
-    const script = line
-      ? `p=$1; case $p in "~"/*) p=$HOME/\${p#"~/"};; esac; exec \${VISUAL:-\${EDITOR:-nvim}}${ro} +${Number(line)} "$p"`
-      : `p=$1; case $p in "~"/*) p=$HOME/\${p#"~/"};; esac; exec \${VISUAL:-\${EDITOR:-nvim}}${ro} "$p"`;
-    const base = tabName || p.split("/").pop() || "editor";
-    try {
-      // Exact CATALYST pattern (`argv: ["exec", ...]`): runs $EDITOR directly without
-      // wrapping in comet-core shell and automatically closes the tab on exit.
-      run("tab.new", {
-        space: tgt.space ?? undefined,
-        folder: tgt.cwd ?? tgt.root ?? undefined,
-        name: base,
-        argv: ["exec", "sh", "-c", script, "sh", p],
-      });
-    } catch (_) {}
-  }
-
-  openBlockInEditor(b) {
-    const tgt = this.currentTarget();
-    if (!tgt.terminal || !b?.id) return;
-    exec(coreBin(), ["block-output", "--terminal", tgt.terminal, "--id", String(b.id)], { timeout: 3000 })
-      .then(res => {
-        if (res.code !== 0 || !res.stdout.trim()) return;
-        const ans = JSON.parse(res.stdout.trim());
-        if (ans?.kind === "block_output" && ans.path) {
-          const title = String(b.cmd || "output").split(/\s+/)[0].slice(0, 18);
-          this.openFile(ans.path, null, Boolean(ans.running), title);
-        }
-      })
-      .catch(() => {});
-  }
-
-  openInRift(path) {
-    const tgt = this.currentTarget();
-    if (!tgt.space || !tgt.root) return;
-    let rel = path;
-    if (path.startsWith(tgt.root + "/")) rel = path.slice(tgt.root.length + 1);
-    setShared(RIFT_OPEN_FILE, { space: tgt.space, root: tgt.root, path: rel, at: Date.now() });
-  }
-
   copyBlock(b, cx) {
-    this.copyText(b.cmd);
+    const out = (b.body?.lines ?? [])
+      .map(l => (l.spans ?? []).map(s => s.text).join(""))
+      .join("\n");
+    const payload = out ? `$ ${b.cmd}\n${out}` : `$ ${b.cmd}`;
+    this.copyText(payload, cx);
     this.copiedId = b.id;
     cx.notify();
     cx.timer.after(900, c => {
@@ -1446,8 +1407,14 @@ export default class CometTerm extends View {
     });
   }
 
-  copyText(text) {
-    exec("sh", ["-c", `printf '%s' "$1" | wl-copy`, "_", text], { timeout: 2000 }).catch(() => {});
+  copyText(text, cx = null) {
+    try {
+      if (cx?.write_to_clipboard) {
+        cx.write_to_clipboard(String(text ?? ""));
+        return;
+      }
+    } catch (_) {}
+    exec("sh", ["-c", `printf '%s' "$1" | wl-copy >/dev/null 2>&1`, "_", String(text ?? "")], { timeout: 2000 }).catch(() => {});
   }
 
   stopBlock(b) {
@@ -1463,8 +1430,52 @@ export default class CometTerm extends View {
     const tgt = this.currentTarget();
     if (!tgt.terminal) return;
     exec(coreBin(), ["clear-blocks", "--terminal", tgt.terminal], { timeout: 2000 })
-      .then(() => { this.scrollY = 0; this.blockScroll = {}; this.nudge(); })
+      .then(() => {
+        this.scrollY = 0;
+        this.blockScroll = {};
+        this.focusedBlockId = null;
+        this.sbDrag = null;
+        this.nudge();
+      })
       .catch(() => {});
+  }
+
+  onScrollbarMove(e, cx) {
+    const d = this.sbDrag;
+    if (!d) return;
+    if (!e?.pressed_button) {
+      this.sbDrag = null;
+      cx.notify();
+      return;
+    }
+    const z = uiZoom();
+    const curY = Number(e?.position?.y ?? e?.local_position?.y ?? d.startMouseY * z) / z;
+    const deltaY = curY - d.startMouseY;
+    const travel = Math.max(1, d.travel);
+    const deltaScroll = (deltaY / travel) * d.maxScroll;
+    if (d.kind === "outer") {
+      // Outer scrollY is bottom-anchored (0 = latest/bottom, maxScroll = oldest/top)
+      const next = Math.max(0, Math.min(d.maxScroll, d.startScroll - deltaScroll));
+      if (Math.abs(next - this.scrollY) > 0.25) {
+        this.scrollY = next;
+        cx.notify();
+      }
+    } else {
+      // Inner blockScroll is top-anchored (0 = top, maxScroll = bottom)
+      const next = Math.max(0, Math.min(d.maxScroll, d.startScroll + deltaScroll));
+      const cur = this.blockScroll[d.blockId] || 0;
+      if (Math.abs(next - cur) > 0.25) {
+        if (next > 0) this.blockScroll[d.blockId] = next;
+        else delete this.blockScroll[d.blockId];
+        cx.notify();
+      }
+    }
+  }
+
+  endScrollbarDrag(cx) {
+    if (!this.sbDrag) return;
+    this.sbDrag = null;
+    cx.notify();
   }
 
   dotGrid(w, h) {
@@ -1507,111 +1518,8 @@ export default class CometTerm extends View {
     return out;
   }
 
-  renderFileGrid(b, m, innerScroll, viewH) {
-    const entries = b.body.entries ?? [];
-    const totalRows = Math.ceil(entries.length / 2);
-    const step = m.rowH + 4;
-    const firstRow = Math.max(0, Math.floor(innerScroll / step) - 1);
-    const lastRow = Math.min(totalRows, Math.ceil((innerScroll + viewH) / step) + 1);
-    const els = [];
-
-    for (let r = firstRow; r < lastRow; r++) {
-      const i = r * 2;
-      const pair = entries.slice(i, i + 2).map((e, j) => {
-        const c = col(e.color);
-        const fullPath = absPath(b.cwd, e.path || e.name, Boolean(e.is_dir));
-        const sizeColor = e.meta && /[MG]/i.test(e.meta) ? AMBER : GREEN;
-        return h_flex().id(`ct-fg-${b.id}-${i + j}`).flex_1().min_w(0).h(m.rowH).px(9).gap(6).rounded(6).items_center()
-          .bg(mix(TILE_BG, c, 0.08)).border(1).border_color(mix(FRAME_STROKE, c, 0.36)).cursor_pointer()
-          .hover(st => st.bg(RAISED).border_color(alpha(c, 0.85)))
-          .on_click((ev, cx) => {
-            cx.stop_propagation();
-            if (ev?.modifiers?.shift) this.openFile(fullPath);
-            else this.insertTextDirect(fullPath, false, cx);
-          })
-          .child(svg(e.is_dir ? ICON.folder : ICON.file).flex_none().size(Math.round(m.bodyFs)).text_color(c))
-          .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(m.bodyFs).font_weight(e.is_dir || e.color === "green" ? 600 : 400).text_color(c).child(e.name))
-          .when(Boolean(e.perms), el => el.child(renderColoredPerms(e.perms, m)))
-          .when(Boolean(e.meta), el => el.child(div().flex_none().text_size(m.metaFs).font_weight(600).text_color(sizeColor).child(e.meta)))
-          .when(Boolean(e.when), el => el.child(div().flex_none().text_size(m.metaFs).text_color(alpha(SKY, 0.80)).child(e.when)));
-      });
-      if (pair.length === 1) pair.push(div().flex_1());
-      els.push(h_flex().absolute().left(0).right(0).top(r * step - innerScroll).h(m.rowH).gap(8).children(pair));
-    }
-    return els;
-  }
-
-  renderSearchTree(b, m, innerScroll, viewH) {
-    const rows = flattenSearch(b);
-    const step = m.lineH + 5;
-    const first = Math.max(0, Math.floor(innerScroll / step) - 1);
-    const last = Math.min(rows.length, Math.ceil((innerScroll + viewH) / step) + 1);
-    const els = [];
-
-    for (let i = first; i < last; i++) {
-      const row = rows[i];
-      const fullPath = absPath(b.cwd, row.path, false);
-      const top = i * step - innerScroll;
-      if (row.kind === "file") {
-        els.push(
-          h_flex().id(`ct-sg-${b.id}-${i}`).absolute().left(0).right(0).top(top).h(m.lineH + 3).px(8).gap(6).rounded(5).items_center()
-            .bg(mix(TILE_BG, SKY, 0.10)).cursor_pointer().hover(st => st.bg(mix(RAISED, SKY, 0.20)))
-            .on_click((ev, cx) => {
-              cx.stop_propagation();
-              if (ev?.modifiers?.shift) this.openFile(fullPath);
-              else this.insertTextDirect(fullPath, false, cx);
-            })
-            .child(svg(ICON.file).flex_none().size(Math.round(m.bodyFs * 0.9)).text_color(SKY))
-            .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(m.bodyFs).font_weight(600).text_color(SKY).child(row.path))
-            .child(div().flex_none().text_size(m.metaFs).text_color(CYAN).child(`${row.count} match${row.count === 1 ? "" : "es"}`))
-        );
-      } else {
-        els.push(
-          h_flex().id(`ct-sm-${b.id}-${i}`).absolute().left(0).right(0).top(top).h(m.lineH + 2).pl(20).pr(8).gap(8).rounded(4).items_center().cursor_pointer()
-            .hover(st => st.bg(mix(RAISED, SKY, 0.16)))
-            .on_click((ev, cx) => {
-              cx.stop_propagation();
-              if (ev?.modifiers?.shift) this.openFile(fullPath, row.line);
-              else this.insertTextDirect(fullPath, false, cx);
-            })
-            .child(div().flex_none().w(Math.max(40, Math.round(m.metaFs * 3.4))).text_size(m.metaFs).text_color(GREEN).child(String(row.line)))
-            .child(h_flex().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(m.bodyFs)
-              .child(div().text_color(MUTED).child(row.pre))
-              .when(Boolean(row.hit), el => el.child(div().px(2).rounded(3).bg(alpha(AMBER, 0.28)).text_color(AMBER).font_weight(700).child(row.hit)))
-              .child(div().text_color(MUTED).child(row.post)))
-        );
-      }
-    }
-    return els;
-  }
-
-  renderGitCards(b, m, innerScroll, viewH) {
-    const items = b.body.items ?? [];
-    const step = m.rowH + 4;
-    const first = Math.max(0, Math.floor(innerScroll / step) - 1);
-    const last = Math.min(items.length, Math.ceil((innerScroll + viewH) / step) + 1);
-    const els = [];
-
-    for (let i = first; i < last; i++) {
-      const it = items[i];
-      const c = col(it.color);
-      const fullPath = absPath(b.cwd, it.path, false);
-      els.push(
-        h_flex().id(`ct-gc-${b.id}-${i}`).absolute().left(0).right(0).top(i * step - innerScroll).h(m.rowH).px(9).gap(8).rounded(5).items_center().cursor_pointer()
-          .bg(mix(TILE_BG, c, 0.08)).border(1).border_color(mix(FRAME_STROKE, c, 0.35))
-          .hover(st => st.bg(RAISED).border_color(alpha(c, 0.78)))
-          .on_click((_ev, cx) => { cx.stop_propagation(); this.insertTextDirect(fullPath, false, cx); })
-          .child(div().flex_none().w(26).text_size(m.metaFs).font_weight(700).text_color(c).child(it.badge))
-          .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(m.bodyFs).text_color(c).child(it.path))
-          .child(div().flex_none().text_size(m.metaFs).text_color(DIM).child(it.section))
-          .when(it.can_rift, el => el.child(pill(`ct-gr-${b.id}-${i}`, "Diff in Rift", AMBER, m, (_e, cx) => { cx.stop_propagation(); this.openInRift(it.path); })))
-      );
-    }
-    return els;
-  }
-
-  renderAnsi(b, m, innerScroll, viewH) {
-    const lines = b.body.lines ?? [];
+  renderAnsi(b, m, innerScroll, viewH, hasInnerSb) {
+    const lines = b.body?.lines ?? [];
     if (!lines.length) {
       return [
         h_flex().w_full().h(m.rowH + 4).px(10).items_center().rounded(6).bg(BG).border(1).border_color(HEADER_LINE)
@@ -1620,15 +1528,17 @@ export default class CometTerm extends View {
     }
     const step = m.lineH + 2;
     const pad = 8;
+    const rightPad = hasInnerSb ? 18 : pad;
     const first = Math.max(0, Math.floor((innerScroll - pad) / step) - 1);
     const last = Math.min(lines.length, Math.ceil((innerScroll + viewH) / step) + 1);
     const els = [];
     for (let i = first; i < last; i++) {
       const line = lines[i];
       els.push(
-        h_flex().id(`ct-al-${b.id}-${i}`).absolute().left(pad).right(pad).top(pad + i * step - innerScroll).h(m.lineH).whitespace_nowrap().overflow_hidden().items_center()
+        h_flex().id(`ct-al-${b.id}-${i}`).absolute().left(pad).right(rightPad).top(pad + i * step - innerScroll)
+          .h(m.lineH).whitespace_nowrap().overflow_hidden().items_center()
           .children((line.spans ?? []).map(sp =>
-            div().text_size(m.bodyFs).font_weight(sp.bold ? 700 : 400)
+            div().flex_none().text_size(m.bodyFs).font_weight(sp.bold ? 700 : 400)
               .text_color(sp.fg ? col(sp.fg) : (sp.dim ? DIM : FG))
               .child(sp.text)
           ))
@@ -1640,11 +1550,11 @@ export default class CometTerm extends View {
   renderRefusals(b, m) {
     if (!b.refused?.length) return null;
     return v_flex().w_full().gap(4).flex_none().children(b.refused.map((r, i) =>
-      h_flex().id(`ct-ref-${b.id}-${i}`).h(m.rowH + 4).px(10).gap(8).rounded(6).items_center()
+      h_flex().id(`ct-ref-${b.id}-${i}`).h(m.rowH + 4).px(10).gap(8).rounded(6).items_center().overflow_hidden()
         .bg(SENS_BG).border(1).border_color(alpha(RED, 0.8))
         .child(svg(ICON.alert).flex_none().size(Math.round(m.bodyFs)).text_color(RED))
         .child(pill(`ct-err-${b.id}-${i}`, r.code, RED, m))
-        .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(m.bodyFs).font_weight(600).text_color(SENS_TEXT).child(r.path))
+        .child(div().flex_1().min_w(0).truncate().text_size(m.bodyFs).font_weight(600).text_color(SENS_TEXT).child(r.path))
         .child(div().flex_none().text_size(m.metaFs).text_color(alpha(RED, 0.85)).child("refused by kernel"))
     ));
   }
@@ -1652,7 +1562,7 @@ export default class CometTerm extends View {
   renderBlock(it, m, cx) {
     const b = it.b;
     const c = col(b.accent);
-    const isAnsi = !["file_grid", "search_tree", "git_cards"].includes(b.body?.kind);
+    const isFocused = this.focusedBlockId === b.id;
 
     const maxInner = Math.max(0, it.contentH - it.bodyH);
     const innerScroll = Math.max(0, Math.min(maxInner, this.blockScroll[b.id] || 0));
@@ -1661,34 +1571,63 @@ export default class CometTerm extends View {
 
     const exitLabel = b.running ? "running" : String(b.exit_code ?? 0);
     const exitColor = b.running ? c : ((b.exit_code === 0 || b.exit_code == null) ? GREEN : RED);
-
-    let bodyKids;
-    if (b.body?.kind === "file_grid") bodyKids = this.renderFileGrid(b, m, innerScroll, it.bodyH);
-    else if (b.body?.kind === "search_tree") bodyKids = this.renderSearchTree(b, m, innerScroll, it.bodyH);
-    else if (b.body?.kind === "git_cards") bodyKids = this.renderGitCards(b, m, innerScroll, it.bodyH);
-    else bodyKids = this.renderAnsi(b, m, innerScroll, it.bodyH);
+    const bodyKids = this.renderAnsi(b, m, innerScroll, it.bodyH, maxInner > 0);
 
     let innerSb = null;
     if (maxInner > 0) {
+      const sbKey = String(b.id);
+      const isDragging = this.sbDrag?.kind === "inner" && this.sbDrag.blockId === b.id;
+      const sbActive = isDragging || this.hoveredSb === sbKey;
+      const trackTop = 4;
       const trackH = Math.max(24, it.bodyH - 8);
-      const thumbH = Math.max(20, Math.round((it.bodyH / Math.max(it.bodyH, it.contentH)) * trackH));
-      const thumbTop = Math.round((innerScroll / maxInner) * (trackH - thumbH));
-      innerSb = div().id(`ct-isb-${b.id}`).absolute().right(2).top(4).w(4).h(trackH).rounded_full().bg(alpha(WHITE, 0.06))
-        .child(div().absolute().left(0).top(thumbTop).w(4).h(thumbH).rounded_full().bg(alpha(c, 0.55)));
+      const thumbH = Math.max(22, Math.round((it.bodyH / Math.max(it.bodyH, it.contentH)) * trackH));
+      const travel = Math.max(1, trackH - thumbH);
+      const thumbTop = Math.round((innerScroll / maxInner) * travel);
+      const barW = sbActive ? 9 : 4;
+      const barRight = sbActive ? 2 : 3;
+      const thumbCol = isDragging ? mix(c, WHITE, 0.35) : (sbActive ? alpha(c, 0.92) : alpha(c, isFocused ? 0.72 : 0.48));
+      innerSb = div().id(`ct-isb-${b.id}`).absolute().right(0).top(trackTop).w(15).h(trackH).bg("#00000001").cursor_pointer()
+        .on_hover((on, cx) => {
+          const next = on ? sbKey : (this.hoveredSb === sbKey ? null : this.hoveredSb);
+          if (next !== this.hoveredSb) { this.hoveredSb = next; cx.notify(); }
+        })
+        .on_mouse_down("left", (e, cx) => {
+          cx.stop_propagation();
+          this.focusedBlockId = b.id;
+          const z = uiZoom();
+          const localY = Number(e?.local_position?.y ?? 0) / z;
+          const mouseY = Number(e?.position?.y ?? e?.local_position?.y ?? 0) / z;
+          let startScroll = innerScroll;
+          if (localY < thumbTop || localY > thumbTop + thumbH) {
+            const targetThumb = Math.max(0, Math.min(travel, localY - thumbH / 2));
+            startScroll = (targetThumb / travel) * maxInner;
+            if (startScroll > 0) this.blockScroll[b.id] = startScroll;
+            else delete this.blockScroll[b.id];
+          }
+          this.sbDrag = { kind: "inner", blockId: b.id, startMouseY: mouseY, startScroll, maxScroll: maxInner, travel };
+          cx.notify();
+        })
+        .on_click((_e, cx) => { cx.stop_propagation(); })
+        .child(
+          div().absolute().right(barRight).top(0).w(barW).h(trackH).rounded_full()
+            .bg(sbActive ? alpha(WHITE, 0.14) : alpha(WHITE, 0.05))
+            .child(div().absolute().left(0).top(thumbTop).w(barW).h(thumbH).rounded_full().bg(thumbCol))
+        );
     }
 
     const refusals = this.renderRefusals(b, m);
 
     const bodyBox = div().id(`ct-bdy-${b.id}`).relative().w_full().h(it.bodyH).overflow_hidden()
-      .when(isAnsi && (b.body?.lines?.length || 0) > 0, el => el.rounded(6).bg(BG).border(1).border_color(HEADER_LINE))
+      .when((b.body?.lines?.length || 0) > 0, el => el.rounded(6).bg(BG).border(1).border_color(isFocused ? alpha(c, 0.42) : HEADER_LINE))
       .on_scroll_wheel((e, cx) => {
-        if (maxInner <= 0) return;
+        if (!isFocused || maxInner <= 0) return;
+        // Strictly trap wheel scrolling inside the focused block (never leak to outer view)
+        cx.stop_propagation();
         const dy = Number(e?.delta?.y ?? 0);
         if (dy === 0) return;
         const step = Math.abs(dy) < 4 ? dy * 36 : dy;
         const next = Math.max(0, Math.min(maxInner, innerScroll - step));
         if (next !== innerScroll) {
-          cx.stop_propagation();
           if (next > 0) this.blockScroll[b.id] = next;
           else delete this.blockScroll[b.id];
           cx.notify();
@@ -1698,18 +1637,24 @@ export default class CometTerm extends View {
       .when(Boolean(innerSb), el => el.child(innerSb));
 
     return div().id(`ct-blk-${b.id}`).absolute().left(BLOCK_PAD_L).right(BLOCK_PAD_R).top(it.y).h(it.h)
-      .rounded(10).overflow_hidden().bg(mix(CARD_BG, c, 0.048))
-      .border(1.3).border_color(alpha(c, b.running ? 0.92 : 0.58))
+      .rounded(10).overflow_hidden().bg(mix(CARD_BG, c, isFocused ? 0.095 : 0.048))
+      .border(isFocused ? 1.8 : 1.3).border_color(alpha(c, (isFocused || b.running) ? 0.96 : 0.56))
       .cursor_pointer()
-      .on_click((_e, cx) => { cx.stop_propagation(); this.openBlockInEditor(b); })
-      .child(div().absolute().left(0).top(8).bottom(8).w(3).rounded(2).bg(alpha(c, 0.88)))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        this.focusedBlockId = isFocused ? null : b.id;
+        this.handle.focus();
+        cx.notify();
+      })
+      .child(div().absolute().left(0).top(8).bottom(8).w(isFocused ? 4 : 3).rounded(2).bg(alpha(c, isFocused ? 1.0 : 0.85)))
       .child(
         v_flex().size_full()
           .child(
-            h_flex().w_full().h(m.headerH).pl(14).pr(12).gap(8).items_center().flex_none()
-              .border_b(1).border_color(HEADER_LINE)
+            h_flex().w_full().h(m.headerH).pl(14).pr(12).gap(8).items_center().flex_none().overflow_hidden()
+              .border_b(1).border_color(isFocused ? alpha(c, 0.35) : HEADER_LINE)
               .child(div().flex_none().text_size(m.fs).font_weight(700).text_color(c).child("$"))
-              .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(m.fs).font_weight(700).text_color(FG).child(b.cmd))
+              .child(div().flex_1().min_w(0).truncate().text_size(m.fs).font_weight(700).text_color(FG).child(b.cmd))
+              .when(isFocused && maxInner > 0, el => el.child(pill(`ct-foc-${b.id}`, "SCROLL", c, m)))
               .when(b.running, el => el.child(pill(`ct-stop-${b.id}`, "■ Stop", RED, m, (_e, cx) => { cx.stop_propagation(); this.stopBlock(b); })))
               .when(!b.running, el => {
                 const done = this.copiedId === b.id;
@@ -1761,7 +1706,7 @@ export default class CometTerm extends View {
             cx.notify();
           })
           .child(div().flex_none().text_size(m.metaFs).font_weight(700).text_color(isSel ? AMBER : DIM).child("❯"))
-          .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(m.bodyFs).font_weight(isSel ? 700 : 400).text_color(isSel ? WHITE : FG).child(cmd))
+          .child(div().flex_1().min_w(0).truncate().text_size(m.bodyFs).font_weight(isSel ? 700 : 400).text_color(isSel ? WHITE : FG).child(cmd))
       );
     }
 
@@ -1828,7 +1773,7 @@ export default class CometTerm extends View {
             this.insertTextDirect(full, false, cx);
           })
           .child(svg(isDir ? ICON.folder : ICON.file).flex_none().size(Math.round(m.bodyFs * 0.9)).text_color(isSel ? WHITE : (isDir ? CYAN : SKY)))
-          .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(m.bodyFs).font_weight(isSel ? 700 : 400).text_color(isSel ? WHITE : FG).child(rel))
+          .child(div().flex_1().min_w(0).truncate().text_size(m.bodyFs).font_weight(isSel ? 700 : 400).text_color(isSel ? WHITE : FG).child(rel))
       );
     }
 
@@ -1870,45 +1815,45 @@ export default class CometTerm extends View {
       .children(rows);
   }
 
-  renderSuggestions(items, selectedIdx, m, cx) {
+  renderSuggestions(items, selectedIdx, m, stageW, cx) {
     if (!items?.length || this.histOpen || this.filesOpen) return null;
-    const totalRows = Math.ceil(items.length / SUGGEST_COLS);
+    const cols = suggestColsFor(stageW, m);
+    const totalRows = Math.ceil(items.length / cols);
     const maxOffset = Math.max(0, totalRows - SUGGEST_MAX_ROWS);
     this.suggestRowOffset = Math.max(0, Math.min(maxOffset, this.suggestRowOffset));
 
     const visRows = Math.min(SUGGEST_MAX_ROWS, totalRows);
-    const panelH = suggestPanelHeight(items.length, m);
+    const panelH = suggestPanelHeight(items.length, m, cols);
+    const innerW = Math.max(180, stageW - BLOCK_PAD_L - BLOCK_PAD_R - 22);
+    const colW = Math.max(80, Math.floor((innerW - (cols - 1) * 6) / cols));
     const rowEls = [];
     for (let r = 0; r < visRows; r++) {
       const rowIdx = this.suggestRowOffset + r;
       const cells = [];
-      for (let colIdx = 0; colIdx < SUGGEST_COLS; colIdx++) {
-        const i = rowIdx * SUGGEST_COLS + colIdx;
-        if (i >= items.length) {
-          cells.push(div().flex_1());
-          continue;
-        }
+      for (let colIdx = 0; colIdx < cols; colIdx++) {
+        const i = rowIdx * cols + colIdx;
+        if (i >= items.length) break;
         const item = items[i];
         const isDir = item.endsWith("/");
         const isSel = selectedIdx === i;
         const c = isSel ? AMBER : (isDir ? CYAN : FG);
         cells.push(
-          h_flex().id(`ct-sg-${i}`).flex_1().min_w(0).h(m.rowH).px(8).gap(5).rounded(5).items_center()
+          h_flex().id(`ct-sg-${i}`).w(colW).flex_none().h(m.rowH).px(8).gap(5).rounded(5).items_center().overflow_hidden()
             .bg(isSel ? mix(RAISED, AMBER, 0.28) : mix(TILE_BG, c, 0.06))
             .border(isSel ? 1.5 : 1)
             .border_color(isSel ? AMBER : alpha(isDir ? CYAN : FRAME_STROKE, 0.55))
             .cursor_pointer().hover(st => st.bg(RAISED).border_color(alpha(AMBER, 0.85)))
             .on_click((_e, cx) => { cx.stop_propagation(); this.insertTextDirect(item, true, cx); })
             .when(isDir, el => el.child(svg(ICON.folder).flex_none().size(Math.round(m.metaFs)).text_color(c)))
-            .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden()
+            .child(div().flex_1().min_w(0).truncate()
               .text_size(m.bodyFs).font_weight(isSel || isDir ? 700 : 400).text_color(isSel ? WHITE : c).child(item))
         );
       }
-      rowEls.push(h_flex().w_full().gap(6).children(cells));
+      rowEls.push(h_flex().w_full().gap(6).overflow_hidden().children(cells));
     }
 
-    const rangeStart = this.suggestRowOffset * SUGGEST_COLS + 1;
-    const rangeEnd = Math.min(items.length, (this.suggestRowOffset + visRows) * SUGGEST_COLS);
+    const rangeStart = this.suggestRowOffset * cols + 1;
+    const rangeEnd = Math.min(items.length, (this.suggestRowOffset + visRows) * cols);
     const selLabel = typeof selectedIdx === "number" ? `${selectedIdx + 1}/${items.length}` : `${rangeStart}-${rangeEnd} of ${items.length}`;
 
     return v_flex().id("ct-suggest").absolute().left(BLOCK_PAD_L).right(BLOCK_PAD_R).bottom(8).h(panelH)
@@ -1965,7 +1910,7 @@ export default class CometTerm extends View {
       .h(m.promptH).px(14).py(8).gap(4).rounded(9)
       .bg(HEADER_BG).border(1.4).border_color(borderCol)
       .cursor_text()
-      .on_click((_e, cx) => { cx.stop_propagation(); this.handle.focus(); cx.notify(); })
+      .on_click((_e, cx) => { cx.stop_propagation(); this.focusedBlockId = null; this.handle.focus(); cx.notify(); })
       .child(
         h_flex().w_full().items_center().gap(8).flex_none()
           .child(div().text_size(m.metaFs).font_weight(700).text_color(CYAN).child(cwdText))
@@ -1989,7 +1934,7 @@ export default class CometTerm extends View {
           .child(div().size(8).rounded_full().bg(VIOLET))
           .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(m.fs).font_weight(700).text_color(FG).child(hud.title))
           .child(pill("ct-hud-tag", "AGENT", VIOLET, m))
-          .child(pill("ct-hud-clr", "Clear", MUTED, m, () => this.clearBlocks()))
+          .child(iconBtn("ct-hud-clr", ICON.clear, MUTED, CYAN, m, (_e, cx) => { cx.stop_propagation(); this.clearBlocks(); }))
       );
   }
 
@@ -2008,12 +1953,13 @@ export default class CometTerm extends View {
     const stageW = Math.max(240, this.size.w);
     const stageH = Math.max(100, this.size.h - topBarH - promptTotalH);
 
+    const sugCols = suggestColsFor(stageW, m);
     const overlayH = (!isHud && this.histOpen)
       ? (historyPanelHeight(this.histItems.length, m) + 12)
       : (!isHud && this.filesOpen)
         ? (historyPanelHeight(this.filesItems.length, m) + 12)
       : (!isHud && this.localSuggestions.length > 0)
-        ? (suggestPanelHeight(this.localSuggestions.length, m) + 12)
+        ? (suggestPanelHeight(this.localSuggestions.length, m, sugCols) + 12)
         : 0;
     const maxBodyH = Math.max(110, Math.round((stageH - overlayH) * 0.56));
 
@@ -2042,23 +1988,51 @@ export default class CometTerm extends View {
       .child(div().text_size(m.barFs).font_weight(700).text_color(FG).child("TERMINAL"))
       .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(m.metaFs).text_color(DIM)
         .child(this.error ?? ""))
-      .when(this.scrollY > 12, el => el.child(pill("ct-latest", "↓ Latest", AMBER, m, (_e, cx) => { cx.stop_propagation(); this.scrollY = 0; cx.notify(); })))
-      .when((f?.total_blocks ?? 0) > 0, el => el.child(div().text_size(m.metaFs).text_color(DIM).child(`${f.total_blocks} cmd${f.total_blocks === 1 ? "" : "s"}`)))
-      .when((f?.total_blocks ?? 0) > 0, el => el.child(pill("ct-clr", "Clear", MUTED, m, (_e, cx) => { cx.stop_propagation(); this.clearBlocks(); })));
+      .when(this.scrollY > 12, el => el.child(iconBtn("ct-latest", ICON.latest, AMBER, AMBER, m, (_e, cx) => { cx.stop_propagation(); this.scrollY = 0; cx.notify(); })))
+      .when((f?.total_blocks ?? 0) > 0, el => el.child(iconBtn("ct-clr", ICON.clear, MUTED, RED, m, (_e, cx) => { cx.stop_propagation(); this.clearBlocks(); })));
 
     const histEl = !isHud ? this.renderHistoryPicker(m, cx) : null;
     const filesEl = !isHud ? this.renderFilesPicker(m, cx) : null;
-    const suggestEl = !isHud ? this.renderSuggestions(this.localSuggestions, this.localSuggestIdx, m, cx) : null;
+    const suggestEl = !isHud ? this.renderSuggestions(this.localSuggestions, this.localSuggestIdx, m, stageW, cx) : null;
 
     let scrollbarEl = null;
     if (!isHud && this.maxScroll > 0) {
+      const isDragging = this.sbDrag?.kind === "outer";
+      const sbActive = isDragging || this.hoveredSb === "outer";
       const trackTop = 10;
       const trackH = Math.max(40, stageH - 20 - overlayH);
-      const thumbH = Math.max(24, Math.round((viewH / Math.max(viewH, totalH)) * trackH));
+      const thumbH = Math.max(26, Math.round((viewH / Math.max(viewH, totalH)) * trackH));
+      const travel = Math.max(1, trackH - thumbH);
       const frac = 1 - (this.scrollY / this.maxScroll);
-      const thumbTop = trackTop + Math.round(frac * (trackH - thumbH));
-      scrollbarEl = div().id("ct-sb").absolute().right(4).top(trackTop).w(5).h(trackH).rounded_full().bg(alpha(WHITE, 0.05))
-        .child(div().absolute().left(0).top(thumbTop - trackTop).w(5).h(thumbH).rounded_full().bg(alpha(CYAN, 0.45)));
+      const thumbTop = Math.round(frac * travel);
+      const barW = sbActive ? 10 : 4;
+      const barRight = sbActive ? 3 : 4;
+      const thumbCol = isDragging ? mix(CYAN, WHITE, 0.35) : (sbActive ? alpha(CYAN, 0.92) : alpha(CYAN, 0.48));
+      scrollbarEl = div().id("ct-sb").absolute().right(0).top(trackTop).w(16).h(trackH).bg("#00000001").cursor_pointer()
+        .on_hover((on, cx) => {
+          const next = on ? "outer" : (this.hoveredSb === "outer" ? null : this.hoveredSb);
+          if (next !== this.hoveredSb) { this.hoveredSb = next; cx.notify(); }
+        })
+        .on_mouse_down("left", (e, cx) => {
+          cx.stop_propagation();
+          const z = uiZoom();
+          const localY = Number(e?.local_position?.y ?? 0) / z;
+          const mouseY = Number(e?.position?.y ?? e?.local_position?.y ?? 0) / z;
+          let startScroll = this.scrollY;
+          if (localY < thumbTop || localY > thumbTop + thumbH) {
+            const targetThumb = Math.max(0, Math.min(travel, localY - thumbH / 2));
+            startScroll = (1 - targetThumb / travel) * this.maxScroll;
+            this.scrollY = startScroll;
+          }
+          this.sbDrag = { kind: "outer", startMouseY: mouseY, startScroll, maxScroll: this.maxScroll, travel };
+          cx.notify();
+        })
+        .on_click((_e, cx) => { cx.stop_propagation(); })
+        .child(
+          div().absolute().right(barRight).top(0).w(barW).h(trackH).rounded_full()
+            .bg(sbActive ? alpha(WHITE, 0.14) : alpha(WHITE, 0.05))
+            .child(div().absolute().left(0).top(thumbTop).w(barW).h(thumbH).rounded_full().bg(thumbCol))
+        );
     }
 
     return v_flex().id("comet-term-root").size_full().bg(BG).border(1).border_color(HEADER_LINE).rounded(2).overflow_hidden()
@@ -2066,10 +2040,15 @@ export default class CometTerm extends View {
       .on_action("comet_term.tab", (_e, cx) => this.onTab(1, cx))
       .on_action("comet_term.shift_tab", (_e, cx) => this.onTab(-1, cx))
       .on_key_down((e, cx) => this.onKey(e, cx))
-      .on_click((_e, cx) => { this.handle.focus(); cx.notify(); })
+      .on_click((_e, cx) => { this.focusedBlockId = null; this.handle.focus(); cx.notify(); })
+      .when(Boolean(this.sbDrag), el => el
+        .on_window_mouse_move((e, cx) => this.onScrollbarMove(e, cx))
+        .on_window_mouse_up("left", (_e, cx) => this.endScrollbarDrag(cx))
+      )
       .on_size_change((sz, cx) => {
         if (sz?.width && sz?.height) {
-          this.size = { w: sz.width, h: sz.height };
+          const z = uiZoom();
+          this.size = { w: sz.width / z, h: sz.height / z };
           cx.notify();
         }
       })
@@ -2091,10 +2070,6 @@ export default class CometTerm extends View {
               .child(this.renderAgentHud(f.agent_hud, m))
           ))
           .when(!isHud && placed.length > 0, el => el.children(placed.map(it => this.renderBlock(it, m, cx))))
-          .when(!isHud && placed.length === 0, el => el.child(
-            v_flex().absolute().left(BLOCK_PAD_L).right(BLOCK_PAD_R).top(0).bottom(overlayH).items_center().justify_center().gap(6)
-              .child(div().text_size(m.fs).font_weight(700).text_color(DIM).child("TERMINAL READY"))
-          ))
           .when(Boolean(scrollbarEl), el => el.child(scrollbarEl))
           .when(Boolean(histEl), el => el.child(histEl))
           .when(Boolean(filesEl), el => el.child(filesEl))
