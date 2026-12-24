@@ -189,6 +189,18 @@ fn work(args: &[String], json_errors: bool) -> Result<()> {
         Some("execs") => execs_cmd(rest, json_errors),
         Some("doctor") => doctor_cmd(rest, json_errors),
         Some("status") => status_cmd(rest, json_errors),
+        Some("shell") => shell_cmd(rest),
+        Some("blocks") => blocks_cmd(rest, json_errors),
+        Some("prompt-mode") => prompt_mode_cmd(rest, json_errors),
+        Some("clear-blocks") => clear_blocks_cmd(rest, json_errors),
+        Some("block-output") => block_output_cmd(rest, json_errors),
+        Some("signal") => signal_cmd(rest, json_errors),
+        Some("type") => type_cmd(rest, json_errors),
+        Some("exec") => exec_cmd(rest, json_errors),
+        Some("complete") => complete_cmd(rest, json_errors),
+        Some("ctrl-c") => ctrl_c_cmd(rest, json_errors),
+        Some("history") => history_cmd(rest, json_errors),
+        Some("files") => files_cmd(rest, json_errors),
         Some(other) => Err(Error::new(Code::BadArgs, format!("no such command: {other}")).help("comet-core --help lists them")),
     }
 }
@@ -218,6 +230,230 @@ fn options(args: &[String], takes: &[&str], flags: &[&str]) -> Result<Options> {
         }
     }
     Ok((opts, words))
+}
+
+fn shell_cmd(args: &[String]) -> Result<()> {
+    let (opts, words) = options(args, &["--shell"], &[])?;
+    if !words.is_empty() {
+        return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help("comet-core shell [--shell PATH]"));
+    }
+    let sh = opts.into_iter().find_map(|(k, v)| (k == "--shell").then_some(v));
+    comet_core::shell::run_shell(sh.as_deref())
+}
+
+fn blocks_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = "comet-core blocks --terminal T [--after SEQ] [--wait SECONDS] [--width PX] [--height PX] [--scroll-y PX] [--tabs JSON] [--agent]";
+    let (opts, words) = options(args, &["--terminal", "--space", "--after", "--wait", "--width", "--height", "--scroll-y", "--tabs"], &["--agent"])?;
+    if !words.is_empty() {
+        return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help(usage));
+    }
+    let (mut terminal, mut space, mut after, mut wait, mut width, mut height, mut scroll_y, mut agent) =
+        (None, None, None, 20.0f64, 1200u32, 600u32, 0i32, false);
+    let mut tabs = std::collections::HashMap::new();
+    for (k, v) in opts {
+        match k.as_str() {
+            "--terminal" => terminal = Some(v),
+            "--space" => space = Some(v),
+            "--after" => after = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, "--after wants a number"))?),
+            "--wait" => wait = v.parse::<f64>().map_err(|_| Error::new(Code::BadArgs, "--wait wants seconds"))?.clamp(0.0, proto::MAX_WAIT),
+            "--width" => width = v.parse::<u32>().unwrap_or(1200),
+            "--height" => height = v.parse::<u32>().unwrap_or(600),
+            "--scroll-y" => scroll_y = v.parse::<i32>().unwrap_or(0),
+            "--agent" => agent = true,
+            "--tabs" => {
+                if let Ok(m) = serde_json::from_str::<std::collections::HashMap<String, String>>(&v) {
+                    for (id_s, tab) in m {
+                        if let Ok(id) = id_s.parse::<u64>() {
+                            tabs.insert(id, tab);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let req = Request::Blocks { terminal, space, after, wait, width, height, scroll_y, tabs, agent };
+    let ans = proto::ask(&Paths::from_env().sock(), &req, Duration::from_secs_f64(wait + 10.0))?;
+    print_answer(&ans, json_errors)
+}
+
+fn prompt_mode_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = "comet-core prompt-mode --terminal T quiet|normal";
+    let (opts, words) = options(args, &["--terminal"], &[])?;
+    let terminal = opts.into_iter().find_map(|(k, v)| (k == "--terminal").then_some(v))
+        .ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let quiet = match words.first().map(String::as_str) {
+        Some("quiet") => true,
+        Some("normal") => false,
+        _ => return Err(Error::new(Code::BadArgs, "say quiet or normal").help(usage)),
+    };
+    let ans = proto::ask(&Paths::from_env().sock(), &Request::PromptMode { terminal, quiet }, Duration::from_secs(5))?;
+    print_answer(&ans, json_errors)
+}
+
+fn clear_blocks_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = "comet-core clear-blocks --terminal T";
+    let (opts, _) = options(args, &["--terminal"], &[])?;
+    let terminal = opts.into_iter().find_map(|(k, v)| (k == "--terminal").then_some(v))
+        .ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let ans = proto::ask(&Paths::from_env().sock(), &Request::ClearBlocks { terminal }, Duration::from_secs(5))?;
+    print_answer(&ans, json_errors)
+}
+
+fn block_output_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = "comet-core block-output --terminal T --id N";
+    let (opts, _) = options(args, &["--terminal", "--id"], &[])?;
+    let mut terminal = None;
+    let mut id: Option<u64> = None;
+    for (k, v) in opts {
+        if k == "--terminal" {
+            terminal = Some(v);
+        } else if k == "--id" {
+            id = v.parse::<u64>().ok();
+        }
+    }
+    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let id = id.ok_or_else(|| Error::new(Code::BadArgs, "--id is required").help(usage))?;
+    let ans = proto::ask(&Paths::from_env().sock(), &Request::BlockOutput { terminal, id }, Duration::from_secs(5))?;
+    print_answer(&ans, json_errors)
+}
+
+fn type_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = "comet-core type --terminal T [--replace] --text <text>";
+    let (opts, words) = options(args, &["--terminal", "--text"], &["--replace"])?;
+    let mut terminal = None;
+    let mut text = None;
+    let mut replace = false;
+    for (k, v) in opts {
+        if k == "--terminal" {
+            terminal = Some(v);
+        } else if k == "--text" {
+            text = Some(v);
+        } else if k == "--replace" {
+            replace = true;
+        }
+    }
+    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let text = text.unwrap_or_else(|| words.join(" "));
+    if text.is_empty() {
+        return Err(Error::new(Code::BadArgs, "--text is required").help(usage));
+    }
+    comet_core::shell::type_into_shell(&terminal, &text, replace)?;
+    print_answer(r#"{"comet":1,"kind":"ack"}"#, json_errors)
+}
+
+fn exec_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = "comet-core exec --terminal T --text <cmd>";
+    let (opts, words) = options(args, &["--terminal", "--text"], &[])?;
+    let mut terminal = None;
+    let mut text = None;
+    for (k, v) in opts {
+        if k == "--terminal" {
+            terminal = Some(v);
+        } else if k == "--text" {
+            text = Some(v);
+        }
+    }
+    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let text = text.unwrap_or_else(|| words.join(" "));
+    comet_core::shell::exec_in_shell(&terminal, &text)?;
+    print_answer(r#"{"comet":1,"kind":"ack"}"#, json_errors)
+}
+
+fn complete_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = "comet-core complete --terminal T --text <prefix>";
+    let (opts, words) = options(args, &["--terminal", "--text"], &[])?;
+    let mut terminal = None;
+    let mut text = None;
+    for (k, v) in opts {
+        if k == "--terminal" {
+            terminal = Some(v);
+        } else if k == "--text" {
+            text = Some(v);
+        }
+    }
+    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let text = text.unwrap_or_else(|| words.join(" "));
+    comet_core::shell::complete_in_shell(&terminal, &text)?;
+    print_answer(r#"{"comet":1,"kind":"ack"}"#, json_errors)
+}
+
+fn ctrl_c_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = "comet-core ctrl-c --terminal T";
+    let (opts, _) = options(args, &["--terminal"], &[])?;
+    let terminal = opts.into_iter().find_map(|(k, v)| (k == "--terminal").then_some(v))
+        .ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    comet_core::shell::ctrl_c_in_shell(&terminal)?;
+    print_answer(r#"{"comet":1,"kind":"ack"}"#, json_errors)
+}
+
+fn history_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = "comet-core history --terminal T [--query Q] [--limit N]";
+    let (opts, _) = options(args, &["--terminal", "--query", "--limit"], &[])?;
+    let mut terminal = None;
+    let mut query = String::new();
+    let mut limit = 80usize;
+    for (k, v) in opts {
+        if k == "--terminal" {
+            terminal = Some(v);
+        } else if k == "--query" {
+            query = v;
+        } else if k == "--limit" {
+            limit = v.parse().unwrap_or(80);
+        }
+    }
+    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let req = Request::History { terminal, query, limit };
+    let ans = proto::ask(&Paths::from_env().sock(), &req, Duration::from_secs(5))?;
+    print_answer(&ans, json_errors)
+}
+
+fn files_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let (opts, _) = options(args, &["--cwd", "--query", "--limit"], &[])?;
+    let mut cwd = std::env::current_dir()
+        .ok()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| ".".to_string());
+    let mut query = String::new();
+    let mut limit = 80usize;
+    for (k, v) in opts {
+        if k == "--cwd" && !v.is_empty() {
+            cwd = v;
+        } else if k == "--query" {
+            query = v;
+        } else if k == "--limit" {
+            limit = v.parse().unwrap_or(80);
+        }
+    }
+    let items = comet_core::blocks::search_files(&cwd, &query, limit);
+    let ans = json!({"comet": 1, "kind": "files", "cwd": cwd, "items": items}).to_string();
+    print_answer(&ans, json_errors)
+}
+
+fn signal_cmd(args: &[String], _json_errors: bool) -> Result<()> {
+    let usage = "comet-core signal --pid PID --start MS --sig int|term|kill";
+    let (opts, _) = options(args, &["--pid", "--start", "--sig"], &[])?;
+    let (mut pid, mut start, mut sig_s) = (None, None, "int".to_string());
+    for (k, v) in opts {
+        match k.as_str() {
+            "--pid" => pid = Some(v.parse::<i32>().map_err(|_| Error::new(Code::BadArgs, "--pid wants an integer"))?),
+            "--start" => start = Some(v.parse::<i64>().map_err(|_| Error::new(Code::BadArgs, "--start wants ms"))?),
+            "--sig" => sig_s = v,
+            _ => {}
+        }
+    }
+    let pid = pid.ok_or_else(|| Error::new(Code::BadArgs, "--pid is required").help(usage))?;
+    let start = start.ok_or_else(|| Error::new(Code::BadArgs, "--start is required").help(usage))?;
+    let sig = match sig_s.as_str() {
+        "int" | "INT" | "sigint" => 2,
+        "term" | "TERM" | "sigterm" => 15,
+        "kill" | "KILL" | "sigkill" => 9,
+        other => return Err(Error::new(Code::BadArgs, format!("unknown signal: {other}")).help(usage)),
+    };
+    comet_core::sys::signal_verified(pid, start, sig)?;
+    println!("{}", json!({"comet": 1, "kind": "signal", "ok": true, "pid": pid, "sig": sig_s}));
+    Ok(())
 }
 
 fn serve_cmd(args: &[String]) -> Result<()> {

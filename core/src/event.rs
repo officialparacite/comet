@@ -7,9 +7,18 @@
 use crate::err::{Code, Error, Result};
 use crate::time;
 use serde::de::{self, IgnoredAny, MapAccess, Visitor};
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::borrow::Cow;
 use std::fmt;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NetKind {
+    Listen,
+    Connect,
+    BindFail,
+    ConnectFail,
+}
 
 /// The one schema this engine reads (macOS 26.7's eslogger).
 pub const SCHEMA: i64 = 1;
@@ -129,7 +138,11 @@ pub enum What {
     /// ENG-2C4: they were only counted).
     Run { path: String, node: Node },
     Fork { child: Proc },
-    Exit,
+    Exit { code: Option<i32>, signal: Option<i32> },
+    /// A file operation refused by the kernel (Linux's `F` line).
+    Refused { op: char, errno: i32, path: String },
+    /// A network event (listen/connect/bind-fail) from /proc or eBPF.
+    Net { kind: NetKind, proto: String, addr: String, port: u16, errno: Option<i32> },
     /// A kind comet doesn't use (eslogger's name for it).
     Other(String),
 }
@@ -156,7 +169,9 @@ impl What {
             What::Exec { .. } => "exec",
             What::Run { .. } => "run",
             What::Fork { .. } => "fork",
-            What::Exit => "exit",
+            What::Exit { .. } => "exit",
+            What::Refused { .. } => "refused",
+            What::Net { .. } => "net",
             What::Other(k) => k,
         }
     }
@@ -214,7 +229,7 @@ pub fn parse(line: &[u8]) -> Result<Event> {
             What::Exec { exe, args: x.args.into_iter().map(Cow::into_owned).collect(), given, real, script, argc: None }
         }
         RawBody::Fork(f) => What::Fork { child: proc_of(Some(f.child))? },
-        RawBody::Exit => What::Exit,
+        RawBody::Exit => What::Exit { code: None, signal: None },
         RawBody::Other(kind) => What::Other(kind),
         RawBody::Missing => return Err(Error::new(Code::BadEvents, "a line without its event")),
     };

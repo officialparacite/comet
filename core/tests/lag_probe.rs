@@ -100,7 +100,7 @@ fn what_the_engine_waits_on_in_the_mac_recordings() {
                     What::Fork { child } => {
                         al.insert(child.pid);
                     }
-                    What::Exit => {
+                    What::Exit { .. } => {
                         al.remove(&e.proc.pid);
                     }
                     _ => {}

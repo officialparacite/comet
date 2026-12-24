@@ -961,10 +961,10 @@ impl Reader {
             Cut(&'a [u8]),
             Mode(u32, &'a [u8]),
             Owner(&'a [u8]),
-            Refused,
+            Refused(char, i32, &'a [u8]),
             Forked(i32, i64, i32),
             Ran(u64, &'a [u8], u64, u64, Vec<u8>),
-            Ended,
+            Ended(i32),
             Closed(bool, &'a [u8]),
             Listed(&'a [u8]),
             Looked(u32, &'a [u8]),
@@ -1043,10 +1043,10 @@ impl Reader {
                     return Err(E::Bad("a refusal's operation isn't a letter"));
                 }
                 c.sp()?;
-                c.int()?;
+                let ret = i32::try_from(c.int()?).unwrap_or(-1);
                 c.sp()?;
-                c.string()?;
-                Body::Refused
+                let path = c.string()?;
+                Body::Refused(op as char, ret, path)
             }
             b'f' => {
                 c.sp()?;
@@ -1074,8 +1074,8 @@ impl Reader {
             }
             b'e' => {
                 c.sp()?;
-                c.int()?;
-                Body::Ended
+                let code = i32::try_from(c.int()?).unwrap_or(0);
+                Body::Ended(code)
             }
             b'C' => {
                 c.sp()?;
@@ -1213,7 +1213,12 @@ impl Reader {
                     give(self, What::SetOwner { path, node: Node::Unknown });
                 }
             }
-            Body::Refused => self.counts.refused += 1,
+            Body::Refused(op, ret, p) => {
+                self.counts.refused += 1;
+                if let Some(path) = self.got_path(p, false).or_else(|| self.walked(p)) {
+                    give(self, What::Refused { op, errno: ret.abs(), path });
+                }
+            }
             Body::Forked(child, cstart, cppid) => {
                 let exe = proc.exe.clone();
                 sh.keep((child, cstart), exe.clone());
@@ -1244,9 +1249,14 @@ impl Reader {
                 sh.keep(key, exe.clone());
                 give(self, What::Exec { exe, args: list, given, real, script: None, argc: Some(argc as usize) });
             }
-            Body::Ended => {
+            Body::Ended(raw) => {
                 sh.ended(key, t);
-                give(self, What::Exit);
+                let (code, signal) = if (raw & 0x7f) != 0 {
+                    (None, Some(raw & 0x7f))
+                } else {
+                    (Some((raw >> 8) & 0xff), None)
+                };
+                give(self, What::Exit { code, signal });
             }
             Body::Closed(changed, p) => {
                 // A file deleted while open: its name, path()'s ` (deleted)` off.
@@ -1504,9 +1514,10 @@ mod tests {
                 What::Truncate { path: st("/a"), node: Node::Unknown },
                 What::SetMode { path: st("/a"), node: Node::File },
                 What::SetOwner { path: st("/a"), node: Node::Unknown },
+                What::Refused { op: 'u', errno: 2, path: st("/zz") },
                 What::Fork { child },
                 What::Exec { exe: st("/usr/bin/ls"), args: vec![st("ls"), st("-l")], given: None, real: Some(st("/usr/bin/ls")), script: None, argc: Some(2) },
-                What::Exit,
+                What::Exit { code: Some(0), signal: None },
                 What::Close { path: st("/a"), modified: true, node: Node::File },
                 What::Readdir { path: st("/d") },
                 What::Stat { path: st("/d"), node: Node::Folder },
@@ -1516,9 +1527,9 @@ mod tests {
         );
         assert_eq!((r.counts.refused, r.counts.exec_opens, r.counts.lines, r.counts.bad, r.counts.missed), (1, 1, 17, 0, 0));
         // The reader's own numbers, one an event.
-        assert_eq!(ev.iter().map(|e| e.seq).collect::<Vec<_>>(), (1..=17).collect::<Vec<u64>>());
+        assert_eq!(ev.iter().map(|e| e.seq).collect::<Vec<_>>(), (1..=18).collect::<Vec<u64>>());
         // After its exec, the process runs ls.
-        assert_eq!(ev[12].proc.exe, "/usr/bin/ls");
+        assert_eq!(ev[13].proc.exe, "/usr/bin/ls");
     }
 
     #[test]

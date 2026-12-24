@@ -281,6 +281,236 @@ pub fn proc_info(_pid: i32) -> Option<ProcInfo> {
     None
 }
 
+// ---------------------------------------------------------------- Linux /proc sampler & safe signaling
+
+#[derive(Debug, Clone)]
+pub struct ProcSample {
+    pub state: char,
+    pub cpu_ticks: u64,
+    pub rss_mb: u32,
+    pub wchan: String,
+    pub wait_label: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SocketSnap {
+    pub kind: crate::event::NetKind,
+    pub proto: &'static str,
+    pub addr: String,
+    pub port: u16,
+}
+
+/// Classify a Linux kernel `wchan` + `/proc/<pid>/stat` state char into a short label.
+pub fn classify_wait(state: char, wchan: &str, has_net: bool) -> &'static str {
+    if state == 'R' {
+        return "cpu";
+    }
+    if state == 'D' || wchan.contains("io_schedule") || wchan.contains("folio_wait") || wchan.contains("blk_") {
+        return "disk io";
+    }
+    if wchan.contains("tcp_") || wchan.contains("sk_wait") || wchan.contains("inet_") || wchan.contains("unix_stream") {
+        return "net wait";
+    }
+    if wchan.contains("n_tty_read") {
+        return "tty input";
+    }
+    if wchan.contains("pipe_") {
+        return "pipe wait";
+    }
+    if wchan.contains("futex") {
+        return "lock wait";
+    }
+    if wchan.contains("do_wait") {
+        return "child wait";
+    }
+    if wchan.contains("ep_poll") || wchan.contains("do_sys_poll") || wchan.contains("do_select") {
+        return if has_net { "net wait" } else { "poll" };
+    }
+    "sleeping"
+}
+
+/// Decode a Linux `/proc/net/tcp{,6}` hex address:port field (`0100007F:1F90`).
+#[cfg(any(target_os = "linux", test))]
+fn decode_proc_addr(field: &str, v6: bool) -> Option<(String, u16)> {
+    let (ip_hex, port_hex) = field.split_once(':')?;
+    let port = u16::from_str_radix(port_hex, 16).ok()?;
+    if !v6 && ip_hex.len() == 8 {
+        let v = u32::from_str_radix(ip_hex, 16).ok()?;
+        let [a, b, c, d] = v.to_le_bytes();
+        return Some((format!("{a}.{b}.{c}.{d}"), port));
+    }
+    if v6 && ip_hex.len() == 32 {
+        // IPv4-mapped IPv6 (`0000000000000000FFFF0000xxxxxxxx`)
+        let raw: [u8; 16] = {
+            let mut out = [0u8; 16];
+            for word in 0..4 {
+                let w = u32::from_str_radix(&ip_hex[word * 8..word * 8 + 8], 16).ok()?;
+                let bytes = w.to_le_bytes();
+                out[word * 4..word * 4 + 4].copy_from_slice(&bytes);
+            }
+            out
+        };
+        if raw[..10].iter().all(|&b| b == 0) && raw[10] == 0xff && raw[11] == 0xff {
+            return Some((format!("{}.{}.{}.{}", raw[12], raw[13], raw[14], raw[15]), port));
+        }
+        let ip = std::net::Ipv6Addr::from(raw);
+        return Some((ip.to_string(), port));
+    }
+    None
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_proc_net_tcp(text: &str, proto: &'static str, v6: bool, out: &mut HashMap<u64, SocketSnap>) {
+    for line in text.lines().skip(1) {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() < 10 {
+            continue;
+        }
+        let Ok(inode) = cols[9].parse::<u64>() else { continue };
+        if inode == 0 {
+            continue;
+        }
+        let state = cols[3];
+        if state == "0A" {
+            // LISTEN: local address:port
+            if let Some((addr, port)) = decode_proc_addr(cols[1], v6) {
+                out.insert(inode, SocketSnap { kind: crate::event::NetKind::Listen, proto, addr, port });
+            }
+        } else if state == "01" || state == "02" {
+            // ESTABLISHED / SYN_SENT: remote address:port
+            if let Some((addr, port)) = decode_proc_addr(cols[2], v6) {
+                out.insert(inode, SocketSnap { kind: crate::event::NetKind::Connect, proto, addr, port });
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn sample_linux_proc(pid: i32) -> Option<ProcSample> {
+    if pid <= 0 {
+        return None;
+    }
+    let dir = format!("/proc/{pid}");
+    let stat = std::fs::read(format!("{dir}/stat")).ok()?;
+    let end = stat.iter().rposition(|&c| c == b')')?;
+    let rest = std::str::from_utf8(stat.get(end + 1..)?).ok()?;
+    let fields: Vec<&str> = rest.split_whitespace().collect();
+    let state = fields.first()?.chars().next()?;
+    let utime: u64 = fields.get(11)?.parse().ok()?;
+    let stime: u64 = fields.get(12)?.parse().ok()?;
+    let rss_kb: u64 = std::fs::read_to_string(format!("{dir}/status"))
+        .ok()
+        .and_then(|s| s.lines().find_map(|l| l.strip_prefix("VmRSS:"))?.split_whitespace().next()?.parse().ok())
+        .unwrap_or(0);
+    let wchan = std::fs::read_to_string(format!("{dir}/wchan")).map(|s| s.trim().to_string()).unwrap_or_default();
+    let wait_label = classify_wait(state, &wchan, false);
+    Some(ProcSample { state, cpu_ticks: utime.saturating_add(stime), rss_mb: (rss_kb / 1024) as u32, wchan, wait_label })
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn sample_linux_proc(_pid: i32) -> Option<ProcSample> {
+    None
+}
+
+#[cfg(target_os = "linux")]
+pub fn sample_linux_sockets(pids: &[i32]) -> HashMap<i32, Vec<SocketSnap>> {
+    let mut by_inode = HashMap::new();
+    if let Ok(t) = std::fs::read_to_string("/proc/net/tcp") {
+        parse_proc_net_tcp(&t, "tcp", false, &mut by_inode);
+    }
+    if let Ok(t) = std::fs::read_to_string("/proc/net/tcp6") {
+        parse_proc_net_tcp(&t, "tcp6", true, &mut by_inode);
+    }
+    let mut out = HashMap::new();
+    if by_inode.is_empty() {
+        return out;
+    }
+    for &pid in pids.iter().take(64) {
+        let Ok(entries) = std::fs::read_dir(format!("/proc/{pid}/fd")) else { continue };
+        let mut found = Vec::new();
+        for entry in entries.flatten().take(128) {
+            let Ok(target) = std::fs::read_link(entry.path()) else { continue };
+            let Some(s) = target.to_str() else { continue };
+            let Some(ino_s) = s.strip_prefix("socket:[").and_then(|r| r.strip_suffix(']')) else { continue };
+            let Ok(ino) = ino_s.parse::<u64>() else { continue };
+            if let Some(snap) = by_inode.get(&ino) {
+                if !found.contains(snap) {
+                    found.push(snap.clone());
+                }
+            }
+        }
+        if !found.is_empty() {
+            out.insert(pid, found);
+        }
+    }
+    out
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn sample_linux_sockets(_pids: &[i32]) -> HashMap<i32, Vec<SocketSnap>> {
+    HashMap::new()
+}
+
+/// Clock ticks per second (Linux).
+#[cfg(target_os = "linux")]
+pub fn clk_tck() -> u64 {
+    extern "C" {
+        fn sysconf(name: i32) -> std::ffi::c_long;
+    }
+    const SC_CLK_TCK: i32 = 2;
+    // SAFETY: sysconf reads a static kernel parameter.
+    let hz = unsafe { sysconf(SC_CLK_TCK) };
+    if hz > 0 { hz as u64 } else { 100 }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn clk_tck() -> u64 {
+    100
+}
+
+/// Send `sig` to `pid` only after verifying its boot-time start timestamp and owner UID.
+#[cfg(target_os = "linux")]
+pub fn signal_verified(pid: i32, start_boot_ms: i64, sig: i32) -> crate::err::Result<()> {
+    use crate::err::{Code, Error};
+    if pid <= 1 || start_boot_ms <= 0 {
+        return Err(Error::new(Code::BadArgs, "pid and positive start time are required to signal safely"));
+    }
+    let dir = format!("/proc/{pid}");
+    let stat = std::fs::read(format!("{dir}/stat")).map_err(|_| Error::new(Code::BadArgs, format!("process {pid} is no longer running")))?;
+    let end = stat.iter().rposition(|&c| c == b')').ok_or_else(|| Error::new(Code::Io, "bad /proc/pid/stat"))?;
+    let rest = std::str::from_utf8(stat.get(end + 1..).unwrap_or_default()).map_err(|_| Error::new(Code::Io, "non-utf8 /proc/pid/stat"))?;
+    let fields: Vec<&str> = rest.split_whitespace().collect();
+    let ticks: i64 = fields.get(19).and_then(|s| s.parse().ok()).ok_or_else(|| Error::new(Code::Io, "missing starttime in /proc/pid/stat"))?;
+    let hz = clk_tck() as i64;
+    let actual_ms = ticks.saturating_mul(1000) / hz.max(1);
+    if (actual_ms - start_boot_ms).abs() > 250 {
+        return Err(Error::new(Code::BadArgs, format!("pid {pid} was recycled (start mismatch: expected {start_boot_ms}ms, got {actual_ms}ms)")));
+    }
+    let status = std::fs::read_to_string(format!("{dir}/status")).map_err(|_| Error::new(Code::BadArgs, format!("process {pid} exited")))?;
+    let ruid: u32 = status
+        .lines()
+        .find_map(|l| l.strip_prefix("Uid:"))
+        .and_then(|v| v.split_whitespace().next())
+        .and_then(|v| v.parse().ok())
+        .ok_or_else(|| Error::new(Code::Io, "missing Uid in /proc/pid/status"))?;
+    let me = crate::paths::current_uid();
+    if ruid != me {
+        return Err(Error::new(Code::BadArgs, format!("refusing to signal pid {pid}: owned by uid {ruid}, not {me}")));
+    }
+    // SAFETY: verified exact pid/start/uid belonging to the caller.
+    let rc = unsafe { kill(pid, sig) };
+    if rc == 0 {
+        Ok(())
+    } else {
+        Err(Error::new(Code::Io, format!("kill({pid}, {sig}) failed: {}", std::io::Error::last_os_error())))
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn signal_verified(_pid: i32, _start_boot_ms: i64, _sig: i32) -> crate::err::Result<()> {
+    Err(crate::err::Error::new(crate::err::Code::BadArgs, "verified signal is Linux-only"))
+}
+
 /// How long a process read is kept, and how many are kept at most.
 pub const TREE_KEEP: std::time::Duration = std::time::Duration::from_secs(1);
 pub const TREE_MOST: usize = 4_096;
@@ -907,6 +1137,32 @@ mod clock_tests {
             let raw: Vec<i64> = s.iter().map(|&(m, t)| t - m as i64).collect();
             assert!(raw.iter().max().unwrap() - raw.iter().min().unwrap() > 100_000_000, "{name}");
         }
+    }
+
+    #[test]
+    fn linux_wait_and_socket_helpers() {
+        assert_eq!(classify_wait('R', "0", false), "cpu");
+        assert_eq!(classify_wait('D', "folio_wait_bit_common", false), "disk io");
+        assert_eq!(classify_wait('S', "n_tty_read", false), "tty input");
+        assert_eq!(classify_wait('S', "pipe_read", false), "pipe wait");
+        assert_eq!(classify_wait('S', "futex_wait_queue", false), "lock wait");
+        assert_eq!(classify_wait('S', "do_wait", false), "child wait");
+        assert_eq!(classify_wait('S', "tcp_recvmsg", false), "net wait");
+        assert_eq!(classify_wait('S', "ep_poll", false), "poll");
+        assert_eq!(classify_wait('S', "ep_poll", true), "net wait");
+
+        assert_eq!(decode_proc_addr("0100007F:1F90", false), Some(("127.0.0.1".into(), 8080)));
+        assert_eq!(decode_proc_addr("0000000000000000FFFF00000100007F:223D", true), Some(("127.0.0.1".into(), 8765)));
+
+        let sample = "\
+  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 00000000:223D 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 12345 1 0 100 0 0 10 0
+   1: 0100007F:C350 0100007F:01BB 01 00000000:00000000 00:00000000 00000000  1000        0 67890 1 0 100 0 0 10 0
+";
+        let mut map = HashMap::new();
+        parse_proc_net_tcp(sample, "tcp", false, &mut map);
+        assert_eq!(map.get(&12345), Some(&SocketSnap { kind: crate::event::NetKind::Listen, proto: "tcp", addr: "0.0.0.0".into(), port: 8765 }));
+        assert_eq!(map.get(&67890), Some(&SocketSnap { kind: crate::event::NetKind::Connect, proto: "tcp", addr: "127.0.0.1".into(), port: 443 }));
     }
 
     #[test]

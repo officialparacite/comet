@@ -18,6 +18,15 @@ use std::collections::HashMap;
 pub type Pidx = usize;
 
 #[derive(Debug, Clone)]
+pub struct LiveState {
+    pub state: &'static str,
+    pub cpu: u16,
+    pub rss_mb: u32,
+    pub prev_ticks: u64,
+    pub prev_ns: i64,
+}
+
+#[derive(Debug, Clone)]
 pub struct Process {
     pub pid: i32,
     /// Start time, nanoseconds since 1970.
@@ -64,6 +73,11 @@ pub struct Process {
     pub given: Option<String>,
     pub real: Option<String>,
     pub script: Option<String>,
+    /// Exit status and signal from Linux `e CODE` (None while running or unknown).
+    pub exit_code: Option<i32>,
+    pub signal: Option<i32>,
+    /// Live /proc diagnostic snapshot (CPU%, RSS MB, wait state label).
+    pub live: Option<LiveState>,
 }
 
 #[derive(Debug, Default)]
@@ -254,6 +268,9 @@ impl Procs {
             given: None,
             real: p.exe.starts_with('/').then(|| p.exe.clone()),
             script: None,
+            exit_code: None,
+            signal: None,
+            live: None,
         };
         if i == self.list.len() {
             self.list.push(process);
@@ -358,10 +375,45 @@ impl Procs {
     }
 
     pub fn exit(&mut self, i: Pidx, time: i64) {
+        self.exit_with(i, time, None, None);
+    }
+
+    pub fn exit_with(&mut self, i: Pidx, time: i64, code: Option<i32>, signal: Option<i32>) {
         let p = &mut self.list[i];
         if p.ended.is_none() {
             p.ended = Some(time);
+            p.exit_code = code;
+            p.signal = signal;
         }
+    }
+
+    /// Apply a Linux `/proc` sample with quantization hysteresis so steady processes
+    /// never spam `seq` updates. Returns true only on a meaningful visible change.
+    pub fn apply_sample(&mut self, i: Pidx, s: &crate::sys::ProcSample, has_net: bool, now_ns: i64, clk_tck: u64) -> bool {
+        let p = &mut self.list[i];
+        if p.free || p.ended.is_some() {
+            return false;
+        }
+        let label = crate::sys::classify_wait(s.state, &s.wchan, has_net);
+        let (cpu, changed) = match p.live.as_ref() {
+            None => {
+                let st = LiveState { state: label, cpu: 0, rss_mb: s.rss_mb, prev_ticks: s.cpu_ticks, prev_ns: now_ns };
+                p.live = Some(st);
+                (0, true)
+            }
+            Some(prev) => {
+                let dt_s = (now_ns - prev.prev_ns).max(1) as f64 / 1_000_000_000.0;
+                let dticks = s.cpu_ticks.saturating_sub(prev.prev_ticks) as f64;
+                let cpu_pct = ((dticks / clk_tck.max(1) as f64) / dt_s * 100.0).clamp(0.0, 6400.0) as u16;
+                let state_chg = prev.state != label;
+                let cpu_chg = (prev.cpu == 0) != (cpu_pct == 0) || prev.cpu.abs_diff(cpu_pct) >= 10;
+                let rss_chg = prev.rss_mb.abs_diff(s.rss_mb) >= 8;
+                p.live = Some(LiveState { state: label, cpu: cpu_pct, rss_mb: s.rss_mb, prev_ticks: s.cpu_ticks, prev_ns: now_ns });
+                (cpu_pct, state_chg || cpu_chg || rss_chg)
+            }
+        };
+        let _ = cpu;
+        changed
     }
 
     /// Is `i` running at `now`, or ended no longer than `keep` before it?

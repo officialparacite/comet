@@ -80,7 +80,7 @@ impl S {
         self.at(ms, p.clone(), What::Exec { exe: exe.into(), args: args.iter().map(|a| a.to_string()).collect(), given: None, real: None, script: None, argc: None });
     }
     pub(crate) fn exit(&mut self, ms: i64, p: &Proc) {
-        self.at(ms, p.clone(), What::Exit);
+        self.at(ms, p.clone(), What::Exit { code: Some(0), signal: None });
     }
     pub(crate) fn pic(&mut self, ms: i64) -> Value {
         self.pic_unfolded(ms, &[])

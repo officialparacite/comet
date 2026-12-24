@@ -430,6 +430,19 @@ struct ExecWaiting {
     reply: Sender<String>,
 }
 
+/// A `blocks` call waiting for a newer Command Block `seq`.
+struct BlockWaiting {
+    terminal: String,
+    after: Option<u64>,
+    deadline: Instant,
+    width: u32,
+    height: u32,
+    scroll_y: i32,
+    tabs: HashMap<u64, String>,
+    agent: bool,
+    reply: Sender<String>,
+}
+
 /// An `execs` answer lists at most this many, the newest.
 pub const EXECS_LISTED: usize = 100;
 /// comet's watcher counts as running while an event came this lately
@@ -603,6 +616,9 @@ struct Server {
     listing_logged: HashMap<String, String>,
     waiting: Vec<Waiting>,
     waiting_execs: Vec<ExecWaiting>,
+    waiting_blocks: Vec<BlockWaiting>,
+    blocks: crate::blocks::BlocksStore,
+    sampled: Instant,
     probing: Vec<Probing>,
     settings_stamp: Stamp,
     always_stamp: Stamp,
@@ -830,6 +846,9 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         listing_logged: HashMap::new(),
         waiting: Vec::new(),
         waiting_execs: Vec::new(),
+        waiting_blocks: Vec::new(),
+        blocks: crate::blocks::BlocksStore::new(),
+        sampled: now,
         probing: Vec::new(),
         settings_stamp: Stamp(None, None),
         always_stamp: Stamp(None, None),
@@ -1027,6 +1046,7 @@ fn answer(stream: UnixStream, asks: Sender<Msg>, wake: SyncSender<Msg>) {
                 let limit = match &req {
                     Request::Next { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT)) + Duration::from_secs(45),
                     Request::Execs { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT)) + Duration::from_secs(10),
+                    Request::Blocks { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT)) + Duration::from_secs(10),
                     Request::Probe { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, 30.0)) + Duration::from_secs(10),
                     _ => Duration::from_secs(10),
                 };
@@ -1541,6 +1561,88 @@ impl Server {
                 let _ = reply.send(self.track(&space, terminal.as_deref(), on).unwrap_or_else(|e| e.json()).to_string());
             }
             Request::Ls { path, space } => self.ls(path, space, reply),
+            Request::TermStart { terminal, cmd, cwd, branch, at } => {
+                let (id, quiet) = self.blocks.on_start(&terminal, cmd, cwd, branch, at);
+                let _ = reply.send(json!({"comet": 1, "kind": "ack", "id": id, "quiet": quiet}).to_string());
+                self.answer_blocks(now);
+            }
+            Request::TermChunk { terminal, data_b64 } => {
+                let bytes = crate::shell::b64_decode_bytes(&data_b64);
+                self.blocks.on_chunk(&terminal, &bytes, crate::time::ms(now_ns()));
+                let _ = reply.send(json!({"comet": 1, "kind": "ack", "quiet": self.blocks.is_quiet(&terminal)}).to_string());
+                self.answer_blocks(now);
+            }
+            Request::TermDone { terminal, exit_code, at } => {
+                let quiet = self.blocks.on_done(&terminal, exit_code, at);
+                let _ = reply.send(json!({"comet": 1, "kind": "ack", "quiet": quiet}).to_string());
+                self.answer_blocks(now);
+            }
+            Request::TermMode { terminal, alt_screen, raw_input, no_echo, cwd } => {
+                let quiet = self.blocks.on_mode(&terminal, alt_screen, raw_input, no_echo, cwd, crate::time::ms(now_ns()));
+                let _ = reply.send(json!({"comet": 1, "kind": "ack", "quiet": quiet}).to_string());
+                self.answer_blocks(now);
+            }
+            Request::TermSuggest { terminal, items, selected, completed_line } => {
+                let quiet = self.blocks.set_suggestions(&terminal, items, selected, completed_line, crate::time::ms(now_ns()));
+                let _ = reply.send(json!({"comet": 1, "kind": "ack", "quiet": quiet}).to_string());
+                self.answer_blocks(now);
+            }
+            Request::PromptMode { terminal, quiet } => {
+                let seq = self.blocks.set_quiet(&terminal, quiet, crate::time::ms(now_ns()));
+                let _ = reply.send(json!({"comet": 1, "kind": "prompt_mode", "terminal": terminal, "quiet": quiet, "seq": seq}).to_string());
+                self.answer_blocks(now);
+            }
+            Request::ClearBlocks { terminal } => {
+                self.blocks.clear(&terminal, crate::time::ms(now_ns()));
+                let _ = reply.send(json!({"comet": 1, "kind": "ack"}).to_string());
+                self.answer_blocks(now);
+            }
+            Request::BlockOutput { terminal, id } => {
+                match self.blocks.export_block_output(&terminal, id) {
+                    Some((text, running)) => {
+                        let dir = std::env::var_os("XDG_RUNTIME_DIR")
+                            .filter(|v| !v.is_empty())
+                            .map(|v| std::path::PathBuf::from(v).join("comet-shell"))
+                            .unwrap_or_else(|| self.paths.state.join("shell"));
+                        let _ = std::fs::create_dir_all(&dir);
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+                        }
+                        let path = dir.join(format!("block-{id}.txt"));
+                        let ok = std::fs::write(&path, text.as_bytes()).is_ok();
+                        #[cfg(unix)]
+                        if ok {
+                            use std::os::unix::fs::PermissionsExt;
+                            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+                        }
+                        if ok {
+                            let _ = reply.send(json!({
+                                "comet": 1,
+                                "kind": "block_output",
+                                "path": path.to_string_lossy(),
+                                "running": running
+                            }).to_string());
+                        } else {
+                            let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "failed to write output"}).to_string());
+                        }
+                    }
+                    None => {
+                        let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "block not found"}).to_string());
+                    }
+                }
+            }
+            Request::History { terminal, query, limit } => {
+                let items = self.blocks.search_history(&terminal, &query, limit);
+                let _ = reply.send(json!({"comet": 1, "kind": "history", "items": items}).to_string());
+            }
+            Request::Blocks { terminal, space: _, after, wait, width, height, scroll_y, tabs, agent } => {
+                let deadline = now + Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
+                self.blocks.touch_view(&terminal, crate::time::ms(now_ns()));
+                self.waiting_blocks.push(BlockWaiting { terminal, after, deadline, width, height, scroll_y, tabs, agent, reply });
+                self.answer_blocks(now);
+            }
             Request::Probe { kind, wait, pid } if kind == "all" && pid.is_some() && paths::linux_watcher() => {
                 // The self-test: every installed watcher wanted meanwhile,
                 // answered SELFTEST_AFTER after the last one's events became
@@ -1731,6 +1833,7 @@ impl Server {
             // up again, design item 22.)
             self.folders.saw(&e.what);
             self.engine.take(e);
+            self.correlate_block(e);
         }
         self.taken += ready.len() as u64;
         // On the lag's clock, which is never set: no newest time is ever
@@ -1781,8 +1884,13 @@ impl Server {
         // The lag's side of the badge's line, looked at every step (LAG_RISE
         // counts the looks: LagLine::see).
         self.lag_seen(now);
+        if now.duration_since(self.sampled) >= Duration::from_millis(500) {
+            self.sampled = now;
+            self.sample_linux_live(wall);
+        }
         self.answer_waiting(now);
         self.answer_execs(now);
+        self.answer_blocks(now);
         self.answer_probes(now);
         self.close_vanished();
         self.answer_openings(now);
@@ -2011,6 +2119,135 @@ impl Server {
             let answer = json!({"comet": 1, "kind": "execs", "seq": newest, "run": self.engine.run, "at": crate::time::ms(wall), "watching": why.is_none(), "why": why,
                                 "execs": list, "skipped": skipped});
             let _ = w.reply.send(answer.to_string());
+        }
+    }
+
+    fn correlate_block(&mut self, e: &crate::event::Event) {
+        let Some(pidx) = self.engine.procs.find(e.proc.pid, e.proc.start) else { return };
+        let pr = &self.engine.procs.list[pidx];
+        let Some(ti) = pr.terminal else { return };
+        let Some(term) = self.engine.herdr.terminals.get(ti) else { return };
+        let addr = term.address.clone();
+        let ms = crate::time::ms(e.time);
+        match &e.what {
+            crate::event::What::Refused { op, errno, path } => {
+                self.blocks.attach_refusal(&addr, path, *op, *errno, ms);
+            }
+            crate::event::What::Write { path, .. } | crate::event::What::Truncate { path, .. } => {
+                self.blocks.attach_file(&addr, path, "write", None, ms);
+            }
+            crate::event::What::Create { path, .. } => {
+                self.blocks.attach_file(&addr, path, "new", None, ms);
+            }
+            crate::event::What::Unlink { path, .. } => {
+                self.blocks.attach_file(&addr, path, "gone", None, ms);
+            }
+            crate::event::What::Rename { to, .. } => {
+                self.blocks.attach_file(&addr, to, "write", None, ms);
+            }
+            crate::event::What::Open { path, write: true, .. } => {
+                self.blocks.attach_file(&addr, path, "write", None, ms);
+            }
+            crate::event::What::Open { path, write: false, .. } => {
+                self.blocks.attach_file(&addr, path, "read", None, ms);
+            }
+            crate::event::What::Exit { code, signal } => {
+                let start_ms = crate::time::ms(pr.start);
+                self.blocks.attach_proc(
+                    &addr,
+                    crate::blocks::BlockProc {
+                        pid: pr.pid,
+                        start_ms,
+                        name: pr.name.clone(),
+                        running: false,
+                        exit_code: *code,
+                        signal: *signal,
+                        state: None,
+                        cpu: 0,
+                        rss_mb: 0,
+                    },
+                    ms,
+                );
+            }
+            _ => {}
+        }
+    }
+
+    fn sample_linux_live(&mut self, wall: i64) {
+        let mut active: Vec<(usize, i32, String)> = Vec::new();
+        for (i, pr) in self.engine.procs.list.iter().enumerate() {
+            if pr.free || pr.ended.is_some() || pr.root {
+                continue;
+            }
+            let Some(ti) = pr.terminal else { continue };
+            let Some(term) = self.engine.herdr.terminals.get(ti) else { continue };
+            if term.gone {
+                continue;
+            }
+            active.push((i, pr.pid, term.address.clone()));
+            if active.len() >= 64 {
+                break;
+            }
+        }
+        if active.is_empty() {
+            return;
+        }
+        let pids: Vec<i32> = active.iter().map(|a| a.1).collect();
+        let sockets = crate::sys::sample_linux_sockets(&pids);
+        let hz = crate::sys::clk_tck();
+        let ms = crate::time::ms(wall);
+        for (i, pid, addr) in active {
+            let Some(sample) = crate::sys::sample_linux_proc(pid) else { continue };
+            let sock_list = sockets.get(&pid);
+            let has_net = sock_list.is_some_and(|v| !v.is_empty());
+            let changed = self.engine.procs.apply_sample(i, &sample, has_net, wall, hz);
+            if let Some(socks) = sock_list {
+                for s in socks {
+                    let kind = match s.kind {
+                        crate::event::NetKind::Listen => "listen",
+                        crate::event::NetKind::Connect => "connect",
+                        crate::event::NetKind::BindFail => "bind_fail",
+                        crate::event::NetKind::ConnectFail => "connect_fail",
+                    };
+                    self.blocks.attach_net(&addr, crate::blocks::BlockNet { kind, addr: s.addr.clone(), port: s.port, proto: s.proto.to_string() }, ms);
+                }
+            }
+            if changed {
+                let pr = &self.engine.procs.list[i];
+                let live = pr.live.as_ref();
+                self.blocks.attach_proc(
+                    &addr,
+                    crate::blocks::BlockProc {
+                        pid: pr.pid,
+                        start_ms: crate::time::ms(pr.start),
+                        name: pr.name.clone(),
+                        running: true,
+                        exit_code: None,
+                        signal: None,
+                        state: live.map(|l| l.state.to_string()),
+                        cpu: live.map(|l| l.cpu).unwrap_or(0),
+                        rss_mb: live.map(|l| l.rss_mb).unwrap_or(0),
+                    },
+                    ms,
+                );
+            }
+        }
+    }
+
+    fn answer_blocks(&mut self, now: Instant) {
+        if self.waiting_blocks.is_empty() {
+            return;
+        }
+        let now_ms = crate::time::ms(now_ns());
+        for w in std::mem::take(&mut self.waiting_blocks) {
+            let cur_seq = self.blocks.seq_of(&w.terminal);
+            if w.after == Some(cur_seq) && now < w.deadline {
+                self.waiting_blocks.push(w);
+                continue;
+            }
+            self.blocks.touch_view(&w.terminal, now_ms);
+            let frame = self.blocks.render_view(&w.terminal, w.agent, w.width, w.height, w.scroll_y, &w.tabs, now_ms);
+            let _ = w.reply.send(serde_json::to_string(&frame).unwrap_or_default());
         }
     }
 

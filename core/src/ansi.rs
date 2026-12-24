@@ -1,0 +1,301 @@
+//! Pure Rust SGR ANSI output parser for Comet Terminal.
+//!
+//! Converts raw terminal bytes (including ANSI colors, bold/dim/italic, `\r`
+//! progress-bar overwrites, and non-SGR escape sequences) into compact,
+//! bounded `StyledLine` records ready for Herdr JS to paint directly.
+use serde::Serialize;
+
+pub const MAX_LINE_CHARS: usize = 512;
+
+fn no(b: &bool) -> bool {
+    !*b
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct Span {
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fg: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bg: Option<String>,
+    #[serde(skip_serializing_if = "no")]
+    pub bold: bool,
+    #[serde(skip_serializing_if = "no")]
+    pub dim: bool,
+    #[serde(skip_serializing_if = "no")]
+    pub italic: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct StyledLine {
+    pub spans: Vec<Span>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+struct Style {
+    fg: Option<String>,
+    bg: Option<String>,
+    bold: bool,
+    dim: bool,
+    italic: bool,
+}
+
+impl Style {
+    fn reset(&mut self) {
+        *self = Style::default();
+    }
+
+    fn apply_sgr(&mut self, params: &str) {
+        if params.is_empty() {
+            self.reset();
+            return;
+        }
+        let nums: Vec<u16> = params
+            .split(';')
+            .map(|p| p.parse::<u16>().unwrap_or(0))
+            .collect();
+        let mut i = 0;
+        while i < nums.len() {
+            match nums[i] {
+                0 => self.reset(),
+                1 => self.bold = true,
+                2 => self.dim = true,
+                3 => self.italic = true,
+                22 => {
+                    self.bold = false;
+                    self.dim = false;
+                }
+                23 => self.italic = false,
+                30..=37 => self.fg = Some(ansi16_hex(nums[i] - 30).to_string()),
+                39 => self.fg = None,
+                90..=97 => self.fg = Some(ansi16_hex(nums[i] - 90 + 8).to_string()),
+                40..=47 => self.bg = Some(ansi16_hex(nums[i] - 40).to_string()),
+                49 => self.bg = None,
+                100..=107 => self.bg = Some(ansi16_hex(nums[i] - 100 + 8).to_string()),
+                38 | 48 => {
+                    let is_fg = nums[i] == 38;
+                    if nums.get(i + 1) == Some(&5) {
+                        if let Some(&idx) = nums.get(i + 2) {
+                            let hex = ansi256_hex(idx as u8);
+                            if is_fg { self.fg = Some(hex); } else { self.bg = Some(hex); }
+                        }
+                        i += 2;
+                    } else if nums.get(i + 1) == Some(&2) {
+                        if let (Some(&r), Some(&g), Some(&b)) = (nums.get(i + 2), nums.get(i + 3), nums.get(i + 4)) {
+                            let hex = format!("#{:02x}{:02x}{:02x}", r.min(255), g.min(255), b.min(255));
+                            if is_fg { self.fg = Some(hex); } else { self.bg = Some(hex); }
+                        }
+                        i += 4;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+    }
+}
+
+/// CATALYST / RAM theme's exact ANSI 16-color palette (`herdr-ram/themes/ram.json`).
+pub fn ansi16_hex(idx: u16) -> &'static str {
+    match idx {
+        0 => "#0a100d",
+        1 => "#ff5f6d",
+        2 => "#7dff9b",
+        3 => "#ffb547",
+        4 => "#6fb7ff",
+        5 => "#d38cff",
+        6 => "#6fe3d3",
+        7 => "#c8f7d3",
+        8 => "#4f6b5a",
+        9 => "#ff8a94",
+        10 => "#a8ffbd",
+        11 => "#ffcf7a",
+        12 => "#9ccfff",
+        13 => "#e5b3ff",
+        14 => "#9ff1e5",
+        _ => "#effff3",
+    }
+}
+
+fn ansi256_hex(idx: u8) -> String {
+    if idx < 16 {
+        return ansi16_hex(idx as u16).to_string();
+    }
+    if idx < 232 {
+        let n = idx - 16;
+        let r = n / 36;
+        let g = (n % 36) / 6;
+        let b = n % 6;
+        let c = |v: u8| if v == 0 { 0u8 } else { 55 + 40 * v };
+        return format!("#{:02x}{:02x}{:02x}", c(r), c(g), c(b));
+    }
+    let gray = 8 + (idx - 232) * 10;
+    format!("#{:02x}{:02x}{:02x}", gray, gray, gray)
+}
+
+fn push_char(spans: &mut Vec<Span>, len: &mut usize, style: &Style, ch: char) {
+    if *len >= MAX_LINE_CHARS {
+        return;
+    }
+    *len += 1;
+    if let Some(last) = spans.last_mut() {
+        if last.fg == style.fg
+            && last.bg == style.bg
+            && last.bold == style.bold
+            && last.dim == style.dim
+            && last.italic == style.italic
+        {
+            last.text.push(ch);
+            return;
+        }
+    }
+    spans.push(Span {
+        text: ch.to_string(),
+        fg: style.fg.clone(),
+        bg: style.bg.clone(),
+        bold: style.bold,
+        dim: style.dim,
+        italic: style.italic,
+    });
+}
+
+/// Strip ANSI escape sequences into plain text (respecting `\r` line overwrites).
+pub fn strip_ansi(raw: &[u8]) -> String {
+    let (lines, _) = parse_ansi(raw, usize::MAX);
+    lines
+        .into_iter()
+        .map(|l| l.spans.into_iter().map(|s| s.text).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Parse raw terminal bytes into `(lines, truncated)`.
+pub fn parse_ansi(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, bool) {
+    let text = String::from_utf8_lossy(raw);
+    let mut lines: Vec<StyledLine> = Vec::new();
+    let mut cur: Vec<Span> = Vec::new();
+    let mut cur_len: usize = 0;
+    let mut style = Style::default();
+    let mut chars = text.chars().peekable();
+
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\x1b' => match chars.peek().copied() {
+                Some('[') => {
+                    chars.next();
+                    let mut seq = String::new();
+                    let mut final_b = '\0';
+                    for c in chars.by_ref() {
+                        if ('@'..='~').contains(&c) {
+                            final_b = c;
+                            break;
+                        }
+                        if seq.len() < 64 {
+                            seq.push(c);
+                        }
+                    }
+                    if final_b == 'm' {
+                        style.apply_sgr(&seq);
+                    }
+                }
+                Some(']') => {
+                    // OSC sequence: terminated by BEL (\x07) or ST (\x1b\\)
+                    chars.next();
+                    while let Some(c) = chars.next() {
+                        if c == '\x07' {
+                            break;
+                        }
+                        if c == '\x1b' && chars.peek() == Some(&'\\') {
+                            chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    chars.next();
+                }
+                None => {}
+            },
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    // CRLF handled by '\n'
+                    continue;
+                }
+                // Progress-bar style overwrite: clear current line
+                cur.clear();
+                cur_len = 0;
+            }
+            '\n' => {
+                lines.push(StyledLine { spans: std::mem::take(&mut cur) });
+                cur_len = 0;
+            }
+            '\t' => {
+                for _ in 0..4 {
+                    push_char(&mut cur, &mut cur_len, &style, ' ');
+                }
+            }
+            c if c.is_control() => {}
+            c => push_char(&mut cur, &mut cur_len, &style, c),
+        }
+    }
+
+    if !cur.is_empty() {
+        lines.push(StyledLine { spans: cur });
+    }
+    // Trim trailing empty lines
+    while lines.last().is_some_and(|l| l.spans.is_empty()) {
+        lines.pop();
+    }
+
+    let truncated = lines.len() > max_lines;
+    if truncated {
+        let keep_from = lines.len() - max_lines;
+        lines.drain(..keep_from);
+    }
+    (lines, truncated)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_sgr_colors_bold_and_reset() {
+        let (lines, trunc) = parse_ansi(b"\x1b[1;32m   Compiling\x1b[0m comet-core\r\n", 100);
+        assert!(!trunc);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].spans.len(), 2);
+        assert_eq!(lines[0].spans[0].text, "   Compiling");
+        assert!(lines[0].spans[0].bold);
+        assert_eq!(lines[0].spans[0].fg.as_deref(), Some("#7dff9b"));
+        assert_eq!(lines[0].spans[1].text, " comet-core");
+        assert!(!lines[0].spans[1].bold);
+        assert_eq!(lines[0].spans[1].fg, None);
+    }
+
+    #[test]
+    fn handles_truecolor_256_and_osc_stripping() {
+        let input = b"\x1b]0;title\x07\x1b[38;2;255;181;71mhi\x1b[0m \x1b[38;5;208m!\x1b[0m";
+        let (lines, _) = parse_ansi(input, 100);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].spans[0].fg.as_deref(), Some("#ffb547"));
+        assert_eq!(lines[0].spans[0].text, "hi");
+        assert_eq!(lines[0].spans[2].fg.as_deref(), Some("#ff8700"));
+    }
+
+    #[test]
+    fn handles_carriage_return_overwrite() {
+        let (lines, _) = parse_ansi(b"10%\r50%\r100% done\n", 100);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].spans[0].text, "100% done");
+    }
+
+    #[test]
+    fn truncates_to_max_lines_keeping_tail() {
+        let (lines, trunc) = parse_ansi(b"a\nb\nc\nd\n", 2);
+        assert!(trunc);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].spans[0].text, "c");
+        assert_eq!(lines[1].spans[0].text, "d");
+    }
+}

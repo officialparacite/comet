@@ -255,7 +255,7 @@ fn a_held_process_shows_nothing_it_runs_after_its_terminal_stops_being_tracked()
     // doesn't use (a lookup) isn't an act either.
     s.at(550, &proc(10, 1, "/bin/zsh"), What::Other("lookup".into()));
     s.open(600, &proc(11, 10, "/usr/bin/curl"), "/private/tmp/fetched", false);
-    s.at(610, &make, What::Exit);
+    s.at(610, &make, What::Exit { code: Some(0), signal: None });
     let acted = s.pic(1, 700);
     let text = acted["procs"].to_string();
     assert!(named(&acted, "curl") && !named(&acted, "cc") && text.contains("Authorization"), "{text}");
@@ -283,7 +283,7 @@ fn a_held_process_that_ended_while_off_stays_as_it_was_kept_when_tracked_again()
     assert_eq!(before["alerts"][0]["proc"], cc_id, "{}", before["alerts"]);
     s.e.set_tracked(Vec::new());
     s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec(), given: None, real: None, script: None, argc: None });
-    s.at(310, &proc(11, 10, "/usr/bin/curl"), What::Exit);
+    s.at(310, &proc(11, 10, "/usr/bin/curl"), What::Exit { code: Some(0), signal: None });
     s.e.set_tracked(vec!["t1".into()]);
     // A late line of its own (a close, on the close watcher's pipe) comes
     // after its end: it ended, so it stays as it was kept.
@@ -410,10 +410,10 @@ fn a_kept_command_line_goes_with_its_process() {
     let mut s = S { e: engine(&["t1", "t3"]), seq: 0 };
     let a = s.child(1, 10, 11, "cc");
     s.open(10, &a, "/private/tmp/a.o", true);
-    s.at(20, &a, What::Exit);
+    s.at(20, &a, What::Exit { code: Some(0), signal: None });
     let b = s.child(30, 10, 12, "cc");
     s.open(40, &b, "/private/tmp/b.o", true);
-    s.at(50, &b, What::Exit);
+    s.at(50, &b, What::Exit { code: Some(0), signal: None });
     s.at(60, &proc(30, 1, "/bin/zsh"), What::Other("lookup".into()));
     s.e.set_tracked(vec!["t3".into()]);
     let slot = s.e.procs.find(11, 11 * NS_PER_MS).unwrap();

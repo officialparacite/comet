@@ -1,0 +1,1281 @@
+//! Transparent Linux POSIX PTY proxy (`comet-core shell`).
+//!
+//! Wraps the user's real `$SHELL` (bash or zsh) inside a real PTY so
+//! `isatty()` stays true and readline/Tab/Ctrl-R/aliases/sudo keep working
+//! identically. Auto-injects a lightweight OSC 133 hook without touching
+//! `~/.bashrc`, streams command boundaries + output chunks to `comet-core serve`
+//! on a non-blocking background thread, and detects alternate screen / raw mode
+//! / no-echo instantly so TUIs and password prompts never get trapped.
+use crate::err::Result;
+
+/// Events extracted from the PTY master byte stream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StreamEvent {
+    Output(Vec<u8>),
+    PromptStart { cwd: Option<String> },
+    InputStart,
+    CmdStart { cmd: String, cwd: String },
+    CmdDone { exit_code: i32 },
+    AltScreen(bool),
+    TtyQuery,
+}
+
+/// Incremental byte-stream scanner stripping OSC 133 markers and detecting
+/// alternate-screen switches (`\x1b[?1049h`, `\x1b[?1047h`, `\x1b[?47h` / `l`),
+/// safe across arbitrary read-chunk boundaries.
+#[derive(Debug, Default)]
+pub struct StreamScanner {
+    state: ScanState,
+    buf: Vec<u8>,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum ScanState {
+    #[default]
+    Ground,
+    Esc,
+    Osc,
+    OscEsc,
+    Csi,
+}
+
+impl StreamScanner {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn feed(&mut self, input: &[u8]) -> Vec<StreamEvent> {
+        let mut events = Vec::new();
+        let mut out = Vec::with_capacity(input.len());
+
+        let flush = |out: &mut Vec<u8>, events: &mut Vec<StreamEvent>| {
+            if !out.is_empty() {
+                events.push(StreamEvent::Output(std::mem::take(out)));
+            }
+        };
+
+        for &b in input {
+            match self.state {
+                ScanState::Ground => {
+                    if b == 0x1b {
+                        self.state = ScanState::Esc;
+                    } else {
+                        out.push(b);
+                    }
+                }
+                ScanState::Esc => match b {
+                    b']' => {
+                        self.buf.clear();
+                        self.state = ScanState::Osc;
+                    }
+                    b'[' => {
+                        self.buf.clear();
+                        self.state = ScanState::Csi;
+                    }
+                    _ => {
+                        out.push(0x1b);
+                        out.push(b);
+                        self.state = ScanState::Ground;
+                    }
+                },
+                ScanState::Osc => {
+                    if b == 0x07 {
+                        self.finish_osc(&mut out, &mut events, &flush);
+                        self.state = ScanState::Ground;
+                    } else if b == 0x1b {
+                        self.state = ScanState::OscEsc;
+                    } else if self.buf.len() < 8192 {
+                        self.buf.push(b);
+                    }
+                }
+                ScanState::OscEsc => {
+                    if b == b'\\' {
+                        self.finish_osc(&mut out, &mut events, &flush);
+                        self.state = ScanState::Ground;
+                    } else {
+                        self.buf.push(0x1b);
+                        self.buf.push(b);
+                        self.state = ScanState::Osc;
+                    }
+                }
+                ScanState::Csi => {
+                    self.buf.push(b);
+                    if (0x40..=0x7e).contains(&b) {
+                        let seq = std::mem::take(&mut self.buf);
+                        if matches!(seq.as_slice(), b"?1049h" | b"?1047h" | b"?47h") {
+                            flush(&mut out, &mut events);
+                            events.push(StreamEvent::AltScreen(true));
+                        } else if matches!(seq.as_slice(), b"?1049l" | b"?1047l" | b"?47l") {
+                            flush(&mut out, &mut events);
+                            events.push(StreamEvent::AltScreen(false));
+                        } else if matches!(seq.as_slice(), b"6n" | b"5n" | b"?2004$p" | b"c" | b"0c" | b">c" | b">0c") {
+                            flush(&mut out, &mut events);
+                            events.push(StreamEvent::TtyQuery);
+                        }
+                        out.push(0x1b);
+                        out.push(b'[');
+                        out.extend_from_slice(&seq);
+                        self.state = ScanState::Ground;
+                    } else if self.buf.len() > 64 {
+                        out.push(0x1b);
+                        out.push(b'[');
+                        out.extend_from_slice(&self.buf);
+                        self.buf.clear();
+                        self.state = ScanState::Ground;
+                    }
+                }
+            }
+        }
+        flush(&mut out, &mut events);
+        events
+    }
+
+    fn finish_osc(&mut self, out: &mut Vec<u8>, events: &mut Vec<StreamEvent>, flush: &impl Fn(&mut Vec<u8>, &mut Vec<StreamEvent>)) {
+        let raw = std::mem::take(&mut self.buf);
+        if let Some(rest) = raw.strip_prefix(b"133;") {
+            flush(out, events);
+            let s = String::from_utf8_lossy(rest);
+            let mut parts = s.splitn(3, ';');
+            match parts.next() {
+                Some("A") => {
+                    let cwd = parts.next().filter(|s| !s.is_empty()).map(b64_decode).filter(|s| !s.is_empty());
+                    events.push(StreamEvent::PromptStart { cwd });
+                }
+                Some("B") => events.push(StreamEvent::InputStart),
+                Some("C") => {
+                    let cmd = parts.next().map(b64_decode).unwrap_or_default();
+                    let cwd = parts.next().map(b64_decode).unwrap_or_default();
+                    events.push(StreamEvent::CmdStart { cmd, cwd });
+                }
+                Some("D") => {
+                    let rc = parts.next().and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
+                    events.push(StreamEvent::CmdDone { exit_code: rc });
+                }
+                _ => {}
+            }
+            return;
+        }
+        // Not OSC 133: forward transparently
+        out.push(0x1b);
+        out.push(b']');
+        out.extend_from_slice(&raw);
+        out.push(0x07);
+    }
+}
+
+pub fn b64_encode(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    for chunk in data.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(T[((n >> 18) & 63) as usize] as char);
+        out.push(T[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 { T[((n >> 6) & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { T[(n & 63) as usize] as char } else { '=' });
+    }
+    out
+}
+
+pub fn b64_decode(s: &str) -> String {
+    String::from_utf8_lossy(&b64_decode_bytes(s)).into_owned()
+}
+
+pub fn b64_decode_bytes(s: &str) -> Vec<u8> {
+    let val = |c: u8| -> Option<u32> {
+        match c {
+            b'A'..=b'Z' => Some((c - b'A') as u32),
+            b'a'..=b'z' => Some((c - b'a' + 26) as u32),
+            b'0'..=b'9' => Some((c - b'0' + 52) as u32),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    };
+    let bytes: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    let mut out = Vec::with_capacity(bytes.len() * 3 / 4);
+    for chunk in bytes.chunks(4) {
+        if chunk.len() < 2 {
+            break;
+        }
+        let (Some(a), Some(b)) = (val(chunk[0]), val(chunk[1])) else { break };
+        out.push(((a << 2) | (b >> 4)) as u8);
+        if let Some(&c2) = chunk.get(2) {
+            if c2 != b'=' {
+                if let Some(c) = val(c2) {
+                    out.push((((b & 15) << 4) | (c >> 2)) as u8);
+                    if let Some(&c3) = chunk.get(3) {
+                        if c3 != b'=' {
+                            if let Some(d) = val(c3) {
+                                out.push((((c & 3) << 6) | d) as u8);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Auto-generated bash init shim sourced via `--rcfile` (leaves `~/.bashrc` untouched).
+#[cfg(target_os = "linux")]
+const BASH_INIT: &str = r#"
+[ -f /etc/bash.bashrc ] && source /etc/bash.bashrc
+[ -f "$HOME/.bashrc" ] && source "$HOME/.bashrc"
+export COMET_SHELL=1
+
+__comet_in_prompt=1
+__comet_b64() { printf '%s' "$1" | base64 -w0 2>/dev/null || printf ''; }
+
+__comet_precmd() {
+  local rc=$? d
+  __comet_in_prompt=1
+  d="$(__comet_b64 "$PWD")"
+  printf '\033]133;D;%d\007\033]7;file://%s%s\007\033]133;A;%s\007' "$rc" "${HOSTNAME:-localhost}" "${PWD// /%20}" "$d"
+  return "$rc"
+}
+
+__comet_ready() {
+  [[ "$PS1" != *"133;B"* ]] && PS1="${PS1}\[\033]133;B\007\]"
+  __comet_last_hist="$(HISTTIMEFORMAT= history 1 2>/dev/null)"
+  __comet_in_prompt=
+}
+
+__comet_preexec() {
+  [ -n "$__comet_in_prompt" ] && return
+  [ "${BASH_SUBSHELL:-0}" -gt 0 ] && return
+  [ "${#FUNCNAME[@]}" -gt 1 ] && return
+  case "$BASH_COMMAND" in
+    __comet_*|*"__comet_precmd"*|*"__comet_ready"*|_omarchy_*|starship_*|__zoxide_*|_mise_*|_herdr_*) return ;;
+  esac
+  __comet_in_prompt=1
+  local hline hcmd cmd c d bhead hhead
+  hline="$(HISTTIMEFORMAT= history 1 2>/dev/null)"
+  hcmd=""
+  if [[ "$hline" =~ ^[[:space:]]*[0-9]+\*?[[:space:]]+(.*) ]]; then
+    hcmd="${BASH_REMATCH[1]}"
+  fi
+  bhead="${BASH_COMMAND%% *}"
+  hhead="${hcmd%% *}"
+  if [ -n "$hcmd" ] && [ "$hline" != "${__comet_last_hist:-}" ]; then
+    cmd="$hcmd"
+  elif [ -n "$hcmd" ] && [[ "$hcmd" == "$BASH_COMMAND"* ]]; then
+    cmd="$hcmd"
+  elif [ -n "$hcmd" ] && (
+    ([[ "$bhead" == "eza" ]] && [[ "$hhead" == "ls" || "$hhead" == "lsa" || "$hhead" == "lt" || "$hhead" == "lta" || "$hhead" == "ll" || "$hhead" == "la" ]]) ||
+    ([[ "$bhead" == "git" ]] && [[ "$hhead" == "g" || "$hhead" == "gcm" || "$hhead" == "gcam" || "$hhead" == "gcad" ]]) ||
+    ([[ "$bhead" == "zd" ]] && [[ "$hhead" == "cd" || "$hhead" == ".." || "$hhead" == "..." || "$hhead" == "...." ]]) ||
+    ([[ "$bhead" == "fzf" ]] && [[ "$hhead" == "ff" ]]) ||
+    ([[ "$bhead" == "nvim" ]] && [[ "$hhead" == "vim" ]]) ||
+    ([[ "$bhead" == "lazygit" ]] && [[ "$hhead" == "lz" ]])
+  ); then
+    cmd="$hcmd"
+  else
+    cmd="$BASH_COMMAND"
+  fi
+  __comet_last_hist="$hline"
+  c="$(__comet_b64 "$cmd")"
+  d="$(__comet_b64 "$PWD")"
+  printf '\033]133;C;%s;%s\007' "$c" "$d"
+}
+
+if [[ "${PROMPT_COMMAND[*]:-}" != *__comet_precmd* ]]; then
+  if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
+    PROMPT_COMMAND=(__comet_precmd "${PROMPT_COMMAND[@]}" __comet_ready)
+  else
+    PROMPT_COMMAND="__comet_precmd${PROMPT_COMMAND:+; $PROMPT_COMMAND}; __comet_ready"
+  fi
+fi
+PS1="${PS1}\[\033]133;B\007\]"
+bind 'set show-all-if-ambiguous on' 2>/dev/null || true
+bind 'set menu-complete-display-prefix on' 2>/dev/null || true
+bind 'set completion-prefix-display-length 0' 2>/dev/null || true
+bind 'set completion-query-items 0' 2>/dev/null || true
+bind 'set page-completions off' 2>/dev/null || true
+bind -m vi-insert '"\t": menu-complete' 2>/dev/null || true
+bind -m vi-insert '"\e[Z": menu-complete-backward' 2>/dev/null || true
+bind -m emacs '"\t": menu-complete' 2>/dev/null || true
+bind -m emacs '"\e[Z": menu-complete-backward' 2>/dev/null || true
+trap '__comet_preexec' DEBUG
+"#;
+
+/// Parse bash readline's Tab completion candidate listing captured between
+/// a `Tab` keypress and the prompt redraw (`OSC 133;B`).
+pub fn parse_tab_suggestions(raw: &[u8]) -> Vec<String> {
+    let plain = crate::ansi::strip_ansi(raw);
+    let mut lines: Vec<&str> = plain.split('\n').map(|l| l.trim_end_matches('\r')).collect();
+    // Readline always prints `\r\n` before listing candidates, then redraws PS1.
+    if lines.len() < 3 {
+        return Vec::new();
+    }
+    // Line 0 is anything echoed before the first newline (empty or partial input).
+    lines.remove(0);
+    // Drop the final redrawn prompt line right before OSC 133;B.
+    lines.pop();
+    while lines.last().is_some_and(|l| l.trim().is_empty()) {
+        lines.pop();
+    }
+    // Bash readline prints multi-column completions column-first (col 0 top-to-bottom,
+    // then col 1, ...), which is the exact order `menu-complete` cycles through.
+    let mut rows: Vec<Vec<&str>> = Vec::new();
+    let mut max_cols = 0usize;
+    for line in lines {
+        let t = line.trim();
+        if t.is_empty() || t.starts_with("Display all ") || t.contains("--More--") {
+            continue;
+        }
+        let cols: Vec<&str> = t.split_whitespace().collect();
+        if !cols.is_empty() {
+            max_cols = max_cols.max(cols.len());
+            rows.push(cols);
+        }
+    }
+    let mut out = Vec::new();
+    for c in 0..max_cols {
+        for r in &rows {
+            if let Some(&tok) = r.get(c) {
+                if out.len() >= 128 {
+                    return out;
+                }
+                out.push(tok.to_string());
+            }
+        }
+    }
+    out
+}
+
+#[cfg(target_os = "linux")]
+fn shell_runtime_dir() -> std::path::PathBuf {
+    let sock = crate::paths::Paths::from_env().sock();
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|v| !v.is_empty())
+        .map(|v| std::path::PathBuf::from(v).join("comet-shell"))
+        .or_else(|| sock.parent().map(|p| p.join("shell")))
+        .unwrap_or_else(|| std::path::PathBuf::from(format!("/tmp/comet-shell-{}", crate::paths::current_uid())))
+}
+
+#[cfg(target_os = "linux")]
+fn input_sock_path(terminal: &str) -> std::path::PathBuf {
+    let safe: String = terminal
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let name = if safe.is_empty() { "default".to_string() } else { safe };
+    shell_runtime_dir().join(format!("in.{name}.sock"))
+}
+
+/// Send a JSON control message to a running `comet-core shell` input socket.
+#[cfg(target_os = "linux")]
+pub fn send_shell_control(terminal: &str, payload: serde_json::Value) -> Result<()> {
+    use crate::err::{Code, Error};
+    use std::io::Write;
+    use std::os::unix::net::UnixStream;
+    use std::time::Duration;
+
+    let path = input_sock_path(terminal);
+    let mut s = UnixStream::connect(&path)
+        .map_err(|_| Error::new(Code::Io, "terminal is not running comet-core shell"))?;
+    let _ = s.set_write_timeout(Some(Duration::from_secs(1)));
+    let line = payload.to_string() + "\n";
+    s.write_all(line.as_bytes())
+        .map_err(|e| Error::new(Code::Io, format!("write failed: {e}")))?;
+    Ok(())
+}
+
+/// Inject text directly into a running `comet-core shell` prompt without Enter.
+#[cfg(target_os = "linux")]
+pub fn type_into_shell(terminal: &str, text: &str, replace: bool) -> Result<()> {
+    send_shell_control(terminal, serde_json::json!({ "op": "type", "text": text, "replace": replace }))
+}
+
+/// Execute a command line directly in the running `comet-core shell` PTY.
+#[cfg(target_os = "linux")]
+pub fn exec_in_shell(terminal: &str, text: &str) -> Result<()> {
+    send_shell_control(terminal, serde_json::json!({ "op": "exec", "text": text }))
+}
+
+/// Ask the live bash session in `comet-core shell` to Tab-complete `text`.
+#[cfg(target_os = "linux")]
+pub fn complete_in_shell(terminal: &str, text: &str) -> Result<()> {
+    send_shell_control(terminal, serde_json::json!({ "op": "complete", "text": text }))
+}
+
+/// Send Ctrl-C (`0x03`) to the running `comet-core shell` PTY.
+#[cfg(target_os = "linux")]
+pub fn ctrl_c_in_shell(terminal: &str) -> Result<()> {
+    send_shell_control(terminal, serde_json::json!({ "op": "ctrl_c" }))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn type_into_shell(_terminal: &str, _text: &str, _replace: bool) -> Result<()> {
+    Err(crate::err::Error::new(crate::err::Code::BadArgs, "comet-core type is Linux-only"))
+}
+#[cfg(not(target_os = "linux"))]
+pub fn exec_in_shell(_terminal: &str, _text: &str) -> Result<()> {
+    Err(crate::err::Error::new(crate::err::Code::BadArgs, "comet-core exec is Linux-only"))
+}
+#[cfg(not(target_os = "linux"))]
+pub fn complete_in_shell(_terminal: &str, _text: &str) -> Result<()> {
+    Err(crate::err::Error::new(crate::err::Code::BadArgs, "comet-core complete is Linux-only"))
+}
+#[cfg(not(target_os = "linux"))]
+pub fn ctrl_c_in_shell(_terminal: &str) -> Result<()> {
+    Err(crate::err::Error::new(crate::err::Code::BadArgs, "comet-core ctrl-c is Linux-only"))
+}
+
+/// Update tracked prompt text buffer from post-OSC-133;B output bytes.
+fn apply_prompt_echo(buf: &mut String, chunk: &[u8]) {
+    let plain = crate::ansi::strip_ansi(chunk);
+    for ch in plain.chars() {
+        match ch {
+            '\x08' | '\x7f' => {
+                buf.pop();
+            }
+            '\r' | '\n' => {
+                buf.clear();
+            }
+            '\x07' => {}
+            c if !c.is_control() => {
+                if buf.len() < 512 {
+                    buf.push(c);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Format bytes to inject into the PTY for a clicked suggestion (`replace = true`)
+/// or clicked file/folder path (`replace = false`).
+fn format_injection(prompt_buf: &str, raw_text: &str, replace: bool) -> Vec<u8> {
+    let mut out = Vec::new();
+    if replace {
+        // Strip readline visible-stats executable marker `*`
+        let clean = raw_text.strip_suffix('*').unwrap_or(raw_text);
+        let trimmed = prompt_buf.trim_end_matches(' ');
+        let trailing_spaces = prompt_buf.len() - trimmed.len();
+        let cur_word = trimmed.rsplit_once(char::is_whitespace).map(|(_, w)| w).unwrap_or(trimmed);
+        let needs_space = !clean.ends_with('/') && !clean.ends_with('=');
+        if trailing_spaces == 0 && !cur_word.is_empty() && clean.starts_with(cur_word) {
+            out.extend_from_slice(&clean.as_bytes()[cur_word.len()..]);
+        } else if trailing_spaces <= 1 && !cur_word.is_empty() && (trailing_spaces == 0 || cur_word.starts_with('-')) {
+            for _ in 0..(cur_word.chars().count() + trailing_spaces) {
+                out.push(0x7f);
+            }
+            out.extend_from_slice(clean.as_bytes());
+        } else {
+            out.extend_from_slice(clean.as_bytes());
+        }
+        if needs_space {
+            out.push(b' ');
+        }
+    } else {
+        let needs_lead_space = !prompt_buf.is_empty() && !prompt_buf.ends_with(char::is_whitespace);
+        if needs_lead_space {
+            out.push(b' ');
+        }
+        let needs_quote = raw_text.chars().any(|c| matches!(c, ' ' | '\t' | '\'' | '"' | '(' | ')' | '&' | ';' | '$' | '`'));
+        if needs_quote {
+            out.push(b'\'');
+            for ch in raw_text.chars() {
+                if ch == '\'' {
+                    out.extend_from_slice(b"'\\''");
+                } else {
+                    let mut b = [0u8; 4];
+                    out.extend_from_slice(ch.encode_utf8(&mut b).as_bytes());
+                }
+            }
+            out.push(b'\'');
+        } else {
+            out.extend_from_slice(raw_text.as_bytes());
+        }
+        if !raw_text.ends_with('/') {
+            out.push(b' ');
+        }
+    }
+    out
+}
+
+#[cfg(target_os = "linux")]
+pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
+    use crate::err::{Code, Error};
+    use crate::paths::Paths;
+    use crate::proto::{self, Request};
+    use std::collections::VecDeque;
+    use std::ffi::CString;
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    use std::os::unix::net::UnixListener;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Condvar, Mutex};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    const TIOCSCTTY: std::ffi::c_ulong = 0x540E;
+    const TIOCGWINSZ: std::ffi::c_ulong = 0x5413;
+    const TIOCSWINSZ: std::ffi::c_ulong = 0x5414;
+    const POLLIN: i16 = 0x001;
+    const POLLERR: i16 = 0x008;
+    const POLLHUP: i16 = 0x010;
+    const POLLNVAL: i16 = 0x020;
+    const ICANON: u32 = 0x0002;
+    const ECHO: u32 = 0x0008;
+    const WNOHANG: i32 = 1;
+    const SIGWINCH: i32 = 28;
+    const SIGCHLD: i32 = 17;
+    const MAX_CHUNK_BYTES: usize = 64 * 1024;
+    const MAX_QUEUED_OUTPUT_BYTES: usize = 512 * 1024;
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct Winsize {
+        ws_row: u16,
+        ws_col: u16,
+        ws_xpixel: u16,
+        ws_ypixel: u16,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Termios {
+        c_iflag: u32,
+        c_oflag: u32,
+        c_cflag: u32,
+        c_lflag: u32,
+        c_line: u8,
+        c_cc: [u8; 32],
+        c_ispeed: u32,
+        c_ospeed: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Pollfd {
+        fd: i32,
+        events: i16,
+        revents: i16,
+    }
+
+    extern "C" {
+        fn openpty(amaster: *mut i32, aslave: *mut i32, name: *mut u8, termp: *const Termios, winp: *const Winsize) -> i32;
+        fn fork() -> i32;
+        fn setsid() -> i32;
+        fn dup2(oldfd: i32, newfd: i32) -> i32;
+        fn close(fd: i32) -> i32;
+        fn ioctl(fd: i32, req: std::ffi::c_ulong, ...) -> i32;
+        fn tcgetattr(fd: i32, termios: *mut Termios) -> i32;
+        fn tcsetattr(fd: i32, actions: i32, termios: *const Termios) -> i32;
+        fn cfmakeraw(termios: *mut Termios);
+        fn read(fd: i32, buf: *mut std::ffi::c_void, count: usize) -> isize;
+        fn write(fd: i32, buf: *const std::ffi::c_void, count: usize) -> isize;
+        fn poll(fds: *mut Pollfd, nfds: u64, timeout: i32) -> i32;
+        fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
+        fn execvp(file: *const std::ffi::c_char, argv: *const *const std::ffi::c_char) -> i32;
+        fn signal(sig: i32, handler: usize) -> usize;
+    }
+
+    static WINCH: AtomicBool = AtomicBool::new(false);
+    extern "C" fn on_winch(_: i32) {
+        WINCH.store(true, Ordering::SeqCst);
+    }
+
+    let shell = shell_arg
+        .map(String::from)
+        .or_else(|| std::env::var("SHELL").ok().filter(|s| !s.is_empty()))
+        .unwrap_or_else(|| "/bin/bash".into());
+
+    // Anti-nesting: exec straight into shell if already inside comet-core shell
+    if std::env::var("COMET_SHELL").as_deref() == Ok("1") {
+        let csh = CString::new(shell.as_str()).map_err(|_| Error::new(Code::BadArgs, "invalid shell path"))?;
+        let argv = [csh.as_ptr(), std::ptr::null()];
+        unsafe { execvp(csh.as_ptr(), argv.as_ptr()) };
+        return Err(Error::new(Code::Io, "exec shell failed"));
+    }
+
+    // Prepare bash rcfile shim atomically in a private user-owned directory
+    let sock = Paths::from_env().sock();
+    let rt_dir = shell_runtime_dir();
+    let _ = std::fs::create_dir_all(&rt_dir);
+    let _ = std::fs::set_permissions(&rt_dir, std::fs::Permissions::from_mode(0o700));
+    let is_bash = shell.ends_with("/bash") || shell == "bash";
+    let init_path = if is_bash {
+        let final_path = rt_dir.join("init.bash");
+        let tmp_path = rt_dir.join(format!("init.bash.{}.tmp", std::process::id()));
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp_path)
+        {
+            if f.write_all(BASH_INIT.as_bytes()).is_ok() {
+                let _ = f.flush();
+                let _ = std::fs::rename(&tmp_path, &final_path);
+            } else {
+                let _ = std::fs::remove_file(&tmp_path);
+            }
+        }
+        Some(final_path.to_string_lossy().into_owned())
+    } else {
+        None
+    };
+
+    let terminal_id = std::env::var("HC_TERMINAL_ID")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("shell-{}", std::process::id()));
+
+    // Sweep any stale dead `in.*.sock` files left behind by SIGKILLed tabs
+    if let Ok(rd) = std::fs::read_dir(&rt_dir) {
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("in.") && n.ends_with(".sock"))
+                && std::os::unix::net::UnixStream::connect(&p).is_err()
+            {
+                let _ = std::fs::remove_file(&p);
+            }
+        }
+    }
+
+    // Bind private per-terminal input injection socket (`comet-core type`)
+    let in_sock_path = input_sock_path(&terminal_id);
+    let _ = std::fs::remove_file(&in_sock_path);
+    let in_listener = UnixListener::bind(&in_sock_path).ok().map(|l| {
+        let _ = l.set_nonblocking(true);
+        let _ = std::fs::set_permissions(&in_sock_path, std::fs::Permissions::from_mode(0o600));
+        l
+    });
+
+    let mut ws = Winsize::default();
+    let mut orig_term = std::mem::MaybeUninit::<Termios>::zeroed();
+    let has_tty = unsafe { tcgetattr(0, orig_term.as_mut_ptr()) } == 0;
+    if has_tty {
+        unsafe { ioctl(0, TIOCGWINSZ, &mut ws) };
+    }
+
+    let mut master: i32 = -1;
+    let mut slave: i32 = -1;
+    let rc = unsafe { openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), if has_tty { &ws } else { std::ptr::null() }) };
+    if rc != 0 {
+        return Err(Error::new(Code::Io, format!("openpty failed: {}", std::io::Error::last_os_error())));
+    }
+
+    let pid = unsafe { fork() };
+    if pid < 0 {
+        return Err(Error::new(Code::Io, "fork failed"));
+    }
+    if pid == 0 {
+        unsafe {
+            close(master);
+            setsid();
+            ioctl(slave, TIOCSCTTY, 0);
+            dup2(slave, 0);
+            dup2(slave, 1);
+            dup2(slave, 2);
+            if slave > 2 {
+                close(slave);
+            }
+        }
+        std::env::set_var("COMET_SHELL", "1");
+        let csh = CString::new(shell.as_bytes()).unwrap();
+        if let Some(rcf) = &init_path {
+            let f_flag = CString::new("--rcfile").unwrap();
+            let f_rc = CString::new(rcf.as_str()).unwrap();
+            let f_i = CString::new("-i").unwrap();
+            let argv = [csh.as_ptr(), f_flag.as_ptr(), f_rc.as_ptr(), f_i.as_ptr(), std::ptr::null()];
+            unsafe { execvp(csh.as_ptr(), argv.as_ptr()) };
+        } else {
+            let argv = [csh.as_ptr(), std::ptr::null()];
+            unsafe { execvp(csh.as_ptr(), argv.as_ptr()) };
+        }
+        std::process::exit(127);
+    }
+
+    unsafe {
+        close(slave);
+        signal(SIGWINCH, on_winch as extern "C" fn(i32) as usize);
+        signal(SIGCHLD, 0);
+    }
+
+    if has_tty {
+        let mut raw = unsafe { orig_term.assume_init() };
+        unsafe { cfmakeraw(&mut raw) };
+        unsafe { tcsetattr(0, 0, &raw) };
+    }
+
+    // Background telemetry sender: coalesces output chunks up to 64 KiB and
+    // never drops control events (TermStart / TermDone / TermMode).
+    enum TxItem {
+        Req(Request),
+        Chunk { terminal: String, data: Vec<u8> },
+    }
+    struct TxQueue {
+        items: VecDeque<TxItem>,
+        queued_bytes: usize,
+        closed: bool,
+    }
+    let quiet = Arc::new(AtomicBool::new(false));
+    let quiet_tx = quiet.clone();
+    let tx_state = Arc::new((
+        Mutex::new(TxQueue { items: VecDeque::new(), queued_bytes: 0, closed: false }),
+        Condvar::new(),
+    ));
+    let tx_bg = tx_state.clone();
+    let sock_bg = sock.clone();
+    std::thread::Builder::new().name("comet-shell-tx".into()).spawn(move || {
+        let (lock, cvar) = &*tx_bg;
+        loop {
+            let item = {
+                let mut q = lock.lock().unwrap();
+                while q.items.is_empty() && !q.closed {
+                    q = cvar.wait(q).unwrap();
+                }
+                match q.items.pop_front() {
+                    Some(it) => {
+                        if let TxItem::Chunk { ref data, .. } = it {
+                            q.queued_bytes = q.queued_bytes.saturating_sub(data.len());
+                        }
+                        it
+                    }
+                    None => break,
+                }
+            };
+            let req = match item {
+                TxItem::Req(r) => r,
+                TxItem::Chunk { terminal, data } => Request::TermChunk {
+                    terminal,
+                    data_b64: b64_encode(&data),
+                },
+            };
+            match proto::ask(&sock_bg, &req, Duration::from_millis(1500)) {
+                Ok(ans) => {
+                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&ans) {
+                        if let Some(q) = v.get("quiet").and_then(|x| x.as_bool()) {
+                            quiet_tx.store(q, Ordering::Relaxed);
+                        }
+                    }
+                }
+                Err(_) => {
+                    // Never keep suppressing terminal output if comet-core serve is down.
+                    quiet_tx.store(false, Ordering::Relaxed);
+                }
+            }
+        }
+    }).ok();
+
+    let send_req = |req: Request| {
+        let (lock, cvar) = &*tx_state;
+        let mut q = lock.lock().unwrap();
+        q.items.push_back(TxItem::Req(req));
+        cvar.notify_one();
+    };
+
+    let send_chunk = |terminal: &str, bytes: &[u8]| {
+        if bytes.is_empty() {
+            return;
+        }
+        let (lock, cvar) = &*tx_state;
+        let mut q = lock.lock().unwrap();
+        let mut rest = bytes;
+        while !rest.is_empty() {
+            if let Some(TxItem::Chunk { terminal: t, data }) = q.items.back_mut() {
+                if t == terminal && data.len() < MAX_CHUNK_BYTES {
+                    let take = (MAX_CHUNK_BYTES - data.len()).min(rest.len());
+                    data.extend_from_slice(&rest[..take]);
+                    q.queued_bytes += take;
+                    rest = &rest[take..];
+                    continue;
+                }
+            }
+            let take = MAX_CHUNK_BYTES.min(rest.len());
+            q.items.push_back(TxItem::Chunk {
+                terminal: terminal.to_string(),
+                data: rest[..take].to_vec(),
+            });
+            q.queued_bytes += take;
+            rest = &rest[take..];
+        }
+        while q.queued_bytes > MAX_QUEUED_OUTPUT_BYTES {
+            if let Some(idx) = q.items.iter().position(|it| matches!(it, TxItem::Chunk { .. })) {
+                if let Some(TxItem::Chunk { data, .. }) = q.items.remove(idx) {
+                    q.queued_bytes = q.queued_bytes.saturating_sub(data.len());
+                }
+            } else {
+                break;
+            }
+        }
+        cvar.notify_one();
+    };
+
+    // Sync quiet flag + initial cwd before the first command runs
+    let init_cwd = std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned());
+    send_req(Request::TermMode {
+        terminal: terminal_id.clone(),
+        alt_screen: false,
+        raw_input: false,
+        no_echo: false,
+        cwd: init_cwd,
+    });
+
+    let now_ms = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64;
+    let mut scanner = StreamScanner::new();
+    let mut running = false;
+    let mut alt_screen = false;
+    let mut raw_input = false;
+    let mut no_echo = false;
+    let mut raw_since: Option<std::time::Instant> = None;
+    let mut tab_capture: Option<(std::time::Instant, Vec<u8>)> = None;
+    let mut remote_complete: Option<(std::time::Instant, Vec<String>, bool)> = None;
+    let mut suggestions: Vec<String> = Vec::new();
+    let mut suggest_idx: Option<usize> = None;
+    let mut in_prompt_input = false;
+    let mut prompt_buf = String::new();
+    let mut stdin_open = true;
+    let mut buf = [0u8; 8192];
+    let mut exit_code = 0;
+
+    let sync_tty_mode = |running: bool, alt_screen: bool, raw_input: &mut bool, no_echo: &mut bool, raw_since: &mut Option<std::time::Instant>| {
+        // When `running` is true (between OSC 133;C and 133;D), bash has already
+        // restored ICANON|ECHO before executing the command. Checking termios
+        // without requiring `fg_pgid != pid` catches inline TUIs inside command
+        // substitutions (`zi` -> `$(zoxide query --interactive)`) and bash `read -s`.
+        let (new_raw, new_no_echo) = if running {
+            let mut tm = std::mem::MaybeUninit::<Termios>::zeroed();
+            if unsafe { tcgetattr(master, tm.as_mut_ptr()) } == 0 {
+                let lflag = unsafe { tm.assume_init().c_lflag };
+                let cand_raw = (lflag & ICANON) == 0;
+                let no_ec = (lflag & ECHO) == 0;
+                let debounced_raw = if cand_raw {
+                    let since = raw_since.get_or_insert_with(std::time::Instant::now);
+                    since.elapsed() >= Duration::from_millis(150)
+                } else {
+                    *raw_since = None;
+                    false
+                };
+                (debounced_raw || *raw_input, no_ec)
+            } else {
+                *raw_since = None;
+                (*raw_input, false)
+            }
+        } else {
+            *raw_since = None;
+            (false, false)
+        };
+        if new_raw != *raw_input || new_no_echo != *no_echo {
+            *raw_input = new_raw;
+            *no_echo = new_no_echo;
+            send_req(Request::TermMode {
+                terminal: terminal_id.clone(),
+                alt_screen,
+                raw_input: *raw_input,
+                no_echo: *no_echo,
+                cwd: None,
+            });
+        }
+    };
+
+    let write_all = |fd: i32, mut data: &[u8]| {
+        while !data.is_empty() {
+            let n = unsafe { write(fd, data.as_ptr().cast(), data.len()) };
+            if n <= 0 {
+                break;
+            }
+            data = &data[n as usize..];
+        }
+    };
+
+    loop {
+        if WINCH.swap(false, Ordering::SeqCst) && has_tty {
+            let mut nws = Winsize::default();
+            if unsafe { ioctl(0, TIOCGWINSZ, &mut nws) } == 0 {
+                unsafe { ioctl(master, TIOCSWINSZ, &nws) };
+            }
+        }
+
+        let in_fd = in_listener.as_ref().map(|l| l.as_raw_fd()).unwrap_or(-1);
+        let mut fds = [
+            Pollfd { fd: if stdin_open { 0 } else { -1 }, events: POLLIN, revents: 0 },
+            Pollfd { fd: master, events: POLLIN, revents: 0 },
+            Pollfd { fd: in_fd, events: POLLIN, revents: 0 },
+        ];
+        let pr = unsafe { poll(fds.as_mut_ptr(), 3u64, 50) };
+        if pr < 0 {
+            continue;
+        }
+        if pr == 0 && running {
+            sync_tty_mode(running, alt_screen, &mut raw_input, &mut no_echo, &mut raw_since);
+        }
+        // Settle remote Tab completion (from GPUI prompt) after bash finishes echoing
+        if pr == 0 {
+            if let Some((since, _items, saw_list)) = remote_complete.as_ref() {
+                let wait_ms = if *saw_list { 60 } else { 150 };
+                if since.elapsed() >= Duration::from_millis(wait_ms) {
+                    let (_, items, _) = remote_complete.take().unwrap();
+                    let completed = prompt_buf.clone();
+                    suggestions = items.clone();
+                    suggest_idx = None;
+                    tab_capture = None;
+                    send_req(Request::TermSuggest {
+                        terminal: terminal_id.clone(),
+                        items,
+                        selected: None,
+                        completed_line: if completed.is_empty() { None } else { Some(completed) },
+                    });
+                    // Keep hidden PTY prompt clean so next command starts fresh
+                    write_all(master, b"\x15");
+                    prompt_buf.clear();
+                }
+            }
+        }
+
+        // Check child exit
+        let mut status: i32 = 0;
+        let wr = unsafe { waitpid(pid, &mut status, WNOHANG) };
+        if wr == pid {
+            exit_code = if (status & 0x7f) == 0 { (status >> 8) & 0xff } else { 128 + (status & 0x7f) };
+            break;
+        }
+
+        // Control messages from Modern Terminal UI (`exec`, `complete`, `ctrl_c`, `type`)
+        if in_fd >= 0 && (fds[2].revents & POLLIN) != 0 {
+            if let Some(ref listener) = in_listener {
+                while let Ok((stream, _)) = listener.accept() {
+                    let _ = stream.set_read_timeout(Some(Duration::from_millis(100)));
+                    let mut line = String::new();
+                    if BufReader::new(stream).read_line(&mut line).is_ok() {
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(line.trim()) {
+                            let op = v.get("op").and_then(|x| x.as_str()).unwrap_or("type");
+                            match op {
+                                "ctrl_c" => {
+                                    write_all(master, b"\x03");
+                                    remote_complete = None;
+                                    tab_capture = None;
+                                    suggestions.clear();
+                                    suggest_idx = None;
+                                    send_req(Request::TermSuggest {
+                                        terminal: terminal_id.clone(),
+                                        items: Vec::new(),
+                                        selected: None,
+                                        completed_line: None,
+                                    });
+                                }
+                                "exec" => {
+                                    let text = v.get("text").and_then(|x| x.as_str()).unwrap_or("");
+                                    remote_complete = None;
+                                    tab_capture = None;
+                                    suggestions.clear();
+                                    suggest_idx = None;
+                                    if !running && !alt_screen {
+                                        // Clear any stale partial line on hidden bash PTY, then run
+                                        write_all(master, b"\x15");
+                                        prompt_buf.clear();
+                                    }
+                                    write_all(master, text.as_bytes());
+                                    write_all(master, b"\n");
+                                }
+                                "complete" => {
+                                    if !running && !alt_screen {
+                                        let text = v.get("text").and_then(|x| x.as_str()).unwrap_or("");
+                                        // Clear hidden PTY line, type prefix + Tab, capture completions & completed prefix
+                                        write_all(master, b"\x15");
+                                        prompt_buf.clear();
+                                        in_prompt_input = true;
+                                        tab_capture = Some((std::time::Instant::now(), Vec::new()));
+                                        remote_complete = Some((std::time::Instant::now(), Vec::new(), false));
+                                        write_all(master, text.as_bytes());
+                                        write_all(master, b"\t");
+                                    }
+                                }
+                                _ => {
+                                    if let Some(text) = v.get("text").and_then(|x| x.as_str()) {
+                                        let replace = v.get("replace").and_then(|x| x.as_bool()).unwrap_or(false);
+                                        if !running && !alt_screen {
+                                            let effective_prompt = if replace {
+                                                if let Some(sel) = suggest_idx.and_then(|i| suggestions.get(i)) {
+                                                    let base = sel.strip_suffix('*').unwrap_or(sel);
+                                                    if !base.ends_with('/') && !base.ends_with('=') {
+                                                        format!("{base} ")
+                                                    } else {
+                                                        base.to_string()
+                                                    }
+                                                } else {
+                                                    prompt_buf.clone()
+                                                }
+                                            } else {
+                                                prompt_buf.clone()
+                                            };
+                                            let bytes = format_injection(&effective_prompt, text, replace);
+                                            write_all(master, &bytes);
+                                            if replace && !suggestions.is_empty() {
+                                                suggestions.clear();
+                                                suggest_idx = None;
+                                                tab_capture = None;
+                                                send_req(Request::TermSuggest {
+                                                    terminal: terminal_id.clone(),
+                                                    items: Vec::new(),
+                                                    selected: None,
+                                                    completed_line: None,
+                                                });
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // User stdin → PTY master (stop polling stdin on EOF/HUP to avoid CPU spin)
+        if stdin_open {
+            if (fds[0].revents & POLLIN) != 0 {
+                let n = unsafe { read(0, buf.as_mut_ptr().cast(), buf.len()) };
+                if n > 0 {
+                    let slice = &buf[..n as usize];
+                    if !running && !alt_screen {
+                        if slice == b"\t" {
+                            if !suggestions.is_empty() {
+                                suggest_idx = Some(match suggest_idx {
+                                    None => 0,
+                                    Some(i) => (i + 1) % suggestions.len(),
+                                });
+                                send_req(Request::TermSuggest {
+                                    terminal: terminal_id.clone(),
+                                    items: suggestions.clone(),
+                                    selected: suggest_idx,
+                                    completed_line: None,
+                                });
+                            } else {
+                                tab_capture = Some((std::time::Instant::now(), Vec::new()));
+                            }
+                        } else if slice == b"\x1b[Z" {
+                            if !suggestions.is_empty() {
+                                suggest_idx = Some(match suggest_idx {
+                                    None | Some(0) => suggestions.len() - 1,
+                                    Some(i) => i - 1,
+                                });
+                                send_req(Request::TermSuggest {
+                                    terminal: terminal_id.clone(),
+                                    items: suggestions.clone(),
+                                    selected: suggest_idx,
+                                    completed_line: None,
+                                });
+                            }
+                        } else if !suggestions.is_empty() {
+                            suggestions.clear();
+                            suggest_idx = None;
+                            tab_capture = None;
+                            send_req(Request::TermSuggest {
+                                terminal: terminal_id.clone(),
+                                items: Vec::new(),
+                                selected: None,
+                                completed_line: None,
+                            });
+                        }
+                    }
+                    write_all(master, slice);
+                } else {
+                    stdin_open = false;
+                }
+            } else if (fds[0].revents & (POLLHUP | POLLERR | POLLNVAL)) != 0 {
+                stdin_open = false;
+            }
+        }
+
+        // PTY master → scanner → stdout / serve
+        if (fds[1].revents & POLLIN) != 0 {
+            let n = unsafe { read(master, buf.as_mut_ptr().cast(), buf.len()) };
+            if n <= 0 {
+                break;
+            }
+            sync_tty_mode(running, alt_screen, &mut raw_input, &mut no_echo, &mut raw_since);
+
+            for ev in scanner.feed(&buf[..n as usize]) {
+                let suppress = quiet.load(Ordering::Relaxed) && running && !alt_screen && !raw_input && !no_echo;
+                match ev {
+                    StreamEvent::PromptStart { cwd } => {
+                        running = false;
+                        in_prompt_input = false;
+                        prompt_buf.clear();
+                        raw_since = None;
+                        raw_input = false;
+                        no_echo = false;
+                        // Re-check quiet lease and report live cwd from bash at every prompt
+                        send_req(Request::TermMode { terminal: terminal_id.clone(), alt_screen, raw_input, no_echo, cwd });
+                    }
+                    StreamEvent::TtyQuery => {
+                        // Inline TUIs (`fzf --height`, `zi`, `gum`, etc.) query cursor
+                        // position (`\x1b[6n`) on startup. Hand off to real Ghostty
+                        // immediately so the terminal answers the DSR query cleanly.
+                        if running && !alt_screen && !raw_input {
+                            raw_input = true;
+                            send_req(Request::TermMode { terminal: terminal_id.clone(), alt_screen, raw_input, no_echo, cwd: None });
+                        }
+                    }
+                    StreamEvent::InputStart => {
+                        running = false;
+                        in_prompt_input = true;
+                        prompt_buf.clear();
+                        if let Some((started, cap)) = tab_capture.take() {
+                            if started.elapsed() < Duration::from_millis(1200) {
+                                let items = parse_tab_suggestions(&cap);
+                                if let Some(ref mut rc) = remote_complete {
+                                    rc.0 = std::time::Instant::now();
+                                    rc.1 = items;
+                                    rc.2 = true;
+                                } else if !items.is_empty() {
+                                    suggestions = items.clone();
+                                    suggest_idx = None;
+                                    send_req(Request::TermSuggest { terminal: terminal_id.clone(), items, selected: None, completed_line: None });
+                                } else if !suggestions.is_empty() {
+                                    suggestions.clear();
+                                    suggest_idx = None;
+                                    send_req(Request::TermSuggest { terminal: terminal_id.clone(), items: Vec::new(), selected: None, completed_line: None });
+                                }
+                            }
+                        }
+                    }
+                    StreamEvent::CmdStart { cmd, cwd } => {
+                        running = true;
+                        in_prompt_input = false;
+                        prompt_buf.clear();
+                        tab_capture = None;
+                        remote_complete = None;
+                        suggestions.clear();
+                        suggest_idx = None;
+                        send_req(Request::TermStart { terminal: terminal_id.clone(), cmd, cwd, branch: None, at: now_ms() });
+                    }
+                    StreamEvent::CmdDone { exit_code: rc } => {
+                        let was_suppressed = suppress;
+                        running = false;
+                        in_prompt_input = false;
+                        prompt_buf.clear();
+                        raw_since = None;
+                        if raw_input || no_echo {
+                            raw_input = false;
+                            no_echo = false;
+                            send_req(Request::TermMode { terminal: terminal_id.clone(), alt_screen, raw_input, no_echo, cwd: None });
+                        }
+                        send_req(Request::TermDone { terminal: terminal_id.clone(), exit_code: rc, at: now_ms() });
+                        if was_suppressed {
+                            write_all(1, b"\r\x1b[2K");
+                        }
+                    }
+                    StreamEvent::AltScreen(on) => {
+                        alt_screen = on;
+                        send_req(Request::TermMode { terminal: terminal_id.clone(), alt_screen, raw_input, no_echo, cwd: None });
+                    }
+                    StreamEvent::Output(chunk) => {
+                        if running && !alt_screen {
+                            send_chunk(&terminal_id, &chunk);
+                        } else if !running && !alt_screen {
+                            if in_prompt_input {
+                                apply_prompt_echo(&mut prompt_buf, &chunk);
+                                if let Some(ref mut rc) = remote_complete {
+                                    rc.0 = std::time::Instant::now();
+                                }
+                            }
+                            if let Some((started, ref mut cap)) = tab_capture {
+                                if started.elapsed() < Duration::from_millis(1200) && cap.len() < 65536 {
+                                    cap.extend_from_slice(&chunk);
+                                } else {
+                                    tab_capture = None;
+                                }
+                            }
+                        }
+                        if !suppress || alt_screen || raw_input || no_echo {
+                            write_all(1, &chunk);
+                        }
+                    }
+                }
+            }
+        } else if (fds[1].revents & (POLLHUP | POLLERR | POLLNVAL)) != 0 {
+            break;
+        }
+    }
+
+    let _ = std::fs::remove_file(&in_sock_path);
+
+    if has_tty {
+        let orig = unsafe { orig_term.assume_init() };
+        unsafe { tcsetattr(0, 0, &orig) };
+    }
+    let _ = std::io::stdout().flush();
+    unsafe { close(master) };
+    send_req(Request::TermMode { terminal: terminal_id, alt_screen: false, raw_input: false, no_echo: false, cwd: None });
+    {
+        let (lock, cvar) = &*tx_state;
+        lock.lock().unwrap().closed = true;
+        cvar.notify_one();
+    }
+    if exit_code != 0 {
+        std::process::exit(exit_code);
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn run_shell(_shell_arg: Option<&str>) -> Result<()> {
+    Err(crate::err::Error::new(crate::err::Code::BadArgs, "comet-core shell is Linux-only"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scans_osc133_split_across_chunks() {
+        let mut sc = StreamScanner::new();
+        let cmd_b64 = b64_encode(b"ls -la");
+        let cwd_b64 = b64_encode(b"/home/u/proj");
+        let full = format!("\x1b]133;C;{cmd_b64};{cwd_b64}\x07hello\n\x1b]133;D;0\x07");
+        let bytes = full.as_bytes();
+        let mut got = Vec::new();
+        for ch in bytes.chunks(5) {
+            got.extend(sc.feed(ch));
+        }
+        assert!(matches!(&got[0], StreamEvent::CmdStart { cmd, cwd } if cmd == "ls -la" && cwd == "/home/u/proj"));
+        let joined: Vec<u8> = got.iter().flat_map(|e| match e { StreamEvent::Output(b) => b.as_slice(), _ => &[] }).copied().collect();
+        assert_eq!(joined, b"hello\n");
+        assert!(got.iter().any(|e| matches!(e, StreamEvent::CmdDone { exit_code: 0 })));
+    }
+
+    #[test]
+    fn detects_alt_screen_transitions() {
+        let mut sc = StreamScanner::new();
+        let got = sc.feed(b"before\x1b[?1049hnvim\x1b[?1049lafter");
+        assert!(got.iter().any(|e| matches!(e, StreamEvent::AltScreen(true))));
+        assert!(got.iter().any(|e| matches!(e, StreamEvent::AltScreen(false))));
+    }
+
+    #[test]
+    fn base64_roundtrip() {
+        let s = "rg \"What::Exit\" comet/";
+        assert_eq!(b64_decode(&b64_encode(s.as_bytes())), s);
+    }
+
+    #[test]
+    fn parses_readline_tab_suggestions() {
+        let raw = b"cd c\r\n\x1b[01;34mcomet\x1b[0m\x1b[K/       \x1b[01;34mcomet-watcher\x1b[0m\x1b[K/ \r\n\r\n\x1b[1;36mcatalyst\x1b[0m main \xe2\x9d\xaf ";
+        assert_eq!(parse_tab_suggestions(raw), vec!["comet/", "comet-watcher/"]);
+        // Single-line inline completion produces no popup list
+        assert!(parse_tab_suggestions(b"omet/").is_empty());
+    }
+
+    #[test]
+    fn formats_prompt_injection_for_suggestions_and_paths() {
+        assert_eq!(format_injection("ls --", "--all", true), b"all ");
+        assert_eq!(format_injection("ls --all", "--almost-all", true), b"\x7f\x7f\x7f\x7f\x7f--almost-all ");
+        assert_eq!(format_injection("ls --almost-all ", "--human-readable", true), b"\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f--human-readable ");
+        assert_eq!(format_injection("ls ", "install.sh*", true), b"install.sh ");
+        assert_eq!(format_injection("cd com", "comet-watcher/", true), b"et-watcher/");
+        assert_eq!(format_injection("cat", "README.md", false), b" README.md ");
+        assert_eq!(format_injection("cd ", "my dir/", false), b"'my dir/'");
+    }
+}

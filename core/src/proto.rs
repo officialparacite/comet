@@ -61,7 +61,7 @@ use std::path::Path;
 use std::time::Duration;
 
 /// The longest request line, its newline included.
-pub const MAX_REQUEST: usize = 64 << 10;
+pub const MAX_REQUEST: usize = 128 << 10;
 
 /// How long a connection has to send its request, and to take its answer.
 pub const DEADLINE: Duration = Duration::from_secs(5);
@@ -149,6 +149,81 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<String>,
     },
+    // -------------------------------------------------------- Comet Terminal (blocks + shell proxy)
+    TermStart {
+        terminal: String,
+        cmd: String,
+        cwd: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
+        at: i64,
+    },
+    TermChunk {
+        terminal: String,
+        data_b64: String,
+    },
+    TermDone {
+        terminal: String,
+        exit_code: i32,
+        at: i64,
+    },
+    TermMode {
+        terminal: String,
+        alt_screen: bool,
+        raw_input: bool,
+        no_echo: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cwd: Option<String>,
+    },
+    TermSuggest {
+        terminal: String,
+        items: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selected: Option<usize>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        completed_line: Option<String>,
+    },
+    PromptMode {
+        terminal: String,
+        quiet: bool,
+    },
+    Blocks {
+        terminal: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space: Option<String>,
+        #[serde(default)]
+        after: Option<u64>,
+        #[serde(default = "twenty")]
+        wait: f64,
+        #[serde(default)]
+        width: u32,
+        #[serde(default)]
+        height: u32,
+        #[serde(default)]
+        scroll_y: i32,
+        #[serde(default)]
+        tabs: std::collections::HashMap<u64, String>,
+        #[serde(default)]
+        agent: bool,
+    },
+    ClearBlocks {
+        terminal: String,
+    },
+    BlockOutput {
+        terminal: String,
+        id: u64,
+    },
+    History {
+        terminal: String,
+        #[serde(default)]
+        query: String,
+        #[serde(default = "eighty")]
+        limit: usize,
+    },
+}
+
+fn eighty() -> usize {
+    80
 }
 
 fn no(b: &bool) -> bool {

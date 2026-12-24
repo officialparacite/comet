@@ -1,0 +1,52 @@
+{
+  "id": "comet-term-root",
+  "type": "column",
+  "title": "Comet Terminal",
+  "titlebar": "none",
+  "theme": "ram",
+  "font": "JetBrains Mono",
+  "ui_font": "JetBrains Mono",
+  "background": "#0a100d",
+  "resizable": false,
+  "children": [
+    {
+      "id": "comet-term-canvas",
+      "type": "block",
+      "size": {
+        "weight": 1
+      },
+      "min": 140,
+      "content": {
+        "mod": "comet-term",
+        "props": {
+          "standalone": true
+        }
+      }
+    },
+    {
+      "id": "comet-term-prompt",
+      "type": "block",
+      "size": {
+        "px": 96
+      },
+      "min": 64,
+      "content": {
+        "tab": "active",
+        "pane": {
+          "gap": 6,
+          "radius": 2,
+          "lone": true,
+          "background": "#0a100d",
+          "border": {
+            "width": 1,
+            "color": "#24402f"
+          },
+          "focus": {
+            "width": 1,
+            "color": "#ffb547"
+          }
+        }
+      }
+    }
+  ]
+}

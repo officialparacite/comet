@@ -752,7 +752,7 @@ impl Engine {
         self.note_account(p, pr.ruid, pr.euid);
         // Whole Mac: a process shown as it was kept acts while tracked again
         // (anything but its end): what it runs shows from here.
-        if !matches!(e.what, What::Exit | What::Other(_)) {
+        if !matches!(e.what, What::Exit { .. } | What::Other(_)) {
             self.acts_tracked(p);
         }
         let mut made_child = None;
@@ -819,8 +819,8 @@ impl Engine {
                     r.push(path.clone());
                 }
             }
-            What::Exit => {
-                self.procs.exit(p, t);
+            What::Exit { code, signal } => {
+                self.procs.exit_with(p, t, *code, *signal);
                 self.runs.remove(&p);
                 // Its closes may still come, a little behind on their pipe.
                 if self.pending.contains_key(&p) {
@@ -834,6 +834,13 @@ impl Engine {
                 for w in &mut self.watched {
                     w.ended(p, t);
                 }
+            }
+            What::Refused { op, errno, path } => {
+                // Keep count and forward to live Comet Terminal blocks in serve.rs.
+                let _ = (op, errno, path);
+            }
+            What::Net { kind, proto, addr, port, errno } => {
+                let _ = (kind, proto, addr, port, errno);
             }
             What::Open { path, write, node } => {
                 if is_file(*node) {

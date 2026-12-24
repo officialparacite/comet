@@ -1,0 +1,876 @@
+//! Hard-bounded per-terminal Command Block store and view-model renderer.
+//!
+//! Rust owns 100% of command block state, ring buffers, ANSI/visualizer parsing,
+//! eBPF correlation, and viewport slicing. Herdr's `comet-term` mod only paints
+//! the small JSON `ViewFrame` returned by `render_view`.
+use crate::visualizers::{build_body, command_accent, VisualBody};
+use serde::Serialize;
+use std::collections::{HashMap, VecDeque};
+use std::time::{Duration, Instant};
+
+/// Hiding a terminal's own output only counts while Comet's view has asked for
+/// this terminal this recently; Comet off, closed or crashed lets it lapse.
+pub const VIEW_LEASE: Duration = Duration::from_secs(6);
+
+pub const MAX_TERMINALS: usize = 64;
+pub const MAX_BLOCKS_PER_TERM: usize = 80;
+pub const MAX_OUTPUT_BYTES: usize = 256 * 1024;
+pub const MAX_ITEMS_PER_BLOCK: usize = 32;
+pub const MAX_VISIBLE_BLOCKS: usize = 32;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BlockProc {
+    pub pid: i32,
+    pub start_ms: i64,
+    pub name: String,
+    pub running: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signal: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    #[serde(skip_serializing_if = "is_zero_u16")]
+    pub cpu: u16,
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub rss_mb: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BlockFile {
+    pub path: String,
+    pub did: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size_delta: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BlockRefusal {
+    pub path: String,
+    pub op: char,
+    pub errno: i32,
+    pub code: &'static str,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BlockNet {
+    pub kind: &'static str,
+    pub addr: String,
+    pub port: u16,
+    pub proto: String,
+}
+
+fn is_zero_u16(n: &u16) -> bool {
+    *n == 0
+}
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
+}
+
+pub fn errno_name(errno: i32) -> &'static str {
+    match errno {
+        1 => "EPERM",
+        2 => "ENOENT",
+        13 => "EACCES",
+        17 => "EEXIST",
+        20 => "ENOTDIR",
+        21 => "EISDIR",
+        28 => "ENOSPC",
+        30 => "EROFS",
+        98 => "EADDRINUSE",
+        111 => "ECONNREFUSED",
+        110 => "ETIMEDOUT",
+        _ => "EIO",
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct TermBlock {
+    pub id: u64,
+    pub cmd: String,
+    pub cwd: String,
+    pub branch: Option<String>,
+    pub started_ms: i64,
+    pub ended_ms: Option<i64>,
+    pub exit_code: Option<i32>,
+    pub signal: Option<i32>,
+    pub output: Vec<u8>,
+    pub truncated: bool,
+    pub accent: &'static str,
+    pub procs: Vec<BlockProc>,
+    pub mutated: Vec<BlockFile>,
+    pub refused: Vec<BlockRefusal>,
+    pub net: Vec<BlockNet>,
+    pub read_count: u32,
+}
+
+#[derive(Debug, Default)]
+pub struct TermState {
+    pub quiet_prompt: bool,
+    pub alt_screen: bool,
+    pub raw_input: bool,
+    pub no_echo: bool,
+    pub cwd: Option<String>,
+    pub seq: u64,
+    pub blocks: VecDeque<TermBlock>,
+    pub suggestions: Vec<String>,
+    pub suggest_idx: Option<usize>,
+    pub completed_line: Option<String>,
+    pub suggest_seq: u64,
+    pub last_touch_ms: i64,
+    pub viewed: Option<Instant>,
+}
+
+impl TermState {
+    /// Quiet (own output hidden) only while a view holds the lease.
+    pub fn quiet_now(&self) -> bool {
+        self.quiet_prompt && self.viewed.is_some_and(|t| t.elapsed() < VIEW_LEASE)
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct BlocksStore {
+    next_id: u64,
+    terms: HashMap<String, TermState>,
+    order: VecDeque<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BlockView {
+    pub id: u64,
+    pub cmd: String,
+    pub cwd: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    pub accent: &'static str,
+    pub running: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signal: Option<i32>,
+    pub duration_ms: i64,
+    pub tab: String,
+    pub truncated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub primary_pid: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub primary_start_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub live_state: Option<String>,
+    pub cpu: u16,
+    pub rss_mb: u32,
+    pub body: VisualBody,
+    pub procs: Vec<BlockProc>,
+    pub mutated: Vec<BlockFile>,
+    pub refused: Vec<BlockRefusal>,
+    pub net: Vec<BlockNet>,
+    pub read_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AgentStep {
+    pub index: usize,
+    pub id: u64,
+    pub cmd: String,
+    pub accent: &'static str,
+    pub running: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    pub duration_ms: i64,
+    pub badge: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AgentHud {
+    pub title: String,
+    pub running: bool,
+    pub duration_ms: i64,
+    pub steps: Vec<AgentStep>,
+    pub mutated: Vec<BlockFile>,
+    pub refused: Vec<BlockRefusal>,
+    pub net: Vec<BlockNet>,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ViewFrame {
+    pub comet: u8,
+    pub kind: &'static str,
+    pub terminal: String,
+    pub seq: u64,
+    pub mode: &'static str,
+    pub quiet_prompt: bool,
+    pub alt_screen: bool,
+    pub raw_input: bool,
+    pub no_echo: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    pub fails: usize,
+    pub net_count: usize,
+    pub total_blocks: usize,
+    pub scroll_y: i32,
+    pub blocks: Vec<BlockView>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suggestions: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggest_idx: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_line: Option<String>,
+    #[serde(default)]
+    pub suggest_seq: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_hud: Option<AgentHud>,
+    pub hint: String,
+}
+
+impl BlocksStore {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn ensure_term(&mut self, terminal: &str, now_ms: i64) -> &mut TermState {
+        if !self.terms.contains_key(terminal) {
+            if self.terms.len() >= MAX_TERMINALS {
+                if let Some(old) = self.order.pop_front() {
+                    self.terms.remove(&old);
+                }
+            }
+            self.order.push_back(terminal.to_string());
+            self.terms.insert(terminal.to_string(), TermState::default());
+        }
+        let st = self.terms.get_mut(terminal).unwrap();
+        st.last_touch_ms = now_ms;
+        st
+    }
+
+    pub fn seq_of(&self, terminal: &str) -> u64 {
+        self.terms.get(terminal).map(|s| s.seq).unwrap_or(0)
+    }
+
+    pub fn is_quiet(&self, terminal: &str) -> bool {
+        self.terms.get(terminal).map(|s| s.quiet_now()).unwrap_or(false)
+    }
+
+    /// A view asked for this terminal: renew its lease.
+    pub fn touch_view(&mut self, terminal: &str, now_ms: i64) {
+        self.ensure_term(terminal, now_ms).viewed = Some(Instant::now());
+    }
+
+    pub fn set_quiet(&mut self, terminal: &str, quiet: bool, now_ms: i64) -> u64 {
+        let st = self.ensure_term(terminal, now_ms);
+        st.quiet_prompt = quiet;
+        st.seq += 1;
+        st.seq
+    }
+
+    pub fn on_start(&mut self, terminal: &str, cmd: String, cwd: String, branch: Option<String>, at_ms: i64) -> (u64, bool) {
+        self.next_id += 1;
+        let id = self.next_id;
+        let accent = command_accent(&cmd);
+        let st = self.ensure_term(terminal, at_ms);
+        if !cwd.is_empty() {
+            st.cwd = Some(cwd.clone());
+        }
+        st.suggestions.clear();
+        st.suggest_idx = None;
+        st.completed_line = None;
+        // Close any dangling running block cleanly
+        if let Some(prev) = st.blocks.back_mut().filter(|b| b.ended_ms.is_none()) {
+            prev.ended_ms = Some(at_ms);
+        }
+        while st.blocks.len() >= MAX_BLOCKS_PER_TERM {
+            st.blocks.pop_front();
+        }
+        st.blocks.push_back(TermBlock {
+            id,
+            cmd,
+            cwd,
+            branch,
+            started_ms: at_ms,
+            ended_ms: None,
+            exit_code: None,
+            signal: None,
+            output: Vec::new(),
+            truncated: false,
+            accent,
+            procs: Vec::new(),
+            mutated: Vec::new(),
+            refused: Vec::new(),
+            net: Vec::new(),
+            read_count: 0,
+        });
+        st.seq += 1;
+        (id, st.quiet_now())
+    }
+
+    pub fn on_chunk(&mut self, terminal: &str, data: &[u8], now_ms: i64) {
+        let st = self.ensure_term(terminal, now_ms);
+        let Some(b) = st.blocks.back_mut() else { return };
+        if b.output.len() >= MAX_OUTPUT_BYTES {
+            b.truncated = true;
+            // Keep rolling tail of output while streaming large builds
+            let drop_n = data.len().min(b.output.len() / 2).max(1);
+            b.output.drain(..drop_n);
+        }
+        let room = MAX_OUTPUT_BYTES.saturating_sub(b.output.len());
+        let take = data.len().min(room);
+        b.output.extend_from_slice(&data[..take]);
+        if take < data.len() {
+            b.truncated = true;
+        }
+        st.seq += 1;
+    }
+
+    pub fn on_done(&mut self, terminal: &str, exit_code: i32, at_ms: i64) -> bool {
+        let st = self.ensure_term(terminal, at_ms);
+        if let Some(b) = st.blocks.back_mut().filter(|b| b.ended_ms.is_none()) {
+            b.ended_ms = Some(at_ms.max(b.started_ms));
+            b.exit_code = Some(exit_code);
+            if exit_code != 0 {
+                b.accent = "red";
+            }
+            if exit_code == 0 && b.cmd.trim() == "clear" {
+                st.blocks.clear();
+            }
+            st.seq += 1;
+        }
+        st.quiet_now()
+    }
+
+    pub fn on_mode(
+        &mut self,
+        terminal: &str,
+        alt_screen: bool,
+        raw_input: bool,
+        no_echo: bool,
+        cwd: Option<String>,
+        now_ms: i64,
+    ) -> bool {
+        let st = self.ensure_term(terminal, now_ms);
+        let cwd_changed = cwd.as_ref().is_some_and(|c| !c.is_empty() && st.cwd.as_deref() != Some(c.as_str()));
+        if st.alt_screen != alt_screen || st.raw_input != raw_input || st.no_echo != no_echo || cwd_changed {
+            st.alt_screen = alt_screen;
+            st.raw_input = raw_input;
+            st.no_echo = no_echo;
+            if let Some(c) = cwd.filter(|s| !s.is_empty()) {
+                st.cwd = Some(c);
+            }
+            st.seq += 1;
+        }
+        st.quiet_now()
+    }
+
+    pub fn set_suggestions(
+        &mut self,
+        terminal: &str,
+        mut items: Vec<String>,
+        selected: Option<usize>,
+        completed_line: Option<String>,
+        now_ms: i64,
+    ) -> bool {
+        items.truncate(128);
+        let sel = selected.filter(|&i| i < items.len());
+        let st = self.ensure_term(terminal, now_ms);
+        st.suggestions = items;
+        st.suggest_idx = sel;
+        st.completed_line = completed_line;
+        st.suggest_seq += 1;
+        st.seq += 1;
+        st.quiet_now()
+    }
+
+    pub fn clear(&mut self, terminal: &str, now_ms: i64) {
+        let st = self.ensure_term(terminal, now_ms);
+        st.blocks.clear();
+        st.suggestions.clear();
+        st.suggest_idx = None;
+        st.completed_line = None;
+        st.seq += 1;
+    }
+
+    /// Fuzzy-search live session blocks + `~/.bash_history`, newest first.
+    pub fn search_history(&self, terminal: &str, query: &str, limit: usize) -> Vec<String> {
+        let cap = limit.clamp(1, 200);
+        let mut seen = std::collections::HashSet::<String>::new();
+        let mut all: Vec<String> = Vec::new();
+
+        // 1. Live session commands for this terminal (newest first)
+        if let Some(st) = self.terms.get(terminal) {
+            for b in st.blocks.iter().rev() {
+                let c = b.cmd.trim();
+                if !c.is_empty() && seen.insert(c.to_string()) {
+                    all.push(c.to_string());
+                }
+            }
+        }
+
+        // 2. Shell history file ($HISTFILE or ~/.bash_history), newest first
+        let hist_path = std::env::var_os("HISTFILE")
+            .filter(|v| !v.is_empty())
+            .map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".bash_history")));
+        if let Some(path) = hist_path {
+            if let Ok(bytes) = std::fs::read(&path) {
+                let text = String::from_utf8_lossy(&bytes);
+                for line in text.lines().rev() {
+                    let t = line.trim();
+                    if t.is_empty() || t.starts_with('#') {
+                        continue;
+                    }
+                    if seen.insert(t.to_string()) {
+                        all.push(t.to_string());
+                        if all.len() >= 4000 {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        let q = query.trim().to_lowercase();
+        if q.is_empty() {
+            all.truncate(cap);
+            return all;
+        }
+        let tokens: Vec<&str> = q.split_whitespace().collect();
+        let mut scored: Vec<(i32, usize, String)> = Vec::new();
+        for (idx, cmd) in all.into_iter().enumerate() {
+            let lc = cmd.to_lowercase();
+            let mut ok = true;
+            let mut score = 0i32;
+            for tok in &tokens {
+                if lc.starts_with(tok) {
+                    score += 120;
+                } else if let Some(pos) = lc.find(tok) {
+                    score += 80 - (pos.min(40) as i32);
+                } else if is_subseq(tok, &lc) {
+                    score += 30;
+                } else {
+                    ok = false;
+                    break;
+                }
+            }
+            if ok {
+                scored.push((score, idx, cmd));
+            }
+        }
+        scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        scored.into_iter().take(cap).map(|(_, _, c)| c).collect()
+    }
+
+    /// Export full stripped output of a single block for opening in `$EDITOR`.
+    pub fn export_block_output(&self, terminal: &str, block_id: u64) -> Option<(String, bool)> {
+        let st = self.terms.get(terminal)?;
+        let b = st.blocks.iter().find(|b| b.id == block_id)?;
+        let running = b.ended_ms.is_none();
+        let status = if running {
+            "running (live snapshot)".to_string()
+        } else {
+            format!("exit {}", b.exit_code.unwrap_or(0))
+        };
+        let plain = crate::ansi::strip_ansi(&b.output);
+        let text = format!("$ {}\n# cwd: {} | {}\n\n{}", b.cmd, b.cwd, status, plain);
+        Some((text, running))
+    }
+
+    pub fn attach_refusal(&mut self, terminal: &str, path: &str, op: char, errno: i32, now_ms: i64) {
+        let Some(st) = self.terms.get_mut(terminal) else { return };
+        let Some(b) = st.blocks.back_mut() else { return };
+        if b.ended_ms.is_some_and(|e| now_ms - e > 2_000) {
+            return;
+        }
+        if let Some(existing) = b.refused.iter_mut().find(|r| r.path == path && r.errno == errno) {
+            existing.count += 1;
+        } else if b.refused.len() < MAX_ITEMS_PER_BLOCK {
+            b.refused.push(BlockRefusal { path: path.to_string(), op, errno, code: errno_name(errno), count: 1 });
+        }
+        st.seq += 1;
+    }
+
+    pub fn attach_file(&mut self, terminal: &str, path: &str, did: &str, size_delta: Option<i64>, now_ms: i64) {
+        let Some(st) = self.terms.get_mut(terminal) else { return };
+        let Some(b) = st.blocks.back_mut() else { return };
+        if b.ended_ms.is_some_and(|e| now_ms - e > 2_000) {
+            return;
+        }
+        if did == "read" {
+            b.read_count += 1;
+            return;
+        }
+        if let Some(existing) = b.mutated.iter_mut().find(|f| f.path == path) {
+            existing.did = did.to_string();
+            if size_delta.is_some() {
+                existing.size_delta = size_delta;
+            }
+        } else if b.mutated.len() < MAX_ITEMS_PER_BLOCK {
+            b.mutated.push(BlockFile { path: path.to_string(), did: did.to_string(), size_delta });
+        }
+        st.seq += 1;
+    }
+
+    pub fn attach_proc(&mut self, terminal: &str, proc_info: BlockProc, now_ms: i64) {
+        let Some(st) = self.terms.get_mut(terminal) else { return };
+        let Some(b) = st.blocks.back_mut() else { return };
+        if b.ended_ms.is_some_and(|e| now_ms - e > 2_000) {
+            return;
+        }
+        if let Some(existing) = b.procs.iter_mut().find(|p| p.pid == proc_info.pid && p.start_ms == proc_info.start_ms) {
+            *existing = proc_info;
+        } else if b.procs.len() < MAX_ITEMS_PER_BLOCK {
+            b.procs.push(proc_info);
+        }
+        st.seq += 1;
+    }
+
+    pub fn attach_net(&mut self, terminal: &str, net: BlockNet, now_ms: i64) {
+        let Some(st) = self.terms.get_mut(terminal) else { return };
+        let Some(b) = st.blocks.back_mut() else { return };
+        if b.ended_ms.is_some_and(|e| now_ms - e > 2_000) {
+            return;
+        }
+        if !b.net.iter().any(|n| n.addr == net.addr && n.port == net.port && n.kind == net.kind) && b.net.len() < MAX_ITEMS_PER_BLOCK {
+            b.net.push(net);
+            st.seq += 1;
+        }
+    }
+
+    /// Build the pre-computed JSON view-model for Herdr's stateless `comet-term` painter.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_view(
+        &self,
+        terminal: &str,
+        space_agent: bool,
+        _width_px: u32,
+        _height_px: u32,
+        scroll_y: i32,
+        tabs: &HashMap<u64, String>,
+        now_ms: i64,
+    ) -> ViewFrame {
+        let Some(st) = self.terms.get(terminal) else {
+            let mode = if space_agent { "agent" } else { "blocks" };
+            return ViewFrame {
+                comet: 1,
+                kind: "blocks",
+                terminal: terminal.to_string(),
+                seq: 0,
+                mode,
+                quiet_prompt: false,
+                alt_screen: false,
+                raw_input: false,
+                no_echo: false,
+                cwd: None,
+                fails: 0,
+                net_count: 0,
+                total_blocks: 0,
+                scroll_y: 0,
+                blocks: Vec::new(),
+                suggestions: Vec::new(),
+                suggest_idx: None,
+                completed_line: None,
+                suggest_seq: 0,
+                agent_hud: None,
+                hint: "Run a command below — stdout renders as Comet blocks above".into(),
+            };
+        };
+
+        let mode = if space_agent {
+            "agent"
+        } else if st.alt_screen || st.raw_input || st.no_echo {
+            "tui"
+        } else {
+            "blocks"
+        };
+
+        let fails = st.blocks.iter().filter(|b| b.exit_code.is_some_and(|c| c != 0) || !b.refused.is_empty()).count();
+        let net_count: usize = st.blocks.iter().rev().take(6).map(|b| b.net.len()).sum();
+
+        // Return up to MAX_VISIBLE_BLOCKS recent blocks so JS scrolls smoothly at 60 FPS
+        let total = st.blocks.len();
+        let start = total.saturating_sub(MAX_VISIBLE_BLOCKS);
+        let end = total;
+
+        let mut views = Vec::new();
+        for b in st.blocks.iter().skip(start).take(end - start) {
+            let tab = tabs.get(&b.id).map(String::as_str).unwrap_or("visual");
+            let running = b.ended_ms.is_none();
+            let duration_ms = b.ended_ms.unwrap_or(now_ms).saturating_sub(b.started_ms);
+            let max_lines = 400;
+            let body = build_body(&b.cmd, &b.cwd, &b.output, tab, max_lines);
+            let prim = b.procs.iter().find(|p| p.running).or_else(|| b.procs.first());
+            views.push(BlockView {
+                id: b.id,
+                cmd: b.cmd.clone(),
+                cwd: b.cwd.clone(),
+                branch: b.branch.clone(),
+                accent: if b.exit_code.is_some_and(|c| c != 0) || !b.refused.is_empty() { "red" } else { b.accent },
+                running,
+                exit_code: b.exit_code,
+                signal: b.signal,
+                duration_ms,
+                tab: tab.to_string(),
+                truncated: b.truncated,
+                primary_pid: prim.map(|p| p.pid),
+                primary_start_ms: prim.map(|p| p.start_ms),
+                live_state: prim.and_then(|p| p.state.clone()),
+                cpu: prim.map(|p| p.cpu).unwrap_or(0),
+                rss_mb: prim.map(|p| p.rss_mb).unwrap_or(0),
+                body,
+                procs: b.procs.clone(),
+                mutated: b.mutated.clone(),
+                refused: b.refused.clone(),
+                net: b.net.clone(),
+                read_count: b.read_count,
+            });
+        }
+
+        let agent_hud = (mode == "agent").then(|| {
+            let recent: Vec<&TermBlock> = st.blocks.iter().rev().take(4).collect();
+            let mut steps = Vec::new();
+            let mut mutated = Vec::new();
+            let mut refused = Vec::new();
+            let mut net = Vec::new();
+            for (i, b) in recent.iter().rev().enumerate() {
+                let running = b.ended_ms.is_none();
+                let dur = b.ended_ms.unwrap_or(now_ms).saturating_sub(b.started_ms);
+                let badge = if running {
+                    "running".to_string()
+                } else if let Some(c) = b.exit_code {
+                    c.to_string()
+                } else {
+                    "ok".to_string()
+                };
+                steps.push(AgentStep { index: i + 1, id: b.id, cmd: b.cmd.clone(), accent: b.accent, running, exit_code: b.exit_code, duration_ms: dur, badge });
+                for f in &b.mutated {
+                    if !mutated.iter().any(|x: &BlockFile| x.path == f.path) && mutated.len() < 8 {
+                        mutated.push(f.clone());
+                    }
+                }
+                for r in &b.refused {
+                    if refused.len() < 6 {
+                        refused.push(r.clone());
+                    }
+                }
+                for n in &b.net {
+                    if !net.iter().any(|x: &BlockNet| x.addr == n.addr && x.port == n.port) && net.len() < 6 {
+                        net.push(n.clone());
+                    }
+                }
+            }
+            let title = st.blocks.back().map(|b| b.cmd.clone()).unwrap_or_else(|| "agent session".into());
+            let running = st.blocks.back().is_some_and(|b| b.ended_ms.is_none());
+            let duration_ms = st.blocks.back().map(|b| b.ended_ms.unwrap_or(now_ms).saturating_sub(b.started_ms)).unwrap_or(0);
+            let summary = if !refused.is_empty() {
+                format!("{} refused syscall(s) · {} mutated file(s)", refused.len(), mutated.len())
+            } else if running {
+                format!("{} mutated · {} socket(s) active", mutated.len(), net.len())
+            } else {
+                format!("{} mutated · 0 refused", mutated.len())
+            };
+            AgentHud { title, running, duration_ms, steps, mutated, refused, net, summary }
+        });
+
+        let hint = match st.blocks.back() {
+            Some(b) if b.ended_ms.is_none() => format!("{} · running · streaming output into Comet block", b.cmd),
+            Some(b) if !b.refused.is_empty() => format!("{} · {} ({}) · pinned until Clear", b.cmd, b.refused[0].code, b.refused[0].path),
+            Some(b) => format!("{} · exit {} · {} ms · {} mutated", b.cmd, b.exit_code.unwrap_or(0), b.ended_ms.unwrap_or(now_ms).saturating_sub(b.started_ms), b.mutated.len()),
+            None => "Run a command below — stdout renders as Comet blocks above".into(),
+        };
+
+        ViewFrame {
+            comet: 1,
+            kind: "blocks",
+            terminal: terminal.to_string(),
+            seq: st.seq,
+            mode,
+            quiet_prompt: st.quiet_now(),
+            alt_screen: st.alt_screen,
+            raw_input: st.raw_input,
+            no_echo: st.no_echo,
+            cwd: st.cwd.clone(),
+            fails,
+            net_count,
+            total_blocks: total,
+            scroll_y,
+            blocks: views,
+            suggestions: st.suggestions.clone(),
+            suggest_idx: st.suggest_idx,
+            completed_line: st.completed_line.clone(),
+            suggest_seq: st.suggest_seq,
+            agent_hud,
+            hint,
+        }
+    }
+}
+
+fn is_subseq(needle: &str, haystack: &str) -> bool {
+    let mut hc = haystack.chars();
+    for nc in needle.chars() {
+        if !hc.any(|c| c == nc) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Fast fuzzy file search under `cwd` for `Ctrl+T` (`fzf-file-widget` equivalent).
+/// Uses `fd` or `rg --files` when available, falling back to a bounded BFS walk.
+pub fn search_files(cwd: &str, query: &str, limit: usize) -> Vec<String> {
+    let cap = limit.clamp(1, 200);
+    let root = if cwd.is_empty() { "." } else { cwd };
+    let mut all: Vec<String> = Vec::new();
+
+    let run_list = |bin: &str, args: &[&str]| -> Option<Vec<String>> {
+        let out = std::process::Command::new(bin)
+            .args(args)
+            .current_dir(root)
+            .output()
+            .ok()?;
+        if !out.status.success() && out.stdout.is_empty() {
+            return None;
+        }
+        let s = String::from_utf8_lossy(&out.stdout);
+        let mut items = Vec::new();
+        for line in s.lines() {
+            let t = line.trim().trim_start_matches("./");
+            if !t.is_empty() {
+                items.push(t.to_string());
+                if items.len() >= 15_000 {
+                    break;
+                }
+            }
+        }
+        Some(items)
+    };
+
+    if let Some(v) = run_list("fd", &["--color=never", "--hidden", "--follow", "--exclude", ".git", "--max-results", "15000"]) {
+        all = v;
+    } else if let Some(v) = run_list("rg", &["--files", "--hidden", "--follow", "-g", "!.git"]) {
+        all = v;
+    } else {
+        // Bounded BFS fallback
+        let mut queue = VecDeque::new();
+        queue.push_back(std::path::PathBuf::new());
+        while let Some(rel) = queue.pop_front() {
+            if all.len() >= 8_000 {
+                break;
+            }
+            let full = if rel.as_os_str().is_empty() {
+                std::path::PathBuf::from(root)
+            } else {
+                std::path::Path::new(root).join(&rel)
+            };
+            let Ok(rd) = std::fs::read_dir(&full) else { continue };
+            for ent in rd.flatten() {
+                let name = ent.file_name();
+                let ns = name.to_string_lossy();
+                if ns == ".git" || ns == "node_modules" || ns == "target" {
+                    continue;
+                }
+                let child_rel = rel.join(&name);
+                let is_dir = ent.file_type().map(|t| t.is_dir()).unwrap_or(false);
+                let mut disp = child_rel.to_string_lossy().into_owned();
+                if is_dir {
+                    disp.push('/');
+                    queue.push_back(child_rel);
+                }
+                all.push(disp);
+                if all.len() >= 8_000 {
+                    break;
+                }
+            }
+        }
+    }
+
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        all.truncate(cap);
+        return all;
+    }
+    let tokens: Vec<&str> = q.split_whitespace().collect();
+    let mut scored: Vec<(i32, usize, String)> = Vec::new();
+    for (idx, path) in all.into_iter().enumerate() {
+        let lp = path.to_lowercase();
+        let base = lp.trim_end_matches('/').rsplit('/').next().unwrap_or(&lp);
+        let mut ok = true;
+        let mut score = 0i32;
+        for tok in &tokens {
+            if base.starts_with(tok) {
+                score += 160;
+            } else if base.contains(tok) {
+                score += 120;
+            } else if lp.starts_with(tok) {
+                score += 100;
+            } else if let Some(pos) = lp.find(tok) {
+                score += 80 - (pos.min(40) as i32);
+            } else if is_subseq(tok, base) {
+                score += 55;
+            } else if is_subseq(tok, &lp) {
+                score += 25;
+            } else {
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            score -= (path.len().min(80) / 4) as i32;
+            scored.push((score, idx, path));
+        }
+    }
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    scored.into_iter().take(cap).map(|(_, _, p)| p).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bounds_blocks_and_output_and_correlates_refusals() {
+        let mut store = BlocksStore::new();
+        for i in 0..120 {
+            store.on_start("t1", format!("echo {i}"), "/tmp".into(), None, i * 10);
+            store.on_chunk("t1", b"hi\n", i * 10 + 1);
+            store.on_done("t1", if i == 119 { 2 } else { 0 }, i * 10 + 5);
+        }
+        assert_eq!(store.terms["t1"].blocks.len(), MAX_BLOCKS_PER_TERM);
+        store.attach_refusal("t1", "/root", 'o', 13, 119 * 10 + 8);
+        let frame = store.render_view("t1", false, 1200, 600, 0, &HashMap::new(), 1200);
+        assert_eq!(frame.blocks.last().unwrap().refused[0].code, "EACCES");
+        assert_eq!(frame.fails, 1);
+    }
+
+    #[test]
+    fn mode_switches_for_tui_and_agent() {
+        let mut store = BlocksStore::new();
+        store.on_start("t1", "nvim".into(), "/repo".into(), None, 100);
+        store.on_mode("t1", true, false, false, None, 110);
+        assert_eq!(store.render_view("t1", false, 1200, 600, 0, &HashMap::new(), 120).mode, "tui");
+        assert_eq!(store.render_view("t1", true, 1200, 600, 0, &HashMap::new(), 120).mode, "agent");
+    }
+
+    #[test]
+    fn quiet_requires_active_view_lease() {
+        let mut store = BlocksStore::new();
+        store.set_quiet("t1", true, 100);
+        // No view has touched t1 yet, so quiet stays off
+        assert!(!store.is_quiet("t1"));
+        store.touch_view("t1", 110);
+        assert!(store.is_quiet("t1"));
+        store.set_quiet("t1", false, 120);
+        assert!(!store.is_quiet("t1"));
+    }
+
+    #[test]
+    fn clear_command_clears_blocks_and_tracks_cwd() {
+        let mut store = BlocksStore::new();
+        store.on_start("t1", "echo hi".into(), "/a".into(), None, 10);
+        store.on_done("t1", 0, 20);
+        assert_eq!(store.render_view("t1", false, 1200, 600, 0, &HashMap::new(), 25).total_blocks, 1);
+        store.on_start("t1", "clear".into(), "/a".into(), None, 30);
+        store.on_done("t1", 0, 35);
+        assert_eq!(store.render_view("t1", false, 1200, 600, 0, &HashMap::new(), 40).total_blocks, 0);
+        store.on_mode("t1", false, false, false, Some("/b".into()), 45);
+        assert_eq!(store.render_view("t1", false, 1200, 600, 0, &HashMap::new(), 50).cwd.as_deref(), Some("/b"));
+    }
+}
