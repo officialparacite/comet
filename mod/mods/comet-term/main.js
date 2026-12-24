@@ -349,9 +349,11 @@ export default class CometTerm extends View {
     this.lastAgent = false;
     this.lastClassic = false;
     this.lastIsShell = true;
+    this.lastSplit = false;
     this.alive = true;
     this.standalone = Boolean(props()?.standalone);
     this.pendingFetch = false;
+    this.polling = false;
     this.wake = null;
     this.switchGen = 0;
 
@@ -407,13 +409,15 @@ export default class CometTerm extends View {
     } catch (_) {}
 
     if (!checking()) {
-      cx.spawn(async c => this.loop(c));
+      cx.timer.after(10, c => this.checkTarget(c));
       cx.timer.every(80, c => this.checkTarget(c));
     }
   }
 
   close() {
     this.alive = false;
+    this.switchGen++;
+    this.polling = false;
     const wake = this.wake;
     this.wake = null;
     if (wake) wake();
@@ -435,12 +439,15 @@ export default class CometTerm extends View {
     const f = focused();
     const ps = panes();
     const sp = spaces().find(s => s.active) ?? null;
+    const activeTab = sp?.tabs?.find(t => t.active) ?? null;
+    const tabPanes = activeTab ? ps.filter(x => x.tab === activeTab.id) : [];
+    const isSplit = tabPanes.length > 1;
+    const splitTerminals = isSplit ? tabPanes.map(x => x.terminal).filter(Boolean) : [];
     let p = null;
-    if (f?.terminal) p = ps.find(x => x.terminal === f.terminal) ?? null;
-    if (!p) {
-      const tab = sp?.tabs?.find(t => t.active);
-      if (tab) p = ps.find(x => x.tab === tab.id && x.terminal) ?? null;
-    }
+    // Prefer the focused terminal within the active tab, then any terminal in the active tab
+    if (f?.terminal) p = tabPanes.find(x => x.terminal === f.terminal) ?? null;
+    if (!p && tabPanes.length > 0) p = tabPanes.find(x => x.terminal) ?? null;
+    if (!p && f?.terminal) p = ps.find(x => x.terminal === f.terminal) ?? null;
     const terminal = p?.terminal ?? f?.terminal ?? null;
     const isAgent = Boolean(p?.program?.agent || p?.status);
     const isAlt = Boolean(p && p.terminal && p.scroll === null);
@@ -449,6 +456,7 @@ export default class CometTerm extends View {
     const isCometShell = Boolean(p && p.terminal && (progName === "comet-core" || p.program?.shell === true));
     return {
       terminal,
+      pane: p?.pane ?? null,
       space: sp?.id ?? null,
       root: sp?.folder ?? null,
       cwd: p?.cwd ?? sp?.folder ?? null,
@@ -456,6 +464,8 @@ export default class CometTerm extends View {
       isAgent,
       isAlt,
       isCometShell,
+      isSplit,
+      splitTerminals,
     };
   }
 
@@ -509,43 +519,73 @@ export default class CometTerm extends View {
     if (!tgt.terminal) return;
 
     const classic = !this.standalone && isClassicTerminal(tgt.terminal);
+    const wantsPoll = this.standalone || (!classic && !tgt.isSplit && tgt.isCometShell);
     const termChanged = tgt.terminal !== this.lastTerm;
     const stateChanged =
       tgt.isAlt !== this.lastAlt ||
       tgt.isAgent !== this.lastAgent ||
       tgt.isCometShell !== this.lastIsShell ||
+      tgt.isSplit !== this.lastSplit ||
       classic !== this.lastClassic;
-    if (!termChanged && !stateChanged) return;
+    const needStart = wantsPoll && !this.polling;
+    if (!termChanged && !stateChanged && !needStart) return;
 
     const prevTerm = this.lastTerm;
     this.lastAlt = tgt.isAlt;
     this.lastAgent = tgt.isAgent;
     this.lastIsShell = tgt.isCometShell;
+    this.lastSplit = tgt.isSplit;
     this.lastClassic = classic;
 
     if (termChanged) {
       this.saveDraft(prevTerm);
       this.loadDraft(tgt.terminal);
-      this.switchGen++;
       this.frame = null;
       this.seq = 0;
       this.scrollY = 0;
       this.blockScroll = {};
       this.lastBlockCount = 0;
       this.seenSuggestSeq = 0;
-      this.pendingFetch = true;
       this.syncLayout(tgt, null, cx);
+      if (this.standalone) this.lastTerm = tgt.terminal;
       cx.notify();
-      if (!classic && tgt.isCometShell) {
-        const myGen = this.switchGen;
-        cx.spawn(async c => this.fetchOnce(tgt, myGen, c));
+      if (wantsPoll) {
+        this.startPoll(tgt, cx);
         this.refreshUpHistory(tgt.terminal, cx);
+      } else {
+        this.stopPoll();
       }
     } else {
       this.syncLayout(tgt, this.frame, cx);
       cx.notify();
+      if (!wantsPoll) {
+        this.stopPoll();
+      } else if (!this.polling) {
+        this.startPoll(tgt, cx);
+        if (!this.frame) this.refreshUpHistory(tgt.terminal, cx);
+      }
     }
-    this.nudge();
+  }
+
+  stopPoll() {
+    this.switchGen++;
+    this.polling = false;
+    const fn = this.wake;
+    this.wake = null;
+    if (fn) fn();
+  }
+
+  startPoll(tgt, cx) {
+    if (!this.alive || !tgt?.terminal) return;
+    const myGen = ++this.switchGen;
+    this.polling = true;
+    this.pendingFetch = true;
+    const fn = this.wake;
+    this.wake = null;
+    if (fn) fn();
+    const tid = tgt.terminal;
+    const isAgent = Boolean(tgt.isAgent);
+    cx.spawn(async c => this.pollTab(tid, isAgent, myGen, c));
   }
 
   syncLayout(target, frame, cx = null) {
@@ -557,7 +597,7 @@ export default class CometTerm extends View {
         (frame.agent_hud.mutated?.length || 0) > 0 ||
         (frame.agent_hud.net?.length || 0) > 0)
     );
-    const want = (classic || !target.isCometShell)
+    const want = (classic || !target.isCometShell || target.isSplit)
       ? "tui"
       : target.isAgent ? (hasHud ? "agent" : "tui")
       : (target.isAlt || frame?.mode === "tui") ? "tui"
@@ -565,6 +605,7 @@ export default class CometTerm extends View {
 
     const modeChanged = want !== this.lastMode || target.terminal !== this.lastTerm;
     if (!modeChanged) return;
+    const prevMode = this.lastMode;
     this.lastMode = want;
     this.lastTerm = target.terminal;
 
@@ -581,10 +622,12 @@ export default class CometTerm extends View {
           }
         });
       } else if (want === "tui") {
-        run("layout.hide", { id: "ram-comet-blocks" });
-        run("layout.show", { id: "ram-terminals" });
-        run("layout.resize", { id: "ram-terminals", weight: 2 });
-        if (target.terminal) run("agent.focus", { terminal: target.terminal });
+        if (prevMode !== "tui") {
+          run("layout.hide", { id: "ram-comet-blocks" });
+          run("layout.show", { id: "ram-terminals" });
+          run("layout.resize", { id: "ram-terminals", weight: 2 });
+          if (!target.isSplit && target.pane) run("pane.focus", { pane: target.pane });
+        }
       } else {
         run("layout.show", { id: "ram-comet-blocks" });
         run("layout.resize", { id: "ram-comet-blocks", px: 224 });
@@ -593,7 +636,12 @@ export default class CometTerm extends View {
       }
     } catch (_) { /* layout transitioning */ }
 
-    if (target.terminal && target.isCometShell) {
+    if (target.isSplit && target.splitTerminals?.length) {
+      // Ensure every pane in a split tab outputs normally in Ghostty immediately
+      for (const tid of target.splitTerminals) {
+        exec(coreBin(), ["prompt-mode", "--terminal", tid, "normal"], { timeout: 2000 }).catch(() => {});
+      }
+    } else if (target.terminal && target.isCometShell) {
       const q = want === "blocks" ? "quiet" : "normal";
       exec(coreBin(), ["prompt-mode", "--terminal", target.terminal, q], { timeout: 2000 }).catch(() => {});
     }
@@ -608,10 +656,20 @@ export default class CometTerm extends View {
     }
   }
 
-  wait(cx, ms) {
+  wait(cx, ms, myGen = null) {
     return new Promise(resolve => {
+      if (!this.alive || (myGen !== null && myGen !== this.switchGen)) {
+        resolve();
+        return;
+      }
       let done = false;
-      const finish = () => { if (!done) { done = true; this.wake = null; resolve(); } };
+      const finish = () => {
+        if (!done) {
+          done = true;
+          if (this.wake === finish) this.wake = null;
+          resolve();
+        }
+      };
       this.wake = finish;
       cx.timer.after(ms, finish);
     });
@@ -656,27 +714,6 @@ export default class CometTerm extends View {
     this.error = null;
     this.syncLayout(tgt, next, cx);
     cx.notify();
-  }
-
-  async fetchOnce(tgt, myGen, cx) {
-    const args = [
-      "blocks",
-      "--terminal", tgt.terminal,
-      "--after", "0",
-      "--wait", "0",
-      "--width", String(Math.round(this.size.w)),
-      "--height", String(Math.round(this.size.h)),
-      "--scroll-y", "0",
-    ];
-    if (tgt.isAgent) args.push("--agent");
-    try {
-      const res = await exec(coreBin(), args, { timeout: 4000 });
-      if (myGen !== this.switchGen || !this.alive) return;
-      if (res.code === 0 && res.stdout.trim()) {
-        const next = JSON.parse(res.stdout.trim());
-        if (next?.kind === "blocks") this.applyFrame(tgt, next, cx);
-      }
-    } catch (_) {}
   }
 
   refreshUpHistory(tid, cx) {
@@ -757,89 +794,62 @@ export default class CometTerm extends View {
     cx.notify();
   }
 
-  async loop(cx) {
+  async pollTab(tid, isAgent, myGen, cx) {
     let lastFetchAt = 0;
-    while (this.alive) {
-      const win = hostWindow();
-      if (win && win.visible === false) {
-        await this.wait(cx, 600);
-        continue;
-      }
-
-      const tgt = this.currentTarget();
-      if (!tgt.terminal) {
-        await this.wait(cx, 300);
-        continue;
-      }
-
-      const classic = !this.standalone && (isClassicTerminal(tgt.terminal) || !tgt.isCometShell);
-      if (classic) {
-        this.lastClassic = isClassicTerminal(tgt.terminal);
-        this.lastIsShell = tgt.isCometShell;
-        this.syncLayout(tgt, null, cx);
-        await this.wait(cx, 400);
-        continue;
-      }
-
-      if (tgt.terminal !== this.lastTerm) {
-        this.saveDraft(this.lastTerm);
-        this.loadDraft(tgt.terminal);
-        this.switchGen++;
-        this.frame = null;
-        this.seq = 0;
-        this.scrollY = 0;
-        this.blockScroll = {};
-        this.lastBlockCount = 0;
-        this.seenSuggestSeq = 0;
-        this.pendingFetch = true;
-        this.refreshUpHistory(tgt.terminal, cx);
-      }
-      this.lastAlt = tgt.isAlt;
-      this.lastAgent = tgt.isAgent;
-      this.lastIsShell = tgt.isCometShell;
-      this.lastClassic = false;
-      this.syncLayout(tgt, this.frame, cx);
-
-      const immediate = this.pendingFetch;
-      if (!immediate) {
-        const gap = 120 - (Date.now() - lastFetchAt);
-        if (gap > 0) {
-          await this.wait(cx, gap);
+    try {
+      while (this.alive && myGen === this.switchGen) {
+        const win = hostWindow();
+        if (win && win.visible === false) {
+          await this.wait(cx, 600, myGen);
           continue;
         }
-      }
-      this.pendingFetch = false;
-      lastFetchAt = Date.now();
-      const myGen = this.switchGen;
 
-      const args = [
-        "blocks",
-        "--terminal", tgt.terminal,
-        "--after", String(immediate ? 0 : this.seq),
-        "--wait", immediate ? "0" : "2",
-        "--width", String(Math.round(this.size.w)),
-        "--height", String(Math.round(this.size.h)),
-        "--scroll-y", "0",
-      ];
-      if (tgt.isAgent) args.push("--agent");
-
-      try {
-        const res = await exec(coreBin(), args, { timeout: 8000 });
-        if (myGen !== this.switchGen || !this.alive) continue;
-        if (res.code === 0 && res.stdout.trim()) {
-          const next = JSON.parse(res.stdout.trim());
-          if (next?.kind === "blocks") this.applyFrame(tgt, next, cx);
-        } else if (res.code !== 0) {
-          this.error = "terminal engine not answering";
-          cx.notify();
-          await this.wait(cx, 1500);
+        const immediate = this.pendingFetch;
+        if (!immediate) {
+          const gap = 30 - (Date.now() - lastFetchAt);
+          if (gap > 0) {
+            await this.wait(cx, gap, myGen);
+            continue;
+          }
         }
-      } catch (e) {
-        if (myGen !== this.switchGen || !this.alive) continue;
-        this.error = String(e?.message || e);
-        cx.notify();
-        await this.wait(cx, 1500);
+        if (!this.alive || myGen !== this.switchGen) break;
+        this.pendingFetch = false;
+        lastFetchAt = Date.now();
+
+        const args = [
+          "blocks",
+          "--terminal", tid,
+          "--after", String(immediate ? 0 : this.seq),
+          "--wait", immediate ? "0" : "2",
+          "--width", String(Math.round(this.size.w)),
+          "--height", String(Math.round(this.size.h)),
+          "--scroll-y", "0",
+        ];
+        if (isAgent) args.push("--agent");
+
+        try {
+          const res = await exec(coreBin(), args, { timeout: 8000 });
+          if (myGen !== this.switchGen || !this.alive) break;
+          if (res.code === 0 && res.stdout.trim()) {
+            const next = JSON.parse(res.stdout.trim());
+            if (next?.kind === "blocks") {
+              const cur = this.currentTarget();
+              if (cur.terminal === tid) this.applyFrame(cur, next, cx);
+            }
+          } else if (res.code !== 0) {
+            this.error = "terminal engine not answering";
+            cx.notify();
+            await this.wait(cx, 1500, myGen);
+          }
+        } catch (e) {
+          if (myGen !== this.switchGen || !this.alive) break;
+          this.error = String(e?.message || e);
+          cx.notify();
+          await this.wait(cx, 1500, myGen);
+        }
       }
+    } finally {
+      if (myGen === this.switchGen) this.polling = false;
     }
   }
 
