@@ -137,6 +137,17 @@ pub struct BlocksStore {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct RunningCmd {
+    pub id: u64,
+    pub cmd: String,
+    pub since: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pid: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct BlockView {
     pub id: u64,
     pub cmd: String,
@@ -472,6 +483,47 @@ impl BlocksStore {
         let plain = crate::ansi::strip_ansi(&b.output);
         let text = format!("$ {}\n# cwd: {} | {}\n\n{}", b.cmd, b.cwd, status, plain);
         Some((text, running))
+    }
+
+    /// Return every terminal currently running a non-TUI command (excluding
+    /// alternate-screen, raw-input, and no-echo TUI / password sessions).
+    pub fn running_cmds(&self) -> HashMap<String, RunningCmd> {
+        let mut out = HashMap::new();
+        for (tid, st) in &self.terms {
+            if st.alt_screen || st.raw_input || st.no_echo {
+                continue;
+            }
+            let Some(b) = st.blocks.back() else { continue };
+            if b.ended_ms.is_some() {
+                continue;
+            }
+            let pid = b.procs.iter().rev().find(|p| p.running).map(|p| p.pid);
+            let tail_start = b.output.len().saturating_sub(2048);
+            let plain = crate::ansi::strip_ansi(&b.output[tail_start..]);
+            let line = plain
+                .lines()
+                .rev()
+                .map(|l| l.trim())
+                .find(|l| !l.is_empty())
+                .map(|l| {
+                    if l.chars().count() > 160 {
+                        l.chars().take(160).collect()
+                    } else {
+                        l.to_string()
+                    }
+                });
+            out.insert(
+                tid.clone(),
+                RunningCmd {
+                    id: b.id,
+                    cmd: b.cmd.clone(),
+                    since: b.started_ms,
+                    pid,
+                    line,
+                },
+            );
+        }
+        out
     }
 
     pub fn attach_refusal(&mut self, terminal: &str, path: &str, op: char, errno: i32, now_ms: i64) {
@@ -872,5 +924,36 @@ mod tests {
         assert_eq!(store.render_view("t1", false, 1200, 600, 0, &HashMap::new(), 40).total_blocks, 0);
         store.on_mode("t1", false, false, false, Some("/b".into()), 45);
         assert_eq!(store.render_view("t1", false, 1200, 600, 0, &HashMap::new(), 50).cwd.as_deref(), Some("/b"));
+    }
+
+    #[test]
+    fn running_cmds_tracks_active_and_excludes_tuis() {
+        let mut store = BlocksStore::new();
+        // Idle terminal (completed block) must not appear
+        store.on_start("t1", "ls".into(), "/repo".into(), None, 10);
+        store.on_done("t1", 0, 20);
+        assert!(store.running_cmds().is_empty());
+
+        // Active non-TUI command appears with last output line
+        store.on_start("t1", "cargo build --release".into(), "/repo".into(), None, 30);
+        store.on_chunk("t1", b"   Compiling comet-core\n", 35);
+        let rc = store.running_cmds();
+        assert_eq!(rc.len(), 1);
+        assert_eq!(rc["t1"].cmd, "cargo build --release");
+        assert_eq!(rc["t1"].line.as_deref(), Some("Compiling comet-core"));
+
+        // TUI (alt_screen / raw_input / no_echo) is cleanly excluded
+        store.on_mode("t1", true, false, false, None, 40);
+        assert!(store.running_cmds().is_empty());
+        store.on_mode("t1", false, true, false, None, 45);
+        assert!(store.running_cmds().is_empty());
+        store.on_mode("t1", false, false, true, None, 50);
+        assert!(store.running_cmds().is_empty());
+
+        // Returning to normal mode and finishing clears cleanly
+        store.on_mode("t1", false, false, false, None, 55);
+        assert_eq!(store.running_cmds().len(), 1);
+        store.on_done("t1", 0, 60);
+        assert!(store.running_cmds().is_empty());
     }
 }

@@ -1597,6 +1597,10 @@ impl Server {
                 let _ = reply.send(json!({"comet": 1, "kind": "ack"}).to_string());
                 self.answer_blocks(now);
             }
+            Request::RunningCmds => {
+                let cmds = self.blocks.running_cmds();
+                let _ = reply.send(json!({"comet": 1, "kind": "running_cmds", "cmds": cmds}).to_string());
+            }
             Request::BlockOutput { terminal, id } => {
                 match self.blocks.export_block_output(&terminal, id) {
                     Some((text, running)) => {

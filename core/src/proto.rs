@@ -213,6 +213,7 @@ pub enum Request {
         terminal: String,
         id: u64,
     },
+    RunningCmds,
     History {
         terminal: String,
         #[serde(default)]

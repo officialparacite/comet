@@ -201,6 +201,7 @@ fn work(args: &[String], json_errors: bool) -> Result<()> {
         Some("ctrl-c") => ctrl_c_cmd(rest, json_errors),
         Some("history") => history_cmd(rest, json_errors),
         Some("files") => files_cmd(rest, json_errors),
+        Some("running-cmds") => running_cmds_cmd(rest, json_errors),
         Some(other) => Err(Error::new(Code::BadArgs, format!("no such command: {other}")).help("comet-core --help lists them")),
     }
 }
@@ -386,6 +387,12 @@ fn ctrl_c_cmd(args: &[String], json_errors: bool) -> Result<()> {
         .ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
     comet_core::shell::ctrl_c_in_shell(&terminal)?;
     print_answer(r#"{"comet":1,"kind":"ack"}"#, json_errors)
+}
+
+fn running_cmds_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let (_, _) = options(args, &[], &[])?;
+    let ans = proto::ask(&Paths::from_env().sock(), &Request::RunningCmds, Duration::from_secs(2))?;
+    print_answer(&ans, json_errors)
 }
 
 fn history_cmd(args: &[String], json_errors: bool) -> Result<()> {
