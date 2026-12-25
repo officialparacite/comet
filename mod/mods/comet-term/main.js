@@ -47,6 +47,7 @@ const ICON = {
   check: "mods/comet/icons/check.svg",
   clear: "mods/comet/icons/broom.svg",
   latest: "mods/comet-term/icons/latest.svg",
+  edit: "mods/comet/icons/pencil.svg",
 };
 
 const BLOCK_PAD_L = 14, BLOCK_PAD_R = 16;
@@ -55,6 +56,7 @@ const BLOCK_GAP = 10;
 const SUGGEST_COLS = 5;
 const SUGGEST_MAX_ROWS = 4;
 const HIST_MAX_ROWS = 8;
+const MAX_PROMPT_LINES = 8;
 const CLASSIC_MAP_KEY = "comet.term.classic";
 // GPUI's root window steals Tab and Shift+Tab for focus traversal unless
 // explicitly bound to actions in our view's key context.
@@ -330,9 +332,42 @@ function vimKeyChar(e) {
   return null;
 }
 
-function editLine(v, at, e, pasteFn, killFn = null, yankFn = null) {
+function cursorLineCol(v, at) {
+  const pos = Math.max(0, Math.min(at, v.length));
+  const lines = v.split("\n");
+  let off = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const len = lines[i].length;
+    if (pos <= off + len || i === lines.length - 1) {
+      return { lineIdx: i, col: pos - off, lineStart: off, lineEnd: off + len, lines };
+    }
+    off += len + 1;
+  }
+  return { lineIdx: 0, col: 0, lineStart: 0, lineEnd: v.length, lines };
+}
+
+function moveCursorVert(v, at, delta) {
+  const { lineIdx, col, lines } = cursorLineCol(v, at);
+  const nextLine = lineIdx + delta;
+  if (nextLine < 0 || nextLine >= lines.length) return null;
+  let off = 0;
+  for (let i = 0; i < nextLine; i++) off += lines[i].length + 1;
+  return off + Math.min(col, lines[nextLine].length);
+}
+
+function promptLineH(m) {
+  return Math.max(20, Math.round(m.fs * 1.42));
+}
+
+function promptBoxHeight(input, m) {
+  const n = Math.min(MAX_PROMPT_LINES, Math.max(1, String(input ?? "").split("\n").length));
+  return m.promptH + (n - 1) * promptLineH(m);
+}
+
+function editLine(v, at, e, pasteFn, killFn = null, yankFn = null, multiLine = false) {
   const ks = e.keystroke, mod = e.modifiers ?? {};
   at = Math.max(0, Math.min(at, v.length));
+  const lc = multiLine ? cursorLineCol(v, at) : null;
   if (ks === "backspace" || ks === "ctrl-h") return at > 0 ? { value: v.slice(0, at - 1) + v.slice(at), at: at - 1 } : { value: v, at };
   if (ks === "delete" || ks === "ctrl-d") return at < v.length ? { value: v.slice(0, at) + v.slice(at + 1), at } : { value: v, at };
   if (ks === "ctrl-w" || ks === "ctrl-backspace" || ks === "alt-backspace") {
@@ -341,25 +376,29 @@ function editLine(v, at, e, pasteFn, killFn = null, yankFn = null) {
     return { value: v.slice(0, b) + v.slice(at), at: b };
   }
   if (ks === "ctrl-u") {
-    if (at > 0 && killFn) killFn(v.slice(0, at));
-    return { value: v.slice(at), at: 0 };
+    const start = lc ? lc.lineStart : 0;
+    if (at > start && killFn) killFn(v.slice(start, at));
+    return { value: v.slice(0, start) + v.slice(at), at: start };
   }
   if (ks === "ctrl-k") {
-    if (at < v.length && killFn) killFn(v.slice(at));
-    return { value: v.slice(0, at), at };
+    const end = lc ? (at < lc.lineEnd ? lc.lineEnd : Math.min(v.length, lc.lineEnd + 1)) : v.length;
+    if (end > at && killFn) killFn(v.slice(at, end));
+    return { value: v.slice(0, at) + v.slice(end), at };
   }
   if (ks === "ctrl-y") {
-    const t = String((yankFn ? yankFn() : "") || pasteFn() || "").replace(/[\r\n]+/g, " ");
+    const raw = String((yankFn ? yankFn() : "") || pasteFn() || "");
+    const t = multiLine ? raw.replace(/\r\n?/g, "\n").replace(/\n+$/, "") : raw.replace(/[\r\n]+/g, " ");
     return t ? { value: v.slice(0, at) + t + v.slice(at), at: at + t.length } : { value: v, at };
   }
   if (ks === "left") return { value: v, at: Math.max(0, at - 1) };
   if (ks === "right" || ks === "ctrl-f") return { value: v, at: Math.min(v.length, at + 1) };
   if (ks === "ctrl-left") return { value: v, at: wordBack(v, at) };
   if (ks === "ctrl-right") return { value: v, at: wordFwd(v, at) };
-  if (ks === "home" || ks === "ctrl-a") return { value: v, at: 0 };
-  if (ks === "end" || ks === "ctrl-e") return { value: v, at: v.length };
+  if (ks === "home" || ks === "ctrl-a") return { value: v, at: lc ? lc.lineStart : 0 };
+  if (ks === "end" || ks === "ctrl-e") return { value: v, at: lc ? lc.lineEnd : v.length };
   if (ks === "ctrl-v" || ks === "ctrl-shift-v" || ks === "shift-insert") {
-    const t = String(pasteFn() ?? "").replace(/[\r\n]+/g, " ");
+    const raw = String(pasteFn() ?? "");
+    const t = multiLine ? raw.replace(/\r\n?/g, "\n").replace(/\n+$/, "") : raw.replace(/[\r\n]+/g, " ");
     return { value: v.slice(0, at) + t + v.slice(at), at: at + t.length };
   }
   const ch = e.key_char;
@@ -445,6 +484,9 @@ export default class CometTerm extends View {
     this.viOp = null;       // null | "d" | "c" | "y" | "f" | "F" | "t" | "T" | "r" | "di" | "da" | "ci" | "ca" | "yi" | "ya"
     this.viReg = "";
     this.undoStack = [];
+    this.promptScrollLine = 0;
+    this.ctrlXPending = 0;
+    this.editGen = 0;
 
     // Up/Down prompt history navigation
     this.upHistory = [];
@@ -497,6 +539,7 @@ export default class CometTerm extends View {
   close() {
     this.alive = false;
     this.switchGen++;
+    this.editGen++;
     this.polling = false;
     const wake = this.wake;
     this.wake = null;
@@ -537,6 +580,7 @@ export default class CometTerm extends View {
     return {
       terminal,
       pane: p?.pane ?? null,
+      tab: activeTab?.id ?? null,
       space: sp?.id ?? null,
       root: sp?.folder ?? null,
       cwd: p?.cwd ?? sp?.folder ?? null,
@@ -572,6 +616,8 @@ export default class CometTerm extends View {
     this.viMode = "insert";
     this.viOp = null;
     this.undoStack = [];
+    this.promptScrollLine = 0;
+    this.ctrlXPending = 0;
     this.upIdx = -1;
     this.savedDraft = "";
     this.localSuggestions = [];
@@ -942,6 +988,8 @@ export default class CometTerm extends View {
     this.viMode = "insert";
     this.viOp = null;
     this.undoStack = [];
+    this.promptScrollLine = 0;
+    this.ctrlXPending = 0;
     this.upIdx = -1;
     this.savedDraft = "";
     this.localSuggestions = [];
@@ -961,6 +1009,115 @@ export default class CometTerm extends View {
       .catch(() => {});
     this.handle.focus();
     cx.notify();
+  }
+
+  ghostSuggestion() {
+    if (this.viMode !== "insert" || this.histOpen || this.filesOpen || this.localSuggestions.length > 0) return "";
+    const v = this.input;
+    if (!v || v.includes("\n") || this.cursor !== v.length) return "";
+    for (let i = 0; i < this.upHistory.length; i++) {
+      const h = this.upHistory[i];
+      if (typeof h === "string" && h.length > v.length && !h.includes("\n") && h.startsWith(v)) {
+        return h.slice(v.length);
+      }
+    }
+    return "";
+  }
+
+  acceptGhostFull(cx) {
+    const g = this.ghostSuggestion();
+    if (!g) return false;
+    this.pushUndo();
+    this.input += g;
+    this.cursor = this.input.length;
+    this.upIdx = -1;
+    cx.notify();
+    return true;
+  }
+
+  acceptGhostWord(cx) {
+    const g = this.ghostSuggestion();
+    if (!g) return false;
+    const m = g.match(/^(\s*\S+)/);
+    const piece = m ? m[1] : g;
+    this.pushUndo();
+    this.input += piece;
+    this.cursor = this.input.length;
+    this.upIdx = -1;
+    cx.notify();
+    return true;
+  }
+
+  openPromptInEditor(cx) {
+    const tgt = this.currentTarget();
+    if (!tgt.terminal || !cx?.spawn) return;
+    const originTid = tgt.terminal;
+    const originTabId = tgt.tab;
+    const gen = ++this.editGen;
+    const safeTid = String(originTid).replace(/[^A-Za-z0-9_-]/g, "") || "term";
+    const cwd = this.frame?.cwd || tgt.cwd || home() || ".";
+    const initial = this.input;
+    const space = tgt.space;
+    cx.spawn(async c => {
+      const prep = await exec("sh", [
+        "-c",
+        'umask 077; d="${XDG_RUNTIME_DIR:-/tmp}/comet-shell"; mkdir -p "$d" && f="$d/edit-$1-$2.sh" && dn="$d/edit-$1-$2.done" && rm -f "$dn" && printf "%s" "$3" > "$f" && printf "%s\n%s" "$f" "$dn"',
+        "_", safeTid, String(gen), initial,
+      ], { timeout: 2500 }).catch(() => null);
+      if (!this.alive || gen !== this.editGen || prep?.code !== 0) return;
+      const [editFile, doneFile] = String(prep.stdout ?? "").split("\n");
+      if (!editFile || !doneFile) return;
+      try {
+        run("tab.new", {
+          ...(space ? { space } : {}),
+          name: "edit prompt",
+          folder: cwd,
+          argv: ["exec", "sh", "-c", 'trap \'touch "$2"\' EXIT; ${VISUAL:-${EDITOR:-nvim}} "$1"', "_", editFile, doneFile],
+        });
+      } catch (_) {
+        exec("rm", ["-f", editFile, doneFile], { timeout: 1000 }).catch(() => {});
+        return;
+      }
+      const deadline = Date.now() + 30 * 60 * 1000;
+      const sleep = ms => new Promise(res => c.timer.after(ms, res));
+      while (this.alive && gen === this.editGen && Date.now() < deadline) {
+        await sleep(250);
+        if (!this.alive || gen !== this.editGen) break;
+        const chk = await exec("sh", [
+          "-c",
+          'if [ -f "$2" ]; then cat "$1"; rm -f "$1" "$2"; exit 0; fi; exit 1',
+          "_", editFile, doneFile,
+        ], { timeout: 2000 }).catch(() => null);
+        if (chk?.code === 0) {
+          if (!this.alive || gen !== this.editGen) return;
+          const edited = String(chk.stdout ?? "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+          if (edited) this.drafts[originTid] = { input: edited, cursor: edited.length };
+          else delete this.drafts[originTid];
+          if (originTabId) {
+            try { run("tab.select", { id: originTabId }); } catch (_) {}
+          }
+          if (this.lastTerm === originTid || this.currentTarget().terminal === originTid) {
+            if (edited !== this.input) {
+              this.pushUndo();
+              this.input = edited;
+              this.cursor = edited.length;
+              this.localSuggestions = [];
+              this.localSuggestIdx = null;
+              this.upIdx = -1;
+            }
+            this.viMode = "insert";
+            this.viOp = null;
+            this.handle.focus();
+            c.notify();
+          } else {
+            this.checkTarget(c);
+          }
+          return;
+        }
+        if (!panes().some(p => p.terminal === originTid)) break;
+      }
+      exec("rm", ["-f", editFile, doneFile], { timeout: 1000 }).catch(() => {});
+    });
   }
 
   insertTextDirect(text, replaceWord = false, cx = null) {
@@ -1191,25 +1348,69 @@ export default class CometTerm extends View {
     }
 
     // Motions
-    if (k === "h" || ks === "left" || ks === "backspace") { this.cursor = Math.max(0, at - 1); return; }
-    if (k === "l" || ks === "right" || k === " ") { this.cursor = Math.min(Math.max(0, v.length - 1), at + 1); return; }
-    if (k === "0" || ks === "home") { this.cursor = 0; return; }
-    if (k === "^") { this.cursor = firstNonBlank(v); return; }
-    if (k === "$" || ks === "end") { this.cursor = Math.max(0, v.length - 1); return; }
+    const lc = v.includes("\n") ? cursorLineCol(v, at) : null;
+    if (k === "h" || ks === "left" || ks === "backspace") { this.cursor = Math.max(lc ? lc.lineStart : 0, at - 1); return; }
+    if (k === "l" || ks === "right" || k === " ") {
+      const maxPos = lc ? Math.max(lc.lineStart, lc.lineEnd - 1) : Math.max(0, v.length - 1);
+      this.cursor = Math.min(maxPos, at + 1);
+      return;
+    }
+    if (k === "0" || ks === "home") { this.cursor = lc ? lc.lineStart : 0; return; }
+    if (k === "^") {
+      if (lc) {
+        let i = lc.lineStart;
+        while (i < lc.lineEnd && isSpace(v[i])) i++;
+        this.cursor = i < lc.lineEnd ? i : lc.lineStart;
+      } else {
+        this.cursor = firstNonBlank(v);
+      }
+      return;
+    }
+    if (k === "$" || ks === "end") {
+      this.cursor = lc ? Math.max(lc.lineStart, lc.lineEnd - 1) : Math.max(0, v.length - 1);
+      return;
+    }
     if (k === "w") { this.cursor = Math.min(Math.max(0, v.length - 1), viNextWord(v, at, false)); return; }
     if (k === "W") { this.cursor = Math.min(Math.max(0, v.length - 1), viNextWord(v, at, true)); return; }
     if (k === "b") { this.cursor = viPrevWord(v, at, false); return; }
     if (k === "B") { this.cursor = viPrevWord(v, at, true); return; }
     if (k === "e") { this.cursor = viEndWord(v, at, false); return; }
     if (k === "E") { this.cursor = viEndWord(v, at, true); return; }
-    if (k === "k" || ks === "up") { this.stepHistory(1, cx); return; }
-    if (k === "j" || ks === "down") { this.stepHistory(-1, cx); return; }
+    if (k === "k" || ks === "up") {
+      const mv = lc ? moveCursorVert(v, at, -1) : null;
+      if (mv !== null) { this.cursor = Math.min(mv, Math.max(0, v.length - 1)); return; }
+      this.stepHistory(1, cx);
+      return;
+    }
+    if (k === "j" || ks === "down") {
+      const mv = lc ? moveCursorVert(v, at, 1) : null;
+      if (mv !== null) { this.cursor = Math.min(mv, Math.max(0, v.length - 1)); return; }
+      this.stepHistory(-1, cx);
+      return;
+    }
 
-    // Enter Insert mode
+    // Enter Insert mode (including o / O for multi-line prompt)
     if (k === "i") { this.viMode = "insert"; return; }
-    if (k === "I") { this.cursor = firstNonBlank(v); this.viMode = "insert"; return; }
+    if (k === "I") { this.cursor = lc ? lc.lineStart : firstNonBlank(v); this.viMode = "insert"; return; }
     if (k === "a") { this.cursor = Math.min(v.length, v.length ? at + 1 : 0); this.viMode = "insert"; return; }
-    if (k === "A") { this.cursor = v.length; this.viMode = "insert"; return; }
+    if (k === "A") { this.cursor = lc ? lc.lineEnd : v.length; this.viMode = "insert"; return; }
+    if (k === "o") {
+      const insAt = lc ? lc.lineEnd : v.length;
+      this.pushUndo();
+      this.input = v.slice(0, insAt) + "\n" + v.slice(insAt);
+      this.cursor = insAt + 1;
+      this.viMode = "insert";
+      return;
+    }
+    if (k === "O") {
+      const insAt = lc ? lc.lineStart : 0;
+      this.pushUndo();
+      this.input = v.slice(0, insAt) + "\n" + v.slice(insAt);
+      this.cursor = insAt;
+      this.viMode = "insert";
+      return;
+    }
+    if (k === "v") { this.openPromptInEditor(cx); return; }
     if (k === "s") { this.applyViRange("c", at, Math.min(v.length, at + 1)); return; }
     if (k === "S") { this.applyViRange("c", 0, v.length); return; }
     if (k === "C") { this.applyViRange("c", at, v.length); return; }
@@ -1413,11 +1614,46 @@ export default class CometTerm extends View {
       return;
     }
 
+    // 4a. Ctrl+X Ctrl+E chord opens current prompt in $EDITOR
+    if (this.ctrlXPending && Date.now() - this.ctrlXPending < 1200) {
+      this.ctrlXPending = 0;
+      if (ks === "ctrl-e" || ks === "e") {
+        cx.stop_propagation();
+        this.openPromptInEditor(cx);
+        return;
+      }
+    } else {
+      this.ctrlXPending = 0;
+    }
+    if (ks === "ctrl-x") {
+      cx.stop_propagation();
+      this.ctrlXPending = Date.now();
+      return;
+    }
+
     // 4b. Ctrl+D on empty idle prompt exits shell (exact bash/zsh EOF behavior;
     // when prompt is non-empty, falls through to forward-delete in editLine)
     if (ks === "ctrl-d" && !this.input && !anyRunning && !e.is_held) {
       cx.stop_propagation();
       this.runCommand("exit", cx);
+      return;
+    }
+
+    // 5a. Shift+Enter inserts a newline for multi-line prompt editing
+    if (ks === "shift-enter") {
+      cx.stop_propagation();
+      this.pushUndo();
+      if (this.viMode === "normal") {
+        this.viMode = "insert";
+        this.viOp = null;
+        this.cursor = Math.min(this.input.length, this.input.length ? this.cursor + 1 : 0);
+      }
+      this.input = this.input.slice(0, this.cursor) + "\n" + this.input.slice(this.cursor);
+      this.cursor += 1;
+      this.localSuggestions = [];
+      this.localSuggestIdx = null;
+      this.upIdx = -1;
+      cx.notify();
       return;
     }
 
@@ -1486,13 +1722,40 @@ export default class CometTerm extends View {
       return;
     }
 
-    // 10. Insert mode: Up / Down / Ctrl+P / Ctrl+N history, Ctrl+_ / Ctrl-/ undo
-    if (ks === "up" || ks === "ctrl-p") {
+    // 10. Insert mode: Ghost-text accept (Ctrl+E / Right full, Ctrl+F / Ctrl+Right word),
+    // multi-line Up/Down navigation + Up/Down/Ctrl+P/Ctrl+N history, Ctrl+_ undo
+    if ((ks === "ctrl-e" || ks === "right") && this.acceptGhostFull(cx)) {
+      cx.stop_propagation();
+      return;
+    }
+    if ((ks === "ctrl-f" || ks === "ctrl-right") && this.acceptGhostWord(cx)) {
+      cx.stop_propagation();
+      return;
+    }
+    if (ks === "up") {
+      cx.stop_propagation();
+      if (this.input.includes("\n")) {
+        const mv = moveCursorVert(this.input, this.cursor, -1);
+        if (mv !== null) { this.cursor = mv; cx.notify(); return; }
+      }
+      this.stepHistory(1, cx);
+      return;
+    }
+    if (ks === "down") {
+      cx.stop_propagation();
+      if (this.input.includes("\n")) {
+        const mv = moveCursorVert(this.input, this.cursor, 1);
+        if (mv !== null) { this.cursor = mv; cx.notify(); return; }
+      }
+      this.stepHistory(-1, cx);
+      return;
+    }
+    if (ks === "ctrl-p") {
       cx.stop_propagation();
       this.stepHistory(1, cx);
       return;
     }
-    if (ks === "down" || ks === "ctrl-n") {
+    if (ks === "ctrl-n") {
       cx.stop_propagation();
       this.stepHistory(-1, cx);
       return;
@@ -1510,8 +1773,8 @@ export default class CometTerm extends View {
       return;
     }
 
-    // 11. Insert mode: line editing
-    const got = editLine(this.input, this.cursor, e, () => cx.read_from_clipboard?.(), s => { this.viReg = s; }, () => this.viReg);
+    // 11. Insert mode: line editing (multi-line aware)
+    const got = editLine(this.input, this.cursor, e, () => cx.read_from_clipboard?.(), s => { this.viReg = s; }, () => this.viReg, true);
     if (!got) return;
     cx.stop_propagation();
     const changed = got.value !== this.input;
@@ -1596,11 +1859,12 @@ export default class CometTerm extends View {
         cx.notify();
       }
     } else {
-      // Inner blockScroll is top-anchored (0 = top, maxScroll = bottom)
-      const next = Math.max(0, Math.min(d.maxScroll, d.startScroll + deltaScroll));
+      // Inner blockScroll is bottom-anchored (0 = pinned to last line, maxScroll = top)
+      const nextFromTop = Math.max(0, Math.min(d.maxScroll, d.startScroll + deltaScroll));
+      const nextFromBottom = Math.max(0, Math.min(d.maxScroll, d.maxScroll - nextFromTop));
       const cur = this.blockScroll[d.blockId] || 0;
-      if (Math.abs(next - cur) > 0.25) {
-        if (next > 0) this.blockScroll[d.blockId] = next;
+      if (Math.abs(nextFromBottom - cur) > 0.25) {
+        if (nextFromBottom > 0) this.blockScroll[d.blockId] = nextFromBottom;
         else delete this.blockScroll[d.blockId];
         cx.notify();
       }
@@ -1700,9 +1964,11 @@ export default class CometTerm extends View {
     const isFocused = this.focusedBlockId === b.id;
 
     const maxInner = Math.max(0, it.contentH - it.bodyH);
-    const innerScroll = Math.max(0, Math.min(maxInner, this.blockScroll[b.id] || 0));
-    if (innerScroll > 0) this.blockScroll[b.id] = innerScroll;
+    // Default to tail-follow (0 = pinned to bottom/last line); >0 = scrolled up by N px
+    const fromBottom = Math.max(0, Math.min(maxInner, this.blockScroll[b.id] || 0));
+    if (fromBottom > 0) this.blockScroll[b.id] = fromBottom;
     else delete this.blockScroll[b.id];
+    const innerScroll = Math.max(0, maxInner - fromBottom);
 
     const exitLabel = b.running ? "running" : String(b.exit_code ?? 0);
     const exitColor = b.running ? c : ((b.exit_code === 0 || b.exit_code == null) ? GREEN : RED);
@@ -1736,7 +2002,8 @@ export default class CometTerm extends View {
           if (localY < thumbTop || localY > thumbTop + thumbH) {
             const targetThumb = Math.max(0, Math.min(travel, localY - thumbH / 2));
             startScroll = (targetThumb / travel) * maxInner;
-            if (startScroll > 0) this.blockScroll[b.id] = startScroll;
+            const fb = Math.max(0, Math.min(maxInner, maxInner - startScroll));
+            if (fb > 0) this.blockScroll[b.id] = fb;
             else delete this.blockScroll[b.id];
           }
           this.sbDrag = { kind: "inner", blockId: b.id, startMouseY: mouseY, startScroll, maxScroll: maxInner, travel };
@@ -1761,9 +2028,10 @@ export default class CometTerm extends View {
         const dy = Number(e?.delta?.y ?? 0);
         if (dy === 0) return;
         const step = Math.abs(dy) < 4 ? dy * 36 : dy;
-        const next = Math.max(0, Math.min(maxInner, innerScroll - step));
-        if (next !== innerScroll) {
-          if (next > 0) this.blockScroll[b.id] = next;
+        // On Linux GPUI, dy > 0 scrolls up (increase fromBottom); dy < 0 scrolls down (decrease fromBottom)
+        const nextFb = Math.max(0, Math.min(maxInner, fromBottom + step));
+        if (nextFb !== fromBottom) {
+          if (nextFb > 0) this.blockScroll[b.id] = nextFb;
           else delete this.blockScroll[b.id];
           cx.notify();
         }
@@ -1788,7 +2056,7 @@ export default class CometTerm extends View {
             h_flex().w_full().h(m.headerH).pl(14).pr(12).gap(8).items_center().flex_none().overflow_hidden()
               .border_b(1).border_color(isFocused ? alpha(c, 0.35) : HEADER_LINE)
               .child(div().flex_none().text_size(m.fs).font_weight(700).text_color(c).child("$"))
-              .child(div().flex_1().min_w(0).truncate().text_size(m.fs).font_weight(700).text_color(FG).child(b.cmd))
+              .child(div().flex_1().min_w(0).truncate().text_size(m.fs).font_weight(700).text_color(FG).child(String(b.cmd ?? "").replace(/\n+/g, " \u21b5 ")))
               .when(isFocused && maxInner > 0, el => el.child(pill(`ct-foc-${b.id}`, "SCROLL", c, m)))
               .when(b.running, el => el.child(pill(`ct-stop-${b.id}`, "■ Stop", RED, m, (_e, cx) => { cx.stop_propagation(); this.stopBlock(b); })))
               .when(!b.running, el => {
@@ -2016,47 +2284,94 @@ export default class CometTerm extends View {
     const cwdText = shortCwd(this.frame?.cwd || tgt.cwd);
     const branchText = tgt.branch || "";
     const borderCol = !isFocused ? FRAME_STROKE : (isNormal ? alpha(CYAN, 0.88) : alpha(AMBER, 0.88));
+    const ghost = this.ghostSuggestion();
 
-    let inputRowKids;
-    if (isNormal && this.input.length > 0) {
-      const idx = Math.max(0, Math.min(this.cursor, this.input.length - 1));
-      const pre = this.input.slice(0, idx);
-      const under = this.input[idx];
-      const post = this.input.slice(idx + 1);
-      inputRowKids = [
-        div().flex_none().pr(8).text_size(m.fs).font_weight(700).text_color(CYAN).child("❯"),
-        div().text_size(m.fs).font_weight(500).text_color(FG).child(pre),
-        div().flex_none().px(1).rounded(2).bg(CYAN).text_size(m.fs).font_weight(700).text_color(BG).child(under),
-        div().text_size(m.fs).font_weight(500).text_color(FG).child(post),
-      ];
-    } else {
-      const pre = this.input.slice(0, this.cursor);
-      const post = this.input.slice(this.cursor);
-      inputRowKids = [
-        div().flex_none().pr(8).text_size(m.fs).font_weight(700).text_color(anyRunning ? VIOLET : (isNormal ? CYAN : AMBER)).child("❯"),
-        div().text_size(m.fs).font_weight(500).text_color(FG).child(pre),
-        div().flex_none().w(isNormal ? Math.max(8, Math.round(m.fs * 0.55)) : 2.5).h(Math.round(m.fs * 1.18)).rounded(2)
-          .bg(isFocused ? (isNormal ? CYAN : AMBER) : alpha(DIM, 0.5)),
-        div().text_size(m.fs).font_weight(500).text_color(FG).child(post),
-      ];
+    const lc = cursorLineCol(this.input, this.cursor);
+    const lines = lc.lines;
+    const isMulti = lines.length > 1;
+    const visCount = Math.min(MAX_PROMPT_LINES, lines.length);
+    const maxLineOff = Math.max(0, lines.length - visCount);
+    if (lc.lineIdx < this.promptScrollLine) this.promptScrollLine = lc.lineIdx;
+    else if (lc.lineIdx >= this.promptScrollLine + visCount) this.promptScrollLine = lc.lineIdx - visCount + 1;
+    this.promptScrollLine = Math.max(0, Math.min(maxLineOff, this.promptScrollLine));
+
+    const pLineH = promptLineH(m);
+    const boxH = promptBoxHeight(this.input, m);
+    const promptRows = [];
+    for (let r = 0; r < visCount; r++) {
+      const li = this.promptScrollLine + r;
+      const lineText = lines[li] ?? "";
+      const isCurLine = li === lc.lineIdx;
+      const gutter = li === 0
+        ? div().flex_none().w(isMulti ? 22 : 18).text_size(m.fs).font_weight(700).text_color(anyRunning ? VIOLET : (isNormal ? CYAN : AMBER)).child("❯")
+        : div().flex_none().w(22).text_size(m.metaFs).font_weight(500).text_color(isCurLine ? alpha(isNormal ? CYAN : AMBER, 0.85) : DIM).child(String(li + 1));
+
+      let lineKids;
+      if (!isCurLine) {
+        lineKids = [
+          gutter,
+          div().text_size(m.fs).font_weight(500).text_color(FG).child(lineText || " "),
+        ];
+      } else if (isNormal && lineText.length > 0) {
+        const col = Math.max(0, Math.min(lc.col, lineText.length - 1));
+        const pre = lineText.slice(0, col);
+        const under = lineText[col];
+        const post = lineText.slice(col + 1);
+        lineKids = [
+          gutter,
+          div().text_size(m.fs).font_weight(500).text_color(FG).child(pre),
+          div().flex_none().px(1).rounded(2).bg(CYAN).text_size(m.fs).font_weight(700).text_color(BG).child(under),
+          div().text_size(m.fs).font_weight(500).text_color(FG).child(post),
+        ];
+      } else {
+        const col = Math.max(0, Math.min(lc.col, lineText.length));
+        const pre = lineText.slice(0, col);
+        const post = lineText.slice(col);
+        lineKids = [
+          gutter,
+          div().text_size(m.fs).font_weight(500).text_color(FG).child(pre),
+          div().flex_none().w(isNormal ? Math.max(8, Math.round(m.fs * 0.55)) : 2.5).h(Math.round(m.fs * 1.18)).rounded(2)
+            .bg(isFocused ? (isNormal ? CYAN : AMBER) : alpha(DIM, 0.5)),
+          div().text_size(m.fs).font_weight(500).text_color(FG).child(post),
+        ];
+        if (!isMulti && ghost) {
+          lineKids.push(div().text_size(m.fs).font_weight(400).text_color(alpha(DIM, 0.72)).child(ghost));
+        }
+      }
+      promptRows.push(
+        h_flex().id(`ct-pl-${li}`).w_full().h(pLineH).items_center().whitespace_nowrap().overflow_hidden()
+          .when(isMulti && isCurLine, el => el.rounded(4).bg(alpha(isNormal ? CYAN : AMBER, 0.06)))
+          .children(lineKids)
+      );
     }
 
     return v_flex().id("ct-prompt").flex_none().mx(BLOCK_PAD_L).mr(BLOCK_PAD_R).mb(10).mt(4)
-      .h(m.promptH).px(14).py(8).gap(4).rounded(9)
+      .h(boxH).px(14).py(8).gap(4).rounded(9)
       .bg(HEADER_BG).border(1.4).border_color(borderCol)
       .cursor_text()
       .on_click((_e, cx) => { cx.stop_propagation(); this.focusedBlockId = null; this.handle.focus(); cx.notify(); })
+      .on_scroll_wheel((e, cx) => {
+        if (!isMulti || maxLineOff <= 0) return;
+        cx.stop_propagation();
+        const dy = Number(e?.delta?.y ?? 0);
+        if (dy !== 0) {
+          this.promptScrollLine = Math.max(0, Math.min(maxLineOff, this.promptScrollLine + (dy < 0 ? 1 : -1)));
+          cx.notify();
+        }
+      })
       .child(
         h_flex().w_full().items_center().gap(8).flex_none()
           .child(div().text_size(m.metaFs).font_weight(700).text_color(CYAN).child(cwdText))
           .when(Boolean(branchText), el => el.child(div().text_size(m.metaFs).text_color(PINK).child(branchText)))
           .child(div().flex_1())
+          .when(isMulti, el => el.child(pill("ct-ml-badge", `${lines.length}L`, AMBER, m)))
           .when(isNormal, el => el.child(pill("ct-vi-mode", this.viOp ? `NORMAL · ${this.viOp}` : "NORMAL", CYAN, m)))
           .when(anyRunning, el => el.child(div().text_size(m.metaFs).text_color(AMBER).child("running · ^c stop")))
+          .child(iconBtn("ct-edit-prompt", ICON.edit, MUTED, CYAN, m, (_e, cx) => { cx.stop_propagation(); this.openPromptInEditor(cx); }))
       )
       .child(
-        h_flex().w_full().flex_1().items_center().whitespace_nowrap().overflow_hidden()
-          .children(inputRowKids)
+        v_flex().w_full().flex_1().min_h(0).justify_center().overflow_hidden()
+          .children(promptRows)
       );
   }
 
@@ -2084,7 +2399,7 @@ export default class CometTerm extends View {
     const activeColor = anyRunning ? col(blocks.find(b => b.running)?.accent) : CYAN;
 
     const topBarH = Math.max(28, Math.round(m.barFs * 2.4));
-    const promptTotalH = isHud ? 0 : (m.promptH + 14);
+    const promptTotalH = isHud ? 0 : (promptBoxHeight(this.input, m) + 14);
     const stageW = Math.max(240, this.size.w);
     const stageH = Math.max(100, this.size.h - topBarH - promptTotalH);
 

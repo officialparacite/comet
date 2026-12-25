@@ -300,6 +300,7 @@ bind 'set completion-prefix-display-length 0' 2>/dev/null || true
 bind 'set completion-display-width 0' 2>/dev/null || true
 bind 'set completion-query-items 0' 2>/dev/null || true
 bind 'set page-completions off' 2>/dev/null || true
+bind 'set enable-bracketed-paste on' 2>/dev/null || true
 bind -m vi-insert '"\t": menu-complete' 2>/dev/null || true
 bind -m vi-insert '"\e[Z": menu-complete-backward' 2>/dev/null || true
 bind -m emacs '"\t": menu-complete' 2>/dev/null || true
@@ -439,6 +440,26 @@ fn apply_prompt_echo(buf: &mut String, chunk: &[u8]) {
             }
             _ => {}
         }
+    }
+}
+
+/// Format a command string for PTY execution. Single-line commands are sent
+/// verbatim + `\n`; multi-line commands are wrapped in bracketed paste
+/// (`\x1b[200~...\x1b[201~\r`) so bash executes the entire multi-line block as
+/// one command instead of running line 1 early.
+pub fn format_exec_bytes(text: &str) -> Vec<u8> {
+    let norm = text.replace("\r\n", "\n").replace('\r', "\n");
+    if norm.contains('\n') {
+        let mut out = Vec::with_capacity(norm.len() + 14);
+        out.extend_from_slice(b"\x1b[200~");
+        out.extend_from_slice(norm.as_bytes());
+        out.extend_from_slice(b"\x1b[201~\r");
+        out
+    } else {
+        let mut out = Vec::with_capacity(norm.len() + 1);
+        out.extend_from_slice(norm.as_bytes());
+        out.push(b'\n');
+        out
     }
 }
 
@@ -825,6 +846,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     let mut raw_since: Option<std::time::Instant> = None;
     let mut tab_capture: Option<(std::time::Instant, Vec<u8>)> = None;
     let mut remote_complete: Option<(std::time::Instant, Vec<String>, bool)> = None;
+    let mut pending_exec_cmd: Option<String> = None;
     let mut suggestions: Vec<String> = Vec::new();
     let mut suggest_idx: Option<usize> = None;
     let mut last_proc_cwd = std::env::current_dir()
@@ -972,9 +994,15 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                                         // Clear any stale partial line on hidden bash PTY, then run
                                         write_all(master, b"\x15");
                                         prompt_buf.clear();
+                                        let norm = text.replace("\r\n", "\n").replace('\r', "\n");
+                                        pending_exec_cmd = if norm.contains('\n') {
+                                            Some(norm.trim().to_string())
+                                        } else {
+                                            None
+                                        };
                                     }
-                                    write_all(master, text.as_bytes());
-                                    write_all(master, b"\n");
+                                    let payload = format_exec_bytes(text);
+                                    write_all(master, &payload);
                                 }
                                 "complete" => {
                                     if !running && !alt_screen {
@@ -1101,6 +1129,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                         running = false;
                         in_prompt_input = false;
                         prompt_buf.clear();
+                        pending_exec_cmd = None;
                         raw_since = None;
                         raw_input = false;
                         no_echo = false;
@@ -1154,10 +1183,11 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                         remote_complete = None;
                         suggestions.clear();
                         suggest_idx = None;
+                        let effective_cmd = pending_exec_cmd.take().filter(|s| !s.is_empty()).unwrap_or(cmd);
                         if !cwd.is_empty() && cwd != last_proc_cwd && std::env::set_current_dir(&cwd).is_ok() {
                             last_proc_cwd = cwd.clone();
                         }
-                        send_req(Request::TermStart { terminal: terminal_id.clone(), cmd, cwd, branch: None, at: now_ms() });
+                        send_req(Request::TermStart { terminal: terminal_id.clone(), cmd: effective_cmd, cwd, branch: None, at: now_ms() });
                     }
                     StreamEvent::CmdDone { exit_code: rc } => {
                         let was_suppressed = suppress;
@@ -1304,5 +1334,14 @@ mod tests {
         assert_eq!(format_injection("cd com", "comet-watcher/", true), b"et-watcher/");
         assert_eq!(format_injection("cat", "README.md", false), b" README.md ");
         assert_eq!(format_injection("cd ", "my dir/", false), b"'my dir/'");
+    }
+
+    #[test]
+    fn formats_single_and_multiline_exec_payloads() {
+        assert_eq!(format_exec_bytes("ls -la"), b"ls -la\n");
+        assert_eq!(
+            format_exec_bytes("for i in 1 2; do\r\n  echo $i\ndone"),
+            b"\x1b[200~for i in 1 2; do\n  echo $i\ndone\x1b[201~\r"
+        );
     }
 }
