@@ -517,6 +517,13 @@ function blockFullCmd(b) {
   return base + cmds.slice(0, st).map(c => ` | ${c}`).join("");
 }
 
+function filterPatternToPipeCmd(pattern) {
+  const p = String(pattern ?? "");
+  const flags = /[A-Z]/.test(p) ? "-E" : "-iE";
+  const quoted = "'" + p.replace(/'/g, "'\\''") + "'";
+  return `grep ${flags} -- ${quoted}`;
+}
+
 function measureBlock(b, m, maxBodyH, visCount = null, hasFilterBar = false, hasPipeBar = false) {
   const refH = (b.refused?.length || 0) > 0 ? (b.refused.length * (m.rowH + 6) + 6) : 0;
   const filterH = hasFilterBar ? (m.rowH + 10) : 0;
@@ -2452,22 +2459,50 @@ export default class CometTerm extends View {
     if (!tgt.terminal || !cx?.spawn) return;
     const tid = tgt.terminal;
     const gen = ++this.pipeGen;
+    const pendingFilter = String(this.blockFilter[bid] ?? "");
+    const useFilter = Boolean(pendingFilter && !compileBlockFilter(pendingFilter).error);
     if (this.pipeEdit && this.pipeEdit.blockId === bid) {
       this.pipeEdit.running = true;
       this.pipeEdit.error = null;
     }
     cx.notify();
     cx.spawn(async c => {
-      const res = await exec(
-        coreBin(),
-        ["block-pipe", "--terminal", tid, "--id", String(bid), "--cmd", cmd],
-        { timeout: 12000 },
-      ).catch(err => ({ code: 1, stdout: "", stderr: String(err?.message || err) }));
+      const execPipe = async pipeCmd => {
+        const r = await exec(
+          coreBin(),
+          ["block-pipe", "--terminal", tid, "--id", String(bid), "--cmd", pipeCmd],
+          { timeout: 12000 },
+        ).catch(err => ({ code: 1, stdout: "", stderr: String(err?.message || err) }));
+        let a = null;
+        try { a = JSON.parse(String(r.stdout ?? "").trim()); } catch (_) {}
+        return { res: r, ans: a };
+      };
+
+      // If a `/` regex filter is active on this block, promote it into its own
+      // visible stage in the H/L chain first so `|` operates on the filtered output
+      // and the filter stays recorded at that exact point in history.
+      if (useFilter) {
+        const fStep = await execPipe(filterPatternToPipeCmd(pendingFilter));
+        if (!this.alive || gen !== this.pipeGen) return;
+        if (fStep.res.code !== 0 || fStep.ans?.kind !== "pipe_stage") {
+          const msg = fStep.ans?.message || String(fStep.res.stderr ?? "").trim() || "filter stage failed";
+          if (this.pipeEdit && this.pipeEdit.blockId === bid) {
+            this.pipeEdit.running = false;
+            this.pipeEdit.error = msg;
+          } else {
+            this.flashBlock(bid, msg, c);
+          }
+          c.notify();
+          return;
+        }
+        delete this.blockFilter[bid];
+      }
+
+      const { res, ans } = await execPipe(cmd);
       if (!this.alive || gen !== this.pipeGen) return;
-      let ans = null;
-      try { ans = JSON.parse(String(res.stdout ?? "").trim()); } catch (_) {}
       if (res.code === 0 && ans?.kind === "pipe_stage") {
         this.pipeEdit = null;
+        delete this.blockFilter[bid];
         delete this.blockScroll[bid];
         delete this.blockCursor[bid];
         delete this.blockMarks[bid];
@@ -2493,6 +2528,7 @@ export default class CometTerm extends View {
     if (!tgt.terminal || !b || !(b.pipe_total > 0)) return;
     const next = Math.max(0, Math.min(b.pipe_total, (b.pipe_stage || 0) + delta));
     if (next === (b.pipe_stage || 0)) return;
+    delete this.blockFilter[bid];
     delete this.blockScroll[bid];
     delete this.blockCursor[bid];
     delete this.blockMarks[bid];
@@ -2508,6 +2544,7 @@ export default class CometTerm extends View {
     const b = this.blockById(bid);
     if (!tgt.terminal || !b || !(b.pipe_total > 0)) return;
     if (!all && !(b.pipe_stage > 0)) return;
+    delete this.blockFilter[bid];
     delete this.blockScroll[bid];
     delete this.blockCursor[bid];
     delete this.blockMarks[bid];
@@ -3066,7 +3103,11 @@ export default class CometTerm extends View {
         const pe = this.pipeEdit;
         const pPre = pe.query.slice(0, pe.at);
         const pPost = pe.query.slice(pe.at);
-        const rightMsg = pe.running ? "running..." : (pe.error ? pe.error : `stage ${pipeStage + 1} · Enter run · Esc cancel`);
+        const fromFlt = activeFilter && !visInfo.error;
+        const stageHint = fromFlt
+          ? `from /${activeFilter.slice(0, 18)}/ → stage ${pipeStage + 2} · Enter run · Esc cancel`
+          : `stage ${pipeStage + 1} · Enter run · Esc cancel`;
+        const rightMsg = pe.running ? "running..." : (pe.error ? pe.error : stageHint);
         pipeBarEl = h_flex().id(`ct-pipe-${b.id}`).w_full().h(m.rowH + 4).px(8).gap(8).rounded(6).items_center().flex_none()
           .bg(BG).border(1).border_color(pe.error ? alpha(RED, 0.85) : alpha(VIOLET, 0.9))
           .on_click((_e, cx) => { cx.stop_propagation(); this.handle.focus(); })
