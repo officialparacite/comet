@@ -231,10 +231,14 @@ __comet_in_prompt=1
 __comet_b64() { printf '%s' "$1" | base64 -w0 2>/dev/null || printf ''; }
 
 __comet_precmd() {
-  local rc=$? d
+  local rc=$? d u
   __comet_in_prompt=1
   d="$(__comet_b64 "$PWD")"
-  printf '\033]133;D;%d\007\033]7;file://%s%s\007\033]133;A;%s\007' "$rc" "${HOSTNAME:-localhost}" "${PWD// /%20}" "$d"
+  u="${PWD//%/%25}"
+  u="${u// /%20}"
+  u="${u//#/%23}"
+  u="${u//\?/%3F}"
+  printf '\033]133;D;%d\007\033]7;file://%s%s\007\033]133;A;%s\007' "$rc" "${HOSTNAME:-localhost}" "$u" "$d"
   return "$rc"
 }
 
@@ -293,6 +297,7 @@ PS1="${PS1}\[\033]133;B\007\]"
 bind 'set show-all-if-ambiguous on' 2>/dev/null || true
 bind 'set menu-complete-display-prefix on' 2>/dev/null || true
 bind 'set completion-prefix-display-length 0' 2>/dev/null || true
+bind 'set completion-display-width 0' 2>/dev/null || true
 bind 'set completion-query-items 0' 2>/dev/null || true
 bind 'set page-completions off' 2>/dev/null || true
 bind -m vi-insert '"\t": menu-complete' 2>/dev/null || true
@@ -304,6 +309,10 @@ trap '__comet_preexec' DEBUG
 
 /// Parse bash readline's Tab completion candidate listing captured between
 /// a `Tab` keypress and the prompt redraw (`OSC 133;B`).
+///
+/// `BASH_INIT` sets `completion-display-width 0`, so GNU Readline prints
+/// exactly one candidate per line. Treating each line as an atomic candidate
+/// preserves filenames containing spaces, double spaces, `+`, parentheses, etc.
 pub fn parse_tab_suggestions(raw: &[u8]) -> Vec<String> {
     let plain = crate::ansi::strip_ansi(raw);
     let mut lines: Vec<&str> = plain.split('\n').map(|l| l.trim_end_matches('\r')).collect();
@@ -318,31 +327,16 @@ pub fn parse_tab_suggestions(raw: &[u8]) -> Vec<String> {
     while lines.last().is_some_and(|l| l.trim().is_empty()) {
         lines.pop();
     }
-    // Bash readline prints multi-column completions column-first (col 0 top-to-bottom,
-    // then col 1, ...), which is the exact order `menu-complete` cycles through.
-    let mut rows: Vec<Vec<&str>> = Vec::new();
-    let mut max_cols = 0usize;
+    let mut out = Vec::new();
     for line in lines {
-        let t = line.trim();
-        if t.is_empty() || t.starts_with("Display all ") || t.contains("--More--") {
+        let t = line.trim_end_matches([' ', '\t']);
+        if t.trim().is_empty() || t.trim_start().starts_with("Display all ") || t.contains("--More--") {
             continue;
         }
-        let cols: Vec<&str> = t.split_whitespace().collect();
-        if !cols.is_empty() {
-            max_cols = max_cols.max(cols.len());
-            rows.push(cols);
+        if out.len() >= 128 {
+            return out;
         }
-    }
-    let mut out = Vec::new();
-    for c in 0..max_cols {
-        for r in &rows {
-            if let Some(&tok) = r.get(c) {
-                if out.len() >= 128 {
-                    return out;
-                }
-                out.push(tok.to_string());
-            }
-        }
+        out.push(t.to_string());
     }
     out
 }
@@ -833,6 +827,10 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     let mut remote_complete: Option<(std::time::Instant, Vec<String>, bool)> = None;
     let mut suggestions: Vec<String> = Vec::new();
     let mut suggest_idx: Option<usize> = None;
+    let mut last_proc_cwd = std::env::current_dir()
+        .ok()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let mut in_prompt_input = false;
     let mut prompt_buf = String::new();
     let mut stdin_open = true;
@@ -1106,6 +1104,13 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                         raw_since = None;
                         raw_input = false;
                         no_echo = false;
+                        // Keep comet-core's own /proc/<pid>/cwd synced with bash's $PWD so
+                        // Herdr tracks live pane folders and auto-names new spaces accurately.
+                        if let Some(ref dir) = cwd {
+                            if dir != &last_proc_cwd && std::env::set_current_dir(dir).is_ok() {
+                                last_proc_cwd = dir.clone();
+                            }
+                        }
                         // Re-check quiet lease and report live cwd from bash at every prompt
                         send_req(Request::TermMode { terminal: terminal_id.clone(), alt_screen, raw_input, no_echo, cwd });
                     }
@@ -1149,6 +1154,9 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                         remote_complete = None;
                         suggestions.clear();
                         suggest_idx = None;
+                        if !cwd.is_empty() && cwd != last_proc_cwd && std::env::set_current_dir(&cwd).is_ok() {
+                            last_proc_cwd = cwd.clone();
+                        }
                         send_req(Request::TermStart { terminal: terminal_id.clone(), cmd, cwd, branch: None, at: now_ms() });
                     }
                     StreamEvent::CmdDone { exit_code: rc } => {
@@ -1262,8 +1270,27 @@ mod tests {
 
     #[test]
     fn parses_readline_tab_suggestions() {
-        let raw = b"cd c\r\n\x1b[01;34mcomet\x1b[0m\x1b[K/       \x1b[01;34mcomet-watcher\x1b[0m\x1b[K/ \r\n\r\n\x1b[1;36mcatalyst\x1b[0m main \xe2\x9d\xaf ";
-        assert_eq!(parse_tab_suggestions(raw), vec!["comet/", "comet-watcher/"]);
+        let raw = concat!(
+            "ls \r\n",
+            "\x1b[01;34mcomet\x1b[0m\x1b[K/\r\n",
+            "01 Srivatsa + Tamilselvi Ceremony.mp4\r\n",
+            "Sub  Double Space.mov\r\n",
+            "Wedding (HD) Final.mkv\r\n",
+            "add \r\n",
+            "\r\n",
+            "\x1b[1;36mcatalyst\x1b[0m main \u{276f} "
+        )
+        .as_bytes();
+        assert_eq!(
+            parse_tab_suggestions(raw),
+            vec![
+                "comet/",
+                "01 Srivatsa + Tamilselvi Ceremony.mp4",
+                "Sub  Double Space.mov",
+                "Wedding (HD) Final.mkv",
+                "add",
+            ]
+        );
         // Single-line inline completion produces no popup list
         assert!(parse_tab_suggestions(b"omet/").is_empty());
     }

@@ -240,16 +240,74 @@ function wordFwd(v, at) {
 }
 
 function shellQuoteIfNeeded(text) {
-  if (!/[\s'"()&;$`]/.test(text)) return text;
+  if (!/[\s'"()&;$`<>|#[\]]/.test(text)) return text;
   return "'" + text.replace(/'/g, "'\\''") + "'";
+}
+
+function shellQuotePathPreservingTilde(text) {
+  if (text.startsWith("~/")) {
+    const rest = text.slice(2);
+    return "~/" + (rest ? shellQuoteIfNeeded(rest) : "");
+  }
+  return shellQuoteIfNeeded(text);
+}
+
+// Split `base` into { head, rawArg } respecting single quotes, double quotes,
+// and backslash escapes (so `ls Srivatsa\ +\ Tamilselvi\ 0` stays one argument).
+function splitLastShellArg(base) {
+  let argStart = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let escaped = false;
+  for (let i = 0; i < base.length; i++) {
+    const ch = base[i];
+    if (escaped) { escaped = false; continue; }
+    if (inSingle) { if (ch === "'") inSingle = false; continue; }
+    if (inDouble) {
+      if (ch === "\\") escaped = true;
+      else if (ch === '"') inDouble = false;
+      continue;
+    }
+    if (ch === "\\") escaped = true;
+    else if (ch === "'") inSingle = true;
+    else if (ch === '"') inDouble = true;
+    else if (/\s/.test(ch)) argStart = i + 1;
+  }
+  const head = base.slice(0, argStart);
+  const token = base.slice(argStart);
+  let rawArg = "";
+  inSingle = false;
+  inDouble = false;
+  escaped = false;
+  for (let i = 0; i < token.length; i++) {
+    const ch = token[i];
+    if (escaped) { rawArg += ch; escaped = false; }
+    else if (inSingle) { if (ch === "'") inSingle = false; else rawArg += ch; }
+    else if (inDouble) {
+      if (ch === "\\") escaped = true;
+      else if (ch === '"') inDouble = false;
+      else rawArg += ch;
+    } else if (ch === "\\") escaped = true;
+    else if (ch === "'") inSingle = true;
+    else if (ch === '"') inDouble = true;
+    else rawArg += ch;
+  }
+  return { head, rawArg };
 }
 
 function applySuggestionToBase(base, rawItem) {
   const clean = rawItem.endsWith("*") ? rawItem.slice(0, -1) : rawItem;
   const suffix = (clean.endsWith("/") || clean.endsWith("=")) ? "" : " ";
-  const m = base.match(/^(.*?)(\S*)$/);
-  const head = m ? m[1] : "";
-  return head + shellQuoteIfNeeded(clean) + suffix;
+  const { head, rawArg } = splitLastShellArg(base);
+  // Keep shell variable expansions ($HOME) unquoted when there is no whitespace
+  if (rawArg.startsWith("$") && clean.startsWith("$") && !/\s/.test(clean)) {
+    return head + clean + suffix;
+  }
+  // Preserve directory prefix (`sub/`, `~/Projects/`) when readline returned a basename
+  const cleanNoTrail = clean.endsWith("/") ? clean.slice(0, -1) : clean;
+  const slashIdx = rawArg.lastIndexOf("/");
+  const dirPrefix = (slashIdx >= 0 && !cleanNoTrail.includes("/")) ? rawArg.slice(0, slashIdx + 1) : "";
+  return head + shellQuotePathPreservingTilde(dirPrefix + clean) + suffix;
 }
 
 // Convert a GPUI KeyDownEvent (including Alt+<key>) into the single vim key char.
@@ -311,10 +369,21 @@ function measureBlock(b, m, maxBodyH) {
   return { totalH, bodyH, contentH, refH };
 }
 
-function suggestColsFor(stageW, m) {
-  const innerW = Math.max(180, stageW - BLOCK_PAD_L - BLOCK_PAD_R - 20);
-  const minCellW = Math.max(125, Math.round(m.bodyFs * 10.5));
-  return Math.max(1, Math.min(SUGGEST_COLS, Math.floor((innerW + 6) / (minCellW + 6))));
+function suggestColsFor(stageW, m, items = null) {
+  const innerW = Math.max(180, stageW - BLOCK_PAD_L - BLOCK_PAD_R - 22);
+  const baseMinW = Math.max(125, Math.round(m.bodyFs * 10.5));
+  let cellW = baseMinW;
+  if (Array.isArray(items) && items.length > 0) {
+    let maxChars = 0;
+    const n = Math.min(items.length, 40);
+    for (let i = 0; i < n; i++) {
+      const len = String(items[i] ?? "").length;
+      if (len > maxChars) maxChars = len;
+    }
+    const wantW = Math.round(maxChars * m.bodyFs * 0.62 + 30);
+    cellW = Math.max(baseMinW, Math.min(innerW, Math.min(wantW, Math.round(innerW * 0.5))));
+  }
+  return Math.max(1, Math.min(SUGGEST_COLS, Math.floor((innerW + 6) / (cellW + 6))));
 }
 
 function suggestPanelHeight(count, m, cols = SUGGEST_COLS) {
@@ -924,7 +993,7 @@ export default class CometTerm extends View {
     this.input = head + (this.suggestTail || "");
     this.cursor = head.length;
 
-    const cols = suggestColsFor(this.size.w, fontMetrics());
+    const cols = suggestColsFor(this.size.w, fontMetrics(), this.localSuggestions);
     const selRow = Math.floor(this.localSuggestIdx / cols);
     if (selRow < this.suggestRowOffset) this.suggestRowOffset = selRow;
     else if (selRow >= this.suggestRowOffset + SUGGEST_MAX_ROWS) this.suggestRowOffset = selRow - SUGGEST_MAX_ROWS + 1;
@@ -1827,7 +1896,7 @@ export default class CometTerm extends View {
 
   renderSuggestions(items, selectedIdx, m, stageW, cx) {
     if (!items?.length || this.histOpen || this.filesOpen) return null;
-    const cols = suggestColsFor(stageW, m);
+    const cols = suggestColsFor(stageW, m, items);
     const totalRows = Math.ceil(items.length / cols);
     const maxOffset = Math.max(0, totalRows - SUGGEST_MAX_ROWS);
     this.suggestRowOffset = Math.max(0, Math.min(maxOffset, this.suggestRowOffset));
@@ -1963,7 +2032,7 @@ export default class CometTerm extends View {
     const stageW = Math.max(240, this.size.w);
     const stageH = Math.max(100, this.size.h - topBarH - promptTotalH);
 
-    const sugCols = suggestColsFor(stageW, m);
+    const sugCols = suggestColsFor(stageW, m, this.localSuggestions);
     const overlayH = (!isHud && this.histOpen)
       ? (historyPanelHeight(this.histItems.length, m) + 12)
       : (!isHud && this.filesOpen)
