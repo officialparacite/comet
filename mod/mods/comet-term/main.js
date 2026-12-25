@@ -9,7 +9,7 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import {
-  props, shared, run, exec, home, focused, panes, spaces,
+  props, shared, setShared, run, exec, home, focused, panes, spaces,
   window as hostWindow, settings as hostSettings, checking,
 } from "herdr";
 
@@ -47,7 +47,6 @@ const ICON = {
   check: "mods/comet/icons/check.svg",
   clear: "mods/comet/icons/broom.svg",
   latest: "mods/comet-term/icons/latest.svg",
-  edit: "mods/comet/icons/pencil.svg",
 };
 
 const BLOCK_PAD_L = 14, BLOCK_PAD_R = 16;
@@ -58,6 +57,8 @@ const SUGGEST_MAX_ROWS = 4;
 const HIST_MAX_ROWS = 8;
 const MAX_PROMPT_LINES = 8;
 const CLASSIC_MAP_KEY = "comet.term.classic";
+const COMET_TERM_BAR = "comet.term.bar";
+const COMET_TERM_ACTIVE = "comet.term.active";
 // GPUI's root window steals Tab and Shift+Tab for focus traversal unless
 // explicitly bound to actions in our view's key context.
 const KEY_CONTEXT = "CometTerm";
@@ -520,6 +521,8 @@ export default class CometTerm extends View {
     this.suggestRowOffset = 0;
     this.seenSuggestSeq = 0;
     this.keysBound = false;
+    this._lastHintJson = "null";
+    this._lastActive = false;
 
     this.handle = cx.focus_handle();
     try {
@@ -541,6 +544,7 @@ export default class CometTerm extends View {
     this.switchGen++;
     this.editGen++;
     this.polling = false;
+    this.dropHintBar();
     const wake = this.wake;
     this.wake = null;
     if (wake) wake();
@@ -636,13 +640,111 @@ export default class CometTerm extends View {
     if (this.undoStack.length > 64) this.undoStack.shift();
   }
 
+  hintBarState() {
+    if (!this.alive || this.standalone || this.lastMode !== "blocks") return null;
+    if (!this.handle?.is_focused?.()) return null;
+    if (this.histOpen) {
+      return {
+        badge: "HISTORY",
+        keys: [["enter", "load to prompt"], ["ctrl-n", "next"], ["ctrl-p", "prev"], ["escape", "close"]],
+      };
+    }
+    if (this.filesOpen) {
+      return {
+        badge: "FILES",
+        keys: [["enter", "insert path"], ["ctrl-n", "next"], ["ctrl-p", "prev"], ["escape", "close"]],
+      };
+    }
+    if (this.localSuggestions.length > 0) {
+      return {
+        badge: "TAB",
+        keys: [["tab", "next"], ["shift-tab", "prev"], ["enter", "run"], ["escape", "dismiss"]],
+      };
+    }
+    if (this.ctrlXPending && Date.now() - this.ctrlXPending < 1200) {
+      return {
+        badge: "^x\u2026",
+        keys: [["ctrl-e", "edit in $EDITOR"], ["escape", "cancel"]],
+      };
+    }
+    if (this.viMode === "normal") {
+      return {
+        badge: "TERM \u00b7 NORMAL",
+        keys: [
+          ["i a o O", "insert"],
+          ["h j k l", "move"],
+          ["w b 0 $", "word/line"],
+          ["v", "edit in $EDITOR"],
+          ["d c y p", "edit/yank"],
+          ["u", "undo"],
+          ["enter", "run"],
+        ],
+      };
+    }
+    if (this.ghostSuggestion()) {
+      return {
+        badge: "TERM",
+        keys: [
+          ["ctrl-e", "accept all"],
+          ["ctrl-f", "accept word"],
+          ["tab", "complete"],
+          ["shift-enter", "newline"],
+          ["ctrl-x ctrl-e", "edit in $EDITOR"],
+          ["ctrl-r", "history"],
+          ["ctrl-t", "files"],
+          ["escape", "normal"],
+        ],
+      };
+    }
+    return {
+      badge: "TERM",
+      keys: [
+        ["tab", "complete"],
+        ["shift-enter", "newline"],
+        ["ctrl-x ctrl-e", "edit in $EDITOR"],
+        ["ctrl-r", "history"],
+        ["ctrl-t", "files"],
+        ["ctrl-l", "clear"],
+        ["escape", "normal"],
+        ["ctrl-b t", "classic"],
+      ],
+    };
+  }
+
+  syncHintBar() {
+    if (checking()) return;
+    const active = Boolean(this.alive && !this.standalone && this.lastMode === "blocks");
+    if (active !== this._lastActive) {
+      this._lastActive = active;
+      try { setShared(COMET_TERM_ACTIVE, active); } catch (_) {}
+    }
+    const next = this.hintBarState();
+    const nextJson = JSON.stringify(next);
+    if (nextJson !== this._lastHintJson) {
+      this._lastHintJson = nextJson;
+      try { setShared(COMET_TERM_BAR, next); } catch (_) {}
+    }
+  }
+
+  dropHintBar() {
+    this._lastHintJson = "null";
+    this._lastActive = false;
+    try {
+      if (shared(COMET_TERM_BAR)) setShared(COMET_TERM_BAR, null);
+      if (shared(COMET_TERM_ACTIVE)) setShared(COMET_TERM_ACTIVE, false);
+    } catch (_) {}
+  }
+
   checkTarget(cx) {
     if (!this.alive) return;
     const win = hostWindow();
     if (win && win.visible === false) return;
 
     const tgt = this.currentTarget();
-    if (!tgt.terminal) return;
+    if (!tgt.terminal) {
+      this.syncHintBar();
+      return;
+    }
 
     const classic = !this.standalone && isClassicTerminal(tgt.terminal);
     const wantsPoll = this.standalone || (!classic && !tgt.isSplit && tgt.isCometShell);
@@ -654,7 +756,10 @@ export default class CometTerm extends View {
       tgt.isSplit !== this.lastSplit ||
       classic !== this.lastClassic;
     const needStart = wantsPoll && !this.polling;
-    if (!termChanged && !stateChanged && !needStart) return;
+    if (!termChanged && !stateChanged && !needStart) {
+      this.syncHintBar();
+      return;
+    }
 
     const prevTerm = this.lastTerm;
     this.lastAlt = tgt.isAlt;
@@ -771,6 +876,7 @@ export default class CometTerm extends View {
       const q = want === "blocks" ? "quiet" : "normal";
       exec(coreBin(), ["prompt-mode", "--terminal", target.terminal, q], { timeout: 2000 }).catch(() => {});
     }
+    this.syncHintBar();
   }
 
   nudge() {
@@ -2367,7 +2473,6 @@ export default class CometTerm extends View {
           .when(isMulti, el => el.child(pill("ct-ml-badge", `${lines.length}L`, AMBER, m)))
           .when(isNormal, el => el.child(pill("ct-vi-mode", this.viOp ? `NORMAL · ${this.viOp}` : "NORMAL", CYAN, m)))
           .when(anyRunning, el => el.child(div().text_size(m.metaFs).text_color(AMBER).child("running · ^c stop")))
-          .child(iconBtn("ct-edit-prompt", ICON.edit, MUTED, CYAN, m, (_e, cx) => { cx.stop_propagation(); this.openPromptInEditor(cx); }))
       )
       .child(
         v_flex().w_full().flex_1().min_h(0).justify_center().overflow_hidden()
@@ -2389,6 +2494,7 @@ export default class CometTerm extends View {
   }
 
   render(cx) {
+    this.syncHintBar();
     const tgt = this.currentTarget();
     const m = fontMetrics();
 
