@@ -9,7 +9,7 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import {
-  props, shared, setShared, run, exec, home, focused, panes, spaces,
+  props, shared, setShared, run, exec, home, focused, panes, spaces, nextCommand,
   window as hostWindow, settings as hostSettings, checking,
 } from "herdr";
 
@@ -313,6 +313,64 @@ function applySuggestionToBase(base, rawItem) {
   return head + shellQuotePathPreservingTilde(dirPrefix + clean) + suffix;
 }
 
+// Pure-JS base64url UTF-8 decoder (for isolated Herdr IPC test commands, zero OS keyboard injection).
+const B64_ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+function decodeB64UrlUtf8(input) {
+  const s = String(input ?? "").replace(/-/g, "+").replace(/_/g, "/");
+  const bytes = [];
+  let buf = 0, bits = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === "=") break;
+    const idx = B64_ALPHA.indexOf(ch);
+    if (idx < 0) continue;
+    buf = (buf << 6) | idx;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((buf >> bits) & 0xff);
+    }
+  }
+  let out = "";
+  for (let i = 0; i < bytes.length; ) {
+    const b0 = bytes[i++];
+    if (b0 < 0x80) {
+      out += String.fromCharCode(b0);
+    } else if ((b0 & 0xe0) === 0xc0 && i < bytes.length) {
+      out += String.fromCharCode(((b0 & 0x1f) << 6) | (bytes[i++] & 0x3f));
+    } else if ((b0 & 0xf0) === 0xe0 && i + 1 < bytes.length) {
+      out += String.fromCharCode(((b0 & 0x0f) << 12) | ((bytes[i++] & 0x3f) << 6) | (bytes[i++] & 0x3f));
+    } else if ((b0 & 0xf8) === 0xf0 && i + 2 < bytes.length) {
+      const cp = ((b0 & 0x07) << 18) | ((bytes[i++] & 0x3f) << 12) | ((bytes[i++] & 0x3f) << 6) | (bytes[i++] & 0x3f);
+      out += String.fromCodePoint(cp);
+    }
+  }
+  return out;
+}
+
+function syntheticKeyEvent(keystroke, keyChar = null) {
+  const ks = String(keystroke ?? "");
+  const parts = ks.split("-");
+  const mod = { control: false, alt: false, shift: false, platform: false };
+  let key = ks;
+  if (parts.length > 1 && ks.length > 1) {
+    key = parts[parts.length - 1];
+    for (let i = 0; i < parts.length - 1; i++) {
+      const p = parts[i];
+      if (p === "ctrl" || p === "control") mod.control = true;
+      else if (p === "alt" || p === "option") mod.alt = true;
+      else if (p === "shift") mod.shift = true;
+      else if (p === "cmd" || p === "super" || p === "platform") mod.platform = true;
+    }
+  }
+  let ch = keyChar;
+  if (ch === null && !mod.control && !mod.alt && !mod.platform) {
+    if (key === "space") ch = " ";
+    else if (key.length === 1) ch = mod.shift ? key.toUpperCase() : key;
+  }
+  return { key, keystroke: ks, key_char: ch, modifiers: mod, is_held: false };
+}
+
 // Convert a GPUI KeyDownEvent (including Alt+<key>) into the single vim key char.
 const SHIFT_NUM = { "1": "!", "2": "@", "3": "#", "4": "$", "5": "%", "6": "^", "7": "&", "8": "*", "9": "(", "0": ")", "`": "~", "-": "_", "=": "+" };
 function vimKeyChar(e) {
@@ -597,6 +655,57 @@ export default class CometTerm extends View {
     if (!checking()) {
       cx.timer.after(10, c => this.checkTarget(c));
       cx.timer.every(80, c => this.checkTarget(c));
+      if (typeof nextCommand === "function") {
+        cx.spawn(async c => {
+          while (this.alive) {
+            const cmd = await nextCommand();
+            if (!this.alive || typeof cmd !== "string") break;
+            if (cmd.startsWith("ipc:")) {
+              this.handleIpcCommand(cmd.slice(4), c);
+            }
+          }
+        });
+      }
+    }
+  }
+
+  handleIpcCommand(b64, c) {
+    let msg = null;
+    try { msg = JSON.parse(decodeB64UrlUtf8(b64)); } catch (_) { return; }
+    if (!msg || typeof msg !== "object") return;
+    const cxShim = {
+      stop_propagation() {},
+      notify: () => c.notify?.(),
+      spawn: fn => c.spawn?.(fn),
+      timer: c.timer,
+      ...(typeof c.read_from_clipboard === "function" ? { read_from_clipboard: () => c.read_from_clipboard() } : {}),
+    };
+    if (msg.op === "key") {
+      const ks = String(msg.keystroke ?? "");
+      if (ks === "tab") { this.onTab(1, cxShim); return; }
+      if (ks === "shift-tab") { this.onTab(-1, cxShim); return; }
+      this.onKey(syntheticKeyEvent(ks, msg.key_char ?? null), cxShim);
+      return;
+    }
+    if (msg.op === "type") {
+      const text = String(msg.text ?? "");
+      for (const ch of text) {
+        if (ch === "\n") {
+          this.onKey(syntheticKeyEvent("enter", null), cxShim);
+        } else if (ch === " ") {
+          this.onKey(syntheticKeyEvent("space", " "), cxShim);
+        } else {
+          const isUpper = ch >= "A" && ch <= "Z";
+          const ev = {
+            key: isUpper ? ch.toLowerCase() : ch,
+            keystroke: isUpper ? `shift-${ch.toLowerCase()}` : ch,
+            key_char: ch,
+            modifiers: { control: false, alt: false, shift: isUpper, platform: false },
+            is_held: false,
+          };
+          this.onKey(ev, cxShim);
+        }
+      }
     }
   }
 
@@ -2149,7 +2258,7 @@ export default class CometTerm extends View {
         return;
       }
     } catch (_) {}
-    exec("sh", ["-c", `printf '%s' "$1" | wl-copy >/dev/null 2>&1`, "_", String(text ?? "")], { timeout: 2000 }).catch(() => {});
+    exec("sh", ["-c", 'wl-copy -- "$1" </dev/null >/dev/null 2>&1', "_", String(text ?? "")], { timeout: 2000 }).catch(() => {});
   }
 
   stopBlock(b) {
