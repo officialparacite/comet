@@ -330,19 +330,30 @@ function vimKeyChar(e) {
   return null;
 }
 
-function editLine(v, at, e, pasteFn) {
+function editLine(v, at, e, pasteFn, killFn = null, yankFn = null) {
   const ks = e.keystroke, mod = e.modifiers ?? {};
   at = Math.max(0, Math.min(at, v.length));
-  if (ks === "backspace") return at > 0 ? { value: v.slice(0, at - 1) + v.slice(at), at: at - 1 } : { value: v, at };
-  if (ks === "delete") return at < v.length ? { value: v.slice(0, at) + v.slice(at + 1), at } : { value: v, at };
+  if (ks === "backspace" || ks === "ctrl-h") return at > 0 ? { value: v.slice(0, at - 1) + v.slice(at), at: at - 1 } : { value: v, at };
+  if (ks === "delete" || ks === "ctrl-d") return at < v.length ? { value: v.slice(0, at) + v.slice(at + 1), at } : { value: v, at };
   if (ks === "ctrl-w" || ks === "ctrl-backspace" || ks === "alt-backspace") {
     const b = wordBack(v, at);
+    if (b < at && killFn) killFn(v.slice(b, at));
     return { value: v.slice(0, b) + v.slice(at), at: b };
   }
-  if (ks === "ctrl-u") return { value: v.slice(at), at: 0 };
-  if (ks === "ctrl-k") return { value: v.slice(0, at), at };
+  if (ks === "ctrl-u") {
+    if (at > 0 && killFn) killFn(v.slice(0, at));
+    return { value: v.slice(at), at: 0 };
+  }
+  if (ks === "ctrl-k") {
+    if (at < v.length && killFn) killFn(v.slice(at));
+    return { value: v.slice(0, at), at };
+  }
+  if (ks === "ctrl-y") {
+    const t = String((yankFn ? yankFn() : "") || pasteFn() || "").replace(/[\r\n]+/g, " ");
+    return t ? { value: v.slice(0, at) + t + v.slice(at), at: at + t.length } : { value: v, at };
+  }
   if (ks === "left") return { value: v, at: Math.max(0, at - 1) };
-  if (ks === "right") return { value: v, at: Math.min(v.length, at + 1) };
+  if (ks === "right" || ks === "ctrl-f") return { value: v, at: Math.min(v.length, at + 1) };
   if (ks === "ctrl-left") return { value: v, at: wordBack(v, at) };
   if (ks === "ctrl-right") return { value: v, at: wordFwd(v, at) };
   if (ks === "home" || ks === "ctrl-a") return { value: v, at: 0 };
@@ -1094,9 +1105,25 @@ export default class CometTerm extends View {
 
   handleViNormal(k, e, cx) {
     const ks = e.keystroke;
+    const mod = e.modifiers ?? {};
     const v = this.input;
     const at = Math.max(0, Math.min(this.cursor, Math.max(0, v.length - 1)));
     this.cursor = v.length ? at : 0;
+
+    // Standard terminal control chords in vi NORMAL mode (never leak Ctrl+<key> to plain vi ops)
+    if (mod.control && !mod.alt && !mod.platform) {
+      this.viOp = null;
+      if (ks === "ctrl-h") { this.cursor = Math.max(0, at - 1); return; }
+      if (ks === "ctrl-f") { this.cursor = Math.min(Math.max(0, v.length - 1), at + 1); return; }
+      if (ks === "ctrl-a") { this.cursor = 0; return; }
+      if (ks === "ctrl-e") { this.cursor = Math.max(0, v.length - 1); return; }
+      if (ks === "ctrl-p") { this.stepHistory(1, cx); return; }
+      if (ks === "ctrl-n") { this.stepHistory(-1, cx); return; }
+      if (ks === "ctrl-u" && at > 0) { this.applyViRange("d", 0, at, cx); return; }
+      if (ks === "ctrl-k" && v.length > 0) { this.applyViRange("d", at, v.length, cx); return; }
+      if (ks === "ctrl-w" && at > 0) { this.applyViRange("d", wordBack(v, at), at, cx); return; }
+      return;
+    }
 
     // Pending single-char target (r, f, F, t, T, or operator+f/F/t/T)
     if (this.viOp && ["r", "f", "F", "t", "T", "df", "dF", "dt", "dT", "cf", "cF", "ct", "cT", "yf", "yF", "yt", "yT"].includes(this.viOp)) {
@@ -1241,12 +1268,12 @@ export default class CometTerm extends View {
     // 1. Ctrl+R Fuzzy History Picker (Enter loads into prompt; never auto-executes)
     if (this.histOpen) {
       cx.stop_propagation();
-      if (ks === "escape" || ks === "ctrl-c" || ks === "ctrl-g") {
+      if (ks === "escape" || ks === "ctrl-[" || ks === "ctrl-c" || ks === "ctrl-g") {
         this.histOpen = false;
         cx.notify();
         return;
       }
-      if (ks === "enter" || ks === "right") {
+      if (ks === "enter" || ks === "ctrl-j" || ks === "ctrl-m" || ks === "right") {
         const pick = this.histItems[this.histCursor];
         this.histOpen = false;
         if (pick) {
@@ -1277,7 +1304,7 @@ export default class CometTerm extends View {
         cx.notify();
         return;
       }
-      const got = editLine(this.histQuery, this.histAt, e, () => cx.read_from_clipboard?.());
+      const got = editLine(this.histQuery, this.histAt, e, () => cx.read_from_clipboard?.(), s => { this.viReg = s; }, () => this.viReg);
       if (got) {
         this.histQuery = got.value;
         this.histAt = got.at;
@@ -1292,12 +1319,12 @@ export default class CometTerm extends View {
     // 1b. Ctrl+T Fuzzy File Picker (Enter inserts absolute path into prompt without executing)
     if (this.filesOpen) {
       cx.stop_propagation();
-      if (ks === "escape" || ks === "ctrl-c" || ks === "ctrl-g") {
+      if (ks === "escape" || ks === "ctrl-[" || ks === "ctrl-c" || ks === "ctrl-g") {
         this.filesOpen = false;
         cx.notify();
         return;
       }
-      if (ks === "enter" || ks === "right") {
+      if (ks === "enter" || ks === "ctrl-j" || ks === "ctrl-m" || ks === "right") {
         const pick = this.filesItems[this.filesCursor];
         this.filesOpen = false;
         if (pick) {
@@ -1327,7 +1354,7 @@ export default class CometTerm extends View {
         cx.notify();
         return;
       }
-      const got = editLine(this.filesQuery, this.filesAt, e, () => cx.read_from_clipboard?.());
+      const got = editLine(this.filesQuery, this.filesAt, e, () => cx.read_from_clipboard?.(), s => { this.viReg = s; }, () => this.viReg);
       if (got) {
         this.filesQuery = got.value;
         this.filesAt = got.at;
@@ -1370,22 +1397,39 @@ export default class CometTerm extends View {
       return;
     }
 
-    // 4. Ctrl+L: clear blocks
+    // 4. Ctrl+L: clear blocks; Ctrl+G: dismiss suggestions/focus
     if (ks === "ctrl-l") {
       cx.stop_propagation();
       this.clearBlocks();
       return;
     }
+    if (ks === "ctrl-g") {
+      cx.stop_propagation();
+      this.localSuggestions = [];
+      this.localSuggestIdx = null;
+      this.focusedBlockId = null;
+      this.viOp = null;
+      cx.notify();
+      return;
+    }
 
-    // 5. Enter runs command in BOTH insert & normal mode (just like zsh)
-    if (ks === "enter") {
+    // 4b. Ctrl+D on empty idle prompt exits shell (exact bash/zsh EOF behavior;
+    // when prompt is non-empty, falls through to forward-delete in editLine)
+    if (ks === "ctrl-d" && !this.input && !anyRunning && !e.is_held) {
+      cx.stop_propagation();
+      this.runCommand("exit", cx);
+      return;
+    }
+
+    // 5. Enter (or Ctrl+J / Ctrl+M) runs command in BOTH insert & normal mode (just like zsh)
+    if (ks === "enter" || ks === "ctrl-j" || ks === "ctrl-m") {
       cx.stop_propagation();
       this.runCommand(this.input, cx);
       return;
     }
 
-    // 6. Esc: dismiss suggestions first, then unfocus scrollable block, else enter vi Normal mode
-    if (ks === "escape") {
+    // 6. Esc (or Ctrl+[): dismiss suggestions first, then unfocus scrollable block, else enter vi Normal mode
+    if (ks === "escape" || ks === "ctrl-[") {
       cx.stop_propagation();
       if (this.localSuggestions.length > 0) {
         this.localSuggestions = [];
@@ -1442,20 +1486,32 @@ export default class CometTerm extends View {
       return;
     }
 
-    // 10. Insert mode: Up / Down history
-    if (ks === "up") {
+    // 10. Insert mode: Up / Down / Ctrl+P / Ctrl+N history, Ctrl+_ / Ctrl-/ undo
+    if (ks === "up" || ks === "ctrl-p") {
       cx.stop_propagation();
       this.stepHistory(1, cx);
       return;
     }
-    if (ks === "down") {
+    if (ks === "down" || ks === "ctrl-n") {
       cx.stop_propagation();
       this.stepHistory(-1, cx);
       return;
     }
+    if (ks === "ctrl-_" || ks === "ctrl-/" || ks === "ctrl-shift--") {
+      cx.stop_propagation();
+      const prev = this.undoStack.pop();
+      if (prev) {
+        this.input = prev.input;
+        this.cursor = Math.min(prev.cursor, this.input.length);
+        this.localSuggestions = [];
+        this.localSuggestIdx = null;
+        cx.notify();
+      }
+      return;
+    }
 
     // 11. Insert mode: line editing
-    const got = editLine(this.input, this.cursor, e, () => cx.read_from_clipboard?.());
+    const got = editLine(this.input, this.cursor, e, () => cx.read_from_clipboard?.(), s => { this.viReg = s; }, () => this.viReg);
     if (!got) return;
     cx.stop_propagation();
     const changed = got.value !== this.input;
