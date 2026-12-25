@@ -169,64 +169,131 @@ pub fn strip_ansi(raw: &[u8]) -> String {
         .join("\n")
 }
 
+/// Return a byte count `>= min_drop` aligned to the start of the next line
+/// (within 4 KiB) or a UTF-8 character boundary so rolling output tails never
+/// begin mid-codepoint or mid-CSI escape sequence.
+pub fn safe_tail_drop_len(buf: &[u8], min_drop: usize) -> usize {
+    let len = buf.len();
+    let mut drop = min_drop.min(len);
+    if drop == 0 || drop == len {
+        return drop;
+    }
+    let search_end = (drop + 4096).min(len);
+    if let Some(off) = buf[drop..search_end].iter().position(|&b| b == b'\n') {
+        let next_line = drop + off + 1;
+        if next_line < len {
+            return next_line;
+        }
+    }
+    while drop < len && (buf[drop] & 0b1100_0000) == 0b1000_0000 {
+        drop += 1;
+    }
+    drop
+}
+
+/// Strip ANSI escape sequences in bounded O(64 KiB) memory by streaming from
+/// `reader` to `writer`. Preserves tabs and multi-byte UTF-8 across chunk
+/// boundaries, respects `\r` progress-bar overwrites, and normalizes CRLF.
+pub fn strip_ansi_stream<R: std::io::Read, W: std::io::Write>(
+    mut reader: R,
+    mut writer: W,
+) -> std::io::Result<()> {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum State {
+        Ground,
+        Esc,
+        Csi,
+        Osc,
+        OscEsc,
+    }
+
+    let mut state = State::Ground;
+    let mut csi_len = 0usize;
+    let mut pending_cr = false;
+    let mut cur: Vec<u8> = Vec::with_capacity(256);
+    let mut chunk = [0u8; 64 * 1024];
+
+    loop {
+        let n = reader.read(&mut chunk)?;
+        if n == 0 {
+            break;
+        }
+        for &b in &chunk[..n] {
+            match state {
+                State::Ground => match b {
+                    0x1b => state = State::Esc,
+                    b'\r' => pending_cr = true,
+                    b'\n' => {
+                        writer.write_all(&cur)?;
+                        writer.write_all(b"\n")?;
+                        cur.clear();
+                        pending_cr = false;
+                    }
+                    b'\t' => {
+                        if pending_cr {
+                            cur.clear();
+                            pending_cr = false;
+                        }
+                        cur.push(b'\t');
+                    }
+                    b if b < 0x20 || b == 0x7f => {}
+                    b => {
+                        if pending_cr {
+                            cur.clear();
+                            pending_cr = false;
+                        }
+                        cur.push(b);
+                    }
+                },
+                State::Esc => match b {
+                    b'[' => {
+                        state = State::Csi;
+                        csi_len = 0;
+                    }
+                    b']' => {
+                        state = State::Osc;
+                    }
+                    _ => {
+                        state = State::Ground;
+                    }
+                },
+                State::Csi => {
+                    csi_len += 1;
+                    if (0x40..=0x7e).contains(&b) || csi_len > 64 {
+                        state = State::Ground;
+                    }
+                }
+                State::Osc => {
+                    if b == 0x07 {
+                        state = State::Ground;
+                    } else if b == 0x1b {
+                        state = State::OscEsc;
+                    }
+                }
+                State::OscEsc => {
+                    if b == b'\\' {
+                        state = State::Ground;
+                    } else if b != 0x1b {
+                        state = State::Osc;
+                    }
+                }
+            }
+        }
+    }
+    if !cur.is_empty() {
+        writer.write_all(&cur)?;
+        writer.write_all(b"\n")?;
+    }
+    writer.flush()
+}
+
 /// Strip ANSI escape sequences without any per-line length truncation (safe for
 /// piping huge minified JSON / long log lines into `jq`, `awk`, `rg`, etc.).
 /// Preserves tabs, respects `\r` progress-bar overwrites, and normalizes CRLF.
 pub fn strip_ansi_unbounded(raw: &[u8]) -> Vec<u8> {
-    let text = String::from_utf8_lossy(raw);
-    let mut out = String::with_capacity(raw.len());
-    let mut cur = String::new();
-    let mut chars = text.chars().peekable();
-
-    while let Some(ch) = chars.next() {
-        match ch {
-            '\x1b' => match chars.peek().copied() {
-                Some('[') => {
-                    chars.next();
-                    for c in chars.by_ref() {
-                        if ('@'..='~').contains(&c) {
-                            break;
-                        }
-                    }
-                }
-                Some(']') => {
-                    chars.next();
-                    while let Some(c) = chars.next() {
-                        if c == '\x07' {
-                            break;
-                        }
-                        if c == '\x1b' && chars.peek() == Some(&'\\') {
-                            chars.next();
-                            break;
-                        }
-                    }
-                }
-                Some(_) => {
-                    chars.next();
-                }
-                None => {}
-            },
-            '\r' => {
-                if chars.peek() == Some(&'\n') {
-                    continue;
-                }
-                cur.clear();
-            }
-            '\n' => {
-                out.push_str(&cur);
-                out.push('\n');
-                cur.clear();
-            }
-            '\t' => cur.push('\t'),
-            c if c.is_control() => {}
-            c => cur.push(c),
-        }
-    }
-    if !cur.is_empty() {
-        out.push_str(&cur);
-        out.push('\n');
-    }
-    out.into_bytes()
+    let mut out = Vec::with_capacity(raw.len());
+    let _ = strip_ansi_stream(raw, &mut out);
+    out
 }
 
 /// Parse raw terminal bytes into `(lines, truncated)`.
@@ -368,5 +435,33 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0], format!("{{\"k\":\"{big}\"}}"));
         assert_eq!(lines[1], "done");
+    }
+
+    #[test]
+    fn strip_ansi_stream_handles_chunk_boundaries_and_utf8() {
+        // Multi-byte UTF-8 + escape sequence spanning well past the 64 KiB chunk boundary
+        let pad = "é".repeat(32760);
+        let raw = format!("{pad}\x1b[38;2;255;181;71m🚀ok\x1b[0m\n10%\r\x1b]0;title\x07\x1b[1mfinal\x1b[0m\r\n");
+        let mut out = Vec::new();
+        strip_ansi_stream(raw.as_bytes(), &mut out).unwrap();
+        let s = String::from_utf8(out).unwrap();
+        let lines: Vec<&str> = s.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0], format!("{pad}🚀ok"));
+        assert_eq!(lines[1], "final");
+    }
+
+    #[test]
+    fn safe_tail_drop_len_aligns_to_newline_or_utf8() {
+        let s = b"abc\x1b[32mdef\nnext_line\nlast";
+        assert_eq!(safe_tail_drop_len(s, 0), 0);
+        assert_eq!(safe_tail_drop_len(s, s.len()), s.len());
+        // Mid-CSI aligns cleanly to after '\n'
+        let d = safe_tail_drop_len(s, 5);
+        assert!(s[d..].starts_with(b"next_line"));
+        // Single long UTF-8 line without newline aligns off continuation bytes
+        let u = "αβγδε".as_bytes();
+        let du = safe_tail_drop_len(u, 1);
+        assert!(std::str::from_utf8(&u[du..]).is_ok());
     }
 }

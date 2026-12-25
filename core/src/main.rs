@@ -165,7 +165,10 @@ fn main() {
 }
 
 fn work(args: &[String], json_errors: bool) -> Result<()> {
-    let args: Vec<String> = args.iter().filter(|a| *a != "--json").cloned().collect();
+    // Only strip leading `--json` flags before the subcommand so option values
+    // like `--query --json` or `--text --json` are never corrupted.
+    let start = args.iter().take_while(|a| a.as_str() == "--json").count();
+    let args = &args[start..];
     let rest = args.get(1..).unwrap_or_default();
     match args.first().map(String::as_str) {
         None | Some("help" | "-h" | "--help") => {
@@ -223,8 +226,10 @@ fn options(args: &[String], takes: &[&str], flags: &[&str]) -> Result<Options> {
             let v = args.get(i + 1).ok_or_else(|| Error::new(Code::BadArgs, format!("{a} needs a value")))?;
             opts.push((a.clone(), v.clone()));
             i += 2;
-        } else if flags.contains(&a.as_str()) {
-            opts.push((a.clone(), String::new()));
+        } else if a == "--json" || flags.contains(&a.as_str()) {
+            if a != "--json" {
+                opts.push((a.clone(), String::new()));
+            }
             i += 1;
         } else if a.starts_with("--") {
             return Err(Error::new(Code::BadArgs, format!("no such option: {a}")).help("comet-core --help lists them"));
@@ -326,7 +331,21 @@ fn block_output_cmd(args: &[String], json_errors: bool) -> Result<()> {
 fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
     use std::io::{Read, Write};
     use std::process::{Command, Stdio};
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Condvar, Mutex};
+
+    struct TempFileGuard(Option<PathBuf>);
+    impl TempFileGuard {
+        fn disarm(&mut self) {
+            self.0 = None;
+        }
+    }
+    impl Drop for TempFileGuard {
+        fn drop(&mut self) {
+            if let Some(p) = self.0.take() {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+    }
 
     let usage = "comet-core block-pipe --terminal T --id N --cmd <pipeline>";
     let (opts, _) = options(args, &["--terminal", "--id", "--cmd"], &[])?;
@@ -348,7 +367,7 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
         .ok_or_else(|| Error::new(Code::BadArgs, "--cmd is required").help(usage))?;
 
     let sock = Paths::from_env().sock();
-    let prep_raw = proto::ask(&sock, &Request::BlockPipeInput { terminal: terminal.clone(), id }, Duration::from_secs(5))?;
+    let prep_raw = proto::ask(&sock, &Request::BlockPipeInput { terminal: terminal.clone(), id }, Duration::from_secs(10))?;
     let prep: serde_json::Value = serde_json::from_str(&prep_raw)
         .map_err(|e| Error::new(Code::Io, format!("invalid pipe_input reply: {e}")))?;
     if prep.get("kind").and_then(|v| v.as_str()) != Some("pipe_input") {
@@ -359,6 +378,7 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
     if in_path.is_empty() {
         return Err(Error::new(Code::Io, "missing pipe input path"));
     }
+    let _in_guard = TempFileGuard(Some(PathBuf::from(&in_path)));
 
     let in_file = std::fs::File::open(&in_path)
         .map_err(|e| Error::new(Code::Io, format!("open pipe input: {e}")))?;
@@ -386,19 +406,15 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
             });
         }
     }
-    let mut child = match c.spawn() {
-        Ok(ch) => ch,
-        Err(e) => {
-            let _ = std::fs::remove_file(&in_path);
-            return Err(Error::new(Code::Io, format!("spawn bash: {e}")));
-        }
-    };
+    let mut child = c.spawn().map_err(|e| Error::new(Code::Io, format!("spawn bash: {e}")))?;
+    let pgid = child.id() as i32;
 
     struct Cap {
         buf: Vec<u8>,
         total: usize,
         truncated: bool,
         spool_path: Option<std::path::PathBuf>,
+        spool_file: Option<std::fs::File>,
         spool_bytes: usize,
     }
     let cap = Arc::new(Mutex::new(Cap {
@@ -406,6 +422,7 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
         total: 0,
         truncated: false,
         spool_path: None,
+        spool_file: None,
         spool_bytes: 0,
     }));
 
@@ -420,69 +437,126 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
         let _ = std::fs::set_permissions(&spool_dir, std::fs::Permissions::from_mode(0o700));
     }
 
-    let spawn_reader = |mut rdr: Box<dyn Read + Send>, cap: Arc<Mutex<Cap>>, sdir: std::path::PathBuf, bid: u64| {
+    let flush_cap = |cap: &Arc<Mutex<Cap>>, sdir: &std::path::Path, bid: u64, data: &[u8]| {
+        if data.is_empty() {
+            return;
+        }
+        let n = data.len();
+        let mut g = cap.lock().unwrap();
+        g.total = g.total.saturating_add(n);
+        if g.spool_file.is_some() || g.buf.len().saturating_add(n) > comet_core::blocks::MAX_OUTPUT_BYTES {
+            if g.spool_file.is_none() && g.spool_path.is_none() {
+                let p = sdir.join(format!("pipe-sp-{bid}-{}.log", std::process::id()));
+                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(&p) {
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+                    }
+                    let take0 = g.buf.len().min(comet_core::blocks::MAX_SPOOL_BYTES);
+                    if f.write_all(&g.buf[..take0]).is_ok() {
+                        g.spool_bytes = take0;
+                        g.spool_path = Some(p);
+                        g.spool_file = Some(f);
+                    } else {
+                        let _ = std::fs::remove_file(&p);
+                    }
+                }
+            }
+            let room = comet_core::blocks::MAX_SPOOL_BYTES.saturating_sub(g.spool_bytes);
+            let take = n.min(room);
+            if take > 0 {
+                if let Some(f) = g.spool_file.as_mut() {
+                    if f.write_all(&data[..take]).is_ok() {
+                        g.spool_bytes += take;
+                    }
+                }
+            }
+        }
+        if g.buf.len() >= comet_core::blocks::MAX_OUTPUT_BYTES {
+            g.truncated = true;
+            let drop_n = n.min(g.buf.len() / 2).max(1);
+            let aligned = comet_core::ansi::safe_tail_drop_len(&g.buf, drop_n);
+            g.buf.drain(..aligned);
+        }
+        let room = comet_core::blocks::MAX_OUTPUT_BYTES.saturating_sub(g.buf.len());
+        let take = n.min(room);
+        g.buf.extend_from_slice(&data[..take]);
+        if take < n {
+            g.truncated = true;
+            if n >= comet_core::blocks::MAX_OUTPUT_BYTES {
+                let raw_tail = &data[n - comet_core::blocks::MAX_OUTPUT_BYTES..];
+                let skip = comet_core::ansi::safe_tail_drop_len(raw_tail, 1).min(raw_tail.len());
+                g.buf.clear();
+                g.buf.extend_from_slice(&raw_tail[skip..]);
+            } else {
+                let extra = n - take;
+                let drain_n = extra.min(g.buf.len());
+                let aligned = comet_core::ansi::safe_tail_drop_len(&g.buf, drain_n);
+                g.buf.drain(..aligned);
+                g.buf.extend_from_slice(&data[take..]);
+            }
+        }
+    };
+
+    let reader_state = Arc::new((Mutex::new(0usize), Condvar::new()));
+    let spawn_reader = |mut rdr: Box<dyn Read + Send>, cap: Arc<Mutex<Cap>>, sdir: std::path::PathBuf, bid: u64, rs: Arc<(Mutex<usize>, Condvar)>| {
+        {
+            let mut cnt = rs.0.lock().unwrap();
+            *cnt += 1;
+        }
         std::thread::spawn(move || {
             let mut tmp = [0u8; 8192];
+            let mut line_buf: Vec<u8> = Vec::with_capacity(8192);
             loop {
                 match rdr.read(&mut tmp) {
-                    Ok(0) | Err(_) => break,
+                    Ok(0) | Err(_) => {
+                        if !line_buf.is_empty() {
+                            flush_cap(&cap, &sdir, bid, &line_buf);
+                            line_buf.clear();
+                        }
+                        break;
+                    }
                     Ok(n) => {
                         let data = &tmp[..n];
-                        let mut g = cap.lock().unwrap();
-                        g.total = g.total.saturating_add(n);
-                        if g.spool_path.is_some() || g.buf.len().saturating_add(n) > comet_core::blocks::MAX_OUTPUT_BYTES {
-                            if g.spool_path.is_none() {
-                                let p = sdir.join(format!("pipe-sp-{bid}-{}.log", std::process::id()));
-                                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(&p) {
-                                    #[cfg(unix)]
-                                    {
-                                        use std::os::unix::fs::PermissionsExt;
-                                        let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
-                                    }
-                                    let take0 = g.buf.len().min(comet_core::blocks::MAX_SPOOL_BYTES);
-                                    if f.write_all(&g.buf[..take0]).is_ok() {
-                                        g.spool_bytes = take0;
-                                        g.spool_path = Some(p);
-                                    } else {
-                                        let _ = std::fs::remove_file(&p);
-                                    }
-                                }
+                        if let Some(pos) = data.iter().rposition(|&b| b == b'\n') {
+                            line_buf.extend_from_slice(&data[..=pos]);
+                            flush_cap(&cap, &sdir, bid, &line_buf);
+                            line_buf.clear();
+                            if pos + 1 < n {
+                                line_buf.extend_from_slice(&data[pos + 1..]);
                             }
-                            if let Some(p) = &g.spool_path {
-                                let room = comet_core::blocks::MAX_SPOOL_BYTES.saturating_sub(g.spool_bytes);
-                                let take = n.min(room);
-                                if take > 0 {
-                                    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(p) {
-                                        if f.write_all(&data[..take]).is_ok() {
-                                            g.spool_bytes += take;
-                                        }
-                                    }
-                                }
+                        } else {
+                            line_buf.extend_from_slice(data);
+                            if line_buf.len() >= 8192 {
+                                flush_cap(&cap, &sdir, bid, &line_buf);
+                                line_buf.clear();
                             }
-                        }
-                        if g.buf.len() >= comet_core::blocks::MAX_OUTPUT_BYTES {
-                            g.truncated = true;
-                            let drop_n = n.min(g.buf.len() / 2).max(1);
-                            g.buf.drain(..drop_n);
-                        }
-                        let room = comet_core::blocks::MAX_OUTPUT_BYTES.saturating_sub(g.buf.len());
-                        let take = n.min(room);
-                        g.buf.extend_from_slice(&data[..take]);
-                        if take < n {
-                            g.truncated = true;
-                            let extra = n - take;
-                            let drain_n = extra.min(g.buf.len());
-                            g.buf.drain(..drain_n);
-                            g.buf.extend_from_slice(&data[take..]);
                         }
                     }
                 }
             }
+            let (lock, cv) = &*rs;
+            let mut cnt = lock.lock().unwrap();
+            *cnt = cnt.saturating_sub(1);
+            cv.notify_all();
         })
     };
 
-    let h_out = child.stdout.take().map(|s| spawn_reader(Box::new(s), Arc::clone(&cap), spool_dir.clone(), id));
-    let h_err = child.stderr.take().map(|s| spawn_reader(Box::new(s), Arc::clone(&cap), spool_dir.clone(), id));
+    let h_out = child.stdout.take().map(|s| spawn_reader(Box::new(s), Arc::clone(&cap), spool_dir.clone(), id, Arc::clone(&reader_state)));
+    let h_err = child.stderr.take().map(|s| spawn_reader(Box::new(s), Arc::clone(&cap), spool_dir.clone(), id, Arc::clone(&reader_state)));
+
+    let kill_pg = |p: i32| {
+        #[cfg(unix)]
+        {
+            extern "C" {
+                fn killpg(pgrp: i32, sig: i32) -> i32;
+            }
+            unsafe {
+                killpg(p, 9);
+            }
+        }
+    };
 
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     let mut timed_out = false;
@@ -492,15 +566,7 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
             Ok(None) => {
                 if std::time::Instant::now() >= deadline {
                     timed_out = true;
-                    #[cfg(unix)]
-                    {
-                        extern "C" {
-                            fn killpg(pgrp: i32, sig: i32) -> i32;
-                        }
-                        unsafe {
-                            killpg(child.id() as i32, 9);
-                        }
-                    }
+                    kill_pg(pgid);
                     let _ = child.kill();
                     let _ = child.wait();
                     break 124;
@@ -510,15 +576,35 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
             Err(_) => break 1,
         }
     };
+
+    // Wait briefly for reader EOF; kill any backgrounded grandchildren still
+    // holding stdout/stderr open so `h_out.join()` / `h_err.join()` can never hang.
+    {
+        let eof_wait = Duration::from_millis(250).min(deadline.saturating_duration_since(std::time::Instant::now()));
+        let (lock, cv) = &*reader_state;
+        let mut cnt = lock.lock().unwrap();
+        let wait_until = std::time::Instant::now() + eof_wait;
+        while *cnt > 0 {
+            let rem = wait_until.saturating_duration_since(std::time::Instant::now());
+            if rem.is_zero() {
+                kill_pg(pgid);
+                break;
+            }
+            let (next_cnt, _) = cv.wait_timeout(cnt, rem).unwrap();
+            cnt = next_cnt;
+        }
+    }
     if let Some(h) = h_out { let _ = h.join(); }
     if let Some(h) = h_err { let _ = h.join(); }
-    let _ = std::fs::remove_file(&in_path);
+
+    let (spool_opt, truncated, total_bytes, buf_snapshot) = {
+        let mut g = cap.lock().unwrap();
+        g.spool_file = None;
+        (g.spool_path.clone(), g.truncated, g.total, g.buf.clone())
+    };
+    let mut spool_guard = TempFileGuard(spool_opt.clone());
 
     if timed_out {
-        let g = cap.lock().unwrap();
-        if let Some(p) = &g.spool_path {
-            let _ = std::fs::remove_file(p);
-        }
         return print_answer(
             &serde_json::json!({"comet": 1, "kind": "error", "message": "pipe command timed out (10s)"}).to_string(),
             json_errors,
@@ -527,17 +613,15 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
 
     let duration_ms = t0.elapsed().as_millis() as i64;
     let out_path = spool_dir.join(format!("pipe-out-{id}-{}.tmp", std::process::id()));
-    let (spool_str, truncated, total_bytes) = {
-        let g = cap.lock().unwrap();
-        std::fs::write(&out_path, &g.buf)
-            .map_err(|e| Error::new(Code::Io, format!("write pipe output: {e}")))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&out_path, std::fs::Permissions::from_mode(0o600));
-        }
-        (g.spool_path.as_ref().map(|p| p.to_string_lossy().into_owned()), g.truncated, g.total)
-    };
+    let _out_guard = TempFileGuard(Some(out_path.clone()));
+    std::fs::write(&out_path, &buf_snapshot)
+        .map_err(|e| Error::new(Code::Io, format!("write pipe output: {e}")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&out_path, std::fs::Permissions::from_mode(0o600));
+    }
+    let spool_str = spool_opt.as_ref().map(|p| p.to_string_lossy().into_owned());
 
     let ans = proto::ask(
         &sock,
@@ -554,6 +638,13 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
         },
         Duration::from_secs(5),
     )?;
+    if serde_json::from_str::<serde_json::Value>(&ans)
+        .ok()
+        .and_then(|v| v.get("kind").and_then(|k| k.as_str()).map(|s| s == "pipe_stage"))
+        .unwrap_or(false)
+    {
+        spool_guard.disarm();
+    }
     print_answer(&ans, json_errors)
 }
 
@@ -744,7 +835,8 @@ fn signal_cmd(args: &[String], _json_errors: bool) -> Result<()> {
 }
 
 fn serve_cmd(args: &[String]) -> Result<()> {
-    if !args.is_empty() {
+    let non_json: Vec<&str> = args.iter().map(String::as_str).filter(|&a| a != "--json").collect();
+    if !non_json.is_empty() {
         return Err(Error::new(Code::BadArgs, "comet-core serve takes no arguments"));
     }
     comet_core::serve::serve(Paths::from_env(), comet_core::serve::Timing::from_env())
@@ -824,7 +916,8 @@ fn execs_cmd(args: &[String], json_errors: bool) -> Result<()> {
 /// `status`: serve's own account of itself (its pid, the pipes it reads,
 /// the spaces it watches), as doctor reads it.
 fn status_cmd(args: &[String], json_errors: bool) -> Result<()> {
-    if !args.is_empty() {
+    let non_json: Vec<&str> = args.iter().map(String::as_str).filter(|&a| a != "--json").collect();
+    if !non_json.is_empty() {
         return Err(Error::new(Code::BadArgs, "comet-core status takes no arguments"));
     }
     let paths = Paths::from_env();
@@ -1017,6 +1110,7 @@ fn replay_cmd(args: &[String]) -> Result<()> {
             }
             "--pretty" => pretty = true,
             "--stats" => stats = true,
+            "--json" => {}
             _ if a.starts_with('-') => {
                 return Err(Error::new(Code::BadArgs, format!("no such option: {a}")).help("comet-core --help lists them"))
             }
@@ -1047,4 +1141,26 @@ fn replay_cmd(args: &[String]) -> Result<()> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn options_keeps_json_when_passed_as_option_value() {
+        let args: Vec<String> = ["--query", "--json", "--limit", "80", "--json"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let (opts, words) = options(&args, &["--query", "--limit"], &[]).unwrap();
+        assert_eq!(
+            opts,
+            vec![
+                ("--query".to_string(), "--json".to_string()),
+                ("--limit".to_string(), "80".to_string()),
+            ]
+        );
+        assert!(words.is_empty());
+    }
 }

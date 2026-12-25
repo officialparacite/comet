@@ -350,19 +350,25 @@ function decodeB64UrlUtf8(input) {
 
 function syntheticKeyEvent(keystroke, keyChar = null) {
   const ks = String(keystroke ?? "");
-  const parts = ks.split("-");
   const mod = { control: false, alt: false, shift: false, platform: false };
-  let key = ks;
-  if (parts.length > 1 && ks.length > 1) {
-    key = parts[parts.length - 1];
-    for (let i = 0; i < parts.length - 1; i++) {
-      const p = parts[i];
-      if (p === "ctrl" || p === "control") mod.control = true;
-      else if (p === "alt" || p === "option") mod.alt = true;
-      else if (p === "shift") mod.shift = true;
-      else if (p === "cmd" || p === "super" || p === "platform") mod.platform = true;
-    }
+  let rest = ks;
+  const MOD_PREFIXES = [
+    ["ctrl-", "control"],
+    ["control-", "control"],
+    ["alt-", "alt"],
+    ["option-", "alt"],
+    ["shift-", "shift"],
+    ["cmd-", "platform"],
+    ["super-", "platform"],
+    ["platform-", "platform"],
+  ];
+  while (rest.length > 1) {
+    const hit = MOD_PREFIXES.find(([p]) => rest.startsWith(p));
+    if (!hit) break;
+    mod[hit[1]] = true;
+    rest = rest.slice(hit[0].length);
   }
+  const key = rest;
   let ch = keyChar;
   if (ch === null && !mod.control && !mod.alt && !mod.platform) {
     if (key === "space") ch = " ";
@@ -472,11 +478,15 @@ function linePlainText(line) {
   return (line?.spans ?? []).map(s => s.text ?? "").join("");
 }
 
+function hasUnescapedUpper(pattern) {
+  return /[A-Z]/.test(String(pattern ?? "").replace(/\\./g, ""));
+}
+
 function compileBlockFilter(pattern) {
   const p = String(pattern ?? "");
   if (!p) return { re: null, error: null };
-  // Smart-case like rg: case-insensitive unless pattern has uppercase
-  const flags = /[A-Z]/.test(p) ? "" : "i";
+  // Smart-case like rg: case-insensitive unless pattern has an unescaped uppercase letter
+  const flags = hasUnescapedUpper(p) ? "" : "i";
   try {
     return { re: new RegExp(p, flags), error: null };
   } catch (err) {
@@ -519,9 +529,11 @@ function blockFullCmd(b) {
 
 function filterPatternToPipeCmd(pattern) {
   const p = String(pattern ?? "");
-  const flags = /[A-Z]/.test(p) ? "-E" : "-iE";
+  const ci = !hasUnescapedUpper(p);
+  const pcre = /\(\?[=!<]/.test(p) || /\\[1-9]/.test(p);
+  const flags = [pcre ? "-P" : "", ci ? "-i" : ""].filter(Boolean).join(" ");
   const quoted = "'" + p.replace(/'/g, "'\\''") + "'";
-  return `grep ${flags} -- ${quoted}`;
+  return `rg --color=never${flags ? ` ${flags}` : ""} -- ${quoted}`;
 }
 
 function measureBlock(b, m, maxBodyH, visCount = null, hasFilterBar = false, hasPipeBar = false) {
@@ -613,7 +625,8 @@ export default class CometTerm extends View {
     this.undoStack = [];
     this.promptScrollLine = 0;
     this.ctrlXPending = 0;
-    this.editGen = 0;
+    this.promptEditGen = 0;
+    this.blockEditSeq = 0;
 
     // Up/Down prompt history navigation
     this.upHistory = [];
@@ -686,6 +699,7 @@ export default class CometTerm extends View {
       spawn: fn => c.spawn?.(fn),
       timer: c.timer,
       ...(typeof c.read_from_clipboard === "function" ? { read_from_clipboard: () => c.read_from_clipboard() } : {}),
+      ...(typeof c.write_to_clipboard === "function" ? { write_to_clipboard: s => c.write_to_clipboard(s) } : {}),
     };
     if (msg.op === "key") {
       const ks = String(msg.keystroke ?? "");
@@ -719,7 +733,7 @@ export default class CometTerm extends View {
   close() {
     this.alive = false;
     this.switchGen++;
-    this.editGen++;
+    this.promptEditGen++;
     this.polling = false;
     this.dropHintBar();
     const wake = this.wake;
@@ -992,6 +1006,7 @@ export default class CometTerm extends View {
 
     const tgt = this.currentTarget();
     if (!tgt.terminal) {
+      this.lastMode = null;
       this.syncHintBar();
       return;
     }
@@ -1429,7 +1444,7 @@ export default class CometTerm extends View {
     if (!tgt.terminal || !cx?.spawn) return;
     const originTid = tgt.terminal;
     const originTabId = tgt.tab;
-    const gen = ++this.editGen;
+    const gen = ++this.promptEditGen;
     const safeTid = String(originTid).replace(/[^A-Za-z0-9_-]/g, "") || "term";
     const cwd = this.frame?.cwd || tgt.cwd || home() || ".";
     const initial = this.input;
@@ -1440,7 +1455,7 @@ export default class CometTerm extends View {
         'umask 077; d="${XDG_RUNTIME_DIR:-/tmp}/comet-shell"; mkdir -p "$d" && f="$d/edit-$1-$2.sh" && dn="$d/edit-$1-$2.done" && rm -f "$dn" && printf "%s" "$3" > "$f" && printf "%s\n%s" "$f" "$dn"',
         "_", safeTid, String(gen), initial,
       ], { timeout: 2500 }).catch(() => null);
-      if (!this.alive || gen !== this.editGen || prep?.code !== 0) return;
+      if (!this.alive || gen !== this.promptEditGen || prep?.code !== 0) return;
       const [editFile, doneFile] = String(prep.stdout ?? "").split("\n");
       if (!editFile || !doneFile) return;
       try {
@@ -1456,16 +1471,16 @@ export default class CometTerm extends View {
       }
       const deadline = Date.now() + 30 * 60 * 1000;
       const sleep = ms => new Promise(res => c.timer.after(ms, res));
-      while (this.alive && gen === this.editGen && Date.now() < deadline) {
+      while (this.alive && gen === this.promptEditGen && Date.now() < deadline) {
         await sleep(250);
-        if (!this.alive || gen !== this.editGen) break;
+        if (!this.alive || gen !== this.promptEditGen) break;
         const chk = await exec("sh", [
           "-c",
           'if [ -f "$2" ]; then cat "$1"; rm -f "$1" "$2"; exit 0; fi; exit 1',
           "_", editFile, doneFile,
         ], { timeout: 2000 }).catch(() => null);
         if (chk?.code === 0) {
-          if (!this.alive || gen !== this.editGen) return;
+          if (!this.alive || gen !== this.promptEditGen) return;
           const edited = String(chk.stdout ?? "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
           if (edited) this.drafts[originTid] = { input: edited, cursor: edited.length };
           else delete this.drafts[originTid];
@@ -1492,7 +1507,9 @@ export default class CometTerm extends View {
         }
         if (!panes().some(p => p.terminal === originTid)) break;
       }
-      exec("rm", ["-f", editFile, doneFile], { timeout: 1000 }).catch(() => {});
+      if (!this.alive || !panes().some(p => p.terminal === originTid) || Date.now() >= deadline) {
+        exec("rm", ["-f", editFile, doneFile], { timeout: 1000 }).catch(() => {});
+      }
     });
   }
 
@@ -1563,6 +1580,7 @@ export default class CometTerm extends View {
       cx.notify();
       return;
     }
+    if (this.focusedBlockId != null || this.filterEdit || this.pipeEdit) return;
     if (this.viMode !== "insert") return;
     if (this.localSuggestions.length > 0) {
       this.cycleSuggestions(delta, cx);
@@ -1642,18 +1660,22 @@ export default class CometTerm extends View {
     const v = this.input;
     const at = Math.max(0, Math.min(this.cursor, Math.max(0, v.length - 1)));
     this.cursor = v.length ? at : 0;
+    const lc = v.includes("\n") ? cursorLineCol(v, at) : null;
+    const lineStart = lc ? lc.lineStart : 0;
+    const lineEnd = lc ? lc.lineEnd : v.length;
+    const lineMax = Math.max(lineStart, lineEnd - 1);
 
     // Standard terminal control chords in vi NORMAL mode (never leak Ctrl+<key> to plain vi ops)
     if (mod.control && !mod.alt && !mod.platform) {
       this.viOp = null;
-      if (ks === "ctrl-h") { this.cursor = Math.max(0, at - 1); return; }
-      if (ks === "ctrl-f") { this.cursor = Math.min(Math.max(0, v.length - 1), at + 1); return; }
-      if (ks === "ctrl-a") { this.cursor = 0; return; }
-      if (ks === "ctrl-e") { this.cursor = Math.max(0, v.length - 1); return; }
+      if (ks === "ctrl-h") { this.cursor = Math.max(lineStart, at - 1); return; }
+      if (ks === "ctrl-f") { this.cursor = Math.min(lineMax, at + 1); return; }
+      if (ks === "ctrl-a") { this.cursor = lineStart; return; }
+      if (ks === "ctrl-e") { this.cursor = lineMax; return; }
       if (ks === "ctrl-p") { this.stepHistory(1, cx); return; }
       if (ks === "ctrl-n") { this.stepHistory(-1, cx); return; }
-      if (ks === "ctrl-u" && at > 0) { this.applyViRange("d", 0, at, cx); return; }
-      if (ks === "ctrl-k" && v.length > 0) { this.applyViRange("d", at, v.length, cx); return; }
+      if (ks === "ctrl-u" && at > lineStart) { this.applyViRange("d", lineStart, at, cx); return; }
+      if (ks === "ctrl-k" && lineEnd > at) { this.applyViRange("d", at, lineEnd, cx); return; }
       if (ks === "ctrl-w" && at > 0) { this.applyViRange("d", wordBack(v, at), at, cx); return; }
       return;
     }
@@ -1708,42 +1730,59 @@ export default class CometTerm extends View {
       if (k === "i" || k === "a") { this.viOp = op + k; return; }
       if (k === "f" || k === "F" || k === "t" || k === "T") { this.viOp = op + k; return; }
       this.viOp = null;
-      if (k === op) { this.applyViRange(op, 0, v.length, cx); return; }
+      if (k === op) {
+        if (op === "d" && lc) {
+          const delStart = lineEnd < v.length ? lineStart : (lineStart > 0 ? lineStart - 1 : 0);
+          const delEnd = lineEnd < v.length ? lineEnd + 1 : lineEnd;
+          this.applyViRange("d", delStart, delEnd, cx);
+          if (this.input.length > 0) {
+            const nlc = cursorLineCol(this.input, Math.min(this.cursor, this.input.length - 1));
+            this.cursor = Math.max(nlc.lineStart, Math.min(this.cursor, Math.max(nlc.lineStart, nlc.lineEnd - 1)));
+          }
+        } else {
+          this.applyViRange(op, lineStart, lineEnd, cx);
+        }
+        return;
+      }
       if (k === "w") { this.applyViRange(op, at, viNextWord(v, at, false), cx); return; }
       if (k === "W") { this.applyViRange(op, at, viNextWord(v, at, true), cx); return; }
       if (k === "b") { this.applyViRange(op, viPrevWord(v, at, false), at, cx); return; }
       if (k === "B") { this.applyViRange(op, viPrevWord(v, at, true), at, cx); return; }
       if (k === "e") { this.applyViRange(op, at, Math.min(v.length, viEndWord(v, at, false) + 1), cx); return; }
       if (k === "E") { this.applyViRange(op, at, Math.min(v.length, viEndWord(v, at, true) + 1), cx); return; }
-      if (k === "$") { this.applyViRange(op, at, v.length, cx); return; }
-      if (k === "0") { this.applyViRange(op, 0, at, cx); return; }
-      if (k === "^") { const nb = firstNonBlank(v); this.applyViRange(op, Math.min(nb, at), Math.max(nb, at), cx); return; }
-      if (k === "h") { this.applyViRange(op, Math.max(0, at - 1), at, cx); return; }
-      if (k === "l") { this.applyViRange(op, at, Math.min(v.length, at + 1), cx); return; }
+      if (k === "$") { this.applyViRange(op, at, lineEnd, cx); return; }
+      if (k === "0") { this.applyViRange(op, lineStart, at, cx); return; }
+      if (k === "^") {
+        let nb = lineStart;
+        while (nb < lineEnd && isSpace(v[nb])) nb++;
+        if (nb >= lineEnd) nb = lineStart;
+        this.applyViRange(op, Math.min(nb, at), Math.max(nb, at), cx);
+        return;
+      }
+      if (k === "h") { this.applyViRange(op, Math.max(lineStart, at - 1), at, cx); return; }
+      if (k === "l") { this.applyViRange(op, at, Math.min(lineEnd, at + 1), cx); return; }
       return;
     }
 
     // Motions
-    const lc = v.includes("\n") ? cursorLineCol(v, at) : null;
-    if (k === "h" || ks === "left" || ks === "backspace") { this.cursor = Math.max(lc ? lc.lineStart : 0, at - 1); return; }
+    if (k === "h" || ks === "left" || ks === "backspace") { this.cursor = Math.max(lineStart, at - 1); return; }
     if (k === "l" || ks === "right" || k === " ") {
-      const maxPos = lc ? Math.max(lc.lineStart, lc.lineEnd - 1) : Math.max(0, v.length - 1);
-      this.cursor = Math.min(maxPos, at + 1);
+      this.cursor = Math.min(lineMax, at + 1);
       return;
     }
-    if (k === "0" || ks === "home") { this.cursor = lc ? lc.lineStart : 0; return; }
+    if (k === "0" || ks === "home") { this.cursor = lineStart; return; }
     if (k === "^") {
       if (lc) {
-        let i = lc.lineStart;
-        while (i < lc.lineEnd && isSpace(v[i])) i++;
-        this.cursor = i < lc.lineEnd ? i : lc.lineStart;
+        let i = lineStart;
+        while (i < lineEnd && isSpace(v[i])) i++;
+        this.cursor = i < lineEnd ? i : lineStart;
       } else {
         this.cursor = firstNonBlank(v);
       }
       return;
     }
     if (k === "$" || ks === "end") {
-      this.cursor = lc ? Math.max(lc.lineStart, lc.lineEnd - 1) : Math.max(0, v.length - 1);
+      this.cursor = lineMax;
       return;
     }
     if (k === "w") { this.cursor = Math.min(Math.max(0, v.length - 1), viNextWord(v, at, false)); return; }
@@ -1754,13 +1793,21 @@ export default class CometTerm extends View {
     if (k === "E") { this.cursor = viEndWord(v, at, true); return; }
     if (k === "k" || ks === "up") {
       const mv = lc ? moveCursorVert(v, at, -1) : null;
-      if (mv !== null) { this.cursor = Math.min(mv, Math.max(0, v.length - 1)); return; }
+      if (mv !== null) {
+        const nlc = cursorLineCol(v, mv);
+        this.cursor = Math.max(nlc.lineStart, Math.min(mv, Math.max(nlc.lineStart, nlc.lineEnd - 1)));
+        return;
+      }
       this.stepHistory(1, cx);
       return;
     }
     if (k === "j" || ks === "down") {
       const mv = lc ? moveCursorVert(v, at, 1) : null;
-      if (mv !== null) { this.cursor = Math.min(mv, Math.max(0, v.length - 1)); return; }
+      if (mv !== null) {
+        const nlc = cursorLineCol(v, mv);
+        this.cursor = Math.max(nlc.lineStart, Math.min(mv, Math.max(nlc.lineStart, nlc.lineEnd - 1)));
+        return;
+      }
       this.stepHistory(-1, cx);
       return;
     }
@@ -1792,29 +1839,37 @@ export default class CometTerm extends View {
       if (blocks.length > 0) this.enterBlockMode(blocks[blocks.length - 1].id, cx);
       return;
     }
-    if (k === "s") { this.applyViRange("c", at, Math.min(v.length, at + 1)); return; }
-    if (k === "S") { this.applyViRange("c", 0, v.length); return; }
-    if (k === "C") { this.applyViRange("c", at, v.length); return; }
+    if (k === "s") { if (v[at] !== "\n") this.applyViRange("c", at, Math.min(lineEnd, at + 1)); else this.viMode = "insert"; return; }
+    if (k === "S") { this.applyViRange("c", lineStart, lineEnd); return; }
+    if (k === "C") { this.applyViRange("c", at, lineEnd); return; }
 
     // Direct edits
-    if (k === "x" || ks === "delete") { this.applyViRange("d", at, Math.min(v.length, at + 1)); return; }
-    if (k === "X") { if (at > 0) this.applyViRange("d", at - 1, at); return; }
-    if (k === "D") { this.applyViRange("d", at, v.length); return; }
+    if (k === "x" || ks === "delete") {
+      if (v[at] === "\n") return;
+      this.applyViRange("d", at, Math.min(lineEnd, at + 1));
+      if (this.input.length > 0 && lc) {
+        const nlc = cursorLineCol(this.input, Math.min(this.cursor, this.input.length - 1));
+        this.cursor = Math.max(nlc.lineStart, Math.min(this.cursor, Math.max(nlc.lineStart, nlc.lineEnd - 1)));
+      }
+      return;
+    }
+    if (k === "X") { if (at > lineStart) this.applyViRange("d", at - 1, at); return; }
+    if (k === "D") { this.applyViRange("d", at, lineEnd); return; }
     if (k === "~") {
-      if (v.length > 0) {
+      if (v.length > 0 && v[at] !== "\n") {
         this.pushUndo();
         const ch = v[at];
         const sw = ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase();
         this.input = v.slice(0, at) + sw + v.slice(at + 1);
-        this.cursor = Math.min(v.length - 1, at + 1);
+        this.cursor = Math.min(lineMax, at + 1);
       }
       return;
     }
     if (k === "p" || k === "P") {
-      const clip = this.viReg || String(cx.read_from_clipboard?.() ?? "").replace(/[\r\n]+/g, " ");
+      const clip = this.viReg || String(cx.read_from_clipboard?.() ?? "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
       if (clip) {
         this.pushUndo();
-        const pos = k === "p" && v.length > 0 ? Math.min(v.length, at + 1) : at;
+        const pos = k === "p" && v.length > 0 && v[at] !== "\n" ? Math.min(v.length, at + 1) : at;
         this.input = v.slice(0, pos) + clip + v.slice(pos);
         this.cursor = Math.max(0, pos + clip.length - 1);
       }
@@ -2080,6 +2135,7 @@ export default class CometTerm extends View {
     if (ks === "ctrl-x") {
       cx.stop_propagation();
       this.ctrlXPending = Date.now();
+      cx.notify();
       return;
     }
 
@@ -2242,13 +2298,15 @@ export default class CometTerm extends View {
   }
 
   copyBlock(b, cx) {
-    const out = (b.body?.lines ?? [])
-      .map(l => (l.spans ?? []).map(s => s.text).join(""))
-      .join("\n");
+    const vis = this.blockVisibleLines(b);
+    const out = vis.items.map(it => linePlainText(it.line)).join("\n");
     const cmdLine = blockFullCmd(b);
     const payload = out ? `$ ${cmdLine}\n${out}` : `$ ${cmdLine}`;
     this.copyText(payload, cx);
     this.copiedId = b.id;
+    if (b.truncated || b.spool_path) {
+      this.flashBlock(b.id, "copied visible lines (e for full spool)", cx);
+    }
     cx.notify();
     cx.timer.after(900, c => {
       if (this.alive && this.copiedId === b.id) {
@@ -2259,13 +2317,14 @@ export default class CometTerm extends View {
   }
 
   copyText(text, cx = null) {
+    const s = String(text ?? "");
     try {
       if (cx?.write_to_clipboard) {
-        cx.write_to_clipboard(String(text ?? ""));
-        return;
+        cx.write_to_clipboard(s);
+        if (cx.read_from_clipboard?.() === s) return;
       }
     } catch (_) {}
-    exec("sh", ["-c", 'wl-copy -- "$1" </dev/null >/dev/null 2>&1', "_", String(text ?? "")], { timeout: 2000 }).catch(() => {});
+    exec("sh", ["-c", 'wl-copy -- "$1" </dev/null >/dev/null 2>&1', "_", s], { timeout: 2000 }).catch(() => {});
   }
 
   stopBlock(b) {
@@ -2444,6 +2503,10 @@ export default class CometTerm extends View {
   openBlockPipe(bid, cx) {
     const b = this.blockById(bid);
     if (!b) return;
+    if (b.running) {
+      this.flashBlock(bid, "wait for command to finish", cx);
+      return;
+    }
     this.focusedBlockId = bid;
     this.filterEdit = null;
     this.blockVisual = null;
@@ -2461,6 +2524,17 @@ export default class CometTerm extends View {
     const gen = ++this.pipeGen;
     const pendingFilter = String(this.blockFilter[bid] ?? "");
     const useFilter = Boolean(pendingFilter && !compileBlockFilter(pendingFilter).error);
+    const curStage = Number(this.blockById(bid)?.pipe_stage || 0);
+    if (useFilter && curStage + 2 > 12) {
+      if (this.pipeEdit && this.pipeEdit.blockId === bid) {
+        this.pipeEdit.running = false;
+        this.pipeEdit.error = "max 12 pipe stages (need 2 slots for filter + pipe)";
+      } else {
+        this.flashBlock(bid, "max 12 pipe stages reached", cx);
+      }
+      cx.notify();
+      return;
+    }
     if (this.pipeEdit && this.pipeEdit.blockId === bid) {
       this.pipeEdit.running = true;
       this.pipeEdit.error = null;
@@ -2477,15 +2551,30 @@ export default class CometTerm extends View {
         try { a = JSON.parse(String(r.stdout ?? "").trim()); } catch (_) {}
         return { res: r, ans: a };
       };
+      const rollbackStage = async count => {
+        for (let i = 0; i < count; i++) {
+          await exec(coreBin(), ["block-pipe-clear", "--terminal", tid, "--id", String(bid)], { timeout: 2500 }).catch(() => {});
+        }
+        this.nudge();
+      };
 
       // If a `/` regex filter is active on this block, promote it into its own
       // visible stage in the H/L chain first so `|` operates on the filtered output
       // and the filter stays recorded at that exact point in history.
+      let promoted = false;
       if (useFilter) {
         const fStep = await execPipe(filterPatternToPipeCmd(pendingFilter));
-        if (!this.alive || gen !== this.pipeGen) return;
-        if (fStep.res.code !== 0 || fStep.ans?.kind !== "pipe_stage") {
-          const msg = fStep.ans?.message || String(fStep.res.stderr ?? "").trim() || "filter stage failed";
+        const fPushed = fStep.res.code === 0 && fStep.ans?.kind === "pipe_stage";
+        if (!this.alive || gen !== this.pipeGen) {
+          if (fPushed) await rollbackStage(1);
+          return;
+        }
+        // Exit code >= 2 indicates regex/CLI error in rg/grep (1 simply means zero matches).
+        if (!fPushed || (fStep.ans?.exit_code ?? 0) >= 2) {
+          if (fPushed) await rollbackStage(1);
+          const msg = fPushed
+            ? `filter regex error (exit ${fStep.ans.exit_code})`
+            : (fStep.ans?.message || String(fStep.res.stderr ?? "").trim() || "filter stage failed");
           if (this.pipeEdit && this.pipeEdit.blockId === bid) {
             this.pipeEdit.running = false;
             this.pipeEdit.error = msg;
@@ -2495,12 +2584,18 @@ export default class CometTerm extends View {
           c.notify();
           return;
         }
+        promoted = true;
         delete this.blockFilter[bid];
       }
 
       const { res, ans } = await execPipe(cmd);
-      if (!this.alive || gen !== this.pipeGen) return;
-      if (res.code === 0 && ans?.kind === "pipe_stage") {
+      const pushed = res.code === 0 && ans?.kind === "pipe_stage";
+      if (!this.alive || gen !== this.pipeGen) {
+        if (pushed) await rollbackStage(promoted ? 2 : 1);
+        else if (promoted) await rollbackStage(1);
+        return;
+      }
+      if (pushed) {
         this.pipeEdit = null;
         delete this.blockFilter[bid];
         delete this.blockScroll[bid];
@@ -2510,6 +2605,7 @@ export default class CometTerm extends View {
         this.nudge();
         this.flashBlock(bid, `stage ${ans.stage}/${ans.total}`, c);
       } else {
+        if (promoted) await rollbackStage(1);
         const msg = ans?.message || String(res.stderr ?? "").trim() || "pipe failed";
         if (this.pipeEdit && this.pipeEdit.blockId === bid) {
           this.pipeEdit.running = false;
@@ -2544,25 +2640,40 @@ export default class CometTerm extends View {
     const b = this.blockById(bid);
     if (!tgt.terminal || !b || !(b.pipe_total > 0)) return;
     if (!all && !(b.pipe_stage > 0)) return;
+    const tid = tgt.terminal;
     delete this.blockFilter[bid];
     delete this.blockScroll[bid];
     delete this.blockCursor[bid];
     delete this.blockMarks[bid];
     this.blockVisual = null;
-    const args = ["block-pipe-clear", "--terminal", tgt.terminal, "--id", String(bid)];
+    const args = ["block-pipe-clear", "--terminal", tid, "--id", String(bid)];
     if (all) args.push("--all");
-    exec(coreBin(), args, { timeout: 2500 })
-      .then(() => {
-        this.nudge();
-        this.flashBlock(bid, all ? "pipe reset" : "stage dropped", cx);
-      })
-      .catch(() => {});
+    if (cx?.spawn) {
+      cx.spawn(async c => {
+        try {
+          const r = await exec(coreBin(), args, { timeout: 2500 });
+          if (!this.alive) return;
+          if (r?.code === 0) {
+            this.nudge();
+            this.flashBlock(bid, all ? "pipe reset" : "stage dropped", c);
+          }
+        } catch (_) {}
+      });
+    } else {
+      exec(coreBin(), args, { timeout: 2500 })
+        .then(() => this.nudge())
+        .catch(() => {});
+    }
   }
 
   openBlockFilter(bid, cx) {
     const b = this.blockById(bid);
     if (!b) return;
     this.focusedBlockId = bid;
+    if (this.pipeEdit) {
+      this.pipeGen++;
+      this.pipeEdit = null;
+    }
     this.blockVisual = null;
     this.blockG = 0;
     const existing = this.blockFilter[bid] || "";
@@ -2628,10 +2739,10 @@ export default class CometTerm extends View {
     const originTabId = tgt.tab;
     const space = tgt.space;
     const cwd = b.cwd || this.frame?.cwd || tgt.cwd || home() || ".";
-    const gen = ++this.editGen;
+    this.blockEditSeq++;
     this.flashBlock(b.id, "opening in $EDITOR...", cx);
     cx.spawn(async c => {
-      const res = await exec(coreBin(), ["block-output", "--terminal", originTid, "--id", String(b.id)], { timeout: 4000 }).catch(() => null);
+      const res = await exec(coreBin(), ["block-output", "--terminal", originTid, "--id", String(b.id)], { timeout: 10000 }).catch(() => null);
       if (!this.alive || res?.code !== 0 || !res.stdout?.trim()) return;
       let path = null;
       try {
@@ -2653,9 +2764,9 @@ export default class CometTerm extends View {
       }
       const deadline = Date.now() + 30 * 60 * 1000;
       const sleep = ms => new Promise(r => c.timer.after(ms, r));
-      while (this.alive && gen === this.editGen && Date.now() < deadline) {
+      while (this.alive && Date.now() < deadline) {
         await sleep(250);
-        if (!this.alive || gen !== this.editGen) break;
+        if (!this.alive) break;
         const chk = await exec("sh", ["-c", 'if [ -f "$1" ]; then rm -f "$1"; exit 0; fi; exit 1', "_", doneFile], { timeout: 1500 }).catch(() => null);
         if (chk?.code === 0) {
           if (originTabId) {

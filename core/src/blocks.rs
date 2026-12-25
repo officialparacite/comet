@@ -102,7 +102,14 @@ pub struct PipeStage {
     pub spool_path: Option<std::path::PathBuf>,
 }
 
-#[derive(Debug, Clone)]
+/// Input source for streaming a block or pipe stage without loading 64 MiB into RAM.
+#[derive(Debug)]
+pub enum PipeSource {
+    SpoolFile(std::path::PathBuf),
+    InMem(Vec<u8>),
+}
+
+#[derive(Debug)]
 pub struct TermBlock {
     pub id: u64,
     pub cmd: String,
@@ -115,6 +122,7 @@ pub struct TermBlock {
     pub output: Vec<u8>,
     pub total_bytes: usize,
     pub spool_path: Option<std::path::PathBuf>,
+    pub spool_file: Option<std::fs::File>,
     pub spool_bytes: usize,
     pub truncated: bool,
     pub pipe_stages: Vec<PipeStage>,
@@ -294,50 +302,46 @@ fn append_spool(b: &mut TermBlock, data: &[u8]) {
     if b.spool_bytes >= MAX_SPOOL_BYTES || data.is_empty() {
         return;
     }
-    let path = match &b.spool_path {
-        Some(p) => p.clone(),
-        None => {
-            let dir = spool_dir();
-            if std::fs::create_dir_all(&dir).is_err() {
-                return;
-            }
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
-            }
-            let p = dir.join(format!("p{}-block-{}.log", std::process::id(), b.id));
-            let Ok(mut f) = std::fs::OpenOptions::new()
-                .create(true)
-                .write(true)
-                .truncate(true)
-                .open(&p)
-            else {
-                return;
-            };
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
-            }
-            use std::io::Write;
-            let init_take = b.output.len().min(MAX_SPOOL_BYTES);
-            if f.write_all(&b.output[..init_take]).is_err() {
-                let _ = std::fs::remove_file(&p);
-                return;
-            }
-            b.spool_bytes = init_take;
-            b.spool_path = Some(p.clone());
-            p
+    use std::io::Write;
+    if b.spool_file.is_none() {
+        let dir = spool_dir();
+        if std::fs::create_dir_all(&dir).is_err() {
+            return;
         }
-    };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+        }
+        let p = dir.join(format!("p{}-block-{}.log", std::process::id(), b.id));
+        let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&p)
+        else {
+            return;
+        };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+        }
+        let init_take = b.output.len().min(MAX_SPOOL_BYTES);
+        if f.write_all(&b.output[..init_take]).is_err() {
+            let _ = std::fs::remove_file(&p);
+            return;
+        }
+        b.spool_bytes = init_take;
+        b.spool_path = Some(p);
+        b.spool_file = Some(f);
+    }
     let room = MAX_SPOOL_BYTES.saturating_sub(b.spool_bytes);
     let take = data.len().min(room);
     if take == 0 {
         return;
     }
-    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(&path) {
-        use std::io::Write;
+    if let Some(f) = b.spool_file.as_mut() {
         if f.write_all(&data[..take]).is_ok() {
             b.spool_bytes += take;
         }
@@ -430,6 +434,7 @@ impl BlocksStore {
             output: Vec::new(),
             total_bytes: 0,
             spool_path: None,
+            spool_file: None,
             spool_bytes: 0,
             truncated: false,
             pipe_stages: Vec::new(),
@@ -454,9 +459,10 @@ impl BlocksStore {
         }
         if b.output.len() >= MAX_OUTPUT_BYTES {
             b.truncated = true;
-            // Keep rolling tail of output while streaming large builds
+            // Keep rolling tail of output while streaming large builds (aligned to line/UTF-8 boundary)
             let drop_n = data.len().min(b.output.len() / 2).max(1);
-            b.output.drain(..drop_n);
+            let aligned = crate::ansi::safe_tail_drop_len(&b.output, drop_n);
+            b.output.drain(..aligned);
         }
         let room = MAX_OUTPUT_BYTES.saturating_sub(b.output.len());
         let take = data.len().min(room);
@@ -465,12 +471,15 @@ impl BlocksStore {
             b.truncated = true;
             // Keep the newest tail bytes in RAM even if a single chunk exceeded room
             if data.len() >= MAX_OUTPUT_BYTES {
+                let raw_tail = &data[data.len() - MAX_OUTPUT_BYTES..];
+                let skip = crate::ansi::safe_tail_drop_len(raw_tail, 1).min(raw_tail.len());
                 b.output.clear();
-                b.output.extend_from_slice(&data[data.len() - MAX_OUTPUT_BYTES..]);
+                b.output.extend_from_slice(&raw_tail[skip..]);
             } else {
                 let extra = data.len() - take;
                 let drain_n = extra.min(b.output.len());
-                b.output.drain(..drain_n);
+                let aligned = crate::ansi::safe_tail_drop_len(&b.output, drain_n);
+                b.output.drain(..aligned);
                 b.output.extend_from_slice(&data[take..]);
             }
         }
@@ -620,28 +629,40 @@ impl BlocksStore {
         scored.into_iter().take(cap).map(|(_, _, c)| c).collect()
     }
 
+    /// Return `(cwd, PipeSource)` for the block's currently active stage so
+    /// `serve` can stream huge spooled files off the event loop thread.
+    pub fn pipe_stage_source(&self, terminal: &str, block_id: u64) -> Option<(String, PipeSource)> {
+        let st = self.terms.get(terminal)?;
+        let b = st.blocks.iter().find(|b| b.id == block_id)?;
+        let source = if b.pipe_idx > 0 && b.pipe_idx <= b.pipe_stages.len() {
+            let ps = &b.pipe_stages[b.pipe_idx - 1];
+            match &ps.spool_path {
+                Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
+                _ => PipeSource::InMem(ps.output.clone()),
+            }
+        } else {
+            match &b.spool_path {
+                Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
+                _ => PipeSource::InMem(b.output.clone()),
+            }
+        };
+        Some((b.cwd.clone(), source))
+    }
+
     /// Return `(cwd, ansi_stripped_bytes)` for the block's currently active stage
     /// (Stage 0 = original output including full spool; Stage k = `pipe_stages[k - 1]`).
     pub fn pipe_stage_input(&self, terminal: &str, block_id: u64) -> Option<(String, Vec<u8>)> {
-        let st = self.terms.get(terminal)?;
-        let b = st.blocks.iter().find(|b| b.id == block_id)?;
-        let raw_owned = if b.pipe_idx > 0 && b.pipe_idx <= b.pipe_stages.len() {
-            let ps = &b.pipe_stages[b.pipe_idx - 1];
-            ps.spool_path
-                .as_ref()
-                .and_then(|p| std::fs::read(p).ok())
-                .unwrap_or_else(|| ps.output.clone())
-        } else {
-            b.spool_path
-                .as_ref()
-                .and_then(|p| std::fs::read(p).ok())
-                .unwrap_or_else(|| b.output.clone())
+        let (cwd, source) = self.pipe_stage_source(terminal, block_id)?;
+        let raw_owned = match source {
+            PipeSource::SpoolFile(p) => std::fs::read(p).unwrap_or_default(),
+            PipeSource::InMem(v) => v,
         };
-        Some((b.cwd.clone(), crate::ansi::strip_ansi_unbounded(&raw_owned)))
+        Some((cwd, crate::ansi::strip_ansi_unbounded(&raw_owned)))
     }
 
     /// Push a new pipe stage onto a block. If currently stepped back to an earlier
     /// stage (`pipe_idx < pipe_stages.len()`), cleanly drops the old forward branch first.
+    /// Always removes `stage.spool_path` on any error so disk files never leak.
     pub fn push_pipe_stage(
         &mut self,
         terminal: &str,
@@ -649,9 +670,15 @@ impl BlocksStore {
         stage: PipeStage,
         now_ms: i64,
     ) -> std::result::Result<(usize, usize), &'static str> {
-        let st = self.terms.get_mut(terminal).ok_or("terminal not found")?;
+        let Some(st) = self.terms.get_mut(terminal) else {
+            remove_stage_spool(&stage);
+            return Err("terminal not found");
+        };
         st.last_touch_ms = now_ms;
-        let b = st.blocks.iter_mut().find(|b| b.id == block_id).ok_or("block not found")?;
+        let Some(b) = st.blocks.iter_mut().find(|b| b.id == block_id) else {
+            remove_stage_spool(&stage);
+            return Err("block not found");
+        };
         // Auto-branch if viewing an earlier stage
         if b.pipe_idx < b.pipe_stages.len() {
             for dropped in b.pipe_stages.drain(b.pipe_idx..) {
@@ -708,42 +735,56 @@ impl BlocksStore {
         Some((b.pipe_idx, b.pipe_stages.len()))
     }
 
-    /// Export full stripped output of a single block (or its active pipe stage) for opening in `$EDITOR`.
-    /// When huge output was spooled to disk, exports the complete spooled log.
-    pub fn export_block_output(&self, terminal: &str, block_id: u64) -> Option<(String, bool)> {
+    /// Return `(header, PipeSource, running)` for exporting a block or active pipe
+    /// stage in `$EDITOR` without reading 64 MiB on `serve`'s event loop thread.
+    pub fn export_block_source(&self, terminal: &str, block_id: u64) -> Option<(String, PipeSource, bool)> {
         let st = self.terms.get(terminal)?;
         let b = st.blocks.iter().find(|b| b.id == block_id)?;
         let running = b.ended_ms.is_none();
         if b.pipe_idx > 0 && b.pipe_idx <= b.pipe_stages.len() {
             let ps = &b.pipe_stages[b.pipe_idx - 1];
-            let spooled = ps.spool_path.as_ref().and_then(|p| std::fs::read(p).ok());
-            let raw: &[u8] = spooled.as_deref().unwrap_or(&ps.output);
-            let plain = String::from_utf8_lossy(&crate::ansi::strip_ansi_unbounded(raw)).into_owned();
+            let source = match &ps.spool_path {
+                Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
+                _ => PipeSource::InMem(ps.output.clone()),
+            };
             let chain: String = b.pipe_stages[..b.pipe_idx]
                 .iter()
                 .map(|s| format!(" | {}", s.cmd))
                 .collect();
-            let text = format!(
-                "$ {}{}\n# cwd: {} | stage {}/{} | exit {}\n\n{}",
-                b.cmd, chain, b.cwd, b.pipe_idx, b.pipe_stages.len(), ps.exit_code, plain
+            let header = format!(
+                "$ {}{}\n# cwd: {} | stage {}/{} | exit {}\n\n",
+                b.cmd, chain, b.cwd, b.pipe_idx, b.pipe_stages.len(), ps.exit_code
             );
-            return Some((text, false));
+            return Some((header, source, false));
         }
         let status = if running {
             "running (live snapshot)".to_string()
         } else {
             format!("exit {}", b.exit_code.unwrap_or(0))
         };
-        let spooled = b.spool_path.as_ref().and_then(|p| std::fs::read(p).ok());
-        let raw: &[u8] = spooled.as_deref().unwrap_or(&b.output);
-        let plain = String::from_utf8_lossy(&crate::ansi::strip_ansi_unbounded(raw)).into_owned();
+        let source = match &b.spool_path {
+            Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
+            _ => PipeSource::InMem(b.output.clone()),
+        };
         let note = if b.spool_path.is_some() {
             format!(" | full spooled log ({} bytes)", b.total_bytes)
         } else {
             String::new()
         };
-        let text = format!("$ {}\n# cwd: {} | {}{}\n\n{}", b.cmd, b.cwd, status, note, plain);
-        Some((text, running))
+        let header = format!("$ {}\n# cwd: {} | {}{}\n\n", b.cmd, b.cwd, status, note);
+        Some((header, source, running))
+    }
+
+    /// Export full stripped output of a single block (or its active pipe stage) for opening in `$EDITOR`.
+    /// When huge output was spooled to disk, exports the complete spooled log.
+    pub fn export_block_output(&self, terminal: &str, block_id: u64) -> Option<(String, bool)> {
+        let (header, source, running) = self.export_block_source(terminal, block_id)?;
+        let raw = match source {
+            PipeSource::SpoolFile(p) => std::fs::read(p).unwrap_or_default(),
+            PipeSource::InMem(v) => v,
+        };
+        let plain = String::from_utf8_lossy(&crate::ansi::strip_ansi_unbounded(&raw)).into_owned();
+        Some((format!("{header}{plain}"), running))
     }
 
     /// Return every terminal currently running a non-TUI command (excluding
@@ -1303,5 +1344,37 @@ mod tests {
         // Drop single stage (`x`) -> 1/1; reset all (`c`) -> 0/0
         assert_eq!(store.drop_pipe_stage("tp", bid, false, 45), Some((1, 1)));
         assert_eq!(store.drop_pipe_stage("tp", bid, true, 50), Some((0, 0)));
+    }
+
+    #[test]
+    fn push_pipe_stage_cleans_spool_when_block_missing() {
+        let mut store = BlocksStore::new();
+        let tmp = std::env::temp_dir().join(format!("comet-test-spool-miss-{}.log", std::process::id()));
+        std::fs::write(&tmp, b"leak check").unwrap();
+        let st = PipeStage {
+            cmd: "cat".into(),
+            output: Vec::new(),
+            exit_code: 0,
+            duration_ms: 1,
+            truncated: false,
+            total_bytes: 10,
+            spool_path: Some(tmp.clone()),
+        };
+        assert_eq!(store.push_pipe_stage("missing-term", 999, st, 10), Err("terminal not found"));
+        assert!(!tmp.exists(), "spool file must be removed when terminal is missing");
+
+        store.on_start("t-miss", "ls".into(), "/tmp".into(), None, 20);
+        std::fs::write(&tmp, b"leak check 2").unwrap();
+        let st2 = PipeStage {
+            cmd: "cat".into(),
+            output: Vec::new(),
+            exit_code: 0,
+            duration_ms: 1,
+            truncated: false,
+            total_bytes: 12,
+            spool_path: Some(tmp.clone()),
+        };
+        assert_eq!(store.push_pipe_stage("t-miss", 99999, st2, 30), Err("block not found"));
+        assert!(!tmp.exists(), "spool file must be removed when block is missing");
     }
 }

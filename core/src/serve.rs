@@ -618,6 +618,7 @@ struct Server {
     waiting_execs: Vec<ExecWaiting>,
     waiting_blocks: Vec<BlockWaiting>,
     blocks: crate::blocks::BlocksStore,
+    temp_seq: u64,
     sampled: Instant,
     probing: Vec<Probing>,
     settings_stamp: Stamp,
@@ -848,6 +849,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         waiting_execs: Vec::new(),
         waiting_blocks: Vec::new(),
         blocks: crate::blocks::BlocksStore::new(),
+        temp_seq: 0,
         sampled: now,
         probing: Vec::new(),
         settings_stamp: Stamp(None, None),
@@ -1602,35 +1604,59 @@ impl Server {
                 let _ = reply.send(json!({"comet": 1, "kind": "running_cmds", "cmds": cmds}).to_string());
             }
             Request::BlockOutput { terminal, id } => {
-                match self.blocks.export_block_output(&terminal, id) {
-                    Some((text, running)) => {
+                match self.blocks.export_block_source(&terminal, id) {
+                    Some((header, source, running)) => {
+                        self.temp_seq = self.temp_seq.wrapping_add(1);
+                        let seq = self.temp_seq;
                         let dir = std::env::var_os("XDG_RUNTIME_DIR")
                             .filter(|v| !v.is_empty())
                             .map(|v| std::path::PathBuf::from(v).join("comet-shell"))
                             .unwrap_or_else(|| self.paths.state.join("shell"));
-                        let _ = std::fs::create_dir_all(&dir);
-                        #[cfg(unix)]
-                        {
-                            use std::os::unix::fs::PermissionsExt;
-                            let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
-                        }
-                        let path = dir.join(format!("block-{id}.txt"));
-                        let ok = std::fs::write(&path, text.as_bytes()).is_ok();
-                        #[cfg(unix)]
-                        if ok {
-                            use std::os::unix::fs::PermissionsExt;
-                            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-                        }
-                        if ok {
-                            let _ = reply.send(json!({
-                                "comet": 1,
-                                "kind": "block_output",
-                                "path": path.to_string_lossy(),
-                                "running": running
-                            }).to_string());
-                        } else {
-                            let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "failed to write output"}).to_string());
-                        }
+                        std::thread::spawn(move || {
+                            use std::io::Write;
+                            let _ = std::fs::create_dir_all(&dir);
+                            #[cfg(unix)]
+                            {
+                                use std::os::unix::fs::PermissionsExt;
+                                let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+                            }
+                            let path = dir.join(format!("block-{id}-{seq}.txt"));
+                            let write_res = (|| -> std::io::Result<()> {
+                                let file = std::fs::OpenOptions::new()
+                                    .create(true)
+                                    .write(true)
+                                    .truncate(true)
+                                    .open(&path)?;
+                                #[cfg(unix)]
+                                {
+                                    use std::os::unix::fs::PermissionsExt;
+                                    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+                                }
+                                let mut w = std::io::BufWriter::with_capacity(64 * 1024, file);
+                                w.write_all(header.as_bytes())?;
+                                match source {
+                                    crate::blocks::PipeSource::SpoolFile(p) => {
+                                        let rf = std::fs::File::open(p)?;
+                                        crate::ansi::strip_ansi_stream(rf, &mut w)?;
+                                    }
+                                    crate::blocks::PipeSource::InMem(v) => {
+                                        crate::ansi::strip_ansi_stream(v.as_slice(), &mut w)?;
+                                    }
+                                }
+                                w.flush()
+                            })();
+                            if write_res.is_ok() {
+                                let _ = reply.send(json!({
+                                    "comet": 1,
+                                    "kind": "block_output",
+                                    "path": path.to_string_lossy(),
+                                    "running": running
+                                }).to_string());
+                            } else {
+                                let _ = std::fs::remove_file(&path);
+                                let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "failed to write output"}).to_string());
+                            }
+                        });
                     }
                     None => {
                         let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "block not found"}).to_string());
@@ -1638,35 +1664,58 @@ impl Server {
                 }
             }
             Request::BlockPipeInput { terminal, id } => {
-                match self.blocks.pipe_stage_input(&terminal, id) {
-                    Some((cwd, bytes)) => {
+                match self.blocks.pipe_stage_source(&terminal, id) {
+                    Some((cwd, source)) => {
+                        self.temp_seq = self.temp_seq.wrapping_add(1);
+                        let seq = self.temp_seq;
+                        let ms = crate::time::ms(now_ns());
                         let dir = std::env::var_os("XDG_RUNTIME_DIR")
                             .filter(|v| !v.is_empty())
                             .map(|v| std::path::PathBuf::from(v).join("comet-shell").join("spool"))
                             .unwrap_or_else(|| self.paths.state.join("shell"));
-                        let _ = std::fs::create_dir_all(&dir);
-                        #[cfg(unix)]
-                        {
-                            use std::os::unix::fs::PermissionsExt;
-                            let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
-                        }
-                        let path = dir.join(format!("pipe-in-{id}-{}.tmp", crate::time::ms(now_ns())));
-                        let ok = std::fs::write(&path, &bytes).is_ok();
-                        #[cfg(unix)]
-                        if ok {
-                            use std::os::unix::fs::PermissionsExt;
-                            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-                        }
-                        if ok {
-                            let _ = reply.send(json!({
-                                "comet": 1,
-                                "kind": "pipe_input",
-                                "cwd": cwd,
-                                "path": path.to_string_lossy()
-                            }).to_string());
-                        } else {
-                            let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "failed to stage pipe input"}).to_string());
-                        }
+                        std::thread::spawn(move || {
+                            let _ = std::fs::create_dir_all(&dir);
+                            #[cfg(unix)]
+                            {
+                                use std::os::unix::fs::PermissionsExt;
+                                let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+                            }
+                            let path = dir.join(format!("pipe-in-{id}-{ms}-{seq}.tmp"));
+                            let write_res = (|| -> std::io::Result<()> {
+                                let file = std::fs::OpenOptions::new()
+                                    .create(true)
+                                    .write(true)
+                                    .truncate(true)
+                                    .open(&path)?;
+                                #[cfg(unix)]
+                                {
+                                    use std::os::unix::fs::PermissionsExt;
+                                    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+                                }
+                                let mut w = std::io::BufWriter::with_capacity(64 * 1024, file);
+                                match source {
+                                    crate::blocks::PipeSource::SpoolFile(p) => {
+                                        let rf = std::fs::File::open(p)?;
+                                        crate::ansi::strip_ansi_stream(rf, &mut w)?;
+                                    }
+                                    crate::blocks::PipeSource::InMem(v) => {
+                                        crate::ansi::strip_ansi_stream(v.as_slice(), &mut w)?;
+                                    }
+                                }
+                                std::io::Write::flush(&mut w)
+                            })();
+                            if write_res.is_ok() {
+                                let _ = reply.send(json!({
+                                    "comet": 1,
+                                    "kind": "pipe_input",
+                                    "cwd": cwd,
+                                    "path": path.to_string_lossy()
+                                }).to_string());
+                            } else {
+                                let _ = std::fs::remove_file(&path);
+                                let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "failed to stage pipe input"}).to_string());
+                            }
+                        });
                     }
                     None => {
                         let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "block not found"}).to_string());

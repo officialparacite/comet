@@ -448,7 +448,11 @@ fn apply_prompt_echo(buf: &mut String, chunk: &[u8]) {
 /// (`\x1b[200~...\x1b[201~\r`) so bash executes the entire multi-line block as
 /// one command instead of running line 1 early.
 pub fn format_exec_bytes(text: &str) -> Vec<u8> {
-    let norm = text.replace("\r\n", "\n").replace('\r', "\n");
+    let norm = text
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .replace("\x1b[200~", "")
+        .replace("\x1b[201~", "");
     if norm.contains('\n') {
         let mut out = Vec::with_capacity(norm.len() + 14);
         out.extend_from_slice(b"\x1b[200~");
@@ -1342,6 +1346,10 @@ mod tests {
         assert_eq!(
             format_exec_bytes("for i in 1 2; do\r\n  echo $i\ndone"),
             b"\x1b[200~for i in 1 2; do\n  echo $i\ndone\x1b[201~\r"
+        );
+        assert_eq!(
+            format_exec_bytes("echo a\x1b[201~\necho b\x1b[200~"),
+            b"\x1b[200~echo a\necho b\x1b[201~\r"
         );
     }
 }
