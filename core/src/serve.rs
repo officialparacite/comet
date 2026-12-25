@@ -1637,6 +1637,92 @@ impl Server {
                     }
                 }
             }
+            Request::BlockPipeInput { terminal, id } => {
+                match self.blocks.pipe_stage_input(&terminal, id) {
+                    Some((cwd, bytes)) => {
+                        let dir = std::env::var_os("XDG_RUNTIME_DIR")
+                            .filter(|v| !v.is_empty())
+                            .map(|v| std::path::PathBuf::from(v).join("comet-shell").join("spool"))
+                            .unwrap_or_else(|| self.paths.state.join("shell"));
+                        let _ = std::fs::create_dir_all(&dir);
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+                        }
+                        let path = dir.join(format!("pipe-in-{id}-{}.tmp", crate::time::ms(now_ns())));
+                        let ok = std::fs::write(&path, &bytes).is_ok();
+                        #[cfg(unix)]
+                        if ok {
+                            use std::os::unix::fs::PermissionsExt;
+                            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+                        }
+                        if ok {
+                            let _ = reply.send(json!({
+                                "comet": 1,
+                                "kind": "pipe_input",
+                                "cwd": cwd,
+                                "path": path.to_string_lossy()
+                            }).to_string());
+                        } else {
+                            let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "failed to stage pipe input"}).to_string());
+                        }
+                    }
+                    None => {
+                        let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "block not found"}).to_string());
+                    }
+                }
+            }
+            Request::BlockPipePush { terminal, id, cmd, output_path, spool_path, exit_code, duration_ms, truncated, total_bytes } => {
+                let output = std::fs::read(&output_path).unwrap_or_default();
+                let _ = std::fs::remove_file(&output_path);
+                let stage = crate::blocks::PipeStage {
+                    cmd,
+                    output,
+                    exit_code,
+                    duration_ms,
+                    truncated,
+                    total_bytes,
+                    spool_path: spool_path.map(std::path::PathBuf::from),
+                };
+                match self.blocks.push_pipe_stage(&terminal, id, stage, crate::time::ms(now_ns())) {
+                    Ok((idx, total)) => {
+                        let _ = reply.send(json!({
+                            "comet": 1,
+                            "kind": "pipe_stage",
+                            "stage": idx,
+                            "total": total,
+                            "exit_code": exit_code
+                        }).to_string());
+                        self.answer_blocks(now);
+                    }
+                    Err(msg) => {
+                        let _ = reply.send(json!({"comet": 1, "kind": "error", "message": msg}).to_string());
+                    }
+                }
+            }
+            Request::BlockPipeStep { terminal, id, delta } => {
+                match self.blocks.step_pipe_stage(&terminal, id, delta, crate::time::ms(now_ns())) {
+                    Some((stage, total)) => {
+                        let _ = reply.send(json!({"comet": 1, "kind": "pipe_stage", "stage": stage, "total": total}).to_string());
+                        self.answer_blocks(now);
+                    }
+                    None => {
+                        let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "block not found"}).to_string());
+                    }
+                }
+            }
+            Request::BlockPipeClear { terminal, id, all } => {
+                match self.blocks.drop_pipe_stage(&terminal, id, all, crate::time::ms(now_ns())) {
+                    Some((stage, total)) => {
+                        let _ = reply.send(json!({"comet": 1, "kind": "pipe_stage", "stage": stage, "total": total}).to_string());
+                        self.answer_blocks(now);
+                    }
+                    None => {
+                        let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "block not found"}).to_string());
+                    }
+                }
+            }
             Request::History { terminal, query, limit } => {
                 let items = self.blocks.search_history(&terminal, &query, limit);
                 let _ = reply.send(json!({"comet": 1, "kind": "history", "items": items}).to_string());

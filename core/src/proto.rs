@@ -213,6 +213,33 @@ pub enum Request {
         terminal: String,
         id: u64,
     },
+    BlockPipeInput {
+        terminal: String,
+        id: u64,
+    },
+    BlockPipePush {
+        terminal: String,
+        id: u64,
+        cmd: String,
+        output_path: String,
+        #[serde(default)]
+        spool_path: Option<String>,
+        exit_code: i32,
+        duration_ms: i64,
+        truncated: bool,
+        total_bytes: usize,
+    },
+    BlockPipeStep {
+        terminal: String,
+        id: u64,
+        delta: i32,
+    },
+    BlockPipeClear {
+        terminal: String,
+        id: u64,
+        #[serde(default)]
+        all: bool,
+    },
     RunningCmds,
     History {
         terminal: String,

@@ -194,6 +194,9 @@ fn work(args: &[String], json_errors: bool) -> Result<()> {
         Some("prompt-mode") => prompt_mode_cmd(rest, json_errors),
         Some("clear-blocks") => clear_blocks_cmd(rest, json_errors),
         Some("block-output") => block_output_cmd(rest, json_errors),
+        Some("block-pipe") => block_pipe_cmd(rest, json_errors),
+        Some("block-pipe-step") => block_pipe_step_cmd(rest, json_errors),
+        Some("block-pipe-clear") => block_pipe_clear_cmd(rest, json_errors),
         Some("signal") => signal_cmd(rest, json_errors),
         Some("type") => type_cmd(rest, json_errors),
         Some("exec") => exec_cmd(rest, json_errors),
@@ -317,6 +320,283 @@ fn block_output_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
     let id = id.ok_or_else(|| Error::new(Code::BadArgs, "--id is required").help(usage))?;
     let ans = proto::ask(&Paths::from_env().sock(), &Request::BlockOutput { terminal, id }, Duration::from_secs(5))?;
+    print_answer(&ans, json_errors)
+}
+
+fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    use std::io::{Read, Write};
+    use std::process::{Command, Stdio};
+    use std::sync::{Arc, Mutex};
+
+    let usage = "comet-core block-pipe --terminal T --id N --cmd <pipeline>";
+    let (opts, _) = options(args, &["--terminal", "--id", "--cmd"], &[])?;
+    let mut terminal = None;
+    let mut id: Option<u64> = None;
+    let mut cmd = None;
+    for (k, v) in opts {
+        if k == "--terminal" {
+            terminal = Some(v);
+        } else if k == "--id" {
+            id = v.parse::<u64>().ok();
+        } else if k == "--cmd" {
+            cmd = Some(v);
+        }
+    }
+    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let id = id.ok_or_else(|| Error::new(Code::BadArgs, "--id is required").help(usage))?;
+    let cmd = cmd.filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| Error::new(Code::BadArgs, "--cmd is required").help(usage))?;
+
+    let sock = Paths::from_env().sock();
+    let prep_raw = proto::ask(&sock, &Request::BlockPipeInput { terminal: terminal.clone(), id }, Duration::from_secs(5))?;
+    let prep: serde_json::Value = serde_json::from_str(&prep_raw)
+        .map_err(|e| Error::new(Code::Io, format!("invalid pipe_input reply: {e}")))?;
+    if prep.get("kind").and_then(|v| v.as_str()) != Some("pipe_input") {
+        return print_answer(&prep_raw, json_errors);
+    }
+    let cwd = prep.get("cwd").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let in_path = prep.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    if in_path.is_empty() {
+        return Err(Error::new(Code::Io, "missing pipe input path"));
+    }
+
+    let in_file = std::fs::File::open(&in_path)
+        .map_err(|e| Error::new(Code::Io, format!("open pipe input: {e}")))?;
+    let t0 = std::time::Instant::now();
+
+    let mut c = Command::new("bash");
+    c.arg("-c")
+        .arg(&cmd)
+        .stdin(Stdio::from(in_file))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if !cwd.is_empty() && std::path::Path::new(&cwd).is_dir() {
+        c.current_dir(&cwd);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        extern "C" {
+            fn setsid() -> i32;
+        }
+        unsafe {
+            c.pre_exec(|| {
+                setsid();
+                Ok(())
+            });
+        }
+    }
+    let mut child = match c.spawn() {
+        Ok(ch) => ch,
+        Err(e) => {
+            let _ = std::fs::remove_file(&in_path);
+            return Err(Error::new(Code::Io, format!("spawn bash: {e}")));
+        }
+    };
+
+    struct Cap {
+        buf: Vec<u8>,
+        total: usize,
+        truncated: bool,
+        spool_path: Option<std::path::PathBuf>,
+        spool_bytes: usize,
+    }
+    let cap = Arc::new(Mutex::new(Cap {
+        buf: Vec::new(),
+        total: 0,
+        truncated: false,
+        spool_path: None,
+        spool_bytes: 0,
+    }));
+
+    let spool_dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|v| !v.is_empty())
+        .map(|v| std::path::PathBuf::from(v).join("comet-shell").join("spool"))
+        .unwrap_or_else(|| std::env::temp_dir().join("comet-shell-spool"));
+    let _ = std::fs::create_dir_all(&spool_dir);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&spool_dir, std::fs::Permissions::from_mode(0o700));
+    }
+
+    let spawn_reader = |mut rdr: Box<dyn Read + Send>, cap: Arc<Mutex<Cap>>, sdir: std::path::PathBuf, bid: u64| {
+        std::thread::spawn(move || {
+            let mut tmp = [0u8; 8192];
+            loop {
+                match rdr.read(&mut tmp) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        let data = &tmp[..n];
+                        let mut g = cap.lock().unwrap();
+                        g.total = g.total.saturating_add(n);
+                        if g.spool_path.is_some() || g.buf.len().saturating_add(n) > comet_core::blocks::MAX_OUTPUT_BYTES {
+                            if g.spool_path.is_none() {
+                                let p = sdir.join(format!("pipe-sp-{bid}-{}.log", std::process::id()));
+                                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(&p) {
+                                    #[cfg(unix)]
+                                    {
+                                        use std::os::unix::fs::PermissionsExt;
+                                        let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+                                    }
+                                    let take0 = g.buf.len().min(comet_core::blocks::MAX_SPOOL_BYTES);
+                                    if f.write_all(&g.buf[..take0]).is_ok() {
+                                        g.spool_bytes = take0;
+                                        g.spool_path = Some(p);
+                                    } else {
+                                        let _ = std::fs::remove_file(&p);
+                                    }
+                                }
+                            }
+                            if let Some(p) = &g.spool_path {
+                                let room = comet_core::blocks::MAX_SPOOL_BYTES.saturating_sub(g.spool_bytes);
+                                let take = n.min(room);
+                                if take > 0 {
+                                    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(p) {
+                                        if f.write_all(&data[..take]).is_ok() {
+                                            g.spool_bytes += take;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if g.buf.len() >= comet_core::blocks::MAX_OUTPUT_BYTES {
+                            g.truncated = true;
+                            let drop_n = n.min(g.buf.len() / 2).max(1);
+                            g.buf.drain(..drop_n);
+                        }
+                        let room = comet_core::blocks::MAX_OUTPUT_BYTES.saturating_sub(g.buf.len());
+                        let take = n.min(room);
+                        g.buf.extend_from_slice(&data[..take]);
+                        if take < n {
+                            g.truncated = true;
+                            let extra = n - take;
+                            let drain_n = extra.min(g.buf.len());
+                            g.buf.drain(..drain_n);
+                            g.buf.extend_from_slice(&data[take..]);
+                        }
+                    }
+                }
+            }
+        })
+    };
+
+    let h_out = child.stdout.take().map(|s| spawn_reader(Box::new(s), Arc::clone(&cap), spool_dir.clone(), id));
+    let h_err = child.stderr.take().map(|s| spawn_reader(Box::new(s), Arc::clone(&cap), spool_dir.clone(), id));
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let mut timed_out = false;
+    let exit_code = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st.code().unwrap_or(1),
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    timed_out = true;
+                    #[cfg(unix)]
+                    {
+                        extern "C" {
+                            fn killpg(pgrp: i32, sig: i32) -> i32;
+                        }
+                        unsafe {
+                            killpg(child.id() as i32, 9);
+                        }
+                    }
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break 124;
+                }
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            Err(_) => break 1,
+        }
+    };
+    if let Some(h) = h_out { let _ = h.join(); }
+    if let Some(h) = h_err { let _ = h.join(); }
+    let _ = std::fs::remove_file(&in_path);
+
+    if timed_out {
+        let g = cap.lock().unwrap();
+        if let Some(p) = &g.spool_path {
+            let _ = std::fs::remove_file(p);
+        }
+        return print_answer(
+            &serde_json::json!({"comet": 1, "kind": "error", "message": "pipe command timed out (10s)"}).to_string(),
+            json_errors,
+        );
+    }
+
+    let duration_ms = t0.elapsed().as_millis() as i64;
+    let out_path = spool_dir.join(format!("pipe-out-{id}-{}.tmp", std::process::id()));
+    let (spool_str, truncated, total_bytes) = {
+        let g = cap.lock().unwrap();
+        std::fs::write(&out_path, &g.buf)
+            .map_err(|e| Error::new(Code::Io, format!("write pipe output: {e}")))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&out_path, std::fs::Permissions::from_mode(0o600));
+        }
+        (g.spool_path.as_ref().map(|p| p.to_string_lossy().into_owned()), g.truncated, g.total)
+    };
+
+    let ans = proto::ask(
+        &sock,
+        &Request::BlockPipePush {
+            terminal,
+            id,
+            cmd,
+            output_path: out_path.to_string_lossy().into_owned(),
+            spool_path: spool_str,
+            exit_code,
+            duration_ms,
+            truncated,
+            total_bytes,
+        },
+        Duration::from_secs(5),
+    )?;
+    print_answer(&ans, json_errors)
+}
+
+fn block_pipe_step_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = "comet-core block-pipe-step --terminal T --id N --delta <-1|1>";
+    let (opts, _) = options(args, &["--terminal", "--id", "--delta"], &[])?;
+    let mut terminal = None;
+    let mut id: Option<u64> = None;
+    let mut delta: Option<i32> = None;
+    for (k, v) in opts {
+        if k == "--terminal" {
+            terminal = Some(v);
+        } else if k == "--id" {
+            id = v.parse::<u64>().ok();
+        } else if k == "--delta" {
+            delta = v.parse::<i32>().ok();
+        }
+    }
+    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let id = id.ok_or_else(|| Error::new(Code::BadArgs, "--id is required").help(usage))?;
+    let delta = delta.ok_or_else(|| Error::new(Code::BadArgs, "--delta is required").help(usage))?;
+    let ans = proto::ask(&Paths::from_env().sock(), &Request::BlockPipeStep { terminal, id, delta }, Duration::from_secs(5))?;
+    print_answer(&ans, json_errors)
+}
+
+fn block_pipe_clear_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = "comet-core block-pipe-clear --terminal T --id N [--all]";
+    let (opts, _) = options(args, &["--terminal", "--id"], &["--all"])?;
+    let mut terminal = None;
+    let mut id: Option<u64> = None;
+    let mut all = false;
+    for (k, v) in opts {
+        if k == "--terminal" {
+            terminal = Some(v);
+        } else if k == "--id" {
+            id = v.parse::<u64>().ok();
+        } else if k == "--all" {
+            all = true;
+        }
+    }
+    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let id = id.ok_or_else(|| Error::new(Code::BadArgs, "--id is required").help(usage))?;
+    let ans = proto::ask(&Paths::from_env().sock(), &Request::BlockPipeClear { terminal, id, all }, Duration::from_secs(5))?;
     print_answer(&ans, json_errors)
 }
 

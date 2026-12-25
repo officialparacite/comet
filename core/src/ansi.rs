@@ -169,6 +169,66 @@ pub fn strip_ansi(raw: &[u8]) -> String {
         .join("\n")
 }
 
+/// Strip ANSI escape sequences without any per-line length truncation (safe for
+/// piping huge minified JSON / long log lines into `jq`, `awk`, `rg`, etc.).
+/// Preserves tabs, respects `\r` progress-bar overwrites, and normalizes CRLF.
+pub fn strip_ansi_unbounded(raw: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(raw);
+    let mut out = String::with_capacity(raw.len());
+    let mut cur = String::new();
+    let mut chars = text.chars().peekable();
+
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\x1b' => match chars.peek().copied() {
+                Some('[') => {
+                    chars.next();
+                    for c in chars.by_ref() {
+                        if ('@'..='~').contains(&c) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    chars.next();
+                    while let Some(c) = chars.next() {
+                        if c == '\x07' {
+                            break;
+                        }
+                        if c == '\x1b' && chars.peek() == Some(&'\\') {
+                            chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    chars.next();
+                }
+                None => {}
+            },
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    continue;
+                }
+                cur.clear();
+            }
+            '\n' => {
+                out.push_str(&cur);
+                out.push('\n');
+                cur.clear();
+            }
+            '\t' => cur.push('\t'),
+            c if c.is_control() => {}
+            c => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        out.push_str(&cur);
+        out.push('\n');
+    }
+    out.into_bytes()
+}
+
 /// Parse raw terminal bytes into `(lines, truncated)`.
 pub fn parse_ansi(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, bool) {
     let text = String::from_utf8_lossy(raw);
@@ -297,5 +357,16 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0].spans[0].text, "c");
         assert_eq!(lines[1].spans[0].text, "d");
+    }
+
+    #[test]
+    fn strip_ansi_unbounded_preserves_long_json_lines() {
+        let big = "a".repeat(1200);
+        let raw = format!("\x1b[32m{{\"k\":\"{big}\"}}\x1b[0m\r\n50%\r\x1b[1mdone\x1b[0m\n");
+        let stripped = String::from_utf8(strip_ansi_unbounded(raw.as_bytes())).unwrap();
+        let lines: Vec<&str> = stripped.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0], format!("{{\"k\":\"{big}\"}}"));
+        assert_eq!(lines[1], "done");
     }
 }

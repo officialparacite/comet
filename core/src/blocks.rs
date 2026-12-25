@@ -17,6 +17,7 @@ pub const MAX_BLOCKS_PER_TERM: usize = 80;
 pub const MAX_OUTPUT_BYTES: usize = 512 * 1024;
 pub const MAX_SPOOL_BYTES: usize = 64 * 1024 * 1024;
 pub const MAX_RENDER_LINES: usize = 1000;
+pub const MAX_PIPE_STAGES: usize = 12;
 pub const MAX_ITEMS_PER_BLOCK: usize = 32;
 pub const MAX_VISIBLE_BLOCKS: usize = 32;
 
@@ -69,6 +70,9 @@ fn is_zero_u16(n: &u16) -> bool {
 fn is_zero_u32(n: &u32) -> bool {
     *n == 0
 }
+fn is_zero_usize(n: &usize) -> bool {
+    *n == 0
+}
 
 pub fn errno_name(errno: i32) -> &'static str {
     match errno {
@@ -88,6 +92,17 @@ pub fn errno_name(errno: i32) -> &'static str {
 }
 
 #[derive(Debug, Clone)]
+pub struct PipeStage {
+    pub cmd: String,
+    pub output: Vec<u8>,
+    pub exit_code: i32,
+    pub duration_ms: i64,
+    pub truncated: bool,
+    pub total_bytes: usize,
+    pub spool_path: Option<std::path::PathBuf>,
+}
+
+#[derive(Debug, Clone)]
 pub struct TermBlock {
     pub id: u64,
     pub cmd: String,
@@ -102,6 +117,8 @@ pub struct TermBlock {
     pub spool_path: Option<std::path::PathBuf>,
     pub spool_bytes: usize,
     pub truncated: bool,
+    pub pipe_stages: Vec<PipeStage>,
+    pub pipe_idx: usize,
     pub accent: &'static str,
     pub procs: Vec<BlockProc>,
     pub mutated: Vec<BlockFile>,
@@ -171,6 +188,14 @@ pub struct BlockView {
     pub total_bytes: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spool_path: Option<String>,
+    #[serde(skip_serializing_if = "is_zero_usize")]
+    pub pipe_stage: usize,
+    #[serde(skip_serializing_if = "is_zero_usize")]
+    pub pipe_total: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pipe_cmds: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pipe_exit_code: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub primary_pid: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -250,9 +275,18 @@ fn spool_dir() -> std::path::PathBuf {
         .unwrap_or_else(|| std::env::temp_dir().join("comet-shell-spool"))
 }
 
+fn remove_stage_spool(st: &PipeStage) {
+    if let Some(p) = &st.spool_path {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
 fn remove_spool(b: &TermBlock) {
     if let Some(p) = &b.spool_path {
         let _ = std::fs::remove_file(p);
+    }
+    for st in &b.pipe_stages {
+        remove_stage_spool(st);
     }
 }
 
@@ -398,6 +432,8 @@ impl BlocksStore {
             spool_path: None,
             spool_bytes: 0,
             truncated: false,
+            pipe_stages: Vec::new(),
+            pipe_idx: 0,
             accent,
             procs: Vec::new(),
             mutated: Vec::new(),
@@ -584,12 +620,115 @@ impl BlocksStore {
         scored.into_iter().take(cap).map(|(_, _, c)| c).collect()
     }
 
-    /// Export full stripped output of a single block for opening in `$EDITOR`.
+    /// Return `(cwd, ansi_stripped_bytes)` for the block's currently active stage
+    /// (Stage 0 = original output including full spool; Stage k = `pipe_stages[k - 1]`).
+    pub fn pipe_stage_input(&self, terminal: &str, block_id: u64) -> Option<(String, Vec<u8>)> {
+        let st = self.terms.get(terminal)?;
+        let b = st.blocks.iter().find(|b| b.id == block_id)?;
+        let raw_owned = if b.pipe_idx > 0 && b.pipe_idx <= b.pipe_stages.len() {
+            let ps = &b.pipe_stages[b.pipe_idx - 1];
+            ps.spool_path
+                .as_ref()
+                .and_then(|p| std::fs::read(p).ok())
+                .unwrap_or_else(|| ps.output.clone())
+        } else {
+            b.spool_path
+                .as_ref()
+                .and_then(|p| std::fs::read(p).ok())
+                .unwrap_or_else(|| b.output.clone())
+        };
+        Some((b.cwd.clone(), crate::ansi::strip_ansi_unbounded(&raw_owned)))
+    }
+
+    /// Push a new pipe stage onto a block. If currently stepped back to an earlier
+    /// stage (`pipe_idx < pipe_stages.len()`), cleanly drops the old forward branch first.
+    pub fn push_pipe_stage(
+        &mut self,
+        terminal: &str,
+        block_id: u64,
+        stage: PipeStage,
+        now_ms: i64,
+    ) -> std::result::Result<(usize, usize), &'static str> {
+        let st = self.terms.get_mut(terminal).ok_or("terminal not found")?;
+        st.last_touch_ms = now_ms;
+        let b = st.blocks.iter_mut().find(|b| b.id == block_id).ok_or("block not found")?;
+        // Auto-branch if viewing an earlier stage
+        if b.pipe_idx < b.pipe_stages.len() {
+            for dropped in b.pipe_stages.drain(b.pipe_idx..) {
+                remove_stage_spool(&dropped);
+            }
+        }
+        if b.pipe_stages.len() >= MAX_PIPE_STAGES {
+            remove_stage_spool(&stage);
+            return Err("max 12 pipe stages reached (press x to drop or c to reset)");
+        }
+        b.pipe_stages.push(stage);
+        b.pipe_idx = b.pipe_stages.len();
+        st.seq += 1;
+        Ok((b.pipe_idx, b.pipe_stages.len()))
+    }
+
+    /// Step backward (`delta < 0`, `H`) or forward (`delta > 0`, `L`) through a block's pipe stages.
+    pub fn step_pipe_stage(&mut self, terminal: &str, block_id: u64, delta: i32, now_ms: i64) -> Option<(usize, usize)> {
+        let st = self.terms.get_mut(terminal)?;
+        st.last_touch_ms = now_ms;
+        let b = st.blocks.iter_mut().find(|b| b.id == block_id)?;
+        let total = b.pipe_stages.len();
+        let cur = b.pipe_idx as i32;
+        let next = (cur + delta).clamp(0, total as i32) as usize;
+        if next != b.pipe_idx {
+            b.pipe_idx = next;
+            st.seq += 1;
+        }
+        Some((b.pipe_idx, total))
+    }
+
+    /// Drop the current pipe stage (and any forward stages, `all = false`) or reset
+    /// the entire pipe chain back to Stage 0 (`all = true`).
+    pub fn drop_pipe_stage(&mut self, terminal: &str, block_id: u64, all: bool, now_ms: i64) -> Option<(usize, usize)> {
+        let st = self.terms.get_mut(terminal)?;
+        st.last_touch_ms = now_ms;
+        let b = st.blocks.iter_mut().find(|b| b.id == block_id)?;
+        if all {
+            if !b.pipe_stages.is_empty() || b.pipe_idx != 0 {
+                for dropped in b.pipe_stages.drain(..) {
+                    remove_stage_spool(&dropped);
+                }
+                b.pipe_idx = 0;
+                st.seq += 1;
+            }
+        } else if b.pipe_idx > 0 && b.pipe_idx <= b.pipe_stages.len() {
+            let cut = b.pipe_idx - 1;
+            for dropped in b.pipe_stages.drain(cut..) {
+                remove_stage_spool(&dropped);
+            }
+            b.pipe_idx = cut;
+            st.seq += 1;
+        }
+        Some((b.pipe_idx, b.pipe_stages.len()))
+    }
+
+    /// Export full stripped output of a single block (or its active pipe stage) for opening in `$EDITOR`.
     /// When huge output was spooled to disk, exports the complete spooled log.
     pub fn export_block_output(&self, terminal: &str, block_id: u64) -> Option<(String, bool)> {
         let st = self.terms.get(terminal)?;
         let b = st.blocks.iter().find(|b| b.id == block_id)?;
         let running = b.ended_ms.is_none();
+        if b.pipe_idx > 0 && b.pipe_idx <= b.pipe_stages.len() {
+            let ps = &b.pipe_stages[b.pipe_idx - 1];
+            let spooled = ps.spool_path.as_ref().and_then(|p| std::fs::read(p).ok());
+            let raw: &[u8] = spooled.as_deref().unwrap_or(&ps.output);
+            let plain = String::from_utf8_lossy(&crate::ansi::strip_ansi_unbounded(raw)).into_owned();
+            let chain: String = b.pipe_stages[..b.pipe_idx]
+                .iter()
+                .map(|s| format!(" | {}", s.cmd))
+                .collect();
+            let text = format!(
+                "$ {}{}\n# cwd: {} | stage {}/{} | exit {}\n\n{}",
+                b.cmd, chain, b.cwd, b.pipe_idx, b.pipe_stages.len(), ps.exit_code, plain
+            );
+            return Some((text, false));
+        }
         let status = if running {
             "running (live snapshot)".to_string()
         } else {
@@ -597,7 +736,7 @@ impl BlocksStore {
         };
         let spooled = b.spool_path.as_ref().and_then(|p| std::fs::read(p).ok());
         let raw: &[u8] = spooled.as_deref().unwrap_or(&b.output);
-        let plain = crate::ansi::strip_ansi(raw);
+        let plain = String::from_utf8_lossy(&crate::ansi::strip_ansi_unbounded(raw)).into_owned();
         let note = if b.spool_path.is_some() {
             format!(" | full spooled log ({} bytes)", b.total_bytes)
         } else {
@@ -770,8 +909,15 @@ impl BlocksStore {
             let running = b.ended_ms.is_none();
             let duration_ms = b.ended_ms.unwrap_or(now_ms).saturating_sub(b.started_ms);
             let max_lines = MAX_RENDER_LINES;
-            let body = build_body(&b.cmd, &b.cwd, &b.output, tab, max_lines);
+            let active_ps = (b.pipe_idx > 0 && b.pipe_idx <= b.pipe_stages.len())
+                .then(|| &b.pipe_stages[b.pipe_idx - 1]);
+            let render_bytes: &[u8] = active_ps.map(|ps| ps.output.as_slice()).unwrap_or(&b.output);
+            let body = build_body(&b.cmd, &b.cwd, render_bytes, tab, max_lines);
             let prim = b.procs.iter().find(|p| p.running).or_else(|| b.procs.first());
+            let (disp_trunc, disp_bytes, disp_spool) = match active_ps {
+                Some(ps) => (ps.truncated, ps.total_bytes, ps.spool_path.as_ref().map(|p| p.to_string_lossy().into_owned())),
+                None => (b.truncated, b.total_bytes, b.spool_path.as_ref().map(|p| p.to_string_lossy().into_owned())),
+            };
             views.push(BlockView {
                 id: b.id,
                 cmd: b.cmd.clone(),
@@ -783,9 +929,13 @@ impl BlocksStore {
                 signal: b.signal,
                 duration_ms,
                 tab: tab.to_string(),
-                truncated: b.truncated,
-                total_bytes: b.total_bytes,
-                spool_path: b.spool_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                truncated: disp_trunc,
+                total_bytes: disp_bytes,
+                spool_path: disp_spool,
+                pipe_stage: b.pipe_idx,
+                pipe_total: b.pipe_stages.len(),
+                pipe_cmds: b.pipe_stages.iter().map(|s| s.cmd.clone()).collect(),
+                pipe_exit_code: active_ps.map(|ps| ps.exit_code),
                 primary_pid: prim.map(|p| p.pid),
                 primary_start_ms: prim.map(|p| p.start_ms),
                 live_state: prim.and_then(|p| p.state.clone()),
@@ -1116,5 +1266,42 @@ mod tests {
         // Clearing removes the spool file cleanly
         store.clear("t-spool", 140);
         assert!(!std::path::Path::new(&sp).exists(), "spool file must be removed on clear");
+    }
+
+    #[test]
+    fn pipe_stages_chain_step_branch_and_drop() {
+        let mut store = BlocksStore::new();
+        let (bid, _) = store.on_start("tp", "find .".into(), "/tmp".into(), None, 10);
+        store.on_chunk("tp", b"\x1b[32malpha\x1b[0m\nbeta\ngamma\n", 11);
+        store.on_done("tp", 0, 15);
+
+        let (cwd, raw0) = store.pipe_stage_input("tp", bid).unwrap();
+        assert_eq!(cwd, "/tmp");
+        assert_eq!(String::from_utf8(raw0).unwrap(), "alpha\nbeta\ngamma\n");
+
+        // Push stage 1 & stage 2
+        let s1 = PipeStage { cmd: "rg a".into(), output: b"alpha\ngamma\n".to_vec(), exit_code: 0, duration_ms: 4, truncated: false, total_bytes: 12, spool_path: None };
+        assert_eq!(store.push_pipe_stage("tp", bid, s1, 20), Ok((1, 1)));
+        let s2 = PipeStage { cmd: "wc -l".into(), output: b"2\n".to_vec(), exit_code: 0, duration_ms: 2, truncated: false, total_bytes: 2, spool_path: None };
+        assert_eq!(store.push_pipe_stage("tp", bid, s2, 25), Ok((2, 2)));
+
+        // Step back with H (`-1`) twice to original (0/2), then forward with L (`+1`) to 1/2
+        assert_eq!(store.step_pipe_stage("tp", bid, -1, 30), Some((1, 2)));
+        assert_eq!(store.step_pipe_stage("tp", bid, -1, 31), Some((0, 2)));
+        assert_eq!(store.step_pipe_stage("tp", bid, -1, 32), Some((0, 2)));
+        assert_eq!(store.step_pipe_stage("tp", bid, 1, 33), Some((1, 2)));
+
+        // Branch from stage 1/2 -> drops old stage 2 (`wc -l`) and replaces with `head -n 1`
+        let s2b = PipeStage { cmd: "head -n 1".into(), output: b"alpha\n".to_vec(), exit_code: 0, duration_ms: 2, truncated: false, total_bytes: 6, spool_path: None };
+        assert_eq!(store.push_pipe_stage("tp", bid, s2b, 35), Ok((2, 2)));
+        let f = store.render_view("tp", false, 1200, 600, 0, &HashMap::new(), 40);
+        let bv = f.blocks.last().unwrap();
+        assert_eq!(bv.pipe_stage, 2);
+        assert_eq!(bv.pipe_total, 2);
+        assert_eq!(bv.pipe_cmds, vec!["rg a", "head -n 1"]);
+
+        // Drop single stage (`x`) -> 1/1; reset all (`c`) -> 0/0
+        assert_eq!(store.drop_pipe_stage("tp", bid, false, 45), Some((1, 1)));
+        assert_eq!(store.drop_pipe_stage("tp", bid, true, 50), Some((0, 0)));
     }
 }

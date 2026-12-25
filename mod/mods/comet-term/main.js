@@ -451,15 +451,24 @@ function formatBytes(n) {
   return `${(v / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
-function measureBlock(b, m, maxBodyH, visCount = null, hasFilterBar = false) {
+function blockFullCmd(b) {
+  const base = String(b?.cmd ?? "");
+  const st = Number(b?.pipe_stage || 0);
+  const cmds = b?.pipe_cmds ?? [];
+  if (st <= 0 || !cmds.length) return base;
+  return base + cmds.slice(0, st).map(c => ` | ${c}`).join("");
+}
+
+function measureBlock(b, m, maxBodyH, visCount = null, hasFilterBar = false, hasPipeBar = false) {
   const refH = (b.refused?.length || 0) > 0 ? (b.refused.length * (m.rowH + 6) + 6) : 0;
   const filterH = hasFilterBar ? (m.rowH + 10) : 0;
+  const pipeH = hasPipeBar ? (m.rowH + 10) : 0;
   const n = visCount !== null ? visCount : (b.body?.lines?.length || 0);
   const contentH = n === 0 ? (m.rowH + 8) : (n * (m.lineH + 2) + 16);
   const bodyH = Math.min(maxBodyH, contentH);
   const padY = 16;
-  const totalH = m.headerH + padY + refH + filterH + bodyH;
-  return { totalH, bodyH, contentH, refH, filterH };
+  const totalH = m.headerH + padY + refH + filterH + pipeH + bodyH;
+  return { totalH, bodyH, contentH, refH, filterH, pipeH };
 }
 
 function suggestColsFor(stageW, m, items = null) {
@@ -503,6 +512,8 @@ export default class CometTerm extends View {
     this.blockFilter = {};
     this.blockVisual = null;
     this.filterEdit = null;
+    this.pipeEdit = null;
+    this.pipeGen = 0;
     this.blockG = 0;
     this.blockFlash = null;
     this._lastLayout = null;
@@ -606,6 +617,8 @@ export default class CometTerm extends View {
     this.blockFilter = {};
     this.blockVisual = null;
     this.filterEdit = null;
+    this.pipeEdit = null;
+    this.pipeGen++;
     this.blockG = 0;
     this.blockFlash = null;
     this._lastLayout = null;
@@ -694,6 +707,8 @@ export default class CometTerm extends View {
     this.blockFilter = {};
     this.blockVisual = null;
     this.filterEdit = null;
+    this.pipeEdit = null;
+    this.pipeGen++;
     this.blockG = 0;
     this.blockFlash = null;
     this.hoveredSb = null;
@@ -726,6 +741,12 @@ export default class CometTerm extends View {
         keys: [["tab", "next"], ["shift-tab", "prev"], ["enter", "run"], ["escape", "dismiss"]],
       };
     }
+    if (this.pipeEdit) {
+      return {
+        badge: "PIPE",
+        keys: [["enter", "run stage"], ["escape", "cancel"], ["ctrl-u", "clear text"]],
+      };
+    }
     if (this.filterEdit) {
       return {
         badge: "FILTER",
@@ -747,7 +768,9 @@ export default class CometTerm extends View {
           ],
         };
       }
+      const fb = this.blockById(this.focusedBlockId);
       const hasFilt = Boolean(this.blockFilter[this.focusedBlockId]);
+      const hasPipe = Boolean((fb?.pipe_total || 0) > 0);
       return {
         badge: "BLOCK",
         keys: [
@@ -755,8 +778,10 @@ export default class CometTerm extends View {
           ["g g", "first"],
           ["G", "last"],
           ["K J", "block"],
-          ["/", "filter regex"],
-          ...(hasFilt ? [["c", "clear filter"]] : []),
+          ["/", "filter"],
+          ["|", "pipe"],
+          ...(hasPipe ? [["H L", "stage"], ["x", "drop stage"]] : []),
+          ...(hasFilt ? [["c", "clear filter"]] : (hasPipe ? [["c", "reset pipe"]] : [])),
           ["space", "mark"],
           ["v", "visual"],
           ["y", "yank"],
@@ -1065,6 +1090,9 @@ export default class CometTerm extends View {
     }
     if (this.filterEdit && !liveIds.has(String(this.filterEdit.blockId))) {
       this.filterEdit = null;
+    }
+    if (this.pipeEdit && !liveIds.has(String(this.pipeEdit.blockId))) {
+      this.pipeEdit = null;
     }
 
     this.frame = next;
@@ -1804,6 +1832,37 @@ export default class CometTerm extends View {
       return;
     }
 
+    // 1b2. Per-Block Stage Pipe input (`|` in Block Mode; executes only on Enter)
+    if (this.pipeEdit) {
+      cx.stop_propagation();
+      const bid = this.pipeEdit.blockId;
+      if (ks === "escape" || ks === "ctrl-[" || ks === "ctrl-c" || ks === "ctrl-g") {
+        this.pipeGen++;
+        this.pipeEdit = null;
+        cx.notify();
+        return;
+      }
+      if (this.pipeEdit.running) return;
+      if (ks === "enter" || ks === "ctrl-j" || ks === "ctrl-m") {
+        const cmd = this.pipeEdit.query.trim();
+        if (!cmd) {
+          this.pipeEdit = null;
+          cx.notify();
+          return;
+        }
+        this.runBlockPipe(bid, cmd, cx);
+        return;
+      }
+      const got = editLine(this.pipeEdit.query, this.pipeEdit.at, e, () => cx.read_from_clipboard?.(), s => { this.viReg = s; }, () => this.viReg);
+      if (got) {
+        this.pipeEdit.query = got.value;
+        this.pipeEdit.at = got.at;
+        this.pipeEdit.error = null;
+        cx.notify();
+      }
+      return;
+    }
+
     // 1c. Per-Block Live Regex Filter input (`/` in Block Mode or right-click on block)
     if (this.filterEdit) {
       cx.stop_propagation();
@@ -2070,7 +2129,8 @@ export default class CometTerm extends View {
     const out = (b.body?.lines ?? [])
       .map(l => (l.spans ?? []).map(s => s.text).join(""))
       .join("\n");
-    const payload = out ? `$ ${b.cmd}\n${out}` : `$ ${b.cmd}`;
+    const cmdLine = blockFullCmd(b);
+    const payload = out ? `$ ${cmdLine}\n${out}` : `$ ${cmdLine}`;
     this.copyText(payload, cx);
     this.copiedId = b.id;
     cx.notify();
@@ -2113,6 +2173,8 @@ export default class CometTerm extends View {
         this.blockFilter = {};
         this.blockVisual = null;
         this.filterEdit = null;
+        this.pipeEdit = null;
+        this.pipeGen++;
         this.blockG = 0;
         this.blockFlash = null;
         this.focusedBlockId = null;
@@ -2233,6 +2295,7 @@ export default class CometTerm extends View {
     this.localSuggestions = [];
     this.localSuggestIdx = null;
     this.filterEdit = null;
+    this.pipeEdit = null;
     this.blockVisual = null;
     this.blockG = 0;
     this.viMode = "insert";
@@ -2254,11 +2317,100 @@ export default class CometTerm extends View {
     this.focusedBlockId = null;
     this.blockVisual = null;
     this.filterEdit = null;
+    this.pipeEdit = null;
     this.blockG = 0;
     this.viMode = "insert";
     this.viOp = null;
     this.handle.focus();
     cx?.notify?.();
+  }
+
+  openBlockPipe(bid, cx) {
+    const b = this.blockById(bid);
+    if (!b) return;
+    this.focusedBlockId = bid;
+    this.filterEdit = null;
+    this.blockVisual = null;
+    this.blockG = 0;
+    this.pipeEdit = { blockId: bid, query: "", at: 0, running: false, error: null };
+    this.ensureBlockVisible(bid);
+    this.handle.focus();
+    cx?.notify?.();
+  }
+
+  runBlockPipe(bid, cmd, cx) {
+    const tgt = this.currentTarget();
+    if (!tgt.terminal || !cx?.spawn) return;
+    const tid = tgt.terminal;
+    const gen = ++this.pipeGen;
+    if (this.pipeEdit && this.pipeEdit.blockId === bid) {
+      this.pipeEdit.running = true;
+      this.pipeEdit.error = null;
+    }
+    cx.notify();
+    cx.spawn(async c => {
+      const res = await exec(
+        coreBin(),
+        ["block-pipe", "--terminal", tid, "--id", String(bid), "--cmd", cmd],
+        { timeout: 12000 },
+      ).catch(err => ({ code: 1, stdout: "", stderr: String(err?.message || err) }));
+      if (!this.alive || gen !== this.pipeGen) return;
+      let ans = null;
+      try { ans = JSON.parse(String(res.stdout ?? "").trim()); } catch (_) {}
+      if (res.code === 0 && ans?.kind === "pipe_stage") {
+        this.pipeEdit = null;
+        delete this.blockScroll[bid];
+        delete this.blockCursor[bid];
+        delete this.blockMarks[bid];
+        this.blockVisual = null;
+        this.nudge();
+        this.flashBlock(bid, `stage ${ans.stage}/${ans.total}`, c);
+      } else {
+        const msg = ans?.message || String(res.stderr ?? "").trim() || "pipe failed";
+        if (this.pipeEdit && this.pipeEdit.blockId === bid) {
+          this.pipeEdit.running = false;
+          this.pipeEdit.error = msg;
+        } else {
+          this.flashBlock(bid, msg, c);
+        }
+        c.notify();
+      }
+    });
+  }
+
+  stepBlockPipe(bid, delta, cx) {
+    const tgt = this.currentTarget();
+    const b = this.blockById(bid);
+    if (!tgt.terminal || !b || !(b.pipe_total > 0)) return;
+    const next = Math.max(0, Math.min(b.pipe_total, (b.pipe_stage || 0) + delta));
+    if (next === (b.pipe_stage || 0)) return;
+    delete this.blockScroll[bid];
+    delete this.blockCursor[bid];
+    delete this.blockMarks[bid];
+    this.blockVisual = null;
+    exec(coreBin(), ["block-pipe-step", "--terminal", tgt.terminal, "--id", String(bid), "--delta", String(delta)], { timeout: 2500 })
+      .then(() => this.nudge())
+      .catch(() => {});
+    cx?.notify?.();
+  }
+
+  clearBlockPipe(bid, all, cx) {
+    const tgt = this.currentTarget();
+    const b = this.blockById(bid);
+    if (!tgt.terminal || !b || !(b.pipe_total > 0)) return;
+    if (!all && !(b.pipe_stage > 0)) return;
+    delete this.blockScroll[bid];
+    delete this.blockCursor[bid];
+    delete this.blockMarks[bid];
+    this.blockVisual = null;
+    const args = ["block-pipe-clear", "--terminal", tgt.terminal, "--id", String(bid)];
+    if (all) args.push("--all");
+    exec(coreBin(), args, { timeout: 2500 })
+      .then(() => {
+        this.nudge();
+        this.flashBlock(bid, all ? "pipe reset" : "stage dropped", cx);
+      })
+      .catch(() => {});
   }
 
   openBlockFilter(bid, cx) {
@@ -2458,14 +2610,23 @@ export default class CometTerm extends View {
 
     if (k === "K") { this.stepFocusedBlock(-1, cx); return; }
     if (k === "J") { this.stepFocusedBlock(1, cx); return; }
+    if (k === "H") { this.stepBlockPipe(b.id, -1, cx); return; }
+    if (k === "L") { this.stepBlockPipe(b.id, 1, cx); return; }
     if (k === "i" || k === "q") { this.exitBlockMode(cx); return; }
     if (k === "/") { this.openBlockFilter(b.id, cx); return; }
+    if (k === "|") { this.openBlockPipe(b.id, cx); return; }
+    if (k === "x" || ks === "backspace") {
+      this.clearBlockPipe(b.id, false, cx);
+      return;
+    }
     if (k === "c") {
       if (this.blockFilter[b.id]) {
         delete this.blockFilter[b.id];
         delete this.blockScroll[b.id];
         this.clampBlockCursor(b.id, true);
         this.flashBlock(b.id, "filter cleared", cx);
+      } else if ((b.pipe_total || 0) > 0) {
+        this.clearBlockPipe(b.id, true, cx);
       }
       return;
     }
@@ -2515,7 +2676,7 @@ export default class CometTerm extends View {
 
     if (k === "r") {
       this.pushUndo();
-      this.input = String(b.cmd ?? "");
+      this.input = blockFullCmd(b);
       this.cursor = this.input.length;
       this.upIdx = -1;
       this.exitBlockMode(cx);
@@ -2695,6 +2856,10 @@ export default class CometTerm extends View {
     const isFiltering = Boolean(this.filterEdit && this.filterEdit.blockId === b.id);
     const activeFilter = isFiltering ? this.filterEdit.query : (this.blockFilter[b.id] || "");
     const hasFilterBar = isFiltering || Boolean(activeFilter);
+    const isPiping = Boolean(this.pipeEdit && this.pipeEdit.blockId === b.id);
+    const pipeStage = Number(b.pipe_stage || 0);
+    const pipeTotal = Number(b.pipe_total || 0);
+    const hasPipeBar = isPiping || pipeTotal > 0;
 
     const maxInner = Math.max(0, it.contentH - it.bodyH);
     // Default to tail-follow (0 = pinned to bottom/last line); >0 = scrolled up by N px
@@ -2786,6 +2951,44 @@ export default class CometTerm extends View {
         }));
     }
 
+    let pipeBarEl = null;
+    if (hasPipeBar) {
+      if (isPiping) {
+        const pe = this.pipeEdit;
+        const pPre = pe.query.slice(0, pe.at);
+        const pPost = pe.query.slice(pe.at);
+        const rightMsg = pe.running ? "running..." : (pe.error ? pe.error : `stage ${pipeStage + 1} · Enter run · Esc cancel`);
+        pipeBarEl = h_flex().id(`ct-pipe-${b.id}`).w_full().h(m.rowH + 4).px(8).gap(8).rounded(6).items_center().flex_none()
+          .bg(BG).border(1).border_color(pe.error ? alpha(RED, 0.85) : alpha(VIOLET, 0.9))
+          .on_click((_e, cx) => { cx.stop_propagation(); this.handle.focus(); })
+          .child(div().flex_none().text_size(m.metaFs).font_weight(700).text_color(pe.error ? RED : VIOLET).child("|"))
+          .child(
+            h_flex().flex_1().min_w(0).items_center().whitespace_nowrap().overflow_hidden().text_size(m.bodyFs)
+              .child(div().text_color(WHITE).child(pPre))
+              .when(!pe.running, el => el.child(div().w(2).h(Math.round(m.bodyFs * 1.15)).bg(VIOLET)))
+              .child(div().text_color(WHITE).child(pPost))
+              .when(!pe.query && !pe.running, el => el.child(div().pl(4).text_color(DIM).child("pipe command (e.g. awk, jq, rg, sort, wc -l)...")))
+          )
+          .child(div().flex_none().text_size(m.metaFs).text_color(pe.error ? RED : (pe.running ? AMBER : DIM)).child(rightMsg));
+      } else {
+        const stageCmd = pipeStage > 0 ? (b.pipe_cmds?.[pipeStage - 1] ?? "") : "original output";
+        const canBack = pipeStage > 0;
+        const canFwd = pipeStage < pipeTotal;
+        const pRc = b.pipe_exit_code;
+        pipeBarEl = h_flex().id(`ct-pipe-${b.id}`).w_full().h(m.rowH + 4).px(8).gap(6).rounded(6).items_center().flex_none()
+          .bg(mix(BG, VIOLET, 0.08)).border(1).border_color(alpha(VIOLET, pipeStage > 0 ? 0.58 : 0.32))
+          .on_click((_e, cx) => { cx.stop_propagation(); this.openBlockPipe(b.id, cx); })
+          .child(div().flex_none().text_size(m.metaFs).font_weight(700).text_color(VIOLET).child("|"))
+          .child(div().flex_1().min_w(0).truncate().text_size(m.bodyFs).font_weight(pipeStage > 0 ? 600 : 400)
+            .text_color(pipeStage > 0 ? WHITE : MUTED).child(stageCmd))
+          .when(pipeStage > 0 && pRc != null && pRc !== 0, el => el.child(pill(`ct-prc-${b.id}`, `exit ${pRc}`, RED, m)))
+          .child(pill(`ct-ph-${b.id}`, "‹ H", canBack ? VIOLET : DIM, m, canBack ? (_e, cx) => { cx.stop_propagation(); this.stepBlockPipe(b.id, -1, cx); } : null))
+          .child(div().flex_none().text_size(m.metaFs).font_weight(700).text_color(VIOLET).child(`${pipeStage}/${pipeTotal}`))
+          .child(pill(`ct-pl-${b.id}`, "L ›", canFwd ? VIOLET : DIM, m, canFwd ? (_e, cx) => { cx.stop_propagation(); this.stepBlockPipe(b.id, 1, cx); } : null))
+          .child(pill(`ct-px-${b.id}`, "×", MUTED, m, (_e, cx) => { cx.stop_propagation(); this.clearBlockPipe(b.id, true, cx); }));
+      }
+    }
+
     const bodyBox = div().id(`ct-bdy-${b.id}`).relative().w_full().h(it.bodyH).overflow_hidden()
       .when(visInfo.items.length > 0, el => el.rounded(6).bg(BG).border(1).border_color(isFocused ? alpha(c, 0.55) : HEADER_LINE))
       .on_mouse_down("right", (_e, cx) => {
@@ -2832,6 +3035,7 @@ export default class CometTerm extends View {
               .child(div().flex_none().text_size(m.fs).font_weight(700).text_color(c).child("$"))
               .child(div().flex_1().min_w(0).truncate().text_size(m.fs).font_weight(700).text_color(FG).child(String(b.cmd ?? "").replace(/\n+/g, " \u21b5 ")))
               .when(Boolean(flash), el => el.child(pill(`ct-fl-${b.id}`, flash, GREEN, m)))
+              .when(pipeTotal > 0, el => el.child(pill(`ct-pst-${b.id}`, `| ${pipeStage}/${pipeTotal}`, VIOLET, m, (_e, cx) => { cx.stop_propagation(); this.openBlockPipe(b.id, cx); })))
               .when(Boolean(b.spool_path), el => el.child(pill(`ct-sp-${b.id}`, `spooled ${formatBytes(b.total_bytes)} · e`, AMBER, m, (_e, cx) => { cx.stop_propagation(); this.openBlockInEditor(b, cx); })))
               .when(isVisual, el => el.child(pill(`ct-vis-${b.id}`, "VISUAL", AMBER, m)))
               .when(!isVisual && markCount > 0, el => el.child(pill(`ct-mk-${b.id}`, `${markCount} marked`, AMBER, m)))
@@ -2853,6 +3057,7 @@ export default class CometTerm extends View {
           .child(
             v_flex().w_full().flex_1().min_h(0).p(8).gap(6).overflow_hidden()
               .when(Boolean(refusals), el => el.child(refusals))
+              .when(Boolean(pipeBarEl), el => el.child(pipeBarEl))
               .when(Boolean(filterBarEl), el => el.child(filterBarEl))
               .child(bodyBox)
           )
@@ -3195,7 +3400,8 @@ export default class CometTerm extends View {
     const visInfos = blocks.map(b => this.blockVisibleLines(b));
     const measured = blocks.map((b, i) => {
       const hasFlt = (this.filterEdit?.blockId === b.id) || Boolean(this.blockFilter[b.id]);
-      return measureBlock(b, m, maxBodyH, visInfos[i].items.length, hasFlt);
+      const hasPipe = (this.pipeEdit?.blockId === b.id) || ((b.pipe_total || 0) > 0);
+      return measureBlock(b, m, maxBodyH, visInfos[i].items.length, hasFlt, hasPipe);
     });
     const totalH = measured.reduce((acc, x) => acc + x.totalH + BLOCK_GAP, 14);
     const viewH = Math.max(80, stageH - 14 - overlayH);
