@@ -410,14 +410,56 @@ function editLine(v, at, e, pasteFn, killFn = null, yankFn = null, multiLine = f
   return null;
 }
 
-function measureBlock(b, m, maxBodyH) {
+function linePlainText(line) {
+  return (line?.spans ?? []).map(s => s.text ?? "").join("");
+}
+
+function compileBlockFilter(pattern) {
+  const p = String(pattern ?? "");
+  if (!p) return { re: null, error: null };
+  // Smart-case like rg: case-insensitive unless pattern has uppercase
+  const flags = /[A-Z]/.test(p) ? "" : "i";
+  try {
+    return { re: new RegExp(p, flags), error: null };
+  } catch (err) {
+    return { re: null, error: String(err?.message || "invalid regex") };
+  }
+}
+
+function filterBlockLines(lines, pattern) {
+  const raw = lines ?? [];
+  if (!pattern) {
+    return { items: raw.map((line, origIdx) => ({ line, origIdx })), error: null, total: raw.length };
+  }
+  const { re, error } = compileBlockFilter(pattern);
+  if (error || !re) {
+    return { items: raw.map((line, origIdx) => ({ line, origIdx })), error, total: raw.length };
+  }
+  const items = [];
+  for (let i = 0; i < raw.length; i++) {
+    if (re.test(linePlainText(raw[i]))) {
+      items.push({ line: raw[i], origIdx: i });
+    }
+  }
+  return { items, error: null, total: raw.length };
+}
+
+function formatBytes(n) {
+  const v = Number(n) || 0;
+  if (v < 1024) return `${v} B`;
+  if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KiB`;
+  return `${(v / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
+function measureBlock(b, m, maxBodyH, visCount = null, hasFilterBar = false) {
   const refH = (b.refused?.length || 0) > 0 ? (b.refused.length * (m.rowH + 6) + 6) : 0;
-  const n = b.body?.lines?.length || 0;
+  const filterH = hasFilterBar ? (m.rowH + 10) : 0;
+  const n = visCount !== null ? visCount : (b.body?.lines?.length || 0);
   const contentH = n === 0 ? (m.rowH + 8) : (n * (m.lineH + 2) + 16);
   const bodyH = Math.min(maxBodyH, contentH);
   const padY = 16;
-  const totalH = m.headerH + padY + refH + bodyH;
-  return { totalH, bodyH, contentH, refH };
+  const totalH = m.headerH + padY + refH + filterH + bodyH;
+  return { totalH, bodyH, contentH, refH, filterH };
 }
 
 function suggestColsFor(stageW, m, items = null) {
@@ -456,6 +498,14 @@ export default class CometTerm extends View {
     this.scrollY = 0;
     this.maxScroll = 0;
     this.blockScroll = {};
+    this.blockCursor = {};
+    this.blockMarks = {};
+    this.blockFilter = {};
+    this.blockVisual = null;
+    this.filterEdit = null;
+    this.blockG = 0;
+    this.blockFlash = null;
+    this._lastLayout = null;
     this.focusedBlockId = null;
     this.hoveredSb = null;
     this.sbDrag = null;
@@ -551,6 +601,14 @@ export default class CometTerm extends View {
     this.frame = null;
     this.drafts = {};
     this.blockScroll = {};
+    this.blockCursor = {};
+    this.blockMarks = {};
+    this.blockFilter = {};
+    this.blockVisual = null;
+    this.filterEdit = null;
+    this.blockG = 0;
+    this.blockFlash = null;
+    this._lastLayout = null;
     this.focusedBlockId = null;
     this.hoveredSb = null;
     this.sbDrag = null;
@@ -631,6 +689,13 @@ export default class CometTerm extends View {
     this.histOpen = false;
     this.filesOpen = false;
     this.focusedBlockId = null;
+    this.blockCursor = {};
+    this.blockMarks = {};
+    this.blockFilter = {};
+    this.blockVisual = null;
+    this.filterEdit = null;
+    this.blockG = 0;
+    this.blockFlash = null;
     this.hoveredSb = null;
     this.sbDrag = null;
   }
@@ -661,6 +726,47 @@ export default class CometTerm extends View {
         keys: [["tab", "next"], ["shift-tab", "prev"], ["enter", "run"], ["escape", "dismiss"]],
       };
     }
+    if (this.filterEdit) {
+      return {
+        badge: "FILTER",
+        keys: [["enter", "keep filter"], ["escape", "clear & close"], ["ctrl-u", "clear text"]],
+      };
+    }
+    if (this.focusedBlockId != null) {
+      if (this.blockVisual && this.blockVisual.blockId === this.focusedBlockId) {
+        return {
+          badge: "BLOCK \u00b7 VISUAL",
+          keys: [
+            ["j k", "extend"],
+            ["g g", "first"],
+            ["G", "last"],
+            ["ctrl-d", "half down"],
+            ["ctrl-u", "half up"],
+            ["y", "yank lines"],
+            ["escape", "cancel"],
+          ],
+        };
+      }
+      const hasFilt = Boolean(this.blockFilter[this.focusedBlockId]);
+      return {
+        badge: "BLOCK",
+        keys: [
+          ["j k", "line"],
+          ["g g", "first"],
+          ["G", "last"],
+          ["K J", "block"],
+          ["/", "filter regex"],
+          ...(hasFilt ? [["c", "clear filter"]] : []),
+          ["space", "mark"],
+          ["v", "visual"],
+          ["y", "yank"],
+          ["Y", "copy all"],
+          ["r", "reuse cmd"],
+          ["e", "$EDITOR"],
+          ["escape", "prompt"],
+        ],
+      };
+    }
     if (this.ctrlXPending && Date.now() - this.ctrlXPending < 1200) {
       return {
         badge: "^x\u2026",
@@ -674,6 +780,7 @@ export default class CometTerm extends View {
           ["i a o O", "insert"],
           ["h j k l", "move"],
           ["w b 0 $", "word/line"],
+          ["K", "blocks"],
           ["v", "edit in $EDITOR"],
           ["d c y p", "edit/yank"],
           ["u", "undo"],
@@ -690,6 +797,7 @@ export default class CometTerm extends View {
           ["tab", "complete"],
           ["shift-enter", "newline"],
           ["ctrl-x ctrl-e", "edit in $EDITOR"],
+          ["alt-shift-k", "blocks"],
           ["ctrl-r", "history"],
           ["ctrl-t", "files"],
           ["escape", "normal"],
@@ -702,6 +810,7 @@ export default class CometTerm extends View {
         ["tab", "complete"],
         ["shift-enter", "newline"],
         ["ctrl-x ctrl-e", "edit in $EDITOR"],
+        ["alt-shift-k", "blocks"],
         ["ctrl-r", "history"],
         ["ctrl-t", "files"],
         ["ctrl-l", "clear"],
@@ -932,13 +1041,30 @@ export default class CometTerm extends View {
       if (items.length === 0) this.suggestTail = "";
     }
 
-    // Prune scroll offsets and focus for blocks that have rolled out of view
+    // Prune scroll offsets, cursors, marks, filters, and focus for blocks that rolled out of view
     const liveIds = new Set((next.blocks ?? []).map(b => String(b.id)));
     for (const k of Object.keys(this.blockScroll)) {
       if (!liveIds.has(k)) delete this.blockScroll[k];
     }
+    for (const k of Object.keys(this.blockCursor)) {
+      if (!liveIds.has(k)) delete this.blockCursor[k];
+    }
+    for (const k of Object.keys(this.blockMarks)) {
+      if (!liveIds.has(k)) delete this.blockMarks[k];
+    }
+    for (const k of Object.keys(this.blockFilter)) {
+      if (!liveIds.has(k)) delete this.blockFilter[k];
+    }
     if (this.focusedBlockId != null && !liveIds.has(String(this.focusedBlockId))) {
       this.focusedBlockId = null;
+      this.blockVisual = null;
+      this.filterEdit = null;
+    }
+    if (this.blockVisual && !liveIds.has(String(this.blockVisual.blockId))) {
+      this.blockVisual = null;
+    }
+    if (this.filterEdit && !liveIds.has(String(this.filterEdit.blockId))) {
+      this.filterEdit = null;
     }
 
     this.frame = next;
@@ -1517,6 +1643,11 @@ export default class CometTerm extends View {
       return;
     }
     if (k === "v") { this.openPromptInEditor(cx); return; }
+    if (k === "K") {
+      const blocks = this.frame?.blocks ?? [];
+      if (blocks.length > 0) this.enterBlockMode(blocks[blocks.length - 1].id, cx);
+      return;
+    }
     if (k === "s") { this.applyViRange("c", at, Math.min(v.length, at + 1)); return; }
     if (k === "S") { this.applyViRange("c", 0, v.length); return; }
     if (k === "C") { this.applyViRange("c", at, v.length); return; }
@@ -1670,6 +1801,46 @@ export default class CometTerm extends View {
         this.queryFilesPicker(this.filesCwd, this.filesQuery, cx);
         cx.notify();
       }
+      return;
+    }
+
+    // 1c. Per-Block Live Regex Filter input (`/` in Block Mode or right-click on block)
+    if (this.filterEdit) {
+      cx.stop_propagation();
+      const bid = this.filterEdit.blockId;
+      if (ks === "escape" || ks === "ctrl-[" || ks === "ctrl-c" || ks === "ctrl-g") {
+        delete this.blockFilter[bid];
+        delete this.blockScroll[bid];
+        this.filterEdit = null;
+        this.clampBlockCursor(bid);
+        cx.notify();
+        return;
+      }
+      if (ks === "enter" || ks === "ctrl-j" || ks === "ctrl-m") {
+        const q = this.filterEdit.query;
+        if (q) this.blockFilter[bid] = q;
+        else delete this.blockFilter[bid];
+        this.filterEdit = null;
+        this.clampBlockCursor(bid, true);
+        cx.notify();
+        return;
+      }
+      const got = editLine(this.filterEdit.query, this.filterEdit.at, e, () => cx.read_from_clipboard?.(), s => { this.viReg = s; }, () => this.viReg);
+      if (got) {
+        this.filterEdit.query = got.value;
+        this.filterEdit.at = got.at;
+        if (got.value) this.blockFilter[bid] = got.value;
+        else delete this.blockFilter[bid];
+        delete this.blockScroll[bid];
+        this.clampBlockCursor(bid, true);
+        cx.notify();
+      }
+      return;
+    }
+
+    // 1d. Pure-vim Block Mode (keyboard navigation, line cursor, marks, visual, yank, filter, $EDITOR)
+    if (this.focusedBlockId != null) {
+      this.handleBlockKey(e, cx);
       return;
     }
 
@@ -1937,11 +2108,424 @@ export default class CometTerm extends View {
       .then(() => {
         this.scrollY = 0;
         this.blockScroll = {};
+        this.blockCursor = {};
+        this.blockMarks = {};
+        this.blockFilter = {};
+        this.blockVisual = null;
+        this.filterEdit = null;
+        this.blockG = 0;
+        this.blockFlash = null;
         this.focusedBlockId = null;
         this.sbDrag = null;
         this.nudge();
       })
       .catch(() => {});
+  }
+
+  // ------------------------------------------------------------ Block Mode & Live Per-Block Filter
+
+  blockById(bid) {
+    return (this.frame?.blocks ?? []).find(b => b.id === bid) ?? null;
+  }
+
+  blockVisibleLines(b) {
+    if (!b) return { items: [], error: null, total: 0 };
+    const pat = (this.filterEdit && this.filterEdit.blockId === b.id)
+      ? this.filterEdit.query
+      : (this.blockFilter[b.id] || "");
+    return filterBlockLines(b.body?.lines ?? [], pat);
+  }
+
+  flashBlock(bid, text, cx) {
+    const until = Date.now() + 1100;
+    this.blockFlash = { blockId: bid, text, until };
+    cx?.notify?.();
+    cx?.timer?.after?.(1150, c => {
+      if (this.alive && this.blockFlash && this.blockFlash.until === until) {
+        this.blockFlash = null;
+        c.notify();
+      }
+    });
+  }
+
+  clampBlockCursor(bid, jumpBottom = false) {
+    const b = this.blockById(bid);
+    const vis = this.blockVisibleLines(b).items;
+    if (!vis.length) {
+      this.blockCursor[bid] = 0;
+      return;
+    }
+    if (jumpBottom || typeof this.blockCursor[bid] !== "number") {
+      this.blockCursor[bid] = vis.length - 1;
+    } else {
+      this.blockCursor[bid] = Math.max(0, Math.min(vis.length - 1, this.blockCursor[bid]));
+    }
+  }
+
+  ensureBlockVisible(bid) {
+    const lay = this._lastLayout;
+    if (!lay || !lay.blocks?.length) return;
+    const idx = lay.blocks.findIndex(b => b.id === bid);
+    if (idx < 0) return;
+    let curY = lay.stageH - 14 - lay.overlayH + this.scrollY;
+    for (let i = lay.blocks.length - 1; i >= 0; i--) {
+      const ms = lay.measured[i];
+      const by = curY - ms.totalH;
+      if (i === idx) {
+        const topLim = 10;
+        const botLim = lay.stageH - lay.overlayH - 10;
+        if (by < topLim) {
+          this.scrollY = Math.max(0, Math.min(this.maxScroll, this.scrollY + (topLim - by)));
+        } else if (by + ms.totalH > botLim) {
+          this.scrollY = Math.max(0, Math.min(this.maxScroll, this.scrollY - ((by + ms.totalH) - botLim)));
+        }
+        return;
+      }
+      curY = by - BLOCK_GAP;
+    }
+  }
+
+  ensureLineVisible(bid) {
+    const b = this.blockById(bid);
+    if (!b) return;
+    const vis = this.blockVisibleLines(b).items;
+    if (!vis.length) return;
+    const m = fontMetrics();
+    const lay = this._lastLayout;
+    const ms = lay ? lay.measured[lay.blocks.findIndex(x => x.id === bid)] : null;
+    const contentH = ms ? ms.contentH : (vis.length * (m.lineH + 2) + 16);
+    const bodyH = ms ? ms.bodyH : Math.min(300, contentH);
+    const maxInner = Math.max(0, contentH - bodyH);
+    if (maxInner <= 0) {
+      delete this.blockScroll[bid];
+      return;
+    }
+    const cur = Math.max(0, Math.min(vis.length - 1, this.blockCursor[bid] ?? (vis.length - 1)));
+    if (cur === vis.length - 1) {
+      delete this.blockScroll[bid];
+      return;
+    }
+    if (cur === 0) {
+      this.blockScroll[bid] = maxInner;
+      return;
+    }
+    const step = m.lineH + 2;
+    const pad = 8;
+    const lineTop = pad + cur * step;
+    const lineBot = lineTop + m.lineH;
+    const curFromBottom = Math.max(0, Math.min(maxInner, this.blockScroll[bid] || 0));
+    let innerScroll = Math.max(0, maxInner - curFromBottom);
+    if (lineTop < innerScroll + pad) {
+      innerScroll = Math.max(0, lineTop - pad);
+    } else if (lineBot > innerScroll + bodyH - pad) {
+      innerScroll = Math.min(maxInner, lineBot - bodyH + pad);
+    }
+    const nextFb = Math.max(0, Math.min(maxInner, maxInner - innerScroll));
+    if (nextFb > 0) this.blockScroll[bid] = nextFb;
+    else delete this.blockScroll[bid];
+  }
+
+  enterBlockMode(bid, cx, lineIdx = null) {
+    const b = this.blockById(bid);
+    if (!b) return;
+    this.histOpen = false;
+    this.filesOpen = false;
+    this.localSuggestions = [];
+    this.localSuggestIdx = null;
+    this.filterEdit = null;
+    this.blockVisual = null;
+    this.blockG = 0;
+    this.viMode = "insert";
+    this.viOp = null;
+    this.focusedBlockId = bid;
+    const vis = this.blockVisibleLines(b).items;
+    if (lineIdx !== null && vis.length > 0) {
+      this.blockCursor[bid] = Math.max(0, Math.min(vis.length - 1, lineIdx));
+    } else {
+      this.clampBlockCursor(bid, typeof this.blockCursor[bid] !== "number");
+    }
+    this.ensureBlockVisible(bid);
+    this.ensureLineVisible(bid);
+    this.handle.focus();
+    cx?.notify?.();
+  }
+
+  exitBlockMode(cx) {
+    this.focusedBlockId = null;
+    this.blockVisual = null;
+    this.filterEdit = null;
+    this.blockG = 0;
+    this.viMode = "insert";
+    this.viOp = null;
+    this.handle.focus();
+    cx?.notify?.();
+  }
+
+  openBlockFilter(bid, cx) {
+    const b = this.blockById(bid);
+    if (!b) return;
+    this.focusedBlockId = bid;
+    this.blockVisual = null;
+    this.blockG = 0;
+    const existing = this.blockFilter[bid] || "";
+    this.filterEdit = { blockId: bid, query: existing, at: existing.length };
+    this.ensureBlockVisible(bid);
+    this.handle.focus();
+    cx?.notify?.();
+  }
+
+  stepFocusedBlock(delta, cx) {
+    const blocks = this.frame?.blocks ?? [];
+    if (!blocks.length) { this.exitBlockMode(cx); return; }
+    const idx = blocks.findIndex(b => b.id === this.focusedBlockId);
+    const nextIdx = idx < 0 ? blocks.length - 1 : idx + delta;
+    if (nextIdx >= blocks.length) {
+      this.exitBlockMode(cx);
+      return;
+    }
+    const clamped = Math.max(0, nextIdx);
+    this.enterBlockMode(blocks[clamped].id, cx);
+  }
+
+  moveBlockCursor(bid, delta, cx) {
+    const b = this.blockById(bid);
+    const vis = this.blockVisibleLines(b).items;
+    if (!vis.length) return;
+    const cur = Math.max(0, Math.min(vis.length - 1, this.blockCursor[bid] ?? (vis.length - 1)));
+    const next = Math.max(0, Math.min(vis.length - 1, cur + delta));
+    this.blockCursor[bid] = next;
+    this.ensureLineVisible(bid);
+    cx?.notify?.();
+  }
+
+  setBlockCursor(bid, targetIdx, cx) {
+    const b = this.blockById(bid);
+    const vis = this.blockVisibleLines(b).items;
+    if (!vis.length) return;
+    this.blockCursor[bid] = Math.max(0, Math.min(vis.length - 1, targetIdx));
+    this.ensureLineVisible(bid);
+    cx?.notify?.();
+  }
+
+  selectedBlockLines(b, vis) {
+    if (!b || !vis.length) return [];
+    const cur = Math.max(0, Math.min(vis.length - 1, this.blockCursor[b.id] ?? (vis.length - 1)));
+    if (this.blockVisual && this.blockVisual.blockId === b.id) {
+      const a = Math.max(0, Math.min(vis.length - 1, Math.min(this.blockVisual.anchor, cur)));
+      const z = Math.max(0, Math.min(vis.length - 1, Math.max(this.blockVisual.anchor, cur)));
+      return vis.slice(a, z + 1);
+    }
+    const marks = this.blockMarks[b.id];
+    if (marks && marks.size > 0) {
+      const picked = vis.filter(it => marks.has(it.origIdx));
+      if (picked.length > 0) return picked;
+    }
+    return [vis[cur]];
+  }
+
+  openBlockInEditor(b, cx) {
+    const tgt = this.currentTarget();
+    if (!b || !tgt.terminal || !cx?.spawn) return;
+    const originTid = tgt.terminal;
+    const originTabId = tgt.tab;
+    const space = tgt.space;
+    const cwd = b.cwd || this.frame?.cwd || tgt.cwd || home() || ".";
+    const gen = ++this.editGen;
+    this.flashBlock(b.id, "opening in $EDITOR...", cx);
+    cx.spawn(async c => {
+      const res = await exec(coreBin(), ["block-output", "--terminal", originTid, "--id", String(b.id)], { timeout: 4000 }).catch(() => null);
+      if (!this.alive || res?.code !== 0 || !res.stdout?.trim()) return;
+      let path = null;
+      try {
+        const parsed = JSON.parse(res.stdout.trim());
+        path = parsed?.path || null;
+      } catch (_) {}
+      if (!path) return;
+      const doneFile = `${path}.done`;
+      try {
+        run("tab.new", {
+          ...(space ? { space } : {}),
+          name: `output: ${String(b.cmd ?? "").replace(/\s+/g, " ").slice(0, 22)}`,
+          folder: cwd,
+          argv: ["exec", "sh", "-c", 'trap \'touch "$2"; rm -f "$1"\' EXIT; ${VISUAL:-${EDITOR:-nvim}} "$1"', "_", path, doneFile],
+        });
+      } catch (_) {
+        exec("rm", ["-f", path, doneFile], { timeout: 1000 }).catch(() => {});
+        return;
+      }
+      const deadline = Date.now() + 30 * 60 * 1000;
+      const sleep = ms => new Promise(r => c.timer.after(ms, r));
+      while (this.alive && gen === this.editGen && Date.now() < deadline) {
+        await sleep(250);
+        if (!this.alive || gen !== this.editGen) break;
+        const chk = await exec("sh", ["-c", 'if [ -f "$1" ]; then rm -f "$1"; exit 0; fi; exit 1', "_", doneFile], { timeout: 1500 }).catch(() => null);
+        if (chk?.code === 0) {
+          if (originTabId) {
+            try { run("tab.select", { id: originTabId }); } catch (_) {}
+          }
+          this.handle.focus();
+          c.notify();
+          return;
+        }
+        if (!panes().some(p => p.terminal === originTid)) break;
+      }
+      exec("rm", ["-f", doneFile], { timeout: 1000 }).catch(() => {});
+    });
+  }
+
+  handleBlockKey(e, cx) {
+    cx.stop_propagation();
+    const ks = e.keystroke;
+    const mod = e.modifiers ?? {};
+    const b = this.blockById(this.focusedBlockId);
+    if (!b) { this.exitBlockMode(cx); return; }
+    const vis = this.blockVisibleLines(b).items;
+    const k = !mod.control && !mod.platform ? vimKeyChar(e) : null;
+
+    // Clear stale gg timer on any key other than g
+    if (k !== "g") this.blockG = 0;
+
+    if (ks === "escape" || ks === "ctrl-[") {
+      if (this.blockVisual && this.blockVisual.blockId === b.id) {
+        this.blockVisual = null;
+        cx.notify();
+        return;
+      }
+      if (this.blockMarks[b.id]?.size > 0) {
+        delete this.blockMarks[b.id];
+        cx.notify();
+        return;
+      }
+      if (this.blockFilter[b.id]) {
+        delete this.blockFilter[b.id];
+        delete this.blockScroll[b.id];
+        this.clampBlockCursor(b.id, true);
+        cx.notify();
+        return;
+      }
+      this.exitBlockMode(cx);
+      return;
+    }
+
+    if (ks === "ctrl-c") {
+      if (b.running) this.stopBlock(b);
+      else this.exitBlockMode(cx);
+      return;
+    }
+    if (ks === "ctrl-l") {
+      this.clearBlocks();
+      return;
+    }
+    if (ks === "ctrl-g") {
+      this.exitBlockMode(cx);
+      return;
+    }
+    if (ks === "ctrl-r") {
+      this.exitBlockMode(cx);
+      this.openHistoryPicker(cx);
+      return;
+    }
+    if (ks === "ctrl-t") {
+      this.exitBlockMode(cx);
+      this.openFilesPicker(cx);
+      return;
+    }
+
+    // Half-page scroll inside focused block
+    const m = fontMetrics();
+    const lay = this._lastLayout;
+    const ms = lay ? lay.measured[lay.blocks.findIndex(x => x.id === b.id)] : null;
+    const visRows = Math.max(4, Math.floor((ms ? ms.bodyH : 240) / (m.lineH + 2)));
+    const halfPage = Math.max(2, Math.floor(visRows / 2));
+
+    if (ks === "ctrl-d" || ks === "pagedown") { this.moveBlockCursor(b.id, halfPage, cx); return; }
+    if (ks === "ctrl-u" || ks === "pageup") { this.moveBlockCursor(b.id, -halfPage, cx); return; }
+    if (ks === "down" || k === "j") { this.moveBlockCursor(b.id, 1, cx); return; }
+    if (ks === "up" || k === "k") { this.moveBlockCursor(b.id, -1, cx); return; }
+    if (ks === "home") { this.setBlockCursor(b.id, 0, cx); return; }
+    if (ks === "end" || k === "G") { this.setBlockCursor(b.id, Math.max(0, vis.length - 1), cx); return; }
+
+    if (k === "g") {
+      if (this.blockG && Date.now() - this.blockG < 700) {
+        this.blockG = 0;
+        this.setBlockCursor(b.id, 0, cx);
+      } else {
+        this.blockG = Date.now();
+        cx.notify();
+      }
+      return;
+    }
+
+    if (k === "K") { this.stepFocusedBlock(-1, cx); return; }
+    if (k === "J") { this.stepFocusedBlock(1, cx); return; }
+    if (k === "i" || k === "q") { this.exitBlockMode(cx); return; }
+    if (k === "/") { this.openBlockFilter(b.id, cx); return; }
+    if (k === "c") {
+      if (this.blockFilter[b.id]) {
+        delete this.blockFilter[b.id];
+        delete this.blockScroll[b.id];
+        this.clampBlockCursor(b.id, true);
+        this.flashBlock(b.id, "filter cleared", cx);
+      }
+      return;
+    }
+
+    if (k === " " || ks === "space") {
+      if (!vis.length) return;
+      const cur = Math.max(0, Math.min(vis.length - 1, this.blockCursor[b.id] ?? (vis.length - 1)));
+      const origIdx = vis[cur].origIdx;
+      const set = this.blockMarks[b.id] ?? new Set();
+      if (set.has(origIdx)) set.delete(origIdx);
+      else set.add(origIdx);
+      if (set.size > 0) this.blockMarks[b.id] = set;
+      else delete this.blockMarks[b.id];
+      this.blockVisual = null;
+      this.moveBlockCursor(b.id, 1, cx);
+      return;
+    }
+
+    if (k === "v") {
+      if (!vis.length) return;
+      const cur = Math.max(0, Math.min(vis.length - 1, this.blockCursor[b.id] ?? (vis.length - 1)));
+      if (this.blockVisual && this.blockVisual.blockId === b.id) {
+        this.blockVisual = null;
+      } else {
+        this.blockVisual = { blockId: b.id, anchor: cur };
+      }
+      cx.notify();
+      return;
+    }
+
+    if (k === "y") {
+      const picked = this.selectedBlockLines(b, vis);
+      if (!picked.length) return;
+      const text = picked.map(it => linePlainText(it.line)).join("\n");
+      this.copyText(text, cx);
+      this.blockVisual = null;
+      delete this.blockMarks[b.id];
+      this.flashBlock(b.id, picked.length === 1 ? "yanked 1 line" : `yanked ${picked.length} lines`, cx);
+      return;
+    }
+
+    if (k === "Y") {
+      this.copyBlock(b, cx);
+      this.flashBlock(b.id, "copied block", cx);
+      return;
+    }
+
+    if (k === "r") {
+      this.pushUndo();
+      this.input = String(b.cmd ?? "");
+      this.cursor = this.input.length;
+      this.upIdx = -1;
+      this.exitBlockMode(cx);
+      return;
+    }
+
+    if (k === "e") {
+      this.openBlockInEditor(b, cx);
+      return;
+    }
   }
 
   onScrollbarMove(e, cx) {
@@ -2023,25 +2607,64 @@ export default class CometTerm extends View {
     return out;
   }
 
-  renderAnsi(b, m, innerScroll, viewH, hasInnerSb) {
-    const lines = b.body?.lines ?? [];
-    if (!lines.length) {
+  renderAnsi(b, m, innerScroll, viewH, hasInnerSb, visInfo, isFocused, c) {
+    const items = visInfo.items;
+    const rawCount = visInfo.total;
+    if (!items.length) {
+      const emptyMsg = b.running
+        ? "running..."
+        : (rawCount > 0 && (this.blockFilter[b.id] || this.filterEdit?.blockId === b.id))
+          ? `no lines match /${this.filterEdit?.blockId === b.id ? this.filterEdit.query : this.blockFilter[b.id]}/`
+          : "(no output)";
       return [
         h_flex().w_full().h(m.rowH + 4).px(10).items_center().rounded(6).bg(BG).border(1).border_color(HEADER_LINE)
-          .child(div().text_size(m.bodyFs).text_color(DIM).child(b.running ? "running..." : "(no output)"))
+          .child(div().text_size(m.bodyFs).text_color(DIM).child(emptyMsg))
       ];
     }
     const step = m.lineH + 2;
     const pad = 8;
     const rightPad = hasInnerSb ? 18 : pad;
     const first = Math.max(0, Math.floor((innerScroll - pad) / step) - 1);
-    const last = Math.min(lines.length, Math.ceil((innerScroll + viewH) / step) + 1);
+    const last = Math.min(items.length, Math.ceil((innerScroll + viewH) / step) + 1);
+    const cur = isFocused
+      ? Math.max(0, Math.min(items.length - 1, this.blockCursor[b.id] ?? (items.length - 1)))
+      : -1;
+    const visSel = (isFocused && this.blockVisual && this.blockVisual.blockId === b.id)
+      ? [Math.min(this.blockVisual.anchor, cur), Math.max(this.blockVisual.anchor, cur)]
+      : null;
+    const marks = this.blockMarks[b.id] ?? null;
+
     const els = [];
     for (let i = first; i < last; i++) {
-      const line = lines[i];
+      const { line, origIdx } = items[i];
+      const isCur = isFocused && i === cur;
+      const isVis = Boolean(visSel && i >= visSel[0] && i <= visSel[1]);
+      const isMark = Boolean(marks && marks.has(origIdx));
+      const rowBg = isCur
+        ? alpha(c, 0.22)
+        : (isVis || isMark)
+          ? alpha(AMBER, 0.16)
+          : null;
+      const barCol = isCur ? c : ((isVis || isMark) ? AMBER : null);
       els.push(
-        h_flex().id(`ct-al-${b.id}-${i}`).absolute().left(pad).right(rightPad).top(pad + i * step - innerScroll)
-          .h(m.lineH).whitespace_nowrap().overflow_hidden().items_center()
+        h_flex().id(`ct-al-${b.id}-${i}`).absolute().left(pad - 4).right(rightPad - 4).top(pad + i * step - innerScroll)
+          .h(m.lineH + 2).px(4).rounded(3).whitespace_nowrap().overflow_hidden().items_center().cursor_pointer()
+          .when(Boolean(rowBg), el => el.bg(rowBg))
+          .when(!rowBg, el => el.hover(st => st.bg(alpha(WHITE, 0.04))))
+          .on_click((e, cx) => {
+            cx.stop_propagation();
+            if (e?.modifiers?.shift && this.focusedBlockId === b.id) {
+              const prev = Math.max(0, Math.min(items.length - 1, this.blockCursor[b.id] ?? i));
+              this.blockVisual = { blockId: b.id, anchor: prev };
+              this.blockCursor[b.id] = i;
+              this.ensureLineVisible(b.id);
+              this.handle.focus();
+              cx.notify();
+              return;
+            }
+            this.enterBlockMode(b.id, cx, i);
+          })
+          .when(Boolean(barCol), el => el.child(div().absolute().left(0).top(1).bottom(1).w(2.5).rounded(1).bg(barCol)))
           .children((line.spans ?? []).map(sp =>
             div().flex_none().text_size(m.bodyFs).font_weight(sp.bold ? 700 : 400)
               .text_color(sp.fg ? col(sp.fg) : (sp.dim ? DIM : FG))
@@ -2068,6 +2691,10 @@ export default class CometTerm extends View {
     const b = it.b;
     const c = col(b.accent);
     const isFocused = this.focusedBlockId === b.id;
+    const visInfo = it.visInfo ?? this.blockVisibleLines(b);
+    const isFiltering = Boolean(this.filterEdit && this.filterEdit.blockId === b.id);
+    const activeFilter = isFiltering ? this.filterEdit.query : (this.blockFilter[b.id] || "");
+    const hasFilterBar = isFiltering || Boolean(activeFilter);
 
     const maxInner = Math.max(0, it.contentH - it.bodyH);
     // Default to tail-follow (0 = pinned to bottom/last line); >0 = scrolled up by N px
@@ -2078,7 +2705,12 @@ export default class CometTerm extends View {
 
     const exitLabel = b.running ? "running" : String(b.exit_code ?? 0);
     const exitColor = b.running ? c : ((b.exit_code === 0 || b.exit_code == null) ? GREEN : RED);
-    const bodyKids = this.renderAnsi(b, m, innerScroll, it.bodyH, maxInner > 0);
+    const bodyKids = this.renderAnsi(b, m, innerScroll, it.bodyH, maxInner > 0, visInfo, isFocused, c);
+    const markCount = this.blockMarks[b.id]?.size || 0;
+    const isVisual = Boolean(isFocused && this.blockVisual && this.blockVisual.blockId === b.id);
+    const flash = (this.blockFlash && this.blockFlash.blockId === b.id && Date.now() < this.blockFlash.until)
+      ? this.blockFlash.text
+      : null;
 
     let innerSb = null;
     if (maxInner > 0) {
@@ -2124,9 +2756,42 @@ export default class CometTerm extends View {
     }
 
     const refusals = this.renderRefusals(b, m);
+    let filterBarEl = null;
+    if (hasFilterBar) {
+      const qPre = isFiltering ? this.filterEdit.query.slice(0, this.filterEdit.at) : activeFilter;
+      const qPost = isFiltering ? this.filterEdit.query.slice(this.filterEdit.at) : "";
+      const hasErr = Boolean(visInfo.error);
+      const countText = hasErr
+        ? "invalid regex"
+        : `${visInfo.items.length}/${visInfo.total} lines`;
+      filterBarEl = h_flex().id(`ct-flt-${b.id}`).w_full().h(m.rowH + 4).px(8).gap(8).rounded(6).items_center().flex_none()
+        .bg(BG).border(1).border_color(hasErr ? alpha(RED, 0.85) : (isFiltering ? alpha(AMBER, 0.85) : alpha(c, 0.45)))
+        .on_click((_e, cx) => { cx.stop_propagation(); this.openBlockFilter(b.id, cx); })
+        .child(div().flex_none().text_size(m.metaFs).font_weight(700).text_color(hasErr ? RED : AMBER).child("/"))
+        .child(
+          h_flex().flex_1().min_w(0).items_center().whitespace_nowrap().overflow_hidden().text_size(m.bodyFs)
+            .child(div().text_color(WHITE).child(qPre))
+            .when(isFiltering, el => el.child(div().w(2).h(Math.round(m.bodyFs * 1.15)).bg(AMBER)))
+            .child(div().text_color(WHITE).child(qPost))
+            .when(isFiltering && !activeFilter, el => el.child(div().pl(4).text_color(DIM).child("regex filter...")))
+        )
+        .child(div().flex_none().text_size(m.metaFs).text_color(hasErr ? RED : MUTED).child(countText))
+        .child(pill(`ct-fltc-${b.id}`, "×", MUTED, m, (_e, cx) => {
+          cx.stop_propagation();
+          delete this.blockFilter[b.id];
+          delete this.blockScroll[b.id];
+          if (this.filterEdit?.blockId === b.id) this.filterEdit = null;
+          this.clampBlockCursor(b.id, true);
+          cx.notify();
+        }));
+    }
 
     const bodyBox = div().id(`ct-bdy-${b.id}`).relative().w_full().h(it.bodyH).overflow_hidden()
-      .when((b.body?.lines?.length || 0) > 0, el => el.rounded(6).bg(BG).border(1).border_color(isFocused ? alpha(c, 0.42) : HEADER_LINE))
+      .when(visInfo.items.length > 0, el => el.rounded(6).bg(BG).border(1).border_color(isFocused ? alpha(c, 0.55) : HEADER_LINE))
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation();
+        this.openBlockFilter(b.id, cx);
+      })
       .on_scroll_wheel((e, cx) => {
         if (!isFocused || maxInner <= 0) return;
         // Strictly trap wheel scrolling inside the focused block (never leak to outer view)
@@ -2149,21 +2814,28 @@ export default class CometTerm extends View {
       .rounded(10).overflow_hidden().bg(mix(CARD_BG, c, isFocused ? 0.095 : 0.048))
       .border(isFocused ? 1.8 : 1.3).border_color(alpha(c, (isFocused || b.running) ? 0.96 : 0.56))
       .cursor_pointer()
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation();
+        this.openBlockFilter(b.id, cx);
+      })
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        this.focusedBlockId = isFocused ? null : b.id;
-        this.handle.focus();
-        cx.notify();
+        if (isFocused) this.exitBlockMode(cx);
+        else this.enterBlockMode(b.id, cx);
       })
       .child(div().absolute().left(0).top(8).bottom(8).w(isFocused ? 4 : 3).rounded(2).bg(alpha(c, isFocused ? 1.0 : 0.85)))
       .child(
         v_flex().size_full()
           .child(
-            h_flex().w_full().h(m.headerH).pl(14).pr(12).gap(8).items_center().flex_none().overflow_hidden()
+            h_flex().id(`ct-hdr-${b.id}`).w_full().h(m.headerH).pl(14).pr(12).gap(8).items_center().flex_none().overflow_hidden()
               .border_b(1).border_color(isFocused ? alpha(c, 0.35) : HEADER_LINE)
               .child(div().flex_none().text_size(m.fs).font_weight(700).text_color(c).child("$"))
               .child(div().flex_1().min_w(0).truncate().text_size(m.fs).font_weight(700).text_color(FG).child(String(b.cmd ?? "").replace(/\n+/g, " \u21b5 ")))
-              .when(isFocused && maxInner > 0, el => el.child(pill(`ct-foc-${b.id}`, "SCROLL", c, m)))
+              .when(Boolean(flash), el => el.child(pill(`ct-fl-${b.id}`, flash, GREEN, m)))
+              .when(Boolean(b.spool_path), el => el.child(pill(`ct-sp-${b.id}`, `spooled ${formatBytes(b.total_bytes)} · e`, AMBER, m, (_e, cx) => { cx.stop_propagation(); this.openBlockInEditor(b, cx); })))
+              .when(isVisual, el => el.child(pill(`ct-vis-${b.id}`, "VISUAL", AMBER, m)))
+              .when(!isVisual && markCount > 0, el => el.child(pill(`ct-mk-${b.id}`, `${markCount} marked`, AMBER, m)))
+              .when(isFocused && !isVisual && markCount === 0, el => el.child(pill(`ct-foc-${b.id}`, visInfo.items.length > 0 ? `L${(this.blockCursor[b.id] ?? (visInfo.items.length - 1)) + 1}/${visInfo.items.length}` : "BLOCK", c, m)))
               .when(b.running, el => el.child(pill(`ct-stop-${b.id}`, "■ Stop", RED, m, (_e, cx) => { cx.stop_propagation(); this.stopBlock(b); })))
               .when(!b.running, el => {
                 const done = this.copiedId === b.id;
@@ -2181,6 +2853,7 @@ export default class CometTerm extends View {
           .child(
             v_flex().w_full().flex_1().min_h(0).p(8).gap(6).overflow_hidden()
               .when(Boolean(refusals), el => el.child(refusals))
+              .when(Boolean(filterBarEl), el => el.child(filterBarEl))
               .child(bodyBox)
           )
       );
@@ -2455,7 +3128,7 @@ export default class CometTerm extends View {
       .h(boxH).px(14).py(8).gap(4).rounded(9)
       .bg(HEADER_BG).border(1.4).border_color(borderCol)
       .cursor_text()
-      .on_click((_e, cx) => { cx.stop_propagation(); this.focusedBlockId = null; this.handle.focus(); cx.notify(); })
+      .on_click((_e, cx) => { cx.stop_propagation(); this.exitBlockMode(cx); })
       .on_scroll_wheel((e, cx) => {
         if (!isMulti || maxLineOff <= 0) return;
         cx.stop_propagation();
@@ -2519,11 +3192,16 @@ export default class CometTerm extends View {
         : 0;
     const maxBodyH = Math.max(110, Math.round((stageH - overlayH) * 0.56));
 
-    const measured = blocks.map(b => measureBlock(b, m, maxBodyH));
+    const visInfos = blocks.map(b => this.blockVisibleLines(b));
+    const measured = blocks.map((b, i) => {
+      const hasFlt = (this.filterEdit?.blockId === b.id) || Boolean(this.blockFilter[b.id]);
+      return measureBlock(b, m, maxBodyH, visInfos[i].items.length, hasFlt);
+    });
     const totalH = measured.reduce((acc, x) => acc + x.totalH + BLOCK_GAP, 14);
     const viewH = Math.max(80, stageH - 14 - overlayH);
     this.maxScroll = Math.max(0, totalH - viewH);
     this.scrollY = Math.max(0, Math.min(this.maxScroll, this.scrollY));
+    this._lastLayout = { stageH, overlayH, viewH, measured, blocks };
 
     const placed = [];
     if (!isHud && blocks.length > 0) {
@@ -2532,7 +3210,7 @@ export default class CometTerm extends View {
         const ms = measured[i];
         const by = curY - ms.totalH;
         if (by + ms.totalH > -10 && by < stageH - overlayH + 10) {
-          placed.unshift({ b: blocks[i], y: by, h: ms.totalH, bodyH: ms.bodyH, contentH: ms.contentH });
+          placed.unshift({ b: blocks[i], visInfo: visInfos[i], y: by, h: ms.totalH, bodyH: ms.bodyH, contentH: ms.contentH });
         }
         curY = by - BLOCK_GAP;
       }
@@ -2596,7 +3274,6 @@ export default class CometTerm extends View {
       .on_action("comet_term.tab", (_e, cx) => this.onTab(1, cx))
       .on_action("comet_term.shift_tab", (_e, cx) => this.onTab(-1, cx))
       .on_key_down((e, cx) => this.onKey(e, cx))
-      .on_click((_e, cx) => { this.focusedBlockId = null; this.handle.focus(); cx.notify(); })
       .when(Boolean(this.sbDrag), el => el
         .on_window_mouse_move((e, cx) => this.onScrollbarMove(e, cx))
         .on_window_mouse_up("left", (_e, cx) => this.endScrollbarDrag(cx))
@@ -2620,6 +3297,7 @@ export default class CometTerm extends View {
       .child(statusBar)
       .child(
         div().id("ct-stage").relative().w_full().flex_1().min_h(0).overflow_hidden()
+          .on_click((_e, cx) => { this.exitBlockMode(cx); })
           .children(this.dotGrid(stageW, stageH))
           .when(isHud, el => el.child(
             div().absolute().left(BLOCK_PAD_L).right(BLOCK_PAD_R).top(14).bottom(14)

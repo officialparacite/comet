@@ -14,7 +14,9 @@ pub const VIEW_LEASE: Duration = Duration::from_secs(6);
 
 pub const MAX_TERMINALS: usize = 64;
 pub const MAX_BLOCKS_PER_TERM: usize = 80;
-pub const MAX_OUTPUT_BYTES: usize = 256 * 1024;
+pub const MAX_OUTPUT_BYTES: usize = 512 * 1024;
+pub const MAX_SPOOL_BYTES: usize = 64 * 1024 * 1024;
+pub const MAX_RENDER_LINES: usize = 1000;
 pub const MAX_ITEMS_PER_BLOCK: usize = 32;
 pub const MAX_VISIBLE_BLOCKS: usize = 32;
 
@@ -96,6 +98,9 @@ pub struct TermBlock {
     pub exit_code: Option<i32>,
     pub signal: Option<i32>,
     pub output: Vec<u8>,
+    pub total_bytes: usize,
+    pub spool_path: Option<std::path::PathBuf>,
+    pub spool_bytes: usize,
     pub truncated: bool,
     pub accent: &'static str,
     pub procs: Vec<BlockProc>,
@@ -163,6 +168,9 @@ pub struct BlockView {
     pub duration_ms: i64,
     pub tab: String,
     pub truncated: bool,
+    pub total_bytes: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spool_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub primary_pid: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -235,6 +243,83 @@ pub struct ViewFrame {
     pub hint: String,
 }
 
+fn spool_dir() -> std::path::PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|v| !v.is_empty())
+        .map(|v| std::path::PathBuf::from(v).join("comet-shell").join("spool"))
+        .unwrap_or_else(|| std::env::temp_dir().join("comet-shell-spool"))
+}
+
+fn remove_spool(b: &TermBlock) {
+    if let Some(p) = &b.spool_path {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
+fn append_spool(b: &mut TermBlock, data: &[u8]) {
+    if b.spool_bytes >= MAX_SPOOL_BYTES || data.is_empty() {
+        return;
+    }
+    let path = match &b.spool_path {
+        Some(p) => p.clone(),
+        None => {
+            let dir = spool_dir();
+            if std::fs::create_dir_all(&dir).is_err() {
+                return;
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+            }
+            let p = dir.join(format!("p{}-block-{}.log", std::process::id(), b.id));
+            let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .write(true)
+                .truncate(true)
+                .open(&p)
+            else {
+                return;
+            };
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+            }
+            use std::io::Write;
+            let init_take = b.output.len().min(MAX_SPOOL_BYTES);
+            if f.write_all(&b.output[..init_take]).is_err() {
+                let _ = std::fs::remove_file(&p);
+                return;
+            }
+            b.spool_bytes = init_take;
+            b.spool_path = Some(p.clone());
+            p
+        }
+    };
+    let room = MAX_SPOOL_BYTES.saturating_sub(b.spool_bytes);
+    let take = data.len().min(room);
+    if take == 0 {
+        return;
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(&path) {
+        use std::io::Write;
+        if f.write_all(&data[..take]).is_ok() {
+            b.spool_bytes += take;
+        }
+    }
+}
+
+impl Drop for BlocksStore {
+    fn drop(&mut self) {
+        for st in self.terms.values() {
+            for b in &st.blocks {
+                remove_spool(b);
+            }
+        }
+    }
+}
+
 impl BlocksStore {
     pub fn new() -> Self {
         Self::default()
@@ -244,7 +329,11 @@ impl BlocksStore {
         if !self.terms.contains_key(terminal) {
             if self.terms.len() >= MAX_TERMINALS {
                 if let Some(old) = self.order.pop_front() {
-                    self.terms.remove(&old);
+                    if let Some(removed) = self.terms.remove(&old) {
+                        for b in &removed.blocks {
+                            remove_spool(b);
+                        }
+                    }
                 }
             }
             self.order.push_back(terminal.to_string());
@@ -291,7 +380,9 @@ impl BlocksStore {
             prev.ended_ms = Some(at_ms);
         }
         while st.blocks.len() >= MAX_BLOCKS_PER_TERM {
-            st.blocks.pop_front();
+            if let Some(evicted) = st.blocks.pop_front() {
+                remove_spool(&evicted);
+            }
         }
         st.blocks.push_back(TermBlock {
             id,
@@ -303,6 +394,9 @@ impl BlocksStore {
             exit_code: None,
             signal: None,
             output: Vec::new(),
+            total_bytes: 0,
+            spool_path: None,
+            spool_bytes: 0,
             truncated: false,
             accent,
             procs: Vec::new(),
@@ -318,6 +412,10 @@ impl BlocksStore {
     pub fn on_chunk(&mut self, terminal: &str, data: &[u8], now_ms: i64) {
         let st = self.ensure_term(terminal, now_ms);
         let Some(b) = st.blocks.back_mut() else { return };
+        b.total_bytes = b.total_bytes.saturating_add(data.len());
+        if b.spool_path.is_some() || b.output.len().saturating_add(data.len()) > MAX_OUTPUT_BYTES {
+            append_spool(b, data);
+        }
         if b.output.len() >= MAX_OUTPUT_BYTES {
             b.truncated = true;
             // Keep rolling tail of output while streaming large builds
@@ -329,6 +427,16 @@ impl BlocksStore {
         b.output.extend_from_slice(&data[..take]);
         if take < data.len() {
             b.truncated = true;
+            // Keep the newest tail bytes in RAM even if a single chunk exceeded room
+            if data.len() >= MAX_OUTPUT_BYTES {
+                b.output.clear();
+                b.output.extend_from_slice(&data[data.len() - MAX_OUTPUT_BYTES..]);
+            } else {
+                let extra = data.len() - take;
+                let drain_n = extra.min(b.output.len());
+                b.output.drain(..drain_n);
+                b.output.extend_from_slice(&data[take..]);
+            }
         }
         st.seq += 1;
     }
@@ -342,6 +450,9 @@ impl BlocksStore {
                 b.accent = "red";
             }
             if exit_code == 0 && b.cmd.trim() == "clear" {
+                for blk in &st.blocks {
+                    remove_spool(blk);
+                }
                 st.blocks.clear();
             }
             st.seq += 1;
@@ -393,6 +504,9 @@ impl BlocksStore {
 
     pub fn clear(&mut self, terminal: &str, now_ms: i64) {
         let st = self.ensure_term(terminal, now_ms);
+        for b in &st.blocks {
+            remove_spool(b);
+        }
         st.blocks.clear();
         st.suggestions.clear();
         st.suggest_idx = None;
@@ -471,6 +585,7 @@ impl BlocksStore {
     }
 
     /// Export full stripped output of a single block for opening in `$EDITOR`.
+    /// When huge output was spooled to disk, exports the complete spooled log.
     pub fn export_block_output(&self, terminal: &str, block_id: u64) -> Option<(String, bool)> {
         let st = self.terms.get(terminal)?;
         let b = st.blocks.iter().find(|b| b.id == block_id)?;
@@ -480,8 +595,15 @@ impl BlocksStore {
         } else {
             format!("exit {}", b.exit_code.unwrap_or(0))
         };
-        let plain = crate::ansi::strip_ansi(&b.output);
-        let text = format!("$ {}\n# cwd: {} | {}\n\n{}", b.cmd, b.cwd, status, plain);
+        let spooled = b.spool_path.as_ref().and_then(|p| std::fs::read(p).ok());
+        let raw: &[u8] = spooled.as_deref().unwrap_or(&b.output);
+        let plain = crate::ansi::strip_ansi(raw);
+        let note = if b.spool_path.is_some() {
+            format!(" | full spooled log ({} bytes)", b.total_bytes)
+        } else {
+            String::new()
+        };
+        let text = format!("$ {}\n# cwd: {} | {}{}\n\n{}", b.cmd, b.cwd, status, note, plain);
         Some((text, running))
     }
 
@@ -647,7 +769,7 @@ impl BlocksStore {
             let tab = tabs.get(&b.id).map(String::as_str).unwrap_or("visual");
             let running = b.ended_ms.is_none();
             let duration_ms = b.ended_ms.unwrap_or(now_ms).saturating_sub(b.started_ms);
-            let max_lines = 400;
+            let max_lines = MAX_RENDER_LINES;
             let body = build_body(&b.cmd, &b.cwd, &b.output, tab, max_lines);
             let prim = b.procs.iter().find(|p| p.running).or_else(|| b.procs.first());
             views.push(BlockView {
@@ -662,6 +784,8 @@ impl BlocksStore {
                 duration_ms,
                 tab: tab.to_string(),
                 truncated: b.truncated,
+                total_bytes: b.total_bytes,
+                spool_path: b.spool_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
                 primary_pid: prim.map(|p| p.pid),
                 primary_start_ms: prim.map(|p| p.start_ms),
                 live_state: prim.and_then(|p| p.state.clone()),
@@ -955,5 +1079,42 @@ mod tests {
         assert_eq!(store.running_cmds().len(), 1);
         store.on_done("t1", 0, 60);
         assert!(store.running_cmds().is_empty());
+    }
+
+    #[test]
+    fn huge_output_spools_to_disk_exports_full_and_cleans_up() {
+        let mut store = BlocksStore::new();
+        let (bid, _) = store.on_start("t-spool", "seq 1 60000".into(), "/tmp".into(), None, 100);
+        let first_line = b"FIRST_LINE_MARKER_0001\n";
+        store.on_chunk("t-spool", first_line, 101);
+        // Push > MAX_OUTPUT_BYTES of padding lines
+        let chunk = vec![b'x'; 64 * 1024];
+        for i in 0..10 {
+            store.on_chunk("t-spool", &chunk, 102 + i);
+            store.on_chunk("t-spool", b"\n", 102 + i);
+        }
+        let last_line = b"LAST_LINE_MARKER_9999\n";
+        store.on_chunk("t-spool", last_line, 120);
+        store.on_done("t-spool", 0, 125);
+
+        let frame = store.render_view("t-spool", false, 1200, 600, 0, &HashMap::new(), 130);
+        let bv = frame.blocks.last().unwrap();
+        assert!(bv.truncated, "expected truncated flag when output exceeds MAX_OUTPUT_BYTES");
+        assert!(bv.total_bytes > MAX_OUTPUT_BYTES);
+        let sp = bv.spool_path.as_ref().expect("expected spool_path on huge output").clone();
+        assert!(std::path::Path::new(&sp).exists(), "spool file should exist on disk");
+
+        // RAM buffer stays bounded while keeping the tail
+        assert!(store.terms["t-spool"].blocks.back().unwrap().output.len() <= MAX_OUTPUT_BYTES);
+
+        // Full export preserves BOTH the very first line and the very last line
+        let (exported, running) = store.export_block_output("t-spool", bid).unwrap();
+        assert!(!running);
+        assert!(exported.contains("FIRST_LINE_MARKER_0001"));
+        assert!(exported.contains("LAST_LINE_MARKER_9999"));
+
+        // Clearing removes the spool file cleanly
+        store.clear("t-spool", 140);
+        assert!(!std::path::Path::new(&sp).exists(), "spool file must be removed on clear");
     }
 }
