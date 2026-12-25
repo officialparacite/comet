@@ -298,6 +298,13 @@ pub fn strip_ansi_unbounded(raw: &[u8]) -> Vec<u8> {
 
 /// Parse raw terminal bytes into `(lines, truncated)`.
 pub fn parse_ansi(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, bool) {
+    let (lines, truncated, _) = parse_ansi_counted(raw, max_lines);
+    (lines, truncated)
+}
+
+/// Parse raw terminal bytes into `(lines, truncated, total_lines)` where
+/// `total_lines` is the full line count before trimming to `max_lines`.
+pub fn parse_ansi_counted(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, bool, usize) {
     let text = String::from_utf8_lossy(raw);
     let mut lines: Vec<StyledLine> = Vec::new();
     let mut cur: Vec<Span> = Vec::new();
@@ -374,12 +381,68 @@ pub fn parse_ansi(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, bool) {
         lines.pop();
     }
 
-    let truncated = lines.len() > max_lines;
+    let total_lines = lines.len();
+    let truncated = total_lines > max_lines;
     if truncated {
-        let keep_from = lines.len() - max_lines;
+        let keep_from = total_lines - max_lines;
         lines.drain(..keep_from);
     }
-    (lines, truncated)
+    (lines, truncated, total_lines)
+}
+
+/// Parse unified diff (`diff -u`) output into colored `StyledLine` entries:
+/// returns `(lines, added, removed, total_diff_lines, truncated)`.
+pub fn parse_unified_diff(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, usize, usize, usize, bool) {
+    let text = String::from_utf8_lossy(raw);
+    let mut lines: Vec<StyledLine> = Vec::new();
+    let mut added = 0usize;
+    let mut removed = 0usize;
+    let mut total = 0usize;
+    let mut in_hunk = false;
+
+    for raw_line in text.split('\n') {
+        let line = raw_line.trim_end_matches('\r');
+        if !in_hunk {
+            if line.starts_with("--- ") || line.starts_with("+++ ") || line.is_empty() {
+                continue;
+            }
+            if line.starts_with("@@ ") {
+                in_hunk = true;
+            }
+        }
+        if line.is_empty() && !in_hunk {
+            continue;
+        }
+        // Ignore trailing empty line after final '\n'
+        if line.is_empty() && total > 0 {
+            continue;
+        }
+        let (fg, bold, dim) = if line.starts_with("@@ ") {
+            (Some("#6fe3d3".to_string()), true, false)
+        } else if line.starts_with('+') {
+            added += 1;
+            (Some("#7dff9b".to_string()), false, false)
+        } else if line.starts_with('-') {
+            removed += 1;
+            (Some("#ff5f6d".to_string()), false, false)
+        } else {
+            (None, false, true)
+        };
+        total += 1;
+        if lines.len() < max_lines {
+            let expanded = line.replace('\t', "    ");
+            let disp = if expanded.chars().count() > MAX_LINE_CHARS {
+                expanded.chars().take(MAX_LINE_CHARS).collect()
+            } else {
+                expanded
+            };
+            lines.push(StyledLine {
+                spans: vec![Span { text: disp, fg, bg: None, bold, dim, italic: false }],
+            });
+        }
+    }
+    let truncated = total > max_lines;
+    (lines, added, removed, total, truncated)
 }
 
 #[cfg(test)]
@@ -463,5 +526,29 @@ mod tests {
         let u = "αβγδε".as_bytes();
         let du = safe_tail_drop_len(u, 1);
         assert!(std::str::from_utf8(&u[du..]).is_ok());
+    }
+
+    #[test]
+    fn parse_ansi_counted_reports_total_before_trim() {
+        let (lines, trunc, total) = parse_ansi_counted(b"l1\nl2\nl3\nl4\nl5\n", 3);
+        assert!(trunc);
+        assert_eq!(total, 5);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0].spans[0].text, "l3");
+        assert_eq!(lines[2].spans[0].text, "l5");
+    }
+
+    #[test]
+    fn parse_unified_diff_counts_and_colors_hunks() {
+        let diff = b"--- stage 0\n+++ stage 1\n@@ -1,3 +1,3 @@\n alpha\n-beta\n+BETA\n+extra\n gamma\n";
+        let (lines, added, removed, total, trunc) = parse_unified_diff(diff, 100);
+        assert!(!trunc);
+        assert_eq!(added, 2);
+        assert_eq!(removed, 1);
+        assert_eq!(total, 6);
+        assert_eq!(lines[0].spans[0].fg.as_deref(), Some("#6fe3d3"));
+        assert!(lines[0].spans[0].bold);
+        assert_eq!(lines[2].spans[0].fg.as_deref(), Some("#ff5f6d"));
+        assert_eq!(lines[3].spans[0].fg.as_deref(), Some("#7dff9b"));
     }
 }

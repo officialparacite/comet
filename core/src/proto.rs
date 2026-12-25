@@ -228,6 +228,14 @@ pub enum Request {
         duration_ms: i64,
         truncated: bool,
         total_bytes: usize,
+        #[serde(default)]
+        total_lines: usize,
+        #[serde(default)]
+        edited: bool,
+        #[serde(default)]
+        diff_added: usize,
+        #[serde(default)]
+        diff_removed: usize,
     },
     BlockPipeStep {
         terminal: String,
@@ -239,6 +247,16 @@ pub enum Request {
         id: u64,
         #[serde(default)]
         all: bool,
+    },
+    BlockDiffInput {
+        terminal: String,
+        id: u64,
+    },
+    BlockFullLines {
+        terminal: String,
+        id: u64,
+        #[serde(default = "ten_thousand")]
+        limit: usize,
     },
     RunningCmds,
     History {
@@ -252,6 +270,10 @@ pub enum Request {
 
 fn eighty() -> usize {
     80
+}
+
+fn ten_thousand() -> usize {
+    10_000
 }
 
 fn no(b: &bool) -> bool {

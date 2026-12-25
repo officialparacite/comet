@@ -46,6 +46,7 @@ const ICON = {
   clipboard: "mods/ram/icons/clipboard.svg",
   check: "mods/comet/icons/check.svg",
   clear: "mods/comet/icons/broom.svg",
+  expand: "mods/comet/icons/expand.svg",
   latest: "mods/comet-term/icons/latest.svg",
 };
 
@@ -519,12 +520,31 @@ function formatBytes(n) {
   return `${(v / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
+function isBlockTruncated(b) {
+  return Boolean(b && (b.spool_path || b.truncated || b.body?.truncated));
+}
+
+function blockHasEditedStage(b) {
+  const st = Number(b?.pipe_stage || 0);
+  const edited = b?.pipe_edited ?? [];
+  for (let i = 0; i < st; i++) {
+    if (edited[i]) return true;
+  }
+  return false;
+}
+
 function blockFullCmd(b) {
   const base = String(b?.cmd ?? "");
   const st = Number(b?.pipe_stage || 0);
   const cmds = b?.pipe_cmds ?? [];
+  const edited = b?.pipe_edited ?? [];
   if (st <= 0 || !cmds.length) return base;
-  return base + cmds.slice(0, st).map(c => ` | ${c}`).join("");
+  let out = base;
+  for (let i = 0; i < st && i < cmds.length; i++) {
+    if (edited[i]) break;
+    out += ` | ${cmds[i]}`;
+  }
+  return out;
 }
 
 function filterPatternToPipeCmd(pattern) {
@@ -587,6 +607,14 @@ export default class CometTerm extends View {
     this.blockCursor = {};
     this.blockMarks = {};
     this.blockFilter = {};
+    this.remoteFilter = {};
+    this.remoteFilterGen = {};
+    this.blockDiff = {};
+    this.diffGen = {};
+    this.expandedBlockId = null;
+    this.fullLines = {};
+    this.fullLinesGen = 0;
+    this.pendingFocusBlock = null;
     this.blockVisual = null;
     this.filterEdit = null;
     this.pipeEdit = null;
@@ -745,6 +773,14 @@ export default class CometTerm extends View {
     this.blockCursor = {};
     this.blockMarks = {};
     this.blockFilter = {};
+    this.remoteFilter = {};
+    this.remoteFilterGen = {};
+    this.blockDiff = {};
+    this.diffGen = {};
+    this.expandedBlockId = null;
+    this.fullLines = {};
+    this.fullLinesGen++;
+    this.pendingFocusBlock = null;
     this.blockVisual = null;
     this.filterEdit = null;
     this.pipeEdit = null;
@@ -832,9 +868,16 @@ export default class CometTerm extends View {
     this.histOpen = false;
     this.filesOpen = false;
     this.focusedBlockId = null;
+    this.expandedBlockId = null;
+    this.fullLines = {};
+    this.fullLinesGen++;
     this.blockCursor = {};
     this.blockMarks = {};
     this.blockFilter = {};
+    this.remoteFilter = {};
+    this.remoteFilterGen = {};
+    this.blockDiff = {};
+    this.diffGen = {};
     this.blockVisual = null;
     this.filterEdit = null;
     this.pipeEdit = null;
@@ -901,8 +944,10 @@ export default class CometTerm extends View {
       const fb = this.blockById(this.focusedBlockId);
       const hasFilt = Boolean(this.blockFilter[this.focusedBlockId]);
       const hasPipe = Boolean((fb?.pipe_total || 0) > 0);
+      const hasStage = Boolean((fb?.pipe_stage || 0) > 0);
+      const isExp = this.expandedBlockId === this.focusedBlockId;
       return {
-        badge: "BLOCK",
+        badge: isExp ? "BLOCK \u00b7 FULL" : "BLOCK",
         keys: [
           ["j k", "line"],
           ["g g", "first"],
@@ -911,14 +956,16 @@ export default class CometTerm extends View {
           ["/", "filter"],
           ["|", "pipe"],
           ...(hasPipe ? [["H L", "stage"], ["x", "drop stage"]] : []),
+          ...(hasStage ? [["d", "diff"]] : []),
           ...(hasFilt ? [["c", "clear filter"]] : (hasPipe ? [["c", "reset pipe"]] : [])),
+          ["f", isExp ? "exit full" : "fullscreen"],
           ["space", "mark"],
           ["v", "visual"],
           ["y", "yank"],
           ["Y", "copy all"],
           ["r", "reuse cmd"],
           ["e", "$EDITOR"],
-          ["escape", "prompt"],
+          ["escape", isExp ? "exit full" : "prompt"],
         ],
       };
     }
@@ -1197,7 +1244,7 @@ export default class CometTerm extends View {
       if (items.length === 0) this.suggestTail = "";
     }
 
-    // Prune scroll offsets, cursors, marks, filters, and focus for blocks that rolled out of view
+    // Prune scroll offsets, cursors, marks, filters, diffs, and focus for blocks that rolled out of view
     const liveIds = new Set((next.blocks ?? []).map(b => String(b.id)));
     for (const k of Object.keys(this.blockScroll)) {
       if (!liveIds.has(k)) delete this.blockScroll[k];
@@ -1210,6 +1257,25 @@ export default class CometTerm extends View {
     }
     for (const k of Object.keys(this.blockFilter)) {
       if (!liveIds.has(k)) delete this.blockFilter[k];
+    }
+    for (const k of Object.keys(this.remoteFilter)) {
+      if (!liveIds.has(k)) delete this.remoteFilter[k];
+    }
+    for (const k of Object.keys(this.remoteFilterGen)) {
+      if (!liveIds.has(k)) delete this.remoteFilterGen[k];
+    }
+    for (const k of Object.keys(this.blockDiff)) {
+      if (!liveIds.has(k)) delete this.blockDiff[k];
+    }
+    for (const k of Object.keys(this.diffGen)) {
+      if (!liveIds.has(k)) delete this.diffGen[k];
+    }
+    for (const k of Object.keys(this.fullLines)) {
+      if (!liveIds.has(k)) delete this.fullLines[k];
+    }
+    if (this.expandedBlockId != null && !liveIds.has(String(this.expandedBlockId))) {
+      this.expandedBlockId = null;
+      this.fullLines = {};
     }
     if (this.focusedBlockId != null && !liveIds.has(String(this.focusedBlockId))) {
       this.focusedBlockId = null;
@@ -1229,6 +1295,40 @@ export default class CometTerm extends View {
     this.frame = next;
     this.seq = next.seq ?? this.seq;
     this.error = null;
+
+    if (this.pendingFocusBlock && this.pendingFocusBlock.tid === tgt.terminal && liveIds.has(String(this.pendingFocusBlock.bid))) {
+      const pbid = this.pendingFocusBlock.bid;
+      this.pendingFocusBlock = null;
+      this.focusedBlockId = pbid;
+      this.clampBlockCursor(pbid, true);
+      this.ensureBlockVisible(pbid);
+      this.syncHintBar();
+    }
+
+    // Keep cached fullscreen lines, remote filters, and active diffs synced with stage changes
+    for (const b of (next.blocks ?? [])) {
+      const st = Number(b.pipe_stage || 0);
+      const fl = this.fullLines[b.id];
+      if (fl && fl.stage !== st) {
+        delete this.fullLines[b.id];
+        if (this.expandedBlockId === b.id && isBlockTruncated(b)) {
+          this.fetchFullLines(b.id, cx);
+        }
+      }
+      const rf = this.remoteFilter[b.id];
+      if (rf && !String(rf.key ?? "").startsWith(`${st}:`)) {
+        delete this.remoteFilter[b.id];
+      }
+      const bd = this.blockDiff[b.id];
+      if (bd?.active) {
+        if (st === 0) {
+          delete this.blockDiff[b.id];
+        } else if (bd.stage !== st) {
+          this.fetchBlockDiff(b.id, cx);
+        }
+      }
+    }
+
     this.syncLayout(tgt, next, cx);
     cx.notify();
   }
@@ -2040,6 +2140,8 @@ export default class CometTerm extends View {
       const bid = this.filterEdit.blockId;
       if (ks === "escape" || ks === "ctrl-[" || ks === "ctrl-c" || ks === "ctrl-g") {
         delete this.blockFilter[bid];
+        delete this.remoteFilter[bid];
+        this.remoteFilterGen[bid] = (this.remoteFilterGen[bid] || 0) + 1;
         delete this.blockScroll[bid];
         this.filterEdit = null;
         this.clampBlockCursor(bid);
@@ -2049,8 +2151,12 @@ export default class CometTerm extends View {
       if (ks === "enter" || ks === "ctrl-j" || ks === "ctrl-m") {
         const q = this.filterEdit.query;
         if (q) this.blockFilter[bid] = q;
-        else delete this.blockFilter[bid];
+        else {
+          delete this.blockFilter[bid];
+          delete this.remoteFilter[bid];
+        }
         this.filterEdit = null;
+        if (q) this.scheduleRemoteFilter(bid, q, cx, true);
         this.clampBlockCursor(bid, true);
         cx.notify();
         return;
@@ -2059,8 +2165,14 @@ export default class CometTerm extends View {
       if (got) {
         this.filterEdit.query = got.value;
         this.filterEdit.at = got.at;
-        if (got.value) this.blockFilter[bid] = got.value;
-        else delete this.blockFilter[bid];
+        if (got.value) {
+          this.blockFilter[bid] = got.value;
+          this.scheduleRemoteFilter(bid, got.value, cx, false);
+        } else {
+          delete this.blockFilter[bid];
+          delete this.remoteFilter[bid];
+          this.remoteFilterGen[bid] = (this.remoteFilterGen[bid] || 0) + 1;
+        }
         delete this.blockScroll[bid];
         this.clampBlockCursor(bid, true);
         cx.notify();
@@ -2298,15 +2410,58 @@ export default class CometTerm extends View {
   }
 
   copyBlock(b, cx) {
+    const tgt = this.currentTarget();
+    const cmdLine = blockFullCmd(b);
+    const activePat = (this.filterEdit && this.filterEdit.blockId === b.id)
+      ? this.filterEdit.query
+      : (this.blockFilter[b.id] || "");
+    const validPat = activePat && !compileBlockFilter(activePat).error ? activePat : "";
+    const inDiff = Boolean(this.blockDiff[b.id]?.active);
+    const fl = this.expandedBlockId === b.id ? this.fullLines[b.id] : null;
+    const allInMemory = inDiff || !isBlockTruncated(b) || Boolean(fl && fl.stage === (b.pipe_stage || 0) && !fl.loading && !fl.truncated);
+
+    // When output exceeds the 1,000-line viewport cap (or is spooled to disk), stream the
+    // 100% full output (and optional full regex filter) directly from Rust into wl-copy.
+    if (!allInMemory && tgt.terminal && cx?.spawn) {
+      const tid = tgt.terminal;
+      const bid = b.id;
+      const args = ["block-copy", "--terminal", tid, "--id", String(bid), "--prefix", `$ ${cmdLine}`];
+      if (validPat) args.push("--pattern", validPat);
+      cx.spawn(async c => {
+        try {
+          const r = await exec(coreBin(), args, { timeout: 10000 });
+          if (!this.alive) return;
+          if (r?.code === 0 && r.stdout?.trim()) {
+            const ans = JSON.parse(r.stdout.trim());
+            if (ans?.kind === "block_copy") {
+              this.copiedId = bid;
+              const label = validPat
+                ? `copied ${ans.lines} filtered lines`
+                : ans.truncated
+                  ? `copied ${formatBytes(ans.bytes)} (16 MiB cap)`
+                  : `copied full output (${ans.lines} lines)`;
+              this.flashBlock(bid, label, c);
+              c.timer.after(900, c2 => {
+                if (this.alive && this.copiedId === bid) {
+                  this.copiedId = null;
+                  c2.notify();
+                }
+              });
+              return;
+            }
+          }
+        } catch (_) {}
+        if (this.alive) this.flashBlock(bid, "copy failed", c);
+      });
+      return;
+    }
+
     const vis = this.blockVisibleLines(b);
     const out = vis.items.map(it => linePlainText(it.line)).join("\n");
-    const cmdLine = blockFullCmd(b);
     const payload = out ? `$ ${cmdLine}\n${out}` : `$ ${cmdLine}`;
     this.copyText(payload, cx);
     this.copiedId = b.id;
-    if (b.truncated || b.spool_path) {
-      this.flashBlock(b.id, "copied visible lines (e for full spool)", cx);
-    }
+    this.flashBlock(b.id, inDiff ? "copied diff" : "copied block", cx);
     cx.notify();
     cx.timer.after(900, c => {
       if (this.alive && this.copiedId === b.id) {
@@ -2346,6 +2501,13 @@ export default class CometTerm extends View {
         this.blockCursor = {};
         this.blockMarks = {};
         this.blockFilter = {};
+        this.remoteFilter = {};
+        this.remoteFilterGen = {};
+        this.blockDiff = {};
+        this.diffGen = {};
+        this.expandedBlockId = null;
+        this.fullLines = {};
+        this.fullLinesGen++;
         this.blockVisual = null;
         this.filterEdit = null;
         this.pipeEdit = null;
@@ -2365,12 +2527,311 @@ export default class CometTerm extends View {
     return (this.frame?.blocks ?? []).find(b => b.id === bid) ?? null;
   }
 
+  baseBlockLines(b) {
+    if (!b) return { lines: [], total: 0, isDiff: false, loading: false, error: null, fullLoaded: true };
+    const bd = this.blockDiff[b.id];
+    if (bd?.active) {
+      return {
+        lines: bd.lines ?? [],
+        total: bd.total ?? (bd.lines?.length || 0),
+        isDiff: true,
+        loading: Boolean(bd.loading),
+        error: bd.error ?? null,
+        fullLoaded: true,
+      };
+    }
+    const fl = this.expandedBlockId === b.id ? this.fullLines[b.id] : null;
+    if (fl && fl.stage === (b.pipe_stage || 0)) {
+      return {
+        lines: fl.loading ? (b.body?.lines ?? []) : (fl.lines ?? []),
+        total: fl.loading ? Math.max(b.total_lines || 0, b.body?.lines?.length || 0) : (fl.total ?? (fl.lines?.length || 0)),
+        isDiff: false,
+        loading: Boolean(fl.loading),
+        error: null,
+        fullLoaded: !fl.loading && !fl.truncated,
+      };
+    }
+    const raw = b.body?.lines ?? [];
+    return {
+      lines: raw,
+      total: Math.max(b.total_lines || 0, raw.length),
+      isDiff: false,
+      loading: false,
+      error: null,
+      fullLoaded: !isBlockTruncated(b),
+    };
+  }
+
   blockVisibleLines(b) {
-    if (!b) return { items: [], error: null, total: 0 };
+    if (!b) return { items: [], error: null, total: 0, isDiff: false, loading: false };
+    const base = this.baseBlockLines(b);
     const pat = (this.filterEdit && this.filterEdit.blockId === b.id)
       ? this.filterEdit.query
       : (this.blockFilter[b.id] || "");
-    return filterBlockLines(b.body?.lines ?? [], pat);
+    if (!pat) {
+      return {
+        items: base.lines.map((line, origIdx) => ({ line, origIdx })),
+        error: base.error,
+        total: base.total,
+        isDiff: base.isDiff,
+        loading: base.loading,
+      };
+    }
+    if (!base.isDiff && !base.fullLoaded) {
+      const lim = this.expandedBlockId === b.id ? 10000 : 1000;
+      const key = `${b.pipe_stage || 0}:${lim}:${pat}`;
+      const rf = this.remoteFilter[b.id];
+      if (rf && rf.key === key) {
+        if (rf.error) {
+          return {
+            items: base.lines.map((line, origIdx) => ({ line, origIdx })),
+            error: rf.error,
+            total: rf.total || base.total,
+            isDiff: false,
+            loading: false,
+          };
+        }
+        return {
+          items: (rf.lines ?? []).map((line, origIdx) => ({ line, origIdx })),
+          error: null,
+          total: rf.total || base.total,
+          matched: rf.matched ?? (rf.lines?.length || 0),
+          isDiff: false,
+          loading: Boolean(rf.loading),
+          remote: true,
+        };
+      }
+    }
+    const local = filterBlockLines(base.lines, pat);
+    return {
+      ...local,
+      total: base.total,
+      isDiff: base.isDiff,
+      loading: base.loading,
+    };
+  }
+
+  scheduleRemoteFilter(bid, pat, cx, immediate = false) {
+    const b = this.blockById(bid);
+    const tgt = this.currentTarget();
+    if (!b || !tgt.terminal || !cx?.spawn) return;
+    const base = this.baseBlockLines(b);
+    if (base.isDiff || base.fullLoaded) return;
+    const lim = this.expandedBlockId === bid ? 10000 : 1000;
+    const stage = Number(b.pipe_stage || 0);
+    const key = `${stage}:${lim}:${pat}`;
+    const tid = tgt.terminal;
+    const gen = (this.remoteFilterGen[bid] = (this.remoteFilterGen[bid] || 0) + 1);
+    const prev = this.remoteFilter[bid];
+    this.remoteFilter[bid] = {
+      key,
+      lines: prev?.lines ?? [],
+      matched: prev?.matched ?? 0,
+      total: prev?.total || base.total,
+      truncated: false,
+      loading: true,
+      error: null,
+    };
+    cx.spawn(async c => {
+      if (!immediate) {
+        await new Promise(r => c.timer.after(75, r));
+      }
+      if (!this.alive || gen !== this.remoteFilterGen[bid]) return;
+      try {
+        const res = await exec(
+          coreBin(),
+          ["block-filter", "--terminal", tid, "--id", String(bid), "--pattern", pat, "--limit", String(lim)],
+          { timeout: 5000 },
+        );
+        if (!this.alive || gen !== this.remoteFilterGen[bid]) return;
+        const parsed = res?.stdout?.trim() ? JSON.parse(res.stdout.trim()) : null;
+        if (res?.code === 0 && parsed?.kind === "block_filter") {
+          this.remoteFilter[bid] = {
+            key,
+            lines: parsed.lines ?? [],
+            matched: parsed.matched ?? 0,
+            total: parsed.total ?? base.total,
+            truncated: Boolean(parsed.truncated),
+            loading: false,
+            error: null,
+          };
+        } else {
+          this.remoteFilter[bid] = {
+            key,
+            lines: [],
+            matched: 0,
+            total: base.total,
+            truncated: false,
+            loading: false,
+            error: parsed?.message || "invalid regex",
+          };
+        }
+        delete this.blockScroll[bid];
+        this.clampBlockCursor(bid, true);
+        c.notify();
+      } catch (_) {
+        if (!this.alive || gen !== this.remoteFilterGen[bid]) return;
+        delete this.remoteFilter[bid];
+        c.notify();
+      }
+    });
+  }
+
+  fetchFullLines(bid, cx) {
+    const b = this.blockById(bid);
+    const tgt = this.currentTarget();
+    if (!b || !tgt.terminal || !cx?.spawn) return;
+    const tid = tgt.terminal;
+    const stage = Number(b.pipe_stage || 0);
+    const gen = ++this.fullLinesGen;
+    this.fullLines = { [bid]: { stage, lines: b.body?.lines ?? [], total: b.total_lines || 0, truncated: true, loading: true } };
+    cx.spawn(async c => {
+      try {
+        const res = await exec(coreBin(), ["block-lines", "--terminal", tid, "--id", String(bid), "--limit", "10000"], { timeout: 10000 });
+        if (!this.alive || gen !== this.fullLinesGen || this.expandedBlockId !== bid) return;
+        const parsed = res?.stdout?.trim() ? JSON.parse(res.stdout.trim()) : null;
+        if (res?.code === 0 && parsed?.kind === "block_lines") {
+          this.fullLines = {
+            [bid]: {
+              stage,
+              lines: parsed.lines ?? [],
+              total: parsed.total ?? (parsed.lines?.length || 0),
+              truncated: Boolean(parsed.truncated),
+              loading: false,
+            },
+          };
+          delete this.blockScroll[bid];
+          this.clampBlockCursor(bid, true);
+          c.notify();
+        }
+      } catch (_) {}
+    });
+  }
+
+  toggleBlockFullscreen(bid, cx) {
+    const b = this.blockById(bid);
+    if (!b) return;
+    if (this.expandedBlockId === bid) {
+      this.expandedBlockId = null;
+      this.fullLines = {};
+      this.fullLinesGen++;
+      delete this.blockScroll[bid];
+      this.clampBlockCursor(bid);
+      this.ensureBlockVisible(bid);
+      this.handle.focus();
+      cx?.notify?.();
+      return;
+    }
+    this.focusedBlockId = bid;
+    this.expandedBlockId = bid;
+    this.blockVisual = null;
+    this.blockG = 0;
+    if (this.blockDiff[bid]?.active) {
+      if ((this.blockDiff[bid].limit || 1000) < 10000) {
+        this.fetchBlockDiff(bid, cx);
+      }
+    } else if (isBlockTruncated(b)) {
+      this.fetchFullLines(bid, cx);
+    }
+    this.clampBlockCursor(bid, typeof this.blockCursor[bid] !== "number");
+    this.handle.focus();
+    cx?.notify?.();
+  }
+
+  fetchBlockDiff(bid, cx) {
+    const b = this.blockById(bid);
+    const tgt = this.currentTarget();
+    if (!b || !tgt.terminal || !cx?.spawn || !(b.pipe_stage > 0)) return;
+    const tid = tgt.terminal;
+    const stage = Number(b.pipe_stage || 0);
+    const limit = this.expandedBlockId === bid ? 10000 : 1000;
+    const gen = (this.diffGen[bid] = (this.diffGen[bid] || 0) + 1);
+    this.blockDiff[bid] = {
+      active: true,
+      stage,
+      limit,
+      loading: true,
+      lines: [],
+      added: 0,
+      removed: 0,
+      total: 0,
+      truncated: false,
+      inputCapped: false,
+      error: null,
+    };
+    cx.notify();
+    cx.spawn(async c => {
+      try {
+        const res = await exec(coreBin(), ["block-diff", "--terminal", tid, "--id", String(bid), "--limit", String(limit)], { timeout: 6000 });
+        if (!this.alive || gen !== this.diffGen[bid] || !this.blockDiff[bid]?.active) return;
+        const parsed = res?.stdout?.trim() ? JSON.parse(res.stdout.trim()) : null;
+        if (res?.code === 0 && parsed?.kind === "block_diff") {
+          this.blockDiff[bid] = {
+            active: true,
+            stage,
+            limit,
+            loading: false,
+            lines: parsed.lines ?? [],
+            added: parsed.added ?? 0,
+            removed: parsed.removed ?? 0,
+            total: parsed.total ?? (parsed.lines?.length || 0),
+            truncated: Boolean(parsed.truncated),
+            inputCapped: Boolean(parsed.input_capped),
+            error: null,
+          };
+          this.blockCursor[bid] = 0;
+          this.blockScroll[bid] = 1e9; // pin to top of diff
+          delete this.blockMarks[bid];
+          this.blockVisual = null;
+          c.notify();
+        } else {
+          this.blockDiff[bid] = {
+            active: true,
+            stage,
+            limit,
+            loading: false,
+            lines: [],
+            added: 0,
+            removed: 0,
+            total: 0,
+            truncated: false,
+            inputCapped: false,
+            error: parsed?.message || "diff failed",
+          };
+          c.notify();
+        }
+      } catch (err) {
+        if (!this.alive || gen !== this.diffGen[bid]) return;
+        delete this.blockDiff[bid];
+        this.flashBlock(bid, String(err?.message || "diff failed"), c);
+      }
+    });
+  }
+
+  toggleBlockDiff(bid, cx) {
+    const b = this.blockById(bid);
+    if (!b) return;
+    if (this.blockDiff[bid]?.active) {
+      delete this.blockDiff[bid];
+      this.diffGen[bid] = (this.diffGen[bid] || 0) + 1;
+      delete this.blockScroll[bid];
+      delete this.blockCursor[bid];
+      delete this.blockMarks[bid];
+      this.blockVisual = null;
+      if (this.expandedBlockId === bid && isBlockTruncated(b) && !this.fullLines[bid]) {
+        this.fetchFullLines(bid, cx);
+      }
+      this.clampBlockCursor(bid, true);
+      this.handle.focus();
+      cx?.notify?.();
+      return;
+    }
+    if (!(b.pipe_stage > 0)) {
+      this.flashBlock(bid, "step to a stage (L) to view diff", cx);
+      return;
+    }
+    this.focusedBlockId = bid;
+    this.fetchBlockDiff(bid, cx);
   }
 
   flashBlock(bid, text, cx) {
@@ -2475,6 +2936,7 @@ export default class CometTerm extends View {
     this.blockG = 0;
     this.viMode = "insert";
     this.viOp = null;
+    this.pendingFocusBlock = null;
     this.focusedBlockId = bid;
     const vis = this.blockVisibleLines(b).items;
     if (lineIdx !== null && vis.length > 0) {
@@ -2490,6 +2952,10 @@ export default class CometTerm extends View {
 
   exitBlockMode(cx) {
     this.focusedBlockId = null;
+    this.expandedBlockId = null;
+    this.fullLines = {};
+    this.fullLinesGen++;
+    this.pendingFocusBlock = null;
     this.blockVisual = null;
     this.filterEdit = null;
     this.pipeEdit = null;
@@ -2598,6 +3064,9 @@ export default class CometTerm extends View {
       if (pushed) {
         this.pipeEdit = null;
         delete this.blockFilter[bid];
+        delete this.remoteFilter[bid];
+        delete this.blockDiff[bid];
+        delete this.fullLines[bid];
         delete this.blockScroll[bid];
         delete this.blockCursor[bid];
         delete this.blockMarks[bid];
@@ -2625,10 +3094,16 @@ export default class CometTerm extends View {
     const next = Math.max(0, Math.min(b.pipe_total, (b.pipe_stage || 0) + delta));
     if (next === (b.pipe_stage || 0)) return;
     delete this.blockFilter[bid];
+    delete this.remoteFilter[bid];
+    delete this.fullLines[bid];
     delete this.blockScroll[bid];
     delete this.blockCursor[bid];
     delete this.blockMarks[bid];
     this.blockVisual = null;
+    if (this.blockDiff[bid]?.active) {
+      if (next === 0) delete this.blockDiff[bid];
+      else this.blockDiff[bid].stage = -1;
+    }
     exec(coreBin(), ["block-pipe-step", "--terminal", tgt.terminal, "--id", String(bid), "--delta", String(delta)], { timeout: 2500 })
       .then(() => this.nudge())
       .catch(() => {});
@@ -2642,6 +3117,9 @@ export default class CometTerm extends View {
     if (!all && !(b.pipe_stage > 0)) return;
     const tid = tgt.terminal;
     delete this.blockFilter[bid];
+    delete this.remoteFilter[bid];
+    delete this.blockDiff[bid];
+    delete this.fullLines[bid];
     delete this.blockScroll[bid];
     delete this.blockCursor[bid];
     delete this.blockMarks[bid];
@@ -2693,7 +3171,17 @@ export default class CometTerm extends View {
       return;
     }
     const clamped = Math.max(0, nextIdx);
-    this.enterBlockMode(blocks[clamped].id, cx);
+    const nextBlock = blocks[clamped];
+    const keepExpanded = this.expandedBlockId != null;
+    this.enterBlockMode(nextBlock.id, cx);
+    if (keepExpanded) {
+      this.expandedBlockId = nextBlock.id;
+      this.fullLines = {};
+      if (isBlockTruncated(nextBlock) && !this.blockDiff[nextBlock.id]?.active) {
+        this.fetchFullLines(nextBlock.id, cx);
+      }
+      cx?.notify?.();
+    }
   }
 
   moveBlockCursor(bid, delta, cx) {
@@ -2739,10 +3227,12 @@ export default class CometTerm extends View {
     const originTabId = tgt.tab;
     const space = tgt.space;
     const cwd = b.cwd || this.frame?.cwd || tgt.cwd || home() || ".";
+    const bid = b.id;
+    const readOnly = Boolean(b.running);
     this.blockEditSeq++;
-    this.flashBlock(b.id, "opening in $EDITOR...", cx);
+    this.flashBlock(bid, "opening in $EDITOR...", cx);
     cx.spawn(async c => {
-      const res = await exec(coreBin(), ["block-output", "--terminal", originTid, "--id", String(b.id)], { timeout: 10000 }).catch(() => null);
+      const res = await exec(coreBin(), ["block-output", "--terminal", originTid, "--id", String(bid)], { timeout: 10000 }).catch(() => null);
       if (!this.alive || res?.code !== 0 || !res.stdout?.trim()) return;
       let path = null;
       try {
@@ -2750,16 +3240,17 @@ export default class CometTerm extends View {
         path = parsed?.path || null;
       } catch (_) {}
       if (!path) return;
+      const origFile = `${path}.orig`;
       const doneFile = `${path}.done`;
       try {
         run("tab.new", {
           ...(space ? { space } : {}),
           name: `output: ${String(b.cmd ?? "").replace(/\s+/g, " ").slice(0, 22)}`,
           folder: cwd,
-          argv: ["exec", "sh", "-c", 'trap \'touch "$2"; rm -f "$1"\' EXIT; ${VISUAL:-${EDITOR:-nvim}} "$1"', "_", path, doneFile],
+          argv: ["exec", "sh", "-c", 'cp -f -- "$1" "$2" && trap \'touch "$3"\' EXIT; ${VISUAL:-${EDITOR:-nvim}} "$1"', "_", path, origFile, doneFile],
         });
       } catch (_) {
-        exec("rm", ["-f", path, doneFile], { timeout: 1000 }).catch(() => {});
+        exec("rm", ["-f", path, origFile, doneFile], { timeout: 1000 }).catch(() => {});
         return;
       }
       const deadline = Date.now() + 30 * 60 * 1000;
@@ -2769,16 +3260,50 @@ export default class CometTerm extends View {
         if (!this.alive) break;
         const chk = await exec("sh", ["-c", 'if [ -f "$1" ]; then rm -f "$1"; exit 0; fi; exit 1', "_", doneFile], { timeout: 1500 }).catch(() => null);
         if (chk?.code === 0) {
+          if (!readOnly) {
+            const ep = await exec(
+              coreBin(),
+              ["block-edit-push", "--terminal", originTid, "--id", String(bid), "--orig", origFile, "--edited", path],
+              { timeout: 10000 },
+            ).catch(() => null);
+            let ans = null;
+            try { ans = JSON.parse(String(ep?.stdout ?? "").trim()); } catch (_) {}
+            if (ans?.changed && ans?.kind === "pipe_stage") {
+              delete this.blockFilter[bid];
+              delete this.remoteFilter[bid];
+              delete this.blockDiff[bid];
+              delete this.fullLines[bid];
+              delete this.blockScroll[bid];
+              delete this.blockCursor[bid];
+              delete this.blockMarks[bid];
+              this.blockVisual = null;
+              this.nudge();
+              const add = ans.added ?? 0, rem = ans.removed ?? 0;
+              this.flashBlock(bid, `saved edit (+${add} -${rem}) · ${ans.stage}/${ans.total}`, c);
+            }
+          } else {
+            exec("rm", ["-f", path, origFile], { timeout: 1000 }).catch(() => {});
+          }
+          this.pendingFocusBlock = { tid: originTid, bid };
           if (originTabId) {
             try { run("tab.select", { id: originTabId }); } catch (_) {}
           }
+          this.checkTarget(c);
+          if (this.lastTerm === originTid && this.frame?.blocks?.some(b => b.id === bid)) {
+            this.pendingFocusBlock = null;
+            this.focusedBlockId = bid;
+            this.clampBlockCursor(bid, true);
+            this.ensureBlockVisible(bid);
+            this.syncHintBar();
+          }
+          this.nudge();
           this.handle.focus();
           c.notify();
           return;
         }
         if (!panes().some(p => p.terminal === originTid)) break;
       }
-      exec("rm", ["-f", doneFile], { timeout: 1000 }).catch(() => {});
+      exec("rm", ["-f", path, origFile, doneFile], { timeout: 1000 }).catch(() => {});
     });
   }
 
@@ -2807,9 +3332,19 @@ export default class CometTerm extends View {
       }
       if (this.blockFilter[b.id]) {
         delete this.blockFilter[b.id];
+        delete this.remoteFilter[b.id];
+        this.remoteFilterGen[b.id] = (this.remoteFilterGen[b.id] || 0) + 1;
         delete this.blockScroll[b.id];
         this.clampBlockCursor(b.id, true);
         cx.notify();
+        return;
+      }
+      if (this.blockDiff[b.id]?.active) {
+        this.toggleBlockDiff(b.id, cx);
+        return;
+      }
+      if (this.expandedBlockId != null) {
+        this.toggleBlockFullscreen(this.expandedBlockId, cx);
         return;
       }
       this.exitBlockMode(cx);
@@ -2869,6 +3404,8 @@ export default class CometTerm extends View {
     if (k === "J") { this.stepFocusedBlock(1, cx); return; }
     if (k === "H") { this.stepBlockPipe(b.id, -1, cx); return; }
     if (k === "L") { this.stepBlockPipe(b.id, 1, cx); return; }
+    if (k === "d") { this.toggleBlockDiff(b.id, cx); return; }
+    if (k === "f") { this.toggleBlockFullscreen(b.id, cx); return; }
     if (k === "i" || k === "q") { this.exitBlockMode(cx); return; }
     if (k === "/") { this.openBlockFilter(b.id, cx); return; }
     if (k === "|") { this.openBlockPipe(b.id, cx); return; }
@@ -2879,6 +3416,8 @@ export default class CometTerm extends View {
     if (k === "c") {
       if (this.blockFilter[b.id]) {
         delete this.blockFilter[b.id];
+        delete this.remoteFilter[b.id];
+        this.remoteFilterGen[b.id] = (this.remoteFilterGen[b.id] || 0) + 1;
         delete this.blockScroll[b.id];
         this.clampBlockCursor(b.id, true);
         this.flashBlock(b.id, "filter cleared", cx);
@@ -2927,16 +3466,17 @@ export default class CometTerm extends View {
 
     if (k === "Y") {
       this.copyBlock(b, cx);
-      this.flashBlock(b.id, "copied block", cx);
       return;
     }
 
     if (k === "r") {
+      const hadEdit = blockHasEditedStage(b);
       this.pushUndo();
       this.input = blockFullCmd(b);
       this.cursor = this.input.length;
       this.upIdx = -1;
       this.exitBlockMode(cx);
+      if (hadEdit) this.flashBlock(b.id, "reused base cmd (edits omitted)", cx);
       return;
     }
 
@@ -3031,9 +3571,13 @@ export default class CometTerm extends View {
     if (!items.length) {
       const emptyMsg = b.running
         ? "running..."
-        : (rawCount > 0 && (this.blockFilter[b.id] || this.filterEdit?.blockId === b.id))
-          ? `no lines match /${this.filterEdit?.blockId === b.id ? this.filterEdit.query : this.blockFilter[b.id]}/`
-          : "(no output)";
+        : visInfo.loading
+          ? (visInfo.isDiff ? "computing diff..." : "searching full output...")
+          : visInfo.isDiff
+            ? (visInfo.error ? `diff error: ${visInfo.error}` : "(no differences from previous stage)")
+            : (rawCount > 0 && (this.blockFilter[b.id] || this.filterEdit?.blockId === b.id))
+              ? `no lines match /${this.filterEdit?.blockId === b.id ? this.filterEdit.query : this.blockFilter[b.id]}/`
+              : "(no output)";
       return [
         h_flex().w_full().h(m.rowH + 4).px(10).items_center().rounded(6).bg(BG).border(1).border_color(HEADER_LINE)
           .child(div().text_size(m.bodyFs).text_color(DIM).child(emptyMsg))
@@ -3058,11 +3602,17 @@ export default class CometTerm extends View {
       const isCur = isFocused && i === cur;
       const isVis = Boolean(visSel && i >= visSel[0] && i <= visSel[1]);
       const isMark = Boolean(marks && marks.has(origIdx));
+      let diffBg = null;
+      if (visInfo.isDiff) {
+        const firstCh = line.spans?.[0]?.text?.[0];
+        if (firstCh === "+") diffBg = alpha(GREEN, 0.08);
+        else if (firstCh === "-") diffBg = alpha(RED, 0.09);
+      }
       const rowBg = isCur
         ? alpha(c, 0.22)
         : (isVis || isMark)
           ? alpha(AMBER, 0.16)
-          : null;
+          : diffBg;
       const barCol = isCur ? c : ((isVis || isMark) ? AMBER : null);
       els.push(
         h_flex().id(`ct-al-${b.id}-${i}`).absolute().left(pad - 4).right(rightPad - 4).top(pad + i * step - innerScroll)
@@ -3183,9 +3733,12 @@ export default class CometTerm extends View {
       const qPre = isFiltering ? this.filterEdit.query.slice(0, this.filterEdit.at) : activeFilter;
       const qPost = isFiltering ? this.filterEdit.query.slice(this.filterEdit.at) : "";
       const hasErr = Boolean(visInfo.error);
+      const matchCount = visInfo.remote ? (visInfo.matched ?? visInfo.items.length) : visInfo.items.length;
       const countText = hasErr
         ? "invalid regex"
-        : `${visInfo.items.length}/${visInfo.total} lines`;
+        : visInfo.loading
+          ? "searching..."
+          : `${matchCount}/${visInfo.total} lines`;
       filterBarEl = h_flex().id(`ct-flt-${b.id}`).w_full().h(m.rowH + 4).px(8).gap(8).rounded(6).items_center().flex_none()
         .bg(BG).border(1).border_color(hasErr ? alpha(RED, 0.85) : (isFiltering ? alpha(AMBER, 0.85) : alpha(c, 0.45)))
         .on_click((_e, cx) => { cx.stop_propagation(); this.openBlockFilter(b.id, cx); })
@@ -3201,12 +3754,19 @@ export default class CometTerm extends View {
         .child(pill(`ct-fltc-${b.id}`, "×", MUTED, m, (_e, cx) => {
           cx.stop_propagation();
           delete this.blockFilter[b.id];
+          delete this.remoteFilter[b.id];
+          this.remoteFilterGen[b.id] = (this.remoteFilterGen[b.id] || 0) + 1;
           delete this.blockScroll[b.id];
           if (this.filterEdit?.blockId === b.id) this.filterEdit = null;
           this.clampBlockCursor(b.id, true);
           cx.notify();
         }));
     }
+
+    const isEditedStage = pipeStage > 0 && Boolean(b.pipe_edited?.[pipeStage - 1]);
+    const diffState = this.blockDiff[b.id] ?? null;
+    const diffActive = Boolean(diffState?.active);
+    const isExpanded = this.expandedBlockId === b.id;
 
     let pipeBarEl = null;
     if (hasPipeBar) {
@@ -3232,20 +3792,39 @@ export default class CometTerm extends View {
           )
           .child(div().flex_none().text_size(m.metaFs).text_color(pe.error ? RED : (pe.running ? AMBER : DIM)).child(rightMsg));
       } else {
-        const stageCmd = pipeStage > 0 ? (b.pipe_cmds?.[pipeStage - 1] ?? "") : "original output";
+        const barCol = isEditedStage ? AMBER : VIOLET;
+        const stageCmd = pipeStage > 0
+          ? (isEditedStage ? "edited in $EDITOR" : (b.pipe_cmds?.[pipeStage - 1] ?? ""))
+          : "original output";
         const canBack = pipeStage > 0;
         const canFwd = pipeStage < pipeTotal;
         const pRc = b.pipe_exit_code;
+        const addCnt = diffActive ? (diffState.added ?? 0) : (isEditedStage ? (b.pipe_added || 0) : 0);
+        const remCnt = diffActive ? (diffState.removed ?? 0) : (isEditedStage ? (b.pipe_removed || 0) : 0);
         pipeBarEl = h_flex().id(`ct-pipe-${b.id}`).w_full().h(m.rowH + 4).px(8).gap(6).rounded(6).items_center().flex_none()
-          .bg(mix(BG, VIOLET, 0.08)).border(1).border_color(alpha(VIOLET, pipeStage > 0 ? 0.58 : 0.32))
+          .bg(mix(BG, barCol, 0.08)).border(1).border_color(alpha(barCol, pipeStage > 0 ? 0.58 : 0.32))
           .on_click((_e, cx) => { cx.stop_propagation(); this.openBlockPipe(b.id, cx); })
-          .child(div().flex_none().text_size(m.metaFs).font_weight(700).text_color(VIOLET).child("|"))
+          .child(div().flex_none().text_size(m.metaFs).font_weight(700).text_color(barCol).child(isEditedStage ? "\u270e" : "|"))
           .child(div().flex_1().min_w(0).truncate().text_size(m.bodyFs).font_weight(pipeStage > 0 ? 600 : 400)
-            .text_color(pipeStage > 0 ? WHITE : MUTED).child(stageCmd))
-          .when(pipeStage > 0 && pRc != null && pRc !== 0, el => el.child(pill(`ct-prc-${b.id}`, `exit ${pRc}`, RED, m)))
-          .child(pill(`ct-ph-${b.id}`, "‹ H", canBack ? VIOLET : DIM, m, canBack ? (_e, cx) => { cx.stop_propagation(); this.stepBlockPipe(b.id, -1, cx); } : null))
-          .child(div().flex_none().text_size(m.metaFs).font_weight(700).text_color(VIOLET).child(`${pipeStage}/${pipeTotal}`))
-          .child(pill(`ct-pl-${b.id}`, "L ›", canFwd ? VIOLET : DIM, m, canFwd ? (_e, cx) => { cx.stop_propagation(); this.stepBlockPipe(b.id, 1, cx); } : null))
+            .text_color(pipeStage > 0 ? (isEditedStage ? AMBER : WHITE) : MUTED).child(stageCmd))
+          .when((isEditedStage || (diffActive && !diffState.loading)) && (addCnt > 0 || remCnt > 0), el =>
+            el.child(
+              h_flex().flex_none().gap(4).items_center().text_size(m.metaFs).font_weight(700)
+                .when(addCnt > 0, e2 => e2.child(div().text_color(GREEN).child(`+${addCnt}`)))
+                .when(remCnt > 0, e2 => e2.child(div().text_color(RED).child(`-${remCnt}`)))
+            )
+          )
+          .when(pipeStage > 0 && !isEditedStage && pRc != null && pRc !== 0, el => el.child(pill(`ct-prc-${b.id}`, `exit ${pRc}`, RED, m)))
+          .child(pill(
+            `ct-pdiff-${b.id}`,
+            diffActive ? "diff ●" : "diff",
+            diffActive ? CYAN : (canBack ? MUTED : DIM),
+            m,
+            canBack ? (_e, cx) => { cx.stop_propagation(); this.toggleBlockDiff(b.id, cx); } : null,
+          ))
+          .child(pill(`ct-ph-${b.id}`, "‹ H", canBack ? barCol : DIM, m, canBack ? (_e, cx) => { cx.stop_propagation(); this.stepBlockPipe(b.id, -1, cx); } : null))
+          .child(div().flex_none().text_size(m.metaFs).font_weight(700).text_color(barCol).child(`${pipeStage}/${pipeTotal}`))
+          .child(pill(`ct-pl-${b.id}`, "L ›", canFwd ? barCol : DIM, m, canFwd ? (_e, cx) => { cx.stop_propagation(); this.stepBlockPipe(b.id, 1, cx); } : null))
           .child(pill(`ct-px-${b.id}`, "×", MUTED, m, (_e, cx) => { cx.stop_propagation(); this.clearBlockPipe(b.id, true, cx); }));
       }
     }
@@ -3296,12 +3875,22 @@ export default class CometTerm extends View {
               .child(div().flex_none().text_size(m.fs).font_weight(700).text_color(c).child("$"))
               .child(div().flex_1().min_w(0).truncate().text_size(m.fs).font_weight(700).text_color(FG).child(String(b.cmd ?? "").replace(/\n+/g, " \u21b5 ")))
               .when(Boolean(flash), el => el.child(pill(`ct-fl-${b.id}`, flash, GREEN, m)))
-              .when(pipeTotal > 0, el => el.child(pill(`ct-pst-${b.id}`, `| ${pipeStage}/${pipeTotal}`, VIOLET, m, (_e, cx) => { cx.stop_propagation(); this.openBlockPipe(b.id, cx); })))
+              .when(pipeTotal > 0, el => el.child(pill(
+                `ct-pst-${b.id}`,
+                isEditedStage ? `\u270e edited ${pipeStage}/${pipeTotal}` : `| ${pipeStage}/${pipeTotal}`,
+                isEditedStage ? AMBER : VIOLET,
+                m,
+                (_e, cx) => { cx.stop_propagation(); this.openBlockPipe(b.id, cx); },
+              )))
               .when(Boolean(b.spool_path), el => el.child(pill(`ct-sp-${b.id}`, `spooled ${formatBytes(b.total_bytes)} · e`, AMBER, m, (_e, cx) => { cx.stop_propagation(); this.openBlockInEditor(b, cx); })))
+              .when(!b.spool_path && !isExpanded && Boolean(b.body?.truncated) && (b.total_lines || 0) > (b.body?.lines?.length || 0), el =>
+                el.child(pill(`ct-tr-${b.id}`, `last ${b.body.lines.length}/${b.total_lines}`, AMBER, m, (_e, cx) => { cx.stop_propagation(); this.toggleBlockFullscreen(b.id, cx); }))
+              )
               .when(isVisual, el => el.child(pill(`ct-vis-${b.id}`, "VISUAL", AMBER, m)))
               .when(!isVisual && markCount > 0, el => el.child(pill(`ct-mk-${b.id}`, `${markCount} marked`, AMBER, m)))
               .when(isFocused && !isVisual && markCount === 0, el => el.child(pill(`ct-foc-${b.id}`, visInfo.items.length > 0 ? `${(this.blockCursor[b.id] ?? (visInfo.items.length - 1)) + 1}/${visInfo.items.length}` : "BLOCK", c, m)))
               .when(b.running, el => el.child(pill(`ct-stop-${b.id}`, "■ Stop", RED, m, (_e, cx) => { cx.stop_propagation(); this.stopBlock(b); })))
+              .child(iconBtn(`ct-exp-${b.id}`, ICON.expand, isExpanded ? CYAN : MUTED, CYAN, m, (_e, cx) => { cx.stop_propagation(); this.toggleBlockFullscreen(b.id, cx); }))
               .when(!b.running, el => {
                 const done = this.copiedId === b.id;
                 const ic = done ? GREEN : MUTED;
@@ -3658,20 +4247,33 @@ export default class CometTerm extends View {
         : 0;
     const maxBodyH = Math.max(110, Math.round((stageH - overlayH) * 0.56));
 
+    const expIdx = (!isHud && this.expandedBlockId != null)
+      ? blocks.findIndex(b => b.id === this.expandedBlockId)
+      : -1;
+    const isExpandedView = expIdx >= 0;
     const visInfos = blocks.map(b => this.blockVisibleLines(b));
     const measured = blocks.map((b, i) => {
       const hasFlt = (this.filterEdit?.blockId === b.id) || Boolean(this.blockFilter[b.id]);
       const hasPipe = (this.pipeEdit?.blockId === b.id) || ((b.pipe_total || 0) > 0);
+      if (isExpandedView && i === expIdx) {
+        const ms = measureBlock(b, m, Math.max(120, stageH), visInfos[i].items.length, hasFlt, hasPipe);
+        const fullCardH = Math.max(160, stageH - 16 - overlayH);
+        const fullBodyH = Math.max(80, fullCardH - m.headerH - 16 - ms.refH - ms.filterH - ms.pipeH);
+        return { ...ms, totalH: fullCardH, bodyH: fullBodyH };
+      }
       return measureBlock(b, m, maxBodyH, visInfos[i].items.length, hasFlt, hasPipe);
     });
-    const totalH = measured.reduce((acc, x) => acc + x.totalH + BLOCK_GAP, 14);
+    const totalH = isExpandedView ? stageH : measured.reduce((acc, x) => acc + x.totalH + BLOCK_GAP, 14);
     const viewH = Math.max(80, stageH - 14 - overlayH);
-    this.maxScroll = Math.max(0, totalH - viewH);
+    this.maxScroll = isExpandedView ? 0 : Math.max(0, totalH - viewH);
     this.scrollY = Math.max(0, Math.min(this.maxScroll, this.scrollY));
     this._lastLayout = { stageH, overlayH, viewH, measured, blocks };
 
     const placed = [];
-    if (!isHud && blocks.length > 0) {
+    if (!isHud && isExpandedView) {
+      const ms = measured[expIdx];
+      placed.push({ b: blocks[expIdx], visInfo: visInfos[expIdx], y: 8, h: ms.totalH, bodyH: ms.bodyH, contentH: ms.contentH });
+    } else if (!isHud && blocks.length > 0) {
       let curY = stageH - 14 - overlayH + this.scrollY;
       for (let i = blocks.length - 1; i >= 0; i--) {
         const ms = measured[i];

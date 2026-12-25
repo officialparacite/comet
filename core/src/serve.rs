@@ -1722,7 +1722,7 @@ impl Server {
                     }
                 }
             }
-            Request::BlockPipePush { terminal, id, cmd, output_path, spool_path, exit_code, duration_ms, truncated, total_bytes } => {
+            Request::BlockPipePush { terminal, id, cmd, output_path, spool_path, exit_code, duration_ms, truncated, total_bytes, total_lines, edited, diff_added, diff_removed } => {
                 let output = std::fs::read(&output_path).unwrap_or_default();
                 let _ = std::fs::remove_file(&output_path);
                 let stage = crate::blocks::PipeStage {
@@ -1732,7 +1732,11 @@ impl Server {
                     duration_ms,
                     truncated,
                     total_bytes,
+                    total_lines,
                     spool_path: spool_path.map(std::path::PathBuf::from),
+                    edited,
+                    diff_added,
+                    diff_removed,
                 };
                 match self.blocks.push_pipe_stage(&terminal, id, stage, crate::time::ms(now_ns())) {
                     Ok((idx, total)) => {
@@ -1741,7 +1745,10 @@ impl Server {
                             "kind": "pipe_stage",
                             "stage": idx,
                             "total": total,
-                            "exit_code": exit_code
+                            "exit_code": exit_code,
+                            "edited": edited,
+                            "added": diff_added,
+                            "removed": diff_removed
                         }).to_string());
                         self.answer_blocks(now);
                     }
@@ -1766,6 +1773,123 @@ impl Server {
                     Some((stage, total)) => {
                         let _ = reply.send(json!({"comet": 1, "kind": "pipe_stage", "stage": stage, "total": total}).to_string());
                         self.answer_blocks(now);
+                    }
+                    None => {
+                        let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "block not found"}).to_string());
+                    }
+                }
+            }
+            Request::BlockDiffInput { terminal, id } => {
+                match self.blocks.pipe_diff_sources(&terminal, id) {
+                    Some((prev_src, cur_src, prev_label, cur_label)) => {
+                        self.temp_seq = self.temp_seq.wrapping_add(1);
+                        let seq = self.temp_seq;
+                        let ms = crate::time::ms(now_ns());
+                        let dir = std::env::var_os("XDG_RUNTIME_DIR")
+                            .filter(|v| !v.is_empty())
+                            .map(|v| std::path::PathBuf::from(v).join("comet-shell").join("spool"))
+                            .unwrap_or_else(|| self.paths.state.join("shell"));
+                        std::thread::spawn(move || {
+                            use std::io::Read;
+                            const MAX_DIFF_BYTES: u64 = 2 * 1024 * 1024;
+                            let _ = std::fs::create_dir_all(&dir);
+                            #[cfg(unix)]
+                            {
+                                use std::os::unix::fs::PermissionsExt;
+                                let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+                            }
+                            let write_capped = |src: crate::blocks::PipeSource, path: &std::path::Path| -> std::io::Result<bool> {
+                                let file = std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(path)?;
+                                #[cfg(unix)]
+                                {
+                                    use std::os::unix::fs::PermissionsExt;
+                                    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+                                }
+                                let mut w = std::io::BufWriter::with_capacity(64 * 1024, file);
+                                let capped = match src {
+                                    crate::blocks::PipeSource::SpoolFile(p) => {
+                                        let rf = std::fs::File::open(p)?;
+                                        let len = rf.metadata().map(|m| m.len()).unwrap_or(0);
+                                        crate::ansi::strip_ansi_stream(rf.take(MAX_DIFF_BYTES), &mut w)?;
+                                        len > MAX_DIFF_BYTES
+                                    }
+                                    crate::blocks::PipeSource::InMem(v) => {
+                                        let len = v.len() as u64;
+                                        let take = (MAX_DIFF_BYTES as usize).min(v.len());
+                                        crate::ansi::strip_ansi_stream(&v[..take], &mut w)?;
+                                        len > MAX_DIFF_BYTES
+                                    }
+                                };
+                                std::io::Write::flush(&mut w)?;
+                                Ok(capped)
+                            };
+                            let prev_path = dir.join(format!("diff-a-{id}-{ms}-{seq}.tmp"));
+                            let cur_path = dir.join(format!("diff-b-{id}-{ms}-{seq}.tmp"));
+                            match (write_capped(prev_src, &prev_path), write_capped(cur_src, &cur_path)) {
+                                (Ok(c1), Ok(c2)) => {
+                                    let _ = reply.send(json!({
+                                        "comet": 1,
+                                        "kind": "diff_input",
+                                        "prev_path": prev_path.to_string_lossy(),
+                                        "cur_path": cur_path.to_string_lossy(),
+                                        "prev_label": prev_label,
+                                        "cur_label": cur_label,
+                                        "input_capped": c1 || c2
+                                    }).to_string());
+                                }
+                                _ => {
+                                    let _ = std::fs::remove_file(&prev_path);
+                                    let _ = std::fs::remove_file(&cur_path);
+                                    let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "failed to stage diff input"}).to_string());
+                                }
+                            }
+                        });
+                    }
+                    None => {
+                        let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "no previous stage to diff"}).to_string());
+                    }
+                }
+            }
+            Request::BlockFullLines { terminal, id, limit } => {
+                match self.blocks.pipe_stage_source(&terminal, id) {
+                    Some((_cwd, source)) => {
+                        let cap = limit.clamp(1, 10_000);
+                        std::thread::spawn(move || {
+                            use std::io::{Read, Seek, SeekFrom};
+                            const MAX_READ_BYTES: u64 = 4 * 1024 * 1024;
+                            let (raw, file_capped) = match source {
+                                crate::blocks::PipeSource::SpoolFile(p) => {
+                                    match std::fs::File::open(&p) {
+                                        Ok(mut f) => {
+                                            let flen = f.metadata().map(|m| m.len()).unwrap_or(0);
+                                            let capped = flen > MAX_READ_BYTES;
+                                            if capped {
+                                                let _ = f.seek(SeekFrom::End(-(MAX_READ_BYTES as i64)));
+                                            }
+                                            let mut buf = Vec::with_capacity(flen.min(MAX_READ_BYTES) as usize);
+                                            let _ = f.take(MAX_READ_BYTES).read_to_end(&mut buf);
+                                            if capped && !buf.is_empty() {
+                                                let skip = crate::ansi::safe_tail_drop_len(&buf, 1);
+                                                if skip < buf.len() {
+                                                    buf.drain(..skip);
+                                                }
+                                            }
+                                            (buf, capped)
+                                        }
+                                        Err(_) => (Vec::new(), false),
+                                    }
+                                }
+                                crate::blocks::PipeSource::InMem(v) => (v, false),
+                            };
+                            let (lines, trunc, total) = crate::ansi::parse_ansi_counted(&raw, cap);
+                            let _ = reply.send(json!({
+                                "comet": 1,
+                                "kind": "block_lines",
+                                "lines": lines,
+                                "total": total,
+                                "truncated": trunc || file_capped
+                            }).to_string());
+                        });
                     }
                     None => {
                         let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "block not found"}).to_string());

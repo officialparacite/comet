@@ -2,7 +2,7 @@
 //!
 //! All command output renders faithfully as colored ANSI terminal lines inside
 //! bounded command blocks (preserving native `eza`/`rg`/`git`/`find` output).
-use crate::ansi::{parse_ansi, StyledLine};
+use crate::ansi::{parse_ansi_counted, StyledLine};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
@@ -49,9 +49,14 @@ pub fn command_accent(cmd: &str) -> &'static str {
 }
 
 /// Build the colored ANSI body for a command block.
-pub fn build_body(_cmd: &str, _cwd: &str, raw_output: &[u8], _tab: &str, max_ansi_lines: usize) -> VisualBody {
-    let (lines, truncated) = parse_ansi(raw_output, max_ansi_lines);
-    VisualBody::Ansi { lines, truncated }
+pub fn build_body(cmd: &str, cwd: &str, raw_output: &[u8], tab: &str, max_ansi_lines: usize) -> VisualBody {
+    build_body_counted(cmd, cwd, raw_output, tab, max_ansi_lines).0
+}
+
+/// Build the colored ANSI body and also return the full line count before trimming.
+pub fn build_body_counted(_cmd: &str, _cwd: &str, raw_output: &[u8], _tab: &str, max_ansi_lines: usize) -> (VisualBody, usize) {
+    let (lines, truncated, total_lines) = parse_ansi_counted(raw_output, max_ansi_lines);
+    (VisualBody::Ansi { lines, truncated }, total_lines)
 }
 
 #[cfg(test)]

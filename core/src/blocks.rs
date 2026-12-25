@@ -3,7 +3,7 @@
 //! Rust owns 100% of command block state, ring buffers, ANSI/visualizer parsing,
 //! eBPF correlation, and viewport slicing. Herdr's `comet-term` mod only paints
 //! the small JSON `ViewFrame` returned by `render_view`.
-use crate::visualizers::{build_body, command_accent, VisualBody};
+use crate::visualizers::{build_body_counted, command_accent, VisualBody};
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -99,7 +99,11 @@ pub struct PipeStage {
     pub duration_ms: i64,
     pub truncated: bool,
     pub total_bytes: usize,
+    pub total_lines: usize,
     pub spool_path: Option<std::path::PathBuf>,
+    pub edited: bool,
+    pub diff_added: usize,
+    pub diff_removed: usize,
 }
 
 /// Input source for streaming a block or pipe stage without loading 64 MiB into RAM.
@@ -121,6 +125,7 @@ pub struct TermBlock {
     pub signal: Option<i32>,
     pub output: Vec<u8>,
     pub total_bytes: usize,
+    pub total_lines: usize,
     pub spool_path: Option<std::path::PathBuf>,
     pub spool_file: Option<std::fs::File>,
     pub spool_bytes: usize,
@@ -194,6 +199,8 @@ pub struct BlockView {
     pub tab: String,
     pub truncated: bool,
     pub total_bytes: usize,
+    #[serde(skip_serializing_if = "is_zero_usize")]
+    pub total_lines: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spool_path: Option<String>,
     #[serde(skip_serializing_if = "is_zero_usize")]
@@ -202,6 +209,12 @@ pub struct BlockView {
     pub pipe_total: usize,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pipe_cmds: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pipe_edited: Vec<bool>,
+    #[serde(skip_serializing_if = "is_zero_usize")]
+    pub pipe_added: usize,
+    #[serde(skip_serializing_if = "is_zero_usize")]
+    pub pipe_removed: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pipe_exit_code: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -433,6 +446,7 @@ impl BlocksStore {
             signal: None,
             output: Vec::new(),
             total_bytes: 0,
+            total_lines: 0,
             spool_path: None,
             spool_file: None,
             spool_bytes: 0,
@@ -454,6 +468,7 @@ impl BlocksStore {
         let st = self.ensure_term(terminal, now_ms);
         let Some(b) = st.blocks.back_mut() else { return };
         b.total_bytes = b.total_bytes.saturating_add(data.len());
+        b.total_lines = b.total_lines.saturating_add(data.iter().filter(|&&c| c == b'\n').count());
         if b.spool_path.is_some() || b.output.len().saturating_add(data.len()) > MAX_OUTPUT_BYTES {
             append_spool(b, data);
         }
@@ -735,8 +750,49 @@ impl BlocksStore {
         Some((b.pipe_idx, b.pipe_stages.len()))
     }
 
+    /// Return `(prev_source, cur_source, prev_label, cur_label)` for diffing the
+    /// active stage (`pipe_idx >= 1`) against its parent stage (`pipe_idx - 1`).
+    pub fn pipe_diff_sources(&self, terminal: &str, block_id: u64) -> Option<(PipeSource, PipeSource, String, String)> {
+        let st = self.terms.get(terminal)?;
+        let b = st.blocks.iter().find(|b| b.id == block_id)?;
+        if b.pipe_idx == 0 || b.pipe_idx > b.pipe_stages.len() {
+            return None;
+        }
+        let cur_ps = &b.pipe_stages[b.pipe_idx - 1];
+        let cur_src = match &cur_ps.spool_path {
+            Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
+            _ => PipeSource::InMem(cur_ps.output.clone()),
+        };
+        let cur_label = if cur_ps.edited {
+            format!("stage {} (edited)", b.pipe_idx)
+        } else {
+            format!("stage {} ({})", b.pipe_idx, cur_ps.cmd)
+        };
+        let (prev_src, prev_label) = if b.pipe_idx == 1 {
+            let src = match &b.spool_path {
+                Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
+                _ => PipeSource::InMem(b.output.clone()),
+            };
+            (src, "stage 0 (original)".to_string())
+        } else {
+            let prev_ps = &b.pipe_stages[b.pipe_idx - 2];
+            let src = match &prev_ps.spool_path {
+                Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
+                _ => PipeSource::InMem(prev_ps.output.clone()),
+            };
+            let lbl = if prev_ps.edited {
+                format!("stage {} (edited)", b.pipe_idx - 1)
+            } else {
+                format!("stage {} ({})", b.pipe_idx - 1, prev_ps.cmd)
+            };
+            (src, lbl)
+        };
+        Some((prev_src, cur_src, prev_label, cur_label))
+    }
+
     /// Return `(header, PipeSource, running)` for exporting a block or active pipe
     /// stage in `$EDITOR` without reading 64 MiB on `serve`'s event loop thread.
+    /// Exports pure output (no synthetic header lines) so saved edits map 1:1 to output.
     pub fn export_block_source(&self, terminal: &str, block_id: u64) -> Option<(String, PipeSource, bool)> {
         let st = self.terms.get(terminal)?;
         let b = st.blocks.iter().find(|b| b.id == block_id)?;
@@ -747,32 +803,13 @@ impl BlocksStore {
                 Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
                 _ => PipeSource::InMem(ps.output.clone()),
             };
-            let chain: String = b.pipe_stages[..b.pipe_idx]
-                .iter()
-                .map(|s| format!(" | {}", s.cmd))
-                .collect();
-            let header = format!(
-                "$ {}{}\n# cwd: {} | stage {}/{} | exit {}\n\n",
-                b.cmd, chain, b.cwd, b.pipe_idx, b.pipe_stages.len(), ps.exit_code
-            );
-            return Some((header, source, false));
+            return Some((String::new(), source, false));
         }
-        let status = if running {
-            "running (live snapshot)".to_string()
-        } else {
-            format!("exit {}", b.exit_code.unwrap_or(0))
-        };
         let source = match &b.spool_path {
             Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
             _ => PipeSource::InMem(b.output.clone()),
         };
-        let note = if b.spool_path.is_some() {
-            format!(" | full spooled log ({} bytes)", b.total_bytes)
-        } else {
-            String::new()
-        };
-        let header = format!("$ {}\n# cwd: {} | {}{}\n\n", b.cmd, b.cwd, status, note);
-        Some((header, source, running))
+        Some((String::new(), source, running))
     }
 
     /// Export full stripped output of a single block (or its active pipe stage) for opening in `$EDITOR`.
@@ -953,11 +990,21 @@ impl BlocksStore {
             let active_ps = (b.pipe_idx > 0 && b.pipe_idx <= b.pipe_stages.len())
                 .then(|| &b.pipe_stages[b.pipe_idx - 1]);
             let render_bytes: &[u8] = active_ps.map(|ps| ps.output.as_slice()).unwrap_or(&b.output);
-            let body = build_body(&b.cmd, &b.cwd, render_bytes, tab, max_lines);
+            let (body, body_total_lines) = build_body_counted(&b.cmd, &b.cwd, render_bytes, tab, max_lines);
             let prim = b.procs.iter().find(|p| p.running).or_else(|| b.procs.first());
-            let (disp_trunc, disp_bytes, disp_spool) = match active_ps {
-                Some(ps) => (ps.truncated, ps.total_bytes, ps.spool_path.as_ref().map(|p| p.to_string_lossy().into_owned())),
-                None => (b.truncated, b.total_bytes, b.spool_path.as_ref().map(|p| p.to_string_lossy().into_owned())),
+            let (disp_trunc, disp_bytes, disp_lines, disp_spool) = match active_ps {
+                Some(ps) => (
+                    ps.truncated,
+                    ps.total_bytes,
+                    if ps.spool_path.is_some() { ps.total_lines.max(body_total_lines) } else { body_total_lines },
+                    ps.spool_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                ),
+                None => (
+                    b.truncated,
+                    b.total_bytes,
+                    if b.spool_path.is_some() { b.total_lines.max(body_total_lines) } else { body_total_lines },
+                    b.spool_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                ),
             };
             views.push(BlockView {
                 id: b.id,
@@ -972,10 +1019,14 @@ impl BlocksStore {
                 tab: tab.to_string(),
                 truncated: disp_trunc,
                 total_bytes: disp_bytes,
+                total_lines: disp_lines,
                 spool_path: disp_spool,
                 pipe_stage: b.pipe_idx,
                 pipe_total: b.pipe_stages.len(),
                 pipe_cmds: b.pipe_stages.iter().map(|s| s.cmd.clone()).collect(),
+                pipe_edited: b.pipe_stages.iter().map(|s| s.edited).collect(),
+                pipe_added: active_ps.map(|ps| ps.diff_added).unwrap_or(0),
+                pipe_removed: active_ps.map(|ps| ps.diff_removed).unwrap_or(0),
                 pipe_exit_code: active_ps.map(|ps| ps.exit_code),
                 primary_pid: prim.map(|p| p.pid),
                 primary_start_ms: prim.map(|p| p.start_ms),
@@ -1321,19 +1372,28 @@ mod tests {
         assert_eq!(String::from_utf8(raw0).unwrap(), "alpha\nbeta\ngamma\n");
 
         // Push stage 1 & stage 2
-        let s1 = PipeStage { cmd: "rg a".into(), output: b"alpha\ngamma\n".to_vec(), exit_code: 0, duration_ms: 4, truncated: false, total_bytes: 12, spool_path: None };
+        let s1 = PipeStage { cmd: "rg a".into(), output: b"alpha\ngamma\n".to_vec(), exit_code: 0, duration_ms: 4, truncated: false, total_bytes: 12, total_lines: 2, spool_path: None, edited: false, diff_added: 0, diff_removed: 0 };
         assert_eq!(store.push_pipe_stage("tp", bid, s1, 20), Ok((1, 1)));
-        let s2 = PipeStage { cmd: "wc -l".into(), output: b"2\n".to_vec(), exit_code: 0, duration_ms: 2, truncated: false, total_bytes: 2, spool_path: None };
+        let s2 = PipeStage { cmd: "wc -l".into(), output: b"2\n".to_vec(), exit_code: 0, duration_ms: 2, truncated: false, total_bytes: 2, total_lines: 1, spool_path: None, edited: false, diff_added: 0, diff_removed: 0 };
         assert_eq!(store.push_pipe_stage("tp", bid, s2, 25), Ok((2, 2)));
+
+        // Diff sources compare stage 2 against stage 1
+        let (_, _, pl, cl) = store.pipe_diff_sources("tp", bid).unwrap();
+        assert_eq!(pl, "stage 1 (rg a)");
+        assert_eq!(cl, "stage 2 (wc -l)");
 
         // Step back with H (`-1`) twice to original (0/2), then forward with L (`+1`) to 1/2
         assert_eq!(store.step_pipe_stage("tp", bid, -1, 30), Some((1, 2)));
         assert_eq!(store.step_pipe_stage("tp", bid, -1, 31), Some((0, 2)));
+        assert!(store.pipe_diff_sources("tp", bid).is_none());
         assert_eq!(store.step_pipe_stage("tp", bid, -1, 32), Some((0, 2)));
         assert_eq!(store.step_pipe_stage("tp", bid, 1, 33), Some((1, 2)));
+        let (_, _, pl0, cl1) = store.pipe_diff_sources("tp", bid).unwrap();
+        assert_eq!(pl0, "stage 0 (original)");
+        assert_eq!(cl1, "stage 1 (rg a)");
 
         // Branch from stage 1/2 -> drops old stage 2 (`wc -l`) and replaces with `head -n 1`
-        let s2b = PipeStage { cmd: "head -n 1".into(), output: b"alpha\n".to_vec(), exit_code: 0, duration_ms: 2, truncated: false, total_bytes: 6, spool_path: None };
+        let s2b = PipeStage { cmd: "head -n 1".into(), output: b"alpha\n".to_vec(), exit_code: 0, duration_ms: 2, truncated: false, total_bytes: 6, total_lines: 1, spool_path: None, edited: false, diff_added: 0, diff_removed: 0 };
         assert_eq!(store.push_pipe_stage("tp", bid, s2b, 35), Ok((2, 2)));
         let f = store.render_view("tp", false, 1200, 600, 0, &HashMap::new(), 40);
         let bv = f.blocks.last().unwrap();
@@ -1358,7 +1418,11 @@ mod tests {
             duration_ms: 1,
             truncated: false,
             total_bytes: 10,
+            total_lines: 1,
             spool_path: Some(tmp.clone()),
+            edited: false,
+            diff_added: 0,
+            diff_removed: 0,
         };
         assert_eq!(store.push_pipe_stage("missing-term", 999, st, 10), Err("terminal not found"));
         assert!(!tmp.exists(), "spool file must be removed when terminal is missing");
@@ -1372,7 +1436,11 @@ mod tests {
             duration_ms: 1,
             truncated: false,
             total_bytes: 12,
+            total_lines: 1,
             spool_path: Some(tmp.clone()),
+            edited: false,
+            diff_added: 0,
+            diff_removed: 0,
         };
         assert_eq!(store.push_pipe_stage("t-miss", 99999, st2, 30), Err("block not found"));
         assert!(!tmp.exists(), "spool file must be removed when block is missing");
