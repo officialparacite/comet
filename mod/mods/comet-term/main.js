@@ -3039,7 +3039,7 @@ export default class CometTerm extends View {
               .when(Boolean(b.spool_path), el => el.child(pill(`ct-sp-${b.id}`, `spooled ${formatBytes(b.total_bytes)} · e`, AMBER, m, (_e, cx) => { cx.stop_propagation(); this.openBlockInEditor(b, cx); })))
               .when(isVisual, el => el.child(pill(`ct-vis-${b.id}`, "VISUAL", AMBER, m)))
               .when(!isVisual && markCount > 0, el => el.child(pill(`ct-mk-${b.id}`, `${markCount} marked`, AMBER, m)))
-              .when(isFocused && !isVisual && markCount === 0, el => el.child(pill(`ct-foc-${b.id}`, visInfo.items.length > 0 ? `L${(this.blockCursor[b.id] ?? (visInfo.items.length - 1)) + 1}/${visInfo.items.length}` : "BLOCK", c, m)))
+              .when(isFocused && !isVisual && markCount === 0, el => el.child(pill(`ct-foc-${b.id}`, visInfo.items.length > 0 ? `${(this.blockCursor[b.id] ?? (visInfo.items.length - 1)) + 1}/${visInfo.items.length}` : "BLOCK", c, m)))
               .when(b.running, el => el.child(pill(`ct-stop-${b.id}`, "■ Stop", RED, m, (_e, cx) => { cx.stop_propagation(); this.stopBlock(b); })))
               .when(!b.running, el => {
                 const done = this.copiedId === b.id;
