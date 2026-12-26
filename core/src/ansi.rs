@@ -191,94 +191,239 @@ pub fn safe_tail_drop_len(buf: &[u8], min_drop: usize) -> usize {
     drop
 }
 
-/// Strip ANSI escape sequences in bounded O(64 KiB) memory by streaming from
-/// `reader` to `writer`. Preserves tabs and multi-byte UTF-8 across chunk
-/// boundaries, respects `\r` progress-bar overwrites, and normalizes CRLF.
-pub fn strip_ansi_stream<R: std::io::Read, W: std::io::Write>(
-    mut reader: R,
-    mut writer: W,
-) -> std::io::Result<()> {
-    #[derive(Clone, Copy, PartialEq, Eq)]
-    enum State {
-        Ground,
-        Esc,
-        Csi,
-        Osc,
-        OscEsc,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScanState {
+    Ground,
+    Esc,
+    Csi,
+    Osc,
+    OscEsc,
+}
+
+trait AnsiSink {
+    /// Called when `\r` is followed by a non-`\r`, non-`\n` character (progress-bar overwrite).
+    fn on_clear_line(&mut self);
+    /// Called for a horizontal tab `\t` in Ground state.
+    fn on_tab(&mut self, style: &Style);
+    /// Called for a printable non-control character in Ground state.
+    fn on_char(&mut self, ch: char, style: &Style);
+    /// Called on `\n` with the exact byte offset immediately after `\n` and active style.
+    /// Return `Ok(false)` to stop scanning early.
+    fn on_newline(&mut self, byte_pos: u64, style: &Style) -> std::io::Result<bool>;
+    /// Called once at EOF (skipped if `on_newline` stopped early).
+    fn on_eof(&mut self, style: &Style) -> std::io::Result<()>;
+}
+
+/// Single shared ANSI/UTF-8 streaming state machine driving plain-text stripping,
+/// tail-bounded parsing, checkpoint indexing, and sliding-window slicing so all
+/// four paths always agree on `\r` overwrites, `\r\r\n` PTY CRLF, escapes, and
+/// line boundaries.
+struct AnsiScanner {
+    st: ScanState,
+    csi: String,
+    style: Style,
+    track_style: bool,
+    pending_cr: bool,
+    byte_pos: u64,
+    carry: Vec<u8>,
+    stopped_early: bool,
+}
+
+impl AnsiScanner {
+    fn new(init_style: Style, track_style: bool) -> Self {
+        Self {
+            st: ScanState::Ground,
+            csi: String::with_capacity(32),
+            style: init_style,
+            track_style,
+            pending_cr: false,
+            byte_pos: 0,
+            carry: Vec::new(),
+            stopped_early: false,
+        }
     }
 
-    let mut state = State::Ground;
-    let mut csi_len = 0usize;
-    let mut pending_cr = false;
-    let mut cur: Vec<u8> = Vec::with_capacity(256);
-    let mut chunk = [0u8; 64 * 1024];
-
-    loop {
-        let n = reader.read(&mut chunk)?;
-        if n == 0 {
-            break;
-        }
-        for &b in &chunk[..n] {
-            match state {
-                State::Ground => {
-                    if pending_cr && b != b'\n' && b != b'\r' {
-                        cur.clear();
-                        pending_cr = false;
-                    }
-                    match b {
-                        0x1b => state = State::Esc,
-                        b'\r' => pending_cr = true,
-                        b'\n' => {
-                            writer.write_all(&cur)?;
-                            writer.write_all(b"\n")?;
-                            cur.clear();
-                            pending_cr = false;
+    #[inline]
+    fn feed_char<S: AnsiSink>(&mut self, ch: char, raw_len: usize, sink: &mut S) -> std::io::Result<bool> {
+        self.byte_pos += raw_len as u64;
+        match self.st {
+            ScanState::Ground => {
+                if self.pending_cr && ch != '\n' && ch != '\r' {
+                    self.pending_cr = false;
+                    sink.on_clear_line();
+                }
+                match ch {
+                    '\x1b' => self.st = ScanState::Esc,
+                    '\r' => self.pending_cr = true,
+                    '\n' => {
+                        self.pending_cr = false;
+                        if !sink.on_newline(self.byte_pos, &self.style)? {
+                            self.stopped_early = true;
+                            return Ok(false);
                         }
-                        b'\t' => cur.push(b'\t'),
-                        b if b < 0x20 || b == 0x7f => {}
-                        b => cur.push(b),
                     }
+                    '\t' => sink.on_tab(&self.style),
+                    c if c.is_control() => {}
+                    c => sink.on_char(c, &self.style),
                 }
-                State::Esc => match b {
-                    b'[' => {
-                        state = State::Csi;
-                        csi_len = 0;
-                    }
-                    b']' => {
-                        state = State::Osc;
-                    }
-                    _ => {
-                        state = State::Ground;
-                    }
-                },
-                State::Csi => {
-                    csi_len += 1;
-                    if (0x40..=0x7e).contains(&b) || csi_len > 64 {
-                        state = State::Ground;
-                    }
+            }
+            ScanState::Esc => match ch {
+                '[' => {
+                    self.st = ScanState::Csi;
+                    self.csi.clear();
                 }
-                State::Osc => {
-                    if b == 0x07 {
-                        state = State::Ground;
-                    } else if b == 0x1b {
-                        state = State::OscEsc;
+                ']' => self.st = ScanState::Osc,
+                _ => self.st = ScanState::Ground,
+            },
+            ScanState::Csi => {
+                if ('@'..='~').contains(&ch) {
+                    if ch == 'm' && self.track_style {
+                        self.style.apply_sgr(&self.csi);
                     }
+                    self.st = ScanState::Ground;
+                } else if self.csi.len() < 64 {
+                    self.csi.push(ch);
+                } else {
+                    self.st = ScanState::Ground;
                 }
-                State::OscEsc => {
-                    if b == b'\\' {
-                        state = State::Ground;
-                    } else if b != 0x1b {
-                        state = State::Osc;
+            }
+            ScanState::Osc => {
+                if ch == '\x07' {
+                    self.st = ScanState::Ground;
+                } else if ch == '\x1b' {
+                    self.st = ScanState::OscEsc;
+                }
+            }
+            ScanState::OscEsc => {
+                if ch == '\\' {
+                    self.st = ScanState::Ground;
+                } else if ch != '\x1b' {
+                    self.st = ScanState::Osc;
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    fn feed_bytes<S: AnsiSink>(&mut self, bytes: &[u8], sink: &mut S) -> std::io::Result<bool> {
+        let mut combined: Vec<u8>;
+        let slice = if self.carry.is_empty() {
+            bytes
+        } else {
+            combined = std::mem::take(&mut self.carry);
+            combined.extend_from_slice(bytes);
+            combined.as_slice()
+        };
+        let mut pos = 0;
+        while pos < slice.len() {
+            match std::str::from_utf8(&slice[pos..]) {
+                Ok(s) => {
+                    for ch in s.chars() {
+                        if !self.feed_char(ch, ch.len_utf8(), sink)? {
+                            return Ok(false);
+                        }
+                    }
+                    pos = slice.len();
+                }
+                Err(e) => {
+                    let valid = e.valid_up_to();
+                    if valid > 0 {
+                        let s = unsafe { std::str::from_utf8_unchecked(&slice[pos..pos + valid]) };
+                        for ch in s.chars() {
+                            if !self.feed_char(ch, ch.len_utf8(), sink)? {
+                                return Ok(false);
+                            }
+                        }
+                        pos += valid;
+                    } else if let Some(err_len) = e.error_len() {
+                        pos += err_len;
+                        if !self.feed_char('\u{FFFD}', err_len, sink)? {
+                            return Ok(false);
+                        }
+                    } else {
+                        self.carry.extend_from_slice(&slice[pos..]);
+                        break;
                     }
                 }
             }
         }
+        Ok(true)
     }
-    if !cur.is_empty() {
-        writer.write_all(&cur)?;
-        writer.write_all(b"\n")?;
+
+    fn finish<S: AnsiSink>(mut self, sink: &mut S) -> std::io::Result<()> {
+        if !self.stopped_early {
+            if !self.carry.is_empty() {
+                let tail = std::mem::take(&mut self.carry);
+                let _ = self.feed_char('\u{FFFD}', tail.len(), sink)?;
+            }
+            if !self.stopped_early {
+                sink.on_eof(&self.style)?;
+            }
+        }
+        Ok(())
     }
-    writer.flush()
+
+    fn scan_slice<S: AnsiSink>(mut self, raw: &[u8], sink: &mut S) -> std::io::Result<()> {
+        let _ = self.feed_bytes(raw, sink)?;
+        self.finish(sink)
+    }
+
+    fn scan_reader<R: std::io::Read, S: AnsiSink>(mut self, mut reader: R, sink: &mut S) -> std::io::Result<()> {
+        let mut buf = [0u8; 64 * 1024];
+        loop {
+            let n = reader.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            if !self.feed_bytes(&buf[..n], sink)? {
+                break;
+            }
+        }
+        self.finish(sink)
+    }
+}
+
+/// Strip ANSI escape sequences in bounded O(64 KiB) memory by streaming from
+/// `reader` to `writer`. Preserves tabs and multi-byte UTF-8 across chunk
+/// boundaries, respects `\r` progress-bar overwrites, and normalizes CRLF.
+pub fn strip_ansi_stream<R: std::io::Read, W: std::io::Write>(
+    reader: R,
+    writer: W,
+) -> std::io::Result<()> {
+    struct StripSink<W> {
+        writer: W,
+        cur: Vec<u8>,
+    }
+    impl<W: std::io::Write> AnsiSink for StripSink<W> {
+        fn on_clear_line(&mut self) {
+            self.cur.clear();
+        }
+        fn on_tab(&mut self, _style: &Style) {
+            self.cur.push(b'\t');
+        }
+        fn on_char(&mut self, ch: char, _style: &Style) {
+            let mut tmp = [0u8; 4];
+            self.cur.extend_from_slice(ch.encode_utf8(&mut tmp).as_bytes());
+        }
+        fn on_newline(&mut self, _byte_pos: u64, _style: &Style) -> std::io::Result<bool> {
+            self.writer.write_all(&self.cur)?;
+            self.writer.write_all(b"\n")?;
+            self.cur.clear();
+            Ok(true)
+        }
+        fn on_eof(&mut self, _style: &Style) -> std::io::Result<()> {
+            if !self.cur.is_empty() {
+                self.writer.write_all(&self.cur)?;
+                self.writer.write_all(b"\n")?;
+            }
+            self.writer.flush()
+        }
+    }
+    let mut sink = StripSink {
+        writer,
+        cur: Vec::with_capacity(256),
+    };
+    AnsiScanner::new(Style::default(), false).scan_reader(reader, &mut sink)
 }
 
 /// Strip ANSI escape sequences without any per-line length truncation (safe for
@@ -302,111 +447,81 @@ pub fn parse_ansi(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, bool) {
 pub fn parse_ansi_counted(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, bool, usize) {
     use std::collections::VecDeque;
 
-    let text = String::from_utf8_lossy(raw);
-    let mut ring: VecDeque<StyledLine> = VecDeque::with_capacity(max_lines.min(1024));
-    let mut total_lines: usize = 0;
-    let mut pending_empty: usize = 0;
-    let mut cur: Vec<Span> = Vec::new();
-    let mut cur_len: usize = 0;
-    let mut style = Style::default();
-    let mut chars = text.chars().peekable();
-
-    let mut push_line = |spans: Vec<Span>| {
-        if spans.is_empty() {
-            pending_empty = pending_empty.saturating_add(1);
-            return;
-        }
-        if pending_empty > 0 {
-            total_lines = total_lines.saturating_add(pending_empty);
-            if max_lines > 0 {
-                let fill = pending_empty.min(max_lines);
-                for _ in 0..fill {
-                    if ring.len() == max_lines {
-                        ring.pop_front();
+    struct TailSink {
+        max_lines: usize,
+        ring: VecDeque<StyledLine>,
+        total_lines: usize,
+        pending_empty: usize,
+        cur: Vec<Span>,
+        cur_len: usize,
+    }
+    impl TailSink {
+        fn push_line(&mut self, spans: Vec<Span>) {
+            if spans.is_empty() {
+                self.pending_empty = self.pending_empty.saturating_add(1);
+                return;
+            }
+            if self.pending_empty > 0 {
+                self.total_lines = self.total_lines.saturating_add(self.pending_empty);
+                if self.max_lines > 0 {
+                    let fill = self.pending_empty.min(self.max_lines);
+                    for _ in 0..fill {
+                        if self.ring.len() == self.max_lines {
+                            self.ring.pop_front();
+                        }
+                        self.ring.push_back(StyledLine { spans: Vec::new() });
                     }
-                    ring.push_back(StyledLine { spans: Vec::new() });
                 }
+                self.pending_empty = 0;
             }
-            pending_empty = 0;
-        }
-        total_lines = total_lines.saturating_add(1);
-        if max_lines > 0 {
-            if ring.len() == max_lines {
-                ring.pop_front();
+            self.total_lines = self.total_lines.saturating_add(1);
+            if self.max_lines > 0 {
+                if self.ring.len() == self.max_lines {
+                    self.ring.pop_front();
+                }
+                self.ring.push_back(StyledLine { spans });
             }
-            ring.push_back(StyledLine { spans });
         }
+    }
+    impl AnsiSink for TailSink {
+        fn on_clear_line(&mut self) {
+            self.cur.clear();
+            self.cur_len = 0;
+        }
+        fn on_tab(&mut self, style: &Style) {
+            for _ in 0..4 {
+                push_char(&mut self.cur, &mut self.cur_len, style, ' ');
+            }
+        }
+        fn on_char(&mut self, ch: char, style: &Style) {
+            push_char(&mut self.cur, &mut self.cur_len, style, ch);
+        }
+        fn on_newline(&mut self, _byte_pos: u64, _style: &Style) -> std::io::Result<bool> {
+            let spans = std::mem::take(&mut self.cur);
+            self.cur_len = 0;
+            self.push_line(spans);
+            Ok(true)
+        }
+        fn on_eof(&mut self, _style: &Style) -> std::io::Result<()> {
+            if !self.cur.is_empty() {
+                let spans = std::mem::take(&mut self.cur);
+                self.push_line(spans);
+            }
+            Ok(())
+        }
+    }
+
+    let mut sink = TailSink {
+        max_lines,
+        ring: VecDeque::with_capacity(max_lines.min(1024)),
+        total_lines: 0,
+        pending_empty: 0,
+        cur: Vec::new(),
+        cur_len: 0,
     };
-
-    while let Some(ch) = chars.next() {
-        match ch {
-            '\x1b' => match chars.peek().copied() {
-                Some('[') => {
-                    chars.next();
-                    let mut seq = String::new();
-                    let mut final_b = '\0';
-                    for c in chars.by_ref() {
-                        if ('@'..='~').contains(&c) {
-                            final_b = c;
-                            break;
-                        }
-                        if seq.len() < 64 {
-                            seq.push(c);
-                        }
-                    }
-                    if final_b == 'm' {
-                        style.apply_sgr(&seq);
-                    }
-                }
-                Some(']') => {
-                    // OSC sequence: terminated by BEL (\x07) or ST (\x1b\\)
-                    chars.next();
-                    while let Some(c) = chars.next() {
-                        if c == '\x07' {
-                            break;
-                        }
-                        if c == '\x1b' && chars.peek() == Some(&'\\') {
-                            chars.next();
-                            break;
-                        }
-                    }
-                }
-                Some(_) => {
-                    chars.next();
-                }
-                None => {}
-            },
-            '\r' => {
-                while chars.peek() == Some(&'\r') {
-                    chars.next();
-                }
-                if matches!(chars.peek(), None | Some('\n')) {
-                    // CRLF / PTY ONLCR (\r\r\n) or trailing CR handled without erasing line
-                    continue;
-                }
-                // Progress-bar style overwrite: clear current line
-                cur.clear();
-                cur_len = 0;
-            }
-            '\n' => {
-                push_line(std::mem::take(&mut cur));
-                cur_len = 0;
-            }
-            '\t' => {
-                for _ in 0..4 {
-                    push_char(&mut cur, &mut cur_len, &style, ' ');
-                }
-            }
-            c if c.is_control() => {}
-            c => push_char(&mut cur, &mut cur_len, &style, c),
-        }
-    }
-
-    if !cur.is_empty() {
-        push_line(cur);
-    }
-    let truncated = total_lines > max_lines;
-    (Vec::from(ring), truncated, total_lines)
+    let _ = AnsiScanner::new(Style::default(), true).scan_slice(raw, &mut sink);
+    let truncated = sink.total_lines > max_lines;
+    (Vec::from(sink.ring), truncated, sink.total_lines)
 }
 
 /// Checkpoint storing exact byte offset and active SGR style at a line boundary
@@ -429,115 +544,65 @@ const CHECKPOINT_STRIDE: usize = 1024;
 /// Stream a reader once in O(64 KiB) memory to count exact rendered lines (matching
 /// `parse_ansi_counted`'s `\r` overwrite & trailing-blank trimming) and record
 /// SGR `StyleCheckpoint`s every 1,024 lines.
-pub fn build_line_index<R: std::io::Read>(mut reader: R) -> std::io::Result<SpoolLineIndex> {
-    #[derive(Clone, Copy, PartialEq, Eq)]
-    enum St {
-        Ground,
-        Esc,
-        Csi,
-        Osc,
-        OscEsc,
+pub fn build_line_index<R: std::io::Read>(reader: R) -> std::io::Result<SpoolLineIndex> {
+    struct IndexSink {
+        checkpoints: Vec<StyleCheckpoint>,
+        line_has_visible: bool,
+        total_lines: usize,
+        pending_empty: usize,
+        last_cp_line: usize,
     }
-    let mut checkpoints = vec![StyleCheckpoint {
-        line: 0,
-        byte_offset: 0,
-        style: Style::default(),
-    }];
-    let mut st = St::Ground;
-    let mut csi: Vec<u8> = Vec::with_capacity(64);
-    let mut style = Style::default();
-    let mut pending_cr = false;
-    let mut line_has_visible = false;
-    let mut total_lines: usize = 0;
-    let mut pending_empty: usize = 0;
-    let mut last_cp_line: usize = 0;
-    let mut byte_pos: u64 = 0;
-    let mut buf = [0u8; 64 * 1024];
-
-    loop {
-        let n = reader.read(&mut buf)?;
-        if n == 0 {
-            break;
+    impl AnsiSink for IndexSink {
+        fn on_clear_line(&mut self) {
+            self.line_has_visible = false;
         }
-        for &b in &buf[..n] {
-            byte_pos += 1;
-            match st {
-                St::Ground => {
-                    if pending_cr && b != b'\n' && b != b'\r' {
-                        line_has_visible = false;
-                        pending_cr = false;
-                    }
-                    match b {
-                        0x1b => st = St::Esc,
-                        b'\r' => pending_cr = true,
-                        b'\n' => {
-                            if line_has_visible {
-                                total_lines = total_lines.saturating_add(pending_empty).saturating_add(1);
-                                pending_empty = 0;
-                                if total_lines.saturating_sub(last_cp_line) >= CHECKPOINT_STRIDE {
-                                    checkpoints.push(StyleCheckpoint {
-                                        line: total_lines,
-                                        byte_offset: byte_pos,
-                                        style: style.clone(),
-                                    });
-                                    last_cp_line = total_lines;
-                                }
-                            } else {
-                                pending_empty = pending_empty.saturating_add(1);
-                            }
-                            line_has_visible = false;
-                            pending_cr = false;
-                        }
-                        b'\t' => line_has_visible = true,
-                        c if c < 0x20 || c == 0x7f => {}
-                        _ => line_has_visible = true,
-                    }
+        fn on_tab(&mut self, _style: &Style) {
+            self.line_has_visible = true;
+        }
+        fn on_char(&mut self, _ch: char, _style: &Style) {
+            self.line_has_visible = true;
+        }
+        fn on_newline(&mut self, byte_pos: u64, style: &Style) -> std::io::Result<bool> {
+            if self.line_has_visible {
+                self.total_lines = self.total_lines.saturating_add(self.pending_empty).saturating_add(1);
+                self.pending_empty = 0;
+                if self.total_lines.saturating_sub(self.last_cp_line) >= CHECKPOINT_STRIDE {
+                    self.checkpoints.push(StyleCheckpoint {
+                        line: self.total_lines,
+                        byte_offset: byte_pos,
+                        style: style.clone(),
+                    });
+                    self.last_cp_line = self.total_lines;
                 }
-                St::Esc => match b {
-                    b'[' => {
-                        st = St::Csi;
-                        csi.clear();
-                    }
-                    b']' => st = St::Osc,
-                    _ => st = St::Ground,
-                },
-                St::Csi => {
-                    if (0x40..=0x7e).contains(&b) {
-                        if b == b'm' {
-                            if let Ok(params) = std::str::from_utf8(&csi) {
-                                style.apply_sgr(params);
-                            }
-                        }
-                        st = St::Ground;
-                    } else if csi.len() < 64 {
-                        csi.push(b);
-                    } else {
-                        st = St::Ground;
-                    }
-                }
-                St::Osc => {
-                    if b == 0x07 {
-                        st = St::Ground;
-                    } else if b == 0x1b {
-                        st = St::OscEsc;
-                    }
-                }
-                St::OscEsc => {
-                    if b == b'\\' {
-                        st = St::Ground;
-                    } else if b != 0x1b {
-                        st = St::Osc;
-                    }
-                }
+            } else {
+                self.pending_empty = self.pending_empty.saturating_add(1);
             }
+            self.line_has_visible = false;
+            Ok(true)
+        }
+        fn on_eof(&mut self, _style: &Style) -> std::io::Result<()> {
+            if self.line_has_visible {
+                self.total_lines = self.total_lines.saturating_add(self.pending_empty).saturating_add(1);
+            }
+            Ok(())
         }
     }
-    if line_has_visible {
-        total_lines = total_lines.saturating_add(pending_empty).saturating_add(1);
-    }
+
+    let mut sink = IndexSink {
+        checkpoints: vec![StyleCheckpoint {
+            line: 0,
+            byte_offset: 0,
+            style: Style::default(),
+        }],
+        line_has_visible: false,
+        total_lines: 0,
+        pending_empty: 0,
+        last_cp_line: 0,
+    };
+    AnsiScanner::new(Style::default(), true).scan_reader(reader, &mut sink)?;
     Ok(SpoolLineIndex {
-        total_lines,
-        checkpoints,
+        total_lines: sink.total_lines,
+        checkpoints: sink.checkpoints,
     })
 }
 
@@ -547,218 +612,116 @@ pub fn build_line_index<R: std::io::Read>(mut reader: R) -> std::io::Result<Spoo
 /// `[offset .. offset + limit)` is filled; when `None`, scans to EOF to return the
 /// exact `total_lines` (matching `parse_ansi_counted`).
 pub fn parse_ansi_slice_from_checkpoint<R: std::io::Read>(
-    mut reader: R,
+    reader: R,
     start_line: usize,
     init_style: Style,
     offset: usize,
     limit: usize,
     known_total: Option<usize>,
 ) -> std::io::Result<(Vec<StyledLine>, usize)> {
-    #[derive(Clone, Copy, PartialEq, Eq)]
-    enum St {
-        Ground,
-        Esc,
-        Csi,
-        Osc,
-        OscEsc,
+    struct SliceSink {
+        offset: usize,
+        end: usize,
+        known_total: Option<usize>,
+        out: Vec<StyledLine>,
+        cur: Vec<Span>,
+        cur_len: usize,
+        line_has_visible: bool,
+        total_lines: usize,
+        pending_empty: usize,
     }
-    let end = offset.saturating_add(limit);
-    let mut out: Vec<StyledLine> = Vec::with_capacity(limit.min(512));
-    let mut st = St::Ground;
-    let mut csi = String::with_capacity(32);
-    let mut style = init_style;
-    let mut cur: Vec<Span> = Vec::new();
-    let mut cur_len: usize = 0;
-    let mut line_has_visible = false;
-    let mut pending_cr = false;
-    let mut total_lines = start_line;
-    let mut pending_empty: usize = 0;
-
-    let emit_line = |has_vis: bool,
-                         spans: Vec<Span>,
-                         total: &mut usize,
-                         pend_empty: &mut usize,
-                         out: &mut Vec<StyledLine>| {
-        if !has_vis {
-            *pend_empty = pend_empty.saturating_add(1);
-            return;
-        }
-        if *pend_empty > 0 {
-            let b_start = *total;
-            let b_end = total.saturating_add(*pend_empty);
-            let lo = b_start.max(offset);
-            let hi = b_end.min(end);
-            for _ in lo..hi {
-                out.push(StyledLine { spans: Vec::new() });
+    impl SliceSink {
+        fn emit_line(&mut self, has_vis: bool, spans: Vec<Span>) {
+            if !has_vis {
+                self.pending_empty = self.pending_empty.saturating_add(1);
+                return;
             }
-            *total = b_end;
-            *pend_empty = 0;
+            if self.pending_empty > 0 {
+                let b_start = self.total_lines;
+                let b_end = self.total_lines.saturating_add(self.pending_empty);
+                let lo = b_start.max(self.offset);
+                let hi = b_end.min(self.end);
+                for _ in lo..hi {
+                    self.out.push(StyledLine { spans: Vec::new() });
+                }
+                self.total_lines = b_end;
+                self.pending_empty = 0;
+            }
+            let idx = self.total_lines;
+            if idx >= self.offset && idx < self.end {
+                self.out.push(StyledLine { spans });
+            }
+            self.total_lines = self.total_lines.saturating_add(1);
         }
-        let idx = *total;
-        if idx >= offset && idx < end {
-            out.push(StyledLine { spans });
+    }
+    impl AnsiSink for SliceSink {
+        fn on_clear_line(&mut self) {
+            self.cur.clear();
+            self.cur_len = 0;
+            self.line_has_visible = false;
         }
-        *total = total.saturating_add(1);
+        fn on_tab(&mut self, style: &Style) {
+            self.line_has_visible = true;
+            let idx = self.total_lines.saturating_add(self.pending_empty);
+            if idx >= self.offset && idx < self.end {
+                for _ in 0..4 {
+                    push_char(&mut self.cur, &mut self.cur_len, style, ' ');
+                }
+            }
+        }
+        fn on_char(&mut self, ch: char, style: &Style) {
+            self.line_has_visible = true;
+            let idx = self.total_lines.saturating_add(self.pending_empty);
+            if idx >= self.offset && idx < self.end {
+                push_char(&mut self.cur, &mut self.cur_len, style, ch);
+            }
+        }
+        fn on_newline(&mut self, _byte_pos: u64, _style: &Style) -> std::io::Result<bool> {
+            let spans = std::mem::take(&mut self.cur);
+            self.cur_len = 0;
+            let has_vis = self.line_has_visible;
+            self.line_has_visible = false;
+            self.emit_line(has_vis, spans);
+            if let Some(kt) = self.known_total {
+                if self.total_lines >= self.end {
+                    return Ok(false);
+                }
+                if self.total_lines.saturating_add(self.pending_empty) >= self.end
+                    && self.total_lines.saturating_add(self.pending_empty) < kt
+                {
+                    let lo = self.total_lines.max(self.offset);
+                    let hi = self.end.min(self.total_lines.saturating_add(self.pending_empty));
+                    for _ in lo..hi {
+                        self.out.push(StyledLine { spans: Vec::new() });
+                    }
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+        fn on_eof(&mut self, _style: &Style) -> std::io::Result<()> {
+            if self.line_has_visible {
+                let spans = std::mem::take(&mut self.cur);
+                self.emit_line(true, spans);
+            }
+            Ok(())
+        }
+    }
+
+    let mut sink = SliceSink {
+        offset,
+        end: offset.saturating_add(limit),
+        known_total,
+        out: Vec::with_capacity(limit.min(512)),
+        cur: Vec::new(),
+        cur_len: 0,
+        line_has_visible: false,
+        total_lines: start_line,
+        pending_empty: 0,
     };
-
-    let mut raw_buf = [0u8; 64 * 1024];
-    let mut carry: Vec<u8> = Vec::new();
-    let mut stopped_early = false;
-
-    'read_loop: loop {
-        let n = reader.read(&mut raw_buf)?;
-        if n == 0 {
-            if !carry.is_empty() {
-                let tail = String::from_utf8_lossy(&carry).into_owned();
-                carry.clear();
-                for ch in tail.chars() {
-                    let want = total_lines.saturating_add(pending_empty) >= offset
-                        && total_lines.saturating_add(pending_empty) < end;
-                    if st == St::Ground && !ch.is_control() {
-                        if pending_cr {
-                            cur.clear();
-                            cur_len = 0;
-                            pending_cr = false;
-                        }
-                        line_has_visible = true;
-                        if want {
-                            push_char(&mut cur, &mut cur_len, &style, ch);
-                        }
-                    }
-                }
-            }
-            break;
-        }
-        let slice = if carry.is_empty() {
-            &raw_buf[..n]
-        } else {
-            carry.extend_from_slice(&raw_buf[..n]);
-            carry.as_slice()
-        };
-        let mut pos = 0;
-        let mut next_carry: Vec<u8> = Vec::new();
-        while pos < slice.len() {
-            let chunk_str = match std::str::from_utf8(&slice[pos..]) {
-                Ok(s) => {
-                    pos = slice.len();
-                    s
-                }
-                Err(e) => {
-                    let valid = e.valid_up_to();
-                    if valid > 0 {
-                        let s = unsafe { std::str::from_utf8_unchecked(&slice[pos..pos + valid]) };
-                        pos += valid;
-                        s
-                    } else if let Some(err_len) = e.error_len() {
-                        pos += err_len;
-                        "\u{FFFD}"
-                    } else {
-                        next_carry.extend_from_slice(&slice[pos..]);
-                        break;
-                    }
-                }
-            };
-            for ch in chunk_str.chars() {
-                match st {
-                    St::Ground => {
-                        if pending_cr && ch != '\n' && ch != '\r' {
-                            cur.clear();
-                            cur_len = 0;
-                            line_has_visible = false;
-                            pending_cr = false;
-                        }
-                        match ch {
-                            '\x1b' => st = St::Esc,
-                            '\r' => pending_cr = true,
-                            '\n' => {
-                                let spans = std::mem::take(&mut cur);
-                                emit_line(line_has_visible, spans, &mut total_lines, &mut pending_empty, &mut out);
-                                cur_len = 0;
-                                line_has_visible = false;
-                                pending_cr = false;
-                                if let Some(kt) = known_total {
-                                    if total_lines >= end {
-                                        stopped_early = true;
-                                        break 'read_loop;
-                                    }
-                                    if total_lines.saturating_add(pending_empty) >= end
-                                        && total_lines.saturating_add(pending_empty) < kt
-                                    {
-                                        let lo = total_lines.max(offset);
-                                        let hi = end.min(total_lines.saturating_add(pending_empty));
-                                        for _ in lo..hi {
-                                            out.push(StyledLine { spans: Vec::new() });
-                                        }
-                                        stopped_early = true;
-                                        break 'read_loop;
-                                    }
-                                }
-                            }
-                            '\t' => {
-                                line_has_visible = true;
-                                let idx = total_lines.saturating_add(pending_empty);
-                                if idx >= offset && idx < end {
-                                    for _ in 0..4 {
-                                        push_char(&mut cur, &mut cur_len, &style, ' ');
-                                    }
-                                }
-                            }
-                            c if c.is_control() => {}
-                            c => {
-                                line_has_visible = true;
-                                let idx = total_lines.saturating_add(pending_empty);
-                                if idx >= offset && idx < end {
-                                    push_char(&mut cur, &mut cur_len, &style, c);
-                                }
-                            }
-                        }
-                    }
-                    St::Esc => match ch {
-                        '[' => {
-                            st = St::Csi;
-                            csi.clear();
-                        }
-                        ']' => st = St::Osc,
-                        _ => st = St::Ground,
-                    },
-                    St::Csi => {
-                        if ('@'..='~').contains(&ch) {
-                            if ch == 'm' {
-                                style.apply_sgr(&csi);
-                            }
-                            st = St::Ground;
-                        } else if csi.len() < 64 {
-                            csi.push(ch);
-                        } else {
-                            st = St::Ground;
-                        }
-                    }
-                    St::Osc => {
-                        if ch == '\x07' {
-                            st = St::Ground;
-                        } else if ch == '\x1b' {
-                            st = St::OscEsc;
-                        }
-                    }
-                    St::OscEsc => {
-                        if ch == '\\' {
-                            st = St::Ground;
-                        } else if ch != '\x1b' {
-                            st = St::Osc;
-                        }
-                    }
-                }
-            }
-        }
-        carry = next_carry;
-    }
-
-    if !stopped_early && line_has_visible {
-        let spans = std::mem::take(&mut cur);
-        emit_line(true, spans, &mut total_lines, &mut pending_empty, &mut out);
-    }
-    let final_total = known_total.unwrap_or(total_lines);
-    Ok((out, final_total))
+    AnsiScanner::new(init_style, true).scan_reader(reader, &mut sink)?;
+    let final_total = known_total.unwrap_or(sink.total_lines);
+    Ok((sink.out, final_total))
 }
 
 /// Extract a sliding window `[offset .. offset + limit)` from an in-memory ANSI

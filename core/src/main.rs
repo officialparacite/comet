@@ -199,7 +199,9 @@ fn work(args: &[String], json_errors: bool) -> Result<()> {
         Some("block-output") => block_output_cmd(rest, json_errors),
         Some("block-copy") => block_copy_cmd(rest, json_errors),
         Some("block-filter") => block_filter_cmd(rest, json_errors),
+        Some("block-edit") => block_edit_cmd(rest),
         Some("block-edit-push") => block_edit_push_cmd(rest, json_errors),
+        Some("prompt-edit") => prompt_edit_cmd(rest),
         Some("block-diff") => block_diff_cmd(rest, json_errors),
         Some("block-lines") => block_lines_cmd(rest, json_errors),
         Some("block-pipe") => block_pipe_cmd(rest, json_errors),
@@ -1142,28 +1144,60 @@ fn block_filter_cmd(args: &[String], json_errors: bool) -> Result<()> {
     print_answer(&ans, json_errors)
 }
 
-fn block_edit_push_cmd(args: &[String], json_errors: bool) -> Result<()> {
+fn run_user_editor(path: &std::path::Path) -> std::io::Result<std::process::ExitStatus> {
+    use std::process::{Command, Stdio};
+    Command::new("sh")
+        .args(["-c", "${VISUAL:-${EDITOR:-nvim}} \"$1\"", "_"])
+        .arg(path)
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
+        .status()
+}
+
+fn notify_herdr_ipc(origin_tab: Option<&str>, payload: &serde_json::Value) {
+    use std::process::{Command, Stdio};
+    if let Some(tab_id) = origin_tab.filter(|s| !s.is_empty()) {
+        let _ = Command::new("herdr-app")
+            .args(["do", "tab.select", "--id", tab_id])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let b64 = comet_core::shell::b64_encode(payload.to_string().as_bytes())
+        .replace('+', "-")
+        .replace('/', "_")
+        .trim_end_matches('=')
+        .to_string();
+    let arg = format!("comet-term.ipc:{b64}");
+    // While the editor tab was active, `ram-comet-blocks` was hidden; wait briefly
+    // for `checkTarget` (80 ms tick) to re-show `comet-term` after `tab.select`.
+    for _ in 0..25 {
+        let ok = Command::new("herdr-app")
+            .args(["do", &arg])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if ok {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+}
+
+fn push_edited_block(
+    terminal: String,
+    id: u64,
+    orig_path: PathBuf,
+    edited_path: PathBuf,
+    expected_stage: Option<usize>,
+) -> Result<serde_json::Value> {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::process::Command;
     const MAX_DIFF_BYTES: u64 = 8 * 1024 * 1024;
-
-    let usage = "comet-core block-edit-push --terminal T --id N --orig FILE --edited FILE [--expected-stage S]";
-    let (opts, _) = options(args, &["--terminal", "--id", "--orig", "--edited", "--expected-stage"], &[])?;
-    let (mut terminal, mut id, mut orig_path, mut edited_path, mut expected_stage) = (None, None, None, None, None);
-    for (k, v) in opts {
-        match k.as_str() {
-            "--terminal" => terminal = Some(v),
-            "--id" => id = v.parse::<u64>().ok(),
-            "--orig" => orig_path = Some(PathBuf::from(v)),
-            "--edited" => edited_path = Some(PathBuf::from(v)),
-            "--expected-stage" => expected_stage = v.parse::<usize>().ok(),
-            _ => {}
-        }
-    }
-    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
-    let id = id.ok_or_else(|| Error::new(Code::BadArgs, "--id is required").help(usage))?;
-    let orig_path = orig_path.ok_or_else(|| Error::new(Code::BadArgs, "--orig is required").help(usage))?;
-    let edited_path = edited_path.ok_or_else(|| Error::new(Code::BadArgs, "--edited is required").help(usage))?;
 
     let _orig_guard = TempFileGuard(Some(orig_path.clone()));
     let mut edit_guard = TempFileGuard(Some(edited_path.clone()));
@@ -1197,7 +1231,7 @@ fn block_edit_push_cmd(args: &[String], json_errors: bool) -> Result<()> {
     };
 
     if files_equal(&orig_path, &edited_path) {
-        return print_answer(&json!({"comet": 1, "kind": "block_edit", "changed": false}).to_string(), json_errors);
+        return Ok(json!({"comet": 1, "kind": "block_edit", "changed": false}));
     }
 
     let spool_dir = comet_core::blocks::shell_spool_dir();
@@ -1372,17 +1406,233 @@ fn block_edit_push_cmd(args: &[String], json_errors: bool) -> Result<()> {
             if let Some(obj) = v.as_object_mut() {
                 obj.insert("changed".to_string(), json!(true));
             }
-            return print_answer(&v.to_string(), json_errors);
+            return Ok(v);
         }
         // Preserve the user's edited file on disk when push fails (no silent data loss)
         edit_guard.disarm();
         if let Some(obj) = v.as_object_mut() {
             obj.insert("saved_path".to_string(), json!(edited_path.to_string_lossy()));
         }
-        return print_answer(&v.to_string(), json_errors);
+        return Ok(v);
     }
     edit_guard.disarm();
-    print_answer(&ans, json_errors)
+    Ok(json!({"comet": 1, "kind": "error", "message": "invalid edit push reply"}))
+}
+
+fn block_edit_push_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = "comet-core block-edit-push --terminal T --id N --orig FILE --edited FILE [--expected-stage S]";
+    let (opts, _) = options(args, &["--terminal", "--id", "--orig", "--edited", "--expected-stage"], &[])?;
+    let (mut terminal, mut id, mut orig_path, mut edited_path, mut expected_stage) = (None, None, None, None, None);
+    for (k, v) in opts {
+        match k.as_str() {
+            "--terminal" => terminal = Some(v),
+            "--id" => id = v.parse::<u64>().ok(),
+            "--orig" => orig_path = Some(PathBuf::from(v)),
+            "--edited" => edited_path = Some(PathBuf::from(v)),
+            "--expected-stage" => expected_stage = v.parse::<usize>().ok(),
+            _ => {}
+        }
+    }
+    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let id = id.ok_or_else(|| Error::new(Code::BadArgs, "--id is required").help(usage))?;
+    let orig_path = orig_path.ok_or_else(|| Error::new(Code::BadArgs, "--orig is required").help(usage))?;
+    let edited_path = edited_path.ok_or_else(|| Error::new(Code::BadArgs, "--edited is required").help(usage))?;
+
+    let v = push_edited_block(terminal, id, orig_path, edited_path, expected_stage)?;
+    print_answer(&v.to_string(), json_errors)
+}
+
+/// Interactive `$EDITOR` round-trip for a command block (`e` in Block Mode):
+/// exports output, runs `$EDITOR` directly (zero polling / zero `.done` files),
+/// pushes any edit as a new stage into `comet-core serve`, and notifies Herdr.
+fn block_edit_cmd(args: &[String]) -> Result<()> {
+    let usage = "comet-core block-edit --terminal T --id N [--tab TAB] [--expected-stage S] [--read-only]";
+    let (opts, _) = options(args, &["--terminal", "--id", "--tab", "--expected-stage"], &["--read-only"])?;
+    let (mut terminal, mut id, mut tab, mut expected_stage, mut read_only) = (None, None, None, None, false);
+    for (k, v) in opts {
+        match k.as_str() {
+            "--terminal" => terminal = Some(v),
+            "--id" => id = v.parse::<u64>().ok(),
+            "--tab" => tab = Some(v),
+            "--expected-stage" => expected_stage = v.parse::<usize>().ok(),
+            "--read-only" => read_only = true,
+            _ => {}
+        }
+    }
+    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let id = id.ok_or_else(|| Error::new(Code::BadArgs, "--id is required").help(usage))?;
+
+    let sock = Paths::from_env().sock();
+    let exp_raw = proto::ask(&sock, &Request::BlockOutput { terminal: terminal.clone(), id }, Duration::from_secs(10))?;
+    let exp: serde_json::Value = serde_json::from_str(&exp_raw)
+        .map_err(|e| Error::new(Code::Io, format!("invalid block_output reply: {e}")))?;
+    if exp.get("kind").and_then(|v| v.as_str()) != Some("block_output") {
+        let msg = exp.get("message").and_then(|v| v.as_str()).unwrap_or("failed to export block");
+        notify_herdr_ipc(tab.as_deref(), &json!({
+            "op": "block-edit-done",
+            "terminal": terminal,
+            "tab": tab,
+            "id": id,
+            "changed": false,
+            "error": msg,
+        }));
+        return Ok(());
+    }
+    let path_str = exp.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    if path_str.is_empty() {
+        return Err(Error::new(Code::Io, "missing block output path"));
+    }
+    let edit_path = PathBuf::from(&path_str);
+    let orig_path = PathBuf::from(format!("{path_str}.orig"));
+    let mut edit_guard = TempFileGuard(Some(edit_path.clone()));
+    let mut orig_guard = TempFileGuard(None);
+
+    if !read_only {
+        std::fs::copy(&edit_path, &orig_path)
+            .map_err(|e| Error::new(Code::Io, format!("copy block baseline: {e}")))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&orig_path, std::fs::Permissions::from_mode(0o600));
+        }
+        orig_guard = TempFileGuard(Some(orig_path.clone()));
+    }
+
+    let _ = run_user_editor(&edit_path);
+
+    if read_only {
+        drop(edit_guard);
+        notify_herdr_ipc(tab.as_deref(), &json!({
+            "op": "block-edit-done",
+            "terminal": terminal,
+            "tab": tab,
+            "id": id,
+            "changed": false,
+        }));
+        return Ok(());
+    }
+
+    // Hand ownership of edit_path & orig_path to push_edited_block's guards
+    edit_guard.disarm();
+    orig_guard.disarm();
+    let payload = match push_edited_block(terminal.clone(), id, orig_path, edit_path, expected_stage) {
+        Ok(v) if v.get("changed").and_then(|b| b.as_bool()) == Some(true) => json!({
+            "op": "block-edit-done",
+            "terminal": terminal,
+            "tab": tab,
+            "id": id,
+            "changed": true,
+            "stage": v.get("stage").and_then(|n| n.as_u64()).unwrap_or(0),
+            "total": v.get("total").and_then(|n| n.as_u64()).unwrap_or(0),
+            "added": v.get("added").and_then(|n| n.as_u64()).unwrap_or(0),
+            "removed": v.get("removed").and_then(|n| n.as_u64()).unwrap_or(0),
+        }),
+        Ok(v) if v.get("kind").and_then(|s| s.as_str()) == Some("error") => json!({
+            "op": "block-edit-done",
+            "terminal": terminal,
+            "tab": tab,
+            "id": id,
+            "changed": false,
+            "error": v.get("message").and_then(|s| s.as_str()).unwrap_or("edit save failed"),
+        }),
+        Ok(_) => json!({
+            "op": "block-edit-done",
+            "terminal": terminal,
+            "tab": tab,
+            "id": id,
+            "changed": false,
+        }),
+        Err(e) => json!({
+            "op": "block-edit-done",
+            "terminal": terminal,
+            "tab": tab,
+            "id": id,
+            "changed": false,
+            "error": e.message,
+        }),
+    };
+    notify_herdr_ipc(tab.as_deref(), &payload);
+    Ok(())
+}
+
+/// Interactive `$EDITOR` round-trip for the prompt bar (`Ctrl+X Ctrl+E` / Normal `v`):
+/// writes initial prompt, runs `$EDITOR` directly (zero polling / zero `.done` files),
+/// sends edited text back over Herdr IPC, and cleans up the temp file on exit.
+fn prompt_edit_cmd(args: &[String]) -> Result<()> {
+    use std::io::Read;
+    const MAX_PROMPT_BYTES: u64 = 512 * 1024;
+
+    let usage = "comet-core prompt-edit --terminal T [--tab TAB] [--initial-b64 B64 | --file PATH]";
+    let (opts, _) = options(args, &["--terminal", "--tab", "--initial-b64", "--file"], &[])?;
+    let (mut terminal, mut tab, mut initial_b64, mut file_opt) = (None, None, None, None);
+    for (k, v) in opts {
+        match k.as_str() {
+            "--terminal" => terminal = Some(v),
+            "--tab" => tab = Some(v),
+            "--initial-b64" => initial_b64 = Some(v),
+            "--file" => file_opt = Some(PathBuf::from(v)),
+            _ => {}
+        }
+    }
+    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+
+    let edit_path = if let Some(p) = file_opt {
+        p
+    } else {
+        let dir = comet_core::blocks::shell_runtime_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+        }
+        let p = dir.join(format!("edit-prompt-{}.sh", std::process::id()));
+        let init_bytes = initial_b64
+            .as_deref()
+            .map(comet_core::shell::b64_decode_bytes)
+            .unwrap_or_default();
+        std::fs::write(&p, &init_bytes)
+            .map_err(|e| Error::new(Code::Io, format!("write prompt temp file: {e}")))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+        }
+        p
+    };
+    let mut guard = TempFileGuard(Some(edit_path.clone()));
+
+    let _ = run_user_editor(&edit_path);
+
+    let mut raw = Vec::new();
+    if let Ok(f) = std::fs::File::open(&edit_path) {
+        let _ = f.take(MAX_PROMPT_BYTES).read_to_end(&mut raw);
+    }
+    let text = String::from_utf8_lossy(&raw)
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    let trimmed = text.trim_end_matches('\n').to_string();
+
+    if trimmed.len() <= 48 * 1024 {
+        drop(guard);
+        notify_herdr_ipc(tab.as_deref(), &json!({
+            "op": "prompt-edit-done",
+            "terminal": terminal,
+            "tab": tab,
+            "text": trimmed,
+        }));
+    } else {
+        // Large prompt (>48 KiB): hand off via temp file to stay well under argv limits
+        let _ = std::fs::write(&edit_path, trimmed.as_bytes());
+        guard.disarm();
+        notify_herdr_ipc(tab.as_deref(), &json!({
+            "op": "prompt-edit-done",
+            "terminal": terminal,
+            "tab": tab,
+            "file": edit_path.to_string_lossy(),
+        }));
+    }
+    Ok(())
 }
 
 fn block_diff_cmd(args: &[String], json_errors: bool) -> Result<()> {

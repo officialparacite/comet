@@ -1,0 +1,345 @@
+// Single-source-of-truth per-block live UI state store for Comet Terminal.
+//
+// Consolidates scroll offsets, cursors, multi-line marks, filters, remote
+// filter results, unified diff caches, bounded sliding windows, and async
+// cancellation tokens under one entry per block ID so stage changes,
+// fullscreen exits, evictions, and clears can never drift or miss a field.
+import { MAX_LINE_WINDOWS } from "./theme.js";
+
+function emptyBlockState() {
+  return {
+    scroll: 0,
+    cursor: null,
+    marks: null,
+    filter: "",
+    remoteFilter: null,
+    remoteFilterGen: 0,
+    diff: null,
+    diffGen: 0,
+    window: null,
+    windowReq: null,
+    windowGen: 0,
+    windowErr: null,
+  };
+}
+
+export class BlockStateStore {
+  constructor(maxWindows = MAX_LINE_WINDOWS) {
+    this.maxWindows = maxWindows;
+    this.byId = new Map();
+    this.windowLru = new Map(); // bid -> window entry (bounded <= maxWindows)
+    this.seq = 0;               // global monotonic gen for canceling in-flight async calls
+  }
+
+  nextGen() {
+    return ++this.seq;
+  }
+
+  get(bid) {
+    return this.byId.get(bid) ?? null;
+  }
+
+  ensure(bid) {
+    let s = this.byId.get(bid);
+    if (!s) {
+      s = emptyBlockState();
+      this.byId.set(bid, s);
+    }
+    return s;
+  }
+
+  // ---- Scroll / Cursor / Marks
+
+  getScroll(bid) {
+    return this.byId.get(bid)?.scroll || 0;
+  }
+
+  setScroll(bid, px) {
+    if (px > 0) {
+      this.ensure(bid).scroll = px;
+    } else {
+      const s = this.byId.get(bid);
+      if (s) s.scroll = 0;
+    }
+  }
+
+  clearScroll(bid) {
+    const s = this.byId.get(bid);
+    if (s) s.scroll = 0;
+  }
+
+  clearAllScrolls() {
+    for (const s of this.byId.values()) s.scroll = 0;
+  }
+
+  getCursor(bid) {
+    const c = this.byId.get(bid)?.cursor;
+    return typeof c === "number" ? c : null;
+  }
+
+  setCursor(bid, idx) {
+    this.ensure(bid).cursor = idx;
+  }
+
+  clearCursor(bid) {
+    const s = this.byId.get(bid);
+    if (s) s.cursor = null;
+  }
+
+  getMarks(bid) {
+    return this.byId.get(bid)?.marks ?? null;
+  }
+
+  toggleMark(bid, origIdx) {
+    const s = this.ensure(bid);
+    const set = s.marks ?? new Set();
+    if (set.has(origIdx)) set.delete(origIdx);
+    else set.add(origIdx);
+    s.marks = set.size > 0 ? set : null;
+  }
+
+  clearMarks(bid) {
+    const s = this.byId.get(bid);
+    if (s) s.marks = null;
+  }
+
+  // ---- Filter & Remote Filter
+
+  getFilter(bid) {
+    return this.byId.get(bid)?.filter || "";
+  }
+
+  setFilter(bid, pat) {
+    if (pat) {
+      this.ensure(bid).filter = pat;
+    } else {
+      this.clearFilter(bid);
+    }
+  }
+
+  getRemoteFilter(bid) {
+    return this.byId.get(bid)?.remoteFilter ?? null;
+  }
+
+  clearFilter(bid) {
+    const s = this.byId.get(bid);
+    if (!s) return;
+    s.filter = "";
+    s.remoteFilter = null;
+    s.remoteFilterGen = this.nextGen();
+    s.scroll = 0;
+  }
+
+  clearRemoteFilter(bid) {
+    const s = this.byId.get(bid);
+    if (!s) return;
+    s.remoteFilter = null;
+    s.remoteFilterGen = this.nextGen();
+  }
+
+  beginRemoteFilter(bid, pendingEntry) {
+    const s = this.ensure(bid);
+    const gen = (s.remoteFilterGen = this.nextGen());
+    s.remoteFilter = pendingEntry;
+    return gen;
+  }
+
+  isRemoteFilterGen(bid, gen) {
+    return this.byId.get(bid)?.remoteFilterGen === gen;
+  }
+
+  finishRemoteFilter(bid, gen, entry) {
+    const s = this.byId.get(bid);
+    if (!s || s.remoteFilterGen !== gen) return false;
+    s.remoteFilter = entry;
+    s.scroll = 0;
+    return true;
+  }
+
+  // ---- Unified Diff
+
+  getDiff(bid) {
+    return this.byId.get(bid)?.diff ?? null;
+  }
+
+  beginDiff(bid, pendingEntry) {
+    const s = this.ensure(bid);
+    const gen = (s.diffGen = this.nextGen());
+    s.diff = pendingEntry;
+    return gen;
+  }
+
+  isDiffGen(bid, gen) {
+    return this.byId.get(bid)?.diffGen === gen;
+  }
+
+  finishDiff(bid, gen, entry, { pinTop = false } = {}) {
+    const s = this.byId.get(bid);
+    if (!s || s.diffGen !== gen || !s.diff?.active) return false;
+    s.diff = entry;
+    if (pinTop) {
+      s.cursor = 0;
+      s.scroll = 1e9;
+      s.marks = null;
+    }
+    return true;
+  }
+
+  clearDiff(bid) {
+    const s = this.byId.get(bid);
+    if (!s) return;
+    s.diff = null;
+    s.diffGen = this.nextGen();
+  }
+
+  // ---- Bounded Sliding Windows (<= maxWindows LRU)
+
+  windowCount() {
+    return this.windowLru.size;
+  }
+
+  getWindow(bid, stage = null) {
+    const win = this.windowLru.get(bid) ?? null;
+    if (!win) return null;
+    if (stage !== null && win.stage !== stage) return null;
+    return win;
+  }
+
+  getWindowReq(bid) {
+    return this.byId.get(bid)?.windowReq ?? null;
+  }
+
+  getWindowErr(bid) {
+    return this.byId.get(bid)?.windowErr ?? null;
+  }
+
+  beginWindowFetch(bid, req) {
+    const s = this.ensure(bid);
+    const gen = (s.windowGen = this.nextGen());
+    s.windowReq = { ...req, gen };
+    return gen;
+  }
+
+  isWindowGen(bid, gen) {
+    return this.byId.get(bid)?.windowGen === gen;
+  }
+
+  clearWindowReq(bid, gen) {
+    const s = this.byId.get(bid);
+    if (s && s.windowReq?.gen === gen) s.windowReq = null;
+  }
+
+  recordWindowErr(bid, gen) {
+    const s = this.byId.get(bid);
+    if (!s || s.windowGen !== gen) return null;
+    s.windowReq = null;
+    const tries = (s.windowErr?.tries || 0) + 1;
+    const backoff = Math.min(2000, 180 * tries);
+    s.windowErr = { tries, until: Date.now() + backoff };
+    return { tries, backoff };
+  }
+
+  putWindow(bid, entry, focusedBid = null) {
+    const s = this.ensure(bid);
+    s.windowReq = null;
+    s.windowErr = null;
+    s.window = entry;
+    this.windowLru.delete(bid);
+    this.windowLru.set(bid, entry);
+    while (this.windowLru.size > this.maxWindows) {
+      let victim = null;
+      for (const k of this.windowLru.keys()) {
+        if (k !== bid && k !== focusedBid) {
+          victim = k;
+          break;
+        }
+      }
+      if (victim === null) victim = this.windowLru.keys().next().value;
+      if (victim === undefined || victim === bid) break;
+      this.windowLru.delete(victim);
+      const vs = this.byId.get(victim);
+      if (vs) vs.window = null;
+    }
+  }
+
+  dropWindow(bid) {
+    this.windowLru.delete(bid);
+    const s = this.byId.get(bid);
+    if (!s) return;
+    s.window = null;
+    s.windowReq = null;
+    s.windowErr = null;
+    s.windowGen = this.nextGen();
+  }
+
+  // ---- Atomic High-Level Transitions (impossible to miss a field!)
+
+  /// Called whenever a block's active stage changes (pipe push, H/L step,
+  /// stage drop/reset, or saved `$EDITOR` edit).
+  onStageChanged(bid, { keepDiffForNextStage = false, nextStage = 0 } = {}) {
+    const s = this.byId.get(bid);
+    this.windowLru.delete(bid);
+    if (!s) return;
+    s.filter = "";
+    s.remoteFilter = null;
+    s.remoteFilterGen = this.nextGen();
+    s.window = null;
+    s.windowReq = null;
+    s.windowErr = null;
+    s.windowGen = this.nextGen();
+    s.scroll = 0;
+    s.cursor = null;
+    s.marks = null;
+    if (keepDiffForNextStage && s.diff?.active && nextStage > 0) {
+      // Mark stage stale so applyFrame immediately fetches the diff for nextStage
+      s.diff.stage = -1;
+    } else {
+      s.diff = null;
+      s.diffGen = this.nextGen();
+    }
+  }
+
+  /// Called when leaving fullscreen (`f`, `Esc`, or stepping away while expanded)
+  /// so 10,000-line fullscreen diff/filter arrays shrink back to 1,000 inline.
+  trimExpanded(bid, stage = 0) {
+    const s = this.byId.get(bid);
+    if (!s) return;
+    if (s.diff?.active && (s.diff.lines?.length || 0) > 1000) {
+      s.diff.lines = s.diff.lines.slice(0, 1000);
+      s.diff.limit = 1000;
+      s.diff.truncated = true;
+    }
+    if (s.remoteFilter && (s.remoteFilter.lines?.length || 0) > 1000) {
+      s.remoteFilter.lines = s.remoteFilter.lines.slice(-1000);
+      s.remoteFilter.truncated = true;
+      s.remoteFilter.key = `${stage}:1000:${s.filter || ""}`;
+    }
+  }
+
+  /// Remove all state for blocks no longer in the live ViewFrame ring.
+  pruneToLive(liveIds) {
+    for (const bid of Array.from(this.byId.keys())) {
+      if (!liveIds.has(String(bid))) {
+        this.byId.delete(bid);
+        this.windowLru.delete(bid);
+      }
+    }
+  }
+
+  /// Release sliding windows for cards that have scrolled completely offscreen.
+  pruneOffscreenWindows(visibleIds, focusedBid = null) {
+    if (this.windowLru.size === 0) return;
+    for (const bid of Array.from(this.windowLru.keys())) {
+      if (!visibleIds.has(bid) && bid !== focusedBid) {
+        this.dropWindow(bid);
+      }
+    }
+  }
+
+  /// Wipe all per-block state and cancel every in-flight async callback.
+  clearAll() {
+    this.byId.clear();
+    this.windowLru.clear();
+    this.seq++;
+  }
+}
