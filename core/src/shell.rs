@@ -92,9 +92,15 @@ impl StreamScanner {
                     if b == b'\\' {
                         self.finish_osc(&mut out, &mut events, &flush);
                         self.state = ScanState::Ground;
+                    } else if b == 0x1b {
+                        if self.buf.len() < 8192 {
+                            self.buf.push(0x1b);
+                        }
                     } else {
-                        self.buf.push(0x1b);
-                        self.buf.push(b);
+                        if self.buf.len() + 2 <= 8192 {
+                            self.buf.push(0x1b);
+                            self.buf.push(b);
+                        }
                         self.state = ScanState::Osc;
                     }
                 }
@@ -542,6 +548,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     const SIGCHLD: i32 = 17;
     const MAX_CHUNK_BYTES: usize = 64 * 1024;
     const MAX_QUEUED_OUTPUT_BYTES: usize = 512 * 1024;
+    const MAX_QUEUED_REQS: usize = 256;
 
     #[repr(C)]
     #[derive(Clone, Copy, Default)]
@@ -785,6 +792,16 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     let send_req = |req: Request| {
         let (lock, cvar) = &*tx_state;
         let mut q = lock.lock().unwrap();
+        let req_count = q.items.iter().filter(|it| matches!(it, TxItem::Req(_))).count();
+        if req_count >= MAX_QUEUED_REQS {
+            if let Some(idx) = q.items.iter().position(|it| {
+                matches!(it, TxItem::Req(Request::TermMode { .. } | Request::TermSuggest { .. }))
+            }) {
+                q.items.remove(idx);
+            } else if let Some(idx) = q.items.iter().position(|it| matches!(it, TxItem::Req(_))) {
+                q.items.remove(idx);
+            }
+        }
         q.items.push_back(TxItem::Req(req));
         cvar.notify_one();
     };
@@ -1346,5 +1363,22 @@ mod tests {
             format_exec_bytes("echo a\x1b[201~\necho b\x1b[200~"),
             b"\x1b[200~echo a\necho b\x1b[201~\r"
         );
+    }
+
+    #[test]
+    fn osc_esc_bounds_buffer_and_handles_double_esc_st() {
+        let mut sc = StreamScanner::new();
+        let mut evil = b"\x1b]0;".to_vec();
+        for _ in 0..10_000 {
+            evil.extend_from_slice(b"\x1bX");
+        }
+        let _ = sc.feed(&evil);
+        assert!(sc.buf.len() <= 8192, "OscEsc must not bypass 8192-byte cap (got {})", sc.buf.len());
+
+        // Consecutive ESC before backslash (`\x1b\x1b\\`) still terminates OSC cleanly
+        let mut sc2 = StreamScanner::new();
+        let evs = sc2.feed(b"\x1b]0;title\x1b\x1b\\after");
+        let joined: Vec<u8> = evs.iter().flat_map(|e| match e { StreamEvent::Output(b) => b.as_slice(), _ => &[] }).copied().collect();
+        assert!(joined.ends_with(b"after"), "expected ground output after \\x1b\\x1b\\\\ ST: {joined:?}");
     }
 }

@@ -15,6 +15,7 @@ function emptyBlockState() {
     remoteFilter: null,
     remoteFilterGen: 0,
     diff: null,
+    diffWanted: false,
     diffGen: 0,
     window: null,
     windowReq: null,
@@ -124,6 +125,7 @@ export class BlockStateStore {
   clearFilter(bid) {
     const s = this.byId.get(bid);
     if (!s) return;
+    if (s.remoteFilter) s.marks = null;
     s.filter = "";
     s.remoteFilter = null;
     s.remoteFilterGen = this.nextGen();
@@ -152,6 +154,7 @@ export class BlockStateStore {
     const s = this.byId.get(bid);
     if (!s || s.remoteFilterGen !== gen) return false;
     s.remoteFilter = entry;
+    s.marks = null;
     s.scroll = 0;
     return true;
   }
@@ -162,10 +165,15 @@ export class BlockStateStore {
     return this.byId.get(bid)?.diff ?? null;
   }
 
+  isDiffWanted(bid) {
+    return Boolean(this.byId.get(bid)?.diffWanted);
+  }
+
   beginDiff(bid, pendingEntry) {
     const s = this.ensure(bid);
     const gen = (s.diffGen = this.nextGen());
     s.diff = pendingEntry;
+    s.diffWanted = true;
     return gen;
   }
 
@@ -185,10 +193,11 @@ export class BlockStateStore {
     return true;
   }
 
-  clearDiff(bid) {
+  clearDiff(bid, { keepWanted = false } = {}) {
     const s = this.byId.get(bid);
     if (!s) return;
     s.diff = null;
+    if (!keepWanted) s.diffWanted = false;
     s.diffGen = this.nextGen();
   }
 
@@ -290,11 +299,35 @@ export class BlockStateStore {
     s.scroll = 0;
     s.cursor = null;
     s.marks = null;
-    if (keepDiffForNextStage && s.diff?.active && nextStage > 0) {
-      // Mark stage stale so applyFrame immediately fetches the diff for nextStage
-      s.diff.stage = -1;
+    if (keepDiffForNextStage && (s.diff?.active || s.diffWanted)) {
+      s.diffWanted = true;
+      if (nextStage > 0) {
+        // Keep/show diff placeholder so applyFrame immediately fetches diff for nextStage
+        if (s.diff?.active) {
+          s.diff.stage = -1;
+        } else {
+          s.diff = {
+            active: true,
+            stage: -1,
+            limit: 1000,
+            loading: true,
+            lines: [],
+            added: 0,
+            removed: 0,
+            total: 0,
+            truncated: false,
+            inputCapped: false,
+            error: null,
+          };
+        }
+      } else {
+        // Stage 0 has no previous stage; show clean original output while remembering diffWanted
+        s.diff = null;
+        s.diffGen = this.nextGen();
+      }
     } else {
       s.diff = null;
+      s.diffWanted = false;
       s.diffGen = this.nextGen();
     }
   }

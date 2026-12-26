@@ -201,6 +201,7 @@ fn work(args: &[String], json_errors: bool) -> Result<()> {
         Some("block-filter") => block_filter_cmd(rest, json_errors),
         Some("block-edit") => block_edit_cmd(rest),
         Some("block-edit-push") => block_edit_push_cmd(rest, json_errors),
+        Some("prompt-stage") => prompt_stage_cmd(rest, json_errors),
         Some("prompt-edit") => prompt_edit_cmd(rest),
         Some("block-diff") => block_diff_cmd(rest, json_errors),
         Some("block-lines") => block_lines_cmd(rest, json_errors),
@@ -403,11 +404,12 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
     use std::process::{Command, Stdio};
     use std::sync::{Arc, Condvar, Mutex};
 
-    let usage = "comet-core block-pipe --terminal T --id N --cmd <pipeline>";
-    let (opts, _) = options(args, &["--terminal", "--id", "--cmd"], &[])?;
+    let usage = "comet-core block-pipe --terminal T --id N --cmd <pipeline> [--expected-stage S]";
+    let (opts, _) = options(args, &["--terminal", "--id", "--cmd", "--expected-stage"], &[])?;
     let mut terminal = None;
     let mut id: Option<u64> = None;
     let mut cmd = None;
+    let mut expected_stage: Option<usize> = None;
     for (k, v) in opts {
         if k == "--terminal" {
             terminal = Some(v);
@@ -415,6 +417,8 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
             id = v.parse::<u64>().ok();
         } else if k == "--cmd" {
             cmd = Some(v);
+        } else if k == "--expected-stage" {
+            expected_stage = v.parse::<usize>().ok();
         }
     }
     let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
@@ -695,7 +699,7 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
             edited: false,
             diff_added: 0,
             diff_removed: 0,
-            expected_stage: None,
+            expected_stage,
         },
         Duration::from_secs(5),
     )?;
@@ -1167,20 +1171,23 @@ fn select_herdr_tab(origin_tab: Option<&str>) {
     }
 }
 
-fn notify_herdr_ipc(origin_tab: Option<&str>, payload: &serde_json::Value) -> bool {
-    use std::process::{Command, Stdio};
-    select_herdr_tab(origin_tab);
+fn encode_herdr_ipc_arg(payload: &serde_json::Value) -> String {
     let b64 = comet_core::shell::b64_encode(payload.to_string().as_bytes())
         .replace('+', "-")
         .replace('/', "_")
         .trim_end_matches('=')
         .to_string();
-    let arg = format!("comet-term.ipc:{b64}");
+    format!("comet-term.ipc:{b64}")
+}
+
+fn notify_herdr_ipc_arg(origin_tab: Option<&str>, arg: &str) -> bool {
+    use std::process::{Command, Stdio};
+    select_herdr_tab(origin_tab);
     // While the editor tab was active, `ram-comet-blocks` was hidden; wait briefly
     // for `checkTarget` (80 ms tick) to re-show `comet-term` after `tab.select`.
     for _ in 0..25 {
         let ok = Command::new("herdr-app")
-            .args(["do", &arg])
+            .args(["do", arg])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -1192,6 +1199,11 @@ fn notify_herdr_ipc(origin_tab: Option<&str>, payload: &serde_json::Value) -> bo
         std::thread::sleep(Duration::from_millis(30));
     }
     false
+}
+
+fn notify_herdr_ipc(origin_tab: Option<&str>, payload: &serde_json::Value) -> bool {
+    let arg = encode_herdr_ipc_arg(payload);
+    notify_herdr_ipc_arg(origin_tab, &arg)
 }
 
 fn push_edited_block(
@@ -1562,12 +1574,89 @@ fn block_edit_cmd(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// Chunked temp-file stager for huge (`> 64 KiB` base64) prompts opened in `$EDITOR`.
+/// Always operates inside `shell_runtime_dir()` with `0600` permissions so JS never
+/// hits Linux's `MAX_ARG_STRLEN` (`128 KiB`) or diverges on temp-dir paths.
+fn prompt_stage_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = "comet-core prompt-stage --terminal T --chunk-b64 B64 [--path FILE] | --remove FILE";
+    let (opts, _) = options(args, &["--terminal", "--chunk-b64", "--path", "--remove"], &[])?;
+    let (mut terminal, mut chunk_b64, mut path_opt, mut remove_opt) = (None, None, None, None);
+    for (k, v) in opts {
+        match k.as_str() {
+            "--terminal" => terminal = Some(v),
+            "--chunk-b64" => chunk_b64 = Some(v),
+            "--path" => path_opt = Some(PathBuf::from(v)),
+            "--remove" => remove_opt = Some(PathBuf::from(v)),
+            _ => {}
+        }
+    }
+    let dir = comet_core::blocks::shell_runtime_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    }
+    let safe_staged_path = |p: &std::path::Path| -> Result<PathBuf> {
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if p.parent() != Some(dir.as_path()) || !name.starts_with("edit-") || !name.ends_with(".sh") {
+            return Err(Error::new(Code::BadArgs, "path must be a staged edit-*.sh inside comet shell runtime dir"));
+        }
+        if std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err(Error::new(Code::BadArgs, "staged prompt path must not be a symlink"));
+        }
+        Ok(dir.join(name))
+    };
+    if let Some(rm) = remove_opt {
+        let target = safe_staged_path(&rm)?;
+        let _ = std::fs::remove_file(&target);
+        return print_answer(&json!({"comet": 1, "kind": "ack"}).to_string(), json_errors);
+    }
+    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let chunk_b64 = chunk_b64.ok_or_else(|| Error::new(Code::BadArgs, "--chunk-b64 is required").help(usage))?;
+    let bytes = comet_core::shell::b64_decode_bytes(&chunk_b64);
+    let (target, append) = match path_opt {
+        Some(p) => (safe_staged_path(&p)?, true),
+        None => {
+            let safe_tid: String = terminal
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+                .collect();
+            let tid_part = if safe_tid.is_empty() { "term".to_string() } else { safe_tid };
+            let ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_micros())
+                .unwrap_or(0);
+            (dir.join(format!("edit-prompt-{tid_part}-{}-{ms}.sh", std::process::id())), false)
+        }
+    };
+    let mut oo = std::fs::OpenOptions::new();
+    if append {
+        oo.write(true).append(true);
+    } else {
+        oo.create(true).write(true).truncate(true);
+    }
+    let mut f = oo.open(&target).map_err(|e| Error::new(Code::Io, format!("open staged prompt: {e}")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600));
+    }
+    f.write_all(&bytes).map_err(|e| Error::new(Code::Io, format!("write staged prompt: {e}")))?;
+    f.flush().map_err(|e| Error::new(Code::Io, format!("flush staged prompt: {e}")))?;
+    print_answer(
+        &json!({"comet": 1, "kind": "prompt_stage", "path": target.to_string_lossy()}).to_string(),
+        json_errors,
+    )
+}
+
 /// Interactive `$EDITOR` round-trip for the prompt bar (`Ctrl+X Ctrl+E` / Normal `v`):
 /// writes initial prompt, runs `$EDITOR` directly (zero polling / zero `.done` files),
 /// sends edited text back over Herdr IPC, and cleans up the temp file on exit.
 fn prompt_edit_cmd(args: &[String]) -> Result<()> {
     use std::io::Read;
     const MAX_PROMPT_BYTES: u64 = 512 * 1024;
+    const MAX_INLINE_IPC_ARG_BYTES: usize = 64 * 1024;
 
     let usage = "comet-core prompt-edit --terminal T [--tab TAB] [--initial-b64 B64 | --file PATH]";
     let (opts, _) = options(args, &["--terminal", "--tab", "--initial-b64", "--file"], &[])?;
@@ -1625,18 +1714,23 @@ fn prompt_edit_cmd(args: &[String]) -> Result<()> {
         .replace('\r', "\n");
     let trimmed = text.trim_end_matches('\n').to_string();
 
-    if trimmed.len() <= 48 * 1024 {
+    // Decide inline vs `--file` handoff by the ACTUAL encoded argv size (accounting
+    // for JSON escaping + base64url expansion) so Linux's 128 KiB `MAX_ARG_STRLEN`
+    // can never trigger `E2BIG`.
+    let inline_payload = json!({
+        "op": "prompt-edit-done",
+        "terminal": terminal,
+        "tab": tab,
+        "text": trimmed,
+    });
+    let inline_arg = encode_herdr_ipc_arg(&inline_payload);
+    if inline_arg.len() <= MAX_INLINE_IPC_ARG_BYTES {
+        let _ = notify_herdr_ipc_arg(tab.as_deref(), &inline_arg);
         drop(guard);
-        let _ = notify_herdr_ipc(tab.as_deref(), &json!({
-            "op": "prompt-edit-done",
-            "terminal": terminal,
-            "tab": tab,
-            "text": trimmed,
-        }));
     } else {
-        // Large prompt (>48 KiB): hand off via temp file to stay well under argv limits;
-        // keep `guard` armed unless Herdr IPC actually accepted the message so failed
-        // deliveries never leave orphan temp files behind.
+        // Large or heavily-escaped prompt: hand off via temp file to stay well under
+        // argv limits; keep `guard` armed unless Herdr IPC actually accepted the
+        // message so failed deliveries never leave orphan temp files behind.
         let _ = std::fs::write(&edit_path, trimmed.as_bytes());
         let delivered = notify_herdr_ipc(tab.as_deref(), &json!({
             "op": "prompt-edit-done",
@@ -1756,11 +1850,12 @@ fn block_pipe_step_cmd(args: &[String], json_errors: bool) -> Result<()> {
 }
 
 fn block_pipe_clear_cmd(args: &[String], json_errors: bool) -> Result<()> {
-    let usage = "comet-core block-pipe-clear --terminal T --id N [--all]";
-    let (opts, _) = options(args, &["--terminal", "--id"], &["--all"])?;
+    let usage = "comet-core block-pipe-clear --terminal T --id N [--all] [--expected-stage S]";
+    let (opts, _) = options(args, &["--terminal", "--id", "--expected-stage"], &["--all"])?;
     let mut terminal = None;
     let mut id: Option<u64> = None;
     let mut all = false;
+    let mut expected_stage: Option<usize> = None;
     for (k, v) in opts {
         if k == "--terminal" {
             terminal = Some(v);
@@ -1768,11 +1863,13 @@ fn block_pipe_clear_cmd(args: &[String], json_errors: bool) -> Result<()> {
             id = v.parse::<u64>().ok();
         } else if k == "--all" {
             all = true;
+        } else if k == "--expected-stage" {
+            expected_stage = v.parse::<usize>().ok();
         }
     }
     let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
     let id = id.ok_or_else(|| Error::new(Code::BadArgs, "--id is required").help(usage))?;
-    let ans = proto::ask(&Paths::from_env().sock(), &Request::BlockPipeClear { terminal, id, all }, Duration::from_secs(5))?;
+    let ans = proto::ask(&Paths::from_env().sock(), &Request::BlockPipeClear { terminal, id, all, expected_stage }, Duration::from_secs(5))?;
     print_answer(&ans, json_errors)
 }
 
@@ -2247,5 +2344,18 @@ mod tests {
             ]
         );
         assert!(words.is_empty());
+    }
+
+    #[test]
+    fn encode_herdr_ipc_arg_detects_json_escape_expansion() {
+        // 48 KiB of quotes expands 2x in JSON and 4/3x in base64url (~128 KiB > 64 KiB threshold),
+        // proving raw byte length alone would risk E2BIG without measuring encoded argv length.
+        let escaped_heavy = "\"".repeat(48 * 1024);
+        let arg = encode_herdr_ipc_arg(&json!({
+            "op": "prompt-edit-done",
+            "terminal": "t1",
+            "text": escaped_heavy,
+        }));
+        assert!(arg.len() > 128 * 1024, "expected encoded arg > 128 KiB, got {}", arg.len());
     }
 }

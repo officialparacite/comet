@@ -779,11 +779,25 @@ impl BlocksStore {
     }
 
     /// Drop the current pipe stage (and any forward stages, `all = false`) or reset
-    /// the entire pipe chain back to Stage 0 (`all = true`).
-    pub fn drop_pipe_stage(&mut self, terminal: &str, block_id: u64, all: bool, now_ms: i64) -> Option<(usize, usize)> {
+    /// the entire pipe chain back to Stage 0 (`all = true`). When `expected_stage`
+    /// is provided and does not match the block's current `pipe_idx`, this is a safe
+    /// no-op so canceled async rollbacks can never delete a newer or earlier stage.
+    pub fn drop_pipe_stage(
+        &mut self,
+        terminal: &str,
+        block_id: u64,
+        all: bool,
+        expected_stage: Option<usize>,
+        now_ms: i64,
+    ) -> Option<(usize, usize)> {
         let st = self.terms.get_mut(terminal)?;
         st.last_touch_ms = now_ms;
         let b = st.blocks.iter_mut().find(|b| b.id == block_id)?;
+        if let Some(exp) = expected_stage {
+            if b.pipe_idx != exp {
+                return Some((b.pipe_idx, b.pipe_stages.len()));
+            }
+        }
         if all {
             if !b.pipe_stages.is_empty() || b.pipe_idx != 0 {
                 for dropped in b.pipe_stages.drain(..) {
@@ -1454,9 +1468,10 @@ mod tests {
         assert_eq!(bv.pipe_total, 2);
         assert_eq!(bv.pipe_cmds, vec!["rg a", "head -n 1"]);
 
-        // Drop single stage (`x`) -> 1/1; reset all (`c`) -> 0/0
-        assert_eq!(store.drop_pipe_stage("tp", bid, false, 45), Some((1, 1)));
-        assert_eq!(store.drop_pipe_stage("tp", bid, true, 50), Some((0, 0)));
+        // Drop single stage (`x`) -> 1/1; stale expected_stage is a safe no-op; reset all (`c`) -> 0/0
+        assert_eq!(store.drop_pipe_stage("tp", bid, false, Some(1), 44), Some((2, 2)));
+        assert_eq!(store.drop_pipe_stage("tp", bid, false, Some(2), 45), Some((1, 1)));
+        assert_eq!(store.drop_pipe_stage("tp", bid, true, None, 50), Some((0, 0)));
     }
 
     #[test]

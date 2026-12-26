@@ -249,6 +249,8 @@ pub enum Request {
         id: u64,
         #[serde(default)]
         all: bool,
+        #[serde(default)]
+        expected_stage: Option<usize>,
     },
     BlockDiffInput {
         terminal: String,

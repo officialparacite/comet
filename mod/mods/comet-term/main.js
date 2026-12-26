@@ -191,14 +191,14 @@ export default class CometTerm extends View {
       const applyEdited = edited => {
         if (!this.alive) return;
         const clean = String(edited ?? "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
-        if (clean) this.drafts[originTid] = { input: clean, cursor: clean.length };
-        else delete this.drafts[originTid];
         if (msg.tab) {
           try { run("tab.select", { id: msg.tab }); } catch (_) {}
         }
-        // Sync target BEFORE writing `this.input` so `checkTarget` never saves
-        // the edited prompt into the closing editor tab's draft or resets undo.
+        // Sync target BEFORE updating `this.drafts[originTid]` so switching back
+        // from the editor tab loads the pre-editor draft first and preserves undo.
         this.checkTarget(c);
+        if (clean) this.drafts[originTid] = { input: clean, cursor: clean.length };
+        else delete this.drafts[originTid];
         if (this.lastTerm === originTid) {
           if (clean !== this.input) {
             this.pushUndo();
@@ -772,7 +772,8 @@ export default class CometTerm extends View {
         } else {
           const bytesChanged = (b.total_bytes || 0) !== (win.totalBytes || 0);
           const justFinished = Boolean(win.running && !b.running);
-          if ((bytesChanged || justFinished) && (justFinished || !b.running || Date.now() - (win.fetchedAt || 0) >= 400)) {
+          const inFlight = Boolean(this.bstate.getWindowReq(b.id));
+          if ((bytesChanged || justFinished) && (justFinished || (!inFlight && (!b.running || Date.now() - (win.fetchedAt || 0) >= 400)))) {
             // Keep existing window visible while refreshing (avoids "..." flicker during streaming)
             win.fetchedAt = Date.now();
             win.running = Boolean(b.running);
@@ -785,12 +786,15 @@ export default class CometTerm extends View {
         this.bstate.clearRemoteFilter(b.id);
       }
       const bd = this.bstate.getDiff(b.id);
-      if (bd?.active) {
-        if (st === 0) {
-          this.bstate.clearDiff(b.id);
-        } else if (bd.stage !== st) {
-          this.fetchBlockDiff(b.id, cx);
-        }
+      const pipeTotal = Number(b.pipe_total || 0);
+      if (pipeTotal === 0) {
+        if (bd?.active || this.bstate.isDiffWanted(b.id)) this.bstate.clearDiff(b.id);
+      } else if (st === 0) {
+        if (bd?.active) this.bstate.clearDiff(b.id, { keepWanted: true });
+      } else if (bd?.active) {
+        if (bd.stage !== st) this.fetchBlockDiff(b.id, cx);
+      } else if (this.bstate.isDiffWanted(b.id)) {
+        this.fetchBlockDiff(b.id, cx);
       }
     }
 
@@ -1025,7 +1029,10 @@ export default class CometTerm extends View {
             ...extraArgs,
           ],
         });
-      } catch (_) {}
+        return true;
+      } catch (_) {
+        return false;
+      }
     };
     const b64 = encodeB64UrlUtf8(initial);
     if (b64.length <= 64 * 1024) {
@@ -1034,16 +1041,36 @@ export default class CometTerm extends View {
     }
     if (!cx?.spawn) return;
     const gen = ++this.promptEditGen;
-    const safeTid = String(originTid).replace(/[^A-Za-z0-9_-]/g, "") || "term";
+    const CHUNK = 48 * 1024; // exact multiple of 4 so each base64url slice decodes cleanly
     cx.spawn(async () => {
-      const prep = await exec("sh", [
-        "-c",
-        'umask 077; d="${XDG_RUNTIME_DIR:-/tmp}/comet-shell"; mkdir -p "$d" && f="$d/edit-$1-$2.sh" && printf "%s" "$3" > "$f" && printf "%s" "$f"',
-        "_", safeTid, String(gen), initial,
-      ], { timeout: 2500 }).catch(() => null);
-      if (!this.alive || gen !== this.promptEditGen || prep?.code !== 0) return;
-      const editFile = String(prep.stdout ?? "").trim();
-      if (editFile) launch(["--file", editFile]);
+      let editFile = null;
+      const cleanup = () => {
+        if (editFile) exec(coreBin(), ["prompt-stage", "--remove", editFile], { timeout: 2000 }).catch(() => {});
+      };
+      for (let off = 0; off < b64.length; off += CHUNK) {
+        const piece = b64.slice(off, off + CHUNK);
+        const args = ["prompt-stage", "--terminal", originTid, "--chunk-b64", piece];
+        if (editFile) args.push("--path", editFile);
+        const prep = await exec(coreBin(), args, { timeout: 2500 }).catch(() => null);
+        if (!this.alive || gen !== this.promptEditGen || prep?.code !== 0) {
+          cleanup();
+          return;
+        }
+        if (!editFile) {
+          try {
+            const ans = JSON.parse(String(prep.stdout ?? "").trim());
+            editFile = typeof ans?.path === "string" && ans.path ? ans.path : null;
+          } catch (_) {
+            editFile = null;
+          }
+          if (!editFile) return;
+        }
+      }
+      if (!editFile || !this.alive || gen !== this.promptEditGen) {
+        cleanup();
+        return;
+      }
+      if (!launch(["--file", editFile])) cleanup();
     });
   }
 
@@ -2154,6 +2181,7 @@ export default class CometTerm extends View {
               error: parsed?.message || "invalid regex",
             };
         if (this.bstate.finishRemoteFilter(bid, gen, entry)) {
+          if (this.expandedBlockId !== bid) this.bstate.trimExpanded(bid, stage);
           this.clampBlockCursor(bid, true);
           c.notify();
         }
@@ -2338,6 +2366,7 @@ export default class CometTerm extends View {
             inputCapped: Boolean(parsed.input_capped),
             error: null,
           }, { pinTop: true })) {
+            if (this.expandedBlockId !== bid) this.bstate.trimExpanded(bid, stage);
             this.blockVisual = null;
             c.notify();
           }
@@ -2373,13 +2402,27 @@ export default class CometTerm extends View {
       this.bstate.clearCursor(bid);
       this.bstate.clearMarks(bid);
       this.blockVisual = null;
+      const pat = this.bstate.getFilter(bid);
+      if (pat && isBlockTruncated(b)) {
+        const st = Number(b.pipe_stage || 0);
+        const lim = this.expandedBlockId === bid ? 10000 : 1000;
+        const wantKey = `${st}:${lim}:${pat}`;
+        if (this.bstate.getRemoteFilter(bid)?.key !== wantKey) {
+          this.scheduleRemoteFilter(bid, pat, cx, true);
+        }
+      }
       this.clampBlockCursor(bid, true);
       this.handle.focus();
       cx?.notify?.();
       return;
     }
     if (!(b.pipe_stage > 0)) {
-      this.flashBlock(bid, "step to a stage (L) to view diff", cx);
+      if (this.bstate.isDiffWanted(bid)) {
+        this.bstate.clearDiff(bid);
+        this.flashBlock(bid, "diff off", cx);
+      } else {
+        this.flashBlock(bid, "step to a stage (L) to view diff", cx);
+      }
       return;
     }
     this.filterEdit = null;
@@ -2578,19 +2621,23 @@ export default class CometTerm extends View {
     }
     cx.notify();
     cx.spawn(async c => {
-      const execPipe = async pipeCmd => {
-        const r = await exec(
-          coreBin(),
-          ["block-pipe", "--terminal", tid, "--id", String(bid), "--cmd", pipeCmd],
-          { timeout: 12000 },
-        ).catch(err => ({ code: 1, stdout: "", stderr: String(err?.message || err) }));
+      const execPipe = async (pipeCmd, expectedStage) => {
+        const args = ["block-pipe", "--terminal", tid, "--id", String(bid), "--cmd", pipeCmd];
+        if (typeof expectedStage === "number") args.push("--expected-stage", String(expectedStage));
+        const r = await exec(coreBin(), args, { timeout: 12000 })
+          .catch(err => ({ code: 1, stdout: "", stderr: String(err?.message || err) }));
         let a = null;
         try { a = JSON.parse(String(r.stdout ?? "").trim()); } catch (_) {}
         return { res: r, ans: a };
       };
-      const rollbackStage = async count => {
-        for (let i = 0; i < count; i++) {
-          await exec(coreBin(), ["block-pipe-clear", "--terminal", tid, "--id", String(bid)], { timeout: 2500 }).catch(() => {});
+      const rollbackStages = async pushedStages => {
+        for (let i = pushedStages.length - 1; i >= 0; i--) {
+          const stNum = pushedStages[i];
+          await exec(
+            coreBin(),
+            ["block-pipe-clear", "--terminal", tid, "--id", String(bid), "--expected-stage", String(stNum)],
+            { timeout: 2500 },
+          ).catch(() => {});
         }
         this.nudge();
       };
@@ -2598,17 +2645,19 @@ export default class CometTerm extends View {
       // If a `/` regex filter is active on this block, promote it into its own
       // visible stage in the H/L chain first so `|` operates on the filtered output
       // and the filter stays recorded at that exact point in history.
-      let promoted = false;
+      const pushedStages = [];
+      let nextExpected = curStage;
       if (useFilter) {
-        const fStep = await execPipe(filterPatternToPipeCmd(pendingFilter));
+        const fStep = await execPipe(filterPatternToPipeCmd(pendingFilter), nextExpected);
         const fPushed = fStep.res.code === 0 && fStep.ans?.kind === "pipe_stage";
+        if (fPushed && typeof fStep.ans?.stage === "number") pushedStages.push(fStep.ans.stage);
         if (!this.alive || gen !== this.pipeGen) {
-          if (fPushed) await rollbackStage(1);
+          if (pushedStages.length) await rollbackStages(pushedStages);
           return;
         }
         // Exit code >= 2 indicates regex/CLI error in rg/grep (1 simply means zero matches).
         if (!fPushed || (fStep.ans?.exit_code ?? 0) >= 2) {
-          if (fPushed) await rollbackStage(1);
+          if (pushedStages.length) await rollbackStages(pushedStages);
           const msg = fPushed
             ? `filter regex error (exit ${fStep.ans.exit_code})`
             : (fStep.ans?.message || String(fStep.res.stderr ?? "").trim() || "filter stage failed");
@@ -2621,15 +2670,15 @@ export default class CometTerm extends View {
           c.notify();
           return;
         }
-        promoted = true;
+        nextExpected = fStep.ans.stage;
         this.bstate.clearFilter(bid);
       }
 
-      const { res, ans } = await execPipe(cmd);
+      const { res, ans } = await execPipe(cmd, nextExpected);
       const pushed = res.code === 0 && ans?.kind === "pipe_stage";
+      if (pushed && typeof ans?.stage === "number") pushedStages.push(ans.stage);
       if (!this.alive || gen !== this.pipeGen) {
-        if (pushed) await rollbackStage(promoted ? 2 : 1);
-        else if (promoted) await rollbackStage(1);
+        if (pushedStages.length) await rollbackStages(pushedStages);
         return;
       }
       if (pushed) {
@@ -2639,7 +2688,7 @@ export default class CometTerm extends View {
         this.nudge();
         this.flashBlock(bid, `stage ${ans.stage}/${ans.total}`, c);
       } else {
-        if (promoted) await rollbackStage(1);
+        if (pushedStages.length) await rollbackStages(pushedStages);
         const msg = ans?.message || String(res.stderr ?? "").trim() || "pipe failed";
         if (this.pipeEdit && this.pipeEdit.blockId === bid) {
           this.pipeEdit.running = false;
@@ -3329,6 +3378,7 @@ export default class CometTerm extends View {
     const isEditedStage = pipeStage > 0 && Boolean(b.pipe_edited?.[pipeStage - 1]);
     const diffState = this.bstate.getDiff(b.id);
     const diffActive = Boolean(diffState?.active);
+    const diffWanted = this.bstate.isDiffWanted(b.id);
     const isExpanded = this.expandedBlockId === b.id;
 
     let pipeBarEl = null;
@@ -3383,10 +3433,10 @@ export default class CometTerm extends View {
           .when(pipeStage > 0 && !isEditedStage && pRc != null && pRc !== 0, el => el.child(pill(`ct-prc-${b.id}`, `exit ${pRc}`, RED, m)))
           .child(pill(
             `ct-pdiff-${b.id}`,
-            diffActive ? "diff ●" : "diff",
-            diffActive ? CYAN : (canBack ? MUTED : DIM),
+            diffActive ? "diff ●" : (diffWanted ? "diff ○" : "diff"),
+            diffActive ? CYAN : (diffWanted ? alpha(CYAN, 0.72) : (canBack ? MUTED : DIM)),
             m,
-            canBack ? (_e, cx) => { cx.stop_propagation(); this.toggleBlockDiff(b.id, cx); } : null,
+            (canBack || diffWanted) ? (_e, cx) => { cx.stop_propagation(); this.toggleBlockDiff(b.id, cx); } : null,
           ))
           .child(pill(`ct-ph-${b.id}`, "‹ H", canBack ? barCol : DIM, m, canBack ? (_e, cx) => { cx.stop_propagation(); this.stepBlockPipe(b.id, -1, cx); } : null))
           .child(div().flex_none().text_size(m.metaFs).font_weight(700).text_color(barCol).child(`${pipeStage}/${pipeTotal}`))

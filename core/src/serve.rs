@@ -1665,6 +1665,11 @@ impl Server {
             }
             Request::TermDone { terminal, exit_code, at } => {
                 let quiet = self.blocks.on_done(&terminal, exit_code, at);
+                if let Ok(mut g) = self.spool_index.lock() {
+                    if g.as_ref().is_some_and(|(p, _, _)| !p.exists()) {
+                        *g = None;
+                    }
+                }
                 let _ = reply.send(json!({"comet": 1, "kind": "ack", "quiet": quiet}).to_string());
                 self.answer_blocks(now);
             }
@@ -1870,8 +1875,8 @@ impl Server {
                     }
                 }
             }
-            Request::BlockPipeClear { terminal, id, all } => {
-                match self.blocks.drop_pipe_stage(&terminal, id, all, crate::time::ms(now_ns())) {
+            Request::BlockPipeClear { terminal, id, all, expected_stage } => {
+                match self.blocks.drop_pipe_stage(&terminal, id, all, expected_stage, crate::time::ms(now_ns())) {
                     Some((stage, total)) => {
                         if let Ok(mut g) = self.spool_index.lock() {
                             *g = None;
