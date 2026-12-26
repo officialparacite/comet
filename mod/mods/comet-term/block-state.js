@@ -309,10 +309,12 @@ export class BlockStateStore {
       s.diff.limit = 1000;
       s.diff.truncated = true;
     }
-    if (s.remoteFilter && (s.remoteFilter.lines?.length || 0) > 1000) {
-      s.remoteFilter.lines = s.remoteFilter.lines.slice(-1000);
-      s.remoteFilter.truncated = true;
-      s.remoteFilter.key = `${stage}:1000:${s.filter || ""}`;
+    if (s.remoteFilter && !s.remoteFilter.loading && !s.remoteFilter.error && s.filter) {
+      if ((s.remoteFilter.lines?.length || 0) > 1000) {
+        s.remoteFilter.lines = s.remoteFilter.lines.slice(-1000);
+        s.remoteFilter.truncated = true;
+      }
+      s.remoteFilter.key = `${stage}:1000:${s.filter}`;
     }
   }
 

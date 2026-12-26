@@ -196,7 +196,10 @@ export default class CometTerm extends View {
         if (msg.tab) {
           try { run("tab.select", { id: msg.tab }); } catch (_) {}
         }
-        if (this.lastTerm === originTid || this.currentTarget().terminal === originTid) {
+        // Sync target BEFORE writing `this.input` so `checkTarget` never saves
+        // the edited prompt into the closing editor tab's draft or resets undo.
+        this.checkTarget(c);
+        if (this.lastTerm === originTid) {
           if (clean !== this.input) {
             this.pushUndo();
             this.input = clean;
@@ -209,8 +212,6 @@ export default class CometTerm extends View {
           this.viOp = null;
           this.handle.focus();
           c.notify();
-        } else {
-          this.checkTarget(c);
         }
       };
       if (typeof msg.file === "string" && msg.file) {
@@ -1026,8 +1027,9 @@ export default class CometTerm extends View {
         });
       } catch (_) {}
     };
-    if (initial.length <= 48 * 1024) {
-      launch(["--initial-b64", encodeB64UrlUtf8(initial)]);
+    const b64 = encodeB64UrlUtf8(initial);
+    if (b64.length <= 64 * 1024) {
+      launch(["--initial-b64", b64]);
       return;
     }
     if (!cx?.spawn) return;

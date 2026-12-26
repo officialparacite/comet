@@ -1155,7 +1155,7 @@ fn run_user_editor(path: &std::path::Path) -> std::io::Result<std::process::Exit
         .status()
 }
 
-fn notify_herdr_ipc(origin_tab: Option<&str>, payload: &serde_json::Value) {
+fn select_herdr_tab(origin_tab: Option<&str>) {
     use std::process::{Command, Stdio};
     if let Some(tab_id) = origin_tab.filter(|s| !s.is_empty()) {
         let _ = Command::new("herdr-app")
@@ -1165,6 +1165,11 @@ fn notify_herdr_ipc(origin_tab: Option<&str>, payload: &serde_json::Value) {
             .stderr(Stdio::null())
             .status();
     }
+}
+
+fn notify_herdr_ipc(origin_tab: Option<&str>, payload: &serde_json::Value) -> bool {
+    use std::process::{Command, Stdio};
+    select_herdr_tab(origin_tab);
     let b64 = comet_core::shell::b64_encode(payload.to_string().as_bytes())
         .replace('+', "-")
         .replace('/', "_")
@@ -1182,10 +1187,11 @@ fn notify_herdr_ipc(origin_tab: Option<&str>, payload: &serde_json::Value) {
             .status()
             .is_ok_and(|s| s.success());
         if ok {
-            return;
+            return true;
         }
         std::thread::sleep(Duration::from_millis(30));
     }
+    false
 }
 
 fn push_edited_block(
@@ -1498,11 +1504,12 @@ fn block_edit_cmd(args: &[String]) -> Result<()> {
         orig_guard = TempFileGuard(Some(orig_path.clone()));
     }
 
-    let _ = run_user_editor(&edit_path);
+    let ed_ok = run_user_editor(&edit_path).is_ok_and(|s| s.success());
 
-    if read_only {
+    if read_only || !ed_ok {
+        drop(orig_guard);
         drop(edit_guard);
-        notify_herdr_ipc(tab.as_deref(), &json!({
+        let _ = notify_herdr_ipc(tab.as_deref(), &json!({
             "op": "block-edit-done",
             "terminal": terminal,
             "tab": tab,
@@ -1602,7 +1609,12 @@ fn prompt_edit_cmd(args: &[String]) -> Result<()> {
     };
     let mut guard = TempFileGuard(Some(edit_path.clone()));
 
-    let _ = run_user_editor(&edit_path);
+    let ed_ok = run_user_editor(&edit_path).is_ok_and(|s| s.success());
+    if !ed_ok {
+        drop(guard);
+        select_herdr_tab(tab.as_deref());
+        return Ok(());
+    }
 
     let mut raw = Vec::new();
     if let Ok(f) = std::fs::File::open(&edit_path) {
@@ -1615,22 +1627,26 @@ fn prompt_edit_cmd(args: &[String]) -> Result<()> {
 
     if trimmed.len() <= 48 * 1024 {
         drop(guard);
-        notify_herdr_ipc(tab.as_deref(), &json!({
+        let _ = notify_herdr_ipc(tab.as_deref(), &json!({
             "op": "prompt-edit-done",
             "terminal": terminal,
             "tab": tab,
             "text": trimmed,
         }));
     } else {
-        // Large prompt (>48 KiB): hand off via temp file to stay well under argv limits
+        // Large prompt (>48 KiB): hand off via temp file to stay well under argv limits;
+        // keep `guard` armed unless Herdr IPC actually accepted the message so failed
+        // deliveries never leave orphan temp files behind.
         let _ = std::fs::write(&edit_path, trimmed.as_bytes());
-        guard.disarm();
-        notify_herdr_ipc(tab.as_deref(), &json!({
+        let delivered = notify_herdr_ipc(tab.as_deref(), &json!({
             "op": "prompt-edit-done",
             "terminal": terminal,
             "tab": tab,
             "file": edit_path.to_string_lossy(),
         }));
+        if delivered {
+            guard.disarm();
+        }
     }
     Ok(())
 }
