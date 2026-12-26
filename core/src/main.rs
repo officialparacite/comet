@@ -814,24 +814,50 @@ fn run_bounded_cmd(mut cmd: std::process::Command, timeout: Duration, max_bytes:
 }
 
 fn block_copy_cmd(args: &[String], json_errors: bool) -> Result<()> {
-    use std::io::Read;
+    use std::collections::BTreeSet;
+    use std::io::{BufRead, BufReader, Read};
     use std::process::{Command, Stdio};
     const MAX_CLIP_BYTES: usize = 16 * 1024 * 1024;
 
-    let usage = "comet-core block-copy --terminal T --id N [--prefix STR] [--pattern PAT]";
-    let (opts, _) = options(args, &["--terminal", "--id", "--prefix", "--pattern"], &[])?;
-    let (mut terminal, mut id, mut prefix, mut pattern) = (None, None, None, None);
+    let usage = "comet-core block-copy --terminal T --id N [--prefix STR] [--pattern PAT] [--range A:B] [--lines I1,I2,...]";
+    let (opts, _) = options(args, &["--terminal", "--id", "--prefix", "--pattern", "--range", "--lines"], &[])?;
+    let (mut terminal, mut id, mut prefix, mut pattern, mut range_opt, mut lines_opt) = (None, None, None, None, None, None);
     for (k, v) in opts {
         match k.as_str() {
             "--terminal" => terminal = Some(v),
             "--id" => id = v.parse::<u64>().ok(),
             "--prefix" => prefix = Some(v),
             "--pattern" => pattern = Some(v),
+            "--range" => range_opt = Some(v),
+            "--lines" => lines_opt = Some(v),
             _ => {}
         }
     }
     let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
     let id = id.ok_or_else(|| Error::new(Code::BadArgs, "--id is required").help(usage))?;
+
+    let range_bounds: Option<(usize, usize)> = if let Some(rs) = range_opt.as_deref() {
+        let mut parts = rs.split(':');
+        let a = parts.next().and_then(|s| s.parse::<usize>().ok());
+        let b = parts.next().and_then(|s| s.parse::<usize>().ok());
+        match (a, b) {
+            (Some(lo), Some(hi)) => Some((lo.min(hi), lo.max(hi))),
+            _ => return Err(Error::new(Code::BadArgs, "--range must be START:END").help(usage)),
+        }
+    } else {
+        None
+    };
+    let line_set: Option<BTreeSet<usize>> = if let Some(ls) = lines_opt.as_deref() {
+        let mut set = BTreeSet::new();
+        for tok in ls.split(',') {
+            if let Ok(n) = tok.trim().parse::<usize>() {
+                set.insert(n);
+            }
+        }
+        if set.is_empty() { None } else { Some(set) }
+    } else {
+        None
+    };
 
     let sock = Paths::from_env().sock();
     let prep_raw = proto::ask(&sock, &Request::BlockPipeInput { terminal, id }, Duration::from_secs(10))?;
@@ -846,7 +872,85 @@ fn block_copy_cmd(args: &[String], json_errors: bool) -> Result<()> {
     }
     let _in_guard = TempFileGuard(Some(PathBuf::from(&in_path)));
 
-    let (mut body, truncated) = if let Some(pat) = pattern.filter(|s| !s.is_empty()) {
+    let select_lines = |reader: &mut dyn BufRead, range: Option<(usize, usize)>, set: Option<&BTreeSet<usize>>| -> (Vec<u8>, bool, usize) {
+        let max_want = match (range, set) {
+            (Some((_, hi)), Some(s)) => s.iter().next_back().copied().unwrap_or(hi).max(hi),
+            (Some((_, hi)), None) => hi,
+            (None, Some(s)) => s.iter().next_back().copied().unwrap_or(0),
+            (None, None) => usize::MAX,
+        };
+        let wants = |idx: usize| -> bool {
+            if let Some((lo, hi)) = range {
+                if idx >= lo && idx <= hi {
+                    return true;
+                }
+            }
+            if let Some(s) = set {
+                if s.contains(&idx) {
+                    return true;
+                }
+            }
+            false
+        };
+        let mut out: Vec<u8> = Vec::new();
+        let mut line_buf: Vec<u8> = Vec::new();
+        let mut cur_idx: usize = 0;
+        let mut pending_empty: usize = 0;
+        let mut picked: usize = 0;
+        let mut truncated = false;
+
+        loop {
+            line_buf.clear();
+            let n = reader.read_until(b'\n', &mut line_buf).unwrap_or(0);
+            if n == 0 {
+                break;
+            }
+            while line_buf.last() == Some(&b'\n') || line_buf.last() == Some(&b'\r') {
+                line_buf.pop();
+            }
+            if line_buf.is_empty() {
+                pending_empty = pending_empty.saturating_add(1);
+                continue;
+            }
+            if pending_empty > 0 {
+                for b_idx in cur_idx..cur_idx.saturating_add(pending_empty) {
+                    if wants(b_idx) {
+                        if picked > 0 {
+                            if out.len() + 1 <= MAX_CLIP_BYTES {
+                                out.push(b'\n');
+                            } else {
+                                truncated = true;
+                                break;
+                            }
+                        }
+                        picked += 1;
+                    }
+                }
+                cur_idx = cur_idx.saturating_add(pending_empty);
+                pending_empty = 0;
+            }
+            if wants(cur_idx) {
+                let need = line_buf.len() + usize::from(picked > 0);
+                if out.len().saturating_add(need) <= MAX_CLIP_BYTES {
+                    if picked > 0 {
+                        out.push(b'\n');
+                    }
+                    out.extend_from_slice(&line_buf);
+                    picked += 1;
+                } else {
+                    truncated = true;
+                    break;
+                }
+            }
+            cur_idx = cur_idx.saturating_add(1);
+            if cur_idx > max_want {
+                break;
+            }
+        }
+        (out, truncated, picked)
+    };
+
+    let (mut body, truncated, body_lines_override) = if let Some(pat) = pattern.filter(|s| !s.is_empty()) {
         let mut c = Command::new("rg");
         c.arg("--color=never");
         if rg_needs_pcre2(&pat) {
@@ -861,19 +965,34 @@ fn block_copy_cmd(args: &[String], json_errors: bool) -> Result<()> {
             let msg = String::from_utf8_lossy(&err).trim().to_string();
             return print_answer(&json!({"comet": 1, "kind": "error", "message": if msg.is_empty() { "invalid regex".to_string() } else { msg }}).to_string(), json_errors);
         }
-        (out, capped)
+        if range_bounds.is_some() || line_set.is_some() {
+            let mut cur = std::io::Cursor::new(out);
+            let (sel, trunc2, picked) = select_lines(&mut cur, range_bounds, line_set.as_ref());
+            (sel, capped || trunc2, Some(picked))
+        } else {
+            (out, capped, None)
+        }
+    } else if range_bounds.is_some() || line_set.is_some() {
+        let f = std::fs::File::open(&in_path).map_err(|e| Error::new(Code::Io, format!("open copy input: {e}")))?;
+        let mut br = BufReader::with_capacity(64 * 1024, f);
+        let (sel, trunc2, picked) = select_lines(&mut br, range_bounds, line_set.as_ref());
+        (sel, trunc2, Some(picked))
     } else {
         let f = std::fs::File::open(&in_path).map_err(|e| Error::new(Code::Io, format!("open copy input: {e}")))?;
         let flen = f.metadata().map(|m| m.len() as usize).unwrap_or(0);
         let mut buf = Vec::with_capacity(flen.min(MAX_CLIP_BYTES));
         let _ = f.take(MAX_CLIP_BYTES as u64).read_to_end(&mut buf);
-        (buf, flen > MAX_CLIP_BYTES)
+        (buf, flen > MAX_CLIP_BYTES, None)
     };
 
-    while body.last() == Some(&b'\n') {
-        body.pop();
-    }
-    let body_lines = if body.is_empty() { 0 } else { body.iter().filter(|&&b| b == b'\n').count() + 1 };
+    let body_lines = if let Some(p) = body_lines_override {
+        p
+    } else {
+        while body.last() == Some(&b'\n') {
+            body.pop();
+        }
+        if body.is_empty() { 0 } else { body.iter().filter(|&&b| b == b'\n').count() + 1 }
+    };
 
     let mut payload = Vec::with_capacity(body.len() + prefix.as_ref().map(|p| p.len() + 1).unwrap_or(0));
     if let Some(pref) = prefix.filter(|s| !s.is_empty()) {
@@ -1328,20 +1447,21 @@ fn block_diff_cmd(args: &[String], json_errors: bool) -> Result<()> {
 }
 
 fn block_lines_cmd(args: &[String], json_errors: bool) -> Result<()> {
-    let usage = "comet-core block-lines --terminal T --id N [--limit N]";
-    let (opts, _) = options(args, &["--terminal", "--id", "--limit"], &[])?;
-    let (mut terminal, mut id, mut limit) = (None, None, 10_000usize);
+    let usage = "comet-core block-lines --terminal T --id N [--offset N] [--limit N]";
+    let (opts, _) = options(args, &["--terminal", "--id", "--offset", "--limit"], &[])?;
+    let (mut terminal, mut id, mut offset, mut limit) = (None, None, None, 10_000usize);
     for (k, v) in opts {
         match k.as_str() {
             "--terminal" => terminal = Some(v),
             "--id" => id = v.parse::<u64>().ok(),
+            "--offset" => offset = v.parse::<usize>().ok(),
             "--limit" => limit = v.parse::<usize>().unwrap_or(10_000).clamp(1, 10_000),
             _ => {}
         }
     }
     let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
     let id = id.ok_or_else(|| Error::new(Code::BadArgs, "--id is required").help(usage))?;
-    let ans = proto::ask(&Paths::from_env().sock(), &Request::BlockFullLines { terminal, id, limit }, Duration::from_secs(10))?;
+    let ans = proto::ask(&Paths::from_env().sock(), &Request::BlockFullLines { terminal, id, offset, limit }, Duration::from_secs(10))?;
     print_answer(&ans, json_errors)
 }
 

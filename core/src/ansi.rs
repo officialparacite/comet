@@ -32,7 +32,7 @@ pub struct StyledLine {
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-struct Style {
+pub struct Style {
     fg: Option<String>,
     bg: Option<String>,
     bold: bool,
@@ -412,6 +412,368 @@ pub fn parse_ansi_counted(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, boo
     (Vec::from(ring), truncated, total_lines)
 }
 
+/// Checkpoint storing exact byte offset and active SGR style at a line boundary
+/// so sliding-window reads can jump directly into multi-megabyte spools in O(1).
+#[derive(Debug, Clone)]
+pub struct StyleCheckpoint {
+    pub line: usize,
+    pub byte_offset: u64,
+    pub style: Style,
+}
+
+#[derive(Debug, Clone)]
+pub struct SpoolLineIndex {
+    pub total_lines: usize,
+    pub checkpoints: Vec<StyleCheckpoint>,
+}
+
+const CHECKPOINT_STRIDE: usize = 1024;
+
+/// Stream a reader once in O(64 KiB) memory to count exact rendered lines (matching
+/// `parse_ansi_counted`'s `\r` overwrite & trailing-blank trimming) and record
+/// SGR `StyleCheckpoint`s every 1,024 lines.
+pub fn build_line_index<R: std::io::Read>(mut reader: R) -> std::io::Result<SpoolLineIndex> {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum St {
+        Ground,
+        Esc,
+        Csi,
+        Osc,
+        OscEsc,
+    }
+    let mut checkpoints = vec![StyleCheckpoint {
+        line: 0,
+        byte_offset: 0,
+        style: Style::default(),
+    }];
+    let mut st = St::Ground;
+    let mut csi: Vec<u8> = Vec::with_capacity(64);
+    let mut style = Style::default();
+    let mut pending_cr = false;
+    let mut line_has_visible = false;
+    let mut total_lines: usize = 0;
+    let mut pending_empty: usize = 0;
+    let mut last_cp_line: usize = 0;
+    let mut byte_pos: u64 = 0;
+    let mut buf = [0u8; 64 * 1024];
+
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        for &b in &buf[..n] {
+            byte_pos += 1;
+            match st {
+                St::Ground => {
+                    if pending_cr && b != b'\n' {
+                        line_has_visible = false;
+                        pending_cr = false;
+                    }
+                    match b {
+                        0x1b => st = St::Esc,
+                        b'\r' => pending_cr = true,
+                        b'\n' => {
+                            if line_has_visible {
+                                total_lines = total_lines.saturating_add(pending_empty).saturating_add(1);
+                                pending_empty = 0;
+                                if total_lines.saturating_sub(last_cp_line) >= CHECKPOINT_STRIDE {
+                                    checkpoints.push(StyleCheckpoint {
+                                        line: total_lines,
+                                        byte_offset: byte_pos,
+                                        style: style.clone(),
+                                    });
+                                    last_cp_line = total_lines;
+                                }
+                            } else {
+                                pending_empty = pending_empty.saturating_add(1);
+                            }
+                            line_has_visible = false;
+                            pending_cr = false;
+                        }
+                        b'\t' => line_has_visible = true,
+                        c if c < 0x20 || c == 0x7f => {}
+                        _ => line_has_visible = true,
+                    }
+                }
+                St::Esc => match b {
+                    b'[' => {
+                        st = St::Csi;
+                        csi.clear();
+                    }
+                    b']' => st = St::Osc,
+                    _ => st = St::Ground,
+                },
+                St::Csi => {
+                    if (0x40..=0x7e).contains(&b) {
+                        if b == b'm' {
+                            if let Ok(params) = std::str::from_utf8(&csi) {
+                                style.apply_sgr(params);
+                            }
+                        }
+                        st = St::Ground;
+                    } else if csi.len() < 64 {
+                        csi.push(b);
+                    } else {
+                        st = St::Ground;
+                    }
+                }
+                St::Osc => {
+                    if b == 0x07 {
+                        st = St::Ground;
+                    } else if b == 0x1b {
+                        st = St::OscEsc;
+                    }
+                }
+                St::OscEsc => {
+                    if b == b'\\' {
+                        st = St::Ground;
+                    } else if b != 0x1b {
+                        st = St::Osc;
+                    }
+                }
+            }
+        }
+    }
+    if line_has_visible {
+        total_lines = total_lines.saturating_add(pending_empty).saturating_add(1);
+    }
+    Ok(SpoolLineIndex {
+        total_lines,
+        checkpoints,
+    })
+}
+
+/// Stream ANSI bytes starting at `(start_line, init_style)` and materialize ONLY
+/// styled lines in `[offset .. offset + limit)`.
+/// When `known_total` is `Some(t)` (from `SpoolLineIndex`), stops immediately once
+/// `[offset .. offset + limit)` is filled; when `None`, scans to EOF to return the
+/// exact `total_lines` (matching `parse_ansi_counted`).
+pub fn parse_ansi_slice_from_checkpoint<R: std::io::Read>(
+    mut reader: R,
+    start_line: usize,
+    init_style: Style,
+    offset: usize,
+    limit: usize,
+    known_total: Option<usize>,
+) -> std::io::Result<(Vec<StyledLine>, usize)> {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum St {
+        Ground,
+        Esc,
+        Csi,
+        Osc,
+        OscEsc,
+    }
+    let end = offset.saturating_add(limit);
+    let mut out: Vec<StyledLine> = Vec::with_capacity(limit.min(512));
+    let mut st = St::Ground;
+    let mut csi = String::with_capacity(32);
+    let mut style = init_style;
+    let mut cur: Vec<Span> = Vec::new();
+    let mut cur_len: usize = 0;
+    let mut line_has_visible = false;
+    let mut pending_cr = false;
+    let mut total_lines = start_line;
+    let mut pending_empty: usize = 0;
+
+    let emit_line = |has_vis: bool,
+                         spans: Vec<Span>,
+                         total: &mut usize,
+                         pend_empty: &mut usize,
+                         out: &mut Vec<StyledLine>| {
+        if !has_vis {
+            *pend_empty = pend_empty.saturating_add(1);
+            return;
+        }
+        if *pend_empty > 0 {
+            let b_start = *total;
+            let b_end = total.saturating_add(*pend_empty);
+            let lo = b_start.max(offset);
+            let hi = b_end.min(end);
+            for _ in lo..hi {
+                out.push(StyledLine { spans: Vec::new() });
+            }
+            *total = b_end;
+            *pend_empty = 0;
+        }
+        let idx = *total;
+        if idx >= offset && idx < end {
+            out.push(StyledLine { spans });
+        }
+        *total = total.saturating_add(1);
+    };
+
+    let mut raw_buf = [0u8; 64 * 1024];
+    let mut carry: Vec<u8> = Vec::new();
+    let mut stopped_early = false;
+
+    'read_loop: loop {
+        let n = reader.read(&mut raw_buf)?;
+        if n == 0 {
+            if !carry.is_empty() {
+                let tail = String::from_utf8_lossy(&carry).into_owned();
+                carry.clear();
+                for ch in tail.chars() {
+                    let want = total_lines.saturating_add(pending_empty) >= offset
+                        && total_lines.saturating_add(pending_empty) < end;
+                    if st == St::Ground && !ch.is_control() {
+                        if pending_cr {
+                            cur.clear();
+                            cur_len = 0;
+                            pending_cr = false;
+                        }
+                        line_has_visible = true;
+                        if want {
+                            push_char(&mut cur, &mut cur_len, &style, ch);
+                        }
+                    }
+                }
+            }
+            break;
+        }
+        let slice = if carry.is_empty() {
+            &raw_buf[..n]
+        } else {
+            carry.extend_from_slice(&raw_buf[..n]);
+            carry.as_slice()
+        };
+        let mut pos = 0;
+        let mut next_carry: Vec<u8> = Vec::new();
+        while pos < slice.len() {
+            let chunk_str = match std::str::from_utf8(&slice[pos..]) {
+                Ok(s) => {
+                    pos = slice.len();
+                    s
+                }
+                Err(e) => {
+                    let valid = e.valid_up_to();
+                    if valid > 0 {
+                        let s = unsafe { std::str::from_utf8_unchecked(&slice[pos..pos + valid]) };
+                        pos += valid;
+                        s
+                    } else if let Some(err_len) = e.error_len() {
+                        pos += err_len;
+                        "\u{FFFD}"
+                    } else {
+                        next_carry.extend_from_slice(&slice[pos..]);
+                        break;
+                    }
+                }
+            };
+            for ch in chunk_str.chars() {
+                match st {
+                    St::Ground => match ch {
+                        '\x1b' => st = St::Esc,
+                        '\r' => pending_cr = true,
+                        '\n' => {
+                            let spans = std::mem::take(&mut cur);
+                            emit_line(line_has_visible, spans, &mut total_lines, &mut pending_empty, &mut out);
+                            cur_len = 0;
+                            line_has_visible = false;
+                            pending_cr = false;
+                            if let Some(kt) = known_total {
+                                if total_lines >= end {
+                                    stopped_early = true;
+                                    break 'read_loop;
+                                }
+                                if total_lines.saturating_add(pending_empty) >= end
+                                    && total_lines.saturating_add(pending_empty) <= kt
+                                {
+                                    let lo = total_lines.max(offset);
+                                    let hi = end.min(total_lines.saturating_add(pending_empty));
+                                    for _ in lo..hi {
+                                        out.push(StyledLine { spans: Vec::new() });
+                                    }
+                                    stopped_early = true;
+                                    break 'read_loop;
+                                }
+                            }
+                        }
+                        '\t' => {
+                            if pending_cr {
+                                cur.clear();
+                                cur_len = 0;
+                                pending_cr = false;
+                            }
+                            line_has_visible = true;
+                            let idx = total_lines.saturating_add(pending_empty);
+                            if idx >= offset && idx < end {
+                                for _ in 0..4 {
+                                    push_char(&mut cur, &mut cur_len, &style, ' ');
+                                }
+                            }
+                        }
+                        c if c.is_control() => {}
+                        c => {
+                            if pending_cr {
+                                cur.clear();
+                                cur_len = 0;
+                                pending_cr = false;
+                            }
+                            line_has_visible = true;
+                            let idx = total_lines.saturating_add(pending_empty);
+                            if idx >= offset && idx < end {
+                                push_char(&mut cur, &mut cur_len, &style, c);
+                            }
+                        }
+                    },
+                    St::Esc => match ch {
+                        '[' => {
+                            st = St::Csi;
+                            csi.clear();
+                        }
+                        ']' => st = St::Osc,
+                        _ => st = St::Ground,
+                    },
+                    St::Csi => {
+                        if ('@'..='~').contains(&ch) {
+                            if ch == 'm' {
+                                style.apply_sgr(&csi);
+                            }
+                            st = St::Ground;
+                        } else if csi.len() < 64 {
+                            csi.push(ch);
+                        } else {
+                            st = St::Ground;
+                        }
+                    }
+                    St::Osc => {
+                        if ch == '\x07' {
+                            st = St::Ground;
+                        } else if ch == '\x1b' {
+                            st = St::OscEsc;
+                        }
+                    }
+                    St::OscEsc => {
+                        if ch == '\\' {
+                            st = St::Ground;
+                        } else if ch != '\x1b' {
+                            st = St::Osc;
+                        }
+                    }
+                }
+            }
+        }
+        carry = next_carry;
+    }
+
+    if !stopped_early && line_has_visible {
+        let spans = std::mem::take(&mut cur);
+        emit_line(true, spans, &mut total_lines, &mut pending_empty, &mut out);
+    }
+    let final_total = known_total.unwrap_or(total_lines);
+    Ok((out, final_total))
+}
+
+/// Extract a sliding window `[offset .. offset + limit)` from an in-memory ANSI
+/// byte slice, returning `(lines, total_lines)` with exact SGR color continuity
+/// and zero per-line allocations outside the requested window.
+pub fn parse_ansi_window(raw: &[u8], offset: usize, limit: usize) -> (Vec<StyledLine>, usize) {
+    parse_ansi_slice_from_checkpoint(raw, 0, Style::default(), offset, limit, None)
+        .unwrap_or_else(|_| (Vec::new(), 0))
+}
+
 /// Parse unified diff (`diff -u`) output into colored `StyledLine` entries:
 /// returns `(lines, added, removed, total_diff_lines, truncated)`.
 pub fn parse_unified_diff(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, usize, usize, usize, bool) {
@@ -574,6 +936,68 @@ mod tests {
         assert!(z_trunc);
         assert_eq!(z_total, 2);
         assert!(zero.is_empty());
+    }
+
+    #[test]
+    fn parse_ansi_window_matches_counted_with_sgr_continuity_and_blanks() {
+        let raw = b"\x1b[32mline0\n\nline2\n\x1b[1mline3\rnew3\nline4\n\x1b[0mline5\n\n";
+        let (all, _, total) = parse_ansi_counted(raw, 100);
+        assert_eq!(total, 6);
+        assert_eq!(all.len(), 6);
+        // Check every possible window [off .. off + lim] matches `all` identically
+        for off in 0..=7 {
+            for lim in [1, 2, 3, 10] {
+                let (win, wt) = parse_ansi_window(raw, off, lim);
+                assert_eq!(wt, total, "total mismatch for off={off} lim={lim}");
+                let end = (off + lim).min(all.len());
+                let exp = if off >= all.len() { &[][..] } else { &all[off..end] };
+                assert_eq!(win.as_slice(), exp, "window mismatch for off={off} lim={lim}");
+            }
+        }
+    }
+
+    #[test]
+    fn spool_line_index_checkpoints_match_full_parse() {
+        use std::io::Cursor;
+        let mut raw = Vec::new();
+        raw.extend_from_slice(b"\x1b[32m");
+        for i in 0..2500usize {
+            if i == 1000 {
+                raw.extend_from_slice(b"\x1b[1;33m");
+            }
+            if i % 7 == 0 && i > 0 {
+                raw.extend_from_slice(b"\n");
+            }
+            raw.extend_from_slice(format!("row_{i:04}\n").as_bytes());
+        }
+        raw.extend_from_slice(b"\n\n");
+
+        let (all, _, total) = parse_ansi_counted(&raw, 10_000);
+        let idx = build_line_index(Cursor::new(&raw)).unwrap();
+        assert_eq!(idx.total_lines, total);
+        assert!(idx.checkpoints.len() >= 3, "expected multiple checkpoints, got {}", idx.checkpoints.len());
+
+        for &off in &[0usize, 10, 1023, 1024, 1500, total.saturating_sub(20), total] {
+            let cp = idx
+                .checkpoints
+                .iter()
+                .rev()
+                .find(|c| c.line <= off)
+                .unwrap();
+            let (win, wt) = parse_ansi_slice_from_checkpoint(
+                Cursor::new(&raw[cp.byte_offset as usize..]),
+                cp.line,
+                cp.style.clone(),
+                off,
+                25,
+                Some(idx.total_lines),
+            )
+            .unwrap();
+            assert_eq!(wt, total);
+            let end = (off + 25).min(all.len());
+            let exp = if off >= all.len() { &[][..] } else { &all[off..end] };
+            assert_eq!(win.as_slice(), exp, "checkpoint slice mismatch at off={off}");
+        }
     }
 
     #[test]

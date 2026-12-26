@@ -257,6 +257,8 @@ pub enum Request {
     BlockFullLines {
         terminal: String,
         id: u64,
+        #[serde(default)]
+        offset: Option<usize>,
         #[serde(default = "ten_thousand")]
         limit: usize,
     },

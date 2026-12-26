@@ -620,6 +620,7 @@ struct Server {
     blocks: crate::blocks::BlocksStore,
     temp_seq: u64,
     io_workers: Arc<std::sync::atomic::AtomicUsize>,
+    spool_index: Arc<Mutex<Option<(std::path::PathBuf, u64, crate::ansi::SpoolLineIndex)>>>,
     last_tmp_sweep: Instant,
     sampled: Instant,
     probing: Vec<Probing>,
@@ -853,6 +854,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         blocks: crate::blocks::BlocksStore::new(),
         temp_seq: 0,
         io_workers: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        spool_index: Arc::new(Mutex::new(None)),
         last_tmp_sweep: now,
         sampled: now,
         probing: Vec::new(),
@@ -1966,7 +1968,7 @@ impl Server {
                     }
                 }
             }
-            Request::BlockFullLines { terminal, id, limit } => {
+            Request::BlockFullLines { terminal, id, offset, limit } => {
                 let Some(io_guard) = IoWorkerGuard::try_acquire(&self.io_workers) else {
                     let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "server busy, try again"}).to_string());
                     return;
@@ -1974,43 +1976,90 @@ impl Server {
                 match self.blocks.pipe_stage_source(&terminal, id) {
                     Some((_cwd, source)) => {
                         let cap = limit.clamp(1, 10_000);
-                        let known_total = self.blocks.pipe_stage_total_lines(&terminal, id).unwrap_or(0);
+                        let spool_cache = Arc::clone(&self.spool_index);
                         std::thread::spawn(move || {
                             let _guard = io_guard;
-                            use std::io::{Read, Seek, SeekFrom};
-                            const MAX_READ_BYTES: u64 = 4 * 1024 * 1024;
-                            let (raw, file_capped) = match source {
+                            use std::io::{BufReader, Seek, SeekFrom};
+                            let (lines, actual_offset, total, truncated) = match source {
                                 crate::blocks::PipeSource::SpoolFile(p) => {
                                     match std::fs::File::open(&p) {
                                         Ok(mut f) => {
                                             let flen = f.metadata().map(|m| m.len()).unwrap_or(0);
-                                            let capped = flen > MAX_READ_BYTES;
-                                            if capped {
-                                                let _ = f.seek(SeekFrom::End(-(MAX_READ_BYTES as i64)));
-                                            }
-                                            let mut buf = Vec::with_capacity(flen.min(MAX_READ_BYTES) as usize);
-                                            let _ = f.take(MAX_READ_BYTES).read_to_end(&mut buf);
-                                            if capped && !buf.is_empty() {
-                                                let skip = crate::ansi::safe_tail_drop_len(&buf, 1);
-                                                if skip < buf.len() {
-                                                    buf.drain(..skip);
+                                            let cached_idx = spool_cache
+                                                .lock()
+                                                .ok()
+                                                .and_then(|g| {
+                                                    g.as_ref()
+                                                        .filter(|(cp, clen, _)| cp == &p && *clen == flen)
+                                                        .map(|(_, _, idx)| idx.clone())
+                                                });
+                                            let idx = match cached_idx {
+                                                Some(i) => i,
+                                                None => {
+                                                    let built = crate::ansi::build_line_index(BufReader::with_capacity(64 * 1024, &f))
+                                                        .unwrap_or(crate::ansi::SpoolLineIndex {
+                                                            total_lines: 0,
+                                                            checkpoints: Vec::new(),
+                                                        });
+                                                    if let Ok(mut g) = spool_cache.lock() {
+                                                        *g = Some((p.clone(), flen, built.clone()));
+                                                    }
+                                                    built
                                                 }
-                                            }
-                                            (buf, capped)
+                                            };
+                                            let total = idx.total_lines;
+                                            let act_off = match offset {
+                                                Some(o) => o.min(total),
+                                                None => total.saturating_sub(cap),
+                                            };
+                                            let cp = idx
+                                                .checkpoints
+                                                .iter()
+                                                .rev()
+                                                .find(|c| c.line <= act_off)
+                                                .cloned()
+                                                .unwrap_or(crate::ansi::StyleCheckpoint {
+                                                    line: 0,
+                                                    byte_offset: 0,
+                                                    style: crate::ansi::Style::default(),
+                                                });
+                                            let _ = f.seek(SeekFrom::Start(cp.byte_offset));
+                                            let (lines, _) = crate::ansi::parse_ansi_slice_from_checkpoint(
+                                                BufReader::with_capacity(64 * 1024, f),
+                                                cp.line,
+                                                cp.style,
+                                                act_off,
+                                                cap,
+                                                Some(total),
+                                            )
+                                            .unwrap_or_else(|_| (Vec::new(), total));
+                                            let trunc = total > lines.len();
+                                            (lines, act_off, total, trunc)
                                         }
-                                        Err(_) => (Vec::new(), false),
+                                        Err(_) => (Vec::new(), 0, 0, false),
                                     }
                                 }
-                                crate::blocks::PipeSource::InMem(v) => (v, false),
+                                crate::blocks::PipeSource::InMem(v) => match offset {
+                                    Some(off) => {
+                                        let (lines, total) = crate::ansi::parse_ansi_window(&v, off, cap);
+                                        let act_off = off.min(total);
+                                        let trunc = total > lines.len();
+                                        (lines, act_off, total, trunc)
+                                    }
+                                    None => {
+                                        let (lines, trunc, total) = crate::ansi::parse_ansi_counted(&v, cap);
+                                        let act_off = total.saturating_sub(lines.len());
+                                        (lines, act_off, total, trunc)
+                                    }
+                                },
                             };
-                            let (lines, trunc, total) = crate::ansi::parse_ansi_counted(&raw, cap);
-                            let reported_total = if file_capped { total.max(known_total) } else { total };
                             let _ = reply.send(json!({
                                 "comet": 1,
                                 "kind": "block_lines",
+                                "offset": actual_offset,
                                 "lines": lines,
-                                "total": reported_total,
-                                "truncated": trunc || file_capped
+                                "total": total,
+                                "truncated": truncated
                             }).to_string());
                         });
                     }
