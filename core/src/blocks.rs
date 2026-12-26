@@ -683,6 +683,7 @@ impl BlocksStore {
         terminal: &str,
         block_id: u64,
         stage: PipeStage,
+        expected_stage: Option<usize>,
         now_ms: i64,
     ) -> std::result::Result<(usize, usize), &'static str> {
         let Some(st) = self.terms.get_mut(terminal) else {
@@ -694,6 +695,12 @@ impl BlocksStore {
             remove_stage_spool(&stage);
             return Err("block not found");
         };
+        if let Some(exp) = expected_stage {
+            if b.pipe_idx != exp {
+                remove_stage_spool(&stage);
+                return Err("stage changed while editing");
+            }
+        }
         // Auto-branch if viewing an earlier stage
         if b.pipe_idx < b.pipe_stages.len() {
             for dropped in b.pipe_stages.drain(b.pipe_idx..) {
@@ -708,6 +715,35 @@ impl BlocksStore {
         b.pipe_idx = b.pipe_stages.len();
         st.seq += 1;
         Ok((b.pipe_idx, b.pipe_stages.len()))
+    }
+
+    /// Collect all spool paths currently referenced by any live block or pipe stage.
+    pub fn active_spool_paths(&self) -> std::collections::HashSet<std::path::PathBuf> {
+        let mut out = std::collections::HashSet::new();
+        for st in self.terms.values() {
+            for b in &st.blocks {
+                if let Some(p) = &b.spool_path {
+                    out.insert(p.clone());
+                }
+                for ps in &b.pipe_stages {
+                    if let Some(p) = &ps.spool_path {
+                        out.insert(p.clone());
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Return the tracked `total_lines` for the active pipe stage (or base block).
+    pub fn pipe_stage_total_lines(&self, terminal: &str, block_id: u64) -> Option<usize> {
+        let st = self.terms.get(terminal)?;
+        let b = st.blocks.iter().find(|b| b.id == block_id)?;
+        if b.pipe_idx > 0 && b.pipe_idx <= b.pipe_stages.len() {
+            Some(b.pipe_stages[b.pipe_idx - 1].total_lines)
+        } else {
+            Some(b.total_lines)
+        }
     }
 
     /// Step backward (`delta < 0`, `H`) or forward (`delta > 0`, `L`) through a block's pipe stages.
@@ -1373,9 +1409,9 @@ mod tests {
 
         // Push stage 1 & stage 2
         let s1 = PipeStage { cmd: "rg a".into(), output: b"alpha\ngamma\n".to_vec(), exit_code: 0, duration_ms: 4, truncated: false, total_bytes: 12, total_lines: 2, spool_path: None, edited: false, diff_added: 0, diff_removed: 0 };
-        assert_eq!(store.push_pipe_stage("tp", bid, s1, 20), Ok((1, 1)));
+        assert_eq!(store.push_pipe_stage("tp", bid, s1, None, 20), Ok((1, 1)));
         let s2 = PipeStage { cmd: "wc -l".into(), output: b"2\n".to_vec(), exit_code: 0, duration_ms: 2, truncated: false, total_bytes: 2, total_lines: 1, spool_path: None, edited: false, diff_added: 0, diff_removed: 0 };
-        assert_eq!(store.push_pipe_stage("tp", bid, s2, 25), Ok((2, 2)));
+        assert_eq!(store.push_pipe_stage("tp", bid, s2, None, 25), Ok((2, 2)));
 
         // Diff sources compare stage 2 against stage 1
         let (_, _, pl, cl) = store.pipe_diff_sources("tp", bid).unwrap();
@@ -1394,7 +1430,7 @@ mod tests {
 
         // Branch from stage 1/2 -> drops old stage 2 (`wc -l`) and replaces with `head -n 1`
         let s2b = PipeStage { cmd: "head -n 1".into(), output: b"alpha\n".to_vec(), exit_code: 0, duration_ms: 2, truncated: false, total_bytes: 6, total_lines: 1, spool_path: None, edited: false, diff_added: 0, diff_removed: 0 };
-        assert_eq!(store.push_pipe_stage("tp", bid, s2b, 35), Ok((2, 2)));
+        assert_eq!(store.push_pipe_stage("tp", bid, s2b, Some(1), 35), Ok((2, 2)));
         let f = store.render_view("tp", false, 1200, 600, 0, &HashMap::new(), 40);
         let bv = f.blocks.last().unwrap();
         assert_eq!(bv.pipe_stage, 2);
@@ -1424,7 +1460,7 @@ mod tests {
             diff_added: 0,
             diff_removed: 0,
         };
-        assert_eq!(store.push_pipe_stage("missing-term", 999, st, 10), Err("terminal not found"));
+        assert_eq!(store.push_pipe_stage("missing-term", 999, st, None, 10), Err("terminal not found"));
         assert!(!tmp.exists(), "spool file must be removed when terminal is missing");
 
         store.on_start("t-miss", "ls".into(), "/tmp".into(), None, 20);
@@ -1442,7 +1478,86 @@ mod tests {
             diff_added: 0,
             diff_removed: 0,
         };
-        assert_eq!(store.push_pipe_stage("t-miss", 99999, st2, 30), Err("block not found"));
+        assert_eq!(store.push_pipe_stage("t-miss", 99999, st2, None, 30), Err("block not found"));
         assert!(!tmp.exists(), "spool file must be removed when block is missing");
+    }
+
+    #[test]
+    fn push_pipe_stage_rejects_stale_expected_stage_and_cleans_spool() {
+        let mut store = BlocksStore::new();
+        let (bid, _) = store.on_start("t-stale", "seq 1 3".into(), "/tmp".into(), None, 10);
+        store.on_chunk("t-stale", b"1\n2\n3\n", 11);
+        store.on_done("t-stale", 0, 12);
+
+        let s1 = PipeStage {
+            cmd: "cat".into(),
+            output: b"1\n2\n3\n".to_vec(),
+            exit_code: 0,
+            duration_ms: 1,
+            truncated: false,
+            total_bytes: 6,
+            total_lines: 3,
+            spool_path: None,
+            edited: false,
+            diff_added: 0,
+            diff_removed: 0,
+        };
+        assert_eq!(store.push_pipe_stage("t-stale", bid, s1, Some(0), 20), Ok((1, 1)));
+
+        let tmp = std::env::temp_dir().join(format!("comet-test-spool-stale-{}.log", std::process::id()));
+        std::fs::write(&tmp, b"stale edit").unwrap();
+        let s_stale = PipeStage {
+            cmd: "edited".into(),
+            output: Vec::new(),
+            exit_code: 0,
+            duration_ms: 0,
+            truncated: false,
+            total_bytes: 10,
+            total_lines: 1,
+            spool_path: Some(tmp.clone()),
+            edited: true,
+            diff_added: 1,
+            diff_removed: 0,
+        };
+        assert_eq!(
+            store.push_pipe_stage("t-stale", bid, s_stale, Some(0), 25),
+            Err("stage changed while editing")
+        );
+        assert!(!tmp.exists(), "spool file must be removed on stale expected_stage");
+    }
+
+    #[test]
+    fn active_spool_paths_tracks_block_and_stage_spools() {
+        let mut store = BlocksStore::new();
+        let (bid, _) = store.on_start("t-sp", "gen".into(), "/tmp".into(), None, 10);
+        let b_sp = std::env::temp_dir().join(format!("comet-test-act-b-{}.log", std::process::id()));
+        let s_sp = std::env::temp_dir().join(format!("comet-test-act-s-{}.log", std::process::id()));
+        std::fs::write(&b_sp, b"block").unwrap();
+        std::fs::write(&s_sp, b"stage").unwrap();
+        if let Some(b) = store.terms.get_mut("t-sp").and_then(|t| t.blocks.back_mut()) {
+            b.spool_path = Some(b_sp.clone());
+        }
+        let st = PipeStage {
+            cmd: "cat".into(),
+            output: Vec::new(),
+            exit_code: 0,
+            duration_ms: 1,
+            truncated: false,
+            total_bytes: 5,
+            total_lines: 42,
+            spool_path: Some(s_sp.clone()),
+            edited: false,
+            diff_added: 0,
+            diff_removed: 0,
+        };
+        assert_eq!(store.push_pipe_stage("t-sp", bid, st, Some(0), 20), Ok((1, 1)));
+        let active = store.active_spool_paths();
+        assert!(active.contains(&b_sp));
+        assert!(active.contains(&s_sp));
+        assert_eq!(store.pipe_stage_total_lines("t-sp", bid), Some(42));
+        store.clear("t-sp", 30);
+        assert!(store.active_spool_paths().is_empty());
+        let _ = std::fs::remove_file(&b_sp);
+        let _ = std::fs::remove_file(&s_sp);
     }
 }

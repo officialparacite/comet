@@ -236,6 +236,8 @@ pub enum Request {
         diff_added: usize,
         #[serde(default)]
         diff_removed: usize,
+        #[serde(default)]
+        expected_stage: Option<usize>,
     },
     BlockPipeStep {
         terminal: String,

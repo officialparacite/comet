@@ -366,7 +366,13 @@ fn rg_has_unescaped_upper(pat: &str) -> bool {
 }
 
 fn rg_needs_pcre2(pat: &str) -> bool {
-    if pat.contains("(?=") || pat.contains("(?!") || pat.contains("(?<=") || pat.contains("(?<!") {
+    if pat.contains("(?=")
+        || pat.contains("(?!")
+        || pat.contains("(?<=")
+        || pat.contains("(?<!")
+        || pat.contains("\\K")
+        || pat.contains("(?>")
+    {
         return true;
     }
     let bytes = pat.as_bytes();
@@ -690,6 +696,7 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
             edited: false,
             diff_added: 0,
             diff_removed: 0,
+            expected_stage: None,
         },
         Duration::from_secs(5),
     )?;
@@ -885,14 +892,25 @@ fn block_copy_cmd(args: &[String], json_errors: bool) -> Result<()> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| Error::new(Code::Io, format!("spawn wl-copy: {e}")))?;
+    let mut write_ok = true;
     if let Some(mut stdin) = wl.stdin.take() {
         use std::io::Write;
-        let _ = stdin.write_all(&payload);
+        if stdin.write_all(&payload).is_err() {
+            write_ok = false;
+        }
     }
     let dl = std::time::Instant::now() + Duration::from_secs(2);
+    let mut exit_ok = true;
     loop {
         match wl.try_wait() {
-            Ok(Some(_)) | Err(_) => break,
+            Ok(Some(st)) => {
+                exit_ok = st.success();
+                break;
+            }
+            Err(_) => {
+                exit_ok = false;
+                break;
+            }
             Ok(None) => {
                 if std::time::Instant::now() >= dl {
                     break;
@@ -900,6 +918,9 @@ fn block_copy_cmd(args: &[String], json_errors: bool) -> Result<()> {
                 std::thread::sleep(Duration::from_millis(10));
             }
         }
+    }
+    if !write_ok || !exit_ok {
+        return print_answer(&json!({"comet": 1, "kind": "error", "message": "wl-copy failed"}).to_string(), json_errors);
     }
 
     let ans = json!({
@@ -974,10 +995,15 @@ fn block_filter_cmd(args: &[String], json_errors: bool) -> Result<()> {
     }
     c.arg("--").arg(&pattern).arg(&in_path);
 
-    let (rc, out, err, capped, matched_nl) = run_bounded_cmd(c, Duration::from_secs(3), 4 * 1024 * 1024)?;
+    let (rc, mut out, err, capped, matched_nl) = run_bounded_cmd(c, Duration::from_secs(3), 4 * 1024 * 1024)?;
     if rc >= 2 {
         let msg = String::from_utf8_lossy(&err).lines().next().unwrap_or("invalid regex").trim().to_string();
         return print_answer(&json!({"comet": 1, "kind": "error", "message": msg}).to_string(), json_errors);
+    }
+    if capped && !out.is_empty() && out.last() != Some(&b'\n') {
+        if let Some(pos) = out.iter().rposition(|&b| b == b'\n') {
+            out.truncate(pos + 1);
+        }
     }
     let (lines, trunc, parsed_total) = comet_core::ansi::parse_ansi_counted(&out, limit);
     let matched = if capped { matched_nl.max(parsed_total) } else { parsed_total };
@@ -993,18 +1019,20 @@ fn block_filter_cmd(args: &[String], json_errors: bool) -> Result<()> {
 }
 
 fn block_edit_push_cmd(args: &[String], json_errors: bool) -> Result<()> {
-    use std::io::{Read, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::process::Command;
+    const MAX_DIFF_BYTES: u64 = 8 * 1024 * 1024;
 
-    let usage = "comet-core block-edit-push --terminal T --id N --orig FILE --edited FILE";
-    let (opts, _) = options(args, &["--terminal", "--id", "--orig", "--edited"], &[])?;
-    let (mut terminal, mut id, mut orig_path, mut edited_path) = (None, None, None, None);
+    let usage = "comet-core block-edit-push --terminal T --id N --orig FILE --edited FILE [--expected-stage S]";
+    let (opts, _) = options(args, &["--terminal", "--id", "--orig", "--edited", "--expected-stage"], &[])?;
+    let (mut terminal, mut id, mut orig_path, mut edited_path, mut expected_stage) = (None, None, None, None, None);
     for (k, v) in opts {
         match k.as_str() {
             "--terminal" => terminal = Some(v),
             "--id" => id = v.parse::<u64>().ok(),
             "--orig" => orig_path = Some(PathBuf::from(v)),
             "--edited" => edited_path = Some(PathBuf::from(v)),
+            "--expected-stage" => expected_stage = v.parse::<usize>().ok(),
             _ => {}
         }
     }
@@ -1014,27 +1042,33 @@ fn block_edit_push_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let edited_path = edited_path.ok_or_else(|| Error::new(Code::BadArgs, "--edited is required").help(usage))?;
 
     let _orig_guard = TempFileGuard(Some(orig_path.clone()));
-    let _edit_guard = TempFileGuard(Some(edited_path.clone()));
+    let mut edit_guard = TempFileGuard(Some(edited_path.clone()));
 
     let files_equal = |a: &std::path::Path, b: &std::path::Path| -> bool {
-        let (Ok(mut fa), Ok(mut fb)) = (std::fs::File::open(a), std::fs::File::open(b)) else {
+        let (Ok(fa), Ok(fb)) = (std::fs::File::open(a), std::fs::File::open(b)) else {
             return false;
         };
         if fa.metadata().map(|m| m.len()).ok() != fb.metadata().map(|m| m.len()).ok() {
             return false;
         }
-        let mut ba = [0u8; 64 * 1024];
-        let mut bb = [0u8; 64 * 1024];
+        let mut ra = BufReader::with_capacity(64 * 1024, fa);
+        let mut rb = BufReader::with_capacity(64 * 1024, fb);
         loop {
-            let (Ok(na), Ok(nb)) = (fa.read(&mut ba), fb.read(&mut bb)) else {
+            let (Ok(ba), Ok(bb)) = (ra.fill_buf(), rb.fill_buf()) else {
                 return false;
             };
-            if na != nb || ba[..na] != bb[..nb] {
-                return false;
-            }
-            if na == 0 {
+            if ba.is_empty() && bb.is_empty() {
                 return true;
             }
+            if ba.is_empty() || bb.is_empty() {
+                return false;
+            }
+            let n = ba.len().min(bb.len());
+            if ba[..n] != bb[..n] {
+                return false;
+            }
+            ra.consume(n);
+            rb.consume(n);
         }
     };
 
@@ -1042,18 +1076,6 @@ fn block_edit_push_cmd(args: &[String], json_errors: bool) -> Result<()> {
         return print_answer(&json!({"comet": 1, "kind": "block_edit", "changed": false}).to_string(), json_errors);
     }
 
-    // Compute +added / -removed counts via unified diff (bounded 2s timeout)
-    let mut dc = Command::new("diff");
-    dc.arg("-u").arg("--").arg(&orig_path).arg(&edited_path);
-    let (diff_added, diff_removed) = match run_bounded_cmd(dc, Duration::from_secs(2), 4 * 1024 * 1024) {
-        Ok((rc, out, _, _, _)) if rc <= 1 => {
-            let (_, add, rem, _, _) = comet_core::ansi::parse_unified_diff(&out, 0);
-            (add, rem)
-        }
-        _ => (0, 0),
-    };
-
-    // Read edited file into rolling RAM buffer (+ spool file if > MAX_OUTPUT_BYTES)
     let spool_dir = std::env::var_os("XDG_RUNTIME_DIR")
         .filter(|v| !v.is_empty())
         .map(|v| std::path::PathBuf::from(v).join("comet-shell").join("spool"))
@@ -1065,11 +1087,65 @@ fn block_edit_push_cmd(args: &[String], json_errors: bool) -> Result<()> {
         let _ = std::fs::set_permissions(&spool_dir, std::fs::Permissions::from_mode(0o700));
     }
 
+    // Compute +added / -removed counts via unified diff capped at 8 MiB per side
+    // (matching BlockDiffInput so +A -D counts always match `d`).
+    let orig_len = std::fs::metadata(&orig_path).map(|m| m.len()).unwrap_or(0);
+    let edit_len = std::fs::metadata(&edited_path).map(|m| m.len()).unwrap_or(0);
+    let mut _diff_a_guard = TempFileGuard(None);
+    let mut _diff_b_guard = TempFileGuard(None);
+    let write_cap = |src: &std::path::Path, dst: &std::path::Path| -> std::io::Result<()> {
+        let rf = std::fs::File::open(src)?;
+        let wf = std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(dst)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(dst, std::fs::Permissions::from_mode(0o600));
+        }
+        let mut r = rf.take(MAX_DIFF_BYTES);
+        let mut w = std::io::BufWriter::with_capacity(64 * 1024, wf);
+        std::io::copy(&mut r, &mut w)?;
+        w.flush()
+    };
+    let diff_a = if orig_len > MAX_DIFF_BYTES {
+        let p = spool_dir.join(format!("ediff-a-{id}-{}.tmp", std::process::id()));
+        if write_cap(&orig_path, &p).is_ok() {
+            _diff_a_guard = TempFileGuard(Some(p.clone()));
+            p
+        } else {
+            orig_path.clone()
+        }
+    } else {
+        orig_path.clone()
+    };
+    let diff_b = if edit_len > MAX_DIFF_BYTES {
+        let p = spool_dir.join(format!("ediff-b-{id}-{}.tmp", std::process::id()));
+        if write_cap(&edited_path, &p).is_ok() {
+            _diff_b_guard = TempFileGuard(Some(p.clone()));
+            p
+        } else {
+            edited_path.clone()
+        }
+    } else {
+        edited_path.clone()
+    };
+
+    let mut dc = Command::new("diff");
+    dc.arg("-u").arg("--").arg(&diff_a).arg(&diff_b);
+    let (diff_added, diff_removed) = match run_bounded_cmd(dc, Duration::from_secs(2), 4 * 1024 * 1024) {
+        Ok((rc, out, _, _, _)) if rc <= 1 => {
+            let (_, add, rem, _, _) = comet_core::ansi::parse_unified_diff(&out, 0);
+            (add, rem)
+        }
+        _ => (0, 0),
+    };
+
+    // Read edited file into rolling RAM buffer (+ spool file if > MAX_OUTPUT_BYTES)
     let mut ef = std::fs::File::open(&edited_path)
         .map_err(|e| Error::new(Code::Io, format!("open edited output: {e}")))?;
     let mut buf: Vec<u8> = Vec::new();
     let mut total_bytes = 0usize;
     let mut total_lines = 0usize;
+    let mut last_byte = b'\n';
     let mut truncated = false;
     let mut spool_path: Option<PathBuf> = None;
     let mut spool_file: Option<std::fs::File> = None;
@@ -1082,6 +1158,7 @@ fn block_edit_push_cmd(args: &[String], json_errors: bool) -> Result<()> {
             break;
         }
         let data = &tmp[..n];
+        last_byte = data[n - 1];
         total_bytes = total_bytes.saturating_add(n);
         total_lines = total_lines.saturating_add(data.iter().filter(|&&b| b == b'\n').count());
         if spool_file.is_some() || buf.len().saturating_add(n) > comet_core::blocks::MAX_OUTPUT_BYTES {
@@ -1131,6 +1208,9 @@ fn block_edit_push_cmd(args: &[String], json_errors: bool) -> Result<()> {
             buf.extend_from_slice(&data[take..]);
         }
     }
+    if total_bytes > 0 && last_byte != b'\n' {
+        total_lines = total_lines.saturating_add(1);
+    }
     drop(spool_file);
     let mut spool_guard = TempFileGuard(spool_path.clone());
 
@@ -1161,6 +1241,7 @@ fn block_edit_push_cmd(args: &[String], json_errors: bool) -> Result<()> {
             edited: true,
             diff_added,
             diff_removed,
+            expected_stage,
         },
         Duration::from_secs(5),
     )?;
@@ -1172,7 +1253,14 @@ fn block_edit_push_cmd(args: &[String], json_errors: bool) -> Result<()> {
             }
             return print_answer(&v.to_string(), json_errors);
         }
+        // Preserve the user's edited file on disk when push fails (no silent data loss)
+        edit_guard.disarm();
+        if let Some(obj) = v.as_object_mut() {
+            obj.insert("saved_path".to_string(), json!(edited_path.to_string_lossy()));
+        }
+        return print_answer(&v.to_string(), json_errors);
     }
+    edit_guard.disarm();
     print_answer(&ans, json_errors)
 }
 

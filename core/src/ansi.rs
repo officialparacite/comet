@@ -304,13 +304,45 @@ pub fn parse_ansi(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, bool) {
 
 /// Parse raw terminal bytes into `(lines, truncated, total_lines)` where
 /// `total_lines` is the full line count before trimming to `max_lines`.
+/// Keeps strictly `O(max_lines)` styled lines in memory via a rolling `VecDeque`.
 pub fn parse_ansi_counted(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, bool, usize) {
+    use std::collections::VecDeque;
+
     let text = String::from_utf8_lossy(raw);
-    let mut lines: Vec<StyledLine> = Vec::new();
+    let mut ring: VecDeque<StyledLine> = VecDeque::with_capacity(max_lines.min(1024));
+    let mut total_lines: usize = 0;
+    let mut pending_empty: usize = 0;
     let mut cur: Vec<Span> = Vec::new();
     let mut cur_len: usize = 0;
     let mut style = Style::default();
     let mut chars = text.chars().peekable();
+
+    let mut push_line = |spans: Vec<Span>| {
+        if spans.is_empty() {
+            pending_empty = pending_empty.saturating_add(1);
+            return;
+        }
+        if pending_empty > 0 {
+            total_lines = total_lines.saturating_add(pending_empty);
+            if max_lines > 0 {
+                let fill = pending_empty.min(max_lines);
+                for _ in 0..fill {
+                    if ring.len() == max_lines {
+                        ring.pop_front();
+                    }
+                    ring.push_back(StyledLine { spans: Vec::new() });
+                }
+            }
+            pending_empty = 0;
+        }
+        total_lines = total_lines.saturating_add(1);
+        if max_lines > 0 {
+            if ring.len() == max_lines {
+                ring.pop_front();
+            }
+            ring.push_back(StyledLine { spans });
+        }
+    };
 
     while let Some(ch) = chars.next() {
         match ch {
@@ -360,7 +392,7 @@ pub fn parse_ansi_counted(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, boo
                 cur_len = 0;
             }
             '\n' => {
-                lines.push(StyledLine { spans: std::mem::take(&mut cur) });
+                push_line(std::mem::take(&mut cur));
                 cur_len = 0;
             }
             '\t' => {
@@ -374,20 +406,10 @@ pub fn parse_ansi_counted(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, boo
     }
 
     if !cur.is_empty() {
-        lines.push(StyledLine { spans: cur });
+        push_line(cur);
     }
-    // Trim trailing empty lines
-    while lines.last().is_some_and(|l| l.spans.is_empty()) {
-        lines.pop();
-    }
-
-    let total_lines = lines.len();
     let truncated = total_lines > max_lines;
-    if truncated {
-        let keep_from = total_lines - max_lines;
-        lines.drain(..keep_from);
-    }
-    (lines, truncated, total_lines)
+    (Vec::from(ring), truncated, total_lines)
 }
 
 /// Parse unified diff (`diff -u`) output into colored `StyledLine` entries:
@@ -400,8 +422,7 @@ pub fn parse_unified_diff(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, usi
     let mut total = 0usize;
     let mut in_hunk = false;
 
-    for raw_line in text.split('\n') {
-        let line = raw_line.trim_end_matches('\r');
+    for line in text.lines() {
         if !in_hunk {
             if line.starts_with("--- ") || line.starts_with("+++ ") || line.is_empty() {
                 continue;
@@ -411,10 +432,6 @@ pub fn parse_unified_diff(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, usi
             }
         }
         if line.is_empty() && !in_hunk {
-            continue;
-        }
-        // Ignore trailing empty line after final '\n'
-        if line.is_empty() && total > 0 {
             continue;
         }
         let (fg, bold, dim) = if line.starts_with("@@ ") {
@@ -536,6 +553,27 @@ mod tests {
         assert_eq!(lines.len(), 3);
         assert_eq!(lines[0].spans[0].text, "l3");
         assert_eq!(lines[2].spans[0].text, "l5");
+    }
+
+    #[test]
+    fn parse_ansi_counted_handles_interior_and_trailing_blanks_bounded() {
+        let (lines, trunc, total) = parse_ansi_counted(b"a\n\n\nd\n\n", 3);
+        assert!(trunc);
+        assert_eq!(total, 4);
+        assert_eq!(lines.len(), 3);
+        assert!(lines[0].spans.is_empty());
+        assert!(lines[1].spans.is_empty());
+        assert_eq!(lines[2].spans[0].text, "d");
+
+        let (empty, e_trunc, e_total) = parse_ansi_counted(b"\n\n\n", 5);
+        assert!(!e_trunc);
+        assert_eq!(e_total, 0);
+        assert!(empty.is_empty());
+
+        let (zero, z_trunc, z_total) = parse_ansi_counted(b"a\nb\n", 0);
+        assert!(z_trunc);
+        assert_eq!(z_total, 2);
+        assert!(zero.is_empty());
     }
 
     #[test]

@@ -619,6 +619,8 @@ struct Server {
     waiting_blocks: Vec<BlockWaiting>,
     blocks: crate::blocks::BlocksStore,
     temp_seq: u64,
+    io_workers: Arc<std::sync::atomic::AtomicUsize>,
+    last_tmp_sweep: Instant,
     sampled: Instant,
     probing: Vec<Probing>,
     settings_stamp: Stamp,
@@ -850,6 +852,8 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         waiting_blocks: Vec::new(),
         blocks: crate::blocks::BlocksStore::new(),
         temp_seq: 0,
+        io_workers: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        last_tmp_sweep: now,
         sampled: now,
         probing: Vec::new(),
         settings_stamp: Stamp(None, None),
@@ -874,10 +878,97 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     };
     s.settings_stamp = stamp(&s.paths.settings());
     s.always_stamp = stamp(&s.paths.always());
+    sweep_stale_shell_tmp(&std::collections::HashSet::new(), &s.paths.state, Duration::from_secs(5), true);
     s.restore_open();
     let result = s.run(rx, asked);
     s.stop();
     result
+}
+
+const MAX_IO_WORKERS: usize = 4;
+
+struct IoWorkerGuard(Arc<std::sync::atomic::AtomicUsize>);
+
+impl IoWorkerGuard {
+    fn try_acquire(c: &Arc<std::sync::atomic::AtomicUsize>) -> Option<Self> {
+        use std::sync::atomic::Ordering;
+        let mut cur = c.load(Ordering::Acquire);
+        loop {
+            if cur >= MAX_IO_WORKERS {
+                return None;
+            }
+            match c.compare_exchange_weak(cur, cur + 1, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => return Some(Self(Arc::clone(c))),
+                Err(actual) => cur = actual,
+            }
+        }
+    }
+}
+
+impl Drop for IoWorkerGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::Release);
+    }
+}
+
+fn sweep_stale_shell_tmp(
+    live_spools: &std::collections::HashSet<std::path::PathBuf>,
+    state_dir: &Path,
+    min_age: Duration,
+    startup: bool,
+) {
+    let base_dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|v| !v.is_empty())
+        .map(|v| std::path::PathBuf::from(v).join("comet-shell"))
+        .unwrap_or_else(|| state_dir.join("shell"));
+    let spool_dir = base_dir.join("spool");
+    let now_sys = std::time::SystemTime::now();
+    let age_of = |e: &std::fs::DirEntry| -> Option<Duration> {
+        let m = e.metadata().ok()?.modified().ok()?;
+        Some(now_sys.duration_since(m).unwrap_or_default())
+    };
+
+    if let Ok(entries) = std::fs::read_dir(&spool_dir) {
+        for e in entries.flatten() {
+            if !e.file_type().map(|t| t.is_file()).unwrap_or(false) {
+                continue;
+            }
+            let Some(age) = age_of(&e) else { continue };
+            if age < min_age {
+                continue;
+            }
+            let name = e.file_name().to_string_lossy().into_owned();
+            let path = e.path();
+            let is_tmp = name.ends_with(".tmp");
+            let is_orphan_log = (name.starts_with('p') || name.starts_with("pipe-sp-") || name.starts_with("edit-sp-"))
+                && name.ends_with(".log")
+                && !live_spools.contains(&path);
+            if is_tmp || is_orphan_log {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+
+    if let Ok(entries) = std::fs::read_dir(&base_dir) {
+        let done_age = if startup { Duration::from_secs(10) } else { Duration::from_secs(300) };
+        let edit_age = Duration::from_secs(4 * 3600);
+        for e in entries.flatten() {
+            if !e.file_type().map(|t| t.is_file()).unwrap_or(false) {
+                continue;
+            }
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name == "init.bash" || name.starts_with("in.") {
+                continue;
+            }
+            let Some(age) = age_of(&e) else { continue };
+            let stale_done = name.ends_with(".done") && age >= done_age;
+            let stale_edit = (name.starts_with("block-") && (name.ends_with(".txt") || name.ends_with(".txt.orig")))
+                || (name.starts_with("edit-") && name.ends_with(".sh"));
+            if stale_done || (stale_edit && age >= edit_age) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
 }
 
 /// The system's process tree, a pid's parents nearest first, for a process
@@ -1604,6 +1695,10 @@ impl Server {
                 let _ = reply.send(json!({"comet": 1, "kind": "running_cmds", "cmds": cmds}).to_string());
             }
             Request::BlockOutput { terminal, id } => {
+                let Some(io_guard) = IoWorkerGuard::try_acquire(&self.io_workers) else {
+                    let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "server busy, try again"}).to_string());
+                    return;
+                };
                 match self.blocks.export_block_source(&terminal, id) {
                     Some((header, source, running)) => {
                         self.temp_seq = self.temp_seq.wrapping_add(1);
@@ -1613,6 +1708,7 @@ impl Server {
                             .map(|v| std::path::PathBuf::from(v).join("comet-shell"))
                             .unwrap_or_else(|| self.paths.state.join("shell"));
                         std::thread::spawn(move || {
+                            let _guard = io_guard;
                             use std::io::Write;
                             let _ = std::fs::create_dir_all(&dir);
                             #[cfg(unix)]
@@ -1646,12 +1742,14 @@ impl Server {
                                 w.flush()
                             })();
                             if write_res.is_ok() {
-                                let _ = reply.send(json!({
+                                if reply.send(json!({
                                     "comet": 1,
                                     "kind": "block_output",
                                     "path": path.to_string_lossy(),
                                     "running": running
-                                }).to_string());
+                                }).to_string()).is_err() {
+                                    let _ = std::fs::remove_file(&path);
+                                }
                             } else {
                                 let _ = std::fs::remove_file(&path);
                                 let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "failed to write output"}).to_string());
@@ -1659,11 +1757,16 @@ impl Server {
                         });
                     }
                     None => {
+                        drop(io_guard);
                         let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "block not found"}).to_string());
                     }
                 }
             }
             Request::BlockPipeInput { terminal, id } => {
+                let Some(io_guard) = IoWorkerGuard::try_acquire(&self.io_workers) else {
+                    let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "server busy, try again"}).to_string());
+                    return;
+                };
                 match self.blocks.pipe_stage_source(&terminal, id) {
                     Some((cwd, source)) => {
                         self.temp_seq = self.temp_seq.wrapping_add(1);
@@ -1674,6 +1777,7 @@ impl Server {
                             .map(|v| std::path::PathBuf::from(v).join("comet-shell").join("spool"))
                             .unwrap_or_else(|| self.paths.state.join("shell"));
                         std::thread::spawn(move || {
+                            let _guard = io_guard;
                             let _ = std::fs::create_dir_all(&dir);
                             #[cfg(unix)]
                             {
@@ -1705,12 +1809,14 @@ impl Server {
                                 std::io::Write::flush(&mut w)
                             })();
                             if write_res.is_ok() {
-                                let _ = reply.send(json!({
+                                if reply.send(json!({
                                     "comet": 1,
                                     "kind": "pipe_input",
                                     "cwd": cwd,
                                     "path": path.to_string_lossy()
-                                }).to_string());
+                                }).to_string()).is_err() {
+                                    let _ = std::fs::remove_file(&path);
+                                }
                             } else {
                                 let _ = std::fs::remove_file(&path);
                                 let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "failed to stage pipe input"}).to_string());
@@ -1718,11 +1824,12 @@ impl Server {
                         });
                     }
                     None => {
+                        drop(io_guard);
                         let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "block not found"}).to_string());
                     }
                 }
             }
-            Request::BlockPipePush { terminal, id, cmd, output_path, spool_path, exit_code, duration_ms, truncated, total_bytes, total_lines, edited, diff_added, diff_removed } => {
+            Request::BlockPipePush { terminal, id, cmd, output_path, spool_path, exit_code, duration_ms, truncated, total_bytes, total_lines, edited, diff_added, diff_removed, expected_stage } => {
                 let output = std::fs::read(&output_path).unwrap_or_default();
                 let _ = std::fs::remove_file(&output_path);
                 let stage = crate::blocks::PipeStage {
@@ -1738,7 +1845,7 @@ impl Server {
                     diff_added,
                     diff_removed,
                 };
-                match self.blocks.push_pipe_stage(&terminal, id, stage, crate::time::ms(now_ns())) {
+                match self.blocks.push_pipe_stage(&terminal, id, stage, expected_stage, crate::time::ms(now_ns())) {
                     Ok((idx, total)) => {
                         let _ = reply.send(json!({
                             "comet": 1,
@@ -1780,6 +1887,10 @@ impl Server {
                 }
             }
             Request::BlockDiffInput { terminal, id } => {
+                let Some(io_guard) = IoWorkerGuard::try_acquire(&self.io_workers) else {
+                    let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "server busy, try again"}).to_string());
+                    return;
+                };
                 match self.blocks.pipe_diff_sources(&terminal, id) {
                     Some((prev_src, cur_src, prev_label, cur_label)) => {
                         self.temp_seq = self.temp_seq.wrapping_add(1);
@@ -1790,8 +1901,9 @@ impl Server {
                             .map(|v| std::path::PathBuf::from(v).join("comet-shell").join("spool"))
                             .unwrap_or_else(|| self.paths.state.join("shell"));
                         std::thread::spawn(move || {
+                            let _guard = io_guard;
                             use std::io::Read;
-                            const MAX_DIFF_BYTES: u64 = 2 * 1024 * 1024;
+                            const MAX_DIFF_BYTES: u64 = 8 * 1024 * 1024;
                             let _ = std::fs::create_dir_all(&dir);
                             #[cfg(unix)]
                             {
@@ -1827,7 +1939,7 @@ impl Server {
                             let cur_path = dir.join(format!("diff-b-{id}-{ms}-{seq}.tmp"));
                             match (write_capped(prev_src, &prev_path), write_capped(cur_src, &cur_path)) {
                                 (Ok(c1), Ok(c2)) => {
-                                    let _ = reply.send(json!({
+                                    if reply.send(json!({
                                         "comet": 1,
                                         "kind": "diff_input",
                                         "prev_path": prev_path.to_string_lossy(),
@@ -1835,7 +1947,10 @@ impl Server {
                                         "prev_label": prev_label,
                                         "cur_label": cur_label,
                                         "input_capped": c1 || c2
-                                    }).to_string());
+                                    }).to_string()).is_err() {
+                                        let _ = std::fs::remove_file(&prev_path);
+                                        let _ = std::fs::remove_file(&cur_path);
+                                    }
                                 }
                                 _ => {
                                     let _ = std::fs::remove_file(&prev_path);
@@ -1846,15 +1961,22 @@ impl Server {
                         });
                     }
                     None => {
+                        drop(io_guard);
                         let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "no previous stage to diff"}).to_string());
                     }
                 }
             }
             Request::BlockFullLines { terminal, id, limit } => {
+                let Some(io_guard) = IoWorkerGuard::try_acquire(&self.io_workers) else {
+                    let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "server busy, try again"}).to_string());
+                    return;
+                };
                 match self.blocks.pipe_stage_source(&terminal, id) {
                     Some((_cwd, source)) => {
                         let cap = limit.clamp(1, 10_000);
+                        let known_total = self.blocks.pipe_stage_total_lines(&terminal, id).unwrap_or(0);
                         std::thread::spawn(move || {
+                            let _guard = io_guard;
                             use std::io::{Read, Seek, SeekFrom};
                             const MAX_READ_BYTES: u64 = 4 * 1024 * 1024;
                             let (raw, file_capped) = match source {
@@ -1882,16 +2004,18 @@ impl Server {
                                 crate::blocks::PipeSource::InMem(v) => (v, false),
                             };
                             let (lines, trunc, total) = crate::ansi::parse_ansi_counted(&raw, cap);
+                            let reported_total = if file_capped { total.max(known_total) } else { total };
                             let _ = reply.send(json!({
                                 "comet": 1,
                                 "kind": "block_lines",
                                 "lines": lines,
-                                "total": total,
+                                "total": reported_total,
                                 "truncated": trunc || file_capped
                             }).to_string());
                         });
                     }
                     None => {
+                        drop(io_guard);
                         let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "block not found"}).to_string());
                     }
                 }
@@ -2163,6 +2287,11 @@ impl Server {
         if now.duration_since(self.maintained) >= self.timing.maintain {
             self.maintained = now;
             self.engine.maintain(wall);
+            if now.duration_since(self.last_tmp_sweep) >= Duration::from_secs(60) {
+                self.last_tmp_sweep = now;
+                let live_spools = self.blocks.active_spool_paths();
+                sweep_stale_shell_tmp(&live_spools, &self.paths.state, Duration::from_secs(60), false);
+            }
         }
     }
 
